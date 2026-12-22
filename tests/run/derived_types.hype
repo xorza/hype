@@ -1,0 +1,77 @@
+//- package
+name = "corpus.derived_types"
+unsafe = true
+dependencies = (std: (path: "../library/std"))
+//- main
+use std.out.Out
+use std.out.print
+use std.vec.Vec
+use std.ops.Destroy
+use std.platform.system
+use std.text_buffer.show_buffered
+use std.alloc.Heap
+
+struct Vec2 { x: f32, y: f32 }
+struct Player { hp: i32, pos: Vec2, name: &Str }
+
+struct Columns[T] {
+    comptime for f in T.fields {
+        f.name: Vec[f.type],
+    }
+}
+
+struct Networked[T] {
+    net_id: u32,
+    dirty: bool,
+    comptime for f in T.fields { f.name: f.type, }
+}
+
+struct Numbers[T] {
+    comptime for f in T.fields {
+        comptime if f.type.is_number { f.name: f.type } else if f.name == "name" { f.name: bool } else { comptime for g in f.type.fields { g.name: &f.type } }
+    }
+    count: u8
+}
+
+impl[T] Columns[T] {
+    fn push(self: &mut Self, value: T) {
+        comptime for f in T.fields {
+            self.field(f.name).push(value.get(f).move())
+        }
+    }
+    fn len(self: &Self) -> usize {
+        comptime for f in Self.fields { return self.get(f).len() }
+        0
+    }
+}
+
+// A field of a derived type ends as any does.
+struct Loud { n: i32 }
+impl Destroy for Loud {
+    fn destroy(self: &mut Self) {
+        show_buffered("end ${self.n}\n", |text| system.write(1, text.as_bytes()) else ())
+    }
+}
+struct Two { a: Loud, b: Loud }
+
+struct World { players: Columns[Player], n: Networked[Player] }
+
+fn main(heap: Heap) uses impl Out {
+    mut cols = Columns[Player](hp: Vec.new(heap), pos: Vec.new(heap), name: Vec.new(heap))
+    cols.push(Player(hp: 3, pos: Vec2(x: 1.0, y: 2.0), name: "ann"))
+    cols.push(Player(hp: 4, pos: Vec2(x: 1.0, y: 2.0), name: "bob"))
+    cols.hp.push(100)
+    print(cols.len())
+    print(cols.name[1])
+    print(cols.hp[2])
+    let n = Networked[Player](net_id: 1, dirty: true, hp: 2, pos: Vec2(x: 0.0, y: 0.5), name: "eve")
+    print(n.pos.y)
+    let Networked[Player](net_id, dirty, hp, pos, name) = n.move()
+    print(name)
+    let p = Vec2(x: 0.0, y: 0.25)
+    let m = Numbers[Player](hp: 7, x: &p, y: &p, name: true, count: 1)
+    print(m.x.y)
+    let two = Networked[Two](net_id: 1, dirty: false, a: Loud(n: 1), b: Loud(n: 2))
+    two.a.move().drop()
+    print("one left")
+}

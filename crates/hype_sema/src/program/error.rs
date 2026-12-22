@@ -563,6 +563,34 @@ pub(crate) enum SemaError {
         max: u32,
         at: Location,
     },
+    /// The fields of `ty`, a struct whose members say by its arguments which it has, asked at
+    /// `at` where one is not known.
+    FieldsUnknown {
+        ty: TyId,
+        at: Location,
+    },
+    /// The fields of `ty`, which a member's condition needs to say which they are. `at` is the
+    /// struct's name.
+    ShapeCycle {
+        ty: TyId,
+        at: Location,
+    },
+    /// A struct with a `comptime if` or a `comptime for`, `at`, among its members, and no
+    /// generic parameter for one to ask of.
+    DerivedOfNothing {
+        at: Location,
+    },
+    /// A field, named at `at`, by something else than a name or the `name` of a field or a
+    /// variant.
+    DerivedName {
+        at: Location,
+    },
+    /// A field of the name another has, `first`, where a member gives it the name.
+    DerivedTwice {
+        name: Symbol,
+        at: Location,
+        first: Location,
+    },
     /// The fields of an enum, `ty`, asked at `at`.
     FieldsOfEnum {
         ty: TyId,
@@ -1342,7 +1370,7 @@ impl SemaError {
         let comptime = |def: DefId| {
             let file = program.def_file(def);
             match program.asts[file].node(program.defs[def].node) {
-                Node::Comptime { .. } => String::from("this condition"),
+                Node::Comptime { .. } | Node::If { .. } => String::from("this condition"),
                 _ => format!("`{}`", program.item_name(def)),
             }
         };
@@ -2186,6 +2214,40 @@ impl SemaError {
                 format!("the `comptime for` loops of one body take more than {max} turns"),
                 at,
             ),
+            Self::FieldsUnknown { ty, at } => (
+                format!(
+                    "which fields `{}` has is known once each of its arguments is",
+                    program.ty_name(ty)
+                ),
+                at,
+            ),
+            Self::ShapeCycle { ty, at } => (
+                format!(
+                    "which fields `{}` has hangs on its own fields",
+                    program.ty_name(ty)
+                ),
+                at,
+            ),
+            Self::DerivedOfNothing { at } => (
+                String::from(
+                    "`comptime` in a struct's body asks something of its generic parameters, and \
+                     this one has none",
+                ),
+                at,
+            ),
+            Self::DerivedName { at } => (
+                String::from(
+                    "a field is named by a name, or by the `name` of a type's field or variant",
+                ),
+                at,
+            ),
+            Self::DerivedTwice { name, at, first } => {
+                notes = note("declared here", first);
+                (
+                    format!("the field `{}` is declared twice", symbol(name)),
+                    at,
+                )
+            }
             Self::FieldsOfEnum { ty, at } => (
                 format!(
                     "`{}` is an enum: which fields a value of it has, its variant says",

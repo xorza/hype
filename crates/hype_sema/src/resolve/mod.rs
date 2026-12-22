@@ -26,10 +26,11 @@ use crate::value::{Value, ValueId};
 
 mod adts;
 pub(crate) mod collect;
+mod derived;
 mod generics;
 mod imports;
 mod lang;
-mod reflection;
+pub(crate) mod reflection;
 mod signatures;
 mod traits;
 mod types;
@@ -66,6 +67,9 @@ pub(crate) struct Resolver<'p> {
     /// What those parameters stand for in the body of one instance, where one is being read: a
     /// type written there is read by its parameters, and then has these put in.
     instance_args: Option<ArgsId>,
+    /// Where a type a `comptime for` gives is written in the member of a derived struct whose
+    /// regions are being found: each stands as a parameter past the struct's own.
+    given: Option<Vec<NodeId>>,
     /// The arguments of the types being read, the innermost last.
     args: Vec<Arg>,
     /// The parameters whose default is being read, the innermost last: one that is again is
@@ -214,6 +218,7 @@ impl<'p> Resolver<'p> {
             tuple_fields: Vec::new(),
             generic_scope: 0..0,
             instance_args: None,
+            given: None,
             args: Vec::new(),
             defaults_open: Vec::new(),
             marked_args: (!program_structs_read).then(Vec::new),

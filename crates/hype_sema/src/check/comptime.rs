@@ -2,7 +2,7 @@ use alloc::string::{String, ToString};
 use alloc::vec::Vec;
 
 use hype_collections::index;
-use hype_syntax::{Node, NodeId, Safety, Visibility};
+use hype_syntax::{Node, NodeId, Safety};
 
 use crate::check::{Checker, Expect};
 use crate::hir::{Expr, ExprId};
@@ -10,7 +10,7 @@ use crate::machine::{ExternCall, Machine, Outcome, Returned};
 use crate::mir::Mir;
 use crate::program::Program;
 use crate::program::comptime::{Comptime, ComptimeValue, Global};
-use crate::program::def::{Def, DefId, DefKind};
+use crate::program::def::{Def, DefId};
 use crate::program::error::SemaError;
 use crate::program::instance::Instance;
 use crate::program::package::Symbol;
@@ -137,6 +137,8 @@ impl Checker<'_> {
                 };
                 (condition, Some(self.bool))
             }
+            // The one after an `else` among a struct's members.
+            Node::If { condition, .. } => (condition, Some(self.bool)),
             node => unreachable!("{node:?} computes no comptime value"),
         };
         self.ret = stated.unwrap_or(self.unit);
@@ -198,7 +200,8 @@ impl Checker<'_> {
                 }
             }
         }
-        let def = self.inner_comptime(symbol, node);
+        let owner = self.function.expect("a body is being checked");
+        let def = self.names.program.push_comptime(owner, symbol, node);
         let at = self.names.at_token(name);
         self.names.outer_scope(&mut self.scope);
         // What is wrong with it is reported, and the name stands for it all the same.
@@ -224,22 +227,11 @@ impl Checker<'_> {
             return self.unsupported(condition);
         }
         let keyword = self.names.symbol(self.names.first_token(node));
-        let def = self.inner_comptime(keyword, node);
-        let at = self.names.at(condition);
+        let owner = self.function.expect("a body is being checked");
+        let def = self.names.program.push_comptime(owner, keyword, node);
         self.names.outer_scope(&mut self.scope);
-        let picked = match self.names.program.comptime(def, at, &self.scope) {
-            Ok(Comptime {
-                value: ComptimeValue::Value(value),
-                ..
-            }) => match self.names.program.values[value] {
-                Value::Bool(holds) => holds,
-                value => unreachable!("a condition is a `bool`, not {value:?}"),
-            },
-            Ok(Comptime {
-                value: ComptimeValue::Global(_),
-                ..
-            }) => unreachable!("a `bool` is a value"),
-            Err(Reported(())) => return self.error_expr(node),
+        let Ok(picked) = self.names.holds(def, condition, &self.scope) else {
+            return self.error_expr(node);
         };
         match (picked, otherwise) {
             (true, Some(_)) => self.infer_expr(then, expect),
@@ -255,31 +247,5 @@ impl Checker<'_> {
             }
             (false, None) => self.constant(Value::Unit, self.unit, node),
         }
-    }
-
-    /// Declares a `comptime` binding of the body being checked, or a `comptime if`'s
-    /// condition, at `node`, under `name`: in the scope of the body's function. It names a
-    /// generic parameter in the body of one instance alone, where each stands for its argument,
-    /// so it has none.
-    fn inner_comptime(&mut self, name: Symbol, node: NodeId) -> DefId {
-        let owner = self.function.expect("a body is being checked");
-        let program = &mut *self.names.program;
-        let Def { module, parent, .. } = program.defs[owner];
-        let def = program.push_def(Def {
-            kind: DefKind::Comptime,
-            name,
-            module,
-            node,
-            visibility: Visibility::Private,
-            parent,
-        });
-        let row = program.generics.push(0..0);
-        debug_assert_eq!(row, def);
-        let row = program.bounds.push(0..0);
-        debug_assert_eq!(row, def);
-        if let Some(&instance) = program.specialized.get(&owner) {
-            program.specialized.insert(def, instance);
-        }
-        def
     }
 }

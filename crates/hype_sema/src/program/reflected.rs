@@ -22,6 +22,16 @@ pub(crate) enum Reflected {
 }
 
 impl Reflected {
+    /// The field or the variant at the position `turn`, where `self` is one of the same type:
+    /// what the name of a `comptime for` stands for at a turn.
+    pub(crate) fn at_turn(self, turn: u32) -> Self {
+        match self {
+            Self::Field { of, .. } => Self::Field { of, nth: turn },
+            Self::Variant { of, .. } => Self::Variant { of, nth: turn },
+            _ => unreachable!("a `comptime for` goes through fields or variants"),
+        }
+    }
+
     /// The names read of a type after its dot.
     pub(crate) const OF_TYPE: [&'static str; 5] =
         ["name", "fields", "variants", "is_copy", "is_number"];

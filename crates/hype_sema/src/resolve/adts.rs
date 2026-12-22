@@ -4,10 +4,9 @@ use alloc::vec;
 use alloc::vec::Vec;
 use core::ops::Range;
 
-use hype_collections::index;
+use hype_collections::{BitSet, index};
 use hype_syntax::{Node, NodeId, NodeList, Visibility};
 
-use crate::program::Program;
 use crate::program::def::{DefId, DefKind};
 use crate::program::error::SemaError;
 use crate::program::field::Field;
@@ -24,9 +23,10 @@ use crate::resolve::{Resolver, Visit};
 
 impl Resolver<'_> {
     /// Reads the fields of every struct and the variants of every enum, reports each that
-    /// holds itself, and lays out the others; then finds which are must-close and which hold
-    /// a reference.
-    pub(crate) fn structs(&mut self) {
+    /// holds itself; then finds which are must-close and which hold a reference. Gives the
+    /// structs and the enums of no parameters whose fields are read, each after those it holds.
+    pub(crate) fn structs(&mut self) -> Vec<DefId> {
+        self.program.derived = BitSet::new(self.program.defs.len());
         for def in self.program.defs.ids() {
             match self.program.defs[def].kind {
                 DefKind::Struct => {
@@ -39,7 +39,7 @@ impl Resolver<'_> {
             }
         }
         self.program.find_held_params();
-        self.nest();
+        let nested = self.nest();
         self.program.find_must_close();
         self.program.find_adt_regions();
         // A default no type takes is read all the same, for what is wrong with it.
@@ -62,6 +62,7 @@ impl Resolver<'_> {
         for arg in pending {
             self.marked_arg(arg);
         }
+        nested
     }
 
     /// The fields of a struct, as a run of the program's, read once.
@@ -139,15 +140,25 @@ impl Resolver<'_> {
         };
         // What the fields mean is not known under another marker.
         self.markers(def, attributes)?;
-        let mut result = Ok(());
         self.fields.clear();
-        for nth in 0..members.len() {
+        let is_derived = (0..members.len()).find_map(|nth| {
             let member = self.nth(members, nth);
-            match self.field(def, member) {
-                Ok(field) => self.fields.push(field),
-                Err(reported) => result = Err(reported),
+            matches!(self.node(member), Node::Comptime { .. }).then_some(member)
+        });
+        let result = if let Some(member) = is_derived {
+            if self.program.generics[def].is_empty() {
+                let at = self.at(member);
+                return Err(self.error(SemaError::DerivedOfNothing { at }));
             }
-        }
+            self.program.derived.insert(def);
+            self.declared_members(def, members)
+        } else {
+            self.each_member(members, |resolver, member| {
+                let field = resolver.field(def, member)?;
+                resolver.fields.push(field);
+                Ok(())
+            })
+        };
         // A struct with a field in doubt has no fields, so nothing is said of a value of it.
         result?;
         if self.program.has_c_layout(def) {
@@ -165,6 +176,20 @@ impl Resolver<'_> {
         let start = index::from_usize(self.program.fields.len());
         self.program.fields.extend(&self.fields);
         Ok(start..index::from_usize(self.program.fields.len()))
+    }
+
+    /// Reads each of a list of members by `read`, whatever is wrong with another.
+    pub(super) fn each_member(
+        &mut self,
+        members: NodeList,
+        mut read: impl FnMut(&mut Self, NodeId) -> Result<(), Reported>,
+    ) -> Result<(), Reported> {
+        let mut result = Ok(());
+        for nth in 0..members.len() {
+            let member = self.nth(members, nth);
+            result = read(self, member).and(result);
+        }
+        result
     }
 
     /// Whether a field of the type `ty` lies as C lays it out: a number, `bool`, a raw
@@ -384,7 +409,11 @@ impl Resolver<'_> {
     }
 
     /// The type a field states at `node`, where a value may be held in one.
-    fn stored_ty(&mut self, node: NodeId, visibility: Visibility) -> Result<TyId, Reported> {
+    pub(super) fn stored_ty(
+        &mut self,
+        node: NodeId,
+        visibility: Visibility,
+    ) -> Result<TyId, Reported> {
         let ty = self.ty(node, visibility);
         if self.names_fmt(ty) {
             let at = self.at(node);
@@ -415,9 +444,11 @@ impl Resolver<'_> {
 
     /// Walks every struct and enum after those it holds by value, in a field or in a tuple
     /// a field is. One that holds itself is reported at the field that closes the circle,
-    /// whose type becomes an error; every other is laid out. Each one's fields are walked
-    /// once, on a stack of the walk's own, as types nest without a bound.
-    fn nest(&mut self) {
+    /// whose type becomes an error. Gives those of no parameters, which are laid out in this
+    /// order. Each one's fields are walked once, on a stack of the walk's own, as types nest
+    /// without a bound.
+    fn nest(&mut self) -> Vec<DefId> {
+        let mut nested = Vec::new();
         let mut visits = vec![Visit::Unseen; index::to_usize(self.program.defs.len())];
         // The structs and enums from the first to the one being read, each with its edges
         // still to walk: a run of `edges`, which holds those of every one open, each one's
@@ -437,7 +468,9 @@ impl Resolver<'_> {
                     // Its edges are the last of `edges`, as every one it opened is done.
                     let (_, run) = open.pop().expect("it has a last");
                     edges.truncate(run.end);
-                    self.lay_out(def);
+                    if self.program.generics[def].is_empty() {
+                        nested.push(def);
+                    }
                     continue;
                 };
                 let (field, inner) = edges[edge];
@@ -461,6 +494,7 @@ impl Resolver<'_> {
                 }
             }
         }
+        nested
     }
 
     /// Starts the walk of one definition: a struct or an enum with fields goes on the stack,
@@ -508,26 +542,5 @@ impl Resolver<'_> {
             TyKind::Array { elem, .. } => self.held(field, elem, edges),
             _ => {}
         }
-    }
-
-    /// Lays out a struct or an enum of no parameters whose fields are read, after those it
-    /// holds; a generic one is laid out for each type with its arguments a body holds.
-    fn lay_out(&mut self, def: DefId) {
-        if !self.program.generics[def].is_empty() {
-            return;
-        }
-        let fields = self
-            .program
-            .adt_fields(def)
-            .expect("the walk opens a type whose fields are read");
-        for field in fields {
-            self.program
-                .fill(self.program.fields[index::to_usize(field)].ty);
-        }
-        let ty = self.intern(TyKind::Adt {
-            def,
-            args: Program::NO_ARGS,
-        });
-        self.program.lay_out(ty);
     }
 }

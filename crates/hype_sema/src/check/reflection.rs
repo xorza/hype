@@ -1,7 +1,7 @@
 //! What a body does with what is read of a type as it is compiled: loops over its fields, and
 //! values and fields read by them.
 
-use hype_syntax::{Mutability, Node, NodeId, NodeList, TokenId, Visibility};
+use hype_syntax::{Mutability, NodeId, NodeList, TokenId, Visibility};
 
 use crate::check::{Checker, Expect, FieldName, LoopFrame};
 use crate::hir::{Borrow, Expr, ExprId};
@@ -10,6 +10,7 @@ use crate::program::reflected::Reflected;
 use crate::program::reported::Reported;
 use crate::program::ty::{TyId, TyKind};
 use crate::resolve::Local;
+use crate::resolve::reflection::Turns;
 use crate::value::Value;
 
 impl Checker<'_> {
@@ -38,49 +39,15 @@ impl Checker<'_> {
         body: NodeId,
         node: NodeId,
     ) -> ExprId {
-        let turns = match self.names.reflected(iterable) {
-            Some(Ok(Reflected::Fields(of))) => {
-                let count = self.names.reflected_field_count(of);
-                count.map(|count| (count, Reflected::Field { of, nth: 0 }))
-            }
-            Some(Ok(Reflected::Variants(of))) => {
-                let count = self.names.reflected_variant_count(of);
-                count.map(|count| (count, Reflected::Variant { of, nth: 0 }))
-            }
-            Some(Err(reported)) => Err(reported),
-            Some(Ok(_)) | None => {
-                let at = self.names.at(iterable);
-                Err(self.names.error(SemaError::ComptimeFor { at }))
-            }
-        };
-        let Ok((count, first)) = turns else {
+        let turns = self.names.turns(pattern, iterable, &mut self.turn_count);
+        let Ok(Turns { name, first, count }) = turns else {
             return self.error_expr(node);
         };
-        if self.names.node(pattern) != Node::Name {
-            return self.unsupported(pattern);
-        }
-        let name = self.names.first_token(pattern);
-        if self.names.declarable(name).is_err() {
-            return self.error_expr(node);
-        }
-        let max = self.names.program.limits.turn_count_max;
-        self.turn_count = self.turn_count.saturating_add(count);
-        if self.turn_count > max {
-            let at = self.names.at(iterable);
-            self.names.error(SemaError::TooManyTurns { max, at });
-            return self.error_expr(node);
-        }
-        let symbol = self.names.symbol(name);
         let mark = self.stack.len();
         for turn in 0..count {
-            let reflected = match first {
-                Reflected::Field { of, .. } => Reflected::Field { of, nth: turn },
-                Reflected::Variant { of, .. } => Reflected::Variant { of, nth: turn },
-                _ => unreachable!("made above as one of the two"),
-            };
             let scope = self.names.locals_mark();
-            self.names
-                .declare_local(symbol, Local::Reflected(reflected));
+            let field = Local::Reflected(first.at_turn(turn));
+            self.names.declare_local(name, field);
             self.loops.push(LoopFrame::Unrolled);
             let turn = self.expr(body, Expect::Discard);
             self.loops.pop();

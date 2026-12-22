@@ -7,6 +7,7 @@ use hype_syntax::{IntType, Node, NodeId, NodeList, TokenId, Visibility};
 
 use crate::check::{Checker, Expect, FieldName, FieldsOf, Written};
 use crate::hir::{Expr, ExprId};
+use crate::program::Program;
 use crate::program::def::DefId;
 use crate::program::error::{ArgOf, FieldsOwner, SemaError};
 use crate::program::lang::LangItem;
@@ -179,6 +180,30 @@ impl Checker<'_> {
         }
         let inits = self.take_list(mark);
         self.push(Expr::Struct { inits }, ty, node)
+    }
+
+    /// The fields of the struct `def` with the arguments `args`, as asked at `node`: a derived
+    /// one's are those of the one type, which every argument has to be known for.
+    pub(super) fn struct_fields(
+        &mut self,
+        def: DefId,
+        args: ArgsId,
+        node: NodeId,
+    ) -> Result<FieldsOf, Reported> {
+        if !self.names.program.is_derived(def) {
+            return Ok(FieldsOf::Struct { def, args });
+        }
+        // One whose members are wrong is reported.
+        self.names.struct_fields(def)?;
+        let ty = self.names.intern(TyKind::Adt { def, args });
+        let ty = self.resolved(ty);
+        if !self.names.program.is_concrete(ty) {
+            let at = self.names.at(node);
+            return Err(self.names.error(SemaError::FieldsUnknown { ty, at }));
+        }
+        let def = self.names.program.shape(ty)?;
+        let args = Program::NO_ARGS;
+        Ok(FieldsOf::Struct { def, args })
     }
 
     /// How many fields a struct, a variant or a tuple has: none where they are reported.
@@ -366,9 +391,10 @@ impl Checker<'_> {
             self.arguments_alone(args);
             return self.error_expr(node);
         };
-        let of = FieldsOf::Struct {
-            def,
-            args: adt_args,
+        let Ok(of) = self.struct_fields(def, adt_args, node) else {
+            self.forget_args(adt_args);
+            self.arguments_alone(args);
+            return self.error_expr(node);
         };
         let (inits, is_known) = self.inits(of, args, node);
         let ty = if is_known {

@@ -124,9 +124,9 @@ impl Checker<'_> {
                     let TyKind::Adt { args: adt_args, .. } = self.kind(named) else {
                         unreachable!("a struct pattern names a struct");
                     };
-                    let of = FieldsOf::Struct {
-                        def,
-                        args: adt_args,
+                    let Ok(of) = self.struct_fields(def, adt_args, node) else {
+                        self.patterns_alone(args);
+                        return self.push_pat(Pat::Wild, self.error, node);
                     };
                     self.fields_pattern(of, args, ty, node)
                 }

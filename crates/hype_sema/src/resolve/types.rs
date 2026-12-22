@@ -106,6 +106,13 @@ impl Resolver<'_> {
             _ => (node, None),
         };
         if let Some(reflected) = self.reflected_ty(base) {
+            if let Some(given) = &mut self.given {
+                let index = index::from_usize(self.generic_scope.len() + given.len());
+                given.push(base);
+                let name = self.symbol(self.first_token(base));
+                let marks = Marks::NONE;
+                return self.intern(TyKind::Param(ParamTy { index, name, marks }));
+            }
             return match reflected {
                 Ok(_) if written.is_some() => self.not_generic(node),
                 Ok(ty) => self.stands(ty, behind, node),

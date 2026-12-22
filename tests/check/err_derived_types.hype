@@ -1,0 +1,76 @@
+@lang(copy)
+trait Copy { }
+struct Vec2 { x: f32, y: f32 }
+struct Named { a: &Str, n: i32 }
+struct Two[A, B] { a: A, b: B }
+struct Slot[T] { value: T }
+
+struct Soa[T] { comptime for f in T.fields { f.name: Slot[f.type] } }
+struct Lent[T] { comptime for f in T.fields { f.name: &f.type } }
+struct Net[T] { dirty: bool, comptime for f in T.fields { f.name: f.type } }
+
+@must_close
+struct Open { fd: i32 }
+
+struct NoParam { comptime if true { a: i32 } }
+struct Names[T] { comptime for f in T.fields { 3: i32, f.type: i32, f.what: i32, Some: i32 } }
+struct Loop[T] { comptime for f in x { a: i32 } comptime for f in T { } }
+struct Bad[T] { comptime if T.is_number { a: Missing } else { b: i32 } }
+struct Holds[T] { comptime for f in T.fields { f.name: Holds[T] } }
+struct Player { n: Net[Player] }
+struct Fail[T] { comptime if T.fields { a: i32 } comptime if 1_i32 { b: i32 } else if missing { c: i32 } }
+struct Hang[T] { comptime if hangs[T]() { a: i32 } }
+fn hangs[T]() -> bool {
+    comptime Of = T
+    let x: Hang[Of] = loop { }
+    x.a > 0
+}
+struct Tuple[T] { comptime for (a, b) in T.fields { a: i32 } comptime if let a = 1_i32 { a: i32 } }
+
+fn unknown[T](x: &Soa[T]) { let a = &x.a }
+fn dupe(x: &Net[(dirty: bool)]) { let a = x.dirty }
+fn dupe_again(x: Net[(dirty: bool)]) { }
+fn on_enum(x: &Net[Slotted]) { let a = x.dirty }
+enum Slotted { A, B }
+fn fails(x: Fail[Vec2]) { }
+fn hang(x: Hang[Vec2]) { }
+fn no_field(x: &Net[Vec2]) { let a = x.z }
+
+fn left_open(x: Net[(a: Open)]) { }
+fn not_taken(x: Soa[(a: Open)]) { }
+
+fn infer() { let a = Net(dirty: true, x: 1.0) }
+fn pattern(x: Net[Vec2]) { let Net[Vec2](dirty, x) = x }
+fn missing_field() { let a = Net[Vec2](dirty: true, x: 1.0) }
+
+// The regions of each field are those of the field it is made from.
+fn short() {
+    mut kept = Net[Named](dirty: true, a: "x", n: 1)
+    {
+        let n = 3_i32
+        let t = Vec2(x: 1.0, y: 2.0)
+        let lent = Lent[Vec2](x: &t.x, y: &t.y)
+        mut s = lent.x
+        kept.a = "y"
+    }
+}
+fn escape(v: &Vec2) -> Lent[Vec2] {
+    let t = Vec2(x: 1.0, y: 2.0)
+    if v.x > 1.0 { return Lent[Vec2](x: &v.x, y: &v.y) }
+    Lent[Vec2](x: &t.x, y: &v.y)
+}
+fn first(x: Soa[Two[&Str, &i32]]) -> &Str { x.a.value }
+fn both(a: &Str) -> &Str {
+    let n = 3_i32
+    let x = Soa[Two[&Str, &i32]](a: Slot(value: a), b: Slot(value: &n))
+    x.a.value
+}
+fn wrong() -> &i32 {
+    let n = 3_i32
+    let x = Soa[Two[&Str, &i32]](a: Slot(value: "a"), b: Slot(value: &n))
+    x.b.value
+}
+impl Copy for Net[Vec2] { }
+impl[T] Copy for Lent[T] { }
+
+fn main() { }

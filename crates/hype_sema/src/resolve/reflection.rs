@@ -6,13 +6,25 @@ use alloc::string::ToString;
 use hype_syntax::{Node, NodeId, TokenId};
 
 use crate::program::builtin::Builtin;
-use crate::program::def::DefKind;
+use crate::program::comptime::ComptimeValue;
+use crate::program::def::{DefId, DefKind};
 use crate::program::error::{Reflecting, SemaError};
 use crate::program::generic_param::GenericKind;
+use crate::program::package::Symbol;
 use crate::program::reflected::Reflected;
 use crate::program::reported::Reported;
 use crate::program::ty::{Arg, TyId, TyKind};
 use crate::resolve::{Local, Resolver};
+use crate::value::Value;
+
+/// The turns of a `comptime for`.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub(crate) struct Turns {
+    pub(crate) name: Symbol,
+    /// What the name stands for at the first: at another, that at its position.
+    pub(crate) first: Reflected,
+    pub(crate) count: u32,
+}
 
 impl Resolver<'_> {
     /// What the name or the names with dots between them at `node` read of a type, where they
@@ -130,17 +142,83 @@ impl Resolver<'_> {
         found.ok_or_else(|| self.error(SemaError::NoReflection { what, at }))
     }
 
-    /// The type of the field at the position `nth` of `of`, a struct or a tuple.
+    /// The type of the field at the position `nth` of `of`, a struct or a tuple. A parameter's,
+    /// in the members of a derived struct as they are declared, stands as the parameter: a field
+    /// holds nothing that a value of the type does not.
     pub(crate) fn field_type(&mut self, of: TyId, nth: u32) -> TyId {
+        if let TyKind::Param(_) = self.program.types[of] {
+            return of;
+        }
         self.program.fill(of);
         self.program.field_ty(of, nth)
+    }
+
+    /// What the name at `pattern` stands for at the first turn of a `comptime for` over
+    /// `iterable`, and how many turns it takes, which are added to `turn_count`, those of the
+    /// loops of the body so far.
+    pub(crate) fn turns(
+        &mut self,
+        pattern: NodeId,
+        iterable: NodeId,
+        turn_count: &mut u32,
+    ) -> Result<Turns, Reported> {
+        let (first, count) = match self.reflected(iterable) {
+            Some(Ok(Reflected::Fields(of))) => {
+                let count = self.reflected_field_count(of)?;
+                (Reflected::Field { of, nth: 0 }, count)
+            }
+            Some(Ok(Reflected::Variants(of))) => {
+                let count = self.reflected_variant_count(of)?;
+                (Reflected::Variant { of, nth: 0 }, count)
+            }
+            Some(Err(reported)) => return Err(reported),
+            Some(Ok(_)) | None => {
+                let at = self.at(iterable);
+                return Err(self.error(SemaError::ComptimeFor { at }));
+            }
+        };
+        if self.node(pattern) != Node::Name {
+            return Err(self.unsupported(pattern));
+        }
+        let name = self.first_token(pattern);
+        self.declarable(name)?;
+        let max = self.program.limits.turn_count_max;
+        *turn_count = turn_count.saturating_add(count);
+        if *turn_count > max {
+            let at = self.at(iterable);
+            return Err(self.error(SemaError::TooManyTurns { max, at }));
+        }
+        let name = self.symbol(name);
+        Ok(Turns { name, first, count })
+    }
+
+    /// Whether the condition of a `comptime if`, declared as `def`, holds: computed where the
+    /// names of `scope` are declared.
+    pub(crate) fn holds(
+        &mut self,
+        def: DefId,
+        condition: NodeId,
+        scope: &[(Symbol, Local)],
+    ) -> Result<bool, Reported> {
+        let at = self.at(condition);
+        let ComptimeValue::Value(value) = self.program.comptime(def, at, scope)?.value else {
+            unreachable!("a `bool` is a value");
+        };
+        match self.program.values[value] {
+            Value::Bool(holds) => Ok(holds),
+            value => unreachable!("a condition is a `bool`, not {value:?}"),
+        }
     }
 
     /// How many fields a value of `ty`, no enum, has: a struct and a tuple have some.
     pub(crate) fn reflected_field_count(&mut self, ty: TyId) -> Result<u32, Reported> {
         match self.program.types[ty] {
             TyKind::Adt { def, .. } => {
-                self.struct_fields(def)?;
+                if self.program.is_derived(def) {
+                    self.program.shape(ty)?;
+                } else {
+                    self.struct_fields(def)?;
+                }
                 Ok(self.program.field_count(ty))
             }
             TyKind::Tuple(_) => Ok(self.program.field_count(ty)),

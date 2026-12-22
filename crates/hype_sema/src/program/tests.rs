@@ -366,6 +366,77 @@ fn an_error_prints_at_its_place() {
     );
 }
 
+/// `DESIGN.md`'s two derived types, on a 64-bit target: which fields each has, of which types,
+/// and where they lie.
+#[test]
+fn a_derived_struct_has_the_fields_its_members_give() {
+    let (mut program, package) = package(&named(""));
+    let main = "
+struct Vec2 { x: f32, y: f32 }
+struct Player { hp: i32, pos: Vec2, name: &Str }
+struct List[T] { items: *mut T, len: usize }
+struct Columns[T] {
+    comptime for f in T.fields {
+        f.name: List[f.type],
+    }
+}
+struct Networked[T] {
+    net_id: u32,
+    dirty: bool,
+    comptime for f in T.fields { f.name: f.type, }
+}
+struct Of { columns: Columns[Player], networked: Networked[Player], none: Columns[i32] }
+";
+    program.add_module(package, &["main"], file("src/main.hype", main));
+    program.check();
+    assert_eq!(program.diagnostics(), []);
+    let of = program.defs.ids().find(|&def| program.name(def) == "Of");
+    let of = program.types.intern(TyKind::Adt {
+        def: of.unwrap(),
+        args: Program::NO_ARGS,
+    });
+    let of = |nth| {
+        let ty = program.field_ty(of, nth);
+        let fields = (0..program.field_count(ty)).map(|field| {
+            (
+                program.field_name(ty, field),
+                program.ty_name(program.field_ty(ty, field)).to_string(),
+                program.field_slot(ty, field).offset,
+            )
+        });
+        (program.layout(ty), fields.collect::<Vec<_>>())
+    };
+    let layout = |size, align| Some(Layout { size, align });
+    let field = |name, ty: &str, offset| (name, String::from(ty), offset);
+    // Three of a pointer and a length, 16 bytes each.
+    assert_eq!(
+        of(0),
+        (
+            layout(48, 8),
+            Vec::from([
+                field("hp", "List[i32]", 0),
+                field("pos", "List[Vec2]", 16),
+                field("name", "List[&Str]", 32),
+            ])
+        )
+    );
+    // `hp` at the next 4 after 5, `pos` after it, and the reference at the next 8 after 20.
+    assert_eq!(
+        of(1),
+        (
+            layout(40, 8),
+            Vec::from([
+                field("net_id", "u32", 0),
+                field("dirty", "bool", 4),
+                field("hp", "i32", 8),
+                field("pos", "Vec2", 12),
+                field("name", "&Str", 24),
+            ])
+        )
+    );
+    assert_eq!(of(2), (layout(0, 1), Vec::new()));
+}
+
 /// The layout of the struct `name` of a program checked, and where each field starts.
 #[test]
 fn a_result_depends_on_what_design_md_s_rules_say() {

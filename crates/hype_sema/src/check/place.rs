@@ -193,6 +193,14 @@ impl Checker<'_> {
         let TyKind::Adt { def, args } = self.kind(ty) else {
             return None;
         };
+        let is_struct = self.names.program.defs[def].kind == DefKind::Struct;
+        if !is_struct || self.names.program.is_derived(def) && !self.names.program.is_concrete(ty) {
+            return None;
+        }
+        let of = self.struct_fields(def, args, self.node(base)).ok()?;
+        let FieldsOf::Struct { def, args } = of else {
+            unreachable!("a struct's fields are a struct's");
+        };
         let name = self.field_name(name);
         let field = *self.names.program.field_indices.get(&(def, name.symbol))?;
         let fields = self.names.program.adt_fields(def)?;
@@ -318,7 +326,7 @@ impl Checker<'_> {
         let ty = self.known(self.tys[base], self.node(base));
         let fields = match self.kind(ty) {
             TyKind::Adt { def, args } if self.names.program.defs[def].kind == DefKind::Struct => {
-                Some(FieldsOf::Struct { def, args })
+                self.struct_fields(def, args, node).ok()
             }
             TyKind::Tuple(_) => Some(FieldsOf::Tuple(ty)),
             TyKind::Error => None,

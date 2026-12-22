@@ -92,22 +92,16 @@ impl Program {
 
     /// The type of the field at a position of the run of a struct's or an enum's fields.
     pub(super) fn adt_field_ty(&self, ty: TyId, field: u32) -> TyId {
-        let TyKind::Adt { args, .. } = self.types[ty] else {
-            unreachable!("a field is a struct's, an enum's or a tuple's");
-        };
-        if self.args[args].is_empty() {
-            return self.declared_field_ty(ty, field);
-        }
         let run = self
             .field_tys
             .get(&ty)
-            .expect("a type with arguments that a body holds has its fields' types");
+            .expect("a type that a body holds has its fields' types");
         self.substituted[index::to_usize(run.start + field)]
     }
 
-    /// The type of the field at a position of the run of a struct's or an enum's fields, `ty`'s,
-    /// as declared.
-    pub(crate) fn declared_field_ty(&self, ty: TyId, field: u32) -> TyId {
+    /// The type of the field at a position of the run of the fields of a struct that is not
+    /// derived or of an enum, `ty`'s, as declared.
+    pub(super) fn declared_field_ty(&self, ty: TyId, field: u32) -> TyId {
         let TyKind::Adt { def, .. } = self.types[ty] else {
             unreachable!("a field is a struct's, an enum's or a tuple's");
         };
@@ -122,6 +116,7 @@ impl Program {
         let TyKind::Adt { def, .. } = self.types[ty] else {
             unreachable!("a field is a struct's or a tuple's");
         };
+        let def = self.shapes.get(&ty).map_or(def, |shape| shape.def);
         let Lazy::Done(Ok(fields)) = &self.struct_fields[def] else {
             unreachable!("a field is of a struct whose fields are read");
         };

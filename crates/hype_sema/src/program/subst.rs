@@ -171,16 +171,16 @@ impl Program {
     /// Finds the types of the fields of a type a body holds, where it is a struct or an
     /// enum with arguments, and of each type it holds by value, which a body's places reach:
     /// and the layout of each of them that is concrete. A struct or an enum of no
-    /// parameters has its fields' found where they are read. Types are held by value
-    /// without a circle, so this ends.
+    /// parameters has its found so once every one is read. Types are held by value without a
+    /// circle, so this ends.
     pub(crate) fn fill(&mut self, ty: TyId) {
         match self.types[ty] {
-            TyKind::Adt { def, args } => {
-                if self.args[args].is_empty() || self.field_tys.contains_key(&ty) {
+            TyKind::Adt { args, .. } => {
+                if self.field_tys.contains_key(&ty) {
                     return;
                 }
                 // One whose fields are an error holds what is reported.
-                let Some(fields) = self.adt_fields(def) else {
+                let Some(fields) = self.held_fields(ty) else {
                     return;
                 };
                 let start = index::from_usize(self.substituted.len());

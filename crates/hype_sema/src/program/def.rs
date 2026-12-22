@@ -68,7 +68,9 @@ impl Def {
     /// condition of a `comptime if`, its `comptime`.
     pub(crate) fn name_token(&self, ast: &Ast) -> TokenId {
         match ast.node(self.node) {
-            Node::Comptime { .. } | Node::Closure { .. } => ast.token_range(self.node).0,
+            Node::Comptime { .. } | Node::If { .. } | Node::Closure { .. } => {
+                ast.token_range(self.node).0
+            }
             Node::Fn { name, .. }
             | Node::Struct { name, .. }
             | Node::Enum { name, .. }

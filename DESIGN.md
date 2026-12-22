@@ -765,7 +765,10 @@ mut cols = Columns[Player].new(heap)
 cols.hp.push(100)
 ```
 
-Methods of the original type do not carry over to the new one.
+- Methods of the original type do not carry over to the new one.
+- Which fields the type has is known once each of its arguments is: `Columns[Player]` has them wherever it is written, and a function over `Columns[T]` reaches them by reflection alone, `self.field(f.name)`. A field is named by a name or by the `name` of a field or a variant, and two of one name are an error.
+- The members are checked for each type of the struct, and an error in one names the type. What a type may hold is told from the declaration: every field of a `Columns[T]` is taken to hold what a `T` holds, whichever `comptime if` picks.
+- Only a generic struct has `comptime` in its body, and an enum has none.
 
 ### Attributes
 
@@ -841,4 +844,5 @@ fn update(w: &mut World) uses impl Clock, impl Out {
 
 - Backend: debug info for variables and types.
 - Packages: the registry and the manifest's keys it reads.
+- Reflection: how a function over any `T` builds a `Columns[T]`, whose fields it cannot write one by one.
 - Tooling: a language server, the full list of built-in markers.

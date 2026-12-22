@@ -1,0 +1,98 @@
+src/main.hype:10:50: error: `Slotted` is an enum: which fields a value of it has, its variant says
+struct Net[T] { dirty: bool, comptime for f in T.fields { f.name: f.type } }
+                                                 ^^^^^^
+note: found in the instance `Net[Slotted]`
+src/main.hype:10:59: error: the field `dirty` is declared twice
+struct Net[T] { dirty: bool, comptime for f in T.fields { f.name: f.type } }
+                                                          ^^^^^^
+src/main.hype:10:17: note: declared here
+struct Net[T] { dirty: bool, comptime for f in T.fields { f.name: f.type } }
+                ^^^^^
+note: found in the instance `Net[(dirty: bool)]`
+src/main.hype:15:18: error: `comptime` in a struct's body asks something of its generic parameters, and this one has none
+struct NoParam { comptime if true { a: i32 } }
+                 ^^^^^^^^^^^^^^^^^^^^^^^^^^^
+src/main.hype:16:48: error: a field is named by a name, or by the `name` of a type's field or variant
+struct Names[T] { comptime for f in T.fields { 3: i32, f.type: i32, f.what: i32, Some: i32 } }
+                                               ^
+src/main.hype:16:82: error: `Some` is the language's name, and a program cannot declare it
+struct Names[T] { comptime for f in T.fields { 3: i32, f.type: i32, f.what: i32, Some: i32 } }
+                                                                                 ^^^^
+src/main.hype:17:36: error: a `comptime for` goes through the `fields` or the `variants` of a type
+struct Loop[T] { comptime for f in x { a: i32 } comptime for f in T { } }
+                                   ^
+src/main.hype:17:67: error: a `comptime for` goes through the `fields` or the `variants` of a type
+struct Loop[T] { comptime for f in x { a: i32 } comptime for f in T { } }
+                                                                  ^
+src/main.hype:18:46: error: `Missing` is not declared
+struct Bad[T] { comptime if T.is_number { a: Missing } else { b: i32 } }
+                                             ^^^^^^^
+src/main.hype:19:56: error: this field makes `Holds` hold itself
+struct Holds[T] { comptime for f in T.fields { f.name: Holds[T] } }
+                                                       ^^^^^^^^
+src/main.hype:20:20: error: this field makes `Player` hold itself
+struct Player { n: Net[Player] }
+                   ^^^^^^^^^^^
+src/main.hype:21:30: error: expected a value
+struct Fail[T] { comptime if T.fields { a: i32 } comptime if 1_i32 { b: i32 } else if missing { c: i32 } }
+                             ^^^^^^^^
+note: found in the instance `Fail[Vec2]`
+src/main.hype:21:62: error: expected `bool`, found `i32`
+struct Fail[T] { comptime if T.fields { a: i32 } comptime if 1_i32 { b: i32 } else if missing { c: i32 } }
+                                                             ^^^^^
+note: found in the instance `Fail[Vec2]`
+src/main.hype:22:8: error: which fields `Hang[Vec2]` has hangs on its own fields
+struct Hang[T] { comptime if hangs[T]() { a: i32 } }
+       ^^^^
+src/main.hype:22:30: note: found in the instance `hangs[Vec2]`
+struct Hang[T] { comptime if hangs[T]() { a: i32 } }
+                             ^^^^^^^^^^
+note: found in the instance `Hang[Vec2]`
+src/main.hype:28:32: error: the compiler does not check this yet
+struct Tuple[T] { comptime for (a, b) in T.fields { a: i32 } comptime if let a = 1_i32 { a: i32 } }
+                               ^^^^^^
+src/main.hype:28:74: error: the compiler does not check this yet
+struct Tuple[T] { comptime for (a, b) in T.fields { a: i32 } comptime if let a = 1_i32 { a: i32 } }
+                                                                         ^^^^^^^^^^^^^
+src/main.hype:30:38: error: which fields `Soa[T]` has is known once each of its arguments is
+fn unknown[T](x: &Soa[T]) { let a = &x.a }
+                                     ^^^
+src/main.hype:37:40: error: `Net[Vec2]` has no field `z`
+fn no_field(x: &Net[Vec2]) { let a = x.z }
+                                       ^
+src/main.hype:39:21: error: `(a: Open)` is must-close, and `T` of `Net` takes no must-close type: a parameter marked `@must_close` does
+fn left_open(x: Net[(a: Open)]) { }
+                    ^^^^^^^^^
+src/main.hype:40:21: error: `(a: Open)` is must-close, and `T` of `Soa` takes no must-close type: a parameter marked `@must_close` does
+fn not_taken(x: Soa[(a: Open)]) { }
+                    ^^^^^^^^^
+src/main.hype:42:22: error: which fields `Net[_]` has is known once each of its arguments is
+fn infer() { let a = Net(dirty: true, x: 1.0) }
+                     ^^^^^^^^^^^^^^^^^^^^^^^^
+src/main.hype:43:32: error: the field `y` is missing
+fn pattern(x: Net[Vec2]) { let Net[Vec2](dirty, x) = x }
+                               ^^^^^^^^^^^^^^^^^^^
+src/main.hype:44:30: error: the field `y` is missing
+fn missing_field() { let a = Net[Vec2](dirty: true, x: 1.0) }
+                             ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+src/main.hype:60:19: error: the result refers to `t.x`, which ends with the call
+    Lent[Vec2](x: &t.x, y: &v.y)
+                  ^^^^
+src/main.hype:61:1: note: it ends here
+}
+^
+src/main.hype:62:45: error: the result refers to `x`, and a result with no reference parameter to depend on refers to the program's constant data alone
+fn first(x: Soa[Two[&Str, &i32]]) -> &Str { x.a.value }
+                                            ^^^^^^^^^
+src/main.hype:70:70: error: the result refers to `n`, which ends with the call
+    let x = Soa[Two[&Str, &i32]](a: Slot(value: "a"), b: Slot(value: &n))
+                                                                     ^^
+src/main.hype:72:1: note: it ends here
+}
+^
+src/main.hype:73:6: error: `Copy` is implemented where every field is copied, and `Vec2` is not
+impl Copy for Net[Vec2] { }
+     ^^^^
+src/main.hype:10:59: note: this field
+struct Net[T] { dirty: bool, comptime for f in T.fields { f.name: f.type } }
+                                                          ^^^^^^

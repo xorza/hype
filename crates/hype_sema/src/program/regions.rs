@@ -382,37 +382,51 @@ impl Program {
         }
     }
 
-    /// The regions of a part of a value of the type `ty`, a field or a value of an array, by
-    /// their positions among `ty`'s: `declared` is the part's type as the struct or the enum
-    /// declares it, and `part` with `ty`'s arguments put in.
-    pub(crate) fn part_regions(
+    /// The regions of the field of the type `part` at a position of a tuple, or of the run of a
+    /// struct's or an enum's fields, `ty`, by their positions among `ty`'s.
+    pub(crate) fn field_regions(
         &self,
         ty: TyId,
-        declared: TyId,
+        field: u32,
         part: TyId,
         each: &mut impl FnMut(u32),
     ) {
-        let TyKind::Adt { def, args } = self.types[ty] else {
-            unreachable!("a declared field is a struct's or an enum's");
-        };
+        if let TyKind::Tuple(fields) = self.types[ty] {
+            let before = &self.tuples[fields][..index::to_usize(field)];
+            let start: u32 = before.iter().map(|field| self.region_count(field.ty)).sum();
+            return (start..start + self.region_count(part)).for_each(each);
+        }
+        if let Some(shape) = self.shapes.get(&ty) {
+            return shape.regions.field(field).iter().copied().for_each(each);
+        }
+        let declared = self.declared_field_ty(ty, field);
         self.declared_regions(declared, part, &mut |region, count| match region {
             DeclaredRegion::Written { .. } => (0..count).for_each(|_| each(0)),
             DeclaredRegion::Param(param) => {
-                let own = u32::from(self.adt_regions.contains_key(&def));
-                let before = &self.args[args][..index::to_usize(param)];
-                let first: u32 = before
-                    .iter()
-                    .map(|&arg| match arg {
-                        Arg::Ty(arg) => self.region_count(arg),
-                        Arg::Value(_) => 0,
-                    })
-                    .sum();
-                (0..count).for_each(|nth| each(own + first + nth));
+                let start = self.arg_regions(ty, param);
+                (start..start + count).for_each(&mut *each);
             }
             DeclaredRegion::Assoc { .. } => {
                 unreachable!("a struct's parameter has no bound, so no associated type")
             }
         });
+    }
+
+    /// Where the regions of the argument at a position of a struct or an enum, `ty`, start among
+    /// its own.
+    pub(crate) fn arg_regions(&self, ty: TyId, param: u32) -> u32 {
+        let TyKind::Adt { def, args } = self.types[ty] else {
+            unreachable!("only a struct or an enum has arguments");
+        };
+        let before = &self.args[args][..index::to_usize(param)];
+        let before: u32 = before
+            .iter()
+            .map(|&arg| match arg {
+                Arg::Ty(arg) => self.region_count(arg),
+                Arg::Value(_) => 0,
+            })
+            .sum();
+        u32::from(self.adt_regions.contains_key(&def)) + before
     }
 
     /// Each pair of regions of a type, by their positions from `first` on, of which the second

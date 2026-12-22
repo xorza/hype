@@ -6,10 +6,12 @@ use core::fmt::Write;
 use core::ops::Range;
 
 use hype_collections::{
-    Id, IndexMap, Interner, SideTable, SliceInterner, StrInterner, Table, index,
+    BitSet, Id, IndexMap, Interner, SideTable, SliceInterner, StrInterner, Table, index,
 };
 use hype_source::{Diagnostic, FileId, Location, Note, Place, SourceFile};
-use hype_syntax::{Ast, BitWidth, IntType, Mutability, Node, NodeId, Signedness, TokenId};
+use hype_syntax::{
+    Ast, BitWidth, IntType, Mutability, Node, NodeId, Signedness, TokenId, Visibility,
+};
 use hype_target::Target;
 
 use crate::check::Checker;
@@ -34,6 +36,7 @@ use crate::program::module::{Module, ModuleId};
 use crate::program::must_close::MustClose;
 use crate::program::package::{Package, PackageId, Symbol};
 use crate::program::reported::Reported;
+use crate::program::shape::Shape;
 use crate::program::signature::{Arity, ImplResult, ResultSource, Signature};
 use crate::program::solve::{Source, Unmet};
 use crate::program::specialize::InstanceErrors;
@@ -78,6 +81,7 @@ pub(crate) mod reflected;
 mod regions;
 pub(crate) mod reported;
 pub(crate) mod second_word;
+pub(crate) mod shape;
 pub(crate) mod signature;
 pub(crate) mod solve;
 mod specialize;
@@ -240,6 +244,12 @@ pub struct Program {
     pub(crate) hir_dump: Option<String>,
     /// What is wrong with the program beyond its syntax, which each tree holds.
     pub(crate) errors: Vec<SemaError>,
+    /// Each struct with a `comptime if` or a `comptime for` among its members. Its own fields
+    /// are those of every branch and of one turn of every loop, where a type a loop's field has
+    /// stands as the parameter it is a field of: what any type of it may hold. Those of one type
+    /// are its shape's.
+    pub(crate) derived: BitSet<Def>,
+    pub(crate) shapes: IndexMap<TyId, Shape>,
     /// The errors of each instance that has any, one inside another before it.
     pub(crate) instance_errors: Vec<InstanceErrors>,
     is_checked: bool,
@@ -349,6 +359,8 @@ impl Program {
             limits: Limits::default(),
             hir_dump: None,
             errors: Vec::new(),
+            derived: BitSet::new(0),
+            shapes: IndexMap::default(),
             instance_errors: Vec::new(),
             is_checked: false,
         }
@@ -504,13 +516,19 @@ impl Program {
         resolver.bounds();
         resolver.assoc_values();
         resolver.coherence();
-        resolver.structs();
+        let nested = resolver.structs();
         if resolver.lang_shapes().is_err() {
             return;
         }
         resolver.trait_impls();
-        resolver.program.are_structs_read = true;
-        Checker::new(resolver).run();
+        self.are_structs_read = true;
+        // Each after those it holds, so none waits on the depth they nest to.
+        for def in nested {
+            let args = Self::NO_ARGS;
+            let ty = self.types.intern(TyKind::Adt { def, args });
+            self.fill(ty);
+        }
+        Checker::new(Resolver::new(self, first)).run();
         self.entries();
         let roots = self.mirs.keys().map(|&root| (root, 0)).collect();
         // Every body is checked, and one with an error reported, so what is not reached is
@@ -518,6 +536,35 @@ impl Program {
         if self.reach_instances(roots).is_err() {
             self.assert_reported();
         }
+    }
+
+    /// Reports what is wrong where no pass is at hand to.
+    fn report(&mut self, error: SemaError) -> Reported {
+        self.errors.push(error);
+        Reported(())
+    }
+
+    /// Declares what the `comptime` binding or condition at `node`, under `name`, computes, in
+    /// the scope of `owner`, a function or a struct: a generic parameter is named in the body
+    /// or the members of one instance alone, where each stands for its argument, so it has none.
+    pub(crate) fn push_comptime(&mut self, owner: DefId, name: Symbol, node: NodeId) -> DefId {
+        let Def { module, parent, .. } = self.defs[owner];
+        let def = self.push_def(Def {
+            kind: DefKind::Comptime,
+            name,
+            module,
+            node,
+            visibility: Visibility::Private,
+            parent,
+        });
+        let row = self.generics.push(0..0);
+        debug_assert_eq!(row, def);
+        let row = self.bounds.push(0..0);
+        debug_assert_eq!(row, def);
+        if let Some(&instance) = self.specialized.get(&owner) {
+            self.specialized.insert(def, instance);
+        }
+        def
     }
 
     /// Holds what a [`Reported`] says where a part of the program is left out for it: some

@@ -209,17 +209,8 @@ impl Regions {
             TyKind::Closure(_) => program.captures(ty),
             _ => ty,
         };
-        if let TyKind::Tuple(fields) = program.types[captured] {
-            let before = &program.tuples[fields][..index::to_usize(position)];
-            let start = before
-                .iter()
-                .map(|field| program.region_count(field.ty))
-                .sum();
-            return (part, regions.run(start, program.region_count(part)));
-        }
         let start = index::from_usize(self.lists.len());
-        let declared = program.declared_field_ty(ty, position);
-        program.part_regions(ty, declared, part, &mut |nth| {
+        program.field_regions(captured, position, part, &mut |nth| {
             let region = self.nth(regions, nth);
             self.lists.push(region);
         });

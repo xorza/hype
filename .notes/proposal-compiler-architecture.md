@@ -2052,8 +2052,6 @@ The batches follow what each stands on, and three things come before their first
 
 ## Batch 16: Reflection
 
-- [ ] Derived types: `comptime for` and `comptime if` in a struct's body, a field's name an
-  expression. Tests: the exact fields and layout of `Columns[Player]` and `Networked[Player]`.
 - [ ] `@derive` over defaults that reflect, `Eq` and `Show` in `std`; markers, `f.has(X)` and
   `f.attr(X)`. Tests: `DESIGN.md`'s `Tower` and `Validate`, run.
 
@@ -3328,3 +3326,17 @@ Taken while the plan was carried out; each stays when its item is deleted.
 - **Batch 16, `Eq` holds for a text, a slice and a reference to what has it**, compared by what they
   refer to, as Rust's [`PartialEq`](https://doc.rust-lang.org/std/cmp/trait.PartialEq.html) has it: a
   field's `name` is compared as the program is compiled, and a derived `Eq` meets each.
+- **Batch 16, a derived struct is a type of its own arguments, and its fields a definition's**: the
+  type stays `Columns[Player]`, which an `impl[T] Columns[T]` fits, and the fields of each list of
+  arguments are read once, for a struct with no parameters behind it. Refused: a new nominal type for
+  each, as Zig's [`@Type`](https://ziglang.org/documentation/0.14.1/#Type) makes, which no impl of the
+  generic one would fit.
+- **Batch 16, what a derived struct may hold is told from its declaration**: a field's `f.type` stands
+  as the parameter it is a field of, and the members of every branch count. So whether it holds itself,
+  is must-close, runs a destructor or holds a `&mut` is known with every other struct's, before any
+  condition is computed. It may say more than one type holds, never less.
+- **Batch 16, each field's regions are those of the field it is made from**: `Soa[Two[&Str, &i32]]`
+  gives out its text for as long as the text lives, whatever the number does.
+- **Batch 16, how generic code builds a derived struct is left open**: `DESIGN.md`'s
+  `Columns[Player].new(heap)` needs a value whose fields are written by a loop, a form of its own. It
+  stands under "Not decided yet"; a value of a known type is written by its fields' names.

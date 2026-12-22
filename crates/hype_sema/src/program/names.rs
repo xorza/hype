@@ -234,8 +234,8 @@ impl fmt::Display for ItemName<'_> {
             },
         }
         f.write_str(&symbols[program.defs[self.def].name])?;
-        // The body of one instance alone.
-        if program.defs[self.def].kind == DefKind::Fn
+        // The body of one instance alone, and the fields of one type.
+        if matches!(program.defs[self.def].kind, DefKind::Fn | DefKind::Struct)
             && let Some(Instance { args, .. }) = program.specialized(self.def)
         {
             program.args_text(args).fmt(f)?;
