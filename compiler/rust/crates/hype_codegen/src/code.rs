@@ -3,8 +3,6 @@ use alloc::vec::Vec;
 use hype_collections::index;
 use hype_link::{RelocationKind, SymbolRef};
 
-use crate::rows::Rows;
-
 /// The code of one function as it is written: its bytes, the places in it a branch aims at,
 /// and the places that wait for an address of the program. Cleared and filled again for the
 /// next function, so a function costs no allocation once one as large was written.
@@ -14,7 +12,6 @@ pub(crate) struct Code {
     /// Where each label is, in bytes from the function's start, once it is bound.
     labels: Vec<Option<u32>>,
     links: Vec<Link>,
-    rows: Rows,
 }
 
 /// A place in a function a branch aims at, bound to it before the function ends.
@@ -35,7 +32,6 @@ impl Code {
         self.bytes.clear();
         self.labels.clear();
         self.links.clear();
-        self.rows.clear();
     }
 
     /// The bytes written so far.
@@ -45,15 +41,6 @@ impl Code {
 
     pub(crate) fn links(&self) -> &[Link] {
         &self.links
-    }
-
-    pub(crate) const fn rows(&self) -> &Rows {
-        &self.rows
-    }
-
-    /// The instructions written next are those of `source`, a place in the function's file.
-    pub(crate) fn row(&mut self, source: u32) {
-        self.rows.push(self.here(), source);
     }
 
     /// Where the next instruction is written.

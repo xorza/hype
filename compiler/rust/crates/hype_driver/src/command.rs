@@ -1,5 +1,4 @@
 use std::ffi::OsString;
-use std::mem;
 use std::num::NonZero;
 use std::path::PathBuf;
 
@@ -34,7 +33,6 @@ pub(crate) enum Command {
         target: Option<Target>,
         /// Where the executable is written: in the package's `build` where none is named.
         output: Option<PathBuf>,
-        debug_info: DebugInfo,
     },
     /// Build a package's program for this machine and run it.
     Run {
@@ -50,8 +48,6 @@ pub(crate) enum Command {
         /// How many run at once: as many as the machine has processors where none is given.
         jobs: Option<NonZero<usize>>,
     },
-    /// Write a package's files in the one style.
-    Fmt(FmtOf),
     Help,
 }
 
@@ -66,24 +62,6 @@ pub(crate) enum Dump {
     Mir,
 }
 
-/// Whether an executable says where its code was written.
-#[derive(Debug, Clone, Copy, PartialEq, Eq)]
-pub(crate) enum DebugInfo {
-    Keep,
-    Strip,
-}
-
-/// What `hype fmt` formats, and where the result goes.
-#[derive(Debug, PartialEq, Eq)]
-pub(crate) enum FmtOf {
-    /// The files of a package, each written where it changes.
-    Write { package: PathBuf },
-    /// The files of a package, those that would change named and none written.
-    Check { package: PathBuf },
-    /// The text of the input, to the output.
-    Stdin,
-}
-
 /// What the arguments after a command's name hold.
 #[derive(Debug, Default)]
 struct Arguments {
@@ -93,9 +71,6 @@ struct Arguments {
     output: Option<PathBuf>,
     only: Option<String>,
     jobs: Option<NonZero<usize>>,
-    is_strip: bool,
-    is_check: bool,
-    is_stdin: bool,
     /// What follows `--`.
     args: Vec<OsString>,
 }
@@ -110,7 +85,6 @@ Commands:
   build        Compile a package's program to an executable
   run          Build a package's program for this machine and run it
   test         Run a package's tests on this machine
-  fmt          Write a package's files in the one style, and name those that change
   help         Print this text
 
 Options of check, interpret and build:
@@ -120,17 +94,12 @@ Options of check, interpret and build:
 Options of build:
   --output <path>         Where the executable is written: build/<target>/<package> in the
                           package where none is named
-  --strip                 Leave out the debug info, by which a debugger finds a source line
 
 Options of test:
   --only <text>           The tests to run: those whose name, as world.map.reads_a_row, holds
                           the text
   --jobs <count>          How many run at once: as many as this machine has processors where
                           no count is given
-
-Options of fmt:
-  --check                 Write nothing, and fail where a file would change
-  --stdin                 Format what is read from the input to the output, and no package
 
 What follows `--` goes to the program that interpret or run starts.
 
@@ -148,7 +117,6 @@ the one that has a program.
             .any(|command| name == *command);
         let is_build = name == "build";
         let is_test = name == "test";
-        let is_fmt = name == "fmt";
         let takes_args = name == "interpret" || name == "run";
         let is_command = [
             "check",
@@ -156,7 +124,6 @@ the one that has a program.
             "build",
             "run",
             "test",
-            "fmt",
             "help",
             "--help",
             "-h",
@@ -179,18 +146,6 @@ the one that has a program.
                     return Err(UsageError::UnexpectedArgument(argument));
                 }
                 arguments.package = Some(PathBuf::from(argument));
-                continue;
-            }
-            let flag = match argument.to_str() {
-                Some("--strip") if is_build => Some(("--strip", &mut arguments.is_strip)),
-                Some("--check") if is_fmt => Some(("--check", &mut arguments.is_check)),
-                Some("--stdin") if is_fmt => Some(("--stdin", &mut arguments.is_stdin)),
-                _ => None,
-            };
-            if let Some((option, is_given)) = flag {
-                if mem::replace(is_given, true) {
-                    return Err(UsageError::RepeatedOption { option });
-                }
                 continue;
             }
             let option = match argument.to_str() {
@@ -240,19 +195,8 @@ the one that has a program.
             output,
             only,
             jobs,
-            is_strip,
-            is_check,
-            is_stdin,
             args,
         } = arguments;
-        if is_stdin {
-            // It has no file to name or to leave as it is.
-            let more = package.map(PathBuf::into_os_string);
-            let more = more.or_else(|| is_check.then(|| OsString::from("--check")));
-            return more.map_or(Ok(Self::Fmt(FmtOf::Stdin)), |more| {
-                Err(UsageError::UnexpectedArgument(more))
-            });
-        }
         let package = package.unwrap_or_else(|| PathBuf::from("."));
         Ok(match name.to_str() {
             Some("check") => Self::Check {
@@ -269,11 +213,6 @@ the one that has a program.
                 package,
                 target,
                 output,
-                debug_info: if is_strip {
-                    DebugInfo::Strip
-                } else {
-                    DebugInfo::Keep
-                },
             },
             Some("run") => Self::Run { package, args },
             Some("test") => Self::Test {
@@ -281,11 +220,6 @@ the one that has a program.
                 only,
                 jobs,
             },
-            Some("fmt") => Self::Fmt(if is_check {
-                FmtOf::Check { package }
-            } else {
-                FmtOf::Write { package }
-            }),
             _ => Self::Help,
         })
     }
@@ -413,34 +347,6 @@ mod tests {
     }
 
     #[test]
-    fn a_format_is_of_a_package_or_of_the_input() {
-        let write = |package: &str| {
-            let package = PathBuf::from(package);
-            Ok(Command::Fmt(FmtOf::Write { package }))
-        };
-        let check = |package: &str| {
-            let package = PathBuf::from(package);
-            Ok(Command::Fmt(FmtOf::Check { package }))
-        };
-        assert_eq!(parse(&["fmt"]), write("."));
-        assert_eq!(parse(&["fmt", "pong"]), write("pong"));
-        assert_eq!(parse(&["fmt", "--check"]), check("."));
-        assert_eq!(parse(&["fmt", "--check", "pong"]), check("pong"));
-        assert_eq!(parse(&["fmt", "--stdin"]), Ok(Command::Fmt(FmtOf::Stdin)));
-        let too_many = |argument: &str| Err(UsageError::UnexpectedArgument(argument.into()));
-        assert_eq!(parse(&["fmt", "--stdin", "pong"]), too_many("pong"));
-        assert_eq!(parse(&["fmt", "--stdin", "--check"]), too_many("--check"));
-        assert_eq!(
-            parse(&["fmt", "--check", "--check"]),
-            Err(UsageError::RepeatedOption { option: "--check" })
-        );
-        assert_eq!(
-            parse(&["check", "--stdin"]),
-            Err(UsageError::UnknownOption(OsString::from("--stdin")))
-        );
-    }
-
-    #[test]
     fn a_run_of_tests_names_them_and_how_many_at_once() {
         let test = |package: &str, only: Option<&str>, jobs| {
             Ok(Command::Test {
@@ -486,7 +392,6 @@ mod tests {
                 package: PathBuf::from(package),
                 target: target.map(|name| Target::from_name(name).unwrap()),
                 output: output.map(PathBuf::from),
-                debug_info: DebugInfo::Keep,
             })
         };
         assert_eq!(parse(&["build"]), build(".", None, None));
@@ -537,23 +442,6 @@ mod tests {
         ] {
             assert_eq!(parse(&args), both, "{args:?}");
         }
-        assert_eq!(
-            parse(&["build", "--strip", "pong"]),
-            Ok(Command::Build {
-                package: PathBuf::from("pong"),
-                target: None,
-                output: None,
-                debug_info: DebugInfo::Strip,
-            })
-        );
-        assert_eq!(
-            parse(&["build", "--strip", "--strip"]),
-            Err(UsageError::RepeatedOption { option: "--strip" })
-        );
-        assert_eq!(
-            parse(&["run", "--strip"]),
-            Err(UsageError::UnknownOption(OsString::from("--strip")))
-        );
     }
 
     #[test]

@@ -5,8 +5,7 @@
 //! The file is its segments, each a run of whole pages at the same place in the file and in
 //! memory: `__TEXT`, the header, the commands, the code and the read-only data; `__DATA_CONST`,
 //! the eight bytes of each import, which the loader fills and then maps read-only; `__DATA`,
-//! the writable data; `__DWARF`, the debug info, which LLDB finds here with no file beside the
-//! executable; and `__LINKEDIT`, what the loader and tools read. A segment with
+//! the writable data; and `__LINKEDIT`, what the loader and tools read. A segment with
 //! nothing in it is left out. The code names every address by its distance, so the loader
 //! places the image anywhere and changes nothing in it but the imports. An import is under
 //! its C name after an underscore, as the system's library has every C function.
@@ -21,12 +20,10 @@
 //! less those only a tool reads: where functions start, what in the code is data, the
 //! source's version, and the symbols for other images, of which an executable has none.
 
-use alloc::format;
 use alloc::vec::Vec;
 
 use hype_collections::{index, sha256};
 
-use crate::dwarf::{self, DebugSection};
 use crate::error::LinkError;
 use crate::file::{File, len};
 use crate::object::{DataLayout, DatumId, DatumKind, Import, ImportId, Object};
@@ -66,8 +63,6 @@ const VM_PROT_EXECUTE: u32 = 4;
 const SG_READ_ONLY: u32 = 0x10;
 /// A section of instructions alone.
 const S_TEXT: u32 = 0x8000_0400;
-/// A section only a debugger reads: `S_ATTR_DEBUG`.
-const S_DEBUG: u32 = 0x0200_0000;
 /// A section of addresses the loader fills, each named by an indirect symbol.
 const S_NON_LAZY_SYMBOL_POINTERS: u32 = 0x6;
 
@@ -127,7 +122,6 @@ struct Layout {
     /// The eight bytes of each import.
     slots: Part,
     data: Part,
-    debug: Part,
     /// Then, in `__LINKEDIT`: what the loader fills in, the symbols, which symbol each import
     /// is, the names, and the signature, which ends the file.
     fixups: Part,
@@ -455,8 +449,7 @@ impl Symbols {
 impl Layout {
     /// The load commands of an executable laid out so, in the order Apple's linker writes
     /// them. How long they are does not depend on where anything is.
-    /// `debug` is the debug info, and nothing where there is none.
-    fn commands(&self, object: &Object, data: &DataLayout, debug: &[DebugSection]) -> Commands {
+    fn commands(&self, object: &Object, data: &DataLayout) -> Commands {
         let function_count = object.functions.len();
         let import_count = object.imports.len();
         let mut commands = Commands::default();
@@ -515,25 +508,6 @@ impl Layout {
             };
             let segment = Segment::of("__DATA", self.data, writable, 0);
             commands.segment(segment, &[section]);
-        }
-        if !debug.is_empty() {
-            let names: Vec<_> = debug.iter().map(|it| format!("__{}", it.name)).collect();
-            let mut offset = self.debug.offset;
-            let mut sections = Vec::with_capacity(debug.len());
-            for (name, section) in names.iter().zip(debug) {
-                let size = len(&section.bytes);
-                sections.push(Section {
-                    name,
-                    part: Part { offset, size },
-                    align_bits: 0,
-                    flags: S_DEBUG,
-                });
-                offset += size;
-            }
-            commands.segment(
-                Segment::of("__DWARF", self.debug, VM_PROT_READ, 0),
-                &sections,
-            );
         }
         let linkedit = Part {
             offset: self.fixups.offset,
@@ -621,14 +595,11 @@ pub(crate) fn link(object: &Object) -> Result<Vec<u8>, LinkError> {
     let import_count = object.imports.len();
     let has_slots = import_count > 0;
     let has_data = !data.writable.bytes.is_empty();
-    // Neither how many sections there are nor how long each is depends on an address.
-    let sizes = dwarf::sections(object, 0)?;
-    let has_debug = !sizes.is_empty();
     // `__PAGEZERO`, `__TEXT` and `__LINKEDIT`, and between the last two what there is.
-    let segment_count = 3 + u32::from(has_slots) + u32::from(has_data) + u32::from(has_debug);
+    let segment_count = 3 + u32::from(has_slots) + u32::from(has_data);
     let slots_segment = 2;
 
-    let commands_len = Layout::default().commands(object, &data, &sizes).file.len();
+    let commands_len = Layout::default().commands(object, &data).file.len();
     let text = Part {
         // A multiple of 8, so an instruction starts on one of 4.
         offset: HEADER_LEN + commands_len,
@@ -648,12 +619,8 @@ pub(crate) fn link(object: &Object) -> Result<Vec<u8>, LinkError> {
         size: len(&data.writable.bytes),
     };
     let fixups_bytes = fixups(object, segment_count, slots_segment, slots);
-    let debug = Part {
-        offset: writable.offset + writable.pages(),
-        size: sizes.iter().map(|section| len(&section.bytes)).sum(),
-    };
     let fixups = Part {
-        offset: debug.offset + debug.pages(),
+        offset: writable.offset + writable.pages(),
         size: len(&fixups_bytes),
     };
     let symbols_bytes = Symbols::new(object, BASE + text.offset);
@@ -685,7 +652,6 @@ pub(crate) fn link(object: &Object) -> Result<Vec<u8>, LinkError> {
         text_segment_size,
         slots,
         data: writable,
-        debug,
         fixups,
         symbols,
         indirect,
@@ -711,7 +677,7 @@ pub(crate) fn link(object: &Object) -> Result<Vec<u8>, LinkError> {
     let import = |import: ImportId| BASE + slots.offset + SLOT_LEN * u64::from(import.index());
     let code = object.patched_code(BASE + text.offset, datum, import)?;
 
-    let commands = layout.commands(object, &data, &sizes);
+    let commands = layout.commands(object, &data);
     debug_assert_eq!(commands.file.len(), commands_len);
     let mut file = File::default();
     file.u32(MH_MAGIC_64);
@@ -734,11 +700,6 @@ pub(crate) fn link(object: &Object) -> Result<Vec<u8>, LinkError> {
     file.bytes(&slot_bytes(import_count));
     file.pad_to(writable.offset);
     file.bytes(&data.writable.bytes);
-    file.pad_to(debug.offset);
-    for section in dwarf::sections(object, BASE + text.offset)? {
-        file.bytes(&section.bytes);
-    }
-    debug_assert_eq!(file.len(), debug.end());
     file.pad_to(fixups.offset);
     file.bytes(&fixups_bytes);
     file.bytes(&symbols_bytes.table);
@@ -799,7 +760,7 @@ mod tests {
             offset: 0,
             target: f,
         });
-        let file = object.link(MACOS, "a.pdb").unwrap().executable;
+        let file = object.link(MACOS).unwrap();
         // The commands of one function and one datum: the code at 0x2c0, and the datum right
         // after it, at 0x2c4, in the one segment, so 4 bytes back.
         assert_eq!(file[0x2c0..0x2c4], RET);
@@ -811,7 +772,7 @@ mod tests {
         let mut object = Object::default();
         object.add_function("f", &RET);
         object.add_datum(b"abc", 1, DatumKind::ReadOnly);
-        let file = object.link(MACOS, "a.pdb").unwrap().executable;
+        let file = object.link(MACOS).unwrap();
 
         // Twelve commands: three segments of 72 bytes, `__TEXT` with two sections of 80
         // more, and 16 + 24 + 80 + 32 + 24 + 24 + 24 + 56 + 16, in all 672. So the code is at
@@ -927,7 +888,7 @@ mod tests {
         let mut object = Object::default();
         object.add_function("f", &RET);
         object.add_datum(b"abc", 1, DatumKind::ReadOnly);
-        let file = object.link(MACOS, "a.pdb").unwrap().executable;
+        let file = object.link(MACOS).unwrap();
         // As in `the_commands_of_one_function_and_one_datum`: it starts at 0x4050.
         let signature = &file[0x4050..];
         assert_eq!(signature.len(), 274);
@@ -971,7 +932,7 @@ mod tests {
     fn the_uuid_is_the_hash_of_the_file_before_it_has_one() {
         let mut object = Object::default();
         object.add_function("f", &RET);
-        let first = object.link(MACOS, "a.pdb").unwrap().executable;
+        let first = object.link(MACOS).unwrap();
         // Three segments and one section: 80 bytes fewer than with a datum, so the UUID is
         // at 568 - 80.
         let uuid = 488..504;
@@ -989,7 +950,7 @@ mod tests {
         // Another program is another image.
         let mut other = Object::default();
         other.add_function("g", &RET);
-        let second = other.link(MACOS, "a.pdb").unwrap().executable;
+        let second = other.link(MACOS).unwrap();
         assert_ne!(second[uuid.clone()], first[uuid]);
     }
 
@@ -1023,7 +984,7 @@ mod tests {
                 });
             }
         }
-        let file = object.link(MACOS, "a.pdb").unwrap().executable;
+        let file = object.link(MACOS).unwrap();
 
         // Five segments: `__TEXT` with one section, 152 bytes, then `__DATA_CONST` and
         // `__DATA` with one each. 72 + 3 * 152 + 72 + 296 of the other commands are 896, and
@@ -1133,9 +1094,9 @@ mod tests {
             object.add_function("f", &RET);
             object.add_import("ab");
             object.add_import(&"c".repeat(len));
-            object.link(MACOS, "a.pdb")
+            object.link(MACOS)
         };
-        let at_bound = link((1 << 23) - 7).unwrap().executable;
+        let at_bound = link((1 << 23) - 7).unwrap();
         // The imports are the second page's, so the names are in the third: the second
         // import of the two at 0x50 there has its name at 5, after `\0_ab\0`.
         let import = le(&[(1 | (5 << 9), 4)]);

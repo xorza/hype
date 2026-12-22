@@ -1,8 +1,8 @@
 use error.LinkError
-use file.{File, next_multiple}
+use file.{File, next_multiple, u32_at}
 use std.alloc.Heap
 use std.cmp.min
-use std.panic.assert_eq
+use std.panic.{assert_eq, panic}
 use std.vec.Vec
 
 comptime MAGIC: &Str = "Microsoft C/C++ MSF 7.00\r\n\x1aDS\0\0\0"
@@ -125,4 +125,24 @@ pub fn write(heap: Heap, streams: &[Vec[u8]]) -> Result[Vec[u8], LinkError] {
         at += count
     }
     Ok(file.bytes.move())
+}
+
+/// Holds a file of one stream of `count` blocks to end before the block `expected`.
+fn ends_before(heap: Heap, count: usize, expected: usize) {
+    mut streams = Vec.new(heap)
+    streams.push(Vec.filled(heap, count * BLOCK_SIZE, 1_u8))
+    let file = write(heap, streams.as_slice()) else { panic("the streams fit a file") }
+    assert_eq(u32_at(file.as_slice(), 40), u32.from(expected))
+    assert_eq(file.len(), expected * BLOCK_SIZE)
+}
+
+@test
+fn the_maps_of_the_free_blocks_are_stepped_over(heap: Heap) {
+    // The header, two maps, the directory's list, and the directory of 4 words.
+    ends_before(heap, 1, 6)
+    // A directory of 4095 words takes four blocks, so 4088 blocks more end at 4096.
+    ends_before(heap, 4088, 4096)
+    // One more is the block 4096, whose two maps are after it, and the next is past them.
+    ends_before(heap, 4089, 4099)
+    ends_before(heap, 4090, 4100)
 }

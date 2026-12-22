@@ -12,20 +12,17 @@ use std::path::{Path, PathBuf};
 use std::process::{self, ExitCode};
 use std::thread;
 
-use hype_link::Linked;
 use hype_sema::{InstanceId, Module, PackageId};
 use hype_target::{Os, Target};
 
-use crate::command::{Command, DebugInfo, Dump, FmtOf};
+use crate::command::{Command, Dump};
 use crate::error::{BuildError, LoadError, NoTarget, RunError};
-use crate::fmt_run::FmtMode;
 use crate::session::Session;
 use crate::test_run::PackageTests;
 
 mod asked;
 mod command;
 mod error;
-mod fmt_run;
 mod host;
 mod package_files;
 mod package_loader;
@@ -80,21 +77,6 @@ fn run(command: Command) -> Result<ExitCode, ExitCode> {
             print(io::stdout(), Command::USAGE);
             Ok(ExitCode::SUCCESS)
         }
-        Command::Fmt(of) => {
-            let well = match of {
-                FmtOf::Write { package } => fmt_run::format_packages(&package, FmtMode::Write),
-                FmtOf::Check { package } => fmt_run::format_packages(&package, FmtMode::Check),
-                FmtOf::Stdin => {
-                    fmt_run::format_stream(&mut io::stdin(), &mut io::stdout(), &mut io::stderr())
-                }
-            };
-            let is_well = well.map_err(|error| not_read(&error))?;
-            Ok(if is_well {
-                ExitCode::SUCCESS
-            } else {
-                ExitCode::FAILURE
-            })
-        }
         Command::Check {
             package,
             target,
@@ -129,7 +111,6 @@ fn run(command: Command) -> Result<ExitCode, ExitCode> {
             package,
             target,
             output,
-            debug_info,
         } => {
             let target = target_of(target)?;
             let packages = if output.is_some() {
@@ -144,7 +125,7 @@ fn run(command: Command) -> Result<ExitCode, ExitCode> {
                 let output = output
                     .clone()
                     .unwrap_or_else(|| default_output(&package, session.package_name(id), target));
-                write_executable(&session, entry, output, debug_info)?;
+                write_executable(&session, entry, output)?;
             }
             Ok(ExitCode::SUCCESS)
         }
@@ -158,7 +139,7 @@ fn run(command: Command) -> Result<ExitCode, ExitCode> {
             let package = asked::program(&package).map_err(|error| not_read(&error))?;
             let (session, id, entry) = program(&package, target)?;
             let output = default_output(&package, session.package_name(id), target);
-            let executable = write_executable(&session, entry, output, DebugInfo::Keep)?;
+            let executable = write_executable(&session, entry, output)?;
             execute(&executable, &args).map_err(|error| {
                 print(io::stderr(), &format!("{error}\n"));
                 ExitCode::FAILURE
@@ -217,29 +198,20 @@ fn program(package: &Path, target: Target) -> Result<(Session, PackageId, Instan
     Ok((session, id, entry))
 }
 
-/// Compiles the program from `entry` and writes its executable to `path`, which is returned,
-/// and what a debugger reads beside it.
+/// Compiles the program from `entry` and writes its executable to `path`, which is returned.
 /// With anything in the way, that is printed and the status is a failure.
 fn write_executable(
     session: &Session,
     entry: InstanceId,
     path: PathBuf,
-    debug_info: DebugInfo,
 ) -> Result<PathBuf, ExitCode> {
-    // Text, as the executable states it: what is not UTF-8 is replaced, in both places.
-    let name = path.file_name().unwrap_or_default().to_string_lossy();
-    let pdb_name = format!("{}.pdb", name.strip_suffix(".exe").unwrap_or(&name));
-    let linked = session.build(entry, debug_info, &pdb_name);
-    let written = linked.and_then(|Linked { executable, pdb }| {
+    let written = session.build(entry).and_then(|executable| {
         let failed = |source| BuildError::Output {
             path: path.clone(),
             source,
         };
         if let Some(folder) = path.parent() {
             fs::create_dir_all(folder).map_err(failed)?;
-        }
-        if let Some(pdb) = pdb {
-            fs::write(path.with_file_name(&pdb_name), pdb).map_err(failed)?;
         }
         host::write_executable(&path, &executable).map_err(failed)
     });
@@ -277,7 +249,7 @@ fn test(
         let output = default_output(&folder, &name, target);
         packages.push(PackageTests {
             names,
-            executable: write_executable(&session, entry, output, DebugInfo::Keep)?,
+            executable: write_executable(&session, entry, output)?,
             folder,
         });
     }

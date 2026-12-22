@@ -1,7 +1,7 @@
 # The compiler in Rust
 
 The compiler that builds the one in Hype, and the reference that one is held to. It is `hype` until the
-other has every command, and is then cut down to that task
+other has every command, `test` and `run` with it, which then leave this one
 ([what goes](../../.notes/unbuilt.md#the-compiler-in-rust-cut-down)), so no tool is added here. The
 language is [`DESIGN.md`](../../DESIGN.md)'s. [`ARCHITECTURE.md`](ARCHITECTURE.md) is this compiler:
 the forms a program goes through, who owns what, the order the work flows in, and the decisions
@@ -16,7 +16,6 @@ one direction, each after the crates it uses:
 - **`hype_source`** — source files, positions in them, and the `Diagnostic` a reader sees.
 - **`hype_syntax`** — source text to tokens and to a tree: the lexer and the parser.
 - **`hype_manifest`** — what a `package.hype` and a `workspace.hype` state, read from their trees.
-- **`hype_fmt`** — a tree back to source text in the one style, for `hype fmt`.
 - **`hype_sema`** — the program being compiled: its packages, modules and trees, what each
   name in them stands for, each function's body with its types and as the blocks it runs in,
   what is wrong with them, and the interpreter that runs a program with nothing wrong.
@@ -55,9 +54,12 @@ Decisions:
   stands apart from its backends: a stage that needs the target takes it without the linker.
   Refused: `Target` in `hype_link`, where the driver and the backend asked the linker what a
   target is.
-- **What reads the two manifests is a crate below the check**, as the formatter, `hype add` and
-  whatever fetches packages read them and check nothing. Refused: `hype_sema`, whose program they
-  would each take.
+- **What reads the two manifests is a crate below the check**, as the driver finds the packages of a
+  workspace by one and checks nothing, and so does what fetches packages in the compiler in Hype.
+  Refused: `hype_sema`, whose program each would take.
+- **It has no formatter and writes no debug info**: the compiler in Hype has both, and is built without
+  either. Cost: a program this one builds, the compiler in Hype among them, is debugged by its functions'
+  names alone.
 - **`hype build` over a workspace checks each program apart**, so an executable's bytes do not depend on the packages
   beside it. Refused: one program for all, where a type's number does. Cost: a package they share is checked once for
   each.
@@ -115,10 +117,13 @@ it fast.
   once: CI's answer is the one that counts.
 - **`gate-doctest` is a lane of its own**: `cargo test --tests` leaves doc examples out, and
   `--doc` runs nothing else.
-- **`gate-self` holds the compiler in Hype to this one**, and is a lane of its own, as it builds that
-  compiler and each package it checks has the library checked twice.
-- **`cargo gate-debug` runs the system's own debugger**, on Windows `dbghelp.dll`, over an executable, and CI alone runs it: a
-  machine needs none to build the compiler. It is an ignored test, so the gate says it was left out.
+- **`gate-self` holds the compiler in Hype to this one**, and what that one alone has, its formatter and its
+  debug info, to the suites and to readers of `hype_corpus`. It is a lane of its own, as it builds that
+  compiler and each package it checks has the library checked twice. Its tests are ignored ones, so a
+  filter goes after its name too: `HYPE_BLESS=1 cargo gate-self formatter` writes `tests/fmt/` and the
+  repository's own code anew.
+- **`cargo gate-debug` runs the system's own debugger**, on Windows `dbghelp.dll`, over an executable the compiler
+  in Hype writes, and CI alone runs it: a machine needs none to build the compiler.
 
 ## Conventions
 
@@ -127,5 +132,5 @@ it fast.
   version-sorted in each section, `[package]`'s `name` and `version` first and `description` last,
   sections in the [Cargo reference](https://doc.rust-lang.org/cargo/reference/manifest.html)'s
   order.
-- **A crate gets an `AGENTS.md` as it gathers decisions of its own**: `hype_syntax`, `hype_fmt`,
+- **A crate gets an `AGENTS.md` as it gathers decisions of its own**: `hype_syntax`,
   `hype_sema` and `hype_codegen` have one.

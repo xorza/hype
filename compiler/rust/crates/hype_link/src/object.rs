@@ -8,11 +8,9 @@ use hype_target::{Arch, Os, Target};
 use crate::elf;
 use crate::error::LinkError;
 use crate::file;
-use crate::linked::Linked;
 use crate::macho;
 use crate::pe;
 use crate::relocation::{DataRelocation, Relocation, SymbolRef};
-use crate::row::{Row, Source, SourceId};
 
 pub type FunctionId = Id<Function>;
 pub type DatumId = Id<Datum>;
@@ -31,10 +29,7 @@ pub struct Object {
     pub(crate) imports: Table<Import>,
     pub(crate) relocations: Vec<Relocation>,
     pub(crate) data_relocations: Vec<DataRelocation>,
-    pub(crate) sources: Table<Source>,
-    /// By their offsets. Where there are any, each function starts with one.
-    pub(crate) rows: Vec<Row>,
-    /// The names of the functions, the imports and the sources, one after another.
+    /// The names of the functions and the imports, one after another.
     pub(crate) names: String,
 }
 
@@ -128,43 +123,13 @@ impl Object {
         self.imports.push(Import { name })
     }
 
-    /// Adds a source file, by a path no source added before has.
-    pub fn add_source(&mut self, path: &str) -> SourceId {
-        debug_assert!(
-            self.sources
-                .iter()
-                .all(|source| self.text(&source.name) != path),
-            "`{path}` is one source"
-        );
-        let name = self.name(path);
-        self.sources.push(Source { name })
-    }
-
-    /// Adds a row after the others: of the function added next, by where
-    /// [`code_len`](Self::code_len) is now. An executable has debug info where its object has
-    /// rows.
-    pub fn add_row(&mut self, row: Row) {
-        let last = self.rows.last();
-        assert!(
-            last.is_none_or(|last| last.offset < row.offset),
-            "a row is past the one before"
-        );
-        self.rows.push(row);
-    }
-
-    /// Forgets where the code was written, and with it an executable's debug info. The names
-    /// of its functions stay.
-    pub fn strip(&mut self) {
-        self.rows.clear();
-    }
-
     fn name(&mut self, name: &str) -> Range<u32> {
         let start = index::from_usize(self.names.len());
         self.names.push_str(name);
         start..index::from_usize(self.names.len())
     }
 
-    /// A name of a function, of an import or of a source.
+    /// A name of a function or of an import.
     pub(crate) fn text(&self, name: &Range<u32>) -> &str {
         &self.names[index::to_usize(name.start)..index::to_usize(name.end)]
     }
@@ -209,29 +174,12 @@ impl Object {
         start..index::from_usize(buffer.len())
     }
 
-    /// Each function with its rows, for an object with any.
-    pub(crate) fn functions_with_rows(&self) -> impl Iterator<Item = (&Function, &[Row])> {
-        let mut rows = self.rows.as_slice();
-        self.functions.iter().map(move |function| {
-            let count = rows.partition_point(|row| row.offset < function.code.end);
-            let (own, rest) = rows.split_at(count);
-            rows = rest;
-            assert!(
-                own.first()
-                    .is_some_and(|row| row.offset == function.code.start),
-                "a function starts with a row, where one has any"
-            );
-            (function, own)
-        })
-    }
-
     /// The executable for `target`, which starts at the first function. Its code
     /// is of the target's architecture, which nothing here can see, and an object for Linux
-    /// has no import: its executable is static. `pdb_name` is the name its PDB will have
-    /// beside it, where there is one.
-    pub fn link(&self, target: Target, pdb_name: &str) -> Result<Linked, LinkError> {
+    /// has no import: its executable is static.
+    pub fn link(&self, target: Target) -> Result<Vec<u8>, LinkError> {
         assert!(!self.functions.is_empty(), "a program starts at a function");
-        let executable = match target {
+        match target {
             Target {
                 arch,
                 os: Os::Linux,
@@ -240,22 +188,18 @@ impl Object {
                     self.imports.is_empty(),
                     "a static executable imports nothing"
                 );
-                elf::link(self, arch)?
+                elf::link(self, arch)
             }
             Target {
                 arch: Arch::Aarch64,
                 os: Os::Macos,
-            } => macho::link(self)?,
+            } => macho::link(self),
             Target {
                 arch: Arch::X86_64,
                 os: Os::Windows,
-            } => return pe::link(self, pdb_name),
-            _ => return Err(LinkError::Unsupported(target)),
-        };
-        Ok(Linked {
-            executable,
-            pdb: None,
-        })
+            } => pe::link(self),
+            _ => Err(LinkError::Unsupported(target)),
+        }
     }
 
     /// The datums gathered by kind, in the order added.
@@ -353,18 +297,11 @@ mod tests {
                     (Arch::Aarch64, Os::Macos) => &[0xcf, 0xfa, 0xed, 0xfe],
                     (Arch::X86_64, Os::Windows) => b"MZ\0\0",
                     _ => {
-                        assert_eq!(
-                            object.link(target, "a.pdb"),
-                            Err(LinkError::Unsupported(target))
-                        );
+                        assert_eq!(object.link(target), Err(LinkError::Unsupported(target)));
                         continue;
                     }
                 };
-                assert_eq!(
-                    object.link(target, "a.pdb").unwrap().executable[..4],
-                    *start,
-                    "{target}"
-                );
+                assert_eq!(object.link(target).unwrap()[..4], *start, "{target}");
             }
         }
     }
@@ -379,6 +316,6 @@ mod tests {
             arch: Arch::Aarch64,
             os: Os::Linux,
         };
-        drop(object.link(linux, "a.pdb"));
+        drop(object.link(linux));
     }
 }

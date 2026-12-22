@@ -3,9 +3,8 @@
 //! own, as a case checks the whole library.
 
 use std::env::consts::{ARCH, OS};
-use std::fmt::Write as _;
 use std::fs;
-use std::path::{MAIN_SEPARATOR_STR, Path, PathBuf};
+use std::path::{Path, PathBuf};
 use std::process::Command;
 use std::slice;
 use std::sync::LazyLock;
@@ -23,10 +22,10 @@ use crate::{
 };
 
 /// Where the compiler in Hype lies in the repository, and in a copy of it.
-const PACKAGE: &str = "compiler/hype/driver";
+pub(crate) const PACKAGE: &str = "compiler/hype/driver";
 
 /// The compiler in Hype, built once a process.
-static COMPILER: LazyLock<PathBuf> = LazyLock::new(|| {
+pub(crate) static COMPILER: LazyLock<PathBuf> = LazyLock::new(|| {
     let above = repository_beside("self/repository");
     let built = hype(&above, &["build", PACKAGE]);
     assert_eq!(transcript(built), "--- status 0\n");
@@ -37,6 +36,11 @@ static COMPILER: LazyLock<PathBuf> = LazyLock::new(|| {
         .join(&host)
         .join(executable_name("compiler", &host))
 });
+
+/// What the compiler in Hype gives for `args`, run from `folder`.
+pub(crate) fn port(folder: &Path, args: &[&str]) -> Run {
+    ended(Command::new(&*COMPILER).args(args), folder)
+}
 
 /// A run of `check` both compilers are asked for.
 #[derive(Debug)]
@@ -58,7 +62,7 @@ impl Check {
         } = self;
         let args = ["check", "--dump", dump, "--target", target, package];
         let mut expected = hype(folder, &args);
-        let mut run = ended(Command::new(&*COMPILER).args(args), folder);
+        let mut run = port(folder, &args);
         drop_system_words(&mut run, &mut expected);
         if run == expected {
             return String::new();
@@ -85,7 +89,8 @@ fn drop_system_words(run: &mut Run, expected: &mut Run) {
     }
 }
 
-/// A build of a package both compilers are asked for.
+/// A build of a package both compilers are asked for: the one in Hype to leave its debug info out,
+/// as the one in Rust writes none.
 #[derive(Debug)]
 struct Build {
     folder: PathBuf,
@@ -94,7 +99,7 @@ struct Build {
 }
 
 impl Build {
-    /// What is different in the two runs and in the files they write, or nothing.
+    /// What is different in the two runs and in the executables they write, or nothing.
     fn difference(&self, nth: usize) -> String {
         let Self {
             folder,
@@ -107,14 +112,13 @@ impl Build {
             let output = output.to_str().unwrap();
             let args = ["build", "--target", target, "--output", output, package];
             let run = if by == "port" {
-                ended(Command::new(&*COMPILER).args(args), folder)
+                port(folder, &[&args[..], &["--strip"]].concat())
             } else {
                 hype(folder, &args)
             };
-            let files =
-                ["program.exe", "program.pdb"].map(|file| fs::read(written.join(file)).ok());
+            let executable = fs::read(written.join("program.exe")).ok();
             fs::remove_dir_all(written).unwrap();
-            (run, files)
+            (run, executable)
         });
         let place = folder.join(package);
         let place = format!("{} for {target}", place.display());
@@ -122,18 +126,17 @@ impl Build {
             return format!("{place}:\n{}", first_difference(given.0, expected.0));
         }
         // A build that failed writes nothing, and one that did not writes a program.
-        assert_eq!(expected.0.status == Some(0), expected.1[0].is_some());
-        let [is_program_same, is_pdb_same] = [0, 1].map(|nth| given.1[nth] == expected.1[nth]);
-        match (is_program_same, is_pdb_same) {
-            (true, true) => String::new(),
-            (false, _) => format!("{place}: the executables differ\n"),
-            (true, false) => format!("{place}: the PDBs differ\n"),
+        assert_eq!(expected.0.status == Some(0), expected.1.is_some());
+        if given.1 == expected.1 {
+            String::new()
+        } else {
+            format!("{place}: the executables differ\n")
         }
     }
 }
 
 /// The first line that two runs do not share, with the few before it: a dump is long.
-fn first_difference(run: Run, expected: Run) -> String {
+pub(crate) fn first_difference(run: Run, expected: Run) -> String {
     const LINES_BEFORE: usize = 3;
     let (run, expected) = (transcript(run), transcript(expected));
     let given: Vec<&str> = run.lines().collect();
@@ -339,7 +342,7 @@ fn a_package_is_checked_as_the_one_in_rust_checks_it() {
     hold(&checks);
 }
 
-/// Machine code, the executable around it and its debug info: of every case that runs, of those
+/// Machine code and the executable around it: of every case that runs, of those
 /// that build for some targets alone, for each target, and of the compiler itself, for this
 /// machine.
 #[test]
@@ -365,104 +368,11 @@ fn an_executable_is_the_bytes_the_one_in_rust_writes() {
     assert!(wrong.is_empty(), "{wrong}");
 }
 
-/// Every Hype file of the repository, formatted as it stands and laid out in two other ways: each
-/// layout is a package of its own, whose files and whose report are compared.
-#[test]
-#[ignore = "`cargo gate-self` runs it"]
-fn a_package_is_formatted_as_the_one_in_rust_formats_it() {
-    /// How many packages the files of a layout are split into, which run side by side.
-    const PARTS: usize = 8;
-
-    /// A layout: the text to give for a line of code.
-    type Layout = fn(&str) -> String;
-    let layouts: [(&str, Layout); 3] = [
-        ("as-is", str::to_owned),
-        ("flush", |line| String::from(line.trim_start())),
-        ("split", |line| {
-            line.replace('(', "(\n")
-                .replace('[', "[\n")
-                .replace('{', "{\n")
-        }),
-    ];
-    let root = repository();
-    let (manifests, sources): (Vec<_>, Vec<_>) = hype_files()
-        .into_iter()
-        .partition(|path| is_manifest_path(path) || path.starts_with("tests/manifest/"));
-    let texts = |paths: &[String]| -> Vec<String> {
-        let read = |path| fs::read_to_string(root.join(path)).unwrap();
-        paths.iter().map(read).collect()
-    };
-    let (manifests, sources) = (texts(&manifests), texts(&sources));
-    let laid_out = |text: &str, layout: Layout| -> String {
-        let lines = text.split_inclusive('\n').map(|line| {
-            // A line end in one of these is another text.
-            if line.contains("//") || line.contains(['"', '\'']) {
-                String::from(line)
-            } else {
-                layout(line)
-            }
-        });
-        lines.collect()
-    };
-    let mut packages = Vec::new();
-    for (name, layout) in layouts {
-        for part in 0..PARTS {
-            packages.push((name, layout, part));
-        }
-    }
-    let wrong = side_by_side(&packages, |_, &(name, layout, part)| {
-        let mut files = vec![(
-            String::from("app/package.hype"),
-            laid_out(&manifests[part], layout),
-        )];
-        for (nth, text) in sources.iter().enumerate().skip(part).step_by(PARTS) {
-            files.push((format!("app/src/f{nth}.hype"), laid_out(text, layout)));
-        }
-        let written: Vec<(&str, &[u8])> = files
-            .iter()
-            .map(|(path, text)| (path.as_str(), text.as_bytes()))
-            .collect();
-        let [given, expected] = ["port", "reference"].map(|by| {
-            let folder = SCRATCH.folder(&format!("self/fmt/{name}/{part}/{by}"), &written);
-            let runs = [&["fmt", "--check", "app"][..], &["fmt", "app"]].map(|args| {
-                if by == "port" {
-                    ended(Command::new(&*COMPILER).args(args), &folder)
-                } else {
-                    hype(&folder, args)
-                }
-            });
-            let read = |(path, _): &(String, String)| fs::read_to_string(folder.join(path));
-            let texts: Vec<String> = files.iter().map(|file| read(file).unwrap()).collect();
-            (runs, texts)
-        });
-        let mut wrong = String::new();
-        for (run, mut wanted) in given.0.into_iter().zip(expected.0) {
-            // Rust's paths are joined as the system's are, and Hype's by a `/` on each.
-            wanted.stdout = wanted.stdout.replace(MAIN_SEPARATOR_STR, "/");
-            // The files of the suites that do not parse are in each.
-            assert_eq!(wanted.status, Some(1), "{}", wanted.stderr);
-            assert!(!wanted.stdout.is_empty());
-            if run != wanted {
-                write!(wrong, "{name} {part}:\n{}", first_difference(run, wanted)).unwrap();
-            }
-        }
-        for ((path, _), (text, wanted)) in files.iter().zip(given.1.iter().zip(&expected.1)) {
-            if text != wanted {
-                let difference = first_difference(printed(text), printed(wanted));
-                write!(wrong, "{name} {part} {path}:\n{difference}").unwrap();
-            }
-        }
-        wrong
-    });
-    let wrong = wrong.concat();
-    assert!(wrong.is_empty(), "{wrong}");
-}
-
 /// The first line of what is told, as the usage below it names each compiler's own commands.
 #[test]
 #[ignore = "`cargo gate-self` runs it"]
 fn a_command_line_is_refused_as_the_one_in_rust_refuses_it() {
-    let lines: [&[&str]; 18] = [
+    let lines: [&[&str]; 14] = [
         &[],
         &["nope"],
         &["--check"],
@@ -475,20 +385,12 @@ fn a_command_line_is_refused_as_the_one_in_rust_refuses_it() {
         &["check", "--dump", "hir", "--dump", "mir"],
         &["build", "--check"],
         &["build", "--output", "a", "--output", "b"],
-        &["build", "--strip", "--strip"],
-        &["fmt", "a", "b"],
-        &["fmt", "--chek"],
-        &["fmt", "--check", "--check"],
         &["help", "x"],
         &["help", "--x"],
     ];
     let folder = SCRATCH.folder("self/usage", &[]);
     for args in lines {
-        let [given, expected] = [
-            ended(Command::new(&*COMPILER).args(args), &folder),
-            hype(&folder, args),
-        ]
-        .map(|run| {
+        let [given, expected] = [port(&folder, args), hype(&folder, args)].map(|run| {
             let (error, usage) = run.stderr.split_once("\n\n").unwrap();
             assert!(usage.starts_with("Usage: "), "{usage}");
             (String::from(error), run.stdout, run.status)
@@ -661,7 +563,9 @@ fn a_command_in_a_workspace_does_what_the_one_in_rust_does() {
     };
     let same = |folder: &Path, args: &[&str]| {
         let mut expected = (hype(folder, args), programs());
-        let run = ended(Command::new(&*COMPILER).args(args), folder);
+        let is_build = args[0] == "build";
+        let strip: &[&str] = if is_build { &["--strip"] } else { &[] };
+        let run = port(folder, &[args, strip].concat());
         let mut given = (run, programs());
         drop_system_words(&mut given.0, &mut expected.0);
         // The bytes are not printed: there are many.
@@ -681,7 +585,6 @@ fn a_command_in_a_workspace_does_what_the_one_in_rust_does() {
         &["check"],
         &["check", "alone"],
         &["check", "--dump", "mir", "app"],
-        &["fmt", "--check"],
     ] {
         assert_eq!(same(&root, args), 0, "{args:?}");
     }
@@ -689,23 +592,13 @@ fn a_command_in_a_workspace_does_what_the_one_in_rust_does() {
     let write = |file: &str, text: &str| fs::write(root.join(file), text).unwrap();
     write("app/src/main.hype", "fn main() { 1 }\n");
     write("libs/lib/src/number.hype", "pub fn one() -> u8 { true }\n");
-    for args in [
-        &["check"][..],
-        &["build"],
-        &["check", "app"],
-        &["fmt", "--check"],
-    ] {
+    for args in [&["check"][..], &["build"], &["check", "app"]] {
         same(&root, args);
     }
     write("workspace.hype", "members = [\"libs/lib\"]\n");
     same(&root, &["build"]);
     write("workspace.hype", "members = [1, 2]\ntitle = 1\n= 3\n");
-    for args in [
-        &["check"][..],
-        &["build"],
-        &["check", "app"],
-        &["fmt", "--check"],
-    ] {
+    for args in [&["check"][..], &["build"], &["check", "app"]] {
         same(&root, args);
     }
     write("workspace.hype", "members = [\"libs/lib\"]\n");

@@ -6,12 +6,10 @@ use std::path::PathBuf;
 use std::process::ExitCode;
 
 use hype_codegen::CodegenError;
-use hype_link::Linked;
 use hype_sema::{ExternCall, InstanceId, Machine, Outcome, PackageId, Program, Tests};
 use hype_source::Severity;
 use hype_target::{Os, Target};
 
-use crate::command::DebugInfo;
 use crate::error::{BuildError, InterpretError, LoadError};
 use crate::package_loader::PackageLoader;
 use crate::system::System;
@@ -138,19 +136,11 @@ impl Session {
         ExitCode::FAILURE
     }
 
-    /// The program's executable for its target, whose PDB, where it has one, is written as
-    /// `pdb_name` beside it. For a program that is checked, has no error and runs.
-    pub(crate) fn build(
-        &self,
-        entry: InstanceId,
-        debug_info: DebugInfo,
-        pdb_name: &str,
-    ) -> Result<Linked, BuildError> {
-        let mut object = hype_codegen::compile(&self.program, entry)?;
-        if debug_info == DebugInfo::Strip {
-            object.strip();
-        }
-        Ok(object.link(self.program.target(), pdb_name)?)
+    /// The program's executable for its target. For a program that is checked, has no error and
+    /// runs.
+    pub(crate) fn build(&self, entry: InstanceId) -> Result<Vec<u8>, BuildError> {
+        let object = hype_codegen::compile(&self.program, entry)?;
+        Ok(object.link(self.program.target())?)
     }
 
     /// Why a build failed, as it prints, with no line end.

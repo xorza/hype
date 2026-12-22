@@ -10,8 +10,5 @@ description = "Code and data with relocations to the bytes of an executable"
 hype_collections.workspace = true
 hype_target.workspace = true
 
-[dev-dependencies]
-hype_corpus.workspace = true
-
 [lints]
 workspace = true

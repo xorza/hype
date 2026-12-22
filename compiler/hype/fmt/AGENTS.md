@@ -1,8 +1,9 @@
-# hype_fmt
+# fmt
 
-Decisions of the formatter. The style itself is [`DESIGN.md`](../../../../DESIGN.md)'s, under "Formatting".
+Decisions of the formatter, which this compiler alone has. The style itself is [`DESIGN.md`](../../../DESIGN.md)'s,
+under "Formatting".
 
-- **A crate over `Ast`, `Tokens` and the text, which gives text back.** Refused: a part of `hype_syntax`,
+- **A package over `Ast`, `Tokens` and the text, which gives text back.** Refused: a part of `syntax`,
   which every later stage takes and none would use.
 - **Comments are found in the text between two tokens**, as
   [`zig fmt`](https://github.com/ziglang/zig/blob/master/lib/std/zig/Ast/Render.zig) does. Refused: comments
@@ -16,5 +17,5 @@ Decisions of the formatter. The style itself is [`DESIGN.md`](../../../../DESIGN
   [Black](https://black.readthedocs.io/en/stable/the_black_code_style/current_style.html) checks its own. A
   difference is a bug here and panics, before a file is written. Refused: comparing tokens, where a line end
   that became a statement's would pass.
-- **`--stdin` tells a manifest from a module by what parses**: no text is both. Refused: an option for it, or a
-  file's name, which an editor would have to pass.
+- **`hype_driver`'s `tests/hype/formatter.rs` holds it to `tests/fmt/`** and to every text of the repository, in
+  `cargo gate-self`: one text whatever the layout, and what it says kept, in changed copies too.

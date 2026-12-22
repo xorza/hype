@@ -1,0 +1,409 @@
+//! The formatter, which the compiler in Hype alone has: against its suite, `fmt/`, and against
+//! every text there is, whose tree and comments it keeps, as it holds each result to by itself.
+
+use std::collections::{HashMap, HashSet};
+use std::fs;
+use std::slice;
+
+use hype_corpus::{
+    Fixture, Mode, Mutator, Outcome, Suite, hype_files, is_manifest_path, repository, side_by_side,
+};
+use hype_syntax::Ast;
+
+use crate::self_hosted::{first_difference, port};
+use crate::{SCRATCH, gave, printed, workspace};
+
+/// A file to format.
+#[derive(Debug, Clone, PartialEq, Eq, Hash)]
+struct Source {
+    is_manifest: bool,
+    text: String,
+}
+
+impl Source {
+    fn parses(&self) -> bool {
+        let ast = if self.is_manifest {
+            Ast::parse_manifest(&self.text)
+        } else {
+            Ast::parse(&self.text)
+        };
+        ast.errors().is_empty()
+    }
+}
+
+/// What each of the sources that parse becomes. A result is formatted already.
+fn formatted(group: &str, sources: Vec<Source>) -> HashMap<Source, String> {
+    /// How many files a run is given.
+    const FILES_PER_RUN: usize = 64;
+
+    let mut seen = HashSet::new();
+    let sources: Vec<Source> = sources
+        .into_iter()
+        .filter(|source| source.parses() && seen.insert(source.clone()))
+        .collect();
+    let parts: Vec<&[Source]> = sources.chunks(FILES_PER_RUN).collect();
+    let texts = side_by_side(&parts, |nth, part| {
+        let folder = format!("formatter/{group}/{nth}");
+        texts_formatted(&folder, part).unwrap_or_else(|wrong| {
+            let alone = part
+                .iter()
+                .find_map(|source| texts_formatted(&folder, slice::from_ref(source)).err());
+            panic!("{}", alone.unwrap_or(wrong))
+        })
+    });
+    sources
+        .into_iter()
+        .zip(texts.into_iter().flatten())
+        .collect()
+}
+
+/// What the files become in one run, over a workspace whose every manifest is a package's.
+fn texts_formatted(folder: &str, sources: &[Source]) -> Result<Vec<String>, String> {
+    const MAIN: &[u8] = b"fn main() { }\n";
+    let paths: Vec<String> = (0..)
+        .zip(sources)
+        .map(|(nth, source)| {
+            if source.is_manifest {
+                format!("p{nth}/package.hype")
+            } else {
+                format!("modules/src/f{nth}.hype")
+            }
+        })
+        .collect();
+    let mut members = String::from("members = [\n    \"modules\",\n");
+    for path in &paths {
+        if let Some(package) = path.strip_suffix("/package.hype") {
+            members.extend(["    \"", package, "\",\n"]);
+        }
+    }
+    members.push_str("]\n");
+    let mut files: Vec<(&str, &[u8])> = vec![
+        ("workspace.hype", members.as_bytes()),
+        ("modules/package.hype", b"name = \"corpus.modules\"\n"),
+    ];
+    // A package has a `src`.
+    let mains: Vec<String> = paths
+        .iter()
+        .map(|path| path.replace("/package.hype", "/src/main.hype"))
+        .collect();
+    files.push(("modules/src/main.hype", MAIN));
+    files.extend(mains.iter().map(|path| (path.as_str(), MAIN)));
+    for (path, source) in paths.iter().zip(sources) {
+        files.push((path, source.text.as_bytes()));
+    }
+    let folder = SCRATCH.folder(folder, &files);
+    let run = port(&folder, &["fmt"]);
+    let read = |path: &String| fs::read_to_string(folder.join(path)).unwrap();
+    let texts: Vec<String> = paths.iter().map(read).collect();
+    if run.status != Some(0) || !run.stderr.is_empty() {
+        return Err(format!("{run:?}\n{}", sources[0].text));
+    }
+    let again = port(&folder, &["fmt", "--check"]);
+    if again != printed("") {
+        return Err(format!(
+            "a second format changes it: {again:?}\n{}",
+            texts[0]
+        ));
+    }
+    Ok(texts)
+}
+
+/// The files of a case, or of a file that is one.
+fn sources_of(path: &str, text: &str) -> Vec<Source> {
+    let is_manifest = is_manifest_path(path) || path.starts_with("tests/manifest/");
+    let case = Fixture::parse(path, text);
+    case.files()
+        .iter()
+        .map(|&(name, text)| Source {
+            is_manifest: is_manifest || Fixture::is_manifest(name),
+            text: String::from(text),
+        })
+        .collect()
+}
+
+/// Every file of the repository, by its path.
+fn every_file() -> Vec<(String, String)> {
+    let read = |path: String| {
+        let text = fs::read_to_string(repository().join(&path)).unwrap();
+        (path, text)
+    };
+    hype_files().into_iter().map(read).collect()
+}
+
+#[test]
+#[ignore = "`cargo gate-self` runs it"]
+fn fmt() {
+    let corpus = Suite::Fmt.corpus();
+    let mut sources = Vec::new();
+    for path in corpus.cases() {
+        sources.extend(sources_of("case", &fs::read_to_string(path).unwrap()));
+    }
+    let formatted = formatted("suite", sources);
+    corpus.check(Mode::from_env(), |case, text| {
+        let text = Fixture::parse(case, text).rewritten(|name, text| {
+            let source = Source {
+                is_manifest: Fixture::is_manifest(name),
+                text: String::from(text),
+            };
+            let formatted = formatted.get(&source);
+            formatted
+                .unwrap_or_else(|| panic!("{case}: {name} has an error"))
+                .clone()
+        });
+        vec![Outcome {
+            extension: "fmt",
+            text,
+        }]
+    });
+}
+
+/// Every file of the repository as it stands, and laid out in two other ways, each of which
+/// becomes the same.
+#[test]
+#[ignore = "`cargo gate-self` runs it"]
+fn a_file_is_formatted_to_one_text_whatever_its_layout() {
+    /// The text to give for a line of code.
+    type Layout = fn(&str) -> String;
+    let layouts: [Layout; 2] = [
+        |line| String::from(line.trim_start_matches(' ')),
+        |line| {
+            line.replace('(', "(\n")
+                .replace('[', "[\n")
+                .replace('{', "{\n")
+        },
+    ];
+    let mut sources = Vec::new();
+    let mut laid_out = Vec::new();
+    for (path, text) in every_file() {
+        for source in sources_of(&path, &text) {
+            // A line of a string of several is no code.
+            let is_code = source.parses() && !source.text.contains("\"\"\"");
+            for layout in layouts.iter().filter(|_| is_code) {
+                let lines = source.text.split_inclusive('\n').map(|line| {
+                    // A line end in one of these is another text.
+                    if line.contains("//") || line.contains(['"', '\'']) {
+                        String::from(line)
+                    } else {
+                        layout(line)
+                    }
+                });
+                let changed = Source {
+                    is_manifest: source.is_manifest,
+                    text: lines.collect(),
+                };
+                if changed.parses() {
+                    sources.push(changed.clone());
+                    laid_out.push((path.clone(), source.clone(), changed));
+                }
+            }
+            sources.push(source);
+        }
+    }
+    let formatted = formatted("layouts", sources);
+    // Most of them parse: a sweep that formats none proves nothing.
+    assert!(laid_out.len() > 600, "{}", laid_out.len());
+    for (path, source, changed) in &laid_out {
+        let texts = [changed, source].map(|source| printed(&formatted[source]));
+        let [given, expected] = texts;
+        assert!(
+            given == expected,
+            "{path}:\n{}",
+            first_difference(given, expected)
+        );
+    }
+}
+
+#[test]
+#[ignore = "`cargo gate-self` runs it"]
+fn a_changed_file_that_parses_keeps_what_it_says() {
+    const CHANGES: usize = 24;
+    const SEED: u64 = 0x9e37_79b9_7f4a_7c15;
+    let changed = side_by_side(&every_file(), |nth, (path, text)| {
+        let mut mutator = Mutator::new(SEED.wrapping_mul(u64::try_from(nth).unwrap() * 2 + 1));
+        let mut changed = Vec::new();
+        for source in sources_of(path, text) {
+            // Each from the file itself, as a second change rarely leaves a text that parses.
+            for _ in 0..CHANGES {
+                let mut source = source.clone();
+                mutator.mutate(&mut source.text);
+                if source.parses() {
+                    changed.push(source);
+                }
+            }
+        }
+        changed
+    });
+    let count = formatted("changed", changed.concat()).len();
+    assert!(count > 300, "{count}");
+}
+
+#[test]
+#[ignore = "`cargo gate-self` runs it"]
+fn a_tree_as_deep_as_one_gets_fits_the_stack() {
+    let cases = [
+        ("{ ", "a", " }"),
+        ("f(", "a", ")"),
+        ("[", "a", "]"),
+        ("(", "a", ")"),
+        ("-", "a", ""),
+        ("|a| ", "a", ""),
+        ("if a { } else ", "{ }", ""),
+        ("match a { b => ", "c", " }"),
+        ("", "a", " + a"),
+        ("", "a", ".b()"),
+        ("", "a", " else a"),
+        ("a = ", "a", ""),
+    ];
+    let deepest = cases.map(|(open, middle, close)| {
+        let nested = |count: usize| Source {
+            is_manifest: false,
+            text: format!(
+                "fn f() {{ {}{middle}{} }}",
+                open.repeat(count),
+                close.repeat(count)
+            ),
+        };
+        let counts: Vec<usize> = (1..=256).collect();
+        let count = counts.partition_point(|&count| nested(count).parses());
+        assert!(count >= 60, "{open}{middle}{close}: {count}");
+        nested(count)
+    });
+    assert_eq!(formatted("deep", Vec::from(deepest)).len(), cases.len());
+}
+
+/// The code of this repository is in the one style: all but the suites whose layout is a part
+/// of what they test, or whose places in a file are.
+#[test]
+#[ignore = "`cargo gate-self` runs it"]
+fn the_code_of_the_repository_is_formatted() {
+    let folders = [
+        "compiler/hype/",
+        "examples/",
+        "library/",
+        "tests/packages/",
+        "tests/run/",
+    ];
+    let mut files = every_file();
+    files.retain(|(path, _)| {
+        path == "workspace.hype" || folders.iter().any(|folder| path.starts_with(folder))
+    });
+    let sources = files.iter().flat_map(|(path, text)| sources_of(path, text));
+    let formatted = formatted("repository", sources.collect());
+    let mut unformatted = String::new();
+    for (path, text) in &files {
+        let styled = Fixture::parse(path, text).rewritten(|name, text| {
+            let source = Source {
+                is_manifest: Fixture::is_manifest(name) || is_manifest_path(path),
+                text: String::from(text),
+            };
+            // One with an error is there for it.
+            formatted.get(&source).cloned().unwrap_or(source.text)
+        });
+        if styled == *text {
+            continue;
+        }
+        match Mode::from_env() {
+            Mode::Bless => fs::write(repository().join(path), styled).unwrap(),
+            Mode::Compare => unformatted.extend(["  ", path.as_str(), "\n"]),
+        }
+    }
+    assert!(
+        unformatted.is_empty(),
+        "not in the one style, which HYPE_BLESS=1 writes them in:\n{unformatted}"
+    );
+}
+
+#[test]
+#[ignore = "`cargo gate-self` runs it"]
+fn fmt_writes_the_files_of_a_package_that_change() {
+    const UGLY: &[u8] = b"fn  one(){}";
+    const FORMATTED: &[u8] = b"fn one() { }\n";
+    const WRONG: &[u8] = b"fn  one( { }";
+    let folder = SCRATCH.folder(
+        "formatter/package",
+        &[
+            (
+                "app/package.hype",
+                b"name=\"mona.app\"\ndependencies = (json: (path: \"../json\"))\n",
+            ),
+            ("app/src/main.hype", UGLY),
+            ("app/src/same.hype", FORMATTED),
+            ("app/src/deep/one.hype", UGLY),
+            ("json/package.hype", b"name=\"mona.json\"\n"),
+            ("json/src/main.hype", UGLY),
+            ("wrong/package.hype", b"name = \"mona.wrong\"\n"),
+            ("wrong/src/a.hype", WRONG),
+            ("wrong/src/b.hype", UGLY),
+        ],
+    );
+    let read = |path: &str| fs::read(folder.join(path)).unwrap();
+    let app = folder.join("app");
+    let names = "package.hype\nsrc/main.hype\nsrc/deep/one.hype\n";
+
+    let checked = port(&app, &["fmt", "--check"]);
+    assert_eq!(checked, gave(1, names, "3 files are not formatted\n"));
+    assert_eq!(read("app/src/main.hype"), UGLY);
+
+    // A file that does not change is not written: it could not be here.
+    let same = app.join("src/same.hype");
+    let mut permissions = fs::metadata(&same).unwrap().permissions();
+    permissions.set_readonly(true);
+    fs::set_permissions(&same, permissions.clone()).unwrap();
+    assert_eq!(port(&app, &["fmt"]), printed(names));
+    #[expect(
+        clippy::permissions_set_readonly_false,
+        reason = "the file is this test's own, and Windows deletes none that is read-only"
+    )]
+    permissions.set_readonly(false);
+    fs::set_permissions(&same, permissions).unwrap();
+    assert_eq!(
+        read("app/package.hype"),
+        b"name = \"mona.app\"\ndependencies = (json: (path: \"../json\"))\n"
+    );
+    assert_eq!(read("app/src/main.hype"), FORMATTED);
+    assert_eq!(read("app/src/deep/one.hype"), FORMATTED);
+    // What it depends on is left alone.
+    assert_eq!(read("json/src/main.hype"), UGLY);
+    assert_eq!(port(&app, &["fmt", "--check"]), printed(""));
+
+    // A file with an error stays, and the one beside it does not.
+    let run = port(&folder, &["fmt", "wrong"]);
+    assert_eq!(run.status, Some(1));
+    assert_eq!(run.stdout, "wrong/src/b.hype\n");
+    assert_eq!(
+        run.stderr,
+        "wrong/src/a.hype:1:10: error: expected a name, found `{`\nfn  one( { }\n         ^\n"
+    );
+    assert_eq!(read("wrong/src/a.hype"), WRONG);
+    assert_eq!(read("wrong/src/b.hype"), FORMATTED);
+}
+
+#[test]
+#[ignore = "`cargo gate-self` runs it"]
+fn a_workspace_is_formatted_with_its_members() {
+    let root = workspace("formatter/workspace");
+    assert_eq!(port(&root, &["fmt", "--check"]), gave(0, "", ""));
+    let write = |file: &str, text: &str| fs::write(root.join(file), text).unwrap();
+    let file = fs::read_to_string(root.join("workspace.hype")).unwrap();
+    write("workspace.hype", &file.replace(" = ", "="));
+    write("app/src/main.hype", "fn  main(){}");
+    write("alone/src/main.hype", "fn  main(){}");
+    // A package that is not listed is none of it.
+    let names = "workspace.hype\napp/src/main.hype\n";
+    assert_eq!(port(&root, &["fmt"]), printed(names));
+    assert_eq!(
+        fs::read_to_string(root.join("workspace.hype")).unwrap(),
+        file
+    );
+    assert_eq!(
+        port(&root, &["fmt", "alone"]),
+        printed("alone/src/main.hype\n")
+    );
+
+    // The members of a workspace whose file is wrong are not known, so it alone is told of.
+    write("app/src/main.hype", "fn  main(){}");
+    write("workspace.hype", "members = [\"app\", 1]\n");
+    let error = "workspace.hype:1:19: error: expected a string with no substitution\n\
+                 members = [\"app\", 1]\n                  ^\n";
+    assert_eq!(port(&root, &["fmt"]), gave(1, "", error));
+}

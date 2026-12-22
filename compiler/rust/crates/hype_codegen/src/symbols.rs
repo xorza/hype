@@ -4,15 +4,11 @@ use alloc::vec::Vec;
 use core::fmt::Write;
 
 use hype_collections::{Id, IndexMap, index};
-use hype_link::{
-    DataRelocation, DatumId, DatumKind, FunctionId, ImportId, Object, Row, SourceId, SourcePlace,
-    SymbolRef,
-};
+use hype_link::{DataRelocation, DatumId, DatumKind, FunctionId, ImportId, Object, SymbolRef};
 use hype_sema::{GlobalId, InstanceId, Intrinsic, PanicKind, Program, VTableId};
 use hype_source::{FileId, Location};
 
 use crate::error::CodegenError;
-use crate::rows::CodeRow;
 use crate::system::System;
 
 /// What the program's code names: its functions, each with the id the object gives it, in
@@ -41,8 +37,6 @@ pub(crate) struct Symbols {
     start_data: Option<DatumId>,
     /// The functions of the system's library the code calls, by their names.
     imports: IndexMap<String, ImportId>,
-    /// The files the functions are written in.
-    sources: IndexMap<FileId, SourceId>,
     /// A buffer for a line and for a name.
     text: String,
 }
@@ -192,45 +186,6 @@ impl Symbols {
         let id = self.object.add_function(&self.text, code);
         debug_assert_eq!(Some(&id), self.functions.get(&item));
         self.written += 1;
-    }
-
-    /// Adds where the code of the next function named was written, before it.
-    pub(crate) fn add_rows(&mut self, program: &Program, item: Item, rows: &[CodeRow]) {
-        let start = self.object.code_len();
-        let Item::Instance(instance) = item else {
-            debug_assert!(rows.is_empty(), "the runtime is in no source file");
-            self.object.add_row(Row {
-                offset: start,
-                place: None,
-                is_prologue_end: false,
-            });
-            return;
-        };
-        let file = program.def_location(program.instance(instance).def).file;
-        let source = self.source(program, file);
-        for (nth, row) in rows.iter().enumerate() {
-            let at = program.files()[file].line_col(row.source);
-            self.object.add_row(Row {
-                offset: start + row.at,
-                place: Some(SourcePlace {
-                    source,
-                    line: at.line + 1,
-                    col: at.col + 1,
-                }),
-                is_prologue_end: nth == 1,
-            });
-        }
-    }
-
-    fn source(&mut self, program: &Program, file: FileId) -> SourceId {
-        if let Some(&source) = self.sources.get(&file) {
-            return source;
-        }
-        self.text.clear();
-        write!(self.text, "{}", program.run_file(file)).expect("a `String` takes it");
-        let source = self.object.add_source(&self.text);
-        self.sources.insert(file, source);
-        source
     }
 
     /// The line a panic of a kind at a place prints: one datum, however many checks print

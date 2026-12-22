@@ -170,6 +170,11 @@ pub fn empty(f: &mut Formatter, brackets: Brackets) {
         let mark = f.layout.open(GroupKind.Whole)
         f.trailing()
         f.indent()
+        // A blank line above the first goes, as at any start.
+        if let comment = f.gap.take() {
+            f.layout.push(Op.Hard(is_blank: false))
+            f.layout.push(Op.Comment(at: comment.at))
+        }
         f.last_comments()
         f.dedent()
         f.layout.push(Op.Hard(is_blank: false))

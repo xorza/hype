@@ -6,16 +6,17 @@ use std::env::consts::{ARCH, OS};
 use std::ffi::OsStr;
 use std::fmt::Write as _;
 use std::fs;
-use std::io::Write as _;
 use std::path::{MAIN_SEPARATOR_STR, Path, PathBuf};
-use std::process::{Command, Stdio};
+use std::process::Command;
 use std::sync::{LazyLock, Mutex};
 
 use hype_corpus::{
-    DebugInfo, Executable, Fixture, Mode, Outcome, Pdb, Scratch, Suite, hype_files, repository,
-    side_by_side, tests_folder,
+    Fixture, Mode, Outcome, Scratch, Suite, hype_files, repository, side_by_side, tests_folder,
 };
 
+mod debug_info;
+mod debugger;
+mod formatter;
 mod self_hosted;
 
 /// A test function is handed nothing, so what they share is a static.
@@ -59,7 +60,6 @@ Commands:
   build        Compile a package's program to an executable
   run          Build a package's program for this machine and run it
   test         Run a package's tests on this machine
-  fmt          Write a package's files in the one style, and name those that change
   help         Print this text
 
 Options of check, interpret and build:
@@ -69,17 +69,12 @@ Options of check, interpret and build:
 Options of build:
   --output <path>         Where the executable is written: build/<target>/<package> in the
                           package where none is named
-  --strip                 Leave out the debug info, by which a debugger finds a source line
 
 Options of test:
   --only <text>           The tests to run: those whose name, as world.map.reads_a_row, holds
                           the text
   --jobs <count>          How many run at once: as many as this machine has processors where
                           no count is given
-
-Options of fmt:
-  --check                 Write nothing, and fail where a file would change
-  --stdin                 Format what is read from the input to the output, and no package
 
 What follows `--` goes to the program that interpret or run starts.
 
@@ -88,11 +83,7 @@ In the folder of a `workspace.hype`, a command takes each package it lists; inte
 the one that has a program.
 ";
 
-/// The target whose executable has a PDB beside it.
 const WINDOWS: &str = "x86_64-windows";
-
-/// The line a PDB has for code that no source line wrote.
-const HIDDEN_LINE: u32 = 0xfe_efee;
 
 /// The targets an executable is written for, each with what its file starts with: the
 /// mark of the format its system runs, up to the machine it is for.
@@ -522,12 +513,7 @@ fn run_native() {
             assert_eq!(transcript(built), "--- status 0\n", "{name} for {target}");
             let folder = above.join(&name).join("build").join(target);
             let path = folder.join(executable_name(&name, target));
-            let file = executable(&path, mark);
-            let case = format!("{name} for {target}");
-            check_debug_info(&file, &above.join(&name), &case);
-            if target == WINDOWS {
-                check_pdb(&file, &path.with_extension("pdb"), &case);
-            }
+            executable(&path, mark);
         }
         if !is_target {
             return String::new();
@@ -540,88 +526,6 @@ fn run_native() {
     });
     let wrong = wrong.concat();
     assert!(wrong.is_empty(), "{wrong}");
-}
-
-/// The debug info of an executable is of its whole code, a function after another, and each
-/// row at a place a file of the program has: one of `package`, or of the library beside it.
-fn check_debug_info(file: &[u8], package: &Path, case: &str) {
-    let executable = Executable::read(file);
-    let info = DebugInfo::read(&executable).expect("an executable has debug info");
-    let text = executable.section("text").unwrap();
-    assert_eq!(info.rows[0].addr, text.addr, "{case}");
-    assert_eq!(info.end, text.addr + text.bytes.len() as u64, "{case}");
-    assert!(info.rows.is_sorted_by(|a, b| a.addr < b.addr), "{case}");
-
-    // How many characters each line has, of each file.
-    let mut lines: HashMap<&str, Vec<u32>> = HashMap::new();
-    let library = package.with_file_name("library");
-    let mut functions = info.functions.iter().peekable();
-    let mut row_of_function = 0;
-    for row in &info.rows {
-        if let Some(function) = functions.next_if(|function| function.addr == row.addr) {
-            row_of_function = 0;
-            let place = row.place.as_ref();
-            let declared = place.map(|(path, line, _)| (path.clone(), *line));
-            assert_eq!(function.declared, declared, "{case}: {}", function.name);
-        }
-        // The body begins with the second row, where a debugger stops.
-        let is_prologue_end = row_of_function == 1;
-        assert_eq!(row.is_prologue_end, is_prologue_end, "{case}: {row:?}");
-        row_of_function += 1;
-        let Some((path, line, col)) = &row.place else {
-            continue;
-        };
-        let lens = lines.entry(path).or_insert_with(|| {
-            let text = fs::read_to_string(package.join(path));
-            let text = text.or_else(|_| fs::read_to_string(library.join(path)));
-            let text = text.unwrap_or_else(|error| panic!("{case}: {path}: {error}"));
-            let lines = text.lines();
-            lines
-                .map(|line| line.chars().count().try_into().unwrap())
-                .collect()
-        });
-        let len = lens[*line as usize - 1];
-        assert!((1..=len).contains(col), "{case}: {row:?}");
-    }
-    assert_eq!(functions.next(), None, "{case}: a function with no row");
-}
-
-/// The PDB of an executable says of its functions what the DWARF does, by their names and by
-/// their places.
-fn check_pdb(file: &[u8], path: &Path, case: &str) {
-    let pdb = Pdb::read(&fs::read(path).unwrap());
-    let name = path.file_name().unwrap().to_str().unwrap();
-    let record = (pdb.id, pdb.age, String::from(name));
-    assert_eq!(Executable::pdb_record(file), Some(record), "{case}");
-
-    let executable = Executable::read(file);
-    let info = DebugInfo::read(&executable).unwrap();
-    let start = executable.section("text").unwrap().addr;
-    assert_eq!(pdb.functions.len(), info.functions.len(), "{case}");
-    let mut rows = info.rows.iter().peekable();
-    for (function, expected) in pdb.functions.iter().zip(&info.functions) {
-        assert_eq!(function.name, expected.name, "{case}");
-        let addr = start + u64::from(function.offset);
-        assert_eq!(addr, expected.addr, "{case}: {}", function.name);
-        // A line for each row, but for one on the line of the row before it.
-        let mut lines: Vec<(u32, u32)> = Vec::new();
-        let end = addr + u64::from(function.len);
-        let mut file = None;
-        while let Some(row) = rows.next_if(|row| row.addr < end) {
-            let line = row.place.as_ref().map_or(HIDDEN_LINE, |(_, line, _)| *line);
-            file = file.or_else(|| row.place.as_ref().map(|(path, _, _)| path.clone()));
-            if lines.len() < 2 || lines.last().is_some_and(|last| last.1 != line) {
-                lines.push(((row.addr - addr).try_into().unwrap(), line));
-            }
-        }
-        let lines = expected.declared.as_ref().map(|_| (file.unwrap(), lines));
-        assert_eq!(function.lines, lines, "{case}: {}", function.name);
-    }
-    assert_eq!(rows.next(), None, "{case}");
-    let offsets: Vec<u32> = pdb.functions.iter().map(|it| it.offset).collect();
-    assert_eq!(pdb.addresses(), offsets, "{case}");
-    let last = pdb.functions.last().unwrap();
-    assert_eq!(pdb.find(&last.name), Some(last.offset), "{case}");
 }
 
 /// The bytes of an executable at a path: a file that starts with its format's mark.
@@ -653,9 +557,6 @@ fn an_executable_is_written_where_it_is_asked_for() {
         let built = built.join(executable_name("game", target));
         assert_eq!(hype(&above, &["build", "pong", "--target", target]), silent);
         let first = executable(&built, mark);
-        // Windows alone has a second file, which both names of the executable give the name of.
-        let pdb = fs::read(built.with_extension("pdb")).ok();
-        assert_eq!(pdb.is_some(), target == WINDOWS);
         fs::remove_dir_all(package.join("build")).unwrap();
         assert_eq!(hype(&package, &["build", "--target", target]), silent);
         // Two builds of one program are the same bytes, and the second replaces the first.
@@ -674,21 +575,13 @@ fn an_executable_is_written_where_it_is_asked_for() {
         ];
         assert_eq!(hype(&above, &args), silent);
         assert_eq!(executable(&above.join("out/bin/game"), mark), first);
-        assert_eq!(fs::read(above.join("out/bin/game.pdb")).ok(), pdb);
         fs::remove_dir_all(package.join("build")).unwrap();
 
-        // Without its debug info it names its functions all the same.
-        let has_name = |file: &[u8]| file.windows(9).any(|bytes| bytes == b"main.main");
-        assert!(DebugInfo::read(&Executable::read(&first)).is_some());
-        assert_eq!(
-            hype(&package, &["build", "--strip", "--target", target]),
-            silent
+        // It names its functions, which a debugger shows the stack by.
+        assert!(
+            first.windows(9).any(|bytes| bytes == b"main.main"),
+            "{target}"
         );
-        let stripped = executable(&built, mark);
-        assert_eq!(DebugInfo::read(&Executable::read(&stripped)), None);
-        assert!(!built.with_extension("pdb").exists());
-        assert!(has_name(&stripped), "{target}");
-        assert!(stripped.len() < first.len(), "{target}");
 
         // A path that is a folder is no place for a file.
         let run = hype(
@@ -1222,7 +1115,6 @@ fn a_command_in_a_workspace_takes_its_members() {
         (&root.join("app"), &["check"]),
         (&root.join("libs/lib/src"), &["check", "../../../app"]),
         (&root, &["check", "alone"]),
-        (&root, &["fmt", "--check"]),
     ] {
         assert_eq!(hype(folder, args), gave(0, "", ""), "{args:?}");
     }
@@ -1367,7 +1259,6 @@ fn what_is_wrong_in_a_workspace_is_told_once_and_by_the_shortest_path() {
     };
     for args in [
         &["check"][..],
-        &["fmt"],
         &["build"],
         &["run"],
         &["test"],
@@ -1603,102 +1494,4 @@ fn a_program_is_the_same_with_a_test_and_without() {
     let without = build("none.hype", &head.replace("CASE", "none"));
     let with = build("some.hype", &(head.replace("CASE", "some") + test));
     assert_eq!(without, with);
-}
-
-/// What `tests/run` cannot reach of the library, its private parts.
-#[test]
-fn fmt_writes_the_files_of_a_package_that_change() {
-    const UGLY: &[u8] = b"fn  one(){}";
-    const FORMATTED: &[u8] = b"fn one() { }\n";
-    const WRONG: &[u8] = b"fn  one( { }";
-    let folder = SCRATCH.folder(
-        "fmt",
-        &[
-            (
-                "app/package.hype",
-                b"name=\"mona.app\"\ndependencies = (json: (path: \"../json\"))\n",
-            ),
-            ("app/src/main.hype", UGLY),
-            ("app/src/same.hype", FORMATTED),
-            ("app/src/deep/one.hype", UGLY),
-            ("json/package.hype", b"name=\"mona.json\"\n"),
-            ("json/src/main.hype", UGLY),
-            ("wrong/package.hype", b"name = \"mona.wrong\"\n"),
-            ("wrong/src/a.hype", WRONG),
-            ("wrong/src/b.hype", UGLY),
-        ],
-    );
-    let read = |path: &str| fs::read(folder.join(path)).unwrap();
-    let app = folder.join("app");
-    let names = format!(
-        "package.hype\n{}\n{}\n",
-        Path::new("src").join("main.hype").display(),
-        Path::new("src").join("deep").join("one.hype").display()
-    );
-
-    let checked = hype(&app, &["fmt", "--check"]);
-    assert_eq!(
-        checked,
-        Run {
-            status: Some(1),
-            stdout: names.clone(),
-            stderr: String::from("3 files are not formatted\n"),
-        }
-    );
-    assert_eq!(read("app/src/main.hype"), UGLY);
-
-    // A file that does not change is not written: it could not be here.
-    let same = app.join("src/same.hype");
-    let mut permissions = fs::metadata(&same).unwrap().permissions();
-    permissions.set_readonly(true);
-    fs::set_permissions(&same, permissions.clone()).unwrap();
-    assert_eq!(hype(&app, &["fmt"]), printed(&names));
-    #[expect(
-        clippy::permissions_set_readonly_false,
-        reason = "the file is this test's own, and Windows deletes none that is read-only"
-    )]
-    permissions.set_readonly(false);
-    fs::set_permissions(&same, permissions).unwrap();
-    assert_eq!(
-        read("app/package.hype"),
-        b"name = \"mona.app\"\ndependencies = (json: (path: \"../json\"))\n"
-    );
-    assert_eq!(read("app/src/main.hype"), FORMATTED);
-    assert_eq!(read("app/src/deep/one.hype"), FORMATTED);
-    // What it depends on is left alone.
-    assert_eq!(read("json/src/main.hype"), UGLY);
-    assert_eq!(hype(&app, &["fmt", "--check"]), printed(""));
-
-    // A file with an error stays, and the one beside it does not.
-    let run = hype(&folder, &["fmt", "wrong"]);
-    assert_eq!(run.status, Some(1));
-    let b = Path::new("wrong").join("src").join("b.hype");
-    assert_eq!(run.stdout, format!("{}\n", b.display()));
-    assert_eq!(
-        run.stderr,
-        "wrong/src/a.hype:1:10: error: expected a name, found `{`\nfn  one( { }\n         ^\n"
-    );
-    assert_eq!(read("wrong/src/a.hype"), WRONG);
-    assert_eq!(read("wrong/src/b.hype"), FORMATTED);
-}
-
-#[test]
-fn fmt_formats_its_input() {
-    let mut child = Command::new(env!("CARGO_BIN_EXE_hype"))
-        .args(["fmt", "--stdin"])
-        .stdin(Stdio::piped())
-        .stdout(Stdio::piped())
-        .stderr(Stdio::piped())
-        .spawn()
-        .unwrap();
-    child
-        .stdin
-        .take()
-        .unwrap()
-        .write_all(b"use b\nuse a")
-        .unwrap();
-    let output = child.wait_with_output().unwrap();
-    assert!(output.status.success());
-    assert_eq!(output.stdout, b"use a\nuse b\n");
-    assert_eq!(output.stderr, b"");
 }

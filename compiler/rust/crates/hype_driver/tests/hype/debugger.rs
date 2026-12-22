@@ -1,5 +1,5 @@
-//! The debugger of the system a test runs on, over an executable `hype build` writes: it stops
-//! at a function and at a line, steps by line, and names the stack. Windows has none of its
+//! The debugger of the system a test runs on, over an executable the compiler in Hype writes: it
+//! stops at a function and at a line, steps by line, and names the stack. Windows has none of its
 //! own, so there it is the library its debuggers read a PDB by. No gate runs these but
 //! CI's, as a machine needs no debugger to build the compiler: `cargo gate-debug`.
 
@@ -7,13 +7,9 @@ use std::env::consts::OS;
 use std::fs;
 use std::path::Path;
 use std::process::Command;
-use std::sync::LazyLock;
 
-use hype_corpus::Scratch;
-
-/// A folder of its own, as Cargo runs one file of tests after another.
-static SCRATCH: LazyLock<Scratch> =
-    LazyLock::new(|| Scratch::lock(&Path::new(env!("CARGO_TARGET_TMPDIR")).join("debugger")));
+use crate::self_hosted::port;
+use crate::{SCRATCH, printed};
 
 const MAIN: &str = "\
 fn add(a: i64, b: i64) -> i64 {
@@ -113,18 +109,14 @@ main.hype:13 main.hype:10
 #[ignore = "runs the system's debugger, which CI has"]
 fn a_debugger_steps_by_line() {
     let package = SCRATCH.folder(
-        "pong",
+        "debugger/pong",
         &[
             ("package.hype", b"name = \"mona.pong\"\n"),
             ("src/main.hype", MAIN.as_bytes()),
         ],
     );
-    let built = Command::new(env!("CARGO_BIN_EXE_hype"))
-        .args(["build", "--output", "pong.exe"])
-        .current_dir(&package)
-        .status()
-        .unwrap();
-    assert!(built.success());
+    let args = ["build", "--output", "pong.exe"];
+    assert_eq!(port(&package, &args), printed(""));
 
     // The one place these ask what machine they are on: each system has a debugger of its own.
     let (program, script, args): (_, _, &[&str]) = match OS {
@@ -148,7 +140,7 @@ fn a_debugger_steps_by_line() {
 
 /// Asks Windows for the lines of the program in `package`.
 fn check_lines(package: &Path) {
-    let script = concat!(env!("CARGO_MANIFEST_DIR"), "/tests/debugger/lines.ps1");
+    let script = concat!(env!("CARGO_MANIFEST_DIR"), "/tests/hype/debugger/lines.ps1");
     let run = Command::new("powershell")
         .args(["-NoProfile", "-ExecutionPolicy", "Bypass", "-File", script])
         .args(["pong.exe", "main.add", "main.total"])

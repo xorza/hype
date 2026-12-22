@@ -5,7 +5,7 @@ an item gets a proposal when it is next, and leaves this list when it lands.
 
 1. **`run`, `test` and `fmt --stdin` in the compiler in Hype**, with the child process and the standard input the library
    needs for them ([what is left open](../DESIGN.md#not-decided-yet)). It is `hype` from then on.
-2. **The compiler in Rust, cut down** to what builds the one in Hype
+2. **`run` and `test` leave the compiler in Rust**, the last of what does not build the one in Hype
    ([what goes](unbuilt.md#the-compiler-in-rust-cut-down)).
 3. **The optimizing backend, in Hype**. The compiler in Hype builds itself in 9 seconds, 4 times as long as the one in
    Rust ([measured](research/2026-12-22-compiler-in-hype-measured.md)).

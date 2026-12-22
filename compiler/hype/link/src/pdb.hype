@@ -13,7 +13,7 @@ use object.{Function, Object}
 use pdb.hash.hash
 use pdb.msf
 use pdb.symbol_table.{SymbolRecord, symbol_table}
-use row.Row
+use row.{Row, Source, SourcePlace}
 use std.alloc.Heap
 use std.cmp.{Ord, min}
 use std.marker.Copy
@@ -625,4 +625,26 @@ pub fn fits(object: &Object) -> bool {
     let sources = 64 * object.sources.len()
     let rows = 8 * object.rows.len()
     functions + sources + rows + 6 * object.names.len() < 1 << 31
+}
+
+@test
+fn a_line_past_what_the_format_counts_is_of_no_source() {
+    for (line, expected) in &[
+        (line: 1_usize, expected: 1_usize),
+        (line: LINE_SPECIAL_MIN - 1, expected: 0xf0_0eff),
+        (line: LINE_SPECIAL_MIN, expected: LINE_HIDDEN),
+    ] {
+        let place = SourcePlace(source: Id[Source].new(0), line: *line, col: 1)
+        let row = Row(offset: 0, place: Some(place), is_prologue_end: false)
+        assert_eq(line_of(row), *expected)
+    }
+    assert_eq(line_of(Row(offset: 0, place: None, is_prologue_end: false)), LINE_HIDDEN)
+}
+
+@test
+fn a_name_is_cut_to_what_a_record_holds(heap: Heap) {
+    let name = Vec.filled(heap, RECORD_LEN_MAX, 120_u8)
+    // Its length, its kind and its end are beside what stands before the name.
+    assert_eq(name_of_record(name.as_slice(), 37).len(), RECORD_LEN_MAX - 37 - 8)
+    assert_eq(name_of_record("main.main".as_bytes(), 37).len(), 9)
 }

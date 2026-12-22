@@ -1,19 +1,17 @@
 //! A static ELF executable for Linux: no interpreter and nothing to relocate at load.
 //!
 //! The file is the headers, the code, the read-only data, the writable data, then what only a
-//! tool reads: the debug info, a symbol a function, the names, and the section headers. Each of the three
-//! parts a program uses is a segment of its own, none both writable and executable. A segment
+//! tool reads: a symbol a function, the names, and the section headers. Each of the three parts
+//! a program uses is a segment of its own, none both writable and executable. A segment
 //! starts in the file where the one before ended, and in memory on the next 64 KiB page at
 //! the same place in it, as the loader asks: so the file has no padding between them, and
 //! every page size a kernel runs keeps them apart.
 
-use alloc::format;
 use alloc::vec::Vec;
 
 use hype_collections::index;
 use hype_target::Arch;
 
-use crate::dwarf;
 use crate::error::LinkError;
 use crate::file::{File, len};
 use crate::object::{DatumId, DatumKind, Object};
@@ -189,8 +187,6 @@ pub(crate) fn link(object: &Object, arch: Arch) -> Result<Vec<u8>, LinkError> {
     let import = |_| unreachable!("a static executable imports nothing");
     let code = object.patched_code(text.addr, datum, import)?;
 
-    let debug = dwarf::sections(object, text.addr)?;
-
     // What only a tool reads: a symbol a function after the null one, and the names.
     let mut names = Vec::from([0_u8]);
     let mut symbols = File::default();
@@ -213,7 +209,7 @@ pub(crate) fn link(object: &Object, arch: Arch) -> Result<Vec<u8>, LinkError> {
         section_names.push(0);
         at
     };
-    // The null section, `.text`, the data, the debug info, then the three tables.
+    // The null section, `.text`, the data, then the three tables.
     let mut sections = Vec::from([
         Section::default(),
         text.section(name(".text"), SHF_ALLOC | SHF_EXECINSTR),
@@ -221,20 +217,7 @@ pub(crate) fn link(object: &Object, arch: Arch) -> Result<Vec<u8>, LinkError> {
     for (part, &(_, _, section, flags)) in parts.iter().zip(&datas) {
         sections.push(part.section(name(section), flags));
     }
-    let mut debug_end = last.end();
-    for section in &debug {
-        let size = len(&section.bytes);
-        sections.push(Section {
-            name: name(&format!(".{}", section.name)),
-            kind: SHT_PROGBITS,
-            offset: debug_end,
-            size,
-            align: 1,
-            ..Section::default()
-        });
-        debug_end += size;
-    }
-    let symtab_offset = debug_end.next_multiple_of(8);
+    let symtab_offset = last.end().next_multiple_of(8);
     let strtab_offset = symtab_offset + symbols.len();
     let shstrtab_offset = strtab_offset + len(&names);
     let table = |name: u32, kind: u32, offset: u64, size: u64| Section {
@@ -245,8 +228,7 @@ pub(crate) fn link(object: &Object, arch: Arch) -> Result<Vec<u8>, LinkError> {
         align: 1,
         ..Section::default()
     };
-    let debug_count = u16::try_from(debug.len()).expect("a few sections");
-    let section_count = 5 + data_count + debug_count;
+    let section_count = 5 + data_count;
     sections.push(Section {
         // Its symbols' names are in the section after it, and the first symbol that is not
         // local is the one after the null symbol.
@@ -312,9 +294,6 @@ pub(crate) fn link(object: &Object, arch: Arch) -> Result<Vec<u8>, LinkError> {
         file.pad_to(part.offset);
         file.bytes(&layout.data(kind).bytes);
     }
-    for section in &debug {
-        file.bytes(&section.bytes);
-    }
     file.pad_to(symtab_offset);
     file.bytes(&symbols.bytes);
     file.bytes(&names);
@@ -345,7 +324,7 @@ mod tests {
         let mut object = Object::default();
         object.add_function("f", &RET);
         object.add_datum(b"abc", 1, DatumKind::ReadOnly);
-        let file = object.link(LINUX, "a.pdb").unwrap().executable;
+        let file = object.link(LINUX).unwrap();
 
         // Three segments: 64 + 3 * 56 bytes of headers, so the code is at 0xe8, four bytes,
         // and the datum at 0xec, on the next 64 KiB page at the same place in it.
@@ -462,7 +441,7 @@ mod tests {
     fn an_object_with_no_data_has_two_segments() {
         let mut object = Object::default();
         object.add_function("start", &RET);
-        let file = object.link(LINUX, "a.pdb").unwrap().executable;
+        let file = object.link(LINUX).unwrap();
         // 64 + 2 * 56 bytes of headers.
         assert_eq!(file[24..32], 0x40_00b0_u64.to_le_bytes());
         assert_eq!(file[56..58], 2_u16.to_le_bytes());
@@ -472,15 +451,11 @@ mod tests {
 
         // For x86-64 the header states another machine, and nothing else differs.
         let mut other = object
-            .link(
-                Target {
-                    arch: Arch::X86_64,
-                    os: Os::Linux,
-                },
-                "a.pdb",
-            )
-            .unwrap()
-            .executable;
+            .link(Target {
+                arch: Arch::X86_64,
+                os: Os::Linux,
+            })
+            .unwrap();
         assert_eq!(other[18..20], 62_u16.to_le_bytes());
         other[18..20].copy_from_slice(&183_u16.to_le_bytes());
         assert_eq!(other, file);
@@ -498,7 +473,7 @@ mod tests {
             target: SymbolRef::Function(second),
             addend: 0,
         });
-        let file = object.link(LINUX, "a.pdb").unwrap().executable;
+        let file = object.link(LINUX).unwrap();
         // From the `ret` after the call to the function after it.
         assert_eq!(file[0xb0..0xb7], [0xe8, 1, 0, 0, 0, 0xc3, 0xc3]);
     }
@@ -528,7 +503,7 @@ mod tests {
             });
         }
         let _ = byte;
-        let file = object.link(LINUX, "a.pdb").unwrap().executable;
+        let file = object.link(LINUX).unwrap();
 
         // Four segments: 64 + 4 * 56 = 0x120 bytes of headers, and the code to 0x128. The
         // read-only data is one byte, three of padding and the word: 0x128 to 0x130. The
@@ -591,7 +566,7 @@ mod tests {
             addend: 4,
         });
         assert_eq!(object.code_len(), 12);
-        let file = object.link(LINUX, "a.pdb").unwrap().executable;
+        let file = object.link(LINUX).unwrap();
         // One instruction ahead, and one back: 26 bits of ones.
         assert_eq!(file[0xb4..0xb8], 1_u32.to_le_bytes());
         assert_eq!(file[0xb8..0xbc], 0x03ff_ffff_u32.to_le_bytes());

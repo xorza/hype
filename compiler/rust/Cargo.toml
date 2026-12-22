@@ -12,7 +12,6 @@ version = "0.1.0"
 hype_codegen = { path = "crates/hype_codegen" }
 hype_collections = { path = "crates/hype_collections" }
 hype_corpus = { path = "crates/hype_corpus" }
-hype_fmt = { path = "crates/hype_fmt" }
 hype_link = { path = "crates/hype_link" }
 hype_manifest = { path = "crates/hype_manifest" }
 hype_sema = { path = "crates/hype_sema" }

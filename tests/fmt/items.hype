@@ -98,7 +98,9 @@ impl Pair[i32,i32]{
 
 fn none() {}
 fn with_comment() {
+
     // nothing yet
+
 }
 pub async unsafe fn all[comptime N: usize, @unsized T: Eq + Show = Str](mut a: i32, b: &mut [T],) -> Array[T, N] uses impl Fs, dyn Net { a }
 unsafe extern fn printf(format:*u8,...)->i32

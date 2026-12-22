@@ -2,7 +2,7 @@ use formatter.used_names.used_names
 use gap.Gap
 use std.alloc.Heap
 use std.cmp.Ord
-use std.panic.panic
+use std.panic.{assert, panic}
 use std.string.String
 use std.vec.Vec
 use syntax.ast.Ast
@@ -11,21 +11,29 @@ use syntax.token.TokenKind
 
 /// Holds `formatted` to say what `text` does, whose tree is `ast`.
 pub fn assert_same(heap: Heap, ast: &Ast, text: &Str, formatted: &Str) {
+    if let difference = difference(heap, ast, text, formatted) {
+        panic("the formatted text has ${difference}")
+    }
+}
+
+/// What `formatted` has that `text`, whose tree is `ast`, has not.
+fn difference(heap: Heap, ast: &Ast, text: &Str, formatted: &Str) -> Option[&Str] {
     let again = match ast.node(ast.root()) {
         Node.Manifest(entries: _) => Ast.parse_manifest(heap, formatted),
         _ => Ast.parse(heap, formatted),
     }
     if !again.errors().is_empty() {
-        panic("the formatted text has errors")
+        return Some("errors")
     }
     let before = parts(heap, ast, text)
     let after = parts(heap, &again, formatted)
     if before != after {
-        panic("the formatted text has another tree")
+        return Some("another tree")
     }
     if comments(heap, ast, text) != comments(heap, &again, formatted) {
-        panic("the formatted text has other comments")
+        return Some("other comments")
     }
+    None
 }
 
 /// The trees of a file's items, or of a manifest's lines. A run of neighbouring `use` lines is the
@@ -167,4 +175,28 @@ fn comments(heap: Heap, ast: &Ast, text: &Str) -> Vec[&Str] {
     }
     comments.as_mut_slice().sort()
     comments
+}
+
+@test
+fn only_the_layout_and_the_order_of_uses_may_differ(heap: Heap) {
+    let before = "use b // b\nuse a\nfn f() { g(1, 2) } // f"
+    let ast = Ast.parse(heap, before)
+    for after in &[before, "use a\nuse b // b\n\nfn f() {\n    g(\n1, 2,)\n} // f\n"] {
+        assert(difference(heap, &ast, before, *after).is_none())
+    }
+    // A value, a name, an argument, an item, a `use` moved past an item, a comment lost, one
+    // written twice, and an error.
+    let others = [
+        (after: "use b // b\nuse a\nfn f() { g(1, 3) } // f", expected: "another tree"),
+        (after: "use b // b\nuse a\nfn f() { h(1, 2) } // f", expected: "another tree"),
+        (after: "use b // b\nuse a\nfn f() { g(1) } // f", expected: "another tree"),
+        (after: "use b // b\nuse a // f", expected: "another tree"),
+        (after: "use b // b\nfn f() { g(1, 2) } // f\nuse a", expected: "another tree"),
+        (after: "use b\nuse a\nfn f() { g(1, 2) } // f", expected: "other comments"),
+        (after: "use b // b\nuse a // b\nfn f() { g(1, 2) } // f", expected: "other comments"),
+        (after: "use b // b\nuse a\nfn f() { g(1, 2 } // f", expected: "errors"),
+    ]
+    for (after, expected) in &others {
+        assert(difference(heap, &ast, before, *after) == Some(*expected))
+    }
 }

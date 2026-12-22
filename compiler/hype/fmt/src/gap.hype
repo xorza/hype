@@ -2,6 +2,7 @@ use source.span.Span
 use std.alloc.Heap
 use std.cmp.Eq
 use std.marker.Copy
+use std.panic.{assert, assert_eq, panic}
 use std.vec.Vec
 
 /// A comment between two tokens.
@@ -85,4 +86,31 @@ impl Gap {
         let line_ends = if let comment = self.next() { comment.line_ends } else { self.line_ends }
         line_ends > 1
     }
+}
+
+@test
+fn a_gap_is_its_comments_and_its_line_ends(heap: Heap) {
+    // `a` is byte 0 and `b` the last.
+    let text = "a, // one \r\n\n  // two\n// three\n\nb"
+    mut gap = Gap.new(heap)
+    gap.read(text, 1, text.len() - 1)
+    for (is_blank, comment, line_ends) in &[
+        (is_blank: false, comment: "// one", line_ends: 0_usize),
+        (is_blank: true, comment: "// two", line_ends: 2),
+        (is_blank: false, comment: "// three", line_ends: 1),
+    ] {
+        assert(gap.is_blank_next() == *is_blank)
+        let found = gap.take() else { panic("a comment is left") }
+        assert_eq(&text[found.at.start..found.at.end], *comment)
+        assert_eq(found.line_ends, *line_ends)
+    }
+    assert(gap.is_blank_next())
+    assert(gap.take().is_none())
+
+    // At the start of a text no comment is on the line of a token.
+    gap.read("// a\nb", 0, 5)
+    assert(gap.take_trailing().is_none())
+    assert(gap.take() == Some(Comment(at: Span(start: 0, end: 4), line_ends: 1)))
+    gap.read(" // a\nb", 1, 6)
+    assert(gap.take_trailing() == Some(Comment(at: Span(start: 1, end: 5), line_ends: 0)))
 }

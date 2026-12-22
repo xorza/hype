@@ -65,12 +65,7 @@ impl<M: MacroAssembler> Emitter<'_, M> {
             self.buffers.blocks.push(label);
         }
 
-        let def = program.instance(self.instance).def;
-        let declared = program.def_location(def).span.start();
-        self.asm.code_mut().row(declared);
         self.prologue();
-        // Whether the code before goes on with a step of the body.
-        let mut is_placed = false;
         for (id, block) in mir.blocks.ids().zip(&mir.blocks) {
             self.buffers.current = id.index();
             let label = self.block(id);
@@ -80,29 +75,17 @@ impl<M: MacroAssembler> Emitter<'_, M> {
                 // A local has its slot of the frame for the whole call.
                 if let Statement::Assign(place, rvalue) = mir.statements[index::to_usize(statement)]
                 {
-                    self.row(node);
-                    is_placed = true;
                     self.assign(place, rvalue, node);
                 }
             }
-            // A jump is no step of the program: it is of the one before, where one is.
-            if !(is_placed && matches!(block.terminator, Terminator::Goto(_))) {
-                self.row(block.node);
-            }
-            is_placed = match block.terminator {
-                Terminator::Call { next, .. }
-                | Terminator::Drop { next, .. }
-                | Terminator::Assert { next, .. } => next.index() == id.index() + 1,
-                Terminator::Goto(_) | Terminator::Switch { .. } | Terminator::Return => false,
-            };
             self.terminator(block.terminator, block.node)?;
         }
 
+        let def = program.instance(self.instance).def;
         // Each check's failure: the line it prints, then the routine that never returns.
         for &Check { kind, node, label } in self.buffers.checks.list() {
             self.asm.code_mut().bind(label);
             let at = program.location(def, node);
-            self.asm.code_mut().row(at.span.start());
             let line = self.symbols.panic_line(program, kind, at);
             self.asm
                 .address_of(M::HYPE.integers[0], SymbolRef::Datum(line.datum));
@@ -111,13 +94,6 @@ impl<M: MacroAssembler> Emitter<'_, M> {
             self.asm.call(SymbolRef::Function(panic));
         }
         Ok(())
-    }
-
-    /// The code written next is that of a step of the body.
-    fn row(&mut self, node: NodeId) {
-        let def = self.program.instance(self.instance).def;
-        let at = self.program.step_location(def, node);
-        self.asm.code_mut().row(at.span.start());
     }
 
     fn block(&self, block: BlockId) -> Label {

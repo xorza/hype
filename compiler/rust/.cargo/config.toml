@@ -9,7 +9,8 @@ gate-doc = 'doc --workspace --no-deps --document-private-items --all-features --
 gate-test = "test --workspace --tests --no-fail-fast --all-features"
 # Apart from `gate-test`: cargo runs doc examples only when asked for them alone or for every target.
 gate-doctest = "test --workspace --doc --no-fail-fast --all-features"
-# The compiler in Hype, built and held to this one on every case: apart, as each checks the library.
-gate-self = "test --package hype_driver --test hype --all-features -- --ignored"
+# The compiler in Hype, built and held to this one, and alone in what this one has not: apart, as
+# each case checks the library.
+gate-self = "test --package hype_driver --test hype --all-features -- --ignored --skip debugger::"
 # What the gate leaves out, and CI runs: the tests that start the system's debugger.
-gate-debug = "test --package hype_driver --test debugger --all-features -- --ignored"
+gate-debug = "test --package hype_driver --test hype --all-features -- --ignored debugger::"
