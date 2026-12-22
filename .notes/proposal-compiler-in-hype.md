@@ -36,6 +36,10 @@ About 45,000 lines of code are left to port, against 4,300 for the lexer and the
   `interpret`, for another reason: it is there to test a backend and `unsafe` code, which the reference does. The
   interpreter itself is ported, as comptime runs in it. Until then `hype` is the Rust compiler, and the one in Hype has
   `check`, `build` and `fmt`.
+- **`fmt --stdin` stays in the reference**, whose editors' extensions call it: `DESIGN.md` states no way for a program
+  to read its standard input, and what the library offers for it is not the compiler's to decide.
+- **A layout holds a comma as a step of its own, and no other fixed text**, where the reference has any `&'static str`: the
+  one text it writes is a comma, and the language has no way to keep a borrowed text in what a method reaches.
 - **Threads in the compiler have one place**, a function's machine code over the `&Program` that `check` leaves, in the
   last batch and in the one in Hype alone. The pieces are joined in the order the functions were first named, so the
   bytes are the same.
@@ -53,12 +57,10 @@ About 45,000 lines of code are left to port, against 4,300 for the lexer and the
 
 Each batch ends green, with the comparison for its stage. Lines are the Rust ones it ports.
 
-- [ ] **10. The program** (3,000): the command line, `check`, `build` and `fmt`. It builds itself, and the result is the
-  same bytes as the Rust compiler's. CI does so on each system.
 - [ ] **11. Machine code on several threads**, and the time and memory of the whole, by stage, for the optimizing backend
   to start from.
 
-Done when batch 10 passes on every lane.
+Done when the comparisons pass on every lane.
 
 ## Risks
 

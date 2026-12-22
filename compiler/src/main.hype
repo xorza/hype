@@ -5,13 +5,10 @@ use ast.Ast
 use command
 use command.Command
 use command.Dump
-use command.UsageError
-use diagnostic.Diagnostic
-use diagnostic.Place
-use diagnostic.Severity
-use error.SyntaxError
+use command.USAGE
 use executable
 use executable.DebugInfo
+use format_run.format_package
 use host.host
 use id.Id
 use load_error.LoadError
@@ -19,17 +16,17 @@ use package_files
 use program.package.Package
 use session.Session
 use source_file.SourceFile
-use span.Location
 use std.alloc.Heap
 use std.cmp.Eq
-use std.cmp.Ord
 use std.env.Env
 use std.fs.Fs
 use std.out.Out
 use std.panic.panic
 use std.path
 use std.string.String
-use std.vec.Vec
+use streams.print_all
+use streams.tell
+use syntax_errors.render_errors
 use table.Table
 use target.Target
 
@@ -52,9 +49,23 @@ fn main(heap: Heap) -> u8 uses impl Env, impl Fs, impl Out {
         Ok(Command.Build(package, target, output, debug_info)) => {
             build(heap, package, target.unwrap_or(host(heap)), output, debug_info)
         },
+        Ok(Command.Format(package, mode)) => {
+            match format_package(heap, package, mode) {
+                Ok(is_well) => if is_well { 0 } else { FAILURE },
+                Err(error) => {
+                    tell(String.from(heap, "${error}\n").as_str())
+                    FAILURE
+                },
+            }
+        },
+        Ok(Command.Help) => {
+            print_all(USAGE)
+            0
+        },
         Ok(Command.Syntax(files, is_manifest)) => syntax(heap, files, is_manifest),
         Err(error) => {
-            tell(String.from(heap, "error: ${error}\n").as_str())
+            tell(String.from(heap, "error: ${error}\n\n").as_str())
+            tell(USAGE)
             NO_COMMAND
         },
     }
@@ -115,7 +126,7 @@ fn build(
     let (session, root) = checked(heap, package, target, None) else { return FAILURE }
     let program = &session.program
     let entry = program.entry(root) else {
-        let folder = if package == "." { "" } else { package.strip_prefix("./").unwrap_or(package) }
+        let folder = package_files.folder_of(package)
         let main = path.join(heap, folder, "src/main.hype")
         tell(String.from(heap, "${main}: error: no `fn main`\n").as_str())
         return FAILURE
@@ -155,53 +166,11 @@ fn syntax(heap: Heap, files: &[&Str], is_manifest: bool) -> u8 uses impl Fs, imp
 fn describe(heap: Heap, source: SourceFile, is_manifest: bool, out: &mut String) {
     let text = source.text()
     let ast = if is_manifest { Ast.parse_manifest(heap, text) } else { Ast.parse(heap, text) }
-    let errors = in_order(heap, ast.errors())
     mut files = Table.new(heap)
     let file = files.push(source.move())
-    for error in &errors {
-        let diagnostic = Diagnostic(
-            severity: Severity.Error,
-            message: error.kind.message(heap),
-            place: Place.Span(at: Location(file: file, span: error.at)),
-            notes: Vec.new(heap),
-        )
-        diagnostic.render(&files, out)
-    }
-    if !errors.is_empty() {
+    render_errors(heap, &ast, &files, file, out)
+    if !ast.errors().is_empty() {
         out.append("\n")
     }
     ast.dump(files[file].text(), out)
-}
-
-/// The errors by where they start and then where they end, those of one place as they were found.
-/// What the lexer found and what the parser did are each nearly so already, which an insertion sort
-/// is quick on.
-fn in_order(heap: Heap, errors: &[SyntaxError]) -> Vec[SyntaxError] {
-    mut sorted = Vec.new(heap)
-    for error in errors {
-        sorted.push(*error)
-        mut at = sorted.len() - 1
-        while at > 0 && is_before(error, &sorted[at - 1]) {
-            let earlier = sorted[at - 1]
-            sorted[at] = earlier
-            at -= 1
-        }
-        sorted[at] = *error
-    }
-    sorted
-}
-
-fn is_before(a: &SyntaxError, b: &SyntaxError) -> bool {
-    a.at.start < b.at.start || a.at.start == b.at.start && a.at.end < b.at.end
-}
-
-/// Writes `text` to the standard error. A stream that is closed, as a pipe whose reader left, has
-/// no one to tell, and the exit status says the rest.
-fn tell(text: &Str) uses impl Out {
-    Out.write_error(text).drop()
-}
-
-/// Writes `text` to the standard output, as [`tell`] does to the error.
-fn print_all(text: &Str) uses impl Out {
-    Out.write(text).drop()
 }

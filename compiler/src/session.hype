@@ -4,6 +4,7 @@ use diagnostic.Severity
 use id.Id
 use load_error.LoadError
 use package_files
+use package_files.folder_of
 use package_files.of_path
 use program.Program
 use program.package.Package
@@ -34,7 +35,7 @@ impl Session {
         let heap = self.heap
         let canonical = of_path(heap, root, Fs.real_path(heap, root))?
         // A path that starts at the current folder is shown without the `./`.
-        let root = if root == "." { "" } else { root.strip_prefix("./").unwrap_or(root) }
+        let root = folder_of(root)
         let id = self.load_package(root, canonical.as_str())?
         mut loaded = Map[String, Id[Package]].new(heap)
         loaded.insert(canonical.move(), id).drop()

@@ -1,0 +1,171 @@
+use span.Span
+use std.alloc.Heap
+use std.cmp.Eq
+use std.marker.Copy
+use std.panic.panic
+use std.vec.Vec
+
+/// One step of what is written. A line end is one of its group's: a group is on one line, or
+/// every line end in it that is not in a group of its own is taken.
+@derive(Copy)
+@derive(Eq)
+pub enum Op {
+    /// A piece of the source text.
+    Text { at: Span },
+    /// A comma.
+    Comma,
+    Space,
+    /// A line end where the group is broken, a blank line with it where `is_blank`; else a
+    /// space where `is_spaced`, or nothing.
+    Line { is_spaced: bool, is_blank: bool },
+    /// A line end where the group is broken and what follows, up to the next of them, does not
+    /// fit the line; else a space.
+    Fill,
+    /// A line end always, and a blank line with it where `is_blank`.
+    Hard { is_blank: bool },
+    /// A line end of a block of text: each one counts, and none is a blank line's.
+    TextLine,
+    /// A comment on lines of its own.
+    Comment { at: Span },
+    /// A comment after what stands on its line.
+    Trailing { at: Span },
+    /// A comma where the group is broken.
+    CommaIfBroken,
+    Open { group: Group },
+    Close,
+    /// So many levels in, up to the `Dedent` of as many, where the group is broken.
+    Indent { levels: usize },
+    Dedent { levels: usize },
+}
+
+impl Op {
+    /// Whether it ends the line, however the groups around it are written.
+    fn is_hard(self: Self) -> bool {
+        match self {
+            Op.Hard(is_blank: _) | Op.TextLine | Op.Comment(at: _) | Op.Trailing(at: _) => true,
+            _ => false,
+        }
+    }
+}
+
+/// What a group is, its positions counted from its own `Open`, so that a run of ops may move.
+@derive(Copy)
+@derive(Eq)
+pub struct Group {
+    pub kind: GroupKind,
+    /// How far its `Close` is.
+    pub len: usize,
+    /// How far the group is that ends it, and may break while this one stays on its line: the
+    /// block of `each(|p| { … })`. Zero for none.
+    pub tail: usize,
+    pub fit: Fit,
+}
+
+@derive(Copy)
+@derive(Eq)
+pub enum GroupKind {
+    /// On one line where all of it fits.
+    Whole,
+    /// What follows an `=`, whose one line end stands first: it is taken where the text up to
+    /// the first line end that may be taken inside does not fit.
+    Head,
+}
+
+/// What a group's line ends that are always taken leave open.
+@derive(Copy)
+@derive(Eq)
+pub enum Fit {
+    /// There is none: the group may be on one line.
+    Line,
+    /// Each is in the tail, so what is before the tail may be on one line.
+    Tail,
+    /// The group is broken.
+    Broken,
+}
+
+/// What a formatter writes, in order.
+pub struct Layout {
+    pub ops: Vec[Op],
+    /// The positions of the ops that end a line always, in order.
+    hard: Vec[usize],
+}
+
+/// A group that is open, or one that may be another's tail.
+@derive(Copy)
+@derive(Eq)
+pub struct Mark { at: usize }
+
+impl Layout {
+    pub fn new(heap: Heap) -> Self {
+        Layout(ops: Vec.new(heap), hard: Vec.new(heap))
+    }
+
+    pub fn push(self: &mut Self, op: Op) {
+        if op.is_hard() {
+            self.hard.push(self.at())
+        }
+        self.ops.push(op)
+    }
+
+    pub fn at(self: &Self) -> usize {
+        self.ops.len()
+    }
+
+    pub fn open(self: &mut Self, kind: GroupKind) -> Mark {
+        let mark = Mark(at: self.at())
+        // The rest is known where it closes.
+        self.ops.push(Op.Open(group: Group(kind: kind, len: 0, tail: 0, fit: Fit.Line)))
+        mark
+    }
+
+    /// Closes the group opened last of those open, whose tail is `tail`.
+    pub fn close(self: &mut Self, mark: Mark, tail: Option[Mark]) {
+        let end = self.at()
+        self.ops.push(Op.Close)
+        let kind = self.group(mark).kind
+        let hard_count = self.hard_count(mark.at, end)
+        // What ends a line in the value leaves the value's start where it is.
+        let fit = if hard_count == 0 || kind == GroupKind.Head {
+            Fit.Line
+        } else if let tail = tail {
+            let tail_end = tail.at + self.group(tail).len
+            if self.hard_count(tail.at, tail_end) == hard_count { Fit.Tail } else { Fit.Broken }
+        } else {
+            Fit.Broken
+        }
+        let tail = if let tail = tail { tail.at - mark.at } else { 0 }
+        self.ops[mark.at] = Op.Open(
+            group: Group(kind: kind, len: end - mark.at, tail: tail, fit: fit),
+        )
+    }
+
+    /// How many ops from `start` up to `end` end a line always.
+    fn hard_count(self: &Self, start: usize, end: usize) -> usize {
+        let hard = self.hard.as_slice()
+        hard.count_before(|at| *at < end) - hard.count_before(|at| *at < start)
+    }
+
+    fn group(self: &Self, mark: Mark) -> Group {
+        match self.ops[mark.at] {
+            Op.Open(group) => group,
+            _ => { panic("a mark is a group's") },
+        }
+    }
+
+    /// Moves the ops from `start` on out into `into`, in none of which a group is open.
+    pub fn take_from(self: &mut Self, start: usize, into: &mut Vec[Op]) {
+        for at in start..self.ops.len() {
+            into.push(self.ops[at])
+        }
+        self.ops.truncate(start)
+        let kept = self.hard.as_slice().count_before(|at| *at < start)
+        self.hard.truncate(kept)
+    }
+
+    /// Breaks the group `mark`, which is closed, whatever is in it.
+    pub fn break_group(self: &mut Self, mark: Mark) {
+        mut group = self.group(mark)
+        group.fit = Fit.Broken
+        self.ops[mark.at] = Op.Open(group: group)
+    }
+}

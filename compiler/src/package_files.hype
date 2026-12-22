@@ -26,6 +26,11 @@ pub struct ModuleFile { pub path: String, pub names: Vec[String] }
 /// A folder still to read, and the module path it stands for.
 struct Folder { path: String, names: Vec[String] }
 
+/// The folder `package` as the names of its files start: the current one's start with nothing.
+pub fn folder_of(package: &Str) -> &Str {
+    if package == "." { "" } else { package.strip_prefix("./").unwrap_or(package) }
+}
+
 /// Where the manifest of the package in the folder `package` lies.
 pub fn manifest(heap: Heap, package: &Str) -> String {
     join(heap, package, "package.hype")

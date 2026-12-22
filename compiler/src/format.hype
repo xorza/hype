@@ -1,0 +1,24 @@
+//! The one style of Hype source text. A tree is walked once into a flat list of text, possible
+//! line ends and groups, which one pass prints in lines of 100 columns.
+
+use ast.Ast
+use format.formatter.Formatter
+use format.printer.print
+use format.same.assert_same
+use std.alloc.Heap
+use std.panic.assert
+use std.string.String
+
+/// `text`, a source file or a manifest whose tree is `ast`, in the one style. The tree has no
+/// error.
+///
+/// The result is parsed again and has the same tree and the same comments, but for the order of
+/// neighbouring `use` lines. A difference is a bug here, and panics: no caller is given a text
+/// that says something else.
+pub fn format(heap: Heap, ast: &Ast, text: &Str) -> String {
+    assert(ast.errors().is_empty())
+    let layout = Formatter.run(heap, ast, text)
+    let formatted = print(heap, text, &layout)
+    assert_same(heap, ast, text, formatted.as_str())
+    formatted
+}

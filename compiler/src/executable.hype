@@ -6,6 +6,7 @@ use id.Id
 use link.error.LinkError
 use link.linked.Linked
 use load_error.LoadError
+use package_files.folder_of
 use program.Program
 use program.instance.Instance
 use program.names.instance_path
@@ -42,7 +43,7 @@ enum BuildError {
 /// folder, `name` the package's part of the name its manifest declares. Windows runs no file whose
 /// name does not end in `.exe`.
 pub fn default_output(heap: Heap, package: &Str, name: &Str, target: Target) -> String {
-    let package = if package == "." { "" } else { package.strip_prefix("./").unwrap_or(package) }
+    let package = folder_of(package)
     let folder = path.join(heap, package, String.from(heap, "build/${target}").as_str())
     let ending = if target.os == Os.Windows { ".exe" } else { "" }
     path.join(heap, folder.as_str(), String.from(heap, "${name}${ending}").as_str())

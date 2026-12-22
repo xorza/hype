@@ -3,6 +3,7 @@
 //! own, as a case checks the whole library.
 
 use std::env::consts::{ARCH, OS};
+use std::fmt::Write as _;
 use std::fs;
 use std::path::{Path, PathBuf};
 use std::process::Command;
@@ -350,6 +351,137 @@ fn an_executable_is_the_bytes_the_one_in_rust_writes() {
     }
     let wrong = side_by_side(&builds, |nth, build| build.difference(nth)).concat();
     assert!(wrong.is_empty(), "{wrong}");
+}
+
+/// Every Hype file of the repository, formatted as it stands and laid out in two other ways: each
+/// layout is a package of its own, whose files and whose report are compared.
+#[test]
+#[ignore = "`cargo gate-self` runs it"]
+fn a_package_is_formatted_as_the_one_in_rust_formats_it() {
+    /// How many packages the files of a layout are split into, which run side by side.
+    const PARTS: usize = 8;
+
+    /// A layout: the text to give for a line of code.
+    type Layout = fn(&str) -> String;
+    let layouts: [(&str, Layout); 3] = [
+        ("as-is", str::to_owned),
+        ("flush", |line| String::from(line.trim_start())),
+        ("split", |line| {
+            line.replace('(', "(\n")
+                .replace('[', "[\n")
+                .replace('{', "{\n")
+        }),
+    ];
+    let root = repository();
+    let (manifests, sources): (Vec<_>, Vec<_>) = hype_files()
+        .into_iter()
+        .partition(|path| path.ends_with("package.hype") || path.contains("/manifest"));
+    let texts = |paths: &[String]| -> Vec<String> {
+        let read = |path| fs::read_to_string(root.join(path)).unwrap();
+        paths.iter().map(read).collect()
+    };
+    let (manifests, sources) = (texts(&manifests), texts(&sources));
+    let laid_out = |text: &str, layout: Layout| -> String {
+        let lines = text.split_inclusive('\n').map(|line| {
+            // A line end in one of these is another text.
+            if line.contains("//") || line.contains(['"', '\'']) {
+                String::from(line)
+            } else {
+                layout(line)
+            }
+        });
+        lines.collect()
+    };
+    let mut packages = Vec::new();
+    for (name, layout) in layouts {
+        for part in 0..PARTS {
+            packages.push((name, layout, part));
+        }
+    }
+    let wrong = side_by_side(&packages, |_, &(name, layout, part)| {
+        let mut files = vec![(
+            String::from("app/package.hype"),
+            laid_out(&manifests[part], layout),
+        )];
+        for (nth, text) in sources.iter().enumerate().skip(part).step_by(PARTS) {
+            files.push((format!("app/src/f{nth}.hype"), laid_out(text, layout)));
+        }
+        let written: Vec<(&str, &[u8])> = files
+            .iter()
+            .map(|(path, text)| (path.as_str(), text.as_bytes()))
+            .collect();
+        let [given, expected] = ["port", "reference"].map(|by| {
+            let folder = SCRATCH.folder(&format!("self/fmt/{name}/{part}/{by}"), &written);
+            let runs = [&["fmt", "--check", "app"][..], &["fmt", "app"]].map(|args| {
+                if by == "port" {
+                    ended(Command::new(&*COMPILER).args(args), &folder)
+                } else {
+                    hype(&folder, args)
+                }
+            });
+            let read = |(path, _): &(String, String)| fs::read_to_string(folder.join(path));
+            let texts: Vec<String> = files.iter().map(|file| read(file).unwrap()).collect();
+            (runs, texts)
+        });
+        let mut wrong = String::new();
+        for (run, wanted) in given.0.into_iter().zip(expected.0) {
+            // The files of the suites that do not parse are in each.
+            assert_eq!(wanted.status, Some(1), "{}", wanted.stderr);
+            assert!(!wanted.stdout.is_empty());
+            if run != wanted {
+                write!(wrong, "{name} {part}:\n{}", first_difference(run, wanted)).unwrap();
+            }
+        }
+        for ((path, _), (text, wanted)) in files.iter().zip(given.1.iter().zip(&expected.1)) {
+            if text != wanted {
+                let difference = first_difference(printed(text), printed(wanted));
+                write!(wrong, "{name} {part} {path}:\n{difference}").unwrap();
+            }
+        }
+        wrong
+    });
+    let wrong = wrong.concat();
+    assert!(wrong.is_empty(), "{wrong}");
+}
+
+/// The first line of what is told, as the usage below it names each compiler's own commands.
+#[test]
+#[ignore = "`cargo gate-self` runs it"]
+fn a_command_line_is_refused_as_the_one_in_rust_refuses_it() {
+    let lines: [&[&str]; 18] = [
+        &[],
+        &["nope"],
+        &["--check"],
+        &["check", "a", "b"],
+        &["check", "-"],
+        &["check", "--strip"],
+        &["check", "--target"],
+        &["check", "--target", "x"],
+        &["check", "--dump", "x"],
+        &["check", "--dump", "hir", "--dump", "mir"],
+        &["build", "--check"],
+        &["build", "--output", "a", "--output", "b"],
+        &["build", "--strip", "--strip"],
+        &["fmt", "a", "b"],
+        &["fmt", "--chek"],
+        &["fmt", "--check", "--check"],
+        &["help", "x"],
+        &["help", "--x"],
+    ];
+    let folder = SCRATCH.folder("self/usage", &[]);
+    for args in lines {
+        let [given, expected] = [
+            ended(Command::new(&*COMPILER).args(args), &folder),
+            hype(&folder, args),
+        ]
+        .map(|run| {
+            let (error, usage) = run.stderr.split_once("\n\n").unwrap();
+            assert!(usage.starts_with("Usage: "), "{usage}");
+            (String::from(error), run.stdout, run.status)
+        });
+        assert_eq!(given, expected, "{args:?}");
+        assert_eq!(expected.2, Some(2), "{args:?}");
+    }
 }
 
 /// What a manifest gets wrong, which no case of a suite holds.

@@ -1,0 +1,14 @@
+//! What the compiler prints.
+
+use std.out.Out
+
+/// Writes `text` to the standard error. A stream that is closed, as a pipe whose reader left, has
+/// no one to tell, and the exit status says the rest.
+pub fn tell(text: &Str) uses impl Out {
+    Out.write_error(text).drop()
+}
+
+/// Writes `text` to the standard output, as [`tell`] does to the error.
+pub fn print_all(text: &Str) uses impl Out {
+    Out.write(text).drop()
+}
