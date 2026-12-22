@@ -25,4 +25,6 @@ pub fn end_while(text: &Str, at: usize, holds: &fn(char) -> bool) -> usize {
 }
 
 /// Whether `byte` is a letter, a digit or `_`: what a name goes on with.
-pub fn is_word(byte: char) -> bool { byte.is_ascii_letter() || byte.is_ascii_digit() || byte == '_' }
+pub fn is_word(byte: char) -> bool {
+    byte.is_ascii_letter() || byte.is_ascii_digit() || byte == '_'
+}

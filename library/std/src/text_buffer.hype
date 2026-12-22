@@ -37,12 +37,16 @@ impl TextBuffer {
 /// Hands the text of `text` to `sink`, in few pieces.
 pub fn show_buffered(text: Fmt, sink: &mut fn(&Str)) {
     mut buffer = TextBuffer.new()
-    text.show(&mut Writer.new(|piece| {
-        if piece.len() > BUFFER_SIZE - buffer.len {
-            sink(buffer.as_str())
-            buffer.len = 0
-        }
-        if piece.len() > BUFFER_SIZE { sink(piece) } else { buffer.append(piece) }
-    }))
-    if buffer.len > 0 { sink(buffer.as_str()) }
+    text.show(
+        &mut Writer.new(|piece| {
+            if piece.len() > BUFFER_SIZE - buffer.len {
+                sink(buffer.as_str())
+                buffer.len = 0
+            }
+            if piece.len() > BUFFER_SIZE { sink(piece) } else { buffer.append(piece) }
+        }),
+    )
+    if buffer.len > 0 {
+        sink(buffer.as_str())
+    }
 }

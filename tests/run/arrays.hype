@@ -5,7 +5,9 @@ dependencies = (std: (path: "../library/std"))
 use std.out.Out
 use std.out.print
 
-fn say(x: i64) uses impl Out { print(x) }
+fn say(x: i64) uses impl Out {
+    print(x)
+}
 
 // The first `count` values of a slice.
 fn sum(xs: &[i64], count: usize) -> i64 {
@@ -27,10 +29,14 @@ fn double(xs: &mut [i64], count: usize) {
 }
 
 // An array given to a `T` stays an array: its values are copied with it.
-fn keep[T](value: T) -> T { value.move() }
+fn keep[T](value: T) -> T {
+    value.move()
+}
 
 // The last value, at a position each instance states.
-fn last[comptime N: usize](xs: &Array[i64, N]) -> i64 { xs[N - 1] }
+fn last[comptime N: usize](xs: &Array[i64, N]) -> i64 {
+    xs[N - 1]
+}
 
 struct Point { x: i64, y: i64 }
 

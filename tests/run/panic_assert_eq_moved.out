@@ -1,5 +1,5 @@
 --- stderr
-src/main.hype:17:5: panic: not equal
+src/main.hype:19:5: panic: not equal
   left:  (1, 2)
   right: (1, 3)
 --- status 101

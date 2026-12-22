@@ -24,9 +24,13 @@ impl Texts {
     }
 
     /// A text starts here.
-    fn start(self: &mut Self) { unsafe { self.starts.add(self.count).write(self.writer.next) } }
+    fn start(self: &mut Self) {
+        unsafe { self.starts.add(self.count).write(self.writer.next) }
+    }
 
-    fn put(self: &mut Self, unit: u16) { self.writer.put(unit) }
+    fn put(self: &mut Self, unit: u16) {
+        self.writer.put(unit)
+    }
 
     /// Ends the text that `start` started.
     fn end(self: &mut Self) {
@@ -52,7 +56,11 @@ pub unsafe fn args_of(line: *u16) -> Texts {
         mut is_quoted = false
         texts.start()
         while at.read() != 0 && (is_quoted || !is_space(at.read())) {
-            if at.read() == QUOTE { is_quoted = !is_quoted } else { texts.put(at.read()) }
+            if at.read() == QUOTE {
+                is_quoted = !is_quoted
+            } else {
+                texts.put(at.read())
+            }
             at = at.add(1)
         }
         texts.end()
@@ -141,7 +149,9 @@ pub unsafe fn vars_of(from: *u16) -> *mut *mut u8 {
     }
 }
 
-fn is_space(unit: u16) -> bool { unit == SPACE || unit == TAB }
+fn is_space(unit: u16) -> bool {
+    unit == SPACE || unit == TAB
+}
 
 /// `size` bytes, one or more, the program keeps to its end.
 fn block(size: usize, align: usize) -> *mut u8 {

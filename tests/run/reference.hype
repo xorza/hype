@@ -14,7 +14,9 @@ fn bump(n: &mut i64) {
     *n += 1
 }
 
-fn heaviest(player: &Player) -> i64 { player.pack.weight }
+fn heaviest(player: &Player) -> i64 {
+    player.pack.weight
+}
 
 fn load(player: &mut Player, by: i64) {
     player.pack.weight += by
@@ -28,11 +30,17 @@ fn lighter(mut pack: Pack) -> i64 {
     pack.weight
 }
 
-fn hp_of(player: &Player) -> &i64 { &player.hp }
+fn hp_of(player: &Player) -> &i64 {
+    &player.hp
+}
 
-fn hp_to_change(player: &mut Player) -> &mut i64 { &mut player.hp }
+fn hp_to_change(player: &mut Player) -> &mut i64 {
+    &mut player.hp
+}
 
-fn read(n: &i64) -> i64 { *n }
+fn read(n: &i64) -> i64 {
+    *n
+}
 
 fn record(view: View) {
     *view.best = view.player.hp * 100 + view.player.pack.weight

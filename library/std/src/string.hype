@@ -12,7 +12,9 @@ pub struct String[A = Heap] { bytes: Vec[u8, A] }
 
 impl[A: Alloc] String[A] {
     /// A text of no byte, which holds no memory yet.
-    pub fn new(alloc: A) -> String[A] { String(bytes: Vec.new(alloc.move())) }
+    pub fn new(alloc: A) -> String[A] {
+        String(bytes: Vec.new(alloc.move()))
+    }
 
     /// The text of `value`: `String.from(heap, "${name}: ${hp}")`.
     pub fn from[T: Show](alloc: A, value: T) -> String[A] {
@@ -35,9 +37,13 @@ impl[A: Alloc] String[A] {
     }
 
     /// How many bytes it has.
-    pub fn len(self: &Self) -> usize { self.bytes.len() }
+    pub fn len(self: &Self) -> usize {
+        self.bytes.len()
+    }
 
-    pub fn is_empty(self: &Self) -> bool { self.bytes.is_empty() }
+    pub fn is_empty(self: &Self) -> bool {
+        self.bytes.is_empty()
+    }
 
     /// Puts the text of `value` after its end: `log.append("${name} died")`.
     pub fn append[T: Show](self: &mut Self, value: T) {
@@ -52,13 +58,19 @@ impl[A: Alloc] String[A] {
     }
 
     /// Leaves no byte, and keeps the memory.
-    pub fn clear(self: &mut Self) { self.bytes.clear() }
+    pub fn clear(self: &mut Self) {
+        self.bytes.clear()
+    }
 }
 
 impl[A: Alloc] Eq for String[A] {
-    fn eq(self: &Self, other: &Self) -> bool { self.as_str().eq(other.as_str()) }
+    fn eq(self: &Self, other: &Self) -> bool {
+        self.as_str().eq(other.as_str())
+    }
 }
 
 impl[A: Alloc] Show for String[A] {
-    fn show(self: &Self, out: &mut Writer) { out.put(self.as_str()) }
+    fn show(self: &Self, out: &mut Writer) {
+        out.put(self.as_str())
+    }
 }

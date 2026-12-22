@@ -127,3 +127,47 @@ fn a_tree_as_deep_as_one_gets_fits_the_stack() {
         .spawn(format_all);
     thread.unwrap().join().unwrap();
 }
+
+/// The code of this repository is in the one style: all but the suites whose layout is a part
+/// of what they test, or whose places in a file are.
+#[test]
+fn the_code_of_the_repository_is_formatted() {
+    let mode = Mode::from_env();
+    let is_styled = |path: &&String| {
+        let folders = [
+            "compiler/",
+            "examples/",
+            "library/",
+            "tests/packages/",
+            "tests/run/",
+        ];
+        folders.iter().any(|folder| path.starts_with(folder))
+    };
+    let unformatted = |path: &String| {
+        let place = repository().join(path);
+        let text = fs::read_to_string(&place).unwrap();
+        let styled = Fixture::parse(path, &text).rewritten(|name, text| {
+            let is_manifest = Fixture::is_manifest(name) || path.ends_with("/package.hype");
+            // One with an error is there for it.
+            formatted(path, is_manifest, text).unwrap_or_else(|| String::from(text))
+        });
+        if styled == text {
+            return None;
+        }
+        if mode == Mode::Bless {
+            fs::write(place, styled).unwrap();
+            return None;
+        }
+        Some(format!("  {path}\n"))
+    };
+    let files = hype_files();
+    let unformatted: String = files
+        .iter()
+        .filter(is_styled)
+        .filter_map(unformatted)
+        .collect();
+    assert!(
+        unformatted.is_empty(),
+        "not in the one style, which HYPE_BLESS=1 writes them in:\n{unformatted}"
+    );
+}

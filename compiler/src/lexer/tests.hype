@@ -18,7 +18,9 @@ use tokens.token_text
 
 /// Holds `text` to the tokens `expected`, each its kind and its text, all but the closing `Eof`,
 /// and to nothing wrong.
-fn lexes(heap: Heap, text: &Str, expected: &[&Str]) { lexes_with(heap, text, expected, &[]) }
+fn lexes(heap: Heap, text: &Str, expected: &[&Str]) {
+    lexes_with(heap, text, expected, &[])
+}
 
 /// As `lexes`, and to what is wrong.
 fn lexes_with(heap: Heap, text: &Str, expected: &[&Str], wrong: &[SyntaxError]) {
@@ -30,13 +32,17 @@ fn lexes_with(heap: Heap, text: &Str, expected: &[&Str], wrong: &[SyntaxError]) 
         found.append("${tokens.kind_at(at)} ${token_text(&tokens, text, TokenId.new(at))}\n")
     }
     mut wanted = String.new(heap)
-    for line in expected { wanted.append("${line}\n") }
+    for line in expected {
+        wanted.append("${line}\n")
+    }
     assert_eq(found.as_str(), wanted.as_str())
     assert_eq(tokens.kind_at(last), TokenKind.Eof)
     assert_eq(tokens.get(TokenId.new(last)).start, text.len())
 
     assert_eq(errors.len(), wrong.len())
-    for at in 0..wrong.len() { assert_eq(errors[at], wrong[at]) }
+    for at in 0..wrong.len() {
+        assert_eq(errors[at], wrong[at])
+    }
 }
 
 /// Holds `text` to tokens of the kinds `expected`, which has a space between each two.
@@ -44,7 +50,9 @@ fn has_kinds(heap: Heap, text: &Str, expected: &Str) {
     let tokens = lex_right(heap, text)
     mut found = String.new(heap)
     for at in 0..tokens.count() - 1 {
-        if at > 0 { found.append(" ") }
+        if at > 0 {
+            found.append(" ")
+        }
         found.append("${tokens.kind_at(at)}")
     }
     assert_eq(found.as_str(), expected)
@@ -65,28 +73,109 @@ fn error(kind: SyntaxErrorKind, start: usize, end: usize) -> SyntaxError {
 @test
 fn text_with_no_token_is_eof_alone(heap: Heap) {
     let texts = ["", " ", "\n\n", "// a comment", "  // one\n\t// two\r\n"]
-    for text in &texts { lexes(heap, *text, &[]) }
+    for text in &texts {
+        lexes(heap, *text, &[])
+    }
 }
 
 @test
 fn every_word_and_mark_is_one_token(heap: Heap) {
     let cases = [
-        "KwAsync async", "KwAwait await", "KwBreak break", "KwCatch catch",
-        "KwComptime comptime", "KwContinue continue", "KwDefer defer", "KwDyn dyn",
-        "KwEffect effect", "KwElse else", "KwEnum enum", "KwExtern extern", "KwFail fail",
-        "KwFalse false", "KwFn fn", "KwFor for", "KwIf if", "KwImpl impl", "KwIn in",
-        "KwLet let", "KwLoop loop", "KwMatch match", "KwMove move", "KwMut mut", "KwPub pub",
-        "KwReturn return", "KwStruct struct", "KwTrait trait", "KwTrue true", "KwUnsafe unsafe",
-        "KwUse use", "KwUses uses", "KwWhile while", "KwWith with", "Ident x", "Ident Player",
-        "Ident snake_case_2", "Ident _x", "Ident __", "Ident self", "Ident Self", "Ident i32",
-        "Ident iff", "Underscore _", "Int 7", "Int 0xff_u8", "Float 1.5", "Float 1e9",
-        "Char 'a'", "LParen (", "RParen )", "LBracket [", "RBracket ]", "LBrace {", "RBrace }",
-        "Comma ,", "Dot .", "DotDot ..", "DotDotEq ..=", "DotDotDot ...", "Colon :", "At @",
-        "Question ?", "Arrow ->", "FatArrow =>", "Eq =", "EqEq ==", "Bang !", "BangEq !=",
-        "Lt <", "LtEq <=", "Gt >", "GtEq >=", "Plus +", "PlusEq +=", "Minus -", "MinusEq -=",
-        "Star *", "StarEq *=", "Slash /", "SlashEq /=", "Percent %", "PercentEq %=", "Amp &",
-        "AmpAmp &&", "AmpEq &=", "Pipe |", "PipePipe ||", "PipeEq |=", "Caret ^", "CaretEq ^=",
-        "Shl <<", "ShlEq <<=", "Shr >>", "ShrEq >>=",
+        "KwAsync async",
+        "KwAwait await",
+        "KwBreak break",
+        "KwCatch catch",
+        "KwComptime comptime",
+        "KwContinue continue",
+        "KwDefer defer",
+        "KwDyn dyn",
+        "KwEffect effect",
+        "KwElse else",
+        "KwEnum enum",
+        "KwExtern extern",
+        "KwFail fail",
+        "KwFalse false",
+        "KwFn fn",
+        "KwFor for",
+        "KwIf if",
+        "KwImpl impl",
+        "KwIn in",
+        "KwLet let",
+        "KwLoop loop",
+        "KwMatch match",
+        "KwMove move",
+        "KwMut mut",
+        "KwPub pub",
+        "KwReturn return",
+        "KwStruct struct",
+        "KwTrait trait",
+        "KwTrue true",
+        "KwUnsafe unsafe",
+        "KwUse use",
+        "KwUses uses",
+        "KwWhile while",
+        "KwWith with",
+        "Ident x",
+        "Ident Player",
+        "Ident snake_case_2",
+        "Ident _x",
+        "Ident __",
+        "Ident self",
+        "Ident Self",
+        "Ident i32",
+        "Ident iff",
+        "Underscore _",
+        "Int 7",
+        "Int 0xff_u8",
+        "Float 1.5",
+        "Float 1e9",
+        "Char 'a'",
+        "LParen (",
+        "RParen )",
+        "LBracket [",
+        "RBracket ]",
+        "LBrace {",
+        "RBrace }",
+        "Comma ,",
+        "Dot .",
+        "DotDot ..",
+        "DotDotEq ..=",
+        "DotDotDot ...",
+        "Colon :",
+        "At @",
+        "Question ?",
+        "Arrow ->",
+        "FatArrow =>",
+        "Eq =",
+        "EqEq ==",
+        "Bang !",
+        "BangEq !=",
+        "Lt <",
+        "LtEq <=",
+        "Gt >",
+        "GtEq >=",
+        "Plus +",
+        "PlusEq +=",
+        "Minus -",
+        "MinusEq -=",
+        "Star *",
+        "StarEq *=",
+        "Slash /",
+        "SlashEq /=",
+        "Percent %",
+        "PercentEq %=",
+        "Amp &",
+        "AmpAmp &&",
+        "AmpEq &=",
+        "Pipe |",
+        "PipePipe ||",
+        "PipeEq |=",
+        "Caret ^",
+        "CaretEq ^=",
+        "Shl <<",
+        "ShlEq <<=",
+        "Shr >>",
+        "ShrEq >>=",
     ]
     for case in &cases {
         let (before: _, after: text) = case.split_once(' ') else { panic("no space in a case") }
@@ -167,7 +256,20 @@ fn lines_of_the_language(heap: Heap) {
 @test
 fn a_line_end_closes_a_statement_after_a_token_that_can_end_one(heap: Heap) {
     let enders = [
-        "a", "_", "1", "1.5", "'c'", "\"s\"", "true", "false", "f()", "a[0]", "{ }", "a?", "break", "continue",
+        "a",
+        "_",
+        "1",
+        "1.5",
+        "'c'",
+        "\"s\"",
+        "true",
+        "false",
+        "f()",
+        "a[0]",
+        "{ }",
+        "a?",
+        "break",
+        "continue",
         "return",
     ]
     for ender in &enders {
@@ -178,9 +280,39 @@ fn a_line_end_closes_a_statement_after_a_token_that_can_end_one(heap: Heap) {
     }
 
     let openers = [
-        "a +", "a,", "a =", "a =>", "f() ->", "a:", "f(", "a[", "{", "a.", "a ..", "a ..=", "fn", "let", "mut",
-        "else", "a &&", "!", "@", "fail", "a <", "a >", "return a *", "a |", "in", "a +=", "use", "uses",
-        "async", "await", "match", "if", "-",
+        "a +",
+        "a,",
+        "a =",
+        "a =>",
+        "f() ->",
+        "a:",
+        "f(",
+        "a[",
+        "{",
+        "a.",
+        "a ..",
+        "a ..=",
+        "fn",
+        "let",
+        "mut",
+        "else",
+        "a &&",
+        "!",
+        "@",
+        "fail",
+        "a <",
+        "a >",
+        "return a *",
+        "a |",
+        "in",
+        "a +=",
+        "use",
+        "uses",
+        "async",
+        "await",
+        "match",
+        "if",
+        "-",
     ]
     for opener in &openers {
         let tokens = lex_right(heap, String.from(heap, "${opener}\nx").as_str())
@@ -191,7 +323,9 @@ fn a_line_end_closes_a_statement_after_a_token_that_can_end_one(heap: Heap) {
 fn count_newlines(tokens: &Tokens) -> usize {
     mut count = 0_usize
     for at in 0..tokens.count() {
-        if tokens.kind_at(at) == TokenKind.Newline { count += 1 }
+        if tokens.kind_at(at) == TokenKind.Newline {
+            count += 1
+        }
     }
     count
 }
@@ -217,7 +351,9 @@ fn a_line_that_starts_with_a_dot_or_a_closing_bracket_continues(heap: Heap) {
 fn starts_at(heap: Heap, text: &Str, expected: &[usize]) {
     let tokens = lex_right(heap, text)
     assert_eq(tokens.count(), expected.len())
-    for at in 0..expected.len() { assert_eq(tokens.get(TokenId.new(at)).start, expected[at]) }
+    for at in 0..expected.len() {
+        assert_eq(tokens.get(TokenId.new(at)).start, expected[at])
+    }
 }
 
 @test
@@ -248,23 +384,50 @@ fn a_string_is_lexed_in_pieces(heap: Heap) {
         heap,
         "print(\"\${p.name}: \${p.hp} hp\")",
         &[
-            "Ident print", "LParen (", "StrStart \"", "SubstOpen \${", "Ident p", "Dot .", "Ident name",
-            "SubstClose }", "StrText : ", "SubstOpen \${", "Ident p", "Dot .", "Ident hp", "SubstClose }",
-            "StrText  hp", "StrEnd \"", "RParen )",
+            "Ident print",
+            "LParen (",
+            "StrStart \"",
+            "SubstOpen \${",
+            "Ident p",
+            "Dot .",
+            "Ident name",
+            "SubstClose }",
+            "StrText : ",
+            "SubstOpen \${",
+            "Ident p",
+            "Dot .",
+            "Ident hp",
+            "SubstClose }",
+            "StrText  hp",
+            "StrEnd \"",
+            "RParen )",
         ],
     )
     // One substitution: a `{` with no `$` before it and a `$` with no `{` after it open none.
     lexes(
         heap,
         "\"\${a} {b} $c\"",
-        &["StrStart \"", "SubstOpen \${", "Ident a", "SubstClose }", "StrText  {b} $c", "StrEnd \""],
+        &[
+            "StrStart \"",
+            "SubstOpen \${",
+            "Ident a",
+            "SubstClose }",
+            "StrText  {b} $c",
+            "StrEnd \"",
+        ],
     )
     // Braces around a substitution, and a `$` before one.
     lexes(
         heap,
         "\"{$\${x}}\"",
         &[
-            "StrStart \"", "StrText {$", "SubstOpen \${", "Ident x", "SubstClose }", "StrText }", "StrEnd \"",
+            "StrStart \"",
+            "StrText {$",
+            "SubstOpen \${",
+            "Ident x",
+            "SubstClose }",
+            "StrText }",
+            "StrEnd \"",
         ],
     )
     // A `$` that ends the text.
@@ -285,9 +448,21 @@ fn a_substitution_holds_brackets_and_a_format(heap: Heap) {
         heap,
         "\"\${price:.2} \${id:x}\${n:5}\"",
         &[
-            "StrStart \"", "SubstOpen \${", "Ident price", "FmtSpec :.2", "SubstClose }", "StrText  ",
-            "SubstOpen \${", "Ident id", "FmtSpec :x", "SubstClose }", "SubstOpen \${", "Ident n", "FmtSpec :5",
-            "SubstClose }", "StrEnd \"",
+            "StrStart \"",
+            "SubstOpen \${",
+            "Ident price",
+            "FmtSpec :.2",
+            "SubstClose }",
+            "StrText  ",
+            "SubstOpen \${",
+            "Ident id",
+            "FmtSpec :x",
+            "SubstClose }",
+            "SubstOpen \${",
+            "Ident n",
+            "FmtSpec :5",
+            "SubstClose }",
+            "StrEnd \"",
         ],
     )
     // A colon inside brackets is the expression's own.
@@ -300,8 +475,17 @@ fn a_substitution_holds_brackets_and_a_format(heap: Heap) {
         heap,
         "\"\${a[i]}\${'}'}\"",
         &[
-            "StrStart \"", "SubstOpen \${", "Ident a", "LBracket [", "Ident i", "RBracket ]", "SubstClose }",
-            "SubstOpen \${", "Char '}'", "SubstClose }", "StrEnd \"",
+            "StrStart \"",
+            "SubstOpen \${",
+            "Ident a",
+            "LBracket [",
+            "Ident i",
+            "RBracket ]",
+            "SubstClose }",
+            "SubstOpen \${",
+            "Char '}'",
+            "SubstClose }",
+            "StrEnd \"",
         ],
     )
 }
@@ -312,8 +496,14 @@ fn a_block_is_its_lines_less_the_white_space_of_the_last(heap: Heap) {
         heap,
         "\"\"\"\r\n  a\r\n\r\n   b \r\n  \"\"\".len",
         &[
-            "BlockStart \"\"\"", "BlockText a", "BlockLine \r\n", "BlockLine \r\n", "BlockText  b ",
-            "BlockEnd \"\"\"", "Dot .", "Ident len",
+            "BlockStart \"\"\"",
+            "BlockText a",
+            "BlockLine \r\n",
+            "BlockLine \r\n",
+            "BlockText  b ",
+            "BlockEnd \"\"\"",
+            "Dot .",
+            "Ident len",
         ],
     )
     lexes(heap, "\"\"\"\n\"\"\"", &["BlockStart \"\"\"", "BlockEnd \"\"\""])
@@ -349,7 +539,10 @@ fn what_is_wrong_in_a_block(heap: Heap) {
         heap,
         "\"\"\" ab\nc",
         &["BlockStart \"\"\""],
-        &[error(SyntaxErrorKind.TextAfterBlockStart, 4, 6), error(SyntaxErrorKind.UnterminatedBlock, 0, 3)],
+        &[
+            error(SyntaxErrorKind.TextAfterBlockStart, 4, 6),
+            error(SyntaxErrorKind.UnterminatedBlock, 0, 3),
+        ],
     )
     // A line with less white space than the last, bytes 4..5, and one with a tab for its space.
     lexes_with(
@@ -370,10 +563,19 @@ fn what_is_wrong_in_a_block(heap: Heap) {
         heap,
         "\"\"\"\n\${a\n\${\"b\"}\n\"\"\"",
         &[
-            "BlockStart \"\"\"", "SubstOpen \${", "Ident a", "BlockLine \n", "SubstOpen \${", "Invalid \"b\"",
-            "SubstClose }", "BlockEnd \"\"\"",
+            "BlockStart \"\"\"",
+            "SubstOpen \${",
+            "Ident a",
+            "BlockLine \n",
+            "SubstOpen \${",
+            "Invalid \"b\"",
+            "SubstClose }",
+            "BlockEnd \"\"\"",
         ],
-        &[error(SyntaxErrorKind.UnterminatedSubst, 4, 7), error(SyntaxErrorKind.StrInSubst, 10, 13)],
+        &[
+            error(SyntaxErrorKind.UnterminatedSubst, 4, 7),
+            error(SyntaxErrorKind.StrInSubst, 10, 13),
+        ],
     )
 }
 
@@ -418,8 +620,17 @@ fn a_string_open_at_its_line_end_is_cut_there(heap: Heap) {
         heap,
         "let s = \"abc\nlet t = 1_i32\n",
         &[
-            "KwLet let", "Ident s", "Eq =", "StrStart \"", "StrText abc", "Newline \n", "KwLet let", "Ident t",
-            "Eq =", "Int 1_i32", "Newline \n",
+            "KwLet let",
+            "Ident s",
+            "Eq =",
+            "StrStart \"",
+            "StrText abc",
+            "Newline \n",
+            "KwLet let",
+            "Ident t",
+            "Eq =",
+            "Int 1_i32",
+            "Newline \n",
         ],
         &[error(kind, 8, 12)],
     )
@@ -478,7 +689,10 @@ fn a_wrong_number_is_one_token_with_one_error(heap: Heap) {
         heap,
         "let x = 5u8 + 0x1_f32 + 2_px",
         &["KwLet let", "Ident x", "Eq =", "Int 5u8", "Plus +", "Int 0x1_f32", "Plus +", "Int 2_px"],
-        &[error(SyntaxErrorKind.SuffixWithoutUnderscore, 9, 11), error(SyntaxErrorKind.UnknownSuffix, 26, 28)],
+        &[
+            error(SyntaxErrorKind.SuffixWithoutUnderscore, 9, 11),
+            error(SyntaxErrorKind.UnknownSuffix, 26, 28),
+        ],
     )
     has_kinds(
         heap,
@@ -492,7 +706,12 @@ fn characters_that_start_no_token_are_one_invalid_token(heap: Heap) {
     let kind = SyntaxErrorKind.InvalidCharacter
     lexes_with(heap, "a # b", &["Ident a", "Invalid #", "Ident b"], &[error(kind, 2, 3)])
     // "日" and "本" are three bytes each: the run is bytes 4..11.
-    lexes_with(heap, "x = 日本; y", &["Ident x", "Eq =", "Invalid 日本;", "Ident y"], &[error(kind, 4, 11)])
+    lexes_with(
+        heap,
+        "x = 日本; y",
+        &["Ident x", "Eq =", "Invalid 日本;", "Ident y"],
+        &[error(kind, 4, 11)],
+    )
     let texts = ["#", "$", ";", "\\", "`", "~", "\0", "\u{c}", "é", "\u{feff}", "\u{a0}"]
     for text in &texts {
         let expected = String.from(heap, "Invalid ${text}")

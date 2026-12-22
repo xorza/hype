@@ -15,21 +15,30 @@ struct Level { number: i32 }
 
 impl Show for Level {
     fn show(self: &Self, out: &mut Writer) {
-        for n in 0..self.number { out.write("${n:4}") }
+        for n in 0..self.number {
+            out.write("${n:4}")
+        }
     }
 }
 
 fn load(level: &Level) -> i64 {
-    if level.number > 2 { panic("no level ${level}, ${1.5_f64}") }
+    if level.number > 2 {
+        panic("no level ${level}, ${1.5_f64}")
+    }
     i64.from(level.number)
 }
 
-fn half(n: i64) -> Option[i64] { if n % 2 == 0 { Some(n / 2) } else { None } }
+fn half(n: i64) -> Option[i64] {
+    if n % 2 == 0 { Some(n / 2) } else { None }
+}
 
 fn half_or_panic(n: i64) -> i64 {
     let whole = half(n) else panic("${n} is odd")
     let same = if whole < n { whole } else { panic("${n} has no half") }
-    match same { 0 => panic("nothing"), _ => same }
+    match same {
+        0 => panic("nothing"),
+        _ => same,
+    }
 }
 
 fn main() uses impl Out {

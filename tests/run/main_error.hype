@@ -12,20 +12,28 @@ use std.platform.system
 use std.text_buffer.show_buffered
 
 // A destructor and an allocator use no effect, so this asks the library's system itself.
-fn told(x: i64) { show_buffered("${x}\n", |text| system.write(1, text.as_bytes()) else ()) }
+fn told(x: i64) {
+    show_buffered("${x}\n", |text| system.write(1, text.as_bytes()) else ())
+}
 
 struct Broken { part: i64 }
 
 impl Destroy for Broken {
-    fn destroy(self: &mut Self) { told(self.part) }
+    fn destroy(self: &mut Self) {
+        told(self.part)
+    }
 }
 
 impl Show for Broken {
-    fn show(self: &Self, out: &mut Writer) { out.write("part ${self.part} is broken") }
+    fn show(self: &Self, out: &mut Writer) {
+        out.write("part ${self.part} is broken")
+    }
 }
 
 fn load(part: i64) -> Result[i64, Broken] {
-    if part > 1 { fail Broken(part: part) }
+    if part > 1 {
+        fail Broken(part: part)
+    }
     part
 }
 

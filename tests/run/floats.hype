@@ -9,21 +9,56 @@ fn expect(ok: bool, id: i64) uses impl Out {
     if ok { print(id) } else { print(-id) }
 }
 
-fn add(a: f64, b: f64) -> f64 { a + b }
-fn sub(a: f64, b: f64) -> f64 { a - b }
-fn mul(a: f64, b: f64) -> f64 { a * b }
-fn div(a: f64, b: f64) -> f64 { a / b }
-fn neg(a: f64) -> f64 { -a }
-fn add32(a: f32, b: f32) -> f32 { a + b }
-fn mul32(a: f32, b: f32) -> f32 { a * b }
-fn div32(a: f32, b: f32) -> f32 { a / b }
-fn neg32(a: f32) -> f32 { -a }
+fn add(a: f64, b: f64) -> f64 {
+    a + b
+}
+fn sub(a: f64, b: f64) -> f64 {
+    a - b
+}
+fn mul(a: f64, b: f64) -> f64 {
+    a * b
+}
+fn div(a: f64, b: f64) -> f64 {
+    a / b
+}
+fn neg(a: f64) -> f64 {
+    -a
+}
+fn add32(a: f32, b: f32) -> f32 {
+    a + b
+}
+fn mul32(a: f32, b: f32) -> f32 {
+    a * b
+}
+fn div32(a: f32, b: f32) -> f32 {
+    a / b
+}
+fn neg32(a: f32) -> f32 {
+    -a
+}
 
 // More floats than registers hold, between integers that have their own: the ninth of
 // each kind travels on the stack.
 fn weigh(
-    a: f64, i: i64, b: f64, c: f64, j: i64, d: f64, e: f64, f: f64, g: f64, h: f64,
-    ninth: f64, tenth: f32, k: i64, l: i64, m: i64, n: i64, o: i64, p: i64, q: i64,
+    a: f64,
+    i: i64,
+    b: f64,
+    c: f64,
+    j: i64,
+    d: f64,
+    e: f64,
+    f: f64,
+    g: f64,
+    h: f64,
+    ninth: f64,
+    tenth: f32,
+    k: i64,
+    l: i64,
+    m: i64,
+    n: i64,
+    o: i64,
+    p: i64,
+    q: i64,
 ) -> f64 uses impl Out {
     expect(i + j + k + l + m + n + o + p + q == 45, 30)
     expect(tenth == 0.5, 31)

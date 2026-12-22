@@ -17,19 +17,25 @@ impl Out for Written {
     fn write(self: &Self, text: &Str) -> Result[(), IoError] {
         unsafe {
             *self.count += 1
-            if text.len() > *self.longest { *self.longest = text.len() }
+            if text.len() > *self.longest {
+                *self.longest = text.len()
+            }
         }
         Ok(())
     }
 
-    fn write_error(self: &Self, text: &Str) -> Result[(), IoError] { Ok(()) }
+    fn write_error(self: &Self, text: &Str) -> Result[(), IoError] {
+        Ok(())
+    }
 }
 
 // Prints the number of writes that print `text`, and the bytes of the longest.
 fn writes(text: &Str) uses impl Out {
     mut count = 0_usize
     mut longest = 0_usize
-    with Out = Written(count: &mut count, longest: &mut longest) { print(text) }
+    with Out = Written(count: &mut count, longest: &mut longest) {
+        print(text)
+    }
     print("${count} of ${longest} at most")
 }
 
@@ -53,7 +59,9 @@ fn main(heap: Heap) uses impl Out {
 
     // 511 bytes and the line end fill the buffer, and one more byte is a write of its own.
     mut long = String.new(heap)
-    for _ in 0..511_usize { long.append('a') }
+    for _ in 0..511_usize {
+        long.append('a')
+    }
     writes(long.as_str())
     long.append('a')
     writes(long.as_str())

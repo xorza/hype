@@ -8,7 +8,9 @@ dependencies = (std: (path: "../library/std"))
 use std.out.Out
 use std.out.print
 
-fn say(x: i64) uses impl Out { print(x) }
+fn say(x: i64) uses impl Out {
+    print(x)
+}
 
 trait Named {
     fn name(self: &Self) -> i64
@@ -27,23 +29,39 @@ struct Square { side: i64 }
 struct Rect { w: i64, h: i64 }
 
 impl Named for Square {
-    fn name(self: &Self) -> i64 { 4 }
+    fn name(self: &Self) -> i64 {
+        4
+    }
 }
 
 impl Shape for Square {
-    fn area(self: &Self) -> i64 { self.side * self.side }
-    fn grow(self: &mut Self, by: i64) { self.side += by }
-    fn scaled(self: &Self, by: Pair) -> Pair { Pair(a: self.side * by.a, b: self.side * by.b) }
+    fn area(self: &Self) -> i64 {
+        self.side * self.side
+    }
+    fn grow(self: &mut Self, by: i64) {
+        self.side += by
+    }
+    fn scaled(self: &Self, by: Pair) -> Pair {
+        Pair(a: self.side * by.a, b: self.side * by.b)
+    }
 }
 
 impl Named for Rect {
-    fn name(self: &Self) -> i64 { 2 }
+    fn name(self: &Self) -> i64 {
+        2
+    }
 }
 
 impl Shape for Rect {
-    fn area(self: &Self) -> i64 { self.w * self.h }
-    fn grow(self: &mut Self, by: i64) { self.w += by }
-    fn scaled(self: &Self, by: Pair) -> Pair { Pair(a: self.w * by.a, b: self.h * by.b) }
+    fn area(self: &Self) -> i64 {
+        self.w * self.h
+    }
+    fn grow(self: &mut Self, by: i64) {
+        self.w += by
+    }
+    fn scaled(self: &Self, by: Pair) -> Pair {
+        Pair(a: self.w * by.a, b: self.h * by.b)
+    }
 }
 
 fn show(shape: &dyn Shape) uses impl Out {
@@ -53,9 +71,13 @@ fn show(shape: &dyn Shape) uses impl Out {
     say(scaled.a + scaled.b)
 }
 
-fn grown(shape: &mut dyn Shape, by: i64) { shape.grow(by) }
+fn grown(shape: &mut dyn Shape, by: i64) {
+    shape.grow(by)
+}
 
-fn through[T: Shape](value: &T) uses impl Out { show(value) }
+fn through[T: Shape](value: &T) uses impl Out {
+    show(value)
+}
 
 // 4 9 330 of a square of 3, then 2 6 320 of a rectangle 2 by 3; 4 16 440 once the square
 // grows by 1; 2 12 340 once the rectangle's width grows by 2, through a generic function.

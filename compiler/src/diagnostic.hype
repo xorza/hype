@@ -35,7 +35,8 @@ pub fn render(file: &SourceFile, error: &SyntaxError, out: &mut String) {
 
     // The marked bytes of `line`. A span that starts in the line's end starts where the text
     // stops.
-    let start = if span.start < line_span.end { span.start } else { line_span.end } - line_span.start
+    let start = if span.start < line_span.end { span.start } else { line_span.end } -
+        line_span.start
     let last = if span.end < line_span.end { span.end } else { line_span.end }
     let end = if last < line_span.start + start { start } else { last - line_span.start }
     push_carets(line, Span(start: start, end: end), out)
@@ -51,21 +52,29 @@ fn push_carets(line: &Str, marked: Span, out: &mut String) {
         let c = chars.next() else break
         loop {
             let next = chars.as_str().chars().next() else break
-            if cells(next) != 0 { break }
+            if cells(next) != 0 {
+                break
+            }
             chars.next().drop()
         }
         let group_end = line.len() - chars.as_str().len()
         // A group the span starts inside is marked whole.
         let is_before = group_end <= marked.start
-        if !is_before && group_start >= marked.end { break }
+        if !is_before && group_start >= marked.end {
+            break
+        }
         for _ in 0..cells(c) {
             out.append(if is_before { " " } else { "^" })
-            if !is_before { caret_count += 1 }
+            if !is_before {
+                caret_count += 1
+            }
         }
     }
     // An empty span, one at the line's end, and one of characters with no cell before the line's
     // first that has any.
-    if caret_count == 0 { out.append("^") }
+    if caret_count == 0 {
+        out.append("^")
+    }
     out.append("\n")
 }
 
@@ -84,7 +93,9 @@ fn push_line(text: &Str, out: &mut String) {
 /// of the nine that embed, override or isolate the direction of the text after them
 /// ([UAX #9](https://www.unicode.org/reports/tr9/#Explicit_Directional_Formatting_Characters)).
 fn replacement(c: char) -> Option[&Str] {
-    if c == '\t' { return Some("    ") }
+    if c == '\t' {
+        return Some("    ")
+    }
     let is_control = c < ' ' || c >= '\x7f' && c <= '\u{9f}'
     let is_direction = c >= '\u{202a}' && c <= '\u{202e}' || c >= '\u{2066}' && c <= '\u{2069}'
     if is_control || is_direction { Some("\u{fffd}") } else { None }
@@ -101,7 +112,9 @@ fn cells(c: char) -> usize {
 
 fn count(text: &Str) -> usize {
     mut count = 0_usize
-    for _ in text.chars() { count += 1 }
+    for _ in text.chars() {
+        count += 1
+    }
     count
 }
 
@@ -118,8 +131,20 @@ fn renders(heap: Heap, text: &Str, start: usize, end: usize, expected: &Str) {
 fn a_span_is_marked_in_its_first_line(heap: Heap) {
     // Line 2 starts at byte 10 and is "  let b = x": `x` is bytes 20..21, column 11.
     let text = "let a = 1\n  let b = x\n"
-    renders(heap, text, 20, 21, "a.hype:2:11: error: the number has no digit\n  let b = x\n          ^\n")
-    renders(heap, text, 12, 17, "a.hype:2:3: error: the number has no digit\n  let b = x\n  ^^^^^\n")
+    renders(
+        heap,
+        text,
+        20,
+        21,
+        "a.hype:2:11: error: the number has no digit\n  let b = x\n          ^\n",
+    )
+    renders(
+        heap,
+        text,
+        12,
+        17,
+        "a.hype:2:3: error: the number has no digit\n  let b = x\n  ^^^^^\n",
+    )
     // `(1,` is bytes 1..4 and the span runs on to byte 9, inside line 2.
     let two = "f(1,\r\n  2)\n"
     renders(heap, two, 1, 9, "a.hype:1:2: error: the number has no digit\nf(1,\n ^^^\n")

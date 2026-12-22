@@ -6,20 +6,30 @@ use std.convert.From
 use std.out.Out
 use std.out.print
 
-fn say(x: i64) uses impl Out { print(x) }
+fn say(x: i64) uses impl Out {
+    print(x)
+}
 
-fn say_bool(x: bool) uses impl Out { say(if x { 1 } else { 0 }) }
+fn say_bool(x: bool) uses impl Out {
+    say(if x { 1 } else { 0 })
+}
 
-fn half(n: i64) -> Option[i64] { if n % 2 == 0 { Some(n / 2) } else { None } }
+fn half(n: i64) -> Option[i64] {
+    if n % 2 == 0 { Some(n / 2) } else { None }
+}
 
-fn checked(n: i64) -> Result[i64, bool] { if n > 0 { Ok(n) } else { Err(n == 0) } }
+fn checked(n: i64) -> Result[i64, bool] {
+    if n > 0 { Ok(n) } else { Err(n == 0) }
+}
 
 struct ParseError { at: i64 }
 
 enum Error { Negative, Parse { cause: ParseError } }
 
 impl From[ParseError] for Error {
-    fn from(e: ParseError) -> Error { Error.Parse(cause: e.move()) }
+    fn from(e: ParseError) -> Error {
+        Error.Parse(cause: e.move())
+    }
 }
 
 fn code(e: &Error) -> i64 {
@@ -31,15 +41,21 @@ fn code(e: &Error) -> i64 {
 
 // A value wrapped, and an error returned with `fail`.
 fn parse(n: i64) -> Result[i64, ParseError] {
-    if n > 100 { fail ParseError(at: n) }
+    if n > 100 {
+        fail ParseError(at: n)
+    }
     n
 }
 
 // `?` on both, the error converted through `From`.
-fn quarter(n: i64) -> Option[i64] { half(half(n)?) }
+fn quarter(n: i64) -> Option[i64] {
+    half(half(n)?)
+}
 
 fn checked_parse(n: i64) -> Result[i64, Error] {
-    if n < 0 { fail Error.Negative }
+    if n < 0 {
+        fail Error.Negative
+    }
     let parsed = parse(n)?
     parsed * 2
 }

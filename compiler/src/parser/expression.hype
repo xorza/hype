@@ -43,12 +43,16 @@ comptime PRODUCT = Power(level: 11)
 comptime PREFIX = Power(level: 12)
 
 impl Ord for Power {
-    fn cmp(self: &Self, other: &Self) -> Ordering { self.level.cmp(&other.level) }
+    fn cmp(self: &Self, other: &Self) -> Ordering {
+        self.level.cmp(&other.level)
+    }
 }
 
 impl Power {
     /// The next tighter one: what the right side of a left-associative operator is read at.
-    fn tighter(self: Self) -> Power { Power(level: self.level + 1) }
+    fn tighter(self: Self) -> Power {
+        Power(level: self.level + 1)
+    }
 }
 
 /// An operator between two operands.
@@ -136,20 +140,30 @@ fn binding(parser: &mut Parser, start: usize, pattern: NodeId) -> NodeId {
     parser.finish(start, Node.Let(pattern: pattern, ty: ty, value: value))
 }
 
-pub fn expression(parser: &mut Parser) -> NodeId { binary(parser, ASSIGNMENT) }
+pub fn expression(parser: &mut Parser) -> NodeId {
+    binary(parser, ASSIGNMENT)
+}
 
 /// A type is written in the grammar of expressions. It stops before `=` and `else`.
-pub fn ty(parser: &mut Parser) -> NodeId { binary(parser, RANGE) }
+pub fn ty(parser: &mut Parser) -> NodeId {
+    binary(parser, RANGE)
+}
 
 /// The expression in the head of a construct, before its `{` or its `=`: it holds no
 /// assignment and no `else`.
-fn head(parser: &mut Parser) -> NodeId { binary(parser, RANGE) }
+fn head(parser: &mut Parser) -> NodeId {
+    binary(parser, RANGE)
+}
 
 /// A pattern is written in the grammar of expressions, `A | B` its loosest form.
-fn pattern(parser: &mut Parser) -> NodeId { binary(parser, BIT_OR) }
+fn pattern(parser: &mut Parser) -> NodeId {
+    binary(parser, BIT_OR)
+}
 
 /// An expression whose operators all hold at least as tightly as `min`.
-fn binary(parser: &mut Parser, min: Power) -> NodeId { parser.nested(|parser| binary_unguarded(parser, min)) }
+fn binary(parser: &mut Parser, min: Power) -> NodeId {
+    parser.nested(|parser| binary_unguarded(parser, min))
+}
 
 fn binary_unguarded(parser: &mut Parser, min: Power) -> NodeId {
     mut lhs = unary(parser)
@@ -157,7 +171,9 @@ fn binary_unguarded(parser: &mut Parser, min: Power) -> NodeId {
         let start = parser.start_of(lhs)
         let kind = parser.kind()
         if kind == TokenKind.KwElse || kind == TokenKind.KwCatch {
-            if min > ELSE { return lhs }
+            if min > ELSE {
+                return lhs
+            }
             parser.skip()
             // Both take a whole expression to their right, so they group from the right.
             let node = if kind == TokenKind.KwElse {
@@ -172,7 +188,9 @@ fn binary_unguarded(parser: &mut Parser, min: Power) -> NodeId {
             continue
         }
         let infix = Infix.of(kind) else { return lhs }
-        if infix.power < min { return lhs }
+        if infix.power < min {
+            return lhs
+        }
         parser.skip()
         // An assignment groups from the right, every other operator from the left.
         let rhs_min = if infix.power == ASSIGNMENT { ASSIGNMENT } else { infix.power.tighter() }
@@ -180,7 +198,9 @@ fn binary_unguarded(parser: &mut Parser, min: Power) -> NodeId {
         lhs = parser.finish(start, Node.Binary(op: infix.op, lhs: lhs, rhs: rhs))
         if infix.op.is_comparison() {
             if let next = Infix.of(parser.kind()) {
-                if next.op.is_comparison() { parser.error(SyntaxErrorKind.ChainedComparison) }
+                if next.op.is_comparison() {
+                    parser.error(SyntaxErrorKind.ChainedComparison)
+                }
             }
         }
     }
@@ -205,10 +225,14 @@ fn unary(parser: &mut Parser) -> NodeId {
     // `&&x` is a reference to a reference: the token is one, the operators two.
     let is_double = parser.at(TokenKind.AmpAmp)
     parser.skip()
-    if op == UnaryOp.DerefMut || op == UnaryOp.RefMut { parser.skip() }
+    if op == UnaryOp.DerefMut || op == UnaryOp.RefMut {
+        parser.skip()
+    }
     let operand = parser.nested(unary)
     let node = parser.finish(start, Node.Unary(op: op, operand: operand))
-    if !is_double { return node }
+    if !is_double {
+        return node
+    }
     parser.finish(start, Node.Unary(op: UnaryOp.Ref, operand: node))
 }
 
@@ -252,12 +276,18 @@ pub fn postfix(parser: &mut Parser) -> NodeId {
 /// What stands in a call's parentheses: a `comptime` there is a block of the fields of a
 /// value, whatever is called.
 fn call_argument(parser: &mut Parser) -> NodeId {
-    if parser.at(TokenKind.KwComptime) { comptime_block(parser, Body.Fields) } else { argument(parser) }
+    if parser.at(TokenKind.KwComptime) {
+        comptime_block(parser, Body.Fields)
+    } else {
+        argument(parser)
+    }
 }
 
 /// `name: value` or a plain expression: an argument, or a field of a tuple.
 fn argument(parser: &mut Parser) -> NodeId {
-    if !parser.at(TokenKind.Ident) || parser.nth(1) != TokenKind.Colon { return expression(parser) }
+    if !parser.at(TokenKind.Ident) || parser.nth(1) != TokenKind.Colon {
+        return expression(parser)
+    }
     let start = parser.pos()
     let name = parser.bump()
     parser.skip()
@@ -285,7 +315,11 @@ fn primary(parser: &mut Parser) -> NodeId {
         TokenKind.KwComptime => comptime_block(parser, Body.Statements),
         TokenKind.KwMatch => match_expression(parser),
         TokenKind.KwFn => fn_type(parser),
-        TokenKind.KwAsync => if parser.nth(1) == TokenKind.KwFn { fn_type(parser) } else { closure(parser) },
+        TokenKind.KwAsync => if parser.nth(1) == TokenKind.KwFn {
+            fn_type(parser)
+        } else {
+            closure(parser)
+        },
         TokenKind.Pipe | TokenKind.PipePipe | TokenKind.KwMove => closure(parser),
         TokenKind.LBracket => {
             parser.skip()
@@ -318,7 +352,11 @@ fn primary(parser: &mut Parser) -> NodeId {
         },
         TokenKind.KwReturn => {
             parser.skip()
-            let value = if starts_expression(parser.kind()) { Some(binary(parser, ELSE)) } else { None }
+            let value = if starts_expression(parser.kind()) {
+                Some(binary(parser, ELSE))
+            } else {
+                None
+            }
             parser.finish(start, Node.Return(value: value))
         },
         TokenKind.KwFail => {
@@ -354,10 +392,19 @@ fn word(parser: &mut Parser, node: Node) -> NodeId {
 /// Whether a token can start an expression: what tells `return value` from `return`.
 fn starts_expression(kind: TokenKind) -> bool {
     match kind {
-        TokenKind.Ident | TokenKind.Underscore | TokenKind.Int | TokenKind.Float | TokenKind.Char => true,
+        TokenKind.Ident | TokenKind.Underscore | TokenKind.Int | TokenKind.Float | TokenKind.Char =>
+            true,
         TokenKind.StrStart | TokenKind.BlockStart | TokenKind.KwTrue | TokenKind.KwFalse => true,
-        TokenKind.LParen | TokenKind.LBracket | TokenKind.LBrace | TokenKind.KwIf | TokenKind.KwMatch => true,
-        TokenKind.KwLoop | TokenKind.KwWhile | TokenKind.KwFor | TokenKind.KwUnsafe | TokenKind.KwWith => true,
+        TokenKind.LParen |
+        TokenKind.LBracket |
+        TokenKind.LBrace |
+        TokenKind.KwIf |
+        TokenKind.KwMatch => true,
+        TokenKind.KwLoop |
+        TokenKind.KwWhile |
+        TokenKind.KwFor |
+        TokenKind.KwUnsafe |
+        TokenKind.KwWith => true,
         TokenKind.KwComptime | TokenKind.Pipe | TokenKind.PipePipe | TokenKind.KwMove => true,
         TokenKind.KwAsync | TokenKind.KwAwait | TokenKind.KwFn | TokenKind.KwReturn => true,
         TokenKind.KwBreak | TokenKind.KwContinue | TokenKind.KwFail | TokenKind.KwMut => true,
@@ -397,7 +444,8 @@ fn substitution(parser: &mut Parser) -> NodeId {
     if !parser.eat(TokenKind.SubstClose) && !is_cut(parser.kind()) {
         parser.expected(Expected.Token(kind: TokenKind.SubstClose))
         parser.skip_until(|kind| match kind {
-            TokenKind.SubstClose | TokenKind.StrEnd | TokenKind.BlockLine | TokenKind.BlockEnd => true,
+            TokenKind.SubstClose | TokenKind.StrEnd | TokenKind.BlockLine | TokenKind.BlockEnd =>
+                true,
             _ => false,
         })
         parser.eat(TokenKind.SubstClose).drop()
@@ -418,7 +466,9 @@ fn is_cut(kind: TokenKind) -> bool {
 fn parenthesized(parser: &mut Parser) -> NodeId {
     let start = parser.pos()
     parser.skip()
-    if parser.eat(TokenKind.RParen) { return parser.finish(start, Node.Unit) }
+    if parser.eat(TokenKind.RParen) {
+        return parser.finish(start, Node.Unit)
+    }
     let fields = parser.comma_list(TokenKind.RParen, argument)
     let node = if let inner = only_plain(parser, fields) {
         Node.Paren(inner: inner)
@@ -431,24 +481,32 @@ fn parenthesized(parser: &mut Parser) -> NodeId {
 /// The one node of `fields`, where there is one and it has no name.
 fn only_plain(parser: &Parser, fields: NodeList) -> Option[NodeId] {
     let nodes = parser.list(fields)
-    if nodes.len() != 1 { return None }
+    if nodes.len() != 1 {
+        return None
+    }
     match parser.node(nodes[0]) {
         Node.Labeled(name: _, value: _) => None,
         _ => Some(nodes[0]),
     }
 }
 
-pub fn block(parser: &mut Parser) -> NodeId { parser.nested(block_unguarded) }
+pub fn block(parser: &mut Parser) -> NodeId {
+    parser.nested(block_unguarded)
+}
 
 fn block_unguarded(parser: &mut Parser) -> NodeId {
     let start = parser.pos()
-    if !parser.expect(TokenKind.LBrace) { return parser.finish(start, Node.Error) }
+    if !parser.expect(TokenKind.LBrace) {
+        return parser.finish(start, Node.Error)
+    }
     let mark = parser.list_start()
     loop {
         parser.skip_newlines()
         let docs = parser.docs(TokenKind.Doc)
         parser.stray_docs(docs)
-        if parser.at(TokenKind.RBrace) || parser.at(TokenKind.Eof) { break }
+        if parser.at(TokenKind.RBrace) || parser.at(TokenKind.Eof) {
+            break
+        }
         let before = parser.pos()
         let statement = statement(parser)
         parser.keep(statement)
@@ -528,7 +586,9 @@ fn match_expression(parser: &mut Parser) -> NodeId {
 
 /// An arm, or a `comptime if` or `comptime for` over more of them.
 fn arm(parser: &mut Parser) -> NodeId {
-    if parser.at(TokenKind.KwComptime) { return comptime_block(parser, Body.Arms) }
+    if parser.at(TokenKind.KwComptime) {
+        return comptime_block(parser, Body.Arms)
+    }
     let start = parser.pos()
     let pattern = pattern(parser)
     parser.expect(TokenKind.FatArrow).drop()
@@ -557,7 +617,10 @@ fn closure(parser: &mut Parser) -> NodeId {
         return parser.finish(start, Node.Error)
     }
     let body = expression(parser)
-    parser.finish(start, Node.Closure(asyncness: asyncness, capture: capture, params: params, body: body))
+    parser.finish(
+        start,
+        Node.Closure(asyncness: asyncness, capture: capture, params: params, body: body),
+    )
 }
 
 fn closure_param(parser: &mut Parser) -> NodeId {
@@ -577,17 +640,24 @@ fn fn_type(parser: &mut Parser) -> NodeId {
     let start = parser.pos()
     let asyncness = asyncness(parser)
     parser.skip()
-    let params = if parser.expect(TokenKind.LParen) { parser.comma_list(TokenKind.RParen, ty) } else { NONE }
+    let params = if parser.expect(TokenKind.LParen) {
+        parser.comma_list(TokenKind.RParen, ty)
+    } else {
+        NONE
+    }
     // The result is read from the prefix operators down, so a `+` after it is the function
     // type's own.
     let ret = if parser.eat(TokenKind.Arrow) { Some(binary(parser, PREFIX)) } else { None }
     let effects = parser.used_effects(UsesOf.FnType)
     let marks = parser.marks()
-    parser.finish(start, Node.FnType(
-        asyncness: asyncness,
-        params: params,
-        ret: ret,
-        used_effects: effects,
-        marks: marks,
-    ))
+    parser.finish(
+        start,
+        Node.FnType(
+            asyncness: asyncness,
+            params: params,
+            ret: ret,
+            used_effects: effects,
+            marks: marks,
+        ),
+    )
 }

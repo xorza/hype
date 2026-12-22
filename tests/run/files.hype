@@ -72,7 +72,9 @@ impl Fs for Memory {
         Err(IoError.NoPermission)
     }
 
-    fn close(self: &Self, file: i32) { unsafe { *self.closed += i64.from(file) } }
+    fn close(self: &Self, file: i32) {
+        unsafe { *self.closed += i64.from(file) }
+    }
 }
 
 fn main(heap: Heap) uses impl Fs, impl Out {

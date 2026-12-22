@@ -75,7 +75,8 @@ pub fn is_same_variable(a: &[u8], b: &[u8]) -> bool {
     // `CSTR_EQUAL`.
     let is_same = unsafe {
         kernel32.CompareStringOrdinal(a.start, i32.from(a.len), b.start, i32.from(b.len), 1)
-    } == 2
+    } ==
+        2
     a.free()
     b.free()
     is_same
@@ -100,7 +101,9 @@ fn new_wide(bytes: &[u8]) -> Wide {
 }
 
 impl Wide {
-    fn free(self: Self) { unsafe { heap_free(self.start.cast(), self.size, 2) } }
+    fn free(self: Self) {
+        unsafe { heap_free(self.start.cast(), self.size, 2) }
+    }
 }
 
 /// `path` has less bytes than a buffer.
@@ -186,9 +189,13 @@ pub fn write(file: i32, bytes: &[u8]) -> Result[usize, IoError] {
     if is_written == 0 { Err(error(last_error())) } else { Ok(usize.from(count)) }
 }
 
-fn piece(len: usize) -> u32 { u32.from(if len > PIECE_MAX { PIECE_MAX } else { len }) }
+fn piece(len: usize) -> u32 {
+    u32.from(if len > PIECE_MAX { PIECE_MAX } else { len })
+}
 
-pub fn close(file: i32) { unsafe { kernel32.CloseHandle(handle(file)) }.drop() }
+pub fn close(file: i32) {
+    unsafe { kernel32.CloseHandle(handle(file)) }.drop()
+}
 
 /// The console a standard stream is, or `None` where it is a file or a pipe.
 pub fn console(stream: i32) -> Option[isize] {
@@ -261,7 +268,9 @@ fn handle(file: i32) -> isize {
     }
 }
 
-fn last_error() -> u32 { unsafe { kernel32.GetLastError() } }
+fn last_error() -> u32 {
+    unsafe { kernel32.GetLastError() }
+}
 
 /// The error a number of `GetLastError` stands for.
 fn error(code: u32) -> IoError {

@@ -5,34 +5,77 @@ dependencies = (std: (path: "../library/std"))
 use std.out.Out
 use std.out.print
 
-fn say(x: i64) uses impl Out { print(x) }
+fn say(x: i64) uses impl Out {
+    print(x)
+}
 
-fn say_bool(x: bool) uses impl Out { say(if x { 1 } else { 0 }) }
+fn say_bool(x: bool) uses impl Out {
+    say(if x { 1 } else { 0 })
+}
 
 // What a value checked is, or -1 where it does not fit.
-fn say_i64(x: Option[i64]) uses impl Out { say(x else -1) }
+fn say_i64(x: Option[i64]) uses impl Out {
+    say(x else -1)
+}
 
-fn say_u3(x: Option[u3]) uses impl Out { say(match x { Some(n) => i64.from(n), None => -1 }) }
+fn say_u3(x: Option[u3]) uses impl Out {
+    say(match x {
+        Some(n) => i64.from(n),
+        None => -1,
+    })
+}
 
-fn say_u64(x: Option[u64]) uses impl Out { say(match x { Some(n) => i64.wrapping_from(n), None => -1 }) }
+fn say_u64(x: Option[u64]) uses impl Out {
+    say(match x {
+        Some(n) => i64.wrapping_from(n),
+        None => -1,
+    })
+}
 
-fn say_i8(x: Option[i8]) uses impl Out { say(match x { Some(n) => i64.from(n), None => -1 }) }
+fn say_i8(x: Option[i8]) uses impl Out {
+    say(match x {
+        Some(n) => i64.from(n),
+        None => -1,
+    })
+}
 
-fn say_u8(x: Option[u8]) uses impl Out { say(match x { Some(n) => i64.from(n), None => -1 }) }
+fn say_u8(x: Option[u8]) uses impl Out {
+    say(match x {
+        Some(n) => i64.from(n),
+        None => -1,
+    })
+}
 
-fn say_i32(x: Option[i32]) uses impl Out { say(match x { Some(n) => i64.from(n), None => -1 }) }
+fn say_i32(x: Option[i32]) uses impl Out {
+    say(match x {
+        Some(n) => i64.from(n),
+        None => -1,
+    })
+}
 
-fn int(n: i32) -> i32 { n }
+fn int(n: i32) -> i32 {
+    n
+}
 
-fn byte(n: u8) -> u8 { n }
+fn byte(n: u8) -> u8 {
+    n
+}
 
-fn wide(x: f64) -> f64 { x }
+fn wide(x: f64) -> f64 {
+    x
+}
 
-fn narrow(x: f32) -> f32 { x }
+fn narrow(x: f32) -> f32 {
+    x
+}
 
-fn huge(n: u64) -> u64 { n }
+fn huge(n: u64) -> u64 {
+    n
+}
 
-fn div(a: f64, b: f64) -> f64 { a / b }
+fn div(a: f64, b: f64) -> f64 {
+    a / b
+}
 
 // 255; -56; -1 and 7; 2 and -2; 16777216; 1, an infinity.
 fn plan() uses impl Out {
@@ -73,7 +116,11 @@ fn bounds() uses impl Out {
 
 // -56, 1, -1, the least `i64`, and 5 and -3 of 13 in three bits.
 fn wrapping() uses impl Out {
-    say(i64.from(i8.wrapping_from(byte(100)).wrapping_add(-100).wrapping_add(100).wrapping_add(100)))
+    say(
+        i64.from(
+            i8.wrapping_from(byte(100)).wrapping_add(-100).wrapping_add(100).wrapping_add(100),
+        ),
+    )
     say(i64.from(byte(255).wrapping_mul(255)))
     say(i64.wrapping_from(huge(0).wrapping_sub(1)))
     say(9223372036854775807_i64.wrapping_add(1))

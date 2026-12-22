@@ -1,19 +1,21 @@
 //! What an executable's intrinsics call. Its heap is a pool over the system's pages, in a block
 //! the runtime keeps, every byte zero as the program starts.
 
+use platform.system
 use pool.Pages
 use pool.Pool
-use platform.system
 
 /// A pool, once a call has made one: the block's zero bytes are no `Pool`, whose `None` is
 /// not zero.
 struct Runtime { is_started: bool, pool: Pool[SystemPages] }
 
 /// The pages of the system the program is compiled for.
-struct SystemPages {}
+struct SystemPages { }
 
 impl Pages for SystemPages {
-    unsafe fn map(self: &mut Self, size: usize) -> Option[*mut u8] { unsafe { system.map(size) } }
+    unsafe fn map(self: &mut Self, size: usize) -> Option[*mut u8] {
+        unsafe { system.map(size) }
+    }
 
     unsafe fn unmap(self: &mut Self, pointer: *mut u8, size: usize) {
         unsafe { system.unmap(pointer, size) }
@@ -38,4 +40,6 @@ fn runtime_free(state: *mut Runtime, pointer: *mut u8, size: usize, align: usize
 /// What `panic_text` calls. Nobody is told that it cannot be written: the status still says that
 /// the program panicked.
 @lang(runtime_panic)
-fn runtime_panic(text: &Str) { system.print(2, text) else () }
+fn runtime_panic(text: &Str) {
+    system.print(2, text) else ()
+}

@@ -20,7 +20,9 @@ pub fn assert_eq[T: Eq + Show](left: T, right: T)
 /// What a call of `assert_eq` runs: `place` as `panic_at` takes it.
 @lang(assert_eq_at)
 fn assert_eq_at[T: Eq + Show](place: &Str, left: T, right: T) {
-    if left != right { panic_at(place, "not equal\n  left:  ${left}\n  right: ${right}") }
+    if left != right {
+        panic_at(place, "not equal\n  left:  ${left}\n  right: ${right}")
+    }
 }
 
 /// What a call of `panic` runs: `place` says where it is, as far as the message.

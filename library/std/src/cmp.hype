@@ -12,51 +12,69 @@ pub trait Eq {
                     v(a) => match other {
                         v(b) => {
                             comptime for f in v.fields {
-                                if a.get(f) != b.get(f) { return false }
+                                if a.get(f) != b.get(f) {
+                                    return false
+                                }
                             }
                             true
                         },
                         _ => false,
-                    }
+                    },
                 }
             }
         } else {
             comptime for f in Self.fields {
-                if self.get(f) != other.get(f) { return false }
+                if self.get(f) != other.get(f) {
+                    return false
+                }
             }
             true
         }
     }
 
-    fn ne(self: &Self, other: &Self) -> bool { !self.eq(other) }
+    fn ne(self: &Self, other: &Self) -> bool {
+        !self.eq(other)
+    }
 }
 
 /// References are equal where what they refer to is.
 impl[@unsized T: Eq] Eq for &T {
-    fn eq(self: &Self, other: &Self) -> bool { (*self).eq(*other) }
+    fn eq(self: &Self, other: &Self) -> bool {
+        (*self).eq(*other)
+    }
 }
 
 impl[@unsized T: Eq] Eq for &mut T {
-    fn eq(self: &Self, other: &Self) -> bool { (*self).eq(*other) }
+    fn eq(self: &Self, other: &Self) -> bool {
+        (*self).eq(*other)
+    }
 }
 
 impl Eq for Str {
-    fn eq(self: &Self, other: &Self) -> bool { self.as_bytes().eq(other.as_bytes()) }
+    fn eq(self: &Self, other: &Self) -> bool {
+        self.as_bytes().eq(other.as_bytes())
+    }
 }
 
 /// As many values, each equal to the one at its place.
 impl[T: Eq] Eq for [T] {
     fn eq(self: &Self, other: &Self) -> bool {
-        if self.len() != other.len() { return false }
+        if self.len() != other.len() {
+            return false
+        }
         for at in 0..self.len() {
-            if self[at] != other[at] { return false }
+            if self[at] != other[at] {
+                return false
+            }
         }
         true
     }
 }
 
 impl[T: Eq, comptime N: usize] Eq for Array[T, N] {
-    fn eq(self: &Self, other: &Self) -> bool { self.as_slice().eq(other.as_slice()) }
+    fn eq(self: &Self, other: &Self) -> bool {
+        self.as_slice().eq(other.as_slice())
+    }
 }
 
 /// Where one value stands beside another.
@@ -70,11 +88,19 @@ pub enum Ordering { Less, Equal, Greater }
 pub trait Ord: Eq {
     fn cmp(self: &Self, other: &Self) -> Ordering
 
-    fn lt(self: &Self, other: &Self) -> bool { self.cmp(other) == Ordering.Less }
+    fn lt(self: &Self, other: &Self) -> bool {
+        self.cmp(other) == Ordering.Less
+    }
 
-    fn le(self: &Self, other: &Self) -> bool { !other.lt(self) }
+    fn le(self: &Self, other: &Self) -> bool {
+        !other.lt(self)
+    }
 
-    fn gt(self: &Self, other: &Self) -> bool { other.lt(self) }
+    fn gt(self: &Self, other: &Self) -> bool {
+        other.lt(self)
+    }
 
-    fn ge(self: &Self, other: &Self) -> bool { !self.lt(other) }
+    fn ge(self: &Self, other: &Self) -> bool {
+        !self.lt(other)
+    }
 }

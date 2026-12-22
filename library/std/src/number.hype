@@ -1,12 +1,12 @@
 //! A number read from its text.
 
 use alloc.Heap
-use marker.Copy
+use cmp.Eq
 use decimal
 use float
 use fmt.Show
-use cmp.Eq
 use iter.Iterator
+use marker.Copy
 use panic.assert
 use panic.assert_eq
 use range.Range
@@ -39,13 +39,17 @@ pub enum ParseError {
 /// case, with no sign.
 pub fn parse_digits(text: &Str, base: u32) -> Result[u64, ParseError] {
     assert(base >= 2 && base <= 36)
-    if text.is_empty() { fail ParseError.Empty }
+    if text.is_empty() {
+        fail ParseError.Empty
+    }
     digits_from(text, 0, base)
 }
 
 /// The number whose digits start at `start` of `text` and end with it.
 fn digits_from(text: &Str, start: usize, base: u32) -> Result[u64, ParseError] {
-    if start == text.len() { fail ParseError.NotANumber(at: start) }
+    if start == text.len() {
+        fail ParseError.NotANumber(at: start)
+    }
     let max = 0xffff_ffff_ffff_ffff_u64
     let base_wide = u64.from(base)
     mut value = 0_u64
@@ -61,14 +65,18 @@ fn digits_from(text: &Str, start: usize, base: u32) -> Result[u64, ParseError] {
         }
         at += 1
     }
-    if !fits { fail ParseError.OutOfRange }
+    if !fits {
+        fail ParseError.OutOfRange
+    }
     value
 }
 
 /// What the language gives each number type as its `parse`.
 @lang(parse_number)
 fn parse_number[T](text: &Str) -> Result[T, ParseError] {
-    if text.is_empty() { fail ParseError.Empty }
+    if text.is_empty() {
+        fail ParseError.Empty
+    }
     let is_negative = text.starts_with('-')
     let start = if is_negative || text.starts_with('+') { 1_usize } else { 0 }
     comptime if T.name == "f32" {
@@ -80,13 +88,17 @@ fn parse_number[T](text: &Str) -> Result[T, ParseError] {
             float.f64_of(decimal.read(text, start, &decimal.F64)? | sign)
         } else {
             let is_signed = T.checked_from(-1_i64).is_some()
-            if is_negative && !is_signed { fail ParseError.NotANumber(at: 0) }
+            if is_negative && !is_signed {
+                fail ParseError.NotANumber(at: 0)
+            }
             let magnitude = digits_from(text, start, 10)?
             if !is_negative {
                 return T.checked_from(magnitude) else { fail ParseError.OutOfRange }
             }
             // The smallest `i64` has no positive one of its size.
-            if magnitude > 1_u64 << 63 { fail ParseError.OutOfRange }
+            if magnitude > 1_u64 << 63 {
+                fail ParseError.OutOfRange
+            }
             let value = i64.wrapping_from(0_u64.wrapping_sub(magnitude))
             T.checked_from(value) else { fail ParseError.OutOfRange }
         }

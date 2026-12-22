@@ -25,11 +25,15 @@ pub fn print[T: Show](value: T) uses impl Out {
 }
 
 /// The system's streams, with no buffer: each text is one write or more.
-struct SystemOut {}
+struct SystemOut { }
 
 @default
 impl Out for SystemOut {
-    fn write(self: &Self, text: &Str) -> Result[(), IoError] { system.print(1, text) }
+    fn write(self: &Self, text: &Str) -> Result[(), IoError] {
+        system.print(1, text)
+    }
 
-    fn write_error(self: &Self, text: &Str) -> Result[(), IoError] { system.print(2, text) }
+    fn write_error(self: &Self, text: &Str) -> Result[(), IoError] {
+        system.print(2, text)
+    }
 }

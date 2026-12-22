@@ -16,21 +16,27 @@ effect Clock {
     fn now(self: &mut Self) -> i64
 }
 
-struct Stdout {}
+struct Stdout { }
 
 @default
 impl Out for Stdout {
     fn put(self: &mut Self, x: i64) {
         show_buffered("${x}\n", |text| system.write(1, text.as_bytes()) else ())
     }
-    fn sum(self: &Self) -> i64 { -1 }
+    fn sum(self: &Self) -> i64 {
+        -1
+    }
 }
 
 struct Buffer { total: i64 }
 
 impl Out for Buffer {
-    fn put(self: &mut Self, x: i64) { self.total += x }
-    fn sum(self: &Self) -> i64 { self.total }
+    fn put(self: &mut Self, x: i64) {
+        self.total += x
+    }
+    fn sum(self: &Self) -> i64 {
+        self.total
+    }
 }
 
 struct Fake { t: i64 }
@@ -46,7 +52,9 @@ impl Clock for Fake {
 struct Shifted[T] { by: i64, tag: T }
 
 impl[T] Clock for Shifted[T] {
-    fn now(self: &mut Self) -> i64 { self.by }
+    fn now(self: &mut Self) -> i64 {
+        self.by
+    }
 }
 
 fn stamp(x: i64) uses dyn Clock, impl Out {
@@ -56,12 +64,16 @@ fn stamp(x: i64) uses dyn Clock, impl Out {
 // One of each kind calls the other.
 fn down(n: i64) uses impl Out {
     Out.put(n)
-    if n > 0 { up(n - 1) }
+    if n > 0 {
+        up(n - 1)
+    }
 }
 
 fn up(n: i64) uses dyn Out {
     Out.put(n * 100)
-    if n > 0 { down(n - 1) }
+    if n > 0 {
+        down(n - 1)
+    }
 }
 
 // A closure and what it is given to use one effect.
@@ -88,13 +100,19 @@ fn inside(f: &fn()) {
     }
 }
 
-fn show(x: i64) uses dyn Out { Out.put(x) }
+fn show(x: i64) uses dyn Out {
+    Out.put(x)
+}
 
-fn double(x: i64) uses impl Out { Out.put(x * 2) }
+fn double(x: i64) uses impl Out {
+    Out.put(x * 2)
+}
 
 struct Rule { check: &fn(i64) }
 
-fn apply(rule: Rule) { (rule.check)(77) }
+fn apply(rule: Rule) {
+    (rule.check)(77)
+}
 
 trait Report {
     fn report(self: &Self) uses dyn Out
@@ -103,16 +121,22 @@ trait Report {
 struct Point { x: i64 }
 
 impl Report for Point {
-    fn report(self: &Self) uses dyn Out { Out.put(self.x) }
+    fn report(self: &Self) uses dyn Out {
+        Out.put(self.x)
+    }
 }
 
-fn report(r: &dyn Report) uses impl Out { r.report() }
+fn report(r: &dyn Report) uses impl Out {
+    r.report()
+}
 
 fn main() uses impl Out {
     with Clock = Fake(t: 10) {
         stamp(1)
         stamp(1)
-        with Clock = Shifted(by: 500, tag: true) { stamp(1) }
+        with Clock = Shifted(by: 500, tag: true) {
+            stamp(1)
+        }
         stamp(1)
     }
     down(3)

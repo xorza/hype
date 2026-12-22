@@ -3,10 +3,10 @@ name = "corpus.reflection"
 dependencies = (std: (path: "../library/std"))
 //- main
 use members
-use std.out.Out
-use std.out.print
 use std.fmt.Show
 use std.fmt.Writer
+use std.out.Out
+use std.out.print
 
 struct Vec2 { x: f32, y: f32 }
 struct Player { hp: i32, pos: Vec2, name: &Str }
@@ -28,9 +28,13 @@ fn largest[T: Show](x: &T) -> i64 {
     comptime for f in T.fields {
         comptime if f.type.name == "i64" {
             let value = x.get(f)
-            if value > largest { largest = value }
+            if value > largest {
+                largest = value
+            }
         }
-        if largest > 100 { return 100 }
+        if largest > 100 {
+            return 100
+        }
     }
     largest
 }
@@ -41,23 +45,45 @@ fn text[T: Show](x: &T) uses impl Out {
 }
 
 fn copy_same[A, B](to: &mut A, from: &B) {
-    comptime for f in B.fields { to.field(f.name) = from.get(f) }
+    comptime for f in B.fields {
+        to.field(f.name) = from.get(f)
+    }
 }
 
 struct Sums { a: i64, mid: bool, b: i64 }
-impl Show for Sums { fn show(self: &Sums, out: &mut Writer) { out.write("sums") } }
+impl Show for Sums {
+    fn show(self: &Sums, out: &mut Writer) {
+        out.write("sums")
+    }
+}
 
 // What a bound gives a parameter comes before what the argument has of the same name.
-trait Label { fn label(self: &Self) -> &Str }
-impl Label for Sums { fn label(self: &Sums) -> &Str { "the bound's" } }
-impl Sums { fn label(self: &Sums) -> &Str { "its own" } }
+trait Label {
+    fn label(self: &Self) -> &Str
+}
+impl Label for Sums {
+    fn label(self: &Sums) -> &Str {
+        "the bound's"
+    }
+}
+impl Sums {
+    fn label(self: &Sums) -> &Str {
+        "its own"
+    }
+}
 fn label_of[T: Label](x: &T) uses impl Out {
     comptime if T.is_copy { print("copied") } else { print(x.label()) }
 }
 
 // A number's own functions through a parameter, but the one a bound names.
-trait Made { fn from(x: u8) -> Self }
-impl Made for u16 { fn from(x: u8) -> u16 { 7 } }
+trait Made {
+    fn from(x: u8) -> Self
+}
+impl Made for u16 {
+    fn from(x: u8) -> u16 {
+        7
+    }
+}
 fn made[T: Made](x: u8) uses impl Out {
     comptime if T.is_number {
         print(T.from(x))
@@ -65,12 +91,16 @@ fn made[T: Made](x: u8) uses impl Out {
     }
 }
 fn narrowed[T](x: i32) uses impl Out {
-    comptime if T.is_number { print(T.checked_from(x)) }
+    comptime if T.is_number {
+        print(T.checked_from(x))
+    }
 }
 
 enum Shape { Dot, Circle { r: f32 } }
 fn variants[E]() uses impl Out {
-    comptime for v in E.variants { print(v.name) }
+    comptime for v in E.variants {
+        print(v.name)
+    }
 }
 
 fn is_named[T](name: &Str) -> bool {
@@ -101,23 +131,32 @@ fn main() uses impl Out {
     members.all()
 }
 //- members
-use std.out.Out
-use std.out.print
 use std.box.Box
 use std.cmp.Eq
+use std.out.Out
+use std.out.print
 
-trait Same { fn same(self: &Self, other: &Self) -> bool {
-    comptime for f in Self.fields {
-        if self.get(f) != other.get(f) { return false }
+trait Same {
+    fn same(self: &Self, other: &Self) -> bool {
+        comptime for f in Self.fields {
+            if self.get(f) != other.get(f) {
+                return false
+            }
+        }
+        true
     }
-    true
-} 
 }
 trait Told {
-  fn describe(self: &Self) uses dyn Out { print(Self.name) }
+    fn describe(self: &Self) uses dyn Out {
+        print(Self.name)
+    }
 }
 struct Vec2 { x: f32, y: f32 }
-impl Eq for Vec2 { fn eq(self: &Vec2, other: &Vec2) -> bool { self.same(other) } }
+impl Eq for Vec2 {
+    fn eq(self: &Vec2, other: &Vec2) -> bool {
+        self.same(other)
+    }
+}
 struct Tower { level: u8, pos: Vec2 }
 impl Same for Tower { }
 impl Same for Vec2 { }
@@ -126,10 +165,14 @@ impl Told for Tower { }
 struct Pair[A, B] { a: A, b: B }
 impl[A, B] Pair[A, B] {
     fn sizes(self: &Self) uses impl Out {
-        comptime for f in Self.fields { print("${f.name}: ${f.type.name}") }
+        comptime for f in Self.fields {
+            print("${f.name}: ${f.type.name}")
+        }
         print(A.name)
-        each(|n| { print("${B.name} ${n}")
-            print(B.is_copy) })
+        each(|n| {
+            print("${B.name} ${n}")
+            print(B.is_copy)
+        })
     }
     fn swap(self: Self) -> Pair[B, A] {
         comptime BOTH = A.is_copy && B.is_copy
@@ -137,13 +180,19 @@ impl[A, B] Pair[A, B] {
         if BOTH { Pair(a: b.move(), b: a.move()) } else { Pair(b: a.move(), a: b.move()) }
     }
 }
-fn each(f: &fn(i32) uses dyn Out) uses dyn Out { f(1) }
+fn each(f: &fn(i32) uses dyn Out) uses dyn Out {
+    f(1)
+}
 
 fn by_box(b: &Box[Tower]) -> u8 {
     level_of[Tower](&**b)
 }
 fn level_of[T](b: &T) -> u8 {
-    comptime for f in T.fields { comptime if f.name == "level" { return b.get(f) } }
+    comptime for f in T.fields {
+        comptime if f.name == "level" {
+            return b.get(f)
+        }
+    }
     0
 }
 

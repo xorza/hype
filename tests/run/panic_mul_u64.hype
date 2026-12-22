@@ -5,7 +5,9 @@ dependencies = (std: (path: "../library/std"))
 use std.out.Out
 use std.out.print
 
-fn mul(a: u64, b: u64) -> u64 { a * b }
+fn mul(a: u64, b: u64) -> u64 {
+    a * b
+}
 
 fn main() uses impl Out {
     print(1_i64)

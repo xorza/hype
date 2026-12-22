@@ -12,18 +12,24 @@ use std.platform.system
 use std.text_buffer.show_buffered
 
 // A destructor and an allocator use no effect, so this asks the library's system itself.
-fn say(x: i64) { show_buffered("${x}\n", |text| system.write(1, text.as_bytes()) else ()) }
+fn say(x: i64) {
+    show_buffered("${x}\n", |text| system.write(1, text.as_bytes()) else ())
+}
 
 struct Loud { n: i64 }
 
 impl Destroy for Loud {
-    fn destroy(self: &mut Self) { say(self.n) }
+    fn destroy(self: &mut Self) {
+        say(self.n)
+    }
 }
 
 struct Pair { a: Loud, b: Loud, tag: i64 }
 
 impl Destroy for Pair {
-    fn destroy(self: &mut Self) { say(self.tag) }
+    fn destroy(self: &mut Self) {
+        say(self.tag)
+    }
 }
 
 // No destructor of its own: its fields' alone.
@@ -31,14 +37,20 @@ struct Quiet { first: Loud, second: Loud }
 
 enum Maybe { Held { loud: Loud }, Empty }
 
-fn make(n: i64) -> Loud { Loud(n: n) }
+fn make(n: i64) -> Loud {
+    Loud(n: n)
+}
 
-fn read(loud: &Loud) -> i64 { loud.n * 10 }
+fn read(loud: &Loud) -> i64 {
+    loud.n * 10
+}
 
 fn returns(early: bool) -> i64 {
     let first = Loud(n: 31)
     let second = Loud(n: 32)
-    if early { return 1 }
+    if early {
+        return 1
+    }
     2
 }
 
@@ -47,19 +59,27 @@ fn tail() -> i64 {
     read(&make(62))
 }
 
-fn take(loud: Loud) { say(100) }
+fn take(loud: Loud) {
+    say(100)
+}
 
 // A type parameter's value ends as its argument's does, and a destructor of an impl for some
 // arguments runs for those alone.
 struct Boxed[T] { held: T }
 struct Tagged[T] { tag: T }
 impl Destroy for Tagged[i64] {
-    fn destroy(self: &mut Self) { say(self.tag) }
+    fn destroy(self: &mut Self) {
+        say(self.tag)
+    }
 }
 
-fn end[T](value: T) { say(110) }
+fn end[T](value: T) {
+    say(110)
+}
 
-fn call(f: fn()) { f() }
+fn call(f: fn()) {
+    f()
+}
 
 fn main() {
     // 2, 1
@@ -91,7 +111,9 @@ fn main() {
     // the temporary, then the binding: 62, 61, then 620
     say(tail())
     // 71, 72, 73
-    { let all = [Loud(n: 71), Loud(n: 72), Loud(n: 73)] }
+    {
+        let all = [Loud(n: 71), Loud(n: 72), Loud(n: 73)]
+    }
     // 91, 93, 92
     {
         mut slot = Loud(n: 91)

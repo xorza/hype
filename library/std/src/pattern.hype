@@ -12,11 +12,15 @@ pub trait Pattern {
 pub enum Wanted { Character { value: char }, Text { value: &Str } }
 
 impl Pattern for char {
-    fn wanted(self: &Self) -> Wanted { Wanted.Character(value: *self) }
+    fn wanted(self: &Self) -> Wanted {
+        Wanted.Character(value: *self)
+    }
 }
 
 impl Pattern for &Str {
-    fn wanted(self: &Self) -> Wanted { Wanted.Text(value: *self) }
+    fn wanted(self: &Self) -> Wanted {
+        Wanted.Text(value: *self)
+    }
 }
 
 /// The text to look for, a character's in `room`.
@@ -33,7 +37,9 @@ struct View { bytes: &[u8], is_back: bool }
 impl Copy for View { }
 
 impl View {
-    fn len(self: Self) -> usize { self.bytes.len() }
+    fn len(self: Self) -> usize {
+        self.bytes.len()
+    }
 
     fn at(self: Self, position: usize) -> u8 {
         self.bytes[if self.is_back { self.bytes.len() - 1 - position } else { position }]
@@ -69,7 +75,9 @@ fn search(bytes: View, wanted: View) -> Option[usize] {
     if len == 1 {
         let only = wanted.at(0)
         for at in 0..bytes.len() {
-            if bytes.at(at) == only { return Some(at) }
+            if bytes.at(at) == only {
+                return Some(at)
+            }
         }
         return None
     }
@@ -114,7 +122,9 @@ fn search(bytes: View, wanted: View) -> Option[usize] {
             return Some(from)
         }
         from += step
-        if is_periodic { known = len - step }
+        if is_periodic {
+            known = len - step
+        }
     }
     None
 }
@@ -180,7 +190,9 @@ fn compare_each(text: &[u8], wanted: &[u8]) -> Places {
     if wanted.len() <= text.len() {
         for at in 0..text.len() - wanted.len() + 1 {
             if &text[at..at + wanted.len()] == wanted {
-                if places.first.is_none() { places.first = Some(at) }
+                if places.first.is_none() {
+                    places.first = Some(at)
+                }
                 places.last = Some(at)
             }
         }

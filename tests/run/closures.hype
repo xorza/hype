@@ -11,7 +11,9 @@ use std.box.Box
 use std.out.Out
 use std.out.print
 
-fn say(x: i64) uses impl Out { print(x) }
+fn say(x: i64) uses impl Out {
+    print(x)
+}
 
 struct Player { hp: i64 }
 
@@ -29,17 +31,29 @@ fn for_each(players: &[Player], f: &mut fn(&Player)) {
     }
 }
 
-fn run(f: fn() -> i64) -> i64 { f() }
+fn run(f: fn() -> i64) -> i64 {
+    f()
+}
 
-fn twice(f: &fn(i64) -> i64, x: i64) -> i64 { f(f(x)) }
+fn twice(f: &fn(i64) -> i64, x: i64) -> i64 {
+    f(f(x))
+}
 
-fn passed(f: &fn(i64) -> i64) -> i64 { twice(f, 3) }
+fn passed(f: &fn(i64) -> i64) -> i64 {
+    twice(f, 3)
+}
 
-fn print_player(p: &Player) uses impl Out { say(p.hp) }
+fn print_player(p: &Player) uses impl Out {
+    say(p.hp)
+}
 
-fn larger(a: &Pair, b: &Pair) -> &Pair { if a.a + a.b > b.a + b.b { a } else { b } }
+fn larger(a: &Pair, b: &Pair) -> &Pair {
+    if a.a + a.b > b.a + b.b { a } else { b }
+}
 
-fn pick(a: &Pair, b: &Pair, choose: &fn(&Pair, &Pair) -> &Pair) -> &Pair { choose(a, b) }
+fn pick(a: &Pair, b: &Pair, choose: &fn(&Pair, &Pair) -> &Pair) -> &Pair {
+    choose(a, b)
+}
 
 fn total[T](items: &[T], weigh: &fn(&T) -> i64) -> i64 {
     mut sum = 0_i64
@@ -57,28 +71,52 @@ struct Held[T] { value: T }
 
 struct Later[T] { f: &fn() -> T }
 
-impl[T] Later[T] { fn now(self: &Self) -> T { (self.f)() } }
+impl[T] Later[T] {
+    fn now(self: &Self) -> T {
+        (self.f)()
+    }
+}
 
 struct Kept[T] { f: Box[fn() -> T] }
 
-impl[T] Kept[T] { fn now(self: &Self) -> T { (self.f)() } }
+impl[T] Kept[T] {
+    fn now(self: &Self) -> T {
+        (self.f)()
+    }
+}
 
-trait Reads[T] { fn read(self: &Self, f: &fn() -> T) -> i64 }
+trait Reads[T] {
+    fn read(self: &Self, f: &fn() -> T) -> i64
+}
 
 struct Reader { by: i64 }
 
 // The impl writes the argument where the trait has its parameter.
-impl Reads[&i64] for Reader { fn read(self: &Self, f: &fn() -> &i64) -> i64 { *f() * self.by } }
+impl Reads[&i64] for Reader {
+    fn read(self: &Self, f: &fn() -> &i64) -> i64 {
+        *f() * self.by
+    }
+}
 
-fn call[T](f: &fn() -> T) -> T { f() }
+fn call[T](f: &fn() -> T) -> T {
+    f()
+}
 
-fn call_mut[T](f: &mut fn() -> T) -> T { f() }
+fn call_mut[T](f: &mut fn() -> T) -> T {
+    f()
+}
 
-fn call_once[T](f: fn() -> T) -> T { f() }
+fn call_once[T](f: fn() -> T) -> T {
+    f()
+}
 
-fn part[A, B](a: &A, f: &fn(&A) -> &B) -> &B { f(a) }
+fn part[A, B](a: &A, f: &fn(&A) -> &B) -> &B {
+    f(a)
+}
 
-fn hold[A, B](a: A, f: &fn(&A) -> Held[B]) -> Held[B] { f(&a) }
+fn hold[A, B](a: A, f: &fn(&A) -> Held[B]) -> Held[B] {
+    f(&a)
+}
 
 fn reflects[T](f: &fn() -> T) -> T {
     comptime if T.is_number { f() } else { f() }

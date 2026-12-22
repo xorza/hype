@@ -22,7 +22,9 @@ impl[@must_close T, @must_close E] Result[T, E] {
         }
     }
 
-    pub fn is_err(self: &Self) -> bool { !self.is_ok() }
+    pub fn is_err(self: &Self) -> bool {
+        !self.is_ok()
+    }
 }
 
 impl[T, E] Result[T, E] {

@@ -10,12 +10,16 @@ use std.ops.Mul
 use std.out.Out
 use std.out.print
 
-fn say(x: i64) uses impl Out { print(x) }
+fn say(x: i64) uses impl Out {
+    print(x)
+}
 
 struct Money { cents: i64 }
 
 impl Eq for Money {
-    fn eq(self: &Self, other: &Self) -> bool { self.cents == other.cents }
+    fn eq(self: &Self, other: &Self) -> bool {
+        self.cents == other.cents
+    }
 }
 
 impl Ord for Money {
@@ -31,9 +35,13 @@ impl Ord for Money {
 }
 
 // The library's default methods, `lt` and `ne`, each over the impl's own.
-fn largest[T: Ord](a: T, b: T) -> T { if a.lt(&b) { b.move() } else { a.move() } }
+fn largest[T: Ord](a: T, b: T) -> T {
+    if a.lt(&b) { b.move() } else { a.move() }
+}
 
-fn differ[T: Eq](a: &T, b: &T) -> i64 { if a.ne(b) { 1 } else { 0 } }
+fn differ[T: Eq](a: &T, b: &T) -> i64 {
+    if a.ne(b) { 1 } else { 0 }
+}
 
 // A trait's method with a parameter of its own.
 trait Choose {
@@ -41,7 +49,9 @@ trait Choose {
 }
 
 impl Choose for Money {
-    fn choose[U](self: &Self, a: U, b: U) -> U { if self.cents > 1 { a.move() } else { b.move() } }
+    fn choose[U](self: &Self, a: U, b: U) -> U {
+        if self.cents > 1 { a.move() } else { b.move() }
+    }
 }
 
 @derive(Copy)
@@ -52,7 +62,9 @@ struct Vec2 { x: i64, y: i64 }
 impl Mul[Vec2] for i64 {
     type Output = Vec2
 
-    fn mul(self: Self, rhs: Vec2) -> Vec2 { Vec2(x: self * rhs.x, y: self * rhs.y) }
+    fn mul(self: Self, rhs: Vec2) -> Vec2 {
+        Vec2(x: self * rhs.x, y: self * rhs.y)
+    }
 }
 
 // 9, the larger; 1 and 0, two sums that differ and two that do not; 7 from a pair copied;

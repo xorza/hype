@@ -5,7 +5,9 @@ dependencies = (std: (path: "../library/std"))
 use std.out.Out
 use std.out.print
 
-fn shl(a: i32, b: i32) -> i32 { a << b }
+fn shl(a: i32, b: i32) -> i32 {
+    a << b
+}
 
 fn main() uses impl Out {
     print(1_i64)

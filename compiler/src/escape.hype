@@ -35,9 +35,13 @@ impl Escape {
         Escape(end: after, value: Ok(value))
     }
 
-    fn unknown(end: usize) -> Escape { Escape(end: end, value: Err(SyntaxErrorKind.UnknownEscape)) }
+    fn unknown(end: usize) -> Escape {
+        Escape(end: end, value: Err(SyntaxErrorKind.UnknownEscape))
+    }
 
-    fn invalid(end: usize) -> Escape { Escape(end: end, value: Err(SyntaxErrorKind.InvalidEscape)) }
+    fn invalid(end: usize) -> Escape {
+        Escape(end: end, value: Err(SyntaxErrorKind.InvalidEscape))
+    }
 
     /// `\xNN`, from after the `x`: two hex digits that give an ASCII character, as a larger byte
     /// is no character of UTF-8 text.

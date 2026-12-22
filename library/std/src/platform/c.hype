@@ -3,7 +3,14 @@
 pub unsafe extern fn __error() -> *mut i32
 pub unsafe extern fn clock_gettime_nsec_np(clock: i32) -> u64
 pub unsafe extern fn close(file: i32) -> i32
-pub unsafe extern fn mmap(address: usize, size: usize, prot: i32, flags: i32, fd: i32, offset: i64) -> isize
+pub unsafe extern fn mmap(
+    address: usize,
+    size: usize,
+    prot: i32,
+    flags: i32,
+    fd: i32,
+    offset: i64,
+) -> isize
 pub unsafe extern fn munmap(address: usize, size: usize) -> i32
 pub unsafe extern fn open(path: *u8, flags: i32, ...) -> i32
 pub unsafe extern fn read(file: i32, into: *mut u8, len: usize) -> isize

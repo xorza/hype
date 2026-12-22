@@ -15,9 +15,13 @@ use token.TokenId
 pub struct NodeId { index: u32 }
 
 impl NodeId {
-    pub fn new(index: usize) -> NodeId { NodeId(index: u32.from(index)) }
+    pub fn new(index: usize) -> NodeId {
+        NodeId(index: u32.from(index))
+    }
 
-    pub fn index(self: Self) -> usize { usize.from(self.index) }
+    pub fn index(self: Self) -> usize {
+        usize.from(self.index)
+    }
 }
 
 /// Nodes one after another in a tree's lists.
@@ -33,11 +37,17 @@ impl NodeList {
         NodeList(start: u32.from(start), len: u32.from(len))
     }
 
-    pub fn start(self: Self) -> usize { usize.from(self.start) }
+    pub fn start(self: Self) -> usize {
+        usize.from(self.start)
+    }
 
-    pub fn end(self: Self) -> usize { usize.from(self.start + self.len) }
+    pub fn end(self: Self) -> usize {
+        usize.from(self.start + self.len)
+    }
 
-    pub fn is_empty(self: Self) -> bool { self.len == 0 }
+    pub fn is_empty(self: Self) -> bool {
+        self.len == 0
+    }
 }
 
 /// A value a node holds, as the words it is stored in: a node's fields are written one after
@@ -50,7 +60,7 @@ trait Field {
                 v(_) => {
                     comptime at = position[Self](v.name)
                     at
-                }
+                },
             }
         })
     }
@@ -59,14 +69,18 @@ trait Field {
         let place = words.next()
         comptime for v in Self.variants {
             comptime at = position[Self](v.name)
-            if place == at { return v() }
+            if place == at {
+                return v()
+            }
         }
         panic("no variant at the place")
     }
 
     fn shown(self: &Self) -> Shown {
         match self {
-            comptime for v in Self.variants { v(_) => Shown.Tag(name: v.name) }
+            comptime for v in Self.variants {
+                v(_) => Shown.Tag(name: v.name),
+            }
         }
     }
 }
@@ -75,7 +89,9 @@ trait Field {
 fn position[T](name: &Str) -> u32 {
     mut at = 0_u32
     comptime for v in T.variants {
-        if v.name == name { return at }
+        if v.name == name {
+            return at
+        }
         at += 1
     }
     panic("no variant of the name")
@@ -118,19 +134,31 @@ impl Words {
 }
 
 impl Field for TokenId {
-    fn write(self: &Self, words: &mut Vec[u32]) { words.push(u32.from(self.index())) }
+    fn write(self: &Self, words: &mut Vec[u32]) {
+        words.push(u32.from(self.index()))
+    }
 
-    fn read(words: &mut Words) -> Self { TokenId.new(usize.from(words.next())) }
+    fn read(words: &mut Words) -> Self {
+        TokenId.new(usize.from(words.next()))
+    }
 
-    fn shown(self: &Self) -> Shown { Shown.Token(id: Some(*self)) }
+    fn shown(self: &Self) -> Shown {
+        Shown.Token(id: Some(*self))
+    }
 }
 
 impl Field for NodeId {
-    fn write(self: &Self, words: &mut Vec[u32]) { words.push(self.index) }
+    fn write(self: &Self, words: &mut Vec[u32]) {
+        words.push(self.index)
+    }
 
-    fn read(words: &mut Words) -> Self { NodeId(index: words.next()) }
+    fn read(words: &mut Words) -> Self {
+        NodeId(index: words.next())
+    }
 
-    fn shown(self: &Self) -> Shown { Shown.Node(id: Some(*self)) }
+    fn shown(self: &Self) -> Shown {
+        Shown.Node(id: Some(*self))
+    }
 }
 
 impl Field for Option[TokenId] {
@@ -148,7 +176,9 @@ impl Field for Option[TokenId] {
         }
     }
 
-    fn shown(self: &Self) -> Shown { Shown.Token(id: *self) }
+    fn shown(self: &Self) -> Shown {
+        Shown.Token(id: *self)
+    }
 }
 
 impl Field for Option[NodeId] {
@@ -166,7 +196,9 @@ impl Field for Option[NodeId] {
         }
     }
 
-    fn shown(self: &Self) -> Shown { Shown.Node(id: *self) }
+    fn shown(self: &Self) -> Shown {
+        Shown.Node(id: *self)
+    }
 }
 
 impl Field for NodeList {
@@ -180,7 +212,9 @@ impl Field for NodeList {
         NodeList(start: start, len: words.next())
     }
 
-    fn shown(self: &Self) -> Shown { Shown.List(list: *self) }
+    fn shown(self: &Self) -> Shown {
+        Shown.List(list: *self)
+    }
 }
 
 @derive(Copy)
@@ -264,18 +298,44 @@ pub enum UnaryOp {
 @derive(Eq)
 @derive(Field)
 pub enum BinaryOp {
-    Mul, Div, Rem, Add, Sub, Shl, Shr, BitAnd, BitXor, BitOr,
-    Eq, Ne, Lt, Le, Gt, Ge,
-    And, Or,
-    Range, RangeInclusive,
-    Assign, AddAssign, SubAssign, MulAssign, DivAssign, RemAssign,
-    BitAndAssign, BitOrAssign, BitXorAssign, ShlAssign, ShrAssign,
+    Mul,
+    Div,
+    Rem,
+    Add,
+    Sub,
+    Shl,
+    Shr,
+    BitAnd,
+    BitXor,
+    BitOr,
+    Eq,
+    Ne,
+    Lt,
+    Le,
+    Gt,
+    Ge,
+    And,
+    Or,
+    Range,
+    RangeInclusive,
+    Assign,
+    AddAssign,
+    SubAssign,
+    MulAssign,
+    DivAssign,
+    RemAssign,
+    BitAndAssign,
+    BitOrAssign,
+    BitXorAssign,
+    ShlAssign,
+    ShrAssign,
 }
 
 impl BinaryOp {
     pub fn is_comparison(self: Self) -> bool {
         match self {
-            BinaryOp.Eq | BinaryOp.Ne | BinaryOp.Lt | BinaryOp.Le | BinaryOp.Gt | BinaryOp.Ge => true,
+            BinaryOp.Eq | BinaryOp.Ne | BinaryOp.Lt | BinaryOp.Le | BinaryOp.Gt | BinaryOp.Ge =>
+                true,
             _ => false,
         }
     }
@@ -493,7 +553,9 @@ pub enum Node {
 }
 
 /// The value of a field that starts at the next word.
-fn read_field[F: Field](words: &mut Words) -> F { F.read(words) }
+fn read_field[F: Field](words: &mut Words) -> F {
+    F.read(words)
+}
 
 impl Node {
     /// The place of its kind among them all.
@@ -503,7 +565,7 @@ impl Node {
                 v(_) => {
                     comptime kind = u8.from(position[Self](v.name))
                     kind
-                }
+                },
             }
         }
     }
@@ -514,7 +576,7 @@ impl Node {
                 v(_) => {
                     comptime name = label(v.name)
                     name
-                }
+                },
             }
         }
     }
@@ -522,7 +584,11 @@ impl Node {
     pub fn write(self: &Self, words: &mut Vec[u32]) {
         match self {
             comptime for v in Self.variants {
-                v(a) => { comptime for f in v.fields { a.get(f).write(words) } }
+                v(a) => {
+                    comptime for f in v.fields {
+                        a.get(f).write(words)
+                    }
+                },
             }
         }
     }
@@ -549,7 +615,7 @@ impl Node {
                         comptime name = label(f.name)
                         visit(name, a.get(f).shown())
                     }
-                }
+                },
             }
         }
     }
@@ -569,17 +635,29 @@ fn a_node_is_read_back_as_it_was_written(heap: Heap) {
         (node: Node.Subst(value: NodeId.new(0), spec: Some(TokenId.new(0))), words: 2),
         (node: Node.If(condition: NodeId.new(1), then: NodeId.new(2), otherwise: None), words: 3),
         (
-            node: Node.If(condition: NodeId.new(1), then: NodeId.new(2), otherwise: Some(NodeId.new(0))),
+            node: Node.If(
+                condition: NodeId.new(1),
+                then: NodeId.new(2),
+                otherwise: Some(NodeId.new(0)),
+            ),
             words: 3,
         ),
         (
-            node: Node.TypeParam(attributes: list, name: token, bound: None, default: Some(NodeId.new(3))),
+            node: Node.TypeParam(
+                attributes: list,
+                name: token,
+                bound: None,
+                default: Some(NodeId.new(3)),
+            ),
             words: 5,
         ),
         (node: Node.Dyn(ty: NodeId.new(5), marks: NONE), words: 3),
         // The first and the last variant of the operators.
         (node: Node.Binary(op: BinaryOp.Mul, lhs: NodeId.new(1), rhs: NodeId.new(2)), words: 3),
-        (node: Node.Binary(op: BinaryOp.ShrAssign, lhs: NodeId.new(1), rhs: NodeId.new(2)), words: 3),
+        (
+            node: Node.Binary(op: BinaryOp.ShrAssign, lhs: NodeId.new(1), rhs: NodeId.new(2)),
+            words: 3,
+        ),
     ]
     for (node, words: count) in &cases {
         mut words = Vec.new(heap)

@@ -15,7 +15,9 @@ use std.text_buffer.show_buffered
 use std.vec.Vec
 
 // A destructor and an allocator use no effect, so this asks the library's system itself.
-fn say(x: i64) { show_buffered("${x}\n", |text| system.write(1, text.as_bytes()) else ()) }
+fn say(x: i64) {
+    show_buffered("${x}\n", |text| system.write(1, text.as_bytes()) else ())
+}
 
 // The heap, with the bytes it gave and has not had back.
 struct Counted { heap: Heap, held: *mut i64 }
@@ -43,25 +45,37 @@ trait Shape {
 struct Square { side: i64 }
 
 impl Shape for Square {
-    fn area(self: &Self) -> i64 { self.side * self.side }
-    fn grow(self: &mut Self, by: i64) { self.side += by }
+    fn area(self: &Self) -> i64 {
+        self.side * self.side
+    }
+    fn grow(self: &mut Self, by: i64) {
+        self.side += by
+    }
 }
 
 impl Destroy for Square {
-    fn destroy(self: &mut Self) { say(1000 + self.side) }
+    fn destroy(self: &mut Self) {
+        say(1000 + self.side)
+    }
 }
 
 // A part with a destructor and one with none, behind a trait it lends a reference to.
 struct Framed { square: Square, border: &i64, tag: u8 }
 
 impl Shape for Framed {
-    fn area(self: &Self) -> i64 { self.square.area() + *self.border }
-    fn grow(self: &mut Self, by: i64) { self.square.grow(by) }
+    fn area(self: &Self) -> i64 {
+        self.square.area() + *self.border
+    }
+    fn grow(self: &mut Self, by: i64) {
+        self.square.grow(by)
+    }
 }
 
 struct Button { id: i64, on_click: Box[fn(i64) -> i64] }
 
-fn click(button: &Button) -> i64 { button.on_click(button.id) }
+fn click(button: &Button) -> i64 {
+    button.on_click(button.id)
+}
 
 fn make_adder(heap: Heap, n: i64) -> Box[fn(i64) -> i64] {
     Box.new(heap, move |x| x + n)
@@ -72,12 +86,18 @@ fn area_later(heap: Heap, square: Square) -> Box[fn() -> i64] {
 }
 
 // Hides a type that is known where it is called alone.
-fn hidden[T: Shape](heap: Heap, shape: T) -> Box[dyn Shape] { Box.new(heap, shape.move()) }
+fn hidden[T: Shape](heap: Heap, shape: T) -> Box[dyn Shape] {
+    Box.new(heap, shape.move())
+}
 
-fn twice(x: i64) -> i64 { x * 2 }
+fn twice(x: i64) -> i64 {
+    x * 2
+}
 
 // What a `Box` of a reference gives lives as long as what it refers to, not as the `Box`.
-fn referred(b: &Box[&i64]) -> i64 { ***b }
+fn referred(b: &Box[&i64]) -> i64 {
+    ***b
+}
 
 fn values(heap: Heap) {
     mut one = Box.new(heap, 41_i64)
@@ -100,7 +120,9 @@ fn shapes(heap: Heap) {
     mut all: Vec[Box[dyn Shape]] = Vec.new(heap)
     all.push(Box.new(heap, Square(side: 1)))
     all.push(Box.new(heap, Framed(square: Square(side: 2), border: &border, tag: 9)))
-    for shape in all.iter_mut() { shape.grow(1) }
+    for shape in all.iter_mut() {
+        shape.grow(1)
+    }
     say(all[0].area() * 100 + all[1].area())
     let within = Box.new(heap, all.pop())
     say(all[0].area())
@@ -128,7 +150,9 @@ fn slices(heap: Heap) {
     mut numbers: Box[[i64]] = Box.new(heap, [4_i64, 5])
     numbers[1] = 9
     mut sum = 0_i64
-    for number in numbers.iter() { sum += *number }
+    for number in numbers.iter() {
+        sum += *number
+    }
     say(sum)
 }
 
@@ -139,8 +163,10 @@ fn sizes(heap: Heap) {
     {
         let byte = Box.new(&counted, 1_u8)
         let border = 1_i64
-        let framed: Box[dyn Shape, &Counted] =
-            Box.new(&counted, Framed(square: Square(side: 2), border: &border, tag: 9))
+        let framed: Box[dyn Shape, &Counted] = Box.new(
+            &counted,
+            Framed(square: Square(side: 2), border: &border, tag: 9),
+        )
         let n = 5_i64
         let closure: Box[fn() -> i64, &Counted] = Box.new(&counted, move || n)
         let numbers: Box[[u16], &Counted] = Box.new(&counted, [1_u16, 2, 3])

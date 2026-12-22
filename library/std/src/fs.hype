@@ -33,7 +33,7 @@ pub effect Fs {
     fn close(self: &Self, file: i32)
 }
 
-struct SystemFs {}
+struct SystemFs { }
 
 @default
 impl Fs for SystemFs {
@@ -49,7 +49,9 @@ impl Fs for SystemFs {
         system.write(file, bytes)
     }
 
-    fn close(self: &Self, file: i32) { system.close(file) }
+    fn close(self: &Self, file: i32) {
+        system.close(file)
+    }
 }
 
 /// An open file, which is closed by `close` alone.

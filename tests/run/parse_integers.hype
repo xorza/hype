@@ -94,7 +94,9 @@ fn port(line: &Str) -> Result[u16, Wrong] {
 enum Wrong { NoValue, Number { cause: ParseError } }
 
 impl From[ParseError] for Wrong {
-    fn from(e: ParseError) -> Wrong { Wrong.Number(cause: e) }
+    fn from(e: ParseError) -> Wrong {
+        Wrong.Number(cause: e)
+    }
 }
 
 fn fail_text(e: Wrong) -> u16 uses impl Out {
@@ -112,10 +114,16 @@ impl Parse for Side {
     type Error = NoSide
 
     fn parse(text: &Str) -> Result[Side, NoSide] {
-        if text == "left" { return Side.Left }
-        if text == "right" { return Side.Right }
+        if text == "left" {
+            return Side.Left
+        }
+        if text == "right" {
+            return Side.Right
+        }
         fail NoSide()
     }
 }
 
-fn either[T: Parse](text: &Str) -> Result[T, T.Error] { T.parse(text)? }
+fn either[T: Parse](text: &Str) -> Result[T, T.Error] {
+    T.parse(text)?
+}

@@ -5,7 +5,9 @@ dependencies = (std: (path: "../library/std"))
 use std.out.Out
 use std.out.print
 
-fn say(x: i64) uses impl Out { print(x) }
+fn say(x: i64) uses impl Out {
+    print(x)
+}
 
 comptime COUNT = 5_usize
 // The squares of 0 to 4, computed as the program is compiled and read as it runs.
@@ -51,6 +53,12 @@ fn main() uses impl Out {
     comptime HALF = COUNT / 2
     comptime THIRD = SQUARES[HALF + 1]
     say(SQUARES[HALF] * 100 + THIRD)
-    comptime if COUNT > 3 { say(1) } else { say(2) }
-    comptime if COUNT > 9 { say(3) }
+    comptime if COUNT > 3 {
+        say(1)
+    } else {
+        say(2)
+    }
+    comptime if COUNT > 9 {
+        say(3)
+    }
 }

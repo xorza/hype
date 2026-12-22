@@ -2,19 +2,23 @@
 name = "corpus.loops"
 dependencies = (std: (path: "../library/std"))
 //- main
-use std.iter.Iterator
 use std.iter.IntoIterator
+use std.iter.Iterator
 use std.out.Out
 use std.out.print
 
-fn say(x: i64) uses impl Out { print(x) }
+fn say(x: i64) uses impl Out {
+    print(x)
+}
 
 struct Countdown { left: i64 }
 
 impl Iterator for Countdown {
     type Item = i64
     fn next(self: &mut Self) -> Option[i64] {
-        if self.left == 0 { return None }
+        if self.left == 0 {
+            return None
+        }
         self.left -= 1
         self.left
     }
@@ -24,13 +28,17 @@ struct Rocket { seconds: i64 }
 
 impl IntoIterator for Rocket {
     type IntoIter = Countdown
-    fn into_iter(self: Self) -> Countdown { Countdown(left: self.seconds) }
+    fn into_iter(self: Self) -> Countdown {
+        Countdown(left: self.seconds)
+    }
 }
 
 // How many times a range runs its body.
 fn times(start: i64, end: i64) -> i64 {
     mut count = 0_i64
-    for _ in start..end { count += 1 }
+    for _ in start..end {
+        count += 1
+    }
     count
 }
 
@@ -42,29 +50,49 @@ fn main() uses impl Out {
     say(times(0, 0))
     say(times(0, 1))
     mut bits = 0_i64
-    for _ in -1_i1..0 { bits += 1 }
+    for _ in -1_i1..0 {
+        bits += 1
+    }
     say(bits)
     mut last = 0_u8
-    for i in 250_u8..255 { last = i }
+    for i in 250_u8..255 {
+        last = i
+    }
     say(i64.from(last))
     mut values = [10_i64, 20, 30]
     mut sum = 0_i64
-    for v in &values { sum += *v }
+    for v in &values {
+        sum += *v
+    }
     say(sum)
-    for v in &mut values { *v *= 10 }
+    for v in &mut values {
+        *v *= 10
+    }
     say(values[0] + values[1] + values[2])
     let slice: &[i64] = &values
     mut count = 0_i64
-    for v in slice { count += *v / 10 + 1 }
+    for v in slice {
+        count += *v / 10 + 1
+    }
     say(count)
     for i in 0..10_i64 {
-        if i == 0 { continue }
-        if i == 2 { continue }
+        if i == 0 {
+            continue
+        }
+        if i == 2 {
+            continue
+        }
         say(i)
-        if i == 4 { break }
+        if i == 4 {
+            break
+        }
     }
-    for n in Countdown(left: 3) { say(n) }
+    for n in Countdown(left: 3) {
+        say(n)
+    }
     mut total = 0_i64
-    for n in Rocket(seconds: 3) { total += n }
+    for n in Rocket(seconds: 3) {
+        total += n
+    }
     say(total)
 }

@@ -100,4 +100,12 @@ fn result(given: isize) -> Result[usize, IoError] {
 
 /// Linux's system call `number`, which returns a number below zero for an error.
 @intrinsic
-unsafe fn syscall(number: usize, a: usize, b: usize, c: usize, d: usize, e: usize, f: usize) -> isize
+unsafe fn syscall(
+    number: usize,
+    a: usize,
+    b: usize,
+    c: usize,
+    d: usize,
+    e: usize,
+    f: usize,
+) -> isize

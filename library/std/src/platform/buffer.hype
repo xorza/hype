@@ -6,7 +6,16 @@ use slice
 pub comptime SIZE = 4096_usize
 
 comptime ZEROS_64 = [0_u64, 0, 0, 0, 0, 0, 0, 0]
-comptime ZEROS_512 = [ZEROS_64, ZEROS_64, ZEROS_64, ZEROS_64, ZEROS_64, ZEROS_64, ZEROS_64, ZEROS_64]
+comptime ZEROS_512 = [
+    ZEROS_64,
+    ZEROS_64,
+    ZEROS_64,
+    ZEROS_64,
+    ZEROS_64,
+    ZEROS_64,
+    ZEROS_64,
+    ZEROS_64,
+]
 
 /// 4096 bytes on the stack.
 pub struct Buffer { bytes: Array[Array[Array[u64, 8], 8], 8] }

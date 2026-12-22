@@ -27,7 +27,9 @@ impl[@must_close T] Option[T] {
         }
     }
 
-    pub fn is_none(self: &Self) -> bool { !self.is_some() }
+    pub fn is_none(self: &Self) -> bool {
+        !self.is_some()
+    }
 }
 
 impl[T] Option[T] {

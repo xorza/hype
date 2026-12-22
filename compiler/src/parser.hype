@@ -96,7 +96,9 @@ impl Parser {
         let mark = self.scratch.len()
         loop {
             self.item_run()
-            if self.at(TokenKind.Eof) { break }
+            if self.at(TokenKind.Eof) {
+                break
+            }
             // A `}` that nothing opened.
             self.expected(Expected.Item)
             self.skip()
@@ -109,7 +111,9 @@ impl Parser {
         let mark = self.scratch.len()
         loop {
             self.skip_newlines()
-            if self.at(TokenKind.Eof) { break }
+            if self.at(TokenKind.Eof) {
+                break
+            }
             let before = self.pos
             if self.at(TokenKind.Doc) || self.at(TokenKind.ModuleDoc) {
                 self.expected(Expected.Key)
@@ -138,9 +142,13 @@ impl Parser {
     }
 
     /// The index of the token to read next.
-    pub fn pos(self: &Self) -> usize { self.pos }
+    pub fn pos(self: &Self) -> usize {
+        self.pos
+    }
 
-    pub fn kind(self: &Self) -> TokenKind { self.ast.tokens().kind_at(self.pos) }
+    pub fn kind(self: &Self) -> TokenKind {
+        self.ast.tokens().kind_at(self.pos)
+    }
 
     /// The kind of the token `n` after the next one, `Eof` past the end.
     pub fn nth(self: &Self, n: usize) -> TokenKind {
@@ -149,7 +157,9 @@ impl Parser {
         if at < tokens.count() { tokens.kind_at(at) } else { TokenKind.Eof }
     }
 
-    pub fn at(self: &Self, kind: TokenKind) -> bool { self.kind() == kind }
+    pub fn at(self: &Self, kind: TokenKind) -> bool {
+        self.kind() == kind
+    }
 
     /// Takes the next token, unless it is `Eof`.
     pub fn bump(self: &mut Self) -> TokenId {
@@ -160,56 +170,72 @@ impl Parser {
 
     /// As `bump`, of a token whose kind says all.
     pub fn skip(self: &mut Self) {
-        if !self.at(TokenKind.Eof) { self.pos += 1 }
+        if !self.at(TokenKind.Eof) {
+            self.pos += 1
+        }
     }
 
     pub fn eat(self: &mut Self, kind: TokenKind) -> bool {
         let is_next = self.at(kind)
-        if is_next { self.skip() }
+        if is_next {
+            self.skip()
+        }
         is_next
     }
 
     pub fn expect(self: &mut Self, kind: TokenKind) -> bool {
         let is_next = self.eat(kind)
-        if !is_next { self.expected(Expected.Token(kind: kind)) }
+        if !is_next {
+            self.expected(Expected.Token(kind: kind))
+        }
         is_next
     }
 
     pub fn name(self: &mut Self) -> Option[TokenId] {
-        if self.at(TokenKind.Ident) { return self.bump() }
+        if self.at(TokenKind.Ident) {
+            return self.bump()
+        }
         self.expected(Expected.Token(kind: TokenKind.Ident))
         None
     }
 
     pub fn skip_newlines(self: &mut Self) {
-        while self.eat(TokenKind.Newline) {}
+        while self.eat(TokenKind.Newline) { }
     }
 
     /// The kind of the next token that is no line end and no documentation.
     fn after_docs(self: &Self) -> TokenKind {
         mut n = 0_usize
-        while self.nth(n) == TokenKind.Newline || self.nth(n) == TokenKind.Doc { n += 1 }
+        while self.nth(n) == TokenKind.Newline || self.nth(n) == TokenKind.Doc {
+            n += 1
+        }
         self.nth(n)
     }
 
     pub fn expected(self: &mut Self, expected: Expected) {
         let found = self.kind()
         let is_stray = found == TokenKind.Doc && expected != Expected.Key
-        self.error(if is_stray {
-            SyntaxErrorKind.StrayDoc
-        } else {
-            SyntaxErrorKind.Expected(expected: expected, found: found)
-        })
+        self.error(
+            if is_stray {
+                SyntaxErrorKind.StrayDoc
+            } else {
+                SyntaxErrorKind.Expected(expected: expected, found: found)
+            },
+        )
     }
 
     /// Reports `kind` at the next token.
-    pub fn error(self: &mut Self, kind: SyntaxErrorKind) { self.error_at(TokenId.new(self.pos), kind) }
+    pub fn error(self: &mut Self, kind: SyntaxErrorKind) {
+        self.error_at(TokenId.new(self.pos), kind)
+    }
 
     /// Reports `kind` at `token`, unless the lexer reported that token as no token.
     fn error_at(self: &mut Self, token: TokenId, kind: SyntaxErrorKind) {
         let is_told = self.last_error == Some(token)
         let tokens = self.ast.tokens()
-        if self.is_abandoned || is_told || tokens.get(token).kind == TokenKind.Invalid { return }
+        if self.is_abandoned || is_told || tokens.get(token).kind == TokenKind.Invalid {
+            return
+        }
         let at = tokens.span(self.text, token)
         self.last_error = Some(token)
         self.ast.push_error(SyntaxError(kind: kind, at: at))
@@ -238,9 +264,11 @@ impl Parser {
         node.fields(|_, shown| match shown {
             Shown.Node(id: Some(child)) => below = largest(below, self.heights[child.index()]),
             Shown.List(list) => {
-                for child in self.ast.list(list) { below = largest(below, self.heights[child.index()]) }
+                for child in self.ast.list(list) {
+                    below = largest(below, self.heights[child.index()])
+                }
             },
-            Shown.Token(id: _) | Shown.Node(id: None) | Shown.Tag(name: _) => {},
+            Shown.Token(id: _) | Shown.Node(id: None) | Shown.Tag(name: _) => { },
         })
         usize.from(below)
     }
@@ -260,17 +288,27 @@ impl Parser {
     }
 
     /// The first token of a node already built, where a node that wraps it starts.
-    pub fn start_of(self: &Self, node: NodeId) -> usize { self.ast.first_token(node).index() }
+    pub fn start_of(self: &Self, node: NodeId) -> usize {
+        self.ast.first_token(node).index()
+    }
 
-    pub fn node(self: &Self, id: NodeId) -> Node { self.ast.node(id) }
+    pub fn node(self: &Self, id: NodeId) -> Node {
+        self.ast.node(id)
+    }
 
-    pub fn list(self: &Self, list: NodeList) -> &[NodeId] { self.ast.list(list) }
+    pub fn list(self: &Self, list: NodeList) -> &[NodeId] {
+        self.ast.list(list)
+    }
 
     /// Where a list starts whose nodes are `keep`t from here on.
-    pub fn list_start(self: &Self) -> usize { self.scratch.len() }
+    pub fn list_start(self: &Self) -> usize {
+        self.scratch.len()
+    }
 
     /// Puts `node` at the end of the list being built.
-    pub fn keep(self: &mut Self, node: NodeId) { self.scratch.push(node) }
+    pub fn keep(self: &mut Self, node: NodeId) {
+        self.scratch.push(node)
+    }
 
     /// The list of the nodes kept since `mark`.
     pub fn list_finish(self: &mut Self, mark: usize) -> NodeList {
@@ -297,15 +335,21 @@ impl Parser {
         mut depth = 0_usize
         loop {
             let kind = self.kind()
-            if kind == TokenKind.Eof { return }
-            if depth == 0 && (kind == TokenKind.Newline || stops(kind)) { return }
+            if kind == TokenKind.Eof {
+                return
+            }
+            if depth == 0 && (kind == TokenKind.Newline || stops(kind)) {
+                return
+            }
             match kind {
                 TokenKind.LParen | TokenKind.LBracket | TokenKind.LBrace => depth += 1,
                 TokenKind.RParen | TokenKind.RBracket | TokenKind.RBrace => {
-                    if depth == 0 { return }
+                    if depth == 0 {
+                        return
+                    }
                     depth -= 1
                 },
-                _ => {},
+                _ => { },
             }
             self.skip()
         }
@@ -317,7 +361,7 @@ impl Parser {
     pub fn end_line(self: &mut Self) {
         match self.kind() {
             TokenKind.Newline | TokenKind.RBrace | TokenKind.Eof => return,
-            _ => {},
+            _ => { },
         }
         self.expected(Expected.LineEnd)
         self.skip_until(|kind| match kind {
@@ -349,7 +393,9 @@ impl Parser {
     }
 
     /// Whether the braces around what is read end at `kind`.
-    fn is_end(kind: TokenKind) -> bool { kind == TokenKind.RBrace || kind == TokenKind.Eof }
+    fn is_end(kind: TokenKind) -> bool {
+        kind == TokenKind.RBrace || kind == TokenKind.Eof
+    }
 
     /// Whether an item, a field or a variant follows, on this line or below, and not the end of
     /// the braces around it. Documentation above that end is reported.
@@ -376,7 +422,9 @@ impl Parser {
 
     /// Reports `docs`, read where nothing below is documented, where there are any.
     pub fn stray_docs(self: &mut Self, docs: NodeList) {
-        if docs.is_empty() { return }
+        if docs.is_empty() {
+            return
+        }
         let first = self.ast.first_token(self.ast.list(docs)[0])
         self.error_at(first, SyntaxErrorKind.StrayDoc)
     }
@@ -412,7 +460,8 @@ impl Parser {
     /// Whether `type Name` starts here: `type` is a word only there, as a field may be named
     /// `f.type`.
     fn at_type_item(self: &Self) -> bool {
-        self.at(TokenKind.Ident) && self.nth(1) == TokenKind.Ident &&
+        self.at(TokenKind.Ident) &&
+            self.nth(1) == TokenKind.Ident &&
             token_text(self.ast.tokens(), self.text, TokenId.new(self.pos)) == "type"
     }
 
@@ -425,7 +474,7 @@ impl Parser {
         // It ends at `Eof`, which is none of the words.
         loop {
             match self.nth(n) {
-                TokenKind.KwAsync | TokenKind.KwPub => {},
+                TokenKind.KwAsync | TokenKind.KwPub => { },
                 TokenKind.KwUnsafe => is_unsafe = true,
                 TokenKind.KwExtern => return true,
                 _ => break,
@@ -444,7 +493,9 @@ impl Parser {
             safety: Safety.Safe,
             linkage: Linkage.Own,
         )
-        if !self.at_function() { return words }
+        if !self.at_function() {
+            return words
+        }
         // The place of the word before in `pub async unsafe extern`, `pub` the first.
         mut place_before = 0_usize
         loop {
@@ -467,13 +518,17 @@ impl Parser {
                 },
                 _ => return words,
             }
-            if place <= place_before { self.error(SyntaxErrorKind.WordOrder) }
+            if place <= place_before {
+                self.error(SyntaxErrorKind.WordOrder)
+            }
             place_before = place
             self.skip()
         }
     }
 
-    pub fn item(self: &mut Self) -> NodeId { self.nested(|parser| parser.item_unguarded()) }
+    pub fn item(self: &mut Self) -> NodeId {
+        self.nested(|parser| parser.item_unguarded())
+    }
 
     fn item_unguarded(self: &mut Self) -> NodeId {
         let docs = self.docs(TokenKind.Doc)
@@ -485,31 +540,47 @@ impl Parser {
         let has_words = self.pos > before_words
         // `unsafe impl`: the mark is the block's, where a function's is one of its words.
         let is_unsafe_impl = self.at(TokenKind.KwUnsafe) && self.nth(1) == TokenKind.KwImpl
-        if is_unsafe_impl { self.skip() }
+        if is_unsafe_impl {
+            self.skip()
+        }
         let is_type_item = self.at_type_item()
-        let is_statement = self.at(TokenKind.KwUse) || self.at(TokenKind.KwLet) || self.at(TokenKind.KwMut)
+        let is_statement = self.at(TokenKind.KwUse) ||
+            self.at(TokenKind.KwLet) ||
+            self.at(TokenKind.KwMut)
         // An item that takes no attribute, and one that takes no `pub` either.
         let is_unmarkable = if self.at(TokenKind.KwImpl) {
             visibility == Visibility.Public
         } else {
             (is_statement || is_type_item) && self.pos > start
         }
-        if is_unmarkable { self.error(SyntaxErrorKind.Unmarkable) }
-        if is_statement { self.stray_docs(docs) }
+        if is_unmarkable {
+            self.error(SyntaxErrorKind.Unmarkable)
+        }
+        if is_statement {
+            self.stray_docs(docs)
+        }
 
-        if self.at(TokenKind.KwFn) { return self.function(start, marks, words) }
+        if self.at(TokenKind.KwFn) {
+            return self.function(start, marks, words)
+        }
         // After `extern`, which starts nothing but a function.
         if has_words {
             self.expected(Expected.Token(kind: TokenKind.KwFn))
             return self.error_line(start)
         }
-        if is_type_item { return self.assoc_type(start, docs) }
+        if is_type_item {
+            return self.assoc_type(start, docs)
+        }
         match self.kind() {
             TokenKind.KwStruct | TokenKind.KwEnum | TokenKind.KwTrait | TokenKind.KwEffect => {
                 self.type_item(start, marks, visibility)
             },
             TokenKind.KwImpl => {
-                self.implementation(start, marks, if is_unsafe_impl { Safety.Unsafe } else { Safety.Safe })
+                self.implementation(
+                    start,
+                    marks,
+                    if is_unsafe_impl { Safety.Unsafe } else { Safety.Safe },
+                )
             },
             TokenKind.KwUse => {
                 self.skip()
@@ -574,31 +645,39 @@ impl Parser {
         let ret = self.ty_after(TokenKind.Arrow)
         let effects = self.used_effects(UsesOf.Function)
         let body = if self.at(TokenKind.LBrace) { Some(expression.block(self)) } else { None }
-        self.finish(start, Node.Fn(
-            docs: marks.docs,
-            attributes: marks.attributes,
-            visibility: words.visibility,
-            asyncness: words.asyncness,
-            safety: words.safety,
-            linkage: words.linkage,
-            name: name,
-            generics: generics,
-            params: params,
-            variadic: variadic,
-            ret: ret,
-            used_effects: effects,
-            body: body,
-        ))
+        self.finish(
+            start,
+            Node.Fn(
+                docs: marks.docs,
+                attributes: marks.attributes,
+                visibility: words.visibility,
+                asyncness: words.asyncness,
+                safety: words.safety,
+                linkage: words.linkage,
+                name: name,
+                generics: generics,
+                params: params,
+                variadic: variadic,
+                ret: ret,
+                used_effects: effects,
+                body: body,
+            ),
+        )
     }
 
     /// Whether the token here is the last of the parameters.
     fn at_last_param(self: &Self) -> bool {
-        self.nth(1) == TokenKind.RParen || self.nth(1) == TokenKind.Comma && self.nth(2) == TokenKind.RParen
+        self.nth(1) == TokenKind.RParen ||
+            self.nth(1) == TokenKind.Comma && self.nth(2) == TokenKind.RParen
     }
 
     fn param(self: &mut Self) -> NodeId {
         let start = self.pos
-        let mutability = if self.eat(TokenKind.KwMut) { Mutability.Mutable } else { Mutability.Shared }
+        let mutability = if self.eat(TokenKind.KwMut) {
+            Mutability.Mutable
+        } else {
+            Mutability.Shared
+        }
         let name = self.name() else { return self.finish(start, Node.Error) }
         self.expect(TokenKind.Colon).drop()
         let ty = expression.ty(self)
@@ -630,12 +709,17 @@ impl Parser {
         }
         let bound = self.ty_after(TokenKind.Colon)
         let default = self.ty_after(TokenKind.Eq)
-        self.finish(start, Node.TypeParam(attributes: attributes, name: name, bound: bound, default: default))
+        self.finish(
+            start,
+            Node.TypeParam(attributes: attributes, name: name, bound: bound, default: default),
+        )
     }
 
     /// `uses impl Fs, dyn Net`, or nothing.
     pub fn used_effects(self: &mut Self, of: UsesOf) -> NodeList {
-        if !self.eat(TokenKind.KwUses) { return NONE }
+        if !self.eat(TokenKind.KwUses) {
+            return NONE
+        }
         let mark = self.scratch.len()
         loop {
             let used = self.used_effect()
@@ -644,7 +728,9 @@ impl Parser {
                 UsesOf.Function => true,
                 UsesOf.FnType => self.nth(1) == TokenKind.KwImpl || self.nth(1) == TokenKind.KwDyn,
             }
-            if !self.at(TokenKind.Comma) || !is_ours { break }
+            if !self.at(TokenKind.Comma) || !is_ours {
+                break
+            }
             self.skip()
         }
         self.list_finish(mark)
@@ -656,7 +742,9 @@ impl Parser {
         let mark = self.scratch.len()
         while self.eat(TokenKind.Plus) {
             let start = self.pos
-            if self.name().is_none() { break }
+            if self.name().is_none() {
+                break
+            }
             let name = self.finish(start, Node.Name)
             self.scratch.push(name)
         }
@@ -738,7 +826,9 @@ impl Parser {
     }
 
     fn item_body(self: &mut Self) -> NodeList {
-        if !self.expect(TokenKind.LBrace) { return NONE }
+        if !self.expect(TokenKind.LBrace) {
+            return NONE
+        }
         let mark = self.scratch.len()
         self.item_run()
         self.expect(TokenKind.RBrace).drop()
@@ -753,15 +843,18 @@ impl Parser {
         let first = expression.ty(self)
         let second = self.ty_after(TokenKind.KwFor)
         let items = self.item_body()
-        self.finish(start, Node.Impl(
-            docs: marks.docs,
-            attributes: marks.attributes,
-            safety: safety,
-            generics: generics,
-            implemented: if second.is_some() { Some(first) } else { None },
-            ty: second else first,
-            items: items,
-        ))
+        self.finish(
+            start,
+            Node.Impl(
+                docs: marks.docs,
+                attributes: marks.attributes,
+                safety: safety,
+                generics: generics,
+                implemented: if second.is_some() { Some(first) } else { None },
+                ty: second else first,
+                items: items,
+            ),
+        )
     }
 
     /// A field of a struct or of a variant, or a `comptime if` or `comptime for` over them.
@@ -777,16 +870,21 @@ impl Parser {
         let name = expression.postfix(self)
         self.expect(TokenKind.Colon).drop()
         let ty = expression.ty(self)
-        self.finish(start, Node.FieldDecl(
-            docs: docs,
-            attributes: attributes,
-            visibility: visibility,
-            name: name,
-            ty: ty,
-        ))
+        self.finish(
+            start,
+            Node.FieldDecl(
+                docs: docs,
+                attributes: attributes,
+                visibility: visibility,
+                name: name,
+                ty: ty,
+            ),
+        )
     }
 
-    pub fn members_block(self: &mut Self) -> NodeId { self.nested(|parser| parser.members_unguarded()) }
+    pub fn members_block(self: &mut Self) -> NodeId {
+        self.nested(|parser| parser.members_unguarded())
+    }
 
     fn members_unguarded(self: &mut Self) -> NodeId {
         let start = self.pos
@@ -797,14 +895,18 @@ impl Parser {
     /// A field in the braces of a `comptime` block in a value of a struct or a variant.
     fn field_value(self: &mut Self) -> NodeId {
         let start = self.pos
-        if self.at(TokenKind.KwComptime) { return expression.comptime_block(self, Body.Fields) }
+        if self.at(TokenKind.KwComptime) {
+            return expression.comptime_block(self, Body.Fields)
+        }
         let name = expression.postfix(self)
         self.expect(TokenKind.Colon).drop()
         let value = expression.expression(self)
         self.finish(start, Node.FieldValue(name: name, value: value))
     }
 
-    pub fn fields_block(self: &mut Self) -> NodeId { self.nested(|parser| parser.fields_unguarded()) }
+    pub fn fields_block(self: &mut Self) -> NodeId {
+        self.nested(|parser| parser.fields_unguarded())
+    }
 
     fn fields_unguarded(self: &mut Self) -> NodeId {
         let start = self.pos
@@ -817,39 +919,66 @@ impl Parser {
         let start = self.pos
         let attributes = self.attributes()
         let name = self.name() else { return self.finish(start, Node.Error) }
-        let fields = if self.at(TokenKind.LBrace) { self.brace_list(|parser| parser.member()) } else { NONE }
-        self.finish(start, Node.Variant(docs: docs, attributes: attributes, name: name, fields: fields))
+        let fields = if self.at(TokenKind.LBrace) {
+            self.brace_list(|parser| parser.member())
+        } else {
+            NONE
+        }
+        self.finish(
+            start,
+            Node.Variant(docs: docs, attributes: attributes, name: name, fields: fields),
+        )
     }
 
     /// `comptime name: ty = value`, at the `comptime`.
-    pub fn comptime_let(self: &mut Self, start: usize, marks: Marks, visibility: Visibility) -> NodeId {
+    pub fn comptime_let(
+        self: &mut Self,
+        start: usize,
+        marks: Marks,
+        visibility: Visibility,
+    ) -> NodeId {
         self.skip()
         let name = self.name() else { return self.error_line(start) }
         let ty = self.ty_after(TokenKind.Colon)
         self.expect(TokenKind.Eq).drop()
         let value = expression.expression(self)
-        self.finish(start, Node.ComptimeLet(
-            docs: marks.docs,
-            attributes: marks.attributes,
-            visibility: visibility,
-            name: name,
-            ty: ty,
-            value: value,
-        ))
+        self.finish(
+            start,
+            Node.ComptimeLet(
+                docs: marks.docs,
+                attributes: marks.attributes,
+                visibility: visibility,
+                name: name,
+                ty: ty,
+                value: value,
+            ),
+        )
     }
 
     /// After the opening bracket: items between commas up to `close`, which it takes. A line
     /// end closes the list too, reported: a missing bracket does not take the lines below.
-    pub fn comma_list(self: &mut Self, close: TokenKind, item: &fn(&mut Parser) -> NodeId) -> NodeList {
+    pub fn comma_list(
+        self: &mut Self,
+        close: TokenKind,
+        item: &fn(&mut Parser) -> NodeId,
+    ) -> NodeList {
         self.comma_list_with(close, |parser| Some(item(parser)))
     }
 
     /// As `comma_list`, of items each of which may stand for no node.
-    fn comma_list_with(self: &mut Self, close: TokenKind, item: &mut fn(&mut Parser) -> Option[NodeId]) -> NodeList {
+    fn comma_list_with(
+        self: &mut Self,
+        close: TokenKind,
+        item: &mut fn(&mut Parser) -> Option[NodeId],
+    ) -> NodeList {
         let mark = self.scratch.len()
         while !self.at(close) && !self.at(TokenKind.Eof) {
-            if let node = item(self) { self.scratch.push(node) }
-            if self.eat(TokenKind.Comma) { continue }
+            if let node = item(self) {
+                self.scratch.push(node)
+            }
+            if self.eat(TokenKind.Comma) {
+                continue
+            }
             if self.ends_in_comptime(mark) {
                 self.skip_newlines()
                 continue
@@ -858,8 +987,12 @@ impl Parser {
                 self.expected(Expected.CommaOr(close: close))
                 // Not into a `{`: where the closing bracket is missing, the block after the
                 // list is read as one.
-                self.skip_until(|kind| kind == TokenKind.Comma || kind == close || kind == TokenKind.LBrace)
-                if self.eat(TokenKind.Comma) { continue }
+                self.skip_until(
+                    |kind| kind == TokenKind.Comma || kind == close || kind == TokenKind.LBrace,
+                )
+                if self.eat(TokenKind.Comma) {
+                    continue
+                }
             }
             break
         }
@@ -870,7 +1003,9 @@ impl Parser {
     /// Whether the last of the list that starts at `mark` is a `comptime` block of more of it,
     /// which needs no comma after it.
     fn ends_in_comptime(self: &Self, mark: usize) -> bool {
-        if self.scratch.len() == mark { return false }
+        if self.scratch.len() == mark {
+            return false
+        }
         let inner = match self.node(self.scratch[self.scratch.len() - 1]) {
             Node.Comptime(inner) => self.node(inner),
             _ => return false,
@@ -889,7 +1024,9 @@ impl Parser {
     /// Items between commas in braces, each on lines of its own or not. A `comptime` block
     /// among them needs no comma after it.
     pub fn brace_list(self: &mut Self, item: &fn(&mut Parser) -> NodeId) -> NodeList {
-        if !self.expect(TokenKind.LBrace) { return NONE }
+        if !self.expect(TokenKind.LBrace) {
+            return NONE
+        }
         let mark = self.scratch.len()
         while self.at_entry() {
             let before = self.pos
@@ -910,4 +1047,6 @@ impl Parser {
     }
 }
 
-fn largest(a: u16, b: u16) -> u16 { if a > b { a } else { b } }
+fn largest(a: u16, b: u16) -> u16 {
+    if a > b { a } else { b }
+}

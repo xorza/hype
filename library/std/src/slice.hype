@@ -10,7 +10,9 @@ impl[T] [T] {
     @intrinsic
     pub fn len(self: &Self) -> usize
 
-    pub fn is_empty(self: &Self) -> bool { self.len() == 0 }
+    pub fn is_empty(self: &Self) -> bool {
+        self.len() == 0
+    }
 
     /// The value at `at`, or `None` past the last.
     pub fn get(self: &Self, at: usize) -> Option[&T] {
@@ -25,9 +27,13 @@ impl[T] [T] {
     pub fn as_mut_ptr(self: &mut Self) -> *mut T
 
     /// The values in turn, each lent.
-    pub fn iter(self: &Self) -> Iter[T] { Iter(items: self, next: 0) }
+    pub fn iter(self: &Self) -> Iter[T] {
+        Iter(items: self, next: 0)
+    }
 
-    pub fn iter_mut(self: &mut Self) -> IterMut[T] { IterMut(items: self, next: 0) }
+    pub fn iter_mut(self: &mut Self) -> IterMut[T] {
+        IterMut(items: self, next: 0)
+    }
 }
 
 @lang
@@ -43,17 +49,29 @@ impl[T: Eq] [T] {
 
 @lang
 impl[T, comptime N: usize] Array[T, N] {
-    pub fn len(self: &Self) -> usize { N }
+    pub fn len(self: &Self) -> usize {
+        N
+    }
 
-    pub fn is_empty(self: &Self) -> bool { N == 0 }
+    pub fn is_empty(self: &Self) -> bool {
+        N == 0
+    }
 
-    pub fn as_slice(self: &Self) -> &[T] { self }
+    pub fn as_slice(self: &Self) -> &[T] {
+        self
+    }
 
-    pub fn as_mut_slice(self: &mut Self) -> &mut [T] { self }
+    pub fn as_mut_slice(self: &mut Self) -> &mut [T] {
+        self
+    }
 
-    pub fn iter(self: &Self) -> Iter[T] { self.as_slice().iter() }
+    pub fn iter(self: &Self) -> Iter[T] {
+        self.as_slice().iter()
+    }
 
-    pub fn iter_mut(self: &mut Self) -> IterMut[T] { self.as_mut_slice().iter_mut() }
+    pub fn iter_mut(self: &mut Self) -> IterMut[T] {
+        self.as_mut_slice().iter_mut()
+    }
 }
 
 /// The slice of the `len` values from `pointer` on, which live and are not changed as long as

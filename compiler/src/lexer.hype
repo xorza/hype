@@ -64,7 +64,7 @@ impl Lexer {
                         continue
                     }
                 },
-                Mode.Text(of: _) => {},
+                Mode.Text(of: _) => { },
                 Mode.Code | Mode.Subst(of: _, depth: _) => {
                     let passed = lexer.skip_trivia()
                     if passed.is_some() || lexer.is_at_end() {
@@ -78,7 +78,7 @@ impl Lexer {
                                 lexer.cut_subst(block, &tokens, line_end)
                                 continue
                             },
-                            _ => {},
+                            _ => { },
                         }
                     }
                     if let line_end = passed {
@@ -109,14 +109,21 @@ impl Lexer {
         let start = token.start
         let mode = match token.kind {
             TokenKind.Eof => return start,
-            TokenKind.Newline | TokenKind.StrStart | TokenKind.StrEnd | TokenKind.SubstClose => return start + 1,
+            TokenKind.Newline | TokenKind.StrStart | TokenKind.StrEnd | TokenKind.SubstClose =>
+                return start + 1,
             TokenKind.SubstOpen => return start + 2,
             TokenKind.BlockStart | TokenKind.BlockEnd => return block.quotes_end(text, start),
             TokenKind.BlockText => return block.text_end(text, start),
-            TokenKind.BlockLine => return if scan.is_at(text, start, '\r') { start + 2 } else { start + 1 },
+            TokenKind.BlockLine => return if scan.is_at(text, start, '\r') {
+                start + 2
+            } else {
+                start + 1
+            },
             TokenKind.Invalid => {
                 // A string in a substitution of a block.
-                if scan.is_at(text, start, '"') { return block.str_end(text, start) }
+                if scan.is_at(text, start, '"') {
+                    return block.str_end(text, start)
+                }
                 Mode.Code
             },
             TokenKind.StrText => Mode.Text(of: Quoted.Line(open: 0)),
@@ -128,12 +135,18 @@ impl Lexer {
         lexer.pos
     }
 
-    fn byte(self: &Self) -> Option[char] { scan.byte_at(self.text, self.pos) }
+    fn byte(self: &Self) -> Option[char] {
+        scan.byte_at(self.text, self.pos)
+    }
 
     /// Whether `wanted` stands `after` bytes past `pos`.
-    fn is_at(self: &Self, after: usize, wanted: char) -> bool { scan.is_at(self.text, self.pos + after, wanted) }
+    fn is_at(self: &Self, after: usize, wanted: char) -> bool {
+        scan.is_at(self.text, self.pos + after, wanted)
+    }
 
-    fn is_at_end(self: &Self) -> bool { self.pos == self.text.len() }
+    fn is_at_end(self: &Self) -> bool {
+        self.pos == self.text.len()
+    }
 
     /// A string and a character literal close on their line, and a bare carriage return is no
     /// part of either.
@@ -178,7 +191,7 @@ impl Lexer {
     fn is_misplaced_doc(self: &mut Self, tokens: &Tokens) -> bool {
         match self.mode {
             Mode.Text(of: _) => return false,
-            _ => {},
+            _ => { },
         }
         let kind = self.doc_kind() else { return false }
         let before = &self.text[0..self.pos]
@@ -223,11 +236,15 @@ impl Lexer {
             match self.byte() {
                 Some(' ' | '\t' | '\r') => self.pos += 1,
                 Some('\n') => {
-                    if line_end.is_none() { line_end = Some(self.pos) }
+                    if line_end.is_none() {
+                        line_end = Some(self.pos)
+                    }
                     self.pos += 1
                 },
                 Some('/') => {
-                    if !self.is_at(1, '/') || self.doc_kind().is_some() { return line_end }
+                    if !self.is_at(1, '/') || self.doc_kind().is_some() {
+                        return line_end
+                    }
                     self.pos = self.line_end(self.pos)
                 },
                 _ => return line_end,
@@ -270,7 +287,11 @@ impl Lexer {
                 self.check_block_line(within)
             },
             None => {
-                self.error(SyntaxErrorKind.UnterminatedBlock, open, block.quotes_end(self.text, open))
+                self.error(
+                    SyntaxErrorKind.UnterminatedBlock,
+                    open,
+                    block.quotes_end(self.text, open),
+                )
             },
         }
         TokenKind.BlockStart
@@ -301,7 +322,9 @@ impl Lexer {
         mut at = start
         while at < end {
             let quotes = scan.end_while(self.text, at, |byte| byte != '"')
-            if quotes >= end { break }
+            if quotes >= end {
+                break
+            }
             at = block.quotes_end(self.text, quotes)
             if at - quotes >= within.quotes {
                 self.error(SyntaxErrorKind.QuotesInBlock, quotes, at)
@@ -340,7 +363,9 @@ impl Lexer {
             match self.byte() {
                 Some('"') => break,
                 Some('$') => {
-                    if self.is_at(1, '{') { break }
+                    if self.is_at(1, '{') {
+                        break
+                    }
                     self.pos += 1
                 },
                 Some('\\') => self.escape(),
@@ -353,7 +378,7 @@ impl Lexer {
     fn escape(self: &mut Self) {
         let escape = Escape.scan(self.text, self.pos)
         match escape.value {
-            Ok(_) => {},
+            Ok(_) => { },
             Err(kind) => self.error(kind, self.pos, escape.end),
         }
         self.pos = escape.end
@@ -368,8 +393,11 @@ impl Lexer {
                     self.pos += 1
                     self.mode = Mode.Text(of: of)
                     match of {
-                        Quoted.Block(block: within) => self.pos = within.settled(self.text, self.pos),
-                        Quoted.Line(open: _) => {},
+                        Quoted.Block(block: within) => self.pos = within.settled(
+                            self.text,
+                            self.pos,
+                        ),
+                        Quoted.Line(open: _) => { },
                     }
                     return TokenKind.SubstClose
                 }
@@ -388,7 +416,7 @@ impl Lexer {
                     return TokenKind.FmtSpec
                 }
             },
-            _ => {},
+            _ => { },
         }
         self.code()
     }
@@ -418,7 +446,9 @@ impl Lexer {
         let byte = self.byte() else { panic("a token starts before the end") }
         if byte.is_ascii_digit() {
             let number = Number.scan(self.text, start)
-            if let error = number.error { self.error(error.kind, error.at.start, error.at.end) }
+            if let error = number.error {
+                self.error(error.kind, error.at.start, error.at.end)
+            }
             self.pos = number.end
             return number.kind
         }
@@ -454,7 +484,9 @@ impl Lexer {
             }
             if self.is_at(0, '\'') {
                 self.pos += 1
-                if count != 1 { self.error(SyntaxErrorKind.NotOneChar, start, self.pos) }
+                if count != 1 {
+                    self.error(SyntaxErrorKind.NotOneChar, start, self.pos)
+                }
                 break
             }
             if self.is_at(0, '\\') {
@@ -595,8 +627,14 @@ impl Mark {
     }
 }
 
-fn one(kind: TokenKind) -> Option[Mark] { Mark(kind: kind, len: 1) }
+fn one(kind: TokenKind) -> Option[Mark] {
+    Mark(kind: kind, len: 1)
+}
 
-fn two(kind: TokenKind) -> Option[Mark] { Mark(kind: kind, len: 2) }
+fn two(kind: TokenKind) -> Option[Mark] {
+    Mark(kind: kind, len: 2)
+}
 
-fn three(kind: TokenKind) -> Option[Mark] { Mark(kind: kind, len: 3) }
+fn three(kind: TokenKind) -> Option[Mark] {
+    Mark(kind: kind, len: 3)
+}

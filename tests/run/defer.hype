@@ -5,7 +5,9 @@ dependencies = (std: (path: "../library/std"))
 use std.out.Out
 use std.out.print
 
-fn say(x: i64) uses impl Out { print(x) }
+fn say(x: i64) uses impl Out {
+    print(x)
+}
 
 // Two `defer`s at each way out of a block, the last written run first, before the value
 // leaves.
@@ -28,7 +30,9 @@ fn continues() uses impl Out {
     mut turn = 0_i64
     loop {
         turn += 1
-        if turn == 3 { break }
+        if turn == 3 {
+            break
+        }
         defer say(21)
         defer say(22)
         say(20)

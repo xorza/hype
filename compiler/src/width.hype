@@ -19,7 +19,9 @@ pub struct Run { pub first: char, pub last: char, pub cells: u8 }
 /// control character has no width, as a terminal acts on it: it is not asked about.
 pub fn cells(c: char) -> usize {
     // Before the table's first run, where most text is.
-    if c < '\u{300}' { return 1 }
+    if c < '\u{300}' {
+        return 1
+    }
     let runs = RUNS
     // The first run that ends at `c` or after it is in `low..high`, or there is none.
     mut low = 0_usize
@@ -74,7 +76,9 @@ fn a_width_is_the_first_rule_that_holds() {
         (c: '\u{e01f0}', cells: 1),
         (c: '\u{10ffff}', cells: 1),
     ]
-    for (c, cells: expected) in &cases { assert_eq(cells(*c), *expected) }
+    for (c, cells: expected) in &cases {
+        assert_eq(cells(*c), *expected)
+    }
 }
 
 @test
@@ -84,6 +88,8 @@ fn the_table_is_in_order() {
     for at in 0..runs.len() {
         assert(runs[at].first <= runs[at].last)
         assert(runs[at].cells != 1)
-        if at > 0 { assert(runs[at - 1].last < runs[at].first) }
+        if at > 0 {
+            assert(runs[at - 1].last < runs[at].first)
+        }
     }
 }

@@ -6,10 +6,14 @@ use iter.Iterator
 pub struct Chars { rest: &Str }
 
 impl Chars {
-    pub fn new(text: &Str) -> Chars { Chars(rest: text) }
+    pub fn new(text: &Str) -> Chars {
+        Chars(rest: text)
+    }
 
     /// The text of those not given yet.
-    pub fn as_str(self: &Self) -> &Str { self.rest }
+    pub fn as_str(self: &Self) -> &Str {
+        self.rest
+    }
 
     /// The last of them.
     pub fn next_back(self: &mut Self) -> Option[char] {
@@ -35,7 +39,15 @@ impl Iterator for Chars {
             return None
         }
         let first = bytes[0]
-        let len = if first < 0x80 { 1_usize } else if first < 0xe0 { 2 } else if first < 0xf0 { 3 } else { 4 }
+        let len = if first < 0x80 {
+            1_usize
+        } else if first < 0xe0 {
+            2
+        } else if first < 0xf0 {
+            3
+        } else {
+            4
+        }
         self.rest = &self.rest[len..bytes.len()]
         Some(decode(&bytes[0..len]))
     }

@@ -31,7 +31,9 @@ struct Unit { }
 @derive(Eq)
 struct Bag { name: String, items: Vec[Tower], best: Box[Tower], sides: Array[i32, 2], tag: &Str }
 
-fn tower(level: u8) -> Tower { Tower(level: level, pos: Vec2(x: 1.0, y: 2.0)) }
+fn tower(level: u8) -> Tower {
+    Tower(level: level, pos: Vec2(x: 1.0, y: 2.0))
+}
 
 fn bag(heap: Heap, last: i32) -> Bag {
     Bag(
@@ -64,7 +66,9 @@ trait Validate {
             comptime if f.has(Range) {
                 comptime r = f.attr(Range)
                 let v = self.get(f)
-                if v < r.min || v > r.max { return false }
+                if v < r.min || v > r.max {
+                    return false
+                }
             }
         }
         true
@@ -75,13 +79,24 @@ trait Validate {
 @derive(Clone, Reset)
 struct Save { score: i32, tag: Tag, best: Array[Tag, 1] }
 
-struct Slots[T] { comptime for f in T.fields { f.name: Tag } count: i32 }
+struct Slots[T] {
+    comptime for f in T.fields { f.name: Tag }
+    count: i32,
+}
 impl[T] Clone for Slots[T] { }
 impl[T] Reset for Slots[T] { }
 
 struct Tag { n: i32 }
-impl Clone for Tag { fn clone(self: &Self) -> Self { Tag(n: self.n + 1) } }
-impl Reset for Tag { fn reset(self: &mut Self) { self.n = 0 } }
+impl Clone for Tag {
+    fn clone(self: &Self) -> Self {
+        Tag(n: self.n + 1)
+    }
+}
+impl Reset for Tag {
+    fn reset(self: &mut Self) {
+        self.n = 0
+    }
+}
 
 comptime MOST = 50_i32 + 50
 
@@ -94,17 +109,17 @@ struct Player {
     name: &Str,
 }
 
-struct Kept[T] {
-    comptime for f in T.fields {
-        comptime if !f.has(Skip) { @Label(len: 1, first: 2) f.name: f.type }
-    }
-}
+struct Kept[T] { comptime for f in T.fields {
+    comptime if !f.has(Skip) { @Label(len: 1, first: 2) f.name: f.type }
+} }
 
 fn fields[T]() uses impl Out {
     comptime if T.has(Label) {
         comptime label = T.attr(Label)
         print("${T.name} ${label.len} ${label.first}")
-    } else { print("${T.name} has no label") }
+    } else {
+        print("${T.name} has no label")
+    }
     comptime for f in T.fields {
         print("${f.name} ${f.has(Range)} ${f.has(Skip)} ${f.has(Unread)} ${f.has(Label)}")
     }
@@ -162,8 +177,16 @@ pub trait Clone {
         Self(comptime for f in Self.fields { f.name: self.get(f).clone() })
     }
 }
-impl Clone for i32 { fn clone(self: &Self) -> Self { *self } }
-impl[T: Clone] Clone for Array[T, 1] { fn clone(self: &Self) -> Self { [self[0].clone()] } }
+impl Clone for i32 {
+    fn clone(self: &Self) -> Self {
+        *self
+    }
+}
+impl[T: Clone] Clone for Array[T, 1] {
+    fn clone(self: &Self) -> Self {
+        [self[0].clone()]
+    }
+}
 pub trait Reset {
     // By `get` and by name.
     fn reset(self: &mut Self) {
@@ -173,5 +196,13 @@ pub trait Reset {
         }
     }
 }
-impl Reset for i32 { fn reset(self: &mut Self) { *self = 0 } }
-impl[T: Reset] Reset for Array[T, 1] { fn reset(self: &mut Self) { self[0].reset() } }
+impl Reset for i32 {
+    fn reset(self: &mut Self) {
+        *self = 0
+    }
+}
+impl[T: Reset] Reset for Array[T, 1] {
+    fn reset(self: &mut Self) {
+        self[0].reset()
+    }
+}

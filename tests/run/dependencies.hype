@@ -14,9 +14,13 @@ fn main() uses impl Out {
 //- numbers/package
 name = "corpus.numbers"
 //- numbers/math
-pub fn half(n: i64) -> i64 { n / 2 }
+pub fn half(n: i64) -> i64 {
+    n / 2
+}
 
-pub fn per(n: i64, d: i64) -> i64 { n / d }
+pub fn per(n: i64, d: i64) -> i64 {
+    n / d
+}
 //- say/package
 name = "corpus.say"
 dependencies = (std: (path: "../../library/std"))
@@ -24,4 +28,6 @@ dependencies = (std: (path: "../../library/std"))
 use std.out.Out
 use std.out.print
 
-pub fn say(x: i64) uses impl Out { print(x) }
+pub fn say(x: i64) uses impl Out {
+    print(x)
+}

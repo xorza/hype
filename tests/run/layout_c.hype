@@ -9,7 +9,9 @@ use std.mem.size_of
 use std.out.Out
 use std.out.print
 
-fn say(x: i64) uses impl Out { print(x) }
+fn say(x: i64) uses impl Out {
+    print(x)
+}
 
 @layout(c)
 struct Header { a: u8, b: i64, c: u8 }

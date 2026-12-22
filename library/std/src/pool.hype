@@ -71,7 +71,9 @@ impl[P: Pages] Pool[P] {
     }
 
     /// What it maps its pages with.
-    pub fn pages(self: &Self) -> &P { &self.pages }
+    pub fn pages(self: &Self) -> &P {
+        &self.pages
+    }
 
     /// Gives back what `alloc` gave, of the size and the alignment it was asked.
     pub unsafe fn free(self: &mut Self, pointer: *mut u8, size: usize, align: usize) {

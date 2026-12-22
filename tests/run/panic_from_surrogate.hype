@@ -5,7 +5,9 @@ dependencies = (std: (path: "../library/std"))
 use std.out.Out
 use std.out.print
 
-fn code(n: u32) -> u32 { n }
+fn code(n: u32) -> u32 {
+    n
+}
 
 fn main() uses impl Out {
     print(i64.from(u32.from(char.from(code(0xd7ff)))))

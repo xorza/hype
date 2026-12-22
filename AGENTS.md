@@ -118,6 +118,9 @@ it fast.
   start as its format does; only a machine that is one of them runs it, and in CI every lane is.
   So a change to one system's code is green on a machine of the other before that code has run
   once: CI's answer is the one that counts.
+- **The code in Hype is in the one style**, held by `the_code_of_the_repository_is_formatted`, which
+  `HYPE_BLESS=1` has write it: the library, the compiler, the examples, `tests/run/` and
+  `tests/packages/`. The other suites are not: how a case is laid out is what it tests.
 - **`gate-doctest` is a lane of its own**: `cargo test --tests` leaves doc examples out, and
   `--doc` runs nothing else.
 - **CI runs on [`xorza/rust-ci`](https://github.com/xorza/rust-ci)**, pinned by commit; its README

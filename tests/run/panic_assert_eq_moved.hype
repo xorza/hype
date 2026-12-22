@@ -13,7 +13,9 @@ use std.panic.assert_eq
 struct Point { x: i32, y: i32 }
 
 impl Show for Point {
-    fn show(self: &Self, out: &mut Writer) { out.write("(${self.x}, ${self.y})") }
+    fn show(self: &Self, out: &mut Writer) {
+        out.write("(${self.x}, ${self.y})")
+    }
 }
 
 fn main() {

@@ -12,7 +12,11 @@ use std.panic.panic
 struct Broken { by: i32 }
 
 impl Show for Broken {
-    fn show(self: &Self, out: &mut Writer) { out.write("${1 / self.by}") }
+    fn show(self: &Self, out: &mut Writer) {
+        out.write("${1 / self.by}")
+    }
 }
 
-fn main() { panic("broken: ${Broken(by: 0)}") }
+fn main() {
+    panic("broken: ${Broken(by: 0)}")
+}

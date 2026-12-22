@@ -2,9 +2,9 @@
 //! lets stand alone in a text, is the three bytes UTF-8 would have for it if it had any: so no
 //! text is lost, and who asks whether the bytes are UTF-8 is told that they are not.
 
+use iter.Iterator
 use panic.assert
 use panic.assert_eq
-use iter.Iterator
 
 /// The units of a text, in turn.
 pub struct Units {
@@ -16,10 +16,14 @@ pub struct Units {
 
 impl Units {
     /// Those of `bytes`, which are UTF-8 or of a `Utf8Writer`.
-    pub fn new(bytes: &[u8]) -> Units { Units(bytes: bytes, at: 0, second: 0) }
+    pub fn new(bytes: &[u8]) -> Units {
+        Units(bytes: bytes, at: 0, second: 0)
+    }
 
     /// Whether the unit read last is the first of a character's two.
-    pub fn is_inside_character(self: &Self) -> bool { self.second != 0 }
+    pub fn is_inside_character(self: &Self) -> bool {
+        self.second != 0
+    }
 }
 
 impl Iterator for Units {
@@ -36,8 +40,22 @@ impl Iterator for Units {
         }
         let first = u32.from(self.bytes[self.at])
         // How many bytes follow, and what the first holds of the character.
-        let more = if first < 0x80 { 0_usize } else if first < 0xe0 { 1 } else if first < 0xf0 { 2 } else { 3 }
-        mut character = if more == 0 { first } else if more == 1 { first & 0x1f } else { first & 0xf }
+        let more = if first < 0x80 {
+            0_usize
+        } else if first < 0xe0 {
+            1
+        } else if first < 0xf0 {
+            2
+        } else {
+            3
+        }
+        mut character = if more == 0 {
+            first
+        } else if more == 1 {
+            first & 0x1f
+        } else {
+            first & 0xf
+        }
         for nth in 0..more {
             character = (character << 6) | u32.from(self.bytes[self.at + nth + 1] & 0x3f)
         }
@@ -59,7 +77,9 @@ pub struct Utf8Writer {
 
 impl Utf8Writer {
     /// There is room from `next` on for three bytes a unit.
-    pub unsafe fn new(next: *mut u8) -> Utf8Writer { Utf8Writer(next: next, first: 0) }
+    pub unsafe fn new(next: *mut u8) -> Utf8Writer {
+        Utf8Writer(next: next, first: 0)
+    }
 
     pub fn put(self: &mut Self, unit: u16) {
         let is_second = unit & 0xfc00 == 0xdc00

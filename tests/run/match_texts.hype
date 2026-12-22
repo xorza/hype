@@ -27,26 +27,39 @@ fn inside(word: &Word) -> i32 {
     match word {
         Word.Written(text: "a", count: 1) => 1,
         Word.Written(text: "a", count) => *count,
-        Word.Written(text, count: _) => match text { "b" => 20, other => i32.wrapping_from(other.len()) },
+        Word.Written(text, count: _) => match text {
+            "b" => 20,
+            other => i32.wrapping_from(other.len()),
+        },
         Word.Nothing => 0,
     }
 }
 
 // Through every reference.
-fn behind(word: & &Str) -> i32 { match word { "in" => 1, _ => 0 } }
+fn behind(word: &&Str) -> i32 {
+    match word {
+        "in" => 1,
+        _ => 0,
+    }
+}
 
 comptime AT_COMPILE = kind("into")
 
 fn main() uses impl Out {
     let words = ["if", "in", "int", "into", "", "żó\n", "i", "intoo", "IF"]
-    for word in &words { print(kind(*word)) }
-    let literal = match "in" { "in" => 1_i32, _ => 0 }
+    for word in &words {
+        print(kind(*word))
+    }
+    let literal = match "in" {
+        "in" => 1_i32,
+        _ => 0,
+    }
     assert_eq(literal, 1)
     // A part of a longer text is compared as it is, not by where it stands.
     let line = "let into = 1"
     assert_eq(kind(&line[4..8]), 3)
     assert_eq(kind(&line[4..6]), 2)
-    assert_eq(behind(& &line[4..6]), 1)
+    assert_eq(behind(&&line[4..6]), 1)
     assert_eq(AT_COMPILE, 3)
     assert_eq(inside(&Word.Written(text: "a", count: 1)), 1)
     assert_eq(inside(&Word.Written(text: "a", count: 7)), 7)

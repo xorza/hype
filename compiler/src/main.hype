@@ -34,18 +34,24 @@ impl Show for MainError {
 }
 
 impl From[ArgsError] for MainError {
-    fn from(cause: ArgsError) -> MainError { MainError.Args(cause: cause.move()) }
+    fn from(cause: ArgsError) -> MainError {
+        MainError.Args(cause: cause.move())
+    }
 }
 
 impl From[IoError] for MainError {
-    fn from(cause: IoError) -> MainError { MainError.Io(cause: cause.move()) }
+    fn from(cause: IoError) -> MainError {
+        MainError.Io(cause: cause.move())
+    }
 }
 
 fn main(heap: Heap) -> Result[(), MainError] uses impl Env, impl Fs, impl Out {
     let args = Env.args()?
     let is_manifest = args.len() > 1 && args[1] == "--manifest"
     let first = if is_manifest { 2_usize } else { 1 }
-    if args.len() <= first { fail MainError.Usage }
+    if args.len() <= first {
+        fail MainError.Usage
+    }
     for path in &args[first..args.len()] {
         let text = read(heap, *path)?
         mut out = String.new(heap)
@@ -65,8 +71,12 @@ fn describe(heap: Heap, path: &Str, text: &Str, is_manifest: bool, out: &mut Str
     let ast = if is_manifest { Ast.parse_manifest(heap, text) } else { Ast.parse(heap, text) }
     let errors = in_order(heap, ast.errors())
     let source = SourceFile.new(heap, path, text)
-    for error in &errors { diagnostic.render(&source, error, out) }
-    if !errors.is_empty() { out.append("\n") }
+    for error in &errors {
+        diagnostic.render(&source, error, out)
+    }
+    if !errors.is_empty() {
+        out.append("\n")
+    }
     ast.dump(text, out)
 }
 

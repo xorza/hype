@@ -25,11 +25,15 @@ impl[T, A: Alloc] Box[T, A] {
 }
 
 impl[@unsized T: Eq, A: Alloc] Eq for Box[T, A] {
-    fn eq(self: &Self, other: &Self) -> bool { (**self).eq(&**other) }
+    fn eq(self: &Self, other: &Self) -> bool {
+        (**self).eq(&**other)
+    }
 }
 
 impl[@unsized T: Show, A: Alloc] Show for Box[T, A] {
-    fn show(self: &Self, out: &mut Writer) { (**self).show(out) }
+    fn show(self: &Self, out: &mut Writer) {
+        (**self).show(out)
+    }
 }
 
 impl[@unsized T, A: Alloc] Destroy for Box[T, A] {
@@ -44,7 +48,11 @@ impl[@unsized T, A: Alloc] Destroy for Box[T, A] {
 }
 
 @lang(box_get)
-fn box_get[@unsized T, A](of: &Box[T, A]) -> &T { unsafe { &*of.pointer } }
+fn box_get[@unsized T, A](of: &Box[T, A]) -> &T {
+    unsafe { &*of.pointer }
+}
 
 @lang(box_get_mut)
-fn box_get_mut[@unsized T, A](of: &mut Box[T, A]) -> &mut T { unsafe { &mut *of.pointer } }
+fn box_get_mut[@unsized T, A](of: &mut Box[T, A]) -> &mut T {
+    unsafe { &mut *of.pointer }
+}

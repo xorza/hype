@@ -3,34 +3,32 @@ name = "corpus.derived_types"
 unsafe = true
 dependencies = (std: (path: "../library/std"))
 //- main
+use std.alloc.Heap
+use std.ops.Destroy
 use std.out.Out
 use std.out.print
-use std.vec.Vec
-use std.ops.Destroy
 use std.platform.system
 use std.text_buffer.show_buffered
-use std.alloc.Heap
+use std.vec.Vec
 
 struct Vec2 { x: f32, y: f32 }
 struct Player { hp: i32, pos: Vec2, name: &Str }
 
-struct Columns[T] {
-    comptime for f in T.fields {
-        f.name: Vec[f.type],
-    }
-}
+struct Columns[T] { comptime for f in T.fields { f.name: Vec[f.type] } }
 
-struct Networked[T] {
-    net_id: u32,
-    dirty: bool,
-    comptime for f in T.fields { f.name: f.type, }
-}
+struct Networked[T] { net_id: u32, dirty: bool, comptime for f in T.fields { f.name: f.type } }
 
 struct Numbers[T] {
     comptime for f in T.fields {
-        comptime if f.type.is_number { f.name: f.type } else if f.name == "name" { f.name: bool } else { comptime for g in f.type.fields { g.name: &f.type } }
+        comptime if f.type.is_number {
+            f.name: f.type,
+        } else if f.name == "name" {
+            f.name: bool,
+        } else {
+            comptime for g in f.type.fields { g.name: &f.type }
+        }
     }
-    count: u8
+    count: u8,
 }
 
 impl[T] Columns[T] {
@@ -43,7 +41,9 @@ impl[T] Columns[T] {
         }
     }
     fn len(self: &Self) -> usize {
-        comptime for f in Self.fields { return self.get(f).len() }
+        comptime for f in Self.fields {
+            return self.get(f).len()
+        }
         0
     }
 }
@@ -54,14 +54,14 @@ impl[T] Networked[T] {
             net_id: net_id,
             comptime for f in T.fields {
                 comptime if f.type.is_number {
-                    f.name: value.get(f) + 1
+                    f.name: value.get(f) + 1,
                 } else if f.name == "name" {
-                    f.name: "none"
+                    f.name: "none",
                 } else {
-                    f.name: value.get(f).move()
+                    f.name: value.get(f).move(),
                 }
             }
-            dirty: true
+            dirty: true,
         )
     }
 }
@@ -70,7 +70,9 @@ enum Shape { Dot, Box { w: f32, h: f32 } }
 
 // `Self` in a default is the type of the impl.
 trait Zero {
-    fn zero() -> Self { Self(comptime for f in Self.fields { f.name: 0.0 }) }
+    fn zero() -> Self {
+        Self(comptime for f in Self.fields { f.name: 0.0 })
+    }
 }
 impl Zero for Vec2 { }
 
@@ -106,6 +108,9 @@ fn main(heap: Heap) uses impl Out {
     let made = Networked.new(5, Player(hp: 3, pos: Vec2(x: 1.0, y: 2.0), name: "ann"))
     print("${made.net_id} ${made.dirty} ${made.hp} ${made.pos.y} ${made.name}")
     let shape = Shape.Box(w: 1.5, comptime if 1_i32 > 2 { h: 0.0 } else { h: 2.5 })
-    match shape { Shape.Box(w, h) => print("${w} ${h}"), Shape.Dot => {} }
+    match shape {
+        Shape.Box(w, h) => print("${w} ${h}"),
+        Shape.Dot => { },
+    }
     print(Vec2.zero().y)
 }

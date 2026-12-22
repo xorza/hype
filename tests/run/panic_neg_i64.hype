@@ -5,8 +5,12 @@ dependencies = (std: (path: "../library/std"))
 use std.out.Out
 use std.out.print
 
-fn sub(a: i64, b: i64) -> i64 { a - b }
-fn neg(a: i64) -> i64 { -a }
+fn sub(a: i64, b: i64) -> i64 {
+    a - b
+}
+fn neg(a: i64) -> i64 {
+    -a
+}
 
 fn main() uses impl Out {
     print(1_i64)

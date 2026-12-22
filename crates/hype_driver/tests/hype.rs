@@ -825,7 +825,7 @@ fn the_tour_runs() {
             // 30, a square found, and the eight steps from 6 to 1.
             stdout: String::from("0\n1\n1\n2\n3\n5\n8\n13\n21\n34\n55\n12\n30\n5\n1\n8\n"),
             // From 27 the ninth step is 47 * 3, past 127.
-            stderr: String::from("src/main.hype:26:45: panic: integer overflow\n"),
+            stderr: String::from("src/main.hype:29:17: panic: integer overflow\n"),
         }
     );
 }

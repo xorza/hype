@@ -75,16 +75,24 @@ impl Ast {
 
     pub fn push_list(self: &mut Self, nodes: &[NodeId]) -> NodeList {
         let start = self.list_nodes.len()
-        for node in nodes { self.list_nodes.push(*node) }
+        for node in nodes {
+            self.list_nodes.push(*node)
+        }
         NodeList.new(start, nodes.len())
     }
 
-    pub fn push_error(self: &mut Self, error: SyntaxError) { self.errors.push(error) }
+    pub fn push_error(self: &mut Self, error: SyntaxError) {
+        self.errors.push(error)
+    }
 
-    pub fn tokens(self: &Self) -> &Tokens { &self.tokens }
+    pub fn tokens(self: &Self) -> &Tokens {
+        &self.tokens
+    }
 
     /// A `File` or a `Manifest`.
-    pub fn root(self: &Self) -> NodeId { NodeId.new(self.kinds.len() - 1) }
+    pub fn root(self: &Self) -> NodeId {
+        NodeId.new(self.kinds.len() - 1)
+    }
 
     pub fn node(self: &Self, id: NodeId) -> Node {
         let at = id.index()
@@ -97,12 +105,18 @@ impl Ast {
         &self.list_nodes.as_slice()[list.start()..list.end()]
     }
 
-    pub fn first_token(self: &Self, id: NodeId) -> TokenId { self.first_tokens[id.index()] }
+    pub fn first_token(self: &Self, id: NodeId) -> TokenId {
+        self.first_tokens[id.index()]
+    }
 
-    pub fn last_token(self: &Self, id: NodeId) -> TokenId { self.last_tokens[id.index()] }
+    pub fn last_token(self: &Self, id: NodeId) -> TokenId {
+        self.last_tokens[id.index()]
+    }
 
     /// What is wrong with the text, the lexer's findings among them, in no order.
-    pub fn errors(self: &Self) -> &[SyntaxError] { self.errors.as_slice() }
+    pub fn errors(self: &Self) -> &[SyntaxError] {
+        self.errors.as_slice()
+    }
 
     /// Appends the tree as indented text, a node a line: its kind, its tokens and tags beside it,
     /// its children below. `text` is the text this tree was parsed from.
@@ -120,9 +134,11 @@ impl Ast {
         node.fields(|name, shown| {
             has_field = true
             match shown {
-                Shown.Token(id: Some(token)) => out.append(" ${name}=${token_text(&self.tokens, text, token)}"),
+                Shown.Token(id: Some(token)) => out.append(
+                    " ${name}=${token_text(&self.tokens, text, token)}",
+                ),
                 Shown.Tag(name: tag) => out.append(" ${name}=${tag}"),
-                Shown.Token(id: None) | Shown.Node(id: _) | Shown.List(list: _) => {},
+                Shown.Token(id: None) | Shown.Node(id: _) | Shown.List(list: _) => { },
             }
         })
         let first = self.first_token(id)
@@ -151,11 +167,13 @@ impl Ast {
                     }
                 }
             },
-            Shown.Token(id: _) | Shown.Tag(name: _) | Shown.Node(id: None) => {},
+            Shown.Token(id: _) | Shown.Tag(name: _) | Shown.Node(id: None) => { },
         })
     }
 }
 
 fn push_indent(indent: usize, out: &mut String) {
-    for _ in 0..indent { out.append("  ") }
+    for _ in 0..indent {
+        out.append("  ")
+    }
 }

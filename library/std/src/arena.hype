@@ -52,7 +52,7 @@ impl[A: Alloc] Alloc for Arena[A] {
                 }
                 size_next = run.size * 2
             },
-            None => {},
+            None => { },
         }
         // A run of its own size and alignment where the block asks for more.
         let run_align = if align > align_of[Run]() { align } else { align_of[Run]() }

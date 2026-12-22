@@ -185,7 +185,9 @@ impl TokenKind {
     /// Whether this is a name or a keyword: what a manifest's key may be.
     pub fn is_word(self: Self) -> bool {
         self == TokenKind.Ident || match self {
-            comptime for v in Self.variants { v(_) => v.name.starts_with("Kw") }
+            comptime for v in Self.variants {
+                v(_) => v.name.starts_with("Kw"),
+            }
         }
     }
 
@@ -299,7 +301,8 @@ impl TokenKind {
             TokenKind.Ident | TokenKind.Underscore | TokenKind.Int | TokenKind.Float => true,
             TokenKind.Char | TokenKind.StrEnd | TokenKind.BlockEnd | TokenKind.KwTrue => true,
             TokenKind.KwFalse | TokenKind.RParen | TokenKind.RBracket | TokenKind.RBrace => true,
-            TokenKind.Question | TokenKind.KwBreak | TokenKind.KwContinue | TokenKind.KwReturn => true,
+            TokenKind.Question | TokenKind.KwBreak | TokenKind.KwContinue | TokenKind.KwReturn =>
+                true,
             _ => false,
         }
     }
@@ -316,9 +319,13 @@ pub struct Token { pub kind: TokenKind, pub start: usize }
 pub struct TokenId { index: u32 }
 
 impl TokenId {
-    pub fn new(index: usize) -> TokenId { TokenId(index: u32.from(index)) }
+    pub fn new(index: usize) -> TokenId {
+        TokenId(index: u32.from(index))
+    }
 
-    pub fn index(self: Self) -> usize { usize.from(self.index) }
+    pub fn index(self: Self) -> usize {
+        usize.from(self.index)
+    }
 }
 
 @test

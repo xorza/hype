@@ -15,26 +15,42 @@ use std.ops.Rem
 use std.out.Out
 use std.out.print
 
-fn show(x: i64) uses impl Out { print(x) }
+fn show(x: i64) uses impl Out {
+    print(x)
+}
 
-fn code(x: bool) -> i64 { if x { 1 } else { 0 } }
+fn code(x: bool) -> i64 {
+    if x { 1 } else { 0 }
+}
 
-fn largest[T: Ord + Copy](a: T, b: T) -> T { if a < b { b } else { a } }
+fn largest[T: Ord + Copy](a: T, b: T) -> T {
+    if a < b { b } else { a }
+}
 
-fn sum[T: Add[T] + Copy](a: T, b: T) -> T.Output { a + b }
+fn sum[T: Add[T] + Copy](a: T, b: T) -> T.Output {
+    a + b
+}
 
 fn grow[T: AddAssign[T] + Copy](mut a: T, b: T) -> T {
     a += b
     a
 }
 
-fn left[T: Rem[T] + Copy](a: T, b: T) -> T.Output { a % b }
+fn left[T: Rem[T] + Copy](a: T, b: T) -> T.Output {
+    a % b
+}
 
-fn against[T: Neg + Copy](a: T) -> T.Output { -a }
+fn against[T: Neg + Copy](a: T) -> T.Output {
+    -a
+}
 
-fn same[T: Eq](a: &T, b: &T) -> bool { *a == *b }
+fn same[T: Eq](a: &T, b: &T) -> bool {
+    *a == *b
+}
 
-fn differ[T: Eq](a: &T, b: &T) -> bool { *a != *b }
+fn differ[T: Eq](a: &T, b: &T) -> bool {
+    *a != *b
+}
 
 fn place[T: Ord](a: &T, b: &T) -> i64 {
     match a.cmp(b) {
@@ -44,7 +60,9 @@ fn place[T: Ord](a: &T, b: &T) -> i64 {
     }
 }
 
-fn bump(total: &mut dyn AddAssign[i64]) { total.add_assign(5) }
+fn bump(total: &mut dyn AddAssign[i64]) {
+    total.add_assign(5)
+}
 
 fn main() uses impl Out {
     show(largest(3_i64, 8))

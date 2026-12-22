@@ -4,9 +4,9 @@
 
 use big.Big
 use fmt.Writer
+use marker.Copy
 use panic.assert
 use panic.assert_eq
-use marker.Copy
 
 /// A float taken apart: `mantissa * 2^exponent`, or no number.
 pub struct Parts {
@@ -68,13 +68,15 @@ fn parts(bits: u64, fraction_bits: u64, exponent_bits: u64) -> Parts {
 }
 
 comptime ZERO_WORDS = [
-    0_u32, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0,
-    0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0,
+    0_u32, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0,
+    0, 0, 0, 0, 0, 0, 0, 0, 0,
 ]
 
 /// A whole number of the 1280 bits every product here is below: the largest float is below
 /// `2^1024`, and the smallest is `2^-1074`, each times a digit and a mantissa at most.
-fn wide(value: u64) -> Big[40] { Big.new(ZERO_WORDS, value) }
+fn wide(value: u64) -> Big[40] {
+    Big.new(ZERO_WORDS, value)
+}
 
 /// The digits of a number, `0.d1d2d3 * 10^point`.
 struct Digits { bytes: Array[u8, 20], len: usize, point: i64 }
@@ -130,7 +132,9 @@ impl Digits {
                 value.multiply(2)
                 let half = value.compare(&unit)
                 let is_nearer_up = half > 0 || half == 0 && digit & 1 == 1
-                if is_high && (!is_low || is_nearer_up) { digits.round_up() }
+                if is_high && (!is_low || is_nearer_up) {
+                    digits.round_up()
+                }
                 return digits
             }
             value.multiply(10)
@@ -197,9 +201,15 @@ pub fn show_shortest(of: Parts, width: usize, out: &mut Writer) {
         let magnitude = if exponent < 0 { -exponent } else { exponent }
         // `e`, a `-`, and the exponent's digits.
         mut len = digits.len + 2 + if exponent < 0 { 1_usize } else { 0 }
-        if digits.len > 1 { len += 1 }
-        if magnitude >= 10 { len += 1 }
-        if magnitude >= 100 { len += 1 }
+        if digits.len > 1 {
+            len += 1
+        }
+        if magnitude >= 10 {
+            len += 1
+        }
+        if magnitude >= 100 {
+            len += 1
+        }
         of.show_sign(width, len, out)
         put_ascii(&digits.bytes[0..1], out)
         if digits.len > 1 {
@@ -240,7 +250,7 @@ pub fn show_fixed(of: Parts, precision: usize, width: usize, out: &mut Writer) {
     let rounding = split.rounding(precision)
     match rounding {
         Rounding.Whole => split.whole.add(&wide(1)),
-        Rounding.Down | Rounding.Digit(at: _) => {},
+        Rounding.Down | Rounding.Digit(at: _) => { },
     }
 
     // Nine digits each, the lowest first.
@@ -249,7 +259,9 @@ pub fn show_fixed(of: Parts, precision: usize, width: usize, out: &mut Writer) {
     loop {
         groups[group_count] = split.whole.divide(1_000_000_000)
         group_count += 1
-        if split.whole.is_zero() { break }
+        if split.whole.is_zero() {
+            break
+        }
     }
     let highest = groups[group_count - 1]
     let highest_len = count_digits(highest)
@@ -262,7 +274,9 @@ pub fn show_fixed(of: Parts, precision: usize, width: usize, out: &mut Writer) {
         put_group(groups[at], 9, out)
     }
 
-    if precision > 0 { out.put(".") }
+    if precision > 0 {
+        out.put(".")
+    }
     for nth in 0..precision {
         let digit = split.next_digit()
         let shown = match rounding {
@@ -318,9 +332,13 @@ impl Split {
         mut is_odd = self.whole.is_odd()
         for nth in 0..precision {
             // No digit after it is but zero.
-            if left.rest.is_zero() { return Rounding.Down }
+            if left.rest.is_zero() {
+                return Rounding.Down
+            }
             let digit = left.next_digit()
-            if digit != 9 { raised = Some(nth) }
+            if digit != 9 {
+                raised = Some(nth)
+            }
             is_odd = digit & 1 == 1
         }
         left.rest.multiply(2)
@@ -360,7 +378,9 @@ impl Parts {
     /// Writes what stands before a number's `len` characters.
     fn show_sign(self: &Self, width: usize, len: usize, out: &mut Writer) {
         out.pad(width, if self.is_negative { len + 1 } else { len })
-        if self.is_negative { out.put("-") }
+        if self.is_negative {
+            out.put("-")
+        }
     }
 }
 

@@ -1,9 +1,9 @@
 //! The built-in number types, by their names.
 
-use std.number.Parse
+use std.cmp.Eq
 use std.fmt.Show
 use std.marker.Copy
-use std.cmp.Eq
+use std.number.Parse
 use std.panic.assert
 
 /// The kind of a built-in number type, as a literal's suffix spells the type.
@@ -22,7 +22,7 @@ impl NumberType {
         match name {
             "isize" | "usize" => return Some(NumberType.Int),
             "f32" | "f64" => return Some(NumberType.Float),
-            _ => {},
+            _ => { },
         }
         let digits = name.strip_prefix('i') else name.strip_prefix('u')?
         // `parse` alone would take `+7` and `07`.
@@ -48,7 +48,22 @@ fn every_number_type_has_one_name() {
     }
     // Past either end of the widths, a second spelling of one, and no width.
     let others = [
-        "i0", "u0", "i65", "u128", "u300", "i08", "u+8", "i", "u", "", "f16", "f", "i3x", "I32", "é", "int",
+        "i0",
+        "u0",
+        "i65",
+        "u128",
+        "u300",
+        "i08",
+        "u+8",
+        "i",
+        "u",
+        "",
+        "f16",
+        "f",
+        "i3x",
+        "I32",
+        "é",
+        "int",
     ]
     for name in &others {
         assert(NumberType.from_name(*name).is_none())

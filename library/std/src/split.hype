@@ -41,7 +41,9 @@ impl[P: Pattern] Iterator for Split[P] {
 pub struct Words { rest: &Str }
 
 impl Words {
-    pub fn new(text: &Str) -> Words { Words(rest: text.trim_start()) }
+    pub fn new(text: &Str) -> Words {
+        Words(rest: text.trim_start())
+    }
 }
 
 impl Iterator for Words {
@@ -62,7 +64,9 @@ impl Iterator for Words {
 pub struct Lines { rest: &Str }
 
 impl Lines {
-    pub fn new(text: &Str) -> Lines { Lines(rest: text) }
+    pub fn new(text: &Str) -> Lines {
+        Lines(rest: text)
+    }
 }
 
 impl Iterator for Lines {

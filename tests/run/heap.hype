@@ -12,7 +12,9 @@ use std.out.print
 use std.pool.Pages
 use std.pool.Pool
 
-fn say(x: i64) uses impl Out { print(x) }
+fn say(x: i64) uses impl Out {
+    print(x)
+}
 
 // Pages of an allocator, the bytes of them mapped counted.
 struct Counted[A] { alloc: A, mapped: usize }

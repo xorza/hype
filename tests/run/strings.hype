@@ -11,10 +11,22 @@ fn pick(first: bool, a: &Str, b: &Str) -> &Str {
     if first { a } else { b }
 }
 
-fn name_of(named: &Named) -> &Str { named.name }
+fn name_of(named: &Named) -> &Str {
+    named.name
+}
 
 // Seven integers leave one register: the text goes to the stack, and so does the last.
-fn late(a: i64, b: i64, c: i64, d: i64, e: i64, f: i64, g: i64, s: &Str, h: i64) -> &Str uses impl Out {
+fn late(
+    a: i64,
+    b: i64,
+    c: i64,
+    d: i64,
+    e: i64,
+    f: i64,
+    g: i64,
+    s: &Str,
+    h: i64,
+) -> &Str uses impl Out {
     print(a + b + c + d + e + f + g + h)
     s
 }

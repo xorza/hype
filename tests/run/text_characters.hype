@@ -59,9 +59,15 @@ fn classes() uses impl Out {
     mut spaces = 0_u32
     for number in 0..0x3100_u32 {
         let c = char.from(number)
-        if c.is_ascii_digit() { digits += 1 }
-        if c.is_ascii_letter() { letters += 1 }
-        if c.is_ascii_whitespace() { ascii_spaces += 1 }
+        if c.is_ascii_digit() {
+            digits += 1
+        }
+        if c.is_ascii_letter() {
+            letters += 1
+        }
+        if c.is_ascii_whitespace() {
+            ascii_spaces += 1
+        }
         if c.is_whitespace() {
             spaces += 1
             print(number)

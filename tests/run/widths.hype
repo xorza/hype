@@ -10,41 +10,111 @@ fn expect(ok: bool, id: i64) uses impl Out {
     if ok { print(id) } else { print(-id) }
 }
 
-fn add_u1(a: u1, b: u1) -> u1 { a + b }
-fn add_i1(a: i1, b: i1) -> i1 { a + b }
-fn add_u7(a: u7, b: u7) -> u7 { a + b }
-fn sub_u7(a: u7, b: u7) -> u7 { a - b }
-fn mul_u7(a: u7, b: u7) -> u7 { a * b }
-fn add_i7(a: i7, b: i7) -> i7 { a + b }
-fn sub_i7(a: i7, b: i7) -> i7 { a - b }
-fn add_i8(a: i8, b: i8) -> i8 { a + b }
-fn sub_i8(a: i8, b: i8) -> i8 { a - b }
-fn mul_i8(a: i8, b: i8) -> i8 { a * b }
-fn div_i8(a: i8, b: i8) -> i8 { a / b }
-fn rem_i8(a: i8, b: i8) -> i8 { a % b }
-fn neg_i8(a: i8) -> i8 { -a }
-fn mul_u8(a: u8, b: u8) -> u8 { a * b }
-fn mul_i9(a: i9, b: i9) -> i9 { a * b }
-fn mul_u16(a: u16, b: u16) -> u16 { a * b }
-fn sub_u32(a: u32, b: u32) -> u32 { a - b }
-fn mul_u32(a: u32, b: u32) -> u32 { a * b }
-fn mul_i32(a: i32, b: i32) -> i32 { a * b }
-fn add_i33(a: i33, b: i33) -> i33 { a + b }
-fn mul_i33(a: i33, b: i33) -> i33 { a * b }
-fn mul_u33(a: u33, b: u33) -> u33 { a * b }
-fn add_u63(a: u63, b: u63) -> u63 { a + b }
-fn mul_u63(a: u63, b: u63) -> u63 { a * b }
-fn add_i64(a: i64, b: i64) -> i64 { a + b }
-fn sub_i64(a: i64, b: i64) -> i64 { a - b }
-fn mul_i64(a: i64, b: i64) -> i64 { a * b }
-fn div_i64(a: i64, b: i64) -> i64 { a / b }
-fn rem_i64(a: i64, b: i64) -> i64 { a % b }
-fn neg_i64(a: i64) -> i64 { -a }
-fn add_u64(a: u64, b: u64) -> u64 { a + b }
-fn sub_u64(a: u64, b: u64) -> u64 { a - b }
-fn mul_u64(a: u64, b: u64) -> u64 { a * b }
-fn div_u64(a: u64, b: u64) -> u64 { a / b }
-fn rem_u64(a: u64, b: u64) -> u64 { a % b }
+fn add_u1(a: u1, b: u1) -> u1 {
+    a + b
+}
+fn add_i1(a: i1, b: i1) -> i1 {
+    a + b
+}
+fn add_u7(a: u7, b: u7) -> u7 {
+    a + b
+}
+fn sub_u7(a: u7, b: u7) -> u7 {
+    a - b
+}
+fn mul_u7(a: u7, b: u7) -> u7 {
+    a * b
+}
+fn add_i7(a: i7, b: i7) -> i7 {
+    a + b
+}
+fn sub_i7(a: i7, b: i7) -> i7 {
+    a - b
+}
+fn add_i8(a: i8, b: i8) -> i8 {
+    a + b
+}
+fn sub_i8(a: i8, b: i8) -> i8 {
+    a - b
+}
+fn mul_i8(a: i8, b: i8) -> i8 {
+    a * b
+}
+fn div_i8(a: i8, b: i8) -> i8 {
+    a / b
+}
+fn rem_i8(a: i8, b: i8) -> i8 {
+    a % b
+}
+fn neg_i8(a: i8) -> i8 {
+    -a
+}
+fn mul_u8(a: u8, b: u8) -> u8 {
+    a * b
+}
+fn mul_i9(a: i9, b: i9) -> i9 {
+    a * b
+}
+fn mul_u16(a: u16, b: u16) -> u16 {
+    a * b
+}
+fn sub_u32(a: u32, b: u32) -> u32 {
+    a - b
+}
+fn mul_u32(a: u32, b: u32) -> u32 {
+    a * b
+}
+fn mul_i32(a: i32, b: i32) -> i32 {
+    a * b
+}
+fn add_i33(a: i33, b: i33) -> i33 {
+    a + b
+}
+fn mul_i33(a: i33, b: i33) -> i33 {
+    a * b
+}
+fn mul_u33(a: u33, b: u33) -> u33 {
+    a * b
+}
+fn add_u63(a: u63, b: u63) -> u63 {
+    a + b
+}
+fn mul_u63(a: u63, b: u63) -> u63 {
+    a * b
+}
+fn add_i64(a: i64, b: i64) -> i64 {
+    a + b
+}
+fn sub_i64(a: i64, b: i64) -> i64 {
+    a - b
+}
+fn mul_i64(a: i64, b: i64) -> i64 {
+    a * b
+}
+fn div_i64(a: i64, b: i64) -> i64 {
+    a / b
+}
+fn rem_i64(a: i64, b: i64) -> i64 {
+    a % b
+}
+fn neg_i64(a: i64) -> i64 {
+    -a
+}
+fn add_u64(a: u64, b: u64) -> u64 {
+    a + b
+}
+fn sub_u64(a: u64, b: u64) -> u64 {
+    a - b
+}
+fn mul_u64(a: u64, b: u64) -> u64 {
+    a * b
+}
+fn div_u64(a: u64, b: u64) -> u64 {
+    a / b
+}
+fn rem_u64(a: u64, b: u64) -> u64 {
+    a % b
+}
 
 fn sums() uses impl Out {
     // Each result is the last or the first value its type has.
@@ -104,19 +174,45 @@ fn quotients() uses impl Out {
     expect(div_i64(-9223372036854775807, -1) == 9223372036854775807, 53)
 }
 
-fn shl_u7(a: u7, b: u7) -> u7 { a << b }
-fn shr_u7(a: u7, b: u7) -> u7 { a >> b }
-fn shl_i8(a: i8, b: i8) -> i8 { a << b }
-fn shr_i8(a: i8, b: i8) -> i8 { a >> b }
-fn shl_i33(a: i33, b: i33) -> i33 { a << b }
-fn shl_u64(a: u64, b: u64) -> u64 { a << b }
-fn shr_u64(a: u64, b: u64) -> u64 { a >> b }
-fn shl_i64(a: i64, b: i64) -> i64 { a << b }
-fn shr_i64(a: i64, b: i64) -> i64 { a >> b }
-fn not_u7(a: u7) -> u7 { !a }
-fn not_i8(a: i8) -> i8 { !a }
-fn not_u64(a: u64) -> u64 { !a }
-fn bits_u8(a: u8, b: u8) -> u8 { (a & b) | (a ^ b) }
+fn shl_u7(a: u7, b: u7) -> u7 {
+    a << b
+}
+fn shr_u7(a: u7, b: u7) -> u7 {
+    a >> b
+}
+fn shl_i8(a: i8, b: i8) -> i8 {
+    a << b
+}
+fn shr_i8(a: i8, b: i8) -> i8 {
+    a >> b
+}
+fn shl_i33(a: i33, b: i33) -> i33 {
+    a << b
+}
+fn shl_u64(a: u64, b: u64) -> u64 {
+    a << b
+}
+fn shr_u64(a: u64, b: u64) -> u64 {
+    a >> b
+}
+fn shl_i64(a: i64, b: i64) -> i64 {
+    a << b
+}
+fn shr_i64(a: i64, b: i64) -> i64 {
+    a >> b
+}
+fn not_u7(a: u7) -> u7 {
+    !a
+}
+fn not_i8(a: i8) -> i8 {
+    !a
+}
+fn not_u64(a: u64) -> u64 {
+    !a
+}
+fn bits_u8(a: u8, b: u8) -> u8 {
+    (a & b) | (a ^ b)
+}
 
 fn shifts() uses impl Out {
     // The bits shifted out of a type are dropped, and a signed one keeps its sign.
@@ -141,13 +237,27 @@ fn shifts() uses impl Out {
     expect(bits_u8(204, 170) == 238, 78)
 }
 
-fn below_u8(a: u8, b: u8) -> bool { a < b }
-fn below_i8(a: i8, b: i8) -> bool { a < b }
-fn below_u64(a: u64, b: u64) -> bool { a < b }
-fn below_i64(a: i64, b: i64) -> bool { a < b }
-fn at_most_u64(a: u64, b: u64) -> bool { a <= b }
-fn above_u64(a: u64, b: u64) -> bool { a > b }
-fn at_least_i64(a: i64, b: i64) -> bool { a >= b }
+fn below_u8(a: u8, b: u8) -> bool {
+    a < b
+}
+fn below_i8(a: i8, b: i8) -> bool {
+    a < b
+}
+fn below_u64(a: u64, b: u64) -> bool {
+    a < b
+}
+fn below_i64(a: i64, b: i64) -> bool {
+    a < b
+}
+fn at_most_u64(a: u64, b: u64) -> bool {
+    a <= b
+}
+fn above_u64(a: u64, b: u64) -> bool {
+    a > b
+}
+fn at_least_i64(a: i64, b: i64) -> bool {
+    a >= b
+}
 
 fn orders() uses impl Out {
     // A number past the middle of an unsigned type is large, and of a signed one negative.

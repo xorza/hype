@@ -5,11 +5,17 @@ dependencies = (std: (path: "../library/std"))
 use std.out.Out
 use std.out.print
 
-fn say(x: i64) uses impl Out { print(x) }
+fn say(x: i64) uses impl Out {
+    print(x)
+}
 
-fn say_char(c: char) uses impl Out { say(i64.from(u32.from(c))) }
+fn say_char(c: char) uses impl Out {
+    say(i64.from(u32.from(c)))
+}
 
-fn say_bool(x: bool) uses impl Out { say(if x { 1 } else { 0 }) }
+fn say_bool(x: bool) uses impl Out {
+    say(if x { 1 } else { 0 })
+}
 
 // The number of a character checked, or -1 where there is none.
 fn say_checked(c: Option[char]) uses impl Out {
@@ -19,9 +25,13 @@ fn say_checked(c: Option[char]) uses impl Out {
     })
 }
 
-fn code(n: u32) -> u32 { n }
+fn code(n: u32) -> u32 {
+    n
+}
 
-fn long(n: i64) -> i64 { n }
+fn long(n: i64) -> i64 {
+    n
+}
 
 fn kind(c: char) -> i64 {
     match c {

@@ -13,14 +13,11 @@ comptime DIGITS_MAX = 768_i64
 /// The largest whole number here is twice `10^1092`, which divides a number of 769 digits just
 /// above `10^-324`: 3629 bits of these 4096.
 comptime ZERO_WORDS = [
-    0_u32, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0,
-    0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0,
-    0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0,
-    0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0,
-    0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0,
-    0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0,
-    0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0,
-    0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0,
+    0_u32, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0,
+    0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0,
+    0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0,
+    0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0,
+    0,
 ]
 
 /// What the floats of a type are made of: `mantissa * 2^exponent`, the mantissa of
@@ -28,19 +25,19 @@ comptime ZERO_WORDS = [
 pub struct Format { mantissa_bits: i64, exponent_min: i64, infinite: u64 }
 
 pub comptime F32 = Format(mantissa_bits: 24, exponent_min: -149, infinite: 0x7f80_0000)
-pub comptime F64 = Format(
-    mantissa_bits: 53,
-    exponent_min: -1074,
-    infinite: 0x7ff0_0000_0000_0000,
-)
+pub comptime F64 = Format(mantissa_bits: 53, exponent_min: -1074, infinite: 0x7ff0_0000_0000_0000)
 
 /// The bits of the float of `format` nearest to the number that is the whole of `text`, past
 /// its sign, which ends at `start`: of two as near the one whose mantissa is even.
 pub fn read(text: &Str, start: usize, format: &Format) -> Result[u64, ParseError] {
     let name = &text[start..text.len()]
-    if name == "inf" { return format.infinite }
+    if name == "inf" {
+        return format.infinite
+    }
     // The highest bit of its fraction, by which it signals nothing.
-    if name == "NaN" { return format.infinite | 1_u64 << u64.from(format.mantissa_bits - 2) }
+    if name == "NaN" {
+        return format.infinite | 1_u64 << u64.from(format.mantissa_bits - 2)
+    }
     let number = Decimal.read(text.as_bytes(), start)?
     number.nearest(format)
 }
@@ -65,9 +62,13 @@ impl Decimal {
             let digit = digit_at(text, at) else { break }
             at += 1
             number.push(digit)
-            if number.count > 0 { number.point += 1 }
+            if number.count > 0 {
+                number.point += 1
+            }
         }
-        if at == start { fail ParseError.NotANumber(at: at) }
+        if at == start {
+            fail ParseError.NotANumber(at: at)
+        }
         if is_at(text, at, 0x2e) {
             at += 1
             let first = at
@@ -75,14 +76,20 @@ impl Decimal {
                 let digit = digit_at(text, at) else { break }
                 at += 1
                 number.push(digit)
-                if number.count == 0 { number.point -= 1 }
+                if number.count == 0 {
+                    number.point -= 1
+                }
             }
-            if at == first { fail ParseError.NotANumber(at: at) }
+            if at == first {
+                fail ParseError.NotANumber(at: at)
+            }
         }
         if is_at(text, at, 0x65) || is_at(text, at, 0x45) {
             at += 1
             let is_negative = is_at(text, at, 0x2d)
-            if is_negative || is_at(text, at, 0x2b) { at += 1 }
+            if is_negative || is_at(text, at, 0x2b) {
+                at += 1
+            }
             let first = at
             mut exponent = 0_i64
             loop {
@@ -93,16 +100,22 @@ impl Decimal {
                     exponent = exponent * 10 + i64.from(digit)
                 }
             }
-            if at == first { fail ParseError.NotANumber(at: at) }
+            if at == first {
+                fail ParseError.NotANumber(at: at)
+            }
             number.point += if is_negative { -exponent } else { exponent }
         }
-        if at < text.len() { fail ParseError.NotANumber(at: at) }
+        if at < text.len() {
+            fail ParseError.NotANumber(at: at)
+        }
         number
     }
 
     /// Takes the next digit, a zero before the first other one aside.
     fn push(self: &mut Self, digit: u8) {
-        if self.count == 0 && digit == 0 { return }
+        if self.count == 0 && digit == 0 {
+            return
+        }
         if self.count < DIGITS_MAX {
             self.digits.multiply_add(10, u32.from(digit))
             self.count += 1
@@ -114,8 +127,12 @@ impl Decimal {
     /// The bits of the float nearest to it, with no sign.
     fn nearest(self: &Self, format: &Format) -> Result[u64, ParseError] {
         // Below `10^-324`, less than half the smallest `f64`; or from `10^309` on.
-        if self.count == 0 || self.point <= -324 { return 0 }
-        if self.point > 309 { fail ParseError.OutOfRange }
+        if self.count == 0 || self.point <= -324 {
+            return 0
+        }
+        if self.point > 309 {
+            fail ParseError.OutOfRange
+        }
 
         // It is `value / unit`.
         mut value = self.digits
@@ -133,7 +150,11 @@ impl Decimal {
 
         // Then `value / unit * 2^bits`, where `value / unit` is from a half to below one.
         mut bits = value.bit_len() - unit.bit_len()
-        if bits >= 0 { unit.multiply_pow2(bits) } else { value.multiply_pow2(-bits) }
+        if bits >= 0 {
+            unit.multiply_pow2(bits)
+        } else {
+            value.multiply_pow2(-bits)
+        }
         if value.compare(&unit) >= 0 {
             unit.multiply(2)
             bits += 1
@@ -141,7 +162,9 @@ impl Decimal {
 
         // The smallest floats have fewer bits.
         let most = bits - format.exponent_min
-        if most < 0 { return 0 }
+        if most < 0 {
+            return 0
+        }
         let len = if most < format.mantissa_bits { most } else { format.mantissa_bits }
         mut mantissa = 0_u64
         for _ in 0..len {
@@ -154,13 +177,17 @@ impl Decimal {
         }
         value.multiply(2)
         let order = value.compare(&unit)
-        if order > 0 || order == 0 && mantissa & 1 == 1 { mantissa += 1 }
+        if order > 0 || order == 0 && mantissa & 1 == 1 {
+            mantissa += 1
+        }
 
         // The mantissa's highest bit, which none of the smallest has, is one more of the
         // exponent, and so is a carry past it.
         let exponent = u64.from(most - len)
         let found = (exponent << u64.from(format.mantissa_bits - 1)) + mantissa
-        if found >= format.infinite { fail ParseError.OutOfRange }
+        if found >= format.infinite {
+            fail ParseError.OutOfRange
+        }
         found
     }
 }
@@ -171,4 +198,6 @@ fn digit_at(text: &[u8], at: usize) -> Option[u8] {
     if byte >= 0x30 && byte <= 0x39 { byte - 0x30 } else { None }
 }
 
-fn is_at(text: &[u8], at: usize, byte: u8) -> bool { at < text.len() && text[at] == byte }
+fn is_at(text: &[u8], at: usize, byte: u8) -> bool {
+    at < text.len() && text[at] == byte
+}

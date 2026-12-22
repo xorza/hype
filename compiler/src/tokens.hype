@@ -21,7 +21,9 @@ impl Tokens {
         Lexer.run(heap, text, errors)
     }
 
-    pub fn new(heap: Heap) -> Tokens { Tokens(kinds: Vec.new(heap), starts: Vec.new(heap)) }
+    pub fn new(heap: Heap) -> Tokens {
+        Tokens(kinds: Vec.new(heap), starts: Vec.new(heap))
+    }
 
     pub fn push(self: &mut Self, kind: TokenKind, start: usize) {
         self.kinds.push(kind)
@@ -37,15 +39,21 @@ impl Tokens {
         mut at = self.count()
         while at > 0 {
             at -= 1
-            if self.kind_at(at) == kind { return usize.from(self.starts[at]) }
+            if self.kind_at(at) == kind {
+                return usize.from(self.starts[at])
+            }
         }
         panic("no token of the kind")
     }
 
     /// The count of tokens, the closing `Eof` among them.
-    pub fn count(self: &Self) -> usize { self.kinds.len() }
+    pub fn count(self: &Self) -> usize {
+        self.kinds.len()
+    }
 
-    pub fn kind_at(self: &Self, at: usize) -> TokenKind { self.kinds[at] }
+    pub fn kind_at(self: &Self, at: usize) -> TokenKind {
+        self.kinds[at]
+    }
 
     pub fn get(self: &Self, id: TokenId) -> Token {
         let at = id.index()

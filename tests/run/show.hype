@@ -4,9 +4,9 @@ dependencies = (std: (path: "../library/std"))
 //- main
 // A literal's text: each type the language has, through references, and a type of the program,
 // with the formats each takes.
+use std.alloc.Heap
 use std.fmt.Show
 use std.fmt.Writer
-use std.alloc.Heap
 use std.out.Out
 use std.out.print
 use std.string.String
@@ -21,10 +21,14 @@ fn say(heap: Heap, text: Fmt) uses impl Out {
 struct Vec2 { x: f32, y: f32 }
 
 impl Show for Vec2 {
-    fn show(self: &Self, out: &mut Writer) { out.write("(${self.x}, ${self.y})") }
+    fn show(self: &Self, out: &mut Writer) {
+        out.write("(${self.x}, ${self.y})")
+    }
 }
 
-fn generic[T: Show](heap: Heap, value: T) uses impl Out { say(heap, "<${value}>") }
+fn generic[T: Show](heap: Heap, value: T) uses impl Out {
+    say(heap, "<${value}>")
+}
 
 fn sizes(heap: Heap) uses impl Out {
     say(heap, "${0_u8} ${255_u8} ${-128_i8} ${18_446_744_073_709_551_615_u64}")

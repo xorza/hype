@@ -46,9 +46,13 @@ impl[T, A: Alloc] Vec[T, A] {
         list.move()
     }
 
-    pub fn len(self: &Self) -> usize { self.len }
+    pub fn len(self: &Self) -> usize {
+        self.len
+    }
 
-    pub fn is_empty(self: &Self) -> bool { self.len == 0 }
+    pub fn is_empty(self: &Self) -> bool {
+        self.len == 0
+    }
 
     pub fn as_slice(self: &Self) -> &[T] {
         unsafe { slice.from_parts(self.start, self.len) }
@@ -75,7 +79,9 @@ impl[T, A: Alloc] Vec[T, A] {
     }
 
     /// Ends every value, the first first, and keeps the memory.
-    pub fn clear(self: &mut Self) { self.truncate(0) }
+    pub fn clear(self: &mut Self) {
+        self.truncate(0)
+    }
 
     /// Ends the values from the `len`th on, the first of them first, and keeps the memory. A
     /// list of no more is left as it is.
@@ -116,9 +122,13 @@ impl[T, A: Alloc] Vec[T, A] {
     }
 
     /// The values in turn, each lent: `for x in v.iter()`, or `for x in &v`.
-    pub fn iter(self: &Self) -> Iter[T] { self.as_slice().iter() }
+    pub fn iter(self: &Self) -> Iter[T] {
+        self.as_slice().iter()
+    }
 
-    pub fn iter_mut(self: &mut Self) -> IterMut[T] { self.as_mut_slice().iter_mut() }
+    pub fn iter_mut(self: &mut Self) -> IterMut[T] {
+        self.as_mut_slice().iter_mut()
+    }
 
     /// Gives each value to `f`, which may read what is around it.
     pub fn each(self: &Self, f: &fn(&T)) {
@@ -145,29 +155,39 @@ impl[T, A: Alloc] Destroy for Vec[T, A] {
 }
 
 impl[T: Eq, A: Alloc] Eq for Vec[T, A] {
-    fn eq(self: &Self, other: &Self) -> bool { self.as_slice().eq(other.as_slice()) }
+    fn eq(self: &Self, other: &Self) -> bool {
+        self.as_slice().eq(other.as_slice())
+    }
 }
 
 impl[T, A: Alloc] Index[usize] for Vec[T, A] {
     type Output = T
 
-    fn index(self: &Self, index: usize) -> &T { &self.as_slice()[index] }
+    fn index(self: &Self, index: usize) -> &T {
+        &self.as_slice()[index]
+    }
 }
 
 impl[T, A: Alloc] IndexMut[usize] for Vec[T, A] {
-    fn index_mut(self: &mut Self, index: usize) -> &mut T { &mut self.as_mut_slice()[index] }
+    fn index_mut(self: &mut Self, index: usize) -> &mut T {
+        &mut self.as_mut_slice()[index]
+    }
 }
 
 impl[T, A: Alloc] IntoIterator for &Vec[T, A] {
     type IntoIter = Iter[T]
 
-    fn into_iter(self: Self) -> Iter[T] { self.iter() }
+    fn into_iter(self: Self) -> Iter[T] {
+        self.iter()
+    }
 }
 
 impl[T, A: Alloc] IntoIterator for &mut Vec[T, A] {
     type IntoIter = IterMut[T]
 
-    fn into_iter(self: Self) -> IterMut[T] { self.iter_mut() }
+    fn into_iter(self: Self) -> IterMut[T] {
+        self.iter_mut()
+    }
 }
 
 impl[T, A: Alloc] IntoIterator for Vec[T, A] {

@@ -55,14 +55,20 @@ pub fn write(file: i32, bytes: &[u8]) -> Result[usize, IoError] {
     result(unsafe { c.write(file, bytes.as_ptr(), bytes.len()) })
 }
 
-pub fn close(file: i32) { unsafe { c.close(file) }.drop() }
+pub fn close(file: i32) {
+    unsafe { c.close(file) }.drop()
+}
 
 /// The time the machine was awake.
-pub fn now_ns() -> i64 { i64.from(unsafe { c.clock_gettime_nsec_np(CLOCK_UPTIME_RAW) }) }
+pub fn now_ns() -> i64 {
+    i64.from(unsafe { c.clock_gettime_nsec_np(CLOCK_UPTIME_RAW) })
+}
 
 /// What a call gave: a failure is -1, and the error's number is kept apart.
 fn result(given: isize) -> Result[usize, IoError] {
     if given < 0 { Err(error()) } else { Ok(usize.from(given)) }
 }
 
-fn error() -> IoError { posix.error(unsafe { *c.__error() }) }
+fn error() -> IoError {
+    posix.error(unsafe { *c.__error() })
+}

@@ -7,8 +7,8 @@ use platform.linux
 use platform.macos
 use platform.windows
 use slice
-use target.target
 use target.Os
+use target.target
 
 /// The most bytes of a path, with a zero that ends it.
 comptime PATH_MAX = 4096_usize
@@ -160,11 +160,7 @@ pub fn close(file: i32) {
     comptime if target().os == Os.Windows {
         windows.close(file)
     } else {
-        comptime if target().os == Os.Macos {
-            macos.close(file)
-        } else {
-            linux.close(file)
-        }
+        comptime if target().os == Os.Macos { macos.close(file) } else { linux.close(file) }
     }
 }
 
@@ -173,11 +169,7 @@ pub fn now_ns() -> i64 {
     comptime if target().os == Os.Windows {
         windows.now_ns()
     } else {
-        comptime if target().os == Os.Macos {
-            macos.now_ns()
-        } else {
-            linux.now_ns()
-        }
+        comptime if target().os == Os.Macos { macos.now_ns() } else { linux.now_ns() }
     }
 }
 

@@ -71,7 +71,11 @@ impl Number {
         let rest_start = runs[run_count - 1].end
         let rest = Span(start: rest_start, end: scan.end_while(text, rest_start, scan.is_word))
         let kind = if run_count == 1 { TokenKind.Int } else { TokenKind.Float }
-        Number(kind: kind, end: rest.end, error: check(text, start, base, kind, &runs[0..run_count], rest))
+        Number(
+            kind: kind,
+            end: rest.end,
+            error: check(text, start, base, kind, &runs[0..run_count], rest),
+        )
     }
 }
 
@@ -88,9 +92,18 @@ fn is_digit_at(text: &Str, at: usize) -> bool {
 
 /// The first thing wrong, and where. `runs` are the digits and `rest` is what follows the last
 /// of them: nothing, a suffix, or a digit the base does not have.
-fn check(text: &Str, start: usize, base: Base, kind: TokenKind, runs: &[Span], rest: Span) -> Option[SyntaxError] {
+fn check(
+    text: &Str,
+    start: usize,
+    base: Base,
+    kind: TokenKind,
+    runs: &[Span],
+    rest: Span,
+) -> Option[SyntaxError] {
     if scan.end_while(text, runs[0].start, |byte| byte == '_') == runs[0].end {
-        return Some(SyntaxError(kind: SyntaxErrorKind.NoDigits, at: Span(start: start, end: rest.end)))
+        return Some(
+            SyntaxError(kind: SyntaxErrorKind.NoDigits, at: Span(start: start, end: rest.end)),
+        )
     }
     let rest_is_suffix = match scan.byte_at(text, rest.start) {
         Some(byte) => byte.is_ascii_letter(),
@@ -101,15 +114,19 @@ fn check(text: &Str, start: usize, base: Base, kind: TokenKind, runs: &[Span], r
         // Only the last run's last underscore may lead to the suffix.
         let suffix_follows = rest_is_suffix && nth + 1 == runs.len()
         for at in run.start..run.end {
-            if !scan.is_at(text, at, '_') { continue }
+            if !scan.is_at(text, at, '_') {
+                continue
+            }
             let after_digit = at > run.start && !scan.is_at(text, at - 1, '_')
             let before_digit = at + 1 < run.end && !scan.is_at(text, at + 1, '_')
             let before_suffix = at + 1 == run.end && suffix_follows
             if !after_digit || !(before_digit || before_suffix) {
-                return Some(SyntaxError(
-                    kind: SyntaxErrorKind.MisplacedUnderscore,
-                    at: Span(start: at, end: at + 1),
-                ))
+                return Some(
+                    SyntaxError(
+                        kind: SyntaxErrorKind.MisplacedUnderscore,
+                        at: Span(start: at, end: at + 1),
+                    ),
+                )
             }
         }
     }
@@ -126,11 +143,15 @@ fn check(text: &Str, start: usize, base: Base, kind: TokenKind, runs: &[Span], r
         match NumberType.from_name(&text[rest.start..rest.end]) {
             None => SyntaxErrorKind.UnknownSuffix,
             Some(NumberType.Int) => {
-                if kind == TokenKind.Int { return None }
+                if kind == TokenKind.Int {
+                    return None
+                }
                 SyntaxErrorKind.IntSuffixOnFloat
             },
             Some(NumberType.Float) => {
-                if base == Base.Decimal { return None }
+                if base == Base.Decimal {
+                    return None
+                }
                 SyntaxErrorKind.FloatSuffixOnPrefixed
             },
         }
@@ -141,19 +162,33 @@ fn check(text: &Str, start: usize, base: Base, kind: TokenKind, runs: &[Span], r
 @test
 fn every_well_formed_number() {
     let ints = [
-        "0", "5", "007", "1_000_000", "5_u8", "5_i32", "64_usize", "1_000_u64",
+        "0",
+        "5",
+        "007",
+        "1_000_000",
+        "5_u8",
+        "5_i32",
+        "64_usize",
+        "1_000_u64",
         // An integer written with a float type is a float to the checker, an `Int` here.
         "5_f32",
-        "0xff", "0xFF_u8", "0xdead_beef",
+        "0xff",
+        "0xFF_u8",
+        "0xdead_beef",
         // `f`, `3` and `2` are hex digits: this is 0x1f32.
         "0x1_f32",
-        "0o17", "0o7_i7", "0b1010", "0b1010_1010_u8",
+        "0o17",
+        "0o7_i7",
+        "0b1010",
+        "0b1010_1010_u8",
     ]
-    for text in &ints { scans(*text, TokenKind.Int, text.len()) }
-    let floats = [
-        "1.5", "0.0", "1_0.2_5", "1.5_f32", "1e9", "1E9", "2.5e-3", "2.5e+3_f64", "1e1_0",
-    ]
-    for text in &floats { scans(*text, TokenKind.Float, text.len()) }
+    for text in &ints {
+        scans(*text, TokenKind.Int, text.len())
+    }
+    let floats = ["1.5", "0.0", "1_0.2_5", "1.5_f32", "1e9", "1E9", "2.5e-3", "2.5e+3_f64", "1e1_0"]
+    for text in &floats {
+        scans(*text, TokenKind.Float, text.len())
+    }
 }
 
 fn scans(text: &Str, kind: TokenKind, end: usize) {
@@ -181,24 +216,108 @@ fn a_number_ends_before_what_is_not_its_own() {
 @test
 fn the_first_thing_wrong_with_a_number() {
     let cases = [
-        (text: "5u8", kind: TokenKind.Int, error: SyntaxErrorKind.SuffixWithoutUnderscore, start: 1_usize, end: 3_usize),
-        (text: "5abc", kind: TokenKind.Int, error: SyntaxErrorKind.SuffixWithoutUnderscore, start: 1, end: 4),
-        (text: "1.5f32", kind: TokenKind.Float, error: SyntaxErrorKind.SuffixWithoutUnderscore, start: 3, end: 6),
-        (text: "0xffu8", kind: TokenKind.Int, error: SyntaxErrorKind.SuffixWithoutUnderscore, start: 4, end: 6),
+        (
+            text: "5u8",
+            kind: TokenKind.Int,
+            error: SyntaxErrorKind.SuffixWithoutUnderscore,
+            start: 1_usize,
+            end: 3_usize,
+        ),
+        (
+            text: "5abc",
+            kind: TokenKind.Int,
+            error: SyntaxErrorKind.SuffixWithoutUnderscore,
+            start: 1,
+            end: 4,
+        ),
+        (
+            text: "1.5f32",
+            kind: TokenKind.Float,
+            error: SyntaxErrorKind.SuffixWithoutUnderscore,
+            start: 3,
+            end: 6,
+        ),
+        (
+            text: "0xffu8",
+            kind: TokenKind.Int,
+            error: SyntaxErrorKind.SuffixWithoutUnderscore,
+            start: 4,
+            end: 6,
+        ),
         // An exponent with no digit is no exponent.
-        (text: "1e", kind: TokenKind.Int, error: SyntaxErrorKind.SuffixWithoutUnderscore, start: 1, end: 2),
-        (text: "1ex", kind: TokenKind.Int, error: SyntaxErrorKind.SuffixWithoutUnderscore, start: 1, end: 3),
-        (text: "5_foo", kind: TokenKind.Int, error: SyntaxErrorKind.UnknownSuffix, start: 2, end: 5),
+        (
+            text: "1e",
+            kind: TokenKind.Int,
+            error: SyntaxErrorKind.SuffixWithoutUnderscore,
+            start: 1,
+            end: 2,
+        ),
+        (
+            text: "1ex",
+            kind: TokenKind.Int,
+            error: SyntaxErrorKind.SuffixWithoutUnderscore,
+            start: 1,
+            end: 3,
+        ),
+        (
+            text: "5_foo",
+            kind: TokenKind.Int,
+            error: SyntaxErrorKind.UnknownSuffix,
+            start: 2,
+            end: 5,
+        ),
         (text: "5_i0", kind: TokenKind.Int, error: SyntaxErrorKind.UnknownSuffix, start: 2, end: 4),
-        (text: "5_u65", kind: TokenKind.Int, error: SyntaxErrorKind.UnknownSuffix, start: 2, end: 5),
+        (
+            text: "5_u65",
+            kind: TokenKind.Int,
+            error: SyntaxErrorKind.UnknownSuffix,
+            start: 2,
+            end: 5,
+        ),
         (text: "5_e", kind: TokenKind.Int, error: SyntaxErrorKind.UnknownSuffix, start: 2, end: 3),
         // An exponent, after digits that end in an underscore.
-        (text: "5_e9", kind: TokenKind.Float, error: SyntaxErrorKind.MisplacedUnderscore, start: 1, end: 2),
-        (text: "0xff_g", kind: TokenKind.Int, error: SyntaxErrorKind.UnknownSuffix, start: 5, end: 6),
-        (text: "1.5_i32", kind: TokenKind.Float, error: SyntaxErrorKind.IntSuffixOnFloat, start: 4, end: 7),
-        (text: "1e9_usize", kind: TokenKind.Float, error: SyntaxErrorKind.IntSuffixOnFloat, start: 4, end: 9),
-        (text: "0b1_f32", kind: TokenKind.Int, error: SyntaxErrorKind.FloatSuffixOnPrefixed, start: 4, end: 7),
-        (text: "0o7_f64", kind: TokenKind.Int, error: SyntaxErrorKind.FloatSuffixOnPrefixed, start: 4, end: 7),
+        (
+            text: "5_e9",
+            kind: TokenKind.Float,
+            error: SyntaxErrorKind.MisplacedUnderscore,
+            start: 1,
+            end: 2,
+        ),
+        (
+            text: "0xff_g",
+            kind: TokenKind.Int,
+            error: SyntaxErrorKind.UnknownSuffix,
+            start: 5,
+            end: 6,
+        ),
+        (
+            text: "1.5_i32",
+            kind: TokenKind.Float,
+            error: SyntaxErrorKind.IntSuffixOnFloat,
+            start: 4,
+            end: 7,
+        ),
+        (
+            text: "1e9_usize",
+            kind: TokenKind.Float,
+            error: SyntaxErrorKind.IntSuffixOnFloat,
+            start: 4,
+            end: 9,
+        ),
+        (
+            text: "0b1_f32",
+            kind: TokenKind.Int,
+            error: SyntaxErrorKind.FloatSuffixOnPrefixed,
+            start: 4,
+            end: 7,
+        ),
+        (
+            text: "0o7_f64",
+            kind: TokenKind.Int,
+            error: SyntaxErrorKind.FloatSuffixOnPrefixed,
+            start: 4,
+            end: 7,
+        ),
         (text: "0x", kind: TokenKind.Int, error: SyntaxErrorKind.NoDigits, start: 0, end: 2),
         (text: "0x_", kind: TokenKind.Int, error: SyntaxErrorKind.NoDigits, start: 0, end: 3),
         (text: "0b_u8", kind: TokenKind.Int, error: SyntaxErrorKind.NoDigits, start: 0, end: 5),
@@ -206,16 +325,76 @@ fn the_first_thing_wrong_with_a_number() {
         (text: "0b12", kind: TokenKind.Int, error: SyntaxErrorKind.InvalidDigit, start: 3, end: 4),
         (text: "0o18", kind: TokenKind.Int, error: SyntaxErrorKind.InvalidDigit, start: 3, end: 4),
         (text: "0b2", kind: TokenKind.Int, error: SyntaxErrorKind.NoDigits, start: 0, end: 3),
-        (text: "5_", kind: TokenKind.Int, error: SyntaxErrorKind.MisplacedUnderscore, start: 1, end: 2),
-        (text: "1__0", kind: TokenKind.Int, error: SyntaxErrorKind.MisplacedUnderscore, start: 1, end: 2),
-        (text: "5__u8", kind: TokenKind.Int, error: SyntaxErrorKind.MisplacedUnderscore, start: 1, end: 2),
-        (text: "0x_ff", kind: TokenKind.Int, error: SyntaxErrorKind.MisplacedUnderscore, start: 2, end: 3),
-        (text: "0xff_", kind: TokenKind.Int, error: SyntaxErrorKind.MisplacedUnderscore, start: 4, end: 5),
-        (text: "1_.5", kind: TokenKind.Float, error: SyntaxErrorKind.MisplacedUnderscore, start: 1, end: 2),
-        (text: "1.5_", kind: TokenKind.Float, error: SyntaxErrorKind.MisplacedUnderscore, start: 3, end: 4),
-        (text: "1_e9", kind: TokenKind.Float, error: SyntaxErrorKind.MisplacedUnderscore, start: 1, end: 2),
-        (text: "1.5_e9", kind: TokenKind.Float, error: SyntaxErrorKind.MisplacedUnderscore, start: 3, end: 4),
-        (text: "1e9_", kind: TokenKind.Float, error: SyntaxErrorKind.MisplacedUnderscore, start: 3, end: 4),
+        (
+            text: "5_",
+            kind: TokenKind.Int,
+            error: SyntaxErrorKind.MisplacedUnderscore,
+            start: 1,
+            end: 2,
+        ),
+        (
+            text: "1__0",
+            kind: TokenKind.Int,
+            error: SyntaxErrorKind.MisplacedUnderscore,
+            start: 1,
+            end: 2,
+        ),
+        (
+            text: "5__u8",
+            kind: TokenKind.Int,
+            error: SyntaxErrorKind.MisplacedUnderscore,
+            start: 1,
+            end: 2,
+        ),
+        (
+            text: "0x_ff",
+            kind: TokenKind.Int,
+            error: SyntaxErrorKind.MisplacedUnderscore,
+            start: 2,
+            end: 3,
+        ),
+        (
+            text: "0xff_",
+            kind: TokenKind.Int,
+            error: SyntaxErrorKind.MisplacedUnderscore,
+            start: 4,
+            end: 5,
+        ),
+        (
+            text: "1_.5",
+            kind: TokenKind.Float,
+            error: SyntaxErrorKind.MisplacedUnderscore,
+            start: 1,
+            end: 2,
+        ),
+        (
+            text: "1.5_",
+            kind: TokenKind.Float,
+            error: SyntaxErrorKind.MisplacedUnderscore,
+            start: 3,
+            end: 4,
+        ),
+        (
+            text: "1_e9",
+            kind: TokenKind.Float,
+            error: SyntaxErrorKind.MisplacedUnderscore,
+            start: 1,
+            end: 2,
+        ),
+        (
+            text: "1.5_e9",
+            kind: TokenKind.Float,
+            error: SyntaxErrorKind.MisplacedUnderscore,
+            start: 3,
+            end: 4,
+        ),
+        (
+            text: "1e9_",
+            kind: TokenKind.Float,
+            error: SyntaxErrorKind.MisplacedUnderscore,
+            start: 3,
+            end: 4,
+        ),
     ]
     for (text, kind, error, start, end) in &cases {
         let number = Number.scan(*text, 0)

@@ -19,16 +19,26 @@ fn byte(x: u8) -> i64 {
     mut count = 0_i64
     mut left = x
     loop {
-        if left == 0 { return count }
+        if left == 0 {
+            return count
+        }
         left -= 1
         count += 1
     }
 }
 
-fn odd(n: u8) -> Odd { Odd(a: n, b: n + 1, c: n + 2) }
-fn odd3(n: u8) -> Odd3 { Odd3(a: odd(n), b: odd(n + 3), c: odd(n + 6)) }
-fn odd9(n: u8) -> Odd9 { Odd9(a: odd3(n), b: odd3(n + 9), c: odd3(n + 18)) }
-fn odd27(n: u8) -> Odd27 { Odd27(a: odd9(n), b: odd9(n + 27), c: odd9(n + 54)) }
+fn odd(n: u8) -> Odd {
+    Odd(a: n, b: n + 1, c: n + 2)
+}
+fn odd3(n: u8) -> Odd3 {
+    Odd3(a: odd(n), b: odd(n + 3), c: odd(n + 6))
+}
+fn odd9(n: u8) -> Odd9 {
+    Odd9(a: odd3(n), b: odd3(n + 9), c: odd3(n + 18))
+}
+fn odd27(n: u8) -> Odd27 {
+    Odd27(a: odd9(n), b: odd9(n + 27), c: odd9(n + 54))
+}
 
 // The struct is the callee's own, to change.
 fn bump(mut pair: Pair) -> Pair {
@@ -43,11 +53,25 @@ fn last(mut all: Odd27) -> i64 {
 }
 
 // The ninth argument travels on the stack, a struct as its address.
-fn ninth(a: i64, b: i64, c: i64, d: i64, e: i64, f: i64, g: i64, h: i64, pair: Pair, i: i64, tail: Odd) -> i64 {
+fn ninth(
+    a: i64,
+    b: i64,
+    c: i64,
+    d: i64,
+    e: i64,
+    f: i64,
+    g: i64,
+    h: i64,
+    pair: Pair,
+    i: i64,
+    tail: Odd,
+) -> i64 {
     a + b + c + d + e + f + g + h + pair.x * pair.y + i + byte(tail.c)
 }
 
-fn both(first: Pair, second: Pair) -> i64 { first.x * 10 + second.y }
+fn both(first: Pair, second: Pair) -> i64 {
+    first.x * 10 + second.y
+}
 
 fn mixed(n: i32) -> Mixed {
     Mixed(last: n, small: -5, flag: true, narrow: 65535, wide: 4000000000)

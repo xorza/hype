@@ -6,4 +6,6 @@ dependencies = (std: (path: "../library/std"))
 // A text split by nothing.
 use std.iter.Iterator
 
-fn main() { "abc".split("").next().is_some().drop() }
+fn main() {
+    "abc".split("").next().is_some().drop()
+}

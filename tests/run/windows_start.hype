@@ -31,7 +31,10 @@ fn show(start: *mut u8) uses impl Out {
 
 // The arguments of the command line `line`, a line each.
 fn split(line: &Str) uses impl Out {
-    mut units = [0_u16, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0]
+    mut units = [
+        0_u16, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0,
+        0, 0, 0,
+    ]
     mut at = 0_usize
     for unit in Units.new(line.as_bytes()) {
         units[at] = unit
@@ -66,7 +69,10 @@ fn main() uses impl Out {
 
     // Half a surrogate pair is no text: a first with no second, a second alone, the two in the
     // wrong order, and the last at the end.
-    let line = [0x70_u16, 0x20, 0xd83d, 0x20, 0xde00, 0x20, 0xde00, 0xd83d, 0x20, 0xd83d, 0xde00, 0x20, 0xd83d, 0]
+    let line = [
+        0x70_u16, 0x20, 0xd83d, 0x20, 0xde00, 0x20, 0xde00, 0xd83d, 0x20, 0xd83d, 0xde00, 0x20,
+        0xd83d, 0,
+    ]
     let args = unsafe { args_of(line.as_slice().as_ptr()) }
     for nth in 0..args.count {
         show(unsafe { args.starts.add(nth).read() })

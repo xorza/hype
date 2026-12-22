@@ -59,7 +59,9 @@ fn main() uses impl Out {
     words("")
     words("one")
 
-    let (before: key, after: value) = "port = 80 = 0".split_once('=') else { (before: "", after: "") }
+    let (before: key, after: value) = "port = 80 = 0".split_once('=') else {
+        (before: "", after: "")
+    }
     assert_eq(key, "port ")
     assert_eq(value, " 80 = 0")
     assert("port".split_once("=").is_none())

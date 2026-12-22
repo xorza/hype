@@ -23,7 +23,11 @@ fn steps_to_one(start: u7) -> i64 {
     mut steps = 0_i64
     while n != 1 {
         // 3n leaves a `u7` at 43 and above, and an operation is checked against its type.
-        if n % 2 == 0 { n /= 2 } else { n = n * 3 + 1 }
+        if n % 2 == 0 {
+            n /= 2
+        } else {
+            n = n * 3 + 1
+        }
         steps += 1
     }
     steps
@@ -34,7 +38,9 @@ fn largest_side(all: Rect, limit: i64) -> i64 {
     let area = rect.area(all.move())
     mut side = 0_i64
     loop {
-        if side * side > area || side == limit { break }
+        if side * side > area || side == limit {
+            break
+        }
         side += 1
     }
     side - 1

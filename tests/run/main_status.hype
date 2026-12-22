@@ -6,7 +6,9 @@ dependencies = (std: (path: "../library/std"))
 use std.out.Out
 use std.out.print
 
-fn told(n: i64) uses impl Out { print(n) }
+fn told(n: i64) uses impl Out {
+    print(n)
+}
 
 fn main() -> u8 uses impl Out {
     defer told(1)

@@ -23,7 +23,9 @@ impl SourceFile {
         mut line_starts = Vec.from(heap, [0_usize])
         let bytes = text.as_bytes()
         for at in 0..bytes.len() {
-            if char.from(bytes[at]) == '\n' { line_starts.push(at + 1) }
+            if char.from(bytes[at]) == '\n' {
+                line_starts.push(at + 1)
+            }
         }
         SourceFile(name: name, text: text, line_starts: line_starts.move())
     }
@@ -42,14 +44,20 @@ impl SourceFile {
         let rest = &self.text[start..self.text.len()]
         mut chars = rest.chars()
         mut col = 0_usize
-        while chars.next().is_some() && rest.len() - chars.as_str().len() <= offset - start { col += 1 }
+        while chars.next().is_some() && rest.len() - chars.as_str().len() <= offset - start {
+            col += 1
+        }
         LineCol(line: low, col: col)
     }
 
     /// The span of a line, without its line end.
     pub fn line_span(self: &Self, line: usize) -> Span {
         let start = self.line_starts[line]
-        let end = if line + 1 < self.line_starts.len() { self.line_starts[line + 1] } else { self.text.len() }
+        let end = if line + 1 < self.line_starts.len() {
+            self.line_starts[line + 1]
+        } else {
+            self.text.len()
+        }
         let whole = &self.text[start..end]
         let text = whole.strip_suffix('\n') else whole
         let line = text.strip_suffix('\r') else text
@@ -82,7 +90,12 @@ fn an_offset_is_a_line_and_a_column_of_characters(heap: Heap) {
 @test
 fn a_line_ends_before_its_line_end(heap: Heap) {
     let file = SourceFile.new(heap, "a.hype", "ab\nc\r\n\nd")
-    let ends = [(start: 0_usize, end: 2_usize), (start: 3, end: 4), (start: 6, end: 6), (start: 7, end: 8)]
+    let ends = [
+        (start: 0_usize, end: 2_usize),
+        (start: 3, end: 4),
+        (start: 6, end: 6),
+        (start: 7, end: 8),
+    ]
     for line in 0..ends.len() {
         let span = file.line_span(line)
         assert_eq(span.start, ends[line].start)

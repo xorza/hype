@@ -17,7 +17,9 @@ impl Str {
     @intrinsic
     pub fn len(self: &Self) -> usize
 
-    pub fn is_empty(self: &Self) -> bool { self.len() == 0 }
+    pub fn is_empty(self: &Self) -> bool {
+        self.len() == 0
+    }
 
     @intrinsic
     pub fn as_bytes(self: &Self) -> &[u8]
@@ -32,7 +34,9 @@ impl Str {
     }
 
     /// Its characters in turn, which are given from the end too.
-    pub fn chars(self: &Self) -> Chars { Chars.new(self) }
+    pub fn chars(self: &Self) -> Chars {
+        Chars.new(self)
+    }
 
     /// Where the first `wanted` starts. An empty text is at the start.
     pub fn find[P: Pattern](self: &Self, wanted: P) -> Option[usize] {
@@ -58,7 +62,9 @@ impl Str {
         }
     }
 
-    pub fn contains[P: Pattern](self: &Self, wanted: P) -> bool { self.find(wanted.move()).is_some() }
+    pub fn contains[P: Pattern](self: &Self, wanted: P) -> bool {
+        self.find(wanted.move()).is_some()
+    }
 
     pub fn starts_with[P: Pattern](self: &Self, start: P) -> bool {
         self.strip_prefix(start.move()).is_some()
@@ -98,40 +104,59 @@ impl Str {
     /// separator panics; `chars` gives the characters.
     pub fn split[P: Pattern](self: &Self, separator: P) -> Split[P] {
         mut room = [0_u8, 0, 0, 0]
-        if text_of(&separator.wanted(), &mut room).is_empty() { panic("a text is split by an empty one") }
+        if text_of(&separator.wanted(), &mut room).is_empty() {
+            panic("a text is split by an empty one")
+        }
         Split.new(self, separator.move())
     }
 
     /// What stands before the first `separator` and what after it.
-    pub fn split_once[P: Pattern](self: &Self, separator: P) -> Option[(before: &Str, after: &Str)] {
+    pub fn split_once[P: Pattern](
+        self: &Self,
+        separator: P,
+    ) -> Option[(before: &Str, after: &Str)] {
         mut room = [0_u8, 0, 0, 0]
         self.around(text_of(&separator.wanted(), &mut room))
     }
 
     fn around(self: &Self, separator: &Str) -> Option[(before: &Str, after: &Str)] {
         match pattern.find(self.as_bytes(), separator.as_bytes()) {
-            Some(at) => Some((before: &self[0..at], after: &self[at + separator.len()..self.len()])),
+            Some(at) => Some(
+                (before: &self[0..at], after: &self[at + separator.len()..self.len()]),
+            ),
             None => None,
         }
     }
 
     /// Its parts between white space, as `trim` has it, none of them empty.
-    pub fn split_whitespace(self: &Self) -> Words { Words.new(self) }
+    pub fn split_whitespace(self: &Self) -> Words {
+        Words.new(self)
+    }
 
     /// Its lines, each without the `\n` or the `\r\n` that ends it. One at the end of the text
     /// opens no line after it.
-    pub fn lines(self: &Self) -> Lines { Lines.new(self) }
+    pub fn lines(self: &Self) -> Lines {
+        Lines.new(self)
+    }
 
     /// It without the white space around it, Unicode's: `char.is_whitespace`.
-    pub fn trim(self: &Self) -> &Str { self.trim_start().trim_end() }
+    pub fn trim(self: &Self) -> &Str {
+        self.trim_start().trim_end()
+    }
 
-    pub fn trim_start(self: &Self) -> &Str { self.trim_start_where(|c| c.is_whitespace()) }
+    pub fn trim_start(self: &Self) -> &Str {
+        self.trim_start_where(|c| c.is_whitespace())
+    }
 
-    pub fn trim_end(self: &Self) -> &Str { self.trim_end_where(|c| c.is_whitespace()) }
+    pub fn trim_end(self: &Self) -> &Str {
+        self.trim_end_where(|c| c.is_whitespace())
+    }
 
     /// It without the white space of ASCII around it: `char.is_ascii_whitespace`.
     pub fn trim_ascii(self: &Self) -> &Str {
-        self.trim_start_where(|c| c.is_ascii_whitespace()).trim_end_where(|c| c.is_ascii_whitespace())
+        self
+            .trim_start_where(|c| c.is_ascii_whitespace())
+            .trim_end_where(|c| c.is_ascii_whitespace())
     }
 
     fn trim_start_where(self: &Self, holds: &fn(char) -> bool) -> &Str {
@@ -144,7 +169,9 @@ impl Str {
         mut end = self.len()
         loop {
             let c = chars.next_back() else { break }
-            if !holds(c) { break }
+            if !holds(c) {
+                break
+            }
             end = chars.as_str().len()
         }
         &self[0..end]

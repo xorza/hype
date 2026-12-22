@@ -10,12 +10,24 @@ use std.out.print
 struct Counter { n: i64 }
 
 impl Counter {
-    fn new(n: i64) -> Counter { Counter(n: n) }
-    fn add(self: Self, by: i64) -> Self { Self(n: self.n + by) }
-    fn twice(self: Counter) -> Counter { Counter.new(self.n).add(self.n) }
-    fn get(self: Self) -> i64 { self.n }
-    fn bump(self: &mut Self, by: i64) { self.n += by }
-    fn peek(self: &Counter) -> i64 { self.n }
+    fn new(n: i64) -> Counter {
+        Counter(n: n)
+    }
+    fn add(self: Self, by: i64) -> Self {
+        Self(n: self.n + by)
+    }
+    fn twice(self: Counter) -> Counter {
+        Counter.new(self.n).add(self.n)
+    }
+    fn get(self: Self) -> i64 {
+        self.n
+    }
+    fn bump(self: &mut Self, by: i64) {
+        self.n += by
+    }
+    fn peek(self: &Counter) -> i64 {
+        self.n
+    }
 }
 
 struct Holder { first: Counter, second: Counter }
@@ -46,7 +58,13 @@ fn main() uses impl Out {
 pub struct Rect { w: i64, h: i64 }
 
 impl Rect {
-    pub fn square(side: i64) -> Rect { Rect(w: side, h: side) }
-    pub fn grown(self: Self, by: i64) -> Self { Self(w: self.w + by, h: self.h + by) }
-    pub fn area(self: Self) -> i64 { self.w * self.h }
+    pub fn square(side: i64) -> Rect {
+        Rect(w: side, h: side)
+    }
+    pub fn grown(self: Self, by: i64) -> Self {
+        Self(w: self.w + by, h: self.h + by)
+    }
+    pub fn area(self: Self) -> i64 {
+        self.w * self.h
+    }
 }

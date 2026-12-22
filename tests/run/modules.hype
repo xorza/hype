@@ -14,13 +14,17 @@ fn main() uses impl Out {
     let copy: Tile = tile.move()
     tile = map.at(0, 1)
     out.print(copy.height + tile.height)
-    if copy.solid || tile.solid { out.print(-1) }
+    if copy.solid || tile.solid {
+        out.print(-1)
+    }
 }
 //- out
 use std.out
 use std.out.Out
 
-pub fn print(x: i64) uses impl Out { out.print(x) }
+pub fn print(x: i64) uses impl Out {
+    out.print(x)
+}
 //- world.map
 pub struct Tile { pub height: i64, pub solid: bool }
 

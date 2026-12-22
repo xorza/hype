@@ -6,45 +6,117 @@ dependencies = (std: (path: "../library/std"))
 use std.out.Out
 use std.out.print
 
-fn div_i8(a: i8, b: i8) -> i8 { a / b }
-fn rem_i8(a: i8, b: i8) -> i8 { a % b }
-fn div_i16(a: i16, b: i16) -> i16 { a / b }
-fn rem_i16(a: i16, b: i16) -> i16 { a % b }
-fn div_i32(a: i32, b: i32) -> i32 { a / b }
-fn rem_i32(a: i32, b: i32) -> i32 { a % b }
-fn div_i64(a: i64, b: i64) -> i64 { a / b }
-fn rem_i64(a: i64, b: i64) -> i64 { a % b }
-fn div_i5(a: i5, b: i5) -> i5 { a / b }
-fn rem_i5(a: i5, b: i5) -> i5 { a % b }
-fn div_u64(a: u64, b: u64) -> u64 { a / b }
-fn rem_u64(a: u64, b: u64) -> u64 { a % b }
+fn div_i8(a: i8, b: i8) -> i8 {
+    a / b
+}
+fn rem_i8(a: i8, b: i8) -> i8 {
+    a % b
+}
+fn div_i16(a: i16, b: i16) -> i16 {
+    a / b
+}
+fn rem_i16(a: i16, b: i16) -> i16 {
+    a % b
+}
+fn div_i32(a: i32, b: i32) -> i32 {
+    a / b
+}
+fn rem_i32(a: i32, b: i32) -> i32 {
+    a % b
+}
+fn div_i64(a: i64, b: i64) -> i64 {
+    a / b
+}
+fn rem_i64(a: i64, b: i64) -> i64 {
+    a % b
+}
+fn div_i5(a: i5, b: i5) -> i5 {
+    a / b
+}
+fn rem_i5(a: i5, b: i5) -> i5 {
+    a % b
+}
+fn div_u64(a: u64, b: u64) -> u64 {
+    a / b
+}
+fn rem_u64(a: u64, b: u64) -> u64 {
+    a % b
+}
 
-fn shl_i64(a: i64, by: i64) -> i64 { a << by }
-fn shr_i64(a: i64, by: i64) -> i64 { a >> by }
-fn shl_u64(a: u64, by: u64) -> u64 { a << by }
-fn shr_u64(a: u64, by: u64) -> u64 { a >> by }
-fn shl_i8(a: i8, by: i8) -> i8 { a << by }
-fn shr_i8(a: i8, by: i8) -> i8 { a >> by }
-fn shl_u7(a: u7, by: u7) -> u7 { a << by }
-fn shr_u7(a: u7, by: u7) -> u7 { a >> by }
+fn shl_i64(a: i64, by: i64) -> i64 {
+    a << by
+}
+fn shr_i64(a: i64, by: i64) -> i64 {
+    a >> by
+}
+fn shl_u64(a: u64, by: u64) -> u64 {
+    a << by
+}
+fn shr_u64(a: u64, by: u64) -> u64 {
+    a >> by
+}
+fn shl_i8(a: i8, by: i8) -> i8 {
+    a << by
+}
+fn shr_i8(a: i8, by: i8) -> i8 {
+    a >> by
+}
+fn shl_u7(a: u7, by: u7) -> u7 {
+    a << by
+}
+fn shr_u7(a: u7, by: u7) -> u7 {
+    a >> by
+}
 
-fn wide(n: u64) -> f64 { f64.from(n) }
-fn narrow(n: u64) -> f32 { f32.from(n) }
-fn from_wide(x: f64) -> u64 { u64.from(x) }
-fn from_narrow(x: f32) -> u64 { u64.from(x) }
+fn wide(n: u64) -> f64 {
+    f64.from(n)
+}
+fn narrow(n: u64) -> f32 {
+    f32.from(n)
+}
+fn from_wide(x: f64) -> u64 {
+    u64.from(x)
+}
+fn from_narrow(x: f32) -> u64 {
+    u64.from(x)
+}
 
-fn below(a: f64, b: f64) -> bool { a < b }
-fn at_most(a: f64, b: f64) -> bool { a <= b }
-fn above(a: f64, b: f64) -> bool { a > b }
-fn at_least(a: f64, b: f64) -> bool { a >= b }
-fn equal(a: f64, b: f64) -> bool { a == b }
-fn differ(a: f64, b: f64) -> bool { a != b }
-fn below_32(a: f32, b: f32) -> bool { a < b }
-fn at_most_32(a: f32, b: f32) -> bool { a <= b }
-fn above_32(a: f32, b: f32) -> bool { a > b }
-fn at_least_32(a: f32, b: f32) -> bool { a >= b }
-fn equal_32(a: f32, b: f32) -> bool { a == b }
-fn differ_32(a: f32, b: f32) -> bool { a != b }
+fn below(a: f64, b: f64) -> bool {
+    a < b
+}
+fn at_most(a: f64, b: f64) -> bool {
+    a <= b
+}
+fn above(a: f64, b: f64) -> bool {
+    a > b
+}
+fn at_least(a: f64, b: f64) -> bool {
+    a >= b
+}
+fn equal(a: f64, b: f64) -> bool {
+    a == b
+}
+fn differ(a: f64, b: f64) -> bool {
+    a != b
+}
+fn below_32(a: f32, b: f32) -> bool {
+    a < b
+}
+fn at_most_32(a: f32, b: f32) -> bool {
+    a <= b
+}
+fn above_32(a: f32, b: f32) -> bool {
+    a > b
+}
+fn at_least_32(a: f32, b: f32) -> bool {
+    a >= b
+}
+fn equal_32(a: f32, b: f32) -> bool {
+    a == b
+}
+fn differ_32(a: f32, b: f32) -> bool {
+    a != b
+}
 
 // By -1: one above the least is negated, and nothing remains of the least itself.
 fn by_minus_one() uses impl Out {
@@ -62,7 +134,9 @@ fn by_minus_one() uses impl Out {
 
 fn shifts() uses impl Out {
     print("${shl_i64(-3, 0)} ${shr_i64(-3, 0)} ${shl_i64(1, 63)} ${shr_i64(-3, 63)}")
-    print("${shl_u64(3, 0)} ${shr_u64(3, 0)} ${shl_u64(3, 63)} ${shr_u64(18446744073709551615, 63)}")
+    print(
+        "${shl_u64(3, 0)} ${shr_u64(3, 0)} ${shl_u64(3, 63)} ${shr_u64(18446744073709551615, 63)}",
+    )
     print("${shl_i8(-3, 0)} ${shr_i8(-3, 0)} ${shl_i8(1, 7)} ${shr_i8(-3, 7)}")
     print("${shl_u7(3, 0)} ${shr_u7(3, 0)} ${shl_u7(3, 6)} ${shr_u7(127, 6)}")
 }
@@ -83,12 +157,18 @@ fn comparisons() uses impl Out {
     for at in 0_i64..3 {
         let a = if at == 1 { 1.0 } else { nan }
         let b = if at == 0 { 1.0 } else { nan }
-        print("${below(a, b)} ${at_most(a, b)} ${above(a, b)} ${at_least(a, b)} ${equal(a, b)} ${differ(a, b)}")
+        print(
+            "${below(a, b)} ${at_most(a, b)} ${above(a, b)} ${at_least(a, b)} ${equal(a, b)} ${differ(a, b)}",
+        )
         let c = f32.from(a)
         let d = f32.from(b)
-        print("${below_32(c, d)} ${at_most_32(c, d)} ${above_32(c, d)} ${at_least_32(c, d)} ${equal_32(c, d)} ${differ_32(c, d)}")
+        print(
+            "${below_32(c, d)} ${at_most_32(c, d)} ${above_32(c, d)} ${at_least_32(c, d)} ${equal_32(c, d)} ${differ_32(c, d)}",
+        )
     }
-    print("${below(1.0, 2.0)} ${at_most(2.0, 2.0)} ${above(1.0, 2.0)} ${at_least(1.0, 2.0)} ${equal(2.0, 2.0)} ${differ(2.0, 2.0)}")
+    print(
+        "${below(1.0, 2.0)} ${at_most(2.0, 2.0)} ${above(1.0, 2.0)} ${at_least(1.0, 2.0)} ${equal(2.0, 2.0)} ${differ(2.0, 2.0)}",
+    )
 }
 
 fn main() uses impl Out {
