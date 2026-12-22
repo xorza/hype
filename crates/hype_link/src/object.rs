@@ -9,6 +9,7 @@ use crate::elf;
 use crate::error::LinkError;
 use crate::file;
 use crate::macho;
+use crate::pe;
 use crate::relocation::{DataRelocation, Relocation, SymbolRef};
 
 pub type FunctionId = Id<Function>;
@@ -54,8 +55,8 @@ pub enum DatumKind {
     Writable,
 }
 
-/// A function of the system's C library, which the loader finds by its name and whose
-/// address it writes to eight bytes of the executable: a [`SymbolRef::Import`] is the address
+/// A function of the system's library, `libSystem` on macOS and `kernel32.dll` on Windows,
+/// which the loader finds by its name and whose address it writes to eight bytes of the executable: a [`SymbolRef::Import`] is the address
 /// of those.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct Import {
@@ -109,7 +110,7 @@ impl Object {
         self.functions.push(Function { code, name })
     }
 
-    /// Adds a function of the system's C library, by the name C has it under: one no import
+    /// Adds a function of the system's library, by the name C has it under: one no import
     /// added before has.
     pub fn add_import(&mut self, name: &str) -> ImportId {
         debug_assert!(
@@ -173,25 +174,30 @@ impl Object {
         start..index::from_usize(buffer.len())
     }
 
-    /// The bytes of an executable for `target`, which starts at the first function. An
-    /// object for Linux has no import: its executable is static.
+    /// The bytes of an executable for `target`, which starts at the first function. Its code
+    /// is of the target's architecture, which nothing here can see, and an object for Linux
+    /// has no import: its executable is static.
     pub fn link(&self, target: Target) -> Result<Vec<u8>, LinkError> {
         assert!(!self.functions.is_empty(), "a program starts at a function");
         match target {
             Target {
-                arch: Arch::Aarch64,
+                arch,
                 os: Os::Linux,
             } => {
                 assert!(
                     self.imports.is_empty(),
                     "a static executable imports nothing"
                 );
-                elf::link(self)
+                elf::link(self, arch)
             }
             Target {
                 arch: Arch::Aarch64,
                 os: Os::Macos,
             } => macho::link(self),
+            Target {
+                arch: Arch::X86_64,
+                os: Os::Windows,
+            } => pe::link(self),
             _ => Err(LinkError::Unsupported(target)),
         }
     }
@@ -256,7 +262,6 @@ impl Object {
                 SymbolRef::Import(id) => import(id),
             };
             let at = index::to_usize(relocation.offset);
-            assert_eq!(at % 4, 0, "a relocation is of an instruction");
             let instruction = code.get_mut(at..at + 4);
             let instruction: &mut [u8; 4] = instruction
                 .and_then(|bytes| bytes.try_into().ok())
@@ -282,13 +287,15 @@ mod tests {
     #[test]
     fn an_executable_is_of_the_format_of_its_target() {
         let mut object = Object::default();
-        object.add_function("start", &RET);
+        // What a function of a PE file starts with.
+        object.add_function("start", &[0x55, 0x48, 0x89, 0xe5]);
         for arch in [Arch::Aarch64, Arch::X86_64] {
             for os in [Os::Linux, Os::Macos, Os::Windows] {
                 let target = Target { arch, os };
                 let start: &[u8] = match (arch, os) {
-                    (Arch::Aarch64, Os::Linux) => b"\x7fELF",
+                    (_, Os::Linux) => b"\x7fELF",
                     (Arch::Aarch64, Os::Macos) => &[0xcf, 0xfa, 0xed, 0xfe],
+                    (Arch::X86_64, Os::Windows) => b"MZ\0\0",
                     _ => {
                         assert_eq!(object.link(target), Err(LinkError::Unsupported(target)));
                         continue;

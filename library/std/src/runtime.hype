@@ -1,5 +1,5 @@
-//! The heap of an executable, which its `heap_alloc` and `heap_free` call: a pool over the
-//! system's pages, in a block the runtime keeps, every byte zero as the program starts.
+//! What an executable's intrinsics call. Its heap is a pool over the system's pages, in a block
+//! the runtime keeps, every byte zero as the program starts.
 
 use pool.Pages
 use pool.Pool
@@ -34,3 +34,8 @@ fn runtime_alloc(state: *mut Runtime, size: usize, align: usize) -> Option[*mut 
 fn runtime_free(state: *mut Runtime, pointer: *mut u8, size: usize, align: usize) {
     unsafe { (*state).pool.free(pointer, size, align) }
 }
+
+/// What `panic_text` calls. Nobody is told that it cannot be written: the status still says that
+/// the program panicked.
+@lang(runtime_panic)
+fn runtime_panic(text: &Str) { system.print(2, text) else () }

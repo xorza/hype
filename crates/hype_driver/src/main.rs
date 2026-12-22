@@ -12,7 +12,7 @@ use std::process::{self, ExitCode};
 use std::thread;
 
 use hype_sema::{InstanceId, Module, PackageId};
-use hype_target::Target;
+use hype_target::{Os, Target};
 
 use crate::command::Command;
 use crate::error::{BuildError, NoTarget, RunError};
@@ -172,10 +172,15 @@ fn build(package: &Path, target: Target, output: Option<PathBuf>) -> Result<Path
 }
 
 /// Where an executable goes when no path is named: `build/<target>/<package>` in the
-/// package's folder, `name` the package's part of the name its manifest declares.
+/// package's folder, `name` the package's part of the name its manifest declares. Windows runs
+/// no file whose name does not end in `.exe`.
 fn default_output(package: &Path, name: &str, target: Target) -> PathBuf {
     let package = package.strip_prefix(".").unwrap_or(package);
-    package.join("build").join(target.to_string()).join(name)
+    let folder = package.join("build").join(target.to_string());
+    match target.os {
+        Os::Linux | Os::Macos => folder.join(name),
+        Os::Windows => folder.join(format!("{name}.exe")),
+    }
 }
 
 /// Runs an executable to its end with `args`, this process's input and outputs, and gives its
@@ -218,6 +223,11 @@ mod tests {
         assert_eq!(
             default_output(Path::new("pong"), "std", macos),
             Path::new("pong/build/aarch64-macos/std")
+        );
+        let windows = Target::from_name("x86_64-windows").unwrap();
+        assert_eq!(
+            default_output(Path::new("pong"), "game", windows),
+            Path::new("pong/build/x86_64-windows/game.exe")
         );
     }
 }

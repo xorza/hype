@@ -1,24 +1,26 @@
-//! A static ELF executable for aarch64 Linux: no interpreter and nothing to relocate at load.
+//! A static ELF executable for Linux: no interpreter and nothing to relocate at load.
 //!
 //! The file is the headers, the code, the read-only data, the writable data, then what only a
 //! tool reads: a symbol a function, the names, and the section headers. Each of the three
 //! parts a program uses is a segment of its own, none both writable and executable. A segment
 //! starts in the file where the one before ended, and in memory on the next 64 KiB page at
 //! the same place in it, as the loader asks: so the file has no padding between them, and
-//! every page size an aarch64 kernel runs keeps them apart.
+//! every page size a kernel runs keeps them apart.
 
 use alloc::vec::Vec;
 
 use hype_collections::index;
+use hype_target::Arch;
 
 use crate::error::LinkError;
 use crate::file::{File, len};
 use crate::object::{DatumId, DatumKind, Object};
 
-/// What a segment is aligned to: the largest page an aarch64 kernel runs.
+/// What a segment is aligned to: the largest page a kernel runs, an aarch64 one.
 const SEGMENT_ALIGN: u32 = 0x1_0000;
 const _: () = assert!(Object::ALIGN_MAX <= SEGMENT_ALIGN);
-/// Where the file's first byte is in memory, as GNU ld places an aarch64 executable.
+/// Where the file's first byte is in memory, as GNU ld places an executable of either
+/// architecture.
 const BASE: u64 = 0x40_0000;
 
 const HEADER_LEN: u16 = 64;
@@ -127,7 +129,16 @@ impl Part {
     }
 }
 
-pub(crate) fn link(object: &Object) -> Result<Vec<u8>, LinkError> {
+/// The machine a file's header states its code is for.
+const fn machine(arch: Arch) -> u16 {
+    match arch {
+        // EM_AARCH64 and EM_X86_64.
+        Arch::Aarch64 => 183,
+        Arch::X86_64 => 62,
+    }
+}
+
+pub(crate) fn link(object: &Object, arch: Arch) -> Result<Vec<u8>, LinkError> {
     let mut layout = object.lay_out_data();
     // The data there is, each kind with how it is mapped and what its section is called. A
     // kind with no datum has no segment and no section.
@@ -149,7 +160,7 @@ pub(crate) fn link(object: &Object) -> Result<Vec<u8>, LinkError> {
     let segment_count = 2 + data_count;
 
     let headers_len = u64::from(HEADER_LEN) + u64::from(PROGRAM_HEADER_LEN * segment_count);
-    // The headers' length is a multiple of 8, so an instruction starts on one of 4.
+    // The headers' length is a multiple of 8, so an aarch64 instruction starts on one of 4.
     let text = Part {
         offset: headers_len,
         addr: BASE + headers_len,
@@ -251,9 +262,9 @@ pub(crate) fn link(object: &Object) -> Result<Vec<u8>, LinkError> {
     // 64 bits, low byte first, version 1, the System V ABI, and zeros up to 16 bytes.
     file.bytes(&[2, 1, 1, 0]);
     file.pad_to(16);
-    // ET_EXEC, EM_AARCH64, version 1.
+    // ET_EXEC, the machine, version 1.
     file.u16(2);
-    file.u16(183);
+    file.u16(machine(arch));
     file.u32(1);
     file.u64(text.addr + u64::from(entry.code.start));
     file.u64(u64::from(HEADER_LEN));
@@ -299,7 +310,7 @@ mod tests {
     use super::*;
     use crate::file::le;
     use crate::relocation::{DataRelocation, Relocation, RelocationKind, SymbolRef};
-    use hype_target::{Arch, Os, Target};
+    use hype_target::{Os, Target};
 
     const LINUX: Target = Target {
         arch: Arch::Aarch64,
@@ -437,6 +448,34 @@ mod tests {
         assert_eq!(file[0xb0..0xb4], RET);
         // The null section, `.text` and the three tables.
         assert_eq!(file[60..62], 5_u16.to_le_bytes());
+
+        // For x86-64 the header states another machine, and nothing else differs.
+        let mut other = object
+            .link(Target {
+                arch: Arch::X86_64,
+                os: Os::Linux,
+            })
+            .unwrap();
+        assert_eq!(other[18..20], 62_u16.to_le_bytes());
+        other[18..20].copy_from_slice(&183_u16.to_le_bytes());
+        assert_eq!(other, file);
+    }
+
+    #[test]
+    fn a_distance_is_filled_in_at_any_offset() {
+        let mut object = Object::default();
+        // `call` of the second function, one byte in, and `ret`.
+        object.add_function("first", &[0xe8, 0, 0, 0, 0, 0xc3]);
+        let second = object.add_function("second", &[0xc3]);
+        object.add_relocation(Relocation {
+            offset: 1,
+            kind: RelocationKind::Rel32,
+            target: SymbolRef::Function(second),
+            addend: 0,
+        });
+        let file = object.link(LINUX).unwrap();
+        // From the `ret` after the call to the function after it.
+        assert_eq!(file[0xb0..0xb7], [0xe8, 1, 0, 0, 0, 0xc3, 0xc3]);
     }
 
     #[test]

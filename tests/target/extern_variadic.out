@@ -8,3 +8,11 @@
 --- stderr
 error: the interpreter has no external function `close` of these types
 --- status 1
+=== x86_64-linux: build
+--- status 0
+=== x86_64-linux: interpret
+--- status 0
+=== x86_64-windows: build
+--- status 0
+=== x86_64-windows: interpret
+--- status 0

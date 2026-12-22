@@ -43,14 +43,15 @@ impl Frame {
     const ALIGN: u64 = 16;
     const POINTER_SIZE: u64 = 8;
 
-    /// Lays out the frame of a function. `arguments` is a buffer,
-    /// and `convention` how a function of Hype is called.
-    pub(crate) fn lay_out(
+    /// Lays out the frame of a function. `arguments` is a buffer, `hype` how a function of Hype
+    /// is called, and `external` how one of the system's library is, where the program links it.
+    pub(crate) fn lay_out<R: Copy>(
         &mut self,
         program: &Program,
         mir: &Mir,
         arguments: &mut Arguments,
-        convention: Convention,
+        hype: Convention<R>,
+        external: Option<Convention<R>>,
     ) -> Result<(), FrameTooLarge> {
         self.homes.clear();
         // The most any one call takes, as a call's are free again when it returns.
@@ -59,18 +60,21 @@ impl Frame {
             let Terminator::Call { callee, args, .. } = block.terminator else {
                 continue;
             };
-            let params = match callee {
-                Callee::Instance(callee) => program.signature_types(callee).0,
-                Callee::Virtual { params, .. } => program.ty_list(params),
+            let (params, convention) = match callee {
+                // Where nothing is linked, the call is refused as it is written.
+                Callee::Instance(callee) if program.is_extern(callee) => {
+                    let params = program.signature_types(callee).0;
+                    (params, external.unwrap_or(hype))
+                }
+                Callee::Instance(callee) => (program.signature_types(callee).0, hype),
+                Callee::Virtual { params, .. } => (program.ty_list(params), hype),
                 Callee::Item { .. } | Callee::Fn(_) => {
                     unreachable!("a call of a body that runs is of its instance")
                 }
             };
-            // Hype's rule gives an argument on the stack 8 bytes, as many as an external
-            // function's at the most.
             let variadic = mir.operands(args).len() - params.len();
             let variadic = index::from_usize(variadic);
-            arguments.assign(program, params, convention, variadic);
+            arguments.assign(program, params, &convention, variadic);
             stack_size = stack_size.max(arguments.stack_size());
             copies_size = copies_size.max(arguments.copies_size());
         }
@@ -139,13 +143,15 @@ impl Frame {
 #[cfg(test)]
 mod tests {
     use super::*;
-    use crate::arguments::StackSlots;
+    use crate::arguments::{Registers, StackSlots};
     use crate::fixture;
 
-    const WORDS: Convention = Convention {
-        integer_count: 8,
+    const WORDS: Convention<()> = Convention {
+        integers: &[(); 8],
         float_count: 8,
+        registers: Registers::ByKind,
         stack: StackSlots::Words,
+        shadow_size: 0,
     };
 
     #[test]
@@ -194,7 +200,10 @@ fn main() {
         // `nine` passes two arguments on the stack, 16 bytes, and `two` three copies: 3
         // bytes, 16 at the next multiple of 8, and 3 more, so 27 from 16 to 43.
         let body = mir("frame");
-        assert_eq!(frame.lay_out(&program, body, &mut arguments, WORDS), Ok(()));
+        assert_eq!(
+            frame.lay_out(&program, body, &mut arguments, WORDS, None),
+            Ok(())
+        );
         assert_eq!(frame.copies(), 16);
         // The result at the next multiple of 8, then a byte, the address of the struct that
         // is a parameter, and the `i32`.
@@ -218,13 +227,13 @@ fn main() {
 
         // Locals of more bytes than are counted are a frame past its bound, not a small one.
         let (huge, entry) = fixture::huge();
-        let lay_out = frame.lay_out(&huge, huge.mir(entry), &mut arguments, WORDS);
+        let lay_out = frame.lay_out(&huge, huge.mir(entry), &mut arguments, WORDS, None);
         assert_eq!(lay_out, Err(FrameTooLarge));
 
         // With no call and a result in a register: three slots, 8 bytes, a byte, and two
         // at the next multiple of 2.
         assert_eq!(
-            frame.lay_out(&program, mir("leaf"), &mut arguments, WORDS),
+            frame.lay_out(&program, mir("leaf"), &mut arguments, WORDS, None),
             Ok(())
         );
         assert_eq!(frame.copies(), 0);
@@ -233,5 +242,21 @@ fn main() {
         assert_eq!(frame.home(Mir::param(1)), Home::Direct(10));
         assert_eq!(frame.result(), None);
         assert_eq!(frame.size(), 16);
+
+        // A call of the system's library leaves what its own rule does: 32 bytes, then a word
+        // for the result, which is nothing here, and one local of 8.
+        let source = "unsafe extern fn Beep(a: i64) -> i64
+fn main() { unsafe { Beep(1) }.drop() }";
+        let (program, entry) = fixture::program_for(source, fixture::MACOS);
+        let shadowed = Convention {
+            shadow_size: 32,
+            ..WORDS
+        };
+        let body = program.mir(entry);
+        for (external, copies, size) in [(None, 0, 16), (Some(shadowed), 32, 48)] {
+            let laid_out = frame.lay_out(&program, body, &mut arguments, WORDS, external);
+            assert_eq!(laid_out, Ok(()));
+            assert_eq!((frame.copies(), frame.size()), (copies, size));
+        }
     }
 }

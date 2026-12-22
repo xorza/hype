@@ -3,7 +3,7 @@ use alloc::string::String;
 use alloc::vec::Vec;
 use core::fmt::Write as _;
 
-use hype_link::{DatumId, FunctionId, RelocationKind};
+use hype_link::{DatumId, FunctionId, ImportId, RelocationKind};
 
 use super::*;
 use crate::aarch64::assembler::Assembler;
@@ -13,6 +13,7 @@ use crate::code::Link;
 use crate::extension::Extension;
 use crate::fixture;
 use crate::width::Width;
+use crate::x86_64;
 
 /// One function as the compiler wrote it.
 #[derive(Debug)]
@@ -32,6 +33,7 @@ fn written_on(source: &str, system: System) -> Result<Vec<Written>, CodegenError
     let target = match system {
         System::Linux => fixture::LINUX,
         System::Macos => fixture::MACOS,
+        System::Windows => unreachable!("no code is written for Windows on aarch64"),
     };
     let (program, entry) = fixture::program_for(source, target);
     let mut compiler = Compiler::<Assembler>::new(system);
@@ -40,7 +42,6 @@ fn written_on(source: &str, system: System) -> Result<Vec<Written>, CodegenError
         let name = match item {
             Item::Start => String::from("_start"),
             Item::Panic => String::from("panic"),
-            Item::PanicText => unreachable!("no program here calls the library's `panic`"),
             Item::Heap(runtime) => {
                 format!("heap.{}", program.name(program.instance(runtime).def))
             }
@@ -129,7 +130,7 @@ fn add(width: Width, load: LoadKind, extension: Extension, bits: u8, line_len: u
             imm: line_len,
             word: 0,
         },
-        Inst::B { offset: 0 },
+        Inst::Bl { offset: 0 },
     ])
 }
 
@@ -402,4 +403,55 @@ fn a_place_past_what_an_instruction_reaches_is_added_through_a_register() {
             Inst::Ret,
         ])
     );
+}
+
+/// A variadic one, whose floats go in the integer register of their place as well.
+#[test]
+fn a_function_of_windows_is_called_by_its_rule() {
+    let source = "unsafe extern fn Take(a: i32, x: f64, ...) -> i32
+fn main() { unsafe { Take(1, 2.5, 3.5_f64, 4_i64, 5_i64) }.drop() }";
+    let (program, entry) = fixture::program_for(source, fixture::WINDOWS);
+    let mut compiler = Compiler::<x86_64::assembler::Assembler>::new(System::Windows);
+    while let Some(item) = compiler.write_next(&program, entry).unwrap() {
+        if item == Item::Instance(entry) {
+            break;
+        }
+        compiler.add(&program, item);
+    }
+    let expected: [&[u8]; 14] = [
+        // `push rbp`, `mov rbp, rsp`, and 32 bytes for the callee, one argument on the stack,
+        // to a multiple of 16, and the result: `sub rsp, 64`.
+        &[0x55, 0x48, 0x89, 0xe5, 0x48, 0x83, 0xec, 0x40],
+        // `mov ecx, 1`.
+        &[0xb9, 1, 0, 0, 0],
+        // `mov rax, 2.5`, `movq xmm1, rax`: a parameter goes in one register.
+        &[0x48, 0xb8, 0, 0, 0, 0, 0, 0, 0x04, 0x40],
+        &[0x66, 0x48, 0x0f, 0x6e, 0xc8],
+        // `mov rax, 3.5`, `mov r8, rax`, `movq xmm2, rax`.
+        &[0x48, 0xb8, 0, 0, 0, 0, 0, 0, 0x0c, 0x40],
+        &[0x49, 0x89, 0xc0, 0x66, 0x48, 0x0f, 0x6e, 0xd0],
+        // `mov eax, 4`, `mov r9, rax`.
+        &[0xb8, 4, 0, 0, 0, 0x49, 0x89, 0xc1],
+        // `mov eax, 5`, `mov [rsp + 32], rax`.
+        &[0xb8, 5, 0, 0, 0, 0x48, 0x89, 0x44, 0x24, 0x20],
+        // `call [rip + ...]`.
+        &[0xff, 0x15, 0, 0, 0, 0],
+        // The upper half of the result says nothing: `movsxd rax, eax`.
+        &[0x48, 0x63, 0xc0],
+        // `mov [rsp + 48], eax`.
+        &[0x89, 0x44, 0x24, 0x30],
+        // `lea rsp, [rbp]`, `pop rbp`, `ret`, then `int3`, which is not run.
+        &[0x48, 0x8d, 0x65, 0],
+        &[0x5d, 0xc3],
+        &[0xcc],
+    ];
+    let code = compiler.asm.code();
+    assert_eq!(code.bytes(), expected.concat());
+    // The runtime's `ExitProcess` is the first function imported.
+    let link = Link {
+        at: 66,
+        kind: RelocationKind::Rel32,
+        target: SymbolRef::Import(ImportId::new(1)),
+    };
+    assert_eq!(code.links(), [link]);
 }

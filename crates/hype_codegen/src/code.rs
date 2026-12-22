@@ -18,10 +18,10 @@ pub(crate) struct Code {
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub(crate) struct Label(u32);
 
-/// An instruction that holds an address of the program, which the linker fills in.
+/// Four bytes that hold an address of the program, which the linker fills in.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub(crate) struct Link {
-    /// Where the instruction is, in bytes from the function's start.
+    /// Where they are, in bytes from the function's start.
     pub(crate) at: u32,
     pub(crate) kind: RelocationKind,
     pub(crate) target: SymbolRef,
@@ -78,9 +78,8 @@ impl Code {
         self.labels[index::to_usize(label.0)].expect("a label is bound")
     }
 
-    /// The next instruction written holds an address.
-    pub(crate) fn link(&mut self, kind: RelocationKind, target: SymbolRef) {
-        let at = self.here();
+    /// The four bytes at `at` hold an address.
+    pub(crate) fn link(&mut self, at: u32, kind: RelocationKind, target: SymbolRef) {
         self.links.push(Link { at, kind, target });
     }
 }

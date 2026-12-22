@@ -5,7 +5,7 @@
 use hype_link::SymbolRef;
 
 use crate::aarch64::assembler::Assembler;
-use crate::aarch64::inst::{BinaryOp, Cond, ImmOp, Inst};
+use crate::aarch64::inst::{BinaryOp, Cond, Inst};
 use crate::aarch64::reg::Reg;
 use crate::macro_assembler::{MacroAssembler, Status};
 use crate::symbols::Symbols;
@@ -80,13 +80,6 @@ impl<'a> Runtime<'a> {
         self.exit(Self::EXIT_PANIC);
     }
 
-    /// Prints the `x1` bytes at `x0` to the standard error, a part of what a panic prints.
-    pub(crate) fn panic_text(&mut self) {
-        self.enter();
-        self.write_panic();
-        self.leave();
-    }
-
     /// Writes the `x1` bytes at `x0` to the standard error, in as many writes as the system
     /// makes of them, until one writes nothing: with no one to print to, the status still says
     /// that the program panicked. Every register a call does not keep is lost.
@@ -111,43 +104,13 @@ impl<'a> Runtime<'a> {
         self.asm.code.bind(done);
     }
 
-    /// A frame as every function has one, for the system may be asked by a call, and the
-    /// two registers the writing takes, which are the caller's.
-    fn enter(&mut self) {
-        self.asm.push(Inst::StpPre {
-            rt: Reg::FP,
-            rt2: Reg::LR,
-            base: Reg::SP,
-            offset: -16,
-        });
-        self.asm.offset(ImmOp::Add, Reg::FP, Reg::SP, 0);
-        self.asm.push(Inst::StpPre {
-            rt: Self::BYTES,
-            rt2: Self::LEN,
-            base: Reg::SP,
-            offset: -16,
-        });
-    }
-
-    /// Gives the caller back its registers and returns to it.
-    fn leave(&mut self) {
-        for (rt, rt2) in [(Self::BYTES, Self::LEN), (Reg::FP, Reg::LR)] {
-            self.asm.push(Inst::LdpPost {
-                rt,
-                rt2,
-                base: Reg::SP,
-                offset: 16,
-            });
-        }
-        self.asm.push(Inst::Ret);
-    }
-
     /// `x0` is how many of the `x2` bytes at `x1` the system wrote to a file, or a number
     /// below zero. Every register a call does not keep is lost.
     fn write(&mut self, fd: u64) {
         match self.system {
             System::Linux => linux::write(self.asm, fd),
             System::Macos => macos::write(self.asm, self.symbols, fd),
+            System::Windows => unreachable!("no code is written for Windows on aarch64"),
         }
     }
 
@@ -162,6 +125,7 @@ impl<'a> Runtime<'a> {
         match self.system {
             System::Linux => linux::exit(self.asm),
             System::Macos => macos::exit(self.asm, self.symbols),
+            System::Windows => unreachable!("no code is written for Windows on aarch64"),
         }
     }
 }
@@ -173,7 +137,7 @@ mod tests {
     use hype_link::{DatumId, FunctionId, ImportId, RelocationKind};
 
     use super::*;
-    use crate::aarch64::inst::{LoadKind, MulAddOp};
+    use crate::aarch64::inst::{ImmOp, LoadKind, MulAddOp};
     use crate::code::Link;
 
     const MAIN: SymbolRef = SymbolRef::Function(FunctionId::new(1));
@@ -365,37 +329,6 @@ mod tests {
         let expected = [panic(&write), exit(101)].concat();
         assert_eq!(runtime.asm.words(), words(&expected));
         assert_eq!(runtime.asm.code.links(), []);
-
-        // A part of the text is the same write, in a frame that keeps the caller's registers.
-        let (bytes, len) = (Reg::X19, Reg::X20);
-        let push = |rt, rt2| Inst::StpPre {
-            rt,
-            rt2,
-            base: Reg::SP,
-            offset: -16,
-        };
-        let pop = |rt, rt2| Inst::LdpPost {
-            rt,
-            rt2,
-            base: Reg::SP,
-            offset: 16,
-        };
-        let entered = [
-            push(Reg::FP, Reg::LR),
-            Inst::Imm {
-                op: ImmOp::Add,
-                rd: Reg::FP,
-                rn: Reg::SP,
-                imm: 0,
-            },
-            push(bytes, len),
-        ];
-        let left = [pop(bytes, len), pop(Reg::FP, Reg::LR), Inst::Ret];
-        runtime.asm.clear();
-        runtime.panic_text();
-        runtime.asm.finish().unwrap();
-        let expected = [&entered[..], &panic(&write), &left].concat();
-        assert_eq!(runtime.asm.words(), words(&expected));
     }
 
     #[test]

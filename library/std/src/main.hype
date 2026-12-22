@@ -8,5 +8,5 @@ use text_buffer.show_buffered
 /// whether or not anyone reads it.
 @lang(main_failed)
 fn main_failed(error: &dyn Show) {
-    show_buffered("error: ${error}\n", |text| system.write(2, text.as_bytes()) else ())
+    show_buffered("error: ${error}\n", |text| system.print(2, text) else ())
 }

@@ -8,3 +8,13 @@
 === aarch64-macos: interpret
 2
 --- status 0
+=== x86_64-linux: build
+--- status 0
+=== x86_64-linux: interpret
+2
+--- status 0
+=== x86_64-windows: build
+--- status 0
+=== x86_64-windows: interpret
+2
+--- status 0

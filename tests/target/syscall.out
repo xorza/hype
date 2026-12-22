@@ -7,3 +7,12 @@
 --- stderr
 error: `main.main[SystemOut]` makes a system call, which an executable for macOS asks through its library
 --- status 1
+=== x86_64-linux: build
+--- status 0
+=== x86_64-linux: interpret
+1
+--- status 0
+=== x86_64-windows: build
+--- stderr
+error: `main.main[SystemOut]` makes a system call, which an executable for Windows asks through its library
+--- status 1

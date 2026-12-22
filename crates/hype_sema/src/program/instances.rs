@@ -11,14 +11,21 @@ use crate::program::Program;
 use crate::program::def::{DefId, DefKind};
 use crate::program::error::SemaError;
 use crate::program::instance::{Caller, DefaultTaken, Instance, InstanceId};
-use crate::program::intrinsic::Intrinsic;
-use crate::program::lang::LangItem;
 use crate::program::lazy::Lazy;
 use crate::program::reported::Reported;
 use crate::program::signature::Signature;
 use crate::program::solve::Called;
 use crate::program::ty::{Arg, ClosureTy, FnTy, TyId, TyKind, TysId};
 use crate::program::vtable::VTable;
+
+/// Who runs what is reached.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub(crate) enum RunBy {
+    /// The interpreter as the program is compiled, which answers each intrinsic itself.
+    Compiler,
+    /// An executable too, whose intrinsics call functions of the library.
+    Executable,
+}
 
 impl Program {
     /// What an instance is: its function and the arguments of the function's parameters.
@@ -37,6 +44,7 @@ impl Program {
     pub(crate) fn reach_instances(
         &mut self,
         mut queue: Vec<(InstanceId, u32)>,
+        run_by: RunBy,
     ) -> Result<(), Reported> {
         let mut reached = Ok(());
         let mut queued: IndexMap<InstanceId, ()> =
@@ -169,13 +177,12 @@ impl Program {
                     continue;
                 }
                 let intrinsic = self.intrinsic_of(instance);
-                // An executable's heap is the library's, which the runtime calls.
                 if let Some(intrinsic) = intrinsic {
-                    let runtime = match intrinsic {
-                        Intrinsic::HeapAlloc => self.lang.get(LangItem::RuntimeAlloc),
-                        Intrinsic::HeapFree => self.lang.get(LangItem::RuntimeFree),
-                        _ => None,
+                    let runtime = match run_by {
+                        RunBy::Compiler => None,
+                        RunBy::Executable => intrinsic.runtime(),
                     };
+                    let runtime = runtime.and_then(|item| self.lang.get(item));
                     if let Some(runtime) = runtime {
                         let called = Instance {
                             def: runtime,

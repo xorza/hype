@@ -349,16 +349,18 @@ impl Memory {
         Ok(&allocation.bytes[range])
     }
 
-    /// The bytes from `at` on that stand before the first zero, as [`Memory::bytes`] gives
-    /// them.
-    pub(crate) fn text(&self, at: Pointer) -> Result<&[u8], Undefined> {
+    /// The bytes from `at` on that stand before the first zero of `unit` bytes, as
+    /// [`Memory::bytes`] gives them.
+    pub(crate) fn text(&self, at: Pointer, unit: usize) -> Result<&[u8], Undefined> {
         let start = self.range(at, 0)?.start;
         let rest = &self.allocation(at.base).bytes[start..];
-        let len = rest.iter().position(|&byte| byte == 0);
-        let len = u64::try_from(len.unwrap_or(rest.len())).expect("a `usize` is 64 bits at most");
+        let mut units = rest.chunks_exact(unit);
+        let len = units.position(|bytes| bytes.iter().all(|&byte| byte == 0));
+        let len = len.map_or(rest.len(), |units| units * unit);
         // With the zero: one that is not set is none.
-        let bytes = self.bytes(at, len + 1)?;
-        Ok(&bytes[..bytes.len() - 1])
+        let size = u64::try_from(len + unit).expect("a `usize` is 64 bits at most");
+        let bytes = self.bytes(at, size)?;
+        Ok(&bytes[..len])
     }
 
     /// The bytes of an allocation from `at` on, `size` of them, each of them set.

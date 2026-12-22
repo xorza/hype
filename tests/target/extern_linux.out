@@ -7,3 +7,12 @@ error: an executable for Linux links no library, so it has no external function 
 === aarch64-macos: interpret
 1
 --- status 0
+=== x86_64-linux: build
+--- stderr
+error: an executable for Linux links no library, so it has no external function `getpid`
+--- status 1
+=== x86_64-windows: build
+--- status 0
+=== x86_64-windows: interpret
+1
+--- status 0

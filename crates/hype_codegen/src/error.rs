@@ -8,10 +8,10 @@ pub enum CodegenError {
     Unsupported(Target),
     /// A call of an external function on Linux, where an executable links no library.
     NoExtern { callee: DefId },
-    /// A system call in `caller` on macOS, which is asked through its library.
+    /// A system call in `caller` on macOS or Windows, which is asked through its library.
     NoSyscall { caller: InstanceId },
-    /// A call of the heap, `callee`, in a program whose library declares no
-    /// `runtime_alloc` or `runtime_free` for it.
+    /// A call of `callee`, `heap_alloc`, `heap_free` or `panic_text`, in a program whose library
+    /// declares no function of the runtime for it.
     NoRuntime { callee: DefId },
     /// A function whose locals, with what its calls pass, are 16 MiB or more.
     FrameTooLarge { instance: InstanceId },

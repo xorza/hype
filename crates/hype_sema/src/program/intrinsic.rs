@@ -1,5 +1,6 @@
 //! The functions the compiler supplies, which the library declares with `@intrinsic`.
 
+use crate::program::lang::LangItem;
 use hype_syntax::Mutability;
 
 use crate::program::impl_block::Owner;
@@ -170,6 +171,16 @@ impl Intrinsic {
             Self::Assert => "fn assert(holds: bool)",
             Self::PanicText => "fn panic_text(text: &Str)",
             Self::PanicEnd => "fn panic_end() -> Never",
+        }
+    }
+
+    /// The library's function an executable's call of it runs, for one the system has a part in.
+    pub(crate) const fn runtime(self) -> Option<LangItem> {
+        match self {
+            Self::HeapAlloc => Some(LangItem::RuntimeAlloc),
+            Self::HeapFree => Some(LangItem::RuntimeFree),
+            Self::PanicText => Some(LangItem::RuntimePanic),
+            _ => None,
         }
     }
 

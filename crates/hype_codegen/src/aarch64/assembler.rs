@@ -1,5 +1,7 @@
 use alloc::vec::Vec;
 
+use hype_link::{RelocationKind, SymbolRef};
+
 use crate::aarch64::inst::{BinaryOp, Cond, ImmOp, Inst};
 use crate::aarch64::reg::Reg;
 use crate::code::{Code, Label};
@@ -25,6 +27,12 @@ pub(super) struct Branch {
 impl Assembler {
     pub(crate) fn push(&mut self, inst: Inst) {
         self.code.push(&inst.encode());
+    }
+
+    /// Writes an instruction that holds an address of the program.
+    pub(super) fn push_linked(&mut self, inst: Inst, kind: RelocationKind, target: SymbolRef) {
+        self.code.link(self.code.here(), kind, target);
+        self.push(inst);
     }
 
     /// `b.cond` to a label.
@@ -105,8 +113,6 @@ impl Assembler {
 #[cfg(test)]
 mod tests {
     use alloc::vec;
-
-    use hype_link::{RelocationKind, SymbolRef};
 
     use super::*;
     use crate::code::Link;

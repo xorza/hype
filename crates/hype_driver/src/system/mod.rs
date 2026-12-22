@@ -7,12 +7,18 @@ use std::path::Path;
 use std::time::Instant;
 
 use hype_sema::{
-    Arity, ExternArg, ExternCall, ExternPointer, ExternResult, Machine, Program, Undefined, Value,
+    ExternArg, ExternCall, ExternPointer, ExternResult, Machine, Program, Undefined, Value,
 };
-use hype_syntax::{BitWidth, IntType, Signedness};
 use hype_target::Os;
 
 use crate::error::InterpretError;
+use crate::system::open_flags::OpenFlags;
+use crate::system::windows::Windows;
+
+mod linux;
+mod macos;
+mod open_flags;
+pub(crate) mod windows;
 
 /// The system a run in the interpreter is given.
 #[derive(Debug)]
@@ -25,11 +31,13 @@ pub(crate) struct System<'w, W> {
     started: Instant,
     /// Where macOS's library keeps the number of the last error, in the program's memory.
     errno: ExternPointer,
+    /// What Windows answers with beside the files.
+    windows: Windows,
     /// What a read fills before the program's memory: a buffer.
     room: Vec<u8>,
 }
 
-/// Why the system does not do a call: what Linux and macOS both number so.
+/// Why the system does not do a call: as Linux and macOS both number it.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 #[repr(u16)]
 enum Errno {
@@ -89,51 +97,6 @@ impl From<io::Error> for Errno {
     }
 }
 
-/// The bits of an `open`'s flags the library sets, whose numbers each system has its own.
-#[derive(Debug, Clone, Copy)]
-struct OpenFlags {
-    create: u64,
-    truncate: u64,
-    append: u64,
-    close_on_exec: u64,
-}
-
-impl OpenFlags {
-    /// The one number the two share.
-    const WRITE_ONLY: u64 = 1;
-    const LINUX: Self = Self {
-        create: 0x40,
-        truncate: 0x200,
-        append: 0x400,
-        close_on_exec: 0x8_0000,
-    };
-    const MACOS: Self = Self {
-        create: 0x200,
-        truncate: 0x400,
-        append: 0x8,
-        close_on_exec: 0x100_0000,
-    };
-
-    /// What `flags` opens a file to do, where each bit is one the library sets.
-    fn read(self, flags: u64) -> Result<OpenOptions, Errno> {
-        let has = |bit| flags & bit != 0;
-        let known =
-            Self::WRITE_ONLY | self.create | self.truncate | self.append | self.close_on_exec;
-        if flags & !known != 0 {
-            return Err(Errno::Invalid);
-        }
-        let is_written = has(Self::WRITE_ONLY);
-        let mut options = OpenOptions::new();
-        options
-            .read(!is_written)
-            .write(is_written && !has(self.append))
-            .append(is_written && has(self.append))
-            .create(has(self.create))
-            .truncate(has(self.truncate));
-        Ok(options)
-    }
-}
-
 impl<'w, W: Write> System<'w, W> {
     /// The first number a file gets: the standard streams have those below.
     const FILES_START: u64 = 3;
@@ -141,19 +104,16 @@ impl<'w, W: Write> System<'w, W> {
     const FILES_MAX: usize = 1024;
     /// The most bytes one read gives: a system may give fewer than are asked for.
     const READ_MAX: u64 = 1 << 20;
-    /// What a path is relative to where Linux is told so: the program's own folder.
-    const AT_FDCWD: i64 = -100;
-    const CLOCK_MONOTONIC: u64 = 1;
-    const CLOCK_UPTIME_RAW: u64 = 8;
 
     /// The system of the run `machine` is about to begin.
-    pub(crate) fn new(out: &'w mut W, machine: &mut Machine) -> Self {
+    pub(crate) fn new(out: &'w mut W, machine: &mut Machine, windows: Windows) -> Self {
         let errno = machine.give(&[0; 4], 4);
         Self {
             out,
             files: Vec::new(),
             started: Instant::now(),
             errno: errno.expect("a heap that holds nothing has room"),
+            windows,
             room: Vec::new(),
         }
     }
@@ -167,12 +127,15 @@ impl<'w, W: Write> System<'w, W> {
     ) -> Result<ExternResult, InterpretError> {
         let args = machine.args().to_vec();
         let answered = match call {
-            ExternCall::Syscall => self.syscall(machine, &args),
+            ExternCall::Syscall => self.syscall(machine, program.target().arch, &args),
             ExternCall::Function { callee } => {
                 let name = program.name(callee);
                 match program.target().os {
+                    Os::Linux => Err(Unanswered::Unknown),
                     Os::Macos => self.library(program, machine, name, program.arity(callee), &args),
-                    Os::Linux | Os::Windows => Err(Unanswered::Unknown),
+                    Os::Windows => {
+                        self.kernel32(program, machine, name, program.arity(callee), &args)
+                    }
                 }
             }
         };
@@ -195,101 +158,6 @@ impl<'w, W: Write> System<'w, W> {
         })
     }
 
-    /// Linux's system calls on aarch64, by the numbers of `asm-generic/unistd.h`. One that
-    /// fails gives its error's number below zero.
-    fn syscall(
-        &mut self,
-        machine: &mut Machine,
-        args: &[ExternArg],
-    ) -> Result<ExternResult, Unanswered> {
-        let &[number, a, b, c, ..] = args else {
-            unreachable!("a system call takes its number and six words");
-        };
-        let given = match Self::number(number)? {
-            56 => {
-                if Self::number(a)?.cast_signed() == Self::AT_FDCWD {
-                    let flags = Self::number(c)?;
-                    self.open(machine, b, OpenFlags::LINUX, flags)
-                } else {
-                    Err(Errno::BadFile.into())
-                }
-            }
-            57 => self.close(Self::number(a)?),
-            63 => self.read(machine, Self::number(a)?, b, Self::number(c)?),
-            64 => self.write(machine, Self::number(a)?, b, Self::number(c)?),
-            113 => self.clock(machine, Self::number(a)?, b),
-            _ => return Err(Unanswered::Unknown),
-        };
-        let bits = match given {
-            Ok(given) => given,
-            Err(Unanswered::Failed(errno)) => (-i64::from(errno as u16)).cast_unsigned(),
-            Err(why) => return Err(why),
-        };
-        Ok(ExternResult::Value(Value::Int {
-            ty: IntType::Isize,
-            bits,
-        }))
-    }
-
-    /// The functions of macOS's library, by name. One that fails gives -1, and its error's
-    /// number is where `__error` says.
-    fn library(
-        &mut self,
-        program: &Program,
-        machine: &mut Machine,
-        name: &str,
-        arity: Arity,
-        args: &[ExternArg],
-    ) -> Result<ExternResult, Unanswered> {
-        const I32: IntType = IntType::Bits {
-            signedness: Signedness::Signed,
-            width: BitWidth::new(32).unwrap(),
-        };
-        const U64: IntType = IntType::Bits {
-            signedness: Signedness::Unsigned,
-            width: BitWidth::new(64).unwrap(),
-        };
-        if (name, arity, args) == ("__error", Arity::Fixed, &[]) {
-            return Ok(ExternResult::Pointer(self.errno));
-        }
-        let ty = match (name, arity) {
-            ("clock_gettime_nsec_np", Arity::Fixed) => U64,
-            ("close", Arity::Fixed) | ("open", Arity::Variadic) => I32,
-            ("read" | "write", Arity::Fixed) => IntType::Isize,
-            _ => return Err(Unanswered::Unknown),
-        };
-        if !machine.waits_for(program, ExternResult::Value(Value::Int { ty, bits: 0 })) {
-            return Err(Unanswered::Unknown);
-        }
-        let given = match (name, args) {
-            ("clock_gettime_nsec_np", &[clock]) => {
-                let is_known = Self::number(clock)? == Self::CLOCK_UPTIME_RAW;
-                // As the library gives where it has no such clock.
-                Ok(if is_known { self.now_ns() } else { 0 })
-            }
-            ("close", &[file]) => self.close(Self::number(file)?),
-            ("open", &[path, flags, ..]) => {
-                self.open(machine, path, OpenFlags::MACOS, Self::number(flags)?)
-            }
-            ("read", &[file, into, len]) => {
-                self.read(machine, Self::number(file)?, into, Self::number(len)?)
-            }
-            ("write", &[file, from, len]) => {
-                self.write(machine, Self::number(file)?, from, Self::number(len)?)
-            }
-            _ => return Err(Unanswered::Unknown),
-        };
-        let bits = match given {
-            Ok(given) => given,
-            Err(Unanswered::Failed(errno)) => {
-                machine.fill(self.errno, &u32::from(errno as u16).to_le_bytes())?;
-                u64::MAX
-            }
-            Err(why) => return Err(why),
-        };
-        Ok(ExternResult::Value(Value::Int { ty, bits }))
-    }
-
     /// The bits of a number a call is given.
     const fn number(arg: ExternArg) -> Result<u64, Unanswered> {
         match arg {
@@ -306,26 +174,35 @@ impl<'w, W: Write> System<'w, W> {
         }
     }
 
-    fn open(
+    /// Opens the file at a path by flags whose bits are those of `bits`.
+    fn open_by(
         &mut self,
         machine: &Machine,
         path: ExternArg,
-        flags: OpenFlags,
-        given: u64,
+        bits: OpenFlags,
+        flags: u64,
     ) -> Result<u64, Unanswered> {
         let path = machine.lent_text(Self::pointer(path)?)?;
         let path = str::from_utf8(path).map_err(|_| Errno::Invalid)?;
+        Ok(self.open(path, &bits.read(flags)?)?)
+    }
+
+    fn open(&mut self, path: &str, options: &OpenOptions) -> Result<u64, Errno> {
         let slot = self.files.iter().position(Option::is_none);
         let slot = slot.unwrap_or(self.files.len());
         if slot == Self::FILES_MAX {
-            return Err(Errno::TooManyFiles.into());
+            return Err(Errno::TooManyFiles);
         }
-        let file = flags.read(given)?.open(path);
-        let file = file.map_err(|error| match Errno::from(error) {
-            // A path below a file is no folder's to both targets, and is not found to Windows.
-            Errno::NotFound if Self::is_below_file(Path::new(path)) => Errno::NotAFolder,
-            errno => errno,
-        })?;
+        let file = options
+            .open(path)
+            .map_err(|error| match Errno::from(error) {
+                // A path below a file is no folder's to every target, and is not found to
+                // Windows.
+                Errno::NotFound if Self::is_below_file(Path::new(path)) => Errno::NotAFolder,
+                // Windows has one error for a folder opened as a file and for what it forbids.
+                Errno::NoAccess if Path::new(path).is_dir() => Errno::IsAFolder,
+                errno => errno,
+            })?;
         if slot == self.files.len() {
             self.files.push(None);
         }
@@ -401,19 +278,5 @@ impl<'w, W: Write> System<'w, W> {
     /// Nanoseconds since the program started: 584 years of them fit.
     fn now_ns(&self) -> u64 {
         u64::try_from(self.started.elapsed().as_nanos()).unwrap_or(u64::MAX)
-    }
-
-    /// Writes a `timespec` of the clock at `into`: its seconds, then the nanoseconds past them.
-    fn clock(&self, machine: &mut Machine, clock: u64, into: ExternArg) -> Result<u64, Unanswered> {
-        const NS_PER_S: u64 = 1_000_000_000;
-        if clock != Self::CLOCK_MONOTONIC {
-            return Err(Errno::Invalid.into());
-        }
-        let now_ns = self.now_ns();
-        let mut time = [0; 16];
-        time[..8].copy_from_slice(&(now_ns / NS_PER_S).to_le_bytes());
-        time[8..].copy_from_slice(&(now_ns % NS_PER_S).to_le_bytes());
-        machine.fill(Self::pointer(into)?, &time)?;
-        Ok(0)
     }
 }

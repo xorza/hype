@@ -15,7 +15,8 @@ pub enum IoError {
     NoSpace,
     /// The other end of a pipe is closed.
     BrokenPipe,
-    /// A path that holds a zero byte, or 4096 bytes or more.
+    /// A path that holds a zero byte, or 4096 bytes or more, or what no name has on Windows, as a
+    /// `?`.
     InvalidPath,
     /// Bytes read as a text that are none.
     NotUtf8,
@@ -37,27 +38,10 @@ impl Show for IoError {
             IoError.IsAFolder => out.put("is a folder"),
             IoError.NoSpace => out.put("no space left"),
             IoError.BrokenPipe => out.put("the pipe is closed"),
-            IoError.InvalidPath => out.put("a path too long, or with a zero byte"),
+            IoError.InvalidPath => out.put("not a valid path"),
             IoError.NotUtf8 => out.put("not UTF-8"),
             IoError.NoProgress => out.put("nothing was written"),
             IoError.Other(code: code) => out.write("system error ${code}"),
-        }
-    }
-}
-
-impl IoError {
-    /// The error a system's `errno` stands for: the numbers Linux and macOS share.
-    pub fn from_code(code: i32) -> IoError {
-        match code {
-            1 => IoError.NoPermission,
-            2 => IoError.NotFound,
-            13 => IoError.NoPermission,
-            17 => IoError.AlreadyExists,
-            20 => IoError.NotAFolder,
-            21 => IoError.IsAFolder,
-            28 => IoError.NoSpace,
-            32 => IoError.BrokenPipe,
-            _ => IoError.Other(code: code),
         }
     }
 }

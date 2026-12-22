@@ -3,4 +3,5 @@
 pub(crate) enum System {
     Linux,
     Macos,
+    Windows,
 }

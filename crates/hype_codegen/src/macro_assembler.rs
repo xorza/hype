@@ -39,10 +39,9 @@ pub(crate) trait MacroAssembler: Debug + Default {
     const SP: Self::Reg;
     const FP: Self::Reg;
 
-    /// How a function of Hype is called, on every system.
-    const HYPE: Convention;
-    /// What passes the integers and pointers of a call, in order: no register named above.
-    const ARGUMENTS: &'static [Self::Reg];
+    /// How a function of Hype is called, on every system. No register that passes an argument,
+    /// here or in [`external`](Self::external), is named above.
+    const HYPE: Convention<Self::Reg>;
     /// What a result of one or two scalars is in, but a float.
     const RESULTS: [Self::Reg; 2];
     /// Where a caller passes the address of a result that is returned in memory.
@@ -52,8 +51,9 @@ pub(crate) trait MacroAssembler: Debug + Default {
     const SYSCALL_NUMBER: Self::Reg;
     const SYSCALL_WORDS: [Self::Reg; 6];
 
-    /// How an external function of `system` is called.
-    fn external(system: System) -> Convention;
+    /// How a function of `system`'s library is called, or `None` where an executable links
+    /// none.
+    fn external(system: System) -> Option<Convention<Self::Reg>>;
 
     fn code(&self) -> &Code;
     fn code_mut(&mut self) -> &mut Code;
@@ -123,8 +123,6 @@ pub(crate) trait MacroAssembler: Debug + Default {
 
     /// A call of a function of the program.
     fn call(&mut self, target: SymbolRef);
-    /// Goes to a function of the program, which returns to this one's caller or not at all.
-    fn jump(&mut self, target: SymbolRef);
     /// A call of a function of the system's library, through the eight bytes the loader wrote
     /// its address to.
     fn call_import(&mut self, import: ImportId);
@@ -150,8 +148,6 @@ pub(crate) trait MacroAssembler: Debug + Default {
     /// What a failed check runs: prints the text whose address and length are the first two
     /// arguments to the standard error, and ends the program.
     fn write_panic(&mut self, symbols: &mut Symbols, system: System);
-    /// As `write_panic`, a part of what a panic prints: it returns.
-    fn write_panic_text(&mut self, symbols: &mut Symbols, system: System);
 }
 
 /// An address: a register and a number of bytes above it. Above the stack pointer they are

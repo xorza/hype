@@ -97,6 +97,10 @@ impl Resolver<'_> {
                         let params = [LangTy::Ref(Mutability::Shared, &SHOWN)];
                         self.is_plain_fn(def, signature, &params, LangTy::Unit)
                     }
+                    LangItem::RuntimePanic => {
+                        let params = [LangTy::Ref(Mutability::Shared, &LangTy::Str)];
+                        self.is_plain_fn(def, signature, &params, LangTy::Unit)
+                    }
                     _ => self.is_runtime_typed(item, def, signature),
                 }),
                 DefKind::Struct => match self.program.adt_fields(def) {

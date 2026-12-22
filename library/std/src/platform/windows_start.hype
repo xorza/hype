@@ -1,0 +1,158 @@
+//! What a program on Windows is started with, as the other systems give it: the arguments and the
+//! environment as lists of pointers to UTF-8, each ended by a zero.
+
+use mem.align_of
+use mem.size_of
+use platform.utf16.Utf8Writer
+
+comptime SPACE = 0x20_u16
+comptime TAB = 0x9_u16
+comptime QUOTE = 0x22_u16
+comptime BACKSLASH = 0x5c_u16
+
+/// Texts one after another, each ended by a zero, and where each starts. They are never given
+/// back.
+pub struct Texts { pub starts: *mut *mut u8, pub count: usize, writer: Utf8Writer }
+
+impl Texts {
+    /// Room for `count` texts of `units` units in all.
+    fn new(count: usize, units: usize) -> Texts {
+        let starts: *mut *mut u8 = block(count * size_of[*mut u8](), align_of[*mut u8]()).cast()
+        // Three bytes a unit, and a zero a text.
+        let bytes = block(units * 3 + count, 1)
+        Texts(starts: starts, count: 0, writer: unsafe { Utf8Writer.new(bytes) })
+    }
+
+    /// A text starts here.
+    fn start(self: &mut Self) { unsafe { self.starts.add(self.count).write(self.writer.next) } }
+
+    fn put(self: &mut Self, unit: u16) { self.writer.put(unit) }
+
+    /// Ends the text that `start` started.
+    fn end(self: &mut Self) {
+        self.writer.end()
+        self.writer.put(0)
+        self.count += 1
+    }
+}
+
+/// The arguments a command line holds, the program's name the first, by the
+/// [rules of Microsoft's C](https://learn.microsoft.com/en-us/cpp/c-language/parsing-c-command-line-arguments),
+/// which whoever starts a program writes one for.
+pub unsafe fn args_of(line: *u16) -> Texts {
+    unsafe {
+        mut len = 0_usize
+        while line.add(len).read() != 0 {
+            len += 1
+        }
+        // A space or a quote stands between two arguments, but the name may be of no unit.
+        mut texts = Texts.new(len + 2, len)
+        mut at = line
+        // In the name a quote only holds spaces, and a backslash is itself.
+        mut is_quoted = false
+        texts.start()
+        while at.read() != 0 && (is_quoted || !is_space(at.read())) {
+            if at.read() == QUOTE { is_quoted = !is_quoted } else { texts.put(at.read()) }
+            at = at.add(1)
+        }
+        texts.end()
+        while true {
+            while is_space(at.read()) {
+                at = at.add(1)
+            }
+            if at.read() == 0 {
+                break
+            }
+            texts.start()
+            at = read_arg(at, &mut texts)
+            texts.end()
+        }
+        texts.move()
+    }
+}
+
+/// Reads the argument at `from`, and gives where it ends.
+unsafe fn read_arg(from: *u16, texts: &mut Texts) -> *u16 {
+    unsafe {
+        mut at = from
+        mut is_quoted = false
+        while true {
+            mut backslashes = 0_usize
+            while at.read() == BACKSLASH {
+                backslashes += 1
+                at = at.add(1)
+            }
+            // Before a quote two stand for one, and one that is left makes the quote a character.
+            let is_quote = at.read() == QUOTE
+            let kept = if is_quote { backslashes / 2 } else { backslashes }
+            for _ in 0..kept {
+                texts.put(BACKSLASH)
+            }
+            if is_quote {
+                at = at.add(1)
+                if backslashes % 2 == 1 {
+                    texts.put(QUOTE)
+                } else if is_quoted && at.read() == QUOTE {
+                    // Two between quotes are one.
+                    texts.put(QUOTE)
+                    at = at.add(1)
+                } else {
+                    is_quoted = !is_quoted
+                }
+                continue
+            }
+            if at.read() == 0 || (!is_quoted && is_space(at.read())) {
+                break
+            }
+            texts.put(at.read())
+            at = at.add(1)
+        }
+        at
+    }
+}
+
+/// The texts of a block of them, each ended by a zero and the last by another, and a null after
+/// their pointers.
+pub unsafe fn vars_of(from: *u16) -> *mut *mut u8 {
+    unsafe {
+        mut len = 0_usize
+        mut count = 0_usize
+        while from.add(len).read() != 0 {
+            while from.add(len).read() != 0 {
+                len += 1
+            }
+            len += 1
+            count += 1
+        }
+        mut texts = Texts.new(count + 1, len)
+        mut at = 0_usize
+        for _ in 0..count {
+            texts.start()
+            while from.add(at).read() != 0 {
+                texts.put(from.add(at).read())
+                at += 1
+            }
+            texts.end()
+            at += 1
+        }
+        let end: *mut usize = texts.starts.add(count).cast()
+        end.write(0)
+        texts.starts
+    }
+}
+
+fn is_space(unit: u16) -> bool { unit == SPACE || unit == TAB }
+
+/// `size` bytes, one or more, the program keeps to its end.
+fn block(size: usize, align: usize) -> *mut u8 {
+    match unsafe { heap_alloc(size, align) } {
+        Some(block) => block,
+        None => out_of_memory(),
+    }
+}
+
+@intrinsic
+unsafe fn heap_alloc(size: usize, align: usize) -> Option[*mut u8]
+
+@intrinsic
+fn out_of_memory() -> Never
