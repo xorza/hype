@@ -79,12 +79,6 @@ A proposal takes its section over and deletes it here. The facts and sources are
   source and `pins` are reported as not checked yet, and a `version` is only held to be a string. A crate of its own, `hype_package`,
   is where fetching goes.
 
-## `hype test`
-
-- **Tests run as an executable, started again after a panic**, so one failure hides no other. Refused: the
-  interpreter as the runner, which tests no code that ships; a process that ends at the first panic, as
-  Go's. Cost: a start of the executable a failing test.
-
 ## `hype fmt`
 
 - **No option changes the style**, as [gofmt](https://go.dev/blog/gofmt). Refused: settings, a debate a
