@@ -3,6 +3,7 @@ use alloc::string::String;
 use hype_collections::{Id, IndexMap};
 use hype_source::FileId;
 
+use crate::program::entry::Tests;
 use crate::program::instance::InstanceId;
 use crate::program::manifest::Manifest;
 use crate::program::module::ModuleId;
@@ -31,6 +32,8 @@ pub struct Package {
     /// The `fn main` of its module `main`, with the default implementation of each effect it
     /// uses, found by the check.
     pub(crate) entry: Option<InstanceId>,
+    /// Its tests, where it is the package being built and has one, found by the check.
+    pub(crate) tests: Option<Tests>,
 }
 
 impl Package {

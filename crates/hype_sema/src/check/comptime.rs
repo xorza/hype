@@ -89,7 +89,10 @@ impl Checker<'_> {
                     // message before this one, which showing a value of it met, wrote more.
                     PanicKind::Message => {
                         let message = written.rsplit_once(&*place);
-                        String::from(message.map_or(&*written, |(_, message)| message))
+                        let message = message.map_or(&*written, |(_, message)| message);
+                        // An error's message is one line.
+                        let lines: Vec<_> = message.lines().map(str::trim).collect();
+                        lines.join(", ")
                     }
                     _ => kind.to_string(),
                 };

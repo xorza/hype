@@ -57,6 +57,7 @@ hype interpret   … with no error: Machine runs `main`; at each external call i
                  answers and resumes it
 hype build       … with no error: hype_codegen::compile, Object::link, one write
 hype run         … then runs the executable
+hype test        … of the tests in place of `main`, then runs it once a test
 ```
 
 After `check`, nothing changes the program: the interpreter and the backend read it through a
@@ -72,6 +73,11 @@ which is checked, lowered and interpreted first. That is why `hype_sema` is one 
   interpreter over `Hir`, a second implementation of those rules beside the lowering.
 - **The interpreter stays beside the backend**: comptime needs it, it is what a backend is tested
   against, and it checks `unsafe` code as [Miri](https://github.com/rust-lang/miri) does.
+- **`hype test` runs what ships**: the backend's code and never the interpreter. What its executable
+  starts at is a body the check makes, as it does for a `main` that returns a `Result`: it asks the
+  library's `is_test` for each test in turn, so the library reads the arguments and no backend knows of
+  tests. The check makes it whichever command runs, as nothing changes a program after it. Refused: a
+  check told which command it is for.
 - **Work is driven by demand, one definition at a time, with no query framework**: each result is
   pending, running or done, and asking for a running one is the cycle error. Refused: a fixed order of
   passes, which cannot exist where a type names a comptime value; memoizing queries as rustc's and

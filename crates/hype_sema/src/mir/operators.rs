@@ -8,14 +8,15 @@ use crate::mir::{
     BlockId, Callee, Case, Mir, Operand, Place, Projection, Rvalue, Statement, Terminator,
 };
 use crate::program::Program;
+use crate::program::entry::StartError;
 use crate::program::instance::{Instance, InstanceId};
 use crate::program::lang::{LangItem, PieceKind};
 use crate::program::lang_operator::LangOperator;
 use crate::program::ty::{TyId, TyKind};
-use crate::value::Value;
 use crate::value::bin_op::BinOp;
 use crate::value::conversion::{Conversion, ConvertTy};
 use crate::value::un_op::UnOp;
+use crate::value::{Value, ValueId};
 
 /// Writes each call of an operator's function on a number or a `bool`, in a body whose types
 /// are known, as the operator: `a + b` of a generic body, where `T` is `i32`, runs what
@@ -291,27 +292,26 @@ impl Mir {
         mir
     }
 
-    /// The body of what a program starts at whose `main`, `main`, returns a `Result`: it gives
-    /// the status `main` returns, or 0. An error is given to the library's `main_failed` as a
-    /// `shown`, a `&dyn Show`, made of an `error`, a reference to it, and the status is 1.
+    /// The body of what a run starts at that calls `called`, a `main` or a test, and gives the
+    /// status it returns, or 0. Where it returns a `Result`, an error of `error` is given to the
+    /// library's `main_failed`, and the status is 1.
     pub(crate) fn of_start(
         program: &mut Program,
-        main: InstanceId,
-        error: TyId,
-        shown: TyId,
+        called: InstanceId,
+        error: Option<StartError>,
         node: NodeId,
     ) -> Self {
         let mut mir = Self::empty(0);
         let u8_ty = program.types.intern(TyKind::Int(IntType::U8));
         let status = mir.push_local(u8_ty);
-        // What `main` is given has no bytes: the heap, and a reference to the implementation
-        // of each effect.
-        let main_mir = program.mir(main);
-        let result = mir.push_local(main_mir.locals[Self::RESULT].ty);
+        // What it is given has no bytes: the heap, and a reference to the implementation of
+        // each effect.
+        let called_mir = program.mir(called);
+        let result = mir.push_local(called_mir.locals[Self::RESULT].ty);
         let mut given = Vec::new();
         let mut args = Vec::new();
-        for local in (0..main_mir.param_count).map(Self::param) {
-            let ty = main_mir.locals[local].ty;
+        for local in (0..called_mir.param_count).map(Self::param) {
+            let ty = called_mir.locals[local].ty;
             let arg = mir.push_local(ty);
             if let TyKind::Ref { pointee, .. } = program.types[ty] {
                 let implementation = mir.push_local(pointee);
@@ -326,26 +326,32 @@ impl Mir {
             args.push(Operand::Move(arg));
         }
         let args = mir.operands.intern(&args);
-        let result_ty = mir.locals[result.local].ty;
-        let tag = mir.push_local(program.types.intern(TyKind::Int(program.tag(result_ty))));
-        let error = mir.push_local(error);
-        let shown = mir.push_local(shown);
-        let unit = mir.push_local(program.types.intern(TyKind::Unit));
-        let mut number = |bits| {
-            let ty = IntType::U8;
-            Operand::Const(program.values.intern(Value::Int { ty, bits }))
-        };
-        let (zero, one) = (number(0), number(1));
-
-        let [returned, ended, failed, told, dropped] = [1, 2, 3, 4, 5].map(BlockId::new);
+        let [zero, one] = [0, 1].map(|bits| Self::status(program, bits));
+        let returned = BlockId::new(1);
         let call = Terminator::Call {
-            callee: Callee::Instance(main),
+            callee: Callee::Instance(called),
             args,
             dest: result,
             next: returned,
         };
         mir.push_block(&given, call, node);
+        let result_ty = mir.locals[result.local].ty;
+        let Some(StartError { error, shown }) = error else {
+            let value = if result_ty == u8_ty {
+                Operand::Move(result)
+            } else {
+                zero
+            };
+            let end = Statement::Assign(status, Rvalue::Use(value));
+            mir.push_block(&[end], Terminator::Return, node);
+            return mir;
+        };
 
+        let tag = mir.push_local(program.types.intern(TyKind::Int(program.tag(result_ty))));
+        let error = mir.push_local(error);
+        let shown = mir.push_local(shown);
+        let unit = mir.push_local(program.types.intern(TyKind::Unit));
+        let [ended, failed, told, dropped] = [2, 3, 4, 5].map(BlockId::new);
         let (ok, err) = program.result_variants();
         let cases = mir.cases.intern(&[Case {
             value: u64::from(ok),
@@ -379,27 +385,100 @@ impl Mir {
             operand: Operand::Copy(error),
             ty: program.pointee(mir.locals[shown.local].ty),
         };
-        let main_failed = program.lang.get(LangItem::MainFailed);
-        let args = mir.operands.intern(&[Operand::Copy(shown)]);
-        let tell = Terminator::Call {
-            callee: Callee::Item {
-                def: main_failed.expect("a `main` that fails has it"),
-                args: Program::NO_ARGS,
-            },
-            args,
-            dest: unit,
-            next: told,
-        };
         let lend = [
             Statement::Assign(error, lent),
             Statement::Assign(shown, erased),
         ];
+        let tell = mir.lang_call(
+            program,
+            LangItem::MainFailed,
+            &[Operand::Copy(shown)],
+            unit,
+            told,
+        );
         mir.push_block(&lend, tell, node);
         let next = dropped;
         mir.push_block(&[], Terminator::Drop { place, next }, node);
         let end = Statement::Assign(status, Rvalue::Use(one));
         mir.push_block(&[end], Terminator::Return, node);
         mir
+    }
+
+    /// The body of what an executable of `tests` starts at, each by its name and what runs it:
+    /// it asks the library's `is_test` for one after another, and gives the status of the first
+    /// it is true for. Where it is for none, the library's `no_test` says so, and the status is
+    /// 1.
+    pub(crate) fn of_tests(
+        program: &mut Program,
+        tests: &[(ValueId, InstanceId)],
+        node: NodeId,
+    ) -> Self {
+        let mut mir = Self::empty(0);
+        let status = mir.push_local(program.types.intern(TyKind::Int(IntType::U8)));
+        let is_run = mir.push_local(program.types.intern(TyKind::Bool));
+        let unit = mir.push_local(program.types.intern(TyKind::Unit));
+        let count = index::from_usize(tests.len());
+        // Three blocks a test, then two for none, and the end.
+        let asked = |nth: u32| BlockId::new(3 * nth);
+        let ended = BlockId::new(3 * count + 2);
+        for (nth, &(name, start)) in (0..).zip(tests) {
+            let [told, run] = [1, 2].map(|of| BlockId::new(3 * nth + of));
+            let args = [Operand::Const(name)];
+            let ask = mir.lang_call(program, LangItem::IsTest, &args, is_run, told);
+            mir.push_block(&[], ask, node);
+            let cases = mir.cases.intern(&[Case {
+                value: 1,
+                target: run,
+            }]);
+            let switch = Terminator::Switch {
+                value: Operand::Copy(is_run),
+                cases,
+                otherwise: asked(nth + 1),
+            };
+            mir.push_block(&[], switch, node);
+            let args = mir.operands.intern(&[]);
+            let call = Terminator::Call {
+                callee: Callee::Instance(start),
+                args,
+                dest: status,
+                next: ended,
+            };
+            mir.push_block(&[], call, node);
+        }
+        let told = BlockId::new(3 * count + 1);
+        let tell = mir.lang_call(program, LangItem::NoTest, &[], unit, told);
+        mir.push_block(&[], tell, node);
+        let end = Statement::Assign(status, Rvalue::Use(Self::status(program, 1)));
+        mir.push_block(&[end], Terminator::Goto(ended), node);
+        mir.push_block(&[], Terminator::Return, node);
+        mir
+    }
+
+    /// A status a run ends with.
+    fn status(program: &mut Program, bits: u64) -> Operand {
+        let ty = IntType::U8;
+        Operand::Const(program.values.intern(Value::Int { ty, bits }))
+    }
+
+    /// A call of the library's function `item`, which the program has.
+    fn lang_call(
+        &mut self,
+        program: &Program,
+        item: LangItem,
+        args: &[Operand],
+        dest: Place,
+        next: BlockId,
+    ) -> Terminator {
+        let def = program.lang.get(item);
+        Terminator::Call {
+            callee: Callee::Item {
+                def: def.expect("a run that calls it is made where the library has it"),
+                args: Program::NO_ARGS,
+            },
+            args: self.operands.intern(args),
+            dest,
+            next,
+        }
     }
 
     /// A body of no block yet, which takes `param_count` parameters.

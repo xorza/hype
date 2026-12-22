@@ -2,6 +2,8 @@
 //! from a run of 64 KiB, and anything larger its own pages, as a size-class allocator such
 //! as mimalloc or jemalloc does with its small sizes.
 
+use panic.assert_eq
+
 /// What maps pages and unmaps them: a system, or a test.
 pub trait Pages {
     /// `size` bytes, a multiple of 4096, at a multiple of 4096, or `None` where there are
@@ -106,4 +108,23 @@ fn block_of(class: usize) -> usize {
 /// The bytes of the whole pages `wanted` bytes take.
 fn pages_of(wanted: usize) -> usize {
     (wanted + PAGE - 1) / PAGE * PAGE
+}
+
+@test
+fn a_size_takes_the_smallest_block_that_holds_it() {
+    assert_eq(class_of(0), 0)
+    assert_eq(class_of(16), 0)
+    assert_eq(class_of(17), 1)
+    assert_eq(class_of(32), 1)
+    assert_eq(class_of(1025), 7)
+    assert_eq(class_of(2048), 7)
+    assert_eq(block_of(0), 16)
+    assert_eq(block_of(7), 2048)
+}
+
+@test
+fn pages_are_whole() {
+    assert_eq(pages_of(1), 4096)
+    assert_eq(pages_of(4096), 4096)
+    assert_eq(pages_of(4097), 8192)
 }

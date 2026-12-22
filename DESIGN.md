@@ -21,7 +21,7 @@ File extension: `.hype`. Library type and function names in the examples are pla
 - Written in Rust: a strict compiler catches errors by itself, and porting to Hype later is almost mechanical.
 - No compatibility with Rust libraries.
 - The standard library is not built into the compiler. It is fetched from a repository like any other package.
-- Each command takes a package folder, the current one by default: `hype check` reports errors, `hype interpret` runs the program in the compiler's interpreter, `hype build` writes an executable, `hype run` builds and runs it. To come: `hype test` runs a package's tests, `hype fmt` writes its files in the one style, which no option changes: four spaces a level, and a list on one line where it fits in 100 columns, else an item a line with a comma after the last, so a program has one formatted text; `hype add` and `hype update` change its dependencies; and `hype lsp` is the language server an editor runs.
+- Each command takes a package folder, the current one by default: `hype check` reports errors, `hype interpret` runs the program in the compiler's interpreter, `hype build` writes an executable, `hype run` builds and runs it, `hype test` runs a package's tests. To come: `hype fmt` writes its files in the one style, which no option changes: four spaces a level, and a list on one line where it fits in 100 columns, else an item a line with a comma after the last, so a program has one formatted text; `hype add` and `hype update` change its dependencies; and `hype lsp` is the language server an editor runs.
 - The native targets are Linux on aarch64 and on x86-64, as a static executable that links nothing and aarch64 macOS and x86-64 Windows, as an executable that loads the system's library: neither keeps a system call the same from one version to the next. Every target is 64-bit and little-endian.
 - The target to come is Windows on aarch64.
 - An executable names its functions in its symbol table, and every function keeps a frame record, so a debugger names the functions on the stack. To come: the line table a debugger steps by source line with, and `hype build --strip`, which leaves the debug info out; then parameters, locals and their types, in plain DWARF, which a debugger prints with no script of its own.
@@ -870,7 +870,7 @@ A marker the compiler knows is written in lower case, any other with a capital, 
 - Each use in the package being built prints ``warning: `append` is deprecated: use `push` `` in an error's form, and the command goes on and ends as it would. It is the only warning there is. Refused: an error, by which a version that marks an item breaks its callers, where a version only adds.
 - No use in a dependency is told, as Cargo caps the lints of what [is not its own](https://rust-lang.github.io/rfcs/1193-cap-lints.html); nor one inside what is deprecated itself, an `impl` block of a deprecated type among it; nor the path of a `use`, which each use after it repeats; nor a field that reflection reaches, which no one names.
 
-A test is a function marked `@test`, in any module, beside the code it tests. It has `main`'s shape: it may take `heap: Heap`, use effects that have a `@default`, and return nothing or a `Result`. Every command checks it; `hype test` alone compiles the package's tests into one executable, runs each and reports it. A test fails by a panic or an error, and the tests after it still run.
+A test is a function marked `@test`, in any module, beside the code it tests. It has `main`'s shape: it may take `heap: Heap`, use effects that have a `@default`, and return nothing or a `Result` of nothing. It has no generic parameters and is no `unsafe fn`. Every command checks it, `hype test` alone runs it, and no program holds it. A test fails by a panic or an error, and the tests after it still run.
 
 ```
 @test
@@ -890,6 +890,27 @@ fn update(w: &mut World) uses impl Clock, impl Out {
     })
 }
 ```
+
+`hype test` compiles the tests of the package it names into one executable, for the machine it runs on, and prints a line a test:
+
+```text
+test main.adds_numbers ... ok
+test world.map.reads_a_row ... failed
+    src/world/map.hype:31:5: panic: not equal
+      left:  4
+      right: 5
+
+1 of 2 tests failed
+```
+
+- What a test writes is hidden, and printed under its name where it fails, as Cargo does. Refused: all of it shown as it comes, where the one failure is lost among what passed.
+- As many tests run at once as the machine has processors, or as `--jobs <count>` says, and are reported in the order they are declared: 1 is for tests that share a file or a port. Refused: one at a time, as Go's default within a package, where the slowest tests add up. Cost: two tests that write one file fail now and then.
+- `--only <text>` runs the tests whose name, the module's path and the function's, holds the text. A text no name holds is an error, as a misspelled one would pass; a package with no tests is none. Refused: a regular expression, an engine for what a part of a name does.
+- Each runs in a process of its own, as [nextest](https://nexte.st/docs/design/why-process-per-test/)'s, in the package's folder, so its output, its status and its crash are its own. Refused: one process started again after a panic, whose tests' outputs a protocol must part. Cost: 3 ms a test on Windows.
+- The status is 0 where every test passed and 1 where one failed.
+- No test is stopped for its time; one that runs for 60 s is named, once. Refused: a limit, which a slow machine passes with nothing wrong.
+- The executable is `build/<target>/<package>.test`, and its one argument is the name of the test to run, so a debugger is given the same. No package's name holds a `.`, so no program is written over. Cost: a test that reads `Env.args()` finds the name there.
+- `assert_eq(a, b)` panics where two values are not equal and prints both, which have `Eq` and `Show`. Refused: `assert` that looks into the comparison written in it, which says less with no word of it where a type has no `Show`. Cost: two texts that differ by a space at the end look alike.
 
 ## Not decided yet
 

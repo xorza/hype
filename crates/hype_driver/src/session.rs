@@ -8,7 +8,7 @@ use std::path::{Path, PathBuf};
 use std::process::ExitCode;
 
 use hype_codegen::CodegenError;
-use hype_sema::{ExternCall, InstanceId, Machine, Module, Outcome, PackageId, Program};
+use hype_sema::{ExternCall, InstanceId, Machine, Module, Outcome, PackageId, Program, Tests};
 use hype_source::{Severity, SourceFile};
 use hype_target::{Os, Target};
 
@@ -192,6 +192,14 @@ impl Session {
     /// checked.
     pub(crate) fn entry(&self, package: PackageId) -> Option<InstanceId> {
         self.program.entry(package)
+    }
+
+    /// The tests of a package, where it has one: their names, in the order they are declared,
+    /// and what an executable of them starts at. For a program that is checked.
+    pub(crate) fn tests(&self, package: PackageId) -> Option<(Vec<String>, InstanceId)> {
+        let Tests { defs, entry } = self.program.tests(package)?;
+        let names = defs.iter().map(|&def| self.program.def_path(def));
+        Some((names.map(|name| name.to_string()).collect(), *entry))
     }
 
     /// Runs the program from `entry` in the interpreter, with `args`, its name the first. What it prints goes to `out` as it

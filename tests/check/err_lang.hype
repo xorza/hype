@@ -133,5 +133,11 @@ pub enum Piece { Text { value: &Str, width: i64 }, Value { value: &dyn Show } }
 pub struct Writer { sink: &mut fn() }
 @lang(panic_at)
 fn panic_at(place: &Str) -> Never { loop { } }
+@lang(assert_eq_at)
+fn assert_eq_at[T](place: &Str, left: T, right: &T) { }
+@lang(is_test)
+fn is_test(name: Str) -> bool { true }
+@lang(no_test)
+fn no_test() -> bool { true }
 @lang(show)
 pub trait Show { fn show(self: &Self, out: &mut Writer) }

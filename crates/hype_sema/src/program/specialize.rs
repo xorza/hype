@@ -99,8 +99,7 @@ impl Program {
 
     /// Whether a trait among the bounds of the function `def` has a function `name`.
     fn is_bound_function(&self, def: DefId, name: &str) -> bool {
-        let bounds = self.bounds[def].clone();
-        let bounds = &self.predicates[index::to_usize(bounds.start)..index::to_usize(bounds.end)];
+        let bounds = self.bounds_of(def);
         self.symbols.get(name).is_some_and(|name| {
             bounds
                 .iter()

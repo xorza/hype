@@ -10,6 +10,7 @@ use hype_syntax::{Mutability, Node, NumberType, Safety};
 use crate::machine::Machine;
 use crate::program::Program;
 use crate::program::def::{DefId, DefKind};
+use crate::program::entry::Entry;
 use crate::program::generic_param::GenericKind;
 use crate::program::instance::InstanceId;
 use crate::program::intrinsic::Intrinsic;
@@ -622,7 +623,12 @@ pub(crate) enum SemaError {
     HintPlace {
         at: Location,
     },
-    /// `@inline`, `@cold` or `@deprecated` written twice on one item.
+    /// `@test` on anything but a function of a module that a run can call: one with a body,
+    /// no generic parameters and no `unsafe`.
+    TestPlace {
+        at: Location,
+    },
+    /// `@inline`, `@cold`, `@deprecated` or `@test` written twice on one item.
     WrittenTwice {
         at: Location,
         first: Location,
@@ -783,18 +789,21 @@ pub(crate) enum SemaError {
         function: DefId,
         at: Location,
     },
-    /// A `main` that takes or returns something no program starts or ends with. `at` is its
-    /// name.
-    MainSignature {
+    /// A `main` or a test that takes or returns something no run starts or ends with. `at` is
+    /// its name.
+    EntrySignature {
+        entry: Entry,
         at: Location,
     },
-    /// A `main` whose error, of the type `ty`, has no text. `at` is its name.
-    MainErrorHidden {
+    /// A `main` or a test whose error, of the type `ty`, has no text. `at` is its name.
+    EntryErrorHidden {
+        entry: Entry,
         ty: TyId,
         at: Location,
     },
-    /// A `main` whose error, of the type `ty`, is must-close. `at` is its name.
-    MainErrorKept {
+    /// A `main` or a test whose error, of the type `ty`, is must-close. `at` is its name.
+    EntryErrorKept {
+        entry: Entry,
         ty: TyId,
         at: Location,
     },
@@ -829,13 +838,16 @@ pub(crate) enum SemaError {
         user: EffectUser,
         at: Location,
     },
-    /// `main` uses an effect no impl of which is marked `@default`. `at` is its name.
-    MainEffect {
+    /// A `main` or a test uses an effect no impl of which is marked `@default`. `at` is its
+    /// name.
+    EntryEffect {
+        entry: Entry,
         effect: DefId,
         at: Location,
     },
-    /// `main` uses an effect as a `dyn`. `at` is its name.
-    MainDyn {
+    /// A `main` or a test uses an effect as a `dyn`. `at` is its name.
+    EntryDyn {
+        entry: Entry,
         effect: DefId,
         at: Location,
     },
@@ -1320,8 +1332,10 @@ pub(crate) enum LangUse {
     Literal,
     /// A number is shown by it.
     Show,
-    /// The error `main` returns is printed by it.
-    MainError,
+    /// The error a `main` or a test returns is printed by it.
+    EntryError(Entry),
+    /// A run of tests asks it which one to run.
+    Test,
 }
 
 /// A part of a substitution's format.
@@ -1567,7 +1581,13 @@ impl SemaError {
                     LangUse::Box => "the value of a `Box` is changed by the item",
                     LangUse::Literal => "a literal with a substitution is the item",
                     LangUse::Show => "a number is shown by the item",
-                    LangUse::MainError => "the error `main` returns is printed by the item",
+                    LangUse::EntryError(Entry::Main) => {
+                        "the error `main` returns is printed by the item"
+                    }
+                    LangUse::EntryError(Entry::Test) => {
+                        "the error a test returns is printed by the item"
+                    }
+                    LangUse::Test => "a run of the tests calls the item",
                 };
                 (
                     format!(
@@ -2382,6 +2402,13 @@ impl SemaError {
                 ),
                 at,
             ),
+            Self::TestPlace { at } => (
+                String::from(
+                    "`@test` stands on a function of a module that has a body, no generic \
+                     parameters and no `unsafe`",
+                ),
+                at,
+            ),
             Self::WrittenTwice { at, first } => {
                 notes = note("the first is here", first);
                 (format!("`{}` is written twice", text(at)), at)
@@ -2650,23 +2677,26 @@ impl SemaError {
                 ),
                 at,
             ),
-            Self::MainSignature { at } => (
-                String::from(
-                    "`main` takes the heap, `heap: Heap`, or nothing, and returns nothing, a \
-                     `u8` or a `Result` of either",
+            Self::EntrySignature { entry, at } => (
+                format!(
+                    "{entry} takes the heap, `heap: Heap`, or nothing, and returns {}",
+                    match entry {
+                        Entry::Main => "nothing, a `u8` or a `Result` of either",
+                        Entry::Test => "nothing or a `Result` of nothing",
+                    }
                 ),
                 at,
             ),
-            Self::MainErrorHidden { ty, at } => (
+            Self::EntryErrorHidden { entry, ty, at } => (
                 format!(
-                    "the error `main` returns is printed, and {} has no impl of `Show`",
+                    "the error {entry} returns is printed, and {} has no impl of `Show`",
                     program.ty_phrase(ty)
                 ),
                 at,
             ),
-            Self::MainErrorKept { ty, at } => (
+            Self::EntryErrorKept { entry, ty, at } => (
                 format!(
-                    "the error `main` returns is dropped once it is printed, and {} is must-close",
+                    "the error {entry} returns is dropped once it is printed, and {} is must-close",
                     program.ty_phrase(ty)
                 ),
                 at,
@@ -2840,17 +2870,17 @@ impl SemaError {
                 };
                 (message, at)
             }
-            Self::MainEffect { effect, at } => (
+            Self::EntryEffect { entry, effect, at } => (
                 format!(
-                    "`main` uses `{0}`, and no impl of `{0}` is marked `@default`, which the \
+                    "{entry} uses `{0}`, and no impl of `{0}` is marked `@default`, which the \
                      program would start with",
                     program.name(effect)
                 ),
                 at,
             ),
-            Self::MainDyn { effect, at } => (
+            Self::EntryDyn { entry, effect, at } => (
                 format!(
-                    "`main` starts with one implementation of `{0}`, and uses it as \
+                    "{entry} starts with one implementation of `{0}`, and uses it as \
                      `impl {0}`",
                     program.name(effect)
                 ),

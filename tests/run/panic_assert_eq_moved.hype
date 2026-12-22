@@ -1,0 +1,23 @@
+//- package
+name = "corpus.panic_assert_eq_moved"
+unsafe = true
+dependencies = (std: (path: "../library/std"))
+//- main
+// Two values of a type of the program's, which are given away and end before the panic does.
+use std.cmp.Eq
+use std.fmt.Show
+use std.fmt.Writer
+use std.panic.assert_eq
+
+@derive(Eq)
+struct Point { x: i32, y: i32 }
+
+impl Show for Point {
+    fn show(self: &Self, out: &mut Writer) { out.write("(${self.x}, ${self.y})") }
+}
+
+fn main() {
+    let start = Point(x: 1, y: 2)
+    let end = Point(x: 1, y: 3)
+    assert_eq(start.move(), end.move())
+}

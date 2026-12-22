@@ -14,6 +14,7 @@ use crate::program::Program;
 use crate::program::def::DefId;
 use crate::program::instance::InstanceId;
 use crate::program::intrinsic::Intrinsic;
+use crate::program::lang::LangItem;
 use crate::program::second_word::SecondWord;
 use crate::program::ty::{TyId, TyKind};
 use crate::program::vtable::VTableId;
@@ -525,8 +526,16 @@ impl Machine {
                         Ok((_, bits)) => {
                             debug_assert_eq!(bits, 0, "a `bool` is 0 or 1");
                             let at = match (kind, &*self.frames) {
-                                // The library's `panic` is where the program calls it.
-                                (PanicKind::Message, &[.., caller, _]) => {
+                                // The library's `panic` and `assert_eq` are where the program
+                                // calls them.
+                                (PanicKind::Message, frames) => {
+                                    let caller = frames.iter().rfind(|frame| {
+                                        let def = program.instance(frame.instance).def;
+                                        ![LangItem::PanicAt, LangItem::AssertEqAt]
+                                            .iter()
+                                            .any(|&item| program.lang.get(item) == Some(def))
+                                    });
+                                    let caller = caller.expect("the program calls them");
                                     let mir = program.mir(caller.instance);
                                     let def = program.instance(caller.instance).def;
                                     program.location(def, mir.blocks[caller.block].node)

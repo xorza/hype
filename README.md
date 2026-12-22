@@ -47,6 +47,13 @@ hype run [package]
 
 builds the program for the machine it runs on, runs it, and ends with its status.
 
+```
+hype test [package] [--only <text>] [--jobs <count>]
+```
+
+runs each function marked `@test` of the package, for the machine it runs on, and ends with status
+1 where one fails. `--only` runs those whose name holds the text.
+
 [`examples/tour`](examples/tour) is a package to try them on: a manifest, a `main`, a module,
 and a comment for each thing it shows.
 

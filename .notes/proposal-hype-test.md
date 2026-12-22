@@ -63,21 +63,6 @@ test world.map.reads_a_row ... failed
 
 Each batch ends green, its lines of `DESIGN.md` and of the `AGENTS.md` files with it.
 
-- [ ] **1. The marker.** `entries` finds tests beside `main` by one rule for both shapes, except that a test
-  returns no `u8`. `@test` is an error on what is no function of a module, on a generic or an `unsafe` one,
-  and twice on one. Tests: `tests/check/`, a case for each error and one with every shape that is right.
-- [ ] **2. The body the tests start at**, and `is_test` in the library. Tests: its `.mir`; a program without
-  the library that has a test is told what is missing.
-- [ ] **3. The command**: its options, the build, the runs, the report. Each line is printed once those before
-  it are. Tests in `hype_driver`: packages whose tests pass, panic, return an error, overflow and print before
-  they fail; `--only` with one, several and none; `--jobs`; no tests; a dependency's test left out; the folder
-  a test runs in; the order, where the first test is the slowest.
-- [ ] **4. `assert_eq`**, placed where it is called, as `assert` is. Tests: `tests/run/`, numbers, texts and a
-  struct; a comptime value that calls it.
-- [ ] **5. The library's own tests.** Those of its private parts, which `tests/run/` cannot reach, go beside
-  the code: `float`, `pool`, `utf16`, `windows_start`. The gate runs `hype test library/std`. What each
-  compiler must print stays in `tests/run/`.
-
 Done when CI runs the library's tests on every lane.
 
 ## Risks
@@ -85,3 +70,19 @@ Done when CI runs the library's tests on every lane.
 - **A test that ends with status 0 before its end would pass.** Nothing in the language ends a program so
   today; an `exit` in the library has to come with an answer to this.
 - **Starting many processes at once on macOS is not measured.** The first run in CI will tell.
+
+## Changed
+
+- **`windows_start` got no test of its own**: `tests/run/windows_start.hype` reaches all it does.
+- **The gate runs the library's tests through a test of `hype_driver`**, on a copy, and not by a lane of its
+  own, so nothing is written in `library/` and CI needed no change.
+- **A `comptime` value's panic prints on one line**, its message's lines parted by `, `: an error's message
+  has no other.
+
+## Decisions
+
+- **`assert_eq` is an `@intrinsic` that becomes a call of the library's `@lang(assert_eq_at)` with the place**,
+  as `panic` becomes `panic_at`. Refused: a hidden parameter as Rust's
+  [`#[track_caller]`](https://rustc-dev-guide.rust-lang.org/backend/implicit-caller-location.html), a rule of
+  the language for one function.
+- **`assert_eq` takes its values, not references**: a call of two results needs no `&`, and `&a` is a value too.

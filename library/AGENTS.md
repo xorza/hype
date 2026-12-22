@@ -3,6 +3,9 @@
 `std`, an ordinary package, kept beside the compiler as the items the compiler finds in it change with
 it, as Rust and Zig keep theirs. It moves out when packages are fetched.
 
+- **A private part is tested beside its code**, by a `@test`; what a program sees of the library is a case
+  of `tests/run/`, which every compiler is held to and the interpreter runs too. `hype_driver`'s
+  `the_library_passes_its_tests` runs `hype test` on it.
 - **The allocator is a pool of size classes over runs of 64 KiB**, a free list threaded through each, and
   pages of its own for what is larger, as [mimalloc](https://github.com/microsoft/mimalloc) keeps small
   sizes. Its pages come from a trait, so it is tested in the interpreter as any code. Refused: one that
@@ -26,6 +29,11 @@ it, as Rust and Zig keep theirs. It moves out when packages are fetched.
 - **`print` takes any value with `Show`, hands on 512 bytes at a time and keeps nothing after it
   returns.** Refused: a buffer kept between calls, global state to flush at every way a program ends.
 - **A panic's message is written the same way, from the stack**: the heap may be what ran out.
+- **`panic`, `assert` and `assert_eq` are supplied by the compiler, so each is placed where it is called**:
+  a call of `panic` and of `assert_eq` becomes one of the library's `panic_at` and `assert_eq_at` with the
+  place. Refused: a hidden parameter, as Rust's
+  [`#[track_caller]`](https://rustc-dev-guide.rust-lang.org/backend/implicit-caller-location.html), a rule
+  of the language for three functions.
 - **`Writer.write` takes a `Fmt`, not a `T: Show`**: given a `T`, it could keep it, so the borrow check
   would hold every value to the writer.
 - **A float is written with whole numbers of any size, as

@@ -51,6 +51,20 @@ fn panic(message: Fmt) -> Never
 @intrinsic
 fn assert(holds: bool) -> bool
 
+// It asks less of its type than what compares the two values does.
+@intrinsic
+fn assert_eq[T](left: T, right: T)
+
+@lang(eq)
+@unsized
+trait Eq {
+    fn eq(self: &Self, other: &Self) -> bool
+    fn ne(self: &Self, other: &Self) -> bool { !self.eq(other) }
+}
+
+@lang(assert_eq_at)
+fn assert_eq_at[T: Eq](place: &Str, left: T, right: T) { }
+
 @intrinsic
 fn panic_text(text: Str)
 

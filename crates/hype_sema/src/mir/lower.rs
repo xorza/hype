@@ -831,13 +831,20 @@ impl<'a> Lowerer<'a> {
                     let dest = self.place_of(dest, expr);
                     self.push(dest, value, node);
                 } else {
+                    let mut def = callee;
+                    if intrinsic == Some(Intrinsic::AssertEq) {
+                        let at = self.program.lang.get(LangItem::AssertEqAt);
+                        def = at.expect("a library's `assert_eq` is declared with it");
+                        let place = self.panic_place(expr);
+                        self.operand_stack.insert(mark, place);
+                    }
                     let args = self.operands.intern(&self.operand_stack[mark..]);
                     self.operand_stack.truncate(mark);
                     let dest = self.place_of(dest, expr);
                     let next = self.block();
                     let call = Terminator::Call {
                         callee: Callee::Item {
-                            def: callee,
+                            def,
                             args: generics,
                         },
                         args,
@@ -1267,15 +1274,22 @@ impl<'a> Lowerer<'a> {
         self.enter(join);
     }
 
-    /// Ends the block with the panic that `call` is, with the `Fmt` `message`: a call of the
-    /// library's `panic_at`, which does not go on to `next`.
-    fn panic(&mut self, message: Operand, call: ExprId, next: BlockId) {
+    /// Where `call` is, as a line a panic there prints starts with it.
+    fn panic_place(&mut self, call: ExprId) -> Operand {
         let node = self.hir.nodes[call];
         let program = &mut *self.program;
         let place = program.node_location(self.file, node);
         let place = program.run_place(place).panicked();
         let place = Value::Str(program.symbols.intern(&place));
-        let place = Operand::Const(program.values.intern(place));
+        Operand::Const(program.values.intern(place))
+    }
+
+    /// Ends the block with the panic that `call` is, with the `Fmt` `message`: a call of the
+    /// library's `panic_at`, which does not go on to `next`.
+    fn panic(&mut self, message: Operand, call: ExprId, next: BlockId) {
+        let node = self.hir.nodes[call];
+        let place = self.panic_place(call);
+        let program = &mut *self.program;
         let panic_at = program.lang.get(LangItem::PanicAt);
         let never = program.types.intern(TyKind::Never);
         let args = self.operands.intern(&[place, message]);
@@ -1378,6 +1392,7 @@ impl<'a> Lowerer<'a> {
             | Intrinsic::HeapAlloc
             | Intrinsic::HeapFree
             | Intrinsic::StartData
+            | Intrinsic::AssertEq
             | Intrinsic::PanicText => {
                 unreachable!("a call stays one")
             }

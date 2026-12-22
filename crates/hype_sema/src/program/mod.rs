@@ -24,6 +24,7 @@ use crate::program::def::{Def, DefId, DefKind};
 use crate::program::deprecated::Deprecated;
 use crate::program::destroys::Destroys;
 use crate::program::effect::{EffectsId, UsedEffect};
+use crate::program::entry::Tests;
 use crate::program::error::{DynWhy, SemaError};
 use crate::program::field::Field;
 use crate::program::generic_param::GenericParam;
@@ -260,6 +261,8 @@ pub struct Program {
     pub(crate) shapes: IndexMap<TyId, Shape>,
     /// The program's own markers, a comptime value each, those of one item together.
     pub(crate) markers: Vec<DefId>,
+    /// The functions marked `@test`, as their signatures are read.
+    pub(crate) tests: Vec<DefId>,
     /// The run of `markers` each field, variant, type and function that has any has, by its node.
     pub(crate) marker_runs: IndexMap<(FileId, NodeId), Range<u32>>,
     /// What `@deprecated` says of each function, type, trait, effect, `comptime` binding, field
@@ -381,6 +384,7 @@ impl Program {
             derived: BitSet::new(0),
             shapes: IndexMap::default(),
             markers: Vec::new(),
+            tests: Vec::new(),
             marker_runs: IndexMap::default(),
             deprecated: IndexMap::default(),
             warnings: Vec::new(),
@@ -412,6 +416,7 @@ impl Program {
             dependencies: IndexMap::new(),
             is_dependency: false,
             entry: None,
+            tests: None,
         })
     }
 
@@ -550,6 +555,7 @@ impl Program {
         resolver.bounds();
         resolver.assoc_values();
         resolver.coherence();
+        resolver.drop_in_place();
         let nested = resolver.structs();
         if resolver.lang_shapes().is_err() {
             return;
@@ -571,6 +577,12 @@ impl Program {
         if self.reach_instances(roots, RunBy::Executable).is_err() {
             self.assert_reported();
         }
+    }
+
+    /// The bounds `def` states of its parameters.
+    pub(crate) fn bounds_of(&self, def: DefId) -> &[Bound] {
+        let run = self.bounds[def].clone();
+        &self.predicates[index::to_usize(run.start)..index::to_usize(run.end)]
     }
 
     /// Reports what is wrong where no pass is at hand to.
@@ -689,6 +701,13 @@ impl Program {
     pub fn entry(&self, package: PackageId) -> Option<InstanceId> {
         assert!(self.is_checked, "the entry is found by the check");
         self.packages[package].entry
+    }
+
+    /// The tests of a package, where it is the one being built and has one. For a program that
+    /// is checked.
+    pub fn tests(&self, package: PackageId) -> Option<&Tests> {
+        assert!(self.is_checked, "the tests are found by the check");
+        self.packages[package].tests.as_ref()
     }
 
     /// The name an item is declared under.

@@ -1,0 +1,30 @@
+//! What an executable of a package's tests runs: the one its argument names.
+
+use platform.system
+use text_buffer.show_buffered
+
+/// Whether the test `name` is the one to run.
+@lang(is_test)
+fn is_test(name: &Str) -> bool { asked() == name.as_bytes() }
+
+/// Says that no test is the one to run.
+@lang(no_test)
+fn no_test() {
+    match Str.from_bytes(asked()) {
+        Some(name) => {
+            if name.is_empty() {
+                tell("error: an executable of tests takes one argument, the name of a test\n")
+            } else {
+                tell("error: no test `${name}`\n")
+            }
+        },
+        None => tell("error: the name of a test is UTF-8\n"),
+    }
+}
+
+/// The argument after the program's name, or nothing where it is not the only one.
+fn asked() -> &[u8] {
+    unsafe { if system.start_words().read() == 2 { system.arg(1) } else { "".as_bytes() } }
+}
+
+fn tell(text: Fmt) { show_buffered(text, |text| system.print(2, text) else ()) }

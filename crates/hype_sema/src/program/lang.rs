@@ -56,6 +56,9 @@ pub(crate) enum LangItem {
     ShowPiece,
     PanicAt,
     MainFailed,
+    AssertEqAt,
+    IsTest,
+    NoTest,
 }
 
 /// What the compiler knows of a lang item: how it is named and the shape it has.
@@ -551,6 +554,16 @@ const SPECS: [LangSpec; LangItem::ALL.len()] = [
         "main_failed",
         "fn main_failed(error: &dyn Show)",
     ),
+    // What a call of `assert_eq` runs, given its place.
+    LangSpec::function(
+        "assert_eq_at",
+        "assert_eq_at",
+        "fn assert_eq_at[T: Eq + Show](place: &Str, left: T, right: T)",
+    ),
+    // What an executable of tests asks whether to run the one named.
+    LangSpec::function("is_test", "is_test", "fn is_test(name: &Str) -> bool"),
+    // What it calls where it ran none.
+    LangSpec::function("no_test", "no_test", "fn no_test()"),
 ];
 
 /// `Piece`'s variants, in the order of [`PieceKind`].
@@ -605,7 +618,7 @@ const PIECES: [LangVariant; 10] = [
 ];
 
 impl LangItem {
-    const ALL: [Self; 41] = [
+    const ALL: [Self; 44] = [
         Self::Option,
         Self::Result,
         Self::Copy,
@@ -647,6 +660,9 @@ impl LangItem {
         Self::ShowPiece,
         Self::PanicAt,
         Self::MainFailed,
+        Self::AssertEqAt,
+        Self::IsTest,
+        Self::NoTest,
     ];
 
     /// The position of the variant `name` of an enum the compiler knows.

@@ -70,6 +70,7 @@ impl Resolver<'_> {
         // `@lang` and `@deprecated` are the collector's, and `@intrinsic` marks a function of the program's
         // own once.
         let mut is_intrinsic = false;
+        let mut test = None;
         let mut hints: Vec<(Hint, NodeId)> = Vec::new();
         let file = self.program.modules[self.module].file;
         for nth in 0..attributes.len() {
@@ -92,12 +93,23 @@ impl Resolver<'_> {
                 hints.push((hint, marker));
                 continue;
             }
-            // The one the compiler is to know, and does not run yet.
-            unsupported = if self.is_marker(marker, "test") {
-                Err(self.unsupported(marker))
-            } else {
-                self.own_marker(def, function.node, marker)
-            };
+            if self.is_marker(marker, "test") {
+                let is_plain = function.parent == Parent::Module
+                    && body.is_some()
+                    && safety == Safety::Safe
+                    && self.program.written_generic_count(def) == 0;
+                if !is_plain {
+                    self.refuse_marker(marker);
+                } else if let Some(first) = test {
+                    let (at, first) = (self.at(marker), self.at(first));
+                    self.error(SemaError::WrittenTwice { at, first });
+                } else {
+                    test = Some(marker);
+                    self.program.tests.push(def);
+                }
+                continue;
+            }
+            unsupported = self.own_marker(def, function.node, marker);
             if unsupported.is_err() {
                 break;
             }
@@ -442,6 +454,23 @@ impl Resolver<'_> {
                     && program.types[ret] == TyKind::Unit
                     && safety == Safety::Safe
             }
+            (Intrinsic::AssertEq, None) => {
+                // What compares them is the library's too, and asks no more of the type.
+                let is_bound = |at: DefId| {
+                    let own = program.bounds_of(def);
+                    let asked = program.bounds_of(at);
+                    asked
+                        .iter()
+                        .all(|bound| own.iter().any(|own| own.trait_ref == bound.trait_ref))
+                };
+                program.lang.get(LangItem::AssertEqAt).is_some_and(is_bound)
+                    && generics.len() == 1
+                    && is_ty(0)
+                    && matches!(*params, [left, right] if left == right
+                        && matches!(program.types[left], TyKind::Param(ParamTy { index: 0, .. })))
+                    && program.types[ret] == TyKind::Unit
+                    && safety == Safety::Safe
+            }
             (Intrinsic::PanicText, None) => {
                 let text = LangTy::Ref(Mutability::Shared, &LangTy::Str);
                 generics.is_empty()
@@ -466,10 +495,8 @@ impl Resolver<'_> {
 
     /// Whether a marker is the bare name `name`, as `@must_close`.
     pub(super) fn is_marker(&self, attribute: NodeId, name: &str) -> bool {
-        let Node::Attribute { value } = self.node(attribute) else {
-            unreachable!("a list of attributes holds attributes");
-        };
-        self.node(value) == Node::Name && self.token_text(self.first_token(value)) == name
+        let file = self.program.modules[self.module].file;
+        self.program.bare_marker(file, attribute) == Some(name)
     }
 
     /// The parameters a function's result depends on, by `DESIGN.md`'s rules: a method's on

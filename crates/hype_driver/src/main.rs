@@ -6,6 +6,7 @@ use std::ffi::OsString;
 use std::fs;
 use std::io::{self, Write};
 use std::iter;
+use std::num::NonZero;
 use std::panic;
 use std::path::{Path, PathBuf};
 use std::process::{self, ExitCode};
@@ -17,12 +18,15 @@ use hype_target::{Os, Target};
 use crate::command::Command;
 use crate::error::{BuildError, NoTarget, RunError};
 use crate::session::Session;
+use crate::test_run::TestRun;
 
 mod command;
 mod error;
 mod host;
 mod session;
 mod system;
+mod test_report;
+mod test_run;
 
 /// The stack the compiler runs on, on a thread of its own, so it is the same on every system:
 /// what a main thread gets on Linux and macOS, where Windows gives 1 MiB. Each stage that
@@ -91,11 +95,23 @@ fn run(command: Command) -> Result<ExitCode, ExitCode> {
             target,
             output,
         } => {
-            build(&package, target_of(target)?, output)?;
+            let target = target_of(target)?;
+            let (session, id, entry) = program(&package, target)?;
+            let output = output
+                .unwrap_or_else(|| default_output(&package, session.package_name(id), target));
+            write_executable(&session, entry, output)?;
             Ok(ExitCode::SUCCESS)
         }
+        Command::Test {
+            package,
+            only,
+            jobs,
+        } => test(&package, only.as_deref(), jobs),
         Command::Run { package, args } => {
-            let executable = build(&package, target_of(None)?, None)?;
+            let target = target_of(None)?;
+            let (session, id, entry) = program(&package, target)?;
+            let output = default_output(&package, session.package_name(id), target);
+            let executable = write_executable(&session, entry, output)?;
             execute(&executable, &args).map_err(|error| {
                 print(io::stderr(), &format!("{error}\n"));
                 ExitCode::FAILURE
@@ -148,13 +164,14 @@ fn program(package: &Path, target: Target) -> Result<(Session, PackageId, Instan
     Ok((session, id, entry))
 }
 
-/// Builds a package's program and writes its executable, whose path is returned. With
-/// anything in the way, that is printed and the status is a failure.
-fn build(package: &Path, target: Target, output: Option<PathBuf>) -> Result<PathBuf, ExitCode> {
-    let (session, id, entry) = program(package, target)?;
+/// Compiles the program from `entry` and writes its executable to `path`, which is returned.
+/// With anything in the way, that is printed and the status is a failure.
+fn write_executable(
+    session: &Session,
+    entry: InstanceId,
+    path: PathBuf,
+) -> Result<PathBuf, ExitCode> {
     let written = session.build(entry).and_then(|bytes| {
-        let path =
-            output.unwrap_or_else(|| default_output(package, session.package_name(id), target));
         let failed = |source| BuildError::Output {
             path: path.clone(),
             source,
@@ -162,18 +179,65 @@ fn build(package: &Path, target: Target, output: Option<PathBuf>) -> Result<Path
         if let Some(folder) = path.parent() {
             fs::create_dir_all(folder).map_err(failed)?;
         }
-        host::write_executable(&path, &bytes).map_err(failed)?;
-        Ok(path)
+        host::write_executable(&path, &bytes).map_err(failed)
     });
     written.map_err(|error| {
         print(io::stderr(), &format!("{}\n", session.describe(&error)));
         ExitCode::FAILURE
+    })?;
+    Ok(path)
+}
+
+/// Runs the tests of a package whose name holds `only`, `jobs` at once. The status is a failure
+/// where one fails, or where none has such a name.
+fn test(
+    package: &Path,
+    only: Option<&str>,
+    jobs: Option<NonZero<usize>>,
+) -> Result<ExitCode, ExitCode> {
+    let target = target_of(None)?;
+    let (session, id) = checked(package, target)?;
+    let tests = session.tests(id);
+    let count = tests.as_ref().map_or(0, |(names, _)| names.len());
+    let mut names = Vec::new();
+    let mut executable = PathBuf::new();
+    if let Some((every, entry)) = tests {
+        names = every;
+        names.retain(|name| only.is_none_or(|only| name.contains(only)));
+        if !names.is_empty() {
+            // No package's name holds a `.`, so no program is written over.
+            let name = format!("{}.test", session.package_name(id));
+            let output = default_output(package, &name, target);
+            executable = write_executable(&session, entry, output)?;
+        }
+    }
+    if let Some(only) = only
+        && names.is_empty()
+    {
+        print(
+            io::stderr(),
+            &format!("error: no test's name holds `{only}`\n"),
+        );
+        return Err(ExitCode::FAILURE);
+    }
+    let jobs = jobs.or_else(|| thread::available_parallelism().ok());
+    let run = TestRun {
+        executable: &executable,
+        folder: package,
+        jobs: jobs.unwrap_or(NonZero::<usize>::MIN),
+    };
+    let left_out = count - names.len();
+    let is_passed = run.run(&names, left_out, &mut io::stdout(), &mut io::stderr());
+    Ok(if is_passed {
+        ExitCode::SUCCESS
+    } else {
+        ExitCode::FAILURE
     })
 }
 
-/// Where an executable goes when no path is named: `build/<target>/<package>` in the
-/// package's folder, `name` the package's part of the name its manifest declares. Windows runs
-/// no file whose name does not end in `.exe`.
+/// Where an executable goes when no path is named: `build/<target>/<name>` in the package's
+/// folder, `name` the package's part of the name its manifest declares, and `.test` after it
+/// where it holds the tests. Windows runs no file whose name does not end in `.exe`.
 fn default_output(package: &Path, name: &str, target: Target) -> PathBuf {
     let package = package.strip_prefix(".").unwrap_or(package);
     let folder = package.join("build").join(target.to_string());

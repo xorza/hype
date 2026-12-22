@@ -1,0 +1,56 @@
+// What an executable of tests starts at: it asks for each by its name, and starts the one there is.
+use fmt.Show
+
+@test
+fn first() { }
+
+@test
+fn second() -> Result[(), i64] { }
+//- world.map
+@test
+fn third() { }
+//- fmt
+@lang(result)
+pub enum Result[T, E] { Ok { value: T }, Err { error: E } }
+
+@lang(show)
+@unsized
+pub trait Show { fn show(self: &Self, out: &mut Writer) }
+
+@lang(writer)
+pub struct Writer { sink: &mut fn(&Str) }
+
+@lang(fmt)
+pub struct Fmt { pieces: &[Piece] }
+
+@lang(piece)
+pub enum Piece {
+    Text { value: &Str, width: usize },
+    Signed { value: i64, width: usize },
+    Unsigned { value: u64, width: usize },
+    Hex { value: u64, width: usize },
+    F32 { value: f32, width: usize },
+    F64 { value: f64, width: usize },
+    Fixed { value: f64, width: usize, precision: usize },
+    Bool { value: bool, width: usize },
+    Char { value: char, width: usize },
+    Value { value: &dyn Show },
+}
+
+@lang(show_piece)
+fn show_piece(piece: &Piece, out: &mut Writer) { }
+
+@lang(main_failed)
+fn main_failed(error: &dyn Show) { }
+
+@lang(is_test)
+fn is_test(name: &Str) -> bool { name.len() == 0 }
+
+@lang(no_test)
+fn no_test() { }
+//- text
+@lang
+impl Str {
+    @intrinsic
+    pub fn len(self: &Self) -> usize
+}
