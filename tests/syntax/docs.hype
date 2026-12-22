@@ -14,7 +14,7 @@ pub struct Player {
     hp: i32, // and so are two
     ///
     /// The line above has no text.
-    @skip
+    @Skip
     level: u8,
 }
 

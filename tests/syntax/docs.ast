@@ -30,7 +30,7 @@ File
             Doc /// The line above has no text.
           attributes:
             Attribute
-              value: Name skip
+              value: Name Skip
           name: Name level
           ty: Name u8
     Enum visibility=Private name=Shape
