@@ -46,8 +46,6 @@ About 45,000 lines of code are left to port, against 4,300 for the lexer and the
 
 Each batch ends green, with the comparison for its stage. Lines are the Rust ones it ports.
 
-- [ ] **1. The library**: `Hash` by reflection, `Map`, a stable `sort`; `Fs` lists a folder, makes one, and marks a file
-  executable; parts of a path. On all systems, each a case of `run/`. About 800 lines of Hype.
 - [ ] **2. Names** (4,000): the tables, `Program`, the manifest, packages and their files, `collect`, imports. Held to the
   errors of these stages.
 - [ ] **3. Types** (11,000): types, signatures, generics, traits and the solver, structs and enums.

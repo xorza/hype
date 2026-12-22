@@ -1,5 +1,6 @@
 use std::fs::OpenOptions;
 
+use crate::host;
 use crate::system::Errno;
 
 /// The bits of an `open`'s flags the library sets, whose numbers each system has its own.
@@ -8,12 +9,14 @@ pub(super) struct OpenFlags {
     create: u64,
     truncate: u64,
     append: u64,
-    close_on_exec: u64,
+    pub(super) close_on_exec: u64,
 }
 
 impl OpenFlags {
     /// The one number the two share.
     const WRITE_ONLY: u64 = 1;
+    /// The rights to run a file.
+    const RUN: u64 = 0o111;
     pub(super) const LINUX: Self = Self {
         create: 0x40,
         truncate: 0x200,
@@ -27,8 +30,9 @@ impl OpenFlags {
         close_on_exec: 0x100_0000,
     };
 
-    /// What `flags` opens a file to do, where each bit is one the library sets.
-    pub(super) fn read(self, flags: u64) -> Result<OpenOptions, Errno> {
+    /// What `flags` opens a file to do, where each bit is one the library sets. One that is made has
+    /// the rights `mode`.
+    pub(super) fn read(self, flags: u64, mode: u64) -> Result<OpenOptions, Errno> {
         let has = |bit| flags & bit != 0;
         let known =
             Self::WRITE_ONLY | self.create | self.truncate | self.append | self.close_on_exec;
@@ -43,6 +47,9 @@ impl OpenFlags {
             .append(is_written && has(self.append))
             .create(has(self.create))
             .truncate(has(self.truncate));
+        if mode & Self::RUN != 0 {
+            host::make_program(&mut options);
+        }
         Ok(options)
     }
 }

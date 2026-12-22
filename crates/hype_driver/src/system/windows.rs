@@ -5,7 +5,7 @@ use std::cmp::Ordering;
 use std::ffi::{OsStr, OsString};
 use std::fs::OpenOptions;
 use std::io::Write;
-use std::path::Path;
+use std::path::{Path, PathBuf};
 
 use hype_sema::{Arity, ExternArg, ExternResult, Machine, Program, Value};
 use hype_syntax::{BitWidth, IntType, Signedness};
@@ -115,6 +115,7 @@ const fn code(errno: Errno) -> u32 {
         Errno::NotPermitted | Errno::NoAccess | Errno::IsAFolder => 5,
         Errno::BadFile => 6,
         Errno::Exists => 80,
+        Errno::NoMoreFiles => 18,
         Errno::NoSpace => 112,
         Errno::Invalid => 123,
         Errno::BrokenPipe => 232,
@@ -165,12 +166,17 @@ impl<W: Write> System<'_, W> {
             return Ok(ExternResult::Pointer(given.ok_or(Unanswered::Unknown)?));
         }
         let (ty, failure) = match name {
-            "CreateFileW" | "GetStdHandle" => (IntType::Isize, u64::MAX),
+            "CreateFileW" | "FindFirstFileW" | "GetStdHandle" => (IntType::Isize, u64::MAX),
             "GetFileAttributesW" => (DWORD, u64::from(Self::INVALID)),
-            "GetLastError" => (DWORD, 0),
+            "GetFinalPathNameByHandleW" | "GetLastError" => (DWORD, 0),
             "CloseHandle"
             | "CompareStringOrdinal"
+            | "CreateDirectoryW"
+            | "DeleteFileW"
+            | "FindClose"
+            | "FindNextFileW"
             | "GetConsoleMode"
+            | "GetFileInformationByHandle"
             | "QueryPerformanceCounter"
             | "QueryPerformanceFrequency"
             | "ReadFile"
@@ -192,13 +198,49 @@ impl<W: Write> System<'_, W> {
             ("GetConsoleMode", [_, _]) => Err(Errno::BadFile.into()),
             ("CloseHandle", &[file]) => self.close(Self::number(file)?).map(|_| 1),
             ("CreateFileW", &[path, access, _, _, disposition, ..]) => {
-                let path = Self::wide_text(machine, path)?;
-                self.create_file(&path, Self::number(access)?, Self::number(disposition)?)
+                let path = Self::wide_path(machine, path)?;
+                self.create_file(path, Self::number(access)?, Self::number(disposition)?)
                     .map_err(Unanswered::from)
             }
+            ("CreateDirectoryW", &[path, _]) => {
+                let path = Self::wide_path(machine, path)?;
+                Self::make_folder(&path)
+                    .map(|_| 1)
+                    .map_err(Unanswered::from)
+            }
+            ("DeleteFileW", &[path]) => {
+                let path = Self::wide_path(machine, path)?;
+                Self::remove(&path).map(|_| 1).map_err(Unanswered::from)
+            }
+            ("FindFirstFileW", &[pattern, into]) => {
+                let pattern = Self::wide_path(machine, pattern)?;
+                self.find_first(machine, &pattern, into)
+            }
+            ("FindNextFileW", &[find, into]) => self.find_next(machine, Self::number(find)?, into),
+            ("FindClose", &[find]) => self.close(Self::number(find)?).map(|_| 1),
             ("GetFileAttributesW", &[path]) => {
-                let path = Self::wide_text(machine, path)?;
-                Self::attributes(Path::new(&path)).map_err(Unanswered::from)
+                let path = Self::wide_path(machine, path)?;
+                Self::attributes(&path).map_err(Unanswered::from)
+            }
+            ("GetFileInformationByHandle", &[file, into]) => {
+                let attributes = Self::attributes(self.asked_path(Self::number(file)?)?)?;
+                let [first, second, third, fourth, ..] = attributes.to_le_bytes();
+                machine.fill(Self::pointer(into)?, &[first, second, third, fourth])?;
+                Ok(1)
+            }
+            ("GetFinalPathNameByHandleW", &[file, into, len, _]) => {
+                let real = Self::real_path(self.asked_path(Self::number(file)?)?)?;
+                let real = String::from_utf8(real).map_err(|_| Errno::Invalid)?;
+                let units: Vec<u16> = real.encode_utf16().chain([0]).collect();
+                let count = u64::try_from(units.len()).expect("a `usize` is 64 bits at most");
+                // How long it is, with its end where it does not fit.
+                if count > Self::number(len)? {
+                    Ok(count)
+                } else {
+                    let bytes: Vec<u8> = units.iter().flat_map(|it| it.to_le_bytes()).collect();
+                    machine.fill(Self::pointer(into)?, &bytes)?;
+                    Ok(count - 1)
+                }
             }
             ("ReadFile", &[file, into, len, count, _]) => self
                 .read(machine, Self::number(file)?, into, Self::number(len)?)
@@ -242,8 +284,46 @@ impl<W: Write> System<'_, W> {
         Ok(ExternResult::Value(Value::Int { ty, bits }))
     }
 
-    fn create_file(&mut self, path: &str, access: u64, disposition: u64) -> Result<u64, Errno> {
-        if Path::new(path).is_dir() {
+    /// What the files of a folder are asked for with, `folder\\*`.
+    fn find_first(
+        &mut self,
+        machine: &mut Machine,
+        pattern: &Path,
+        into: ExternArg,
+    ) -> Result<u64, Unanswered> {
+        let folder = pattern.as_os_str().to_str();
+        let folder = folder.and_then(|it| it.strip_suffix("\\*"));
+        let find = self.open_folder(Path::new(folder.ok_or(Errno::Invalid)?))?;
+        // A folder has a name for itself.
+        self.folder(find)?.names.insert(0, b".".to_vec());
+        self.find_next(machine, find, into)?;
+        Ok(find)
+    }
+
+    /// Writes the next `WIN32_FIND_DATAW`: numbers, of which the library reads none, and the name.
+    fn find_next(
+        &mut self,
+        machine: &mut Machine,
+        find: u64,
+        into: ExternArg,
+    ) -> Result<u64, Unanswered> {
+        let names = self.folder(find)?;
+        let name = names.peek().ok_or(Errno::NoMoreFiles)?;
+        let name = str::from_utf8(name).map_err(|_| Errno::Invalid)?;
+        let mut bytes = vec![0; 44];
+        for unit in name.encode_utf16().chain([0]) {
+            bytes.extend(unit.to_le_bytes());
+        }
+        machine.fill(Self::pointer(into)?, &bytes)?;
+        names.next += 1;
+        Ok(1)
+    }
+
+    fn create_file(&mut self, path: PathBuf, access: u64, disposition: u64) -> Result<u64, Errno> {
+        if (access, disposition) == (0, 3) {
+            return self.open_path(path);
+        }
+        if path.is_dir() {
             return Err(Errno::IsAFolder);
         }
         let mut options = OpenOptions::new();
@@ -254,11 +334,11 @@ impl<W: Write> System<'_, W> {
             (Self::APPEND, 4) => options.append(true).create(true),
             _ => return Err(Errno::Invalid),
         };
-        self.open(path, &options)
+        self.open(&path, &options)
     }
 
     fn attributes(path: &Path) -> Result<u64, Errno> {
-        let is_folder = path.metadata()?.is_dir();
+        let is_folder = Self::at_path(path, path.metadata())?.is_dir();
         Ok(u64::from(if is_folder {
             Self::ATTRIBUTE_DIRECTORY
         } else {
@@ -280,9 +360,10 @@ impl<W: Write> System<'_, W> {
     }
 
     /// The text of the units from `at` on to the first zero, which is a path.
-    fn wide_text(machine: &Machine, at: ExternArg) -> Result<String, Unanswered> {
+    fn wide_path(machine: &Machine, at: ExternArg) -> Result<PathBuf, Unanswered> {
         let units = units_of(machine.lent_wide_text(Self::pointer(at)?)?);
-        Ok(String::from_utf16(&units).map_err(|_| Errno::Invalid)?)
+        let path = String::from_utf16(&units).map_err(|_| Errno::Invalid)?;
+        Ok(PathBuf::from(path))
     }
 }
 

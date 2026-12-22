@@ -1,0 +1,316 @@
+//! Values found by a key.
+
+use alloc.Alloc
+use alloc.Heap
+use cmp.Eq
+use hash.Hash
+use hash.Hasher
+use iter.IntoIterator
+use iter.Iterator
+use marker.Copy
+use mem.replace
+use panic.assert
+use panic.assert_eq
+use panic.panic
+use slice
+use string.String
+use vec.Vec
+
+/// A key as one is searched by: a `Map` of `String` is searched by a `&Str`. It hashes as the key
+/// it stands for.
+@unsized
+pub trait KeyOf[K]: Hash {
+    fn is_key(self: &Self, key: &K) -> bool
+}
+
+/// Values, each under a key of its own, which are gone through in the order the keys first came in:
+/// no result depends on how a key hashes. A key and its value are found in about the same time
+/// however many there are.
+///
+/// A key that is removed leaves its place empty until as many are empty as are not.
+pub struct Map[K, V, A = Heap] {
+    entries: Vec[Option[Entry[K, V]], A],
+    /// How many of the entries are there.
+    len: usize,
+    /// A power of two of places, or none, at most seven in eight of them taken. A place holds 0 where
+    /// it is free, or an entry's number and 1 more in its low half and the high half of the key's
+    /// hash in its own. An entry is at the place its hash says or after it, with none free between.
+    places: Vec[u64, A],
+    alloc: A,
+}
+
+struct Entry[K, V] { key: K, value: V }
+
+comptime PLACES_MIN = 8_usize
+comptime LOST = "a place of a map says an entry that is none"
+
+impl[K: Hash + Eq, V, A: Alloc + Copy] Map[K, V, A] {
+    pub fn new(alloc: A) -> Map[K, V, A] {
+        Map(entries: Vec.new(alloc), len: 0, places: Vec.new(alloc), alloc: alloc)
+    }
+
+    pub fn len(self: &Self) -> usize {
+        self.len
+    }
+
+    pub fn is_empty(self: &Self) -> bool {
+        self.len == 0
+    }
+
+    /// Puts `value` under `key` and gives the one that was there. A key already there is kept, with
+    /// its place in the order.
+    pub fn insert(self: &mut Self, key: K, value: V) -> Option[V] {
+        let hash = hash_of(&key)
+        if let at = self.place_of(hash, |there| *there == key) {
+            let nth = entry_at(self.places[at])
+            let entry = self.entry_mut(nth)
+            return Some(replace(&mut entry.value, value.move()))
+        }
+        // Seven in eight, so a search ends soon.
+        if (self.entries.len() + 1) * 8 > self.places.len() * 7 {
+            self.grow()
+        }
+        let nth = self.entries.len()
+        // The number and one more take 32 bits.
+        assert(nth < 0xffff_fffe)
+        self.entries.push(Some(Entry(key: key.move(), value: value.move())))
+        self.len += 1
+        put(self.places.as_mut_slice(), hash, nth)
+        None
+    }
+
+    pub fn get[@unsized Q: KeyOf[K]](self: &Self, key: &Q) -> Option[&V] {
+        let nth = self.find(key)?
+        let entry = self.entry(nth)
+        Some(&entry.value)
+    }
+
+    pub fn get_mut[@unsized Q: KeyOf[K]](self: &mut Self, key: &Q) -> Option[&mut V] {
+        let nth = self.find(key)?
+        let entry = self.entry_mut(nth)
+        Some(&mut entry.value)
+    }
+
+    pub fn contains[@unsized Q: KeyOf[K]](self: &Self, key: &Q) -> bool {
+        self.find(key).is_some()
+    }
+
+    /// Takes the value of `key` out, or `None` where there is none.
+    pub fn remove[@unsized Q: KeyOf[K]](self: &mut Self, key: &Q) -> Option[V] {
+        let at = self.place_of(hash_of(key), |there| key.is_key(there))?
+        let entry = replace(&mut self.entries[entry_at(self.places[at])], None) else {
+            panic("${LOST}")
+        }
+        self.free_place(at)
+        self.len -= 1
+        if self.entries.len() > self.len * 2 + PLACES_MIN {
+            self.close_gaps()
+        }
+        let Entry(key: _, value: value) = entry.move()
+        Some(value.move())
+    }
+
+    pub fn clear(self: &mut Self) {
+        self.entries.clear()
+        self.len = 0
+        for place in self.places.as_mut_slice() {
+            *place = 0
+        }
+    }
+}
+
+impl[K, V, A: Alloc + Copy] Map[K, V, A] {
+    /// Each key with its value, in the order the keys came in: `for (key, value) in &map`.
+    pub fn iter(self: &Self) -> Iter[K, V] {
+        Iter(entries: self.entries.iter())
+    }
+
+    /// As `iter`, each value to change.
+    pub fn iter_mut(self: &mut Self) -> IterMut[K, V] {
+        IterMut(entries: self.entries.iter_mut())
+    }
+
+    /// The number of the entry a key is in.
+    fn find[@unsized Q: KeyOf[K]](self: &Self, key: &Q) -> Option[usize] {
+        let at = self.place_of(hash_of(key), |there| key.is_key(there))?
+        Some(entry_at(self.places[at]))
+    }
+
+    fn entry(self: &Self, nth: usize) -> &Entry[K, V] {
+        self.entries[nth].as_ref() else { panic("${LOST}") }
+    }
+
+    fn entry_mut(self: &mut Self, nth: usize) -> &mut Entry[K, V] {
+        self.entries[nth].as_mut() else { panic("${LOST}") }
+    }
+
+    /// The place of the entry of a key that hashes to `hash` and `is_key` is true for.
+    fn place_of(self: &Self, hash: u64, is_key: &fn(&K) -> bool) -> Option[usize] {
+        let places = self.places.as_slice()
+        if places.is_empty() {
+            return None
+        }
+        mut at = home(hash, places.len())
+        while places[at] != 0 {
+            if places[at] >> 32 == hash >> 32 {
+                let entry = self.entry(entry_at(places[at]))
+                if is_key(&entry.key) {
+                    return Some(at)
+                }
+            }
+            at = (at + 1) & (places.len() - 1)
+        }
+        None
+    }
+
+    /// Frees a place, and moves back each after it that a search would no longer reach.
+    fn free_place(self: &mut Self, freed: usize) {
+        let places = self.places.as_mut_slice()
+        let mask = places.len() - 1
+        mut free = freed
+        mut at = (freed + 1) & mask
+        while places[at] != 0 {
+            let home = home(places[at], places.len())
+            // Whether its search, from `home` on to `at`, goes through the free one.
+            if (at.wrapping_sub(home) & mask) >= (at.wrapping_sub(free) & mask) {
+                places[free] = places[at]
+                free = at
+            }
+            at = (at + 1) & mask
+        }
+        places[free] = 0
+    }
+
+    /// Makes room for twice as many places, or closes the gaps where that gives as much.
+    fn grow(self: &mut Self) {
+        if self.entries.len() > self.len {
+            self.close_gaps()
+            if (self.len + 1) * 8 <= self.places.len() * 7 {
+                return
+            }
+        }
+        let count = if self.places.is_empty() { PLACES_MIN } else { self.places.len() * 2 }
+        mut places: Vec[u64, A] = Vec.new(self.alloc)
+        places.reserve(count)
+        for _ in 0..count {
+            places.push(0)
+        }
+        for place in self.places.as_slice() {
+            if *place != 0 {
+                put(places.as_mut_slice(), *place, entry_at(*place))
+            }
+        }
+        self.places = places.move()
+    }
+
+    /// Moves each entry to the front, over what was removed before it.
+    fn close_gaps(self: &mut Self) {
+        // Where each entry goes, by where it is.
+        mut to: Vec[usize, A] = Vec.new(self.alloc)
+        to.reserve(self.entries.len())
+        mut entries: Vec[Option[Entry[K, V]], A] = Vec.new(self.alloc)
+        entries.reserve(self.len)
+        let old = replace(&mut self.entries, Vec.new(self.alloc))
+        for entry in old.move() {
+            to.push(entries.len())
+            if entry.is_some() {
+                entries.push(entry.move())
+            }
+        }
+        self.entries = entries.move()
+        for place in self.places.as_mut_slice() {
+            if *place != 0 {
+                *place = filled(*place, to[entry_at(*place)])
+            }
+        }
+    }
+}
+
+fn hash_of[@unsized T: Hash](key: &T) -> u64 {
+    mut hasher = Hasher.new()
+    key.hash(&mut hasher)
+    hasher.finish()
+}
+
+/// Where the search for a hash starts among `count` places: its high bits, the best mixed.
+fn home(hash: u64, count: usize) -> usize {
+    // At most 2^32 places, so what a place keeps of a hash is enough.
+    usize.from((hash >> 32) * u64.from(count) >> 32)
+}
+
+/// What a place of an entry holds.
+fn filled(hash: u64, entry: usize) -> u64 {
+    ((hash >> 32) << 32) | (u64.from(entry) + 1)
+}
+
+fn entry_at(place: u64) -> usize {
+    usize.from((place & 0xffff_ffff) - 1)
+}
+
+/// Puts an entry in the first free place from where its hash says.
+fn put(places: &mut [u64], hash: u64, entry: usize) {
+    mut at = home(hash, places.len())
+    while places[at] != 0 {
+        at = (at + 1) & (places.len() - 1)
+    }
+    places[at] = filled(hash, entry)
+}
+
+impl[K: Hash + Eq] KeyOf[K] for K {
+    fn is_key(self: &Self, key: &K) -> bool {
+        *key == *self
+    }
+}
+
+impl[A: Alloc] KeyOf[String[A]] for Str {
+    fn is_key(self: &Self, key: &String[A]) -> bool {
+        key.as_str() == self
+    }
+}
+
+/// The entries of a map from one on.
+pub struct Iter[K, V] { entries: slice.Iter[Option[Entry[K, V]]] }
+
+impl[K, V] Iterator for Iter[K, V] {
+    type Item = (key: &K, value: &V)
+
+    fn next(self: &mut Self) -> Option[(key: &K, value: &V)] {
+        loop {
+            match self.entries.next()? {
+                Some(entry) => return Some((key: &entry.key, value: &entry.value)),
+                None => (),
+            }
+        }
+    }
+}
+
+pub struct IterMut[K, V] { entries: slice.IterMut[Option[Entry[K, V]]] }
+
+impl[K, V] Iterator for IterMut[K, V] {
+    type Item = (key: &K, value: &mut V)
+
+    fn next(self: &mut Self) -> Option[(key: &K, value: &mut V)] {
+        loop {
+            match self.entries.next()? {
+                Some(entry) => return Some((key: &entry.key, value: &mut entry.value)),
+                None => (),
+            }
+        }
+    }
+}
+
+impl[K, V, A: Alloc + Copy] IntoIterator for &Map[K, V, A] {
+    type IntoIter = Iter[K, V]
+
+    fn into_iter(self: Self) -> Iter[K, V] {
+        self.iter()
+    }
+}
+
+impl[K, V, A: Alloc + Copy] IntoIterator for &mut Map[K, V, A] {
+    type IntoIter = IterMut[K, V]
+
+    fn into_iter(self: Self) -> IterMut[K, V] {
+        self.iter_mut()
+    }
+}

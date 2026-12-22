@@ -39,6 +39,19 @@ it, as Rust and Zig keep theirs. It moves out when packages are fetched.
   goes on from there. `add`, `sub` and `swap` give what was held before.
 - **The containers are written in Hype over raw pointers.** Refused: a list the compiler knows, more for
   each compiler to write.
+- **A `Map` goes through its keys in the order they came in**, as Python's
+  [`dict`](https://docs.python.org/3/library/stdtypes.html#mapping-types-dict), as no result may depend on a random seed
+  or on how a key hashes. Refused: no stated order. Cost: a removed key leaves a gap, closed when as many are gaps.
+- **A key is hashed by rustc's FxHash**, fast and no defence against keys someone chose to be slow. Refused:
+  [SipHash](https://doc.rust-lang.org/std/collections/struct.HashMap.html) with a random seed, as Rust, which asks the
+  system for one before the first key.
+- **A slice is sorted where it lies, and equal values stay as they came**, by merges that take no memory, as Go's
+  [`sort.Stable`](https://pkg.go.dev/sort#Stable). Refused: a merge sort with room for half, which takes an allocator at
+  each call; a sort that is not stable beside it, a second to choose from. Cost: more steps for a long slice.
+- **`Fs.list` gives names in order**, which each system has its own way of, and a name that is no UTF-8 is an error.
+- **A path is a `&Str`, and its parts are functions of `std.path`.** Refused: a type, which each call that takes a path
+  would convert to. A `/` parts names on every system, and on Windows a `\\` too.
+- **A file is made one a program is run from as it is opened**, by `OpenMode.WriteProgram`, as Windows has no such mark.
 - **`Box` is reached through two functions the compiler finds**, so the pointer and its `unsafe` stay
   here.
 - **`Fs` names an open file by a number, and `File` is a struct over it.** Refused: an effect that gives a

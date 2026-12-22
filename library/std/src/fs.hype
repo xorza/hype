@@ -1,8 +1,10 @@
 //! Files.
 
 use alloc.Alloc
+use alloc.Heap
 use io_error.IoError
 use marker.Copy
+use path
 use platform.buffer.new_buffer
 use platform.system
 use string.String
@@ -15,6 +17,8 @@ pub enum OpenMode {
     Write,
     /// At its end, whatever writes to it beside.
     Append,
+    /// As `Write`, and a file that is made may be run as a program.
+    WriteProgram,
 }
 
 impl Copy for OpenMode { }
@@ -31,6 +35,21 @@ pub effect Fs {
     fn write(self: &Self, file: i32, bytes: &[u8]) -> Result[(), IoError]
 
     fn close(self: &Self, file: i32)
+
+    /// Whether a path, or what a link there leads to, is a folder's: where it is nothing's, an error.
+    fn is_folder(self: &Self, path: &Str) -> Result[bool, IoError]
+
+    /// The names of what a folder holds, in order. One that is no text is an error.
+    fn list(self: &Self, heap: Heap, path: &Str) -> Result[Vec[String], IoError]
+
+    /// Makes a folder in one that is there.
+    fn make_folder(self: &Self, path: &Str) -> Result[(), IoError]
+
+    /// Takes a file away, or a link and not what it leads to.
+    fn remove(self: &Self, path: &Str) -> Result[(), IoError]
+
+    /// The one path of what is at `path`, from the root, with no link in it.
+    fn real_path(self: &Self, heap: Heap, path: &Str) -> Result[String, IoError]
 }
 
 struct SystemFs { }
@@ -52,6 +71,69 @@ impl Fs for SystemFs {
     fn close(self: &Self, file: i32) {
         system.close(file)
     }
+
+    fn is_folder(self: &Self, path: &Str) -> Result[bool, IoError] {
+        system.is_folder(path)
+    }
+
+    fn list(self: &Self, heap: Heap, path: &Str) -> Result[Vec[String], IoError] {
+        mut names: Vec[String] = Vec.new(heap)
+        mut is_text = true
+        system.list(path, |name| {
+            match text_of(heap, name) {
+                Some(name) => {
+                    // The folder itself, and the one above it.
+                    if name.as_str() != "." && name.as_str() != ".." {
+                        names.push(name.move())
+                    }
+                },
+                None => is_text = false,
+            }
+        })?
+        if !is_text {
+            return Err(IoError.NotUtf8)
+        }
+        // Each system has an order of its own.
+        names.as_mut_slice().sort()
+        Ok(names.move())
+    }
+
+    fn make_folder(self: &Self, path: &Str) -> Result[(), IoError] {
+        system.make_folder(path)
+    }
+
+    fn remove(self: &Self, path: &Str) -> Result[(), IoError] {
+        system.remove(path)
+    }
+
+    fn real_path(self: &Self, heap: Heap, path: &Str) -> Result[String, IoError] {
+        mut real: Option[String] = None
+        system.real_path(path, |path| real = text_of(heap, path))?
+        match real.move() {
+            Some(real) => Ok(real.move()),
+            None => Err(IoError.NotUtf8),
+        }
+    }
+}
+
+fn text_of(heap: Heap, bytes: &[u8]) -> Option[String] {
+    Some(String.from(heap, Str.from_bytes(bytes)?))
+}
+
+/// Makes a folder, and first each above it that is not there. One already there is left as it is.
+pub fn make_folders(folder: &Str) -> Result[(), IoError] uses impl Fs {
+    if folder.is_empty() {
+        return Ok(())
+    }
+    mut made = Fs.make_folder(folder)
+    if made == Err(IoError.NotFound) {
+        if let above = path.parent(folder) {
+            make_folders(above)?
+            made = Fs.make_folder(folder)
+        }
+    }
+    // Another program may have made it since.
+    if made == Err(IoError.AlreadyExists) && Fs.is_folder(folder)? { Ok(()) } else { made.move() }
 }
 
 /// An open file, which is closed by `close` alone.

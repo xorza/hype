@@ -5,12 +5,16 @@
 use fs.OpenMode
 use io_error.IoError
 use iter.Iterator
+use panic.assert
 use platform.buffer.Buffer
+use platform.buffer.SIZE
 use platform.buffer.new_buffer
 use platform.kernel32
 use platform.utf16.Units
+use platform.utf16.Utf8Writer
 use platform.windows_start
 use ptr.from_address
+use slice
 
 comptime GENERIC_READ = 0x80000000_u32
 comptime GENERIC_WRITE = 0x40000000_u32
@@ -23,6 +27,8 @@ comptime OPEN_EXISTING = 3_u32
 comptime OPEN_ALWAYS = 4_u32
 comptime FILE_ATTRIBUTE_NORMAL = 0x80_u32
 comptime FILE_ATTRIBUTE_DIRECTORY = 0x10_u32
+/// What a folder is opened with.
+comptime FILE_FLAG_BACKUP_SEMANTICS = 0x2000000_u32
 comptime INVALID_ATTRIBUTES = 0xffffffff_u32
 
 comptime MEM_COMMIT_RESERVE = 0x3000_u32
@@ -31,6 +37,7 @@ comptime PAGE_READWRITE = 4_u32
 
 comptime ERROR_PATH_NOT_FOUND = 3_u32
 comptime ERROR_ACCESS_DENIED = 5_u32
+comptime ERROR_NO_MORE_FILES = 18_u32
 comptime ERROR_BROKEN_PIPE = 109_u32
 
 comptime ALL_PROCESSOR_GROUPS = 0xffff_u32
@@ -113,45 +120,167 @@ impl Wide {
     }
 }
 
+/// A path as UTF-16, with a zero after it and room for two units more.
+struct WidePath { buffers: Array[Buffer, 3], len: usize }
+
 /// `path` has less bytes than a buffer.
-pub fn open(path: &Str, mode: OpenMode) -> Result[i32, IoError] {
-    // As many units as a buffer has bytes, the last ones zero.
-    mut buffers = [new_buffer(), new_buffer()]
-    let start: *mut Array[Buffer, 2] = &mut buffers
-    let units: *mut u16 = start.cast()
-    mut at = 0_usize
+fn new_wide_path(path: &Str) -> WidePath {
+    // More units than a buffer has bytes, the last ones zero.
+    mut wide = WidePath(buffers: [new_buffer(), new_buffer(), new_buffer()], len: 0)
     for unit in Units.new(path.as_bytes()) {
-        unsafe { units.add(at).write(unit) }
-        at += 1
+        wide.push(unit)
     }
+    wide.move()
+}
+
+impl WidePath {
+    fn start(self: &mut Self) -> *mut u16 {
+        let start: *mut Array[Buffer, 3] = &mut self.buffers
+        start.cast()
+    }
+
+    fn push(self: &mut Self, unit: u16) {
+        assert(self.len <= SIZE)
+        unsafe { self.start().add(self.len).write(unit) }
+        self.len += 1
+    }
+
+    /// Why the system did not do what it was asked of the path. Two of its errors are of more cases
+    /// than one, which the other systems tell apart.
+    fn error(self: &mut Self) -> IoError {
+        let code = last_error()
+        if code == ERROR_ACCESS_DENIED && unsafe { is_a_folder(self.start()) } {
+            return IoError.IsAFolder
+        }
+        if code == ERROR_PATH_NOT_FOUND && unsafe { is_below_file(self.start()) } {
+            return IoError.NotAFolder
+        }
+        error(code)
+    }
+}
+
+pub fn open(path: &Str, mode: OpenMode) -> Result[i32, IoError] {
     let access = match mode {
         OpenMode.Read => GENERIC_READ,
-        OpenMode.Write => GENERIC_WRITE,
         OpenMode.Append => APPEND,
+        _ => GENERIC_WRITE,
     }
     let disposition = match mode {
         OpenMode.Read => OPEN_EXISTING,
-        OpenMode.Write => CREATE_ALWAYS,
         OpenMode.Append => OPEN_ALWAYS,
+        _ => CREATE_ALWAYS,
     }
-    let file = unsafe {
-        kernel32.CreateFileW(units, access, SHARE_ALL, 0, disposition, FILE_ATTRIBUTE_NORMAL, 0)
-    }
-    if file != -1 {
-        return Ok(i32.wrapping_from(file))
-    }
-    // Two errors are of more cases than one, which the other systems tell apart.
-    let code = last_error()
-    if code == ERROR_ACCESS_DENIED && unsafe { is_folder(units) } {
-        return Err(IoError.IsAFolder)
-    }
-    if code == ERROR_PATH_NOT_FOUND && unsafe { is_below_file(units) } {
-        return Err(IoError.NotAFolder)
-    }
-    Err(error(code))
+    open_by(path, access, disposition, FILE_ATTRIBUTE_NORMAL)
 }
 
-unsafe fn is_folder(path: *u16) -> bool {
+fn open_by(path: &Str, access: u32, disposition: u32, flags: u32) -> Result[i32, IoError] {
+    mut path = new_wide_path(path)
+    let file = unsafe {
+        kernel32.CreateFileW(path.start(), access, SHARE_ALL, 0, disposition, flags, 0)
+    }
+    if file == -1 { Err(path.error()) } else { Ok(i32.wrapping_from(file)) }
+}
+
+/// Opens what is at a path, a folder too, to ask of it and no more: what a link leads to.
+fn open_to_ask(path: &Str) -> Result[i32, IoError] {
+    open_by(path, 0, OPEN_EXISTING, FILE_FLAG_BACKUP_SEMANTICS)
+}
+
+pub fn is_folder(path: &Str) -> Result[bool, IoError] {
+    let file = open_to_ask(path)?
+    defer close(file)
+    // A `BY_HANDLE_FILE_INFORMATION`, 52 bytes, the attributes the first four.
+    mut buffer = new_buffer()
+    let start = buffer.as_mut_slice().as_mut_ptr()
+    if unsafe { kernel32.GetFileInformationByHandle(handle(file), start) } == 0 {
+        return Err(error(last_error()))
+    }
+    Ok(u32.from(buffer.as_slice()[0]) & FILE_ATTRIBUTE_DIRECTORY != 0)
+}
+
+pub fn list(path: &Str, give: &mut fn(&[u8])) -> Result[(), IoError] {
+    mut pattern = new_wide_path(path)
+    pattern.push(0x5c)
+    pattern.push(0x2a)
+    // A `WIN32_FIND_DATAW`, 592 bytes, the name from the 44th on, with a zero after it.
+    mut buffer = new_buffer()
+    let found = buffer.as_mut_slice().as_mut_ptr()
+    let find = unsafe { kernel32.FindFirstFileW(pattern.start(), found) }
+    if find == -1 {
+        return Err(pattern.error())
+    }
+    defer close_find(find)
+    loop {
+        unsafe {
+            let name: *u16 = found.add(44).cast()
+            mut len = 0_usize
+            while name.add(len).read() != 0 {
+                len += 1
+            }
+            give_bytes(slice.from_parts(name, len), give)
+        }
+        if unsafe { kernel32.FindNextFileW(find, found) } == 0 {
+            let code = last_error()
+            return if code == ERROR_NO_MORE_FILES { Ok(()) } else { Err(error(code)) }
+        }
+    }
+}
+
+fn close_find(find: isize) {
+    unsafe { kernel32.FindClose(find) }.drop()
+}
+
+/// Gives units as UTF-8.
+fn give_bytes(units: &[u16], give: &mut fn(&[u8])) {
+    // Three bytes a unit at most, of as many units as a buffer has bytes at most.
+    mut buffers = [new_buffer(), new_buffer(), new_buffer()]
+    let buffers: *mut Array[Buffer, 3] = &mut buffers
+    let start: *mut u8 = buffers.cast()
+    assert(units.len() <= SIZE)
+    unsafe {
+        mut writer = Utf8Writer.new(start)
+        for unit in units {
+            writer.put(*unit)
+        }
+        writer.end()
+        give(slice.from_parts(start, writer.len))
+    }
+}
+
+pub fn make_folder(path: &Str) -> Result[(), IoError] {
+    mut path = new_wide_path(path)
+    let made = unsafe { kernel32.CreateDirectoryW(path.start(), 0) }
+    if made == 0 { Err(path.error()) } else { Ok(()) }
+}
+
+pub fn remove(path: &Str) -> Result[(), IoError] {
+    mut path = new_wide_path(path)
+    let removed = unsafe { kernel32.DeleteFileW(path.start()) }
+    if removed == 0 { Err(path.error()) } else { Ok(()) }
+}
+
+pub fn real_path(path: &Str, give: &mut fn(&[u8])) -> Result[(), IoError] {
+    let file = open_to_ask(path)?
+    defer close(file)
+    mut buffers = [new_buffer(), new_buffer()]
+    let start: *mut Array[Buffer, 2] = &mut buffers
+    let units: *mut u16 = start.cast()
+    let len = unsafe { kernel32.GetFinalPathNameByHandleW(handle(file), units, 4096, 0) }
+    if len == 0 {
+        return Err(error(last_error()))
+    }
+    // What does not fit is not given, and how long it is, is.
+    if len >= 4096 {
+        return Err(IoError.InvalidPath)
+    }
+    let real = unsafe { slice.from_parts(units, usize.from(len)) }
+    // `\\?\C:\a`, where `C:\a` says the same.
+    let has_drive = real.len() > 5 && real[5] == 0x3a
+    give_bytes(if has_drive { &real[4..real.len()] } else { real }, give)
+    Ok(())
+}
+
+unsafe fn is_a_folder(path: *u16) -> bool {
     let attributes = unsafe { kernel32.GetFileAttributesW(path) }
     attributes != INVALID_ATTRIBUTES && attributes & FILE_ATTRIBUTE_DIRECTORY != 0
 }

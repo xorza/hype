@@ -1,0 +1,18 @@
+'src/main.hype' false 'src' 'main.hype' 'main' 'hype'
+'/usr/a.tar.gz' true '/usr' 'a.tar.gz' 'a.tar' 'gz'
+'a' false '' 'a' 'a' 'none'
+'a//b///' false 'a' 'b' 'b' 'none'
+'/' true 'none' 'none' 'none' 'none'
+'/a' true '/' 'a' 'a' 'none'
+'' false 'none' 'none' 'none' 'none'
+'.' false '' 'none' 'none' 'none'
+'a/..' false 'a' 'none' 'none' 'none'
+'a/.hidden' false 'a' '.hidden' '.hidden' 'none'
+'a./b' false 'a.' 'b' 'b' 'none'
+'end.' false '' 'end.' 'end' ''
+a/b/c
+a/b
+b
+/b
+a/
+--- status 0

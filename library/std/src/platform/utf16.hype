@@ -71,6 +71,8 @@ impl Iterator for Units {
 /// Writes units as UTF-8, from an address on.
 pub struct Utf8Writer {
     pub next: *mut u8,
+    /// How many bytes it wrote.
+    pub len: usize,
     /// A unit that is the first of two if the second follows, or 0.
     first: u16,
 }
@@ -78,7 +80,7 @@ pub struct Utf8Writer {
 impl Utf8Writer {
     /// There is room from `next` on for three bytes a unit.
     pub unsafe fn new(next: *mut u8) -> Utf8Writer {
-        Utf8Writer(next: next, first: 0)
+        Utf8Writer(next: next, len: 0, first: 0)
     }
 
     pub fn put(self: &mut Self, unit: u16) {
@@ -125,6 +127,7 @@ impl Utf8Writer {
             self.next.write(u8.from(byte))
             self.next = self.next.add(1)
         }
+        self.len += 1
     }
 }
 

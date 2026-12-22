@@ -1,0 +1,79 @@
+//- package
+name = "corpus.sorting"
+dependencies = (std: (path: "../library/std"))
+//- main
+// Slices put in order: equal values stay as they came, whatever the length.
+use std.alloc.Heap
+use std.cmp.Ord
+use std.cmp.Ordering
+use std.marker.Copy
+use std.out.Out
+use std.out.print
+use std.string.String
+use std.vec.Vec
+
+@derive(Copy)
+struct Card { rank: u64, came: u64 }
+
+fn is_sorted(heap: Heap, count: u64, ranks: u64) -> bool {
+    mut cards: Vec[Card] = Vec.new(heap)
+    mut state = count + 1
+    for came in 0..count {
+        state = state.wrapping_mul(6364136223846793005).wrapping_add(1442695040888963407)
+        cards.push(Card(rank: (state >> 33) % ranks, came: came))
+    }
+    cards.as_mut_slice().sort_by(|a, b| a.rank.cmp(&b.rank))
+    mut sum = 0_u64
+    for at in 0..cards.len() {
+        sum += cards[at].came
+        if at > 0 {
+            let a = cards[at - 1]
+            let b = cards[at]
+            if a.rank > b.rank || a.rank == b.rank && a.came >= b.came {
+                return false
+            }
+        }
+    }
+    // Each is there once.
+    count == 0 || sum == count * (count - 1) / 2
+}
+
+fn main(heap: Heap) uses impl Out {
+    mut words = ["pear", "fig", "apple", "figs", "", "é", "z"]
+    words.as_mut_slice().sort()
+    for word in &words {
+        print("'${*word}'")
+    }
+    mut texts: Vec[String] = Vec.new(heap)
+    for n in 0..12_i64 {
+        texts.push(String.from(heap, n))
+    }
+    texts.as_mut_slice().sort()
+    mut line = String.new(heap)
+    for text in &texts {
+        line.append(text)
+        line.append(" ")
+    }
+    print(line.move())
+
+    mut all = true
+    for count in 0..70_u64 {
+        all = all && is_sorted(heap, count, 7) && is_sorted(heap, count, 1000)
+    }
+    print(all)
+    print(is_sorted(heap, 1500, 100))
+
+    mut numbers = [5_i32, 1, 4, 2]
+    numbers.as_mut_slice().sort_by(|a, b| b.cmp(a))
+    print("${numbers[0]} ${numbers[1]} ${numbers[2]} ${numbers[3]}")
+    numbers.as_mut_slice().reverse()
+    numbers.as_mut_slice().swap(0, 3)
+    print("${numbers[0]} ${numbers[1]} ${numbers[2]} ${numbers[3]}")
+
+    let steps = [1_i32, 3, 3, 8]
+    let steps = steps.as_slice()
+    let below_3 = steps.count_before(|n| *n < 3)
+    let to_3 = steps.count_before(|n| *n <= 3)
+    print("${below_3} ${to_3} ${steps.count_before(|n| *n < 0)} ${steps.count_before(|_| true)}")
+    print("ab".cmp("b") == Ordering.Less && "ab".cmp("a") == Ordering.Greater)
+}

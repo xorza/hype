@@ -130,22 +130,77 @@ pub fn is_same_variable(a: &[u8], b: &[u8]) -> bool {
 }
 
 pub fn open(path: &Str, mode: OpenMode) -> Result[i32, IoError] {
-    let bytes = path.as_bytes()
-    if bytes.len() >= PATH_MAX {
-        return Err(IoError.InvalidPath)
-    }
-    // Each system reads a path up to a zero.
-    for byte in bytes {
-        if *byte == 0 {
-            return Err(IoError.InvalidPath)
-        }
-    }
+    check_path(path)?
     comptime if target().os == Os.Windows {
         windows.open(path, mode)
     } else if target().os == Os.Macos {
         macos.open(path, mode)
     } else {
         linux.open(path, mode)
+    }
+}
+
+/// Each system reads a path up to a zero, and is given one shorter than a buffer.
+fn check_path(path: &Str) -> Result[(), IoError] {
+    if path.len() >= PATH_MAX || path.contains('\0') {
+        fail IoError.InvalidPath
+    }
+}
+
+pub fn is_folder(path: &Str) -> Result[bool, IoError] {
+    check_path(path)?
+    comptime if target().os == Os.Windows {
+        windows.is_folder(path)
+    } else if target().os == Os.Macos {
+        macos.is_folder(path)
+    } else {
+        linux.is_folder(path)
+    }
+}
+
+/// Gives the name of each thing in a folder, in no order, and `.` and `..` where the system does.
+pub fn list(path: &Str, give: &mut fn(&[u8])) -> Result[(), IoError] {
+    check_path(path)?
+    comptime if target().os == Os.Windows {
+        windows.list(path, give)
+    } else if target().os == Os.Macos {
+        macos.list(path, give)
+    } else {
+        linux.list(path, give)
+    }
+}
+
+pub fn make_folder(path: &Str) -> Result[(), IoError] {
+    check_path(path)?
+    comptime if target().os == Os.Windows {
+        windows.make_folder(path)
+    } else if target().os == Os.Macos {
+        macos.make_folder(path)
+    } else {
+        linux.make_folder(path)
+    }
+}
+
+pub fn remove(path: &Str) -> Result[(), IoError] {
+    check_path(path)?
+    comptime if target().os == Os.Windows {
+        windows.remove(path)
+    } else if target().os == Os.Macos {
+        macos.remove(path)
+    } else {
+        linux.remove(path)
+    }
+}
+
+/// Gives the path from the root of what is at `path`, with no link in it.
+pub fn real_path(path: &Str, give: &mut fn(&[u8])) -> Result[(), IoError] {
+    check_path(path)?
+    comptime if target().os == Os.Windows {
+        windows.real_path(path, give)
+    } else if target().os == Os.Macos {
+        macos.real_path(path, give)
+    } else {
+        linux.real_path(path, give)
     }
 }
 

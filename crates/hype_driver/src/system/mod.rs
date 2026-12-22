@@ -1,9 +1,9 @@
 //! What `hype interpret` answers a program that asks its system: the calls the standard library
 //! makes, with this machine's own files and clock, whatever it is.
 
-use std::fs::{File, OpenOptions};
+use std::fs::{self, File, OpenOptions};
 use std::io::{self, ErrorKind, Read, Write};
-use std::path::Path;
+use std::path::{Path, PathBuf};
 use std::time::Instant;
 
 use hype_sema::{
@@ -12,7 +12,6 @@ use hype_sema::{
 use hype_target::Os;
 
 use crate::error::InterpretError;
-use crate::system::open_flags::OpenFlags;
 use crate::system::windows::Windows;
 
 mod linux;
@@ -26,7 +25,7 @@ pub(crate) struct System<'w, W> {
     /// The standard output.
     out: &'w mut W,
     /// The files the program has open, each by its number less [`System::FILES_START`].
-    files: Vec<Option<File>>,
+    files: Vec<Option<Opened>>,
     /// Where the program's clock starts.
     started: Instant,
     /// Where macOS's library keeps the number of the last error, in the program's memory.
@@ -35,6 +34,37 @@ pub(crate) struct System<'w, W> {
     windows: Windows,
     /// What a read fills before the program's memory: a buffer.
     room: Vec<u8>,
+}
+
+/// What a number of a program's stands for.
+#[derive(Debug)]
+enum Opened {
+    File(File),
+    /// A path opened to ask of what is there, and no more.
+    Path(PathBuf),
+    Folder(FolderNames),
+}
+
+/// The names of what a folder holds, from `next` on.
+#[derive(Debug)]
+struct FolderNames {
+    names: Vec<Vec<u8>>,
+    next: usize,
+}
+
+impl FolderNames {
+    fn read(path: &Path) -> io::Result<Self> {
+        let mut names = Vec::new();
+        for entry in fs::read_dir(path)? {
+            names.push(entry?.file_name().as_encoded_bytes().to_vec());
+        }
+        Ok(Self { names, next: 0 })
+    }
+
+    /// The next name, which stays the next.
+    fn peek(&self) -> Option<&[u8]> {
+        self.names.get(self.next).map(Vec::as_slice)
+    }
 }
 
 /// Why the system does not do a call: as Linux and macOS both number it.
@@ -54,6 +84,8 @@ enum Errno {
     TooManyFiles = 24,
     NoSpace = 28,
     BrokenPipe = 32,
+    /// Windows' alone, by a number of none of the others: a folder has no more names.
+    NoMoreFiles = 0,
 }
 
 /// Why a call has no answer.
@@ -174,40 +206,73 @@ impl<'w, W: Write> System<'w, W> {
         }
     }
 
-    /// Opens the file at a path by flags whose bits are those of `bits`.
-    fn open_by(
-        &mut self,
-        machine: &Machine,
-        path: ExternArg,
-        bits: OpenFlags,
-        flags: u64,
-    ) -> Result<u64, Unanswered> {
-        let path = machine.lent_text(Self::pointer(path)?)?;
+    /// The path a call is lent.
+    fn path(machine: &Machine, at: ExternArg) -> Result<PathBuf, Unanswered> {
+        let path = machine.lent_text(Self::pointer(at)?)?;
         let path = str::from_utf8(path).map_err(|_| Errno::Invalid)?;
-        Ok(self.open(path, &bits.read(flags)?)?)
+        Ok(PathBuf::from(path))
     }
 
-    fn open(&mut self, path: &str, options: &OpenOptions) -> Result<u64, Errno> {
+    fn open(&mut self, path: &Path, options: &OpenOptions) -> Result<u64, Errno> {
+        let file = options.open(path);
+        self.keep(Opened::File(Self::at_path(path, file)?))
+    }
+
+    /// Opens a path to ask of what is there.
+    fn open_path(&mut self, path: PathBuf) -> Result<u64, Errno> {
+        Self::at_path(&path, path.metadata())?;
+        self.keep(Opened::Path(path))
+    }
+
+    fn open_folder(&mut self, path: &Path) -> Result<u64, Errno> {
+        let names = Self::at_path(path, FolderNames::read(path))?;
+        self.keep(Opened::Folder(names))
+    }
+
+    /// The number of what was opened.
+    fn keep(&mut self, opened: Opened) -> Result<u64, Errno> {
         let slot = self.files.iter().position(Option::is_none);
         let slot = slot.unwrap_or(self.files.len());
         if slot == Self::FILES_MAX {
             return Err(Errno::TooManyFiles);
         }
-        let file = options
-            .open(path)
-            .map_err(|error| match Errno::from(error) {
-                // A path below a file is no folder's to every target, and is not found to
-                // Windows.
-                Errno::NotFound if Self::is_below_file(Path::new(path)) => Errno::NotAFolder,
-                // Windows has one error for a folder opened as a file and for what it forbids.
-                Errno::NoAccess if Path::new(path).is_dir() => Errno::IsAFolder,
-                errno => errno,
-            })?;
         if slot == self.files.len() {
             self.files.push(None);
         }
-        self.files[slot] = Some(file);
+        self.files[slot] = Some(opened);
         Ok(Self::FILES_START + u64::try_from(slot).expect("a `usize` is 64 bits at most"))
+    }
+
+    /// What this machine gave of `path`, or the error the program's system has for it.
+    fn at_path<T>(path: &Path, given: io::Result<T>) -> Result<T, Errno> {
+        given.map_err(|error| match Errno::from(error) {
+            // A path below a file is no folder's to every target, and is not found to
+            // Windows.
+            Errno::NotFound if Self::is_below_file(path) => Errno::NotAFolder,
+            // Windows and macOS have one error for a folder taken for a file and for what they
+            // forbid.
+            Errno::NoAccess | Errno::NotPermitted if path.is_dir() => Errno::IsAFolder,
+            errno => errno,
+        })
+    }
+
+    fn make_folder(path: &Path) -> Result<u64, Errno> {
+        Self::at_path(path, fs::create_dir(path)).map(|()| 0)
+    }
+
+    fn remove(path: &Path) -> Result<u64, Errno> {
+        Self::at_path(path, fs::remove_file(path)).map(|()| 0)
+    }
+
+    /// The bytes of the path from the root of what is at `path`.
+    fn real_path(path: &Path) -> Result<Vec<u8>, Errno> {
+        let real = Self::at_path(path, fs::canonicalize(path))?;
+        let real = real.into_os_string().into_encoded_bytes();
+        // Windows writes a drive's path this way, which no other system does.
+        Ok(match real.strip_prefix(br"\\?\") {
+            Some(rest) => rest.to_vec(),
+            None => real,
+        })
     }
 
     fn is_below_file(path: &Path) -> bool {
@@ -220,9 +285,32 @@ impl<'w, W: Write> System<'w, W> {
         usize::try_from(slot).map_err(|_| Errno::BadFile)
     }
 
+    fn opened(&mut self, number: u64) -> Result<&mut Opened, Errno> {
+        let opened = self.files.get_mut(Self::slot(number)?);
+        opened.and_then(Option::as_mut).ok_or(Errno::BadFile)
+    }
+
     fn file(&mut self, number: u64) -> Result<&mut File, Errno> {
-        let file = self.files.get_mut(Self::slot(number)?);
-        file.and_then(Option::as_mut).ok_or(Errno::BadFile)
+        match self.opened(number)? {
+            Opened::File(file) => Ok(file),
+            Opened::Path(_) => Err(Errno::BadFile),
+            Opened::Folder(_) => Err(Errno::IsAFolder),
+        }
+    }
+
+    fn folder(&mut self, number: u64) -> Result<&mut FolderNames, Errno> {
+        match self.opened(number)? {
+            Opened::Folder(names) => Ok(names),
+            Opened::File(_) | Opened::Path(_) => Err(Errno::NotAFolder),
+        }
+    }
+
+    /// Where a number was opened to ask of it.
+    fn asked_path(&mut self, number: u64) -> Result<&Path, Errno> {
+        match self.opened(number)? {
+            Opened::Path(path) => Ok(path),
+            Opened::File(_) | Opened::Folder(_) => Err(Errno::BadFile),
+        }
     }
 
     fn close(&mut self, file: u64) -> Result<u64, Unanswered> {

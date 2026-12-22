@@ -2,6 +2,7 @@
 
 use fs.OpenMode
 use io_error.IoError
+use platform.buffer.new_buffer
 use platform.c
 use platform.posix
 use ptr.from_address
@@ -14,6 +15,8 @@ comptime O_TRUNC = 0x400_i32
 comptime O_CLOEXEC = 0x1000000_i32
 /// Whom a new file is read and written by: everyone, less what the user's mask takes away.
 comptime MODE = 0o666_i32
+/// The same, who may run it too.
+comptime MODE_RUN = 0o777_i32
 comptime CLOCK_UPTIME_RAW = 8_i32
 comptime SC_NPROCESSORS_ONLN = 58_i32
 
@@ -40,14 +43,84 @@ pub unsafe fn unmap(pointer: *mut u8, size: usize) {
 }
 
 pub fn open(path: &Str, mode: OpenMode) -> Result[i32, IoError] {
-    let path = posix.ended(path)
-    let flags = match mode {
-        OpenMode.Read => O_CLOEXEC,
-        OpenMode.Write => O_CLOEXEC | O_WRONLY | O_CREAT | O_TRUNC,
-        OpenMode.Append => O_CLOEXEC | O_WRONLY | O_CREAT | O_APPEND,
+    match mode {
+        OpenMode.Read => open_by(path, 0, MODE),
+        OpenMode.Write => open_by(path, O_WRONLY | O_CREAT | O_TRUNC, MODE),
+        OpenMode.Append => open_by(path, O_WRONLY | O_CREAT | O_APPEND, MODE),
+        OpenMode.WriteProgram => open_by(path, O_WRONLY | O_CREAT | O_TRUNC, MODE_RUN),
     }
-    let file = unsafe { c.open(path.as_slice().as_ptr(), flags, MODE) }
+}
+
+fn open_by(path: &Str, flags: i32, mode: i32) -> Result[i32, IoError] {
+    let path = posix.ended(path)
+    let file = unsafe { c.open(path.as_slice().as_ptr(), flags | O_CLOEXEC, mode) }
     if file < 0 { Err(error()) } else { Ok(file) }
+}
+
+pub fn is_folder(path: &Str) -> Result[bool, IoError] {
+    let path = posix.ended(path)
+    // A `struct stat`, 144 bytes, with the file's kind in the high bits of the two from the fifth on.
+    mut buffer = new_buffer()
+    done(unsafe { c.stat(path.as_slice().as_ptr(), buffer.as_mut_slice().as_mut_ptr()) })?
+    Ok(buffer.as_slice()[5] & 0xf0 == 0x40)
+}
+
+pub fn list(path: &Str, give: &mut fn(&[u8])) -> Result[(), IoError] {
+    let path = posix.ended(path)
+    let folder = unsafe { c.opendir(path.as_slice().as_ptr()) }
+    if folder == 0 {
+        return Err(error())
+    }
+    defer close_folder(folder)
+    mut buffer = new_buffer()
+    loop {
+        // A `struct dirent`, 1048 bytes: 21 of numbers, and the name.
+        mut found = 0_usize
+        let code = unsafe { c.readdir_r(folder, buffer.as_mut_slice().as_mut_ptr(), &mut found) }
+        if code != 0 {
+            return Err(posix.error(code))
+        }
+        if found == 0 {
+            break
+        }
+        give(posix.text_in(&buffer, 21))
+    }
+    Ok(())
+}
+
+fn close_folder(folder: usize) {
+    unsafe { c.closedir(folder) }.drop()
+}
+
+pub fn make_folder(path: &Str) -> Result[(), IoError] {
+    let path = posix.ended(path)
+    done(unsafe { c.mkdir(path.as_slice().as_ptr(), u16.from(MODE_RUN)) })
+}
+
+pub fn remove(path: &Str) -> Result[(), IoError] {
+    let ended = posix.ended(path)
+    let removed = done(unsafe { c.unlink(ended.as_slice().as_ptr()) })
+    // One error is of a folder too, which Linux tells apart.
+    if removed == Err(IoError.NoPermission) && is_folder(path)? {
+        return Err(IoError.IsAFolder)
+    }
+    removed.move()
+}
+
+pub fn real_path(path: &Str, give: &mut fn(&[u8])) -> Result[(), IoError] {
+    let path = posix.ended(path)
+    // At most 1024 bytes, the zero at the end among them.
+    mut buffer = new_buffer()
+    if unsafe { c.realpath(path.as_slice().as_ptr(), buffer.as_mut_slice().as_mut_ptr()) } == 0 {
+        return Err(error())
+    }
+    give(posix.text_in(&buffer, 0))
+    Ok(())
+}
+
+/// What a call gave that gives 0 where it is done.
+fn done(given: i32) -> Result[(), IoError] {
+    if given == 0 { Ok(()) } else { Err(error()) }
 }
 
 pub fn read(file: i32, into: &mut [u8]) -> Result[usize, IoError] {
