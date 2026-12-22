@@ -27,5 +27,12 @@ and `hype fmt` do. What a program may write is
 - **`run`, `test`, `interpret` and `fmt --stdin` are the reference's alone**: the first two wait for a child process,
   which `DESIGN.md` gives to `async`, the third tests a backend, and the language states no way to read the standard
   input. Until it has them all, `hype` is the compiler in Rust.
+- **Machine code is written by several threads, here alone**: a function's is made from the checked program, and
+  names what it reaches by what that is, not by its number in the executable. The functions join the object in the
+  order they were first named, so the bytes are the reference's. Refused: threads in the check, where each body adds
+  types and instances the next one reads. The gain and the cost of each stage are
+  [measured](../.notes/research/2026-12-22-compiler-in-hype-measured.md).
+- **The reference builds it, always**, so no binary is kept in the repository, where Zig keeps one. It may use any
+  feature the reference has.
 - **What the language refuses is written another way here**, and what it lacks goes to the user: no rule is
   added for the compiler's own sake.

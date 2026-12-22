@@ -24,6 +24,7 @@ use std.panic.assert_eq
 use std.panic.panic
 use std.path
 use std.string.String
+use std.threads.Threads
 use target.Os
 use target.Target
 
@@ -57,7 +58,7 @@ pub fn write(
     entry: Id[Instance],
     output: &Str,
     debug_info: DebugInfo,
-) -> Result[(), String] uses impl Fs {
+) -> Result[(), String] uses impl Fs, impl Threads {
     match written(heap, program, entry, output, debug_info) {
         Ok(_) => Ok(()),
         Err(BuildError.Codegen(cause)) => Err(described(heap, program, cause)),
@@ -72,7 +73,7 @@ fn written(
     entry: Id[Instance],
     output: &Str,
     debug_info: DebugInfo,
-) -> Result[(), BuildError] uses impl Fs {
+) -> Result[(), BuildError] uses impl Fs, impl Threads {
     let name = path.name(output).unwrap_or("")
     let pdb_name = String.from(heap, "${name.strip_suffix(EXE).unwrap_or(name)}.pdb")
     let linked = match codegen.compile(heap, program, entry) {

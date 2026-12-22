@@ -1,0 +1,225 @@
+use codegen.code.Link
+use codegen.emitter.Buffers
+use codegen.emitter.Emitter
+use codegen.error.CodegenError
+use codegen.frame.Frame
+use codegen.macro_assembler.MacroAssembler
+use codegen.macro_assembler.Parts
+use codegen.macro_assembler.Status
+use codegen.names.Item
+use codegen.names.Name
+use codegen.names.Names
+use codegen.system.System
+use id.Id
+use program.Program
+use program.instance.Instance
+use program.layouts.repr
+use program.names.instance_path
+use source_file.SourceFile
+use std.alloc.Heap
+use std.marker.Copy
+use std.panic.assert
+use std.panic.panic
+use std.string.String
+use std.sync.Atomic
+use std.vec.Vec
+use value.scalar.Repr
+use value.scalar.Scalar
+
+/// What one thread writes functions with, and the functions it wrote, one after another.
+pub struct Writer[M] {
+    asm: M,
+    frame: Frame,
+    buffers: Buffers,
+    pub names: Names,
+    pub functions: Vec[Written],
+    pub code: Vec[u8],
+    pub links: Vec[Link],
+    pub lines: Vec[CodeLine],
+    /// The name each function has in the executable's symbols.
+    pub symbols: String,
+}
+
+/// Where the instructions from `at` on, in bytes from the function's start, were written in its
+/// file, both counted from one.
+@derive(Copy)
+pub struct CodeLine { pub at: usize, pub line: usize, pub col: usize }
+
+/// A function that is written: where in the writer's lists each part of it ends, and the next
+/// one's starts.
+@derive(Copy)
+pub struct Written {
+    /// Which of the functions of the round it is.
+    pub nth: usize,
+    pub ends: Ends,
+    /// The file it is written in, where it is one of the program's.
+    pub file: Option[Id[SourceFile]],
+    /// Why there is no code.
+    pub error: Option[CodegenError],
+}
+
+@derive(Copy)
+pub struct Ends {
+    pub names: usize,
+    pub code: usize,
+    pub links: usize,
+    pub lines: usize,
+    pub symbols: usize,
+}
+
+/// What every function of a program is written for.
+@derive(Copy)
+pub struct Job {
+    pub program: &Program,
+    /// The program's `main`.
+    pub entry: Id[Instance],
+    /// What the program runs on, which the code that starts and ends it asks.
+    pub system: System,
+    pub parts: &Parts,
+}
+
+impl[M: MacroAssembler] Writer[M] {
+    pub fn new(heap: Heap) -> Self {
+        Writer(
+            asm: M.new(heap),
+            frame: Frame.new(heap),
+            buffers: Buffers.new(heap),
+            names: Names.new(heap),
+            functions: Vec.new(heap),
+            code: Vec.new(heap),
+            links: Vec.new(heap),
+            lines: Vec.new(heap),
+            symbols: String.new(heap),
+        )
+    }
+
+    /// Forgets the functions it wrote.
+    pub fn clear(self: &mut Self) {
+        self.names.clear()
+        self.functions.clear()
+        self.code.clear()
+        self.links.clear()
+        self.lines.clear()
+        self.symbols.clear()
+    }
+
+    /// Writes functions of `items` until none is left that no other writer took: `next` counts
+    /// those taken.
+    pub fn write_all(self: &mut Self, job: Job, items: &[Item], next: &Atomic[usize]) {
+        loop {
+            let nth = next.add(1)
+            if nth >= items.len() {
+                break
+            }
+            let error = match self.write(job, items[nth]) {
+                Ok(_) => None,
+                Err(error) => Some(error),
+            }
+            let code = self.asm.code()
+            self.code.push_all(code.bytes.as_slice())
+            self.links.push_all(code.links.as_slice())
+            let file = match items[nth] {
+                Item.Instance(value) => {
+                    let program = job.program
+                    let file = program.def_location(program.instances[value].def).file
+                    for row in &code.rows.list {
+                        let place = program.files[file].line_col(row.source)
+                        self.lines.push(
+                            CodeLine(at: row.at, line: place.line + 1, col: place.col + 1),
+                        )
+                    }
+                    Some(file)
+                },
+                _ => {
+                    assert(code.rows.list.is_empty())
+                    None
+                },
+            }
+            push_symbol(&mut self.symbols, job.program, items[nth])
+            let ends = Ends(
+                names: self.names.list.len(),
+                code: self.code.len(),
+                links: self.links.len(),
+                lines: self.lines.len(),
+                symbols: self.symbols.len(),
+            )
+            self.functions.push(Written(nth: nth, ends: ends, file: file, error: error))
+        }
+    }
+
+    /// Writes the code of a function into the assembler, in place of what it held.
+    fn write(self: &mut Self, job: Job, item: Item) -> Result[(), CodegenError] {
+        let program = job.program
+        let system = job.system
+        self.asm.clear()
+        match item {
+            Item.Start => {
+                let main = self.names.function(Item.Instance(value: job.entry))
+                let words = self.names.name(Name.StartData)
+                let ret = program.signature_types(job.entry).ret
+                let status = if repr(program, ret) == Repr.Scalar(value: Scalar.Unit) {
+                    Status.Zero
+                } else {
+                    Status.Returned
+                }
+                self.asm.write_start(&mut self.names, system, words, main, status)
+            },
+            Item.Panic => {
+                let lock = match program.panic_lock() {
+                    Some(lock) => Some(self.names.function(Item.Instance(value: lock))),
+                    None => None,
+                }
+                self.asm.write_panic(&mut self.names, system, lock)
+            },
+            Item.ThreadEntry(runtime) => {
+                let run = self.names.function(Item.Instance(value: runtime))
+                self.asm.write_thread_entry(&mut self.names, system, run)
+            },
+            Item.Heap(runtime) => {
+                let state = self.names.name(Name.HeapState(runtime: runtime))
+                let target = self.names.function(Item.Instance(value: runtime))
+                let arg_count = program.signature_types(runtime).params.len() - 1
+                self.asm.write_heap(state, target, arg_count)
+            },
+            Item.Instance(value: instance) => {
+                let mir = program.mir(instance)
+                if !self.frame.lay_out(program, mir, &mut self.buffers.arguments, job.parts) {
+                    fail CodegenError.FrameTooLarge(instance: instance)
+                }
+                mut emitter = Emitter(
+                    program: program,
+                    instance: instance,
+                    mir: mir,
+                    frame: &self.frame,
+                    parts: job.parts,
+                    asm: &mut self.asm,
+                    names: &mut self.names,
+                    buffers: &mut self.buffers,
+                    system: system,
+                )
+                emitter.emit()?
+            },
+        }
+        if !self.asm.finish() {
+            match item {
+                Item.Instance(value) => fail CodegenError.FunctionTooLarge(instance: value),
+                _ => { panic("the runtime is a few instructions") },
+            }
+        }
+        Ok(())
+    }
+}
+
+/// Appends the name a function has in the executable's symbols.
+fn push_symbol(out: &mut String, program: &Program, item: Item) {
+    match item {
+        Item.Start => out.append("_start"),
+        Item.Panic => out.append("panic"),
+        Item.ThreadEntry(runtime: _) => out.append("thread"),
+        Item.Heap(runtime) => {
+            out.append("heap.")
+            out.append(instance_path(program, runtime))
+        },
+        Item.Instance(value) => out.append(instance_path(program, value)),
+    }
+}

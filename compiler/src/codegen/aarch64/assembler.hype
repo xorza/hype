@@ -53,16 +53,15 @@ use codegen.macro_assembler.MacroAssembler
 use codegen.macro_assembler.Mem
 use codegen.macro_assembler.Parts
 use codegen.macro_assembler.Status
+use codegen.names.Name
+use codegen.names.Names
 use codegen.reg.FpReg
 use codegen.reg.Reg
-use codegen.symbols.Symbols
 use codegen.system.System
 use codegen.width.Width
 use id.Id
 use link.file.put_u32_at
-use link.object.Import
 use link.relocation.RelocationKind
-use link.relocation.SymbolRef
 use mir.Step
 use number_type.FloatType
 use number_type.IntType
@@ -266,7 +265,7 @@ impl MacroAssembler for A64Assembler {
     }
 
     /// `adrp` and `add`.
-    fn address_of(self: &mut Self, rd: Reg, target: SymbolRef) {
+    fn address_of(self: &mut Self, rd: Reg, target: Id[Name]) {
         self.push_linked(Inst.Adrp(rd: rd), RelocationKind.AdrPage21, target)
         let add = Inst.Imm(op: ImmOp.Add, rd: rd, rn: rd, imm: 0)
         self.push_linked(add, RelocationKind.AddLo12, target)
@@ -494,13 +493,13 @@ impl MacroAssembler for A64Assembler {
         self.float_to_argument(0, ty)
     }
 
-    fn call(self: &mut Self, target: SymbolRef) {
+    fn call(self: &mut Self, target: Id[Name]) {
         self.push_linked(Inst.Bl(offset: 0), RelocationKind.Call26, target)
     }
 
     /// `x16` is lost, as to a linker's own code for such a call.
-    fn call_import(self: &mut Self, import: Id[Import]) {
-        self.address_of(X16, SymbolRef.Import(id: import))
+    fn call_import(self: &mut Self, import: Id[Name]) {
+        self.address_of(X16, import)
         self.load(Width.X, Extension.Zero, X16, Mem(base: X16, offset: 0))
         self.push(Inst.Blr(rn: X16))
     }
@@ -517,7 +516,7 @@ impl MacroAssembler for A64Assembler {
 
     /// The new thread shares every register with the one that started it but the stack pointer, which
     /// is at a multiple of 16, as at any time.
-    fn run_thread(self: &mut Self, run: SymbolRef) {
+    fn run_thread(self: &mut Self, run: Id[Name]) {
         let started = self.code.label()
         self.push(cmp_imm(X0, 0))
         self.branch_if(Cond.Ne, started)
@@ -554,17 +553,17 @@ impl MacroAssembler for A64Assembler {
 
     fn write_start(
         self: &mut Self,
-        symbols: &mut Symbols,
+        names: &mut Names,
         system: System,
-        words: SymbolRef,
-        main: SymbolRef,
+        words: Id[Name],
+        main: Id[Name],
         status: Status,
     ) {
-        mut runtime = Runtime(asm: self, symbols: symbols, system: system)
+        mut runtime = Runtime(asm: self, names: names, system: system)
         runtime.start(words, main, status)
     }
 
-    fn write_heap(self: &mut Self, state: SymbolRef, runtime: SymbolRef, arg_count: usize) {
+    fn write_heap(self: &mut Self, state: Id[Name], runtime: Id[Name], arg_count: usize) {
         for nth in 0..arg_count {
             let from = u8.from(arg_count - 1 - nth)
             self.push(mov(Reg(number: from + 1), Reg(number: from)))
@@ -573,18 +572,13 @@ impl MacroAssembler for A64Assembler {
         self.push_linked(Inst.B(offset: 0), RelocationKind.Call26, runtime)
     }
 
-    fn write_panic(
-        self: &mut Self,
-        symbols: &mut Symbols,
-        system: System,
-        lock: Option[SymbolRef],
-    ) {
-        mut runtime = Runtime(asm: self, symbols: symbols, system: system)
+    fn write_panic(self: &mut Self, names: &mut Names, system: System, lock: Option[Id[Name]]) {
+        mut runtime = Runtime(asm: self, names: names, system: system)
         runtime.panic(lock)
     }
 
-    fn write_thread_entry(self: &mut Self, symbols: &mut Symbols, system: System, run: SymbolRef) {
-        mut runtime = Runtime(asm: self, symbols: symbols, system: system)
+    fn write_thread_entry(self: &mut Self, names: &mut Names, system: System, run: Id[Name]) {
+        mut runtime = Runtime(asm: self, names: names, system: system)
         runtime.thread_entry(run)
     }
 }
@@ -598,7 +592,7 @@ impl A64Assembler {
     }
 
     /// Writes an instruction that holds an address of the program.
-    fn push_linked(self: &mut Self, inst: Inst, kind: RelocationKind, target: SymbolRef) {
+    fn push_linked(self: &mut Self, inst: Inst, kind: RelocationKind, target: Id[Name]) {
         self.code.link(self.code.here(), kind, target)
         self.push(inst)
     }

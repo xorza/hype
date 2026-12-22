@@ -12,20 +12,19 @@ use codegen.frame.RECORD_SIZE
 use codegen.macro_assembler.MacroAssembler
 use codegen.macro_assembler.Mem
 use codegen.macro_assembler.Parts
+use codegen.names.Item
+use codegen.names.Name
+use codegen.names.NamedCallee
+use codegen.names.Names
+use codegen.names.SLOT_SIZE
+use codegen.names.TABLE_ALIGN
+use codegen.names.TABLE_SIZE
+use codegen.names.TABLE_SLOTS
+use codegen.names.runtime
 use codegen.reg.Reg
-use codegen.symbols.Item
-use codegen.symbols.SLOT_SIZE
-use codegen.symbols.Symbols
-use codegen.symbols.TABLE_ALIGN
-use codegen.symbols.TABLE_SIZE
-use codegen.symbols.TABLE_SLOTS
-use codegen.symbols.runtime
 use codegen.system.System
 use codegen.width.Width
 use id.Id
-use link.object.Function
-use link.object.Import
-use link.relocation.SymbolRef
 use mir.Block
 use mir.Callee
 use mir.Local
@@ -85,7 +84,7 @@ pub struct Emitter[M] {
     pub frame: &Frame,
     pub parts: &Parts,
     pub asm: &mut M,
-    pub symbols: &mut Symbols,
+    pub names: &mut Names,
     pub buffers: &mut Buffers,
     /// What the program runs on, which decides what an external function is.
     pub system: System,
@@ -105,9 +104,7 @@ pub struct Buffers {
 /// What a call jumps to.
 @derive(Copy)
 enum Callable {
-    Function { id: Id[Function] },
-    /// A function of the system's library.
-    Import { id: Id[Import] },
+    Named { callee: NamedCallee },
     /// The function in this slot of the table that the second word of the first argument, a
     /// reference to a `dyn`, is the address of.
     Slot { slot: usize },
@@ -203,11 +200,11 @@ impl[M: MacroAssembler] Emitter[M] {
             self.asm.code_mut().bind(check.label)
             let at = program.location(def, check.node)
             self.asm.code_mut().row(at.span.start)
-            let line = self.symbols.line(program, check.kind, at)
-            self.asm.address_of(self.parts.hype.integers[0], SymbolRef.Datum(id: line.datum))
+            let line = self.names.line(program, check.kind, at)
+            self.asm.address_of(self.parts.hype.integers[0], line.name)
             self.asm.mov_imm(self.parts.hype.integers[1], line.len)
-            let panic = self.symbols.function(Item.Panic)
-            self.asm.call(SymbolRef.Function(id: panic))
+            let panic = self.names.function(Item.Panic)
+            self.asm.call(panic)
         }
         Ok(())
     }
@@ -428,8 +425,8 @@ impl[M: MacroAssembler] Emitter[M] {
                     Value.Text(value) => value,
                     _ => { panic("a pair that is a constant is a string literal's `&Str`") },
                 }
-                let text = self.symbols.text(self.program, text)
-                self.asm.address_of(first_reg, SymbolRef.Datum(id: text.datum))
+                let text = self.names.text(self.program, text)
+                self.asm.address_of(first_reg, text.name)
                 self.asm.mov_imm(second_reg, text.len)
                 InRegs(
                     first: Scalar.Pointer,
@@ -479,8 +476,8 @@ impl[M: MacroAssembler] Emitter[M] {
         match operand {
             Operand.Const(value: _) => { panic("a struct is no constant") },
             Operand.Global(global) => {
-                let datum = self.symbols.global(self.program, global)
-                self.asm.address_of(from, SymbolRef.Datum(id: datum))
+                let datum = self.names.name(Name.Global(id: global))
+                self.asm.address_of(from, datum)
             },
             Operand.Copy(value: place) | Operand.Move(value: place) => {
                 let mem = self.place(place, from).mem
@@ -593,19 +590,19 @@ impl[M: MacroAssembler] Emitter[M] {
             },
             Rvalue.Erase(operand, ty) => {
                 let pointee = self.pointee_of(operand)
-                let table = self.symbols.table(program, vtable(program, pointee, ty))
+                let table = self.names.name(Name.Table(id: vtable(program, pointee, ty)))
                 self.operand(operand, lhs).drop()
-                self.asm.address_of(rhs, SymbolRef.Datum(id: table))
+                self.asm.address_of(rhs, table)
                 self.store_fat(place)
                 return
             },
             // Where the closure is, and its table.
             Rvalue.Own(place: closure, ty) => {
                 let closure_ty = mir.place_ty(program, closure)
-                let table = self.symbols.table(program, vtable(program, closure_ty, ty))
+                let table = self.names.name(Name.Table(id: vtable(program, closure_ty, ty)))
                 let mem = self.place(closure, self.parts.from).mem
                 self.asm.address(lhs, mem)
-                self.asm.address_of(rhs, SymbolRef.Datum(id: table))
+                self.asm.address_of(rhs, table)
                 self.store_fat(place)
                 return
             },
@@ -903,8 +900,8 @@ impl[M: MacroAssembler] Emitter[M] {
 
     /// `start_data`: where the words are that the program's start wrote.
     fn start_data(self: &mut Self, dest: Place) {
-        let words = self.symbols.start_data()
-        self.asm.address_of(self.parts.result, SymbolRef.Datum(id: words))
+        let words = self.names.name(Name.StartData)
+        self.asm.address_of(self.parts.result, words)
         let to = self.place(dest, self.parts.to).mem
         self.store_scalar(Scalar.Pointer, self.parts.result, to)
     }
@@ -914,8 +911,8 @@ impl[M: MacroAssembler] Emitter[M] {
         if self.system == System.Linux {
             fail CodegenError.NoThreadEntry(caller: self.instance)
         }
-        let entry = self.symbols.function(Item.ThreadEntry(runtime: run))
-        self.asm.address_of(self.parts.lhs, SymbolRef.Function(id: entry))
+        let entry = self.names.function(Item.ThreadEntry(runtime: run))
+        self.asm.address_of(self.parts.lhs, entry)
         let to = self.place(dest, self.parts.to).mem
         self.store_scalar(USIZE, self.parts.lhs, to)
         Ok(())
@@ -939,8 +936,8 @@ impl[M: MacroAssembler] Emitter[M] {
         self.operand(args[0], self.parts.syscall_number).drop()
         self.asm.syscall()
         if let run = run {
-            let run = self.symbols.function(Item.Instance(value: run))
-            self.asm.run_thread(SymbolRef.Function(id: run))
+            let run = self.names.function(Item.Instance(value: run))
+            self.asm.run_thread(run)
         }
         let to = self.place(dest, self.parts.to).mem
         self.store_scalar(Scalar.Int(ty: IntType.Isize), self.parts.result, to)
@@ -961,16 +958,13 @@ impl[M: MacroAssembler] Emitter[M] {
         let (target, types) = match callee {
             Callee.Instance(value: callee) => {
                 is_extern = program.is_extern(callee)
-                let target = match self.symbols.callee(program, callee, self.system)? {
-                    SymbolRef.Function(id) => Callable.Function(id: id),
-                    SymbolRef.Import(id) => {
-                        convention = parts.external.as_ref() else {
-                            panic("an import is of a library that is linked")
-                        }
-                        Callable.Import(id: id)
-                    },
-                    SymbolRef.Datum(id: _) => { panic("a call reaches a function") },
+                let named = self.names.callee(program, callee, self.system)?
+                if named.is_import {
+                    convention = parts.external.as_ref() else {
+                        panic("an import is of a library that is linked")
+                    }
                 }
+                let target = Callable.Named(callee: named)
                 (target: target, types: program.signature_types(callee))
             },
             Callee.Virtual(params, ret, slot) => (
@@ -1001,8 +995,11 @@ impl[M: MacroAssembler] Emitter[M] {
             self.asm.address(self.parts.result_address, to)
         }
         match target {
-            Callable.Function(id) => self.asm.call(SymbolRef.Function(id: id)),
-            Callable.Import(id) => self.asm.call_import(id),
+            Callable.Named(callee) => if callee.is_import {
+                self.asm.call_import(callee.name)
+            } else {
+                self.asm.call(callee.name)
+            },
             // The table's address, the second word of the first argument, then the distance
             // in its slot to the function, added to it.
             Callable.Slot(slot) => {

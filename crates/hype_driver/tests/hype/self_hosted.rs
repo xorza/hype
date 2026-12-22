@@ -5,7 +5,7 @@
 use std::env::consts::{ARCH, OS};
 use std::fmt::Write as _;
 use std::fs;
-use std::path::{Path, PathBuf};
+use std::path::{MAIN_SEPARATOR_STR, Path, PathBuf};
 use std::process::Command;
 use std::slice;
 use std::sync::LazyLock;
@@ -424,7 +424,9 @@ fn a_package_is_formatted_as_the_one_in_rust_formats_it() {
             (runs, texts)
         });
         let mut wrong = String::new();
-        for (run, wanted) in given.0.into_iter().zip(expected.0) {
+        for (run, mut wanted) in given.0.into_iter().zip(expected.0) {
+            // Rust's paths are joined as the system's are, and Hype's by a `/` on each.
+            wanted.stdout = wanted.stdout.replace(MAIN_SEPARATOR_STR, "/");
             // The files of the suites that do not parse are in each.
             assert_eq!(wanted.status, Some(1), "{}", wanted.stderr);
             assert!(!wanted.stdout.is_empty());

@@ -24,6 +24,7 @@ use std.out.Out
 use std.panic.panic
 use std.path
 use std.string.String
+use std.threads.Threads
 use streams.print_all
 use streams.tell
 use syntax_errors.render_errors
@@ -34,7 +35,7 @@ use target.Target
 comptime FAILURE: u8 = 1
 comptime NO_COMMAND: u8 = 2
 
-fn main(heap: Heap) -> u8 uses impl Env, impl Fs, impl Out {
+fn main(heap: Heap) -> u8 uses impl Env, impl Fs, impl Out, impl Threads {
     let args = match Env.args() {
         Ok(args) => args,
         Err(error) => {
@@ -122,7 +123,7 @@ fn build(
     target: Target,
     output: Option[&Str],
     debug_info: DebugInfo,
-) -> u8 uses impl Fs, impl Out {
+) -> u8 uses impl Fs, impl Out, impl Threads {
     let (session, root) = checked(heap, package, target, None) else { return FAILURE }
     let program = &session.program
     let entry = program.entry(root) else {

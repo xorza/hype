@@ -5,8 +5,9 @@
 use codegen.macro_assembler.MacroAssembler
 use codegen.macro_assembler.Mem
 use codegen.macro_assembler.Status
+use codegen.names.Name
+use codegen.names.Names
 use codegen.reg.Reg
-use codegen.symbols.Symbols
 use codegen.system.System
 use codegen.width.Width
 use codegen.x86_64.assembler.X64Assembler
@@ -22,12 +23,12 @@ use codegen.x86_64.reg.RDX
 use codegen.x86_64.reg.RSI
 use codegen.x86_64.runtime.linux
 use codegen.x86_64.runtime.windows
-use link.relocation.SymbolRef
+use id.Id
 use std.panic.assert
 use std.panic.panic
 
 /// One function of the runtime as it is written.
-pub struct Runtime { pub asm: &mut X64Assembler, pub symbols: &mut Symbols, pub system: System }
+pub struct Runtime { pub asm: &mut X64Assembler, pub names: &mut Names, pub system: System }
 
 comptime STDERR: u64 = 2
 
@@ -52,7 +53,7 @@ impl Runtime {
     /// The system starts the program here, with the stack it made. It runs `main` and ends the
     /// program with the status `main` gives. Where the system leaves the arguments and the
     /// environment on the stack, it keeps where they are in `words`, `start_data`'s.
-    pub fn start(self: &mut Self, words: SymbolRef, main: SymbolRef, status: Status) {
+    pub fn start(self: &mut Self, words: Id[Name], main: Id[Name], status: Status) {
         match self.system {
             System.Linux => {
                 linux.started(self.asm)
@@ -73,7 +74,7 @@ impl Runtime {
 
     /// Prints the `rsi` bytes at `rdi` to the standard error and ends the program, once `lock`
     /// returns.
-    pub fn panic(self: &mut Self, lock: Option[SymbolRef]) {
+    pub fn panic(self: &mut Self, lock: Option[Id[Name]]) {
         let frame_size = self.frame_size()
         self.asm.enter(frame_size)
         if let lock = lock {
@@ -90,13 +91,13 @@ impl Runtime {
 
     /// Where Windows starts a thread, with a word: runs `run`, given the word, and ends the thread,
     /// so the registers Windows would have back are never missed.
-    pub fn thread_entry(self: &mut Self, run: SymbolRef) {
+    pub fn thread_entry(self: &mut Self, run: Id[Name]) {
         // Linux starts a thread itself.
         assert(self.system == System.Windows)
         self.asm.enter(windows.FRAME_SIZE)
         self.asm.mov(RDI, RCX)
         self.asm.call(run)
-        windows.exit_thread(self.asm, self.symbols)
+        windows.exit_thread(self.asm, self.names)
     }
 
     /// Writes the `rsi` bytes at `rdi` to the standard error, in as many writes as the system
@@ -111,7 +112,7 @@ impl Runtime {
         match self.system {
             System.Linux => linux.write(self.asm, STDERR, BYTES, LEN),
             System.Macos => { panic("no code is written for macOS on x86-64") },
-            System.Windows => windows.write_error(self.asm, self.symbols, BYTES, LEN),
+            System.Windows => windows.write_error(self.asm, self.names, BYTES, LEN),
         }
         // A failure is a number below zero, and no byte written would be asked for ever.
         self.asm.arith_imm(BinaryOp.Cmp, RAX, 0)
@@ -127,7 +128,7 @@ impl Runtime {
         match self.system {
             System.Linux => linux.exit(self.asm),
             System.Macos => { panic("no code is written for macOS on x86-64") },
-            System.Windows => windows.exit(self.asm, self.symbols),
+            System.Windows => windows.exit(self.asm, self.names),
         }
     }
 }

@@ -1,0 +1,3 @@
+--- stderr
+error: `main.second` holds 16 MiB of locals or more
+--- status 1

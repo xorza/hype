@@ -5,8 +5,8 @@
 use codegen.extension.Extension
 use codegen.macro_assembler.MacroAssembler
 use codegen.macro_assembler.Mem
+use codegen.names.Names
 use codegen.reg.Reg
-use codegen.symbols.Symbols
 use codegen.width.Width
 use codegen.x86_64.assembler.X64Assembler
 use codegen.x86_64.reg.R8
@@ -29,9 +29,9 @@ comptime STDERR: u64 = 0xffff_fff4
 
 /// `rax` is how many of the `len` bytes at `bytes` the system wrote to the standard error: 0
 /// where it failed. A call keeps `bytes` and `len`, and `len` is below 4 GiB.
-pub fn write_error(asm: &mut X64Assembler, symbols: &mut Symbols, bytes: Reg, len: Reg) {
+pub fn write_error(asm: &mut X64Assembler, names: &mut Names, bytes: Reg, len: Reg) {
     asm.mov_imm(RCX, STDERR)
-    asm.call_import(symbols.import("GetStdHandle"))
+    asm.call_import(names.import("GetStdHandle"))
     asm.mov(RCX, RAX)
     asm.mov(RDX, bytes)
     asm.mov(R8, len)
@@ -40,18 +40,18 @@ pub fn write_error(asm: &mut X64Assembler, symbols: &mut Symbols, bytes: Reg, le
     asm.mov_imm(RAX, 0)
     asm.store(Width.X, RAX, OVERLAPPED)
     asm.store(Width.X, RAX, WRITTEN)
-    asm.call_import(symbols.import("WriteFile"))
+    asm.call_import(names.import("WriteFile"))
     asm.load(Width.W, Extension.Zero, RAX, WRITTEN)
 }
 
 /// The status is in `rax`, whose low half the system takes.
-pub fn exit(asm: &mut X64Assembler, symbols: &mut Symbols) {
+pub fn exit(asm: &mut X64Assembler, names: &mut Names) {
     asm.mov(RCX, RAX)
-    asm.call_import(symbols.import("ExitProcess"))
+    asm.call_import(names.import("ExitProcess"))
 }
 
 /// Ends this thread alone.
-pub fn exit_thread(asm: &mut X64Assembler, symbols: &mut Symbols) {
+pub fn exit_thread(asm: &mut X64Assembler, names: &mut Names) {
     asm.mov_imm(RCX, 0)
-    asm.call_import(symbols.import("ExitThread"))
+    asm.call_import(names.import("ExitThread"))
 }

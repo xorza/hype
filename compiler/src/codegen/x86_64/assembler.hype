@@ -13,9 +13,10 @@ use codegen.macro_assembler.MacroAssembler
 use codegen.macro_assembler.Mem
 use codegen.macro_assembler.Parts
 use codegen.macro_assembler.Status
+use codegen.names.Name
+use codegen.names.Names
 use codegen.reg.FpReg
 use codegen.reg.Reg
-use codegen.symbols.Symbols
 use codegen.system.System
 use codegen.width.Width
 use codegen.x86_64.encoding.is_imm32
@@ -49,9 +50,7 @@ use codegen.x86_64.runtime.Runtime
 use codegen.x86_64.runtime.linux
 use id.Id
 use link.file.put_u32_at
-use link.object.Import
 use link.relocation.RelocationKind
-use link.relocation.SymbolRef
 use mir.Step
 use number_type.FloatType
 use number_type.IntType
@@ -266,7 +265,7 @@ impl MacroAssembler for X64Assembler {
         }
     }
 
-    fn address_of(self: &mut Self, rd: Reg, target: SymbolRef) {
+    fn address_of(self: &mut Self, rd: Reg, target: Id[Name]) {
         self.push_linked(Inst.LeaRip(rd: rd), target)
     }
 
@@ -506,12 +505,12 @@ impl MacroAssembler for X64Assembler {
         self.float_to_argument(0, ty)
     }
 
-    fn call(self: &mut Self, target: SymbolRef) {
+    fn call(self: &mut Self, target: Id[Name]) {
         self.push_linked(Inst.Call, target)
     }
 
-    fn call_import(self: &mut Self, import: Id[Import]) {
-        self.push_linked(Inst.CallRip, SymbolRef.Import(id: import))
+    fn call_import(self: &mut Self, import: Id[Name]) {
+        self.push_linked(Inst.CallRip, import)
     }
 
     fn call_slot(self: &mut Self, offset: u64) {
@@ -526,7 +525,7 @@ impl MacroAssembler for X64Assembler {
 
     /// The new thread shares every register with the one that started it but the stack pointer, which
     /// is at a multiple of 16, as before any call.
-    fn run_thread(self: &mut Self, run: SymbolRef) {
+    fn run_thread(self: &mut Self, run: Id[Name]) {
         let started = self.code.label()
         self.arith_imm(BinaryOp.Cmp, RAX, 0)
         self.branch_if(Cond.Ne, started)
@@ -555,19 +554,19 @@ impl MacroAssembler for X64Assembler {
 
     fn write_start(
         self: &mut Self,
-        symbols: &mut Symbols,
+        names: &mut Names,
         system: System,
-        words: SymbolRef,
-        main: SymbolRef,
+        words: Id[Name],
+        main: Id[Name],
         status: Status,
     ) {
-        mut runtime = Runtime(asm: self, symbols: symbols, system: system)
+        mut runtime = Runtime(asm: self, names: names, system: system)
         runtime.start(words, main, status)
     }
 
     /// A frame and a call, where a jump would do: each function of an executable for Windows
     /// starts with a frame's two instructions.
-    fn write_heap(self: &mut Self, state: SymbolRef, runtime: SymbolRef, arg_count: usize) {
+    fn write_heap(self: &mut Self, state: Id[Name], runtime: Id[Name], arg_count: usize) {
         self.enter(0)
         let integers = INTEGERS
         for nth in 0..arg_count {
@@ -579,18 +578,13 @@ impl MacroAssembler for X64Assembler {
         self.leave()
     }
 
-    fn write_panic(
-        self: &mut Self,
-        symbols: &mut Symbols,
-        system: System,
-        lock: Option[SymbolRef],
-    ) {
-        mut runtime = Runtime(asm: self, symbols: symbols, system: system)
+    fn write_panic(self: &mut Self, names: &mut Names, system: System, lock: Option[Id[Name]]) {
+        mut runtime = Runtime(asm: self, names: names, system: system)
         runtime.panic(lock)
     }
 
-    fn write_thread_entry(self: &mut Self, symbols: &mut Symbols, system: System, run: SymbolRef) {
-        mut runtime = Runtime(asm: self, symbols: symbols, system: system)
+    fn write_thread_entry(self: &mut Self, names: &mut Names, system: System, run: Id[Name]) {
+        mut runtime = Runtime(asm: self, names: names, system: system)
         runtime.thread_entry(run)
     }
 }
@@ -601,7 +595,7 @@ impl X64Assembler {
     }
 
     /// Writes an instruction that ends with the distance to something of the program.
-    fn push_linked(self: &mut Self, inst: Inst, target: SymbolRef) {
+    fn push_linked(self: &mut Self, inst: Inst, target: Id[Name]) {
         self.push(inst)
         self.code.link(self.code.here() - DISTANCE_LEN, RelocationKind.Rel32, target)
     }

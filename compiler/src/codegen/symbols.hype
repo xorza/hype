@@ -1,6 +1,12 @@
 use codegen.error.CodegenError
-use codegen.rows.CodeRow
+use codegen.names.Item
+use codegen.names.LineKey
+use codegen.names.Name
+use codegen.names.Names
+use codegen.names.SLOT_SIZE
+use codegen.names.TABLE_SLOTS
 use codegen.system.System
+use codegen.writer.CodeLine
 use id.Id
 use link.file.File
 use link.object.Datum
@@ -51,8 +57,8 @@ pub struct Symbols {
     queue: Vec[Item],
     /// How many of them the object holds: the first ones.
     written: usize,
-    lines: Map[LineKey, Text],
-    texts: Map[Id[Str], Text],
+    lines: Map[LineKey, Id[Datum]],
+    texts: Map[Id[Str], Id[Datum]],
     /// The bytes of each comptime value a body copies.
     globals: Map[Id[Global], Id[Datum]],
     /// The table of each type a body makes a `dyn` of.
@@ -66,64 +72,8 @@ pub struct Symbols {
     imports: Map[String, Id[Import]],
     /// The files the functions are written in.
     sources: Map[Id[SourceFile], Id[Source]],
-    /// A buffer for a line and for a name.
+    /// A buffer for the name of a source file.
     text: String,
-}
-
-/// A function of the executable.
-@derive(Copy)
-@derive(Eq)
-@derive(Hash)
-pub enum Item {
-    /// Where the program starts: it calls `main` and ends the program.
-    Start,
-    /// What a failed check calls.
-    Panic,
-    /// Where macOS and Windows start a thread: it calls the library's `runtime_thread`, this
-    /// instance.
-    ThreadEntry { runtime: Id[Instance] },
-    /// What `heap_alloc` or `heap_free` calls: the library's `runtime_alloc` or
-    /// `runtime_free`, this instance, given the runtime's block before the call's arguments.
-    Heap { runtime: Id[Instance] },
-    /// An instance of a function with a body.
-    Instance { value: Id[Instance] },
-}
-
-/// What tells the line of one panic from another's.
-@derive(Copy)
-@derive(Eq)
-@derive(Hash)
-struct LineKey { kind: PanicKind, file: Id[SourceFile], at: usize }
-
-/// Text as data of the executable: a line a panic prints, or a string literal's.
-@derive(Copy)
-pub struct Text {
-    pub datum: Id[Datum],
-    /// Its bytes.
-    pub len: u64,
-}
-
-/// The bytes of a slot of a table.
-pub comptime SLOT_SIZE: usize = 4
-
-/// Where a table holds the size of its type, and where the alignment, eight bytes each.
-pub comptime TABLE_SIZE: u64 = 0
-
-pub comptime TABLE_ALIGN: u64 = 8
-
-/// Where a table's slots begin.
-pub comptime TABLE_SLOTS: usize = 16
-
-/// The library's function that `intrinsic`, which `callee` is, runs.
-pub fn runtime(
-    program: &Program,
-    callee: Id[Instance],
-    intrinsic: Intrinsic,
-) -> Result[Id[Instance], CodegenError] {
-    match program.runtime_function(intrinsic) {
-        Some(runtime) => Ok(runtime),
-        None => Err(CodegenError.NoRuntime(callee: program.instances[callee].def)),
-    }
 }
 
 impl Symbols {
@@ -157,38 +107,9 @@ impl Symbols {
         id
     }
 
-    /// What a call of `callee` on `system` reaches: its own function, or for an external
-    /// function the one of the system's library, which a program for Linux links none of.
-    pub fn callee(
-        self: &mut Self,
-        program: &Program,
-        callee: Id[Instance],
-        system: System,
-    ) -> Result[SymbolRef, CodegenError] {
-        if let intrinsic = program.intrinsic_of(callee) {
-            let runtime = runtime(program, callee, intrinsic)?
-            // The heap's functions are given the runtime's block too.
-            let item = match intrinsic {
-                Intrinsic.HeapAlloc | Intrinsic.HeapFree => Item.Heap(runtime: runtime),
-                _ => Item.Instance(value: runtime),
-            }
-            return Ok(SymbolRef.Function(id: self.function(item)))
-        }
-        if !program.is_extern(callee) {
-            return Ok(SymbolRef.Function(id: self.function(Item.Instance(value: callee))))
-        }
-        let callee = program.instances[callee].def
-        match system {
-            System.Macos | System.Windows => Ok(
-                SymbolRef.Import(id: self.import(program.name(callee))),
-            ),
-            System.Linux => Err(CodegenError.NoExtern(callee: callee)),
-        }
-    }
-
     /// The function of the system's library of the name C has it under: imported once,
     /// however many calls name it.
-    pub fn import(self: &mut Self, name: &Str) -> Id[Import] {
+    fn import(self: &mut Self, name: &Str) -> Id[Import] {
         if let id = self.imports.get(name) {
             return *id
         }
@@ -197,55 +118,55 @@ impl Symbols {
         id
     }
 
-    /// The first function named that the object does not hold yet, where there is one.
-    pub fn next(self: &Self) -> Option[Item] {
-        if self.written < self.queue.len() { Some(self.queue[self.written]) } else { None }
+    /// The functions named that the object does not hold yet, in the order they were.
+    pub fn waiting(self: &Self) -> &[Item] {
+        &self.queue.as_slice()[self.written..self.queue.len()]
     }
 
-    /// Adds the code of the next function named, under the name it has in the
-    /// executable's symbols.
-    pub fn add(self: &mut Self, program: &Program, item: Item, code: &[u8]) {
-        self.text.clear()
-        match item {
-            Item.Start => self.text.append("_start"),
-            Item.Panic => self.text.append("panic"),
-            Item.ThreadEntry(runtime: _) => self.text.append("thread"),
-            Item.Heap(runtime) => {
-                self.text.append("heap.")
-                self.text.append(instance_path(program, runtime))
-            },
-            Item.Instance(value) => self.text.append(instance_path(program, value)),
+    /// What a name of a function's code is in the object.
+    pub fn resolve(self: &mut Self, program: &Program, names: &Names, name: Name) -> SymbolRef {
+        match name {
+            Name.Function(item) => SymbolRef.Function(id: self.function(item)),
+            Name.Import(name) => SymbolRef.Import(id: self.import(names.text_of(name))),
+            Name.Line(key, line) => SymbolRef.Datum(id: self.line(key, names.text_of(line))),
+            Name.Text(id) => SymbolRef.Datum(id: self.text(program, id)),
+            Name.Global(id) => SymbolRef.Datum(id: self.global(program, id)),
+            Name.Table(id) => SymbolRef.Datum(id: self.table(program, id)),
+            Name.HeapState(runtime) => SymbolRef.Datum(id: self.heap_state(program, runtime)),
+            Name.StartData => SymbolRef.Datum(id: self.start_data()),
         }
-        assert(Some(item) == self.next())
-        let id = self.object.add_function(self.text.as_str(), code)
+    }
+
+    /// Adds the next function named: its code, under the name it has in the executable's symbols,
+    /// and where that was written, in `file`, which a function of no file has none of.
+    pub fn add(
+        self: &mut Self,
+        program: &Program,
+        name: &Str,
+        code: &[u8],
+        file: Option[Id[SourceFile]],
+        lines: &[CodeLine],
+    ) {
+        let start = self.object.code_len()
+        if let file = file {
+            let source = self.source(program, file)
+            for nth in 0..lines.len() {
+                let CodeLine(at, line, col) = lines[nth]
+                self.object.add_row(
+                    Row(
+                        offset: start + at,
+                        place: Some(SourcePlace(source: source, line: line, col: col)),
+                        is_prologue_end: nth == 1,
+                    ),
+                )
+            }
+        } else {
+            assert(lines.is_empty())
+            self.object.add_row(Row(offset: start, place: None, is_prologue_end: false))
+        }
+        let id = self.object.add_function(name, code)
         assert(id.index() == self.written)
         self.written += 1
-    }
-
-    /// Adds where the code of the next function named was written, before it.
-    pub fn add_rows(self: &mut Self, program: &Program, item: Item, rows: &[CodeRow]) {
-        let start = self.object.code_len()
-        let instance = match item {
-            Item.Instance(value) => value,
-            _ => {
-                assert(rows.is_empty())
-                self.object.add_row(Row(offset: start, place: None, is_prologue_end: false))
-                return
-            },
-        }
-        let file = program.def_location(program.instances[instance].def).file
-        let source = self.source(program, file)
-        for nth in 0..rows.len() {
-            let row = rows[nth]
-            let at = program.files[file].line_col(row.source)
-            self.object.add_row(
-                Row(
-                    offset: start + row.at,
-                    place: Some(SourcePlace(source: source, line: at.line + 1, col: at.col + 1)),
-                    is_prologue_end: nth == 1,
-                ),
-            )
-        }
     }
 
     fn source(self: &mut Self, program: &Program, file: Id[SourceFile]) -> Id[Source] {
@@ -259,33 +180,29 @@ impl Symbols {
         source
     }
 
-    /// The line a panic of a kind at a place prints: one datum, however many checks print
-    /// it.
-    pub fn line(self: &mut Self, program: &Program, kind: PanicKind, at: Location) -> Text {
-        let key = LineKey(kind: kind, file: at.file, at: at.span.start)
-        if let line = self.lines.get(&key) {
-            return *line
+    /// The line of a panic: one datum, however many checks print it.
+    fn line(self: &mut Self, key: LineKey, line: &Str) -> Id[Datum] {
+        if let datum = self.lines.get(&key) {
+            return *datum
         }
-        self.text.clear()
-        self.text.append(panic_line(program, kind, at))
-        self.text.append("\n")
-        let line = add_text(&mut self.object, self.text.as_str())
-        self.lines.insert(key, line).drop()
-        line
+        let datum = self.object.add_datum(line.as_bytes(), 1, DatumKind.ReadOnly)
+        self.lines.insert(key, datum).drop()
+        datum
     }
 
     /// The text of a string literal: one datum, however many places name it.
-    pub fn text(self: &mut Self, program: &Program, text: Id[Str]) -> Text {
+    fn text(self: &mut Self, program: &Program, text: Id[Str]) -> Id[Datum] {
         if let datum = self.texts.get(&text) {
             return *datum
         }
-        let datum = add_text(&mut self.object, program.text(text))
+        let bytes = program.text(text).as_bytes()
+        let datum = self.object.add_datum(bytes, 1, DatumKind.ReadOnly)
         self.texts.insert(text, datum).drop()
         datum
     }
 
     /// The bytes a `comptime` binding computed: one datum, however many places name it.
-    pub fn global(self: &mut Self, program: &Program, global: Id[Global]) -> Id[Datum] {
+    fn global(self: &mut Self, program: &Program, global: Id[Global]) -> Id[Datum] {
         if let datum = self.globals.get(&global) {
             return *datum
         }
@@ -300,7 +217,7 @@ impl Symbols {
     /// The table of a `dyn` or a `fn`: the size and the alignment of the type it is made of,
     /// then four bytes a slot, each the distance from the table's start to the function it
     /// calls, which a call adds to the table's address. One datum, however many places make it.
-    pub fn table(self: &mut Self, program: &Program, table: Id[VTable]) -> Id[Datum] {
+    fn table(self: &mut Self, program: &Program, table: Id[VTable]) -> Id[Datum] {
         if let datum = self.tables.get(&table) {
             return *datum
         }
@@ -326,7 +243,7 @@ impl Symbols {
     /// The block of the library's heap, of the type `runtime`, `runtime_alloc` or
     /// `runtime_free`, takes a `*mut` to first: every byte zero as the program starts, the
     /// one state the library declares so. One datum, however many calls name it.
-    pub fn heap_state(self: &mut Self, program: &Program, runtime: Id[Instance]) -> Id[Datum] {
+    fn heap_state(self: &mut Self, program: &Program, runtime: Id[Instance]) -> Id[Datum] {
         if let datum = self.heap_state {
             return datum
         }
@@ -340,7 +257,7 @@ impl Symbols {
     }
 
     /// The words `start_data` gives, every byte zero as the program starts.
-    pub fn start_data(self: &mut Self) -> Id[Datum] {
+    fn start_data(self: &mut Self) -> Id[Datum] {
         if let datum = self.start_data {
             return datum
         }
@@ -353,8 +270,4 @@ impl Symbols {
         let zeros = Vec.filled(self.heap, size, 0_u8)
         self.object.add_datum(zeros.as_slice(), align, DatumKind.Writable)
     }
-}
-
-fn add_text(object: &mut Object, text: &Str) -> Text {
-    Text(datum: object.add_datum(text.as_bytes(), 1, DatumKind.ReadOnly), len: u64.from(text.len()))
 }

@@ -1,6 +1,7 @@
+use codegen.names.Name
 use codegen.rows.Rows
+use id.Id
 use link.relocation.RelocationKind
-use link.relocation.SymbolRef
 use std.alloc.Heap
 use std.cmp.Eq
 use std.marker.Copy
@@ -32,7 +33,7 @@ pub struct Link {
     /// Where they are, in bytes from the function's start.
     pub at: usize,
     pub kind: RelocationKind,
-    pub target: SymbolRef,
+    pub target: Id[Name],
 }
 
 impl Code {
@@ -81,7 +82,7 @@ impl Code {
     }
 
     /// The four bytes at `at` hold an address.
-    pub fn link(self: &mut Self, at: usize, kind: RelocationKind, target: SymbolRef) {
+    pub fn link(self: &mut Self, at: usize, kind: RelocationKind, target: Id[Name]) {
         self.links.push(Link(at: at, kind: kind, target: target))
     }
 }

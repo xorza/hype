@@ -20,16 +20,17 @@ use codegen.aarch64.runtime.macos
 use codegen.macro_assembler.MacroAssembler
 use codegen.macro_assembler.Mem
 use codegen.macro_assembler.Status
+use codegen.names.Name
+use codegen.names.Names
 use codegen.reg.Reg
-use codegen.symbols.Symbols
 use codegen.system.System
 use codegen.width.Width
-use link.relocation.SymbolRef
+use id.Id
 use std.panic.assert
 use std.panic.panic
 
 /// One function of the runtime as it is written.
-pub struct Runtime { pub asm: &mut A64Assembler, pub symbols: &mut Symbols, pub system: System }
+pub struct Runtime { pub asm: &mut A64Assembler, pub names: &mut Names, pub system: System }
 
 comptime STDERR: u64 = 2
 
@@ -45,7 +46,7 @@ impl Runtime {
     /// The system starts the program here, with the stack it made. It keeps where the
     /// arguments and the environment are in `words`, `start_data`'s, runs `main` and ends the
     /// program with the status `main` gives.
-    pub fn start(self: &mut Self, words: SymbolRef, main: SymbolRef, status: Status) {
+    pub fn start(self: &mut Self, words: Id[Name], main: Id[Name], status: Status) {
         if self.system == System.Linux {
             linux.started(self.asm)
         }
@@ -64,7 +65,7 @@ impl Runtime {
 
     /// Prints the `x1` bytes at `x0` to the standard error and ends the program, once `lock`
     /// returns.
-    pub fn panic(self: &mut Self, lock: Option[SymbolRef]) {
+    pub fn panic(self: &mut Self, lock: Option[Id[Name]]) {
         if let lock = lock {
             self.asm.push(Inst.StpPre(rt: X0, rt2: X1, base: SP, offset: -16))
             self.asm.call(lock)
@@ -77,7 +78,7 @@ impl Runtime {
 
     /// Where macOS starts a thread, with a word in `x0`, as `run` takes it: returns 0 once `run` has,
     /// which ends the thread. A function of Hype keeps every register C's convention has kept.
-    pub fn thread_entry(self: &mut Self, run: SymbolRef) {
+    pub fn thread_entry(self: &mut Self, run: Id[Name]) {
         // Linux starts a thread itself.
         assert(self.system == System.Macos)
         self.asm.enter(0)
@@ -99,7 +100,7 @@ impl Runtime {
         self.asm.push(mov(X2, LEN))
         match self.system {
             System.Linux => linux.write(self.asm, STDERR),
-            System.Macos => macos.write(self.asm, self.symbols, STDERR),
+            System.Macos => macos.write(self.asm, self.names, STDERR),
             System.Windows => { panic("no code is written for Windows on aarch64") },
         }
         // A failure is a number below zero, and no byte written would be asked for ever.
@@ -115,7 +116,7 @@ impl Runtime {
     fn exit(self: &mut Self) {
         match self.system {
             System.Linux => linux.exit(self.asm),
-            System.Macos => macos.exit(self.asm, self.symbols),
+            System.Macos => macos.exit(self.asm, self.names),
             System.Windows => { panic("no code is written for Windows on aarch64") },
         }
     }

@@ -3,13 +3,12 @@ use codegen.checks.Site
 use codegen.code.Code
 use codegen.code.Label
 use codegen.extension.Extension
+use codegen.names.Name
+use codegen.names.Names
 use codegen.reg.Reg
-use codegen.symbols.Symbols
 use codegen.system.System
 use codegen.width.Width
 use id.Id
-use link.object.Import
-use link.relocation.SymbolRef
 use mir.Step
 use number_type.FloatType
 use number_type.IntType
@@ -102,7 +101,7 @@ pub trait MacroAssembler {
     fn address(self: &mut Self, rd: Reg, mem: Mem)
 
     /// The address of something of the program.
-    fn address_of(self: &mut Self, rd: Reg, target: SymbolRef)
+    fn address_of(self: &mut Self, rd: Reg, target: Id[Name])
 
     /// Copies `size` bytes from the address in `from` to the one in `to`, which do not
     /// overlap unless they are equal. Both, `lhs` and `rhs` are lost.
@@ -158,11 +157,11 @@ pub trait MacroAssembler {
     fn float_to_result(self: &mut Self, ty: FloatType)
 
     /// A call of a function of the program.
-    fn call(self: &mut Self, target: SymbolRef)
+    fn call(self: &mut Self, target: Id[Name])
 
     /// A call of a function of the system's library, through the eight bytes the loader wrote
     /// its address to.
-    fn call_import(self: &mut Self, import: Id[Import])
+    fn call_import(self: &mut Self, import: Id[Name])
 
     /// A call of the function whose distance from `table` is in the four bytes `offset` past
     /// it.
@@ -172,7 +171,7 @@ pub trait MacroAssembler {
 
     /// What follows a system call of Linux that started a thread: where it gave 0, the new thread
     /// runs `run`, given the word at its stack pointer, and ends.
-    fn run_thread(self: &mut Self, run: SymbolRef)
+    fn run_thread(self: &mut Self, run: Id[Name])
 
     /// `lhs` is the 8 bytes at `to`, read at once. The three run in one order for every thread.
     fn atomic_load(self: &mut Self)
@@ -188,25 +187,25 @@ pub trait MacroAssembler {
     /// with a status.
     fn write_start(
         self: &mut Self,
-        symbols: &mut Symbols,
+        names: &mut Names,
         system: System,
-        words: SymbolRef,
-        main: SymbolRef,
+        words: Id[Name],
+        main: Id[Name],
         status: Status,
     )
 
     /// What a call of the heap of `arg_count` arguments runs: gives `runtime` the address of
     /// `state` before them, and returns what it returns.
-    fn write_heap(self: &mut Self, state: SymbolRef, runtime: SymbolRef, arg_count: usize)
+    fn write_heap(self: &mut Self, state: Id[Name], runtime: Id[Name], arg_count: usize)
 
     /// What a failed check runs: prints the text whose address and length are the first two
     /// arguments to the standard error, and ends the program. It calls `lock` first, where there
     /// is one, which does not return where another thread panics.
-    fn write_panic(self: &mut Self, symbols: &mut Symbols, system: System, lock: Option[SymbolRef])
+    fn write_panic(self: &mut Self, names: &mut Names, system: System, lock: Option[Id[Name]])
 
     /// Where `system`, one that is asked through its library, starts a thread, with a word by its
     /// own convention: runs `run`, given the word, and ends the thread.
-    fn write_thread_entry(self: &mut Self, symbols: &mut Symbols, system: System, run: SymbolRef)
+    fn write_thread_entry(self: &mut Self, names: &mut Names, system: System, run: Id[Name])
 }
 
 /// An address: a register and a number of bytes above it. Above the stack pointer they are
