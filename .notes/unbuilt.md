@@ -79,23 +79,6 @@ A proposal takes its section over and deletes it here. The facts and sources are
   source and `pins` are reported as not checked yet, and a `version` is only held to be a string. A crate of its own, `hype_package`,
   is where fetching goes.
 
-## `hype fmt`
-
-- **No option changes the style**, as [gofmt](https://go.dev/blog/gofmt). Refused: settings, a debate a
-  project.
-- **The formatter breaks the lines, so the text follows from the tokens alone.** Refused: breaks left to the
-  author, as gofmt, where two layouts of one program pass; a trailing comma that keeps a list broken, as
-  Black's, a comma that means something.
-- **It works over `Ast` and the comments between its tokens**, as `zig fmt`, in a crate of its own,
-  `hype_fmt`.
-
-## Debug info
-
-- **The line table and an entry a function come first, in the executable itself**, as
-  [Go's](https://go.dev/doc/gdb), with no `dSYM`. Parameters, locals and their types follow in plain DWARF.
-  Refused: scripts for each debugger, which follow every change of the library.
-- **Every function keeps a frame record already**, so a stack is walked with no table.
-
 ## The optimizing backend
 
 - **It brings the SSA form, the register allocator and inlining.** What waits for it: a tag hidden in a value
