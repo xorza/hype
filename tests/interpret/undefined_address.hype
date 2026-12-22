@@ -3,9 +3,9 @@ name = "corpus.undefined_address"
 unsafe = true
 dependencies = (std: (path: "../library/std"))
 //- main
-// The address of a pointer, which a run of the interpreter has none of.
+// The address of a pointer computed with, which a run of the interpreter has none for.
 fn main() {
     let x = 7_i64
     let p: *i64 = &x
-    p.address().drop()
+    let next = p.address() + 1
 }

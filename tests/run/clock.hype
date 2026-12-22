@@ -1,0 +1,39 @@
+//- package
+name = "corpus.clock"
+unsafe = true
+dependencies = (std: (path: "../library/std"))
+//- main
+// The library's `Clock`: the system's does not go back, and one in its place says what it is
+// told.
+use std.clock.Clock
+use std.clock.Duration
+use std.clock.Instant
+
+unsafe extern fn debug_i64(x: i64)
+
+fn say(x: i64) { unsafe { debug_i64(x) } }
+
+fn elapsed(start: Instant) -> Duration uses impl Clock { Clock.now() - start }
+
+struct FakeClock { t: Instant }
+
+impl Clock for FakeClock {
+    fn now(self: &mut Self) -> Instant {
+        self.t = self.t + Duration(ns: 5)
+        self.t
+    }
+}
+
+fn main() uses impl Clock {
+    let start = Clock.now()
+    let passed = elapsed(start)
+    say(if passed >= Duration(ns: 0) { 1 } else { 0 })
+    // A minute is more than the case takes.
+    say(if passed < Duration(ns: 60_000_000_000) { 1 } else { 0 })
+    with Clock = FakeClock(t: Instant(ns: 100)) {
+        let start = Clock.now()
+        say(elapsed(start).ns)
+        say((elapsed(start) + elapsed(start)).ns)
+        say((start - Clock.now()).ns)
+    }
+}

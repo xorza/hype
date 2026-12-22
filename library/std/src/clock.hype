@@ -1,0 +1,68 @@
+// Time that passes, and nothing of the day or the year.
+
+use cmp.Eq
+use cmp.Ord
+use cmp.Ordering
+use marker.Copy
+use ops.Add
+use ops.Sub
+use platform.system
+
+// A clock that never goes back.
+pub effect Clock {
+    fn now(self: &mut Self) -> Instant
+}
+
+struct SystemClock {}
+
+@default
+impl Clock for SystemClock {
+    fn now(self: &mut Self) -> Instant { Instant(ns: system.now_ns()) }
+}
+
+// A moment of one run of a program: nanoseconds from a start the system chose.
+pub struct Instant { pub ns: i64 }
+
+impl Copy for Instant { }
+
+impl Sub[Instant] for Instant {
+    type Output = Duration
+
+    fn sub(self: Self, rhs: Instant) -> Duration { Duration(ns: self.ns - rhs.ns) }
+}
+
+impl Add[Duration] for Instant {
+    type Output = Instant
+
+    fn add(self: Self, rhs: Duration) -> Instant { Instant(ns: self.ns + rhs.ns) }
+}
+
+// A length of time in nanoseconds, below zero where it runs back: 292 years either way.
+pub struct Duration { pub ns: i64 }
+
+impl Copy for Duration { }
+
+impl Add[Duration] for Duration {
+    type Output = Duration
+
+    fn add(self: Self, rhs: Duration) -> Duration { Duration(ns: self.ns + rhs.ns) }
+}
+
+impl Sub[Duration] for Duration {
+    type Output = Duration
+
+    fn sub(self: Self, rhs: Duration) -> Duration { Duration(ns: self.ns - rhs.ns) }
+}
+
+impl Eq for Duration {
+    fn eq(self: &Self, other: &Self) -> bool { self.ns == other.ns }
+}
+
+impl Ord for Duration {
+    fn cmp(self: &Self, other: &Self) -> Ordering {
+        if self.ns < other.ns {
+            return Ordering.Less
+        }
+        if self.ns == other.ns { Ordering.Equal } else { Ordering.Greater }
+    }
+}

@@ -19,6 +19,7 @@ It needs the tree-sitter CLI on the path, and runs from any folder.
 """
 
 import filecmp
+import functools
 import json
 import os
 import re
@@ -26,6 +27,7 @@ import subprocess
 import sys
 import tempfile
 import xml.etree.ElementTree as ET
+from concurrent.futures import ProcessPoolExecutor
 from pathlib import Path
 
 UNARY = {
@@ -577,11 +579,14 @@ def check_textmate(config: Path, editors: Path, corpus: "Corpus", registry_type)
         (corpus.hirs, HIR_EXPECTATIONS.replace("OPERATORS", operators), "source.hype.hir"),
         (corpus.mirs, MIR_EXPECTATIONS, "source.hype.mir"),
     ]:
-        for path in paths:
+        # The slow part: a process a core.
+        check = functools.partial(
+            check_textmate_file, registry, config, query, scope_name, root=corpus.root
+        )
+        with ProcessPoolExecutor() as pool:
+            checks = list(pool.map(check, paths))
+        for wrong, count in checks:
             files += 1
-            wrong, count = check_textmate_file(
-                registry, config, query, scope_name, path, corpus.root
-            )
             checked += count
             if wrong:
                 failed += 1
@@ -645,4 +650,5 @@ def main():
     sys.exit(1 if failed else 0)
 
 
-main()
+if __name__ == "__main__":
+    main()

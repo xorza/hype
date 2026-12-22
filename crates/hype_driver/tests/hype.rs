@@ -305,10 +305,12 @@ fn check_programs(suite: Suite, args: &[&str]) {
 }
 
 /// The programs both the interpreter and an executable run, to one result: here in the
-/// interpreter.
+/// interpreter, which answers the calls of each target's system.
 #[test]
 fn run() {
-    check_programs(Suite::Run, &["interpret"]);
+    for (target, _) in TARGETS {
+        check_programs(Suite::Run, &["interpret", "--target", target]);
+    }
 }
 
 /// The programs that meet a bound or a function that the interpreter alone has.

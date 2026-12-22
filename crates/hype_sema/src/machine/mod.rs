@@ -116,9 +116,32 @@ pub enum ExternArg {
     Value(Value),
     /// A `&Str`, whose bytes [`Machine::text`] gives.
     Text(ExternText),
-    /// A pointer, whose address the run has not: no external function the interpreter
-    /// knows takes one.
-    Pointer,
+    /// A pointer, or the address of one: what it points to is reached through the machine,
+    /// as the run has no address.
+    Pointer(ExternPointer),
+}
+
+/// A place in the memory of a run, as its host sees it.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub struct ExternPointer(Pointer);
+
+/// The result of an external call, as its host gives it.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum ExternResult {
+    /// `Value::Unit` of a function that returns nothing.
+    Value(Value),
+    Pointer(ExternPointer),
+}
+
+impl ExternResult {
+    /// What a register holds it as: `None` of a text, which fits none.
+    const fn scalar(self) -> Option<Scalar> {
+        match self {
+            Self::Value(Value::Str(_)) => None,
+            Self::Value(value) => Some(value.scalar()),
+            Self::Pointer(_) => Some(Scalar::Pointer),
+        }
+    }
 }
 
 /// Where the bytes of a text an external call takes are, among those of the call's texts.
@@ -242,35 +265,83 @@ impl Machine {
         &self.arg_texts[text.start..text.end]
     }
 
-    /// Gives the external call the run stopped at its result, `Value::Unit` where the
-    /// function returns nothing, and runs on. A result of another type than the function
-    /// declares is refused, and the call still waits.
-    pub fn resume(&mut self, program: &Program, result: Value) -> Result<Outcome, WrongType> {
+    /// Where the external call is that the run stopped at.
+    pub fn waits_at(&self, program: &Program) -> Location {
+        assert!(self.is_waiting, "the run did not stop at an external call");
+        let frame = self.frames.last().expect("a call waits in a frame");
+        let node = program.mir(frame.instance).blocks[frame.block].node;
+        program.location(program.instance(frame.instance).def, node)
+    }
+
+    /// The `size` bytes from `at` on, which the program lends an external call.
+    pub fn lent(&self, at: ExternPointer, size: u64) -> Result<&[u8], Undefined> {
+        self.memory.bytes(at.0, size)
+    }
+
+    /// The bytes from `at` on to the first zero, a text as C has one.
+    pub fn lent_text(&self, at: ExternPointer) -> Result<&[u8], Undefined> {
+        self.memory.text(at.0)
+    }
+
+    /// Writes `bytes` from `at` on, as an external call fills a buffer it is lent.
+    pub fn fill(&mut self, at: ExternPointer, bytes: &[u8]) -> Result<(), Undefined> {
+        self.memory.write_bytes(at.0, bytes)
+    }
+
+    /// Memory of the run that an external call gives the program, of `bytes` at a multiple of
+    /// `align`: `None` where the heap is full.
+    pub fn give(&mut self, bytes: &[u8], align: u64) -> Option<ExternPointer> {
+        let size = u64::try_from(bytes.len()).expect("a `usize` is 64 bits at most");
+        let at = self.memory.heap_alloc(Layout { size, align }).ok()?;
+        let written = self.memory.write_bytes(at, bytes);
+        written.expect("the block has as many bytes");
+        Some(ExternPointer(at))
+    }
+
+    /// Whether the function the run waits for returns what `result` is, so whoever answers it
+    /// may ask before it does anything.
+    pub fn waits_for(&self, program: &Program, result: ExternResult) -> bool {
         assert!(self.is_waiting, "the run did not stop at an external call");
         let frame = *self.frames.last().expect("a call waits in a frame");
         let mir = program.mir(frame.instance);
         let Terminator::Call {
             callee: Callee::Instance(callee),
-            dest,
-            next,
             ..
         } = mir.blocks[frame.block].terminator
         else {
             unreachable!("a call waits at its block's end");
         };
         let (_, declared) = program.signature_types(callee);
-        // A function that never returns has no result at all, and none returns a text.
-        if program.is_never(declared)
-            || matches!(result, Value::Str(_))
-            || Repr::Scalar(result.scalar()) != program.repr(declared)
-        {
+        // One that never returns has no result at all, and none returns a text.
+        result.scalar().is_some_and(|scalar| {
+            !program.is_never(declared) && Repr::Scalar(scalar) == program.repr(declared)
+        })
+    }
+
+    /// Gives the external call the run stopped at its result, and runs on. A result of
+    /// another type than the function declares is refused, and the call still waits.
+    pub fn resume(
+        &mut self,
+        program: &Program,
+        result: ExternResult,
+    ) -> Result<Outcome, WrongType> {
+        if !self.waits_for(program, result) {
             return Err(WrongType);
         }
-        let (scalar, bits) = (result.scalar(), result.bits());
+        let frame = *self.frames.last().expect("a call waits in a frame");
+        let mir = program.mir(frame.instance);
+        let Terminator::Call { dest, next, .. } = mir.blocks[frame.block].terminator else {
+            unreachable!("a call waits at its block's end");
+        };
         self.is_waiting = false;
-        let written = self
-            .place(program, mir, frame.locals, dest)
-            .and_then(|to| self.memory.write(to.at, scalar.size(), bits));
+        let to = self.place(program, mir, frame.locals, dest);
+        let written = to.and_then(|to| match result {
+            ExternResult::Value(value) => {
+                let size = value.scalar().size();
+                self.memory.write(to.at, size, value.bits())
+            }
+            ExternResult::Pointer(at) => self.memory.write_pointer(to.at, at.0),
+        });
         if let Err(what) = written {
             let block = &mir.blocks[frame.block];
             let at = program.location(program.instance(frame.instance).def, block.node);
@@ -413,10 +484,8 @@ impl Machine {
                             self.args.clear();
                             self.arg_texts.clear();
                             for &arg in args {
-                                match self.scalar(program, mir, locals, arg) {
-                                    Ok((scalar, bits)) => {
-                                        self.args.push(ExternArg::Value(scalar.value(bits)));
-                                    }
+                                match self.extern_word(program, mir, locals, arg) {
+                                    Ok(arg) => self.args.push(arg),
                                     Err(what) => return undefined(what),
                                 }
                             }
@@ -449,10 +518,9 @@ impl Machine {
                                 Repr::Pair(..) => self
                                     .extern_text(program, mir, locals, arg)
                                     .map(ExternArg::Text),
-                                Repr::Scalar(Scalar::Pointer) => Ok(ExternArg::Pointer),
-                                Repr::Scalar(_) | Repr::Aggregate => self
-                                    .scalar(program, mir, locals, arg)
-                                    .map(|(scalar, bits)| ExternArg::Value(scalar.value(bits))),
+                                Repr::Scalar(_) | Repr::Aggregate => {
+                                    self.extern_word(program, mir, locals, arg)
+                                }
                             };
                             match arg {
                                 Ok(arg) => self.args.push(arg),
@@ -635,7 +703,6 @@ impl Machine {
             .read(self.memory.start(local), Self::USIZE.size())
     }
 
-    /// The bits of an operand that fits a register, and what they stand for.
     /// How the value an operand reads is held.
     fn operand_repr(
         &self,
@@ -653,6 +720,7 @@ impl Machine {
         })
     }
 
+    /// The bits of an operand that fits a register, and what they stand for.
     fn scalar(
         &self,
         program: &Program,
@@ -690,6 +758,27 @@ impl Machine {
         let bytes = *bytes.expect("each text is held from the call on");
         let len = u64::try_from(program.text(text).len());
         (bytes, len.expect("a `usize` is 64 bits at most"))
+    }
+
+    /// An operand that fits a register, as an external call takes it: a pointer, or a number
+    /// that is the address of one, by what it points to.
+    fn extern_word(
+        &self,
+        program: &Program,
+        mir: &Mir,
+        locals: u32,
+        operand: Operand,
+    ) -> Result<ExternArg, Undefined> {
+        if let Operand::Copy(place) | Operand::Move(place) = operand {
+            let Located { at, ty, .. } = self.place(program, mir, locals, place)?;
+            let is_pointer = program.repr(ty) == Repr::Scalar(Scalar::Pointer);
+            if is_pointer || self.memory.has_pointers(at, Self::size(program, ty)) {
+                let pointer = self.memory.read_pointer(at)?;
+                return Ok(ExternArg::Pointer(ExternPointer(pointer)));
+            }
+        }
+        let (scalar, bits) = self.scalar(program, mir, locals, operand)?;
+        Ok(ExternArg::Value(scalar.value(bits)))
     }
 
     /// Reads the bytes a `&Str` operand refers to into the call's texts.
@@ -739,17 +828,23 @@ impl Machine {
     ) -> Result<(), Undefined> {
         match operand {
             // A value that fits a register is read as its type, as Miri checks a typed
-            // copy: a pointer is one, and a number holds no byte of one.
+            // copy: a pointer is one, and a number holds no byte of one, but a `usize` that
+            // is the address of one whole.
             Operand::Copy(place) | Operand::Move(place) => match program.repr(ty) {
                 Repr::Scalar(Scalar::Pointer) => {
                     let from = self.place(program, mir, locals, place)?.at;
                     let pointer = self.memory.read_pointer(from)?;
                     self.memory.write_pointer(to, pointer)
                 }
-                Repr::Scalar(scalar) => {
-                    let (_, bits) = self.scalar(program, mir, locals, operand)?;
-                    self.memory.write(to, scalar.size(), bits)
-                }
+                Repr::Scalar(scalar) => match self.scalar(program, mir, locals, operand) {
+                    Ok((_, bits)) => self.memory.write(to, scalar.size(), bits),
+                    Err(Undefined::PointerRead) if scalar == Self::USIZE => {
+                        let from = self.place(program, mir, locals, place)?.at;
+                        let pointer = self.memory.read_pointer(from)?;
+                        self.memory.write_pointer(to, pointer)
+                    }
+                    Err(what) => Err(what),
+                },
                 Repr::Pair(..) | Repr::Aggregate => {
                     let from = self.place(program, mir, locals, place)?.at;
                     self.memory.copy(from, to, Self::size(program, ty))
@@ -963,6 +1058,16 @@ impl Machine {
             Rvalue::Pointer(operand) | Rvalue::Cast(operand) => {
                 self.store(program, mir, locals, operand, to, ty)?;
             }
+            // A pointer of the run has no address: the number is the pointer still, which a
+            // system call takes, and undefined where it is computed with.
+            Rvalue::Address(operand) => {
+                let (Operand::Copy(place) | Operand::Move(place)) = operand else {
+                    unreachable!("a pointer is no constant");
+                };
+                let from = self.place(program, mir, locals, place)?;
+                let pointer = self.memory.read_pointer(from.at)?;
+                self.memory.write_pointer(to, pointer)?;
+            }
             Rvalue::Offset {
                 step,
                 pointer,
@@ -1035,16 +1140,6 @@ impl Machine {
                     .write_pointer(to, self.memory.read_pointer(pointer.at)?)?;
                 let (_, len) = self.scalar(program, mir, locals, len)?;
                 self.write_second(to, len)?;
-            }
-            // A pointer of the run has no address: its bytes are read as a number's, which
-            // is undefined.
-            Rvalue::Address(operand) => {
-                let (Operand::Copy(place) | Operand::Move(place)) = operand else {
-                    unreachable!("a pointer is no constant");
-                };
-                let from = self.place(program, mir, locals, place)?;
-                let bits = self.memory.read(from.at, Self::USIZE.size())?;
-                self.memory.write(to, Self::USIZE.size(), bits)?;
             }
             // The bytes of a pointer made of a number hold that number, and reach nothing.
             Rvalue::FromAddress(operand) => {

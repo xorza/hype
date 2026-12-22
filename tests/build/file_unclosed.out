@@ -1,0 +1,5 @@
+--- stderr
+file_unclosed/src/main.hype:9:1: error: `f` is must-close, and is neither closed nor passed on here
+}
+^
+--- status 1

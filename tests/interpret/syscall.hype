@@ -2,7 +2,7 @@
 name = "corpus.syscall"
 unsafe = true
 //- main
-// A system call, which the interpreter answers none of yet: Linux's `getpid` on aarch64.
+// A system call the interpreter does not answer: Linux's `getpid` on aarch64.
 @intrinsic
 unsafe fn syscall(number: usize, a: usize, b: usize, c: usize, d: usize, e: usize, f: usize) -> isize
 

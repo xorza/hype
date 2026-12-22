@@ -28,7 +28,8 @@ impl[@must_close @unsized T] *T {
     @intrinsic
     pub fn cast[@must_close U](self: Self) -> *U
 
-    // The number a system takes for it, which a run of the interpreter has none of.
+    // The number a system takes for it. A run of the interpreter has none: there it goes to a
+    // system call as it is, and to compute with it is undefined.
     @intrinsic
     pub fn address(self: Self) -> usize
 }
@@ -63,7 +64,8 @@ impl[@must_close @unsized T] *mut T {
     @intrinsic
     pub fn cast[@must_close U](self: Self) -> *mut U
 
-    // The number a system takes for it, which a run of the interpreter has none of.
+    // The number a system takes for it. A run of the interpreter has none: there it goes to a
+    // system call as it is, and to compute with it is undefined.
     @intrinsic
     pub fn address(self: Self) -> usize
 

@@ -1,0 +1,6 @@
+hello, world
+caught: hello, buffer
+! careful
+--- stderr
+careful
+--- status 0

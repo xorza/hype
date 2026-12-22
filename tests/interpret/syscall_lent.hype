@@ -1,0 +1,24 @@
+//- package
+name = "corpus.syscall_lent"
+unsafe = true
+dependencies = (std: (path: "../library/std"))
+//- main
+// A system call the interpreter answers, given a file that is not open, then one that lends it
+// memory past an array's end.
+@intrinsic
+unsafe fn syscall(number: usize, a: usize, b: usize, c: usize, d: usize, e: usize, f: usize) -> isize
+
+unsafe extern fn debug_i64(x: i64)
+
+fn write(file: usize, bytes: &Array[u8, 2], len: usize) {
+    let start: *Array[u8, 2] = bytes
+    unsafe { debug_i64(i64.from(syscall(64, file, start.address(), len, 0, 0, 0))) }
+}
+
+fn main() {
+    let bytes = [0x61_u8, 0x0a]
+    write(1, &bytes, 2)
+    write(9, &bytes, 2)
+    write(1, &bytes, 0)
+    write(1, &bytes, 3)
+}

@@ -1,0 +1,7 @@
+a
+2
+-9
+0
+--- stderr
+src/main.hype:10:33: error: a value is read or written past its end, or a pointer moved past it
+--- status 1

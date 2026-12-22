@@ -2,19 +2,16 @@ use std::collections::HashMap;
 use std::fmt::Write as _;
 use std::fs;
 use std::io;
-use std::io::Write as _;
 use std::path::{Path, PathBuf};
 use std::process::ExitCode;
 
 use hype_codegen::CodegenError;
-use hype_sema::{
-    Arity, ExternArg, ExternCall, InstanceId, Machine, Module, Outcome, PackageId, Program, Value,
-};
+use hype_sema::{ExternCall, InstanceId, Machine, Module, Outcome, PackageId, Program};
 use hype_source::SourceFile;
-use hype_syntax::{BitWidth, IntType, Signedness};
 use hype_target::Target;
 
 use crate::error::{BuildError, InterpretError, LoadError};
+use crate::system::System;
 
 /// One run of `hype`: the program, and every read of a file.
 #[derive(Debug)]
@@ -28,10 +25,6 @@ impl Session {
     const FOLDER_DEPTH_MAX: usize = 32;
     /// The status of a program that panicked, as `DESIGN.md` states it.
     const EXIT_PANIC: u8 = 101;
-    const I64: IntType = IntType::Bits {
-        signedness: Signedness::Signed,
-        width: BitWidth::new(64).unwrap(),
-    };
 
     /// A session of a program compiled for `target`.
     pub(crate) fn new(target: Target) -> Self {
@@ -294,11 +287,10 @@ impl Session {
         // The fuel of a run that is asked for is all there is, and its calls too: only the
         // program says when it ends, and the bytes of its stack how deep it goes.
         let mut machine = Machine::new(u64::MAX, u32::MAX);
+        let mut system = System::new(out, &mut machine);
         let mut outcome = machine.call(program, entry);
-        // What a call prints, kept until the call is known to be answered.
-        let mut line = Vec::new();
         loop {
-            let callee = match outcome {
+            let call = match outcome {
                 Outcome::Returned => return Ok(()),
                 Outcome::Panicked { kind, at } => {
                     return Err(InterpretError::Panicked { kind, at });
@@ -308,44 +300,15 @@ impl Session {
                 }
                 Outcome::TooDeep { at } => return Err(InterpretError::TooDeep { at }),
                 Outcome::OutOfFuel => unreachable!("a run of `u64::MAX` steps outlives its host"),
-                Outcome::Extern(ExternCall::Function { callee }) => callee,
-                Outcome::Extern(ExternCall::Syscall) => {
-                    let number = match machine.args() {
-                        &[ExternArg::Value(Value::Int { bits, .. }), ..] => bits,
-                        args => unreachable!("a system call is given numbers, not {args:?}"),
-                    };
-                    return Err(InterpretError::NoSyscall { number });
-                }
+                Outcome::Extern(call) => call,
             };
-            let no_extern = InterpretError::NoExtern { callee };
-            // The functions the interpreter answers until a library can print:
-            // `unsafe extern fn debug_i64(x: i64)` and `unsafe extern fn debug_str(s: &Str)`.
-            line.clear();
-            if program.arity(callee) == Arity::Variadic {
-                return Err(no_extern);
-            }
-            match (program.name(callee), machine.args()) {
-                (
-                    "debug_i64",
-                    &[
-                        ExternArg::Value(Value::Int {
-                            ty: Self::I64,
-                            bits,
-                        }),
-                    ],
-                ) => {
-                    writeln!(line, "{}", bits.cast_signed()).expect("a `Vec` takes every write");
-                }
-                ("debug_str", &[ExternArg::Text(text)]) => {
-                    line.extend_from_slice(machine.text(text));
-                    line.push(b'\n');
-                }
-                _ => return Err(no_extern),
-            }
-            let Ok(next) = machine.resume(program, Value::Unit) else {
-                return Err(no_extern);
+            let result = system.answer(program, &mut machine, call)?;
+            let Ok(next) = machine.resume(program, result) else {
+                let ExternCall::Function { callee } = call else {
+                    unreachable!("a system call gives an `isize`, as it is declared");
+                };
+                return Err(InterpretError::NoExtern { callee });
             };
-            out.write_all(&line).map_err(InterpretError::Output)?;
             outcome = next;
         }
     }

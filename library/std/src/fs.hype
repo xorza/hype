@@ -1,0 +1,103 @@
+// Files.
+
+use alloc.Alloc
+use io_error.IoError
+use marker.Copy
+use platform.system
+use string.String
+use vec.Vec
+
+// What a file is opened to do. One that is written is made where there is none.
+pub enum OpenMode {
+    Read,
+    // From its start, what it held gone.
+    Write,
+    // At its end, whatever writes to it beside.
+    Append,
+}
+
+impl Copy for OpenMode { }
+
+// The files of the system: what `File` asks for. An implementation names an open file by a
+// number of its own. Its operations are `&Self`, so threads share it.
+pub effect Fs {
+    fn open(self: &Self, path: &Str, mode: OpenMode) -> Result[i32, IoError]
+
+    // Fills `into` from its start and gives how many bytes were read: 0 at the file's end.
+    fn read(self: &Self, file: i32, into: &mut [u8]) -> Result[usize, IoError]
+
+    // Writes every byte.
+    fn write(self: &Self, file: i32, bytes: &[u8]) -> Result[(), IoError]
+
+    fn close(self: &Self, file: i32)
+}
+
+struct SystemFs {}
+
+@default
+impl Fs for SystemFs {
+    fn open(self: &Self, path: &Str, mode: OpenMode) -> Result[i32, IoError] {
+        system.open(path, mode)
+    }
+
+    fn read(self: &Self, file: i32, into: &mut [u8]) -> Result[usize, IoError] {
+        system.read(file, into)
+    }
+
+    fn write(self: &Self, file: i32, bytes: &[u8]) -> Result[(), IoError] {
+        system.write(file, bytes)
+    }
+
+    fn close(self: &Self, file: i32) { system.close(file) }
+}
+
+// An open file, which is closed by `close` alone.
+@must_close
+pub struct File { number: i32 }
+
+impl File {
+    pub fn open(path: &Str, mode: OpenMode) -> Result[File, IoError] uses impl Fs {
+        Ok(File(number: Fs.open(path, mode)?))
+    }
+
+    // Fills `into` from its start and gives how many bytes were read: 0 at the file's end.
+    pub fn read(self: &Self, into: &mut [u8]) -> Result[usize, IoError] uses impl Fs {
+        Fs.read(self.number, into)
+    }
+
+    // The bytes from where the file was read to, to its end.
+    pub fn read_all[A: Alloc](self: &Self, alloc: A) -> Result[Vec[u8, A], IoError] uses impl Fs {
+        mut bytes: Vec[u8, A] = Vec.new(alloc.move())
+        mut piece = system.new_buffer()
+        while true {
+            let count = Fs.read(self.number, piece.as_mut_slice())?
+            if count == 0 {
+                break
+            }
+            bytes.reserve(count)
+            for at in 0..count {
+                bytes.push(piece.as_slice()[at])
+            }
+        }
+        Ok(bytes.move())
+    }
+
+    // As `read_all`, a text: bytes that are not UTF-8 are an error.
+    pub fn read_text[A: Alloc](self: &Self, alloc: A) -> Result[String[A], IoError] uses impl Fs {
+        match String.from_utf8(self.read_all(alloc.move())?) {
+            Some(text) => Ok(text.move()),
+            None => Err(IoError.NotUtf8),
+        }
+    }
+
+    // Writes every byte.
+    pub fn write(self: &Self, bytes: &[u8]) -> Result[(), IoError] uses impl Fs {
+        Fs.write(self.number, bytes)
+    }
+
+    // Ends it. What a system says of a write only as the file closes is not told.
+    pub fn close(self: Self) uses impl Fs {
+        let File(number) = self
+        Fs.close(number)
+    }
+}

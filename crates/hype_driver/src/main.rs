@@ -20,6 +20,7 @@ mod command;
 mod error;
 mod host;
 mod session;
+mod system;
 
 /// The stack the compiler runs on, on a thread of its own, so it is the same on every system:
 /// what a main thread gets on Linux and macOS, where Windows gives 1 MiB. Each stage that

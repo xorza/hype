@@ -34,6 +34,22 @@ impl Program {
         self.is_effect(owner).then_some(owner)
     }
 
+    /// Whether an effect is made for sharing between threads: each of its operations takes
+    /// `self` by a shared reference.
+    pub(crate) fn is_shared_effect(&self, effect: DefId) -> bool {
+        let mut operations = self.trait_items.iter().filter(|((of, _), _)| *of == effect);
+        operations.all(|(_, &def)| {
+            let this = self.ty_lists[self.signature(def).params][0];
+            matches!(
+                self.types[this],
+                TyKind::Ref {
+                    mutability: Mutability::Shared,
+                    ..
+                }
+            )
+        })
+    }
+
     /// `&dyn effect`: what is passed for an effect used as a `dyn`. No program writes the type,
     /// so a parameter of it is one for the effect. What is passed is copied, as a `&` is.
     pub(crate) fn effect_pair(&mut self, effect: DefId) -> TyId {

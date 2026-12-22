@@ -14,6 +14,17 @@ effect Fs {
     fn with_each(self: &mut Self, f: &fn() -> i64)
 }
 
+// Its operations are all `&Self`: one may run inside another.
+effect Shared { fn each(self: &Self, f: &fn() -> i64) }
+
+fn shared(f: &fn() -> i64) uses impl Shared {
+    Shared.each(f)
+    Shared.each(|| {
+        Shared.each(f)
+        2
+    })
+}
+
 trait Named { fn name(self: &Self) -> i64 }
 
 struct Rule { check: &fn() -> i64 }

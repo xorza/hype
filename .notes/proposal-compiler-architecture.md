@@ -2052,11 +2052,6 @@ The batches follow what each stands on, and three things come before their first
 
 ## Batch 14: Effects
 
-- [ ] `std`'s `Out`, `Fs` and `Clock` over `platform`, and the driver's table of answers for `hype
-  interpret`: Linux's system calls by number, macOS's functions by name. Tests: `DESIGN.md`'s `read`
-  and `bad`; `run/` cases that write, that read a file of the case's folder, and that replace `Out`
-  with a buffer and print what it caught; a system call and an external function outside the table,
-  each its exact error.
 - [ ] `Env` and `Env.args()`: the runtime keeps where the system left the arguments, on both
   systems, and builds the slice before `main`; `hype run` and `hype interpret` pass what
   follows `--`. Tests: a `run/` case that prints its three arguments, and none; `with Env` in a
@@ -3240,3 +3235,27 @@ Taken while the plan was carried out; each stays when its item is deleted.
   carry for the few operations that take a closure.
 - **Batch 14, an effect's operations are called through its name alone**: `value.now()` on an
   implementation would be a second route, one that no `uses` shows.
+- **Batch 14, `Fs` names an open file by a number, and `File` is a struct over it**: `File.open`,
+  `read`, `write` and `close` each use `impl Fs`, and a file is must-close wherever it came from. An
+  effect that gave a `File` could be written by the library alone, whose private field makes one;
+  a public field would let any code end a file without closing it.
+- **Batch 14, an operation that may fail returns an `IoError`, `Out`'s too**, an enum of the cases
+  Linux and macOS number alike and `Other(code)`. `print` of batch 15 decides what a failure is
+  there. Refused: `Out.write` with no result, which hides a full disk. As Go's
+  [`errors.Is(err, fs.ErrNotExist)`](https://pkg.go.dev/io/fs#pkg-variables) and Rust's
+  [`ErrorKind`](https://doc.rust-lang.org/std/io/enum.ErrorKind.html).
+- **Batch 14, `close` gives no error**, so `defer f.close()` stands alone. Rust's `File` ignores the
+  error too and names [`sync_all`](https://doc.rust-lang.org/std/fs/struct.File.html) for a program
+  that must know; the library adds one with its first user.
+- **Batch 14, time is an `i64` of nanoseconds**, `Instant` and `Duration` alike, as Go's
+  [`Duration`](https://pkg.go.dev/time#Duration): 292 years, and an overflow panics as any does.
+  Refused: Rust's unsigned pair, where `a - b` the wrong way round panics.
+- **Batch 14, a `usize` in the interpreter may be the address of a pointer whole**: `address()` hands
+  the pointer on, a system call takes it, and to compute with it is undefined. Refused: an address
+  for each allocation, as Miri's
+  [exposed provenance](https://doc.rust-lang.org/std/ptr/index.html#exposed-provenance), a table
+  that grows with each call and an address a program would see.
+- **Batch 14, the interpreter's system is the driver's `System`**: Linux's calls by number and
+  macOS's functions by name over one set of operations, which every `run/` case goes through for
+  both targets on every machine. An error is told by its kind, as the host's number is another
+  system's.

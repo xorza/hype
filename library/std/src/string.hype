@@ -18,8 +18,16 @@ impl[A: Alloc] String[A] {
         string.move()
     }
 
+    // The text of `bytes`, whose memory it keeps, or `None` where they are not UTF-8.
+    pub fn from_utf8(bytes: Vec[u8, A]) -> Option[String[A]] {
+        if Str.from_bytes(bytes.as_slice()).is_none() {
+            return None
+        }
+        Some(String(bytes: bytes.move()))
+    }
+
     pub fn as_str(self: &Self) -> &Str {
-        // Each byte came of a `Str`.
+        // The bytes are of a `Str`, or were read as one.
         unsafe { Str.from_bytes_unchecked(self.bytes.as_slice()) }
     }
 

@@ -93,7 +93,7 @@ with Clock = FakeClock(t: start) {
 ```
 
 - An implementation declares no effects of its own: it touches the world in its `unsafe` code.
-- An operation's result does not refer into the implementation: it depends on the operation's other reference parameters alone. A closure passed to an operation of an effect cannot use that effect, and an implementation holds no closure that uses any. Where a function cannot tell, as of a `&fn` its caller gave it, it passes neither on so. So an implementation is reached by one operation at a time, and a closure and the function it is passed to may use the same effect. An effect made for sharing between threads is the exception: see Threads and async.
+- An operation's result does not refer into the implementation: it depends on the operation's other reference parameters alone. A closure passed to an operation of an effect cannot use that effect, and an implementation holds no closure that uses any. Where a function cannot tell, as of a `&fn` its caller gave it, it passes neither on so. So an implementation is reached by one operation at a time, and a closure and the function it is passed to may use the same effect. An effect made for sharing between threads is the exception, as its operations change nothing alone: see Threads and async.
 - `main` may list an effect only where one implementation is marked `@default`, on a struct with no fields and no generic parameters. The program starts with that one, so `main` writes the effect `impl`. The library marks the ones that reach the system.
 
 ### Allocators
@@ -132,10 +132,10 @@ Memory is freed automatically at the end of a block. Everything else is closed e
 - `defer` postpones a call until the block exits, including exits through `?` and `fail`. The whole call runs there, its arguments too, the last `defer` first and before the block's variables end. A deferred call cannot leave its block: a `break`, `continue` or `return` in it is an error.
 
 ```
-fn read(path: &Str) -> Result[Config, Error] uses impl Fs {
+fn read(heap: Heap, path: &Str) -> Result[Config, Error] uses impl Fs {
     let f = open(path)?
     defer f.close()
-    parse(&f.read_all()?)
+    parse(&f.read_text(heap)?)
 }
 
 fn bad() -> Result[(), Error] uses impl Fs {

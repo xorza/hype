@@ -1,6 +1,8 @@
 //! That an effect's implementation is reached by one operation at a time. What is passed for
 //! an effect is copied and lends nothing, so no loan says that one operation runs inside
 //! another: this holds that nothing an operation, or an implementation, is given can call one.
+//! An effect made for sharing between threads changes nothing through its operations, so there
+//! one may run inside another.
 
 use alloc::vec::Vec;
 
@@ -61,6 +63,7 @@ impl Borrowck<'_> {
                 for &arg in &mir.operands(args)[1..] {
                     if let Operand::Copy(place) | Operand::Move(place) = arg
                         && program.may_hold_closure(mir.place_ty(program, place))
+                        && !program.is_shared_effect(effect)
                     {
                         operations.push((effect, place, at));
                     }

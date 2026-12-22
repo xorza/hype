@@ -1,0 +1,127 @@
+//- package
+name = "corpus.files"
+unsafe = true
+dependencies = (std: (path: "../library/std"))
+//- main
+// The library's `Fs` and `File` over the system, from the folder above the package: what is
+// written is read, what is not there is an error, and an implementation in memory stands in.
+use std.alloc.Heap
+use std.fs.File
+use std.fs.Fs
+use std.fs.OpenMode
+use std.io_error.IoError
+use std.out.Out
+use std.string.String
+
+unsafe extern fn debug_i64(x: i64)
+
+fn say(x: usize) { unsafe { debug_i64(i64.from(x)) } }
+
+fn read(heap: Heap, path: &Str) -> Result[String, IoError] uses impl Fs {
+    let f = File.open(path, OpenMode.Read)?
+    defer f.close()
+    f.read_text(heap)
+}
+
+fn save(path: &Str, mode: OpenMode, text: &Str) -> Result[(), IoError] uses impl Fs {
+    let f = File.open(path, mode)?
+    defer f.close()
+    f.write(text.as_bytes())
+}
+
+fn print(text: &Str) uses impl Out {
+    Out.write(text) else ()
+}
+
+fn name(e: IoError) -> &Str {
+    match e {
+        IoError.NotFound => "not found\n",
+        IoError.NoPermission => "no permission\n",
+        IoError.NotAFolder => "not a folder\n",
+        IoError.InvalidPath => "invalid path\n",
+        IoError.NotUtf8 => "not UTF-8\n",
+        _ => "other\n",
+    }
+}
+
+fn show(heap: Heap, path: &Str) uses impl Fs, impl Out {
+    match read(heap, path) {
+        Ok(text) => print(text.as_str()),
+        Err(e) => print(name(e)),
+    }
+}
+
+// One file, `a`, which gives its text three bytes at a time.
+struct Memory { text: &Str, at: *mut usize }
+
+impl Fs for Memory {
+    fn open(self: &Self, path: &Str, mode: OpenMode) -> Result[i32, IoError] {
+        if path.len() != 1 {
+            return Err(IoError.NotFound)
+        }
+        unsafe { *self.at = 0 }
+        Ok(7)
+    }
+
+    fn read(self: &Self, file: i32, into: &mut [u8]) -> Result[usize, IoError] {
+        let bytes = self.text.as_bytes()
+        mut count = 0_usize
+        while count < 3 && unsafe { *self.at } < bytes.len() {
+            into[count] = bytes[unsafe { *self.at }]
+            unsafe { *self.at += 1 }
+            count += 1
+        }
+        Ok(count)
+    }
+
+    fn write(self: &Self, file: i32, bytes: &[u8]) -> Result[(), IoError] {
+        Err(IoError.NoPermission)
+    }
+
+    fn close(self: &Self, file: i32) { unsafe { debug_i64(i64.from(file)) } }
+}
+
+fn main(heap: Heap) uses impl Fs, impl Out {
+    // A file of the case's own.
+    let manifest = read(heap, "files/package.hype") else { return }
+    say(manifest.len())
+
+    let path = "files/out.txt"
+    show(heap, path)
+    save(path, OpenMode.Append, "one\n") else ()
+    save(path, OpenMode.Append, "два\n") else ()
+    show(heap, path)
+    save(path, OpenMode.Write, "three\n") else ()
+    show(heap, path)
+
+    // More than one read's worth.
+    mut long = String.new(heap)
+    for _ in 0..1000_u32 {
+        long.append("0123456789")
+    }
+    save(path, OpenMode.Write, long.as_str()) else ()
+    let back = read(heap, path) else { return }
+    say(back.len())
+    say(usize.from(back.as_str().as_bytes()[9_999]))
+
+    show(heap, "files/none/a.txt")
+    show(heap, "files/out.txt/a")
+    show(heap, "files/\0")
+    show(heap, long.as_str())
+
+    let f = File.open(path, OpenMode.Write) else { return }
+    f.write([0x61_u8, 0xff].as_slice()) else ()
+    f.close()
+    show(heap, path)
+
+    mut at = 0_usize
+    with Fs = Memory(text: "in memory\n", at: &mut at) {
+        show(heap, "a")
+        show(heap, "files/package.hype")
+        let saved = save("a", OpenMode.Write, "x")
+        match saved {
+            Ok(_) => print("saved\n"),
+            Err(e) => print(name(e)),
+        }
+    }
+}

@@ -1,0 +1,43 @@
+// Why the system did not do what a program asked of it.
+
+use marker.Copy
+
+pub enum IoError {
+    NotFound,
+    // The program may not do it.
+    NoPermission,
+    AlreadyExists,
+    // A folder's name in a path is a file's.
+    NotAFolder,
+    IsAFolder,
+    NoSpace,
+    // The other end of a pipe is closed.
+    BrokenPipe,
+    // A path that holds a zero byte, or 4096 bytes or more.
+    InvalidPath,
+    // Bytes read as a text that are none.
+    NotUtf8,
+    // A write that took no byte of those it was given.
+    NoProgress,
+    // Any other, by the system's own number.
+    Other { code: i32 },
+}
+
+impl Copy for IoError { }
+
+impl IoError {
+    // The error a system's `errno` stands for: the numbers Linux and macOS share.
+    pub fn from_code(code: i32) -> IoError {
+        match code {
+            1 => IoError.NoPermission,
+            2 => IoError.NotFound,
+            13 => IoError.NoPermission,
+            17 => IoError.AlreadyExists,
+            20 => IoError.NotAFolder,
+            21 => IoError.IsAFolder,
+            28 => IoError.NoSpace,
+            32 => IoError.BrokenPipe,
+            _ => IoError.Other(code: code),
+        }
+    }
+}

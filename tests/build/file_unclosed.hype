@@ -1,0 +1,15 @@
+//- package
+name = "corpus.file_unclosed"
+dependencies = (std: (path: "../library/std"))
+//- main
+// An open file that nothing closes.
+use std.fs.File
+use std.fs.Fs
+use std.fs.OpenMode
+use std.io_error.IoError
+
+fn bad() -> Result[(), IoError] uses impl Fs {
+    let f = File.open("a.txt", OpenMode.Read)?
+}
+
+fn main() uses impl Fs { bad() else () }

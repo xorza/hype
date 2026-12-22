@@ -14,4 +14,41 @@ impl Str {
     // The text of `bytes`, which are UTF-8: anything else is undefined.
     @intrinsic
     pub unsafe fn from_bytes_unchecked(bytes: &[u8]) -> &Str
+
+    // The text of `bytes`, or `None` where they are not UTF-8.
+    pub fn from_bytes(bytes: &[u8]) -> Option[&Str] {
+        if is_utf8(bytes) { Some(unsafe { Str.from_bytes_unchecked(bytes) }) } else { None }
+    }
+}
+
+// Whether the bytes are UTF-8: characters of one to four bytes, each in the fewest that hold
+// it, none past U+10FFFF and no surrogate.
+fn is_utf8(bytes: &[u8]) -> bool {
+    mut at = 0_usize
+    while at < bytes.len() {
+        let first = bytes[at]
+        at += 1
+        if first < 0x80 {
+            continue
+        }
+        if first < 0xc2 || first > 0xf4 {
+            return false
+        }
+        // The least and the most the byte after the first may be, which shut out what fewer
+        // bytes hold, the surrogates, and what is past the last character.
+        let low = if first == 0xe0 { 0xa0_u8 } else if first == 0xf0 { 0x90 } else { 0x80 }
+        let high = if first == 0xed { 0x9f_u8 } else if first == 0xf4 { 0x8f } else { 0xbf }
+        if at == bytes.len() || bytes[at] < low || bytes[at] > high {
+            return false
+        }
+        at += 1
+        let more = if first < 0xe0 { 0_usize } else if first < 0xf0 { 1 } else { 2 }
+        for _ in 0..more {
+            if at == bytes.len() || bytes[at] & 0xc0 != 0x80 {
+                return false
+            }
+            at += 1
+        }
+    }
+    true
 }

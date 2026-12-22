@@ -1,0 +1,47 @@
+//- package
+name = "corpus.out"
+unsafe = true
+dependencies = (std: (path: "../library/std"))
+//- main
+// The library's `Out`: both streams, a text of no byte, and a buffer in place of them, whose
+// text is printed once it is whole.
+use std.alloc.Heap
+use std.io_error.IoError
+use std.out.Out
+use std.string.String
+
+fn greet(name: &Str) uses impl Out {
+    Out.write("hello, ") else ()
+    Out.write(name) else ()
+    Out.write("") else ()
+    Out.write("\n") else ()
+}
+
+fn warn() uses dyn Out { Out.write_error("careful\n") else () }
+
+struct Buffer { text: *mut String }
+
+impl Out for Buffer {
+    fn write(self: &Self, text: &Str) -> Result[(), IoError] {
+        unsafe { (*self.text).append(text) }
+        Ok(())
+    }
+
+    fn write_error(self: &Self, text: &Str) -> Result[(), IoError] {
+        unsafe { (*self.text).append("! ") }
+        unsafe { (*self.text).append(text) }
+        Ok(())
+    }
+}
+
+fn main(heap: Heap) uses impl Out {
+    greet("world")
+    warn()
+    mut text = String.new(heap)
+    with Out = Buffer(text: &mut text) {
+        greet("buffer")
+        warn()
+    }
+    Out.write("caught: ") else ()
+    Out.write(text.as_str()) else ()
+}

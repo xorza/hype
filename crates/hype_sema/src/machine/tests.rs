@@ -68,7 +68,9 @@ impl Checked {
             };
             assert_eq!(ty, int::named("i64"));
             printed.push(bits.cast_signed());
-            outcome = machine.resume(program, Value::Unit).unwrap();
+            outcome = machine
+                .resume(program, ExternResult::Value(Value::Unit))
+                .unwrap();
         }
         Run { outcome, printed }
     }
@@ -416,6 +418,7 @@ fn main() {
 }"#;
     let Checked { program, entry } = Checked::new(main);
     let mut machine = Machine::new(u64::MAX, CALLS_MAX);
+    let value = ExternResult::Value;
     let Outcome::Extern(ExternCall::Function { callee }) = machine.call(&program, entry) else {
         panic!("the run stops at `get`");
     };
@@ -434,16 +437,34 @@ fn main() {
         [Value::Bool(true), one_and_a_half, minus_three].map(ExternArg::Value)
     );
 
-    assert_eq!(machine.resume(&program, Value::Unit), Err(WrongType));
-    assert_eq!(machine.resume(&program, Value::Bool(true)), Err(WrongType));
-    assert_eq!(machine.resume(&program, minus_three), Err(WrongType));
+    assert_eq!(machine.resume(&program, value(Value::Unit)), Err(WrongType));
+    assert_eq!(
+        machine.resume(&program, value(Value::Bool(true))),
+        Err(WrongType)
+    );
+    assert_eq!(machine.resume(&program, value(minus_three)), Err(WrongType));
     let Ok(Outcome::Extern(ExternCall::Function { callee })) =
-        machine.resume(&program, Value::Int { ty: i64, bits: 41 })
+        machine.resume(&program, value(Value::Int { ty: i64, bits: 41 }))
     else {
         panic!("the run stops at `fcntl`");
     };
     assert_eq!(program.name(callee), "fcntl");
     // Past `...` each argument of its own type: a pointer, a binding's and literals'.
+    let ExternArg::Pointer(lent) = machine.args()[1] else {
+        panic!("a pointer is one, not {:?}", machine.args()[1]);
+    };
+    // The host reads and writes the program's memory through it, and no byte past it.
+    assert_eq!(machine.lent(lent, 8), Ok(&[41, 0, 0, 0, 0, 0, 0, 0][..]));
+    assert_eq!(machine.lent(lent, 9), Err(Undefined::OutOfBounds));
+    assert_eq!(machine.lent_text(lent), Ok(&[41][..]));
+    assert_eq!(machine.fill(lent, &[0x61, 0x62, 0]), Ok(()));
+    assert_eq!(machine.lent_text(lent), Ok(&b"ab"[..]));
+    assert_eq!(machine.fill(lent, &[1; 8]), Ok(()));
+    assert_eq!(machine.lent_text(lent), Err(Undefined::OutOfBounds));
+    assert_eq!(machine.fill(lent, &[0; 9]), Err(Undefined::OutOfBounds));
+    assert_eq!(machine.fill(lent, &[41, 0, 0, 0, 0, 0, 0, 0]), Ok(()));
+    let result = ExternResult::Pointer(lent);
+    assert_eq!(machine.resume(&program, result), Err(WrongType));
     assert_eq!(
         machine.args(),
         [
@@ -451,7 +472,7 @@ fn main() {
                 ty: int::named("i32"),
                 bits: 2,
             }),
-            ExternArg::Pointer,
+            ExternArg::Pointer(lent),
             ExternArg::Value(Value::Int {
                 ty: int::named("u32"),
                 bits: 7,
@@ -468,10 +489,10 @@ fn main() {
     );
     let Ok(Outcome::Extern(ExternCall::Function { callee })) = machine.resume(
         &program,
-        Value::Int {
+        value(Value::Int {
             ty: int::named("i32"),
             bits: 0,
-        },
+        }),
     ) else {
         panic!("the run stops at `debug_str`");
     };
@@ -487,10 +508,13 @@ fn main() {
         .values
         .iter()
         .find(|value| matches!(value, Value::Str(_)));
-    assert_eq!(machine.resume(&program, *literal.unwrap()), Err(WrongType));
+    assert_eq!(
+        machine.resume(&program, value(*literal.unwrap())),
+        Err(WrongType)
+    );
 
     let Ok(Outcome::Extern(ExternCall::Function { callee })) =
-        machine.resume(&program, Value::Unit)
+        machine.resume(&program, value(Value::Unit))
     else {
         panic!("the run stops at `debug_i64`");
     };
@@ -501,13 +525,13 @@ fn main() {
     );
 
     let Ok(Outcome::Extern(ExternCall::Function { callee })) =
-        machine.resume(&program, Value::Unit)
+        machine.resume(&program, value(Value::Unit))
     else {
         panic!("the run stops at `exit`");
     };
     assert_eq!(program.name(callee), "exit");
     // A function that does not return has no result to give.
-    assert_eq!(machine.resume(&program, Value::Unit), Err(WrongType));
+    assert_eq!(machine.resume(&program, value(Value::Unit)), Err(WrongType));
 }
 
 #[test]
