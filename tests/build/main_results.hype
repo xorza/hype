@@ -1,0 +1,34 @@
+//- package
+name = "corpus.main_results"
+unsafe = true
+dependencies = (
+    std: (path: "../library/std"),
+    kept: (path: "kept"),
+    number: (path: "number"),
+    result: (path: "result"),
+)
+//- main
+// What no `main` returns: an error with no text, or a must-close one, a number that is no
+// status, and a `Result` of one.
+struct Silent {}
+
+fn main() -> Result[(), Silent] { }
+//- kept/package
+name = "corpus.kept"
+unsafe = true
+dependencies = (std: (path: "../../library/std"))
+//- kept/main
+@must_close
+struct Lock {}
+
+fn main() -> Result[u8, Lock] { 0 }
+//- number/package
+name = "corpus.number"
+//- number/main
+fn main() -> i32 { 0 }
+//- result/package
+name = "corpus.result"
+unsafe = true
+dependencies = (std: (path: "../../library/std"))
+//- result/main
+fn main() -> Result[i32, i32] { 0 }

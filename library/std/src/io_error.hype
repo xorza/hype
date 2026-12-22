@@ -1,5 +1,7 @@
 //! Why the system did not do what a program asked of it.
 
+use fmt.Show
+use fmt.Writer
 use marker.Copy
 
 pub enum IoError {
@@ -24,6 +26,24 @@ pub enum IoError {
 }
 
 impl Copy for IoError { }
+
+impl Show for IoError {
+    fn show(self: &Self, out: &mut Writer) {
+        match *self {
+            IoError.NotFound => out.put("no such file or folder"),
+            IoError.NoPermission => out.put("permission denied"),
+            IoError.AlreadyExists => out.put("the file exists already"),
+            IoError.NotAFolder => out.put("not a folder"),
+            IoError.IsAFolder => out.put("is a folder"),
+            IoError.NoSpace => out.put("no space left"),
+            IoError.BrokenPipe => out.put("the pipe is closed"),
+            IoError.InvalidPath => out.put("a path too long, or with a zero byte"),
+            IoError.NotUtf8 => out.put("not UTF-8"),
+            IoError.NoProgress => out.put("nothing was written"),
+            IoError.Other(code: code) => out.write("system error ${code}"),
+        }
+    }
+}
 
 impl IoError {
     /// The error a system's `errno` stands for: the numbers Linux and macOS share.

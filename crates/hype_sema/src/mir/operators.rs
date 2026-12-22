@@ -8,7 +8,7 @@ use crate::mir::{
     BlockId, Callee, Case, Mir, Operand, Place, Projection, Rvalue, Statement, Terminator,
 };
 use crate::program::Program;
-use crate::program::instance::Instance;
+use crate::program::instance::{Instance, InstanceId};
 use crate::program::lang::{LangItem, PieceKind};
 use crate::program::lang_operator::LangOperator;
 use crate::program::ty::{TyId, TyKind};
@@ -288,6 +288,117 @@ impl Mir {
         let next = BlockId::new(1);
         mir.push_block(&[], Terminator::Drop { place, next }, node);
         mir.push_block(&[], Terminator::Return, node);
+        mir
+    }
+
+    /// The body of what a program starts at whose `main`, `main`, returns a `Result`: it gives
+    /// the status `main` returns, or 0. An error is given to the library's `main_failed` as a
+    /// `shown`, a `&dyn Show`, made of an `error`, a reference to it, and the status is 1.
+    pub(crate) fn of_start(
+        program: &mut Program,
+        main: InstanceId,
+        error: TyId,
+        shown: TyId,
+        node: NodeId,
+    ) -> Self {
+        let mut mir = Self::empty(0);
+        let u8_ty = program.types.intern(TyKind::Int(IntType::U8));
+        let status = mir.push_local(u8_ty);
+        // What `main` is given has no bytes: the heap, and a reference to the implementation
+        // of each effect.
+        let main_mir = program.mir(main);
+        let result = mir.push_local(main_mir.locals[Self::RESULT].ty);
+        let mut given = Vec::new();
+        let mut args = Vec::new();
+        for local in (0..main_mir.param_count).map(Self::param) {
+            let ty = main_mir.locals[local].ty;
+            let arg = mir.push_local(ty);
+            if let TyKind::Ref { pointee, .. } = program.types[ty] {
+                let implementation = mir.push_local(pointee);
+                given.push(Statement::Assign(
+                    arg,
+                    Rvalue::Ref {
+                        borrow: Borrow::Shared,
+                        place: implementation,
+                    },
+                ));
+            }
+            args.push(Operand::Move(arg));
+        }
+        let args = mir.operands.intern(&args);
+        let result_ty = mir.locals[result.local].ty;
+        let tag = mir.push_local(program.types.intern(TyKind::Int(program.tag(result_ty))));
+        let error = mir.push_local(error);
+        let shown = mir.push_local(shown);
+        let unit = mir.push_local(program.types.intern(TyKind::Unit));
+        let mut number = |bits| {
+            let ty = IntType::U8;
+            Operand::Const(program.values.intern(Value::Int { ty, bits }))
+        };
+        let (zero, one) = (number(0), number(1));
+
+        let [returned, ended, failed, told, dropped] = [1, 2, 3, 4, 5].map(BlockId::new);
+        let call = Terminator::Call {
+            callee: Callee::Instance(main),
+            args,
+            dest: result,
+            next: returned,
+        };
+        mir.push_block(&given, call, node);
+
+        let (ok, err) = program.result_variants();
+        let cases = mir.cases.intern(&[Case {
+            value: u64::from(ok),
+            target: ended,
+        }]);
+        let read = Statement::Assign(tag, Rvalue::Discriminant(result));
+        let switch = Terminator::Switch {
+            value: Operand::Copy(tag),
+            cases,
+            otherwise: failed,
+        };
+        mir.push_block(&[read], switch, node);
+
+        let held = |mir: &mut Self, variant| {
+            mir.project(result, Projection::VariantField { variant, field: 0 })
+        };
+        let value = if program.variant_field_ty(result_ty, ok, 0) == u8_ty {
+            Operand::Move(held(&mut mir, ok))
+        } else {
+            zero
+        };
+        let end = Statement::Assign(status, Rvalue::Use(value));
+        mir.push_block(&[end], Terminator::Return, node);
+
+        let place = held(&mut mir, err);
+        let lent = Rvalue::Ref {
+            borrow: Borrow::Shared,
+            place,
+        };
+        let erased = Rvalue::Erase {
+            operand: Operand::Copy(error),
+            ty: program.pointee(mir.locals[shown.local].ty),
+        };
+        let main_failed = program.lang.get(LangItem::MainFailed);
+        let args = mir.operands.intern(&[Operand::Copy(shown)]);
+        let tell = Terminator::Call {
+            callee: Callee::Item {
+                def: main_failed.expect("a `main` that fails has it"),
+                args: Program::NO_ARGS,
+            },
+            args,
+            dest: unit,
+            next: told,
+        };
+        let lend = [
+            Statement::Assign(error, lent),
+            Statement::Assign(shown, erased),
+        ];
+        mir.push_block(&lend, tell, node);
+        let next = dropped;
+        mir.push_block(&[], Terminator::Drop { place, next }, node);
+        let end = Statement::Assign(status, Rvalue::Use(one));
+        mir.push_block(&[end], Terminator::Return, node);
         mir
     }
 

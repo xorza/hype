@@ -1,0 +1,49 @@
+// What a program starts at whose `main` returns a `Result`: the compiler's own `start`.
+use fmt.Show
+use fmt.Writer
+
+effect Clock { fn now(self: &mut Self) -> i64 }
+
+struct SystemClock {}
+
+@default
+impl Clock for SystemClock { fn now(self: &mut Self) -> i64 { 1 } }
+
+struct Late { by: i64 }
+
+impl Show for Late { fn show(self: &Self, out: &mut Writer) { } }
+
+fn main() -> Result[u8, Late] uses impl Clock { fail Late(by: Clock.now()) }
+//- fmt
+@lang(result)
+pub enum Result[T, E] { Ok { value: T }, Err { error: E } }
+
+@lang(show)
+@unsized
+pub trait Show { fn show(self: &Self, out: &mut Writer) }
+
+@lang(writer)
+pub struct Writer { sink: &mut fn(&Str) }
+
+@lang(fmt)
+pub struct Fmt { pieces: &[Piece] }
+
+@lang(piece)
+pub enum Piece {
+    Text { value: &Str, width: usize },
+    Signed { value: i64, width: usize },
+    Unsigned { value: u64, width: usize },
+    Hex { value: u64, width: usize },
+    F32 { value: f32, width: usize },
+    F64 { value: f64, width: usize },
+    Fixed { value: f64, width: usize, precision: usize },
+    Bool { value: bool, width: usize },
+    Char { value: char, width: usize },
+    Value { value: &dyn Show },
+}
+
+@lang(show_piece)
+fn show_piece(piece: &Piece, out: &mut Writer) { }
+
+@lang(main_failed)
+fn main_failed(error: &dyn Show) { }

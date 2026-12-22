@@ -525,14 +525,25 @@ fn main() uses impl Env, impl Out {
 }
 "#;
 
-/// Runs `ENV_PROGRAM` with `args` and `HYPE_A` as given, in the interpreter for each target
-/// and as an executable where this machine is one, each to print `stdout`.
-fn check_env(group: &str, args: &[&OsStr], var: Option<&OsStr>, stdout: &str) {
+/// A program whose `main` gives back what is wrong with its arguments.
+const ARGS_PROGRAM: &str = "
+use std.env.ArgsError
+use std.env.Env
+
+fn main() -> Result[u8, ArgsError] uses impl Env {
+    let args = Env.args()?
+    if args.len() == 1 { 0 } else { 3 }
+}
+";
+
+/// Runs `program` with `args` and `HYPE_A` as given, in the interpreter for each target and
+/// as an executable where this machine is one, each to end as `expected`.
+fn check_env(group: &str, program: &str, args: &[&OsStr], var: Option<&OsStr>, expected: &Run) {
     let (name, above) = package(
         group,
         "env.hype",
         &format!(
-            "{ENV_PROGRAM}//- package\nname = \"corpus.env\"\ndependencies = (std: (path: \"../library/std\"))\n"
+            "{program}//- package\nname = \"corpus.env\"\ndependencies = (std: (path: \"../library/std\"))\n"
         ),
     );
     library_beside(group);
@@ -553,28 +564,38 @@ fn check_env(group: &str, args: &[&OsStr], var: Option<&OsStr>, stdout: &str) {
         if let Some(value) = var {
             run.env("HYPE_A", value);
         }
-        let expected = Run {
-            status: Some(0),
-            stdout: String::from(stdout),
-            stderr: String::new(),
-        };
-        assert_eq!(ended(&mut run, &above), expected, "{command:?} {args:?}");
+        assert_eq!(ended(&mut run, &above), *expected, "{command:?} {args:?}");
+    }
+}
+
+/// What a run that prints `stdout` and ends well gives.
+fn printed(stdout: &str) -> Run {
+    Run {
+        status: Some(0),
+        stdout: String::from(stdout),
+        stderr: String::new(),
     }
 }
 
 #[test]
 fn a_program_reads_its_arguments_and_its_environment() {
-    check_env("env", &[], None, "not set\n");
+    check_env("env", ENV_PROGRAM, &[], None, &printed("not set\n"));
     let args = ["a", "", "é --target"].map(OsStr::new);
-    let printed = "a\n\né --target\n";
-    let stdout = format!("{printed}{printed}b=c\n");
-    check_env("env", &args, Some(OsStr::new("b=c")), &stdout);
-    check_env(
-        "env",
-        &[OsStr::new("--")],
-        Some(OsStr::new("")),
-        "--\n--\n\n",
-    );
+    let lines = "a\n\né --target\n";
+    let given = printed(&format!("{lines}{lines}b=c\n"));
+    let var = Some(OsStr::new("b=c"));
+    check_env("env", ENV_PROGRAM, &args, var, &given);
+    let (args, var) = ([OsStr::new("--")], Some(OsStr::new("")));
+    let given = printed("--\n--\n\n");
+    check_env("env", ENV_PROGRAM, &args, var, &given);
+
+    // What `main` returns is the status.
+    check_env("env", ARGS_PROGRAM, &[], None, &printed(""));
+    let given = Run {
+        status: Some(3),
+        ..printed("")
+    };
+    check_env("env", ARGS_PROGRAM, &args, None, &given);
 }
 
 /// A system whose arguments are text gives no other.
@@ -586,12 +607,14 @@ fn an_argument_or_a_variable_that_is_not_utf_8_is_an_error() {
     let bytes = OsStr::from_bytes(b"a\xff");
     let told = "the second is not UTF-8\n";
     let args = [OsStr::new("a"), bytes, bytes];
-    check_env(
-        "env_bytes",
-        &args,
-        Some(bytes),
-        &format!("{told}{told}not UTF-8\n"),
-    );
+    let given = printed(&format!("{told}{told}not UTF-8\n"));
+    check_env("env_bytes", ENV_PROGRAM, &args, Some(bytes), &given);
+    let given = Run {
+        status: Some(1),
+        stdout: String::new(),
+        stderr: String::from("error: argument 2 is not UTF-8\n"),
+    };
+    check_env("env_bytes", ARGS_PROGRAM, &args, None, &given);
 }
 
 #[test]

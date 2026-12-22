@@ -1,0 +1,15 @@
+//- package
+name = "corpus.main_status"
+unsafe = true
+dependencies = (std: (path: "../library/std"))
+//- main
+// The status `main` returns, once what it deferred has run.
+unsafe extern fn debug_i64(x: i64)
+
+fn told(n: i64) { unsafe { debug_i64(n) } }
+
+fn main() -> u8 {
+    defer told(1)
+    told(0)
+    203
+}

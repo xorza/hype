@@ -203,8 +203,9 @@ impl Session {
         // The fuel of a run that is asked for is all there is, and its calls too: only the
         // program says when it ends, and the bytes of its stack how deep it goes.
         let mut machine = Machine::new(u64::MAX, u32::MAX);
-        let Err(error) = self.run(&mut machine, entry, args, out) else {
-            return ExitCode::SUCCESS;
+        let error = match self.run(&mut machine, entry, args, out) {
+            Ok(()) => return ExitCode::from(machine.status(&self.program, entry)),
+            Err(error) => error,
         };
         report.push_str(&String::from_utf8_lossy(machine.panic_text()));
         let written = "a `String` takes every write";

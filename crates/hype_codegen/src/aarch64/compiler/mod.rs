@@ -1,10 +1,10 @@
 use hype_link::{Object, Relocation, SymbolRef};
-use hype_sema::{InstanceId, Program};
+use hype_sema::{InstanceId, Program, Repr, Scalar};
 
 use crate::aarch64::assembler::{Assembler, TooLarge};
 use crate::aarch64::emitter::{Buffers, Emitter};
 use crate::aarch64::frame::{Frame, FrameTooLarge};
-use crate::aarch64::runtime::{Runtime, System};
+use crate::aarch64::runtime::{Runtime, Status, System};
 use crate::aarch64::symbols::{Item, Symbols};
 use crate::error::CodegenError;
 
@@ -71,8 +71,13 @@ impl Compiler {
             Item::Start => {
                 let main = self.symbols.function(Item::Instance(entry));
                 let words = self.symbols.start_data();
+                let (_, ret) = program.signature_types(entry);
+                let status = match program.repr(ret) {
+                    Repr::Scalar(Scalar::Unit) => Status::Zero,
+                    _ => Status::Returned,
+                };
                 self.runtime()
-                    .start(SymbolRef::Datum(words), SymbolRef::Function(main));
+                    .start(SymbolRef::Datum(words), SymbolRef::Function(main), status);
             }
             Item::Panic => self.runtime().panic(),
             Item::PanicText => self.runtime().panic_text(),

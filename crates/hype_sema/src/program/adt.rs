@@ -16,12 +16,14 @@ use crate::program::variant::Variant;
 impl Program {
     /// The positions of `Option`'s variants: `Some`'s, then `None`'s.
     pub(crate) fn option_variants(&self) -> (u32, u32) {
-        let variants = LangItem::Option.variants();
-        let position = |name: &str| {
-            let found = variants.iter().position(|variant| variant.name == name);
-            index::from_usize(found.expect("`Option` has `Some` and `None`"))
-        };
+        let position = |name| LangItem::Option.variant_position(name);
         (position("Some"), position("None"))
+    }
+
+    /// The positions of `Result`'s variants: `Ok`'s, then `Err`'s.
+    pub(crate) fn result_variants(&self) -> (u32, u32) {
+        let position = |name| LangItem::Result.variant_position(name);
+        (position("Ok"), position("Err"))
     }
 
     /// The fields of a struct or of an enum's every variant, one run, where they are read.

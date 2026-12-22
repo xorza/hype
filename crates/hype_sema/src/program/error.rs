@@ -655,9 +655,19 @@ pub(crate) enum SemaError {
         from: Symbol,
         rule: ResultRule,
     },
-    /// A `main` that takes or returns something, which the compiler has no way to start yet.
-    /// `at` is its name.
+    /// A `main` that takes or returns something no program starts or ends with. `at` is its
+    /// name.
     MainSignature {
+        at: Location,
+    },
+    /// A `main` whose error, of the type `ty`, has no text. `at` is its name.
+    MainErrorHidden {
+        ty: TyId,
+        at: Location,
+    },
+    /// A `main` whose error, of the type `ty`, is must-close. `at` is its name.
+    MainErrorKept {
+        ty: TyId,
         at: Location,
     },
     /// An effect of a `uses` list passed in no way its place takes, as `why` says.
@@ -1178,6 +1188,8 @@ pub(crate) enum LangUse {
     Literal,
     /// A number is shown by it.
     Show,
+    /// The error `main` returns is printed by it.
+    MainError,
 }
 
 /// A part of a substitution's format.
@@ -1413,6 +1425,7 @@ impl SemaError {
                     LangUse::Box => "the value of a `Box` is changed by the item",
                     LangUse::Literal => "a literal with a substitution is the item",
                     LangUse::Show => "a number is shown by the item",
+                    LangUse::MainError => "the error `main` returns is printed by the item",
                 };
                 (
                     format!(
@@ -2283,7 +2296,22 @@ impl SemaError {
             }
             Self::MainSignature { at } => (
                 String::from(
-                    "`main` takes the heap, `heap: Heap`, or nothing, and returns nothing yet",
+                    "`main` takes the heap, `heap: Heap`, or nothing, and returns nothing, a \
+                     `u8` or a `Result` of either",
+                ),
+                at,
+            ),
+            Self::MainErrorHidden { ty, at } => (
+                format!(
+                    "the error `main` returns is printed, and {} has no impl of `Show`",
+                    program.ty_phrase(ty)
+                ),
+                at,
+            ),
+            Self::MainErrorKept { ty, at } => (
+                format!(
+                    "the error `main` returns is dropped once it is printed, and {} is must-close",
+                    program.ty_phrase(ty)
                 ),
                 at,
             ),

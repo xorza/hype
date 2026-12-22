@@ -1,0 +1,35 @@
+//- package
+name = "corpus.main_error"
+unsafe = true
+dependencies = (std: (path: "../library/std"))
+//- main
+// An error `main` returns: what it deferred has run, the error is printed with what it holds,
+// and then dropped.
+use std.fmt.Show
+use std.fmt.Writer
+use std.ops.Destroy
+
+unsafe extern fn debug_i64(x: i64)
+
+fn told(n: i64) { unsafe { debug_i64(n) } }
+
+struct Broken { part: i64 }
+
+impl Destroy for Broken {
+    fn destroy(self: &mut Self) { told(self.part) }
+}
+
+impl Show for Broken {
+    fn show(self: &Self, out: &mut Writer) { out.write("part ${self.part} is broken") }
+}
+
+fn load(part: i64) -> Result[i64, Broken] {
+    if part > 1 { fail Broken(part: part) }
+    part
+}
+
+fn main() -> Result[(), Broken] {
+    defer told(0)
+    told(load(1)?)
+    told(load(2)?)
+}

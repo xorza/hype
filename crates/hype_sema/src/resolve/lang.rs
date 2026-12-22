@@ -4,7 +4,7 @@ use alloc::vec::Vec;
 
 use hype_collections::index;
 use hype_source::Location;
-use hype_syntax::{BitWidth, IntType, Mutability, NodeId, Safety, Signedness, TokenId};
+use hype_syntax::{IntType, Mutability, NodeId, Safety, TokenId};
 
 use crate::program::Program;
 use crate::program::builtin::Builtin;
@@ -83,14 +83,19 @@ impl Resolver<'_> {
                             LangTy::Ref(Mutability::Shared, &PIECE),
                             LangTy::Ref(Mutability::Mutable, &OUT),
                         ];
-                        self.is_plain_fn(def, signature, params, LangTy::Unit)
+                        self.is_plain_fn(def, signature, &params, LangTy::Unit)
                     }
                     LangItem::PanicAt => {
                         let params = [
                             LangTy::Ref(Mutability::Shared, &LangTy::Str),
                             LangTy::Item(LangItem::Fmt),
                         ];
-                        self.is_plain_fn(def, signature, params, LangTy::Never)
+                        self.is_plain_fn(def, signature, &params, LangTy::Never)
+                    }
+                    LangItem::MainFailed => {
+                        const SHOWN: LangTy = LangTy::Dyn(LangItem::Show);
+                        let params = [LangTy::Ref(Mutability::Shared, &SHOWN)];
+                        self.is_plain_fn(def, signature, &params, LangTy::Unit)
                     }
                     _ => self.is_runtime_typed(item, def, signature),
                 }),
@@ -262,7 +267,7 @@ impl Resolver<'_> {
         &self,
         def: DefId,
         signature: Signature,
-        params: [LangTy; 2],
+        params: &[LangTy],
         ret: LangTy,
     ) -> bool {
         let program = &*self.program;
@@ -272,16 +277,13 @@ impl Resolver<'_> {
         program.generics[def].is_empty()
             && signature.safety == Safety::Safe
             && found.len() == params.len()
-            && found.iter().zip(params).all(|(&ty, shape)| is(ty, shape))
+            && found.iter().zip(params).all(|(&ty, &shape)| is(ty, shape))
             && is(signature.ret, ret)
     }
 
     /// `*mut u8`, which the heap gives and takes.
     pub(super) fn bytes_ptr(&mut self) -> TyId {
-        let u8_ty = self.intern(TyKind::Int(IntType::Bits {
-            signedness: Signedness::Unsigned,
-            width: BitWidth::new(8).expect("8 bits is a width"),
-        }));
+        let u8_ty = self.intern(TyKind::Int(IntType::U8));
         self.intern(TyKind::Ptr {
             mutability: Mutability::Mutable,
             pointee: u8_ty,

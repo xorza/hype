@@ -304,6 +304,18 @@ impl Machine {
         self.run(program)
     }
 
+    /// The status the program ends with, once its `entry` returned: what it returned, or 0
+    /// where that is nothing.
+    pub fn status(&self, program: &Program, entry: InstanceId) -> u8 {
+        let (_, ret) = program.signature_types(entry);
+        let status = match self.result(program, ret, &mut Vec::new()) {
+            Ok(Returned::Value(Value::Unit)) => 0,
+            Ok(Returned::Value(value)) => value.bits(),
+            other => unreachable!("{other:?} is no status"),
+        };
+        u8::try_from(status).expect("a program ends with nothing or a `u8`")
+    }
+
     /// The arguments of the external call the run stopped at, each of the type the function
     /// declares.
     pub fn args(&self) -> &[ExternArg] {

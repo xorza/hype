@@ -1,0 +1,88 @@
+main.<SystemClock as Clock>.now
+    _0: i64
+    _1: &mut SystemClock self
+bb0:
+    _0 = 1_i64
+    return
+main.<Late as Show>.show
+    _0: ()
+    _1: &Late self
+    _2: &mut Writer out
+bb0:
+    return
+main.main
+    _0: Result[u8, Late]
+    _1: &impl Clock Clock
+    _2: Late
+    _3: i64
+    _4: &mut impl Clock
+bb0:
+    StorageLive(_2)
+    StorageLive(_3)
+    StorageLive(_4)
+    _4 = Cast(_1)
+    _3 = call main.Clock.now[impl Clock](move _4) -> bb1
+bb1:
+    _2 = Late(by: _3)
+    _0 = Result[u8, Late].Err(error: move _2)
+    StorageDead(_4)
+    StorageDead(_3)
+    StorageDead(_2)
+    return
+fmt.show_piece
+    _0: ()
+    _1: &Piece piece
+    _2: &mut Writer out
+bb0:
+    return
+fmt.main_failed
+    _0: ()
+    _1: &dyn Show error
+bb0:
+    return
+main.start
+    _0: u8
+    _1: Result[u8, Late]
+    _2: &SystemClock
+    _3: SystemClock
+    _4: u8
+    _5: &Late
+    _6: &dyn Show
+    _7: ()
+bb0:
+    _2 = &_3
+    _1 = call main.main[SystemClock](move _2) -> bb1
+bb1:
+    _4 = discriminant(_1)
+    switch _4 [0: bb2, else: bb3]
+bb2:
+    _0 = move (_1 as Ok).value
+    return
+bb3:
+    _5 = &(_1 as Err).error
+    _6 = Erase(_5 as dyn Show)
+    _7 = call fmt.main_failed(_6) -> bb4
+bb4:
+    drop (_1 as Err).error -> bb5
+bb5:
+    _0 = 1_u8
+    return
+main.main[SystemClock]
+    _0: Result[u8, Late]
+    _1: &SystemClock Clock
+    _2: Late
+    _3: i64
+    _4: &mut SystemClock
+bb0:
+    StorageLive(_2)
+    StorageLive(_3)
+    StorageLive(_4)
+    _4 = Cast(_1)
+    _3 = call main.<SystemClock as Clock>.now(move _4) -> bb1
+bb1:
+    _2 = Late(by: _3)
+    _0 = Result[u8, Late].Err(error: move _2)
+    StorageDead(_4)
+    StorageDead(_3)
+    StorageDead(_2)
+    return

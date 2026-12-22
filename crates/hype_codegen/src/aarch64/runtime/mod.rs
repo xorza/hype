@@ -20,6 +20,15 @@ pub(crate) enum System {
     Macos,
 }
 
+/// The status a program ends with once its first function returns.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub(crate) enum Status {
+    /// 0, as the function returns nothing.
+    Zero,
+    /// What it returns.
+    Returned,
+}
+
 /// One function of the runtime as it is written.
 #[derive(Debug)]
 pub(crate) struct Runtime<'a> {
@@ -42,8 +51,8 @@ impl Runtime<'_> {
 
     /// The system starts the program here, with the stack it made. It keeps where the
     /// arguments and the environment are in `words`, `start_data`'s, runs `main` and ends the
-    /// program with the status 0.
-    pub(crate) fn start(&mut self, words: SymbolRef, main: SymbolRef) {
+    /// program with the status `main` gives.
+    pub(crate) fn start(&mut self, words: SymbolRef, main: SymbolRef, status: Status) {
         let at = Reg::X9;
         if self.system == System::Linux {
             linux::started(self.asm);
@@ -64,7 +73,10 @@ impl Runtime<'_> {
             });
         }
         self.asm.call(main);
-        self.exit(0);
+        match status {
+            Status::Zero => self.exit(0),
+            Status::Returned => self.exit_with_result(),
+        }
     }
 
     /// A call of the heap, whose `arg_count` arguments are in `x0` on: gives `runtime` the
@@ -280,9 +292,15 @@ impl Runtime<'_> {
 
     /// Ends the program with a status.
     fn exit(&mut self, status: u64) {
+        self.asm.mov_imm(Reg::X0, status);
+        self.exit_with_result();
+    }
+
+    /// Ends the program with the status in `x0`, where a function returned it.
+    fn exit_with_result(&mut self) {
         match self.system {
-            System::Linux => linux::exit(self.asm, status),
-            System::Macos => macos::exit(self.asm, self.symbols, status),
+            System::Linux => linux::exit(self.asm),
+            System::Macos => macos::exit(self.asm, self.symbols),
         }
     }
 }
@@ -428,7 +446,7 @@ mod tests {
             symbols: &mut symbols,
             system: System::Linux,
         };
-        runtime.start(WORDS, MAIN);
+        runtime.start(WORDS, MAIN, Status::Zero);
         // The stack holds the count, the arguments, a null, then the environment.
         let started = [
             Inst::Load {
@@ -459,7 +477,8 @@ mod tests {
             },
         ];
         // `exit_group(0)` is the call 94.
-        let exit = |status| [movz(Reg::X0, status), movz(Reg::X8, 94), Inst::Svc];
+        let end = [movz(Reg::X8, 94), Inst::Svc];
+        let exit = |status| [&[movz(Reg::X0, status)][..], &end].concat();
         let start = [&started[..], &keep(), &[Inst::Bl { offset: 0 }], &exit(0)].concat();
         assert_eq!(runtime.asm.words(), words(&start));
         let call_main = Link {
@@ -470,13 +489,19 @@ mod tests {
         let links = [&words_links(20)[..], &[call_main]].concat();
         assert_eq!(runtime.asm.links(), links);
 
+        // The status `main` returns is where the call passes it.
+        runtime.asm.clear();
+        runtime.start(WORDS, MAIN, Status::Returned);
+        let start = [&started[..], &keep(), &[Inst::Bl { offset: 0 }], &end].concat();
+        assert_eq!(runtime.asm.words(), words(&start));
+
         runtime.asm.clear();
         runtime.panic();
         // The branches are written once every label has its place.
         runtime.asm.finish().unwrap();
         // `write(2, bytes, len)` is the call 64, and the status of a panic 101.
         let write = [movz(Reg::X8, 64), Inst::Svc];
-        let expected = [panic(&write), Vec::from(exit(101))].concat();
+        let expected = [panic(&write), exit(101)].concat();
         assert_eq!(runtime.asm.words(), words(&expected));
         assert_eq!(runtime.asm.links(), []);
 
@@ -521,7 +546,7 @@ mod tests {
             symbols: &mut symbols,
             system: System::Macos,
         };
-        runtime.start(WORDS, MAIN);
+        runtime.start(WORDS, MAIN, Status::Zero);
         let exit = |status| [&[movz(Reg::X0, status)][..], &call_import()].concat();
         let start = [&keep()[..], &[Inst::Bl { offset: 0 }], &exit(0)].concat();
         assert_eq!(runtime.asm.words(), words(&start));

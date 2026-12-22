@@ -1,0 +1,7 @@
+//- package
+name = "corpus.main_ok"
+unsafe = true
+dependencies = (std: (path: "../library/std"))
+//- main
+// A `Result` of nothing.
+fn main() -> Result[(), i32] { }

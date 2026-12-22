@@ -2052,11 +2052,6 @@ The batches follow what each stands on, and three things come before their first
 
 ## Batch 15: Text
 
-- [ ] `main`'s result: nothing, a `u8`, or a `Result` of either with an error that is shown.
-  Tests, on both engines: a status of 3 returned; `Env.args()?` of one that is not UTF-8, the line
-  printed and status 1; an `Err` prints `error: ` and its text and
-  ends with 1; a `defer` in `main` has run before either; a `main` that returns an `i32`, and
-  one whose error is must-close, each its error.
 - [ ] `print`, `String.from(heap, …)`, `append`. `debug_i64` and `debug_str` are deleted, every
   `run/` case prints through `std`, and every `extern fn` that is called is
   `CodegenError::NoExtern` on Linux.
@@ -3299,3 +3294,15 @@ Taken while the plan was carried out; each stays when its item is deleted.
   `assertion failed`: a message would be shown from values evaluated where the condition holds too,
   and `if !held { panic("…") }` says it with none. It is in every build, as Rust's
   [`assert!`](https://doc.rust-lang.org/std/macro.assert.html).
+- **Batch 15, a `main` that returns a `Result` is called by a function the compiler writes**, `start`,
+  whose blocks both engines run as any function's: it reads the `Result`, gives the error to the
+  library's `@lang(main_failed)` as a `&dyn Show`, drops it and returns the status. As Rust's
+  [`lang_start`](https://github.com/rust-lang/rust/blob/master/library/std/src/rt.rs) calls a `main`
+  through [`Termination`](https://doc.rust-lang.org/std/process/trait.Termination.html). Refused: a
+  trait for what `main` returns, as `DESIGN.md` states the four forms; and each engine reading the
+  `Result`, which is one thing done twice.
+- **Batch 15, only a `Result` has a `start`**: a `main` of nothing or a `u8` is what the program starts
+  at, and its status is 0 or what it returns, so a program without the library needs none.
+- **Batch 15, the errors of `std` are shown** by a short text in lower case with no full stop, as
+  Rust's [`Error`](https://doc.rust-lang.org/std/error/trait.Error.html) asks of one, since it
+  follows `error: `.

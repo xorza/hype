@@ -1,3 +1,3 @@
-src/main.hype:1:4: error: `main` takes the heap, `heap: Heap`, or nothing, and returns nothing yet
+src/main.hype:1:4: error: `main` takes the heap, `heap: Heap`, or nothing, and returns nothing, a `u8` or a `Result` of either
 fn main(count: i32) -> i32 { count }
    ^^^^

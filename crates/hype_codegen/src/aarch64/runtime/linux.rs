@@ -39,8 +39,8 @@ pub(super) fn write(asm: &mut Assembler, fd: u64) {
     asm.push(Inst::Svc);
 }
 
-pub(super) fn exit(asm: &mut Assembler, status: u64) {
-    asm.mov_imm(Reg::X0, status);
+/// The status is in `x0`, whose low byte the system takes.
+pub(super) fn exit(asm: &mut Assembler) {
     asm.mov_imm(Reg::X8, SYS_EXIT_GROUP);
     asm.push(Inst::Svc);
 }

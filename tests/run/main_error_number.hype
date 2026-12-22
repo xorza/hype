@@ -1,0 +1,9 @@
+//- package
+name = "corpus.main_error_number"
+unsafe = true
+dependencies = (std: (path: "../library/std"))
+//- main
+// An error that is a number, and a status not reached.
+fn main() -> Result[u8, i32] {
+    fail 7
+}

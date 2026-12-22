@@ -1,0 +1,14 @@
+--- stderr
+main_results/src/main.hype:5:4: error: the error `main` returns is printed, and `Silent` has no impl of `Show`
+fn main() -> Result[(), Silent] { }
+   ^^^^
+main_results/kept/src/main.hype:4:4: error: the error `main` returns is dropped once it is printed, and `Lock` is must-close
+fn main() -> Result[u8, Lock] { 0 }
+   ^^^^
+main_results/number/src/main.hype:1:4: error: `main` takes the heap, `heap: Heap`, or nothing, and returns nothing, a `u8` or a `Result` of either
+fn main() -> i32 { 0 }
+   ^^^^
+main_results/result/src/main.hype:1:4: error: `main` takes the heap, `heap: Heap`, or nothing, and returns nothing, a `u8` or a `Result` of either
+fn main() -> Result[i32, i32] { 0 }
+   ^^^^
+--- status 1

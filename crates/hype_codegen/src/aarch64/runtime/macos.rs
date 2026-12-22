@@ -12,8 +12,8 @@ pub(super) fn write(asm: &mut Assembler, symbols: &mut Symbols, fd: u64) {
     asm.call_import(symbols.import(Import::Write.name()));
 }
 
-/// Not `exit`: the program has nothing of the library to finish.
-pub(super) fn exit(asm: &mut Assembler, symbols: &mut Symbols, status: u64) {
-    asm.mov_imm(Reg::X0, status);
+/// Not `exit`: the program has nothing of the library to finish. The status is in `x0`, whose
+/// low byte the system takes.
+pub(super) fn exit(asm: &mut Assembler, symbols: &mut Symbols) {
     asm.call_import(symbols.import(Import::Exit.name()));
 }

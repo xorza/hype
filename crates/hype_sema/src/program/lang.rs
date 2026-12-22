@@ -54,6 +54,7 @@ pub(crate) enum LangItem {
     Piece,
     ShowPiece,
     PanicAt,
+    MainFailed,
 }
 
 /// What the compiler knows of a lang item: how it is named and the shape it has.
@@ -537,6 +538,12 @@ const SPECS: [LangSpec; LangItem::ALL.len()] = [
         "panic_at",
         "fn panic_at(place: &Str, message: Fmt) -> Never",
     ),
+    // What tells of the error a `main` returns.
+    LangSpec::function(
+        "main_failed",
+        "main_failed",
+        "fn main_failed(error: &dyn Show)",
+    ),
 ];
 
 /// `Piece`'s variants, in the order of [`PieceKind`].
@@ -591,7 +598,7 @@ const PIECES: [LangVariant; 10] = [
 ];
 
 impl LangItem {
-    const ALL: [Self; 39] = [
+    const ALL: [Self; 40] = [
         Self::Option,
         Self::Result,
         Self::Copy,
@@ -631,7 +638,17 @@ impl LangItem {
         Self::Piece,
         Self::ShowPiece,
         Self::PanicAt,
+        Self::MainFailed,
     ];
+
+    /// The position of the variant `name` of an enum the compiler knows.
+    pub(crate) fn variant_position(self, name: &str) -> u32 {
+        let found = self
+            .variants()
+            .iter()
+            .position(|variant| variant.name == name);
+        index::from_usize(found.expect("the enum has the variant"))
+    }
 
     /// The item a marker names by `name`, as `option` in `@lang(option)`.
     pub(crate) fn from_marker(name: &str) -> Option<Self> {

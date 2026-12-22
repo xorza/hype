@@ -8,7 +8,7 @@ use hype_collections::{
     Id, IndexMap, Interner, SideTable, SliceInterner, StrInterner, Table, index,
 };
 use hype_source::{Diagnostic, FileId, Location, Place, SourceFile};
-use hype_syntax::{Ast, BitWidth, IntType, Mutability, Node, NodeId, Passing, Signedness, TokenId};
+use hype_syntax::{Ast, BitWidth, IntType, Mutability, Node, NodeId, Signedness, TokenId};
 use hype_target::Target;
 
 use crate::check::Checker;
@@ -52,6 +52,7 @@ pub(crate) mod comptime;
 pub(crate) mod def;
 pub(crate) mod destroys;
 pub(crate) mod effect;
+pub(crate) mod entry;
 pub(crate) mod error;
 pub(crate) mod field;
 pub(crate) mod generic_param;
@@ -574,77 +575,6 @@ impl Program {
         let comptime = self.comptimes.push(Lazy::Pending);
         debug_assert_eq!(comptime, id);
         id
-    }
-
-    /// Finds each package's `fn main`, in its module `main`, and makes the instance of it its
-    /// run starts at, or reports why there is none.
-    fn entries(&mut self) {
-        let main = self.symbols.intern("main");
-        let path = self.paths.intern(&[main]);
-        for package in self.packages.ids() {
-            let module = self.packages[package].modules.get(&path);
-            let def = module.and_then(|&module| self.modules[module].items.get(&main));
-            let Some(&def) = def.filter(|&&def| self.defs[def].kind == DefKind::Fn) else {
-                continue;
-            };
-            let at = self.def_location(def);
-            if self.written_generic_count(def) != 0 {
-                self.errors.push(SemaError::GenericMain { at });
-                continue;
-            }
-            // One that could not be read is reported as that.
-            let Lazy::Done(Ok(signature)) = self.signatures[def] else {
-                continue;
-            };
-            let heap = self.lang.get(LangItem::Heap);
-            let is_heap =
-                |ty: TyId| matches!(self.types[ty], TyKind::Adt { def, .. } if Some(def) == heap);
-            let written = index::to_usize(self.written_count(signature));
-            let params = &self.ty_lists[signature.params][..written];
-            if params.len() > 1
-                || !params.iter().all(|&param| is_heap(param))
-                || self.types[signature.ret] != TyKind::Unit
-            {
-                self.errors.push(SemaError::MainSignature { at });
-            }
-            let Some(args) = self.default_implementations(signature, at) else {
-                continue;
-            };
-            let instance = self.instances.intern(Instance { def, args });
-            self.packages[package].entry = Some(instance);
-            // One with an error has no body, and is reported.
-            if args != Self::NO_ARGS && self.generic_mirs.contains_key(&def) {
-                let made = self.instantiate(instance);
-                made.expect("its generic body is kept");
-            }
-        }
-    }
-
-    /// The type of the default implementation of each effect `main` uses, of `signature`, as the
-    /// arguments of its instance: `None` where one has none, which is reported at `at`.
-    fn default_implementations(&mut self, signature: Signature, at: Location) -> Option<ArgsId> {
-        let mut args = Vec::new();
-        let mut is_whole = true;
-        for nth in 0..self.effects[signature.effects].len() {
-            let UsedEffect {
-                def: effect,
-                passing,
-            } = self.effects[signature.effects][nth];
-            if passing == Passing::Dyn {
-                self.errors.push(SemaError::MainDyn { effect, at });
-                is_whole = false;
-                continue;
-            }
-            if let Some(&block) = self.effect_defaults.get(&effect) {
-                let header = self.impls[block].header();
-                let header = header.expect("a default's header was read");
-                args.push(Arg::Ty(self.self_arg(header)));
-            } else {
-                self.errors.push(SemaError::MainEffect { effect, at });
-                is_whole = false;
-            }
-        }
-        is_whole.then(|| self.args.intern(&args))
     }
 
     /// Whether the program is checked and nothing is wrong with it, so every function has
