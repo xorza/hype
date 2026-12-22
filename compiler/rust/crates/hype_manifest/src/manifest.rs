@@ -1,6 +1,7 @@
 use alloc::vec::Vec;
 
 use hype_collections::StrInterner;
+use hype_source::Span;
 use hype_syntax::{Ast, Node};
 
 use crate::dependency::Dependency;
@@ -13,6 +14,8 @@ use crate::workspace::Workspace;
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct Manifest {
     name: PackageName,
+    /// Where the name is written.
+    name_at: Span,
     unsafe_code: UnsafeCode,
     dependencies: Vec<Dependency>,
 }
@@ -76,9 +79,9 @@ impl Manifest {
         let mut name = None;
         if let Some(Entry { value, .. }) = entry(Key::Name) {
             if let Some(written) = reader.string(value) {
-                name = PackageName::new(written);
+                let at = ast.span(text, value);
+                name = PackageName::new(written).map(|name| (name, at));
                 if name.is_none() {
-                    let at = ast.span(text, value);
                     reader.error(ManifestError::NameForm { at });
                 }
             }
@@ -109,8 +112,10 @@ impl Manifest {
         if reader.is_wrong {
             return None;
         }
+        let (name, name_at) = name?;
         Some(Self {
-            name: name?,
+            name,
+            name_at,
             unsafe_code,
             dependencies: dependencies.unwrap_or_default(),
         })
@@ -118,6 +123,11 @@ impl Manifest {
 
     pub const fn name(&self) -> &PackageName {
         &self.name
+    }
+
+    /// Where the name is written.
+    pub const fn name_at(&self) -> Span {
+        self.name_at
     }
 
     pub const fn unsafe_code(&self) -> UnsafeCode {

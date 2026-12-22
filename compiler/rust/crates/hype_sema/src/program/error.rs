@@ -17,7 +17,7 @@ use crate::program::instance::InstanceId;
 use crate::program::intrinsic::Intrinsic;
 use crate::program::lang::LangItem;
 use crate::program::module::{Module, ModuleId};
-use crate::program::package::Symbol;
+use crate::program::package::{PackageId, Symbol};
 use crate::program::reflected::FieldsIn;
 use crate::program::solve::UnmetWhy;
 use crate::program::trait_ref::TraitRef;
@@ -31,6 +31,11 @@ pub(crate) enum SemaError {
     Manifest {
         file: FileId,
         error: ManifestError,
+    },
+    /// A package that declares the name of `first`, one added before it from another folder.
+    PackageTwice {
+        package: PackageId,
+        first: PackageId,
     },
     /// A part of the language the compiler does not check yet.
     Unsupported {
@@ -1451,6 +1456,23 @@ impl SemaError {
         let mut notes = Vec::new();
         let (message, location) = match *self {
             Self::Manifest { file, error } => return error.diagnostic(file),
+            Self::PackageTwice { package, first } => {
+                let named = |package| {
+                    let package = &program.packages[package];
+                    let manifest = package.manifest().expect("a package with a name");
+                    let at = Location {
+                        file: package.manifest_file,
+                        span: manifest.name_at(),
+                    };
+                    (manifest.name().text(), at)
+                };
+                let (name, at) = named(package);
+                notes = note("the first is here", named(first).1);
+                (
+                    format!("another package of this build has the name `{name}`"),
+                    at,
+                )
+            }
             Self::Unsupported { at } => (String::from("the compiler does not check this yet"), at),
             Self::GlobalBinding { at } => (
                 String::from(

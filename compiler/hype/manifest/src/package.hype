@@ -6,6 +6,7 @@ use dependency.Dependency
 use entries.{Reader, find, string}
 use error.{Form, ManifestError, ManifestFile}
 use package_name.PackageName
+use source.span.Span
 use std.alloc.Heap
 use std.cmp.Eq
 use std.marker.Copy
@@ -19,7 +20,13 @@ pub comptime MANIFEST_FILE: &Str = "package.hype"
 
 /// What a `package.hype` states.
 @derive(Eq)
-pub struct Manifest { name: PackageName, unsafe_code: UnsafeCode, dependencies: Vec[Dependency] }
+pub struct Manifest {
+    name: PackageName,
+    /// Where the name is written.
+    name_at: Span,
+    unsafe_code: UnsafeCode,
+    dependencies: Vec[Dependency],
+}
 
 /// Whether a package may hold `unsafe` blocks and `extern` functions.
 @derive(Copy, Eq)
@@ -80,10 +87,10 @@ impl Manifest {
         match find(entries, Key.Name) {
             Some(entry) => match string(ast, text, entry.value) {
                 Some(written) => {
-                    name = PackageName.new(heap, written)
-                    if name.is_none() {
-                        let at = ast.span(text, entry.value)
-                        reader.error(ManifestError.NameForm(at: at))
+                    let at = ast.span(text, entry.value)
+                    match PackageName.new(heap, written) {
+                        Some(read) => { name = Some((name: read.move(), at: at)) },
+                        None => reader.error(ManifestError.NameForm(at: at)),
                     }
                 },
                 None => reader.expected(Form.Text, entry.value),
@@ -119,10 +126,11 @@ impl Manifest {
         if reader.is_wrong {
             return None
         }
-        let name = name.move()?
+        let (name, at: name_at) = name.move()?
         Some(
             Manifest(
                 name: name.move(),
+                name_at: name_at,
                 unsafe_code: unsafe_code,
                 dependencies: dependencies.move(),
             ),
@@ -131,6 +139,11 @@ impl Manifest {
 
     pub fn name(self: &Self) -> &PackageName {
         &self.name
+    }
+
+    /// Where the name is written.
+    pub fn name_at(self: &Self) -> Span {
+        self.name_at
     }
 
     pub fn unsafe_code(self: &Self) -> UnsafeCode {

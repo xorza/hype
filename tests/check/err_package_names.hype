@@ -1,0 +1,23 @@
+//- package
+name = "corpus.err_package_names"
+dependencies = (json: (path: "json"), text: (path: "text"), other: (path: "other"))
+//- main
+use json.parse.read
+use text.parse.read_all
+
+fn main() {
+    read()
+    read_all()
+}
+//- json/package
+name = "corpus.util"
+//- json/parse
+pub fn read() { }
+//- text/package
+unsafe = true
+name = "corpus.util"
+//- text/parse
+pub fn read_all() { }
+//- other/package
+name = "corpus.err_package_names"
+//- other/main

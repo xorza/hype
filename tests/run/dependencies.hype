@@ -1,8 +1,8 @@
 //- package
 name = "corpus.dependencies"
-dependencies = (std: (path: "../library/std"), numbers: (path: "numbers"), say: (path: "say"))
+dependencies = (std: (path: "../library/std"), parts: (path: "parts"), say: (path: "say"))
 //- main
-use numbers.math
+use parts.math
 use say.out.say
 use std.out.Out
 
@@ -12,9 +12,9 @@ fn main()
     say(math.half(0) - 1)
     say(math.per(10, math.half(1)))
 }
-//- numbers/package
-name = "corpus.numbers"
-//- numbers/math
+//- parts/package
+name = "corpus.parts"
+//- parts/math
 pub fn half(n: i64) -> i64 {
     n / 2
 }

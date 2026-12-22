@@ -433,7 +433,8 @@ impl Program {
         }
     }
 
-    /// Adds a package by its manifest, which is parsed and read here, and its place.
+    /// Adds a package by its manifest, which is parsed and read here, and its place. One
+    /// that declares the name of a package added before is an error of the program.
     pub fn add_package(self: &mut Self, manifest: SourceFile, place: PackagePlace) -> Id[Package] {
         assert(!self.is_checked)
         let ast = Ast.parse_manifest(self.heap, manifest.text())
@@ -462,7 +463,11 @@ impl Program {
             None => Err(Reported()),
         }
         self.add_ast(file, ast.move(), None)
-        self.packages.push(
+        let first = match &manifest {
+            Ok(manifest) => self.package_named(manifest.name().text.as_str()),
+            Err(_) => None,
+        }
+        let package = self.packages.push(
             Package(
                 manifest: manifest.move(),
                 manifest_file: file,
@@ -473,6 +478,22 @@ impl Program {
                 tests: None,
             ),
         )
+        if let first = first {
+            self.errors.push(SemaError.PackageTwice(package: package, first: first))
+        }
+        package
+    }
+
+    /// The first package that declares `name`, where one does.
+    fn package_named(self: &Self, name: &Str) -> Option[Id[Package]] {
+        for id in self.packages.ids() {
+            if let manifest = self.packages[id].manifest() {
+                if manifest.name().text.as_str() == name {
+                    return Some(id)
+                }
+            }
+        }
+        None
     }
 
     /// States that `from` reaches `to` by the name `name`, one of the dependencies its

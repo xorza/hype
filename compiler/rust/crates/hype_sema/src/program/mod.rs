@@ -427,7 +427,8 @@ impl Program {
             .extend(errors.map(|error| SemaError::Manifest { file, error }));
     }
 
-    /// Adds a package by its manifest, which is parsed and read here, and its place.
+    /// Adds a package by its manifest, which is parsed and read here, and its place. One
+    /// that declares the name of a package added before is an error of the program.
     pub fn add_package(&mut self, manifest: SourceFile, place: PackagePlace) -> PackageId {
         assert!(!self.is_checked, "a checked program takes no package");
         let ast = Ast::parse_manifest(manifest.text());
@@ -444,7 +445,14 @@ impl Program {
         let manifest = Manifest::read(&ast, text, standing, &mut self.symbols, &mut errors);
         self.add_manifest_errors(file, errors);
         self.add_ast(file, ast, None);
-        self.packages.push(Package {
+        let first = manifest.as_ref().and_then(|manifest| {
+            let mut packages = self.packages.ids();
+            packages.find(|&id| {
+                let other = self.packages[id].manifest();
+                other.is_ok_and(|other| other.name() == manifest.name())
+            })
+        });
+        let package = self.packages.push(Package {
             manifest: manifest.ok_or(Reported(())),
             manifest_file: file,
             modules: IndexMap::new(),
@@ -452,7 +460,11 @@ impl Program {
             role: place.role,
             entry: None,
             tests: None,
-        })
+        });
+        if let Some(first) = first {
+            self.errors.push(SemaError::PackageTwice { package, first });
+        }
+        package
     }
 
     /// States that `from` reaches `to` by the name `name`, one of the dependencies its

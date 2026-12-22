@@ -13,6 +13,7 @@ use program.module.{FOLDER, Module}
 use program.names.{
     args_text, def_path, item_name, step_note, trait_name, ty_name, ty_path, ty_phrase,
 }
+use program.package.Package
 use program.reflected.FieldsIn
 use program.solve.{SOLVE_DEPTH_MAX, UnmetWhy, self_arg}
 use program.trait_ref.TraitRef
@@ -35,6 +36,8 @@ use value.undefined.Undefined
 @derive(Copy, Eq)
 pub enum SemaError {
     Manifest { file: Id[SourceFile], error: ManifestError },
+    /// A package that declares the name of `first`, one added before it from another folder.
+    PackageTwice { package: Id[Package], first: Id[Package] },
     /// A part of the language the compiler does not check yet.
     Unsupported { at: Location },
     /// A `let` or a `mut` outside a function.
@@ -817,12 +820,36 @@ pub enum Reflecting { Ty, Field, Variant }
 @derive(Copy, Eq)
 pub enum Expected { Ty, Value, Function, Trait, Effect, TraitOrEffect }
 
+/// The name a package declares, and where.
+fn named(program: &Program, package: Id[Package]) -> (name: &Str, at: Location) {
+    let package = &program.packages[package]
+    let manifest = match package.manifest() {
+        Ok(manifest) => manifest,
+        Err(_) => { panic("a package with a name") },
+    }
+    (
+        name: manifest.name().text.as_str(),
+        at: Location(file: package.manifest_file, span: manifest.name_at()),
+    )
+}
+
 impl SemaError {
     /// The error as a reader sees it, in the program it was found in.
     pub fn diagnostic(self: &Self, program: &Program) -> Diagnostic {
         mut notes = Vec.new(program.heap)
         let (message, location) = match *self {
             SemaError.Manifest(file, error) => return error.diagnostic(program.heap, file),
+            SemaError.PackageTwice(package, first) => {
+                let (name, at) = named(program, package)
+                notes = note(program, "the first is here", named(program, first).at)
+                (
+                    message: String.from(
+                        program.heap,
+                        "another package of this build has the name `${name}`",
+                    ),
+                    location: at,
+                )
+            },
             SemaError.Unsupported(at) => (
                 message: String.from(program.heap, "the compiler does not check this yet"),
                 location: at,

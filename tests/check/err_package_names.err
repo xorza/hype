@@ -1,0 +1,12 @@
+text/package.hype:2:8: error: another package of this build has the name `corpus.util`
+name = "corpus.util"
+       ^^^^^^^^^^^^^
+json/package.hype:1:8: note: the first is here
+name = "corpus.util"
+       ^^^^^^^^^^^^^
+other/package.hype:1:8: error: another package of this build has the name `corpus.err_package_names`
+name = "corpus.err_package_names"
+       ^^^^^^^^^^^^^^^^^^^^^^^^^^
+package.hype:1:8: note: the first is here
+name = "corpus.err_package_names"
+       ^^^^^^^^^^^^^^^^^^^^^^^^^^

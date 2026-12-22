@@ -1,5 +1,5 @@
 5
 -1
 --- stderr
-corpus.numbers/src/math.hype:6:5: panic: division by zero
+corpus.parts/src/math.hype:6:5: panic: division by zero
 --- status 101

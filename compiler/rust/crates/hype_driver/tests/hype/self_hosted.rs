@@ -666,6 +666,17 @@ fn a_command_in_a_workspace_does_what_the_one_in_rust_does() {
     }
 
     let write = |file: &str, text: &str| fs::write(root.join(file), text).unwrap();
+    // Two packages of one name are no program, in which each function has a name of its own.
+    let manifest = fs::read_to_string(root.join("libs/lib/package.hype")).unwrap();
+    write(
+        "libs/lib/package.hype",
+        &manifest.replace("mona.lib", "mona.app"),
+    );
+    for args in [&["check"][..], &["build", "app"]] {
+        assert_eq!(same(&root, args), 0, "{args:?}");
+    }
+    assert_eq!(port(&root, &["build", "app"]).status, Some(1));
+    write("libs/lib/package.hype", &manifest);
     write("app/src/main.hype", "fn main() { 1 }\n");
     write("libs/lib/src/number.hype", "pub fn one() -> u8 { true }\n");
     for args in [&["check"][..], &["build"], &["check", "app"]] {
