@@ -91,6 +91,10 @@ pub enum Intrinsic {
     /// -> isize`: as `syscall`, for Linux's call that starts a thread. The new one, which the call
     /// gives 0, runs `@lang(runtime_thread)`, given the word its stack starts with, and ends.
     Clone,
+    /// `unsafe fn clone_child(number: usize, a: usize, b: usize, c: usize, d: usize, e: usize,
+    /// f: usize) -> isize`: as `clone`, for a child of the program, which runs
+    /// `@lang(runtime_child)`.
+    CloneChild,
     /// `fn thread_entry() -> usize`: the address of a function that macOS or Windows starts a
     /// thread with: it is given a word by the system's convention, and runs
     /// `@lang(runtime_thread)` with it.
@@ -147,6 +151,7 @@ impl Intrinsic {
             (owner: None, name: "unlock") => Intrinsic.Unlock,
             (owner: None, name: "start_thread") => Intrinsic.StartThread,
             (owner: None, name: "clone") => Intrinsic.Clone,
+            (owner: None, name: "clone_child") => Intrinsic.CloneChild,
             (owner: None, name: "thread_entry") => Intrinsic.ThreadEntry,
             (owner: None, name: "heap_alloc") => Intrinsic.HeapAlloc,
             (owner: None, name: "heap_free") => Intrinsic.HeapFree,
@@ -233,6 +238,9 @@ impl Intrinsic {
             Intrinsic.Clone => {
                 "unsafe fn clone(number: usize, a: usize, b: usize, c: usize, d: usize, e: usize, f: usize) -> isize"
             },
+            Intrinsic.CloneChild => {
+                "unsafe fn clone_child(number: usize, a: usize, b: usize, c: usize, d: usize, e: usize, f: usize) -> isize"
+            },
             Intrinsic.ThreadEntry => "fn thread_entry() -> usize",
             Intrinsic.HeapAlloc =>
                 "unsafe fn heap_alloc(size: usize, align: usize) -> Option[*mut u8]",
@@ -268,11 +276,12 @@ impl Intrinsic {
     }
 
     /// The library's function an executable's call of it runs, for one the system has a part in: of
-    /// `clone` and `thread_entry`, in the thread that starts.
+    /// `clone`, `clone_child` and `thread_entry`, in what starts.
     pub fn runtime(self: Self) -> Option[LangItem] {
         match self {
             Intrinsic.StartThread => Some(LangItem.RuntimeStartThread),
             Intrinsic.Clone | Intrinsic.ThreadEntry => Some(LangItem.RuntimeThread),
+            Intrinsic.CloneChild => Some(LangItem.RuntimeChild),
             Intrinsic.Lock => Some(LangItem.RuntimeLock),
             Intrinsic.Unlock => Some(LangItem.RuntimeUnlock),
             Intrinsic.HeapAlloc => Some(LangItem.RuntimeAlloc),
@@ -294,6 +303,7 @@ impl Intrinsic {
             Intrinsic.Unlock |
             Intrinsic.StartThread |
             Intrinsic.Clone |
+            Intrinsic.CloneChild |
             Intrinsic.ThreadEntry |
             Intrinsic.HeapAlloc |
             Intrinsic.HeapFree |

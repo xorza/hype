@@ -344,6 +344,16 @@ fn library_beside(group: &str) {
     copy_tree(&repository().join("library"), &library, 0);
 }
 
+/// Copies the package that starts itself, and the library, to where each lies in the repository, of
+/// which `group` stands for the root. Returns the package's folder.
+fn children_beside(group: &str) -> PathBuf {
+    let package = SCRATCH.folder(&format!("{group}/tests/packages/children"), &[]);
+    copy_tree(&packages().join("children"), &package, 0);
+    library_beside(group);
+    fs::create_dir_all(package.join("inside")).unwrap();
+    package
+}
+
 /// Copies the repository's workspace to `group`: its file and its packages, each where the
 /// repository has it. Returns the folder that holds them.
 fn repository_beside(group: &str) -> PathBuf {
@@ -773,6 +783,71 @@ fn main() uses impl Env, impl Out {
             assert_eq!(ended(&mut command, &above), expected, "{args:?}");
         }
     }
+}
+
+/// The program starts itself, and checks what each child did.
+#[cfg(target_os = "linux")]
+#[test]
+fn a_program_starts_others() {
+    const SEEN: &str = "\
+both outputs
+19 arguments
+each end
+more than a pipe holds
+late, and stopped
+a folder of its own
+one that leaves another behind
+64 at once
+each that does not start
+no other file
+one
+three
+";
+    let package = children_beside("children");
+    assert_eq!(hype(&package, &["build"]), printed(""));
+    let target = format!("{ARCH}-{OS}");
+    let executable = Path::new("build")
+        .join(&target)
+        .join(executable_name("children", &target));
+    let seen = Run {
+        stderr: String::from("two\n"),
+        ..printed(SEEN)
+    };
+    assert_eq!(ended(&mut Command::new(&executable), &package), seen);
+    // Started with a file more, which no child has, and without an input.
+    let mut shell = Command::new("sh");
+    shell
+        .args(["-c", "exec \"$0\" 0<&- 7</dev/null"])
+        .arg(&executable);
+    assert_eq!(ended(&mut shell, &package), seen);
+
+    let run = hype(&package, &["interpret"]);
+    let start = "error: the interpreter answers no system call";
+    assert!(run.stderr.starts_with(start), "{}", run.stderr);
+    assert_eq!(run.status, Some(1));
+}
+
+#[test]
+fn a_child_is_waited_for() {
+    const PROGRAM: &str = r#"//- package
+name = "corpus.forgotten"
+dependencies = (std: (path: "../library/std"))
+//- main
+use std.io_error.IoError
+use std.process.{Child, Command, Processes, Streams}
+
+fn main() -> Result[(), IoError] uses impl Processes {
+    let child = Child.start(&Command(program: "a", args: &[], folder: None, streams: Streams.Read))?
+}
+"#;
+    const ERROR: &str = "\
+forgotten/src/main.hype:6:1: error: `child` is must-close, and is neither closed nor passed on here
+}
+^
+";
+    let (name, above) = package("forgotten", "forgotten.hype", PROGRAM);
+    library_beside("forgotten");
+    assert_eq!(hype(&above, &["check", &name]), gave(1, "", ERROR));
 }
 
 /// In the interpreter for each target and as an executable where this machine is one.

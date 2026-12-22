@@ -487,7 +487,7 @@ pub fn intrinsic(
         (intrinsic: Intrinsic.ThreadEntry, self_ty: None) => {
             generics.is_empty() && params.is_empty() && ret == usize_ty && safety == Safety.Safe
         },
-        (intrinsic: Intrinsic.Syscall | Intrinsic.Clone, self_ty: None) => {
+        (intrinsic: Intrinsic.Syscall | Intrinsic.Clone | Intrinsic.CloneChild, self_ty: None) => {
             generics.is_empty() &&
                 params.len() == SYSCALL_PARAMS &&
                 params.iter().all(|param| *param == usize_ty) &&

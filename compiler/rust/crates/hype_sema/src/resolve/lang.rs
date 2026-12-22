@@ -134,7 +134,7 @@ impl Resolver<'_> {
                     LangItem::RuntimeStartThread => {
                         self.is_plain_fn(def, signature, &[WORD, BYTES], LangTy::Bool)
                     }
-                    LangItem::RuntimeThread => {
+                    LangItem::RuntimeThread | LangItem::RuntimeChild => {
                         self.is_plain_fn(def, signature, &[BYTES], LangTy::Unit)
                     }
                     LangItem::RuntimePanicLock => {

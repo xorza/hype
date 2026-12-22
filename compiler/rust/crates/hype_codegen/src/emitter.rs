@@ -759,11 +759,14 @@ impl<M: MacroAssembler> Emitter<'_, M> {
                     _ => None,
                 };
                 match intrinsic {
-                    Some(intrinsic @ (Intrinsic::Syscall | Intrinsic::Clone)) => {
+                    Some(
+                        intrinsic @ (Intrinsic::Syscall | Intrinsic::Clone | Intrinsic::CloneChild),
+                    ) => {
                         let run = match (intrinsic, callee) {
-                            (Intrinsic::Clone, Callee::Instance(callee)) => {
-                                Some(Symbols::runtime(program, callee, intrinsic)?)
-                            }
+                            (
+                                Intrinsic::Clone | Intrinsic::CloneChild,
+                                Callee::Instance(callee),
+                            ) => Some(Symbols::runtime(program, callee, intrinsic)?),
                             _ => None,
                         };
                         self.syscall(mir.operands(args), dest, run)?;
@@ -867,7 +870,8 @@ impl<M: MacroAssembler> Emitter<'_, M> {
     }
 
     /// A system call of Linux, whose result goes where `dest` is. The other systems are asked
-    /// through their libraries alone. A call that starts a thread runs `run` in it.
+    /// through their libraries alone. A call that starts a thread or a child runs `run`
+    /// in it.
     fn syscall(
         &mut self,
         args: &[Operand],

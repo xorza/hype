@@ -1,0 +1,4 @@
+name = "corpus.children"
+// One of its children is to end by a signal.
+unsafe = true
+dependencies = (std: (path: "../../../library/std"))

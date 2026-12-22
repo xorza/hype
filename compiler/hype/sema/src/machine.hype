@@ -359,7 +359,7 @@ impl Machine {
                     self.go_on(block_id)
                     if let intrinsic = program.intrinsic_of(callee) {
                         match intrinsic {
-                            Intrinsic.Syscall | Intrinsic.Clone => {
+                            Intrinsic.Syscall | Intrinsic.Clone | Intrinsic.CloneChild => {
                                 match self.check_words(program, mir, locals, args) {
                                     Err(what) => { return undefined(program, frame, block, what) },
                                     _ => { },

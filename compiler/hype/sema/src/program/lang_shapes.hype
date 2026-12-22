@@ -512,6 +512,8 @@ impl LangShapes {
             "runtime_thread",
             "fn runtime_thread(argument: *mut u8)",
         )
+        // What a child runs on Linux until it is another program.
+        self.function(LangItem.RuntimeChild, "runtime_child", "fn runtime_child(argument: *mut u8)")
         // What a panic calls before it prints: it returns to the first thread that panics alone.
         self.function(LangItem.RuntimePanicLock, "runtime_panic_lock", "fn runtime_panic_lock()")
         // What the compiler makes a `Box[dyn T]` and a `Box[fn(…)]` of.

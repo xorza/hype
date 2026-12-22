@@ -2,6 +2,7 @@
 
 use io_error.IoError
 use platform.buffer.{Buffer, new_buffer}
+use process.Ended
 
 /// The error an `errno` stands for: the numbers the two share.
 pub fn error(code: i32) -> IoError {
@@ -18,6 +19,16 @@ pub fn error(code: i32) -> IoError {
     }
 }
 
+/// What the status says that a wait for a child gives.
+pub fn ended(status: i32) -> Ended {
+    let signal = status & 0x7f
+    if signal == 0 {
+        Ended.Exited(status: u32.from(status >> 8 & 0xff))
+    } else {
+        Ended.Killed(signal: signal)
+    }
+}
+
 /// The bytes of a buffer from `start` on to the first zero, which is there.
 pub fn text_in(buffer: &Buffer, start: usize) -> &[u8] {
     let bytes = buffer.as_slice()
@@ -29,7 +40,7 @@ pub fn text_in(buffer: &Buffer, start: usize) -> &[u8] {
 }
 
 /// `path`, which has less bytes than a buffer, with a zero after it.
-pub fn ended(path: &Str) -> Buffer {
+pub fn zero_ended(path: &Str) -> Buffer {
     mut buffer = new_buffer()
     let text = buffer.as_mut_slice()
     let bytes = path.as_bytes()

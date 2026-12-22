@@ -568,7 +568,9 @@ impl Machine {
                     };
                     self.frames.last_mut().expect("a frame runs").block = block_id;
                     if let Some(intrinsic) = program.intrinsic_of(callee) {
-                        if let Intrinsic::Syscall | Intrinsic::Clone = intrinsic {
+                        if let Intrinsic::Syscall | Intrinsic::Clone | Intrinsic::CloneChild =
+                            intrinsic
+                        {
                             self.args.clear();
                             for &arg in args {
                                 match self.extern_word(program, mir, locals, arg) {

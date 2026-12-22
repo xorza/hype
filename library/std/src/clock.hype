@@ -5,16 +5,16 @@ use marker.Copy
 use ops.{Add, Sub}
 use platform.system
 
-/// A clock that never goes back.
+/// A clock that never goes back. Its operation is `&Self`, so threads share it.
 pub effect Clock {
-    fn now(self: &mut Self) -> Instant
+    fn now(self: &Self) -> Instant
 }
 
 struct SystemClock { }
 
 @default
 impl Clock for SystemClock {
-    fn now(self: &mut Self) -> Instant {
+    fn now(self: &Self) -> Instant {
         Instant(ns: system.now_ns())
     }
 }

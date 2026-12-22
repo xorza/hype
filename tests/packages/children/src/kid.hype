@@ -1,0 +1,81 @@
+//! What a child does.
+
+use std.alloc.Heap
+use std.clock.{Clock, Duration}
+use std.fs.Fs
+use std.input.In
+use std.io_error.IoError
+use std.number.Parse
+use std.out.{Out, print}
+use std.panic.panic
+use std.process.{Child, Command, Processes, Streams}
+use std.ptr.from_address
+
+/// Does what `args[0]` says, and gives its status.
+pub fn kid(heap: Heap, this: &Str, args: &[&Str]) -> Result[u8, IoError]
+        uses impl Clock, impl Fs, impl In, impl Out, impl Processes {
+    match args[0] {
+        "say" => {
+            print("one")
+            Out.write_error("two\n")?
+            print("three")
+        },
+        "args" => for arg in &args[1..args.len()] {
+            print("[${*arg}]")
+        },
+        "status" => return Ok(status_of(args[1])),
+        "panic" => panic("it was asked to"),
+        // No page is there on any system.
+        "crash" => unsafe { from_address[u64](8).write(1) },
+        "much" => {
+            // 10,000 times 100 bytes.
+            for _ in 0..10_000_u64 {
+                Out.write(HUNDRED)?
+                Out.write_error(HUNDRED)?
+            }
+        },
+        "wait" => pass(Duration(ns: 5_000_000_000)),
+        "folder" => print(Fs.real_path(heap, ".")?.as_str()),
+        "files" => {
+            mut room = [0_u8, 0, 0, 0]
+            let count = In.read(&mut room)?
+            let seven = if Fs.read(7, &mut room).is_err() { "none" } else { "there" }
+            print("input ${count}, file 7 ${seven}")
+        },
+        "leave" => {
+            // It ends by a panic, as a child that is started has to be waited for.
+            print("left")
+            let args = ["chatter"]
+            let shared = Streams.Shared
+            let child = Child.start(
+                &Command(program: this, args: &args, folder: None, streams: shared),
+            )?
+            // What follows is not reached, and the check wants it.
+            panic("the other is left")
+            child.wait()?.drop()
+        },
+        "chatter" => {
+            // Until nobody reads it.
+            let start = Clock.now()
+            while Clock.now() - start < Duration(ns: 5_000_000_000) {
+                Out.write(HUNDRED)?
+            }
+        },
+        other => panic("no child does `${other}`"),
+    }
+    Ok(0)
+}
+
+fn status_of(text: &Str) -> u8 {
+    let status = u8.parse(text) else panic("`${text}` is no status")
+    status
+}
+
+fn pass(time: Duration)
+        uses impl Clock {
+    let start = Clock.now()
+    while Clock.now() - start < time { }
+}
+
+comptime HUNDRED =
+    "0123456789012345678901234567890123456789012345678901234567890123456789012345678901234567890123456789"

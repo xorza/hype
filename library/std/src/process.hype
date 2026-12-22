@@ -1,0 +1,251 @@
+//! Other programs, each started as a child of this one.
+
+use clock.Instant
+use cmp.Eq
+use fmt.{Show, Writer}
+use io_error.IoError
+use marker.Copy
+use panic.assert_gt
+use platform.buffer.new_buffer
+use platform.system
+
+/// A program to start.
+pub struct Command {
+    /// The path of its file, from this program's folder whatever `folder` is: a name alone is a file
+    /// there, and is looked for nowhere else. A `.bat` or a `.cmd` is an error on Windows, as no
+    /// quoting keeps its arguments apart.
+    pub program: &Str,
+    /// What follows its name. One that holds a zero byte is an error.
+    pub args: &[&Str],
+    /// The folder it runs in: this program's where there is none.
+    pub folder: Option[&Str],
+    pub streams: Streams,
+}
+
+/// What a child reads and prints to. It has no other open file of this program.
+@derive(Copy, Eq)
+pub enum Streams {
+    /// This program's three streams.
+    Shared,
+    /// An empty input, and two outputs that `Child.read` gives.
+    Read,
+}
+
+/// How a child ended.
+@derive(Copy, Eq)
+pub enum Ended {
+    Exited { status: u32 },
+    /// The system or another program killed it, by a signal. On Windows that is a status.
+    Killed { signal: i32 },
+}
+
+impl Show for Ended {
+    fn show(self: &Self, out: &mut Writer) {
+        match *self {
+            Ended.Exited(status) => out.write("status ${status}"),
+            Ended.Killed(signal) => out.write("signal ${signal}"),
+        }
+    }
+}
+
+/// What `Child.read` gives.
+@derive(Copy, Eq, Show)
+pub enum ChildRead {
+    /// The first `count` bytes are of the standard output.
+    Output { count: usize },
+    /// The first `count` bytes are of the standard error.
+    Error { count: usize },
+    /// The time is past.
+    Late,
+    /// The child has ended, and all it wrote was given.
+    Ended,
+}
+
+/// The children of the system: what `Child` asks for. An implementation names one by numbers of its
+/// own. Its operations are `&Self`, so threads share it.
+pub effect Processes {
+    fn start(self: &Self, command: &Command) -> Result[ChildFiles, IoError]
+
+    /// As `Child.read`.
+    fn read(
+        self: &Self,
+        child: &mut ChildFiles,
+        into: &mut [u8],
+        until: Option[Instant],
+    ) -> Result[ChildRead, IoError]
+
+    /// Reads no more of the child, and waits for its end.
+    fn wait(self: &Self, child: ChildFiles) -> Result[Ended, IoError]
+
+    /// Kills the child, and waits for its end.
+    fn stop(self: &Self, child: ChildFiles) -> Result[Ended, IoError]
+}
+
+/// The numbers of a child.
+pub struct ChildFiles {
+    pub process: i64,
+    /// The file that says that it ended, where the system has one, and those its outputs are read
+    /// from: each -1 where there is none.
+    pub end: i32,
+    pub output: i32,
+    pub error: i32,
+    /// What is left of the outputs once the child has ended.
+    pub rest: Option[Rest],
+}
+
+/// How many bytes are left of each output of a child.
+@derive(Copy)
+pub struct Rest { pub output: usize, pub error: usize }
+
+/// A program that was started, which `wait` or `stop` ends. A program that panics leaves its
+/// children running.
+@must_close
+pub struct Child { files: ChildFiles }
+
+impl Child {
+    /// Starts a program: an error where nothing of it ran.
+    pub fn start(command: &Command) -> Result[Child, IoError]
+            uses impl Processes {
+        Ok(Child(files: Processes.start(command)?))
+    }
+
+    /// Waits for the next piece of either output, and fills `into`, of 1 byte or more, from its
+    /// start. It is `Late` once `until`, of the system's clock, is past, whatever there is to read.
+    /// The outputs end with the child: what a program writes there that it left behind is not given.
+    pub fn read(
+        self: &mut Self,
+        into: &mut [u8],
+        until: Option[Instant],
+    ) -> Result[ChildRead, IoError]
+            uses impl Processes {
+        Processes.read(&mut self.files, into, until)
+    }
+
+    /// Waits for its end, and drops what is left to read.
+    pub fn wait(self: Self) -> Result[Ended, IoError]
+            uses impl Processes {
+        let Child(files) = self.move()
+        mut files = files.move()
+        mut piece = new_buffer()
+        loop {
+            match Processes.read(&mut files, piece.as_mut_slice(), None) {
+                // What cannot be read is closed next, so the child does not wait for a reader.
+                Ok(ChildRead.Ended) | Err(_) => break,
+                Ok(_) => (),
+            }
+        }
+        Processes.wait(files.move())
+    }
+
+    /// Kills it at once, and waits for its end. What is left to read is lost.
+    pub fn stop(self: Self) -> Result[Ended, IoError]
+            uses impl Processes {
+        let Child(files) = self.move()
+        Processes.stop(files.move())
+    }
+}
+
+/// Which of a child's files have something to say.
+@derive(Copy)
+pub struct Ready { pub is_ended: bool, pub is_output: bool, pub is_error: bool }
+
+struct SystemProcesses { }
+
+@default
+impl Processes for SystemProcesses {
+    fn start(self: &Self, command: &Command) -> Result[ChildFiles, IoError] {
+        system.start_child(command)
+    }
+
+    fn read(
+        self: &Self,
+        child: &mut ChildFiles,
+        into: &mut [u8],
+        until: Option[Instant],
+    ) -> Result[ChildRead, IoError] {
+        assert_gt(into.len(), 0)
+        loop {
+            mut left_ns: Option[i64] = None
+            if let until = until {
+                let left = until.ns - system.now_ns()
+                if left <= 0 {
+                    return Ok(ChildRead.Late)
+                }
+                left_ns = Some(left)
+            }
+            if let rest = child.rest {
+                return read_rest(child, rest, into)
+            }
+            let ready = system.wait_ready(child, left_ns)?
+            if ready.is_ended {
+                // All the child wrote is in its pipes by now, and what comes later is not its own.
+                child.rest = Some(
+                    Rest(output: left_in(child.output)?, error: left_in(child.error)?),
+                )
+            } else if ready.is_output {
+                let count = system.read(child.output, into)?
+                if count > 0 {
+                    return Ok(ChildRead.Output(count: count))
+                }
+                system.close(child.output)
+                child.output = -1
+            } else if ready.is_error {
+                let count = system.read(child.error, into)?
+                if count > 0 {
+                    return Ok(ChildRead.Error(count: count))
+                }
+                system.close(child.error)
+                child.error = -1
+            }
+        }
+    }
+
+    fn wait(self: &Self, child: ChildFiles) -> Result[Ended, IoError] {
+        close_all(&child)
+        system.wait_child(child.process)
+    }
+
+    fn stop(self: &Self, child: ChildFiles) -> Result[Ended, IoError] {
+        let killed = system.kill_child(child.process)
+        close_all(&child)
+        killed?
+        system.wait_child(child.process)
+    }
+}
+
+/// The next piece of a child that has ended.
+fn read_rest(child: &mut ChildFiles, rest: Rest, into: &mut [u8]) -> Result[ChildRead, IoError] {
+    if rest.output > 0 {
+        let wanted = min(rest.output, into.len())
+        let count = system.read(child.output, &mut into[0..wanted])?
+        // They are in the pipe, and nobody else reads it.
+        assert_gt(count, 0)
+        child.rest = Some(Rest(output: rest.output - count, error: rest.error))
+        return Ok(ChildRead.Output(count: count))
+    }
+    if rest.error > 0 {
+        let wanted = min(rest.error, into.len())
+        let count = system.read(child.error, &mut into[0..wanted])?
+        assert_gt(count, 0)
+        child.rest = Some(Rest(output: 0, error: rest.error - count))
+        return Ok(ChildRead.Error(count: count))
+    }
+    Ok(ChildRead.Ended)
+}
+
+fn min(a: usize, b: usize) -> usize {
+    if a < b { a } else { b }
+}
+
+/// How many bytes a pipe holds: none where it was closed.
+fn left_in(file: i32) -> Result[usize, IoError] {
+    if file < 0 { Ok(0) } else { system.unread(file) }
+}
+
+fn close_all(child: &ChildFiles) {
+    for file in &[child.end, child.output, child.error] {
+        if *file >= 0 {
+            system.close(*file)
+        }
+    }
+}

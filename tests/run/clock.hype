@@ -6,6 +6,7 @@ dependencies = (std: (path: "../library/std"))
 // told.
 use std.clock.{Clock, Duration, Instant}
 use std.out.{Out, print}
+use std.sync.Atomic
 
 fn say(x: i64)
         uses impl Out {
@@ -17,12 +18,11 @@ fn elapsed(start: Instant) -> Duration
     Clock.now() - start
 }
 
-struct FakeClock { t: Instant }
+struct FakeClock { ns: Atomic[i64] }
 
 impl Clock for FakeClock {
-    fn now(self: &mut Self) -> Instant {
-        self.t = self.t + Duration(ns: 5)
-        self.t
+    fn now(self: &Self) -> Instant {
+        Instant(ns: self.ns.add(5) + 5)
     }
 }
 
@@ -33,7 +33,7 @@ fn main()
     say(if passed >= Duration(ns: 0) { 1 } else { 0 })
     // A minute is more than the case takes.
     say(if passed < Duration(ns: 60_000_000_000) { 1 } else { 0 })
-    with Clock = FakeClock(t: Instant(ns: 100)) {
+    with Clock = FakeClock(ns: Atomic.new(100)) {
         let start = Clock.now()
         say(elapsed(start).ns)
         say((elapsed(start) + elapsed(start)).ns)

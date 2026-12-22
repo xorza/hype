@@ -1411,6 +1411,7 @@ impl Lowerer {
             Intrinsic.Unlock |
             Intrinsic.StartThread |
             Intrinsic.Clone |
+            Intrinsic.CloneChild |
             Intrinsic.ThreadEntry |
             Intrinsic.HeapAlloc |
             Intrinsic.HeapFree |

@@ -822,6 +822,10 @@ impl[M: MacroAssembler] Emitter[M] {
                 let run = runtime(program, called, Intrinsic.Clone)?
                 return self.syscall(args, dest, Some(run))
             },
+            Some(Intrinsic.CloneChild) => {
+                let run = runtime(program, called, Intrinsic.CloneChild)?
+                return self.syscall(args, dest, Some(run))
+            },
             Some(Intrinsic.ThreadEntry) => {
                 let run = runtime(program, called, Intrinsic.ThreadEntry)?
                 return self.thread_entry(dest, run)
@@ -882,7 +886,8 @@ impl[M: MacroAssembler] Emitter[M] {
     }
 
     /// A system call of Linux, whose result goes where `dest` is. The other systems are asked
-    /// through their libraries alone. A call that starts a thread runs `run` in it.
+    /// through their libraries alone. A call that starts a thread or a child
+    /// runs `run` in it.
     fn syscall(
         self: &mut Self,
         args: &[Operand],

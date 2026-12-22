@@ -22,13 +22,13 @@ comptime SCHED_GETAFFINITY = number(123, 204)
 comptime GETTID = number(178, 186)
 comptime CLOCK_GETTIME = number(113, 228)
 comptime MUNMAP = number(215, 11)
-comptime CLONE = number(220, 56)
+pub comptime CLONE = number(220, 56)
 comptime MMAP = number(222, 9)
 comptime MPROTECT = number(226, 10)
 
 /// The number of a call: aarch64's, of `asm-generic/unistd.h`, or x86-64's, of
 /// `asm/unistd_64.h`.
-fn number(aarch64: usize, x86_64: usize) -> usize {
+pub fn number(aarch64: usize, x86_64: usize) -> usize {
     match target().arch {
         Arch.Aarch64 => aarch64,
         Arch.X86_64 => x86_64,
@@ -104,7 +104,7 @@ fn open_by(path: &Str, flags: usize, mode: usize) -> Result[i32, IoError] {
 /// The call `number`, given a path and what follows it.
 fn at_path(number: usize, path: &Str, a: usize, b: usize, c: usize) -> Result[usize, IoError] {
     let folder = usize.wrapping_from(AT_FDCWD)
-    let path = posix.ended(path)
+    let path = posix.zero_ended(path)
     let path = path.as_slice().as_ptr().address()
     result(unsafe { syscall(number, folder, path, a, b, c, 0) })
 }
@@ -160,7 +160,7 @@ pub fn real_path(path: &Str, give: &mut fn(&[u8])) -> Result[(), IoError] {
     let file = open_by(path, O_PATH, 0)?
     defer close(file)
     // The digits of its number, from the last.
-    mut link = posix.ended("/proc/self/fd/0000000000")
+    mut link = posix.zero_ended("/proc/self/fd/0000000000")
     mut left = file
     mut digits = 1_usize
     while left >= 10 {
@@ -302,13 +302,13 @@ pub fn halt() -> Never {
 }
 
 /// What a call gave: a failure is the error's number below zero.
-fn result(given: isize) -> Result[usize, IoError] {
+pub fn result(given: isize) -> Result[usize, IoError] {
     if given < 0 { Err(posix.error(i32.from(-given))) } else { Ok(usize.from(given)) }
 }
 
 /// Linux's system call `number`, which returns a number below zero for an error.
 @intrinsic
-unsafe fn syscall(
+pub unsafe fn syscall(
     number: usize,
     a: usize,
     b: usize,

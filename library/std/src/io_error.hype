@@ -19,6 +19,8 @@ pub enum IoError {
     /// A path that holds a zero byte, or 4096 bytes or more, or what no name has on Windows, as a
     /// `?`.
     InvalidPath,
+    /// An argument of a program that holds a zero byte.
+    InvalidArgument,
     /// Bytes read as a text that are none.
     NotUtf8,
     /// A write that took no byte of those it was given.
@@ -40,6 +42,7 @@ impl Show for IoError {
             IoError.NoSpace => out.put("no space left"),
             IoError.BrokenPipe => out.put("the pipe is closed"),
             IoError.InvalidPath => out.put("not a valid path"),
+            IoError.InvalidArgument => out.put("not a valid argument"),
             IoError.NotUtf8 => out.put("not UTF-8"),
             IoError.NoProgress => out.put("nothing was written"),
             IoError.Other(code: code) => out.write("system error ${code}"),

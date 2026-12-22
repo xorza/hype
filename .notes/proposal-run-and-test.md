@@ -101,11 +101,21 @@ let ended = child.wait()
   through `run`. The tests of `run` and `test` themselves move to `gate-self`. Cost: some 12 s for 3, beside tests that take
   23 s.
 
+## Decisions while it is built
+
+- **`wait` and `stop` give a `Result`**: where this program was started with its children's ends ignored, the system keeps no
+  status, and [`wait4`](https://man7.org/linux/man-pages/man2/wait4.2.html) says so. Refused: a status made up. Rust's, Go's and Zig's
+  `wait` may fail too.
+- **What is left of the outputs is counted as the child ends**, and no more is read, so a program it left behind that never stops
+  writing holds nobody. Refused: reading until the pipes are empty for a moment.
+- **`Late` goes before anything there is to read**, so a child that prints without a pause is late as well.
+- **Linux 5.9 is the oldest a child is started on**, which has
+  [`close_range`](https://man7.org/linux/man-pages/man2/close_range.2.html): it closes the files this program was itself started with.
+  Refused: leaving those open with no word, as Rust and Go do.
+- **An argument that holds a zero byte is an `IoError.InvalidArgument`.**
+
 ## Plan
 
-- [ ] **2. A child on Linux**: `Clock.now` by `&Self`, `clone_child` in both compilers, `std.process`, and its tests: each stream, each way
-  to end, more than a pipe holds on both outputs and with nobody reading, `Late`, `stop`, a program that is not there, a folder, a
-  relative program, a child that leaves one behind, 64 at once. A case where a `Child` is forgotten. About 700 lines.
 - [ ] **3. A child on macOS and on Windows**, with the same tests, and on Windows the quoting of arguments, held to how the
   library splits them, and a `.bat`. About 500 lines.
 - [ ] **4. `run` and `test`** in the driver: the report and its unit tests, then the tests of the command line, asked of both

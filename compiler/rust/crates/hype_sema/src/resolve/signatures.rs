@@ -437,7 +437,7 @@ impl Resolver<'_> {
                     && ret == usize_ty
                     && safety == Safety::Safe
             }
-            (Intrinsic::Syscall | Intrinsic::Clone, None) => {
+            (Intrinsic::Syscall | Intrinsic::Clone | Intrinsic::CloneChild, None) => {
                 generics.is_empty()
                     && *params == [usize_ty; 7]
                     && ret == isize_ty

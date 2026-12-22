@@ -90,6 +90,10 @@ pub enum Intrinsic {
     /// -> isize`: as `syscall`, for Linux's call that starts a thread. The new one, which the call
     /// gives 0, runs `@lang(runtime_thread)`, given the word its stack starts with, and ends.
     Clone,
+    /// `unsafe fn clone_child(number: usize, a: usize, b: usize, c: usize, d: usize, e: usize,
+    /// f: usize) -> isize`: as `clone`, for a child of the program, which runs
+    /// `@lang(runtime_child)`.
+    CloneChild,
     /// `fn thread_entry() -> usize`: the address of a function that macOS or Windows starts a
     /// thread with: it is given a word by the system's convention, and runs
     /// `@lang(runtime_thread)` with it.
@@ -146,6 +150,7 @@ impl Intrinsic {
             (None, "unlock") => Self::Unlock,
             (None, "start_thread") => Self::StartThread,
             (None, "clone") => Self::Clone,
+            (None, "clone_child") => Self::CloneChild,
             (None, "thread_entry") => Self::ThreadEntry,
             (None, "heap_alloc") => Self::HeapAlloc,
             (None, "heap_free") => Self::HeapFree,
@@ -230,6 +235,10 @@ impl Intrinsic {
                 "unsafe fn clone(number: usize, a: usize, b: usize, c: usize, d: usize, \
                  e: usize, f: usize) -> isize"
             }
+            Self::CloneChild => {
+                "unsafe fn clone_child(number: usize, a: usize, b: usize, c: usize, d: usize, \
+                 e: usize, f: usize) -> isize"
+            }
             Self::ThreadEntry => "fn thread_entry() -> usize",
             Self::HeapAlloc => "unsafe fn heap_alloc(size: usize, align: usize) -> Option[*mut u8]",
             Self::HeapFree => "unsafe fn heap_free(pointer: *mut u8, size: usize, align: usize)",
@@ -263,11 +272,12 @@ impl Intrinsic {
     }
 
     /// The library's function an executable's call of it runs, for one the system has a part in: of
-    /// `clone` and `thread_entry`, in the thread that starts.
+    /// `clone`, `clone_child` and `thread_entry`, in what starts.
     pub(crate) const fn runtime(self) -> Option<LangItem> {
         match self {
             Self::StartThread => Some(LangItem::RuntimeStartThread),
             Self::Clone | Self::ThreadEntry => Some(LangItem::RuntimeThread),
+            Self::CloneChild => Some(LangItem::RuntimeChild),
             Self::Lock => Some(LangItem::RuntimeLock),
             Self::Unlock => Some(LangItem::RuntimeUnlock),
             Self::HeapAlloc => Some(LangItem::RuntimeAlloc),
@@ -290,6 +300,7 @@ impl Intrinsic {
                 | Self::Unlock
                 | Self::StartThread
                 | Self::Clone
+                | Self::CloneChild
                 | Self::ThreadEntry
                 | Self::HeapAlloc
                 | Self::HeapFree
@@ -391,6 +402,7 @@ mod tests {
             ("unlock", Intrinsic::Unlock),
             ("start_thread", Intrinsic::StartThread),
             ("clone", Intrinsic::Clone),
+            ("clone_child", Intrinsic::CloneChild),
             ("thread_entry", Intrinsic::ThreadEntry),
         ] {
             assert_eq!(Intrinsic::find(None, name), Some(intrinsic));

@@ -3,8 +3,9 @@
 
 use fs.OpenMode
 use io_error.IoError
-use panic.{assert_eq, panic}
-use platform.{linux, macos, windows}
+use panic.{assert_eq, assert_gt, panic}
+use platform.{linux, linux_child, macos, windows}
+use process.{ChildFiles, Command, Ended, Ready}
 use slice
 use sync.Atomic
 use target.{Os, target}
@@ -350,6 +351,49 @@ pub fn halt() -> Never {
     } else {
         linux.halt()
     }
+}
+
+/// Starts a program, with no file of this one but those it is told.
+pub fn start_child(command: &Command) -> Result[ChildFiles, IoError] {
+    check_path(command.program)?
+    if let folder = command.folder {
+        check_path(folder)?
+    }
+    for arg in command.args {
+        if arg.contains('\0') {
+            fail IoError.InvalidArgument
+        }
+    }
+    comptime if target().os == Os.Linux { linux_child.start(command) } else { panic("not yet") }
+}
+
+/// Waits until one of a child's files has something to say, or `ns` have passed. None has where it
+/// ends sooner.
+pub fn wait_ready(child: &ChildFiles, ns: Option[i64]) -> Result[Ready, IoError] {
+    comptime if target().os == Os.Linux {
+        linux_child.wait_ready(child, ns)
+    } else {
+        panic("not yet")
+    }
+}
+
+/// How many bytes a pipe holds that are not read.
+pub fn unread(pipe: i32) -> Result[usize, IoError] {
+    comptime if target().os == Os.Linux { linux_child.unread(pipe) } else { panic("not yet") }
+}
+
+/// Waits for the end of a child, once.
+pub fn wait_child(process: i64) -> Result[Ended, IoError] {
+    // Any other stands for several.
+    assert_gt(process, 0)
+    comptime if target().os == Os.Linux { linux_child.wait(process) } else { panic("not yet") }
+}
+
+/// Kills a child nobody has waited for.
+pub fn kill_child(process: i64) -> Result[(), IoError] {
+    // Any other stands for several, -1 for all there are.
+    assert_gt(process, 0)
+    comptime if target().os == Os.Linux { linux_child.kill(process) } else { panic("not yet") }
 }
 
 /// The words, each zero but those the system wrote as it started the program.

@@ -4,7 +4,7 @@
 use marker.Copy
 use mem.size_of
 use platform.atomic.{atomic_compare_swap, atomic_load}
-use platform.system
+use platform.{linux_child, system}
 use pool.{PAGE, Pages, pages_of}
 use pools
 use pools.Pools
@@ -120,6 +120,12 @@ fn runtime_start_thread(thread: *mut u64, argument: *mut u8) -> bool {
 fn runtime_thread(argument: *mut u8) {
     unsafe { threads.run_helper(argument) }
     system.shared_word(system.FREE).add(1).drop()
+}
+
+/// What a child runs on Linux until it is another program.
+@lang(runtime_child)
+fn runtime_child(argument: *mut u8) {
+    unsafe { linux_child.run(argument) }
 }
 
 /// What each panic calls before it prints. It returns to the first thread that panics, and to a

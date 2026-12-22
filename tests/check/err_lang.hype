@@ -115,11 +115,14 @@ fn runtime_free(state: *mut Other, pointer: *mut u8, size: usize, align: usize) 
 fn runtime_lock(word: *mut u32) { }
 @lang(runtime_unlock)
 fn runtime_unlock(word: *mut u64) -> bool { false }
-// A thread's start that says nothing, what it runs given a number, and a lock that is given one.
+// A thread's start that says nothing, what it and a child run given a number, and a lock that is
+// given one.
 @lang(runtime_start_thread)
 fn runtime_start_thread(thread: *mut u64, argument: *mut u8) { }
 @lang(runtime_thread)
 fn runtime_thread(argument: usize) { }
+@lang(runtime_child)
+fn runtime_child(argument: usize) { }
 @lang(runtime_panic_lock)
 fn runtime_panic_lock(thread: u64) { }
 //- third

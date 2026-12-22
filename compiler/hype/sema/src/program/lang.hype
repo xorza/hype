@@ -58,6 +58,7 @@ pub enum LangItem {
     RuntimeUnlock,
     RuntimeStartThread,
     RuntimeThread,
+    RuntimeChild,
     RuntimePanicLock,
     Box,
     BoxGet,
@@ -83,7 +84,7 @@ pub enum LangItem {
 }
 
 /// Each item, in the order declared.
-pub comptime LANG_ITEMS: Array[LangItem, 59] = [
+pub comptime LANG_ITEMS: Array[LangItem, 60] = [
     LangItem.OptionTy,
     LangItem.ResultTy,
     LangItem.Copy,
@@ -121,6 +122,7 @@ pub comptime LANG_ITEMS: Array[LangItem, 59] = [
     LangItem.RuntimeUnlock,
     LangItem.RuntimeStartThread,
     LangItem.RuntimeThread,
+    LangItem.RuntimeChild,
     LangItem.RuntimePanicLock,
     LangItem.Box,
     LangItem.BoxGet,

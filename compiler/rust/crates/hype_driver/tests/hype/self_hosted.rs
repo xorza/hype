@@ -17,8 +17,8 @@ use hype_source::SourceFile;
 use hype_syntax::Ast;
 
 use crate::{
-    Run, SCRATCH, TARGETS, copy_tree, ended, executable_name, fixture, hype, library_beside,
-    package, printed, repository_beside, transcript, workspace,
+    Run, SCRATCH, TARGETS, children_beside, copy_tree, ended, executable_name, fixture, hype,
+    library_beside, package, printed, repository_beside, transcript, workspace,
 };
 
 /// Where the compiler in Hype lies in the repository, and in a copy of it.
@@ -430,6 +430,7 @@ fn an_executable_is_the_bytes_the_one_in_rust_writes() {
         }));
     };
     add(root, PACKAGE, &targets);
+    add(&children_beside("self/children"), ".", &targets);
     for case in cases("self/executables", Suite::Target) {
         add(&case.folder, ".", &targets);
     }

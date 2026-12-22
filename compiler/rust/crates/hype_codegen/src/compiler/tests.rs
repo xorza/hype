@@ -261,15 +261,19 @@ fn main() { unsafe { syscall(172, 1, 2, 3, 4, 5, 6) }.drop() }";
 }
 
 #[test]
-fn a_thread_starts_by_a_call_on_linux_and_by_an_entry_elsewhere() {
+fn a_thread_and_a_child_start_by_a_call_on_linux_and_a_thread_by_an_entry_elsewhere() {
     let names = |body: &str, system| {
         let source = format!(
             "@intrinsic
 unsafe fn clone(number: usize, a: usize, b: usize, c: usize, d: usize, e: usize, f: usize) -> isize
 @intrinsic
+unsafe fn clone_child(number: usize, a: usize, b: usize, c: usize, d: usize, e: usize, f: usize) -> isize
+@intrinsic
 fn thread_entry() -> usize
 @lang(runtime_thread)
 fn runtime_thread(argument: *mut u8) {{ }}
+@lang(runtime_child)
+fn runtime_child(argument: *mut u8) {{ }}
 fn main() {{ {body}.drop() }}"
         );
         let functions = written_on(&source, system)?;
@@ -281,6 +285,13 @@ fn main() {{ {body}.drop() }}"
         Ok(["_start", "main", "runtime_thread"]
             .map(String::from)
             .into())
+    );
+    assert_eq!(
+        names(
+            "unsafe { clone_child(220, 1, 2, 3, 4, 5, 6) }",
+            System::Linux
+        ),
+        Ok(["_start", "main", "runtime_child"].map(String::from).into())
     );
     assert!(matches!(
         names(clone, System::Macos),

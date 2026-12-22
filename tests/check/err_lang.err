@@ -97,13 +97,16 @@ fn runtime_lock(word: *mut u32) { }
 src/other.hype:79:4: error: `@lang(runtime_unlock)` marks an item of another shape: `runtime_unlock` is the function `fn runtime_unlock(word: *mut u64)`
 fn runtime_unlock(word: *mut u64) -> bool { false }
    ^^^^^^^^^^^^^^
-src/other.hype:82:4: error: `@lang(runtime_start_thread)` marks an item of another shape: `runtime_start_thread` is the function `fn runtime_start_thread(thread: *mut u64, argument: *mut u8) -> bool`
+src/other.hype:83:4: error: `@lang(runtime_start_thread)` marks an item of another shape: `runtime_start_thread` is the function `fn runtime_start_thread(thread: *mut u64, argument: *mut u8) -> bool`
 fn runtime_start_thread(thread: *mut u64, argument: *mut u8) { }
    ^^^^^^^^^^^^^^^^^^^^
-src/other.hype:84:4: error: `@lang(runtime_thread)` marks an item of another shape: `runtime_thread` is the function `fn runtime_thread(argument: *mut u8)`
+src/other.hype:85:4: error: `@lang(runtime_thread)` marks an item of another shape: `runtime_thread` is the function `fn runtime_thread(argument: *mut u8)`
 fn runtime_thread(argument: usize) { }
    ^^^^^^^^^^^^^^
-src/other.hype:86:4: error: `@lang(runtime_panic_lock)` marks an item of another shape: `runtime_panic_lock` is the function `fn runtime_panic_lock()`
+src/other.hype:87:4: error: `@lang(runtime_child)` marks an item of another shape: `runtime_child` is the function `fn runtime_child(argument: *mut u8)`
+fn runtime_child(argument: usize) { }
+   ^^^^^^^^^^^^^
+src/other.hype:89:4: error: `@lang(runtime_panic_lock)` marks an item of another shape: `runtime_panic_lock` is the function `fn runtime_panic_lock()`
 fn runtime_panic_lock(thread: u64) { }
    ^^^^^^^^^^^^^^^^^^
 src/third.hype:1:6: error: `Option` is the language's name, and a program cannot declare it

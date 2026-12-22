@@ -1400,6 +1400,7 @@ impl<'a> Lowerer<'a> {
             | Intrinsic::Unlock
             | Intrinsic::StartThread
             | Intrinsic::Clone
+            | Intrinsic::CloneChild
             | Intrinsic::ThreadEntry
             | Intrinsic::HeapAlloc
             | Intrinsic::HeapFree
