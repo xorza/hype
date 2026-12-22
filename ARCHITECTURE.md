@@ -72,6 +72,10 @@ which is checked, lowered and interpreted first. That is why `hype_sema` is one 
   reference needs a lifetime. Refused: a tree of boxes, `Rc`, and an arena with its lifetimes.
 - **Both engines read one `Mir`**, so the order of drops and of `defer` is decided once. Refused: an
   interpreter over `Hir`, a second implementation of those rules beside the lowering.
+- **The compiler in Rust stays the simple one**: its backend is the one pass of `hype_codegen`, and what makes
+  the compiler itself faster is taken where it is basic and leaves the code as plain to read and to port. SSA, a
+  register allocator and inlining are the compiler in Hype's alone, a stage after `Mir` that this one lacks.
+  Refused: optimizing here first, work that is thrown away or kept twice.
 - **The interpreter stays beside the backend**: comptime needs it, it is what a backend is tested
   against, and it checks `unsafe` code as [Miri](https://github.com/rust-lang/miri) does.
 - **`hype test` runs what ships**: the backend's code and never the interpreter. What its executable

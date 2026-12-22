@@ -19,6 +19,7 @@ File extension: `.hype`. Library type and function names in the examples are pla
 
 - Its own compiler and backend in a single executable, `hype`, without LLVM.
 - Written in Rust: a strict compiler catches errors by itself, and porting to Hype later is almost mechanical.
+- The compiler in Rust is the reference: what it does with a program is what the one in Hype is held to. It is kept simple, and the code it writes is not optimized. The compiler in Hype is the one that is optimized, both in how fast it compiles and in how fast the programs it builds run, itself among them. Refused: an optimizing backend in both, written twice, where a wrong result has no simple compiler to be compared with. Cost: programs run slowly until the compiler in Hype builds them.
 - No compatibility with Rust libraries.
 - The standard library is not built into the compiler. It is fetched from a repository like any other package.
 - Each command takes a package folder, the current one by default: `hype check` reports errors, `hype interpret` runs the program in the compiler's interpreter, `hype build` writes an executable, `hype run` builds and runs it, `hype test` runs a package's tests, `hype fmt` writes its files in the [one style](#formatting). To come: `hype add` and `hype update` change its dependencies; and `hype lsp` is the language server an editor runs.

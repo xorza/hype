@@ -7,6 +7,8 @@ file's tree. What a program may write is `DESIGN.md`'s, and how it is parsed is
 - **The design is the Rust compiler's**: the same modules, the same flat columns, the same names, so a change
   is carried from one to the other by reading. Refused: a design of its own, where a different result has two
   possible causes.
+- **It parts from that design at the optimizing backend**, which it alone has, as `DESIGN.md` makes the one in
+  Rust the reference. An optimized program is held to the output the reference's gives.
 - **What Rust writes with macros is written with reflection**: `node.hype`'s `Field` goes through
   `Self.variants` and `v.fields` to store a node, read it back and print it. Refused: a generated file, a
   second source of the node list.
