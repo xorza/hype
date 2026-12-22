@@ -21,10 +21,10 @@ File extension: `.hype`. Library type and function names in the examples are pla
 - Written in Rust: a strict compiler catches errors by itself, and porting to Hype later is almost mechanical.
 - No compatibility with Rust libraries.
 - The standard library is not built into the compiler. It is fetched from a repository like any other package.
-- Each command takes a package folder, the current one by default: `hype check` reports errors, `hype interpret` runs the program in the compiler's interpreter, `hype build` writes an executable, `hype run` builds and runs it. To come: `hype test` runs a package's tests, `hype fmt` writes its files in the one style, which no option changes: four spaces a level, and a list on one line where it fits in 100 columns, else an item a line with a comma after the last, so a program has one formatted text; and `hype add` and `hype update` change its dependencies.
+- Each command takes a package folder, the current one by default: `hype check` reports errors, `hype interpret` runs the program in the compiler's interpreter, `hype build` writes an executable, `hype run` builds and runs it. To come: `hype test` runs a package's tests, `hype fmt` writes its files in the one style, which no option changes: four spaces a level, and a list on one line where it fits in 100 columns, else an item a line with a comma after the last, so a program has one formatted text; `hype add` and `hype update` change its dependencies; and `hype lsp` is the language server an editor runs.
 - The native targets are aarch64 Linux, as a static executable that links nothing, and aarch64 macOS, as an executable that loads the system's library: macOS runs no other, and keeps no system call the same from one version to the next. Every target is 64-bit and little-endian.
 - The targets to come are x86-64 Linux, then Windows on both architectures.
-- An executable carries what a debugger needs to step by source line and to name the functions on the stack, and every function keeps a frame record. `hype build --strip` leaves the debug info out. Variables and types are not described yet.
+- An executable carries what a debugger needs to step by source line and to name the functions on the stack, and every function keeps a frame record. `hype build --strip` leaves the debug info out. To come: parameters, locals and their types, in plain DWARF, which a debugger prints with no script of its own.
 - `hype build` builds for the machine it runs on, or for the one `--target <arch>-<os>` names, as `aarch64-linux`; `hype check` and `hype interpret` take the same option. The executable goes to `build/<target>/<package>` in the package's folder, or to the path `--output` names. `hype run` builds for the machine it runs on and ends with the program's status.
 - An error prints as `path:line:col: error: message`, then the source line with carets under the place. A related place follows as `path:line:col: note: message`. Lines and columns count from 1.
 
@@ -346,6 +346,7 @@ mut counter = 0_i32                // error outside a function
 - An entry may name a commit in place of a tag, `commit: "9f9f693..."`. It is a minimum too, compared by history: a build takes the commit or tag whose history holds all the others asked of that package, and fails where none does.
 - A pin replaces a package for the whole build by an exact version, a commit or a folder: `pins = (std: (path: "../std"))`, a named tuple as `dependencies` is, a field's name a label alone. Pins are read only in the manifest of the package being built, never in a dependency's.
 - A command that compiles fetches a package that is missing: it runs the machine's `git`, checks the content against the entry's hash, and keeps it in a cache of the user's, once. What is built is what the manifests say, as content that differs is refused.
+- There is no registry: a package comes from a git address or a folder.
 
 ## Values and memory
 
@@ -418,6 +419,7 @@ There is no lifetime syntax. The compiler infers lifetimes by these rules:
 - Method of a trait: the result depends on `self`, whatever type implements the trait.
 - Struct with references: one shared lifetime for all the references its declaration writes.
 - A type parameter's argument keeps its own lifetimes: `v.pop()` of a `Vec[&T]` gives what `v` held, which outlives `v`, and `v.push(x)` holds `x` to what `v` may hold. An associated type has those of the type that implements the trait: what `next` gives of an `Iter[T]` depends on what the `Iter` refers to, not on the borrow `next` takes.
+- The result of a closure that is a type parameter holds nothing of the closure's own arguments: for `f: &fn(&A) -> B`, `|x| x` is an error. A closure that gives back what it is lent is a `&fn(&A) -> &B`.
 - A `dyn` or a `fn` has one lifetime for all that the value or the closure it hides refers to: `Box[dyn Shape]` made of a `View` does not outlive what the `View` refers to.
 - A generic function that is lent a `&T` alone keeps no `T` hidden in what another parameter reaches: that is an error in its body, so `shape.draw(canvas)` holds nothing to the canvas. One that is given a `T`, or a `&mut T`, may keep it, and its caller holds the two together: after `add(&mut shapes, view)`, `shapes` does not outlive what `view` refers to.
 
@@ -742,6 +744,8 @@ fn show[T](x: &T) uses impl Out {
 - `comptime F = f.type` names a type, and a type is written so wherever one is: `let y: F`, `F.default()`.
 - `x.get(f)` is the field itself, as `x.hp` is, and is lent, set or moved as one. A field private to another module is read through it and no more: what `x.get(f)` gives there stands behind a `&`. `x.field(name)` sees what `x.name` would.
 - The branch that `comptime if` does not choose is not compiled at all.
+- `comptime for` and `comptime if` stand in a list between commas too, where its items are named: the fields of a generic struct, the fields of a struct's or a variant's value, and the arms of a `match`. What they hold is more of the list, and the list is checked once they are unrolled: a value still sets every field once, and a `match` covers every variant.
+- `v(a)` as the pattern of a loop's variant binds in `a` all the variant holds, read by `a.get(f)` for each `f` of `v.fields`, and `v(...)` is a value of the variant.
 - A function that uses reflection is checked when a type is substituted, not where it is declared. Ordinary generics with bounds are still checked at the declaration. It is one whose body asks something of a type parameter or computes something of one with `comptime`; its signature is checked where it is declared, as any function's. An error in its body names the types it was found with. A value of a parameter's type has the methods its bounds give before any of the type's own.
 
 ### Derived types
@@ -766,6 +770,7 @@ cols.hp.push(100)
 ```
 
 - Methods of the original type do not carry over to the new one.
+- A value is written as the type is, with the loop in its place: inside `impl[T] Columns[T]`, `Self(comptime for f in T.fields { f.name: Vec.new(heap) })`.
 - Which fields the type has is known once each of its arguments is: `Columns[Player]` has them wherever it is written, and a function over `Columns[T]` reaches them by reflection alone, `self.field(f.name)`. A field is named by a name or by the `name` of a field or a variant, and two of one name are an error.
 - The members are checked for each type of the struct, and an error in one names the type. What a type may hold is told from the declaration: every field of a `Columns[T]` is taken to hold what a `T` holds, whichever `comptime if` picks.
 - Only a generic struct has `comptime` in its body, and an enum has none.
@@ -791,9 +796,10 @@ struct Tower { level: u8, pos: Vec2 }
 ```
 
 - An impl that takes a default which reflects is checked for its type where it is written, called or not: a field with no `Eq` makes `@derive(Eq)` an error. An impl over a type parameter is checked for each type it is used with.
-- The library's `Eq` and `Show` have such defaults: two structs are equal where each field is, and `${tower}` is `Tower(level: 1, pos: Vec2(x: 1.0, y: 2.0))`. They read the fields, so an enum writes its own.
+- The library's `Eq` and `Show` have such defaults: two structs are equal where each field is, and `${tower}` is `Tower(level: 1, pos: Vec2(x: 1.0, y: 2.0))`. Two values of an enum are equal where they are of one variant and each field is.
+- A default's body sees the fields of `Self` as the module of the impl that takes it does: a derive written beside its type may build and change it, where any other function of another module reads a private field and no more.
 
-A marker is an ordinary struct value attached to a field, a type or a function. It does nothing by itself: reflection reads it with `f.has(X)` and `f.attr(X)`. A custom marker is an ordinary struct. It is written as a struct value, and a marker without fields is written without parentheses.
+A marker is an ordinary struct value attached to a field, a type, a function, a variant or a variant's field. It does nothing by itself: reflection reads it with `f.has(X)` and `f.attr(X)`. A custom marker is an ordinary struct. It is written as a struct value, and a marker without fields is written without parentheses.
 
 ```
 struct Skip {}
@@ -820,10 +826,10 @@ struct Player {
 }
 ```
 
-- A marker's value is a `comptime` value of the module it is written in, computed whether it is read or not. A field, a type or a function has one of a type at most.
+- A marker's value is a `comptime` value of the module it is written in, computed whether it is read or not. What it is attached to has one of a type at most.
 - `f.has(X)` is a `bool` known as the program is compiled, and `f.attr(X)` is an error where there is no `X`. `T.has(X)` and `T.attr(X)` read the markers of a type, unless a bound gives `T` a function of the name.
 
-A marker the compiler knows is written in lower case, any other with a capital, and what it takes is a name, not fields: `@layout(c)`, `@derive(Eq)`. Some markers are understood by the compiler and tools: `@test`; `@must_close`; `@default`, on the implementation of an effect that `main` starts with; `@lang(name)`, which names a library item the compiler must find, such as `Option` or `Destroy`; `@unsized`, on a type parameter or a trait; `@layout(c)`, on a struct whose layout `unsafe` code relies on; and `@intrinsic`, on a function with no body, which the compiler supplies. Any package may hold `@lang` items, so a smaller library can stand in for the standard one. Behaviour is added around a function not by an attribute but by an ordinary function that takes a closure, so the effects stay visible.
+A marker the compiler knows is written in lower case, any other with a capital, and what it takes is a name, not fields: `@layout(c)`, `@derive(Eq)`. Some markers are understood by the compiler and tools: `@test`; `@must_close`; `@default`, on the implementation of an effect that `main` starts with; `@lang(name)`, which names a library item the compiler must find, such as `Option` or `Destroy`; `@unsized`, on a type parameter or a trait; `@layout(c)`, on a struct whose layout `unsafe` code relies on; `@intrinsic`, on a function with no body, which the compiler supplies; `@inline` and `@cold`, hints of speed on a function that change nothing it does; and `@deprecated`, on an item a program should leave. The compiler knows no other. Any package may hold `@lang` items, so a smaller library can stand in for the standard one. Behaviour is added around a function not by an attribute but by an ordinary function that takes a closure, so the effects stay visible.
 
 A test is a function marked `@test`, in any module, beside the code it tests. It has `main`'s shape: it may take `heap: Heap`, use effects that have a `@default`, and return nothing or a `Result`. Every command checks it; `hype test` alone compiles the package's tests into one executable, runs each and reports it. A test fails by a panic or an error, and the tests after it still run.
 
@@ -848,7 +854,4 @@ fn update(w: &mut World) uses impl Clock, impl Out {
 
 ## Not decided yet
 
-- Backend: debug info for variables and types.
-- Packages: the registry and the manifest's keys it reads.
-- Reflection: how a function over any `T` builds a `Columns[T]`, whose fields it cannot write one by one.
-- Tooling: a language server, the full list of built-in markers.
+- Attributes: what `@deprecated` says and where, as the compiler has errors and no warnings.
