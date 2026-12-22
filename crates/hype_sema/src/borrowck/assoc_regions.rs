@@ -18,6 +18,9 @@ use crate::value::Value;
 pub(crate) struct ArgRegions {
     pub(crate) arg: Arg,
     pub(crate) regions: Vec<RegionId>,
+    /// Those of the body's own type parameters the type holds, which are of no reference it
+    /// writes.
+    pub(crate) lent: Vec<RegionId>,
 }
 
 /// A region at a position of a type's, and one it is of.
@@ -130,6 +133,7 @@ impl AssocTy {
             .map(|arg| ArgRegions {
                 arg,
                 regions: vec![],
+                lent: Vec::new(),
             })
             .collect();
         let mut written = Vec::new();

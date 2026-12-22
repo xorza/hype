@@ -95,3 +95,39 @@ fn turns() {
 fn swap(a: &mut &i64, b: &i64) { *a = b }
 
 fn unowned(p: Parser) -> &Str { p.input }
+
+trait Shape { fn area(self: &Self) -> i64 }
+
+struct View { n: &i64 }
+
+impl Shape for View { fn area(self: &Self) -> i64 { *self.n } }
+
+struct Shelf { last: *dyn Shape }
+
+fn run(f: &mut fn()) { f() }
+
+fn keep_lent[T: Shape](shelf: &mut Shelf, shape: &T) {
+    let last: &dyn Shape = shape
+    shelf.last = last
+}
+
+fn keep_in_closure[T: Shape](shelf: &mut Shelf, shape: &T) {
+    run(|| {
+        let last: &dyn Shape = shape
+        shelf.last = last
+    })
+}
+
+fn keep_inner[T: Shape](shelf: &mut Shelf, shape: &T) { hand(shelf, twin(shape)) }
+
+fn twin[T](of: &T) -> T { loop { } }
+
+// It is given the value, which it may keep.
+fn hand[T: Shape](shelf: &mut Shelf, shape: T) { }
+
+fn handed(shelf: &mut Shelf) {
+    let n = 1_i64
+    hand(shelf, View(n: &n))
+}
+
+fn replaced(f: &mut fn(), g: fn()) { *f = g.move() }

@@ -622,6 +622,12 @@ pub(crate) enum SemaError {
         stored: Symbol,
         owner: Symbol,
     },
+    /// An assignment to what a reference or a pointer refers to, of `ty`, a type of no size of
+    /// its own.
+    UnsizedAssigned {
+        ty: TyId,
+        at: Location,
+    },
     /// A result that refers to what the parameter `from` refers to, which the function's
     /// result does not depend on by `rule`. `at` is what gives the result.
     ResultSource {
@@ -2173,6 +2179,13 @@ impl SemaError {
                      show: the function returns a new value instead",
                     symbol(stored),
                     symbol(owner)
+                ),
+                at,
+            ),
+            Self::UnsizedAssigned { ty, at } => (
+                format!(
+                    "a `{}` behind a reference is not replaced: how much it takes there is not known",
+                    program.ty_name(ty)
                 ),
                 at,
             ),

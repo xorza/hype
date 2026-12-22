@@ -220,6 +220,12 @@ impl Checker<'_> {
             }
         }
         self.changeable(place, Change::Assign);
+        if let Expr::Deref(_) = self.exprs[place]
+            && self.names.program.is_unsized(ty)
+        {
+            let at = self.names.at(lhs);
+            self.names.error(SemaError::UnsizedAssigned { ty, at });
+        }
         if let Some(op) = op {
             ty = self.operand(op, ty, lhs);
         }

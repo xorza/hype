@@ -85,3 +85,21 @@ fn swap(a: &mut &i64, b: &i64) { *a = b }
 src/main.hype:97:33: error: the result refers to `p`, and a result with no reference parameter to depend on refers to the program's constant data alone
 fn unowned(p: Parser) -> &Str { p.input }
                                 ^^^^^^^
+src/main.hype:111:5: error: a reference from `shape` is stored in what `shelf` reaches, which no signature can show: the function returns a new value instead
+    shelf.last = last
+    ^^^^^^^^^^^^^^^^^
+src/main.hype:117:9: error: a reference from `captures` is stored in what `captures` reaches, which no signature can show: the function returns a new value instead
+        shelf.last = last
+        ^^^^^^^^^^^^^^^^^
+src/main.hype:121:62: error: a reference from `T` is stored in what `shelf` reaches, which no signature can show: the function returns a new value instead
+fn keep_inner[T: Shape](shelf: &mut Shelf, shape: &T) { hand(shelf, twin(shape)) }
+                                                             ^^^^^
+src/main.hype:130:25: error: `n` ends while a reference to it is still used
+    hand(shelf, View(n: &n))
+                        ^^
+src/main.hype:131:1: note: it ends here
+}
+^
+src/main.hype:133:38: error: a `fn()` behind a reference is not replaced: how much it takes there is not known
+fn replaced(f: &mut fn(), g: fn()) { *f = g.move() }
+                                     ^^

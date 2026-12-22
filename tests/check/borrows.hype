@@ -63,3 +63,40 @@ fn main() {
     v.first = 2
     show(r)
 }
+
+trait Shape {
+    fn area(self: &Self) -> i64
+    fn draw(self: &Self, out: &mut Canvas)
+}
+
+struct Canvas { sink: &mut fn(&Str), last: &dyn Shape }
+
+struct View { n: &i64 }
+
+impl Shape for View {
+    fn area(self: &Self) -> i64 { *self.n }
+    fn draw(self: &Self, out: &mut Canvas) { out.sink("view") }
+}
+
+impl[T: Shape] Shape for &T {
+    fn area(self: &Self) -> i64 { (*self).area() }
+    fn draw(self: &Self, out: &mut Canvas) { (*self).draw(out) }
+}
+
+// What a function is lent alone it hides nowhere, so a value shorter-lived than what the
+// canvas holds is drawn on it.
+fn draw_dyn(shape: &dyn Shape, out: &mut Canvas) { shape.draw(out) }
+
+fn draw_any[T: Shape](shape: &T, out: &mut Canvas) { shape.draw(out) }
+
+fn draw_all(n: &i64, out: &mut Canvas) {
+    let view = View(n: n)
+    view.draw(out)
+    draw_any(&view, out)
+    draw_dyn(&view, out)
+}
+
+struct Sink { put: &mut fn(&Str) }
+
+// What a `&mut fn` hides may be taken to live as long as the reference.
+fn sink(put: &mut fn(&Str)) -> Sink { Sink(put: put) }

@@ -26,8 +26,10 @@ use crate::program::Program;
 use crate::program::adt_region::{DeclaredRegion, Variance};
 use crate::program::def::DefId;
 use crate::program::error::{Access, Ended, Lent, Outlived, ResultRule, SemaError};
+use crate::program::generic_param::ParamOrigin;
+use crate::program::package::Symbol;
 use crate::program::signature::{ImplResult, ResultSource, Signature};
-use crate::program::ty::{Arg, ArgsId, AssocTy, ClosureTy, DynTy, FnTy, TyId, TyKind};
+use crate::program::ty::{Arg, ArgsId, FnTy, TyId, TyKind};
 
 mod assoc_regions;
 mod effects;
@@ -97,7 +99,7 @@ struct LoanState {
 /// The check of one body's borrows.
 pub(crate) struct Borrowck<'a> {
     program: &'a Program,
-    /// The function the body is of.
+    /// The function the body is of, or the one the closure is written in.
     def: DefId,
     lowered: &'a Lowered,
     mir: &'a Mir,
@@ -122,6 +124,12 @@ pub(crate) struct Borrowck<'a> {
     variances: Vec<Variance>,
     /// What the regions of the type being read are of.
     found: Vec<OfRegion>,
+    /// The region of each type parameter the body is lent a value of alone, by the
+    /// parameter's position: of what such a value refers to, which the body does not see. It
+    /// holds the end of each region of the signature a value is hidden in.
+    lent: Vec<(u32, RegionId)>,
+    /// The type parameters the callee being read is handed a value of.
+    handed: Vec<u32>,
     /// The generic parameters a type of a signature holds, for the type being read.
     params: Vec<u32>,
     /// What the result of the call being read depends on, kept between calls.
@@ -181,16 +189,55 @@ impl<'a> Borrowck<'a> {
             groups: Vec::new(),
             variances: Vec::new(),
             found: Vec::new(),
+            lent: Vec::new(),
+            handed: Vec::new(),
             params: Vec::new(),
             sources: Vec::new(),
             written: Vec::new(),
         };
+        check.lend_params();
         check.constrain();
         check.regions.solve(mir, destroying, &check.points);
         check.check_signature(errors);
         check.check_effects(errors);
         check.flow();
         check.check_loans(errors);
+    }
+
+    /// Gives each type parameter in scope a region where the function is lent a value of it
+    /// alone. A closure is part of the function it is written in.
+    fn lend_params(&mut self) {
+        let program = self.program;
+        let generics = program.generics[self.def].clone();
+        if generics.is_empty() {
+            return;
+        }
+        let mut handed = mem::take(&mut self.handed);
+        handed.clear();
+        program.handed_params(program.signature(self.def).params, &mut handed);
+        for (param, slot) in (0..).zip(generics) {
+            // An effect's implementation is reached through the reference passed for it alone.
+            let origin = program.generic_params[index::to_usize(slot)].origin;
+            if origin == ParamOrigin::Written && !handed.contains(&param) {
+                self.lent.push((param, self.regions.add()));
+            }
+        }
+        self.handed = handed;
+    }
+
+    /// The regions of the type parameters a value of the type `ty` holds, which it hides.
+    fn lent_in(&self, ty: TyId) -> Vec<RegionId> {
+        let program = self.program;
+        let held = match program.types[ty] {
+            TyKind::Closure(_) => program.captures(ty),
+            _ => ty,
+        };
+        let mut regions = Vec::new();
+        program.params_in(held, &mut |param| {
+            let of = self.lent.iter().filter(|&&(position, _)| position == param);
+            regions.extend(of.map(|&(_, region)| region));
+        });
+        regions
     }
 
     /// The regions that outlive others, where a value goes to a place, and the loans.
@@ -223,7 +270,8 @@ impl<'a> Borrowck<'a> {
                     // A `fn` has a region of its own for its closure's, which those outlive
                     // with the reference.
                     Rvalue::Erase { operand, .. } => {
-                        if let Some((_, value)) = self.operand(operand) {
+                        if let Some((ty, value)) = self.operand(operand) {
+                            self.hide(ty, dest, at);
                             for long in 0..value.len() {
                                 for short in 0..dest.len() {
                                     let long = self.regions.nth(value, long);
@@ -248,7 +296,8 @@ impl<'a> Borrowck<'a> {
                     // A `fn` held by value keeps the closure where it was written, which it
                     // changes as a `&mut` would, and hides its captures as a `&mut fn` does.
                     Rvalue::Own { place: lent, .. } => {
-                        self.lend(Borrow::Mutable, lent, place, dest, at);
+                        let (ty, _) = self.lend(Borrow::Mutable, lent, place, dest, at);
+                        self.hide(ty, dest, at);
                     }
                     Rvalue::Aggregate { ty: whole, fields }
                     | Rvalue::Variant {
@@ -418,6 +467,16 @@ impl<'a> Borrowck<'a> {
         (ty, inner)
     }
 
+    /// A value of the type `ty` goes where a `dyn` or a `fn` hides it, with the regions `dest`.
+    fn hide(&mut self, ty: TyId, dest: PlaceRegions, at: Point) {
+        for long in self.lent_in(ty) {
+            for nth in 0..dest.len() {
+                let short = self.regions.nth(dest, nth);
+                self.regions.outlives(long, short, at);
+            }
+        }
+    }
+
     /// A call's result lives no longer than what the signature says it depends on.
     fn call(&mut self, callee: Callee, args: OperandsId, dest: Place, at: Point) {
         let program = self.program;
@@ -485,13 +544,17 @@ impl<'a> Borrowck<'a> {
         let program = self.program;
         self.groups.clear();
         for &arg in &program.args[generics] {
-            let count = match arg {
-                Arg::Ty(ty) => program.region_count(ty),
-                Arg::Value(_) => 0,
+            let (count, lent) = match arg {
+                Arg::Ty(ty) => (program.region_count(ty), self.lent_in(ty)),
+                Arg::Value(_) => (0, Vec::new()),
             };
             let regions = (0..count).map(|_| self.regions.add()).collect();
-            self.groups.push(ArgRegions { arg, regions });
+            self.groups.push(ArgRegions { arg, regions, lent });
         }
+        let mut handed = mem::take(&mut self.handed);
+        handed.clear();
+        program.handed_params(signature.params, &mut handed);
+        self.handed = handed;
         for (nth, &declared) in program.ty_lists[signature.params].iter().enumerate() {
             if let Some((ty, regions)) = self.operand(self.mir.operands(args)[nth]) {
                 self.relate_declared(declared, ty, regions, Side::Argument, at, |_| {});
@@ -522,7 +585,8 @@ impl<'a> Borrowck<'a> {
     /// the type it stands for; an associated type's are each related to every one of each
     /// parameter it is of. One the declaration writes goes to `written`, and where a value of
     /// any type may stand behind it, one of any parameter's may, where the call could put it
-    /// there: it lives no longer than all of theirs.
+    /// there: it lives no longer than all of theirs. In an argument, that is one the callee is
+    /// handed a value of: a body lent one alone is refused where it hides it.
     fn relate_declared(
         &mut self,
         declared: TyId,
@@ -556,8 +620,14 @@ impl<'a> Borrowck<'a> {
                         let own = self.regions.nth(regions, position);
                         written(own);
                         let variance = variances[index::to_usize(position)];
-                        if hides && (side == Side::Result || variance == Variance::Invariant) {
-                            for &region in self.groups.iter().flat_map(|group| &group.regions) {
+                        if !hides || side == Side::Argument && variance != Variance::Invariant {
+                            continue;
+                        }
+                        for (param, group) in (0..).zip(&self.groups) {
+                            if side == Side::Argument && !self.handed.contains(&param) {
+                                continue;
+                            }
+                            for &region in group.regions.iter().chain(&group.lent) {
                                 self.regions.outlives(region, own, at);
                             }
                         }
@@ -582,38 +652,10 @@ impl<'a> Borrowck<'a> {
         self.variances = variances;
     }
 
-    /// The position of each generic parameter a type holds, anywhere in it.
-    fn params_in(program: &Program, ty: TyId, params: &mut Vec<u32>) {
-        match program.types[ty] {
-            TyKind::Param(param) => params.push(param.index),
-            TyKind::Ref { pointee: inner, .. }
-            | TyKind::Ptr { pointee: inner, .. }
-            | TyKind::Array { elem: inner, .. }
-            | TyKind::Slice(inner) => Self::params_in(program, inner, params),
-            TyKind::Adt { args, .. }
-            | TyKind::Assoc(AssocTy { args, .. })
-            | TyKind::Dyn(DynTy { args, .. })
-            | TyKind::Closure(ClosureTy { args, .. }) => {
-                for &arg in &program.args[args] {
-                    if let Arg::Ty(arg) = arg {
-                        Self::params_in(program, arg, params);
-                    }
-                }
-            }
-            TyKind::Tuple(fields) => {
-                for field in &program.tuples[fields] {
-                    Self::params_in(program, field.ty, params);
-                }
-            }
-            TyKind::Fn(_) => Self::params_given(program, ty, params),
-            _ => {}
-        }
-    }
-
     /// The position of each generic parameter in the result of a `fn` a type is, or refers to.
     fn params_given(program: &Program, ty: TyId, params: &mut Vec<u32>) {
         match program.types[ty] {
-            TyKind::Fn(FnTy { ret, .. }) => Self::params_in(program, ret, params),
+            TyKind::Fn(FnTy { ret, .. }) => program.params_in(ret, &mut |param| params.push(param)),
             TyKind::Ref { pointee, .. } => Self::params_given(program, pointee, params),
             _ => {}
         }
@@ -724,6 +766,36 @@ impl<'a> Borrowck<'a> {
                 }
             }
         }
+
+        // What a parameter's value refers to, which the body was lent, is stated to outlive
+        // nothing but the result, which a caller holds to it. A reference to the value kept in
+        // the same place is reported for both.
+        for &(param, long) in &self.lent {
+            let value = &self.regions.values[index::to_usize(long.index())];
+            let ends = (0..universal_count).map(RegionId::new);
+            let mut kept = ends.filter(|&short| value.contains(self.points.end(short)));
+            let short = kept.find(|&short| self.regions.local_of(short) != Mir::RESULT);
+            let Some(short) = short else {
+                continue;
+            };
+            let at = self.location(self.node(self.blame(long, short)));
+            let is_reported = |error: &SemaError| matches!(*error, SemaError::OutlivesOwner { at: other, .. } if other == at);
+            if !errors.iter().any(is_reported) {
+                let owner = mir.locals[self.regions.local_of(short)].name;
+                errors.push(SemaError::OutlivesOwner {
+                    at,
+                    stored: self.param_name(param),
+                    owner: owner.expect("a parameter is a binding the source declares"),
+                });
+            }
+        }
+    }
+
+    /// The name of the type parameter at a position among those in scope.
+    fn param_name(&self, param: u32) -> Symbol {
+        let program = self.program;
+        let slot = program.generics[self.def].start + param;
+        program.generic_params[index::to_usize(slot)].name
     }
 
     /// What the region at a position of the result's depends on where the function is of an

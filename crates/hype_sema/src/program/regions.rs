@@ -1,12 +1,14 @@
 //! How a struct or an enum holds its parameters, and the regions a type has.
 
+use alloc::vec::Vec;
+
 use hype_collections::index;
 use hype_syntax::Mutability;
 
 use crate::program::Program;
 use crate::program::adt_region::{AdtRegion, DeclaredRegion, Variance};
 use crate::program::generic_param::Held;
-use crate::program::ty::{Arg, ParamTy, TyId, TyKind};
+use crate::program::ty::{Arg, AssocTy, ClosureTy, DynTy, FnTy, ParamTy, TyId, TyKind, TysId};
 
 impl Program {
     /// Finds the own region of each struct and enum whose declaration writes a reference, once
@@ -164,6 +166,58 @@ impl Program {
         }
     }
 
+    /// The type parameters a function of the parameters `params` may be handed a value of: those
+    /// one of its parameters holds not behind a `&`. Where it keeps one hidden, in a
+    /// `Box[dyn Trait]`, its caller holds the two together; it is refused in the body where it
+    /// was lent one alone.
+    pub(crate) fn handed_params(&self, params: TysId, handed: &mut Vec<u32>) {
+        for &param in &self.ty_lists[params] {
+            self.params_at(param, false, &mut |param, is_lent| {
+                if !is_lent {
+                    handed.push(param);
+                }
+            });
+        }
+    }
+
+    /// Each generic parameter a type holds, anywhere in it, by its position.
+    pub(crate) fn params_in(&self, ty: TyId, each: &mut impl FnMut(u32)) {
+        self.params_at(ty, false, &mut |param, _| each(param));
+    }
+
+    /// Each generic parameter a type holds, and whether it stands behind a `&`: in the type, or
+    /// as the whole type does, `is_lent`.
+    fn params_at(&self, ty: TyId, is_lent: bool, each: &mut impl FnMut(u32, bool)) {
+        match self.types[ty] {
+            TyKind::Param(param) => each(param.index, is_lent),
+            TyKind::Ref {
+                mutability: Mutability::Shared,
+                pointee,
+            } => self.params_at(pointee, true, each),
+            TyKind::Ref { pointee: inner, .. }
+            | TyKind::Ptr { pointee: inner, .. }
+            | TyKind::Array { elem: inner, .. }
+            | TyKind::Slice(inner) => self.params_at(inner, is_lent, each),
+            TyKind::Adt { args, .. }
+            | TyKind::Assoc(AssocTy { args, .. })
+            | TyKind::Dyn(DynTy { args, .. })
+            | TyKind::Closure(ClosureTy { args, .. }) => {
+                for &arg in &self.args[args] {
+                    if let Arg::Ty(arg) = arg {
+                        self.params_at(arg, is_lent, each);
+                    }
+                }
+            }
+            TyKind::Tuple(fields) => {
+                for field in &self.tuples[fields] {
+                    self.params_at(field.ty, is_lent, each);
+                }
+            }
+            TyKind::Fn(FnTy { ret, .. }) => self.params_at(ret, is_lent, each),
+            _ => {}
+        }
+    }
+
     /// Whether a `dyn` or a `fn` stands anywhere in the type, which may hold a value of any
     /// type.
     fn hides(&self, ty: TyId) -> bool {
@@ -209,7 +263,14 @@ impl Program {
                 pointee,
             } => {
                 each(outer);
-                self.region_variances(pointee, behind(mutability), each);
+                // Nothing replaces the value behind a `&mut dyn` or a `&mut fn`, whose size is
+                // not known, so what it holds may be taken to live shorter, as Rust's unsized
+                // coercion takes a `&mut (dyn Trait + 'a)`.
+                let variance = match self.types[pointee] {
+                    TyKind::Fn(_) | TyKind::Dyn(_) => outer,
+                    _ => behind(mutability),
+                };
+                self.region_variances(pointee, variance, each);
             }
             // No loan: the regions of what it points to, as Rust's `*const T` is covariant in
             // `T` and `*mut T` invariant.

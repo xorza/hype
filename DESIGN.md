@@ -419,6 +419,7 @@ There is no lifetime syntax. The compiler infers lifetimes by these rules:
 - Struct with references: one shared lifetime for all the references its declaration writes.
 - A type parameter's argument keeps its own lifetimes: `v.pop()` of a `Vec[&T]` gives what `v` held, which outlives `v`, and `v.push(x)` holds `x` to what `v` may hold. An associated type has those of the type that implements the trait: what `next` gives of an `Iter[T]` depends on what the `Iter` refers to, not on the borrow `next` takes.
 - A `dyn` or a `fn` has one lifetime for all that the value or the closure it hides refers to: `Box[dyn Shape]` made of a `View` does not outlive what the `View` refers to.
+- A generic function that is lent a `&T` alone keeps no `T` hidden in what another parameter reaches: that is an error in its body, so `shape.draw(canvas)` holds nothing to the canvas. One that is given a `T`, or a `&mut T`, may keep it, and its caller holds the two together: after `add(&mut shapes, view)`, `shapes` does not outlive what `view` refers to.
 
 ```
 fn pick(a: &Str, b: &Str) -> &Str          // from a and b

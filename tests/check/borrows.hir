@@ -169,3 +169,75 @@ main.main() -> ()
       Literal 2: i64
     value: Call show: ()
       Binding r: &i64
+main.<View as Shape>.area(self: &View) -> i64
+  Block: i64
+    value: Deref: i64
+      Field n: &i64
+        Deref: View
+          Binding self: &View
+main.<View as Shape>.draw(self: &View, out: &mut Canvas) -> ()
+  Block: ()
+    value: CallFn: ()
+      Literal "view": &Str
+      Ref mut: &mut fn(&Str)
+        Deref: fn(&Str)
+          Field sink: &mut fn(&Str)
+            Deref: Canvas
+              Binding out: &mut Canvas
+main.<&T as Shape>.area(self: &&T) -> i64
+  Block: i64
+    value: Call Shape.area[T]: i64
+      Deref: &T
+        Binding self: &&T
+main.<&T as Shape>.draw(self: &&T, out: &mut Canvas) -> ()
+  Block: ()
+    value: Call Shape.draw[T]: ()
+      Deref: &T
+        Binding self: &&T
+      Ref mut: &mut Canvas
+        Deref: Canvas
+          Binding out: &mut Canvas
+main.draw_dyn(shape: &dyn Shape, out: &mut Canvas) -> ()
+  Block: ()
+    value: Call Shape.draw[dyn Shape]: ()
+      Binding shape: &dyn Shape
+      Ref mut: &mut Canvas
+        Deref: Canvas
+          Binding out: &mut Canvas
+main.draw_any(shape: &T, out: &mut Canvas) -> ()
+  Block: ()
+    value: Call Shape.draw[T]: ()
+      Binding shape: &T
+      Ref mut: &mut Canvas
+        Deref: Canvas
+          Binding out: &mut Canvas
+main.draw_all(n: &i64, out: &mut Canvas) -> ()
+  Block: ()
+    Let view: View
+      Struct: View
+        n: Binding n: &i64
+    Call Shape.draw[View]: ()
+      Ref: &View
+        Binding view: View
+      Ref mut: &mut Canvas
+        Deref: Canvas
+          Binding out: &mut Canvas
+    Call draw_any[View]: ()
+      Ref: &View
+        Binding view: View
+      Ref mut: &mut Canvas
+        Deref: Canvas
+          Binding out: &mut Canvas
+    value: Call draw_dyn: ()
+      Unsize: &dyn Shape
+        Ref: &View
+          Binding view: View
+      Ref mut: &mut Canvas
+        Deref: Canvas
+          Binding out: &mut Canvas
+main.sink(put: &mut fn(&Str)) -> Sink
+  Block: Sink
+    value: Struct: Sink
+      put: Ref mut: &mut fn(&Str)
+        Deref: fn(&Str)
+          Binding put: &mut fn(&Str)
