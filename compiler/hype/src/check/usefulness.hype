@@ -20,7 +20,7 @@ use std.cmp.{Eq, max}
 use std.float.f64_of
 use std.iter.Iterator
 use std.marker.Copy
-use std.panic.{assert, panic}
+use std.panic.{assert_le, panic}
 use std.string.String
 use std.vec.Vec
 use table.{SideTable, Table}
@@ -71,8 +71,7 @@ enum FlatKind {
 }
 
 /// What makes a value of a type, one of a set the type's values are split by.
-@derive(Copy)
-@derive(Eq)
+@derive(Copy, Eq)
 enum Ctor {
     /// The one of a struct, a tuple or `()`.
     Single,
@@ -266,7 +265,7 @@ impl Check {
             mut count = 1_usize
             while self.useful(&cases.rows.as_slice()[0..count], &[flat])?.is_some() {
                 count += 1
-                assert(count <= *case)
+                assert_le(count, *case)
             }
             last = max(last, count - 1)
         }

@@ -551,10 +551,18 @@ pub fn intrinsic(
                 program.types[ret] == TyKind.Unit &&
                 safety == Safety.Safe
         },
-        (intrinsic: Intrinsic.AssertEq, self_ty: None) => {
+        (
+            intrinsic: Intrinsic.AssertEq |
+                Intrinsic.AssertNe |
+                Intrinsic.AssertLt |
+                Intrinsic.AssertLe |
+                Intrinsic.AssertGt |
+                Intrinsic.AssertGe,
+            self_ty: None,
+        ) => {
             // What compares them is the library's too, and asks no more of the type.
             let own = program.bounds_of(def)
-            let is_bound = match program.lang.get(LangItem.AssertEqAt) {
+            let is_bound = match compared_at(program, intrinsic) {
                 Some(at) => program.bounds_of(at).iter().all(|bound| {
                     own.iter().any(|own| own.trait_ref == bound.trait_ref)
                 }),
@@ -590,6 +598,11 @@ pub fn intrinsic(
         fail resolver.error(SemaError.IntrinsicShape(intrinsic: intrinsic, at: at))
     }
     Ok(())
+}
+
+/// The library's function that compares what a call of `intrinsic` takes.
+fn compared_at(program: &Program, intrinsic: Intrinsic) -> Option[Id[Def]] {
+    program.lang.get(intrinsic.compared_by()?)
 }
 
 /// Whether a marker is the bare name `name`, as `@must_close`.

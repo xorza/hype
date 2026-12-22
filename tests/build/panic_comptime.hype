@@ -6,12 +6,13 @@ dependencies = (std: (path: "../library/std"))
 // The library's `panic`, `assert` and `assert_eq` while a value is computed: each is an error,
 // with what it says.
 use std.panic.assert
-use std.panic.assert_eq
+use std.panic.{assert_eq, assert_lt}
 use std.panic.panic
 
 comptime SIZE = size(3)
 comptime HELD = held(false)
 comptime SAME = same("one")
+comptime LESS = less(4)
 
 fn size(n: usize) -> usize {
     if n > 2 { panic("no size ${n}") }
@@ -26,6 +27,11 @@ fn held(is_held: bool) -> usize {
 fn same(text: &Str) -> usize {
     assert_eq(text, "two")
     1
+}
+
+fn less(n: usize) -> usize {
+    assert_lt(n, 4)
+    n
 }
 
 fn main() {}

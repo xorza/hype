@@ -5,17 +5,13 @@ use std.fmt.{Show, Writer}
 use std.hash.Hash
 use std.marker.Copy
 use std.number.Parse
-use std.panic.assert
+use std.panic.{assert, assert_eq}
 
 /// A built-in number type, as a literal's suffix and a type's name spell it.
-@derive(Copy)
-@derive(Eq)
-@derive(Hash)
+@derive(Copy, Eq, Hash)
 pub enum NumberType { Int { ty: IntType }, Float { ty: FloatType } }
 
-@derive(Copy)
-@derive(Eq)
-@derive(Hash)
+@derive(Copy, Eq, Hash)
 pub enum IntType {
     /// `i1` to `i64` and `u1` to `u64`.
     Bits { signedness: Signedness, width: BitWidth },
@@ -23,20 +19,14 @@ pub enum IntType {
     Usize,
 }
 
-@derive(Copy)
-@derive(Eq)
-@derive(Hash)
+@derive(Copy, Eq, Hash)
 pub enum Signedness { Signed, Unsigned }
 
-@derive(Copy)
-@derive(Eq)
-@derive(Hash)
+@derive(Copy, Eq, Hash)
 pub enum FloatType { F32, F64 }
 
 /// The bits of an integer type, from 1 to 64.
-@derive(Copy)
-@derive(Eq)
-@derive(Hash)
+@derive(Copy, Eq, Hash)
 pub struct BitWidth { bits: u64 }
 
 /// The most bits an integer type has.
@@ -140,17 +130,17 @@ fn bits_of(signedness: Signedness, bits: u64) -> Option[NumberType] {
 
 @test
 fn every_number_type_has_one_name() {
-    assert(NumberType.from_name("i1") == bits_of(Signedness.Signed, 1))
-    assert(NumberType.from_name("u1") == bits_of(Signedness.Unsigned, 1))
-    assert(NumberType.from_name("i7") == bits_of(Signedness.Signed, 7))
-    assert(NumberType.from_name("u8") == Some(NumberType.Int(ty: U8)))
-    assert(NumberType.from_name("u32") == Some(NumberType.Int(ty: U32)))
-    assert(NumberType.from_name("i64") == bits_of(Signedness.Signed, 64))
-    assert(NumberType.from_name("u64") == Some(NumberType.Int(ty: U64)))
-    assert(NumberType.from_name("isize") == Some(NumberType.Int(ty: IntType.Isize)))
-    assert(NumberType.from_name("usize") == Some(NumberType.Int(ty: IntType.Usize)))
-    assert(NumberType.from_name("f32") == Some(NumberType.Float(ty: FloatType.F32)))
-    assert(NumberType.from_name("f64") == Some(NumberType.Float(ty: FloatType.F64)))
+    assert_eq(NumberType.from_name("i1"), bits_of(Signedness.Signed, 1))
+    assert_eq(NumberType.from_name("u1"), bits_of(Signedness.Unsigned, 1))
+    assert_eq(NumberType.from_name("i7"), bits_of(Signedness.Signed, 7))
+    assert_eq(NumberType.from_name("u8"), Some(NumberType.Int(ty: U8)))
+    assert_eq(NumberType.from_name("u32"), Some(NumberType.Int(ty: U32)))
+    assert_eq(NumberType.from_name("i64"), bits_of(Signedness.Signed, 64))
+    assert_eq(NumberType.from_name("u64"), Some(NumberType.Int(ty: U64)))
+    assert_eq(NumberType.from_name("isize"), Some(NumberType.Int(ty: IntType.Isize)))
+    assert_eq(NumberType.from_name("usize"), Some(NumberType.Int(ty: IntType.Usize)))
+    assert_eq(NumberType.from_name("f32"), Some(NumberType.Float(ty: FloatType.F32)))
+    assert_eq(NumberType.from_name("f64"), Some(NumberType.Float(ty: FloatType.F64)))
     // Past either end of the widths, a second spelling of one, and no width.
     let others = [
         "i0",

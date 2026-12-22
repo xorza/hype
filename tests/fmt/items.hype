@@ -36,6 +36,23 @@ use a.c
 
 @derive( Eq )
 @derive(Copy) pub struct Pair[ T , U = i32 , ] { pub a : T , b:U }
+// Above the derives.
+@derive(Show)
+@derive( Eq , Copy)
+
+@derive(cmp . Hash)
+@layout(c)
+@derive(Ord)
+// Above this one.
+@derive(Clone)
+@derive(Zero, Add) // which stays
+@derive(Bits)
+@derive(Same, // the first
+  Any)
+@derive(Text) struct Joined {}
+@derive(FirstOfTheTraits, SecondOfTheTraits, ThirdOfTheTraits) @derive(FourthOfTheTraits, OfAllXxxxxxxxxxxX) enum Full {}
+@derive(FirstOfTheTraits, SecondOfTheTraits, ThirdOfTheTraits) @derive(FourthOfTheTraits, OfAllXxxxxxxxxxxxY) enum Over {}
+@derive() @derive(Eq) @derive(size(3)) @derive(Copy) enum Odd {}
 struct Empty {}
 struct Commented { // on the brace's line
   // before the first

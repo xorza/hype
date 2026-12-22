@@ -42,14 +42,13 @@ use std.iter.Iterator
 use std.map.Map
 use std.marker.Copy
 use std.mem.replace
-use std.panic.{assert, panic}
+use std.panic.{assert, assert_eq, panic}
 use std.vec.Vec
 use table.Table
 
 /// A place a reference is made to, which it forbids others to use as it does while it may
 /// be used.
-@derive(Copy)
-@derive(Eq)
+@derive(Copy, Eq)
 struct Loan {
     pub place: Place,
     borrow: Borrow,
@@ -60,13 +59,11 @@ struct Loan {
 }
 
 /// What a point does with a place.
-@derive(Copy)
-@derive(Eq)
+@derive(Copy, Eq)
 struct Use { pub place: Place, depth: Depth, pub kind: UseKind }
 
 /// How far into a place a use reaches.
-@derive(Copy)
-@derive(Eq)
+@derive(Copy, Eq)
 enum Depth {
     /// The place and what it holds, but not what its references refer to: an assignment and
     /// an end leave that where it is.
@@ -75,8 +72,7 @@ enum Depth {
     Deep,
 }
 
-@derive(Copy)
-@derive(Eq)
+@derive(Copy, Eq)
 enum UseKind {
     Read,
     Lend { value: Mutability },
@@ -91,8 +87,7 @@ enum UseKind {
 }
 
 /// Which side of a call a type of its signature stands on.
-@derive(Copy)
-@derive(Eq)
+@derive(Copy, Eq)
 enum Side { Argument, ResultTy }
 
 /// The loans that may be in use at a point, on some way to it.
@@ -700,7 +695,7 @@ impl Borrowck {
             }
             next += count
         })
-        assert(next == regions.len())
+        assert_eq(next, regions.len())
         for item in &found {
             let own = self.regions.nth(regions, item.position)
             let (long, short) = match side {

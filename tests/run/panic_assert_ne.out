@@ -1,0 +1,4 @@
+--- stderr
+src/main.hype:6:5: panic: equal
+  both:  one
+--- status 101

@@ -28,7 +28,7 @@ use resolve.effect_uses.{UsesOf, used_effects}
 use resolve.reflection.reflected_ty
 use resolve.traits.{assoc_ty, trait_written}
 use std.iter.Iterator
-use std.panic.{assert, panic}
+use std.panic.{assert, assert_ge, panic}
 use std.vec.Vec
 use value.{Value, int_value}
 
@@ -355,7 +355,7 @@ pub fn owner_ty(resolver: &mut Resolver, owner: Owner) -> Id[TyKind] {
             }
         },
         Owner.ArrayTy => {
-            assert(resolver.generic_scope.len() >= 2)
+            assert_ge(resolver.generic_scope.len(), 2)
             match (left: resolver.param_arg(0), param_arg: resolver.param_arg(1)) {
                 (left: Ok(Arg.Ty(ty: elem)), param_arg: Ok(Arg.Value(value: len))) => {
                     resolver.intern(TyKind.ArrayTy(elem: elem, len: len))

@@ -61,15 +61,6 @@ impl Formatter<'_> {
         }
     }
 
-    /// The attributes of an item, a line each.
-    fn attributes(&mut self, attributes: NodeList) {
-        for &attribute in self.list(attributes) {
-            self.attribute(attribute);
-            self.trailing();
-            self.layout.push(Op::Hard { is_blank: false });
-        }
-    }
-
     /// The attributes of a field, a variant or a generic parameter, on its line.
     fn inline_attributes(&mut self, attributes: NodeList) {
         for &attribute in self.list(attributes) {
@@ -78,7 +69,7 @@ impl Formatter<'_> {
         }
     }
 
-    fn attribute(&mut self, attribute: NodeId) {
+    pub(super) fn attribute(&mut self, attribute: NodeId) {
         let Node::Attribute { value } = self.node(attribute) else {
             unreachable!("a list of attributes holds nothing else");
         };

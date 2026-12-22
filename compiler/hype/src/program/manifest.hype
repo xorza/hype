@@ -35,8 +35,7 @@ pub struct Dependency {
 }
 
 /// Whether a package may hold `unsafe` blocks and `extern` functions.
-@derive(Copy)
-@derive(Eq)
+@derive(Copy, Eq)
 pub enum UnsafeCode {
     /// What a manifest without the `unsafe` key states.
     Refused,
@@ -44,8 +43,7 @@ pub enum UnsafeCode {
 }
 
 /// A key a manifest has.
-@derive(Copy)
-@derive(Eq)
+@derive(Copy, Eq)
 enum Key { Name, Version, Unsafe, Dependencies, Pins }
 
 impl Key {

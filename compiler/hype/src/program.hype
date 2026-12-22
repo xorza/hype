@@ -59,7 +59,7 @@ use std.iter.Iterator
 use std.map.Map
 use std.marker.Copy
 use std.mem.replace
-use std.panic.{assert, assert_eq, panic}
+use std.panic.{assert, assert_eq, assert_ne, panic}
 use std.string.String
 use std.vec.Vec
 use table.{SideTable, Table}
@@ -251,8 +251,7 @@ pub struct Program {
 }
 
 /// How far the check goes before it stops with an error: what a test lowers to reach it.
-@derive(Copy)
-@derive(Eq)
+@derive(Copy, Eq)
 pub struct Limits {
     /// How many instances a program has at most.
     pub instance_count_max: usize,
@@ -434,7 +433,7 @@ impl Program {
     /// manifest names, as the driver found it.
     pub fn add_dependency(self: &mut Self, from: Id[Package], name: Id[Str], to: Id[Package]) {
         assert(!self.is_checked)
-        assert(from != to)
+        assert_ne(from, to)
         let previous = self.packages[from].dependencies.insert(name, to)
         assert(previous.is_none())
         self.packages[to].is_dependency = true
@@ -484,9 +483,9 @@ impl Program {
 
     fn add_ast(self: &mut Self, file: Id[SourceFile], ast: Ast, module: Option[Id[Module]]) {
         let row = self.asts.push(ast.move())
-        assert(row == file)
+        assert_eq(row, file)
         let row = self.file_modules.push(module)
-        assert(row == file)
+        assert_eq(row, file)
     }
 
     /// Checks every module added, once: what is wrong is in
@@ -515,11 +514,11 @@ impl Program {
         self.is_checked = true
         self.limits = limits
         let no_args = self.args.intern(&[])
-        assert(no_args == NO_ARGS)
+        assert_eq(no_args, NO_ARGS)
         let no_effects = self.effects.intern(&[])
-        assert(no_effects == NO_EFFECTS)
+        assert_eq(no_effects, NO_EFFECTS)
         let no_given = self.given_regions.intern(&[])
-        assert(no_given == NO_GIVEN)
+        assert_eq(no_given, NO_GIVEN)
         // The type of each tag an enum may have, which a body that reads one names.
         let listed = [8_u64, 16, 32]
         for bits in &listed {
@@ -603,9 +602,9 @@ impl Program {
             ),
         )
         let row = self.generics.push(Run.new(0, 0))
-        assert(row == def)
+        assert_eq(row, def)
         let row = self.bounds.push(Run.new(0, 0))
-        assert(row == def)
+        assert_eq(row, def)
         if let instance = self.specialized.get(&owner) {
             self.specialized.insert(def, *instance).drop()
         }
@@ -657,15 +656,15 @@ impl Program {
     pub fn push_def(self: &mut Self, def: Def) -> Id[Def] {
         let id = self.defs.push(def)
         let signature = self.signatures.push(Lazy.Pending)
-        assert(signature == id)
+        assert_eq(signature, id)
         let fields = self.struct_fields.push(Lazy.Pending)
-        assert(fields == id)
+        assert_eq(fields, id)
         let variants = self.enum_variants.push(Lazy.Pending)
-        assert(variants == id)
+        assert_eq(variants, id)
         let body = self.bodies.push(Lazy.Pending)
-        assert(body == id)
+        assert_eq(body, id)
         let computed = self.comptimes.push(Lazy.Pending)
-        assert(computed == id)
+        assert_eq(computed, id)
         id
     }
 
@@ -972,7 +971,7 @@ impl Program {
         let symbols = &self.symbols
         fields.sort_by(|a, b| symbols.text(a.name).cmp(symbols.text(b.name)))
         for nth in 1..fields.len() {
-            assert(fields[nth - 1].name != fields[nth].name)
+            assert_ne(fields[nth - 1].name, fields[nth].name)
         }
         let fields = self.tuples.intern(fields)
         self.types.intern(TyKind.Tuple(fields: fields))
@@ -1165,8 +1164,7 @@ impl Program {
 
 /// What a type parameter is taken as, where whether a type is must-close, or may run a
 /// destructor, is asked.
-@derive(Copy)
-@derive(Eq)
+@derive(Copy, Eq)
 pub enum Params {
     /// As what its argument may be: a value of a marked one may be must-close, and of any
     /// one may run a destructor.

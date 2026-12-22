@@ -47,8 +47,7 @@ pub struct Hir {
 }
 
 /// A closure's own body, whose expressions and bindings are among its function's.
-@derive(Eq)
-@derive(Copy)
+@derive(Copy, Eq)
 pub struct ClosureBody {
     pub def: Id[Def],
     /// Its own type, a struct of what it captures.
@@ -67,8 +66,7 @@ pub struct ClosureBody {
 
 /// How a closure's function is given its captures, as the closure is taken: `&fn`,
 /// `&mut fn` or `fn`.
-@derive(Copy)
-@derive(Eq)
+@derive(Copy, Eq)
 pub enum Env {
     Shared,
     Mutable,
@@ -77,8 +75,7 @@ pub enum Env {
 }
 
 /// A binding of the function a closure is written in, which the closure uses.
-@derive(Copy)
-@derive(Eq)
+@derive(Copy, Eq)
 pub struct Captured {
     pub binding: Id[Binding],
     pub by: CaptureBy,
@@ -90,8 +87,7 @@ pub struct Captured {
 }
 
 /// How a closure holds a binding it captures.
-@derive(Copy)
-@derive(Eq)
+@derive(Copy, Eq)
 pub enum CaptureBy {
     /// A `&` to it: the closure reads it.
     Ref,
@@ -102,9 +98,7 @@ pub enum CaptureBy {
 }
 
 /// How a reference lends its place.
-@derive(Show)
-@derive(Copy)
-@derive(Eq)
+@derive(Copy, Eq, Show)
 pub enum Borrow {
     /// `&`: the place is read, and not changed, while the reference is used.
     Shared,
@@ -136,8 +130,7 @@ impl Borrow {
 }
 
 /// A name a body declares: a parameter, a `let` or a `mut`.
-@derive(Copy)
-@derive(Eq)
+@derive(Copy, Eq)
 pub struct Binding {
     pub name: Id[Str],
     pub ty: Id[TyKind],
@@ -146,8 +139,7 @@ pub struct Binding {
 }
 
 /// What a binding is to its body.
-@derive(Copy)
-@derive(Eq)
+@derive(Copy, Eq)
 pub enum Role {
     /// A name the source declares.
     Named,
@@ -187,8 +179,7 @@ impl Show for BindingName {
     }
 }
 
-@derive(Copy)
-@derive(Eq)
+@derive(Copy, Eq)
 pub enum Expr {
     Literal { value: Id[Value] },
     /// A binding read, or written where it is assigned.
@@ -275,8 +266,7 @@ pub enum Expr {
 }
 
 /// What a value is matched against, in a `let` or an arm of a `match`.
-@derive(Copy)
-@derive(Eq)
+@derive(Copy, Eq)
 pub enum Pat {
     /// `_`
     Wild,
@@ -301,9 +291,7 @@ pub enum Pat {
     Or { value: IdList[Pat] },
 }
 
-@derive(Show)
-@derive(Copy)
-@derive(Eq)
+@derive(Copy, Eq, Show)
 pub enum LogicOp { And, Or }
 
 impl Hir {

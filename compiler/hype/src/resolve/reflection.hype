@@ -27,8 +27,7 @@ use token.TokenId
 use value.Value
 
 /// The turns of a `comptime for`.
-@derive(Copy)
-@derive(Eq)
+@derive(Copy, Eq)
 pub struct Turns {
     pub name: Id[Str],
     /// What the name stands for at the first: at another, that at its position.

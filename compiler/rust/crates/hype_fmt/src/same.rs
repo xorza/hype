@@ -31,12 +31,12 @@ pub(crate) fn assert_same(ast: &Ast, text: &str, formatted: &str) {
 }
 
 /// The trees of a file's items, or of a manifest's lines. A run of neighbouring `use` lines is the
-/// paths they name, in one order.
+/// paths they name, in one order, and one of derives is one.
 fn parts(ast: &Ast, text: &str) -> Vec<String> {
     let dump = |id: NodeId| {
         let mut dump = String::new();
         ast.dump(text, id, &mut dump);
-        dump
+        with_joined_derives(&dump)
     };
     let (docs, items) = match ast.node(ast.root()) {
         Node::File { docs, items } => (ast.list(docs), ast.list(items)),
@@ -56,6 +56,69 @@ fn parts(ast: &Ast, text: &str) -> Vec<String> {
     }
     parts[run_start..].sort_unstable();
     parts
+}
+
+/// A tree whose neighbouring derives are one, of their traits in one order.
+fn with_joined_derives(dump: &str) -> String {
+    let lines: Vec<&str> = dump.split_inclusive('\n').collect();
+    let mut joined = String::with_capacity(dump.len());
+    let mut at = 0;
+    while at < lines.len() {
+        let Some(derive) = Derived::at(&lines[at..]) else {
+            joined.push_str(lines[at]);
+            at += 1;
+            continue;
+        };
+        joined.extend(lines[at..at + DERIVE.len()].iter().copied());
+        let mut traits: Vec<String> = Vec::new();
+        let mut next = Some(derive);
+        while let Some(Derived { len, depth }) = next {
+            for &line in &lines[at + DERIVE.len()..at + len] {
+                if depth_of(line) == depth {
+                    traits.push(String::new());
+                }
+                traits
+                    .last_mut()
+                    .expect("a derive's first trait is at its depth")
+                    .push_str(line);
+            }
+            at += len;
+            next = Derived::at(&lines[at..]).filter(|next| next.depth == depth);
+        }
+        traits.sort_unstable();
+        joined.extend(traits);
+    }
+    joined
+}
+
+/// The lines of a derive's tree above its traits.
+const DERIVE: [&str; 4] = ["Attribute", "value: Call", "callee: Name derive", "args:"];
+
+/// A derive among the lines of a tree.
+struct Derived {
+    /// How many lines it has.
+    len: usize,
+    /// How far in its traits are.
+    depth: usize,
+}
+
+impl Derived {
+    /// The derive `lines` start with.
+    fn at(lines: &[&str]) -> Option<Self> {
+        let head = lines.get(..DERIVE.len())?;
+        if !head.iter().zip(DERIVE).all(|(line, is)| line.trim() == is) {
+            return None;
+        }
+        let traits = &lines[DERIVE.len()..];
+        let depth = depth_of(head[DERIVE.len() - 1]) + 2;
+        let ended = traits.iter().position(|line| depth_of(line) < depth);
+        let len = DERIVE.len() + ended.unwrap_or(traits.len());
+        Some(Self { len, depth })
+    }
+}
+
+fn depth_of(line: &str) -> usize {
+    line.len() - line.trim_start().len()
 }
 
 /// Every comment, in one order.

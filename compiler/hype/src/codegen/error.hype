@@ -6,8 +6,7 @@ use std.marker.Copy
 use target.Target
 
 /// A program with nothing wrong that is no code.
-@derive(Copy)
-@derive(Eq)
+@derive(Copy, Eq)
 pub enum CodegenError {
     /// No code is generated for the target yet.
     Unsupported { target: Target },

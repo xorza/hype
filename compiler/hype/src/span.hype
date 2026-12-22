@@ -8,15 +8,9 @@ use std.hash.Hash
 use std.marker.Copy
 
 /// A run of bytes of a text, from `start` up to `end`.
-@derive(Copy)
-@derive(Eq)
-@derive(Hash)
-@derive(Show)
+@derive(Copy, Eq, Hash, Show)
 pub struct Span { pub start: usize, pub end: usize }
 
 /// A span and the file it is in.
-@derive(Copy)
-@derive(Eq)
-@derive(Hash)
-@derive(Show)
+@derive(Copy, Eq, Hash, Show)
 pub struct Location { pub file: Id[SourceFile], pub span: Span }

@@ -14,9 +14,7 @@ use std.iter.Iterator
 use std.marker.Copy
 
 /// An effect a function uses, and how it is passed the implementation.
-@derive(Copy)
-@derive(Eq)
-@derive(Hash)
+@derive(Copy, Eq, Hash)
 pub struct UsedEffect { pub def: Id[Def], pub passing: Passing }
 
 pub fn is_effect(program: &Program, def: Id[Def]) -> bool {

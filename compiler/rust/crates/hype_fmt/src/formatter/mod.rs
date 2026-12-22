@@ -1,6 +1,7 @@
 //! A tree to a layout. Every token is taken in the order of the text, so none is lost and a
 //! comment is written where it stands among them; only a list's last comma is not.
 
+mod derives;
 mod expression;
 mod item;
 mod list;

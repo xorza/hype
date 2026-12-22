@@ -23,8 +23,7 @@ use std.threads.Threads
 use target.{Os, Target}
 
 /// Whether an executable says where its code was written.
-@derive(Copy)
-@derive(Eq)
+@derive(Copy, Eq)
 pub enum DebugInfo { Keep, Strip }
 
 /// Why a program with nothing wrong is no executable.

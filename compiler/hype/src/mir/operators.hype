@@ -20,7 +20,7 @@ use program.ty.TyKind
 use std.alloc.Heap
 use std.iter.Iterator
 use std.marker.Copy
-use std.panic.{assert, panic}
+use std.panic.{assert, assert_eq, panic}
 use std.vec.Vec
 use table.Table
 use value.Value
@@ -476,7 +476,7 @@ fn lang_call(
 fn empty(heap: Heap, param_count: usize) -> Mir {
     mut projections = SliceInterner.new(heap)
     let whole = projections.intern(&[])
-    assert(whole == WHOLE)
+    assert_eq(whole, WHOLE)
     Mir(
         blocks: Table.new(heap),
         statements: Vec.new(heap),

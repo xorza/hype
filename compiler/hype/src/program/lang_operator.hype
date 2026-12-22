@@ -12,8 +12,7 @@ use value.bin_op.{BinOp, Operands}
 /// A function of a library's trait that the compiler supplies for a number or a `bool`, which
 /// has the trait with no impl, as rustc gives a tuple `Clone`. An operator calls most of them,
 /// on a type of the program too.
-@derive(Copy)
-@derive(Eq)
+@derive(Copy, Eq)
 pub enum LangOperator {
     /// `a + b` and `a < b`.
     Binary { op: BinOp },
@@ -32,8 +31,7 @@ pub enum LangOperator {
 }
 
 /// The trait of an operator and the name of its function.
-@derive(Copy)
-@derive(Eq)
+@derive(Copy, Eq)
 pub struct OperatorMethod { pub item: LangItem, pub name: &Str }
 
 comptime LANG_OPERATORS: Array[LangOperator, 20] = [

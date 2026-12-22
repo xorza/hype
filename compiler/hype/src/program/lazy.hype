@@ -3,8 +3,7 @@ use std.cmp.Eq
 use std.marker.Copy
 
 /// A result computed when it is first asked for, and kept.
-@derive(Copy)
-@derive(Eq)
+@derive(Copy, Eq)
 pub enum Lazy[T] {
     Pending,
     /// Being computed: asked for again before it is done, it needs itself.

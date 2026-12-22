@@ -38,7 +38,7 @@ use std.cmp.Eq
 use std.iter.Iterator
 use std.marker.Copy
 use std.mem.replace
-use std.panic.{assert, panic}
+use std.panic.{assert, assert_eq, panic}
 use std.path.name
 use std.vec.Vec
 use token.TokenId
@@ -60,8 +60,7 @@ impl Part {
 }
 
 /// A name a pattern bound, and how a reference to it is what it binds, where one is.
-@derive(Copy)
-@derive(Eq)
+@derive(Copy, Eq)
 pub struct Bound { pub binding: Id[Binding], pub lent: Option[Mutability] }
 
 /// A binding of the pattern being checked, which a second binding of its name is reported
@@ -99,9 +98,9 @@ pub enum Constructor {
 pub fn push_pat(checker: &mut Checker, pat: Pat, ty: Id[TyKind], node: NodeId) -> Id[Pat] {
     let id = checker.pats.push(pat)
     let ty_row = checker.pat_tys.push(ty)
-    assert(ty_row == id)
+    assert_eq(ty_row, id)
     let node_row = checker.pat_nodes.push(node)
-    assert(node_row == id)
+    assert_eq(node_row, id)
     id
 }
 

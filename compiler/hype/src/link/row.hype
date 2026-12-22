@@ -11,8 +11,7 @@ pub struct Source {
 
 /// Where the code from an offset on was written, up to the next row's: a table of these is
 /// what a debugger steps by, in whatever form an executable's format holds it.
-@derive(Copy)
-@derive(Eq)
+@derive(Copy, Eq)
 pub struct Row {
     /// In the object's code.
     pub offset: usize,
@@ -24,6 +23,5 @@ pub struct Row {
 }
 
 /// A place in a source file, the line and the column counted from 1.
-@derive(Copy)
-@derive(Eq)
+@derive(Copy, Eq)
 pub struct SourcePlace { pub source: Id[Source], pub line: usize, pub col: usize }

@@ -833,8 +833,8 @@ impl<'a> Lowerer<'a> {
                     self.push(dest, value, node);
                 } else {
                     let mut def = callee;
-                    if intrinsic == Some(Intrinsic::AssertEq) {
-                        let at = self.program.lang.get(LangItem::AssertEqAt);
+                    if let Some(item) = intrinsic.and_then(Intrinsic::compared_by) {
+                        let at = self.program.lang.get(item);
                         def = at.expect("a library's `assert_eq` is declared with it");
                         let place = self.panic_place(expr);
                         self.operand_stack.insert(mark, place);
@@ -1405,6 +1405,11 @@ impl<'a> Lowerer<'a> {
             | Intrinsic::HeapFree
             | Intrinsic::StartData
             | Intrinsic::AssertEq
+            | Intrinsic::AssertNe
+            | Intrinsic::AssertLt
+            | Intrinsic::AssertLe
+            | Intrinsic::AssertGt
+            | Intrinsic::AssertGe
             | Intrinsic::PanicText => {
                 unreachable!("a call stays one")
             }

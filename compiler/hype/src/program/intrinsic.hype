@@ -8,8 +8,7 @@ use std.marker.Copy
 
 /// A function the compiler supplies: the library declares it, with no body, and a call of it
 /// is lowered to what it does.
-@derive(Copy)
-@derive(Eq)
+@derive(Copy, Eq)
 pub enum Intrinsic {
     /// `fn target() -> Target`: what the program is compiled for, of the library's `Target`.
     Target,
@@ -117,6 +116,12 @@ pub enum Intrinsic {
     /// `fn assert_eq[T: Eq + Show](left: T, right: T)`: panics where it is called and the two
     /// are not equal. The library's `@lang(assert_eq_at)`, given the place, compares them.
     AssertEq,
+    /// `assert_ne` and those after it are `assert_eq` for the other comparisons.
+    AssertNe,
+    AssertLt,
+    AssertLe,
+    AssertGt,
+    AssertGe,
     /// `fn panic_text(text: &Str)`: a part of what a panic prints, on the standard error.
     PanicText,
     /// `fn panic_end() -> Never`: ends the line `panic_text` wrote, and the program.
@@ -150,6 +155,11 @@ impl Intrinsic {
             (owner: None, name: "panic") => Intrinsic.Panic,
             (owner: None, name: "assert") => Intrinsic.Assert,
             (owner: None, name: "assert_eq") => Intrinsic.AssertEq,
+            (owner: None, name: "assert_ne") => Intrinsic.AssertNe,
+            (owner: None, name: "assert_lt") => Intrinsic.AssertLt,
+            (owner: None, name: "assert_le") => Intrinsic.AssertLe,
+            (owner: None, name: "assert_gt") => Intrinsic.AssertGt,
+            (owner: None, name: "assert_ge") => Intrinsic.AssertGe,
             (owner: None, name: "panic_text") => Intrinsic.PanicText,
             (owner: None, name: "panic_end") => Intrinsic.PanicEnd,
             (owner: None, name: "from_address") => Intrinsic.FromAddress,
@@ -233,8 +243,27 @@ impl Intrinsic {
             Intrinsic.Panic => "fn panic(message: Fmt) -> Never",
             Intrinsic.Assert => "fn assert(holds: bool)",
             Intrinsic.AssertEq => "fn assert_eq[T: Eq + Show](left: T, right: T)",
+            Intrinsic.AssertNe => "fn assert_ne[T: Eq + Show](left: T, right: T)",
+            Intrinsic.AssertLt => "fn assert_lt[T: Ord + Show](left: T, right: T)",
+            Intrinsic.AssertLe => "fn assert_le[T: Ord + Show](left: T, right: T)",
+            Intrinsic.AssertGt => "fn assert_gt[T: Ord + Show](left: T, right: T)",
+            Intrinsic.AssertGe => "fn assert_ge[T: Ord + Show](left: T, right: T)",
             Intrinsic.PanicText => "fn panic_text(text: &Str)",
             Intrinsic.PanicEnd => "fn panic_end() -> Never",
+        }
+    }
+
+    /// The library's function a call of it is of, for one that compares two values: it takes the
+    /// place of the call before them.
+    pub fn compared_by(self: Self) -> Option[LangItem] {
+        match self {
+            Intrinsic.AssertEq => Some(LangItem.AssertEqAt),
+            Intrinsic.AssertNe => Some(LangItem.AssertNeAt),
+            Intrinsic.AssertLt => Some(LangItem.AssertLtAt),
+            Intrinsic.AssertLe => Some(LangItem.AssertLeAt),
+            Intrinsic.AssertGt => Some(LangItem.AssertGtAt),
+            Intrinsic.AssertGe => Some(LangItem.AssertGeAt),
+            _ => None,
         }
     }
 
@@ -270,6 +299,11 @@ impl Intrinsic {
             Intrinsic.HeapFree |
             Intrinsic.StartData |
             Intrinsic.AssertEq |
+            Intrinsic.AssertNe |
+            Intrinsic.AssertLt |
+            Intrinsic.AssertLe |
+            Intrinsic.AssertGt |
+            Intrinsic.AssertGe |
             Intrinsic.PanicText => true,
             _ => false,
         }

@@ -83,6 +83,10 @@ fn assert(holds: bool) -> bool
 @intrinsic
 fn assert_eq[T](left: T, right: T)
 
+// The library has nothing that compares its two values.
+@intrinsic
+fn assert_lt[T: Eq](left: T, right: T)
+
 @lang(eq)
 @unsized
 trait Eq {

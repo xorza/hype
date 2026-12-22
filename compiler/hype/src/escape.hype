@@ -5,7 +5,7 @@ use scan
 use std.alloc.Heap
 use std.cmp.Eq
 use std.iter.Iterator
-use std.panic.{assert, assert_eq, panic}
+use std.panic.{assert_eq, panic}
 use std.string.String
 
 /// One escape, from its backslash.
@@ -147,7 +147,7 @@ fn every_escape_gives_its_character() {
     ]
     for (text, c) in &cases {
         let escape = Escape.scan(*text, 0)
-        assert(escape.value == Ok(*c))
+        assert_eq(escape.value, Ok(*c))
         assert_eq(escape.end, text.len())
     }
 }
@@ -166,7 +166,7 @@ fn a_wrong_escape_ends_where_its_form_does() {
     ]
     for (text, end) in &unknown {
         let escape = Escape.scan(*text, 0)
-        assert(escape.value == Err(SyntaxErrorKind.UnknownEscape))
+        assert_eq(escape.value, Err(SyntaxErrorKind.UnknownEscape))
         assert_eq(escape.end, *end)
     }
     let invalid = [
@@ -190,7 +190,7 @@ fn a_wrong_escape_ends_where_its_form_does() {
     ]
     for (text, end) in &invalid {
         let escape = Escape.scan(*text, 0)
-        assert(escape.value == Err(SyntaxErrorKind.InvalidEscape))
+        assert_eq(escape.value, Err(SyntaxErrorKind.InvalidEscape))
         assert_eq(escape.end, *end)
     }
 }
@@ -199,6 +199,6 @@ fn a_wrong_escape_ends_where_its_form_does() {
 fn an_escape_is_scanned_from_its_own_backslash() {
     // "ab\tc": the backslash is byte 2.
     let escape = Escape.scan("ab\\tc", 2)
-    assert(escape.value == Ok('\t'))
+    assert_eq(escape.value, Ok('\t'))
     assert_eq(escape.end, 4)
 }

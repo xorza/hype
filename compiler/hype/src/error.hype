@@ -17,9 +17,7 @@ use token.TokenKind
 pub comptime DEPTH_MAX = 256_usize
 
 /// One thing wrong with the text, and where.
-@derive(Copy)
-@derive(Eq)
-@derive(Show)
+@derive(Copy, Eq, Show)
 pub struct SyntaxError { pub kind: SyntaxErrorKind, pub at: Span }
 
 impl SyntaxError {
@@ -34,9 +32,7 @@ impl SyntaxError {
     }
 }
 
-@derive(Copy)
-@derive(Eq)
-@derive(Show)
+@derive(Copy, Eq, Show)
 pub enum SyntaxErrorKind {
     /// Characters that start no token.
     InvalidCharacter,
@@ -100,9 +96,7 @@ pub enum SyntaxErrorKind {
 }
 
 /// What the parser was looking for where it found something else.
-@derive(Copy)
-@derive(Eq)
-@derive(Show)
+@derive(Copy, Eq, Show)
 pub enum Expected {
     Token { kind: TokenKind },
     /// A comma, or the token that closes the list.

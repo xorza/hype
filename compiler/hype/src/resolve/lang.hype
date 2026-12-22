@@ -122,7 +122,12 @@ pub fn lang_shapes(resolver: &mut Resolver) -> Result[(), Reported] {
                     LangItem.MainFailed => {
                         is_plain_fn(resolver, def, signature, &[known.shown], LangTy.Unit)
                     },
-                    LangItem.AssertEqAt => is_assert_eq_at(resolver, def, signature),
+                    LangItem.AssertEqAt |
+                    LangItem.AssertNeAt |
+                    LangItem.AssertLtAt |
+                    LangItem.AssertLeAt |
+                    LangItem.AssertGtAt |
+                    LangItem.AssertGeAt => is_assert_at(resolver, item, def, signature),
                     LangItem.IsTest => {
                         is_plain_fn(resolver, def, signature, &[text], LangTy.Bool)
                     },
@@ -338,10 +343,9 @@ fn is_box_get(
 
 /// Whether `def`, of `signature`, is a safe function of one type that takes a text and two
 /// values of the type, and returns nothing. What it asks of the type is asked of whoever
-/// calls `assert_eq`, whose declaration is held to that.
-fn is_assert_eq_at(resolver: &Resolver, def: Id[Def], signature: Signature) -> bool {
+/// calls `assert_eq` or one like it, whose declaration is held to that.
+fn is_assert_at(resolver: &Resolver, item: LangItem, def: Id[Def], signature: Signature) -> bool {
     let program = &*resolver.program
-    let item = LangItem.AssertEqAt
     let params = program.ty_lists.get(signature.params)
     program.generics[def].len() == 1 &&
         signature.safety == Safety.Safe &&

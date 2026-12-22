@@ -24,8 +24,7 @@ use std.vec.Vec
 
 /// A region of the signature, and the one of a parameter's argument it is held to: the
 /// argument's are counted from 0, one parameter's after another's.
-@derive(Copy)
-@derive(Eq)
+@derive(Copy, Eq)
 struct Held { region: Id[Region], of: Id[Region] }
 
 /// The signature the body's function declares, and what its generic parameters stand for,

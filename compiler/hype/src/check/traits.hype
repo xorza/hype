@@ -33,8 +33,7 @@ use token.TokenId
 
 /// A trait that gives a method of the name looked up, with its arguments where a bound
 /// states them.
-@derive(Copy)
-@derive(Eq)
+@derive(Copy, Eq)
 struct Candidate { pub def: Id[Def], pub args: Option[Id[[Arg]]] }
 
 /// The method named at `name` that a trait gives the type `ty`, which has none of its

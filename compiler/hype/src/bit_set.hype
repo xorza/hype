@@ -3,7 +3,7 @@
 use id.Id
 use std.alloc.Heap
 use std.iter.{IntoIterator, Iterator}
-use std.panic.{assert, assert_eq}
+use std.panic.{assert, assert_eq, assert_lt}
 use std.vec.Vec
 
 /// A bit for each row of a `Table[T]`, all of them there from the start.
@@ -16,17 +16,17 @@ impl[T] BitSet[T] {
     }
 
     pub fn contains(self: &Self, id: Id[T]) -> bool {
-        assert(id.index() < self.row_count)
+        assert_lt(id.index(), self.row_count)
         self.words[id.index() / 64] & bit(id.index()) != 0
     }
 
     pub fn insert(self: &mut Self, id: Id[T]) {
-        assert(id.index() < self.row_count)
+        assert_lt(id.index(), self.row_count)
         self.words[id.index() / 64] |= bit(id.index())
     }
 
     pub fn remove(self: &mut Self, id: Id[T]) {
-        assert(id.index() < self.row_count)
+        assert_lt(id.index(), self.row_count)
         self.words[id.index() / 64] &= !bit(id.index())
     }
 

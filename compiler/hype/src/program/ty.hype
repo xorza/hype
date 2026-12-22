@@ -9,9 +9,7 @@ use std.marker.Copy
 use value.Value
 
 /// A type. Interned, so two types are equal exactly when their ids are.
-@derive(Copy)
-@derive(Eq)
-@derive(Hash)
+@derive(Copy, Eq, Hash)
 pub enum TyKind {
     Bool,
     /// A character, one of Unicode's scalar values.
@@ -63,10 +61,7 @@ pub enum TyKind {
     Error,
 }
 
-@derive(Show)
-@derive(Copy)
-@derive(Eq)
-@derive(Hash)
+@derive(Copy, Eq, Hash, Show)
 pub struct InferVar {
     pub kind: VarKind,
     /// Its position among the variables of its body.
@@ -74,10 +69,7 @@ pub struct InferVar {
 }
 
 /// What a type nothing has stated yet can be.
-@derive(Show)
-@derive(Copy)
-@derive(Eq)
-@derive(Hash)
+@derive(Copy, Eq, Hash, Show)
 pub enum VarKind {
     /// An integer type: a number literal's with no point and no exponent.
     Int,
@@ -89,17 +81,11 @@ pub enum VarKind {
 
 /// The trait of a `dyn Trait`, `def`, with the arguments of its parameters after `Self`, which
 /// is the type the value has.
-@derive(Show)
-@derive(Copy)
-@derive(Eq)
-@derive(Hash)
+@derive(Copy, Eq, Hash, Show)
 pub struct DynTy { pub def: Id[Def], pub args: Id[[Arg]], pub threads: ThreadMarks }
 
 /// What a `fn` type takes and returns.
-@derive(Show)
-@derive(Copy)
-@derive(Eq)
-@derive(Hash)
+@derive(Copy, Eq, Hash, Show)
 pub struct FnTy {
     pub params: Id[[Id[TyKind]]],
     pub ret: Id[TyKind],
@@ -109,9 +95,7 @@ pub struct FnTy {
 
 /// What a type that hides the value behind it says of threads at its end: `+ Send`, `+ Sync`.
 /// Each value taken as one of the type is so.
-@derive(Copy)
-@derive(Eq)
-@derive(Hash)
+@derive(Copy, Eq, Hash)
 pub struct ThreadMarks { pub is_send: bool, pub is_sync: bool }
 
 pub comptime NO_THREADS: ThreadMarks = ThreadMarks(is_send: false, is_sync: false)
@@ -142,9 +126,7 @@ impl ThreadMarks {
 }
 
 /// The two traits of the library that a type implements by what it holds.
-@derive(Copy)
-@derive(Eq)
-@derive(Hash)
+@derive(Copy, Eq, Hash)
 pub enum ThreadTrait {
     /// A value moves to another thread.
     Send,
@@ -154,32 +136,20 @@ pub enum ThreadTrait {
 
 /// A closure, `def`, in an instance of the function it is written in, whose arguments are
 /// `args`: what its captures' types are written with.
-@derive(Show)
-@derive(Copy)
-@derive(Eq)
-@derive(Hash)
+@derive(Copy, Eq, Hash, Show)
 pub struct ClosureTy { pub def: Id[Def], pub args: Id[[Arg]] }
 
 /// An associated type of a trait, `item`, for the trait's arguments `args`, `Self` the first.
-@derive(Show)
-@derive(Copy)
-@derive(Eq)
-@derive(Hash)
+@derive(Copy, Eq, Hash, Show)
 pub struct AssocTy { pub item: Id[Def], pub args: Id[[Arg]] }
 
 /// A generic parameter, by its position among its definition's: a function of an `impl`
 /// block has the block's first, then its own. Its name is what a type prints.
-@derive(Show)
-@derive(Copy)
-@derive(Eq)
-@derive(Hash)
+@derive(Copy, Eq, Hash, Show)
 pub struct ParamTy { pub index: usize, pub name: Id[Str], pub marks: Marks }
 
 /// What a type parameter takes that one with no mark refuses.
-@derive(Show)
-@derive(Copy)
-@derive(Eq)
-@derive(Hash)
+@derive(Copy, Eq, Hash, Show)
 pub struct Marks { pub closing: Closing, pub sizing: Sizing }
 
 /// Those of a parameter with no mark.
@@ -188,29 +158,19 @@ pub comptime NO_MARKS: Marks = Marks(closing: Closing.Dropped, sizing: Sizing.Si
 /// Whether a type parameter takes a type whose values have no size it states, `Str`, `[T]`,
 /// `dyn Trait` or `fn(…)`: one marked `@unsized` does, and the generic body reaches its values
 /// through a reference or a pointer alone.
-@derive(Show)
-@derive(Copy)
-@derive(Eq)
-@derive(Hash)
+@derive(Copy, Eq, Hash, Show)
 pub enum Sizing { Sized, Unsized }
 
 /// Whether a type parameter takes a must-close type: one marked `@must_close` does, and its
 /// values are held to the rule a must-close value is in the generic body.
-@derive(Show)
-@derive(Copy)
-@derive(Eq)
-@derive(Hash)
+@derive(Copy, Eq, Hash, Show)
 pub enum Closing { Dropped, MustClose }
 
 /// An argument of a generic definition: a type for a type parameter, a value for a
 /// `comptime` one.
-@derive(Copy)
-@derive(Eq)
-@derive(Hash)
+@derive(Copy, Eq, Hash)
 pub enum Arg { Ty { ty: Id[TyKind] }, Value { value: Id[Value] } }
 
 /// A field of a tuple.
-@derive(Copy)
-@derive(Eq)
-@derive(Hash)
+@derive(Copy, Eq, Hash)
 pub struct TupleField { pub name: Id[Str], pub ty: Id[TyKind] }

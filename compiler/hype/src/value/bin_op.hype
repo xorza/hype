@@ -4,15 +4,12 @@ use std.float.{f32_bits, f64_bits, f64_of}
 use std.fmt.Show
 use std.hash.Hash
 use std.marker.Copy
-use std.panic.{assert, panic}
+use std.panic.{assert, assert_eq, panic}
 use value.{f32_of, int}
 use value.panic_kind.PanicKind
 
 /// An operator of two values that evaluates both.
-@derive(Copy)
-@derive(Eq)
-@derive(Hash)
-@derive(Show)
+@derive(Copy, Eq, Hash, Show)
 pub enum BinOp {
     Mul,
     Div,
@@ -38,8 +35,7 @@ pub enum BinOp {
 }
 
 /// The types an operator takes: both operands have one type, and it is one of these.
-@derive(Copy)
-@derive(Eq)
+@derive(Copy, Eq)
 pub enum Operands {
     /// Integers and floats.
     Numbers,
@@ -265,8 +261,8 @@ fn an_integer_operation_panics_past_the_ends_of_its_type() {
     gives(BinOp.Mul, "u64", -1, 2, None)
     gives(BinOp.Div, "u64", -1, 2, Some(max))
     gives(BinOp.Lt, "u64", 1, -1, Some(1))
-    assert(BinOp.Div.eval_int(int.named("i7"), 5, 0) == Err(PanicKind.DivisionByZero))
-    assert(BinOp.Rem.eval_int(int.named("u1"), 1, 0) == Err(PanicKind.DivisionByZero))
+    assert_eq(BinOp.Div.eval_int(int.named("i7"), 5, 0), Err(PanicKind.DivisionByZero))
+    assert_eq(BinOp.Rem.eval_int(int.named("u1"), 1, 0), Err(PanicKind.DivisionByZero))
 }
 
 fn wide(op: BinOp, lhs: f64, rhs: f64) -> u64 {
@@ -280,13 +276,13 @@ fn narrow(op: BinOp, lhs: f32, rhs: f32) -> f32 {
 
 @test
 fn a_float_operation_follows_ieee() {
-    assert(wide(BinOp.Add, 0.1, 0.2) == f64_bits(0.300_000_000_000_000_04))
-    assert(wide(BinOp.Sub, 1.5, 2.25) == f64_bits(-0.75))
-    assert(wide(BinOp.Mul, 1.5, -2.0) == f64_bits(-3.0))
-    assert(wide(BinOp.Div, 1.0, 0.0) == 0x7ff0_0000_0000_0000)
+    assert_eq(wide(BinOp.Add, 0.1, 0.2), f64_bits(0.300_000_000_000_000_04))
+    assert_eq(wide(BinOp.Sub, 1.5, 2.25), f64_bits(-0.75))
+    assert_eq(wide(BinOp.Mul, 1.5, -2.0), f64_bits(-3.0))
+    assert_eq(wide(BinOp.Div, 1.0, 0.0), 0x7ff0_0000_0000_0000)
     // An `f32` rounds as an `f32`: 16777216 is 2^24, the first it cannot add 1 to.
-    assert(narrow(BinOp.Add, 16_777_216.0, 1.0) == 16_777_216.0)
-    assert(narrow(BinOp.Add, 1.5, 2.25) == 3.75)
+    assert_eq(narrow(BinOp.Add, 16_777_216.0, 1.0), 16_777_216.0)
+    assert_eq(narrow(BinOp.Add, 1.5, 2.25), 3.75)
     let nan = 0.0_f64 / 0.0
     // An operator, and what it says of 1 and 2, 2 and 2, 2 and 1, and of a NaN.
     let cases = [
@@ -298,11 +294,11 @@ fn a_float_operation_follows_ieee() {
         (op: BinOp.Ge, less: 0, equal: 1, greater: 1, unordered: 0),
     ]
     for (op, less, equal, greater, unordered) in &cases {
-        assert(wide(*op, 1.0, 2.0) == *less)
-        assert(wide(*op, 2.0, 2.0) == *equal)
-        assert(wide(*op, 2.0, 1.0) == *greater)
-        assert(wide(*op, nan, 1.0) == *unordered)
-        assert(wide(*op, nan, nan) == *unordered)
+        assert_eq(wide(*op, 1.0, 2.0), *less)
+        assert_eq(wide(*op, 2.0, 2.0), *equal)
+        assert_eq(wide(*op, 2.0, 1.0), *greater)
+        assert_eq(wide(*op, nan, 1.0), *unordered)
+        assert_eq(wide(*op, nan, nan), *unordered)
     }
-    assert(wide(BinOp.Eq, 0.0, -0.0) == 1)
+    assert_eq(wide(BinOp.Eq, 0.0, -0.0), 1)
 }

@@ -118,8 +118,7 @@ pub struct LangField {
 }
 
 /// A type in the signature of a lang trait's function, or of a lang struct's or variant's field.
-@derive(Copy)
-@derive(Eq)
+@derive(Copy, Eq)
 pub enum LangTy {
     /// `Self`.
     SelfTy,
@@ -165,7 +164,7 @@ impl LangShapes {
             known: known,
         )
         shapes.declare()
-        assert(shapes.specs.len() == LANG_ITEMS.len())
+        assert_eq(shapes.specs.len(), LANG_ITEMS.len())
         shapes
     }
 
@@ -253,7 +252,7 @@ impl LangShapes {
 
     fn begin(self: &mut Self, item: LangItem, kind: DefKind, marker: &Str, name: &Str) {
         // The declaration's order.
-        assert(self.specs.len() == item.variant_index())
+        assert_eq(self.specs.len(), item.variant_index())
         self.specs.push(
             LangSpec(
                 marker: self.names.intern(marker),
@@ -575,11 +574,36 @@ impl LangShapes {
         )
         // What tells of the error a `main` returns.
         self.function(LangItem.MainFailed, "main_failed", "fn main_failed(error: &dyn Show)")
-        // What a call of `assert_eq` runs, given its place.
+        // What a call of `assert_eq` and of each like it runs, given its place.
         self.function(
             LangItem.AssertEqAt,
             "assert_eq_at",
             "fn assert_eq_at[T: Eq + Show](place: &Str, left: T, right: T)",
+        )
+        self.function(
+            LangItem.AssertNeAt,
+            "assert_ne_at",
+            "fn assert_ne_at[T: Eq + Show](place: &Str, left: T, right: T)",
+        )
+        self.function(
+            LangItem.AssertLtAt,
+            "assert_lt_at",
+            "fn assert_lt_at[T: Ord + Show](place: &Str, left: T, right: T)",
+        )
+        self.function(
+            LangItem.AssertLeAt,
+            "assert_le_at",
+            "fn assert_le_at[T: Ord + Show](place: &Str, left: T, right: T)",
+        )
+        self.function(
+            LangItem.AssertGtAt,
+            "assert_gt_at",
+            "fn assert_gt_at[T: Ord + Show](place: &Str, left: T, right: T)",
+        )
+        self.function(
+            LangItem.AssertGeAt,
+            "assert_ge_at",
+            "fn assert_ge_at[T: Ord + Show](place: &Str, left: T, right: T)",
         )
         // What an executable of tests asks whether to run the one named.
         self.function(LangItem.IsTest, "is_test", "fn is_test(name: &Str) -> bool")

@@ -45,8 +45,7 @@ pub struct Convention {
 }
 
 /// Which register of its kind an argument takes.
-@derive(Copy)
-@derive(Eq)
+@derive(Copy, Eq)
 pub enum Registers {
     /// The next one of the kind.
     ByKind,
@@ -55,8 +54,7 @@ pub enum Registers {
 }
 
 /// The bytes of the stack an argument takes.
-@derive(Copy)
-@derive(Eq)
+@derive(Copy, Eq)
 pub enum StackSlots {
     /// 8 each.
     Words,
@@ -65,8 +63,7 @@ pub enum StackSlots {
 }
 
 /// How one argument travels.
-@derive(Copy)
-@derive(Eq)
+@derive(Copy, Eq)
 pub enum Passed {
     /// A value of no bytes is not passed.
     Nowhere,
@@ -85,8 +82,7 @@ pub enum Passed {
 }
 
 /// Where a value of at most 8 bytes travels.
-@derive(Copy)
-@derive(Eq)
+@derive(Copy, Eq)
 pub enum ArgLoc {
     /// In the register of this number among those that pass integers and pointers.
     Integer { nth: usize },

@@ -9,8 +9,7 @@ use std.panic.panic
 use std.string.String
 
 /// What has the fields that a program reads of a type.
-@derive(Copy)
-@derive(Eq)
+@derive(Copy, Eq)
 pub enum FieldsIn {
     /// A struct or a tuple.
     Ty { ty: Id[TyKind] },
@@ -20,8 +19,7 @@ pub enum FieldsIn {
 
 /// What a program reads of a type as it is compiled, as `T.fields` or the `f` of a
 /// `comptime for`.
-@derive(Copy)
-@derive(Eq)
+@derive(Copy, Eq)
 pub enum Reflected {
     /// `T`, `Self` or `f.type`: a type.
     Ty { ty: Id[TyKind] },

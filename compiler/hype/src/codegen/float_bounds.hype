@@ -2,12 +2,11 @@ use number_type.{BitWidth, FloatType, IntType, Signedness}
 use std.cmp.Eq
 use std.float.{f32_bits, f64_bits, f64_of}
 use std.marker.Copy
-use std.panic.{assert, assert_eq, panic}
+use std.panic.{assert, assert_eq, assert_le, panic}
 
 /// Between which floats lies each one that is an integer of a type with its fraction dropped.
 /// A bound is the bits of a float of the type converted from, which holds it exactly.
-@derive(Copy)
-@derive(Eq)
+@derive(Copy, Eq)
 pub struct FloatBounds {
     pub least: Least,
     /// The first float past the integers.
@@ -15,8 +14,7 @@ pub struct FloatBounds {
 }
 
 /// The bound below.
-@derive(Copy)
-@derive(Eq)
+@derive(Copy, Eq)
 pub enum Least {
     /// The least float that converts.
     Included { bits: u64 },
@@ -58,7 +56,7 @@ pub fn pow2(ty: FloatType, exponent: u64) -> u64 {
 }
 
 fn power(exponent: u64) -> f64 {
-    assert(exponent <= 64)
+    assert_le(exponent, 64)
     f64_of(1023 + exponent << 52)
 }
 
@@ -76,7 +74,7 @@ fn bits(ty: FloatType, value: f64) -> u64 {
     match ty {
         FloatType.F32 => {
             let narrow = f32.from(value)
-            assert(f64.from(narrow) == value)
+            assert_eq(f64.from(narrow), value)
             u64.from(f32_bits(narrow))
         },
         FloatType.F64 => f64_bits(value),

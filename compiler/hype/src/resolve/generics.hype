@@ -16,7 +16,7 @@ use resolve.{Defaults, Resolver}
 use resolve.lang.is_lang
 use resolve.markers.refuse_marker
 use resolve.signatures.is_marker
-use std.panic.{assert, panic}
+use std.panic.{assert_eq, panic}
 use std.string.String
 
 /// Reads the generic parameters of every `impl` block and every definition, in their
@@ -49,7 +49,7 @@ pub fn generics(resolver: &mut Resolver) {
         }
         let run = Run.new(start, resolver.program.generic_params.len())
         let row = resolver.program.impl_generics.push(run)
-        assert(row == block)
+        assert_eq(row, block)
     }
     for def in resolver.program.defs.ids() {
         let Def(module, node, parent, kind: _, name: _, visibility: _) = resolver.program.defs[def]
@@ -152,7 +152,7 @@ pub fn generics(resolver: &mut Resolver) {
         }
         let run = Run.new(start, resolver.program.generic_params.len())
         let row = resolver.program.generics.push(run)
-        assert(row == def)
+        assert_eq(row, def)
     }
     for block in resolver.program.impls.ids() {
         match resolver.program.impls[block].of {

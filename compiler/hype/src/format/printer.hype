@@ -1,4 +1,4 @@
-use format.layout.{Fit, Group, GroupKind, Layout, Op, spelled}
+use format.layout.{DERIVE, Fit, Group, GroupKind, Layout, Op, spelled}
 use span.Span
 use std.alloc.Heap
 use std.cmp.Eq
@@ -15,8 +15,7 @@ comptime COLUMNS: usize = 100
 comptime LEVEL: usize = 4
 
 /// How a group is written.
-@derive(Copy)
-@derive(Eq)
+@derive(Copy, Eq)
 enum Mode {
     /// No line end of it is taken.
     Flat,
@@ -28,13 +27,11 @@ enum Mode {
 }
 
 /// What stands between the last thing written and the next. The later ones win.
-@derive(Copy)
-@derive(Eq)
+@derive(Copy, Eq)
 enum Pending { Nothing, Space, LineEnd, BlankLine }
 
 /// How far a line is measured.
-@derive(Copy)
-@derive(Eq)
+@derive(Copy, Eq)
 enum Until {
     /// To the group's end and on to the first line end that may be taken after it.
     End,
@@ -97,6 +94,7 @@ impl Printer {
         match self.ops[at] {
             Op.Text(at: span) => self.write(source(self.text, span)),
             Op.Token(kind) => self.write(spelled(kind)),
+            Op.Derive => self.write(DERIVE),
             Op.Space => self.pend(Pending.Space),
             Op.Line(is_spaced, is_blank) => {
                 if self.is_broken() {
@@ -231,6 +229,7 @@ impl Printer {
             match self.ops[next] {
                 Op.Text(at: span) => { column += cells_of(source(self.text, span)) },
                 Op.Token(kind) => { column += cells_of(spelled(kind)) },
+                Op.Derive => { column += DERIVE.len() },
                 Op.CommaIfBroken => { column += 1 },
                 Op.Space => { column += 1 },
                 _ => break,
@@ -258,6 +257,7 @@ impl Printer {
             match op {
                 Op.Text(at: span) => { column += cells_of(source(self.text, span)) },
                 Op.Token(kind) => { column += cells_of(spelled(kind)) },
+                Op.Derive => { column += DERIVE.len() },
                 Op.Space => { column += 1 },
                 Op.Line(is_spaced: _, is_blank: _) | Op.Fill => {
                     let is_taken = if is_after {

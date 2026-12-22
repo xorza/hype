@@ -1,0 +1,5 @@
+--- stderr
+src/main.hype:6:5: panic: not greater
+  left:  3
+  right: 3
+--- status 101

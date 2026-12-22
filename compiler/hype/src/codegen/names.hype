@@ -21,9 +21,7 @@ use std.vec.Vec
 use value.panic_kind.PanicKind
 
 /// A function of the executable.
-@derive(Copy)
-@derive(Eq)
-@derive(Hash)
+@derive(Copy, Eq, Hash)
 pub enum Item {
     /// Where the program starts: it calls `main` and ends the program.
     Start,
@@ -40,14 +38,11 @@ pub enum Item {
 }
 
 /// What tells the line of one panic from another's.
-@derive(Copy)
-@derive(Eq)
-@derive(Hash)
+@derive(Copy, Eq, Hash)
 pub struct LineKey { pub kind: PanicKind, pub file: Id[SourceFile], pub at: usize }
 
 /// Something of the executable that code holds the address of.
-@derive(Copy)
-@derive(Eq)
+@derive(Copy, Eq)
 pub enum Name {
     Function { item: Item },
     /// The eight bytes that hold the address of a function of the system's library, whose name

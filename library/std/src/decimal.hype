@@ -3,7 +3,6 @@
 
 use big.Big
 use number.ParseError
-use panic.assert_eq
 
 /// How many digits decide which float is nearest: one that is not zero after them says the
 /// number is past the halfway between two, whose digits are

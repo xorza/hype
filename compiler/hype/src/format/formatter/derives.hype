@@ -1,0 +1,169 @@
+use ast.Ast
+use format.formatter.Formatter
+use format.formatter.item.attribute
+use format.layout.{GroupKind, Op}
+use node.{Node, NodeId, NodeList}
+use resolve.collect.derive_list
+use std.alloc.Heap
+use std.cmp.Ord
+use std.string.String
+use std.vec.Vec
+use token.{TokenId, TokenKind}
+use tokens.token_text
+
+/// A `@derive(…)` of a run of them.
+struct Derive {
+    traits: Vec[NodeId],
+    /// As it is written in the text.
+    ops: Vec[Op],
+    /// The comment after it.
+    trailing: Vec[Op],
+}
+
+impl Derive {
+    /// Whether it stays a line of its own: a comment is of what it stands beside.
+    fn is_alone(self: &Self) -> bool {
+        !self.trailing.is_empty() || self.is_commented()
+    }
+
+    /// Whether a comment is in it, which keeps the order of its traits.
+    fn is_commented(self: &Self) -> bool {
+        for op in &self.ops {
+            match *op {
+                Op.Comment(at: _) | Op.Trailing(at: _) => { return true },
+                _ => { },
+            }
+        }
+        false
+    }
+}
+
+/// The attributes of an item, a line each but for neighbouring derives, which are one.
+pub fn write_attributes(f: &mut Formatter, attributes: NodeList) {
+    let attributes = f.ast.list(attributes)
+    let heap = f.heap
+    mut run: Vec[Derive] = Vec.new(heap)
+    for nth in 0..attributes.len() {
+        let list = derived(f, attributes[nth]) else {
+            attribute(f, attributes[nth])
+            f.trailing()
+            f.layout.push(Op.Hard(is_blank: false))
+            continue
+        }
+        mut traits = Vec.new(heap)
+        traits.push_all(f.ast.list(list))
+        // A comment above it is not its own: it stays above the run it starts.
+        f.comments()
+        let start = f.layout.at()
+        attribute(f, attributes[nth])
+        mut ops = Vec.new(heap)
+        f.layout.take_from(start, &mut ops)
+        f.trailing()
+        mut trailing = Vec.new(heap)
+        f.layout.take_from(start, &mut trailing)
+        run.push(Derive(traits: traits.move(), ops: ops.move(), trailing: trailing.move()))
+        let is_derive_next = nth + 1 < attributes.len() && derived(f, attributes[nth + 1]).is_some()
+        if is_derive_next && !f.is_commented() {
+            continue
+        }
+        derive_run(f, run.move())
+        run = Vec.new(heap)
+    }
+}
+
+/// The traits `attribute` names, where it is a `@derive(…)` of names alone.
+fn derived(f: &Formatter, attribute: NodeId) -> Option[NodeList] {
+    let traits = derive_list(f.ast, f.text, attribute)?
+    for one in f.ast.list(traits) {
+        if !is_path(f.ast, *one) {
+            return None
+        }
+    }
+    Some(traits)
+}
+
+/// Neighbouring derives: those with no comment are one, where the first of them stands, and the
+/// traits in each are in order.
+fn derive_run(f: &mut Formatter, run: Vec[Derive]) {
+    let heap = f.heap
+    let ast = f.ast
+    let text = f.text
+    mut lines: Vec[Derive] = Vec.new(heap)
+    mut joined: Option[usize] = None
+    for derive in run.move() {
+        if !derive.is_alone() {
+            if let at = joined {
+                lines[at].traits.push_all(derive.traits.as_slice())
+                continue
+            }
+            joined = Some(lines.len())
+        }
+        lines.push(derive.move())
+    }
+    for each in lines.move() {
+        mut line = each.move()
+        if line.is_commented() {
+            for op in &line.ops {
+                f.layout.push(*op)
+            }
+        } else {
+            line.traits
+                .as_mut_slice()
+                .sort_by(|a, b| path_text(heap, ast, text, *a).cmp(&path_text(heap, ast, text, *b)))
+            write_derive(f, line.traits.as_slice())
+        }
+        for op in &line.trailing {
+            f.layout.push(*op)
+        }
+        f.layout.push(Op.Hard(is_blank: false))
+    }
+}
+
+/// A `@derive(…)` with no comment in it.
+fn write_derive(f: &mut Formatter, traits: &[NodeId]) {
+    f.layout.push(Op.Derive)
+    let group = f.layout.open(GroupKind.Whole)
+    f.layout.push(Op.Indent(levels: 1))
+    for nth in 0..traits.len() {
+        if nth > 0 {
+            f.layout.push(Op.Token(kind: TokenKind.Comma))
+        }
+        f.layout.push(Op.Line(is_spaced: nth > 0, is_blank: false))
+        let tokens = f.ast.tokens()
+        for at in f.ast.first_token(traits[nth]).index()..f.ast.last_token(traits[nth]).index() +
+            1 {
+            if tokens.kind_at(at) != TokenKind.Newline {
+                f.layout.push(Op.Text(at: tokens.span(f.text, TokenId.new(at))))
+            }
+        }
+    }
+    f.layout.push(Op.CommaIfBroken)
+    f.layout.push(Op.Dedent(levels: 1))
+    f.layout.push(Op.Line(is_spaced: false, is_blank: false))
+    f.layout.close(group, None)
+    f.layout.push(Op.Token(kind: TokenKind.RParen))
+}
+
+/// The names and the dots of a path.
+fn path_text(heap: Heap, ast: &Ast, text: &Str, path: NodeId) -> String {
+    let tokens = ast.tokens()
+    mut joined = String.new(heap)
+    for at in ast.first_token(path).index()..ast.last_token(path).index() + 1 {
+        if tokens.kind_at(at) != TokenKind.Newline {
+            joined.append(token_text(tokens, text, TokenId.new(at)))
+        }
+    }
+    joined
+}
+
+/// Whether it is names with dots between them.
+fn is_path(ast: &Ast, path: NodeId) -> bool {
+    mut node = path
+    loop {
+        match ast.node(node) {
+            Node.Field(base, name: _) => { node = base },
+            Node.Name => { return true },
+            _ => { return false },
+        }
+    }
+}

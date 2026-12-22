@@ -13,7 +13,7 @@ use std.out.{Out, print}
 use std.string.String
 use std.vec.Vec
 
-@derive(Eq, Show, Copy)
+@derive(Copy, Eq, Show)
 struct Vec2 { x: f32, y: f32 }
 
 @derive(Eq, Show)
@@ -42,7 +42,7 @@ fn bag(heap: Heap, last: i32) -> Bag {
     )
 }
 
-@derive(Eq, Show, Copy)
+@derive(Copy, Eq, Show)
 enum Shape { Circle { r: f64 }, Rect { min: Vec2, side: i32 }, Empty }
 
 @derive(Eq, Show)

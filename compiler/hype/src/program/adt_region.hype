@@ -6,8 +6,7 @@ use std.marker.Copy
 /// The region of a struct whose declaration writes a reference, in a field or in a struct it
 /// holds by value: `DESIGN.md` gives a struct one lifetime for all its references, and a type
 /// argument its own beside it.
-@derive(Copy)
-@derive(Eq)
+@derive(Copy, Eq)
 pub struct AdtRegion {
     /// Whether it holds a `&mut`: a struct of `&` references and plain values alone is a
     /// view, and a method's result depends on what it refers to and not on `self`.
@@ -19,8 +18,7 @@ pub struct AdtRegion {
 }
 
 /// What a region of a type is by the type as a declaration writes it.
-@derive(Copy)
-@derive(Eq)
+@derive(Copy, Eq)
 pub enum DeclaredRegion {
     /// Of a reference, a struct with one, a `dyn` or a `fn` the declaration writes. `hides`
     /// where a value of any type may stand there.
@@ -34,8 +32,7 @@ pub enum DeclaredRegion {
 }
 
 /// How a region of a type relates where a value of the type is given to a place of it.
-@derive(Copy)
-@derive(Eq)
+@derive(Copy, Eq)
 pub enum Variance {
     /// The value's region outlives the place's: it may refer to what lives longer.
     Covariant,

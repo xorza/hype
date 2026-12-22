@@ -17,8 +17,7 @@ use syntax_errors.render_errors
 use table.Table
 
 /// What is done with a file that is not in the one style. Either way it is named.
-@derive(Copy)
-@derive(Eq)
+@derive(Copy, Eq)
 pub enum FormatMode { Write, Check }
 
 /// A file that is not in the one style, and its text in it.

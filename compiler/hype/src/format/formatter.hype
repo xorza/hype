@@ -9,7 +9,7 @@ use node.{Node, NodeId, NodeList}
 use std.alloc.Heap
 use std.cmp.Eq
 use std.marker.Copy
-use std.panic.{assert, panic}
+use std.panic.{assert, assert_eq, panic}
 use std.vec.Vec
 use token.{TokenId, TokenKind}
 
@@ -32,8 +32,7 @@ pub struct Formatter {
 }
 
 /// Whether something takes the value of what is written: a block that has none is broken.
-@derive(Copy)
-@derive(Eq)
+@derive(Copy, Eq)
 pub enum Place { Statement, Value }
 
 impl Formatter {
@@ -56,7 +55,7 @@ impl Formatter {
             _ => { panic("a root is a file or a manifest") },
         }
         formatter.comments()
-        assert(formatter.kind() == TokenKind.Eof)
+        assert_eq(formatter.kind(), TokenKind.Eof)
         let Formatter(
             heap: _,
             ast: _,
@@ -97,7 +96,7 @@ impl Formatter {
 
     /// Writes the next token, which is of `kind`, after the comments before it.
     pub fn take(self: &mut Self, kind: TokenKind) {
-        assert(self.kind() == kind)
+        assert_eq(self.kind(), kind)
         self.take_any()
     }
 

@@ -1,4 +1,5 @@
 use format.formatter.{Formatter, Place}
+use format.formatter.derives.write_attributes
 use format.formatter.expression.{block, expression, statement, value}
 use format.formatter.list.{
     Brackets, Items, between, comma_items, comma_list, empty, end_list, start_list,
@@ -63,15 +64,6 @@ fn write_docs(f: &mut Formatter, docs: NodeList) {
     }
 }
 
-/// The attributes of an item, a line each.
-fn write_attributes(f: &mut Formatter, attributes: NodeList) {
-    for one in f.ast.list(attributes) {
-        attribute(f, *one)
-        f.trailing()
-        f.layout.push(Op.Hard(is_blank: false))
-    }
-}
-
 /// The attributes of a field, a variant or a generic parameter, on its line.
 fn inline_attributes(f: &mut Formatter, attributes: NodeList) {
     for one in f.ast.list(attributes) {
@@ -80,7 +72,7 @@ fn inline_attributes(f: &mut Formatter, attributes: NodeList) {
     }
 }
 
-fn attribute(f: &mut Formatter, attribute: NodeId) {
+pub fn attribute(f: &mut Formatter, attribute: NodeId) {
     f.take(TokenKind.At)
     match f.node(attribute) {
         Node.Attribute(value: inner) => value(f, inner),

@@ -1,0 +1,11 @@
+//- package
+name = "corpus.panic_assert_le"
+dependencies = (std: (path: "../library/std"))
+//- main
+// A number past its bound, after values that hold.
+use std.panic.assert_le
+
+fn main() {
+    assert_le(2_i32, 2)
+    assert_le(4_i32, 3)
+}

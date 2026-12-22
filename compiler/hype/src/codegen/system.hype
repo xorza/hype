@@ -2,6 +2,5 @@ use std.cmp.Eq
 use std.marker.Copy
 
 /// A system a program runs on.
-@derive(Copy)
-@derive(Eq)
+@derive(Copy, Eq)
 pub enum System { Linux, Macos, Windows }

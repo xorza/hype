@@ -4,8 +4,7 @@ use std.marker.Copy
 use target.Target
 
 /// An object that is no executable.
-@derive(Copy)
-@derive(Eq)
+@derive(Copy, Eq)
 pub enum LinkError {
     /// No executable is written for the target yet.
     Unsupported { target: Target },

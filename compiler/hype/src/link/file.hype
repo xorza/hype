@@ -1,7 +1,7 @@
 use std.alloc.Heap
 use std.cmp.Eq
 use std.iter.Iterator
-use std.panic.{assert, panic}
+use std.panic.{assert, assert_eq, assert_le, panic}
 use std.vec.Vec
 
 /// The bytes of a file, written from its start. Its numbers are `usize`s, which hold every
@@ -118,7 +118,7 @@ impl File {
 
     /// Zeros up to an offset, which is not before the end.
     pub fn pad_to(self: &mut Self, offset: usize) {
-        assert(self.len() <= offset)
+        assert_le(self.len(), offset)
         self.bytes.resize(offset, 0)
     }
 }
@@ -136,9 +136,9 @@ fn a_number_is_written_in_its_bytes(heap: Heap) {
         0, 0, 1, 2,
     ]
     assert(file.bytes.as_slice() == expected.as_slice())
-    assert(u32_at(file.bytes.as_slice(), 2) == 0x0304_0506)
+    assert_eq(u32_at(file.bytes.as_slice(), 2), 0x0304_0506)
     put_u32_at(file.bytes.as_mut_slice(), 2, 0xa1b2_c3d4)
-    assert(u32_at(file.bytes.as_slice(), 2) == 0xa1b2_c3d4)
+    assert_eq(u32_at(file.bytes.as_slice(), 2), 0xa1b2_c3d4)
 }
 
 /// The examples of the DWARF 5 standard, its tables 7.7 and 7.8, and the ends of 64 bits.

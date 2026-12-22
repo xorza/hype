@@ -29,7 +29,7 @@ use link.sha256.{DIGEST_LEN, digest}
 use std.alloc.Heap
 use std.cmp.min
 use std.marker.Copy
-use std.panic.assert
+use std.panic.{assert_eq, assert_le, assert_lt}
 use std.string.String
 use std.vec.Vec
 
@@ -228,7 +228,7 @@ impl Part {
 
 /// A name in the 16 bytes a segment or a section has for one.
 fn name16(file: &mut File, name: &Str) {
-    assert(name.len() <= 16)
+    assert_le(name.len(), 16)
     let end = file.len() + 16
     file.put_bytes(name.as_bytes())
     file.pad_to(end)
@@ -376,7 +376,7 @@ fn fixups(heap: Heap, object: &Object, segment_count: usize, segment: usize, slo
     mut names = File.new(heap)
     names.put_u8(0)
     for import in &object.imports {
-        assert(names.len() < FIXUP_NAMES_LEN_MAX)
+        assert_lt(names.len(), FIXUP_NAMES_LEN_MAX)
         // The first library loaded, and the name's place among the names.
         file.put_u32(1 | names.len() << 9)
         put_c_name(&mut names, object.text(import.name))
@@ -401,7 +401,7 @@ fn put_c_name(names: &mut File, name: &Str) {
 fn put_slots(file: &mut File, import_count: usize) {
     let per_page = PAGE_SIZE / SLOT_LEN
     for nth in 0..import_count {
-        assert(nth < 1 << 24)
+        assert_lt(nth, 1 << 24)
         let is_last = nth + 1 == import_count || (nth + 1) % per_page == 0
         file.put_u64(FIXUP_BIND | if is_last { 0 } else { FIXUP_NEXT } | nth)
     }
@@ -470,7 +470,7 @@ fn sign(heap: Heap, file: &mut File, text_segment_size: usize) {
         start = end
     }
     file.put_bytes(hashes.bytes.as_slice())
-    assert(file.len() == covered + size)
+    assert_eq(file.len(), covered + size)
 }
 
 impl Symbols {
@@ -731,7 +731,7 @@ pub fn link(heap: Heap, object: &Object) -> Result[Vec[u8], LinkError] {
     let code = object.patched_code(heap, &data, addrs)?
 
     let commands = layout.commands(heap, object, &data, sizes.as_slice())
-    assert(commands.file.len() == commands_len)
+    assert_eq(commands.file.len(), commands_len)
     mut file = File.new(heap)
     file.put_u32(MH_MAGIC_64)
     file.put_u32(CPU_TYPE_ARM64)
@@ -742,9 +742,9 @@ pub fn link(heap: Heap, object: &Object) -> Result[Vec[u8], LinkError] {
     file.put_u32(commands_len)
     file.put_u32(MH_FLAGS)
     file.put_u32(0)
-    assert(file.len() == HEADER_LEN)
+    assert_eq(file.len(), HEADER_LEN)
     file.put_bytes(commands.file.bytes.as_slice())
-    assert(file.len() == text.offset)
+    assert_eq(file.len(), text.offset)
     file.put_bytes(code.as_slice())
     file.pad_to(read_only.offset)
     file.put_bytes(data.read_only.bytes.as_slice())
@@ -756,7 +756,7 @@ pub fn link(heap: Heap, object: &Object) -> Result[Vec[u8], LinkError] {
     for section in &sections(heap, object, BASE + text.offset)? {
         file.put_bytes(section.bytes.as_slice())
     }
-    assert(file.len() == debug.end())
+    assert_eq(file.len(), debug.end())
     file.pad_to(fixups.offset)
     file.put_bytes(fixups_file.bytes.as_slice())
     file.put_bytes(symbols_files.table.bytes.as_slice())
@@ -782,6 +782,6 @@ pub fn link(heap: Heap, object: &Object) -> Result[Vec[u8], LinkError] {
     }
 
     sign(heap, &mut file, text_segment_size)
-    assert(file.len() == signature.end())
+    assert_eq(file.len(), signature.end())
     Ok(file.bytes.move())
 }

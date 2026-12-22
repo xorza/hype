@@ -23,7 +23,7 @@ use program.ty.{Arg, TyKind}
 use std.cmp.Eq
 use std.iter.Iterator
 use std.marker.Copy
-use std.panic.{assert, panic}
+use std.panic.{assert_eq, panic}
 use std.path.name
 use std.vec.Vec
 use token.TokenId
@@ -228,9 +228,9 @@ pub fn specialize(program: &mut Program, instance: Id[Instance]) -> Result[(), R
     let start = program.errors.len()
     let specialized = program.push_def(program.defs[def])
     let row = program.generics.push(Run.new(0, 0))
-    assert(row == specialized)
+    assert_eq(row, specialized)
     let row = program.bounds.push(Run.new(0, 0))
-    assert(row == specialized)
+    assert_eq(row, specialized)
     let signature = signature_with(program, def, args)
     program.signatures[specialized] = Lazy.Done(value: Ok(signature))
     program.specialized.insert(specialized, instance).drop()

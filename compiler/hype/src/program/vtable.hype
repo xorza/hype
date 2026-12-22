@@ -23,9 +23,7 @@ use std.vec.Vec
 /// hidden. After it a `dyn`'s slots are the functions of its trait, and of those it builds on,
 /// that take `self` by reference, each filled with the type's instance; a `fn`'s one is its
 /// closure's function.
-@derive(Copy)
-@derive(Eq)
-@derive(Hash)
+@derive(Copy, Eq, Hash)
 pub struct VTable {
     /// The type the value has, which holds no parameter: one that implements the trait, or
     /// a closure.

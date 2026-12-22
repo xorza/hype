@@ -6,7 +6,7 @@ use std.cmp.Eq
 use std.fmt.{Show, Writer}
 use std.iter.Iterator
 use std.marker.Copy
-use std.panic.{assert, assert_eq, panic}
+use std.panic.{assert_eq, assert_le, panic}
 use std.string.String
 use std.vec.Vec
 
@@ -19,8 +19,7 @@ pub struct SourceFile {
 }
 
 /// A position as a reader counts it, both from 0; `col` counts characters, not bytes.
-@derive(Copy)
-@derive(Eq)
+@derive(Copy, Eq)
 pub struct LineCol { pub line: usize, pub col: usize }
 
 /// A place in a file as it prints: `path:line:col`, the line and the column from 1.
@@ -33,8 +32,7 @@ impl Show for Position {
 }
 
 /// Why text cannot be a `SourceFile`.
-@derive(Copy)
-@derive(Eq)
+@derive(Copy, Eq)
 pub enum SourceError {
     /// An offset into a file is 32 bits, so a file holds less than 4 GiB.
     TooLarge { bytes: usize },
@@ -80,7 +78,7 @@ impl SourceFile {
     /// The line and column of `offset`, which may be the end of the text. An offset inside a
     /// character counts as that character's start.
     pub fn line_col(self: &Self, offset: usize) -> LineCol {
-        assert(offset <= self.text.len())
+        assert_le(offset, self.text.len())
         // The line starts in `low..high`, the last one at `offset` or before it.
         mut low = 0_usize
         mut high = self.line_starts.len()

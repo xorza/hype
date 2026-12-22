@@ -23,8 +23,7 @@ pub struct Number {
     pub error: Option[SyntaxError],
 }
 
-@derive(Copy)
-@derive(Eq)
+@derive(Copy, Eq)
 pub enum Base { Binary, Octal, Decimal, Hex }
 
 impl Base {
@@ -408,7 +407,7 @@ fn the_first_thing_wrong_with_a_number() {
         assert_eq(number.kind, *kind)
         // Every one takes the whole text as its token.
         assert_eq(number.end, text.len())
-        assert(number.error == Some(SyntaxError(kind: *error, at: Span(start: *start, end: *end))))
+        assert_eq(number.error, Some(SyntaxError(kind: *error, at: Span(start: *start, end: *end))))
     }
 }
 
@@ -422,5 +421,5 @@ fn a_number_is_scanned_from_its_own_start() {
     // An error's place counts from the text's start, not the number's.
     let wrong = Number.scan("a + 5u8", 4)
     let at = Span(start: 5, end: 7)
-    assert(wrong.error == Some(SyntaxError(kind: SyntaxErrorKind.SuffixWithoutUnderscore, at: at)))
+    assert_eq(wrong.error, Some(SyntaxError(kind: SyntaxErrorKind.SuffixWithoutUnderscore, at: at)))
 }

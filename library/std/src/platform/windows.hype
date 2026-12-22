@@ -5,7 +5,7 @@
 use fs.OpenMode
 use io_error.IoError
 use iter.Iterator
-use panic.assert
+use panic.assert_le
 use platform.buffer.{Buffer, SIZE, new_buffer}
 use platform.{kernel32, windows_start}
 use platform.utf16.{Units, Utf8Writer}
@@ -136,7 +136,7 @@ impl WidePath {
     }
 
     fn push(self: &mut Self, unit: u16) {
-        assert(self.len <= SIZE)
+        assert_le(self.len, SIZE)
         unsafe { self.start().add(self.len).write(unit) }
         self.len += 1
     }
@@ -232,7 +232,7 @@ fn give_bytes(units: &[u16], give: &mut fn(&[u8])) {
     mut buffers = [new_buffer(), new_buffer(), new_buffer()]
     let buffers: *mut Array[Buffer, 3] = &mut buffers
     let start: *mut u8 = buffers.cast()
-    assert(units.len() <= SIZE)
+    assert_le(units.len(), SIZE)
     unsafe {
         mut writer = Utf8Writer.new(start)
         for unit in units {

@@ -47,8 +47,7 @@ pub struct Mir {
 }
 
 /// Statements that run one after another, then one way on.
-@derive(Copy)
-@derive(Eq)
+@derive(Copy, Eq)
 pub struct Block {
     /// A run of the body's statements.
     pub statements: Run,
@@ -58,16 +57,14 @@ pub struct Block {
 }
 
 /// A slot a body holds a value in.
-@derive(Copy)
-@derive(Eq)
+@derive(Copy, Eq)
 pub struct Local {
     pub ty: Id[TyKind],
     /// The binding it is, where the source declares it.
     pub name: Option[Id[Str]],
 }
 
-@derive(Copy)
-@derive(Eq)
+@derive(Copy, Eq)
 pub enum Statement {
     /// The value is computed whole, then written.
     Assign { place: Place, value: Rvalue },
@@ -82,8 +79,7 @@ pub enum Statement {
     Deinit { value: Place },
 }
 
-@derive(Copy)
-@derive(Eq)
+@derive(Copy, Eq)
 pub enum Terminator {
     Goto { block: Id[Block] },
     /// To the case whose value the operand has, a `bool` being 0 or 1.
@@ -101,8 +97,7 @@ pub enum Terminator {
 }
 
 /// The function a call runs.
-@derive(Copy)
-@derive(Eq)
+@derive(Copy, Eq)
 pub enum Callee {
     /// A function with the arguments of its generic parameters, as lowered: those of a
     /// generic body name its parameters.
@@ -120,15 +115,11 @@ pub enum Callee {
     Virtual { params: Id[[Id[TyKind]]], ret: Id[TyKind], slot: usize },
 }
 
-@derive(Copy)
-@derive(Eq)
-@derive(Hash)
+@derive(Copy, Eq, Hash)
 pub struct Case { pub value: u64, pub target: Id[Block] }
 
 /// Where a value is: a local, or a part of one.
-@derive(Copy)
-@derive(Eq)
-@derive(Hash)
+@derive(Copy, Eq, Hash)
 pub struct Place {
     pub local: Id[Local],
     /// From the local inwards.
@@ -146,9 +137,7 @@ impl Place {
 }
 
 /// A step from a place to a part of it, or to what it refers to.
-@derive(Copy)
-@derive(Eq)
-@derive(Hash)
+@derive(Copy, Eq, Hash)
 pub enum Projection {
     /// The field at a position in its struct or tuple.
     Field { value: usize },
@@ -185,13 +174,10 @@ impl Projection {
 }
 
 /// A statement of a block, or the block's end where `statement` is how many it has.
-@derive(Copy)
-@derive(Eq)
+@derive(Copy, Eq)
 pub struct Point { pub block: Id[Block], pub statement: usize }
 
-@derive(Copy)
-@derive(Eq)
-@derive(Hash)
+@derive(Copy, Eq, Hash)
 pub enum Operand {
     /// The place still holds the value afterwards.
     Copy { value: Place },
@@ -204,8 +190,7 @@ pub enum Operand {
     Global { global: Id[Global] },
 }
 
-@derive(Copy)
-@derive(Eq)
+@derive(Copy, Eq)
 pub enum Rvalue {
     Use { value: Operand },
     /// Both operands have one type.
@@ -264,18 +249,15 @@ pub enum Rvalue {
 }
 
 /// Which way `Rvalue::Offset` moves a pointer.
-@derive(Copy)
-@derive(Eq)
+@derive(Copy, Eq)
 pub enum Step { Forward, Back }
 
 /// What `Rvalue::Measure` gives of a type and `Rvalue::MeasureOf` of a value.
-@derive(Copy)
-@derive(Eq)
+@derive(Copy, Eq)
 pub enum Measure { Size, Align }
 
 /// Where a part of a value starts in it, in bytes, and the type the part has.
-@derive(Copy)
-@derive(Eq)
+@derive(Copy, Eq)
 pub struct Slot { pub offset: u64, pub ty: Id[TyKind] }
 
 /// The function's result.

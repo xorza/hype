@@ -526,12 +526,12 @@ impl Machine {
                         Ok((_, bits)) => {
                             debug_assert_eq!(bits, 0, "a `bool` is 0 or 1");
                             let at = match (kind, &*self.frames) {
-                                // The library's `panic` and `assert_eq` are where the program
-                                // calls them.
+                                // The library's `panic` and what compares two values are where
+                                // the program calls them.
                                 (PanicKind::Message, frames) => {
                                     let caller = frames.iter().rfind(|frame| {
                                         let def = program.instance(frame.instance).def;
-                                        ![LangItem::PanicAt, LangItem::AssertEqAt]
+                                        !LangItem::PLACED
                                             .iter()
                                             .any(|&item| program.lang.get(item) == Some(def))
                                     });

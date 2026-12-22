@@ -147,6 +147,8 @@ pub struct Writer { sink: &mut fn() }
 fn panic_at(place: &Str) -> Never { loop { } }
 @lang(assert_eq_at)
 fn assert_eq_at[T](place: &Str, left: T, right: &T) { }
+@lang(assert_ge_at)
+fn assert_ge_at[T](left: T, right: T) { }
 @lang(is_test)
 fn is_test(name: Str) -> bool { true }
 @lang(no_test)

@@ -56,7 +56,7 @@ use std.fmt.Show
 use std.iter.Iterator
 use std.marker.Copy
 use std.mem.replace
-use std.panic.{assert, panic}
+use std.panic.{assert, assert_eq, panic}
 use std.string.String
 use std.vec.Vec
 use table.{SideTable, Table}
@@ -172,8 +172,7 @@ pub struct Checker {
 }
 
 /// A loop around the place being checked.
-@derive(Copy)
-@derive(Eq)
+@derive(Copy, Eq)
 pub enum LoopFrame {
     /// One that runs, and whether a `break` leaves it.
     Runs { has_break: bool },
@@ -182,8 +181,7 @@ pub enum LoopFrame {
 }
 
 /// What patterns are held to what they match.
-@derive(Copy)
-@derive(Eq)
+@derive(Copy, Eq)
 pub enum Matched {
     /// A `let`, whose pattern matches every value.
     Let { value: Id[Expr] },
@@ -195,8 +193,7 @@ pub enum Matched {
 }
 
 /// What the place an expression is written in takes.
-@derive(Copy)
-@derive(Eq)
+@derive(Copy, Eq)
 pub enum Expect {
     /// Anything: the expression states its own type.
     Anything,
@@ -222,8 +219,7 @@ impl Expect {
 }
 
 /// How a place an expression names is reached.
-@derive(Copy)
-@derive(Eq)
+@derive(Copy, Eq)
 pub enum Reach {
     /// A binding, or a part of one: the body's own to give away.
     Owned,
@@ -256,8 +252,7 @@ pub struct FieldName {
 }
 
 /// How a place is changed.
-@derive(Copy)
-@derive(Eq)
+@derive(Copy, Eq)
 pub enum Change {
     Assign,
     /// Lent as `&mut`, written or as a method's `self`: a value in no place is lent too.
@@ -284,8 +279,7 @@ pub struct Inferred { pub def: Id[Def], pub args: Id[[Arg]], pub node: NodeId }
 pub struct Asked { pub ty: Id[TyKind], pub at: Location, pub what: Question }
 
 /// What a type is asked where a value of it is used.
-@derive(Copy)
-@derive(Eq)
+@derive(Copy, Eq)
 pub enum Question {
     /// Whether it is copied out of the place reached so, which gives nothing away.
     Copied { value: Reach },
@@ -324,8 +318,7 @@ impl StatedArgs {
 }
 
 /// Whether generic arguments of something named are left to infer.
-@derive(Copy)
-@derive(Eq)
+@derive(Copy, Eq)
 pub enum Inference { NothingLeft, SomeLeft }
 
 impl Inference {
@@ -365,8 +358,7 @@ pub enum BeforeDot {
 }
 
 /// How long the lists of a statement were when it began.
-@derive(Show)
-@derive(Copy)
+@derive(Copy, Show)
 pub struct Marks { pub literals: usize, pub negations: usize }
 
 impl Checker {
@@ -872,8 +864,8 @@ impl Checker {
         assert(self.pat_bound.is_empty())
         assert(self.side_nodes.is_empty())
         assert(self.tuple_fields.is_empty())
-        assert(self.defer_loops == None)
-        assert(self.unsafe_depth == 0)
+        assert_eq(self.defer_loops, None)
+        assert_eq(self.unsafe_depth, 0)
         assert(self.in_force.is_empty())
         assert(self.closure_frames.is_empty())
         self.closures.clear()
@@ -969,9 +961,9 @@ impl Checker {
     pub fn push(self: &mut Self, expr: Expr, ty: Id[TyKind], node: NodeId) -> Id[Expr] {
         let id = self.exprs.push(expr)
         let ty_row = self.tys.push(ty)
-        assert(ty_row == id)
+        assert_eq(ty_row, id)
         let node_row = self.nodes.push(node)
-        assert(node_row == id)
+        assert_eq(node_row, id)
         id
     }
 

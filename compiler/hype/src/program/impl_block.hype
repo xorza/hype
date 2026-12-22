@@ -10,8 +10,7 @@ use std.hash.Hash
 use std.marker.Copy
 
 /// An `impl` block: the functions of a type, or a type's impl of a trait.
-@derive(Copy)
-@derive(Eq)
+@derive(Copy, Eq)
 pub struct ImplBlock {
     pub module: Id[Module],
     /// The block in the tree of the module's file; for an impl `@derive` stands for, the
@@ -21,8 +20,7 @@ pub struct ImplBlock {
 }
 
 /// What an `impl` block gives.
-@derive(Copy)
-@derive(Eq)
+@derive(Copy, Eq)
 pub enum ImplOf {
     /// The functions of a type, with no trait.
     Ty {
@@ -44,8 +42,7 @@ pub enum ImplOf {
 
 /// What an `impl` block of a type's functions is marked with, which says what type it may be
 /// for.
-@derive(Copy)
-@derive(Eq)
+@derive(Copy, Eq)
 pub enum ImplMark {
     /// No marker: a struct or an enum of its own module.
     Own,
@@ -54,9 +51,7 @@ pub enum ImplMark {
 }
 
 /// The type whose functions a block holds.
-@derive(Copy)
-@derive(Eq)
-@derive(Hash)
+@derive(Copy, Eq, Hash)
 pub enum Owner {
     /// A struct or an enum.
     Adt { def: Id[Def] },

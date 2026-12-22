@@ -25,8 +25,7 @@ use std.panic.panic
 use std.vec.Vec
 
 /// What a `uses` list is written on, which says how its effects may be passed.
-@derive(Copy)
-@derive(Eq)
+@derive(Copy, Eq)
 pub enum UsesOf { Fn, ExternFn, FnTy }
 
 /// The effect named at `node`, which an item seen as `visibility` names only where it is

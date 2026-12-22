@@ -3,11 +3,10 @@ use link.error.LinkError
 use link.object.{Datum, Function, Import}
 use std.cmp.Eq
 use std.marker.Copy
-use std.panic.assert
+use std.panic.{assert, assert_eq}
 
 /// A place in the code that holds an address the linker fills in.
-@derive(Copy)
-@derive(Eq)
+@derive(Copy, Eq)
 pub struct Relocation {
     /// Where the four bytes are, in the object's code: on aarch64 the whole instruction.
     pub offset: usize,
@@ -19,8 +18,7 @@ pub struct Relocation {
 /// sign: so a table of functions holds no address, and nothing is moved as it is loaded, as
 /// Swift's metadata holds relative pointers
 /// ([Swift ABI: type metadata](https://github.com/swiftlang/swift/blob/main/docs/ABI/TypeMetadata.rst)).
-@derive(Copy)
-@derive(Eq)
+@derive(Copy, Eq)
 pub struct DataRelocation {
     pub datum: Id[Datum],
     /// Where the four bytes are in the datum.
@@ -28,8 +26,7 @@ pub struct DataRelocation {
     pub target: Id[Function],
 }
 
-@derive(Copy)
-@derive(Eq)
+@derive(Copy, Eq)
 pub enum SymbolRef {
     Function { id: Id[Function] },
     Datum { id: Id[Datum] },
@@ -39,8 +36,7 @@ pub enum SymbolRef {
 
 /// How an instruction holds an address, in four of its bytes: aarch64's named as its ELF
 /// relocation is, x86-64's as its COFF one.
-@derive(Copy)
-@derive(Eq)
+@derive(Copy, Eq)
 pub enum RelocationKind {
     /// `bl` and `b`: the distance in instructions, 26 bits with a sign, so 128 MiB each way.
     /// `R_AARCH64_CALL26`.
@@ -80,22 +76,22 @@ impl RelocationKind {
         assert(self == RelocationKind.Rel32 || place % 4 == 0)
         Ok(match self {
             RelocationKind.Call26 => {
-                assert(target % 4 == 0)
-                assert(instruction & 0x03ff_ffff == 0)
+                assert_eq(target % 4, 0)
+                assert_eq(instruction & 0x03ff_ffff, 0)
                 instruction | distance(place / 4, target / 4, 26)?
             },
             RelocationKind.AdrPage21 => {
                 let pages = distance(place >> 12, target >> 12, 21)?
-                assert(instruction & 0x60ff_ffe0 == 0)
+                assert_eq(instruction & 0x60ff_ffe0, 0)
                 // The low two bits stand at bit 29, the other 19 at bit 5.
                 instruction | (pages & 3) << 29 | (pages >> 2) << 5
             },
             RelocationKind.AddLo12 => {
-                assert(instruction & 0x003f_fc00 == 0)
+                assert_eq(instruction & 0x003f_fc00, 0)
                 instruction | u32.from(target & 0xfff) << 10
             },
             RelocationKind.Rel32 => {
-                assert(instruction == 0)
+                assert_eq(instruction, 0)
                 distance(place + 4, target, 32)?
             },
         })
@@ -120,7 +116,7 @@ fn patches(
             Some(patched) => Ok(patched),
             None => Err(LinkError.TooLarge),
         }
-        assert(kind.patch(instruction, place, *target) == expected)
+        assert_eq(kind.patch(instruction, place, *target), expected)
     }
 }
 

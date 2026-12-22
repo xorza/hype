@@ -24,7 +24,7 @@ use resolve.lang.lang_def
 use resolve.signatures.signature
 use resolve.types.reference
 use std.iter.Iterator
-use std.panic.{assert, panic}
+use std.panic.{assert_eq, panic}
 use std.vec.Vec
 use value.bin_op.BinOp
 
@@ -336,8 +336,8 @@ pub fn lang_call(
     let signature = signature(&mut checker.names, def)
     let signature = signature else { panic("a lang trait's functions are read with no error") }
     let params = Vec.from_slice(checker.heap, checker.names.program.ty_lists.get(signature.params))
-    assert(checker.names.program.generics[def].len() == args.len())
-    assert(params.len() == operands.len())
+    assert_eq(checker.names.program.generics[def].len(), args.len())
+    assert_eq(params.len(), operands.len())
     let instance = checker.names.program.args.intern(args)
     let mark = checker.stack.len()
     for nth in 0..operands.len() {

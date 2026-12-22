@@ -5,7 +5,7 @@ use std.fmt.{Show, Writer}
 use std.hash.{Hash, Hasher}
 use std.iter.{IntoIterator, Iterator}
 use std.marker.Copy
-use std.panic.{assert, assert_eq}
+use std.panic.{assert, assert_eq, assert_le, assert_lt}
 
 /// The index of one `T` in the table that holds it.
 pub struct Id[@unsized T] { index: u32 }
@@ -13,7 +13,7 @@ pub struct Id[@unsized T] { index: u32 }
 impl[@unsized T] Id[T] {
     pub fn new(index: usize) -> Id[T] {
         // The last one is none's, where an id may be missing.
-        assert(index < 0xffff_ffff)
+        assert_lt(index, 0xffff_ffff)
         Id(index: u32.from(index))
     }
 
@@ -49,10 +49,7 @@ impl[@unsized T] Show for Id[T] {
 }
 
 /// The part of a list that is one row's: from `start` up to `end`.
-@derive(Copy)
-@derive(Eq)
-@derive(Hash)
-@derive(Show)
+@derive(Copy, Eq, Hash, Show)
 pub struct Run { start: u32, end: u32 }
 
 /// The run of nothing.
@@ -60,7 +57,7 @@ pub comptime NO_RUN = Run(start: 0, end: 0)
 
 impl Run {
     pub fn new(start: usize, end: usize) -> Run {
-        assert(start <= end)
+        assert_le(start, end)
         Run(start: u32.from(start), end: u32.from(end))
     }
 

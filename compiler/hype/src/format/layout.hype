@@ -8,13 +8,14 @@ use token.TokenKind
 
 /// One step of what is written. A line end is one of its group's: a group is on one line, or
 /// every line end in it that is not in a group of its own is taken.
-@derive(Copy)
-@derive(Eq)
+@derive(Copy, Eq)
 pub enum Op {
     /// A piece of the source text.
     Text { at: Span },
-    /// A `use`, a dot, a comma or a brace, whether the source text has it there or not.
+    /// A `use`, a dot, a comma, a brace or a `)`, whether the source text has it there or not.
     Token { kind: TokenKind },
+    /// `@derive(`.
+    Derive,
     Space,
     /// A line end where the group is broken, a blank line with it where `is_blank`; else a
     /// space where `is_spaced`, or nothing.
@@ -49,6 +50,9 @@ impl Op {
     }
 }
 
+/// How an `Op.Derive` is written.
+pub comptime DERIVE: &Str = "@derive("
+
 /// How the token of an `Op.Token` is written.
 pub fn spelled(kind: TokenKind) -> &Str {
     match kind {
@@ -57,13 +61,13 @@ pub fn spelled(kind: TokenKind) -> &Str {
         TokenKind.Comma => ",",
         TokenKind.LBrace => "{",
         TokenKind.RBrace => "}",
+        TokenKind.RParen => ")",
         _ => { panic("another token is the source text's") },
     }
 }
 
 /// What a group is, its positions counted from its own `Open`, so that a run of ops may move.
-@derive(Copy)
-@derive(Eq)
+@derive(Copy, Eq)
 pub struct Group {
     pub kind: GroupKind,
     /// How far its `Close` is.
@@ -74,8 +78,7 @@ pub struct Group {
     pub fit: Fit,
 }
 
-@derive(Copy)
-@derive(Eq)
+@derive(Copy, Eq)
 pub enum GroupKind {
     /// On one line where all of it fits.
     Whole,
@@ -85,8 +88,7 @@ pub enum GroupKind {
 }
 
 /// What a group's line ends that are always taken leave open.
-@derive(Copy)
-@derive(Eq)
+@derive(Copy, Eq)
 pub enum Fit {
     /// There is none: the group may be on one line.
     Line,
@@ -104,8 +106,7 @@ pub struct Layout {
 }
 
 /// A group that is open, or one that may be another's tail.
-@derive(Copy)
-@derive(Eq)
+@derive(Copy, Eq)
 pub struct Mark { at: usize }
 
 impl Layout {

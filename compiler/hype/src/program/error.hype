@@ -29,8 +29,7 @@ use value.undefined.Undefined
 
 /// One thing wrong with the program that its syntax trees do not already say. `at` is the
 /// place a reader is shown.
-@derive(Copy)
-@derive(Eq)
+@derive(Copy, Eq)
 pub enum SemaError {
     Manifest { file: Id[SourceFile], error: ManifestError },
     /// A part of the language the compiler does not check yet.
@@ -536,8 +535,7 @@ pub enum SemaError {
 }
 
 /// What takes a type argument held to whether it may be must-close.
-@derive(Copy)
-@derive(Eq)
+@derive(Copy, Eq)
 pub enum ArgOf {
     /// The type parameter `name` of `def`.
     Param { def: Id[Def], name: Id[Str] },
@@ -547,8 +545,7 @@ pub enum ArgOf {
 
 /// What a field or a method is looked for in: a type, a struct or an enum named without
 /// its arguments, or a variant of an enum.
-@derive(Copy)
-@derive(Eq)
+@derive(Copy, Eq)
 pub enum FieldsOwner {
     Ty { ty: Id[TyKind] },
     Def { def: Id[Def] },
@@ -570,8 +567,7 @@ impl FieldsOwner {
 }
 
 /// How a side of `|` differs from the first in a name it binds.
-@derive(Copy)
-@derive(Eq)
+@derive(Copy, Eq)
 pub enum OrDiffers {
     /// The first side binds it, and this one does not.
     Missing,
@@ -581,8 +577,7 @@ pub enum OrDiffers {
     Mutability,
 }
 
-@derive(Copy)
-@derive(Eq)
+@derive(Copy, Eq)
 pub enum ManifestError {
     /// A manifest with no `name`. It is about the file itself.
     NoName,
@@ -601,8 +596,7 @@ pub enum ManifestError {
 }
 
 /// The form of a manifest key's value.
-@derive(Copy)
-@derive(Eq)
+@derive(Copy, Eq)
 pub enum ManifestValue {
     Bool,
     /// A string of text alone, with no substitution.
@@ -614,13 +608,11 @@ pub enum ManifestValue {
 }
 
 /// What a body does to a place that a loan forbids.
-@derive(Copy)
-@derive(Eq)
+@derive(Copy, Eq)
 pub enum Access { Read, Assign, Lend, LendMut, Move }
 
 /// A loan an error is about.
-@derive(Copy)
-@derive(Eq)
+@derive(Copy, Eq)
 pub struct Lent {
     /// The place lent, as the body names it: none for a value in no place.
     pub place: Option[Location],
@@ -630,8 +622,7 @@ pub struct Lent {
 }
 
 /// Where a place that a reference outlives ends.
-@derive(Copy)
-@derive(Eq)
+@derive(Copy, Eq)
 pub enum Ended {
     /// A binding's, where its block ends, or a parameter's, where the function does: `at` is
     /// the end.
@@ -641,8 +632,7 @@ pub enum Ended {
 }
 
 /// What a reference to a place that ends is still used as.
-@derive(Copy)
-@derive(Eq)
+@derive(Copy, Eq)
 pub enum Outlived {
     /// By what comes after the place's end in the body.
     Use,
@@ -651,8 +641,7 @@ pub enum Outlived {
 }
 
 /// The rule of `DESIGN.md` that says what a function's result depends on.
-@derive(Copy)
-@derive(Eq)
+@derive(Copy, Eq)
 pub enum ResultRule {
     /// A function's: every reference parameter.
     Params,
@@ -676,8 +665,7 @@ pub enum ResultRule {
 /// Why a table of a `dyn` cannot hold a function of its trait, as Rust's dyn compatibility
 /// rules say
 /// ([reference: dyn compatibility](https://doc.rust-lang.org/reference/items/traits.html#dyn-compatibility)).
-@derive(Copy)
-@derive(Eq)
+@derive(Copy, Eq)
 pub enum DynWhy {
     /// It has parameters of its own, a table a slot for each of their arguments.
     Generic,
@@ -690,8 +678,7 @@ pub enum DynWhy {
 }
 
 /// Why an effect is not passed as its `uses` says.
-@derive(Copy)
-@derive(Eq)
+@derive(Copy, Eq)
 pub enum PassingWhy {
     /// A function's has no word.
     Unsaid,
@@ -702,8 +689,7 @@ pub enum PassingWhy {
 }
 
 /// Why a function of an effect is no operation.
-@derive(Copy)
-@derive(Eq)
+@derive(Copy, Eq)
 pub enum OperationWhy {
     /// It takes no `self`.
     NoSelf,
@@ -720,8 +706,7 @@ pub enum OperationWhy {
 }
 
 /// What code that uses an effect it does not declare is of.
-@derive(Copy)
-@derive(Eq)
+@derive(Copy, Eq)
 pub enum EffectUser {
     Function { def: Id[Def] },
     /// A comptime value.
@@ -729,8 +714,7 @@ pub enum EffectUser {
 }
 
 /// What a call that uses an effect calls.
-@derive(Copy)
-@derive(Eq)
+@derive(Copy, Eq)
 pub enum EffectCallee {
     Function { def: Id[Def] },
     /// A `fn`, whose type names the effect.
@@ -738,8 +722,7 @@ pub enum EffectCallee {
 }
 
 /// What an operation, or an implementation, holds of an effect's implementation.
-@derive(Copy)
-@derive(Eq)
+@derive(Copy, Eq)
 pub enum EffectHeld {
     /// A closure that uses it.
     Used,
@@ -751,8 +734,7 @@ pub enum EffectHeld {
 }
 
 /// What a place that is not the body's own is reached through.
-@derive(Copy)
-@derive(Eq)
+@derive(Copy, Eq)
 pub enum Through { Reference, Pointer }
 
 impl Through {
@@ -765,8 +747,7 @@ impl Through {
 }
 
 /// Why what a closure captures is not moved out of it.
-@derive(Copy)
-@derive(Eq)
+@derive(Copy, Eq)
 pub enum CaptureWhy {
     /// It holds a reference to the binding, written without `move`.
     ByReference,
@@ -775,13 +756,11 @@ pub enum CaptureWhy {
 }
 
 /// A way out of a function that a closure's body has not.
-@derive(Copy)
-@derive(Eq)
+@derive(Copy, Eq)
 pub enum ClosureExit { Return, Try, Fail }
 
 /// How what is written takes a lang item.
-@derive(Copy)
-@derive(Eq)
+@derive(Copy, Eq)
 pub enum LangUse {
     /// An operator, as `+` and `?`, calls the trait's function.
     Operator,
@@ -808,14 +787,12 @@ pub enum LangUse {
 }
 
 /// A part of a substitution's format.
-@derive(Copy)
-@derive(Eq)
+@derive(Copy, Eq)
 pub enum FormatPart { Width, Precision, Hex }
 
 /// A function of a number type or of `char` that converts a number, as `DESIGN.md`'s Numbers section
 /// names them.
-@derive(Copy)
-@derive(Eq)
+@derive(Copy, Eq)
 pub enum NumberFunction { From, WrappingFrom, CheckedFrom }
 
 impl NumberFunction {
@@ -845,8 +822,7 @@ impl NumberFunction {
 }
 
 /// A form of `DESIGN.md`'s Errors section that takes an `Option` or a `Result` apart.
-@derive(Copy)
-@derive(Eq)
+@derive(Copy, Eq)
 pub enum FallibleForm { Try, Else, Catch, IfLet }
 
 impl FallibleForm {
@@ -861,13 +837,11 @@ impl FallibleForm {
 }
 
 /// What a program reads something of as it is compiled.
-@derive(Copy)
-@derive(Eq)
+@derive(Copy, Eq)
 pub enum Reflecting { Ty, Field, Variant }
 
 /// A kind of thing a place takes.
-@derive(Copy)
-@derive(Eq)
+@derive(Copy, Eq)
 pub enum Expected { Ty, Value, Function, Trait, Effect, TraitOrEffect }
 
 impl SemaError {

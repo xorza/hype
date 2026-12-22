@@ -9,18 +9,13 @@ use std.string.String
 use variant_index.VariantIndex
 
 /// An architecture and a system: `aarch64-macos`.
-@derive(Copy)
-@derive(Eq)
+@derive(Copy, Eq)
 pub struct Target { pub arch: Arch, pub os: Os }
 
-@derive(Copy)
-@derive(Eq)
-@derive(VariantIndex)
+@derive(Copy, Eq, VariantIndex)
 pub enum Arch { Aarch64, X86_64 }
 
-@derive(Copy)
-@derive(Eq)
-@derive(VariantIndex)
+@derive(Copy, Eq, VariantIndex)
 pub enum Os { Linux, Macos, Windows }
 
 impl Target {

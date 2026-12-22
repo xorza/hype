@@ -505,7 +505,15 @@ impl Resolver<'_> {
                     && program.types[ret] == TyKind::Unit
                     && safety == Safety::Safe
             }
-            (Intrinsic::AssertEq, None) => {
+            (
+                Intrinsic::AssertEq
+                | Intrinsic::AssertNe
+                | Intrinsic::AssertLt
+                | Intrinsic::AssertLe
+                | Intrinsic::AssertGt
+                | Intrinsic::AssertGe,
+                None,
+            ) => {
                 // What compares them is the library's too, and asks no more of the type.
                 let is_bound = |at: DefId| {
                     let own = program.bounds_of(def);
@@ -514,7 +522,10 @@ impl Resolver<'_> {
                         .iter()
                         .all(|bound| own.iter().any(|own| own.trait_ref == bound.trait_ref))
                 };
-                program.lang.get(LangItem::AssertEqAt).is_some_and(is_bound)
+                intrinsic
+                    .compared_by()
+                    .and_then(|item| program.lang.get(item))
+                    .is_some_and(is_bound)
                     && generics.len() == 1
                     && is_ty(0)
                     && matches!(*params, [left, right] if left == right

@@ -10,8 +10,7 @@ use std.panic.panic
 use token.TokenId
 
 /// An item a module declares under a name, or an item of a trait or of an `impl` block.
-@derive(Copy)
-@derive(Eq)
+@derive(Copy, Eq)
 pub struct Def {
     pub kind: DefKind,
     pub name: Id[Str],
@@ -23,8 +22,7 @@ pub struct Def {
 }
 
 /// What an item is declared in.
-@derive(Copy)
-@derive(Eq)
+@derive(Copy, Eq)
 pub enum Parent {
     /// Its module, under its name.
     Module,
@@ -46,9 +44,7 @@ impl Parent {
     }
 }
 
-@derive(Show)
-@derive(Copy)
-@derive(Eq)
+@derive(Copy, Eq, Show)
 pub enum DefKind {
     Fn,
     ExternFn,

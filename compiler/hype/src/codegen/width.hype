@@ -3,8 +3,7 @@ use std.marker.Copy
 use std.panic.panic
 
 /// How many bytes of memory a load reads or a store writes: 1, 2, 4 or 8.
-@derive(Copy)
-@derive(Eq)
+@derive(Copy, Eq)
 pub enum Width { B, H, W, X }
 
 impl Width {

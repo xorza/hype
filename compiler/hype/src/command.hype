@@ -37,8 +37,7 @@ pub enum Command {
 }
 
 /// A form of the checked program, as text: what the compiler is compared with the one in Rust by.
-@derive(Copy)
-@derive(Eq)
+@derive(Copy, Eq)
 pub enum Dump {
     /// Each body with the type of every expression.
     Hir,
@@ -160,8 +159,7 @@ pub fn parse(args: &[&Str]) -> Result[Command, UsageError] {
 }
 
 /// The commands whose arguments are a package and options.
-@derive(Copy)
-@derive(Eq)
+@derive(Copy, Eq)
 enum Kind { Check, Build, Format, Help }
 
 impl Kind {
@@ -279,7 +277,7 @@ fn builds(
                 Some(name) => Target.from_name(name),
                 None => None,
             })
-            assert(output == expected.output)
+            assert_eq(output, expected.output)
             assert(debug_info == expected.debug_info)
         },
         _ => panic("a build is asked for"),

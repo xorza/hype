@@ -1,0 +1,11 @@
+//- package
+name = "corpus.panic_assert_ne"
+dependencies = (std: (path: "../library/std"))
+//- main
+// Two texts that are equal, after values that hold.
+use std.panic.assert_ne
+
+fn main() {
+    assert_ne(1_i32, 2)
+    assert_ne("one", "one")
+}

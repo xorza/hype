@@ -24,7 +24,7 @@ use crate::printer::Printer;
 /// error.
 ///
 /// The result is parsed again and has the same tree and the same comments, but for neighbouring
-/// `use` lines, which name the same in another order and grouping. A difference is a bug here, and
+/// `use` lines and derives, which name the same in another order and grouping. A difference is a bug here, and
 /// panics: no caller is given a text that says something else.
 pub fn format(ast: &Ast, text: &str) -> String {
     assert!(ast.errors().is_empty(), "a text with an error has no style");

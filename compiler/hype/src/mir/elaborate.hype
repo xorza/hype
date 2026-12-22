@@ -13,7 +13,7 @@ use std.alloc.Heap
 use std.iter.Iterator
 use std.marker.Copy
 use std.mem.replace
-use std.panic.{assert, panic}
+use std.panic.{assert, assert_eq, panic}
 use std.vec.Vec
 use table.Table
 use value.Value
@@ -125,7 +125,7 @@ impl Elaborator {
             self.numbers.push(Id[Block].new(self.kept_count))
             match self.mir.blocks[block].terminator {
                 Terminator.Drop(place, next) => {
-                    assert(next.index() == block.index() + 1)
+                    assert_eq(next.index(), block.index() + 1)
                     let start = self.steps.len()
                     let found = flow.paths.find(&self.mir, place)
                     if found.is_exact {
@@ -356,7 +356,7 @@ impl Elaborator {
                 .drop()
             start = end
         }
-        assert(blocks.len() == self.kept_count)
+        assert_eq(blocks.len(), self.kept_count)
 
         for nth in 0..self.added.len() {
             let Added(cleared, terminator, node) = self.added[nth]

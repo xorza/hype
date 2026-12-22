@@ -8,8 +8,7 @@ use std.marker.Copy
 use token.TokenKind
 
 /// How a list's items stand between its brackets.
-@derive(Copy)
-@derive(Eq)
+@derive(Copy, Eq)
 pub enum Brackets {
     /// `(a, b)`, or an item a line.
     Tight,
@@ -22,13 +21,11 @@ pub enum Brackets {
 }
 
 /// What the items of a list are.
-@derive(Copy)
-@derive(Eq)
+@derive(Copy, Eq)
 pub enum Items { Argument, Arm, FieldValue, GenericParam, Member, Param, UsedName, Variant }
 
 /// A list that is written.
-@derive(Copy)
-@derive(Eq)
+@derive(Copy, Eq)
 pub struct List {
     /// The group between its brackets, where it holds an item.
     pub group: Option[Mark],

@@ -12,7 +12,7 @@ use program.def.Def
 use program.instance.Instance
 use program.instances.instance
 use program.intrinsic.{Intrinsic, START_WORDS}
-use program.lang.LangItem
+use program.lang.PLACED
 use program.layouts.{
     array_len, elem, field_slot, layout, range_ty, repr, second_word, stride, tag,
     variant_field_slot,
@@ -30,7 +30,7 @@ use std.iter.Iterator
 use std.map.Map
 use std.marker.Copy
 use std.mem.size_of
-use std.panic.{assert, panic}
+use std.panic.{assert, assert_eq, panic}
 use std.vec.Vec
 use value.Value
 use value.bin_op.BinOp
@@ -66,8 +66,7 @@ pub struct Machine {
 }
 
 /// What the function called first returned, as comptime keeps it.
-@derive(Copy)
-@derive(Eq)
+@derive(Copy, Eq)
 pub enum Returned {
     /// A number, a `bool`, `()`, or a `&Str` that is a string literal's text whole.
     Value { value: Value },
@@ -88,8 +87,7 @@ struct Frame {
 }
 
 /// How a run stopped.
-@derive(Copy)
-@derive(Eq)
+@derive(Copy, Eq)
 pub enum Outcome {
     /// The function called first returned.
     Returned,
@@ -106,8 +104,7 @@ pub enum Outcome {
 }
 
 /// A call that nothing inside the run answers.
-@derive(Copy)
-@derive(Eq)
+@derive(Copy, Eq)
 pub enum ExternCall {
     /// Of an external function.
     Function { callee: Id[Def] },
@@ -187,7 +184,7 @@ impl Machine {
                 TyKind.Ref(pointee, mutability: _) => pointee,
                 _ => mir.locals[local].ty,
             }
-            assert(Machine.size(program, given) == 0)
+            assert_eq(Machine.size(program, given), 0)
         }
         // Where the effects `main` uses are implemented, each of no bytes.
         let implementation = self.memory.data(&[])
@@ -232,14 +229,13 @@ impl Machine {
         self.frames[innermost].block = block
     }
 
-    /// The call of the program that runs the library's `panic` or `assert_eq`, the innermost
-    /// that is neither.
+    /// The call of the program that runs the library's `panic` or what compares two values, the
+    /// innermost that is none of these.
     fn panics(self: &Self, program: &Program) -> Frame {
         for back in 0..self.frames.len() {
             let frame = self.frames[self.frames.len() - 1 - back]
             let def = Some(instance(program, frame.instance).def)
-            if program.lang.get(LangItem.PanicAt) != def &&
-                    program.lang.get(LangItem.AssertEqAt) != def {
+            if !PLACED.as_slice().iter().any(|item| program.lang.get(*item) == def) {
                 return frame
             }
         }
@@ -326,10 +322,10 @@ impl Machine {
                     match self.scalar(program, mir, locals, cond) {
                         Ok((scalar: _, bits: 1)) => block_id = next,
                         Ok((scalar: _, bits: bits)) => {
-                            assert(bits == 0)
+                            assert_eq(bits, 0)
                             let at = match kind {
-                                // The library's `panic` and `assert_eq` are where the program
-                                // calls them.
+                                // The library's `panic` and what compares two values are where
+                                // the program calls them.
                                 PanicKind.Message => {
                                     let caller = self.panics(program)
                                     let mir = program.mir(caller.instance)
@@ -834,7 +830,7 @@ impl Machine {
                     Scalar.Int(ty) => op.eval_int(ty, operand)?,
                     Scalar.Float(ty) => op.eval_float(ty, operand),
                     Scalar.Bool => {
-                        assert(op == UnOp.Not)
+                        assert_eq(op, UnOp.Not)
                         operand ^ 1
                     },
                     Scalar.Char | Scalar.Pointer | Scalar.Unit => {

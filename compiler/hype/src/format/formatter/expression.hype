@@ -10,8 +10,7 @@ use token.{TokenId, TokenKind}
 use tokens.token_text
 
 /// How far the lines of a sum of terms stand in after the first.
-@derive(Copy)
-@derive(Eq)
+@derive(Copy, Eq)
 enum TermIndent {
     /// The alternatives of a pattern: each is one, as the first.
     Same,
@@ -630,8 +629,7 @@ fn piece(f: &mut Formatter, piece: NodeId) {
 }
 
 /// The operators that make one chain.
-@derive(Copy)
-@derive(Eq)
+@derive(Copy, Eq)
 enum Level { Product, Sum, Shift, BitAnd, BitXor, BitOr, Comparison, And, Or, Range, Assignment }
 
 fn level(op: BinaryOp) -> Level {

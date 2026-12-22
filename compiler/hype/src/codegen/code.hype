@@ -21,13 +21,11 @@ pub struct Code {
 }
 
 /// A place in a function a branch aims at, bound to it before the function ends.
-@derive(Copy)
-@derive(Eq)
+@derive(Copy, Eq)
 pub struct Label { index: usize }
 
 /// Four bytes that hold an address of the program, which the linker fills in.
-@derive(Copy)
-@derive(Eq)
+@derive(Copy, Eq)
 pub struct Link {
     /// Where they are, in bytes from the function's start.
     pub at: usize,

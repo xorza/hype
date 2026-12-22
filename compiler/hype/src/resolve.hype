@@ -33,7 +33,7 @@ use std.convert.From
 use std.iter.Iterator
 use std.marker.Copy
 use std.mem.replace
-use std.panic.{assert, panic}
+use std.panic.{assert_eq, panic}
 use std.string.String
 use std.vec.Vec
 use token.{TokenId, TokenKind}
@@ -90,8 +90,7 @@ pub struct Resolver {
 }
 
 /// What a name a body declares stands for.
-@derive(Copy)
-@derive(Eq)
+@derive(Copy, Eq)
 pub enum Local {
     /// A `let`, a `mut`, a parameter or a pattern's: a value the program computes as it runs.
     Binding { binding: Id[Binding] },
@@ -136,8 +135,7 @@ impl MarkedArg {
 }
 
 /// What `Self` stands for in an item of an `impl` block or of a trait.
-@derive(Copy)
-@derive(Eq)
+@derive(Copy, Eq)
 pub enum SelfOf {
     /// The type of a block of its functions.
     Ty { owner: Owner },
@@ -148,8 +146,7 @@ pub enum SelfOf {
 }
 
 /// What a name stands for where no binding of a body has it.
-@derive(Copy)
-@derive(Eq)
+@derive(Copy, Eq)
 pub enum Named {
     Module { module: Id[Module] },
     Def { def: Id[Def] },
@@ -170,8 +167,7 @@ impl From[Entity] for Named {
 }
 
 /// Whether a list of generic parameters may give a type parameter a default.
-@derive(Copy)
-@derive(Eq)
+@derive(Copy, Eq)
 pub enum Defaults {
     /// A struct's or an enum's last ones may.
     Last,
@@ -181,8 +177,7 @@ pub enum Defaults {
 }
 
 /// What a name written stands for: the kind a place takes.
-@derive(Copy)
-@derive(Eq)
+@derive(Copy, Eq)
 pub enum Wanted {
     Trait,
     Effect,
@@ -191,8 +186,7 @@ pub enum Wanted {
 }
 
 /// What a written type stands behind.
-@derive(Copy)
-@derive(Eq)
+@derive(Copy, Eq)
 pub enum Behind {
     /// Nothing: the value is held where the type is written.
     Nothing,
@@ -204,8 +198,7 @@ pub enum Behind {
 }
 
 /// Where the walk over the structs and enums is with one of them.
-@derive(Copy)
-@derive(Eq)
+@derive(Copy, Eq)
 pub enum Visit {
     Unseen,
     /// On the path from the struct the walk started at.
@@ -494,7 +487,7 @@ impl Resolver {
     /// which the parser takes on its line alone.
     pub fn token_after(self: &Self, token: TokenId, kind: TokenKind) -> TokenId {
         let next = TokenId.new(token.index() + 1)
-        assert(self.program.asts[self.file].tokens().get(next).kind == kind)
+        assert_eq(self.program.asts[self.file].tokens().get(next).kind, kind)
         next
     }
 

@@ -15,7 +15,7 @@ use std.cmp.{Eq, min}
 use std.iter.Iterator
 use std.marker.Copy
 use std.mem.replace
-use std.panic.{assert, panic}
+use std.panic.{assert, assert_lt, panic}
 use std.vec.Vec
 
 /// Which places of a body may hold a value and which may hold none, where each of its blocks
@@ -37,8 +37,7 @@ pub struct State {
 }
 
 /// A must-close value that may still be held where it ends with no close.
-@derive(Copy)
-@derive(Eq)
+@derive(Copy, Eq)
 pub struct Unclosed {
     /// The binding it is, or is a part of, where it is of one.
     pub name: Option[Id[Str]],
@@ -48,8 +47,7 @@ pub struct Unclosed {
 }
 
 /// A place used where it may hold no value.
-@derive(Copy)
-@derive(Eq)
+@derive(Copy, Eq)
 pub struct MovedUse {
     /// Where the use is written.
     pub used: NodeId,
@@ -338,7 +336,7 @@ impl Dataflow {
             // result to a whole local.
             Effect.Write(value: _) => {
                 let run = &mir.blocks[at.block].statements
-                assert(at.statement < run.end() - run.start())
+                assert_lt(at.statement, run.end() - run.start())
                 mir.nodes[run.start() + at.statement]
             },
             Effect.Drop(value: _) | Effect.Deinit(value: _) => {

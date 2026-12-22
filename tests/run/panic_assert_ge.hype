@@ -1,0 +1,11 @@
+//- package
+name = "corpus.panic_assert_ge"
+dependencies = (std: (path: "../library/std"))
+//- main
+// A character below its bound, after values that hold.
+use std.panic.assert_ge
+
+fn main() {
+    assert_ge(2_i32, 2)
+    assert_ge('a', 'b')
+}

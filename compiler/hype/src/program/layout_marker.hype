@@ -6,8 +6,7 @@ use std.marker.Copy
 use std.panic.panic
 
 /// What a marker of an item is, where it names a layout: `@layout(c)`, the one there is.
-@derive(Copy)
-@derive(Eq)
+@derive(Copy, Eq)
 pub enum LayoutMarker {
     /// `@layout(c)`: the fields lie in the order written, as C lays them out.
     C,

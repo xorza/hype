@@ -8,7 +8,6 @@ use std.iter.IntoIterator
 use std.marker.Copy
 use std.mem.replace
 use std.ops.Index
-use std.panic.assert
 use std.slice.Iter
 use std.string.String
 use std.vec.Vec

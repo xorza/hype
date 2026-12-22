@@ -5,12 +5,11 @@ use codegen.width.Width
 use number_type.FloatType
 use std.cmp.Eq
 use std.marker.Copy
-use std.panic.assert
+use std.panic.{assert, assert_eq, assert_ge, assert_lt}
 
 /// One A64 instruction, of the forms the backend writes. Every register is read as 64 bits
 /// unless a form says otherwise.
-@derive(Copy)
-@derive(Eq)
+@derive(Copy, Eq)
 pub enum Inst {
     /// `movz rd, #imm, lsl #(16 * word)`: the register is `imm` at one of its four 16-bit
     /// words and zero elsewhere.
@@ -84,12 +83,10 @@ pub enum Inst {
     Fcvt { to: FloatSize, rd: FpReg, rn: FpReg },
 }
 
-@derive(Copy)
-@derive(Eq)
+@derive(Copy, Eq)
 pub enum ImmOp { Add, Adds, Sub, Subs }
 
-@derive(Copy)
-@derive(Eq)
+@derive(Copy, Eq)
 pub enum BinaryOp {
     Add,
     Adds,
@@ -111,13 +108,11 @@ pub enum BinaryOp {
     Umulh,
 }
 
-@derive(Copy)
-@derive(Eq)
+@derive(Copy, Eq)
 pub enum MulAddOp { Madd, Msub }
 
 /// A condition on the flags.
-@derive(Copy)
-@derive(Eq)
+@derive(Copy, Eq)
 pub enum Cond {
     Eq,
     Ne,
@@ -139,8 +134,7 @@ pub enum Cond {
     Le,
 }
 
-@derive(Copy)
-@derive(Eq)
+@derive(Copy, Eq)
 pub enum FloatSize {
     /// An `f32`, with a general register read as its low 32 bits.
     S,
@@ -148,8 +142,7 @@ pub enum FloatSize {
     D,
 }
 
-@derive(Copy)
-@derive(Eq)
+@derive(Copy, Eq)
 pub enum FloatOp { Add, Sub, Mul, Div }
 
 /// How far a `b` and a `bl` reach, in instructions: 26 bits with a sign.
@@ -203,8 +196,8 @@ fn scaled(offset: u64, width: Width) -> u64 {
 /// The low `bits` bits of a number that fits them with a sign.
 fn signed(value: i64, bits: i64) -> u64 {
     let limit = 1_i64 << bits - 1
-    assert(value >= -limit)
-    assert(value < limit)
+    assert_ge(value, -limit)
+    assert_lt(value, limit)
     u64.from(value & (1_i64 << bits) - 1)
 }
 
@@ -279,8 +272,8 @@ impl Inst {
                 let imm = if imm < 1 << 12 {
                     imm << 10
                 } else {
-                    assert(imm < IMM_END)
-                    assert(imm & 0xfff == 0)
+                    assert_lt(imm, IMM_END)
+                    assert_eq(imm & 0xfff, 0)
                     1 << 22 | imm >> 12 << 10
                 }
                 word | imm | or_sp(rn) << 5
@@ -313,8 +306,8 @@ impl Inst {
                 word | or_zr(rm) << 16 | or_zr(ra) << 10 | or_zr(rn) << 5 | or_zr(rd)
             },
             Inst.Bitfield(extension, rd, rn, immr, imms) => {
-                assert(immr < 64)
-                assert(imms < 64)
+                assert_lt(immr, 64)
+                assert_lt(imms, 64)
                 let word: u64 = match extension {
                     Extension.Sign => 0x9340_0000,
                     Extension.Zero => 0xd340_0000,
@@ -324,8 +317,8 @@ impl Inst {
             // `csinc rd, xzr, xzr, cond` is 1 where its condition does not hold.
             Inst.Cset(rd, cond) => 0x9a9f_07e0 | (cond.number() ^ 1) << 12 | or_zr(rd),
             Inst.Ccmp(rn, imm, nzcv, cond) => {
-                assert(imm < 32)
-                assert(nzcv < 16)
+                assert_lt(imm, 32)
+                assert_lt(nzcv, 16)
                 0xfa40_0800 | imm << 16 | cond.number() << 12 | or_zr(rn) << 5 | nzcv
             },
             Inst.Load(width, extension, rt, base, offset) => {
@@ -416,13 +409,13 @@ impl Inst {
 
 /// A 16-bit word of a register, and which of the four it is.
 fn word_of(imm: u64, word: u64) -> u64 {
-    assert(imm < 1 << 16)
-    assert(word < 4)
+    assert_lt(imm, 1 << 16)
+    assert_lt(word, 4)
     word << 21 | imm << 5
 }
 
 /// The second register of a pair, and how far the pair moves its base.
 fn pair_of(rt2: Reg, offset: i64) -> u64 {
-    assert(offset % 8 == 0)
+    assert_eq(offset % 8, 0)
     signed(offset / 8, 7) << 15 | or_zr(rt2) << 10
 }

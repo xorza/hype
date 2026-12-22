@@ -7,12 +7,10 @@ use value.Value
 
 /// What a `comptime` binding, or the condition of a `comptime if`, computes, of the type
 /// `ty`.
-@derive(Copy)
-@derive(Eq)
+@derive(Copy, Eq)
 pub struct Comptime { pub ty: Id[TyKind], pub value: ComptimeValue }
 
-@derive(Copy)
-@derive(Eq)
+@derive(Copy, Eq)
 pub enum ComptimeValue {
     /// A number, a `bool`, `()` or a string literal's `&Str`: a value a type can name.
     Value { value: Id[Value] },

@@ -23,7 +23,7 @@ use std.cmp.Eq
 use std.iter.Iterator
 use std.marker.Copy
 use std.mem.replace
-use std.panic.{assert, panic}
+use std.panic.{assert, assert_eq, panic}
 use std.vec.Vec
 use table.Table
 use target.Target
@@ -61,8 +61,7 @@ pub struct Implementation { pub effect_def: Id[Def], pub local: Id[Local], pub n
 
 /// Where a statement or a block's end reads, lends or moves a place the body names: what an
 /// error about it points at.
-@derive(Copy)
-@derive(Eq)
+@derive(Copy, Eq)
 pub struct Read {
     pub at: Point,
     pub place: Place,
@@ -282,8 +281,7 @@ struct Scope {
 }
 
 /// What the patterns of a `let` or a `match` do to the place they match.
-@derive(Copy)
-@derive(Eq)
+@derive(Copy, Eq)
 enum Taking {
     /// They read it, and copy what they bind.
     Read,
@@ -306,8 +304,7 @@ struct Cases {
 }
 
 /// Where the bindings of a pattern have their storage begun.
-@derive(Copy)
-@derive(Eq)
+@derive(Copy, Eq)
 enum Storage {
     /// Before the value is made, as a `let`'s.
     Begun,
@@ -347,7 +344,7 @@ impl Lowerer {
     ) -> Lowered {
         mut projections = SliceInterner.new(program.heap)
         let whole = projections.intern(&[])
-        assert(whole == WHOLE)
+        assert_eq(whole, WHOLE)
         let heap = program.heap
         mut lowerer = Lowerer(
             program: program,
@@ -393,7 +390,7 @@ impl Lowerer {
             },
             Root.Closure(value: nth) => lowerer.closure_params(&hir.closures[nth]),
         }
-        assert(lowerer.locals.len() == lowerer.param_count + 1)
+        assert_eq(lowerer.locals.len(), lowerer.param_count + 1)
         let result = Place.whole(RESULT)
         let node = hir.nodes[body]
         lowerer.lower(heap, body, Dest.Init(value: result))
@@ -591,7 +588,7 @@ impl Lowerer {
             Some(found) => Some(*found),
             None => None,
         }) else { panic("a scope is open") }
-        assert(scope.temps == self.live.len())
+        assert_eq(scope.temps, self.live.len())
         for back in scope.defers..self.defers.len() {
             let defer_ = self.defers.len() - 1 - back + scope.defers
             self.lower_deferred(heap, self.defers[defer_])
@@ -861,8 +858,11 @@ impl Lowerer {
                         self.push(dest, value, node)
                     } else {
                         mut def = callee
-                        if intrinsic == Some(Intrinsic.AssertEq) {
-                            let at = self.program.lang.get(LangItem.AssertEqAt)
+                        if let item = match intrinsic {
+                            Some(found) => found.compared_by(),
+                            None => None,
+                        } {
+                            let at = self.program.lang.get(item)
                             def = at else { panic("a library's `assert_eq` is declared with it") }
                             let place = self.panic_place(heap, expr)
                             self.operand_stack.push(place)
@@ -1424,6 +1424,11 @@ impl Lowerer {
             Intrinsic.HeapFree |
             Intrinsic.StartData |
             Intrinsic.AssertEq |
+            Intrinsic.AssertNe |
+            Intrinsic.AssertLt |
+            Intrinsic.AssertLe |
+            Intrinsic.AssertGt |
+            Intrinsic.AssertGe |
             Intrinsic.PanicText => { panic("a call stays one") },
         }
     }
@@ -1549,7 +1554,7 @@ impl Lowerer {
             matched: next,
         )
         let untested = self.lower_cases(pat, cases, true)
-        assert(untested == None)
+        assert_eq(untested, None)
         self.enter(next)
         self.exit(mark, node)
     }
@@ -2377,7 +2382,7 @@ impl Lowerer {
                 statements.push_all(items_of(self.statements.as_slice(), run))
                 nodes.push_all(items_of(self.nodes.as_slice(), run))
                 for read in &self.reads.as_slice()[block.reads_start..reads_end] {
-                    assert(read.at.block == *id)
+                    assert_eq(read.at.block, *id)
                     let at = Point(
                         block: numbers[id.index()],
                         statement: read.at.statement - block.start,

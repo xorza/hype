@@ -7,8 +7,7 @@ use value.bin_op.bit
 use value.layout.{BOOL, CHAR, Layout, POINTER}
 
 /// What the bits of a value that fits a register stand for.
-@derive(Copy)
-@derive(Eq)
+@derive(Copy, Eq)
 pub enum Scalar {
     /// One byte, 0 or 1.
     Bool,
@@ -25,8 +24,7 @@ pub enum Scalar {
 }
 
 /// How a value of a type is held.
-@derive(Copy)
-@derive(Eq)
+@derive(Copy, Eq)
 pub enum Repr {
     Scalar { value: Scalar },
     /// Two scalars of a word each, the second [`Repr::PAIR_SECOND`] bytes in, as rustc's

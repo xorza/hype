@@ -31,8 +31,7 @@ use value.Value
 /// What gives a type a trait: an impl with its arguments, a bound of the body being read,
 /// the language, as `Copy` or `Ord` of a number, or a `dyn`, which implements its trait and
 /// every trait that trait builds on through its table.
-@derive(Copy)
-@derive(Eq)
+@derive(Copy, Eq)
 pub enum Source {
     Impl { block: Id[ImplBlock], args: Id[[Arg]] },
     Bound,
@@ -41,8 +40,7 @@ pub enum Source {
 }
 
 /// What a call runs, as [`Program::instance_of`] finds it.
-@derive(Copy)
-@derive(Eq)
+@derive(Copy, Eq)
 pub enum Called {
     Instance { value: Instance },
     /// The function in the slot of the table that the second word of the call's first
@@ -56,8 +54,7 @@ pub enum Called {
 pub struct Unmet { pub goal: TraitRef, pub chain: Vec[Step], pub why: UnmetWhy }
 
 /// What asked for a trait on the way from the goal of a search.
-@derive(Copy)
-@derive(Eq)
+@derive(Copy, Eq)
 pub enum Step {
     /// An impl, by its bounds.
     Impl { block: Id[ImplBlock] },
@@ -70,8 +67,7 @@ pub enum Step {
     Shared { def: Id[Def] },
 }
 
-@derive(Copy)
-@derive(Eq)
+@derive(Copy, Eq)
 pub enum UnmetWhy {
     /// Nothing gives the type the trait.
     Absent,
@@ -82,9 +78,7 @@ pub enum UnmetWhy {
 }
 
 /// What a search answers: a trait, and the bounds that hold where it is asked for.
-@derive(Copy)
-@derive(Eq)
-@derive(Hash)
+@derive(Copy, Eq, Hash)
 pub struct Goal { pub trait_ref: TraitRef, pub env: Run }
 
 /// One search for what gives a type a trait.
@@ -116,16 +110,14 @@ impl Search {
 struct Part { step: Option[Step], which: ThreadTrait, pub ty: Id[TyKind] }
 
 /// Which of two impls' headers a parameter of a unification is of.
-@derive(Copy)
-@derive(Eq)
+@derive(Copy, Eq)
 enum Side { A, B }
 
 /// The arguments two impls' headers bind as they are unified, each side's by position.
 struct Holes { a: Vec[Option[Sided]], b: Vec[Option[Sided]] }
 
 /// An argument, and the header it is of.
-@derive(Copy)
-@derive(Eq)
+@derive(Copy, Eq)
 struct Sided { arg: Arg, side: Side }
 
 impl Holes {

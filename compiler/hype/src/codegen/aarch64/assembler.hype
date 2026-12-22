@@ -25,7 +25,7 @@ use mir.Step
 use number_type.{FloatType, IntType, NumberType, Signedness}
 use std.alloc.Heap
 use std.marker.Copy
-use std.panic.{assert, assert_eq, panic}
+use std.panic.{assert, assert_eq, assert_lt, panic}
 use std.vec.Vec
 use value.bin_op.BinOp
 use value.conversion.ConvertTy
@@ -568,7 +568,7 @@ impl A64Assembler {
     pub fn offset(self: &mut Self, op: ImmOp, rd: Reg, rn: Reg, offset: u64) {
         // The flags would be of one half.
         assert(op == ImmOp.Add || op == ImmOp.Sub)
-        assert(offset < IMM_END)
+        assert_lt(offset, IMM_END)
         let low = offset & 0xfff
         let high = offset - low
         mut rn = rn

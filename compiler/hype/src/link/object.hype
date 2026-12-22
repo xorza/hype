@@ -9,7 +9,7 @@ use std.alloc.Heap
 use std.cmp.{Eq, max}
 use std.iter.Iterator
 use std.marker.Copy
-use std.panic.{assert, panic}
+use std.panic.{assert, assert_eq, assert_le, assert_lt, assert_ne, panic}
 use std.string.String
 use std.vec.Vec
 use table.Table
@@ -35,25 +35,21 @@ pub struct Object {
 }
 
 /// A run of an object's code, which a symbol of the executable names.
-@derive(Copy)
-@derive(Eq)
+@derive(Copy, Eq)
 pub struct Function { pub code: Run, pub name: Run }
 
 /// A run of an object's data.
-@derive(Copy)
-@derive(Eq)
+@derive(Copy, Eq)
 pub struct Datum { pub bytes: Run, pub align: usize, pub kind: DatumKind }
 
 /// Whether the loader maps a datum so the program can write to it.
-@derive(Copy)
-@derive(Eq)
+@derive(Copy, Eq)
 pub enum DatumKind { ReadOnly, Writable }
 
 /// A function of the system's library, `libSystem` on macOS and `kernel32.dll` on Windows,
 /// which the loader finds by its name and whose address it writes to eight bytes of the
 /// executable: a [`SymbolRef::Import`] is the address of those.
-@derive(Copy)
-@derive(Eq)
+@derive(Copy, Eq)
 pub struct Import { pub name: Run }
 
 /// The datums of one kind, one after another, each at its alignment.
@@ -126,7 +122,7 @@ impl Iterator for FunctionRows {
         let function = &self.object.functions[Id[Function].new(self.function)]
         let rows = self.object.rows.as_slice()
         let start = self.row
-        assert(rows[start].offset == function.code.start())
+        assert_eq(rows[start].offset, function.code.start())
         self.function += 1
         while self.row < rows.len() && rows[self.row].offset < function.code.end() {
             self.row += 1
@@ -180,7 +176,7 @@ impl Object {
     /// rows.
     pub fn add_row(self: &mut Self, row: Row) {
         if let last = self.rows.last() {
-            assert(last.offset < row.offset)
+            assert_lt(last.offset, row.offset)
         }
         self.rows.push(row)
     }
@@ -211,7 +207,7 @@ impl Object {
     /// [`ALIGN_MAX`](Self::ALIGN_MAX).
     pub fn add_datum(self: &mut Self, bytes: &[u8], align: usize, kind: DatumKind) -> Id[Datum] {
         assert(align != 0 && align & align - 1 == 0)
-        assert(align <= ALIGN_MAX)
+        assert_le(align, ALIGN_MAX)
         let bytes = appended(&mut self.data, bytes)
         self.datums.push(Datum(bytes: bytes, align: align, kind: kind))
     }
@@ -224,7 +220,7 @@ impl Object {
 
     /// Adds four bytes of a datum the linker fills in: of one added before, inside it.
     pub fn add_data_relocation(self: &mut Self, relocation: DataRelocation) {
-        assert(relocation.offset + 4 <= self.datums[relocation.datum].bytes.len())
+        assert_le(relocation.offset + 4, self.datums[relocation.datum].bytes.len())
         self.data_relocations.push(relocation)
     }
 
@@ -248,10 +244,10 @@ impl Object {
         target: Target,
         pdb_name: &Str,
     ) -> Result[Linked, LinkError] {
-        assert(self.functions.len() != 0)
+        assert_ne(self.functions.len(), 0)
         let executable = match target.os {
             Os.Linux => {
-                assert(self.imports.len() == 0)
+                assert_eq(self.imports.len(), 0)
                 elf.link(heap, self, target.arch)?
             },
             Os.Macos => {
@@ -359,7 +355,7 @@ fn an_executable_is_of_the_format_of_its_target(heap: Heap) {
             },
             Err(error) => {
                 assert(start.is_none())
-                assert(error == LinkError.Unsupported(target: target))
+                assert_eq(error, LinkError.Unsupported(target: target))
             },
         }
     }

@@ -22,8 +22,7 @@ pub struct Diagnostic {
 }
 
 /// Whether what a diagnostic tells stops the program from being compiled.
-@derive(Copy)
-@derive(Eq)
+@derive(Copy, Eq)
 pub enum Severity { Error, Warning }
 
 impl Severity {
@@ -36,8 +35,7 @@ impl Severity {
 }
 
 /// What a diagnostic is about.
-@derive(Copy)
-@derive(Eq)
+@derive(Copy, Eq)
 pub enum Place {
     /// A file itself, as its name: no line of it is shown.
     File { file: Id[SourceFile] },

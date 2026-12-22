@@ -4,8 +4,7 @@ use std.marker.Copy
 use std.panic.{assert, assert_eq, panic}
 
 /// How a type's values lie in memory.
-@derive(Copy)
-@derive(Eq)
+@derive(Copy, Eq)
 pub struct Layout {
     /// A multiple of `align`, but of a struct whose end is not padded yet.
     pub size: u64,

@@ -5,8 +5,7 @@ use std.marker.Copy
 use std.vec.Vec
 
 /// A comment between two tokens.
-@derive(Copy)
-@derive(Eq)
+@derive(Copy, Eq)
 pub struct Comment {
     pub at: Span,
     /// The line ends since the token or the comment before it: none where it stands on the

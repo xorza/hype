@@ -3,13 +3,11 @@
 use std.cmp.Eq
 use std.fmt.Show
 use std.marker.Copy
-use std.panic.assert
+use std.panic.{assert, assert_eq}
 
 /// What a token is. A keyword and a mark each have a kind of their own, so no later stage reads a
 /// token's text to tell them apart.
-@derive(Copy)
-@derive(Eq)
-@derive(Show)
+@derive(Copy, Eq, Show)
 pub enum TokenKind {
     /// A name: a letter or `_`, then letters, digits and `_`, all ASCII.
     Ident,
@@ -314,8 +312,7 @@ impl TokenKind {
 pub struct Token { pub kind: TokenKind, pub start: usize }
 
 /// The place of a token among those of its text.
-@derive(Copy)
-@derive(Eq)
+@derive(Copy, Eq)
 pub struct TokenId { index: u32 }
 
 impl TokenId {
@@ -330,13 +327,13 @@ impl TokenId {
 
 @test
 fn a_word_is_its_keyword_or_a_name() {
-    assert(TokenKind.of_word("fn") == TokenKind.KwFn)
-    assert(TokenKind.of_word("uses") == TokenKind.KwUses)
-    assert(TokenKind.of_word("use") == TokenKind.KwUse)
-    assert(TokenKind.of_word("_") == TokenKind.Underscore)
+    assert_eq(TokenKind.of_word("fn"), TokenKind.KwFn)
+    assert_eq(TokenKind.of_word("uses"), TokenKind.KwUses)
+    assert_eq(TokenKind.of_word("use"), TokenKind.KwUse)
+    assert_eq(TokenKind.of_word("_"), TokenKind.Underscore)
     let names = ["Fn", "fns", "f", "self", "Self", "__", "_x", "type", "i32"]
     for name in &names {
-        assert(TokenKind.of_word(*name) == TokenKind.Ident)
+        assert_eq(TokenKind.of_word(*name), TokenKind.Ident)
     }
 }
 

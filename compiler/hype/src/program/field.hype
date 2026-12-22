@@ -5,8 +5,7 @@ use std.cmp.Eq
 use std.marker.Copy
 
 /// A field of a struct.
-@derive(Copy)
-@derive(Eq)
+@derive(Copy, Eq)
 pub struct Field {
     pub name: Id[Str],
     pub ty: Id[TyKind],

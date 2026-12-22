@@ -29,8 +29,7 @@ use std.panic.panic
 use std.vec.Vec
 
 /// Who runs what is reached.
-@derive(Copy)
-@derive(Eq)
+@derive(Copy, Eq)
 pub enum RunBy {
     /// The interpreter as the program is compiled, which answers each intrinsic itself.
     Compiler,

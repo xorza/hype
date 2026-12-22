@@ -7,7 +7,7 @@ use program.layouts.{layout, repr}
 use std.alloc.Heap
 use std.cmp.{Eq, max}
 use std.marker.Copy
-use std.panic.{assert, panic}
+use std.panic.{assert_eq, assert_le, panic}
 use std.vec.Vec
 use value.scalar.Repr
 
@@ -28,8 +28,7 @@ pub struct Frame {
 }
 
 /// Where a local is, in bytes above the stack pointer.
-@derive(Copy)
-@derive(Eq)
+@derive(Copy, Eq)
 pub enum Home {
     /// The value itself is there.
     Direct { at: u64 },
@@ -53,7 +52,7 @@ comptime POINTER_SIZE: u64 = 8
 /// The slot of `size` bytes after `end`, which moves past it. Every sum saturates and is held to
 /// the bound at the end: a size is under 2^63.
 fn slot(end: &mut u64, size: u64, align: u64) -> u64 {
-    assert(align <= ALIGN)
+    assert_le(align, ALIGN)
     let at = saturating_multiple(*end, align)
     *end = saturating_add(at, size)
     at
@@ -143,15 +142,15 @@ impl Frame {
 
 @test
 fn a_frame_is_a_multiple_of_16_bytes_up_to_its_bound() {
-    assert(bounded(0) == Some(0))
-    assert(bounded(1) == Some(16))
-    assert(bounded(16) == Some(16))
-    assert(bounded(17) == Some(32))
+    assert_eq(bounded(0), Some(0))
+    assert_eq(bounded(1), Some(16))
+    assert_eq(bounded(16), Some(16))
+    assert_eq(bounded(17), Some(32))
     // 2^24 - 32, so 16 bytes above a frame are still below 2^24.
-    assert(SIZE_MAX == 16_777_184)
-    assert(bounded(16_777_169) == Some(16_777_184))
-    assert(bounded(16_777_184) == Some(16_777_184))
-    assert(bounded(16_777_185) == None)
+    assert_eq(SIZE_MAX, 16_777_184)
+    assert_eq(bounded(16_777_169), Some(16_777_184))
+    assert_eq(bounded(16_777_184), Some(16_777_184))
+    assert_eq(bounded(16_777_185), None)
     // A sum of sizes that saturated.
-    assert(bounded(0xffff_ffff_ffff_ffff) == None)
+    assert_eq(bounded(0xffff_ffff_ffff_ffff), None)
 }

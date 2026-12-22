@@ -9,9 +9,7 @@ use std.vec.Vec
 use token.TokenId
 
 /// The place of a node in its tree.
-@derive(Copy)
-@derive(Eq)
-@derive(Hash)
+@derive(Copy, Eq, Hash)
 pub struct NodeId { index: u32 }
 
 impl NodeId {
@@ -25,8 +23,7 @@ impl NodeId {
 }
 
 /// Nodes one after another in a tree's lists.
-@derive(Copy)
-@derive(Eq)
+@derive(Copy, Eq)
 pub struct NodeList { start: u32, len: u32 }
 
 /// The list of no node.
@@ -221,15 +218,11 @@ impl Field for NodeList {
     }
 }
 
-@derive(Copy)
-@derive(Eq)
-@derive(Field)
+@derive(Copy, Eq, Field)
 pub enum Visibility { Private, Public }
 
 /// Whether a function may wait, and is called under `await`.
-@derive(Copy)
-@derive(Eq)
-@derive(Field)
+@derive(Copy, Eq, Field)
 pub enum Asyncness {
     Plain,
     /// `async fn`
@@ -237,9 +230,7 @@ pub enum Asyncness {
 }
 
 /// Whether a function is called only in an `unsafe` block.
-@derive(Copy)
-@derive(Eq)
-@derive(Field)
+@derive(Copy, Eq, Field)
 pub enum Safety {
     Safe,
     /// `unsafe fn`
@@ -247,9 +238,7 @@ pub enum Safety {
 }
 
 /// Whose code a function is.
-@derive(Copy)
-@derive(Eq)
-@derive(Field)
+@derive(Copy, Eq, Field)
 pub enum Linkage {
     Own,
     /// `extern`: a function of another language's library.
@@ -257,10 +246,7 @@ pub enum Linkage {
 }
 
 /// How a function is passed the implementation of an effect it uses.
-@derive(Copy)
-@derive(Eq)
-@derive(Field)
-@derive(Hash)
+@derive(Copy, Eq, Field, Hash)
 pub enum Passing {
     /// `uses Out`: an external function is passed none.
     Bare,
@@ -270,25 +256,18 @@ pub enum Passing {
     Dyn,
 }
 
-@derive(Copy)
-@derive(Eq)
-@derive(Field)
-@derive(Hash)
+@derive(Copy, Eq, Field, Hash)
 pub enum Mutability { Shared, Mutable }
 
 /// How a closure holds what it uses from around it.
-@derive(Copy)
-@derive(Eq)
-@derive(Field)
+@derive(Copy, Eq, Field)
 pub enum Capture {
     ByRef,
     /// `move`
     ByValue,
 }
 
-@derive(Copy)
-@derive(Eq)
-@derive(Field)
+@derive(Copy, Eq, Field)
 pub enum UnaryOp {
     Neg,
     Not,
@@ -300,9 +279,7 @@ pub enum UnaryOp {
     RefMut,
 }
 
-@derive(Copy)
-@derive(Eq)
-@derive(Field)
+@derive(Copy, Eq, Field)
 pub enum BinaryOp {
     Mul,
     Div,
@@ -349,8 +326,7 @@ impl BinaryOp {
 
 /// One node of a tree, decoded. `Ast.node` builds it from the columns; nothing stores it. A node
 /// with no field is its tokens alone.
-@derive(Copy)
-@derive(Eq)
+@derive(Copy, Eq)
 pub enum Node {
     /// A source file: the `//!` lines at its top and its items.
     File { docs: NodeList, items: NodeList },
@@ -606,7 +582,7 @@ impl Node {
             comptime at = u8.from(position[Self](v.name))
             if kind == at {
                 let node = v(comptime for f in v.fields { f.name: read_field(&mut rest) })
-                assert(rest.next == words.len())
+                assert_eq(rest.next, words.len())
                 return node
             }
         }

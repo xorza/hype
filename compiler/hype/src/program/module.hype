@@ -27,8 +27,7 @@ pub struct Module {
 }
 
 /// One `use` line.
-@derive(Copy)
-@derive(Eq)
+@derive(Copy, Eq)
 pub struct Import {
     pub target: Result[Entity, Reported],
     /// The last name of its path.
@@ -36,8 +35,7 @@ pub struct Import {
 }
 
 /// What a name a module declares stands for.
-@derive(Copy)
-@derive(Eq)
+@derive(Copy, Eq)
 pub enum Entity { Module { module: Id[Module] }, Def { def: Id[Def] } }
 
 /// The folder of a package that holds its modules' files.

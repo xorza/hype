@@ -28,8 +28,7 @@ use token.TokenId
 use value.Value
 
 /// What a body asks of a marker.
-@derive(Copy)
-@derive(Eq)
+@derive(Copy, Eq)
 pub enum Asked {
     /// `f.has(Range)`.
     Whether,

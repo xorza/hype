@@ -4,8 +4,7 @@ use std.cmp.Eq
 use std.marker.Copy
 
 /// A variant of an enum.
-@derive(Eq)
-@derive(Copy)
+@derive(Copy, Eq)
 pub struct Variant {
     pub name: Id[Str],
     /// Its run of the program's fields, in the order declared: none for one written with no

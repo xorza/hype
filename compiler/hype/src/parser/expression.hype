@@ -9,8 +9,7 @@ use token.TokenKind
 
 /// How tightly an operator holds its operands: Rust's order, with `else` and `catch` between
 /// assignment and the ranges.
-@derive(Copy)
-@derive(Eq)
+@derive(Copy, Eq)
 struct Power { level: u8 }
 
 comptime ASSIGNMENT = Power(level: 0)

@@ -29,8 +29,7 @@ pub struct ArgRegions {
 }
 
 /// A region at a position of a type's, and one it is of.
-@derive(Copy)
-@derive(Eq)
+@derive(Copy, Eq)
 pub struct OfRegion { pub position: usize, pub region: Id[Region] }
 
 /// How many impls an associated type is found through, each one's given by the next: past

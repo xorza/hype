@@ -23,8 +23,7 @@ use value.bin_op.{BinOp, Operands}
 use value.un_op.UnOp
 
 /// What a binary operator of the syntax is to the checker.
-@derive(Copy)
-@derive(Eq)
+@derive(Copy, Eq)
 pub enum Operator {
     Value { op: BinOp },
     Logic { value: LogicOp },

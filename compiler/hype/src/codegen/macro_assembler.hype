@@ -211,8 +211,7 @@ pub trait MacroAssembler {
 pub struct Mem { pub base: Reg, pub offset: u64 }
 
 /// The status a program ends with once its first function returns.
-@derive(Copy)
-@derive(Eq)
+@derive(Copy, Eq)
 pub enum Status {
     /// 0, as the function returns nothing.
     Zero,

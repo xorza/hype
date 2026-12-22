@@ -13,8 +13,7 @@ pub struct Rows {
     pub list: Vec[CodeRow],
 }
 
-@derive(Copy)
-@derive(Eq)
+@derive(Copy, Eq)
 pub struct CodeRow {
     /// In bytes from the function's start.
     pub at: usize,

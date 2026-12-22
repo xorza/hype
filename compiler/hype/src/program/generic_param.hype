@@ -8,8 +8,7 @@ use std.cmp.Eq
 use std.marker.Copy
 
 /// A generic parameter of a function, a struct, an enum or an `impl` block.
-@derive(Copy)
-@derive(Eq)
+@derive(Copy, Eq)
 pub struct GenericParam {
     pub name: Id[Str],
     pub kind: GenericKind,
@@ -21,8 +20,7 @@ pub struct GenericParam {
 }
 
 /// What declares a generic parameter.
-@derive(Copy)
-@derive(Eq)
+@derive(Copy, Eq)
 pub enum ParamOrigin {
     /// A list of generic parameters, or a trait, whose `Self` it is.
     Written,
@@ -32,8 +30,7 @@ pub enum ParamOrigin {
     Effect,
 }
 
-@derive(Copy)
-@derive(Eq)
+@derive(Copy, Eq)
 pub enum GenericKind {
     /// A type parameter, with the type a type written without its argument takes, where the
     /// parameter has one: `A = Heap`.
@@ -45,14 +42,12 @@ pub enum GenericKind {
 
 /// The type a parameter takes where a type is written without its argument: written at
 /// `node`, read when first taken, in the scope of the parameters before it.
-@derive(Copy)
-@derive(Eq)
+@derive(Copy, Eq)
 pub struct TyDefault { pub node: NodeId, pub ty: Lazy[Id[TyKind]] }
 
 /// How the fields of a struct or an enum hold a type parameter: what its argument's values
 /// and regions are to the type's.
-@derive(Copy)
-@derive(Eq)
+@derive(Copy, Eq)
 pub struct Held {
     /// A field holds a value of it, by itself or in a struct, an enum or a tuple: a type that
     /// holds itself through it holds itself by value.

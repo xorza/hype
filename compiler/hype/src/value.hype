@@ -19,9 +19,7 @@ use value.int.{Number, named}
 use width
 
 /// A value known when the program is compiled. Interned, so equal values are one id.
-@derive(Copy)
-@derive(Eq)
-@derive(Hash)
+@derive(Copy, Eq, Hash)
 pub enum Value {
     /// `bits` is the value extended to 64 bits, by its sign where the type has one.
     Int { ty: IntType, bits: u64 },

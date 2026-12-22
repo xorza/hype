@@ -2,12 +2,10 @@ use std.cmp.Eq
 use std.marker.Copy
 
 /// A general-purpose register, by a number its architecture gives it.
-@derive(Copy)
-@derive(Eq)
+@derive(Copy, Eq)
 pub struct Reg { pub number: u8 }
 
 /// A floating-point register, by the number an instruction names it with, read as an `f32` or an
 /// `f64`.
-@derive(Copy)
-@derive(Eq)
+@derive(Copy, Eq)
 pub struct FpReg { pub number: u8 }

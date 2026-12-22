@@ -140,7 +140,7 @@ fn a_text_goes_to_units_and_back() {
     mut writer = unsafe { Utf8Writer.new(bytes.as_mut_slice().as_mut_ptr()) }
     mut units = Units.new(text.as_bytes())
     for unit in &expected {
-        assert(units.next() == Some(*unit))
+        assert_eq(units.next(), Some(*unit))
         assert_eq(units.is_inside_character(), *unit == 0xd83d)
         writer.put(*unit)
     }
@@ -161,7 +161,7 @@ fn half_a_pair_is_three_bytes() {
     assert(bytes == expected)
     // They are read as they were written.
     mut units = Units.new(&bytes)
-    assert(units.next() == Some(0xde00))
-    assert(units.next() == Some(0xd83d))
+    assert_eq(units.next(), Some(0xde00))
+    assert_eq(units.next(), Some(0xd83d))
     assert(units.next().is_none())
 }

@@ -21,7 +21,7 @@ use std.cmp.Eq
 use std.hash.Hash
 use std.map.Map
 use std.marker.Copy
-use std.panic.{assert, panic}
+use std.panic.{assert, assert_eq, panic}
 use std.string.String
 use std.vec.Vec
 use value.panic_kind.PanicKind
@@ -147,7 +147,7 @@ impl Symbols {
             self.object.add_row(Row(offset: start, place: None, is_prologue_end: false))
         }
         let id = self.object.add_function(name, code)
-        assert(id.index() == self.written)
+        assert_eq(id.index(), self.written)
         self.written += 1
     }
 

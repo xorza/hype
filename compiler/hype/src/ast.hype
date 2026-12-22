@@ -6,7 +6,7 @@ use parser.Parser
 use span.Span
 use std.alloc.Heap
 use std.cmp.Eq
-use std.panic.assert
+use std.panic.assert_le
 use std.string.String
 use std.vec.Vec
 use token.{TokenId, TokenKind}
@@ -58,7 +58,7 @@ impl Ast {
     }
 
     pub fn push(self: &mut Self, node: &Node, first: TokenId, last: TokenId) -> NodeId {
-        assert(first.index() <= last.index())
+        assert_le(first.index(), last.index())
         let id = NodeId.new(self.kinds.len())
         self.kinds.push(node.kind())
         node.write(&mut self.words)

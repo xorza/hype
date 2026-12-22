@@ -3,8 +3,7 @@ use std.cmp.Eq
 use std.marker.Copy
 
 /// What fills the bits above a value narrower than its register.
-@derive(Copy)
-@derive(Eq)
+@derive(Copy, Eq)
 pub enum Extension { Zero, Sign }
 
 impl Extension {

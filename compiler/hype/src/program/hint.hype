@@ -11,8 +11,7 @@ use tokens.token_text
 
 /// A marker that hints how fast a function should be, and changes nothing it does. Nothing keeps
 /// it: it is held to where it stands until an optimizer reads it.
-@derive(Copy)
-@derive(Eq)
+@derive(Copy, Eq)
 pub enum Hint {
     /// `@inline`.
     Inline,

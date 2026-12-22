@@ -5,15 +5,14 @@ use codegen.x86_64.encoding.{Encoding, is_imm32, is_short}
 use number_type.FloatType
 use std.cmp.Eq
 use std.marker.Copy
-use std.panic.assert
+use std.panic.{assert, assert_lt}
 use std.vec.Vec
 
 /// One x86-64 instruction, of the forms the backend writes. Every register is read as 64 bits
 /// unless a form says otherwise. The opcodes are those of Intel's
 /// [manual](https://www.intel.com/content/www/us/en/developer/articles/technical/intel-sdm.html),
 /// volume 2.
-@derive(Copy)
-@derive(Eq)
+@derive(Copy, Eq)
 pub enum Inst {
     /// `mov rd, imm`, in the shortest of its three forms.
     MovImm { rd: Reg, imm: u64 },
@@ -88,13 +87,11 @@ pub enum Inst {
 }
 
 /// A place in memory: a number of bytes above a register, or below it, of 32 bits with a sign.
-@derive(Copy)
-@derive(Eq)
+@derive(Copy, Eq)
 pub struct Address { pub base: Reg, pub offset: i64 }
 
 /// An operation of two operands.
-@derive(Copy)
-@derive(Eq)
+@derive(Copy, Eq)
 pub enum BinaryOp {
     Add,
     Or,
@@ -106,8 +103,7 @@ pub enum BinaryOp {
 }
 
 /// An operation of one operand.
-@derive(Copy)
-@derive(Eq)
+@derive(Copy, Eq)
 pub enum UnaryOp {
     Not,
     /// The carry flag is set but where the operand is zero.
@@ -120,13 +116,11 @@ pub enum UnaryOp {
     Idiv,
 }
 
-@derive(Copy)
-@derive(Eq)
+@derive(Copy, Eq)
 pub enum ShiftOp { Shl, Shr, Sar }
 
 /// A condition on the flags.
-@derive(Copy)
-@derive(Eq)
+@derive(Copy, Eq)
 pub enum Cond {
     /// A signed overflow.
     O,
@@ -147,8 +141,7 @@ pub enum Cond {
     G,
 }
 
-@derive(Copy)
-@derive(Eq)
+@derive(Copy, Eq)
 pub enum FloatSize {
     /// An `f32`, with a general register read as its low 32 bits.
     S,
@@ -157,8 +150,7 @@ pub enum FloatSize {
 }
 
 /// An operation on two floats.
-@derive(Copy)
-@derive(Eq)
+@derive(Copy, Eq)
 pub enum FloatOp { Add, Mul, Sub, Div }
 
 impl BinaryOp {
@@ -350,7 +342,7 @@ impl Inst {
             },
             Inst.Shift(op, rd) => out.reg(true, 0xd3, op.number(), rd.number),
             Inst.ShiftImm(op, rd, by) => {
-                assert(by < 64)
+                assert_lt(by, 64)
                 out.reg(true, 0xc1, op.number(), rd.number)
                 out.byte(u8.from(by))
             },

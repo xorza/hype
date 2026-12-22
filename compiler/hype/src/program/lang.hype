@@ -19,9 +19,7 @@ use variant_index.VariantIndex
 
 /// A library item the compiler must find, which a marker `@lang(option)` names: a closed list, as
 /// rustc's lang items are.
-@derive(Copy)
-@derive(Eq)
-@derive(VariantIndex)
+@derive(Copy, Eq, VariantIndex)
 pub enum LangItem {
     OptionTy,
     ResultTy,
@@ -72,6 +70,11 @@ pub enum LangItem {
     PanicAt,
     MainFailed,
     AssertEqAt,
+    AssertNeAt,
+    AssertLtAt,
+    AssertLeAt,
+    AssertGtAt,
+    AssertGeAt,
     IsTest,
     NoTest,
     Parse,
@@ -80,7 +83,7 @@ pub enum LangItem {
 }
 
 /// Each item, in the order declared.
-pub comptime LANG_ITEMS: Array[LangItem, 54] = [
+pub comptime LANG_ITEMS: Array[LangItem, 59] = [
     LangItem.OptionTy,
     LangItem.ResultTy,
     LangItem.Copy,
@@ -130,11 +133,28 @@ pub comptime LANG_ITEMS: Array[LangItem, 54] = [
     LangItem.PanicAt,
     LangItem.MainFailed,
     LangItem.AssertEqAt,
+    LangItem.AssertNeAt,
+    LangItem.AssertLtAt,
+    LangItem.AssertLeAt,
+    LangItem.AssertGtAt,
+    LangItem.AssertGeAt,
     LangItem.IsTest,
     LangItem.NoTest,
     LangItem.Parse,
     LangItem.ParseError,
     LangItem.ParseNumber,
+]
+
+/// The functions a call of `panic` and of what compares two values runs: a panic in one is where
+/// the program calls it.
+pub comptime PLACED: Array[LangItem, 7] = [
+    LangItem.PanicAt,
+    LangItem.AssertEqAt,
+    LangItem.AssertNeAt,
+    LangItem.AssertLtAt,
+    LangItem.AssertLeAt,
+    LangItem.AssertGtAt,
+    LangItem.AssertGeAt,
 ]
 
 impl LangItem {
@@ -150,9 +170,7 @@ impl LangItem {
 
 /// A variant of `Piece`: how a value of the language's own types is shown. In the order `Piece`
 /// declares them.
-@derive(Copy)
-@derive(Eq)
-@derive(VariantIndex)
+@derive(Copy, Eq, VariantIndex)
 pub enum PieceKind { Text, Signed, Unsigned, Hex, F32, F64, Fixed, Bool, Char, Value }
 
 impl PieceKind {
@@ -214,8 +232,7 @@ impl LangItems {
 }
 
 /// What a marker of an item is, as the compiler reads it: `@lang`, `@lang(name)` or another.
-@derive(Copy)
-@derive(Eq)
+@derive(Copy, Eq)
 pub enum LangMarker {
     /// `@lang`, on an `impl` block of a built-in type.
     Bare,
@@ -269,7 +286,7 @@ fn a_piece_stands_where_its_variant_does(heap: Heap) {
     assert_eq(shapes.text(variants[PieceKind.Hex.variant_index()].name), "Hex")
     assert_eq(shapes.text(variants[PieceKind.Fixed.variant_index()].name), "Fixed")
     assert_eq(shapes.text(variants[PieceKind.Value.variant_index()].name), "Value")
-    assert(PieceKind.F32.number(&shapes) == Some(NumberType.Float(ty: FloatType.F32)))
+    assert_eq(PieceKind.F32.number(&shapes), Some(NumberType.Float(ty: FloatType.F32)))
     assert(PieceKind.Text.number(&shapes).is_none())
 }
 
@@ -281,7 +298,7 @@ fn each_lang_item_is_declared_once(heap: Heap) {
     mut items = LangItems.new(heap)
     assert(items.get(LangItem.Copy).is_none())
     items.set(LangItem.Copy, Id.new(7))
-    assert(items.get(LangItem.Copy) == Some(Id.new(7)))
+    assert_eq(items.get(LangItem.Copy), Some(Id.new(7)))
     assert(items.item_of(Id.new(7)) == Some(LangItem.Copy))
     assert(items.item_of(Id.new(8)).is_none())
 }

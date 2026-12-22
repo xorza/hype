@@ -1,4 +1,4 @@
-use std.panic.assert
+use std.panic.{assert_eq, assert_ne}
 
 /// The hash of a name, one for all cases of its letters, as each table of a PDB takes it:
 /// LLVM's [`hashStringV1`](https://github.com/llvm/llvm-project/blob/main/llvm/lib/DebugInfo/PDB/Native/Hash.cpp).
@@ -29,10 +29,10 @@ fn of(name: &Str) -> u32 {
 fn a_name_is_hashed_by_its_words() {
     // `ab`: 0x6261 | 0x2020_2020 = 0x2020_6261, ^ >> 11 (0x0004_040c) = 0x2024_666d,
     // ^ >> 16 (0x2024) = 0x2024_4649.
-    assert(of("ab") == 0x2024_4649)
-    assert(of("AB") == of("ab"))
+    assert_eq(of("ab"), 0x2024_4649)
+    assert_eq(of("AB"), of("ab"))
     // Two equal words are nothing, and what remains is a half and a byte.
-    assert(of("mainmainab") == of("ab"))
-    assert(of("mainmainabc") != of("ab"))
-    assert(of("") == of(" "))
+    assert_eq(of("mainmainab"), of("ab"))
+    assert_ne(of("mainmainabc"), of("ab"))
+    assert_eq(of(""), of(" "))
 }

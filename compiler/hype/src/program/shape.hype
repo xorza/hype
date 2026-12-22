@@ -16,7 +16,7 @@ use resolve.{Resolver, derived}
 use std.alloc.Heap
 use std.cmp.Eq
 use std.iter.Iterator
-use std.panic.{assert, panic}
+use std.panic.{assert, assert_eq, panic}
 use std.vec.Vec
 
 /// The fields of one type of a derived struct.
@@ -80,9 +80,9 @@ pub fn shape(program: &mut Program, ty: Id[TyKind]) -> Result[Id[Def], Reported]
     assert(program.are_structs_read)
     let shape = program.push_def(program.defs[def])
     let row = program.generics.push(Run.new(0, 0))
-    assert(row == shape)
+    assert_eq(row, shape)
     let row = program.bounds.push(Run.new(0, 0))
-    assert(row == shape)
+    assert_eq(row, shape)
     let instance = program.instances.intern(Instance(def: def, args: args))
     program.specialized.insert(shape, instance).drop()
     program.struct_fields[shape] = Lazy.Running

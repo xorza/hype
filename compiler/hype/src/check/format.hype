@@ -27,8 +27,7 @@ use value.conversion.{Conversion, ConvertTy}
 use variant_index.VariantIndex
 
 /// How a substitution's value is written: `5`, `.2`, `x`, or a width before one of the two.
-@derive(Copy)
-@derive(Eq)
+@derive(Copy, Eq)
 struct Format {
     /// The fewest characters it takes.
     width: Option[u16],

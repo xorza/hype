@@ -6,15 +6,14 @@ use std.hash.Hash
 use std.iter.{IntoIterator, Iterator}
 use std.map.Map
 use std.marker.Copy
-use std.panic.{assert, assert_eq, panic}
+use std.panic.{assert_eq, panic}
 use std.vec.Vec
 use table.{Ids, Table}
 
 /// A place a body may move a value out of by itself: a local, or a part that some statement
 /// moves or takes apart, and each part on the way to one. A part is a field, or a field of a
 /// variant.
-@derive(Copy)
-@derive(Eq)
+@derive(Copy, Eq)
 pub struct MovePath {
     /// The path it is a field of: a local has none.
     pub parent: Option[Id[MovePath]],
@@ -33,9 +32,7 @@ pub struct MovePaths {
 }
 
 /// A part of a path, one step in.
-@derive(Copy)
-@derive(Eq)
-@derive(Hash)
+@derive(Copy, Eq, Hash)
 struct Part { of: Id[MovePath], step: Projection }
 
 /// A place while the paths are found: its local, and its run of the steps gathered.
@@ -43,8 +40,7 @@ struct Part { of: Id[MovePath], step: Projection }
 struct Key { local: Id[Local], steps: Run }
 
 /// The path a place is, or the innermost one it is inside of.
-@derive(Copy)
-@derive(Eq)
+@derive(Copy, Eq)
 pub struct Found {
     pub path: Id[MovePath],
     /// Whether the place is the path. One that is not is a field nothing moves by itself, or
@@ -53,8 +49,7 @@ pub struct Found {
 }
 
 /// What a statement or the end of a block does with a place.
-@derive(Copy)
-@derive(Eq)
+@derive(Copy, Eq)
 pub enum Effect {
     /// Reads or lends what it holds.
     Read { value: Place },

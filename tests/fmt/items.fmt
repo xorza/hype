@@ -31,9 +31,35 @@ use a.{
 use fits.of_one_line.{alpha_function, bravo_function, charlie_function, delta_function, echo_functi}
 
 /// A type.
-@derive(Eq)
-@derive(Copy)
+@derive(Copy, Eq)
 pub struct Pair[T, U = i32] { pub a: T, b: U }
+// Above the derives.
+@derive(Copy, Eq, Show, cmp.Hash)
+@layout(c)
+@derive(Ord)
+// Above this one.
+@derive(Bits, Clone, Text)
+@derive(Add, Zero) // which stays
+@derive(
+    Same, // the first
+    Any,
+)
+struct Joined { }
+@derive(FirstOfTheTraits, FourthOfTheTraits, OfAllXxxxxxxxxxxX, SecondOfTheTraits, ThirdOfTheTraits)
+enum Full { }
+@derive(
+    FirstOfTheTraits,
+    FourthOfTheTraits,
+    OfAllXxxxxxxxxxxxY,
+    SecondOfTheTraits,
+    ThirdOfTheTraits,
+)
+enum Over { }
+@derive()
+@derive(Eq)
+@derive(size(3))
+@derive(Copy)
+enum Odd { }
 struct Empty { }
 struct Commented { // on the brace's line
     // before the first

@@ -112,7 +112,12 @@ impl Resolver<'_> {
                         let params = [LangTy::Ref(Mutability::Shared, &SHOWN)];
                         self.is_plain_fn(def, signature, &params, LangTy::Unit)
                     }
-                    LangItem::AssertEqAt => self.is_assert_eq_at(def, signature),
+                    LangItem::AssertEqAt
+                    | LangItem::AssertNeAt
+                    | LangItem::AssertLtAt
+                    | LangItem::AssertLeAt
+                    | LangItem::AssertGtAt
+                    | LangItem::AssertGeAt => self.is_assert_at(item, def, signature),
                     LangItem::IsTest => {
                         let params = [LangTy::Ref(Mutability::Shared, &LangTy::Str)];
                         self.is_plain_fn(def, signature, &params, LangTy::Bool)
@@ -307,10 +312,10 @@ impl Resolver<'_> {
 
     /// Whether `def`, of `signature`, is a safe function of one type that takes a text and two
     /// values of the type, and returns nothing. What it asks of the type is asked of whoever
-    /// calls `assert_eq`, whose declaration is held to that.
-    fn is_assert_eq_at(&self, def: DefId, signature: Signature) -> bool {
+    /// calls `assert_eq` or one like it, whose declaration is held to that.
+    fn is_assert_at(&self, item: LangItem, def: DefId, signature: Signature) -> bool {
         let program = &*self.program;
-        let is = |ty, shape| program.is_lang_ty(LangItem::AssertEqAt, ty, shape);
+        let is = |ty, shape| program.is_lang_ty(item, ty, shape);
         let text = LangTy::Ref(Mutability::Shared, &LangTy::Str);
         program.generics[def].len() == 1
             && signature.safety == Safety::Safe
