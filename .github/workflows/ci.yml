@@ -26,6 +26,12 @@ jobs:
     name: gate (${{ matrix.os }})
     runs-on: ${{ matrix.os }}
     timeout-minutes: 60
+    # The cargo workspace, whose aliases cargo finds from its folder. An action's own steps run at
+    # the root whatever this says.
+    defaults:
+      run:
+        shell: bash
+        working-directory: compiler/rust
     strategy:
       fail-fast: false
       matrix:
@@ -36,11 +42,13 @@ jobs:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           persist-credentials: false
-      - uses: xorza/rust-ci/setup@9e0f2bdcf19159d1b0672db25a5a539ae613087f # v1
-      - uses: xorza/rust-ci/crash-capture@9e0f2bdcf19159d1b0672db25a5a539ae613087f # v1
-      # The gate of AGENTS.md, one step per command. Each runs past an earlier failure, so one run
-      # reports every lane. `--locked` goes before the alias, as an alias's own arguments end with
-      # clippy's.
+      - uses: xorza/rust-ci/setup@d88e5f2d5c5f0cbec1b10ebc439afd740b748677 # master
+        with:
+          folder: compiler/rust
+      - uses: xorza/rust-ci/crash-capture@d88e5f2d5c5f0cbec1b10ebc439afd740b748677 # master
+      # The gate of compiler/rust/AGENTS.md, one step per command. Each runs past an earlier
+      # failure, so one run reports every lane. `--locked` goes before the alias, as an alias's own
+      # arguments end with clippy's.
       - run: cargo fmt --all --check
       - if: ${{ !cancelled() }}
         run: cargo --locked gate-lint
@@ -51,11 +59,11 @@ jobs:
       # The build apart from the run, so each shows its own time.
       - if: ${{ !cancelled() }}
         run: cargo --locked gate-test --no-run
-      - uses: xorza/rust-ci/test@9e0f2bdcf19159d1b0672db25a5a539ae613087f # v1
+      - uses: xorza/rust-ci/test@d88e5f2d5c5f0cbec1b10ebc439afd740b748677 # master
         if: ${{ !cancelled() }}
         timeout-minutes: 30
         with:
-          command: cargo --locked gate-test
+          command: cd compiler/rust && cargo --locked gate-test
       - if: ${{ !cancelled() }}
         run: cargo --locked gate-doctest
       - if: ${{ !cancelled() }}
@@ -66,7 +74,7 @@ jobs:
       - if: ${{ !cancelled() }}
         timeout-minutes: 5
         run: cargo --locked gate-debug
-      - uses: xorza/rust-ci/failure-report@9e0f2bdcf19159d1b0672db25a5a539ae613087f # v1
+      - uses: xorza/rust-ci/failure-report@d88e5f2d5c5f0cbec1b10ebc439afd740b748677 # master
         if: failure()
 
   workflows:
@@ -77,4 +85,4 @@ jobs:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           persist-credentials: false
-      - uses: xorza/rust-ci/workflow-check@9e0f2bdcf19159d1b0672db25a5a539ae613087f # v1
+      - uses: xorza/rust-ci/workflow-check@d88e5f2d5c5f0cbec1b10ebc439afd740b748677 # master

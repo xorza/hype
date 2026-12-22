@@ -135,7 +135,7 @@ fn the_code_of_the_repository_is_formatted() {
     let mode = Mode::from_env();
     let is_styled = |path: &&String| {
         let folders = [
-            "compiler/",
+            "compiler/hype/",
             "examples/",
             "library/",
             "tests/packages/",

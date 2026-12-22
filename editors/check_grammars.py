@@ -641,8 +641,8 @@ class Corpus:
 
     def __init__(self, root: Path):
         self.root = root
-        self.syntax = root / "crates/hype_syntax"
-        self.sema = root / "crates/hype_sema"
+        self.syntax = root / "compiler/rust/crates/hype_syntax"
+        self.sema = root / "compiler/rust/crates/hype_sema"
         self.tests = root / "tests"
         cases = self.tests.glob("*/*.hype")
         self.cases = sorted(p for p in cases if p.with_suffix(".ast").exists())

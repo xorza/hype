@@ -2,11 +2,11 @@
 **/.idea/
 /.vscode
 
-/target/
+/compiler/rust/target/
 # What `hype build` and `hype run` write in a package's folder.
 /examples/*/build/
 /library/*/build/
-/compiler/build/
+/compiler/hype/build/
 
 /.claude/settings.local.json
 /.claude/scheduled_tasks.lock

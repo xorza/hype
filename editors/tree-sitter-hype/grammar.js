@@ -1,4 +1,4 @@
-// The grammar of a `.hype` file, as `crates/hype_syntax` reads one: a rule for each `Node` of
+// The grammar of a `.hype` file, as `compiler/rust/crates/hype_syntax` reads one: a rule for each `Node` of
 // `node.rs`, under its name in snake_case and with its fields, so a tree here and a tree the
 // compiler dumps name the same things. Where the parser calls one function for a type, a pattern
 // and an expression, so does this grammar.

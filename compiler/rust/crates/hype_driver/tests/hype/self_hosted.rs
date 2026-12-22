@@ -20,14 +20,18 @@ use crate::{
     library_beside, package, printed, transcript,
 };
 
+/// Where the compiler in Hype lies in the repository, and in a copy of it.
+const PACKAGE: &str = "compiler/hype";
+
 /// The compiler in Hype, built once a process.
 static COMPILER: LazyLock<PathBuf> = LazyLock::new(|| {
     let above = compiler_beside("self");
-    let built = hype(&above, &["build", "compiler"]);
+    let built = hype(&above, &["build", PACKAGE]);
     assert_eq!(transcript(built), "--- status 0\n");
     let host = format!("{ARCH}-{OS}");
     above
-        .join("compiler/build")
+        .join(PACKAGE)
+        .join("build")
         .join(&host)
         .join(executable_name("compiler", &host))
 });
@@ -168,7 +172,7 @@ fn cases(group: &str, suite: Suite, dump: &'static str) -> Vec<Check> {
 #[ignore = "`cargo gate-self` runs it"]
 fn the_compiler_in_hype_passes_its_tests() {
     let above = compiler_beside("self-tests");
-    let run = hype(&above, &["test", "compiler"]);
+    let run = hype(&above, &["test", PACKAGE]);
     assert_eq!(run.status, Some(0), "{}{}", run.stdout, run.stderr);
 }
 
@@ -287,8 +291,8 @@ fn described(path: &str, text: &str, is_manifest: bool) -> String {
 #[ignore = "`cargo gate-self` runs it"]
 fn a_package_is_checked_as_the_one_in_rust_checks_it() {
     let mut checks = Vec::new();
-    let compiler = COMPILER.ancestors().nth(4).unwrap();
-    for (package, dump) in [("compiler", "mir"), ("library/std", "hir")] {
+    let compiler = COMPILER.ancestors().nth(5).unwrap();
+    for (package, dump) in [(PACKAGE, "mir"), ("library/std", "hir")] {
         checks.push(Check {
             folder: compiler.to_path_buf(),
             package: String::from(package),
@@ -336,8 +340,8 @@ fn an_executable_is_the_bytes_the_one_in_rust_writes() {
     let host = format!("{ARCH}-{OS}");
     let (host, _) = TARGETS.iter().find(|(target, _)| *target == host).unwrap();
     let mut builds = vec![Build {
-        folder: COMPILER.ancestors().nth(4).unwrap().to_path_buf(),
-        package: String::from("compiler"),
+        folder: COMPILER.ancestors().nth(5).unwrap().to_path_buf(),
+        package: String::from(PACKAGE),
         target: host,
     }];
     for suite in [Suite::Run, Suite::Target, Suite::Build] {

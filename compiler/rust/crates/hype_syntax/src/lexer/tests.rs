@@ -361,7 +361,7 @@ fn lines_of_design_md() {
 /// Every fenced example of `DESIGN.md` lexes with nothing wrong and no token left unknown.
 #[test]
 fn design_md_examples_lex_clean() {
-    let design = include_str!("../../../../DESIGN.md");
+    let design = include_str!("../../../../../../DESIGN.md");
     let mut blocks = 0;
     for (nth, block) in design.split("```").enumerate() {
         // The odd pieces are inside a fence.

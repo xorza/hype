@@ -12,7 +12,8 @@ use std::process::{Command, Stdio};
 use std::sync::{LazyLock, Mutex};
 
 use hype_corpus::{
-    DebugInfo, Executable, Fixture, Mode, Outcome, Pdb, Scratch, Suite, side_by_side, tests_folder,
+    DebugInfo, Executable, Fixture, Mode, Outcome, Pdb, Scratch, Suite, repository, side_by_side,
+    tests_folder,
 };
 
 mod self_hosted;
@@ -132,7 +133,7 @@ fn a_package_with_nothing_wrong_prints_nothing() {
     assert_eq!(hype(&packages().join("clean"), &["check"]), silent);
     assert_eq!(hype(&packages().join("clean"), &["check", "."]), silent);
     // The standard library too, which a case of `tests/run` names.
-    let library = Path::new(env!("CARGO_MANIFEST_DIR")).join("../../library");
+    let library = repository().join("library");
     assert_eq!(hype(&library, &["check", "std"]), silent);
 }
 
@@ -333,27 +334,23 @@ fn fixture(group: &str, name: &str, fixture: &Fixture<'_>) -> PathBuf {
 /// by the path `../library/<package>`.
 fn library_beside(group: &str) {
     let library = SCRATCH.folder(&format!("{group}/library"), &[]);
-    copy_tree(
-        &Path::new(env!("CARGO_MANIFEST_DIR")).join("../../library"),
-        &library,
-        0,
-    );
+    copy_tree(&repository().join("library"), &library, 0);
 }
 
-/// Copies the compiler's package, the one in Hype, and the library it names to `group`, and
-/// returns the folder that holds both.
+/// Copies the compiler's package, the one in Hype, and the library it names to `group`, each where
+/// the repository has it, and returns the folder that holds both.
 fn compiler_beside(group: &str) -> PathBuf {
     library_beside(group);
     let package = SCRATCH.folder(
-        &format!("{group}/compiler"),
+        &format!("{group}/compiler/hype"),
         &[(
             "package.hype",
-            include_bytes!("../../../../compiler/package.hype"),
+            include_bytes!("../../../../../hype/package.hype"),
         )],
     );
-    let source = Path::new(env!("CARGO_MANIFEST_DIR")).join("../../compiler/src");
+    let source = repository().join("compiler/hype/src");
     copy_tree(&source, &package.join("src"), 0);
-    PathBuf::from(package.parent().unwrap())
+    PathBuf::from(package.ancestors().nth(2).unwrap())
 }
 
 /// Copies the folder `from` to `to`, as deep as a package nests: `depth` folders down.
@@ -967,7 +964,7 @@ fn a_program_runs_from_inside_its_package() {
 /// writes nothing into the folder: `tests/run` holds an executable to the same.
 #[test]
 fn the_tour_runs() {
-    let examples = Path::new(env!("CARGO_MANIFEST_DIR")).join("../../examples");
+    let examples = repository().join("examples");
     assert_eq!(
         hype(&examples, &["interpret", "tour"]),
         Run {

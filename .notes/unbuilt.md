@@ -59,7 +59,7 @@ A proposal takes its section over and deletes it here. The facts and sources are
 
 ## The optimizing backend
 
-- **It is written in Hype, in `compiler/`, once that compiler builds programs**, as `DESIGN.md` has it.
+- **It is written in Hype, in `compiler/hype/`, once that compiler builds programs**, as `DESIGN.md` has it.
 - **It brings the SSA form, the register allocator and inlining.** What waits for it: a tag hidden in a value
   the payload cannot take, the indirect call of a closure, the copies the lowering makes for `a = f()` and
   `a.x = f()`, a decision tree for `match`, fields moved within a struct not marked `@layout(c)`.

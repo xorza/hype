@@ -5,15 +5,16 @@
 A safe, strictly typed, compiled programming language with effects in every signature, no global
 state and comptime metaprogramming. Its compiler, `hype`, is one executable with its own backend.
 
-[`DESIGN.md`](DESIGN.md) describes the language, [`ARCHITECTURE.md`](ARCHITECTURE.md) the compiler.
+[`DESIGN.md`](DESIGN.md) describes the language, [`compiler/rust/ARCHITECTURE.md`](compiler/rust/ARCHITECTURE.md) the compiler.
 
 ## Build
 
 ```
+cd compiler/rust
 cargo build --bin hype
 ```
 
-`rust-toolchain.toml` pins the Rust compiler; rustup installs it on first use.
+`rust-toolchain.toml` there pins the Rust compiler; rustup installs it on first use.
 
 ## Use
 
@@ -66,5 +67,5 @@ Licensed under either of
 
 at your option.
 
-The widths of characters in `crates/hype_source/src/width/table.rs` are derived from the Unicode
+The widths of characters in `compiler/rust/crates/hype_source/src/width/table.rs` are derived from the Unicode
 Character Database, under the [Unicode License v3](LICENSE-UNICODE).

@@ -3,14 +3,14 @@ use std::path::{Path, PathBuf};
 
 /// The repository's root.
 pub fn repository() -> PathBuf {
-    Path::new(env!("CARGO_MANIFEST_DIR")).join("../..")
+    Path::new(env!("CARGO_MANIFEST_DIR")).join("../../../..")
 }
 
 /// Every Hype file of the repository but the ones of the editors' extensions, which are other
 /// projects' examples: each a path from the root with `/` in it, in the order of the names.
 pub fn hype_files() -> Vec<String> {
     let mut files = Vec::new();
-    for folder in ["compiler", "examples", "library", "tests"] {
+    for folder in ["compiler/hype", "examples", "library", "tests"] {
         hype_files_below(&repository(), folder, 0, &mut files);
     }
     files.sort_unstable();

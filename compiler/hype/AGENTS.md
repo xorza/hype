@@ -1,11 +1,11 @@
 # The compiler in Hype
 
 From the text of a package to every error in it, to its executable and to its text in the one style:
-`hype run compiler -- check <package>` reports what `hype check` does, and `build` and `fmt` write what `hype build`
+`hype run compiler/hype -- check <package>` reports what `hype check` does, and `build` and `fmt` write what `hype build`
 and `hype fmt` do. What a program may write is
-`DESIGN.md`'s, how it is parsed is [`hype_syntax`](../crates/hype_syntax/AGENTS.md)'s, how it is checked
-[`hype_sema`](../crates/hype_sema/AGENTS.md)'s, and how its code is written
-[`hype_codegen`](../crates/hype_codegen/AGENTS.md)'s.
+`DESIGN.md`'s, how it is parsed is [`hype_syntax`](../rust/crates/hype_syntax/AGENTS.md)'s, how it is checked
+[`hype_sema`](../rust/crates/hype_sema/AGENTS.md)'s, and how its code is written
+[`hype_codegen`](../rust/crates/hype_codegen/AGENTS.md)'s.
 
 - **The design is the Rust compiler's**: the same modules, the same flat columns, the same names, so a change
   is carried from one to the other by reading. Refused: a design of its own, where a different result has two
@@ -31,7 +31,7 @@ and `hype fmt` do. What a program may write is
   names what it reaches by what that is, not by its number in the executable. The functions join the object in the
   order they were first named, so the bytes are the reference's. Refused: threads in the check, where each body adds
   types and instances the next one reads. The gain and the cost of each stage are
-  [measured](../.notes/research/2026-12-22-compiler-in-hype-measured.md).
+  [measured](../../.notes/research/2026-12-22-compiler-in-hype-measured.md).
 - **The reference builds it, always**, so no binary is kept in the repository, where Zig keeps one. It may use any
   feature the reference has.
 - **What the language refuses is written another way here**, and what it lacks goes to the user: no rule is

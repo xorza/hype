@@ -1,6 +1,6 @@
 # hype_fmt
 
-Decisions of the formatter. The style itself is [`DESIGN.md`](../../DESIGN.md)'s, under "Formatting".
+Decisions of the formatter. The style itself is [`DESIGN.md`](../../../../DESIGN.md)'s, under "Formatting".
 
 - **A crate over `Ast`, `Tokens` and the text, which gives text back.** Refused: a part of `hype_syntax`,
   which every later stage takes and none would use.
