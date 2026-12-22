@@ -21,7 +21,7 @@ File extension: `.hype`. Library type and function names in the examples are pla
 - Written in Rust: a strict compiler catches errors by itself, and porting to Hype later is almost mechanical.
 - No compatibility with Rust libraries.
 - The standard library is not built into the compiler. It is fetched from a repository like any other package.
-- Each command takes a package folder, the current one by default: `hype check` reports errors, `hype interpret` runs the program in the compiler's interpreter, `hype build` writes an executable, `hype run` builds and runs it, `hype test` runs a package's tests. To come: `hype fmt` writes its files in the one style, which no option changes: four spaces a level, and a list on one line where it fits in 100 columns, else an item a line with a comma after the last, so a program has one formatted text; `hype add` and `hype update` change its dependencies; and `hype lsp` is the language server an editor runs.
+- Each command takes a package folder, the current one by default: `hype check` reports errors, `hype interpret` runs the program in the compiler's interpreter, `hype build` writes an executable, `hype run` builds and runs it, `hype test` runs a package's tests, `hype fmt` writes its files in the [one style](#formatting). To come: `hype add` and `hype update` change its dependencies; and `hype lsp` is the language server an editor runs.
 - The native targets are Linux on aarch64 and on x86-64, as a static executable that links nothing and aarch64 macOS and x86-64 Windows, as an executable that loads the system's library: neither keeps a system call the same from one version to the next. Every target is 64-bit and little-endian.
 - The target to come is Windows on aarch64.
 - An executable names its functions in its symbol table, and every function keeps a frame record, so a debugger names the functions on the stack. To come: the line table a debugger steps by source line with, and `hype build --strip`, which leaves the debug info out; then parameters, locals and their types, in plain DWARF, which a debugger prints with no script of its own.
@@ -252,6 +252,23 @@ let v = Vec[i32].new(alloc)
 let buf: Array[u8, 64] = Array.filled(0)
 struct Grid { cells: Array[Array[u8, 8], 8] }
 ```
+
+### Formatting
+
+A program has one formatted text, which `hype fmt` writes and no option changes: four spaces a level, 100 columns a line, and a list on one line where it fits, else an item a line with a comma after the last.
+
+- The formatter breaks the lines, whatever the author's breaks were. Refused: breaks left to the author, as gofmt's, where two layouts of one program pass; a last comma that keeps a list broken, as Zig's and Black's, a comma that means something.
+- A block stays on one line only where it is a value: one expression, no statement, no comment, as [rustfmt](https://doc.rust-lang.org/nightly/style-guide/expressions.html) has it. The body of a function, of a loop and of an `if` that is a statement always breaks, and an empty one is `{ }`. `unsafe { … }` around one expression is a value wherever it stands. Refused: any block of one statement that fits, by which a body moves when it gains a second.
+- An `if` is a value where something takes what it gives: an operand, an argument, what follows `=`, `=>` or `return`, and the last expression of a block where it has an `else`. All of its blocks break or none does.
+- `match` arms, and the members of an `impl`, a `trait` or an `effect`, take a line each. The fields of a struct and the variants of an enum are a list.
+- An array of numbers or characters alone fills its lines, as rustfmt's [short items](https://github.com/rust-lang/rustfmt/blob/master/Configurations.md#short_array_element_width_threshold) do. Refused: an item a line, which makes a table of 128 numbers three screens long.
+- An attribute stands on a line above an item, and before a field, a variant or a parameter on its line.
+- Neighbouring `use` lines are sorted; a blank line or a comment starts a new run. Refused: one sorted block for a file, which takes the author's groups.
+- One blank line between items, statements, fields or arms stays, more become one, and those at a block's ends go, as [Prettier](https://prettier.io/docs/rationale) has it: where a thought ends is in no token.
+- The outermost list that does not fit breaks first, then the next inside it. A value starts a line of its own after `=`, `=>`, `:` or `else` only where not even its start fits. Refused: a search for the best breaks, whose result no one can tell by hand.
+- A last argument that ends in a block keeps the call on its line: `each(|p| {`.
+- A chain of two calls or more breaks before every `.` after its first name, or after `Type.function(…)`, and a chain of operators after every operator of its level. In the head of an `if` or a loop its lines stand two levels in, apart from the body.
+- A comment is never rewrapped, and one inside a list breaks it. What does not fit after every break, as a long text, stays past the 100 columns.
 
 ### Bindings
 

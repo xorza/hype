@@ -6,7 +6,7 @@ use crate::width::table::RANGES;
 
 /// The cells a character takes in a row of a terminal.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
-pub(crate) enum Width {
+pub enum Width {
     /// A character drawn over the one before it or not at all: a combining mark, a joiner.
     Zero,
     One,
@@ -27,7 +27,7 @@ impl Width {
     /// sequences as the terminals that join them do and are wrong on the others.
     ///
     /// A control character has no width, as a terminal acts on it: it is not asked about.
-    pub(crate) fn of(c: char) -> Self {
+    pub fn of(c: char) -> Self {
         debug_assert!(!c.is_control());
         let found = RANGES.binary_search_by(|&(first, last, _)| {
             if last < c {
@@ -44,7 +44,7 @@ impl Width {
         }
     }
 
-    pub(crate) const fn cells(self) -> usize {
+    pub const fn cells(self) -> usize {
         match self {
             Self::Zero => 0,
             Self::One => 1,

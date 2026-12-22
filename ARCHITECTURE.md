@@ -58,6 +58,7 @@ hype interpret   … with no error: Machine runs `main`; at each external call i
 hype build       … with no error: hype_codegen::compile, Object::link, one write
 hype run         … then runs the executable
 hype test        … of the tests in place of `main`, then runs it once a test
+hype fmt         reads the package's own files, parses each alone, and writes those hype_fmt changes
 ```
 
 After `check`, nothing changes the program: the interpreter and the backend read it through a

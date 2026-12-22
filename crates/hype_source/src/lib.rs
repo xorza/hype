@@ -17,3 +17,4 @@ pub use crate::diagnostic::{Diagnostic, Note, Place, Severity};
 pub use crate::error::SourceError;
 pub use crate::source_file::{FileId, LineCol, Position, SourceFile};
 pub use crate::span::{Location, Span};
+pub use crate::width::Width;

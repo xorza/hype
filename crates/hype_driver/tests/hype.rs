@@ -5,13 +5,17 @@ use std::env::consts::{ARCH, OS};
 use std::ffi::OsStr;
 use std::fmt::Write as _;
 use std::fs;
+use std::io::Write as _;
 use std::path::{MAIN_SEPARATOR_STR, Path, PathBuf};
-use std::process::Command;
+use std::process::{Command, Stdio};
 use std::slice;
 use std::sync::{LazyLock, Mutex};
 
 use hype_collections::Table;
-use hype_corpus::{Fixture, Mode, Mutator, Outcome, Scratch, Suite, side_by_side, tests_folder};
+use hype_corpus::{
+    Fixture, Mode, Mutator, Outcome, Scratch, Suite, hype_files, repository, side_by_side,
+    tests_folder,
+};
 use hype_source::SourceFile;
 use hype_syntax::Ast;
 
@@ -56,6 +60,7 @@ Commands:
   build        Compile a package's program to an executable
   run          Build a package's program for this machine and run it
   test         Run a package's tests on this machine
+  fmt          Write a package's files in the one style, and name those that change
   help         Print this text
 
 Options of check, interpret and build:
@@ -71,6 +76,10 @@ Options of test:
                           the text
   --jobs <count>          How many run at once: as many as this machine has processors where
                           no count is given
+
+Options of fmt:
+  --check                 Write nothing, and fail where a file would change
+  --stdin                 Format what is read from the input to the output, and no package
 
 What follows `--` goes to the program that interpret or run starts.
 
@@ -1192,24 +1201,8 @@ fn described(path: &str, text: &str, is_manifest: bool) -> String {
     if !errors.is_empty() {
         out.push('\n');
     }
-    ast.dump(text, &mut out);
+    ast.dump(text, ast.root(), &mut out);
     out
-}
-
-/// Appends each `.hype` file below `folder` of `root`, a path with `/` from there, as deep as
-/// packages nest.
-fn hype_files(root: &Path, folder: &str, depth: u32, files: &mut Vec<String>) {
-    const DEPTH_MAX: u32 = 8;
-    assert!(depth <= DEPTH_MAX, "{folder} nests too deep");
-    for entry in fs::read_dir(root.join(folder)).unwrap() {
-        let entry = entry.unwrap();
-        let path = format!("{folder}/{}", entry.file_name().to_str().unwrap());
-        if entry.file_type().unwrap().is_dir() {
-            hype_files(root, &path, depth + 1, files);
-        } else if Path::new(&path).extension().is_some_and(|it| it == "hype") {
-            files.push(path);
-        }
-    }
 }
 
 /// The parser in Hype against the one in Rust, whose own suites hold it to `tests/syntax` and
@@ -1232,14 +1225,8 @@ fn the_parser_in_hype_gives_what_the_one_in_rust_does() {
         .join(&host)
         .join(executable_name("compiler", &host));
 
-    let root = Path::new(env!("CARGO_MANIFEST_DIR")).join("../..");
-    let mut files = Vec::new();
-    for folder in ["compiler/src", "examples", "library", "tests"] {
-        hype_files(&root, folder, 0, &mut files);
-    }
-    files.push(String::from("compiler/package.hype"));
-    files.sort_unstable();
-    let (manifests, sources): (Vec<_>, Vec<_>) = files
+    let root = repository();
+    let (manifests, sources): (Vec<_>, Vec<_>) = hype_files()
         .into_iter()
         .partition(|path| path.ends_with("/package.hype") || path.starts_with("tests/manifest/"));
 
@@ -1310,4 +1297,101 @@ fn the_parser_in_hype_gives_what_the_one_in_rust_does() {
     });
     let wrong = wrong.concat();
     assert!(wrong.is_empty(), "{wrong}");
+}
+
+#[test]
+fn fmt_writes_the_files_of_a_package_that_change() {
+    const UGLY: &[u8] = b"fn  one(){}";
+    const FORMATTED: &[u8] = b"fn one() { }\n";
+    const WRONG: &[u8] = b"fn  one( { }";
+    let folder = SCRATCH.folder(
+        "fmt",
+        &[
+            (
+                "app/package.hype",
+                b"name=\"mona.app\"\ndependencies = (json: (path: \"../json\"))\n",
+            ),
+            ("app/src/main.hype", UGLY),
+            ("app/src/same.hype", FORMATTED),
+            ("app/src/deep/one.hype", UGLY),
+            ("json/package.hype", b"name=\"mona.json\"\n"),
+            ("json/src/main.hype", UGLY),
+            ("wrong/package.hype", b"name = \"mona.wrong\"\n"),
+            ("wrong/src/a.hype", WRONG),
+            ("wrong/src/b.hype", UGLY),
+        ],
+    );
+    let read = |path: &str| fs::read(folder.join(path)).unwrap();
+    let app = folder.join("app");
+    let names = format!(
+        "package.hype\n{}\n{}\n",
+        Path::new("src").join("main.hype").display(),
+        Path::new("src").join("deep").join("one.hype").display()
+    );
+
+    let checked = hype(&app, &["fmt", "--check"]);
+    assert_eq!(
+        checked,
+        Run {
+            status: Some(1),
+            stdout: names.clone(),
+            stderr: String::from("3 files are not formatted\n"),
+        }
+    );
+    assert_eq!(read("app/src/main.hype"), UGLY);
+
+    // A file that does not change is not written: it could not be here.
+    let same = app.join("src/same.hype");
+    let mut permissions = fs::metadata(&same).unwrap().permissions();
+    permissions.set_readonly(true);
+    fs::set_permissions(&same, permissions.clone()).unwrap();
+    assert_eq!(hype(&app, &["fmt"]), printed(&names));
+    #[expect(
+        clippy::permissions_set_readonly_false,
+        reason = "the file is this test's own, and Windows deletes none that is read-only"
+    )]
+    permissions.set_readonly(false);
+    fs::set_permissions(&same, permissions).unwrap();
+    assert_eq!(
+        read("app/package.hype"),
+        b"name = \"mona.app\"\ndependencies = (json: (path: \"../json\"))\n"
+    );
+    assert_eq!(read("app/src/main.hype"), FORMATTED);
+    assert_eq!(read("app/src/deep/one.hype"), FORMATTED);
+    // What it depends on is left alone.
+    assert_eq!(read("json/src/main.hype"), UGLY);
+    assert_eq!(hype(&app, &["fmt", "--check"]), printed(""));
+
+    // A file with an error stays, and the one beside it does not.
+    let run = hype(&folder, &["fmt", "wrong"]);
+    assert_eq!(run.status, Some(1));
+    let b = Path::new("wrong").join("src").join("b.hype");
+    assert_eq!(run.stdout, format!("{}\n", b.display()));
+    assert_eq!(
+        run.stderr,
+        "wrong/src/a.hype:1:10: error: expected a name, found `{`\nfn  one( { }\n         ^\n"
+    );
+    assert_eq!(read("wrong/src/a.hype"), WRONG);
+    assert_eq!(read("wrong/src/b.hype"), FORMATTED);
+}
+
+#[test]
+fn fmt_formats_its_input() {
+    let mut child = Command::new(env!("CARGO_BIN_EXE_hype"))
+        .args(["fmt", "--stdin"])
+        .stdin(Stdio::piped())
+        .stdout(Stdio::piped())
+        .stderr(Stdio::piped())
+        .spawn()
+        .unwrap();
+    child
+        .stdin
+        .take()
+        .unwrap()
+        .write_all(b"use b\nuse a")
+        .unwrap();
+    let output = child.wait_with_output().unwrap();
+    assert!(output.status.success());
+    assert_eq!(output.stdout, b"use a\nuse b\n");
+    assert_eq!(output.stderr, b"");
 }

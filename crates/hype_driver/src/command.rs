@@ -1,4 +1,5 @@
 use std::ffi::OsString;
+use std::mem;
 use std::num::NonZero;
 use std::path::PathBuf;
 
@@ -46,7 +47,20 @@ pub(crate) enum Command {
         /// How many run at once: as many as the machine has processors where none is given.
         jobs: Option<NonZero<usize>>,
     },
+    /// Write a package's files in the one style.
+    Fmt(FmtOf),
     Help,
+}
+
+/// What `hype fmt` formats, and where the result goes.
+#[derive(Debug, PartialEq, Eq)]
+pub(crate) enum FmtOf {
+    /// The files of a package, each written where it changes.
+    Write { package: PathBuf },
+    /// The files of a package, those that would change named and none written.
+    Check { package: PathBuf },
+    /// The text of the input, to the output.
+    Stdin,
 }
 
 /// What the arguments after a command's name hold.
@@ -57,6 +71,8 @@ struct Arguments {
     output: Option<PathBuf>,
     only: Option<String>,
     jobs: Option<NonZero<usize>>,
+    is_check: bool,
+    is_stdin: bool,
     /// What follows `--`.
     args: Vec<OsString>,
 }
@@ -71,6 +87,7 @@ Commands:
   build        Compile a package's program to an executable
   run          Build a package's program for this machine and run it
   test         Run a package's tests on this machine
+  fmt          Write a package's files in the one style, and name those that change
   help         Print this text
 
 Options of check, interpret and build:
@@ -87,6 +104,10 @@ Options of test:
   --jobs <count>          How many run at once: as many as this machine has processors where
                           no count is given
 
+Options of fmt:
+  --check                 Write nothing, and fail where a file would change
+  --stdin                 Format what is read from the input to the output, and no package
+
 What follows `--` goes to the program that interpret or run starts.
 
 A package is a folder with a `package.hype` and a `src`: the current folder where none is named.
@@ -101,6 +122,7 @@ A package is a folder with a `package.hype` and a `src`: the current folder wher
             .any(|command| name == *command);
         let takes_output = name == "build";
         let is_test = name == "test";
+        let is_fmt = name == "fmt";
         let takes_args = name == "interpret" || name == "run";
         let is_command = [
             "check",
@@ -108,6 +130,7 @@ A package is a folder with a `package.hype` and a `src`: the current folder wher
             "build",
             "run",
             "test",
+            "fmt",
             "help",
             "--help",
             "-h",
@@ -130,6 +153,17 @@ A package is a folder with a `package.hype` and a `src`: the current folder wher
                     return Err(UsageError::UnexpectedArgument(argument));
                 }
                 arguments.package = Some(PathBuf::from(argument));
+                continue;
+            }
+            let flag = match argument.to_str() {
+                Some("--check") if is_fmt => Some(("--check", &mut arguments.is_check)),
+                Some("--stdin") if is_fmt => Some(("--stdin", &mut arguments.is_stdin)),
+                _ => None,
+            };
+            if let Some((option, is_given)) = flag {
+                if mem::replace(is_given, true) {
+                    return Err(UsageError::RepeatedOption { option });
+                }
                 continue;
             }
             let option = match argument.to_str() {
@@ -169,8 +203,18 @@ A package is a folder with a `package.hype` and a `src`: the current folder wher
             output,
             only,
             jobs,
+            is_check,
+            is_stdin,
             args,
         } = arguments;
+        if is_stdin {
+            // It has no file to name or to leave as it is.
+            let more = package.map(PathBuf::into_os_string);
+            let more = more.or_else(|| is_check.then(|| OsString::from("--check")));
+            return more.map_or(Ok(Self::Fmt(FmtOf::Stdin)), |more| {
+                Err(UsageError::UnexpectedArgument(more))
+            });
+        }
         let package = package.unwrap_or_else(|| PathBuf::from("."));
         Ok(match name.to_str() {
             Some("check") => Self::Check { package, target },
@@ -190,6 +234,11 @@ A package is a folder with a `package.hype` and a `src`: the current folder wher
                 only,
                 jobs,
             },
+            Some("fmt") => Self::Fmt(if is_check {
+                FmtOf::Check { package }
+            } else {
+                FmtOf::Write { package }
+            }),
             _ => Self::Help,
         })
     }
@@ -293,6 +342,34 @@ mod tests {
         for help in ["help", "--help", "-h"] {
             assert_eq!(parse(&[help]), Ok(Command::Help));
         }
+    }
+
+    #[test]
+    fn a_format_is_of_a_package_or_of_the_input() {
+        let write = |package: &str| {
+            let package = PathBuf::from(package);
+            Ok(Command::Fmt(FmtOf::Write { package }))
+        };
+        let check = |package: &str| {
+            let package = PathBuf::from(package);
+            Ok(Command::Fmt(FmtOf::Check { package }))
+        };
+        assert_eq!(parse(&["fmt"]), write("."));
+        assert_eq!(parse(&["fmt", "pong"]), write("pong"));
+        assert_eq!(parse(&["fmt", "--check"]), check("."));
+        assert_eq!(parse(&["fmt", "--check", "pong"]), check("pong"));
+        assert_eq!(parse(&["fmt", "--stdin"]), Ok(Command::Fmt(FmtOf::Stdin)));
+        let too_many = |argument: &str| Err(UsageError::UnexpectedArgument(argument.into()));
+        assert_eq!(parse(&["fmt", "--stdin", "pong"]), too_many("pong"));
+        assert_eq!(parse(&["fmt", "--stdin", "--check"]), too_many("--check"));
+        assert_eq!(
+            parse(&["fmt", "--check", "--check"]),
+            Err(UsageError::RepeatedOption { option: "--check" })
+        );
+        assert_eq!(
+            parse(&["check", "--stdin"]),
+            Err(UsageError::UnknownOption(OsString::from("--stdin")))
+        );
     }
 
     #[test]

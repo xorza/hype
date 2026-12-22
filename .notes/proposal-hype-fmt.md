@@ -67,20 +67,18 @@ src/world/map.hype
 
 Each batch ends green, its lines of `DESIGN.md` and of the `AGENTS.md` files with it.
 
-- [ ] **1. The printer**: text, breaks, groups and levels to lines of 100 columns. Tests: a group of exactly 100
-  columns and one of 101; one group in another; wide characters.
-- [ ] **2. Items and types**: every node outside a body, with comments, documentation, blank lines and `use`
-  runs. A suite `tests/fmt/`, a `.hype` beside the `.fmt` it becomes.
-- [ ] **3. Statements and expressions**: blocks, `match`, closures, chains, operators, `comptime` in lists.
-- [ ] **4. The sweep**: every `.hype` file of the repository that parses keeps its tokens and its comments, and a
-  second format changes nothing. The same over the corpus's mutations that still parse.
-- [ ] **5. The command**, `--check` and `--stdin`. Tests in `hype_driver`: a changed file, an unchanged one that
-  is not written, a syntax error beside a good file, a dependency left alone.
 - [ ] **6. The repository's own code**: `library`, `tests/run` and `tests/packages` are formatted, and the gate
   checks them. The other suites keep their layout, which is what they test. The places in `.out` files move
   with the lines, and are blessed and read.
 
 Done when CI checks `library` on every lane.
+
+## Changed
+
+- **An array of numbers or characters alone fills its lines.** The plan had an item a line for every list;
+  `library`'s table of 128 zeros took as many. As rustfmt packs items of 10 columns or fewer.
+- **`hype_fmt` takes `hype_source` beside `hype_syntax`**, whose `Width` counts the cells of a character.
+- **The result is held to the same tree, not the same tokens**: a line end is a token too, and may differ.
 
 ## Risks
 

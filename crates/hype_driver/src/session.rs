@@ -8,11 +8,12 @@ use std::path::{Path, PathBuf};
 use std::process::ExitCode;
 
 use hype_codegen::CodegenError;
-use hype_sema::{ExternCall, InstanceId, Machine, Module, Outcome, PackageId, Program, Tests};
-use hype_source::{Severity, SourceFile};
+use hype_sema::{ExternCall, InstanceId, Machine, Outcome, PackageId, Program, Tests};
+use hype_source::Severity;
 use hype_target::{Os, Target};
 
 use crate::error::{BuildError, InterpretError, LoadError};
+use crate::package_files::{self, io_at};
 use crate::system::System;
 use crate::system::windows::Windows;
 
@@ -23,9 +24,6 @@ pub(crate) struct Session {
 }
 
 impl Session {
-    /// How deep folders nest under `src`: more than a package has, and what ends the walk
-    /// where a link leads to a folder above itself.
-    const FOLDER_DEPTH_MAX: usize = 32;
     /// The status of a program that panicked, as `DESIGN.md` states it.
     const EXIT_PANIC: u8 = 101;
 
@@ -40,7 +38,7 @@ impl Session {
     /// manifest names them: each folder once, however many paths lead to it, so a build holds
     /// one copy of each. A package that depends on itself, through others or not, is an error.
     pub(crate) fn load(&mut self, root: &Path) -> Result<PackageId, LoadError> {
-        let canonical = Self::io(root, fs::canonicalize(root))?;
+        let canonical = io_at(root, fs::canonicalize(root))?;
         // A path that starts at the current folder is shown without the `./`.
         let root = root.strip_prefix(".").unwrap_or(root);
         let id = self.load_package(root, &canonical)?;
@@ -61,7 +59,7 @@ impl Session {
             *next += 1;
             let (from, name) = (*from, dependency.name);
             let folder = folder.join(&dependency.path);
-            let canonical = Self::io(&folder, fs::canonicalize(&folder))?;
+            let canonical = io_at(&folder, fs::canonicalize(&folder))?;
             let to = if let Some(&to) = loaded.get(&canonical) {
                 if let Some(first) = stack.iter().position(|&(id, ..)| id == to) {
                     let mut folders: Vec<PathBuf> = stack[first..]
@@ -83,9 +81,7 @@ impl Session {
         Ok(id)
     }
 
-    /// Reads one package, at `package`, which is the folder `canonical`: its `package.hype`,
-    /// and every source file under its `src`, each folder's entries in the order of their
-    /// names, so a run is the same on every system.
+    /// Reads one package, at `package`, which is the folder `canonical`.
     fn load_package(&mut self, package: &Path, canonical: &Path) -> Result<PackageId, LoadError> {
         let folder = canonical.file_name().and_then(|name| name.to_str());
         let Some(folder) = folder else {
@@ -93,72 +89,15 @@ impl Session {
                 path: PathBuf::from(canonical),
             });
         };
-        let manifest = Self::read(package.join("package.hype"))?;
+        // The manifest first: a folder that is no package has none.
+        let manifest = package_files::read(package_files::manifest(package))?;
         let id = self.program.add_package(manifest, folder);
-
-        let src = package.join(Module::FOLDER);
-        // The folders still to read, each with the module path it stands for.
-        let mut folders = vec![(src, Vec::<String>::new())];
-        while let Some((folder, mut path)) = folders.pop() {
-            let mut entries = Vec::new();
-            for entry in Self::io(&folder, fs::read_dir(&folder))? {
-                entries.push(Self::io(&folder, entry)?.path());
-            }
-            // A folder's files are read before its folders, each kind in the order of the
-            // names.
-            entries.sort();
-            let mut subfolders = Vec::new();
-            for entry in entries {
-                // A link is what it leads to.
-                let is_folder = Self::io(&entry, fs::metadata(&entry))?.is_dir();
-                let is_source = entry.extension().is_some_and(|it| it == Module::EXTENSION);
-                if !is_folder && !is_source {
-                    continue;
-                }
-                let name = if is_folder {
-                    entry.file_name()
-                } else {
-                    entry.file_stem()
-                };
-                let Some(name) = name.and_then(|name| name.to_str()) else {
-                    return Err(LoadError::NameNotUtf8 { path: entry });
-                };
-                path.push(String::from(name));
-                if is_folder {
-                    if path.len() > Self::FOLDER_DEPTH_MAX {
-                        return Err(LoadError::TooDeep { path: entry });
-                    }
-                    subfolders.push((entry, path.clone()));
-                } else {
-                    let file = Self::read(entry)?;
-                    let names: Vec<&str> = path.iter().map(String::as_str).collect();
-                    self.program.add_module(id, &names, file);
-                }
-                path.pop();
-            }
-            // Reversed, so they come off the stack in the order of their names.
-            folders.extend(subfolders.into_iter().rev());
+        for module in package_files::modules(package)? {
+            let file = package_files::read(module.path)?;
+            let names: Vec<&str> = module.names.iter().map(String::as_str).collect();
+            self.program.add_module(id, &names, file);
         }
         Ok(id)
-    }
-
-    fn read(path: PathBuf) -> Result<SourceFile, LoadError> {
-        let bytes = Self::io(&path, fs::read(&path))?;
-        let Ok(text) = String::from_utf8(bytes) else {
-            return Err(LoadError::NotUtf8 { path });
-        };
-        let Some(name) = path.to_str() else {
-            return Err(LoadError::NameNotUtf8 { path });
-        };
-        SourceFile::new(String::from(name), text)
-            .map_err(|source| LoadError::Source { path, source })
-    }
-
-    fn io<T>(path: &Path, result: io::Result<T>) -> Result<T, LoadError> {
-        result.map_err(|source| LoadError::Io {
-            path: PathBuf::from(path),
-            source,
-        })
     }
 
     /// Checks what was loaded.

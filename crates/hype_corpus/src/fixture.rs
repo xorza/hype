@@ -5,6 +5,8 @@
 pub struct Fixture<'t> {
     case: &'t str,
     files: Vec<(&'t str, &'t str)>,
+    /// Whether a mark starts the first file, too.
+    is_marked: bool,
 }
 
 /// One package of a case.
@@ -45,15 +47,37 @@ impl<'t> Fixture<'t> {
             at += line.len();
         }
         files.push((name, &text[start..]));
-        if files[0].1.trim().is_empty() && files.len() > 1 {
+        let is_marked = files[0].1.trim().is_empty() && files.len() > 1;
+        if is_marked {
             files.remove(0);
         }
-        Self { case, files }
+        Self {
+            case,
+            files,
+            is_marked,
+        }
     }
 
     /// Each file's name and text, in the order written.
     pub fn files(&self) -> &[(&'t str, &'t str)] {
         &self.files
+    }
+
+    /// The case's text with each file, by its name and its text, as `rewrite` gives it.
+    pub fn rewritten(&self, rewrite: impl Fn(&str, &str) -> String) -> String {
+        let mut case = String::new();
+        for (nth, &(name, text)) in self.files.iter().enumerate() {
+            if nth > 0 || self.is_marked {
+                case.extend([Self::MARK, name, "\n"]);
+            }
+            case.push_str(&rewrite(name, text));
+        }
+        case
+    }
+
+    /// Whether the file `name` is a manifest.
+    pub fn is_manifest(name: &str) -> bool {
+        name.rsplit('/').next() == Some(Self::MANIFEST)
     }
 
     /// The case with `text` as its `nth` file.

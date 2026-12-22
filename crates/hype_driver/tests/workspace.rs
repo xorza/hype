@@ -15,7 +15,7 @@ struct Uses {
 }
 
 /// Every crate, each after the ones it uses.
-const USES: [Uses; 9] = [
+const USES: [Uses; 10] = [
     Uses {
         name: "hype_collections",
         crates: &[],
@@ -39,6 +39,11 @@ const USES: [Uses; 9] = [
     Uses {
         name: "hype_syntax",
         crates: &["hype_collections", "hype_source"],
+        tests: &["hype_corpus"],
+    },
+    Uses {
+        name: "hype_fmt",
+        crates: &["hype_collections", "hype_source", "hype_syntax"],
         tests: &["hype_corpus"],
     },
     Uses {
@@ -72,13 +77,15 @@ const USES: [Uses; 9] = [
         name: "hype_driver",
         crates: &[
             "hype_codegen",
+            "hype_collections",
+            "hype_fmt",
             "hype_link",
             "hype_sema",
             "hype_source",
             "hype_syntax",
             "hype_target",
         ],
-        tests: &["hype_collections", "hype_corpus"],
+        tests: &["hype_corpus"],
     },
 ];
 

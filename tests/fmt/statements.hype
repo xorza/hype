@@ -1,0 +1,66 @@
+fn blocks() {
+
+
+    let a = 1   // the first
+
+
+    mut b : i32 = 2
+
+
+    // alone
+
+    let c = 3
+
+
+
+}
+fn values() {
+    if a { b() }
+    if a { b() } else { c() }
+    let d = if a { 1 } else { 2 }
+    let e = if a {
+        1
+    } else if b { 2 } else { 3 }
+    let long = if a_condition_that_is_long(a) { a_value_of_it(1) } else if another { 2 } else { third(3) }
+}
+fn more() -> i32 {
+    let x = first else { return None }
+    let y = first else {
+        say("none")
+        return None
+    }
+    let z = read() catch error { fail Wrapped(cause: error) }
+    let w = { let q = 1
+        q }
+    unsafe { p.write(x) }
+    unsafe { p.write(x)
+        p.read() }
+    { a() }
+    while a < b { a += 1 }
+    loop { break }
+    for (i, _) in 0 .. 10 { continue }
+    for x in &things {}
+    with Fs = MemFs.new() { run() }
+    let r = with Fs = memory { run() }
+    defer file.close()
+    comptime if T.is_number { f() } else { g() }
+    comptime for f in T.fields { show(f) }
+    comptime N = 4_usize
+    if let Some(x) = first && second { a() }
+    if let Some(x) = first { a() }
+    if a_long_condition_of_the_first(a, b) && a_long_condition_of_the_second(c, d) || the_third_one(e) { f() }
+    while a_long_condition_of_the_first(a, b) == a_long_value_to_compare_with_it(c, d, e, f, g, h, i) { f() }
+    match shape { Shape.Dot => 0, Shape.Box(w, h: 1 .. 2)|Shape.Line=>{ w*h }, // the box
+        // before the last
+
+        _ => { let a = 1
+            a } }
+    match a {}
+    match kind { TokenKind.FirstOfThem | TokenKind.SecondOfThem | TokenKind.ThirdOfThem | TokenKind.Last => true,
+        comptime for v in Self.variants { v(_) => v.name },
+        _ => a_function_with_a_long_name(with_an_argument, and_another_argument, and_a_third_of_them_x)
+    }
+    if a { 1 } else { 2 }
+}
+fn last() -> i32 { if a { return 1 }
+    if a { b } }

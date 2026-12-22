@@ -1,6 +1,7 @@
-use std::path::{Path, PathBuf};
+use std::path::PathBuf;
 
 use crate::corpus::Corpus;
+use crate::repository::repository;
 
 /// A folder of the repository's `tests` that holds cases, each named after the folder. They
 /// stand apart from every crate, as each compiler of the language is held to them.
@@ -8,6 +9,7 @@ use crate::corpus::Corpus;
 pub enum Suite {
     Syntax,
     Manifest,
+    Fmt,
     Check,
     Mir,
     Run,
@@ -17,9 +19,10 @@ pub enum Suite {
 }
 
 impl Suite {
-    pub const ALL: [Self; 8] = [
+    pub const ALL: [Self; 9] = [
         Self::Syntax,
         Self::Manifest,
+        Self::Fmt,
         Self::Check,
         Self::Mir,
         Self::Run,
@@ -32,6 +35,7 @@ impl Suite {
         match self {
             Self::Syntax => "syntax",
             Self::Manifest => "manifest",
+            Self::Fmt => "fmt",
             Self::Check => "check",
             Self::Mir => "mir",
             Self::Run => "run",
@@ -47,6 +51,7 @@ impl Suite {
             case_extension: "hype",
             expectation_extensions: match self {
                 Self::Syntax | Self::Manifest => &["ast", "err"],
+                Self::Fmt => &["fmt"],
                 Self::Check => &["hir", "err"],
                 Self::Mir => &["mir"],
                 Self::Run | Self::Target | Self::Build | Self::Interpret => &["out"],
@@ -58,5 +63,5 @@ impl Suite {
 /// The repository's `tests`: the folder of each [`Suite`], and `packages`, whole packages as
 /// they lie on a disk.
 pub fn tests_folder() -> PathBuf {
-    Path::new(env!("CARGO_MANIFEST_DIR")).join("../../tests")
+    repository().join("tests")
 }

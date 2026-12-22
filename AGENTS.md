@@ -17,6 +17,7 @@ one direction, each after the crates it uses:
 - **`hype_collections`** — typed ids, and the flat tables, maps and interners they index.
 - **`hype_source`** — source files, positions in them, and the `Diagnostic` a reader sees.
 - **`hype_syntax`** — source text to tokens and to a tree: the lexer and the parser.
+- **`hype_fmt`** — a tree back to source text in the one style, for `hype fmt`.
 - **`hype_sema`** — the program being compiled: its packages, modules and trees, what each
   name in them stands for, each function's body with its types and as the blocks it runs in,
   what is wrong with them, and the interpreter that runs a program with nothing wrong.
@@ -131,7 +132,7 @@ it fast.
   sections in the [Cargo reference](https://doc.rust-lang.org/cargo/reference/manifest.html)'s
   order.
 - **Decisions live here and in doc comments**, each with its reason and source; `hype_syntax`,
-  `hype_sema`, `hype_codegen` and `library/` have an `AGENTS.md` of their own, and another crate gets
+  `hype_fmt`, `hype_sema`, `hype_codegen` and `library/` have an `AGENTS.md` of their own, and another crate gets
   one as it gathers its own. Language decisions live in `DESIGN.md`, a refused option beside its rule.
 - **`.notes/` holds what is not a lasting decision**: `ISSUES.md` the open issues, `research/` the
   dated facts and measurements a decision cites, `unbuilt.md` the reasons for what is decided and has

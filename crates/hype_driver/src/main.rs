@@ -15,14 +15,17 @@ use std::thread;
 use hype_sema::{InstanceId, Module, PackageId};
 use hype_target::{Os, Target};
 
-use crate::command::Command;
-use crate::error::{BuildError, NoTarget, RunError};
+use crate::command::{Command, FmtOf};
+use crate::error::{BuildError, LoadError, NoTarget, RunError};
+use crate::fmt_run::FmtMode;
 use crate::session::Session;
 use crate::test_run::TestRun;
 
 mod command;
 mod error;
+mod fmt_run;
 mod host;
+mod package_files;
 mod session;
 mod system;
 mod test_report;
@@ -73,6 +76,21 @@ fn run(command: Command) -> Result<ExitCode, ExitCode> {
         Command::Help => {
             print(io::stdout(), Command::USAGE);
             Ok(ExitCode::SUCCESS)
+        }
+        Command::Fmt(of) => {
+            let well = match of {
+                FmtOf::Write { package } => fmt_run::format_package(&package, FmtMode::Write),
+                FmtOf::Check { package } => fmt_run::format_package(&package, FmtMode::Check),
+                FmtOf::Stdin => {
+                    fmt_run::format_stream(&mut io::stdin(), &mut io::stdout(), &mut io::stderr())
+                }
+            };
+            let is_well = well.map_err(|error| not_read(&error))?;
+            Ok(if is_well {
+                ExitCode::SUCCESS
+            } else {
+                ExitCode::FAILURE
+            })
         }
         Command::Check { package, target } => {
             checked(&package, target_of(target)?)?;
@@ -133,13 +151,7 @@ fn target_of(named: Option<Target>) -> Result<Target, ExitCode> {
 /// anything wrong, the status is a failure.
 fn checked(package: &Path, target: Target) -> Result<(Session, PackageId), ExitCode> {
     let mut session = Session::new(target);
-    let id = match session.load(package) {
-        Ok(id) => id,
-        Err(error) => {
-            print(io::stderr(), &format!("{error}\n"));
-            return Err(ExitCode::FAILURE);
-        }
-    };
+    let id = session.load(package).map_err(|error| not_read(&error))?;
     session.check();
     let mut report = String::new();
     let errors = session.report(&mut report);
@@ -148,6 +160,12 @@ fn checked(package: &Path, target: Target) -> Result<(Session, PackageId), ExitC
         return Err(ExitCode::FAILURE);
     }
     Ok((session, id))
+}
+
+/// Prints why a file could not be read or written.
+fn not_read(error: &LoadError) -> ExitCode {
+    print(io::stderr(), &format!("{error}\n"));
+    ExitCode::FAILURE
 }
 
 /// Reads and checks a package whose program is to run, and finds where it starts. With

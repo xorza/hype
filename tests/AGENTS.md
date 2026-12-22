@@ -7,6 +7,7 @@ promised.
 
 - **`syntax/`** and **`manifest/`** — a source file or a manifest alone: its tree, `.ast`, or, where
   it does not parse, its errors as they print and the tree recovered, `.err`.
+- **`fmt/`** — source files and manifests, and what `hype fmt` makes of them, `.fmt`.
 - **`check/`** — a package checked: each body with its types, `.hir`, or its errors, `.err`; a
   package with warnings alone has both, the warnings in `.err`.
 - **`mir/`** — the blocks each body of a package runs in, `.mir`.
@@ -18,7 +19,7 @@ promised.
   `aarch64-linux`, whose system calls' numbers a case holds.
 - **`packages/`** — whole packages as they lie on a disk, which a test names one by one.
 
-A case of the suites from `check/` on is a package. A line `//- world.map` starts the module of that
+A case of the suites from `check/` on is a package, and one of `fmt/` is split as one. A line `//- world.map` starts the module of that
 path, `//- package` the manifest, and what stands before the first is `main`, as rust-analyzer's
 fixtures are split at
 [`//- /path`](https://github.com/rust-lang/rust-analyzer/blob/master/crates/test-fixture/src/lib.rs).

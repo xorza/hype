@@ -29,11 +29,22 @@ dependencies = [
  "hype_codegen",
  "hype_collections",
  "hype_corpus",
+ "hype_fmt",
  "hype_link",
  "hype_sema",
  "hype_source",
  "hype_syntax",
  "hype_target",
+]
+
+[[package]]
+name = "hype_fmt"
+version = "0.1.0"
+dependencies = [
+ "hype_collections",
+ "hype_corpus",
+ "hype_source",
+ "hype_syntax",
 ]
 
 [[package]]

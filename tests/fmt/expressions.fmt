@@ -1,0 +1,155 @@
+fn operators() {
+    let a = -x + !y * *p - &z
+    let b = &mut *x
+    let c = &&x
+    let d = &&mut x
+    a += 1
+    a = b..c + 1
+    a = b..=c
+    a = (b + c) * d
+    let e = first_term_of_the_sum * second_factor +
+        second_term_of_the_sum -
+        third_term_of_the_sum +
+        last
+    let f = first_condition(of_it) && second_condition(of_it) ||
+        third_condition(of_it) && fourth_condition(x)
+    let g =
+        a_function_with_a_very_long_name_that_takes_nothing_at_all_and_gives_a_flag_back_to_me() ==
+            x
+    self.a_field_of_it.another_field_of_it.the_last_field_of_it =
+        a_value_that_is_too_long_to_stand_there
+    let a_name_that_is_long_enough_to_push_the_value_away_from_here_to_the_next_line_of_the_text =
+        value_of
+    let t = (1)
+    let u = (a: 1, b: ())
+    let v = x?.y?[1](2)
+    let w = await a.b()?
+}
+fn calls() {
+    f(a, b)
+    f( // why
+        a,
+    )
+    f(
+        // nothing
+    )
+    f(
+        a, // the first
+        b,
+    )
+    function_with_a_long_name(
+        first_argument_of_it,
+        second_argument_of_it,
+        third_argument_of_it,
+        x4567,
+    )
+    function_with_a_long_name(
+        first_argument_of_it,
+        second_argument_of_it,
+        third_argument_of_it,
+        x45678,
+    )
+    outer(
+        middle(inner_function(first_argument_of_it, second_argument_of_it), another_argument),
+        x,
+        y,
+        z,
+    )
+    outer(
+        middle(
+            inner_function(first_argument_of_it, second_argument_of_it),
+            another_argument_of_the,
+        ),
+        Pair(x: 1, y: 2),
+    )
+    names
+        .iter()
+        .filter(|name| name.starts_with("a"))
+        .map(|name| name.len())
+        .fold(0, |a, b| a + b)
+        .ok()
+    names.each(|name| { say(name) })
+    names.each(|name| {
+        let a = 1
+        say(name)
+    })
+    names.iter().each(|name: &Str, _| {
+        let a = 1
+        say(name)
+    })
+    names
+        .iter()
+        .map(|name| {
+            let a = 1
+            name
+        })
+        .collect(heap)
+    names.fold(0, move || match x {
+        A => 1,
+        B => 2,
+    })
+    names.fold(
+        || {
+            let a = 1
+            a
+        },
+        0,
+    )
+    names.each_of_them_with_a_long_name(a_first_argument_of_it, |name| {
+        a_function_of_the_name(name, 1)
+    })
+    let parser = Parser.new(heap, a_first_argument_of_it, a_second_argument_of_it, a_third_one)
+        .file()
+        .tree()
+    self.program.types.intern(
+        TyKind.Ref(mutability: Mutability.Shared, pointee: a_type_of_it, more: x),
+    )
+    unsafe { self.start.add(at).read() }.drop()
+    Self(comptime for f in T.fields { f.name: Vec.new(heap) })
+    Self(
+        net_id: net_id,
+        comptime for f in T.fields { f.name: Vec.new(heap) }
+        dirty: true,
+    )
+    Self(comptime for f in T.fields {
+        f.name: a_function_with_a_long_name(heap, value.get(f).move()),
+    })
+}
+fn arrays() {
+    let a = [1, 2, 3]
+    let b = []
+    let c = [
+        1000001_u32, -1000002, 1000003, 1000004, 1000005, 1000006, 1000007, 1000008, 1000009,
+        1000010, 1000011,
+    ]
+    let d = [
+        "the first text of it",
+        "the second text of it",
+        "the third text of it",
+        "the fourth text",
+    ]
+    let e = [
+        Run(first: '\u{300}', last: '\u{36F}', cells: 0),
+        Run(first: '\u{483}', last: '\u{489}', cells: 0),
+    ]
+}
+fn texts() {
+    say("a ${player.name:>4 } b ${if a { 1 } else { 2 }} \${x} ${match x { A => 1, B => 2 }}")
+    say(heap, """
+        first ${name}
+          second  
+
+        last // no comment
+        """)
+    let a = """
+        """
+    let b = "日本語日本語日本語日本語日本語日本語日本語日本語日本語日本語日本語日本語" +
+        "日本語日本語日本語" +
+        b
+    let c = f("日日日日日日日日日日日日日日日日日日日日日日日日日日日日日日日日日日日日日日日日", b)
+    let c = f(
+        "日日日日日日日日日日日日日日日日日日日日日日日日日日日日日日日日日日日日日日日日x",
+        b,
+    )
+    let d = f("éééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééé", b)
+}

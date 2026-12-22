@@ -1,0 +1,73 @@
+//!   A module.
+//! Two lines.
+// a comment before the first item
+
+use  std . vec . Vec
+use std.alloc.Heap // the heap
+use b.c
+
+// Its own run.
+use z
+use a
+
+
+/// A type.
+
+@derive( Eq )
+@derive(Copy) pub struct Pair[ T , U = i32 , ] { pub a : T , b:U }
+struct Empty {}
+struct Commented { // on the brace's line
+  // before the first
+  a: i32,
+
+  // before the second
+
+
+  b: i32 // after the second
+
+  // the last
+
+}
+struct Fields {
+/// The first.
+ a: i32, @Range(min: 0, max: 100) @Skip pub hp: i32 }
+struct Long { first_field_of_it: i32, second_field_of_it: i32, third_field_of_it: i32, fourth_of: i32 }
+struct Long2 { first_field_of_it: i32, second_field_of_it: i32, third_field_of_it: i32, fourth_of_: i32 }
+struct Columns[T] { comptime for f in T.fields { f.name: Vec[f.type], } }
+struct Numbers[T] {
+    first: u8,
+    comptime for f in T.fields {
+        comptime if f.type.is_number { f.name: f.type } else if f.name == "name" { f.name: bool } else { comptime for g in f.type.fields { g.name: &f.type } }
+    },
+    last: u8
+}
+enum Shape { Dot, Box { w: f32, h: f32, }, Line{ } }
+enum Kind {
+  /// None of it.
+  A,
+  @Skip B { a: i32 } }
+
+pub trait Ord : Eq+Show { type Output
+  fn cmp(self:&Self,other:&Self)->Ordering
+
+  fn lt(self: &Self, other: &Self) -> bool { self.cmp(other) == Ordering.Less } }
+trait Marker {}
+effect Net { async fn get(self: &mut Self, path: &Str) -> Result[String, NetError] }
+unsafe impl[T:Send,@must_close U] Send for Vec[ T ] { type Output=Vec[T] }
+impl[T] [T] { }
+impl Pair[i32,i32]{
+}
+
+fn none() {}
+fn with_comment() {
+    // nothing yet
+}
+pub async unsafe fn all[comptime N: usize, @unsized T: Eq + Show = Str](mut a: i32, b: &mut [T],) -> Array[T, N] uses impl Fs, dyn Net { a }
+unsafe extern fn printf(format:*u8,...)->i32
+unsafe extern fn a_long_name_of_a_function(first: *u8, second: *u8, third: *mut u8, fourth: usize, ...) -> i32
+fn just_fits(first_parameter: i32, second_parameter: i32, ird_parameter: i32) -> Result[i32, E1] {}
+fn just_miss_(first_parameter: i32, second_parameter: i32, ird_parameter: i32) -> Result[i32, E1] {}
+fn effects() -> Result[(), IoError] uses impl std.fs.Fs, impl std.clock.Clock, impl std.random.Random, impl std.out.Out {}
+fn types(f: &fn(&T, i32) -> bool uses dyn Out + Send + Sync, g: async fn(), h: &dyn Show + Send, i: *mut *u8, j: (i32, u8)) {}
+comptime TABLE:[ u8 ]=[ 1,2 , ]
+@deprecated("use `b`") pub comptime A = 1_i32

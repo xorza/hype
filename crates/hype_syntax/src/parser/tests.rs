@@ -498,7 +498,7 @@ fn assert_well_formed(ast: &Ast, text: &str) {
                 .is_some()
         );
     }
-    ast.dump(text, &mut String::new());
+    ast.dump(text, ast.root(), &mut String::new());
 }
 
 #[test]

@@ -132,10 +132,10 @@ impl Ast {
         &self.errors
     }
 
-    /// Appends the tree as indented text, a node a line: its kind, its tokens and tags beside it,
-    /// its children below. `text` is the text this tree was parsed from.
-    pub fn dump(&self, text: &str, out: &mut String) {
-        self.dump_node(text, self.root(), 0, None, out);
+    /// Appends the tree of a node as indented text, a node a line: its kind, its tokens and tags
+    /// beside it, its children below. `text` is the text this tree was parsed from.
+    pub fn dump(&self, text: &str, id: NodeId, out: &mut String) {
+        self.dump_node(text, id, 0, None, out);
     }
 
     fn dump_node(

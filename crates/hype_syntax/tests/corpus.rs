@@ -9,7 +9,7 @@ use hype_syntax::Ast;
 
 fn outcome(name: &str, text: &str, ast: &Ast) -> Outcome {
     let mut tree = String::new();
-    ast.dump(text, &mut tree);
+    ast.dump(text, ast.root(), &mut tree);
     if ast.errors().is_empty() {
         return Outcome {
             extension: "ast",
