@@ -29,59 +29,61 @@ main.ranges(n: usize) -> Range[usize]
       Struct: Range[i32]
         start: Literal 0: i32
         end: Literal 0: i32
-    Block: ()
-      Let mut for: Range[usize]
-        Struct: Range[usize]
-          start: Literal 0: usize
-          end: Binding n: usize
-      While: ()
-        cond: Lt: bool
-          Field start: usize
-            Binding for: Range[usize]
-          Field end: usize
-            Binding for: Range[usize]
-        body: Block: ()
-          Let i: usize
+    Match: ()
+      Arm: ()
+        Binding mut for: Range[usize]
+        While: ()
+          cond: Lt: bool
             Field start: usize
               Binding for: Range[usize]
-          Assign Add: ()
-            Field start: usize
+            Field end: usize
               Binding for: Range[usize]
-            Literal 1: usize
-          Block: ()
-            If: ()
-              cond: Eq: bool
-                Binding i: usize
-                Literal 2: usize
-              then: Block: Never
-                value: Continue: Never
-            value: If: ()
-              cond: Eq: bool
-                Binding i: usize
-                Literal 5: usize
-              then: Block: Never
-                value: Break: Never
-    Block: ()
-      Let mut for#1: Range[i1]
-        Struct: Range[i1]
-          start: Literal 0: i1
-          end: Literal 0: i1
-      While: ()
-        cond: Lt: bool
-          Field start: i1
-            Binding for#1: Range[i1]
-          Field end: i1
-            Binding for#1: Range[i1]
-        body: Block: ()
-          Let: i1
-            Wild: i1
+          body: Block: ()
+            Let i: usize
+              Field start: usize
+                Binding for: Range[usize]
+            Assign Add: ()
+              Field start: usize
+                Binding for: Range[usize]
+              Literal 1: usize
+            Block: ()
+              If: ()
+                cond: Eq: bool
+                  Binding i: usize
+                  Literal 2: usize
+                then: Block: Never
+                  value: Continue: Never
+              value: If: ()
+                cond: Eq: bool
+                  Binding i: usize
+                  Literal 5: usize
+                then: Block: Never
+                  value: Break: Never
+      Struct: Range[usize]
+        start: Literal 0: usize
+        end: Binding n: usize
+    Match: ()
+      Arm: ()
+        Binding mut for#1: Range[i1]
+        While: ()
+          cond: Lt: bool
             Field start: i1
               Binding for#1: Range[i1]
-          Assign Sub: ()
-            Field start: i1
+            Field end: i1
               Binding for#1: Range[i1]
-            Literal -1: i1
-          Block: ()
+          body: Block: ()
+            Let: i1
+              Wild: i1
+              Field start: i1
+                Binding for#1: Range[i1]
+            Assign Sub: ()
+              Field start: i1
+                Binding for#1: Range[i1]
+              Literal -1: i1
+            Block: ()
+      Struct: Range[i1]
+        start: Literal 0: i1
+        end: Literal 0: i1
     value: Struct: Range[usize]
       start: Literal 0: usize
       end: Binding n: usize
@@ -89,152 +91,161 @@ main.arrays(mut values: Array[i32, 3], slice: &[i32]) -> i32
   Block: i32
     Let mut sum: i32
       Literal 0: i32
-    Block: ()
-      Let for: &Array[i32, 3]
-        Ref: &Array[i32, 3]
-          Binding values: Array[i32, 3]
-      Let mut for#1: usize
-        Literal 0: usize
-      While: ()
-        cond: Lt: bool
-          Binding for#1: usize
-          Len: usize
-            Deref: Array[i32, 3]
-              Binding for: &Array[i32, 3]
-        body: Block: ()
-          Let v: &i32
-            Ref: &i32
-              Index: i32
+    Match: ()
+      Arm: ()
+        Binding for: &Array[i32, 3]
+        Block: ()
+          Let mut for#1: usize
+            Literal 0: usize
+          While: ()
+            cond: Lt: bool
+              Binding for#1: usize
+              Len: usize
                 Deref: Array[i32, 3]
                   Binding for: &Array[i32, 3]
-                index: Binding for#1: usize
-          Assign Add: ()
-            Binding for#1: usize
-            Literal 1: usize
-          Block: ()
-            value: Assign Add: ()
-              Binding sum: i32
-              Deref: i32
-                Binding v: &i32
-    Block: ()
-      Let for#2: &mut Array[i32, 3]
-        Ref mut: &mut Array[i32, 3]
-          Binding values: Array[i32, 3]
-      Let mut for#3: usize
-        Literal 0: usize
-      While: ()
-        cond: Lt: bool
-          Binding for#3: usize
-          Len: usize
-            Deref: Array[i32, 3]
-              Binding for#2: &mut Array[i32, 3]
-        body: Block: ()
-          Let v#1: &mut i32
-            Ref mut: &mut i32
-              Index: i32
+            body: Block: ()
+              Let v: &i32
+                Ref: &i32
+                  Index: i32
+                    Deref: Array[i32, 3]
+                      Binding for: &Array[i32, 3]
+                    index: Binding for#1: usize
+              Assign Add: ()
+                Binding for#1: usize
+                Literal 1: usize
+              Block: ()
+                value: Assign Add: ()
+                  Binding sum: i32
+                  Deref: i32
+                    Binding v: &i32
+      Ref: &Array[i32, 3]
+        Binding values: Array[i32, 3]
+    Match: ()
+      Arm: ()
+        Binding for#2: &mut Array[i32, 3]
+        Block: ()
+          Let mut for#3: usize
+            Literal 0: usize
+          While: ()
+            cond: Lt: bool
+              Binding for#3: usize
+              Len: usize
                 Deref: Array[i32, 3]
                   Binding for#2: &mut Array[i32, 3]
-                index: Binding for#3: usize
-          Assign Add: ()
-            Binding for#3: usize
-            Literal 1: usize
-          Block: ()
-            value: Assign: ()
-              Deref: i32
-                Binding v#1: &mut i32
-              Literal 0: i32
-    Block: ()
-      Let for#4: &[i32]
-        Binding slice: &[i32]
-      Let mut for#5: usize
-        Literal 0: usize
-      While: ()
-        cond: Lt: bool
-          Binding for#5: usize
-          Len: usize
-            Deref: [i32]
-              Binding for#4: &[i32]
-        body: Block: ()
-          Let v#2: &i32
-            Ref: &i32
-              Index: i32
+            body: Block: ()
+              Let v#1: &mut i32
+                Ref mut: &mut i32
+                  Index: i32
+                    Deref: Array[i32, 3]
+                      Binding for#2: &mut Array[i32, 3]
+                    index: Binding for#3: usize
+              Assign Add: ()
+                Binding for#3: usize
+                Literal 1: usize
+              Block: ()
+                value: Assign: ()
+                  Deref: i32
+                    Binding v#1: &mut i32
+                  Literal 0: i32
+      Ref mut: &mut Array[i32, 3]
+        Binding values: Array[i32, 3]
+    Match: ()
+      Arm: ()
+        Binding for#4: &[i32]
+        Block: ()
+          Let mut for#5: usize
+            Literal 0: usize
+          While: ()
+            cond: Lt: bool
+              Binding for#5: usize
+              Len: usize
                 Deref: [i32]
                   Binding for#4: &[i32]
-                index: Binding for#5: usize
-          Assign Add: ()
-            Binding for#5: usize
-            Literal 1: usize
-          Block: ()
-            value: Assign Add: ()
-              Binding sum: i32
-              Deref: i32
-                Binding v#2: &i32
+            body: Block: ()
+              Let v#2: &i32
+                Ref: &i32
+                  Index: i32
+                    Deref: [i32]
+                      Binding for#4: &[i32]
+                    index: Binding for#5: usize
+              Assign Add: ()
+                Binding for#5: usize
+                Literal 1: usize
+              Block: ()
+                value: Assign Add: ()
+                  Binding sum: i32
+                  Deref: i32
+                    Binding v#2: &i32
+      Binding slice: &[i32]
     value: Binding sum: i32
 main.iterators(countdown: Countdown, rocket: Rocket) -> u32
   Block: u32
     Let mut sum: u32
       Literal 0: u32
-    Block: ()
-      Let mut for: Countdown
-        Move: Countdown
-          Binding countdown: Countdown
-      Loop: ()
-        Match: ()
-          Arm: ()
-            Variant Some: Option[u32]
-              value: Binding n: u32
-            Block: ()
-              value: Assign Add: ()
-                Binding sum: u32
-                Binding n: u32
-          Arm: Never
-            Variant None: Option[u32]
-            Break: Never
-          Call Iterator.next[Countdown]: Option[u32]
-            Ref mut: &mut Countdown
-              Binding for: Countdown
-    Block: ()
-      Let mut for#1: Countdown
-        Call IntoIterator.into_iter[Rocket]: Countdown
-          Move: Rocket
-            Binding rocket: Rocket
-      Loop: ()
-        Match: ()
-          Arm: ()
-            Variant Some: Option[u32]
-              value: Binding n#1: u32
-            Block: ()
-              value: Assign Add: ()
-                Binding sum: u32
-                Binding n#1: u32
-          Arm: Never
-            Variant None: Option[u32]
-            Break: Never
-          Call Iterator.next[Countdown]: Option[u32]
-            Ref mut: &mut Countdown
-              Binding for#1: Countdown
+    Match: ()
+      Arm: ()
+        Binding mut for: Countdown
+        Loop: ()
+          Match: ()
+            Arm: ()
+              Variant Some: Option[u32]
+                value: Binding n: u32
+              Block: ()
+                value: Assign Add: ()
+                  Binding sum: u32
+                  Binding n: u32
+            Arm: Never
+              Variant None: Option[u32]
+              Break: Never
+            Call Iterator.next[Countdown]: Option[u32]
+              Ref mut: &mut Countdown
+                Binding for: Countdown
+      Move: Countdown
+        Binding countdown: Countdown
+    Match: ()
+      Arm: ()
+        Binding mut for#1: Countdown
+        Loop: ()
+          Match: ()
+            Arm: ()
+              Variant Some: Option[u32]
+                value: Binding n#1: u32
+              Block: ()
+                value: Assign Add: ()
+                  Binding sum: u32
+                  Binding n#1: u32
+            Arm: Never
+              Variant None: Option[u32]
+              Break: Never
+            Call Iterator.next[Countdown]: Option[u32]
+              Ref mut: &mut Countdown
+                Binding for#1: Countdown
+      Call IntoIterator.into_iter[Rocket]: Countdown
+        Move: Rocket
+          Binding rocket: Rocket
     value: Binding sum: u32
 main.generic(it: I) -> u32
   Block: u32
     Let mut count: u32
       Literal 0: u32
-    Block: ()
-      Let mut for: I
-        Move: I
-          Binding it: I
-      Loop: ()
-        Match: ()
-          Arm: ()
-            Variant Some: Option[I.Item]
-              value: Wild: I.Item
-            Block: ()
-              value: Assign Add: ()
-                Binding count: u32
-                Literal 1: u32
-          Arm: Never
-            Variant None: Option[I.Item]
-            Break: Never
-          Call Iterator.next[I]: Option[I.Item]
-            Ref mut: &mut I
-              Binding for: I
+    Match: ()
+      Arm: ()
+        Binding mut for: I
+        Loop: ()
+          Match: ()
+            Arm: ()
+              Variant Some: Option[I.Item]
+                value: Wild: I.Item
+              Block: ()
+                value: Assign Add: ()
+                  Binding count: u32
+                  Literal 1: u32
+            Arm: Never
+              Variant None: Option[I.Item]
+              Break: Never
+            Call Iterator.next[I]: Option[I.Item]
+              Ref mut: &mut I
+                Binding for: I
+      Move: I
+        Binding it: I
     value: Binding count: u32

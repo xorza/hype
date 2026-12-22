@@ -85,11 +85,26 @@ impl Program {
                     }
                 }
                 Node::ComptimeLet { .. } if names_param(node) => return true,
-                Node::Comptime { inner } => match ast.node(inner) {
-                    Node::If { condition, .. } if names_param(condition) => return true,
-                    Node::For { iterable, .. } if names_param(iterable) => return true,
-                    _ => {}
-                },
+                Node::Comptime { inner } => {
+                    if let Node::For { iterable, .. } = ast.node(inner)
+                        && names_param(iterable)
+                    {
+                        return true;
+                    }
+                    let mut branches = inner;
+                    while let Node::If {
+                        condition,
+                        otherwise,
+                        ..
+                    } = ast.node(branches)
+                    {
+                        if names_param(condition) {
+                            return true;
+                        }
+                        let Some(otherwise) = otherwise else { break };
+                        branches = otherwise;
+                    }
+                }
                 _ => {}
             }
             ast.children(node, &mut open);

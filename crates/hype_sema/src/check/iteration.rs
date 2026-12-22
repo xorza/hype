@@ -159,18 +159,10 @@ impl Checker<'_> {
         None
     }
 
-    /// A binding the loop keeps, named at its `for`, which starts as `value`, and its `let`.
-    fn loop_binding(
-        &mut self,
-        value: ExprId,
-        mutability: Mutability,
-        node: NodeId,
-    ) -> (BindingId, ExprId) {
+    /// A binding the loop keeps, named at its `for`, which starts as `value`.
+    fn loop_binding(&mut self, value: ExprId, mutability: Mutability, node: NodeId) -> BindingId {
         let ty = self.ty(value);
-        let binding = self.declare(self.names.first_token(node), ty, mutability);
-        let pat = self.push_pat(Pat::Binding(binding), ty, node);
-        let bound = self.push(Expr::Let { pat, value }, self.unit, node);
-        (binding, bound)
+        self.declare(self.names.first_token(node), ty, mutability)
     }
 
     /// `let pattern = value`, of a pattern that matches every value of `ty`.
@@ -193,8 +185,8 @@ impl Checker<'_> {
         self.push(Expr::Block { stmts, tail: None }, self.unit, node)
     }
 
-    /// A range of integers of the type `int`, `value`:
-    /// `let mut r = value; while r.start < r.end { let pattern = r.start; r.start += 1; body }`.
+    /// A range of integers of the type `int`, `value`: `match value { mut r => while
+    /// r.start < r.end { let pattern = r.start; r.start += 1; body } }`.
     /// `start` is below `end` where it is added to, so the sum fits; it steps before the body,
     /// so a `continue` steps too.
     fn count(
@@ -206,7 +198,7 @@ impl Checker<'_> {
         node: NodeId,
     ) -> ExprId {
         let int_ty = self.names.intern(TyKind::Int(int));
-        let (range, bound) = self.loop_binding(value, Mutability::Mutable, node);
+        let range = self.loop_binding(value, Mutability::Mutable, node);
         let range_ty = self.ty(value);
         let field = |checker: &mut Self, field: u32| {
             let base = checker.push(Expr::Binding(range), range_ty, node);
@@ -242,12 +234,12 @@ impl Checker<'_> {
         self.names.leave(scope);
         let body = self.statements(&[item, step, body], node);
         let each = self.push(Expr::While { cond, body }, self.unit, node);
-        self.statements(&[bound, each], node)
+        self.held(value, range, each, node)
     }
 
     /// The values of the array or the slice that `value` refers to, each lent as `borrow`
-    /// says: `let a = value; let mut i = 0; while i < len(*a) { let pattern = &(*a)[i];
-    /// i += 1; body }`, which steps before the body, so a `continue` steps too.
+    /// says: `match value { a => { let mut i = 0; while i < len(*a) { let pattern =
+    /// &(*a)[i]; i += 1; body } } }`, which steps before the body, so a `continue` steps too.
     fn positions(
         &mut self,
         value: ExprId,
@@ -259,10 +251,12 @@ impl Checker<'_> {
     ) -> ExprId {
         let reference_ty = self.ty(value);
         let usize = self.names.intern(TyKind::Int(IntType::Usize));
-        let (items, items_bound) = self.loop_binding(value, Mutability::Shared, node);
+        let items = self.loop_binding(value, Mutability::Shared, node);
         let zero = Value::int(IntType::Usize, 0, false).expect("a `usize` holds 0");
         let zero = self.constant(zero, usize, node);
-        let (position, position_bound) = self.loop_binding(zero, Mutability::Mutable, node);
+        let position = self.loop_binding(zero, Mutability::Mutable, node);
+        let pat = self.push_pat(Pat::Binding(position), usize, node);
+        let start = self.push(Expr::Let { pat, value: zero }, self.unit, node);
         let TyKind::Ref { pointee, .. } = self.kind(reference_ty) else {
             unreachable!("a `for` takes a reference to an array or a slice by position");
         };
@@ -306,7 +300,8 @@ impl Checker<'_> {
         self.names.leave(scope);
         let body = self.statements(&[item, step, body], node);
         let each = self.push(Expr::While { cond, body }, self.unit, node);
-        self.statements(&[items_bound, position_bound, each], node)
+        let each = self.statements(&[start, each], node);
+        self.held(value, items, each, node)
     }
 
     /// A loop whose value it goes through no way, which is reported: its pattern and its
@@ -319,14 +314,14 @@ impl Checker<'_> {
         self.error_expr(node)
     }
 
-    /// A value whose type implements `Iterator`: `let mut it = value; loop { match
-    /// Iterator.next(&mut it) { Some(pattern) => body, None => break } }`.
+    /// A value whose type implements `Iterator`: `match value { mut it => loop { match
+    /// Iterator.next(&mut it) { Some(pattern) => body, None => break } } }`.
     fn iterate(&mut self, value: ExprId, pattern: NodeId, body: NodeId, node: NodeId) -> ExprId {
         let iterator_ty = self.ty(value);
         let Ok(next) = self.lang_method(LangItem::Iterator, "next", LangUse::Operator, node) else {
             return self.unlooped(pattern, body, node);
         };
-        let (iterator, bound) = self.loop_binding(value, Mutability::Mutable, node);
+        let iterator = self.loop_binding(value, Mutability::Mutable, node);
         let place = self.push(Expr::Binding(iterator), iterator_ty, node);
         let reference_ty = self.names.intern(TyKind::Ref {
             mutability: Mutability::Mutable,
@@ -375,6 +370,6 @@ impl Checker<'_> {
         let arms = self.take_list(mark);
         let each = self.push(Expr::Match { scrutinee, arms }, self.unit, node);
         let each = self.push(Expr::Loop { body: each }, self.unit, node);
-        self.statements(&[bound, each], node)
+        self.held(value, iterator, each, node)
     }
 }

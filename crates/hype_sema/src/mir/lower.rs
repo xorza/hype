@@ -1503,14 +1503,6 @@ impl<'a> Lowerer<'a> {
         if let Pat::Binding(binding) = self.hir.pats[pat] {
             let local = self.declare(binding);
             self.begin(local, node);
-            if let Role::Implementation(effect) = self.hir.bindings[binding].role {
-                let node = self.hir.nodes[value];
-                self.implementations.push(Implementation {
-                    effect,
-                    local,
-                    node,
-                });
-            }
             let mark = self.start_statement();
             self.lower(value, Dest::Init(Place::whole(local)));
             self.exit(mark, node);
@@ -1565,7 +1557,17 @@ impl<'a> Lowerer<'a> {
             self.bindings_of(pat);
             let mut locals = Vec::with_capacity(self.pat_bindings.len());
             for nth in 0..self.pat_bindings.len() {
-                locals.push(self.declare(self.pat_bindings[nth]));
+                let binding = self.pat_bindings[nth];
+                let local = self.declare(binding);
+                locals.push(local);
+                if let Role::Implementation(effect) = self.hir.bindings[binding].role {
+                    let node = self.hir.nodes[scrutinee];
+                    self.implementations.push(Implementation {
+                        effect,
+                        local,
+                        node,
+                    });
+                }
             }
             self.pat_bindings.clear();
             let body = self.block();

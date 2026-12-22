@@ -58,19 +58,7 @@ src/main.hype:95:5: error: a value of a type parameter may be a closure that use
 src/main.hype:96:5: error: what `y` holds may be a closure that uses `Out`, and an operation of `Out` changes its implementation as it runs
     Out.show(y)
     ^^^^^^^^^^^
-src/main.hype:115:26: error: `|| 1` ends while a reference to it is still used
-    with Fs = Wrapped(f: || 1) { let n = Fs.read() }
-                         ^^^^
-src/main.hype:115:15: note: a value in no place ends with its statement
-    with Fs = Wrapped(f: || 1) { let n = Fs.read() }
-              ^^^^^^^^^^^^^^^^
 src/main.hype:116:15: error: this holds a closure that uses an effect, and an implementation of `Fs` uses none
-    with Fs = Wrapped(f: get) { let n = Fs.read() }
-              ^^^^^^^^^^^^^^^
-src/main.hype:116:26: error: `get` ends while a reference to it is still used
-    with Fs = Wrapped(f: get) { let n = Fs.read() }
-                         ^^^
-src/main.hype:116:15: note: a value in no place ends with its statement
     with Fs = Wrapped(f: get) { let n = Fs.read() }
               ^^^^^^^^^^^^^^^
 src/main.hype:117:15: error: what `f` holds may be a closure that uses an effect, and an implementation of `Fs` uses none

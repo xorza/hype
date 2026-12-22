@@ -6,7 +6,7 @@ use hype_syntax::{Mutability, Node, NodeId, NodeList, Visibility};
 
 use crate::check::pattern::Part;
 use crate::check::{Checker, Expect, LoopFrame, Matched};
-use crate::hir::{Expr, ExprId, Pat, PatId};
+use crate::hir::{BindingId, Expr, ExprId, Pat, PatId};
 use crate::program::error::{ClosureExit, SemaError};
 use crate::program::reported::Reported;
 use crate::program::ty::{TyId, TyKind};
@@ -210,6 +210,28 @@ impl Checker<'_> {
             Some(arms) => self.arm_node(run, arms),
             None => Ok(()),
         }
+    }
+
+    /// `body` with `binding`, which no name reaches, holding `value`: `match value { binding
+    /// => body }`. So what the value is made with lives as long as the statement that `body`
+    /// is, as Rust writes a [`for`](https://doc.rust-lang.org/reference/expressions/loop-expr.html#iterator-loops),
+    /// where a `let` would end it before.
+    pub(super) fn held(
+        &mut self,
+        value: ExprId,
+        binding: BindingId,
+        body: ExprId,
+        node: NodeId,
+    ) -> ExprId {
+        let value_ty = self.ty(value);
+        let pat = self.push_pat(Pat::Binding(binding), value_ty, node);
+        let ty = self.ty(body);
+        let arm = self.push(Expr::Arm { pat, value: body }, ty, node);
+        let mark = self.stack.len();
+        self.stack.push(arm);
+        let arms = self.take_list(mark);
+        let scrutinee = value;
+        self.push(Expr::Match { scrutinee, arms }, ty, node)
     }
 
     fn arm(&mut self, run: &mut Arms, pattern: NodeId, value: NodeId, node: NodeId) {

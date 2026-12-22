@@ -7,6 +7,7 @@ dependencies = (std: (path: "../library/std"))
 // `.drop()`; where a function returns; at its statement's end for a temporary, before the
 // block's bindings for one of its last expression; where its place is given another. A
 // value's own runs first, then its fields', in the order declared.
+use std.iter.Iterator
 use std.ops.Destroy
 use std.platform.system
 use std.text_buffer.show_buffered
@@ -133,5 +134,56 @@ fn main() {
         let pair = (loud: Loud(n: 132), n: 0_i64)
         let kept = Loud(n: 131)
         call(move || say(kept.n - 1))
+    }
+    // What the head of a loop is made with ends after it: 140, 141, 142, then the end of
+    // what each turn is of, 143. A loop left early ends it all the same: 150, then 151.
+    for n in lent(&make(143)) {
+        say(140 + n)
+    }
+    for n in lent(&make(151)) {
+        say(150 + n)
+        break
+    }
+    // And with a block's value: 160, then 161.
+    with Told = Teller(of: &make(161)) {
+        Told.tell()
+    }
+    // The last expression of a block, before the block's bindings: 170, 171, then 172.
+    {
+        let kept = Loud(n: 172)
+        for n in lent(&make(171)) {
+            say(170 + n)
+            break
+        }
+    }
+}
+
+// Counts to 3, and refers to `of` as long.
+struct Lent { of: &Loud, at: i64 }
+
+fn lent(of: &Loud) -> Lent {
+    Lent(of: of, at: 0)
+}
+
+impl Iterator for Lent {
+    type Item = i64
+    fn next(self: &mut Self) -> Option[i64] {
+        if self.at == 3 || self.of.n == 0 {
+            return None
+        }
+        self.at += 1
+        self.at - 1
+    }
+}
+
+effect Told {
+    fn tell(self: &Self)
+}
+
+struct Teller { of: &Loud }
+
+impl Told for Teller {
+    fn tell(self: &Self) {
+        say(self.of.n - 1)
     }
 }

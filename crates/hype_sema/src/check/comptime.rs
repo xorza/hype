@@ -222,7 +222,8 @@ impl Checker<'_> {
     }
 
     /// `comptime if condition { … } else { … }`, at `node`: the branch the condition picks
-    /// as the program is compiled is the one checked, and the other is not.
+    /// as the program is compiled is the one checked, and the other is not. An `if` after the
+    /// `else` is picked by the same way, and is declared as itself.
     pub(super) fn comptime_if(&mut self, inner: NodeId, node: NodeId, expect: Expect) -> ExprId {
         let Node::If {
             condition,
@@ -237,7 +238,10 @@ impl Checker<'_> {
         };
         match (picked, otherwise) {
             (true, Some(_)) => self.infer_expr(then, expect),
-            (false, Some(otherwise)) => self.infer_expr(otherwise, expect),
+            (false, Some(otherwise)) => match self.names.node(otherwise) {
+                Node::If { .. } => self.comptime_if(otherwise, otherwise, expect),
+                _ => self.infer_expr(otherwise, expect),
+            },
             // With no `else` there is no value where the condition does not hold, so the
             // branch's is dropped, as an `if`'s is.
             (true, None) => {

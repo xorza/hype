@@ -43,8 +43,17 @@ main.reads() -> i32
       value: Literal 6: i32
 main.comptime() -> bool
   Literal false: bool
+main.comptime() -> bool
+  Literal false: bool
+main.if() -> bool
+  Gt: bool
+    Literal 8: usize
+    Literal 4: usize
 main.checked() -> ()
   Block: ()
     Literal (): ()
+    Block: ()
+      value: Drop: ()
+        Call reads: i32
     Let greeting: &Str
       Literal "hi": &Str

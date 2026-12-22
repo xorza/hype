@@ -400,9 +400,42 @@ fn check_programs(suite: Suite, args: &[&str]) {
 /// interpreter, which answers the calls of each target's system.
 #[test]
 fn run() {
+    // A folder a target, as a case may write a file in its own.
+    let group = |target: &str| format!("run_interpret/{target}");
     for (target, _) in TARGETS {
-        check_programs(Suite::Run, &["interpret", "--target", target]);
+        library_beside(&group(target));
     }
+    let corpus = Suite::Run.corpus();
+    // Every case for every target at once: target after target, the slowest case would hold
+    // each of them up.
+    let runs: Vec<(PathBuf, &str)> = corpus
+        .cases()
+        .into_iter()
+        .flat_map(|case| TARGETS.map(|(target, _)| (case.clone(), target)))
+        .collect();
+    let texts = side_by_side(&runs, |_, (case, target)| {
+        let text = fs::read_to_string(case).unwrap();
+        let file_name = case.file_name().unwrap().to_str().unwrap();
+        let (name, above) = package(&group(target), file_name, &text);
+        transcript(hype(&above, &["interpret", "--target", target, &name]))
+    });
+
+    let mut given = HashMap::new();
+    let mut wrong = String::new();
+    for ((case, target), text) in runs.iter().zip(&texts) {
+        let name = case.file_name().unwrap().to_str().unwrap();
+        let first = *given.entry(name).or_insert(text);
+        if text != first {
+            writeln!(wrong, "{name} for {target}:\n{text}first:\n{first}").unwrap();
+        }
+    }
+    assert!(wrong.is_empty(), "{wrong}");
+    corpus.check(Mode::from_env(), |case, _| {
+        vec![Outcome {
+            extension: "out",
+            text: given[case].clone(),
+        }]
+    });
 }
 
 /// The programs that meet a bound or a function that the interpreter alone has, for one

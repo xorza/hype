@@ -4,7 +4,8 @@
 it, as Rust and Zig keep theirs. It moves out when packages are fetched.
 
 - **A private part is tested beside its code**, by a `@test`; what a program sees of the library is a case
-  of `tests/run/`, which every compiler is held to and the interpreter runs too. `hype_driver`'s
+  of `tests/run/`, which every compiler is held to and the interpreter runs too. What computes for
+  long is a `@test` all the same, as the interpreter would take a second over it. `hype_driver`'s
   `the_library_passes_its_tests` runs `hype test` on it.
 - **The allocator is a pool of size classes over runs of 64 KiB**, a free list threaded through each, and
   pages of its own for what is larger, as [mimalloc](https://github.com/microsoft/mimalloc) keeps small

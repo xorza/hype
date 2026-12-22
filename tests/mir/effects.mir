@@ -53,53 +53,69 @@ bb1:
     return
 main.start
     _0: ()
-    _1: Quiet Out
-    _2: &Quiet Out
-    _3: Fake Clock
-    _4: &Fake Clock
-    _5: &Fake
-    _6: &dyn Out
-    _7: ()
-    _8: &fn(i64) uses dyn Out
-    _9: &main.start.{closure#0}
-    _10: main.start.{closure#0}
+    _1: Quiet
+    _2: Quiet Out
+    _3: &Quiet Out
+    _4: Fake
+    _5: Fake Clock
+    _6: &Fake Clock
+    _7: &Fake
+    _8: &dyn Out
+    _9: ()
+    _10: &fn(i64) uses dyn Out
+    _11: &main.start.{closure#0}
+    _12: main.start.{closure#0}
 bb0:
     StorageLive(_1)
     _1 = Quiet()
     StorageLive(_2)
-    _2 = &_1
-    StorageLive(_3)
-    _3 = Fake(t: 1_i64)
-    StorageLive(_4)
-    _4 = &_3
-    StorageLive(_5)
-    _5 = _4
-    StorageLive(_6)
-    _6 = Erase(_2 as dyn Out)
-    StorageLive(_7)
-    _7 = call main.both[Fake](2_i64, _5, _6) -> bb1
+    _2 = move _1
+    goto bb1
 bb1:
-    StorageDead(_7)
-    StorageDead(_6)
-    StorageDead(_5)
-    StorageDead(_4)
-    drop _3 -> bb2
+    StorageLive(_3)
+    _3 = &_2
+    StorageLive(_4)
+    _4 = Fake(t: 1_i64)
+    StorageLive(_5)
+    _5 = move _4
+    goto bb2
 bb2:
-    StorageDead(_3)
+    StorageLive(_6)
+    _6 = &_5
+    StorageLive(_7)
+    _7 = _6
     StorageLive(_8)
+    _8 = Erase(_3 as dyn Out)
     StorageLive(_9)
-    StorageLive(_10)
-    _10 = ()
-    _9 = &_10
-    _8 = Erase(_9 as fn(i64) uses dyn Out)
-    _0 = call main.call[Quiet](_8, _2) -> bb3
+    _9 = call main.both[Fake](2_i64, _7, _8) -> bb3
 bb3:
-    StorageDead(_10)
     StorageDead(_9)
     StorageDead(_8)
-    StorageDead(_2)
-    drop _1 -> bb4
+    StorageDead(_7)
+    StorageDead(_6)
+    drop _5 -> bb4
 bb4:
+    StorageDead(_5)
+    goto bb5
+bb5:
+    StorageDead(_4)
+    StorageLive(_10)
+    StorageLive(_11)
+    StorageLive(_12)
+    _12 = ()
+    _11 = &_12
+    _10 = Erase(_11 as fn(i64) uses dyn Out)
+    _0 = call main.call[Quiet](_10, _3) -> bb6
+bb6:
+    StorageDead(_12)
+    StorageDead(_11)
+    StorageDead(_10)
+    StorageDead(_3)
+    drop _2 -> bb7
+bb7:
+    StorageDead(_2)
+    goto bb8
+bb8:
     StorageDead(_1)
     return
 main.start.{closure#0}

@@ -12,5 +12,6 @@ fn reads() -> i32 {
 
 fn checked() {
     comptime if false { undefined() }
+    comptime if false { undefined() } else if DOUBLE > COUNT { reads().drop() } else if missing { }
     let greeting = GREETING
 }

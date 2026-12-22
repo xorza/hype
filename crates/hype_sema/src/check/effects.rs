@@ -252,7 +252,6 @@ impl Checker<'_> {
         let outer = self.in_force.len();
         let mark = self.stack.len();
         let kept = self.hidden(Role::Implementation(effect), effect, ty, token);
-        self.let_hidden(kept, value, value_node);
         let place = self.push(Expr::Binding(kept), ty, value_node);
         let ty = self.names.reference(Mutability::Shared, ty);
         let borrow = Borrow::Shared;
@@ -264,7 +263,8 @@ impl Checker<'_> {
         self.in_force.truncate(outer);
         let ty = self.ty(tail);
         let tail = Some(tail);
-        self.push(Expr::Block { stmts, tail }, ty, node)
+        let block = self.push(Expr::Block { stmts, tail }, ty, node);
+        self.held(value, kept, block, node)
     }
 
     /// Pushes the statement that gives `binding`, which no name reaches, its value.

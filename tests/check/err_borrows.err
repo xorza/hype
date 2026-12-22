@@ -103,3 +103,27 @@ src/main.hype:131:1: note: it ends here
 src/main.hype:133:38: error: a `fn()` behind a reference is not replaced: how much it takes there is not known
 fn replaced(f: &mut fn(), g: fn()) { *f = g.move() }
                                      ^^
+src/main.hype:137:16: error: `0_i64` ends while a reference to it is still used
+    mut kept = &0_i64
+               ^^^^^^
+src/main.hype:137:5: note: a value in no place ends with its statement
+    mut kept = &0_i64
+    ^^^^^^^^^^^^^^^^^
+src/main.hype:138:14: error: `[1_i64, 2]` ends while a reference to it is still used
+    for x in &[1_i64, 2] { kept = x }
+             ^^^^^^^^^^^
+src/main.hype:138:5: note: a value in no place ends with its statement
+    for x in &[1_i64, 2] { kept = x }
+    ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+src/main.hype:141:9: error: `xs` is lent as `&mut`, and the loan is still used: this reads it
+        xs[0] = 1
+        ^^^^^
+src/main.hype:140:14: note: lent here
+    for x in xs {
+             ^^
+src/main.hype:141:9: error: `xs` is lent as `&mut`, and the loan is still used: this assigns to it
+        xs[0] = 1
+        ^^^^^^^^^
+src/main.hype:140:14: note: lent here
+    for x in xs {
+             ^^

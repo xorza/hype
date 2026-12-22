@@ -95,6 +95,19 @@ fn narrowed[T](x: i32) uses impl Out {
         print(T.checked_from(x))
     }
 }
+// Each `else if` is of the `comptime`, so the sum is compiled for a number alone. A condition
+// after an `else` that asks something of `T` is enough for its body to be checked for each.
+fn next[T](x: &T) uses impl Out {
+    comptime if IS_I32 == false {
+        print(missing)
+    } else if T.is_number {
+        print(*x + 1)
+    } else if T.is_copy {
+        print("copied")
+    } else {
+        print("no more")
+    }
+}
 
 enum Shape { Dot, Circle { r: f32 } }
 fn variants[E]() uses impl Out {
@@ -128,6 +141,9 @@ fn main() uses impl Out {
     narrowed[i8](127)
     narrowed[i8](128)
     narrowed[f32](2)
+    next(&6_u8)
+    next(&true)
+    next(&p)
     members.all()
 }
 //- members
