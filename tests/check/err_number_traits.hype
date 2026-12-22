@@ -35,6 +35,20 @@ trait Rem[Rhs] {
     fn rem(self: Self, rhs: Rhs) -> Self.Output
 }
 
+@lang(option)
+enum Option[T] { Some { value: T }, None }
+@lang(result)
+enum Result[T, E] { Ok { value: T }, Err { error: E } }
+@lang(parse_error)
+enum ParseError { Empty, NotANumber { at: usize }, OutOfRange }
+@lang(parse)
+trait Parse {
+    type Error
+    fn parse(text: &Str) -> Result[Self, Self.Error]
+}
+@lang(parse_number)
+fn parse_number[T](text: &Str) -> Result[T, ParseError] { Err(ParseError.Empty) }
+
 struct Vec2 { x: f32, y: f32 }
 
 // Refused: a number has these.
@@ -43,11 +57,19 @@ impl[T] Mul[T] for T {
     type Output = T
     fn mul(self: T, rhs: T) -> T { rhs }
 }
+impl Parse for f64 {
+    type Error = ParseError
+    fn parse(text: &Str) -> Result[f64, ParseError] { Ok(0.0) }
+}
 
 // Taken: none is of an operator's two operands of one type, or the type has no operator.
 impl Mul[Vec2] for f32 {
     type Output = Vec2
     fn mul(self: f32, rhs: Vec2) -> Vec2 { rhs }
+}
+impl Parse for bool {
+    type Error = Vec2
+    fn parse(text: &Str) -> Result[bool, Vec2] { Ok(true) }
 }
 impl Neg for u8 {
     type Output = i32
@@ -76,4 +98,7 @@ fn main() {
     divided(1_u16)
     divided(1.0_f64)
     divided(1.0_f32)
+    let read: Result[i32, Vec2] = i32.parse("1")
+    let truth: Result[bool, Vec2] = bool.parse("true")
+    let letter = char.parse("a")
 }

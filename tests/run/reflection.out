@@ -20,6 +20,11 @@ Dot
 Circle
 true
 false
+7
+1
+Some(value: 127)
+None
+Some(value: 2.0)
 true
 false
 Tower

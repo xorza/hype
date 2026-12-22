@@ -121,6 +121,15 @@ fn is_test(name: Str) -> bool { true }
 src/fourth.hype:23:4: error: `@lang(no_test)` marks an item of another shape: `no_test` is the function `fn no_test()`
 fn no_test() -> bool { true }
    ^^^^^^^
-src/fourth.hype:25:11: error: a number is shown by the item marked `@lang(show_piece)`, which no package of the program declares
+src/fourth.hype:26:4: error: `@lang(parse_number)` marks an item of another shape: `parse_number` is the function `fn parse_number[T](text: &Str) -> Result[T, ParseError]`
+fn parse_number[T](text: &Str) -> Option[T] { None }
+   ^^^^^^^^^^^^
+src/fourth.hype:28:7: error: `@lang(parse)` marks an item of another shape: `Parse` is a trait with the associated type `Error` and the function `parse(text: &Str) -> Result[Self, Self.Error]`, and any other item is a function with a default
+trait Parse {
+      ^^^^^
+src/fourth.hype:28:7: error: a number is read by the item marked `@lang(parse_error)`, which no package of the program declares
+trait Parse {
+      ^^^^^
+src/fourth.hype:33:11: error: a number is shown by the item marked `@lang(show_piece)`, which no package of the program declares
 pub trait Show { fn show(self: &Self, out: &mut Writer) }
           ^^^^

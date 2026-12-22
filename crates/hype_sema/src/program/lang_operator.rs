@@ -4,9 +4,9 @@ use crate::program::lang::{LangItem, PieceKind};
 use crate::program::ty::TyKind;
 use crate::value::bin_op::{BinOp, Operands};
 
-/// A function of a library's trait that an operator calls on a type of the program. On a
-/// number or a `bool` the operator is the compiler's, and so is the trait: the type has it
-/// with no impl, as rustc gives a tuple `Clone`.
+/// A function of a library's trait that the compiler supplies for a number or a `bool`, which
+/// has the trait with no impl, as rustc gives a tuple `Clone`. An operator calls most of them,
+/// on a type of the program too.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub(crate) enum LangOperator {
     /// `a + b` and `a < b`.
@@ -20,10 +20,13 @@ pub(crate) enum LangOperator {
     /// `Show.show`, which a `${x}` calls: a value's text, as the library's `show_piece`
     /// writes it.
     Show,
+    /// `Parse.parse`, which no operator writes: a number's text read, as the library's
+    /// `parse_number` does.
+    Parse,
 }
 
 impl LangOperator {
-    const ALL: [Self; 19] = [
+    const ALL: [Self; 20] = [
         Self::Binary(BinOp::Add),
         Self::Binary(BinOp::Sub),
         Self::Binary(BinOp::Mul),
@@ -43,6 +46,7 @@ impl LangOperator {
         Self::Neg,
         Self::Cmp,
         Self::Show,
+        Self::Parse,
     ];
 
     /// The trait and the name of its function, where the operator has one.
@@ -67,6 +71,7 @@ impl LangOperator {
             Self::Neg => (LangItem::Neg, "neg"),
             Self::Cmp => (LangItem::Ord, "cmp"),
             Self::Show => (LangItem::Show, "show"),
+            Self::Parse => (LangItem::Parse, "parse"),
             Self::Binary(
                 BinOp::Shl
                 | BinOp::Shr
@@ -110,6 +115,7 @@ impl LangOperator {
         match (self, ty) {
             (Self::Show, _) => PieceKind::of(ty).is_some(),
             (Self::Cmp, _) => matches!(ty, TyKind::Int(_) | TyKind::Char),
+            (Self::Parse, _) => matches!(ty, TyKind::Int(_) | TyKind::Float(_)),
             (Self::Neg, TyKind::Int(int)) => int.signedness() == Signedness::Signed,
             (Self::Neg, _) => matches!(ty, TyKind::Float(_)),
             (Self::Binary(op), TyKind::Float(_)) if self.is_of(LangItem::Ord) => {
@@ -164,6 +170,7 @@ mod tests {
             (LangItem::DivAssign, numbers),
             (LangItem::RemAssign, integers),
             (LangItem::Show, [true, true, true, true, true, false]),
+            (LangItem::Parse, numbers),
             (LangItem::Copy, [false; 6]),
             (LangItem::Index, [false; 6]),
         ];

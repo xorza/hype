@@ -384,7 +384,18 @@ impl Checker<'_> {
         node: NodeId,
         expect: Expect,
     ) -> ExprId {
-        if let Ok((BeforeDot::Type(Owner::Builtin(ty)), _)) = before
+        // A parameter is a number in the body of one instance, and has its functions after what
+        // its bounds give.
+        let number = match before {
+            Ok((BeforeDot::Type(Owner::Builtin(ty)), _)) => Some(ty),
+            Ok((BeforeDot::Param(ty), _)) => {
+                let ty = self.names.in_instance(ty);
+                let symbol = self.names.symbol(name);
+                (!self.has_bound_method(ty, symbol)).then_some(ty)
+            }
+            _ => None,
+        };
+        if let Some(ty) = number
             && let Some(function) = NumberFunction::of(self.kind(ty), self.names.token_text(name))
         {
             return self.conversion(function, ty, base, name, args, node);

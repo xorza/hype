@@ -61,6 +61,19 @@ impl<'a> Operators<'a> {
             let Some(operator) = operators.program.builtin_operator(called) else {
                 continue;
             };
+            if operator == LangOperator::Parse {
+                let def = operators.program.lang.get(LangItem::ParseNumber);
+                operators.mir.blocks[block].terminator = Terminator::Call {
+                    callee: Callee::Item {
+                        def: def.expect("a library with `Parse` has what a number is read by"),
+                        args: generics,
+                    },
+                    args,
+                    dest,
+                    next,
+                };
+                continue;
+            }
             let written = Written { dest, next, node };
             let first = match operators.mir.operands[args] {
                 [value, out] if operator == LangOperator::Show => {
@@ -103,7 +116,9 @@ impl<'a> Operators<'a> {
                 let [lhs, rhs] = [lhs, rhs].map(|lent| Operand::Copy(self.lent(lent)));
                 self.cmp(lhs, rhs, written)
             }
-            LangOperator::Neg | LangOperator::Show => unreachable!("it is no binary operator"),
+            LangOperator::Neg | LangOperator::Show | LangOperator::Parse => {
+                unreachable!("it is no binary operator")
+            }
         }
     }
 

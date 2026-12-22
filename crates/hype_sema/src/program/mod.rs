@@ -1031,6 +1031,11 @@ impl Program {
                 self.lang.get(LangItem::Option) == Some(def)
                     && matches!(self.args[args], [Arg::Ty(value)] if self.is_lang_ty(item, value, *inner))
             }
+            (LangTy::Result(value, error), TyKind::Adt { def, args }) => {
+                self.lang.get(LangItem::Result) == Some(def)
+                    && matches!(self.args[args], [Arg::Ty(of), Arg::Ty(or)]
+                        if self.is_lang_ty(item, of, *value) && self.is_lang_ty(item, or, *error))
+            }
             (LangTy::Item(named), TyKind::Adt { def, args })
             | (LangTy::Dyn(named), TyKind::Dyn(DynTy { def, args })) => {
                 self.lang.get(named) == Some(def) && args == Self::NO_ARGS

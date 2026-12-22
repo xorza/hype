@@ -1,0 +1,117 @@
+//! A number read from its text.
+
+use alloc.Heap
+use marker.Copy
+use decimal
+use float
+use fmt.Show
+use cmp.Eq
+use iter.Iterator
+use panic.assert
+use panic.assert_eq
+use range.Range
+use string.String
+
+/// A value read from the whole of a text. Every number has it, given by the language.
+///
+/// An integer is a sign, `+` or `-`, which may be left out, and digits, with nothing around them
+/// or between: an unsigned type takes no `-`. A float is a sign, digits, which a point and
+/// digits may follow, and an exponent, `-2.5e-3`, or `inf` or `NaN`, and is the nearest there is:
+/// one past the largest is out of range, and one nearer to zero than the smallest is zero.
+@lang(parse)
+pub trait Parse {
+    type Error
+
+    fn parse(text: &Str) -> Result[Self, Self.Error]
+}
+
+/// Why a text is no number of the type asked for.
+@lang(parse_error)
+@derive(Copy, Eq, Show)
+pub enum ParseError {
+    Empty,
+    /// The first byte that cannot stand where it does, or the text's end where more is missing.
+    NotANumber { at: usize },
+    OutOfRange,
+}
+
+/// The number whose digits in `base`, from 2 to 36, are the whole of `text`, letters of either
+/// case, with no sign.
+pub fn parse_digits(text: &Str, base: u32) -> Result[u64, ParseError] {
+    assert(base >= 2 && base <= 36)
+    if text.is_empty() { fail ParseError.Empty }
+    digits_from(text, 0, base)
+}
+
+/// The number whose digits start at `start` of `text` and end with it.
+fn digits_from(text: &Str, start: usize, base: u32) -> Result[u64, ParseError] {
+    if start == text.len() { fail ParseError.NotANumber(at: start) }
+    let max = 0xffff_ffff_ffff_ffff_u64
+    let base_wide = u64.from(base)
+    mut value = 0_u64
+    mut fits = true
+    mut at = start
+    for c in (&text[start..text.len()]).chars() {
+        let digit = u64.from(c.digit(base) else { fail ParseError.NotANumber(at: at) })
+        // The rest may still be no digits.
+        if fits && value <= (max - digit) / base_wide {
+            value = value * base_wide + digit
+        } else {
+            fits = false
+        }
+        at += 1
+    }
+    if !fits { fail ParseError.OutOfRange }
+    value
+}
+
+/// What the language gives each number type as its `parse`.
+@lang(parse_number)
+fn parse_number[T](text: &Str) -> Result[T, ParseError] {
+    if text.is_empty() { fail ParseError.Empty }
+    let is_negative = text.starts_with('-')
+    let start = if is_negative || text.starts_with('+') { 1_usize } else { 0 }
+    comptime if T.name == "f32" {
+        let sign = if is_negative { 1_u32 << 31 } else { 0 }
+        float.f32_of(u32.from(decimal.read(text, start, &decimal.F32)?) | sign)
+    } else {
+        comptime if T.name == "f64" {
+            let sign = if is_negative { 1_u64 << 63 } else { 0 }
+            float.f64_of(decimal.read(text, start, &decimal.F64)? | sign)
+        } else {
+            let is_signed = T.checked_from(-1_i64).is_some()
+            if is_negative && !is_signed { fail ParseError.NotANumber(at: 0) }
+            let magnitude = digits_from(text, start, 10)?
+            if !is_negative {
+                return T.checked_from(magnitude) else { fail ParseError.OutOfRange }
+            }
+            // The smallest `i64` has no positive one of its size.
+            if magnitude > 1_u64 << 63 { fail ParseError.OutOfRange }
+            let value = i64.wrapping_from(0_u64.wrapping_sub(magnitude))
+            T.checked_from(value) else { fail ParseError.OutOfRange }
+        }
+    }
+}
+
+@test
+fn what_a_float_is_written_as_reads_back_as_it(heap: Heap) {
+    mut text = String.new(heap)
+    // Bits of every exponent, stepped through by an odd number.
+    mut bits = 0x0123_4567_89ab_cdef_u64
+    for _ in 0..20_000_i32 {
+        bits = bits.wrapping_add(0x9e37_79b9_7f4a_7c15)
+        let double = float.f64_of(bits)
+        // Neither infinite nor a NaN.
+        if double - double == 0.0 {
+            text.clear()
+            text.append(double)
+            assert_eq(f64.parse(text.as_str()), Ok(double))
+        }
+        let single = float.f32_of(u32.from(bits >> 32))
+        if single - single == 0.0 {
+            text.clear()
+            text.append(single)
+            assert_eq(f32.parse(text.as_str()), Ok(single))
+        }
+    }
+}

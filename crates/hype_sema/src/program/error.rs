@@ -1332,6 +1332,8 @@ pub(crate) enum LangUse {
     Literal,
     /// A number is shown by it.
     Show,
+    /// A number is read by it.
+    Parse,
     /// The error a `main` or a test returns is printed by it.
     EntryError(Entry),
     /// A run of tests asks it which one to run.
@@ -1581,6 +1583,7 @@ impl SemaError {
                     LangUse::Box => "the value of a `Box` is changed by the item",
                     LangUse::Literal => "a literal with a substitution is the item",
                     LangUse::Show => "a number is shown by the item",
+                    LangUse::Parse => "a number is read by the item",
                     LangUse::EntryError(Entry::Main) => {
                         "the error `main` returns is printed by the item"
                     }
@@ -1721,8 +1724,8 @@ impl SemaError {
             }
             Self::ImplOfBuiltin { at } => (
                 format!(
-                    "this impl of `{}` fits a number or a `bool`, which has the trait of each \
-                     operator it takes from the language",
+                    "this impl of `{}` fits a number or a `bool`, which has the trait \
+                     from the language",
                     text(at)
                 ),
                 at,

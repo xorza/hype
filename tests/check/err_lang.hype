@@ -139,5 +139,13 @@ fn assert_eq_at[T](place: &Str, left: T, right: &T) { }
 fn is_test(name: Str) -> bool { true }
 @lang(no_test)
 fn no_test() -> bool { true }
+// A number read as an `Option`, with no error an item is marked as.
+@lang(parse_number)
+fn parse_number[T](text: &Str) -> Option[T] { None }
+@lang(parse)
+trait Parse {
+    type Error
+    fn parse(text: &Str) -> Option[Self]
+}
 @lang(show)
 pub trait Show { fn show(self: &Self, out: &mut Writer) }

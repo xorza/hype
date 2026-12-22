@@ -59,6 +59,9 @@ pub(crate) enum LangItem {
     AssertEqAt,
     IsTest,
     NoTest,
+    Parse,
+    ParseError,
+    ParseNumber,
 }
 
 /// What the compiler knows of a lang item: how it is named and the shape it has.
@@ -564,6 +567,39 @@ const SPECS: [LangSpec; LangItem::ALL.len()] = [
     LangSpec::function("is_test", "is_test", "fn is_test(name: &Str) -> bool"),
     // What it calls where it ran none.
     LangSpec::function("no_test", "no_test", "fn no_test()"),
+    LangSpec::traits(
+        "parse",
+        "Parse",
+        &[],
+        &[
+            assoc("Error"),
+            function(
+                "parse",
+                &[("text", STR)],
+                LangTy::Result(&LangTy::SelfTy, &LangTy::Assoc("Error")),
+            ),
+        ],
+    ),
+    // What is wrong with the text of a number.
+    LangSpec::enumeration(
+        "parse_error",
+        "ParseError",
+        &[],
+        &[
+            bare("Empty"),
+            LangVariant {
+                name: "NotANumber",
+                fields: &[field("at", LangTy::Int(IntType::Usize))],
+            },
+            bare("OutOfRange"),
+        ],
+    ),
+    // How a number is read, whichever it is.
+    LangSpec::function(
+        "parse_number",
+        "parse_number",
+        "fn parse_number[T](text: &Str) -> Result[T, ParseError]",
+    ),
 ];
 
 /// `Piece`'s variants, in the order of [`PieceKind`].
@@ -618,7 +654,7 @@ const PIECES: [LangVariant; 10] = [
 ];
 
 impl LangItem {
-    const ALL: [Self; 44] = [
+    const ALL: [Self; 47] = [
         Self::Option,
         Self::Result,
         Self::Copy,
@@ -663,6 +699,9 @@ impl LangItem {
         Self::AssertEqAt,
         Self::IsTest,
         Self::NoTest,
+        Self::Parse,
+        Self::ParseError,
+        Self::ParseNumber,
     ];
 
     /// The position of the variant `name` of an enum the compiler knows.
@@ -767,6 +806,8 @@ pub(crate) enum LangTy {
     Ref(Mutability, &'static Self),
     /// The library's `Option` of the type.
     Option(&'static Self),
+    /// The library's `Result` of the two.
+    Result(&'static Self, &'static Self),
     /// Another lang item, of no parameter.
     Item(LangItem),
     /// A `*mut` to it.
@@ -802,6 +843,13 @@ impl LangTy {
             Self::Option(value) => {
                 f.write_str("Option[")?;
                 value.write(item, f)?;
+                f.write_str("]")
+            }
+            Self::Result(value, error) => {
+                f.write_str("Result[")?;
+                value.write(item, f)?;
+                f.write_str(", ")?;
+                error.write(item, f)?;
                 f.write_str("]")
             }
             Self::Item(item) => f.write_str(item.name()),

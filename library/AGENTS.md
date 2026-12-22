@@ -36,7 +36,9 @@ it, as Rust and Zig keep theirs. It moves out when packages are fetched.
   of the language for three functions.
 - **A search takes a character or a text, by one trait, `Pattern`**, and a condition has a name of its own,
   `find_where(|c| c.is_ascii_digit())`. Refused: a closure under the same name, which the compiler does not
-  take where a trait is asked for; a text alone, where a `char` is made one first.
+  take where a trait is asked for; a text alone, where a `char` is made one first. The trait says what is
+  looked for and one search reads both: a result depends on `self` alone, so it cannot give a character's
+  bytes in a buffer it is handed.
 - **A text is split into parts of itself, as they are asked for, with no memory.** `""` split by `,` is one
   empty part: there is one more than there are commas. Splitting by an empty text is a panic, as Zig has it.
   Refused: the characters, as Go; those and an empty text at each end, as Rust.
@@ -48,14 +50,18 @@ it, as Rust and Zig keep theirs. It moves out when packages are fetched.
   place, quadratic for a text someone chose to be.
 - **A `char`'s method says `ascii` where Unicode has a wider answer**, which takes tables and waits for a user,
   as upper and lower case do.
-- **`Option` has `Show`, as `@derive(Show)` would write it**, so `assert_eq` takes one. Cost: `None` printed
-  where an `else` was forgotten.
+- **`Option` and `Result` have `Show`, as `@derive(Show)` would write it**, so `assert_eq` takes one. Cost:
+  `None` printed where an `else` was forgotten.
+- **`parse_digits(text, base)` reads a `u64` in a base from 2 to 36, with no sign**, and `T.checked_from` makes
+  it any other type. Refused: `parse` with a base, which means nothing for a float.
 - **`Writer.write` takes a `Fmt`, not a `T: Show`**: given a `T`, it could keep it, so the borrow check
   would hold every value to the writer.
-- **A float is written with whole numbers of any size, as
+- **A float is written and read with whole numbers of any size, as
   [Steele and White](https://dl.acm.org/doi/10.1145/93542.93559) do**: exact, with no table and no heap.
   Refused: [Ryū](https://dl.acm.org/doi/10.1145/3192366.3192369), faster, for ten kilobytes of tables in
-  each program that prints a float.
+  each program that prints a float, and
+  [Eisel and Lemire's](https://arxiv.org/abs/2101.11408) reading, for as many, with the slow way still beside
+  it. Of a text's digits 768 are read, and whether one after them is not zero.
 - **Windows is asked through `kernel32.dll` alone**, so a program loads nothing else. The library splits the
   command line itself. Refused: `CommandLineToArgvW`, which loads `shell32.dll` into every program that
   reads its arguments.

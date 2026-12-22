@@ -16,7 +16,7 @@ impl[T: Copy] Copy for Option[T] { }
 /// `Some(a)` is equal to `Some(b)` where `a` is to `b`, and `None` to `None`.
 impl[T: Eq] Eq for Option[T] { }
 
-/// `Some(value: 3)` or `None`, as `@derive(Show)` writes an enum.
+/// `Some(value: 3)` or `None`, as a derived `Show` writes an enum.
 impl[T: Show] Show for Option[T] { }
 
 impl[@must_close T] Option[T] {
