@@ -388,6 +388,16 @@ impl Resolver<'_> {
                     && program.types[ret] == TyKind::Unit
                     && safety == Safety::Unsafe
             }
+            (Intrinsic::StartData, None) => {
+                generics.is_empty()
+                    && params.is_empty()
+                    && program.types[ret]
+                        == TyKind::Ptr {
+                            mutability: Mutability::Mutable,
+                            pointee: usize_ty,
+                        }
+                    && safety == Safety::Unsafe
+            }
             (Intrinsic::OutOfMemory, None) => {
                 generics.is_empty()
                     && params.is_empty()

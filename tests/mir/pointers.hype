@@ -20,6 +20,20 @@ impl[T] *T {
     pub fn cast[U](self: Self) -> *U
 }
 
+@intrinsic
+fn out_of_memory() -> Never
+
+enum Found { At { place: *u8 }, Nowhere }
+
+// The binding is written on every way to its use: none goes on from the panic.
+fn found(at: Found) -> *u8 {
+    let place = match at {
+        Found.At(place) => place,
+        Found.Nowhere => out_of_memory(),
+    }
+    place
+}
+
 fn measure[T]() -> usize { size_of[T]() + align_of[T]() }
 
 fn main() {

@@ -40,9 +40,29 @@ impl Runtime<'_> {
     const BYTES: Reg = Reg::X19;
     const LEN: Reg = Reg::X20;
 
-    /// The system starts the program here, with the stack it made. It runs `main` and ends
-    /// the program with the status 0.
-    pub(crate) fn start(&mut self, main: SymbolRef) {
+    /// The system starts the program here, with the stack it made. It keeps where the
+    /// arguments and the environment are in `words`, `start_data`'s, runs `main` and ends the
+    /// program with the status 0.
+    pub(crate) fn start(&mut self, words: SymbolRef, main: SymbolRef) {
+        let at = Reg::X9;
+        if self.system == System::Linux {
+            linux::started(self.asm);
+        }
+        self.asm.address_of(at, words);
+        // The count is an `int` of C on macOS, whose register's upper half says nothing: the
+        // word it goes to is zero.
+        for (rt, width, offset) in [
+            (Reg::X0, Width::W, 0),
+            (Reg::X1, Width::X, 8),
+            (Reg::X2, Width::X, 16),
+        ] {
+            self.asm.push(Inst::Store {
+                width,
+                rt,
+                base: at,
+                offset,
+            });
+        }
         self.asm.call(main);
         self.exit(0);
     }
@@ -259,13 +279,50 @@ impl Runtime<'_> {
 mod tests {
     use alloc::vec::Vec;
 
-    use hype_link::{FunctionId, ImportId, RelocationKind};
+    use hype_link::{DatumId, FunctionId, ImportId, RelocationKind};
 
     use super::*;
     use crate::aarch64::assembler::Link;
     use crate::aarch64::inst::LoadKind;
 
     const MAIN: SymbolRef = SymbolRef::Function(FunctionId::new(1));
+    const WORDS: SymbolRef = SymbolRef::Datum(DatumId::new(0));
+
+    /// The count in `x0`, the arguments in `x1` and the environment in `x2` kept in the words.
+    fn keep() -> [Inst; 5] {
+        let rd = Reg::X9;
+        let store = |width, rt, offset| Inst::Store {
+            width,
+            rt,
+            base: rd,
+            offset,
+        };
+        [
+            Inst::Adrp { rd },
+            Inst::Imm {
+                op: ImmOp::Add,
+                rd,
+                rn: rd,
+                imm: 0,
+            },
+            store(Width::W, Reg::X0, 0),
+            store(Width::X, Reg::X1, 8),
+            store(Width::X, Reg::X2, 16),
+        ]
+    }
+
+    /// The two instructions at `at` that hold the address of the words.
+    fn words_links(at: u32) -> [Link; 2] {
+        [
+            (at, RelocationKind::AdrPage21),
+            (at + 4, RelocationKind::AddLo12),
+        ]
+        .map(|(at, kind)| Link {
+            at,
+            kind,
+            target: WORDS,
+        })
+    }
 
     fn words(insts: &[Inst]) -> Vec<u32> {
         let words = insts.iter();
@@ -359,17 +416,47 @@ mod tests {
             symbols: &mut symbols,
             system: System::Linux,
         };
-        runtime.start(MAIN);
+        runtime.start(WORDS, MAIN);
+        // The stack holds the count, the arguments, a null, then the environment.
+        let started = [
+            Inst::Load {
+                kind: LoadKind::X,
+                rt: Reg::X0,
+                base: Reg::SP,
+                offset: 0,
+            },
+            Inst::Imm {
+                op: ImmOp::Add,
+                rd: Reg::X1,
+                rn: Reg::SP,
+                imm: 8,
+            },
+            movz(Reg::X2, 8),
+            Inst::MulAdd {
+                op: MulAddOp::Madd,
+                rd: Reg::X2,
+                rn: Reg::X0,
+                rm: Reg::X2,
+                ra: Reg::X1,
+            },
+            Inst::Imm {
+                op: ImmOp::Add,
+                rd: Reg::X2,
+                rn: Reg::X2,
+                imm: 8,
+            },
+        ];
         // `exit_group(0)` is the call 94.
         let exit = |status| [movz(Reg::X0, status), movz(Reg::X8, 94), Inst::Svc];
-        let start = [&[Inst::Bl { offset: 0 }][..], &exit(0)].concat();
+        let start = [&started[..], &keep(), &[Inst::Bl { offset: 0 }], &exit(0)].concat();
         assert_eq!(runtime.asm.words(), words(&start));
         let call_main = Link {
-            at: 0,
+            at: 40,
             kind: RelocationKind::Call26,
             target: MAIN,
         };
-        assert_eq!(runtime.asm.links(), [call_main]);
+        let links = [&words_links(20)[..], &[call_main]].concat();
+        assert_eq!(runtime.asm.links(), links);
 
         runtime.asm.clear();
         runtime.panic();
@@ -391,17 +478,17 @@ mod tests {
             symbols: &mut symbols,
             system: System::Macos,
         };
-        runtime.start(MAIN);
+        runtime.start(WORDS, MAIN);
         let exit = |status| [&[movz(Reg::X0, status)][..], &call_import()].concat();
-        let start = [&[Inst::Bl { offset: 0 }][..], &exit(0)].concat();
+        let start = [&keep()[..], &[Inst::Bl { offset: 0 }], &exit(0)].concat();
         assert_eq!(runtime.asm.words(), words(&start));
         // The first import named is `_exit`.
         let call_main = Link {
-            at: 0,
+            at: 20,
             kind: RelocationKind::Call26,
             target: MAIN,
         };
-        let links = [&[call_main][..], &import_links(8, 0)].concat();
+        let links = [&words_links(0)[..], &[call_main], &import_links(28, 0)].concat();
         assert_eq!(runtime.asm.links(), links);
 
         runtime.asm.clear();

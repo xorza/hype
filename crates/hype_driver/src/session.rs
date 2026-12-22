@@ -1,4 +1,6 @@
 use std::collections::HashMap;
+use std::env;
+use std::ffi::OsString;
 use std::fmt::Write as _;
 use std::fs;
 use std::io;
@@ -188,16 +190,17 @@ impl Session {
         self.program.entry(package)
     }
 
-    /// Runs the program from `entry` in the interpreter. What it prints goes to `out` as it
+    /// Runs the program from `entry` in the interpreter, with `args`, its name the first. What it prints goes to `out` as it
     /// prints, and how it ended short of its end is appended to `report`. The status is the
     /// program's. For a program that is checked, has no error and runs.
     pub(crate) fn interpret(
         &self,
         entry: InstanceId,
+        args: impl IntoIterator<Item = OsString>,
         out: &mut impl io::Write,
         report: &mut String,
     ) -> ExitCode {
-        let Err(error) = self.run(entry, out) else {
+        let Err(error) = self.run(entry, args, out) else {
             return ExitCode::SUCCESS;
         };
         let written = "a `String` takes every write";
@@ -282,11 +285,23 @@ impl Session {
     }
 
     /// Runs the program from `entry` to the end of its `main`.
-    fn run(&self, entry: InstanceId, out: &mut impl io::Write) -> Result<(), InterpretError> {
+    fn run(
+        &self,
+        entry: InstanceId,
+        args: impl IntoIterator<Item = OsString>,
+        out: &mut impl io::Write,
+    ) -> Result<(), InterpretError> {
         let program = &self.program;
         // The fuel of a run that is asked for is all there is, and its calls too: only the
         // program says when it ends, and the bytes of its stack how deep it goes.
         let mut machine = Machine::new(u64::MAX, u32::MAX);
+        let args: Vec<Vec<u8>> = args.into_iter().map(OsString::into_encoded_bytes).collect();
+        let vars: Vec<Vec<u8>> = env::vars_os()
+            .map(|(name, value)| [name.as_encoded_bytes(), b"=", value.as_encoded_bytes()].concat())
+            .collect();
+        machine
+            .start_with(&args, &vars)
+            .expect("a system starts no process with a gigabyte");
         let mut system = System::new(out, &mut machine);
         let mut outcome = machine.call(program, entry);
         loop {

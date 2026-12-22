@@ -1,3 +1,4 @@
+use alloc::vec;
 use alloc::vec::Vec;
 
 use hype_collections::{Id, IndexMap, index};
@@ -17,6 +18,7 @@ use crate::program::second_word::SecondWord;
 use crate::program::ty::{TyId, TyKind};
 use crate::program::vtable::VTableId;
 use crate::value::Value;
+use crate::value::bin_op::BinOp;
 use crate::value::conversion::Conversion;
 use crate::value::int;
 use crate::value::layout::Layout;
@@ -50,6 +52,8 @@ pub struct Machine {
     texts: IndexMap<Id<str>, Pointer>,
     /// Whether the run stopped at an external call, whose result it waits for.
     is_waiting: bool,
+    /// The words the program starts with, where the run was given them.
+    start: Option<Pointer>,
     /// Where the result of the function called first is, once it returned.
     result: Option<Pointer>,
 }
@@ -203,8 +207,53 @@ impl Machine {
             arg_texts: Vec::new(),
             texts: IndexMap::new(),
             is_waiting: false,
+            start: None,
             result: None,
         }
+    }
+
+    /// Gives the run what a system starts a program with: its arguments, the program's name the
+    /// first, and its environment, each a `NAME=value`. `None` where they do not fit the heap.
+    /// Before the run's one call.
+    pub fn start_with(&mut self, args: &[Vec<u8>], vars: &[Vec<u8>]) -> Option<()> {
+        assert!(self.memory.is_empty(), "a run is started before its call");
+        let args_at = self.texts_list(args)?;
+        let vars_at = self.texts_list(vars)?;
+        let words = [0; size_of::<u64>() * Intrinsic::START_WORDS as usize];
+        let ExternPointer(start) = self.give(&words, Layout::POINTER.align)?;
+        let word = |nth| {
+            let mut at = start;
+            at.offset = nth * Layout::POINTER.size;
+            at
+        };
+        let count = u64::try_from(args.len()).expect("a `usize` is 64 bits at most");
+        let memory = &mut self.memory;
+        let written = memory
+            .write(word(0), Layout::POINTER.size, count)
+            .and_then(|()| memory.write_pointer(word(1), args_at))
+            .and_then(|()| memory.write_pointer(word(2), vars_at));
+        written.expect("the block has as many words");
+        self.start = Some(start);
+        Some(())
+    }
+
+    /// Pointers to `texts`, each ended by a zero, and a null one after them, as C has a list.
+    fn texts_list(&mut self, texts: &[Vec<u8>]) -> Option<Pointer> {
+        let size = Layout::POINTER.size;
+        let nulls = vec![0; (texts.len() + 1) * size_of::<u64>()];
+        let ExternPointer(list) = self.give(&nulls, Layout::POINTER.align)?;
+        let mut to = list;
+        let mut ended = Vec::new();
+        for text in texts {
+            ended.clear();
+            ended.extend_from_slice(text);
+            ended.push(0);
+            let ExternPointer(at) = self.give(&ended, 1)?;
+            let written = self.memory.write_pointer(to, at);
+            written.expect("the list has room for each");
+            to.offset += size;
+        }
+        Some(list)
     }
 
     /// Calls a function that takes nothing, or values of no bytes, as `main` its heap, and
@@ -493,7 +542,7 @@ impl Machine {
                             return Some(Outcome::Extern(ExternCall::Syscall));
                         }
                         if let Err(what) =
-                            self.heap_call(program, mir, locals, intrinsic, args, dest)
+                            self.memory_call(program, mir, locals, intrinsic, args, dest)
                         {
                             return undefined(what);
                         }
@@ -931,8 +980,18 @@ impl Machine {
         match value {
             Rvalue::Use(operand) => self.store(program, mir, locals, operand, to, ty)?,
             Rvalue::Binary { op, lhs, rhs } => {
-                let (scalar, lhs) = self.scalar(program, mir, locals, lhs)?;
-                let (_, rhs) = self.scalar(program, mir, locals, rhs)?;
+                let operands = [lhs, rhs].map(|operand| self.scalar(program, mir, locals, operand));
+                // A pointer has no address, which is known all the same to be no zero.
+                if let [Err(Undefined::PointerRead), Ok((_, 0))]
+                | [Ok((_, 0)), Err(Undefined::PointerRead)] = operands
+                    && let BinOp::Eq | BinOp::Ne = op
+                {
+                    let is_other = u64::from(op == BinOp::Ne);
+                    self.memory.write(to, Scalar::Bool.size(), is_other)?;
+                    return Ok(());
+                }
+                let [lhs, rhs] = operands;
+                let ((scalar, lhs), (_, rhs)) = (lhs?, rhs?);
                 let bits = match scalar {
                     Scalar::Int(ty) => op.eval_int(ty, lhs, rhs)?,
                     Scalar::Float(ty) => op.eval_float(ty, lhs, rhs),
@@ -1150,10 +1209,11 @@ impl Machine {
         Ok(())
     }
 
-    /// Runs a call of `heap_alloc` or `heap_free`, of `args`, whose result goes to `dest`:
+    /// Runs a call of `start_data`, `heap_alloc` or `heap_free`, of `args`, whose result goes to
+    /// `dest`:
     /// a block of the heap is the memory's own, as Miri keeps one allocation a `malloc`, so a
     /// use after a free and a free of what was not given are found.
-    fn heap_call(
+    fn memory_call(
         &mut self,
         program: &Program,
         mir: &Mir,
@@ -1199,7 +1259,13 @@ impl Machine {
                 };
                 self.memory.heap_free(block, layout)
             }
-            _ => unreachable!("the heap's calls are these two"),
+            Intrinsic::StartData => {
+                // A run of no program, as comptime's, started with nothing.
+                let start = self.start.ok_or(Undefined::NoPointer)?;
+                let to = self.place(program, mir, locals, dest)?;
+                self.memory.write_pointer(to.at, start)
+            }
+            _ => unreachable!("the calls that stay are these three and a system's"),
         }
     }
 

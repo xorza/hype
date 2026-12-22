@@ -2,8 +2,10 @@
 //! stages in order; each stage lives in its own `hype_*` crate and does no I/O.
 
 use std::env;
+use std::ffi::OsString;
 use std::fs;
 use std::io::{self, Write};
+use std::iter;
 use std::panic;
 use std::path::{Path, PathBuf};
 use std::process::{self, ExitCode};
@@ -72,10 +74,15 @@ fn run(command: Command) -> Result<ExitCode, ExitCode> {
             checked(&package, target_of(target)?)?;
             Ok(ExitCode::SUCCESS)
         }
-        Command::Interpret { package, target } => {
+        Command::Interpret {
+            package,
+            target,
+            args,
+        } => {
             let (session, _, entry) = program(&package, target_of(target)?)?;
             let mut report = String::new();
-            let status = session.interpret(entry, &mut io::stdout().lock(), &mut report);
+            let args = iter::once(package.into_os_string()).chain(args);
+            let status = session.interpret(entry, args, &mut io::stdout().lock(), &mut report);
             print(io::stderr(), &report);
             Ok(status)
         }
@@ -87,9 +94,9 @@ fn run(command: Command) -> Result<ExitCode, ExitCode> {
             build(&package, target_of(target)?, output)?;
             Ok(ExitCode::SUCCESS)
         }
-        Command::Run { package } => {
+        Command::Run { package, args } => {
             let executable = build(&package, target_of(None)?, None)?;
-            execute(&executable).map_err(|error| {
+            execute(&executable, &args).map_err(|error| {
                 print(io::stderr(), &format!("{error}\n"));
                 ExitCode::FAILURE
             })
@@ -170,12 +177,12 @@ fn default_output(package: &Path, name: &str, target: Target) -> PathBuf {
     package.join("build").join(target.to_string()).join(name)
 }
 
-/// Runs an executable to its end, with this process's input and outputs, and gives its
+/// Runs an executable to its end with `args`, this process's input and outputs, and gives its
 /// status.
-fn execute(executable: &Path) -> Result<ExitCode, RunError> {
+fn execute(executable: &Path, args: &[OsString]) -> Result<ExitCode, RunError> {
     // A path with no folder would be looked for among the system's programs.
     let path = Path::new(".").join(executable);
-    let status = process::Command::new(&path).status();
+    let status = process::Command::new(&path).args(args).status();
     let status = status.map_err(|source| RunError::NotStarted {
         path: PathBuf::from(executable),
         source,

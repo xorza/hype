@@ -5,7 +5,9 @@ use core::fmt::Write;
 
 use hype_collections::{Id, IndexMap, index};
 use hype_link::{DataRelocation, DatumId, DatumKind, FunctionId, ImportId, Object, SymbolRef};
-use hype_sema::{Arity, GlobalId, InstanceId, PanicKind, Program, Repr, Scalar, VTableId};
+use hype_sema::{
+    Arity, GlobalId, InstanceId, Intrinsic, PanicKind, Program, Repr, Scalar, VTableId,
+};
 use hype_source::{FileId, Location};
 use hype_syntax::{BitWidth, IntType, Signedness};
 
@@ -34,6 +36,8 @@ pub(crate) struct Symbols {
     /// The block the library's heap keeps its state in, where a call of the heap is
     /// written.
     heap_state: Option<DatumId>,
+    /// The words the program's start writes, `start_data`'s.
+    start_data: Option<DatumId>,
     /// The functions of the system's library the code calls, by their names.
     imports: IndexMap<String, ImportId>,
     /// A buffer for a line and for a name.
@@ -286,6 +290,14 @@ impl Symbols {
             .add_datum(&vec![0; size], align, DatumKind::Writable);
         self.heap_state = Some(datum);
         datum
+    }
+
+    /// The words `start_data` gives, every byte zero as the program starts.
+    pub(crate) fn start_data(&mut self) -> DatumId {
+        let words = [0; 8 * Intrinsic::START_WORDS as usize];
+        *self
+            .start_data
+            .get_or_insert_with(|| self.object.add_datum(&words, 8, DatumKind::Writable))
     }
 
     fn add_text(object: &mut Object, text: &str) -> Text {

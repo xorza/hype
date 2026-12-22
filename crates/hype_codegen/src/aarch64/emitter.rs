@@ -1411,12 +1411,14 @@ impl Emitter<'_> {
                 next,
             } => {
                 let program = self.program;
-                if let Callee::Instance(called) = callee
-                    && program.intrinsic_of(called) == Some(Intrinsic::Syscall)
-                {
-                    self.syscall(mir.operands(args), dest)?;
-                } else {
-                    self.call(callee, mir.operands(args), dest)?;
+                let intrinsic = match callee {
+                    Callee::Instance(called) => program.intrinsic_of(called),
+                    _ => None,
+                };
+                match intrinsic {
+                    Some(Intrinsic::Syscall) => self.syscall(mir.operands(args), dest)?,
+                    Some(Intrinsic::StartData) => self.start_data(dest),
+                    _ => self.call(callee, mir.operands(args), dest)?,
                 }
                 self.goto(next);
             }
@@ -1467,6 +1469,14 @@ impl Emitter<'_> {
             }
         }
         Ok(())
+    }
+
+    /// `start_data`: where the words are that the program's start wrote.
+    fn start_data(&mut self, dest: Place) {
+        let words = self.symbols.start_data();
+        self.asm.address_of(Reg::X0, SymbolRef::Datum(words));
+        let (to, _) = self.place(dest, Self::TO);
+        self.store_scalar(Scalar::Pointer, Reg::X0, to);
     }
 
     /// A system call of Linux: its number in `x8` and the six words after it from `x0` on,

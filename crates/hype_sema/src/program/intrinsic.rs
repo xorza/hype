@@ -72,11 +72,18 @@ pub enum Intrinsic {
     /// `unsafe fn heap_free(pointer: *mut u8, size: usize, align: usize)`: gives back what
     /// `heap_alloc` gave, of the size and alignment it was asked.
     HeapFree,
+    /// `unsafe fn start_data() -> *mut usize`: the words a program starts with, each zero but
+    /// those the system gave: how many arguments, where their pointers are, and where the
+    /// environment's are. As many as [`Intrinsic::START_WORDS`], the last the library's own.
+    StartData,
     /// `fn out_of_memory() -> Never`: panics, where the heap has no more memory to give.
     OutOfMemory,
 }
 
 impl Intrinsic {
+    /// The words `start_data` gives.
+    pub const START_WORDS: u64 = 4;
+
     /// The intrinsic of the name `name` declared in a module, `owner` `None`, or in the
     /// `@lang` block of `owner`.
     pub(crate) fn find(owner: Option<Owner>, name: &str) -> Option<Self> {
@@ -87,6 +94,7 @@ impl Intrinsic {
             (None, "syscall") => Self::Syscall,
             (None, "heap_alloc") => Self::HeapAlloc,
             (None, "heap_free") => Self::HeapFree,
+            (None, "start_data") => Self::StartData,
             (None, "out_of_memory") => Self::OutOfMemory,
             (None, "from_address") => Self::FromAddress,
             (None, "from_parts") => Self::FromParts,
@@ -143,6 +151,7 @@ impl Intrinsic {
             }
             Self::HeapAlloc => "unsafe fn heap_alloc(size: usize, align: usize) -> Option[*mut u8]",
             Self::HeapFree => "unsafe fn heap_free(pointer: *mut u8, size: usize, align: usize)",
+            Self::StartData => "unsafe fn start_data() -> *mut usize",
             Self::OutOfMemory => "fn out_of_memory() -> Never",
         }
     }
@@ -150,7 +159,10 @@ impl Intrinsic {
     /// Whether a call of it stays a call, which the interpreter and the backend each answer
     /// in their own way: the others are lowered to what they compute where they are called.
     pub(crate) const fn is_call(self) -> bool {
-        matches!(self, Self::Syscall | Self::HeapAlloc | Self::HeapFree)
+        matches!(
+            self,
+            Self::Syscall | Self::HeapAlloc | Self::HeapFree | Self::StartData
+        )
     }
 }
 
@@ -165,6 +177,10 @@ mod tests {
         assert_eq!(Intrinsic::find(None, "target"), Some(Intrinsic::Target));
         assert_eq!(Intrinsic::find(None, "size_of"), Some(Intrinsic::SizeOf));
         assert_eq!(Intrinsic::find(None, "align_of"), Some(Intrinsic::AlignOf));
+        assert_eq!(
+            Intrinsic::find(None, "start_data"),
+            Some(Intrinsic::StartData)
+        );
         assert_eq!(Intrinsic::find(pointer, "add"), Some(Intrinsic::Add));
         assert_eq!(Intrinsic::find(mutable, "add"), Some(Intrinsic::Add));
         assert_eq!(Intrinsic::find(mutable, "sub"), Some(Intrinsic::Sub));

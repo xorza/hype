@@ -38,7 +38,7 @@ A function can affect only three things:
 - data it received through `&mut`;
 - the outside world, through effects declared in its signature after `uses`.
 
-Reading the outside world also requires an effect. The library declares the effects that reach the system: files, network, clock, random numbers, output, and the program's arguments: `Env.args()` gives a `Result` of a `&[&Str]` that lives as long as the program, or the error that an argument is not UTF-8. `Env.var(name)` reads a variable of the environment: `None` where it is not set, and the same error for a value that is not UTF-8. A program sets none. Any package may declare its own.
+Reading the outside world also requires an effect. The library declares the effects that reach the system: files, network, clock, random numbers, output, and the program's arguments: `Env.args()` gives a `Result` of a `&[&Str]` that lives as long as the program, or the error that an argument is not UTF-8. `Env.var(name)` reads a variable of the environment: `None` where it is not set, as no name that is empty or holds a `=` is, and an error for a value that is not UTF-8. A program sets none. Any package may declare its own.
 
 ```
 fn total(items: &[Item]) -> i32                               // computes only

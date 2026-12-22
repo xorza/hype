@@ -20,6 +20,8 @@ pub(crate) enum Command {
         /// What the program is compiled for, as `target()` gives it: this machine where none
         /// is named.
         target: Option<Target>,
+        /// The program's own arguments, after its name.
+        args: Vec<OsString>,
     },
     /// Compile a package's program to an executable.
     Build {
@@ -32,6 +34,8 @@ pub(crate) enum Command {
     /// Build a package's program for this machine and run it.
     Run {
         package: PathBuf,
+        /// The program's own arguments, after its name.
+        args: Vec<OsString>,
     },
     Help,
 }
@@ -42,11 +46,13 @@ struct Arguments {
     package: Option<PathBuf>,
     target: Option<Target>,
     output: Option<PathBuf>,
+    /// What follows `--`.
+    args: Vec<OsString>,
 }
 
 impl Command {
     pub(crate) const USAGE: &str = "\
-Usage: hype <command> [package] [options]
+Usage: hype <command> [package] [options] [-- arguments]
 
 Commands:
   check        Report every error in a package
@@ -63,6 +69,8 @@ Options of build:
   --output <path>         Where the executable is written: build/<target>/<package> in the
                           package where none is named
 
+What follows `--` goes to the program that interpret or run starts.
+
 A package is a folder with a `package.hype` and a `src`: the current folder where none is named.
 ";
 
@@ -74,6 +82,7 @@ A package is a folder with a `package.hype` and a `src`: the current folder wher
             .iter()
             .any(|command| name == *command);
         let takes_output = name == "build";
+        let takes_args = name == "interpret" || name == "run";
         let is_command = ["check", "interpret", "build", "run", "help", "--help", "-h"]
             .iter()
             .any(|command| name == *command);
@@ -83,6 +92,10 @@ A package is a folder with a `package.hype` and a `src`: the current folder wher
 
         let mut arguments = Arguments::default();
         while let Some(argument) = args.next() {
+            if takes_args && argument == "--" {
+                arguments.args = args.collect();
+                break;
+            }
             let is_option = argument.as_encoded_bytes().starts_with(b"-");
             if !is_option {
                 if name == "help" || arguments.package.is_some() {
@@ -113,17 +126,22 @@ A package is a folder with a `package.hype` and a `src`: the current folder wher
             package,
             target,
             output,
+            args,
         } = arguments;
         let package = package.unwrap_or_else(|| PathBuf::from("."));
         Ok(match name.to_str() {
             Some("check") => Self::Check { package, target },
-            Some("interpret") => Self::Interpret { package, target },
+            Some("interpret") => Self::Interpret {
+                package,
+                target,
+                args,
+            },
             Some("build") => Self::Build {
                 package,
                 target,
                 output,
             },
-            Some("run") => Self::Run { package },
+            Some("run") => Self::Run { package, args },
             _ => Self::Help,
         })
     }
@@ -159,6 +177,7 @@ mod tests {
             Ok(Command::Interpret {
                 package: PathBuf::from("games/pong"),
                 target: None,
+                args: Vec::new(),
             })
         );
         assert_eq!(
@@ -166,6 +185,7 @@ mod tests {
             Ok(Command::Interpret {
                 package: PathBuf::from("."),
                 target: None,
+                args: Vec::new(),
             })
         );
         // A check and a run in the compiler are for a target too.
@@ -182,20 +202,46 @@ mod tests {
             Ok(Command::Interpret {
                 package: PathBuf::from("pong"),
                 target: macos,
+                args: Vec::new(),
             })
         );
         assert_eq!(
             parse(&["run", "games/pong"]),
             Ok(Command::Run {
-                package: PathBuf::from("games/pong")
+                package: PathBuf::from("games/pong"),
+                args: Vec::new(),
             })
         );
         assert_eq!(
             parse(&["run"]),
             Ok(Command::Run {
-                package: PathBuf::from(".")
+                package: PathBuf::from("."),
+                args: Vec::new(),
             })
         );
+        // Whatever follows `--` is the program's, another `--` and an option among it.
+        let args = ["a", "--", "--target"].map(OsString::from).to_vec();
+        assert_eq!(
+            parse(&["run", "pong", "--", "a", "--", "--target"]),
+            Ok(Command::Run {
+                package: PathBuf::from("pong"),
+                args: args.clone(),
+            })
+        );
+        assert_eq!(
+            parse(&["interpret", "--", "a", "--", "--target"]),
+            Ok(Command::Interpret {
+                package: PathBuf::from("."),
+                target: None,
+                args,
+            })
+        );
+        for command in ["check", "build", "help"] {
+            assert_eq!(
+                parse(&[command, "--", "a"]),
+                Err(UsageError::UnknownOption(OsString::from("--")))
+            );
+        }
         for help in ["help", "--help", "-h"] {
             assert_eq!(parse(&[help]), Ok(Command::Help));
         }

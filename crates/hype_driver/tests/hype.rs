@@ -2,6 +2,7 @@
 //! it ends with.
 
 use std::env::consts::{ARCH, OS};
+use std::ffi::OsStr;
 use std::fmt::Write as _;
 use std::fs;
 use std::path::{MAIN_SEPARATOR_STR, Path, PathBuf};
@@ -19,11 +20,12 @@ struct Run {
 }
 
 fn hype(folder: &Path, args: &[&str]) -> Run {
-    let output = Command::new(env!("CARGO_BIN_EXE_hype"))
-        .args(args)
-        .current_dir(folder)
-        .output()
-        .unwrap();
+    ended(Command::new(env!("CARGO_BIN_EXE_hype")).args(args), folder)
+}
+
+/// What a command run from `folder` gave.
+fn ended(command: &mut Command, folder: &Path) -> Run {
+    let output = command.current_dir(folder).output().unwrap();
     Run {
         status: output.status.code(),
         stdout: String::from_utf8(output.stdout).unwrap(),
@@ -53,7 +55,7 @@ fn folder(name: &str, files: &[(&str, &[u8])]) -> PathBuf {
 }
 
 const USAGE: &str = "\
-Usage: hype <command> [package] [options]
+Usage: hype <command> [package] [options] [-- arguments]
 
 Commands:
   check        Report every error in a package
@@ -69,6 +71,8 @@ Options of check, interpret and build:
 Options of build:
   --output <path>         Where the executable is written: build/<target>/<package> in the
                           package where none is named
+
+What follows `--` goes to the program that interpret or run starts.
 
 A package is a folder with a `package.hype` and a `src`: the current folder where none is named.
 ";
@@ -487,6 +491,107 @@ fn an_executable_is_written_where_it_is_asked_for() {
         "error: no code is generated for `x86_64-windows` yet\n"
     );
     assert_eq!(run.status, Some(1));
+}
+
+/// A program that prints each argument after its name, twice, then the variable `HYPE_A`.
+const ENV_PROGRAM: &str = r#"
+use std.env.Env
+use std.out.Out
+
+fn print(text: &Str) uses impl Out {
+    Out.write(text) else ()
+    Out.write("\n") else ()
+}
+
+fn print_args() uses impl Env, impl Out {
+    match Env.args() {
+        Ok(args) => {
+            for nth in 1..args.len() {
+                print(args[nth])
+            }
+        },
+        Err(error) => print(if error.index == 2 { "the second is not UTF-8" } else { "wrong" }),
+    }
+}
+
+fn main() uses impl Env, impl Out {
+    print_args()
+    print_args()
+    print(match Env.var("HYPE_A") {
+        Ok(Some(value)) => value,
+        Ok(None) => "not set",
+        Err(_) => "not UTF-8",
+    })
+}
+"#;
+
+/// Runs `ENV_PROGRAM` with `args` and `HYPE_A` as given, in the interpreter for each target
+/// and as an executable where this machine is one, each to print `stdout`.
+fn check_env(group: &str, args: &[&OsStr], var: Option<&OsStr>, stdout: &str) {
+    let (name, above) = package(
+        group,
+        "env.hype",
+        &format!(
+            "{ENV_PROGRAM}//- package\nname = \"corpus.env\"\ndependencies = (std: (path: \"../library/std\"))\n"
+        ),
+    );
+    library_beside(group);
+    let host = format!("{ARCH}-{OS}");
+    let mut commands = Vec::new();
+    for (target, _) in TARGETS {
+        commands.push(vec!["interpret", "--target", target, &name]);
+        if target == host {
+            commands.push(vec!["run", &name]);
+        }
+    }
+    for command in commands {
+        let mut run = Command::new(env!("CARGO_BIN_EXE_hype"));
+        run.args(&command).env_remove("HYPE_A");
+        if !args.is_empty() {
+            run.arg("--").args(args);
+        }
+        if let Some(value) = var {
+            run.env("HYPE_A", value);
+        }
+        let expected = Run {
+            status: Some(0),
+            stdout: String::from(stdout),
+            stderr: String::new(),
+        };
+        assert_eq!(ended(&mut run, &above), expected, "{command:?} {args:?}");
+    }
+}
+
+#[test]
+fn a_program_reads_its_arguments_and_its_environment() {
+    check_env("env", &[], None, "not set\n");
+    let args = ["a", "", "é --target"].map(OsStr::new);
+    let printed = "a\n\né --target\n";
+    let stdout = format!("{printed}{printed}b=c\n");
+    check_env("env", &args, Some(OsStr::new("b=c")), &stdout);
+    check_env(
+        "env",
+        &[OsStr::new("--")],
+        Some(OsStr::new("")),
+        "--\n--\n\n",
+    );
+}
+
+/// A system whose arguments are text gives no other.
+#[cfg(unix)]
+#[test]
+fn an_argument_or_a_variable_that_is_not_utf_8_is_an_error() {
+    use std::os::unix::ffi::OsStrExt as _;
+
+    let bytes = OsStr::from_bytes(b"a\xff");
+    let told = "the second is not UTF-8\n";
+    let args = [OsStr::new("a"), bytes, bytes];
+    check_env(
+        "env_bytes",
+        &args,
+        Some(bytes),
+        &format!("{told}{told}not UTF-8\n"),
+    );
 }
 
 #[test]

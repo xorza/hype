@@ -2050,17 +2050,6 @@ The batches follow what each stands on, and three things come before their first
 - **A batch that held two things is two**, a letter each, so every commit ends at a command
   that does something new and the numbers other sections name stay.
 
-## Batch 14: Effects
-
-- [ ] `Env` and `Env.args()`: the runtime keeps where the system left the arguments, on both
-  systems, and builds the slice before `main`; `hype run` and `hype interpret` pass what
-  follows `--`. Tests: a `run/` case that prints its three arguments, and none; `with Env` in a
-  test that gives a literal; an argument that is not UTF-8, the `ArgsError` with its index, and
-  under `?` in `main` the line printed and status 1.
-- [ ] `Env.var(name)`, over the variables the system left beside the arguments. Tests: a
-  variable set, `Some` of its exact text; one not set, `None`; one whose value is not UTF-8,
-  its `VarError`; a name with `=` in it, `None`; `with Env` that gives one.
-
 ## Batch 15: Text
 
 - [ ] `///` and `//!`: tokens the lexer keeps, attached by the parser to what follows or to
@@ -2086,7 +2075,8 @@ The batches follow what each stands on, and three things come before their first
   substitution, on the interpreter and the backend; a `panic` at comptime is a compile error
   with its message.
 - [ ] `main`'s result: nothing, a `u8`, or a `Result` of either with an error that is shown.
-  Tests, on both engines: a status of 3 returned; an `Err` prints `error: ` and its text and
+  Tests, on both engines: a status of 3 returned; `Env.args()?` of one that is not UTF-8, the line
+  printed and status 1; an `Err` prints `error: ` and its text and
   ends with 1; a `defer` in `main` has run before either; a `main` that returns an `i32`, and
   one whose error is must-close, each its error.
 - [ ] `print`, `String.from(heap, …)`, `append`. `debug_i64` and `debug_str` are deleted, every
@@ -2469,6 +2459,12 @@ The batches follow what each stands on, and three things come before their first
 - **Batch 13b, the runtime's block is one zeroed state the library declares**, whose
   `is_started` is false until the first call: zero bytes are no `Pool`, as `Option`'s `None`
   is its second variant.
+
+- **Batch 14, the list of arguments is built at the first `Env.args()`**, not before `main`: a
+  program that asks for none pays nothing, and what is no UTF-8 is an error where it is read. The
+  runtime keeps the count and the two addresses for every program, in the block `start_data` gives.
+- **Batch 14, `?` on an `ArgsError` in `main` is tested with batch 15's `main` result**, which
+  prints the line.
 
 ## Decisions
 
@@ -3244,6 +3240,13 @@ Taken while the plan was carried out; each stays when its item is deleted.
   there. Refused: `Out.write` with no result, which hides a full disk. As Go's
   [`errors.Is(err, fs.ErrNotExist)`](https://pkg.go.dev/io/fs#pkg-variables) and Rust's
   [`ErrorKind`](https://doc.rust-lang.org/std/io/enum.ErrorKind.html).
+- **Batch 14, `Env`'s operations take `&mut Self`**, so it is no shared effect: a thread asks its
+  parent for a variable. `VarError` and `ArgsError` are types of their own, as Rust's
+  [`VarError`](https://doc.rust-lang.org/std/env/enum.VarError.html) is, the second with the index.
+- **Batch 14, no variable has a name that is empty or holds an `=`**: `None`, as POSIX's
+  [`getenv`](https://pubs.opengroup.org/onlinepubs/9799919799/functions/getenv.html) finds none.
+- **Batch 14, `hype interpret` gives a program the compiler's own environment**, as `hype run` does,
+  and the package's path as its name.
 - **Batch 14, `close` gives no error**, so `defer f.close()` stands alone. Rust's `File` ignores the
   error too and names [`sync_all`](https://doc.rust-lang.org/std/fs/struct.File.html) for a program
   that must know; the library adds one with its first user.

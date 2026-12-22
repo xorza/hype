@@ -70,7 +70,9 @@ impl Compiler {
         match item {
             Item::Start => {
                 let main = self.symbols.function(Item::Instance(entry));
-                self.runtime().start(SymbolRef::Function(main));
+                let words = self.symbols.start_data();
+                self.runtime()
+                    .start(SymbolRef::Datum(words), SymbolRef::Function(main));
             }
             Item::Panic => self.runtime().panic(),
             Item::DebugI64 => self.runtime().debug_i64(),

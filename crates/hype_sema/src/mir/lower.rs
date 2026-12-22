@@ -787,6 +787,8 @@ impl<'a> Lowerer<'a> {
                     let kind = PanicKind::OutOfMemory;
                     self.end(Terminator::Assert { cond, kind, next }, node);
                     self.enter(next);
+                    // Nothing goes on after a panic, so nothing reads the value it is not.
+                    self.leave(Terminator::Goto(next), node);
                 } else if intrinsic == Some(Intrinsic::Write) {
                     let &[pointer, value] = &self.operand_stack[mark..] else {
                         unreachable!("`write` takes a pointer and a value");
@@ -1321,7 +1323,10 @@ impl<'a> Lowerer<'a> {
             }
             Intrinsic::OutOfMemory => unreachable!("a panic ends its block"),
             Intrinsic::DropInPlace => unreachable!("a drop ends its block"),
-            Intrinsic::Syscall | Intrinsic::HeapAlloc | Intrinsic::HeapFree => {
+            Intrinsic::Syscall
+            | Intrinsic::HeapAlloc
+            | Intrinsic::HeapFree
+            | Intrinsic::StartData => {
                 unreachable!("a call stays one")
             }
         }

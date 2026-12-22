@@ -1,3 +1,33 @@
+main.found
+    _0: *u8
+    _1: Found at
+    _2: *u8 place
+    _3: *u8 place
+    _4: u8
+bb0:
+    StorageLive(_2)
+    _4 = discriminant(_1)
+    switch _4 [0: bb1, else: bb3]
+bb1:
+    StorageLive(_3)
+    _3 = (_1 as At).place
+    goto bb2
+bb2:
+    _2 = _3
+    StorageDead(_3)
+    goto bb6
+bb3:
+    goto bb4
+bb4:
+    assert(false, "memory allocation failed") -> bb5
+bb5:
+    goto bb5
+bb6:
+    _0 = _2
+    StorageDead(_2)
+    drop _1 -> bb7
+bb7:
+    return
 main.measure
     _0: usize
     _1: usize

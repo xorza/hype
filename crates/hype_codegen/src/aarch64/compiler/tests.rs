@@ -160,10 +160,11 @@ fn main() {
         add(Width::B, LoadKind::B, Extension::Zero, 7, 44)
     );
 
-    // The line is data and the routine a function, both for the linker to place.
+    // The line is data and the routine a function, both for the linker to place. The words
+    // the program starts with are the datum before them.
     let link = |at, kind, target| Link { at, kind, target };
     let panic = SymbolRef::Function(FunctionId::new(4));
-    for (function, line) in [(add_i32, 0), (add_u7, 1)] {
+    for (function, line) in [(add_i32, 1), (add_u7, 2)] {
         let line = SymbolRef::Datum(DatumId::new(line));
         assert_eq!(
             function.links,
@@ -194,7 +195,15 @@ fn main() {
     );
     let start = &functions[0];
     let main_id = SymbolRef::Function(FunctionId::new(1));
-    assert_eq!(start.links, [link(0, RelocationKind::Call26, main_id)]);
+    let words = SymbolRef::Datum(DatumId::new(0));
+    assert_eq!(
+        start.links,
+        [
+            link(20, RelocationKind::AdrPage21, words),
+            link(24, RelocationKind::AddLo12, words),
+            link(40, RelocationKind::Call26, main_id),
+        ]
+    );
 }
 
 #[test]
