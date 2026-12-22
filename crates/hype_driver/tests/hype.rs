@@ -325,7 +325,8 @@ fn interpret() {
 
 /// The programs whose result is their target's: each is built for every target and, where
 /// it builds, run in the interpreter for it, with a part of the `.out` each. Where this
-/// machine is the target, the executable runs to what the interpreter gives.
+/// machine is the target, the executable runs to what the interpreter gives, but where the
+/// interpreter refuses to: it alone knows the types of the functions it answers.
 #[test]
 fn target() {
     let host = format!("{ARCH}-{OS}");
@@ -344,7 +345,8 @@ fn target() {
                 continue;
             }
             let interpreted = transcript(hype(&above, &["interpret", "--target", target, &name]));
-            if target == host {
+            let is_refused = interpreted.contains("error: the interpreter ");
+            if target == host && !is_refused {
                 let native = transcript(hype(&above, &["run", &name]));
                 if native != interpreted {
                     writeln!(
