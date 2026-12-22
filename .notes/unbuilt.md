@@ -4,28 +4,6 @@ The reasons behind rules `DESIGN.md` already states, or gives as to come, for wo
 A proposal takes its section over and deletes it here. The facts and sources are in
 [`research/`](research/2026-12-21-compiler-architecture.md).
 
-## Threads
-
-- **A thread lives no longer than the call that starts it**, as Rust's
-  [`thread::scope`](https://doc.rust-lang.org/std/thread/fn.scope.html), so its closure borrows as any
-  closure does. Refused: a detached thread beside it, a second kind that owns all it captures. Cost: one
-  that serves for the program's life is started in `main`.
-- **A shared effect is told by its operations' `&Self`.** Refused: a mark on the effect, two ways to say
-  one thing; a thread's closure with no effect, where no server gives a thread to a connection.
-- **Two traits, `Send` and `Sync`.** Refused: one for both, where an arena a thread does not compile, as an
-  arena moves and is not shared.
-- **A `Mutex` is entered by a closure**, as Swift's
-  [`withLock`](https://developer.apple.com/documentation/synchronization/mutex). Refused: a guard, a lock
-  held to its block's end and a type that is `Sync` and not `Send`; channels alone, where a counter is a
-  thread and a protocol; `lock` as an effect, which no implementation of an effect could call. Cost: no
-  lock spans two statements of its caller.
-- **`+ Send` and `+ Sync` end a `fn` or a `dyn`, and neither is assumed**, as Rust's `dyn Trait + Send`.
-  Refused: a marker before the type, a second spelling of a trait; every such type both, which refuses a
-  closure that pushes to an arena. The flags are the type's own, in `TyKind`.
-- **Threads in the compiler itself** have one place: `hype_codegen` a function at a time over the
-  `&Program` that `check` leaves. Parsing a file is a function of its text, and moves beside it when a
-  measurement asks.
-
 ## `async`
 
 - **`async fn` is a kind of function, awaited where it is called**, as
