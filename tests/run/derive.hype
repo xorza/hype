@@ -3,7 +3,9 @@ name = "corpus.derive"
 dependencies = (std: (path: "../library/std"))
 //- main
 use markers
+use markers.Clone
 use markers.Range
+use markers.Reset
 use std.alloc.Heap
 use std.box.Box
 use std.cmp.Eq
@@ -60,6 +62,18 @@ trait Validate {
     }
 }
 
+// Each field is private to this module, as the derive of a trait of another one is written here.
+@derive(Clone, Reset)
+struct Save { score: i32, tag: Tag, best: Array[Tag, 1] }
+
+struct Slots[T] { comptime for f in T.fields { f.name: Tag } count: i32 }
+impl[T] Clone for Slots[T] { }
+impl[T] Reset for Slots[T] { }
+
+struct Tag { n: i32 }
+impl Clone for Tag { fn clone(self: &Self) -> Self { Tag(n: self.n + 1) } }
+impl Reset for Tag { fn reset(self: &mut Self) { self.n = 0 } }
+
 comptime MOST = 50_i32 + 50
 
 @derive(Validate)
@@ -102,6 +116,14 @@ fn main(heap: Heap) uses impl Out {
     print(Player(hp: 100, cache: Cache(), side: -1, name: "in").valid())
     print(Player(hp: 101, cache: Cache(), side: 0, name: "hp").valid())
     print(Player(hp: 0, cache: Cache(), side: 2, name: "side").valid())
+    mut save = Save(score: 7, tag: Tag(n: 1), best: [Tag(n: 5)])
+    mut copy = save.clone()
+    save.reset()
+    print("${save.score} ${save.tag.n} ${copy.score} ${copy.tag.n} ${copy.best[0].n}")
+    mut slots = Slots[Vec2](x: Tag(n: 1), y: Tag(n: 2), count: 3).clone()
+    print("${slots.x.n} ${slots.y.n} ${slots.count}")
+    slots.reset()
+    print("${slots.x.n} ${slots.y.n} ${slots.count}")
     fields[Player]()
     fields[Kept[Player]]()
     fields[Kept[Tower]]()
@@ -109,3 +131,21 @@ fn main(heap: Heap) uses impl Out {
 }
 //- markers
 pub struct Range { pub min: i32, pub max: i32 }
+pub trait Clone {
+    fn clone(self: &Self) -> Self {
+        Self(comptime for f in Self.fields { f.name: self.get(f).clone() })
+    }
+}
+impl Clone for i32 { fn clone(self: &Self) -> Self { *self } }
+impl[T: Clone] Clone for Array[T, 1] { fn clone(self: &Self) -> Self { [self[0].clone()] } }
+pub trait Reset {
+    // By `get` and by name.
+    fn reset(self: &mut Self) {
+        comptime for f in Self.fields {
+            self.get(f).reset()
+            self.field(f.name).reset()
+        }
+    }
+}
+impl Reset for i32 { fn reset(self: &mut Self) { *self = 0 } }
+impl[T: Reset] Reset for Array[T, 1] { fn reset(self: &mut Self) { self[0].reset() } }

@@ -5,6 +5,7 @@ use hype_syntax::{Mutability, Node, NodeId, NodeList, TokenId, Visibility};
 
 use crate::check::{Checker, Expect, FieldName, LoopFrame};
 use crate::hir::{Borrow, Expr, ExprId};
+use crate::program::def::DefId;
 use crate::program::error::{Expected, SemaError};
 use crate::program::reflected::Reflected;
 use crate::program::reported::Reported;
@@ -146,9 +147,21 @@ impl Checker<'_> {
         match self.kind(of) {
             TyKind::Adt { def, .. } => {
                 program.field(of, nth).visibility == Visibility::Public
-                    || program.defs[def].module == self.names.module()
+                    || self.sees_private(def, |ty| ty == of)
             }
             _ => true,
+        }
+    }
+
+    /// Whether the body being checked may name what the struct `def` keeps to its module, of a
+    /// value of the type that `is_of` tells.
+    pub(super) fn sees_private(&self, def: DefId, is_of: impl FnOnce(TyId) -> bool) -> bool {
+        let program = &*self.names.program;
+        let declared = program.defs[def].module;
+        let body = self.function.expect("a body is being checked");
+        match program.sees_as_impl(body) {
+            Some((ty, module)) if is_of(ty) => module == declared,
+            _ => self.names.module() == declared,
         }
     }
 

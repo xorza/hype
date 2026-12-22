@@ -13,10 +13,11 @@ use crate::program::Program;
 use crate::program::def::{DefId, Parent};
 use crate::program::instance::{Instance, InstanceId};
 use crate::program::lazy::Lazy;
+use crate::program::module::ModuleId;
 use crate::program::reflected::Reflected;
 use crate::program::reported::Reported;
 use crate::program::signature::Signature;
-use crate::program::ty::ArgsId;
+use crate::program::ty::{Arg, ArgsId, TyId};
 
 /// The errors found in the body of one instance: a run of the program's.
 #[derive(Debug, Clone, PartialEq, Eq)]
@@ -112,6 +113,21 @@ impl Program {
     pub(crate) fn specialized(&self, def: DefId) -> Option<Instance> {
         let &instance = self.specialized.get(&def)?;
         Some(self.instances[instance])
+    }
+
+    /// The type whose fields the body `def` sees as another module does, and that module: a
+    /// trait's default, checked for the type of an impl, sees those of `Self` as the impl does.
+    pub(crate) fn sees_as_impl(&self, def: DefId) -> Option<(TyId, ModuleId)> {
+        let Instance { def, args } = self.specialized(def)?;
+        let Parent::Trait(trait_def) = self.defs[def].parent else {
+            return None;
+        };
+        let header = &self.args[args][..self.generics[trait_def].len()];
+        let Arg::Ty(ty) = header[0] else {
+            unreachable!("a trait's first parameter is its type, `Self`");
+        };
+        let (block, _) = self.match_impl(trait_def, header)?;
+        Some((ty, self.impls[block].module))
     }
 
     /// The signature of `def` with the arguments `args` put in.

@@ -366,10 +366,12 @@ impl Checker<'_> {
         name: FieldName,
     ) -> Result<TyId, Reported> {
         let fields = self.names.struct_fields(owner)?;
+        let of = self.names.intern(TyKind::Adt { def: owner, args });
+        let of = self.resolved(of);
         let program = &*self.names.program;
         let field = program.fields(fields)[index::to_usize(field)];
         if field.visibility == Visibility::Private
-            && program.defs[owner].module != self.names.module()
+            && !self.sees_private(owner, |ty| ty == of || program.is_shape_of(owner, ty))
         {
             let declared = program.field_location(owner, &field);
             let at = name.at;

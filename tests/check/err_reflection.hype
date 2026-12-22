@@ -95,8 +95,13 @@ fn main() {
 pub struct Shut { pub open: i32, own: i32, held: Held }
 pub struct Held { pub n: i32 }
 pub fn shut() -> Shut { Shut(open: 1, own: 2, held: Held(n: 3)) }
+use private.Peek
+pub struct Nest { a: Kept }
+pub struct Kept { n: i32 }
+impl Peek for Nest { }
 //- private
 use shapes.shut
+use shapes.Shut
 
 fn set[T](x: &mut T, y: T) {
     comptime for f in T.fields { x.get(f) = y.get(f).move() }
@@ -112,4 +117,20 @@ fn all() {
     set(&mut a, shut())
     by_name(&a)
     read(&a)
+}
+
+// An impl beside the trait sees no more than the trait's module does.
+trait Zero {
+    fn set(self: &mut Self, y: Self) { comptime for f in Self.fields { self.get(f) = y.get(f).move() } }
+    fn made() -> Self { Self(comptime for f in Self.fields { comptime if f.type.is_number { f.name: 0 } }) }
+}
+impl Zero for Shut { }
+// And one beside the type sees the fields of `Self`, not those of another type there.
+pub trait Peek {
+    fn peek(self: &Self) {
+        comptime for f in Self.fields {
+            let a = &self.field(f.name)
+            comptime for g in f.type.fields { let b = self.get(f).field(g.name) }
+        }
+    }
 }

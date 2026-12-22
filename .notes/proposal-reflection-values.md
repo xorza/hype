@@ -91,9 +91,6 @@ enum FieldsIn { Type(TyId), Variant { of: TyId, nth: u32 } }
 // resolve: what a name of a body stands for gains `Local::Payload { of: FieldsIn, first: BindingId }`,
 // the bindings of `v(a)`'s fields in their order.
 
-// program/specialize.rs: the instance a body is of, and whose fields of `Self` it sees.
-struct Specialized { instance: InstanceId, sees_as: ModuleId }
-
 // hype_syntax: `Body` gains `Arms`, as it has `Fields`.
 
 // hype_source: `Diagnostic` gains `severity: Severity`, `Error` or `Warning`.
@@ -111,14 +108,13 @@ struct Deprecated { item: Named, text: Symbol, at: Location }
   known needs no answer. Those regions are the `fn` type's own beside its closure's, so a struct that holds
   the `fn` holds them. Neither of the two types is taken for the other: a result of one lifetime for all calls
   may end before what a call is lent, as Rust refuses it for a `dyn Fn`.
+- **3. No `Specialized`**: the module a default sees the fields of `Self` as is found from the instance, whose
+  arguments are the header of its one impl. Kept beside it, it would be told twice.
 
 ## Plan
 
 Each batch ends green, its grammars, its `DESIGN.md` lines and their Zed pin with it.
 
-- [ ] **3. A default sees the fields of `Self` as its impl does.** Tests: a `Clone` of another module derived
-  for a struct with private fields, run; an impl in the trait's module, and a function that is no default,
-  refused.
 - [ ] **4. A pattern matched against a reference binds references**, `DESIGN.md`'s bullet on what a pattern reads
   with it. Tests, run: a `String` in an enum read by `&` and changed by `&mut`, a tuple in a `let`, an `if let`
   of a `&Option[String]`, a pattern in a pattern through a second reference; refused: `mut` on such a name.
