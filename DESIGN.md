@@ -231,6 +231,7 @@ unsafe {
 - A fixed-size array is an ordinary generic, `Array[T, N]`. A slice is written `[u8]`, a literal `[1, 2, 3]`. A reference to an array is taken where one to a slice is expected: `total(&buf)`, `sum(&[1, 2, 3])`. Refused: `&buf[..]` at each call, as Go's `a[:]`.
 - A `{` after an expression always opens a block: a struct value is written with parentheses, `Point(x: 0, y: 0)`. Refused: `Point { x: 0 }`, which needs parentheses in a condition, as in Rust; `Point(x, y)`, which reads as a call.
 - A list between brackets may end with a comma, whatever it lists.
+- Functions are not overloaded: a module, an `impl` or a trait declares one function of a name, so a search for the name finds what a call runs, and the name alone is a value, as in `items.each(check)`. Refused: a function for each number of arguments, as Swift and Java have, by which a reader counts them to know which one runs, and an import, an error and a value of a `fn` type each speak of a set.
 - The words before `fn` stand in one order, `pub async unsafe extern fn`, and a closure's as `async move ||`.
 
 ```
@@ -944,3 +945,7 @@ test world.map.reads_a_row ... failed
 - **Whether `&vec[a..b]` is a slice of the list.** `Index` gives one type for one index, its `Output`, and here
   that is a `[T]`, which has no size of its own: a type parameter and a trait can be marked `@unsized`, an
   associated type cannot. Until then it is `&vec.as_slice()[a..b]`.
+- **Whether a parameter may have a default value**, as in `fn assert_eq[T: Eq + Show](left: T, right: T, message: Fmt = "")`.
+  A call would hide an argument, and a message would be computed where the check holds too, unless it is put off as
+  [Swift's `precondition`](https://developer.apple.com/documentation/swift/precondition(_:_:file:line:)) does it.
+  Until then a comment above an `assert` says why, and an `if` with a `panic` prints more values.
