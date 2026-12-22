@@ -810,8 +810,9 @@ impl<'a> Lowerer<'a> {
                 } else if intrinsic == Some(Intrinsic::Panic) {
                     let message = self.operand_stack[mark];
                     self.operand_stack.truncate(mark);
+                    let dest = self.place_of(dest, expr);
                     let next = self.block();
-                    self.panic(message, expr, next);
+                    self.panic(message, expr, dest, next);
                     self.enter(next);
                 } else if intrinsic == Some(Intrinsic::Write) {
                     let &[pointer, value] = &self.operand_stack[mark..] else {
@@ -1285,15 +1286,13 @@ impl<'a> Lowerer<'a> {
     }
 
     /// Ends the block with the panic that `call` is, with the `Fmt` `message`: a call of the
-    /// library's `panic_at`, which does not go on to `next`.
-    fn panic(&mut self, message: Operand, call: ExprId, next: BlockId) {
+    /// library's `panic_at`, which does not go on to `next` and gives `dest` no value.
+    fn panic(&mut self, message: Operand, call: ExprId, dest: Place, next: BlockId) {
         let node = self.hir.nodes[call];
         let place = self.panic_place(call);
         let program = &mut *self.program;
         let panic_at = program.lang.get(LangItem::PanicAt);
-        let never = program.types.intern(TyKind::Never);
         let args = self.operands.intern(&[place, message]);
-        let dest = self.temp(never, node);
         let call = Terminator::Call {
             callee: Callee::Item {
                 def: panic_at.expect("a library's `panic` is declared with it"),

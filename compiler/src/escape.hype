@@ -1,0 +1,166 @@
+//! The escapes of a string and of a character literal.
+
+use error.SyntaxErrorKind
+use scan
+use std.cmp.Eq
+use std.iter.Iterator
+use std.panic.assert
+use std.panic.assert_eq
+
+/// One escape, from its backslash.
+pub struct Escape {
+    /// The offset after it. An escape that is wrong ends after the last byte that fits its form,
+    /// and never passes its line's end.
+    pub end: usize,
+    pub value: Result[char, SyntaxErrorKind],
+}
+
+impl Escape {
+    /// The escape whose backslash is at `start`.
+    pub fn scan(text: &Str, start: usize) -> Escape {
+        mut chars = text[start + 1..text.len()].chars()
+        let c = chars.next() else { return Escape.unknown(start + 1) }
+        let after = text.len() - chars.as_str().len()
+        let value = match c {
+            'n' => '\n',
+            'r' => '\r',
+            't' => '\t',
+            '0' => '\0',
+            '\\' | '"' | '\'' | '$' => c,
+            'x' => return Escape.byte(text, after),
+            'u' => return Escape.unicode(text, after),
+            '\n' | '\r' => return Escape.unknown(start + 1),
+            _ => return Escape.unknown(after),
+        }
+        Escape(end: after, value: Ok(value))
+    }
+
+    fn unknown(end: usize) -> Escape { Escape(end: end, value: Err(SyntaxErrorKind.UnknownEscape)) }
+
+    fn invalid(end: usize) -> Escape { Escape(end: end, value: Err(SyntaxErrorKind.InvalidEscape)) }
+
+    /// `\xNN`, from after the `x`: two hex digits that give an ASCII character, as a larger byte
+    /// is no character of UTF-8 text.
+    fn byte(text: &Str, start: usize) -> Escape {
+        let digits = Digits.scan(text, start, 2)
+        if digits.end < start + 2 || digits.value > 0x7f {
+            return Escape.invalid(digits.end)
+        }
+        Escape(end: digits.end, value: Ok(char.from(digits.value)))
+    }
+
+    /// `\u{N}`, from after the `u`: one to six hex digits in braces that give a character.
+    fn unicode(text: &Str, start: usize) -> Escape {
+        if !scan.is_at(text, start, '{') {
+            return Escape.invalid(start)
+        }
+        let digits = Digits.scan(text, start + 1, 6)
+        if !scan.is_at(text, digits.end, '}') {
+            return Escape.invalid(digits.end)
+        }
+        let end = digits.end + 1
+        if digits.end == start + 1 {
+            return Escape.invalid(end)
+        }
+        match char.checked_from(digits.value) {
+            Some(c) => Escape(end: end, value: Ok(c)),
+            None => Escape.invalid(end),
+        }
+    }
+}
+
+/// The hex digits at a place, and the number they write: 0 for none.
+struct Digits { end: usize, value: u32 }
+
+impl Digits {
+    /// Those at `start`, `max` at most, which is 8 or less.
+    fn scan(text: &Str, start: usize, max: usize) -> Digits {
+        mut digits = Digits(end: start, value: 0)
+        while digits.end < start + max {
+            let byte = scan.byte_at(text, digits.end) else break
+            digits.value = digits.value * 16 + (byte.digit(16) else break)
+            digits.end += 1
+        }
+        digits
+    }
+}
+
+@test
+fn every_escape_gives_its_character() {
+    let cases = [
+        (text: "\\n", c: '\n'),
+        (text: "\\r", c: '\r'),
+        (text: "\\t", c: '\t'),
+        (text: "\\0", c: '\0'),
+        (text: "\\\\", c: '\\'),
+        (text: "\\\"", c: '"'),
+        (text: "\\'", c: '\''),
+        (text: "\\$", c: '$'),
+        (text: "\\x41", c: 'A'),
+        (text: "\\x00", c: '\0'),
+        (text: "\\x7f", c: '\x7f'),
+        (text: "\\x7F", c: '\x7f'),
+        (text: "\\u{41}", c: 'A'),
+        (text: "\\u{0}", c: '\0'),
+        (text: "\\u{e9}", c: 'é'),
+        (text: "\\u{1F600}", c: '😀'),
+        (text: "\\u{10ffff}", c: '\u{10ffff}'),
+        (text: "\\u{00E9}", c: 'é'),
+    ]
+    for (text, c) in &cases {
+        let escape = Escape.scan(*text, 0)
+        assert(escape.value == Ok(*c))
+        assert_eq(escape.end, text.len())
+    }
+}
+
+@test
+fn a_wrong_escape_ends_where_its_form_does() {
+    let unknown = [
+        // No such escape: it takes the character, whole.
+        (text: "\\q", end: 2_usize),
+        (text: "\\é!", end: 3),
+        (text: "\\N", end: 2),
+        // Nothing to take: the text or the line ends.
+        (text: "\\", end: 1),
+        (text: "\\\nn", end: 1),
+        (text: "\\\r\n", end: 1),
+    ]
+    for (text, end) in &unknown {
+        let escape = Escape.scan(*text, 0)
+        assert(escape.value == Err(SyntaxErrorKind.UnknownEscape))
+        assert_eq(escape.end, *end)
+    }
+    let invalid = [
+        // One digit, none, and a byte past ASCII.
+        (text: "\\x4", end: 3_usize),
+        (text: "\\x4g", end: 3),
+        (text: "\\x", end: 2),
+        (text: "\\xg1", end: 2),
+        (text: "\\x80", end: 4),
+        (text: "\\xff", end: 4),
+        // No brace, no digit (the form is whole, so all of it is taken), no closing brace, a
+        // seventh digit.
+        (text: "\\u41", end: 2),
+        (text: "\\u{}", end: 4),
+        (text: "\\u{41", end: 5),
+        (text: "\\u{41 }", end: 5),
+        (text: "\\u{1234567}", end: 9),
+        // A surrogate, and one past the last character.
+        (text: "\\u{d800}", end: 8),
+        (text: "\\u{110000}", end: 10),
+    ]
+    for (text, end) in &invalid {
+        let escape = Escape.scan(*text, 0)
+        assert(escape.value == Err(SyntaxErrorKind.InvalidEscape))
+        assert_eq(escape.end, *end)
+    }
+}
+
+@test
+fn an_escape_is_scanned_from_its_own_backslash() {
+    // "ab\tc": the backslash is byte 2.
+    let escape = Escape.scan("ab\\tc", 2)
+    assert(escape.value == Ok('\t'))
+    assert_eq(escape.end, 4)
+}

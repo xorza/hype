@@ -314,7 +314,23 @@ fn library_beside(group: &str) {
     );
 }
 
-/// Copies the folder `from` to `to`, as deep as `library` nests: `depth` folders down.
+/// Copies the compiler's package, the one in Hype, and the library it names to `group`, and
+/// returns the folder that holds both.
+fn compiler_beside(group: &str) -> PathBuf {
+    library_beside(group);
+    let package = SCRATCH.folder(
+        &format!("{group}/compiler"),
+        &[(
+            "package.hype",
+            include_bytes!("../../../compiler/package.hype"),
+        )],
+    );
+    let source = Path::new(env!("CARGO_MANIFEST_DIR")).join("../../compiler/src");
+    copy_tree(&source, &package.join("src"), 0);
+    PathBuf::from(package.parent().unwrap())
+}
+
+/// Copies the folder `from` to `to`, as deep as a package nests: `depth` folders down.
 fn copy_tree(from: &Path, to: &Path, depth: u32) {
     const DEPTH_MAX: u32 = 8;
     assert!(depth <= DEPTH_MAX, "{} nests too deep", from.display());
@@ -1144,5 +1160,12 @@ fn the_library_passes_its_tests() {
     library_beside("library-tests");
     let folder = SCRATCH.folder("library-tests/none", &[]);
     let run = hype(folder.parent().unwrap(), &["test", "library/std"]);
+    assert_eq!(run.status, Some(0), "{}{}", run.stdout, run.stderr);
+}
+
+#[test]
+fn the_compiler_in_hype_passes_its_tests() {
+    let above = compiler_beside("compiler-tests");
+    let run = hype(&above, &["test", "compiler"]);
     assert_eq!(run.status, Some(0), "{}{}", run.stdout, run.stderr);
 }

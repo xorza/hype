@@ -1,0 +1,3 @@
+//! Prints the tree of a source file.
+
+fn main() {}

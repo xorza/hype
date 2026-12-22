@@ -1,0 +1,3 @@
+// The compiler, written in Hype. It holds the lexer and the parser so far.
+name = "hype.compiler"
+dependencies = (std: (path: "../library/std"))

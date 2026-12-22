@@ -1,0 +1,58 @@
+//! The tokens of a text.
+
+use error.SyntaxError
+use lexer.Lexer
+use span.Span
+use std.alloc.Heap
+use std.cmp.Eq
+use std.panic.panic
+use std.vec.Vec
+use token.Token
+use token.TokenKind
+
+/// The tokens of one text, a column a field. The last one is always `Eof`.
+pub struct Tokens { kinds: Vec[TokenKind], starts: Vec[u32] }
+
+impl Tokens {
+    /// Lexes `text`, which is under 4 GiB. Total: what is wrong goes to `errors` and the tokens
+    /// around it still come out.
+    pub fn lex(heap: Heap, text: &Str, errors: &mut Vec[SyntaxError]) -> Tokens {
+        Lexer.run(heap, text, errors)
+    }
+
+    pub fn new(heap: Heap) -> Tokens { Tokens(kinds: Vec.new(heap), starts: Vec.new(heap)) }
+
+    pub fn push(self: &mut Self, kind: TokenKind, start: usize) {
+        self.kinds.push(kind)
+        self.starts.push(u32.from(start))
+    }
+
+    pub fn last_kind(self: &Self) -> Option[TokenKind] {
+        if self.count() == 0 { None } else { Some(self.kind_at(self.count() - 1)) }
+    }
+
+    /// Where the last token of `kind` starts, which there is.
+    pub fn last_start(self: &Self, kind: TokenKind) -> usize {
+        mut at = self.count()
+        while at > 0 {
+            at -= 1
+            if self.kind_at(at) == kind { return self.get(at).start }
+        }
+        panic("no token of the kind")
+    }
+
+    /// The count of tokens, the closing `Eof` among them.
+    pub fn count(self: &Self) -> usize { self.kinds.len() }
+
+    pub fn kind_at(self: &Self, at: usize) -> TokenKind { self.kinds[at] }
+
+    pub fn get(self: &Self, at: usize) -> Token {
+        Token(kind: self.kinds[at], start: usize.from(self.starts[at]))
+    }
+
+    /// Where the token is in `text`, the text these tokens were lexed from.
+    pub fn span(self: &Self, text: &Str, at: usize) -> Span {
+        let token = self.get(at)
+        Span(start: token.start, end: Lexer.token_end(text, token))
+    }
+}

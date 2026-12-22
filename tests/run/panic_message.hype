@@ -3,7 +3,7 @@ name = "corpus.panic_message"
 dependencies = (std: (path: "../library/std"))
 //- main
 // The library's `panic`, with a message of more than one write and of values shown, and its
-// `assert`, which goes on where it holds.
+// `assert`, which goes on where it holds. A panic stands where any value does.
 use std.fmt.Show
 use std.fmt.Writer
 use std.out.Out
@@ -24,7 +24,16 @@ fn load(level: &Level) -> i64 {
     i64.from(level.number)
 }
 
+fn half(n: i64) -> Option[i64] { if n % 2 == 0 { Some(n / 2) } else { None } }
+
+fn half_or_panic(n: i64) -> i64 {
+    let whole = half(n) else panic("${n} is odd")
+    let same = if whole < n { whole } else { panic("${n} has no half") }
+    match same { 0 => panic("nothing"), _ => same }
+}
+
 fn main() uses impl Out {
+    print(half_or_panic(4))
     assert(load(&Level(number: 2)) == 2)
     print(load(&Level(number: 2)))
     print(load(&Level(number: 200)))

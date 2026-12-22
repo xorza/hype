@@ -1,0 +1,28 @@
+//! Reading a text byte by byte, each as the ASCII character it is.
+
+/// The byte at `at` as a character, or `None` at the text's end. A byte of a character outside
+/// ASCII is one from U+0080 on, which no ASCII character is equal to.
+pub fn byte_at(text: &Str, at: usize) -> Option[char] {
+    let bytes = text.as_bytes()
+    if at < bytes.len() { Some(char.from(bytes[at])) } else { None }
+}
+
+pub fn is_at(text: &Str, at: usize, wanted: char) -> bool {
+    match byte_at(text, at) {
+        Some(byte) => byte == wanted,
+        None => false,
+    }
+}
+
+/// Where the run of bytes from `at` on that `holds` is true for ends.
+pub fn end_while(text: &Str, at: usize, holds: &fn(char) -> bool) -> usize {
+    let bytes = text.as_bytes()
+    mut end = at
+    while end < bytes.len() && holds(char.from(bytes[end])) {
+        end += 1
+    }
+    end
+}
+
+/// Whether `byte` is a letter, a digit or `_`: what a name goes on with.
+pub fn is_word(byte: char) -> bool { byte.is_ascii_letter() || byte.is_ascii_digit() || byte == '_' }

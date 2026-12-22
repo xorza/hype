@@ -36,8 +36,6 @@ File
 
 Each batch ends green, its lines of `DESIGN.md` and of the `AGENTS.md` files with it.
 
-- [ ] **2. The package and its lexer**: ids, tokens, literals, escapes, blocks of text. `@test`s with the cases
-  of `lexer/tests.rs`. The gate runs `hype test compiler`.
 - [ ] **3. The nodes and the tree**: storage by reflection, and the dump. Tests: each kind of field written and
   read back.
 - [ ] **4. The parser**: items, types, statements, expressions, recovery, the limit on nesting, manifests.

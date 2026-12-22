@@ -32,8 +32,9 @@ one direction, each after the crates it uses:
   with the expected output beside each, a case split into packages, and the mutations of a case
   that a stage must survive.
 
-Beside them, `library/` holds the standard library, `std`, an ordinary package a program
-names among its dependencies, and `editors/` the tree-sitter grammars, the Zed extension and
+Beside them, `compiler/` holds the compiler written in Hype, a package that has the lexer so far,
+`library/` the standard library, `std`, an ordinary package a program names among its
+dependencies, and `editors/` the tree-sitter grammars, the Zed extension and
 the VS Code one, with an [`AGENTS.md`](editors/AGENTS.md) of their own. `tests/` holds the cases
 every compiler of the language is held to, with [one](tests/AGENTS.md) too.
 
