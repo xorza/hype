@@ -566,10 +566,6 @@ impl MacroAssembler for Assembler {
     fn write_panic(&mut self, symbols: &mut Symbols, system: System) {
         Runtime::new(self, symbols, system).panic();
     }
-
-    fn write_panic_text(&mut self, symbols: &mut Symbols, system: System) {
-        Runtime::new(self, symbols, system).panic_text();
-    }
 }
 
 impl Assembler {

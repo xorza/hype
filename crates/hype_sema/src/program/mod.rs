@@ -29,6 +29,7 @@ use crate::program::field::Field;
 use crate::program::generic_param::GenericParam;
 use crate::program::impl_block::{ImplBlock, ImplId, Owner};
 use crate::program::instance::{Caller, DefaultTaken, Instance, InstanceId};
+use crate::program::instances::RunBy;
 use crate::program::intrinsic::Intrinsic;
 use crate::program::lang::{LangItem, LangItems, LangTy};
 use crate::program::lazy::Lazy;
@@ -68,7 +69,7 @@ pub(crate) mod generic_param;
 pub(crate) mod hint;
 pub(crate) mod impl_block;
 pub(crate) mod instance;
-mod instances;
+pub(crate) mod instances;
 pub(crate) mod intrinsic;
 pub(crate) mod lang;
 pub(crate) mod lang_operator;
@@ -567,7 +568,7 @@ impl Program {
         let roots = self.mirs.keys().map(|&root| (root, 0)).collect();
         // Every body is checked, and one with an error reported, so what is not reached is
         // not asked for.
-        if self.reach_instances(roots).is_err() {
+        if self.reach_instances(roots, RunBy::Executable).is_err() {
             self.assert_reported();
         }
     }
@@ -853,15 +854,10 @@ impl Program {
         }
     }
 
-    /// The instance of the library's function an executable's `heap_alloc` or `heap_free`
-    /// calls, where the library declares it and a call of the heap reached it.
+    /// The instance of the library's function an executable's `heap_alloc`, `heap_free` or
+    /// `panic_text` calls, where the library declares it and a call of the intrinsic reached it.
     pub fn runtime_function(&self, intrinsic: Intrinsic) -> Option<InstanceId> {
-        let item = match intrinsic {
-            Intrinsic::HeapAlloc => LangItem::RuntimeAlloc,
-            Intrinsic::HeapFree => LangItem::RuntimeFree,
-            _ => return None,
-        };
-        let def = self.lang.get(item)?;
+        let def = self.lang.get(intrinsic.runtime()?)?;
         self.instances.get(&Instance {
             def,
             args: Self::NO_ARGS,

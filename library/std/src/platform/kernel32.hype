@@ -1,0 +1,19 @@
+//! The functions of `kernel32.dll` the library calls, by the names C has them under. A handle is
+//! an `isize`, a pointer that is always null a `usize`, and a `BOOL` an `i32`.
+
+pub unsafe extern fn CloseHandle(handle: isize) -> i32
+pub unsafe extern fn CompareStringOrdinal(a: *u16, a_len: i32, b: *u16, b_len: i32, ignore_case: i32) -> i32
+pub unsafe extern fn CreateFileW(path: *u16, access: u32, share: u32, security: usize, disposition: u32, flags: u32, template: isize) -> isize
+pub unsafe extern fn GetCommandLineW() -> *u16
+pub unsafe extern fn GetConsoleMode(console: isize, mode: *mut u32) -> i32
+pub unsafe extern fn GetEnvironmentStringsW() -> *u16
+pub unsafe extern fn GetFileAttributesW(path: *u16) -> u32
+pub unsafe extern fn GetLastError() -> u32
+pub unsafe extern fn GetStdHandle(stream: u32) -> isize
+pub unsafe extern fn QueryPerformanceCounter(count: *mut i64) -> i32
+pub unsafe extern fn QueryPerformanceFrequency(count: *mut i64) -> i32
+pub unsafe extern fn ReadFile(file: isize, into: *mut u8, len: u32, read: *mut u32, overlapped: usize) -> i32
+pub unsafe extern fn VirtualAlloc(address: usize, size: usize, kind: u32, protection: u32) -> usize
+pub unsafe extern fn VirtualFree(address: usize, size: usize, kind: u32) -> i32
+pub unsafe extern fn WriteConsoleW(console: isize, from: *u16, len: u32, written: *mut u32, reserved: usize) -> i32
+pub unsafe extern fn WriteFile(file: isize, from: *u8, len: u32, written: *mut u32, overlapped: usize) -> i32

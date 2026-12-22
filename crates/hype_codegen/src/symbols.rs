@@ -46,10 +46,8 @@ pub(crate) struct Symbols {
 pub(crate) enum Item {
     /// Where the program starts: it calls `main` and ends the program.
     Start,
-    /// What a failed check jumps to.
+    /// What a failed check calls.
     Panic,
-    /// `panic_text`, which writes a part of what a panic prints.
-    PanicText,
     /// What `heap_alloc` or `heap_free` calls: the library's `runtime_alloc` or
     /// `runtime_free`, this instance, given the runtime's block before the call's arguments.
     Heap(InstanceId),
@@ -115,16 +113,18 @@ impl Symbols {
         system: System,
     ) -> Result<SymbolRef, CodegenError> {
         if let Some(intrinsic) = program.intrinsic_of(callee) {
-            if intrinsic == Intrinsic::PanicText {
-                return Ok(SymbolRef::Function(self.function(Item::PanicText)));
-            }
             let runtime =
                 program
                     .runtime_function(intrinsic)
                     .ok_or_else(|| CodegenError::NoRuntime {
                         callee: program.instance(callee).def,
                     })?;
-            return Ok(SymbolRef::Function(self.function(Item::Heap(runtime))));
+            // The heap's functions are given the runtime's block too.
+            let item = match intrinsic {
+                Intrinsic::PanicText => Item::Instance(runtime),
+                _ => Item::Heap(runtime),
+            };
+            return Ok(SymbolRef::Function(self.function(item)));
         }
         if !program.is_extern(callee) {
             return Ok(SymbolRef::Function(self.function(Item::Instance(callee))));
@@ -162,7 +162,6 @@ impl Symbols {
         match item {
             Item::Start => self.text.push_str("_start"),
             Item::Panic => self.text.push_str("panic"),
-            Item::PanicText => self.text.push_str("panic_text"),
             Item::Heap(runtime) => {
                 let path = program.instance_path(runtime);
                 write!(self.text, "heap.{path}").expect("a `String` takes it");

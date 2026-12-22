@@ -1,0 +1,107 @@
+//! UTF-16, which Windows has its texts in, to and from UTF-8. Half a surrogate pair, which Windows
+//! lets stand alone in a text, is the three bytes UTF-8 would have for it if it had any: so no
+//! text is lost, and who asks whether the bytes are UTF-8 is told that they are not.
+
+use iter.Iterator
+
+/// The units of a text, in turn.
+pub struct Units {
+    bytes: &[u8],
+    at: usize,
+    /// The second unit of the character read last, or 0 where it had one.
+    second: u16,
+}
+
+impl Units {
+    /// Those of `bytes`, which are UTF-8 or of a `Utf8Writer`.
+    pub fn new(bytes: &[u8]) -> Units { Units(bytes: bytes, at: 0, second: 0) }
+
+    /// Whether the unit read last is the first of a character's two.
+    pub fn is_inside_character(self: &Self) -> bool { self.second != 0 }
+}
+
+impl Iterator for Units {
+    type Item = u16
+
+    fn next(self: &mut Self) -> Option[u16] {
+        if self.second != 0 {
+            let second = self.second
+            self.second = 0
+            return Some(second)
+        }
+        if self.at == self.bytes.len() {
+            return None
+        }
+        let first = u32.from(self.bytes[self.at])
+        // How many bytes follow, and what the first holds of the character.
+        let more = if first < 0x80 { 0_usize } else if first < 0xe0 { 1 } else if first < 0xf0 { 2 } else { 3 }
+        mut character = if more == 0 { first } else if more == 1 { first & 0x1f } else { first & 0xf }
+        for nth in 0..more {
+            character = (character << 6) | u32.from(self.bytes[self.at + nth + 1] & 0x3f)
+        }
+        self.at += more + 1
+        if character < 0x10000 {
+            return Some(u16.from(character))
+        }
+        self.second = u16.from(0xdc00 + (character & 0x3ff))
+        Some(u16.from(0xd800 + ((character - 0x10000) >> 10)))
+    }
+}
+
+/// Writes units as UTF-8, from an address on.
+pub struct Utf8Writer {
+    pub next: *mut u8,
+    /// A unit that is the first of two if the second follows, or 0.
+    first: u16,
+}
+
+impl Utf8Writer {
+    /// There is room from `next` on for three bytes a unit.
+    pub unsafe fn new(next: *mut u8) -> Utf8Writer { Utf8Writer(next: next, first: 0) }
+
+    pub fn put(self: &mut Self, unit: u16) {
+        let is_second = unit & 0xfc00 == 0xdc00
+        if self.first != 0 && is_second {
+            let high = u32.from(self.first & 0x3ff) << 10
+            let character = 0x10000 + high + u32.from(unit & 0x3ff)
+            self.first = 0
+            self.byte(0xf0 | (character >> 18))
+            self.byte(0x80 | ((character >> 12) & 0x3f))
+            self.byte(0x80 | ((character >> 6) & 0x3f))
+            self.byte(0x80 | (character & 0x3f))
+            return
+        }
+        self.end()
+        if unit & 0xfc00 == 0xd800 { self.first = unit } else { self.alone(u32.from(unit)) }
+    }
+
+    /// Writes what waits for a unit more, as there is none.
+    pub fn end(self: &mut Self) {
+        if self.first != 0 {
+            let first = self.first
+            self.first = 0
+            self.alone(u32.from(first))
+        }
+    }
+
+    /// Writes a unit that is a character, or half of one.
+    fn alone(self: &mut Self, unit: u32) {
+        if unit < 0x80 {
+            self.byte(unit)
+        } else if unit < 0x800 {
+            self.byte(0xc0 | (unit >> 6))
+            self.byte(0x80 | (unit & 0x3f))
+        } else {
+            self.byte(0xe0 | (unit >> 12))
+            self.byte(0x80 | ((unit >> 6) & 0x3f))
+            self.byte(0x80 | (unit & 0x3f))
+        }
+    }
+
+    fn byte(self: &mut Self, byte: u32) {
+        unsafe {
+            self.next.write(u8.from(byte))
+            self.next = self.next.add(1)
+        }
+    }
+}

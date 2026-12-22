@@ -29,9 +29,7 @@ struct SystemOut {}
 
 @default
 impl Out for SystemOut {
-    fn write(self: &Self, text: &Str) -> Result[(), IoError] { system.write(1, text.as_bytes()) }
+    fn write(self: &Self, text: &Str) -> Result[(), IoError] { system.print(1, text) }
 
-    fn write_error(self: &Self, text: &Str) -> Result[(), IoError] {
-        system.write(2, text.as_bytes())
-    }
+    fn write_error(self: &Self, text: &Str) -> Result[(), IoError] { system.print(2, text) }
 }

@@ -68,7 +68,7 @@ A package is a folder with a `package.hype` and a `src`: the current folder wher
 
 /// The targets an executable is written for, each with what its file starts with: the
 /// mark of the format its system runs, up to the machine it is for.
-const TARGETS: [(&str, &[u8]); 3] = [
+const TARGETS: [(&str, &[u8]); 4] = [
     (
         "aarch64-linux",
         b"\x7fELF\x02\x01\x01\0\0\0\0\0\0\0\0\0\x02\0\xb7\0",
@@ -78,7 +78,22 @@ const TARGETS: [(&str, &[u8]); 3] = [
         "x86_64-linux",
         b"\x7fELF\x02\x01\x01\0\0\0\0\0\0\0\0\0\x02\0\x3e\0",
     ),
+    // Its header is where the 32 bits at 60 say, at 64.
+    (
+        "x86_64-windows",
+        b"MZ\0\0\0\0\0\0\0\0\0\0\0\0\0\0\0\0\0\0\0\0\0\0\0\0\0\0\0\0\0\0\0\0\0\0\0\0\0\0\0\0\0\0\0\0\0\0\0\0\0\0\0\0\0\0\0\0\0\0\
+          \x40\0\0\0PE\0\0\x64\x86",
+    ),
 ];
+
+/// The file of an executable for `target` in its folder, where no other name is given.
+fn executable_name(name: &str, target: &str) -> String {
+    if target.ends_with("-windows") {
+        format!("{name}.exe")
+    } else {
+        String::from(name)
+    }
+}
 
 #[test]
 fn a_package_with_nothing_wrong_prints_nothing() {
@@ -419,7 +434,8 @@ fn run_native() {
         for (target, mark) in TARGETS {
             let built = hype(&above, &["build", "--target", target, &name]);
             assert_eq!(transcript(built), "--- status 0\n", "{name} for {target}");
-            let path = above.join(&name).join("build").join(target).join(&name);
+            let folder = above.join(&name).join("build").join(target);
+            let path = folder.join(executable_name(&name, target));
             executable(&path, mark);
         }
         if !is_target {
@@ -460,7 +476,8 @@ fn an_executable_is_written_where_it_is_asked_for() {
         // In the package's `build`, under the target and the package's part of the name its
         // manifest declares, which its folder's is not, whether the package is named from
         // above or is the current folder.
-        let built = package.join("build").join(target).join("game");
+        let built = package.join("build").join(target);
+        let built = built.join(executable_name("game", target));
         assert_eq!(hype(&above, &["build", "pong", "--target", target]), silent);
         let first = executable(&built, mark);
         fs::remove_dir_all(package.join("build")).unwrap();
@@ -605,6 +622,59 @@ fn a_program_reads_its_arguments_and_its_environment() {
         ..printed("")
     };
     check_env("env", ARGS_PROGRAM, &args, None, &given);
+}
+
+/// The case of a variable's name counts where the system says so: not on Windows, for letters
+/// outside ASCII either. A name is the whole of it, and none holds an `=`.
+#[test]
+fn a_variable_is_found_by_its_name() {
+    const PROGRAM: &str = r#"
+use std.env.Env
+use std.out.Out
+use std.out.print
+
+fn show(name: &Str) uses impl Env, impl Out {
+    match Env.var(name) {
+        Ok(Some(value)) => print(value),
+        Ok(None) => print("none"),
+        Err(_) => print("not UTF-8"),
+    }
+}
+
+fn main() uses impl Env, impl Out {
+    show("HYPE_É")
+    show("Hype_é")
+    show("HYPE_")
+    show("HYPE_É2")
+    show("HYPE_É=a")
+    show("")
+}
+"#;
+    let manifest = "//- package\nname = \"corpus.var\"\n\
+                    dependencies = (std: (path: \"../library/std\"))\n";
+    let (name, above) = package("var", "var.hype", &format!("{PROGRAM}{manifest}"));
+    library_beside("var");
+    let host = format!("{ARCH}-{OS}");
+    for (target, _) in TARGETS {
+        let other_case = if target.ends_with("-windows") {
+            "a=b"
+        } else {
+            "none"
+        };
+        let expected = printed(&format!("a=b\n{other_case}\nnone\nnone\nnone\nnone\n"));
+        let interpret = &["interpret", "--target", target, &name][..];
+        let run = &["run", &name][..];
+        let commands = if target == host {
+            &[interpret, run][..]
+        } else {
+            &[interpret]
+        };
+        for args in commands {
+            let mut command = Command::new(env!("CARGO_BIN_EXE_hype"));
+            command.args(*args).env("HYPE_É", "a=b");
+            assert_eq!(ended(&mut command, &above), expected, "{args:?}");
+        }
+    }
 }
 
 /// A system whose arguments are text gives no other.

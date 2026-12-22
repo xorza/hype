@@ -10,10 +10,11 @@ use std::process::ExitCode;
 use hype_codegen::CodegenError;
 use hype_sema::{ExternCall, InstanceId, Machine, Module, Outcome, PackageId, Program};
 use hype_source::{Severity, SourceFile};
-use hype_target::Target;
+use hype_target::{Os, Target};
 
 use crate::error::{BuildError, InterpretError, LoadError};
 use crate::system::System;
+use crate::system::windows::Windows;
 
 /// One run of `hype`: the program, and every read of a file.
 #[derive(Debug)]
@@ -255,13 +256,18 @@ impl Session {
                 format!("error: no code is generated for `{target}` yet")
             }
             BuildError::Codegen(CodegenError::NoSyscall { caller }) => format!(
-                "error: `{}` makes a system call, which an executable for macOS asks through \
-                 its library",
-                path(*caller)
+                "error: `{}` makes a system call, which an executable for {} asks through its \
+                 library",
+                path(*caller),
+                match self.program.target().os {
+                    Os::Linux => unreachable!("Linux takes a system call"),
+                    Os::Macos => "macOS",
+                    Os::Windows => "Windows",
+                }
             ),
             BuildError::Codegen(CodegenError::NoRuntime { callee }) => format!(
-                "error: an executable's `{}` calls the library's `runtime_alloc` and \
-                 `runtime_free`, which no package declares",
+                "error: an executable's `{}` calls a function of the standard library, which no \
+                 package declares",
                 self.program.name(*callee)
             ),
             BuildError::Codegen(CodegenError::NoExtern { callee }) => format!(
@@ -294,14 +300,27 @@ impl Session {
         out: &mut impl io::Write,
     ) -> Result<(), InterpretError> {
         let program = &self.program;
-        let args: Vec<Vec<u8>> = args.into_iter().map(OsString::into_encoded_bytes).collect();
-        let vars: Vec<Vec<u8>> = env::vars_os()
-            .map(|(name, value)| [name.as_encoded_bytes(), b"=", value.as_encoded_bytes()].concat())
+        let args: Vec<OsString> = args.into_iter().collect();
+        let vars: Vec<OsString> = env::vars_os()
+            .map(|(mut var, value)| {
+                var.push("=");
+                var.push(value);
+                var
+            })
             .collect();
-        machine
-            .start_with(&args, &vars)
-            .expect("a system starts no process with a gigabyte");
-        let mut system = System::new(out, machine);
+        // Windows starts a program with nothing, and tells it what it asks.
+        let (started, windows) = if program.target().os == Os::Windows {
+            (machine.start(), Windows::new(&args, &vars))
+        } else {
+            let bytes = |texts: Vec<OsString>| -> Vec<Vec<u8>> {
+                let texts = texts.into_iter();
+                texts.map(OsString::into_encoded_bytes).collect()
+            };
+            let started = machine.start_with(&bytes(args), &bytes(vars));
+            (started, Windows::default())
+        };
+        started.expect("a system starts no process with a gigabyte");
+        let mut system = System::new(out, machine, windows);
         let mut outcome = machine.call(program, entry);
         loop {
             let call = match outcome {

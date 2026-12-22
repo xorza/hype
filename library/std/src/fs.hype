@@ -3,6 +3,7 @@
 use alloc.Alloc
 use io_error.IoError
 use marker.Copy
+use platform.buffer.new_buffer
 use platform.system
 use string.String
 use vec.Vec
@@ -68,7 +69,7 @@ impl File {
     /// The bytes from where the file was read to, to its end.
     pub fn read_all[A: Alloc](self: &Self, alloc: A) -> Result[Vec[u8, A], IoError] uses impl Fs {
         mut bytes: Vec[u8, A] = Vec.new(alloc.move())
-        mut piece = system.new_buffer()
+        mut piece = new_buffer()
         while true {
             let count = Fs.read(self.number, piece.as_mut_slice())?
             if count == 0 {

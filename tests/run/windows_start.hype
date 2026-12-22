@@ -1,0 +1,85 @@
+//- package
+name = "corpus.windows_start"
+unsafe = true
+dependencies = (std: (path: "../library/std"))
+//- main
+// How the library reads what Windows starts a program with: nothing of it asks the system, so
+// it is the same on each.
+use std.iter.Iterator
+use std.out.Out
+use std.out.print
+use std.platform.utf16.Units
+use std.platform.windows_start.args_of
+use std.platform.windows_start.vars_of
+use std.slice
+
+// The bytes from `start` on to the first zero.
+unsafe fn bytes_at(start: *mut u8) -> &[u8] {
+    mut len = 0_usize
+    while unsafe { start.add(len).read() } != 0 {
+        len += 1
+    }
+    unsafe { slice.from_parts(start, len) }
+}
+
+fn show(start: *mut u8) uses impl Out {
+    match Str.from_bytes(unsafe { bytes_at(start) }) {
+        Some(text) => print("[${text}]"),
+        None => print("not UTF-8"),
+    }
+}
+
+// The arguments of the command line `line`, a line each.
+fn split(line: &Str) uses impl Out {
+    mut units = [0_u16, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0]
+    mut at = 0_usize
+    for unit in Units.new(line.as_bytes()) {
+        units[at] = unit
+        at += 1
+    }
+    let args = unsafe { args_of(units.as_slice().as_ptr()) }
+    print("${args.count}:")
+    for nth in 0..args.count {
+        show(unsafe { args.starts.add(nth).read() })
+    }
+}
+
+fn main() uses impl Out {
+    // The name: quotes hold spaces, and a backslash before one is itself.
+    split("a b")
+    split("\"c:\\my games\\\" x")
+    split("")
+    // Tabs and spaces part, and the last ones are none.
+    split("p  a\t b  ")
+    // An empty argument, and quotes inside one.
+    split("p \"\" a\"b c\"d")
+    // Backslashes: themselves, halved before a quote, and one left that makes it a character.
+    split("p a\\\\b \\\"c")
+    split("p \"a\\\\\" b")
+    split("p a\\\\\\\"b")
+    // Two quotes between quotes are one, and outside them an empty text.
+    split("p \"a\"\"b\" c\"\"d")
+    // A quote with no end.
+    split("p \"a b")
+    // Of one, two, three and four bytes.
+    split("p zé€😀")
+
+    // Half a surrogate pair is no text: a first with no second, a second alone, the two in the
+    // wrong order, and the last at the end.
+    let line = [0x70_u16, 0x20, 0xd83d, 0x20, 0xde00, 0x20, 0xde00, 0xd83d, 0x20, 0xd83d, 0xde00, 0x20, 0xd83d, 0]
+    let args = unsafe { args_of(line.as_slice().as_ptr()) }
+    for nth in 0..args.count {
+        show(unsafe { args.starts.add(nth).read() })
+    }
+
+    // `A=1`, `=`, and `Z`, then the end; and none.
+    let block = [0x41_u16, 0x3d, 0x31, 0, 0x3d, 0, 0x5a, 0, 0]
+    let vars = unsafe { vars_of(block.as_slice().as_ptr()) }
+    mut nth = 0_usize
+    while unsafe { vars.add(nth).read() }.address() != 0 {
+        show(unsafe { vars.add(nth).read() })
+        nth += 1
+    }
+    let none = [0_u16, 0]
+    print(unsafe { vars_of(none.as_slice().as_ptr()).read() }.address())
+}

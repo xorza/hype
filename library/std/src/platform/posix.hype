@@ -1,0 +1,31 @@
+//! What Linux and macOS have alike.
+
+use io_error.IoError
+use platform.buffer.Buffer
+use platform.buffer.new_buffer
+
+/// The error an `errno` stands for: the numbers the two share.
+pub fn error(code: i32) -> IoError {
+    match code {
+        1 => IoError.NoPermission,
+        2 => IoError.NotFound,
+        13 => IoError.NoPermission,
+        17 => IoError.AlreadyExists,
+        20 => IoError.NotAFolder,
+        21 => IoError.IsAFolder,
+        28 => IoError.NoSpace,
+        32 => IoError.BrokenPipe,
+        _ => IoError.Other(code: code),
+    }
+}
+
+/// `path`, which has less bytes than a buffer, with a zero after it.
+pub fn ended(path: &Str) -> Buffer {
+    mut buffer = new_buffer()
+    let text = buffer.as_mut_slice()
+    let bytes = path.as_bytes()
+    for at in 0..bytes.len() {
+        text[at] = bytes[at]
+    }
+    buffer.move()
+}

@@ -458,6 +458,10 @@ fn main() {
     assert_eq!(machine.lent_text(lent), Ok(&b"ab"[..]));
     assert_eq!(machine.fill(lent, &[1; 8]), Ok(()));
     assert_eq!(machine.lent_text(lent), Err(Undefined::OutOfBounds));
+    assert_eq!(machine.lent_wide_text(lent), Err(Undefined::OutOfBounds));
+    // Two zeros that are halves of two units end no text.
+    assert_eq!(machine.fill(lent, &[1, 0, 0, 1, 0, 0, 2, 2]), Ok(()));
+    assert_eq!(machine.lent_wide_text(lent), Ok(&[1, 0, 0, 1][..]));
     assert_eq!(machine.fill(lent, &[0; 9]), Err(Undefined::OutOfBounds));
     assert_eq!(machine.fill(lent, &[41, 0, 0, 0, 0, 0, 0, 0]), Ok(()));
     let result = ExternResult::Pointer(lent);

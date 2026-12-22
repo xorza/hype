@@ -77,7 +77,6 @@ impl<M: MacroAssembler> Compiler<M> {
                 );
             }
             Item::Panic => self.asm.write_panic(&mut self.symbols, self.system),
-            Item::PanicText => self.asm.write_panic_text(&mut self.symbols, self.system),
             Item::Heap(runtime) => {
                 let state = self.symbols.heap_state(program, runtime);
                 let target = self.symbols.function(Item::Instance(runtime));
@@ -116,7 +115,7 @@ impl<M: MacroAssembler> Compiler<M> {
         let finished = self.asm.finish();
         finished.map_err(|TooLarge| match item {
             Item::Instance(instance) => CodegenError::FunctionTooLarge { instance },
-            Item::Start | Item::Panic | Item::PanicText | Item::Heap(_) => {
+            Item::Start | Item::Panic | Item::Heap(_) => {
                 unreachable!("the runtime is a few instructions")
             }
         })?;

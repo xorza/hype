@@ -31,6 +31,7 @@ fn name(e: IoError) -> &Str {
         IoError.NotFound => "not found",
         IoError.NoPermission => "no permission",
         IoError.NotAFolder => "not a folder",
+        IoError.IsAFolder => "is a folder",
         IoError.InvalidPath => "invalid path",
         IoError.NotUtf8 => "not UTF-8",
         _ => "other",
@@ -99,6 +100,11 @@ fn main(heap: Heap) uses impl Fs, impl Out {
 
     show(heap, "files/none/a.txt")
     show(heap, "files/out.txt/a")
+    show(heap, "files")
+    match save("files", OpenMode.Append, "") {
+        Ok(_) => print("saved"),
+        Err(e) => print(name(e)),
+    }
     show(heap, "files/\0")
     show(heap, long.as_str())
 

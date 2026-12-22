@@ -16,3 +16,9 @@ aarch64
 linux
 x86_64
 --- status 0
+=== x86_64-windows: build
+--- stderr
+system/src/main.hype:18:18: error: expected `&Str`, found `bool`
+            tell(true)
+                 ^^^^
+--- status 1

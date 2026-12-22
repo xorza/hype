@@ -13,6 +13,7 @@ use crate::program::comptime::{Comptime, ComptimeValue, Global};
 use crate::program::def::{Def, DefId};
 use crate::program::error::SemaError;
 use crate::program::instance::Instance;
+use crate::program::instances::RunBy;
 use crate::program::package::Symbol;
 use crate::program::reflected::Reflected;
 use crate::program::reported::Reported;
@@ -46,7 +47,7 @@ impl Checker<'_> {
             args: Program::NO_ARGS,
         });
         program.keep_mir(instance, mir);
-        program.reach_instances(Vec::from([(instance, 0)]))?;
+        program.reach_instances(Vec::from([(instance, 0)]), RunBy::Compiler)?;
         let mut machine = Machine::new(program.limits.fuel, Program::COMPTIME_CALLS_MAX);
         let error = match machine.call(program, instance) {
             Outcome::Returned => {

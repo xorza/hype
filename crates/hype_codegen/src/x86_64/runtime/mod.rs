@@ -84,13 +84,6 @@ impl<'a> Runtime<'a> {
         self.exit();
     }
 
-    /// Prints the `rsi` bytes at `rdi` to the standard error, a part of what a panic prints.
-    pub(crate) fn panic_text(&mut self) {
-        self.asm.enter(self.frame_size());
-        self.write_panic();
-        self.asm.leave();
-    }
-
     /// Writes the `rsi` bytes at `rdi` to the standard error, in as many writes as the system
     /// makes of them, until one writes nothing: with no one to print to, the status still says
     /// that the program panicked.
@@ -271,21 +264,6 @@ mod tests {
             asm.code.bytes(),
             bytes(&[&enter[..], &panic, &end].concat())
         );
-
-        let leave = [
-            Inst::Lea {
-                rd: Reg::RSP,
-                of: Address {
-                    base: Reg::RBP,
-                    offset: 0,
-                },
-            },
-            Inst::Pop { rd: Reg::RBP },
-            Inst::Ret,
-        ];
-        let asm = written(System::Linux, |mut runtime| runtime.panic_text());
-        let expected = [&enter[..], &panic, &leave].concat();
-        assert_eq!(asm.code.bytes(), bytes(&expected));
     }
 
     #[test]

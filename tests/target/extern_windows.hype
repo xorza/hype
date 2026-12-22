@@ -1,0 +1,27 @@
+//- package
+name = "corpus.extern_windows"
+unsafe = true
+dependencies = (std: (path: "../library/std"))
+//- main
+// An external function reached on Windows is one of `kernel32.dll`, called by its rule: more
+// arguments than registers, and a result whose upper half says nothing. Elsewhere its branch is
+// not compiled.
+use std.out.Out
+use std.out.print
+use std.target.target
+use std.target.Os
+
+unsafe extern fn CompareStringOrdinal(a: *u16, a_len: i32, b: *u16, b_len: i32, ignore_case: i32) -> i32
+
+fn main() uses impl Out {
+    comptime if target().os == Os.Windows {
+        let a = [0x61_u16, 0x62]
+        let b = [0x41_u16, 0x42]
+        let a = a.as_slice().as_ptr()
+        let b = b.as_slice().as_ptr()
+        // Equal is 2, and greater 3: the last argument, on the stack, is read.
+        print(unsafe { CompareStringOrdinal(a, 2, b, 2, 1) })
+        print(unsafe { CompareStringOrdinal(a, 2, b, 2, 0) })
+    }
+    print(2_i64)
+}

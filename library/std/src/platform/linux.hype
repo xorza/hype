@@ -1,7 +1,9 @@
 //! What the library asks of Linux, through its system calls, whose numbers each architecture
-//! has its own. A call that fails gives the error's number.
+//! has its own.
 
 use fs.OpenMode
+use io_error.IoError
+use platform.posix
 use ptr.from_address
 use target.Arch
 use target.target
@@ -56,27 +58,25 @@ pub unsafe fn unmap(pointer: *mut u8, size: usize) {
     unsafe { syscall(MUNMAP, pointer.address(), size, 0, 0, 0, 0) }.drop()
 }
 
-/// `path` ends with a zero.
-pub unsafe fn open(path: *u8, mode: OpenMode) -> Result[i32, i32] {
+pub fn open(path: &Str, mode: OpenMode) -> Result[i32, IoError] {
+    let path = posix.ended(path)
     let flags = match mode {
         OpenMode.Read => O_CLOEXEC,
         OpenMode.Write => O_CLOEXEC | O_WRONLY | O_CREAT | O_TRUNC,
         OpenMode.Append => O_CLOEXEC | O_WRONLY | O_CREAT | O_APPEND,
     }
     let folder = usize.wrapping_from(AT_FDCWD)
-    match result(unsafe { syscall(OPENAT, folder, path.address(), flags, MODE, 0, 0) }) {
-        Ok(file) => Ok(i32.from(file)),
-        Err(code) => Err(code),
-    }
+    let path = path.as_slice().as_ptr().address()
+    Ok(i32.from(result(unsafe { syscall(OPENAT, folder, path, flags, MODE, 0, 0) })?))
 }
 
-pub fn read(file: i32, into: &mut [u8]) -> Result[usize, i32] {
+pub fn read(file: i32, into: &mut [u8]) -> Result[usize, IoError] {
     let len = into.len()
     let start = into.as_mut_ptr().address()
     result(unsafe { syscall(READ, usize.wrapping_from(file), start, len, 0, 0, 0) })
 }
 
-pub fn write(file: i32, bytes: &[u8]) -> Result[usize, i32] {
+pub fn write(file: i32, bytes: &[u8]) -> Result[usize, IoError] {
     let start = bytes.as_ptr().address()
     result(unsafe { syscall(WRITE, usize.wrapping_from(file), start, bytes.len(), 0, 0, 0) })
 }
@@ -94,8 +94,8 @@ pub fn now_ns() -> i64 {
 }
 
 /// What a call gave: a failure is the error's number below zero.
-fn result(given: isize) -> Result[usize, i32] {
-    if given < 0 { Err(i32.from(-given)) } else { Ok(usize.from(given)) }
+fn result(given: isize) -> Result[usize, IoError] {
+    if given < 0 { Err(posix.error(i32.from(-given))) } else { Ok(usize.from(given)) }
 }
 
 /// Linux's system call `number`, which returns a number below zero for an error.

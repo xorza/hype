@@ -45,6 +45,7 @@ pub(crate) enum LangItem {
     Heap,
     RuntimeAlloc,
     RuntimeFree,
+    RuntimePanic,
     Box,
     BoxGet,
     BoxGetMut,
@@ -460,6 +461,12 @@ const SPECS: [LangSpec; LangItem::ALL.len()] = [
         "runtime_free",
         "fn runtime_free(state: *mut S, pointer: *mut u8, size: usize, align: usize)",
     ),
+    // What an executable's `panic_text` calls.
+    LangSpec::function(
+        "runtime_panic",
+        "runtime_panic",
+        "fn runtime_panic(text: &Str)",
+    ),
     // What the compiler makes a `Box[dyn T]` and a `Box[fn(…)]` of.
     LangSpec::structure(
         "box",
@@ -598,7 +605,7 @@ const PIECES: [LangVariant; 10] = [
 ];
 
 impl LangItem {
-    const ALL: [Self; 40] = [
+    const ALL: [Self; 41] = [
         Self::Option,
         Self::Result,
         Self::Copy,
@@ -629,6 +636,7 @@ impl LangItem {
         Self::Heap,
         Self::RuntimeAlloc,
         Self::RuntimeFree,
+        Self::RuntimePanic,
         Self::Box,
         Self::BoxGet,
         Self::BoxGetMut,

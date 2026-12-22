@@ -36,30 +36,23 @@ Those of the backend and the file are in [`hype_codegen`](../crates/hype_codegen
 
 Each batch ends green, its lines of `DESIGN.md`, `AGENTS.md` and the crates' `AGENTS.md` with it.
 
-### x86-64 Windows
-
-- [ ] **8. `platform/windows.hype`**: pages, files, the clock and the errors. The interpreter answers the same
-  functions of `kernel32`, so the module is tested on every machine.
-- [ ] **9. Arguments and the environment.** Tests: quotes, backslashes before a quote, an empty argument, half
-  a surrogate pair, a variable by another case.
-- [ ] **10. The console**, for `Out`, a `main` that fails and a panic. No test sees a console: it is checked by
-  hand, with text outside ASCII, in a console of a legacy code page.
-- [ ] **11. `x86_64-windows` in `TARGETS`**, `.exe`, and the `tests/target/` cases of an external function and
-  of a system call there.
-
 Done when CI's Windows lane runs all of `tests/run/` natively.
 
 ## Changed
 
 - **The address of a result in memory goes in `r10`**, where the plan had `rdi` before the arguments: with a
   register of its own, as `x8` is, the emitter passes it one way on both architectures.
-
 - **An `Import` does not name its library**: every one is of `kernel32.dll`, as every one on macOS is of
   `libSystem`, so the name is the writer's own constant until a second library comes.
 - **The start of a program on Windows writes no words**: `Env` finds them empty and asks the system itself,
   at its first use, so a program that asks for neither arguments nor variables holds none of that code.
 - **A failed check calls the panic, where it jumped**, on every system: the panic's frame is aligned as any
   other's, and a debugger sees which function it was.
+- **A panic's message is written by the library in every executable**, where the plan had it so on Windows
+  alone: one way, and the backends lose the function that wrote it. A run at compile time reaches no function
+  of the runtime, which the interpreter answers itself.
+- **`from_code` is in a module that Linux and macOS share**, as they share the numbers, and each system's module
+  gives an `IoError`.
 
 ## Risks
 

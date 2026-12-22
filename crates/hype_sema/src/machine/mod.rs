@@ -203,6 +203,22 @@ impl Machine {
         }
     }
 
+    /// Starts the run as a system does that gives a program nothing but asks to be asked: each
+    /// word of `start_data` is zero. `None` where they do not fit the heap. Before the run's one
+    /// call.
+    pub fn start(&mut self) -> Option<()> {
+        assert!(self.memory.is_empty(), "a run is started before its call");
+        self.give_words().map(|_| ())
+    }
+
+    /// The words of `start_data`, each zero.
+    fn give_words(&mut self) -> Option<Pointer> {
+        let words = [0; size_of::<u64>() * Intrinsic::START_WORDS as usize];
+        let ExternPointer(start) = self.give(&words, Layout::POINTER.align)?;
+        self.start = Some(start);
+        Some(start)
+    }
+
     /// Gives the run what a system starts a program with: its arguments, the program's name the
     /// first, and its environment, each a `NAME=value`. `None` where they do not fit the heap.
     /// Before the run's one call.
@@ -210,8 +226,7 @@ impl Machine {
         assert!(self.memory.is_empty(), "a run is started before its call");
         let args_at = self.texts_list(args)?;
         let vars_at = self.texts_list(vars)?;
-        let words = [0; size_of::<u64>() * Intrinsic::START_WORDS as usize];
-        let ExternPointer(start) = self.give(&words, Layout::POINTER.align)?;
+        let start = self.give_words()?;
         let word = |nth| {
             let mut at = start;
             at.offset = nth * Layout::POINTER.size;
@@ -224,7 +239,6 @@ impl Machine {
             .and_then(|()| memory.write_pointer(word(1), args_at))
             .and_then(|()| memory.write_pointer(word(2), vars_at));
         written.expect("the block has as many words");
-        self.start = Some(start);
         Some(())
     }
 
@@ -332,7 +346,12 @@ impl Machine {
 
     /// The bytes from `at` on to the first zero, a text as C has one.
     pub fn lent_text(&self, at: ExternPointer) -> Result<&[u8], Undefined> {
-        self.memory.text(at.0)
+        self.memory.text(at.0, 1)
+    }
+
+    /// The bytes from `at` on to the first zero of two bytes, a text as Windows has one.
+    pub fn lent_wide_text(&self, at: ExternPointer) -> Result<&[u8], Undefined> {
+        self.memory.text(at.0, 2)
     }
 
     /// Writes `bytes` from `at` on, as an external call fills a buffer it is lent.

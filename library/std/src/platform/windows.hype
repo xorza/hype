@@ -1,0 +1,296 @@
+//! What the library asks of Windows, through `kernel32.dll`. An open file's number is the low half
+//! of its handle, which is the whole of it, and 1 and 2 are the standard streams, as a handle is
+//! a multiple of 4.
+
+use fs.OpenMode
+use io_error.IoError
+use iter.Iterator
+use platform.buffer.Buffer
+use platform.buffer.new_buffer
+use platform.kernel32
+use platform.utf16.Units
+use platform.windows_start
+use ptr.from_address
+
+comptime GENERIC_READ = 0x80000000_u32
+comptime GENERIC_WRITE = 0x40000000_u32
+/// All a write asks but to write anywhere, so each goes to the file's end.
+comptime APPEND = 0x120114_u32
+/// Others may read the file, write it and remove it while it is open, as on every other system.
+comptime SHARE_ALL = 7_u32
+comptime CREATE_ALWAYS = 2_u32
+comptime OPEN_EXISTING = 3_u32
+comptime OPEN_ALWAYS = 4_u32
+comptime FILE_ATTRIBUTE_NORMAL = 0x80_u32
+comptime FILE_ATTRIBUTE_DIRECTORY = 0x10_u32
+comptime INVALID_ATTRIBUTES = 0xffffffff_u32
+
+comptime MEM_COMMIT_RESERVE = 0x3000_u32
+comptime MEM_RELEASE = 0x8000_u32
+comptime PAGE_READWRITE = 4_u32
+
+comptime ERROR_PATH_NOT_FOUND = 3_u32
+comptime ERROR_ACCESS_DENIED = 5_u32
+comptime ERROR_BROKEN_PIPE = 109_u32
+
+/// The most bytes one read or one write is asked for.
+comptime PIECE_MAX = 0x40000000_usize
+
+/// `size` bytes of new pages, readable and writable, or `None` where the system has none.
+pub unsafe fn map(size: usize) -> Option[*mut u8] {
+    let address = unsafe { kernel32.VirtualAlloc(0, size, MEM_COMMIT_RESERVE, PAGE_READWRITE) }
+    if address == 0 { None } else { Some(from_address[u8](address)) }
+}
+
+/// Gives back all the pages one `map` gave.
+pub unsafe fn unmap(pointer: *mut u8) {
+    unsafe { kernel32.VirtualFree(pointer.address(), 0, MEM_RELEASE) }.drop()
+}
+
+/// Writes the first three of the words a program starts with, where that is still to be done: the
+/// system leaves them zero.
+pub unsafe fn fill_start(words: *mut usize) {
+    unsafe {
+        let count = words
+        let args: *mut *mut *mut u8 = words.add(1).cast()
+        let vars: *mut *mut *mut u8 = words.add(2).cast()
+        if words.add(1).read() != 0 {
+            return
+        }
+        let texts = windows_start.args_of(kernel32.GetCommandLineW())
+        count.write(texts.count)
+        vars.write(windows_start.vars_of(kernel32.GetEnvironmentStringsW()))
+        args.write(texts.starts)
+    }
+}
+
+/// Whether the system takes two names, of a byte or more each, for one: whatever case their
+/// letters are in.
+pub fn is_same_variable(a: &[u8], b: &[u8]) -> bool {
+    if b.is_empty() {
+        return false
+    }
+    let a = new_wide(a)
+    let b = new_wide(b)
+    // `CSTR_EQUAL`.
+    let is_same = unsafe {
+        kernel32.CompareStringOrdinal(a.start, i32.from(a.len), b.start, i32.from(b.len), 1)
+    } == 2
+    a.free()
+    b.free()
+    is_same
+}
+
+/// A text as UTF-16, on the heap.
+struct Wide { start: *mut u16, len: usize, size: usize }
+
+fn new_wide(bytes: &[u8]) -> Wide {
+    // A unit is of one byte or more.
+    let size = bytes.len() * 2
+    let start: *mut u16 = match unsafe { heap_alloc(size, 2) } {
+        Some(start) => start.cast(),
+        None => out_of_memory(),
+    }
+    mut len = 0_usize
+    for unit in Units.new(bytes) {
+        unsafe { start.add(len).write(unit) }
+        len += 1
+    }
+    Wide(start: start, len: len, size: size)
+}
+
+impl Wide {
+    fn free(self: Self) { unsafe { heap_free(self.start.cast(), self.size, 2) } }
+}
+
+/// `path` has less bytes than a buffer.
+pub fn open(path: &Str, mode: OpenMode) -> Result[i32, IoError] {
+    // As many units as a buffer has bytes, the last ones zero.
+    mut buffers = [new_buffer(), new_buffer()]
+    let start: *mut Array[Buffer, 2] = &mut buffers
+    let units: *mut u16 = start.cast()
+    mut at = 0_usize
+    for unit in Units.new(path.as_bytes()) {
+        unsafe { units.add(at).write(unit) }
+        at += 1
+    }
+    let access = match mode {
+        OpenMode.Read => GENERIC_READ,
+        OpenMode.Write => GENERIC_WRITE,
+        OpenMode.Append => APPEND,
+    }
+    let disposition = match mode {
+        OpenMode.Read => OPEN_EXISTING,
+        OpenMode.Write => CREATE_ALWAYS,
+        OpenMode.Append => OPEN_ALWAYS,
+    }
+    let file = unsafe {
+        kernel32.CreateFileW(units, access, SHARE_ALL, 0, disposition, FILE_ATTRIBUTE_NORMAL, 0)
+    }
+    if file != -1 {
+        return Ok(i32.wrapping_from(file))
+    }
+    // Two errors are of more cases than one, which the other systems tell apart.
+    let code = last_error()
+    if code == ERROR_ACCESS_DENIED && unsafe { is_folder(units) } {
+        return Err(IoError.IsAFolder)
+    }
+    if code == ERROR_PATH_NOT_FOUND && unsafe { is_below_file(units) } {
+        return Err(IoError.NotAFolder)
+    }
+    Err(error(code))
+}
+
+unsafe fn is_folder(path: *u16) -> bool {
+    let attributes = unsafe { kernel32.GetFileAttributesW(path) }
+    attributes != INVALID_ATTRIBUTES && attributes & FILE_ATTRIBUTE_DIRECTORY != 0
+}
+
+/// Whether a name before the last of `path` is a file's.
+unsafe fn is_below_file(path: *mut u16) -> bool {
+    unsafe {
+        mut at = 0_usize
+        while path.add(at).read() != 0 {
+            let unit = path.add(at).read()
+            // The path up to a `/` or a `\`.
+            if at > 0 && (unit == 0x2f || unit == 0x5c) {
+                path.add(at).write(0)
+                let attributes = kernel32.GetFileAttributesW(path)
+                path.add(at).write(unit)
+                if attributes != INVALID_ATTRIBUTES && attributes & FILE_ATTRIBUTE_DIRECTORY == 0 {
+                    return true
+                }
+            }
+            at += 1
+        }
+    }
+    false
+}
+
+pub fn read(file: i32, into: &mut [u8]) -> Result[usize, IoError] {
+    let len = piece(into.len())
+    mut count = 0_u32
+    let is_read = unsafe { kernel32.ReadFile(handle(file), into.as_mut_ptr(), len, &mut count, 0) }
+    if is_read == 0 {
+        let code = last_error()
+        // A pipe whose other end is closed is at its end.
+        return if code == ERROR_BROKEN_PIPE { Ok(0) } else { Err(error(code)) }
+    }
+    Ok(usize.from(count))
+}
+
+pub fn write(file: i32, bytes: &[u8]) -> Result[usize, IoError] {
+    let len = piece(bytes.len())
+    mut count = 0_u32
+    let is_written = unsafe { kernel32.WriteFile(handle(file), bytes.as_ptr(), len, &mut count, 0) }
+    if is_written == 0 { Err(error(last_error())) } else { Ok(usize.from(count)) }
+}
+
+fn piece(len: usize) -> u32 { u32.from(if len > PIECE_MAX { PIECE_MAX } else { len }) }
+
+pub fn close(file: i32) { unsafe { kernel32.CloseHandle(handle(file)) }.drop() }
+
+/// The console a standard stream is, or `None` where it is a file or a pipe.
+pub fn console(stream: i32) -> Option[isize] {
+    let stream = handle(stream)
+    mut mode = 0_u32
+    let is_console = unsafe { kernel32.GetConsoleMode(stream, &mut mode) } != 0
+    if is_console { Some(stream) } else { None }
+}
+
+/// Writes the whole text to a console as UTF-16, as it reads bytes in a code page that may lack
+/// the characters.
+pub fn print(console: isize, text: &Str) -> Result[(), IoError] {
+    mut buffer = new_buffer()
+    let units: *mut u16 = buffer.as_mut_slice().as_mut_ptr().cast()
+    let room = 2048_usize
+    mut left = Units.new(text.as_bytes())
+    mut len = 0_usize
+    while true {
+        let unit = left.next()
+        if let unit = unit {
+            unsafe { units.add(len).write(unit) }
+            len += 1
+        }
+        // A character of two units is written whole.
+        if unit.is_some() && (len < room - 1 || left.is_inside_character()) {
+            continue
+        }
+        mut written = 0_usize
+        while written < len {
+            let rest = u32.from(len - written)
+            mut count = 0_u32
+            let is_written = unsafe {
+                kernel32.WriteConsoleW(console, units.add(written), rest, &mut count, 0)
+            }
+            if is_written == 0 {
+                return Err(error(last_error()))
+            }
+            if count == 0 {
+                return Err(IoError.NoProgress)
+            }
+            written += usize.from(count)
+        }
+        if unit.is_none() {
+            return Ok(())
+        }
+        len = 0
+    }
+    Ok(())
+}
+
+/// The time since the system started.
+pub fn now_ns() -> i64 {
+    mut count = 0_i64
+    mut per_s = 0_i64
+    unsafe {
+        kernel32.QueryPerformanceCounter(&mut count).drop()
+        kernel32.QueryPerformanceFrequency(&mut per_s).drop()
+    }
+    // The whole seconds apart, so nothing is past an `i64`.
+    count / per_s * 1_000_000_000 + count % per_s * 1_000_000_000 / per_s
+}
+
+/// The handle of an open file or of a standard stream, `STD_OUTPUT_HANDLE` or
+/// `STD_ERROR_HANDLE`.
+fn handle(file: i32) -> isize {
+    match file {
+        1 => unsafe { kernel32.GetStdHandle(0xfffffff5) },
+        2 => unsafe { kernel32.GetStdHandle(0xfffffff4) },
+        _ => isize.from(file),
+    }
+}
+
+fn last_error() -> u32 { unsafe { kernel32.GetLastError() } }
+
+/// The error a number of `GetLastError` stands for.
+fn error(code: u32) -> IoError {
+    match code {
+        2 => IoError.NotFound,
+        3 => IoError.NotFound,
+        5 => IoError.NoPermission,
+        // A disk that is not written to.
+        19 => IoError.NoPermission,
+        39 => IoError.NoSpace,
+        80 => IoError.AlreadyExists,
+        109 => IoError.BrokenPipe,
+        112 => IoError.NoSpace,
+        // A name with a character no name has, a path of no form, and one too long.
+        123 => IoError.InvalidPath,
+        161 => IoError.InvalidPath,
+        183 => IoError.AlreadyExists,
+        206 => IoError.InvalidPath,
+        232 => IoError.BrokenPipe,
+        267 => IoError.NotAFolder,
+        _ => IoError.Other(code: i32.wrapping_from(code)),
+    }
+}
+
+@intrinsic
+unsafe fn heap_alloc(size: usize, align: usize) -> Option[*mut u8]
+
+@intrinsic
+unsafe fn heap_free(pointer: *mut u8, size: usize, align: usize)
+
+@intrinsic
+fn out_of_memory() -> Never

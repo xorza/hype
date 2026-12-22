@@ -148,8 +148,6 @@ pub(crate) trait MacroAssembler: Debug + Default {
     /// What a failed check runs: prints the text whose address and length are the first two
     /// arguments to the standard error, and ends the program.
     fn write_panic(&mut self, symbols: &mut Symbols, system: System);
-    /// As `write_panic`, a part of what a panic prints: it returns.
-    fn write_panic_text(&mut self, symbols: &mut Symbols, system: System);
 }
 
 /// An address: a register and a number of bytes above it. Above the stack pointer they are
