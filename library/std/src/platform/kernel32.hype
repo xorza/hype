@@ -2,6 +2,7 @@
 //! an `isize`, a pointer that is always null a `usize`, and a `BOOL` an `i32`.
 
 pub unsafe extern fn AcquireSRWLockExclusive(lock: *mut u64)
+pub unsafe extern fn CancelIoEx(file: isize, overlapped: *mut u64) -> i32
 pub unsafe extern fn CloseHandle(handle: isize) -> i32
 pub unsafe extern fn CompareStringOrdinal(
     a: *u16,
@@ -20,6 +21,28 @@ pub unsafe extern fn CreateFileW(
     flags: u32,
     template: isize,
 ) -> isize
+pub unsafe extern fn CreateNamedPipeW(
+    name: *u16,
+    access: u32,
+    mode: u32,
+    count_max: u32,
+    out_size: u32,
+    in_size: u32,
+    timeout_ms: u32,
+    security: usize,
+) -> isize
+pub unsafe extern fn CreateProcessW(
+    program: *u16,
+    line: *mut u16,
+    process_security: usize,
+    thread_security: usize,
+    inherits: i32,
+    flags: u32,
+    environment: usize,
+    folder: *u16,
+    startup: *mut u64,
+    created: *mut u64,
+) -> i32
 pub unsafe extern fn CreateThread(
     security: usize,
     stack: usize,
@@ -29,14 +52,27 @@ pub unsafe extern fn CreateThread(
     id: usize,
 ) -> isize
 pub unsafe extern fn DeleteFileW(path: *u16) -> i32
+pub unsafe extern fn DeleteProcThreadAttributeList(list: *mut u8)
+pub unsafe extern fn DuplicateHandle(
+    from_process: isize,
+    from: isize,
+    to_process: isize,
+    to: *mut isize,
+    access: u32,
+    inherits: i32,
+    options: u32,
+) -> i32
 pub unsafe extern fn FindClose(find: isize) -> i32
 pub unsafe extern fn FindFirstFileW(pattern: *u16, found: *mut u8) -> isize
 pub unsafe extern fn FindNextFileW(find: isize, found: *mut u8) -> i32
 pub unsafe extern fn GetActiveProcessorCount(group: u32) -> u32
 pub unsafe extern fn GetCommandLineW() -> *u16
 pub unsafe extern fn GetConsoleMode(console: isize, mode: *mut u32) -> i32
+pub unsafe extern fn GetCurrentProcess() -> isize
+pub unsafe extern fn GetCurrentProcessId() -> u32
 pub unsafe extern fn GetCurrentThreadId() -> u32
 pub unsafe extern fn GetEnvironmentStringsW() -> *u16
+pub unsafe extern fn GetExitCodeProcess(process: isize, status: *mut u32) -> i32
 pub unsafe extern fn GetFileAttributesW(path: *u16) -> u32
 pub unsafe extern fn GetFileInformationByHandle(file: isize, into: *mut u8) -> i32
 pub unsafe extern fn GetFinalPathNameByHandleW(
@@ -46,7 +82,27 @@ pub unsafe extern fn GetFinalPathNameByHandleW(
     flags: u32,
 ) -> u32
 pub unsafe extern fn GetLastError() -> u32
+pub unsafe extern fn GetOverlappedResult(
+    file: isize,
+    overlapped: *mut u64,
+    count: *mut u32,
+    wait: i32,
+) -> i32
 pub unsafe extern fn GetStdHandle(stream: u32) -> isize
+pub unsafe extern fn InitializeProcThreadAttributeList(
+    list: *mut u8,
+    count: u32,
+    flags: u32,
+    size: *mut usize,
+) -> i32
+pub unsafe extern fn PeekNamedPipe(
+    pipe: isize,
+    into: usize,
+    len: u32,
+    read: usize,
+    available: *mut u32,
+    left: usize,
+) -> i32
 pub unsafe extern fn QueryPerformanceCounter(count: *mut i64) -> i32
 pub unsafe extern fn QueryPerformanceFrequency(count: *mut i64) -> i32
 pub unsafe extern fn ReadConsoleW(
@@ -65,8 +121,19 @@ pub unsafe extern fn ReadFile(
 ) -> i32
 pub unsafe extern fn ReleaseSRWLockExclusive(lock: *mut u64)
 pub unsafe extern fn Sleep(ms: u32)
+pub unsafe extern fn TerminateProcess(process: isize, status: u32) -> i32
+pub unsafe extern fn UpdateProcThreadAttribute(
+    list: *mut u8,
+    flags: u32,
+    attribute: usize,
+    value: *isize,
+    size: usize,
+    before: usize,
+    returned: usize,
+) -> i32
 pub unsafe extern fn VirtualAlloc(address: usize, size: usize, kind: u32, protection: u32) -> usize
 pub unsafe extern fn VirtualFree(address: usize, size: usize, kind: u32) -> i32
+pub unsafe extern fn WaitForMultipleObjects(count: u32, handles: *isize, all: i32, ms: u32) -> u32
 pub unsafe extern fn WaitForSingleObject(handle: isize, ms: u32) -> u32
 pub unsafe extern fn WriteConsoleW(
     console: isize,

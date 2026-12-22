@@ -93,6 +93,18 @@ pub struct ChildFiles {
     pub rest: Option[Rest],
 }
 
+impl ChildFiles {
+    fn new(started: Started, output: i32, error: i32) -> ChildFiles {
+        ChildFiles(
+            process: started.process,
+            end: started.end,
+            output: output,
+            error: error,
+            rest: None,
+        )
+    }
+}
+
 /// How many bytes are left of each output of a child.
 @derive(Copy)
 pub struct Rest { pub output: usize, pub error: usize }
@@ -145,6 +157,21 @@ impl Child {
     }
 }
 
+/// A child as the system starts it: its number, and the file that says that it ended, or -1.
+@derive(Copy)
+pub struct Started { pub process: i64, pub end: i32 }
+
+/// A pipe: what is written to `to`, which a child may be given, is read from `from`.
+@derive(Copy)
+pub struct Pipe { pub from: i32, pub to: i32 }
+
+/// The milliseconds a wait of `ns` takes, `max` at most: not one less, or it would end too soon and
+/// be asked for again.
+pub fn whole_ms(ns: i64, max: i64) -> i64 {
+    let ms = (ns - 1) / 1_000_000 + 1
+    if ms > max { max } else { ms }
+}
+
 /// Which of a child's files have something to say.
 @derive(Copy)
 pub struct Ready { pub is_ended: bool, pub is_output: bool, pub is_error: bool }
@@ -154,7 +181,30 @@ struct SystemProcesses { }
 @default
 impl Processes for SystemProcesses {
     fn start(self: &Self, command: &Command) -> Result[ChildFiles, IoError] {
-        system.start_child(command)
+        if command.streams == Streams.Shared {
+            let started = system.start_child(command, None)?
+            return Ok(ChildFiles.new(started, -1, -1))
+        }
+        let input = system.empty_input()?
+        defer system.close(input)
+        let output = system.new_pipe()?
+        defer system.close(output.to)
+        let error = match system.new_pipe() {
+            Ok(error) => error.move(),
+            Err(why) => {
+                system.close(output.from)
+                return Err(why)
+            },
+        }
+        defer system.close(error.to)
+        match system.start_child(command, Some([input, output.to, error.to])) {
+            Ok(started) => Ok(ChildFiles.new(started, output.from, error.from)),
+            Err(why) => {
+                system.close(output.from)
+                system.close(error.from)
+                Err(why)
+            },
+        }
     }
 
     fn read(
@@ -183,14 +233,14 @@ impl Processes for SystemProcesses {
                     Rest(output: left_in(child.output)?, error: left_in(child.error)?),
                 )
             } else if ready.is_output {
-                let count = system.read(child.output, into)?
+                let count = system.read_pipe(child.output, into)?
                 if count > 0 {
                     return Ok(ChildRead.Output(count: count))
                 }
                 system.close(child.output)
                 child.output = -1
             } else if ready.is_error {
-                let count = system.read(child.error, into)?
+                let count = system.read_pipe(child.error, into)?
                 if count > 0 {
                     return Ok(ChildRead.Error(count: count))
                 }
@@ -217,7 +267,7 @@ impl Processes for SystemProcesses {
 fn read_rest(child: &mut ChildFiles, rest: Rest, into: &mut [u8]) -> Result[ChildRead, IoError] {
     if rest.output > 0 {
         let wanted = min(rest.output, into.len())
-        let count = system.read(child.output, &mut into[0..wanted])?
+        let count = system.read_pipe(child.output, &mut into[0..wanted])?
         // They are in the pipe, and nobody else reads it.
         assert_gt(count, 0)
         child.rest = Some(Rest(output: rest.output - count, error: rest.error))
@@ -225,7 +275,7 @@ fn read_rest(child: &mut ChildFiles, rest: Rest, into: &mut [u8]) -> Result[Chil
     }
     if rest.error > 0 {
         let wanted = min(rest.error, into.len())
-        let count = system.read(child.error, &mut into[0..wanted])?
+        let count = system.read_pipe(child.error, &mut into[0..wanted])?
         assert_gt(count, 0)
         child.rest = Some(Rest(output: 0, error: rest.error - count))
         return Ok(ChildRead.Error(count: count))

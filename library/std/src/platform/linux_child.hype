@@ -4,12 +4,11 @@
 
 use fs.OpenMode
 use io_error.IoError
-use marker.Copy
 use platform.arg_list.ArgList
 use platform.buffer.{Buffer, SIZE, new_buffer}
 use platform.linux.{CLONE, close, map, number, open, result, syscall, unmap}
 use platform.{posix, system}
-use process.{ChildFiles, Command, Ended, Ready, Streams}
+use process.{ChildFiles, Command, Ended, Pipe, Ready, Started}
 
 comptime GETCWD = number(17, 79)
 comptime DUP3 = number(24, 292)
@@ -36,21 +35,22 @@ comptime F_DUPFD_CLOEXEC = 1030_usize
 comptime FIONREAD = 0x541b_usize
 comptime SIGKILL = 9_usize
 
-/// What the child is to do, which it reads in this program's memory: an address, or a file, is 0
-/// where there is none.
+/// What the child is to do, which it reads in this program's memory. The folder's address is 0
+/// where it has none of its own.
 struct Task {
     program: usize,
     args: usize,
     vars: usize,
     folder: usize,
-    /// The files that become its three streams.
-    streams: Array[usize, 3],
+    /// The files that become its streams, each past the three.
+    streams: Option[Array[i32, 3]],
     /// Why it is no other program: a number below zero.
     failed: isize,
 }
 
-pub fn start(command: &Command) -> Result[ChildFiles, IoError] {
-    let program = program_path(command)?
+/// Starts a child with three files as its streams, or with this program's.
+pub fn start(command: &Command, streams: Option[Array[i32, 3]]) -> Result[Started, IoError] {
+    let program = posix.program_path(command, current_folder)?
     let args = ArgList.new(command)
     let folder = match command.folder {
         Some(folder) => Some(posix.zero_ended(folder)),
@@ -64,83 +64,25 @@ pub fn start(command: &Command) -> Result[ChildFiles, IoError] {
             Some(folder) => folder.as_slice().as_ptr().address(),
             None => 0,
         },
-        streams: [0, 0, 0],
+        streams: streams,
         failed: 0,
     )
-    if command.streams == Streams.Shared {
-        let started = unsafe { begin(&mut task) }?
-        return Ok(
-            ChildFiles(
-                process: started.process,
-                end: started.end,
-                output: -1,
-                error: -1,
-                rest: None,
-            ),
-        )
-    }
-    let input = past_streams(open("/dev/null", OpenMode.Read)?)?
-    defer close(input)
-    let output = new_pipe()?
-    defer close(output.to)
-    let error = match new_pipe() {
-        Ok(error) => error,
-        Err(why) => {
-            close(output.from)
-            return Err(why)
-        },
-    }
-    defer close(error.to)
-    task.streams = [usize.from(input), usize.from(output.to), usize.from(error.to)]
-    match unsafe { begin(&mut task) } {
-        Ok(started) => Ok(
-            ChildFiles(
-                process: started.process,
-                end: started.end,
-                output: output.from,
-                error: error.from,
-                rest: None,
-            ),
-        ),
-        Err(why) => {
-            close(output.from)
-            close(error.from)
-            Err(why)
-        },
-    }
+    unsafe { begin(&mut task) }
 }
 
-/// The path of a command's program, from the root where the child is to have another folder.
-fn program_path(command: &Command) -> Result[Buffer, IoError] {
-    let program = command.program
-    if command.folder.is_none() || program.starts_with('/') {
-        return Ok(posix.zero_ended(program))
-    }
+/// The path of this program's folder, with a zero after it.
+fn current_folder() -> Result[Buffer, IoError] {
     mut path = new_buffer()
     let start = path.as_mut_slice().as_mut_ptr().address()
-    let len = result(unsafe { syscall(GETCWD, start, SIZE, 0, 0, 0, 0) })?
-    let text = path.as_mut_slice()
-    if text[0] != 0x2f {
-        // A folder outside this program's root has no path.
-        return Err(IoError.NotFound)
-    }
-    // The zero that is counted becomes the `/`, and there is one after the program.
-    if len + program.len() >= SIZE {
-        return Err(IoError.InvalidPath)
-    }
-    text[len - 1] = 0x2f
-    let bytes = program.as_bytes()
-    for at in 0..bytes.len() {
-        text[len + at] = bytes[at]
-    }
+    result(unsafe { syscall(GETCWD, start, SIZE, 0, 0, 0, 0) })?.drop()
     Ok(path.move())
 }
 
-/// A pipe: what is written to `to` is read from `from`.
-@derive(Copy)
-struct Pipe { from: i32, to: i32 }
+pub fn empty_input() -> Result[i32, IoError] {
+    past_streams(open("/dev/null", OpenMode.Read)?)
+}
 
-fn new_pipe() -> Result[Pipe, IoError] {
+pub fn new_pipe() -> Result[Pipe, IoError] {
     mut ends = [0_i32, 0]
     let at: *mut Array[i32, 2] = &mut ends
     result(unsafe { syscall(PIPE2, at.address(), O_CLOEXEC, 0, 0, 0, 0) })?.drop()
@@ -163,8 +105,6 @@ fn past_streams(file: i32) -> Result[i32, IoError] {
     close(file)
     Ok(i32.from(result(given)?))
 }
-
-struct Started { process: i64, end: i32 }
 
 /// Starts a child, and gives its number and the file that says that it ended.
 unsafe fn begin(task: &mut Task) -> Result[Started, IoError] {
@@ -198,15 +138,13 @@ impl Task {
     /// Becomes the program, or gives why it cannot.
     unsafe fn run(self: &Self) -> isize {
         unsafe {
-            mut stream = 0_usize
-            while stream < 3 {
-                if self.streams[stream] != 0 {
-                    let given = syscall(DUP3, self.streams[stream], stream, 0, 0, 0, 0)
+            if let streams = &self.streams {
+                for stream in 0..3_usize {
+                    let given = syscall(DUP3, usize.from(streams[stream]), stream, 0, 0, 0, 0)
                     if given < 0 {
                         return given
                     }
                 }
-                stream += 1
             }
             // Those this program was itself started with are not closed by becoming another.
             let given = syscall(CLOSE_RANGE, 3, 0xffffffff, 0, 0, 0, 0)
@@ -225,7 +163,7 @@ impl Task {
 }
 
 pub fn wait_ready(child: &ChildFiles, ns: Option[i64]) -> Result[Ready, IoError] {
-    mut asked = [pollfd(child.end), pollfd(child.output), pollfd(child.error)]
+    mut asked = posix.asked(child)
     let asked_at: *mut Array[u64, 3] = &mut asked
     // A `timespec`: the seconds, then the nanoseconds past them.
     mut time = [0_i64, 0]
@@ -236,19 +174,7 @@ pub fn wait_ready(child: &ChildFiles, ns: Option[i64]) -> Result[Ready, IoError]
         time_at = at.address()
     }
     result(unsafe { syscall(PPOLL, asked_at.address(), 3, time_at, 0, 0, 0) })?.drop()
-    Ok(
-        Ready(
-            is_ended: asked[0] >> 48 != 0,
-            is_output: asked[1] >> 48 != 0,
-            is_error: asked[2] >> 48 != 0,
-        ),
-    )
-}
-
-/// A `pollfd`: the file in 4 bytes, `POLLIN` in 2, and 2 for what is so. One of no file, -1, is
-/// passed over.
-fn pollfd(file: i32) -> u64 {
-    u64.from(u32.wrapping_from(file)) | 1 << 32
+    Ok(posix.ready(&asked))
 }
 
 pub fn unread(pipe: i32) -> Result[usize, IoError] {

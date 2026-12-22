@@ -113,11 +113,16 @@ let ended = child.wait()
   [`close_range`](https://man7.org/linux/man-pages/man2/close_range.2.html): it closes the files this program was itself started with.
   Refused: leaving those open with no word, as Rust and Go do.
 - **An argument that holds a zero byte is an `IoError.InvalidArgument`.**
+- **Windows waits for two pipes by a read of no bytes from each**, as planned: it waits, and takes nothing, on Windows 11. What is
+  there is asked of [`PeekNamedPipe`](https://learn.microsoft.com/en-us/windows/win32/api/namedpipeapi/nf-namedpipeapi-peeknamedpipe) before
+  and after, as a program may write no bytes, which ends such a read too.
+- **Windows adds no `.exe` to a program's path**, as Rust does: a path is a file's on every system. Cost: who names a program for
+  every system adds it.
+- **macOS says that a child ended by a `kqueue` that is asked by `poll`** beside the two pipes, so it is one wait with Linux's. A child
+  that ended before it was asked for is not found, and the queue is then made readable by hand.
 
 ## Plan
 
-- [ ] **3. A child on macOS and on Windows**, with the same tests, and on Windows the quoting of arguments, held to how the
-  library splits them, and a `.bat`. About 500 lines.
 - [ ] **4. `run` and `test`** in the driver: the report and its unit tests, then the tests of the command line, asked of both
   compilers while both have them. About 700 lines.
 - [ ] **5. `executable` in the manifest**, in both compilers, with a case of each error. About 200 lines.
@@ -134,7 +139,4 @@ Done when `hype test`, built by `bootstrap`, passes this repository's tests on t
 ## Risks
 
 - **The code for macOS and Windows runs in CI alone**, unless a machine of each is lent for steps 1 to 3.
-- **That a read of no bytes waits on a Windows pipe is not in Microsoft's documents.**
-  [libdispatch](https://github.com/swiftlang/swift-corelibs-libdispatch/pull/501) rests on it. It is the first thing step 3 tries; else a
-  `Child` keeps its reads in memory of its own.
 - **A thread that starts a child stops until the child's program has begun**, on Linux. The other threads go on.

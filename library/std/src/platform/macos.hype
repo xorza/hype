@@ -118,7 +118,7 @@ pub fn real_path(path: &Str, give: &mut fn(&[u8])) -> Result[(), IoError] {
 }
 
 /// What a call gave that gives 0 where it is done.
-fn done(given: i32) -> Result[(), IoError] {
+pub fn done(given: i32) -> Result[(), IoError] {
     if given == 0 { Ok(()) } else { Err(error()) }
 }
 
@@ -197,7 +197,7 @@ fn result(given: isize) -> Result[usize, IoError] {
     if given < 0 { Err(error()) } else { Ok(usize.from(given)) }
 }
 
-fn error() -> IoError {
+pub fn error() -> IoError {
     posix.error(unsafe { *c.__error() })
 }
 

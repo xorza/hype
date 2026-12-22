@@ -73,21 +73,21 @@ fn start(
 fn run(heap: Heap, program: &Str, args: &[&Str], folder: Option[&Str]) -> Result[Given, IoError]
         uses impl Processes {
     let child = start(program, args, folder, Streams.Read)?
-    read(heap, child.move())
+    // Less than a line, so each is given in pieces.
+    read(heap, child.move(), 3)
 }
 
-/// Reads a child to its end.
-fn read(heap: Heap, child: Child) -> Result[Given, IoError]
+/// Reads a child to its end, `room` bytes at a time at most.
+fn read(heap: Heap, child: Child, room: usize) -> Result[Given, IoError]
         uses impl Processes {
     mut child = child.move()
     mut output = Vec.new(heap)
     mut error = Vec.new(heap)
-    // Less than a line, so each is given in pieces.
-    mut room = [0_u8, 0, 0]
+    mut room = Vec.filled(heap, room, 0_u8)
     loop {
-        match child.read(&mut room, None) {
-            Ok(ChildRead.Output(count)) => output.push_all(&room[0..count]),
-            Ok(ChildRead.Error(count)) => error.push_all(&room[0..count]),
+        match child.read(room.as_mut_slice(), None) {
+            Ok(ChildRead.Output(count)) => output.push_all(&room.as_slice()[0..count]),
+            Ok(ChildRead.Error(count)) => error.push_all(&room.as_slice()[0..count]),
             Ok(ChildRead.Ended) => break,
             Ok(ChildRead.Late) => panic("late with no time given"),
             Err(why) => panic("${why}"),
@@ -154,7 +154,8 @@ fn ends(heap: Heap, this: &Str) -> Result[(), IoError]
 /// More than a pipe holds, on both outputs at once.
 fn much(heap: Heap, this: &Str) -> Result[(), IoError]
         uses impl Out, impl Processes {
-    let given = run(heap, this, &["much"], None)?
+    let child = start(this, &["much"], None, Streams.Read)?
+    let given = read(heap, child.move(), 4096)?
     assert_eq(given.output.len(), 1_000_000)
     assert_eq(given.error.len(), 1_000_000)
     // Nobody reads it, and it ends.
@@ -243,7 +244,7 @@ fn nest(heap: Heap, this: &Str, left: u64) -> Result[(), IoError]
     let number = String.from(heap, left)
     let child = start(this, &["args", number.as_str()], None, Streams.Read)?
     let inner = nest(heap, this, left - 1)
-    let given = read(heap, child.move())?
+    let given = read(heap, child.move(), 4096)?
     inner?
     assert_eq(given.output.as_str().trim(), String.from(heap, "[${left}]").as_str())
 }
@@ -258,6 +259,12 @@ fn not_started(this: &Str) -> Result[(), IoError]
         assert_eq(why_not("a\0b", &[], None, *streams), IoError.InvalidPath)
         assert_eq(why_not(this, &["a\0b"], None, *streams), IoError.InvalidArgument)
         assert_eq(why_not(this, &[], Some("no such folder"), *streams), IoError.NotFound)
+    }
+    // `cmd.exe` would run it, whether or not it is there.
+    for program in &["a.bat", "a.CMD", "a.bat. ."] {
+        let why = why_not(*program, &[], None, Streams.Read)
+        let is_windows = target().os == Os.Windows
+        assert_eq(why, if is_windows { IoError.InvalidPath } else { IoError.NotFound })
     }
     print("each that does not start")
 }

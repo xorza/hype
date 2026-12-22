@@ -4,6 +4,19 @@ pub unsafe extern fn __error() -> *mut i32
 pub unsafe extern fn clock_gettime_nsec_np(clock: i32) -> u64
 pub unsafe extern fn close(file: i32) -> i32
 pub unsafe extern fn closedir(folder: usize) -> i32
+pub unsafe extern fn fcntl(file: i32, command: i32, ...) -> i32
+pub unsafe extern fn getcwd(into: *mut u8, len: usize) -> usize
+pub unsafe extern fn ioctl(file: i32, request: u64, ...) -> i32
+pub unsafe extern fn kevent(
+    queue: i32,
+    changes: *u64,
+    change_count: i32,
+    events: usize,
+    event_count: i32,
+    timeout: usize,
+) -> i32
+pub unsafe extern fn kill(process: i32, signal: i32) -> i32
+pub unsafe extern fn kqueue() -> i32
 pub unsafe extern fn mkdir(path: *u8, mode: u16) -> i32
 pub unsafe extern fn mmap(
     address: usize,
@@ -19,6 +32,28 @@ pub unsafe extern fn opendir(path: *u8) -> usize
 pub unsafe extern fn os_unfair_lock_lock(lock: *mut u32)
 pub unsafe extern fn os_unfair_lock_unlock(lock: *mut u32)
 pub unsafe extern fn pause() -> i32
+pub unsafe extern fn pipe(ends: *mut i32) -> i32
+pub unsafe extern fn poll(files: *mut u64, count: u32, ms: i32) -> i32
+pub unsafe extern fn posix_spawn(
+    process: *mut i32,
+    path: *u8,
+    actions: *mut usize,
+    attributes: *mut usize,
+    args: *mut *mut u8,
+    vars: usize,
+) -> i32
+pub unsafe extern fn posix_spawn_file_actions_addchdir_np(actions: *mut usize, path: *u8) -> i32
+pub unsafe extern fn posix_spawn_file_actions_adddup2(
+    actions: *mut usize,
+    file: i32,
+    to: i32,
+) -> i32
+pub unsafe extern fn posix_spawn_file_actions_addinherit_np(actions: *mut usize, file: i32) -> i32
+pub unsafe extern fn posix_spawn_file_actions_destroy(actions: *mut usize) -> i32
+pub unsafe extern fn posix_spawn_file_actions_init(actions: *mut usize) -> i32
+pub unsafe extern fn posix_spawnattr_destroy(attributes: *mut usize) -> i32
+pub unsafe extern fn posix_spawnattr_init(attributes: *mut usize) -> i32
+pub unsafe extern fn posix_spawnattr_setflags(attributes: *mut usize, flags: i16) -> i32
 pub unsafe extern fn pthread_attr_destroy(attributes: *mut u8) -> i32
 pub unsafe extern fn pthread_attr_init(attributes: *mut u8) -> i32
 pub unsafe extern fn pthread_attr_setstacksize(attributes: *mut u8, size: usize) -> i32
@@ -36,4 +71,5 @@ pub unsafe extern fn realpath(path: *u8, into: *mut u8) -> usize
 pub unsafe extern fn stat(path: *u8, into: *mut u8) -> i32
 pub unsafe extern fn sysconf(name: i32) -> isize
 pub unsafe extern fn unlink(path: *u8) -> i32
+pub unsafe extern fn waitpid(process: i32, status: *mut i32, options: i32) -> i32
 pub unsafe extern fn write(file: i32, from: *u8, len: usize) -> isize

@@ -1,0 +1,551 @@
+//! A child of the program on Windows. Each of its outputs is a pipe with a name of its own, as one with
+//! none is read by a call that waits, and by no other. A wait for several is a read of no bytes from
+//! each, which ends as there are some and takes none of them, as
+//! [libdispatch](https://github.com/swiftlang/swift-corelibs-libdispatch/pull/501) waits.
+
+use io_error.IoError
+use iter.Iterator
+use mem.size_of
+use ops.Destroy
+use panic.{assert, assert_eq, assert_le}
+use platform.buffer.new_buffer
+use platform.{kernel32, windows}
+use platform.system.bytes_at
+use platform.utf16.Units
+use platform.windows.{
+    ERROR_ACCESS_DENIED, ERROR_BROKEN_PIPE, GENERIC_READ, GENERIC_WRITE, INFINITE, OPEN_EXISTING,
+    SHARE_ALL, WidePath, error, handle, is_folder, last_error, new_wide_path,
+}
+use platform.windows_start.args_of
+use process.{ChildFiles, Command, Ended, Pipe, Ready, Started, Streams, whole_ms}
+use ptr.from_address
+
+comptime EXTENDED_STARTUPINFO_PRESENT = 0x80000_u32
+comptime STARTF_USESTDHANDLES = 0x100_u64
+comptime PROC_THREAD_ATTRIBUTE_HANDLE_LIST = 0x20002_usize
+comptime DUPLICATE_SAME_ACCESS = 2_u32
+
+/// `PIPE_ACCESS_INBOUND`, `FILE_FLAG_OVERLAPPED` and `FILE_FLAG_FIRST_PIPE_INSTANCE`, by which no
+/// pipe is had that another program made.
+comptime PIPE_ACCESS = 0x40080001_u32
+/// Bytes, and of this machine's programs alone.
+comptime PIPE_REJECT_REMOTE_CLIENTS = 8_u32
+comptime PIPE_SIZE = 0x10000_u32
+/// How many names are tried: one is taken only where another program guesses it.
+comptime NAMES_MAX = 100_i64
+
+comptime ERROR_FILENAME_EXCED_RANGE = 206_i32
+comptime ERROR_DIRECTORY = 267_u32
+comptime ERROR_IO_PENDING = 997_u32
+comptime WAIT_OBJECT_0 = 0_u32
+comptime WAIT_FAILED = 0xffffffff_u32
+
+/// The status of a child that is stopped.
+comptime STOPPED = 1_u32
+/// The most units of a command line, with the zero at its end.
+comptime LINE_MAX = 32767_usize
+
+/// Starts a child with three files as its streams, or with this program's.
+pub fn start(command: &Command, streams: Option[Array[i32, 3]]) -> Result[Started, IoError] {
+    if is_batch(command.program) {
+        return Err(IoError.InvalidPath)
+    }
+    mut line = Line.new(command)
+    if line.len > LINE_MAX {
+        return Err(IoError.Other(code: ERROR_FILENAME_EXCED_RANGE))
+    }
+    mut program = new_wide_path(command.program)
+    mut folder = new_wide_path(command.folder.unwrap_or(""))
+    let folder_at = if command.folder.is_some() { folder.start() } else { from_address(0) }
+    // Of the three, those there are are inherited, each a handle of its own.
+    mut inherited = Inherited(handles: [0, 0, 0])
+    for stream in 0..3_usize {
+        inherited.handles[stream] = match &streams {
+            Some(streams) => inheritable(handle(streams[stream]))?,
+            None => inheritable(handle(i32.from(stream)))?,
+        }
+    }
+    mut given = [0_isize, 0, 0]
+    mut count = 0_usize
+    for one in &inherited.handles {
+        if *one != 0 {
+            given[count] = *one
+            count += 1
+        }
+    }
+    unsafe {
+        // A `PROC_THREAD_ATTRIBUTE_LIST`, which is less than 100 bytes for one.
+        mut room = new_buffer()
+        let list = room.as_mut_slice().as_mut_ptr()
+        mut size = room.as_slice().len()
+        if kernel32.InitializeProcThreadAttributeList(list, 1, 0, &mut size) == 0 {
+            return Err(error(last_error()))
+        }
+        defer kernel32.DeleteProcThreadAttributeList(list)
+        if count > 0 {
+            let handles = given.as_slice().as_ptr()
+            let len = count * size_of[isize]()
+            let attribute = PROC_THREAD_ATTRIBUTE_HANDLE_LIST
+            if kernel32.UpdateProcThreadAttribute(list, 0, attribute, handles, len, 0, 0) == 0 {
+                return Err(error(last_error()))
+            }
+        }
+        // A `STARTUPINFOEXW`: its size first, the flags in the second half of the eighth word, the
+        // three handles in the eleventh and after, and the list last.
+        mut startup = [0_u64, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0]
+        startup[0] = 112
+        startup[7] = STARTF_USESTDHANDLES << 32
+        for stream in 0..3_usize {
+            startup[10 + stream] = u64.wrapping_from(inherited.handles[stream])
+        }
+        startup[13] = u64.from(list.address())
+        // A `PROCESS_INFORMATION`: the handles of the process and of its thread, and two numbers.
+        mut created = [0_u64, 0, 0]
+        let is_created = kernel32.CreateProcessW(
+            program.start(),
+            line.start,
+            0,
+            0,
+            if count > 0 { 1 } else { 0 },
+            EXTENDED_STARTUPINFO_PRESENT,
+            0,
+            folder_at,
+            startup.as_mut_slice().as_mut_ptr(),
+            created.as_mut_slice().as_mut_ptr(),
+        )
+        if is_created == 0 {
+            let code = last_error()
+            // One error is of a folder that is not there as well as of what is none.
+            if code == ERROR_DIRECTORY {
+                if let folder = command.folder {
+                    is_folder(folder)?.drop()
+                }
+            }
+            return Err(error(code))
+        }
+        kernel32.CloseHandle(isize.wrapping_from(created[1])).drop()
+        Ok(Started(process: i64.wrapping_from(created[0]), end: -1))
+    }
+}
+
+/// Whether the system runs `cmd.exe` for a program: by the end of its name, less the spaces and full
+/// stops that no name ends with. How that splits a line is
+/// [met by no quoting](https://blog.rust-lang.org/2024/04/09/cve-2024-24576/).
+fn is_batch(program: &Str) -> bool {
+    let bytes = program.as_bytes()
+    mut len = bytes.len()
+    while len > 0 && (bytes[len - 1] == 0x20 || bytes[len - 1] == 0x2e) {
+        len -= 1
+    }
+    if len < 4 {
+        return false
+    }
+    let end = &bytes[len - 4..len]
+    is_same(end, ".bat") || is_same(end, ".cmd")
+}
+
+/// Whether bytes are those of `text`, whatever case their letters are in.
+fn is_same(bytes: &[u8], text: &Str) -> bool {
+    let text = text.as_bytes()
+    for at in 0..text.len() {
+        let byte = bytes[at]
+        let small = if byte >= 0x41 && byte <= 0x5a { byte + 0x20 } else { byte }
+        if small != text[at] {
+            return false
+        }
+    }
+    true
+}
+
+/// A second handle of what `from` is of, which a child may inherit: 0 where this program was started
+/// without one.
+fn inheritable(from: isize) -> Result[isize, IoError] {
+    if from == 0 || from == -1 {
+        return Ok(0)
+    }
+    mut to = 0_isize
+    unsafe {
+        let this = kernel32.GetCurrentProcess()
+        let options = DUPLICATE_SAME_ACCESS
+        if kernel32.DuplicateHandle(this, from, this, &mut to, 0, 1, options) == 0 {
+            return Err(error(last_error()))
+        }
+    }
+    Ok(to)
+}
+
+/// The handles a child inherits, which this program has while it starts it.
+struct Inherited { handles: Array[isize, 3] }
+
+impl Destroy for Inherited {
+    fn destroy(self: &mut Self) {
+        for one in &self.handles {
+            if *one != 0 {
+                unsafe { kernel32.CloseHandle(*one) }.drop()
+            }
+        }
+    }
+}
+
+/// A command line with a zero at its end, by the
+/// [rules of Microsoft's C](https://learn.microsoft.com/en-us/cpp/c-language/parsing-c-command-line-arguments):
+/// each argument between quotes, one inside after a backslash, and the backslashes before a quote
+/// doubled.
+struct Line { start: *mut u16, len: usize, room: usize }
+
+impl Line {
+    fn new(command: &Command) -> Line {
+        // A byte is a unit at most, and two where it is one that takes a backslash; then two quotes and
+        // a space or the zero.
+        mut room = command.program.len() * 2 + 3
+        for arg in command.args {
+            room += arg.len() * 2 + 3
+        }
+        let start: *mut u16 = match unsafe { heap_alloc(room * 2, 2) } {
+            Some(start) => start.cast(),
+            None => out_of_memory(),
+        }
+        mut line = Line(start: start, len: 0, room: room)
+        // The backslashes of the name are themselves, and it holds no quote.
+        line.push(QUOTE)
+        for unit in Units.new(command.program.as_bytes()) {
+            line.push(unit)
+        }
+        line.push(QUOTE)
+        for arg in command.args {
+            line.push(SPACE)
+            line.push_arg(*arg)
+        }
+        line.push(0)
+        line.move()
+    }
+
+    fn push_arg(self: &mut Self, arg: &Str) {
+        self.push(QUOTE)
+        mut backslashes = 0_usize
+        for unit in Units.new(arg.as_bytes()) {
+            if unit == QUOTE {
+                for _ in 0..backslashes + 1 {
+                    self.push(BACKSLASH)
+                }
+            }
+            backslashes = if unit == BACKSLASH { backslashes + 1 } else { 0 }
+            self.push(unit)
+        }
+        for _ in 0..backslashes {
+            self.push(BACKSLASH)
+        }
+        self.push(QUOTE)
+    }
+
+    fn push(self: &mut Self, unit: u16) {
+        assert_le(self.len + 1, self.room)
+        unsafe { self.start.add(self.len).write(unit) }
+        self.len += 1
+    }
+}
+
+impl Destroy for Line {
+    fn destroy(self: &mut Self) {
+        unsafe { heap_free(self.start.cast(), self.room * 2, 2) }
+    }
+}
+
+pub fn empty_input() -> Result[i32, IoError] {
+    open(new_wide_path("NUL").start(), GENERIC_READ)
+}
+
+fn open(path: *u16, access: u32) -> Result[i32, IoError] {
+    let file = unsafe { kernel32.CreateFileW(path, access, SHARE_ALL, 0, OPEN_EXISTING, 0, 0) }
+    if file == -1 { Err(error(last_error())) } else { Ok(i32.wrapping_from(file)) }
+}
+
+pub fn new_pipe() -> Result[Pipe, IoError] {
+    // A number no other pipe of the machine has at this time: this process's, this thread's, and the
+    // clock's.
+    let process = u64.from(unsafe { kernel32.GetCurrentProcessId() })
+    let now = windows.now_ns()
+    mut nth = 0_i64
+    loop {
+        mut name = new_wide_path("\\\\.\\pipe\\hype.")
+        for number in &[process, windows.thread_id(), u64.from(now + nth)] {
+            push_number(&mut name, *number)
+        }
+        let from = unsafe {
+            kernel32.CreateNamedPipeW(
+                name.start(),
+                PIPE_ACCESS,
+                PIPE_REJECT_REMOTE_CLIENTS,
+                1,
+                0,
+                PIPE_SIZE,
+                0,
+                0,
+            )
+        }
+        if from == -1 {
+            let code = last_error()
+            nth += 1
+            if code == ERROR_ACCESS_DENIED && nth < NAMES_MAX {
+                continue
+            }
+            return Err(error(code))
+        }
+        let from = i32.wrapping_from(from)
+        return match open(name.start(), GENERIC_WRITE) {
+            Ok(to) => Ok(Pipe(from: from, to: to)),
+            Err(why) => {
+                windows.close(from)
+                Err(why)
+            },
+        }
+    }
+}
+
+/// Writes a number in base 16 and a full stop.
+fn push_number(name: &mut WidePath, number: u64) {
+    for nth in 0..16_u64 {
+        let digit = u16.from(number >> (60 - nth * 4) & 0xf)
+        name.push(if digit < 10 { 0x30 + digit } else { 0x57 + digit })
+    }
+    name.push(0x2e)
+}
+
+pub fn wait_ready(child: &ChildFiles, ns: Option[i64]) -> Result[Ready, IoError] {
+    let process = isize.from(child.process)
+    let ready = ready_now(child)?
+    if ready.is_ended || ready.is_output || ready.is_error {
+        return Ok(ready)
+    }
+    mut ms = match ns {
+        Some(ns) => u32.from(whole_ms(ns, 0x7fffffff)),
+        None => INFINITE,
+    }
+    // Each file is told of where its read has ended, as it has one at a time.
+    mut waits = [EMPTY_READ, EMPTY_READ]
+    mut handles = [process, 0, 0]
+    mut count = 1_usize
+    mut failed: Option[IoError] = None
+    for file in &[child.output, child.error] {
+        if *file >= 0 && failed.is_none() {
+            let wait = &mut waits[count - 1]
+            wait.file = handle(*file)
+            failed = wait.start()
+            handles[count] = wait.file
+            count += 1
+            if !wait.is_pending {
+                // It came to its end just now, and no wait is told of that.
+                ms = 0
+            }
+        }
+    }
+    if failed.is_none() {
+        let handles = handles.as_slice().as_ptr()
+        let ended = unsafe { kernel32.WaitForMultipleObjects(u32.from(count), handles, 0, ms) }
+        if ended == WAIT_FAILED {
+            failed = Some(error(last_error()))
+        }
+    }
+    // The system writes to `waits` until each read has ended.
+    for wait in &mut waits {
+        wait.end()
+    }
+    match failed {
+        Some(why) => Err(why),
+        None => ready_now(child),
+    }
+}
+
+/// A read of no bytes from `file`, 0 where there is none. The first word is where the system says that it
+/// is on its way.
+struct EmptyRead { file: isize, overlapped: Array[u64, 4], is_pending: bool }
+
+comptime EMPTY_READ = EmptyRead(file: 0, overlapped: [0, 0, 0, 0], is_pending: false)
+
+impl EmptyRead {
+    /// Starts it, and gives why it cannot. One that has ended at once is told of as any.
+    fn start(self: &mut Self) -> Option[IoError] {
+        mut none = 0_u8
+        let at = self.overlapped.as_mut_slice().as_mut_ptr().address()
+        let is_read = unsafe { kernel32.ReadFile(self.file, &mut none, 0, from_address(0), at) }
+        if is_read != 0 {
+            self.is_pending = true
+            return None
+        }
+        let code = last_error()
+        if code == ERROR_IO_PENDING {
+            self.is_pending = true
+            return None
+        }
+        // A pipe at its end is ready.
+        if code == ERROR_BROKEN_PIPE { None } else { Some(error(code)) }
+    }
+
+    /// Calls it off, and waits until that is done.
+    fn end(self: &mut Self) {
+        if !self.is_pending {
+            return
+        }
+        let at = self.overlapped.as_mut_slice().as_mut_ptr()
+        mut count = 0_u32
+        unsafe {
+            kernel32.CancelIoEx(self.file, at).drop()
+            kernel32.GetOverlappedResult(self.file, at, &mut count, 1).drop()
+        }
+        self.is_pending = false
+    }
+}
+
+/// What a child's files have to say without a wait.
+fn ready_now(child: &ChildFiles) -> Result[Ready, IoError] {
+    let process = isize.from(child.process)
+    let ended = unsafe { kernel32.WaitForSingleObject(process, 0) }
+    if ended == WAIT_FAILED {
+        return Err(error(last_error()))
+    }
+    Ok(
+        Ready(
+            is_ended: ended == WAIT_OBJECT_0,
+            is_output: is_readable(child.output)?,
+            is_error: is_readable(child.error)?,
+        ),
+    )
+}
+
+/// Whether a read of a pipe gives something, or says that it is at its end.
+fn is_readable(pipe: i32) -> Result[bool, IoError] {
+    if pipe < 0 {
+        return Ok(false)
+    }
+    match available(pipe)? {
+        Some(count) => Ok(count > 0),
+        None => Ok(true),
+    }
+}
+
+/// How many bytes a pipe holds, or `None` where it is at its end.
+fn available(pipe: i32) -> Result[Option[usize], IoError] {
+    mut count = 0_u32
+    let is_told = unsafe { kernel32.PeekNamedPipe(handle(pipe), 0, 0, 0, &mut count, 0) }
+    if is_told != 0 {
+        return Ok(Some(usize.from(count)))
+    }
+    let code = last_error()
+    if code == ERROR_BROKEN_PIPE { Ok(None) } else { Err(error(code)) }
+}
+
+pub fn unread(pipe: i32) -> Result[usize, IoError] {
+    Ok(available(pipe)?.unwrap_or(0))
+}
+
+pub fn read_pipe(pipe: i32, into: &mut [u8]) -> Result[usize, IoError] {
+    mut overlapped = [0_u64, 0, 0, 0]
+    let at = overlapped.as_mut_slice().as_mut_ptr()
+    let pipe = handle(pipe)
+    let len = windows.piece(into.len())
+    mut count = 0_u32
+    unsafe {
+        let is_read = kernel32.ReadFile(pipe, into.as_mut_ptr(), len, from_address(0), at.address())
+        if is_read != 0 || last_error() == ERROR_IO_PENDING {
+            if kernel32.GetOverlappedResult(pipe, at, &mut count, 1) != 0 {
+                return Ok(usize.from(count))
+            }
+        }
+    }
+    let code = last_error()
+    if code == ERROR_BROKEN_PIPE { Ok(0) } else { Err(error(code)) }
+}
+
+/// Waits for the end of a child, whose handle is then closed.
+pub fn wait(process: i64) -> Result[Ended, IoError] {
+    let process = isize.from(process)
+    mut status = 0_u32
+    let is_told = unsafe {
+        kernel32.WaitForSingleObject(process, INFINITE) == WAIT_OBJECT_0 &&
+            kernel32.GetExitCodeProcess(process, &mut status) != 0
+    }
+    let code = last_error()
+    unsafe { kernel32.CloseHandle(process) }.drop()
+    if is_told { Ok(Ended.Exited(status: status)) } else { Err(error(code)) }
+}
+
+pub fn kill(process: i64) -> Result[(), IoError] {
+    let process = isize.from(process)
+    if unsafe { kernel32.TerminateProcess(process, STOPPED) } != 0 {
+        return Ok(())
+    }
+    let code = last_error()
+    // One that has ended is not to be killed.
+    if unsafe { kernel32.WaitForSingleObject(process, 0) } == WAIT_OBJECT_0 {
+        return Ok(())
+    }
+    Err(error(code))
+}
+
+/// What a command line is written of is what the library reads from it.
+@test
+fn a_line_is_split_into_the_arguments_it_is_of() {
+    let args = [
+        "",
+        " ",
+        "a b",
+        "\"",
+        "a\"b c\"",
+        "\\",
+        "a b\\",
+        "a\\\\\"b",
+        "a\\b",
+        "\t",
+        "é😀",
+        "\"\"",
+    ]
+    let program = "a b\\c.exe"
+    let line = Line.new(
+        &Command(program: program, args: &args, folder: None, streams: Streams.Read),
+    )
+    let texts = unsafe { args_of(line.start) }
+    assert_eq(texts.count, args.len() + 1)
+    unsafe {
+        assert(bytes_at(texts.starts.read()) == program.as_bytes())
+        for at in 0..args.len() {
+            assert(bytes_at(texts.starts.add(at + 1).read()) == args[at].as_bytes())
+        }
+    }
+}
+
+@test
+fn a_line_is_quoted_by_the_rules_of_c() {
+    // The name's backslash is itself, and of an argument those before a quote are doubled.
+    let args = ["a\\\"b\\", "c\\d"]
+    let line = Line.new(&Command(program: "p\\", args: &args, folder: None, streams: Streams.Read))
+    let expected = "\"p\\\" \"a\\\\\\\"b\\\\\" \"c\\d\"\0"
+    assert_eq(line.len, expected.len())
+    mut at = 0_usize
+    for unit in Units.new(expected.as_bytes()) {
+        assert_eq(unsafe { line.start.add(at).read() }, unit)
+        at += 1
+    }
+}
+
+@test
+fn a_batch_file_is_told_by_the_end_of_its_name() {
+    for name in &[".bat", "a.bat", "a\\b.CmD", "a.BAT. ."] {
+        assert(is_batch(*name))
+    }
+    for name in &["", "bat", "a.bat.exe", "a.bats", "a.com", "a.batx ", ". ."] {
+        assert(!is_batch(*name))
+    }
+}
+
+comptime SPACE = 0x20_u16
+comptime QUOTE = 0x22_u16
+comptime BACKSLASH = 0x5c_u16
+
+@intrinsic
+unsafe fn heap_alloc(size: usize, align: usize) -> Option[*mut u8]
+
+@intrinsic
+unsafe fn heap_free(pointer: *mut u8, size: usize, align: usize)
+
+@intrinsic
+fn out_of_memory() -> Never

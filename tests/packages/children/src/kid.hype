@@ -10,6 +10,7 @@ use std.out.{Out, print}
 use std.panic.panic
 use std.process.{Child, Command, Processes, Streams}
 use std.ptr.from_address
+use std.target.{Os, target}
 
 /// Does what `args[0]` says, and gives its status.
 pub fn kid(heap: Heap, this: &Str, args: &[&Str]) -> Result[u8, IoError]
@@ -25,8 +26,7 @@ pub fn kid(heap: Heap, this: &Str, args: &[&Str]) -> Result[u8, IoError]
         },
         "status" => return Ok(status_of(args[1])),
         "panic" => panic("it was asked to"),
-        // No page is there on any system.
-        "crash" => unsafe { from_address[u64](8).write(1) },
+        "crash" => crash(),
         "much" => {
             // 10,000 times 100 bytes.
             for _ in 0..10_000_u64 {
@@ -65,6 +65,17 @@ pub fn kid(heap: Heap, this: &Str, args: &[&Str]) -> Result[u8, IoError]
     }
     Ok(0)
 }
+
+fn crash() {
+    comptime if target().os == Os.Windows {
+        // As one that touches no page ends, less the report the system would write of it for seconds.
+        unsafe { ExitProcess(0xc0000005) }
+    } else {
+        unsafe { from_address[u64](8).write(1) }
+    }
+}
+
+unsafe extern fn ExitProcess(status: u32)
 
 fn status_of(text: &Str) -> u8 {
     let status = u8.parse(text) else panic("`${text}` is no status")

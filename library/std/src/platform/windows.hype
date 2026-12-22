@@ -12,14 +12,14 @@ use platform.utf16.{Units, Utf8Writer}
 use ptr.from_address
 use slice
 
-comptime GENERIC_READ = 0x80000000_u32
-comptime GENERIC_WRITE = 0x40000000_u32
+pub comptime GENERIC_READ = 0x80000000_u32
+pub comptime GENERIC_WRITE = 0x40000000_u32
 /// All a write asks but to write anywhere, so each goes to the file's end.
 comptime APPEND = 0x120114_u32
 /// Others may read the file, write it and remove it while it is open, as on every other system.
-comptime SHARE_ALL = 7_u32
+pub comptime SHARE_ALL = 7_u32
 comptime CREATE_ALWAYS = 2_u32
-comptime OPEN_EXISTING = 3_u32
+pub comptime OPEN_EXISTING = 3_u32
 comptime OPEN_ALWAYS = 4_u32
 comptime FILE_ATTRIBUTE_NORMAL = 0x80_u32
 comptime FILE_ATTRIBUTE_DIRECTORY = 0x10_u32
@@ -32,16 +32,16 @@ comptime MEM_RELEASE = 0x8000_u32
 comptime PAGE_READWRITE = 4_u32
 
 comptime ERROR_PATH_NOT_FOUND = 3_u32
-comptime ERROR_ACCESS_DENIED = 5_u32
+pub comptime ERROR_ACCESS_DENIED = 5_u32
 comptime ERROR_NO_MORE_FILES = 18_u32
-comptime ERROR_BROKEN_PIPE = 109_u32
+pub comptime ERROR_BROKEN_PIPE = 109_u32
 
 comptime ALL_PROCESSOR_GROUPS = 0xffff_u32
 /// A thread's stack, as large as the first thread's: the size is of what is set aside for it, and
 /// not of what it is given at once.
 comptime STACK = 0x800000_usize
 comptime STACK_SIZE_IS_RESERVED = 0x10000_u32
-comptime INFINITE = 0xffffffff_u32
+pub comptime INFINITE = 0xffffffff_u32
 
 /// What Ctrl-Z types.
 comptime CTRL_Z = 0x1a_u16
@@ -122,10 +122,10 @@ impl Wide {
 }
 
 /// A path as UTF-16, with a zero after it and room for two units more.
-struct WidePath { buffers: Array[Buffer, 3], len: usize }
+pub struct WidePath { buffers: Array[Buffer, 3], len: usize }
 
 /// `path` has less bytes than a buffer.
-fn new_wide_path(path: &Str) -> WidePath {
+pub fn new_wide_path(path: &Str) -> WidePath {
     // More units than a buffer has bytes, the last ones zero.
     mut wide = WidePath(buffers: [new_buffer(), new_buffer(), new_buffer()], len: 0)
     for unit in Units.new(path.as_bytes()) {
@@ -135,12 +135,12 @@ fn new_wide_path(path: &Str) -> WidePath {
 }
 
 impl WidePath {
-    fn start(self: &mut Self) -> *mut u16 {
+    pub fn start(self: &mut Self) -> *mut u16 {
         let start: *mut Array[Buffer, 3] = &mut self.buffers
         start.cast()
     }
 
-    fn push(self: &mut Self, unit: u16) {
+    pub fn push(self: &mut Self, unit: u16) {
         assert_le(self.len, SIZE)
         unsafe { self.start().add(self.len).write(unit) }
         self.len += 1
@@ -326,7 +326,7 @@ pub fn write(file: i32, bytes: &[u8]) -> Result[usize, IoError] {
     if is_written == 0 { Err(error(last_error())) } else { Ok(usize.from(count)) }
 }
 
-fn piece(len: usize) -> u32 {
+pub fn piece(len: usize) -> u32 {
     u32.from(if len > PIECE_MAX { PIECE_MAX } else { len })
 }
 
@@ -488,7 +488,7 @@ unsafe fn read_units(console: isize, into: *mut u16, wanted: usize) -> Result[us
 
 /// The handle of an open file or of a standard stream, `STD_INPUT_HANDLE`, `STD_OUTPUT_HANDLE`
 /// or `STD_ERROR_HANDLE`.
-fn handle(file: i32) -> isize {
+pub fn handle(file: i32) -> isize {
     match file {
         0 => unsafe { kernel32.GetStdHandle(0xfffffff6) },
         1 => unsafe { kernel32.GetStdHandle(0xfffffff5) },
@@ -497,12 +497,12 @@ fn handle(file: i32) -> isize {
     }
 }
 
-fn last_error() -> u32 {
+pub fn last_error() -> u32 {
     unsafe { kernel32.GetLastError() }
 }
 
 /// The error a number of `GetLastError` stands for.
-fn error(code: u32) -> IoError {
+pub fn error(code: u32) -> IoError {
     match code {
         2 => IoError.NotFound,
         3 => IoError.NotFound,

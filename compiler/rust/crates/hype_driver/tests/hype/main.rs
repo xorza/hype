@@ -786,7 +786,6 @@ fn main() uses impl Env, impl Out {
 }
 
 /// The program starts itself, and checks what each child did.
-#[cfg(target_os = "linux")]
 #[test]
 fn a_program_starts_others() {
     const SEEN: &str = "\
@@ -814,12 +813,15 @@ three
         ..printed(SEEN)
     };
     assert_eq!(ended(&mut Command::new(&executable), &package), seen);
-    // Started with a file more, which no child has, and without an input.
-    let mut shell = Command::new("sh");
-    shell
-        .args(["-c", "exec \"$0\" 0<&- 7</dev/null"])
-        .arg(&executable);
-    assert_eq!(ended(&mut shell, &package), seen);
+    #[cfg(unix)]
+    {
+        // Started with a file more, which no child has, and without an input.
+        let mut shell = Command::new("sh");
+        shell
+            .args(["-c", "exec \"$0\" 0<&- 7</dev/null"])
+            .arg(&executable);
+        assert_eq!(ended(&mut shell, &package), seen);
+    }
 
     let run = hype(&package, &["interpret"]);
     let start = "error: the interpreter answers no system call";

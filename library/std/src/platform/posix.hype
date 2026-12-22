@@ -1,8 +1,8 @@
 //! What Linux and macOS have alike.
 
 use io_error.IoError
-use platform.buffer.{Buffer, new_buffer}
-use process.Ended
+use platform.buffer.{Buffer, SIZE, new_buffer}
+use process.{ChildFiles, Command, Ended, Ready}
 
 /// The error an `errno` stands for: the numbers the two share.
 pub fn error(code: i32) -> IoError {
@@ -27,6 +27,58 @@ pub fn ended(status: i32) -> Ended {
     } else {
         Ended.Killed(signal: signal)
     }
+}
+
+/// What a `poll` is asked of a child's end and its two outputs.
+pub fn asked(child: &ChildFiles) -> Array[u64, 3] {
+    [pollfd(child.end), pollfd(child.output), pollfd(child.error)]
+}
+
+/// A `pollfd`: the file in 4 bytes, `POLLIN` in 2, and 2 for what is so. One of no file, -1, is
+/// passed over.
+fn pollfd(file: i32) -> u64 {
+    u64.from(u32.wrapping_from(file)) | 1 << 32
+}
+
+/// What it says of what `asked` gave.
+pub fn ready(asked: &Array[u64, 3]) -> Ready {
+    Ready(
+        is_ended: asked[0] >> 48 != 0,
+        is_output: asked[1] >> 48 != 0,
+        is_error: asked[2] >> 48 != 0,
+    )
+}
+
+/// The path of a command's program, with a zero after it: from the root where the child is to have
+/// another folder, as the system looks for it from there. `current_folder` gives this program's.
+pub fn program_path(
+    command: &Command,
+    current_folder: &fn() -> Result[Buffer, IoError],
+) -> Result[Buffer, IoError] {
+    let program = command.program
+    if command.folder.is_none() || program.starts_with('/') {
+        return Ok(zero_ended(program))
+    }
+    if program.is_empty() {
+        return Err(IoError.NotFound)
+    }
+    mut path = current_folder()?
+    let len = text_in(&path, 0).len()
+    let text = path.as_mut_slice()
+    // A folder outside this program's root has no path from there.
+    if text[0] != 0x2f {
+        return Err(IoError.NotFound)
+    }
+    // A `/` before the program, and a zero after it.
+    if len + program.len() + 2 > SIZE {
+        return Err(IoError.InvalidPath)
+    }
+    text[len] = 0x2f
+    let bytes = program.as_bytes()
+    for at in 0..bytes.len() {
+        text[len + 1 + at] = bytes[at]
+    }
+    Ok(path.move())
 }
 
 /// The bytes of a buffer from `start` on to the first zero, which is there.

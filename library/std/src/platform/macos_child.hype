@@ -1,0 +1,179 @@
+//! A child of the program on macOS, by `posix_spawn` and a `kqueue` that says that it ended.
+
+use fs.OpenMode
+use io_error.IoError
+use platform.arg_list.ArgList
+use platform.buffer.{Buffer, SIZE, new_buffer}
+use platform.{c, macos, posix, system}
+use process.{ChildFiles, Command, Ended, Pipe, Ready, Started, whole_ms}
+
+/// The child has the files the actions name and no other.
+comptime POSIX_SPAWN_CLOEXEC_DEFAULT = 0x4000_i16
+comptime F_GETFD = 1_i32
+comptime F_DUPFD_CLOEXEC = 67_i32
+comptime FIONREAD = 0x4004667f_u64
+comptime SIGKILL = 9_i32
+comptime ESRCH = 3_i32
+
+/// Starts a child with three files as its streams, or with this program's.
+pub fn start(command: &Command, streams: Option[Array[i32, 3]]) -> Result[Started, IoError] {
+    let program = posix.program_path(command, current_folder)?
+    let args = ArgList.new(command)
+    let folder = match command.folder {
+        Some(folder) => Some(posix.zero_ended(folder)),
+        None => None,
+    }
+    // Each a pointer to what the system keeps of it.
+    mut actions = 0_usize
+    mut attributes = 0_usize
+    mut process = 0_i32
+    unsafe {
+        done(c.posix_spawnattr_init(&mut attributes))?
+        defer c.posix_spawnattr_destroy(&mut attributes).drop()
+        done(c.posix_spawnattr_setflags(&mut attributes, POSIX_SPAWN_CLOEXEC_DEFAULT))?
+        done(c.posix_spawn_file_actions_init(&mut actions))?
+        defer c.posix_spawn_file_actions_destroy(&mut actions).drop()
+        for stream in 0..3_usize {
+            let to = i32.from(stream)
+            if let streams = &streams {
+                done(c.posix_spawn_file_actions_adddup2(&mut actions, streams[stream], to))?
+            } else if c.fcntl(to, F_GETFD) >= 0 {
+                // One this program was started without is none of the child's either.
+                done(c.posix_spawn_file_actions_addinherit_np(&mut actions, to))?
+            }
+        }
+        if let folder = &folder {
+            let path = folder.as_slice().as_ptr()
+            done(c.posix_spawn_file_actions_addchdir_np(&mut actions, path))?
+        }
+        done(
+            c.posix_spawn(
+                &mut process,
+                program.as_slice().as_ptr(),
+                &mut actions,
+                &mut attributes,
+                args.start,
+                system.start_words().add(system.VARS).read(),
+            ),
+        )?
+    }
+    match end_of(process) {
+        Ok(end) => Ok(Started(process: i64.from(process), end: end)),
+        Err(why) => {
+            kill(i64.from(process)).drop()
+            wait(i64.from(process)).drop()
+            Err(why)
+        },
+    }
+}
+
+/// What a call gave that gives its error's number, or 0.
+fn done(code: i32) -> Result[(), IoError] {
+    if code == 0 { Ok(()) } else { Err(posix.error(code)) }
+}
+
+/// A queue that is readable once a child has ended.
+fn end_of(process: i32) -> Result[i32, IoError] {
+    let queue = unsafe { c.kqueue() }
+    if queue < 0 {
+        return Err(macos.error())
+    }
+    if add(queue, kevent(u64.from(process), EVFILT_PROC, NOTE_EXIT)).is_ok() {
+        return Ok(queue)
+    }
+    // One that has ended is not found any more, so the queue is made readable by hand.
+    let is_ended = macos.error() == IoError.Other(code: ESRCH)
+    let added = add(queue, kevent(0, EVFILT_USER, NOTE_TRIGGER))
+    if is_ended && added.is_ok() {
+        return Ok(queue)
+    }
+    let why = macos.error()
+    macos.close(queue)
+    Err(why)
+}
+
+comptime EVFILT_PROC = 0xfffb_u64
+comptime EVFILT_USER = 0xfff6_u64
+comptime EV_ADD = 1_u64
+comptime NOTE_EXIT = 0x80000000_u64
+comptime NOTE_TRIGGER = 0x1000000_u64
+
+/// A `struct kevent`: whom it is of, its filter in 2 bytes, its flags in 2 and the filter's in 4, and
+/// two numbers that are not used.
+fn kevent(of: u64, filter: u64, note: u64) -> Array[u64, 4] {
+    [of, filter | EV_ADD << 16 | note << 32, 0, 0]
+}
+
+fn add(queue: i32, event: Array[u64, 4]) -> Result[(), IoError] {
+    macos.done(unsafe { c.kevent(queue, event.as_slice().as_ptr(), 1, 0, 0, 0) })
+}
+
+/// The path of this program's folder, with a zero after it.
+fn current_folder() -> Result[Buffer, IoError] {
+    mut path = new_buffer()
+    if unsafe { c.getcwd(path.as_mut_slice().as_mut_ptr(), SIZE) } == 0 {
+        return Err(macos.error())
+    }
+    Ok(path.move())
+}
+
+pub fn empty_input() -> Result[i32, IoError] {
+    past_streams(macos.open("/dev/null", OpenMode.Read)?)
+}
+
+/// No other child gets it, as each is given the files that are named for it alone.
+pub fn new_pipe() -> Result[Pipe, IoError] {
+    mut ends = [0_i32, 0]
+    macos.done(unsafe { c.pipe(ends.as_mut_slice().as_mut_ptr()) })?
+    match past_streams(ends[1]) {
+        Ok(to) => Ok(Pipe(from: ends[0], to: to)),
+        Err(why) => {
+            macos.close(ends[0])
+            Err(why)
+        },
+    }
+}
+
+/// The file by a number that is no stream's, which one has where this program was started with
+/// less than three: the child would put a stream in its place.
+fn past_streams(file: i32) -> Result[i32, IoError] {
+    if file > 2 {
+        return Ok(file)
+    }
+    let moved = unsafe { c.fcntl(file, F_DUPFD_CLOEXEC, 3_i32) }
+    let given = if moved < 0 { Err(macos.error()) } else { Ok(moved) }
+    macos.close(file)
+    given.move()
+}
+
+pub fn wait_ready(child: &ChildFiles, ns: Option[i64]) -> Result[Ready, IoError] {
+    mut asked = posix.asked(child)
+    // No end at -1.
+    let ms = match ns {
+        Some(ns) => whole_ms(ns, 0x7fffffff),
+        None => -1_i64,
+    }
+    if unsafe { c.poll(asked.as_mut_slice().as_mut_ptr(), 3, i32.from(ms)) } < 0 {
+        return Err(macos.error())
+    }
+    Ok(posix.ready(&asked))
+}
+
+pub fn unread(pipe: i32) -> Result[usize, IoError] {
+    mut count = 0_i32
+    let at: *mut i32 = &mut count
+    macos.done(unsafe { c.ioctl(pipe, FIONREAD, at) })?
+    Ok(usize.from(count))
+}
+
+pub fn wait(process: i64) -> Result[Ended, IoError] {
+    mut status = 0_i32
+    if unsafe { c.waitpid(i32.from(process), &mut status, 0) } < 0 {
+        return Err(macos.error())
+    }
+    Ok(posix.ended(status))
+}
+
+pub fn kill(process: i64) -> Result[(), IoError] {
+    macos.done(unsafe { c.kill(i32.from(process), SIGKILL) })
+}

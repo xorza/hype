@@ -4,8 +4,8 @@
 use fs.OpenMode
 use io_error.IoError
 use panic.{assert_eq, assert_gt, panic}
-use platform.{linux, linux_child, macos, windows}
-use process.{ChildFiles, Command, Ended, Ready}
+use platform.{linux, linux_child, macos, macos_child, windows, windows_child}
+use process.{ChildFiles, Command, Ended, Pipe, Ready, Started}
 use slice
 use sync.Atomic
 use target.{Os, target}
@@ -353,8 +353,8 @@ pub fn halt() -> Never {
     }
 }
 
-/// Starts a program, with no file of this one but those it is told.
-pub fn start_child(command: &Command) -> Result[ChildFiles, IoError] {
+/// Starts a program with three files as its streams, or with this program's, and with no other file.
+pub fn start_child(command: &Command, streams: Option[Array[i32, 3]]) -> Result[Started, IoError] {
     check_path(command.program)?
     if let folder = command.folder {
         check_path(folder)?
@@ -364,36 +364,93 @@ pub fn start_child(command: &Command) -> Result[ChildFiles, IoError] {
             fail IoError.InvalidArgument
         }
     }
-    comptime if target().os == Os.Linux { linux_child.start(command) } else { panic("not yet") }
+    comptime if target().os == Os.Windows {
+        windows_child.start(command, streams)
+    } else if target().os == Os.Macos {
+        macos_child.start(command, streams)
+    } else {
+        linux_child.start(command, streams)
+    }
+}
+
+/// A file a child is given as an input that is at its end.
+pub fn empty_input() -> Result[i32, IoError] {
+    comptime if target().os == Os.Windows {
+        windows_child.empty_input()
+    } else if target().os == Os.Macos {
+        macos_child.empty_input()
+    } else {
+        linux_child.empty_input()
+    }
+}
+
+/// A pipe whose `from` is read by `read_pipe`.
+pub fn new_pipe() -> Result[Pipe, IoError] {
+    comptime if target().os == Os.Windows {
+        windows_child.new_pipe()
+    } else if target().os == Os.Macos {
+        macos_child.new_pipe()
+    } else {
+        linux_child.new_pipe()
+    }
+}
+
+/// As `read`, of what `wait_ready` says is there.
+pub fn read_pipe(pipe: i32, into: &mut [u8]) -> Result[usize, IoError] {
+    comptime if target().os == Os.Windows {
+        windows_child.read_pipe(pipe, into)
+    } else {
+        read(pipe, into)
+    }
 }
 
 /// Waits until one of a child's files has something to say, or `ns` have passed. None has where it
 /// ends sooner.
 pub fn wait_ready(child: &ChildFiles, ns: Option[i64]) -> Result[Ready, IoError] {
-    comptime if target().os == Os.Linux {
-        linux_child.wait_ready(child, ns)
+    comptime if target().os == Os.Windows {
+        windows_child.wait_ready(child, ns)
+    } else if target().os == Os.Macos {
+        macos_child.wait_ready(child, ns)
     } else {
-        panic("not yet")
+        linux_child.wait_ready(child, ns)
     }
 }
 
 /// How many bytes a pipe holds that are not read.
 pub fn unread(pipe: i32) -> Result[usize, IoError] {
-    comptime if target().os == Os.Linux { linux_child.unread(pipe) } else { panic("not yet") }
+    comptime if target().os == Os.Windows {
+        windows_child.unread(pipe)
+    } else if target().os == Os.Macos {
+        macos_child.unread(pipe)
+    } else {
+        linux_child.unread(pipe)
+    }
 }
 
 /// Waits for the end of a child, once.
 pub fn wait_child(process: i64) -> Result[Ended, IoError] {
     // Any other stands for several.
     assert_gt(process, 0)
-    comptime if target().os == Os.Linux { linux_child.wait(process) } else { panic("not yet") }
+    comptime if target().os == Os.Windows {
+        windows_child.wait(process)
+    } else if target().os == Os.Macos {
+        macos_child.wait(process)
+    } else {
+        linux_child.wait(process)
+    }
 }
 
 /// Kills a child nobody has waited for.
 pub fn kill_child(process: i64) -> Result[(), IoError] {
     // Any other stands for several, -1 for all there are.
     assert_gt(process, 0)
-    comptime if target().os == Os.Linux { linux_child.kill(process) } else { panic("not yet") }
+    comptime if target().os == Os.Windows {
+        windows_child.kill(process)
+    } else if target().os == Os.Macos {
+        macos_child.kill(process)
+    } else {
+        linux_child.kill(process)
+    }
 }
 
 /// The words, each zero but those the system wrote as it started the program.
