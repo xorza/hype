@@ -1,16 +1,27 @@
-//! What the library asks of Linux, through its system calls on aarch64, by the numbers of
-//! `asm-generic/unistd.h`. A call that fails gives the error's number.
+//! What the library asks of Linux, through its system calls, whose numbers each architecture
+//! has its own. A call that fails gives the error's number.
 
 use fs.OpenMode
 use ptr.from_address
+use target.Arch
+use target.target
 
-comptime OPENAT = 56_usize
-comptime CLOSE = 57_usize
-comptime READ = 63_usize
-comptime WRITE = 64_usize
-comptime CLOCK_GETTIME = 113_usize
-comptime MUNMAP = 215_usize
-comptime MMAP = 222_usize
+comptime OPENAT = number(56, 257)
+comptime CLOSE = number(57, 3)
+comptime READ = number(63, 0)
+comptime WRITE = number(64, 1)
+comptime CLOCK_GETTIME = number(113, 228)
+comptime MUNMAP = number(215, 11)
+comptime MMAP = number(222, 9)
+
+/// The number of a call: aarch64's, of `asm-generic/unistd.h`, or x86-64's, of
+/// `asm/unistd_64.h`.
+fn number(aarch64: usize, x86_64: usize) -> usize {
+    match target().arch {
+        Arch.Aarch64 => aarch64,
+        Arch.X86_64 => x86_64,
+    }
+}
 
 /// The folder a path with no `/` first starts at: the program's own.
 comptime AT_FDCWD = -100_i32

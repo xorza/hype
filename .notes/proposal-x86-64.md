@@ -70,10 +70,6 @@ Each batch ends green, its lines of `DESIGN.md`, `AGENTS.md` and the crates' `AG
 - [ ] **2. The instructions**, `x86_64/inst`, and the assembler with its labels. Tests: each form at both ends
   of its registers and immediates, `r8` and up, and `rsp`, `rbp`, `r12` and `r13` as a base, which encode
   apart. The expected bytes are checked by hand against `llvm-mc`.
-- [ ] **3. The linker**: a relocation of 32 bits relative to the next instruction, at any offset, where one is
-  held to a multiple of 4 today; the ELF file's machine from the target.
-- [ ] **4. The system calls' numbers by architecture**, in the library and in the interpreter's answers. The
-  `tests/interpret/` cases name their target, as a system call's number in one now depends on the machine.
 - [ ] **5. The code**: arithmetic, conversions, calls, the start and the panic, and `x86_64-linux` in the
   tests' `TARGETS`. Two targets are ELF now, so a file's machine is compared too. Cases to add to
   `tests/run/` where one is missing: the least integer of each width by -1, divided and its remainder; `u64`

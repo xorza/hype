@@ -14,7 +14,8 @@ promised.
   what is said of how it ended, and the status.
 - **`target/`** — a program whose result is its target's, a part of the `.out` for each.
 - **`build/`** — a program that is no executable, and what `hype build` says of it, `.out`.
-- **`interpret/`** — what `hype interpret` alone meets, as the bound of its stack, `.out`.
+- **`interpret/`** — what `hype interpret` alone meets, as the bound of its stack, `.out`, for
+  `aarch64-linux`, whose system calls' numbers a case holds.
 - **`packages/`** — whole packages as they lie on a disk, which a test names one by one.
 
 A case of the suites from `check/` on is a package. A line `//- world.map` starts the module of that

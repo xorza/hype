@@ -10,7 +10,7 @@ use hype_sema::{
     Arity, ExternArg, ExternCall, ExternPointer, ExternResult, Machine, Program, Undefined, Value,
 };
 use hype_syntax::{BitWidth, IntType, Signedness};
-use hype_target::Os;
+use hype_target::{Arch, Os};
 
 use crate::error::InterpretError;
 
@@ -86,6 +86,31 @@ impl From<io::Error> for Errno {
             ErrorKind::ReadOnlyFilesystem => Self::NotPermitted,
             _ => Self::Io,
         }
+    }
+}
+
+/// A system call of Linux the interpreter answers.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+enum LinuxCall {
+    Openat,
+    Close,
+    Read,
+    Write,
+    ClockGettime,
+}
+
+impl LinuxCall {
+    /// The call of a number: on aarch64 by `asm-generic/unistd.h`, and on x86-64 by
+    /// `asm/unistd_64.h`.
+    const fn find(arch: Arch, number: u64) -> Option<Self> {
+        Some(match (arch, number) {
+            (Arch::Aarch64, 56) | (Arch::X86_64, 257) => Self::Openat,
+            (Arch::Aarch64, 57) | (Arch::X86_64, 3) => Self::Close,
+            (Arch::Aarch64, 63) | (Arch::X86_64, 0) => Self::Read,
+            (Arch::Aarch64, 64) | (Arch::X86_64, 1) => Self::Write,
+            (Arch::Aarch64, 113) | (Arch::X86_64, 228) => Self::ClockGettime,
+            _ => return None,
+        })
     }
 }
 
@@ -167,7 +192,7 @@ impl<'w, W: Write> System<'w, W> {
     ) -> Result<ExternResult, InterpretError> {
         let args = machine.args().to_vec();
         let answered = match call {
-            ExternCall::Syscall => self.syscall(machine, &args),
+            ExternCall::Syscall => self.syscall(machine, program.target().arch, &args),
             ExternCall::Function { callee } => {
                 let name = program.name(callee);
                 match program.target().os {
@@ -195,18 +220,19 @@ impl<'w, W: Write> System<'w, W> {
         })
     }
 
-    /// Linux's system calls on aarch64, by the numbers of `asm-generic/unistd.h`. One that
-    /// fails gives its error's number below zero.
+    /// Linux's system calls. One that fails gives its error's number below zero.
     fn syscall(
         &mut self,
         machine: &mut Machine,
+        arch: Arch,
         args: &[ExternArg],
     ) -> Result<ExternResult, Unanswered> {
         let &[number, a, b, c, ..] = args else {
             unreachable!("a system call takes its number and six words");
         };
-        let given = match Self::number(number)? {
-            56 => {
+        let call = LinuxCall::find(arch, Self::number(number)?).ok_or(Unanswered::Unknown)?;
+        let given = match call {
+            LinuxCall::Openat => {
                 if Self::number(a)?.cast_signed() == Self::AT_FDCWD {
                     let flags = Self::number(c)?;
                     self.open(machine, b, OpenFlags::LINUX, flags)
@@ -214,11 +240,10 @@ impl<'w, W: Write> System<'w, W> {
                     Err(Errno::BadFile.into())
                 }
             }
-            57 => self.close(Self::number(a)?),
-            63 => self.read(machine, Self::number(a)?, b, Self::number(c)?),
-            64 => self.write(machine, Self::number(a)?, b, Self::number(c)?),
-            113 => self.clock(machine, Self::number(a)?, b),
-            _ => return Err(Unanswered::Unknown),
+            LinuxCall::Close => self.close(Self::number(a)?),
+            LinuxCall::Read => self.read(machine, Self::number(a)?, b, Self::number(c)?),
+            LinuxCall::Write => self.write(machine, Self::number(a)?, b, Self::number(c)?),
+            LinuxCall::ClockGettime => self.clock(machine, Self::number(a)?, b),
         };
         let bits = match given {
             Ok(given) => given,

@@ -4,7 +4,7 @@ use crate::object::{DatumId, FunctionId, ImportId};
 /// A place in the code that holds an address the linker fills in.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub struct Relocation {
-    /// Where the instruction is, in the object's code.
+    /// Where the four bytes are, in the object's code: on aarch64 the whole instruction.
     pub offset: u32,
     pub kind: RelocationKind,
     pub target: SymbolRef,
@@ -32,7 +32,8 @@ pub enum SymbolRef {
     Import(ImportId),
 }
 
-/// How an aarch64 instruction holds an address, named as its ELF relocation is.
+/// How an instruction holds an address, in four of its bytes: aarch64's named as its ELF
+/// relocation is, x86-64's as its COFF one.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum RelocationKind {
     /// `bl` and `b`: the distance in instructions, 26 bits with a sign, so 128 MiB each way.
@@ -44,15 +45,22 @@ pub enum RelocationKind {
     /// `add` with an immediate: the address's place in its 4 KiB page, which always fits.
     /// `R_AARCH64_ADD_ABS_LO12_NC`.
     AddLo12,
+    /// The last four bytes of an x86-64 instruction: the distance from the instruction after
+    /// it, 32 bits with a sign, so 2 GiB each way. `IMAGE_REL_AMD64_REL32`, which ELF writes
+    /// as `R_X86_64_PC32` with an addend of -4.
+    Rel32,
 }
 
 impl RelocationKind {
-    /// The instruction with the address in it. `place` is where the instruction runs and
-    /// `target` the address it names, the addend added.
+    /// The four bytes, as a number low byte first, with the address in them. `place` is where
+    /// they are as the program runs and `target` the address they name, the addend added.
     pub(crate) fn patch(self, instruction: u32, place: u64, target: u64) -> Result<u32, LinkError> {
+        if self != Self::Rel32 {
+            assert_eq!(place % 4, 0, "an instruction is at a multiple of 4");
+        }
         let low = |value: u64, bits: u32| {
             let low = u32::try_from(value & ((1 << bits) - 1));
-            low.expect("fewer than 32 bits")
+            low.expect("32 bits at most")
         };
         // The low `bits` of the distance `to - from`, where it fits them with a sign. Both
         // are addresses of one executable, far below 2^63.
@@ -65,7 +73,6 @@ impl RelocationKind {
         };
         Ok(match self {
             Self::Call26 => {
-                assert_eq!(place % 4, 0, "an instruction is at a multiple of 4");
                 assert_eq!(target % 4, 0, "a call lands on an instruction");
                 debug_assert_eq!(instruction & 0x03ff_ffff, 0);
                 instruction | distance(target / 4, place / 4, 26)?
@@ -79,6 +86,10 @@ impl RelocationKind {
             Self::AddLo12 => {
                 debug_assert_eq!(instruction & 0x003f_fc00, 0);
                 instruction | (low(target, 12) << 10)
+            }
+            Self::Rel32 => {
+                debug_assert_eq!(instruction, 0);
+                distance(target, place + 4, 32)?
             }
         })
     }
@@ -133,5 +144,26 @@ mod tests {
         assert_eq!(patch(0x41_0000), Ok(ADD));
         assert_eq!(patch(0x41_0001), Ok(ADD | (1 << 10)));
         assert_eq!(patch(0xffff_ffff_ffff), Ok(ADD | (0xfff << 10)));
+    }
+
+    #[test]
+    fn a_distance_from_the_next_instruction_reaches_2_gib_each_way() {
+        // At an odd place, as an instruction of x86-64 may be.
+        let place = 0x1_0000_0001;
+        let next = place + 4;
+        let patch = |target| RelocationKind::Rel32.patch(0, place, target);
+        assert_eq!(patch(next), Ok(0));
+        assert_eq!(patch(next + 1), Ok(1));
+        assert_eq!(patch(place), Ok(0xffff_fffc));
+        assert_eq!(patch(next + 0x7fff_ffff), Ok(0x7fff_ffff));
+        assert_eq!(patch(next + 0x8000_0000), Err(LinkError::TooLarge));
+        assert_eq!(patch(next - 0x8000_0000), Ok(0x8000_0000));
+        assert_eq!(patch(next - 0x8000_0001), Err(LinkError::TooLarge));
+    }
+
+    #[test]
+    #[should_panic(expected = "an instruction is at a multiple of 4")]
+    fn an_aarch64_instruction_is_at_a_multiple_of_4() {
+        let _ = RelocationKind::AddLo12.patch(ADD, 0x40_0002, 0x41_0000);
     }
 }

@@ -328,15 +328,21 @@ fn check_programs(suite: Suite, args: &[&str]) {
 /// interpreter, which answers the calls of each target's system.
 #[test]
 fn run() {
-    for (target, _) in TARGETS {
+    // On x86-64 Linux has other numbers for its system calls, so it is a run of its own.
+    let targets = TARGETS.iter().map(|&(target, _)| target);
+    for target in targets.chain(["x86_64-linux"]) {
         check_programs(Suite::Run, &["interpret", "--target", target]);
     }
 }
 
-/// The programs that meet a bound or a function that the interpreter alone has.
+/// The programs that meet a bound or a function that the interpreter alone has, for one
+/// target: the number of a system call in one is aarch64's.
 #[test]
 fn interpret() {
-    check_programs(Suite::Interpret, &["interpret"]);
+    check_programs(
+        Suite::Interpret,
+        &["interpret", "--target", "aarch64-linux"],
+    );
 }
 
 /// The programs whose result is their target's: each is built for every target and, where
