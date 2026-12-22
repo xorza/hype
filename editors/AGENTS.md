@@ -65,6 +65,7 @@ Decisions:
 - **Zed gives a language's extension no place for an icon**, so `zed-icons` is an extension of its
   own: only an icon theme maps a suffix to one, and the registry takes an icon theme extension that
   provides [nothing else](https://zed.dev/docs/extensions/publishing/prerequisites). What the theme
-  does not map keeps Zed's default icon. It is a dark theme and a light one, in the colors of the
-  VS Code icons, and `check_grammars.py` holds both to `assets/logo.svg`. Refused: an icon for
+  does not map keeps Zed's default icon. It is a dark theme and a light one, each the logo in
+  a muted green, as its lime outshines Zed's gray icons beside it, and `check_grammars.py` holds
+  both to `assets/logo.svg`. Refused: an icon for
   `.err`, a suffix other projects use too.
