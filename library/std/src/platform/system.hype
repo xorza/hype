@@ -211,6 +211,16 @@ pub fn read(file: i32, into: &mut [u8]) -> Result[usize, IoError] {
     }
 }
 
+/// Reads the standard input as `read` does a file: from a console, as its characters.
+pub fn read_input(into: &mut [u8]) -> Result[usize, IoError] {
+    comptime if target().os == Os.Windows {
+        if let console = windows.console(0) {
+            return windows.read_console(console, into)
+        }
+    }
+    read(0, into)
+}
+
 /// Writes every byte, in as many writes as the system takes.
 pub fn write(file: i32, bytes: &[u8]) -> Result[(), IoError] {
     mut written = 0_usize

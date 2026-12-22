@@ -4,8 +4,8 @@ use alloc.{Alloc, Heap}
 use io_error.IoError
 use marker.Copy
 use path
-use platform.buffer.new_buffer
 use platform.system
+use reading.{all_bytes, all_text}
 use string.String
 use vec.Vec
 
@@ -155,28 +155,13 @@ impl File {
     /// The bytes from where the file was read to, to its end.
     pub fn read_all[A: Alloc](self: &Self, alloc: A) -> Result[Vec[u8, A], IoError]
             uses impl Fs {
-        mut bytes: Vec[u8, A] = Vec.new(alloc.move())
-        mut piece = new_buffer()
-        while true {
-            let count = Fs.read(self.number, piece.as_mut_slice())?
-            if count == 0 {
-                break
-            }
-            bytes.reserve(count)
-            for at in 0..count {
-                bytes.push(piece.as_slice()[at])
-            }
-        }
-        Ok(bytes.move())
+        all_bytes(alloc.move(), |into| self.read(into))
     }
 
     /// As `read_all`, a text: bytes that are not UTF-8 are an error.
     pub fn read_text[A: Alloc](self: &Self, alloc: A) -> Result[String[A], IoError]
             uses impl Fs {
-        match String.from_utf8(self.read_all(alloc.move())?) {
-            Some(text) => Ok(text.move()),
-            None => Err(IoError.NotUtf8),
-        }
+        all_text(alloc.move(), |into| self.read(into))
     }
 
     /// Writes every byte.

@@ -190,11 +190,12 @@ impl<W: Write> System<'_, W> {
             ("GetLastError", []) => Ok(u64::from(self.windows.last_error)),
             // The streams' own numbers for their handles.
             ("GetStdHandle", &[stream]) => match Self::number(stream)? {
+                0xffff_fff6 => Ok(0),
                 0xffff_fff5 => Ok(1),
                 0xffff_fff4 => Ok(2),
                 _ => Err(Errno::BadFile.into()),
             },
-            // No stream is a console here, so what is printed is bytes.
+            // No stream is a console here, so what is read and printed is bytes.
             ("GetConsoleMode", [_, _]) => Err(Errno::BadFile.into()),
             ("CloseHandle", &[file]) => self.close(Self::number(file)?).map(|_| 1),
             ("CreateFileW", &[path, access, _, _, disposition, ..]) => {

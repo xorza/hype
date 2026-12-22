@@ -1,0 +1,9 @@
+0 bytes: 
+8 bytes: some €
+0 bytes: 
+not UTF-8
+--- stderr
+hype.std/src/input.hype:29:9: panic: less
+  left:  3
+  right: 4
+--- status 101

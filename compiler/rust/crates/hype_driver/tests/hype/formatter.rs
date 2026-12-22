@@ -3,6 +3,7 @@
 
 use std::collections::{HashMap, HashSet};
 use std::fs;
+use std::process::Command;
 use std::slice;
 
 use hype_corpus::{
@@ -10,8 +11,8 @@ use hype_corpus::{
 };
 use hype_syntax::Ast;
 
-use crate::self_hosted::{first_difference, port};
-use crate::{SCRATCH, gave, printed, workspace};
+use crate::self_hosted::{COMPILER, first_difference, port};
+use crate::{Run, SCRATCH, fed, gave, printed, workspace};
 
 /// A file to format.
 #[derive(Debug, Clone, PartialEq, Eq, Hash)]
@@ -376,6 +377,61 @@ fn fmt_writes_the_files_of_a_package_that_change() {
     );
     assert_eq!(read("wrong/src/a.hype"), WRONG);
     assert_eq!(read("wrong/src/b.hype"), FORMATTED);
+}
+
+/// A module or a manifest, by which of the two parses.
+#[test]
+#[ignore = "`cargo gate-self` runs it"]
+fn a_text_is_formatted_from_the_standard_input() {
+    let cases: [(&[u8], Run); 9] = [
+        (b"fn  one(){}", printed("fn one() { }\n")),
+        (b"name=\"mona.app\"", printed("name = \"mona.app\"\n")),
+        (
+            b"// a comment\n\n\n// two",
+            printed("// a comment\n\n// two\n"),
+        ),
+        (b"", printed("")),
+        // The error of a module stands behind that of a manifest, and here before it.
+        (
+            b"fn  one( { }",
+            gave(
+                1,
+                "",
+                "<stdin>:1:10: error: expected a name, found `{`\nfn  one( { }\n         ^\n",
+            ),
+        ),
+        (
+            b"name = 1\nname",
+            gave(
+                1,
+                "",
+                "<stdin>:2:5: error: expected `=`, found the end of the file\nname\n    ^\n",
+            ),
+        ),
+        // Even: a module's.
+        (
+            b"1",
+            gave(
+                1,
+                "",
+                "<stdin>:1:1: error: expected an item, found a number\n1\n^\n",
+            ),
+        ),
+        (
+            b"fn a() { }\xff",
+            gave(1, "", "<stdin>: error: not UTF-8\n"),
+        ),
+        (b"fn one() { }\r\n", printed("fn one() { }\n")),
+    ];
+    let folder = SCRATCH.folder("formatter/input", &[]);
+    for (input, expected) in cases {
+        let run = fed(
+            Command::new(&*COMPILER).args(["fmt", "--stdin"]),
+            &folder,
+            input,
+        );
+        assert_eq!(run, expected, "{}", String::from_utf8_lossy(input));
+    }
 }
 
 #[test]

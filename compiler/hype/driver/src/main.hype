@@ -8,7 +8,7 @@ use command
 use command.{Command, Dump, USAGE}
 use executable
 use executable.DebugInfo
-use format_run.format_packages
+use format_run.{format_input, format_packages}
 use host.host
 use load_error.LoadError
 use package_files
@@ -19,6 +19,7 @@ use std.alloc.Heap
 use std.cmp.Eq
 use std.env.Env
 use std.fs.Fs
+use std.input.In
 use std.out.Out
 use std.panic.panic
 use std.path
@@ -35,7 +36,7 @@ comptime FAILURE: u8 = 1
 comptime NO_COMMAND: u8 = 2
 
 fn main(heap: Heap) -> u8
-        uses impl Env, impl Fs, impl Out, impl Threads {
+        uses impl Env, impl Fs, impl In, impl Out, impl Threads {
     let args = match Env.args() {
         Ok(args) => args,
         Err(error) => {
@@ -52,6 +53,12 @@ fn main(heap: Heap) -> u8
         },
         Ok(Command.Format(package, mode)) => {
             match format_packages(heap, package, mode) {
+                Ok(is_well) => if is_well { 0 } else { FAILURE },
+                Err(error) => not_read(heap, &error),
+            }
+        },
+        Ok(Command.FormatInput) => {
+            match format_input(heap) {
                 Ok(is_well) => if is_well { 0 } else { FAILURE },
                 Err(error) => not_read(heap, &error),
             }

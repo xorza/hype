@@ -1,0 +1,48 @@
+//- package
+name = "corpus.input"
+dependencies = (std: (path: "../library/std"))
+//- main
+// The standard input, which is empty here, and one in its place.
+use std.alloc.Heap
+use std.input.{In, read_text}
+use std.io_error.IoError
+use std.out.{Out, print}
+use std.sync.Atomic
+
+/// Gives `bytes` two at a time.
+struct Given { bytes: &[u8], at: Atomic[usize] }
+
+impl In for Given {
+    fn read(self: &Self, into: &mut [u8]) -> Result[usize, IoError] {
+        let at = self.at.add(2)
+        if at >= self.bytes.len() {
+            return Ok(0)
+        }
+        into[0] = self.bytes[at]
+        into[1] = self.bytes[at + 1]
+        Ok(2)
+    }
+}
+
+fn say(heap: Heap)
+        uses impl In, impl Out {
+    match read_text(heap) {
+        Ok(text) => print("${text.len()} bytes: ${text}"),
+        Err(error) => print("${error}"),
+    }
+}
+
+fn main(heap: Heap)
+        uses impl In, impl Out {
+    say(heap)
+    with In = Given(bytes: "some €".as_bytes(), at: Atomic.new(0)) {
+        say(heap)
+        // It is at its end.
+        say(heap)
+    }
+    with In = Given(bytes: &[0x61, 0xff], at: Atomic.new(0)) {
+        say(heap)
+    }
+    mut small = [0_u8, 0, 0]
+    In.read(&mut small).drop()
+}

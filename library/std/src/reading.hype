@@ -1,0 +1,37 @@
+//! What is read to its end.
+
+use alloc.Alloc
+use io_error.IoError
+use platform.buffer.new_buffer
+use string.String
+use vec.Vec
+
+/// Every byte `read` gives: it fills a buffer from its start and says of how many, 0 at the end.
+pub fn all_bytes[A: Alloc](
+    alloc: A,
+    read: &mut fn(&mut [u8]) -> Result[usize, IoError],
+) -> Result[Vec[u8, A], IoError] {
+    mut bytes: Vec[u8, A] = Vec.new(alloc.move())
+    mut piece = new_buffer()
+    loop {
+        let count = read(piece.as_mut_slice())?
+        if count == 0 {
+            return Ok(bytes.move())
+        }
+        bytes.reserve(count)
+        for at in 0..count {
+            bytes.push(piece.as_slice()[at])
+        }
+    }
+}
+
+/// As `all_bytes`, a text: bytes that are not UTF-8 are an error.
+pub fn all_text[A: Alloc](
+    alloc: A,
+    read: &mut fn(&mut [u8]) -> Result[usize, IoError],
+) -> Result[String[A], IoError] {
+    match String.from_utf8(all_bytes(alloc.move(), read)?) {
+        Some(text) => Ok(text.move()),
+        None => Err(IoError.NotUtf8),
+    }
+}

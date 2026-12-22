@@ -1,13 +1,14 @@
-//! `fmt`: the files of a package in the one style.
+//! `fmt`: the files of a package in the one style, or the text of the standard input.
 
 use asked
 use collections.table.Table
 use fmt.format_tree.format
 use load_error.LoadError
-use package_files.{exists, folder_of, manifest, modules, read, workspace}
+use package_files.{exists, folder_of, manifest, modules, of_path, read, source, workspace}
 use std.alloc.Heap
 use std.cmp.Eq
 use std.fs.{File, Fs, OpenMode}
+use std.input.{In, read_text}
 use std.io_error.IoError
 use std.iter.Iterator
 use std.marker.Copy
@@ -93,6 +94,46 @@ pub fn format_packages(heap: Heap, folder: &Str, mode: FormatMode) -> Result[boo
     let files = if changed.len() == 1 { "file is" } else { "files are" }
     tell(String.from(heap, "${changed.len()} ${files} not formatted\n").as_str())
     Ok(false)
+}
+
+/// What the errors of the standard input's text name it by.
+comptime INPUT: &Str = "<stdin>"
+
+/// Writes the text of the standard input in the one style to the standard output, and gives whether
+/// it could: a text with an error is told of, and nothing of it written. It is a manifest's or a
+/// module's by which of the two it is with no error, and one of comments alone is both and is
+/// written alike.
+pub fn format_input(heap: Heap) -> Result[bool, LoadError]
+        uses impl In, impl Out {
+    let text = of_path(heap, INPUT, read_text(heap))?
+    mut files = Table.new(heap)
+    let file = files.push(source(heap, String.from(heap, INPUT), text.move())?)
+    let text = files[file].text()
+    let module = Ast.parse(heap, text)
+    let manifest = Ast.parse_manifest(heap, text)
+    // The one that got further, where both have errors.
+    let is_module = first_error(&module, text) >= first_error(&manifest, text)
+    let ast = if is_module { &module } else { &manifest }
+    if !ast.errors().is_empty() {
+        mut report = String.new(heap)
+        render_errors(heap, ast, &files, file, &mut report)
+        tell(report.as_str())
+        return Ok(false)
+    }
+    // An editor puts what it is given in the place of the text, so a part of it is no success.
+    of_path(heap, "<stdout>", Out.write(format(heap, ast, text).as_str()))?
+    Ok(true)
+}
+
+/// Where the first error of a tree starts, or past the end of `text` where it has none.
+fn first_error(ast: &Ast, text: &Str) -> usize {
+    mut first = text.len() + 1
+    for error in ast.errors() {
+        if error.at.start < first {
+            first = error.at.start
+        }
+    }
+    first
 }
 
 fn overwrite(path: &Str, text: &Str) -> Result[(), IoError]

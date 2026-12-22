@@ -6,8 +6,9 @@ use std::env::consts::{ARCH, OS};
 use std::ffi::OsStr;
 use std::fmt::Write as _;
 use std::fs;
+use std::io::Write as _;
 use std::path::{MAIN_SEPARATOR_STR, Path, PathBuf};
-use std::process::Command;
+use std::process::{Command, Output, Stdio};
 use std::sync::{LazyLock, Mutex};
 
 use hype_corpus::{
@@ -35,9 +36,22 @@ fn hype(folder: &Path, args: &[&str]) -> Run {
     ended(Command::new(env!("CARGO_BIN_EXE_hype")).args(args), folder)
 }
 
-/// What a command run from `folder` gave.
+/// What a command run from `folder` gave, with an empty input.
 fn ended(command: &mut Command, folder: &Path) -> Run {
-    let output = command.current_dir(folder).output().unwrap();
+    run_of(command.current_dir(folder).output().unwrap())
+}
+
+/// What a command run from `folder` gave that has `input` to read.
+fn fed(command: &mut Command, folder: &Path, input: &[u8]) -> Run {
+    let command = command.current_dir(folder).stdin(Stdio::piped());
+    let command = command.stdout(Stdio::piped()).stderr(Stdio::piped());
+    let mut child = command.spawn().unwrap();
+    // Less than a pipe holds, so it is taken whether or not anything is read.
+    child.stdin.take().unwrap().write_all(input).unwrap();
+    run_of(child.wait_with_output().unwrap())
+}
+
+fn run_of(output: Output) -> Run {
     Run {
         status: output.status.code(),
         stdout: String::from_utf8(output.stdout).unwrap(),
@@ -757,6 +771,57 @@ fn main() uses impl Env, impl Out {
             let mut command = Command::new(env!("CARGO_BIN_EXE_hype"));
             command.args(*args).env("HYPE_É", "a=b");
             assert_eq!(ended(&mut command, &above), expected, "{args:?}");
+        }
+    }
+}
+
+/// In the interpreter for each target and as an executable where this machine is one.
+#[test]
+fn a_program_reads_its_input() {
+    const PROGRAM: &str = r#"//- package
+name = "corpus.input"
+dependencies = (std: (path: "../library/std"))
+//- main
+use std.alloc.Heap
+use std.input.{In, read_text}
+use std.io_error.IoError
+use std.out.{Out, print}
+
+fn main(heap: Heap) -> Result[(), IoError] uses impl In, impl Out {
+    mut first = [0_u8, 0, 0, 0]
+    let count = In.read(&mut first)?
+    print("${count}: ${first[0]}")
+    let rest = read_text(heap)?
+    print("${rest.len()}: ${rest}")
+}
+"#;
+    let (name, above) = package("input", "input.hype", PROGRAM);
+    library_beside("input");
+    let long = "é".repeat(5000);
+    let text = format!("abcd{long}");
+    let bad = Run {
+        stderr: String::from("error: not UTF-8\n"),
+        status: Some(1),
+        ..printed("4: 97\n")
+    };
+    let cases: [(&[u8], Run); 3] = [
+        (b"", printed("0: 0\n0: \n")),
+        (text.as_bytes(), printed(&format!("4: 97\n10000: {long}\n"))),
+        (b"abcd\xff", bad),
+    ];
+    let host = format!("{ARCH}-{OS}");
+    let mut commands: Vec<Vec<&str>> = TARGETS
+        .iter()
+        .map(|&(target, _)| vec!["interpret", "--target", target, &name])
+        .collect();
+    if TARGETS.iter().any(|&(target, _)| target == host) {
+        commands.push(vec!["run", &name]);
+    }
+    for args in &commands {
+        for (input, expected) in &cases {
+            let mut command = Command::new(env!("CARGO_BIN_EXE_hype"));
+            let given = fed(command.args(args), &above, input);
+            assert_eq!(given, *expected, "{args:?}, {} bytes", input.len());
         }
     }
 }

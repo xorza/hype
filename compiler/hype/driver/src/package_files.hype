@@ -122,6 +122,11 @@ pub fn modules(heap: Heap, package: &Str) -> Result[Vec[ModuleFile], LoadError]
 pub fn read(heap: Heap, path: String) -> Result[SourceFile, LoadError]
         uses impl Fs {
     let text = of_path(heap, path.as_str(), read_text(heap, path.as_str()))?
+    source(heap, path.move(), text.move())
+}
+
+/// The source file `text`, named `path`.
+pub fn source(heap: Heap, path: String, text: String) -> Result[SourceFile, LoadError] {
     match SourceFile.new(heap, String.from(heap, path.as_str()), text.move()) {
         Ok(file) => Ok(file.move()),
         Err(cause) => Err(LoadError.Source(path: path.move(), cause: cause)),

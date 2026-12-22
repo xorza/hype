@@ -334,7 +334,11 @@ impl<'w, W: Write> System<'w, W> {
         let mut room = std::mem::take(&mut self.room);
         let len = usize::try_from(len.min(Self::READ_MAX)).expect("the bound fits");
         room.resize(len, 0);
-        let count = self.file(file)?.read(&mut room).map_err(Errno::from)?;
+        let read = match file {
+            0 => io::stdin().read(&mut room),
+            file => self.file(file)?.read(&mut room),
+        };
+        let count = read.map_err(Errno::from)?;
         if count > 0 {
             machine.fill(Self::pointer(into)?, &room[..count])?;
         }

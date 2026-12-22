@@ -103,9 +103,6 @@ let ended = child.wait()
 
 ## Plan
 
-- [ ] **1. The standard input**: `In` for three systems, a console on Windows among them, and in the interpreter; a case of
-  `tests/run/` with an empty one, a test of the driver with a text, run both ways. Then `fmt --stdin`: a module, a manifest,
-  comments alone, an error of each, and with a folder. About 350 lines.
 - [ ] **2. A child on Linux**: `Clock.now` by `&Self`, `clone_child` in both compilers, `std.process`, and its tests: each stream, each way
   to end, more than a pipe holds on both outputs and with nobody reading, `Late`, `stop`, a program that is not there, a folder, a
   relative program, a child that leaves one behind, 64 at once. A case where a `Child` is forgotten. About 700 lines.

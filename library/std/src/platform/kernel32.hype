@@ -49,6 +49,13 @@ pub unsafe extern fn GetLastError() -> u32
 pub unsafe extern fn GetStdHandle(stream: u32) -> isize
 pub unsafe extern fn QueryPerformanceCounter(count: *mut i64) -> i32
 pub unsafe extern fn QueryPerformanceFrequency(count: *mut i64) -> i32
+pub unsafe extern fn ReadConsoleW(
+    console: isize,
+    into: *mut u16,
+    len: u32,
+    read: *mut u32,
+    control: *mut Array[u32, 4],
+) -> i32
 pub unsafe extern fn ReadFile(
     file: isize,
     into: *mut u8,

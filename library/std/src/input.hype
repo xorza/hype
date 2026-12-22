@@ -1,0 +1,32 @@
+//! What a program is given to read.
+
+use alloc.Alloc
+use io_error.IoError
+use panic.assert_ge
+use platform.system
+use reading.all_text
+use string.String
+
+/// The standard input. Its operation is `&Self`, so threads share it.
+pub effect In {
+    /// Fills `into`, which has 4 bytes or more, from its start, and gives how many bytes were
+    /// read: 0 at the end. A console gives whole characters, and one has 4 bytes at most.
+    fn read(self: &Self, into: &mut [u8]) -> Result[usize, IoError]
+}
+
+/// The text that is left of the standard input. Bytes that are not UTF-8 are an error.
+pub fn read_text[A: Alloc](alloc: A) -> Result[String[A], IoError]
+        uses impl In {
+    all_text(alloc.move(), |into| In.read(into))
+}
+
+/// The system's stream, with no buffer.
+struct SystemIn { }
+
+@default
+impl In for SystemIn {
+    fn read(self: &Self, into: &mut [u8]) -> Result[usize, IoError] {
+        assert_ge(into.len(), 4)
+        system.read_input(into)
+    }
+}

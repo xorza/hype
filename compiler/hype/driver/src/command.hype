@@ -31,6 +31,8 @@ pub enum Command {
     },
     /// Write a package's files in the one style, or name those that are not.
     Format { package: &Str, mode: FormatMode },
+    /// Write the text of the standard input in the one style to the standard output.
+    FormatInput,
     Help,
     /// Print the tree of each file named, a manifest's or a module's, after what is wrong with it.
     Syntax { files: &[&Str], is_manifest: bool },
@@ -58,6 +60,8 @@ pub enum UsageError {
     RepeatedOption { option: &Str },
     /// What follows `--target` and is no `<arch>-<os>` the compiler names.
     UnknownTarget { target: &Str },
+    /// What is given beside `--stdin`, which takes nothing more.
+    BesideInput { argument: &Str },
     /// What follows `--dump` and is no form of a program.
     UnknownDump { form: &Str },
 }
@@ -74,6 +78,9 @@ impl Show for UsageError {
             UsageError.NoValue(option) => out.write("`${option}` names nothing"),
             UsageError.RepeatedOption(option) => out.write("`${option}` is given twice"),
             UsageError.UnknownTarget(target) => out.write("no target `${target}`"),
+            UsageError.BesideInput(argument) => {
+                out.write("`--stdin` goes without `${argument}`")
+            },
             UsageError.UnknownDump(form) => out.write("no form `${form}`"),
         }
     }
@@ -100,6 +107,8 @@ pub comptime USAGE: &Str = """
 
     Options of fmt:
       --check                 Write nothing, and fail where a file would change
+      --stdin                 Format the text of the standard input to the standard output, with
+                              no package
 
     A package is a folder with a `package.hype` and a `src`: the current folder where none is named.
     In the folder of a `workspace.hype`, a command takes each package it lists.
@@ -114,6 +123,7 @@ struct Arguments {
     output: Option[&Str],
     is_strip: bool,
     is_check: bool,
+    is_input: bool,
 }
 
 /// The command that `args` are, the command line after the program's name.
@@ -141,6 +151,15 @@ pub fn parse(args: &[&Str]) -> Result[Command, UsageError] {
         },
         "fmt" => {
             let given = arguments(rest, Kind.Format)?
+            if given.is_input {
+                if given.is_check {
+                    fail UsageError.BesideInput(argument: "--check")
+                }
+                return match given.package {
+                    Some(package) => Err(UsageError.BesideInput(argument: package)),
+                    None => Ok(Command.FormatInput),
+                }
+            }
             let mode = if given.is_check { FormatMode.Check } else { FormatMode.Write }
             Ok(Command.Format(package: given.package.unwrap_or("."), mode: mode))
         },
@@ -169,7 +188,7 @@ impl Kind {
             "--target" => self == Kind.Check || self == Kind.Build,
             "--dump" => self == Kind.Check,
             "--output" | "--strip" => self == Kind.Build,
-            "--check" => self == Kind.Format,
+            "--check" | "--stdin" => self == Kind.Format,
             _ => false,
         }
     }
@@ -184,6 +203,7 @@ fn arguments(args: &[&Str], of: Kind) -> Result[Arguments, UsageError] {
         output: None,
         is_strip: false,
         is_check: false,
+        is_input: false,
     )
     mut at = 0_usize
     while at < args.len() {
@@ -202,6 +222,7 @@ fn arguments(args: &[&Str], of: Kind) -> Result[Arguments, UsageError] {
         let is_repeated = match argument {
             "--strip" => replace(&mut given.is_strip, true),
             "--check" => replace(&mut given.is_check, true),
+            "--stdin" => replace(&mut given.is_input, true),
             _ => {
                 let value = *(args.get(at) else { fail UsageError.NoValue(option: argument) })
                 at += 1
@@ -314,7 +335,9 @@ fn a_command_line_that_is_no_command_says_why(heap: Heap) {
     refused(heap, &["build", "--dump", "hir"], "no option `--dump`")
     refused(heap, &["build", "--strip", "--strip"], "`--strip` is given twice")
     refused(heap, &["build", "--output", "a", "--output", "b"], "`--output` is given twice")
-    refused(heap, &["fmt", "--stdin"], "no option `--stdin`")
+    refused(heap, &["check", "--stdin"], "no option `--stdin`")
+    refused(heap, &["fmt", "--stdin", "--check"], "`--stdin` goes without `--check`")
+    refused(heap, &["fmt", "pong", "--stdin"], "`--stdin` goes without `pong`")
     refused(heap, &["fmt", "--check", "--check"], "`--check` is given twice")
     refused(heap, &["help", "me"], "one argument too many: `me`")
     refused(heap, &["run"], "no command `run`")
@@ -335,6 +358,14 @@ fn a_package_is_formatted_or_held_to_be() {
             assert(mode == FormatMode.Check)
         },
         _ => panic("a check of the format is asked for"),
+    }
+}
+
+@test
+fn a_text_is_formatted_from_the_input() {
+    match parse(&["fmt", "--stdin"]) {
+        Ok(Command.FormatInput) => { },
+        _ => panic("a format of the input is asked for"),
     }
 }
 

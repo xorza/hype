@@ -1,6 +1,6 @@
 //! What the library asks of Windows, through `kernel32.dll`. An open file's number is the low half
-//! of its handle, which is the whole of it, and 1 and 2 are the standard streams, as a handle is
-//! a multiple of 4.
+//! of its handle, which is the whole of it, and 0, 1 and 2 are the standard streams, as a handle is
+//! a multiple of 4 that is not 0.
 
 use fs.OpenMode
 use io_error.IoError
@@ -42,6 +42,11 @@ comptime ALL_PROCESSOR_GROUPS = 0xffff_u32
 comptime STACK = 0x800000_usize
 comptime STACK_SIZE_IS_RESERVED = 0x10000_u32
 comptime INFINITE = 0xffffffff_u32
+
+/// What Ctrl-Z types.
+comptime CTRL_Z = 0x1a_u16
+/// The most units one read of a console asks for: the buffer has room for one more.
+comptime CONSOLE_PIECE = 2047_usize
 
 /// The most bytes one read or one write is asked for.
 comptime PIECE_MAX = 0x40000000_usize
@@ -439,10 +444,53 @@ pub fn halt() -> Never {
     }
 }
 
-/// The handle of an open file or of a standard stream, `STD_OUTPUT_HANDLE` or
-/// `STD_ERROR_HANDLE`.
+/// Reads what a person typed at a console, up to the end of a line at most, into 4 bytes or more. As
+/// UTF-16, as it gives bytes in a code page that may lack the characters.
+pub fn read_console(console: isize, into: &mut [u8]) -> Result[usize, IoError] {
+    mut buffer = new_buffer()
+    let units: *mut u16 = buffer.as_mut_slice().as_mut_ptr().cast()
+    // Three bytes a unit at most, and one more where the last is the first of a character's two: they
+    // are four together.
+    let wanted = (into.len() - 1) / 3
+    let wanted = if wanted > CONSOLE_PIECE { CONSOLE_PIECE } else { wanted }
+    mut len = 0_usize
+    while len == 0 {
+        // None are read where Ctrl-C ended the wait, which is about to end the program.
+        len = unsafe { read_units(console, units, wanted) }?
+    }
+    if unsafe { units.add(len - 1).read() } & 0xfc00 == 0xd800 {
+        len += unsafe { read_units(console, units.add(len), 1) }?
+    }
+    // What Ctrl-Z ends, as every other program there has it.
+    if unsafe { units.add(len - 1).read() } == CTRL_Z {
+        len -= 1
+    }
+    unsafe {
+        mut writer = Utf8Writer.new(into.as_mut_ptr())
+        for at in 0..len {
+            writer.put(units.add(at).read())
+        }
+        writer.end()
+        Ok(writer.len)
+    }
+}
+
+unsafe fn read_units(console: isize, into: *mut u16, wanted: usize) -> Result[usize, IoError] {
+    // A `CONSOLE_READCONSOLE_CONTROL`: its size, no units there are already, and the keys that end a
+    // read as Enter does, a bit each.
+    mut control = [16_u32, 0, 1 << u32.from(CTRL_Z), 0]
+    mut count = 0_u32
+    let is_read = unsafe {
+        kernel32.ReadConsoleW(console, into, u32.from(wanted), &mut count, &mut control)
+    }
+    if is_read == 0 { Err(error(last_error())) } else { Ok(usize.from(count)) }
+}
+
+/// The handle of an open file or of a standard stream, `STD_INPUT_HANDLE`, `STD_OUTPUT_HANDLE`
+/// or `STD_ERROR_HANDLE`.
 fn handle(file: i32) -> isize {
     match file {
+        0 => unsafe { kernel32.GetStdHandle(0xfffffff6) },
         1 => unsafe { kernel32.GetStdHandle(0xfffffff5) },
         2 => unsafe { kernel32.GetStdHandle(0xfffffff4) },
         _ => isize.from(file),
