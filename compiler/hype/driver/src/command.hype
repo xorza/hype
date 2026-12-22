@@ -7,6 +7,7 @@ use std.cmp.Eq
 use std.fmt.{Show, Writer}
 use std.marker.Copy
 use std.mem.replace
+use std.number.Parse
 use std.panic.{assert, assert_eq, panic}
 use std.string.String
 use target.platform.Target
@@ -33,6 +34,20 @@ pub enum Command {
     Format { package: &Str, mode: FormatMode },
     /// Write the text of the standard input in the one style to the standard output.
     FormatInput,
+    /// Build a package's program for this machine and run it.
+    Run {
+        package: &Str,
+        /// The program's own arguments, after its name.
+        args: &[&Str],
+    },
+    /// Run a package's tests on this machine.
+    Test {
+        package: &Str,
+        /// What the name of each test to run holds: every test where nothing is given.
+        only: Option[&Str],
+        /// How many run at once at most: as many as there are processors where no number is given.
+        jobs: Option[usize],
+    },
     Help,
     /// Print the tree of each file named, a manifest's or a module's, after what is wrong with it.
     Syntax { files: &[&Str], is_manifest: bool },
@@ -64,6 +79,8 @@ pub enum UsageError {
     BesideInput { argument: &Str },
     /// What follows `--dump` and is no form of a program.
     UnknownDump { form: &Str },
+    /// What follows `--jobs` and is no number from 1 on.
+    NoCount { count: &Str },
 }
 
 impl Show for UsageError {
@@ -82,17 +99,22 @@ impl Show for UsageError {
                 out.write("`--stdin` goes without `${argument}`")
             },
             UsageError.UnknownDump(form) => out.write("no form `${form}`"),
+            UsageError.NoCount(count) => {
+                out.write("`--jobs` takes a number from 1 on, not `${count}`")
+            },
         }
     }
 }
 
 /// What a command line that is none is answered with.
 pub comptime USAGE: &Str = """
-    Usage: compiler <command> [package] [options]
+    Usage: compiler <command> [package] [options] [-- arguments]
 
     Commands:
       check        Report every error in a package
       build        Compile a package's program to an executable
+      run          Build a package's program for this machine and run it
+      test         Run a package's tests on this machine
       fmt          Write a package's files in the one style, and name those that change
       help         Print this text
 
@@ -105,13 +127,22 @@ pub comptime USAGE: &Str = """
                               package where none is named
       --strip                 Leave out the debug info, by which a debugger finds a source line
 
+    Options of test:
+      --only <text>           The tests to run: those whose name, as world.map.reads_a_row, holds
+                              the text
+      --jobs <count>          How many run at once at most: no more run than this machine has
+                              processors
+
     Options of fmt:
       --check                 Write nothing, and fail where a file would change
       --stdin                 Format the text of the standard input to the standard output, with
                               no package
 
+    What follows `--` goes to the program that run starts.
+
     A package is a folder with a `package.hype` and a `src`: the current folder where none is named.
-    In the folder of a `workspace.hype`, a command takes each package it lists.
+    In the folder of a `workspace.hype`, a command takes each package it lists; run takes the one that
+    has a program.
 
     """
 
@@ -124,6 +155,9 @@ struct Arguments {
     is_strip: bool,
     is_check: bool,
     is_input: bool,
+    only: Option[&Str],
+    jobs: Option[usize],
+    args: &[&Str],
 }
 
 /// The command that `args` are, the command line after the program's name.
@@ -163,6 +197,15 @@ pub fn parse(args: &[&Str]) -> Result[Command, UsageError] {
             let mode = if given.is_check { FormatMode.Check } else { FormatMode.Write }
             Ok(Command.Format(package: given.package.unwrap_or("."), mode: mode))
         },
+        "run" => {
+            let given = arguments(rest, Kind.Run)?
+            Ok(Command.Run(package: given.package.unwrap_or("."), args: given.args))
+        },
+        "test" => {
+            let given = arguments(rest, Kind.Test)?
+            let package = given.package.unwrap_or(".")
+            Ok(Command.Test(package: package, only: given.only, jobs: given.jobs))
+        },
         "help" | "--help" | "-h" => {
             match arguments(rest, Kind.Help)?.package {
                 Some(argument) => Err(UsageError.UnexpectedArgument(argument: argument)),
@@ -180,7 +223,7 @@ pub fn parse(args: &[&Str]) -> Result[Command, UsageError] {
 
 /// The commands whose arguments are a package and options.
 @derive(Copy, Eq)
-enum Kind { Check, Build, Format, Help }
+enum Kind { Check, Build, Run, Test, Format, Help }
 
 impl Kind {
     fn takes(self: Self, option: &Str) -> bool {
@@ -188,6 +231,7 @@ impl Kind {
             "--target" => self == Kind.Check || self == Kind.Build,
             "--dump" => self == Kind.Check,
             "--output" | "--strip" => self == Kind.Build,
+            "--only" | "--jobs" => self == Kind.Test,
             "--check" | "--stdin" => self == Kind.Format,
             _ => false,
         }
@@ -204,11 +248,18 @@ fn arguments(args: &[&Str], of: Kind) -> Result[Arguments, UsageError] {
         is_strip: false,
         is_check: false,
         is_input: false,
+        only: None,
+        jobs: None,
+        args: &args[args.len()..args.len()],
     )
     mut at = 0_usize
     while at < args.len() {
         let argument = args[at]
         at += 1
+        if of == Kind.Run && argument == "--" {
+            given.args = &args[at..args.len()]
+            break
+        }
         if !argument.starts_with('-') {
             if given.package.is_some() {
                 fail UsageError.UnexpectedArgument(argument: argument)
@@ -234,6 +285,14 @@ fn arguments(args: &[&Str], of: Kind) -> Result[Arguments, UsageError] {
                         replace(&mut given.target, Some(target)).is_some()
                     },
                     "--output" => replace(&mut given.output, Some(value)).is_some(),
+                    "--only" => replace(&mut given.only, Some(value)).is_some(),
+                    "--jobs" => {
+                        let count = usize.parse(value).unwrap_or(0)
+                        if count == 0 {
+                            fail UsageError.NoCount(count: value)
+                        }
+                        replace(&mut given.jobs, Some(count)).is_some()
+                    },
                     _ => {
                         let dump = match value {
                             "hir" => Dump.Hir,
@@ -340,7 +399,59 @@ fn a_command_line_that_is_no_command_says_why(heap: Heap) {
     refused(heap, &["fmt", "pong", "--stdin"], "`--stdin` goes without `pong`")
     refused(heap, &["fmt", "--check", "--check"], "`--check` is given twice")
     refused(heap, &["help", "me"], "one argument too many: `me`")
-    refused(heap, &["run"], "no command `run`")
+    refused(heap, &["run", "--target", "aarch64-linux"], "no option `--target`")
+    refused(heap, &["run", "--jobs", "1"], "no option `--jobs`")
+    refused(heap, &["check", "--", "a"], "no option `--`")
+    refused(heap, &["test", "--", "a"], "no option `--`")
+    refused(heap, &["test", "--output", "a"], "no option `--output`")
+    refused(heap, &["test", "--only", "a", "--only", "b"], "`--only` is given twice")
+    refused(heap, &["test", "--jobs", "1", "--jobs", "2"], "`--jobs` is given twice")
+    for count in &["0", "-1", "two", ""] {
+        let expected = String.from(heap, "`--jobs` takes a number from 1 on, not `${*count}`")
+        refused(heap, &["test", "--jobs", *count], expected.as_str())
+    }
+}
+
+/// Holds a run to the package and the arguments it is of.
+fn runs(args: &[&Str], expected: (package: &Str, args: &[&Str])) {
+    match parse(args) {
+        Ok(Command.Run(package, args)) => {
+            assert_eq(package, expected.package)
+            assert(args == expected.args)
+        },
+        _ => panic("a run is asked for"),
+    }
+}
+
+@test
+fn what_follows_two_dashes_is_the_programs() {
+    runs(&["run"], (package: ".", args: &[]))
+    runs(&["run", "games/pong"], (package: "games/pong", args: &[]))
+    runs(&["run", "--"], (package: ".", args: &[]))
+    // Another `--` and an option among it.
+    runs(&["run", "a", "--", "b", "--", "--jobs"], (package: "a", args: &["b", "--", "--jobs"]))
+}
+
+/// Holds a run of tests to the package, the text and the number it is of.
+fn tests(args: &[&Str], expected: (package: &Str, only: Option[&Str], jobs: Option[usize])) {
+    match parse(args) {
+        Ok(Command.Test(package, only, jobs)) => {
+            assert_eq(package, expected.package)
+            assert_eq(only, expected.only)
+            assert_eq(jobs, expected.jobs)
+        },
+        _ => panic("a run of tests is asked for"),
+    }
+}
+
+@test
+fn a_run_of_tests_names_them_and_how_many_at_once() {
+    tests(&["test"], (package: ".", only: None, jobs: None))
+    tests(
+        &["test", "--only", "map.", "pong", "--jobs", "1"],
+        (package: "pong", only: Some("map."), jobs: Some(1)),
+    )
+    tests(&["test", "--only", ""], (package: ".", only: Some(""), jobs: None))
 }
 
 @test

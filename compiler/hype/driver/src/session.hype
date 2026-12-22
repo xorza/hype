@@ -8,6 +8,7 @@ use sema.program.package.Package
 use source.diagnostic.Severity
 use std.alloc.Heap
 use std.fs.Fs
+use std.panic.panic
 use std.string.String
 use std.vec.Vec
 use target.platform.Target
@@ -24,6 +25,14 @@ impl Session {
     pub fn load(self: &mut Self, built: &[String]) -> Result[Vec[Id[Package]], LoadError]
             uses impl Fs {
         package_loader.load(self.heap, &mut self.program, built)
+    }
+
+    /// The package's part of the name its manifest declares. For a program with no error.
+    pub fn package_name(self: &Self, package: Id[Package]) -> &Str {
+        let manifest = self.program.package(package).manifest() else {
+            panic("a program with no error has its manifests")
+        }
+        manifest.name().package()
     }
 
     /// Appends every error and warning of the program as it prints, in the program's order, and

@@ -123,8 +123,6 @@ let ended = child.wait()
 
 ## Plan
 
-- [ ] **4. `run` and `test`** in the driver: the report and its unit tests, then the tests of the command line, asked of both
-  compilers while both have them. About 700 lines.
 - [ ] **5. `executable` in the manifest**, in both compilers, with a case of each error. About 200 lines.
 - [ ] **6. It is `hype`**: the two names, the gate's use of them, `README.md`, each `AGENTS.md`, `ARCHITECTURE.md` and the documents of the
   repository.

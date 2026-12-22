@@ -12,17 +12,20 @@ use format_run.{format_input, format_packages}
 use host.host
 use load_error.LoadError
 use package_files
+use sema.program.instance.Instance
+use sema.program.names.def_path
 use sema.program.package.Package
 use session.Session
 use source.source_file.SourceFile
 use std.alloc.Heap
+use std.clock.Clock
 use std.cmp.Eq
 use std.env.Env
 use std.fs.Fs
 use std.input.In
 use std.out.Out
-use std.panic.panic
 use std.path
+use std.process.Processes
 use std.string.String
 use std.threads.Threads
 use std.vec.Vec
@@ -30,13 +33,15 @@ use streams.{print_all, tell}
 use syntax.ast.Ast
 use syntax.syntax_errors.render_errors
 use target.platform.Target
+use test_run
+use test_run.PackageTests
 
 /// The status of a command that failed, and that of a command line that is none.
 comptime FAILURE: u8 = 1
 comptime NO_COMMAND: u8 = 2
 
 fn main(heap: Heap) -> u8
-        uses impl Env, impl Fs, impl In, impl Out, impl Threads {
+        uses impl Clock, impl Env, impl Fs, impl In, impl Out, impl Processes, impl Threads {
     let args = match Env.args() {
         Ok(args) => args,
         Err(error) => {
@@ -51,6 +56,8 @@ fn main(heap: Heap) -> u8
         Ok(Command.Build(package, target, output, debug_info)) => {
             build(heap, package, target.unwrap_or(host(heap)), output, debug_info)
         },
+        Ok(Command.Run(package, args)) => run(heap, package, args),
+        Ok(Command.Test(package, only, jobs)) => test(heap, package, only, jobs),
         Ok(Command.Format(package, mode)) => {
             match format_packages(heap, package, mode) {
                 Ok(is_well) => if is_well { 0 } else { FAILURE },
@@ -156,48 +163,129 @@ fn build(
     // Each is a program of its own, so an executable is the same bytes whether its package is built
     // alone or with the others.
     for package in packages.move() {
-        let status = build_package(heap, package.move(), target, output, debug_info)
-        if status != 0 {
-            return status
+        if build_package(heap, package.move(), target, output, debug_info).is_none() {
+            return FAILURE
         }
     }
     0
 }
 
 /// Compiles a package's program to an executable, written to `output`, or where one goes that is
-/// not told.
+/// not told, and gives its path. `None` with anything in the way, which is printed.
 fn build_package(
     heap: Heap,
     folder: String,
     target: Target,
     output: Option[&Str],
     debug_info: DebugInfo,
-) -> u8
+) -> Option[String]
         uses impl Fs, impl Out, impl Threads {
     mut packages = Vec.new(heap)
     packages.push(folder.move())
-    let (session, roots) = checked(heap, packages.as_slice(), target, None) else { return FAILURE }
+    let (session, roots) = checked(heap, packages.as_slice(), target, None)?
     let package = packages[0].as_str()
     let root = roots[0]
-    let program = &session.program
-    let entry = program.entry(root) else {
+    let entry = session.program.entry(root) else {
         let folder = package_files.folder_of(package)
         let main = path.join(heap, folder, "src/main.hype")
         tell(String.from(heap, "${main}: error: no `fn main`\n").as_str())
+        return None
+    }
+    let output = match output {
+        Some(output) => String.from(heap, output),
+        None => { executable.default_output(heap, package, session.package_name(root), target) },
+    }
+    write_executable(heap, &session, entry, output.move(), debug_info)
+}
+
+/// Compiles the program from `entry` to an executable at `output`, which is returned. `None` with
+/// anything in the way, which is printed.
+fn write_executable(
+    heap: Heap,
+    session: &Session,
+    entry: Id[Instance],
+    output: String,
+    debug_info: DebugInfo,
+) -> Option[String]
+        uses impl Fs, impl Out, impl Threads {
+    match executable.write(heap, &session.program, entry, output.as_str(), debug_info) {
+        Ok(_) => Some(output.move()),
+        Err(error) => {
+            tell(String.from(heap, "${error}\n").as_str())
+            None
+        },
+    }
+}
+
+/// Builds a package's program where `build` writes it, runs it with `args` and this program's
+/// streams, and gives its status.
+fn run(heap: Heap, folder: &Str, args: &[&Str]) -> u8
+        uses impl Fs, impl Out, impl Processes, impl Threads {
+    let package = match asked.program(heap, folder) {
+        Ok(package) => package.move(),
+        Err(error) => return not_read(heap, &error),
+    }
+    let output = build_package(heap, package.move(), host(heap), None, DebugInfo.Keep) else {
         return FAILURE
     }
-    let manifest = program.package(root).manifest() else {
-        panic("a program with no error has its manifests")
-    }
-    let default = executable.default_output(heap, package, manifest.name().package(), target)
-    let output = output.unwrap_or(default.as_str())
-    match executable.write(heap, program, entry, output, debug_info) {
-        Ok(_) => 0,
+    match executable.run(heap, output.as_str(), args) {
+        Ok(status) => status,
         Err(error) => {
             tell(String.from(heap, "${error}\n").as_str())
             FAILURE
         },
     }
+}
+
+/// Runs the tests of the packages of `folder` whose name holds `only`, `jobs` at once at most. The
+/// status is a failure where one fails, or where none has such a name.
+fn test(heap: Heap, folder: &Str, only: Option[&Str], jobs: Option[usize]) -> u8
+        uses impl Clock, impl Fs, impl Out, impl Processes, impl Threads {
+    let folders = match asked.packages(heap, folder) {
+        Ok(folders) => folders.move(),
+        Err(error) => return not_read(heap, &error),
+    }
+    let target = host(heap)
+    let (session, roots) = checked(heap, folders.as_slice(), target, None) else { return FAILURE }
+    mut packages: Vec[PackageTests] = Vec.new(heap)
+    mut left_out = 0_usize
+    for nth in 0..roots.len() {
+        let root = roots[nth]
+        let tests = session.program.tests(root) else { continue }
+        mut names: Vec[String] = Vec.new(heap)
+        for def in &tests.defs {
+            let name = String.from(heap, def_path(&session.program, *def))
+            if name.as_str().contains(only.unwrap_or("")) {
+                names.push(name.move())
+            } else {
+                left_out += 1
+            }
+        }
+        if names.is_empty() {
+            continue
+        }
+        let folder = folders[nth].as_str()
+        // No package's name holds a `.`, so no program is written over.
+        let name = String.from(heap, "${session.package_name(root)}.test")
+        let output = executable.default_output(heap, folder, name.as_str(), target)
+        let written = write_executable(heap, &session, tests.entry, output.move(), DebugInfo.Keep)
+        let executable = written.move() else { return FAILURE }
+        packages.push(
+            PackageTests(
+                names: names.move(),
+                executable: executable.move(),
+                folder: String.from(heap, folder),
+            ),
+        )
+    }
+    if let only = only {
+        if packages.is_empty() {
+            tell(String.from(heap, "error: no test's name holds `${only}`\n").as_str())
+            return FAILURE
+        }
+    }
+    let is_passed = test_run.run(heap, packages.as_slice(), left_out, jobs)
+    if is_passed { 0 } else { FAILURE }
 }
 
 /// Prints the tree of each file, after what is wrong with it.

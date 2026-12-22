@@ -1,4 +1,4 @@
-//! A program written as an executable, and why one is not.
+//! A program written as an executable, and run, and why one is not.
 
 use codegen.compile.compile
 use codegen.error.CodegenError
@@ -18,6 +18,7 @@ use std.io_error.IoError
 use std.marker.Copy
 use std.panic.{assert_eq, panic}
 use std.path
+use std.process.{Child, Command, Ended, Processes, Streams}
 use std.string.String
 use std.threads.Threads
 use target.platform.{Os, Target}
@@ -96,6 +97,29 @@ fn written(
         Err(cause) => fail BuildError.Output(cause: cause.move()),
     }
     output_of(write_file(output, linked.executable.as_slice(), OpenMode.WriteProgram))
+}
+
+/// Runs an executable to its end with `args` and this program's streams, and gives its status. Where it
+/// has none, that is the error, as it prints.
+pub fn run(heap: Heap, program: &Str, args: &[&Str]) -> Result[u8, String]
+        uses impl Processes {
+    let shared = Streams.Shared
+    let command = Command(program: program, args: args, folder: None, streams: shared)
+    let ended = match Child.start(&command) {
+        Ok(child) => child.wait(),
+        Err(cause) => Err(cause),
+    }
+    match ended {
+        Ok(ended) => {
+            match ended {
+                // A `main` gives no greater status, and the system does where a program crashes.
+                Ended.Exited(status) => if status <= 0xff { return Ok(u8.from(status)) },
+                Ended.Killed(signal: _) => (),
+            }
+            Err(String.from(heap, "error: the program was ended: ${ended}"))
+        },
+        Err(cause) => Err(String.from(heap, "${program}: error: ${cause}")),
+    }
 }
 
 comptime EXE: &Str = ".exe"

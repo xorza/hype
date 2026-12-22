@@ -1,0 +1,305 @@
+//! What a run of tests prints: a line a test, in the order they are declared, and under one that
+//! fails what it wrote.
+
+use std.alloc.Heap
+use std.io_error.IoError
+use std.mem.replace
+use std.panic.{assert, assert_eq}
+use std.process.Ended
+use std.string.String
+use std.vec.Vec
+
+/// How a test ended.
+pub enum TestEnd {
+    /// `output` and `error` are the ends of what it wrote.
+    Ran { ended: Ended, output: Tail, error: Tail },
+    /// The system did not start it, or lost it.
+    NotRun { cause: IoError },
+}
+
+/// The last bytes a test wrote to a stream: what says why it failed is at the end, and a test
+/// that never stops writing fills no memory.
+pub struct Tail {
+    /// Those that came last, and as many as are kept before them, so no byte is moved.
+    parts: Array[Vec[u8], 2],
+    last: usize,
+    /// How many came before both.
+    dropped: usize,
+}
+
+/// How many bytes of a stream are kept.
+comptime KEPT_MAX = 0x10000_usize
+
+impl Tail {
+    pub fn new(heap: Heap) -> Tail {
+        Tail(parts: [Vec.new(heap), Vec.new(heap)], last: 0, dropped: 0)
+    }
+
+    pub fn push(self: &mut Self, bytes: &[u8]) {
+        mut rest = bytes
+        while !rest.is_empty() {
+            if self.parts[self.last].len() == KEPT_MAX {
+                self.last = 1 - self.last
+                self.dropped += self.parts[self.last].len()
+                self.parts[self.last].clear()
+            }
+            let room = KEPT_MAX - self.parts[self.last].len()
+            let count = if rest.len() < room { rest.len() } else { room }
+            self.parts[self.last].push_all(&rest[0..count])
+            rest = &rest[count..rest.len()]
+        }
+    }
+
+    /// Writes it under the name of its test.
+    fn show(self: &Self, heap: Heap, out: &mut String) {
+        let newer = &self.parts[self.last]
+        let older = &self.parts[1 - self.last]
+        // Of the older those that the newer leave room for.
+        let len = older.len() + newer.len()
+        let excess = if len > KEPT_MAX { len - KEPT_MAX } else { 0 }
+        mut kept = Vec.from_slice(heap, &older.as_slice()[excess..older.len()])
+        kept.push_all(newer.as_slice())
+        if self.dropped + excess > 0 {
+            out.append("    ... ${self.dropped + excess} bytes before\n")
+        }
+        let text = readable(heap, kept.as_slice())
+        for line in text.as_str().lines() {
+            out.append("    ${line}\n")
+        }
+    }
+}
+
+/// Bytes as a text, a `\u{fffd}` in the place of each that is of no character.
+fn readable(heap: Heap, bytes: &[u8]) -> String {
+    mut text = String.new(heap)
+    mut at = 0_usize
+    while at < bytes.len() {
+        let first = bytes[at]
+        let len = if first < 0xc0 {
+            1_usize
+        } else if first < 0xe0 {
+            2
+        } else if first < 0xf0 {
+            3
+        } else {
+            4
+        }
+        let end = at + len
+        let read = if end <= bytes.len() { Str.from_bytes(&bytes[at..end]) } else { None }
+        match read {
+            Some(character) => {
+                text.append(character)
+                at = end
+            },
+            None => {
+                text.append('\u{fffd}')
+                at += 1
+            },
+        }
+    }
+    text.move()
+}
+
+/// The two statuses a program ends with by itself where something is wrong, as it says: that of a
+/// panic and that of an error.
+comptime PANICKED = Ended.Exited(status: 101)
+comptime FAILED = Ended.Exited(status: 1)
+
+pub struct TestReport {
+    heap: Heap,
+    names: Vec[String],
+    /// How many tests the packages have beside these.
+    left_out: usize,
+    /// What is to print of each that ended before one declared above it.
+    held: Vec[Option[String]],
+    /// How many are printed: those before it.
+    printed: usize,
+    failed: usize,
+}
+
+impl TestReport {
+    pub fn new(heap: Heap, names: Vec[String], left_out: usize) -> TestReport {
+        mut held = Vec.new(heap)
+        for _ in 0..names.len() {
+            held.push(None)
+        }
+        TestReport(
+            heap: heap,
+            names: names.move(),
+            left_out: left_out,
+            held: held.move(),
+            printed: 0,
+            failed: 0,
+        )
+    }
+
+    /// Takes the end of the test at a position, and gives what there is to print now.
+    pub fn ended(self: &mut Self, at: usize, end: TestEnd) -> String {
+        let name = &self.names[at]
+        mut text = String.new(self.heap)
+        match end.move() {
+            TestEnd.Ran(ended, output, error) => if ended == Ended.Exited(status: 0) {
+                text.append("test ${*name} ... ok\n")
+            } else {
+                self.failed += 1
+                text.append("test ${*name} ... failed\n")
+                output.show(self.heap, &mut text)
+                error.show(self.heap, &mut text)
+                if ended != PANICKED && ended != FAILED {
+                    text.append("    ended by ${ended}\n")
+                }
+            },
+            TestEnd.NotRun(cause) => {
+                self.failed += 1
+                text.append("test ${*name} ... failed\n    not run: ${cause}\n")
+            },
+        }
+        self.held[at] = Some(text.move())
+        mut ready = String.new(self.heap)
+        while self.printed < self.held.len() {
+            match replace(&mut self.held[self.printed], None) {
+                Some(text) => ready.append(text.as_str()),
+                None => break,
+            }
+            self.printed += 1
+        }
+        ready.move()
+    }
+
+    /// What is printed of a test that has run for `seconds` and goes on.
+    pub fn slow(self: &Self, at: usize, seconds: i64) -> String {
+        String.from(self.heap, "test ${self.names[at]} has run for ${seconds} s\n")
+    }
+
+    pub fn summary(self: &Self) -> String {
+        let count = self.names.len()
+        // Each test ended before it.
+        assert_eq(self.printed, count)
+        mut text = String.from(self.heap, if count == 0 { "" } else { "\n" })
+        let tests = if count == 1 { "test" } else { "tests" }
+        if self.failed == 0 {
+            text.append("${count} ${tests} passed")
+        } else {
+            text.append("${self.failed} of ${count} ${tests} failed")
+        }
+        if self.left_out > 0 {
+            text.append(", ${self.left_out} not run")
+        }
+        text.append("\n")
+        text.move()
+    }
+
+    pub fn is_passed(self: &Self) -> bool {
+        self.failed == 0
+    }
+}
+
+fn passed(heap: Heap) -> TestEnd {
+    exited(heap, 0)
+}
+
+fn exited(heap: Heap, status: u32) -> TestEnd {
+    let ended = Ended.Exited(status: status)
+    TestEnd.Ran(ended: ended, output: Tail.new(heap), error: Tail.new(heap))
+}
+
+/// A report of tests with these names.
+fn report_of(heap: Heap, names: &[&Str], left_out: usize) -> TestReport {
+    mut owned = Vec.new(heap)
+    for name in names {
+        owned.push(String.from(heap, *name))
+    }
+    TestReport.new(heap, owned.move(), left_out)
+}
+
+@test
+fn a_test_is_printed_once_those_before_it_are(heap: Heap) {
+    mut report = report_of(heap, &["a", "b", "c", "d"], 0)
+    assert_eq(report.ended(1, passed(heap)).as_str(), "")
+    assert_eq(report.ended(2, TestEnd.NotRun(cause: IoError.NotFound)).as_str(), "")
+    assert_eq(
+        report.ended(0, passed(heap)).as_str(),
+        "test a ... ok\ntest b ... ok\ntest c ... failed\n    not run: no such file or folder\n",
+    )
+    assert_eq(report.ended(3, passed(heap)).as_str(), "test d ... ok\n")
+    assert_eq(report.summary().as_str(), "\n1 of 4 tests failed\n")
+    assert(!report.is_passed())
+}
+
+@test
+fn a_status_no_text_tells_of_is_told(heap: Heap) {
+    let cases = [
+        (ended: Ended.Exited(status: 1), told: ""),
+        (ended: Ended.Exited(status: 101), told: ""),
+        (ended: Ended.Exited(status: 3), told: "    ended by status 3\n"),
+        (ended: Ended.Killed(signal: 1), told: "    ended by signal 1\n"),
+    ]
+    for case in &cases {
+        mut report = report_of(heap, &["a"], 0)
+        mut output = Tail.new(heap)
+        output.push("out".as_bytes())
+        mut error = Tail.new(heap)
+        error.push("err\n".as_bytes())
+        let end = TestEnd.Ran(ended: case.ended, output: output.move(), error: error.move())
+        assert_eq(
+            report.ended(0, end.move()).as_str(),
+            String.from(heap, "test a ... failed\n    out\n    err\n${case.told}").as_str(),
+        )
+    }
+}
+
+@test
+fn a_summary_counts_the_tests(heap: Heap) {
+    let cases = [
+        (count: 0_usize, left_out: 0_usize, summary: "0 tests passed\n"),
+        (count: 1, left_out: 0, summary: "\n1 test passed\n"),
+        (count: 2, left_out: 3, summary: "\n2 tests passed, 3 not run\n"),
+    ]
+    for case in &cases {
+        mut report = report_of(heap, &["a", "b"][0..case.count], case.left_out)
+        for at in 0..case.count {
+            report.ended(at, passed(heap)).drop()
+        }
+        assert_eq(report.summary().as_str(), case.summary)
+        assert(report.is_passed())
+    }
+}
+
+fn shown(heap: Heap, tail: &Tail) -> String {
+    mut text = String.new(heap)
+    tail.show(heap, &mut text)
+    text.move()
+}
+
+@test
+fn the_end_of_what_a_test_wrote_is_kept(heap: Heap) {
+    assert_eq(shown(heap, &Tail.new(heap)).as_str(), "")
+    mut tail = Tail.new(heap)
+    tail.push("one\ntw".as_bytes())
+    tail.push("o é\n".as_bytes())
+    // No byte of a character, the first of one, and one that lacks its last.
+    tail.push(&[0xff, 0x0a, 0xc3, 0x61, 0x0a, 0xe2, 0x82])
+    assert_eq(
+        shown(heap, &tail).as_str(),
+        "    one\n    two é\n    \u{fffd}\n    \u{fffd}a\n    \u{fffd}\u{fffd}\n",
+    )
+
+    // As many as are kept, then one more, and then twice as many and one.
+    let full = Vec.filled(heap, KEPT_MAX, 0x61_u8)
+    mut tail = Tail.new(heap)
+    tail.push(full.as_slice())
+    let text = shown(heap, &tail)
+    assert(text.as_str().starts_with("    aaaa"))
+    assert_eq(text.len(), KEPT_MAX + 5)
+    tail.push("b".as_bytes())
+    let text = shown(heap, &tail)
+    let head = "    ... 1 bytes before\n    a"
+    assert(text.as_str().starts_with(head))
+    assert(text.as_str().ends_with("ab\n"))
+    // Less the `a` of the head, and the `b` and the line's end more.
+    assert_eq(text.len(), head.len() + KEPT_MAX)
+    tail.push(full.as_slice())
+    let text = shown(heap, &tail)
+    assert(text.as_str().starts_with("    ... 65537 bytes before\n    a"))
+    assert(!text.as_str().contains("ab"))
+}

@@ -18,6 +18,7 @@ use hype_corpus::{
 mod debug_info;
 mod debugger;
 mod formatter;
+mod run_and_test;
 mod self_hosted;
 
 /// A test function is handed nothing, so what they share is a static.
@@ -1261,28 +1262,6 @@ fn a_command_in_a_workspace_takes_its_members() {
         assert_eq!(hype(folder, args), gave(0, "", ""), "{args:?}");
     }
 
-    // The tests of one package are named as they are alone; of several, by its name too.
-    assert_eq!(
-        hype(&root, &["test", "app"]),
-        gave(0, "test main.runs ... ok\n\n1 test passed\n", "")
-    );
-    assert_eq!(
-        hype(&root, &["test"]),
-        gave(
-            0,
-            "test mona.app/main.runs ... ok\ntest mona.lib/number.counts ... ok\n\n2 tests passed\n",
-            ""
-        )
-    );
-    assert_eq!(
-        hype(&root, &["test", "--only", "mona.lib/"]),
-        gave(
-            0,
-            "test mona.lib/number.counts ... ok\n\n1 test passed, 1 not run\n",
-            ""
-        )
-    );
-
     // Each program is what it is where its package is built alone.
     let program = |package: &str| {
         let folder = root.join(package).join("build").join(&host);
@@ -1301,14 +1280,10 @@ fn a_command_in_a_workspace_takes_its_members() {
     // Two programs: a command that takes one is told which.
     let several = "workspace.hype: error: several members have a program: `app`, `tool`: the \
                    command takes the folder of one\n";
-    for args in [
-        &["run"][..],
-        &["interpret"],
-        &["build", "--output", "program"],
-    ] {
+    for args in [&["interpret"][..], &["build", "--output", "program"]] {
         assert_eq!(hype(&root, args), gave(1, "", several), "{args:?}");
     }
-    assert_eq!(hype(&root, &["run", "tool"]), gave(2, "", ""));
+    assert_eq!(hype(&root, &["interpret", "tool"]), gave(2, "", ""));
 }
 
 #[test]
@@ -1320,10 +1295,9 @@ fn a_program_is_found_among_the_members() {
         fs::write(root.join("workspace.hype"), text).unwrap();
     };
     list("\"libs/lib\", \"tool\"");
-    assert_eq!(hype(&root, &["run"]), gave(2, "", ""));
     assert_eq!(hype(&root, &["interpret"]), gave(2, "", ""));
     list("\"libs/lib\"");
-    for command in ["run", "interpret", "build"] {
+    for command in ["interpret", "build"] {
         assert_eq!(
             hype(&root, &[command]),
             gave(
@@ -1339,8 +1313,8 @@ fn a_program_is_found_among_the_members() {
     fs::write(root.join("package.hype"), "name = \"mona.root\"\n").unwrap();
     fs::write(root.join("src/main.hype"), "fn main() -> u8 { 7 }\n").unwrap();
     list("\"tool\", \".\", \"libs/lib\"");
-    assert_eq!(hype(&root, &["run"]), gave(7, "", ""));
-    assert_eq!(hype(&root, &["run", "tool"]), gave(2, "", ""));
+    assert_eq!(hype(&root, &["interpret"]), gave(7, "", ""));
+    assert_eq!(hype(&root, &["interpret", "tool"]), gave(2, "", ""));
     assert_eq!(hype(&root, &["check"]), gave(0, "", ""));
 }
 
@@ -1402,8 +1376,7 @@ fn what_is_wrong_in_a_workspace_is_told_once_and_by_the_shortest_path() {
     for args in [
         &["check"][..],
         &["build"],
-        &["run"],
-        &["test"],
+        &["interpret"],
         &["check", "tool"],
     ] {
         let run = hype(&root, args);
@@ -1433,191 +1406,6 @@ fn a_member_lies_in_its_workspace() {
 
     fs::write(root.join("workspace.hype"), "members = [\"gone\"]").unwrap();
     assert_not_loaded(&root, "gone: error: ");
-}
-
-/// Tests that end in each way there is, the first of them the slowest.
-const TESTED: &str = r#"//- package
-name = "mona.tested"
-unsafe = true
-dependencies = (std: (path: "../library/std"), lib: (path: "../lib"))
-//- main
-use lib.number.one
-use std.panic.assert_eq
-
-@test
-fn counts() {
-    mut n = 0_u64
-    while n < 20000000 { n += 1 }
-    assert_eq(n, 20000000)
-}
-
-@test
-fn is_not_equal() { assert_eq(one() + 1, 3) }
-
-@test
-fn overflows() {
-    mut n = 255_u8
-    n += u8.from(one())
-}
-//- world.map
-use std.fs.File
-use std.fs.Fs
-use std.fs.OpenMode
-use std.io_error.IoError
-use std.out.Out
-use std.out.print
-
-@test
-fn fails() -> Result[(), i64] { fail 7 }
-
-@test
-fn finds_the_file_of_its_package() -> Result[(), IoError] uses impl Fs {
-    let mark = File.open("mark", OpenMode.Read)?
-    mark.close()
-}
-
-@test
-fn prints() uses impl Out { print("a line\nand the start of one") }
-
-@test
-fn prints_and_fails() -> Result[(), &Str] uses impl Out {
-    print("a line\nand the start of one")
-    fail "no more"
-}
-"#;
-
-/// Writes the package of [`TESTED`] as `case` under `group`, beside the library.
-fn tested(group: &str, case: &str) -> PathBuf {
-    let (name, above) = package(group, &format!("{case}.hype"), TESTED);
-    library_beside(group);
-    SCRATCH.folder(
-        &format!("{group}/lib"),
-        &[
-            ("package.hype", b"name = \"mona.lib\""),
-            (
-                "src/number.hype",
-                b"pub fn one() -> i32 { 1 }\n@test\nfn is_not_run() { let _x = 1_i32 / (one() - 1) }\n",
-            ),
-        ],
-    );
-    let folder = above.join(name);
-    fs::write(folder.join("mark"), "").unwrap();
-    folder
-}
-
-#[test]
-fn the_tests_of_a_package_are_run_and_reported_in_their_order() {
-    let folder = tested("tests-all", "tested");
-    let expected = "\
-test main.counts ... ok
-test main.is_not_equal ... failed
-    src/main.hype:12:21: panic: not equal
-      left:  2
-      right: 3
-test main.overflows ... failed
-    src/main.hype:17:5: panic: integer overflow
-test world.map.fails ... failed
-    error: 7
-test world.map.finds_the_file_of_its_package ... ok
-test world.map.prints ... ok
-test world.map.prints_and_fails ... failed
-    a line
-    and the start of one
-    error: no more
-
-4 of 7 tests failed
-";
-    let failed = |stdout: &str| Run {
-        status: Some(1),
-        stdout: String::from(stdout),
-        stderr: String::new(),
-    };
-    // From above the package: a test runs in the package's folder all the same.
-    let above = folder.parent().unwrap();
-    assert_eq!(hype(above, &["test", "tested"]), failed(expected));
-    assert_eq!(hype(&folder, &["test", "--jobs", "1"]), failed(expected));
-
-    let program = format!(
-        "build/{ARCH}-{OS}/tested.test{}",
-        std::env::consts::EXE_SUFFIX
-    );
-    let program = folder.join(program);
-    let one = ended(Command::new(&program).arg("main.is_not_equal"), &folder);
-    assert_eq!(
-        one,
-        Run {
-            status: Some(101),
-            stdout: String::new(),
-            stderr: String::from("src/main.hype:12:21: panic: not equal\n  left:  2\n  right: 3\n"),
-        }
-    );
-    let several = "error: an executable of tests takes one argument, the name of a test\n";
-    for (args, error) in [
-        (&["main.is_not"][..], "error: no test `main.is_not`\n"),
-        (&[], several),
-        (&["main.counts", "main.counts"], several),
-    ] {
-        assert_eq!(
-            ended(Command::new(&program).args(args), &folder),
-            Run {
-                status: Some(1),
-                stdout: String::new(),
-                stderr: String::from(error),
-            },
-            "{args:?}"
-        );
-    }
-}
-
-#[test]
-fn the_tests_whose_name_holds_a_text_are_run() {
-    let folder = tested("tests-only", "tested");
-    let run = |status, stdout: &str, stderr: &str| Run {
-        status: Some(status),
-        stdout: String::from(stdout),
-        stderr: String::from(stderr),
-    };
-    assert_eq!(
-        hype(&folder, &["test", "--only", "map.prints"]),
-        run(
-            1,
-            "test world.map.prints ... ok\ntest world.map.prints_and_fails ... failed\n    \
-             a line\n    and the start of one\n    error: no more\n\n1 of 2 tests failed, 5 not run\n",
-            ""
-        )
-    );
-    assert_eq!(
-        hype(&folder, &["test", "--only", "counts"]),
-        run(
-            0,
-            "test main.counts ... ok\n\n1 test passed, 6 not run\n",
-            ""
-        )
-    );
-    // A dependency's is none of them.
-    assert_eq!(
-        hype(&folder, &["test", "--only", "is_not_run"]),
-        run(1, "", "error: no test's name holds `is_not_run`\n")
-    );
-}
-
-#[test]
-fn a_package_with_no_tests_passes() {
-    let passed = Run {
-        status: Some(0),
-        stdout: String::from("0 tests passed\n"),
-        stderr: String::new(),
-    };
-    // It has no `main` either.
-    let folder = SCRATCH.folder(
-        "no-tests/lib",
-        &[
-            ("package.hype", b"name = \"mona.lib\""),
-            ("src/lib.hype", b"pub fn one() -> i32 { 1 }\n"),
-        ],
-    );
-    assert_eq!(hype(&folder, &["test"]), passed);
-    assert!(!folder.join("build").exists());
 }
 
 /// A program holds none of its package's tests.

@@ -1,0 +1,185 @@
+//! A run of tests, each in a process of its own.
+
+use std.alloc.Heap
+use std.clock.{Clock, Duration, Instant}
+use std.io_error.IoError
+use std.out.Out
+use std.panic.{assert, assert_eq}
+use std.process.{Child, ChildFiles, ChildRead, Command, Ended, Processes, Streams}
+use std.string.String
+use std.sync.{Atomic, Mutex}
+use std.threads.Threads
+use std.vec.Vec
+use streams.{print_all, tell}
+use test_report.{Tail, TestEnd, TestReport}
+
+/// The tests of a package that are to run.
+pub struct PackageTests {
+    pub names: Vec[String],
+    /// Runs the test its one argument names.
+    pub executable: String,
+    /// Where each test runs: the package's folder.
+    pub folder: String,
+}
+
+/// How long a test runs before it is named, as Cargo names one.
+comptime SLOW_S = 60_i64
+
+/// Runs the tests of `packages`, `jobs` at once at most where that is given, and reports each as those before it have
+/// ended, and one that takes long as it does. `left_out` is how many the packages have beside them.
+/// Gives whether every one passed.
+pub fn run(heap: Heap, packages: &[PackageTests], left_out: usize, jobs: Option[usize]) -> bool
+        uses impl Clock, impl Out, impl Processes, impl Threads {
+    mut tests: Vec[(package: &PackageTests, name: &Str)] = Vec.new(heap)
+    mut names: Vec[String] = Vec.new(heap)
+    for package in packages {
+        for name in &package.names {
+            tests.push((package: package, name: name.as_str()))
+            names.push(String.from(heap, name.as_str()))
+        }
+    }
+    let report = Mutex.new(TestReport.new(heap, names.move(), left_out))
+    let next = Atomic.new(0_usize)
+    let jobs = jobs.unwrap_or(tests.len())
+    let workers = if jobs < tests.len() { jobs } else { tests.len() }
+    // Each call takes tests until there is none left, as they may come one after another.
+    Threads.run(workers, |_| {
+        loop {
+            let at = next.add(1)
+            if at >= tests.len() {
+                break
+            }
+            let test = &tests[at]
+            let end = match run_test(heap, test.package, test.name, at, &report) {
+                Ok(end) => end.move(),
+                Err(cause) => TestEnd.NotRun(cause: cause),
+            }
+            // Printed inside the lock, so the lines keep their order.
+            report.lock(move |report| print_all(report.ended(at, end.move()).as_str()))
+        }
+    })
+    let report = report.into_value()
+    print_all(report.summary().as_str())
+    report.is_passed()
+}
+
+/// Runs one test to its end.
+fn run_test(
+    heap: Heap,
+    package: &PackageTests,
+    name: &Str,
+    at: usize,
+    report: &Mutex[TestReport],
+) -> Result[TestEnd, IoError]
+        uses impl Clock, impl Out, impl Processes {
+    let args = [name]
+    let command = Command(
+        program: package.executable.as_str(),
+        args: &args,
+        folder: Some(package.folder.as_str()),
+        streams: Streams.Read,
+    )
+    mut child = Child.start(&command)?
+    mut output = Tail.new(heap)
+    mut error = Tail.new(heap)
+    mut room = Vec.filled(heap, 0x2000, 0_u8)
+    mut until = Some(Clock.now() + Duration(ns: SLOW_S * 1_000_000_000))
+    loop {
+        match child.read(room.as_mut_slice(), until) {
+            Ok(ChildRead.Output(count)) => output.push(&room.as_slice()[0..count]),
+            Ok(ChildRead.Error(count)) => error.push(&room.as_slice()[0..count]),
+            Ok(ChildRead.Late) => {
+                report.lock(|report| tell(report.slow(at, SLOW_S).as_str()))
+                until = None
+            },
+            Ok(ChildRead.Ended) => break,
+            Err(cause) => {
+                child.stop().drop()
+                return Err(cause)
+            },
+        }
+    }
+    Ok(TestEnd.Ran(ended: child.wait()?, output: output.move(), error: error.move()))
+}
+
+/// Children that each run for long: a read is late once, and then says that the child has ended.
+struct Scripted { }
+
+impl Processes for Scripted {
+    fn start(self: &Self, command: &Command) -> Result[ChildFiles, IoError] {
+        // The last is not there.
+        if command.args[0] == "c" {
+            fail IoError.NotFound
+        }
+        Ok(ChildFiles(process: 1, end: -1, output: -1, error: -1, rest: None))
+    }
+
+    fn read(
+        self: &Self,
+        child: &mut ChildFiles,
+        into: &mut [u8],
+        until: Option[Instant],
+    ) -> Result[ChildRead, IoError] {
+        Ok(if until.is_some() { ChildRead.Late } else { ChildRead.Ended })
+    }
+
+    fn wait(self: &Self, child: ChildFiles) -> Result[Ended, IoError] {
+        Ok(Ended.Exited(status: 0))
+    }
+
+    fn stop(self: &Self, child: ChildFiles) -> Result[Ended, IoError] {
+        Ok(Ended.Killed(signal: 9))
+    }
+}
+
+/// Keeps what is printed.
+struct Printed { text: Mutex[String] }
+
+impl Printed {
+    fn keep(self: &Self, text: &Str) {
+        self.text.lock(|all| all.append(text))
+    }
+}
+
+impl Out for &Printed {
+    fn write(self: &Self, text: &Str) -> Result[(), IoError] {
+        Ok(self.keep(text))
+    }
+
+    fn write_error(self: &Self, text: &Str) -> Result[(), IoError] {
+        Ok(self.keep(text))
+    }
+}
+
+@test
+fn a_test_that_takes_long_is_named_once(heap: Heap)
+        uses impl Clock, impl Threads {
+    mut names = Vec.new(heap)
+    for name in &["a", "b", "c"] {
+        names.push(String.from(heap, *name))
+    }
+    let package = PackageTests(
+        names: names.move(),
+        executable: String.from(heap, "x"),
+        folder: String.from(heap, "."),
+    )
+    let printed = Printed(text: Mutex.new(String.new(heap)))
+    with Out = &printed {
+        with Processes = Scripted() {
+            // One at once, so the lines have one order.
+            assert(!run(heap, &[package.move()], 2, Some(1)))
+        }
+    }
+    let expected = """
+        test a has run for 60 s
+        test a ... ok
+        test b has run for 60 s
+        test b ... ok
+        test c ... failed
+            not run: no such file or folder
+
+        1 of 3 tests failed, 2 not run
+
+        """
+    printed.text.lock(|text| assert_eq(text.as_str(), expected))
+}
