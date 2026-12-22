@@ -75,11 +75,18 @@ impl[T, A: Alloc] Vec[T, A] {
     }
 
     /// Ends every value, the first first, and keeps the memory.
-    pub fn clear(self: &mut Self) {
-        let len = self.len
+    pub fn clear(self: &mut Self) { self.truncate(0) }
+
+    /// Ends the values from the `len`th on, the first of them first, and keeps the memory. A
+    /// list of no more is left as it is.
+    pub fn truncate(self: &mut Self, len: usize) {
+        if len >= self.len {
+            return
+        }
+        let end = self.len
         // None is reached again, whatever a destructor does.
-        self.len = 0
-        for at in 0..len {
+        self.len = len
+        for at in len..end {
             unsafe { self.start.add(at).read() }.drop()
         }
     }

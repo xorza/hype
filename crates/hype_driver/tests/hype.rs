@@ -7,9 +7,13 @@ use std::fmt::Write as _;
 use std::fs;
 use std::path::{MAIN_SEPARATOR_STR, Path, PathBuf};
 use std::process::Command;
+use std::slice;
 use std::sync::{LazyLock, Mutex};
 
-use hype_corpus::{Fixture, Mode, Outcome, Scratch, Suite, side_by_side, tests_folder};
+use hype_collections::Table;
+use hype_corpus::{Fixture, Mode, Mutator, Outcome, Scratch, Suite, side_by_side, tests_folder};
+use hype_source::SourceFile;
+use hype_syntax::Ast;
 
 /// A test function is handed nothing, so what they share is a static.
 static SCRATCH: LazyLock<Scratch> =
@@ -1168,4 +1172,142 @@ fn the_compiler_in_hype_passes_its_tests() {
     let above = compiler_beside("compiler-tests");
     let run = hype(&above, &["test", "compiler"]);
     assert_eq!(run.status, Some(0), "{}{}", run.stdout, run.stderr);
+}
+
+/// What the compiler in Hype prints of a file, `text` at `path`, as the one in Rust has it.
+fn described(path: &str, text: &str, is_manifest: bool) -> String {
+    let ast = if is_manifest {
+        Ast::parse_manifest(text)
+    } else {
+        Ast::parse(text)
+    };
+    let mut files = Table::new();
+    let file = files.push(SourceFile::new(path.to_owned(), text.to_owned()).unwrap());
+    let mut errors = ast.errors().to_vec();
+    errors.sort_by_key(|error| (error.at.start(), error.at.end()));
+    let mut out = String::new();
+    for error in &errors {
+        error.diagnostic(file).render(&files, &mut out);
+    }
+    if !errors.is_empty() {
+        out.push('\n');
+    }
+    ast.dump(text, &mut out);
+    out
+}
+
+/// Appends each `.hype` file below `folder` of `root`, a path with `/` from there, as deep as
+/// packages nest.
+fn hype_files(root: &Path, folder: &str, depth: u32, files: &mut Vec<String>) {
+    const DEPTH_MAX: u32 = 8;
+    assert!(depth <= DEPTH_MAX, "{folder} nests too deep");
+    for entry in fs::read_dir(root.join(folder)).unwrap() {
+        let entry = entry.unwrap();
+        let path = format!("{folder}/{}", entry.file_name().to_str().unwrap());
+        if entry.file_type().unwrap().is_dir() {
+            hype_files(root, &path, depth + 1, files);
+        } else if Path::new(&path).extension().is_some_and(|it| it == "hype") {
+            files.push(path);
+        }
+    }
+}
+
+/// The parser in Hype against the one in Rust, whose own suites hold it to `tests/syntax` and
+/// `tests/manifest`: on those and every other Hype file of the repository, and on changes of
+/// the suite's cases, most of which do not parse.
+#[test]
+fn the_parser_in_hype_gives_what_the_one_in_rust_does() {
+    /// How many files one run is given: a process each would cost more than the parsing, and a
+    /// command line has a length.
+    const FILES_PER_RUN: usize = 32;
+    const MUTANTS_PER_CASE: usize = 16;
+    const SEED: u64 = 0x9e37_79b9_7f4a_7c15;
+
+    let above = compiler_beside("compiler-suites");
+    let built = hype(&above, &["build", "compiler"]);
+    assert_eq!(transcript(built), "--- status 0\n");
+    let host = format!("{ARCH}-{OS}");
+    let program = above
+        .join("compiler/build")
+        .join(&host)
+        .join(executable_name("compiler", &host));
+
+    let root = Path::new(env!("CARGO_MANIFEST_DIR")).join("../..");
+    let mut files = Vec::new();
+    for folder in ["compiler/src", "examples", "library", "tests"] {
+        hype_files(&root, folder, 0, &mut files);
+    }
+    files.push(String::from("compiler/package.hype"));
+    files.sort_unstable();
+    let (manifests, sources): (Vec<_>, Vec<_>) = files
+        .into_iter()
+        .partition(|path| path.ends_with("/package.hype") || path.starts_with("tests/manifest/"));
+
+    let mut mutator = Mutator::new(SEED);
+    let mut mutants = Vec::new();
+    for path in sources
+        .iter()
+        .filter(|path| path.starts_with("tests/syntax/"))
+    {
+        let mut text = fs::read_to_string(root.join(path)).unwrap();
+        for _ in 0..MUTANTS_PER_CASE {
+            mutator.mutate(&mut text);
+            mutants.push((format!("{}.hype", mutants.len()), text.clone()));
+        }
+    }
+    let written: Vec<(&str, &[u8])> = mutants
+        .iter()
+        .map(|(path, text)| (path.as_str(), text.as_bytes()))
+        .collect();
+    let mutant_folder = SCRATCH.folder("compiler-suites/mutants", &written);
+    let mutants: Vec<String> = mutants.into_iter().map(|(path, _)| path).collect();
+
+    let runs: Vec<(&Path, bool, &[String])> = [
+        (root.as_path(), true, &manifests),
+        (root.as_path(), false, &sources),
+        (mutant_folder.as_path(), false, &mutants),
+    ]
+    .into_iter()
+    .flat_map(|(folder, is_manifest, paths)| {
+        assert!(!paths.is_empty());
+        let runs = paths.chunks(FILES_PER_RUN);
+        runs.map(move |paths| (folder, is_manifest, paths))
+    })
+    .collect();
+    let given = |folder: &Path, is_manifest: bool, paths: &[String]| {
+        let flag = is_manifest.then_some("--manifest");
+        let mut command = Command::new(&program);
+        ended(command.args(flag).args(paths), folder)
+    };
+    let wrong = side_by_side(&runs, |_, &(folder, is_manifest, paths)| {
+        let expected: Vec<String> = paths
+            .iter()
+            .map(|path| {
+                let text = fs::read_to_string(folder.join(path)).unwrap();
+                described(path, &text, is_manifest)
+            })
+            .collect();
+        if given(folder, is_manifest, paths) == printed(&expected.concat()) {
+            return String::new();
+        }
+        let alone: String = paths
+            .iter()
+            .zip(expected)
+            .filter_map(|(path, expected)| {
+                let run = given(folder, is_manifest, slice::from_ref(path));
+                (run != printed(&expected)).then(|| {
+                    let place = folder.join(path);
+                    format!(
+                        "{}:\n{}expected:\n{expected}\n",
+                        place.display(),
+                        transcript(run)
+                    )
+                })
+            })
+            .collect();
+        assert!(!alone.is_empty(), "wrong together alone: {paths:?}");
+        alone
+    });
+    let wrong = wrong.concat();
+    assert!(wrong.is_empty(), "{wrong}");
 }

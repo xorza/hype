@@ -1,0 +1,145 @@
+//! What is wrong with a text, as a reader sees it.
+
+use error.SyntaxError
+use error.SyntaxErrorKind
+use source_file.SourceFile
+use span.Span
+use std.alloc.Heap
+use std.cmp.Eq
+use std.cmp.Ord
+use std.fmt.Writer
+use std.iter.Iterator
+use std.panic.assert_eq
+use std.string.String
+use width
+
+/// Appends `path:line:col: error: message`, the source line and a line of carets under the span.
+/// Lines and columns print from 1.
+///
+/// Of a span that runs past its first line, that line's part is marked; an empty span gets one
+/// caret. A tab prints as four spaces, and another control character or one that sets the
+/// direction of the text after it as U+FFFD, so a file's bytes can neither drive the terminal nor
+/// show a line in another order than it is read in. Carets are counted in the cells a terminal
+/// gives each character, so they stay under East Asian wide characters; a character with no cell,
+/// as a combining mark, is marked with the one it follows.
+pub fn render(file: &SourceFile, error: &SyntaxError, out: &mut String) {
+    let span = error.at
+    let at = file.line_col(span.start)
+    out.append("${file.name}:${at.line + 1}:${at.col + 1}: error: ")
+    error.kind.write_message(&mut Writer.new(|text| out.append(text)))
+    out.append("\n")
+
+    let line_span = file.line_span(at.line)
+    let line = &file.text[line_span.start..line_span.end]
+    push_line(line, out)
+
+    // The marked bytes of `line`. A span that starts in the line's end starts where the text
+    // stops.
+    let start = if span.start < line_span.end { span.start } else { line_span.end } - line_span.start
+    let last = if span.end < line_span.end { span.end } else { line_span.end }
+    let end = if last < line_span.start + start { start } else { last - line_span.start }
+    push_carets(line, Span(start: start, end: end), out)
+}
+
+/// Appends the carets under the bytes `marked` of `line`, and a line end.
+fn push_carets(line: &Str, marked: Span, out: &mut String) {
+    mut caret_count = 0_usize
+    mut chars = line.chars()
+    loop {
+        // What is drawn in one place: a character and those after it that have no cell.
+        let group_start = line.len() - chars.as_str().len()
+        let c = chars.next() else break
+        loop {
+            let next = chars.as_str().chars().next() else break
+            if cells(next) != 0 { break }
+            chars.next().drop()
+        }
+        let group_end = line.len() - chars.as_str().len()
+        // A group the span starts inside is marked whole.
+        let is_before = group_end <= marked.start
+        if !is_before && group_start >= marked.end { break }
+        for _ in 0..cells(c) {
+            out.append(if is_before { " " } else { "^" })
+            if !is_before { caret_count += 1 }
+        }
+    }
+    // An empty span, one at the line's end, and one of characters with no cell before the line's
+    // first that has any.
+    if caret_count == 0 { out.append("^") }
+    out.append("\n")
+}
+
+/// Appends `text` as it prints, and a line end.
+fn push_line(text: &Str, out: &mut String) {
+    for c in text.chars() {
+        match replacement(c) {
+            Some(text) => out.append(text),
+            None => out.append(c),
+        }
+    }
+    out.append("\n")
+}
+
+/// What prints in place of a character a terminal would act on: a control character, or one
+/// of the nine that embed, override or isolate the direction of the text after them
+/// ([UAX #9](https://www.unicode.org/reports/tr9/#Explicit_Directional_Formatting_Characters)).
+fn replacement(c: char) -> Option[&Str] {
+    if c == '\t' { return Some("    ") }
+    let is_control = c < ' ' || c >= '\x7f' && c <= '\u{9f}'
+    let is_direction = c >= '\u{202a}' && c <= '\u{202e}' || c >= '\u{2066}' && c <= '\u{2069}'
+    if is_control || is_direction { Some("\u{fffd}") } else { None }
+}
+
+/// The cells of what `c` prints as.
+fn cells(c: char) -> usize {
+    match replacement(c) {
+        // Each is of characters of one cell.
+        Some(text) => count(text),
+        None => width.cells(c),
+    }
+}
+
+fn count(text: &Str) -> usize {
+    mut count = 0_usize
+    for _ in text.chars() { count += 1 }
+    count
+}
+
+/// Holds what prints of the bytes `start..end` of `text` to `expected`.
+fn renders(heap: Heap, text: &Str, start: usize, end: usize, expected: &Str) {
+    let file = SourceFile.new(heap, "a.hype", text)
+    mut out = String.new(heap)
+    let error = SyntaxError(kind: SyntaxErrorKind.NoDigits, at: Span(start: start, end: end))
+    render(&file, &error, &mut out)
+    assert_eq(out.as_str(), expected)
+}
+
+@test
+fn a_span_is_marked_in_its_first_line(heap: Heap) {
+    // Line 2 starts at byte 10 and is "  let b = x": `x` is bytes 20..21, column 11.
+    let text = "let a = 1\n  let b = x\n"
+    renders(heap, text, 20, 21, "a.hype:2:11: error: the number has no digit\n  let b = x\n          ^\n")
+    renders(heap, text, 12, 17, "a.hype:2:3: error: the number has no digit\n  let b = x\n  ^^^^^\n")
+    // `(1,` is bytes 1..4 and the span runs on to byte 9, inside line 2.
+    let two = "f(1,\r\n  2)\n"
+    renders(heap, two, 1, 9, "a.hype:1:2: error: the number has no digit\nf(1,\n ^^^\n")
+    // From the line end itself: one caret where the text stops.
+    renders(heap, two, 4, 9, "a.hype:1:5: error: the number has no digit\nf(1,\n    ^\n")
+    // An empty span, and one of an empty text.
+    renders(heap, "ab", 1, 1, "a.hype:1:2: error: the number has no digit\nab\n ^\n")
+    renders(heap, "", 0, 0, "a.hype:1:1: error: the number has no digit\n\n^\n")
+}
+
+@test
+fn a_caret_stands_under_its_character(heap: Heap) {
+    // "日" is three bytes and two cells.
+    renders(heap, "日x", 3, 4, "a.hype:1:2: error: the number has no digit\n日x\n  ^\n")
+    renders(heap, "日x", 0, 3, "a.hype:1:1: error: the number has no digit\n日x\n^^\n")
+    // A tab is four, and a control character one.
+    renders(heap, "\tx", 1, 2, "a.hype:1:2: error: the number has no digit\n    x\n    ^\n")
+    renders(heap, "\x1bx", 1, 2, "a.hype:1:2: error: the number has no digit\n\u{fffd}x\n ^\n")
+    renders(heap, "\u{202e}x", 0, 3, "a.hype:1:1: error: the number has no digit\n\u{fffd}x\n^\n")
+    // A combining mark, bytes 1..3, is marked with the letter it is drawn over.
+    renders(heap, "e\u{301}x", 1, 3, "a.hype:1:2: error: the number has no digit\ne\u{301}x\n^\n")
+    renders(heap, "e\u{301}x", 3, 4, "a.hype:1:3: error: the number has no digit\ne\u{301}x\n ^\n")
+}

@@ -916,4 +916,6 @@ test world.map.reads_a_row ... failed
 
 ## Not decided yet
 
-Nothing waits now.
+- **Whether `&vec[a..b]` is a slice of the list.** `Index` gives one type for one index, its `Output`, and here
+  that is a `[T]`, which has no size of its own: a type parameter and a trait can be marked `@unsized`, an
+  associated type cannot. Until then it is `&vec.as_slice()[a..b]`.

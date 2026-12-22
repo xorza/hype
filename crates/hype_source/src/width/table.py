@@ -1,4 +1,5 @@
-"""Writes `table.rs`, the widths of `Width::of`, from the Unicode Character Database.
+"""Writes the widths of characters from the Unicode Character Database: `table.rs`, which
+`Width::of` reads, and the same for the compiler in Hype, `compiler/src/width/table.hype`.
 
     python3 table.py <folder>
 
@@ -83,10 +84,9 @@ def ranges(width):
     return runs
 
 
-def main():
-    (folder,) = sys.argv[1:]
-    version, width = widths(Path(folder))
-    out = [
+def rust(version, runs):
+    names = {0: "Zero", 2: "Two"}
+    return [
         f"//! Written by `table.py` from the Unicode Character Database {version}, never by hand. The",
         "//! data is Unicode's, under `LICENSE-UNICODE` at the repository's root.",
         "",
@@ -94,14 +94,45 @@ def main():
         "",
         "/// Each run of characters that are not one cell wide, from its first to its last, in order.",
         "pub(super) const RANGES: &[(char, char, Width)] = &[",
+        *(
+            f"    ('\\u{{{first:X}}}', '\\u{{{last:X}}}', Width::{names[cells]}),"
+            for first, last, cells in runs
+        ),
+        "];",
     ]
-    names = {0: "Zero", 2: "Two"}
-    for first, last, cells in ranges(width):
-        # No run reaches into the surrogates, which are no `char`.
+
+
+def hype(version, runs):
+    return [
+        f"//! Written by the Rust compiler's `table.py` from the Unicode Character Database {version},",
+        "//! never by hand. The data is Unicode's, under `LICENSE-UNICODE` at the repository's root.",
+        "",
+        "use width.Run",
+        "",
+        "/// Each run of characters that are not one cell wide, in order.",
+        "pub comptime RUNS = [",
+        *(
+            f"    Run(first: '\\u{{{first:X}}}', last: '\\u{{{last:X}}}', cells: {cells}),"
+            for first, last, cells in runs
+        ),
+        "]",
+    ]
+
+
+def main():
+    (folder,) = sys.argv[1:]
+    version, width = widths(Path(folder))
+    runs = ranges(width)
+    # No run reaches into the surrogates, which are no `char`.
+    for first, last, _ in runs:
         assert last < 0xD800 or first > 0xDFFF, f"{first:X}..{last:X}"
-        out.append(f"    ('\\u{{{first:X}}}', '\\u{{{last:X}}}', Width::{names[cells]}),")
-    out.append("];")
-    Path(__file__).with_name("table.rs").write_text("\n".join(out) + "\n", encoding="utf-8")
+    here = Path(__file__).resolve()
+    root = here.parents[4]
+    for path, lines in [
+        (here.with_name("table.rs"), rust(version, runs)),
+        (root / "compiler/src/width/table.hype", hype(version, runs)),
+    ]:
+        path.write_text("\n".join(lines) + "\n", encoding="utf-8")
 
 
 main()

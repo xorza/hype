@@ -27,6 +27,7 @@ name = "hype_driver"
 version = "0.1.0"
 dependencies = [
  "hype_codegen",
+ "hype_collections",
  "hype_corpus",
  "hype_link",
  "hype_sema",

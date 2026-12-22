@@ -19,6 +19,7 @@ hype_syntax.workspace = true
 hype_target.workspace = true
 
 [dev-dependencies]
+hype_collections.workspace = true
 hype_corpus.workspace = true
 
 [lints]

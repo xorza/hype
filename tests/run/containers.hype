@@ -81,6 +81,12 @@ fn ends(heap: Heap) {
     mut w = Vec.from(heap, [Loud(n: 10), Loud(n: 11)])
     w.clear()
     w.push(Loud(n: 12))
+    say("cut short")
+    mut x = Vec.from(heap, [Loud(n: 20), Loud(n: 21), Loud(n: 22)])
+    x.truncate(3)
+    x.truncate(1)
+    x.truncate(2)
+    say(i64.from(x.len()))
     say("ended")
 }
 

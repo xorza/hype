@@ -36,6 +36,22 @@ Tried with small programs, in the compiler as it is.
   text.
 - **Not in the language**: guards and ranges in a pattern, which `DESIGN.md` refuses, and `while let`.
 
+### How fast it is
+
+Both parsers over the same 368 files ten times, 23,599 lines and 0.71 MB each time, in one process: the best of
+seven runs on a high-end laptop CPU, x86-64 Linux. The Rust one is a release build. Both print the same bytes.
+
+| | Rust | Hype | |
+|---|---|---|---|
+| read, lex and parse | 0.075 s | 0.826 s | 11 times |
+| and print the trees, 38 MB | 0.126 s | 1.670 s | 13 times |
+
+- **That is 290,000 lines a second, or 8.6 MB**, with no optimization in the backend, not even inlining.
+- **The profile is flat**: with the trees printed, appending to a string leads, then reading one byte of the text
+  and comparing two token kinds, each a call.
+- **Memory is under 13 MB for either**, which is the least the measurement could tell apart.
+- **8 MiB of stack hold the deepest nesting the parser takes**, and 2 MiB too; 1 MiB does not.
+
 ## Debug info
 
 - **A relative path works in gdb from the folder it is relative to**, and from elsewhere after one `directory`

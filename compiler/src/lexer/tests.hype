@@ -11,8 +11,10 @@ use std.panic.assert_eq
 use std.panic.panic
 use std.string.String
 use std.vec.Vec
+use token.TokenId
 use token.TokenKind
 use tokens.Tokens
+use tokens.token_text
 
 /// Holds `text` to the tokens `expected`, each its kind and its text, all but the closing `Eof`,
 /// and to nothing wrong.
@@ -25,14 +27,13 @@ fn lexes_with(heap: Heap, text: &Str, expected: &[&Str], wrong: &[SyntaxError]) 
     mut found = String.new(heap)
     let last = tokens.count() - 1
     for at in 0..last {
-        let span = tokens.span(text, at)
-        found.append("${tokens.kind_at(at)} ${&text[span.start..span.end]}\n")
+        found.append("${tokens.kind_at(at)} ${token_text(&tokens, text, TokenId.new(at))}\n")
     }
     mut wanted = String.new(heap)
     for line in expected { wanted.append("${line}\n") }
     assert_eq(found.as_str(), wanted.as_str())
     assert_eq(tokens.kind_at(last), TokenKind.Eof)
-    assert_eq(tokens.get(last).start, text.len())
+    assert_eq(tokens.get(TokenId.new(last)).start, text.len())
 
     assert_eq(errors.len(), wrong.len())
     for at in 0..wrong.len() { assert_eq(errors[at], wrong[at]) }
@@ -216,7 +217,7 @@ fn a_line_that_starts_with_a_dot_or_a_closing_bracket_continues(heap: Heap) {
 fn starts_at(heap: Heap, text: &Str, expected: &[usize]) {
     let tokens = lex_right(heap, text)
     assert_eq(tokens.count(), expected.len())
-    for at in 0..expected.len() { assert_eq(tokens.get(at).start, expected[at]) }
+    for at in 0..expected.len() { assert_eq(tokens.get(TokenId.new(at)).start, expected[at]) }
 }
 
 @test

@@ -98,8 +98,8 @@ impl Checker<'_> {
                     });
                 }
             }
-            // A pattern of more than a name is not checked yet.
-            if self.names.node(pattern) != Node::Name {
+            // A pattern of more than a name or a `_`, which no name can say, is not checked yet.
+            if !matches!(self.names.node(pattern), Node::Name | Node::Wildcard) {
                 self.names.unsupported(pattern);
             }
             let token = self.names.first_token(pattern);

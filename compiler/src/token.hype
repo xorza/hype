@@ -310,6 +310,17 @@ impl TokenKind {
 @derive(Copy)
 pub struct Token { pub kind: TokenKind, pub start: usize }
 
+/// The place of a token among those of its text.
+@derive(Copy)
+@derive(Eq)
+pub struct TokenId { index: u32 }
+
+impl TokenId {
+    pub fn new(index: usize) -> TokenId { TokenId(index: u32.from(index)) }
+
+    pub fn index(self: Self) -> usize { usize.from(self.index) }
+}
+
 @test
 fn a_word_is_its_keyword_or_a_name() {
     assert(TokenKind.of_word("fn") == TokenKind.KwFn)

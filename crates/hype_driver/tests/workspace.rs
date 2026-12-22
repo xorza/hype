@@ -78,7 +78,7 @@ const USES: [Uses; 9] = [
             "hype_syntax",
             "hype_target",
         ],
-        tests: &["hype_corpus"],
+        tests: &["hype_collections", "hype_corpus"],
     },
 ];
 

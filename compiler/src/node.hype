@@ -1,0 +1,590 @@
+//! The nodes of a tree, and how each is stored as words.
+
+use std.alloc.Heap
+use std.cmp.Eq
+use std.marker.Copy
+use std.panic.assert
+use std.panic.assert_eq
+use std.panic.panic
+use std.vec.Vec
+use token.TokenId
+
+/// The place of a node in its tree.
+@derive(Copy)
+@derive(Eq)
+pub struct NodeId { index: u32 }
+
+impl NodeId {
+    pub fn new(index: usize) -> NodeId { NodeId(index: u32.from(index)) }
+
+    pub fn index(self: Self) -> usize { usize.from(self.index) }
+}
+
+/// Nodes one after another in a tree's lists.
+@derive(Copy)
+@derive(Eq)
+pub struct NodeList { start: u32, len: u32 }
+
+/// The list of no node.
+pub comptime NONE = NodeList(start: 0, len: 0)
+
+impl NodeList {
+    pub fn new(start: usize, len: usize) -> NodeList {
+        NodeList(start: u32.from(start), len: u32.from(len))
+    }
+
+    pub fn start(self: Self) -> usize { usize.from(self.start) }
+
+    pub fn end(self: Self) -> usize { usize.from(self.start + self.len) }
+
+    pub fn is_empty(self: Self) -> bool { self.len == 0 }
+}
+
+/// A value a node holds, as the words it is stored in: a node's fields are written one after
+/// another, and read back in the same order. Derived for an enum with no data, it is the place of
+/// its variant.
+trait Field {
+    fn write(self: &Self, words: &mut Vec[u32]) {
+        words.push(match self {
+            comptime for v in Self.variants {
+                v(_) => {
+                    comptime at = position[Self](v.name)
+                    at
+                }
+            }
+        })
+    }
+
+    fn read(words: &mut Words) -> Self {
+        let place = words.next()
+        comptime for v in Self.variants {
+            comptime at = position[Self](v.name)
+            if place == at { return v() }
+        }
+        panic("no variant at the place")
+    }
+
+    fn shown(self: &Self) -> Shown {
+        match self {
+            comptime for v in Self.variants { v(_) => Shown.Tag(name: v.name) }
+        }
+    }
+}
+
+/// The place of the variant `name` among those of the enum `T`.
+fn position[T](name: &Str) -> u32 {
+    mut at = 0_u32
+    comptime for v in T.variants {
+        if v.name == name { return at }
+        at += 1
+    }
+    panic("no variant of the name")
+}
+
+/// What the dump calls a node or a field: a name the language keeps for itself is no name of one
+/// here.
+fn label(name: &Str) -> &Str {
+    match name {
+        "ArrayLiteral" => "Array",
+        "StrLiteral" => "Str",
+        "effect_path" => "effect",
+        "used_effects" => "uses",
+        _ => name,
+    }
+}
+
+/// A node's field, as the dump prints it.
+pub enum Shown {
+    Token { id: Option[TokenId] },
+    Node { id: Option[NodeId] },
+    List { list: NodeList },
+    Tag { name: &Str },
+}
+
+/// The words of a node that are not read yet.
+struct Words { rest: &[u32], next: usize }
+
+impl Words {
+    fn next(self: &mut Self) -> u32 {
+        self.next += 1
+        self.rest[self.next - 1]
+    }
+
+    /// The index an optional one is stored as: zero for none, else the index and 1.
+    fn next_optional(self: &mut Self) -> Option[usize] {
+        let word = self.next()
+        if word == 0 { None } else { Some(usize.from(word - 1)) }
+    }
+}
+
+impl Field for TokenId {
+    fn write(self: &Self, words: &mut Vec[u32]) { words.push(u32.from(self.index())) }
+
+    fn read(words: &mut Words) -> Self { TokenId.new(usize.from(words.next())) }
+
+    fn shown(self: &Self) -> Shown { Shown.Token(id: Some(*self)) }
+}
+
+impl Field for NodeId {
+    fn write(self: &Self, words: &mut Vec[u32]) { words.push(self.index) }
+
+    fn read(words: &mut Words) -> Self { NodeId(index: words.next()) }
+
+    fn shown(self: &Self) -> Shown { Shown.Node(id: Some(*self)) }
+}
+
+impl Field for Option[TokenId] {
+    fn write(self: &Self, words: &mut Vec[u32]) {
+        words.push(match *self {
+            Some(id) => u32.from(id.index()) + 1,
+            None => 0,
+        })
+    }
+
+    fn read(words: &mut Words) -> Self {
+        match words.next_optional() {
+            Some(index) => TokenId.new(index),
+            None => None,
+        }
+    }
+
+    fn shown(self: &Self) -> Shown { Shown.Token(id: *self) }
+}
+
+impl Field for Option[NodeId] {
+    fn write(self: &Self, words: &mut Vec[u32]) {
+        words.push(match *self {
+            Some(id) => id.index + 1,
+            None => 0,
+        })
+    }
+
+    fn read(words: &mut Words) -> Self {
+        match words.next_optional() {
+            Some(index) => NodeId.new(index),
+            None => None,
+        }
+    }
+
+    fn shown(self: &Self) -> Shown { Shown.Node(id: *self) }
+}
+
+impl Field for NodeList {
+    fn write(self: &Self, words: &mut Vec[u32]) {
+        words.push(self.start)
+        words.push(self.len)
+    }
+
+    fn read(words: &mut Words) -> Self {
+        let start = words.next()
+        NodeList(start: start, len: words.next())
+    }
+
+    fn shown(self: &Self) -> Shown { Shown.List(list: *self) }
+}
+
+@derive(Copy)
+@derive(Eq)
+@derive(Field)
+pub enum Visibility { Private, Public }
+
+/// Whether a function may wait, and is called under `await`.
+@derive(Copy)
+@derive(Eq)
+@derive(Field)
+pub enum Asyncness {
+    Plain,
+    /// `async fn`
+    Async,
+}
+
+/// Whether a function is called only in an `unsafe` block.
+@derive(Copy)
+@derive(Eq)
+@derive(Field)
+pub enum Safety {
+    Safe,
+    /// `unsafe fn`
+    Unsafe,
+}
+
+/// Whose code a function is.
+@derive(Copy)
+@derive(Eq)
+@derive(Field)
+pub enum Linkage {
+    Own,
+    /// `extern`: a function of another language's library.
+    Extern,
+}
+
+/// How a function is passed the implementation of an effect it uses.
+@derive(Copy)
+@derive(Eq)
+@derive(Field)
+pub enum Passing {
+    /// `uses Out`: an external function is passed none.
+    Bare,
+    /// `uses impl Fs`: by its type, the function compiled for each.
+    Impl,
+    /// `uses dyn Out`: through a table.
+    Dyn,
+}
+
+@derive(Copy)
+@derive(Eq)
+@derive(Field)
+pub enum Mutability { Shared, Mutable }
+
+/// How a closure holds what it uses from around it.
+@derive(Copy)
+@derive(Eq)
+@derive(Field)
+pub enum Capture {
+    ByRef,
+    /// `move`
+    ByValue,
+}
+
+@derive(Copy)
+@derive(Eq)
+@derive(Field)
+pub enum UnaryOp {
+    Neg,
+    Not,
+    /// `*x`: through a reference or a pointer, or the type of a raw pointer.
+    Deref,
+    /// `*mut T`
+    DerefMut,
+    Ref,
+    RefMut,
+}
+
+@derive(Copy)
+@derive(Eq)
+@derive(Field)
+pub enum BinaryOp {
+    Mul, Div, Rem, Add, Sub, Shl, Shr, BitAnd, BitXor, BitOr,
+    Eq, Ne, Lt, Le, Gt, Ge,
+    And, Or,
+    Range, RangeInclusive,
+    Assign, AddAssign, SubAssign, MulAssign, DivAssign, RemAssign,
+    BitAndAssign, BitOrAssign, BitXorAssign, ShlAssign, ShrAssign,
+}
+
+impl BinaryOp {
+    pub fn is_comparison(self: Self) -> bool {
+        match self {
+            BinaryOp.Eq | BinaryOp.Ne | BinaryOp.Lt | BinaryOp.Le | BinaryOp.Gt | BinaryOp.Ge => true,
+            _ => false,
+        }
+    }
+}
+
+/// One node of a tree, decoded. `Ast.node` builds it from the columns; nothing stores it. A node
+/// with no field is its tokens alone.
+@derive(Copy)
+@derive(Eq)
+pub enum Node {
+    /// A source file: the `//!` lines at its top and its items.
+    File { docs: NodeList, items: NodeList },
+    /// A line of documentation, a `///` or a `//!` one. Those of an item, a field or a variant
+    /// are its `docs`, and stand before its first token.
+    Doc,
+    /// A manifest: its lines.
+    Manifest { entries: NodeList },
+    /// `key = value`, a line of a manifest. `key` is a name or a keyword, as `unsafe`.
+    Entry { key: TokenId, value: NodeId },
+
+    /// `@derive(Copy)`, `@Skip`: what follows the `@`.
+    Attribute { value: NodeId },
+    /// A function with a body, or without one in a trait, an effect or after `extern`.
+    Fn {
+        docs: NodeList,
+        attributes: NodeList,
+        visibility: Visibility,
+        asyncness: Asyncness,
+        safety: Safety,
+        linkage: Linkage,
+        name: TokenId,
+        generics: NodeList,
+        params: NodeList,
+        /// The `...` after the last parameter, which takes more arguments.
+        variadic: Option[TokenId],
+        ret: Option[NodeId],
+        used_effects: NodeList,
+        body: Option[NodeId],
+    },
+    /// `impl Fs` or `dyn Out` after `uses`, or `Out` alone. `effect_path` is its path.
+    UsedEffect { passing: Passing, effect_path: NodeId },
+    /// `mut n: i32`, a parameter of a function.
+    Param { mutability: Mutability, name: TokenId, ty: NodeId },
+    /// `T`, `T: Shape`, `T: Eq + Show`, `A = Heap` or `@must_close T`, a generic parameter
+    /// that is a type: `bound` is what follows the colon, traits joined by `+`.
+    TypeParam {
+        attributes: NodeList,
+        name: TokenId,
+        bound: Option[NodeId],
+        default: Option[NodeId],
+    },
+    /// `comptime N: usize`, a generic parameter that is a value.
+    ValueParam { name: TokenId, ty: NodeId },
+    Struct {
+        docs: NodeList,
+        attributes: NodeList,
+        visibility: Visibility,
+        name: TokenId,
+        generics: NodeList,
+        members: NodeList,
+    },
+    /// `pub name: String`, in a struct or a variant. `name` is an expression, a plain name
+    /// outside a `comptime for`.
+    FieldDecl {
+        docs: NodeList,
+        attributes: NodeList,
+        visibility: Visibility,
+        name: NodeId,
+        ty: NodeId,
+    },
+    /// The braces of a `comptime if` or `comptime for` in a struct, and the members inside.
+    Members { members: NodeList },
+    Enum {
+        docs: NodeList,
+        attributes: NodeList,
+        visibility: Visibility,
+        name: TokenId,
+        generics: NodeList,
+        variants: NodeList,
+    },
+    Variant { docs: NodeList, attributes: NodeList, name: TokenId, fields: NodeList },
+    /// `trait Ord: Eq { … }`: `bounds` is what follows the colon, traits joined by `+`.
+    Trait {
+        docs: NodeList,
+        attributes: NodeList,
+        visibility: Visibility,
+        name: TokenId,
+        generics: NodeList,
+        bounds: Option[NodeId],
+        items: NodeList,
+    },
+    /// `type Output` in a trait, `type Output = Vec2` in an `impl` of one. `type` is no
+    /// keyword: a name, before another.
+    AssocType { docs: NodeList, name: TokenId, ty: Option[NodeId] },
+    Effect {
+        docs: NodeList,
+        attributes: NodeList,
+        visibility: Visibility,
+        name: TokenId,
+        generics: NodeList,
+        items: NodeList,
+    },
+    /// `impl[T] Trait for Type { … }`, or without `Trait for`, and `unsafe impl`.
+    Impl {
+        docs: NodeList,
+        attributes: NodeList,
+        safety: Safety,
+        generics: NodeList,
+        implemented: Option[NodeId],
+        ty: NodeId,
+        items: NodeList,
+    },
+    /// `use world.map`
+    Use { path: NodeId },
+
+    /// `let pattern: ty = value`, and `mut name = value`, whose pattern is a `MutBind`.
+    Let { pattern: NodeId, ty: Option[NodeId], value: NodeId },
+    /// `comptime N = 64_usize`
+    ComptimeLet {
+        docs: NodeList,
+        attributes: NodeList,
+        visibility: Visibility,
+        name: TokenId,
+        ty: Option[NodeId],
+        value: NodeId,
+    },
+    Defer { value: NodeId },
+
+    /// A name.
+    Name,
+    Int,
+    Float,
+    Char,
+    True,
+    False,
+    /// A string or a block: `StrText`, `LineEnd` and `Subst` pieces between its quotes.
+    StrLiteral { pieces: NodeList },
+    StrText,
+    /// A line end of a block that its text has.
+    LineEnd,
+    /// `${value:spec}`
+    Subst { value: NodeId, spec: Option[TokenId] },
+    /// `()`
+    Unit,
+    /// `(inner)`
+    Paren { inner: NodeId },
+    /// `(w: 800, h: 600)`, `(a, mut b)`
+    Tuple { fields: NodeList },
+    /// `x: 0`, in a tuple or among arguments.
+    Labeled { name: TokenId, value: NodeId },
+    /// The braces of a `comptime if` or `comptime for` in the value of a struct or a variant, and
+    /// the fields inside.
+    Fields { fields: NodeList },
+    /// `f.name: 0`, a field in such braces. `name` is an expression, or a plain name.
+    FieldValue { name: NodeId, value: NodeId },
+    /// The braces of a `comptime if` or `comptime for` among the arms of a `match`, and the arms
+    /// inside.
+    Arms { arms: NodeList },
+    /// `[1, 2, 3]`, or the slice type `[u8]`.
+    ArrayLiteral { items: NodeList },
+    Block { statements: NodeList },
+    Unsafe { body: NodeId },
+    If { condition: NodeId, then: NodeId, otherwise: Option[NodeId] },
+    /// `let p = value`, as the condition of an `if`.
+    LetCondition { pattern: NodeId, value: NodeId },
+    Match { scrutinee: NodeId, arms: NodeList },
+    Arm { pattern: NodeId, value: NodeId },
+    While { condition: NodeId, body: NodeId },
+    Loop { body: NodeId },
+    For { pattern: NodeId, iterable: NodeId, body: NodeId },
+    /// `comptime if …` or `comptime for …`: `inner` is the `If` or the `For`.
+    Comptime { inner: NodeId },
+    /// `with Fs = value { … }`
+    With { effect_path: NodeId, value: NodeId, body: NodeId },
+    /// `async move |x| x`
+    Closure { asyncness: Asyncness, capture: Capture, params: NodeList, body: NodeId },
+    ClosureParam { pattern: NodeId, ty: Option[NodeId] },
+    Return { value: Option[NodeId] },
+    Break,
+    Continue,
+    Fail { value: NodeId },
+    /// `await value`: a mark over every `async` call in `value`.
+    Await { value: NodeId },
+    Unary { op: UnaryOp, operand: NodeId },
+    /// `dyn Shape + Send`: a trait's object, and the names after each `+` at its end.
+    Dyn { ty: NodeId, marks: NodeList },
+    Binary { op: BinaryOp, lhs: NodeId, rhs: NodeId },
+    /// `value else otherwise`
+    Else { value: NodeId, otherwise: NodeId },
+    /// `value catch name { … }`
+    Catch { value: NodeId, name: TokenId, handler: NodeId },
+    /// `value?`
+    Try { value: NodeId },
+    /// `f(a)`, or `Point(x: 0)`: a call, a struct value or a pattern of one.
+    Call { callee: NodeId, args: NodeList },
+    /// `a[b]`: an index or generic arguments.
+    Bracket { base: NodeId, args: NodeList },
+    /// `a.b`: a field, a method, a variant or a module's member. `name` is a name or `move`.
+    Field { base: NodeId, name: TokenId },
+    /// `fn(&T) -> bool uses dyn Out + Sync`, the type of a closure, and `async fn(A) -> R`.
+    /// `marks` are the names after each `+` at its end.
+    FnType {
+        asyncness: Asyncness,
+        params: NodeList,
+        ret: Option[NodeId],
+        used_effects: NodeList,
+        marks: NodeList,
+    },
+    /// `mut name`, in a pattern.
+    MutBind { name: TokenId },
+    /// `_`, in a pattern.
+    Wildcard,
+    /// Where no tree could be built; the error is in the list.
+    Error,
+}
+
+/// The value of a field that starts at the next word.
+fn read_field[F: Field](words: &mut Words) -> F { F.read(words) }
+
+impl Node {
+    /// The place of its kind among them all.
+    pub fn kind(self: &Self) -> u8 {
+        match self {
+            comptime for v in Self.variants {
+                v(_) => {
+                    comptime kind = u8.from(position[Self](v.name))
+                    kind
+                }
+            }
+        }
+    }
+
+    pub fn name(self: &Self) -> &Str {
+        match self {
+            comptime for v in Self.variants {
+                v(_) => {
+                    comptime name = label(v.name)
+                    name
+                }
+            }
+        }
+    }
+
+    pub fn write(self: &Self, words: &mut Vec[u32]) {
+        match self {
+            comptime for v in Self.variants {
+                v(a) => { comptime for f in v.fields { a.get(f).write(words) } }
+            }
+        }
+    }
+
+    pub fn read(kind: u8, words: &[u32]) -> Node {
+        mut rest = Words(rest: words, next: 0)
+        comptime for v in Self.variants {
+            comptime at = u8.from(position[Self](v.name))
+            if kind == at {
+                let node = v(comptime for f in v.fields { f.name: read_field(&mut rest) })
+                assert(rest.next == words.len())
+                return node
+            }
+        }
+        panic("no node of the kind")
+    }
+
+    /// Each field with its name, in the order declared.
+    pub fn fields(self: &Self, visit: &mut fn(&Str, Shown)) {
+        match self {
+            comptime for v in Self.variants {
+                v(a) => {
+                    comptime for f in v.fields {
+                        comptime name = label(f.name)
+                        visit(name, a.get(f).shown())
+                    }
+                }
+            }
+        }
+    }
+}
+
+@test
+fn a_node_is_read_back_as_it_was_written(heap: Heap) {
+    let token = TokenId.new(4)
+    let list = NodeList.new(7, 2)
+    let cases = [
+        // No field, no word.
+        (node: Node.Wildcard, words: 0_usize),
+        // A list is two words, a token, a tag and an optional one a word each.
+        (node: Node.UsedEffect(passing: Passing.Dyn, effect_path: NodeId.new(9)), words: 2),
+        (node: Node.Subst(value: NodeId.new(0), spec: None), words: 2),
+        // The first token, which is not taken for none.
+        (node: Node.Subst(value: NodeId.new(0), spec: Some(TokenId.new(0))), words: 2),
+        (node: Node.If(condition: NodeId.new(1), then: NodeId.new(2), otherwise: None), words: 3),
+        (
+            node: Node.If(condition: NodeId.new(1), then: NodeId.new(2), otherwise: Some(NodeId.new(0))),
+            words: 3,
+        ),
+        (
+            node: Node.TypeParam(attributes: list, name: token, bound: None, default: Some(NodeId.new(3))),
+            words: 5,
+        ),
+        (node: Node.Dyn(ty: NodeId.new(5), marks: NONE), words: 3),
+        // The first and the last variant of the operators.
+        (node: Node.Binary(op: BinaryOp.Mul, lhs: NodeId.new(1), rhs: NodeId.new(2)), words: 3),
+        (node: Node.Binary(op: BinaryOp.ShrAssign, lhs: NodeId.new(1), rhs: NodeId.new(2)), words: 3),
+    ]
+    for (node, words: count) in &cases {
+        mut words = Vec.new(heap)
+        node.write(&mut words)
+        assert_eq(words.len(), *count)
+        assert(Node.read(node.kind(), words.as_slice()) == *node)
+    }
+}

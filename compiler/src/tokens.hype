@@ -8,6 +8,7 @@ use std.cmp.Eq
 use std.panic.panic
 use std.vec.Vec
 use token.Token
+use token.TokenId
 use token.TokenKind
 
 /// The tokens of one text, a column a field. The last one is always `Eof`.
@@ -36,7 +37,7 @@ impl Tokens {
         mut at = self.count()
         while at > 0 {
             at -= 1
-            if self.kind_at(at) == kind { return self.get(at).start }
+            if self.kind_at(at) == kind { return usize.from(self.starts[at]) }
         }
         panic("no token of the kind")
     }
@@ -46,13 +47,20 @@ impl Tokens {
 
     pub fn kind_at(self: &Self, at: usize) -> TokenKind { self.kinds[at] }
 
-    pub fn get(self: &Self, at: usize) -> Token {
+    pub fn get(self: &Self, id: TokenId) -> Token {
+        let at = id.index()
         Token(kind: self.kinds[at], start: usize.from(self.starts[at]))
     }
 
     /// Where the token is in `text`, the text these tokens were lexed from.
-    pub fn span(self: &Self, text: &Str, at: usize) -> Span {
-        let token = self.get(at)
+    pub fn span(self: &Self, text: &Str, id: TokenId) -> Span {
+        let token = self.get(id)
         Span(start: token.start, end: Lexer.token_end(text, token))
     }
+}
+
+/// The token `id` of `tokens` as written in `text`, the text they were lexed from.
+pub fn token_text(tokens: &Tokens, text: &Str, id: TokenId) -> &Str {
+    let span = tokens.span(text, id)
+    &text[span.start..span.end]
 }

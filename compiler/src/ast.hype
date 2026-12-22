@@ -1,0 +1,161 @@
+//! The tree of a text.
+
+use error.SyntaxError
+use node.Node
+use node.NodeId
+use node.NodeList
+use node.Shown
+use parser.Parser
+use span.Span
+use std.alloc.Heap
+use std.cmp.Eq
+use std.panic.assert
+use std.string.String
+use std.vec.Vec
+use token.TokenId
+use token.TokenKind
+use tokens.Tokens
+use tokens.token_text
+
+/// The tree of one text, a column a field, with its tokens and everything wrong with it. The
+/// last node is the root, and no node stands deeper than 256 levels under it, so a walk may
+/// recurse.
+pub struct Ast {
+    tokens: Tokens,
+    kinds: Vec[u8],
+    /// Where each node's fields start in `words`, then where the last one's end.
+    word_starts: Vec[u32],
+    words: Vec[u32],
+    first_tokens: Vec[TokenId],
+    last_tokens: Vec[TokenId],
+    list_nodes: Vec[NodeId],
+    errors: Vec[SyntaxError],
+}
+
+impl Ast {
+    /// The tree of a source file. Total: any text under 4 GiB gives a tree and its errors.
+    pub fn parse(heap: Heap, text: &Str) -> Ast {
+        mut ast = Ast.lexed(heap, text)
+        Parser.new(heap, &mut ast, text).file()
+        ast
+    }
+
+    /// The tree of a manifest: lines of `key = value`, each value an expression.
+    pub fn parse_manifest(heap: Heap, text: &Str) -> Ast {
+        mut ast = Ast.lexed(heap, text)
+        Parser.new(heap, &mut ast, text).manifest()
+        ast
+    }
+
+    fn lexed(heap: Heap, text: &Str) -> Ast {
+        mut errors = Vec.new(heap)
+        let tokens = Tokens.lex(heap, text, &mut errors)
+        Ast(
+            tokens: tokens.move(),
+            kinds: Vec.new(heap),
+            word_starts: Vec.from(heap, [0]),
+            words: Vec.new(heap),
+            first_tokens: Vec.new(heap),
+            last_tokens: Vec.new(heap),
+            list_nodes: Vec.new(heap),
+            errors: errors.move(),
+        )
+    }
+
+    pub fn push(self: &mut Self, node: &Node, first: TokenId, last: TokenId) -> NodeId {
+        assert(first.index() <= last.index())
+        let id = NodeId.new(self.kinds.len())
+        self.kinds.push(node.kind())
+        node.write(&mut self.words)
+        self.word_starts.push(u32.from(self.words.len()))
+        self.first_tokens.push(first)
+        self.last_tokens.push(last)
+        id
+    }
+
+    pub fn push_list(self: &mut Self, nodes: &[NodeId]) -> NodeList {
+        let start = self.list_nodes.len()
+        for node in nodes { self.list_nodes.push(*node) }
+        NodeList.new(start, nodes.len())
+    }
+
+    pub fn push_error(self: &mut Self, error: SyntaxError) { self.errors.push(error) }
+
+    pub fn tokens(self: &Self) -> &Tokens { &self.tokens }
+
+    /// A `File` or a `Manifest`.
+    pub fn root(self: &Self) -> NodeId { NodeId.new(self.kinds.len() - 1) }
+
+    pub fn node(self: &Self, id: NodeId) -> Node {
+        let at = id.index()
+        let start = usize.from(self.word_starts[at])
+        let end = usize.from(self.word_starts[at + 1])
+        Node.read(self.kinds[at], &self.words.as_slice()[start..end])
+    }
+
+    pub fn list(self: &Self, list: NodeList) -> &[NodeId] {
+        &self.list_nodes.as_slice()[list.start()..list.end()]
+    }
+
+    pub fn first_token(self: &Self, id: NodeId) -> TokenId { self.first_tokens[id.index()] }
+
+    pub fn last_token(self: &Self, id: NodeId) -> TokenId { self.last_tokens[id.index()] }
+
+    /// What is wrong with the text, the lexer's findings among them, in no order.
+    pub fn errors(self: &Self) -> &[SyntaxError] { self.errors.as_slice() }
+
+    /// Appends the tree as indented text, a node a line: its kind, its tokens and tags beside it,
+    /// its children below. `text` is the text this tree was parsed from.
+    pub fn dump(self: &Self, text: &Str, out: &mut String) {
+        self.dump_node(text, self.root(), 0, out)
+    }
+
+    /// The node `id` from its kind on, its line `indent` levels in: what stands before the kind is
+    /// its parent's to write.
+    fn dump_node(self: &Self, text: &Str, id: NodeId, indent: usize, out: &mut String) {
+        let node = self.node(id)
+        out.append(node.name())
+
+        mut has_field = false
+        node.fields(|name, shown| {
+            has_field = true
+            match shown {
+                Shown.Token(id: Some(token)) => out.append(" ${name}=${token_text(&self.tokens, text, token)}"),
+                Shown.Tag(name: tag) => out.append(" ${name}=${tag}"),
+                Shown.Token(id: None) | Shown.Node(id: _) | Shown.List(list: _) => {},
+            }
+        })
+        let first = self.first_token(id)
+        let is_shown = match self.tokens.get(first).kind {
+            TokenKind.Newline | TokenKind.BlockLine | TokenKind.Eof => false,
+            _ => true,
+        }
+        if !has_field && first == self.last_token(id) && is_shown {
+            out.append(" ${token_text(&self.tokens, text, first)}")
+        }
+        out.append("\n")
+
+        node.fields(|name, shown| match shown {
+            Shown.Node(id: Some(child)) => {
+                push_indent(indent + 1, out)
+                out.append("${name}: ")
+                self.dump_node(text, child, indent + 1, out)
+            },
+            Shown.List(list) => {
+                if !list.is_empty() {
+                    push_indent(indent + 1, out)
+                    out.append("${name}:\n")
+                    for child in self.list(list) {
+                        push_indent(indent + 2, out)
+                        self.dump_node(text, *child, indent + 2, out)
+                    }
+                }
+            },
+            Shown.Token(id: _) | Shown.Tag(name: _) | Shown.Node(id: None) => {},
+        })
+    }
+}
+
+fn push_indent(indent: usize, out: &mut String) {
+    for _ in 0..indent { out.append("  ") }
+}

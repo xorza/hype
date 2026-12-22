@@ -5,7 +5,7 @@ dependencies = (std: (path: "../library/std"))
 // Closures run: one that reads what it captures, one that changes it, one that owns it, a
 // plain function where a `fn` is taken, a `fn` passed on, a closure of a generic function,
 // one instance a type, and what one gives for a type parameter: a reference it captured, which
-// outlives the closure.
+// outlives the closure. A `_` takes an argument that is not used.
 use std.alloc.Heap
 use std.box.Box
 use std.out.Out
@@ -85,6 +85,8 @@ fn reflects[T](f: &fn() -> T) -> T {
 }
 
 fn captured(heap: Heap) uses impl Out {
+    // 9
+    say(passed(|_| 9))
     let seven = 7_i64
     let eight = 8_i64
     // 7 7 1 8
