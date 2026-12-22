@@ -1,25 +1,25 @@
 //! The corpus runner against folders it writes itself.
 
-use std::fs;
+use std::fs::{self, File, TryLockError};
 use std::path::{Path, PathBuf};
-use std::sync::Mutex;
+use std::sync::{LazyLock, Mutex};
 
 use hype_corpus::{
-    Corpus, Fixture, FixtureModule, FixturePackage, Mismatch, MismatchKind, Mode, Outcome, Suite,
-    tests_folder,
+    Corpus, Fixture, FixtureModule, FixturePackage, Mismatch, MismatchKind, Mode, Outcome, Scratch,
+    Suite, tests_folder,
 };
 
-/// A fresh folder under the target directory with the files given.
+/// A test function is handed nothing, so what they share is a static.
+static SCRATCH: LazyLock<Scratch> =
+    LazyLock::new(|| Scratch::lock(Path::new(env!("CARGO_TARGET_TMPDIR"))));
+
+/// A fresh folder with the files given, each a text.
 fn folder(name: &str, files: &[(&str, &str)]) -> PathBuf {
-    let folder = Path::new(env!("CARGO_TARGET_TMPDIR")).join(name);
-    if folder.exists() {
-        fs::remove_dir_all(&folder).unwrap();
-    }
-    fs::create_dir_all(&folder).unwrap();
-    for (file, text) in files {
-        fs::write(folder.join(file), text).unwrap();
-    }
-    folder
+    let files: Vec<(&str, &[u8])> = files
+        .iter()
+        .map(|&(file, text)| (file, text.as_bytes()))
+        .collect();
+    SCRATCH.folder(name, &files)
 }
 
 fn corpus(folder: &Path) -> Corpus {
@@ -231,6 +231,18 @@ fn cases_are_listed_in_the_order_of_their_names() {
         corpus(&folder).cases(),
         [folder.join("a.hype"), folder.join("b.hype")]
     );
+}
+
+#[test]
+fn a_scratch_folder_is_fresh_and_its_process_has_it_alone() {
+    let first = folder("fresh", &[("a", "1"), ("b", "2")]);
+    let second = folder("fresh", &[("b", "3")]);
+    assert_eq!(first, second);
+    assert_eq!(files(&second), [(String::from("b"), String::from("3"))]);
+
+    // Opened anew, as another process would.
+    let lock = File::open(Path::new(env!("CARGO_TARGET_TMPDIR")).join(".lock")).unwrap();
+    assert!(matches!(lock.try_lock(), Err(TryLockError::WouldBlock)));
 }
 
 /// The texts of `count` mutations piled on `text`, from one seed.

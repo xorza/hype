@@ -7,9 +7,13 @@ use std::fmt::Write as _;
 use std::fs;
 use std::path::{MAIN_SEPARATOR_STR, Path, PathBuf};
 use std::process::Command;
-use std::sync::Mutex;
+use std::sync::{LazyLock, Mutex};
 
-use hype_corpus::{Fixture, Mode, Outcome, Suite, side_by_side, tests_folder};
+use hype_corpus::{Fixture, Mode, Outcome, Scratch, Suite, side_by_side, tests_folder};
+
+/// A test function is handed nothing, so what they share is a static.
+static SCRATCH: LazyLock<Scratch> =
+    LazyLock::new(|| Scratch::lock(Path::new(env!("CARGO_TARGET_TMPDIR"))));
 
 /// What one run of `hype` gave. Paths in `stderr` are written with `/` on every system.
 #[derive(Debug, PartialEq, Eq)]
@@ -37,21 +41,6 @@ fn ended(command: &mut Command, folder: &Path) -> Run {
 
 fn packages() -> PathBuf {
     tests_folder().join("packages")
-}
-
-/// A fresh folder under the target directory with the files given, each by its path in it.
-fn folder(name: &str, files: &[(&str, &[u8])]) -> PathBuf {
-    let folder = Path::new(env!("CARGO_TARGET_TMPDIR")).join(name);
-    if folder.exists() {
-        fs::remove_dir_all(&folder).unwrap();
-    }
-    fs::create_dir_all(&folder).unwrap();
-    for (file, bytes) in files {
-        let path = folder.join(file);
-        fs::create_dir_all(path.parent().unwrap()).unwrap();
-        fs::write(path, bytes).unwrap();
-    }
-    folder
 }
 
 const USAGE: &str = "\
@@ -181,8 +170,8 @@ mistyped/src/world/my-file.hype: error: `my-file` names no module: a file or a f
 #[test]
 fn a_warning_prints_and_the_command_goes_on() {
     let main = "fn main() { old() }\n@deprecated(\"use `new`\") fn old() { }\n";
-    let above = folder("warned", &[]);
-    folder(
+    let above = SCRATCH.folder("warned", &[]);
+    SCRATCH.folder(
         "warned/game",
         &[
             ("package.hype", b"name = \"mona.game\""),
@@ -275,19 +264,14 @@ fn package(group: &str, case: &str, text: &str) -> (String, PathBuf) {
         .iter()
         .map(|(path, text)| (path.as_str(), text.as_bytes()))
         .collect();
-    let package = folder(&format!("{group}/{name}"), &files);
+    let package = SCRATCH.folder(&format!("{group}/{name}"), &files);
     (String::from(name), PathBuf::from(package.parent().unwrap()))
 }
 
 /// Copies the repository's `library` beside the cases of `group`, which name a package of it
 /// by the path `../library/<package>`.
 fn library_beside(group: &str) {
-    let library = Path::new(env!("CARGO_TARGET_TMPDIR"))
-        .join(group)
-        .join("library");
-    if library.exists() {
-        fs::remove_dir_all(&library).unwrap();
-    }
+    let library = SCRATCH.folder(&format!("{group}/library"), &[]);
     copy_tree(
         &Path::new(env!("CARGO_MANIFEST_DIR")).join("../../library"),
         &library,
@@ -459,8 +443,8 @@ fn an_executable_is_written_where_it_is_asked_for() {
         stderr: String::new(),
     };
     for (target, mark) in TARGETS {
-        let above = folder("build_outputs", &[]);
-        let package = folder("build_outputs/pong", &files);
+        let above = SCRATCH.folder("build_outputs", &[]);
+        let package = SCRATCH.folder("build_outputs/pong", &files);
 
         // In the package's `build`, under the target and the package's part of the name its
         // manifest declares, which its folder's is not, whether the package is named from
@@ -497,8 +481,8 @@ fn an_executable_is_written_where_it_is_asked_for() {
     }
 
     // A target with no backend yet is one, and says so.
-    let above = folder("build_outputs", &[]);
-    folder("build_outputs/pong", &files);
+    let above = SCRATCH.folder("build_outputs", &[]);
+    SCRATCH.folder("build_outputs/pong", &files);
     let run = hype(&above, &["build", "pong", "--target", "x86_64-windows"]);
     assert_eq!(
         run.stderr,
@@ -663,7 +647,7 @@ fn an_argument_or_a_variable_that_is_not_utf_8_is_an_error() {
 
 #[test]
 fn a_program_runs_from_inside_its_package() {
-    let package = folder(
+    let package = SCRATCH.folder(
         "interpret_inside",
         &[
             ("package.hype", b"name = \"mona.game\"\nunsafe = true"),
@@ -686,7 +670,7 @@ fn a_program_runs_from_inside_its_package() {
     }
     // A `main` that is no function is none.
     for main in ["", "struct main { }"] {
-        let package = folder(
+        let package = SCRATCH.folder(
             "interpret_no_main",
             &[
                 ("package.hype", b"name = \"mona.game\""),
@@ -737,14 +721,14 @@ fn assert_not_loaded(folder: &Path, line_start: &str) {
 #[test]
 fn a_package_that_cannot_be_read_says_which_file() {
     // The rest of each line is the system's own words.
-    let no_manifest = folder("no_manifest", &[("src/main.hype", b"")]);
+    let no_manifest = SCRATCH.folder("no_manifest", &[("src/main.hype", b"")]);
     assert_not_loaded(&no_manifest, "package.hype: error: ");
 
-    let no_src = folder("no_src", &[("package.hype", b"name = \"mona.game\"")]);
+    let no_src = SCRATCH.folder("no_src", &[("package.hype", b"name = \"mona.game\"")]);
     assert_not_loaded(&no_src, "src: error: ");
 
     // 0xff is in no UTF-8 text.
-    let not_text = folder(
+    let not_text = SCRATCH.folder(
         "not_text",
         &[
             ("package.hype", b"name = \"mona.game\""),
@@ -752,7 +736,7 @@ fn a_package_that_cannot_be_read_says_which_file() {
         ],
     );
     assert_not_loaded(&not_text, "src/a/main.hype: error: the text is not UTF-8\n");
-    let not_text = folder("not_text_manifest", &[("package.hype", b"\xff")]);
+    let not_text = SCRATCH.folder("not_text_manifest", &[("package.hype", b"\xff")]);
     assert_not_loaded(&not_text, "package.hype: error: the text is not UTF-8\n");
 }
 
@@ -761,7 +745,7 @@ fn folders_nest_to_a_bound() {
     // 32 folders under `src` are read, the file in the last one too.
     let nested = |depth: usize| format!("src/{}", vec!["d"; depth].join("/"));
     let wrong = b"fn f( { }";
-    let at_bound = folder(
+    let at_bound = SCRATCH.folder(
         "depth_32",
         &[
             ("package.hype", b"name = \"mona.game\""),
@@ -779,7 +763,7 @@ fn folders_nest_to_a_bound() {
     );
 
     // The 33rd is not, with a file in it or without.
-    let past_bound = folder(
+    let past_bound = SCRATCH.folder(
         "depth_33",
         &[
             ("package.hype", b"name = \"mona.game\""),
@@ -796,7 +780,7 @@ fn folders_nest_to_a_bound() {
 fn a_package_reached_by_two_paths_is_loaded_once() {
     // `app` reaches `text` itself and through `json`, by two paths to one folder: loaded
     // twice, its module would be two, and the error in it printed twice.
-    let packages = folder(
+    let packages = SCRATCH.folder(
         "two_paths",
         &[
             (
@@ -836,7 +820,7 @@ fn packages_that_depend_on_each_other_are_not_loaded() {
         format!("name = \"mona.{name}\"\ndependencies = ({other}: (path: \"../{other}\"))")
     };
     let (a, b) = (manifest("a", "b"), manifest("b", "a"));
-    let packages = folder(
+    let packages = SCRATCH.folder(
         "cycle",
         &[
             ("a/package.hype", a.as_bytes()),

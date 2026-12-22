@@ -7,6 +7,7 @@ mod corpus;
 mod fixture;
 mod mismatch;
 mod mutator;
+mod scratch;
 mod side_by_side;
 mod suite;
 
@@ -14,5 +15,6 @@ pub use crate::corpus::{Corpus, Mode, Outcome};
 pub use crate::fixture::{Fixture, FixtureModule, FixturePackage};
 pub use crate::mismatch::{Mismatch, MismatchKind};
 pub use crate::mutator::Mutator;
+pub use crate::scratch::Scratch;
 pub use crate::side_by_side::side_by_side;
 pub use crate::suite::{Suite, tests_folder};
