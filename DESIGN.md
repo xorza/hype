@@ -47,9 +47,9 @@ Reading the outside world also requires an effect. The library declares the effe
 ```
 fn total(items: &[Item]) -> i32                               // computes only
 fn load(path: &Str) -> Result[Config, Error]
-        uses impl Fs     // may read files
+        uses Fs          // may read files
 async fn fetch(url: &Str) -> Bytes
-        uses impl Net    // may use the network, and wait
+        uses Net         // may use the network, and wait
 fn report(lines: &[Line])
         uses dyn Out     // compiled once, whatever Out is
 
@@ -59,8 +59,8 @@ fn total(items: &[Item]) -> i32 {
 ```
 
 - A function may call only functions whose effects are included in its own.
-- Each effect after `uses` says how its implementation is passed. Under `uses impl Net` the function is compiled for each implementation that reaches it and calls its operations directly, as a generic function is compiled for each type. Under `uses dyn Net` it is compiled once and reaches the implementation through a table, as a `dyn` reference does. A function of either kind calls one of the other. A bare `uses Net` is an error. Refused: a table for every effect, as Zig's [`Io`](https://ziglang.org/download/0.16.0/release-notes.html#IO-as-an-Interface), an indirect call an operation.
-- A function type's effect is always `dyn`, `fn() uses dyn Out`, as its code is reached through a table. A trait's method that `uses impl E` is not called through `dyn Trait`. An external function is passed no implementation and names its effect bare.
+- Under `uses Net` the function is compiled for each implementation that reaches it and calls its operations directly, as a generic function is compiled for each type. Under `uses dyn Net` it is compiled once and reaches the implementation through a table, as a `dyn` reference does. A function of either kind calls one of the other. Refused: `uses impl Net` for the first, a word at each effect for the form nearly every function has, where `T: Trait` is the plain form of a bound; a table for every effect, as Zig's [`Io`](https://ziglang.org/download/0.16.0/release-notes.html#IO-as-an-Interface), an indirect call an operation. Cost: that a function is compiled for each implementation is not said.
+- A function type's effect is always `dyn`, `fn() uses dyn Out`, as its code is reached through a table. One without the word is an error. A trait's method that `uses E`, with no `dyn`, is not called through `dyn Trait`. An external function is passed no implementation, and its effect takes no `dyn`.
 - An effect is not a value: no name is bound to one and no field stores one.
 - Trait methods can do only what the trait declares: an impl's method declares the same effects, passed the same way.
 - A closure's effects are inferred from its body, and are among those of the function it is written in. The closure uses the implementation in force where it is written, not where it is called, and holds it as it holds a capture by reference: it does not outlive the function that wrote it. Refused: the innermost `with` where the closure is called, as Koka's handlers, by which a function changes what a closure does and declares nothing.
@@ -73,7 +73,7 @@ fn total(items: &[Item]) -> i32 {
 trait Shape { fn area(self: &Self) -> f32 }    // no implementation can use the network
 
 async fn main()
-        uses impl Fs, impl Net {
+        uses Fs, Net {
     let cfg = load("a.toml") else default_config()
 }
 
@@ -94,7 +94,7 @@ impl Clock for FakeClock {
 }
 
 fn elapsed(start: Instant) -> Duration
-        uses impl Clock { Clock.now() - start }
+        uses Clock { Clock.now() - start }
 
 with Clock = FakeClock(t: start) {
     let d = elapsed(start)
@@ -111,7 +111,7 @@ There is no global allocator. The allocator is passed as an argument when a cont
 
 ```
 fn main(heap: Heap)
-        uses impl Fs {
+        uses Fs {
     mut names = Vec.new(heap)        // Vec[String]: on the heap
     names.push(make_name(heap))      // no allocator needed when adding
 
@@ -143,14 +143,14 @@ Memory is freed automatically at the end of a block. Everything else is closed e
 
 ```
 fn read(heap: Heap, path: &Str) -> Result[Config, Error]
-        uses impl Fs {
+        uses Fs {
     let f = open(path)?
     defer f.close()
     parse(&f.read_text(heap)?)
 }
 
 fn bad() -> Result[(), Error]
-        uses impl Fs {
+        uses Fs {
     let f = open("a.txt")?
 }                                // error: f is neither closed nor passed on
 
@@ -159,7 +159,7 @@ struct File { fd: i32 }
 
 impl File {
     fn close(self: Self)
-            uses impl Fs {
+            uses Fs {
         let File(fd:) = self         // takes the value apart: nothing is left to close
         close_fd(fd)
     }
@@ -186,7 +186,7 @@ impl File {
 
 ```
 async fn crawl(heap: Heap, url: &Str, depth: u32)
-        uses impl Net {
+        uses Net {
     let page = await fetch(url)
     for link in page.links() {
         let next = Box.new(heap, async || await crawl(heap, link, depth - 1))
@@ -209,7 +209,7 @@ fn measure(
     args: &[&Str],
     room: &mut [u8],
 ) -> Result[(bytes: usize, ended: Ended), IoError]
-        uses impl Processes {
+        uses Processes {
     let command = Command(program:, args:, folder: None, streams: Streams.Read)
     mut child = Child.start(&command)?
     mut bytes = 0_usize
@@ -781,13 +781,13 @@ fn make_adder(heap: Heap, n: i32) -> Box[fn(i32) -> i32] {
 }
 
 fn press(b: &Button)
-        uses impl Out {
+        uses Out {
     b.on_click()                 // the effect is visible from the field type
 }
 ```
 
 - A `fn` type or a `dyn Trait` ends with `+ Send`, `+ Sync` or both where its value crosses to another thread: `&fn(&mut T) + Sync`, `Box[dyn Shape + Send]`. See Threads and async.
-- In a list, the effects after `uses` go on past a comma only where `impl` or `dyn` follows. So `fn run(f: fn() uses dyn Out, n: i32)` has two parameters, in `Box[fn() uses dyn Out, dyn Net]` both names are effects, and `Pair[fn() uses dyn Out, i32]` has two types.
+- In a list, the effects after `uses` of a `fn` type go on past a comma only where `dyn` follows. So `fn run(f: fn() uses dyn Out, n: i32)` has two parameters, in `Box[fn() uses dyn Out, dyn Net]` both names are effects, and `Pair[fn() uses dyn Out, i32]` has two types.
 
 ## Errors
 
@@ -865,7 +865,7 @@ A type parameter carries information available at compile time: `T.name`, `T.fie
 
 ```
 fn debug[T](x: &T)
-        uses impl Out {
+        uses Out {
     print(T.name)
     comptime for f in T.fields {
         print(f.name)
@@ -874,7 +874,7 @@ fn debug[T](x: &T)
 }
 
 fn show[T](x: &T)
-        uses impl Out {
+        uses Out {
     comptime if T.is_number { print_number(x) } else { debug(x) }
 }
 ```
@@ -1006,7 +1006,7 @@ A test is a function marked `@test`, in any module, beside the code it tests. It
 fn adds_numbers() { assert(add(2, 2) == 4) }
 
 fn timed[R](name: &Str, f: fn() -> R) -> R
-        uses impl Clock, impl Out {
+        uses Clock, Out {
     let start = Clock.now()
     let result = f()
     print("${name}: ${Clock.now() - start}")
@@ -1014,7 +1014,7 @@ fn timed[R](name: &Str, f: fn() -> R) -> R
 }
 
 fn update(w: &mut World)
-        uses impl Clock, impl Out {
+        uses Clock, Out {
     timed("update", || {
         move_units(w)
         resolve_hits(w)

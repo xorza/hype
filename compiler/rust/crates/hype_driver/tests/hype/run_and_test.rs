@@ -46,16 +46,16 @@ use std.out.print
 fn fails() -> Result[(), i64] { fail 7 }
 
 @test
-fn finds_the_file_of_its_package() -> Result[(), IoError] uses impl Fs {
+fn finds_the_file_of_its_package() -> Result[(), IoError] uses Fs {
     let mark = File.open("mark", OpenMode.Read)?
     mark.close()
 }
 
 @test
-fn prints() uses impl Out { print("a line\nand the start of one") }
+fn prints() uses Out { print("a line\nand the start of one") }
 
 @test
-fn prints_and_fails() -> Result[(), &Str] uses impl Out {
+fn prints_and_fails() -> Result[(), &Str] uses Out {
     print("a line\nand the start of one")
     fail "no more"
 }
@@ -250,7 +250,7 @@ use std.out.{Out, print}
 use std.panic.panic
 use std.ptr.from_address
 
-fn main(heap: Heap) -> u8 uses impl Env, impl In, impl Out {
+fn main(heap: Heap) -> u8 uses Env, In, Out {
     let args = Env.args() catch _ { panic("not UTF-8") }
     for arg in &args[1..args.len()] {
         if *arg == "crash" {

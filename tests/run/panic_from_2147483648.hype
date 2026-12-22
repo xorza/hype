@@ -9,7 +9,7 @@ fn whole(x: f64) -> i32 {
 }
 
 fn main()
-        uses impl Out {
+        uses Out {
     print(1_i64)
     whole(-2147483648.9).drop()
     whole(2147483648.0).drop()

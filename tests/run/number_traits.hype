@@ -10,7 +10,7 @@ use std.ops.{Add, AddAssign, Neg, Rem}
 use std.out.{Out, print}
 
 fn show(x: i64)
-        uses impl Out {
+        uses Out {
     print(x)
 }
 
@@ -60,7 +60,7 @@ fn bump(total: &mut dyn AddAssign[i64]) {
 }
 
 fn main()
-        uses impl Out {
+        uses Out {
     show(largest(3_i64, 8))
     show(i64.from(largest(200_u8, 7)))
     show(i64.from(largest(-3_i7, -5)))

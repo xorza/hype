@@ -28,9 +28,9 @@ File
           Name Config
           Name Error
       uses:
-        UsedEffect passing=Impl
+        UsedEffect form=Plain
           effect: Name Fs
-        UsedEffect passing=Dyn
+        UsedEffect form=Dyn
           effect: Name Net
       body: Block
         statements:
@@ -74,9 +74,9 @@ File
           ty: Name usize
       ret: Name isize
       uses:
-        UsedEffect passing=Bare
+        UsedEffect form=Plain
           effect: Name Out
-        UsedEffect passing=Bare
+        UsedEffect form=Plain
           effect: Field name=Err
             base: Field name=io
               base: Name std
@@ -116,7 +116,7 @@ File
             operand: Name Str
       ret: Name Bytes
       uses:
-        UsedEffect passing=Impl
+        UsedEffect form=Plain
           effect: Name Net
     Fn visibility=Private asyncness=Plain safety=Safe linkage=Own name=read
       params:
@@ -125,13 +125,13 @@ File
             operand: Name Str
       ret: Name Bytes
       uses:
-        UsedEffect passing=Impl
+        UsedEffect form=Plain
           effect: Name Fs
-        UsedEffect passing=Dyn
+        UsedEffect form=Dyn
           effect: Name Out
     Fn visibility=Private asyncness=Plain safety=Safe linkage=Own name=log
       uses:
-        UsedEffect passing=Dyn
+        UsedEffect form=Dyn
           effect: Name Out
       body: Block
     Fn visibility=Public asyncness=Async safety=Unsafe linkage=Extern name=wait
@@ -147,7 +147,7 @@ File
           ty: Unary op=Ref
             operand: Name Str
       uses:
-        UsedEffect passing=Impl
+        UsedEffect form=Plain
           effect: Name Net
       body: Block
         statements:

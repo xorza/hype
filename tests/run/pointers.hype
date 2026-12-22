@@ -9,7 +9,7 @@ use std.mem.{align_of, size_of}
 use std.out.{Out, print}
 
 fn say(x: i64)
-        uses impl Out {
+        uses Out {
     print(x)
 }
 
@@ -31,7 +31,7 @@ fn measure[T]() -> i64 {
 }
 
 fn main()
-        uses impl Out {
+        uses Out {
     mut values = [10_i64, 20, 30, 40]
     let first: *mut i64 = &mut values[0]
     unsafe {

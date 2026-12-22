@@ -77,7 +77,7 @@ fn mixed(n: i32) -> Mixed {
 }
 
 fn main()
-        uses impl Out {
+        uses Out {
     let pair = Pair(x: 3, y: 4)
     let bumped = bump(Pair(x: pair.x, y: pair.y))
     print(pair.x * 10 + pair.y)

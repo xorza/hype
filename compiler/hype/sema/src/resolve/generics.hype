@@ -188,14 +188,14 @@ fn generic_list(resolver: &mut Resolver, list: NodeList, start: usize, defaults:
     }
 }
 
-/// Pushes a generic parameter for each `impl E` of a function's `uses`: the type of the
+/// Pushes a generic parameter for each plain `E` of a function's `uses`: the type of the
 /// implementation the function is compiled for, which may be the pair of a `dyn`. They
 /// get the order of the effects with the bounds.
 fn effect_params(resolver: &mut Resolver, used_effects: NodeList) {
     for nth in 0..used_effects.len() {
         let node = resolver.nth(used_effects, nth)
         let effect_def = match resolver.node(node) {
-            .UsedEffect(passing: .Impl, effect_path: effect_def) => effect_def,
+            .UsedEffect(form: .Plain, effect_path: effect_def) => effect_def,
             _ => { continue },
         }
         // As a type prints, and no name a program writes.

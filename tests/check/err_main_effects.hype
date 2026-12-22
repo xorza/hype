@@ -10,4 +10,4 @@ impl Out for Stdout {
     fn put(self: &mut Self, x: i64) {}
 }
 
-fn main() uses impl Clock, dyn Out {}
+fn main() uses Clock, dyn Out {}

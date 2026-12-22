@@ -102,21 +102,21 @@ fn with_comment() {
     // nothing yet
 
 }
-pub async unsafe fn all[comptime N: usize, @unsized T: Eq + Show = Str](mut a: i32, b: &mut [T],) -> Array[T, N] uses impl Fs, dyn Net { a }
+pub async unsafe fn all[comptime N: usize, @unsized T: Eq + Show = Str](mut a: i32, b: &mut [T],) -> Array[T, N] uses Fs, dyn Net { a }
 unsafe extern fn printf(format:*u8,...)->i32
 unsafe extern fn a_long_name_of_a_function(first: *u8, second: *u8, third: *mut u8, fourth: usize, ...) -> i32
 fn just_fits(first_parameter: i32, second_parameter: i32, ird_parameter: i32) -> Result[i32, E1] {}
 fn just_miss_(first_parameter: i32, second_parameter: i32, ird_parameter: i32) -> Result[i32, E1] {}
-fn few( ) uses  impl Fs , impl Out { log() } // done
+fn few( ) uses  Fs , Out { log() } // done
 fn after() -> u8 // the status
   // what it touches
   uses dyn Out {}
 trait Reads {
-  fn read(self: &Self) -> u8 uses impl Fs
-  fn close(self: Self) uses impl Fs {}
+  fn read(self: &Self) -> u8 uses Fs
+  fn close(self: Self) uses Fs {}
 }
-fn effects() -> Result[(), IoError] uses impl std.fs.Fs, impl std.clock.Clock, impl std.random.Random, impl std.output.OutXXX {}
-fn effects_() -> Result[(), IoError] uses impl std.fs.Fs, impl std.clock.Clock, impl std.random.Random, impl std.output.OutXX {}
+fn effects() -> Result[(), IoError] uses std.fs.Fs, std.clock.Clock, std.random.Random, std.output.OutXXXXXXXXXXXXXXXXXXXXXXX {}
+fn effects_() -> Result[(), IoError] uses std.fs.Fs, std.clock.Clock, std.random.Random, std.output.OutXXXXXXXXXXXXXXXXXXXXXX {}
 fn types(f: &fn(&T, i32) -> bool uses dyn Out + Send + Sync, g: async fn(), h: &dyn Show + Send, i: *mut *u8, j: (i32, u8)) {}
 comptime TABLE:[ u8 ]=[ 1,2 , ]
 @deprecated("use `b`") pub comptime A = 1_i32

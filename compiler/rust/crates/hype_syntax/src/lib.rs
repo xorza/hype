@@ -24,7 +24,7 @@ pub use crate::ast::Ast;
 pub use crate::error::{Expected, SyntaxError, SyntaxErrorKind};
 pub use crate::name::is_name;
 pub use crate::node::{
-    Asyncness, BinaryOp, Capture, Linkage, Mutability, Node, NodeId, NodeList, Passing, Safety,
+    Asyncness, BinaryOp, Capture, EffectForm, Linkage, Mutability, Node, NodeId, NodeList, Safety,
     UnaryOp, Visibility,
 };
 pub use crate::number_literal::NumberLiteral;

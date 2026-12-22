@@ -639,12 +639,12 @@ const ENV_PROGRAM: &str = r#"
 use std.env.Env
 use std.out.Out
 
-fn print(text: &Str) uses impl Out {
+fn print(text: &Str) uses Out {
     Out.write(text) catch _ { }
     Out.write("\n") catch _ { }
 }
 
-fn print_args() uses impl Env, impl Out {
+fn print_args() uses Env, Out {
     match Env.args() {
         Ok(args) => {
             for nth in 1..args.len() {
@@ -655,7 +655,7 @@ fn print_args() uses impl Env, impl Out {
     }
 }
 
-fn main() uses impl Env, impl Out {
+fn main() uses Env, Out {
     print_args()
     print_args()
     print(match Env.var("HYPE_A") {
@@ -671,7 +671,7 @@ const ARGS_PROGRAM: &str = "
 use std.env.ArgsError
 use std.env.Env
 
-fn main() -> Result[u8, ArgsError] uses impl Env {
+fn main() -> Result[u8, ArgsError] uses Env {
     let args = Env.args()?
     if args.len() == 1 { 0 } else { 3 }
 }
@@ -752,7 +752,7 @@ use std.env.Env
 use std.out.Out
 use std.out.print
 
-fn show(name: &Str) uses impl Env, impl Out {
+fn show(name: &Str) uses Env, Out {
     match Env.var(name) {
         Ok(Some(value)) => print(value),
         Ok(None) => print("none"),
@@ -760,7 +760,7 @@ fn show(name: &Str) uses impl Env, impl Out {
     }
 }
 
-fn main() uses impl Env, impl Out {
+fn main() uses Env, Out {
     show("HYPE_É")
     show("Hype_é")
     show("HYPE_")
@@ -858,7 +858,7 @@ dependencies = (std: (path: "../library/std"))
 use std.io_error.IoError
 use std.process.{Child, Command, Processes, Streams}
 
-fn main() -> Result[(), IoError] uses impl Processes {
+fn main() -> Result[(), IoError] uses Processes {
     let child = Child.start(&Command(program: "a", args: &[], folder: None, streams: Streams.Read))?
 }
 "#;
@@ -884,7 +884,7 @@ use std.input.{In, read_text}
 use std.io_error.IoError
 use std.out.{Out, print}
 
-fn main(heap: Heap) -> Result[(), IoError] uses impl In, impl Out {
+fn main(heap: Heap) -> Result[(), IoError] uses In, Out {
     mut first = [0_u8, 0, 0, 0]
     let count = In.read(&mut first)?
     print("${count}: ${first[0]}")
@@ -938,7 +938,7 @@ dependencies = (std: (path: \"../library/std\"))
 use std.io_error.IoError
 use std.out.{Out, print}
 
-fn main() uses impl Out {
+fn main() uses Out {
     if Out.write(\"1\") == Err(IoError.BrokenPipe) {
         Out.write_error(\"nobody reads\\n\").drop()
     }

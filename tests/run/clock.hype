@@ -9,12 +9,12 @@ use std.out.{Out, print}
 use std.sync.Atomic
 
 fn say(x: i64)
-        uses impl Out {
+        uses Out {
     print(x)
 }
 
 fn elapsed(start: Instant) -> Duration
-        uses impl Clock {
+        uses Clock {
     Clock.now() - start
 }
 
@@ -27,7 +27,7 @@ impl Clock for FakeClock {
 }
 
 fn main()
-        uses impl Clock, impl Out {
+        uses Clock, Out {
     let start = Clock.now()
     let passed = elapsed(start)
     say(if passed >= Duration(ns: 0) { 1 } else { 0 })

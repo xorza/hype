@@ -419,7 +419,7 @@ pub enum SemaError {
     /// A `main` or a test whose error, of the type `ty`, is must-close. `at` is its name.
     EntryErrorKept(entry: Entry, ty: Id[TyKind], at: Location),
     /// An effect of a `uses` list passed in no way its place takes, as `why` says.
-    EffectPassing(why: PassingWhy, at: Location),
+    EffectForm(why: EffectFormWhy, at: Location),
     /// An effect a `uses` list names twice. `at` is the second.
     EffectTwice(at: Location),
     /// A function of an effect that every implementation cannot be called with, or one of an
@@ -674,16 +674,14 @@ pub enum DynWhy {
     NoSelf,
     /// It names `Self` past its `self`, which a `dyn` hides.
     SelfType,
-    /// It uses an effect as an `impl`, compiled for each implementation.
+    /// It uses an effect as no `dyn`, compiled for each implementation.
     Effect,
 }
 
-/// Why an effect is not passed as its `uses` says.
+/// Why an effect is not written as a `uses` list of its kind has it.
 @derive(Copy, Eq)
-pub enum PassingWhy {
-    /// A function's has no word.
-    Unsaid,
-    /// An external function's has one, and it is passed none.
+pub enum EffectFormWhy {
+    /// An external function's is a `dyn`, and it is passed none.
     Extern,
     /// A `fn` type's is no `dyn`.
     FnTy,
@@ -1521,7 +1519,7 @@ impl SemaError {
                     .Generic => "has parameters of its own",
                     .NoSelf => "takes no `self`",
                     .SelfType => "names `Self` past its `self`",
-                    .Effect => "uses an effect as an `impl`, compiled for each",
+                    .Effect => "uses an effect with no `dyn`, compiled for each",
                 }
                 let message = String.from(
                     program.heap,
@@ -2403,17 +2401,14 @@ impl SemaError {
                 message: String.from(program.heap, "`defer` takes a call"),
                 location: at,
             ),
-            .EffectPassing(why:, at:) => {
+            .EffectForm(why:, at:) => {
                 (
                     message: String.from(program.heap, match why {
-                        .Unsaid => {
-                            "an effect is used as an `impl`, the function compiled for each implementation, or as a `dyn`, through a table: write one of the two"
-                        },
                         .Extern => {
                             "an external function is passed no implementation, and names its effect alone, as `uses Out`"
                         },
                         .FnTy => {
-                            "the effect of a `fn` type is a `dyn`, as its code is reached through a table"
+                            "the effect of a `fn` type is a `dyn`, `uses dyn Out`, as its code is reached through a table"
                         },
                     }),
                     location: at,

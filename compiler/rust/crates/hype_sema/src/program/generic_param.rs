@@ -22,7 +22,7 @@ pub(crate) struct GenericParam {
 pub(crate) enum ParamOrigin {
     /// A list of generic parameters, or a trait, whose `Self` it is.
     Written,
-    /// `uses impl E` of its function: the type of the implementation, which no argument is
+    /// `uses E` of its function: the type of the implementation, which no argument is
     /// written for. Those of a function stand after the ones written, in the order of the
     /// effects.
     Effect,

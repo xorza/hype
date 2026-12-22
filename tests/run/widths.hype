@@ -6,7 +6,7 @@ use std.out.{Out, print}
 
 // Prints `id` where a check holds and `-id` where not.
 fn expect(ok: bool, id: i64)
-        uses impl Out {
+        uses Out {
     if ok { print(id) } else { print(-id) }
 }
 
@@ -117,7 +117,7 @@ fn rem_u64(a: u64, b: u64) -> u64 {
 }
 
 fn sums()
-        uses impl Out {
+        uses Out {
     // Each result is the last or the first value its type has.
     expect(add_u1(0, 1) == 1, 1)
     expect(add_i1(-1, 0) == -1, 2)
@@ -137,7 +137,7 @@ fn sums()
 }
 
 fn products()
-        uses impl Out {
+        uses Out {
     expect(mul_u7(127, 1) == 127, 20)
     expect(mul_i8(-64, 2) == -128, 21)
     expect(mul_i8(-127, -1) == 127, 22)
@@ -157,7 +157,7 @@ fn products()
 }
 
 fn quotients()
-        uses impl Out {
+        uses Out {
     // Towards zero, and the remainder with the sign of the left side.
     expect(div_i8(-7, 2) == -3, 40)
     expect(rem_i8(-7, 2) == -1, 41)
@@ -218,7 +218,7 @@ fn bits_u8(a: u8, b: u8) -> u8 {
 }
 
 fn shifts()
-        uses impl Out {
+        uses Out {
     // The bits shifted out of a type are dropped, and a signed one keeps its sign.
     expect(shl_u7(127, 6) == 64, 60)
     expect(shr_u7(127, 6) == 1, 61)
@@ -264,7 +264,7 @@ fn at_least_i64(a: i64, b: i64) -> bool {
 }
 
 fn orders()
-        uses impl Out {
+        uses Out {
     // A number past the middle of an unsigned type is large, and of a signed one negative.
     expect(below_u8(100, 200), 80)
     expect(!below_u8(200, 100), 81)
@@ -281,7 +281,7 @@ fn orders()
 }
 
 fn main()
-        uses impl Out {
+        uses Out {
     sums()
     products()
     quotients()

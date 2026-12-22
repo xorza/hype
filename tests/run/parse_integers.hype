@@ -12,7 +12,7 @@ use std.out.{Out, print}
 use std.panic.assert_eq
 
 fn main()
-        uses impl Out {
+        uses Out {
     assert_eq(i8.parse("-128"), Ok(-128_i8))
     assert_eq(i8.parse("127"), Ok(127_i8))
     assert_eq(i8.parse("-129"), Err(ParseError.OutOfRange))
@@ -98,7 +98,7 @@ impl From[ParseError] for Wrong {
 }
 
 fn fail_text(e: Wrong) -> u16
-        uses impl Out {
+        uses Out {
     print(&e)
     0
 }

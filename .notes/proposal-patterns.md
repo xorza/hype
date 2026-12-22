@@ -50,10 +50,6 @@ fn get(map: &Map, key: &Str) -> &Value from map
 - **A variant is declared in parentheses, `Circle(r: f32)`**, as it is built and matched, and as Swift declares a case. A struct
   keeps its braces, as an item with members. Refused: `struct Vec2(x: f32, y: f32)`, where a long struct with `pub`, text and
   attributes a field reads worse; braces for both, two shapes for each variant.
-- **`uses Fs, Out`, with `dyn` written where the implementation is reached through a table**, as `T: Trait` is the plain form of a
-  bound. A function type's effect stays `dyn` and says so, which is what tells its list from the parameters after it.
-  Refused: `impl` at each effect, the one form the library and the compiler use. Cost: that a function is compiled for
-  each implementation is not said.
 - **One `assert`, which prints both sides of a comparison written in it**, and says so where a side has no `Show`, as Blood's
   and as Swift Testing's [`#expect`](https://developer.apple.com/documentation/testing/expectations). It takes the place of
   `assert_eq` and its five kin. Refused: seven functions, where the shortest says least; `assert(a == b)` as an error, with
@@ -85,7 +81,7 @@ fn get(map: &Map, key: &Str) -> &Value from map
 
 ## What it takes back in `DESIGN.md`
 
-An `assert` that looks into its comparison; a bare `uses Net` as an error; no text in a
+An `assert` that looks into its comparison; no text in a
 substitution; "there is no lifetime syntax", which `from` narrows to no lifetime names.
 
 ## Plan
@@ -94,7 +90,7 @@ The compiler in Hype is to use these forms, so the one in Rust learns them too, 
 compilers take the new form beside the old, a rewrite over the tree changes the library, the compiler, the examples and the
 cases of `tests/`, and the old form goes, with its error naming the new one. The grammars in `editors/` follow in the same step.
 
-- [ ] **5. `uses Out`**, and **6. one `assert`**.
+- [ ] **6. One `assert`**.
 - [ ] **7. Ranges**, and **8. a text in a substitution**.
 - [ ] **9. `from`**, in signatures and the borrow check.
 - [ ] **10. The list of `unsafe` packages**, before a package can be fetched.

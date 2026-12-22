@@ -15,7 +15,7 @@ use program.member_key.MemberKey
 use program.names.def_path
 use program.reported.Reported
 use program.ty.{Arg, TyKind}
-use program.used_effect.{UsedEffect, effect_pair}
+use program.used_effect.{Passing, UsedEffect, effect_pair}
 use resolve.effect_uses.effect_named
 use resolve.signatures.signature
 use resolve.types.reference
@@ -156,7 +156,7 @@ pub fn pass_effects(
     for nth in 0..checker.names.program.effects.get(effects).len() {
         let used = checker.names.program.effects.get(effects)[nth]
         let result = match used.passing {
-            .Bare => {
+            .Nothing => {
                 // What is not passed is not captured either.
                 let found = in_force(checker, used.def, callee, node)
                 if found.is_ok() {
@@ -167,8 +167,8 @@ pub fn pass_effects(
                     Err(reported) => Err(reported),
                 }
             },
-            .Dyn => pass_pair(checker, used.def, callee, node),
-            .Impl => match effect_value(checker, used.def, callee, node) {
+            .Table => pass_pair(checker, used.def, callee, node),
+            .Direct => match effect_value(checker, used.def, callee, node) {
                 Ok(passed) => Ok({
                     let signature = checker.names.program.signature(def)
                     let declared = checker.names.program.ty_lists.get(signature.params)[param]

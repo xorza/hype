@@ -11,7 +11,7 @@ struct Player { hp: i32, pos: Vec2, name: &Str }
 
 // `DESIGN.md`'s two.
 fn debug[T](x: &T)
-        uses impl Out {
+        uses Out {
     print(T.name)
     comptime for f in T.fields {
         print(f.name)
@@ -19,7 +19,7 @@ fn debug[T](x: &T)
     }
 }
 fn show[T](x: &T)
-        uses impl Out {
+        uses Out {
     comptime if T.is_number { print("a number") } else { debug(x) }
 }
 
@@ -41,7 +41,7 @@ fn largest[T: Show](x: &T) -> i64 {
 
 // The bound's `show`, and not the type's own.
 fn text[T: Show](x: &T)
-        uses impl Out {
+        uses Out {
     print("${T.name} ${x}")
 }
 
@@ -73,7 +73,7 @@ impl Sums {
     }
 }
 fn label_of[T: Label](x: &T)
-        uses impl Out {
+        uses Out {
     comptime if T.is_copy { print("copied") } else { print(x.label()) }
 }
 
@@ -87,14 +87,14 @@ impl Made for u16 {
     }
 }
 fn made[T: Made](x: u8)
-        uses impl Out {
+        uses Out {
     comptime if T.is_number {
         print(T.from(x))
         print(T.wrapping_from(65_537_i32))
     }
 }
 fn narrowed[T](x: i32)
-        uses impl Out {
+        uses Out {
     comptime if T.is_number {
         print(T.checked_from(x))
     }
@@ -102,7 +102,7 @@ fn narrowed[T](x: i32)
 // Each `else if` is of the `comptime`, so the sum is compiled for a number alone. A condition
 // after an `else` that asks something of `T` is enough for its body to be checked for each.
 fn next[T](x: &T)
-        uses impl Out {
+        uses Out {
     comptime if IS_I32 == false {
         print(missing)
     } else if T.is_number {
@@ -116,7 +116,7 @@ fn next[T](x: &T)
 
 enum Shape { Dot, Circle(r: f32), Rect(w: f32, h: f32) }
 fn variants[E]()
-        uses impl Out {
+        uses Out {
     comptime for v in E.variants {
         print("${v.name} ${v.has_one_field}")
     }
@@ -129,7 +129,7 @@ fn is_named[T](name: &Str) -> bool {
 comptime IS_I32 = is_named[i32]("i32")
 
 fn main()
-        uses impl Out {
+        uses Out {
     let p = Player(hp: 3, pos: Vec2(x: 1.0, y: 2.0), name: "ann")
     show(&p)
     show(&5_i64)
@@ -188,7 +188,7 @@ impl Told for Tower { }
 struct Pair[A, B] { a: A, b: B }
 impl[A, B] Pair[A, B] {
     fn sizes(self: &Self)
-            uses impl Out {
+            uses Out {
         comptime for f in Self.fields {
             print("${f.name}: ${f.type.name}")
         }
@@ -222,7 +222,7 @@ fn level_of[T](b: &T) -> u8 {
 }
 
 pub fn all()
-        uses impl Out {
+        uses Out {
     let a = Tower(level: 1, pos: Vec2(x: 1.0, y: 2.0))
     let b = Tower(level: 1, pos: Vec2(x: 1.0, y: 3.0))
     print(a.same(&a))

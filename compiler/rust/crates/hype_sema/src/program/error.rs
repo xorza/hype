@@ -863,8 +863,8 @@ pub(crate) enum SemaError {
         at: Location,
     },
     /// An effect of a `uses` list passed in no way its place takes, as `why` says.
-    EffectPassing {
-        why: PassingWhy,
+    EffectForm {
+        why: EffectFormWhy,
         at: Location,
     },
     /// An effect a `uses` list names twice. `at` is the second.
@@ -1282,16 +1282,14 @@ pub(crate) enum DynWhy {
     NoSelf,
     /// It names `Self` past its `self`, which a `dyn` hides.
     SelfType,
-    /// It uses an effect as an `impl`, compiled for each implementation.
+    /// It uses an effect as no `dyn`, compiled for each implementation.
     Effect,
 }
 
-/// Why an effect is not passed as its `uses` says.
+/// Why an effect is not written as a `uses` list of its kind has it.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
-pub(crate) enum PassingWhy {
-    /// A function's has no word.
-    Unsaid,
-    /// An external function's has one, and it is passed none.
+pub(crate) enum EffectFormWhy {
+    /// An external function's is a `dyn`, and it is passed none.
     Extern,
     /// A `fn` type's is no `dyn`.
     FnTy,
@@ -2165,7 +2163,7 @@ impl SemaError {
                     DynWhy::Generic => "has parameters of its own",
                     DynWhy::NoSelf => "takes no `self`",
                     DynWhy::SelfType => "names `Self` past its `self`",
-                    DynWhy::Effect => "uses an effect as an `impl`, compiled for each",
+                    DynWhy::Effect => "uses an effect with no `dyn`, compiled for each",
                 };
                 let message = format!(
                     "`dyn {}` calls its trait's functions through a table, and `{}` {does}",
@@ -2964,19 +2962,15 @@ impl SemaError {
                 at,
             ),
             Self::DeferForm { at } => (String::from("`defer` takes a call"), at),
-            Self::EffectPassing { why, at } => (
+            Self::EffectForm { why, at } => (
                 String::from(match why {
-                    PassingWhy::Unsaid => {
-                        "an effect is used as an `impl`, the function compiled for each \
-                         implementation, or as a `dyn`, through a table: write one of the two"
-                    }
-                    PassingWhy::Extern => {
+                    EffectFormWhy::Extern => {
                         "an external function is passed no implementation, and names its effect \
                          alone, as `uses Out`"
                     }
-                    PassingWhy::FnTy => {
-                        "the effect of a `fn` type is a `dyn`, as its code is reached through a \
-                         table"
+                    EffectFormWhy::FnTy => {
+                        "the effect of a `fn` type is a `dyn`, `uses dyn Out`, as its code is \
+                         reached through a table"
                     }
                 }),
                 at,

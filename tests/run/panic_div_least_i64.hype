@@ -12,7 +12,7 @@ fn div(a: i64, b: i64) -> i64 {
 }
 
 fn main()
-        uses impl Out {
+        uses Out {
     print(1_i64)
     div(sub(-9223372036854775807, 1), 1).drop()
     div(-9223372036854775807, -1).drop()

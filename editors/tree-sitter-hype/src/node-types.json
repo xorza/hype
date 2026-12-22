@@ -10676,16 +10676,12 @@
           }
         ]
       },
-      "passing": {
+      "form": {
         "multiple": false,
         "required": false,
         "types": [
           {
             "type": "dyn",
-            "named": false
-          },
-          {
-            "type": "impl",
             "named": false
           }
         ]

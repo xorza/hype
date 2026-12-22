@@ -9,7 +9,7 @@ fn sub(a: i64, b: i64) -> i64 {
 }
 
 fn main()
-        uses impl Out {
+        uses Out {
     print(1_i64)
     sub(-9223372036854775807, 1).drop()
     sub(-9223372036854775807, 2).drop()

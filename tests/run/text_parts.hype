@@ -15,12 +15,12 @@ fn middle(text: &Str) -> &Str {
 comptime NAME_LEN = middle("[name]").len()
 
 fn shown(text: &Str)
-        uses impl Out {
+        uses Out {
     print("[${text}] ${text.len()}")
 }
 
 fn main()
-        uses impl Out {
+        uses Out {
     // Characters of one byte, two, three and four: they start at 0, 1, 3 and 6, and end at 10.
     let text = "aé€😀"
     let edges = [0_usize, 1, 3, 6, 10]

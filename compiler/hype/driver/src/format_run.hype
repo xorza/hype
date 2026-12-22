@@ -30,7 +30,7 @@ struct Changed { path: String, text: String }
 /// error, and none is to be changed that is not. A file with an error stays as it is, and the
 /// others are formatted. Every file is read before one is written.
 pub fn format_packages(heap: Heap, folder: &Str, mode: FormatMode) -> Result[bool, LoadError]
-        uses impl Fs, impl Out {
+        uses Fs, Out {
     mut files = Table.new(heap)
     // Whether each is a manifest: a row a file.
     mut is_manifest: Vec[bool] = Vec.new(heap)
@@ -104,7 +104,7 @@ comptime INPUT: &Str = "<stdin>"
 /// module's by which of the two it is with no error, and one of comments alone is both and is
 /// written alike.
 pub fn format_input(heap: Heap) -> Result[bool, LoadError]
-        uses impl In, impl Out {
+        uses In, Out {
     let text = of_path(heap, INPUT, read_text(heap))?
     mut files = Table.new(heap)
     let file = files.push(source(heap, String.from(heap, INPUT), text.move())?)
@@ -137,7 +137,7 @@ fn first_error(ast: &Ast, text: &Str) -> usize {
 }
 
 fn overwrite(path: &Str, text: &Str) -> Result[(), IoError]
-        uses impl Fs {
+        uses Fs {
     let file = File.open(path, OpenMode.Write)?
     let result = file.write(text.as_bytes())
     file.close()

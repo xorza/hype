@@ -76,6 +76,8 @@ pub enum SyntaxErrorKind {
     VariantInBraces,
     /// A `let` where a condition starts.
     LetCondition,
+    /// `impl` before an effect of a `uses` list.
+    ImplOfEffect,
     /// `a < b < c`: comparisons do not chain.
     ChainedComparison,
     /// Brackets, blocks and operators nested past the parser's bound, or a chain of operators
@@ -161,6 +163,7 @@ impl SyntaxErrorKind {
             Self::LetCondition => {
                 "a condition tests a pattern by `is`, as `if find(id) is Some(p)`"
             }
+            Self::ImplOfEffect => "an effect stands alone, as `uses Out`, or after `dyn`",
             Self::ChainedComparison => "comparisons do not chain: put one of them in parentheses",
             Self::TooDeep => {
                 return alloc::format!(

@@ -13,7 +13,7 @@ impl File {
     }
     // Taken apart in its module, which closes it.
     fn close(self: Self)
-            uses impl Out {
+            uses Out {
         let File(fd:) = self
         print(fd)
     }
@@ -22,7 +22,7 @@ impl File {
 enum Maybe { Open(file: File), Shut }
 
 fn shut(maybe: Maybe)
-        uses impl Out {
+        uses Out {
     match maybe.move() {
         Maybe.Open(file) => file.close(),
         Maybe.Shut => print(0_i64),
@@ -30,7 +30,7 @@ fn shut(maybe: Maybe)
 }
 
 fn main()
-        uses impl Out {
+        uses Out {
     let first = File.open(1)
     defer first.close()
     let second = File.open(2)

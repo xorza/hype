@@ -2,7 +2,7 @@ src/main.hype:11:9: error: `Both` has a destructor, so it is not copied
 @derive(Copy)
         ^^^^
 src/main.hype:18:29: error: `destroy` is not of the shape its trait declares, with the impl's arguments put in
-impl Destroy for Timed { fn destroy(self: &mut Self) uses impl Clock { } }
+impl Destroy for Timed { fn destroy(self: &mut Self) uses Clock { } }
                             ^^^^^^^
 src/main.hype:5:24: note: declared here
 pub trait Destroy { fn destroy(self: &mut Self) }

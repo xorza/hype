@@ -14,7 +14,7 @@ use std.out.{Out, print}
 use std.string.String
 
 fn say(x: i64)
-        uses impl Out {
+        uses Out {
     print(x)
 }
 
@@ -47,7 +47,7 @@ fn passed(f: &fn(i64) -> i64) -> i64 {
 }
 
 fn print_player(p: &Player)
-        uses impl Out {
+        uses Out {
     say(p.hp)
 }
 
@@ -127,7 +127,7 @@ fn reflects[T](f: &fn() -> T) -> T {
 }
 
 fn captured(heap: Heap)
-        uses impl Out {
+        uses Out {
     // 9
     say(passed(|_| 9))
     let seven = 7_i64
@@ -187,7 +187,7 @@ fn sums[T](rows: &[T], weigh: &fn(&T) -> i64) -> i64 {
 }
 
 fn nested(heap: Heap, players: &[Player])
-        uses impl Out {
+        uses Out {
     let by = 100_i64
     // The outer one holds what only the inner one names: 103 105, twice.
     each(players, |_| each(players, |b| say(b.hp + by)))
@@ -224,7 +224,7 @@ fn nested(heap: Heap, players: &[Player])
 }
 
 fn main(heap: Heap)
-        uses impl Out {
+        uses Out {
     let players = [Player(hp: 3), Player(hp: 5)]
     let bonus = 10_i64
     // 13 15

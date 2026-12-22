@@ -13,7 +13,7 @@ use std.target.Os
 
 unsafe extern fn CompareStringOrdinal(a: *u16, a_len: i32, b: *u16, b_len: i32, ignore_case: i32) -> i32
 
-fn main() uses impl Out {
+fn main() uses Out {
     comptime if target().os == Os.Windows {
         let a = [0x61_u16, 0x62]
         let b = [0x41_u16, 0x42]

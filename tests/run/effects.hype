@@ -58,13 +58,13 @@ impl[T] Clock for Shifted[T] {
 }
 
 fn stamp(x: i64)
-        uses dyn Clock, impl Out {
+        uses dyn Clock, Out {
     Out.put(x + Clock.now())
 }
 
 // One of each kind calls the other.
 fn down(n: i64)
-        uses impl Out {
+        uses Out {
     Out.put(n)
     if n > 0 {
         up(n - 1)
@@ -81,7 +81,7 @@ fn up(n: i64)
 
 // A closure and what it is given to use one effect.
 fn around(f: &fn())
-        uses impl Out {
+        uses Out {
     Out.put(1)
     f()
     Out.put(2)
@@ -110,7 +110,7 @@ fn show(x: i64)
 }
 
 fn double(x: i64)
-        uses impl Out {
+        uses Out {
     Out.put(x * 2)
 }
 
@@ -135,12 +135,12 @@ impl Report for Point {
 }
 
 fn report(r: &dyn Report)
-        uses impl Out {
+        uses Out {
     r.report()
 }
 
 fn main()
-        uses impl Out {
+        uses Out {
     with Clock = Fake(t: 10) {
         stamp(1)
         stamp(1)

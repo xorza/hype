@@ -2,7 +2,7 @@ fn area(w: i32, h: i32) -> i32 { w * h }
 
 fn count(mut n: i32) -> i32
 
-pub fn load(path: &Str) -> Result[Config, Error] uses impl Fs, dyn Net {
+pub fn load(path: &Str) -> Result[Config, Error] uses Fs, dyn Net {
     parse(path)
 }
 
@@ -20,10 +20,10 @@ unsafe extern fn open(path: *u8, flags: i32, ...) -> i32
 
 unsafe extern fn printf(format: *u8, ...,) -> i32
 
-async fn fetch(url: &Str) -> Bytes uses impl Net
+async fn fetch(url: &Str) -> Bytes uses Net
 
 fn read(path: &Str) -> Bytes
-    uses impl Fs,
+    uses Fs,
         dyn Out
 
 fn log()
@@ -33,7 +33,7 @@ fn log()
 
 pub async unsafe extern fn wait(fd: i32) -> i32
 
-async fn crawl(heap: Heap, url: &Str) uses impl Net {
+async fn crawl(heap: Heap, url: &Str) uses Net {
     let page = await fetch(url)
     let n = await Net.read(s, &mut buf)?
     await total += size(url) else 0

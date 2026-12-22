@@ -1,7 +1,7 @@
 fn each(self: &Vec[T], f: &fn(&T))
 fn for_each(self: &Vec[T], f: &mut fn(&T))
 fn run(f: fn())
-fn timed[R](name: &Str, f: fn() -> R) -> R uses impl Clock, impl Out
+fn timed[R](name: &Str, f: fn() -> R) -> R uses Clock, Out
 
 fn both(f: fn() uses dyn Out, dyn Net, n: i32, g: fn() uses dyn Out)
 fn pair(p: Pair[fn() uses dyn Out, i32], b: Box[fn() uses dyn Out, dyn Net])

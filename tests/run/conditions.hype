@@ -49,7 +49,7 @@ fn early(n: i64) -> i64 {
 }
 
 fn main()
-        uses impl Out {
+        uses Out {
     print(size(&Shape.Circle(11)))
     print(size(&Shape.Circle(10)))
     print(size(&Shape.Rect(w: 5, h: 1)))

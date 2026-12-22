@@ -47,7 +47,7 @@ pub fn write(
     output: &Str,
     debug_info: DebugInfo,
 ) -> Result[(), String]
-        uses impl Fs, impl Threads {
+        uses Fs, Threads {
     match written(heap, program, entry, output, debug_info) {
         Ok(_) => Ok(()),
         Err(.Codegen(cause)) => fail described(heap, program, cause),
@@ -63,7 +63,7 @@ fn written(
     output: &Str,
     debug_info: DebugInfo,
 ) -> Result[(), BuildError]
-        uses impl Fs, impl Threads {
+        uses Fs, Threads {
     let name = path.name(output) else ""
     let pdb_name = String.from(heap, "${name.strip_suffix(EXE) else name}.pdb")
     let linked = match compile(heap, program, entry) {
@@ -96,7 +96,7 @@ fn written(
 /// Runs an executable to its end with `args` and this program's streams, and gives its status. Where it
 /// has none, that is the error, as it prints.
 pub fn run(heap: Heap, program: &Str, args: &[&Str]) -> Result[u8, String]
-        uses impl Processes {
+        uses Processes {
     let shared = Streams.Shared
     let command = Command(program:, args:, folder: None, streams: shared)
     let ended = match Child.start(&command) {
@@ -126,7 +126,7 @@ fn output_of(result: Result[(), IoError]) -> Result[(), BuildError] {
 }
 
 fn write_file(at: &Str, bytes: &[u8], mode: OpenMode) -> Result[(), IoError]
-        uses impl Fs {
+        uses Fs {
     let file = File.open(at, mode)?
     let result = file.write(bytes)
     file.close()

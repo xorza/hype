@@ -11,7 +11,7 @@ use std.string.String
 
 // A line is one call, so a text is built first.
 fn say(heap: Heap, text: Fmt)
-        uses impl Out {
+        uses Out {
     mut line = String.new(heap)
     text.show(&mut Writer.new(|piece| line.append(piece)))
     print(line.as_str())
@@ -26,12 +26,12 @@ impl Show for Vec2 {
 }
 
 fn generic[T: Show](heap: Heap, value: T)
-        uses impl Out {
+        uses Out {
     say(heap, "<${value}>")
 }
 
 fn sizes(heap: Heap)
-        uses impl Out {
+        uses Out {
     say(heap, "${0_u8} ${255_u8} ${-128_i8} ${18_446_744_073_709_551_615_u64}")
     say(heap, "${-9_223_372_036_854_775_808_i64} ${9_223_372_036_854_775_807_i64}")
     say(heap, "${-1_i1} ${3_u2} ${-7_isize} ${7_usize}")
@@ -41,7 +41,7 @@ fn sizes(heap: Heap)
 }
 
 fn floats(heap: Heap)
-        uses impl Out {
+        uses Out {
     say(heap, "${0.0_f64} ${-0.0_f64} ${1.0_f64} ${0.1_f64} ${0.1_f32} ${-2.5_f32}")
     say(heap, "${100.0_f64} ${123456.789_f64} ${1e15_f64} ${1e16_f64} ${1.5e300_f64}")
     say(heap, "${0.00001_f64} ${0.000001_f64} ${1.25e-7_f64} ${5e-324_f64}")
@@ -59,7 +59,7 @@ fn floats(heap: Heap)
 struct Player { name: String, at: Vec2, hp: i32 }
 
 fn main(heap: Heap)
-        uses impl Out {
+        uses Out {
     say(heap, "plain")
     say(heap, "")
     let text = "héllo"

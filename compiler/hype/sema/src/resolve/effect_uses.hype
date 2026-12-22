@@ -4,7 +4,7 @@
 use collections.id.{Id, Run}
 use program.adt.adt_fields
 use program.def.{Def, DefKind}
-use program.error.{OperationWhy, PassingWhy, SemaError}
+use program.error.{EffectFormWhy, OperationWhy, SemaError}
 use program.generic_param.GenericParam
 use program.impl_block.ImplBlock
 use program.reported.Reported
@@ -12,7 +12,9 @@ use program.signature.Signature
 use program.solve.{is_self, self_arg}
 use program.trait_ref.{Bound, TraitRef}
 use program.ty.{Arg, TyKind}
-use program.used_effect.{UsedEffect, effect_pair, is_effect, operation_of, written_generic_count}
+use program.used_effect.{
+    Passing, UsedEffect, effect_pair, is_effect, operation_of, written_generic_count,
+}
 use program.vtable.dyn_why
 use resolve.{Resolver, Wanted, effect_uses}
 use resolve.traits.{enter_function_scope, trait_written}
@@ -22,7 +24,7 @@ use std.iter.Iterator
 use std.marker.Copy
 use std.panic.panic
 use std.vec.Vec
-use syntax.node.{Mutability, NodeId, NodeList, Passing, Visibility}
+use syntax.node.{EffectForm, Mutability, NodeId, NodeList, Visibility}
 
 /// What a `uses` list is written on, which says how its effects may be passed.
 @derive(Copy, Eq)
@@ -49,21 +51,25 @@ pub fn used_effects(
     mut result = Ok(())
     for nth in 0..used_effects.len() {
         let node = resolver.nth(used_effects, nth)
-        let (passing:, effect_def:) = match resolver.node(node) {
-            .UsedEffect(passing:, effect_path: effect_def) => (passing:, effect_def:),
+        let (form:, effect_def:) = match resolver.node(node) {
+            .UsedEffect(form:, effect_path: effect_def) => (form:, effect_def:),
             _ => { panic("a list of effects holds effects") },
         }
-        let why = match of, passing {
-            .Fn, .Impl | .Dyn => None,
-            .Fn, .Bare => Some(PassingWhy.Unsaid),
-            .ExternFn, .Bare => None,
-            .ExternFn, .Impl | .Dyn => Some(PassingWhy.Extern),
-            .FnTy, .Dyn => None,
-            .FnTy, .Bare | .Impl => Some(PassingWhy.FnTy),
-        }
         let at = resolver.at(node)
-        if why is Some(why) {
-            result = Err(resolver.error(SemaError.EffectPassing(why:, at:)))
+        let passing = match of, form {
+            .Fn, .Plain => Passing.Direct,
+            .Fn | .FnTy, .Dyn => Passing.Table,
+            .ExternFn, .Plain => Passing.Nothing,
+            .ExternFn, .Dyn => {
+                let why = EffectFormWhy.Extern
+                result = Err(resolver.error(SemaError.EffectForm(why:, at:)))
+                Passing.Nothing
+            },
+            .FnTy, .Plain => {
+                let why = EffectFormWhy.FnTy
+                result = Err(resolver.error(SemaError.EffectForm(why:, at:)))
+                Passing.Table
+            },
         }
         match effect_named(resolver, effect_def, visibility) {
             Ok(def) => if found.iter().any(|used| used.def == def) {
@@ -109,7 +115,7 @@ pub fn read_uses(
     let hidden = Run.new(run.start() + first, run.end())
     mut ordered: Vec[(def: Id[Def], param: GenericParam)] = Vec.new(resolver.program.heap)
     for used in &effects {
-        if used.passing == Passing.Impl {
+        if used.passing == Passing.Direct {
             let nth = hidden.start() + ordered.len()
             ordered.push((def: used.def, param: resolver.program.generic_params[nth]))
         }
@@ -123,7 +129,7 @@ pub fn read_uses(
     resolver.program.used_effects.insert(def, Ok(read)).drop()
     mut nth_next = first
     for used in &effects {
-        if used.passing == Passing.Impl {
+        if used.passing == Passing.Direct {
             let nth = nth_next
             nth_next += 1
             let node = resolver.program.generic_params[run.start() + nth].node
@@ -173,13 +179,13 @@ pub fn effect_params_of(
     for slot in 0..resolver.program.effects.get(effects).len() {
         let UsedEffect(def:, passing:) = resolver.program.effects.get(effects)[slot]
         tys.push(match passing {
-            .Bare => continue,
-            .Impl => {
+            .Nothing => continue,
+            .Direct => {
                 let implementation = effect_param(resolver, nth)
                 nth += 1
                 reference(resolver, Mutability.Shared, implementation)
             },
-            .Dyn => effect_pair(resolver.program, def),
+            .Table => effect_pair(resolver.program, def),
         })
     }
 }

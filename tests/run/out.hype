@@ -11,7 +11,7 @@ use std.string.String
 use std.sync.Mutex
 
 fn greet(name: &Str)
-        uses impl Out {
+        uses Out {
     Out.write("hello, ") catch _ { }
     Out.write(name) catch _ { }
     Out.write("") catch _ { }
@@ -41,7 +41,7 @@ impl Out for Buffer {
 }
 
 fn main(heap: Heap)
-        uses impl Out {
+        uses Out {
     greet("world")
     warn()
     let text = Mutex.new(String.new(heap))

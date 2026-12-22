@@ -116,9 +116,9 @@ fn own(f: fn() + Send) { f() }
 
 fn keep(heap: Heap, f: Box[fn() -> i64 + Send + Sync]) { }
 
-fn tick() uses impl Clock { let at = Clock.now() }
+fn tick() uses Clock { let at = Clock.now() }
 
-fn closures(heap: Heap, pointer: *mut u8, other: &fn()) uses impl Clock, dyn Log {
+fn closures(heap: Heap, pointer: *mut u8, other: &fn()) uses Clock, dyn Log {
     mut total = 1_i64
     let arena = Arena.new(heap)
     lend(|| Log.put(total))

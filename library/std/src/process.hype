@@ -111,7 +111,7 @@ pub struct Child { files: ChildFiles }
 impl Child {
     /// Starts a program: an error where nothing of it ran.
     pub fn start(command: &Command) -> Result[Child, IoError]
-            uses impl Processes {
+            uses Processes {
         Ok(Child(files: Processes.start(command)?))
     }
 
@@ -123,13 +123,13 @@ impl Child {
         into: &mut [u8],
         until: Option[Instant],
     ) -> Result[ChildRead, IoError]
-            uses impl Processes {
+            uses Processes {
         Processes.read(&mut self.files, into, until)
     }
 
     /// Waits for its end, and drops what is left to read.
     pub fn wait(self: Self) -> Result[Ended, IoError]
-            uses impl Processes {
+            uses Processes {
         let Child(files:) = self.move()
         mut files = files.move()
         mut piece = new_buffer()
@@ -145,7 +145,7 @@ impl Child {
 
     /// Kills it at once, and waits for its end. What is left to read is lost.
     pub fn stop(self: Self) -> Result[Ended, IoError]
-            uses impl Processes {
+            uses Processes {
         let Child(files:) = self.move()
         Processes.stop(files.move())
     }

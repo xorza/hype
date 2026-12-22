@@ -16,7 +16,7 @@ pub effect In {
 
 /// The text that is left of the standard input. Bytes that are not UTF-8 are an error.
 pub fn read_text[A: Alloc](alloc: A) -> Result[String[A], IoError]
-        uses impl In {
+        uses In {
     all_text(alloc.move(), |into| In.read(into))
 }
 

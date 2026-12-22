@@ -21,7 +21,7 @@ unsafe fn bytes_at(start: *mut u8) -> &[u8] {
 }
 
 fn show(start: *mut u8)
-        uses impl Out {
+        uses Out {
     match Str.from_bytes(unsafe { bytes_at(start) }) {
         Some(text) => print("[${text}]"),
         None => print("not UTF-8"),
@@ -30,7 +30,7 @@ fn show(start: *mut u8)
 
 // The arguments of the command line `line`, a line each.
 fn split(line: &Str)
-        uses impl Out {
+        uses Out {
     mut units = [
         0_u16, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0,
         0, 0, 0,
@@ -48,7 +48,7 @@ fn split(line: &Str)
 }
 
 fn main()
-        uses impl Out {
+        uses Out {
     // The name: quotes hold spaces, and a backslash before one is itself.
     split("a b")
     split("\"c:\\my games\\\" x")

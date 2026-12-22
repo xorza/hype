@@ -4,12 +4,12 @@
 use alloc::string::ToString;
 
 use hype_collections::index;
-use hype_syntax::{Mutability, NodeId, NodeList, Passing, TokenId, Visibility};
+use hype_syntax::{Mutability, NodeId, NodeList, TokenId, Visibility};
 
 use crate::check::{Checker, Expect, Obligation};
 use crate::hir::{Binding, BindingId, Borrow, Expr, ExprId, Pat, Role};
 use crate::program::def::{DefId, DefKind};
-use crate::program::effect::EffectsId;
+use crate::program::effect::{EffectsId, Passing};
 use crate::program::error::{EffectCallee, EffectUser, FieldsOwner, SemaError};
 use crate::program::package::Symbol;
 use crate::program::reported::Reported;
@@ -135,7 +135,7 @@ impl Checker<'_> {
         for nth in 0..self.names.program.effects[effects].len() {
             let used = self.names.program.effects[effects][nth];
             let result = match used.passing {
-                Passing::Bare => {
+                Passing::Nothing => {
                     // What is not passed is not captured either.
                     let found = self.in_force(used.def, callee, node);
                     if found.is_ok() {
@@ -143,8 +143,8 @@ impl Checker<'_> {
                     }
                     found.map(|_| ())
                 }
-                Passing::Dyn => self.pass_pair(used.def, callee, node),
-                Passing::Impl => self.effect_value(used.def, callee, node).map(|passed| {
+                Passing::Table => self.pass_pair(used.def, callee, node),
+                Passing::Direct => self.effect_value(used.def, callee, node).map(|passed| {
                     let signature = self.names.program.signature(def);
                     let declared = self.names.program.ty_lists[signature.params][param];
                     let declared = self.declared(declared, instance);

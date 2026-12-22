@@ -7,7 +7,7 @@ use std.alloc.{Alloc, Heap}
 use std.out.{Out, print}
 
 fn main(heap: Heap)
-        uses impl Out {
+        uses Out {
     print(1_i64)
     let block = heap.alloc(1 << 62, 8)
     print(2_i64)

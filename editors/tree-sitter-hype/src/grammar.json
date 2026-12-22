@@ -1033,19 +1033,10 @@
           "members": [
             {
               "type": "FIELD",
-              "name": "passing",
+              "name": "form",
               "content": {
-                "type": "CHOICE",
-                "members": [
-                  {
-                    "type": "STRING",
-                    "value": "impl"
-                  },
-                  {
-                    "type": "STRING",
-                    "value": "dyn"
-                  }
-                ]
+                "type": "STRING",
+                "value": "dyn"
               }
             },
             {

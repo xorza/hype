@@ -43,7 +43,7 @@ pub struct Nearest { pub folder: &Str, pub inner: String }
 
 /// The nearest folder with a workspace's file: `folder`, a path with no link in it, or one above.
 pub fn nearest_workspace(heap: Heap, folder: &Str) -> Result[Option[Nearest], LoadError]
-        uses impl Fs {
+        uses Fs {
     mut above = folder
     mut inner = String.new(heap)
     loop {
@@ -65,7 +65,7 @@ pub fn nearest_workspace(heap: Heap, folder: &Str) -> Result[Option[Nearest], Lo
 
 /// Whether there is a file at `path`.
 pub fn exists(heap: Heap, path: &Str) -> Result[bool, LoadError]
-        uses impl Fs {
+        uses Fs {
     match Fs.is_folder(path) {
         Ok(_) => Ok(true),
         // What is no folder holds no file.
@@ -78,7 +78,7 @@ pub fn exists(heap: Heap, path: &Str) -> Result[bool, LoadError]
 /// none: a folder's files before its folders, each kind in the order of the names, so a run is
 /// the same on every system.
 pub fn modules(heap: Heap, package: &Str) -> Result[Vec[ModuleFile], LoadError]
-        uses impl Fs {
+        uses Fs {
     mut modules: Vec[ModuleFile] = Vec.new(heap)
     mut folders: Vec[Folder] = Vec.new(heap)
     folders.push(Folder(path: join(heap, package, FOLDER), names: Vec.new(heap)))
@@ -120,7 +120,7 @@ pub fn modules(heap: Heap, package: &Str) -> Result[Vec[ModuleFile], LoadError]
 
 /// Reads one file.
 pub fn read(heap: Heap, path: String) -> Result[SourceFile, LoadError]
-        uses impl Fs {
+        uses Fs {
     let text = of_path(heap, path.as_str(), read_text(heap, path.as_str()))?
     source(heap, path.move(), text.move())
 }
@@ -134,7 +134,7 @@ pub fn source(heap: Heap, path: String, text: String) -> Result[SourceFile, Load
 }
 
 fn read_text(heap: Heap, path: &Str) -> Result[String, IoError]
-        uses impl Fs {
+        uses Fs {
     let file = File.open(path, OpenMode.Read)?
     defer file.close()
     file.read_text(heap)

@@ -11,7 +11,7 @@ enum Shape { Circle(r: f32, name: String), Empty, Many(of: Vec2, n: i32) }
 
 // A pattern against a reference binds references, and reads through each on the way.
 fn describe(s: &Shape) -> f32
-        uses impl Out {
+        uses Out {
     match s {
         Shape.Circle(r:, name:) => {
             print("${name}")
@@ -58,7 +58,7 @@ fn apply(f: &mut fn()) {
     f()
 }
 fn main(heap: Heap)
-        uses impl Out {
+        uses Out {
     mut c = Shape.Circle(r: 1.0, name: String.from(heap, "one"))
     print(describe(&c))
     grow(&mut c, heap)

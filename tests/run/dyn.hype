@@ -8,7 +8,7 @@ dependencies = (std: (path: "../library/std"))
 use std.out.{Out, print}
 
 fn say(x: i64)
-        uses impl Out {
+        uses Out {
     print(x)
 }
 
@@ -65,7 +65,7 @@ impl Shape for Rect {
 }
 
 fn show(shape: &dyn Shape)
-        uses impl Out {
+        uses Out {
     say(shape.name())
     say(shape.area())
     let scaled = shape.scaled(Pair(a: 10, b: 100))
@@ -77,14 +77,14 @@ fn grown(shape: &mut dyn Shape, by: i64) {
 }
 
 fn through[T: Shape](value: &T)
-        uses impl Out {
+        uses Out {
     show(value)
 }
 
 // 4 9 330 of a square of 3, then 2 6 320 of a rectangle 2 by 3; 4 16 440 once the square
 // grows by 1; 2 12 340 once the rectangle's width grows by 2, through a generic function.
 fn main()
-        uses impl Out {
+        uses Out {
     mut square = Square(side: 3)
     mut rect = Rect(w: 2, h: 3)
     show(&square)

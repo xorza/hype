@@ -204,8 +204,8 @@ fn a_mark_is_the_longest_that_fits(heap: Heap) {
 fn lines_of_the_language(heap: Heap) {
     has_kinds(
         heap,
-        "fn load(path: &Str) -> Result[Config, Error] uses impl Fs     // may read files",
-        "KwFn Ident LParen Ident Colon Amp Ident RParen Arrow Ident LBracket Ident Comma Ident RBracket KwUses KwImpl Ident",
+        "fn load(path: &Str) -> Result[Config, Error] uses Fs     // may read files",
+        "KwFn Ident LParen Ident Colon Amp Ident RParen Arrow Ident LBracket Ident Comma Ident RBracket KwUses Ident",
     )
     has_kinds(
         heap,

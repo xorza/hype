@@ -180,7 +180,7 @@ fn a_mark_is_the_longest_that_fits() {
 #[test]
 fn lines_of_design_md() {
     assert_eq!(
-        tokens("fn load(path: &Str) -> Result[Config, Error] uses impl Fs     // may read files"),
+        tokens("fn load(path: &Str) -> Result[Config, Error] uses Fs     // may read files"),
         [
             (K::KwFn, "fn"),
             (K::Ident, "load"),
@@ -198,7 +198,6 @@ fn lines_of_design_md() {
             (K::Ident, "Error"),
             (K::RBracket, "]"),
             (K::KwUses, "uses"),
-            (K::KwImpl, "impl"),
             (K::Ident, "Fs"),
         ]
     );

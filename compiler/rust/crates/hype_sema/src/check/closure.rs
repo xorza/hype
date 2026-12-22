@@ -8,7 +8,7 @@ use core::ops::Range;
 use hype_collections::index;
 use hype_source::Location;
 use hype_syntax::{
-    Asyncness, Capture as Written, Mutability, Node, NodeId, NodeList, Passing, Safety, Visibility,
+    Asyncness, Capture as Written, Mutability, Node, NodeId, NodeList, Safety, Visibility,
 };
 
 use crate::check::{Checker, Expect, LoopFrame, Question, Reach, StatedArgs};
@@ -16,7 +16,7 @@ use crate::hir::{
     Binding, BindingId, Borrow, Capture, CaptureBy, ClosureBody, Env, Expr, ExprId, Role,
 };
 use crate::program::def::{Def, DefId, DefKind, Parent};
-use crate::program::effect::UsedEffect;
+use crate::program::effect::{Passing, UsedEffect};
 use crate::program::error::{CaptureWhy, ClosureExit, EffectCallee, Expected, SemaError};
 use crate::program::lazy::Lazy;
 use crate::program::reported::Reported;
@@ -677,7 +677,7 @@ impl Checker<'_> {
             let passed: Vec<UsedEffect> = passed
                 .map(|def| UsedEffect {
                     def,
-                    passing: Passing::Dyn,
+                    passing: Passing::Table,
                 })
                 .collect();
             let effects = program.effects.intern(&passed);

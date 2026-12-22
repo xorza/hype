@@ -8,7 +8,7 @@ use std.out.{Out, print}
 use std.path
 
 fn show(p: &Str)
-        uses impl Out {
+        uses Out {
     let parent = path.parent(p) else "none"
     let name = path.name(p) else "none"
     let stem = path.stem(p) else "none"
@@ -17,7 +17,7 @@ fn show(p: &Str)
 }
 
 fn main(heap: Heap)
-        uses impl Out {
+        uses Out {
     let paths = [
         "src/main.hype",
         "/usr/a.tar.gz",

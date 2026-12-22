@@ -10,7 +10,18 @@ use std.cmp.Eq
 use std.hash.Hash
 use std.iter.Iterator
 use std.marker.Copy
-use syntax.node.{Mutability, Passing}
+use syntax.node.Mutability
+
+/// How a function is passed the implementation of an effect it uses.
+@derive(Copy, Eq, Hash)
+pub enum Passing {
+    /// An external function is passed none.
+    Nothing,
+    /// By its type, the function compiled for each.
+    Direct,
+    /// Through a table: `uses dyn Fs`.
+    Table,
+}
 
 /// An effect a function uses, and how it is passed the implementation.
 @derive(Copy, Eq, Hash)
@@ -88,7 +99,7 @@ pub fn fn_written_count(program: &Program, params: Id[[Id[TyKind]]]) -> usize {
 pub fn written_count(program: &Program, signature: Signature) -> usize {
     mut hidden = 0_usize
     for used in program.effects.get(signature.effects) {
-        if used.passing != Passing.Bare {
+        if used.passing != Passing.Nothing {
             hidden += 1
         }
     }

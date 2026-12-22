@@ -43,7 +43,7 @@ use program.solve.normalize
 use program.specialize.reflects
 use program.subst.fill
 use program.ty.{Arg, AssocTy, DynTy, FnTy, ThreadMarks, TupleField, TyKind}
-use program.used_effect.written_count
+use program.used_effect.{Passing, written_count}
 use resolve.{Local, MarkedArg, Named, Resolver}
 use resolve.imports.imported_module
 use resolve.lang.is_lang_variant
@@ -59,7 +59,7 @@ use std.mem.replace
 use std.panic.{assert, assert_eq, panic}
 use std.string.String
 use std.vec.Vec
-use syntax.node.{Mutability, NodeId, NodeList, Passing, Safety}
+use syntax.node.{Mutability, NodeId, NodeList, Safety}
 use syntax.token.{TokenId, TokenKind}
 use value.Value
 
@@ -602,7 +602,7 @@ impl Checker {
                 )
                 mut nth_next = first
                 for used in &passed {
-                    if used.passing == Passing.Bare {
+                    if used.passing == Passing.Nothing {
                         continue
                     }
                     let nth = nth_next

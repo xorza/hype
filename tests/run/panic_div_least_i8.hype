@@ -12,7 +12,7 @@ fn div(a: i8, b: i8) -> i8 {
 }
 
 fn main()
-        uses impl Out {
+        uses Out {
     print(1_i64)
     div(-127, -1).drop()
     div(sub(-127, 1), -1).drop()

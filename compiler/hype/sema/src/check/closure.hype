@@ -17,7 +17,7 @@ use program.reported.Reported
 use program.signature.{Arity, Signature}
 use program.ty.{Arg, ClosureTy, FnTy, NO_THREADS, TupleField, TyKind}
 use program.used_effect.{
-    UsedEffect, effect_of_pair, fn_written_count, written_count, written_generic_count,
+    Passing, UsedEffect, effect_of_pair, fn_written_count, written_count, written_generic_count,
 }
 use resolve.signatures.signature
 use resolve.types
@@ -30,7 +30,7 @@ use std.mem.replace
 use std.panic.{assert, assert_eq, panic}
 use std.string.String
 use std.vec.Vec
-use syntax.node.{Asyncness, Capture, Mutability, NodeId, NodeList, Passing, Safety, Visibility}
+use syntax.node.{Asyncness, Capture, Mutability, NodeId, NodeList, Safety, Visibility}
 
 /// A closure whose body is being checked.
 pub struct ClosureFrame {
@@ -646,7 +646,7 @@ pub fn settle_closures(checker: &mut Checker) {
         mut passed: Vec[UsedEffect] = Vec.new(checker.heap)
         for nth in 1..tys.len() {
             if effect_of_pair(program, tys[nth]) is Some(def) {
-                passed.push(UsedEffect(def:, passing: Passing.Dyn))
+                passed.push(UsedEffect(def:, passing: Passing.Table))
             }
         }
         let effects = program.effects.intern(passed.as_slice())

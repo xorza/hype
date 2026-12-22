@@ -12,7 +12,7 @@ use std.path
 use std.string.String
 
 fn say(done: Result[(), IoError])
-        uses impl Out {
+        uses Out {
     match done {
         Ok(_) => print("done"),
         Err(e) => print(e),
@@ -20,7 +20,7 @@ fn say(done: Result[(), IoError])
 }
 
 fn say_folder(path: &Str)
-        uses impl Fs, impl Out {
+        uses Fs, Out {
     match Fs.is_folder(path) {
         Ok(is_folder) => print(is_folder),
         Err(e) => print(e),
@@ -28,7 +28,7 @@ fn say_folder(path: &Str)
 }
 
 fn say_list(heap: Heap, path: &Str)
-        uses impl Fs, impl Out {
+        uses Fs, Out {
     mut line = String.new(heap)
     match Fs.list(heap, path) {
         Ok(names) => for name in &names {
@@ -41,14 +41,14 @@ fn say_list(heap: Heap, path: &Str)
 }
 
 fn touch(path: &Str, mode: OpenMode) -> Result[(), IoError]
-        uses impl Fs {
+        uses Fs {
     let f = File.open(path, mode)?
     defer f.close()
     f.write("x".as_bytes())
 }
 
 fn main(heap: Heap) -> Result[(), IoError]
-        uses impl Fs, impl Out {
+        uses Fs, Out {
     say(Fs.make_folder("folders/a"))
     say(Fs.make_folder("folders/a"))
     // The one above is not there.

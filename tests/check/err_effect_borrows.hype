@@ -17,7 +17,7 @@ effect Fs {
 // Its operations are all `&Self`: one may run inside another.
 effect Shared { fn each(self: &Self, f: &fn() -> i64) }
 
-fn shared(f: &fn() -> i64) uses impl Shared {
+fn shared(f: &fn() -> i64) uses Shared {
     Shared.each(f)
     Shared.each(|| {
         Shared.each(f)
@@ -41,12 +41,12 @@ impl Out for Stdout {
     fn first(self: &mut Self, a: &i64) -> &i64 { a }
 }
 
-fn get() -> i64 uses impl Fs { Fs.read() }
+fn get() -> i64 uses Fs { Fs.read() }
 
 fn run(f: &fn() -> i64) -> i64 { f() }
 
 // A closure holds what is in force where it is written.
-fn stored(rule: &mut Rule) uses impl Fs {
+fn stored(rule: &mut Rule) uses Fs {
     rule.check = || Fs.read()
 }
 
@@ -62,7 +62,7 @@ impl Fs for Disk {
 }
 
 // What an operation is given does not call one of its effect.
-fn one() uses impl Out, impl Fs {
+fn one() uses Out, Fs {
     Out.each(|| {
         Out.put(1)
         2
@@ -80,7 +80,7 @@ fn two() uses dyn Fs {
 }
 
 // What the caller gave may hold any closure.
-fn unknown(f: &fn() -> i64, of: &dyn Named, a: &i64) uses impl Out {
+fn unknown(f: &fn() -> i64, of: &dyn Named, a: &i64) uses Out {
     Out.each(f)
     Out.show(of)
     let n = Out.first(a)
@@ -91,7 +91,7 @@ fn unknown(f: &fn() -> i64, of: &dyn Named, a: &i64) uses impl Out {
     })
 }
 
-fn generic[T: Named](x: T, y: &T) uses impl Out {
+fn generic[T: Named](x: T, y: &T) uses Out {
     Out.show(&x)
     Out.show(y)
 }
@@ -111,7 +111,7 @@ impl[T] Fs for Held[T] {
     fn with_each(self: &mut Self, f: &fn() -> i64) {}
 }
 
-fn implementations[T](x: T, f: &fn() -> i64) uses impl Fs {
+fn implementations[T](x: T, f: &fn() -> i64) uses Fs {
     with Fs = Wrapped(f: || 1) { let n = Fs.read() }
     with Fs = Wrapped(f: get) { let n = Fs.read() }
     with Fs = Wrapped(f:) { let n = Fs.read() }

@@ -32,7 +32,7 @@ fn area(a: &Shape, b: &Shape) -> i64 {
 }
 
 fn asked(n: i64) -> bool
-        uses impl Out {
+        uses Out {
     print("asked ${n}")
     n > 5
 }
@@ -43,7 +43,7 @@ fn add(n: &mut i64) -> i64 {
 }
 
 fn pick(loud: Option[Loud], least: i64) -> i64
-        uses impl Out {
+        uses Out {
     match loud.move() {
         Some(l) if l.n > least => {
             print("kept ${l.n}")
@@ -68,7 +68,7 @@ fn early(n: i64) -> i64 {
 }
 
 fn main()
-        uses impl Out {
+        uses Out {
     print(area(&Shape.Circle(3), &Shape.Circle(3)))
     print(area(&Shape.Circle(3), &Shape.Circle(4)))
     print(area(&Shape.Rect(w: 5, h: 2), &Shape.Empty))

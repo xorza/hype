@@ -1,7 +1,7 @@
 //! The effects a function uses, and how a type of a call says that a parameter of it is for one.
 
 use hype_collections::{Id, index};
-use hype_syntax::{Mutability, Passing};
+use hype_syntax::Mutability;
 
 use crate::program::Program;
 use crate::program::def::{DefId, DefKind, Parent};
@@ -12,6 +12,17 @@ use crate::program::ty::{DynTy, ThreadMarks, TyId, TyKind, TysId};
 
 /// The effects of a `uses` list, interned in the order of the effects' ids, each once.
 pub(crate) type EffectsId = Id<[UsedEffect]>;
+
+/// How a function is passed the implementation of an effect it uses.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Hash)]
+pub(crate) enum Passing {
+    /// An external function is passed none.
+    Nothing,
+    /// By its type, the function compiled for each.
+    Direct,
+    /// Through a table: `uses dyn Fs`.
+    Table,
+}
 
 /// An effect a function uses, and how it is passed the implementation.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Hash)]
@@ -95,7 +106,9 @@ impl Program {
     /// follow, in the order of its list of them.
     pub(crate) fn written_count(&self, signature: Signature) -> u32 {
         let passed = self.effects[signature.effects].iter();
-        let hidden = passed.filter(|used| used.passing != Passing::Bare).count();
+        let hidden = passed
+            .filter(|used| used.passing != Passing::Nothing)
+            .count();
         index::from_usize(self.ty_lists[signature.params].len() - hidden)
     }
 

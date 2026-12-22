@@ -114,9 +114,9 @@ class Dumper:
                 line += f" {name}={'Public' if 'pub' in tokens else 'Private'}"
             elif ty == "Asyncness":
                 line += f" {name}={'Async' if 'async' in tokens else 'Plain'}"
-            elif ty == "Passing":
-                (passing,) = tokens or ["bare"]
-                line += f" {name}={passing.capitalize()}"
+            elif ty == "EffectForm":
+                (form,) = tokens or ["plain"]
+                line += f" {name}={form.capitalize()}"
             elif ty == "Safety":
                 line += f" {name}={'Unsafe' if 'unsafe' in tokens else 'Safe'}"
             elif ty == "Linkage":

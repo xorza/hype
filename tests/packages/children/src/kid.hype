@@ -14,7 +14,7 @@ use std.target.{Os, target}
 
 /// Does what `args[0]` says, and gives its status.
 pub fn kid(heap: Heap, this: &Str, args: &[&Str]) -> Result[u8, IoError]
-        uses impl Clock, impl Fs, impl In, impl Out, impl Processes {
+        uses Clock, Fs, In, Out, Processes {
     match args[0] {
         "say" => {
             print("one")
@@ -83,7 +83,7 @@ fn status_of(text: &Str) -> u8 {
 }
 
 fn pass(time: Duration)
-        uses impl Clock {
+        uses Clock {
     let start = Clock.now()
     while Clock.now() - start < time { }
 }

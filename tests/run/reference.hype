@@ -54,7 +54,7 @@ fn replace(player: &mut Player) {
 }
 
 fn main()
-        uses impl Out {
+        uses Out {
     mut n = 1_i64
     bump(&mut n)
     print(n)

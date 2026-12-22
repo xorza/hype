@@ -4,15 +4,15 @@ impl Surface for Size { fn surface(self: &Self) -> i32 { self.w } }
 src/main.hype:43:18: warning: `LEN` is deprecated: use `COUNT`
 comptime TWICE = LEN * 2
                  ^^^
-src/main.hype:49:40: warning: `Timer` is deprecated: use `Clock`
-fn time() -> i32 uses impl Clock, impl Timer { Clock.now() + Timer.now() }
-                                       ^^^^^
-src/main.hype:49:54: warning: `now` is deprecated: use `Clock.time`
-fn time() -> i32 uses impl Clock, impl Timer { Clock.now() + Timer.now() }
-                                                     ^^^
-src/main.hype:49:62: warning: `Timer` is deprecated: use `Clock`
-fn time() -> i32 uses impl Clock, impl Timer { Clock.now() + Timer.now() }
-                                                             ^^^^^
+src/main.hype:49:30: warning: `Timer` is deprecated: use `Clock`
+fn time() -> i32 uses Clock, Timer { Clock.now() + Timer.now() }
+                             ^^^^^
+src/main.hype:49:44: warning: `now` is deprecated: use `Clock.time`
+fn time() -> i32 uses Clock, Timer { Clock.now() + Timer.now() }
+                                           ^^^
+src/main.hype:49:52: warning: `Timer` is deprecated: use `Clock`
+fn time() -> i32 uses Clock, Timer { Clock.now() + Timer.now() }
+                                                   ^^^^^
 src/main.hype:51:47: warning: `area` is deprecated: use `size`
 fn total[T: Area](x: &T, y: &Size) -> i32 { x.area() + y.area() + Area.area(y) }
                                               ^^^^

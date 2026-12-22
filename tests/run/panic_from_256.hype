@@ -9,7 +9,7 @@ fn narrow(n: i32) -> u8 {
 }
 
 fn main()
-        uses impl Out {
+        uses Out {
     print(1_i64)
     narrow(255).drop()
     narrow(256).drop()

@@ -121,7 +121,7 @@ fn text_of(heap: Heap, bytes: &[u8]) -> Option[String] {
 
 /// Makes a folder, and first each above it that is not there. One already there is left as it is.
 pub fn make_folders(folder: &Str) -> Result[(), IoError]
-        uses impl Fs {
+        uses Fs {
     if folder.is_empty() {
         return Ok(())
     }
@@ -142,37 +142,37 @@ pub struct File { number: i32 }
 
 impl File {
     pub fn open(path: &Str, mode: OpenMode) -> Result[File, IoError]
-            uses impl Fs {
+            uses Fs {
         Ok(File(number: Fs.open(path, mode)?))
     }
 
     /// Fills `into` from its start and gives how many bytes were read: 0 at the file's end.
     pub fn read(self: &Self, into: &mut [u8]) -> Result[usize, IoError]
-            uses impl Fs {
+            uses Fs {
         Fs.read(self.number, into)
     }
 
     /// The bytes from where the file was read to, to its end.
     pub fn read_all[A: Alloc](self: &Self, alloc: A) -> Result[Vec[u8, A], IoError]
-            uses impl Fs {
+            uses Fs {
         all_bytes(alloc.move(), |into| self.read(into))
     }
 
     /// As `read_all`, a text: bytes that are not UTF-8 are an error.
     pub fn read_text[A: Alloc](self: &Self, alloc: A) -> Result[String[A], IoError]
-            uses impl Fs {
+            uses Fs {
         all_text(alloc.move(), |into| self.read(into))
     }
 
     /// Writes every byte.
     pub fn write(self: &Self, bytes: &[u8]) -> Result[(), IoError]
-            uses impl Fs {
+            uses Fs {
         Fs.write(self.number, bytes)
     }
 
     /// Ends it. What a system says of a write only as the file closes is not told.
     pub fn close(self: Self)
-            uses impl Fs {
+            uses Fs {
         let File(number:) = self
         Fs.close(number)
     }

@@ -16,14 +16,14 @@ impl Fs for Quiet {
 }
 
 // DESIGN.md's Side effects.
-fn load(path: &Str) -> i64 uses impl Fs { Fs.read() }
+fn load(path: &Str) -> i64 uses Fs { Fs.read() }
 
 fn total(items: &[i64]) -> i64 {
     load("a.toml")
 }
 
 // One of the two is not its function's.
-fn copy() uses impl Fs {
+fn copy() uses Fs {
     Out.put(Fs.read())
 }
 
@@ -37,7 +37,7 @@ impl Out for Half {
 struct Uses {}
 
 impl Out for Uses {
-    fn put(self: &mut Self, x: i64) uses impl Fs {}
+    fn put(self: &mut Self, x: i64) uses Fs {}
     fn sum(self: &Self) -> i64 { Fs.read() }
 }
 
@@ -60,26 +60,22 @@ struct Derived {}
 
 trait Trait {}
 
-fn no_effect() uses impl Trait {}
+fn no_effect() uses Trait {}
 
 fn unknown() uses dyn Missing {}
 
 fn method(q: &mut Quiet) -> i64 { q.read() }
 
 // How each is passed.
-fn bare() uses Out {}
+fn plain_of_fn(f: &fn() uses Out) {}
 
-fn of_fn(f: &fn() uses impl Out) {}
-
-fn bare_of_fn(f: &fn() uses Out) {}
-
-unsafe extern fn getenv() uses impl Out
+unsafe extern fn getenv() uses Out
 
 unsafe extern fn write() uses dyn Out
 
-fn twice() uses impl Out, dyn Out {}
+fn twice() uses Out, dyn Out {}
 
-pub fn seen() uses impl Shown, impl Fs {}
+pub fn seen() uses Shown, Fs {}
 
 // What an operation is.
 effect Odd {
@@ -88,11 +84,11 @@ effect Odd {
     fn generic[T](self: &Self, x: T)
     fn itself(self: &Self, other: &Self)
     fn body(self: &Self) {}
-    fn uses_one(self: &Self) uses impl Out
+    fn uses_one(self: &Self) uses Out
 }
 
 // What a `with` takes.
-fn with_none() uses impl Out {
+fn with_none() uses Out {
     with Out = 5_i32 { Out.put(1) }
     with Trait = Quiet() {}
     Out.missing()
@@ -111,7 +107,7 @@ fn closure(f: &fn() uses dyn Out) {
 
 fn run(f: &fn() -> i64) -> i64 { f() }
 
-fn reads() -> i64 uses impl Fs { Fs.read() }
+fn reads() -> i64 uses Fs { Fs.read() }
 
 fn as_value() -> i64 { run(reads) }
 
@@ -120,7 +116,7 @@ unsafe extern fn time() -> i64 uses Fs
 fn external() -> i64 { unsafe { time() } }
 
 // A table holds no copy of a method an implementation.
-trait Report { fn report(self: &Self) uses impl Out }
+trait Report { fn report(self: &Self) uses Out }
 
 impl Report for Quiet {
     fn report(self: &Self) uses dyn Out {}
@@ -129,7 +125,7 @@ impl Report for Quiet {
 struct Loud {}
 
 impl Report for Loud {
-    fn report(self: &Self) uses impl Out {}
+    fn report(self: &Self) uses Out {}
 }
 
 fn as_dyn(loud: &Loud) { through(loud) }
@@ -143,11 +139,11 @@ impl Clock for Quiet {
     fn now(self: &mut Self) -> i64 { 0 }
 }
 
-fn stamp() -> i64 uses impl Clock { Clock.now() }
+fn stamp() -> i64 uses Clock { Clock.now() }
 
 comptime START = stamp()
 
-fn inner() uses impl Clock {
+fn inner() uses Clock {
     comptime HERE = Clock.now()
 }
 

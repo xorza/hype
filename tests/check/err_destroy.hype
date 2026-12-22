@@ -15,7 +15,7 @@ impl Destroy for Both { fn destroy(self: &mut Self) { } }
 // With an effect, which no destructor declares, as its trait declares none.
 effect Clock { fn now(self: &mut Self) -> u64 }
 struct Timed { n: i32 }
-impl Destroy for Timed { fn destroy(self: &mut Self) uses impl Clock { } }
+impl Destroy for Timed { fn destroy(self: &mut Self) uses Clock { } }
 
 // Of a must-close type, which is closed by a call written for it, and of a number.
 @must_close

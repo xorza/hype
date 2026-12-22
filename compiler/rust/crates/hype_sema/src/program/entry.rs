@@ -7,12 +7,12 @@ use core::fmt;
 
 use hype_collections::index;
 use hype_source::Location;
-use hype_syntax::{IntType, Mutability, Passing, Visibility};
+use hype_syntax::{IntType, Mutability, Visibility};
 
 use crate::mir::Mir;
 use crate::program::Program;
 use crate::program::def::{Def, DefId, DefKind, Parent};
-use crate::program::effect::UsedEffect;
+use crate::program::effect::{Passing, UsedEffect};
 use crate::program::error::{LangUse, SemaError};
 use crate::program::instance::{Instance, InstanceId};
 use crate::program::lang::LangItem;
@@ -188,7 +188,7 @@ impl Program {
                 def: effect,
                 passing,
             } = self.effects[signature.effects][nth];
-            if passing == Passing::Dyn {
+            if passing == Passing::Table {
                 self.errors.push(SemaError::EntryDyn { entry, effect, at });
                 is_whole = false;
                 continue;

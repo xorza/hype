@@ -3,7 +3,7 @@
 use alloc::format;
 
 use hype_collections::index;
-use hype_syntax::{IntType, Linkage, Node, NodeId, NodeList, NumberType, Passing};
+use hype_syntax::{EffectForm, IntType, Linkage, Node, NodeId, NodeList, NumberType};
 
 use crate::program::builtin::Builtin;
 use crate::program::def::{Def, Parent};
@@ -223,14 +223,14 @@ impl Resolver<'_> {
         }
     }
 
-    /// Pushes a generic parameter for each `impl E` of a function's `uses`: the type of the
+    /// Pushes a generic parameter for each plain `E` of a function's `uses`: the type of the
     /// implementation the function is compiled for, which may be the pair of a `dyn`. They
     /// get the order of the effects with the bounds.
     fn effect_params(&mut self, uses: NodeList) {
         for nth in 0..uses.len() {
             let node = self.nth(uses, nth);
             let Node::UsedEffect {
-                passing: Passing::Impl,
+                form: EffectForm::Plain,
                 effect,
             } = self.node(node)
             else {

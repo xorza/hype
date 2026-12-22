@@ -38,7 +38,7 @@ fn hides_a_function() -> i64 {
 }
 
 fn main()
-        uses impl Out {
+        uses Out {
     print(refined(25))
     print(inner(3))
     print(hides_a_function())

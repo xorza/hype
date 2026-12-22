@@ -5,7 +5,7 @@ dependencies = (std: (path: "../library/std"))
 use std.out.{Out, print}
 
 fn say(x: i64)
-        uses impl Out {
+        uses Out {
     print(x)
 }
 
@@ -41,7 +41,7 @@ fn last[comptime N: usize](xs: &Array[i64, N]) -> i64 {
 struct Point { x: i64, y: i64 }
 
 fn main()
-        uses impl Out {
+        uses Out {
     mut xs = [1_i64, 2, 3]
     say(sum(&xs, 3))
     double(&mut xs, 3)

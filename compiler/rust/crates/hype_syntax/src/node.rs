@@ -168,13 +168,11 @@ tags! {
 }
 
 tags! {
-    /// How a function is passed the implementation of an effect it uses.
-    Passing {
-        /// `uses Out`: an external function is passed none.
-        Bare,
-        /// `uses impl Fs`: by its type, the function compiled for each.
-        Impl,
-        /// `uses dyn Out`: through a table.
+    /// How an effect of a `uses` list is written.
+    EffectForm {
+        /// `uses Fs`
+        Plain,
+        /// `uses dyn Fs`
         Dyn,
     }
 }
@@ -308,7 +306,7 @@ nodes! {
         body: Option<NodeId>,
     },
     /// `impl Fs` or `dyn Out` after `uses`, or `Out` alone. `effect` is its path.
-    UsedEffect { passing: Passing, effect: NodeId },
+    UsedEffect { form: EffectForm, effect: NodeId },
     /// `mut n: i32`, a parameter of a function.
     Param { mutability: Mutability, name: TokenId, ty: NodeId },
     /// `T`, `T: Shape`, `T: Eq + Show`, `A = Heap` or `@must_close T`, a generic parameter

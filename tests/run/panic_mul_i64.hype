@@ -9,7 +9,7 @@ fn mul(a: i64, b: i64) -> i64 {
 }
 
 fn main()
-        uses impl Out {
+        uses Out {
     print(1_i64)
     mul(3037000499, 3037000499).drop()
     mul(3037000500, 3037000500).drop()

@@ -50,7 +50,7 @@ src/main.hype:48:4: error: a test takes the heap, `heap: Heap`, or nothing, and 
 fn returns_a_status_or_an_error() -> Result[u8, Hidden] { 0 }
    ^^^^^^^^^^^^^^^^^^^^^^^^^^^^
 src/main.hype:51:4: error: a test uses `Clock`, and no impl of `Clock` is marked `@default`, which the program would start with
-fn has_no_default() uses impl Clock { }
+fn has_no_default() uses Clock { }
    ^^^^^^^^^^^^^^
 src/main.hype:54:4: error: a test starts with one implementation of `Clock`, and uses it as `impl Clock`
 fn has_a_dyn() uses dyn Clock { }

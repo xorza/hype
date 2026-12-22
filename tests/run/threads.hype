@@ -15,7 +15,7 @@ use std.vec.Vec
 
 // 2^depth, one leaf at a time.
 fn leaves(depth: u32, met: &Atomic[u32]) -> u64
-        uses impl Threads {
+        uses Threads {
     if depth == 0 {
         met.add(1).drop()
         return 1
@@ -57,7 +57,7 @@ impl Threads for Twice {
 }
 
 fn order(heap: Heap)
-        uses impl Threads, impl Out {
+        uses Threads, Out {
     let met = Mutex.new(String.new(heap))
     mut items = [1_i64, 2, 3]
     each(&mut items, |item| met.lock(|m| m.append("${item} ")))
@@ -66,7 +66,7 @@ fn order(heap: Heap)
 }
 
 fn main(heap: Heap)
-        uses impl Threads, impl Out {
+        uses Threads, Out {
     let met = Atomic.new(0_u32)
     print("${leaves(10, &met)} ${met.load()}")
 

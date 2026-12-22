@@ -12,7 +12,7 @@ fn neg(a: i8) -> i8 {
 }
 
 fn main()
-        uses impl Out {
+        uses Out {
     print(1_i64)
     neg(-127).drop()
     neg(sub(-127, 1)).drop()

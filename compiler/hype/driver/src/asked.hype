@@ -21,7 +21,7 @@ use syntax.ast.Ast
 /// The folders of the packages that a command over `folder` takes: those of its members, in the
 /// order its workspace lists them, or itself.
 pub fn packages(heap: Heap, folder: &Str) -> Result[Vec[String], LoadError]
-        uses impl Fs {
+        uses Fs {
     mut folders: Vec[String] = Vec.new(heap)
     match workspace(heap, folder)? {
         Some(workspace) => {
@@ -36,7 +36,7 @@ pub fn packages(heap: Heap, folder: &Str) -> Result[Vec[String], LoadError]
 
 /// The folders of the packages of `folder` that have a program.
 pub fn programs(heap: Heap, folder: &Str) -> Result[Vec[String], LoadError]
-        uses impl Fs {
+        uses Fs {
     let packages = packages(heap, folder)?
     // One package that has none is told so where it is checked.
     if packages.len() == 1 && packages[0].as_str() == folder {
@@ -59,7 +59,7 @@ pub fn programs(heap: Heap, folder: &Str) -> Result[Vec[String], LoadError]
 /// The folder of the one package of `folder` that has a program. A package in the workspace's own
 /// folder comes before the other members.
 pub fn program(heap: Heap, folder: &Str) -> Result[String, LoadError]
-        uses impl Fs {
+        uses Fs {
     mut programs = programs(heap, folder)?
     if programs.iter().any(|program| program.as_str() == folder) {
         return Ok(String.from(heap, folder))
@@ -76,7 +76,7 @@ pub fn program(heap: Heap, folder: &Str) -> Result[String, LoadError]
 
 /// What the workspace in `folder` states, where one lies there.
 fn workspace(heap: Heap, folder: &Str) -> Result[Option[Workspace], LoadError]
-        uses impl Fs {
+        uses Fs {
     let path = package_files.workspace(heap, folder)
     if !exists(heap, path.as_str())? {
         return Ok(None)
@@ -109,7 +109,7 @@ fn workspace(heap: Heap, folder: &Str) -> Result[Option[Workspace], LoadError]
 /// The folder of a member of the workspace in `folder`: in it, and in no workspace nearer to the
 /// member, or what the member says of its workspace would be of another.
 fn member_folder(heap: Heap, folder: &Str, member: &Member) -> Result[String, LoadError]
-        uses impl Fs {
+        uses Fs {
     if member.path.as_str() == ROOT {
         return Ok(String.from(heap, folder))
     }

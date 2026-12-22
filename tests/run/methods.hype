@@ -38,7 +38,7 @@ fn bump_twice(counter: &mut Counter) {
 }
 
 fn main()
-        uses impl Out {
+        uses Out {
     let total = Counter.new(3).add(4).twice().get()
     let area = Rect.square(5).grown(1).area()
     mut counter = Counter.new(1)

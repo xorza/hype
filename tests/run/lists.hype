@@ -37,7 +37,7 @@ fn holds(list: &Vec[i32], values: &[i32]) {
 }
 
 fn main(heap: Heap)
-        uses impl Out {
+        uses Out {
     mut list: Vec[i32] = Vec.filled(heap, 2, 7)
     list.push_all(&[1, 2, 3])
     holds(&list, &[7, 7, 1, 2, 3])

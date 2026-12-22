@@ -9,7 +9,7 @@ fn add(a: u7, b: u7) -> u7 {
 }
 
 fn main()
-        uses impl Out {
+        uses Out {
     print(1_i64)
     add(100, 27).drop()
     add(100, 28).drop()

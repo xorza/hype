@@ -12,7 +12,7 @@ use std.target.Os
 
 unsafe extern fn getpid() -> i32
 
-fn main() uses impl Out {
+fn main() uses Out {
     comptime if target().os == Os.Linux {
         if false {
             unsafe { getpid() }.drop()

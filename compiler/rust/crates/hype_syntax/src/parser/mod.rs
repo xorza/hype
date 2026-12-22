@@ -5,7 +5,7 @@ use hype_collections::{Id, index};
 use crate::ast::Ast;
 use crate::error::{Expected, SyntaxError, SyntaxErrorKind};
 use crate::node::{
-    Asyncness, Linkage, Mutability, Node, NodeId, NodeList, Passing, Safety, Shown, Visibility,
+    Asyncness, EffectForm, Linkage, Mutability, Node, NodeId, NodeList, Safety, Shown, Visibility,
 };
 use crate::token::{TokenId, TokenKind as T};
 
@@ -746,7 +746,7 @@ impl<'a> Parser<'a> {
         self.finish(start, node)
     }
 
-    /// `uses impl Fs, dyn Net`, or nothing.
+    /// `uses Fs, dyn Net`, or nothing.
     pub(super) fn uses(&mut self, of: UsesOf) -> NodeList {
         if !self.eat(T::KwUses) {
             return NodeList::EMPTY;
@@ -758,7 +758,7 @@ impl<'a> Parser<'a> {
             let goes_on = self.at(T::Comma)
                 && match of {
                     UsesOf::Function => true,
-                    UsesOf::FnType => matches!(self.nth(1), T::KwImpl | T::KwDyn),
+                    UsesOf::FnType => self.nth(1) == T::KwDyn,
                 };
             if !goes_on {
                 break;
@@ -783,19 +783,20 @@ impl<'a> Parser<'a> {
         self.list_finish(mark)
     }
 
-    /// An effect of a `uses` list: how it is passed, then its path.
+    /// An effect of a `uses` list: `dyn` or nothing, then its path.
     fn used_effect(&mut self) -> NodeId {
         let start = self.pos;
-        let passing = match self.kind() {
-            T::KwImpl => Passing::Impl,
-            T::KwDyn => Passing::Dyn,
-            _ => Passing::Bare,
+        let form = if self.eat(T::KwDyn) {
+            EffectForm::Dyn
+        } else {
+            EffectForm::Plain
         };
-        if passing != Passing::Bare {
+        if self.at(T::KwImpl) {
+            self.error(SyntaxErrorKind::ImplOfEffect);
             self.bump();
         }
         let effect = self.nested(Self::postfix);
-        self.finish(start, Node::UsedEffect { passing, effect })
+        self.finish(start, Node::UsedEffect { form, effect })
     }
 
     /// A struct, an enum, a trait or an effect: a name, generics, and members in braces.

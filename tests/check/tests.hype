@@ -19,7 +19,7 @@ fn returns_nothing() { }
 pub fn has_other_markers() { }
 
 @test
-fn uses_an_effect() uses impl Clock { let _now = Clock.now() }
+fn uses_an_effect() uses Clock { let _now = Clock.now() }
 
 // It is a function as any other.
 fn calls_one() { returns_nothing() }

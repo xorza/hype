@@ -9,7 +9,7 @@ fn code(n: u32) -> u32 {
 }
 
 fn main()
-        uses impl Out {
+        uses Out {
     print(i64.from(u32.from(char.from(code(0xd7ff)))))
     char.from(code(0xd800)).drop()
     print(2_i64)

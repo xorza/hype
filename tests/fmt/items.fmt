@@ -135,7 +135,7 @@ pub async unsafe fn all[comptime N: usize, @unsized T: Eq + Show = Str](
     mut a: i32,
     b: &mut [T],
 ) -> Array[T, N]
-        uses impl Fs, dyn Net {
+        uses Fs, dyn Net {
     a
 }
 unsafe extern fn printf(format: *u8, ...) -> i32
@@ -153,7 +153,7 @@ fn just_miss_(
     ird_parameter: i32,
 ) -> Result[i32, E1] { }
 fn few()
-        uses impl Fs, impl Out {
+        uses Fs, Out {
     log()
 } // done
 fn after() -> u8 // the status
@@ -161,17 +161,17 @@ fn after() -> u8 // the status
         uses dyn Out { }
 trait Reads {
     fn read(self: &Self) -> u8
-            uses impl Fs
+            uses Fs
     fn close(self: Self)
-            uses impl Fs { }
+            uses Fs { }
 }
 fn effects() -> Result[(), IoError]
-        uses impl std.fs.Fs,
-            impl std.clock.Clock,
-            impl std.random.Random,
-            impl std.output.OutXXX { }
+        uses std.fs.Fs,
+            std.clock.Clock,
+            std.random.Random,
+            std.output.OutXXXXXXXXXXXXXXXXXXXXXXX { }
 fn effects_() -> Result[(), IoError]
-        uses impl std.fs.Fs, impl std.clock.Clock, impl std.random.Random, impl std.output.OutXX { }
+        uses std.fs.Fs, std.clock.Clock, std.random.Random, std.output.OutXXXXXXXXXXXXXXXXXXXXXX { }
 fn types(
     f: &fn(&T, i32) -> bool uses dyn Out + Send + Sync,
     g: async fn(),

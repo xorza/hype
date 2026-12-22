@@ -13,7 +13,7 @@ struct Late { by: i64 }
 
 impl Show for Late { fn show(self: &Self, out: &mut Writer) { } }
 
-fn main() -> Result[u8, Late] uses impl Clock { fail Late(by: Clock.now()) }
+fn main() -> Result[u8, Late] uses Clock { fail Late(by: Clock.now()) }
 //- fmt
 @lang(result)
 pub enum Result[T, E] { Ok(value: T), Err(error: E) }

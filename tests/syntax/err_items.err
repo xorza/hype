@@ -64,6 +64,15 @@ impl unsafe W { }
 err_items.hype:30:27: error: an attribute or `pub` cannot stand before this
 struct Marked[@must_close comptime N: usize] { }
                           ^^^^^^^^
+err_items.hype:31:13: error: an effect stands alone, as `uses Out`, or after `dyn`
+fn f() uses impl Out, dyn Net, impl std.io.In { }
+            ^^^^
+err_items.hype:31:32: error: an effect stands alone, as `uses Out`, or after `dyn`
+fn f() uses impl Out, dyn Net, impl std.io.In { }
+                               ^^^^
+err_items.hype:32:20: error: an effect stands alone, as `uses Out`, or after `dyn`
+fn g(f: &fn() uses impl Out) { }
+                   ^^^^
 
 File
   items:
@@ -133,3 +142,23 @@ File
       generics:
         ValueParam name=N
           ty: Name usize
+    Fn visibility=Private asyncness=Plain safety=Safe linkage=Own name=f
+      uses:
+        UsedEffect form=Plain
+          effect: Name Out
+        UsedEffect form=Dyn
+          effect: Name Net
+        UsedEffect form=Plain
+          effect: Field name=In
+            base: Field name=io
+              base: Name std
+      body: Block
+    Fn visibility=Private asyncness=Plain safety=Safe linkage=Own name=g
+      params:
+        Param mutability=Shared name=f
+          ty: Unary op=Ref
+            operand: FnType asyncness=Plain
+              uses:
+                UsedEffect form=Plain
+                  effect: Name Out
+      body: Block

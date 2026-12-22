@@ -21,7 +21,7 @@ use std.vec.Vec
 struct Given { output: String, error: String, ended: Ended }
 
 fn main(heap: Heap) -> Result[u8, IoError]
-        uses impl Clock, impl Env, impl Fs, impl In, impl Out, impl Processes, impl Threads {
+        uses Clock, Env, Fs, In, Out, Processes, Threads {
     let args = Env.args() catch _ { panic("an argument is not UTF-8") }
     let this = args[0]
     if args.len() > 1 {
@@ -65,13 +65,13 @@ fn start(
     folder: Option[&Str],
     streams: Streams,
 ) -> Result[Child, IoError]
-        uses impl Processes {
+        uses Processes {
     Child.start(&Command(program:, args:, folder:, streams:))
 }
 
 /// Runs a child to its end.
 fn run(heap: Heap, program: &Str, args: &[&Str], folder: Option[&Str]) -> Result[Given, IoError]
-        uses impl Processes {
+        uses Processes {
     let child = start(program, args, folder, Streams.Read)?
     // Less than a line, so each is given in pieces.
     read(heap, child.move(), 3)
@@ -79,7 +79,7 @@ fn run(heap: Heap, program: &Str, args: &[&Str], folder: Option[&Str]) -> Result
 
 /// Reads a child to its end, `room` bytes at a time at most.
 fn read(heap: Heap, child: Child, room: usize) -> Result[Given, IoError]
-        uses impl Processes {
+        uses Processes {
     mut child = child.move()
     mut output = Vec.new(heap)
     mut error = Vec.new(heap)
@@ -100,7 +100,7 @@ fn read(heap: Heap, child: Child, room: usize) -> Result[Given, IoError]
 }
 
 fn arguments(heap: Heap, this: &Str) -> Result[(), IoError]
-        uses impl Out, impl Processes {
+        uses Out, Processes {
     let args = [
         "args",
         "",
@@ -133,7 +133,7 @@ fn arguments(heap: Heap, this: &Str) -> Result[(), IoError]
 }
 
 fn ends(heap: Heap, this: &Str) -> Result[(), IoError]
-        uses impl Out, impl Processes {
+        uses Out, Processes {
     let given = run(heap, this, &["status", "3"], None)?
     assert_eq(given.ended, Ended.Exited(3))
     assert_eq(given.output.as_str(), "")
@@ -158,7 +158,7 @@ fn ends(heap: Heap, this: &Str) -> Result[(), IoError]
 
 /// More than a pipe holds, on both outputs at once.
 fn much(heap: Heap, this: &Str) -> Result[(), IoError]
-        uses impl Out, impl Processes {
+        uses Out, Processes {
     let child = start(this, &["much"], None, Streams.Read)?
     let given = read(heap, child.move(), 4096)?
     assert_eq(given.output.len(), 1_000_000)
@@ -170,7 +170,7 @@ fn much(heap: Heap, this: &Str) -> Result[(), IoError]
 }
 
 fn late(this: &Str) -> Result[(), IoError]
-        uses impl Clock, impl Out, impl Processes {
+        uses Clock, Out, Processes {
     mut child = start(this, &["wait"], None, Streams.Read)?
     mut room = [0_u8, 0, 0, 0]
     let start_at = Clock.now()
@@ -198,7 +198,7 @@ fn late(this: &Str) -> Result[(), IoError]
 comptime KILLED = if target().os == Os.Windows { Ended.Exited(1) } else { Ended.Killed(9) }
 
 fn folders(heap: Heap, this: &Str) -> Result[(), IoError]
-        uses impl Fs, impl Out, impl Processes {
+        uses Fs, Out, Processes {
     let real = Fs.real_path(heap, "inside")?
     let given = run(heap, this, &["folder"], Some("inside"))?
     assert_eq(given.output.as_str().trim(), real.as_str())
@@ -214,7 +214,7 @@ fn folders(heap: Heap, this: &Str) -> Result[(), IoError]
 
 /// A child that leaves one behind, which has its outputs and writes to them.
 fn left_behind(heap: Heap, this: &Str) -> Result[(), IoError]
-        uses impl Clock, impl Out, impl Processes {
+        uses Clock, Out, Processes {
     let start_at = Clock.now()
     let given = run(heap, this, &["leave"], None)?
     assert(given.output.as_str().starts_with("left\n"))
@@ -224,7 +224,7 @@ fn left_behind(heap: Heap, this: &Str) -> Result[(), IoError]
 }
 
 fn many(heap: Heap, this: &Str) -> Result[(), IoError]
-        uses impl Out, impl Processes, impl Threads {
+        uses Out, Processes, Threads {
     // All of them run at once.
     nest(heap, this, 64)?
     let count = Atomic.new(0_u64)
@@ -238,7 +238,7 @@ fn many(heap: Heap, this: &Str) -> Result[(), IoError]
 }
 
 fn nest(heap: Heap, this: &Str, left: u64) -> Result[(), IoError]
-        uses impl Processes {
+        uses Processes {
     if left == 0 {
         return Ok(())
     }
@@ -251,7 +251,7 @@ fn nest(heap: Heap, this: &Str, left: u64) -> Result[(), IoError]
 }
 
 fn not_started(this: &Str) -> Result[(), IoError]
-        uses impl Out, impl Processes {
+        uses Out, Processes {
     let streams = [Streams.Read, Streams.Shared]
     for streams in &streams {
         assert_eq(why_not("no such file", &[], None, *streams), IoError.NotFound)
@@ -271,7 +271,7 @@ fn not_started(this: &Str) -> Result[(), IoError]
 }
 
 fn why_not(program: &Str, args: &[&Str], folder: Option[&Str], streams: Streams) -> IoError
-        uses impl Processes {
+        uses Processes {
     match start(program, args, folder, streams) {
         Ok(child) => {
             child.stop().drop()

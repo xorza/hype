@@ -22,7 +22,7 @@ pub fn join[A: Send, B: Send](
     left: &mut fn() -> A + Send,
     right: &mut fn() -> B + Send,
 ) -> (left: A, right: B)
-        uses impl Threads {
+        uses Threads {
     mut a: Option[A] = None
     mut b: Option[B] = None
     let left = Half(run: left, result: &mut a)
@@ -60,7 +60,7 @@ impl[T] Half[T] {
 /// call may wait for another. A thread takes some 20 µs to start, so what takes less than 200 µs
 /// in all is as quick in a loop.
 pub fn each[T: Send](items: &mut [T], job: &fn(&mut T) + Sync)
-        uses impl Threads {
+        uses Threads {
     let count = items.len()
     let start = Start(at: items.as_mut_ptr())
     // As in `join`, each item is taken once whatever numbers the calls have.
@@ -164,7 +164,7 @@ pub unsafe fn run_helper(argument: *mut u8) {
 // Many rounds, as an order missing between two threads shows seldom.
 @test
 fn no_change_is_lost_between_threads()
-        uses impl Threads {
+        uses Threads {
     let calls = Atomic.new(0_u64)
     let total = Mutex.new(0_u64)
     for _ in 0..500_u64 {
@@ -185,7 +185,7 @@ fn no_change_is_lost_between_threads()
 
 @test
 fn a_block_is_freed_by_another_thread_than_asked_for_it(heap: Heap)
-        uses impl Threads {
+        uses Threads {
     for _ in 0..4_u64 {
         let made = join(|| blocks(heap, 0), || blocks(heap, BLOCKS))
         let (left: a, right: b) = made.move()

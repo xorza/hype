@@ -18,7 +18,7 @@ use x86_64.assembler.X64Assembler
 /// The code of a program that starts at `entry`, its `main`, for the target it is checked
 /// for. For a program that is checked and has no error.
 pub fn compile(heap: Heap, program: &Program, entry: Id[Instance]) -> Result[Object, CodegenError]
-        uses impl Threads {
+        uses Threads {
     assert(program.is_sound())
     let target = program.target
     match target.arch, target.os {

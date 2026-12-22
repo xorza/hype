@@ -16,20 +16,20 @@ fn name_of(named: &Named) -> &Str {
 
 // Seven integers leave one register: the text goes to the stack, and so does the last.
 fn late(a: i64, b: i64, c: i64, d: i64, e: i64, f: i64, g: i64, s: &Str, h: i64) -> &Str
-        uses impl Out {
+        uses Out {
     print(a + b + c + d + e + f + g + h)
     s
 }
 
 // Six integers leave the last two registers, which the text takes.
 fn last(a: i64, b: i64, c: i64, d: i64, e: i64, f: i64, s: &Str) -> &Str
-        uses impl Out {
+        uses Out {
     print(a + b + c + d + e + f)
     s
 }
 
 fn main()
-        uses impl Out {
+        uses Out {
     print("hello")
     print("")
     print("tab\there, \"quoted\", 'single', back\\slash, \u{e9}\x41, \${kept} and $5")

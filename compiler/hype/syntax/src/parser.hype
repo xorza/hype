@@ -3,7 +3,8 @@
 use ast.Ast
 use error.{DEPTH_MAX, Expected, SyntaxError, SyntaxErrorKind}
 use node.{
-    Asyncness, Linkage, Mutability, NO_NODES, Node, NodeId, NodeList, Passing, Safety, Visibility,
+    Asyncness, EffectForm, Linkage, Mutability, NO_NODES, Node, NodeId, NodeList, Safety,
+    Visibility,
 }
 use parser.expression
 use std.alloc.Heap
@@ -739,7 +740,7 @@ impl Parser {
         self.finish(start, Node.TypeParam(attributes:, name:, bound:, default:))
     }
 
-    /// `uses impl Fs, dyn Net`, or nothing.
+    /// `uses Fs, dyn Net`, or nothing.
     pub fn used_effects(self: &mut Self, of: UsesOf) -> NodeList {
         if !self.eat(TokenKind.KwUses) {
             return NO_NODES
@@ -750,7 +751,7 @@ impl Parser {
             self.scratch.push(used)
             let is_ours = match of {
                 .Function => true,
-                .FnType => self.nth(1) == TokenKind.KwImpl || self.nth(1) == TokenKind.KwDyn,
+                .FnType => self.nth(1) == TokenKind.KwDyn,
             }
             if !self.at(TokenKind.Comma) || !is_ours {
                 break
@@ -775,18 +776,16 @@ impl Parser {
         self.list_finish(mark)
     }
 
-    /// An effect of a `uses` list: how it is passed, then its path.
+    /// An effect of a `uses` list: `dyn` or nothing, then its path.
     fn used_effect(self: &mut Self) -> NodeId {
         let start = self.pos
-        let passing = if self.eat(TokenKind.KwImpl) {
-            Passing.Impl
-        } else if self.eat(TokenKind.KwDyn) {
-            Passing.Dyn
-        } else {
-            Passing.Bare
+        let form = if self.eat(TokenKind.KwDyn) { EffectForm.Dyn } else { EffectForm.Plain }
+        if self.at(TokenKind.KwImpl) {
+            self.error(SyntaxErrorKind.ImplOfEffect)
+            self.skip()
         }
         let path = self.nested(expression.postfix)
-        self.finish(start, Node.UsedEffect(passing:, effect_path: path))
+        self.finish(start, Node.UsedEffect(form:, effect_path: path))
     }
 
     /// A struct, an enum, a trait or an effect: a name, generics, and members in braces.

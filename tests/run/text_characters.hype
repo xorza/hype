@@ -10,7 +10,7 @@ use std.out.{Out, print}
 use std.panic.{assert, assert_eq}
 
 fn main()
-        uses impl Out {
+        uses Out {
     // Of one byte, two, three and four, the first and the last of each length.
     let text = "\u{0}\u{7f}\u{80}\u{7ff}\u{800}\u{d7ff}\u{e000}\u{ffff}\u{10000}\u{10ffff}"
     let numbers = [0_u32, 0x7f, 0x80, 0x7ff, 0x800, 0xd7ff, 0xe000, 0xffff, 0x10000, 0x10ffff]
@@ -52,7 +52,7 @@ fn main()
 
 // How many of the characters up to U+3100 are each, and the ones beside each class.
 fn classes()
-        uses impl Out {
+        uses Out {
     mut digits = 0_u32
     mut letters = 0_u32
     mut ascii_spaces = 0_u32

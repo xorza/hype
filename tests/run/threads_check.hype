@@ -6,7 +6,7 @@ dependencies = (std: (path: "../library/std"))
 use std.threads.{Threads, each}
 
 fn main()
-        uses impl Threads {
+        uses Threads {
     mut items = [1_i64, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1]
     each(&mut items, |item| *item /= *item - 1)
 }

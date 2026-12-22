@@ -5,7 +5,7 @@ dependencies = (std: (path: "../library/std"))
 use std.out.{Out, print}
 
 fn expect(ok: bool, id: i64)
-        uses impl Out {
+        uses Out {
     if ok { print(id) } else { print(-id) }
 }
 
@@ -60,14 +60,14 @@ fn weigh(
     p: i64,
     q: i64,
 ) -> f64
-        uses impl Out {
+        uses Out {
     expect(i + j + k + l + m + n + o + p + q == 45, 30)
     expect(tenth == 0.5, 31)
     a + b * 2.0 + c * 3.0 + d * 4.0 + e * 5.0 + f * 6.0 + g * 7.0 + h * 8.0 + ninth * 9.0
 }
 
 fn main()
-        uses impl Out {
+        uses Out {
     expect(add(0.5, 0.25) == 0.75, 1)
     expect(sub(0.5, 0.75) == -0.25, 2)
     expect(mul(1.5, -2.0) == -3.0, 3)

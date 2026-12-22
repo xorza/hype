@@ -7,7 +7,7 @@ use std.out.Out
 use std.out.print
 use std.sync.Mutex
 
-fn main() uses impl Out {
+fn main() uses Out {
     let n = Mutex.new(1_i64)
     n.lock(|a| *a += 1)
     print(n.lock(|a| *a))

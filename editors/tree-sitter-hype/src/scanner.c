@@ -4,7 +4,7 @@
 // statement, unless the next line starts with `.`, `)`, `]` or `uses`. Here the parser says
 // whether a statement may end, which is the same question for a text the compiler accepts.
 //
-// A comma goes on the `uses` list of a function type only before `impl` or `dyn`
+// A comma goes on the `uses` list of a function type only before `dyn`
 // (`Parser::uses`), so `f: fn() uses dyn Out, n: i32` is two parameters.
 //
 // A block is a text of several lines between two runs of quotes (`Block` of the compiler's
@@ -242,8 +242,7 @@ bool tree_sitter_hype_external_scanner_scan(void *payload, TSLexer *lexer, const
         if (!skip_trivia(lexer)) {
             return false;
         }
-        // The two words start with different letters, so one is tried.
-        return scan_word(lexer, lexer->lookahead == 'i' ? "impl" : "dyn");
+        return scan_word(lexer, "dyn");
     }
 
     return false;

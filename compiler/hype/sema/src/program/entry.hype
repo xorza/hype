@@ -19,7 +19,7 @@ use program.signature.Signature
 use program.solve.{self_arg, solve}
 use program.trait_ref.TraitRef
 use program.ty.{Arg, DynTy, NO_THREADS, TyKind}
-use program.used_effect.{UsedEffect, written_count, written_generic_count}
+use program.used_effect.{Passing, UsedEffect, written_count, written_generic_count}
 use source.span.Location
 use std.cmp.Eq
 use std.fmt.{Show, Writer}
@@ -28,7 +28,7 @@ use std.marker.Copy
 use std.panic.{assert_eq, panic}
 use std.string.String
 use std.vec.Vec
-use syntax.node.{Mutability, Passing, Visibility}
+use syntax.node.{Mutability, Visibility}
 use syntax.number_type.U8
 use value.Value
 
@@ -212,7 +212,7 @@ fn default_implementations(
     mut is_whole = true
     for nth in 0..program.effects.get(signature.effects).len() {
         let UsedEffect(def: effect_def, passing:) = program.effects.get(signature.effects)[nth]
-        if passing == Passing.Dyn {
+        if passing == Passing.Table {
             program.errors.push(SemaError.EntryDyn(entry:, effect_def:, at:))
             is_whole = false
             continue

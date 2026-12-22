@@ -9,7 +9,7 @@ fn mul(a: i33, b: i33) -> i33 {
 }
 
 fn main()
-        uses impl Out {
+        uses Out {
     print(1_i64)
     mul(-2147483648, 2).drop()
     mul(2147483648, 2).drop()

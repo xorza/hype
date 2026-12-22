@@ -45,7 +45,7 @@ fn behind(word: &&Str) -> i32 {
 comptime AT_COMPILE = kind("into")
 
 fn main()
-        uses impl Out {
+        uses Out {
     let words = ["if", "in", "int", "into", "", "żó\n", "i", "intoo", "IF"]
     for word in &words {
         print(kind(*word))

@@ -245,14 +245,12 @@ pub enum Linkage {
     Extern,
 }
 
-/// How a function is passed the implementation of an effect it uses.
-@derive(Copy, Eq, Field, Hash)
-pub enum Passing {
-    /// `uses Out`: an external function is passed none.
-    Bare,
-    /// `uses impl Fs`: by its type, the function compiled for each.
-    Impl,
-    /// `uses dyn Out`: through a table.
+/// How an effect of a `uses` list is written.
+@derive(Copy, Eq, Field)
+pub enum EffectForm {
+    /// `uses Fs`
+    Plain,
+    /// `uses dyn Fs`
     Dyn,
 }
 
@@ -353,8 +351,8 @@ pub enum Node {
         used_effects: NodeList,
         body: Option[NodeId],
     ),
-    /// `impl Fs` or `dyn Out` after `uses`, or `Out` alone. `effect_path` is its path.
-    UsedEffect(passing: Passing, effect_path: NodeId),
+    /// `Fs` or `dyn Out` after `uses`. `effect_path` is its path.
+    UsedEffect(form: EffectForm, effect_path: NodeId),
     /// `mut n: i32`, a parameter of a function.
     Param(mutability: Mutability, name: TokenId, ty: NodeId),
     /// `T`, `T: Shape`, `T: Eq + Show`, `A = Heap` or `@must_close T`, a generic parameter
@@ -610,7 +608,7 @@ fn a_node_is_read_back_as_it_was_written(heap: Heap) {
         // No field, no word.
         (node: Node.Wildcard, words: 0_usize),
         // A list is two words, a token, a tag and an optional one a word each.
-        (node: Node.UsedEffect(passing: Passing.Dyn, effect_path: NodeId.new(9)), words: 2),
+        (node: Node.UsedEffect(form: EffectForm.Dyn, effect_path: NodeId.new(9)), words: 2),
         (node: Node.Subst(value: NodeId.new(0), spec: None), words: 2),
         // The first token, which is not taken for none.
         (node: Node.Subst(value: NodeId.new(0), spec: Some(TokenId.new(0))), words: 2),

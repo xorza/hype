@@ -66,7 +66,7 @@ impl[M: MacroAssembler + Send] Compiler[M] {
         program: &Program,
         entry: Id[Instance],
     ) -> Result[Object, CodegenError]
-            uses impl Threads {
+            uses Threads {
         self.symbols.function(Item.Start).drop()
         // A function is named once, so this ends after the program's functions and the
         // few of the runtime.
@@ -85,7 +85,7 @@ impl[M: MacroAssembler + Send] Compiler[M] {
 
     /// Writes the functions that wait, and finds where each is.
     fn write(self: &mut Self, program: &Program, entry: Id[Instance])
-            uses impl Threads {
+            uses Threads {
         let items = self.symbols.waiting()
         let job = Job(program:, entry:, system: self.system, parts: &self.parts)
         let count = min(1 + items.len() / FUNCTIONS_PER_WRITER, WRITERS_MAX)

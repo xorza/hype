@@ -41,7 +41,7 @@ comptime FAILURE: u8 = 1
 comptime NO_COMMAND: u8 = 2
 
 fn main(heap: Heap) -> u8
-        uses impl Clock, impl Env, impl Fs, impl In, impl Out, impl Processes, impl Threads {
+        uses Clock, Env, Fs, In, Out, Processes, Threads {
     let args = match Env.args() {
         Ok(args) => args,
         Err(error) => {
@@ -86,7 +86,7 @@ fn main(heap: Heap) -> u8
 /// Reads a package, checks it for `target` and prints what there is to tell, then the form of it
 /// asked for where nothing is wrong.
 fn check(heap: Heap, package: &Str, target: Target, dump: Option[Dump]) -> u8
-        uses impl Fs, impl Out {
+        uses Fs, Out {
     mut form = String.new(heap)
     let hir = (dump == Some(Dump.Hir)).then(|| &mut form)
     let packages = match asked.packages(heap, package) {
@@ -105,7 +105,7 @@ fn check(heap: Heap, package: &Str, target: Target, dump: Option[Dump]) -> u8
 
 /// Prints why a package was not read, and gives the status of that.
 fn not_read(heap: Heap, error: &LoadError) -> u8
-        uses impl Out {
+        uses Out {
     tell(String.from(heap, "${*error}\n").as_str())
     FAILURE
 }
@@ -119,7 +119,7 @@ fn checked(
     target: Target,
     hir: Option[&mut String],
 ) -> Option[(session: Session, roots: Vec[Id[Package]])]
-        uses impl Fs, impl Out {
+        uses Fs, Out {
     mut session = Session.new(heap, target)
     let roots = match session.load(packages) {
         Ok(roots) => roots.move(),
@@ -147,7 +147,7 @@ fn build(
     output: Option[&Str],
     debug_info: DebugInfo,
 ) -> u8
-        uses impl Fs, impl Out, impl Threads {
+        uses Fs, Out, Threads {
     mut packages = Vec.new(heap)
     if output.is_some() {
         match asked.program(heap, folder) {
@@ -179,7 +179,7 @@ fn build_package(
     output: Option[&Str],
     debug_info: DebugInfo,
 ) -> Option[String]
-        uses impl Fs, impl Out, impl Threads {
+        uses Fs, Out, Threads {
     mut packages = Vec.new(heap)
     packages.push(folder.move())
     let (session:, roots:) = checked(heap, packages.as_slice(), target, None)?
@@ -207,7 +207,7 @@ fn write_executable(
     output: String,
     debug_info: DebugInfo,
 ) -> Option[String]
-        uses impl Fs, impl Out, impl Threads {
+        uses Fs, Out, Threads {
     match executable.write(heap, &session.program, entry, output.as_str(), debug_info) {
         Ok(_) => Some(output.move()),
         Err(error) => {
@@ -220,7 +220,7 @@ fn write_executable(
 /// Builds a package's program where `build` writes it, runs it with `args` and this program's
 /// streams, and gives its status.
 fn run(heap: Heap, folder: &Str, args: &[&Str]) -> u8
-        uses impl Fs, impl Out, impl Processes, impl Threads {
+        uses Fs, Out, Processes, Threads {
     let package = match asked.program(heap, folder) {
         Ok(package) => package.move(),
         Err(error) => return not_read(heap, &error),
@@ -240,7 +240,7 @@ fn run(heap: Heap, folder: &Str, args: &[&Str]) -> u8
 /// Runs the tests of the packages of `folder` whose name holds `only`, `jobs` at once at most. The
 /// status is a failure where one fails, or where none has such a name.
 fn test(heap: Heap, folder: &Str, only: Option[&Str], jobs: Option[usize]) -> u8
-        uses impl Clock, impl Fs, impl Out, impl Processes, impl Threads {
+        uses Clock, Fs, Out, Processes, Threads {
     let folders = match asked.packages(heap, folder) {
         Ok(folders) => folders.move(),
         Err(error) => return not_read(heap, &error),
@@ -288,7 +288,7 @@ fn test(heap: Heap, folder: &Str, only: Option[&Str], jobs: Option[usize]) -> u8
 
 /// Prints the tree of each file, after what is wrong with it.
 fn syntax(heap: Heap, files: &[&Str], is_manifest: bool) -> u8
-        uses impl Fs, impl Out {
+        uses Fs, Out {
     for path in files {
         let source = match package_files.read(heap, String.from(heap, *path)) {
             Ok(source) => source.move(),

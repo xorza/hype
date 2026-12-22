@@ -9,7 +9,7 @@ fn sub(a: u7, b: u7) -> u7 {
 }
 
 fn main()
-        uses impl Out {
+        uses Out {
     print(1_i64)
     sub(5, 5).drop()
     sub(5, 6).drop()

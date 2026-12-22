@@ -8,7 +8,7 @@ use std.ops.Mul
 use std.out.{Out, print}
 
 fn say(x: i64)
-        uses impl Out {
+        uses Out {
     print(x)
 }
 
@@ -68,7 +68,7 @@ impl Mul[Vec2] for i64 {
 // 9, the larger; 1 and 0, two sums that differ and two that do not; 7 from a pair copied;
 // 4 and 6, a vector scaled by a number; 1, `ge` through `Ord.ge`; 20 and 10, chosen.
 fn main()
-        uses impl Out {
+        uses Out {
     let small = Money(cents: 5)
     let big = Money(cents: 9)
     say(largest(small.move(), big.move()).cents)

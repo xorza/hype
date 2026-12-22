@@ -14,7 +14,7 @@ impl Shape { }
 @test
 fn marked() { }
 
-fn effects() uses impl Clock { }
+fn effects() uses Clock { }
 async fn waits() { }
 
 @derive(Copy)

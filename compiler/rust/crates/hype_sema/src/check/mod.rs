@@ -6,7 +6,7 @@ use core::slice;
 
 use hype_collections::{BitSet, IdList, ListPool, SideTable, Table, index};
 use hype_source::Location;
-use hype_syntax::{Mutability, Node, NodeId, NodeList, Passing, Safety, TokenId, TokenKind};
+use hype_syntax::{Mutability, Node, NodeId, NodeList, Safety, TokenId, TokenKind};
 
 use crate::borrowck::Borrowck;
 use crate::check::closure::ClosureFrame;
@@ -25,6 +25,7 @@ use crate::mir::move_paths::MovePaths;
 use crate::program::Program;
 use crate::program::builtin::Builtin;
 use crate::program::def::{Def, DefId, DefKind, Parent};
+use crate::program::effect::Passing;
 use crate::program::error::{CaptureWhy, Expected, SemaError, Through};
 use crate::program::generic_param::GenericKind;
 use crate::program::impl_block::Owner;
@@ -619,7 +620,9 @@ impl<'p> Checker<'p> {
             let token = self.names.first_token(node);
             let first = index::to_usize(self.names.program.written_count(signature));
             let passed = self.names.program.effects[signature.effects].to_vec();
-            let passed = passed.iter().filter(|used| used.passing != Passing::Bare);
+            let passed = passed
+                .iter()
+                .filter(|used| used.passing != Passing::Nothing);
             for (nth, used) in (first..).zip(passed) {
                 let ty = self.names.program.ty_lists[signature.params][nth];
                 self.enter_effect(used.def, ty, token);

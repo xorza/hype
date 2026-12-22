@@ -272,7 +272,7 @@ module.exports = grammar({
       ),
 
     used_effect: ($) =>
-      seq(optional(field("passing", choice("impl", "dyn"))), field("effect", $._postfix)),
+      seq(optional(field("form", "dyn")), field("effect", $._postfix)),
 
     struct: ($) =>
       seq(

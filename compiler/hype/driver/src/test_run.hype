@@ -29,7 +29,7 @@ comptime SLOW_S = 60_i64
 /// ended, and one that takes long as it does. `left_out` is how many the packages have beside them.
 /// Gives whether every one passed.
 pub fn run(heap: Heap, packages: &[PackageTests], left_out: usize, jobs: Option[usize]) -> bool
-        uses impl Clock, impl Out, impl Processes, impl Threads {
+        uses Clock, Out, Processes, Threads {
     mut tests: Vec[(package: &PackageTests, name: &Str)] = Vec.new(heap)
     mut names: Vec[String] = Vec.new(heap)
     for package in packages {
@@ -71,7 +71,7 @@ fn run_test(
     at: usize,
     report: &Mutex[TestReport],
 ) -> Result[TestEnd, IoError]
-        uses impl Clock, impl Out, impl Processes {
+        uses Clock, Out, Processes {
     let args = [name]
     let command = Command(
         program: package.executable.as_str(),
@@ -153,7 +153,7 @@ impl Out for &Printed {
 
 @test
 fn a_test_that_takes_long_is_named_once(heap: Heap)
-        uses impl Clock, impl Threads {
+        uses Clock, Threads {
     mut names = Vec.new(heap)
     for name in &["a", "b", "c"] {
         names.push(String.from(heap, *name))

@@ -24,7 +24,7 @@ impl Session {
 
     /// Reads the packages in the folders `built`, and every package they depend on.
     pub fn load(self: &mut Self, built: &[String]) -> Result[Vec[Id[Package]], LoadError]
-            uses impl Fs {
+            uses Fs {
         package_loader.load(self.heap, &mut self.program, built)
     }
 

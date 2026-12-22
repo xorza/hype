@@ -10,7 +10,7 @@ use std.panic.{assert, assert_eq}
 use std.pattern.Pattern
 
 fn parts[P: Pattern](text: &Str, separator: P)
-        uses impl Out {
+        uses Out {
     print("split")
     for part in text.split(separator.move()) {
         print("[${part}]")
@@ -18,7 +18,7 @@ fn parts[P: Pattern](text: &Str, separator: P)
 }
 
 fn lines(text: &Str)
-        uses impl Out {
+        uses Out {
     print("lines")
     for line in text.lines() {
         // A carriage return left in a line is shown as `r`.
@@ -30,7 +30,7 @@ fn lines(text: &Str)
 }
 
 fn words(text: &Str)
-        uses impl Out {
+        uses Out {
     print("words")
     for word in text.split_whitespace() {
         print("[${word}]")
@@ -38,7 +38,7 @@ fn words(text: &Str)
 }
 
 fn main()
-        uses impl Out {
+        uses Out {
     parts("a,b,c", ',')
     parts("", ',')
     parts(",", ',')

@@ -50,7 +50,7 @@ comptime TWICE = LEN * 2
 @deprecated("use `sizes`")
 fn extents(e: Extent) -> i32 { plus(e.width, LEN) + append(1) }
 
-fn time() -> i32 uses impl Clock, impl Timer { Clock.now() + Timer.now() }
+fn time() -> i32 uses Clock, Timer { Clock.now() + Timer.now() }
 
 fn total[T: Area](x: &T, y: &Size) -> i32 { x.area() + y.area() + Area.area(y) }
 

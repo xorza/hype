@@ -44,25 +44,25 @@ File
             ret: Name R
       ret: Name R
       uses:
-        UsedEffect passing=Impl
+        UsedEffect form=Plain
           effect: Name Clock
-        UsedEffect passing=Impl
+        UsedEffect form=Plain
           effect: Name Out
     Fn visibility=Private asyncness=Plain safety=Safe linkage=Own name=both
       params:
         Param mutability=Shared name=f
           ty: FnType asyncness=Plain
             uses:
-              UsedEffect passing=Dyn
+              UsedEffect form=Dyn
                 effect: Name Out
-              UsedEffect passing=Dyn
+              UsedEffect form=Dyn
                 effect: Name Net
         Param mutability=Shared name=n
           ty: Name i32
         Param mutability=Shared name=g
           ty: FnType asyncness=Plain
             uses:
-              UsedEffect passing=Dyn
+              UsedEffect form=Dyn
                 effect: Name Out
     Fn visibility=Private asyncness=Plain safety=Safe linkage=Own name=pair
       params:
@@ -72,7 +72,7 @@ File
             args:
               FnType asyncness=Plain
                 uses:
-                  UsedEffect passing=Dyn
+                  UsedEffect form=Dyn
                     effect: Name Out
               Name i32
         Param mutability=Shared name=b
@@ -81,9 +81,9 @@ File
             args:
               FnType asyncness=Plain
                 uses:
-                  UsedEffect passing=Dyn
+                  UsedEffect form=Dyn
                     effect: Name Out
-                  UsedEffect passing=Dyn
+                  UsedEffect form=Dyn
                     effect: Name Net
     Fn visibility=Private asyncness=Plain safety=Safe linkage=Own name=serve
       params:
@@ -97,7 +97,7 @@ File
                     operand: Name Request
                 ret: Name Response
                 uses:
-                  UsedEffect passing=Dyn
+                  UsedEffect form=Dyn
                     effect: Name Net
         Param mutability=Shared name=f
           ty: FnType asyncness=Async
@@ -117,15 +117,15 @@ File
           name: Name start
           ty: FnType asyncness=Plain
             uses:
-              UsedEffect passing=Dyn
+              UsedEffect form=Dyn
                 effect: Name Clock
-              UsedEffect passing=Dyn
+              UsedEffect form=Dyn
                 effect: Name Out
         FieldDecl visibility=Private
           name: Name stop
           ty: FnType asyncness=Plain
             uses:
-              UsedEffect passing=Dyn
+              UsedEffect form=Dyn
                 effect: Field name=Out
                   base: Field name=io
                     base: Name std
@@ -141,7 +141,7 @@ File
             args:
               FnType asyncness=Plain
                 uses:
-                  UsedEffect passing=Dyn
+                  UsedEffect form=Dyn
                     effect: Name Out
     Fn visibility=Private asyncness=Plain safety=Safe linkage=Own name=f
       body: Block

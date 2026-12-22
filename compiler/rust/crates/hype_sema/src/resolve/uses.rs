@@ -4,11 +4,11 @@
 use alloc::vec::Vec;
 
 use hype_collections::index;
-use hype_syntax::{Mutability, Node, NodeId, NodeList, Passing, Visibility};
+use hype_syntax::{EffectForm, Mutability, Node, NodeId, NodeList, Visibility};
 
 use crate::program::def::{DefId, DefKind};
-use crate::program::effect::{EffectsId, UsedEffect};
-use crate::program::error::{DynWhy, OperationWhy, PassingWhy, SemaError};
+use crate::program::effect::{EffectsId, Passing, UsedEffect};
+use crate::program::error::{DynWhy, EffectFormWhy, OperationWhy, SemaError};
 use crate::program::generic_param::GenericParam;
 use crate::program::impl_block::{ImplId, ImplOf};
 use crate::program::reported::Reported;
@@ -17,7 +17,7 @@ use crate::program::trait_ref::{Bound, TraitRef};
 use crate::program::ty::{Arg, TyId, TyKind};
 use crate::resolve::{Resolver, Wanted};
 
-/// What a `uses` list is written on, which says how its effects may be passed.
+/// What a `uses` list is written on, which says how its effects may be written.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub(super) enum UsesOf {
     Fn,
@@ -47,21 +47,25 @@ impl Resolver<'_> {
         let mut result = Ok(());
         for nth in 0..uses.len() {
             let node = self.nth(uses, nth);
-            let Node::UsedEffect { passing, effect } = self.node(node) else {
+            let Node::UsedEffect { form, effect } = self.node(node) else {
                 unreachable!("a list of effects holds effects");
             };
-            let why = match (of, passing) {
-                (UsesOf::Fn, Passing::Impl | Passing::Dyn)
-                | (UsesOf::ExternFn, Passing::Bare)
-                | (UsesOf::FnTy, Passing::Dyn) => None,
-                (UsesOf::Fn, Passing::Bare) => Some(PassingWhy::Unsaid),
-                (UsesOf::ExternFn, Passing::Impl | Passing::Dyn) => Some(PassingWhy::Extern),
-                (UsesOf::FnTy, Passing::Bare | Passing::Impl) => Some(PassingWhy::FnTy),
-            };
             let at = self.at(node);
-            if let Some(why) = why {
-                result = Err(self.error(SemaError::EffectPassing { why, at }));
-            }
+            let passing = match (of, form) {
+                (UsesOf::Fn, EffectForm::Plain) => Passing::Direct,
+                (UsesOf::Fn | UsesOf::FnTy, EffectForm::Dyn) => Passing::Table,
+                (UsesOf::ExternFn, EffectForm::Plain) => Passing::Nothing,
+                (UsesOf::ExternFn, EffectForm::Dyn) => {
+                    let why = EffectFormWhy::Extern;
+                    result = Err(self.error(SemaError::EffectForm { why, at }));
+                    Passing::Nothing
+                }
+                (UsesOf::FnTy, EffectForm::Plain) => {
+                    let why = EffectFormWhy::FnTy;
+                    result = Err(self.error(SemaError::EffectForm { why, at }));
+                    Passing::Table
+                }
+            };
             match self.effect_named(effect, visibility) {
                 Ok(def) if found.iter().any(|used| used.def == def) => {
                     result = Err(self.error(SemaError::EffectTwice { at }));
@@ -100,7 +104,7 @@ impl Resolver<'_> {
                 return;
             }
         };
-        let is_impl = |used: &&UsedEffect| used.passing == Passing::Impl;
+        let is_impl = |used: &&UsedEffect| used.passing == Passing::Direct;
         let params = &mut self.program.generic_params[hidden];
         let written = effects.iter().filter(is_impl).map(|used| used.def);
         let mut ordered: Vec<(DefId, GenericParam)> = written.zip(params.iter().copied()).collect();
@@ -156,13 +160,13 @@ impl Resolver<'_> {
         for slot in 0..self.program.effects[effects].len() {
             let UsedEffect { def, passing } = self.program.effects[effects][slot];
             tys.push(match passing {
-                Passing::Bare => continue,
-                Passing::Impl => {
+                Passing::Nothing => continue,
+                Passing::Direct => {
                     let implementation = self.effect_param(nth);
                     nth += 1;
                     self.reference(Mutability::Shared, implementation)
                 }
-                Passing::Dyn => self.program.effect_pair(def),
+                Passing::Table => self.program.effect_pair(def),
             });
         }
     }

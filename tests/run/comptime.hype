@@ -5,7 +5,7 @@ dependencies = (std: (path: "../library/std"))
 use std.out.{Out, print}
 
 fn say(x: i64)
-        uses impl Out {
+        uses Out {
     print(x)
 }
 
@@ -41,7 +41,7 @@ fn sum(xs: &[i64]) -> i64 {
 }
 
 fn main()
-        uses impl Out {
+        uses Out {
     mut i = 0_usize
     while i < COUNT {
         say(SQUARES[i])

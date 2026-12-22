@@ -9,7 +9,7 @@ fn add(a: u64, b: u64) -> u64 {
 }
 
 fn main()
-        uses impl Out {
+        uses Out {
     print(1_i64)
     add(18446744073709551614, 1).drop()
     add(18446744073709551615, 1).drop()

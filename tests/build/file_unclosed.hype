@@ -8,8 +8,8 @@ use std.fs.Fs
 use std.fs.OpenMode
 use std.io_error.IoError
 
-fn bad() -> Result[(), IoError] uses impl Fs {
+fn bad() -> Result[(), IoError] uses Fs {
     let f = File.open("a.txt", OpenMode.Read)?
 }
 
-fn main() uses impl Fs { bad() catch _ { } }
+fn main() uses Fs { bad() catch _ { } }
