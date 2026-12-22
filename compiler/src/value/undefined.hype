@@ -1,0 +1,58 @@
+use std.cmp.Eq
+use std.fmt.Show
+use std.fmt.Writer
+use std.marker.Copy
+
+/// What no checked program does, and `unsafe` code did, but for [`Self::Relocked`].
+@derive(Copy)
+@derive(Eq)
+pub enum Undefined {
+    /// A read or a write past the value it is of.
+    OutOfBounds,
+    /// A read or a write through a reference whose target's storage ended.
+    Dead,
+    /// A read of a byte nothing wrote.
+    Unset,
+    /// A read or a write through a pointer to a place of a smaller alignment than the value's.
+    Misaligned,
+    /// A part of a pointer read as one, or a value read or written through a pointer made of
+    /// a number.
+    NoPointer,
+    /// A byte of a pointer read as a number or a text: the run has no address to give.
+    PointerRead,
+    /// A value its type has not: a `bool` other than 0 and 1, an enum's tag of no variant.
+    Invalid,
+    /// A free of what the heap did not give, or of another size or alignment than it gave.
+    FreeMismatch,
+    /// The distance of two pointers into two values, or not a whole number of values apart,
+    /// or to values of no size.
+    Apart,
+    /// A lock taken by the thread that holds it: no error of `unsafe` code, and it never returns.
+    Relocked,
+    /// A lock given up that nobody holds.
+    NotLocked,
+}
+
+impl Show for Undefined {
+    fn show(self: &Self, out: &mut Writer) {
+        out.put(match self {
+            Undefined.OutOfBounds => {
+                "a value is read or written past its end, or a pointer moved past it"
+            },
+            Undefined.Dead => "a reference or a pointer is used after what it refers to ended",
+            Undefined.Unset => "a byte that was never written is read",
+            Undefined.Misaligned => "a value is read or written where its alignment is not",
+            Undefined.NoPointer => "bytes that hold no pointer are used as one",
+            Undefined.PointerRead => "the bytes of a pointer are read as a number",
+            Undefined.Invalid => "a value is read that its type does not have",
+            Undefined.FreeMismatch => {
+                "memory is freed that the heap did not give, or with another size or alignment than it was asked"
+            },
+            Undefined.Apart => {
+                "the distance of two pointers is asked that do not point into one value a whole number of values apart"
+            },
+            Undefined.Relocked => "a lock is taken again inside itself, which would wait for ever",
+            Undefined.NotLocked => "a lock is given up that is not held",
+        })
+    }
+}

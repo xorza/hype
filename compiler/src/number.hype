@@ -17,6 +17,9 @@ use token.TokenKind
 pub struct Number {
     /// `Int`, or `Float` for one with a point or an exponent.
     pub kind: TokenKind,
+    pub base: Base,
+    /// Its digits, with a point and an exponent where it has them, and up to its suffix.
+    pub digits: Span,
     pub end: usize,
     /// The first thing wrong with it.
     pub error: Option[SyntaxError],
@@ -24,16 +27,20 @@ pub struct Number {
 
 @derive(Copy)
 @derive(Eq)
-enum Base { Binary, Octal, Decimal, Hex }
+pub enum Base { Binary, Octal, Decimal, Hex }
 
 impl Base {
-    fn has_digit(self: Self, byte: char) -> bool {
+    pub fn radix(self: Self) -> u32 {
         match self {
-            Base.Binary => byte.digit(2).is_some(),
-            Base.Octal => byte.digit(8).is_some(),
-            Base.Decimal => byte.is_ascii_digit(),
-            Base.Hex => byte.digit(16).is_some(),
+            Base.Binary => 2,
+            Base.Octal => 8,
+            Base.Decimal => 10,
+            Base.Hex => 16,
         }
+    }
+
+    fn has_digit(self: Self, byte: char) -> bool {
+        byte.digit(self.radix()).is_some()
     }
 }
 
@@ -73,6 +80,8 @@ impl Number {
         let kind = if run_count == 1 { TokenKind.Int } else { TokenKind.Float }
         Number(
             kind: kind,
+            base: base,
+            digits: Span(start: whole.start, end: rest.start),
             end: rest.end,
             error: check(text, start, base, kind, &runs[0..run_count], rest),
         )
@@ -142,13 +151,13 @@ fn check(
     } else {
         match NumberType.from_name(&text[rest.start..rest.end]) {
             None => SyntaxErrorKind.UnknownSuffix,
-            Some(NumberType.Int) => {
+            Some(NumberType.Int(ty: _)) => {
                 if kind == TokenKind.Int {
                     return None
                 }
                 SyntaxErrorKind.IntSuffixOnFloat
             },
-            Some(NumberType.Float) => {
+            Some(NumberType.Float(ty: _)) => {
                 if base == Base.Decimal {
                     return None
                 }

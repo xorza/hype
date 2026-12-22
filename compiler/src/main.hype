@@ -1,83 +1,128 @@
-//! `compiler [--manifest] <file>...` prints the tree of each source file, or of each manifest, after
-//! what is wrong with it where anything is.
+//! The compiler, written in Hype. It reads the command line and the files, and runs the compiler's
+//! stages in order; no stage does I/O.
 
 use ast.Ast
-use diagnostic
+use command
+use command.Command
+use command.Dump
+use command.UsageError
+use diagnostic.Diagnostic
+use diagnostic.Place
+use diagnostic.Severity
 use error.SyntaxError
+use host.host
+use load_error.LoadError
+use package_files
+use session.Session
 use source_file.SourceFile
+use span.Location
 use std.alloc.Heap
 use std.cmp.Eq
 use std.cmp.Ord
-use std.convert.From
-use std.env.ArgsError
 use std.env.Env
-use std.fmt.Show
-use std.fmt.Writer
-use std.fs.File
 use std.fs.Fs
-use std.fs.OpenMode
-use std.io_error.IoError
 use std.out.Out
 use std.string.String
 use std.vec.Vec
+use table.Table
+use target.Target
 
-enum MainError { Usage, Args { cause: ArgsError }, Io { cause: IoError } }
+/// The status of a command that failed, and that of a command line that is none.
+comptime FAILURE: u8 = 1
+comptime NO_COMMAND: u8 = 2
 
-impl Show for MainError {
-    fn show(self: &Self, out: &mut Writer) {
-        match self {
-            MainError.Usage => out.put("usage: compiler [--manifest] <file>..."),
-            MainError.Args(cause) => cause.show(out),
-            MainError.Io(cause) => cause.show(out),
+fn main(heap: Heap) -> u8 uses impl Env, impl Fs, impl Out {
+    let args = match Env.args() {
+        Ok(args) => args,
+        Err(error) => {
+            tell(String.from(heap, "error: ${error}\n").as_str())
+            return NO_COMMAND
+        },
+    }
+    match command.parse(&args[1..args.len()]) {
+        Ok(Command.Check(package, target, dump)) => {
+            check(heap, package, target.unwrap_or(host(heap)), dump)
+        },
+        Ok(Command.Syntax(files, is_manifest)) => syntax(heap, files, is_manifest),
+        Err(error) => {
+            tell(String.from(heap, "error: ${error}\n").as_str())
+            NO_COMMAND
+        },
+    }
+}
+
+/// Reads a package, checks it for `target` and prints what there is to tell, then the form of it
+/// asked for where nothing is wrong.
+fn check(
+    heap: Heap,
+    package: &Str,
+    target: Target,
+    dump: Option[Dump],
+) -> u8 uses impl Fs, impl Out {
+    mut session = Session.new(heap, target)
+    match session.load(package) {
+        Ok(_) => { },
+        Err(error) => {
+            tell(String.from(heap, "${error}\n").as_str())
+            return FAILURE
+        },
+    }
+    mut form = String.new(heap)
+    if dump == Some(Dump.Hir) {
+        session.program.check_with_hir(&mut form)
+    } else {
+        session.program.check()
+    }
+    mut report = String.new(heap)
+    let error_count = session.report(&mut report)
+    tell(report.as_str())
+    if error_count > 0 {
+        return FAILURE
+    }
+    if dump == Some(Dump.Mir) {
+        session.program.dump_mir(&mut form)
+    }
+    print_all(form.as_str())
+    0
+}
+
+/// Prints the tree of each file, after what is wrong with it.
+fn syntax(heap: Heap, files: &[&Str], is_manifest: bool) -> u8 uses impl Fs, impl Out {
+    for path in files {
+        let source = match package_files.read(heap, String.from(heap, *path)) {
+            Ok(source) => source.move(),
+            Err(error) => {
+                tell(String.from(heap, "${error}\n").as_str())
+                return FAILURE
+            },
         }
-    }
-}
-
-impl From[ArgsError] for MainError {
-    fn from(cause: ArgsError) -> MainError {
-        MainError.Args(cause: cause.move())
-    }
-}
-
-impl From[IoError] for MainError {
-    fn from(cause: IoError) -> MainError {
-        MainError.Io(cause: cause.move())
-    }
-}
-
-fn main(heap: Heap) -> Result[(), MainError] uses impl Env, impl Fs, impl Out {
-    let args = Env.args()?
-    let is_manifest = args.len() > 1 && args[1] == "--manifest"
-    let first = if is_manifest { 2_usize } else { 1 }
-    if args.len() <= first {
-        fail MainError.Usage
-    }
-    for path in &args[first..args.len()] {
-        let text = read(heap, *path)?
         mut out = String.new(heap)
-        describe(heap, *path, text.as_str(), is_manifest, &mut out)
-        Out.write(out.as_str())?
+        describe(heap, source.move(), is_manifest, &mut out)
+        print_all(out.as_str())
     }
+    0
 }
 
-fn read(heap: Heap, path: &Str) -> Result[String, IoError] uses impl Fs {
-    let file = File.open(path, OpenMode.Read)?
-    defer file.close()
-    file.read_text(heap)
-}
-
-/// Appends the tree of the file `path`, whose text is `text`, after what is wrong with it.
-fn describe(heap: Heap, path: &Str, text: &Str, is_manifest: bool, out: &mut String) {
+/// Appends the tree of a file, after what is wrong with it.
+fn describe(heap: Heap, source: SourceFile, is_manifest: bool, out: &mut String) {
+    let text = source.text()
     let ast = if is_manifest { Ast.parse_manifest(heap, text) } else { Ast.parse(heap, text) }
     let errors = in_order(heap, ast.errors())
-    let source = SourceFile.new(heap, path, text)
+    mut files = Table.new(heap)
+    let file = files.push(source.move())
     for error in &errors {
-        diagnostic.render(&source, error, out)
+        let diagnostic = Diagnostic(
+            severity: Severity.Error,
+            message: error.kind.message(heap),
+            place: Place.Span(at: Location(file: file, span: error.at)),
+            notes: Vec.new(heap),
+        )
+        diagnostic.render(&files, out)
     }
     if !errors.is_empty() {
         out.append("\n")
     }
-    ast.dump(text, out)
+    ast.dump(files[file].text(), out)
 }
 
 /// The errors by where they start and then where they end, those of one place as they were found.
@@ -100,4 +145,15 @@ fn in_order(heap: Heap, errors: &[SyntaxError]) -> Vec[SyntaxError] {
 
 fn is_before(a: &SyntaxError, b: &SyntaxError) -> bool {
     a.at.start < b.at.start || a.at.start == b.at.start && a.at.end < b.at.end
+}
+
+/// Writes `text` to the standard error. A stream that is closed, as a pipe whose reader left, has
+/// no one to tell, and the exit status says the rest.
+fn tell(text: &Str) uses impl Out {
+    Out.write_error(text).drop()
+}
+
+/// Writes `text` to the standard output, as [`tell`] does to the error.
+fn print_all(text: &Str) uses impl Out {
+    Out.write(text).drop()
 }

@@ -1,0 +1,306 @@
+use hir.Borrow
+use id.Id
+use id.Run
+use mir.Block
+use mir.Callee
+use mir.Case
+use mir.Mir
+use mir.Operand
+use mir.Place
+use mir.Projection
+use mir.Rvalue
+use mir.Statement
+use mir.Terminator
+use node.Mutability
+use node.NodeId
+use number_type.IntType
+use program.Program
+use program.adt.field_count
+use program.adt.field_ty
+use program.adt.variant_field_ty
+use program.adt.variants_of
+use program.def.Def
+use program.def.DefKind
+use program.instances.virtual_callee
+use program.lang.LangItem
+use program.layouts.tag_ty
+use program.member_key.MemberKey
+use program.ownership.has_destructor
+use program.ownership.may_destroy
+use program.solve.solve
+use program.trait_ref.TraitRef
+use program.ty.Arg
+use program.ty.TyKind
+use program.vtable.DROP_SLOT
+use std.alloc.Heap
+use std.panic.panic
+use std.vec.Vec
+use value.Value
+use value.bin_op.BinOp
+
+/// Writes out each drop of a body whose types are known, of a value that may run a
+/// destructor: its `Destroy` impl's `destroy`, given a `&mut` to the value, then each part
+/// that may run one, in the order declared, as rustc's drop glue ends a value
+/// ([reference: destructors](https://doc.rust-lang.org/reference/destructors.html)). A drop
+/// of a value that runs none stays, and ends nothing.
+///
+/// The drop's block goes on to the blocks it is written as, which follow the body's own:
+/// an enum's tells its variant by a switch on its tag, and an array's goes through its
+/// values from the first in a loop.
+pub struct Destroyer {
+    pub program: &mut Program,
+    pub mir: &mut Mir,
+    /// The trait `Destroy`, whose impl a type's destructor is.
+    trait_def: Id[Def],
+    /// `Destroy`'s `destroy`, which a call names.
+    destroy: Id[Def],
+}
+
+impl Destroyer {
+    /// Writes out `mir`'s drops, where the program declares `Destroy`.
+    pub fn run(program: &mut Program, mir: &mut Mir) {
+        let trait_def = program.lang.get(LangItem.Destroy) else { return }
+        let name = program.symbols.intern("destroy")
+        let destroy = program.trait_items.get(&MemberKey(def: trait_def, name: name)) else {
+            panic("a checked `Destroy` declares `destroy`")
+        }
+        let heap = program.heap
+        let destroy = *destroy
+        mut destroyer = Destroyer(
+            program: program,
+            mir: mir,
+            trait_def: trait_def,
+            destroy: destroy,
+        )
+        // The blocks the drops add follow, and end in no `Drop` of their own.
+        let block_count = destroyer.mir.blocks.len()
+        for each in 0..block_count {
+            let block = Id[Block].new(each)
+            let (place, next, node) = match destroyer.mir.blocks[block] {
+                Block(terminator: Terminator.Drop(place, next), node, statements: _) => (
+                    place: place,
+                    next: next,
+                    node: node,
+                ),
+                _ => { continue },
+            }
+            let ty = destroyer.mir.place_ty(destroyer.program, place)
+            // A closure a `fn` held by value lends ends where it is written.
+            let is_erased = (match destroyer.program.types[ty] {
+                TyKind.Dyn(dyn_ty: _) | TyKind.Fn(fn_ty: _) => true,
+                _ => false,
+            }) &&
+                destroyer.mir.is_behind(place)
+            if is_erased {
+                let first = destroyer.erased(heap, place, next, node)
+                destroyer.mir.blocks[block].terminator = Terminator.Goto(block: first)
+            } else if may_destroy(destroyer.program, ty) {
+                let first = destroyer.end(heap, place, ty, next, node)
+                destroyer.mir.blocks[block].terminator = Terminator.Goto(block: first)
+            }
+        }
+    }
+
+    /// The first block of the end of the value `place` holds, of the type `ty`, which goes
+    /// on to `next`.
+    pub fn end(
+        self: &mut Self,
+        heap: Heap,
+        place: Place,
+        ty: Id[TyKind],
+        next: Id[Block],
+        node: NodeId,
+    ) -> Id[Block] {
+        // The parts, the last first, so the first runs first.
+        mut next = next
+        match self.program.types[ty] {
+            TyKind.Adt(def, args: _) => if self.program.defs[def].kind == DefKind.Enum {
+                next = self.variants(heap, place, ty, next, node)
+            } else {
+                for back in 0..field_count(self.program, ty) {
+                    let field = field_count(self.program, ty) - 1 - back
+                    let part = field_ty(self.program, ty, field)
+                    if may_destroy(self.program, part) {
+                        let at = self.mir.project(heap, place, Projection.Field(value: field))
+                        next = self.end(heap, at, part, next, node)
+                    }
+                }
+            },
+            TyKind.Tuple(fields: _) | TyKind.Closure(closure: _) => {
+                for back in 0..field_count(self.program, ty) {
+                    let field = field_count(self.program, ty) - 1 - back
+                    let part = field_ty(self.program, ty, field)
+                    if may_destroy(self.program, part) {
+                        let at = self.mir.project(heap, place, Projection.Field(value: field))
+                        next = self.end(heap, at, part, next, node)
+                    }
+                }
+            },
+            TyKind.ArrayTy(elem, len) => {
+                let len = match self.program.values[len] {
+                    Value.Int(bits: len, ty: _) => len,
+                    _ => { panic("an array of a body that runs has a number of values") },
+                }
+                if len > 0 {
+                    let len = self.usize_ty(len)
+                    next = self.values(heap, place, elem, len, next, node)
+                }
+            },
+            // As many as the pointer it is behind says.
+            TyKind.Slice(elem) => {
+                let usize_ty = self.program.types.intern(TyKind.Int(ty: IntType.Usize))
+                let len = self.mir.push_local(usize_ty)
+                let first = self.values(heap, place, elem, Operand.Copy(value: len), next, node)
+                let read = Statement.Assign(place: len, value: Rvalue.Len(value: place))
+                next = self.mir.push_block(&[read], Terminator.Goto(block: first), node)
+            },
+            _ => panic("a type that may run a destructor holds values"),
+        }
+        let def = match self.program.types[ty] {
+            TyKind.Adt(def, args: _) => def,
+            _ => { return next },
+        }
+        if !has_destructor(self.program, def) {
+            return next
+        }
+        // The impl may be for some arguments alone.
+        let generics = self.program.args.intern(&[Arg.Ty(ty: ty)])
+        let goal = TraitRef(def: self.trait_def, args: generics)
+        if solve(self.program, goal, Run.new(0, 0)).is_err() {
+            return next
+        }
+        let reference = self.program.types.intern(
+            TyKind.Ref(mutability: Mutability.Mutable, pointee: ty),
+        )
+        let unit = self.program.types.intern(TyKind.Unit)
+        let to = self.mir.push_local(reference)
+        let result = self.mir.push_local(unit)
+        let lend = Statement.Assign(
+            place: to,
+            value: Rvalue.Ref(borrow: Borrow.Mutable, place: place),
+        )
+        let args = self.mir.operands.intern(&[Operand.Move(value: to)])
+        let call = Terminator.Call(
+            callee: Callee.Item(def: self.destroy, args: generics),
+            args: args,
+            dest: result,
+            next: next,
+        )
+        self.mir.push_block(&[lend], call, node)
+    }
+
+    /// The end of the value `place` holds, whose type a `dyn` or a `fn` hides: the function of
+    /// its table that ends one, given where it is.
+    fn erased(
+        self: &mut Self,
+        heap: Heap,
+        place: Place,
+        next: Id[Block],
+        node: NodeId,
+    ) -> Id[Block] {
+        let pointer = self.mir.holder(heap, place)
+        let args = self.mir.operands.intern(&[Operand.Copy(value: pointer)])
+        let unit = self.program.types.intern(TyKind.Unit)
+        let no_params = self.program.ty_lists.intern(&[])
+        let call = Terminator.Call(
+            callee: virtual_callee(self.program, no_params, unit, DROP_SLOT),
+            args: args,
+            dest: self.mir.push_local(unit),
+            next: next,
+        )
+        self.mir.push_block(&[], call, node)
+    }
+
+    /// The `usize` `bits`.
+    fn usize_ty(self: &mut Self, bits: u64) -> Operand {
+        let value = Value.Int(ty: IntType.Usize, bits: bits)
+        Operand.Const(value: self.program.values.intern(value))
+    }
+
+    /// The end of each part of the variant an enum, `ty`, holds in `place`, after a switch on
+    /// its tag: a variant none of whose parts may run a destructor goes on to `next`.
+    pub fn variants(
+        self: &mut Self,
+        heap: Heap,
+        place: Place,
+        ty: Id[TyKind],
+        next: Id[Block],
+        node: NodeId,
+    ) -> Id[Block] {
+        mut cases = Vec.new(heap)
+        for variant in 0..variants_of(self.program, ty).len() {
+            let fields = variants_of(self.program, ty)[variant].fields
+            mut first = next
+            for back in 0..fields.end() - fields.start() {
+                let field = fields.end() - fields.start() - 1 - back
+                let part = variant_field_ty(self.program, ty, variant, field)
+                if may_destroy(self.program, part) {
+                    let at = self.mir.project(
+                        heap,
+                        place,
+                        Projection.VariantField(variant: variant, field: field),
+                    )
+                    first = self.end(heap, at, part, first, node)
+                }
+            }
+            if first != next {
+                cases.push(Case(value: u64.from(variant), target: first))
+            }
+        }
+        if cases.is_empty() {
+            return next
+        }
+        let tag = self.mir.push_local(tag_ty(self.program, ty))
+        let read = Statement.Assign(place: tag, value: Rvalue.Discriminant(value: place))
+        let switch = Terminator.Switch(
+            value: Operand.Copy(value: tag),
+            cases: self.mir.cases.intern(cases.as_slice()),
+            otherwise: next,
+        )
+        self.mir.push_block(&[read], switch, node)
+    }
+
+    /// The end of each of the `len` values of the array or the slice `place` holds, of the type `elem`,
+    /// from the first: a loop over a position below `len`.
+    fn values(
+        self: &mut Self,
+        heap: Heap,
+        place: Place,
+        elem: Id[TyKind],
+        len: Operand,
+        next: Id[Block],
+        node: NodeId,
+    ) -> Id[Block] {
+        let usize_ty = self.program.types.intern(TyKind.Int(ty: IntType.Usize))
+        let bool_ty = self.program.types.intern(TyKind.Bool)
+        let zero = self.usize_ty(0)
+        let one = self.usize_ty(1)
+        let at = self.mir.push_local(usize_ty)
+        let is_below = self.mir.push_local(bool_ty)
+        // The test's block is written first, with no way on yet: each other one leads there.
+        let test = self.mir.push_block(&[], Terminator.Goto(block: next), node)
+        let step = Statement.Assign(
+            place: at,
+            value: Rvalue.Binary(op: BinOp.Add, lhs: Operand.Copy(value: at), rhs: one),
+        )
+        let step = self.mir.push_block(&[step], Terminator.Goto(block: test), node)
+        let value = self.mir.project(heap, place, Projection.Index(value: at.local))
+        let body = self.end(heap, value, elem, step, node)
+        let compare = Statement.Assign(
+            place: is_below,
+            value: Rvalue.Binary(op: BinOp.Lt, lhs: Operand.Copy(value: at), rhs: len),
+        )
+        let start = self.mir.statements.len()
+        self.mir.statements.push(compare)
+        self.mir.nodes.push(node)
+        let test_block = &mut self.mir.blocks[test]
+        test_block.statements = Run.new(start, start + 1)
+        test_block.terminator = Terminator.Switch(
+            value: Operand.Copy(value: is_below),
+            cases: self.mir.cases.intern(&[Case(value: 1, target: body)]),
+            otherwise: next,
+        )
+        let begin = Statement.Assign(place: at, value: Rvalue.Use(value: zero))
+        self.mir.push_block(&[begin], Terminator.Goto(block: test), node)
+    }
+}

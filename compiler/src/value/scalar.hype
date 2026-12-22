@@ -1,0 +1,110 @@
+use number_type.FloatType
+use number_type.IntType
+use number_type.U32
+use std.cmp.Eq
+use std.marker.Copy
+use std.panic.panic
+use value.Value
+use value.bin_op.bit
+use value.layout.BOOL
+use value.layout.CHAR
+use value.layout.Layout
+use value.layout.POINTER
+
+/// What the bits of a value that fits a register stand for.
+@derive(Copy)
+@derive(Eq)
+pub enum Scalar {
+    /// One byte, 0 or 1.
+    Bool,
+    /// Four bytes, its number.
+    Char,
+    /// Held extended to 64 bits as its type says, and stored in the low bytes of them.
+    Int { ty: IntType },
+    /// Its bits, an `f32`'s in the low half.
+    Float { ty: FloatType },
+    /// An address, which is 64 bits on every target there is: a reference.
+    Pointer,
+    /// No bits: `()`, and `Never`, which has no value at all.
+    Unit,
+}
+
+/// How a value of a type is held.
+@derive(Copy)
+@derive(Eq)
+pub enum Repr {
+    Scalar { value: Scalar },
+    /// Two scalars of a word each, the second [`Repr::PAIR_SECOND`] bytes in, as rustc's
+    /// `ScalarPair`: a reference to a `Str`, its address and its length.
+    Pair { first: Scalar, second: Scalar },
+    /// In memory alone, as its layout says: a struct.
+    Aggregate,
+}
+
+/// Where the second scalar of a pair is: a word after the first.
+pub comptime PAIR_SECOND: u64 = POINTER.size
+
+/// The type of a character's number.
+pub comptime CHAR_NUMBER = U32
+
+/// The character whose number the bits are, or `None` where there is none.
+pub fn char_of(bits: u64) -> Option[char] {
+    char.checked_from(bits)
+}
+
+impl Scalar {
+    /// How many bytes it is stored in.
+    pub fn size(self: Self) -> u64 {
+        match self {
+            Scalar.Bool => BOOL.size,
+            Scalar.Char => CHAR.size,
+            Scalar.Int(ty) => Layout.int(ty).size,
+            Scalar.Float(ty) => Layout.float(ty).size,
+            Scalar.Pointer => POINTER.size,
+            Scalar.Unit => 0,
+        }
+    }
+
+    /// The value the bits are. An address is no value: where it points is the machine's.
+    pub fn value(self: Self, bits: u64) -> Value {
+        match self {
+            Scalar.Bool => Value.Bool(value: bits != 0),
+            Scalar.Char => Value.Char(value: char_of(bits) else {
+                panic("a `char` holds a character")
+            }),
+            Scalar.Int(ty) => Value.Int(ty: ty, bits: bits),
+            Scalar.Float(ty) => Value.Float(ty: ty, bits: bits),
+            Scalar.Unit => Value.Unit,
+            Scalar.Pointer => panic("an address is no value"),
+        }
+    }
+}
+
+/// What its bits stand for. A text is no scalar: it is where the program holds it.
+pub fn scalar_of(value: Value) -> Scalar {
+    match value {
+        Value.Int(ty, bits: _) => Scalar.Int(ty: ty),
+        Value.Float(ty, bits: _) => Scalar.Float(ty: ty),
+        Value.Bool(value: _) => Scalar.Bool,
+        Value.Char(value: _) => Scalar.Char,
+        Value.Unit => Scalar.Unit,
+        Value.Text(value: _) => panic("a text is no scalar"),
+        Value.Param(index: _, name: _, ty: _) | Value.Infer(index: _, ty: _) => {
+            panic("a parameter is a value of an instance alone")
+        },
+    }
+}
+
+/// Its bits, as a register holds them.
+pub fn bits_of(value: Value) -> u64 {
+    match value {
+        Value.Int(bits, ty: _) | Value.Float(bits, ty: _) => bits,
+        Value.Bool(value) => bit(value),
+        Value.Char(value) => u64.from(u32.from(value)),
+        Value.Unit => 0,
+        Value.Text(value: _) => panic("a text is no scalar"),
+        Value.Param(index: _, name: _, ty: _) | Value.Infer(index: _, ty: _) => {
+            panic("a parameter is a value of an instance alone")
+        },
+    }
+}

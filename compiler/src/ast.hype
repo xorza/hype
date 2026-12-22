@@ -113,6 +113,23 @@ impl Ast {
         self.last_tokens[id.index()]
     }
 
+    /// Where a node is in `text`, the text this tree was parsed from.
+    pub fn span(self: &Self, text: &Str, id: NodeId) -> Span {
+        Span(
+            start: self.tokens.get(self.first_token(id)).start,
+            end: self.tokens.span(text, self.last_token(id)).end,
+        )
+    }
+
+    /// Appends the nodes `id` holds itself, in the order its fields are declared.
+    pub fn children(self: &Self, id: NodeId, out: &mut Vec[NodeId]) {
+        self.node(id).fields(|_, shown| match shown {
+            Shown.Node(id) => if let child = id { out.push(child) },
+            Shown.List(list) => out.push_all(self.list(list)),
+            Shown.Token(id: _) | Shown.Tag(name: _) => { },
+        })
+    }
+
     /// What is wrong with the text, the lexer's findings among them, in no order.
     pub fn errors(self: &Self) -> &[SyntaxError] {
         self.errors.as_slice()

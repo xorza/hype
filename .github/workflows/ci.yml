@@ -58,6 +58,9 @@ jobs:
           command: cargo --locked gate-test
       - if: ${{ !cancelled() }}
         run: cargo --locked gate-doctest
+      - if: ${{ !cancelled() }}
+        timeout-minutes: 15
+        run: cargo --locked gate-self
       - if: ${{ !cancelled() && runner.os == 'Linux' }}
         run: command -v gdb || { sudo apt-get update && sudo apt-get install --yes gdb; }
       - if: ${{ !cancelled() }}

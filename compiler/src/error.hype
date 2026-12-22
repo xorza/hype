@@ -1,10 +1,19 @@
 //! What is wrong with a text.
 
+use diagnostic.Diagnostic
+use diagnostic.Place
+use diagnostic.Severity
+use id.Id
+use source_file.SourceFile
+use span.Location
 use span.Span
+use std.alloc.Heap
 use std.cmp.Eq
 use std.fmt.Show
 use std.fmt.Writer
 use std.marker.Copy
+use std.string.String
+use std.vec.Vec
 use token.TokenKind
 
 /// How deep brackets, blocks and operators nest at most: more than written code has, and few enough
@@ -16,6 +25,18 @@ pub comptime DEPTH_MAX = 256_usize
 @derive(Eq)
 @derive(Show)
 pub struct SyntaxError { pub kind: SyntaxErrorKind, pub at: Span }
+
+impl SyntaxError {
+    /// The error as a reader sees it, in the file it is of.
+    pub fn diagnostic(self: Self, heap: Heap, file: Id[SourceFile]) -> Diagnostic {
+        Diagnostic(
+            severity: Severity.Error,
+            message: self.kind.message(heap),
+            place: Place.Span(at: Location(file: file, span: self.at)),
+            notes: Vec.new(heap),
+        )
+    }
+}
 
 @derive(Copy)
 @derive(Eq)
@@ -116,8 +137,14 @@ impl Expected {
 }
 
 impl SyntaxErrorKind {
-    /// Writes the error as a reader sees it.
-    pub fn write_message(self: Self, out: &mut Writer) {
+    /// The error as a reader sees it.
+    pub fn message(self: Self, heap: Heap) -> String {
+        mut text = String.new(heap)
+        self.write_message(&mut Writer.new(|piece| text.append(piece)))
+        text
+    }
+
+    fn write_message(self: Self, out: &mut Writer) {
         let text = match self {
             SyntaxErrorKind.InvalidCharacter => "no token starts with this character",
             SyntaxErrorKind.UnterminatedString => "the string is not closed on its line",

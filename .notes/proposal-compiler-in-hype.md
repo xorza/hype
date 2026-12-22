@@ -42,20 +42,17 @@ About 45,000 lines of code are left to port, against 4,300 for the lexer and the
 - **What the comparison costs gets a lane of its own, `cargo gate-self`**, in the gate and in CI. Each case checks the
   whole library, an estimated quarter of a second in this compiler. Refused: in `gate-test`, which has 30 seconds.
 
+- **The comparison asks both compilers the same question on the command line**, `check --dump hir|mir`, and holds the
+  output, the errors and the status to be the same. As rustc's `-Z unpretty`, an option the help leaves out. Refused:
+  expected files the reference writes, a second copy of what it says.
+- **A float and a character have one text in both**, the library's `Show`: the reference writes a float in a dump as
+  `std` does, and escapes by the same rule. Refused: Rust's own `Debug`, whose tables a port would copy.
+- **The machine has no host side here**: what answers an external call is `interpret`'s, which stays in the reference.
+
 ## Plan
 
 Each batch ends green, with the comparison for its stage. Lines are the Rust ones it ports.
 
-- [ ] **2. Names** (4,000): the tables, `Program`, the manifest, packages and their files, `collect`, imports. Held to the
-  errors of these stages.
-- [ ] **3. Types** (11,000): types, signatures, generics, traits and the solver, structs and enums.
-- [ ] **4. Bodies** (8,000): `check` but for what reflects or runs at compile time. Held to the `.hir` of programs that
-  use neither.
-- [ ] **5. `Mir`** (4,500): the lowering, moves, drops. Held to the `.mir` of the same.
-- [ ] **6. Compile time** (4,000): layouts, the interpreter, comptime values, reflection, specialized functions. From
-  here on the library checks, so every case does: all `.hir` and `.mir`.
-- [ ] **7. Borrows and instances** (3,000): then `hype check` is whole, and every `.err` of the suites and of the changed
-  copies is the same.
 - [ ] **8. The linker** (2,700): ELF, Mach-O, PE, DWARF, PDB, with its unit tests.
 - [ ] **9. The backend** (4,900): both architectures. Every executable of `run/`, `target/` and `build/`, for all four
   targets, is the same bytes.
@@ -69,9 +66,6 @@ Done when batch 10 passes on every lane.
 ## Risks
 
 - **The stack.** Every local has a slot, so a frame is larger than Rust's, and 8 MiB must hold the deepest nesting the
-  check takes. The parser needs under 2 MiB. Batch 4 measures it; a thread with a larger stack is the way out.
-- **Batches 3 to 6 lean on one another**, as checking a type may run a function. Where a batch meets a stage not ported,
-  it stops with an error that says so, and the comparison leaves those cases out by name, a list that must be empty after
-  batch 7.
+  check takes. A thread with a larger stack is the way out.
 - **It is slow**: an estimated 15 to 18 s to build itself. That is once in CI, and what the optimizing backend is for.
 - **The language may turn out to lack something.** That goes to the user, and no rule is added for the compiler's sake.

@@ -15,6 +15,8 @@ pub(crate) enum Command {
         package: PathBuf,
         /// What the program is checked for: this machine where none is named.
         target: Option<Target>,
+        /// The form of the program to print where nothing is wrong with it.
+        dump: Option<Dump>,
     },
     /// Run a package's program in the compiler's interpreter.
     Interpret {
@@ -53,6 +55,17 @@ pub(crate) enum Command {
     Help,
 }
 
+/// A form of the checked program, as text: what a compiler of the language is compared with
+/// another by. `--dump`, which [`Command::USAGE`] leaves out, as it is of no use to a program's
+/// author and its text changes with the compiler.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub(crate) enum Dump {
+    /// Each body with the type of every expression.
+    Hir,
+    /// The blocks each function runs in.
+    Mir,
+}
+
 /// Whether an executable says where its code was written.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub(crate) enum DebugInfo {
@@ -76,6 +89,7 @@ pub(crate) enum FmtOf {
 struct Arguments {
     package: Option<PathBuf>,
     target: Option<Target>,
+    dump: Option<Dump>,
     output: Option<PathBuf>,
     only: Option<String>,
     jobs: Option<NonZero<usize>>,
@@ -179,6 +193,7 @@ A package is a folder with a `package.hype` and a `src`: the current folder wher
             }
             let option = match argument.to_str() {
                 Some("--target") if takes_target => "--target",
+                Some("--dump") if name == "check" => "--dump",
                 Some("--output") if is_build => "--output",
                 Some("--only") if is_test => "--only",
                 Some("--jobs") if is_test => "--jobs",
@@ -190,6 +205,14 @@ A package is a folder with a `package.hype` and a `src`: the current folder wher
                     let target = value.to_str().and_then(Target::from_name);
                     let target = target.ok_or(UsageError::UnknownTarget(value))?;
                     arguments.target.replace(target).is_some()
+                }
+                "--dump" => {
+                    let dump = match value.to_str() {
+                        Some("hir") => Dump::Hir,
+                        Some("mir") => Dump::Mir,
+                        _ => return Err(UsageError::UnknownDump(value)),
+                    };
+                    arguments.dump.replace(dump).is_some()
                 }
                 "--output" => arguments.output.replace(PathBuf::from(value)).is_some(),
                 "--only" => {
@@ -211,6 +234,7 @@ A package is a folder with a `package.hype` and a `src`: the current folder wher
         let Arguments {
             package,
             target,
+            dump,
             output,
             only,
             jobs,
@@ -229,7 +253,11 @@ A package is a folder with a `package.hype` and a `src`: the current folder wher
         }
         let package = package.unwrap_or_else(|| PathBuf::from("."));
         Ok(match name.to_str() {
-            Some("check") => Self::Check { package, target },
+            Some("check") => Self::Check {
+                package,
+                target,
+                dump,
+            },
             Some("interpret") => Self::Interpret {
                 package,
                 target,
@@ -276,6 +304,7 @@ mod tests {
             Ok(Command::Check {
                 package: PathBuf::from("games/pong"),
                 target: None,
+                dump: None,
             })
         );
         // The current folder where no package is named.
@@ -284,6 +313,7 @@ mod tests {
             Ok(Command::Check {
                 package: PathBuf::from("."),
                 target: None,
+                dump: None,
             })
         );
         assert_eq!(
@@ -309,7 +339,26 @@ mod tests {
             Ok(Command::Check {
                 package: PathBuf::from("pong"),
                 target: macos,
+                dump: None,
             })
+        );
+        for (named, dump) in [("hir", Dump::Hir), ("mir", Dump::Mir)] {
+            assert_eq!(
+                parse(&["check", "pong", "--dump", named]),
+                Ok(Command::Check {
+                    package: PathBuf::from("pong"),
+                    target: None,
+                    dump: Some(dump),
+                })
+            );
+        }
+        assert_eq!(
+            parse(&["check", "--dump", "ast"]),
+            Err(UsageError::UnknownDump(OsString::from("ast")))
+        );
+        assert_eq!(
+            parse(&["build", "--dump", "hir"]),
+            Err(UsageError::UnknownOption(OsString::from("--dump")))
         );
         assert_eq!(
             parse(&["interpret", "pong", "--target", "aarch64-macos"]),

@@ -1,36 +1,141 @@
 //! What is wrong with a text, as a reader sees it.
 
-use error.SyntaxError
-use error.SyntaxErrorKind
+use id.Id
 use source_file.SourceFile
+use source_file.file_of
+use span.Location
 use span.Span
 use std.alloc.Heap
 use std.cmp.Eq
 use std.cmp.Ord
-use std.fmt.Writer
+use std.cmp.Ordering
 use std.iter.Iterator
+use std.marker.Copy
 use std.panic.assert_eq
 use std.string.String
+use std.vec.Vec
+use table.Table
 use width
 
-/// Appends `path:line:col: error: message`, the source line and a line of carets under the span.
-/// Lines and columns print from 1.
-///
-/// Of a span that runs past its first line, that line's part is marked; an empty span gets one
-/// caret. A tab prints as four spaces, and another control character or one that sets the
-/// direction of the text after it as U+FFFD, so a file's bytes can neither drive the terminal nor
-/// show a line in another order than it is read in. Carets are counted in the cells a terminal
-/// gives each character, so they stay under East Asian wide characters; a character with no cell,
-/// as a combining mark, is marked with the one it follows.
-pub fn render(file: &SourceFile, error: &SyntaxError, out: &mut String) {
-    let span = error.at
-    let at = file.line_col(span.start)
-    out.append("${file.name}:${at.line + 1}:${at.col + 1}: error: ")
-    error.kind.write_message(&mut Writer.new(|text| out.append(text)))
-    out.append("\n")
+/// What a person or a tool reads about one error or one warning.
+pub struct Diagnostic {
+    pub severity: Severity,
+    pub message: String,
+    pub place: Place,
+    pub notes: Vec[Note],
+}
 
-    let line_span = file.line_span(at.line)
-    let line = &file.text[line_span.start..line_span.end]
+/// Whether what a diagnostic tells stops the program from being compiled.
+@derive(Copy)
+@derive(Eq)
+pub enum Severity { Error, Warning }
+
+impl Severity {
+    fn label(self: Self) -> &Str {
+        match self {
+            Severity.Error => "error",
+            Severity.Warning => "warning",
+        }
+    }
+}
+
+/// What a diagnostic is about.
+@derive(Copy)
+@derive(Eq)
+pub enum Place {
+    /// A file itself, as its name: no line of it is shown.
+    File { file: Id[SourceFile] },
+    Span { at: Location },
+}
+
+/// The order errors print in: file by file, what is about a file itself before what is in it, and
+/// that by place.
+impl Ord for Place {
+    fn cmp(self: &Self, other: &Self) -> Ordering {
+        match (left: *self, other: *other) {
+            (left: Place.File(file), other: Place.File(file: to)) => file.cmp(&to),
+            (left: Place.File(file), other: Place.Span(at)) => first_of(
+                file.cmp(&at.file),
+                Ordering.Less,
+            ),
+            (left: Place.Span(at), other: Place.File(file)) => first_of(
+                at.file.cmp(&file),
+                Ordering.Greater,
+            ),
+            (left: Place.Span(at), other: Place.Span(at: to)) => first_of(
+                at.file.cmp(&to.file),
+                first_of(at.span.start.cmp(&to.span.start), at.span.end.cmp(&to.span.end)),
+            ),
+        }
+    }
+}
+
+/// The order of what is sorted by one key, then by another.
+fn first_of(a: Ordering, b: Ordering) -> Ordering {
+    if a == Ordering.Equal { b } else { a }
+}
+
+/// A related place, or a remark with none.
+pub struct Note { pub message: String, pub location: Option[Location] }
+
+impl Eq for Note {
+    fn eq(self: &Self, other: &Self) -> bool {
+        self.message == other.message && self.location == other.location
+    }
+}
+
+impl Eq for Diagnostic {
+    fn eq(self: &Self, other: &Self) -> bool {
+        self.severity == other.severity &&
+            self.place == other.place &&
+            self.message == other.message &&
+            self.notes == other.notes
+    }
+}
+
+impl Diagnostic {
+    /// Appends `path:line:col: error: message`, or `warning` by its severity, the source line and
+    /// a line of carets under the span, then each note the same way under `note`. Lines and
+    /// columns print from 1. What is about a file itself is `path: error: message` alone.
+    ///
+    /// Of a span that runs past its first line, that line's part is marked; an empty span gets one
+    /// caret. A tab prints as four spaces, and another control character or one that sets the
+    /// direction of the text after it as U+FFFD, in a message too, which may quote one, so a file's
+    /// bytes can neither drive the terminal nor show a line in another order than it is read in.
+    /// Carets are counted in the cells a terminal gives each character, so they stay under East
+    /// Asian wide characters; a character with no cell, as a combining mark, is marked with the one
+    /// it follows.
+    pub fn render(self: &Self, files: &Table[SourceFile], out: &mut String) {
+        let label = self.severity.label()
+        match self.place {
+            Place.File(file) => {
+                out.append("${files[file].name()}: ${label}: ")
+                push_line(self.message.as_str(), out)
+            },
+            Place.Span(at) => {
+                render_place(&files[at.file], at.span, label, self.message.as_str(), out)
+            },
+        }
+        for note in &self.notes {
+            match note.location {
+                Some(at) => {
+                    render_place(&files[at.file], at.span, "note", note.message.as_str(), out)
+                },
+                None => {
+                    out.append("note: ")
+                    push_line(note.message.as_str(), out)
+                },
+            }
+        }
+    }
+}
+
+fn render_place(file: &SourceFile, span: Span, label: &Str, message: &Str, out: &mut String) {
+    out.append("${file.position(span.start)}: ${label}: ")
+    push_line(message, out)
+
+    let line_span = file.line_span(file.line_col(span.start).line)
+    let line = file.slice(line_span)
     push_line(line, out)
 
     // The marked bytes of `line`. A span that starts in the line's end starts where the text
@@ -120,10 +225,16 @@ fn count(text: &Str) -> usize {
 
 /// Holds what prints of the bytes `start..end` of `text` to `expected`.
 fn renders(heap: Heap, text: &Str, start: usize, end: usize, expected: &Str) {
-    let file = SourceFile.new(heap, "a.hype", text)
+    mut files = Table.new(heap)
+    let file = files.push(file_of(heap, text))
+    let diagnostic = Diagnostic(
+        severity: Severity.Error,
+        message: String.from(heap, "the number has no digit"),
+        place: Place.Span(at: Location(file: file, span: Span(start: start, end: end))),
+        notes: Vec.new(heap),
+    )
     mut out = String.new(heap)
-    let error = SyntaxError(kind: SyntaxErrorKind.NoDigits, at: Span(start: start, end: end))
-    render(&file, &error, &mut out)
+    diagnostic.render(&files, &mut out)
     assert_eq(out.as_str(), expected)
 }
 
@@ -167,4 +278,29 @@ fn a_caret_stands_under_its_character(heap: Heap) {
     // A combining mark, bytes 1..3, is marked with the letter it is drawn over.
     renders(heap, "e\u{301}x", 1, 3, "a.hype:1:2: error: the number has no digit\ne\u{301}x\n^\n")
     renders(heap, "e\u{301}x", 3, 4, "a.hype:1:3: error: the number has no digit\ne\u{301}x\n ^\n")
+}
+
+@test
+fn a_note_follows_with_a_place_or_without(heap: Heap) {
+    mut files = Table.new(heap)
+    let file = files.push(file_of(heap, "ab\ncd\n"))
+    let at = Location(file: file, span: Span(start: 3, end: 5))
+    let diagnostic = Diagnostic(
+        severity: Severity.Warning,
+        message: String.from(heap, "one\ttwo\x1b"),
+        place: Place.File(file: file),
+        notes: Vec.from(
+            heap,
+            [
+                Note(message: String.from(heap, "here"), location: Some(at)),
+                Note(message: String.from(heap, "a remark"), location: None),
+            ],
+        ),
+    )
+    mut out = String.new(heap)
+    diagnostic.render(&files, &mut out)
+    assert_eq(
+        out.as_str(),
+        "a.hype: warning: one    two\u{fffd}\na.hype:2:1: note: here\ncd\n^^\nnote: a remark\n",
+    )
 }

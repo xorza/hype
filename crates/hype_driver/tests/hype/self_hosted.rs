@@ -1,0 +1,403 @@
+//! The compiler in Hype against this one, which builds it: on every suite, on the packages of
+//! the repository and on changed copies of the cases. `cargo gate-self` runs these, a lane of its
+//! own, as a case checks the whole library.
+
+use std::env::consts::{ARCH, OS};
+use std::fs;
+use std::path::{Path, PathBuf};
+use std::process::Command;
+use std::slice;
+use std::sync::LazyLock;
+
+use hype_collections::Table;
+use hype_corpus::{Fixture, Mutator, Suite, hype_files, repository, side_by_side};
+use hype_source::SourceFile;
+use hype_syntax::Ast;
+
+use crate::{
+    Run, SCRATCH, TARGETS, compiler_beside, copy_tree, ended, executable_name, fixture, hype,
+    library_beside, package, printed, transcript,
+};
+
+/// The compiler in Hype, built once a process.
+static COMPILER: LazyLock<PathBuf> = LazyLock::new(|| {
+    let above = compiler_beside("self");
+    let built = hype(&above, &["build", "compiler"]);
+    assert_eq!(transcript(built), "--- status 0\n");
+    let host = format!("{ARCH}-{OS}");
+    above
+        .join("compiler/build")
+        .join(&host)
+        .join(executable_name("compiler", &host))
+});
+
+/// A run of `check` both compilers are asked for.
+#[derive(Debug)]
+struct Check {
+    folder: PathBuf,
+    package: String,
+    dump: &'static str,
+    target: &'static str,
+}
+
+impl Check {
+    /// What is different in the two runs, or nothing.
+    fn difference(&self) -> String {
+        let Self {
+            folder,
+            package,
+            dump,
+            target,
+        } = self;
+        let args = ["check", "--dump", dump, "--target", target, package];
+        let mut expected = hype(folder, &args);
+        let mut run = ended(Command::new(&*COMPILER).args(args), folder);
+        // What the system refuses is told in the words of each language's library.
+        if expected.stderr.contains(" (os error ") {
+            for told in [&mut run.stderr, &mut expected.stderr] {
+                let path = told
+                    .split_once(": error: ")
+                    .map_or(0, |(path, _)| path.len());
+                told.truncate(path);
+            }
+        }
+        if run == expected {
+            return String::new();
+        }
+        let place = folder.join(package);
+        format!(
+            "{} for {target}, {dump}:\n{}",
+            place.display(),
+            first_difference(run, expected)
+        )
+    }
+}
+
+/// The first line that two runs do not share, with the few before it: a dump is long.
+fn first_difference(run: Run, expected: Run) -> String {
+    const LINES_BEFORE: usize = 3;
+    let (run, expected) = (transcript(run), transcript(expected));
+    let given: Vec<&str> = run.lines().collect();
+    let wanted: Vec<&str> = expected.lines().collect();
+    let same = given.iter().zip(&wanted).take_while(|(a, b)| a == b);
+    let at = same.count();
+    let before = given[at.saturating_sub(LINES_BEFORE)..at].join("\n");
+    let line = |lines: &[&str]| String::from(lines.get(at).copied().unwrap_or("the end"));
+    format!(
+        "{before}\nline {}, given:\n{}\nexpected:\n{}\n",
+        at + 1,
+        line(&given),
+        line(&wanted)
+    )
+}
+
+fn hold(checks: &[Check]) {
+    assert!(!checks.is_empty());
+    let wrong = side_by_side(checks, |_, check| check.difference()).concat();
+    assert!(wrong.is_empty(), "{wrong}");
+}
+
+/// The cases of a suite, each written as a package, for the first target.
+fn cases(group: &str, suite: Suite, dump: &'static str) -> Vec<Check> {
+    let group = format!("{group}/{}", suite.name());
+    library_beside(&group);
+    let cases = suite.corpus().cases();
+    let checks = cases.iter().map(|path| {
+        let text = fs::read_to_string(path).unwrap();
+        let name = path.file_name().unwrap().to_str().unwrap();
+        let (_, above) = package(&group, name, &text);
+        Check {
+            folder: above.join(name.strip_suffix(".hype").unwrap()),
+            package: String::from("."),
+            dump,
+            target: TARGETS[0].0,
+        }
+    });
+    checks.collect()
+}
+
+#[test]
+#[ignore = "`cargo gate-self` runs it"]
+fn the_compiler_in_hype_passes_its_tests() {
+    let above = compiler_beside("self-tests");
+    let run = hype(&above, &["test", "compiler"]);
+    assert_eq!(run.status, Some(0), "{}{}", run.stdout, run.stderr);
+}
+
+/// The parser in Rust is held to `tests/syntax` and `tests/manifest` by its own tests, and the one
+/// in Hype to what it prints: of those, of every other Hype file of the repository, and of
+/// changes of the suite's cases, most of which do not parse.
+#[test]
+#[ignore = "`cargo gate-self` runs it"]
+fn a_file_is_parsed_as_the_one_in_rust_parses_it() {
+    /// How many files one run is given: a process each would cost more than the parsing, and a
+    /// command line has a length.
+    const FILES_PER_RUN: usize = 32;
+    const MUTANTS_PER_CASE: usize = 16;
+    const SEED: u64 = 0x9e37_79b9_7f4a_7c15;
+
+    let root = repository();
+    let (manifests, sources): (Vec<_>, Vec<_>) = hype_files()
+        .into_iter()
+        .partition(|path| path.ends_with("/package.hype") || path.starts_with("tests/manifest/"));
+
+    let mut mutator = Mutator::new(SEED);
+    let mut mutants = Vec::new();
+    for path in sources
+        .iter()
+        .filter(|path| path.starts_with("tests/syntax/"))
+    {
+        let mut text = fs::read_to_string(root.join(path)).unwrap();
+        for _ in 0..MUTANTS_PER_CASE {
+            mutator.mutate(&mut text);
+            mutants.push((format!("{}.hype", mutants.len()), text.clone()));
+        }
+    }
+    let written: Vec<(&str, &[u8])> = mutants
+        .iter()
+        .map(|(path, text)| (path.as_str(), text.as_bytes()))
+        .collect();
+    let mutant_folder = SCRATCH.folder("self/syntax", &written);
+    let mutants: Vec<String> = mutants.into_iter().map(|(path, _)| path).collect();
+
+    let runs: Vec<(&Path, bool, &[String])> = [
+        (root.as_path(), true, &manifests),
+        (root.as_path(), false, &sources),
+        (mutant_folder.as_path(), false, &mutants),
+    ]
+    .into_iter()
+    .flat_map(|(folder, is_manifest, paths)| {
+        assert!(!paths.is_empty());
+        let runs = paths.chunks(FILES_PER_RUN);
+        runs.map(move |paths| (folder, is_manifest, paths))
+    })
+    .collect();
+    let given = |folder: &Path, is_manifest: bool, paths: &[String]| {
+        let flag = is_manifest.then_some("--manifest");
+        let mut command = Command::new(&*COMPILER);
+        ended(command.arg("syntax").args(flag).args(paths), folder)
+    };
+    let wrong = side_by_side(&runs, |_, &(folder, is_manifest, paths)| {
+        let expected: Vec<String> = paths
+            .iter()
+            .map(|path| {
+                let text = fs::read_to_string(folder.join(path)).unwrap();
+                described(path, &text, is_manifest)
+            })
+            .collect();
+        if given(folder, is_manifest, paths) == printed(&expected.concat()) {
+            return String::new();
+        }
+        let alone: String = paths
+            .iter()
+            .zip(expected)
+            .filter_map(|(path, expected)| {
+                let run = given(folder, is_manifest, slice::from_ref(path));
+                let expected = printed(&expected);
+                (run != expected).then(|| {
+                    let place = folder.join(path);
+                    format!(
+                        "{}:\n{}\n",
+                        place.display(),
+                        first_difference(run, expected)
+                    )
+                })
+            })
+            .collect();
+        assert!(!alone.is_empty(), "wrong together alone: {paths:?}");
+        alone
+    });
+    let wrong = wrong.concat();
+    assert!(wrong.is_empty(), "{wrong}");
+}
+
+/// What the compiler in Hype prints of a file, `text` at `path`, as the one in Rust has it.
+fn described(path: &str, text: &str, is_manifest: bool) -> String {
+    let ast = if is_manifest {
+        Ast::parse_manifest(text)
+    } else {
+        Ast::parse(text)
+    };
+    let mut files = Table::new();
+    let file = files.push(SourceFile::new(path.to_owned(), text.to_owned()).unwrap());
+    let mut errors = ast.errors().to_vec();
+    errors.sort_by_key(|error| (error.at.start(), error.at.end()));
+    let mut out = String::new();
+    for error in &errors {
+        error.diagnostic(file).render(&files, &mut out);
+    }
+    if !errors.is_empty() {
+        out.push('\n');
+    }
+    ast.dump(text, ast.root(), &mut out);
+    out
+}
+
+/// The errors, the warnings and the bodies of each case, and of whole packages: some wrong, the
+/// library for each target, and the compiler itself.
+#[test]
+#[ignore = "`cargo gate-self` runs it"]
+fn a_package_is_checked_as_the_one_in_rust_checks_it() {
+    let mut checks = Vec::new();
+    let compiler = COMPILER.ancestors().nth(4).unwrap();
+    for (package, dump) in [("compiler", "mir"), ("library/std", "hir")] {
+        checks.push(Check {
+            folder: compiler.to_path_buf(),
+            package: String::from(package),
+            dump,
+            target: TARGETS[0].0,
+        });
+    }
+    for (target, _) in TARGETS {
+        checks.push(Check {
+            folder: compiler.to_path_buf(),
+            package: String::from("library/std"),
+            dump: "mir",
+            target,
+        });
+    }
+    let packages = SCRATCH.folder("self/packages", &[]);
+    copy_tree(&crate::packages(), &packages, 0);
+    for entry in fs::read_dir(&packages).unwrap() {
+        checks.push(Check {
+            folder: packages.clone(),
+            package: entry.unwrap().file_name().into_string().unwrap(),
+            dump: "hir",
+            target: TARGETS[0].0,
+        });
+    }
+    for (suite, dump) in [
+        (Suite::Check, "hir"),
+        (Suite::Mir, "mir"),
+        (Suite::Run, "mir"),
+        (Suite::Target, "mir"),
+        (Suite::Build, "mir"),
+        (Suite::Interpret, "mir"),
+    ] {
+        checks.extend(cases("self", suite, dump));
+    }
+    hold(&checks);
+}
+
+/// What a manifest gets wrong, which no case of a suite holds.
+#[test]
+#[ignore = "`cargo gate-self` runs it"]
+fn a_manifest_is_read_as_the_one_in_rust_reads_it() {
+    let manifests = [
+        "",
+        "// Nothing set.\n",
+        "unsafe = true\nversion = \"1.0.0\"\n",
+        "name = \"\"",
+        "name = \"game\"",
+        "name = \"mona.game\"",
+        "name = \"mona.game.extra\"",
+        "name = \"Mona.game\"",
+        "name = \"mona.g\\x61me\"",
+        "name = 1",
+        "name = mona.game",
+        "name = \"${a}.b\"",
+        "name = \"game\"\nname = \"mona.game\"",
+        "name = \"a.b\"\nname = \"a.b\"",
+        "name = \"a.b\"\nversion = \"\"",
+        "name = \"a.b\"\nversion = \"one\\n\"",
+        "name \"a.b\"",
+        "unsafe = true\ntitle = 1\n",
+    ];
+    // Each of these is of a manifest that names its package, after them.
+    let lines = [
+        "title = \"game\"",
+        "unsafe true",
+        "unsafe =",
+        "= true",
+        "unsafe = true false",
+        "unsafe = false",
+        "unsafe = true\nunsafe = true",
+        "unsafe = 1",
+        "unsafe = (a: true)",
+        "a = 1\nunsafe = true\nunsafe = false\nb = 2",
+        "unsafe = 1\nunsafe = true",
+        "version = 1",
+        "version = \"${a}\"",
+        "version = \"1\"\nversion = \"1\"",
+        "dependencies = ()",
+        "dependencies = \"std\"",
+        "dependencies = (1, 2)",
+        "dependencies = (a: 1)",
+        "dependencies = (a: (b: \"x\"))",
+        "dependencies = (a: (path: \"x\", path: \"y\"))",
+        "dependencies = (a: (path: 1))",
+        "dependencies = (a: (path: \"x\"), a: (path: \"y\"))",
+        "dependencies = (std: (path: \"../std\"), json: (path: \"\"))",
+        "dependencies = (a: (git: \"https://x.org\"))\npins = ()",
+    ];
+    let named = lines.map(|lines| format!("{lines}\nname = \"mona.game\"\n"));
+    let manifests: Vec<&str> = manifests
+        .into_iter()
+        .chain(named.iter().map(String::as_str))
+        .collect();
+    let paths: Vec<[String; 2]> = (0..manifests.len())
+        .map(|nth| ["package", "src/main"].map(|file| format!("{nth}/{file}.hype")))
+        .collect();
+    let files: Vec<(&str, &[u8])> = paths
+        .iter()
+        .zip(&manifests)
+        .flat_map(|([manifest, main], text)| {
+            [
+                (manifest.as_str(), text.as_bytes()),
+                (
+                    main.as_str(),
+                    &b"unsafe fn risky() { }\nfn main() { }\n"[..],
+                ),
+            ]
+        })
+        .collect();
+    let folder = SCRATCH.folder("self/manifests", &files);
+    let checks: Vec<Check> = (0..manifests.len())
+        .map(|nth| Check {
+            folder: folder.clone(),
+            package: nth.to_string(),
+            dump: "hir",
+            target: TARGETS[0].0,
+        })
+        .collect();
+    hold(&checks);
+}
+
+/// Changed copies of the cases that name no library, as a program is wrong in more ways than the
+/// cases are.
+#[test]
+#[ignore = "`cargo gate-self` runs it"]
+fn a_changed_package_is_checked_as_the_one_in_rust_checks_it() {
+    const MUTANTS_PER_CASE: usize = 24;
+    const SEED: u64 = 0x5bd1_e995_9d2c_5681;
+
+    let mut mutator = Mutator::new(SEED);
+    let mut checks = Vec::new();
+    for (suite, dump) in [(Suite::Check, "hir"), (Suite::Mir, "mir")] {
+        for path in suite.corpus().cases() {
+            let text = fs::read_to_string(&path).unwrap();
+            let name = path.file_stem().unwrap().to_str().unwrap();
+            let case = Fixture::parse(name, &text);
+            for nth in 0..MUTANTS_PER_CASE {
+                let changed = nth % case.files().len();
+                let mut text = String::from(case.files()[changed].1);
+                if nth % 4 == 0 {
+                    // Most of these do not parse.
+                    mutator.mutate(&mut text);
+                } else {
+                    // Most of these parse, and few are right.
+                    mutator.replace_word(&mut text);
+                }
+                let mutant = format!("{name}_{nth}");
+                let above = fixture("self/mutants", &mutant, &case.with_text(changed, &text));
+                checks.push(Check {
+                    folder: above.join(mutant),
+                    package: String::from("."),
+                    dump,
+                    target: TARGETS[0].0,
+                });
+            }
+        }
+    }
+    hold(&checks);
+}

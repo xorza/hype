@@ -2,37 +2,88 @@
 
 use span.Span
 use std.alloc.Heap
+use std.cmp.Eq
+use std.fmt.Show
+use std.fmt.Writer
 use std.iter.Iterator
+use std.marker.Copy
+use std.panic.assert
 use std.panic.assert_eq
+use std.panic.panic
+use std.string.String
 use std.vec.Vec
 
 /// One file's text, read once and kept for the run.
 pub struct SourceFile {
-    /// The path as it was given.
-    pub name: &Str,
-    pub text: &Str,
+    name: String,
+    text: String,
     /// The offset each line starts at; the first is 0.
     line_starts: Vec[usize],
 }
 
 /// A position as a reader counts it, both from 0; `col` counts characters, not bytes.
+@derive(Copy)
+@derive(Eq)
 pub struct LineCol { pub line: usize, pub col: usize }
 
+/// A place in a file as it prints: `path:line:col`, the line and the column from 1.
+pub struct Position { name: &Str, at: LineCol }
+
+impl Show for Position {
+    fn show(self: &Self, out: &mut Writer) {
+        out.write("${self.name}:${self.at.line + 1}:${self.at.col + 1}")
+    }
+}
+
+/// Why text cannot be a `SourceFile`.
+@derive(Copy)
+@derive(Eq)
+pub enum SourceError {
+    /// An offset into a file is 32 bits, so a file holds less than 4 GiB.
+    TooLarge { bytes: usize },
+}
+
+comptime OFFSET_MAX = 0xffff_ffff_usize
+
 impl SourceFile {
-    pub fn new(heap: Heap, name: &Str, text: &Str) -> SourceFile {
+    /// `name` is the path as it is shown; nothing here opens it.
+    pub fn new(heap: Heap, name: String, text: String) -> Result[SourceFile, SourceError] {
+        // The one at the end of the text is an offset too.
+        if text.len() > OFFSET_MAX {
+            fail SourceError.TooLarge(bytes: text.len())
+        }
         mut line_starts = Vec.from(heap, [0_usize])
-        let bytes = text.as_bytes()
+        let bytes = text.as_str().as_bytes()
         for at in 0..bytes.len() {
             if char.from(bytes[at]) == '\n' {
                 line_starts.push(at + 1)
             }
         }
-        SourceFile(name: name, text: text, line_starts: line_starts.move())
+        SourceFile(name: name.move(), text: text.move(), line_starts: line_starts.move())
+    }
+
+    /// The path as it was given.
+    pub fn name(self: &Self) -> &Str {
+        self.name.as_str()
+    }
+
+    pub fn text(self: &Self) -> &Str {
+        self.text.as_str()
+    }
+
+    pub fn slice(self: &Self, span: Span) -> &Str {
+        &self.text()[span.start..span.end]
+    }
+
+    /// The place of an offset, as an error and a panic name it.
+    pub fn position(self: &Self, offset: usize) -> Position {
+        Position(name: self.name.as_str(), at: self.line_col(offset))
     }
 
     /// The line and column of `offset`, which may be the end of the text. An offset inside a
     /// character counts as that character's start.
     pub fn line_col(self: &Self, offset: usize) -> LineCol {
+        assert(offset <= self.text.len())
         // The line starts in `low..high`, the last one at `offset` or before it.
         mut low = 0_usize
         mut high = self.line_starts.len()
@@ -41,7 +92,7 @@ impl SourceFile {
             if self.line_starts[middle] <= offset { low = middle } else { high = middle }
         }
         let start = self.line_starts[low]
-        let rest = &self.text[start..self.text.len()]
+        let rest = &self.text()[start..self.text.len()]
         mut chars = rest.chars()
         mut col = 0_usize
         while chars.next().is_some() && rest.len() - chars.as_str().len() <= offset - start {
@@ -58,17 +109,24 @@ impl SourceFile {
         } else {
             self.text.len()
         }
-        let whole = &self.text[start..end]
+        let whole = &self.text()[start..end]
         let text = whole.strip_suffix('\n') else whole
         let line = text.strip_suffix('\r') else text
         Span(start: start, end: start + line.len())
     }
 }
 
+/// A file of the text, for a test.
+pub fn file_of(heap: Heap, text: &Str) -> SourceFile {
+    SourceFile.new(heap, String.from(heap, "a.hype"), String.from(heap, text)) else {
+        panic("the text is short")
+    }
+}
+
 @test
 fn an_offset_is_a_line_and_a_column_of_characters(heap: Heap) {
     // "é" is bytes 1..3, the second line starts at 5 and the third, which is empty, at 8.
-    let file = SourceFile.new(heap, "a.hype", "aéb\nc\r\n")
+    let file = file_of(heap, "aéb\nc\r\n")
     let cases = [
         (offset: 0_usize, line: 0_usize, col: 0_usize),
         (offset: 1, line: 0, col: 1),
@@ -89,7 +147,7 @@ fn an_offset_is_a_line_and_a_column_of_characters(heap: Heap) {
 
 @test
 fn a_line_ends_before_its_line_end(heap: Heap) {
-    let file = SourceFile.new(heap, "a.hype", "ab\nc\r\n\nd")
+    let file = file_of(heap, "ab\nc\r\n\nd")
     let ends = [
         (start: 0_usize, end: 2_usize),
         (start: 3, end: 4),
@@ -101,4 +159,12 @@ fn a_line_ends_before_its_line_end(heap: Heap) {
         assert_eq(span.start, ends[line].start)
         assert_eq(span.end, ends[line].end)
     }
+}
+
+@test
+fn a_place_prints_from_1(heap: Heap) {
+    let file = file_of(heap, "ab\nc")
+    assert_eq(String.from(heap, file.position(0)).as_str(), "a.hype:1:1")
+    assert_eq(String.from(heap, file.position(4)).as_str(), "a.hype:2:2")
+    assert_eq(file.slice(Span(start: 1, end: 4)), "b\nc")
 }

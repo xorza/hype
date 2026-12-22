@@ -1,0 +1,345 @@
+//! The generic parameters a definition declares, and their marks.
+
+use id.Run
+use node.Linkage
+use node.NO_NODES
+use node.Node
+use node.NodeId
+use node.NodeList
+use node.Passing
+use number_type.IntType
+use number_type.NumberType
+use program.builtin.Builtin
+use program.def.Def
+use program.def.Parent
+use program.deprecated.is_deprecated
+use program.error.SemaError
+use program.generic_param.GenericKind
+use program.generic_param.GenericParam
+use program.generic_param.Held
+use program.generic_param.NOT_HELD
+use program.generic_param.ParamOrigin
+use program.generic_param.TyDefault
+use program.impl_block.ImplBlock
+use program.impl_block.ImplOf
+use program.lazy.Lazy
+use program.reported.Reported
+use program.ty.Closing
+use program.ty.Marks
+use program.ty.NO_MARKS
+use program.ty.Sizing
+use resolve.Defaults
+use resolve.Resolver
+use resolve.lang.is_lang
+use resolve.markers.refuse_marker
+use resolve.signatures.is_marker
+use std.panic.assert
+use std.panic.panic
+use std.string.String
+
+/// Reads the generic parameters of every `impl` block and every definition, in their
+/// order: an item of a block or of a trait takes the block's or the trait's first, and a
+/// trait's first is `Self`. An impl `@derive` stands for takes its type's. Its types are
+/// read where it is named: a default's when first taken.
+pub fn generics(resolver: &mut Resolver) {
+    for block in resolver.program.impls.ids() {
+        let ImplBlock(module, node, of) = resolver.program.impls[block]
+        resolver.enter(module)
+        let start = resolver.program.generic_params.len()
+        // A derived impl's are its type's, which are read below.
+        if !(match of {
+            ImplOf.Trait(derived: Some(_), safety: _, header: _) => true,
+            _ => false,
+        }) {
+            let generics = match resolver.node(node) {
+                Node.Impl(
+                    generics,
+                    docs: _,
+                    attributes: _,
+                    safety: _,
+                    implemented: _,
+                    ty: _,
+                    items: _,
+                ) => generics,
+                _ => { panic("a written block's node is its `impl`") },
+            }
+            generic_list(resolver, generics, start, Defaults.Refused)
+        }
+        let run = Run.new(start, resolver.program.generic_params.len())
+        let row = resolver.program.impl_generics.push(run)
+        assert(row == block)
+    }
+    for def in resolver.program.defs.ids() {
+        let Def(module, node, parent, kind: _, name: _, visibility: _) = resolver.program.defs[def]
+        resolver.enter(module)
+        let start = resolver.program.generic_params.len()
+        let before = match parent {
+            Parent.Module => Run.new(0, 0),
+            Parent.Impl(block) => resolver.program.impl_generics[block],
+            Parent.Trait(def: owner) => resolver.program.generics[owner],
+            Parent.Body(def: _) => panic("a closure has the parameters of its body"),
+        }
+        for at in before.start()..before.end() {
+            resolver.program.generic_params.push(resolver.program.generic_params[at])
+        }
+        let (list, defaults) = match resolver.node(node) {
+            Node.Fn(
+                generics,
+                docs: _,
+                attributes: _,
+                visibility: _,
+                asyncness: _,
+                safety: _,
+                linkage: _,
+                name: _,
+                params: _,
+                variadic: _,
+                ret: _,
+                used_effects: _,
+                body: _,
+            ) => (list: generics, defaults: Defaults.Refused),
+            Node.Struct(generics, docs: _, attributes: _, visibility: _, name: _, members: _) |
+            Node.Enum(generics, docs: _, attributes: _, visibility: _, name: _, variants: _) => {
+                (list: generics, defaults: Defaults.Last)
+            },
+            Node.Trait(
+                attributes,
+                generics,
+                docs: _,
+                visibility: _,
+                name: _,
+                bounds: _,
+                items: _,
+            ) => {
+                let name = resolver.program.symbols.intern("Self")
+                let marks = trait_markers(resolver, attributes)
+                resolver.program.generic_params.push(
+                    GenericParam(
+                        name: name,
+                        kind: GenericKind.Ty(default: None, marks: marks),
+                        node: node,
+                        origin: ParamOrigin.Written,
+                        held: NOT_HELD,
+                    ),
+                )
+                (list: generics, defaults: Defaults.Refused)
+            },
+            // The first of an effect is its `Self`, as a trait's.
+            Node.Effect(attributes, generics, docs: _, visibility: _, name: _, items: _) => {
+                for nth in 0..attributes.len() {
+                    let attribute = resolver.nth(attributes, nth)
+                    if !is_deprecated(resolver.program, resolver.file, attribute) {
+                        refuse_marker(resolver, attribute)
+                    }
+                }
+                if !generics.is_empty() {
+                    resolver.unsupported(resolver.nth(generics, 0)).drop()
+                }
+                let name = resolver.program.symbols.intern("Self")
+                resolver.program.generic_params.push(
+                    GenericParam(
+                        name: name,
+                        kind: GenericKind.Ty(default: None, marks: NO_MARKS),
+                        node: node,
+                        origin: ParamOrigin.Written,
+                        held: NOT_HELD,
+                    ),
+                )
+                (list: NO_NODES, defaults: Defaults.Refused)
+            },
+            _ => (list: NO_NODES, defaults: Defaults.Refused),
+        }
+        generic_list(resolver, list, start, defaults)
+        match resolver.node(node) {
+            Node.Fn(
+                used_effects,
+                linkage: Linkage.Own,
+                docs: _,
+                attributes: _,
+                visibility: _,
+                asyncness: _,
+                safety: _,
+                name: _,
+                generics: _,
+                params: _,
+                variadic: _,
+                ret: _,
+                body: _,
+            ) => { effect_params(resolver, used_effects) },
+            _ => { },
+        }
+        let run = Run.new(start, resolver.program.generic_params.len())
+        let row = resolver.program.generics.push(run)
+        assert(row == def)
+    }
+    for block in resolver.program.impls.ids() {
+        match resolver.program.impls[block].of {
+            ImplOf.Trait(derived: Some(def), safety: _, header: _) => {
+                let run = resolver.program.generics[def]
+                let start = resolver.program.generic_params.len()
+                for at in run.start()..run.end() {
+                    resolver.program.generic_params.push(resolver.program.generic_params[at])
+                }
+                resolver.program.impl_generics[block] = Run.new(
+                    start,
+                    resolver.program.generic_params.len(),
+                )
+            },
+            _ => { },
+        }
+    }
+}
+
+/// Reads a list of generic parameters, the next of the run that starts at `start`, each
+/// pushed even where something is wrong with it, so each stays at the position its
+/// argument is written at.
+fn generic_list(resolver: &mut Resolver, list: NodeList, start: usize, defaults: Defaults) {
+    mut first_default = None
+    for nth in 0..list.len() {
+        let node = resolver.nth(list, nth)
+        let (name, kind) = match resolver.node(node) {
+            // Its bound is read with every definition's, once traits are.
+            Node.TypeParam(attributes, name, default, bound: _) => {
+                let marks = param_markers(resolver, attributes)
+                let default = match default {
+                    Some(default) => match defaults {
+                        Defaults.Last => Some(TyDefault(node: default, ty: Lazy.Pending)),
+                        Defaults.Refused => {
+                            let at = resolver.at(default)
+                            resolver.error(SemaError.DefaultRefused(at: at)).drop()
+                            None
+                        },
+                    },
+                    None => None,
+                }
+                (name: name, kind: GenericKind.Ty(default: default, marks: marks))
+            },
+            Node.ValueParam(name, ty) => {
+                (name: name, kind: GenericKind.Value(value: value_param_ty(resolver, ty)))
+            },
+            _ => panic("a tree with no error holds whole parameters"),
+        }
+        match (kind: kind, first_default: first_default) {
+            (kind: GenericKind.Ty(default: Some(_), marks: _), first_default: None) =>
+                first_default = Some(node),
+            (kind: GenericKind.Ty(default: Some(_), marks: _), first_default: Some(_)) => { },
+            (kind: _, first_default: Some(first)) => {
+                let at = resolver.at(node)
+                let default = resolver.at(first)
+                resolver.error(SemaError.DefaultNotLast(at: at, default: default)).drop()
+            },
+            (kind: _, first_default: None) => { },
+        }
+        let symbol = resolver.symbol(name)
+        mut first: Option[NodeId] = None
+        for nth in start..resolver.program.generic_params.len() {
+            if resolver.program.generic_params[nth].name == symbol {
+                first = Some(resolver.program.generic_params[nth].node)
+                break
+            }
+        }
+        if resolver.declarable(name).is_ok() {
+            if let first = first {
+                let first = match resolver.node(first) {
+                    Node.TypeParam(name: first, attributes: _, bound: _, default: _) |
+                    Node.ValueParam(name: first, ty: _) => first,
+                    _ => { panic("a generic parameter's node is its declaration") },
+                }
+                let at = resolver.at_token(name)
+                let first = resolver.at_token(first)
+                resolver.error(SemaError.Redeclared(at: at, first: first)).drop()
+            }
+        }
+        resolver.program.generic_params.push(
+            GenericParam(
+                name: symbol,
+                kind: kind,
+                node: node,
+                origin: ParamOrigin.Written,
+                held: NOT_HELD,
+            ),
+        )
+    }
+}
+
+/// Pushes a generic parameter for each `impl E` of a function's `uses`: the type of the
+/// implementation the function is compiled for, which may be the pair of a `dyn`. They
+/// get the order of the effects with the bounds.
+fn effect_params(resolver: &mut Resolver, used_effects: NodeList) {
+    for nth in 0..used_effects.len() {
+        let node = resolver.nth(used_effects, nth)
+        let effect_def = match resolver.node(node) {
+            Node.UsedEffect(passing: Passing.Impl, effect_path: effect_def) => effect_def,
+            _ => { continue },
+        }
+        // As a type prints, and no name a program writes.
+        let name = String.from(
+            resolver.program.heap,
+            "impl ${resolver.token_text(resolver.last_token(effect_def))}",
+        )
+        let name = resolver.program.symbols.intern(name.as_str())
+        resolver.program.generic_params.push(
+            GenericParam(
+                name: name,
+                kind: GenericKind.Ty(
+                    default: None,
+                    marks: Marks(closing: Closing.Dropped, sizing: Sizing.Unsized),
+                ),
+                node: node,
+                origin: ParamOrigin.Effect,
+                held: NOT_HELD,
+            ),
+        )
+    }
+}
+
+/// Reads the markers of a type parameter: `@must_close` and `@unsized` are those it takes.
+fn param_markers(resolver: &mut Resolver, attributes: NodeList) -> Marks {
+    mut marks = NO_MARKS
+    for nth in 0..attributes.len() {
+        let attribute = resolver.nth(attributes, nth)
+        if is_marker(resolver, attribute, "must_close") {
+            marks.closing = Closing.MustClose
+        } else if is_marker(resolver, attribute, "unsized") {
+            marks.sizing = Sizing.Unsized
+        } else {
+            refuse_marker(resolver, attribute)
+        }
+    }
+    marks
+}
+
+/// What a trait's markers say of its `Self`: a trait marked `@must_close` is implemented
+/// for a must-close type, and its default bodies never drop `Self`; one marked `@unsized`
+/// for a type of no size of its own, and they hold no `Self`. Its `@lang` and its
+/// `@deprecated` are read where items are declared.
+fn trait_markers(resolver: &mut Resolver, attributes: NodeList) -> Marks {
+    mut marks = NO_MARKS
+    for nth in 0..attributes.len() {
+        let attribute = resolver.nth(attributes, nth)
+        if is_lang(resolver, attribute) ||
+                is_deprecated(resolver.program, resolver.file, attribute) {
+            continue
+        }
+        if is_marker(resolver, attribute, "must_close") {
+            marks.closing = Closing.MustClose
+        } else if is_marker(resolver, attribute, "unsized") {
+            marks.sizing = Sizing.Unsized
+        } else {
+            refuse_marker(resolver, attribute)
+        }
+    }
+    marks
+}
+
+/// The type of a value parameter, written at `node`: an integer type's name.
+fn value_param_ty(resolver: &mut Resolver, node: NodeId) -> Result[IntType, Reported] {
+    if resolver.node(node) == Node.Name {
+        match Builtin.from_name(resolver.token_text(resolver.first_token(node))) {
+            Some(Builtin.Number(ty: NumberType.Int(ty))) => { return ty },
+            _ => { },
+        }
+    }
+    let at = resolver.at(node)
+    Err(resolver.error(SemaError.ValueParamType(at: at)))
+}

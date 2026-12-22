@@ -1,0 +1,1240 @@
+use ast.Ast
+use bit_set.BitSet
+use check.Checker
+use check.comptime_value.evaluate
+use diagnostic.Diagnostic
+use diagnostic.Note
+use diagnostic.Place
+use id.Id
+use id.Run
+use interner.Interner
+use interner.SliceInterner
+use interner.StrInterner
+use mir.Mir
+use mir.destroy.Destroyer
+use mir.operators.Operators
+use node.Mutability
+use node.Node
+use node.NodeId
+use node.Visibility
+use number_type.BitWidth
+use number_type.IntType
+use number_type.Signedness
+use program.adt_region.AdtRegion
+use program.comptime_value.Comptime
+use program.comptime_value.Global
+use program.def.Def
+use program.def.DefKind
+use program.deprecated.Deprecated
+use program.deprecated.warning_diagnostics
+use program.destroys.Destroys
+use program.entry.Tests
+use program.entry.entries
+use program.error.DynWhy
+use program.error.SemaError
+use program.field.Field
+use program.generic_param.GenericParam
+use program.impl_block.ImplBlock
+use program.impl_block.ImplOf
+use program.impl_block.Owner
+use program.instance.Caller
+use program.instance.DefaultTaken
+use program.instance.Instance
+use program.instances.RunBy
+use program.instances.check_defaults
+use program.instances.reach_instances
+use program.intrinsic.Intrinsic
+use program.lang.LangItem
+use program.lang.LangItems
+use program.lang_shapes.LangShapes
+use program.lang_shapes.LangTy
+use program.lazy.Lazy
+use program.manifest.Manifest
+use program.manifest.UnsafeCode
+use program.member_key.ImplItemKey
+use program.member_key.MemberKey
+use program.member_key.NodeKey
+use program.member_key.OwnedName
+use program.module.Module
+use program.must_close.MustClose
+use program.names.args_text
+use program.names.def_path
+use program.names.instance_path
+use program.names.item_name
+use program.package.Package
+use program.reported.Reported
+use program.shape.Shape
+use program.signature.Arity
+use program.signature.ImplResult
+use program.signature.ResultSource
+use program.signature.Signature
+use program.solve.Goal
+use program.solve.Source
+use program.solve.Step
+use program.solve.Unmet
+use program.specialize.InstanceErrors
+use program.subst.fill
+use program.trait_ref.Bound
+use program.trait_ref.TraitRef
+use program.ty.Arg
+use program.ty.AssocTy
+use program.ty.DynTy
+use program.ty.FnTy
+use program.ty.TupleField
+use program.ty.TyKind
+use program.used_effect.UsedEffect
+use program.variant.Variant
+use program.vtable.VTable
+use resolve.Local
+use resolve.Resolver
+use resolve.adts.structs
+use resolve.collect.Collector
+use resolve.generics.generics
+use resolve.imports.imports
+use resolve.lang.drop_in_place
+use resolve.lang.lang_shapes
+use resolve.traits.assoc_values
+use resolve.traits.bounds
+use resolve.traits.coherence
+use resolve.traits.trait_impls
+use source_file.SourceFile
+use span.Location
+use std.alloc.Heap
+use std.cmp.Eq
+use std.cmp.Ord
+use std.fmt.Writer
+use std.iter.Iterator
+use std.map.Map
+use std.marker.Copy
+use std.mem.replace
+use std.panic.assert
+use std.panic.assert_eq
+use std.panic.panic
+use std.string.String
+use std.vec.Vec
+use table.SideTable
+use table.Table
+use target.Target
+use token.TokenId
+use value.Value
+use value.int.value
+use value.layout.Layout
+
+/// Everything known about the packages being compiled, and the one owner of it. It reads no
+/// file: whoever does hands each one over as its text.
+pub struct Program {
+    pub heap: Heap,
+    /// What the program is compiled for, which `target()` gives it.
+    pub target: Target,
+    pub files: Table[SourceFile],
+    /// The tree of each file, parsed as the file is added.
+    pub asts: SideTable[SourceFile, Ast],
+    /// The module each file is the text of: none for a manifest.
+    pub file_modules: SideTable[SourceFile, Option[Id[Module]]],
+    /// Every name, and the text of every string literal.
+    pub symbols: StrInterner,
+    pub paths: SliceInterner[Id[Str]],
+    pub packages: Table[Package],
+    pub modules: Table[Module],
+    pub defs: Table[Def],
+    pub impls: Table[ImplBlock],
+    /// The function of each name that a type's `impl` blocks declare.
+    pub methods: Map[OwnedName, Id[Def]],
+    /// The method or associated type of each name that a trait declares.
+    pub trait_items: Map[MemberKey, Id[Def]],
+    /// The function or associated type of each name an impl of a trait declares.
+    pub impl_items: Map[ImplItemKey, Id[Def]],
+    /// The type each associated type of an impl of a trait is, read with the impl's header.
+    pub assoc_values: Map[Id[Def], Result[Id[TyKind], Reported]],
+    /// Every impl of a trait whose header is read without an error, by its trait, in order.
+    pub trait_impls: Vec[(def: Id[Def], block: Id[ImplBlock])],
+    /// The bounds of every definition and `impl` block, each one's a run: a definition's
+    /// has its block's or its trait's first.
+    pub predicates: Vec[Bound],
+    /// Each definition's run of `predicates`: a trait's holds what it bounds `Self` by.
+    pub bounds: SideTable[Def, Run],
+    /// Each `impl` block's run of `predicates`.
+    pub impl_bounds: SideTable[ImplBlock, Run],
+    /// What asked in turn for a trait not met, each error's a run.
+    pub unmet_chains: Vec[Step],
+    /// What [`solve`](Self::solve) found of each goal that holds nothing being inferred, by
+    /// the goal and the run of `predicates` that held: found once every impl is listed.
+    pub solutions: Map[Goal, Result[Source, Unmet]],
+    /// The library items the compiler must find, each where a package declares it.
+    pub lang: LangItems,
+    pub lang_shapes: LangShapes,
+    /// The effects each function uses, and none, the first list.
+    pub effects: SliceInterner[UsedEffect],
+    /// The effects of each function that declares any, read with the bounds.
+    pub used_effects: Map[Id[Def], Result[Id[[UsedEffect]], Reported]],
+    /// The bound of each effect's implementation by the effect, in `predicates`: what the
+    /// value of a `with` is held to.
+    pub effect_bounds: Map[Id[Def], usize],
+    /// The impl of each effect marked `@default`, on a type with no fields: what a program
+    /// starts with.
+    pub effect_defaults: Map[Id[Def], Id[ImplBlock]],
+    pub types: Interner[TyKind],
+    pub ty_lists: SliceInterner[Id[TyKind]],
+    pub tuples: SliceInterner[TupleField],
+    pub args: SliceInterner[Arg],
+    pub values: Interner[Value],
+    /// The generic parameters of every definition and `impl` block, each one's a run.
+    pub generic_params: Vec[GenericParam],
+    /// Each definition's run of `generic_params`: a function of an `impl` block has the
+    /// block's, then its own.
+    pub generics: SideTable[Def, Run],
+    /// Each `impl` block's run of `generic_params`.
+    pub impl_generics: SideTable[ImplBlock, Run],
+    /// What each function's declaration states, read when first asked for.
+    pub signatures: SideTable[Def, Lazy[Signature]],
+    /// Each function's run of the parameters its result depends on, by `Signature`.
+    pub result_sources: SliceInterner[ResultSource],
+    /// Each list of regions of a `fn`'s result that `FnTy` names.
+    pub given_regions: SliceInterner[usize],
+    /// The fields of every struct read so far, each struct's a run in the order declared.
+    pub fields: Vec[Field],
+    /// Each struct's run of `fields`, read when first asked for.
+    pub struct_fields: SideTable[Def, Lazy[Run]],
+    /// Where each struct's field of a name is in the struct.
+    pub field_indices: Map[MemberKey, usize],
+    /// The variants of every enum read so far, each enum's a run in the order declared.
+    pub variants: Vec[Variant],
+    /// Each enum's run of `variants`, read when first asked for.
+    pub enum_variants: SideTable[Def, Lazy[Run]],
+    /// Where each enum's variant of a name is in the enum.
+    pub variant_indices: Map[MemberKey, usize],
+    /// Each struct and enum that is must-close, found once every one's fields are read.
+    pub must_close: Map[Id[Def], MustClose],
+    /// The structs and enums whose value may run a destructor where it ends, for some
+    /// arguments at the least.
+    pub destroys: Map[Id[Def], Destroys],
+    /// The region of each struct and enum that holds a reference, found once every one's
+    /// fields are read.
+    pub adt_regions: Map[Id[Def], AdtRegion],
+    /// The type of each field of a struct or an enum with arguments, its arguments put in
+    /// for its parameters, as a run of `substituted`, in the order of its fields' run: a type
+    /// a body holds, and every one it holds by value.
+    pub field_tys: Map[Id[TyKind], Run],
+    pub substituted: Vec[Id[TyKind]],
+    /// The layout of each struct and enum of no parameter that has one. Any other type has
+    /// its own by what it is: [`layout`](Self::layout) gives both.
+    pub layouts: Map[Id[TyKind], Layout],
+    /// Where each field of a struct or an enum that has a layout starts in it, as a run of
+    /// `field_offsets` in the order of its fields' run.
+    pub offsets: Map[Id[TyKind], Run],
+    pub field_offsets: Vec[u64],
+    /// Every instance of a function a body without an error is, or calls.
+    pub instances: Interner[Instance],
+    /// The call each instance of a generic function was first reached by.
+    pub callers: Map[Id[Instance], Caller],
+    /// The body of each instance that was checked without an error, or of a generic function
+    /// with its arguments put in: what runs.
+    pub mirs: Map[Id[Instance], Mir],
+    /// The body of each generic function checked without an error, its parameters in it.
+    pub generic_mirs: Map[Id[Def], Mir],
+    /// What each instance of a generic function with a body states, its arguments put in.
+    pub instance_signatures: Map[Id[Instance], Signature],
+    /// The definition whose body is each instance's of a function that reflects, made as the
+    /// instance is checked.
+    pub specializations: Map[Id[Instance], Id[Def]],
+    /// The instance each of those definitions, and each comptime value in one, is of.
+    pub specialized: Map[Id[Def], Id[Instance]],
+    /// The table of each type a body that runs makes a `dyn` of, each one's instances a run
+    /// of `vtable_slots`, in the order of `vtable_runs`.
+    pub vtables: Interner[VTable],
+    pub vtable_runs: Vec[Run],
+    pub vtable_slots: Vec[Id[Instance]],
+    /// Whether each trait a `dyn` is made of is one a table holds every function of, and
+    /// where not, the first function it cannot hold and why: asked once a body makes one.
+    pub dyn_refusals: Map[Id[Def], Option[(def: Id[Def], why: DynWhy)]],
+    /// What a trait states of the result of each function of an impl of it.
+    pub impl_results: Map[Id[Def], ImplResult],
+    /// What each closure captures, as a tuple of a field for each, by the name it has in
+    /// the body: `&T`, `&mut T` or `T`, in the types of the body's own parameters. `()`
+    /// where it captures nothing.
+    pub closure_captures: Map[Id[Def], Id[TyKind]],
+    /// The effects each closure holds what is passed for, each by the name of the field.
+    pub closure_effects: Map[Id[Def], Vec[(field: Id[Str], effect_def: Id[Def])]],
+    /// The function the compiler supplies that each function marked `@intrinsic` is, where
+    /// it supplies one of its name.
+    pub intrinsics: Map[Id[Def], Result[Intrinsic, Reported]],
+    /// The captures of each closure type a body holds, with its arguments put in.
+    pub closure_tuples: Map[Id[TyKind], Id[TyKind]],
+    /// Whether each function's body is checked, which is done when first asked for: by the
+    /// check of every one, or by a comptime value that runs it.
+    pub bodies: SideTable[Def, Lazy[()]],
+    /// What each `comptime` binding and condition computes, when first named.
+    pub comptimes: SideTable[Def, Lazy[Comptime]],
+    /// The comptime values being computed, the innermost last: each waits on the next.
+    pub comptime_chain: Vec[Id[Def]],
+    /// The values comptime computed that are bytes, each one's a run of `global_bytes`.
+    pub globals: Table[Global],
+    pub global_bytes: Vec[u8],
+    /// Whether every struct's and enum's fields are read, and what holds them is known, so a
+    /// body is checked and a comptime value computed.
+    pub are_structs_read: bool,
+    pub limits: Limits,
+    /// The text of each body checked, where the check is asked for it, as it is checked.
+    pub hir_dump: Option[String],
+    /// What is wrong with the program beyond its syntax, which each tree holds.
+    pub errors: Vec[SemaError],
+    /// Each struct with a `comptime if` or a `comptime for` among its members. Its own fields
+    /// are those of every branch and of one turn of every loop, where a type a loop's field has
+    /// stands as the parameter it is a field of: what any type of it may hold. Those of one type
+    /// are its shape's.
+    pub derived: BitSet[Def],
+    pub shapes: Map[Id[TyKind], Shape],
+    /// The program's own markers, a comptime value each, those of one item together.
+    pub markers: Vec[Id[Def]],
+    /// The functions marked `@test`, as their signatures are read.
+    pub tests: Vec[Id[Def]],
+    /// The run of `markers` each field, variant, type and function that has any has, by its node.
+    pub marker_runs: Map[NodeKey, Run],
+    /// What `@deprecated` says of each function, type, trait, effect, `comptime` binding, field
+    /// and variant that has it, by its node.
+    pub deprecated: Map[NodeKey, Id[Str]],
+    /// Each use of one of them in the package being built.
+    pub warnings: Vec[Deprecated],
+    pub defaults_taken: Vec[DefaultTaken],
+    /// The errors of each instance that has any, one inside another before it.
+    pub instance_errors: Vec[InstanceErrors],
+    is_checked: bool,
+}
+
+/// How far the check goes before it stops with an error: what a test lowers to reach it.
+@derive(Copy)
+@derive(Eq)
+pub struct Limits {
+    /// How many instances a program has at most.
+    pub instance_count_max: usize,
+    /// How many steps of the interpreter one comptime value takes at most.
+    pub fuel: u64,
+    /// How many turns the `comptime for` loops of one body are unrolled to at most.
+    pub turn_count_max: usize,
+}
+
+/// The bounds of a compiler's run: large enough that written code does not reach them,
+/// small enough that a program that would is an error, and not a hang.
+pub comptime RUN: Limits = Limits(
+    instance_count_max: INSTANCE_COUNT_MAX,
+    fuel: 100_000_000,
+    turn_count_max: 10_000,
+)
+
+/// How deep instances of generic functions are made inside one another: as rustc's
+/// `recursion_limit`, large enough that written code does not reach it, small enough
+/// that a function that makes a new instance of itself forever is an error and not a
+/// hang.
+pub comptime INSTANCE_DEPTH_MAX: usize = 128
+
+/// How many instances a program has at most. The depth holds no number, as two calls a
+/// level reach 2^128 under it: past this one a program is an error, not a check that
+/// runs out of memory.
+pub comptime INSTANCE_COUNT_MAX: usize = 1 << 20
+
+/// The arguments of a definition with no generic parameters: the first list, as
+/// [`check_into`](Self::check_into) interns it first.
+pub comptime NO_ARGS: Id[[Arg]] = Id.new(0)
+
+/// The effects of a function that uses none: the first list, as
+/// [`check_into`](Self::check_into) interns it first.
+pub comptime NO_EFFECTS: Id[[UsedEffect]] = Id.new(0)
+
+/// The given regions of a `fn` type as it is written: the first list, as
+/// [`check_into`](Self::check_into) interns it first.
+pub comptime NO_GIVEN: Id[[usize]] = Id.new(0)
+
+/// How many comptime values wait on each other at most: as deep as instances are made,
+/// for the same reason.
+pub comptime COMPTIME_DEPTH_MAX: usize = 128
+
+/// How many calls a comptime value makes inside one another at most: deep enough for
+/// written code, shallow enough that a recursion that never ends is soon an error.
+pub comptime COMPTIME_CALLS_MAX: usize = 10_000
+
+impl Program {
+    /// A program with no package yet, compiled for `target`.
+    pub fn new(heap: Heap, target: Target) -> Self {
+        Program(
+            heap: heap,
+            target: target,
+            files: Table.new(heap),
+            asts: SideTable.new(heap),
+            file_modules: SideTable.new(heap),
+            symbols: StrInterner.new(heap),
+            paths: SliceInterner.new(heap),
+            packages: Table.new(heap),
+            modules: Table.new(heap),
+            defs: Table.new(heap),
+            impls: Table.new(heap),
+            methods: Map.new(heap),
+            trait_items: Map.new(heap),
+            impl_items: Map.new(heap),
+            assoc_values: Map.new(heap),
+            trait_impls: Vec.new(heap),
+            predicates: Vec.new(heap),
+            bounds: SideTable.new(heap),
+            impl_bounds: SideTable.new(heap),
+            unmet_chains: Vec.new(heap),
+            solutions: Map.new(heap),
+            lang: LangItems.new(heap),
+            lang_shapes: LangShapes.new(heap),
+            effects: SliceInterner.new(heap),
+            used_effects: Map.new(heap),
+            effect_bounds: Map.new(heap),
+            effect_defaults: Map.new(heap),
+            types: Interner.new(heap),
+            ty_lists: SliceInterner.new(heap),
+            tuples: SliceInterner.new(heap),
+            args: SliceInterner.new(heap),
+            values: Interner.new(heap),
+            generic_params: Vec.new(heap),
+            generics: SideTable.new(heap),
+            impl_generics: SideTable.new(heap),
+            signatures: SideTable.new(heap),
+            result_sources: SliceInterner.new(heap),
+            given_regions: SliceInterner.new(heap),
+            fields: Vec.new(heap),
+            struct_fields: SideTable.new(heap),
+            field_indices: Map.new(heap),
+            variants: Vec.new(heap),
+            enum_variants: SideTable.new(heap),
+            variant_indices: Map.new(heap),
+            must_close: Map.new(heap),
+            destroys: Map.new(heap),
+            adt_regions: Map.new(heap),
+            field_tys: Map.new(heap),
+            substituted: Vec.new(heap),
+            layouts: Map.new(heap),
+            offsets: Map.new(heap),
+            field_offsets: Vec.new(heap),
+            instances: Interner.new(heap),
+            callers: Map.new(heap),
+            mirs: Map.new(heap),
+            generic_mirs: Map.new(heap),
+            instance_signatures: Map.new(heap),
+            specializations: Map.new(heap),
+            specialized: Map.new(heap),
+            vtables: Interner.new(heap),
+            vtable_runs: Vec.new(heap),
+            vtable_slots: Vec.new(heap),
+            dyn_refusals: Map.new(heap),
+            impl_results: Map.new(heap),
+            closure_captures: Map.new(heap),
+            closure_effects: Map.new(heap),
+            intrinsics: Map.new(heap),
+            closure_tuples: Map.new(heap),
+            bodies: SideTable.new(heap),
+            comptimes: SideTable.new(heap),
+            comptime_chain: Vec.new(heap),
+            globals: Table.new(heap),
+            global_bytes: Vec.new(heap),
+            are_structs_read: false,
+            limits: RUN,
+            hir_dump: None,
+            errors: Vec.new(heap),
+            derived: BitSet.new(heap, 0),
+            shapes: Map.new(heap),
+            markers: Vec.new(heap),
+            tests: Vec.new(heap),
+            marker_runs: Map.new(heap),
+            deprecated: Map.new(heap),
+            warnings: Vec.new(heap),
+            defaults_taken: Vec.new(heap),
+            instance_errors: Vec.new(heap),
+            is_checked: false,
+        )
+    }
+
+    /// What the program is compiled for.
+    pub fn target(self: &Self) -> Target {
+        self.target
+    }
+
+    /// Adds a package by its manifest, which is parsed and read here, and the name of the
+    /// folder it is in.
+    pub fn add_package(self: &mut Self, manifest: SourceFile, folder: &Str) -> Id[Package] {
+        assert(!self.is_checked)
+        let ast = Ast.parse_manifest(self.heap, manifest.text())
+        let file = self.files.push(manifest.move())
+        let text = self.files[file].text()
+        let manifest = Manifest.read(
+            self.heap,
+            &ast,
+            text,
+            file,
+            &mut self.symbols,
+            &mut self.errors,
+        )
+        self.add_ast(file, ast.move(), None)
+        self.packages.push(
+            Package(
+                manifest: manifest.move(),
+                manifest_file: file,
+                folder: String.from(self.heap, folder),
+                modules: Map.new(self.heap),
+                dependencies: Map.new(self.heap),
+                is_dependency: false,
+                entry: None,
+                tests: None,
+            ),
+        )
+    }
+
+    /// States that `from` reaches `to` by the name `name`, one of the dependencies its
+    /// manifest names, as the driver found it.
+    pub fn add_dependency(self: &mut Self, from: Id[Package], name: Id[Str], to: Id[Package]) {
+        assert(!self.is_checked)
+        assert(from != to)
+        let previous = self.packages[from].dependencies.insert(name, to)
+        assert(previous.is_none())
+        self.packages[to].is_dependency = true
+    }
+
+    /// Adds a module to a package, parsing its file. `path` is the module's path in the
+    /// package, a part the name of a folder or of the file, as `["world", "map"]` for
+    /// `src/world/map.hype`: not empty, and not one the package already has a module at. A
+    /// part that is not written as a name is an error of the program, about the file.
+    pub fn add_module(
+        self: &mut Self,
+        package: Id[Package],
+        path: &[&Str],
+        file: SourceFile,
+    ) -> Id[Module] {
+        assert(!self.is_checked)
+        assert(!path.is_empty())
+        let ast = Ast.parse(self.heap, file.text())
+        let file = self.files.push(file.move())
+        let names = path
+        mut symbols: Vec[Id[Str]] = Vec.new(self.heap)
+        for name in names {
+            symbols.push(self.symbols.intern(*name))
+        }
+        let path = self.paths.intern(symbols.as_slice())
+        let module = self.modules.push(
+            Module(
+                package: package,
+                path: path,
+                file: file,
+                items: Map.new(self.heap),
+                imports: Map.new(self.heap),
+            ),
+        )
+        self.add_ast(file, ast.move(), Some(module))
+        for nth in 0..symbols.len() {
+            let part = symbols[nth]
+            let name = &names[nth]
+            if !Module.is_name(self.heap, *name) {
+                self.errors.push(SemaError.ModuleName(module: module, part: part))
+            }
+        }
+        let previous = self.packages[package].modules.insert(path, module)
+        assert(previous.is_none())
+        module
+    }
+
+    fn add_ast(self: &mut Self, file: Id[SourceFile], ast: Ast, module: Option[Id[Module]]) {
+        let row = self.asts.push(ast.move())
+        assert(row == file)
+        let row = self.file_modules.push(module)
+        assert(row == file)
+    }
+
+    /// Checks every module added, once: what is wrong is in
+    /// [`diagnostics`](Self::diagnostics) after it, and a function with nothing wrong has its
+    /// body ready to run.
+    /// A program with a syntax error is not checked: a tree with a part missing is not what
+    /// was written, and an error found in it could be an error of the tree alone. As Go's
+    /// compiler stops after the parser where a file does not parse.
+    pub fn check(self: &mut Self) {
+        self.check_into(RUN)
+    }
+
+    /// [`check`](Self::check), and appends the body of each function that has nothing wrong
+    /// as it is checked, with the type of every expression: what a test of the checker
+    /// reads. A body lives no longer than its check, so this is the one time it can be
+    /// written.
+    pub fn check_with_hir(self: &mut Self, hir: &mut String) {
+        self.hir_dump = Some(String.new(self.heap))
+        self.check_into(RUN)
+        hir.append((replace(&mut self.hir_dump, None) else { panic("set above") }))
+    }
+
+    /// As [`check`](Self::check), to other limits: a test lowers one to reach it.
+    pub fn check_into(self: &mut Self, limits: Limits) {
+        assert(!self.is_checked)
+        self.is_checked = true
+        self.limits = limits
+        let no_args = self.args.intern(&[])
+        assert(no_args == NO_ARGS)
+        let no_effects = self.effects.intern(&[])
+        assert(no_effects == NO_EFFECTS)
+        let no_given = self.given_regions.intern(&[])
+        assert(no_given == NO_GIVEN)
+        // The type of each tag an enum may have, which a body that reads one names.
+        let listed = [8_u64, 16, 32]
+        for bits in &listed {
+            let width = BitWidth.new(*bits) else { panic("8, 16 and 32 bits are widths") }
+            self.types
+                .intern(TyKind.Int(ty: IntType.Bits(signedness: Signedness.Unsigned, width: width)))
+                .drop()
+        }
+        if self.asts.iter().any(|ast| !ast.errors().is_empty()) {
+            return
+        }
+        // Each pass starts at the first module, and a program with none has nothing in it.
+        let first = self.modules.ids().next() else { return }
+        Collector(program: self).run()
+        let nested = self.read_declarations(first) else { return }
+        self.are_structs_read = true
+        // Each after those it holds, so none waits on the depth they nest to.
+        for def in nested.move() {
+            let args = NO_ARGS
+            let ty = self.types.intern(TyKind.Adt(def: def, args: args))
+            fill(self, ty)
+        }
+        Checker.new(self, first).run()
+        check_defaults(self)
+        entries(self)
+        mut roots = Vec.new(self.heap)
+        for (key: root, value: _) in &self.mirs {
+            roots.push((instance: *root, depth: 0_usize))
+        }
+        // Every body is checked, and one with an error reported, so what is not reached is
+        // not asked for.
+        if reach_instances(self, roots.move(), RunBy.Executable).is_err() {
+            self.assert_reported()
+        }
+    }
+
+    /// Reads what every module declares, and says which structs hold others, each after those it
+    /// holds, or `None` where what the library declares is not what the compiler asks of it.
+    fn read_declarations(self: &mut Self, first: Id[Module]) -> Option[Vec[Id[Def]]] {
+        mut resolver = Resolver.new(self, first)
+        generics(&mut resolver)
+        imports(&mut resolver)
+        resolver.impls()
+        bounds(&mut resolver)
+        assoc_values(&mut resolver)
+        coherence(&mut resolver)
+        drop_in_place(&mut resolver)
+        let nested = structs(&mut resolver)
+        if lang_shapes(&mut resolver).is_err() {
+            return None
+        }
+        trait_impls(&mut resolver)
+        Some(nested.move())
+    }
+
+    /// The bounds `def` states of its parameters.
+    pub fn bounds_of(self: &Self, def: Id[Def]) -> &[Bound] {
+        let run = self.bounds[def]
+        &self.predicates.as_slice()[run.start()..run.end()]
+    }
+
+    /// Reports what is wrong where no pass is at hand to.
+    pub fn report(self: &mut Self, error: SemaError) -> Reported {
+        self.errors.push(error)
+        Reported()
+    }
+
+    /// Declares what the `comptime` binding or condition at `node`, under `name`, computes, in
+    /// the scope of `owner`, a function or a struct: a generic parameter is named in the body
+    /// or the members of one instance alone, where each stands for its argument, so it has none.
+    pub fn push_comptime(self: &mut Self, owner: Id[Def], name: Id[Str], node: NodeId) -> Id[Def] {
+        let Def(module, parent, kind: _, name: _, node: _, visibility: _) = self.defs[owner]
+        let def = self.push_def(
+            Def(
+                kind: DefKind.Comptime,
+                name: name,
+                module: module,
+                node: node,
+                visibility: Visibility.Private,
+                parent: parent,
+            ),
+        )
+        let row = self.generics.push(Run.new(0, 0))
+        assert(row == def)
+        let row = self.bounds.push(Run.new(0, 0))
+        assert(row == def)
+        if let instance = self.specialized.get(&owner) {
+            self.specialized.insert(def, *instance).drop()
+        }
+        def
+    }
+
+    /// Holds what a [`Reported`] says where a part of the program is left out for it: some
+    /// error was told. So a wrong program that nothing is said of stops the compiler and is
+    /// never taken for a right one, as rustc's
+    /// [`delayed_bug`](https://doc.rust-lang.org/nightly/nightly-rustc/rustc_errors/struct.DiagCtxtHandle.html#method.delayed_bug)
+    /// does.
+    pub fn assert_reported(self: &Self) {
+        assert(!self.errors.is_empty())
+    }
+
+    /// What the `comptime` binding or condition `def` computes, named at `at`: computed the
+    /// first time, once every struct and enum is read, where the body around it, if any,
+    /// declared the names of `scope`. One that waits on itself, or on more than
+    /// [`COMPTIME_DEPTH_MAX`](Self::COMPTIME_DEPTH_MAX) others, is reported there.
+    pub fn comptime_value(
+        self: &mut Self,
+        def: Id[Def],
+        at: Location,
+        scope: &[(name: Id[Str], local: Local)],
+    ) -> Result[Comptime, Reported] {
+        assert(self.are_structs_read)
+        match self.comptimes[def] {
+            Lazy.Done(value: done) => return done,
+            Lazy.Running => {
+                self.errors.push(SemaError.ComptimeCycle(def: def, at: at))
+                fail Reported()
+            },
+            Lazy.Pending => { },
+        }
+        if self.comptime_chain.len() == COMPTIME_DEPTH_MAX {
+            self.errors.push(SemaError.ComptimeTooDeep(max: COMPTIME_DEPTH_MAX, at: at))
+            fail Reported()
+        }
+        self.comptimes[def] = Lazy.Running
+        self.comptime_chain.push(def)
+        let done = evaluate(self, def, scope)
+        self.comptime_chain.pop().drop()
+        self.comptimes[def] = Lazy.Done(value: done)
+        done
+    }
+
+    /// Adds a definition, with a row of each table that holds one a definition and is not
+    /// read by a pass of its own.
+    pub fn push_def(self: &mut Self, def: Def) -> Id[Def] {
+        let id = self.defs.push(def)
+        let signature = self.signatures.push(Lazy.Pending)
+        assert(signature == id)
+        let fields = self.struct_fields.push(Lazy.Pending)
+        assert(fields == id)
+        let variants = self.enum_variants.push(Lazy.Pending)
+        assert(variants == id)
+        let body = self.bodies.push(Lazy.Pending)
+        assert(body == id)
+        let computed = self.comptimes.push(Lazy.Pending)
+        assert(computed == id)
+        id
+    }
+
+    /// Whether the program is checked and nothing is wrong with it, so every function has
+    /// its body, and the program runs.
+    pub fn is_sound(self: &Self) -> bool {
+        self.is_checked &&
+            self.errors.is_empty() &&
+            self.asts.iter().all(|ast| ast.errors().is_empty())
+    }
+
+    /// The function a package's run starts at: the `fn main` of `src/main.hype`, where the
+    /// package has one. For a program that is checked.
+    pub fn entry(self: &Self, package: Id[Package]) -> Option[Id[Instance]] {
+        assert(self.is_checked)
+        self.packages[package].entry
+    }
+
+    /// The tests of a package, where it is the one being built and has one. For a program that
+    /// is checked.
+    pub fn tests(self: &Self, package: Id[Package]) -> Option[&Tests] {
+        assert(self.is_checked)
+        self.packages[package].tests.as_ref()
+    }
+
+    /// The name an item is declared under.
+    pub fn name(self: &Self, def: Id[Def]) -> &Str {
+        self.symbols.text(self.defs[def].name)
+    }
+
+    /// Every file added, manifests among them, in the order they were.
+    pub fn files(self: &Self) -> &Table[SourceFile] {
+        &self.files
+    }
+
+    pub fn ast(self: &Self, file: Id[SourceFile]) -> &Ast {
+        &self.asts[file]
+    }
+
+    pub fn package(self: &Self, package: Id[Package]) -> &Package {
+        &self.packages[package]
+    }
+
+    /// Writes what a path in `package` starts with: nothing in the package being built, and
+    /// its folder's name in a dependency, as `std/`.
+    pub fn package_folder(self: &Self, package: Id[Package], out: &mut Writer) {
+        let package = &self.packages[package]
+        if package.is_dependency {
+            out.write("${package.folder}/")
+        }
+    }
+
+    pub fn module(self: &Self, module: Id[Module]) -> &Module {
+        &self.modules[module]
+    }
+
+    /// Every error and every warning of the program as a reader sees it, in the one order they
+    /// print in: file by file as the files were added, in a file by place, and at one place the
+    /// syntax's before the rest and the warnings last.
+    pub fn diagnostics(self: &Self) -> Vec[Diagnostic] {
+        mut diagnostics = Vec.new(self.heap)
+        mut others = self.asts.iter()
+        for file in self.files.ids() {
+            let ast = others.next() else { break }
+            for error in ast.errors() {
+                let item = error.diagnostic(self.heap, file)
+                diagnostics.push(item.move())
+            }
+        }
+        for nth in 0..self.errors.len() {
+            let error = &self.errors[nth]
+            let item = {
+                mut diagnostic = error.diagnostic(self)
+                for of in &self.instance_errors {
+                    if of.errors.contains(nth) {
+                        self.note_instance(of.instance, &mut diagnostic.notes)
+                    }
+                }
+                diagnostic.move()
+            }
+            diagnostics.push(item.move())
+        }
+        for warning in warning_diagnostics(self) {
+            diagnostics.push(warning.move())
+        }
+        // Stable, so what is equal stays in the order above.
+        // What is about a file itself comes before what is in it.
+        diagnostics.as_mut_slice().sort_by(|a, b| a.place.cmp(&b.place))
+        // One body checked for several instances, or a loop's for several turns, is wrong in the
+        // same way in each: it is told once.
+        mut shown: Vec[Diagnostic] = Vec.new(self.heap)
+        for diagnostic in diagnostics.move() {
+            if !is_told(shown.as_slice(), &diagnostic) {
+                shown.push(diagnostic.move())
+            }
+        }
+        shown
+    }
+
+    /// Says that what is wrong is so in `instance` alone, and how the program comes to it.
+    fn note_instance(self: &Self, instance: Id[Instance], notes: &mut Vec[Note]) {
+        let Instance(def, args) = self.instances[instance]
+        let name = item_name(self, def)
+        let args = args_text(self, args)
+        let caller = self.callers.get(&instance)
+        notes.push(
+            Note(
+                message: String.from(self.heap, "found in the instance `${name}${args}`"),
+                location: match caller {
+                    Some(caller) => Some(caller.at),
+                    None => None,
+                },
+            ),
+        )
+        let caller = caller else { return }
+        if let inside = caller.instance {
+            self.note_callers(inside, notes)
+        }
+    }
+
+    /// Adds the calls on the way to an instance, from the one that makes the first instance,
+    /// each place once: a function that makes a new instance of itself calls from one place.
+    pub fn note_callers(self: &Self, instance: Id[Instance], notes: &mut Vec[Note]) {
+        mut chain = Vec.new(self.heap)
+        mut at = instance
+        loop {
+            let caller = self.callers.get(&at) else { break }
+            chain.push((call: caller.at, made: at))
+            let caller = caller.instance else { break }
+            at = caller
+        }
+        chain.as_mut_slice().reverse()
+        for nth in 0..chain.len() {
+            let (call, made) = chain[nth]
+            if chain.as_slice()[0..nth].iter().all(|before| before.call != call) {
+                let name = item_name(self, self.instances[made].def)
+                notes.push(
+                    Note(
+                        message: String.from(self.heap, "an instance of `${name}` is made here"),
+                        location: Some(call),
+                    ),
+                )
+            }
+        }
+    }
+
+    /// Appends the body of every function that has one, in the order declared, as the
+    /// blocks it runs in: a generic one's with its parameters, as it is checked, and after
+    /// them each instance's. What a test of the lowering reads.
+    pub fn dump_mir(self: &Self, out: &mut String) {
+        let written = "a `String` takes every write"
+        for def in self.defs.ids() {
+            let instance = Instance(def: def, args: NO_ARGS)
+            let mir = match self.instances.get(&instance) {
+                Some(instance) => self.mirs.get(&instance),
+                None => self.generic_mirs.get(&def),
+            }
+            if let mir = mir {
+                out.append("${def_path(self, def)}\n")
+                mir.dump(self, out)
+            }
+        }
+        // Then each instance of a generic function, in the order they are made.
+        for (key: instance, value: mir) in &self.mirs {
+            if !self.args.get(self.instances[*instance].args).is_empty() {
+                out.append("${instance_path(self, *instance)}\n")
+                mir.dump(self, out)
+            }
+        }
+    }
+
+    /// The body of an instance of a program with nothing wrong, which runs.
+    pub fn mir(self: &Self, instance: Id[Instance]) -> &Mir {
+        let mir = self.mirs.get(&instance)
+        mir else { panic("an instance of a program that runs has its body") }
+    }
+
+    /// Every instance with a body: each function with no generic parameters in the order
+    /// declared, then each instance of a generic one as it was reached. For a program with
+    /// nothing wrong.
+    pub fn bodies(self: &Self) -> &Map[Id[Instance], Mir] {
+        &self.mirs
+    }
+
+    /// The function the compiler supplies an instance is of, where it is one a call of it
+    /// runs with no body: `drop_in_place` has one, which a table names.
+    pub fn intrinsic_of(self: &Self, instance: Id[Instance]) -> Option[Intrinsic] {
+        match self.intrinsics.get(&self.instances[instance].def) {
+            Some(Ok(intrinsic)) => if *intrinsic != Intrinsic.DropInPlace {
+                Some(*intrinsic)
+            } else {
+                None
+            },
+            _ => None,
+        }
+    }
+
+    /// The instance of the library's function that a call of an intrinsic runs in an executable,
+    /// where the library declares it and a call of the intrinsic reached it.
+    pub fn runtime_function(self: &Self, intrinsic: Intrinsic) -> Option[Id[Instance]] {
+        self.lang_instance(intrinsic.runtime()?)
+    }
+
+    /// The instance of what an executable's panic calls before it prints, where the library
+    /// declares it.
+    pub fn panic_lock(self: &Self) -> Option[Id[Instance]] {
+        self.lang_instance(LangItem.RuntimePanicLock)
+    }
+
+    /// The instance of a function of the library's with no generic parameter.
+    fn lang_instance(self: &Self, item: LangItem) -> Option[Id[Instance]] {
+        let def = self.lang.get(item)?
+        self.instances.get(&Instance(def: def, args: NO_ARGS))
+    }
+
+    /// Whether an instance is of an external function, which has no body.
+    pub fn is_extern(self: &Self, instance: Id[Instance]) -> bool {
+        self.defs[self.instances[instance].def].kind == DefKind.ExternFn
+    }
+
+    /// The types of a list a call through a table names.
+    pub fn ty_list(self: &Self, tys: Id[[Id[TyKind]]]) -> &[Id[TyKind]] {
+        self.ty_lists.get(tys)
+    }
+
+    /// The types an instance of a program with nothing wrong takes, and the type it
+    /// returns.
+    /// Whether a call of the function `def` gives it arguments past its parameters.
+    pub fn arity(self: &Self, def: Id[Def]) -> Arity {
+        self.signature(def).arity
+    }
+
+    pub fn signature_types(
+        self: &Self,
+        instance: Id[Instance],
+    ) -> (params: &[Id[TyKind]], ret: Id[TyKind]) {
+        let Instance(def, args) = self.instances[instance]
+        let signature = if self.args.get(args).is_empty() {
+            self.signature(def)
+        } else {
+            *(self.instance_signatures.get(&instance) else {
+                panic("an instance with a body has its signature")
+            })
+        }
+        (params: self.ty_lists.get(signature.params), ret: signature.ret)
+    }
+
+    /// Whether a type is `Never`, which no value has.
+    pub fn is_never(self: &Self, ty: Id[TyKind]) -> bool {
+        self.types[ty] == TyKind.NeverTy
+    }
+
+    /// A value a body names.
+    pub fn value(self: &Self, value: Id[Value]) -> Value {
+        self.values[value]
+    }
+
+    /// The bytes a `comptime` binding computed, with their type.
+    pub fn global(self: &Self, global: Id[Global]) -> (ty: Id[TyKind], bytes: &[u8]) {
+        let Global(ty, bytes, def: _) = self.globals[global]
+        let bytes = Run.new(bytes.start(), bytes.end())
+        (ty: ty, bytes: &self.global_bytes.as_slice()[bytes.start()..bytes.end()])
+    }
+
+    /// The text of a string literal.
+    pub fn text(self: &Self, text: Id[Str]) -> &Str {
+        self.symbols.text(text)
+    }
+
+    /// What a reference, of the type `ty`, refers to.
+    pub fn pointee(self: &Self, ty: Id[TyKind]) -> Id[TyKind] {
+        let pointee = match self.types[ty] {
+            TyKind.Ref(pointee, mutability: _) | TyKind.Ptr(pointee, mutability: _) => pointee,
+            _ => { panic("only a reference and a pointer are read through") },
+        }
+        pointee
+    }
+
+    /// Where a node of a function's body is written.
+    pub fn location(self: &Self, def: Id[Def], node: NodeId) -> Location {
+        self.node_location(self.def_file(def), node)
+    }
+
+    /// Where a debugger stands as a step of a function's body runs: at the start of what the
+    /// step is written as, and as a block ends, which drops what it holds and returns from
+    /// a function, at the brace that ends it.
+    pub fn step_location(self: &Self, def: Id[Def], node: NodeId) -> Location {
+        let file = self.def_file(def)
+        let ast = &self.asts[file]
+        match ast.node(node) {
+            Node.Block(statements: _) => self.token_location(file, ast.last_token(node)),
+            _ => self.node_location(file, node),
+        }
+    }
+
+    /// A tuple of the fields, sorted here by their names' text: the type, or the error type
+    /// where a field's type is the error, as a tuple with something wrong in it is wrong
+    /// whole. No two fields have one name.
+    pub fn tuple(self: &mut Self, fields: &mut [TupleField]) -> Id[TyKind] {
+        assert(!fields.is_empty())
+        if fields.iter().any(|field| self.types[field.ty] == TyKind.Error) {
+            return self.types.intern(TyKind.Error)
+        }
+        let symbols = &self.symbols
+        fields.sort_by(|a, b| symbols.text(a.name).cmp(symbols.text(b.name)))
+        for nth in 1..fields.len() {
+            assert(fields[nth - 1].name != fields[nth].name)
+        }
+        let fields = self.tuples.intern(fields)
+        self.types.intern(TyKind.Tuple(fields: fields))
+    }
+
+    /// What a function of a program with nothing wrong declares of its types.
+    pub fn signature(self: &Self, def: Id[Def]) -> Signature {
+        let signature = match self.signatures[def] {
+            Lazy.Done(value: Ok(signature)) => signature,
+            _ => { panic("a function of a program with no error has its signature") },
+        }
+        signature
+    }
+
+    /// Whether an item of a trait, `def`, is a function with a body.
+    pub fn has_default(self: &Self, def: Id[Def]) -> bool {
+        match self.asts[self.def_file(def)].node(self.defs[def].node) {
+            Node.Fn(
+                body: Some(_),
+                docs: _,
+                attributes: _,
+                visibility: _,
+                asyncness: _,
+                safety: _,
+                linkage: _,
+                name: _,
+                generics: _,
+                params: _,
+                variadic: _,
+                ret: _,
+                used_effects: _,
+            ) => true,
+            _ => false,
+        }
+    }
+
+    /// The file a definition is declared in.
+    pub fn def_file(self: &Self, def: Id[Def]) -> Id[SourceFile] {
+        self.modules[self.defs[def].module].file
+    }
+
+    /// Keeps the body of `instance`, whose types are known, with its drops written out, and
+    /// its calls of a number's operators.
+    pub fn keep_mir(self: &mut Self, instance: Id[Instance], mut mir: Mir) {
+        Operators.run(self, &mut mir)
+        Destroyer.run(self, &mut mir)
+        self.mirs.insert(instance, mir.move()).drop()
+    }
+
+    /// Whether `ty`, of a signature or a field of the lang item `item`, is the one `shape`
+    /// states.
+    pub fn is_lang_ty(self: &Self, item: LangItem, ty: Id[TyKind], shape: LangTy) -> bool {
+        match (shape: shape, ty: self.types[ty]) {
+            (shape: LangTy.SelfTy, ty: TyKind.Param(param)) => param.index == 0,
+            // A trait's first parameter is its `Self`.
+            (shape: LangTy.Param(nth), ty: TyKind.Param(param)) => {
+                let own = if self.lang_shapes.kind(item) == DefKind.Trait { 1_usize } else { 0 }
+                param.index == nth + own
+            },
+            (shape: LangTy.Assoc(name), ty: TyKind.Assoc(assoc: AssocTy(item, args))) => {
+                self.symbols.text(self.defs[item].name) == self.lang_shapes.text(name) &&
+                    (match self.args.get(args)[0] {
+                        Arg.Ty(ty: of) => self.is_lang_ty(LangItem.Copy, of, LangTy.SelfTy),
+                        Arg.Value(value: _) => false,
+                    })
+            },
+            (
+                shape: LangTy.Ref(mutability: shared, pointee: inner),
+                ty: TyKind.Ref(mutability, pointee),
+            ) => mutability == shared && self.is_lang_id(item, pointee, inner),
+            (
+                shape: LangTy.Pointer(pointee: inner),
+                ty: TyKind.Ptr(mutability: Mutability.Mutable, pointee),
+            ) => self.is_lang_id(item, pointee, inner),
+            (shape: LangTy.Slice(elem: inner), ty: TyKind.Slice(elem)) => self.is_lang_id(
+                item,
+                elem,
+                inner,
+            ),
+            (
+                shape: LangTy.Fn(param: inner),
+                ty: TyKind.Fn(fn_ty: FnTy(params, ret, given: _, threads: _)),
+            ) => {
+                let params = self.ty_lists.get(params)
+                self.types[ret] == TyKind.Unit &&
+                    params.len() == 1 &&
+                    self.is_lang_id(item, params[0], inner)
+            },
+            (shape: LangTy.OptionTy(value: inner), ty: TyKind.Adt(def, args)) => {
+                self.lang.get(LangItem.OptionTy) == Some(def) &&
+                    self.is_lang_arg(item, args, 0, inner)
+            },
+            (shape: LangTy.ResultTy(value, error), ty: TyKind.Adt(def, args)) => {
+                self.lang.get(LangItem.ResultTy) == Some(def) &&
+                    self.is_lang_arg(item, args, 0, value) &&
+                    self.is_lang_arg(item, args, 1, error)
+            },
+            (shape: LangTy.Item(item: named), ty: TyKind.Adt(def, args)) |
+            (
+                shape: LangTy.Dyn(item: named),
+                ty: TyKind.Dyn(dyn_ty: DynTy(def, args, threads: _)),
+            ) => { self.lang.get(named) == Some(def) && args == NO_ARGS },
+            (shape: LangTy.Int(ty: stated), ty: TyKind.Int(ty)) => stated == ty,
+            (shape: LangTy.Float(ty: stated), ty: TyKind.Float(ty)) => stated == ty,
+            (shape: LangTy.Bool, ty: TyKind.Bool) |
+            (shape: LangTy.Char, ty: TyKind.Char) |
+            (shape: LangTy.StrTy, ty: TyKind.StrTy) |
+            (shape: LangTy.NeverTy, ty: TyKind.NeverTy) |
+            (shape: LangTy.Unit, ty: TyKind.Unit) => true,
+            _ => false,
+        }
+    }
+
+    fn is_lang_id(self: &Self, item: LangItem, ty: Id[TyKind], shape: Id[LangTy]) -> bool {
+        self.is_lang_ty(item, ty, self.lang_shapes.ty(shape))
+    }
+
+    /// Whether the argument at `nth` is the type `shape` states.
+    fn is_lang_arg(
+        self: &Self,
+        item: LangItem,
+        args: Id[[Arg]],
+        nth: usize,
+        shape: Id[LangTy],
+    ) -> bool {
+        match self.args.get(args)[nth] {
+            Arg.Ty(ty) => self.is_lang_id(item, ty, shape),
+            Arg.Value(value: _) => false,
+        }
+    }
+
+    pub fn node_location(self: &Self, file: Id[SourceFile], node: NodeId) -> Location {
+        let span = self.asts[file].span(self.files[file].text(), node)
+        Location(file: file, span: span)
+    }
+
+    pub fn token_location(self: &Self, file: Id[SourceFile], token: TokenId) -> Location {
+        let span = self.asts[file].tokens().span(self.files[file].text(), token)
+        Location(file: file, span: span)
+    }
+
+    /// Where a definition's name is written.
+    pub fn def_location(self: &Self, def: Id[Def]) -> Location {
+        let file = self.def_file(def)
+        self.token_location(file, self.defs[def].name_token(&self.asts[file]))
+    }
+
+    /// Where the header of an impl of a trait is shown: the trait a derive names, or the
+    /// written impl's trait.
+    pub fn header_location(self: &Self, block: Id[ImplBlock]) -> Location {
+        let ImplBlock(module, node, of) = self.impls[block]
+        let file = self.modules[module].file
+        let shown = match of {
+            ImplOf.Trait(derived: None, safety: _, header: _) => match self.asts[file].node(node) {
+                Node.Impl(
+                    implemented: Some(implemented),
+                    docs: _,
+                    attributes: _,
+                    safety: _,
+                    generics: _,
+                    ty: _,
+                    items: _,
+                ) => implemented,
+                _ => node,
+            },
+            _ => node,
+        }
+        self.node_location(file, shown)
+    }
+
+    /// Whether the package of `module` does not allow unsafe code.
+    pub fn is_unsafe_refused(self: &Self, module: Id[Module]) -> bool {
+        // A manifest that is wrong states nothing, so nothing is refused by it.
+        match self.packages[self.modules[module].package].manifest() {
+            Ok(manifest) => manifest.unsafe_code() == UnsafeCode.Refused,
+            Err(_) => false,
+        }
+    }
+
+    /// Where a field's name is written. `owner` is its struct.
+    pub fn field_location(self: &Self, owner: Id[Def], field: &Field) -> Location {
+        let file = self.modules[self.defs[owner].module].file
+        let name = match self.asts[file].node(field.node) {
+            Node.FieldDecl(name, docs: _, attributes: _, visibility: _, ty: _) => name,
+            _ => { panic("a field's node is its declaration") },
+        }
+        self.node_location(file, name)
+    }
+}
+
+/// What a type parameter is taken as, where whether a type is must-close, or may run a
+/// destructor, is asked.
+@derive(Copy)
+@derive(Eq)
+pub enum Params {
+    /// As what its argument may be: a value of a marked one may be must-close, and of any
+    /// one may run a destructor.
+    AsMarked,
+    /// As one that drops: what a type holds through a parameter is its argument's, which
+    /// the type with its arguments is asked.
+    Dropped,
+}
+
+/// Whether the last of `shown` that are at the place of `diagnostic` say what it says.
+fn is_told(shown: &[Diagnostic], diagnostic: &Diagnostic) -> bool {
+    mut nth = shown.len()
+    while nth > 0 && shown[nth - 1].place == diagnostic.place {
+        nth -= 1
+        if shown[nth].message == diagnostic.message {
+            return true
+        }
+    }
+    false
+}

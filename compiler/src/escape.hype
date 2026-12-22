@@ -2,10 +2,13 @@
 
 use error.SyntaxErrorKind
 use scan
+use std.alloc.Heap
 use std.cmp.Eq
 use std.iter.Iterator
 use std.panic.assert
 use std.panic.assert_eq
+use std.panic.panic
+use std.string.String
 
 /// One escape, from its backslash.
 pub struct Escape {
@@ -86,6 +89,39 @@ impl Digits {
             digits.end += 1
         }
         digits
+    }
+}
+
+/// Appends the text a `StrText` token stands for to `out`, each escape as its character. `text` is
+/// the token's whole text, in a tree with no error, so every escape in it is whole.
+pub fn unescape(text: &Str, out: &mut String) {
+    mut rest = 0_usize
+    loop {
+        let start = scan.end_while(text, rest, |c| c != '\\')
+        out.append(&text[rest..start])
+        if start == text.len() {
+            return
+        }
+        let escape = Escape.scan(text, start)
+        out.append(escape.value else { panic("a tree with no error holds whole escapes") })
+        rest = escape.end
+    }
+}
+
+@test
+fn a_text_is_its_characters_with_each_escape_read(heap: Heap) {
+    let cases = [
+        // What `out` held stays before it.
+        (text: "", read: ">"),
+        (text: "plain é", read: ">plain é"),
+        (text: "\\n", read: ">\n"),
+        (text: "\\\\", read: ">\\"),
+        (text: "a\\n\\\"b\\u{e9} {x} $5 \\\${y}\\x41", read: ">a\n\"bé {x} $5 \${y}A"),
+    ]
+    for (text, read) in &cases {
+        mut out = String.from(heap, ">")
+        unescape(*text, &mut out)
+        assert_eq(out.as_str(), *read)
     }
 }
 

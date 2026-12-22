@@ -1,0 +1,225 @@
+//! Literals, and the types a statement settles for them.
+
+use check.Checker
+use check.Expect
+use check.Inferred
+use check.Literal
+use check.Marks
+use check.format.fmt
+use check.format.is_fmt_expected
+use hir.Expr
+use id.Id
+use node.Node
+use node.NodeId
+use node.NodeList
+use number_literal.NumberLiteral
+use number_type.NumberType
+use number_type.Signedness
+use program.error.SemaError
+use program.reported.Reported
+use program.ty.Arg
+use program.ty.TyKind
+use program.ty.VarKind
+use resolve.types.marked_arg
+use std.iter.Iterator
+use std.mem.replace
+use std.panic.panic
+use std.string.String
+use value.Value
+use value.float_value
+use value.int_value
+
+pub fn constant(checker: &mut Checker, value: Value, ty: Id[TyKind], node: NodeId) -> Id[Expr] {
+    let value = checker.names.program.values.intern(value)
+    checker.push(Expr.Literal(value: value), ty, node)
+}
+
+/// A string literal, a `&Str` to its text. One with a substitution is a `Fmt`, and so is
+/// any where its place states one.
+pub fn string(checker: &mut Checker, pieces: NodeList, node: NodeId, expect: Expect) -> Id[Expr] {
+    checker.text.clear()
+    if is_fmt_expected(checker, expect) {
+        return fmt(checker, pieces, node)
+    }
+    for nth in 0..pieces.len() {
+        let piece = checker.names.nth(pieces, nth)
+        match checker.names.node(piece) {
+            Node.Subst(value: _, spec: _) => { return fmt(checker, pieces, node) },
+            _ => { },
+        }
+        let token = checker.names.first_token(piece)
+        checker.names.push_text(token, &mut checker.text)
+    }
+    let text = checker.names.program.symbols.intern(checker.text.as_str())
+    constant(checker, Value.Text(value: text), checker.text_ref, node)
+}
+
+pub fn character(checker: &mut Checker, node: NodeId) -> Id[Expr] {
+    checker.text.clear()
+    let token = checker.names.first_token(node)
+    checker.names.push_text(token, &mut checker.text)
+    let read = checker.text.as_str().chars().next() else {
+        panic("a tree with no error holds whole literals")
+    }
+    let value = Value.Char(value: read)
+    let ty = checker.names.intern(TyKind.Char)
+    constant(checker, value, ty, node)
+}
+
+/// A number literal, written at `literal`, with `-` before it where `is_negative`: its
+/// type now, and its value when the statement ends.
+pub fn literal(
+    checker: &mut Checker,
+    node: NodeId,
+    literal: NodeId,
+    is_negative: bool,
+    expect: Expect,
+) -> Id[Expr] {
+    let number = number(checker, literal)
+    let ty = match number.suffix {
+        Some(NumberType.Int(ty)) => checker.names.intern(TyKind.Int(ty: ty)),
+        Some(NumberType.Float(ty)) => checker.names.intern(TyKind.Float(ty: ty)),
+        None => {
+            let kind = if number.has_point_or_exponent { VarKind.Float } else { VarKind.Int }
+            let stated = match expect.ty() {
+                Some(ty) => Some(checker.resolved(ty)),
+                None => None,
+            }
+            match (kind: kind, stated: match stated {
+                Some(ty) => Some((ty: ty, kind: checker.kind(ty))),
+                None => None,
+            }) {
+                (kind: VarKind.Int, stated: Some((ty, kind: TyKind.Int(ty: _)))) |
+                (kind: VarKind.Float, stated: Some((ty, kind: TyKind.Float(ty: _)))) => ty,
+                _ => checker.infer.fresh(kind, &mut checker.names.program.types),
+            }
+        },
+    }
+    // The value until the statement ends; an assignment to it is one to a value.
+    let expr = constant(checker, Value.Unit, ty, node)
+    checker.literals.push(Literal(expr: expr, node: literal, is_negative: is_negative))
+    expr
+}
+
+fn number(checker: &Checker, literal: NodeId) -> NumberLiteral {
+    let text = checker.names.token_text(checker.names.first_token(literal))
+    NumberLiteral.read(text) else { panic("a tree with no error holds well-formed numbers") }
+}
+
+pub fn marks(checker: &Checker) -> Marks {
+    Marks(literals: checker.literals.len(), negations: checker.negations.len())
+}
+
+/// Ends a statement that began at `marks`: each of its literals has its type by now, or
+/// is reported, and has its value read.
+pub fn settle(checker: &mut Checker, marks: Marks) {
+    for nth in marks.literals..checker.literals.len() {
+        let Literal(expr, node, is_negative) = checker.literals[nth]
+        let ty = checker.ty(expr)
+        let value = match checker.kind(ty) {
+            TyKind.Int(ty) => match match number(checker, node).int_value() {
+                Some(magnitude) => int_value(ty, magnitude, is_negative),
+                None => None,
+            } {
+                Some(found) => Ok(found),
+                None => Err(NumberType.Int(ty: ty)),
+            },
+            TyKind.Float(ty) => {
+                let decimal = number(checker, node).decimal(checker.heap)
+                match float_value(ty, decimal.as_str(), is_negative) {
+                    Some(found) => Ok(found),
+                    None => Err(NumberType.Float(ty: ty)),
+                }
+            },
+            TyKind.Infer(var) => {
+                let at = checker.names.at(checker.node(expr))
+                checker.names.error(SemaError.LiteralWithoutType(at: at)).drop()
+                checker.infer.bind(var, checker.error)
+                checker.exprs[expr] = Expr.Error
+                continue
+            },
+            TyKind.Error => {
+                checker.exprs[expr] = Expr.Error
+                continue
+            },
+            _ => panic("a literal is of a number's type"),
+        }
+        let made = match value {
+            Ok(value) => Expr.Literal(value: checker.names.program.values.intern(value)),
+            Err(ty) => {
+                let at = checker.names.at(checker.node(expr))
+                checker.names.error(SemaError.LiteralOutOfRange(ty: ty, at: at)).drop()
+                Expr.Error
+            },
+        }
+        checker.exprs[expr] = made
+    }
+    checker.literals.truncate(marks.literals)
+
+    for nth in marks.negations..checker.negations.len() {
+        let operand = checker.negations[nth]
+        let ty = checker.ty(operand)
+        match checker.kind(ty) {
+            TyKind.Int(ty: int) => {
+                if int.signedness() == Signedness.Unsigned {
+                    let at = checker.names.at(checker.node(operand))
+                    checker.names.error(SemaError.Operand(ty: ty, at: at)).drop()
+                }
+            },
+            _ => { },
+        }
+    }
+    checker.negations.truncate(marks.negations)
+}
+
+/// Ends the body: each generic argument it left out is stated by now, or is reported,
+/// and is held to its parameter's marks.
+pub fn settle_inferred(checker: &mut Checker) {
+    for nth in 0..checker.inferred.len() {
+        let Inferred(def, args, node) = checker.inferred[nth]
+        let start = checker.names.program.generics[def].start()
+        for position in 0..checker.names.program.args.get(args).len() {
+            let is_free = match checker.names.program.args.get(args)[position] {
+                Arg.Ty(ty) => {
+                    let ty = checker.infer.resolve(&checker.names.program.types, ty)
+                    match checker.kind(ty) {
+                        TyKind.Infer(var) => if var.kind == VarKind.Any {
+                            checker.infer.bind(var, checker.error)
+                            true
+                        } else {
+                            false
+                        },
+                        _ => false,
+                    }
+                },
+                Arg.Value(value) => {
+                    let values = &checker.names.program.values
+                    match match checker.infer.resolve_value(values, value) {
+                        Ok(value) => Ok(values[value]),
+                        Err(reported) => Err(reported),
+                    } {
+                        Ok(Value.Infer(index, ty: _)) => {
+                            checker.infer.bind_value(index, Err(Reported()))
+                            true
+                        },
+                        _ => false,
+                    }
+                },
+            }
+            if is_free {
+                let slot = start + position
+                let name = checker.names.program.generic_params[slot].name
+                let at = checker.names.at(node)
+                checker.names.error(SemaError.CannotInfer(name: name, at: at)).drop()
+            }
+        }
+    }
+    checker.inferred.clear()
+    // One left free is the error by now.
+    for nth in 0..checker.held.len() {
+        mut held = checker.held[nth]
+        held.ty = checker.resolved(held.ty)
+        marked_arg(&mut checker.names, held)
+    }
+    checker.held.clear()
+}

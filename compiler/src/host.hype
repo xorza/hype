@@ -1,0 +1,26 @@
+//! The machine the compiler itself runs on.
+
+use std.alloc.Heap
+use std.panic.panic
+use std.string.String
+use std.target.Arch
+use std.target.Os
+use std.target.target
+use target.Target
+
+/// What the compiler was built for.
+pub fn host(heap: Heap) -> Target {
+    let built = target()
+    let arch = match built.arch {
+        Arch.Aarch64 => "aarch64",
+        Arch.X86_64 => "x86_64",
+    }
+    let os = match built.os {
+        Os.Linux => "linux",
+        Os.Macos => "macos",
+        Os.Windows => "windows",
+    }
+    Target.from_name(String.from(heap, "${arch}-${os}").as_str()) else {
+        panic("the compiler names every target it is built for")
+    }
+}

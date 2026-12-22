@@ -1,11 +1,14 @@
 //! The tokens of a text.
 
 use error.SyntaxError
+use escape.unescape
 use lexer.Lexer
 use span.Span
 use std.alloc.Heap
 use std.cmp.Eq
+use std.iter.Iterator
 use std.panic.panic
+use std.string.String
 use std.vec.Vec
 use token.Token
 use token.TokenId
@@ -60,6 +63,23 @@ impl Tokens {
         Token(kind: self.kinds[at], start: usize.from(self.starts[at]))
     }
 
+    pub fn ids(self: &Self) -> Ids {
+        Ids(next: 0, end: self.count())
+    }
+
+    /// Appends the text the token of a `StrText`, a `LineEnd` or a `Char` node stands for to `out`.
+    /// The tree has no error, so every escape is whole.
+    pub fn push_text(self: &Self, text: &Str, id: TokenId, out: &mut String) {
+        let written = token_text(self, text, id)
+        match self.get(id).kind {
+            TokenKind.StrText => unescape(written, out),
+            TokenKind.Char => unescape(&written[1..written.len() - 1], out),
+            TokenKind.BlockText => out.append(written),
+            TokenKind.BlockLine => out.append('\n'),
+            kind => panic("${kind} is no text of a string"),
+        }
+    }
+
     /// Where the token is in `text`, the text these tokens were lexed from.
     pub fn span(self: &Self, text: &Str, id: TokenId) -> Span {
         let token = self.get(id)
@@ -71,4 +91,19 @@ impl Tokens {
 pub fn token_text(tokens: &Tokens, text: &Str, id: TokenId) -> &Str {
     let span = tokens.span(text, id)
     &text[span.start..span.end]
+}
+
+/// The tokens of a text, one after another.
+pub struct Ids { next: usize, end: usize }
+
+impl Iterator for Ids {
+    type Item = TokenId
+
+    fn next(self: &mut Self) -> Option[TokenId] {
+        if self.next == self.end {
+            return None
+        }
+        self.next += 1
+        Some(TokenId.new(self.next - 1))
+    }
 }

@@ -1,0 +1,149 @@
+//! How a run ends, and where. What a run computes is held by the cases of `tests/check` and
+//! `tests/run`, whose comptime values it does.
+
+use id.Id
+use machine.Machine
+use machine.Outcome
+use machine.STACK_BYTES_MAX
+use program.Program
+use program.instance.Instance
+use program.instances.instance
+use program.tests.empty_program
+use program.tests.file
+use program.tests.rendered
+use source_file.SourceFile
+use span.Location
+use span.Span
+use std.alloc.Heap
+use std.panic.assert
+use std.panic.assert_eq
+use std.panic.panic
+use std.string.String
+use target.Target
+use value.panic_kind.PanicKind
+
+/// More steps than any run here takes.
+comptime FUEL: u64 = 0xffff_ffff_ffff_ffff
+
+/// How many calls a test's machine runs inside one another, where the test gives no bound
+/// of its own.
+comptime CALLS_MAX: usize = 10_000
+
+/// A program of one module, `main`, with nothing wrong, and its `fn main`.
+struct Checked { program: Program, entry: Id[Instance] }
+
+impl Checked {
+    fn new(heap: Heap, main: &Str) -> Self {
+        let (mut program, package) = empty_program(heap)
+        program.add_module(package, &["main"], file(heap, "src/main.hype", main)).drop()
+        program.check()
+        assert_eq(rendered(&program).as_str(), "")
+        let entry = program.entry(package) else { panic("it has a `main`") }
+        Checked(program: program.move(), entry: entry)
+    }
+
+    /// How a run of `main` ends for `fuel` steps and `calls_max` calls inside one another at
+    /// most.
+    fn outcome(self: &Self, fuel: u64, calls_max: usize) -> Outcome {
+        Machine.new(self.program.heap, fuel, calls_max).call(&self.program, self.entry)
+    }
+
+    /// Where `text` is first written in the module.
+    fn at(self: &Self, text: &Str) -> Location {
+        self.at_offset(self.text().find(text), text)
+    }
+
+    /// Where `text` is last written in the module.
+    fn at_last(self: &Self, text: &Str) -> Location {
+        self.at_offset(self.text().rfind(text), text)
+    }
+
+    fn text(self: &Self) -> &Str {
+        let def = instance(&self.program, self.entry).def
+        self.program.files()[self.program.def_file(def)].text()
+    }
+
+    fn at_offset(self: &Self, found: Option[usize], text: &Str) -> Location {
+        let file = self.program.def_file(instance(&self.program, self.entry).def)
+        let start = found else { panic("the module has it") }
+        Location(file: file, span: Span(start: start, end: start + text.len()))
+    }
+}
+
+@test
+fn a_panic_is_where_the_operation_is_written(heap: Heap) {
+    // The lines of `main`, the operation that panics, and how.
+    let cases = [
+        (at: "a + 1", kind: PanicKind.Overflow, lines: "let a = 127_i8\nlet b = a + 1"),
+        (at: "a - 1", kind: PanicKind.Overflow, lines: "let a = 0_u8\nlet b = a - 1"),
+        // A value nothing takes is still made.
+        (at: "a - 1", kind: PanicKind.Overflow, lines: "let a = 0_u8\n(a - 1).drop()"),
+        (at: "a * a", kind: PanicKind.Overflow, lines: "let a = 16_u8\nlet b = a * a"),
+        (at: "a += 1", kind: PanicKind.Overflow, lines: "mut a = 255_u8\na += 1"),
+        (at: "-a", kind: PanicKind.Overflow, lines: "let a = -128_i8\nlet b = -a"),
+        (at: "a / -1", kind: PanicKind.Overflow, lines: "let a = -128_i8\nlet b = a / -1"),
+        (at: "a << 8", kind: PanicKind.Overflow, lines: "let a = 1_u8\nlet b = a << 8"),
+        (at: "a >> -1", kind: PanicKind.Overflow, lines: "let a = 1_i8\nlet b = a >> -1"),
+        (at: "1 / a", kind: PanicKind.DivisionByZero, lines: "let a = 0_i64\nlet b = 1 / a"),
+        (at: "1 % a", kind: PanicKind.DivisionByZero, lines: "let a = 0_i64\nlet b = 1 % a"),
+        (at: "100 / x", kind: PanicKind.DivisionByZero, lines: "let a = half(0)"),
+    ]
+    for (at, kind, lines) in &cases {
+        let main = String.from(
+            heap,
+            "fn half(x: i64) -> i64 { 100 / x }\nfn main() {\n${*lines}\n}",
+        )
+        let checked = Checked.new(heap, main.as_str())
+        let expected = Outcome.Panicked(kind: *kind, at: checked.at(*at))
+        assert(checked.outcome(FUEL, CALLS_MAX) == expected)
+    }
+}
+
+/// A program that calls `down` inside itself `depth` times after the first.
+fn recursion(heap: Heap, depth: usize) -> Checked {
+    let main = String.from(
+        heap,
+        "fn down(n: u32) { if n > 0 { down(n - 1) } }\nfn main() { down(${depth}) }",
+    )
+    Checked.new(heap, main.as_str())
+}
+
+@test
+fn calls_nest_as_deep_as_the_bound(heap: Heap) {
+    // `main`, then `down` of 9998 to 0: 10 000 calls.
+    assert(recursion(heap, 9_998).outcome(FUEL, CALLS_MAX) == Outcome.Returned)
+    let deeper = recursion(heap, 9_999)
+    let too_deep = Outcome.TooDeep(at: deeper.at("down(n - 1)"))
+    assert(deeper.outcome(FUEL, 10_000) == too_deep)
+    // The bound is the machine's: one call more fits a machine given one more.
+    assert(deeper.outcome(FUEL, 10_001) == Outcome.Returned)
+    // A machine given none runs the first call no more than any other.
+    assert(deeper.outcome(FUEL, 0) == Outcome.TooDeep(at: deeper.at("main")))
+}
+
+@test
+fn calls_with_no_local_nest_as_deep_as_the_bytes(heap: Heap) {
+    // No call here holds a byte of its own, so each takes 16 of the 8 MiB: 524 288 fit, `main`
+    // and 524 287 of `down`. Each runs one step, its call, and the step of the last `down` that
+    // fits is the call with no room: the 524 288th.
+    assert_eq(STACK_BYTES_MAX / 16, 524_288)
+    let endless = Checked.new(heap, "fn main() { down() }\nfn down() { down() }")
+    let too_deep = Outcome.TooDeep(at: endless.at_last("down()"))
+    assert(endless.outcome(524_288, 1_000_000) == too_deep)
+    // One step fewer and that call is not reached: every call before it had room.
+    assert(endless.outcome(524_287, 1_000_000) == Outcome.OutOfFuel)
+}
+
+@test
+fn a_run_takes_as_many_steps_as_its_fuel(heap: Heap) {
+    let empty = Checked.new(heap, "fn main() { }")
+    assert(empty.outcome(1, CALLS_MAX) == Outcome.Returned)
+    assert(empty.outcome(0, CALLS_MAX) == Outcome.OutOfFuel)
+    // The storage of `i`, `i = 0` and a jump; four times the storage of the condition, the
+    // condition and its branch; three times that storage's end, `i += 1` and a jump; once
+    // that storage's end and a jump out; the end of `i`'s storage and the return:
+    // 3 + 4 * 3 + 3 * 3 + 2 + 2.
+    let counted = Checked.new(heap, "fn main() {\nmut i = 0_u8\nwhile i < 3 { i += 1 }\n}")
+    assert(counted.outcome(28, CALLS_MAX) == Outcome.Returned)
+    assert(counted.outcome(27, CALLS_MAX) == Outcome.OutOfFuel)
+}

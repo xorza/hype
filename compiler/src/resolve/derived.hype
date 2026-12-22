@@ -1,0 +1,387 @@
+//! The members of a derived struct, one with a `comptime if` or a `comptime for` in its body: as
+//! they are declared, and as the fields of one type of it.
+
+use id.Id
+use id.Run
+use node.Node
+use node.NodeId
+use node.NodeList
+use node.Visibility
+use program.adt.variant_field_index
+use program.adt_region.DeclaredRegion
+use program.def.Def
+use program.error.SemaError
+use program.field.Field
+use program.member_key.MemberKey
+use program.reflected.FieldsIn
+use program.reflected.Reflected
+use program.regions.arg_regions
+use program.regions.declared_regions
+use program.regions.field_regions
+use program.regions.region_count
+use program.reported.Reported
+use program.shape.ShapeRegions
+use program.ty.Arg
+use program.ty.TyKind
+use resolve.Local
+use resolve.Resolver
+use resolve.adts.each_member
+use resolve.adts.member_markers
+use resolve.adts.stored_ty
+use resolve.reflection.Turns
+use resolve.reflection.field_type
+use resolve.reflection.holds
+use resolve.reflection.reflected
+use resolve.reflection.turns
+use resolve.types
+use std.mem.replace
+use std.panic.assert
+use std.panic.panic
+use std.vec.Vec
+
+/// What reading the fields of one type of a derived struct holds.
+struct Reading {
+    /// The type, and the definition that gets its fields.
+    pub ty: Id[TyKind],
+    shape: Id[Def],
+    pub turn_count: usize,
+    pub regions: ShapeRegions,
+    /// The name of each `comptime for` around the member being read, the innermost last, with
+    /// the regions of the field it stands for, by their positions among the type's.
+    around: Vec[(name: Id[Str], regions: Vec[usize])],
+}
+
+/// Reads the members of the derived struct `def` as they are declared, whatever its
+/// arguments: those of every branch, and of a loop once.
+pub fn declared_members(
+    resolver: &mut Resolver,
+    def: Id[Def],
+    members: NodeList,
+) -> Result[(), Reported] {
+    each_member(resolver, members, |resolver, member| { declared_member(resolver, def, member) })
+}
+
+fn declared_member(resolver: &mut Resolver, def: Id[Def], member: NodeId) -> Result[(), Reported] {
+    match resolver.node(member) {
+        Node.FieldDecl(attributes, visibility, name, ty, docs: _) => {
+            member_markers(resolver, def, member, attributes)?
+            let first = resolver.first_token(name)
+            match resolver.node(name) {
+                Node.Name => resolver.declarable(first)?,
+                Node.Field(base: _, name: _) => { },
+                _ => {
+                    let at = resolver.at(name)
+                    fail resolver.error(SemaError.DerivedName(at: at))
+                },
+            }
+            let seen = Resolver.seen(resolver.program.defs[def].visibility, visibility)
+            let ty = stored_ty(resolver, ty, seen)?
+            let name = resolver.symbol(first)
+            resolver.fields.push(Field(name: name, ty: ty, visibility: visibility, node: member))
+            Ok(())
+        },
+        Node.Members(members) => declared_members(resolver, def, members),
+        Node.Comptime(inner) => declared_member(resolver, def, inner),
+        Node.If(condition, then, otherwise) => {
+            match resolver.node(condition) {
+                Node.LetCondition(pattern: _, value: _) => { fail resolver.unsupported(condition) },
+                _ => { },
+            }
+            let then = declared_member(resolver, def, then)
+            let otherwise = match otherwise {
+                Some(node) => declared_member(resolver, def, node),
+                None => Ok(()),
+            }
+            match then {
+                Ok(_) => otherwise,
+                Err(reported) => Err(reported),
+            }
+        },
+        Node.For(pattern, iterable, body) => {
+            let Turns(name, first, count: _) = turns(resolver, pattern, iterable, &mut 0)?
+            let scope = resolver.locals_mark()
+            resolver.declare_local(name, Local.Reflected(value: first))
+            let read = declared_member(resolver, def, body)
+            resolver.leave(scope)
+            read
+        },
+        _ => panic("this is no member of a struct"),
+    }
+}
+
+/// Reads the fields of `ty`, a type of a derived struct with every argument known, for the
+/// definition `shape`: a run of the program's, and the regions of each.
+pub fn shape(
+    resolver: &mut Resolver,
+    ty: Id[TyKind],
+    shape: Id[Def],
+) -> Result[(fields: Run, regions: ShapeRegions), Reported] {
+    let (def, args) = match resolver.program.types[ty] {
+        TyKind.Adt(def, args) => (def: def, args: args),
+        _ => { panic("a derived struct is a struct") },
+    }
+    resolver.enter_adt(def)
+    resolver.instance_args = Some(args)
+    let members = match resolver.node(resolver.program.defs[def].node) {
+        Node.Struct(members, docs: _, attributes: _, visibility: _, name: _, generics: _) =>
+            members,
+        _ => { panic("a struct's node is its declaration") },
+    }
+    mut reading = Reading(
+        ty: ty,
+        shape: shape,
+        turn_count: 0,
+        regions: ShapeRegions.new(resolver.program.heap),
+        around: Vec.new(resolver.program.heap),
+    )
+    each_member(resolver, members, |resolver, member| {
+        read_member(resolver, &mut reading, member)
+    })?
+    let start = resolver.program.fields.len()
+    resolver.program.fields.push_all(resolver.fields.as_slice())
+    resolver.fields.clear()
+    let end = resolver.program.fields.len()
+    Ok((fields: Run.new(start, end), regions: reading.regions.move()))
+}
+
+fn read_member(
+    resolver: &mut Resolver,
+    reading: &mut Reading,
+    member: NodeId,
+) -> Result[(), Reported] {
+    match resolver.node(member) {
+        Node.FieldDecl(docs: _, attributes: _, visibility: _, name: _, ty: _) => derived_field(
+            resolver,
+            reading,
+            member,
+        ),
+        Node.Members(members) => {
+            each_member(resolver, members, |resolver, member| {
+                read_member(resolver, reading, member)
+            })
+        },
+        Node.Comptime(inner) => match resolver.node(inner) {
+            Node.If(condition: _, then: _, otherwise: _) => member_if(
+                resolver,
+                reading,
+                inner,
+                member,
+            ),
+            _ => read_member(resolver, reading, inner),
+        },
+        // After an `else`.
+        Node.If(condition: _, then: _, otherwise: _) => member_if(
+            resolver,
+            reading,
+            member,
+            member,
+        ),
+        Node.For(pattern, iterable, body) => {
+            let turns = turns(resolver, pattern, iterable, &mut reading.turn_count)?
+            let Turns(name, first, count) = turns
+            mut result = Ok(())
+            for turn in 0..count {
+                let reflected = first.at_turn(turn)
+                let regions = match reflected {
+                    Reflected.Field(of, nth) => {
+                        let whole = regions_of(resolver, reading, iterable)
+                        let part = field_type(resolver, of, nth)
+                        let (ty, position) = match of {
+                            FieldsIn.Ty(ty) => (ty: ty, position: nth),
+                            FieldsIn.Variant(of, nth: variant) => {
+                                (
+                                    ty: of,
+                                    position: variant_field_index(
+                                        resolver.program,
+                                        of,
+                                        variant,
+                                        nth,
+                                    ),
+                                )
+                            },
+                        }
+                        mut regions = Vec.new(resolver.program.heap)
+                        field_regions(resolver.program, ty, position, part, |nth| {
+                            regions.push(whole[nth])
+                        })
+                        regions.move()
+                    },
+                    // Its fields hold what the enum does.
+                    _ => regions_of(resolver, reading, iterable),
+                }
+                let scope = resolver.locals_mark()
+                resolver.declare_local(name, Local.Reflected(value: reflected))
+                reading.around.push((name: name, regions: regions.move()))
+                result = match read_member(resolver, reading, body) {
+                    Ok(_) => result,
+                    Err(reported) => Err(reported),
+                }
+                reading.around.pop().drop()
+                resolver.leave(scope)
+            }
+            result
+        },
+        _ => panic("this is no member of a struct"),
+    }
+}
+
+/// The members of the branch that `branches`, an `if`, picks. `node` is what its condition
+/// is declared as: the `comptime` before it, where there is one.
+fn member_if(
+    resolver: &mut Resolver,
+    reading: &mut Reading,
+    branches: NodeId,
+    node: NodeId,
+) -> Result[(), Reported] {
+    let (condition, then, otherwise) = match resolver.node(branches) {
+        Node.If(condition, then, otherwise) => (
+            condition: condition,
+            then: then,
+            otherwise: otherwise,
+        ),
+        _ => { panic("matched by both callers") },
+    }
+    let keyword = resolver.symbol(resolver.first_token(node))
+    let def = resolver.program.push_comptime(reading.shape, keyword, node)
+    mut scope = Vec.new(resolver.program.heap)
+    resolver.outer_scope(&mut scope)
+    if holds(resolver, def, condition, scope.as_slice())? {
+        read_member(resolver, reading, then)
+    } else {
+        match otherwise {
+            Some(node) => read_member(resolver, reading, node),
+            None => Ok(()),
+        }
+    }
+}
+
+/// Adds the field declared at `member`, for the arguments of the type being read.
+fn derived_field(
+    resolver: &mut Resolver,
+    reading: &mut Reading,
+    member: NodeId,
+) -> Result[(), Reported] {
+    let (visibility, name, written) = match resolver.node(member) {
+        Node.FieldDecl(visibility, name, ty: written, docs: _, attributes: _) => (
+            visibility: visibility,
+            name: name,
+            written: written,
+        ),
+        _ => { panic("matched by the caller") },
+    }
+    let at = resolver.at(name)
+    let symbol = written_name(resolver, name)?
+    let position = resolver.fields.len()
+    let shape = reading.shape
+    if let first = resolver.program.field_indices.get(&MemberKey(def: shape, name: symbol)) {
+        let first = resolver.fields[*first]
+        let first = resolver.program.field_location(shape, &first)
+        fail resolver.error(SemaError.DerivedTwice(name: symbol, at: at, first: first))
+    }
+    // Who sees the type is told where the member is declared.
+    let ty = stored_ty(resolver, written, Visibility.Private)?
+    if resolver.program.types[ty] == TyKind.Error {
+        fail Reported()
+    }
+    resolver.program.field_indices.insert(MemberKey(def: shape, name: symbol), position).drop()
+    resolver.fields.push(Field(name: symbol, ty: ty, visibility: visibility, node: member))
+    member_regions(resolver, reading, written, ty)
+    let end = reading.regions.positions.len()
+    reading.regions.of_field.push(end)
+    Ok(())
+}
+
+/// The name written at `node` in a `comptime` block of fields: a plain one, or the `name` of
+/// what a loop goes through.
+pub fn written_name(resolver: &mut Resolver, node: NodeId) -> Result[Id[Str], Reported] {
+    if resolver.node(node) == Node.Name {
+        return resolver.symbol(resolver.first_token(node))
+    }
+    match reflected(resolver, node) {
+        Some(Ok(Reflected.Text(name: text))) => Ok(text),
+        Some(Err(reported)) => Err(reported),
+        Some(Ok(_)) | None => {
+            let at = resolver.at(node)
+            Err(resolver.error(SemaError.DerivedName(at: at)))
+        },
+    }
+}
+
+/// Adds the regions of a field of the type `ty`, written at `node`: the type is read again
+/// as the struct declares it, where what a `comptime for` gives stands for itself, and tells
+/// which of the regions are the struct's own, an argument's, or a field's of one.
+fn member_regions(resolver: &mut Resolver, reading: &mut Reading, node: NodeId, ty: Id[TyKind]) {
+    if region_count(resolver.program, ty) == 0 {
+        return
+    }
+    let args = replace(&mut resolver.instance_args, None)
+    resolver.given = Some(Vec.new(resolver.program.heap))
+    let declared = types.ty(resolver, node, Visibility.Private)
+    let nodes = replace(&mut resolver.given, None) else { panic("set above") }
+    resolver.instance_args = args
+    mut given: Vec[Vec[usize]] = Vec.new(resolver.program.heap)
+    for node in nodes.move() {
+        given.push(regions_of(resolver, reading, node))
+    }
+    let own = resolver.generic_scope.len()
+    mut positions = replace(&mut reading.regions.positions, Vec.new(resolver.program.heap))
+    let program = &*resolver.program
+    declared_regions(program, declared, ty, |region, count| match region {
+        DeclaredRegion.Written(hides: _) => {
+            for _ in 0..count {
+                positions.push(0)
+            }
+        },
+        DeclaredRegion.Param(nth: param) => {
+            if param >= own {
+                assert(given[param - own].len() == count)
+                positions.push_all(given[param - own].as_slice())
+            } else {
+                let start = arg_regions(program, reading.ty, param)
+                for item in start..start + count {
+                    positions.push(item)
+                }
+            }
+        },
+        DeclaredRegion.Assoc(declared: _, ty: _) | DeclaredRegion.Inferred => {
+            panic("a struct's parameter has no bound, so no associated type")
+        },
+    })
+    reading.regions.positions = positions.move()
+}
+
+/// The regions of the type that `node`, as `T`, `f.type`, `T.fields` or `f.type.fields`,
+/// names or asks something of, by their positions among those of the type being read.
+fn regions_of(resolver: &mut Resolver, reading: &Reading, node: NodeId) -> Vec[usize] {
+    mut root = node
+    loop {
+        match resolver.node(root) {
+            Node.Field(base: inner, name: _) | Node.Paren(inner) => { root = inner },
+            _ => break,
+        }
+    }
+    let name = resolver.symbol(resolver.first_token(root))
+    for back in 0..reading.around.len() {
+        let around = &reading.around[reading.around.len() - 1 - back]
+        if around.name == name {
+            return Vec.from_slice(resolver.program.heap, around.regions.as_slice())
+        }
+    }
+    let (nth, param: _) = resolver.generic_named(name) else {
+        panic("what is reflected starts at a parameter or a loop's name")
+    }
+    let args = match resolver.program.types[reading.ty] {
+        TyKind.Adt(args, def: _) => args,
+        _ => { panic("a derived struct is a struct") },
+    }
+    let count = match resolver.program.args.get(args)[nth] {
+        Arg.Ty(ty: arg) => region_count(resolver.program, arg),
+        Arg.Value(value: _) => 0,
+    }
+    let start = arg_regions(resolver.program, reading.ty, nth)
+    mut found = Vec.new(resolver.program.heap)
+    for item in start..start + count {
+        found.push(item)
+    }
+    found
+}

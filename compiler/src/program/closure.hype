@@ -1,0 +1,147 @@
+//! What the program keeps of closures and `fn` types: the captures of each closure type, and
+//! what a call through a `fn` depends on.
+
+use id.Id
+use id.Run
+use program.Program
+use program.adt_region.DeclaredRegion
+use program.regions.declared_regions
+use program.regions.region_count
+use program.signature.ResultSource
+use program.subst.subst
+use program.ty.Arg
+use program.ty.ClosureTy
+use program.ty.FnTy
+use program.ty.TyKind
+use program.used_effect.effect_of_pair
+use std.iter.Iterator
+use std.panic.panic
+use std.vec.Vec
+
+/// The captures of a closure type a body holds, as a tuple of them, or `()`.
+pub fn captures(program: &Program, closure: Id[TyKind]) -> Id[TyKind] {
+    *(program.closure_tuples.get(&closure) else {
+        panic("a closure type a body holds has its captures")
+    })
+}
+
+/// Finds the captures of a closure type, with its arguments put in, where they are not
+/// found yet: of a closure whose captures are known.
+pub fn fill_closure(program: &mut Program, closure: Id[TyKind]) {
+    if program.closure_tuples.contains(&closure) {
+        return
+    }
+    let (def, args) = match program.types[closure] {
+        TyKind.Closure(closure: ClosureTy(def, args)) => (def: def, args: args),
+        _ => { panic("a closure's captures are a closure type's") },
+    }
+    let declared = *(program.closure_captures.get(&def) else {
+        panic("a closure's captures are known once its body is checked")
+    })
+    let captures = subst(program, declared, args)
+    program.closure_tuples.insert(closure, captures).drop()
+}
+
+/// Each of a list of types with the arguments `args` put in.
+pub fn subst_tys(
+    program: &mut Program,
+    tys: Id[[Id[TyKind]]],
+    args: Id[[Arg]],
+) -> Id[[Id[TyKind]]] {
+    mut substituted = Vec.new(program.heap)
+    for nth in 0..program.ty_lists.get(tys).len() {
+        substituted.push(subst(program, program.ty_lists.get(tys)[nth], args))
+    }
+    program.ty_lists.intern(substituted.as_slice())
+}
+
+/// A `fn` type with the arguments `args` put in.
+pub fn subst_fn(program: &mut Program, fn_ty: FnTy, args: Id[[Arg]]) -> FnTy {
+    let ret = subst(program, fn_ty.ret, args)
+    FnTy(
+        params: subst_tys(program, fn_ty.params, args),
+        ret: ret,
+        given: given_through(program, fn_ty.ret, fn_ty.given, ret),
+        threads: fn_ty.threads,
+    )
+}
+
+/// The given regions of a `fn`'s result, `ret`, which is `declared`, whose given ones are
+/// `given`, with types put in for some of its parts.
+pub fn given_through(
+    program: &mut Program,
+    declared: Id[TyKind],
+    given: Id[[usize]],
+    ret: Id[TyKind],
+) -> Id[[usize]] {
+    if declared == ret {
+        return given
+    }
+    let found = given_in(program, declared, given, ret)
+    program.given_regions.intern(found.as_slice())
+}
+
+/// What [`Self::given_through`] finds, before it is kept.
+pub fn given_in(
+    program: &Program,
+    declared: Id[TyKind],
+    given: Id[[usize]],
+    ret: Id[TyKind],
+) -> Vec[usize] {
+    let before = program.given_regions.get(given)
+    mut given = Vec.new(program.heap)
+    // The positions among the regions of the result as declared, and as it is.
+    mut declared_next = 0_usize
+    mut next = 0_usize
+    declared_regions(program, declared, ret, |region, count| {
+        match region {
+            DeclaredRegion.Written(hides: _) => {
+                for nth in 0..count {
+                    if before.contains(&(declared_next + nth)) {
+                        given.push(next + nth)
+                    }
+                }
+                declared_next += count
+            },
+            _ => {
+                for item in next..next + count {
+                    given.push(item)
+                }
+            },
+        }
+        next += count
+    })
+    given
+}
+
+/// The parameters of a function or a `fn`, of the type `fn_ty`, that its result depends on
+/// by `DESIGN.md`'s rule: each reference parameter, where the result holds a reference of the
+/// call's, counted from `first`, where the first of them stands among what the call is given.
+pub fn function_result_from(
+    program: &mut Program,
+    fn_ty: FnTy,
+    first: usize,
+) -> Id[[ResultSource]] {
+    mut sources: Vec[ResultSource] = Vec.new(program.heap)
+    result_borrows(program, fn_ty, first, &mut sources)
+    program.result_sources.intern(sources.as_slice())
+}
+
+/// What [`Self::function_result_from`] finds, before it is kept.
+pub fn result_borrows(program: &Program, fn_ty: FnTy, first: usize, out: &mut Vec[ResultSource]) {
+    let given = program.given_regions.get(fn_ty.given).len()
+    let holds = region_count(program, fn_ty.ret) > given
+    if !holds {
+        return
+    }
+    let params = program.ty_lists.get(fn_ty.params)
+    for nth in 0..params.len() {
+        let is_reference = match program.types[params[nth]] {
+            TyKind.Ref(mutability: _, pointee: _) => true,
+            _ => false,
+        }
+        if is_reference && effect_of_pair(program, params[nth]).is_none() {
+            out.push(ResultSource.Borrow(param: first + nth))
+        }
+    }
+}

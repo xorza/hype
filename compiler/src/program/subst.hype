@@ -1,0 +1,213 @@
+//! A generic type with its arguments put in for its parameters.
+
+use id.Id
+use id.Run
+use program.Program
+use program.closure.captures
+use program.closure.fill_closure
+use program.closure.subst_fn
+use program.layouts.lay_out
+use program.shape.held_fields
+use program.solve.normalize
+use program.ty.Arg
+use program.ty.AssocTy
+use program.ty.ClosureTy
+use program.ty.DynTy
+use program.ty.FnTy
+use program.ty.TupleField
+use program.ty.TyKind
+use std.iter.Iterator
+use std.panic.panic
+use std.vec.Vec
+use value.Value
+
+/// `ty` with the argument of each generic parameter in it, from `args`, put in. A
+/// reference to an error, and a tuple that holds one, is the error.
+pub fn subst(program: &mut Program, ty: Id[TyKind], args: Id[[Arg]]) -> Id[TyKind] {
+    match program.types[ty] {
+        TyKind.Param(param) => match program.args.get(args)[param.index] {
+            Arg.Ty(ty) => ty,
+            Arg.Value(value: _) => panic("a type parameter's argument is a type"),
+        },
+        TyKind.Assoc(assoc: AssocTy(item, args: inner)) => {
+            let args = subst_args(program, inner, args)
+            normalize(program, AssocTy(item: item, args: args))
+        },
+        TyKind.Adt(def, args: inner) => {
+            let inner = subst_args(program, inner, args)
+            program.types.intern(TyKind.Adt(def: def, args: inner))
+        },
+        TyKind.Closure(closure: ClosureTy(def, args: inner)) => {
+            let args = subst_args(program, inner, args)
+            program.types.intern(TyKind.Closure(closure: ClosureTy(def: def, args: args)))
+        },
+        TyKind.Fn(fn_ty) => {
+            let fn_ty = subst_fn(program, fn_ty, args)
+            program.types.intern(TyKind.Fn(fn_ty: fn_ty))
+        },
+        TyKind.Ref(mutability, pointee) => {
+            let pointee = subst(program, pointee, args)
+            if program.types[pointee] == TyKind.Error {
+                return pointee
+            }
+            program.types.intern(TyKind.Ref(mutability: mutability, pointee: pointee))
+        },
+        TyKind.Ptr(mutability, pointee) => {
+            let pointee = subst(program, pointee, args)
+            if program.types[pointee] == TyKind.Error {
+                return pointee
+            }
+            program.types.intern(TyKind.Ptr(mutability: mutability, pointee: pointee))
+        },
+        TyKind.Tuple(fields) => {
+            mut substituted = Vec.new(program.heap)
+            for nth in 0..program.tuples.get(fields).len() {
+                let field = program.tuples.get(fields)[nth]
+                substituted.push(TupleField(name: field.name, ty: subst(program, field.ty, args)))
+            }
+            program.tuple(substituted.as_mut_slice())
+        },
+        TyKind.ArrayTy(elem, len) => {
+            let elem = subst(program, elem, args)
+            if program.types[elem] == TyKind.Error {
+                return elem
+            }
+            let len = subst_value(program, len, args)
+            program.types.intern(TyKind.ArrayTy(elem: elem, len: len))
+        },
+        TyKind.Slice(elem) => {
+            let elem = subst(program, elem, args)
+            if program.types[elem] == TyKind.Error {
+                return elem
+            }
+            program.types.intern(TyKind.Slice(elem: elem))
+        },
+        TyKind.Dyn(dyn_ty) => {
+            let args = subst_args(program, dyn_ty.args, args)
+            program.types.intern(
+                TyKind.Dyn(dyn_ty: DynTy(args: args, def: dyn_ty.def, threads: dyn_ty.threads)),
+            )
+        },
+        TyKind.Bool |
+        TyKind.Char |
+        TyKind.Int(ty: _) |
+        TyKind.Float(ty: _) |
+        TyKind.Unit |
+        TyKind.NeverTy |
+        TyKind.StrTy |
+        TyKind.Infer(var: _) |
+        TyKind.Error => ty,
+    }
+}
+
+/// Arguments with the argument of each generic parameter in them, from `args`, put in.
+pub fn subst_args(program: &mut Program, inner: Id[[Arg]], args: Id[[Arg]]) -> Id[[Arg]] {
+    if program.args.get(inner).is_empty() {
+        return inner
+    }
+    mut substituted = Vec.new(program.heap)
+    for nth in 0..program.args.get(inner).len() {
+        substituted.push(match program.args.get(inner)[nth] {
+            Arg.Ty(ty) => Arg.Ty(ty: subst(program, ty, args)),
+            Arg.Value(value) => Arg.Value(value: subst_value(program, value, args)),
+        })
+    }
+    program.args.intern(substituted.as_slice())
+}
+
+/// A value with the argument of a value parameter, from `args`, put in where it is one.
+pub fn subst_value(program: &Program, value: Id[Value], args: Id[[Arg]]) -> Id[Value] {
+    match program.values[value] {
+        Value.Param(index, name: _, ty: _) => match program.args.get(args)[index] {
+            Arg.Value(value) => value,
+            Arg.Ty(ty: _) => panic("a value parameter's argument is a value"),
+        },
+        _ => value,
+    }
+}
+
+/// Whether a type holds no parameter and nothing unknown: a value of it is laid out.
+pub fn is_concrete(program: &Program, ty: Id[TyKind]) -> bool {
+    match program.types[ty] {
+        TyKind.Param(param: _) | TyKind.Assoc(assoc: _) | TyKind.Infer(var: _) | TyKind.Error =>
+            false,
+        TyKind.Fn(fn_ty: FnTy(params, ret, given: _, threads: _)) => {
+            program.ty_lists.get(params).iter().all(|param| is_concrete(program, *param)) &&
+                is_concrete(program, ret)
+        },
+        TyKind.Adt(args, def: _) |
+        TyKind.Dyn(dyn_ty: DynTy(args, def: _, threads: _)) |
+        TyKind.Closure(closure: ClosureTy(args, def: _)) => {
+            program.args.get(args).iter().all(|arg| match *arg {
+                Arg.Ty(ty) => is_concrete(program, ty),
+                Arg.Value(value) => !(match program.values[value] {
+                    Value.Param(index: _, name: _, ty: _) | Value.Infer(index: _, ty: _) => true,
+                    _ => false,
+                }),
+            })
+        },
+        TyKind.Ref(pointee, mutability: _) |
+        TyKind.Ptr(pointee, mutability: _) |
+        TyKind.Slice(elem: pointee) => { is_concrete(program, pointee) },
+        TyKind.ArrayTy(elem, len) => {
+            is_concrete(program, elem) &&
+                !(match program.values[len] {
+                    Value.Param(index: _, name: _, ty: _) | Value.Infer(index: _, ty: _) => true,
+                    _ => false,
+                })
+        },
+        TyKind.Tuple(fields) => program.tuples
+            .get(fields)
+            .iter()
+            .all(|field| is_concrete(program, field.ty)),
+        TyKind.Bool |
+        TyKind.Char |
+        TyKind.Int(ty: _) |
+        TyKind.Float(ty: _) |
+        TyKind.Unit |
+        TyKind.NeverTy |
+        TyKind.StrTy => true,
+    }
+}
+
+/// Finds the types of the fields of a type a body holds, where it is a struct or an
+/// enum with arguments, and of each type it holds by value, which a body's places reach:
+/// and the layout of each of them that is concrete. A struct or an enum of no
+/// parameters has its found so once every one is read. Types are held by value without a
+/// circle, so this ends.
+pub fn fill(program: &mut Program, ty: Id[TyKind]) {
+    match program.types[ty] {
+        TyKind.Adt(args, def: _) => {
+            if program.field_tys.contains(&ty) {
+                return
+            }
+            // One whose fields are an error holds what is reported.
+            let fields = held_fields(program, ty) else { return }
+            let start = program.substituted.len()
+            for field in fields {
+                let declared = program.fields[field].ty
+                let substituted = subst(program, declared, args)
+                program.substituted.push(substituted)
+            }
+            let run = Run.new(start, program.substituted.len())
+            program.field_tys.insert(ty, run).drop()
+            for nth in run {
+                fill(program, program.substituted[nth])
+            }
+            if is_concrete(program, ty) {
+                lay_out(program, ty)
+            }
+        },
+        TyKind.Tuple(fields) => {
+            for nth in 0..program.tuples.get(fields).len() {
+                fill(program, program.tuples.get(fields)[nth].ty)
+            }
+        },
+        TyKind.ArrayTy(elem, len: _) | TyKind.Slice(elem) => fill(program, elem),
+        TyKind.Closure(closure: _) => {
+            fill_closure(program, ty)
+            fill(program, captures(program, ty))
+        },
+        _ => { },
+    }
+}

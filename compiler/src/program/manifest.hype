@@ -1,0 +1,322 @@
+use ast.Ast
+use id.Id
+use interner.StrInterner
+use node.Node
+use node.NodeId
+use program.error.ManifestError
+use program.error.ManifestValue
+use program.error.SemaError
+use program.module.Module
+use program.package_name.PackageName
+use program.reported.Reported
+use source_file.SourceFile
+use span.Location
+use span.Span
+use std.alloc.Heap
+use std.cmp.Eq
+use std.iter.Iterator
+use std.marker.Copy
+use std.panic.panic
+use std.string.String
+use std.vec.Vec
+use tokens.token_text
+
+/// What a `package.hype` states, read from its tree once.
+@derive(Eq)
+pub struct Manifest { name: PackageName, unsafe_code: UnsafeCode, dependencies: Vec[Dependency] }
+
+/// A package another depends on, as its manifest's `dependencies` names it:
+/// `std: (path: "../std")`.
+@derive(Eq)
+pub struct Dependency {
+    /// What `use` paths into it start with.
+    pub name: Id[Str],
+    /// Its folder, as written: from the folder of the manifest that names it, where it is not
+    /// absolute. The driver finds it.
+    pub path: String,
+    /// Where its name is written.
+    pub at: Span,
+}
+
+/// Whether a package may hold `unsafe` blocks and `extern` functions.
+@derive(Copy)
+@derive(Eq)
+pub enum UnsafeCode {
+    /// What a manifest without the `unsafe` key states.
+    Refused,
+    Allowed,
+}
+
+/// A key a manifest has.
+@derive(Copy)
+@derive(Eq)
+enum Key { Name, Version, Unsafe, Dependencies, Pins }
+
+impl Key {
+    fn from_name(name: &Str) -> Option[Self] {
+        Some(match name {
+            "name" => Key.Name,
+            "version" => Key.Version,
+            "unsafe" => Key.Unsafe,
+            "dependencies" => Key.Dependencies,
+            "pins" => Key.Pins,
+            _ => return None,
+        })
+    }
+}
+
+impl Manifest {
+    /// Reads the tree of a manifest, `text` the text it was parsed from. Every line that is
+    /// wrong is reported, and a manifest with one, with no `name` or with a syntax error is
+    /// no manifest. What `dependencies` and `pins` state is not read yet, and is reported so.
+    pub fn read(
+        heap: Heap,
+        ast: &Ast,
+        text: &Str,
+        file: Id[SourceFile],
+        symbols: &mut StrInterner,
+        errors: &mut Vec[SemaError],
+    ) -> Result[Self, Reported] {
+        let entries = match ast.node(ast.root()) {
+            Node.Manifest(entries) => entries,
+            _ => { panic("the tree is `Ast::parse_manifest`'s") },
+        }
+        mut name = None
+        mut unsafe_code = None
+        mut dependencies = Vec.new(heap)
+        // A key that was set, or for `name` written at all: one that is wrong the first time
+        // is not set by it.
+        mut is_named = false
+        mut has_version = false
+        mut has_dependencies = false
+        mut has_pins = false
+        mut is_wrong = !ast.errors().is_empty()
+        for entry in ast.list(entries) {
+            // A line the parser reported is an `Error` node.
+            let (key, value) = match ast.node(*entry) {
+                Node.Entry(key, value) => (key: key, value: value),
+                _ => { continue },
+            }
+            let key_at = ast.tokens().span(text, key)
+            let value_at = ast.span(text, value)
+            let key = Key.from_name(token_text(ast.tokens(), text, key))
+            if key == Some(Key.Name) {
+                is_named = true
+            }
+            let is_set = match key {
+                Some(Key.Name) => name.is_some(),
+                Some(Key.Version) => has_version,
+                Some(Key.Unsafe) => unsafe_code.is_some(),
+                Some(Key.Dependencies) => has_dependencies,
+                Some(Key.Pins) => has_pins,
+                None => false,
+            }
+            if is_set {
+                errors.push(
+                    SemaError.Manifest(file: file, error: ManifestError.DuplicateKey(at: key_at)),
+                )
+                is_wrong = true
+                continue
+            }
+            let error = match (key: key, node: ast.node(value)) {
+                (key: None, node: _) => ManifestError.UnknownKey(at: key_at),
+                (key: Some(_), node: Node.Error) => continue,
+                (key: Some(Key.Name), node: _) => match Manifest.string(ast, text, value) {
+                    Some(written) => match PackageName.new(heap, written) {
+                        Some(package) => {
+                            name = Some(package.move())
+                            continue
+                        },
+                        None => ManifestError.NameForm(at: value_at),
+                    },
+                    None => ManifestError.Expected(value: ManifestValue.Text, at: value_at),
+                },
+                // What a version is is read where a package is fetched at one.
+                (key: Some(Key.Version), node: _) => match Manifest.string(ast, text, value) {
+                    Some(_) => {
+                        has_version = true
+                        continue
+                    },
+                    None => ManifestError.Expected(value: ManifestValue.Text, at: value_at),
+                },
+                (key: Some(Key.Unsafe), node: Node.True) => {
+                    unsafe_code = Some(UnsafeCode.Allowed)
+                    continue
+                },
+                (key: Some(Key.Unsafe), node: Node.False) => {
+                    unsafe_code = Some(UnsafeCode.Refused)
+                    continue
+                },
+                (key: Some(Key.Unsafe), node: _) => ManifestError.Expected(
+                    value: ManifestValue.Bool,
+                    at: value_at,
+                ),
+                (key: Some(Key.Dependencies), node: _) => {
+                    has_dependencies = true
+                    let read = Manifest.read_dependencies(
+                        heap,
+                        ast,
+                        text,
+                        value,
+                        symbols,
+                        &mut dependencies,
+                    )
+                    match read {
+                        Ok(()) => continue,
+                        Err(Wrong.Manifest(value: error)) => error,
+                        Err(Wrong.Unsupported(value: span)) => {
+                            let at = Location(file: file, span: span)
+                            errors.push(SemaError.Unsupported(at: at))
+                            is_wrong = true
+                            continue
+                        },
+                    }
+                },
+                (key: Some(Key.Pins), node: _) => {
+                    has_pins = true
+                    let at = Location(file: file, span: key_at)
+                    errors.push(SemaError.Unsupported(at: at))
+                    continue
+                },
+            }
+            errors.push(SemaError.Manifest(file: file, error: error))
+            is_wrong = true
+        }
+        // A line that is no entry may be the one that names the package.
+        if !is_named && ast.errors().is_empty() {
+            let error = ManifestError.NoName
+            errors.push(SemaError.Manifest(file: file, error: error))
+        }
+        let name = name.move() else { fail Reported() }
+        if is_wrong {
+            fail Reported()
+        }
+        Ok(
+            Manifest(
+                name: name.move(),
+                unsafe_code: unsafe_code else UnsafeCode.Refused,
+                dependencies: dependencies.move(),
+            ),
+        )
+    }
+
+    /// Reads `dependencies`, `value`, into `out`: a named tuple, a field a dependency, each
+    /// `(path: "…")`, each name once. The first that is wrong is what is reported.
+    fn read_dependencies(
+        heap: Heap,
+        ast: &Ast,
+        text: &Str,
+        value: NodeId,
+        symbols: &mut StrInterner,
+        out: &mut Vec[Dependency],
+    ) -> Result[(), Wrong] {
+        let fields = match ast.node(value) {
+            Node.Tuple(fields) => ast.list(fields),
+            // No dependency.
+            Node.Unit => return Ok(()),
+            _ => {
+                fail Wrong.Manifest(
+                    value: ManifestError.Expected(
+                        value: ManifestValue.Dependencies,
+                        at: ast.span(text, value),
+                    ),
+                )
+            },
+        }
+        for field in fields {
+            let (name, value) = match ast.node(*field) {
+                Node.Labeled(name, value) => (name: name, value: value),
+                _ => {
+                    fail Wrong.Manifest(
+                        value: ManifestError.Expected(
+                            value: ManifestValue.Dependencies,
+                            at: ast.span(text, *field),
+                        ),
+                    )
+                },
+            }
+            let at = ast.tokens().span(text, name)
+            let written = token_text(ast.tokens(), text, name)
+            if !Module.is_name(heap, written) {
+                fail Wrong.Manifest(value: ManifestError.DependencyName(at: at))
+            }
+            let name = symbols.intern(written)
+            if out.iter().any(|dependency| dependency.name == name) {
+                fail Wrong.Manifest(value: ManifestError.DuplicateDependency(at: at))
+            }
+            let path = Manifest.source(ast, text, value)?
+            out.push(Dependency(name: name, path: String.from(heap, path), at: at))
+        }
+        Ok(())
+    }
+
+    /// Where a dependency is, `value`: `(path: "…")`, the one source read yet.
+    fn source(ast: &Ast, text: &Str, value: NodeId) -> Result[&Str, Wrong] {
+        let expected = Wrong.Manifest(
+            value: ManifestError.Expected(value: ManifestValue.Source, at: ast.span(text, value)),
+        )
+        let fields = match ast.node(value) {
+            Node.Tuple(fields) => fields,
+            _ => { fail expected },
+        }
+        let items = ast.list(fields)
+        if items.len() != 1 {
+            fail expected
+        }
+        let field = items[0]
+        let (name, path) = match ast.node(field) {
+            Node.Labeled(name, value: path) => (name: name, path: path),
+            _ => { fail expected },
+        }
+        match token_text(ast.tokens(), text, name) {
+            "path" => match Manifest.string(ast, text, path) {
+                Some(found) => Ok(found),
+                None => Err({
+                    Wrong.Manifest(
+                        value: ManifestError.Expected(
+                            value: ManifestValue.Text,
+                            at: ast.span(text, path),
+                        ),
+                    )
+                }),
+            },
+            // A package fetched comes with fetching.
+            "git" => Err(Wrong.Unsupported(value: ast.span(text, value))),
+            _ => Err(expected.move()),
+        }
+    }
+
+    /// The text of a string that is text alone, between its quotes as it is written.
+    fn string(ast: &Ast, text: &Str, value: NodeId) -> Option[&Str] {
+        let pieces = match ast.node(value) {
+            Node.StrLiteral(pieces) => pieces,
+            _ => { return None },
+        }
+        let pieces = ast.list(pieces)
+        if pieces.is_empty() {
+            return Some("")
+        }
+        if pieces.len() > 1 || ast.node(pieces[0]) != Node.StrText {
+            return None
+        }
+        let span = ast.span(text, pieces[0])
+        Some(&text[span.start..span.end])
+    }
+
+    pub fn name(self: &Self) -> &PackageName {
+        &self.name
+    }
+
+    pub fn unsafe_code(self: &Self) -> UnsafeCode {
+        self.unsafe_code
+    }
+
+    /// The packages it depends on, in the order written.
+    pub fn dependencies(self: &Self) -> &[Dependency] {
+        self.dependencies.as_slice()
+    }
+}
+
+/// What is wrong with a value of a manifest: an error of the manifest, or what the compiler
+/// does not read yet, at its span.
+enum Wrong { Manifest { value: ManifestError }, Unsupported { value: Span } }

@@ -1,0 +1,139 @@
+//! Rows under typed ids.
+
+use id.Id
+use id.Run
+use std.alloc.Heap
+use std.iter.IntoIterator
+use std.iter.Iterator
+use std.ops.Index
+use std.ops.IndexMut
+use std.slice.Iter
+use std.vec.Vec
+
+/// Rows of `T`, in the order pushed. A row is never removed, so an id is never stale.
+pub struct Table[T] { rows: Vec[T] }
+
+impl[T] Table[T] {
+    pub fn new(heap: Heap) -> Table[T] {
+        Table(rows: Vec.new(heap))
+    }
+
+    pub fn push(self: &mut Self, row: T) -> Id[T] {
+        let id = Id.new(self.rows.len())
+        self.rows.push(row.move())
+        id
+    }
+
+    pub fn len(self: &Self) -> usize {
+        self.rows.len()
+    }
+
+    pub fn iter(self: &Self) -> Iter[T] {
+        self.rows.iter()
+    }
+
+    /// The id of every row, in order. It does not borrow the table, so rows may be changed while it
+    /// runs; a row pushed meanwhile is not visited.
+    pub fn ids(self: &Self) -> Ids[T] {
+        Ids.of(Run.new(0, self.rows.len()))
+    }
+}
+
+impl[T] Index[Id[T]] for Table[T] {
+    type Output = T
+
+    fn index(self: &Self, id: Id[T]) -> &T {
+        &self.rows[id.index()]
+    }
+}
+
+impl[T] IndexMut[Id[T]] for Table[T] {
+    fn index_mut(self: &mut Self, id: Id[T]) -> &mut T {
+        &mut self.rows[id.index()]
+    }
+}
+
+impl[T] IntoIterator for &Table[T] {
+    type IntoIter = Iter[T]
+
+    fn into_iter(self: Self) -> Iter[T] {
+        self.rows.iter()
+    }
+}
+
+/// The ids of a table's rows from one on.
+pub struct Ids[T] { next: usize, end: usize }
+
+impl[T] Ids[T] {
+    /// The ids of the rows of a run.
+    pub fn of(run: Run) -> Ids[T] {
+        Ids(next: run.start(), end: run.end())
+    }
+}
+
+impl[T] Iterator for Ids[T] {
+    type Item = Id[T]
+
+    fn next(self: &mut Self) -> Option[Id[T]] {
+        if self.next == self.end {
+            return None
+        }
+        self.next += 1
+        Some(Id.new(self.next - 1))
+    }
+}
+
+/// One `V` for each row of a `Table[T]`, under the row's own id: a type beside each expression, a
+/// tree beside each file. Filled in the table's order, a value a row.
+pub struct SideTable[T, V] { values: Vec[V] }
+
+impl[T, V] SideTable[T, V] {
+    pub fn new(heap: Heap) -> SideTable[T, V] {
+        SideTable(values: Vec.new(heap))
+    }
+
+    /// Adds the value of the next row and returns that row's id.
+    pub fn push(self: &mut Self, value: V) -> Id[T] {
+        let id = Id.new(self.values.len())
+        self.values.push(value.move())
+        id
+    }
+
+    pub fn len(self: &Self) -> usize {
+        self.values.len()
+    }
+}
+
+impl[T, V] SideTable[T, V] {
+    /// The values, a row's after the one before it.
+    pub fn iter(self: &Self) -> Iter[V] {
+        self.values.iter()
+    }
+
+    /// The id of each row, in their order.
+    pub fn ids(self: &Self) -> Ids[T] {
+        Ids(next: 0, end: self.values.len())
+    }
+}
+
+impl[T, V] Index[Id[T]] for SideTable[T, V] {
+    type Output = V
+
+    fn index(self: &Self, id: Id[T]) -> &V {
+        &self.values[id.index()]
+    }
+}
+
+impl[T, V] IndexMut[Id[T]] for SideTable[T, V] {
+    fn index_mut(self: &mut Self, id: Id[T]) -> &mut V {
+        &mut self.values[id.index()]
+    }
+}
+
+impl[T, V] IntoIterator for &SideTable[T, V] {
+    type IntoIter = Iter[V]
+
+    fn into_iter(self: Self) -> Iter[V] {
+        self.values.iter()
+    }
+}
