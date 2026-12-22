@@ -15,5 +15,18 @@ pub unsafe extern fn munmap(address: usize, size: usize) -> i32
 pub unsafe extern fn open(path: *u8, flags: i32, ...) -> i32
 pub unsafe extern fn os_unfair_lock_lock(lock: *mut u32)
 pub unsafe extern fn os_unfair_lock_unlock(lock: *mut u32)
+pub unsafe extern fn pause() -> i32
+pub unsafe extern fn pthread_attr_destroy(attributes: *mut u8) -> i32
+pub unsafe extern fn pthread_attr_init(attributes: *mut u8) -> i32
+pub unsafe extern fn pthread_attr_setstacksize(attributes: *mut u8, size: usize) -> i32
+pub unsafe extern fn pthread_create(
+    thread: *mut u64,
+    attributes: *u8,
+    start: usize,
+    argument: *mut u8,
+) -> i32
+pub unsafe extern fn pthread_join(thread: u64, result: usize) -> i32
+pub unsafe extern fn pthread_threadid_np(thread: usize, id: *mut u64) -> i32
 pub unsafe extern fn read(file: i32, into: *mut u8, len: usize) -> isize
+pub unsafe extern fn sysconf(name: i32) -> isize
 pub unsafe extern fn write(file: i32, from: *u8, len: usize) -> isize

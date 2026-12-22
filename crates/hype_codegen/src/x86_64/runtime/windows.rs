@@ -48,4 +48,10 @@ pub(super) fn exit(asm: &mut Assembler, symbols: &mut Symbols) {
     asm.call_import(symbols.import("ExitProcess"));
 }
 
+/// Ends this thread alone.
+pub(super) fn exit_thread(asm: &mut Assembler, symbols: &mut Symbols) {
+    asm.mov_imm(ARGUMENTS[0], 0);
+    asm.call_import(symbols.import("ExitThread"));
+}
+
 const ARGUMENTS: [Reg; 4] = [Reg::RCX, Reg::RDX, Reg::R8, Reg::R9];

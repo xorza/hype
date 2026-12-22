@@ -17,7 +17,7 @@ use crate::x86_64::inst::{
     Address, BinaryOp, Cond, FloatOp, FloatSize, Inst, Operand, ShiftOp, UnaryOp,
 };
 use crate::x86_64::reg::{FpReg, Reg};
-use crate::x86_64::runtime::Runtime;
+use crate::x86_64::runtime::{Runtime, linux};
 
 /// Every operation is in `rax` and `r10`, or in `xmm0` and `xmm1` for a float. `rbx` holds the
 /// address written to and `r12` the address read from. A call keeps none of them: it keeps the
@@ -521,6 +521,24 @@ impl MacroAssembler for Assembler {
         self.push(Inst::Syscall);
     }
 
+    /// The new thread shares every register with the one that started it but the stack pointer, which
+    /// is at a multiple of 16, as before any call.
+    fn run_thread(&mut self, run: SymbolRef) {
+        let started = self.code.label();
+        self.arith_imm(BinaryOp::Cmp, Self::RESULTS[0], 0);
+        self.branch_if(Cond::Ne, started);
+        // No caller's frame is above it.
+        self.mov_imm(Reg::RBP, 0);
+        let word = Mem {
+            base: Reg::RSP,
+            offset: 0,
+        };
+        self.load(Width::X, Extension::Zero, Self::HYPE.integers[0], word);
+        self.call(run);
+        linux::exit_thread(self);
+        self.code.bind(started);
+    }
+
     /// A plain load: the store is the one that waits, as compilers
     /// [map them](https://www.cl.cam.ac.uk/~pes20/cpp/cpp0xmappings.html).
     fn atomic_load(&mut self) {
@@ -575,8 +593,12 @@ impl MacroAssembler for Assembler {
         self.leave();
     }
 
-    fn write_panic(&mut self, symbols: &mut Symbols, system: System) {
-        Runtime::new(self, symbols, system).panic();
+    fn write_panic(&mut self, symbols: &mut Symbols, system: System, lock: Option<SymbolRef>) {
+        Runtime::new(self, symbols, system).panic(lock);
+    }
+
+    fn write_thread_entry(&mut self, symbols: &mut Symbols, system: System, run: SymbolRef) {
+        Runtime::new(self, symbols, system).thread_entry(run);
     }
 }
 

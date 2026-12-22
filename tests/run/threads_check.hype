@@ -1,0 +1,12 @@
+//- package
+name = "corpus.threads_check"
+dependencies = (std: (path: "../library/std"))
+//- main
+// As `threads_panic`, of a check that the compiler writes.
+use std.threads.Threads
+use std.threads.each
+
+fn main() uses impl Threads {
+    mut items = [1_i64, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1]
+    each(&mut items, |item| *item /= *item - 1)
+}

@@ -1,0 +1,149 @@
+//! Work done by several threads at once.
+
+use marker.Send
+use marker.Sync
+use mem.align_of
+use mem.size_of
+use panic.panic
+use platform.system
+use sync.Atomic
+
+/// What calls one closure several times at once. Its operation is `&Self`, so threads start threads.
+pub effect Threads {
+    /// Calls `job` with each number below `count`, and returns once every call has. The calls may
+    /// run one after another, in any order, so none may wait for another.
+    fn run(self: &Self, count: usize, job: &fn(usize) + Sync)
+}
+
+/// What the two closures give, called at once where a processor is free, and else one after the
+/// other: neither may wait for the other.
+pub fn join[A: Send, B: Send](
+    left: &mut fn() -> A + Send,
+    right: &mut fn() -> B + Send,
+) -> (left: A, right: B) uses impl Threads {
+    mut a: Option[A] = None
+    mut b: Option[B] = None
+    let left = Half(run: left, result: &mut a)
+    let right = Half(run: right, result: &mut b)
+    // One call has each of them.
+    Threads.run(2, |nth| unsafe { if nth == 0 { left.work() } else { right.work() } })
+    match (left: a.move(), right: b.move()) {
+        (left: Some(a), right: Some(b)) => (left: a.move(), right: b.move()),
+        _ => panic("`Threads.run` returned before its calls did"),
+    }
+}
+
+/// One closure of a `join`, and where what it gives goes.
+struct Half[T] { run: *mut fn() -> T + Send, result: *mut Option[T] }
+
+unsafe impl[T: Send] Sync for Half[T] { }
+
+impl[T] Half[T] {
+    unsafe fn work(self: &Self) {
+        unsafe {
+            let run = &mut *self.run
+            *self.result = Some(run())
+        }
+    }
+}
+
+/// Calls `job` with each of `items`, several at once where processors are free, in any order: no
+/// call may wait for another.
+pub fn each[T: Send](items: &mut [T], job: &fn(&mut T) + Sync) uses impl Threads {
+    let count = items.len()
+    let start = Start(at: items.as_mut_ptr())
+    // One call has each of them.
+    Threads.run(count, |nth| job(unsafe { &mut *start.at.add(nth) }))
+}
+
+struct Start[T] { at: *mut T }
+
+unsafe impl[T: Send] Sync for Start[T] { }
+
+/// The system's threads. The program runs no more of them than it has processors, and the thread
+/// that asks does its part of the work, all of it where no other is to have.
+struct SystemThreads { }
+
+/// The calls of one `run`: the number of the next is `next`.
+struct Run { job: &fn(usize) + Sync, count: usize, next: Atomic[usize] }
+
+/// A thread that does a part of a run: what `start_thread` fills, and the one started before it.
+struct Helper { thread: Array[u64, 2], before: Option[*mut Helper] }
+
+@default
+impl Threads for SystemThreads {
+    fn run(self: &Self, count: usize, job: &fn(usize) + Sync) {
+        let run = Run(job: job, count: count, next: Atomic.new(0))
+        mut last: Option[*mut Helper] = None
+        mut threads = 1_usize
+        while threads < count && run.next.load() < count {
+            match start_helper(&run, last) {
+                Some(helper) => last = Some(helper),
+                None => break,
+            }
+            threads += 1
+        }
+        run.work()
+        loop {
+            match last {
+                Some(helper) => last = unsafe { end_helper(helper) },
+                None => break,
+            }
+        }
+    }
+}
+
+impl Run {
+    fn work(self: &Self) {
+        loop {
+            let nth = self.next.add(1)
+            if nth >= self.count {
+                break
+            }
+            (self.job)(nth)
+        }
+    }
+}
+
+/// A thread that works on `run`, or `None` where there is none to have.
+fn start_helper(run: &Run, before: Option[*mut Helper]) -> Option[*mut Helper] {
+    let run: *Run = run
+    unsafe {
+        let block = match heap_alloc(size_of[Helper](), align_of[Helper]()) {
+            Some(block) => block,
+            None => return None,
+        }
+        let helper: *mut Helper = block.cast()
+        helper.write(Helper(thread: [0, 0], before: before))
+        if start_thread(block.cast(), run.cast_mut().cast()) {
+            return Some(helper)
+        }
+        heap_free(block, size_of[Helper](), align_of[Helper]())
+    }
+    None
+}
+
+/// Waits for the end of a helper, and gives the one started before it.
+unsafe fn end_helper(helper: *mut Helper) -> Option[*mut Helper] {
+    unsafe {
+        system.wait_thread(helper.cast())
+        let before = (*helper).before
+        heap_free(helper.cast(), size_of[Helper](), align_of[Helper]())
+        before
+    }
+}
+
+/// What a thread does that was started with `argument`.
+pub unsafe fn run_helper(argument: *mut u8) {
+    let run: *mut Run = argument.cast()
+    unsafe { (*run).work() }
+}
+
+@intrinsic
+unsafe fn start_thread(thread: *mut u64, argument: *mut u8) -> bool
+
+@intrinsic
+unsafe fn heap_alloc(size: usize, align: usize) -> Option[*mut u8]
+
+@intrinsic
+unsafe fn heap_free(pointer: *mut u8, size: usize, align: usize)

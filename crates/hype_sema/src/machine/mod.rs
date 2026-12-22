@@ -568,7 +568,7 @@ impl Machine {
                     };
                     self.frames.last_mut().expect("a frame runs").block = block_id;
                     if let Some(intrinsic) = program.intrinsic_of(callee) {
-                        if intrinsic == Intrinsic::Syscall {
+                        if let Intrinsic::Syscall | Intrinsic::Clone = intrinsic {
                             self.args.clear();
                             for &arg in args {
                                 match self.extern_word(program, mir, locals, arg) {
@@ -1299,6 +1299,13 @@ impl Machine {
                     _ => self.memory.write(at, 8, 0),
                 }
             }
+            // There is none to have, so the library runs here what it had for one.
+            Intrinsic::StartThread => {
+                let to = self.place(program, mir, locals, dest)?;
+                self.memory.write(to.at, Scalar::Bool.size(), 0)
+            }
+            // The run has no address to give.
+            Intrinsic::ThreadEntry => Err(Undefined::NoPointer),
             Intrinsic::StartData => {
                 // A run of no program, as comptime's, started with nothing.
                 let start = self.start.ok_or(Undefined::NoPointer)?;

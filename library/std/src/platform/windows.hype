@@ -33,6 +33,13 @@ comptime ERROR_PATH_NOT_FOUND = 3_u32
 comptime ERROR_ACCESS_DENIED = 5_u32
 comptime ERROR_BROKEN_PIPE = 109_u32
 
+comptime ALL_PROCESSOR_GROUPS = 0xffff_u32
+/// A thread's stack, as large as the first thread's: the size is of what is set aside for it, and
+/// not of what it is given at once.
+comptime STACK = 0x800000_usize
+comptime STACK_SIZE_IS_RESERVED = 0x10000_u32
+comptime INFINITE = 0xffffffff_u32
+
 /// The most bytes one read or one write is asked for.
 comptime PIECE_MAX = 0x40000000_usize
 
@@ -267,6 +274,46 @@ pub unsafe fn unlock(word: *mut u64) {
     unsafe { kernel32.ReleaseSRWLockExclusive(word) }
 }
 
+/// How many processors the program may run on.
+pub fn processors() -> usize {
+    let count = unsafe { kernel32.GetActiveProcessorCount(ALL_PROCESSOR_GROUPS) }
+    if count == 0 { 1 } else { usize.from(count) }
+}
+
+/// Starts a thread, given `argument`, and says whether it could. The first word at `thread` is what
+/// `wait_thread` waits for.
+pub unsafe fn start_thread(thread: *mut u64, argument: *mut u8) -> bool {
+    let handle = unsafe {
+        kernel32.CreateThread(0, STACK, thread_entry(), argument, STACK_SIZE_IS_RESERVED, 0)
+    }
+    if handle == 0 {
+        return false
+    }
+    unsafe { thread.cast().write(handle) }
+    true
+}
+
+/// Waits for the end of a thread.
+pub unsafe fn wait_thread(thread: *mut u64) {
+    unsafe {
+        let handle: isize = thread.cast().read()
+        kernel32.WaitForSingleObject(handle, INFINITE).drop()
+        kernel32.CloseHandle(handle).drop()
+    }
+}
+
+/// A number no other thread of the program has, which is not zero.
+pub fn thread_id() -> u64 {
+    u64.from(unsafe { kernel32.GetCurrentThreadId() })
+}
+
+/// Stops this thread until the program ends.
+pub fn halt() -> Never {
+    loop {
+        unsafe { kernel32.Sleep(INFINITE) }
+    }
+}
+
 /// The handle of an open file or of a standard stream, `STD_OUTPUT_HANDLE` or
 /// `STD_ERROR_HANDLE`.
 fn handle(file: i32) -> isize {
@@ -312,3 +359,7 @@ unsafe fn heap_free(pointer: *mut u8, size: usize, align: usize)
 
 @intrinsic
 fn out_of_memory() -> Never
+
+/// The address of what `CreateThread` starts, which gives its word to `runtime_thread`.
+@intrinsic
+fn thread_entry() -> usize

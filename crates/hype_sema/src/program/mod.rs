@@ -876,10 +876,21 @@ impl Program {
         }
     }
 
-    /// The instance of the library's function an executable's `heap_alloc`, `heap_free` or
-    /// `panic_text` calls, where the library declares it and a call of the intrinsic reached it.
+    /// The instance of the library's function that a call of an intrinsic runs in an executable,
+    /// where the library declares it and a call of the intrinsic reached it.
     pub fn runtime_function(&self, intrinsic: Intrinsic) -> Option<InstanceId> {
-        let def = self.lang.get(intrinsic.runtime()?)?;
+        self.lang_instance(intrinsic.runtime()?)
+    }
+
+    /// The instance of what an executable's panic calls before it prints, where the library
+    /// declares it.
+    pub fn panic_lock(&self) -> Option<InstanceId> {
+        self.lang_instance(LangItem::RuntimePanicLock)
+    }
+
+    /// The instance of a function of the library's with no generic parameter.
+    fn lang_instance(&self, item: LangItem) -> Option<InstanceId> {
+        let def = self.lang.get(item)?;
         self.instances.get(&Instance {
             def,
             args: Self::NO_ARGS,

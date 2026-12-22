@@ -9,10 +9,10 @@ use crate::symbols::Symbols;
 use crate::system::System;
 use crate::width::Width;
 use crate::x86_64::assembler::Assembler;
-use crate::x86_64::inst::{BinaryOp, Cond};
+use crate::x86_64::inst::{BinaryOp, Cond, Inst};
 use crate::x86_64::reg::Reg;
 
-mod linux;
+pub(super) mod linux;
 mod windows;
 
 /// One function of the runtime as it is written.
@@ -76,12 +76,31 @@ impl<'a> Runtime<'a> {
         self.exit();
     }
 
-    /// Prints the `rsi` bytes at `rdi` to the standard error and ends the program.
-    pub(crate) fn panic(&mut self) {
+    /// Prints the `rsi` bytes at `rdi` to the standard error and ends the program, once `lock`
+    /// returns.
+    pub(crate) fn panic(&mut self, lock: Option<SymbolRef>) {
         self.asm.enter(self.frame_size());
+        if let Some(lock) = lock {
+            let [bytes, len] = [Reg::RDI, Reg::RSI];
+            self.asm.push(Inst::Push { rn: bytes });
+            self.asm.push(Inst::Push { rn: len });
+            self.asm.call(lock);
+            self.asm.push(Inst::Pop { rd: len });
+            self.asm.push(Inst::Pop { rd: bytes });
+        }
         self.write_panic();
         self.asm.mov_imm(Assembler::RESULTS[0], Self::EXIT_PANIC);
         self.exit();
+    }
+
+    /// Where Windows starts a thread, with a word: runs `run`, given the word, and ends the thread,
+    /// so the registers Windows would have back are never missed.
+    pub(crate) fn thread_entry(&mut self, run: SymbolRef) {
+        assert_eq!(self.system, System::Windows, "Linux starts a thread itself");
+        self.asm.enter(self.frame_size());
+        self.asm.mov(Assembler::HYPE.integers[0], Reg::RCX);
+        self.asm.call(run);
+        windows::exit_thread(self.asm, self.symbols);
     }
 
     /// Writes the `rsi` bytes at `rdi` to the standard error, in as many writes as the system
@@ -128,7 +147,7 @@ mod tests {
     use super::*;
     use crate::extension::Extension;
     use crate::x86_64::assembler::bytes;
-    use crate::x86_64::inst::{Address, Inst, Operand, ShiftOp};
+    use crate::x86_64::inst::{Address, Operand, ShiftOp};
 
     /// A function of the runtime for `system`.
     fn written(system: System, write: impl Fn(Runtime<'_>)) -> Assembler {
@@ -259,11 +278,80 @@ mod tests {
             mov_imm(Reg::RAX, 231),
             Inst::Syscall,
         ];
-        let asm = written(System::Linux, |mut runtime| runtime.panic());
+        let asm = written(System::Linux, |mut runtime| runtime.panic(None));
         assert_eq!(
             asm.code.bytes(),
             bytes(&[&enter[..], &panic, &end].concat())
         );
+
+        // The text is kept over the call of the lock.
+        let lock = SymbolRef::Function(FunctionId::new(1));
+        let asm = written(System::Linux, |mut runtime| runtime.panic(Some(lock)));
+        let locked = [
+            Inst::Push { rn: Reg::RDI },
+            Inst::Push { rn: Reg::RSI },
+            Inst::Call { offset: 0 },
+            Inst::Pop { rd: Reg::RSI },
+            Inst::Pop { rd: Reg::RDI },
+        ];
+        assert_eq!(
+            asm.code.bytes(),
+            bytes(&[&enter[..], &locked, &panic, &end].concat())
+        );
+    }
+
+    #[test]
+    fn a_thread_runs_what_it_is_given_and_ends() {
+        let run = SymbolRef::Function(FunctionId::new(1));
+        // The new thread's call gave it 0, and any other goes on past the 60th call, `exit`.
+        let mut asm = Assembler::default();
+        asm.run_thread(run);
+        asm.write_branches().unwrap();
+        let child = [
+            mov_imm(Reg::RBP, 0),
+            Inst::Load {
+                width: Width::X,
+                extension: Extension::Zero,
+                rd: Reg::RDI,
+                from: Operand::Mem(Address {
+                    base: Reg::RSP,
+                    offset: 0,
+                }),
+            },
+            Inst::Call { offset: 0 },
+            mov_imm(Reg::RDI, 0),
+            mov_imm(Reg::RAX, 60),
+            Inst::Syscall,
+        ];
+        let parent = [
+            Inst::Imm {
+                op: BinaryOp::Cmp,
+                rd: Reg::RAX,
+                imm: 0,
+            },
+            Inst::Jcc {
+                cond: Cond::Ne,
+                offset: i32::try_from(bytes(&child).len()).unwrap(),
+            },
+        ];
+        assert_eq!(asm.code.bytes(), bytes(&[&parent[..], &child].concat()));
+
+        // Windows gives the word in `rcx`, and `ExitThread` takes the status there.
+        let asm = written(System::Windows, |mut runtime| runtime.thread_entry(run));
+        let entry = [
+            Inst::Push { rn: Reg::RBP },
+            mov(Reg::RBP, Reg::RSP),
+            Inst::Imm {
+                op: BinaryOp::Sub,
+                rd: Reg::RSP,
+                imm: 48,
+            },
+            mov(Reg::RDI, Reg::RCX),
+            Inst::Call { offset: 0 },
+            mov_imm(Reg::RCX, 0),
+            Inst::CallRip,
+        ];
+        assert_eq!(asm.code.bytes(), bytes(&entry));
     }
 
     #[test]
@@ -325,7 +413,7 @@ mod tests {
                 from: Operand::Mem(on_stack(40)),
             },
         ];
-        let asm = written(System::Windows, |mut runtime| runtime.panic());
+        let asm = written(System::Windows, |mut runtime| runtime.panic(None));
         let kept = [mov(Reg::RBX, Reg::RDI), mov(Reg::R12, Reg::RSI)];
         let start = bytes(&[&enter[..], &kept, &write].concat());
         assert_eq!(asm.code.bytes()[..start.len()], start);

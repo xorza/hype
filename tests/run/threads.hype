@@ -1,0 +1,109 @@
+//- package
+name = "corpus.threads"
+dependencies = (std: (path: "../library/std"))
+//- main
+// Closures run by several threads, of which each gives what it gives one after the other too: `join`
+// inside `join`, more items than processors, what one thread asks for freed by another, and an
+// implementation of the program's own, which runs them in order.
+use std.alloc.Heap
+use std.marker.Send
+use std.marker.Sync
+use std.out.Out
+use std.out.print
+use std.string.String
+use std.sync.Atomic
+use std.sync.Mutex
+use std.threads.Threads
+use std.threads.each
+use std.threads.join
+use std.vec.Vec
+
+// 2^depth, one leaf at a time.
+fn leaves(depth: u32, met: &Atomic[u32]) -> u64 uses impl Threads {
+    if depth == 0 {
+        met.add(1).drop()
+        return 1
+    }
+    let both = join(|| leaves(depth - 1, met), || leaves(depth - 1, met))
+    both.left + both.right
+}
+
+// Numbers from `start` on, in blocks of the heap.
+fn texts(heap: Heap, start: i64) -> Vec[String] {
+    mut made: Vec[String] = Vec.new(heap)
+    for n in start..start + 200 {
+        mut text = String.new(heap)
+        text.append("${n}")
+        made.push(text.move())
+    }
+    made.move()
+}
+
+// The bytes of the texts, whose blocks go back to the heap here.
+fn emptied(texts: &mut Vec[String]) -> usize {
+    mut len = 0_usize
+    for text in &*texts {
+        len += text.as_str().len()
+    }
+    texts.clear()
+    len
+}
+
+// Says which call it makes, last to first.
+struct Backward { }
+
+impl Threads for Backward {
+    fn run(self: &Self, count: usize, job: &fn(usize) + Sync) {
+        mut left = count
+        while left > 0 {
+            left -= 1
+            job(left)
+        }
+    }
+}
+
+fn order(heap: Heap) uses impl Threads, impl Out {
+    let met = Mutex.new(String.new(heap))
+    mut items = [1_i64, 2, 3]
+    each(&mut items, |item| met.lock(|m| m.append("${item} ")))
+    print(met.into_value().as_str())
+}
+
+fn main(heap: Heap) uses impl Threads, impl Out {
+    let met = Atomic.new(0_u32)
+    print("${leaves(10, &met)} ${met.load()}")
+
+    // Each item is met once.
+    mut items: Vec[u64] = Vec.new(heap)
+    for n in 0..1000_u64 {
+        items.push(n)
+    }
+    let sum = Mutex.new(0_u64)
+    let calls = Atomic.new(0_u64)
+    each(items.as_mut_slice(), |item| {
+        *item += 1
+        calls.add(1).drop()
+        sum.lock(|s| *s += *item)
+    })
+    mut after = 0_u64
+    for item in &items {
+        after += *item
+    }
+    // 1 to 1000.
+    print("${calls.load()} ${sum.lock(|s| *s)} ${after}")
+    mut none: Array[u8, 0] = []
+    each(&mut none, |_| calls.store(0))
+    print(calls.load())
+
+    // Two hundred numbers of four digits; then ten of one, ninety of two and a hundred of three.
+    let made = join(|| texts(heap, 0), || texts(heap, 1000))
+    let (left: first, right: second) = made.move()
+    mut left = first.move()
+    mut right = second.move()
+    let lens = join(|| emptied(&mut right), || emptied(&mut left))
+    print("${lens.left} ${lens.right}")
+
+    // A thread prints, as the effect is shared.
+    each(&mut [7_i64], |n| print("from a thread: ${n}"))
+    with Threads = Backward() { order(heap) }
+}

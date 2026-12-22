@@ -12,6 +12,7 @@ use pool.pages_of
 use pools
 use pools.Pools
 use ptr.from_address
+use threads
 
 /// Where the pools are, 0 until a call maps their pages: the runtime's block, every byte zero as the
 /// program starts.
@@ -92,9 +93,53 @@ fn runtime_unlock(word: *mut u64) {
     unsafe { system.unlock(word) }
 }
 
+/// Starts a thread where a processor has none of the program's.
+@lang(runtime_start_thread)
+fn runtime_start_thread(thread: *mut u64, argument: *mut u8) -> bool {
+    let free = system.shared_word(system.FREE)
+    if free.load() == 0 {
+        // This thread has a processor. Where another thread was first to ask, its count stands.
+        free.compare_swap(0, u64.from(system.processors())).drop()
+    }
+    mut held = free.load()
+    loop {
+        if held == 1 {
+            return false
+        }
+        match free.compare_swap(held, held - 1) {
+            Ok(_) => break,
+            Err(now) => held = now,
+        }
+    }
+    if unsafe { system.start_thread(thread, argument) } {
+        return true
+    }
+    free.add(1).drop()
+    false
+}
+
+/// What a thread runs.
+@lang(runtime_thread)
+fn runtime_thread(argument: *mut u8) {
+    unsafe { threads.run_helper(argument) }
+    system.shared_word(system.FREE).add(1).drop()
+}
+
+/// What each panic calls before it prints. It returns to the first thread that panics, and to a
+/// panic of the same thread inside it; any other waits for the program's end.
+@lang(runtime_panic_lock)
+fn runtime_panic_lock() {
+    let this = system.thread_id()
+    match system.shared_word(system.PANICKING).compare_swap(0, this) {
+        Ok(_) => (),
+        Err(first) => if first != this { system.halt() },
+    }
+}
+
 /// What `panic_text` calls. Nobody is told that it cannot be written: the status still says that
 /// the program panicked.
 @lang(runtime_panic)
 fn runtime_panic(text: &Str) {
+    runtime_panic_lock()
     system.print(2, text) else ()
 }

@@ -42,6 +42,7 @@ fn written_on(source: &str, system: System) -> Result<Vec<Written>, CodegenError
         let name = match item {
             Item::Start => String::from("_start"),
             Item::Panic => String::from("panic"),
+            Item::ThreadEntry(_) => String::from("thread"),
             Item::Heap(runtime) => {
                 format!("heap.{}", program.name(program.instance(runtime).def))
             }
@@ -327,6 +328,68 @@ fn main() { unsafe { syscall(172, 1, 2, 3, 4, 5, 6) }.drop() }";
         written_on(source, System::Macos),
         Err(CodegenError::NoSyscall { .. })
     ));
+}
+
+#[test]
+fn a_thread_starts_by_a_call_on_linux_and_by_an_entry_elsewhere() {
+    let names = |body: &str, system| {
+        let source = format!(
+            "@intrinsic
+unsafe fn clone(number: usize, a: usize, b: usize, c: usize, d: usize, e: usize, f: usize) -> isize
+@intrinsic
+fn thread_entry() -> usize
+@lang(runtime_thread)
+fn runtime_thread(argument: *mut u8) {{ }}
+fn main() {{ {body}.drop() }}"
+        );
+        let functions = written_on(&source, system)?;
+        Ok(functions.into_iter().map(|it| it.name).collect::<Vec<_>>())
+    };
+    let clone = "unsafe { clone(220, 1, 2, 3, 4, 5, 6) }";
+    assert_eq!(
+        names(clone, System::Linux),
+        Ok(["_start", "main", "runtime_thread"]
+            .map(String::from)
+            .into())
+    );
+    assert!(matches!(
+        names(clone, System::Macos),
+        Err(CodegenError::NoSyscall { .. })
+    ));
+    assert_eq!(
+        names("thread_entry()", System::Macos),
+        Ok(["_start", "main", "thread", "runtime_thread"]
+            .map(String::from)
+            .into())
+    );
+    assert!(matches!(
+        names("thread_entry()", System::Linux),
+        Err(CodegenError::NoThreadEntry { .. })
+    ));
+}
+
+#[test]
+fn a_failed_check_takes_the_lock_of_a_panic_first() {
+    let names = |lock: &str| {
+        let source = format!(
+            "{lock}
+fn main() {{
+    mut word = 1_u64
+    word += 1
+}}"
+        );
+        let functions = written_on(&source, System::Linux).unwrap();
+        functions
+            .into_iter()
+            .map(|it| it.name)
+            .collect::<Vec<_>>()
+            .join(" ")
+    };
+    assert_eq!(names(""), "_start main panic");
+    assert_eq!(
+        names("@lang(runtime_panic_lock)\nfn runtime_panic_lock() { }"),
+        "_start main panic runtime_panic_lock"
+    );
 }
 
 #[test]

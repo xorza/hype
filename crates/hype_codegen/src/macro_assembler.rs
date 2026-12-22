@@ -130,6 +130,9 @@ pub(crate) trait MacroAssembler: Debug + Default {
     /// it.
     fn call_slot(&mut self, offset: u64);
     fn syscall(&mut self);
+    /// What follows a system call of Linux that started a thread: where it gave 0, the new thread
+    /// runs `run`, given the word at its stack pointer, and ends.
+    fn run_thread(&mut self, run: SymbolRef);
 
     /// `LHS` is the 8 bytes at `TO`, read at once. The three run in one order for every thread.
     fn atomic_load(&mut self);
@@ -153,8 +156,12 @@ pub(crate) trait MacroAssembler: Debug + Default {
     /// `state` before them, and returns what it returns.
     fn write_heap(&mut self, state: SymbolRef, runtime: SymbolRef, arg_count: u8);
     /// What a failed check runs: prints the text whose address and length are the first two
-    /// arguments to the standard error, and ends the program.
-    fn write_panic(&mut self, symbols: &mut Symbols, system: System);
+    /// arguments to the standard error, and ends the program. It calls `lock` first, where there
+    /// is one, which does not return where another thread panics.
+    fn write_panic(&mut self, symbols: &mut Symbols, system: System, lock: Option<SymbolRef>);
+    /// Where `system`, one that is asked through its library, starts a thread, with a word by its
+    /// own convention: runs `run`, given the word, and ends the thread.
+    fn write_thread_entry(&mut self, symbols: &mut Symbols, system: System, run: SymbolRef);
 }
 
 /// An address: a register and a number of bytes above it. Above the stack pointer they are

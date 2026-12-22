@@ -425,7 +425,19 @@ impl Resolver<'_> {
                     && is_pointer
                     && safety == Safety::Safe
             }
-            (Intrinsic::Syscall, None) => {
+            (Intrinsic::StartThread, None) => {
+                generics.is_empty()
+                    && *params == [word_ptr, bytes]
+                    && program.types[ret] == TyKind::Bool
+                    && safety == Safety::Unsafe
+            }
+            (Intrinsic::ThreadEntry, None) => {
+                generics.is_empty()
+                    && params.is_empty()
+                    && ret == usize_ty
+                    && safety == Safety::Safe
+            }
+            (Intrinsic::Syscall | Intrinsic::Clone, None) => {
                 generics.is_empty()
                     && *params == [usize_ty; 7]
                     && ret == isize_ty

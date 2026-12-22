@@ -783,7 +783,22 @@ impl<M: MacroAssembler> Emitter<'_, M> {
                     _ => None,
                 };
                 match intrinsic {
-                    Some(Intrinsic::Syscall) => self.syscall(mir.operands(args), dest)?,
+                    Some(intrinsic @ (Intrinsic::Syscall | Intrinsic::Clone)) => {
+                        let run = match (intrinsic, callee) {
+                            (Intrinsic::Clone, Callee::Instance(callee)) => {
+                                Some(Symbols::runtime(program, callee, intrinsic)?)
+                            }
+                            _ => None,
+                        };
+                        self.syscall(mir.operands(args), dest, run)?;
+                    }
+                    Some(Intrinsic::ThreadEntry) => {
+                        let Callee::Instance(callee) = callee else {
+                            unreachable!("an intrinsic is an instance");
+                        };
+                        let run = Symbols::runtime(program, callee, Intrinsic::ThreadEntry)?;
+                        self.thread_entry(dest, run)?;
+                    }
                     Some(Intrinsic::StartData) => self.start_data(dest),
                     Some(
                         atomic @ (Intrinsic::AtomicLoad
@@ -841,6 +856,20 @@ impl<M: MacroAssembler> Emitter<'_, M> {
         self.store_scalar(Scalar::Pointer, M::RESULTS[0], to);
     }
 
+    /// `thread_entry`: where a thread starts that runs `run`.
+    fn thread_entry(&mut self, dest: Place, run: InstanceId) -> Result<(), CodegenError> {
+        if self.system == System::Linux {
+            return Err(CodegenError::NoThreadEntry {
+                caller: self.instance,
+            });
+        }
+        let entry = self.symbols.function(Item::ThreadEntry(run));
+        self.asm.address_of(M::LHS, SymbolRef::Function(entry));
+        let (to, _) = self.place(dest, M::TO);
+        self.store_scalar(Scalar::Int(IntType::Usize), M::LHS, to);
+        Ok(())
+    }
+
     /// `atomic_load`, `atomic_store` or `atomic_compare_swap`, of `args`, whose first is where.
     fn atomic(&mut self, atomic: Intrinsic, args: &[Operand], dest: Place) {
         self.operand(args[0], M::TO);
@@ -862,8 +891,13 @@ impl<M: MacroAssembler> Emitter<'_, M> {
     }
 
     /// A system call of Linux, whose result goes where `dest` is. The other systems are asked
-    /// through their libraries alone.
-    fn syscall(&mut self, args: &[Operand], dest: Place) -> Result<(), CodegenError> {
+    /// through their libraries alone. A call that starts a thread runs `run` in it.
+    fn syscall(
+        &mut self,
+        args: &[Operand],
+        dest: Place,
+        run: Option<InstanceId>,
+    ) -> Result<(), CodegenError> {
         if self.system != System::Linux {
             return Err(CodegenError::NoSyscall {
                 caller: self.instance,
@@ -875,6 +909,10 @@ impl<M: MacroAssembler> Emitter<'_, M> {
         }
         self.operand(*number, M::SYSCALL_NUMBER);
         self.asm.syscall();
+        if let Some(run) = run {
+            let run = self.symbols.function(Item::Instance(run));
+            self.asm.run_thread(SymbolRef::Function(run));
+        }
         let (to, _) = self.place(dest, M::TO);
         self.store_scalar(Scalar::Int(IntType::Isize), M::RESULTS[0], to);
         Ok(())

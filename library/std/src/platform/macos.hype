@@ -15,6 +15,10 @@ comptime O_CLOEXEC = 0x1000000_i32
 /// Whom a new file is read and written by: everyone, less what the user's mask takes away.
 comptime MODE = 0o666_i32
 comptime CLOCK_UPTIME_RAW = 8_i32
+comptime SC_NPROCESSORS_ONLN = 58_i32
+
+/// A thread's stack, as large as the first thread's is by default.
+comptime STACK = 0x800000_usize
 
 comptime PROT_READ_WRITE = 3_i32
 comptime MAP_PRIVATE_ANON = 0x1002_i32
@@ -73,6 +77,49 @@ pub unsafe fn unlock(word: *mut u64) {
     unsafe { c.os_unfair_lock_unlock(word.cast()) }
 }
 
+/// How many processors the program may run on.
+pub fn processors() -> usize {
+    let count = unsafe { c.sysconf(SC_NPROCESSORS_ONLN) }
+    if count < 1 { 1 } else { usize.from(count) }
+}
+
+/// Starts a thread, given `argument`, and says whether it could. The first word at `thread` is what
+/// `wait_thread` waits for.
+pub unsafe fn start_thread(thread: *mut u64, argument: *mut u8) -> bool {
+    // A `pthread_attr_t`, 64 bytes.
+    mut attributes = [0_u64, 0, 0, 0, 0, 0, 0, 0]
+    let at: *mut Array[u64, 8] = &mut attributes
+    unsafe {
+        if c.pthread_attr_init(at.cast()) != 0 {
+            return false
+        }
+        let is_sized = c.pthread_attr_setstacksize(at.cast(), STACK) == 0
+        let is_started = is_sized &&
+            c.pthread_create(thread, at.cast(), thread_entry(), argument) == 0
+        c.pthread_attr_destroy(at.cast()).drop()
+        is_started
+    }
+}
+
+/// Waits for the end of a thread.
+pub unsafe fn wait_thread(thread: *mut u64) {
+    unsafe { c.pthread_join(thread.read(), 0) }.drop()
+}
+
+/// A number no other thread of the program has, which is not zero.
+pub fn thread_id() -> u64 {
+    mut id = 0_u64
+    unsafe { c.pthread_threadid_np(0, &mut id) }.drop()
+    id
+}
+
+/// Stops this thread until the program ends.
+pub fn halt() -> Never {
+    loop {
+        unsafe { c.pause() }.drop()
+    }
+}
+
 /// What a call gave: a failure is -1, and the error's number is kept apart.
 fn result(given: isize) -> Result[usize, IoError] {
     if given < 0 { Err(error()) } else { Ok(usize.from(given)) }
@@ -81,3 +128,7 @@ fn result(given: isize) -> Result[usize, IoError] {
 fn error() -> IoError {
     posix.error(unsafe { *c.__error() })
 }
+
+/// The address of what `pthread_create` starts, which gives its word to `runtime_thread`.
+@intrinsic
+fn thread_entry() -> usize

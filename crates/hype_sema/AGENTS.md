@@ -79,7 +79,9 @@ is in `src/lib.rs`, the language in `DESIGN.md`.
   would see.
 - **Each allocation is its own buffer**, and the heap's calls make one each, so a use after a free, a
   second free and a read past an end are caught where they happen.
-- **A run has one thread, and a lock taken inside itself is reported where it is**, though it breaks no rule of
+- **A run has one thread: `start_thread` always says that there is none to have**, so the library runs each closure where
+  it is. Refused: threads in an order from a seed, as Miri runs them. Cost: no race in `unsafe` code is found.
+- **A lock taken inside itself is reported where it is**, though it breaks no rule of
   `unsafe` code: the run would never end.
 - **`hype interpret` recurses as deep as 8 MiB of locals hold, comptime 10 000 calls**: the first is about
   what an executable's stack takes, so a program runs in both. The two part at the edge.

@@ -4,6 +4,7 @@
 use fs.OpenMode
 use io_error.IoError
 use platform.atomic.atomic_compare_swap
+use platform.atomic.atomic_load
 use platform.atomic.atomic_store
 use platform.atomic.atomic_swap
 use platform.posix
@@ -16,9 +17,13 @@ comptime CLOSE = number(57, 3)
 comptime READ = number(63, 0)
 comptime WRITE = number(64, 1)
 comptime FUTEX = number(98, 202)
+comptime SCHED_GETAFFINITY = number(123, 204)
+comptime GETTID = number(178, 186)
 comptime CLOCK_GETTIME = number(113, 228)
 comptime MUNMAP = number(215, 11)
+comptime CLONE = number(220, 56)
 comptime MMAP = number(222, 9)
+comptime MPROTECT = number(226, 10)
 
 /// The number of a call: aarch64's, of `asm-generic/unistd.h`, or x86-64's, of
 /// `asm/unistd_64.h`.
@@ -44,6 +49,16 @@ comptime CLOCK_MONOTONIC = 1_usize
 /// Of `linux/futex.h`, each with `FUTEX_PRIVATE_FLAG`: no other process waits.
 comptime FUTEX_WAIT = 128_usize
 comptime FUTEX_WAKE = 129_usize
+/// As the kernel wakes who waits for the end of a thread, with no flag.
+comptime FUTEX_WAIT_SHARED = 0_usize
+
+/// Of `linux/sched.h`, as pthreads start a thread, but for what is a thread's own, which there is
+/// none of: `VM`, `FS`, `FILES`, `SIGHAND`, `THREAD`, `SYSVSEM` and `CHILD_CLEARTID`.
+comptime CLONE_FLAGS = 0x250f00_usize
+
+/// A thread's stack, as large as the first thread's is by default.
+comptime STACK = 0x800000_usize
+comptime PAGE = 4096_usize
 
 comptime PROT_READ_WRITE = 3_usize
 comptime MAP_PRIVATE_ANONYMOUS = 0x22_usize
@@ -125,6 +140,76 @@ pub unsafe fn unlock(word: *mut u64) {
     }
 }
 
+/// How many processors the program may run on.
+pub fn processors() -> usize {
+    // A bit each, of 1024 at most, as the C library has them.
+    mut bits = [0_u64, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0]
+    let at: *mut Array[u64, 16] = &mut bits
+    unsafe { syscall(SCHED_GETAFFINITY, 0, 128, at.address(), 0, 0, 0) }.drop()
+    mut count = 0_usize
+    for word in &bits {
+        mut left = *word
+        while left != 0 {
+            left &= left - 1
+            count += 1
+        }
+    }
+    // More processors than there are bits is an error, which leaves them zero.
+    if count == 0 { 1 } else { count }
+}
+
+/// Starts a thread, given `argument`, and says whether it could. The first word at `thread` is not
+/// zero until the thread is off its stack, which the second says the start of.
+pub unsafe fn start_thread(thread: *mut u64, argument: *mut u8) -> bool {
+    unsafe {
+        let size = STACK + PAGE
+        let stack = map(size) else { return false }
+        // The page at its end guards what is below.
+        if syscall(MPROTECT, stack.address(), PAGE, 0, 0, 0, 0) < 0 {
+            unmap(stack, size)
+            return false
+        }
+        thread.write(1)
+        thread.add(1).write(u64.from(stack.address()))
+        // The word a new thread's stack starts with.
+        let top: *mut *mut u8 = stack.add(size - 16).cast()
+        top.write(argument)
+        let ended = thread.address()
+        // Where the kernel clears a word as the thread ends is the fourth argument on x86-64, and
+        // the fifth on aarch64.
+        let started = clone(CLONE, CLONE_FLAGS, top.address(), 0, ended, ended, 0)
+        if started < 0 {
+            unmap(stack, size)
+            return false
+        }
+        true
+    }
+}
+
+/// Waits for the end of a thread.
+pub unsafe fn wait_thread(thread: *mut u64) {
+    unsafe {
+        while atomic_load(thread) != 0 {
+            syscall(FUTEX, thread.address(), FUTEX_WAIT_SHARED, 1, 0, 0, 0).drop()
+        }
+        unmap(from_address(usize.from(thread.add(1).read())), STACK + PAGE)
+    }
+}
+
+/// A number no other thread of the program has, which is not zero.
+pub fn thread_id() -> u64 {
+    u64.from(unsafe { syscall(GETTID, 0, 0, 0, 0, 0, 0) })
+}
+
+/// Stops this thread until the program ends.
+pub fn halt() -> Never {
+    let word = 0_u64
+    let at: *u64 = &word
+    loop {
+        unsafe { syscall(FUTEX, at.address(), FUTEX_WAIT, 0, 0, 0, 0) }.drop()
+    }
+}
+
 /// What a call gave: a failure is the error's number below zero.
 fn result(given: isize) -> Result[usize, IoError] {
     if given < 0 { Err(posix.error(i32.from(-given))) } else { Ok(usize.from(given)) }
@@ -141,3 +226,8 @@ unsafe fn syscall(
     e: usize,
     f: usize,
 ) -> isize
+
+/// A system call that starts a thread, which `runtime_thread` runs in, given the word its stack
+/// starts with.
+@intrinsic
+unsafe fn clone(number: usize, a: usize, b: usize, c: usize, d: usize, e: usize, f: usize) -> isize

@@ -60,6 +60,8 @@ The compiler's own:
   told by `CLONE_CHILD_CLEARTID`**, as Zig does. macOS: `pthread_create`. Windows: `CreateThread`. The last two are given
   the address of an entry the backend writes by the system's calling convention.
 - **A panic in any thread ends the program, and only the first one prints**, as `DESIGN.md` says a panic does.
+- **Every panic takes the panic's lock, in a program with no thread too.** Refused: only where threads start, which the
+  backend knows after it has written the panic. Cost: two calls as the program ends.
 - **No pool of waiting threads.** Starting one takes about 15 µs in Rust on Linux. It is measured on each system in the
   last batch.
 
@@ -68,14 +70,11 @@ The compiler's own:
 Each batch ends green, its lines of `DESIGN.md` and of the `AGENTS.md` files with it. About 1,600 lines of Rust and 800
 of Hype, tests aside.
 
-- [ ] **5. Threads**: the start on each system, `Threads.run`, `join` and `each`. Tests: every case of `run/` agrees
-  between the engines, as now; `join` nested ten deep; more items than processors; a million blocks freed by another
-  thread than the one that asked for them; a panic in a thread prints once, with status 101, which the lock a panic takes sees to.
 - [ ] **6. Measure and settle**: starting a thread on each system, `each` over work of 1 µs to 1 ms, the parser over the
   repository's files on one thread and on all.
 
-Done when batch 5 passes on every lane, macOS on aarch64 and Linux on aarch64 among them, whose memory order is the weak
-one.
+Done when the threads' cases pass on every lane, macOS on aarch64 and Linux on aarch64 among them, whose memory order is
+the weak one.
 
 ## Changed
 

@@ -54,6 +54,9 @@ pub(crate) enum Item {
     Start,
     /// What a failed check calls.
     Panic,
+    /// Where macOS and Windows start a thread: it calls the library's `runtime_thread`, this
+    /// instance.
+    ThreadEntry(InstanceId),
     /// What `heap_alloc` or `heap_free` calls: the library's `runtime_alloc` or
     /// `runtime_free`, this instance, given the runtime's block before the call's arguments.
     Heap(InstanceId),
@@ -119,12 +122,7 @@ impl Symbols {
         system: System,
     ) -> Result<SymbolRef, CodegenError> {
         if let Some(intrinsic) = program.intrinsic_of(callee) {
-            let runtime =
-                program
-                    .runtime_function(intrinsic)
-                    .ok_or_else(|| CodegenError::NoRuntime {
-                        callee: program.instance(callee).def,
-                    })?;
+            let runtime = Self::runtime(program, callee, intrinsic)?;
             // The heap's functions are given the runtime's block too.
             let item = match intrinsic {
                 Intrinsic::HeapAlloc | Intrinsic::HeapFree => Item::Heap(runtime),
@@ -142,6 +140,18 @@ impl Symbols {
             }
             System::Linux => Err(CodegenError::NoExtern { callee }),
         }
+    }
+
+    /// The library's function that `intrinsic`, which `callee` is, runs.
+    pub(crate) fn runtime(
+        program: &Program,
+        callee: InstanceId,
+        intrinsic: Intrinsic,
+    ) -> Result<InstanceId, CodegenError> {
+        let runtime = program.runtime_function(intrinsic);
+        runtime.ok_or_else(|| CodegenError::NoRuntime {
+            callee: program.instance(callee).def,
+        })
     }
 
     /// The function of the system's library of the name C has it under: imported once,
@@ -168,6 +178,7 @@ impl Symbols {
         match item {
             Item::Start => self.text.push_str("_start"),
             Item::Panic => self.text.push_str("panic"),
+            Item::ThreadEntry(_) => self.text.push_str("thread"),
             Item::Heap(runtime) => {
                 let path = program.instance_path(runtime);
                 write!(self.text, "heap.{path}").expect("a `String` takes it");

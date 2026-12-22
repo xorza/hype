@@ -81,6 +81,19 @@ pub enum Intrinsic {
     Lock,
     /// `unsafe fn unlock(word: *mut u64)`: gives up the lock its thread holds.
     Unlock,
+    /// `unsafe fn start_thread(thread: *mut u64, argument: *mut u8) -> bool`: starts a thread that
+    /// runs the library's `@lang(runtime_thread)`, given `argument`, and fills the two words at
+    /// `thread` with what waits for its end. `false` where there is none to have, which a run of
+    /// the interpreter always says.
+    StartThread,
+    /// `unsafe fn clone(number: usize, a: usize, b: usize, c: usize, d: usize, e: usize, f: usize)
+    /// -> isize`: as `syscall`, for Linux's call that starts a thread. The new one, which the call
+    /// gives 0, runs `@lang(runtime_thread)`, given the word its stack starts with, and ends.
+    Clone,
+    /// `fn thread_entry() -> usize`: the address of a function that macOS or Windows starts a
+    /// thread with: it is given a word by the system's convention, and runs
+    /// `@lang(runtime_thread)` with it.
+    ThreadEntry,
     /// `unsafe fn heap_alloc(size: usize, align: usize) -> Option[*mut u8]`: `size` bytes
     /// of the heap at a multiple of `align`, or `None` where it has no more or `align` is no
     /// power of two of 4096 at most.
@@ -90,7 +103,7 @@ pub enum Intrinsic {
     HeapFree,
     /// `unsafe fn start_data() -> *mut usize`: the words a program starts with, each zero but
     /// those the system gave: how many arguments, where their pointers are, and where the
-    /// environment's are. As many as [`Intrinsic::START_WORDS`], the last the library's own.
+    /// environment's are. As many as [`Intrinsic::START_WORDS`], the rest the library's own.
     StartData,
     /// `fn out_of_memory() -> Never`: panics, where the heap has no more memory to give.
     OutOfMemory,
@@ -110,7 +123,7 @@ pub enum Intrinsic {
 
 impl Intrinsic {
     /// The words `start_data` gives.
-    pub const START_WORDS: u64 = 4;
+    pub const START_WORDS: u64 = 6;
 
     /// The intrinsic of the name `name` declared in a module, `owner` `None`, or in the
     /// `@lang` block of `owner`.
@@ -125,6 +138,9 @@ impl Intrinsic {
             (None, "atomic_compare_swap") => Self::AtomicCompareSwap,
             (None, "lock") => Self::Lock,
             (None, "unlock") => Self::Unlock,
+            (None, "start_thread") => Self::StartThread,
+            (None, "clone") => Self::Clone,
+            (None, "thread_entry") => Self::ThreadEntry,
             (None, "heap_alloc") => Self::HeapAlloc,
             (None, "heap_free") => Self::HeapFree,
             (None, "start_data") => Self::StartData,
@@ -196,6 +212,14 @@ impl Intrinsic {
             }
             Self::Lock => "unsafe fn lock(word: *mut u64)",
             Self::Unlock => "unsafe fn unlock(word: *mut u64)",
+            Self::StartThread => {
+                "unsafe fn start_thread(thread: *mut u64, argument: *mut u8) -> bool"
+            }
+            Self::Clone => {
+                "unsafe fn clone(number: usize, a: usize, b: usize, c: usize, d: usize, \
+                 e: usize, f: usize) -> isize"
+            }
+            Self::ThreadEntry => "fn thread_entry() -> usize",
             Self::HeapAlloc => "unsafe fn heap_alloc(size: usize, align: usize) -> Option[*mut u8]",
             Self::HeapFree => "unsafe fn heap_free(pointer: *mut u8, size: usize, align: usize)",
             Self::StartData => "unsafe fn start_data() -> *mut usize",
@@ -208,9 +232,12 @@ impl Intrinsic {
         }
     }
 
-    /// The library's function an executable's call of it runs, for one the system has a part in.
+    /// The library's function an executable's call of it runs, for one the system has a part in: of
+    /// `clone` and `thread_entry`, in the thread that starts.
     pub(crate) const fn runtime(self) -> Option<LangItem> {
         match self {
+            Self::StartThread => Some(LangItem::RuntimeStartThread),
+            Self::Clone | Self::ThreadEntry => Some(LangItem::RuntimeThread),
             Self::Lock => Some(LangItem::RuntimeLock),
             Self::Unlock => Some(LangItem::RuntimeUnlock),
             Self::HeapAlloc => Some(LangItem::RuntimeAlloc),
@@ -231,6 +258,9 @@ impl Intrinsic {
                 | Self::AtomicCompareSwap
                 | Self::Lock
                 | Self::Unlock
+                | Self::StartThread
+                | Self::Clone
+                | Self::ThreadEntry
                 | Self::HeapAlloc
                 | Self::HeapFree
                 | Self::StartData
@@ -319,6 +349,9 @@ mod tests {
             ("atomic_compare_swap", Intrinsic::AtomicCompareSwap),
             ("lock", Intrinsic::Lock),
             ("unlock", Intrinsic::Unlock),
+            ("start_thread", Intrinsic::StartThread),
+            ("clone", Intrinsic::Clone),
+            ("thread_entry", Intrinsic::ThreadEntry),
         ] {
             assert_eq!(Intrinsic::find(None, name), Some(intrinsic));
         }

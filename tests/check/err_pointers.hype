@@ -61,6 +61,15 @@ fn lock(word: *mut u64)
 unsafe fn unlock(word: *mut u64) -> bool
 
 @intrinsic
+fn start_thread(thread: *mut u64, argument: *mut u8) -> bool
+
+@intrinsic
+unsafe fn clone(number: usize) -> isize
+
+@intrinsic
+fn thread_entry() -> *mut u8
+
+@intrinsic
 fn out_of_memory()
 
 // What a `panic` is made of, with no library to write its message.

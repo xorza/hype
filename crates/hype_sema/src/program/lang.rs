@@ -50,6 +50,9 @@ pub(crate) enum LangItem {
     RuntimePanic,
     RuntimeLock,
     RuntimeUnlock,
+    RuntimeStartThread,
+    RuntimeThread,
+    RuntimePanicLock,
     Box,
     BoxGet,
     BoxGetMut,
@@ -490,6 +493,23 @@ const SPECS: [LangSpec; LangItem::ALL.len()] = [
         "runtime_unlock",
         "fn runtime_unlock(word: *mut u64)",
     ),
+    // What an executable's `start_thread` calls, and what the thread runs.
+    LangSpec::function(
+        "runtime_start_thread",
+        "runtime_start_thread",
+        "fn runtime_start_thread(thread: *mut u64, argument: *mut u8) -> bool",
+    ),
+    LangSpec::function(
+        "runtime_thread",
+        "runtime_thread",
+        "fn runtime_thread(argument: *mut u8)",
+    ),
+    // What a panic calls before it prints: it returns to the first thread that panics alone.
+    LangSpec::function(
+        "runtime_panic_lock",
+        "runtime_panic_lock",
+        "fn runtime_panic_lock()",
+    ),
     // What the compiler makes a `Box[dyn T]` and a `Box[fn(…)]` of.
     LangSpec::structure(
         "box",
@@ -671,7 +691,7 @@ const PIECES: [LangVariant; 10] = [
 ];
 
 impl LangItem {
-    const ALL: [Self; 51] = [
+    const ALL: [Self; 54] = [
         Self::Option,
         Self::Result,
         Self::Copy,
@@ -707,6 +727,9 @@ impl LangItem {
         Self::RuntimePanic,
         Self::RuntimeLock,
         Self::RuntimeUnlock,
+        Self::RuntimeStartThread,
+        Self::RuntimeThread,
+        Self::RuntimePanicLock,
         Self::Box,
         Self::BoxGet,
         Self::BoxGetMut,

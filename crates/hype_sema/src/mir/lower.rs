@@ -1398,6 +1398,9 @@ impl<'a> Lowerer<'a> {
             | Intrinsic::AtomicCompareSwap
             | Intrinsic::Lock
             | Intrinsic::Unlock
+            | Intrinsic::StartThread
+            | Intrinsic::Clone
+            | Intrinsic::ThreadEntry
             | Intrinsic::HeapAlloc
             | Intrinsic::HeapFree
             | Intrinsic::StartData

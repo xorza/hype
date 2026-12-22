@@ -39,7 +39,7 @@ impl<M: MacroAssembler> Compiler<M> {
         entry: InstanceId,
     ) -> Result<Object, CodegenError> {
         // A function is named once, so this ends after the program's functions and the
-        // three of the runtime.
+        // few of the runtime.
         while let Some(item) = self.write_next(program, entry)? {
             self.add(program, item);
         }
@@ -76,7 +76,23 @@ impl<M: MacroAssembler> Compiler<M> {
                     status,
                 );
             }
-            Item::Panic => self.asm.write_panic(&mut self.symbols, self.system),
+            Item::Panic => {
+                let lock = program.panic_lock();
+                let lock = lock.map(|lock| self.symbols.function(Item::Instance(lock)));
+                self.asm.write_panic(
+                    &mut self.symbols,
+                    self.system,
+                    lock.map(SymbolRef::Function),
+                );
+            }
+            Item::ThreadEntry(runtime) => {
+                let target = self.symbols.function(Item::Instance(runtime));
+                self.asm.write_thread_entry(
+                    &mut self.symbols,
+                    self.system,
+                    SymbolRef::Function(target),
+                );
+            }
             Item::Heap(runtime) => {
                 let state = self.symbols.heap_state(program, runtime);
                 let target = self.symbols.function(Item::Instance(runtime));
@@ -115,7 +131,7 @@ impl<M: MacroAssembler> Compiler<M> {
         let finished = self.asm.finish();
         finished.map_err(|TooLarge| match item {
             Item::Instance(instance) => CodegenError::FunctionTooLarge { instance },
-            Item::Start | Item::Panic | Item::Heap(_) => {
+            Item::Start | Item::Panic | Item::ThreadEntry(_) | Item::Heap(_) => {
                 unreachable!("the runtime is a few instructions")
             }
         })?;

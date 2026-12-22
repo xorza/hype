@@ -13,6 +13,8 @@ use crate::x86_64::reg::Reg;
 const SYS_WRITE: u64 = 1;
 /// `exit_group(status)`: the whole program ends.
 const SYS_EXIT_GROUP: u64 = 231;
+/// `exit(status)`: the thread ends.
+const SYS_EXIT: u64 = 60;
 
 /// The registers that hold how many arguments the program has, where their pointers are and
 /// where the environment's are. The kernel leaves the count at the stack pointer, then the
@@ -50,5 +52,12 @@ pub(super) fn write(asm: &mut Assembler, fd: u64, bytes: Reg, len: Reg) {
 pub(super) fn exit(asm: &mut Assembler) {
     asm.mov(Reg::RDI, Reg::RAX);
     asm.mov_imm(Reg::RAX, SYS_EXIT_GROUP);
+    asm.push(Inst::Syscall);
+}
+
+/// Ends this thread alone.
+pub(crate) fn exit_thread(asm: &mut Assembler) {
+    asm.mov_imm(Reg::RDI, 0);
+    asm.mov_imm(Reg::RAX, SYS_EXIT);
     asm.push(Inst::Syscall);
 }

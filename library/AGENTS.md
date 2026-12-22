@@ -20,6 +20,14 @@ it, as Rust and Zig keep theirs. It moves out when packages are fetched.
 - **A lock is the system's: a futex, `os_unfair_lock`, an `SRWLOCK`**, each in 8 bytes that are zero where nobody
   holds it. Refused: `WaitOnAddress` on Windows, of another library than `kernel32.dll`; one lock of our own over
   a wait of each system, which macOS has in public since 14.4 alone.
+- **A thread is started for each call that finds a processor free, and none waits for work.** One count for the program
+  says how many more may start, and the thread that asks works too, each taking the number of the next call from an
+  `Atomic`. Refused: a pool of waiting threads, state for the program's life, with a wait of each system's.
+- **A thread's stack is 8 MiB**, as the first one's, so recursion reaches as deep in each. On Linux the library maps it,
+  with a page below it that no one may touch, and the system clears a word at the thread's end, as Zig does.
+- **A panic writes its thread's number into a word before it prints**, and a thread that finds another's there stops for
+  good. A panic inside a panic's message finds its own. Refused: a lock of the system's, which ends the program where a
+  thread takes it twice.
 - **An `Atomic` is 8 bytes whatever it holds**, so one form of each operation serves all. Linux waits on the low 4 of
   such a word, as in [glibc's semaphore](https://sourceware.org/git/?p=glibc.git;a=blob;f=nptl/sem_waitcommon.c).
 - **`Atomic.compare_swap` gives a `Result`, with what is held where it is refused**, as Rust's `compare_exchange`, so a loop

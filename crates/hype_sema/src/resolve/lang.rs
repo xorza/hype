@@ -81,6 +81,8 @@ impl Resolver<'_> {
     /// read. An error where one is, or is read with an error of its own: the compiler calls
     /// and builds each as it states it, so no body means anything beside such a library.
     pub(crate) fn lang_shapes(&mut self) -> Result<(), Reported> {
+        const WORD: LangTy = LangTy::Pointer(&LangTy::Int(IntType::U64));
+        const BYTES: LangTy = LangTy::Pointer(&LangTy::Int(IntType::U8));
         let items: Vec<_> = self.program.lang.iter().collect();
         let mut shapes = Ok(());
         for (item, def) in items {
@@ -122,11 +124,16 @@ impl Resolver<'_> {
                         self.is_plain_fn(def, signature, &params, LangTy::Unit)
                     }
                     LangItem::RuntimeLock | LangItem::RuntimeUnlock => {
-                        let word = self.word_ptr();
-                        self.program.generics[def].is_empty()
-                            && signature.safety == Safety::Safe
-                            && self.program.ty_lists[signature.params] == [word]
-                            && self.program.types[signature.ret] == TyKind::Unit
+                        self.is_plain_fn(def, signature, &[WORD], LangTy::Unit)
+                    }
+                    LangItem::RuntimeStartThread => {
+                        self.is_plain_fn(def, signature, &[WORD, BYTES], LangTy::Bool)
+                    }
+                    LangItem::RuntimeThread => {
+                        self.is_plain_fn(def, signature, &[BYTES], LangTy::Unit)
+                    }
+                    LangItem::RuntimePanicLock => {
+                        self.is_plain_fn(def, signature, &[], LangTy::Unit)
                     }
                     _ => self.is_runtime_typed(item, def, signature),
                 }),

@@ -5,7 +5,7 @@ use hype_syntax::{FloatType, IntType, NumberType, Signedness};
 use crate::aarch64::assembler::Assembler;
 use crate::aarch64::inst::{BinaryOp, Cond, FloatOp, FloatSize, ImmOp, Inst, LoadKind, MulAddOp};
 use crate::aarch64::reg::{FpReg, Reg};
-use crate::aarch64::runtime::Runtime;
+use crate::aarch64::runtime::{Runtime, linux};
 use crate::arguments::{Convention, Registers, StackSlots};
 use crate::checks::Site;
 use crate::code::{Code, Label};
@@ -544,6 +544,25 @@ impl MacroAssembler for Assembler {
         self.push(Inst::Svc);
     }
 
+    /// The new thread shares every register with the one that started it but the stack pointer, which
+    /// is at a multiple of 16, as at any time.
+    fn run_thread(&mut self, run: SymbolRef) {
+        let started = self.code.label();
+        self.push(Inst::cmp_imm(Self::RESULTS[0], 0));
+        self.branch_if(Cond::Ne, started);
+        // No caller's frame is above it.
+        self.mov_imm(Reg::FP, 0);
+        self.push(Inst::Load {
+            kind: LoadKind::X,
+            rt: Reg::X0,
+            base: Reg::SP,
+            offset: 0,
+        });
+        self.call(run);
+        linux::exit_thread(self);
+        self.code.bind(started);
+    }
+
     fn atomic_load(&mut self) {
         self.push(Inst::Ldar {
             rt: Self::LHS,
@@ -596,8 +615,12 @@ impl MacroAssembler for Assembler {
         self.jump(runtime);
     }
 
-    fn write_panic(&mut self, symbols: &mut Symbols, system: System) {
-        Runtime::new(self, symbols, system).panic();
+    fn write_panic(&mut self, symbols: &mut Symbols, system: System, lock: Option<SymbolRef>) {
+        Runtime::new(self, symbols, system).panic(lock);
+    }
+
+    fn write_thread_entry(&mut self, symbols: &mut Symbols, system: System, run: SymbolRef) {
+        Runtime::new(self, symbols, system).thread_entry(run);
     }
 }
 

@@ -12,7 +12,7 @@ use crate::symbols::Symbols;
 use crate::system::System;
 use crate::width::Width;
 
-mod linux;
+pub(super) mod linux;
 mod macos;
 
 /// One function of the runtime as it is written.
@@ -74,10 +74,37 @@ impl<'a> Runtime<'a> {
         }
     }
 
-    /// Prints the `x1` bytes at `x0` to the standard error and ends the program.
-    pub(crate) fn panic(&mut self) {
+    /// Prints the `x1` bytes at `x0` to the standard error and ends the program, once `lock`
+    /// returns.
+    pub(crate) fn panic(&mut self, lock: Option<SymbolRef>) {
+        if let Some(lock) = lock {
+            let (rt, rt2, base) = (Reg::X0, Reg::X1, Reg::SP);
+            self.asm.push(Inst::StpPre {
+                rt,
+                rt2,
+                base,
+                offset: -16,
+            });
+            self.asm.call(lock);
+            self.asm.push(Inst::LdpPost {
+                rt,
+                rt2,
+                base,
+                offset: 16,
+            });
+        }
         self.write_panic();
         self.exit(Self::EXIT_PANIC);
+    }
+
+    /// Where macOS starts a thread, with a word in `x0`, as `run` takes it: returns 0 once `run` has,
+    /// which ends the thread. A function of Hype keeps every register C's convention has kept.
+    pub(crate) fn thread_entry(&mut self, run: SymbolRef) {
+        assert_eq!(self.system, System::Macos, "Linux starts a thread itself");
+        self.asm.enter(0);
+        self.asm.call(run);
+        self.asm.mov_imm(Reg::X0, 0);
+        self.asm.leave();
     }
 
     /// Writes the `x1` bytes at `x0` to the standard error, in as many writes as the system
@@ -321,7 +348,7 @@ mod tests {
         assert_eq!(runtime.asm.words(), words(&start));
 
         runtime.asm.clear();
-        runtime.panic();
+        runtime.panic(None);
         // The branches are written once every label has its place.
         runtime.asm.finish().unwrap();
         // `write(2, bytes, len)` is the call 64, and the status of a panic 101.
@@ -329,6 +356,94 @@ mod tests {
         let expected = [panic(&write), exit(101)].concat();
         assert_eq!(runtime.asm.words(), words(&expected));
         assert_eq!(runtime.asm.code.links(), []);
+    }
+
+    #[test]
+    fn a_thread_runs_what_it_is_given_and_ends() {
+        // The new thread's call gave it 0, and any other goes on past the call 93, `exit`.
+        let mut asm = Assembler::default();
+        asm.run_thread(MAIN);
+        asm.finish().unwrap();
+        let expected = [
+            Inst::cmp_imm(Reg::X0, 0),
+            Inst::BCond {
+                cond: Cond::Ne,
+                offset: 7,
+            },
+            movz(Reg::FP, 0),
+            Inst::Load {
+                kind: LoadKind::X,
+                rt: Reg::X0,
+                base: Reg::SP,
+                offset: 0,
+            },
+            Inst::Bl { offset: 0 },
+            movz(Reg::X0, 0),
+            movz(Reg::X8, 93),
+            Inst::Svc,
+        ];
+        assert_eq!(asm.words(), words(&expected));
+
+        // macOS calls the entry as any function of C, and takes back what it returns.
+        asm.clear();
+        let mut symbols = Symbols::default();
+        Runtime::new(&mut asm, &mut symbols, System::Macos).thread_entry(MAIN);
+        let (rt, rt2, base) = (Reg::FP, Reg::LR, Reg::SP);
+        let moved = |rd, rn| Inst::Imm {
+            op: ImmOp::Add,
+            rd,
+            rn,
+            imm: 0,
+        };
+        let expected = [
+            Inst::StpPre {
+                rt,
+                rt2,
+                base,
+                offset: -16,
+            },
+            moved(Reg::FP, Reg::SP),
+            Inst::Bl { offset: 0 },
+            movz(Reg::X0, 0),
+            moved(Reg::SP, Reg::FP),
+            Inst::LdpPost {
+                rt,
+                rt2,
+                base,
+                offset: 16,
+            },
+            Inst::Ret,
+        ];
+        assert_eq!(asm.words(), words(&expected));
+    }
+
+    #[test]
+    fn a_panic_keeps_its_text_over_the_call_of_the_lock() {
+        let mut symbols = Symbols::default();
+        let mut written = |lock| {
+            let mut asm = Assembler::default();
+            Runtime::new(&mut asm, &mut symbols, System::Linux).panic(lock);
+            asm.finish().unwrap();
+            asm.words()
+        };
+        let (rt, rt2, base) = (Reg::X0, Reg::X1, Reg::SP);
+        let locked = [
+            Inst::StpPre {
+                rt,
+                rt2,
+                base,
+                offset: -16,
+            },
+            Inst::Bl { offset: 0 },
+            Inst::LdpPost {
+                rt,
+                rt2,
+                base,
+                offset: 16,
+            },
+        ];
+        let expected = [words(&locked), written(None)].concat();
+        assert_eq!(written(Some(MAIN)), expected);
     }
 
     #[test]
@@ -354,7 +469,7 @@ mod tests {
         assert_eq!(runtime.asm.code.links(), links);
 
         runtime.asm.clear();
-        runtime.panic();
+        runtime.panic(None);
         // The branches are written once every label has its place.
         runtime.asm.finish().unwrap();
         let expected = [panic(&call_import()), exit(101)].concat();

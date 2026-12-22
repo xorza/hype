@@ -11,6 +11,8 @@ use crate::macro_assembler::MacroAssembler;
 const SYS_WRITE: u64 = 64;
 /// `exit_group(status)`: the whole program ends.
 const SYS_EXIT_GROUP: u64 = 94;
+/// `exit(status)`: the thread ends.
+const SYS_EXIT: u64 = 93;
 
 /// Leaves in `x0` how many arguments the program has, in `x1` where their pointers are and in
 /// `x2` where the environment's are, as C's `main` takes them. The kernel leaves the count at
@@ -43,5 +45,12 @@ pub(super) fn write(asm: &mut Assembler, fd: u64) {
 /// The status is in `x0`, whose low byte the system takes.
 pub(super) fn exit(asm: &mut Assembler) {
     asm.mov_imm(Reg::X8, SYS_EXIT_GROUP);
+    asm.push(Inst::Svc);
+}
+
+/// Ends this thread alone.
+pub(crate) fn exit_thread(asm: &mut Assembler) {
+    asm.mov_imm(Reg::X0, 0);
+    asm.mov_imm(Reg::X8, SYS_EXIT);
     asm.push(Inst::Svc);
 }

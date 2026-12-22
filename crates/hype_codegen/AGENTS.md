@@ -33,6 +33,9 @@ Decisions of the backend, and of the files `hype_link` writes for it.
   compare-and-swap**; the library makes the others of them. aarch64 has the last as a loop of `ldaxr` and `stlxr`,
   which every processor of it runs. Refused: Armv8.1's `casal`, faster where many threads meet, which the
   first aarch64 processors lack; a form of 4 bytes, as a system that waits on 4 is given the low half.
+- **A new thread's first instructions are the backend's**: on Linux those after the `clone` call, as the thread has no
+  stack to return on, and on macOS and Windows a function that system calls by its own convention. Both run the
+  library's `runtime_thread` and end the thread. Refused: a function type of C's in the language, for one use.
 - **A float is held as its bits in a general register** and moved for each operation, so every scalar has
   one kind of slot, load and store.
 - **Each check branches to code of its own past the function's last block**, which hands on the line to

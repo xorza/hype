@@ -222,6 +222,11 @@ impl Session {
                     Os::Windows => "Windows",
                 }
             ),
+            BuildError::Codegen(CodegenError::NoThreadEntry { caller }) => format!(
+                "error: `{}` asks for `thread_entry`, and Linux starts a thread by a system call \
+                 that takes no function",
+                path(*caller)
+            ),
             BuildError::Codegen(CodegenError::NoRuntime { callee }) => format!(
                 "error: an executable's `{}` calls a function of the standard library, which no \
                  package declares",
