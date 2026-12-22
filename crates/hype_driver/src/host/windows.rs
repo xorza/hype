@@ -18,11 +18,11 @@ pub(super) fn path_to_posix(path: &str) -> String {
 }
 
 /// Whether a path is from the root of a drive: `C:\` or `C:/`.
-fn starts_with_drive(path: &str) -> bool {
+const fn starts_with_drive(path: &str) -> bool {
     matches!(path.as_bytes(), [drive, b':', b'\\' | b'/', ..] if drive.is_ascii_alphabetic())
 }
 
-pub(super) const fn make_program(_: &mut OpenOptions) {}
+pub(crate) const fn make_program(_: &mut OpenOptions) {}
 
 pub(super) fn write_executable(path: &Path, bytes: &[u8]) -> io::Result<()> {
     fs::write(path, bytes)

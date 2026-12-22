@@ -2,7 +2,6 @@
 //! systems do apart. A system's own way is a file here, with the same functions.
 
 use std::env::consts::{ARCH, OS};
-use std::fs::OpenOptions;
 use std::io;
 use std::path::{Path, PathBuf};
 
@@ -35,9 +34,9 @@ pub(crate) fn path_to_posix(path: &str) -> String {
 }
 
 /// Has the file that `options` makes be one a program is run from, where a system marks such files.
-pub(crate) fn make_program(options: &mut OpenOptions) {
-    system::make_program(options);
-}
+///
+/// Named and not called, as a function that calls it could be `const` on one system alone.
+pub(crate) use system::make_program;
 
 /// Writes a file a system of this kind would run, in place of one already there. Where a
 /// system marks such files, it is marked: Windows has no mark.

@@ -12,7 +12,7 @@ pub(super) fn path_to_posix(path: &str) -> String {
 }
 
 /// Everyone may run it, less what the user's mask takes away.
-pub(super) fn make_program(options: &mut OpenOptions) {
+pub(crate) fn make_program(options: &mut OpenOptions) {
     options.mode(0o777);
 }
 
