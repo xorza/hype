@@ -40,9 +40,9 @@ src/main.hype:20:5: error: the compiler has no marker `@range(min: 1)` here, and
 src/main.hype:24:21: error: `broken` is not declared
 @Range(max: 1, min: broken())
                     ^^^^^^
-src/main.hype:25:1: error: the compiler has no marker `@inline` here, and one of the program's own is a struct, named with a capital
-@inline
-^^^^^^^
+src/main.hype:25:1: error: the compiler does not check this yet
+@test
+^^^^^
 src/main.hype:27:2: error: computing `Range` panicked: division by zero
 @Range(max: 1, min: divide(1, 0))
  ^^^^^

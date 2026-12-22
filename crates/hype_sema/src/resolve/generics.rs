@@ -90,10 +90,11 @@ impl Resolver<'_> {
                     generics,
                     ..
                 } => {
-                    for list in [attributes, generics] {
-                        if !list.is_empty() {
-                            self.unsupported(self.nth(list, 0));
-                        }
+                    if !attributes.is_empty() {
+                        self.refuse_marker(self.nth(attributes, 0));
+                    }
+                    if !generics.is_empty() {
+                        self.unsupported(self.nth(generics, 0));
                     }
                     let name = self.program.symbols.intern("Self");
                     self.program.generic_params.push(GenericParam {
@@ -261,7 +262,7 @@ impl Resolver<'_> {
             } else if self.is_marker(attribute, "unsized") {
                 marks.sizing = Sizing::Unsized;
             } else {
-                self.unsupported(attribute);
+                self.refuse_marker(attribute);
             }
         }
         marks
@@ -283,7 +284,7 @@ impl Resolver<'_> {
             } else if self.is_marker(attribute, "unsized") {
                 marks.sizing = Sizing::Unsized;
             } else {
-                self.unsupported(attribute);
+                self.refuse_marker(attribute);
             }
         }
         marks

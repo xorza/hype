@@ -9,6 +9,7 @@ use crate::program::Program;
 use crate::program::def::{DefId, DefKind, Parent};
 use crate::program::error::{OperationWhy, SemaError};
 use crate::program::generic_param::GenericKind;
+use crate::program::hint::Hint;
 use crate::program::impl_block::Owner;
 use crate::program::intrinsic::Intrinsic;
 use crate::program::lang::{LangItem, LangTy};
@@ -59,6 +60,7 @@ impl Resolver<'_> {
             variadic,
             ret,
             uses,
+            body,
             ..
         } = self.node(function.node)
         else {
@@ -68,6 +70,8 @@ impl Resolver<'_> {
         // `@lang` is the collector's, and `@intrinsic` marks a function of the program's
         // own once.
         let mut is_intrinsic = false;
+        let mut hints: Vec<(Hint, NodeId)> = Vec::new();
+        let file = self.program.modules[self.module].file;
         for nth in 0..attributes.len() {
             let marker = self.nth(attributes, nth);
             if self.is_lang(marker) {
@@ -76,6 +80,16 @@ impl Resolver<'_> {
             if self.is_marker(marker, "intrinsic") && !is_intrinsic && function.kind == DefKind::Fn
             {
                 is_intrinsic = true;
+                continue;
+            }
+            if let Some(hint) = self.program.hint(file, marker) {
+                if body.is_none() {
+                    self.refuse_marker(marker);
+                } else if let Some(&(_, first)) = hints.iter().find(|&&(of, _)| of == hint) {
+                    let (at, first) = (self.at(marker), self.at(first));
+                    self.error(SemaError::HintTwice { at, first });
+                }
+                hints.push((hint, marker));
                 continue;
             }
             // The one the compiler is to know, and does not run yet.

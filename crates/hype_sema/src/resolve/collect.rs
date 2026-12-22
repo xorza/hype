@@ -44,6 +44,15 @@ impl Collector<'_> {
         self.program.errors.push(SemaError::Unsupported { at });
     }
 
+    /// Reports the marker `attribute` of an `impl` block, which takes none such.
+    fn refuse_marker(&mut self, module: ModuleId, attribute: NodeId) {
+        let file = self.program.modules[module].file;
+        match self.program.misplaced_marker(file, attribute) {
+            Some(error) => self.program.errors.push(error),
+            None => self.unsupported(module, attribute),
+        }
+    }
+
     fn item(&mut self, module: ModuleId, item: NodeId) {
         let file = self.program.modules[module].file;
         match self.program.asts[file].node(item) {
@@ -81,8 +90,11 @@ impl Collector<'_> {
                 };
                 // What its functions mean is not known under another marker or under
                 // `unsafe`, so none of them is declared.
-                if let Some(node) = other.or_else(|| (safety == Safety::Unsafe).then_some(item)) {
-                    return self.unsupported(module, node);
+                if let Some(marker) = other {
+                    return self.refuse_marker(module, marker);
+                }
+                if safety == Safety::Unsafe {
+                    return self.unsupported(module, item);
                 }
                 let of = match (implemented, mark) {
                     (None, _) => ImplOf::Type {

@@ -42,8 +42,6 @@ what is to build.
   a mirror with a log of hashes, as [Go's](https://proxy.golang.org/).
 - **The language server is `hype lsp`**, as [Gleam's](https://gleam.run/documentation/language-server-reference/)
   and [Deno's](https://docs.deno.com/runtime/reference/lsp_integration/) are in their one executable.
-- **`@inline`, `@cold` and `@deprecated` join the markers the compiler knows.** The first two stand on a
-  function with a body and are checked for that alone: nothing keeps them until an optimizer reads them.
 - **`@deprecated("use `push`")` stands on whatever has a name of its own**: a function, a type, a trait, an
   effect, a `comptime` binding, a field, a variant. Its text is a literal with no substitution, not empty, so
   a reader is told what to use. It is the one marker that takes a text.
@@ -81,8 +79,6 @@ struct Deprecated { item: Named, text: Symbol, at: Location }
 
 Each batch ends green, its grammars, its `DESIGN.md` lines and their Zed pin with it.
 
-- [ ] **8. `@inline` and `@cold`** held to where they stand. Tests: each refused on a type, on a function with no
-  body, and written twice.
 - [ ] **9. `Severity`, and `@deprecated`**, which the parser takes before a `comptime` binding too. Tests: the
   text and status of a program that uses one; none for a dependency's use, one in a deprecated body and a `use`;
   a marker with no text, an empty one and one with a substitution, each an error.

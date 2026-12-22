@@ -63,6 +63,7 @@ pub(crate) mod entry;
 pub(crate) mod error;
 pub(crate) mod field;
 pub(crate) mod generic_param;
+pub(crate) mod hint;
 pub(crate) mod impl_block;
 pub(crate) mod instance;
 mod instances;

@@ -22,7 +22,7 @@ struct Point {
 
 @Skip
 @Range(max: 1, min: broken())
-@inline
+@test
 fn marked() { }
 @Range(max: 1, min: divide(1, 0))
 fn computed() { }

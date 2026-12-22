@@ -618,6 +618,15 @@ pub(crate) enum SemaError {
     MarkerUnknown {
         at: Location,
     },
+    /// `@inline` or `@cold` on anything but a function with a body.
+    HintPlace {
+        at: Location,
+    },
+    /// `@inline` or `@cold` written twice on a function.
+    HintTwice {
+        at: Location,
+        first: Location,
+    },
     /// A marker that is no value of a struct. `at` is what it is.
     MarkerForm {
         at: Location,
@@ -2356,6 +2365,17 @@ impl SemaError {
                 ),
                 at,
             ),
+            Self::HintPlace { at } => (
+                format!(
+                    "`{}` hints how fast a function should be, and stands on one with a body",
+                    text(at)
+                ),
+                at,
+            ),
+            Self::HintTwice { at, first } => {
+                notes = note("the first is here", first);
+                (format!("`{}` is written twice", text(at)), at)
+            }
             Self::MarkerForm { at } => (
                 String::from("a marker is a value of a struct: `@Range(min: 0, max: 100)`"),
                 at,
