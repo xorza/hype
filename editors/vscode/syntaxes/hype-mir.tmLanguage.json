@@ -108,8 +108,8 @@
       "end": "$",
       "patterns": [
         {
-          "comment": "The name stands after the type: a blank after `mut` or `dyn` is inside one.",
-          "match": "(?<=[A-Za-z0-9_)\\]}] )(?<!mut )(?<!dyn )(?:[A-Za-z_][A-Za-z0-9_]*|\\?)$",
+          "comment": "The name stands after the type: a blank after `mut`, `dyn` or `impl` is inside one.",
+          "match": "(?<=[A-Za-z0-9_)\\]}] )(?<!mut )(?<!dyn )(?<!impl )(?:[A-Za-z_][A-Za-z0-9_]*|\\?)$",
           "name": "entity.name.variable.hype-mir"
         },
         {
@@ -404,7 +404,7 @@
           "name": "keyword.operator.hype-mir"
         },
         {
-          "match": "\\b(?:mut|dyn)(?= )",
+          "match": "\\b(?:mut|dyn|impl|uses)(?= )",
           "name": "storage.modifier.hype-mir"
         },
         {

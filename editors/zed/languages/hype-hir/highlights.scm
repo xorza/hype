@@ -76,6 +76,8 @@
 [
   "mut"
   "dyn"
+  "impl"
+  " uses "
   "fn("
   "captures"
   " as "

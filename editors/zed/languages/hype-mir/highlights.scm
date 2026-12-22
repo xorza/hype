@@ -71,6 +71,8 @@
   " of "
   "const"
   "dyn"
+  "impl"
+  " uses "
   "fn("
   " as "
   " to "

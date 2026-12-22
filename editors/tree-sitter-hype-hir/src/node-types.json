@@ -28,6 +28,10 @@
           "named": true
         },
         {
+          "type": "implementation",
+          "named": true
+        },
+        {
           "type": "int",
           "named": true
         },
@@ -228,6 +232,10 @@
             "named": true
           },
           {
+            "type": "implementation",
+            "named": true
+          },
+          {
             "type": "package",
             "named": true
           },
@@ -271,6 +279,10 @@
           },
           {
             "type": "fn_type",
+            "named": true
+          },
+          {
+            "type": "implementation",
             "named": true
           },
           {
@@ -387,6 +399,16 @@
     "type": "fn_type",
     "named": true,
     "fields": {
+      "effect": {
+        "multiple": true,
+        "required": false,
+        "types": [
+          {
+            "type": "dyn",
+            "named": true
+          }
+        ]
+      },
       "result": {
         "multiple": true,
         "required": false,
@@ -405,6 +427,10 @@
           },
           {
             "type": "fn_type",
+            "named": true
+          },
+          {
+            "type": "implementation",
             "named": true
           },
           {
@@ -448,6 +474,10 @@
         },
         {
           "type": "fn_type",
+          "named": true
+        },
+        {
+          "type": "implementation",
           "named": true
         },
         {
@@ -509,6 +539,10 @@
           },
           {
             "type": "fn_type",
+            "named": true
+          },
+          {
+            "type": "implementation",
             "named": true
           },
           {
@@ -592,6 +626,10 @@
             "named": true
           },
           {
+            "type": "implementation",
+            "named": true
+          },
+          {
             "type": "package",
             "named": true
           },
@@ -627,6 +665,22 @@
           "named": true
         }
       ]
+    }
+  },
+  {
+    "type": "implementation",
+    "named": true,
+    "fields": {
+      "effect": {
+        "multiple": false,
+        "required": true,
+        "types": [
+          {
+            "type": "type",
+            "named": true
+          }
+        ]
+      }
     }
   },
   {
@@ -681,6 +735,10 @@
           },
           {
             "type": "fn_type",
+            "named": true
+          },
+          {
+            "type": "implementation",
             "named": true
           },
           {
@@ -780,6 +838,10 @@
             "named": true
           },
           {
+            "type": "implementation",
+            "named": true
+          },
+          {
             "type": "package",
             "named": true
           },
@@ -872,6 +934,10 @@
             "named": true
           },
           {
+            "type": "implementation",
+            "named": true
+          },
+          {
             "type": "package",
             "named": true
           },
@@ -921,6 +987,10 @@
           },
           {
             "type": "fn_type",
+            "named": true
+          },
+          {
+            "type": "implementation",
             "named": true
           },
           {
@@ -976,6 +1046,10 @@
             "named": true
           },
           {
+            "type": "implementation",
+            "named": true
+          },
+          {
             "type": "package",
             "named": true
           },
@@ -1026,6 +1100,10 @@
   },
   {
     "type": " to ",
+    "named": false
+  },
+  {
+    "type": " uses ",
     "named": false
   },
   {
@@ -1138,6 +1216,10 @@
   },
   {
     "type": "fn(",
+    "named": false
+  },
+  {
+    "type": "impl",
     "named": false
   },
   {

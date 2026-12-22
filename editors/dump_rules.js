@@ -6,7 +6,7 @@ const commas = (rule) => seq(rule, repeat(seq(", ", rule)));
 // The rules over `word`, a name, which each grammar spells its own way.
 module.exports = (word) => ({
   _type: ($) =>
-    choice($._named, alias("()", $.type), $.reference, $.pointer, $.slice, $.record, $.fn_type, $.dyn),
+    choice($._named, alias("()", $.type), $.reference, $.pointer, $.slice, $.record, $.fn_type, $.dyn, $.implementation),
 
   // `Player`, `Array[u8, 3]`, `S.Item`, an associated type of a parameter, `main.run.{closure#0}`,
   // a closure's own, and `{integer}`.
@@ -43,11 +43,20 @@ module.exports = (word) => ({
   // The bracket is of the word, as `()` is a type of its own.
   fn_type: ($) =>
     prec.right(
-      seq("fn(", optional(commas($._type)), ")", optional(seq(" -> ", field("result", $._type)))),
+      seq(
+        "fn(",
+        optional(commas($._type)),
+        ")",
+        optional(seq(" -> ", field("result", $._type))),
+        optional(seq(" uses ", commas(field("effect", $.dyn)))),
+      ),
     ),
 
   dyn: ($) =>
     prec.right(seq("dyn", " ", field("trait", alias(word($), $.type)), optional($.args))),
+
+  // `impl Clock`, the type of what a function is given for an effect.
+  implementation: ($) => seq("impl", " ", field("effect", alias(word($), $.type))),
 
   // A package that is a dependency by its folder, a module's names, then the definition's: a
   // function of a type has the type's before it, written as a module's is.
