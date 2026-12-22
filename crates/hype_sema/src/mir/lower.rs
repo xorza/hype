@@ -2033,11 +2033,75 @@ impl<'a> Lowerer<'a> {
             Projection::Range { start, end } => {
                 self.check(BinOp::Le, start, end, PanicKind::RangeOutOfBounds, node);
                 self.check(BinOp::Le, end, len.local, PanicKind::RangeOutOfBounds, node);
+                if self.is_text(of) {
+                    for position in [start, end] {
+                        self.check_edge(of, position, len.local, node);
+                    }
+                }
             }
             Projection::Field(_) | Projection::VariantField { .. } | Projection::Deref => {
                 unreachable!("only an index or a range is checked")
             }
         }
+    }
+
+    fn is_text(&self, place: Place) -> bool {
+        let projection = &self.projections[place.projection];
+        let ty = Projection::ty_of(self.program, self.locals[place.local].ty, projection);
+        self.program.types[ty] == TyKind::Str
+    }
+
+    /// Checks that `position` of the text `of`, at most its length `len`, is where a character
+    /// starts or the text ends.
+    fn check_edge(&mut self, of: Place, position: LocalId, len: LocalId, node: NodeId) {
+        let [bool, byte_ty] =
+            [TyKind::Bool, TyKind::Int(IntType::U8)].map(|kind| self.interned(kind));
+        let [position_place, len] = [position, len].map(|local| Operand::Copy(Place::whole(local)));
+        // Each starts before the paths part, as each ends where they are one again.
+        let [is_end, high, cond] = [bool, byte_ty, bool].map(|ty| self.temp(ty, node));
+        let value = Rvalue::Binary {
+            op: BinOp::Eq,
+            lhs: position_place,
+            rhs: len,
+        };
+        self.push(is_end, value, node);
+        let (inside, next) = (self.block(), self.block());
+        let cases = self.cases.intern(&[Case {
+            value: 1,
+            target: next,
+        }]);
+        let switch = Terminator::Switch {
+            value: Operand::Copy(is_end),
+            cases,
+            otherwise: inside,
+        };
+        self.end(switch, node);
+
+        // Each byte of a character but the first is `10xxxxxx`.
+        self.enter(inside);
+        let [mask, more] = [0xc0, 0x80].map(|bits| {
+            let ty = IntType::U8;
+            Operand::Const(self.program.values.intern(Value::Int { ty, bits }))
+        });
+        let value = Rvalue::Binary {
+            op: BinOp::BitAnd,
+            lhs: Operand::Copy(self.part(of, Projection::Index(position))),
+            rhs: mask,
+        };
+        self.push(high, value, node);
+        let value = Rvalue::Binary {
+            op: BinOp::Ne,
+            lhs: Operand::Copy(high),
+            rhs: more,
+        };
+        self.push(cond, value, node);
+        let assert = Terminator::Assert {
+            cond: Operand::Copy(cond),
+            kind: PanicKind::InsideCharacter,
+            next,
+        };
+        self.end(assert, node);
+        self.enter(next);
     }
 
     /// Checks each index and range of a slice in `place` again, written at `node`: where code
@@ -2050,7 +2114,7 @@ impl<'a> Lowerer<'a> {
             let step = self.projections[place.projection][nth];
             let of = ty;
             ty = Projection::ty_of(self.program, of, &[step]);
-            let is_of_slice = matches!(self.program.types[of], TyKind::Slice(_));
+            let is_of_slice = matches!(self.program.types[of], TyKind::Slice(_) | TyKind::Str);
             if !is_of_slice || !matches!(step, Projection::Index(_) | Projection::Range { .. }) {
                 continue;
             }

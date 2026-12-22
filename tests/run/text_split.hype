@@ -1,0 +1,80 @@
+//- package
+name = "corpus.text_split"
+unsafe = true
+dependencies = (std: (path: "../library/std"))
+//- main
+// The parts of a text: a line for each, in brackets.
+use std.iter.Iterator
+use std.out.Out
+use std.out.print
+use std.panic.assert
+use std.panic.assert_eq
+use std.pattern.Pattern
+
+fn parts[P: Pattern](text: &Str, separator: P) uses impl Out {
+    print("split")
+    for part in text.split(separator.move()) {
+        print("[${part}]")
+    }
+}
+
+fn lines(text: &Str) uses impl Out {
+    print("lines")
+    for line in text.lines() {
+        // A carriage return left in a line is shown as `r`.
+        match line.find('\r') {
+            Some(at) => print("[${&line[0..at]}r${&line[at + 1..line.len()]}]"),
+            None => print("[${line}]"),
+        }
+    }
+}
+
+fn words(text: &Str) uses impl Out {
+    print("words")
+    for word in text.split_whitespace() {
+        print("[${word}]")
+    }
+}
+
+fn main() uses impl Out {
+    parts("a,b,c", ',')
+    parts("", ',')
+    parts(",", ',')
+    parts(",é,,", ',')
+    parts("a::b:::c", "::")
+    parts("aaaa", "aa")
+    parts("x", "xy")
+    parts("1é2é3", 'é')
+
+    lines("one\ntwo")
+    lines("one\r\n\r\ntwo\r\n")
+    lines("\n")
+    lines("\n\n")
+    lines("")
+    lines("a\rb\r")
+    lines("a\r\r\n")
+
+    words("  one\ttwo\u{3000}три \n")
+    words(" \n ")
+    words("")
+    words("one")
+
+    let (before: key, after: value) = "port = 80 = 0".split_once('=') else { (before: "", after: "") }
+    assert_eq(key, "port ")
+    assert_eq(value, " 80 = 0")
+    assert("port".split_once("=").is_none())
+    let (before, after) = "=>".split_once("=>") else { (before: "x", after: "x") }
+    assert_eq(before, "")
+    assert_eq(after, "")
+
+    assert_eq(" \t é x\u{a0}\n".trim(), "é x")
+    assert_eq(" \t é x\u{a0}\n".trim_start(), "é x\u{a0}\n")
+    assert_eq(" \t é x\u{a0}\n".trim_end(), " \t é x")
+    assert_eq(" \t é x\u{a0}\n".trim_ascii(), "é x\u{a0}")
+    assert_eq("\u{2003} \u{2028}".trim(), "")
+    assert_eq("\u{2003} \u{2028}".trim_ascii(), "\u{2003} \u{2028}")
+    assert_eq("".trim(), "")
+    assert_eq("x".trim(), "x")
+    // No space at all, though it has no width, and none that breaks a line.
+    assert_eq("\u{200b}x\u{feff}".trim(), "\u{200b}x\u{feff}")
+}

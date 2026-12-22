@@ -171,12 +171,12 @@ pub enum Projection {
     VariantField { variant: u32, field: u32 },
     /// What a reference refers to.
     Deref,
-    /// The value of an array or a slice at the position the local holds, a `usize` below
+    /// The value of an array or a slice, or the byte of a `Str`, at the position the local holds, a `usize` below
     /// their number, as an `Assert` before it holds.
     Index(LocalId),
     /// The values of an array or a slice from the position `start` holds up to the one
-    /// `end` holds, as a slice, which a reference alone reaches. `start <= end <= len`, as
-    /// an `Assert` before it holds.
+    /// `end` holds, as a slice, or that part of a `Str`, which a reference alone reaches.
+    /// `start <= end <= len`, as an `Assert` before it holds.
     Range { start: LocalId, end: LocalId },
 }
 
@@ -191,13 +191,7 @@ impl Projection {
                 }
                 Self::Deref => program.pointee(ty),
                 Self::Index(_) => program.elem(ty),
-                Self::Range { .. } => {
-                    let slice = TyKind::Slice(program.elem(ty));
-                    program
-                        .types
-                        .get(&slice)
-                        .expect("a slice a place ranges over is interned as its body is checked")
-                }
+                Self::Range { .. } => program.range_ty(ty),
             };
         }
         ty

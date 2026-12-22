@@ -1,0 +1,96 @@
+//- package
+name = "corpus.text_characters"
+unsafe = true
+dependencies = (std: (path: "../library/std"))
+//- main
+// The characters of a text from both ends, and what each is.
+use std.character.encode
+use std.iter.Iterator
+use std.out.Out
+use std.out.print
+use std.panic.assert
+use std.panic.assert_eq
+
+fn main() uses impl Out {
+    // Of one byte, two, three and four, the first and the last of each length.
+    let text = "\u{0}\u{7f}\u{80}\u{7ff}\u{800}\u{d7ff}\u{e000}\u{ffff}\u{10000}\u{10ffff}"
+    let numbers = [0_u32, 0x7f, 0x80, 0x7ff, 0x800, 0xd7ff, 0xe000, 0xffff, 0x10000, 0x10ffff]
+    mut at = 0_usize
+    for c in text.chars() {
+        assert_eq(u32.from(c), numbers[at])
+        at += 1
+    }
+    assert_eq(at, 10)
+    mut back = text.chars()
+    loop {
+        let c = back.next_back() else { break }
+        at -= 1
+        assert_eq(u32.from(c), numbers[at])
+    }
+    assert_eq(at, 0)
+
+    // The two ends meet, and what is left stands between them.
+    mut chars = "aé€😀".chars()
+    assert_eq(chars.next(), Some('a'))
+    assert_eq(chars.next_back(), Some('😀'))
+    assert_eq(chars.as_str(), "é€")
+    assert_eq(chars.next_back(), Some('€'))
+    assert_eq(chars.next(), Some('é'))
+    assert_eq(chars.next(), None)
+    assert_eq(chars.next_back(), None)
+    assert_eq("".chars().next(), None)
+
+    mut room = [0_u8, 0, 0, 0]
+    for c in text.chars() {
+        let encoded = encode(c, &mut room)
+        assert_eq(encoded.chars().next(), Some(c))
+        assert_eq(encoded.chars().as_str().len(), encoded.len())
+    }
+    assert_eq(encode('€', &mut room), "€")
+
+    classes()
+}
+
+// How many of the characters up to U+3100 are each, and the ones beside each class.
+fn classes() uses impl Out {
+    mut digits = 0_u32
+    mut letters = 0_u32
+    mut ascii_spaces = 0_u32
+    mut spaces = 0_u32
+    for number in 0..0x3100_u32 {
+        let c = char.from(number)
+        if c.is_ascii_digit() { digits += 1 }
+        if c.is_ascii_letter() { letters += 1 }
+        if c.is_ascii_whitespace() { ascii_spaces += 1 }
+        if c.is_whitespace() {
+            spaces += 1
+            print(number)
+        }
+        // What ASCII calls so is so.
+        assert(!c.is_ascii_whitespace() || c.is_whitespace())
+    }
+    assert_eq(digits, 10)
+    assert_eq(letters, 52)
+    assert_eq(ascii_spaces, 5)
+    assert_eq(spaces, 25)
+    for c in "/:@[`{é".chars() {
+        assert(!c.is_ascii_digit())
+        assert(!c.is_ascii_letter())
+        assert_eq(c.digit(36), None)
+    }
+    // A line tabulation is Unicode's alone.
+    assert(!'\u{b}'.is_ascii_whitespace())
+
+    assert_eq('0'.digit(2), Some(0))
+    assert_eq('1'.digit(2), Some(1))
+    assert_eq('2'.digit(2), None)
+    assert_eq('9'.digit(10), Some(9))
+    assert_eq('a'.digit(10), None)
+    assert_eq('a'.digit(11), Some(10))
+    assert_eq('f'.digit(16), Some(15))
+    assert_eq('F'.digit(16), Some(15))
+    assert_eq('g'.digit(16), None)
+    assert_eq('z'.digit(36), Some(35))
+    assert_eq('Z'.digit(36), Some(35))
+    assert_eq('Z'.digit(35), None)
+}

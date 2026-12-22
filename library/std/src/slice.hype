@@ -1,5 +1,6 @@
 //! Values of one type, one after another: a slice, `[T]`, and an array, `Array[T, N]`.
 
+use cmp.Eq
 use iter.IntoIterator
 use iter.Iterator
 
@@ -10,6 +11,11 @@ impl[T] [T] {
     pub fn len(self: &Self) -> usize
 
     pub fn is_empty(self: &Self) -> bool { self.len() == 0 }
+
+    /// The value at `at`, or `None` past the last.
+    pub fn get(self: &Self, at: usize) -> Option[&T] {
+        if at < self.len() { Some(&self[at]) } else { None }
+    }
 
     /// Where its first value is, or would be.
     @intrinsic
@@ -22,6 +28,17 @@ impl[T] [T] {
     pub fn iter(self: &Self) -> Iter[T] { Iter(items: self, next: 0) }
 
     pub fn iter_mut(self: &mut Self) -> IterMut[T] { IterMut(items: self, next: 0) }
+}
+
+@lang
+impl[T: Eq] [T] {
+    pub fn starts_with(self: &Self, start: &[T]) -> bool {
+        self.len() >= start.len() && &self[0..start.len()] == start
+    }
+
+    pub fn ends_with(self: &Self, end: &[T]) -> bool {
+        self.len() >= end.len() && &self[self.len() - end.len()..self.len()] == end
+    }
 }
 
 @lang

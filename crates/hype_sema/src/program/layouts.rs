@@ -225,8 +225,11 @@ impl Program {
                     }
                     Projection::Index(_) => self.elem(ty),
                     Projection::Range { .. } => {
-                        let elem = self.elem(ty);
-                        self.types.intern(TyKind::Slice(elem))
+                        if self.types[ty] != TyKind::Str {
+                            let elem = self.elem(ty);
+                            self.types.intern(TyKind::Slice(elem));
+                        }
+                        self.range_ty(ty)
                     }
                 };
             }
@@ -255,8 +258,23 @@ impl Program {
     pub fn elem(&self, ty: TyId) -> TyId {
         match self.types[ty] {
             TyKind::Array { elem, .. } | TyKind::Slice(elem) => elem,
-            _ => unreachable!("only an array or a slice is indexed"),
+            // The body of a range of a text reads a byte of it.
+            TyKind::Str => {
+                let byte = self.types.get(&TyKind::Int(IntType::U8));
+                byte.expect("the check of a program interns it first")
+            }
+            _ => unreachable!("only an array, a slice or a `Str` is indexed"),
         }
+    }
+
+    /// The type of a range of an array, a slice or a `Str`, `ty`, once a place that ranges over
+    /// it is interned.
+    pub fn range_ty(&self, ty: TyId) -> TyId {
+        if self.types[ty] == TyKind::Str {
+            return ty;
+        }
+        let slice = self.types.get(&TyKind::Slice(self.elem(ty)));
+        slice.expect("a slice a place ranges over is interned")
     }
 
     /// Lays out a struct or an enum, `ty`, whose fields' types have layouts, or reports it

@@ -732,8 +732,7 @@ impl Machine {
                     let elem = program.elem(ty);
                     at.offset += start * program.stride(elem);
                     len = Some(end - start);
-                    let slice = program.types.get(&TyKind::Slice(elem));
-                    ty = slice.expect("a slice a place ranges over is interned");
+                    ty = program.range_ty(ty);
                 }
             }
         }

@@ -1,4 +1,15 @@
-//! A text, `Str`: UTF-8, which the language's string literals are.
+//! A text, `Str`: UTF-8, which the language's string literals are. A place in one is a number of
+//! bytes, and where a search takes a character or a text, it is a `Pattern`.
+
+use chars.Chars
+use iter.Iterator
+use panic.panic
+use pattern
+use pattern.Pattern
+use pattern.text_of
+use split.Lines
+use split.Split
+use split.Words
 
 @lang
 impl Str {
@@ -18,6 +29,125 @@ impl Str {
     /// The text of `bytes`, or `None` where they are not UTF-8.
     pub fn from_bytes(bytes: &[u8]) -> Option[&Str] {
         if is_utf8(bytes) { Some(unsafe { Str.from_bytes_unchecked(bytes) }) } else { None }
+    }
+
+    /// Its characters in turn, which are given from the end too.
+    pub fn chars(self: &Self) -> Chars { Chars.new(self) }
+
+    /// Where the first `wanted` starts. An empty text is at the start.
+    pub fn find[P: Pattern](self: &Self, wanted: P) -> Option[usize] {
+        mut room = [0_u8, 0, 0, 0]
+        pattern.find(self.as_bytes(), text_of(&wanted.wanted(), &mut room).as_bytes())
+    }
+
+    /// Where the last `wanted` starts. An empty text is at the end.
+    pub fn rfind[P: Pattern](self: &Self, wanted: P) -> Option[usize] {
+        mut room = [0_u8, 0, 0, 0]
+        pattern.rfind(self.as_bytes(), text_of(&wanted.wanted(), &mut room).as_bytes())
+    }
+
+    /// Where the first character starts that `holds` is true for.
+    pub fn find_where(self: &Self, holds: &fn(char) -> bool) -> Option[usize] {
+        mut chars = self.chars()
+        loop {
+            let at = self.len() - chars.as_str().len()
+            match chars.next() {
+                Some(c) => if holds(c) { return Some(at) },
+                None => return None,
+            }
+        }
+    }
+
+    pub fn contains[P: Pattern](self: &Self, wanted: P) -> bool { self.find(wanted.move()).is_some() }
+
+    pub fn starts_with[P: Pattern](self: &Self, start: P) -> bool {
+        self.strip_prefix(start.move()).is_some()
+    }
+
+    pub fn ends_with[P: Pattern](self: &Self, end: P) -> bool {
+        self.strip_suffix(end.move()).is_some()
+    }
+
+    /// What follows `start`, or `None` where the text does not start with it.
+    pub fn strip_prefix[P: Pattern](self: &Self, start: P) -> Option[&Str] {
+        mut room = [0_u8, 0, 0, 0]
+        self.after_start(text_of(&start.wanted(), &mut room))
+    }
+
+    fn after_start(self: &Self, start: &Str) -> Option[&Str] {
+        if !self.as_bytes().starts_with(start.as_bytes()) {
+            return None
+        }
+        Some(&self[start.len()..self.len()])
+    }
+
+    /// What stands before `end`, or `None` where the text does not end with it.
+    pub fn strip_suffix[P: Pattern](self: &Self, end: P) -> Option[&Str] {
+        mut room = [0_u8, 0, 0, 0]
+        self.before_end(text_of(&end.wanted(), &mut room))
+    }
+
+    fn before_end(self: &Self, end: &Str) -> Option[&Str] {
+        if !self.as_bytes().ends_with(end.as_bytes()) {
+            return None
+        }
+        Some(&self[0..self.len() - end.len()])
+    }
+
+    /// The parts `separator` parts it into, one more than there are of it: `""` has one. An empty
+    /// separator panics; `chars` gives the characters.
+    pub fn split[P: Pattern](self: &Self, separator: P) -> Split[P] {
+        mut room = [0_u8, 0, 0, 0]
+        if text_of(&separator.wanted(), &mut room).is_empty() { panic("a text is split by an empty one") }
+        Split.new(self, separator.move())
+    }
+
+    /// What stands before the first `separator` and what after it.
+    pub fn split_once[P: Pattern](self: &Self, separator: P) -> Option[(before: &Str, after: &Str)] {
+        mut room = [0_u8, 0, 0, 0]
+        self.around(text_of(&separator.wanted(), &mut room))
+    }
+
+    fn around(self: &Self, separator: &Str) -> Option[(before: &Str, after: &Str)] {
+        match pattern.find(self.as_bytes(), separator.as_bytes()) {
+            Some(at) => Some((before: &self[0..at], after: &self[at + separator.len()..self.len()])),
+            None => None,
+        }
+    }
+
+    /// Its parts between white space, as `trim` has it, none of them empty.
+    pub fn split_whitespace(self: &Self) -> Words { Words.new(self) }
+
+    /// Its lines, each without the `\n` or the `\r\n` that ends it. One at the end of the text
+    /// opens no line after it.
+    pub fn lines(self: &Self) -> Lines { Lines.new(self) }
+
+    /// It without the white space around it, Unicode's: `char.is_whitespace`.
+    pub fn trim(self: &Self) -> &Str { self.trim_start().trim_end() }
+
+    pub fn trim_start(self: &Self) -> &Str { self.trim_start_where(|c| c.is_whitespace()) }
+
+    pub fn trim_end(self: &Self) -> &Str { self.trim_end_where(|c| c.is_whitespace()) }
+
+    /// It without the white space of ASCII around it: `char.is_ascii_whitespace`.
+    pub fn trim_ascii(self: &Self) -> &Str {
+        self.trim_start_where(|c| c.is_ascii_whitespace()).trim_end_where(|c| c.is_ascii_whitespace())
+    }
+
+    fn trim_start_where(self: &Self, holds: &fn(char) -> bool) -> &Str {
+        let start = self.find_where(|c| !holds(c)) else self.len()
+        &self[start..self.len()]
+    }
+
+    fn trim_end_where(self: &Self, holds: &fn(char) -> bool) -> &Str {
+        mut chars = self.chars()
+        mut end = self.len()
+        loop {
+            let c = chars.next_back() else { break }
+            if !holds(c) { break }
+            end = chars.as_str().len()
+        }
+        &self[0..end]
     }
 }
 

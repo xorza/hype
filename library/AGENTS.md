@@ -34,6 +34,22 @@ it, as Rust and Zig keep theirs. It moves out when packages are fetched.
   place. Refused: a hidden parameter, as Rust's
   [`#[track_caller]`](https://rustc-dev-guide.rust-lang.org/backend/implicit-caller-location.html), a rule
   of the language for three functions.
+- **A search takes a character or a text, by one trait, `Pattern`**, and a condition has a name of its own,
+  `find_where(|c| c.is_ascii_digit())`. Refused: a closure under the same name, which the compiler does not
+  take where a trait is asked for; a text alone, where a `char` is made one first.
+- **A text is split into parts of itself, as they are asked for, with no memory.** `""` split by `,` is one
+  empty part: there is one more than there are commas. Splitting by an empty text is a panic, as Zig has it.
+  Refused: the characters, as Go; those and an empty text at each end, as Rust.
+- **A line ends at `\n` or `\r\n`, and one at the end of the text opens no line.**
+- **White space is Unicode's 25 characters for `trim` and `split_whitespace`**, as in Rust and Go, and
+  `trim_ascii` is for a format that names its own, source code among them. Cost: two, and who reads a format
+  has to choose. They are written out in the code: a table and its script are more than the list.
+- **The search for a text is Two-Way**, linear for any text and with no memory. Refused: comparing at each
+  place, quadratic for a text someone chose to be.
+- **A `char`'s method says `ascii` where Unicode has a wider answer**, which takes tables and waits for a user,
+  as upper and lower case do.
+- **`Option` has `Show`, as `@derive(Show)` would write it**, so `assert_eq` takes one. Cost: `None` printed
+  where an `else` was forgotten.
 - **`Writer.write` takes a `Fmt`, not a `T: Show`**: given a `T`, it could keep it, so the borrow check
   would hold every value to the writer.
 - **A float is written with whole numbers of any size, as

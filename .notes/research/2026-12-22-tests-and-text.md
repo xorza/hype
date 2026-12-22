@@ -1,6 +1,6 @@
 # Tests and text: what other languages do (2026-12-22)
 
-Facts the proposals for [`hype test`](../proposal-hype-test.md) and for
+Facts `hype test` and the proposal for
 [text and numbers](../proposal-text-and-numbers.md) rest on. Each names its source; nothing here is a
 decision.
 

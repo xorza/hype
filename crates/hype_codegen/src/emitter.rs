@@ -241,7 +241,7 @@ impl<M: MacroAssembler> Emitter<'_, M> {
                     mem = self.advance(mem, start, elem, scratch);
                     self.load_word(M::LEN, self.local_slot(end));
                     self.asm.sub(M::LEN, M::INDEX);
-                    ty = mir.place_ty(program, place);
+                    ty = program.range_ty(ty);
                 }
             }
         }

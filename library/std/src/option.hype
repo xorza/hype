@@ -1,6 +1,7 @@
 //! A value that may be absent.
 
 use cmp.Eq
+use fmt.Show
 use marker.Copy
 
 /// `Some(x)` or `None`, which a file names with no `use`. It holds a must-close value too, and
@@ -14,6 +15,9 @@ impl[T: Copy] Copy for Option[T] { }
 
 /// `Some(a)` is equal to `Some(b)` where `a` is to `b`, and `None` to `None`.
 impl[T: Eq] Eq for Option[T] { }
+
+/// `Some(value: 3)` or `None`, as `@derive(Show)` writes an enum.
+impl[T: Show] Show for Option[T] { }
 
 impl[@must_close T] Option[T] {
     pub fn is_some(self: &Self) -> bool {

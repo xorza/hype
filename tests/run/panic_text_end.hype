@@ -1,0 +1,16 @@
+//- package
+name = "corpus.panic_text_end"
+unsafe = true
+dependencies = (std: (path: "../library/std"))
+//- main
+// A part that ends inside a character.
+use std.out.Out
+use std.out.print
+
+fn part(text: &Str, start: usize, end: usize) -> &Str { &text[start..end] }
+
+fn main() uses impl Out {
+    let text = "aé"
+    print(part(text, 1, 3))
+    print(part(text, 0, 2))
+}
