@@ -10,10 +10,9 @@ into it: it is fetched like any other package.
 ## Layout
 
 - **`compiler/rust/`** — the compiler in Rust, which builds the one in Hype and is the reference it is
-  held to. It is `hype` until the other has every command. A cargo workspace, with an
-  [`AGENTS.md`](compiler/rust/AGENTS.md).
-- **`compiler/hype/`** — the compiler in Hype, the one a user is to run: ten packages that check, build
-  and format packages, with an [`AGENTS.md`](compiler/hype/AGENTS.md).
+  held to: `bootstrap`. A cargo workspace, with an [`AGENTS.md`](compiler/rust/AGENTS.md).
+- **`compiler/hype/`** — the compiler in Hype, `hype`, the one a user runs: ten packages that check, build,
+  run, test and format packages, with an [`AGENTS.md`](compiler/hype/AGENTS.md).
 - **`library/`** — the standard library, `std`, an ordinary package a program names among its
   dependencies, with an [`AGENTS.md`](library/AGENTS.md).
 - **`tests/`** — the cases every compiler of the language is held to, with an

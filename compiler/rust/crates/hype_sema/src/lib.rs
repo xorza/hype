@@ -32,7 +32,6 @@ pub use crate::mir::{
 pub use crate::program::Program;
 pub use crate::program::comptime::{Global, GlobalId};
 pub use crate::program::def::{Def, DefId};
-pub use crate::program::entry::Tests;
 pub use crate::program::instance::{Instance, InstanceId};
 pub use crate::program::intrinsic::Intrinsic;
 pub use crate::program::module::{Module, ModuleId};

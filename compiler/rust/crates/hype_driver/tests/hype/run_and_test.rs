@@ -1,22 +1,14 @@
-//! `run` and `test`, asked of both compilers, which do the same.
+//! `run` and `test`, which the compiler in Hype alone has.
 
 use std::env::consts::{ARCH, OS};
 use std::fs;
-use std::path::{Path, PathBuf};
+use std::path::PathBuf;
 use std::process::Command;
 
-use crate::self_hosted::{COMPILER, port};
+use crate::self_hosted::{COMPILER, hype};
 use crate::{
-    Run, SCRATCH, ended, executable_name, fed, gave, hype, library_beside, package, printed,
-    workspace,
+    Run, SCRATCH, ended, executable_name, fed, gave, library_beside, package, printed, workspace,
 };
-
-/// What both compilers give for `args`, run from `folder` one after the other.
-fn both(folder: &Path, args: &[&str]) -> Run {
-    let given = port(folder, args);
-    assert_eq!(given, hype(folder, args), "{args:?}");
-    given
-}
 
 /// Tests that end in each way there is, the first of them the slowest.
 const TESTED: &str = r#"//- package
@@ -118,8 +110,8 @@ test world.map.prints_and_fails ... failed
     };
     // From above the package: a test runs in the package's folder all the same.
     let above = folder.parent().unwrap();
-    assert_eq!(both(above, &["test", "tested"]), failed(expected));
-    assert_eq!(both(&folder, &["test", "--jobs", "1"]), failed(expected));
+    assert_eq!(hype(above, &["test", "tested"]), failed(expected));
+    assert_eq!(hype(&folder, &["test", "--jobs", "1"]), failed(expected));
 
     let program = format!(
         "build/{ARCH}-{OS}/tested.test{}",
@@ -163,7 +155,7 @@ fn the_tests_whose_name_holds_a_text_are_run() {
         stderr: String::from(stderr),
     };
     assert_eq!(
-        both(&folder, &["test", "--only", "map.prints"]),
+        hype(&folder, &["test", "--only", "map.prints"]),
         run(
             1,
             "test world.map.prints ... ok\ntest world.map.prints_and_fails ... failed\n    \
@@ -172,7 +164,7 @@ fn the_tests_whose_name_holds_a_text_are_run() {
         )
     );
     assert_eq!(
-        both(&folder, &["test", "--only", "counts"]),
+        hype(&folder, &["test", "--only", "counts"]),
         run(
             0,
             "test main.counts ... ok\n\n1 test passed, 6 not run\n",
@@ -181,7 +173,7 @@ fn the_tests_whose_name_holds_a_text_are_run() {
     );
     // A dependency's is none of them.
     assert_eq!(
-        both(&folder, &["test", "--only", "is_not_run"]),
+        hype(&folder, &["test", "--only", "is_not_run"]),
         run(1, "", "error: no test's name holds `is_not_run`\n")
     );
 }
@@ -202,7 +194,7 @@ fn a_package_with_no_tests_passes() {
             ("src/lib.hype", b"pub fn one() -> i32 { 1 }\n"),
         ],
     );
-    assert_eq!(both(&folder, &["test"]), passed);
+    assert_eq!(hype(&folder, &["test"]), passed);
     assert!(!folder.join("build").exists());
 }
 
@@ -212,33 +204,33 @@ fn a_workspace_runs_its_program_and_the_tests_of_its_members() {
     let root = workspace("run/members");
     // The tests of one package are named as they are alone; of several, by its name too.
     assert_eq!(
-        both(&root, &["test", "app"]),
+        hype(&root, &["test", "app"]),
         printed("test main.runs ... ok\n\n1 test passed\n")
     );
     assert_eq!(
-        both(&root, &["test"]),
+        hype(&root, &["test"]),
         printed(
             "test mona.app/main.runs ... ok\ntest mona.lib/number.counts ... ok\n\n\
              2 tests passed\n"
         )
     );
     assert_eq!(
-        both(&root, &["test", "--only", "mona.lib/"]),
+        hype(&root, &["test", "--only", "mona.lib/"]),
         printed("test mona.lib/number.counts ... ok\n\n1 test passed, 1 not run\n")
     );
 
     // Two programs: `run` is told which.
     let several = "workspace.hype: error: several members have a program: `app`, `tool`: the \
                    command takes the folder of one\n";
-    assert_eq!(both(&root, &["run"]), gave(1, "", several));
-    assert_eq!(both(&root, &["run", "tool"]), gave(2, "", ""));
+    assert_eq!(hype(&root, &["run"]), gave(1, "", several));
+    assert_eq!(hype(&root, &["run", "tool"]), gave(2, "", ""));
     fs::write(
         root.join("workspace.hype"),
         "members = [\"libs/lib\"]\ndependencies = (std: (path: \"../library/std\"))\n",
     )
     .unwrap();
     let none = "workspace.hype: error: no member has a `src/main.hype`\n";
-    assert_eq!(both(&root, &["run"]), gave(1, "", none));
+    assert_eq!(hype(&root, &["run"]), gave(1, "", none));
 }
 
 /// It has this program's three streams, what follows `--`, and its status is the command's.
@@ -278,13 +270,8 @@ fn passes() { }
     library_beside("run/program");
     let build = above.join(&name).join("build");
     let run = |args: &[&str]| {
-        let [given, expected] =
-            [&*COMPILER, Path::new(env!("CARGO_BIN_EXE_hype"))].map(|compiler| {
-                let _none = fs::remove_dir_all(&build);
-                fed(Command::new(compiler).args(args), &above, b"some\ntext")
-            });
-        assert_eq!(given, expected, "{args:?}");
-        given
+        let _none = fs::remove_dir_all(&build);
+        fed(Command::new(&*COMPILER).args(args), &above, b"some\ntext")
     };
     let stderr = "some\ntext";
     assert_eq!(run(&["run", &name]), gave(3, "", stderr));
@@ -293,7 +280,7 @@ fn passes() { }
         gave(3, "[a b]\n[]\n[--]\n[\"é\\]\n", stderr)
     );
     // The one of the tests is named after the package.
-    assert_eq!(both(&above, &["test", &name]).status, Some(0));
+    assert_eq!(hype(&above, &["test", &name]).status, Some(0));
     let target = format!("{ARCH}-{OS}");
     let mut built: Vec<String> = fs::read_dir(build.join(&target))
         .unwrap()
@@ -307,7 +294,7 @@ fn passes() { }
 
     #[cfg(unix)]
     assert_eq!(
-        port(&above, &["run", &name, "--", "crash"]),
+        hype(&above, &["run", &name, "--", "crash"]),
         gave(1, "", "error: the program was ended: signal 11\n")
     );
 }

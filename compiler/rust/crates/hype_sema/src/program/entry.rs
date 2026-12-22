@@ -41,15 +41,6 @@ impl fmt::Display for Entry {
     }
 }
 
-/// The tests of a package.
-#[derive(Debug, Clone)]
-pub struct Tests {
-    /// The functions, in the order they are declared.
-    pub defs: Vec<DefId>,
-    /// What an executable of them starts at: it runs the one named by its argument.
-    pub entry: InstanceId,
-}
-
 /// What a `main` or a test returns.
 #[derive(Debug, Clone, Copy)]
 enum EntryResult {
@@ -127,7 +118,7 @@ impl Program {
             let runs = runs.iter().filter(|&&(of, _)| of == package);
             let runs: Vec<TestRun> = runs.map(|&(_, run)| run).collect();
             if !runs.is_empty() {
-                self.packages[package].tests = self.start_tests(&runs);
+                self.start_tests(&runs);
             }
         }
     }
@@ -286,15 +277,15 @@ impl Program {
         self.push_start(name, at, mir)
     }
 
-    /// The tests `runs` of a package, with what an executable of them starts at: `None` where
-    /// the library has nothing that says which to run, which is reported.
-    fn start_tests(&mut self, runs: &[TestRun]) -> Option<Tests> {
+    /// Makes what an executable of the tests `runs` of a package starts at, which the compiler in Hype
+    /// builds and this one prints alone. A library with nothing that says which to run is reported.
+    fn start_tests(&mut self, runs: &[TestRun]) {
         let at = runs[0].def;
         for item in [LangItem::IsTest, LangItem::NoTest] {
             if self.lang.get(item).is_none() {
                 let (by, at) = (LangUse::Test, self.def_location(at));
                 self.errors.push(SemaError::LangMissing { item, by, at });
-                return None;
+                return;
             }
         }
         let tests: Vec<_> = runs
@@ -307,9 +298,7 @@ impl Program {
             .collect();
         let mir = Mir::of_tests(self, &tests, self.defs[at].node);
         let name = self.symbols.intern("tests.start");
-        let entry = self.push_start(name, at, mir);
-        let defs = runs.iter().map(|run| run.def).collect();
-        Some(Tests { defs, entry })
+        self.push_start(name, at, mir);
     }
 
     /// Declares the function `name` of the compiler's own, written where `at` is, that takes

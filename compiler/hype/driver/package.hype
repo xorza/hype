@@ -1,5 +1,6 @@
-// The compiler, written in Hype. It checks, builds and formats packages.
+// The compiler, written in Hype. It checks, builds, runs, tests and formats packages.
 name = "hype.compiler"
+executable = "hype"
 dependencies = (
     std: workspace,
     collections: workspace,

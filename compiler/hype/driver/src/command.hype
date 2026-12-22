@@ -108,7 +108,7 @@ impl Show for UsageError {
 
 /// What a command line that is none is answered with.
 pub comptime USAGE: &Str = """
-    Usage: compiler <command> [package] [options] [-- arguments]
+    Usage: hype <command> [package] [options] [-- arguments]
 
     Commands:
       check        Report every error in a package

@@ -9,12 +9,15 @@ state and comptime metaprogramming. Its compiler, `hype`, is one executable with
 
 ## Build
 
+The compiler is written in Hype. The one in Rust, `bootstrap`, builds it:
+
 ```
 cd compiler/rust
-cargo build --bin hype
+cargo run --bin bootstrap -- build ../hype/driver
 ```
 
-`rust-toolchain.toml` there pins the Rust compiler; rustup installs it on first use.
+writes `hype` to `compiler/hype/driver/build/<arch>-<os>/`. `rust-toolchain.toml` pins the Rust
+compiler; rustup installs it on first use.
 
 ## Use
 
@@ -26,24 +29,18 @@ reports every error in a package: a folder with a `package.hype` and a `src`, th
 where none is named. A part of the language it does not check yet is reported as that.
 
 ```
-hype interpret [package]
-```
-
-checks a package and runs its program in the compiler, from the `fn main` of `src/main.hype`. A
-panic prints where it happened and ends the run with status 101.
-
-```
 hype build [package] [--target <arch>-<os>] [--output <path>]
 ```
 
-checks a package and writes its program as an executable, to `build/<target>/<package>` in the
-package's folder unless `--output` names a path: `game` for a manifest's `name = "mona.game"`.
-The targets so far are `aarch64-linux` and `x86_64-linux`, a static executable that links
-nothing; `aarch64-macos`, signed as a linker signs and ready to run on Apple silicon; and
-`x86_64-windows`, whose executable ends in `.exe`. `--target` is needed on any other machine.
+checks a package and writes its program as an executable, to `build/<target>/<name>` in the
+package's folder unless `--output` names a path. The name is the manifest's `executable`, or `game`
+for `name = "mona.game"`. The targets so far are `aarch64-linux` and `x86_64-linux`, a static
+executable that links nothing; `aarch64-macos`, signed as a linker signs and ready to run on Apple
+silicon; and `x86_64-windows`, whose executable ends in `.exe`. `--target` is needed on any other
+machine.
 
 ```
-hype run [package]
+hype run [package] [-- <arguments>]
 ```
 
 builds the program for the machine it runs on, runs it, and ends with its status.
@@ -54,6 +51,13 @@ hype test [package] [--only <text>] [--jobs <count>]
 
 runs each function marked `@test` of the package, for the machine it runs on, and ends with status
 1 where one fails. `--only` runs those whose name holds the text.
+
+```
+hype fmt [package] [--check]
+```
+
+writes a package's files in the one style. `hype fmt --stdin` formats a text from the standard input
+to the standard output, for an editor.
 
 [`examples/tour`](examples/tour) is a package to try them on: a manifest, a `main`, a module,
 and a comment for each thing it shows.

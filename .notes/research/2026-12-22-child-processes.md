@@ -66,3 +66,9 @@ A trial in a copy of the library, about 300 lines, on a high-end x86-64 laptop. 
 
 The same machine, one run each: the 156 tests of the workspace take the compiler in Rust 3.0 s, its check 2.3 s. The check
 takes the compiler in Hype 10.1 s, and building itself 10.4 s, so the tests should take it 11 to 13 s. An estimate.
+
+## The repository's tests by the compiler in Hype
+
+Built, on the same machine. The 167 tests take it 11.6 s as one workspace, and 11.3 s a member at a time side by side: the
+driver 11.3 s, `codegen` 10.8 s, `sema` 10.2 s, each other 2.6 s or less. With every processor busy the same run takes 49 s,
+its own processor time 52 s for 14. `cargo gate-self` takes 33 s without this test and 40 s with it.

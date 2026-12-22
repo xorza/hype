@@ -8,7 +8,7 @@ use std::fs;
 use std::path::Path;
 use std::process::Command;
 
-use crate::self_hosted::port;
+use crate::self_hosted::hype;
 use crate::{SCRATCH, printed};
 
 const MAIN: &str = "\
@@ -116,7 +116,7 @@ fn a_debugger_steps_by_line() {
         ],
     );
     let args = ["build", "--output", "pong.exe"];
-    assert_eq!(port(&package, &args), printed(""));
+    assert_eq!(hype(&package, &args), printed(""));
 
     // The one place these ask what machine they are on: each system has a debugger of its own.
     let (program, script, args): (_, _, &[&str]) = match OS {

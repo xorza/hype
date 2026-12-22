@@ -7,7 +7,7 @@ use std::path::Path;
 
 use hype_corpus::{DebugInfo, Executable, Pdb, side_by_side};
 
-use crate::self_hosted::{COMPILER, PACKAGE, port};
+use crate::self_hosted::{COMPILER, PACKAGE, hype};
 use crate::{SCRATCH, TARGETS, WINDOWS, executable, printed};
 
 /// The line a PDB has for code that no source line wrote.
@@ -161,7 +161,7 @@ fn a_step_of_a_body_begins_a_row() {
     );
     for (target, mark) in TARGETS {
         let args = ["build", "--target", target, "--output", "a.exe", "steps"];
-        assert_eq!(port(&above, &args), printed(""));
+        assert_eq!(hype(&above, &args), printed(""));
         let file = executable(&above.join("a.exe"), mark);
         check_debug_info(&file, &package, &above, target);
         let info = DebugInfo::read(&Executable::read(&file)).unwrap();
@@ -219,7 +219,7 @@ fn a_program_has_the_debug_info_of_its_whole_code() {
         let path = folder.join("program.exe");
         let output = path.to_str().unwrap();
         let args = ["build", "--target", target, "--output", output, package];
-        assert_eq!(port(root, &args), printed(""));
+        assert_eq!(hype(root, &args), printed(""));
         let file = executable(&path, mark);
         check_debug_info(&file, &root.join(package), root, target);
 
@@ -281,7 +281,7 @@ fn main() {
         ],
     );
     let args = ["build", "--target", WINDOWS, "--output", "a.exe", "app"];
-    assert_eq!(port(&above, &args), printed(""));
+    assert_eq!(hype(&above, &args), printed(""));
     let file = fs::read(above.join("a.exe")).unwrap();
     let info = DebugInfo::read(&Executable::read(&file)).unwrap();
     let functions: Vec<(&str, &str)> = info
@@ -319,7 +319,7 @@ fn a_program_stripped_of_its_debug_info_runs_the_same_code() {
         let build = |name: &str, options: &[&str]| {
             let output = format!("out/{name}.exe");
             let args = ["build", "pong", "--target", target, "--output", &output];
-            assert_eq!(port(&above, &[&args[..], options].concat()), printed(""));
+            assert_eq!(hype(&above, &[&args[..], options].concat()), printed(""));
             let path = above.join(output);
             let file = executable(&path, mark);
             fs::remove_file(&path).unwrap();

@@ -2,7 +2,6 @@ use hype_collections::{Id, IndexMap};
 use hype_manifest::Manifest;
 use hype_source::FileId;
 
-use crate::program::entry::Tests;
 use crate::program::instance::InstanceId;
 use crate::program::module::ModuleId;
 use crate::program::reported::Reported;
@@ -26,8 +25,6 @@ pub struct Package {
     /// The `fn main` of its module `main`, with the default implementation of each effect it
     /// uses, found by the check.
     pub(crate) entry: Option<InstanceId>,
-    /// Its tests, where it is being built and has one, found by the check.
-    pub(crate) tests: Option<Tests>,
 }
 
 /// What lists a package, and why it is in the program: what its files do not say.

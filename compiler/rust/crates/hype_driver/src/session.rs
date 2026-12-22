@@ -7,7 +7,7 @@ use std::process::ExitCode;
 
 use hype_codegen::CodegenError;
 use hype_manifest::Manifest;
-use hype_sema::{ExternCall, InstanceId, Machine, Outcome, PackageId, Program, Tests};
+use hype_sema::{ExternCall, InstanceId, Machine, Outcome, PackageId, Program};
 use hype_source::Severity;
 use hype_target::{Os, Target};
 
@@ -16,7 +16,7 @@ use crate::package_loader::PackageLoader;
 use crate::system::System;
 use crate::system::windows::Windows;
 
-/// One run of `hype` over a program.
+/// One run of `bootstrap` over a program.
 #[derive(Debug)]
 pub(crate) struct Session {
     program: Program,
@@ -68,13 +68,7 @@ impl Session {
         errors.count()
     }
 
-    /// The package's part of the name a package's manifest declares. For a program that is
-    /// checked and has no error, as the next.
-    pub(crate) fn package_name(&self, package: PackageId) -> &str {
-        self.manifest(package).name().package()
-    }
-
-    /// The name of a package's executable.
+    /// The name of a package's executable. For a program that is checked and has no error.
     pub(crate) fn executable_name(&self, package: PackageId) -> &str {
         self.manifest(package).executable_name()
     }
@@ -90,17 +84,9 @@ impl Session {
         self.program.entry(package)
     }
 
-    /// The tests of a package, where it has one: their names, in the order they are declared,
-    /// and what an executable of them starts at. For a program that is checked.
-    pub(crate) fn tests(&self, package: PackageId) -> Option<(Vec<String>, InstanceId)> {
-        let Tests { defs, entry } = self.program.tests(package)?;
-        let names = defs.iter().map(|&def| self.program.def_path(def));
-        Some((names.map(|name| name.to_string()).collect(), *entry))
-    }
-
-    /// Runs the program from `entry` in the interpreter, with `args`, its name the first. What it prints goes to `out` as it
-    /// prints, and how it ended short of its end is appended to `report`. The status is the
-    /// program's. For a program that is checked, has no error and runs.
+    /// Runs the program from `entry` in the interpreter, with `args`, its name the first. What it
+    /// prints goes to `out` as it prints, and how it ended short of its end is appended to `report`.
+    /// The status is the program's. For a program that is checked, has no error and runs.
     pub(crate) fn interpret(
         &self,
         entry: InstanceId,

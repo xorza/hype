@@ -1,8 +1,7 @@
 # The compiler in Rust
 
-The compiler that builds the one in Hype, and the reference that one is held to. It is `hype` until the
-other has every command, `test` and `run` with it, which then leave this one
-([what goes](../../.notes/unbuilt.md#the-compiler-in-rust-cut-down)), so no tool is added here. The
+The compiler that builds the one in Hype, and the reference that one is held to: `bootstrap`, which checks, builds and
+interprets a package. No tool is added here ([why](../../.notes/unbuilt.md#the-compiler-in-rust-cut-down)). The
 language is [`DESIGN.md`](../../DESIGN.md)'s. [`ARCHITECTURE.md`](ARCHITECTURE.md) is this compiler:
 the forms a program goes through, who owns what, the order the work flows in, and the decisions
 behind that shape. Every `cargo` command runs from this folder.
@@ -25,7 +24,7 @@ one direction, each after the crates it uses:
 - **`hype_codegen`** — a checked program's blocks to machine code for the linker, and the
   few functions no source file holds: where a program starts, what a panic runs. One folder an
   architecture, and in it one file a system for what those functions ask of it.
-- **`hype_driver`** — the `hype` binary: the command line, every file read and written, the
+- **`hype_driver`** — the `bootstrap` binary: the command line, every file read and written, the
   order the stages run in, and the one module that asks what machine it is on.
 - **`hype_corpus`** — test support, a dev-dependency: the suites of `tests/`, a folder of cases
   with the expected output beside each, a case split into packages, the mutations of a case
@@ -38,7 +37,7 @@ Decisions:
   lays them out and rust-analyzer and ruff do. Refused: a tree of folders, whose grouping drifts
   from the dependency graph it cannot state.
 - **Every crate is `hype_<stage>`**, as ruff, oxc and rustc prefix theirs, so no name meets a
-  crates.io crate's. The binary alone is named `hype`, through its `[[bin]]` target.
+  crates.io crate's. The binary is named `bootstrap`, through its `[[bin]]` target, so no two programs are called `hype`.
 - **A stage gets its crate with its first code.** Refused: a crate for each planned stage up front,
   empty code the gate cannot hold to anything.
 - **Crates take each other by path through `[workspace.dependencies]`**, and every crate inherits
@@ -57,10 +56,10 @@ Decisions:
 - **What reads the two manifests is a crate below the check**, as the driver finds the packages of a
   workspace by one and checks nothing, and so does what fetches packages in the compiler in Hype.
   Refused: `hype_sema`, whose program each would take.
-- **It has no formatter and writes no debug info**: the compiler in Hype has both, and is built without
-  either. Cost: a program this one builds, the compiler in Hype among them, is debugged by its functions'
+- **It has no `run`, no `test` and no formatter, and writes no debug info**: the compiler in Hype has them, and is
+  built without. Cost: a program this one builds, the compiler in Hype among them, is debugged by its functions'
   names alone.
-- **`hype build` over a workspace checks each program apart**, so an executable's bytes do not depend on the packages
+- **`build` over a workspace checks each program apart**, so an executable's bytes do not depend on the packages
   beside it. Refused: one program for all, where a type's number does. Cost: a package they share is checked once for
   each.
 - **A stage does no I/O: every crate but `hype_driver` and the tests' `hype_corpus` is
@@ -102,7 +101,7 @@ cargo fmt --all && cargo gate-lint && cargo gate-ship && cargo gate-doc && cargo
 
 Each reports every error it finds, through `--keep-going` and `--no-fail-fast`. A filtered
 `cargo gate-test <name>` sees one edit work and builds the gate's own test shape, so the gate finds
-that build fresh. `cargo run --bin hype -- <args>` runs the compiler; `--profile release-dev` runs
+that build fresh. `cargo run --bin bootstrap -- <args>` runs the compiler; `--profile release-dev` runs
 it fast.
 
 - **A corpus test compares each case of a folder with the file beside it** and lists every one
@@ -110,7 +109,7 @@ it fast.
   diff, as rustc's UI tests are blessed. The folders are the suites of [`tests/`](../../tests), whose
   [`AGENTS.md`](../../tests/AGENTS.md) says what each holds; `hype_corpus`'s `Suite` names them.
 - **A `tests/run/` case runs twice, and the two must agree**: in the interpreter, and as the
-  executable `hype build` writes. Every machine builds each case for every target,
+  executable `build` writes, started by the test itself. Every machine builds each case for every target,
   `aarch64-linux`, `aarch64-macos`, `x86_64-linux` and `x86_64-windows`, and holds each file to
   start as its format does; only a machine that is one of them runs it, and in CI every lane is.
   So a change to one system's code is green on a machine of the other before that code has run
@@ -127,6 +126,9 @@ it fast.
   read of the compiler itself and of the tour, not of each case; and a case's executable is compared for one target of each
   architecture in turn, the compiler's own for all. Refused: every case for every target, which takes the suite past
   the 30 seconds one may take. Cost: a difference that one case shows for one system alone may go unseen.
+- **The tests of the repository's packages run by the compiler in Hype, as one workspace.** Refused: a member at a time,
+  side by side, which takes as long, 11 s, as three of the members each check most of the compiler
+  ([measured](../../.notes/research/2026-12-22-child-processes.md#the-repositorys-tests-by-the-compiler-in-hype)).
 - **`cargo gate-debug` runs the system's own debugger**, on Windows `dbghelp.dll`, over an executable the compiler
   in Hype writes, and CI alone runs it: a machine needs none to build the compiler.
 

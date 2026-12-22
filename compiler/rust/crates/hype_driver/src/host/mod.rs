@@ -1,4 +1,4 @@
-//! The machine `hype` runs on: the one place that asks what it is, and that does what
+//! The machine `bootstrap` runs on: the one place that asks what it is, and that does what
 //! systems do apart. A system's own way is a file here, with the same functions.
 
 use std::env::consts::{ARCH, OS};

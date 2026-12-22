@@ -1,4 +1,4 @@
-//! The checker's tests, through what `hype check` sees of it: the errors as they print, each
+//! The checker's tests, through what `check` sees of it: the errors as they print, each
 //! body with its types, and the blocks it is lowered to.
 
 use std::path::Path;

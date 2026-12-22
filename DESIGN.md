@@ -18,18 +18,18 @@ File extension: `.hype`. Library type and function names in the examples are pla
 ## Implementation
 
 - Its own compiler and backend in a single executable, `hype`, without LLVM.
-- Two compilers: the one in Hype is what a user runs, and the one in Rust builds it. Every tool is the first one's. The second is kept as small as that task allows: it checks and builds packages that lie in folders, interprets a program to test a backend, and has no formatter, test runner, fetching or language server, and no `async`. Refused: each tool in both, written twice; a built compiler kept in the repository to build the next, as [Zig](https://ziglang.org/news/goodbye-cpp/) does, which nobody can read. Cost: a tool waits until the compiler in Hype can have it.
+- Two compilers: the one in Hype, `hype`, is what a user runs, and the one in Rust, `bootstrap`, builds it. Every tool is the first one's. The second is kept as small as that task allows: it checks and builds packages that lie in folders, interprets a program to test a backend, and runs no executable, and has no formatter, test runner, fetching or language server, and no `async`. Refused: each tool in both, written twice; a built compiler kept in the repository to build the next, as [Zig](https://ziglang.org/news/goodbye-cpp/) does, which nobody can read. Cost: a tool waits until the compiler in Hype can have it.
 - The compiler in Hype uses only what the one in Rust knows, as Go's is held to [an older Go](https://go.googlesource.com/proposal/+/master/design/go15bootstrap.md). A new feature of the language is written in the compiler in Hype alone, and in the one in Rust only where the compiler itself is to use it.
 - The compiler in Rust is the reference until the one in Hype optimizes and is proven: what it does with a program is what the one in Hype is held to, its errors and its borrow check among them. From then on the cases of `tests/` hold the one in Hype alone. Refused: a compiler in Rust that takes every program for right, as [mrustc](https://github.com/thepowersgang/mrustc) does, while the two are compared, as that is what finds a mistake in the port.
 - The code the compiler in Rust writes is not optimized. The compiler in Hype is the one that is optimized, both in how fast it compiles and in how fast the programs it builds run, itself among them. Refused: an optimizing backend in both, written twice, where a wrong result has no simple compiler to be compared with. Cost: programs run slowly until the compiler in Hype builds them.
 - No compatibility with Rust libraries.
 - The standard library is not built into the compiler. It is fetched from a repository like any other package.
-- Each command takes the folder of a package or of a [workspace](#workspaces), the current one by default: `hype check` reports errors, `hype interpret` runs the program in the compiler's interpreter, `hype build` writes an executable, `hype run` builds and runs it, `hype test` runs a package's tests, `hype fmt` writes its files in the [one style](#formatting). To come: `hype add` and `hype update` change its dependencies; and `hype lsp` is the language server an editor runs.
+- Each command takes the folder of a package or of a [workspace](#workspaces), the current one by default: `hype check` reports errors, `hype build` writes an executable, `hype run` builds and runs it, `hype test` runs a package's tests, `hype fmt` writes its files in the [one style](#formatting), or with `--stdin` a text to the standard output, for an editor. To come: `hype add` and `hype update` change its dependencies; and `hype lsp` is the language server an editor runs.
 - The native targets are Linux on aarch64 and on x86-64, as a static executable that links nothing and aarch64 macOS and x86-64 Windows, as an executable that loads the system's library: neither keeps a system call the same from one version to the next. Every target is 64-bit and little-endian.
 - The target to come is Windows on aarch64.
 - An executable names its functions in its symbol table, and every function keeps a frame record, so a debugger names the functions on the stack. It holds the line table a debugger steps by source line with too, unless `hype build --strip` leaves it out, and for Windows a PDB is written beside it, as Visual Studio reads no other form: always there, so it is not missing on the day of the crash. To come: parameters, locals and their types, in plain DWARF, which a debugger prints with no script of its own.
 - An executable names a source file as a panic does, `src/main.hype` and `hype.std/src/vec.hype`, so two machines build the same bytes and none names its folders. Refused: absolute paths. Cost: a debugger starts in the package's folder, and is told where a dependency lies.
-- `hype build` builds for the machine it runs on, or for the one `--target <arch>-<os>` names, as `aarch64-linux`; `hype check` and `hype interpret` take the same option. The executable goes to `build/<target>/<package>` in the package's folder, with `.exe` after it for Windows, which runs no file without, or to the path `--output` names, as it is written. `hype run` builds for the machine it runs on and ends with the program's status.
+- `hype build` builds for the machine it runs on, or for the one `--target <arch>-<os>` names, as `aarch64-linux`; `hype check` takes the same option. The executable goes to `build/<target>/<name>` in the package's folder, with `.exe` after it for Windows, which runs no file without, or to the path `--output` names, as it is written. `hype run` builds for the machine it runs on, waits for the program and ends with its status. Refused: becoming the program, as Cargo does on Linux and macOS, which Windows has nothing for.
 - An error prints as `path:line:col: error: message`, then the source line with carets under the place. A related place follows as `path:line:col: note: message`. Lines and columns count from 1.
 
 ## Effects and resources
@@ -85,12 +85,12 @@ with Fs = mem_fs(files) {
 An effect is declared with `effect`, in the shape of a trait, and implemented like one. An operation takes `self` by reference and names `Self` nowhere else, and has no body, no generic parameters and no effects of its own: every implementation is called the same way, by its type or through a table. A function that `uses` the effect calls its operations through the effect's name, and in no other way. `with` takes a value whose type implements the effect and keeps it for the block. Refused: any trait after `uses`, whose name is a `dyn` type too, so an effect could be stored; an operation with a body, which would call the others while one runs.
 
 ```
-effect Clock { fn now(self: &mut Self) -> Instant }
+effect Clock { fn now(self: &Self) -> Instant }
 
 struct FakeClock { t: Instant }
 
 impl Clock for FakeClock {
-    fn now(self: &mut Self) -> Instant { self.t }
+    fn now(self: &Self) -> Instant { self.t }
 }
 
 fn elapsed(start: Instant) -> Duration
@@ -170,11 +170,11 @@ impl File {
 
 - A thread lives no longer than the call that starts it. Threads run the closures handed to one function of `std.threads`, which returns when every one has ended: `join(|| left(&a), || right(&b))` gives what the two gave, as `left` and `right`, and `each(&mut chunks, |c| step(c))` calls its closure with each item. The closures borrow what they capture, as any closure passed to a function does. Refused: a detached thread beside it, a second kind that owns all it captures.
 - `join` and `each` use the library's effect `Threads`, of one operation: `Threads.run(count, job)` calls `job` with each number below `count`. Refused: `join` and `each` as operations, which are generic, so no table would hold them and there would be no `dyn Threads`.
-- The closures of one call may run one after another, in any order, so none may wait for another. No more threads run than the machine has processors, and what finds none free runs on its caller, as in [rayon](https://docs.rs/rayon/latest/rayon/fn.join.html): `join` inside `join` stays bounded, and `hype interpret`, which has one thread, runs a program right. Refused: a thread for each closure, as Rust's [`thread::scope`](https://doc.rust-lang.org/std/thread/fn.scope.html), where a parallel sort starts thousands. Cost: a loop that serves for the program's life may keep its neighbour from running, and belongs to `Tasks`.
+- The closures of one call may run one after another, in any order, so none may wait for another. No more threads run than the machine has processors, and what finds none free runs on its caller, as in [rayon](https://docs.rs/rayon/latest/rayon/fn.join.html): `join` inside `join` stays bounded, and the interpreter, which has one thread, runs a program right. Refused: a thread for each closure, as Rust's [`thread::scope`](https://doc.rust-lang.org/std/thread/fn.scope.html), where a parallel sort starts thousands. Cost: a loop that serves for the program's life may keep its neighbour from running, and belongs to `Tasks`.
 - A value moves to another thread where its type is `Send`, and two threads share a `&` to it where it is `Sync`. The compiler derives both from a type's fields: a raw pointer is neither, and with `&` read-only every other type is both. A type built on raw pointers states them itself, `unsafe impl Send for Arena {}`. Refused: one trait for both, where an arena a thread does not compile, as an arena moves and is not shared.
 - A type that hides what it holds, a `fn(...)` type or a `dyn Trait`, is neither unless it says so at its end: `f: &fn(&mut T) + Sync`, `Box[dyn Shape + Send]`, `Box[async fn(&Request) -> Response uses dyn Net + Send + Sync]`. Only these two traits follow a `+` there, and a value is given where such a type is expected only if it is so itself. `Threads` and `Tasks` declare their closures this way. Refused: a marker before the type; every such type both, which refuses a closure that pushes to an arena.
-- An effect is made for sharing where its operations all take `self: &Self`, so that an implementation is reached from several threads through a `&`; its implementation is `Sync`. The library declares `Out`, `Fs`, `Net`, `Tasks` and `Threads` so. What a closure holds for such an effect is `Send` and `Sync`, and for any other effect neither: so a thread's closure uses the shared effects alone. A closure passed to an operation of a shared effect may use that effect: threads start threads. Refused: a mark on the effect, two ways to say one thing; a thread's closure with no effect, where no server gives a thread to a connection.
-- State that several threads change lies in a `Mutex[T]` of the library, entered by a closure: `counts.lock(|c| c.push(x))` holds the lock for the closure and no longer. `lock` declares no effect, so an effect's implementation may hold a `Mutex`. A closure that locks the `Mutex` it is called by never returns or ends the program, by the system, and `hype interpret` reports it. Refused: a panic there, which takes the number of the thread at each lock; a guard, a lock held to its block's end and a type that is `Sync` and not `Send`; channels alone, where a counter is a thread and a protocol. Cost: no lock spans two statements.
+- An effect is made for sharing where its operations all take `self: &Self`, so that an implementation is reached from several threads through a `&`; its implementation is `Sync`. The library declares each of its effects so but `Env`, the clock among them. Cost: a clock made for a test counts in an `Atomic`. What a closure holds for such an effect is `Send` and `Sync`, and for any other effect neither: so a thread's closure uses the shared effects alone. A closure passed to an operation of a shared effect may use that effect: threads start threads. Refused: a mark on the effect, two ways to say one thing; a thread's closure with no effect, where no server gives a thread to a connection.
+- State that several threads change lies in a `Mutex[T]` of the library, entered by a closure: `counts.lock(|c| c.push(x))` holds the lock for the closure and no longer. `lock` declares no effect, so an effect's implementation may hold a `Mutex`. A closure that locks the `Mutex` it is called by never returns or ends the program, by the system, and the interpreter reports it. Refused: a panic there, which takes the number of the thread at each lock; a guard, a lock held to its block's end and a type that is `Sync` and not `Send`; channels alone, where a counter is a thread and a protocol. Cost: no lock spans two statements.
 - `Atomic[T]` of the library is a number of 32 or 64 bits, a `bool`, or a type that says how it is a `u64`, which several threads change through a `&` with no lock: `next.add(1)`. Every operation runs in one order for all threads, as in [Go](https://pkg.go.dev/sync/atomic). `add` panics where the sum does not fit, as `+` does. Refused: `Mutex` alone, where a shared counter takes a lock; an order of memory at each call, as Rust's, wrong in ways no test shows; `add` that wraps, the one place where an overflow would pass unseen.
 - A function that may wait is declared `async fn` and called under `await`, inside another `async fn` only: `let page = await fetch(url)`. The call gives no value to hold: it is awaited where it is written.
 - `await` marks an expression and changes nothing in it: written first, it covers every `async` call in the expression it starts, so in `let n = await Net.read(s, &mut buf)?` the `?` takes the result. A closure's body is an expression of its own. An `async` call under no `await` is an error, and so is an `await` over none.
@@ -199,6 +199,44 @@ async fn crawl(heap: Heap, url: &Str, depth: u32)
 - What waits on others is `async`, with no plain twin: `Net` and a timer's `sleep`. `Fs`, `Out`, `Env`, the clock's `now`, the standard input and a child process are plain, and are called from `async` code as from any. A long read leaves the loop by `await Tasks.blocking(|| load(path))`, which runs a plain closure on another thread. Refused: a child process that is `async`, by which a program that runs one command has an `async fn main`. Cost: a child waited for in `async` code holds a thread.
 - A task is stopped by its own waits. `await Tasks.timeout(d, async || await fetch(url))` and `await Tasks.race(a, b)` mark a task stopped, and from then on each operation that waits in it returns an error at once, as `Err(NetError.Stopped)`. The task leaves by `?` as on any failure, closing what it must, and the operation that stopped it returns when the task has ended.
 - An awaited operation of an effect under `dyn` allocates nothing: it takes the room of the largest implementation the program puts in force. An `async` method is not called through `dyn Trait`: a generic stands in, or a boxed closure, `Box[async fn(&Request) -> Response uses dyn Net]`.
+
+### Child processes and the standard input
+
+```
+// Runs a program to its end, and gives how many bytes it printed and how it ended.
+fn measure(
+    program: &Str,
+    args: &[&Str],
+    room: &mut [u8],
+) -> Result[(bytes: usize, ended: Ended), IoError]
+        uses impl Processes {
+    let command = Command(program: program, args: args, folder: None, streams: Streams.Read)
+    mut child = Child.start(&command)?
+    mut bytes = 0_usize
+    loop {
+        match child.read(room, None) {
+            Ok(ChildRead.Output(count)) => bytes += count,
+            Ok(ChildRead.Error(count: _) | ChildRead.Late) => (),
+            Ok(ChildRead.Ended) | Err(_) => break,
+        }
+    }
+    let ended = child.wait()?
+    Ok((bytes: bytes, ended: ended))
+}
+```
+
+- A program is started as a `Child`, as in [Rust](https://doc.rust-lang.org/std/process/struct.Child.html), Go and Zig, so one may serve in the background. Refused: one call that ends with the child, as Swift's `Subprocess.run`; events of several children in one loop, beside the one `Tasks` is to have. Cost: several children at once are read by a thread each.
+- A `Child` is `@must_close`, ended by `wait` or by `stop`, which kills it: one that is forgotten does not compile, where Rust's runs on. Asking a child to end waits for its first user. Cost: a program that panics leaves its children running.
+- `read` gives the next piece of either output, so one thread reads both and no closure of `Threads` waits for another. Refused: a file for each output, where reading one to its end leaves the other's pipe full. `wait` drops what is left, so a child whose output nobody asked for ends too, where Rust's `wait` may last for ever.
+- The outputs end when the child does, after all the child itself wrote. Refused: once each pipe is closed, as in Go and Rust, where a program the child left behind [holds the reader for ever](https://go.dev/issue/23019). Cost: what such a program writes later is not heard.
+- `read` takes an `Instant` it returns by, and is then `Late`, whether or not there is something to read. Refused: a `Duration`, which starts again with each piece.
+- `Streams` is `Shared` or `Read`: this program's three streams, or an empty input and both outputs read. Refused: each stream chosen by itself, and writing to a child's input, until a program needs one.
+- A child gets the files it is told and no other, on each system, whatever other threads open meanwhile.
+- `program` is a path from this program's folder, whatever `folder` the child gets, and is a file's as it stands: Windows adds no `.exe`. Refused: a bare name looked for in `PATH` by the same field, which Windows looks for in the current folder first. A function that finds one comes with its first user, as Go's [`LookPath`](https://pkg.go.dev/os/exec#LookPath). Cost: who names a program for every system adds the `.exe`.
+- `Ended` is `Exited(status)`, a `u32`, or `Killed(signal)`, which Windows never gives: a crash there is a status. Where nothing ran, `start` gives an `IoError`; where the system kept no status, as for a program started with its children's ends ignored, `wait` and `stop` do. Refused: a status made up.
+- A `.bat` or a `.cmd` is an `InvalidPath`: `cmd.exe` splits arguments by [rules no quoting meets](https://blog.rust-lang.org/2024/04/09/cve-2024-24576/). Refused: quoting that is right most of the time.
+- The standard input is an effect of its own, `In`, of one operation, `read`, and `read_text(heap)` over it reads to the end. Refused: file 0 of `Fs`, by which a function that asks a person reads as one that opens files; a part of `Out`, whose every implementation would answer it. A line at a time waits for its first user, as it takes a buffer kept between calls.
+- A `read` of the input is given room for 4 bytes or more, and less is a panic on each system: a Windows console gives characters, and what did not fit would have to be kept with no owner. Refused: the console's bytes in its code page, which lose characters.
 
 ### Unsafe code
 
@@ -343,7 +381,7 @@ src/
     map.hype           // module world.map
 ```
 
-The manifest is lines of `key = value`, each value a Hype literal. Refused: TOML or JSON, a second parser. Its keys are `name`, `version`, `unsafe`, `dependencies` and `pins`. `dependencies` is a named tuple with a field per dependency, the field's name the one `use` paths start with. The standard library is listed like any other package.
+The manifest is lines of `key = value`, each value a Hype literal. Refused: TOML or JSON, a second parser. Its keys are `name`, `version`, `executable`, `unsafe`, `dependencies` and `pins`. `dependencies` is a named tuple with a field per dependency, the field's name the one `use` paths start with. The standard library is listed like any other package.
 
 ```
 name = "mona.game"
@@ -382,7 +420,8 @@ mut counter = 0_i32                // error outside a function
 
 - A package is the name it declares in its manifest, `name = "hype.std"`: an owner, then the package. Each is a lowercase letter, then lowercase letters, digits and `_`, 32 bytes at most, so no two names differ by their letters' case alone. A dependency's entry says where to get it, and two entries that lead to one name are one package, so a build holds one copy of each. Two folders of one build that declare one name are an error, and so are two contents of one name and version.
 - Every manifest states its `name`. A `version` is asked only of a package fetched at a tag; every other key has a default.
-- `version = "1.4.0"` states what the package is. Where a package is fetched at a tag, the tag names the same version, as `v1.4.0`, or it is an error. An executable is named by the package's part of `name`.
+- `version = "1.4.0"` states what the package is. Where a package is fetched at a tag, the tag names the same version, as `v1.4.0`, or it is an error.
+- `executable = "hype"` names the package's executable, as [Cargo's `[[bin]]`](https://doc.rust-lang.org/cargo/reference/cargo-targets.html#the-name-field) does; without it, that is the package's part of `name`. It is written as such a part is, so it holds no `.` and no path. In a package with no `fn main` it is an error, as it names nothing. Refused: no word of it, where `main.hype` is misspelled.
 - A dependency's entry names a minimum version and the hash of its content: `(git: "https://example.org/std", tag: "v1.4.0", hash: "...")`. Of the versions a build's manifests ask of one package it uses the highest, never a newer one, so the manifests alone say what is built and there is no lock file. The newest is found by a command, which writes it into the manifest: `hype add https://example.org/mona/http` adds an entry at the newest tag, and `hype update` moves the entries to theirs. A version only adds: a release that breaks takes a new name.
 - An entry may name a commit in place of a tag, `commit: "9f9f693..."`. It is a minimum too, compared by history: a build takes the commit or tag whose history holds all the others asked of that package, and fails where none does.
 - A pin replaces a package for the whole build by an exact version, a commit or a folder: `pins = (std: (path: "../std"))`, a named tuple as `dependencies` is, a field's name a label alone. Pins are read only in the manifest of the package being built, never in a dependency's.
@@ -412,7 +451,7 @@ dependencies = (std: workspace, audio: workspace, json: (path: "../../json"))
 - A package finds its workspace upwards: the nearest `workspace.hype`, in its folder or one above, governs it if it lists it. A package not listed stands alone, and the word `workspace` in its manifest is an error. A member that lies in a workspace nearer to it, or behind a link, is an error, as the package itself would find another workspace.
 - A folder may hold both files, as a library with its examples beside it: the package is then the member `"."`.
 - The pins of a member are its workspace's: `pins` in its own manifest is an error. Versions are chosen over all members, whichever is built, as Go's [workspaces](https://go.dev/ref/mod#workspaces) do, so a member is the same alone and among the others.
-- A command given a workspace's folder takes every member: `check`, `fmt` and `test` all of them, `build` those with a `main`. `hype run` and `hype interpret` take the one with a `main`, the package of the workspace's own folder before the others, and name them where there are several. In a folder with both files a command takes the workspace.
+- A command given a workspace's folder takes every member: `check`, `fmt` and `test` all of them, `build` those with a `main`. `hype run` takes the one with a `main`, the package of the workspace's own folder before the others, and names them where there are several. In a folder with both files a command takes the workspace.
 - An executable goes to its own package's `build`, and is the same bytes whether its package is built alone or with the others. Refused: one folder for the workspace, as Cargo's `target`, until builds share something.
 - An error names a file by its path from the folder the command was given, the shortest that leads there, however many manifests lie between. A test in a workspace is named with its package, as `mona.audio/mixer.adds_two`, and one summary counts all of them; a panic in such a run names its file so too, `mona.audio/src/mixer.hype`.
 
@@ -778,7 +817,7 @@ if let p = world.find(id) { print(p.hp) }
 
 A panic ends the program immediately, in whichever thread it is, without stack unwinding; this simplifies the backend. Where several threads panic, the first alone prints. It is the only thing a function can do without showing it in its signature. At compile time a panic becomes a compile error.
 
-- A panic prints `path:line:col: panic: message` on standard error and the program exits with status 101, the same when interpreted. The path starts at the package's folder, `src/main.hype`, and a dependency's with the name it declares, `hype.std/src/vec.hype`, with `/` on every system. What `hype interpret` alone finds wrong in a run is placed the same way. Refused: `SIGABRT`, as C's `abort`, which Windows has not; the path as an error of the compiler prints it, by which the folder `hype` runs in changes the program's bytes; a dependency's by its folder's name, which two of them may share.
+- A panic prints `path:line:col: panic: message` on standard error and the program exits with status 101, the same when interpreted. The path starts at the package's folder, `src/main.hype`, and a dependency's with the name it declares, `hype.std/src/vec.hype`, with `/` on every system. What the interpreter alone finds wrong in a run is placed the same way. Refused: `SIGABRT`, as C's `abort`, which Windows has not; the path as an error of the compiler prints it, by which the folder `hype` runs in changes the program's bytes; a dependency's by its folder's name, which two of them may share.
 - A program panics by calling the library's `panic("index ${i} out of range")`, which the compiler supplies. The built-in checks print fixed text: `integer overflow`, `division by zero`, `index out of bounds`. `assert(condition)` panics with `assertion failed` where the condition is false, in every build. Refused: a message for `assert`, made from values evaluated where the condition holds too.
 - `panic` returns `Never`: the built-in type with no value, taken wherever any type is expected. It is also the type of `return`, `break`, `continue`, `fail` and a `loop` with no `break`. A function that never returns declares it: `fn fatal(message: &Str) -> Never`. Refused: a `panic` keyword and no such type, where a function that always panics cannot say so.
 
@@ -979,12 +1018,12 @@ test world.map.reads_a_row ... failed
 ```
 
 - What a test writes is hidden, and printed under its name where it fails, as Cargo does. Refused: all of it shown as it comes, where the one failure is lost among what passed.
-- As many tests run at once as the machine has processors, or as `--jobs <count>` says, and are reported in the order they are declared: 1 is for tests that share a file or a port. Refused: one at a time, as Go's default within a package, where the slowest tests add up. Cost: two tests that write one file fail now and then.
+- As many tests run at once as the machine has processors, or as `--jobs <count>` says where that is less, and are reported in the order they are declared: 1 is for tests that share a file or a port. Refused: one at a time, as Go's default within a package, where the slowest tests add up. Cost: two tests that write one file fail now and then, and tests that mostly wait gain nothing from more jobs than processors.
 - `--only <text>` runs the tests whose name, the module's path and the function's, holds the text. A text no name holds is an error, as a misspelled one would pass; a package with no tests is none. Refused: a regular expression, an engine for what a part of a name does.
 - Each runs in a process of its own, as [nextest](https://nexte.st/docs/design/why-process-per-test/)'s, in the package's folder, so its output, its status and its crash are its own. Refused: one process started again after a panic, whose tests' outputs a protocol must part. Cost: 3 ms a test on Windows.
 - The status is 0 where every test passed and 1 where one failed.
 - No test is stopped for its time; one that runs for 60 s is named, once. Refused: a limit, which a slow machine passes with nothing wrong.
-- The executable is `build/<target>/<package>.test`, and its one argument is the name of the test to run, so a debugger is given the same. No package's name holds a `.`, so no program is written over. Cost: a test that reads `Env.args()` finds the name there.
+- The executable is `build/<target>/<package>.test`, and its one argument is the name of the test to run, so a debugger is given the same. No executable is named with a `.`, so no program is written over. Cost: a test that reads `Env.args()` finds the name there.
 - `assert_eq(a, b)` panics where two values are not equal and prints both, which have `Eq` and `Show`. `assert_ne`, `assert_lt`, `assert_le`, `assert_gt` and `assert_ge` do so for the other comparisons, the last four of what has `Ord`, which a float has not. `gt` and `ge` turn the sides of `lt` and `le` around, as `>` does those of `<`: without them `count > 0` is written backwards. Refused: `assert_eq` and `assert_ne` alone, as Rust, whose [`more-asserts`](https://docs.rs/more-asserts) adds the four; `assert` that looks into the comparison written in it, which says less with no word of it where a type has no `Show`. Cost: two texts that differ by a space at the end look alike.
 
 ## Not decided yet
@@ -996,5 +1035,3 @@ test world.map.reads_a_row ... failed
   A call would hide an argument, and a message would be computed where the check holds too, unless it is put off as
   [Swift's `precondition`](https://developer.apple.com/documentation/swift/precondition(_:_:file:line:)) does it.
   Until then a comment above an `assert` says why, and an `if` with a `panic` prints more values.
-- **What a program calls to start a child process and to read the standard input**: the effects, their operations, and how
-  both outputs of a child are read when no closure of `Threads` may wait for another.

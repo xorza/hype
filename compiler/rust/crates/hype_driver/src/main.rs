@@ -1,24 +1,21 @@
-//! The `hype` executable. It reads the command line and the files, and runs the compiler's
+//! The `bootstrap` executable. It reads the command line and the files, and runs the compiler's
 //! stages in order; each stage lives in its own `hype_*` crate and does no I/O.
 
 use std::env;
-use std::ffi::OsString;
 use std::fs;
 use std::io::{self, Write};
 use std::iter;
-use std::num::NonZero;
 use std::panic;
 use std::path::{Path, PathBuf};
-use std::process::{self, ExitCode};
+use std::process::ExitCode;
 use std::thread;
 
 use hype_sema::{InstanceId, Module, PackageId};
 use hype_target::{Os, Target};
 
 use crate::command::{Command, Dump};
-use crate::error::{BuildError, LoadError, NoTarget, RunError};
+use crate::error::{BuildError, LoadError, NoTarget};
 use crate::session::Session;
-use crate::test_run::PackageTests;
 
 mod asked;
 mod command;
@@ -28,8 +25,6 @@ mod package_files;
 mod package_loader;
 mod session;
 mod system;
-mod test_report;
-mod test_run;
 
 /// The stack the compiler runs on, on a thread of its own, so it is the same on every system:
 /// what a main thread gets on Linux and macOS, where Windows gives 1 MiB. Each stage that
@@ -53,7 +48,7 @@ fn main() -> ExitCode {
         }
     };
     let compiler = thread::Builder::new()
-        .name(String::from("hype"))
+        .name(String::from("bootstrap"))
         .stack_size(STACK_BYTES)
         .spawn(move || run(command).unwrap_or_else(|status| status));
     match compiler {
@@ -70,7 +65,7 @@ fn main() -> ExitCode {
     }
 }
 
-/// Runs a command, to the status `hype` ends with: an error is printed where it is met.
+/// Runs a command, to the status `bootstrap` ends with: an error is printed where it is met.
 fn run(command: Command) -> Result<ExitCode, ExitCode> {
     match command {
         Command::Help => {
@@ -125,25 +120,9 @@ fn run(command: Command) -> Result<ExitCode, ExitCode> {
                 let output = output.clone().unwrap_or_else(|| {
                     default_output(&package, session.executable_name(id), target)
                 });
-                write_executable(&session, entry, output)?;
+                write_executable(&session, entry, &output)?;
             }
             Ok(ExitCode::SUCCESS)
-        }
-        Command::Test {
-            package,
-            only,
-            jobs,
-        } => test(&package, only.as_deref(), jobs),
-        Command::Run { package, args } => {
-            let target = target_of(None)?;
-            let package = asked::program(&package).map_err(|error| not_read(&error))?;
-            let (session, id, entry) = program(&package, target)?;
-            let output = default_output(&package, session.executable_name(id), target);
-            let executable = write_executable(&session, entry, output)?;
-            execute(&executable, &args).map_err(|error| {
-                print(io::stderr(), &format!("{error}\n"));
-                ExitCode::FAILURE
-            })
         }
     }
 }
@@ -198,83 +177,26 @@ fn program(package: &Path, target: Target) -> Result<(Session, PackageId, Instan
     Ok((session, id, entry))
 }
 
-/// Compiles the program from `entry` and writes its executable to `path`, which is returned.
-/// With anything in the way, that is printed and the status is a failure.
-fn write_executable(
-    session: &Session,
-    entry: InstanceId,
-    path: PathBuf,
-) -> Result<PathBuf, ExitCode> {
+/// Compiles the program from `entry` and writes its executable to `path`. With anything in the way, that is printed and the status is a failure.
+fn write_executable(session: &Session, entry: InstanceId, path: &Path) -> Result<(), ExitCode> {
     let written = session.build(entry).and_then(|executable| {
         let failed = |source| BuildError::Output {
-            path: path.clone(),
+            path: PathBuf::from(path),
             source,
         };
         if let Some(folder) = path.parent() {
             fs::create_dir_all(folder).map_err(failed)?;
         }
-        host::write_executable(&path, &executable).map_err(failed)
+        host::write_executable(path, &executable).map_err(failed)
     });
     written.map_err(|error| {
         print(io::stderr(), &format!("{}\n", session.describe(&error)));
-        ExitCode::FAILURE
-    })?;
-    Ok(path)
-}
-
-/// Runs the tests of the packages of `folder` whose name holds `only`, `jobs` at once. The status
-/// is a failure where one fails, or where none has such a name.
-fn test(
-    folder: &Path,
-    only: Option<&str>,
-    jobs: Option<NonZero<usize>>,
-) -> Result<ExitCode, ExitCode> {
-    let target = target_of(None)?;
-    let folders = asked::packages(folder).map_err(|error| not_read(&error))?;
-    let (session, ids) = checked(&folders, target, None)?;
-    let mut packages = Vec::new();
-    let mut left_out = 0;
-    for (folder, id) in folders.into_iter().zip(ids) {
-        let Some((mut names, entry)) = session.tests(id) else {
-            continue;
-        };
-        let count = names.len();
-        names.retain(|name| only.is_none_or(|only| name.contains(only)));
-        left_out += count - names.len();
-        if names.is_empty() {
-            continue;
-        }
-        // No package's name holds a `.`, so no program is written over.
-        let name = format!("{}.test", session.package_name(id));
-        let output = default_output(&folder, &name, target);
-        packages.push(PackageTests {
-            names,
-            executable: write_executable(&session, entry, output)?,
-            folder,
-        });
-    }
-    if let Some(only) = only
-        && packages.is_empty()
-    {
-        print(
-            io::stderr(),
-            &format!("error: no test's name holds `{only}`\n"),
-        );
-        return Err(ExitCode::FAILURE);
-    }
-    let jobs = jobs.or_else(|| thread::available_parallelism().ok());
-    let jobs = jobs.unwrap_or(NonZero::<usize>::MIN);
-    let (out, err) = (&mut io::stdout(), &mut io::stderr());
-    Ok(if test_run::run(&packages, left_out, jobs, out, err) {
-        ExitCode::SUCCESS
-    } else {
         ExitCode::FAILURE
     })
 }
 
 /// Where an executable goes when no path is named: `build/<target>/<name>` in the package's
-/// folder, `name` the package's part of the name its manifest declares, and `.test` after it
-/// where it holds the tests. Windows runs no file whose name does not end in `.exe`.
+/// folder, `name` the one its manifest gives. Windows runs no file whose name does not end in `.exe`.
 fn default_output(package: &Path, name: &str, target: Target) -> PathBuf {
     let package = package.strip_prefix(".").unwrap_or(package);
     let folder = package.join("build").join(target.to_string());
@@ -282,20 +204,6 @@ fn default_output(package: &Path, name: &str, target: Target) -> PathBuf {
         Os::Linux | Os::Macos => folder.join(name),
         Os::Windows => folder.join(format!("{name}.exe")),
     }
-}
-
-/// Runs an executable to its end with `args`, this process's input and outputs, and gives its
-/// status.
-fn execute(executable: &Path, args: &[OsString]) -> Result<ExitCode, RunError> {
-    // A path with no folder would be looked for among the system's programs.
-    let path = Path::new(".").join(executable);
-    let status = process::Command::new(&path).args(args).status();
-    let status = status.map_err(|source| RunError::NotStarted {
-        path: PathBuf::from(executable),
-        source,
-    })?;
-    let code = status.code().and_then(|code| u8::try_from(code).ok());
-    code.map(ExitCode::from).ok_or(RunError::Ended(status))
 }
 
 /// Writes `text` in one write. A stream that is closed, as a pipe whose reader left, has no

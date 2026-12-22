@@ -25,7 +25,6 @@ use crate::program::def::{Def, DefId, DefKind};
 use crate::program::deprecated::Deprecated;
 use crate::program::destroys::Destroys;
 use crate::program::effect::{EffectsId, UsedEffect};
-use crate::program::entry::Tests;
 use crate::program::error::{DynWhy, SemaError};
 use crate::program::field::Field;
 use crate::program::generic_param::GenericParam;
@@ -459,7 +458,6 @@ impl Program {
             dependencies: IndexMap::new(),
             role: place.role,
             entry: None,
-            tests: None,
         });
         if let Some(first) = first {
             self.errors.push(SemaError::PackageTwice { package, first });
@@ -747,13 +745,6 @@ impl Program {
     pub fn entry(&self, package: PackageId) -> Option<InstanceId> {
         assert!(self.is_checked, "the entry is found by the check");
         self.packages[package].entry
-    }
-
-    /// The tests of a package, where it is the one being built and has one. For a program that
-    /// is checked.
-    pub fn tests(&self, package: PackageId) -> Option<&Tests> {
-        assert!(self.is_checked, "the tests are found by the check");
-        self.packages[package].tests.as_ref()
     }
 
     /// The name an item is declared under.

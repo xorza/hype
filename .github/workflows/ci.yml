@@ -35,7 +35,7 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        # Each is a target `hype build` has code for, macOS's runner an arm64 one, so on each the
+        # Each is a target `build` has code for, macOS's runner an arm64 one, so on each the
         # tests run the executables they build for it.
         os: [ubuntu-26.04, ubuntu-26.04-arm, macos-26, windows-2025]
     steps:

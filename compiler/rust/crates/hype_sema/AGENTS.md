@@ -11,7 +11,7 @@ is in `src/lib.rs`, the language in `DESIGN.md`.
   pass with the calls turned round through a trait or a table of functions, dynamic dispatch to split
   what is one recursion.
 - **`Program::check` finds every instance, not the backend**: a function that reflects is checked for
-  each, so making one can fail, and `hype check` must say so.
+  each, so making one can fail, and `check` must say so.
 
 ## Checking
 
@@ -83,5 +83,5 @@ is in `src/lib.rs`, the language in `DESIGN.md`.
   it is. Refused: threads in an order from a seed, as Miri runs them. Cost: no race in `unsafe` code is found.
 - **A lock taken inside itself is reported where it is**, though it breaks no rule of
   `unsafe` code: the run would never end.
-- **`hype interpret` recurses as deep as 8 MiB of locals hold, comptime 10 000 calls**: the first is about
+- **`interpret` recurses as deep as 8 MiB of locals hold, comptime 10 000 calls**: the first is about
   what an executable's stack takes, so a program runs in both. The two part at the edge.

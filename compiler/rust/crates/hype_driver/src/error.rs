@@ -2,7 +2,6 @@ use std::ffi::OsString;
 use std::fmt;
 use std::io;
 use std::path::PathBuf;
-use std::process::ExitStatus;
 
 use hype_codegen::CodegenError;
 use hype_link::LinkError;
@@ -30,10 +29,6 @@ pub(crate) enum UsageError {
     UnknownTarget(OsString),
     /// What follows `--dump` and is no form of a program.
     UnknownDump(OsString),
-    /// What follows `--only` and is not UTF-8, as every test's name is.
-    NoSuchTest(OsString),
-    /// What follows `--jobs` and is no number from 1 on.
-    NoCount(OsString),
 }
 
 impl fmt::Display for UsageError {
@@ -49,14 +44,6 @@ impl fmt::Display for UsageError {
             Self::RepeatedOption { option } => write!(f, "`{option}` is given twice"),
             Self::UnknownTarget(target) => write!(f, "no target `{}`", target.display()),
             Self::UnknownDump(form) => write!(f, "no form `{}`", form.display()),
-            Self::NoSuchTest(text) => write!(f, "no test's name holds `{}`", text.display()),
-            Self::NoCount(count) => {
-                write!(
-                    f,
-                    "`--jobs` takes a number from 1 on, not `{}`",
-                    count.display()
-                )
-            }
         }
     }
 }
@@ -225,25 +212,5 @@ impl From<CodegenError> for BuildError {
 impl From<LinkError> for BuildError {
     fn from(error: LinkError) -> Self {
         Self::Link(error)
-    }
-}
-
-/// An executable that was built and did not run to an exit status.
-#[derive(Debug)]
-pub(crate) enum RunError {
-    /// The system did not start it.
-    NotStarted { path: PathBuf, source: io::Error },
-    /// It ended with no status of its own, as one a signal ends.
-    Ended(ExitStatus),
-}
-
-impl fmt::Display for RunError {
-    fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
-        match self {
-            Self::NotStarted { path, source } => {
-                write!(f, "{}: error: {source}", path.display())
-            }
-            Self::Ended(status) => write!(f, "error: the program was ended: {status}"),
-        }
     }
 }

@@ -1,4 +1,4 @@
-//! What `hype interpret` answers a program that asks its system: the calls the standard library
+//! What `interpret` answers a program that asks its system: the calls the standard library
 //! makes, with this machine's own files and clock, whatever it is.
 
 use std::fs::{self, File, OpenOptions};

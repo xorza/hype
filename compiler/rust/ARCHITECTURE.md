@@ -7,7 +7,7 @@ decisions are in its `AGENTS.md`, beside its code.
 ## The pipeline
 
 ```text
-text ─lex→ Tokens ─parse→ Ast ─collect, resolve, check→ Hir ─lower→ Mir ─┬→ interpreter (comptime, `hype interpret`)
+text ─lex→ Tokens ─parse→ Ast ─collect, resolve, check→ Hir ─lower→ Mir ─┬→ interpreter (comptime, `interpret`)
                                                                          ├→ borrow check
                                                                          └→ machine code ─link→ executable
 ```
@@ -28,7 +28,7 @@ As rustc's AST, THIR and MIR
 
 ```text
 main                                       hype_driver
-└─ Session: one run of `hype`
+└─ Session: one run of `bootstrap`
    └─ Program                              hype_sema
       ├─ files, their trees, packages, modules, definitions
       ├─ interners: names, types, values, instances
@@ -37,7 +37,7 @@ main                                       hype_driver
       └─ every error beyond syntax
 
 Checker (one body)                         borrows &mut Program, owns the body's Hir
-Machine (one comptime value, or one `hype interpret`)
+Machine (one comptime value, or one `interpret`)
                                            borrows &Program, owns its memory and its frames
 Compiler (one executable)                  borrows &Program, owns the Object it writes
 ```
@@ -49,15 +49,13 @@ its `Machine` dropped.
 ## The order of the work
 
 ```text
-hype check       Session::load      reads each package asked for, its workspace's file, then each dependency
+check            Session::load      reads each package asked for, its workspace's file, then each dependency
                  Program::check     items and imports, then each body on demand: Hir, Mir, moves,
                                     borrows, drops; then every instance the program reaches
                  Session::report    every error, by file and position
-hype interpret   … with no error: Machine runs `main`; at each external call it returns, the driver
+interpret        … with no error: Machine runs `main`; at each external call it returns, the driver
                  answers and resumes it
-hype build       … with no error: hype_codegen::compile, Object::link, one write
-hype run         … then runs the executable
-hype test        … of the tests in place of `main`, then runs it once a test
+build            … with no error: hype_codegen::compile, Object::link, one write
 ```
 
 After `check`, nothing changes the program: the interpreter and the backend read it through a
@@ -77,11 +75,11 @@ which is checked, lowered and interpreted first. That is why `hype_sema` is one 
   Refused: optimizing here first, work that is thrown away or kept twice.
 - **The interpreter stays beside the backend**: comptime needs it, it is what a backend is tested
   against, and it checks `unsafe` code as [Miri](https://github.com/rust-lang/miri) does.
-- **`hype test` runs what ships**: the backend's code and never the interpreter. What its executable
+- **A test runs as what ships**: the backend's code and never the interpreter. What an executable of tests
   starts at is a body the check makes, as it does for a `main` that returns a `Result`: it asks the
   library's `is_test` for each test in turn, so the library reads the arguments and no backend knows of
-  tests. The check makes it whichever command runs, as nothing changes a program after it. Refused: a
-  check told which command it is for.
+  tests. The check makes it whichever command runs, as nothing changes a program after it, and this compiler
+  prints it alone, where `hype test` runs it. Refused: a check told which command it is for.
 - **Work is driven by demand, one definition at a time, with no query framework**: each result is
   pending, running or done, and asking for a running one is the cycle error. Refused: a fixed order of
   passes, which cannot exist where a type names a comptime value; memoizing queries as rustc's and

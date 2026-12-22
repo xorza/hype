@@ -2,7 +2,6 @@
 // control flow between them, with what it prints by the standard library. From this folder:
 //
 //     hype check        reports every error
-//     hype interpret    runs the program in the compiler
 //     hype build        writes build/<target>/tour
 //     hype run          builds for this machine and runs
 //

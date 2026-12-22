@@ -1,5 +1,4 @@
 use std::ffi::OsString;
-use std::num::NonZero;
 use std::path::PathBuf;
 
 use hype_target::Target;
@@ -34,20 +33,6 @@ pub(crate) enum Command {
         /// Where the executable is written: in the package's `build` where none is named.
         output: Option<PathBuf>,
     },
-    /// Build a package's program for this machine and run it.
-    Run {
-        package: PathBuf,
-        /// The program's own arguments, after its name.
-        args: Vec<OsString>,
-    },
-    /// Run a package's tests on this machine.
-    Test {
-        package: PathBuf,
-        /// What the name of each test to run holds: every test where nothing is given.
-        only: Option<String>,
-        /// How many run at once: as many as the machine has processors where none is given.
-        jobs: Option<NonZero<usize>>,
-    },
     Help,
 }
 
@@ -69,22 +54,18 @@ struct Arguments {
     target: Option<Target>,
     dump: Option<Dump>,
     output: Option<PathBuf>,
-    only: Option<String>,
-    jobs: Option<NonZero<usize>>,
     /// What follows `--`.
     args: Vec<OsString>,
 }
 
 impl Command {
     pub(crate) const USAGE: &str = "\
-Usage: hype <command> [package] [options] [-- arguments]
+Usage: bootstrap <command> [package] [options] [-- arguments]
 
 Commands:
   check        Report every error in a package
   interpret    Run a package's program in the compiler
   build        Compile a package's program to an executable
-  run          Build a package's program for this machine and run it
-  test         Run a package's tests on this machine
   help         Print this text
 
 Options of check, interpret and build:
@@ -95,17 +76,11 @@ Options of build:
   --output <path>         Where the executable is written: build/<target>/<package> in the
                           package where none is named
 
-Options of test:
-  --only <text>           The tests to run: those whose name, as world.map.reads_a_row, holds
-                          the text
-  --jobs <count>          How many run at once: as many as this machine has processors where
-                          no count is given
-
-What follows `--` goes to the program that interpret or run starts.
+What follows `--` goes to the program that interpret runs.
 
 A package is a folder with a `package.hype` and a `src`: the current folder where none is named.
-In the folder of a `workspace.hype`, a command takes each package it lists; interpret and run take
-the one that has a program.
+In the folder of a `workspace.hype`, a command takes each package it lists; interpret takes the one
+that has a program.
 ";
 
     /// `args` is the command line after the program's name.
@@ -116,20 +91,10 @@ the one that has a program.
             .iter()
             .any(|command| name == *command);
         let is_build = name == "build";
-        let is_test = name == "test";
-        let takes_args = name == "interpret" || name == "run";
-        let is_command = [
-            "check",
-            "interpret",
-            "build",
-            "run",
-            "test",
-            "help",
-            "--help",
-            "-h",
-        ]
-        .iter()
-        .any(|command| name == *command);
+        let takes_args = name == "interpret";
+        let is_command = ["check", "interpret", "build", "help", "--help", "-h"]
+            .iter()
+            .any(|command| name == *command);
         if !is_command {
             return Err(UsageError::UnknownCommand(name));
         }
@@ -152,8 +117,6 @@ the one that has a program.
                 Some("--target") if takes_target => "--target",
                 Some("--dump") if name == "check" => "--dump",
                 Some("--output") if is_build => "--output",
-                Some("--only") if is_test => "--only",
-                Some("--jobs") if is_test => "--jobs",
                 _ => return Err(UsageError::UnknownOption(argument)),
             };
             let value = args.next().ok_or(UsageError::NoValue { option })?;
@@ -171,17 +134,7 @@ the one that has a program.
                     };
                     arguments.dump.replace(dump).is_some()
                 }
-                "--output" => arguments.output.replace(PathBuf::from(value)).is_some(),
-                "--only" => {
-                    // A test's name is UTF-8, so no other text is in one.
-                    let text = value.into_string().map_err(UsageError::NoSuchTest)?;
-                    arguments.only.replace(text).is_some()
-                }
-                _ => {
-                    let count = value.to_str().and_then(|count| count.parse().ok());
-                    let count = count.ok_or(UsageError::NoCount(value))?;
-                    arguments.jobs.replace(count).is_some()
-                }
+                _ => arguments.output.replace(PathBuf::from(value)).is_some(),
             };
             if is_repeated {
                 return Err(UsageError::RepeatedOption { option });
@@ -193,8 +146,6 @@ the one that has a program.
             target,
             dump,
             output,
-            only,
-            jobs,
             args,
         } = arguments;
         let package = package.unwrap_or_else(|| PathBuf::from("."));
@@ -213,12 +164,6 @@ the one that has a program.
                 package,
                 target,
                 output,
-            },
-            Some("run") => Self::Run { package, args },
-            Some("test") => Self::Test {
-                package,
-                only,
-                jobs,
             },
             _ => Self::Help,
         })
@@ -304,29 +249,8 @@ mod tests {
                 args: Vec::new(),
             })
         );
-        assert_eq!(
-            parse(&["run", "games/pong"]),
-            Ok(Command::Run {
-                package: PathBuf::from("games/pong"),
-                args: Vec::new(),
-            })
-        );
-        assert_eq!(
-            parse(&["run"]),
-            Ok(Command::Run {
-                package: PathBuf::from("."),
-                args: Vec::new(),
-            })
-        );
         // Whatever follows `--` is the program's, another `--` and an option among it.
         let args = ["a", "--", "--target"].map(OsString::from).to_vec();
-        assert_eq!(
-            parse(&["run", "pong", "--", "a", "--", "--target"]),
-            Ok(Command::Run {
-                package: PathBuf::from("pong"),
-                args: args.clone(),
-            })
-        );
         assert_eq!(
             parse(&["interpret", "--", "a", "--", "--target"]),
             Ok(Command::Interpret {
@@ -343,45 +267,6 @@ mod tests {
         }
         for help in ["help", "--help", "-h"] {
             assert_eq!(parse(&[help]), Ok(Command::Help));
-        }
-    }
-
-    #[test]
-    fn a_run_of_tests_names_them_and_how_many_at_once() {
-        let test = |package: &str, only: Option<&str>, jobs| {
-            Ok(Command::Test {
-                package: PathBuf::from(package),
-                only: only.map(String::from),
-                jobs: NonZero::new(jobs),
-            })
-        };
-        assert_eq!(parse(&["test"]), test(".", None, 0));
-        assert_eq!(
-            parse(&["test", "--only", "map.", "pong", "--jobs", "1"]),
-            test("pong", Some("map."), 1)
-        );
-        assert_eq!(parse(&["test", "--only", ""]), test(".", Some(""), 0));
-        for count in ["0", "-1", "two", ""] {
-            assert_eq!(
-                parse(&["test", "--jobs", count]),
-                Err(UsageError::NoCount(OsString::from(count)))
-            );
-        }
-        for option in ["--only", "--jobs"] {
-            assert_eq!(
-                parse(&["run", option, "1"]),
-                Err(UsageError::UnknownOption(OsString::from(option)))
-            );
-            assert_eq!(
-                parse(&["test", option, "1", option, "2"]),
-                Err(UsageError::RepeatedOption { option })
-            );
-        }
-        for option in ["--target", "--output", "--"] {
-            assert_eq!(
-                parse(&["test", option, "a"]),
-                Err(UsageError::UnknownOption(OsString::from(option)))
-            );
         }
     }
 
@@ -453,14 +338,12 @@ mod tests {
             parse(&["build", "--target=aarch64-linux"]),
             option("--target=aarch64-linux")
         );
-        // `run` is for this machine, and `build` alone writes a file.
-        for command in ["run", "help"] {
-            assert_eq!(
-                parse(&[command, "--target", "aarch64-linux"]),
-                option("--target")
-            );
-        }
-        for command in ["check", "interpret", "run"] {
+        assert_eq!(
+            parse(&["help", "--target", "aarch64-linux"]),
+            option("--target")
+        );
+        // `build` alone writes a file.
+        for command in ["check", "interpret"] {
             assert_eq!(parse(&[command, "a", "--output", "b"]), option("--output"));
         }
         for name in ["--target", "--output"] {
@@ -502,6 +385,13 @@ mod tests {
             parse(&["chek", "a"]),
             Err(UsageError::UnknownCommand(OsString::from("chek")))
         );
+        // The compiler in Hype has these.
+        for command in ["run", "test", "fmt"] {
+            assert_eq!(
+                parse(&[command]),
+                Err(UsageError::UnknownCommand(OsString::from(command)))
+            );
+        }
         // A command's name is exact: no prefix and no other case.
         assert_eq!(
             parse(&["Check"]),

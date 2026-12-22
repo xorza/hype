@@ -11,7 +11,7 @@ use hype_corpus::{
 };
 use hype_syntax::Ast;
 
-use crate::self_hosted::{COMPILER, first_difference, port};
+use crate::self_hosted::{COMPILER, first_difference, hype};
 use crate::{Run, SCRATCH, fed, gave, printed, workspace};
 
 /// A file to format.
@@ -93,13 +93,13 @@ fn texts_formatted(folder: &str, sources: &[Source]) -> Result<Vec<String>, Stri
         files.push((path, source.text.as_bytes()));
     }
     let folder = SCRATCH.folder(folder, &files);
-    let run = port(&folder, &["fmt"]);
+    let run = hype(&folder, &["fmt"]);
     let read = |path: &String| fs::read_to_string(folder.join(path)).unwrap();
     let texts: Vec<String> = paths.iter().map(read).collect();
     if run.status != Some(0) || !run.stderr.is_empty() {
         return Err(format!("{run:?}\n{}", sources[0].text));
     }
-    let again = port(&folder, &["fmt", "--check"]);
+    let again = hype(&folder, &["fmt", "--check"]);
     if again != printed("") {
         return Err(format!(
             "a second format changes it: {again:?}\n{}",
@@ -341,7 +341,7 @@ fn fmt_writes_the_files_of_a_package_that_change() {
     let app = folder.join("app");
     let names = "package.hype\nsrc/main.hype\nsrc/deep/one.hype\n";
 
-    let checked = port(&app, &["fmt", "--check"]);
+    let checked = hype(&app, &["fmt", "--check"]);
     assert_eq!(checked, gave(1, names, "3 files are not formatted\n"));
     assert_eq!(read("app/src/main.hype"), UGLY);
 
@@ -350,7 +350,7 @@ fn fmt_writes_the_files_of_a_package_that_change() {
     let mut permissions = fs::metadata(&same).unwrap().permissions();
     permissions.set_readonly(true);
     fs::set_permissions(&same, permissions.clone()).unwrap();
-    assert_eq!(port(&app, &["fmt"]), printed(names));
+    assert_eq!(hype(&app, &["fmt"]), printed(names));
     #[expect(
         clippy::permissions_set_readonly_false,
         reason = "the file is this test's own, and Windows deletes none that is read-only"
@@ -365,10 +365,10 @@ fn fmt_writes_the_files_of_a_package_that_change() {
     assert_eq!(read("app/src/deep/one.hype"), FORMATTED);
     // What it depends on is left alone.
     assert_eq!(read("json/src/main.hype"), UGLY);
-    assert_eq!(port(&app, &["fmt", "--check"]), printed(""));
+    assert_eq!(hype(&app, &["fmt", "--check"]), printed(""));
 
     // A file with an error stays, and the one beside it does not.
-    let run = port(&folder, &["fmt", "wrong"]);
+    let run = hype(&folder, &["fmt", "wrong"]);
     assert_eq!(run.status, Some(1));
     assert_eq!(run.stdout, "wrong/src/b.hype\n");
     assert_eq!(
@@ -438,7 +438,7 @@ fn a_text_is_formatted_from_the_standard_input() {
 #[ignore = "`cargo gate-self` runs it"]
 fn a_workspace_is_formatted_with_its_members() {
     let root = workspace("formatter/workspace");
-    assert_eq!(port(&root, &["fmt", "--check"]), gave(0, "", ""));
+    assert_eq!(hype(&root, &["fmt", "--check"]), gave(0, "", ""));
     let write = |file: &str, text: &str| fs::write(root.join(file), text).unwrap();
     let file = fs::read_to_string(root.join("workspace.hype")).unwrap();
     write("workspace.hype", &file.replace(" = ", "="));
@@ -446,13 +446,13 @@ fn a_workspace_is_formatted_with_its_members() {
     write("alone/src/main.hype", "fn  main(){}");
     // A package that is not listed is none of it.
     let names = "workspace.hype\napp/src/main.hype\n";
-    assert_eq!(port(&root, &["fmt"]), printed(names));
+    assert_eq!(hype(&root, &["fmt"]), printed(names));
     assert_eq!(
         fs::read_to_string(root.join("workspace.hype")).unwrap(),
         file
     );
     assert_eq!(
-        port(&root, &["fmt", "alone"]),
+        hype(&root, &["fmt", "alone"]),
         printed("alone/src/main.hype\n")
     );
 
@@ -461,5 +461,5 @@ fn a_workspace_is_formatted_with_its_members() {
     write("workspace.hype", "members = [\"app\", 1]\n");
     let error = "workspace.hype:1:19: error: expected a string with no substitution\n\
                  members = [\"app\", 1]\n                  ^\n";
-    assert_eq!(port(&root, &["fmt"]), gave(1, "", error));
+    assert_eq!(hype(&root, &["fmt"]), gave(1, "", error));
 }

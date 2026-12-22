@@ -38,7 +38,6 @@ A proposal takes its section over and deletes it here. The facts and sources are
 is the check, the borrow check and comptime, which the compiler in Hype needs to be built, so what is saved is mostly
 what is never written there.
 
-- **`test` and `run` go next** ([proposal](proposal-run-and-test.md)).
 - **Every target stays**, so each system builds the compiler from source. Refused: one target, by which every other system
   is first built for from a machine of that one.
 - **The borrow check, the texts of the errors and `interpret` stay while it is the reference.** `interpret` is what a

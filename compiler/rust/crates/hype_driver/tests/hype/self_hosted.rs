@@ -17,7 +17,7 @@ use hype_source::SourceFile;
 use hype_syntax::Ast;
 
 use crate::{
-    Run, SCRATCH, TARGETS, children_beside, copy_tree, ended, executable_name, fixture, hype,
+    Run, SCRATCH, TARGETS, bootstrap, children_beside, copy_tree, ended, executable_name, fixture,
     library_beside, package, printed, repository_beside, transcript, workspace,
 };
 
@@ -27,18 +27,18 @@ pub(crate) const PACKAGE: &str = "compiler/hype/driver";
 /// The compiler in Hype, built once a process.
 pub(crate) static COMPILER: LazyLock<PathBuf> = LazyLock::new(|| {
     let above = repository_beside("self/repository");
-    let built = hype(&above, &["build", PACKAGE]);
+    let built = bootstrap(&above, &["build", PACKAGE]);
     assert_eq!(transcript(built), "--- status 0\n");
     let host = format!("{ARCH}-{OS}");
     above
         .join(PACKAGE)
         .join("build")
         .join(&host)
-        .join(executable_name("compiler", &host))
+        .join(executable_name("hype", &host))
 });
 
 /// What the compiler in Hype gives for `args`, run from `folder`.
-pub(crate) fn port(folder: &Path, args: &[&str]) -> Run {
+pub(crate) fn hype(folder: &Path, args: &[&str]) -> Run {
     ended(Command::new(&*COMPILER).args(args), folder)
 }
 
@@ -71,8 +71,8 @@ impl Check {
             expects,
         } = self;
         let args = ["check", "--dump", dump, "--target", target, package];
-        let mut expected = hype(folder, &args);
-        let mut run = port(folder, &args);
+        let mut expected = bootstrap(folder, &args);
+        let mut run = hype(folder, &args);
         let place = folder.join(package);
         if *expects == Expects::Dump && expected.status != Some(0) {
             return format!("{}: {}", place.display(), expected.stderr);
@@ -119,15 +119,15 @@ impl Build {
             package,
             target,
         } = self;
-        let [given, expected] = ["port", "reference"].map(|by| {
+        let [given, expected] = ["hype", "bootstrap"].map(|by| {
             let written = SCRATCH.folder(&format!("self/built/{nth}/{by}"), &[]);
             let output = written.join("program.exe");
             let output = output.to_str().unwrap();
             let args = ["build", "--target", target, "--output", output, package];
-            let run = if by == "port" {
-                port(folder, &[&args[..], &["--strip"]].concat())
+            let run = if by == "hype" {
+                hype(folder, &[&args[..], &["--strip"]].concat())
             } else {
-                hype(folder, &args)
+                bootstrap(folder, &args)
             };
             let executable = fs::read(written.join("program.exe")).ok();
             fs::remove_dir_all(written).unwrap();
@@ -465,7 +465,7 @@ fn a_command_line_is_refused_as_the_one_in_rust_refuses_it() {
     ];
     let folder = SCRATCH.folder("self/usage", &[]);
     for args in lines {
-        let [given, expected] = [port(&folder, args), hype(&folder, args)].map(|run| {
+        let [given, expected] = [hype(&folder, args), bootstrap(&folder, args)].map(|run| {
             let (error, usage) = run.stderr.split_once("\n\n").unwrap();
             assert!(usage.starts_with("Usage: "), "{usage}");
             (String::from(error), run.stdout, run.status)
@@ -643,10 +643,10 @@ fn a_command_in_a_workspace_does_what_the_one_in_rust_does() {
         })
     };
     let same = |folder: &Path, args: &[&str]| {
-        let mut expected = (hype(folder, args), programs());
+        let mut expected = (bootstrap(folder, args), programs());
         let is_build = args[0] == "build";
         let strip: &[&str] = if is_build { &["--strip"] } else { &[] };
-        let run = port(folder, &[args, strip].concat());
+        let run = hype(folder, &[args, strip].concat());
         let mut given = (run, programs());
         drop_system_words(&mut given.0, &mut expected.0);
         // The bytes are not printed: there are many.
@@ -680,7 +680,7 @@ fn a_command_in_a_workspace_does_what_the_one_in_rust_does() {
     for args in [&["check"][..], &["build", "app"]] {
         assert_eq!(same(&root, args), 0, "{args:?}");
     }
-    assert_eq!(port(&root, &["build", "app"]).status, Some(1));
+    assert_eq!(hype(&root, &["build", "app"]).status, Some(1));
     write("libs/lib/package.hype", &manifest);
     write("app/src/main.hype", "fn main() { 1 }\n");
     write("libs/lib/src/number.hype", "pub fn one() -> u8 { true }\n");

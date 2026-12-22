@@ -122,3 +122,26 @@ it, as Rust and Zig keep theirs. It moves out when packages are fetched.
   compiler's `panic_text` calls. The line of a failed check, in a program that may have no library, is
   written by the backend, as bytes.
 - **An error's text is short, in lower case, with no full stop**, as it follows `error: `.
+- **`Processes` names a child by plain numbers, and `Child` is a struct over them**, as `File` is over `Fs`. A wrong number
+  is an error and nothing `unsafe`.
+- **Linux lends the child its memory until its program starts**, on a stack of its own, as musl does: 0.3 ms whatever the
+  parent holds, where a copy takes 4.6 ms at 400 MB
+  ([measured](../.notes/research/2026-12-22-child-processes.md)). It takes an intrinsic, `clone_child`, beside `clone`.
+  Refused: `clone` with a stack shared by both, which an optimizing backend may break; the thread's entry, which then
+  carries the child's code into every program with threads. Cost: the thread that starts a child stops until its
+  program has begun.
+- **Linux 5.9 is the oldest a child is started on**, which has
+  [`close_range`](https://man7.org/linux/man-pages/man2/close_range.2.html): it closes the files this program was itself
+  started with. Refused: leaving those open with no word, as Rust and Go do.
+- **macOS starts a child by `posix_spawn`, and a `kqueue` says that it ended**, asked by `poll` beside the two pipes, so it is
+  one wait with Linux's. A child that ended before it was asked for is not found, and the queue is then made readable
+  by hand.
+- **Windows starts a child by `CreateProcessW`, with named pipes**, as an anonymous one has no wait. It waits for both by a
+  read of no bytes from each, which takes nothing, so no state lives between two calls. What is there is asked of
+  [`PeekNamedPipe`](https://learn.microsoft.com/en-us/windows/win32/api/namedpipeapi/nf-namedpipeapi-peeknamedpipe) before and
+  after, as a program may write no bytes, which ends such a read too. Refused: `NtCreateNamedPipeFile`, by which Rust
+  needs no name, of a second library.
+- **What is left of a child's outputs is counted as it ends**, and no more is read, so a program it left behind that never
+  stops writing holds nobody. Refused: reading until the pipes are empty for a moment.
+- **The interpreter starts no child**, and says so. Refused: answers for three systems' calls, in a compiler that is to
+  stay small. What holds the code is `tests/packages/children`, a program that starts itself, and the `@test`s here.

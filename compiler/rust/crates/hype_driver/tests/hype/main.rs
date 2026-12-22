@@ -1,4 +1,4 @@
-//! `hype` as a user runs it: the executable, a package on disk, what it prints and the status
+//! `bootstrap` as it is run: the executable, a package on disk, what it prints and the status
 //! it ends with.
 
 use std::collections::HashMap;
@@ -25,7 +25,7 @@ mod self_hosted;
 static SCRATCH: LazyLock<Scratch> =
     LazyLock::new(|| Scratch::lock(Path::new(env!("CARGO_TARGET_TMPDIR"))));
 
-/// What one run of `hype` gave. Paths in `stderr` are written with `/` on every system.
+/// What one run of a program gave. Paths in `stderr` are written with `/` on every system.
 #[derive(Debug, PartialEq, Eq)]
 struct Run {
     status: Option<i32>,
@@ -33,8 +33,19 @@ struct Run {
     stderr: String,
 }
 
-fn hype(folder: &Path, args: &[&str]) -> Run {
-    ended(Command::new(env!("CARGO_BIN_EXE_hype")).args(args), folder)
+fn bootstrap(folder: &Path, args: &[&str]) -> Run {
+    ended(
+        Command::new(env!("CARGO_BIN_EXE_bootstrap")).args(args),
+        folder,
+    )
+}
+
+/// The command that runs the executable `build` has written for this machine of the package `name`
+/// in the folder `above`.
+fn native(above: &Path, name: &str) -> Command {
+    let host = format!("{ARCH}-{OS}");
+    let folder = above.join(name).join("build").join(&host);
+    Command::new(folder.join(executable_name(name, &host)))
 }
 
 /// What a command run from `folder` gave, with an empty input.
@@ -67,14 +78,12 @@ fn packages() -> PathBuf {
 }
 
 const USAGE: &str = "\
-Usage: hype <command> [package] [options] [-- arguments]
+Usage: bootstrap <command> [package] [options] [-- arguments]
 
 Commands:
   check        Report every error in a package
   interpret    Run a package's program in the compiler
   build        Compile a package's program to an executable
-  run          Build a package's program for this machine and run it
-  test         Run a package's tests on this machine
   help         Print this text
 
 Options of check, interpret and build:
@@ -85,17 +94,11 @@ Options of build:
   --output <path>         Where the executable is written: build/<target>/<package> in the
                           package where none is named
 
-Options of test:
-  --only <text>           The tests to run: those whose name, as world.map.reads_a_row, holds
-                          the text
-  --jobs <count>          How many run at once: as many as this machine has processors where
-                          no count is given
-
-What follows `--` goes to the program that interpret or run starts.
+What follows `--` goes to the program that interpret runs.
 
 A package is a folder with a `package.hype` and a `src`: the current folder where none is named.
-In the folder of a `workspace.hype`, a command takes each package it lists; interpret and run take
-the one that has a program.
+In the folder of a `workspace.hype`, a command takes each package it lists; interpret takes the one
+that has a program.
 ";
 
 const WINDOWS: &str = "x86_64-windows";
@@ -137,12 +140,15 @@ fn a_package_with_nothing_wrong_prints_nothing() {
         stderr: String::new(),
     };
     // It holds `src/notes.txt`, which is no source file and is not read.
-    assert_eq!(hype(&packages(), &["check", "clean"]), silent);
-    assert_eq!(hype(&packages().join("clean"), &["check"]), silent);
-    assert_eq!(hype(&packages().join("clean"), &["check", "."]), silent);
+    assert_eq!(bootstrap(&packages(), &["check", "clean"]), silent);
+    assert_eq!(bootstrap(&packages().join("clean"), &["check"]), silent);
+    assert_eq!(
+        bootstrap(&packages().join("clean"), &["check", "."]),
+        silent
+    );
     // The standard library too, which a case of `tests/run` names.
     let library = repository().join("library");
-    assert_eq!(hype(&library, &["check", "std"]), silent);
+    assert_eq!(bootstrap(&library, &["check", "std"]), silent);
 }
 
 #[test]
@@ -167,7 +173,7 @@ fn f() { a b }
            ^
 ";
     assert_eq!(
-        hype(&packages(), &["check", "errors"]),
+        bootstrap(&packages(), &["check", "errors"]),
         Run {
             status: Some(1),
             stdout: String::new(),
@@ -177,7 +183,7 @@ fn f() { a b }
     // From inside the package a file is named from there, by `.` or by nothing.
     let inside = expected.replace("errors/", "");
     for args in [&["check"][..], &["check", "."]] {
-        let run = hype(&packages().join("errors"), args);
+        let run = bootstrap(&packages().join("errors"), args);
         assert_eq!(run.stderr, inside);
         assert_eq!(run.status, Some(1));
     }
@@ -212,7 +218,7 @@ mistyped/src/world/my-file.hype: error: `my-file` names no module: a file or a f
     ];
     for args in commands {
         assert_eq!(
-            hype(&packages(), args),
+            bootstrap(&packages(), args),
             Run {
                 status: Some(1),
                 stdout: String::new(),
@@ -241,7 +247,7 @@ fn a_warning_prints_and_the_command_goes_on() {
     ];
     for args in commands {
         assert_eq!(
-            hype(&above, args),
+            bootstrap(&above, args),
             Run {
                 status: Some(0),
                 stdout: String::new(),
@@ -269,18 +275,11 @@ fn a_command_line_that_is_no_command_prints_the_usage() {
             "one argument too many: `errors`",
         ),
         (&["check", "--fast"], "no option `--fast`"),
-        (
-            &["run", "clean", "--target", TARGETS[0].0],
-            "no option `--target`",
-        ),
+        (&["run", "clean"], "no command `run`"),
         (&["build", "clean", "--target"], "`--target` names nothing"),
         (&["build", "--target", "linux"], "no target `linux`"),
-        (&["test", "clean", "--target", "a"], "no option `--target`"),
-        (&["run", "--only", "a"], "no option `--only`"),
-        (
-            &["test", "--jobs", "0"],
-            "`--jobs` takes a number from 1 on, not `0`",
-        ),
+        (&["test"], "no command `test`"),
+        (&["interpret", "--output", "a"], "no option `--output`"),
         (
             &["build", "--output", "a", "--output", "b"],
             "`--output` is given twice",
@@ -288,7 +287,7 @@ fn a_command_line_that_is_no_command_prints_the_usage() {
     ];
     for (args, error) in cases {
         assert_eq!(
-            hype(&packages(), args),
+            bootstrap(&packages(), args),
             Run {
                 status: Some(2),
                 stdout: String::new(),
@@ -299,7 +298,7 @@ fn a_command_line_that_is_no_command_prints_the_usage() {
     }
     for help in ["help", "--help", "-h"] {
         assert_eq!(
-            hype(&packages(), &[help]),
+            bootstrap(&packages(), &[help]),
             Run {
                 status: Some(0),
                 stdout: String::from(USAGE),
@@ -399,7 +398,7 @@ fn transcript(run: Run) -> String {
     text
 }
 
-/// Holds each case of a suite to what `hype` gives for it, run with `args` before the
+/// Holds each case of a suite to what `bootstrap` gives for it, run with `args` before the
 /// package's name.
 fn check_programs(suite: Suite, args: &[&str]) {
     // A folder a command, as two tests may run a case at one time.
@@ -410,7 +409,7 @@ fn check_programs(suite: Suite, args: &[&str]) {
         let args: Vec<&str> = args.iter().copied().chain([name.as_str()]).collect();
         vec![Outcome {
             extension: "out",
-            text: transcript(hype(&above, &args)),
+            text: transcript(bootstrap(&above, &args)),
         }]
     });
 }
@@ -436,7 +435,7 @@ fn run() {
         let text = fs::read_to_string(case).unwrap();
         let file_name = case.file_name().unwrap().to_str().unwrap();
         let (name, above) = package(&group(target), file_name, &text);
-        transcript(hype(&above, &["interpret", "--target", target, &name]))
+        transcript(bootstrap(&above, &["interpret", "--target", target, &name]))
     });
 
     let mut given = HashMap::new();
@@ -481,17 +480,18 @@ fn target() {
         let (name, above) = package("target", case, text);
         let mut out = String::new();
         for (target, _) in TARGETS {
-            let built = hype(&above, &["build", "--target", target, &name]);
+            let built = bootstrap(&above, &["build", "--target", target, &name]);
             let is_built = built.status == Some(0);
             writeln!(out, "=== {target}: build").unwrap();
             out.push_str(&transcript(built));
             if !is_built {
                 continue;
             }
-            let interpreted = transcript(hype(&above, &["interpret", "--target", target, &name]));
+            let interpreted =
+                transcript(bootstrap(&above, &["interpret", "--target", target, &name]));
             let is_refused = interpreted.contains("error: the interpreter ");
             if target == host && !is_refused {
-                let native = transcript(hype(&above, &["run", &name]));
+                let native = transcript(ended(&mut native(&above, &name), &above));
                 if native != interpreted {
                     writeln!(
                         wrong.lock().unwrap(),
@@ -534,7 +534,7 @@ fn run_native() {
         let file_name = case.file_name().unwrap().to_str().unwrap();
         let (name, above) = package("run_native", file_name, &text);
         for (target, mark) in TARGETS {
-            let built = hype(&above, &["build", "--target", target, &name]);
+            let built = bootstrap(&above, &["build", "--target", target, &name]);
             assert_eq!(transcript(built), "--- status 0\n", "{name} for {target}");
             let folder = above.join(&name).join("build").join(target);
             let path = folder.join(executable_name(&name, target));
@@ -543,7 +543,7 @@ fn run_native() {
         if !is_target {
             return String::new();
         }
-        let given = transcript(hype(&above, &["run", &name]));
+        let given = transcript(ended(&mut native(&above, &name), &above));
         if given == expected {
             return String::new();
         }
@@ -580,13 +580,19 @@ fn an_executable_is_written_where_it_is_asked_for() {
         // above or is the current folder.
         let built = package.join("build").join(target);
         let built = built.join(executable_name("game", target));
-        assert_eq!(hype(&above, &["build", "pong", "--target", target]), silent);
+        assert_eq!(
+            bootstrap(&above, &["build", "pong", "--target", target]),
+            silent
+        );
         let first = executable(&built, mark);
         fs::remove_dir_all(package.join("build")).unwrap();
-        assert_eq!(hype(&package, &["build", "--target", target]), silent);
+        assert_eq!(bootstrap(&package, &["build", "--target", target]), silent);
         // Two builds of one program are the same bytes, and the second replaces the first.
         assert_eq!(executable(&built, mark), first);
-        assert_eq!(hype(&package, &["build", ".", "--target", target]), silent);
+        assert_eq!(
+            bootstrap(&package, &["build", ".", "--target", target]),
+            silent
+        );
         assert_eq!(executable(&built, mark), first);
 
         // Or at the path named, in folders made for it.
@@ -598,7 +604,7 @@ fn an_executable_is_written_where_it_is_asked_for() {
             "--target",
             target,
         ];
-        assert_eq!(hype(&above, &args), silent);
+        assert_eq!(bootstrap(&above, &args), silent);
         assert_eq!(executable(&above.join("out/bin/game"), mark), first);
         fs::remove_dir_all(package.join("build")).unwrap();
 
@@ -609,7 +615,7 @@ fn an_executable_is_written_where_it_is_asked_for() {
         );
 
         // A path that is a folder is no place for a file.
-        let run = hype(
+        let run = bootstrap(
             &above,
             &["build", "pong", "--target", target, "--output", "pong"],
         );
@@ -620,7 +626,7 @@ fn an_executable_is_written_where_it_is_asked_for() {
     // A target with no backend yet is one, and says so.
     let above = SCRATCH.folder("build_outputs", &[]);
     SCRATCH.folder("build_outputs/pong", &files);
-    let run = hype(&above, &["build", "pong", "--target", "aarch64-windows"]);
+    let run = bootstrap(&above, &["build", "pong", "--target", "aarch64-windows"]);
     assert_eq!(
         run.stderr,
         "error: no code is generated for `aarch64-windows` yet\n"
@@ -685,21 +691,25 @@ fn check_env(group: &str, program: &str, args: &[&OsStr], var: Option<&OsStr>, e
     let host = format!("{ARCH}-{OS}");
     let mut commands = Vec::new();
     for (target, _) in TARGETS {
-        commands.push(vec!["interpret", "--target", target, &name]);
+        let mut interpret = Command::new(env!("CARGO_BIN_EXE_bootstrap"));
+        interpret.args(["interpret", "--target", target, &name]);
+        if !args.is_empty() {
+            interpret.arg("--").args(args);
+        }
+        commands.push(interpret);
         if target == host {
-            commands.push(vec!["run", &name]);
+            assert_eq!(bootstrap(&above, &["build", &name]), printed(""));
+            let mut run = native(&above, &name);
+            run.args(args);
+            commands.push(run);
         }
     }
-    for command in commands {
-        let mut run = Command::new(env!("CARGO_BIN_EXE_hype"));
-        run.args(&command).env_remove("HYPE_A");
-        if !args.is_empty() {
-            run.arg("--").args(args);
-        }
+    for mut run in commands {
+        run.env_remove("HYPE_A");
         if let Some(value) = var {
             run.env("HYPE_A", value);
         }
-        assert_eq!(ended(&mut run, &above), *expected, "{command:?} {args:?}");
+        assert_eq!(ended(&mut run, &above), *expected, "{run:?}");
     }
 }
 
@@ -771,17 +781,16 @@ fn main() uses impl Env, impl Out {
             "none"
         };
         let expected = printed(&format!("a=b\n{other_case}\nnone\nnone\nnone\nnone\n"));
-        let interpret = &["interpret", "--target", target, &name][..];
-        let run = &["run", &name][..];
-        let commands = if target == host {
-            &[interpret, run][..]
-        } else {
-            &[interpret]
-        };
-        for args in commands {
-            let mut command = Command::new(env!("CARGO_BIN_EXE_hype"));
-            command.args(*args).env("HYPE_É", "a=b");
-            assert_eq!(ended(&mut command, &above), expected, "{args:?}");
+        let mut interpret = Command::new(env!("CARGO_BIN_EXE_bootstrap"));
+        interpret.args(["interpret", "--target", target, &name]);
+        let mut commands = vec![interpret];
+        if target == host {
+            assert_eq!(bootstrap(&above, &["build", &name]), printed(""));
+            commands.push(native(&above, &name));
+        }
+        for mut command in commands {
+            command.env("HYPE_É", "a=b");
+            assert_eq!(ended(&mut command, &above), expected, "{command:?}");
         }
     }
 }
@@ -804,7 +813,7 @@ one
 three
 ";
     let package = children_beside("children");
-    assert_eq!(hype(&package, &["build"]), printed(""));
+    assert_eq!(bootstrap(&package, &["build"]), printed(""));
     let target = format!("{ARCH}-{OS}");
     let executable = Path::new("build")
         .join(&target)
@@ -829,9 +838,14 @@ three
         assert_eq!(ended(&mut command, &package), seen, "{shell:?}");
     }
 
-    let run = hype(&package, &["interpret"]);
-    let start = "error: the interpreter answers no system call";
-    assert!(run.stderr.starts_with(start), "{}", run.stderr);
+    let run = bootstrap(&package, &["interpret"]);
+    // What it has none of is a system call on Linux, and a function elsewhere.
+    let starts = [
+        "error: the interpreter answers no system call",
+        "error: the interpreter has no external function",
+    ];
+    let is_refused = starts.iter().any(|start| run.stderr.starts_with(start));
+    assert!(is_refused, "{}", run.stderr);
     assert_eq!(run.status, Some(1));
 }
 
@@ -855,7 +869,7 @@ forgotten/src/main.hype:6:1: error: `child` is must-close, and is neither closed
 ";
     let (name, above) = package("forgotten", "forgotten.hype", PROGRAM);
     library_beside("forgotten");
-    assert_eq!(hype(&above, &["check", &name]), gave(1, "", ERROR));
+    assert_eq!(bootstrap(&above, &["check", &name]), gave(1, "", ERROR));
 }
 
 /// In the interpreter for each target and as an executable where this machine is one.
@@ -893,18 +907,20 @@ fn main(heap: Heap) -> Result[(), IoError] uses impl In, impl Out {
         (b"abcd\xff", bad),
     ];
     let host = format!("{ARCH}-{OS}");
-    let mut commands: Vec<Vec<&str>> = TARGETS
-        .iter()
-        .map(|&(target, _)| vec!["interpret", "--target", target, &name])
-        .collect();
+    let interpret = |target| {
+        let mut command = Command::new(env!("CARGO_BIN_EXE_bootstrap"));
+        command.args(["interpret", "--target", target, &name]);
+        command
+    };
+    let mut commands: Vec<Command> = TARGETS.iter().map(|&(of, _)| interpret(of)).collect();
     if TARGETS.iter().any(|&(target, _)| target == host) {
-        commands.push(vec!["run", &name]);
+        assert_eq!(bootstrap(&above, &["build", &name]), printed(""));
+        commands.push(native(&above, &name));
     }
-    for args in &commands {
+    for command in &mut commands {
         for (input, expected) in &cases {
-            let mut command = Command::new(env!("CARGO_BIN_EXE_hype"));
-            let given = fed(command.args(args), &above, input);
-            assert_eq!(given, *expected, "{args:?}, {} bytes", input.len());
+            let given = fed(command, &above, input);
+            assert_eq!(given, *expected, "{command:?}, {} bytes", input.len());
         }
     }
 }
@@ -929,7 +945,7 @@ fn main() uses impl Out { print(1_i64) }
     library_beside("unwritten");
     let (reader, writer) = std::io::pipe().unwrap();
     drop(reader);
-    let mut command = Command::new(env!("CARGO_BIN_EXE_hype"));
+    let mut command = Command::new(env!("CARGO_BIN_EXE_bootstrap"));
     command.args(["interpret", &name]).stdout(writer);
     let run = ended(&mut command, &above);
     assert_eq!(run.status, Some(101));
@@ -973,7 +989,7 @@ fn a_program_runs_from_inside_its_package() {
     // From inside the package a file is named from there, by `.` or by nothing.
     for args in [&["interpret"][..], &["interpret", "."]] {
         assert_eq!(
-            hype(&package, args),
+            bootstrap(&package, args),
             Run {
                 status: Some(101),
                 stdout: String::new(),
@@ -991,7 +1007,7 @@ fn a_program_runs_from_inside_its_package() {
             ],
         );
         assert_eq!(
-            hype(&package, &["interpret"]),
+            bootstrap(&package, &["interpret"]),
             Run {
                 status: Some(1),
                 stdout: String::new(),
@@ -1008,22 +1024,22 @@ fn a_program_runs_from_inside_its_package() {
 fn the_tour_runs() {
     let examples = repository().join("examples");
     assert_eq!(
-        hype(&examples, &["interpret", "tour"]),
+        bootstrap(&examples, &["interpret", "tour"]),
         Run {
             status: Some(101),
             // Eleven Fibonacci numbers, the areas 4 * 3 and 6 * 5, the largest square in
             // 30, a square found, and the eight steps from 6 to 1.
             stdout: String::from("0\n1\n1\n2\n3\n5\n8\n13\n21\n34\n55\n12\n30\n5\n1\n8\n"),
             // From 27 the ninth step is 47 * 3, past 127.
-            stderr: String::from("src/main.hype:28:17: panic: integer overflow\n"),
+            stderr: String::from("src/main.hype:27:17: panic: integer overflow\n"),
         }
     );
 }
 
-/// The run of `hype check` on a folder that cannot be loaded: its status is 1, it prints one
+/// The run of `check` on a folder that cannot be loaded: its status is 1, it prints one
 /// line, and the line starts with this.
 fn assert_not_loaded(folder: &Path, line_start: &str) {
-    let run = hype(folder, &["check"]);
+    let run = bootstrap(folder, &["check"]);
     assert_eq!(run.status, Some(1), "{run:?}");
     assert_eq!(run.stdout, "");
     assert!(run.stderr.starts_with(line_start), "{run:?}");
@@ -1038,7 +1054,7 @@ fn a_package_that_cannot_be_read_says_which_file() {
     assert_not_loaded(&no_manifest, "package.hype: error: ");
 
     assert_not_loaded(&no_manifest.join("src"), "package.hype: error: ");
-    let no_folder = hype(&no_manifest, &["check", "src/main.hype"]);
+    let no_folder = bootstrap(&no_manifest, &["check", "src/main.hype"]);
     assert_eq!(no_folder.status, Some(1));
     assert!(
         no_folder
@@ -1075,7 +1091,7 @@ fn folders_nest_to_a_bound() {
             (&format!("{}/deep.hype", nested(32)), wrong),
         ],
     );
-    let run = hype(&at_bound, &["check"]);
+    let run = bootstrap(&at_bound, &["check"]);
     assert_eq!(run.status, Some(1));
     assert!(
         run.stderr.starts_with(&format!(
@@ -1120,7 +1136,7 @@ fn a_package_reached_by_two_paths_is_loaded_once() {
             ("text/src/words.hype", b"pub fn f() { 1_i32 }"),
         ],
     );
-    let run = hype(&packages.join("app"), &["check"]);
+    let run = bootstrap(&packages.join("app"), &["check"]);
     assert_eq!(
         run,
         Run {
@@ -1160,8 +1176,8 @@ fn a_path_through_a_link_is_shown_as_it_is_written() {
     );
     let link = root.join("link");
     std::os::unix::fs::symlink("far/lib", &link).unwrap();
-    let run = hype(&root, &["check", "app"]);
-    let stray = hype(&root, &["check"]);
+    let run = bootstrap(&root, &["check", "app"]);
+    let stray = bootstrap(&root, &["check"]);
     fs::remove_file(link).unwrap();
     assert!(
         run.stderr
@@ -1189,7 +1205,7 @@ fn packages_that_depend_on_each_other_are_not_loaded() {
         ],
     );
     assert_eq!(
-        hype(&packages.join("a"), &["check"]),
+        bootstrap(&packages.join("a"), &["check"]),
         Run {
             status: Some(1),
             stdout: String::new(),
@@ -1264,7 +1280,7 @@ fn a_command_in_a_workspace_takes_its_members() {
         (&root.join("libs/lib/src"), &["check", "../../../app"]),
         (&root, &["check", "alone"]),
     ] {
-        assert_eq!(hype(folder, args), gave(0, "", ""), "{args:?}");
+        assert_eq!(bootstrap(folder, args), gave(0, "", ""), "{args:?}");
     }
 
     // Each program is what it is where its package is built alone.
@@ -1275,10 +1291,10 @@ fn a_command_in_a_workspace_takes_its_members() {
         fs::remove_file(program).unwrap();
         bytes
     };
-    assert_eq!(hype(&root, &["build"]), gave(0, "", ""));
+    assert_eq!(bootstrap(&root, &["build"]), gave(0, "", ""));
     let together = ["app", "tool"].map(program);
     for package in ["app", "tool"] {
-        assert_eq!(hype(&root, &["build", package]), gave(0, "", ""));
+        assert_eq!(bootstrap(&root, &["build", package]), gave(0, "", ""));
     }
     assert_eq!(together, ["app", "tool"].map(program));
 
@@ -1286,9 +1302,9 @@ fn a_command_in_a_workspace_takes_its_members() {
     let several = "workspace.hype: error: several members have a program: `app`, `tool`: the \
                    command takes the folder of one\n";
     for args in [&["interpret"][..], &["build", "--output", "program"]] {
-        assert_eq!(hype(&root, args), gave(1, "", several), "{args:?}");
+        assert_eq!(bootstrap(&root, args), gave(1, "", several), "{args:?}");
     }
-    assert_eq!(hype(&root, &["interpret", "tool"]), gave(2, "", ""));
+    assert_eq!(bootstrap(&root, &["interpret", "tool"]), gave(2, "", ""));
 }
 
 #[test]
@@ -1300,11 +1316,11 @@ fn a_program_is_found_among_the_members() {
         fs::write(root.join("workspace.hype"), text).unwrap();
     };
     list("\"libs/lib\", \"tool\"");
-    assert_eq!(hype(&root, &["interpret"]), gave(2, "", ""));
+    assert_eq!(bootstrap(&root, &["interpret"]), gave(2, "", ""));
     list("\"libs/lib\"");
     for command in ["interpret", "build"] {
         assert_eq!(
-            hype(&root, &[command]),
+            bootstrap(&root, &[command]),
             gave(
                 1,
                 "",
@@ -1318,9 +1334,9 @@ fn a_program_is_found_among_the_members() {
     fs::write(root.join("package.hype"), "name = \"mona.root\"\n").unwrap();
     fs::write(root.join("src/main.hype"), "fn main() -> u8 { 7 }\n").unwrap();
     list("\"tool\", \".\", \"libs/lib\"");
-    assert_eq!(hype(&root, &["interpret"]), gave(7, "", ""));
-    assert_eq!(hype(&root, &["interpret", "tool"]), gave(2, "", ""));
-    assert_eq!(hype(&root, &["check"]), gave(0, "", ""));
+    assert_eq!(bootstrap(&root, &["interpret"]), gave(7, "", ""));
+    assert_eq!(bootstrap(&root, &["interpret", "tool"]), gave(2, "", ""));
+    assert_eq!(bootstrap(&root, &["check"]), gave(0, "", ""));
 }
 
 #[test]
@@ -1338,13 +1354,16 @@ fn what_is_wrong_in_a_workspace_is_told_once_and_by_the_shortest_path() {
             ),
         )
     };
-    assert_eq!(hype(&root, &["check"]), wrong("libs/lib/src/number.hype"));
     assert_eq!(
-        hype(&root, &["check", "app"]),
+        bootstrap(&root, &["check"]),
         wrong("libs/lib/src/number.hype")
     );
     assert_eq!(
-        hype(&root.join("app"), &["check"]),
+        bootstrap(&root, &["check", "app"]),
+        wrong("libs/lib/src/number.hype")
+    );
+    assert_eq!(
+        bootstrap(&root.join("app"), &["check"]),
         wrong("../libs/lib/src/number.hype")
     );
 
@@ -1354,7 +1373,7 @@ fn what_is_wrong_in_a_workspace_is_told_once_and_by_the_shortest_path() {
         "name = \"mona.alone\"\ndependencies = (lib: workspace)\n",
     );
     assert_eq!(
-        hype(&root, &["check", "alone"]),
+        bootstrap(&root, &["check", "alone"]),
         gave(
             1,
             "",
@@ -1384,7 +1403,7 @@ fn what_is_wrong_in_a_workspace_is_told_once_and_by_the_shortest_path() {
         &["interpret"],
         &["check", "tool"],
     ] {
-        let run = hype(&root, args);
+        let run = bootstrap(&root, args);
         let Run { stderr, .. } = of_the_workspace("workspace.hype");
         assert!(run.stderr.starts_with(&stderr), "{args:?}: {}", run.stderr);
         assert_eq!(run.status, Some(1), "{args:?}");
@@ -1404,10 +1423,10 @@ fn a_member_lies_in_its_workspace() {
     );
     let stray = "workspace.hype: error: the member `inner/lib` is behind a link, or in a \
                  workspace of its own\n";
-    assert_eq!(hype(&root, &["check"]), gave(1, "", stray));
+    assert_eq!(bootstrap(&root, &["check"]), gave(1, "", stray));
     // The nearest workspace is the one that counts.
-    assert_eq!(hype(&root, &["check", "inner"]), gave(0, "", ""));
-    assert_eq!(hype(&root, &["check", "inner/lib"]), gave(0, "", ""));
+    assert_eq!(bootstrap(&root, &["check", "inner"]), gave(0, "", ""));
+    assert_eq!(bootstrap(&root, &["check", "inner/lib"]), gave(0, "", ""));
 
     fs::write(root.join("workspace.hype"), "members = [\"gone\"]").unwrap();
     assert_not_loaded(&root, "gone: error: ");
@@ -1418,7 +1437,7 @@ fn a_member_lies_in_its_workspace() {
 fn a_program_is_the_same_with_a_test_and_without() {
     let build = |case: &str, text: &str| {
         let (name, above) = package("tests-left-out", case, text);
-        assert_eq!(hype(&above, &["build", &name]).stderr, "");
+        assert_eq!(bootstrap(&above, &["build", &name]).stderr, "");
         let program = format!("build/{ARCH}-{OS}/{}", executable_name(&name, OS));
         fs::metadata(above.join(&name).join(program)).unwrap().len()
     };
