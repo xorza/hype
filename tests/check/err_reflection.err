@@ -16,7 +16,7 @@ src/main.hype:17:13: error: `continue` does not leave a `comptime for`, which is
 src/main.hype:84:5: note: found in the instance `jumps[Vec2]`
     jumps[Vec2]()
     ^^^^^^^^^^^^^
-src/main.hype:23:25: error: a type has no `nothing`: `name`, `fields`, `variants`, `is_copy` and `is_number` are read of one
+src/main.hype:23:25: error: a type has no `nothing`: `name`, `fields`, `variants`, `is_copy`, `is_enum` and `is_number` are read of one
     comptime for f in T.nothing { }
                         ^^^^^^^
 src/main.hype:85:5: note: found in the instance `forms[Vec2]`
@@ -106,7 +106,7 @@ src/main.hype:43:23: error: expected a value
 src/main.hype:85:5: note: found in the instance `forms[Vec2]`
     forms(&v)
     ^^^^^^^^^
-src/main.hype:47:46: error: a variant of a type has no `type`: `name` is read of one
+src/main.hype:47:46: error: a variant of a type has no `type`: `name` and `fields` are read of one
     comptime for v in E.variants { let a = v.type }
                                              ^^^^
 src/main.hype:86:5: note: found in the instance `of_enum[Shape]`

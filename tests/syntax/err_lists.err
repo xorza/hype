@@ -16,10 +16,13 @@ err_lists.hype:11:15: error: expected `,` or `}`, found the end of the line
 err_lists.hype:13:10: error: expected `=>`, found the end of the line
         3
          ^
-err_lists.hype:18:34: error: `...` is the last parameter
+err_lists.hype:15:22: error: expected `,` or `}`, found `comptime`
+    match x { 1 => a comptime if A { b } }
+                     ^^^^^^^^
+err_lists.hype:19:34: error: `...` is the last parameter
 unsafe extern fn open(path: *u8, ..., flags: i32) -> i32
                                  ^^^
-err_lists.hype:19:24: error: `...` is the last parameter
+err_lists.hype:20:24: error: `...` is the last parameter
 unsafe extern fn twice(..., ...)
                        ^^^
 
@@ -59,6 +62,12 @@ File
               Arm
                 pattern: Int 3
                 value: Error
+          Match
+            scrutinee: Name x
+            arms:
+              Arm
+                pattern: Int 1
+                value: Name a
     Fn visibility=Private asyncness=Plain safety=Unsafe linkage=Extern name=open
       params:
         Param mutability=Shared name=path

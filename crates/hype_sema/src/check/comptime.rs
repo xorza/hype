@@ -247,9 +247,32 @@ impl Checker<'_> {
         }
     }
 
+    /// The braces that `branches`, an `if` whose condition is declared as `node`, picks as the
+    /// program is compiled, or the `if` after its `else`: none where nothing holds and there is
+    /// no `else`.
+    pub(super) fn picked(
+        &mut self,
+        branches: NodeId,
+        node: NodeId,
+    ) -> Result<Option<NodeId>, Reported> {
+        let Node::If {
+            condition,
+            then,
+            otherwise,
+        } = self.names.node(branches)
+        else {
+            unreachable!("a `comptime` here is before an `if`");
+        };
+        Ok(if self.picks(condition, node)? {
+            Some(then)
+        } else {
+            otherwise
+        })
+    }
+
     /// Whether `condition`, of a `comptime if` that starts at `node`, holds as the program is
     /// compiled.
-    pub(super) fn picks(&mut self, condition: NodeId, node: NodeId) -> Result<bool, Reported> {
+    fn picks(&mut self, condition: NodeId, node: NodeId) -> Result<bool, Reported> {
         if let Node::LetCondition { .. } = self.names.node(condition) {
             return Err(self.names.unsupported(condition));
         }

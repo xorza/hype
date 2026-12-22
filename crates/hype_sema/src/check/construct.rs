@@ -444,6 +444,20 @@ impl Checker<'_> {
         self.push(Expr::Variant { variant, inits }, ty, node)
     }
 
+    /// `v(...)`, where `v` stands for the variant at `variant` of the enum `ty`: a value of it,
+    /// which sets every field by name, `Some`'s too, and has empty parentheses where there is
+    /// none.
+    pub(super) fn reflected_variant_value(
+        &mut self,
+        ty: TyId,
+        variant: u32,
+        args: NodeList,
+        node: NodeId,
+    ) -> ExprId {
+        let (inits, _) = self.named_inits(FieldsOf::Variant { ty, variant }, args, node);
+        self.push(Expr::Variant { variant, inits }, ty, node)
+    }
+
     /// The `Init`s of a value of a struct or a variant, `of`, each field set once by name, and
     /// whether its fields are known.
     fn inits(&mut self, of: FieldsOf, args: NodeList, node: NodeId) -> (IdList<Expr>, bool) {
@@ -458,6 +472,11 @@ impl Checker<'_> {
             self.stack.push(init);
             return (self.take_list(mark), true);
         }
+        self.named_inits(of, args, node)
+    }
+
+    /// As [`inits`](Self::inits), of fields that are all named.
+    fn named_inits(&mut self, of: FieldsOf, args: NodeList, node: NodeId) -> (IdList<Expr>, bool) {
         let field_count = self.fields_len(of);
         let set_mark = self.set_fields.len();
         self.set_fields
@@ -559,18 +578,9 @@ impl Checker<'_> {
         branches: NodeId,
         node: NodeId,
     ) -> Result<(), Reported> {
-        let Node::If {
-            condition,
-            then,
-            otherwise,
-        } = self.names.node(branches)
-        else {
-            unreachable!("matched by both callers");
-        };
-        if self.picks(condition, node)? {
-            self.init_node(of, set_mark, then)
-        } else {
-            otherwise.map_or(Ok(()), |node| self.init_node(of, set_mark, node))
+        match self.picked(branches, node)? {
+            Some(fields) => self.init_node(of, set_mark, fields),
+            None => Ok(()),
         }
     }
 }

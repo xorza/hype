@@ -3,11 +3,11 @@
 
 use hype_syntax::{Mutability, Node, NodeId, NodeList, TokenId, Visibility};
 
-use crate::check::{Checker, Expect, FieldName, LoopFrame};
-use crate::hir::{Borrow, Expr, ExprId};
+use crate::check::{Checker, Expect, FieldName, FieldsOf, LoopFrame};
+use crate::hir::{BindingId, Borrow, Expr, ExprId};
 use crate::program::def::DefId;
 use crate::program::error::{Expected, SemaError};
-use crate::program::reflected::Reflected;
+use crate::program::reflected::{FieldsIn, Reflected};
 use crate::program::reported::Reported;
 use crate::program::ty::{TyId, TyKind};
 use crate::resolve::Local;
@@ -97,7 +97,7 @@ impl Checker<'_> {
         if self.names.token_text(name) != "get" || args.len() != 1 {
             return None;
         }
-        let (of, nth) = match self.names.reflected(self.names.nth(args, 0))? {
+        let (fields, nth) = match self.names.reflected(self.names.nth(args, 0))? {
             Ok(Reflected::Field { of, nth }) => (of, nth),
             Ok(_) => return None,
             Err(Reported(())) => {
@@ -105,10 +105,22 @@ impl Checker<'_> {
                 return Some(self.error_expr(node));
             }
         };
+        if let Some((of, first)) = self.payload(base) {
+            if of == fields {
+                return Some(self.payload_part(of, first, nth, node));
+            }
+            let at = self.names.at(node);
+            self.names.error(SemaError::GetOfOther {
+                of: fields,
+                found: of,
+                at,
+            });
+            return Some(self.error_expr(node));
+        }
         let mut base = self.place(base, Expect::None);
         loop {
             base = self.through_references(base);
-            if self.ty(base) == of {
+            if FieldsIn::Type(self.ty(base)) == fields {
                 break;
             }
             let Some(value) = self.box_get(base) else {
@@ -120,17 +132,21 @@ impl Checker<'_> {
         if found == self.error {
             return Some(self.error_expr(node));
         }
-        if found != of {
+        if FieldsIn::Type(found) != fields {
             let at = self.names.at(node);
-            self.names.error(SemaError::GetOfOther { of, found, at });
+            self.names.error(SemaError::GetOfOther {
+                of: fields,
+                found: FieldsIn::Type(found),
+                at,
+            });
             return Some(self.error_expr(node));
         }
-        let ty = self.names.field_type(of, nth);
+        let ty = self.names.field_type(fields, nth);
         if ty == self.error {
             return Some(self.error_expr(node));
         }
         let field = self.push(Expr::Field { base, field: nth }, ty, node);
-        if self.sees_field(of, nth) {
+        if self.sees_field(found, nth) {
             return Some(field);
         }
         let reference = self.names.reference(Mutability::Shared, ty);
@@ -138,6 +154,72 @@ impl Checker<'_> {
         let place = field;
         let lent = self.push(Expr::Ref { borrow, place }, reference, node);
         Some(self.push(Expr::Deref(lent), ty, node))
+    }
+
+    /// The variant that the name at `node` stands for, a loop's or a `comptime` binding's: its
+    /// enum and its position.
+    pub(super) fn variant_of_name(&mut self, node: NodeId) -> Option<(TyId, u32)> {
+        match self.local_at(node)? {
+            Local::Reflected(Reflected::Variant { of, nth }) => Some((of, nth)),
+            _ => None,
+        }
+    }
+
+    /// The variant all of whose fields the name at `node` stands for, and the first of their
+    /// bindings.
+    fn payload(&mut self, node: NodeId) -> Option<(FieldsIn, BindingId)> {
+        match self.local_at(node)? {
+            Local::Payload { of, first } => Some((of, first)),
+            _ => None,
+        }
+    }
+
+    fn local_at(&mut self, node: NodeId) -> Option<Local> {
+        let Node::Name = self.names.node(node) else {
+            return None;
+        };
+        let name = self.names.symbol(self.names.first_token(node));
+        self.names.local(name)
+    }
+
+    /// The field at the position `nth` of the variant `of`, whose fields the bindings from
+    /// `first` on hold: through the reference where the pattern bound one to it.
+    fn payload_part(&mut self, of: FieldsIn, first: BindingId, nth: u32, node: NodeId) -> ExprId {
+        let ty = self.names.field_type(of, nth);
+        let binding = BindingId::new(first.index() + nth);
+        self.capture(binding, node);
+        let bound = self.bindings[binding].ty;
+        let value = self.push(Expr::Binding(binding), bound, node);
+        if bound == ty || bound == self.error {
+            value
+        } else {
+            self.push(Expr::Deref(value), ty, node)
+        }
+    }
+
+    /// `a.field(name)`, where `a` stands for all that a variant holds.
+    pub(super) fn payload_field(
+        &mut self,
+        base: NodeId,
+        name: TokenId,
+        args: NodeList,
+        node: NodeId,
+    ) -> Option<ExprId> {
+        if self.names.token_text(name) != "field" || args.len() != 1 {
+            return None;
+        }
+        let (of, first) = self.payload(base)?;
+        let FieldsIn::Variant { of: ty, nth } = of else {
+            unreachable!("a pattern binds all that a variant holds");
+        };
+        let fields = FieldsOf::Variant { ty, variant: nth };
+        let found = self
+            .known_field_name(self.names.nth(args, 0))
+            .and_then(|name| self.field_position(fields, name));
+        Some(match found {
+            Ok(nth) => self.payload_part(of, first, nth, node),
+            Err(Reported(())) => self.error_expr(node),
+        })
     }
 
     /// Whether the module being checked may name the field at the position `nth` of `of`, a
@@ -168,17 +250,24 @@ impl Checker<'_> {
     /// `base.field(name)`: the field of the name `name` is, which is known as the program is
     /// compiled.
     pub(super) fn field_by_name(&mut self, base: ExprId, name: NodeId, node: NodeId) -> ExprId {
+        match self.known_field_name(name) {
+            Ok(name) => self.field_of(base, name, node),
+            Err(Reported(())) => self.error_expr(node),
+        }
+    }
+
+    /// The name of a field that the value written at `name` is, as the program is compiled.
+    fn known_field_name(&mut self, name: NodeId) -> Result<FieldName, Reported> {
         let value = self.expr(name, Expect::Type(self.text_ref));
         if self.tys[value] == self.error {
-            return self.error_expr(node);
+            return Err(Reported(()));
         }
         let at = self.names.at(name);
         if let Expr::Literal(value) = self.exprs[value]
             && let Value::Str(symbol) = self.names.program.values[value]
         {
-            return self.field_of(base, FieldName { symbol, at }, node);
+            return Ok(FieldName { symbol, at });
         }
-        self.names.error(SemaError::FieldNameUnknown { at });
-        self.error_expr(node)
+        Err(self.names.error(SemaError::FieldNameUnknown { at }))
     }
 }

@@ -13,7 +13,7 @@ use crate::program::def::DefId;
 use crate::program::error::SemaError;
 use crate::program::field::Field;
 use crate::program::package::Symbol;
-use crate::program::reflected::Reflected;
+use crate::program::reflected::{FieldsIn, Reflected};
 use crate::program::reported::Reported;
 use crate::program::shape::ShapeRegions;
 use crate::program::ty::{Arg, TyId, TyKind};
@@ -162,13 +162,20 @@ impl Resolver<'_> {
                         Reflected::Field { of, nth } => {
                             let whole = self.regions_of(reading, iterable);
                             let part = self.field_type(of, nth);
+                            let (ty, position) = match of {
+                                FieldsIn::Type(ty) => (ty, nth),
+                                FieldsIn::Variant { of, nth: variant } => {
+                                    (of, self.program.variant_field_index(of, variant, nth))
+                                }
+                            };
                             let mut regions = Vec::new();
-                            self.program.field_regions(of, nth, part, &mut |nth| {
+                            self.program.field_regions(ty, position, part, &mut |nth| {
                                 regions.push(whole[index::to_usize(nth)]);
                             });
                             regions
                         }
-                        _ => Vec::new(),
+                        // Its fields hold what the enum does.
+                        _ => self.regions_of(reading, iterable),
                     };
                     let scope = self.locals_mark();
                     self.declare_local(name, Local::Reflected(reflected));

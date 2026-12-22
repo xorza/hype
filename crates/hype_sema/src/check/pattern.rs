@@ -11,9 +11,10 @@ use crate::hir::{BindingId, Expr, ExprId, Pat, PatId};
 use crate::program::def::{DefId, DefKind};
 use crate::program::error::{Expected, FieldsOwner, OrDiffers, SemaError};
 use crate::program::package::Symbol;
+use crate::program::reflected::FieldsIn;
 use crate::program::reported::Reported;
 use crate::program::ty::{TyId, TyKind};
-use crate::resolve::Named;
+use crate::resolve::{Local, Named};
 use crate::value::Value;
 
 /// What a pattern matches: a value, or a part of one.
@@ -201,6 +202,11 @@ impl Checker<'_> {
                 self.push_pat(Pat::Fields(IdList::default()), ty, node)
             }
             Node::Tuple { fields } => self.tuple_pattern(fields, part, node),
+            Node::Call { callee, args }
+                if let Some((of, variant)) = self.variant_of_name(callee) =>
+            {
+                self.payload_pattern(of, variant, args, part, node)
+            }
             Node::Call { callee, args } => match self.constructor(callee) {
                 Ok(Constructor::Struct { def, written }) => {
                     let Ok((named, ty)) = self.pattern_adt(def, written, ty, node) else {
@@ -584,6 +590,123 @@ impl Checker<'_> {
         self.push_pat(pat, ty, node)
     }
 
+    /// `v(a)`, where `v` stands for the variant at `variant` of the enum `of`: binds each of
+    /// its fields as the pattern written out does, under no name but `a`, which stands for them
+    /// all.
+    fn payload_pattern(
+        &mut self,
+        of: TyId,
+        variant: u32,
+        args: NodeList,
+        part: Part,
+        node: NodeId,
+    ) -> PatId {
+        self.loop_variants += 1;
+        let arg = (args.len() == 1).then(|| self.names.nth(args, 0));
+        let bound = match arg.map(|arg| (arg, self.names.node(arg))) {
+            Some((_, Node::Wildcard)) => None,
+            Some((arg, Node::Name)) if !self.names.is_lang_variant(self.names.first_token(arg)) => {
+                Some((self.names.first_token(arg), Mutability::Shared))
+            }
+            Some((_, Node::MutBind { name })) => Some((name, Mutability::Mutable)),
+            _ => {
+                let at = self.names.at(node);
+                self.names.error(SemaError::PayloadForm { at });
+                self.patterns_alone(args);
+                return self.push_pat(Pat::Wild, self.error, node);
+            }
+        };
+        if let Some((token, _)) = bound {
+            let at = self.names.at_token(token);
+            if !self.or_frames.is_empty() {
+                self.names.error(SemaError::PayloadInOr { at });
+                return self.push_pat(Pat::Wild, self.error, node);
+            }
+            let name = self.names.symbol(token);
+            if self.is_redeclared(name, token) {
+                return self.push_pat(Pat::Wild, self.error, node);
+            }
+            self.pat_names.push(PatName { name, token });
+        }
+        let ty = self.pattern_ty(of, part.ty, node);
+        let fields = FieldsIn::Variant { of, nth: variant };
+        let first = BindingId::new(self.bindings.len());
+        let mark = self.pat_stack.len();
+        let count = self.names.program.variant_fields(of, variant).len();
+        for nth in 0..index::from_usize(count) {
+            let field = Part {
+                ty: self.names.field_type(fields, nth),
+                lent: part.lent,
+            };
+            let pat = if let Some((token, mutability)) = bound {
+                let (lent, ty) = self.bound_ty(token, mutability, field);
+                let binding = self.push_binding(token, ty, mutability);
+                self.push_bound(Bound { binding, lent }, field, node)
+            } else {
+                self.push_pat(Pat::Wild, field.ty, node)
+            };
+            self.pat_stack.push(pat);
+        }
+        if let Some((token, _)) = bound
+            && self.names.declarable(token).is_ok()
+        {
+            let name = self.names.symbol(token);
+            let of = fields;
+            self.names.declare_local(name, Local::Payload { of, first });
+        }
+        let fields = self.pat_lists.push(&self.pat_stack[mark..]);
+        self.pat_stack.truncate(mark);
+        self.push_pat(Pat::Variant { variant, fields }, ty, node)
+    }
+
+    /// How a name at `token` binds `part`, and the type it has: a reference to what is behind
+    /// one.
+    fn bound_ty(
+        &mut self,
+        token: TokenId,
+        mutability: Mutability,
+        part: Part,
+    ) -> (Option<Mutability>, TyId) {
+        let lent = part.lent.filter(|_| self.kind(part.ty) != TyKind::Error);
+        let ty = match lent {
+            Some(lent) => self.names.reference(lent, part.ty),
+            None => part.ty,
+        };
+        if let (Some(_), Mutability::Mutable) = (lent, mutability) {
+            let at = self.names.at_token(token);
+            self.names.error(SemaError::MutOfReference { ty, at });
+        }
+        (lent, ty)
+    }
+
+    /// Whether the pattern being checked bound `name` before `token`, which is reported.
+    fn is_redeclared(&mut self, name: Symbol, token: TokenId) -> bool {
+        let first = self.pat_names.iter().find(|bound| bound.name == name);
+        let Some(&PatName { token: first, .. }) = first else {
+            return false;
+        };
+        let (at, first) = (self.names.at_token(token), self.names.at_token(first));
+        self.names.error(SemaError::Redeclared { at, first });
+        true
+    }
+
+    /// The pattern that binds `part` as `bound` says.
+    fn push_bound(&mut self, bound: Bound, part: Part, node: NodeId) -> PatId {
+        // The sides of an `|` may bind a name each in its own way.
+        if !self.pat_bound.contains(&bound) {
+            self.pat_bound.push(bound);
+        }
+        let Bound { binding, lent } = bound;
+        let pat = match lent {
+            Some(mutability) => Pat::Lent {
+                binding,
+                mutability,
+            },
+            None => Pat::Binding(binding),
+        };
+        self.push_pat(pat, part.ty, node)
+    }
+
     /// `A | B | C`: each side matches `part`, and binds what the first binds.
     fn or_pattern(&mut self, node: NodeId, part: Part) -> PatId {
         let mark = self.pat_stack.len();
@@ -661,15 +784,7 @@ impl Checker<'_> {
     /// What is behind a reference is bound as a reference to it.
     fn bind(&mut self, token: TokenId, mutability: Mutability, part: Part, node: NodeId) -> PatId {
         let name = self.names.symbol(token);
-        let lent = part.lent.filter(|_| self.kind(part.ty) != TyKind::Error);
-        let ty = match lent {
-            Some(lent) => self.names.reference(lent, part.ty),
-            None => part.ty,
-        };
-        if let (Some(_), Mutability::Mutable) = (lent, mutability) {
-            let at = self.names.at_token(token);
-            self.names.error(SemaError::MutOfReference { ty, at });
-        }
+        let (lent, ty) = self.bound_ty(token, mutability, part);
         // The innermost `|` past its first side decides what the name is.
         let mut binding = None;
         for frame in self.or_frames.iter().rev() {
@@ -718,20 +833,12 @@ impl Checker<'_> {
         let binding = if let Some(binding) = binding {
             binding
         } else {
-            let first = self.pat_names.iter().find(|bound| bound.name == name);
-            if let Some(first) = first {
-                let (at, first) = (self.names.at_token(token), self.names.at_token(first.token));
-                self.names.error(SemaError::Redeclared { at, first });
+            if self.is_redeclared(name, token) {
                 return self.push_pat(Pat::Wild, self.error, node);
             }
             self.pat_names.push(PatName { name, token });
             self.declare(token, ty, mutability)
         };
-        // The sides of an `|` may bind it each in its own way.
-        let bound = Bound { binding, lent };
-        if !self.pat_bound.contains(&bound) {
-            self.pat_bound.push(bound);
-        }
         // The first side of each `|` it is in binds it for the sides after.
         if self
             .or_frames
@@ -744,14 +851,7 @@ impl Checker<'_> {
                 seen: None,
             });
         }
-        let pat = match lent {
-            Some(mutability) => Pat::Lent {
-                binding,
-                mutability,
-            },
-            None => Pat::Binding(binding),
-        };
-        self.push_pat(pat, part.ty, node)
+        self.push_bound(Bound { binding, lent }, part, node)
     }
 
     /// Whether a pattern takes its value apart: names a struct, a tuple or a variant, on

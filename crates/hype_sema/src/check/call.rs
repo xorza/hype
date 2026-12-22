@@ -298,6 +298,9 @@ impl Checker<'_> {
         node: NodeId,
         expect: Expect,
     ) -> ExprId {
+        if let Some((ty, variant)) = self.variant_of_name(callee) {
+            return self.reflected_variant_value(ty, variant, args, node);
+        }
         let named = match self.names.node(callee) {
             Node::Field { base, name } => {
                 if let Some(read) = self.marker_read(base, name, args, node) {
@@ -567,6 +570,9 @@ impl Checker<'_> {
     /// every reference, which lends the value or takes it as the method's `self` says.
     fn method_call(&mut self, base: NodeId, name: TokenId, args: NodeList, node: NodeId) -> ExprId {
         if let Some(read) = self.get(base, name, args, node) {
+            return read;
+        }
+        if let Some(read) = self.payload_field(base, name, args, node) {
             return read;
         }
         let mut receiver = self.place(base, Expect::None);

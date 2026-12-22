@@ -8,7 +8,21 @@ use crate::check::pattern::Part;
 use crate::check::{Checker, Expect, LoopFrame, Matched};
 use crate::hir::{Expr, ExprId, Pat, PatId};
 use crate::program::error::{ClosureExit, SemaError};
+use crate::program::reported::Reported;
 use crate::program::ty::{TyId, TyKind};
+
+/// The arms of a `match`, as they are checked one after another.
+struct Arms {
+    /// The type of what each matches.
+    scrutinee: TyId,
+    /// What the place of the `match` takes, or else the first arm's type that has one.
+    expect: Expect,
+    /// The type of the first arm that has one.
+    ty: Option<TyId>,
+    /// Where, on the stack, those start that the type may leave no value: after the first arm of
+    /// a loop's variant, `v(a)`, or the first loop.
+    looped: Option<usize>,
+}
 
 impl Checker<'_> {
     pub(super) fn block(&mut self, statements: NodeList, node: NodeId, expect: Expect) -> ExprId {
@@ -66,7 +80,7 @@ impl Checker<'_> {
                 let value = self.scrutinee(value, &[pat], bound);
                 self.pat_bound.truncate(bound);
                 let expr = self.push(Expr::Let { pat, value }, self.unit, node);
-                self.matched.push(Matched::Expr(expr));
+                self.matched.push(Matched::Let(expr));
                 return expr;
             }
         };
@@ -117,29 +131,14 @@ impl Checker<'_> {
         let scrutinee_ty = self.ty(scrutinee);
         let bound = self.pat_bound.len();
         let mark = self.stack.len();
-        let mut expect = expect;
-        let mut ty = None;
-        for nth in 0..arms.len() {
-            let arm = self.names.nth(arms, nth);
-            let Node::Arm { pattern, value } = self.names.node(arm) else {
-                unreachable!("a match's arms are arms");
-            };
-            let scope = self.names.locals_mark();
-            let pat = self.pattern_top(pattern, Part::given(scrutinee_ty));
-            let value = self.expr(value, expect);
-            self.names.leave(scope);
-            let value_ty = self.ty(value);
-            if !matches!(self.kind(value_ty), TyKind::Never | TyKind::Error) {
-                if ty.is_none() {
-                    ty = Some(value_ty);
-                }
-                if expect == Expect::None {
-                    expect = Expect::Type(value_ty);
-                }
-            }
-            let arm = self.push(Expr::Arm { pat, value }, value_ty, arm);
-            self.stack.push(arm);
-        }
+        let mut run = Arms {
+            scrutinee: scrutinee_ty,
+            expect,
+            ty: None,
+            looped: None,
+        };
+        let is_known = self.arm_list(&mut run, arms).is_ok();
+        let Arms { ty, looped, .. } = run;
         let pats: Vec<PatId> = self.stack[mark..]
             .iter()
             .map(|&arm| match self.exprs[arm] {
@@ -149,15 +148,91 @@ impl Checker<'_> {
             .collect();
         let scrutinee = self.scrutinee(scrutinee, &pats, bound);
         self.pat_bound.truncate(bound);
+        let reached = looped.unwrap_or(self.stack.len()) - mark;
         let arms = self.take_list(mark);
+        if !is_known {
+            return self.push(Expr::Match { scrutinee, arms }, self.error, node);
+        }
         let ty = match ty {
             Some(ty) => self.resolved(ty),
             // No arm gives a value: each leaves, or there is none.
             None => self.never,
         };
         let expr = self.push(Expr::Match { scrutinee, arms }, ty, node);
-        self.matched.push(Matched::Expr(expr));
+        self.matched.push(Matched::Match { expr, reached });
         expr
+    }
+
+    /// Pushes each arm written in `list`, a `comptime` block's as it is unrolled: an error where
+    /// one is not to be told.
+    fn arm_list(&mut self, run: &mut Arms, list: NodeList) -> Result<(), Reported> {
+        let mut result = Ok(());
+        for nth in 0..list.len() {
+            let node = self.names.nth(list, nth);
+            result = self.arm_node(run, node).and(result);
+        }
+        result
+    }
+
+    fn arm_node(&mut self, run: &mut Arms, node: NodeId) -> Result<(), Reported> {
+        match self.names.node(node) {
+            Node::Arm { pattern, value } => {
+                self.arm(run, pattern, value, node);
+                Ok(())
+            }
+            Node::Arms { arms } => self.arm_list(run, arms),
+            Node::Comptime { inner } => match self.names.node(inner) {
+                Node::If { .. } => self.arm_if(run, inner, node),
+                _ => self.arm_node(run, inner),
+            },
+            // After an `else`.
+            Node::If { .. } => self.arm_if(run, node, node),
+            Node::For {
+                pattern,
+                iterable,
+                body,
+            } => {
+                let mut result = Ok(());
+                self.each_turn(pattern, iterable, |checker| {
+                    result = checker.arm_node(run, body).and(result);
+                })?;
+                run.looped.get_or_insert(self.stack.len());
+                result
+            }
+            node => unreachable!("{node:?} is no arm of a `match`"),
+        }
+    }
+
+    /// The arms of the branch that `branches`, an `if`, picks. `node` is what its condition is
+    /// declared as: the `comptime` before it, where there is one.
+    fn arm_if(&mut self, run: &mut Arms, branches: NodeId, node: NodeId) -> Result<(), Reported> {
+        match self.picked(branches, node)? {
+            Some(arms) => self.arm_node(run, arms),
+            None => Ok(()),
+        }
+    }
+
+    fn arm(&mut self, run: &mut Arms, pattern: NodeId, value: NodeId, node: NodeId) {
+        let scope = self.names.locals_mark();
+        let variants = self.loop_variants;
+        let pat = self.pattern_top(pattern, Part::given(run.scrutinee));
+        let is_of_loop = self.loop_variants > variants;
+        let value = self.expr(value, run.expect);
+        self.names.leave(scope);
+        let value_ty = self.ty(value);
+        if !matches!(self.kind(value_ty), TyKind::Never | TyKind::Error) {
+            if run.ty.is_none() {
+                run.ty = Some(value_ty);
+            }
+            if run.expect == Expect::None {
+                run.expect = Expect::Type(value_ty);
+            }
+        }
+        let arm = self.push(Expr::Arm { pat, value }, value_ty, node);
+        self.stack.push(arm);
+        if is_of_loop {
+            run.looped.get_or_insert(self.stack.len());
+        }
     }
 
     pub(super) fn unsafe_block(&mut self, body: NodeId, node: NodeId, expect: Expect) -> ExprId {

@@ -528,6 +528,7 @@ impl Parser<'_> {
             Body::Statements => self.block(),
             Body::Members => self.members_block(),
             Body::Fields => self.fields_block(),
+            Body::Arms => self.arms_block(),
         }
     }
 
@@ -598,12 +599,24 @@ impl Parser<'_> {
         self.finish(start, Node::Match { scrutinee, arms })
     }
 
+    /// An arm, or a `comptime if` or `comptime for` over more of them.
     fn arm(&mut self) -> NodeId {
+        if self.at(T::KwComptime) {
+            return self.comptime(Body::Arms);
+        }
         let start = self.pos;
         let pattern = self.pattern();
         self.expect(T::FatArrow);
         let value = self.expression();
         self.finish(start, Node::Arm { pattern, value })
+    }
+
+    fn arms_block(&mut self) -> NodeId {
+        self.nested(|parser| {
+            let start = parser.pos;
+            let arms = parser.brace_list(Self::arm);
+            parser.finish(start, Node::Arms { arms })
+        })
     }
 
     fn closure(&mut self) -> NodeId {

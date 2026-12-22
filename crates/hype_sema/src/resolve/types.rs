@@ -561,7 +561,7 @@ impl Resolver<'_> {
                 let symbol = self.symbol(token);
                 match self.local(symbol) {
                     Some(Local::Comptime(def)) => return self.comptime_arg(def, node, ty),
-                    Some(Local::Binding(_) | Local::Outer) => {
+                    Some(Local::Binding(_) | Local::Payload { .. } | Local::Outer) => {
                         let at = self.at(node);
                         return Err(self.error(SemaError::NotComptime { at }));
                     }

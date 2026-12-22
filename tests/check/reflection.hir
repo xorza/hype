@@ -45,6 +45,11 @@ main.main() -> ()
         Ref: &Point
           Binding p: Point
     Call variants[Shape]: ()
+    Drop: ()
+      Call arms[Shape]: Shape
+        Ref: &Shape
+          Variant Dot: Shape
+        Variant Dot: Shape
     Call Point.own: ()
       Ref: &Point
         Binding p: Point
@@ -122,6 +127,44 @@ main.variants[Shape]() -> ()
       Block: ()
         value: Call take: ()
           Literal "Circle": &Str
+main.comptime() -> bool
+  Literal true: bool
+main.comptime() -> bool
+  Literal true: bool
+main.arms[Shape](e: &Shape, own: Shape) -> Shape
+  Block: Shape
+    Match: ()
+      Arm: ()
+        Deref: &Shape
+          Variant Dot: Shape
+        Block: ()
+          value: Block: ()
+      Arm: ()
+        Deref: &Shape
+          Variant Circle: Shape
+            r: Binding &a: f32
+        Block: ()
+          value: Block: ()
+            Block: ()
+              Let x: &f32
+                Ref: &f32
+                  Deref: f32
+                    Binding a: &f32
+      Binding e: &Shape
+    value: Match: Shape
+      Arm: Shape
+        Variant Dot: Shape
+        Variant Dot: Shape
+      Arm: Shape
+        Variant Circle: Shape
+          r: Binding a#1: f32
+        Variant Circle: Shape
+          r: Binding a#1: f32
+      Arm: Shape
+        Wild: Shape
+        Move: Shape
+          Binding own: Shape
+      Binding own: Shape
 main.comptime() -> bool
   Literal false: bool
 main.first[Point, f32](x: &Point) -> f32

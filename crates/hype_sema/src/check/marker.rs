@@ -12,7 +12,7 @@ use crate::program::def::DefId;
 use crate::program::error::SemaError;
 use crate::program::impl_block::Owner;
 use crate::program::package::Symbol;
-use crate::program::reflected::Reflected;
+use crate::program::reflected::{FieldsIn, Reflected};
 use crate::program::reported::Reported;
 use crate::program::ty::{TyId, TyKind};
 use crate::value::Value;
@@ -106,10 +106,16 @@ impl Checker<'_> {
                     _ => None,
                 }
             }
-            Ok(Reflected::Field { of, nth }) => match self.kind(of) {
+            Ok(Reflected::Field { of, nth }) => match self.kind(of.ty()) {
                 TyKind::Adt { def, .. } => {
                     let program = &*self.names.program;
-                    Some((program.def_file(def), program.field(of, nth).node))
+                    let field = match of {
+                        FieldsIn::Type(ty) => program.field(ty, nth),
+                        FieldsIn::Variant { of, nth: variant } => {
+                            program.variant_fields(of, variant)[index::to_usize(nth)]
+                        }
+                    };
+                    Some((program.def_file(def), field.node))
                 }
                 _ => None,
             },

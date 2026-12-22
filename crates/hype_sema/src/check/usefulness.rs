@@ -118,16 +118,22 @@ struct TooComplex;
 
 impl Usefulness<'_> {
     /// Checks the patterns of a `match`'s arms, in their order, or of a `let`, against a
-    /// value of `ty`: each arm and each side of `|` no value reaches, then a value none
-    /// matches.
-    pub(super) fn check(&self, arms: &[PatId], ty: TyId, findings: &mut Vec<Finding>) {
+    /// value of `ty`: each of the first `reached` arms and each side of `|` in them no value
+    /// reaches, then a value none of all the arms matches.
+    pub(super) fn check(
+        &self,
+        arms: &[PatId],
+        reached: usize,
+        ty: TyId,
+        findings: &mut Vec<Finding>,
+    ) {
         let mut run = Run {
             of: self,
             flats: Vec::new(),
             fields: Vec::new(),
             steps: 0,
         };
-        if run.check(arms, ty, findings).is_err() {
+        if run.check(arms, reached, ty, findings).is_err() {
             findings.clear();
             findings.push(Finding::TooComplex);
         }
@@ -138,6 +144,7 @@ impl Run<'_, '_> {
     fn check(
         &mut self,
         arms: &[PatId],
+        reached: usize,
         ty: TyId,
         findings: &mut Vec<Finding>,
     ) -> Result<(), TooComplex> {
@@ -156,7 +163,7 @@ impl Run<'_, '_> {
         for (nth, alt) in alternatives.iter().enumerate() {
             is_useful.push(self.useful(&rows[..nth], &[alt.flat])?.is_some());
         }
-        for (arm, run) in arms.iter().zip(&runs) {
+        for (arm, run) in arms[..reached].iter().zip(&runs) {
             if !is_useful[run.clone()].iter().any(|&useful| useful) {
                 let cases: Vec<usize> = run.clone().collect();
                 let covered = self.covered_cases(&alternatives, &runs, arms, &rows, &cases)?;

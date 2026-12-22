@@ -734,7 +734,7 @@ Comptime code has no effects and no `Heap`: calling a function that `uses` anyth
 
 ### Reflection
 
-A type parameter carries information available at compile time: `T.name`, `T.fields` (each with `f.name` and `f.type`), `T.variants` for an enum, `T.is_copy`, `T.is_number`. A field is read through its description with `x.get(f)`, or by name with `x.field(f.name)` when the value is of another type.
+A type parameter carries information available at compile time: `T.name`, `T.fields` (each with `f.name` and `f.type`), `T.variants` for an enum (each with `v.name` and `v.fields`), `T.is_copy`, `T.is_enum`, `T.is_number`. A field is read through its description with `x.get(f)`, or by name with `x.field(f.name)` when the value is of another type.
 
 ```
 fn debug[T](x: &T) uses impl Out {
@@ -756,7 +756,23 @@ fn show[T](x: &T) uses impl Out {
 - `x.get(f)` is the field itself, as `x.hp` is, and is lent, set or moved as one. A field private to another module is read through it and no more: what `x.get(f)` gives there stands behind a `&`. `x.field(name)` sees what `x.name` would. Refused: a private field given in full, which passes its module by; an error, with which nothing shows a type of another package.
 - The branch that `comptime if` does not choose is not compiled at all.
 - `comptime for` and `comptime if` stand in a list between commas too, where its items are named: the fields of a generic struct, the fields of a struct's or a variant's value, and the arms of a `match`. What they hold is more of the list, and the list is checked once they are unrolled: a value still sets every field once, and a `match` covers every variant.
-- `v(a)` as the pattern of a loop's variant binds in `a` all the variant holds, read by `a.get(f)` for each `f` of `v.fields`, and `v(...)` is a value of the variant.
+- `v(a)` as the pattern of a loop's variant binds in `a` all the variant holds, read by `a.get(f)` for each `f` of `v.fields`, and `v(...)` is a value of the variant, with every field named and empty parentheses where it has none:
+
+```
+trait Clone {
+    fn clone(self: &Self) -> Self {
+        match self {
+            comptime for v in Self.variants {
+                v(a) => v(comptime for f in v.fields { f.name: a.get(f).clone() })
+            }
+        }
+    }
+}
+```
+
+- `v(a)` binds as the pattern that names every field does: what is copied, moved or lent by one is by the other. `a` alone is no value, and `a.get(f)` is the field itself, through the reference where the pattern binds one; `a.field(name)` names it. `v(_)` matches the variant whatever it holds. Refused: `a` as a tuple of the fields, which would copy or move them all where one is read, and is no value where the enum is behind a reference.
+- After an arm of a loop's variant, or a whole loop, an arm no value reaches is no error: `_ => false` after `v(b) => ...` has nothing left in an enum of one variant and is needed in every other. In a `match` written out it stays one. Refused: an error for the instance, by which a derive works for no enum of one variant.
+- `T.is_enum` lets one body hold both forms, `comptime if Self.is_enum { match ... } else { ... }`, which asks for the `fields` of no enum. Refused: `variants` telling an enum by how many it has, which an enum of none and a number share.
 - A function that uses reflection is checked when a type is substituted, not where it is declared. Ordinary generics with bounds are still checked at the declaration. It is one whose body asks something of a type parameter or computes something of one with `comptime`; its signature is checked where it is declared, as any function's. An error in its body names the types it was found with. A value of a parameter's type has the methods its bounds give before any of the type's own.
 
 ### Derived types

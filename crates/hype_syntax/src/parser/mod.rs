@@ -66,6 +66,8 @@ pub(super) enum Body {
     Members,
     /// The fields of a value of a struct or a variant, under `comptime`.
     Fields,
+    /// The arms of a `match`, under `comptime`.
+    Arms,
 }
 
 impl<'a> Parser<'a> {
@@ -993,7 +995,7 @@ impl<'a> Parser<'a> {
                     Node::If { then: body, .. } | Node::For { body, .. } => {
                         matches!(
                             self.ast.node(body),
-                            Node::Members { .. } | Node::Fields { .. }
+                            Node::Members { .. } | Node::Fields { .. } | Node::Arms { .. }
                         )
                     }
                     _ => false,

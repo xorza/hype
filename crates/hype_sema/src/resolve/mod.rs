@@ -18,7 +18,7 @@ use crate::program::instance::Instance;
 use crate::program::lazy::Lazy;
 use crate::program::module::{Entity, ModuleId};
 use crate::program::package::Symbol;
-use crate::program::reflected::Reflected;
+use crate::program::reflected::{FieldsIn, Reflected};
 use crate::program::reported::Reported;
 use crate::program::ty::{Arg, ArgsId, Closing, Marks, ParamTy, Sizing, TupleField, TyId, TyKind};
 use crate::program::variant::Variant;
@@ -96,6 +96,9 @@ pub(crate) enum Local {
     /// A binding of the body around a comptime value, which the value cannot read: it is
     /// computed before the body runs.
     Outer,
+    /// The `a` of the pattern `v(a)`: all that the variant `of` holds, no value of its own.
+    /// `first` and those after it are the bindings of its fields, in their order.
+    Payload { of: FieldsIn, first: BindingId },
     /// The name of a `comptime for`, or a `comptime` binding of a type, a field or another
     /// thing a type is asked of.
     Reflected(Reflected),
@@ -250,7 +253,7 @@ impl<'p> Resolver<'p> {
         out.extend(self.hidden.iter().map(|&(name, _)| {
             let local = self.local(name).expect("a name declared is visible");
             let local = match local {
-                Local::Binding(_) | Local::Outer => Local::Outer,
+                Local::Binding(_) | Local::Payload { .. } | Local::Outer => Local::Outer,
                 Local::Comptime(_) | Local::Reflected(_) => local,
             };
             (name, local)

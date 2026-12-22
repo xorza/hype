@@ -23,17 +23,6 @@ what is to build.
   [`inline else`](https://ziglang.org/documentation/0.14.1/#Inline-Switch-Prongs), whose cases are checked
   to be all there. Refused: `Eq` and `Show` of an enum written by the compiler, an exception to a derive
   being an ordinary trait.
-- **`v(a)` is the pattern that names every field of the variant, and `a.get(f)` the name of `f`'s**, so it
-  copies, moves and lends as the pattern written out does; `a.get(f)` is the field itself, through the
-  reference where the pattern binds one. `a` alone is no value: it is read by `get` and
-  `field`. For a variant with no fields it binds none. Refused: `a` as a tuple of the fields, which would
-  copy or move them all where one is read, and is no value at all where the enum is behind a reference.
-- **`T.is_enum` joins what is read of a type**, a `bool` as `T.is_copy` is: one default holds both forms,
-  `comptime if Self.is_enum { match … } else { … }`, and asks `Self.fields` of no enum. Refused: a `variants`
-  that tells an enum by how many it has, which an enum of none and a number share.
-- **An arm no value reaches is no error after the arms of a loop**: `_ => false` after `v(b) =>` has nothing
-  left in an enum of one variant, and is needed in every other. It stays one in a `match` written out.
-  Refused: an error for the instance, by which `Eq` derives for no enum of one variant.
 - **An enum's derived `Show` writes the variant's name and its fields**, `Circle(r: 2.0)`, and `Empty` alone
   where it has none, as Rust's derived `Debug`
   [writes the name of the variant](https://doc.rust-lang.org/std/fmt/trait.Debug.html). Refused:
@@ -76,15 +65,6 @@ what is to build.
 ## Shapes
 
 ```rust
-// program/reflected.rs
-enum FieldsIn { Type(TyId), Variant { of: TyId, nth: u32 } }
-// `Reflected::Fields(FieldsIn)`, `Reflected::Field { of: FieldsIn, nth: u32 }`.
-
-// resolve: what a name of a body stands for gains `Local::Payload { of: FieldsIn, first: BindingId }`,
-// the bindings of `v(a)`'s fields in their order.
-
-// hype_syntax: `Body` gains `Arms`, as it has `Fields`.
-
 // hype_source: `Diagnostic` gains `severity: Severity`, `Error` or `Warning`.
 // hype_sema: `Program::warnings: Vec<Deprecated>`, apart from `errors`, so `is_sound` does not change.
 struct Deprecated { item: Named, text: Symbol, at: Location }
@@ -102,13 +82,13 @@ struct Deprecated { item: Named, text: Symbol, at: Location }
   may end before what a call is lent, as Rust refuses it for a `dyn Fn`.
 - **3. No `Specialized`**: the module a default sees the fields of `Self` as is found from the instance, whose
   arguments are the header of its one impl. Kept beside it, it would be told twice.
+- **5. The arm of a loop's variant sets where the leniency starts**, not the loop alone: in
+  `v(a) => match other { v(b) => …, _ => false }` the inner `match` has no loop of its own.
 
 ## Plan
 
 Each batch ends green, its grammars, its `DESIGN.md` lines and their Zed pin with it.
 
-- [ ] **5. Arms for each variant**: `v(a)`, `v.fields`, `v(...)` as a value, `T.is_enum`, the arm after a loop.
-  Tests: a `Clone` of an enum with a `String`, run; an enum of one variant; a loop that leaves a variant out.
 - [ ] **6. `Eq` and `Show` of an enum**, in `std`'s defaults, both over `match self`. `Arch`, `Os` and `Ordering` derive
   `Eq`, and `Option` and `Result` too.
 - [ ] **7. Markers on variants and their fields**, read by `v.has`, `v.attr`, `f.has` and `f.attr`. Tests: each

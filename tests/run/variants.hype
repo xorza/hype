@@ -1,0 +1,142 @@
+//- package
+name = "corpus.variants"
+dependencies = (std: (path: "../library/std"))
+//- main
+use std.alloc.Heap
+use std.out.Out
+use std.out.print
+use std.string.String
+
+enum Shape { Circle { r: f64 }, Empty, Label { at: i32, text: Text } }
+enum One { Only { n: i32 } }
+struct Text { s: String, heap: Heap }
+
+trait Clone {
+    fn clone(self: &Self) -> Self {
+        comptime if Self.is_enum {
+            match self {
+                comptime for v in Self.variants {
+                    v(a) => v(comptime for f in v.fields { f.name: a.get(f).clone() }),
+                }
+            }
+        } else {
+            Self(comptime for f in Self.fields { f.name: self.get(f).clone() })
+        }
+    }
+}
+impl Clone for i32 { fn clone(self: &Self) -> Self { *self } }
+impl Clone for f64 { fn clone(self: &Self) -> Self { *self } }
+impl Clone for Text {
+    fn clone(self: &Self) -> Self {
+        Text(s: String.from(self.heap, self.s.as_str()), heap: self.heap)
+    }
+}
+@derive(Clone)
+struct Two { a: One, b: Option[Shape] }
+impl Clone for Shape { }
+impl Clone for One { }
+impl[T: Clone] Clone for Option[T] { }
+
+trait Same {
+    fn same(self: &Self, other: &Self) -> bool {
+        match self {
+            comptime for v in Self.variants {
+                v(a) => match other {
+                    v(b) => {
+                        comptime for f in v.fields {
+                            if a.get(f) != b.field(f.name) { return false }
+                        }
+                        true
+                    },
+                    // No value of `One` is left for it.
+                    _ => false,
+                }
+            }
+        }
+    }
+    // Both at once, each named in one pattern.
+    fn paired(self: Self, other: Self) -> bool {
+        match (a: self.move(), b: other.move()) {
+            comptime for v in Self.variants { (a: v(_), b: v(_)) => true }
+            _ => false
+        }
+    }
+}
+@derive(Same)
+enum Flat { A { n: i32, m: f32 }, B }
+impl Same for One { }
+
+fn bump[T](x: &mut T) {
+    match x {
+        comptime for v in T.variants {
+            comptime if v.name == "Empty" { v(_) => print_nothing() } else if v.name != "Label" {
+                v(a) => { comptime for f in v.fields { a.get(f) += 1.0 } }
+            }
+        }
+        _ => { }
+    }
+}
+fn print_nothing() { }
+
+fn name[T](x: &T) -> &Str {
+    match x { comptime for v in T.variants { v(_) => v.name } }
+}
+
+// Taken out of the value: moved, and changed in place.
+fn sum[T](x: T, y: i32) -> i32 {
+    match x {
+        comptime for v in T.variants {
+            v(mut a) => {
+                mut sum = 0_i32
+                comptime for f in v.fields {
+                    a.get(f) += y
+                    sum += a.get(f).move()
+                }
+                sum
+            }
+        }
+    }
+}
+
+// All that the variants of an enum hold, in one struct.
+struct Held[T] {
+    comptime for v in T.variants {
+        comptime for f in v.fields { f.name: Option[f.type] }
+        comptime if !T.is_enum { none: i32 }
+    }
+}
+enum Lent { A { text: &Str }, B { n: i32 } }
+
+fn is_enum[T]() -> bool { T.is_enum }
+
+fn main(heap: Heap) uses impl Out {
+    let label = Shape.Label(at: 3, text: Text(s: String.from(heap, "hi"), heap: heap))
+    match &label.clone() {
+        Shape.Label(at, text) => print("${at} ${text.s}"),
+        _ => print("other"),
+    }
+    let two = Two(a: One.Only(n: 4), b: Some(label.move())).clone()
+    match &two.b {
+        Some(Shape.Label(at, text)) => print("${at} ${text.s}"),
+        _ => print("other"),
+    }
+    match two.a { One.Only(n) => print(n) }
+    print(name(&Shape.Empty.clone()))
+    print(One.Only(n: 1).same(&One.Only(n: 1)))
+    print(One.Only(n: 1).same(&One.Only(n: 2)))
+    print(Flat.B.same(&Flat.B))
+    print(Flat.A(n: 1, m: 2.0).same(&Flat.B))
+    print(Flat.A(n: 1, m: 2.0).same(&Flat.A(n: 1, m: 2.0)))
+    print(Flat.A(n: 1, m: 2.0).same(&Flat.A(n: 1, m: 2.5)))
+    print(Flat.A(n: 1, m: 2.0).paired(Flat.A(n: 9, m: 2.0)))
+    print(Flat.A(n: 1, m: 2.0).paired(Flat.B))
+    mut circle = Shape.Circle(r: 1.5)
+    bump(&mut circle)
+    match &circle { Shape.Circle(r) => print(r), _ => print("other") }
+    print(name(&circle))
+    print(sum(One.Only(n: 41), 100))
+    let word = String.from(heap, "word")
+    let held = Held[Lent](text: Some(word.as_str()), n: None)
+    match held.text { Some(text) => print(text), None => print("none") }
+    print("${is_enum[One]()} ${is_enum[Two]()} ${is_enum[i32]()} ${is_enum[Option[i32]]()}")
+}

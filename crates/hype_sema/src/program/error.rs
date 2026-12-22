@@ -16,6 +16,7 @@ use crate::program::intrinsic::Intrinsic;
 use crate::program::lang::LangItem;
 use crate::program::module::{Module, ModuleId};
 use crate::program::package::Symbol;
+use crate::program::reflected::FieldsIn;
 use crate::program::trait_ref::TraitRef;
 use crate::program::ty::{TyId, TyKind};
 use crate::value::undefined::Undefined;
@@ -591,6 +592,18 @@ pub(crate) enum SemaError {
     DerivedName {
         at: Location,
     },
+    /// The pattern of a loop's variant with anything but one name in its parentheses.
+    PayloadForm {
+        at: Location,
+    },
+    /// A name for all that a variant holds, in a side of `|`.
+    PayloadInOr {
+        at: Location,
+    },
+    /// The name of all that a variant holds, where a value is written.
+    PayloadAlone {
+        at: Location,
+    },
     /// A `comptime` block of fields among the arguments of a function.
     ComptimeFields {
         at: Location,
@@ -632,8 +645,8 @@ pub(crate) enum SemaError {
     },
     /// `x.get(f)`, at `at`, where `f` is a field of `of`, and `x` a `found`.
     GetOfOther {
-        of: TyId,
-        found: TyId,
+        of: FieldsIn,
+        found: FieldsIn,
         at: Location,
     },
     /// `x.field(name)` with a name known only as the program runs.
@@ -2084,6 +2097,28 @@ impl SemaError {
             Self::SetTwice { name, at } => {
                 (format!("the field `{}` is written twice", symbol(name)), at)
             }
+            Self::PayloadForm { at } => (
+                String::from(
+                    "the pattern of a loop's variant takes one name for all it holds, as `v(a)`",
+                ),
+                at,
+            ),
+            Self::PayloadInOr { at } => (
+                format!(
+                    "`{}` stands for all that one variant holds, and the sides of `|` bind the \
+                     same names",
+                    text(at)
+                ),
+                at,
+            ),
+            Self::PayloadAlone { at } => (
+                format!(
+                    "`{0}` is no value: it stands for all that a variant holds, read by \
+                     `{0}.get(f)` and `{0}.field(name)`",
+                    text(at)
+                ),
+                at,
+            ),
             Self::ComptimeFields { at } => (
                 String::from(
                     "a `comptime` block in parentheses holds the fields of a struct's or a \
@@ -2357,10 +2392,11 @@ impl SemaError {
                     text(at),
                     match what {
                         Reflecting::Type => {
-                            "`name`, `fields`, `variants`, `is_copy` and `is_number` are read of one"
+                            "`name`, `fields`, `variants`, `is_copy`, `is_enum` and `is_number` are \
+                             read of one"
                         }
                         Reflecting::Field => "`name` and `type` are read of one",
-                        Reflecting::Variant => "`name` is read of one",
+                        Reflecting::Variant => "`name` and `fields` are read of one",
                     }
                 ),
                 at,
@@ -2369,8 +2405,11 @@ impl SemaError {
                 format!(
                     "this reads a field of `{}`, and the value is {}: `field` reads one by its \
                      name",
-                    program.ty_name(of),
-                    program.ty_phrase(found)
+                    of.name(program),
+                    match found {
+                        FieldsIn::Type(ty) => program.ty_phrase(ty),
+                        FieldsIn::Variant { .. } => format!("of `{}`", found.name(program)),
+                    }
                 ),
                 at,
             ),

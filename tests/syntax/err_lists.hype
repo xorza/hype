@@ -12,6 +12,7 @@ fn f() {
         2 => b,
         3
     }
+    match x { 1 => a comptime if A { b } }
 }
 
 // `...` before a parameter, and twice.

@@ -180,7 +180,7 @@ impl Checker<'_> {
         let value = self.scrutinee(value, &[pat], bound);
         self.pat_bound.truncate(bound);
         let expr = self.push(Expr::Let { pat, value }, self.unit, node);
-        self.matched.push(Matched::Expr(expr));
+        self.matched.push(Matched::Let(expr));
         expr
     }
 

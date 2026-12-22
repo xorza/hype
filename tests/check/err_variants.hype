@@ -1,0 +1,69 @@
+enum Mark { Named { text: &Str, n: i32 }, Owned { of: Own }, Bare }
+enum Round { Dot, Ring { r: f32 } }
+enum Lone { Only { n: i32 } }
+struct Own { n: i32 }
+
+// A loop's variant takes one name for all it holds, and that name is no value.
+fn bind[E](e: &E) {
+    match e {
+        comptime for v in E.variants {
+            v() => { },
+            v(a, b) => { },
+            v(n: a) => { },
+            v(1) => { },
+            v => { },
+        }
+    }
+    match (a: e, b: e) { comptime for v in E.variants { (a: v(c), b: v(c)) => { } } }
+    match e { comptime for v in E.variants { v(a) | _ => { } } }
+    match e { comptime for v in E.variants { v(mut a) => { } } }
+    match e {
+        comptime for v in E.variants {
+            v(a) => {
+                let b = a
+                let c = a.n
+                let d = a.field("none")
+                let f = a.field(e)
+                let g = a.len()
+                comptime for w in E.variants { comptime for f in w.fields { let h = a.get(f) } }
+                comptime for f in v.fields { let i = e.get(f) }
+                comptime j = a.field("n")
+            }
+        }
+    }
+}
+// The loop leaves `Round.Dot` out, which has no field: the message names it.
+fn some_of[E](e: &E) {
+    match e {
+        comptime for v in E.variants { comptime for f in v.fields { v(_) => { } } }
+    }
+}
+// After an arm of a loop's variant or a whole loop, an arm may have no value left. Before one, and
+// in what a loop writes first, it has one.
+fn cover[E](e: E, n: i32) {
+    match e { comptime for v in E.variants { v(_) => { } } _ => { } }
+    match e { Lone.Only(n) => { }, Lone.Only(n: _) => { }, comptime for v in E.variants { v(_) => { } } }
+    match n { _ => { }, comptime for v in E.variants { 1 => { } } 2 => { } }
+    match n { comptime for v in E.variants { 3 => { } } 4 => { }, 4 => { } }
+}
+fn other[E](n: i32) {
+    match n { comptime for f in n { 1 => { } } }
+    match n { comptime for v in E.variants { v(_) => { } } }
+}
+fn made[E](e: E) -> E {
+    comptime for v in E.variants {
+        let a: E = v()
+        let b: E = v(1)
+        let c: E = v(n: 1, n: 2)
+        let d = v
+    }
+    match e { comptime for v in E.variants { v(a) => v(comptime for f in v.fields { f.name: a.get(f) }) } }
+}
+
+fn main() {
+    bind(&Mark.Bare)
+    some_of(&Round.Dot)
+    cover(Lone.Only(n: 1), 1)
+    other[Lone](1)
+    made(Mark.Owned(of: Own(n: 1))).drop()
+}

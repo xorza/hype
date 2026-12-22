@@ -3,6 +3,7 @@
 
 use alloc::string::ToString;
 
+use hype_collections::index;
 use hype_syntax::{Node, NodeId, TokenId};
 
 use crate::program::builtin::Builtin;
@@ -11,7 +12,7 @@ use crate::program::def::{DefId, DefKind};
 use crate::program::error::{Reflecting, SemaError};
 use crate::program::generic_param::GenericKind;
 use crate::program::package::Symbol;
-use crate::program::reflected::Reflected;
+use crate::program::reflected::{FieldsIn, Reflected};
 use crate::program::reported::Reported;
 use crate::program::ty::{Arg, TyId, TyKind};
 use crate::resolve::{Local, Resolver};
@@ -106,9 +107,10 @@ impl Resolver<'_> {
                     "fields" if self.program.is_enum(ty) => {
                         return Err(self.error(SemaError::FieldsOfEnum { ty, at }));
                     }
-                    "fields" => Some(Reflected::Fields(ty)),
+                    "fields" => Some(Reflected::Fields(FieldsIn::Type(ty))),
                     "variants" => Some(Reflected::Variants(ty)),
                     "is_copy" => Some(Reflected::Bool(self.program.is_copy(ty, self.env()))),
+                    "is_enum" => Some(Reflected::Bool(self.program.is_enum(ty))),
                     "is_number" => Some(Reflected::Bool(matches!(
                         kind,
                         TyKind::Int(_) | TyKind::Float(_)
@@ -119,17 +121,18 @@ impl Resolver<'_> {
             }
             Reflected::Field { of, nth } => {
                 let found = match read {
-                    "name" => Some(Reflected::Text(self.program.field_symbol(of, nth))),
+                    "name" => Some(Reflected::Text(self.program.reflected_symbol(of, nth))),
                     "type" => Some(Reflected::Type(self.field_type(of, nth))),
                     _ => None,
                 };
                 (Reflecting::Field, found)
             }
             Reflected::Variant { of, nth } => {
-                let found = (read == "name").then(|| {
-                    let name = self.program.variant_symbol(of, nth);
-                    Reflected::Text(name)
-                });
+                let found = match read {
+                    "name" => Some(Reflected::Text(self.program.variant_symbol(of, nth))),
+                    "fields" => Some(Reflected::Fields(FieldsIn::Variant { of, nth })),
+                    _ => None,
+                };
                 (Reflecting::Variant, found)
             }
             Reflected::Fields(_)
@@ -142,15 +145,21 @@ impl Resolver<'_> {
         found.ok_or_else(|| self.error(SemaError::NoReflection { what, at }))
     }
 
-    /// The type of the field at the position `nth` of `of`, a struct or a tuple. A parameter's,
-    /// in the members of a derived struct as they are declared, stands as the parameter: a field
-    /// holds nothing that a value of the type does not.
-    pub(crate) fn field_type(&mut self, of: TyId, nth: u32) -> TyId {
-        if let TyKind::Param(_) = self.program.types[of] {
-            return of;
+    /// The type of the field at the position `nth` of `of`. A parameter's, in the members of a
+    /// derived struct as they are declared, stands as the parameter: a field holds nothing that a
+    /// value of the type does not.
+    pub(crate) fn field_type(&mut self, of: FieldsIn, nth: u32) -> TyId {
+        let ty = of.ty();
+        if let TyKind::Param(_) = self.program.types[ty] {
+            return ty;
         }
-        self.program.fill(of);
-        self.program.field_ty(of, nth)
+        self.program.fill(ty);
+        match of {
+            FieldsIn::Type(ty) => self.program.field_ty(ty, nth),
+            FieldsIn::Variant { of, nth: variant } => {
+                self.program.variant_field_ty(of, variant, nth)
+            }
+        }
     }
 
     /// What the name at `pattern` stands for at the first turn of a `comptime for` over
@@ -210,9 +219,14 @@ impl Resolver<'_> {
         }
     }
 
-    /// How many fields a value of `ty`, no enum, has: a struct and a tuple have some.
-    pub(crate) fn reflected_field_count(&mut self, ty: TyId) -> Result<u32, Reported> {
+    /// How many fields `of` has: a variant, a struct and a tuple have some.
+    fn reflected_field_count(&mut self, of: FieldsIn) -> Result<u32, Reported> {
+        let ty = of.ty();
         match self.program.types[ty] {
+            TyKind::Adt { .. } if let FieldsIn::Variant { nth, .. } = of => {
+                let fields = self.program.variant_fields(ty, nth);
+                Ok(index::from_usize(fields.len()))
+            }
             TyKind::Adt { def, .. } => {
                 if self.program.is_derived(def) {
                     self.program.shape(ty)?;

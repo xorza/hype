@@ -594,7 +594,38 @@ module.exports = grammar({
     let_condition: ($) =>
       seq("let", field("pattern", $._operand), "=", field("value", $._operand)),
 
-    match: ($) => seq("match", field("scrutinee", $._operand), braceList("arms", $.arm)),
+    match: ($) =>
+      seq(
+        "match",
+        field("scrutinee", $._operand),
+        braceList("arms", $.arm, alias($._arm_comptime, $.comptime)),
+      ),
+
+    // Above a block: a `comptime` that starts an arm holds arms, and is no pattern.
+    arms: ($) => prec(1, braceList("arms", $.arm, alias($._arm_comptime, $.comptime))),
+
+    _arm_comptime: ($) =>
+      prec(
+        1,
+        seq("comptime", field("inner", choice(alias($._arm_if, $.if), alias($._arm_for, $.for)))),
+      ),
+
+    _arm_if: ($) =>
+      seq(
+        "if",
+        field("condition", choice($._operand, $.let_condition)),
+        field("then", $.arms),
+        optional(seq("else", field("otherwise", choice(alias($._arm_if, $.if), $.arms)))),
+      ),
+
+    _arm_for: ($) =>
+      seq(
+        "for",
+        field("pattern", $._operand),
+        "in",
+        field("iterable", $._operand),
+        field("body", $.arms),
+      ),
 
     arm: ($) => seq(field("pattern", $._operand), "=>", field("value", $._expression)),
 
