@@ -13,6 +13,7 @@ mod error;
 mod file;
 mod macho;
 mod object;
+mod pe;
 mod relocation;
 mod sha256;
 

@@ -2,7 +2,7 @@ use hype_link::{ImportId, SymbolRef};
 use hype_sema::{BinOp, ConvertTy, PanicKind, Scalar, Step, UnOp};
 use hype_syntax::{FloatType, IntType, NumberType, Signedness};
 
-use crate::arguments::{Convention, StackSlots};
+use crate::arguments::{Convention, Registers, StackSlots};
 use crate::checks::Site;
 use crate::code::{Code, Label};
 use crate::extension::Extension;
@@ -37,12 +37,13 @@ impl MacroAssembler for Assembler {
 
     /// System V's for scalars
     /// ([psABI](https://gitlab.com/x86-psABIs/x86-64-ABI)), on every system.
-    const HYPE: Convention = Convention {
-        integer_count: 6,
+    const HYPE: Convention<Reg> = Convention {
+        integers: &[Reg::RDI, Reg::RSI, Reg::RDX, Reg::RCX, Reg::R8, Reg::R9],
         float_count: 8,
+        registers: Registers::ByKind,
         stack: StackSlots::Words,
+        shadow_size: 0,
     };
-    const ARGUMENTS: &'static [Reg] = &[Reg::RDI, Reg::RSI, Reg::RDX, Reg::RCX, Reg::R8, Reg::R9];
     const RESULTS: [Reg; 2] = [Reg::RAX, Reg::RDX];
     const RESULT_ADDRESS: Reg = Reg::R10;
     /// As the kernel takes them on x86-64
@@ -51,10 +52,18 @@ impl MacroAssembler for Assembler {
     const SYSCALL_NUMBER: Reg = Reg::RAX;
     const SYSCALL_WORDS: [Reg; 6] = [Reg::RDI, Reg::RSI, Reg::RDX, Reg::R10, Reg::R8, Reg::R9];
 
-    fn external(system: System) -> Convention {
+    fn external(system: System) -> Option<Convention<Reg>> {
         match system {
-            System::Linux => unreachable!("an executable for Linux links no library"),
+            System::Linux => None,
             System::Macos => unreachable!("no code is written for macOS on x86-64"),
+            // [Microsoft's](https://learn.microsoft.com/en-us/cpp/build/x64-calling-convention).
+            System::Windows => Some(Convention {
+                integers: &[Reg::RCX, Reg::RDX, Reg::R8, Reg::R9],
+                float_count: 4,
+                registers: Registers::ByPosition,
+                stack: StackSlots::Words,
+                shadow_size: 32,
+            }),
         }
     }
 
@@ -71,7 +80,10 @@ impl MacroAssembler for Assembler {
         self.branches.clear();
     }
 
+    /// A function ends in an instruction that is not run, so that where a call at its end
+    /// returns to is still in it: Windows finds by that address how a function is unwound.
     fn finish(&mut self) -> Result<(), TooLarge> {
+        self.push(Inst::Int3);
         self.write_branches()
     }
 
@@ -491,10 +503,6 @@ impl MacroAssembler for Assembler {
         self.push_linked(Inst::Call { offset: 0 }, target);
     }
 
-    fn jump(&mut self, target: SymbolRef) {
-        self.push_linked(Inst::Jmp { offset: 0 }, target);
-    }
-
     fn call_import(&mut self, import: ImportId) {
         self.push_linked(Inst::CallRip, SymbolRef::Import(import));
     }
@@ -515,29 +523,33 @@ impl MacroAssembler for Assembler {
 
     fn write_start(
         &mut self,
-        _symbols: &mut Symbols,
+        symbols: &mut Symbols,
         system: System,
         words: SymbolRef,
         main: SymbolRef,
         status: Status,
     ) {
-        Runtime::new(self, system).start(words, main, status);
+        Runtime::new(self, symbols, system).start(words, main, status);
     }
 
+    /// A frame and a call, where a jump would do: each function of an executable for Windows
+    /// starts with a frame's two instructions.
     fn write_heap(&mut self, state: SymbolRef, runtime: SymbolRef, arg_count: u8) {
+        self.enter(0);
         for nth in (0..usize::from(arg_count)).rev() {
-            self.mov(Self::ARGUMENTS[nth + 1], Self::ARGUMENTS[nth]);
+            self.mov(Self::HYPE.integers[nth + 1], Self::HYPE.integers[nth]);
         }
-        self.address_of(Self::ARGUMENTS[0], state);
-        self.jump(runtime);
+        self.address_of(Self::HYPE.integers[0], state);
+        self.call(runtime);
+        self.leave();
     }
 
-    fn write_panic(&mut self, _symbols: &mut Symbols, system: System) {
-        Runtime::new(self, system).panic();
+    fn write_panic(&mut self, symbols: &mut Symbols, system: System) {
+        Runtime::new(self, symbols, system).panic();
     }
 
-    fn write_panic_text(&mut self, _symbols: &mut Symbols, system: System) {
-        Runtime::new(self, system).panic_text();
+    fn write_panic_text(&mut self, symbols: &mut Symbols, system: System) {
+        Runtime::new(self, symbols, system).panic_text();
     }
 }
 
@@ -881,6 +893,8 @@ impl Assembler {
 mod tests {
     use alloc::vec::Vec;
 
+    use hype_link::{DatumId, FunctionId};
+
     use super::*;
     use crate::x86_64::assembler::bytes;
 
@@ -894,7 +908,7 @@ mod tests {
         let entered = |size| {
             let mut asm = Assembler::default();
             asm.enter(size);
-            asm.finish().unwrap();
+            asm.write_branches().unwrap();
             Vec::from(asm.code.bytes())
         };
         let saved = [
@@ -931,6 +945,37 @@ mod tests {
         let rest = [sub(Reg::RSP, 16), touch];
         let expected = frame(&[&[steps(2)][..], &page, &rest].concat());
         assert_eq!(entered(8208), expected);
+    }
+
+    #[test]
+    fn a_heap_function_is_given_its_state_before_its_arguments() {
+        let mut asm = Assembler::default();
+        let state = SymbolRef::Datum(DatumId::new(2));
+        let runtime = SymbolRef::Function(FunctionId::new(3));
+        asm.write_heap(state, runtime, 2);
+        asm.finish().unwrap();
+        let mov = |rd, rn| Inst::Mov { rd, rn };
+        let expected = [
+            Inst::Push { rn: Reg::RBP },
+            mov(Reg::RBP, Reg::RSP),
+            mov(Reg::RDX, Reg::RSI),
+            mov(Reg::RSI, Reg::RDI),
+            Inst::LeaRip { rd: Reg::RDI },
+            Inst::Call { offset: 0 },
+            Inst::Lea {
+                rd: Reg::RSP,
+                of: Address {
+                    base: Reg::RBP,
+                    offset: 0,
+                },
+            },
+            Inst::Pop { rd: Reg::RBP },
+            Inst::Ret,
+            Inst::Int3,
+        ];
+        assert_eq!(asm.code.bytes(), bytes(&expected));
+        let targets: Vec<_> = asm.code.links().iter().map(|link| link.target).collect();
+        assert_eq!(targets, [state, runtime]);
     }
 
     #[test]

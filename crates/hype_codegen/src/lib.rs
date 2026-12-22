@@ -54,6 +54,10 @@ pub fn compile(program: &Program, entry: InstanceId) -> Result<Object, CodegenEr
             arch: Arch::X86_64,
             os: Os::Linux,
         } => Compiler::<x86_64::assembler::Assembler>::new(System::Linux).compile(program, entry),
+        Target {
+            arch: Arch::X86_64,
+            os: Os::Windows,
+        } => Compiler::<x86_64::assembler::Assembler>::new(System::Windows).compile(program, entry),
         _ => Err(CodegenError::Unsupported(target)),
     }
 }
@@ -81,6 +85,10 @@ pub(crate) mod fixture {
     pub(crate) const LINUX: Target = Target {
         arch: Arch::Aarch64,
         os: Os::Linux,
+    };
+    pub(crate) const WINDOWS: Target = Target {
+        arch: Arch::X86_64,
+        os: Os::Windows,
     };
     pub(crate) const LINUX_X86_64: Target = Target {
         arch: Arch::X86_64,
@@ -127,7 +135,7 @@ mod tests {
     use hype_link::LinkError;
 
     use super::*;
-    use crate::fixture::{LINUX, LINUX_X86_64, MACOS};
+    use crate::fixture::{LINUX, LINUX_X86_64, MACOS, WINDOWS};
 
     #[test]
     fn a_target_with_no_code_is_unsupported() {
@@ -136,7 +144,7 @@ mod tests {
                 let target = Target { arch, os };
                 let (program, entry) = fixture::program_for("fn main() { }", target);
                 let compiled = compile(&program, entry);
-                if [LINUX, MACOS, LINUX_X86_64].contains(&target) {
+                if [LINUX, MACOS, LINUX_X86_64, WINDOWS].contains(&target) {
                     assert!(compiled.is_ok());
                 } else {
                     assert_eq!(compiled.err(), Some(CodegenError::Unsupported(target)));
@@ -181,6 +189,10 @@ fn main() {
         assert!(linux_x86_64.starts_with(b"\x7fELF"));
         assert_eq!(build(LINUX_X86_64).unwrap(), linux_x86_64);
 
+        let windows = build(WINDOWS).unwrap();
+        assert!(windows.starts_with(b"MZ"));
+        assert_eq!(build(WINDOWS).unwrap(), windows);
+
         let macos = build(MACOS).unwrap();
         assert!(macos.starts_with(&[0xcf, 0xfa, 0xed, 0xfe]));
         assert_eq!(build(MACOS).unwrap(), macos);
@@ -188,7 +200,7 @@ fn main() {
         // where it starts ends it, and a panic writes.
         // The line of `n - 1`, the `n` in column 9 after four spaces and `fib(`: once, and
         // nothing of the name the file was read under.
-        for built in [&linux, &linux_x86_64, &macos] {
+        for built in [&linux, &linux_x86_64, &windows, &macos] {
             let count = |bytes: &[u8]| built.windows(bytes.len()).filter(|it| *it == bytes).count();
             assert_eq!(count(b"src/main.hype:7:9: panic: integer overflow\n"), 1);
             assert_eq!(count(b"read/as/this"), 0);

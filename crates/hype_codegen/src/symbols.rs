@@ -131,7 +131,9 @@ impl Symbols {
         }
         let callee = program.instance(callee).def;
         match system {
-            System::Macos => Ok(SymbolRef::Import(self.import(program.name(callee)))),
+            System::Macos | System::Windows => {
+                Ok(SymbolRef::Import(self.import(program.name(callee))))
+            }
             System::Linux => Err(CodegenError::NoExtern { callee }),
         }
     }

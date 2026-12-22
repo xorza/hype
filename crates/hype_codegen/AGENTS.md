@@ -22,8 +22,13 @@ Decisions of the backend, and of the files `hype_link` writes for it.
   function, which is the optimizing backend's.
 - **SSE2 is x86-64's floor**, which every processor of it has. Refused: x86-64-v2 or v3, for instructions
   this backend would not use.
-- **An external function on macOS is called by Apple's rule, a function of Hype by one of its own**: the
-  first packs what it passes on the stack.
+- **An external function is called by its system's rule, a function of Hype by one of its own.** Apple's
+  packs what it passes on the stack; Microsoft's passes four arguments, by position, and leaves the callee
+  32 bytes.
+- **On x86-64 every function starts with `push rbp; mov rbp, rsp` and ends with `lea rsp, [rbp]; pop rbp;
+  ret`**, those of the runtime for Windows too: the frame record has the shape of aarch64's, and the end is
+  one [Windows unwinds](https://learn.microsoft.com/en-us/cpp/build/prolog-and-epilog). So all functions
+  share one unwind record, which `hype_link` writes and holds each to. Refused: a record a function.
 - **A float is held as its bits in a general register** and moved for each operation, so every scalar has
   one kind of slot, load and store.
 - **Each check branches to code of its own past the function's last block**, which hands on the line to
@@ -31,14 +36,21 @@ Decisions of the backend, and of the files `hype_link` writes for it.
 - **A float is held to an integer's range before it is converted**: `fcvtzs` saturates and `cvttsd2si`
   gives the least integer, and an `i64` cannot tell `2^63` from its largest value afterwards.
 - **A frame over a page touches every page as it grows**, so none steps over the guard below the stack.
+  Refused: Windows' `__chkstk`, a function for what the loop does.
 - **A frame under 16 MiB and a function under 1 MiB, each an error that names the function.** Refused:
   offsets built in a register and branches through islands, for sizes no written function has.
 - **Only what `main` reaches is compiled, in the order first named**, so two builds give the same bytes.
 - **A slot of a table is a distance from the table**, as in Swift's metadata. Refused: addresses, each a
   fixup for the loader in an executable that lies anywhere.
-- **The linker writes ELF and Mach-O itself, the signature too**, as Go's does. Refused: Apple's linker
-  and `codesign`, which no other system has, so no other machine could build for macOS.
+- **The linker writes ELF, Mach-O and PE itself, the signature too**, as Go's does. Refused: each system's
+  own linker, which no other system has, so no other machine could build for it.
 - **On macOS the program calls `libSystem`**, never the kernel, whose calls are no interface Apple keeps.
 - **A Mach-O file declares macOS 12**, the first whose loader reads chained fixups. Refused: the newest SDK,
   a number to raise with each system; the older binding opcodes, a second way to bind.
+- **On Windows the program calls `kernel32.dll`**, and an `unsafe extern fn` names a function of it. Refused:
+  `ntdll.dll`, whose entry points Microsoft does not promise to keep.
+- **The PE file is moved as it is loaded and has no relocation table**, as nothing in it is an address.
+- **The PE file names its functions in `.pdata`**, so a debugger walks the stack, and in a COFF symbol table,
+  as the other two formats have them. A PDB is the debug info's to decide.
+- **Its stack is 8 MiB**, as the other systems' and the interpreter's, so recursion reaches as deep.
 - **The ELF file is not position-independent.** Cost: no randomization of its addresses.

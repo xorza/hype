@@ -87,10 +87,10 @@ impl<M: MacroAssembler> Emitter<'_, M> {
             let at = program.location(program.instance(self.instance).def, node);
             let line = self.symbols.panic_line(program, kind, at);
             self.asm
-                .address_of(M::ARGUMENTS[0], SymbolRef::Datum(line.datum));
-            self.asm.mov_imm(M::ARGUMENTS[1], u64::from(line.len));
+                .address_of(M::HYPE.integers[0], SymbolRef::Datum(line.datum));
+            self.asm.mov_imm(M::HYPE.integers[1], u64::from(line.len));
             let panic = self.symbols.function(Item::Panic);
-            self.asm.jump(SymbolRef::Function(panic));
+            self.asm.call(SymbolRef::Function(panic));
         }
         Ok(())
     }
@@ -116,7 +116,7 @@ impl<M: MacroAssembler> Emitter<'_, M> {
         }
 
         let (params, _) = program.signature_types(self.instance);
-        self.buffers.arguments.assign(program, params, M::HYPE, 0);
+        self.buffers.arguments.assign(program, params, &M::HYPE, 0);
         for nth in 0..mir.param_count {
             let (Home::Direct(at) | Home::Indirect(at)) = self.frame.home(Mir::param(nth));
             let to = Self::slot(at);
@@ -146,7 +146,7 @@ impl<M: MacroAssembler> Emitter<'_, M> {
     /// Stores `size` bytes a parameter passed at `loc` to its slot.
     fn param(&mut self, size: u64, loc: ArgLoc, to: Mem<M::Reg>) {
         let value = match loc {
-            ArgLoc::Integer(nth) => M::ARGUMENTS[usize::from(nth)],
+            ArgLoc::Integer(nth) => M::HYPE.integers[usize::from(nth)],
             ArgLoc::Float(nth, ty) => {
                 self.asm.float_from_argument(nth, ty);
                 M::LHS
@@ -811,10 +811,10 @@ impl<M: MacroAssembler> Emitter<'_, M> {
         self.store_scalar(Scalar::Pointer, M::RESULTS[0], to);
     }
 
-    /// A system call of Linux, whose result goes where `dest` is. macOS is asked through its
-    /// library alone.
+    /// A system call of Linux, whose result goes where `dest` is. The other systems are asked
+    /// through their libraries alone.
     fn syscall(&mut self, args: &[Operand], dest: Place) -> Result<(), CodegenError> {
-        if self.system == System::Macos {
+        if self.system != System::Linux {
             return Err(CodegenError::NoSyscall {
                 caller: self.instance,
             });
@@ -851,13 +851,15 @@ impl<M: MacroAssembler> Emitter<'_, M> {
             }
         };
         let convention = match target {
-            Target::Import(_) => M::external(self.system),
+            Target::Import(_) => {
+                M::external(self.system).expect("an import is of a library that is linked")
+            }
             Target::Function(_) | Target::Slot(_) => M::HYPE,
         };
         let variadic = index::from_usize(args.len() - params.len());
         self.buffers
             .arguments
-            .assign(program, params, convention, variadic);
+            .assign(program, params, &convention, variadic);
         for (nth, &operand) in args.iter().enumerate() {
             // A value on the stack takes its own bytes, which an external function's rule
             // may pack.
@@ -866,7 +868,7 @@ impl<M: MacroAssembler> Emitter<'_, M> {
                 Arg::Pair([(_, first), (_, second)]) => {
                     let regs =
                         [(first, M::LHS), (second, M::RHS)].map(|(loc, scratch)| match loc {
-                            ArgLoc::Integer(nth) => M::ARGUMENTS[usize::from(nth)],
+                            ArgLoc::Integer(nth) => convention.integers[usize::from(nth)],
                             ArgLoc::Float(..) | ArgLoc::Stack(_) => scratch,
                         });
                     self.pair(operand, regs);
@@ -880,7 +882,7 @@ impl<M: MacroAssembler> Emitter<'_, M> {
                 }
                 Arg::Scalar(scalar, loc) => {
                     let value = match loc {
-                        ArgLoc::Integer(nth) => M::ARGUMENTS[usize::from(nth)],
+                        ArgLoc::Integer(nth) => convention.integers[usize::from(nth)],
                         ArgLoc::Float(..) | ArgLoc::Stack(_) => M::LHS,
                     };
                     // A function of a table is given the first word of the reference to the
@@ -895,12 +897,17 @@ impl<M: MacroAssembler> Emitter<'_, M> {
                     }
                     (value, loc, Width::of(scalar.size()))
                 }
-                Arg::Variadic(offset) => {
+                Arg::Variadic(ArgLoc::Integer(nth)) => {
                     let scalar = self.operand(operand, M::LHS);
-                    let width = Width::of(scalar.size());
-                    self.asm
-                        .store(width, M::LHS, Self::slot(Self::in_frame(offset)));
+                    self.asm.mov(convention.integers[usize::from(nth)], M::LHS);
+                    if let Scalar::Float(ty) = scalar {
+                        self.asm.float_to_argument(nth, ty);
+                    }
                     continue;
+                }
+                Arg::Variadic(loc) => {
+                    let scalar = self.operand(operand, M::LHS);
+                    (M::LHS, loc, Width::of(scalar.size()))
                 }
                 Arg::Copied {
                     copy_at,
@@ -912,7 +919,7 @@ impl<M: MacroAssembler> Emitter<'_, M> {
                     self.asm.address(M::TO, copy);
                     self.asm.copy(size);
                     let value = match pointer {
-                        ArgLoc::Integer(nth) => M::ARGUMENTS[usize::from(nth)],
+                        ArgLoc::Integer(nth) => convention.integers[usize::from(nth)],
                         ArgLoc::Float(..) | ArgLoc::Stack(_) => M::LHS,
                     };
                     self.asm.address(value, copy);
@@ -978,7 +985,7 @@ impl<M: MacroAssembler> Emitter<'_, M> {
 #[derive(Debug, Clone, Copy)]
 enum Target {
     Function(FunctionId),
-    /// A function of macOS's library.
+    /// A function of the system's library.
     Import(ImportId),
     /// The function in this slot of the table that the second word of the first argument, a
     /// reference to a `dyn`, is the address of.

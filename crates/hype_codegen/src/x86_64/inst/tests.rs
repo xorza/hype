@@ -305,6 +305,7 @@ fn a_function_is_called_and_left() {
         (Inst::CallReg { rn: R15 }, "call r15", &[0x41, 0xff, 0xd7]),
         (Inst::CallRip, "call qword ptr [rip + 0]", &[0xff, 0x15, 0x00, 0x00, 0x00, 0x00]),
         (Inst::Ret, "ret", &[0xc3]),
+        (Inst::Int3, "int3", &[0xcc]),
         (Inst::Syscall, "syscall", &[0x0f, 0x05]),
         (Inst::Jmp { offset: -2 }, "jmp -2", &[0xe9, 0xfe, 0xff, 0xff, 0xff]),
         (Inst::Call { offset: 0x0102_0304 }, "call 0x1020304", &[0xe8, 0x04, 0x03, 0x02, 0x01]),

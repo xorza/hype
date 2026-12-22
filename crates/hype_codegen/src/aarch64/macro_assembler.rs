@@ -6,7 +6,7 @@ use crate::aarch64::assembler::Assembler;
 use crate::aarch64::inst::{BinaryOp, Cond, FloatOp, FloatSize, ImmOp, Inst, LoadKind, MulAddOp};
 use crate::aarch64::reg::{FpReg, Reg};
 use crate::aarch64::runtime::Runtime;
-use crate::arguments::{Convention, StackSlots};
+use crate::arguments::{Convention, Registers, StackSlots};
 use crate::checks::Site;
 use crate::code::{Code, Label};
 use crate::extension::Extension;
@@ -35,21 +35,22 @@ impl MacroAssembler for Assembler {
     const FP: Reg = Reg::FP;
 
     /// AAPCS64's for scalars.
-    const HYPE: Convention = Convention {
-        integer_count: 8,
+    const HYPE: Convention<Reg> = Convention {
+        integers: &[
+            Reg::X0,
+            Reg::X1,
+            Reg::X2,
+            Reg::x(3),
+            Reg::x(4),
+            Reg::x(5),
+            Reg::x(6),
+            Reg::x(7),
+        ],
         float_count: 8,
+        registers: Registers::ByKind,
         stack: StackSlots::Words,
+        shadow_size: 0,
     };
-    const ARGUMENTS: &'static [Reg] = &[
-        Reg::X0,
-        Reg::X1,
-        Reg::X2,
-        Reg::x(3),
-        Reg::x(4),
-        Reg::x(5),
-        Reg::x(6),
-        Reg::x(7),
-    ];
     const RESULTS: [Reg; 2] = [Reg::X0, Reg::X1];
     const RESULT_ADDRESS: Reg = Reg::X8;
     /// As the kernel takes them on aarch64
@@ -57,16 +58,17 @@ impl MacroAssembler for Assembler {
     const SYSCALL_NUMBER: Reg = Reg::X8;
     const SYSCALL_WORDS: [Reg; 6] = [Reg::X0, Reg::X1, Reg::X2, Reg::x(3), Reg::x(4), Reg::x(5)];
 
-    fn external(system: System) -> Convention {
+    fn external(system: System) -> Option<Convention<Reg>> {
         match system {
-            System::Linux => unreachable!("an executable for Linux links no library"),
+            System::Linux => None,
             // Each argument on the stack at its own size, aligned to it, as [Apple's arm64
             // rules](https://developer.apple.com/documentation/xcode/writing-arm64-code-for-apple-platforms#Pass-arguments-to-functions-correctly)
             // pack them.
-            System::Macos => Convention {
+            System::Macos => Some(Convention {
                 stack: StackSlots::Packed,
                 ..Self::HYPE
-            },
+            }),
+            System::Windows => unreachable!("no code is written for Windows on aarch64"),
         }
     }
 
@@ -515,10 +517,6 @@ impl MacroAssembler for Assembler {
         self.push_linked(Inst::Bl { offset: 0 }, RelocationKind::Call26, target);
     }
 
-    fn jump(&mut self, target: SymbolRef) {
-        self.push_linked(Inst::B { offset: 0 }, RelocationKind::Call26, target);
-    }
-
     /// `x16` is lost, as to a linker's own code for such a call.
     fn call_import(&mut self, import: ImportId) {
         let address = Reg::X16;
@@ -575,6 +573,11 @@ impl MacroAssembler for Assembler {
 }
 
 impl Assembler {
+    /// Goes to a function of the program, which returns to this one's caller.
+    pub(super) fn jump(&mut self, target: SymbolRef) {
+        self.push_linked(Inst::B { offset: 0 }, RelocationKind::Call26, target);
+    }
+
     /// How far apart the stack's pages are touched as a frame grows: the smallest page an
     /// aarch64 kernel runs, so no step is over the pages that guard the stack's end.
     const PROBE_STEP: u32 = 4096;

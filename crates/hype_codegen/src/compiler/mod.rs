@@ -92,7 +92,13 @@ impl<M: MacroAssembler> Compiler<M> {
             Item::Instance(instance) => {
                 let mir = program.mir(instance);
                 self.frame
-                    .lay_out(program, mir, self.buffers.arguments(), M::HYPE)
+                    .lay_out(
+                        program,
+                        mir,
+                        self.buffers.arguments(),
+                        M::HYPE,
+                        M::external(self.system),
+                    )
                     .map_err(|FrameTooLarge| CodegenError::FrameTooLarge { instance })?;
                 let emitter = Emitter {
                     program,

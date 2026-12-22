@@ -113,6 +113,8 @@ pub(crate) enum Inst {
     /// distance for the linker to fill.
     CallRip,
     Ret,
+    /// Stops the program: what stands where nothing is run.
+    Int3,
     Syscall,
     /// `movd` and `movq`: a general register's bits to a floating-point one.
     MovToFp {
@@ -382,6 +384,7 @@ impl Inst {
             Self::CallReg { rn } => out.reg(false, &[0xff], 2, rn.number()),
             Self::CallRip => out.bytes(&[0xff, 0x15, 0, 0, 0, 0]),
             Self::Ret => out.byte(0xc3),
+            Self::Int3 => out.byte(0xcc),
             Self::Syscall => out.bytes(&[0x0f, 0x05]),
             Self::MovToFp { size, rd, rn } => {
                 out.byte(0x66);

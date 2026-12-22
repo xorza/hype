@@ -148,6 +148,7 @@ impl<'a> Runtime<'a> {
         match self.system {
             System::Linux => linux::write(self.asm, fd),
             System::Macos => macos::write(self.asm, self.symbols, fd),
+            System::Windows => unreachable!("no code is written for Windows on aarch64"),
         }
     }
 
@@ -162,6 +163,7 @@ impl<'a> Runtime<'a> {
         match self.system {
             System::Linux => linux::exit(self.asm),
             System::Macos => macos::exit(self.asm, self.symbols),
+            System::Windows => unreachable!("no code is written for Windows on aarch64"),
         }
     }
 }

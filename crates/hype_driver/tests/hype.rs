@@ -494,10 +494,10 @@ fn an_executable_is_written_where_it_is_asked_for() {
     // A target with no backend yet is one, and says so.
     let above = SCRATCH.folder("build_outputs", &[]);
     SCRATCH.folder("build_outputs/pong", &files);
-    let run = hype(&above, &["build", "pong", "--target", "x86_64-windows"]);
+    let run = hype(&above, &["build", "pong", "--target", "aarch64-windows"]);
     assert_eq!(
         run.stderr,
-        "error: no code is generated for `x86_64-windows` yet\n"
+        "error: no code is generated for `aarch64-windows` yet\n"
     );
     assert_eq!(run.status, Some(1));
 }
