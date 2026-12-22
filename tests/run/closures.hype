@@ -5,11 +5,14 @@ dependencies = (std: (path: "../library/std"))
 // Closures run: one that reads what it captures, one that changes it, one that owns it, a
 // plain function where a `fn` is taken, a `fn` passed on, a closure of a generic function,
 // one instance a type, and what one gives for a type parameter: a reference it captured, which
-// outlives the closure. A `_` takes an argument that is not used.
+// outlives the closure. A `_` takes an argument that is not used. And closures inside closures,
+// each of which holds what the ones inside it use.
 use std.alloc.Heap
 use std.box.Box
+use std.ops.Destroy
 use std.out.Out
 use std.out.print
+use std.string.String
 
 fn say(x: i64) uses impl Out {
     print(x)
@@ -158,6 +161,65 @@ fn captured(heap: Heap) uses impl Out {
     say(reflects(|| 1_i64))
 }
 
+struct Loud { name: String }
+
+impl Destroy for Loud {
+    fn destroy(self: &mut Self) {
+        self.name.append("!")
+    }
+}
+
+fn run_unit(f: fn()) {
+    f()
+}
+
+fn named(p: Loud) -> i64 {
+    i64.from(p.name.len())
+}
+
+// Generic, so the closures inside are of its instances.
+fn sums[T](rows: &[T], weigh: &fn(&T) -> i64) -> i64 {
+    mut sum = 0_i64
+    run_unit(|| for_items(rows, |row| run_unit(|| sum += weigh(row))))
+    sum
+}
+
+fn nested(heap: Heap, players: &[Player]) uses impl Out {
+    let by = 100_i64
+    // The outer one holds what only the inner one names: 103 105, twice.
+    each(players, |_| each(players, |b| say(b.hp + by)))
+    mut count = 0_i64
+    // Changed two closures down, by 3 + 5 a round of the outer: 2 * 8 = 16.
+    for_each(players, |_| for_each(players, |b| count += b.hp))
+    say(count)
+    // Three deep, each value of its own level: 1 + 10 + 100.
+    say(
+        run(|| {
+            let ten = 10_i64
+            run(|| {
+                let one = 1_i64
+                run(move || one + ten + by)
+            })
+        }),
+    )
+    // Given on from closure to closure, and ended once: `Hype` has 4 bytes.
+    let given = Loud(name: String.from(heap, "Hype"))
+    say(run(move || run(move || named(given.move()))))
+    // A copy changed inside leaves what it was copied from: 1, then 0.
+    mut start = 0_i64
+    say(
+        run(move || {
+            start += 1
+            start
+        }),
+    )
+    say(start)
+    // A plain function with an effect, inside: 3 5 3 5.
+    each(players, |_| each(players, print_player))
+    // 8
+    say(sums(players, |p| p.hp))
+}
+
 fn main(heap: Heap) uses impl Out {
     let players = [Player(hp: 3), Player(hp: 5)]
     let bonus = 10_i64
@@ -191,4 +253,5 @@ fn main(heap: Heap) uses impl Out {
     say(total(&players, |p| p.hp))
     say(total(&[Pair(a: 1, b: 2), Pair(a: 3, b: 4)], |p| p.a + p.b))
     captured(heap)
+    nested(heap, &players)
 }

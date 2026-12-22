@@ -1,6 +1,6 @@
 // A closure's struct of what it captures and its function: one taken as `&fn` reads through
 // its captures, one taken as `&mut fn` changes through them, one taken as `fn` owns them; and
-// the call through each.
+// the call through each. A closure in a closure is given a reference to what the one around it holds.
 fn read(f: &fn(i64) -> i64) -> i64 { f(1) }
 
 fn change(f: &mut fn(i64)) { f(2) }
@@ -13,4 +13,5 @@ fn main() {
     mut total = 0_i64
     change(|x| total += x)
     let b = own(move || bonus + total)
+    change(|x| change(|y| total += x + y))
 }

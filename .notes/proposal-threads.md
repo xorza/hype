@@ -91,9 +91,6 @@ The compiler's own:
 Each batch ends green, its lines of `DESIGN.md` and of the `AGENTS.md` files with it. About 1,600 lines of Rust and 800
 of Hype, tests aside.
 
-- [ ] **1. A closure inside a closure that uses an effect**, which the check does not take yet: threads start threads
-  through it. The captures of the inner one stand in the outer one's run. Tests: cases of `check/`, `mir/` and `run/`,
-  each kind of capture through two levels.
 - [ ] **2. `Send` and `Sync`**: the two traits, the solver's answer for each kind of type, the flags of `fn` and `dyn`,
   `unsafe impl`, and that an implementation of a shared effect is `Sync`. Tests: a table of types with both answers; an
   error for each way to be neither; a recursive type.

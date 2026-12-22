@@ -6,8 +6,9 @@ unsafe = true
 // moves out what it captures by reference or what it may be called again after, `return`, `?`
 // and `fail` in one, one of another number of parameters or of another parameter type, a
 // function of another `fn`, one that outlives what it borrows or borrows what is lent
-// already, one that gives a reference to its own argument for a type parameter, and what is not
-// checked yet.
+// already, one inside another that does with what that one holds what it could not itself, one
+// that gives a reference to its own argument for a type parameter, one whose parameter has a type
+// that nothing states, and what is not checked yet.
 @lang(option)
 enum Option[@must_close T] { Some { value: T }, None }
 
@@ -70,10 +71,29 @@ fn main() {
     let n = 1_i32
     n()
     let f = |x| x
-    run(|| run(|| { }))
     run(async || { })
     run(tell)
     each(&|p| { })
+}
+
+fn inside() {
+    mut total = 0_i32
+    // The outer one is taken as `&fn`, and would change `total` through the inner one.
+    each(|p| for_each(|q| total += q.hp))
+    let name = Player(hp: 1)
+    run(|| run(move || store(name.move())))
+    let other = Player(hp: 2)
+    each(move |p| run(move || store(other.move())))
+    let given = Player(hp: 3)
+    // Each owns it in turn.
+    run(move || run(move || store(given.move())))
+}
+
+fn change_each[T](items: &mut [T], f: &fn(&mut T)) { }
+
+fn unstated() {
+    mut v = [1, 2, 3]
+    change_each(&mut v, |n| *n *= 2)
 }
 
 fn lend(f: fn()) {

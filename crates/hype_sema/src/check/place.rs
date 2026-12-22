@@ -257,6 +257,9 @@ impl Checker<'_> {
                     let (through, mutability) = match self.kind(ty) {
                         TyKind::Ref { mutability, .. } => (Through::Reference, mutability),
                         TyKind::Ptr { mutability, .. } => (Through::Pointer, mutability),
+                        // Its type was not known yet where it was read, and what asked for it
+                        // since is reported.
+                        TyKind::Error => return,
                         other => unreachable!("a {other:?} is read through"),
                     };
                     if mutability == Mutability::Shared {

@@ -148,7 +148,7 @@ pub(crate) struct Checker<'p> {
     /// What the borrows of a body break.
     borrow_errors: Vec<SemaError>,
     /// The closure whose body is being checked.
-    closure: Option<ClosureFrame>,
+    closure_frames: Vec<ClosureFrame>,
     /// The closures of the body, in the order written.
     closures: Vec<ClosureBody>,
     /// What each closure of the body captures, each one's a run.
@@ -424,7 +424,7 @@ impl<'p> Checker<'p> {
             destroyed_moves: Vec::new(),
             unclosed: Vec::new(),
             borrow_errors: Vec::new(),
-            closure: None,
+            closure_frames: Vec::new(),
             closures: Vec::new(),
             captures: Vec::new(),
             closure_defs: Vec::new(),
@@ -815,7 +815,7 @@ impl<'p> Checker<'p> {
         debug_assert_eq!(self.defer_loops, None);
         debug_assert_eq!(self.unsafe_depth, 0);
         debug_assert!(self.in_force.is_empty());
-        debug_assert!(self.closure.is_none());
+        debug_assert!(self.closure_frames.is_empty());
         self.closures.clear();
         self.captures.clear();
         self.turn_count = 0;
