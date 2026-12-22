@@ -1,0 +1,56 @@
+//! Linux is asked by a system call: its number in `rax`, its arguments from `rdi`, and the
+//! result in `rax`, a number below zero where it failed. Every other register is kept but
+//! `rcx` and `r11`.
+
+use extension.Extension
+use macro_assembler.{MacroAssembler, Mem}
+use reg.Reg
+use width.Width
+use x86_64.assembler.X64Assembler
+use x86_64.inst.{BinaryOp, Inst, ShiftOp}
+use x86_64.reg.{RAX, RCX, RDI, RDX, RSI, RSP}
+
+/// `write(fd, bytes, len)`.
+comptime SYS_WRITE: u64 = 1
+
+/// `exit_group(status)`: the whole program ends.
+comptime SYS_EXIT_GROUP: u64 = 231
+
+/// `exit(status)`: the thread ends.
+comptime SYS_EXIT: u64 = 60
+
+/// Leaves in `rax` how many arguments the program has, in `rcx` where their pointers are and in
+/// `rdx` where the environment's are. The kernel leaves the count at the stack pointer, then the
+/// arguments' pointers, a null, and the environment's.
+pub fn started(asm: &mut X64Assembler) {
+    asm.load(Width.X, Extension.Zero, RAX, Mem(base: RSP, offset: 0))
+    asm.address(RCX, Mem(base: RSP, offset: 8))
+    asm.mov(RDX, RAX)
+    asm.push(Inst.ShiftImm(op: ShiftOp.Shl, rd: RDX, by: 3))
+    asm.arith(BinaryOp.Add, RDX, RCX)
+    asm.arith_imm(BinaryOp.Add, RDX, 8)
+}
+
+/// `rax` is how many of the `len` bytes at `bytes` the system wrote to a file, or a number
+/// below zero.
+pub fn write(asm: &mut X64Assembler, fd: u64, bytes: Reg, len: Reg) {
+    asm.mov_imm(RDI, fd)
+    asm.mov(RSI, bytes)
+    asm.mov(RDX, len)
+    asm.mov_imm(RAX, SYS_WRITE)
+    asm.push(Inst.Syscall)
+}
+
+/// The status is in `rax`, whose low byte the system takes.
+pub fn exit(asm: &mut X64Assembler) {
+    asm.mov(RDI, RAX)
+    asm.mov_imm(RAX, SYS_EXIT_GROUP)
+    asm.push(Inst.Syscall)
+}
+
+/// Ends this thread alone.
+pub fn exit_thread(asm: &mut X64Assembler) {
+    asm.mov_imm(RDI, 0)
+    asm.mov_imm(RAX, SYS_EXIT)
+    asm.push(Inst.Syscall)
+}

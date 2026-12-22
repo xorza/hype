@@ -5,7 +5,9 @@
 use std::fs;
 use std::thread;
 
-use hype_corpus::{Fixture, Mode, Mutator, Outcome, Suite, hype_files, repository, side_by_side};
+use hype_corpus::{
+    Fixture, Mode, Mutator, Outcome, Suite, hype_files, is_manifest_path, repository, side_by_side,
+};
 use hype_fmt::format;
 use hype_syntax::Ast;
 
@@ -48,7 +50,7 @@ fn sweep(change: impl Fn(usize, &str) -> Vec<String> + Sync) -> usize {
         let text = fs::read_to_string(repository().join(path)).unwrap();
         let case = Fixture::parse(path, &text);
         let format_changed = |&(name, text): &(&str, &str)| {
-            let is_manifest = path.ends_with("/package.hype")
+            let is_manifest = is_manifest_path(path)
                 || path.starts_with("tests/manifest/")
                 || Fixture::is_manifest(name);
             let changed = change(nth, text);
@@ -141,13 +143,13 @@ fn the_code_of_the_repository_is_formatted() {
             "tests/packages/",
             "tests/run/",
         ];
-        folders.iter().any(|folder| path.starts_with(folder))
+        *path == "workspace.hype" || folders.iter().any(|folder| path.starts_with(folder))
     };
     let unformatted = |path: &String| {
         let place = repository().join(path);
         let text = fs::read_to_string(&place).unwrap();
         let styled = Fixture::parse(path, &text).rewritten(|name, text| {
-            let is_manifest = Fixture::is_manifest(name) || path.ends_with("/package.hype");
+            let is_manifest = Fixture::is_manifest(name) || is_manifest_path(path);
             // One with an error is there for it.
             formatted(path, is_manifest, text).unwrap_or_else(|| String::from(text))
         });

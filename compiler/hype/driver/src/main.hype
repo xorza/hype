@@ -1,0 +1,225 @@
+//! The compiler, written in Hype. It reads the command line and the files, and runs the compiler's
+//! stages in order; no stage does I/O.
+
+use asked
+use collections.id.Id
+use collections.table.Table
+use command
+use command.{Command, Dump, USAGE}
+use executable
+use executable.DebugInfo
+use format_run.format_packages
+use host.host
+use load_error.LoadError
+use package_files
+use sema.program.package.Package
+use session.Session
+use source.source_file.SourceFile
+use std.alloc.Heap
+use std.cmp.Eq
+use std.env.Env
+use std.fs.Fs
+use std.out.Out
+use std.panic.panic
+use std.path
+use std.string.String
+use std.threads.Threads
+use std.vec.Vec
+use streams.{print_all, tell}
+use syntax.ast.Ast
+use syntax.syntax_errors.render_errors
+use target.platform.Target
+
+/// The status of a command that failed, and that of a command line that is none.
+comptime FAILURE: u8 = 1
+comptime NO_COMMAND: u8 = 2
+
+fn main(heap: Heap) -> u8
+        uses impl Env, impl Fs, impl Out, impl Threads {
+    let args = match Env.args() {
+        Ok(args) => args,
+        Err(error) => {
+            tell(String.from(heap, "error: ${error}\n").as_str())
+            return NO_COMMAND
+        },
+    }
+    match command.parse(&args[1..args.len()]) {
+        Ok(Command.Check(package, target, dump)) => {
+            check(heap, package, target.unwrap_or(host(heap)), dump)
+        },
+        Ok(Command.Build(package, target, output, debug_info)) => {
+            build(heap, package, target.unwrap_or(host(heap)), output, debug_info)
+        },
+        Ok(Command.Format(package, mode)) => {
+            match format_packages(heap, package, mode) {
+                Ok(is_well) => if is_well { 0 } else { FAILURE },
+                Err(error) => not_read(heap, &error),
+            }
+        },
+        Ok(Command.Help) => {
+            print_all(USAGE)
+            0
+        },
+        Ok(Command.Syntax(files, is_manifest)) => syntax(heap, files, is_manifest),
+        Err(error) => {
+            tell(String.from(heap, "error: ${error}\n\n").as_str())
+            tell(USAGE)
+            NO_COMMAND
+        },
+    }
+}
+
+/// Reads a package, checks it for `target` and prints what there is to tell, then the form of it
+/// asked for where nothing is wrong.
+fn check(heap: Heap, package: &Str, target: Target, dump: Option[Dump]) -> u8
+        uses impl Fs, impl Out {
+    mut form = String.new(heap)
+    let hir = (dump == Some(Dump.Hir)).then(|| &mut form)
+    let packages = match asked.packages(heap, package) {
+        Ok(packages) => packages.move(),
+        Err(error) => return not_read(heap, &error),
+    }
+    let (session, roots: _) = checked(heap, packages.as_slice(), target, hir.move()) else {
+        return FAILURE
+    }
+    if dump == Some(Dump.Mir) {
+        session.program.dump_mir(&mut form)
+    }
+    print_all(form.as_str())
+    0
+}
+
+/// Prints why a package was not read, and gives the status of that.
+fn not_read(heap: Heap, error: &LoadError) -> u8
+        uses impl Out {
+    tell(String.from(heap, "${*error}\n").as_str())
+    FAILURE
+}
+
+/// Reads the packages in the folders `packages` and checks them for `target` as one program, and
+/// prints what there is to tell. Its bodies are appended to `hir`, where one is given. `None` with
+/// anything wrong.
+fn checked(
+    heap: Heap,
+    packages: &[String],
+    target: Target,
+    hir: Option[&mut String],
+) -> Option[(session: Session, roots: Vec[Id[Package]])]
+        uses impl Fs, impl Out {
+    mut session = Session.new(heap, target)
+    let roots = match session.load(packages) {
+        Ok(roots) => roots.move(),
+        Err(error) => {
+            not_read(heap, &error).drop()
+            return None
+        },
+    }
+    match hir.move() {
+        Some(out) => session.program.check_with_hir(out),
+        None => session.program.check(),
+    }
+    mut report = String.new(heap)
+    let error_count = session.report(&mut report)
+    tell(report.as_str())
+    if error_count > 0 { None } else { Some((session: session.move(), roots: roots.move())) }
+}
+
+/// Compiles the program of each package of `folder` that has one to an executable, or the one
+/// program of `folder` to `output`, where that is given.
+fn build(
+    heap: Heap,
+    folder: &Str,
+    target: Target,
+    output: Option[&Str],
+    debug_info: DebugInfo,
+) -> u8
+        uses impl Fs, impl Out, impl Threads {
+    mut packages = Vec.new(heap)
+    if output.is_some() {
+        match asked.program(heap, folder) {
+            Ok(package) => packages.push(package.move()),
+            Err(error) => return not_read(heap, &error),
+        }
+    } else {
+        match asked.programs(heap, folder) {
+            Ok(found) => { packages = found.move() },
+            Err(error) => return not_read(heap, &error),
+        }
+    }
+    // Each is a program of its own, so an executable is the same bytes whether its package is built
+    // alone or with the others.
+    for package in packages.move() {
+        let status = build_package(heap, package.move(), target, output, debug_info)
+        if status != 0 {
+            return status
+        }
+    }
+    0
+}
+
+/// Compiles a package's program to an executable, written to `output`, or where one goes that is
+/// not told.
+fn build_package(
+    heap: Heap,
+    folder: String,
+    target: Target,
+    output: Option[&Str],
+    debug_info: DebugInfo,
+) -> u8
+        uses impl Fs, impl Out, impl Threads {
+    mut packages = Vec.new(heap)
+    packages.push(folder.move())
+    let (session, roots) = checked(heap, packages.as_slice(), target, None) else { return FAILURE }
+    let package = packages[0].as_str()
+    let root = roots[0]
+    let program = &session.program
+    let entry = program.entry(root) else {
+        let folder = package_files.folder_of(package)
+        let main = path.join(heap, folder, "src/main.hype")
+        tell(String.from(heap, "${main}: error: no `fn main`\n").as_str())
+        return FAILURE
+    }
+    let manifest = program.package(root).manifest() else {
+        panic("a program with no error has its manifests")
+    }
+    let default = executable.default_output(heap, package, manifest.name().package(), target)
+    let output = output.unwrap_or(default.as_str())
+    match executable.write(heap, program, entry, output, debug_info) {
+        Ok(_) => 0,
+        Err(error) => {
+            tell(String.from(heap, "${error}\n").as_str())
+            FAILURE
+        },
+    }
+}
+
+/// Prints the tree of each file, after what is wrong with it.
+fn syntax(heap: Heap, files: &[&Str], is_manifest: bool) -> u8
+        uses impl Fs, impl Out {
+    for path in files {
+        let source = match package_files.read(heap, String.from(heap, *path)) {
+            Ok(source) => source.move(),
+            Err(error) => {
+                tell(String.from(heap, "${error}\n").as_str())
+                return FAILURE
+            },
+        }
+        mut out = String.new(heap)
+        describe(heap, source.move(), is_manifest, &mut out)
+        print_all(out.as_str())
+    }
+    0
+}
+
+/// Appends the tree of a file, after what is wrong with it.
+fn describe(heap: Heap, source: SourceFile, is_manifest: bool, out: &mut String) {
+    let text = source.text()
+    let ast = if is_manifest { Ast.parse_manifest(heap, text) } else { Ast.parse(heap, text) }
+    mut files = Table.new(heap)
+    let file = files.push(source.move())
+    render_errors(heap, &ast, &files, file, out)
+    if !ast.errors().is_empty() {
+        out.append("\n")
+    }
+    ast.dump(files[file].text(), out)
+}

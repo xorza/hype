@@ -1,0 +1,326 @@
+//! A static ELF executable for Linux: no interpreter and nothing to relocate at load.
+//!
+//! The file is the headers, the code, the read-only data, the writable data, then what only a
+//! tool reads: the debug info, a symbol a function, the names, and the section headers. Each of the three
+//! parts a program uses is a segment of its own, none both writable and executable. A segment
+//! starts in the file where the one before ended, and in memory on the next 64 KiB page at
+//! the same place in it, as the loader asks: so the file has no padding between them, and
+//! every page size a kernel runs keeps them apart.
+
+use collections.id.Id
+use dwarf
+use error.LinkError
+use file.{File, count_of, next_multiple}
+use object.{Addresses, DatumKind, Function, Object}
+use std.alloc.Heap
+use std.marker.Copy
+use std.panic.{assert_eq, panic}
+use std.vec.Vec
+use target.platform.Arch
+
+/// What a segment is aligned to: the largest page a kernel runs, an aarch64 one.
+comptime SEGMENT_ALIGN: usize = 0x1_0000
+
+/// Where the file's first byte is in memory, as GNU ld places an executable of either
+/// architecture.
+comptime BASE: usize = 0x40_0000
+
+comptime HEADER_LEN: usize = 64
+
+comptime PROGRAM_HEADER_LEN: usize = 56
+
+comptime SECTION_HEADER_LEN: usize = 64
+
+comptime SYMBOL_LEN: usize = 24
+
+comptime PT_LOAD: usize = 1
+
+comptime PT_GNU_STACK: usize = 0x6474_e551
+
+comptime PF_X: usize = 1
+
+comptime PF_W: usize = 2
+
+comptime PF_R: usize = 4
+
+comptime SHT_PROGBITS: usize = 1
+
+comptime SHT_SYMTAB: usize = 2
+
+comptime SHT_STRTAB: usize = 3
+
+comptime SHF_WRITE: usize = 1
+
+comptime SHF_ALLOC: usize = 2
+
+comptime SHF_EXECINSTR: usize = 4
+
+/// A run of the file that is loaded: where it is in the file and in memory.
+@derive(Copy)
+struct Part { offset: usize, addr: usize, size: usize, align: usize }
+
+/// The part the data of one kind is, how it is mapped and what its section is called.
+@derive(Copy)
+struct DataPart { kind: DatumKind, part: Part, segment_flags: usize, name: &Str, flags: usize }
+
+/// One section header, which a disassembler finds the code and its symbols by.
+@derive(Copy)
+struct Section {
+    name: usize,
+    kind: usize,
+    flags: usize,
+    addr: usize,
+    offset: usize,
+    size: usize,
+    link: usize,
+    info: usize,
+    align: usize,
+    entry_len: usize,
+}
+
+/// A program header: what the loader maps, and how.
+fn segment(file: &mut File, kind: usize, flags: usize, offset: usize, addr: usize, size: usize) {
+    file.put_u32(kind)
+    file.put_u32(flags)
+    file.put_u64(offset)
+    // The address in memory, and the physical one, which nothing reads.
+    file.put_u64(addr)
+    file.put_u64(addr)
+    // In the file and in memory: nothing is zeros alone.
+    file.put_u64(size)
+    file.put_u64(size)
+    file.put_u64(if kind == PT_LOAD { SEGMENT_ALIGN } else { 0 })
+}
+
+impl Section {
+    /// One that is not loaded, at a place in the file alone.
+    fn of_file(name: usize, kind: usize, offset: usize, size: usize) -> Self {
+        Section(
+            name: name,
+            kind: kind,
+            flags: 0,
+            addr: 0,
+            offset: offset,
+            size: size,
+            link: 0,
+            info: 0,
+            align: 1,
+            entry_len: 0,
+        )
+    }
+
+    fn write(self: &Self, file: &mut File) {
+        file.put_u32(self.name)
+        file.put_u32(self.kind)
+        file.put_u64(self.flags)
+        file.put_u64(self.addr)
+        file.put_u64(self.offset)
+        file.put_u64(self.size)
+        file.put_u32(self.link)
+        file.put_u32(self.info)
+        file.put_u64(self.align)
+        file.put_u64(self.entry_len)
+    }
+}
+
+impl Part {
+    fn end(self: Self) -> usize {
+        self.offset + self.size
+    }
+
+    /// The part of `size` bytes, aligned to `align`, that follows `self` in the file, in a
+    /// segment of its own.
+    fn next(self: Self, size: usize, align: usize) -> Self {
+        let offset = next_multiple(self.end(), align)
+        let page = next_multiple(self.addr + self.size, SEGMENT_ALIGN)
+        Part(offset: offset, addr: page + offset % SEGMENT_ALIGN, size: size, align: align)
+    }
+
+    /// The header of the section this part is.
+    fn section(self: Self, name: usize, flags: usize) -> Section {
+        mut section = Section.of_file(name, SHT_PROGBITS, self.offset, self.size)
+        section.flags = flags
+        section.addr = self.addr
+        section.align = self.align
+        section
+    }
+}
+
+/// The machine a file's header states its code is for.
+fn machine(arch: Arch) -> usize {
+    match arch {
+        // EM_AARCH64 and EM_X86_64.
+        Arch.Aarch64 => 183,
+        Arch.X86_64 => 62,
+    }
+}
+
+/// Adds a text and the zero that ends it to a table of names, and says where it starts there.
+fn add_name(names: &mut File, start: &Str, name: &Str) -> usize {
+    let at = names.len()
+    names.put_bytes(start.as_bytes())
+    names.put_text(name)
+    at
+}
+
+pub fn link(heap: Heap, object: &Object, arch: Arch) -> Result[Vec[u8], LinkError] {
+    mut layout = object.lay_out_data(heap)
+    // The data there is. A kind with no datum has no segment and no section.
+    let has_read_only = !layout.read_only.bytes.is_empty()
+    let has_writable = !layout.writable.bytes.is_empty()
+    let data_count = count_of(has_read_only) + count_of(has_writable)
+    // The code and the stack's, then the data.
+    let segment_count = 2 + data_count
+
+    let headers_len = HEADER_LEN + PROGRAM_HEADER_LEN * segment_count
+    // The headers' length is a multiple of 8, so an aarch64 instruction starts on one of 4.
+    let text = Part(
+        offset: headers_len,
+        addr: BASE + headers_len,
+        size: object.code_len(),
+        align: 4,
+    )
+    mut last = text
+    mut datas = Vec.new(heap)
+    if has_read_only {
+        last = last.next(layout.read_only.bytes.len(), layout.read_only.align)
+        datas.push(
+            DataPart(
+                kind: DatumKind.ReadOnly,
+                part: last,
+                segment_flags: PF_R,
+                name: ".rodata",
+                flags: SHF_ALLOC,
+            ),
+        )
+    }
+    let read_only_addr = last.addr
+    if has_writable {
+        last = last.next(layout.writable.bytes.len(), layout.writable.align)
+        datas.push(
+            DataPart(
+                kind: DatumKind.Writable,
+                part: last,
+                segment_flags: PF_R | PF_W,
+                name: ".data",
+                flags: SHF_ALLOC | SHF_WRITE,
+            ),
+        )
+    }
+    let writable_addr = last.addr
+    // An object for Linux has no import.
+    let addrs = Addresses(
+        text: text.addr,
+        read_only: read_only_addr,
+        writable: writable_addr,
+        slots: 0,
+    )
+    object.patch_data(&mut layout, addrs)?
+    let code = object.patched_code(heap, &layout, addrs)?
+
+    let debug = dwarf.sections(heap, object, text.addr)?
+
+    // What only a tool reads: a symbol a function after the null one, and the names.
+    mut names = File.new(heap)
+    names.put_u8(0)
+    mut symbols = File.new(heap)
+    symbols.pad_to(SYMBOL_LEN)
+    for function in &object.functions {
+        symbols.put_u32(add_name(&mut names, "", object.text(function.name)))
+        // STB_GLOBAL and STT_FUNC, in the first section after the null one, `.text`.
+        symbols.put_u8(1 << 4 | 2)
+        symbols.put_u8(0)
+        symbols.put_u16(1)
+        symbols.put_u64(text.addr + function.code.start())
+        symbols.put_u64(function.code.len())
+    }
+    mut section_names = File.new(heap)
+    section_names.put_u8(0)
+    // The null section, `.text`, the data, the debug info, then the three tables.
+    mut null = Section.of_file(0, 0, 0, 0)
+    null.align = 0
+    mut sections = Vec.from(heap, [null])
+    let text_name = add_name(&mut section_names, "", ".text")
+    sections.push(text.section(text_name, SHF_ALLOC | SHF_EXECINSTR))
+    for data in &datas {
+        let name = add_name(&mut section_names, "", data.name)
+        sections.push(data.part.section(name, data.flags))
+    }
+    mut debug_end = last.end()
+    for section in &debug {
+        let name = add_name(&mut section_names, ".", section.name)
+        sections.push(Section.of_file(name, SHT_PROGBITS, debug_end, section.bytes.len()))
+        debug_end += section.bytes.len()
+    }
+    let symtab_offset = next_multiple(debug_end, 8)
+    let strtab_offset = symtab_offset + symbols.len()
+    let shstrtab_offset = strtab_offset + names.len()
+    let symtab_name = add_name(&mut section_names, "", ".symtab")
+    mut symtab = Section.of_file(symtab_name, SHT_SYMTAB, symtab_offset, symbols.len())
+    // Its symbols' names are in the section after it, and the first symbol that is not
+    // local is the one after the null symbol.
+    symtab.link = sections.len() + 1
+    symtab.info = 1
+    symtab.align = 8
+    symtab.entry_len = SYMBOL_LEN
+    sections.push(symtab)
+    let strtab_name = add_name(&mut section_names, "", ".strtab")
+    sections.push(Section.of_file(strtab_name, SHT_STRTAB, strtab_offset, names.len()))
+    // Its own name is among those it holds, so its size waits for that.
+    let shstrtab_name = add_name(&mut section_names, "", ".shstrtab")
+    let names_len = section_names.len()
+    sections.push(Section.of_file(shstrtab_name, SHT_STRTAB, shstrtab_offset, names_len))
+    let sections_offset = next_multiple(shstrtab_offset + names_len, 8)
+
+    let entry = object.functions[Id[Function].new(0)]
+    mut file = File.new(heap)
+    file.put_bytes("\x7fELF".as_bytes())
+    // 64 bits, low byte first, version 1, the System V ABI, and zeros up to 16 bytes.
+    file.put_bytes(&[2, 1, 1, 0])
+    file.pad_to(16)
+    // ET_EXEC, the machine, version 1.
+    file.put_u16(2)
+    file.put_u16(machine(arch))
+    file.put_u32(1)
+    file.put_u64(text.addr + entry.code.start())
+    file.put_u64(HEADER_LEN)
+    file.put_u64(sections_offset)
+    // No flags.
+    file.put_u32(0)
+    file.put_u16(HEADER_LEN)
+    file.put_u16(PROGRAM_HEADER_LEN)
+    file.put_u16(segment_count)
+    file.put_u16(SECTION_HEADER_LEN)
+    file.put_u16(sections.len())
+    // The section of the sections' names is the last.
+    file.put_u16(sections.len() - 1)
+    assert_eq(file.len(), HEADER_LEN)
+
+    // The code's segment starts at the file's first byte, so the headers are in it.
+    segment(&mut file, PT_LOAD, PF_R | PF_X, 0, BASE, text.end())
+    for data in &datas {
+        let part = data.part
+        segment(&mut file, PT_LOAD, data.segment_flags, part.offset, part.addr, part.size)
+    }
+    // A stack that is not executable.
+    segment(&mut file, PT_GNU_STACK, PF_R | PF_W, 0, 0, 0)
+    assert_eq(file.len(), text.offset)
+
+    file.put_bytes(code.as_slice())
+    for data in &datas {
+        file.pad_to(data.part.offset)
+        file.put_bytes(layout.data(data.kind).bytes.as_slice())
+    }
+    for section in &debug {
+        file.put_bytes(section.bytes.as_slice())
+    }
+    file.pad_to(symtab_offset)
+    file.put_bytes(symbols.bytes.as_slice())
+    file.put_bytes(names.bytes.as_slice())
+    file.put_bytes(section_names.bytes.as_slice())
+    file.pad_to(sections_offset)
+    for section in &sections {
+        section.write(&mut file)
+    }
+    Ok(file.bytes.move())
+}

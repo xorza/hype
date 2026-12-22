@@ -1,0 +1,26 @@
+members = [
+    "library/std",
+    "compiler/hype/collections",
+    "compiler/hype/source",
+    "compiler/hype/target",
+    "compiler/hype/syntax",
+    "compiler/hype/manifest",
+    "compiler/hype/fmt",
+    "compiler/hype/link",
+    "compiler/hype/sema",
+    "compiler/hype/codegen",
+    "compiler/hype/driver",
+    "examples/tour",
+]
+dependencies = (
+    std: (path: "library/std"),
+    collections: (path: "compiler/hype/collections"),
+    source: (path: "compiler/hype/source"),
+    target: (path: "compiler/hype/target"),
+    syntax: (path: "compiler/hype/syntax"),
+    manifest: (path: "compiler/hype/manifest"),
+    fmt: (path: "compiler/hype/fmt"),
+    link: (path: "compiler/hype/link"),
+    sema: (path: "compiler/hype/sema"),
+    codegen: (path: "compiler/hype/codegen"),
+)

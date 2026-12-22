@@ -1,0 +1,321 @@
+use collections.id.{Id, Run, items_of}
+use collections.table.{Ids, Table}
+use mir.{Local, Mir, Operand, Place, Point, Projection, Rvalue, Statement, Terminator}
+use std.alloc.Heap
+use std.cmp.{Eq, Ord, Ordering, min}
+use std.hash.Hash
+use std.iter.{IntoIterator, Iterator}
+use std.map.Map
+use std.marker.Copy
+use std.panic.{assert_eq, panic}
+use std.vec.Vec
+
+/// A place a body may move a value out of by itself: a local, or a part that some statement
+/// moves or takes apart, and each part on the way to one. A part is a field, or a field of a
+/// variant.
+@derive(Copy, Eq)
+pub struct MovePath {
+    /// The path it is a field of: a local has none.
+    pub parent: Option[Id[MovePath]],
+    /// One past the last path inside it: they follow it, so a path and what is inside it are
+    /// one run of ids.
+    pub end: usize,
+}
+
+/// The move paths of one body: a local's, then those inside it, for each local in turn.
+pub struct MovePaths {
+    paths: Table[MovePath],
+    /// The path of each local, by the local's index.
+    locals: Vec[Id[MovePath]],
+    /// The path of a part of a path, a field or a variant's field, where the part is one.
+    fields: Map[Part, Id[MovePath]],
+}
+
+/// A part of a path, one step in.
+@derive(Copy, Eq, Hash)
+struct Part { of: Id[MovePath], step: Projection }
+
+/// A place while the paths are found: its local, and its run of the steps gathered.
+@derive(Copy)
+struct Key { local: Id[Local], steps: Run }
+
+/// The path a place is, or the innermost one it is inside of.
+@derive(Copy, Eq)
+pub struct Found {
+    pub path: Id[MovePath],
+    /// Whether the place is the path. One that is not is a field nothing moves by itself, or
+    /// is reached through a reference the path holds.
+    pub is_exact: bool,
+}
+
+/// What a statement or the end of a block does with a place.
+@derive(Copy, Eq)
+pub enum Effect {
+    /// Reads or lends what it holds.
+    Read { value: Place },
+    /// Takes what it holds out of it.
+    Move { value: Place },
+    /// Gives it a value.
+    Write { value: Place },
+    /// Ends what it holds: where its scope ends, or before an assignment gives it another.
+    Drop { value: Place },
+    /// Leaves it with no value and ends nothing: what it held is taken apart.
+    Deinit { value: Place },
+}
+
+impl MovePaths {
+    pub fn new(heap: Heap, mir: &Mir) -> Self {
+        // Every place moved and each place it is inside of, as its local and its steps, in
+        // one buffer: sorted, a place stands before what is inside it.
+        mut steps: Vec[Projection] = Vec.new(heap)
+        mut keys: Vec[Key] = Vec.new(heap)
+        for local in mir.locals.ids() {
+            keys.push(Key(local: local, steps: Run.new(0, 0)))
+        }
+        for at in mir.points() {
+            MovePaths.effects(mir, at, |effect_def| match effect_def {
+                Effect.Move(value: place) | Effect.Deinit(value: place) => {
+                    let start = steps.len()
+                    for step in mir.projection(place) {
+                        steps.push(*step)
+                        let run = Run.new(start, steps.len())
+                        keys.push(Key(local: place.local, steps: run))
+                    }
+                },
+                _ => { },
+            })
+        }
+        keys.as_mut_slice().sort_by(|a, b| order(steps.as_slice(), *a, *b))
+
+        mut paths = MovePaths(
+            paths: Table.new(heap),
+            locals: Vec.new(heap),
+            fields: Map[Part, Id[MovePath]].new(heap),
+        )
+        // The paths the next one may be inside of, the innermost last, each with how many
+        // steps lead to it.
+        mut open: Vec[(path: Id[MovePath], depth: usize)] = Vec.new(heap)
+        for nth in 0..keys.len() {
+            let key = keys[nth]
+            if nth > 0 && order(steps.as_slice(), keys[nth - 1], key) == Ordering.Equal {
+                continue
+            }
+            // A place follows what it is inside of, one step further in.
+            while !open.is_empty() && open[open.len() - 1].depth >= key.steps.len() {
+                let end = paths.paths.len()
+                paths.paths[open[open.len() - 1].path].end = end
+                open.pop().drop()
+            }
+            let parent = if open.is_empty() { None } else { Some(open[open.len() - 1].path) }
+            let path = paths.paths.push(MovePath(parent: parent, end: 0))
+            match parent {
+                Some(parent) => {
+                    let part = Part(of: parent, step: steps[key.steps.end() - 1])
+                    paths.fields.insert(part, path).drop()
+                },
+                None => {
+                    assert_eq(paths.locals.len(), key.local.index())
+                    paths.locals.push(path)
+                },
+            }
+            open.push((path: path, depth: key.steps.len()))
+        }
+        let end = paths.paths.len()
+        for left in &open {
+            paths.paths[left.path].end = end
+        }
+        paths
+    }
+
+    pub fn len(self: &Self) -> usize {
+        self.paths.len()
+    }
+
+    /// How many locals the body had when its paths were found: each has one.
+    pub fn local_count(self: &Self) -> usize {
+        self.locals.len()
+    }
+
+    /// Whether the body moves a value out of a place or ends one anywhere: where it does
+    /// neither, every place holds its value wherever it is read, and no drop is to decide.
+    pub fn has_ends(mir: &Mir) -> bool {
+        mut has_ends = false
+        for at in mir.points() {
+            MovePaths.effects(mir, at, |effect_def| {
+                if match effect_def {
+                    Effect.Move(value: _) | Effect.Drop(value: _) | Effect.Deinit(value: _) => true,
+                    _ => false,
+                } {
+                    has_ends = true
+                }
+            })
+        }
+        has_ends
+    }
+
+    /// The path of a local.
+    pub fn of_local(self: &Self, local: Id[Local]) -> Id[MovePath] {
+        self.locals[local.index()]
+    }
+
+    /// The path of a part of a path, where some statement moves or takes apart the part or a
+    /// part of it.
+    pub fn field(self: &Self, path: Id[MovePath], step: Projection) -> Option[Id[MovePath]] {
+        match self.fields.get(&Part(of: path, step: step)) {
+            Some(found) => Some(*found),
+            None => None,
+        }
+    }
+
+    pub fn parent(self: &Self, path: Id[MovePath]) -> Option[Id[MovePath]] {
+        self.paths[path].parent
+    }
+
+    /// A path and every path inside it.
+    pub fn with_inner(self: &Self, path: Id[MovePath]) -> Ids[MovePath] {
+        Ids.of(self.run(path))
+    }
+
+    fn run(self: &Self, path: Id[MovePath]) -> Run {
+        Run.new(path.index(), self.paths[path].end)
+    }
+
+    /// Whether `inner` is `path` or inside it.
+    pub fn holds(self: &Self, path: Id[MovePath], inner: Id[MovePath]) -> bool {
+        self.run(path).contains(inner.index())
+    }
+
+    pub fn find(self: &Self, mir: &Mir, place: Place) -> Found {
+        mut path = self.of_local(place.local)
+        for step in mir.projection(place) {
+            let inner = match *step {
+                Projection.Field(value: _) | Projection.VariantField(variant: _, field: _) =>
+                    self.field(path, *step),
+                Projection.Deref |
+                Projection.Index(value: _) |
+                Projection.Range(start: _, end: _) => None,
+            }
+            let inner = inner else { return Found(path: path, is_exact: false) }
+            path = inner
+        }
+        Found(path: path, is_exact: true)
+    }
+
+    /// What the statement or the end of a block at a point does with the places it names, in
+    /// the order it does it: its operands as written, then what it writes, each after the
+    /// positions of the indexes it reads. A local's storage begins and ends around every use
+    /// of it, and does nothing to what it holds.
+    pub fn effects(mir: &Mir, at: Point, mut each: &mut fn(Effect)) {
+        let block = &mir.blocks[at.block]
+        if at.statement == block.statements.len() {
+            match block.terminator {
+                Terminator.Switch(value, cases: _, otherwise: _) |
+                Terminator.Assert(cond: value, kind: _, next: _) => read(mir, value, each),
+                Terminator.Call(args, dest, callee: _, next: _) => {
+                    for arg in mir.operands(args) {
+                        read(mir, *arg, each)
+                    }
+                    give(mir, Effect.Write(value: dest), each)
+                },
+                Terminator.Drop(place, next: _) => give(mir, Effect.Drop(value: place), each),
+                Terminator.Goto(block: _) | Terminator.Return => { },
+            }
+            return
+        }
+        let (place, value) = match mir.statements(at.block)[at.statement] {
+            Statement.Assign(place, value) => (place: place, value: value),
+            Statement.Deinit(value: place) => {
+                give(mir, Effect.Deinit(value: place), each)
+                return
+            },
+            Statement.StorageLive(local: _) | Statement.StorageDead(local: _) => return,
+        }
+        match value {
+            Rvalue.Use(value: operand) |
+            Rvalue.Unary(operand, op: _) |
+            Rvalue.Convert(operand, conversion: _, to: _) |
+            Rvalue.Unsize(value: operand) |
+            Rvalue.Pointer(value: operand) |
+            Rvalue.Cast(value: operand) |
+            Rvalue.Address(value: operand) |
+            Rvalue.FromAddress(value: operand) |
+            Rvalue.MeasureOf(pointer: operand, measure: _, ty: _) |
+            Rvalue.Erase(operand, ty: _) => read(mir, operand, each),
+            Rvalue.Binary(lhs, rhs, op: _) |
+            Rvalue.Offset(pointer: lhs, count: rhs, step: _) |
+            Rvalue.Parts(pointer: lhs, len: rhs) |
+            Rvalue.Distance(pointer: lhs, origin: rhs) => {
+                read(mir, lhs, each)
+                read(mir, rhs, each)
+            },
+            Rvalue.Measure(measure: _, ty: _) => { },
+            Rvalue.Aggregate(fields, ty: _) | Rvalue.Variant(fields, ty: _, variant: _) => {
+                for field in mir.operands(fields) {
+                    read(mir, *field, each)
+                }
+            },
+            Rvalue.Ref(place, borrow: _) |
+            Rvalue.Discriminant(value: place) |
+            Rvalue.Len(value: place) => give(mir, Effect.Read(value: place), each),
+            // The `fn` owns the closure from here, where it stays.
+            Rvalue.Own(place, ty: _) => give(mir, Effect.Move(value: place), each),
+        }
+        give(mir, Effect.Write(value: place), each)
+    }
+}
+
+/// The order of two places: a local's are together, and a place stands before what is inside it.
+fn order(steps: &[Projection], a: Key, b: Key) -> Ordering {
+    let of_locals = a.local.index().cmp(&b.local.index())
+    if of_locals != Ordering.Equal {
+        return of_locals
+    }
+    let a = items_of(steps, a.steps)
+    let b = items_of(steps, b.steps)
+    for nth in 0..min(a.len(), b.len()) {
+        let (kind: a_kind, field: a_field) = step_order(a[nth])
+        let (kind: b_kind, field: b_field) = step_order(b[nth])
+        let of_kinds = a_kind.cmp(&b_kind)
+        if of_kinds != Ordering.Equal {
+            return of_kinds
+        }
+        let of_fields = a_field.cmp(&b_field)
+        if of_fields != Ordering.Equal {
+            return of_fields
+        }
+    }
+    a.len().cmp(&b.len())
+}
+
+/// What a step to a part is ordered by: a field stands before a variant's.
+fn step_order(step: Projection) -> (kind: usize, field: usize) {
+    match step {
+        Projection.Field(value: field) => (kind: 0, field: field),
+        Projection.VariantField(variant, field) => (kind: variant + 1, field: field),
+        _ => panic("nothing is moved out of what a reference refers to, or of an array"),
+    }
+}
+
+/// Hands `each` what is done with a place, after the positions of the indexes it reads.
+fn give(mir: &Mir, effect_def: Effect, mut each: &mut fn(Effect)) {
+    let place = match effect_def {
+        Effect.Read(value: place) |
+        Effect.Move(value: place) |
+        Effect.Write(value: place) |
+        Effect.Drop(value: place) |
+        Effect.Deinit(value: place) => place,
+    }
+    for local in mir.index_locals(place) {
+        each(Effect.Read(value: Place.whole(local)))
+    }
+    each(effect_def)
+}
+
+/// Hands `each` what reading an operand does.
+fn read(mir: &Mir, operand: Operand, mut each: &mut fn(Effect)) {
+    match operand {
+        Operand.Copy(value: place) => give(mir, Effect.Read(value: place), each),
+        Operand.Move(value: place) => give(mir, Effect.Move(value: place), each),
+        Operand.Const(value: _) | Operand.Global(global: _) => { },
+    }
+}

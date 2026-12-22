@@ -1,0 +1,286 @@
+//! What a program reads of a type as it is compiled: `T.fields`, and what a name of a
+//! `comptime for` stands for.
+
+use collections.id.Id
+use program.adt.{field_count, field_ty, is_enum, variant_field_ty, variant_fields, variant_symbol}
+use program.builtin.Builtin
+use program.comptime_value.ComptimeValue
+use program.def.{Def, DefKind}
+use program.error.{Reflecting, SemaError}
+use program.generic_param.GenericKind
+use program.names.ty_name
+use program.ownership.is_copy
+use program.reflected.{FieldsIn, Reflected, reflected_symbol}
+use program.reported.Reported
+use program.shape.{is_derived, shape}
+use program.subst.fill
+use program.ty.{Arg, TyKind}
+use resolve.{Local, Resolver}
+use resolve.adts.{enum_variants, struct_fields}
+use resolve.types.not_a_type
+use std.cmp.Eq
+use std.marker.Copy
+use std.panic.panic
+use std.string.String
+use syntax.node.{Node, NodeId}
+use syntax.token.TokenId
+use value.Value
+
+/// The turns of a `comptime for`.
+@derive(Copy, Eq)
+pub struct Turns {
+    pub name: Id[Str],
+    /// What the name stands for at the first: at another, that at its position.
+    pub first: Reflected,
+    pub count: usize,
+}
+
+/// What the name or the names with dots between them at `node` read of a type, where they
+/// do: a type parameter, `Self`, or a name a `comptime for` or a `comptime` binding gives one
+/// of these.
+pub fn reflected(resolver: &mut Resolver, node: NodeId) -> Option[Result[Reflected, Reported]] {
+    match resolver.node(node) {
+        Node.Paren(inner) => reflected(resolver, inner),
+        Node.Name => {
+            let token = resolver.first_token(node)
+            let symbol = resolver.symbol(token)
+            match resolver.local(symbol) {
+                Some(Local.Reflected(value: reflected)) => return Some(Ok(reflected)),
+                Some(_) => return None,
+                None => { },
+            }
+            let ty = if let (nth, param) = resolver.generic_named(symbol) {
+                match param.kind {
+                    GenericKind.Ty(default: _, marks: _) => { },
+                    _ => { return None },
+                }
+                let ty = match resolver.param_arg(nth) {
+                    Ok(Arg.Ty(ty)) => ty,
+                    _ => { panic("a type parameter's argument is a type") },
+                }
+                ty
+            } else {
+                match resolver.self_of {
+                    Some(Ok(of)) => {
+                        if Builtin.from_name(resolver.token_text(token)) == Some(Builtin.SelfType) {
+                            resolver.self_of_ty(of)
+                        } else {
+                            return None
+                        }
+                    },
+                    _ => { return None },
+                }
+            }
+            Some(Ok(Reflected.Ty(ty: resolver.in_instance(ty))))
+        },
+        Node.Field(base, name) => {
+            Some(match reflected(resolver, base)? {
+                Ok(of) => read_of(resolver, of, name),
+                Err(reported) => Err(reported),
+            })
+        },
+        _ => None,
+    }
+}
+
+/// The type a name of a `comptime for` or a `comptime` binding, or its `type`, stands for at
+/// `node`, where a type is written.
+pub fn reflected_ty(resolver: &mut Resolver, node: NodeId) -> Option[Result[Id[TyKind], Reported]] {
+    mut root = node
+    loop {
+        match resolver.node(root) {
+            Node.Field(base, name: _) => { root = base },
+            _ => break,
+        }
+    }
+    let symbol = resolver.symbol(resolver.first_token(root))
+    if (resolver.node(root) != Node.Name ||
+        !(match resolver.local(symbol) {
+            Some(Local.Reflected(value: _)) => true,
+            _ => false,
+        })) {
+        return None
+    }
+    Some(match reflected(resolver, node)? {
+        Ok(Reflected.Ty(ty)) => Ok(ty),
+        Ok(_) => {
+            not_a_type(resolver, node).drop()
+            Err(Reported())
+        },
+        Err(reported) => Err(reported),
+    })
+}
+
+/// What is read at `name` of `of`.
+fn read_of(resolver: &mut Resolver, of: Reflected, name: TokenId) -> Result[Reflected, Reported] {
+    let at = resolver.at_token(name)
+    let read = resolver.token_text(name)
+    let (what, found) = match of {
+        Reflected.Ty(ty) => {
+            if resolver.program.types[ty] == TyKind.Error {
+                fail Reported()
+            }
+            let kind = resolver.program.types[ty]
+            let found = match read {
+                "name" => {
+                    let text = String.from(resolver.program.heap, ty_name(resolver.program, ty))
+                    Some(Reflected.Text(name: resolver.program.symbols.intern(text.as_str())))
+                },
+                "fields" => if is_enum(resolver.program, ty) {
+                    fail resolver.error(SemaError.FieldsOfEnum(ty: ty, at: at))
+                } else {
+                    Some(Reflected.Fields(value: FieldsIn.Ty(ty: ty)))
+                },
+                "variants" => Some(Reflected.Variants(ty: ty)),
+                "is_copy" => Some(
+                    Reflected.Bool(value: is_copy(resolver.program, ty, resolver.env())),
+                ),
+                "is_enum" => Some(Reflected.Bool(value: is_enum(resolver.program, ty))),
+                "is_number" => Some(
+                    Reflected.Bool(value: match kind {
+                        TyKind.Int(ty: _) | TyKind.Float(ty: _) => true,
+                        _ => false,
+                    }),
+                ),
+                _ => None,
+            }
+            (what: Reflecting.Ty, found: found)
+        },
+        Reflected.Field(of, nth) => {
+            let found = match read {
+                "name" => Some(Reflected.Text(name: reflected_symbol(resolver.program, of, nth))),
+                "type" => Some(Reflected.Ty(ty: field_type(resolver, of, nth))),
+                _ => None,
+            }
+            (what: Reflecting.Field, found: found)
+        },
+        Reflected.Variant(of, nth) => {
+            let found = match read {
+                "name" => Some(Reflected.Text(name: variant_symbol(resolver.program, of, nth))),
+                "fields" => Some(Reflected.Fields(value: FieldsIn.Variant(of: of, nth: nth))),
+                _ => None,
+            }
+            (what: Reflecting.Variant, found: found)
+        },
+        Reflected.Fields(value: _) |
+        Reflected.Variants(ty: _) |
+        Reflected.Text(name: _) |
+        Reflected.Bool(value: _) => { fail resolver.error(SemaError.Unsupported(at: at)) },
+    }
+    match found {
+        Some(found) => Ok(found),
+        None => Err(resolver.error(SemaError.NoReflection(what: what, at: at))),
+    }
+}
+
+/// The type of the field at the position `nth` of `of`. A parameter's, in the members of a
+/// derived struct as they are declared, stands as the parameter: a field holds nothing that a
+/// value of the type does not.
+pub fn field_type(resolver: &mut Resolver, of: FieldsIn, nth: usize) -> Id[TyKind] {
+    let ty = of.ty()
+    match resolver.program.types[ty] {
+        TyKind.Param(param: _) => { return ty },
+        _ => { },
+    }
+    fill(resolver.program, ty)
+    match of {
+        FieldsIn.Ty(ty) => field_ty(resolver.program, ty, nth),
+        FieldsIn.Variant(of, nth: variant) => {
+            variant_field_ty(resolver.program, of, variant, nth)
+        },
+    }
+}
+
+/// What the name at `pattern` stands for at the first turn of a `comptime for` over
+/// `iterable`, and how many turns it takes, which are added to `turn_count`, those of the
+/// loops of the body so far.
+pub fn turns(
+    resolver: &mut Resolver,
+    pattern: NodeId,
+    iterable: NodeId,
+    turn_count: &mut usize,
+) -> Result[Turns, Reported] {
+    let (first, count) = match reflected(resolver, iterable) {
+        Some(Ok(Reflected.Fields(value: of))) => {
+            let count = reflected_field_count(resolver, of)?
+            (first: Reflected.Field(of: of, nth: 0), count: count)
+        },
+        Some(Ok(Reflected.Variants(ty: of))) => {
+            let count = reflected_variant_count(resolver, of)?
+            (first: Reflected.Variant(of: of, nth: 0), count: count)
+        },
+        Some(Err(reported)) => fail reported,
+        Some(Ok(_)) | None => {
+            let at = resolver.at(iterable)
+            fail resolver.error(SemaError.ComptimeFor(at: at))
+        },
+    }
+    if resolver.node(pattern) != Node.Name {
+        fail resolver.unsupported(pattern)
+    }
+    let name = resolver.first_token(pattern)
+    resolver.declarable(name)?
+    let max = resolver.program.limits.turn_count_max
+    *turn_count += count
+    if *turn_count > max {
+        let at = resolver.at(iterable)
+        fail resolver.error(SemaError.TooManyTurns(max: max, at: at))
+    }
+    let name = resolver.symbol(name)
+    Ok(Turns(name: name, first: first, count: count))
+}
+
+/// Whether the condition of a `comptime if`, declared as `def`, holds: computed where the
+/// names of `scope` are declared.
+pub fn holds(
+    resolver: &mut Resolver,
+    def: Id[Def],
+    condition: NodeId,
+    scope: &[(name: Id[Str], local: Local)],
+) -> Result[bool, Reported] {
+    let at = resolver.at(condition)
+    let value = match resolver.program.comptime_value(def, at, scope)?.value {
+        ComptimeValue.Value(value) => value,
+        _ => { panic("a `bool` is a value") },
+    }
+    match resolver.program.values[value] {
+        Value.Bool(value: holds) => Ok(holds),
+        _ => panic("a condition is a `bool`"),
+    }
+}
+
+/// How many fields `of` has: a variant, a struct and a tuple have some.
+fn reflected_field_count(resolver: &mut Resolver, of: FieldsIn) -> Result[usize, Reported] {
+    let ty = of.ty()
+    match resolver.program.types[ty] {
+        TyKind.Adt(def, args: _) => {
+            match of {
+                FieldsIn.Variant(nth, of: _) => {
+                    return variant_fields(resolver.program, ty, nth).len()
+                },
+                _ => { },
+            }
+            if is_derived(resolver.program, def) {
+                shape(resolver.program, ty)?.drop()
+            } else {
+                struct_fields(resolver, def)?.drop()
+            }
+            Ok(field_count(resolver.program, ty))
+        },
+        TyKind.Tuple(fields: _) => Ok(field_count(resolver.program, ty)),
+        _ => Ok(0),
+    }
+}
+
+/// How many variants `ty` has: an enum has some.
+pub fn reflected_variant_count(resolver: &mut Resolver, ty: Id[TyKind]) -> Result[usize, Reported] {
+    match resolver.program.types[ty] {
+        TyKind.Adt(def, args: _) => if resolver.program.defs[def].kind == DefKind.Enum {
+            let variants = enum_variants(resolver, def)?
+            Ok(variants.end() - variants.start())
+        } else {
+            Ok(0)
+        },
+        _ => Ok(0),
+    }
+}

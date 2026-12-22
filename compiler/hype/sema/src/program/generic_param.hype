@@ -1,0 +1,77 @@
+use collections.id.Id
+use program.lazy.Lazy
+use program.reported.Reported
+use program.ty.{Marks, TyKind}
+use std.cmp.Eq
+use std.marker.Copy
+use syntax.node.NodeId
+use syntax.number_type.IntType
+
+/// A generic parameter of a function, a struct, an enum or an `impl` block.
+@derive(Copy, Eq)
+pub struct GenericParam {
+    pub name: Id[Str],
+    pub kind: GenericKind,
+    /// Its declaration, in the tree of its definition's file.
+    pub node: NodeId,
+    pub origin: ParamOrigin,
+    /// How a struct's or an enum's fields hold it, found once every one's fields are read.
+    pub held: Held,
+}
+
+/// What declares a generic parameter.
+@derive(Copy, Eq)
+pub enum ParamOrigin {
+    /// A list of generic parameters, or a trait, whose `Self` it is.
+    Written,
+    /// `uses impl E` of its function: the type of the implementation, which no argument is
+    /// written for. Those of a function stand after the ones written, in the order of the
+    /// effects.
+    Effect,
+}
+
+@derive(Copy, Eq)
+pub enum GenericKind {
+    /// A type parameter, with the type a type written without its argument takes, where the
+    /// parameter has one: `A = Heap`.
+    Ty { default: Option[TyDefault], marks: Marks },
+    /// A `comptime` parameter, a value of an integer type: none where the type written is
+    /// another, which is reported.
+    Value { value: Result[IntType, Reported] },
+}
+
+/// The type a parameter takes where a type is written without its argument: written at
+/// `node`, read when first taken, in the scope of the parameters before it.
+@derive(Copy, Eq)
+pub struct TyDefault { pub node: NodeId, pub ty: Lazy[Id[TyKind]] }
+
+/// How the fields of a struct or an enum hold a type parameter: what its argument's values
+/// and regions are to the type's.
+@derive(Copy, Eq)
+pub struct Held {
+    /// A field holds a value of it, by itself or in a struct, an enum or a tuple: a type that
+    /// holds itself through it holds itself by value.
+    pub by_value: bool,
+    /// It stands behind a `&mut`, so a region it has is one with the type's, as a `&mut T`'s
+    /// is with `T`'s.
+    pub invariant: bool,
+    /// It stands behind a reference, which every region it has outlives.
+    pub lent: bool,
+}
+
+/// How a field that is the parameter holds it.
+pub comptime BY_VALUE: Held = Held(by_value: true, invariant: false, lent: false)
+
+impl Held {
+    /// What two fields hold of it together.
+    pub fn join(self: Self, other: Self) -> Self {
+        Held(
+            by_value: self.by_value || other.by_value,
+            invariant: self.invariant || other.invariant,
+            lent: self.lent || other.lent,
+        )
+    }
+}
+
+/// How a parameter is held where no field has been read yet.
+pub comptime NOT_HELD: Held = Held(by_value: false, invariant: false, lent: false)

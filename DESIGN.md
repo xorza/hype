@@ -22,7 +22,7 @@ File extension: `.hype`. Library type and function names in the examples are pla
 - The compiler in Rust is the reference: what it does with a program is what the one in Hype is held to. It is kept simple, and the code it writes is not optimized. The compiler in Hype is the one that is optimized, both in how fast it compiles and in how fast the programs it builds run, itself among them. Refused: an optimizing backend in both, written twice, where a wrong result has no simple compiler to be compared with. Cost: programs run slowly until the compiler in Hype builds them.
 - No compatibility with Rust libraries.
 - The standard library is not built into the compiler. It is fetched from a repository like any other package.
-- Each command takes a package folder, the current one by default: `hype check` reports errors, `hype interpret` runs the program in the compiler's interpreter, `hype build` writes an executable, `hype run` builds and runs it, `hype test` runs a package's tests, `hype fmt` writes its files in the [one style](#formatting). To come: `hype add` and `hype update` change its dependencies; and `hype lsp` is the language server an editor runs.
+- Each command takes the folder of a package or of a [workspace](#workspaces), the current one by default: `hype check` reports errors, `hype interpret` runs the program in the compiler's interpreter, `hype build` writes an executable, `hype run` builds and runs it, `hype test` runs a package's tests, `hype fmt` writes its files in the [one style](#formatting). To come: `hype add` and `hype update` change its dependencies; and `hype lsp` is the language server an editor runs.
 - The native targets are Linux on aarch64 and on x86-64, as a static executable that links nothing and aarch64 macOS and x86-64 Windows, as an executable that loads the system's library: neither keeps a system call the same from one version to the next. Every target is 64-bit and little-endian.
 - The target to come is Windows on aarch64.
 - An executable names its functions in its symbol table, and every function keeps a frame record, so a debugger names the functions on the stack. It holds the line table a debugger steps by source line with too, unless `hype build --strip` leaves it out, and for Windows a PDB is written beside it, as Visual Studio reads no other form: always there, so it is not missing on the day of the crash. To come: parameters, locals and their types, in plain DWARF, which a debugger prints with no script of its own.
@@ -386,6 +386,33 @@ mut counter = 0_i32                // error outside a function
 - A pin replaces a package for the whole build by an exact version, a commit or a folder: `pins = (std: (path: "../std"))`, a named tuple as `dependencies` is, a field's name a label alone. Pins are read only in the manifest of the package being built, never in a dependency's.
 - A command that compiles fetches a package that is missing: it runs the machine's `git`, checks the content against the entry's hash, and keeps it in a cache of the user's, once. What is built is what the manifests say, as content that differs is refused.
 - There is no registry, for good: a package comes from a git address or a folder. The hash refuses other content, and a pin replaces a package that is lost. Cost: a repository deleted breaks a build where no cache holds it, and two packages may claim one name. Refused: a service that gives out names and keeps copies, as SwiftPM's [registry](https://github.com/swiftlang/swift-evolution/blob/main/proposals/0292-package-registry-service.md); a mirror with a log of hashes, as [Go's](https://proxy.golang.org/).
+
+### Workspaces
+
+A workspace is a folder with a file `workspace.hype`, in the manifest's form, which names the packages kept together in it and what they share.
+
+```
+members = ["game", "engine/audio", "tools/pack"]
+dependencies = (
+    std: (git: "https://example.org/std", tag: "v1.4.0", hash: "..."),
+    audio: (path: "engine/audio")
+)
+```
+
+```
+name = "mona.game"
+dependencies = (std: workspace, audio: workspace, json: (path: "../../json"))
+```
+
+- Its keys are `members`, `dependencies` and `pins`, and no other. Refused: these keys in a `package.hype`, as [Cargo's root](https://doc.rust-lang.org/cargo/reference/workspaces.html), where a root that is no package has a manifest without a `name`.
+- `members` lists every package by its folder, from the workspace's, with `/` between names. Refused: globs, which take in packages that are wrong on purpose, as a test's are; members found through the paths of others, as Cargo's, where half of the list is written and half is not.
+- A member takes a dependency of the workspace by the word `workspace` in place of its entry, as Cargo's `workspace = true`, so a version and its hash are written once. A path in the workspace's entry starts at its own folder. A name the workspace has is taken from it: a member that gives that name an entry of its own is an error. Refused: the member's entry before the workspace's, where one name means two things in one repository.
+- A package finds its workspace upwards: the nearest `workspace.hype`, in its folder or one above, governs it if it lists it. A package not listed stands alone, and the word `workspace` in its manifest is an error. A member that lies in a workspace nearer to it, or behind a link, is an error, as the package itself would find another workspace.
+- A folder may hold both files, as a library with its examples beside it: the package is then the member `"."`.
+- The pins of a member are its workspace's: `pins` in its own manifest is an error. Versions are chosen over all members, whichever is built, as Go's [workspaces](https://go.dev/ref/mod#workspaces) do, so a member is the same alone and among the others.
+- A command given a workspace's folder takes every member: `check`, `fmt` and `test` all of them, `build` those with a `main`. `hype run` and `hype interpret` take the one with a `main`, the package of the workspace's own folder before the others, and name them where there are several. In a folder with both files a command takes the workspace.
+- An executable goes to its own package's `build`, and is the same bytes whether its package is built alone or with the others. Refused: one folder for the workspace, as Cargo's `target`, until builds share something.
+- An error names a file by its path from the folder the command was given, the shortest that leads there, however many manifests lie between. A test in a workspace is named with its package's folder, as `audio/mixer.adds_two`, and one summary counts all of them; a panic in such a run names its file so too, `audio/src/mixer.hype`.
 
 ## Values and memory
 

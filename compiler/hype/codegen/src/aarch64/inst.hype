@@ -1,0 +1,421 @@
+use aarch64.reg.{LR, ZR, fp, or_sp, or_zr}
+use extension.Extension
+use reg.{FpReg, Reg}
+use std.cmp.Eq
+use std.marker.Copy
+use std.panic.{assert, assert_eq, assert_ge, assert_lt}
+use syntax.number_type.FloatType
+use width.Width
+
+/// One A64 instruction, of the forms the backend writes. Every register is read as 64 bits
+/// unless a form says otherwise.
+@derive(Copy, Eq)
+pub enum Inst {
+    /// `movz rd, #imm, lsl #(16 * word)`: the register is `imm` at one of its four 16-bit
+    /// words and zero elsewhere.
+    MovZ { rd: Reg, imm: u64, word: u64 },
+    /// `movk`: one 16-bit word of the register is set and the others are kept.
+    MovK { rd: Reg, imm: u64, word: u64 },
+    /// `add`, `adds`, `sub` or `subs` of a register and a number, which is below 4096 or a
+    /// multiple of 4096 below 2^24. `rn` may be the stack pointer; `rd` may be it where the
+    /// flags are not set, and the zero register where they are, which is `cmp` and `cmn`.
+    Imm { op: ImmOp, rd: Reg, rn: Reg, imm: u64 },
+    /// `rd = rn op rm`.
+    Binary { op: BinaryOp, rd: Reg, rn: Reg, rm: Reg },
+    /// `madd` and `msub`: `rd = ra + rn * rm` and `rd = ra - rn * rm`.
+    MulAdd { op: MulAddOp, rd: Reg, rn: Reg, rm: Reg, ra: Reg },
+    /// `sbfm` and `ubfm`, which `sbfx`, `ubfx` and `asr` by a number are written as.
+    Bitfield { extension: Extension, rd: Reg, rn: Reg, immr: u64, imms: u64 },
+    /// `cset`: 1 where the condition holds and 0 where not.
+    Cset { rd: Reg, cond: Cond },
+    /// `ccmp rn, #imm, #nzcv, cond`: the flags of `rn - imm` where the condition holds, and
+    /// `nzcv` where not.
+    Ccmp { rn: Reg, imm: u64, nzcv: u64, cond: Cond },
+    /// `ldr` and its narrower forms, which fill the rest of the register as `extension` says:
+    /// from `base + offset`, a multiple of the bytes read below 4096 times them.
+    Load { width: Width, extension: Extension, rt: Reg, base: Reg, offset: u64 },
+    /// `str` and its narrower forms, addressed as a load.
+    Store { width: Width, rt: Reg, base: Reg, offset: u64 },
+    /// `ldar`: the 8 bytes at `base`, an address that is a multiple of 8, read before any that a
+    /// later instruction reads or writes, and after every `stlr` and `stlxr` before it.
+    Ldar { rt: Reg, base: Reg },
+    /// `stlr`: written after all an earlier instruction read or wrote.
+    Stlr { rt: Reg, base: Reg },
+    /// `ldaxr`: as `ldar`, and this processor watches the place.
+    Ldaxr { rt: Reg, base: Reg },
+    /// `stlxr`: as `stlr` where no other wrote to the place since the `ldaxr` of it, and `status`
+    /// is 0; else it writes nothing and `status` is 1. It is none of the other two.
+    Stlxr { status: Reg, rt: Reg, base: Reg },
+    /// `stp rt, rt2, [base, #offset]!`: the base moves by the offset, a multiple of 8 from
+    /// -512 to 504, then holds the pair.
+    StpPre { rt: Reg, rt2: Reg, base: Reg, offset: i64 },
+    /// `ldp rt, rt2, [base], #offset`: the pair is read, then the base moves.
+    LdpPost { rt: Reg, rt2: Reg, base: Reg, offset: i64 },
+    /// `b`: to an instruction `offset` instructions on, 26 bits with a sign.
+    B { offset: i64 },
+    /// `bl`: as `b`, and `x30` holds where to return to.
+    Bl { offset: i64 },
+    /// `b.cond`: 19 bits with a sign.
+    BCond { cond: Cond, offset: i64 },
+    /// `blr rn`: a call of the function whose address the register holds.
+    Blr { rn: Reg },
+    /// `ret`, to `x30`.
+    Ret,
+    /// `adrp rd`, with no address yet: a linker's relocation fills it.
+    Adrp { rd: Reg },
+    /// `svc #0`: a system call.
+    Svc,
+    /// `fmov` of a general register's bits to a floating-point one.
+    FmovToFp { size: FloatSize, rd: FpReg, rn: Reg },
+    /// `fmov` of a floating-point register's bits to a general one, the rest of it zero.
+    FmovFromFp { size: FloatSize, rd: Reg, rn: FpReg },
+    Float { op: FloatOp, size: FloatSize, rd: FpReg, rn: FpReg, rm: FpReg },
+    Fneg { size: FloatSize, rd: FpReg, rn: FpReg },
+    /// `fcmp`: the flags of comparing two floats.
+    Fcmp { size: FloatSize, rn: FpReg, rm: FpReg },
+    /// `scvtf` and `ucvtf`: the float nearest the 64-bit integer, read with a sign or
+    /// without as `extension` says.
+    IntToFloat { extension: Extension, size: FloatSize, rd: FpReg, rn: Reg },
+    /// `fcvtzs` and `fcvtzu`: the 64-bit integer of a float with its fraction dropped,
+    /// with a sign or without as `extension` says.
+    FloatToInt { extension: Extension, size: FloatSize, rd: Reg, rn: FpReg },
+    /// `fcvt`: the float of the size `to` nearest the float of the other size.
+    Fcvt { to: FloatSize, rd: FpReg, rn: FpReg },
+}
+
+@derive(Copy, Eq)
+pub enum ImmOp { Add, Adds, Sub, Subs }
+
+@derive(Copy, Eq)
+pub enum BinaryOp {
+    Add,
+    Adds,
+    Sub,
+    Subs,
+    And,
+    Orr,
+    Eor,
+    /// `rn | !rm`.
+    Orn,
+    Udiv,
+    Sdiv,
+    /// A shift by the low six bits of `rm`.
+    Lsl,
+    Lsr,
+    Asr,
+    /// The high 64 bits of the 128-bit product.
+    Smulh,
+    Umulh,
+}
+
+@derive(Copy, Eq)
+pub enum MulAddOp { Madd, Msub }
+
+/// A condition on the flags.
+@derive(Copy, Eq)
+pub enum Cond {
+    Eq,
+    Ne,
+    /// Unsigned at least, and a carry.
+    Hs,
+    /// Unsigned below, and no carry.
+    Lo,
+    /// Negative, and a float below.
+    Mi,
+    /// A signed overflow.
+    Vs,
+    /// Unsigned above.
+    Hi,
+    /// Unsigned at most, and a float at most.
+    Ls,
+    Ge,
+    Lt,
+    Gt,
+    Le,
+}
+
+@derive(Copy, Eq)
+pub enum FloatSize {
+    /// An `f32`, with a general register read as its low 32 bits.
+    S,
+    /// An `f64`.
+    D,
+}
+
+@derive(Copy, Eq)
+pub enum FloatOp { Add, Sub, Mul, Div }
+
+/// How far a `b` and a `bl` reach, in instructions: 26 bits with a sign.
+pub comptime BRANCH_REACH: i64 = 1 << 25
+
+/// How far a `b.cond` reaches, in instructions: 19 bits with a sign.
+pub comptime COND_REACH: i64 = 1 << 18
+
+/// The largest number an `Imm` takes, and one more than the largest offset it reaches
+/// in two instructions.
+pub comptime IMM_END: u64 = 1 << 24
+
+/// `mov rd, rm`.
+pub fn mov(rd: Reg, rm: Reg) -> Inst {
+    Inst.Binary(op: BinaryOp.Orr, rd: rd, rn: ZR, rm: rm)
+}
+
+/// `cmp rn, rm`: the flags of `rn - rm`.
+pub fn cmp(rn: Reg, rm: Reg) -> Inst {
+    Inst.Binary(op: BinaryOp.Subs, rd: ZR, rn: rn, rm: rm)
+}
+
+/// `cmp rn, #imm`.
+pub fn cmp_imm(rn: Reg, imm: u64) -> Inst {
+    Inst.Imm(op: ImmOp.Subs, rd: ZR, rn: rn, imm: imm)
+}
+
+/// `rd` is the low `bits` bits of `rn`, the rest filled as `extension` says: `sbfx` and
+/// `ubfx` from bit 0.
+pub fn extend(extension: Extension, rd: Reg, rn: Reg, bits: u64) -> Inst {
+    assert(bits >= 1 && bits <= 64)
+    Inst.Bitfield(extension: extension, rd: rd, rn: rn, immr: 0, imms: bits - 1)
+}
+
+/// `asr rd, rn, #63`: every bit is the sign of `rn`.
+pub fn sign_of(rd: Reg, rn: Reg) -> Inst {
+    Inst.Bitfield(extension: Extension.Sign, rd: rd, rn: rn, immr: 63, imms: 63)
+}
+
+/// Whether a load or a store of `width` reaches `offset` from its base by itself.
+pub fn is_scaled(offset: u64, width: Width) -> bool {
+    offset % width.bytes() == 0 && offset / width.bytes() < 1 << 12
+}
+
+/// An offset as a load and a store hold it: counted in the bytes they move, in 12 bits.
+fn scaled(offset: u64, width: Width) -> u64 {
+    assert(is_scaled(offset, width))
+    offset / width.bytes()
+}
+
+/// The low `bits` bits of a number that fits them with a sign.
+fn signed(value: i64, bits: i64) -> u64 {
+    let limit = 1_i64 << bits - 1
+    assert_ge(value, -limit)
+    assert_lt(value, limit)
+    u64.from(value & (1_i64 << bits) - 1)
+}
+
+/// The registers of a load or a store, in the places all of them have.
+fn moved(rt: Reg, base: Reg) -> u64 {
+    or_sp(base) << 5 | or_zr(rt)
+}
+
+fn unsigned_bit(extension: Extension) -> u64 {
+    match extension {
+        Extension.Sign => 0,
+        Extension.Zero => 1 << 16,
+    }
+}
+
+impl Cond {
+    /// The number an instruction holds it as. The number with its lowest bit flipped is the
+    /// condition that holds exactly where this one does not.
+    fn number(self: Self) -> u64 {
+        match self {
+            Cond.Eq => 0,
+            Cond.Ne => 1,
+            Cond.Hs => 2,
+            Cond.Lo => 3,
+            Cond.Mi => 4,
+            Cond.Vs => 6,
+            Cond.Hi => 8,
+            Cond.Ls => 9,
+            Cond.Ge => 10,
+            Cond.Lt => 11,
+            Cond.Gt => 12,
+            Cond.Le => 13,
+        }
+    }
+}
+
+impl FloatSize {
+    pub fn of(ty: FloatType) -> Self {
+        match ty {
+            FloatType.F32 => FloatSize.S,
+            FloatType.F64 => FloatSize.D,
+        }
+    }
+
+    /// The bit that tells an `f64` operation from an `f32` one.
+    fn field(self: Self) -> u64 {
+        match self {
+            FloatSize.S => 0,
+            FloatSize.D => 1 << 22,
+        }
+    }
+}
+
+impl Inst {
+    /// The four bytes of the instruction, as a number low byte first.
+    pub fn word(self: Self) -> u32 {
+        u32.from(self.fields())
+    }
+
+    fn fields(self: Self) -> u64 {
+        match self {
+            Inst.MovZ(rd, imm, word) => 0xd280_0000 | word_of(imm, word) | or_zr(rd),
+            Inst.MovK(rd, imm, word) => 0xf280_0000 | word_of(imm, word) | or_zr(rd),
+            Inst.Imm(op, rd, rn, imm) => {
+                let word = match op {
+                    ImmOp.Add => 0x9100_0000 | or_sp(rd),
+                    ImmOp.Adds => 0xb100_0000 | or_zr(rd),
+                    ImmOp.Sub => 0xd100_0000 | or_sp(rd),
+                    ImmOp.Subs => 0xf100_0000 | or_zr(rd),
+                }
+                // The number as it is, or its upper 12 bits with the bit that shifts them.
+                let imm = if imm < 1 << 12 {
+                    imm << 10
+                } else {
+                    assert_lt(imm, IMM_END)
+                    assert_eq(imm & 0xfff, 0)
+                    1 << 22 | imm >> 12 << 10
+                }
+                word | imm | or_sp(rn) << 5
+            },
+            Inst.Binary(op, rd, rn, rm) => {
+                let word: u64 = match op {
+                    BinaryOp.Add => 0x8b00_0000,
+                    BinaryOp.Adds => 0xab00_0000,
+                    BinaryOp.Sub => 0xcb00_0000,
+                    BinaryOp.Subs => 0xeb00_0000,
+                    BinaryOp.And => 0x8a00_0000,
+                    BinaryOp.Orr => 0xaa00_0000,
+                    BinaryOp.Eor => 0xca00_0000,
+                    BinaryOp.Orn => 0xaa20_0000,
+                    BinaryOp.Udiv => 0x9ac0_0800,
+                    BinaryOp.Sdiv => 0x9ac0_0c00,
+                    BinaryOp.Lsl => 0x9ac0_2000,
+                    BinaryOp.Lsr => 0x9ac0_2400,
+                    BinaryOp.Asr => 0x9ac0_2800,
+                    BinaryOp.Smulh => 0x9b40_7c00,
+                    BinaryOp.Umulh => 0x9bc0_7c00,
+                }
+                word | or_zr(rm) << 16 | or_zr(rn) << 5 | or_zr(rd)
+            },
+            Inst.MulAdd(op, rd, rn, rm, ra) => {
+                let word: u64 = match op {
+                    MulAddOp.Madd => 0x9b00_0000,
+                    MulAddOp.Msub => 0x9b00_8000,
+                }
+                word | or_zr(rm) << 16 | or_zr(ra) << 10 | or_zr(rn) << 5 | or_zr(rd)
+            },
+            Inst.Bitfield(extension, rd, rn, immr, imms) => {
+                assert_lt(immr, 64)
+                assert_lt(imms, 64)
+                let word: u64 = match extension {
+                    Extension.Sign => 0x9340_0000,
+                    Extension.Zero => 0xd340_0000,
+                }
+                word | immr << 16 | imms << 10 | or_zr(rn) << 5 | or_zr(rd)
+            },
+            // `csinc rd, xzr, xzr, cond` is 1 where its condition does not hold.
+            Inst.Cset(rd, cond) => 0x9a9f_07e0 | (cond.number() ^ 1) << 12 | or_zr(rd),
+            Inst.Ccmp(rn, imm, nzcv, cond) => {
+                assert_lt(imm, 32)
+                assert_lt(nzcv, 16)
+                0xfa40_0800 | imm << 16 | cond.number() << 12 | or_zr(rn) << 5 | nzcv
+            },
+            Inst.Load(width, extension, rt, base, offset) => {
+                let is_signed = extension == Extension.Sign
+                let word: u64 = match width {
+                    Width.B => if is_signed { 0x3980_0000 } else { 0x3940_0000 },
+                    Width.H => if is_signed { 0x7980_0000 } else { 0x7940_0000 },
+                    Width.W => if is_signed { 0xb980_0000 } else { 0xb940_0000 },
+                    Width.X => 0xf940_0000,
+                }
+                word | scaled(offset, width) << 10 | moved(rt, base)
+            },
+            Inst.Store(width, rt, base, offset) => {
+                let word: u64 = match width {
+                    Width.B => 0x3900_0000,
+                    Width.H => 0x7900_0000,
+                    Width.W => 0xb900_0000,
+                    Width.X => 0xf900_0000,
+                }
+                word | scaled(offset, width) << 10 | moved(rt, base)
+            },
+            Inst.Ldar(rt, base) => 0xc8df_fc00 | moved(rt, base),
+            Inst.Stlr(rt, base) => 0xc89f_fc00 | moved(rt, base),
+            Inst.Ldaxr(rt, base) => 0xc85f_fc00 | moved(rt, base),
+            Inst.Stlxr(status, rt, base) => {
+                assert(status != rt)
+                assert(status != base)
+                0xc800_fc00 | or_zr(status) << 16 | moved(rt, base)
+            },
+            Inst.StpPre(rt, rt2, base, offset) => 0xa980_0000 |
+                pair_of(rt2, offset) |
+                moved(rt, base),
+            Inst.LdpPost(rt, rt2, base, offset) => 0xa8c0_0000 |
+                pair_of(rt2, offset) |
+                moved(rt, base),
+            Inst.B(offset) => 0x1400_0000 | signed(offset, 26),
+            Inst.Bl(offset) => 0x9400_0000 | signed(offset, 26),
+            Inst.BCond(cond, offset) => 0x5400_0000 | signed(offset, 19) << 5 | cond.number(),
+            Inst.Blr(rn) => 0xd63f_0000 | or_zr(rn) << 5,
+            Inst.Ret => 0xd65f_0000 | or_zr(LR) << 5,
+            Inst.Adrp(rd) => 0x9000_0000 | or_zr(rd),
+            Inst.Svc => 0xd400_0001,
+            Inst.FmovToFp(size, rd, rn) => {
+                let word: u64 = match size {
+                    FloatSize.S => 0x1e27_0000,
+                    FloatSize.D => 0x9e67_0000,
+                }
+                word | or_zr(rn) << 5 | fp(rd)
+            },
+            Inst.FmovFromFp(size, rd, rn) => {
+                let word: u64 = match size {
+                    FloatSize.S => 0x1e26_0000,
+                    FloatSize.D => 0x9e66_0000,
+                }
+                word | fp(rn) << 5 | or_zr(rd)
+            },
+            Inst.Float(op, size, rd, rn, rm) => {
+                let word: u64 = match op {
+                    FloatOp.Mul => 0x1e20_0800,
+                    FloatOp.Div => 0x1e20_1800,
+                    FloatOp.Add => 0x1e20_2800,
+                    FloatOp.Sub => 0x1e20_3800,
+                }
+                word | size.field() | fp(rm) << 16 | fp(rn) << 5 | fp(rd)
+            },
+            Inst.Fneg(size, rd, rn) => 0x1e21_4000 | size.field() | fp(rn) << 5 | fp(rd),
+            Inst.Fcmp(size, rn, rm) => 0x1e20_2000 | size.field() | fp(rm) << 16 | fp(rn) << 5,
+            Inst.IntToFloat(extension, size, rd, rn) => 0x9e22_0000 |
+                unsigned_bit(extension) |
+                size.field() |
+                or_zr(rn) << 5 |
+                fp(rd),
+            Inst.FloatToInt(extension, size, rd, rn) => 0x9e38_0000 |
+                unsigned_bit(extension) |
+                size.field() |
+                fp(rn) << 5 |
+                or_zr(rd),
+            Inst.Fcvt(to, rd, rn) => {
+                let word: u64 = match to {
+                    FloatSize.D => 0x1e22_c000,
+                    FloatSize.S => 0x1e62_4000,
+                }
+                word | fp(rn) << 5 | fp(rd)
+            },
+        }
+    }
+}
+
+/// A 16-bit word of a register, and which of the four it is.
+fn word_of(imm: u64, word: u64) -> u64 {
+    assert_lt(imm, 1 << 16)
+    assert_lt(word, 4)
+    word << 21 | imm << 5
+}
+
+/// The second register of a pair, and how far the pair moves its base.
+fn pair_of(rt2: Reg, offset: i64) -> u64 {
+    assert_eq(offset % 8, 0)
+    signed(offset / 8, 7) << 15 | or_zr(rt2) << 10
+}

@@ -1,7 +1,7 @@
 # The compiler in Hype
 
 From the text of a package to every error in it, to its executable and to its text in the one style:
-`hype run compiler/hype -- check <package>` reports what `hype check` does, and `build` and `fmt` write what `hype build`
+`hype run compiler/hype/driver -- check <package>` reports what `hype check` does, and `build` and `fmt` write what `hype build`
 and `hype fmt` do. What a program may write is
 `DESIGN.md`'s, how it is parsed is [`hype_syntax`](../rust/crates/hype_syntax/AGENTS.md)'s, how it is checked
 [`hype_sema`](../rust/crates/hype_sema/AGENTS.md)'s, and how its code is written
@@ -10,6 +10,15 @@ and `hype fmt` do. What a program may write is
 - **The design is the Rust compiler's**: the same modules, the same flat columns, the same names, so a change
   is carried from one to the other by reading. Refused: a design of its own, where a different result has two
   possible causes.
+- **It is ten packages, the crates of the one in Rust by name and by edge**, each a folder here, as `crates/` is
+  flat. `driver` keeps the name `hype.compiler`, which names the executable; the others are `hype.<folder>`.
+  Refused: fewer, larger packages, which the crates would not match; `sema` in parts, as its modules use each
+  other in a ring.
+- **A module's path does not repeat its package's name**: `link.macho` is `src/macho.hype` of `link`. What would have the
+  package's own name is named for what it holds: `codegen.compile`, `fmt.format_tree`, `manifest.package`,
+  `target.platform`.
+- **The edges need no test here**: each manifest states them, and a package that names another without it does not
+  check. Cost: an edge added to a manifest is seen by review alone, where Rust's is stated twice.
 - **It parts from that design at the optimizing backend**, which it alone has, as `DESIGN.md` makes the one in
   Rust the reference. An optimized program is held to the output the reference's gives.
 - **What Rust writes with macros is written with reflection**: `node.hype`'s `Field` goes through

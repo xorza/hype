@@ -1,0 +1,44 @@
+//! The registers of x86-64. Each has one part in the code, stated beside it; a function of Hype
+//! keeps `rsp` and `rbp` alone.
+
+use reg.{FpReg, Reg}
+
+/// The result, which a product and a quotient are made in, and the first operand.
+pub comptime RAX: Reg = Reg(number: 0)
+
+/// The fourth argument, and the count of a shift.
+pub comptime RCX: Reg = Reg(number: 1)
+
+/// The third argument, and the high half of a product or a remainder.
+pub comptime RDX: Reg = Reg(number: 2)
+
+pub comptime RBX: Reg = Reg(number: 3)
+
+pub comptime RSP: Reg = Reg(number: 4)
+
+pub comptime RBP: Reg = Reg(number: 5)
+
+/// The second argument, then the first.
+pub comptime RSI: Reg = Reg(number: 6)
+
+pub comptime RDI: Reg = Reg(number: 7)
+
+pub comptime R8: Reg = Reg(number: 8)
+
+pub comptime R9: Reg = Reg(number: 9)
+
+pub comptime R10: Reg = Reg(number: 10)
+
+pub comptime R11: Reg = Reg(number: 11)
+
+pub comptime R12: Reg = Reg(number: 12)
+
+pub comptime R13: Reg = Reg(number: 13)
+
+pub comptime R14: Reg = Reg(number: 14)
+
+pub comptime R15: Reg = Reg(number: 15)
+
+pub comptime XMM0: FpReg = FpReg(number: 0)
+
+pub comptime XMM1: FpReg = FpReg(number: 1)

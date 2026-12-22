@@ -1,0 +1,14 @@
+// The compiler, written in Hype. It checks, builds and formats packages.
+name = "hype.compiler"
+dependencies = (
+    std: workspace,
+    collections: workspace,
+    source: workspace,
+    target: workspace,
+    syntax: workspace,
+    manifest: workspace,
+    fmt: workspace,
+    link: workspace,
+    sema: workspace,
+    codegen: workspace,
+)

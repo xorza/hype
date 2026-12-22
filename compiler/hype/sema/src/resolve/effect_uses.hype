@@ -1,0 +1,258 @@
+//! What the resolver reads of effects: the `uses` lists, what an operation is declared as, and
+//! the implementations a program starts with.
+
+use collections.id.{Id, Run}
+use program.adt.adt_fields
+use program.def.{Def, DefKind}
+use program.error.{DynWhy, OperationWhy, PassingWhy, SemaError}
+use program.generic_param.GenericParam
+use program.impl_block.{ImplBlock, ImplOf}
+use program.reported.Reported
+use program.signature.Signature
+use program.solve.{is_self, self_arg}
+use program.trait_ref.{Bound, TraitRef}
+use program.ty.{Arg, TyKind}
+use program.used_effect.{UsedEffect, effect_pair, is_effect, operation_of, written_generic_count}
+use program.vtable.dyn_why
+use resolve.{Resolver, Wanted, effect_uses}
+use resolve.traits.{enter_function_scope, trait_written}
+use resolve.types.reference
+use std.cmp.{Eq, Ord}
+use std.iter.Iterator
+use std.marker.Copy
+use std.panic.panic
+use std.vec.Vec
+use syntax.node.{Mutability, Node, NodeId, NodeList, Passing, Visibility}
+
+/// What a `uses` list is written on, which says how its effects may be passed.
+@derive(Copy, Eq)
+pub enum UsesOf { Fn, ExternFn, FnTy }
+
+/// The effect named at `node`, which an item seen as `visibility` names only where it is
+/// seen as far.
+pub fn effect_named(
+    resolver: &mut Resolver,
+    node: NodeId,
+    visibility: Visibility,
+) -> Result[Id[Def], Reported] {
+    trait_written(resolver, node, visibility, Wanted.Effect, &mut Vec.new(resolver.program.heap))
+}
+
+/// The effects of the list `uses` of `of`, in the order written, each once.
+pub fn used_effects(
+    resolver: &mut Resolver,
+    used_effects: NodeList,
+    of: UsesOf,
+    visibility: Visibility,
+) -> Result[Vec[UsedEffect], Reported] {
+    mut found: Vec[UsedEffect] = Vec.new(resolver.program.heap)
+    mut result = Ok(())
+    for nth in 0..used_effects.len() {
+        let node = resolver.nth(used_effects, nth)
+        let (passing, effect_def) = match resolver.node(node) {
+            Node.UsedEffect(passing, effect_path: effect_def) => (
+                passing: passing,
+                effect_def: effect_def,
+            ),
+            _ => { panic("a list of effects holds effects") },
+        }
+        let why = match (of: of, passing: passing) {
+            (of: UsesOf.Fn, passing: Passing.Impl | Passing.Dyn) |
+            (of: UsesOf.ExternFn, passing: Passing.Bare) |
+            (of: UsesOf.FnTy, passing: Passing.Dyn) => None,
+            (of: UsesOf.Fn, passing: Passing.Bare) => Some(PassingWhy.Unsaid),
+            (of: UsesOf.ExternFn, passing: Passing.Impl | Passing.Dyn) => Some(PassingWhy.Extern),
+            (of: UsesOf.FnTy, passing: Passing.Bare | Passing.Impl) => Some(PassingWhy.FnTy),
+        }
+        let at = resolver.at(node)
+        if let why = why {
+            result = Err(resolver.error(SemaError.EffectPassing(why: why, at: at)))
+        }
+        match effect_named(resolver, effect_def, visibility) {
+            Ok(def) => if found.iter().any(|used| used.def == def) {
+                result = Err(resolver.error(SemaError.EffectTwice(at: at)))
+            } else {
+                found.push(UsedEffect(def: def, passing: passing))
+            },
+            Err(reported) => result = Err(reported),
+        }
+    }
+    match result {
+        Ok(()) => Ok(found.move()),
+        Err(reported) => Err(reported),
+    }
+}
+
+/// Reads the effects of the function `def`, seen as `visibility`, and the bound of each
+/// generic parameter that stands for an implementation: those of the function's run from
+/// `first` on, which take the order of the effects here, before any type names one.
+pub fn read_uses(
+    resolver: &mut Resolver,
+    def: Id[Def],
+    used_effects: NodeList,
+    first: usize,
+    visibility: Visibility,
+) {
+    if used_effects.is_empty() {
+        return
+    }
+    let of = match resolver.program.defs[def].kind {
+        DefKind.ExternFn => UsesOf.ExternFn,
+        _ => UsesOf.Fn,
+    }
+    let effects = effect_uses.used_effects(resolver, used_effects, of, visibility)
+    let run = resolver.program.generics[def]
+    mut effects = match effects.move() {
+        Ok(effects) => effects.move(),
+        Err(reported) => {
+            resolver.program.used_effects.insert(def, Err(reported)).drop()
+            return
+        },
+    }
+    let hidden = Run.new(run.start() + first, run.end())
+    mut ordered: Vec[(def: Id[Def], param: GenericParam)] = Vec.new(resolver.program.heap)
+    for used in &effects {
+        if used.passing == Passing.Impl {
+            let nth = hidden.start() + ordered.len()
+            ordered.push((def: used.def, param: resolver.program.generic_params[nth]))
+        }
+    }
+    ordered.as_mut_slice().sort_by(|a, b| a.def.cmp(&b.def))
+    for nth in 0..ordered.len() {
+        resolver.program.generic_params[hidden.start() + nth] = ordered[nth].param
+    }
+    effects.as_mut_slice().sort_by(|a, b| a.def.cmp(&b.def))
+    let read = resolver.program.effects.intern(effects.as_slice())
+    resolver.program.used_effects.insert(def, Ok(read)).drop()
+    mut nth_next = first
+    for used in &effects {
+        if used.passing == Passing.Impl {
+            let nth = nth_next
+            nth_next += 1
+            let node = resolver.program.generic_params[run.start() + nth].node
+            push_effect_bound(resolver, used.def, nth, node)
+        }
+    }
+}
+
+/// Notes that the parameter `nth` of the scope implements `effect`, as `node` states.
+fn push_effect_bound(resolver: &mut Resolver, effect_def: Id[Def], nth: usize, node: NodeId) {
+    let implementation = effect_param(resolver, nth)
+    let args = resolver.program.args.intern(&[Arg.Ty(ty: implementation)])
+    resolver.program.predicates.push(
+        Bound(trait_ref: TraitRef(def: effect_def, args: args), node: node),
+    )
+}
+
+/// The generic parameter `nth` of the scope, one that stands for an implementation.
+fn effect_param(resolver: &mut Resolver, nth: usize) -> Id[TyKind] {
+    match resolver.param_arg(nth) {
+        Ok(Arg.Ty(ty)) => ty,
+        _ => panic("an implementation is a type"),
+    }
+}
+
+/// Keeps the bound a value given to a `with` of each effect is held to: that its type
+/// implements the effect. It is none of the effect's own, which bounds nothing.
+pub fn effect_bounds(resolver: &mut Resolver) {
+    for def in resolver.program.defs.ids() {
+        if !is_effect(resolver.program, def) {
+            continue
+        }
+        enter_function_scope(resolver, def)
+        let nth = resolver.program.predicates.len()
+        push_effect_bound(resolver, def, 0, resolver.program.defs[def].node)
+        resolver.program.effect_bounds.insert(def, nth).drop()
+    }
+}
+
+/// Adds to `tys`, what the function `def` takes by its declaration, what it is passed for
+/// each of `effects`.
+pub fn effect_params_of(
+    resolver: &mut Resolver,
+    def: Id[Def],
+    effects: Id[[UsedEffect]],
+    tys: &mut Vec[Id[TyKind]],
+) {
+    mut nth = written_generic_count(resolver.program, def)
+    for slot in 0..resolver.program.effects.get(effects).len() {
+        let UsedEffect(def, passing) = resolver.program.effects.get(effects)[slot]
+        tys.push(match passing {
+            Passing.Bare => continue,
+            Passing.Impl => {
+                let implementation = effect_param(resolver, nth)
+                nth += 1
+                reference(resolver, Mutability.Shared, implementation)
+            },
+            Passing.Dyn => effect_pair(resolver.program, def),
+        })
+    }
+}
+
+/// Holds the operation `def` of an effect, of `signature`, to what every implementation is
+/// called with, by its type or through a table.
+pub fn operation_form(resolver: &mut Resolver, def: Id[Def], signature: Signature) {
+    let program = &mut *resolver.program
+    let at = program.def_location(def)
+    let effect_def = operation_of(program, def) else { panic("an effect's operation") }
+    let params = program.ty_lists.get(signature.params)
+    let why = if program.has_default(def) {
+        Some(OperationWhy.Body)
+    } else if signature.has_receiver && is_self(program, params[0]) {
+        Some(OperationWhy.ByValue)
+    } else {
+        // One a table cannot hold is refused under `impl` too: either kind of function
+        // calls the other.
+        match dyn_why(program, effect_def, def, signature) {
+            Some(DynWhy.Generic) => Some(OperationWhy.Generic),
+            Some(DynWhy.NoSelf) => Some(OperationWhy.NoSelf),
+            Some(DynWhy.SelfType) => Some(OperationWhy.SelfType),
+            // One that declares an effect is reported for that.
+            Some(DynWhy.Effect) | None => None,
+        }
+    }
+    if let why = why {
+        resolver.error(SemaError.OperationForm(why: why, at: at)).drop()
+    }
+}
+
+/// Reads whether the impl `block` of `header` is marked `@default`: one of an effect, on a
+/// type with no fields, which a program makes with nothing. An effect has one at most.
+pub fn effect_default(resolver: &mut Resolver, block: Id[ImplBlock], header: TraitRef) {
+    let node = resolver.program.impls[block].node
+    match resolver.program.impls[block].of {
+        ImplOf.Trait(derived: None, safety: _, header: _) => { },
+        _ => { return },
+    }
+    let attributes = match resolver.node(node) {
+        Node.Impl(attributes, docs: _, safety: _, generics: _, implemented: _, ty: _, items: _) =>
+            attributes,
+        _ => { panic("a written block's node is its `impl`") },
+    }
+    if attributes.is_empty() {
+        return
+    }
+    let at = resolver.at(resolver.nth(attributes, 0))
+    let self_ty = self_arg(resolver.program, header)
+    let has_no_field = match resolver.program.types[self_ty] {
+        TyKind.Adt(def, args: _) => {
+            resolver.program.defs[def].kind == DefKind.Struct &&
+                resolver.program.generics[def].is_empty() &&
+                (match adt_fields(resolver.program, def) {
+                    Some(run) => run.is_empty(),
+                    None => false,
+                })
+        },
+        _ => false,
+    }
+    if (!is_effect(resolver.program, header.def) || !has_no_field) {
+        resolver.error(SemaError.DefaultForm(at: at)).drop()
+        return
+    }
+    if let first = resolver.program.effect_defaults.get(&header.def) {
+        let first = resolver.program.header_location(*first)
+        resolver.error(SemaError.DefaultTwice(at: at, first: first)).drop()
+        return
+    }
+    resolver.program.effect_defaults.insert(header.def, block).drop()
+}

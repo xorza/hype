@@ -1,0 +1,154 @@
+use arguments.{Arguments, saturating_add, saturating_multiple}
+use collections.id.Id
+use macro_assembler.Parts
+use sema.mir.{Callee, Local, Mir, RESULT, Terminator}
+use sema.program.Program
+use sema.program.layouts.{layout, repr}
+use sema.value.scalar.Repr
+use std.alloc.Heap
+use std.cmp.{Eq, max}
+use std.marker.Copy
+use std.panic.{assert_eq, assert_le, panic}
+use std.vec.Vec
+
+/// Where a function keeps everything it holds between its first instruction and its last:
+/// every local in a slot of its own, with no register kept across two statements. From the
+/// stack pointer upwards: the arguments its calls pass on the stack, the copies of the
+/// structs they pass, the locals in their order, and where the result goes for one returned
+/// in memory. The caller's frame pointer and the address to return to stand above them.
+pub struct Frame {
+    /// By local.
+    homes: Vec[Home],
+    /// Where the copies of the structs a call passes start.
+    pub copies: u64,
+    /// Where the address the result is returned to is kept, for a result that is a struct.
+    pub result: Option[u64],
+    /// The bytes of the frame below the caller's frame pointer, a multiple of 16.
+    pub size: u64,
+}
+
+/// Where a local is, in bytes above the stack pointer.
+@derive(Copy, Eq)
+pub enum Home {
+    /// The value itself is there.
+    Direct { at: u64 },
+    /// A pointer to the value is there: a struct that is a parameter, in its caller's copy.
+    Indirect { at: u64 },
+}
+
+/// The bytes the caller's frame pointer and the address to return to take.
+pub comptime RECORD_SIZE: u64 = 16
+
+/// The most bytes a frame holds below the caller's frame pointer: what leaves every
+/// offset in a frame, and to an argument above it, below 2^24, which two `add`s of
+/// aarch64 reach. The whole stack of a Linux program is half of it.
+pub comptime SIZE_MAX: u64 = (1 << 24) - 2 * RECORD_SIZE
+
+/// What the stack pointer is a multiple of.
+comptime ALIGN: u64 = 16
+
+comptime POINTER_SIZE: u64 = 8
+
+/// The slot of `size` bytes after `end`, which moves past it. Every sum saturates and is held to
+/// the bound at the end: a size is under 2^63.
+fn slot(end: &mut u64, size: u64, align: u64) -> u64 {
+    assert_le(align, ALIGN)
+    let at = saturating_multiple(*end, align)
+    *end = saturating_add(at, size)
+    at
+}
+
+/// The size of a frame whose last slot ends at `end`, or `None` where it is past the bound.
+fn bounded(end: u64) -> Option[u64] {
+    let size = saturating_multiple(end, ALIGN)
+    (size <= SIZE_MAX).then(|| size)
+}
+
+impl Frame {
+    pub fn new(heap: Heap) -> Self {
+        Frame(homes: Vec.new(heap), copies: 0, result: None, size: 0)
+    }
+
+    /// Lays out the frame of a function: whether its locals are inside the bound. `arguments`
+    /// is a buffer.
+    pub fn lay_out(
+        self: &mut Self,
+        program: &Program,
+        mir: &Mir,
+        arguments: &mut Arguments,
+        parts: &Parts,
+    ) -> bool {
+        self.homes.clear()
+        // The most any one call takes, as a call's are free again when it returns.
+        mut stack_size = 0_u64
+        mut copies_size = 0_u64
+        for block in &mir.blocks {
+            let (callee, args) = match block.terminator {
+                Terminator.Call(callee, args, dest: _, next: _) => (callee: callee, args: args),
+                _ => continue,
+            }
+            mut convention = &parts.hype
+            let params = match callee {
+                Callee.Instance(value: callee) => {
+                    if program.is_extern(callee) {
+                        // Where nothing is linked, the call is refused as it is written.
+                        if let external = parts.external.as_ref() {
+                            convention = external
+                        }
+                    }
+                    program.signature_types(callee).params
+                },
+                Callee.Virtual(params, ret: _, slot: _) => program.ty_list(params),
+                Callee.Item(def: _, args: _) | Callee.Fn(fn_ty: _) => {
+                    panic("a call of a body that runs is of its instance")
+                },
+            }
+            let variadic = mir.operands(args).len() - params.len()
+            arguments.assign(program, params, convention, variadic)
+            stack_size = max(stack_size, arguments.stack_size)
+            copies_size = max(copies_size, arguments.copies_size)
+        }
+
+        mut end = saturating_multiple(stack_size, ALIGN)
+        self.copies = slot(&mut end, copies_size, ALIGN)
+        for id in mir.locals.ids() {
+            let ty = mir.locals[id].ty
+            let is_param = id != RESULT && id.index() <= mir.param_count
+            self.homes.push(
+                if is_param && repr(program, ty) == Repr.Aggregate {
+                    Home.Indirect(at: slot(&mut end, POINTER_SIZE, POINTER_SIZE))
+                } else {
+                    let layout = layout(program, ty) else {
+                        panic("a type of a checked body has its layout")
+                    }
+                    Home.Direct(at: slot(&mut end, layout.size, layout.align))
+                },
+            )
+        }
+        self.result = (repr(program, mir.locals[RESULT].ty) == Repr.Aggregate).then(
+            || slot(&mut end, POINTER_SIZE, POINTER_SIZE),
+        )
+        let size = bounded(end) else { return false }
+        self.size = size
+        true
+    }
+
+    pub fn home(self: &Self, local: Id[Local]) -> Home {
+        self.homes[local.index()]
+    }
+}
+
+@test
+fn a_frame_is_a_multiple_of_16_bytes_up_to_its_bound() {
+    assert_eq(bounded(0), Some(0))
+    assert_eq(bounded(1), Some(16))
+    assert_eq(bounded(16), Some(16))
+    assert_eq(bounded(17), Some(32))
+    // 2^24 - 32, so 16 bytes above a frame are still below 2^24.
+    assert_eq(SIZE_MAX, 16_777_184)
+    assert_eq(bounded(16_777_169), Some(16_777_184))
+    assert_eq(bounded(16_777_184), Some(16_777_184))
+    assert_eq(bounded(16_777_185), None)
+    // A sum of sizes that saturated.
+    assert_eq(bounded(0xffff_ffff_ffff_ffff), None)
+}

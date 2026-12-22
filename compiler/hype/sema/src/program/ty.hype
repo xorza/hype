@@ -1,0 +1,176 @@
+use collections.id.Id
+use program.def.Def
+use std.cmp.Eq
+use std.fmt.{Show, Writer}
+use std.hash.Hash
+use std.marker.Copy
+use syntax.node.Mutability
+use syntax.number_type.{FloatType, IntType}
+use value.Value
+
+/// A type. Interned, so two types are equal exactly when their ids are.
+@derive(Copy, Eq, Hash)
+pub enum TyKind {
+    Bool,
+    /// A character, one of Unicode's scalar values.
+    Char,
+    Int { ty: IntType },
+    Float { ty: FloatType },
+    /// `()`
+    Unit,
+    /// The type with no value, taken wherever any type is expected.
+    NeverTy,
+    /// UTF-8 text, which a reference reaches: its length is the reference's.
+    StrTy,
+    /// A struct or an enum, with an argument for each of its generic parameters.
+    Adt { def: Id[Def], args: Id[[Arg]] },
+    /// A tuple of one field or more: `()` is `Unit`.
+    Tuple { fields: Id[[TupleField]] },
+    /// `Array[T, N]`: `len` values of `elem`, one after another. `len` is a `usize`: a
+    /// number, a value parameter of the body being read, or one being inferred.
+    ArrayTy { elem: Id[TyKind], len: Id[Value] },
+    /// `[T]`: any number of values of `elem`, one after another, which a reference reaches:
+    /// their number is the reference's.
+    Slice { elem: Id[TyKind] },
+    /// `&T` or `&mut T`. One to an error is the error itself, so a type with something wrong
+    /// in it is wrong whole.
+    Ref { mutability: Mutability, pointee: Id[TyKind] },
+    /// `*T` or `*mut T`: an address, copied, which owns nothing and holds no loan. What it
+    /// points to is read and written in `unsafe` code alone.
+    Ptr { mutability: Mutability, pointee: Id[TyKind] },
+    /// `dyn Trait`: a value of any type that implements the trait, which a reference reaches
+    /// with the trait's functions for that type.
+    Dyn { dyn_ty: DynTy },
+    /// `fn(A) -> R`: a closure of any captures, or a function, that takes `A` and returns
+    /// `R`. A reference reaches it with the code for its captures, as a `dyn`; held by value
+    /// it is two words, where its captures are and that code, and whoever holds it owns the
+    /// captures where their writer keeps them, to call it once.
+    Fn { fn_ty: FnTy },
+    /// The value a closure, `def`, makes of what it captures: a struct of its captures, which
+    /// `Program::closure_captures` gives as a tuple, and of no other type.
+    Closure { closure: ClosureTy },
+    /// A generic parameter of the declaration or the body being read.
+    Param { param: ParamTy },
+    /// `T.Output`: the type an impl of a trait gives an associated type, where its arguments
+    /// say no impl yet, as under a bound. One whose arguments name an impl is that impl's.
+    Assoc { assoc: AssocTy },
+    /// A type that nothing has stated yet, inside one body's inference: a number literal's,
+    /// or a generic argument to be inferred.
+    Infer { var: InferVar },
+    /// Where an error is already reported. It matches every type, so nothing more is.
+    Error,
+}
+
+@derive(Copy, Eq, Hash, Show)
+pub struct InferVar {
+    pub kind: VarKind,
+    /// Its position among the variables of its body.
+    pub index: usize,
+}
+
+/// What a type nothing has stated yet can be.
+@derive(Copy, Eq, Hash, Show)
+pub enum VarKind {
+    /// An integer type: a number literal's with no point and no exponent.
+    Int,
+    /// A float type: one with either.
+    Float,
+    /// Any type: a generic argument's.
+    Any,
+}
+
+/// The trait of a `dyn Trait`, `def`, with the arguments of its parameters after `Self`, which
+/// is the type the value has.
+@derive(Copy, Eq, Hash, Show)
+pub struct DynTy { pub def: Id[Def], pub args: Id[[Arg]], pub threads: ThreadMarks }
+
+/// What a `fn` type takes and returns.
+@derive(Copy, Eq, Hash, Show)
+pub struct FnTy {
+    pub params: Id[[Id[TyKind]]],
+    pub ret: Id[TyKind],
+    pub given: Id[[usize]],
+    pub threads: ThreadMarks,
+}
+
+/// What a type that hides the value behind it says of threads at its end: `+ Send`, `+ Sync`.
+/// Each value taken as one of the type is so.
+@derive(Copy, Eq, Hash)
+pub struct ThreadMarks { pub is_send: bool, pub is_sync: bool }
+
+pub comptime NO_THREADS: ThreadMarks = ThreadMarks(is_send: false, is_sync: false)
+
+impl Show for ThreadMarks {
+    fn show(self: &Self, out: &mut Writer) {
+        if self.is_send {
+            out.put(" + Send")
+        }
+        if self.is_sync {
+            out.put(" + Sync")
+        }
+    }
+}
+
+impl ThreadMarks {
+    pub fn has(self: Self, which: ThreadTrait) -> bool {
+        match which {
+            ThreadTrait.Send => self.is_send,
+            ThreadTrait.Sync => self.is_sync,
+        }
+    }
+
+    /// Whether these are all that `others` are.
+    pub fn cover(self: Self, others: Self) -> bool {
+        (self.is_send || !others.is_send) && (self.is_sync || !others.is_sync)
+    }
+}
+
+/// The two traits of the library that a type implements by what it holds.
+@derive(Copy, Eq, Hash)
+pub enum ThreadTrait {
+    /// A value moves to another thread.
+    Send,
+    /// Two threads share a `&` to a value.
+    Sync,
+}
+
+/// A closure, `def`, in an instance of the function it is written in, whose arguments are
+/// `args`: what its captures' types are written with.
+@derive(Copy, Eq, Hash, Show)
+pub struct ClosureTy { pub def: Id[Def], pub args: Id[[Arg]] }
+
+/// An associated type of a trait, `item`, for the trait's arguments `args`, `Self` the first.
+@derive(Copy, Eq, Hash, Show)
+pub struct AssocTy { pub item: Id[Def], pub args: Id[[Arg]] }
+
+/// A generic parameter, by its position among its definition's: a function of an `impl`
+/// block has the block's first, then its own. Its name is what a type prints.
+@derive(Copy, Eq, Hash, Show)
+pub struct ParamTy { pub index: usize, pub name: Id[Str], pub marks: Marks }
+
+/// What a type parameter takes that one with no mark refuses.
+@derive(Copy, Eq, Hash, Show)
+pub struct Marks { pub closing: Closing, pub sizing: Sizing }
+
+/// Those of a parameter with no mark.
+pub comptime NO_MARKS: Marks = Marks(closing: Closing.Dropped, sizing: Sizing.Sized)
+
+/// Whether a type parameter takes a type whose values have no size it states, `Str`, `[T]`,
+/// `dyn Trait` or `fn(…)`: one marked `@unsized` does, and the generic body reaches its values
+/// through a reference or a pointer alone.
+@derive(Copy, Eq, Hash, Show)
+pub enum Sizing { Sized, Unsized }
+
+/// Whether a type parameter takes a must-close type: one marked `@must_close` does, and its
+/// values are held to the rule a must-close value is in the generic body.
+@derive(Copy, Eq, Hash, Show)
+pub enum Closing { Dropped, MustClose }
+
+/// An argument of a generic definition: a type for a type parameter, a value for a
+/// `comptime` one.
+@derive(Copy, Eq, Hash)
+pub enum Arg { Ty { ty: Id[TyKind] }, Value { value: Id[Value] } }
+
+/// A field of a tuple.
+@derive(Copy, Eq, Hash)
+pub struct TupleField { pub name: Id[Str], pub ty: Id[TyKind] }

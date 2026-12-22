@@ -1,2 +1,2 @@
 name = "examples.tour"
-dependencies = (std: (path: "../../library/std"))
+dependencies = (std: workspace)

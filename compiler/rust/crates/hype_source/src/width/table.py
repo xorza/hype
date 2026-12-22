@@ -1,5 +1,5 @@
 """Writes the widths of characters from the Unicode Character Database: `table.rs`, which
-`Width::of` reads, and the same for the compiler in Hype, `compiler/hype/src/width/table.hype`.
+`Width::of` reads, and the same for the compiler in Hype, `compiler/hype/source/src/width/table.hype`.
 
     python3 table.py <folder>
 
@@ -130,7 +130,7 @@ def main():
     root = here.parents[6]
     for path, lines in [
         (here.with_name("table.rs"), rust(version, runs)),
-        (root / "compiler/hype/src/width/table.hype", hype(version, runs)),
+        (root / "compiler/hype/source/src/width/table.hype", hype(version, runs)),
     ]:
         path.write_text("\n".join(lines) + "\n", encoding="utf-8")
 

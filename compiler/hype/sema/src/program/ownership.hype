@@ -1,0 +1,286 @@
+//! What the end of a value of a type runs, and whether one is copied.
+
+use collections.id.{Id, Run}
+use program.{Params, Program, adt}
+use program.adt.adt_fields
+use program.closure.captures
+use program.def.{Def, Parent}
+use program.destroys.Destroys
+use program.lang.LangItem
+use program.must_close.MustClose
+use program.solve.solve
+use program.trait_ref.TraitRef
+use program.ty.{Arg, Closing, Sizing, TyKind}
+use std.cmp.Eq
+use std.iter.Iterator
+use std.panic.panic
+use std.vec.Vec
+use syntax.node.Mutability
+
+/// Whether a value of the type is copied where a place that holds one is given away,
+/// where the bounds `env` of `predicates` hold: a number, a `bool`, `()`, a `&` and a
+/// tuple and an array of them, and a type that implements the library's `Copy`. Any
+/// other is given away with `.move()`, and a `&mut` is lent or moved.
+pub fn is_copy(program: &mut Program, ty: Id[TyKind], env: Run) -> bool {
+    match copy_rule(program, ty) {
+        CopyRule.Copied => true,
+        CopyRule.Moved => false,
+        CopyRule.Parts(value: parts) => {
+            for part in parts.move() {
+                if !is_copy(program, part, env) {
+                    return false
+                }
+            }
+            true
+        },
+        CopyRule.Impl => match program.lang.get(LangItem.Copy) {
+            Some(copy) => {
+                let args = program.args.intern(&[Arg.Ty(ty: ty)])
+                solve(program, TraitRef(def: copy, args: args), env).is_ok()
+            },
+            None => false,
+        },
+    }
+}
+
+/// Whether a value of the type has no size the type states: a `Str`, a slice, a `dyn`, a
+/// closure as the `fn` that hides it, or a parameter marked `@unsized`, whose argument
+/// may be one. A `fn` held by value is no such value: it is two words that lend one.
+pub fn is_unsized(program: &Program, ty: Id[TyKind]) -> bool {
+    match program.types[ty] {
+        TyKind.StrTy | TyKind.Slice(elem: _) | TyKind.Dyn(dyn_ty: _) | TyKind.Fn(fn_ty: _) => true,
+        TyKind.Param(param) => param.marks.sizing == Sizing.Unsized,
+        _ => false,
+    }
+}
+
+/// What the language says of copying a value of the type.
+pub fn copy_rule(program: &Program, ty: Id[TyKind]) -> CopyRule {
+    match program.types[ty] {
+        // A literal with no type yet is a number, and an error is reported once.
+        TyKind.Bool |
+        TyKind.Char |
+        TyKind.Int(ty: _) |
+        TyKind.Float(ty: _) |
+        TyKind.Unit |
+        TyKind.NeverTy |
+        TyKind.Ptr(mutability: _, pointee: _) |
+        TyKind.Infer(var: _) |
+        TyKind.Error => CopyRule.Copied,
+        TyKind.Ref(mutability, pointee: _) => match mutability {
+            Mutability.Shared => CopyRule.Copied,
+            Mutability.Mutable => CopyRule.Moved,
+        },
+        // A closure is written where a `fn` is taken, and moved there.
+        TyKind.StrTy |
+        TyKind.Slice(elem: _) |
+        TyKind.Dyn(dyn_ty: _) |
+        TyKind.Fn(fn_ty: _) |
+        TyKind.Closure(closure: _) => CopyRule.Moved,
+        TyKind.Tuple(fields) => {
+            CopyRule.Parts(value: {
+                mut found = Vec.new(program.heap)
+                for field in program.tuples.get(fields) {
+                    found.push(field.ty)
+                }
+                found.move()
+            })
+        },
+        TyKind.ArrayTy(elem, len: _) => CopyRule.Parts(value: Vec.from(program.heap, [elem])),
+        TyKind.Adt(def: _, args: _) | TyKind.Param(param: _) | TyKind.Assoc(assoc: _) =>
+            CopyRule.Impl,
+    }
+}
+
+/// Whether the end of a value of the type is written as a drop: a struct's and an
+/// enum's, which is where what they hold ends, a tuple's and a closure's that holds one,
+/// and a `fn` held by value, which owns what its closure captured.
+pub fn needs_drop(program: &Program, ty: Id[TyKind]) -> bool {
+    match program.types[ty] {
+        TyKind.Adt(def: _, args: _) | TyKind.Param(param: _) | TyKind.Fn(fn_ty: _) => true,
+        TyKind.Closure(closure: _) => needs_drop(program, captures(program, ty)),
+        TyKind.Tuple(fields) => program.tuples
+            .get(fields)
+            .iter()
+            .any(|field| needs_drop(program, field.ty)),
+        TyKind.ArrayTy(elem, len: _) => needs_drop(program, elem),
+        _ => false,
+    }
+}
+
+/// Whether a struct or an enum, `def`, has a destructor of its own: an impl of `Destroy`
+/// for some arguments at the least.
+pub fn has_destructor(program: &Program, def: Id[Def]) -> bool {
+    program.destroys.get(&def) == Some(&Destroys.Own)
+}
+
+/// Whether ending a value of the type may run a destructor: a struct's or an enum's that
+/// [`destroys`](Self::destroys) holds, or that holds such an argument by value, as a
+/// tuple, an array and a closure may; a type parameter may be any type. A `fn` by value is
+/// a loan of its closure, whose captures end where it is written.
+pub fn may_destroy(program: &Program, ty: Id[TyKind]) -> bool {
+    destroys_with(program, ty, Params.AsMarked)
+}
+
+/// [`may_destroy`](Self::may_destroy), with each type parameter taken as `params` says.
+fn destroys_with(program: &Program, ty: Id[TyKind], params: Params) -> bool {
+    match program.types[ty] {
+        TyKind.Adt(def, args) => {
+            let start = program.generics[def].start()
+            program.destroys.contains(&def) || {
+                mut is_found = false
+                for nth in 0..program.args.get(args).len() {
+                    let arg = program.args.get(args)[nth]
+                    if match arg {
+                        Arg.Ty(ty: arg) => program.generic_params[start + nth].held.by_value &&
+                            destroys_with(program, arg, params),
+                        _ => false,
+                    } {
+                        is_found = true
+                        break
+                    }
+                }
+                is_found
+            }
+        },
+        TyKind.Tuple(fields) => program.tuples
+            .get(fields)
+            .iter()
+            .any(|field| destroys_with(program, field.ty, params)),
+        TyKind.ArrayTy(elem, len: _) | TyKind.Slice(elem) => destroys_with(program, elem, params),
+        TyKind.Closure(closure: _) => destroys_with(program, captures(program, ty), params),
+        // Any type may stand behind it.
+        TyKind.Dyn(dyn_ty: _) => true,
+        TyKind.Param(param: _) | TyKind.Assoc(assoc: _) => params == Params.AsMarked,
+        TyKind.Bool |
+        TyKind.Char |
+        TyKind.Int(ty: _) |
+        TyKind.Float(ty: _) |
+        TyKind.Unit |
+        TyKind.NeverTy |
+        TyKind.StrTy |
+        TyKind.Fn(fn_ty: _) |
+        TyKind.Ref(mutability: _, pointee: _) |
+        TyKind.Ptr(mutability: _, pointee: _) |
+        TyKind.Infer(var: _) |
+        TyKind.Error => false,
+    }
+}
+
+/// Whether a value of the type is must-close: of a struct or an enum that is, or that
+/// holds a must-close argument by value, a tuple that holds one, or a type parameter
+/// marked `@must_close`, whose argument may be one.
+pub fn is_must_close(program: &Program, ty: Id[TyKind]) -> bool {
+    closes(program, ty, Params.AsMarked)
+}
+
+/// [`is_must_close`](Self::is_must_close), with each type parameter taken as `params`
+/// says.
+fn closes(program: &Program, ty: Id[TyKind], params: Params) -> bool {
+    match program.types[ty] {
+        TyKind.Adt(def, args) => {
+            let start = program.generics[def].start()
+            program.must_close.contains(&def) || {
+                mut is_found = false
+                for nth in 0..program.args.get(args).len() {
+                    let arg = program.args.get(args)[nth]
+                    if match arg {
+                        Arg.Ty(ty: arg) => program.generic_params[start + nth].held.by_value &&
+                            closes(program, arg, params),
+                        _ => false,
+                    } {
+                        is_found = true
+                        break
+                    }
+                }
+                is_found
+            }
+        },
+        TyKind.Tuple(fields) => program.tuples
+            .get(fields)
+            .iter()
+            .any(|field| closes(program, field.ty, params)),
+        TyKind.ArrayTy(elem, len: _) => closes(program, elem, params),
+        TyKind.Param(param) => {
+            params == Params.AsMarked && param.marks.closing == Closing.MustClose
+        },
+        // No closure captures one, whose captures are not known until its body's end.
+        _ => false,
+    }
+}
+
+/// Finds each struct and enum that holds a must-close value, once every one's fields are
+/// read: one more each round but the last.
+pub fn find_must_close(program: &mut Program) {
+    for _ in 0..program.defs.len() + 1 {
+        mut is_changed = false
+        for def in program.defs.ids() {
+            if program.must_close.contains(&def) {
+                continue
+            }
+            let fields = adt_fields(program, def) else { continue }
+            // A field of a parameter makes the type must-close where its argument is.
+            if adt
+                .fields(program, fields)
+                .iter()
+                .any(|field| closes(program, field.ty, Params.Dropped)) {
+                program.must_close.insert(def, MustClose.Holds).drop()
+                is_changed = true
+            }
+        }
+        if !is_changed {
+            return
+        }
+    }
+    panic("each round but the last finds a struct or an enum")
+}
+
+/// Finds each struct and enum that holds a value whose ending may run a destructor, once
+/// every impl of `Destroy` is read: one more each round but the last.
+pub fn find_destroys(program: &mut Program) {
+    for _ in 0..program.defs.len() + 1 {
+        mut is_changed = false
+        for def in program.defs.ids() {
+            if program.destroys.contains(&def) {
+                continue
+            }
+            let fields = adt_fields(program, def) else { continue }
+            // A field of a parameter destroys where its argument does.
+            if adt
+                .fields(program, fields)
+                .iter()
+                .any(|field| destroys_with(program, field.ty, Params.Dropped)) {
+                program.destroys.insert(def, Destroys.Holds).drop()
+                is_changed = true
+            }
+        }
+        if !is_changed {
+            return
+        }
+    }
+    panic("each round but the last finds a struct or an enum")
+}
+
+/// Whether the function `def` is a destructor: `Destroy`'s, or an impl's of it.
+pub fn is_destructor(program: &Program, def: Id[Def]) -> bool {
+    let destroy = program.lang.get(LangItem.Destroy) else { return false }
+    match program.defs[def].parent {
+        Parent.Trait(def: owner) => owner == destroy,
+        Parent.Impl(block) => match program.impls[block].header() {
+            Some(header) => header.def == destroy,
+            None => false,
+        },
+        Parent.Module | Parent.Body(def: _) => false,
+    }
+}
+
+/// What the language says of copying a value of a type.
+@derive(Eq)
+pub enum CopyRule {
+    Copied,
+    Moved,
+    /// Copied where each of these is.
+    Parts { value: Vec[Id[TyKind]] },
+    /// Copied where an impl of the library's `Copy`, or a bound, says.
+    Impl,
+}

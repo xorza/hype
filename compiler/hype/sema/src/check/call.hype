@@ -1,0 +1,1047 @@
+//! Calls: what is named, its generic arguments, and the arguments it takes.
+
+use check.{BeforeDot, Change, Checker, Expect, Inference, Inferred, Question, Reach, StatedArgs}
+use check.closure.{call_fn, out_of_capture}
+use check.construct.{reflected_variant_value, struct_value, variant_value}
+use check.effects.{operation, pass_effects}
+use check.fit.{ask, known, taken}
+use check.literal.marks
+use check.marker.marker_read
+use check.number.{conversion, is_integer, wrapping, wrapping_op}
+use check.place.{box_get, boxed, changeable, fn_field, place, reach, through_references}
+use check.reflection.{field_by_name, get, holds_fields, payload_field, variant_of_name}
+use check.traits.{has_bound_method, oblige, trait_call, trait_method}
+use collections.id.{Id, Run}
+use hir.{Borrow, Expr}
+use program.{NO_ARGS, NO_EFFECTS}
+use program.builtin.Builtin
+use program.def.{Def, DefKind}
+use program.error.{ArgOf, Expected, FieldsOwner, NumberFunction, SemaError}
+use program.generic_param.GenericKind
+use program.impl_block.Owner
+use program.member_key.{MemberKey, OwnedName}
+use program.ownership.{is_destructor, is_must_close, is_unsized}
+use program.reported.Reported
+use program.signature.{Arity, Signature}
+use program.subst.subst
+use program.ty.{Arg, Closing, FnTy, Marks, Sizing, TyKind, VarKind}
+use program.used_effect.{written_count, written_generic_count}
+use resolve.{MarkedArg, Named, types}
+use resolve.adts.enum_variants
+use resolve.lang.is_lang_variant
+use resolve.signatures.signature
+use resolve.types.param_before_dot
+use std.panic.{assert_le, panic}
+use syntax.node.{Mutability, Node, NodeId, NodeList, Safety, Visibility}
+use syntax.number_type.{FloatType, NumberType}
+use syntax.token.TokenId
+use value.Value
+
+/// Whether an `extern` function takes a value of the type, called as C calls a function:
+/// with what a register holds. A type that is an error passes, as its error is reported.
+/// Holds each argument a call gives past a variadic function's parameters to the types
+/// C's promotions leave: an `i32`, `u32`, `i64`, `u64`, `isize`, `usize`, `f64` or a raw
+/// pointer.
+pub fn check_variadic(checker: &mut Checker) {
+    for expr in checker.exprs.ids() {
+        let (callee, args) = match checker.exprs[expr] {
+            Expr.Call(callee, args, generics: _) => (callee: callee, args: args),
+            _ => { continue },
+        }
+        let signature = signature(&mut checker.names, callee) else { continue }
+        if signature.arity == Arity.Fixed {
+            continue
+        }
+        let named = checker.names.program.ty_lists.get(signature.params).len()
+        for nth in named..checker.lists.get(args).len() {
+            let arg = checker.lists.get(args)[nth]
+            let ty = checker.tys[arg]
+            let is_taken = match checker.kind(ty) {
+                // `isize` and `usize` are 64 bits.
+                TyKind.Int(ty: int) => match int.bits() {
+                    32 | 64 => true,
+                    _ => false,
+                },
+                TyKind.Float(ty: float) => float == FloatType.F64,
+                TyKind.Ptr(pointee, mutability: _) => !is_unsized(checker.names.program, pointee),
+                TyKind.Error => true,
+                _ => false,
+            }
+            if !is_taken {
+                let at = checker.names.at(checker.node(arg))
+                checker.names.error(SemaError.VariadicType(ty: ty, at: at)).drop()
+            }
+        }
+    }
+}
+
+pub fn is_passed_in_a_register(checker: &Checker, ty: Id[TyKind]) -> bool {
+    match checker.kind(ty) {
+        TyKind.Bool | TyKind.Int(ty: _) | TyKind.Float(ty: _) | TyKind.Error => true,
+        // One to a value of no size its type states is two words.
+        TyKind.Ptr(pointee, mutability: _) => !is_unsized(checker.names.program, pointee),
+        // C has no type whose every value is a character.
+        TyKind.Char |
+        TyKind.Unit |
+        TyKind.NeverTy |
+        TyKind.StrTy |
+        TyKind.Adt(def: _, args: _) |
+        TyKind.Tuple(fields: _) |
+        TyKind.ArrayTy(elem: _, len: _) |
+        TyKind.Slice(elem: _) |
+        TyKind.Dyn(dyn_ty: _) |
+        TyKind.Fn(fn_ty: _) |
+        TyKind.Ref(mutability: _, pointee: _) |
+        TyKind.Param(param: _) |
+        TyKind.Assoc(assoc: _) => false,
+        TyKind.Infer(var: _) => panic("a signature states its types"),
+        TyKind.Closure(closure: _) => panic("a closure's type is written nowhere"),
+    }
+}
+
+/// A type as a definition declares it, `ty`, for the arguments `args` of its generic
+/// parameters.
+pub fn declared(checker: &mut Checker, ty: Id[TyKind], args: Id[[Arg]]) -> Id[TyKind] {
+    if checker.names.program.args.get(args).is_empty() {
+        return ty
+    }
+    subst(checker.names.program, ty, args)
+}
+
+/// The generic arguments of `def` where it is named at `node`, with the arguments
+/// `written`: each after them is inferred by the end of the body, as an expression
+/// takes no default.
+pub fn item_args(
+    checker: &mut Checker,
+    def: Id[Def],
+    written: StatedArgs,
+    node: NodeId,
+) -> Result[Id[[Arg]], Reported] {
+    let params = checker.names.program.generics[def]
+    match written {
+        StatedArgs.Unstated => if params.is_empty() { return NO_ARGS } else { },
+        StatedArgs.Own(value: args) => return args,
+        StatedArgs.First(value: _) => { },
+    }
+    let mark = checker.arg_stack.len()
+    let pushed = push_args(checker, def, params, written.first(), node)
+    Ok(take_args(checker, def, mark, pushed?, node))
+}
+
+/// The generic arguments of a method, `def`, of the type `owner` with its arguments
+/// `owner_args`, as the value it is called on or the type before the dot has them: the
+/// method's own are inferred. An argument of the type's parameter marked `@must_close`
+/// is held to the `impl` block's, which may not be.
+fn method_args(
+    checker: &mut Checker,
+    def: Id[Def],
+    owner: Owner,
+    owner_args: Id[[Arg]],
+    node: NodeId,
+) -> Result[Id[[Arg]], Reported] {
+    let params = checker.names.program.generics[def]
+    let owned = checker.names.program.args.get(owner_args).len()
+    assert_le(owned, params.end() - params.start())
+    for nth in 0..owned {
+        let type_marks = match owner {
+            Owner.Adt(def: owner) => {
+                let slot = checker.names.program.generics[owner].start() + nth
+                match checker.names.program.generic_params[slot].kind {
+                    GenericKind.Ty(marks, default: _) => marks,
+                    GenericKind.Value(value: _) => continue,
+                }
+            },
+            // A pointer points to a value of any type.
+            Owner.Ptr(value: _) => Marks(closing: Closing.MustClose, sizing: Sizing.Unsized),
+            // The values of an array and a slice are of a type with neither mark.
+            Owner.Builtin(ty: _) | Owner.StrTy | Owner.ArrayTy | Owner.Slice => break,
+        }
+        let of_impl = checker.names.program.generic_params[params.start() + nth]
+        match (kind: of_impl.kind, nth: checker.names.program.args.get(owner_args)[nth]) {
+            (kind: GenericKind.Ty(marks, default: _), nth: Arg.Ty(ty)) => {
+                if marks != type_marks {
+                    let at = checker.names.at(node)
+                    checker.held.push(
+                        MarkedArg(
+                            ty: ty,
+                            of: ArgOf.Param(def: def, name: of_impl.name),
+                            marks: marks,
+                            at: at,
+                        ),
+                    )
+                }
+            },
+            _ => { },
+        }
+    }
+    if owned == params.end() - params.start() {
+        return owner_args
+    }
+    let mark = checker.arg_stack.len()
+    for nth in 0..owned {
+        let arg = checker.names.program.args.get(owner_args)[nth]
+        checker.arg_stack.push(arg)
+    }
+    let pushed = push_args(checker, def, Run.new(params.start() + owned, params.end()), None, node)
+    Ok(take_args(checker, def, mark, pushed?, node))
+}
+
+/// Pushes the arguments of the generic parameters `params` of `def`, a part of its run,
+/// to `arg_stack`: those `written`, then a variable for each after them. Whether any is
+/// a variable; on an error, `arg_stack` is as it was.
+pub fn push_args(
+    checker: &mut Checker,
+    def: Id[Def],
+    params: Run,
+    written: Option[NodeList],
+    node: NodeId,
+) -> Result[Inference, Reported] {
+    let mark = checker.arg_stack.len()
+    let count = params.end() - params.start()
+    let found = match written {
+        Some(each) => each.len(),
+        None => 0,
+    }
+    // What stands for an effect's implementation is no argument written.
+    let all = checker.names.program.generics[def].len()
+    let hidden = all - written_generic_count(checker.names.program, def)
+    if found + hidden > count {
+        let at = checker.names.at(node)
+        fail checker.names.error(SemaError.GenericArgCount(def: def, found: found, at: at))
+    }
+    mut result = Ok(if found < count { Inference.SomeLeft } else { Inference.NothingLeft })
+    let first = checker.names.program.generics[def].start()
+    for nth in 0..count {
+        let param = checker.names.program.generic_params[params.start() + nth]
+        // A trait's `Self` is a type of no size too, a `dyn` of the trait.
+        let is_trait_self = params.start() + nth == first &&
+            checker.names.program.defs[def].kind == DefKind.Trait
+        let stated = match written {
+            Some(written) => (nth < found).then(|| checker.names.nth(written, nth)),
+            None => None,
+        }
+        let arg: Result[Arg, Reported] = match (stated: stated, kind: param.kind) {
+            (stated: Some(arg), kind: _) => {
+                types.arg(&mut checker.names, def, param, arg, Visibility.Private)
+            },
+            (stated: None, kind: GenericKind.Ty(marks: stated, default: _)) => {
+                mut marks = stated
+                if is_trait_self {
+                    marks.sizing = Sizing.Unsized
+                }
+                let types = &mut checker.names.program.types
+                let ty = checker.infer.fresh(VarKind.Any, types)
+                let at = checker.names.at(node)
+                checker.held.push(
+                    MarkedArg(
+                        ty: ty,
+                        of: ArgOf.Param(def: def, name: param.name),
+                        marks: marks,
+                        at: at,
+                    ),
+                )
+                Ok(Arg.Ty(ty: ty))
+            },
+            (stated: None, kind: GenericKind.Value(value: ty)) => match ty {
+                Ok(ty) => Ok({
+                    let values = &mut checker.names.program.values
+                    Arg.Value(value: checker.infer.fresh_value(ty, values))
+                }),
+                Err(reported) => Err(reported),
+            },
+        }
+        match arg {
+            Ok(arg) => checker.arg_stack.push(arg),
+            Err(reported) => result = Err(reported),
+        }
+    }
+    if result.is_err() {
+        checker.arg_stack.truncate(mark)
+    }
+    result
+}
+
+/// The arguments of `def` pushed to `arg_stack` since it was `mark` long, named at
+/// `node`: where any is a variable, it is to be known by the end of the body.
+pub fn take_args(
+    checker: &mut Checker,
+    def: Id[Def],
+    mark: usize,
+    inference: Inference,
+    node: NodeId,
+) -> Id[[Arg]] {
+    let args = checker.names.program.args.intern(
+        &checker.arg_stack.as_slice()[mark..checker.arg_stack.len()],
+    )
+    checker.arg_stack.truncate(mark)
+    if inference == Inference.SomeLeft {
+        checker.inferred.push(Inferred(def: def, args: args, node: node))
+    }
+    args
+}
+
+/// Binds each variable of `args` that is free to the error: what is reported says why
+/// nothing states it.
+pub fn forget_args(checker: &mut Checker, args: Id[[Arg]]) {
+    for nth in 0..checker.names.program.args.get(args).len() {
+        match checker.names.program.args.get(args)[nth] {
+            Arg.Ty(ty) => {
+                let ty = checker.infer.resolve(&checker.names.program.types, ty)
+                match checker.kind(ty) {
+                    TyKind.Infer(var) => { checker.infer.bind(var, checker.error) },
+                    _ => { },
+                }
+            },
+            Arg.Value(value) => {
+                let values = &checker.names.program.values
+                match match checker.infer.resolve_value(values, value) {
+                    Ok(value) => Ok(values[value]),
+                    Err(reported) => Err(reported),
+                } {
+                    Ok(Value.Infer(index, ty: _)) => {
+                        checker.infer.bind_value(index, Err(Reported()))
+                    },
+                    _ => { },
+                }
+            },
+        }
+    }
+}
+
+/// A call, written where `expect` says what takes its result.
+pub fn call(
+    checker: &mut Checker,
+    callee: NodeId,
+    args: NodeList,
+    node: NodeId,
+    expect: Expect,
+) -> Id[Expr] {
+    if let (ty, nth: variant) = variant_of_name(checker, callee) {
+        return reflected_variant_value(checker, ty, variant, args, node)
+    }
+    let named = match checker.names.node(callee) {
+        Node.Field(base, name) => {
+            if let read = marker_read(checker, base, name, args, node) {
+                return read
+            }
+            if let module = checker.module_before_dot(base) {
+                match checker.names.member(module, name) {
+                    Ok(def) => Ok((named: Named.Def(def: def), stated: StatedArgs.Unstated)),
+                    Err(reported) => Err(reported),
+                }
+            } else {
+                if checker.names.token_text(name) == "drop" {
+                    return drop(checker, base, args, node)
+                } else if checker.names.token_text(name) == "move" {
+                    return move_(checker, base, args, node)
+                } else if let owner = type_before_dot(checker, base, callee) {
+                    return call_on_type(checker, owner, base, name, args, node, expect)
+                } else {
+                    return method_call(checker, base, name, args, node)
+                }
+            }
+        },
+        Node.Name | Node.Bracket(base: _, args: _) => match checker.named_before_dot(callee) {
+            Some((named: named, stated: written)) => match named {
+                Ok(named) => Ok((named: named, stated: written)),
+                Err(reported) => Err(reported),
+            },
+            None => if checker.names.node(callee) == Node.Name &&
+                    is_lang_variant(&checker.names, checker.names.first_token(callee)) {
+                match checker.names.name(checker.names.first_token(callee)) {
+                    Ok(named) => Ok((named: named, stated: StatedArgs.Unstated)),
+                    Err(reported) => Err(reported),
+                }
+            } else if checker.names.node(callee) == Node.Name {
+                // A binding, which may hold a `fn` or refer to one.
+                let place = place(checker, callee, Expect.Anything)
+                return call_fn(checker, place, callee, args, node)
+            } else {
+                // A value indexed, which is called in no batch yet.
+                Err(checker.names.unsupported(callee))
+            },
+        },
+        Node.Paren(inner: _) => {
+            let place = place(checker, callee, Expect.Anything)
+            return call_fn(checker, place, callee, args, node)
+        },
+        _ => Err(checker.names.unsupported(callee)),
+    }
+    match named {
+        Ok((named: Named.Def(def), stated: written)) => match checker.names.program.defs[def].kind {
+            DefKind.Fn | DefKind.ExternFn => {
+                if let instance = item_args(checker, def, written, callee) {
+                    return call_function(checker, def, None, instance, args, node, expect)
+                }
+            },
+            DefKind.Struct => return struct_value(checker, def, written, args, node),
+            DefKind.Enum | DefKind.Trait | DefKind.Effect => {
+                checker.expected(Expected.Function, callee)
+            },
+            DefKind.Comptime => panic("a comptime binding called is a value"),
+            DefKind.AssocType => panic("an associated type is named after its type"),
+            DefKind.Closure => panic("a closure has no name a program writes"),
+        },
+        Ok((named: Named.Variant(def, variant), stated: _)) => {
+            return variant_value(checker, def, StatedArgs.Unstated, variant, args, node)
+        },
+        Ok((named: Named.Builtin(value: Builtin.Unchecked), stated: _)) => {
+            checker.names.unsupported(callee).drop()
+        },
+        Ok((named: Named.Module(module: _) | Named.Builtin(value: _), stated: _)) => {
+            checker.expected(Expected.Function, callee)
+        },
+        Err(_) => { },
+    }
+    arguments_alone(checker, args)
+    checker.error_expr(node)
+}
+
+/// `Shape.Circle(r: 1.0)`, `Vec[i32].new(a)` or `i32.abs(n)`: a variant of an enum, or a
+/// function of a type, `owner`, named before the dot with the arguments written there.
+fn call_on_type(
+    checker: &mut Checker,
+    before: Result[(before: BeforeDot, stated: StatedArgs), Reported],
+    base: NodeId,
+    name: TokenId,
+    args: NodeList,
+    node: NodeId,
+    expect: Expect,
+) -> Id[Expr] {
+    // A parameter is a number in the body of one instance, and has its functions after what
+    // its bounds give.
+    let number = match before {
+        Ok((before: BeforeDot.Ty(owner: Owner.Builtin(ty)), stated: _)) => Some(ty),
+        Ok((before: BeforeDot.Param(ty), stated: _)) => {
+            let ty = checker.names.in_instance(ty)
+            let symbol = checker.names.symbol(name)
+            (!has_bound_method(checker, ty, symbol)).then(|| ty)
+        },
+        _ => None,
+    }
+    if let ty = number {
+        if let function = NumberFunction.of(checker.kind(ty), checker.names.token_text(name)) {
+            return conversion(checker, function, ty, base, name, args, node)
+        }
+    }
+    let owner = match before {
+        Ok((before: BeforeDot.Trait(def), stated: written)) => {
+            if let (def, args: instance) = trait_call(checker, def, written.first(), name, node) {
+                return call_function(checker, def, None, instance, args, node, expect)
+            }
+            arguments_alone(checker, args)
+            return checker.error_expr(node)
+        },
+        Ok((before: BeforeDot.Effect(def), stated: written)) => {
+            return operation(checker, def, written.first(), name, args, node)
+        },
+        Ok((before: BeforeDot.Param(ty), stated: _)) => {
+            let found = trait_method(checker, ty, name, node) else {
+                let of = FieldsOwner.Ty(ty: ty)
+                let at = checker.names.at_token(name)
+                Err(checker.names.error(SemaError.NoMethod(of: of, at: at)))
+            }
+            if let (def, args: instance) = found {
+                return call_function(checker, def, None, instance, args, node, expect)
+            }
+            arguments_alone(checker, args)
+            return checker.error_expr(node)
+        },
+        Ok((before: BeforeDot.Ty(owner), stated: written)) => Ok((owner: owner, stated: written)),
+        Err(reported) => Err(reported),
+    }
+    match owner {
+        Ok((owner: Owner.Adt(def: owner), stated: written)) => {
+            if checker.names.program.defs[owner].kind == DefKind.Enum &&
+                    enum_variants(&mut checker.names, owner).is_ok() {
+                let symbol = checker.names.symbol(name)
+                let variant = match checker.names.program.variant_indices.get(
+                    &MemberKey(def: owner, name: symbol),
+                ) {
+                    Some(found) => Some(*found),
+                    None => None,
+                }
+                if let variant = variant {
+                    let at = checker.names.at_token(name)
+                    checker.names.used_variant(owner, variant, at)
+                    return variant_value(checker, owner, written, variant, args, node)
+                }
+            }
+        },
+        _ => { },
+    }
+    // A method too, its `self` the first argument: the dot is short for this. A type's
+    // own first, then a trait's.
+    let called = match owner {
+        Ok((owner: owner, stated: written)) => function_of_type(
+            checker,
+            owner,
+            written,
+            base,
+            name,
+            node,
+        ),
+        Err(reported) => Err(reported),
+    }
+    if let (def, args: instance) = called {
+        return call_function(checker, def, None, instance, args, node, expect)
+    }
+    arguments_alone(checker, args)
+    checker.error_expr(node)
+}
+
+/// Checks the arguments of a call that nothing states the parameters of, each by itself.
+pub fn arguments_alone(checker: &mut Checker, args: NodeList) {
+    for nth in 0..args.len() {
+        let arg = match checker.names.node(checker.names.nth(args, nth)) {
+            Node.Labeled(value, name: _) => value,
+            // Its fields may be right, were what takes them known.
+            Node.Comptime(inner) => if holds_fields(checker, inner) {
+                continue
+            } else {
+                checker.names.nth(args, nth)
+            },
+            _ => checker.names.nth(args, nth),
+        }
+        // Nothing takes it, so a place is not held to how it is given.
+        place(checker, arg, Expect.Ty(ty: checker.error)).drop()
+    }
+}
+
+/// The struct or enum that stands before the dot of the callee `callee`, where a type
+/// does and no value, with the generic arguments written after it: a name that is no
+/// binding, or a member of a module. Anything else such a name stands for has no
+/// function to call, and is reported.
+fn type_before_dot(
+    checker: &mut Checker,
+    base: NodeId,
+    callee: NodeId,
+) -> Option[Result[(before: BeforeDot, stated: StatedArgs), Reported]] {
+    if let ty = param_before_dot(&mut checker.names, base) {
+        return Some(Ok((before: BeforeDot.Param(ty: ty), stated: StatedArgs.Unstated)))
+    }
+    let (named, stated: written) = checker.named_before_dot(base)?
+    Some(match named {
+        Ok(named) => type_named(checker, named, written, callee),
+        Err(reported) => Err(reported),
+    })
+}
+
+/// The function `name` of the type `owner`, whose arguments are `written`, with its generic
+/// arguments: the type's own first, then a trait's.
+fn function_of_type(
+    checker: &mut Checker,
+    owner: Owner,
+    written: StatedArgs,
+    base: NodeId,
+    name: TokenId,
+    node: NodeId,
+) -> Result[(def: Id[Def], args: Id[[Arg]]), Reported] {
+    let (of, owner_args, ty) = match owner {
+        Owner.Adt(def) => {
+            let args = item_args(checker, def, written, base)?
+            let ty = checker.names.intern(TyKind.Adt(def: def, args: args))
+            (of: FieldsOwner.Def(def: def), owner_args: args, ty: ty)
+        },
+        Owner.Builtin(ty) => (of: FieldsOwner.Ty(ty: ty), owner_args: NO_ARGS, ty: ty),
+        Owner.StrTy => {
+            let ty = checker.names.intern(TyKind.StrTy)
+            (of: FieldsOwner.Ty(ty: ty), owner_args: NO_ARGS, ty: ty)
+        },
+        Owner.ArrayTy | Owner.Slice | Owner.Ptr(value: _) => {
+            panic("an array, a slice and a pointer have no name before a dot")
+        },
+    }
+    let symbol = checker.names.symbol(name)
+    let found = if checker.names.program.methods.contains(&OwnedName(owner: owner, name: symbol)) {
+        own_method(checker, owner, of, owner_args, name, node)
+    } else {
+        trait_method(checker, ty, name, node) else {
+            let at = checker.names.at_token(name)
+            Err(checker.names.error(SemaError.NoMethod(of: of, at: at)))
+        }
+    }
+    if found.is_err() {
+        forget_args(checker, owner_args)
+    }
+    found
+}
+
+/// The function `name` that the blocks of the type `owner` hold, with its generic arguments.
+fn own_method(
+    checker: &mut Checker,
+    owner: Owner,
+    of: FieldsOwner,
+    owner_args: Id[[Arg]],
+    name: TokenId,
+    node: NodeId,
+) -> Result[(def: Id[Def], args: Id[[Arg]]), Reported] {
+    let def = method_named(checker, owner, of, name)?
+    Ok((def: def, args: method_args(checker, def, owner, owner_args, node)?))
+}
+
+/// What `named`, with the arguments `written`, is before a dot.
+fn type_named(
+    checker: &mut Checker,
+    named: Named,
+    written: StatedArgs,
+    callee: NodeId,
+) -> Result[(before: BeforeDot, stated: StatedArgs), Reported] {
+    let builtin = match named {
+        Named.Def(def) => {
+            return match checker.names.program.defs[def].kind {
+                DefKind.Struct | DefKind.Enum => {
+                    Ok((before: BeforeDot.Ty(owner: Owner.Adt(def: def)), stated: written))
+                },
+                DefKind.Trait => Ok((before: BeforeDot.Trait(def: def), stated: written)),
+                DefKind.Fn | DefKind.ExternFn => Err(checker.names.unsupported(callee)),
+                DefKind.Closure => panic("a closure has no name a program writes"),
+                DefKind.Effect => Ok((before: BeforeDot.Effect(def: def), stated: written)),
+                DefKind.Comptime => { panic("a comptime binding before a dot is a value") },
+                DefKind.AssocType => { panic("an associated type is named after its type") },
+            }
+        },
+        Named.Builtin(value: builtin) => builtin,
+        Named.Variant(def: _, variant: _) => panic("a variant is a value before a dot"),
+        Named.Module(module: _) => fail checker.names.unsupported(callee),
+    }
+    match written {
+        StatedArgs.Unstated => { },
+        _ => fail checker.names.unsupported(callee),
+    }
+    let kind = match builtin {
+        Builtin.Number(ty: NumberType.Int(ty)) => TyKind.Int(ty: ty),
+        Builtin.Number(ty: NumberType.Float(ty)) => TyKind.Float(ty: ty),
+        Builtin.Bool => TyKind.Bool,
+        Builtin.Char => TyKind.Char,
+        Builtin.StrTy => return (
+            before: BeforeDot.Ty(owner: Owner.StrTy),
+            stated: StatedArgs.Unstated,
+        ),
+        // The other types of the language take functions with the blocks of some arguments of
+        // a type.
+        _ => fail checker.names.unsupported(callee),
+    }
+    let ty = checker.names.intern(kind)
+    Ok((before: BeforeDot.Ty(owner: Owner.Builtin(ty: ty)), stated: StatedArgs.Unstated))
+}
+
+/// The function of the type `owner`, `of` as an error names it, that is named at `name`,
+/// which the module being checked may call.
+fn method_named(
+    checker: &mut Checker,
+    owner: Owner,
+    of: FieldsOwner,
+    name: TokenId,
+) -> Result[Id[Def], Reported] {
+    let symbol = checker.names.symbol(name)
+    let at = checker.names.at_token(name)
+    let found = match checker.names.program.methods.get(&OwnedName(owner: owner, name: symbol)) {
+        Some(found) => Some(*found),
+        None => None,
+    }
+    let def = found else { fail checker.names.error(SemaError.NoMethod(of: of, at: at)) }
+    let Def(visibility, module, kind: _, name: _, node: _, parent: _) = checker.names.program.defs[
+        def,
+    ]
+    if visibility == Visibility.Private && module != checker.names.module() {
+        let declared = checker.names.program.def_location(def)
+        fail checker.names.error(SemaError.Private(at: at, declared: declared))
+    }
+    checker.names.used(def, at)
+    Ok(def)
+}
+
+/// `base.name(args)` where `base` is a value: a call of a method of its type, through
+/// every reference, which lends the value or takes it as the method's `self` says.
+fn method_call(
+    checker: &mut Checker,
+    base: NodeId,
+    name: TokenId,
+    args: NodeList,
+    node: NodeId,
+) -> Id[Expr] {
+    if let read = get(checker, base, name, args, node) {
+        return read
+    }
+    if let read = payload_field(checker, base, name, args, node) {
+        return read
+    }
+    mut receiver = place(checker, base, Expect.Anything)
+    // Each `Box` on the way is of a value whose type is the smaller, so this ends.
+    mut found: Result[(def: Id[Def], args: Id[[Arg]]), Reported] = Err(Reported())
+    loop {
+        mut ty = checker.ty(receiver)
+        loop {
+            match checker.kind(ty) {
+                TyKind.Ref(pointee, mutability: _) => { ty = pointee },
+                _ => break,
+            }
+        }
+        let ty = known(checker, ty, base)
+        if is_integer(checker, ty) {
+            if let op = wrapping_op(checker.names.token_text(name)) {
+                let value = through_references(checker, receiver)
+                return wrapping(checker, op, value, ty, args, node)
+            }
+        }
+        if ty == checker.error {
+            break
+        }
+        if let method = method_of(checker, ty, name, node) {
+            found = method
+            break
+        }
+        // Its value's where a `Box` has none, and last what a field holds.
+        if let value = box_get(checker, receiver) {
+            receiver = value
+            continue
+        }
+        if let callee = fn_field(checker, receiver, name) {
+            return call_fn(checker, callee, base, args, node)
+        }
+        if checker.names.token_text(name) == "field" && args.len() == 1 {
+            return field_by_name(checker, receiver, checker.names.nth(args, 0), node)
+        }
+        let of = match checker.kind(ty) {
+            TyKind.Adt(def, args: _) => FieldsOwner.Def(def: def),
+            _ => FieldsOwner.Ty(ty: ty),
+        }
+        let at = checker.names.at_token(name)
+        checker.names.error(SemaError.NoMethod(of: of, at: at)).drop()
+        break
+    }
+    let (def, args: instance) = found else {
+        arguments_alone(checker, args)
+        return checker.error_expr(node)
+    }
+    let signature = signature_with_receiver(checker, def, name) else {
+        forget_args(checker, instance)
+        arguments_alone(checker, args)
+        return checker.error_expr(node)
+    }
+    let this = checker.names.program.ty_lists.get(signature.params)[0]
+    let this = declared(checker, this, instance)
+    let receiver = match checker.kind(this) {
+        // A `&` is copied to the method; a `&mut` is lent on, as anything else is lent.
+        TyKind.Ref(mutability, pointee: _) => if mutability == Mutability.Shared &&
+                checker.ty(receiver) == this {
+            receiver
+        } else {
+            let place = through_references(checker, receiver)
+            let borrow = match mutability {
+                Mutability.Shared => Borrow.Shared,
+                Mutability.Mutable => {
+                    changeable(checker, place, Change.Borrow)
+                    Borrow.TwoPhase
+                },
+            }
+            checker.push(Expr.Ref(borrow: borrow, place: place), this, base)
+        },
+        _ => {
+            let value = through_references(checker, receiver)
+            taken(checker, value)
+        },
+    }
+    call_function(checker, def, Some(receiver), instance, args, node, Expect.Anything)
+}
+
+/// The signature of `def`, a function named at `name` that is called on a value.
+fn signature_with_receiver(
+    checker: &mut Checker,
+    def: Id[Def],
+    name: TokenId,
+) -> Result[Signature, Reported] {
+    let signature = signature(&mut checker.names, def)?
+    if !signature.has_receiver {
+        let at = checker.names.at_token(name)
+        let declared = checker.names.program.def_location(def)
+        fail checker.names.error(SemaError.NoReceiver(at: at, declared: declared))
+    }
+    Ok(signature)
+}
+
+/// The function `name` a value of the type `ty` has, the type's own first, then a
+/// trait's, with its generic arguments: `None` where it has none.
+fn method_of(
+    checker: &mut Checker,
+    ty: Id[TyKind],
+    name: TokenId,
+    node: NodeId,
+) -> Option[Result[(def: Id[Def], args: Id[[Arg]]), Reported]] {
+    let (owner, args, of) = match checker.kind(ty) {
+        TyKind.Adt(def, args) => (
+            owner: Owner.Adt(def: def),
+            args: args,
+            of: FieldsOwner.Def(def: def),
+        ),
+        TyKind.Bool | TyKind.Char | TyKind.Int(ty: _) | TyKind.Float(ty: _) => {
+            (owner: Owner.Builtin(ty: ty), args: NO_ARGS, of: FieldsOwner.Ty(ty: ty))
+        },
+        TyKind.ArrayTy(elem, len) => {
+            let args = [Arg.Ty(ty: elem), Arg.Value(value: len)]
+            let args = checker.names.program.args.intern(&args)
+            (owner: Owner.ArrayTy, args: args, of: FieldsOwner.Ty(ty: ty))
+        },
+        TyKind.Slice(elem) => {
+            let args = checker.names.program.args.intern(&[Arg.Ty(ty: elem)])
+            (owner: Owner.Slice, args: args, of: FieldsOwner.Ty(ty: ty))
+        },
+        TyKind.StrTy => (owner: Owner.StrTy, args: NO_ARGS, of: FieldsOwner.Ty(ty: ty)),
+        TyKind.Ptr(mutability, pointee) => {
+            let args = checker.names.program.args.intern(&[Arg.Ty(ty: pointee)])
+            (owner: Owner.Ptr(value: mutability), args: args, of: FieldsOwner.Ty(ty: ty))
+        },
+        _ => return trait_method(checker, ty, name, node),
+    }
+    let symbol = checker.names.symbol(name)
+    if (!checker.names.program.methods.contains(&OwnedName(owner: owner, name: symbol)) ||
+        has_bound_method(checker, ty, symbol)) {
+        return trait_method(checker, ty, name, node)
+    }
+    Some(own_method(checker, owner, of, args, name, node))
+}
+
+/// A call of the function `def`, with the generic arguments `instance`, and the
+/// arguments written, after `receiver` where it is a method called on one, where `expect`
+/// takes the result.
+pub fn call_function(
+    checker: &mut Checker,
+    def: Id[Def],
+    receiver: Option[Id[Expr]],
+    instance: Id[[Arg]],
+    args: NodeList,
+    node: NodeId,
+    expect: Expect,
+) -> Id[Expr] {
+    let signature = signature(&mut checker.names, def)
+    if is_destructor(checker.names.program, def) {
+        let at = checker.names.at(node)
+        checker.names.error(SemaError.DestroyCalled(at: at)).drop()
+    }
+    match signature {
+        Ok(
+            Signature(
+                safety: Safety.Unsafe,
+                params: _,
+                ret: _,
+                has_receiver: _,
+                arity: _,
+                effects: _,
+                result_from: _,
+                given: _,
+            ),
+        ) => {
+            if checker.unsafe_depth == 0 {
+                let at = checker.names.at(node)
+                checker.names.error(SemaError.UnsafeCall(at: at)).drop()
+            }
+        },
+        _ => { },
+    }
+    // A method's `self` is no argument that is written.
+    let first = if receiver.is_some() { 1_usize } else { 0 }
+    let param_count = match signature {
+        Ok(signature) => { written_count(checker.names.program, signature) - first },
+        Err(_) => args.len(),
+    }
+    let arity = match signature {
+        Ok(signature) => signature.arity,
+        Err(_) => Arity.Fixed,
+    }
+    let is_counted = match arity {
+        Arity.Fixed => args.len() == param_count,
+        Arity.Variadic => args.len() >= param_count,
+    }
+    if !is_counted {
+        let at = checker.names.at(node)
+        checker.names
+            .error(match arity {
+                Arity.Fixed => SemaError.ArgumentCount(
+                    expected: param_count,
+                    found: args.len(),
+                    at: at,
+                ),
+                Arity.Variadic => SemaError.ArgumentCountLeast(
+                    least: param_count,
+                    found: args.len(),
+                    at: at,
+                ),
+            })
+            .drop()
+    }
+    // What is reported says why nothing states an argument.
+    if (signature.is_err() || !is_counted) {
+        forget_args(checker, instance)
+    }
+    let boxed = match signature {
+        Ok(signature) => boxed_fn(checker, signature.ret, instance, expect),
+        Err(_) => None,
+    }
+    let mark = checker.stack.len()
+    if let receiver = receiver {
+        checker.stack.push(receiver)
+    }
+    for nth in 0..args.len() {
+        mut arg = checker.names.nth(args, nth)
+        mut param = match match signature {
+            Ok(value) => Some(value),
+            Err(_) => None,
+        } {
+            Some(signature) => {
+                let params = checker.names.program.ty_lists.get(signature.params)
+                let param = match params.get(nth + first) {
+                    Some(found) => Some(*found),
+                    None => None,
+                }
+                match param {
+                    Some(found) => (nth < param_count).then(|| found),
+                    None => None,
+                }
+            },
+            None => None,
+        }
+        match checker.names.node(arg) {
+            Node.Labeled(value, name: _) => {
+                let at = checker.names.at(arg)
+                checker.names.error(SemaError.LabeledArgument(at: at)).drop()
+                arg = value
+                param = None
+            },
+            _ => { },
+        }
+        let expect = match (param: param, arity: arity) {
+            (param: Some(param), arity: _) => {
+                let ty = declared(checker, param, instance)
+                match boxed {
+                    Some((ty: of, fn_ty: fn_ty)) => if checker.resolved(ty) == of {
+                        Expect.Boxed(ty: ty, fn_ty: fn_ty)
+                    } else {
+                        Expect.Ty(ty: ty)
+                    },
+                    _ => Expect.Ty(ty: ty),
+                }
+            },
+            // Past `...` an argument states its own type, held to the few a variadic
+            // function takes once every type is known.
+            (param: None, arity: Arity.Variadic) => Expect.Anything,
+            (param: None, arity: Arity.Fixed) => Expect.Ty(ty: checker.error),
+        }
+        let arg = checker.argument(arg, expect)
+        checker.stack.push(arg)
+    }
+    if let signature = signature {
+        if signature.effects != NO_EFFECTS {
+            pass_effects(checker, def, signature.effects, instance, param_count + first, node)
+        }
+    }
+    let args = checker.take_list(mark)
+    let ty = match signature {
+        Ok(signature) => declared(checker, signature.ret, instance),
+        Err(_) => checker.error,
+    }
+    oblige(checker, def, instance, node)
+    let call = Expr.Call(callee: def, generics: instance, args: args)
+    checker.push(call, ty, node)
+}
+
+/// Where the declared result `ret` of a call is a `Box` of a type no argument states yet,
+/// and `expect` takes a `Box` of a `fn`: that type, and the `fn`.
+fn boxed_fn(
+    checker: &mut Checker,
+    ret: Id[TyKind],
+    instance: Id[[Arg]],
+    expect: Expect,
+) -> Option[(ty: Id[TyKind], fn_ty: FnTy)] {
+    let expected = checker.resolved(expect.ty()?)
+    let fn_ty = match checker.kind(boxed(checker, expected)?) {
+        TyKind.Fn(fn_ty) => fn_ty,
+        _ => { return None },
+    }
+    let ret = declared(checker, ret, instance)
+    let ret = checker.resolved(ret)
+    let of = boxed(checker, ret)?
+    let of = checker.resolved(of)
+    if match checker.kind(of) {
+        TyKind.Infer(var: _) => true,
+        _ => false,
+    } {
+        Some((ty: of, fn_ty: fn_ty))
+    } else {
+        None
+    }
+}
+
+/// Reports the arguments of a call of `.drop()` or `.move()`, which takes none.
+fn no_arguments(checker: &mut Checker, args: NodeList, node: NodeId) {
+    if !args.is_empty() {
+        let at = checker.names.at(node)
+        checker.names.error(SemaError.ArgumentCount(expected: 0, found: args.len(), at: at)).drop()
+    }
+}
+
+/// `value.drop()`: a place ends whatever its type, and a value in no place as it is. A
+/// must-close value ends by being closed alone.
+pub fn drop(checker: &mut Checker, value: NodeId, args: NodeList, node: NodeId) -> Id[Expr] {
+    no_arguments(checker, args, node)
+    let value = place(checker, value, Expect.Anything)
+    let ty = checker.ty(value)
+    if is_must_close(checker.names.program, ty) {
+        let at = checker.names.at(node)
+        checker.names.error(SemaError.DropMustClose(ty: ty, at: at)).drop()
+    } else {
+        ask(checker, ty, checker.names.at(node), Question.Dropped)
+    }
+    let value = match reach(checker, value) {
+        Some(reach) => ended(checker, value, reach),
+        None => value,
+    }
+    checker.push(Expr.Drop(value: value), checker.unit, node)
+}
+
+/// `place.move()`: the place ends whatever its type, and a value in no place is given
+/// away as it is, with no `.move()`.
+fn move_(checker: &mut Checker, base: NodeId, args: NodeList, node: NodeId) -> Id[Expr] {
+    no_arguments(checker, args, node)
+    let place = place(checker, base, Expect.Anything)
+    if checker.ty(place) == checker.error {
+        return checker.error_expr(node)
+    }
+    let reach = reach(checker, place) else {
+        let at = checker.names.at(base)
+        checker.names.error(SemaError.MoveOfValue(at: at)).drop()
+        return checker.error_expr(node)
+    }
+    ended(checker, place, reach)
+}
+
+/// A place that `.move()` or `.drop()` ends, moved out of: one behind a reference is
+/// not the body's to end.
+fn ended(checker: &mut Checker, place: Id[Expr], reach: Reach) -> Id[Expr] {
+    let ty = checker.ty(place)
+    let node = checker.node(place)
+    match reach {
+        Reach.Owned => checker.push(Expr.Move(value: place), ty, node),
+        Reach.Borrowed(value: _) | Reach.Indexed | Reach.Captured(binding: _, value: _) => {
+            let at = checker.names.at(node)
+            checker.names
+                .error(match reach {
+                    Reach.Indexed => SemaError.EndOfIndex(at: at),
+                    Reach.Captured(binding, value: why) => out_of_capture(
+                        checker,
+                        binding,
+                        why,
+                        at,
+                    ),
+                    Reach.Borrowed(value: through) => SemaError.EndBehindReference(
+                        through: through,
+                        at: at,
+                    ),
+                    Reach.Owned => panic("matched above"),
+                })
+                .drop()
+            checker.tys[place] = checker.error
+            place
+        },
+    }
+}

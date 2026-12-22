@@ -1,0 +1,102 @@
+use collections.interner.StrInterner
+use error.{Form, ManifestError, ManifestFile}
+use source.span.Span
+use std.alloc.Heap
+use std.cmp.Eq
+use std.iter.Iterator
+use std.marker.Copy
+use std.panic.panic
+use std.vec.Vec
+use syntax.ast.Ast
+use syntax.node.{Node, NodeId}
+use syntax.tokens.token_text
+
+/// A manifest being read: its tree, and where what it names and what is wrong with it go.
+pub struct Reader {
+    pub heap: Heap,
+    pub ast: &Ast,
+    /// The text of the tree.
+    pub text: &Str,
+    pub symbols: &mut StrInterner,
+    pub errors: &mut Vec[ManifestError],
+    /// Whether the file is no manifest: something in it is reported, here or by the parser.
+    pub is_wrong: bool,
+}
+
+/// A line of a manifest, `key = value`.
+@derive(Copy)
+pub struct Entry[K] { key: K, pub key_at: Span, pub value: NodeId }
+
+impl Reader {
+    /// The lines of the file, each key once: one of no key or of one written before is reported.
+    pub fn entries[K: Copy + Eq](
+        self: &mut Self,
+        of: ManifestFile,
+        key_of: &fn(&Str) -> Option[K],
+    ) -> Vec[Entry[K]] {
+        let ast = self.ast
+        let text = self.text
+        let entries = match ast.node(ast.root()) {
+            Node.Manifest(entries) => entries,
+            _ => { panic("the tree is `Ast::parse_manifest`'s") },
+        }
+        mut read: Vec[Entry[K]] = Vec.new(self.heap)
+        for entry in ast.list(entries) {
+            // A line the parser reported is an `Error` node.
+            let (key, value) = match ast.node(*entry) {
+                Node.Entry(key, value) => (key: key, value: value),
+                _ => { continue },
+            }
+            let key_at = ast.tokens().span(text, key)
+            let key = key_of(token_text(ast.tokens(), text, key)) else {
+                self.error(ManifestError.UnknownKey(of: of, at: key_at))
+                continue
+            }
+            if find(read.as_slice(), key).is_some() {
+                self.error(ManifestError.DuplicateKey(at: key_at))
+                continue
+            }
+            read.push(Entry(key: key, key_at: key_at, value: value))
+        }
+        read
+    }
+
+    pub fn error(self: &mut Self, error: ManifestError) {
+        self.errors.push(error)
+        self.is_wrong = true
+    }
+
+    /// Reports that `value` is not of the form it should be, but where the parser told already.
+    pub fn expected(self: &mut Self, form: Form, value: NodeId) {
+        if self.ast.node(value) != Node.Error {
+            let at = self.ast.span(self.text, value)
+            self.error(ManifestError.Expected(form: form, at: at))
+        }
+    }
+}
+
+/// The line of a key, where the file has it.
+pub fn find[K: Copy + Eq](entries: &[Entry[K]], key: K) -> Option[Entry[K]] {
+    for entry in entries {
+        if entry.key == key {
+            return Some(*entry)
+        }
+    }
+    None
+}
+
+/// The text of a string that is text alone, between its quotes as it is written.
+pub fn string(ast: &Ast, text: &Str, value: NodeId) -> Option[&Str] {
+    let pieces = match ast.node(value) {
+        Node.StrLiteral(pieces) => ast.list(pieces),
+        _ => { return None },
+    }
+    if pieces.is_empty() {
+        return Some("")
+    }
+    if pieces.len() > 1 || ast.node(pieces[0]) != Node.StrText {
+        return None
+    }
+    let span = ast.span(text, pieces[0])
+    Some(&text[span.start..span.end])
+}

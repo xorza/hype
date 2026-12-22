@@ -1,0 +1,45 @@
+use program.lang.is_name
+use std.cmp.Eq
+use std.marker.Copy
+use std.panic.panic
+use syntax.ast.Ast
+use syntax.node.{Node, NodeId}
+
+/// What a marker of an item is, where it names a layout: `@layout(c)`, the one there is.
+@derive(Copy, Eq)
+pub enum LayoutMarker {
+    /// `@layout(c)`: the fields lie in the order written, as C lays them out.
+    C,
+    /// `@layout` with anything else than `c`, or with nothing.
+    Malformed,
+    /// Any other marker.
+    Other,
+}
+
+impl LayoutMarker {
+    /// What the marker `attribute`, an `Attribute` node of `ast`, is: `text` is the file's.
+    pub fn read(ast: &Ast, text: &Str, attribute: NodeId) -> Self {
+        let value = match ast.node(attribute) {
+            Node.Attribute(value) => value,
+            _ => { panic("a marker's node is its attribute") },
+        }
+        match ast.node(value) {
+            Node.Name => if is_name(ast, text, value, "layout") {
+                LayoutMarker.Malformed
+            } else {
+                LayoutMarker.Other
+            },
+            Node.Call(callee, args) => {
+                let args = ast.list(args)
+                if !is_name(ast, text, callee, "layout") {
+                    LayoutMarker.Other
+                } else if args.len() == 1 && is_name(ast, text, args[0], "c") {
+                    LayoutMarker.C
+                } else {
+                    LayoutMarker.Malformed
+                }
+            },
+            _ => LayoutMarker.Other,
+        }
+    }
+}

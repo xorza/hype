@@ -1,3 +1,0 @@
-// The compiler, written in Hype. It checks, builds and formats a package.
-name = "hype.compiler"
-dependencies = (std: (path: "../../library/std"))

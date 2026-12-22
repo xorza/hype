@@ -1,9 +1,8 @@
 # `hype lsp`
 
 The compiler answers an editor: errors as one types, formatting, types, definitions, completion, references, renaming, exact colors.
-Facts are in [`research/`](research/2026-12-22-workspaces-packages-lsp.md). It comes after
-[workspaces](proposal-workspaces.md), which say what one program is; it does not wait for
-[fetching](proposal-packages.md).
+Facts are in [`research/`](research/2026-12-22-workspaces-packages-lsp.md). It does not
+wait for [fetching](proposal-packages.md).
 
 ## Why it can be simple
 

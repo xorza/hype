@@ -1,0 +1,1450 @@
+use borrowck.Borrowck
+use check.call.{call, check_variadic, is_passed_in_a_register}
+use check.closure.{ClosureFrame, capture, closure, function_value, settle_closures}
+use check.comptime_value.{comptime_if, comptime_value}
+use check.construct.{array_value, tuple_value, unit_variant}
+use check.effects.{InForce, enter_effect, with_}
+use check.fallible.{catch_, else_, fail_, try_}
+use check.fit.{given, held_to, settle_asked, settled_given}
+use check.infer.InferTable
+use check.iteration.for_
+use check.literal.{character, constant, literal, settle, settle_inferred, string}
+use check.marker.markers
+use check.operator.{binary, unary}
+use check.pattern.{Bound, OrFrame, OrName, PatName}
+use check.place.{field, index}
+use check.reflection.{comptime_for, holds_fields, reflected_value}
+use check.statement.{block, if_else, jump, loop_body, match_, return_, unsafe_block}
+use check.traits.{settle_crossings, settle_obligations}
+use check.usefulness.{Finding, Usefulness}
+use collections.bit_set.BitSet
+use collections.id.{Id, Run}
+use collections.list_pool.{IdList, ListPool}
+use collections.table.{SideTable, Table}
+use hir.{Binding, Borrow, Captured, ClosureBody, Expr, Hir, Pat, Role}
+use mir.Mir
+use mir.dataflow.{Dataflow, MovedUse, Unclosed}
+use mir.elaborate.Elaborator
+use mir.lower.{Lowerer, Root}
+use mir.move_paths.MovePaths
+use program.{NO_ARGS, Program}
+use program.builtin.Builtin
+use program.def.{Def, DefKind, Parent}
+use program.error.{CaptureWhy, Expected, FallibleForm, SemaError, Through}
+use program.generic_param.GenericKind
+use program.impl_block.Owner
+use program.instance.Instance
+use program.layouts.prepare
+use program.lazy.Lazy
+use program.module.Module
+use program.reported.Reported
+use program.signature.Signature
+use program.solve.normalize
+use program.specialize.reflects
+use program.subst.fill
+use program.ty.{Arg, AssocTy, DynTy, FnTy, ThreadMarks, TupleField, TyKind}
+use program.used_effect.written_count
+use resolve.{Local, MarkedArg, Named, Resolver}
+use resolve.imports.imported_module
+use resolve.lang.is_lang_variant
+use resolve.signatures.signature
+use resolve.types.reference
+use source.span.Location
+use std.alloc.Heap
+use std.cmp.Eq
+use std.fmt.Show
+use std.iter.Iterator
+use std.marker.Copy
+use std.mem.replace
+use std.panic.{assert, assert_eq, panic}
+use std.string.String
+use std.vec.Vec
+use syntax.node.{Mutability, Node, NodeId, NodeList, Passing, Safety}
+use syntax.token.{TokenId, TokenKind}
+use value.Value
+
+/// Checks the body of each function: builds its [`Hir`], from one with no error its `Mir`,
+/// and holds that to what it moves. One body at a time: the tables below are the body's, and
+/// start over with the next.
+pub struct Checker {
+    /// Where everything a body's check builds is kept.
+    pub heap: Heap,
+    pub names: Resolver,
+    pub exprs: Table[Expr],
+    pub tys: SideTable[Expr, Id[TyKind]],
+    /// Where each expression is written, in the tree of the function's file.
+    nodes: SideTable[Expr, NodeId],
+    pub lists: ListPool[Expr],
+    pub bindings: Table[Binding],
+    /// Where each binding's name is written, by the binding's index.
+    pub binding_tokens: Vec[TokenId],
+    pub pats: Table[Pat],
+    pub pat_tys: SideTable[Pat, Id[TyKind]],
+    pub pat_nodes: SideTable[Pat, NodeId],
+    pub pat_lists: ListPool[Pat],
+    /// The patterns of the lists being built, the innermost last.
+    pub pat_stack: Vec[Id[Pat]],
+    /// The pattern of each field of the struct, variant and tuple patterns being built, the
+    /// innermost last: a run of the fields of each.
+    pub pat_slots: Vec[Option[Id[Pat]]],
+    /// The names the pattern being checked binds.
+    pub pat_names: Vec[PatName],
+    /// The bindings the patterns of the `let`s and `match`es being checked bind, the
+    /// innermost last.
+    pub pat_bound: Vec[Bound],
+    /// How many patterns of a loop's variant, `v(a)`, the body has so far.
+    pub loop_variants: usize,
+    /// The `A | B` patterns being checked, the innermost last.
+    pub or_frames: Vec[OrFrame],
+    /// The names the first sides of `or_frames` bind.
+    pub or_names: Vec[OrName],
+    /// The sides of the `A | B` patterns being checked, each one's a run.
+    pub side_nodes: Vec[NodeId],
+    /// The `let`s with a pattern, the `match`es and the patterns of `if let` of the body,
+    /// held to what they match once every literal has its value.
+    pub matched: Vec[Matched],
+    /// The fields of a tuple being built.
+    pub tuple_fields: Vec[TupleField],
+    /// How many loops were around the deferred call being checked, where one is: a jump
+    /// leaves no deferred call.
+    pub defer_loops: Option[usize],
+    pub infer: InferTable,
+    /// The number literals of the statement being checked.
+    pub literals: Vec[Literal],
+    /// The generic arguments of the body that were left to infer.
+    pub inferred: Vec[Inferred],
+    /// The type arguments of the body that a parameter's marks are asked of once each is
+    /// known: each inferred one, and one a method takes from its receiver.
+    pub held: Vec[MarkedArg],
+    /// What was asked of a type of the body that a later statement may state.
+    pub asked: Vec[Asked],
+    /// The bounds of the body's calls.
+    pub obligations: Vec[Obligation],
+    /// The values taken as ones that go to another thread.
+    pub crossings: Vec[Crossing],
+    /// The arguments of the types being resolved, the innermost last.
+    pub arg_stack: Vec[Arg],
+    /// The operands of `-` in the statement being checked whose type is not stated yet.
+    pub negations: Vec[Id[Expr]],
+    /// The loops around the place being checked, the innermost last.
+    pub loops: Vec[LoopFrame],
+    /// How many turns the `comptime for` loops of the body are unrolled to so far.
+    pub turn_count: usize,
+    /// How many `unsafe` blocks are around the place being checked.
+    pub unsafe_depth: usize,
+    /// The effects that may be used at the place being checked, the innermost last.
+    pub in_force: Vec[InForce],
+    /// The function, or the comptime value, whose body is being checked.
+    pub function: Option[Id[Def]],
+    /// The names a comptime value of the body sees, as [`Resolver::outer_scope`] gives
+    /// them.
+    pub scope: Vec[(name: Id[Str], local: Local)],
+    /// What the function returns.
+    pub ret: Id[TyKind],
+    /// The expressions of the lists being built, the innermost last.
+    pub stack: Vec[Id[Expr]],
+    /// Which fields the struct values being built have set, the innermost last.
+    pub set_fields: Vec[bool],
+    /// What a literal holds as it is read: a float's digits, or a string's text.
+    pub text: String,
+    /// The uses of a body's places after their moves.
+    moved_uses: Vec[MovedUse],
+    /// Where one body moves a part out of a value with a destructor, and its type.
+    destroyed_moves: Vec[(node: NodeId, ty: Id[TyKind])],
+    /// The must-close values of a body that end unclosed.
+    unclosed: Vec[Unclosed],
+    /// What the borrows of a body break.
+    borrow_errors: Vec[SemaError],
+    /// The closure whose body is being checked.
+    pub closure_frames: Vec[ClosureFrame],
+    /// The closures of the body, in the order written.
+    pub closures: Vec[ClosureBody],
+    /// What each closure of the body captures, each one's a run.
+    pub captures: Vec[Captured],
+    /// The closures of the body, which end as it does.
+    pub closure_defs: Vec[Id[Def]],
+    pub unit: Id[TyKind],
+    pub bool_ty: Id[TyKind],
+    pub never: Id[TyKind],
+    /// `&Str`, a string literal's.
+    pub text_ref: Id[TyKind],
+    pub error: Id[TyKind],
+}
+
+/// A loop around the place being checked.
+@derive(Copy, Eq)
+pub enum LoopFrame {
+    /// One that runs, and whether a `break` leaves it.
+    Runs { has_break: bool },
+    /// A `comptime for`, which is no loop as the program runs.
+    Unrolled,
+}
+
+/// What patterns are held to what they match.
+@derive(Copy, Eq)
+pub enum Matched {
+    /// A `let`, whose pattern matches every value.
+    Let { value: Id[Expr] },
+    /// A `match`, whose arms cover every value. The first `reached` of them are each matched by
+    /// some value: one after an arm of a loop's variant may be left with none, by the type.
+    Match { expr: Id[Expr], reached: usize },
+    /// A pattern that matches every value of its type: `if let`'s, under the variant.
+    Pat { value: Id[Pat] },
+}
+
+/// What the place an expression is written in takes.
+@derive(Copy, Eq)
+pub enum Expect {
+    /// Anything: the expression states its own type.
+    Anything,
+    Ty { ty: Id[TyKind] },
+    /// The function's result, of its type: a place written there is moved out of with no
+    /// `.move()`.
+    Returned { ty: Id[TyKind] },
+    /// The type of a value a `Box` is made of, `ty`, where the place states a `Box` of a `fn`:
+    /// a closure written there is taken as that `fn` is, and is a value of its own type.
+    Boxed { ty: Id[TyKind], fn_ty: FnTy },
+    /// No value: the place drops what it is given, so a value there would be lost.
+    Discard,
+}
+
+impl Expect {
+    /// The type the place states, where it states one.
+    pub fn ty(self: Self) -> Option[Id[TyKind]] {
+        match self {
+            Expect.Ty(ty) | Expect.Returned(ty) | Expect.Boxed(ty, fn_ty: _) => Some(ty),
+            Expect.Anything | Expect.Discard => None,
+        }
+    }
+}
+
+/// How a place an expression names is reached.
+@derive(Copy, Eq)
+pub enum Reach {
+    /// A binding, or a part of one: the body's own to give away.
+    Owned,
+    /// Through a reference or a pointer: what is not copied stays where it is.
+    Borrowed { value: Through },
+    /// A value of an array or a slice, or a part of one: what is not copied stays where it
+    /// is, as the array is given away whole.
+    Indexed,
+    /// A binding the closure being checked captures, or a part of one, which the closure
+    /// does not own, as `why` says.
+    Captured { binding: Id[Binding], value: CaptureWhy },
+}
+
+/// What a value with fields is of, whose fields are set or matched by name.
+@derive(Copy)
+pub enum FieldsOf {
+    Struct { def: Id[Def], args: Id[[Arg]] },
+    Variant { ty: Id[TyKind], variant: usize },
+    /// A tuple, its type.
+    Tuple { ty: Id[TyKind] },
+}
+
+/// A field's name, and where it is written, or what gives it.
+@derive(Copy)
+pub struct FieldName {
+    pub symbol: Id[Str],
+    pub at: Location,
+    /// Whether the name itself is written there, and no expression that gives it.
+    pub is_written: bool,
+}
+
+/// How a place is changed.
+@derive(Copy, Eq)
+pub enum Change {
+    Assign,
+    /// Lent as `&mut`, written or as a method's `self`: a value in no place is lent too.
+    Borrow,
+}
+
+/// A number literal whose value is read at the end of its statement, when its type is known.
+@derive(Copy)
+pub struct Literal {
+    pub expr: Id[Expr],
+    /// The literal's own node, where `expr` is written as `-` before it.
+    pub node: NodeId,
+    pub is_negative: bool,
+}
+
+/// Generic arguments of `def` left to infer where they are written at `node`: each is
+/// stated by the end of the body, or reported.
+@derive(Copy)
+pub struct Inferred { pub def: Id[Def], pub args: Id[[Arg]], pub node: NodeId }
+
+/// What was done with a value whose type, `ty`, had an argument no statement before it states,
+/// taken to be allowed: asked again once the body's types are known.
+@derive(Copy)
+pub struct Asked { pub ty: Id[TyKind], pub at: Location, pub what: Question }
+
+/// What a type is asked where a value of it is used.
+@derive(Copy, Eq)
+pub enum Question {
+    /// Whether it is copied out of the place reached so, which gives nothing away.
+    Copied { value: Reach },
+    /// Whether the place this expression moves is copied: the move is the place then.
+    Moved { value: Id[Expr] },
+    /// Whether it is copied where a pattern binds a part of the place reached so.
+    Bound { value: Reach },
+    /// Whether `.drop()` may end it, which no must-close value is.
+    Dropped,
+    /// Whether it is no value, as a statement's is.
+    Discarded,
+    /// Whether an error `form` drops may be.
+    ErrorDropped { value: FallibleForm },
+    /// Whether a closure may hold it.
+    Captured,
+}
+
+/// The generic arguments an expression states of what it names.
+@derive(Copy)
+pub enum StatedArgs {
+    Unstated,
+    /// Those in `[]` after it: the first ones.
+    First { value: NodeList },
+    /// Those of `Self`, which is a type with every argument.
+    Own { value: Id[[Arg]] },
+}
+
+impl StatedArgs {
+    /// Those in `[]`, where any are.
+    pub fn first(self: Self) -> Option[NodeList] {
+        match self {
+            StatedArgs.First(value: args) => Some(args),
+            StatedArgs.Unstated | StatedArgs.Own(value: _) => None,
+        }
+    }
+}
+
+/// Whether generic arguments of something named are left to infer.
+@derive(Copy, Eq)
+pub enum Inference { NothingLeft, SomeLeft }
+
+impl Inference {
+    /// Whether any of two runs of arguments is left to infer.
+    pub fn or(self: Self, other: Self) -> Self {
+        match (left: self, other: other) {
+            (left: Inference.NothingLeft, other: Inference.NothingLeft) => Inference.NothingLeft,
+            _ => Inference.SomeLeft,
+        }
+    }
+}
+
+/// A bound of a function called, the `bound` of the program's `predicates`, which its
+/// arguments `args` at `node` are held to once the body's types are known.
+@derive(Copy)
+pub struct Obligation {
+    pub bound: usize,
+    pub callee: Id[Def],
+    pub args: Id[[Arg]],
+    pub node: NodeId,
+}
+
+/// A value of the type `ty` taken at `node` as one of a `fn` or a `dyn` that says `threads`,
+/// which it is held to once the body's types are known.
+@derive(Copy)
+pub struct Crossing { pub ty: Id[TyKind], pub threads: ThreadMarks, pub node: NodeId }
+
+/// What stands before the dot of a call, where a type or a trait does.
+@derive(Copy)
+pub enum BeforeDot {
+    Ty { owner: Owner },
+    /// A type parameter, or a trait's `Self`, which takes its functions from its bounds.
+    Param { ty: Id[TyKind] },
+    Trait { def: Id[Def] },
+    /// An effect, whose operations are called on what is in force for it.
+    Effect { def: Id[Def] },
+}
+
+/// How long the lists of a statement were when it began.
+@derive(Copy, Show)
+pub struct Marks { pub literals: usize, pub negations: usize }
+
+impl Checker {
+    pub fn new(program: &mut Program, module: Id[Module]) -> Self {
+        let heap = program.heap
+        mut names = Resolver.new(program, module)
+        let unit = names.intern(TyKind.Unit)
+        let bool_ty = names.intern(TyKind.Bool)
+        let never = names.intern(TyKind.NeverTy)
+        let text = names.intern(TyKind.StrTy)
+        let text_ref = reference(&mut names, Mutability.Shared, text)
+        let error = names.intern(TyKind.Error)
+        Checker(
+            heap: heap,
+            names: names.move(),
+            exprs: Table.new(heap),
+            tys: SideTable.new(heap),
+            nodes: SideTable.new(heap),
+            lists: ListPool.new(heap),
+            bindings: Table.new(heap),
+            binding_tokens: Vec.new(heap),
+            pats: Table.new(heap),
+            pat_tys: SideTable.new(heap),
+            pat_nodes: SideTable.new(heap),
+            pat_lists: ListPool.new(heap),
+            pat_stack: Vec.new(heap),
+            pat_slots: Vec.new(heap),
+            pat_names: Vec.new(heap),
+            pat_bound: Vec.new(heap),
+            loop_variants: 0,
+            or_frames: Vec.new(heap),
+            or_names: Vec.new(heap),
+            side_nodes: Vec.new(heap),
+            matched: Vec.new(heap),
+            tuple_fields: Vec.new(heap),
+            defer_loops: None,
+            infer: InferTable.new(heap),
+            literals: Vec.new(heap),
+            inferred: Vec.new(heap),
+            held: Vec.new(heap),
+            asked: Vec.new(heap),
+            obligations: Vec.new(heap),
+            crossings: Vec.new(heap),
+            arg_stack: Vec.new(heap),
+            negations: Vec.new(heap),
+            loops: Vec.new(heap),
+            turn_count: 0,
+            unsafe_depth: 0,
+            in_force: Vec.new(heap),
+            function: None,
+            scope: Vec.new(heap),
+            ret: unit,
+            stack: Vec.new(heap),
+            set_fields: Vec.new(heap),
+            text: String.new(heap),
+            moved_uses: Vec.new(heap),
+            destroyed_moves: Vec.new(heap),
+            unclosed: Vec.new(heap),
+            borrow_errors: Vec.new(heap),
+            closure_frames: Vec.new(heap),
+            closures: Vec.new(heap),
+            captures: Vec.new(heap),
+            closure_defs: Vec.new(heap),
+            unit: unit,
+            bool_ty: bool_ty,
+            never: never,
+            text_ref: text_ref,
+            error: error,
+        )
+    }
+
+    /// Checks every function of the program that is not checked yet, and computes every
+    /// `comptime` binding of a module, named or not.
+    pub fn run(mut self: Self) {
+        for def in self.names.program.defs.ids() {
+            match self.names.program.defs[def].kind {
+                DefKind.Fn | DefKind.ExternFn => self.function(def),
+                DefKind.Comptime => {
+                    let at = self.names.program.def_location(def)
+                    // What is wrong with it is reported.
+                    let _value = self.names.program.comptime_value(def, at, &[])
+                },
+                DefKind.Struct |
+                DefKind.Enum |
+                DefKind.Trait |
+                DefKind.Effect |
+                DefKind.AssocType |
+                DefKind.Closure => { },
+            }
+        }
+        markers(&mut self)
+    }
+
+    /// Checks the body of the function `def` with a checker of its own, where a comptime
+    /// value that runs it asks for it before the check of every body reaches it.
+    pub fn check_body(program: &mut Program, def: Id[Def]) {
+        let module = program.defs[def].module
+        mut checker = Checker.new(program, module)
+        checker.function(def)
+    }
+
+    /// Checks the function `def`, where it is not checked yet: its signature, and its body,
+    /// which becomes its `Mir` where nothing is wrong with it.
+    pub fn function(self: &mut Self, def: Id[Def]) {
+        if self.names.program.bodies[def] != Lazy.Pending {
+            return
+        }
+        self.names.program.bodies[def] = Lazy.Running
+        self.function = Some(def)
+        let Def(kind, node, name: _, module: _, visibility: _, parent: _) = self.names.program.defs[
+            def,
+        ]
+        self.names.enter_function(def)
+        // What is reported from here on is wrong with this function: a comptime value it
+        // names, which fails, fails it too.
+        let error_count = self.names.program.errors.len()
+        self.body(def, kind, node, error_count)
+        self.end_body()
+        let body = if self.names.program.errors.len() == error_count {
+            Ok(())
+        } else {
+            Err(Reported())
+        }
+        self.names.program.bodies[def] = Lazy.Done(value: body)
+        for closure in replace(&mut self.closure_defs, Vec.new(self.heap)) {
+            self.names.program.bodies[closure] = Lazy.Done(value: body)
+        }
+    }
+
+    fn body(self: &mut Self, def: Id[Def], kind: DefKind, node: NodeId, error_count: usize) {
+        let (safety, name, params, variadic, ret, body) = match self.names.node(node) {
+            Node.Fn(
+                safety,
+                name,
+                params,
+                variadic,
+                ret,
+                body,
+                docs: _,
+                attributes: _,
+                visibility: _,
+                asyncness: _,
+                linkage: _,
+                generics: _,
+                used_effects: _,
+            ) => (
+                safety: safety,
+                name: name,
+                params: params,
+                variadic: variadic,
+                ret: ret,
+                body: body,
+            ),
+            _ => { panic("a function's node is its declaration") },
+        }
+        if kind == DefKind.ExternFn && safety == Safety.Safe {
+            let word = self.names.token_of(node, TokenKind.KwExtern)
+            let at = self.names.at_token(word)
+            self.names.error(SemaError.SafeExtern(at: at)).drop()
+        }
+        match (kind: kind, variadic: variadic) {
+            (kind: DefKind.Fn, variadic: Some(variadic)) => {
+                let at = self.names.at_token(variadic)
+                self.names.error(SemaError.VariadicOwn(at: at)).drop()
+            },
+            _ => { },
+        }
+        let is_required = match self.names.program.defs[def].parent {
+            Parent.Trait(def: _) => true,
+            _ => false,
+        }
+        // Read first: it finds whether the compiler supplies the function.
+        let signature = signature(&mut self.names, def)
+        let is_intrinsic = self.names.program.intrinsics.contains(&def)
+        match (kind: kind, body: body) {
+            // A trait's function with no body is one each impl writes, and the compiler
+            // supplies an intrinsic's.
+            (kind: DefKind.Fn, body: None) => if is_required || is_intrinsic { } else {
+                let at = self.names.at_token(name)
+                self.names.error(SemaError.MissingBody(at: at)).drop()
+            },
+            (kind: DefKind.Fn, body: Some(body)) => if is_intrinsic {
+                let at = self.names.at(body)
+                self.names.error(SemaError.IntrinsicBody(at: at)).drop()
+            } else { },
+            (kind: DefKind.ExternFn, body: Some(body)) => {
+                let at = self.names.at(body)
+                self.names.error(SemaError.ExternBody(at: at)).drop()
+            },
+            _ => { },
+        }
+        if ((kind == DefKind.ExternFn || safety == Safety.Unsafe)) &&
+                self.names.program.is_unsafe_refused(self.names.module()) {
+            let at = self.names.at_token(name)
+            self.names.error(SemaError.UnsafeRefused(at: at)).drop()
+        }
+        let signature = signature else {
+            self.names.program.assert_reported()
+            return
+        }
+        self.ret = signature.ret
+        for nth in 0..params.len() {
+            let (mutability, name, written) = match self.names.node(self.names.nth(params, nth)) {
+                Node.Param(mutability, name, ty: written) => (
+                    mutability: mutability,
+                    name: name,
+                    written: written,
+                ),
+                _ => { panic("a tree with no error holds whole parameters") },
+            }
+            let ty = self.names.program.ty_lists.get(signature.params)[nth]
+            // Parameters are declared together, so none hides another: only they are
+            // visible here.
+            let symbol = self.names.symbol(name)
+            if let first = self.binding_named(symbol) {
+                let first = self.binding_tokens[first.index()]
+                let at = self.names.at_token(name)
+                let first = self.names.at_token(first)
+                self.names.error(SemaError.Redeclared(at: at, first: first)).drop()
+            }
+            self.declare(name, ty, mutability).drop()
+            if kind == DefKind.ExternFn && !is_passed_in_a_register(self, ty) {
+                let at = self.names.at(written)
+                self.names.error(SemaError.ExternType(at: at)).drop()
+            }
+        }
+        // A result may also be none at all.
+        match (kind: kind, ret: ret) {
+            (kind: DefKind.ExternFn, ret: Some(written)) => {
+                if !is_passed_in_a_register(self, signature.ret) &&
+                        !(match self.kind(signature.ret) {
+                            TyKind.Unit | TyKind.NeverTy => true,
+                            _ => false,
+                        }) {
+                    let at = self.names.at(written)
+                    self.names.error(SemaError.ExternType(at: at)).drop()
+                }
+            },
+            _ => { },
+        }
+        // The body of one that asks what its parameters are is each instance's own.
+        if reflects(self.names.program, def) {
+            return
+        }
+        match (kind: kind, body: body) {
+            (kind: DefKind.Fn, body: Some(body)) => {
+                let expect = if signature.ret == self.unit {
+                    Expect.Discard
+                } else {
+                    Expect.Returned(ty: signature.ret)
+                }
+                let token = self.names.first_token(node)
+                let first = written_count(self.names.program, signature)
+                let passed = Vec.from_slice(
+                    self.heap,
+                    self.names.program.effects.get(signature.effects),
+                )
+                mut nth_next = first
+                for used in &passed {
+                    if used.passing == Passing.Bare {
+                        continue
+                    }
+                    let nth = nth_next
+                    nth_next += 1
+                    let ty = self.names.program.ty_lists.get(signature.params)[nth]
+                    enter_effect(self, used.def, ty, token).drop()
+                }
+                let root = self.expr(body, expect)
+                self.in_force.clear()
+                self.settle_body()
+                let param_count = self.names.program.ty_lists.get(signature.params).len()
+                if let mir = self.lower_body(def, root, signature, param_count, error_count) {
+                    self.keep_mir(def, mir.move())
+                }
+            },
+            _ => { },
+        }
+    }
+
+    /// Keeps the `Mir` of `def`, a function or a closure of one: of its one instance where
+    /// it has no generic parameters, or of the instance whose body it is.
+    fn keep_mir(self: &mut Self, def: Id[Def], mir: Mir) {
+        let program = &mut *self.names.program
+        if program.generics[def].is_empty() {
+            let instance = match program.specialized.get(&def) {
+                Some(found) => Some(*found),
+                None => None,
+            }
+            let instance = instance else {
+                program.instances.intern(Instance(def: def, args: NO_ARGS))
+            }
+            program.keep_mir(instance, mir.move())
+        } else {
+            program.generic_mirs.insert(def, mir.move()).drop()
+        }
+    }
+
+    /// Every type the body inferred, settled: its last statement's, then each expression's,
+    /// binding's and pattern's, and what is read of each type found.
+    pub fn settle_body(self: &mut Self) {
+        // What the body's value holds is the last statement there is.
+        settle(self, Marks(literals: 0, negations: 0))
+        settle_inferred(self)
+        settle_asked(self)
+        // Every literal and every argument has its type by now, so no type is a variable
+        // past this.
+        for expr in self.exprs.ids() {
+            let ty = self.resolved(self.tys[expr])
+            self.tys[expr] = ty
+            assert(
+                !(match self.kind(self.tys[expr]) {
+                    TyKind.Infer(var: _) => true,
+                    _ => false,
+                }),
+            )
+            match self.exprs[expr] {
+                Expr.Call(generics, callee: _, args: _) => {
+                    match self.resolved_args(generics) {
+                        Ok(resolved) => {
+                            let generics = match &mut self.exprs[expr] {
+                                Expr.Call(generics, callee: _, args: _) => generics,
+                                _ => { panic("matched above") },
+                            }
+                            *generics = resolved
+                        },
+                        Err(_) => self.tys[expr] = self.error,
+                    }
+                },
+                _ => { },
+            }
+        }
+        check_variadic(self)
+        for binding in self.bindings.ids() {
+            let ty = self.resolved(self.bindings[binding].ty)
+            self.bindings[binding].ty = ty
+        }
+        for pat in self.pats.ids() {
+            let ty = self.resolved(self.pat_tys[pat])
+            self.pat_tys[pat] = ty
+        }
+        settle_closures(self)
+        // What is read of the fields of a type with arguments, from here on, is found once.
+        let program = &mut *self.names.program
+        for ty in &self.tys {
+            fill(program, *ty)
+        }
+        for ty in &self.pat_tys {
+            fill(program, *ty)
+        }
+        self.check_matched()
+        settle_obligations(self)
+        settle_crossings(self)
+    }
+
+    /// The body checked, as its `Mir`, where nothing is wrong with it, nor with its moves and
+    /// its borrows: `root` is its value, of the type `signature` returns. The `Mir` of each
+    /// closure in it is kept likewise.
+    pub fn lower_body(
+        self: &mut Self,
+        def: Id[Def],
+        root: Id[Expr],
+        signature: Signature,
+        param_count: usize,
+        error_count: usize,
+    ) -> Option[Mir] {
+        let hir = Hir(
+            exprs: replace(&mut self.exprs, Table.new(self.heap)),
+            tys: replace(&mut self.tys, SideTable.new(self.heap)),
+            nodes: replace(&mut self.nodes, SideTable.new(self.heap)),
+            lists: replace(&mut self.lists, ListPool.new(self.heap)),
+            bindings: replace(&mut self.bindings, Table.new(self.heap)),
+            pats: replace(&mut self.pats, Table.new(self.heap)),
+            pat_tys: replace(&mut self.pat_tys, SideTable.new(self.heap)),
+            pat_nodes: replace(&mut self.pat_nodes, SideTable.new(self.heap)),
+            pat_lists: replace(&mut self.pat_lists, ListPool.new(self.heap)),
+            param_count: param_count,
+            root: root,
+            closures: replace(&mut self.closures, Vec.new(self.heap)),
+            captures: replace(&mut self.captures, Vec.new(self.heap)),
+        )
+        // Only a body with nothing wrong goes on: one with an error says less than was
+        // written.
+        let program = &mut *self.names.program
+        fill(program, signature.ret)
+        for binding in &hir.bindings {
+            fill(program, binding.ty)
+        }
+        let program = &*self.names.program
+        if (program.errors.len() != error_count || !hir.is_whole(program, signature.ret)) {
+            program.assert_reported()
+            return None
+        }
+        let program = &mut *self.names.program
+        if program.hir_dump.is_some() {
+            mut text = replace(&mut program.hir_dump, None) else { panic("asked above") }
+            hir.dump(program, def, signature.ret, &mut text)
+            program.hir_dump = Some(text.move())
+        }
+        let root = Root.Function(ret: signature.ret)
+        let mir = self.lower_checked(def, &hir, root, signature)
+        for nth in 0..hir.closures.len() {
+            let closure = &hir.closures[nth]
+            let signature = self.names.program.signature(closure.def)
+            if let mir = self.lower_checked(def, &hir, Root.Closure(value: nth), signature) {
+                self.keep_mir(closure.def, mir.move())
+            }
+        }
+        mir
+    }
+
+    /// A body of `hir`, of the function `def`, as its `Mir`, where nothing is wrong with its
+    /// moves and its borrows: `root` says which, of `signature`.
+    fn lower_checked(
+        self: &mut Self,
+        def: Id[Def],
+        hir: &Hir,
+        root: Root,
+        signature: Signature,
+    ) -> Option[Mir] {
+        mut lowered_mir = None
+        let env = self.names.env()
+        let program = &mut *self.names.program
+        let file = program.def_file(def)
+        let lowered = Lowerer.run(program, file, hir, root, env)
+        prepare(program, &lowered.mir, def)
+        // A body that neither moves nor ends a value has nothing to hold it to.
+        let flow = MovePaths.has_ends(&lowered.mir).then(|| Dataflow.run(program, &lowered.mir))
+        // A body with no end has no drop.
+        mut destroying = BitSet.new(self.heap, lowered.mir.blocks.len())
+        if let flow = &flow {
+            flow.uses_after_moves(self.heap, &lowered, &mut self.moved_uses)
+            flow.unclosed(program, &lowered.mir, &mut self.unclosed)
+            flow.destroying_drops(program, &lowered.mir, &mut destroying)
+            lowered.moves_out_of_destroyed(program, &mut self.destroyed_moves)
+        }
+        // Borrows are checked on the body as lowered, as rustc checks them before it
+        // elaborates drops: a drop that may run a destructor reads what it ends, which
+        // elaboration leaves as it is.
+        let errors = &mut self.borrow_errors
+        Borrowck.run(program, def, &lowered, &destroying, signature, file, errors)
+        // A body with something wrong is not run.
+        if self.moved_uses.is_empty() &&
+                self.unclosed.is_empty() &&
+                self.destroyed_moves.is_empty() &&
+                self.borrow_errors.is_empty() {
+            lowered_mir = Some(match &flow {
+                Some(flow) => Elaborator.run(program, lowered.mir.move(), flow),
+                None => lowered.mir.move(),
+            })
+        }
+        for (node, ty) in replace(&mut self.destroyed_moves, Vec.new(self.heap)) {
+            let at = self.names.at(node)
+            self.names.error(SemaError.MoveOutOfDestroyed(ty: ty, at: at)).drop()
+        }
+        for MovedUse(used, moved) in replace(&mut self.moved_uses, Vec.new(self.heap)) {
+            let at = self.names.at(used)
+            let moved = self.names.at(moved)
+            self.names.error(SemaError.UseAfterMove(at: at, moved: moved)).drop()
+        }
+        for nth in 0..self.unclosed.len() {
+            let Unclosed(name, ended) = self.unclosed[nth]
+            // A scope ends at its last token, `}`.
+            let at = match self.names.node(ended) {
+                Node.Block(statements: _) => {
+                    let file = self.names.program.def_file(def)
+                    self.names.at_token(self.names.program.asts[file].last_token(ended))
+                },
+                _ => self.names.at(ended),
+            }
+            self.names.error(SemaError.NotClosed(name: name, at: at)).drop()
+        }
+        self.unclosed.clear()
+        self.names.program.errors.push_all(self.borrow_errors.as_slice())
+        self.borrow_errors.clear()
+        lowered_mir
+    }
+
+    /// Clears what one body's check holds, for the next.
+    pub fn end_body(self: &mut Self) {
+        self.function = None
+        self.names.leave(0)
+        self.bindings = Table.new(self.heap)
+        self.binding_tokens.clear()
+        self.pats = Table.new(self.heap)
+        self.pat_tys = SideTable.new(self.heap)
+        self.pat_nodes = SideTable.new(self.heap)
+        self.pat_lists = ListPool.new(self.heap)
+        self.matched.clear()
+        self.obligations.clear()
+        self.crossings.clear()
+        self.infer.clear()
+        assert(self.literals.is_empty())
+        assert(self.inferred.is_empty())
+        assert(self.held.is_empty())
+        assert(self.asked.is_empty())
+        assert(self.arg_stack.is_empty())
+        assert(self.negations.is_empty())
+        assert(self.loops.is_empty())
+        assert(self.stack.is_empty())
+        assert(self.set_fields.is_empty())
+        assert(self.pat_stack.is_empty())
+        assert(self.pat_slots.is_empty())
+        assert(self.pat_names.is_empty())
+        assert(self.pat_bound.is_empty())
+        assert(self.side_nodes.is_empty())
+        assert(self.tuple_fields.is_empty())
+        assert_eq(self.defer_loops, None)
+        assert_eq(self.unsafe_depth, 0)
+        assert(self.in_force.is_empty())
+        assert(self.closure_frames.is_empty())
+        self.closures.clear()
+        self.captures.clear()
+        self.turn_count = 0
+    }
+
+    /// Holds the patterns of each `let` and `match` of the body to the values they match:
+    /// a `match` covers every value, a `let` matches every one, and no value reaches past
+    /// what matches it.
+    fn check_matched(self: &mut Self) {
+        // What is reported states nothing of what is missing.
+        let is_reported = self.exprs.iter().any(|expr| *expr == Expr.Error) ||
+            self.pat_tys.iter().any(|ty| self.kind(*ty) == TyKind.Error)
+        if is_reported {
+            return
+        }
+        mut findings = Vec.new(self.heap)
+        mut arms = Vec.new(self.heap)
+        for nth in 0..self.matched.len() {
+            arms.clear()
+            let (ty, at, reached) = match self.matched[nth] {
+                Matched.Pat(value: pat) => {
+                    arms.push(pat)
+                    (ty: self.pat_tys[pat], at: self.pat_nodes[pat], reached: None)
+                },
+                Matched.Let(value: expr) => {
+                    let pat = match self.exprs[expr] {
+                        Expr.Let(pat, value: _) => pat,
+                        _ => { panic("pushed as a `let`") },
+                    }
+                    arms.push(pat)
+                    (ty: self.pat_tys[pat], at: self.pat_nodes[pat], reached: None)
+                },
+                Matched.Match(expr, reached) => {
+                    let (scrutinee, list) = match self.exprs[expr] {
+                        Expr.Match(scrutinee, arms: list) => (scrutinee: scrutinee, list: list),
+                        _ => { panic("pushed as a `match`") },
+                    }
+                    for arm in self.lists.get(list) {
+                        let pat = match self.exprs[*arm] {
+                            Expr.Arm(pat, value: _) => pat,
+                            _ => { panic("a match's arms are arms") },
+                        }
+                        arms.push(pat)
+                    }
+                    (ty: self.tys[scrutinee], at: self.node(scrutinee), reached: Some(reached))
+                },
+            }
+            // No value of `Never` is made.
+            if (match self.kind(ty) {
+                TyKind.Error | TyKind.NeverTy => true,
+                _ => false,
+            }) {
+                continue
+            }
+            let usefulness = Usefulness(
+                program: self.names.program,
+                pats: &self.pats,
+                tys: &self.pat_tys,
+                lists: &self.pat_lists,
+                exprs: &self.exprs,
+            )
+            usefulness.check(
+                self.heap,
+                arms.as_slice(),
+                reached.unwrap_or(arms.len()),
+                ty,
+                &mut findings,
+            )
+            for finding in replace(&mut findings, Vec.new(self.heap)) {
+                let error = match finding.move() {
+                    Finding.Missing(value: missing) => {
+                        let missing = self.names.program.symbols.intern(missing.as_str())
+                        let at = self.names.at(at)
+                        if reached.is_some() {
+                            SemaError.NonExhaustive(missing: missing, at: at)
+                        } else {
+                            SemaError.Refutable(missing: missing, at: at)
+                        }
+                    },
+                    Finding.Unreachable(pat, covered) => SemaError.Unreachable(
+                        at: self.names.at(self.pat_nodes[pat]),
+                        covered: self.names.at(self.pat_nodes[covered]),
+                    ),
+                    Finding.TooComplex => SemaError.PatternTooComplex(at: self.names.at(at)),
+                }
+                self.names.error(error).drop()
+            }
+        }
+    }
+
+    pub fn push(self: &mut Self, expr: Expr, ty: Id[TyKind], node: NodeId) -> Id[Expr] {
+        let id = self.exprs.push(expr)
+        let ty_row = self.tys.push(ty)
+        assert_eq(ty_row, id)
+        let node_row = self.nodes.push(node)
+        assert_eq(node_row, id)
+        id
+    }
+
+    /// Where an expression is written.
+    pub fn node(self: &Self, expr: Id[Expr]) -> NodeId {
+        self.nodes[expr]
+    }
+
+    /// An expression that stands where an error is already reported.
+    pub fn error_expr(self: &mut Self, node: NodeId) -> Id[Expr] {
+        self.push(Expr.Error, self.error, node)
+    }
+
+    pub fn unsupported(self: &mut Self, node: NodeId) -> Id[Expr] {
+        self.names.unsupported(node).drop()
+        self.error_expr(node)
+    }
+
+    /// The list of the expressions pushed on the stack since it was `mark` long.
+    pub fn take_list(self: &mut Self, mark: usize) -> IdList[Expr] {
+        let list = self.lists.push(&self.stack.as_slice()[mark..self.stack.len()])
+        self.stack.truncate(mark)
+        list
+    }
+
+    /// The type `ty` stands for now, what it refers to and the fields of a tuple with it.
+    pub fn resolved(self: &mut Self, ty: Id[TyKind]) -> Id[TyKind] {
+        let ty = self.infer.resolve(&self.names.program.types, ty)
+        match self.kind(ty) {
+            TyKind.Ref(mutability, pointee) => {
+                let inner = self.resolved(pointee)
+                if inner == pointee { ty } else { reference(&mut self.names, mutability, inner) }
+            },
+            TyKind.Ptr(mutability, pointee) => {
+                // One to an error is the error, as a reference's is.
+                let inner = self.resolved(pointee)
+                if inner == pointee {
+                    ty
+                } else if inner == self.error {
+                    inner
+                } else {
+                    self.names.intern(TyKind.Ptr(mutability: mutability, pointee: inner))
+                }
+            },
+            TyKind.Tuple(fields) => {
+                let mark = self.tuple_fields.len()
+                mut is_changed = false
+                for nth in 0..self.names.program.tuples.get(fields).len() {
+                    let field = self.names.program.tuples.get(fields)[nth]
+                    let inner = self.resolved(field.ty)
+                    if inner != field.ty {
+                        is_changed = true
+                    }
+                    self.tuple_fields.push(TupleField(name: field.name, ty: inner))
+                }
+                let ty = if is_changed {
+                    let count = self.tuple_fields.len()
+                    let fields = &mut self.tuple_fields.as_mut_slice()[mark..count]
+                    self.names.program.tuple(fields)
+                } else {
+                    ty
+                }
+                self.tuple_fields.truncate(mark)
+                ty
+            },
+            TyKind.Adt(def, args) => match self.resolved_args(args) {
+                Ok(resolved) => if resolved == args {
+                    ty
+                } else {
+                    self.names.intern(TyKind.Adt(def: def, args: resolved))
+                },
+                // A type with an argument that is an error is the error.
+                Err(_) => self.error,
+            },
+            TyKind.Dyn(dyn_ty) => match self.resolved_args(dyn_ty.args) {
+                Ok(resolved) => if resolved == dyn_ty.args {
+                    ty
+                } else {
+                    let dyn_ty = DynTy(args: resolved, def: dyn_ty.def, threads: dyn_ty.threads)
+                    self.names.intern(TyKind.Dyn(dyn_ty: dyn_ty))
+                },
+                Err(_) => self.error,
+            },
+            TyKind.Fn(fn_ty: FnTy(params, ret, given, threads)) => {
+                let count = self.names.program.ty_lists.get(params).len()
+                mut resolved = Vec.new(self.heap)
+                for nth in 0..count {
+                    let param = self.names.program.ty_lists.get(params)[nth]
+                    resolved.push(self.resolved(param))
+                }
+                let given = settled_given(self, ret, given)
+                let ret = self.resolved(ret)
+                if (resolved.contains(&self.error) || ret == self.error) {
+                    return self.error
+                }
+                let params = self.names.program.ty_lists.intern(resolved.as_slice())
+                self.names.intern(
+                    TyKind.Fn(
+                        fn_ty: FnTy(params: params, ret: ret, given: given, threads: threads),
+                    ),
+                )
+            },
+            TyKind.ArrayTy(elem, len) => {
+                let resolved = self.resolved(elem)
+                let values = &self.names.program.values
+                match self.infer.resolve_value(values, len) {
+                    Ok(resolved_len) => if resolved == self.error {
+                        self.error
+                    } else if resolved == elem && resolved_len == len {
+                        ty
+                    } else {
+                        self.names.intern(TyKind.ArrayTy(elem: resolved, len: resolved_len))
+                    },
+                    Err(_) => self.error,
+                }
+            },
+            TyKind.Slice(elem) => match self.resolved(elem) {
+                resolved => if resolved == elem {
+                    ty
+                } else if resolved == self.error {
+                    self.error
+                } else {
+                    self.names.intern(TyKind.Slice(elem: resolved))
+                },
+            },
+            // What its arguments are known as may name the impl that states it.
+            TyKind.Assoc(assoc: AssocTy(item, args)) => match self.resolved_args(args) {
+                Ok(resolved) => if resolved == args {
+                    ty
+                } else {
+                    normalize(self.names.program, AssocTy(item: item, args: resolved))
+                },
+                Err(_) => self.error,
+            },
+            _ => ty,
+        }
+    }
+
+    /// Generic arguments as far as they are known now, each resolved: an error where one is.
+    pub fn resolved_args(self: &mut Self, args: Id[[Arg]]) -> Result[Id[[Arg]], Reported] {
+        let mark = self.arg_stack.len()
+        mut result = Ok(())
+        for nth in 0..self.names.program.args.get(args).len() {
+            let arg = match self.names.program.args.get(args)[nth] {
+                Arg.Ty(ty) => {
+                    let ty = self.resolved(ty)
+                    if ty == self.error {
+                        result = Err(Reported())
+                    }
+                    Arg.Ty(ty: ty)
+                },
+                Arg.Value(value) => {
+                    match self.infer.resolve_value(&self.names.program.values, value) {
+                        Ok(value) => Arg.Value(value: value),
+                        Err(reported) => {
+                            result = Err(reported)
+                            Arg.Value(value: value)
+                        },
+                    }
+                },
+            }
+            self.arg_stack.push(arg)
+        }
+        let resolved = match result {
+            Ok(()) => Ok(
+                self.names.program.args.intern(
+                    &self.arg_stack.as_slice()[mark..self.arg_stack.len()],
+                ),
+            ),
+            Err(reported) => Err(reported),
+        }
+        self.arg_stack.truncate(mark)
+        resolved
+    }
+
+    /// The type of an expression, as far as it is known now.
+    pub fn ty(self: &mut Self, expr: Id[Expr]) -> Id[TyKind] {
+        self.resolved(self.tys[expr])
+    }
+
+    pub fn kind(self: &Self, ty: Id[TyKind]) -> TyKind {
+        self.names.program.types[ty]
+    }
+
+    /// The binding a name stands for, where a binding has it.
+    fn binding_named(self: &Self, name: Id[Str]) -> Option[Id[Binding]] {
+        match self.names.local(name)? {
+            Local.Binding(binding) => Some(binding),
+            Local.Payload(of: _, first: _) |
+            Local.Comptime(def: _) |
+            Local.Outer |
+            Local.Reflected(value: _) => None,
+        }
+    }
+
+    /// Declares a binding at its name. It hides what has the name, a binding or an item,
+    /// until the block it is in ends.
+    pub fn declare(
+        self: &mut Self,
+        token: TokenId,
+        ty: Id[TyKind],
+        mutability: Mutability,
+    ) -> Id[Binding] {
+        let binding = self.push_binding(token, ty, mutability)
+        // The language's name stays the language's.
+        if self.names.declarable(token).is_ok() {
+            let name = self.bindings[binding].name
+            self.names.declare_local(name, Local.Binding(binding: binding))
+        }
+        binding
+    }
+
+    /// A binding written at `token`, under no name yet.
+    pub fn push_binding(
+        self: &mut Self,
+        token: TokenId,
+        ty: Id[TyKind],
+        mutability: Mutability,
+    ) -> Id[Binding] {
+        let name = self.names.symbol(token)
+        self.binding_tokens.push(token)
+        self.bindings.push(Binding(name: name, ty: ty, mutability: mutability, role: Role.Named))
+    }
+
+    /// Checks an expression whose value is given to the place it is written in, against
+    /// what the place takes. What does not fit is reported, and has the error type from then
+    /// on, so the places around it say nothing more.
+    pub fn expr(self: &mut Self, node: NodeId, expect: Expect) -> Id[Expr] {
+        self.lent_as(node, expect, Borrow.Mutable)
+    }
+
+    /// Checks an argument of a call, as [`expr`](Self::expr): a `&mut` it lends on is lent
+    /// in two phases, so the call's other arguments still read what it refers to, as rustc
+    /// lends one ([two-phase borrows](https://rustc-dev-guide.rust-lang.org/borrow-check/two-phase-borrows.html)).
+    pub fn argument(self: &mut Self, node: NodeId, expect: Expect) -> Id[Expr] {
+        self.lent_as(node, expect, Borrow.TwoPhase)
+    }
+
+    /// Checks an expression whose value is given to the place it is written in, a `&mut`
+    /// lent on as `lend`.
+    fn lent_as(self: &mut Self, node: NodeId, expect: Expect, lend: Borrow) -> Id[Expr] {
+        let expr = self.infer_expr(node, expect)
+        let expr = given(self, expr, expect, lend)
+        held_to(self, expr, expect)
+    }
+
+    /// Checks an expression by its own form. `expect` is a hint here: it gives a literal its
+    /// type and is handed to the parts whose value is the expression's.
+    pub fn infer_expr(self: &mut Self, node: NodeId, expect: Expect) -> Id[Expr] {
+        match self.names.node(node) {
+            // What the parentheses stand in decides what is done with what they hold.
+            Node.Paren(inner) => self.infer_expr(inner, expect),
+            Node.Int | Node.Float => literal(self, node, node, false, expect),
+            Node.True => constant(self, Value.Bool(value: true), self.bool_ty, node),
+            Node.False => constant(self, Value.Bool(value: false), self.bool_ty, node),
+            Node.Char => character(self, node),
+            Node.Unit => constant(self, Value.Unit, self.unit, node),
+            Node.StrLiteral(pieces) => string(self, pieces, node, expect),
+            Node.Name => self.name(node, expect),
+            Node.Closure(asyncness, capture, params, body) => closure(
+                self,
+                node,
+                asyncness,
+                capture,
+                params,
+                body,
+                expect,
+            ),
+            Node.Block(statements) => block(self, statements, node, expect),
+            Node.Unsafe(body) => unsafe_block(self, body, node, expect),
+            Node.With(effect_path: effect_def, value, body) => with_(
+                self,
+                effect_def,
+                value,
+                body,
+                node,
+                expect,
+            ),
+            Node.If(condition, then, otherwise) => if_else(
+                self,
+                condition,
+                then,
+                otherwise,
+                node,
+                expect,
+            ),
+            Node.Comptime(inner) => if holds_fields(self, inner) {
+                let at = self.names.at(node)
+                self.names.error(SemaError.ComptimeFields(at: at)).drop()
+                self.error_expr(node)
+            } else {
+                match self.names.node(inner) {
+                    Node.For(pattern, iterable, body) => comptime_for(
+                        self,
+                        pattern,
+                        iterable,
+                        body,
+                        node,
+                    ),
+                    _ => comptime_if(self, inner, node, expect),
+                }
+            },
+            Node.While(condition, body) => {
+                let cond = self.expr(condition, Expect.Ty(ty: self.bool_ty))
+                let (expr: body, is_left: _) = loop_body(self, body)
+                self.push(Expr.While(cond: cond, body: body), self.unit, node)
+            },
+            Node.For(pattern, iterable, body) => for_(self, pattern, iterable, body, node),
+            Node.Loop(body) => {
+                let (expr: body, is_left: has_break) = loop_body(self, body)
+                let ty = if has_break { self.unit } else { self.never }
+                self.push(Expr.Loop(body: body), ty, node)
+            },
+            Node.Break => jump(self, Expr.Break, node),
+            Node.Continue => jump(self, Expr.Continue, node),
+            Node.Return(value) => return_(self, value, node),
+            Node.Unary(op, operand) => unary(self, op, operand, node, expect),
+            Node.Binary(op, lhs, rhs) => binary(self, op, lhs, rhs, node, expect),
+            Node.Call(callee, args) => call(self, callee, args, node, expect),
+            Node.Field(base, name) => field(self, base, name, node, expect),
+            Node.Tuple(fields) => tuple_value(self, fields, node, expect),
+            Node.ArrayLiteral(items) => array_value(self, items, node, expect),
+            Node.Bracket(base, args) => index(self, base, args, node),
+            Node.Match(scrutinee, arms) => match_(self, scrutinee, arms, node, expect),
+            Node.Fail(value) => fail_(self, value, node),
+            Node.Try(value) => try_(self, value, node),
+            Node.Else(value, otherwise) => else_(self, value, otherwise, node),
+            Node.Catch(value, name, handler) => catch_(self, value, name, handler, node),
+            _ => self.unsupported(node),
+        }
+    }
+
+    fn name(self: &mut Self, node: NodeId, expect: Expect) -> Id[Expr] {
+        let token = self.names.first_token(node)
+        let name = self.names.symbol(token)
+        match self.names.local(name) {
+            Some(Local.Binding(binding)) => {
+                capture(self, binding, node)
+                return self.push(Expr.Binding(binding: binding), self.bindings[binding].ty, node)
+            },
+            Some(Local.Payload(of: _, first: _)) => {
+                let at = self.names.at(node)
+                self.names.error(SemaError.PayloadAlone(at: at)).drop()
+                return self.error_expr(node)
+            },
+            Some(Local.Comptime(def)) => return comptime_value(self, def, node),
+            Some(Local.Outer) => {
+                let at = self.names.at(node)
+                self.names.error(SemaError.NotComptime(at: at)).drop()
+                return self.error_expr(node)
+            },
+            Some(Local.Reflected(value: reflected)) => return reflected_value(
+                self,
+                reflected,
+                node,
+            ),
+            None => { },
+        }
+        if let (nth, param) = self.names.generic_named(name) {
+            return match param.kind {
+                GenericKind.Value(value: Ok(ty)) => {
+                    let value = self.names.param_value(nth)
+                    let ty = self.names.intern(TyKind.Int(ty: ty))
+                    self.push(Expr.Literal(value: value), ty, node)
+                },
+                GenericKind.Value(value: Err(_)) => self.error_expr(node),
+                GenericKind.Ty(default: _, marks: _) => {
+                    self.expected(Expected.Value, node)
+                    self.error_expr(node)
+                },
+            }
+        }
+        match self.names.name(token) {
+            Ok(named) => self.named_value(named, node, expect),
+            Err(_) => self.error_expr(node),
+        }
+    }
+
+    /// A name that is no binding, written at `node` where a value is, which `expect` takes.
+    pub fn named_value(self: &mut Self, named: Named, node: NodeId, expect: Expect) -> Id[Expr] {
+        match named {
+            Named.Def(def) => match self.names.program.defs[def].kind {
+                DefKind.Fn | DefKind.ExternFn => return function_value(self, def, node, expect),
+                DefKind.Struct | DefKind.Enum | DefKind.Trait | DefKind.Effect => { },
+                DefKind.Comptime => return comptime_value(self, def, node),
+                DefKind.AssocType => panic("an associated type is named after its type"),
+                DefKind.Closure => panic("a closure has no name a program writes"),
+            },
+            Named.Variant(def, variant) => {
+                return unit_variant(self, def, StatedArgs.Unstated, variant, node)
+            },
+            Named.Builtin(value: Builtin.Unchecked) => return self.unsupported(node),
+            Named.Module(module: _) | Named.Builtin(value: _) => { },
+        }
+        self.expected(Expected.Value, node)
+        self.error_expr(node)
+    }
+
+    pub fn expected(self: &mut Self, what: Expected, node: NodeId) {
+        let at = self.names.at(node)
+        self.names.error(SemaError.Expected(what: what, at: at)).drop()
+    }
+
+    /// The field's name written at `token`.
+    pub fn field_name(self: &mut Self, token: TokenId) -> FieldName {
+        FieldName(
+            symbol: self.names.symbol(token),
+            at: self.names.at_token(token),
+            is_written: true,
+        )
+    }
+
+    /// The module a name before a dot stands for, where no binding has the name.
+    pub fn module_before_dot(self: &mut Self, base: NodeId) -> Option[Id[Module]] {
+        match self.names.node(base) {
+            Node.Name => { },
+            _ => { return None },
+        }
+        let name = self.names.symbol(self.names.first_token(base))
+        if self.names.local(name).is_some() {
+            return None
+        }
+        imported_module(&self.names, name)
+    }
+
+    /// What a name before a dot or a callee stands for, where no value is: an item that is
+    /// no binding, by its name or as a member of a module, with the generic arguments
+    /// written after it. `None` where it is something else.
+    pub fn named_before_dot(
+        self: &mut Self,
+        node: NodeId,
+    ) -> Option[(named: Result[Named, Reported], stated: StatedArgs)] {
+        match self.names.node(node) {
+            Node.Name => {
+                let token = self.names.first_token(node)
+                let name = self.names.symbol(token)
+                // `None` is a value, and `Some` a variant called.
+                if (self.names.local(name).is_some() || is_lang_variant(&self.names, token)) {
+                    return None
+                }
+                let named = self.names.name(token)
+                (!self.is_comptime(named)).then(|| (named: named, stated: self.args_of_self(token)))
+            },
+            Node.Field(base, name) => {
+                let module = self.module_before_dot(base)?
+                let named = match self.names.member(module, name) {
+                    Ok(each) => Ok(Named.Def(def: each)),
+                    Err(reported) => Err(reported),
+                }
+                (!self.is_comptime(named)).then(|| (named: named, stated: StatedArgs.Unstated))
+            },
+            Node.Bracket(base, args) => {
+                let (named, stated: written) = self.named_before_dot(base)?
+                let named = match written {
+                    StatedArgs.Unstated => named,
+                    StatedArgs.First(value: _) => Err(self.names.unsupported(base)),
+                    StatedArgs.Own(value: _) => {
+                        let at = self.names.at(node)
+                        Err(self.names.error(SemaError.NotGeneric(at: at)))
+                    },
+                }
+                Some((named: named, stated: StatedArgs.First(value: args)))
+            },
+            _ => None,
+        }
+    }
+
+    /// The arguments that the name `token` states by itself, as `Self` does.
+    pub fn args_of_self(self: &mut Self, token: TokenId) -> StatedArgs {
+        match self.names.args_of_self(token) {
+            Some(each) => StatedArgs.Own(value: each),
+            None => StatedArgs.Unstated,
+        }
+    }
+
+    /// Whether a name stands for a `comptime` binding, which is a value.
+    fn is_comptime(self: &Self, named: Result[Named, Reported]) -> bool {
+        match named {
+            Ok(Named.Def(def)) => self.names.program.defs[def].kind == DefKind.Comptime,
+            _ => false,
+        }
+    }
+}

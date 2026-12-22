@@ -1,0 +1,368 @@
+//! `"${x}: ${y:.2}"`: a literal with substitutions, a `Fmt` of its texts and its values.
+
+use check.{Checker, Expect}
+use check.fit.{held_to, known}
+use check.literal.{constant, marks, settle}
+use check.overload.borrowed
+use collections.id.Id
+use collections.variant_index.VariantIndex
+use hir.Expr
+use program.NO_ARGS
+use program.error.{FormatPart, LangUse, SemaError}
+use program.lang.{LangItem, PieceKind}
+use program.reported.Reported
+use program.ty.{DynTy, NO_THREADS, TyKind}
+use resolve.lang.lang_def
+use resolve.types.reference
+use std.cmp.Eq
+use std.iter.Iterator
+use std.marker.Copy
+use std.mem.replace
+use std.panic.{assert, panic}
+use std.string.String
+use syntax.node.{Mutability, Node, NodeId, NodeList}
+use syntax.number_type.{FloatType, IntType, NumberType, Signedness}
+use syntax.token.TokenId
+use value.Value
+use value.conversion.{Conversion, ConvertTy}
+
+/// How a substitution's value is written: `5`, `.2`, `x`, or a width before one of the two.
+@derive(Copy, Eq)
+struct Format {
+    /// The fewest characters it takes.
+    width: Option[u16],
+    /// The digits after a float's point.
+    precision: Option[u16],
+    /// An integer in base 16.
+    is_hex: bool,
+}
+
+impl Format {
+    /// Reads what stands after the `:`, or `None` where it is no format.
+    fn read(text: &Str) -> Option[Self] {
+        mut rest = text
+        mut width: Option[u16] = None
+        if digit_count(rest) > 0 {
+            width = Some(count_of(rest)?)
+            rest = &rest[digit_count(rest)..rest.len()]
+        }
+        mut precision: Option[u16] = None
+        if let digits = rest.strip_prefix('.') {
+            precision = Some(count_of(digits)?)
+            rest = &digits[digit_count(digits)..digits.len()]
+        }
+        let is_hex = rest == "x"
+        ((is_hex || rest.is_empty()) && !text.is_empty()).then(
+            || Format(width: width, precision: precision, is_hex: is_hex),
+        )
+    }
+}
+
+/// Whether the place an expression is written in states a `Fmt`.
+pub fn is_fmt_expected(checker: &mut Checker, expect: Expect) -> bool {
+    let ty = expect.ty() else { return false }
+    let ty = checker.resolved(ty)
+    let fmt = checker.names.program.lang.get(LangItem.FmtTy)
+    match checker.kind(ty) {
+        TyKind.Adt(def, args: _) => Some(def) == fmt,
+        _ => false,
+    }
+}
+
+/// A literal as a `Fmt`: `pieces` are its texts and its substitutions, whose values are
+/// evaluated where it is written and borrowed by it.
+pub fn fmt(checker: &mut Checker, pieces: NodeList, node: NodeId) -> Id[Expr] {
+    let at = checker.names.at(node)
+    let fmt = lang_def(&mut checker.names, LangItem.FmtTy, LangUse.Literal, at) else {
+        return checker.error_expr(node)
+    }
+    let mark = checker.stack.len()
+    mut text = String.new(checker.heap)
+    mut is_whole = true
+    for nth in 0..pieces.len() {
+        let piece = checker.names.nth(pieces, nth)
+        let (value, spec) = match checker.names.node(piece) {
+            Node.Subst(value, spec) => (value: value, spec: spec),
+            _ => {
+                let token = checker.names.first_token(piece)
+                checker.names.push_text(token, &mut text)
+                continue
+            },
+        }
+        text_piece(checker, &mut text, node)
+        match substitution(checker, value, spec) {
+            Ok(piece) => checker.stack.push(piece),
+            Err(_) => is_whole = false,
+        }
+    }
+    text_piece(checker, &mut text, node)
+    if !is_whole {
+        checker.stack.truncate(mark)
+        return checker.error_expr(node)
+    }
+    let len = Value.Int(ty: IntType.Usize, bits: u64.from(checker.stack.len() - mark))
+    let items = checker.take_list(mark)
+    let len = checker.names.program.values.intern(len)
+    let elem = lang_ty(checker, LangItem.Piece)
+    let ty = checker.names.intern(TyKind.ArrayTy(elem: elem, len: len))
+    let array = checker.push(Expr.ArrayOf(items: items), ty, node)
+    let array = borrowed(checker, array)
+    let ty = checker.names.intern(TyKind.Slice(elem: elem))
+    let ty = reference(&mut checker.names, Mutability.Shared, ty)
+    let value = checker.push(Expr.Unsize(value: array), ty, node)
+    let init = checker.push(Expr.Init(field: 0, value: value), ty, node)
+    checker.stack.push(init)
+    let inits = checker.take_list(mark)
+    let ty = checker.names.intern(TyKind.Adt(def: fmt, args: NO_ARGS))
+    checker.push(Expr.Struct(inits: inits), ty, node)
+}
+
+/// Puts the piece of `text`, which is taken, on the stack, where it holds anything.
+fn text_piece(checker: &mut Checker, text: &mut String, node: NodeId) {
+    if text.is_empty() {
+        return
+    }
+    let value = checker.names.program.symbols.intern(text.as_str())
+    text.clear()
+    let value = constant(checker, Value.Text(value: value), checker.text_ref, node)
+    let width = format_count(checker, 0, node)
+    let piece = piece(checker, PieceKind.Text, &[value, width], node)
+    checker.stack.push(piece)
+}
+
+/// The piece of `${value}` or `${value:spec}`: one of the language's types is copied into
+/// it, and a value of any other is lent to it by its `Show`.
+fn substitution(
+    checker: &mut Checker,
+    node: NodeId,
+    spec: Option[TokenId],
+) -> Result[Id[Expr], Reported] {
+    let marks = marks(checker)
+    let value = checker.infer_expr(node, Expect.Anything)
+    settle(checker, marks)
+    let ty = known(checker, checker.tys[value], node)
+    if ty == checker.error {
+        fail Reported()
+    }
+    let format = match spec {
+        Some(token) => {
+            let text = checker.names.token_text(token)
+            let text = text.strip_prefix(':') else { panic("a format starts with one") }
+            let format = Format.read(text) else {
+                let at = checker.names.at_token(token)
+                fail checker.names.error(SemaError.FormatForm(at: at))
+            }
+            format
+        },
+        None => Format(width: None, precision: None, is_hex: false),
+    }
+
+    // What references lead to is shown as it is itself.
+    mut shown = ty
+    loop {
+        match checker.kind(shown) {
+            TyKind.Ref(pointee, mutability: _) => { shown = pointee },
+            _ => break,
+        }
+    }
+    let kind = match checker.kind(shown) {
+        TyKind.StrTy => PieceKind.Text,
+        kind => PieceKind.of(kind).unwrap_or(PieceKind.Value),
+    }
+    let unfit = if format.width.is_some() && kind == PieceKind.Value {
+        Some(FormatPart.Width)
+    } else if format.precision.is_some() &&
+            !(match kind {
+                PieceKind.F32 | PieceKind.F64 => true,
+                _ => false,
+            }) {
+        Some(FormatPart.Precision)
+    } else if format.is_hex &&
+            !(match kind {
+                PieceKind.Signed | PieceKind.Unsigned => true,
+                _ => false,
+            }) {
+        Some(FormatPart.Hex)
+    } else {
+        None
+    }
+    match (unfit: unfit, spec: spec) {
+        (unfit: Some(part), spec: Some(token)) => {
+            let at = checker.names.at_token(token)
+            let error = SemaError.FormatOf(part: part, ty: ty, at: at)
+            fail checker.names.error(error)
+        },
+        _ => { },
+    }
+
+    if kind == PieceKind.Value {
+        let lent = borrowed(checker, value)
+        let def = checker.names.program.lang.get(LangItem.Show)
+        let shown = checker.names.intern(
+            TyKind.Dyn(
+                dyn_ty: DynTy(
+                    def: def else { panic("a `Piece` holds a `&dyn Show`") },
+                    args: NO_ARGS,
+                    threads: NO_THREADS,
+                ),
+            ),
+        )
+        let shown = reference(&mut checker.names, Mutability.Shared, shown)
+        let lent = held_to(checker, lent, Expect.Ty(ty: shown))
+        return piece(checker, kind, &[lent], node)
+    }
+    mut value = value
+    // A text has no size to read it by, so it stays behind its last reference.
+    mut of = ty
+    loop {
+        match checker.kind(of) {
+            TyKind.Ref(pointee, mutability: _) => {
+                if of != checker.text_ref {
+                    value = checker.push(Expr.Deref(value: value), pointee, node)
+                    of = pointee
+                } else {
+                    break
+                }
+            },
+            _ => { break },
+        }
+    }
+    if of == shown && kind == PieceKind.Text {
+        value = borrowed(checker, value)
+    }
+    let width = format_count(checker, format.width.unwrap_or(0), node)
+    if let precision = format.precision {
+        let value = convert(
+            checker,
+            Conversion.Exact,
+            value,
+            NumberType.Float(ty: FloatType.F64),
+            node,
+        )
+        let precision = format_count(checker, precision, node)
+        return piece(checker, PieceKind.Fixed, &[value, width, precision], node)
+    }
+    let kind = if format.is_hex { PieceKind.Hex } else { kind }
+    if format.is_hex {
+        match checker.kind(shown) {
+            TyKind.Int(ty: int) => {
+                if int.signedness() == Signedness.Signed {
+                    // A number below zero is shown by the bits it has, not by those it is widened to.
+                    let bits = match int {
+                        IntType.Bits(width, signedness: _) => IntType.Bits(
+                            signedness: Signedness.Unsigned,
+                            width: width,
+                        ),
+                        IntType.Isize | IntType.Usize => IntType.Usize,
+                    }
+                    value = convert(
+                        checker,
+                        Conversion.Wrapping,
+                        value,
+                        NumberType.Int(ty: bits),
+                        node,
+                    )
+                }
+            },
+            _ => { },
+        }
+    }
+    if let number = kind.number(&checker.names.program.lang_shapes) {
+        value = convert(checker, Conversion.Exact, value, number, node)
+    }
+    Ok(piece(checker, kind, &[value, width], node))
+}
+
+/// `value` as a number of the type `to`, which it may be already.
+fn convert(
+    checker: &mut Checker,
+    conversion: Conversion,
+    value: Id[Expr],
+    to: NumberType,
+    node: NodeId,
+) -> Id[Expr] {
+    let ty = checker.names.intern(match to {
+        NumberType.Int(ty) => TyKind.Int(ty: ty),
+        NumberType.Float(ty) => TyKind.Float(ty: ty),
+    })
+    if checker.ty(value) == ty {
+        return value
+    }
+    let to = ConvertTy.Number(ty: to)
+    let convert = Expr.Convert(conversion: conversion, value: value, to: to)
+    checker.push(convert, ty, node)
+}
+
+/// A `usize` a format states.
+fn format_count(checker: &mut Checker, count: u16, node: NodeId) -> Id[Expr] {
+    let value = Value.Int(ty: IntType.Usize, bits: u64.from(count))
+    let ty = checker.names.intern(TyKind.Int(ty: IntType.Usize))
+    constant(checker, value, ty, node)
+}
+
+/// The library's `Piece` of the variant `kind`, of the values `fields`.
+fn piece(checker: &mut Checker, kind: PieceKind, fields: &[Id[Expr]], node: NodeId) -> Id[Expr] {
+    let mark = checker.stack.len()
+    for field in 0..fields.len() {
+        let value = fields[field]
+        let ty = checker.ty(value)
+        let init = checker.push(Expr.Init(field: field, value: value), ty, node)
+        checker.stack.push(init)
+    }
+    let inits = checker.take_list(mark)
+    let ty = lang_ty(checker, LangItem.Piece)
+    let variant = kind.variant_index()
+    checker.push(Expr.Variant(variant: variant, inits: inits), ty, node)
+}
+
+/// The type of a lang item of no parameter, which another the program has names.
+fn lang_ty(checker: &mut Checker, item: LangItem) -> Id[TyKind] {
+    let def = checker.names.program.lang.get(item)
+    checker.names.intern(
+        TyKind.Adt(def: def else { panic("the shape of a `Fmt` names it") }, args: NO_ARGS),
+    )
+}
+
+/// How many digits `text` starts with.
+fn digit_count(text: &Str) -> usize {
+    text.find_where(|c| c.digit(10).is_none()).unwrap_or(text.len())
+}
+
+/// The number of the digits `text` starts with, or `None` where there are none or it is past
+/// 16 bits.
+fn count_of(text: &Str) -> Option[u16] {
+    let end = digit_count(text)
+    if end == 0 {
+        return None
+    }
+    mut value = 0_u16
+    for c in text[0..end].chars() {
+        let digit = u16.from(c.digit(10) else { panic("each is a digit") })
+        if value > (0xffff - digit) / 10 {
+            return None
+        }
+        value = value * 10 + digit
+    }
+    Some(value)
+}
+
+@test
+fn a_format_is_a_width_a_precision_and_a_base() {
+    let cases = [
+        (text: "5", width: Some(5_u16), precision: None, is_hex: false),
+        (text: ".2", width: None, precision: Some(2_u16), is_hex: false),
+        (text: "x", width: None, precision: None, is_hex: true),
+        (text: "8.3", width: Some(8), precision: Some(3), is_hex: false),
+        (text: "8x", width: Some(8), precision: None, is_hex: true),
+        (text: "0", width: Some(0), precision: None, is_hex: false),
+        (text: "65535", width: Some(65_535), precision: None, is_hex: false),
+    ]
+    for (text, width, precision, is_hex) in &cases {
+        let format = Format(width: *width, precision: *precision, is_hex: *is_hex)
+        assert(Format.read(*text) == Some(format))
+    }
+    let wrong = ["65536", ".65536", "", ".", "X", "x8", "-5", " 5", "5 ", "8.3.1"]
+    for text in &wrong {
+        assert(Format.read(*text).is_none())
+    }
+}

@@ -1,0 +1,83 @@
+//! The registers of aarch64 by their parts. The stack pointer and the register that reads as zero
+//! share the number 31 in an instruction, and each place in one takes one of them alone, so they are
+//! told apart here and checked there.
+
+use reg.{FpReg, Reg}
+use std.panic.{assert, assert_le}
+
+/// The first argument and the result.
+pub comptime X0: Reg = Reg(number: 0)
+
+pub comptime X1: Reg = Reg(number: 1)
+
+pub comptime X2: Reg = Reg(number: 2)
+
+pub comptime X3: Reg = Reg(number: 3)
+
+pub comptime X4: Reg = Reg(number: 4)
+
+pub comptime X5: Reg = Reg(number: 5)
+
+pub comptime X6: Reg = Reg(number: 6)
+
+pub comptime X7: Reg = Reg(number: 7)
+
+/// Where a caller passes the address of a result that is returned in memory, and the
+/// number of a system call.
+pub comptime X8: Reg = Reg(number: 8)
+
+/// `x9` to `x15` are a function's own between two calls.
+pub comptime X9: Reg = Reg(number: 9)
+
+pub comptime X10: Reg = Reg(number: 10)
+
+pub comptime X11: Reg = Reg(number: 11)
+
+pub comptime X12: Reg = Reg(number: 12)
+
+pub comptime X13: Reg = Reg(number: 13)
+
+pub comptime X14: Reg = Reg(number: 14)
+
+/// `x16` and `x17` are a function's own too, and a linker's between a call and its
+/// function.
+pub comptime X16: Reg = Reg(number: 16)
+
+pub comptime X17: Reg = Reg(number: 17)
+
+/// `x19` to `x28` are kept by a call.
+pub comptime X19: Reg = Reg(number: 19)
+
+pub comptime X20: Reg = Reg(number: 20)
+
+/// The frame pointer, `x29`.
+pub comptime FP: Reg = Reg(number: 29)
+
+/// The link register, `x30`: where a call returns to.
+pub comptime LR: Reg = Reg(number: 30)
+
+pub comptime ZR: Reg = Reg(number: 31)
+
+pub comptime SP: Reg = Reg(number: 32)
+
+pub comptime V0: FpReg = FpReg(number: 0)
+
+pub comptime V1: FpReg = FpReg(number: 1)
+
+/// The number in a place where 31 is the register that reads as zero.
+pub fn or_zr(reg: Reg) -> u64 {
+    assert(reg != SP)
+    u64.from(reg.number)
+}
+
+/// The number in a place where 31 is the stack pointer.
+pub fn or_sp(reg: Reg) -> u64 {
+    assert(reg != ZR)
+    if reg == SP { 31 } else { u64.from(reg.number) }
+}
+
+/// The number of `v0` to `v31`.
+pub fn fp(reg: FpReg) -> u64 {
+    assert_le(reg.number, 31)
+    u64.from(reg.number)
+}

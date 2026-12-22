@@ -1,0 +1,10 @@
+name = "hype.codegen"
+dependencies = (
+    std: workspace,
+    collections: workspace,
+    source: workspace,
+    target: workspace,
+    syntax: workspace,
+    link: workspace,
+    sema: workspace,
+)

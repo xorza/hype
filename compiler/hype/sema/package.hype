@@ -1,0 +1,9 @@
+name = "hype.sema"
+dependencies = (
+    std: workspace,
+    collections: workspace,
+    source: workspace,
+    target: workspace,
+    syntax: workspace,
+    manifest: workspace,
+)

@@ -23,7 +23,7 @@ pub use crate::fixture::{Fixture, FixtureModule, FixturePackage};
 pub use crate::mismatch::{Mismatch, MismatchKind};
 pub use crate::mutator::Mutator;
 pub use crate::pdb::{Pdb, PdbFunction};
-pub use crate::repository::{hype_files, repository};
+pub use crate::repository::{hype_files, is_manifest_path, repository};
 pub use crate::scratch::Scratch;
 pub use crate::side_by_side::side_by_side;
 pub use crate::suite::{Suite, tests_folder};

@@ -1,0 +1,641 @@
+//! Source text to tokens.
+
+use error.{SyntaxError, SyntaxErrorKind}
+use escape.Escape
+use lexer.block
+use lexer.block.Block
+use number.Number
+use scan
+use source.span.Span
+use std.alloc.Heap
+use std.cmp.Eq
+use std.iter.Iterator
+use std.marker.Copy
+use std.panic.{assert_eq, assert_gt, panic}
+use std.vec.Vec
+use token.{Token, TokenKind}
+use tokens.Tokens
+
+/// One run over a text, from its first byte to `Eof`.
+pub struct Lexer {
+    text: &Str,
+    pos: usize,
+    mode: Mode,
+    /// `None` where a token is lexed again: what is wrong with it was reported the first time.
+    errors: Option[&mut Vec[SyntaxError]],
+}
+
+/// What the bytes at `pos` are part of.
+@derive(Copy)
+enum Mode {
+    Code,
+    /// The text of a string or a block.
+    Text { of: Quoted },
+    /// A substitution, with `depth` brackets open inside it. `DESIGN.md` allows no string
+    /// inside one, so a mode does not nest.
+    Subst { of: Quoted, depth: usize },
+}
+
+/// What a text stands in.
+@derive(Copy)
+enum Quoted {
+    /// A string, whose opening quote is at `open`, for the error where its line ends first.
+    Line { open: usize },
+    Block { block: Block },
+}
+
+impl Lexer {
+    pub fn run(heap: Heap, text: &Str, errors: &mut Vec[SyntaxError]) -> Tokens {
+        mut lexer = Lexer(text: text, pos: 0, mode: Mode.Code, errors: Some(errors))
+        mut tokens = Tokens.new(heap)
+        // A string cut off at its line's end closes the statement it is in, whatever its last
+        // token, so the next line is read as a new one.
+        mut is_string_cut = false
+        // Every turn but the one that cuts a string off takes a byte or ends the loop.
+        loop {
+            match lexer.mode {
+                Mode.Text(of: Quoted.Line(open)) => {
+                    if lexer.is_at_line_end() {
+                        lexer.end_open_string(open, lexer.pos)
+                        is_string_cut = true
+                        continue
+                    }
+                },
+                Mode.Text(of: _) => { },
+                Mode.Code | Mode.Subst(of: _, depth: _) => {
+                    let passed = lexer.skip_trivia()
+                    if passed.is_some() || lexer.is_at_end() {
+                        let line_end = passed else text.len()
+                        match lexer.mode {
+                            Mode.Subst(of: Quoted.Line(open), depth: _) => {
+                                lexer.end_open_string(open, line_end)
+                                is_string_cut = true
+                            },
+                            Mode.Subst(of: Quoted.Block(block), depth: _) => {
+                                lexer.cut_subst(block, &tokens, line_end)
+                                continue
+                            },
+                            _ => { },
+                        }
+                    }
+                    if let line_end = passed {
+                        if is_string_cut || ends_statement(&tokens) && !lexer.continues_line() {
+                            tokens.push(TokenKind.Newline, line_end)
+                        }
+                    }
+                    is_string_cut = false
+                    if lexer.is_at_end() {
+                        tokens.push(TokenKind.Eof, text.len())
+                        return tokens
+                    }
+                },
+            }
+            let start = lexer.pos
+            if lexer.is_misplaced_doc(&tokens) {
+                lexer.pos = lexer.line_end(start)
+                continue
+            }
+            let kind = lexer.token()
+            assert_gt(lexer.pos, start)
+            tokens.push(kind, start)
+        }
+    }
+
+    /// Where `token` of `text` ends: it is lexed again.
+    pub fn token_end(text: &Str, token: Token) -> usize {
+        let start = token.start
+        let mode = match token.kind {
+            TokenKind.Eof => return start,
+            TokenKind.Newline | TokenKind.StrStart | TokenKind.StrEnd | TokenKind.SubstClose =>
+                return start + 1,
+            TokenKind.SubstOpen => return start + 2,
+            TokenKind.BlockStart | TokenKind.BlockEnd => return block.quotes_end(text, start),
+            TokenKind.BlockText => return block.text_end(text, start),
+            TokenKind.BlockLine => return if scan.is_at(text, start, '\r') {
+                start + 2
+            } else {
+                start + 1
+            },
+            TokenKind.Invalid => {
+                // A string in a substitution of a block.
+                if scan.is_at(text, start, '"') {
+                    return block.str_end(text, start)
+                }
+                Mode.Code
+            },
+            TokenKind.StrText => Mode.Text(of: Quoted.Line(open: 0)),
+            TokenKind.FmtSpec => Mode.Subst(of: Quoted.Line(open: 0), depth: 0),
+            _ => Mode.Code,
+        }
+        mut lexer = Lexer(text: text, pos: start, mode: mode, errors: None)
+        assert_eq(lexer.token(), token.kind)
+        lexer.pos
+    }
+
+    fn byte(self: &Self) -> Option[char] {
+        scan.byte_at(self.text, self.pos)
+    }
+
+    /// Whether `wanted` stands `after` bytes past `pos`.
+    fn is_at(self: &Self, after: usize, wanted: char) -> bool {
+        scan.is_at(self.text, self.pos + after, wanted)
+    }
+
+    fn is_at_end(self: &Self) -> bool {
+        self.pos == self.text.len()
+    }
+
+    /// A string and a character literal close on their line, and a bare carriage return is no
+    /// part of either.
+    fn is_at_line_end(self: &Self) -> bool {
+        match self.byte() {
+            None | Some('\n' | '\r') => true,
+            _ => false,
+        }
+    }
+
+    /// Whether the line that starts at `pos` continues the one before it.
+    fn continues_line(self: &Self) -> bool {
+        match self.byte() {
+            Some('.' | ')' | ']') => true,
+            Some('u') => {
+                let end = scan.end_while(self.text, self.pos, scan.is_word)
+                &self.text[self.pos..end] == "uses"
+            },
+            _ => false,
+        }
+    }
+
+    fn error(self: &mut Self, kind: SyntaxErrorKind, start: usize, end: usize) {
+        if let errors = &mut self.errors {
+            errors.push(SyntaxError(kind: kind, at: Span(start: start, end: end)))
+        }
+    }
+
+    fn end_open_string(self: &mut Self, open: usize, line_end: usize) {
+        self.error(SyntaxErrorKind.UnterminatedString, open, line_end)
+        self.mode = Mode.Code
+    }
+
+    /// Reports a substitution of `within` that its line's end at `line_end` cut, from the `${`,
+    /// the last one of `tokens`, and goes on with the block's text there.
+    fn cut_subst(self: &mut Self, within: Block, tokens: &Tokens, line_end: usize) {
+        let open = tokens.last_start(TokenKind.SubstOpen)
+        let end = block.line_text_end(self.text, line_end)
+        self.error(SyntaxErrorKind.UnterminatedSubst, open, end)
+        self.mode = Mode.Text(of: Quoted.Block(block: within))
+        self.pos = within.settled(self.text, end)
+    }
+
+    /// Whether documentation starts at `pos` where none may stand, which is reported: after
+    /// something else on its line, or a `//!` below anything else.
+    fn is_misplaced_doc(self: &mut Self, tokens: &Tokens) -> bool {
+        match self.mode {
+            Mode.Text(of: _) => return false,
+            _ => { },
+        }
+        let kind = self.doc_kind() else { return false }
+        let before = &self.text[0..self.pos]
+        let line = match before.rfind('\n') {
+            Some(end) => end + 1,
+            None => 0,
+        }
+        let error = if !before[line..before.len()].trim_ascii().is_empty() {
+            SyntaxErrorKind.DocAfterCode
+        } else if kind == TokenKind.ModuleDoc && is_past_module_docs(tokens) {
+            SyntaxErrorKind.ModuleDocBelow
+        } else {
+            return false
+        }
+        self.error(error, self.pos, self.line_end(self.pos))
+        true
+    }
+
+    /// The documentation that starts at `pos`, if one does: `//!`, or three slashes and no
+    /// fourth.
+    fn doc_kind(self: &Self) -> Option[TokenKind] {
+        if !self.is_at(0, '/') || !self.is_at(1, '/') {
+            None
+        } else if self.is_at(2, '!') {
+            Some(TokenKind.ModuleDoc)
+        } else if self.is_at(2, '/') && !self.is_at(3, '/') {
+            Some(TokenKind.Doc)
+        } else {
+            None
+        }
+    }
+
+    /// Where the text of the line that `from` is on ends, before its line end.
+    fn line_end(self: &Self, from: usize) -> usize {
+        block.line_text_end(self.text, block.line_break(self.text, from))
+    }
+
+    /// Skips blanks, line ends and comments, and returns the first line end passed.
+    fn skip_trivia(self: &mut Self) -> Option[usize] {
+        mut line_end = None
+        loop {
+            match self.byte() {
+                Some(' ' | '\t' | '\r') => self.pos += 1,
+                Some('\n') => {
+                    if line_end.is_none() {
+                        line_end = Some(self.pos)
+                    }
+                    self.pos += 1
+                },
+                Some('/') => {
+                    if !self.is_at(1, '/') || self.doc_kind().is_some() {
+                        return line_end
+                    }
+                    self.pos = self.line_end(self.pos)
+                },
+                _ => return line_end,
+            }
+        }
+    }
+
+    /// Takes the token at `pos`, which is its first byte, and moves the mode with it.
+    fn token(self: &mut Self) -> TokenKind {
+        match self.mode {
+            Mode.Code => {
+                if !self.is_at(0, '"') {
+                    self.code()
+                } else if block.quotes_end(self.text, self.pos) - self.pos >= block.QUOTES_MIN {
+                    self.block()
+                } else {
+                    self.mode = Mode.Text(of: Quoted.Line(open: self.pos))
+                    self.pos += 1
+                    TokenKind.StrStart
+                }
+            },
+            Mode.Text(of: Quoted.Line(open)) => self.string_piece(open),
+            Mode.Text(of: Quoted.Block(block)) => self.block_piece(block),
+            Mode.Subst(of, depth) => self.subst(of, depth),
+        }
+    }
+
+    /// The quotes that open a block, and the way to its first piece.
+    fn block(self: &mut Self) -> TokenKind {
+        let open = self.pos
+        let opened = Block.open(self.text, open)
+        let stray = opened.stray
+        if stray.start < stray.end {
+            self.error(SyntaxErrorKind.TextAfterBlockStart, stray.start, stray.end)
+        }
+        self.pos = opened.first
+        match opened.block {
+            Some(within) => {
+                self.mode = Mode.Text(of: Quoted.Block(block: within))
+                self.check_block_line(within)
+            },
+            None => {
+                self.error(
+                    SyntaxErrorKind.UnterminatedBlock,
+                    open,
+                    block.quotes_end(self.text, open),
+                )
+            },
+        }
+        TokenKind.BlockStart
+    }
+
+    fn block_piece(self: &mut Self, within: Block) -> TokenKind {
+        let start = self.pos
+        if start == within.close {
+            self.pos = block.quotes_end(self.text, start)
+            if self.pos - start > within.quotes {
+                self.error(SyntaxErrorKind.QuotesInBlock, start, self.pos)
+            }
+            self.mode = Mode.Code
+            return TokenKind.BlockEnd
+        }
+        if self.is_at_block_line_end() {
+            let line_end = if self.is_at(0, '\r') { start + 1 } else { start }
+            self.pos = within.line_start(self.text, line_end + 1)
+            self.check_block_line(within)
+            return TokenKind.BlockLine
+        }
+        if self.is_at(0, '$') && self.is_at(1, '{') {
+            self.pos += 2
+            self.mode = Mode.Subst(of: Quoted.Block(block: within), depth: 0)
+            return TokenKind.SubstOpen
+        }
+        let end = block.text_end(self.text, start)
+        mut at = start
+        while at < end {
+            let quotes = scan.end_while(self.text, at, |byte| byte != '"')
+            if quotes >= end {
+                break
+            }
+            at = block.quotes_end(self.text, quotes)
+            if at - quotes >= within.quotes {
+                self.error(SyntaxErrorKind.QuotesInBlock, quotes, at)
+            }
+        }
+        self.pos = within.settled(self.text, end)
+        TokenKind.BlockText
+    }
+
+    fn is_at_block_line_end(self: &Self) -> bool {
+        self.is_at(0, '\n') || self.is_at(0, '\r') && self.is_at(1, '\n')
+    }
+
+    /// Reports the line of `within` that `pos` starts the text of where the white space it
+    /// starts with is not the block's.
+    fn check_block_line(self: &mut Self, within: Block) {
+        let is_text = self.pos != within.close && !self.is_at_block_line_end()
+        if is_text && !within.is_indented(self.text, self.pos) {
+            self.error(SyntaxErrorKind.BlockIndent, self.pos, self.line_end(self.pos))
+        }
+    }
+
+    fn string_piece(self: &mut Self, open: usize) -> TokenKind {
+        if self.is_at(0, '"') {
+            self.pos += 1
+            self.mode = Mode.Code
+            return TokenKind.StrEnd
+        }
+        if self.is_at(0, '$') && self.is_at(1, '{') {
+            self.pos += 2
+            self.mode = Mode.Subst(of: Quoted.Line(open: open), depth: 0)
+            return TokenKind.SubstOpen
+        }
+        // A brace and a `$` alone are text.
+        while !self.is_at_line_end() {
+            match self.byte() {
+                Some('"') => break,
+                Some('$') => {
+                    if self.is_at(1, '{') {
+                        break
+                    }
+                    self.pos += 1
+                },
+                Some('\\') => self.escape(),
+                _ => self.pos += 1,
+            }
+        }
+        TokenKind.StrText
+    }
+
+    fn escape(self: &mut Self) {
+        let escape = Escape.scan(self.text, self.pos)
+        match escape.value {
+            Ok(_) => { },
+            Err(kind) => self.error(kind, self.pos, escape.end),
+        }
+        self.pos = escape.end
+    }
+
+    fn subst(self: &mut Self, of: Quoted, depth: usize) -> TokenKind {
+        match self.byte() {
+            Some('"') => return self.quote_in_subst(of),
+            Some('(' | '[' | '{') => self.mode = Mode.Subst(of: of, depth: depth + 1),
+            Some('}') => {
+                if depth == 0 {
+                    self.pos += 1
+                    self.mode = Mode.Text(of: of)
+                    match of {
+                        Quoted.Block(block: within) => self.pos = within.settled(
+                            self.text,
+                            self.pos,
+                        ),
+                        Quoted.Line(open: _) => { },
+                    }
+                    return TokenKind.SubstClose
+                }
+                self.mode = Mode.Subst(of: of, depth: depth - 1)
+            },
+            // One with none open is the parser's to report.
+            Some(')' | ']') => {
+                self.mode = Mode.Subst(of: of, depth: if depth == 0 { 0 } else { depth - 1 })
+            },
+            Some(':') => {
+                if depth == 0 {
+                    self.pos = scan.end_while(self.text, self.pos, |byte| match byte {
+                        '\n' | '\r' | '}' | '"' => false,
+                        _ => true,
+                    })
+                    return TokenKind.FmtSpec
+                }
+            },
+            _ => { },
+        }
+        self.code()
+    }
+
+    /// The `"` in a substitution, which closes the string it is in. A block it does not close, and
+    /// it opens a string there, where none stands.
+    fn quote_in_subst(self: &mut Self, of: Quoted) -> TokenKind {
+        match of {
+            Quoted.Block(block: _) => {
+                let start = self.pos
+                self.pos = block.str_end(self.text, start)
+                self.error(SyntaxErrorKind.StrInSubst, start, self.pos)
+                TokenKind.Invalid
+            },
+            Quoted.Line(open: _) => {
+                // The parser reports the `}` that is missing.
+                self.pos += 1
+                self.mode = Mode.Code
+                TokenKind.StrEnd
+            },
+        }
+    }
+
+    /// A token of code, which no mode changes: all but a `"`.
+    fn code(self: &mut Self) -> TokenKind {
+        let start = self.pos
+        let byte = self.byte() else { panic("a token starts before the end") }
+        if byte.is_ascii_digit() {
+            let number = Number.scan(self.text, start)
+            if let error = number.error {
+                self.error(error.kind, error.at.start, error.at.end)
+            }
+            self.pos = number.end
+            return number.kind
+        }
+        if scan.is_word(byte) {
+            self.pos = scan.end_while(self.text, start, scan.is_word)
+            return TokenKind.of_word(&self.text[start..self.pos])
+        }
+        if byte == '\'' {
+            return self.char_literal()
+        }
+        if let kind = self.doc_kind() {
+            self.pos = self.line_end(start)
+            return kind
+        }
+        if let mark = Mark.at(self.text, start) {
+            self.pos += mark.len
+            return mark.kind
+        }
+        self.pos = scan.end_while(self.text, start, |byte| !starts_token_or_blank(byte))
+        self.error(SyntaxErrorKind.InvalidCharacter, start, self.pos)
+        TokenKind.Invalid
+    }
+
+    /// A character literal, from its opening quote to its closing one or its line's end.
+    fn char_literal(self: &mut Self) -> TokenKind {
+        let start = self.pos
+        self.pos += 1
+        mut count = 0_usize
+        loop {
+            if self.is_at_line_end() {
+                self.error(SyntaxErrorKind.UnterminatedChar, start, self.pos)
+                break
+            }
+            if self.is_at(0, '\'') {
+                self.pos += 1
+                if count != 1 {
+                    self.error(SyntaxErrorKind.NotOneChar, start, self.pos)
+                }
+                break
+            }
+            if self.is_at(0, '\\') {
+                self.escape()
+            } else {
+                mut rest = self.text[self.pos..self.text.len()].chars()
+                rest.next().drop()
+                self.pos = self.text.len() - rest.as_str().len()
+            }
+            count += 1
+        }
+        TokenKind.Char
+    }
+}
+
+/// Whether the last of `tokens` can end a statement.
+fn ends_statement(tokens: &Tokens) -> bool {
+    match tokens.last_kind() {
+        Some(kind) => kind.ends_statement(),
+        None => false,
+    }
+}
+
+/// Whether something stands above that is no documentation of the module.
+fn is_past_module_docs(tokens: &Tokens) -> bool {
+    match tokens.last_kind() {
+        Some(kind) => kind != TokenKind.ModuleDoc,
+        None => false,
+    }
+}
+
+/// Every byte of a character outside ASCII is above 127 and starts nothing, so a run of bytes
+/// that start nothing ends between characters.
+fn starts_token_or_blank(byte: char) -> bool {
+    match byte {
+        ' ' | '\t' | '\r' | '\n' | '\'' | '"' => true,
+        _ => scan.is_word(byte) || Mark.of(byte, '\0', '\0').is_some(),
+    }
+}
+
+/// A token of punctuation.
+struct Mark { kind: TokenKind, len: usize }
+
+impl Mark {
+    /// The longest that starts at `at`.
+    fn at(text: &Str, at: usize) -> Option[Mark] {
+        let first = scan.byte_at(text, at) else '\0'
+        Mark.of(first, scan.byte_at(text, at + 1) else '\0', scan.byte_at(text, at + 2) else '\0')
+    }
+
+    /// The longest that starts with these.
+    fn of(first: char, second: char, third: char) -> Option[Mark] {
+        let is_eq = second == '='
+        match first {
+            '(' => one(TokenKind.LParen),
+            ')' => one(TokenKind.RParen),
+            '[' => one(TokenKind.LBracket),
+            ']' => one(TokenKind.RBracket),
+            '{' => one(TokenKind.LBrace),
+            '}' => one(TokenKind.RBrace),
+            ',' => one(TokenKind.Comma),
+            ':' => one(TokenKind.Colon),
+            '@' => one(TokenKind.At),
+            '?' => one(TokenKind.Question),
+            '.' => {
+                if second != '.' {
+                    one(TokenKind.Dot)
+                } else if third == '=' {
+                    three(TokenKind.DotDotEq)
+                } else if third == '.' {
+                    three(TokenKind.DotDotDot)
+                } else {
+                    two(TokenKind.DotDot)
+                }
+            },
+            '=' => {
+                if is_eq {
+                    two(TokenKind.EqEq)
+                } else if second == '>' {
+                    two(TokenKind.FatArrow)
+                } else {
+                    one(TokenKind.Eq)
+                }
+            },
+            '!' => if is_eq { two(TokenKind.BangEq) } else { one(TokenKind.Bang) },
+            '<' => {
+                if second == '<' {
+                    if third == '=' { three(TokenKind.ShlEq) } else { two(TokenKind.Shl) }
+                } else if is_eq {
+                    two(TokenKind.LtEq)
+                } else {
+                    one(TokenKind.Lt)
+                }
+            },
+            '>' => {
+                if second == '>' {
+                    if third == '=' { three(TokenKind.ShrEq) } else { two(TokenKind.Shr) }
+                } else if is_eq {
+                    two(TokenKind.GtEq)
+                } else {
+                    one(TokenKind.Gt)
+                }
+            },
+            '+' => if is_eq { two(TokenKind.PlusEq) } else { one(TokenKind.Plus) },
+            '-' => {
+                if second == '>' {
+                    two(TokenKind.Arrow)
+                } else if is_eq {
+                    two(TokenKind.MinusEq)
+                } else {
+                    one(TokenKind.Minus)
+                }
+            },
+            '*' => if is_eq { two(TokenKind.StarEq) } else { one(TokenKind.Star) },
+            '/' => if is_eq { two(TokenKind.SlashEq) } else { one(TokenKind.Slash) },
+            '%' => if is_eq { two(TokenKind.PercentEq) } else { one(TokenKind.Percent) },
+            '&' => {
+                if second == '&' {
+                    two(TokenKind.AmpAmp)
+                } else if is_eq {
+                    two(TokenKind.AmpEq)
+                } else {
+                    one(TokenKind.Amp)
+                }
+            },
+            '|' => {
+                if second == '|' {
+                    two(TokenKind.PipePipe)
+                } else if is_eq {
+                    two(TokenKind.PipeEq)
+                } else {
+                    one(TokenKind.Pipe)
+                }
+            },
+            '^' => if is_eq { two(TokenKind.CaretEq) } else { one(TokenKind.Caret) },
+            _ => None,
+        }
+    }
+}
+
+fn one(kind: TokenKind) -> Option[Mark] {
+    Mark(kind: kind, len: 1)
+}
+
+fn two(kind: TokenKind) -> Option[Mark] {
+    Mark(kind: kind, len: 2)
+}
+
+fn three(kind: TokenKind) -> Option[Mark] {
+    Mark(kind: kind, len: 3)
+}

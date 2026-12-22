@@ -11,21 +11,23 @@ use std::slice;
 use std::sync::LazyLock;
 
 use hype_collections::Table;
-use hype_corpus::{Fixture, Mutator, Suite, hype_files, repository, side_by_side};
+use hype_corpus::{
+    Fixture, Mutator, Suite, hype_files, is_manifest_path, repository, side_by_side,
+};
 use hype_source::SourceFile;
 use hype_syntax::Ast;
 
 use crate::{
-    Run, SCRATCH, TARGETS, compiler_beside, copy_tree, ended, executable_name, fixture, hype,
-    library_beside, package, printed, transcript, workspace,
+    Run, SCRATCH, TARGETS, copy_tree, ended, executable_name, fixture, hype, library_beside,
+    package, printed, repository_beside, transcript, workspace,
 };
 
 /// Where the compiler in Hype lies in the repository, and in a copy of it.
-const PACKAGE: &str = "compiler/hype";
+const PACKAGE: &str = "compiler/hype/driver";
 
 /// The compiler in Hype, built once a process.
 static COMPILER: LazyLock<PathBuf> = LazyLock::new(|| {
-    let above = compiler_beside("self");
+    let above = repository_beside("self/repository");
     let built = hype(&above, &["build", PACKAGE]);
     assert_eq!(transcript(built), "--- status 0\n");
     let host = format!("{ARCH}-{OS}");
@@ -173,11 +175,12 @@ fn cases(group: &str, suite: Suite, dump: &'static str) -> Vec<Check> {
     checks.collect()
 }
 
+/// Those of the library, of the compiler in Hype and of the examples.
 #[test]
 #[ignore = "`cargo gate-self` runs it"]
-fn the_compiler_in_hype_passes_its_tests() {
-    let above = compiler_beside("self-tests");
-    let run = hype(&above, &["test", PACKAGE]);
+fn the_packages_of_the_repository_pass_their_tests() {
+    let above = repository_beside("self-tests");
+    let run = hype(&above, &["test"]);
     assert_eq!(run.status, Some(0), "{}{}", run.stdout, run.stderr);
 }
 
@@ -196,7 +199,7 @@ fn a_file_is_parsed_as_the_one_in_rust_parses_it() {
     let root = repository();
     let (manifests, sources): (Vec<_>, Vec<_>) = hype_files()
         .into_iter()
-        .partition(|path| path.ends_with("/package.hype") || path.starts_with("tests/manifest/"));
+        .partition(|path| is_manifest_path(path) || path.starts_with("tests/manifest/"));
 
     let mut mutator = Mutator::new(SEED);
     let mut mutants = Vec::new();
@@ -291,23 +294,23 @@ fn described(path: &str, text: &str, is_manifest: bool) -> String {
 }
 
 /// The errors, the warnings and the bodies of each case, and of whole packages: some wrong, the
-/// library for each target, and the compiler itself.
+/// library for each target, and the workspace of the repository.
 #[test]
 #[ignore = "`cargo gate-self` runs it"]
 fn a_package_is_checked_as_the_one_in_rust_checks_it() {
     let mut checks = Vec::new();
-    let compiler = COMPILER.ancestors().nth(5).unwrap();
-    for (package, dump) in [(PACKAGE, "mir"), ("library/std", "hir")] {
+    let root = COMPILER.ancestors().nth(6).unwrap();
+    for dump in ["hir", "mir"] {
         checks.push(Check {
-            folder: compiler.to_path_buf(),
-            package: String::from(package),
+            folder: root.to_path_buf(),
+            package: String::from("."),
             dump,
             target: TARGETS[0].0,
         });
     }
     for (target, _) in TARGETS {
         checks.push(Check {
-            folder: compiler.to_path_buf(),
+            folder: root.to_path_buf(),
             package: String::from("library/std"),
             dump: "mir",
             target,
@@ -345,7 +348,7 @@ fn an_executable_is_the_bytes_the_one_in_rust_writes() {
     let host = format!("{ARCH}-{OS}");
     let (host, _) = TARGETS.iter().find(|(target, _)| *target == host).unwrap();
     let mut builds = vec![Build {
-        folder: COMPILER.ancestors().nth(5).unwrap().to_path_buf(),
+        folder: COMPILER.ancestors().nth(6).unwrap().to_path_buf(),
         package: String::from(PACKAGE),
         target: host,
     }];
@@ -384,7 +387,7 @@ fn a_package_is_formatted_as_the_one_in_rust_formats_it() {
     let root = repository();
     let (manifests, sources): (Vec<_>, Vec<_>) = hype_files()
         .into_iter()
-        .partition(|path| path.ends_with("package.hype") || path.contains("/manifest"));
+        .partition(|path| is_manifest_path(path) || path.starts_with("tests/manifest/"));
     let texts = |paths: &[String]| -> Vec<String> {
         let read = |path| fs::read_to_string(root.join(path)).unwrap();
         paths.iter().map(read).collect()

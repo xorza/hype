@@ -1,0 +1,174 @@
+//! What the regions of an associated type's value are of: those of the type an impl gives it,
+//! found through the impl, where a signature names `I.Item` alone.
+
+use borrowck.regions.Region
+use collections.id.Id
+use program.Program
+use program.adt_region.DeclaredRegion
+use program.def.Parent
+use program.impl_block.ImplBlock
+use program.member_key.ImplItemKey
+use program.regions.{declared_regions, region_count}
+use program.solve.match_impl
+use program.ty.{Arg, AssocTy, TyKind}
+use std.cmp.{Eq, min}
+use std.iter.Iterator
+use std.marker.Copy
+use std.panic.panic
+use std.vec.Vec
+use value.Value
+
+/// A generic argument with the regions of the type it is.
+@derive(Eq)
+pub struct ArgRegions {
+    pub arg: Arg,
+    pub regions: Vec[Id[Region]],
+    /// Those of the body's own type parameters the type holds, which are of no reference it
+    /// writes.
+    pub lent: Vec[Id[Region]],
+}
+
+/// A region at a position of a type's, and one it is of.
+@derive(Copy, Eq)
+pub struct OfRegion { pub position: usize, pub region: Id[Region] }
+
+/// How many impls an associated type is found through, each one's given by the next: past
+/// it, a region is of everything it could be.
+comptime DEPTH_MAX: usize = 32
+
+/// What each region of `ty`, the type this one is for the arguments `env` of the parameters
+/// in scope, is of, to `found`, the positions counted from `first`: of the regions of an
+/// argument where the impl gives the argument, and of each one the impl's header writes
+/// where the impl writes a reference.
+pub fn regions(
+    assocty: AssocTy,
+    program: &Program,
+    ty: Id[TyKind],
+    env: &[ArgRegions],
+    first: usize,
+    found: &mut Vec[OfRegion],
+) {
+    regions_at(assocty, program, ty, env, first, 0, found)
+}
+
+fn regions_at(
+    assocty: AssocTy,
+    program: &Program,
+    ty: Id[TyKind],
+    env: &[ArgRegions],
+    first: usize,
+    depth: usize,
+    found: &mut Vec[OfRegion],
+) {
+    let count = region_count(program, ty)
+    if count == 0 {
+        return
+    }
+    if depth < DEPTH_MAX {
+        if let (ty: value, args, regions: written) = through_impl(assocty, program, env) {
+            mut next = first
+            declared_regions(program, value, ty, |region, count| {
+                match region {
+                    DeclaredRegion.Param(nth: param) => {
+                        let regions = &args[param].regions
+                        for nth in 0..min(count, regions.len()) {
+                            found.push(OfRegion(position: next + nth, region: regions[nth]))
+                        }
+                    },
+                    DeclaredRegion.Written(hides: _) => {
+                        for position in next..next + count {
+                            for region in &written {
+                                let item = OfRegion(position: position, region: *region)
+                                found.push(item)
+                            }
+                        }
+                    },
+                    DeclaredRegion.Assoc(declared, ty) => {
+                        regions_at(declared, program, ty, args.as_slice(), next, depth + 1, found)
+                    },
+                    DeclaredRegion.Inferred => panic("an impl's type is declared"),
+                }
+                next += count
+            })
+            return
+        }
+    }
+    for position in first..first + count {
+        for arg in env {
+            for region in &arg.regions {
+                let item = OfRegion(position: position, region: *region)
+                found.push(item)
+            }
+        }
+    }
+}
+
+/// What the impl gives this type, the impl's arguments with their regions, and the regions
+/// its header writes: `None` where the arguments name no impl, as a `dyn`'s.
+fn through_impl(
+    assocty: AssocTy,
+    program: &Program,
+    env: &[ArgRegions],
+) -> Option[(ty: Id[TyKind], args: Vec[ArgRegions], regions: Vec[Id[Region]])] {
+    let trait_def = match program.defs[assocty.item].parent {
+        Parent.Trait(def: trait_def) => trait_def,
+        _ => { panic("an associated type is a trait's") },
+    }
+    mut given: Vec[&ArgRegions] = Vec.new(program.heap)
+    for arg in program.args.get(assocty.args) {
+        let param = match *arg {
+            Arg.Ty(ty) => match program.types[ty] {
+                TyKind.Param(param) => param.index,
+                _ => return None,
+            },
+            Arg.Value(value) => match program.values[value] {
+                Value.Param(index, name: _, ty: _) => index,
+                _ => return None,
+            },
+        }
+        given.push(&env[param])
+    }
+    mut target: Vec[Arg] = Vec.new(program.heap)
+    for given in &given {
+        target.push(given.arg)
+    }
+    let (block, args: bindings) = match_impl(program, trait_def, target.as_slice())?
+    let name = program.defs[assocty.item].name
+    let item = program.impl_items.get(&ImplItemKey(block: block, name: name))?
+    let value = (match (*program.assoc_values.get(item)?) {
+        Ok(value) => Some(value),
+        Err(_) => None,
+    })?
+    mut args: Vec[ArgRegions] = Vec.new(program.heap)
+    for arg in bindings.move() {
+        args.push(ArgRegions(arg: arg, regions: Vec.new(program.heap), lent: Vec.new(program.heap)))
+    }
+    mut written = Vec.new(program.heap)
+    let header = program.impls[block].header()?
+    for nth in 0..program.args.get(header.args).len() {
+        let declared = program.args.get(header.args)[nth]
+        let given = &given[nth]
+        let (declared, ty) = match (declared: declared, arg: given.arg) {
+            (declared: Arg.Ty(ty: declared), arg: Arg.Ty(ty)) => (declared: declared, ty: ty),
+            _ => { continue },
+        }
+        mut next = 0_usize
+        declared_regions(program, declared, ty, |region, count| {
+            let end = next + count
+            let run = &given.regions.as_slice()[next..end]
+            match region {
+                DeclaredRegion.Param(nth: param) => {
+                    let slot = &mut args[param].regions
+                    slot.clear()
+                    slot.push_all(run)
+                },
+                DeclaredRegion.Written(hides: _) => written.push_all(run),
+                DeclaredRegion.Assoc(declared: _, ty: _) | DeclaredRegion.Inferred => {
+                    panic("an impl's header holds no associated type")
+                },
+            }
+            next = end
+        })
+    }
+    Some((ty: value, args: args.move(), regions: written.move()))
+}

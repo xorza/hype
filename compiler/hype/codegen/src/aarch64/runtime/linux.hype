@@ -1,0 +1,50 @@
+//! Linux is asked by a system call: its number in `x8`, its arguments from `x0`, `svc #0`,
+//! and the result in `x0`, a number below zero where it failed. Every other register is
+//! kept.
+
+use aarch64.assembler.A64Assembler
+use aarch64.inst.{ImmOp, Inst, MulAddOp}
+use aarch64.reg.{SP, X0, X1, X2, X8}
+use extension.Extension
+use macro_assembler.{MacroAssembler, Mem}
+use width.Width
+
+/// `write(fd, bytes, len)`.
+comptime SYS_WRITE: u64 = 64
+
+/// `exit_group(status)`: the whole program ends.
+comptime SYS_EXIT_GROUP: u64 = 94
+
+/// `exit(status)`: the thread ends.
+comptime SYS_EXIT: u64 = 93
+
+/// Leaves in `x0` how many arguments the program has, in `x1` where their pointers are and in
+/// `x2` where the environment's are, as C's `main` takes them. The kernel leaves the count at
+/// the stack pointer, then the arguments' pointers, a null, and the environment's.
+pub fn started(asm: &mut A64Assembler) {
+    asm.load(Width.X, Extension.Zero, X0, Mem(base: SP, offset: 0))
+    asm.offset(ImmOp.Add, X1, SP, 8)
+    asm.mov_imm(X2, 8)
+    asm.push(Inst.MulAdd(op: MulAddOp.Madd, rd: X2, rn: X0, rm: X2, ra: X1))
+    asm.offset(ImmOp.Add, X2, X2, 8)
+}
+
+/// `x0` is how many of the `x2` bytes at `x1` the system wrote.
+pub fn write(asm: &mut A64Assembler, fd: u64) {
+    asm.mov_imm(X0, fd)
+    asm.mov_imm(X8, SYS_WRITE)
+    asm.push(Inst.Svc)
+}
+
+/// The status is in `x0`, whose low byte the system takes.
+pub fn exit(asm: &mut A64Assembler) {
+    asm.mov_imm(X8, SYS_EXIT_GROUP)
+    asm.push(Inst.Svc)
+}
+
+/// Ends this thread alone.
+pub fn exit_thread(asm: &mut A64Assembler) {
+    asm.mov_imm(X0, 0)
+    asm.mov_imm(X8, SYS_EXIT)
+    asm.push(Inst.Svc)
+}

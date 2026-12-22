@@ -56,6 +56,9 @@ Decisions:
 - **What reads the two manifests is a crate below the check**, as the formatter, `hype add` and
   whatever fetches packages read them and check nothing. Refused: `hype_sema`, whose program they
   would each take.
+- **`hype build` over a workspace checks each program apart**, so an executable's bytes do not depend on the packages
+  beside it. Refused: one program for all, where a type's number does. Cost: a package they share is checked once for
+  each.
 - **A stage does no I/O: every crate but `hype_driver` and the tests' `hype_corpus` is
   `#![no_std]` over `alloc`**, with `extern crate std` in its tests alone, so a file read, a
   clock or a thread in a stage fails to compile. The driver reads each file and hands over its text, as

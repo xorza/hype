@@ -1,0 +1,144 @@
+//! Blocks: texts of several lines between two runs of quotes.
+
+use scan
+use source.span.Span
+use std.marker.Copy
+
+/// The least quotes that open a block: two are an empty string.
+pub comptime QUOTES_MIN = 3_usize
+
+/// A block. The run of quotes that closes it stands first on its line, and the white space before
+/// it is taken from the start of every line.
+@derive(Copy)
+pub struct Block {
+    /// The count of quotes that open it.
+    pub quotes: usize,
+    /// The offset of the quotes that close it.
+    pub close: usize,
+    /// The bytes of white space before them on their line.
+    indent: usize,
+}
+
+/// What the quotes that open a block are followed by.
+pub struct Opened {
+    /// Text on their own line, where none may stand.
+    pub stray: Span,
+    /// The block, or `None` where nothing closes it.
+    pub block: Option[Block],
+    /// The offset of its first piece or of the closing quotes, and with no block the text's
+    /// end.
+    pub first: usize,
+}
+
+impl Block {
+    /// Reads on from the quotes at `open` for the first line that starts with as many: where
+    /// the block closes. Quotes that end their own line close it too, for the block that is
+    /// written on one line.
+    pub fn open(text: &Str, open: usize) -> Opened {
+        let after = quotes_end(text, open)
+        let quotes = after - open
+        let line_end = line_break(text, after)
+        let start = scan.end_while(text, after, is_blank)
+        mut end = line_end
+        while end > start && is_blank(char.from(text.as_bytes()[end - 1])) {
+            end -= 1
+        }
+        let stray = Span(start: start, end: if end > start { end } else { start })
+
+        if let found = text[stray.start..stray.end].find(&text[open..after]) {
+            let close = stray.start + found
+            return Opened(
+                stray: Span(start: stray.start, end: close),
+                block: Some(Block(quotes: quotes, close: close, indent: 0)),
+                first: close,
+            )
+        }
+
+        mut line_start = line_end + 1
+        while line_start <= text.len() {
+            let close = scan.end_while(text, line_start, is_indent)
+            if quotes_end(text, close) - close >= quotes {
+                let block = Block(quotes: quotes, close: close, indent: close - line_start)
+                return Opened(
+                    stray: stray,
+                    block: Some(block),
+                    first: block.line_start(text, line_end + 1),
+                )
+            }
+            line_start = line_break(text, close) + 1
+        }
+        Opened(stray: stray, block: None, first: text.len())
+    }
+
+    /// Where the text of the line that starts at `line` starts, or the closing quotes: after
+    /// the white space the block takes, or as much of it as the line has.
+    pub fn line_start(self: Self, text: &Str, line: usize) -> usize {
+        let blank = scan.end_while(text, line, is_indent) - line
+        self.settled(text, line + if blank < self.indent { blank } else { self.indent })
+    }
+
+    /// `at`, or the closing quotes where only a line end stands between: the last line end is
+    /// no part of the text.
+    pub fn settled(self: Self, text: &Str, at: usize) -> usize {
+        let line = self.close - self.indent
+        if at >= line {
+            return at
+        }
+        match &text[at..line] {
+            "\n" | "\r\n" => self.close,
+            _ => at,
+        }
+    }
+
+    /// Whether the line whose text starts at `at` starts with the block's white space.
+    pub fn is_indented(self: Self, text: &Str, at: usize) -> bool {
+        let indent = &text[self.close - self.indent..self.close]
+        match text[0..at].strip_suffix(indent) {
+            Some(before) => before.ends_with('\n'),
+            None => false,
+        }
+    }
+}
+
+/// Where the run of quotes at `at` ends.
+pub fn quotes_end(text: &Str, at: usize) -> usize {
+    scan.end_while(text, at, |byte| byte == '"')
+}
+
+/// Where the run of text at `at` ends: at a substitution, or with its line.
+pub fn text_end(text: &Str, at: usize) -> usize {
+    let line_end = line_text_end(text, line_break(text, at))
+    match text[at..line_end].find("\${") {
+        Some(found) => at + found,
+        None => line_end,
+    }
+}
+
+/// The end of the text before the line end at `line_break`: a carriage return belongs to the
+/// line end after it.
+pub fn line_text_end(text: &Str, line_break: usize) -> usize {
+    let is_return = line_break < text.len() &&
+        line_break > 0 &&
+        scan.is_at(text, line_break - 1, '\r')
+    if is_return { line_break - 1 } else { line_break }
+}
+
+/// The offset of the first `\n` from `at` on, or the text's end.
+pub fn line_break(text: &Str, at: usize) -> usize {
+    scan.end_while(text, at, |byte| byte != '\n')
+}
+
+/// Where the string that opens at `at`, in a substitution, ends: after its closing quote, or
+/// after the opening one where its line has no other.
+pub fn str_end(text: &Str, at: usize) -> usize {
+    let close = scan.end_while(text, at + 1, |byte| byte != '"' && byte != '\n')
+    if scan.is_at(text, close, '"') { close + 1 } else { at + 1 }
+}
+
+fn is_blank(byte: char) -> bool {
+    byte.is_ascii_whitespace()
+}
+
+fn is_indent(byte: char) -> bool {
+    byte == ' ' || byte == '\t'
+}

@@ -1,0 +1,108 @@
+//! The functions of an executable that no source file holds, written as instructions: where
+//! the program starts, and what a panic runs. They ask the system to write and to end the program, each system in
+//! its own way: a file here a system, with the same two functions.
+
+use aarch64.assembler.A64Assembler
+use aarch64.inst.{BinaryOp, Cond, Inst, cmp_imm, mov}
+use aarch64.reg.{SP, X0, X1, X19, X2, X20, X9}
+use aarch64.runtime.{linux, macos}
+use collections.id.Id
+use macro_assembler.{MacroAssembler, Mem, Status}
+use names.{Name, Names}
+use reg.Reg
+use std.panic.{assert, panic}
+use system.System
+use width.Width
+
+/// One function of the runtime as it is written.
+pub struct Runtime { pub asm: &mut A64Assembler, pub names: &mut Names, pub system: System }
+
+comptime STDERR: u64 = 2
+
+/// The status of a program that panicked, as `DESIGN.md` states it.
+comptime EXIT_PANIC: u64 = 101
+
+/// What is still to write, in registers a call keeps: the system may be asked by one.
+comptime BYTES: Reg = X19
+
+comptime LEN: Reg = X20
+
+impl Runtime {
+    /// The system starts the program here, with the stack it made. It keeps where the
+    /// arguments and the environment are in `words`, `start_data`'s, runs `main` and ends the
+    /// program with the status `main` gives.
+    pub fn start(self: &mut Self, words: Id[Name], main: Id[Name], status: Status) {
+        if self.system == System.Linux {
+            linux.started(self.asm)
+        }
+        self.asm.address_of(X9, words)
+        // The count is an `int` of C on macOS, whose register's upper half says nothing: the
+        // word it goes to is zero.
+        self.asm.store(Width.W, X0, Mem(base: X9, offset: 0))
+        self.asm.store(Width.X, X1, Mem(base: X9, offset: 8))
+        self.asm.store(Width.X, X2, Mem(base: X9, offset: 16))
+        self.asm.call(main)
+        if status == Status.Zero {
+            self.asm.mov_imm(X0, 0)
+        }
+        self.exit()
+    }
+
+    /// Prints the `x1` bytes at `x0` to the standard error and ends the program, once `lock`
+    /// returns.
+    pub fn panic(self: &mut Self, lock: Option[Id[Name]]) {
+        if let lock = lock {
+            self.asm.push(Inst.StpPre(rt: X0, rt2: X1, base: SP, offset: -16))
+            self.asm.call(lock)
+            self.asm.push(Inst.LdpPost(rt: X0, rt2: X1, base: SP, offset: 16))
+        }
+        self.write_panic()
+        self.asm.mov_imm(X0, EXIT_PANIC)
+        self.exit()
+    }
+
+    /// Where macOS starts a thread, with a word in `x0`, as `run` takes it: returns 0 once `run` has,
+    /// which ends the thread. A function of Hype keeps every register C's convention has kept.
+    pub fn thread_entry(self: &mut Self, run: Id[Name]) {
+        // Linux starts a thread itself.
+        assert(self.system == System.Macos)
+        self.asm.enter(0)
+        self.asm.call(run)
+        self.asm.mov_imm(X0, 0)
+        self.asm.leave()
+    }
+
+    /// Writes the `x1` bytes at `x0` to the standard error, in as many writes as the system
+    /// makes of them, until one writes nothing: with no one to print to, the status still says
+    /// that the program panicked. Every register a call does not keep is lost.
+    fn write_panic(self: &mut Self) {
+        self.asm.push(mov(BYTES, X0))
+        self.asm.push(mov(LEN, X1))
+        let done = self.asm.code.label()
+        let more = self.asm.code.label()
+        self.asm.code.bind(more)
+        self.asm.push(mov(X1, BYTES))
+        self.asm.push(mov(X2, LEN))
+        match self.system {
+            System.Linux => linux.write(self.asm, STDERR),
+            System.Macos => macos.write(self.asm, self.names, STDERR),
+            System.Windows => { panic("no code is written for Windows on aarch64") },
+        }
+        // A failure is a number below zero, and no byte written would be asked for ever.
+        self.asm.push(cmp_imm(X0, 0))
+        self.asm.branch_if(Cond.Le, done)
+        self.asm.arith(BinaryOp.Add, BYTES, BYTES, X0)
+        self.asm.arith(BinaryOp.Subs, LEN, LEN, X0)
+        self.asm.branch_if(Cond.Ne, more)
+        self.asm.code.bind(done)
+    }
+
+    /// Ends the program with the status in `x0`, where a function returned it.
+    fn exit(self: &mut Self) {
+        match self.system {
+            System.Linux => linux.exit(self.asm),
+            System.Macos => macos.exit(self.asm, self.names),
+            System.Windows => { panic("no code is written for Windows on aarch64") },
+        }
+    }
+}

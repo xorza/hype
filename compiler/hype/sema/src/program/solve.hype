@@ -1,0 +1,1122 @@
+use collections.id.{Id, Run}
+use program.{NO_ARGS, Program}
+use program.adt.adt_fields
+use program.closure.{captures, fill_closure, given_in}
+use program.def.{Def, Parent}
+use program.impl_block.ImplBlock
+use program.instance.Instance
+use program.lang.LangItem
+use program.lang_operator.LangOperator
+use program.member_key.ImplItemKey
+use program.ownership.{CopyRule, copy_rule, is_unsized}
+use program.reported.Reported
+use program.subst.{subst, subst_args}
+use program.trait_ref.TraitRef
+use program.ty.{Arg, AssocTy, ClosureTy, DynTy, FnTy, Sizing, ThreadTrait, TyKind}
+use program.used_effect.is_shared_effect
+use program.vtable.{dyn_slot, dyn_traits}
+use std.alloc.Heap
+use std.cmp.Eq
+use std.hash.Hash
+use std.iter.Iterator
+use std.map.Map
+use std.marker.Copy
+use std.panic.{assert, panic}
+use std.path.name
+use std.vec.Vec
+use syntax.node.Mutability
+use syntax.number_type.IntType
+use value.Value
+
+/// What gives a type a trait: an impl with its arguments, a bound of the body being read,
+/// the language, as `Copy` or `Ord` of a number, or a `dyn`, which implements its trait and
+/// every trait that trait builds on through its table.
+@derive(Copy, Eq)
+pub enum Source {
+    Impl { block: Id[ImplBlock], args: Id[[Arg]] },
+    Bound,
+    Builtin,
+    Dyn { dyn_ty: DynTy },
+}
+
+/// What a call runs, as [`Program::instance_of`] finds it.
+@derive(Copy, Eq)
+pub enum Called {
+    Instance { value: Instance },
+    /// The function in the slot of the table that the second word of the call's first
+    /// argument, a reference to a `dyn`, names.
+    Virtual { slot: usize },
+}
+
+/// A trait a type does not have: `goal`, which the steps of `chain` asked for in turn, the
+/// outermost first.
+@derive(Eq)
+pub struct Unmet { pub goal: TraitRef, pub chain: Vec[Step], pub why: UnmetWhy }
+
+/// What asked for a trait on the way from the goal of a search.
+@derive(Copy, Eq)
+pub enum Step {
+    /// An impl, by its bounds.
+    Impl { block: Id[ImplBlock] },
+    /// A field of the struct or the enum `owner`, at `field` of `Program::fields`, which is
+    /// `Send` or `Sync` as its fields are.
+    Field { owner: Id[Def], field: usize },
+    /// What the closure `closure` captures as `name`.
+    Captured { closure: Id[Def], name: Id[Str] },
+    /// An effect made for sharing, whose implementation is `Sync`.
+    Shared { def: Id[Def] },
+}
+
+@derive(Copy, Eq)
+pub enum UnmetWhy {
+    /// Nothing gives the type the trait.
+    Absent,
+    /// The search went past its depth bound.
+    TooDeep,
+    /// The type is a closure that uses the effect, which is not made for sharing.
+    Uses { def: Id[Def] },
+}
+
+/// What a search answers: a trait, and the bounds that hold where it is asked for.
+@derive(Copy, Eq, Hash)
+pub struct Goal { pub trait_ref: TraitRef, pub env: Run }
+
+/// One search for what gives a type a trait.
+struct Search {
+    pub env: Run,
+    chain: Vec[Step],
+    /// Each goal of `Send` and `Sync` asked for so far. One asked for again holds: a type that
+    /// holds itself is so unless something else in it is not, as rustc's
+    /// [auto traits](https://rustc-dev-guide.rust-lang.org/traits/resolution.html) are, and a
+    /// goal that does not hold ends the search.
+    pub asked: Map[TraitRef, ()],
+}
+
+/// How many steps of a search past its depth bound are told: they go round.
+comptime TOLD_MAX: usize = 8
+
+impl Search {
+    fn unmet(self: &Self, heap: Heap, goal: TraitRef, why: UnmetWhy) -> Unmet {
+        mut chain = Vec.from_slice(heap, self.chain.as_slice())
+        if why == UnmetWhy.TooDeep {
+            chain.truncate(TOLD_MAX)
+        }
+        Unmet(goal: goal, chain: chain.move(), why: why)
+    }
+}
+
+/// What a type that is `Send` or `Sync` by what it holds asks: `which` of a type `ty`, by the
+/// step `step` where an error tells of one.
+struct Part { step: Option[Step], which: ThreadTrait, pub ty: Id[TyKind] }
+
+/// Which of two impls' headers a parameter of a unification is of.
+@derive(Copy, Eq)
+enum Side { A, B }
+
+/// The arguments two impls' headers bind as they are unified, each side's by position.
+struct Holes { a: Vec[Option[Sided]], b: Vec[Option[Sided]] }
+
+/// An argument, and the header it is of.
+@derive(Copy, Eq)
+struct Sided { arg: Arg, side: Side }
+
+impl Holes {
+    fn new(heap: Heap, a: usize, b: usize) -> Holes {
+        Holes(a: Vec.filled(heap, a, None), b: Vec.filled(heap, b, None))
+    }
+
+    fn of(self: &mut Self, side: Side) -> &mut Vec[Option[Sided]] {
+        match side {
+            Side.A => &mut self.a,
+            Side.B => &mut self.b,
+        }
+    }
+}
+
+/// How deep the search of one trait follows the bounds of the impls it finds, and the
+/// traits a bound's own trait is bounded by.
+pub comptime SOLVE_DEPTH_MAX: usize = 128
+
+/// The type `Self` of a trait's arguments.
+pub fn self_arg(program: &Program, trait_ref: TraitRef) -> Id[TyKind] {
+    match program.args.get(trait_ref.args)[0] {
+        Arg.Ty(ty) => ty,
+        Arg.Value(value: _) => panic("a trait's first parameter is its type, `Self`"),
+    }
+}
+
+/// What gives the trait `goal` its type, where the bounds `env` of `predicates` hold:
+/// one impl at most fits, as no two overlap. `goal` holds nothing being inferred.
+pub fn solve(program: &mut Program, goal: TraitRef, env: Run) -> Result[Source, Unmet] {
+    let key = Goal(trait_ref: goal, env: env)
+    if let found = program.solutions.get(&key) {
+        return kept(program.heap, found)
+    }
+    mut search = Search(env: env, chain: Vec.new(program.heap), asked: Map.new(program.heap))
+    let found = solve_at(program, goal, 0, &mut search)
+    // What a variable stands for changes as its body is checked.
+    if !args_hold_infer(program, goal.args) {
+        let kept = kept(program.heap, &found)
+        program.solutions.insert(key, kept.move()).drop()
+    }
+    found.move()
+}
+
+/// An answer of a search once more, as the table holds one and who asked another.
+fn kept(heap: Heap, found: &Result[Source, Unmet]) -> Result[Source, Unmet] {
+    match found {
+        Ok(source) => Ok(*source),
+        Err(unmet) => {
+            let chain = Vec.from_slice(heap, unmet.chain.as_slice())
+            Err(Unmet(goal: unmet.goal, chain: chain.move(), why: unmet.why))
+        },
+    }
+}
+
+/// Whether arguments hold a type or a value being inferred, anywhere in them.
+fn args_hold_infer(program: &Program, args: Id[[Arg]]) -> bool {
+    program.args.get(args).iter().any(|arg| match *arg {
+        Arg.Ty(ty) => holds_infer(program, ty),
+        Arg.Value(value) => match program.values[value] {
+            Value.Infer(index: _, ty: _) => true,
+            _ => false,
+        },
+    })
+}
+
+fn holds_infer(program: &Program, ty: Id[TyKind]) -> bool {
+    match program.types[ty] {
+        TyKind.Infer(var: _) => true,
+        TyKind.Adt(args, def: _) |
+        TyKind.Assoc(assoc: AssocTy(args, item: _)) |
+        TyKind.Dyn(dyn_ty: DynTy(args, def: _, threads: _)) |
+        TyKind.Closure(closure: ClosureTy(args, def: _)) => args_hold_infer(program, args),
+        TyKind.Ref(pointee, mutability: _) |
+        TyKind.Ptr(pointee, mutability: _) |
+        TyKind.Slice(elem: pointee) => { holds_infer(program, pointee) },
+        TyKind.Fn(fn_ty: FnTy(params, ret, given: _, threads: _)) => {
+            program.ty_lists.get(params).iter().any(|param| holds_infer(program, *param)) ||
+                holds_infer(program, ret)
+        },
+        TyKind.ArrayTy(elem, len) => {
+            holds_infer(program, elem) ||
+                (match program.values[len] {
+                    Value.Infer(index: _, ty: _) => true,
+                    _ => false,
+                })
+        },
+        TyKind.Tuple(fields) => program.tuples
+            .get(fields)
+            .iter()
+            .any(|field| holds_infer(program, field.ty)),
+        TyKind.Bool |
+        TyKind.Char |
+        TyKind.Int(ty: _) |
+        TyKind.Float(ty: _) |
+        TyKind.Unit |
+        TyKind.NeverTy |
+        TyKind.StrTy |
+        TyKind.Param(param: _) |
+        TyKind.Error => false,
+    }
+}
+
+fn solve_at(
+    program: &mut Program,
+    goal: TraitRef,
+    depth: usize,
+    search: &mut Search,
+) -> Result[Source, Unmet] {
+    if depth > SOLVE_DEPTH_MAX {
+        fail search.unmet(program.heap, goal, UnmetWhy.TooDeep)
+    }
+    let item = program.lang.item_of(goal.def)
+    if let which = match item {
+        Some(each) => LangItem.thread_trait(each),
+        None => None,
+    } {
+        return solve_thread(program, goal, which, depth, search)
+    }
+    if item == Some(LangItem.Copy) {
+        if let found = builtin_copy(program, goal, depth, search) {
+            return found.move()
+        }
+    }
+    if has_builtin(program, goal) {
+        // What the library's trait bounds its `Self` by holds of a number too.
+        for nth in program.bounds[goal.def] {
+            let bound = program.predicates[nth].trait_ref
+            let sub = TraitRef(def: bound.def, args: subst_args(program, bound.args, goal.args))
+            solve_at(program, sub, depth + 1, search)?.drop()
+        }
+        return Source.Builtin
+    }
+    match program.types[self_arg(program, goal)] {
+        TyKind.Dyn(dyn_ty) => {
+            if dyn_traits(program, dyn_ty).contains(&goal) {
+                return Source.Dyn(dyn_ty: dyn_ty)
+            }
+        },
+        _ => { },
+    }
+    if env_holds(program, goal, &search.env) {
+        return Source.Bound
+    }
+    solve_impl(program, goal, depth, search)
+}
+
+/// The impl that gives `goal`, whose every bound is met.
+fn solve_impl(
+    program: &mut Program,
+    goal: TraitRef,
+    depth: usize,
+    search: &mut Search,
+) -> Result[Source, Unmet] {
+    let (block, args) = impl_of(program, goal) else {
+        fail search.unmet(program.heap, goal, UnmetWhy.Absent)
+    }
+    let bounds = program.impl_bounds[block]
+    search.chain.push(Step.Impl(block: block))
+    for nth in bounds {
+        let bound = program.predicates[nth].trait_ref
+        let sub = TraitRef(def: bound.def, args: subst_args(program, bound.args, args))
+        solve_at(program, sub, depth + 1, search)?.drop()
+    }
+    search.chain.pop().drop()
+    Ok(Source.Impl(block: block, args: args))
+}
+
+/// Whether a type is `Send` or `Sync`, `which` of them `goal` asks: as an impl of its
+/// struct or its enum says where there is one, as its bounds say of a type parameter, as a
+/// type that hides what it holds says of itself, and else as everything it holds is.
+fn solve_thread(
+    program: &mut Program,
+    goal: TraitRef,
+    which: ThreadTrait,
+    depth: usize,
+    search: &mut Search,
+) -> Result[Source, Unmet] {
+    if search.asked.insert(goal, ()).is_some() {
+        return Source.Builtin
+    }
+    let ty = self_arg(program, goal)
+    let kind = program.types[ty]
+    let parts = match kind {
+        TyKind.Bool |
+        TyKind.Char |
+        TyKind.Int(ty: _) |
+        TyKind.Float(ty: _) |
+        TyKind.Unit |
+        TyKind.NeverTy |
+        TyKind.StrTy |
+        TyKind.Infer(var: _) |
+        TyKind.Error => Vec.new(program.heap),
+        TyKind.Ref(mutability: Mutability.Shared, pointee) => Vec.from(
+            program.heap,
+            [Part(step: None, which: ThreadTrait.Sync, ty: pointee)],
+        ),
+        TyKind.Ref(mutability: Mutability.Mutable, pointee: held) |
+        TyKind.ArrayTy(elem: held, len: _) |
+        TyKind.Slice(elem: held) => Vec.from(
+            program.heap,
+            [Part(step: None, which: which, ty: held)],
+        ),
+        TyKind.Tuple(fields) => {
+            mut found = Vec.new(program.heap)
+            for field in program.tuples.get(fields) {
+                found.push(Part(step: None, which: which, ty: field.ty))
+            }
+            found.move()
+        },
+        TyKind.Adt(def, args) => {
+            if has_impl_for(program, goal.def, def) {
+                return solve_impl(program, goal, depth, search)
+            }
+            // The fields of one with an error are reported.
+            mut parts = Vec.new(program.heap)
+            for field in adt_fields(program, def).unwrap_or(Run.new(0, 0)) {
+                let ty = program.fields[field].ty
+                let ty = subst(program, ty, args)
+                let step = Some(Step.Field(owner: def, field: field))
+                parts.push(Part(step: step, which: which, ty: ty))
+            }
+            parts.move()
+        },
+        TyKind.Closure(closure: ClosureTy(def: closure, args: _)) => {
+            fill_closure(program, ty)
+            let effects = program.closure_effects.get(&closure)
+            let effects = effects else { panic("a closure's captures are settled") }
+            if let (field: _, effect_def) = {
+                mut found = None
+                for item in effects {
+                    let (field: _, effect_def) = item
+                    if !is_shared_effect(program, *effect_def) {
+                        found = Some(item)
+                        break
+                    }
+                }
+                found
+            } {
+                fail search.unmet(program.heap, goal, UnmetWhy.Uses(def: *effect_def))
+            }
+            // What is passed for an effect made for sharing is so, whatever its type.
+            match program.types[captures(program, ty)] {
+                TyKind.Tuple(fields) => {
+                    mut found = Vec.new(program.heap)
+                    for field in program.tuples.get(fields) {
+                        if effects.iter().all(|used| used.field != field.name) {
+                            found.push(
+                                Part(
+                                    step: Some(Step.Captured(closure: closure, name: field.name)),
+                                    which: which,
+                                    ty: field.ty,
+                                ),
+                            )
+                        }
+                    }
+                    found.move()
+                },
+                _ => Vec.new(program.heap),
+            }
+        },
+        TyKind.Fn(fn_ty) => if fn_ty.threads.has(which) {
+            Vec.new(program.heap)
+        } else {
+            fail search.unmet(program.heap, goal, UnmetWhy.Absent)
+        },
+        TyKind.Dyn(dyn_ty) => if dyn_ty.threads.has(which) ||
+                dyn_traits(program, dyn_ty).contains(&goal) {
+            return Source.Dyn(dyn_ty: dyn_ty)
+        } else {
+            fail search.unmet(program.heap, goal, UnmetWhy.Absent)
+        },
+        TyKind.Param(param: _) | TyKind.Assoc(assoc: _) => if env_holds(
+            program,
+            goal,
+            &search.env,
+        ) {
+            return Source.Bound
+        } else {
+            fail search.unmet(program.heap, goal, UnmetWhy.Absent)
+        },
+        TyKind.Ptr(mutability: _, pointee: _) => fail search.unmet(
+            program.heap,
+            goal,
+            UnmetWhy.Absent,
+        ),
+    }
+    for Part(step, which, ty) in parts.move() {
+        // A library that has one of the two traits alone says nothing of the other.
+        let sub = thread_goal(program, which, ty) else { continue }
+        if let step = step {
+            search.chain.push(step)
+        }
+        solve_at(program, sub, depth + 1, search)?.drop()
+        if step.is_some() {
+            search.chain.pop().drop()
+        }
+    }
+    Ok(Source.Builtin)
+}
+
+/// That `ty` is `Send` or `Sync`, where the library declares the trait.
+pub fn thread_goal(program: &mut Program, which: ThreadTrait, ty: Id[TyKind]) -> Option[TraitRef] {
+    let def = program.lang.get(match which {
+        ThreadTrait.Send => LangItem.Send,
+        ThreadTrait.Sync => LangItem.Sync,
+    })?
+    let args = program.args.intern(&[Arg.Ty(ty: ty)])
+    Some(TraitRef(def: def, args: args))
+}
+
+/// Whether an impl of the trait `trait_def` is of the struct or the enum `def`, with any
+/// arguments.
+fn has_impl_for(program: &Program, trait_def: Id[Def], def: Id[Def]) -> bool {
+    impls_of(program, trait_def).any(|found| {
+        match program.types[self_arg(program, found.header)] {
+            TyKind.Adt(def: of, args: _) => of == def,
+            _ => false,
+        }
+    })
+}
+
+/// The impls of the trait `trait_def`, each with its header.
+pub fn impls_of(program: &Program, trait_def: Id[Def]) -> ImplsOf {
+    let first = program.trait_impls.as_slice().count_before(|row| row.def < trait_def)
+    ImplsOf(program: program, trait_def: trait_def, next: first)
+}
+
+pub struct ImplsOf { program: &Program, trait_def: Id[Def], next: usize }
+
+impl Iterator for ImplsOf {
+    type Item = (block: Id[ImplBlock], header: TraitRef)
+
+    fn next(self: &mut Self) -> Option[(block: Id[ImplBlock], header: TraitRef)] {
+        loop {
+            let row = *self.program.trait_impls.as_slice().get(self.next)?
+            if row.def != self.trait_def {
+                return None
+            }
+            self.next += 1
+            if let header = self.program.impls[row.block].header() {
+                return Some((block: row.block, header: header))
+            }
+        }
+    }
+}
+
+/// The impl whose header is `goal`, with the arguments of its parameters: one or none,
+/// as no two impls overlap. Whether its bounds hold is not asked.
+fn impl_of(
+    program: &mut Program,
+    goal: TraitRef,
+) -> Option[(block: Id[ImplBlock], args: Id[[Arg]])] {
+    let (block, args) = match_impl(program, goal.def, program.args.get(goal.args))?
+    Some((block: block, args: program.args.intern(args.as_slice())))
+}
+
+/// The impl of the trait `trait_def` whose header is `target`, as
+/// [`impl_of`](Self::impl_of).
+pub fn match_impl(
+    program: &Program,
+    trait_def: Id[Def],
+    target: &[Arg],
+) -> Option[(block: Id[ImplBlock], args: Vec[Arg])] {
+    for (block, header) in impls_of(program, trait_def) {
+        let row = program.impl_generics[block]
+        mut bindings = Vec.filled(program.heap, row.end() - row.start(), None)
+        if match_args(program, program.args.get(header.args), target, bindings.as_mut_slice()) {
+            mut args = Vec.new(program.heap)
+            for arg in bindings.move() {
+                args.push(arg else { panic("an impl's every parameter is in its header") })
+            }
+            return Some((block: block, args: args.move()))
+        }
+    }
+    None
+}
+
+/// Whether the compiler gives a type the trait `goal`: a number or a `bool` that of an
+/// operator it has, of two operands of the one type.
+pub fn has_builtin(program: &Program, goal: TraitRef) -> bool {
+    let item = program.lang.item_of(goal.def) else { return false }
+    let args = program.args.get(goal.args)
+    args.iter().all(|arg| *arg == args[0]) &&
+        LangOperator.is_builtin(item, program.types[self_arg(program, goal)])
+}
+
+/// The operator that a call of `called`, whose arguments hold no parameter, is: where it
+/// is of a trait the compiler gives the type.
+pub fn builtin_operator(program: &Program, called: Instance) -> Option[LangOperator] {
+    let Instance(def, args) = called
+    let trait_def = match program.defs[def].parent {
+        Parent.Trait(def: trait_def) => trait_def,
+        _ => { return None },
+    }
+    let item = program.lang.item_of(trait_def)?
+    let operator = LangOperator.find(item, program.symbols.text(program.defs[def].name))?
+    let goal = TraitRef(def: trait_def, args: args)
+    has_builtin(program, goal).then(|| operator)
+}
+
+/// Whether some type the compiler gives the trait `header` fits the header, of `count`
+/// parameters.
+pub fn overlaps_builtin(program: &mut Program, header: TraitRef, count: usize) -> bool {
+    // Every operand is of one type: the first the header states, or any number.
+    mut stated: Option[Id[TyKind]] = None
+    for arg in program.args.get(header.args) {
+        let ty = match *arg {
+            Arg.Ty(ty) => ty,
+            Arg.Value(value: _) => continue,
+        }
+        match program.types[ty] {
+            TyKind.Param(param: _) => { },
+            _ => {
+                stated = Some(ty)
+                break
+            },
+        }
+    }
+    // `isize` has every operator an integer has.
+    let ty = stated else program.types.intern(TyKind.Int(ty: IntType.Isize))
+    let args = Vec.filled(program.heap, program.args.get(header.args).len(), Arg.Ty(ty: ty))
+    let args = program.args.intern(args.as_slice())
+    let goal = TraitRef(def: header.def, args: args)
+    has_builtin(program, goal) && overlaps(program, header.args, count, args, 0)
+}
+
+/// Whether the language copies a value of the type `goal` asks `Copy` of, where it says:
+/// for a struct, an enum, a parameter and an associated type it does not.
+fn builtin_copy(
+    program: &mut Program,
+    goal: TraitRef,
+    depth: usize,
+    search: &mut Search,
+) -> Option[Result[Source, Unmet]] {
+    let parts = match copy_rule(program, self_arg(program, goal)) {
+        CopyRule.Copied => return Some(Ok(Source.Builtin)),
+        CopyRule.Moved => return Some(Err(search.unmet(program.heap, goal, UnmetWhy.Absent))),
+        CopyRule.Parts(value: parts) => parts.move(),
+        CopyRule.Impl => return None,
+    }
+    for part in parts.move() {
+        let args = program.args.intern(&[Arg.Ty(ty: part)])
+        let sub = TraitRef(def: goal.def, args: args)
+        match solve_at(program, sub, depth + 1, search) {
+            Err(unmet) => { return Some(Err(unmet.move())) },
+            _ => { },
+        }
+    }
+    Some(Ok(Source.Builtin))
+}
+
+/// Whether a bound of `env`, or a trait one of them is bounded by in turn, is `goal`.
+fn env_holds(program: &mut Program, goal: TraitRef, env: &Run) -> bool {
+    mut open: Vec[TraitRef] = Vec.new(program.heap)
+    for bound in &program.predicates.as_slice()[env.start()..env.end()] {
+        open.push(bound.trait_ref)
+    }
+    mut seen = 0_usize
+    loop {
+        let held = open.pop() else { break }
+        if held == goal {
+            return true
+        }
+        // Traits that bound each other are reported, and this stops where they are.
+        seen += 1
+        if seen > SOLVE_DEPTH_MAX {
+            return false
+        }
+        supertraits(program, held, &mut open)
+    }
+    false
+}
+
+/// Pushes to `out` what the trait of `held` bounds its `Self` by, its arguments put in.
+pub fn supertraits(program: &mut Program, held: TraitRef, out: &mut Vec[TraitRef]) {
+    let own = program.bounds[held.def]
+    for nth in own {
+        let bound = program.predicates[nth].trait_ref
+        if !is_self(program, self_arg(program, bound)) {
+            continue
+        }
+        let args = subst_args(program, bound.args, held.args)
+        out.push(TraitRef(def: bound.def, args: args))
+    }
+}
+
+/// Whether a type is a trait's `Self`, its first parameter.
+pub fn is_self(program: &Program, ty: Id[TyKind]) -> bool {
+    match program.types[ty] {
+        TyKind.Param(param) => param.index == 0,
+        _ => false,
+    }
+}
+
+/// Whether the `Self` of the impl `block`'s header is `ty`, with some arguments of its
+/// parameters.
+pub fn fits_impl_self(program: &Program, block: Id[ImplBlock], ty: Id[TyKind]) -> bool {
+    let header = program.impls[block].header() else { return false }
+    let row = program.impl_generics[block]
+    mut bindings = Vec.filled(program.heap, row.end() - row.start(), None)
+    match_ty(program, self_arg(program, header), ty, bindings.as_mut_slice())
+}
+
+/// The function a call of `def` with the arguments `args`, which hold no parameter, runs:
+/// for a trait's function, the impl's that the arguments name, or the trait's default
+/// where the impl writes none, and for one of a `dyn`, the slot of its table. An error
+/// where the impl is one reported.
+pub fn instance_of(
+    program: &mut Program,
+    def: Id[Def],
+    args: Id[[Arg]],
+) -> Result[Called, Reported] {
+    let trait_def = match program.defs[def].parent {
+        Parent.Trait(def: trait_def) => trait_def,
+        _ => { return Called.Instance(value: Instance(def: def, args: args)) },
+    }
+    let count = program.generics[trait_def].len()
+    let trait_args: Vec[Arg] = Vec.from_slice(program.heap, &program.args.get(args)[0..count])
+    let trait_args = program.args.intern(trait_args.as_slice())
+    let goal = TraitRef(def: trait_def, args: trait_args)
+    let found = solve(program, goal, Run.new(0, 0))
+    match found {
+        Ok(Source.Dyn(dyn_ty)) => {
+            let slot = dyn_slot(program, dyn_ty, def, trait_args)
+            return Called.Virtual(slot: slot)
+        },
+        _ => { },
+    }
+    if found == Ok(Source.Builtin) {
+        return Called.Instance(value: Instance(def: def, args: args))
+    }
+    let (block, impl_args) = match found {
+        Ok(Source.Impl(block, args: impl_args)) => (block: block, impl_args: impl_args),
+        _ => {
+            // A call is checked to have its bounds: only an impl reported, as one whose supertrait is unmet, is not
+            // there.
+            assert(!program.errors.is_empty())
+            fail Reported()
+        },
+    }
+    let name = program.defs[def].name
+    Ok(
+        Called.Instance(
+            value: match program.impl_items.get(&ImplItemKey(block: block, name: name)) {
+                Some(written) => {
+                    mut all = Vec.from_slice(program.heap, program.args.get(impl_args))
+                    all.push_all(&program.args.get(args)[count..program.args.get(args).len()])
+                    Instance(def: *written, args: program.args.intern(all.as_slice()))
+                },
+                None => Instance(def: def, args: args),
+            },
+        ),
+    )
+}
+
+/// Whether the arguments `pattern`, of an impl's header, are `target` with an argument
+/// for each of its parameters, which `bindings` gets.
+fn match_args(
+    program: &Program,
+    pattern: &[Arg],
+    target: &[Arg],
+    bindings: &mut [Option[Arg]],
+) -> bool {
+    pattern.len() == target.len() && {
+        mut is_every = true
+        for nth in 0..pattern.len() {
+            let pattern = pattern[nth]
+            let target = target[nth]
+            if !(match_arg(program, pattern, target, bindings)) {
+                is_every = false
+                break
+            }
+        }
+        is_every
+    }
+}
+
+fn match_arg(program: &Program, pattern: Arg, target: Arg, bindings: &mut [Option[Arg]]) -> bool {
+    match (pattern: pattern, target: target) {
+        (pattern: Arg.Ty(ty: pattern), target: Arg.Ty(ty: target)) => match_ty(
+            program,
+            pattern,
+            target,
+            bindings,
+        ),
+        (pattern: Arg.Value(value: pattern), target: Arg.Value(value: target)) => {
+            match_value(program, pattern, target, bindings)
+        },
+        _ => false,
+    }
+}
+
+fn match_value(
+    program: &Program,
+    pattern: Id[Value],
+    target: Id[Value],
+    bindings: &mut [Option[Arg]],
+) -> bool {
+    match program.values[pattern] {
+        Value.Param(index, name: _, ty: _) => {
+            let slot = &mut bindings[index]
+            if let bound = *slot {
+                bound == Arg.Value(value: target)
+            } else {
+                *slot = Some(Arg.Value(value: target))
+                true
+            }
+        },
+        _ => pattern == target,
+    }
+}
+
+fn match_ty(
+    program: &Program,
+    pattern: Id[TyKind],
+    target: Id[TyKind],
+    bindings: &mut [Option[Arg]],
+) -> bool {
+    match (pattern: program.types[pattern], target: program.types[target]) {
+        (pattern: TyKind.Param(param), target: _) => {
+            let slot = &mut bindings[param.index]
+            if let bound = *slot {
+                bound == Arg.Ty(ty: target)
+            } else {
+                if param.marks.sizing == Sizing.Sized && is_unsized(program, target) {
+                    false
+                } else {
+                    *slot = Some(Arg.Ty(ty: target))
+                    true
+                }
+            }
+        },
+        (pattern: TyKind.Adt(def, args), target: TyKind.Adt(def: to, args: to_args)) |
+        (
+            pattern: TyKind.Closure(closure: ClosureTy(def, args)),
+            target: TyKind.Closure(closure: ClosureTy(def: to, args: to_args)),
+        ) => def == to &&
+            match_args(program, program.args.get(args), program.args.get(to_args), bindings),
+        (pattern: TyKind.Dyn(dyn_ty), target: TyKind.Dyn(dyn_ty: to)) => {
+            dyn_ty.def == to.def &&
+                dyn_ty.threads == to.threads &&
+                match_args(
+                    program,
+                    program.args.get(dyn_ty.args),
+                    program.args.get(to.args),
+                    bindings,
+                )
+        },
+        (
+            pattern: TyKind.Fn(fn_ty: FnTy(params, ret, given: declared, threads)),
+            target: TyKind.Fn(fn_ty: FnTy(params: to, ret: to_ret, given, threads: to_threads)),
+        ) => {
+            let count = program.ty_lists.get(params).len()
+            threads == to_threads &&
+                count == program.ty_lists.get(to).len() &&
+                {
+                    mut is_every = true
+                    for nth in 0..count {
+                        if !({
+                            let param = program.ty_lists.get(params)[nth]
+                            let to = program.ty_lists.get(to)[nth]
+                            match_ty(program, param, to, bindings)
+                        }) {
+                            is_every = false
+                            break
+                        }
+                    }
+                    is_every
+                } &&
+                match_ty(program, ret, to_ret, bindings) &&
+                given_in(program, ret, declared, to_ret).as_slice() ==
+                    program.given_regions.get(given)
+        },
+        (
+            pattern: TyKind.Ref(mutability, pointee),
+            target: TyKind.Ref(mutability: to, pointee: to_pointee),
+        ) => mutability == to && match_ty(program, pointee, to_pointee, bindings),
+        (
+            pattern: TyKind.Ptr(mutability, pointee),
+            target: TyKind.Ptr(mutability: to, pointee: to_pointee),
+        ) => mutability == to && match_ty(program, pointee, to_pointee, bindings),
+        (pattern: TyKind.Tuple(fields), target: TyKind.Tuple(fields: to)) => {
+            let fields = program.tuples.get(fields)
+            let to = program.tuples.get(to)
+            fields.len() == to.len() && {
+                mut is_every = true
+                for nth in 0..fields.len() {
+                    let field = &fields[nth]
+                    let to = &to[nth]
+                    if !(field.name == to.name && match_ty(program, field.ty, to.ty, bindings)) {
+                        is_every = false
+                        break
+                    }
+                }
+                is_every
+            }
+        },
+        (pattern: TyKind.ArrayTy(elem, len), target: TyKind.ArrayTy(elem: to, len: to_len)) =>
+            match_ty(program, elem, to, bindings) && match_value(program, len, to_len, bindings),
+        (pattern: TyKind.Slice(elem), target: TyKind.Slice(elem: to)) => match_ty(
+            program,
+            elem,
+            to,
+            bindings,
+        ),
+        _ => pattern == target,
+    }
+}
+
+/// Whether some arguments fit both impls' headers `a` and `b`: the parameters of each
+/// may be anything, `a_count` and `b_count` of them.
+pub fn overlaps(
+    program: &Program,
+    a: Id[[Arg]],
+    a_count: usize,
+    b: Id[[Arg]],
+    b_count: usize,
+) -> bool {
+    mut holes = Holes.new(program.heap, a_count, b_count)
+    let of = Sides(program: program, a: Side.A, b: Side.B)
+    let a = program.args.get(a)
+    let b = program.args.get(b)
+    a.len() == b.len() && {
+        mut is_every = true
+        for nth in 0..a.len() {
+            let a = a[nth]
+            let b = b[nth]
+            if !(of.unify(a, b, &mut holes, 0)) {
+                is_every = false
+                break
+            }
+        }
+        is_every
+    }
+}
+
+/// Whether the types `a` and `b`, of one scope of `count` generic parameters, are written
+/// alike: they differ at most in which regions of a `fn`'s result are given, as a type
+/// where an argument is put in for a parameter does from one that writes the argument.
+pub fn is_written_alike(program: &Program, a: Id[TyKind], b: Id[TyKind], count: usize) -> bool {
+    mut holes = Holes.new(program.heap, count, count)
+    let of = Sides(program: program, a: Side.A, b: Side.B)
+    if !of.unify(Arg.Ty(ty: a), Arg.Ty(ty: b), &mut holes, 0) {
+        return false
+    }
+    // Each parameter stands for itself alone.
+    for nth in 0..count {
+        if let bound = holes.a[nth] {
+            if bound.side != Side.B || hole(program, bound.arg) != Some(nth) {
+                return false
+            }
+        }
+    }
+    holes.b.iter().all(|bound| bound.is_none())
+}
+
+/// The sides of two headers that are unified.
+@derive(Copy)
+struct Sides { program: &Program, a: Side, b: Side }
+
+impl Sides {
+    /// Unifies two arguments of the sides' headers, binding the parameters of each in
+    /// `holes`: `depth` bounds how far a binding is followed.
+    fn unify(self: Self, a: Arg, b: Arg, holes: &mut Holes, depth: usize) -> bool {
+        if depth > SOLVE_DEPTH_MAX {
+            return false
+        }
+        let program = self.program
+        let a = bound_hole(program, Sided(arg: a, side: self.a), holes)
+        let b = bound_hole(program, Sided(arg: b, side: self.b), holes)
+        if a == b {
+            return true
+        }
+        if let index = hole(program, a.arg) {
+            return bind(program, index, a.side, b, holes)
+        }
+        if let index = hole(program, b.arg) {
+            return bind(program, index, b.side, a, holes)
+        }
+        // Neither is a parameter: what is one interned value on both sides is equal.
+        if a.arg == b.arg {
+            return true
+        }
+        let (x, y) = match (left: a.arg, arg: b.arg) {
+            (left: Arg.Ty(ty: x), arg: Arg.Ty(ty: y)) => (x: x, y: y),
+            _ => return false,
+        }
+        let of = Sides(program: program, a: a.side, b: b.side)
+        let inner = depth + 1
+        match (x: program.types[x], y: program.types[y]) {
+            (x: TyKind.Adt(def, args), y: TyKind.Adt(def: other, args: other_args)) |
+            (
+                x: TyKind.Closure(closure: ClosureTy(def, args)),
+                y: TyKind.Closure(closure: ClosureTy(def: other, args: other_args)),
+            ) => def == other && of.unify_args(args, other_args, holes, inner),
+            (x: TyKind.Dyn(dyn_ty), y: TyKind.Dyn(dyn_ty: other)) => dyn_ty.def == other.def &&
+                dyn_ty.threads == other.threads &&
+                of.unify_args(dyn_ty.args, other.args, holes, inner),
+            (
+                x: TyKind.Ref(mutability, pointee),
+                y: TyKind.Ref(mutability: other, pointee: other_pointee),
+            ) |
+            (
+                x: TyKind.Ptr(mutability, pointee),
+                y: TyKind.Ptr(mutability: other, pointee: other_pointee),
+            ) => mutability == other && of.unify_tys(pointee, other_pointee, holes, inner),
+            (x: TyKind.Tuple(fields), y: TyKind.Tuple(fields: other)) => {
+                let fields = program.tuples.get(fields)
+                let other = program.tuples.get(other)
+                if fields.len() != other.len() {
+                    return false
+                }
+                for nth in 0..fields.len() {
+                    if fields[nth].name != other[nth].name ||
+                            !of.unify_tys(fields[nth].ty, other[nth].ty, holes, inner) {
+                        return false
+                    }
+                }
+                true
+            },
+            (x: TyKind.ArrayTy(elem, len), y: TyKind.ArrayTy(elem: other, len: other_len)) =>
+                of.unify_tys(elem, other, holes, inner) &&
+                    of.unify(Arg.Value(value: len), Arg.Value(value: other_len), holes, inner),
+            (x: TyKind.Slice(elem), y: TyKind.Slice(elem: other)) => of.unify_tys(
+                elem,
+                other,
+                holes,
+                inner,
+            ),
+            (x: TyKind.Fn(fn_ty), y: TyKind.Fn(fn_ty: other)) => {
+                let params = program.ty_lists.get(fn_ty.params)
+                let other_params = program.ty_lists.get(other.params)
+                if fn_ty.threads != other.threads || params.len() != other_params.len() {
+                    return false
+                }
+                for nth in 0..params.len() {
+                    if !of.unify_tys(params[nth], other_params[nth], holes, inner) {
+                        return false
+                    }
+                }
+                of.unify_tys(fn_ty.ret, other.ret, holes, inner)
+            },
+            _ => false,
+        }
+    }
+
+    fn unify_tys(
+        self: Self,
+        a: Id[TyKind],
+        b: Id[TyKind],
+        holes: &mut Holes,
+        depth: usize,
+    ) -> bool {
+        self.unify(Arg.Ty(ty: a), Arg.Ty(ty: b), holes, depth)
+    }
+
+    /// Unifies the arguments of one definition.
+    fn unify_args(self: Self, a: Id[[Arg]], b: Id[[Arg]], holes: &mut Holes, depth: usize) -> bool {
+        let a = self.program.args.get(a)
+        let b = self.program.args.get(b)
+        for nth in 0..a.len() {
+            if !self.unify(a[nth], b[nth], holes, depth) {
+                return false
+            }
+        }
+        true
+    }
+}
+
+/// The parameter an argument is, as a hole of a unification.
+fn hole(program: &Program, arg: Arg) -> Option[usize] {
+    match arg {
+        Arg.Ty(ty) => match program.types[ty] {
+            TyKind.Param(param) => Some(param.index),
+            _ => None,
+        },
+        Arg.Value(value) => match program.values[value] {
+            Value.Param(index, name: _, ty: _) => Some(index),
+            _ => None,
+        },
+    }
+}
+
+/// An argument, or what its hole is bound to, followed to the end.
+fn bound_hole(program: &Program, mut arg: Sided, holes: &mut Holes) -> Sided {
+    for _ in 0..SOLVE_DEPTH_MAX + 1 {
+        let index = hole(program, arg.arg) else { return arg }
+        match holes.of(arg.side)[index] {
+            Some(bound) => arg = bound,
+            None => return arg,
+        }
+    }
+    arg
+}
+
+/// Binds the hole `index` of `side` to `to`, where `to` does not hold it.
+fn bind(program: &Program, index: usize, side: Side, to: Sided, holes: &mut Holes) -> bool {
+    if holds_hole(program, to, (index: index, side: side), holes, 0) {
+        return false
+    }
+    holes.of(side)[index] = Some(to)
+    true
+}
+
+fn holds_hole(
+    program: &Program,
+    arg: Sided,
+    wanted: (index: usize, side: Side),
+    holes: &mut Holes,
+    depth: usize,
+) -> bool {
+    if depth > SOLVE_DEPTH_MAX {
+        return true
+    }
+    let arg = bound_hole(program, arg, holes)
+    if let index = hole(program, arg.arg) {
+        return index == wanted.index && arg.side == wanted.side
+    }
+    let ty = match arg.arg {
+        Arg.Ty(ty) => ty,
+        _ => { return false },
+    }
+    let parts: Vec[Arg] = match program.types[ty] {
+        TyKind.Adt(args, def: _) |
+        TyKind.Dyn(dyn_ty: DynTy(args, def: _, threads: _)) |
+        TyKind.Closure(closure: ClosureTy(args, def: _)) => Vec.from_slice(
+            program.heap,
+            program.args.get(args),
+        ),
+        TyKind.Ref(pointee, mutability: _) |
+        TyKind.Ptr(pointee, mutability: _) |
+        TyKind.Slice(elem: pointee) => { Vec.from(program.heap, [Arg.Ty(ty: pointee)]) },
+        TyKind.Fn(fn_ty: FnTy(params, ret, given: _, threads: _)) => {
+            mut found = Vec.new(program.heap)
+            for ty in program.ty_lists.get(params) {
+                found.push(Arg.Ty(ty: *ty))
+            }
+            found.push(Arg.Ty(ty: ret))
+            found.move()
+        },
+        TyKind.Tuple(fields) => {
+            mut found = Vec.new(program.heap)
+            for field in program.tuples.get(fields) {
+                found.push(Arg.Ty(ty: field.ty))
+            }
+            found.move()
+        },
+        TyKind.ArrayTy(elem, len) => Vec.from(
+            program.heap,
+            [Arg.Ty(ty: elem), Arg.Value(value: len)],
+        ),
+        _ => Vec.new(program.heap),
+    }
+    for part in parts.move() {
+        if holds_hole(program, Sided(arg: part, side: arg.side), wanted, holes, depth + 1) {
+            return true
+        }
+    }
+    false
+}
+
+/// The type an associated type is where its arguments name an impl: the impl's, with its
+/// arguments put in. One whose arguments name none stays itself.
+pub fn normalize(program: &mut Program, assoc: AssocTy) -> Id[TyKind] {
+    let trait_def = match program.defs[assoc.item].parent {
+        Parent.Trait(def: trait_def) => trait_def,
+        _ => { panic("an associated type is a trait's") },
+    }
+    let goal = TraitRef(def: trait_def, args: assoc.args)
+    if has_builtin(program, goal) {
+        if program.lang.get(LangItem.Parse) == Some(trait_def) {
+            let def = program.lang.get(LangItem.ParseError)
+            return program.types.intern(match def {
+                Some(def) => TyKind.Adt(def: def, args: NO_ARGS),
+                None => TyKind.Error,
+            })
+        }
+        // The one associated type of an operator's trait is what it gives, of the type of
+        // its operands.
+        return self_arg(program, goal)
+    }
+    // What a parameter's is, its bounds or its argument say.
+    let is_open = match program.types[self_arg(program, goal)] {
+        TyKind.Param(param: _) | TyKind.Assoc(assoc: _) | TyKind.Infer(var: _) => true,
+        _ => false,
+    }
+    if !is_open {
+        if let (block, args) = impl_of(program, goal) {
+            let name = program.defs[assoc.item].name
+            if let value = program.impl_items.get(&ImplItemKey(block: block, name: name)) {
+                match program.assoc_values.get(value) {
+                    Some(Ok(ty)) => return subst(program, *ty, args),
+                    // An impl that states none is reported.
+                    Some(Err(_)) => return program.types.intern(TyKind.Error),
+                    None => { },
+                }
+            }
+        }
+    }
+    program.types.intern(TyKind.Assoc(assoc: assoc))
+}

@@ -1,0 +1,865 @@
+use collections.id.{Id, Run, items_of}
+use hir.Binding
+use program.Program
+use program.adt.variants
+use program.builtin.Builtin
+use program.def.{Def, Parent}
+use program.deprecated.note_use
+use program.error.{ArgOf, LangUse, SemaError}
+use program.field.Field
+use program.generic_param.{GenericKind, GenericParam}
+use program.impl_block.{ImplBlock, ImplMark, ImplOf, Owner}
+use program.instance.Instance
+use program.lazy.Lazy
+use program.member_key.{MemberKey, OwnedName}
+use program.module.{Entity, Module}
+use program.ownership.{is_must_close, is_unsized}
+use program.reflected.{FieldsIn, Reflected}
+use program.reported.Reported
+use program.solve.self_arg
+use program.specialize.specialized
+use program.subst.{subst, subst_args, subst_value}
+use program.ty.{Arg, Closing, Marks, ParamTy, Sizing, TupleField, TyKind}
+use program.variant.Variant
+use resolve.adts.enum_variants
+use resolve.lang.lang_def
+use resolve.traits.trait_header
+use resolve.types.{owner_ty, self_ty, ty_behind}
+use source.source_file.SourceFile
+use source.span.Location
+use std.cmp.Eq
+use std.convert.From
+use std.iter.Iterator
+use std.marker.Copy
+use std.mem.replace
+use std.panic.{assert_eq, panic}
+use std.string.String
+use std.vec.Vec
+use syntax.node.{Node, NodeId, NodeList, Visibility}
+use syntax.token.{TokenId, TokenKind}
+use syntax.tokens.token_text
+use value.Value
+
+/// The program as one module sees it: what each name written in the module's file stands
+/// for, and what each declaration it reaches states.
+pub struct Resolver {
+    pub program: &mut Program,
+    pub module: Id[Module],
+    /// The module's file.
+    pub file: Id[SourceFile],
+    /// What `Self` stands for, where an item of an `impl` block or of a trait is being read.
+    pub self_of: Option[Result[SelfOf, Reported]],
+    /// The item being read, where one is.
+    item: Option[Id[Def]],
+    /// The bounds that hold where the item is being read, a run of the program's
+    /// `predicates`.
+    pub env: Run,
+    /// The names of a path being read.
+    pub path: Vec[Id[Str]],
+    pub path_tokens: Vec[TokenId],
+    /// The types of a list being read.
+    pub tys: Vec[Id[TyKind]],
+    /// The fields of a struct or an enum being read.
+    pub fields: Vec[Field],
+    /// The variants of an enum being read.
+    pub variants: Vec[Variant],
+    /// The fields of a tuple type being read.
+    pub tuple_fields: Vec[TupleField],
+    /// The generic parameters whose names a type written here may name: a run of the
+    /// program's.
+    pub generic_scope: Run,
+    /// What those parameters stand for in the body of one instance, where one is being read: a
+    /// type written there is read by its parameters, and then has these put in.
+    pub instance_args: Option[Id[[Arg]]],
+    /// Where a type a `comptime for` gives is written in the member of a derived struct whose
+    /// regions are being found: each stands as a parameter past the struct's own.
+    pub given: Option[Vec[NodeId]],
+    /// The arguments of the types being read, the innermost last.
+    pub args: Vec[Arg],
+    /// The parameters whose default is being read, the innermost last: one that is again is
+    /// in a circle.
+    pub defaults_open: Vec[(def: Id[Def], nth: usize)],
+    /// The arguments of type parameters written before every struct and enum is known
+    /// must-close or not, which wait for it: none once [`structs`](Self::structs) knows.
+    pub marked_args: Option[Vec[MarkedArg]],
+    /// What each name a body declares stands for where the body is being read, by the
+    /// name's index: so a type written in a body sees it, as its expressions do.
+    visible: Vec[Option[Local]],
+    /// What each declaration of an open block hid, to put back at the block's end.
+    hidden: Vec[(name: Id[Str], local: Option[Local])],
+}
+
+/// What a name a body declares stands for.
+@derive(Copy, Eq)
+pub enum Local {
+    /// A `let`, a `mut`, a parameter or a pattern's: a value the program computes as it runs.
+    Binding { binding: Id[Binding] },
+    /// A `comptime` binding: a value known when the program is compiled.
+    Comptime { def: Id[Def] },
+    /// A binding of the body around a comptime value, which the value cannot read: it is
+    /// computed before the body runs.
+    Outer,
+    /// The `a` of the pattern `v(a)`: all that the variant `of` holds, no value of its own.
+    /// `first` and those after it are the bindings of its fields, in their order.
+    Payload { of: FieldsIn, first: Id[Binding] },
+    /// The name of a `comptime for`, or a `comptime` binding of a type, a field or another
+    /// thing a type is asked of.
+    Reflected { value: Reflected },
+}
+
+/// A type argument, `ty`, of what `of` says, held to `marks`: with no `@must_close` it is no
+/// must-close type, and with no `@unsized` none of no size it states.
+@derive(Copy)
+pub struct MarkedArg {
+    pub ty: Id[TyKind],
+    pub of: ArgOf,
+    pub marks: Marks,
+    /// Where the argument is written, the type that takes it by default, or the item an
+    /// expression names, whose argument is inferred.
+    pub at: Location,
+}
+
+impl MarkedArg {
+    /// What is wrong with the argument, where anything is.
+    pub fn error(self: Self, program: &Program) -> Option[SemaError] {
+        let MarkedArg(ty, of, marks, at) = self
+        if marks.sizing == Sizing.Sized && is_unsized(program, ty) {
+            return Some(SemaError.UnsizedArg(ty: ty, of: of, at: at))
+        }
+        (marks.closing == Closing.Dropped && is_must_close(program, ty)).then(
+            || SemaError.MustCloseArg(ty: ty, of: of, at: at),
+        )
+    }
+}
+
+/// What `Self` stands for in an item of an `impl` block or of a trait.
+@derive(Copy, Eq)
+pub enum SelfOf {
+    /// The type of a block of its functions.
+    Ty { owner: Owner },
+    /// The type of an impl of a trait.
+    Impl { ty: Id[TyKind] },
+    /// A trait's first parameter: the type that implements it.
+    Trait,
+}
+
+/// What a name stands for where no binding of a body has it.
+@derive(Copy, Eq)
+pub enum Named {
+    Module { module: Id[Module] },
+    Def { def: Id[Def] },
+    /// `Some`, `None`, `Ok` or `Err`: the variant at `variant` of the library's enum `def`.
+    Variant { def: Id[Def], variant: usize },
+    /// A name the language declares, but the library's items, which are named as a `Def` or a
+    /// `Variant`.
+    Builtin { value: Builtin },
+}
+
+impl From[Entity] for Named {
+    fn from(entity: Entity) -> Self {
+        match entity {
+            Entity.Module(module) => Named.Module(module: module),
+            Entity.Def(def) => Named.Def(def: def),
+        }
+    }
+}
+
+/// Whether a list of generic parameters may give a type parameter a default.
+@derive(Copy, Eq)
+pub enum Defaults {
+    /// A struct's or an enum's last ones may.
+    Last,
+    /// A function's and an `impl` block's do not: an argument left out of an expression is
+    /// inferred, never defaulted.
+    Refused,
+}
+
+/// What a name written stands for: the kind a place takes.
+@derive(Copy, Eq)
+pub enum Wanted {
+    Trait,
+    Effect,
+    /// What an `impl` gives a type: either.
+    Implemented,
+}
+
+/// What a written type stands behind.
+@derive(Copy, Eq)
+pub enum Behind {
+    /// Nothing: the value is held where the type is written.
+    Nothing,
+    /// A `&`, a `&mut` or a pointer: the type is what it refers to.
+    Address,
+    /// The parameter it is an argument of, or the block it is the type of, whose mark says
+    /// what it may be.
+    Mark,
+}
+
+/// Where the walk over the structs and enums is with one of them.
+@derive(Copy, Eq)
+pub enum Visit {
+    Unseen,
+    /// On the path from the struct the walk started at.
+    Open,
+    Done,
+}
+
+impl Resolver {
+    pub fn new(program: &mut Program, module: Id[Module]) -> Self {
+        let file = program.modules[module].file
+        let heap = program.heap
+        let is_marking = !program.are_structs_read
+        Resolver(
+            program: program,
+            module: module,
+            file: file,
+            self_of: None,
+            item: None,
+            env: Run.new(0, 0),
+            path: Vec.new(heap),
+            path_tokens: Vec.new(heap),
+            tys: Vec.new(heap),
+            fields: Vec.new(heap),
+            variants: Vec.new(heap),
+            tuple_fields: Vec.new(heap),
+            generic_scope: Run.new(0, 0),
+            instance_args: None,
+            given: None,
+            args: Vec.new(heap),
+            defaults_open: Vec.new(heap),
+            marked_args: is_marking.then(|| Vec.new(heap)),
+            visible: Vec.new(heap),
+            hidden: Vec.new(heap),
+        )
+    }
+
+    /// What a name a body declares stands for where the body is being read, if one does.
+    pub fn local(self: &Self, name: Id[Str]) -> Option[Local] {
+        *self.visible.as_slice().get(name.index())?
+    }
+
+    /// Declares `name` for `local`: it hides what has the name until the block it is in
+    /// ends.
+    pub fn declare_local(self: &mut Self, name: Id[Str], local: Local) {
+        let slot = name.index()
+        if slot >= self.visible.len() {
+            self.visible.resize(slot + 1, None)
+        }
+        self.hidden.push((name: name, local: replace(&mut self.visible[slot], Some(local))))
+    }
+
+    /// The names declared where the body being read is, as a comptime value of it sees
+    /// them, written to `out`: its bindings as ones it cannot read.
+    pub fn outer_scope(self: &Self, out: &mut Vec[(name: Id[Str], local: Local)]) {
+        out.clear()
+        for (name, local: _) in &self.hidden {
+            let item = {
+                let local = self.local(*name) else { panic("a name declared is visible") }
+                let local = match local {
+                    Local.Binding(binding: _) | Local.Payload(of: _, first: _) | Local.Outer =>
+                        Local.Outer,
+                    Local.Comptime(def: _) | Local.Reflected(value: _) => local,
+                }
+                (name: *name, local: local)
+            }
+            out.push(item)
+        }
+    }
+
+    /// Where the names declared from here on start: what [`leave`](Self::leave) takes.
+    pub fn locals_mark(self: &Self) -> usize {
+        self.hidden.len()
+    }
+
+    /// Ends the blocks opened since the names declared were `mark` many.
+    pub fn leave(self: &mut Self, mark: usize) {
+        while self.hidden.len() > mark {
+            let (name, local: before) = self.hidden.pop() else { panic("longer than the mark") }
+            self.visible[name.index()] = before
+        }
+    }
+
+    /// Moves to another module, outside every `impl` block and every generic definition of
+    /// it.
+    pub fn enter(self: &mut Self, module: Id[Module]) {
+        self.module = module
+        self.file = self.program.modules[module].file
+        self.self_of = None
+        self.item = None
+        self.env = Run.new(0, 0)
+        self.generic_scope = Run.new(0, 0)
+        self.instance_args = None
+    }
+
+    /// Moves to an item: its module, and the `impl` block or the trait it is in.
+    pub fn enter_function(self: &mut Self, def: Id[Def]) {
+        let Def(module, parent, kind: _, name: _, node: _, visibility: _) = self.program.defs[def]
+        self.enter(module)
+        self.self_of = match parent {
+            Parent.Module => None,
+            Parent.Impl(block) => Some(self.block_self(block)),
+            Parent.Trait(def: _) => Some(Ok(SelfOf.Trait)),
+            Parent.Body(def: _) => panic("a closure is checked with its body"),
+        }
+        self.item = Some(def)
+        // The body of one instance names the parameters of its function.
+        let declared = match specialized(self.program, def) {
+            Some(Instance(def, args)) => {
+                self.instance_args = Some(args)
+                def
+            },
+            None => def,
+        }
+        self.env = self.program.bounds[declared]
+        self.generic_scope = self.program.generics[declared]
+    }
+
+    /// `ty`, written in the parameters of the scope, with what each stands for in the instance
+    /// being read put in, where one is.
+    pub fn in_instance(self: &mut Self, ty: Id[TyKind]) -> Id[TyKind] {
+        match self.instance_args {
+            Some(args) => subst(self.program, ty, args),
+            None => ty,
+        }
+    }
+
+    /// Generic arguments, as [`in_instance`](Self::in_instance) gives a type.
+    pub fn args_in_instance(self: &mut Self, inner: Id[[Arg]]) -> Id[[Arg]] {
+        match self.instance_args {
+            Some(args) => subst_args(self.program, inner, args),
+            None => inner,
+        }
+    }
+
+    /// Whether the body of one instance is being read.
+    pub fn is_in_instance(self: &Self) -> bool {
+        self.instance_args.is_some()
+    }
+
+    /// The bounds that hold where the item is being read, a run of the program's
+    /// `predicates`.
+    pub fn env(self: &Self) -> Run {
+        self.env
+    }
+
+    /// What the item being read is declared in.
+    pub fn current_parent(self: &Self) -> Option[Parent] {
+        match self.item {
+            Some(def) => Some(self.program.defs[def].parent),
+            None => None,
+        }
+    }
+
+    /// What `Self` stands for in the `impl` block `block`, whose type is read.
+    fn block_self(self: &Self, block: Id[ImplBlock]) -> Result[SelfOf, Reported] {
+        match self.program.impls[block].of {
+            ImplOf.Ty(target: Lazy.Done(value: target), mark: _) => match target {
+                Ok(each) => Ok(SelfOf.Ty(owner: each)),
+                Err(reported) => Err(reported),
+            },
+            ImplOf.Trait(header: Lazy.Done(value: header), derived: _, safety: _) => match header {
+                Ok(header) => Ok(SelfOf.Impl(ty: self_arg(self.program, header))),
+                Err(reported) => Err(reported),
+            },
+            ImplOf.Ty(mark: _, target: _) | ImplOf.Trait(derived: _, safety: _, header: _) => {
+                panic("an item is read after every block's type")
+            },
+        }
+    }
+
+    /// The type `Self` is: the type of a block, with the block's parameters for the type's,
+    /// or a trait's first parameter.
+    pub fn self_of_ty(self: &mut Self, of: SelfOf) -> Id[TyKind] {
+        match of {
+            SelfOf.Ty(owner) => owner_ty(self, owner),
+            SelfOf.Impl(ty) => ty,
+            SelfOf.Trait => match self.param_arg(0) {
+                Ok(Arg.Ty(ty)) => ty,
+                _ => panic("a trait's first parameter is its type, `Self`"),
+            },
+        }
+    }
+
+    /// The generic arguments of the struct or enum that `token` names, where it is `Self`.
+    pub fn args_of_self(self: &mut Self, token: TokenId) -> Option[Id[[Arg]]] {
+        if Builtin.from_name(self.token_text(token)) != Some(Builtin.SelfType) {
+            return None
+        }
+        let ty = self.self_of_ty(
+            (match self.self_of? {
+                Ok(value) => Some(value),
+                Err(_) => None,
+            })?,
+        )
+        let ty = self.in_instance(ty)
+        match self.program.types[ty] {
+            TyKind.Adt(args, def: _) => Some(args),
+            _ => None,
+        }
+    }
+
+    /// Moves into a struct or an enum, to read its fields in the scope of its parameters.
+    pub fn enter_adt(self: &mut Self, def: Id[Def]) {
+        self.enter(self.program.defs[def].module)
+        self.generic_scope = self.program.generics[def]
+    }
+
+    /// Reads something declared elsewhere, by `read`, which moves there, and comes back.
+    pub fn away[T](self: &mut Self, read: fn(&mut Self) -> T) -> T {
+        let module = self.module
+        let self_of = self.self_of
+        let item = self.item
+        let env = self.env
+        let scope = self.generic_scope
+        let instance_args = self.instance_args
+        let result = read(self)
+        self.enter(module)
+        self.self_of = self_of
+        self.item = item
+        self.env = env
+        self.generic_scope = scope
+        self.instance_args = instance_args
+        result
+    }
+
+    /// The generic parameter named `name` in the scope here, by its position in the run of
+    /// its definition.
+    pub fn generic_named(self: &Self, name: Id[Str]) -> Option[(nth: usize, param: GenericParam)] {
+        let params = items_of(self.program.generic_params.as_slice(), self.generic_scope)
+        let nth = params.iter().position(|param| param.name == name)?
+        Some((nth: nth, param: params[nth]))
+    }
+
+    /// A generic parameter of the scope here as its definition's argument for itself: a
+    /// type parameter as its type, a value parameter as its value.
+    pub fn param_arg(self: &mut Self, nth: usize) -> Result[Arg, Reported] {
+        let param = self.program.generic_params[self.generic_scope.start() + nth]
+        Ok(match param.kind {
+            GenericKind.Ty(marks, default: _) => Arg.Ty(
+                ty: self.intern(
+                    TyKind.Param(param: ParamTy(index: nth, name: param.name, marks: marks)),
+                ),
+            ),
+            GenericKind.Value(value: ty) => {
+                let value = Value.Param(index: nth, name: param.name, ty: ty?)
+                Arg.Value(value: self.program.values.intern(value))
+            },
+        })
+    }
+
+    /// The value parameter at the position `nth` of the scope here, as a body names it.
+    pub fn param_value(self: &mut Self, nth: usize) -> Id[Value] {
+        let value = match self.param_arg(nth) {
+            Ok(Arg.Value(value)) => value,
+            _ => { panic("a value parameter of a type is a value") },
+        }
+        match self.instance_args {
+            Some(args) => subst_value(self.program, value, args),
+            None => value,
+        }
+    }
+
+    pub fn module(self: &Self) -> Id[Module] {
+        self.module
+    }
+
+    pub fn node(self: &Self, node: NodeId) -> Node {
+        self.program.asts[self.file].node(node)
+    }
+
+    /// The `nth` node of a list, which has one: a list is read by position, as holding it
+    /// would hold the program.
+    pub fn nth(self: &Self, list: NodeList, nth: usize) -> NodeId {
+        self.program.asts[self.file].list(list)[nth]
+    }
+
+    pub fn first_token(self: &Self, node: NodeId) -> TokenId {
+        self.program.asts[self.file].first_token(node)
+    }
+
+    pub fn last_token(self: &Self, node: NodeId) -> TokenId {
+        self.program.asts[self.file].last_token(node)
+    }
+
+    /// The token after `token`, which is of `kind`: the word after an expression, as `else`,
+    /// which the parser takes on its line alone.
+    pub fn token_after(self: &Self, token: TokenId, kind: TokenKind) -> TokenId {
+        let next = TokenId.new(token.index() + 1)
+        assert_eq(self.program.asts[self.file].tokens().get(next).kind, kind)
+        next
+    }
+
+    /// The first token of `kind` in `node`, which holds one: a word before a function's `fn`.
+    pub fn token_of(self: &Self, node: NodeId, kind: TokenKind) -> TokenId {
+        let ast = &self.program.asts[self.file]
+        for nth in ast.first_token(node).index()..ast.last_token(node).index() + 1 {
+            if ast.tokens().get(TokenId.new(nth)).kind == kind {
+                return TokenId.new(nth)
+            }
+        }
+        panic("the node holds a token of the kind")
+    }
+
+    pub fn token_text(self: &Self, token: TokenId) -> &Str {
+        let text = self.program.files[self.file].text()
+        token_text(self.program.asts[self.file].tokens(), text, token)
+    }
+
+    /// Appends the text the piece of a string at `token` stands for.
+    pub fn push_text(self: &Self, token: TokenId, out: &mut String) {
+        let text = self.program.files[self.file].text()
+        let tokens = self.program.asts[self.file].tokens()
+        tokens.push_text(text, token, out)
+    }
+
+    pub fn symbol(self: &mut Self, token: TokenId) -> Id[Str] {
+        let text = self.program.files[self.file].text()
+        let name = token_text(self.program.asts[self.file].tokens(), text, token)
+        self.program.symbols.intern(name)
+    }
+
+    pub fn at(self: &Self, node: NodeId) -> Location {
+        self.program.node_location(self.file, node)
+    }
+
+    pub fn at_token(self: &Self, token: TokenId) -> Location {
+        self.program.token_location(self.file, token)
+    }
+
+    pub fn error(self: &mut Self, error: SemaError) -> Reported {
+        self.program.errors.push(error)
+        Reported()
+    }
+
+    pub fn unsupported(self: &mut Self, node: NodeId) -> Reported {
+        let at = self.at(node)
+        self.error(SemaError.Unsupported(at: at))
+    }
+
+    pub fn intern(self: &mut Self, ty: TyKind) -> Id[TyKind] {
+        self.program.types.intern(ty)
+    }
+
+    /// Reports a name the language declares, written at `token` to declare something.
+    pub fn declarable(self: &mut Self, token: TokenId) -> Result[(), Reported] {
+        if Builtin.from_name(self.token_text(token)).is_none() {
+            return Ok(())
+        }
+        let at = self.at_token(token)
+        Err(self.error(SemaError.ReservedName(at: at)))
+    }
+
+    /// Where the module declares `name`, as an item or by a `use`.
+    pub fn declared(self: &Self, name: Id[Str]) -> Option[Location] {
+        let module = &self.program.modules[self.module]
+        if let def = module.items.get(&name) {
+            return Some(self.program.def_location(*def))
+        }
+        let import = module.imports.get(&name)?
+        Some(self.at_token(import.name))
+    }
+
+    /// What the name at `token` stands for in the module, which uses it.
+    pub fn name(self: &mut Self, token: TokenId) -> Result[Named, Reported] {
+        let named = self.stands_for(token)?
+        let at = self.at_token(token)
+        match named {
+            Named.Def(def) => {
+                // `Self` is another name of what it is written in.
+                if Builtin.from_name(self.token_text(token)) != Some(Builtin.SelfType) {
+                    self.used(def, at)
+                }
+            },
+            Named.Variant(def, variant) => self.used_variant(def, variant, at),
+            Named.Module(module: _) | Named.Builtin(value: _) => { },
+        }
+        Ok(named)
+    }
+
+    /// [`name`](Self::name) where no variant stands, as for a type, a trait or a module:
+    /// `Some` stays the language's name, with its enum not read, as a field of that enum may be
+    /// what names it.
+    pub fn name_of_item(self: &mut Self, token: TokenId) -> Result[Named, Reported] {
+        match Builtin.from_name(self.token_text(token)) {
+            Some(Builtin.LangVariant(item)) => {
+                Ok(Named.Builtin(value: Builtin.LangVariant(item: item)))
+            },
+            _ => self.name(token),
+        }
+    }
+
+    /// Tells that the item `def` is named at `at`, where it is deprecated.
+    pub fn used(self: &mut Self, def: Id[Def], at: Location) {
+        let Def(node, name, kind: _, module: _, visibility: _, parent: _) = self.program.defs[def]
+        note_use(self.program, def, node, name, at)
+    }
+
+    /// Tells that the variant at `variant` of the enum `def`, whose variants are read, is named
+    /// at `at`, where it is deprecated.
+    pub fn used_variant(self: &mut Self, def: Id[Def], variant: usize, at: Location) {
+        let Variant(node, name, fields: _) = variants(self.program, def)[variant]
+        note_use(self.program, def, node, name, at)
+    }
+
+    /// What the name at `token` stands for in the module.
+    fn stands_for(self: &mut Self, token: TokenId) -> Result[Named, Reported] {
+        let name = self.symbol(token)
+        let module = &self.program.modules[self.module]
+        if let def = module.items.get(&name) {
+            return Named.Def(def: *def)
+        }
+        if let import = module.imports.get(&name) {
+            return match import.target {
+                Ok(entity) => Ok(Named.from(entity)),
+                Err(reported) => Err(reported),
+            }
+        }
+        let at = self.at_token(token)
+        match Builtin.from_name(self.token_text(token)) {
+            Some(Builtin.SelfType) => match self.self_of {
+                Some(Ok(of)) => {
+                    let ty = self.self_of_ty(of)
+                    let ty = self.in_instance(ty)
+                    match self.program.types[ty] {
+                        TyKind.Adt(def, args: _) => Ok(Named.Def(def: def)),
+                        // A built-in type's functions are named through the type, and a
+                        // trait's through a value.
+                        _ => Err(self.error(SemaError.Unsupported(at: at))),
+                    }
+                },
+                Some(Err(reported)) => Err(reported),
+                None => Err(self.error(SemaError.SelfOutsideImpl(at: at))),
+            },
+            Some(Builtin.Lang(item)) => match lang_def(self, item, LangUse.Name, at) {
+                Ok(each) => Ok(Named.Def(def: each)),
+                Err(reported) => Err(reported),
+            },
+            Some(Builtin.LangVariant(item)) => {
+                let def = lang_def(self, item, LangUse.Name, at)?
+                enum_variants(self, def)?.drop()
+                // A lang enum of another shape is reported.
+                let variant = self.program.variant_indices.get(&MemberKey(def: def, name: name))
+                match variant {
+                    Some(variant) => Ok(Named.Variant(def: def, variant: *variant)),
+                    None => Err(Reported()),
+                }
+            },
+            Some(builtin) => Ok(Named.Builtin(value: builtin)),
+            None => Err(self.error(SemaError.Unresolved(at: at))),
+        }
+    }
+
+    /// The item of `module` named at `token`, which this module may name, and uses.
+    pub fn member(
+        self: &mut Self,
+        module: Id[Module],
+        token: TokenId,
+    ) -> Result[Id[Def], Reported] {
+        let def = self.item_of(module, token)?
+        let at = self.at_token(token)
+        self.used(def, at)
+        Ok(def)
+    }
+
+    /// The item of `module` named at `token`, which this module may name.
+    pub fn item_of(
+        self: &mut Self,
+        module: Id[Module],
+        token: TokenId,
+    ) -> Result[Id[Def], Reported] {
+        let name = self.symbol(token)
+        let at = self.at_token(token)
+        let def = self.program.modules[module].items.get(&name) else {
+            fail self.error(SemaError.Unresolved(at: at))
+        }
+        if self.program.defs[*def].visibility == Visibility.Private && module != self.module {
+            let declared = self.program.def_location(*def)
+            fail self.error(SemaError.Private(at: at, declared: declared))
+        }
+        Ok(*def)
+    }
+
+    /// The module the expression before a dot names, in a type.
+    pub fn module_at(self: &mut Self, node: NodeId) -> Result[Id[Module], Reported] {
+        match self.node(node) {
+            Node.Name => { },
+            _ => { fail self.unsupported(node) },
+        }
+        match self.name_of_item(self.first_token(node))? {
+            Named.Module(module) => Ok(module),
+            Named.Def(def: _) | Named.Variant(def: _, variant: _) | Named.Builtin(value: _) => {
+                Err(self.unsupported(node))
+            },
+        }
+    }
+
+    /// How far what two visibilities both apply to is seen.
+    pub fn seen(a: Visibility, b: Visibility) -> Visibility {
+        match (a: a, b: b) {
+            (a: Visibility.Public, b: Visibility.Public) => Visibility.Public,
+            (a: Visibility.Private, b: _) | (a: _, b: Visibility.Private) => Visibility.Private,
+        }
+    }
+
+    /// Reads the type of every `impl` block, and the header of every impl of a trait with
+    /// what it gives the trait's associated types; finds each block's functions a place under
+    /// their type, where a second function of one name is reported.
+    pub fn impls(self: &mut Self) {
+        for block in self.program.impls.ids() {
+            let ImplBlock(module, node, of) = self.program.impls[block]
+            let mark = match of {
+                ImplOf.Ty(mark, target: _) => mark,
+                _ => {
+                    trait_header(self, block)
+                    continue
+                },
+            }
+            let scope = self.program.impl_generics[block]
+            self.enter(module)
+            self.generic_scope = scope
+            let written = match self.node(node) {
+                Node.Impl(
+                    ty: written,
+                    docs: _,
+                    attributes: _,
+                    safety: _,
+                    generics: _,
+                    implemented: _,
+                    items: _,
+                ) => written,
+                _ => { panic("a block's node is its `impl`") },
+            }
+            let ty = ty_behind(self, written, Visibility.Private, Behind.Mark)
+            let at = self.at(written)
+            let target = match (mark: mark, ty: self.program.types[ty]) {
+                (mark: _, ty: TyKind.Error) => Err(Reported()),
+                (mark: ImplMark.Own, ty: _) => self.own_target(ty, &scope, module, at),
+                // A block's parameters would be the type's, and these have none.
+                (
+                    mark: ImplMark.Lang,
+                    ty: TyKind.Bool | TyKind.Char | TyKind.Int(ty: _) | TyKind.Float(ty: _),
+                ) => if !scope.is_empty() {
+                    Err(self.error(SemaError.Unsupported(at: at)))
+                } else {
+                    Ok(Owner.Builtin(ty: ty))
+                },
+                (mark: ImplMark.Lang, ty: TyKind.Adt(def: _, args: _)) => {
+                    Err(self.error(SemaError.LangImplOfType(at: at)))
+                },
+                (mark: ImplMark.Lang, ty: TyKind.StrTy) => if scope.is_empty() {
+                    Ok(Owner.StrTy)
+                } else {
+                    Err(self.error(SemaError.Unsupported(at: at)))
+                },
+                (mark: ImplMark.Lang, ty: TyKind.Slice(elem: _)) => if scope.len() == 1 &&
+                        ty == owner_ty(self, Owner.Slice) {
+                    Ok(Owner.Slice)
+                } else {
+                    Err(self.error(SemaError.Unsupported(at: at)))
+                },
+                (mark: ImplMark.Lang, ty: TyKind.ArrayTy(elem: _, len: _)) => if scope.len() == 2 &&
+                        ty == owner_ty(self, Owner.ArrayTy) {
+                    Ok(Owner.ArrayTy)
+                } else {
+                    Err(self.error(SemaError.Unsupported(at: at)))
+                },
+                (mark: ImplMark.Lang, ty: TyKind.Ptr(mutability, pointee: _)) => if scope.len() ==
+                    1 &&
+                        ty == owner_ty(self, Owner.Ptr(value: mutability)) {
+                    Ok(Owner.Ptr(value: mutability))
+                } else {
+                    Err(self.error(SemaError.Unsupported(at: at)))
+                },
+                (mark: ImplMark.Lang, ty: TyKind.Tuple(fields: _)) => {
+                    Err(self.error(SemaError.ImplBuiltin(ty: ty, at: at)))
+                },
+                // A block for some arguments of an array alone is not checked yet, as one of
+                // a struct's; a type reached through a reference takes its functions with
+                // `@intrinsic`, which reads its length.
+                (
+                    mark: ImplMark.Lang,
+                    ty: TyKind.Unit |
+                        TyKind.NeverTy |
+                        TyKind.Ref(mutability: _, pointee: _) |
+                        TyKind.Dyn(dyn_ty: _) |
+                        TyKind.Fn(fn_ty: _) |
+                        TyKind.Param(param: _) |
+                        TyKind.Assoc(assoc: _),
+                ) => Err(self.error(SemaError.Unsupported(at: at))),
+                (mark: ImplMark.Lang, ty: TyKind.Closure(closure: _)) => {
+                    panic("a closure's type is written nowhere")
+                },
+                (mark: ImplMark.Lang, ty: TyKind.Infer(var: _)) => {
+                    panic("a type written is stated")
+                },
+            }
+            self.program.impls[block].of = ImplOf.Ty(mark: mark, target: Lazy.Done(value: target))
+        }
+        for def in self.program.defs.ids() {
+            let Def(name, parent, kind: _, module: _, node: _, visibility: _) = self.program.defs[
+                def,
+            ]
+            let block = parent.block() else { continue }
+            let owner = match self.program.impls[block].of {
+                ImplOf.Ty(target: Lazy.Done(value: Ok(owner)), mark: _) => owner,
+                _ => { continue },
+            }
+            if let first = self.program.methods.get(&OwnedName(owner: owner, name: name)) {
+                let at = self.program.def_location(def)
+                let first = self.program.def_location(*first)
+                self.error(SemaError.Redeclared(at: at, first: first)).drop()
+            } else {
+                self.program.methods.insert(OwnedName(owner: owner, name: name), def).drop()
+            }
+        }
+    }
+
+    /// The struct or enum a block with no marker is for, `ty`, written at `at` in `module`
+    /// with the block's parameters `scope`: one of its own module, with every parameter its
+    /// own, in their order.
+    fn own_target(
+        self: &mut Self,
+        ty: Id[TyKind],
+        scope: &Run,
+        module: Id[Module],
+        at: Location,
+    ) -> Result[Owner, Reported] {
+        let is_whole = match self.program.types[ty] {
+            TyKind.Adt(def, args: _) => {
+                self.program.generics[def].len() == scope.len() && ty == self_ty(self, def)
+            },
+            _ => false,
+        }
+        match self.program.types[ty] {
+            TyKind.Adt(def, args: _) => if self.program.defs[def].module != module {
+                let declared = self.program.def_location(def)
+                Err(self.error(SemaError.ImplElsewhere(at: at, declared: declared)))
+            } else if !is_whole {
+                // A block for some arguments of a type alone is not checked yet: its parameters
+                // are the type's, in their order.
+                Err(self.error(SemaError.Unsupported(at: at)))
+            } else {
+                Ok(Owner.Adt(def: def))
+            },
+            TyKind.Bool |
+            TyKind.Char |
+            TyKind.Int(ty: _) |
+            TyKind.Float(ty: _) |
+            TyKind.Unit |
+            TyKind.NeverTy |
+            TyKind.Ref(mutability: _, pointee: _) |
+            TyKind.Ptr(mutability: _, pointee: _) |
+            TyKind.Tuple(fields: _) |
+            TyKind.ArrayTy(elem: _, len: _) |
+            TyKind.StrTy |
+            TyKind.Slice(elem: _) => Err(self.error(SemaError.ImplBuiltin(ty: ty, at: at))),
+            TyKind.Param(param: _) |
+            TyKind.Assoc(assoc: _) |
+            TyKind.Fn(fn_ty: _) |
+            TyKind.Dyn(dyn_ty: _) => { Err(self.error(SemaError.Unsupported(at: at))) },
+            TyKind.Error => Err(Reported()),
+            TyKind.Infer(var: _) => panic("a type written is stated"),
+            TyKind.Closure(closure: _) => panic("a closure's type is written nowhere"),
+        }
+    }
+}

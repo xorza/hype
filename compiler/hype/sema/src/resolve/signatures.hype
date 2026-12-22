@@ -1,0 +1,702 @@
+//! What the declaration of a function states.
+
+use collections.id.Id
+use program.{NO_EFFECTS, NO_GIVEN, Program}
+use program.adt.is_option_of
+use program.closure.function_result_from
+use program.def.{Def, DefKind, Parent}
+use program.deprecated.is_deprecated
+use program.error.{OperationWhy, SemaError}
+use program.generic_param.{GenericKind, GenericParam}
+use program.hint.{Hint, bare_marker, hint}
+use program.impl_block.Owner
+use program.intrinsic.Intrinsic
+use program.lang.LangItem
+use program.lang_shapes.LangTy
+use program.layouts.elem
+use program.lazy.Lazy
+use program.regions.region_count
+use program.reported.Reported
+use program.signature.{Arity, ResultSource, Signature}
+use program.ty.{FnTy, NO_THREADS, ParamTy, TyKind}
+use program.used_effect.{operation_of, written_generic_count}
+use resolve.{Resolver, SelfOf}
+use resolve.effect_uses.{effect_params_of, operation_form}
+use resolve.lang.{bytes_ptr, is_lang, is_lang_target, word_ptr}
+use resolve.markers.{own_marker, refuse_marker}
+use resolve.reflection.holds
+use resolve.types.{reference, ty}
+use std.iter.Iterator
+use std.panic.panic
+use std.vec.Vec
+use syntax.node.{Mutability, Node, NodeId, Safety}
+use syntax.number_type.IntType
+
+/// What the declaration of a function states, read once.
+pub fn signature(resolver: &mut Resolver, def: Id[Def]) -> Result[Signature, Reported] {
+    match resolver.program.signatures[def] {
+        Lazy.Done(value: signature) => { return signature },
+        _ => { },
+    }
+    let signature = resolver.away(|resolver| {
+        resolver.enter_function(def)
+        read_signature(resolver, def)
+    })
+    resolver.program.signatures[def] = Lazy.Done(value: signature)
+    signature
+}
+
+fn read_signature(resolver: &mut Resolver, def: Id[Def]) -> Result[Signature, Reported] {
+    let function = resolver.program.defs[def]
+    // A function of a type is seen outside its module where it and the type both are
+    // `pub`; one of a block for no struct states nothing.
+    let self_of = match resolver.self_of {
+        Some(of) => Some(of?),
+        None => None,
+    }
+    let visibility = match self_of {
+        Some(SelfOf.Ty(owner: Owner.Adt(def: owner))) => {
+            Resolver.seen(function.visibility, resolver.program.defs[owner].visibility)
+        },
+        // A built-in type is seen everywhere, and a trait's items where it is.
+        Some(
+            SelfOf.Ty(
+                owner: Owner.Builtin(ty: _) |
+                    Owner.StrTy |
+                    Owner.Slice |
+                    Owner.ArrayTy |
+                    Owner.Ptr(value: _),
+            ) |
+                SelfOf.Impl(ty: _) |
+                SelfOf.Trait,
+        ) |
+        None => function.visibility,
+    }
+    let self_ty = match self_of {
+        Some(of) => Some(resolver.self_of_ty(of)),
+        None => None,
+    }
+    let (attributes, safety, params, variadic, ret, used_effects, body) = match resolver.node(
+        function.node,
+    ) {
+        Node.Fn(
+            attributes,
+            safety,
+            params,
+            variadic,
+            ret,
+            used_effects,
+            body,
+            docs: _,
+            visibility: _,
+            asyncness: _,
+            linkage: _,
+            name: _,
+            generics: _,
+        ) => (
+            attributes: attributes,
+            safety: safety,
+            params: params,
+            variadic: variadic,
+            ret: ret,
+            used_effects: used_effects,
+            body: body,
+        ),
+        _ => { panic("a function's node is its declaration") },
+    }
+    mut unsupported = Ok(())
+    // `@lang` and `@deprecated` are the collector's, and `@intrinsic` marks a function of the program's
+    // own once.
+    mut is_intrinsic = false
+    mut test = None
+    mut hints: Vec[(hint: Hint, node: NodeId)] = Vec.new(resolver.program.heap)
+    let file = resolver.program.modules[resolver.module].file
+    for nth in 0..attributes.len() {
+        let marker = resolver.nth(attributes, nth)
+        if is_lang(resolver, marker) || is_deprecated(resolver.program, resolver.file, marker) {
+            continue
+        }
+        if is_marker(resolver, marker, "intrinsic") &&
+                !is_intrinsic &&
+                function.kind == DefKind.Fn {
+            is_intrinsic = true
+            continue
+        }
+        if let hint = hint(resolver.program, file, marker) {
+            if body.is_none() {
+                refuse_marker(resolver, marker)
+            } else if let (hint: _, node: first) = {
+                mut found = None
+                for item in &hints {
+                    let (hint: of, node: _) = item
+                    if of == &hint {
+                        found = Some(item)
+                        break
+                    }
+                }
+                found
+            } {
+                let at = resolver.at(marker)
+                let first = resolver.at(*first)
+                resolver.error(SemaError.WrittenTwice(at: at, first: first)).drop()
+            }
+            hints.push((hint: hint, node: marker))
+            continue
+        }
+        if is_marker(resolver, marker, "test") {
+            let is_plain = function.parent == Parent.Module &&
+                body.is_some() &&
+                safety == Safety.Safe &&
+                written_generic_count(resolver.program, def) == 0
+            if !is_plain {
+                refuse_marker(resolver, marker)
+            } else if let first = test {
+                let at = resolver.at(marker)
+                let first = resolver.at(first)
+                resolver.error(SemaError.WrittenTwice(at: at, first: first)).drop()
+            } else {
+                test = Some(marker)
+                resolver.program.tests.push(def)
+            }
+            continue
+        }
+        unsupported = own_marker(resolver, def, function.node, marker)
+        if unsupported.is_err() {
+            break
+        }
+    }
+    unsupported?
+    let effects = match resolver.program.used_effects.get(&def) {
+        Some(found) => Some(*found),
+        None => None,
+    }
+    let effects = effects.unwrap_or(Ok(NO_EFFECTS))
+    let operation_of = operation_of(resolver.program, def)
+    if operation_of.is_some() && !used_effects.is_empty() {
+        let at = resolver.at(resolver.nth(used_effects, 0))
+        let why = OperationWhy.Uses
+        resolver.error(SemaError.OperationForm(why: why, at: at)).drop()
+    }
+    mut receiver = Ok(false)
+    resolver.tys.clear()
+    for nth in 0..params.len() {
+        let (name, written) = match resolver.node(resolver.nth(params, nth)) {
+            Node.Param(name, ty: written, mutability: _) => (name: name, written: written),
+            _ => { panic("a tree with no error holds whole parameters") },
+        }
+        let ty = ty(resolver, written, visibility)
+        resolver.tys.push(ty)
+        let self_ty = (match self_ty {
+            Some(found) => (resolver.token_text(name) == "self").then(|| found),
+            None => None,
+        }) else { continue }
+        let at = if nth > 0 {
+            Some(resolver.at_token(name))
+        } else {
+            (!is_receiver(resolver, ty, self_ty)).then(|| resolver.at(written))
+        }
+        receiver = match at {
+            Some(at) => Err(resolver.error(SemaError.Receiver(at: at))),
+            None => match receiver {
+                Ok(_) => Ok(true),
+                Err(reported) => Err(reported),
+            },
+        }
+    }
+    mut tys = Vec.from_slice(resolver.program.heap, resolver.tys.as_slice())
+    let params = resolver.program.ty_lists.intern(tys.as_slice())
+    let ret = match ret {
+        Some(ret) => ty(resolver, ret, visibility),
+        None => resolver.intern(TyKind.Unit),
+    }
+    let has_receiver = receiver?
+    // An operation's result refers to what its other parameters do, and to nothing of the
+    // implementation, which the next operation may change.
+    let result_from = if operation_of.is_some() && has_receiver {
+        let others = resolver.program.ty_lists.intern(&tys.as_slice()[1..tys.len()])
+        let others = FnTy(params: others, ret: ret, given: NO_GIVEN, threads: NO_THREADS)
+        function_result_from(resolver.program, others, 1)
+    } else {
+        result_from(resolver, params, ret, match self_of {
+            Some(found) => has_receiver.then(|| found),
+            None => None,
+        })
+    }
+    let effects = effects?
+    effect_params_of(resolver, def, effects, &mut tys)
+    let params = resolver.program.ty_lists.intern(tys.as_slice())
+    let signature = Signature(
+        params: params,
+        ret: ret,
+        has_receiver: has_receiver,
+        safety: safety,
+        arity: match variadic {
+            Some(_) => Arity.Variadic,
+            None => Arity.Fixed,
+        },
+        effects: effects,
+        result_from: result_from,
+        given: NO_GIVEN,
+    )
+    if operation_of.is_some() &&
+            (match function.parent {
+                Parent.Trait(def: _) => true,
+                _ => false,
+            }) {
+        operation_form(resolver, def, signature)
+    }
+    if is_intrinsic {
+        intrinsic(resolver, def, self_of, self_ty, signature)?
+    }
+    Ok(signature)
+}
+
+/// Reads which function the compiler supplies the function `def` marked `@intrinsic`
+/// is, declared in a module, `self_of` `None`, or in a block, whose type is `self_ty`:
+/// the one of its name, of the shape the compiler takes. None is a trait's or an impl's.
+pub fn intrinsic(
+    resolver: &mut Resolver,
+    def: Id[Def],
+    self_of: Option[SelfOf],
+    self_ty: Option[Id[TyKind]],
+    signature: Signature,
+) -> Result[(), Reported] {
+    let at = resolver.program.def_location(def)
+    let name = resolver.program.name(def)
+    let found = match self_of {
+        None => Intrinsic.find(None, name),
+        Some(SelfOf.Ty(owner)) => Intrinsic.find(Some(owner), name),
+        Some(SelfOf.Impl(ty: _) | SelfOf.Trait) => None,
+    }
+    let intrinsic = found else {
+        let reported = resolver.error(SemaError.UnknownIntrinsic(at: at))
+        resolver.program.intrinsics.insert(def, Err(reported)).drop()
+        fail reported
+    }
+    resolver.program.intrinsics.insert(def, Ok(intrinsic)).drop()
+    let usize_ty = resolver.intern(TyKind.Int(ty: IntType.Usize))
+    let isize_ty = resolver.intern(TyKind.Int(ty: IntType.Isize))
+    let bytes = bytes_ptr(resolver)
+    let word_ptr = word_ptr(resolver)
+    let word = resolver.program.pointee(word_ptr)
+    let byte = resolver.program.pointee(bytes)
+    let byte_slice = resolver.intern(TyKind.Slice(elem: byte))
+    let byte_slice = reference(resolver, Mutability.Shared, byte_slice)
+    let text = resolver.intern(TyKind.StrTy)
+    let text = reference(resolver, Mutability.Shared, text)
+    // A function of no type is given neither.
+    let of = self_ty else text
+    let shared = reference(resolver, Mutability.Shared, of)
+    let mutable = reference(resolver, Mutability.Mutable, of)
+    if intrinsic == Intrinsic.Target {
+        let is_shape = self_ty.is_none() &&
+            resolver.program.generics[def].is_empty() &&
+            resolver.program.ty_lists.get(signature.params).is_empty() &&
+            signature.safety == Safety.Safe &&
+            is_lang_target(resolver, signature.ret)
+        return if is_shape {
+            Ok(())
+        } else {
+            Err(resolver.error(SemaError.IntrinsicShape(intrinsic: intrinsic, at: at)))
+        }
+    }
+    let program = &*resolver.program
+    let generics = program.generics[def]
+    let generics = &program.generic_params.as_slice()[generics.start()..generics.end()]
+    let params = program.ty_lists.get(signature.params)
+    let Signature(
+        ret,
+        has_receiver,
+        safety,
+        params: _,
+        arity: _,
+        effects: _,
+        result_from: _,
+        given: _,
+    ) = signature
+    let is_shape = match (intrinsic: intrinsic, self_ty: self_ty) {
+        (intrinsic: Intrinsic.SizeOf | Intrinsic.AlignOf, self_ty: None) => {
+            generics.len() == 1 &&
+                is_plain_ty(generics, 0) &&
+                params.is_empty() &&
+                ret == usize_ty &&
+                safety == Safety.Safe
+        },
+        (intrinsic: Intrinsic.Add | Intrinsic.Sub, self_ty: Some(self_ty)) => {
+            generics.len() == 1 &&
+                has_receiver &&
+                params == &[self_ty, usize_ty] &&
+                ret == self_ty &&
+                safety == Safety.Unsafe
+        },
+        // `*U` of the mutability of `self`, `U` the function's own parameter.
+        (intrinsic: Intrinsic.Cast, self_ty: Some(self_ty)) => {
+            let is_cast = match (self_ty: program.types[self_ty], ret: program.types[ret]) {
+                (
+                    self_ty: TyKind.Ptr(mutability, pointee: _),
+                    ret: TyKind.Ptr(mutability: to, pointee),
+                ) => {
+                    mutability == to &&
+                        (match program.types[pointee] {
+                            TyKind.Param(param: ParamTy(index: 1, name: _, marks: _)) => true,
+                            _ => false,
+                        })
+                },
+                _ => false,
+            }
+            generics.len() == 2 &&
+                is_plain_ty(generics, 1) &&
+                has_receiver &&
+                params == &[self_ty] &&
+                is_cast &&
+                safety == Safety.Safe
+        },
+        (intrinsic: Intrinsic.CastMut, self_ty: Some(self_ty)) => {
+            let pointee = program.pointee(self_ty)
+            generics.len() == 1 &&
+                has_receiver &&
+                params == &[self_ty] &&
+                program.types[ret] ==
+                    TyKind.Ptr(mutability: Mutability.Mutable, pointee: pointee) &&
+                safety == Safety.Safe
+        },
+        (intrinsic: Intrinsic.Read, self_ty: Some(self_ty)) => {
+            generics.len() == 1 &&
+                has_receiver &&
+                params == &[self_ty] &&
+                ret == program.pointee(self_ty) &&
+                safety == Safety.Unsafe
+        },
+        (intrinsic: Intrinsic.Write, self_ty: Some(self_ty)) => {
+            generics.len() == 1 &&
+                has_receiver &&
+                params == &[self_ty, program.pointee(self_ty)] &&
+                program.types[ret] == TyKind.Unit &&
+                safety == Safety.Unsafe
+        },
+        (
+            intrinsic: Intrinsic.DropInPlace | Intrinsic.SizeOfValue | Intrinsic.AlignOfValue,
+            self_ty: Some(self_ty),
+        ) => {
+            let result = match intrinsic {
+                Intrinsic.DropInPlace => TyKind.Unit,
+                _ => TyKind.Int(ty: IntType.Usize),
+            }
+            generics.len() == 1 &&
+                has_receiver &&
+                params == &[self_ty] &&
+                program.types[ret] == result &&
+                safety == Safety.Unsafe
+        },
+        // Of `[T]`, whose block has its `T` alone, or of `Str`, whose block has none.
+        (intrinsic: Intrinsic.Len, self_ty: Some(self_ty)) => {
+            let count = if program.types[self_ty] == TyKind.StrTy { 0_usize } else { 1 }
+            generics.len() == count &&
+                has_receiver &&
+                params == &[shared] &&
+                ret == usize_ty &&
+                safety == Safety.Safe
+        },
+        (intrinsic: Intrinsic.AsPtr | Intrinsic.AsMutPtr, self_ty: Some(self_ty)) => {
+            let mutability = match intrinsic {
+                Intrinsic.AsPtr => Mutability.Shared,
+                _ => Mutability.Mutable,
+            }
+            let elem = elem(program, self_ty)
+            let this = match mutability {
+                Mutability.Shared => shared,
+                Mutability.Mutable => mutable,
+            }
+            generics.len() == 1 &&
+                has_receiver &&
+                params == &[this] &&
+                program.types[ret] == TyKind.Ptr(mutability: mutability, pointee: elem) &&
+                safety == Safety.Safe
+        },
+        (intrinsic: Intrinsic.AsBytes, self_ty: Some(_)) => {
+            generics.is_empty() &&
+                has_receiver &&
+                params == &[text] &&
+                ret == byte_slice &&
+                safety == Safety.Safe
+        },
+        (intrinsic: Intrinsic.FromBytes, self_ty: Some(_)) => {
+            generics.is_empty() && params == &[byte_slice] && ret == text && safety == Safety.Unsafe
+        },
+        // A pointer to the function's own parameter, and a reference of its mutability to
+        // a slice of it.
+        (intrinsic: Intrinsic.FromParts | Intrinsic.FromPartsMut, self_ty: None) => {
+            let expected = match intrinsic {
+                Intrinsic.FromParts => Mutability.Shared,
+                _ => Mutability.Mutable,
+            }
+            generics.len() == 1 &&
+                is_plain_ty(generics, 0) &&
+                params.len() == 2 &&
+                params[1] == usize_ty &&
+                (match (left: program.types[params[0]], ret: program.types[ret]) {
+                    (
+                        left: TyKind.Ptr(mutability, pointee: elem),
+                        ret: TyKind.Ref(mutability: given, pointee: slice),
+                    ) => {
+                        mutability == expected &&
+                            given == expected &&
+                            is_param(program, elem) &&
+                            program.types[slice] == TyKind.Slice(elem: elem)
+                    },
+                    _ => false,
+                }) &&
+                safety == Safety.Unsafe
+        },
+        (intrinsic: Intrinsic.OffsetFrom, self_ty: Some(self_ty)) => {
+            generics.len() == 1 &&
+                has_receiver &&
+                params == &[self_ty, self_ty] &&
+                ret == isize_ty &&
+                safety == Safety.Unsafe
+        },
+        (intrinsic: Intrinsic.Address, self_ty: Some(self_ty)) => {
+            generics.len() == 1 &&
+                has_receiver &&
+                params == &[self_ty] &&
+                ret == usize_ty &&
+                safety == Safety.Safe
+        },
+        (intrinsic: Intrinsic.FromAddress, self_ty: None) => {
+            let is_pointer = match program.types[ret] {
+                TyKind.Ptr(mutability: Mutability.Mutable, pointee) => match program.types[
+                    pointee,
+                ] {
+                    TyKind.Param(param: ParamTy(index: 0, name: _, marks: _)) => true,
+                    _ => false,
+                },
+                _ => false,
+            }
+            generics.len() == 1 &&
+                is_plain_ty(generics, 0) &&
+                params == &[usize_ty] &&
+                is_pointer &&
+                safety == Safety.Safe
+        },
+        (intrinsic: Intrinsic.StartThread, self_ty: None) => {
+            generics.is_empty() &&
+                params == &[word_ptr, bytes] &&
+                program.types[ret] == TyKind.Bool &&
+                safety == Safety.Unsafe
+        },
+        (intrinsic: Intrinsic.ThreadEntry, self_ty: None) => {
+            generics.is_empty() && params.is_empty() && ret == usize_ty && safety == Safety.Safe
+        },
+        (intrinsic: Intrinsic.Syscall | Intrinsic.Clone, self_ty: None) => {
+            generics.is_empty() &&
+                params.len() == SYSCALL_PARAMS &&
+                params.iter().all(|param| *param == usize_ty) &&
+                ret == isize_ty &&
+                safety == Safety.Unsafe
+        },
+        (intrinsic: Intrinsic.AtomicLoad, self_ty: None) => {
+            generics.is_empty() && params == &[word_ptr] && ret == word && safety == Safety.Unsafe
+        },
+        (intrinsic: Intrinsic.AtomicStore, self_ty: None) => {
+            generics.is_empty() &&
+                params == &[word_ptr, word] &&
+                program.types[ret] == TyKind.Unit &&
+                safety == Safety.Unsafe
+        },
+        (intrinsic: Intrinsic.AtomicCompareSwap, self_ty: None) => {
+            generics.is_empty() &&
+                params == &[word_ptr, word, word] &&
+                ret == word &&
+                safety == Safety.Unsafe
+        },
+        (intrinsic: Intrinsic.Lock | Intrinsic.Unlock, self_ty: None) => {
+            generics.is_empty() &&
+                params == &[word_ptr] &&
+                program.types[ret] == TyKind.Unit &&
+                safety == Safety.Unsafe
+        },
+        (intrinsic: Intrinsic.HeapAlloc, self_ty: None) => {
+            generics.is_empty() &&
+                params == &[usize_ty, usize_ty] &&
+                is_option_of(program, ret, bytes) &&
+                safety == Safety.Unsafe
+        },
+        (intrinsic: Intrinsic.HeapFree, self_ty: None) => {
+            generics.is_empty() &&
+                params == &[bytes, usize_ty, usize_ty] &&
+                program.types[ret] == TyKind.Unit &&
+                safety == Safety.Unsafe
+        },
+        (intrinsic: Intrinsic.StartData, self_ty: None) => {
+            generics.is_empty() &&
+                params.is_empty() &&
+                program.types[ret] ==
+                    TyKind.Ptr(mutability: Mutability.Mutable, pointee: usize_ty) &&
+                safety == Safety.Unsafe
+        },
+        (intrinsic: Intrinsic.Panic, self_ty: None) => {
+            let fmt = LangTy.Item(item: LangItem.FmtTy)
+            // What writes the message is the library's too.
+            program.lang.get(LangItem.PanicAt).is_some() &&
+                generics.is_empty() &&
+                params.len() == 1 &&
+                program.is_lang_ty(LangItem.PanicAt, params[0], fmt) &&
+                program.types[ret] == TyKind.NeverTy &&
+                safety == Safety.Safe
+        },
+        (intrinsic: Intrinsic.Assert, self_ty: None) => {
+            generics.is_empty() &&
+                params.len() == 1 &&
+                program.types[params[0]] == TyKind.Bool &&
+                program.types[ret] == TyKind.Unit &&
+                safety == Safety.Safe
+        },
+        (
+            intrinsic: Intrinsic.AssertEq |
+                Intrinsic.AssertNe |
+                Intrinsic.AssertLt |
+                Intrinsic.AssertLe |
+                Intrinsic.AssertGt |
+                Intrinsic.AssertGe,
+            self_ty: None,
+        ) => {
+            // What compares them is the library's too, and asks no more of the type.
+            let own = program.bounds_of(def)
+            let is_bound = match compared_at(program, intrinsic) {
+                Some(at) => program.bounds_of(at).iter().all(|bound| {
+                    own.iter().any(|own| own.trait_ref == bound.trait_ref)
+                }),
+                None => false,
+            }
+            is_bound &&
+                generics.len() == 1 &&
+                is_plain_ty(generics, 0) &&
+                params.len() == 2 &&
+                params[0] == params[1] &&
+                (match program.types[params[0]] {
+                    TyKind.Param(param: ParamTy(index: 0, name: _, marks: _)) => true,
+                    _ => false,
+                }) &&
+                program.types[ret] == TyKind.Unit &&
+                safety == Safety.Safe
+        },
+        (intrinsic: Intrinsic.PanicText, self_ty: None) => {
+            generics.is_empty() &&
+                params == &[text] &&
+                program.types[ret] == TyKind.Unit &&
+                safety == Safety.Safe
+        },
+        (intrinsic: Intrinsic.OutOfMemory | Intrinsic.PanicEnd, self_ty: None) => {
+            generics.is_empty() &&
+                params.is_empty() &&
+                program.types[ret] == TyKind.NeverTy &&
+                safety == Safety.Safe
+        },
+        _ => panic("an intrinsic is found where it is declared"),
+    }
+    if !is_shape {
+        fail resolver.error(SemaError.IntrinsicShape(intrinsic: intrinsic, at: at))
+    }
+    Ok(())
+}
+
+/// The library's function that compares what a call of `intrinsic` takes.
+fn compared_at(program: &Program, intrinsic: Intrinsic) -> Option[Id[Def]] {
+    program.lang.get(intrinsic.compared_by()?)
+}
+
+/// Whether a marker is the bare name `name`, as `@must_close`.
+pub fn is_marker(resolver: &Resolver, attribute: NodeId, name: &Str) -> bool {
+    let file = resolver.program.modules[resolver.module].file
+    bare_marker(resolver.program, file, attribute) == Some(name)
+}
+
+/// The parameters a function's result depends on, by `DESIGN.md`'s rules: a method's on
+/// `self`, or on what `self` refers to where its struct is a view; a function's on every
+/// reference parameter. A result that holds no reference depends on nothing, and one with
+/// nothing to depend on refers to the program's constant data. `method_of` is what the
+/// `Self` of a method is, which `self` is or refers to: a trait's method, and an impl's of
+/// one, depends on `self` alone, whatever type implements it.
+fn result_from(
+    resolver: &mut Resolver,
+    params: Id[[Id[TyKind]]],
+    ret: Id[TyKind],
+    method_of: Option[SelfOf],
+) -> Id[[ResultSource]] {
+    let owner = method_of else {
+        let fn_ty = FnTy(params: params, ret: ret, given: NO_GIVEN, threads: NO_THREADS)
+        return function_result_from(resolver.program, fn_ty, 0)
+    }
+    let program = &*resolver.program
+    mut sources = Vec.new(resolver.program.heap)
+    if region_count(program, ret) > 0 {
+        let params = program.ty_lists.get(params)
+        let is_reference = match program.types[params[0]] {
+            TyKind.Ref(mutability: _, pointee: _) => true,
+            _ => false,
+        }
+        let region = match owner {
+            SelfOf.Ty(owner: Owner.Adt(def)) => program.adt_regions.get(&def),
+            SelfOf.Ty(
+                owner: Owner.Builtin(ty: _) |
+                    Owner.StrTy |
+                    Owner.Slice |
+                    Owner.ArrayTy |
+                    Owner.Ptr(value: _),
+            ) => None,
+            SelfOf.Impl(ty: _) | SelfOf.Trait => {
+                sources.push(
+                    if is_reference {
+                        ResultSource.Borrow(param: 0)
+                    } else {
+                        ResultSource.Inner(param: 0)
+                    },
+                )
+                return resolver.program.result_sources.intern(sources.as_slice())
+            },
+        }
+        let is_view = match region {
+            Some(region) => !region.holds_mut,
+            None => false,
+        }
+        if is_reference && !is_view {
+            sources.push(ResultSource.Borrow(param: 0))
+        } else if region.is_some() {
+            sources.push(ResultSource.Inner(param: 0))
+        }
+    }
+    resolver.program.result_sources.intern(sources.as_slice())
+}
+
+/// Whether a type is one a method's `self` has: `Self`, `self_ty`, or a reference to it.
+/// A type that is an error passes, as its error is reported.
+fn is_receiver(resolver: &Resolver, ty: Id[TyKind], self_ty: Id[TyKind]) -> bool {
+    // `Self` is a reference itself in an impl for `&Vec2`.
+    ty == self_ty ||
+        (match resolver.program.types[ty] {
+            TyKind.Ref(pointee, mutability: _) => pointee == self_ty,
+            TyKind.Error => true,
+            _ => false,
+        })
+}
+
+/// How many `usize`s a system call takes: its number and six arguments.
+comptime SYSCALL_PARAMS: usize = 7
+
+/// Whether the parameter at `nth` is a type with no default.
+fn is_plain_ty(generics: &[GenericParam], nth: usize) -> bool {
+    if nth >= generics.len() {
+        return false
+    }
+    match generics[nth].kind {
+        GenericKind.Ty(default: None, marks: _) => true,
+        _ => false,
+    }
+}
+
+fn is_param(program: &Program, ty: Id[TyKind]) -> bool {
+    match program.types[ty] {
+        TyKind.Param(param: _) => true,
+        _ => false,
+    }
+}

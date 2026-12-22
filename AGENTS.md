@@ -11,13 +11,15 @@ into it: it is fetched like any other package.
 
 - **`compiler/rust/`** — the compiler in Rust, `hype`: the one that ships, and the reference the
   others are held to. A cargo workspace, with an [`AGENTS.md`](compiler/rust/AGENTS.md).
-- **`compiler/hype/`** — the compiler in Hype, a package that checks, builds and formats a
-  package, with an [`AGENTS.md`](compiler/hype/AGENTS.md).
+- **`compiler/hype/`** — the compiler in Hype, ten packages that check, build and format
+  packages, with an [`AGENTS.md`](compiler/hype/AGENTS.md).
 - **`library/`** — the standard library, `std`, an ordinary package a program names among its
   dependencies, with an [`AGENTS.md`](library/AGENTS.md).
 - **`tests/`** — the cases every compiler of the language is held to, with an
   [`AGENTS.md`](tests/AGENTS.md).
 - **`examples/`** — packages to try the language on.
+- **`workspace.hype`** — the packages above that are one workspace, so `hype check` and `hype test` from the root
+  take all of them. A new one joins its `members`.
 - **`editors/`** — the tree-sitter grammars, the Zed extensions and the VS Code one, with an
   [`AGENTS.md`](editors/AGENTS.md).
 
@@ -36,6 +38,7 @@ The gate and what each lane of it holds are in [`compiler/rust/AGENTS.md`](compi
 its tests run the suites of `tests/`, check the library and hold the compiler in Hype to the one in
 Rust, so it is the whole repository's.
 
+- **`cargo gate-self` checks the workspace and runs its tests**, in `the_packages_of_the_repository_pass_their_tests`.
 - **The code in Hype is in the one style**, held by `the_code_of_the_repository_is_formatted`, which
   `HYPE_BLESS=1` has write it: the library, the compiler, the examples, `tests/run/` and
   `tests/packages/`. The other suites are not: how a case is laid out is what it tests.

@@ -1,0 +1,654 @@
+use formatter.{Formatter, Place}
+use formatter.item.{annotation, assigned, is_item, item, returned, uses_of}
+use formatter.list.{Brackets, Items, comma_items, comma_list, empty, end_list, start_list}
+use layout.{Mark, Op}
+use std.cmp.Eq
+use std.marker.Copy
+use std.panic.panic
+use syntax.node.{BinaryOp, Node, NodeId, NodeList}
+use syntax.token.{TokenId, TokenKind}
+use syntax.tokens.token_text
+
+/// How far the lines of a sum of terms stand in after the first.
+@derive(Copy, Eq)
+enum TermIndent {
+    /// The alternatives of a pattern: each is one, as the first.
+    Same,
+    One,
+    /// Before a `{`, whose block stands one level in: the terms are told from its statements.
+    Two,
+}
+
+/// A statement of a block, or an item in one.
+pub fn statement(f: &mut Formatter, id: NodeId, place: Place) {
+    let node = f.node(id)
+    if is_item(node) {
+        item(f, id)
+        return
+    }
+    match node {
+        Node.Let(pattern, ty, value: inner) => {
+            f.eat_word(TokenKind.KwLet)
+            value(f, pattern)
+            annotation(f, ty)
+            f.space()
+            assigned(f, TokenKind.Eq, inner).drop()
+        },
+        Node.Defer(value: inner) => {
+            f.word(TokenKind.KwDefer)
+            value(f, inner)
+        },
+        _ => expression(f, id, place).drop(),
+    }
+}
+
+/// An expression, a type or a pattern whose value is taken.
+pub fn value(f: &mut Formatter, id: NodeId) {
+    expression(f, id, Place.Value).drop()
+}
+
+/// An expression, a type or a pattern. The group it ends with, where that is a block: what
+/// stands before the block may stay on its line.
+pub fn expression(f: &mut Formatter, id: NodeId, place: Place) -> Option[Mark] {
+    match f.node(id) {
+        Node.StrLiteral(pieces) => return string(f, pieces),
+        Node.Paren(inner) => {
+            f.take(TokenKind.LParen)
+            value(f, inner)
+            // `(a,)` is `a` in parentheses, and no tuple.
+            f.skip_comma()
+            f.take(TokenKind.RParen)
+        },
+        Node.Tuple(fields) => {
+            comma_list(f, TokenKind.LParen, fields, Brackets.Tight, Items.Argument).drop()
+        },
+        Node.ArrayLiteral(items) => {
+            let brackets = if are_short(f, items) { Brackets.Filled } else { Brackets.Tight }
+            comma_list(f, TokenKind.LBracket, items, brackets, Items.Argument).drop()
+        },
+        Node.Block(statements: _) => return Some(block(f, id, place)),
+        Node.Unsafe(body) => {
+            f.word(TokenKind.KwUnsafe)
+            return Some(block(f, body, Place.Value))
+        },
+        Node.If(condition: _, then: _, otherwise: _) => {
+            let mark = f.open()
+            conditional(f, id, place)
+            f.close(mark, None)
+            return Some(mark)
+        },
+        Node.Match(scrutinee, arms) => {
+            f.word(TokenKind.KwMatch)
+            head(f, scrutinee)
+            f.space()
+            return comma_list(f, TokenKind.LBrace, arms, Brackets.Lines, Items.Arm).group
+        },
+        Node.While(condition, body) => {
+            f.word(TokenKind.KwWhile)
+            head(f, condition)
+            f.space()
+            return Some(block(f, body, Place.Statement))
+        },
+        Node.Loop(body) => {
+            f.word(TokenKind.KwLoop)
+            return Some(block(f, body, Place.Statement))
+        },
+        Node.For(pattern, iterable, body: inner) => {
+            f.word(TokenKind.KwFor)
+            value(f, pattern)
+            f.space()
+            f.word(TokenKind.KwIn)
+            head(f, iterable)
+            f.space()
+            let mark = f.open()
+            write_body(f, inner, Place.Statement)
+            f.close(mark, None)
+            return Some(mark)
+        },
+        Node.Comptime(inner) => {
+            f.word(TokenKind.KwComptime)
+            return expression(f, inner, place)
+        },
+        Node.With(effect_path, value: given, body) => {
+            f.word(TokenKind.KwWith)
+            value(f, effect_path)
+            f.space()
+            f.word(TokenKind.Eq)
+            head(f, given)
+            f.space()
+            return Some(block(f, body, place))
+        },
+        Node.Closure(asyncness: _, capture: _, params, body) => return closure(f, params, body),
+        Node.Return(value: given) => {
+            f.take(TokenKind.KwReturn)
+            if let given = given {
+                f.space()
+                value(f, given)
+            }
+        },
+        Node.Fail(value: given) => {
+            f.word(TokenKind.KwFail)
+            value(f, given)
+        },
+        Node.Await(value: given) => {
+            f.word(TokenKind.KwAwait)
+            value(f, given)
+        },
+        Node.Unary(op: _, operand) => {
+            // `&&` is the token of two operators, the one in the other.
+            if f.ast.first_token(operand) != f.ast.first_token(id) {
+                f.take_any()
+                f.eat_word(TokenKind.KwMut)
+            }
+            return expression(f, operand, Place.Value)
+        },
+        Node.Dyn(ty, marks) => {
+            f.word(TokenKind.KwDyn)
+            value(f, ty)
+            write_marks(f, marks)
+        },
+        Node.Binary(op, lhs, rhs) => return binary(f, id, op, lhs, rhs),
+        Node.Else(value: given, otherwise) => {
+            value(f, given)
+            f.space()
+            return assigned(f, TokenKind.KwElse, otherwise)
+        },
+        Node.Catch(value: given, name: _, handler) => {
+            value(f, given)
+            f.space()
+            f.word(TokenKind.KwCatch)
+            f.word(TokenKind.Ident)
+            return Some(block(f, handler, Place.Value))
+        },
+        Node.Try(value: _) |
+        Node.Call(callee: _, args: _) |
+        Node.Bracket(base: _, args: _) |
+        Node.Field(base: _, name: _) => postfix(f, id),
+        Node.FnType(asyncness: _, params, ret, used_effects, marks) => {
+            f.eat_word(TokenKind.KwAsync)
+            f.take(TokenKind.KwFn)
+            comma_list(f, TokenKind.LParen, params, Brackets.Tight, Items.Argument).drop()
+            returned(f, ret)
+            if !used_effects.is_empty() {
+                f.space()
+                uses_of(f, used_effects)
+            }
+            write_marks(f, marks)
+        },
+        Node.MutBind(name: _) => {
+            f.word(TokenKind.KwMut)
+            f.take(TokenKind.Ident)
+        },
+        Node.Name |
+        Node.Int |
+        Node.Float |
+        Node.Char |
+        Node.True |
+        Node.False |
+        Node.Break |
+        Node.Continue |
+        Node.Wildcard => f.take_any(),
+        Node.Unit => {
+            f.take(TokenKind.LParen)
+            f.take(TokenKind.RParen)
+        },
+        _ => { panic("the node is no expression") },
+    }
+    None
+}
+
+/// Whether every item of an array is a number or a character: a table of them is read by its
+/// place in the table, and an item a line would make it many screens long.
+fn are_short(f: &Formatter, items: NodeList) -> bool {
+    for one in f.ast.list(items) {
+        mut id = *one
+        loop {
+            match f.node(id) {
+                Node.Unary(op: _, operand) => { id = operand },
+                Node.Int | Node.Float | Node.Char => break,
+                _ => return false,
+            }
+        }
+    }
+    true
+}
+
+/// `+ Send + Sync`, or nothing.
+fn write_marks(f: &mut Formatter, marks: NodeList) {
+    for _ in f.ast.list(marks) {
+        f.space()
+        f.word(TokenKind.Plus)
+        f.take(TokenKind.Ident)
+    }
+}
+
+/// An argument, a field of a tuple or an item of an array.
+pub fn argument(f: &mut Formatter, id: NodeId) -> Option[Mark] {
+    match f.node(id) {
+        Node.Labeled(name: _, value: given) => {
+            f.take(TokenKind.Ident)
+            assigned(f, TokenKind.Colon, given)
+        },
+        // One that starts as a statement does is read as one, from a line of its own.
+        Node.If(condition: _, then: _, otherwise: _) |
+        Node.For(pattern: _, iterable: _, body: _) |
+        Node.While(condition: _, body: _) |
+        Node.Loop(body: _) |
+        Node.With(effect_path: _, value: _, body: _) => {
+            value(f, id)
+            None
+        },
+        _ => expression(f, id, Place.Value),
+    }
+}
+
+/// `f.name: value`, or a `comptime` block of more of them.
+pub fn field_value(f: &mut Formatter, field: NodeId) -> Option[Mark] {
+    match f.node(field) {
+        Node.FieldValue(name, value: given) => {
+            value(f, name)
+            assigned(f, TokenKind.Colon, given)
+        },
+        _ => expression(f, field, Place.Value),
+    }
+}
+
+/// `pattern => value`, or a `comptime` block of more arms.
+pub fn arm(f: &mut Formatter, arm: NodeId) -> Option[Mark] {
+    let (pattern, given) = match f.node(arm) {
+        Node.Arm(pattern, value: given) => (pattern: pattern, given: given),
+        _ => return expression(f, arm, Place.Value),
+    }
+    match f.node(pattern) {
+        Node.Binary(op: BinaryOp.BitOr, lhs: _, rhs: _) => {
+            write_terms(f, pattern, TermIndent.Same).drop()
+        },
+        _ => value(f, pattern),
+    }
+    f.space()
+    assigned(f, TokenKind.FatArrow, given)
+}
+
+/// The expression before the `{` of a construct.
+fn head(f: &mut Formatter, id: NodeId) {
+    match f.node(id) {
+        Node.LetCondition(pattern, value: given) => {
+            f.word(TokenKind.KwLet)
+            value(f, pattern)
+            f.space()
+            f.word(TokenKind.Eq)
+            head(f, given)
+        },
+        Node.Binary(op, lhs: _, rhs: _) => {
+            if level(op) == Level.Range {
+                value(f, id)
+            } else {
+                write_terms(f, id, TermIndent.Two).drop()
+            }
+        },
+        _ => value(f, id),
+    }
+}
+
+/// `if` and each `else` after it, whose line ends are the group's around them, so all of
+/// its blocks break or none does.
+fn conditional(f: &mut Formatter, id: NodeId, place: Place) {
+    mut id = id
+    loop {
+        let (condition, then, otherwise) = match f.node(id) {
+            Node.If(condition, then, otherwise) => {
+                (condition: condition, then: then, otherwise: otherwise)
+            },
+            _ => break,
+        }
+        f.word(TokenKind.KwIf)
+        head(f, condition)
+        f.space()
+        write_body(f, then, place)
+        let otherwise = otherwise else { return }
+        f.space()
+        f.word(TokenKind.KwElse)
+        id = otherwise
+    }
+    write_body(f, id, place)
+}
+
+/// What stands in the braces of an `if` or a `for`: statements, or more of the list around
+/// a `comptime` one. Its line ends are the group's around it.
+fn write_body(f: &mut Formatter, body: NodeId, place: Place) {
+    let (items, brackets, of) = match f.node(body) {
+        Node.Members(members) => (items: members, brackets: Brackets.Braces, of: Items.Member),
+        Node.Fields(fields) => (items: fields, brackets: Brackets.Braces, of: Items.FieldValue),
+        Node.Arms(arms) => (items: arms, brackets: Brackets.Lines, of: Items.Arm),
+        Node.Block(statements) => return write_statements(f, statements, place),
+        _ => { panic("a body is a block or a list in braces") },
+    }
+    f.take(TokenKind.LBrace)
+    if f.ast.list(items).is_empty() {
+        empty(f, brackets)
+        return
+    }
+    comma_items(f, items, brackets, of).drop()
+    f.take(TokenKind.RBrace)
+}
+
+/// A block as a group of its own.
+pub fn block(f: &mut Formatter, block: NodeId, place: Place) -> Mark {
+    let statements = match f.node(block) {
+        Node.Block(statements) => statements,
+        _ => { panic("the grammar has a block here") },
+    }
+    let mark = f.open()
+    write_statements(f, statements, place)
+    f.close(mark, None)
+    mark
+}
+
+/// Statements in their braces, whose line ends are the group's around them: they are
+/// always taken but where one expression gives the block its value.
+fn write_statements(f: &mut Formatter, statements: NodeList, place: Place) {
+    let statements = f.ast.list(statements)
+    f.take(TokenKind.LBrace)
+    if statements.is_empty() {
+        empty(f, Brackets.Braces)
+        return
+    }
+    let before = statements.len() - 1
+    let last = statements[before]
+    let node = f.node(last)
+    let is_expression = !is_item(node) && match node {
+        Node.Let(pattern: _, ty: _, value: _) | Node.Defer(value: _) => false,
+        _ => true,
+    }
+    let is_value = before == 0 && is_expression && place == Place.Value
+    let brackets = if is_value { Brackets.Braces } else { Brackets.Lines }
+    start_list(f, brackets)
+    for nth in 0..before {
+        statement(f, statements[nth], Place.Statement)
+        f.line_end()
+    }
+    statement(f, last, last_place(f, last))
+    end_list(f, brackets)
+    f.take(TokenKind.RBrace)
+}
+
+/// Whether the last statement of a block gives the block its value: an `if` with no
+/// `else` has none.
+fn last_place(f: &Formatter, last: NodeId) -> Place {
+    let inner = match f.node(last) {
+        Node.Comptime(inner) => f.node(inner),
+        node => node,
+    }
+    match inner {
+        Node.If(condition: _, then: _, otherwise: None) => Place.Statement,
+        _ => Place.Value,
+    }
+}
+
+fn closure(f: &mut Formatter, params: NodeList, body: NodeId) -> Option[Mark] {
+    f.eat_word(TokenKind.KwAsync)
+    f.eat_word(TokenKind.KwMove)
+    if !f.eat(TokenKind.PipePipe) {
+        f.take(TokenKind.Pipe)
+        let params = f.ast.list(params)
+        for nth in 0..params.len() {
+            if nth > 0 {
+                f.word(TokenKind.Comma)
+            }
+            match f.node(params[nth]) {
+                Node.ClosureParam(pattern, ty) => {
+                    value(f, pattern)
+                    annotation(f, ty)
+                },
+                _ => { panic("a list of closure parameters holds nothing else") },
+            }
+        }
+        f.skip_comma()
+        f.take(TokenKind.Pipe)
+    }
+    f.space()
+    expression(f, body, Place.Value)
+}
+
+fn binary(f: &mut Formatter, id: NodeId, op: BinaryOp, lhs: NodeId, rhs: NodeId) -> Option[Mark] {
+    match level(op) {
+        Level.Assignment => {
+            value(f, lhs)
+            f.space()
+            assigned(f, f.kind(), rhs)
+        },
+        Level.Range => {
+            value(f, lhs)
+            f.take_any()
+            expression(f, rhs, Place.Value)
+        },
+        _ => write_terms(f, id, TermIndent.One),
+    }
+}
+
+/// The terms of a chain of operators of one level, a line end after each operator: all of
+/// them are taken or none is.
+fn write_terms(f: &mut Formatter, id: NodeId, indent: TermIndent) -> Option[Mark] {
+    let of = level_of(f, id) else { panic("the caller saw an operator") }
+    let levels: usize = match indent {
+        TermIndent.Same => 0,
+        TermIndent.One => 1,
+        TermIndent.Two => 2,
+    }
+    let mark = f.open()
+    let tail = terms_from(f, id, of, levels)
+    f.layout.push(Op.Dedent(levels: levels))
+    f.close(mark, tail)
+    tail
+}
+
+fn terms_from(f: &mut Formatter, id: NodeId, of: Level, levels: usize) -> Option[Mark] {
+    match f.node(id) {
+        Node.Binary(op, lhs, rhs) => {
+            if level(op) == of {
+                terms_from(f, lhs, of, levels).drop()
+                if level_of(f, lhs) != Some(of) {
+                    f.layout.push(Op.Indent(levels: levels))
+                }
+                f.space()
+                f.take_any()
+                f.line(true)
+                return expression(f, rhs, Place.Value)
+            }
+        },
+        _ => { },
+    }
+    expression(f, id, Place.Value)
+}
+
+/// The level of an operator's node, where it is one.
+fn level_of(f: &Formatter, id: NodeId) -> Option[Level] {
+    match f.node(id) {
+        Node.Binary(op, lhs: _, rhs: _) => Some(level(op)),
+        _ => None,
+    }
+}
+
+/// Calls, brackets, fields and `?` after what they are of. Where two calls or more follow
+/// a dot, each dot after the first name may start a line, and all of them do or none.
+fn postfix(f: &mut Formatter, id: NodeId) {
+    let start = f.links.len()
+    mut base = id
+    loop {
+        let inner = match f.node(base) {
+            Node.Call(callee: inner, args: _) => inner,
+            Node.Bracket(base: inner, args: _) => inner,
+            Node.Field(base: inner, name: _) => inner,
+            Node.Try(value: inner) => inner,
+            _ => break,
+        }
+        f.links.push(base)
+        base = inner
+    }
+    let end = f.links.len()
+    f.links.as_mut_slice()[start..end].reverse()
+    let first_dot = first_dot(f, start, base)
+
+    let mark = first_dot.is_some().then(|| f.open())
+    value(f, base)
+    mut tail: Option[Mark] = None
+    for at in start..end {
+        if first_dot == Some(at) {
+            f.indent()
+        }
+        match f.node(f.links[at]) {
+            Node.Call(callee: _, args) => {
+                let list = comma_list(f, TokenKind.LParen, args, Brackets.Tight, Items.Argument)
+                tail = list.tail
+            },
+            Node.Bracket(base: _, args) => {
+                comma_list(f, TokenKind.LBracket, args, Brackets.Tight, Items.Argument).drop()
+                tail = None
+            },
+            Node.Field(base: _, name: _) => {
+                if first_dot.is_some() && first_dot.unwrap_or(0) <= at {
+                    f.line(false)
+                }
+                f.take(TokenKind.Dot)
+                f.take_any()
+                tail = None
+            },
+            Node.Try(value: _) => f.take(TokenKind.Question),
+            _ => { panic("only what follows an expression is a link") },
+        }
+    }
+    if let mark = mark {
+        f.dedent()
+        f.close(mark, tail)
+    }
+    f.links.truncate(start)
+}
+
+/// The first of the links from `start` on whose dot may start a line, where the chain is
+/// one of calls. The names before the first call stay together, and a type's name stays
+/// with the call of its function: `Vec.new(heap)`.
+fn first_dot(f: &Formatter, start: usize, base: NodeId) -> Option[usize] {
+    let end = f.links.len()
+    mut first: Option[usize] = None
+    mut count = 0_usize
+    for at in start..end {
+        if dot_name(f, at).is_some() && is_call(f, at + 1) {
+            count += 1
+            if first.is_none() {
+                first = Some(at)
+            }
+        }
+    }
+    let first = first?
+    if count < 2 {
+        return None
+    }
+    let name = if first > start {
+        dot_name(f, first - 1)
+    } else if f.node(base) == Node.Name {
+        Some(f.ast.first_token(base))
+    } else {
+        None
+    }
+    if name.is_none() || !is_type_name(f, name?) {
+        return Some(first)
+    }
+    // The next dot after the function's call; there is one, the second method's.
+    for at in first + 2..end {
+        if dot_name(f, at).is_some() {
+            return Some(at)
+        }
+    }
+    None
+}
+
+/// The name of a link that is a field.
+fn dot_name(f: &Formatter, at: usize) -> Option[TokenId] {
+    match f.node(*f.links.as_slice().get(at)?) {
+        Node.Field(base: _, name) => Some(name),
+        _ => None,
+    }
+}
+
+fn is_call(f: &Formatter, at: usize) -> bool {
+    at < f.links.len() && match f.node(f.links[at]) {
+        Node.Call(callee: _, args: _) => true,
+        _ => false,
+    }
+}
+
+/// Whether a name starts with a capital: a name is ASCII.
+fn is_type_name(f: &Formatter, name: TokenId) -> bool {
+    let first = char.from(token_text(f.ast.tokens(), f.text, name).as_bytes()[0])
+    first.is_ascii_letter() && first <= 'Z'
+}
+
+/// A string, or a block of text, whose lines stand one level in.
+fn string(f: &mut Formatter, pieces: NodeList) -> Option[Mark] {
+    let pieces = f.ast.list(pieces)
+    if f.eat(TokenKind.StrStart) {
+        for one in pieces {
+            piece(f, *one)
+        }
+        f.take(TokenKind.StrEnd)
+        return None
+    }
+    f.take(TokenKind.BlockStart)
+    let mark = f.open()
+    f.indent()
+    if !pieces.is_empty() {
+        f.layout.push(Op.TextLine)
+    }
+    for one in pieces {
+        piece(f, *one)
+    }
+    // The line end before the closing quotes is none of the text's.
+    f.layout.push(Op.TextLine)
+    f.take(TokenKind.BlockEnd)
+    f.dedent()
+    f.close(mark, None)
+    Some(mark)
+}
+
+fn piece(f: &mut Formatter, piece: NodeId) {
+    match f.node(piece) {
+        Node.StrText => f.take_any(),
+        Node.LineEnd => {
+            f.layout.push(Op.TextLine)
+            f.pass()
+        },
+        Node.Subst(value: given, spec) => {
+            f.take(TokenKind.SubstOpen)
+            let is_in_subst = f.is_in_subst
+            f.is_in_subst = true
+            value(f, given)
+            f.is_in_subst = is_in_subst
+            if spec.is_some() {
+                f.take(TokenKind.FmtSpec)
+            }
+            f.take(TokenKind.SubstClose)
+        },
+        _ => { panic("a string holds nothing else") },
+    }
+}
+
+/// The operators that make one chain.
+@derive(Copy, Eq)
+enum Level { Product, Sum, Shift, BitAnd, BitXor, BitOr, Comparison, And, Or, Range, Assignment }
+
+fn level(op: BinaryOp) -> Level {
+    match op {
+        BinaryOp.Mul | BinaryOp.Div | BinaryOp.Rem => Level.Product,
+        BinaryOp.Add | BinaryOp.Sub => Level.Sum,
+        BinaryOp.Shl | BinaryOp.Shr => Level.Shift,
+        BinaryOp.BitAnd => Level.BitAnd,
+        BinaryOp.BitXor => Level.BitXor,
+        BinaryOp.BitOr => Level.BitOr,
+        BinaryOp.Eq | BinaryOp.Ne | BinaryOp.Lt | BinaryOp.Le | BinaryOp.Gt | BinaryOp.Ge =>
+            Level.Comparison,
+        BinaryOp.And => Level.And,
+        BinaryOp.Or => Level.Or,
+        BinaryOp.Range | BinaryOp.RangeInclusive => Level.Range,
+        _ => Level.Assignment,
+    }
+}

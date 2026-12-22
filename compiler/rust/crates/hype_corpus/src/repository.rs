@@ -9,12 +9,18 @@ pub fn repository() -> PathBuf {
 /// Every Hype file of the repository but the ones of the editors' extensions, which are other
 /// projects' examples: each a path from the root with `/` in it, in the order of the names.
 pub fn hype_files() -> Vec<String> {
-    let mut files = Vec::new();
+    let mut files = vec![String::from("workspace.hype")];
     for folder in ["compiler/hype", "examples", "library", "tests"] {
         hype_files_below(&repository(), folder, 0, &mut files);
     }
     files.sort_unstable();
     files
+}
+
+/// Whether the file at `path` is a package's or a workspace's manifest, by its name.
+pub fn is_manifest_path(path: &str) -> bool {
+    let name = path.rsplit('/').next();
+    matches!(name, Some("package.hype" | "workspace.hype"))
 }
 
 fn hype_files_below(root: &Path, folder: &str, depth: u32, files: &mut Vec<String>) {

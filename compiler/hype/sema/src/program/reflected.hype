@@ -1,0 +1,93 @@
+use collections.id.Id
+use program.Program
+use program.adt.{field_symbol, variant_fields, variant_name}
+use program.names.ty_name
+use program.ty.TyKind
+use std.cmp.Eq
+use std.marker.Copy
+use std.panic.panic
+use std.string.String
+
+/// What has the fields that a program reads of a type.
+@derive(Copy, Eq)
+pub enum FieldsIn {
+    /// A struct or a tuple.
+    Ty { ty: Id[TyKind] },
+    /// The variant at the position `nth` of the enum `of`.
+    Variant { of: Id[TyKind], nth: usize },
+}
+
+/// What a program reads of a type as it is compiled, as `T.fields` or the `f` of a
+/// `comptime for`.
+@derive(Copy, Eq)
+pub enum Reflected {
+    /// `T`, `Self` or `f.type`: a type.
+    Ty { ty: Id[TyKind] },
+    /// `T.fields` or `v.fields`.
+    Fields { value: FieldsIn },
+    /// The field at the position `nth` of `of`.
+    Field { of: FieldsIn, nth: usize },
+    /// `T.variants`, of the type.
+    Variants { ty: Id[TyKind] },
+    /// The variant at the position `nth` of the enum `of`.
+    Variant { of: Id[TyKind], nth: usize },
+    /// `T.name`: a value, the text.
+    Text { name: Id[Str] },
+    /// `T.is_copy` or `T.is_enum`: a value too.
+    Bool { value: bool },
+}
+
+impl FieldsIn {
+    /// The type that has them: a variant's enum.
+    pub fn ty(self: Self) -> Id[TyKind] {
+        match self {
+            FieldsIn.Ty(ty) | FieldsIn.Variant(of: ty, nth: _) => ty,
+        }
+    }
+
+    /// What has the fields as a message names it: `Shape.Circle` for a variant.
+    pub fn name(self: Self, program: &Program) -> String {
+        match self {
+            FieldsIn.Ty(ty) => String.from(program.heap, ty_name(program, ty)),
+            FieldsIn.Variant(of, nth) => {
+                String.from(
+                    program.heap,
+                    "${ty_name(program, of)}.${variant_name(program, of, nth)}",
+                )
+            },
+        }
+    }
+}
+
+/// The name of the field at the position `nth` of `of`, whose fields are read.
+pub fn reflected_symbol(program: &Program, of: FieldsIn, nth: usize) -> Id[Str] {
+    match of {
+        FieldsIn.Ty(ty) => field_symbol(program, ty, nth),
+        FieldsIn.Variant(of, nth: variant) => { variant_fields(program, of, variant)[nth].name },
+    }
+}
+
+/// Whether `name` is read of a type after its dot.
+pub fn is_of_type(name: &Str) -> bool {
+    match name {
+        "name" | "fields" | "variants" | "is_copy" | "is_enum" | "is_number" => true,
+        _ => false,
+    }
+}
+
+/// Whether `name` is a function that reads the markers of a type, a variant or a field.
+pub fn is_marker_read(name: &Str) -> bool {
+    name == "has" || name == "attr"
+}
+
+impl Reflected {
+    /// The field or the variant at the position `turn`, where `self` is one of the same type:
+    /// what the name of a `comptime for` stands for at a turn.
+    pub fn at_turn(self: Self, turn: usize) -> Self {
+        match self {
+            Reflected.Field(of, nth: _) => Reflected.Field(of: of, nth: turn),
+            Reflected.Variant(of, nth: _) => Reflected.Variant(of: of, nth: turn),
+            _ => panic("a `comptime for` goes through fields or variants"),
+        }
+    }
+}

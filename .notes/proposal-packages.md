@@ -1,8 +1,8 @@
 # Packages: fetching, `hype add`, `hype update`
 
 A dependency may be a git repository. A command that compiles fetches what is missing. Facts are in
-[`research/`](research/2026-12-22-workspaces-packages-lsp.md). It comes after
-[workspaces](proposal-workspaces.md), whose crate `hype_manifest` it goes on with.
+[`research/`](research/2026-12-22-workspaces-packages-lsp.md). It goes on
+with the crate `hype_manifest`, which reads both manifests.
 
 ```
 $ hype add https://example.org/mona/json

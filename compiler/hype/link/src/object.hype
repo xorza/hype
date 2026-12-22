@@ -1,0 +1,364 @@
+use collections.id.{Id, Run, items_of}
+use collections.table.Table
+use elf
+use error.LinkError
+use file.{next_multiple, put_u32_at, u32_at}
+use linked.Linked
+use macho
+use pe
+use relocation.{DataRelocation, Relocation, SymbolRef, distance}
+use row.{Row, Source}
+use std.alloc.Heap
+use std.cmp.{Eq, max}
+use std.iter.Iterator
+use std.marker.Copy
+use std.panic.{assert, assert_eq, assert_le, assert_lt, assert_ne, panic}
+use std.string.String
+use std.vec.Vec
+use target.platform.{Arch, Os, Target}
+
+/// What a backend made of a program: all its code in one buffer and all its data in another,
+/// a function or a datum a run of one, and the places the linker fills with an address.
+pub struct Object {
+    pub code: Vec[u8],
+    /// The first is where the program starts.
+    pub functions: Table[Function],
+    pub data: Vec[u8],
+    pub datums: Table[Datum],
+    /// What the system's library holds for the program, found by name as it is loaded.
+    pub imports: Table[Import],
+    pub relocations: Vec[Relocation],
+    pub data_relocations: Vec[DataRelocation],
+    pub sources: Table[Source],
+    /// By their offsets. Where there are any, each function starts with one.
+    pub rows: Vec[Row],
+    /// The names of the functions, the imports and the sources, one after another.
+    pub names: String,
+}
+
+/// A run of an object's code, which a symbol of the executable names.
+@derive(Copy, Eq)
+pub struct Function { pub code: Run, pub name: Run }
+
+/// A run of an object's data.
+@derive(Copy, Eq)
+pub struct Datum { pub bytes: Run, pub align: usize, pub kind: DatumKind }
+
+/// Whether the loader maps a datum so the program can write to it.
+@derive(Copy, Eq)
+pub enum DatumKind { ReadOnly, Writable }
+
+/// A function of the system's library, `libSystem` on macOS and `kernel32.dll` on Windows,
+/// which the loader finds by its name and whose address it writes to eight bytes of the
+/// executable: a [`SymbolRef::Import`] is the address of those.
+@derive(Copy, Eq)
+pub struct Import { pub name: Run }
+
+/// The datums of one kind, one after another, each at its alignment.
+pub struct Data {
+    pub bytes: Vec[u8],
+    /// The largest of its datums' alignments, and 1 where there is none.
+    pub align: usize,
+}
+
+/// An object's data as an executable holds it.
+pub struct DataLayout {
+    pub read_only: Data,
+    pub writable: Data,
+    /// Where each datum starts in the data of its kind, by the datum's index.
+    pub offsets: Vec[usize],
+}
+
+impl DataLayout {
+    pub fn data(self: &Self, kind: DatumKind) -> &Data {
+        match kind {
+            DatumKind.ReadOnly => &self.read_only,
+            DatumKind.Writable => &self.writable,
+        }
+    }
+
+    fn data_mut(self: &mut Self, kind: DatumKind) -> &mut Data {
+        match kind {
+            DatumKind.ReadOnly => &mut self.read_only,
+            DatumKind.Writable => &mut self.writable,
+        }
+    }
+}
+
+/// Where the parts of an executable that its code names are in memory.
+@derive(Copy)
+pub struct Addresses {
+    pub text: usize,
+    pub read_only: usize,
+    pub writable: usize,
+    /// The eight bytes of each import, one after another.
+    pub slots: usize,
+}
+
+impl Addresses {
+    fn data(self: Self, kind: DatumKind) -> usize {
+        match kind {
+            DatumKind.ReadOnly => self.read_only,
+            DatumKind.Writable => self.writable,
+        }
+    }
+}
+
+/// The bytes the loader fills with the address of one import.
+pub comptime SLOT_LEN: usize = 8
+
+/// The largest alignment of a datum: what every format keeps as it loads a program.
+/// A Mach-O one is placed by pages of 16 KiB.
+pub comptime ALIGN_MAX: usize = macho.PAGE_SIZE
+
+/// Each function of an object with the rows of its own, which has any.
+pub struct FunctionRows { object: &Object, function: usize, row: usize }
+
+impl Iterator for FunctionRows {
+    type Item = (function: &Function, rows: &[Row])
+
+    fn next(self: &mut Self) -> Option[(function: &Function, rows: &[Row])] {
+        if self.function == self.object.functions.len() {
+            return None
+        }
+        let function = &self.object.functions[Id[Function].new(self.function)]
+        let rows = self.object.rows.as_slice()
+        let start = self.row
+        assert_eq(rows[start].offset, function.code.start())
+        self.function += 1
+        while self.row < rows.len() && rows[self.row].offset < function.code.end() {
+            self.row += 1
+        }
+        Some((function: function, rows: &rows[start..self.row]))
+    }
+}
+
+impl Object {
+    pub fn new(heap: Heap) -> Self {
+        Object(
+            code: Vec.new(heap),
+            functions: Table.new(heap),
+            data: Vec.new(heap),
+            datums: Table.new(heap),
+            imports: Table.new(heap),
+            relocations: Vec.new(heap),
+            data_relocations: Vec.new(heap),
+            sources: Table.new(heap),
+            rows: Vec.new(heap),
+            names: String.new(heap),
+        )
+    }
+
+    /// Adds a function after the others; the first added is where the program starts. A
+    /// relocation may name one before it is added, by the id it will have: they count from 0
+    /// in the order added.
+    pub fn add_function(self: &mut Self, name: &Str, code: &[u8]) -> Id[Function] {
+        let code = appended(&mut self.code, code)
+        let name = self.add_name(name)
+        self.functions.push(Function(code: code, name: name))
+    }
+
+    /// Adds a function of the system's library, by the name C has it under: one no import
+    /// added before has.
+    pub fn add_import(self: &mut Self, name: &Str) -> Id[Import] {
+        assert(self.imports.iter().all(|import| self.text(import.name) != name))
+        let name = self.add_name(name)
+        self.imports.push(Import(name: name))
+    }
+
+    /// Adds a source file, by a path no source added before has.
+    pub fn add_source(self: &mut Self, path: &Str) -> Id[Source] {
+        assert(self.sources.iter().all(|source| self.text(source.name) != path))
+        let name = self.add_name(path)
+        self.sources.push(Source(name: name))
+    }
+
+    /// Adds a row after the others: of the function added next, by where
+    /// [`code_len`](Self::code_len) is now. An executable has debug info where its object has
+    /// rows.
+    pub fn add_row(self: &mut Self, row: Row) {
+        if let last = self.rows.last() {
+            assert_lt(last.offset, row.offset)
+        }
+        self.rows.push(row)
+    }
+
+    /// Forgets where the code was written, and with it an executable's debug info. The names
+    /// of its functions stay.
+    pub fn strip(self: &mut Self) {
+        self.rows.clear()
+    }
+
+    fn add_name(self: &mut Self, name: &Str) -> Run {
+        let start = self.names.len()
+        self.names.append(name)
+        Run.new(start, self.names.len())
+    }
+
+    /// A name of a function, of an import or of a source.
+    pub fn text(self: &Self, name: Run) -> &Str {
+        &self.names.as_str()[name.start()..name.end()]
+    }
+
+    /// The first source's path, the main file of the program, or none.
+    pub fn main_source(self: &Self) -> &Str {
+        if self.sources.len() == 0 { "" } else { self.text(self.sources[Id[Source].new(0)].name) }
+    }
+
+    /// Adds a datum, which starts at a multiple of `align`, a power of two no larger than
+    /// [`ALIGN_MAX`](Self::ALIGN_MAX).
+    pub fn add_datum(self: &mut Self, bytes: &[u8], align: usize, kind: DatumKind) -> Id[Datum] {
+        assert(align != 0 && align & align - 1 == 0)
+        assert_le(align, ALIGN_MAX)
+        let bytes = appended(&mut self.data, bytes)
+        self.datums.push(Datum(bytes: bytes, align: align, kind: kind))
+    }
+
+    /// Adds a place the linker fills in. Its offset is in the object's code, so of an
+    /// instruction of a function at [`code_len`](Self::code_len) when the function is added.
+    pub fn add_relocation(self: &mut Self, relocation: Relocation) {
+        self.relocations.push(relocation)
+    }
+
+    /// Adds four bytes of a datum the linker fills in: of one added before, inside it.
+    pub fn add_data_relocation(self: &mut Self, relocation: DataRelocation) {
+        assert_le(relocation.offset + 4, self.datums[relocation.datum].bytes.len())
+        self.data_relocations.push(relocation)
+    }
+
+    /// How many bytes of code the functions added so far have: where the next one starts.
+    pub fn code_len(self: &Self) -> usize {
+        self.code.len()
+    }
+
+    /// Each function with its rows, for an object with any.
+    pub fn functions_with_rows(self: &Self) -> FunctionRows {
+        FunctionRows(object: self, function: 0, row: 0)
+    }
+
+    /// The executable for `target`, which starts at the first function. Its code
+    /// is of the target's architecture, which nothing here can see, and an object for Linux
+    /// has no import: its executable is static. `pdb_name` is the name its PDB will have
+    /// beside it, where there is one.
+    pub fn link(
+        self: &Self,
+        heap: Heap,
+        target: Target,
+        pdb_name: &Str,
+    ) -> Result[Linked, LinkError] {
+        assert_ne(self.functions.len(), 0)
+        let executable = match target.os {
+            Os.Linux => {
+                assert_eq(self.imports.len(), 0)
+                elf.link(heap, self, target.arch)?
+            },
+            Os.Macos => {
+                if target.arch != Arch.Aarch64 {
+                    fail LinkError.Unsupported(target: target)
+                }
+                macho.link(heap, self)?
+            },
+            Os.Windows => {
+                if target.arch != Arch.X86_64 {
+                    fail LinkError.Unsupported(target: target)
+                }
+                return pe.link(heap, self, pdb_name)
+            },
+        }
+        Ok(Linked(executable: executable.move(), pdb: None))
+    }
+
+    /// The datums gathered by kind, in the order added.
+    pub fn lay_out_data(self: &Self, heap: Heap) -> DataLayout {
+        mut layout = DataLayout(
+            read_only: Data(bytes: Vec.new(heap), align: 1),
+            writable: Data(bytes: Vec.new(heap), align: 1),
+            offsets: Vec.new(heap),
+        )
+        for datum in &self.datums {
+            let data = layout.data_mut(datum.kind)
+            let start = next_multiple(data.bytes.len(), datum.align)
+            data.bytes.resize(start, 0)
+            data.bytes.push_all(items_of(self.data.as_slice(), datum.bytes))
+            data.align = max(data.align, datum.align)
+            layout.offsets.push(start)
+        }
+        layout
+    }
+
+    /// Fills in every place of the data that holds a distance to a function.
+    pub fn patch_data(
+        self: &Self,
+        layout: &mut DataLayout,
+        addrs: Addresses,
+    ) -> Result[(), LinkError] {
+        for relocation in &self.data_relocations {
+            let kind = self.datums[relocation.datum].kind
+            let start = layout.offsets[relocation.datum.index()]
+            let target = addrs.text + self.functions[relocation.target].code.start()
+            let distance = distance(addrs.data(kind) + start, target, 32)?
+            let at = start + relocation.offset
+            put_u32_at(layout.data_mut(kind).bytes.as_mut_slice(), at, distance)
+        }
+        Ok(())
+    }
+
+    /// The code with every address in it.
+    pub fn patched_code(
+        self: &Self,
+        heap: Heap,
+        layout: &DataLayout,
+        addrs: Addresses,
+    ) -> Result[Vec[u8], LinkError] {
+        mut code = Vec.from_slice(heap, self.code.as_slice())
+        for relocation in &self.relocations {
+            let target = match relocation.target {
+                SymbolRef.Function(id) => addrs.text + self.functions[id].code.start(),
+                SymbolRef.Datum(id) => addrs.data(self.datums[id].kind) +
+                    layout.offsets[id.index()],
+                SymbolRef.Import(id) => addrs.slots + SLOT_LEN * id.index(),
+            }
+            let at = relocation.offset
+            let instruction = u32_at(code.as_slice(), at)
+            let patched = relocation.kind.patch(instruction, addrs.text + at, target)?
+            put_u32_at(code.as_mut_slice(), at, patched)
+        }
+        Ok(code.move())
+    }
+}
+
+fn appended(buffer: &mut Vec[u8], bytes: &[u8]) -> Run {
+    let start = buffer.len()
+    buffer.push_all(bytes)
+    Run.new(start, buffer.len())
+}
+
+@test
+fn an_executable_is_of_the_format_of_its_target(heap: Heap) {
+    mut object = Object.new(heap)
+    // What a function of a PE file starts with.
+    object.add_function("start", &[0x55, 0x48, 0x89, 0xe5]).drop()
+    let starts = [
+        (target: "aarch64-linux", start: Some([0x7f_u8, 0x45, 0x4c, 0x46])),
+        (target: "x86_64-linux", start: Some([0x7f, 0x45, 0x4c, 0x46])),
+        (target: "aarch64-macos", start: Some([0xcf, 0xfa, 0xed, 0xfe])),
+        (target: "x86_64-macos", start: None),
+        (target: "x86_64-windows", start: Some([0x4d, 0x5a, 0, 0])),
+        (target: "aarch64-windows", start: None),
+    ]
+    for (target, start) in &starts {
+        let target = Target.from_name(*target) else { panic("it is a target") }
+        match object.link(heap, target, "a.pdb") {
+            Ok(linked) => {
+                assert(Some(true) == match start.as_ref() {
+                    Some(start) => Some(linked.executable.as_slice().starts_with(start.as_slice())),
+                    None => None,
+                })
+            },
+            Err(error) => {
+                assert(start.is_none())
+                assert_eq(error, LinkError.Unsupported(target: target))
+            },
+        }
+    }
+}

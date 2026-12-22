@@ -1,0 +1,821 @@
+use collections.id.{Id, Run, items_of}
+use collections.table.Table
+use mir.{Local, Step}
+use program.Program
+use program.layouts.layout
+use std.alloc.Heap
+use std.cmp.Eq
+use std.iter.{IntoIterator, Iterator}
+use std.marker.Copy
+use std.mem.replace
+use std.panic.{assert, assert_eq, assert_le, assert_lt, panic}
+use std.vec.Vec
+use value.layout.{Layout, POINTER}
+use value.undefined.Undefined
+
+/// The interpreter's memory: the program's data, then the bytes of every local of the calls
+/// that run, the innermost call's last, and apart from them the blocks of the heap, which of
+/// their bytes are set, and where pointers stand among them. As rustc's
+/// interpreter, a value is its bytes and a place an allocation and an offset in it, so each
+/// local is bounded apart from the next, and a pointer is kept beside the bytes it is written
+/// to, so what it points to is known wherever it is copied.
+pub struct Memory {
+    /// The live allocations first, the data first among them. One that ended keeps its
+    /// buffers for the next to begin, so a call allocates nothing once the stack has been as
+    /// deep.
+    /// Where its own buffers are.
+    on: Heap,
+    allocations: Vec[Allocation],
+    live_count: usize,
+    /// The bytes of the live allocations together, and [`Memory::CALL_BYTES`] for each call
+    /// that runs.
+    live_bytes: u64,
+    /// How many lives have begun, the next one's number.
+    lives: u64,
+    /// The heap's blocks, live and freed, which a block begins in again.
+    heap: Vec[Allocation],
+    /// The blocks of `heap` that were freed.
+    heap_free: Vec[Id[Allocation]],
+    /// The bytes of the live blocks of the heap together, and [`Memory::BLOCK_BYTES`] for
+    /// each.
+    heap_bytes: u64,
+    /// The pointers a copy carries, gathered before any is written: a buffer.
+    carried: Vec[Written],
+    /// What a number points into: no byte.
+    nowhere: Allocation,
+}
+
+/// The bytes of one local.
+pub struct Allocation {
+    bytes: Vec[u8],
+    /// What its start is aligned to: its type's alignment, which a value at an offset in it
+    /// has where the offset is a multiple of the value's. As Miri's symbolic alignment
+    /// check, so whether a read is aligned does not depend on where the run put the local.
+    align: u64,
+    /// Whether each byte is set. A byte a byte, so a run of them is filled, tested and copied
+    /// as a slice.
+    is_set: Vec[bool],
+    /// The life it is in. A slot holds one local after another, and a local's storage may end
+    /// and begin again, so a pointer names the life it points into, and one whose life ended
+    /// reaches nothing, though the slot holds another.
+    life: u64,
+    /// Each pointer written to it, at its offset: its 8 bytes hold the offset, and what it
+    /// points into stands here.
+    pointers: Vec[Written],
+}
+
+/// A pointer written to an allocation, and the offset it is at.
+@derive(Copy)
+struct Written { at: u64, to: Pointer }
+
+/// A place in memory: in an allocation, during one of its lives.
+@derive(Copy, Eq)
+pub struct Pointer { base: Base, life: u64, pub offset: u64 }
+
+/// The allocation a pointer points into.
+@derive(Copy, Eq)
+enum Base {
+    /// The program's data or a call's local.
+    Stack { value: Id[Allocation] },
+    /// A block of the heap.
+    Heap { value: Id[Allocation] },
+    /// None: a number read as a pointer, its offset the number, which points to values of no
+    /// byte alone, as Rust's
+    /// [`without_provenance`](https://doc.rust-lang.org/std/ptr/fn.without_provenance.html).
+    Number,
+}
+
+/// More bytes than the memory holds: [`Memory::BYTES_MAX`].
+@derive(Copy, Eq)
+pub struct Full { }
+
+impl Allocation {
+    /// How many bytes it has: no more than the memory's bound.
+    fn size(self: &Self) -> u64 {
+        u64.from(self.bytes.len())
+    }
+
+    /// Copies the bytes `source` of `from` to `dest` of `to`, and whether each is set.
+    fn copy_between(from: &Self, source: Run, to: &mut Self, dest: Run) {
+        assert_eq(source.len(), dest.len())
+        for nth in 0..source.len() {
+            to.bytes[dest.start() + nth] = from.bytes[source.start() + nth]
+            to.is_set[dest.start() + nth] = from.is_set[source.start() + nth]
+        }
+    }
+
+    /// Copies the bytes `source` to `dest`, which may overlap it, and whether each is set.
+    fn copy_within(self: &mut Self, source: Run, dest: Run) {
+        assert_eq(source.len(), dest.len())
+        for nth in 0..source.len() {
+            // From the end they move away from, so none is written before it is read.
+            let nth = if dest.start() <= source.start() { nth } else { source.len() - 1 - nth }
+            let byte = self.bytes[source.start() + nth]
+            self.bytes[dest.start() + nth] = byte
+            let is_set = self.is_set[source.start() + nth]
+            self.is_set[dest.start() + nth] = is_set
+        }
+    }
+
+    /// One of no bytes, in no life yet.
+    fn new(heap: Heap) -> Self {
+        Allocation(
+            bytes: Vec.new(heap),
+            align: 0,
+            is_set: Vec.new(heap),
+            life: 0,
+            pointers: Vec.new(heap),
+        )
+    }
+
+    /// Forgets every pointer whose bytes `range` writes over, part of them or all.
+    fn forget(self: &mut Self, start: u64, size: u64) {
+        if size == 0 {
+            return
+        }
+        mut kept = 0_usize
+        for nth in 0..self.pointers.len() {
+            let pointer = self.pointers[nth]
+            if pointer.at >= start + size || pointer.at + POINTER_SIZE <= start {
+                self.pointers[kept] = pointer
+                kept += 1
+            }
+        }
+        self.pointers.truncate(kept)
+    }
+}
+
+/// The bytes the calls that run take together: the stack of a thread on Linux, so a
+/// program that fits there fits here. Past it a call is refused.
+pub comptime BYTES_MAX: u64 = 8 * 1024 * 1024
+
+/// What a call takes beside its locals: the two registers an aarch64 frame saves at the
+/// least. So calls that hold no local are bounded too, and a program recurses about as
+/// deep here as its executable does.
+pub comptime CALL_BYTES: u64 = 16
+
+comptime POINTER_SIZE: u64 = POINTER.size
+
+/// The bytes the heap's blocks take together. An executable's heap may take as many
+/// more as the system gives; here each byte is a byte of the host, and one more that
+/// says whether it is set.
+pub comptime HEAP_BYTES_MAX: u64 = 1024 * 1024 * 1024
+
+/// What a block of the heap takes beside its bytes, as an allocator keeps its size: so
+/// blocks of no byte are bounded too.
+comptime BLOCK_BYTES: u64 = 16
+
+/// The largest alignment a block of the heap is given: a page's.
+pub comptime HEAP_ALIGN_MAX: u64 = 4096
+
+impl Memory {
+    pub fn new(heap: Heap) -> Self {
+        Memory(
+            on: heap,
+            allocations: Vec.new(heap),
+            live_count: 0,
+            live_bytes: 0,
+            lives: 0,
+            heap: Vec.new(heap),
+            heap_free: Vec.new(heap),
+            heap_bytes: 0,
+            carried: Vec.new(heap),
+            nowhere: Allocation.new(heap),
+        )
+    }
+    /// Begins a call: an allocation of each of `layouts`, none of its bytes set, after every
+    /// live one, the first of them the one returned. Where the call does not fit, none
+    /// begins.
+    pub fn enter(self: &mut Self, program: &Program, locals: &Table[Local]) -> Result[usize, Full] {
+        let first = self.live_count
+        // Both are within the bound, far below a `u64`'s end.
+        let live_bytes = self.live_bytes + CALL_BYTES
+        if live_bytes > BYTES_MAX {
+            fail Full()
+        }
+        self.live_bytes = live_bytes
+        for local in locals {
+            let layout = layout(program, local.ty) else {
+                panic("a type in a checked body has a layout")
+            }
+            if self.push(layout).is_err() {
+                self.leave(first)
+                fail Full()
+            }
+        }
+        Ok(first)
+    }
+
+    /// Ends the innermost call, whose allocations are those from `first` on. A pointer to
+    /// one of them reaches nothing from here.
+    pub fn leave(self: &mut Self, first: usize) {
+        assert_le(first, self.live_count)
+        for nth in first..self.live_count {
+            self.live_bytes -= self.allocations[nth].size()
+        }
+        self.live_bytes -= CALL_BYTES
+        self.live_count = first
+    }
+
+    /// Whether nothing is held: no data, and no call runs.
+    pub fn is_empty(self: &Self) -> bool {
+        self.live_count == 0
+    }
+
+    /// Holds `bytes`, every one set, for as long as the memory is: the text of a literal,
+    /// which an executable holds as data. Before any call, as a call's allocations are the
+    /// last; and outside the calls' bound, as an executable's data is outside its stack.
+    pub fn data(self: &mut Self, bytes: &[u8]) -> Pointer {
+        assert_eq(self.live_bytes, 0)
+        let id = self.begin()
+        let allocation = &mut self.allocations[id.index()]
+        allocation.bytes.push_all(bytes)
+        allocation.is_set.resize(bytes.len(), true)
+        allocation.align = 1
+        self.start(id)
+    }
+
+    /// Begins an allocation of `layout`, none of its bytes set, after every live one.
+    fn push(self: &mut Self, layout: Layout) -> Result[Id[Allocation], Full] {
+        if layout.size > BYTES_MAX - self.live_bytes {
+            fail Full()
+        }
+        self.live_bytes += layout.size
+        let size = usize.from(layout.size)
+        let id = self.begin()
+        let allocation = &mut self.allocations[id.index()]
+        allocation.bytes.resize(size, 0)
+        allocation.is_set.resize(size, false)
+        allocation.align = layout.align
+        Ok(id)
+    }
+
+    /// Begins an allocation of no bytes yet after every live one, in a life of its own.
+    fn begin(self: &mut Self) -> Id[Allocation] {
+        let id = Id[Allocation].new(self.live_count)
+        let slot = self.live_count
+        if slot == self.allocations.len() {
+            self.allocations.push(Allocation.new(self.on))
+        }
+        let life = self.begin_life()
+        let allocation = &mut self.allocations[slot]
+        allocation.bytes.clear()
+        allocation.is_set.clear()
+        allocation.pointers.clear()
+        allocation.life = life
+        self.live_count += 1
+        id
+    }
+
+    /// A number no life of the run had. A life begins with a call's local or with a step that
+    /// ends one, so a run would take 2^64 steps, centuries, to wrap it.
+    fn begin_life(self: &mut Self) -> u64 {
+        let life = self.lives
+        self.lives += 1
+        life
+    }
+
+    /// Where a live allocation starts, in its life now.
+    pub fn start(self: &Self, allocation: Id[Allocation]) -> Pointer {
+        assert_lt(allocation.index(), self.live_count)
+        let life = self.allocations[allocation.index()].life
+        Pointer(base: Base.Stack(value: allocation), life: life, offset: 0)
+    }
+
+    /// Begins a block of the heap of `layout`, none of its bytes set, where the heap has
+    /// room for it, and its alignment is a power of two of [`HEAP_ALIGN_MAX`] at most.
+    ///
+    /// [`HEAP_ALIGN_MAX`]: Self::HEAP_ALIGN_MAX
+    pub fn heap_alloc(self: &mut Self, layout: Layout) -> Result[Pointer, Full] {
+        let is_power = layout.align != 0 && layout.align & (layout.align - 1) == 0
+        if !is_power || layout.align > HEAP_ALIGN_MAX {
+            fail Full()
+        }
+        let room = HEAP_BYTES_MAX - self.heap_bytes
+        if room < BLOCK_BYTES || layout.size > room - BLOCK_BYTES {
+            fail Full()
+        }
+        self.heap_bytes += layout.size + BLOCK_BYTES
+        let id = self.heap_free.pop() else {
+            self.heap.push(Allocation.new(self.on))
+            Id[Allocation].new(self.heap.len() - 1)
+        }
+        let life = self.begin_life()
+        let size = usize.from(layout.size)
+        let block = &mut self.heap[id.index()]
+        block.bytes.clear()
+        block.bytes.resize(size, 0)
+        block.is_set.clear()
+        block.is_set.resize(size, false)
+        block.pointers.clear()
+        block.align = layout.align
+        block.life = life
+        Ok(Pointer(base: Base.Heap(value: id), life: life, offset: 0))
+    }
+
+    /// Ends the block of the heap `at` is the start of, which [`heap_alloc`] began with
+    /// `layout`: a pointer to it reaches nothing from here.
+    ///
+    /// [`heap_alloc`]: Self::heap_alloc
+    pub fn heap_free(self: &mut Self, at: Pointer, layout: Layout) -> Result[(), Undefined] {
+        self.range(at, 0)?.drop()
+        let id = match at.base {
+            Base.Heap(value: id) => id,
+            _ => { fail Undefined.FreeMismatch },
+        }
+        let block = &self.heap[id.index()]
+        if (at.offset != 0 || block.size() != layout.size || block.align != layout.align) {
+            fail Undefined.FreeMismatch
+        }
+        self.heap_bytes -= layout.size + BLOCK_BYTES
+        let life = self.begin_life()
+        let block = &mut self.heap[id.index()]
+        block.life = life
+        // Its buffers go: a block freed may be the largest the run had.
+        block.bytes = Vec.new(self.on)
+        block.is_set = Vec.new(self.on)
+        block.pointers.clear()
+        self.heap_free.push(id)
+        Ok(())
+    }
+
+    /// The allocation `base` names, live or not.
+    fn allocation(self: &Self, base: Base) -> &Allocation {
+        match base {
+            Base.Stack(value: id) => &self.allocations[id.index()],
+            Base.Heap(value: id) => &self.heap[id.index()],
+            Base.Number => &self.nowhere,
+        }
+    }
+
+    fn allocation_mut(self: &mut Self, base: Base) -> &mut Allocation {
+        match base {
+            Base.Stack(value: id) => &mut self.allocations[id.index()],
+            Base.Heap(value: id) => &mut self.heap[id.index()],
+            Base.Number => &mut self.nowhere,
+        }
+    }
+
+    /// Ends what a live allocation holds, and begins its next life: none of its bytes is
+    /// set, and a pointer to it reaches nothing.
+    pub fn renew(self: &mut Self, allocation: Id[Allocation]) {
+        assert_lt(allocation.index(), self.live_count)
+        let life = self.begin_life()
+        let allocation = &mut self.allocations[allocation.index()]
+        for is_set in &mut allocation.is_set {
+            *is_set = false
+        }
+        allocation.pointers.clear()
+        allocation.life = life
+    }
+
+    /// The bytes of an allocation from `at` on, `size` of them, as a range of its buffers,
+    /// where `at`'s life has not ended.
+    fn range(self: &Self, at: Pointer, size: u64) -> Result[Run, Undefined] {
+        // A stack's allocation past the live ones keeps the life it ended in.
+        let is_live = match at.base {
+            Base.Stack(value: id) => id.index() < self.live_count,
+            Base.Heap(value: _) => true,
+            Base.Number => if size == 0 {
+                return Ok(Run.new(0, 0))
+            } else {
+                fail Undefined.NoPointer
+            },
+        }
+        if !is_live || self.allocation(at.base).life != at.life {
+            fail Undefined.Dead
+        }
+        let len = self.allocation(at.base).size()
+        if at.offset > len || size > len - at.offset {
+            fail Undefined.OutOfBounds
+        }
+        // Both are inside a buffer, whose length is a `usize`.
+        Ok(Run.new(usize.from(at.offset), usize.from(at.offset + size)))
+    }
+
+    /// The `size` bytes from `at` on, each of them set, as a number or a text: no byte of a
+    /// pointer among them, whose address the run has not.
+    pub fn bytes(self: &Self, at: Pointer, size: u64) -> Result[&[u8], Undefined] {
+        let range = self.set_range(at, size)?
+        if self.has_pointers(at, size) {
+            fail Undefined.PointerRead
+        }
+        let allocation = self.allocation(at.base)
+        Ok(&allocation.bytes.as_slice()[range.start()..range.end()])
+    }
+
+    /// The bytes of an allocation from `at` on, `size` of them, each of them set.
+    fn set_range(self: &Self, at: Pointer, size: u64) -> Result[Run, Undefined] {
+        let range = self.range(at, size)?
+        let allocation = self.allocation(at.base)
+        if !allocation.is_set.as_slice()[range.start()..range.end()].iter().all(|is_set| *is_set) {
+            fail Undefined.Unset
+        }
+        Ok(range)
+    }
+
+    /// Whether a value of an alignment `align` may be at `at`: its offset is a multiple of
+    /// it, and the allocation's start is aligned to it at the least.
+    pub fn aligned(self: &Self, at: Pointer, align: u64) -> Result[(), Undefined] {
+        self.range(at, 0)?.drop()
+        let allocation = self.allocation(at.base)
+        let is_aligned = at.base == Base.Number || allocation.align >= align
+        if !is_aligned || at.offset % align != 0 {
+            fail Undefined.Misaligned
+        }
+        Ok(())
+    }
+
+    /// `at` moved by `bytes`, forward or back as `step` says: a place of its allocation or
+    /// the one past its end. One moved by nothing is `at` wherever it is, as Rust's `add`
+    /// asks nothing of a pointer it moves by no byte.
+    pub fn moved(
+        self: &Self,
+        at: Pointer,
+        bytes: Option[u64],
+        step: Step,
+    ) -> Result[Pointer, Undefined] {
+        if bytes == Some(0) {
+            return Ok(at)
+        }
+        self.range(at, 0)?.drop()
+        if at.base == Base.Number {
+            fail Undefined.NoPointer
+        }
+        let bytes = bytes else { fail Undefined.OutOfBounds }
+        let room = match step {
+            Step.Forward => self.allocation(at.base).size() - at.offset,
+            Step.Back => at.offset,
+        }
+        if bytes > room {
+            fail Undefined.OutOfBounds
+        }
+        let offset = match step {
+            Step.Forward => at.offset + bytes,
+            Step.Back => at.offset - bytes,
+        }
+        Ok(Pointer(offset: offset, base: at.base, life: at.life))
+    }
+
+    /// How many bytes `pointer` is past `origin`, both in one live allocation's life.
+    pub fn distance(self: &Self, pointer: Pointer, origin: Pointer) -> Result[i64, Undefined] {
+        self.range(pointer, 0)?.drop()
+        self.range(origin, 0)?.drop()
+        if pointer.base != origin.base ||
+                pointer.base == Base.Number && pointer.offset != origin.offset {
+            fail Undefined.Apart
+        }
+        if pointer.base == Base.Number {
+            return Ok(0)
+        }
+        // Both are inside one allocation, below the memory's bound.
+        Ok(i64.from(pointer.offset) - i64.from(origin.offset))
+    }
+
+    /// Reads a value of 1, 2, 4 or 8 bytes, the low byte first, into the low bits.
+    pub fn read(self: &Self, at: Pointer, size: u64) -> Result[u64, Undefined] {
+        let bytes = self.bytes(at, size)?
+        mut bits = 0_u64
+        for nth in 0..bytes.len() {
+            bits = bits << 8 | u64.from(bytes[bytes.len() - 1 - nth])
+        }
+        Ok(bits)
+    }
+
+    /// Writes the low `size` bytes of `bits`, the low byte first: 1, 2, 4 or 8 of them.
+    pub fn write(self: &mut Self, at: Pointer, size: u64, bits: u64) -> Result[(), Undefined] {
+        let range = self.range(at, size)?
+        let allocation = self.allocation_mut(at.base)
+        mut left = bits
+        for nth in range.start()..range.end() {
+            allocation.bytes[nth] = u8.from(left & 0xff)
+            allocation.is_set[nth] = true
+            left = left >> 8
+        }
+        allocation.forget(at.offset, size)
+        Ok(())
+    }
+
+    /// Writes `bytes` from `at` on, every one set, over any pointer there.
+    pub fn write_bytes(self: &mut Self, at: Pointer, bytes: &[u8]) -> Result[(), Undefined] {
+        let size = u64.from(bytes.len())
+        let range = self.range(at, size)?
+        let allocation = self.allocation_mut(at.base)
+        for nth in 0..bytes.len() {
+            allocation.bytes[range.start() + nth] = bytes[nth]
+            allocation.is_set[range.start() + nth] = true
+        }
+        allocation.forget(at.offset, size)
+        Ok(())
+    }
+
+    /// Appends the `size` bytes from `at` on to `out`, one that is not set, as the padding of
+    /// a struct, as zero.
+    pub fn copy_out(
+        self: &Self,
+        at: Pointer,
+        size: u64,
+        out: &mut Vec[u8],
+    ) -> Result[(), Undefined] {
+        let range = self.range(at, size)?
+        let allocation = self.allocation(at.base)
+        for nth in range.start()..range.end() {
+            out.push(if allocation.is_set[nth] { allocation.bytes[nth] } else { 0_u8 })
+        }
+        Ok(())
+    }
+
+    /// Whether a byte of a pointer is among the `size` bytes from `at` on.
+    pub fn has_pointers(self: &Self, at: Pointer, size: u64) -> bool {
+        let end = at.offset + size
+        for pointer in &self.allocation(at.base).pointers {
+            if pointer.at < end && pointer.at + POINTER_SIZE > at.offset {
+                return true
+            }
+        }
+        false
+    }
+
+    /// Reads the pointer written at `at`: bytes that hold a number point nowhere, and part of
+    /// a pointer is none.
+    pub fn read_pointer(self: &Self, at: Pointer) -> Result[Pointer, Undefined] {
+        self.set_range(at, POINTER_SIZE)?.drop()
+        for pointer in &self.allocation(at.base).pointers {
+            if pointer.at == at.offset {
+                return Ok(pointer.to)
+            }
+        }
+        if self.has_pointers(at, POINTER_SIZE) {
+            fail Undefined.NoPointer
+        }
+        Ok(Pointer(base: Base.Number, life: 0, offset: self.read(at, POINTER_SIZE)?))
+    }
+
+    /// Writes `pointer` at `at`.
+    pub fn write_pointer(self: &mut Self, at: Pointer, pointer: Pointer) -> Result[(), Undefined] {
+        self.write(at, POINTER_SIZE, pointer.offset)?
+        if pointer.base == Base.Number {
+            return Ok(())
+        }
+        let allocation = self.allocation_mut(at.base)
+        allocation.pointers.push(Written(at: at.offset, to: pointer))
+        Ok(())
+    }
+
+    /// Copies `size` bytes, whether each is set, and the pointers among them: a byte that is
+    /// not set, as the padding of a struct, is copied as not set.
+    pub fn copy(self: &mut Self, from: Pointer, to: Pointer, size: u64) -> Result[(), Undefined] {
+        let source = self.range(from, size)?
+        let dest = self.range(to, size)?
+        if size == 0 {
+            return Ok(())
+        }
+        let end = from.offset + size
+        mut carried = replace(&mut self.carried, Vec.new(self.on))
+        carried.clear()
+        for pointer in &self.allocation(from.base).pointers {
+            if pointer.at >= from.offset && pointer.at + POINTER_SIZE <= end {
+                let at = pointer.at - from.offset + to.offset
+                carried.push(Written(at: at, to: pointer.to))
+            }
+        }
+        if from.base == to.base {
+            self.allocation_mut(to.base).copy_within(source, dest)
+        } else {
+            // Out of the memory while it is written to, as the other is read beside it.
+            let nothing = Allocation.new(self.on)
+            mut written = replace(self.allocation_mut(to.base), nothing.move())
+            Allocation.copy_between(self.allocation(from.base), source, &mut written, dest)
+            *self.allocation_mut(to.base) = written.move()
+        }
+        let allocation = self.allocation_mut(to.base)
+        allocation.forget(to.offset, size)
+        allocation.pointers.push_all(carried.as_slice())
+        self.carried = carried.move()
+        Ok(())
+    }
+}
+
+/// Of a value of `size` bytes aligned to one.
+fn of_bytes(size: u64) -> Layout {
+    Layout(size: size, align: 1)
+}
+
+/// One more allocation of a memory, of `size` bytes.
+fn pushed(memory: &mut Memory, size: u64) -> Id[Allocation] {
+    memory.push(of_bytes(size)) else { panic("it fits") }
+}
+
+/// A place in a live allocation, in its life now.
+fn place_in(memory: &Memory, allocation: Id[Allocation], offset: u64) -> Pointer {
+    mut at = memory.start(allocation)
+    at.offset = offset
+    at
+}
+
+@test
+fn a_value_is_read_as_written_low_byte_first(heap: Heap) {
+    mut memory = Memory.new(heap)
+    let a = pushed(&mut memory, 16)
+    let end = place_in(&memory, a, 8)
+    assert(memory.write(place_in(&memory, a, 0), 8, 0x0102_0304_0506_0708) == Ok(()))
+    // Only the low bytes asked for are written.
+    assert(memory.write(end, 2, 0xaabb_ccdd) == Ok(()))
+    let cases = [
+        (at: 0_u64, size: 8_u64, bits: 0x0102_0304_0506_0708_u64),
+        (at: 0, size: 1, bits: 0x08),
+        (at: 1, size: 2, bits: 0x0607),
+        (at: 4, size: 4, bits: 0x0102_0304),
+        (at: 8, size: 2, bits: 0xccdd),
+        (at: 0, size: 0, bits: 0),
+        (at: 16, size: 0, bits: 0),
+    ]
+    for (at, size, bits) in &cases {
+        assert_eq(memory.read(place_in(&memory, a, *at), *size), Ok(*bits))
+    }
+}
+
+@test
+fn a_byte_never_written_or_past_the_end_is_not_read(heap: Heap) {
+    mut memory = Memory.new(heap)
+    let a = pushed(&mut memory, 8)
+    let b = pushed(&mut memory, 4)
+    let start = place_in(&memory, a, 0)
+    assert_eq(memory.read(start, 1), Err(Undefined.Unset))
+    memory.write(start, 4, 7).drop()
+    assert_eq(memory.read(start, 4), Ok(7))
+    // One byte of the eight is enough.
+    assert_eq(memory.read(place_in(&memory, a, 3), 2), Err(Undefined.Unset))
+    assert_eq(memory.read(place_in(&memory, a, 5), 4), Err(Undefined.OutOfBounds))
+    assert_eq(memory.read(place_in(&memory, a, 9), 0), Err(Undefined.OutOfBounds))
+    let last = place_in(&memory, a, 0xffff_ffff_ffff_ffff)
+    assert_eq(memory.read(last, 2), Err(Undefined.OutOfBounds))
+    let other = place_in(&memory, b, 0)
+    assert(memory.write(other, 4, 9) == Ok(()))
+    assert(memory.copy(other, place_in(&memory, a, 5), 4) == Err(Undefined.OutOfBounds))
+    // What ended is not read either, and the allocation beside it is as it was.
+    memory.renew(a)
+    assert_eq(memory.read(place_in(&memory, a, 0), 4), Err(Undefined.Unset))
+    assert_eq(memory.read(start, 4), Err(Undefined.Dead))
+    assert_eq(memory.read(other, 4), Ok(9))
+}
+
+@test
+fn a_copy_keeps_which_bytes_are_set(heap: Heap) {
+    mut memory = Memory.new(heap)
+    let a = pushed(&mut memory, 8)
+    let b = pushed(&mut memory, 8)
+    let from = place_in(&memory, a, 0)
+    let to = place_in(&memory, b, 0)
+    // As a struct of a `u8`, a byte of padding and a `u16`.
+    memory.write(from, 1, 0x11).drop()
+    memory.write(place_in(&memory, a, 2), 2, 0x3322).drop()
+    memory.write(to, 4, 0xffff_ffff).drop()
+    assert(memory.copy(from, to, 4) == Ok(()))
+    assert_eq(memory.read(to, 1), Ok(0x11))
+    assert_eq(memory.read(place_in(&memory, b, 2), 2), Ok(0x3322))
+    assert_eq(memory.read(place_in(&memory, b, 1), 1), Err(Undefined.Unset))
+    // Inside one allocation, over itself.
+    assert(memory.copy(from, place_in(&memory, a, 2), 4) == Ok(()))
+    assert_eq(memory.read(place_in(&memory, a, 2), 1), Ok(0x11))
+    assert_eq(memory.read(place_in(&memory, a, 3), 1), Err(Undefined.Unset))
+    assert_eq(memory.read(place_in(&memory, a, 4), 2), Ok(0x3322))
+    assert_eq(memory.read(from, 1), Ok(0x11))
+}
+
+@test
+fn a_pointer_is_copied_with_its_bytes_and_reaches_nothing_past_its_life(heap: Heap) {
+    mut memory = Memory.new(heap)
+    let a = pushed(&mut memory, 8)
+    let b = pushed(&mut memory, 24)
+    let c = pushed(&mut memory, 8)
+    let target = place_in(&memory, a, 4)
+    memory.write(target, 4, 7).drop()
+    // As a struct of a `u32`, 4 bytes of padding and a reference.
+    memory.write(place_in(&memory, b, 0), 4, 1).drop()
+    let second = place_in(&memory, b, 8)
+    assert(memory.write_pointer(second, target) == Ok(()))
+    assert(memory.read_pointer(second) == Ok(target))
+    // Its bytes are no number, whole or in part.
+    assert_eq(memory.read(second, 8), Err(Undefined.PointerRead))
+    assert_eq(memory.read(place_in(&memory, b, 15), 1), Err(Undefined.PointerRead))
+
+    // The struct 8 bytes on, over itself: the pointer goes with it, and the padding copied
+    // over the one it had leaves no pointer there.
+    let third = place_in(&memory, b, 16)
+    assert(memory.copy(place_in(&memory, b, 0), second, 16) == Ok(()))
+    assert(memory.read_pointer(third) == Ok(target))
+    assert(memory.read_pointer(second) == Err(Undefined.Unset))
+    assert_eq(memory.allocations[1].pointers.len(), 1)
+    // Into another allocation, and a pointer copied in part is not carried.
+    let other = place_in(&memory, c, 0)
+    assert(memory.copy(third, other, 8) == Ok(()))
+    assert(memory.read_pointer(other) == Ok(target))
+    assert(memory.copy(place_in(&memory, b, 12), other, 8) == Ok(()))
+    assert(memory.allocations[2].pointers.is_empty())
+    // A write beside a pointer leaves it, one of no byte too, and one over its last byte
+    // forgets it.
+    assert(memory.write(place_in(&memory, b, 12), 4, 0) == Ok(()))
+    assert(memory.write(place_in(&memory, b, 20), 0, 0) == Ok(()))
+    assert_eq(memory.allocations[1].pointers.len(), 1)
+    assert(memory.write(place_in(&memory, b, 23), 1, 0) == Ok(()))
+    assert(memory.allocations[1].pointers.is_empty())
+
+    // Where the target's storage ends, the pointer reaches nothing.
+    memory.renew(a)
+    assert_eq(memory.read(target, 4), Err(Undefined.Dead))
+    assert(memory.write(target, 4, 1) == Err(Undefined.Dead))
+    assert(memory.read_pointer(target) == Err(Undefined.Dead))
+    assert(memory.aligned(target, 1) == Err(Undefined.Dead))
+    assert(memory.moved(target, Some(0), Step.Forward) == Ok(target))
+    assert(memory.moved(target, Some(1), Step.Forward) == Err(Undefined.Dead))
+}
+
+@test
+fn a_number_is_no_pointer_and_a_pointer_no_number(heap: Heap) {
+    mut memory = Memory.new(heap)
+    let a = pushed(&mut memory, 16)
+    let start = place_in(&memory, a, 0)
+    let second = place_in(&memory, a, 8)
+    memory.write(start, 8, 1).drop()
+    memory.write_pointer(second, start).drop()
+    // Bytes that hold a number are a pointer to that address, which reaches no byte.
+    let number = memory.read_pointer(start) else { panic("a number is read as one") }
+    assert(memory.bytes(number, 1).is_err())
+    assert(memory.bytes(number, 0).is_ok())
+    // The start of a pointer past their own is none.
+    assert(memory.read_pointer(place_in(&memory, a, 4)) == Err(Undefined.NoPointer))
+    assert(memory.read_pointer(second) == Ok(start))
+    // A read that ends in the pointer, or starts in it, reaches its bytes.
+    let one = memory.bytes(start, 8) else { panic("they are set") }
+    assert(one == &[1, 0, 0, 0, 0, 0, 0, 0])
+    assert_eq(memory.read(place_in(&memory, a, 4), 5), Err(Undefined.PointerRead))
+    assert_eq(memory.read(place_in(&memory, a, 12), 4), Err(Undefined.PointerRead))
+}
+
+@test
+fn a_place_is_aligned_by_its_allocation_and_its_offset(heap: Heap) {
+    mut memory = Memory.new(heap)
+    let wide = memory.push(Layout(size: 16, align: 8)) else { panic("it fits") }
+    let narrow = memory.push(Layout(size: 16, align: 2)) else { panic("it fits") }
+    // 8 is a multiple of 1, 2, 4 and 8, and 4 of no more than 4.
+    for align in &[1_u64, 2, 4, 8] {
+        assert(memory.aligned(place_in(&memory, wide, 8), *align) == Ok(()))
+    }
+    assert(memory.aligned(place_in(&memory, wide, 4), 4) == Ok(()))
+    assert(memory.aligned(place_in(&memory, wide, 4), 8) == Err(Undefined.Misaligned))
+    assert(memory.aligned(place_in(&memory, wide, 1), 2) == Err(Undefined.Misaligned))
+    // An offset of 8 into an allocation aligned to 2 is no more than 2 aligned.
+    assert(memory.aligned(place_in(&memory, narrow, 8), 2) == Ok(()))
+    assert(memory.aligned(place_in(&memory, narrow, 8), 4) == Err(Undefined.Misaligned))
+}
+
+@test
+fn a_pointer_moves_inside_its_allocation_and_to_its_end(heap: Heap) {
+    mut memory = Memory.new(heap)
+    let a = pushed(&mut memory, 16)
+    let past = Err(Undefined.OutOfBounds)
+    let cases = [
+        (from: 0_u64, bytes: Some(8_u64), step: Step.Forward, to: Some(8_u64)),
+        (from: 8, bytes: Some(8), step: Step.Forward, to: Some(16)),
+        (from: 8, bytes: Some(9), step: Step.Forward, to: None),
+        (from: 16, bytes: Some(16), step: Step.Back, to: Some(0)),
+        (from: 4, bytes: Some(5), step: Step.Back, to: None),
+        // A count whose bytes overflow is past every end.
+        (from: 4, bytes: None, step: Step.Forward, to: None),
+        (from: 4, bytes: Some(0xffff_ffff_ffff_ffff), step: Step.Forward, to: None),
+    ]
+    for (from, bytes, step, to) in &cases {
+        let moved = memory.moved(place_in(&memory, a, *from), *bytes, *step)
+        assert(moved == match *to {
+            Some(to) => Ok(place_in(&memory, a, to)),
+            None => past,
+        })
+    }
+}
+
+@test
+fn an_allocation_begins_unset_and_within_the_bound(heap: Heap) {
+    mut memory = Memory.new(heap)
+    let a = pushed(&mut memory, 4)
+    memory.write(place_in(&memory, a, 0), 4, 9).drop()
+    // Exactly the rest fits, in one allocation or in several, and one byte more does not.
+    pushed(&mut memory, BYTES_MAX - 4).drop()
+    pushed(&mut memory, 0).drop()
+    assert(memory.push(of_bytes(1)) == Err(Full()))
+    assert(memory.push(of_bytes(0xffff_ffff_ffff_ffff)) == Err(Full()))
+    assert_eq(memory.live_count, 3)
+}
+
+@test
+fn data_is_read_by_its_own_bounds(heap: Heap) {
+    mut memory = Memory.new(heap)
+    assert(memory.is_empty())
+    let text = memory.data("hi!".as_bytes())
+    let empty = memory.data(&[])
+    assert(!memory.is_empty())
+    assert_eq(memory.read(text, 3), Ok(0x21_69_68))
+    assert_eq(memory.read(empty, 0), Ok(0))
+    assert_eq(memory.read(text, 4), Err(Undefined.OutOfBounds))
+    assert_eq(memory.read(empty, 1), Err(Undefined.OutOfBounds))
+}

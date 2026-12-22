@@ -1,0 +1,85 @@
+use collections.id.Id
+use link.relocation.RelocationKind
+use names.Name
+use rows.Rows
+use std.alloc.Heap
+use std.cmp.Eq
+use std.marker.Copy
+use std.panic.{assert, panic}
+use std.vec.Vec
+
+/// The code of one function as it is written: its bytes, the places in it a branch aims at,
+/// and the places that wait for an address of the program. Cleared and filled again for the
+/// next function, so a function costs no allocation once one as large was written.
+pub struct Code {
+    /// The bytes written so far.
+    pub bytes: Vec[u8],
+    /// Where each label is, in bytes from the function's start, once it is bound.
+    labels: Vec[Option[usize]],
+    pub links: Vec[Link],
+    pub rows: Rows,
+}
+
+/// A place in a function a branch aims at, bound to it before the function ends.
+@derive(Copy, Eq)
+pub struct Label { index: usize }
+
+/// Four bytes that hold an address of the program, which the linker fills in.
+@derive(Copy, Eq)
+pub struct Link {
+    /// Where they are, in bytes from the function's start.
+    pub at: usize,
+    pub kind: RelocationKind,
+    pub target: Id[Name],
+}
+
+impl Code {
+    pub fn new(heap: Heap) -> Self {
+        Code(
+            bytes: Vec.new(heap),
+            labels: Vec.new(heap),
+            links: Vec.new(heap),
+            rows: Rows.new(heap),
+        )
+    }
+
+    pub fn clear(self: &mut Self) {
+        self.bytes.clear()
+        self.labels.clear()
+        self.links.clear()
+        self.rows.list.clear()
+    }
+
+    /// The instructions written next are those of `source`, a place in the function's file.
+    pub fn row(self: &mut Self, source: usize) {
+        self.rows.push(self.bytes.len(), source)
+    }
+
+    /// Where the next instruction is written.
+    pub fn here(self: &Self) -> usize {
+        self.bytes.len()
+    }
+
+    /// A label with no place yet.
+    pub fn label(self: &mut Self) -> Label {
+        let label = Label(index: self.labels.len())
+        self.labels.push(None)
+        label
+    }
+
+    /// The label is the next instruction written.
+    pub fn bind(self: &mut Self, label: Label) {
+        assert(self.labels[label.index].is_none())
+        self.labels[label.index] = Some(self.bytes.len())
+    }
+
+    /// Where a label is, which is bound.
+    pub fn place(self: &Self, label: Label) -> usize {
+        self.labels[label.index] else { panic("a label is bound") }
+    }
+
+    /// The four bytes at `at` hold an address.
+    pub fn link(self: &mut Self, at: usize, kind: RelocationKind, target: Id[Name]) {
+        self.links.push(Link(at: at, kind: kind, target: target))
+    }
+}

@@ -1,0 +1,2 @@
+name = "hype.manifest"
+dependencies = (std: workspace, collections: workspace, source: workspace, syntax: workspace)

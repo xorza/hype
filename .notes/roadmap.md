@@ -3,13 +3,12 @@
 The order the work is taken in. What each item decides is in `DESIGN.md` and [`unbuilt.md`](unbuilt.md);
 an item gets a proposal when it is next, and leaves this list when it lands.
 
-1. **Workspaces**, and the compiler in Hype as ten packages ([proposal](proposal-workspaces.md)).
-2. **The optimizing backend, in Hype**. The compiler in Hype builds itself in 9 seconds, 4 times as long as the one in
+1. **The optimizing backend, in Hype**. The compiler in Hype builds itself in 9 seconds, 4 times as long as the one in
    Rust ([measured](research/2026-12-22-compiler-in-hype-measured.md)).
-3. **Windows on aarch64**: the calling convention and the runtime of its own, and the arm64 parts of the executable and
+2. **Windows on aarch64**: the calling convention and the runtime of its own, and the arm64 parts of the executable and
    its PDB. `windows-11-arm` joins CI with it.
-4. **Packages**: fetching, `hype add`, `hype update` ([proposal](proposal-packages.md)).
-5. **`hype lsp`** ([proposal](proposal-lsp.md)).
-6. **`async`**, and `Net` with it; then `run`, `test`, fetching and `lsp` in the compiler in Hype.
+3. **Packages**: fetching, `hype add`, `hype update` ([proposal](proposal-packages.md)).
+4. **`hype lsp`** ([proposal](proposal-lsp.md)).
+5. **`async`**, and `Net` with it; then `run`, `test`, fetching and `lsp` in the compiler in Hype.
 
 With no place in the order yet: locals and their types in the debug info, dynamic linking on Linux.

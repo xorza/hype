@@ -1,0 +1,259 @@
+//! A function that reflects, checked for the arguments of each instance: its body asks what a
+//! type parameter is, so there is no one body of it, as Zig checks a generic function
+//! ([Generic Data Structures](https://ziglang.org/documentation/master/#Generic-Data-Structures)).
+
+use check.Checker
+use collections.id.{Id, Run}
+use program.Program
+use program.closure.subst_tys
+use program.def.{Def, Parent}
+use program.generic_param.GenericParam
+use program.instance.Instance
+use program.lazy.Lazy
+use program.member_key.MemberKey
+use program.module.Module
+use program.reflected.{is_marker_read, is_of_type}
+use program.reported.Reported
+use program.signature.Signature
+use program.solve.match_impl
+use program.subst.subst
+use program.ty.{Arg, TyKind}
+use std.cmp.Eq
+use std.iter.Iterator
+use std.marker.Copy
+use std.panic.{assert_eq, panic}
+use std.path.name
+use std.vec.Vec
+use syntax.ast.Ast
+use syntax.node.{Node, NodeId}
+use syntax.token.TokenId
+use syntax.tokens.token_text
+
+/// The errors found in the body of one instance: a run of the program's.
+@derive(Eq)
+pub struct InstanceErrors { pub errors: Run, pub instance: Id[Instance] }
+
+/// Whether the body of the function `def` asks what a generic parameter in its scope is:
+/// it reads one's `name`, `fields` or another reflection of it, or computes something of it
+/// as the program is compiled. Such a body is checked for each instance.
+pub fn reflects(program: &Program, def: Id[Def]) -> bool {
+    if program.generics[def].is_empty() {
+        return false
+    }
+    let file = program.def_file(def)
+    let ast = &program.asts[file]
+    let text = program.files[file].text()
+    let body = match ast.node(program.defs[def].node) {
+        Node.Fn(
+            body: Some(body),
+            docs: _,
+            attributes: _,
+            visibility: _,
+            asyncness: _,
+            safety: _,
+            linkage: _,
+            name: _,
+            generics: _,
+            params: _,
+            variadic: _,
+            ret: _,
+            used_effects: _,
+        ) => body,
+        _ => { return false },
+    }
+    let params = program.generics[def]
+    let params = &program.generic_params.as_slice()[params.start()..params.end()]
+    let has_self = program.defs[def].parent != Parent.Module
+    let named = ParamsNamed(
+        program: program,
+        ast: ast,
+        text: text,
+        params: params,
+        has_self: has_self,
+    )
+    mut open = Vec.from(program.heap, [body])
+    loop {
+        let node = open.pop() else { break }
+        match ast.node(node) {
+            // `T.name()` calls a function the bounds of `T` give it, but for the two that
+            // read its markers where no bound has one so named.
+            Node.Call(callee, args) => match ast.node(callee) {
+                Node.Field(base, name) => {
+                    let name = token_text(ast.tokens(), text, name)
+                    if ast.node(base) == Node.Name &&
+                            named.is_param(token_text(ast.tokens(), text, ast.first_token(base))) &&
+                            is_marker_read(name) &&
+                            !is_bound_function(program, def, name) {
+                        return true
+                    }
+                    open.push(base)
+                    open.push_all(ast.list(args))
+                    continue
+                },
+                _ => { },
+            },
+            Node.Field(base, name) => {
+                let of = ast.first_token(base)
+                if ast.node(base) == Node.Name &&
+                        named.is_param(token_text(ast.tokens(), text, of)) &&
+                        is_of_type(token_text(ast.tokens(), text, name)) {
+                    return true
+                }
+            },
+            Node.ComptimeLet(docs: _, attributes: _, visibility: _, name: _, ty: _, value: _) =>
+                if named.has_any(node) { return true } else { },
+            Node.Comptime(inner) => {
+                match ast.node(inner) {
+                    Node.For(iterable, pattern: _, body: _) => {
+                        if named.has_any(iterable) {
+                            return true
+                        }
+                    },
+                    _ => { },
+                }
+                mut branches = inner
+                loop {
+                    match ast.node(branches) {
+                        Node.If(condition, otherwise, then: _) => {
+                            if named.has_any(condition) {
+                                return true
+                            }
+                            let otherwise = otherwise else { break }
+                            branches = otherwise
+                        },
+                        _ => break,
+                    }
+                }
+            },
+            _ => { },
+        }
+        ast.children(node, &mut open)
+    }
+    false
+}
+
+/// The generic parameters of a function, as the text of its body names them.
+@derive(Copy)
+struct ParamsNamed {
+    program: &Program,
+    ast: &Ast,
+    text: &Str,
+    params: &[GenericParam],
+    has_self: bool,
+}
+
+impl ParamsNamed {
+    fn is_param(self: Self, name: &Str) -> bool {
+        self.has_self && name == "Self" ||
+            self.params.iter().any(|param| self.program.symbols.text(param.name) == name)
+    }
+
+    /// Whether a token of `node` names one.
+    fn has_any(self: Self, node: NodeId) -> bool {
+        let first = self.ast.first_token(node).index()
+        let last = self.ast.last_token(node).index()
+        for token in first..last + 1 {
+            if self.is_param(token_text(self.ast.tokens(), self.text, TokenId.new(token))) {
+                return true
+            }
+        }
+        false
+    }
+}
+
+/// Whether a trait among the bounds of the function `def` has a function `name`.
+fn is_bound_function(program: &Program, def: Id[Def], name: &Str) -> bool {
+    let bounds = program.bounds_of(def)
+    match program.symbols.find(name) {
+        Some(name) => {
+            bounds
+                .iter()
+                .any(
+                    |bound| program.trait_items.contains(
+                        &MemberKey(def: bound.trait_ref.def, name: name),
+                    ),
+                )
+        },
+        None => false,
+    }
+}
+
+/// The instance `def` is the body of, or a comptime value in it, where it is one of a
+/// function that reflects.
+pub fn specialized(program: &Program, def: Id[Def]) -> Option[Instance] {
+    let instance = program.specialized.get(&def)?
+    Some(program.instances[*instance])
+}
+
+/// The type whose fields the body `def` sees as another module does, and that module: a
+/// trait's default, checked for the type of an impl, sees those of `Self` as the impl does.
+pub fn sees_as_impl(
+    program: &Program,
+    def: Id[Def],
+) -> Option[(ty: Id[TyKind], module: Id[Module])] {
+    let Instance(def, args) = specialized(program, def)?
+    let trait_def = match program.defs[def].parent {
+        Parent.Trait(def: trait_def) => trait_def,
+        _ => { return None },
+    }
+    let header = &program.args.get(args)[0..program.generics[trait_def].len()]
+    let ty = match header[0] {
+        Arg.Ty(ty) => ty,
+        _ => { panic("a trait's first parameter is its type, `Self`") },
+    }
+    let (block, args: _) = match_impl(program, trait_def, header)?
+    Some((ty: ty, module: program.impls[block].module))
+}
+
+/// The signature of `def` with the arguments `args` put in, or the error it is.
+pub fn signature_with(
+    program: &mut Program,
+    def: Id[Def],
+    args: Id[[Arg]],
+) -> Result[Signature, Reported] {
+    let signature = match program.signatures[def] {
+        Lazy.Done(value: signature) => signature?,
+        _ => { panic("the signatures are read before an instance is made") },
+    }
+    Ok(
+        Signature(
+            params: subst_tys(program, signature.params, args),
+            ret: subst(program, signature.ret, args),
+            has_receiver: signature.has_receiver,
+            safety: signature.safety,
+            arity: signature.arity,
+            effects: signature.effects,
+            result_from: signature.result_from,
+            given: signature.given,
+        ),
+    )
+}
+
+/// Checks the body of `instance`, of a function that reflects, as that of a function with no
+/// generic parameters, a definition of its own. What is wrong with it is told to be so in
+/// the instance.
+pub fn specialize(program: &mut Program, instance: Id[Instance]) -> Result[(), Reported] {
+    let Instance(def, args) = program.instances[instance]
+    let signature = signature_with(program, def, args)?
+    let start = program.errors.len()
+    let specialized = program.push_def(program.defs[def])
+    let row = program.generics.push(Run.new(0, 0))
+    assert_eq(row, specialized)
+    let row = program.bounds.push(Run.new(0, 0))
+    assert_eq(row, specialized)
+    program.signatures[specialized] = Lazy.Done(value: Ok(signature))
+    program.specialized.insert(specialized, instance).drop()
+    program.specializations.insert(instance, specialized).drop()
+    Checker.check_body(program, specialized)
+    if program.errors.len() > start {
+        program.instance_errors.push(
+            InstanceErrors(errors: Run.new(start, program.errors.len()), instance: instance),
+        )
+    }
+    if program.mirs.contains(&instance) {
+        Ok(())
+    } else {
+        program.assert_reported()
+        Err(Reported())
+    }
+}

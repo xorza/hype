@@ -1,0 +1,483 @@
+//! The items the compiler finds in a library, held to the shape it needs of each.
+
+use check.place.place
+use collections.id.{Id, items_of}
+use program.{NO_ARGS, Program, adt}
+use program.adt.{adt_fields, fields, is_option_of, variants}
+use program.builtin.Builtin
+use program.def.{Def, DefKind}
+use program.error.{LangUse, SemaError}
+use program.generic_param.GenericKind
+use program.impl_block.Owner
+use program.lang.{LANG_ITEMS, LangItem, LangMarker}
+use program.lang_operator.LangOperator
+use program.lang_shapes.{KnownTys, LangTy}
+use program.member_key.{MemberKey, OwnedName}
+use program.ownership.is_unsized
+use program.reported.Reported
+use program.signature.Signature
+use program.ty.{Arg, TyKind}
+use resolve.{Resolver, signatures}
+use resolve.adts.{enum_variants, struct_fields}
+use resolve.signatures.signature
+use source.span.Location
+use std.iter.Iterator
+use std.panic.panic
+use std.pools.alloc
+use std.vec.Vec
+use syntax.node.{Mutability, NodeId, Safety}
+use syntax.number_type.{IntType, U64, U8}
+use syntax.token.TokenId
+use value.int.value
+
+/// The library's item `item`, taken at `at` as `by` says: an error where no package
+/// declares it.
+pub fn lang_def(
+    resolver: &mut Resolver,
+    item: LangItem,
+    by: LangUse,
+    at: Location,
+) -> Result[Id[Def], Reported] {
+    match resolver.program.lang.get(item) {
+        Some(def) => Ok(def),
+        None => Err(resolver.error(SemaError.LangMissing(item: item, by: by, at: at))),
+    }
+}
+
+/// Whether `def`, the struct marked as `item`, has the shape the compiler builds it by:
+/// its type parameters, and the fields `item` names in their order, each of its type.
+fn is_lang_struct(resolver: &Resolver, item: LangItem, def: Id[Def]) -> bool {
+    let program = &*resolver.program
+    let shapes = &program.lang_shapes
+    let fields = adt_fields(program, def) else { return false }
+    let fields = adt.fields(program, fields)
+    let stated = shapes.fields(item)
+    if !has_ty_params(program, def, shapes.params(item).len()) || fields.len() != stated.len() {
+        return false
+    }
+    for nth in 0..fields.len() {
+        if program.symbols.text(fields[nth].name) != shapes.text(stated[nth].name) ||
+                !program.is_lang_ty(item, fields[nth].ty, shapes.ty(stated[nth].ty)) {
+            return false
+        }
+    }
+    true
+}
+
+/// Whether the generic parameters of `def` are `count` types.
+fn has_ty_params(program: &Program, def: Id[Def], count: usize) -> bool {
+    let params = items_of(program.generic_params.as_slice(), program.generics[def])
+    params.len() == count &&
+        params.iter().all(|param| match param.kind {
+            GenericKind.Ty(default: _, marks: _) => true,
+            GenericKind.Value(value: _) => false,
+        })
+}
+
+/// Whether the name at `token`, which no binding has, is `Some`, `None`, `Ok` or `Err`:
+/// a pattern that writes one matches the variant, as no binding is named so.
+pub fn is_lang_variant(resolver: &Resolver, token: TokenId) -> bool {
+    match Builtin.from_name(resolver.token_text(token)) {
+        Some(Builtin.LangVariant(item: _)) => true,
+        _ => false,
+    }
+}
+
+/// Reads the declaration of the library's `drop_in_place`, where it has one: whether it has
+/// decides where a table's functions stand, so it is known before the first body, which a
+/// `comptime` value may run while others are read.
+pub fn drop_in_place(resolver: &mut Resolver) {
+    let name = resolver.program.symbols.intern("drop_in_place")
+    let owner = Owner.Ptr(value: Mutability.Mutable)
+    if let def = resolver.program.methods.get(&OwnedName(owner: owner, name: name)) {
+        // An error in it is reported.
+        let _reported = signature(resolver, *def)
+    }
+}
+
+/// Reports each lang item of another shape than the compiler's, once its variants are
+/// read. An error where one is, or is read with an error of its own: the compiler calls
+/// and builds each as it states it, so no body means anything beside such a library.
+pub fn lang_shapes(resolver: &mut Resolver) -> Result[(), Reported] {
+    let known = resolver.program.lang_shapes.known()
+    let KnownTys(word, bytes, text, piece: _, writer: _, shown: _, parsed: _) = known
+    mut shapes: Result[(), Reported] = Ok(())
+    for item in &LANG_ITEMS {
+        let item = *item
+        let def = resolver.program.lang.get(item) else { continue }
+        let is_shape = match resolver.program.lang_shapes.kind(item) {
+            DefKind.Trait => is_lang_trait(resolver, item, def),
+            DefKind.Fn => match signatures.signature(resolver, def) {
+                Ok(signature) => Ok(match item {
+                    LangItem.BoxGet => is_box_get(resolver, Mutability.Shared, def, signature),
+                    LangItem.BoxGetMut => is_box_get(resolver, Mutability.Mutable, def, signature),
+                    LangItem.ShowPiece => {
+                        let params = [known.piece, known.writer]
+                        is_plain_fn(resolver, def, signature, &params, LangTy.Unit)
+                    },
+                    LangItem.PanicAt => {
+                        let params = [text, LangTy.Item(item: LangItem.FmtTy)]
+                        is_plain_fn(resolver, def, signature, &params, LangTy.NeverTy)
+                    },
+                    LangItem.MainFailed => {
+                        is_plain_fn(resolver, def, signature, &[known.shown], LangTy.Unit)
+                    },
+                    LangItem.AssertEqAt |
+                    LangItem.AssertNeAt |
+                    LangItem.AssertLtAt |
+                    LangItem.AssertLeAt |
+                    LangItem.AssertGtAt |
+                    LangItem.AssertGeAt => is_assert_at(resolver, item, def, signature),
+                    LangItem.IsTest => {
+                        is_plain_fn(resolver, def, signature, &[text], LangTy.Bool)
+                    },
+                    LangItem.ParseNumber => is_parse_number(resolver, def, signature),
+                    LangItem.NoTest => is_plain_fn(resolver, def, signature, &[], LangTy.Unit),
+                    LangItem.RuntimePanic => {
+                        is_plain_fn(resolver, def, signature, &[text], LangTy.Unit)
+                    },
+                    LangItem.RuntimeLock | LangItem.RuntimeUnlock => {
+                        is_plain_fn(resolver, def, signature, &[word], LangTy.Unit)
+                    },
+                    LangItem.RuntimeStartThread => {
+                        is_plain_fn(resolver, def, signature, &[word, bytes], LangTy.Bool)
+                    },
+                    LangItem.RuntimeThread => {
+                        is_plain_fn(resolver, def, signature, &[bytes], LangTy.Unit)
+                    },
+                    LangItem.RuntimePanicLock => {
+                        is_plain_fn(resolver, def, signature, &[], LangTy.Unit)
+                    },
+                    _ => is_runtime_typed(resolver, item, def, signature),
+                }),
+                Err(reported) => Err(reported),
+            },
+            DefKind.Struct => match adt_fields(resolver.program, def) {
+                Some(_) => Ok(is_lang_struct(resolver, item, def)),
+                None => Err(Reported()),
+            },
+            _ => match enum_variants(resolver, def) {
+                Ok(_) => Ok(is_lang_enum(resolver, item, def)),
+                Err(reported) => Err(reported),
+            },
+        }
+        match is_shape {
+            Ok(true) => { },
+            Ok(false) => {
+                let at = resolver.program.def_location(def)
+                shapes = Err(resolver.error(SemaError.LangShape(item: item, at: at)))
+            },
+            Err(reported) => shapes = Err(reported),
+        }
+    }
+    // What a number is shown and read by, which has the traits with no impl.
+    let listed = [
+        (given: LangItem.Show, needed: LangItem.ShowPiece, by: LangUse.Show),
+        (given: LangItem.Parse, needed: LangItem.ParseError, by: LangUse.Parse),
+        (given: LangItem.Parse, needed: LangItem.ParseNumber, by: LangUse.Parse),
+    ]
+    for (given, needed, by) in &listed {
+        if let given = resolver.program.lang.get(*given) {
+            let at = resolver.program.def_location(given)
+            match lang_def(resolver, *needed, *by, at) {
+                Err(reported) => { shapes = Err(reported) },
+                _ => { },
+            }
+        }
+    }
+    shapes
+}
+
+/// Whether the trait `def` holds what the compiler calls of `item`, each as it is called,
+/// where no signature of those is in error. A marker trait holds nothing; another may
+/// hold more, which is the library's.
+fn is_lang_trait(resolver: &mut Resolver, item: LangItem, def: Id[Def]) -> Result[bool, Reported] {
+    let param_count = resolver.program.lang_shapes.params(item).len()
+    if resolver.program.generics[def].len() != 1 + param_count {
+        return false
+    }
+    let stated = Vec.from_slice(resolver.program.heap, resolver.program.lang_shapes.items(item))
+    if stated.is_empty() {
+        for (key, value: _) in &resolver.program.trait_items {
+            if key.def == def {
+                return false
+            }
+        }
+        return true
+    }
+    for declared in &stated {
+        let name = resolver.program.lang_shapes.text(declared.name)
+        let name = resolver.program.symbols.find(name) else { return false }
+        let found = resolver.program.trait_items.get(&MemberKey(def: def, name: name)) else {
+            return false
+        }
+        let found = *found
+        if resolver.program.defs[found].kind != declared.kind() {
+            return false
+        }
+        let shape = declared.signature else { continue }
+        // A function's own parameters, which a call does not state, are none.
+        if resolver.program.generics[found].len() != resolver.program.generics[def].len() {
+            return false
+        }
+        let signature = signature(resolver, found)?
+        let program = &*resolver.program
+        let shapes = &program.lang_shapes
+        let params = program.ty_lists.get(signature.params)
+        let expected = shapes.fields_at(shape.params)
+        if params.len() != expected.len() ||
+                !program.is_lang_ty(item, signature.ret, shapes.ty(shape.ret)) {
+            return false
+        }
+        for nth in 0..params.len() {
+            if !program.is_lang_ty(item, params[nth], shapes.ty(expected[nth].ty)) {
+                return false
+            }
+        }
+    }
+    if !LangOperator.is_trait(item) {
+        return true
+    }
+    // A number has an operator's trait with no impl, which would state any other item.
+    let program = &*resolver.program
+    for (key, value: found) in &program.trait_items {
+        if key.def == def && !program.has_default(*found) {
+            let name = program.symbols.text(key.name)
+            if !stated.iter().any(|known| program.lang_shapes.text(known.name) == name) {
+                return false
+            }
+        }
+    }
+    Ok(true)
+}
+
+/// Whether `runtime_alloc` or `runtime_free`, `def`, of `signature`, is declared as an
+/// executable's heap calls it: of no generic parameter and safe, given a `*mut` to a
+/// struct of none first, and `runtime_free` the one `runtime_alloc` is given.
+fn is_runtime_typed(
+    resolver: &mut Resolver,
+    item: LangItem,
+    def: Id[Def],
+    signature: Signature,
+) -> bool {
+    let usize_ty = resolver.intern(TyKind.Int(ty: IntType.Usize))
+    let bytes = bytes_ptr(resolver)
+    let program = &*resolver.program
+    let params = program.ty_lists.get(signature.params)
+    if params.is_empty() {
+        return false
+    }
+    let state = params[0]
+    let rest = &params[1..params.len()]
+    let is_state = match program.types[state] {
+        TyKind.Ptr(mutability: Mutability.Mutable, pointee) => match program.types[pointee] {
+            TyKind.Adt(def, args) => program.defs[def].kind == DefKind.Struct && args == NO_ARGS,
+            _ => false,
+        },
+        _ => false,
+    }
+    let is_ret = match item {
+        LangItem.RuntimeAlloc => {
+            rest == &[usize_ty, usize_ty] && is_option_of(program, signature.ret, bytes)
+        },
+        LangItem.RuntimeFree => {
+            rest == &[bytes, usize_ty, usize_ty] && program.types[signature.ret] == TyKind.Unit
+        },
+        _ => panic("the runtime's functions are these two"),
+    }
+    // `runtime_alloc`'s first parameter, where it is read without an error.
+    let alloc = program.lang.get(LangItem.RuntimeAlloc)
+    mut is_shared = true
+    if item == LangItem.RuntimeFree {
+        if let alloc = alloc {
+            if let alloc = signatures.signature(resolver, alloc) {
+                let params = resolver.program.ty_lists.get(alloc.params)
+                is_shared = !params.is_empty() && params[0] == state
+            }
+        }
+    }
+    resolver.program.generics[def].is_empty() &&
+        signature.safety == Safety.Safe &&
+        is_state &&
+        is_ret &&
+        is_shared
+}
+
+/// Whether `box_get` or `box_get_mut`, `def`, of `signature`, is declared as the compiler
+/// calls it: safe, of a `Box`'s two parameters, given a reference of `mutability` to one
+/// and giving such a one to its value.
+fn is_box_get(
+    resolver: &Resolver,
+    mutability: Mutability,
+    def: Id[Def],
+    signature: Signature,
+) -> bool {
+    let program = &*resolver.program
+    let boxed = program.lang.get(LangItem.Box) else { return false }
+    let items = program.ty_lists.get(signature.params)
+    if items.len() != 1 {
+        return false
+    }
+    let param = items[0]
+    let is_of_box = match lent_as(program, param, mutability) {
+        Some(ty) => match program.types[ty] {
+            TyKind.Adt(def, args) => {
+                let args = program.args.get(args)
+                def == boxed &&
+                    args.len() == 2 &&
+                    is_param_arg(program, args[0], 0) &&
+                    is_param_arg(program, args[1], 1)
+            },
+            _ => false,
+        },
+        None => false,
+    }
+    program.generics[def].len() == 2 &&
+        signature.safety == Safety.Safe &&
+        is_of_box &&
+        (match lent_as(program, signature.ret, mutability) {
+            Some(ty) => is_param_arg(program, Arg.Ty(ty: ty), 0) && is_unsized(program, ty),
+            None => false,
+        })
+}
+
+/// Whether `def`, of `signature`, is a safe function of one type that takes a text and two
+/// values of the type, and returns nothing. What it asks of the type is asked of whoever
+/// calls `assert_eq` or one like it, whose declaration is held to that.
+fn is_assert_at(resolver: &Resolver, item: LangItem, def: Id[Def], signature: Signature) -> bool {
+    let program = &*resolver.program
+    let params = program.ty_lists.get(signature.params)
+    program.generics[def].len() == 1 &&
+        signature.safety == Safety.Safe &&
+        params.len() == 3 &&
+        program.is_lang_ty(item, params[0], program.lang_shapes.known().text) &&
+        program.is_lang_ty(item, params[1], LangTy.Param(nth: 0)) &&
+        params[2] == params[1] &&
+        program.is_lang_ty(item, signature.ret, LangTy.Unit)
+}
+
+/// What `ty` refers to, where it is a reference of `mutability`.
+fn lent_as(program: &Program, ty: Id[TyKind], mutability: Mutability) -> Option[Id[TyKind]] {
+    match program.types[ty] {
+        TyKind.Ref(mutability: found, pointee) => (found == mutability).then(|| pointee),
+        _ => None,
+    }
+}
+
+/// Whether `arg` is the type parameter at `nth`.
+fn is_param_arg(program: &Program, arg: Arg, nth: usize) -> bool {
+    match arg {
+        Arg.Ty(ty) => match program.types[ty] {
+            TyKind.Param(param) => param.index == nth,
+            _ => false,
+        },
+        Arg.Value(value: _) => false,
+    }
+}
+
+/// Whether `def`, of `signature`, is a safe function of one type that takes a text and
+/// gives a value of the type or a `ParseError`.
+fn is_parse_number(resolver: &Resolver, def: Id[Def], signature: Signature) -> bool {
+    let program = &*resolver.program
+    let item = LangItem.ParseNumber
+    let known = program.lang_shapes.known()
+    let params = program.ty_lists.get(signature.params)
+    program.generics[def].len() == 1 &&
+        signature.safety == Safety.Safe &&
+        params.len() == 1 &&
+        program.is_lang_ty(item, params[0], known.text) &&
+        program.is_lang_ty(item, signature.ret, known.parsed)
+}
+
+/// Whether `def`, of `signature`, is a safe function of no generic parameter that takes
+/// `params` and gives `ret`.
+fn is_plain_fn(
+    resolver: &Resolver,
+    def: Id[Def],
+    signature: Signature,
+    params: &[LangTy],
+    ret: LangTy,
+) -> bool {
+    let program = &*resolver.program
+    // It has no parameter a shape could name.
+    let item = LangItem.ShowPiece
+    let found = program.ty_lists.get(signature.params)
+    if !program.generics[def].is_empty() ||
+            signature.safety != Safety.Safe ||
+            found.len() != params.len() ||
+            !program.is_lang_ty(item, signature.ret, ret) {
+        return false
+    }
+    for nth in 0..found.len() {
+        if !program.is_lang_ty(item, found[nth], params[nth]) {
+            return false
+        }
+    }
+    true
+}
+
+/// `*mut u8`, which the heap gives and takes.
+pub fn bytes_ptr(resolver: &mut Resolver) -> Id[TyKind] {
+    let u8_ty = resolver.intern(TyKind.Int(ty: U8))
+    resolver.intern(TyKind.Ptr(mutability: Mutability.Mutable, pointee: u8_ty))
+}
+
+/// `*mut u64`, which an atomic operation and a lock take.
+pub fn word_ptr(resolver: &mut Resolver) -> Id[TyKind] {
+    let word = resolver.intern(TyKind.Int(ty: U64))
+    resolver.intern(TyKind.Ptr(mutability: Mutability.Mutable, pointee: word))
+}
+
+/// Whether the enum `def`, whose variants are read, has the shape of the lang item
+/// `item`.
+fn is_lang_enum(resolver: &Resolver, item: LangItem, def: Id[Def]) -> bool {
+    let program = &*resolver.program
+    let shapes = &program.lang_shapes
+    let variants = variants(program, def)
+    let stated = shapes.variants(item)
+    if !has_ty_params(program, def, shapes.params(item).len()) || variants.len() != stated.len() {
+        return false
+    }
+    for nth in 0..variants.len() {
+        let fields = adt.fields(program, variants[nth].fields)
+        let shape = shapes.fields_at(stated[nth].fields)
+        if program.symbols.text(variants[nth].name) != shapes.text(stated[nth].name) ||
+                fields.len() != shape.len() {
+            return false
+        }
+        for at in 0..fields.len() {
+            let name = shapes.text(shape[at].name)
+            if !name.is_empty() && program.symbols.text(fields[at].name) != name ||
+                    !program.is_lang_ty(item, fields[at].ty, shapes.ty(shape[at].ty)) {
+                return false
+            }
+        }
+    }
+    true
+}
+
+/// Whether `ty` is the lang item `Target`, of its shape, of fields of the shapes of
+/// `Arch` and `Os`: what the compiler builds `target()`'s answer of.
+pub fn is_lang_target(resolver: &mut Resolver, ty: Id[TyKind]) -> bool {
+    let target = resolver.program.lang.get(LangItem.Target) else { return false }
+    let is_target = resolver.program.types[ty] == TyKind.Adt(def: target, args: NO_ARGS)
+    is_target &&
+        struct_fields(resolver, target).is_ok() &&
+        is_lang_struct(resolver, LangItem.Target, target) &&
+        is_read_enum(resolver, LangItem.Arch) &&
+        is_read_enum(resolver, LangItem.Os)
+}
+
+/// Whether the library has the enum `item`, of the shape the compiler builds it by.
+fn is_read_enum(resolver: &mut Resolver, item: LangItem) -> bool {
+    let def = resolver.program.lang.get(item) else { return false }
+    enum_variants(resolver, def).is_ok() && is_lang_enum(resolver, item, def)
+}
+
+/// Whether a marker is `@lang`, which the collector reads where items are declared.
+pub fn is_lang(resolver: &Resolver, attribute: NodeId) -> bool {
+    let file = resolver.program.modules[resolver.module].file
+    let ast = &resolver.program.asts[file]
+    let text = resolver.program.files[file].text()
+    LangMarker.read(ast, text, attribute) != LangMarker.Other
+}

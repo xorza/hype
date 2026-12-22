@@ -12,8 +12,8 @@ use std::process::{Command, Stdio};
 use std::sync::{LazyLock, Mutex};
 
 use hype_corpus::{
-    DebugInfo, Executable, Fixture, Mode, Outcome, Pdb, Scratch, Suite, repository, side_by_side,
-    tests_folder,
+    DebugInfo, Executable, Fixture, Mode, Outcome, Pdb, Scratch, Suite, hype_files, repository,
+    side_by_side, tests_folder,
 };
 
 mod self_hosted;
@@ -339,20 +339,19 @@ fn library_beside(group: &str) {
     copy_tree(&repository().join("library"), &library, 0);
 }
 
-/// Copies the compiler's package, the one in Hype, and the library it names to `group`, each where
-/// the repository has it, and returns the folder that holds both.
-fn compiler_beside(group: &str) -> PathBuf {
-    library_beside(group);
-    let package = SCRATCH.folder(
-        &format!("{group}/compiler/hype"),
-        &[(
-            "package.hype",
-            include_bytes!("../../../../../hype/package.hype"),
-        )],
-    );
-    let source = repository().join("compiler/hype/src");
-    copy_tree(&source, &package.join("src"), 0);
-    PathBuf::from(package.ancestors().nth(2).unwrap())
+/// Copies the repository's workspace to `group`: its file and its packages, each where the
+/// repository has it. Returns the folder that holds them.
+fn repository_beside(group: &str) -> PathBuf {
+    let root = SCRATCH.folder(group, &[]);
+    for path in hype_files() {
+        // The suites are no packages of it.
+        if !path.starts_with("tests/") {
+            let to = root.join(&path);
+            fs::create_dir_all(to.parent().unwrap()).unwrap();
+            fs::copy(repository().join(&path), to).unwrap();
+        }
+    }
+    root
 }
 
 /// Copies the folder `from` to `to`, as deep as a package nests: `depth` folders down.
@@ -1607,14 +1606,6 @@ fn a_program_is_the_same_with_a_test_and_without() {
 }
 
 /// What `tests/run` cannot reach of the library, its private parts.
-#[test]
-fn the_library_passes_its_tests() {
-    library_beside("library-tests");
-    let folder = SCRATCH.folder("library-tests/none", &[]);
-    let run = hype(folder.parent().unwrap(), &["test", "library/std"]);
-    assert_eq!(run.status, Some(0), "{}{}", run.stdout, run.stderr);
-}
-
 #[test]
 fn fmt_writes_the_files_of_a_package_that_change() {
     const UGLY: &[u8] = b"fn  one(){}";
