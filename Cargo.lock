@@ -52,6 +52,7 @@ name = "hype_link"
 version = "0.1.0"
 dependencies = [
  "hype_collections",
+ "hype_corpus",
  "hype_target",
 ]
 

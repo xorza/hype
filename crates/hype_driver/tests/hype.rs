@@ -1,6 +1,7 @@
 //! `hype` as a user runs it: the executable, a package on disk, what it prints and the status
 //! it ends with.
 
+use std::collections::HashMap;
 use std::env::consts::{ARCH, OS};
 use std::ffi::OsStr;
 use std::fmt::Write as _;
@@ -13,8 +14,8 @@ use std::sync::{LazyLock, Mutex};
 
 use hype_collections::Table;
 use hype_corpus::{
-    Fixture, Mode, Mutator, Outcome, Scratch, Suite, hype_files, repository, side_by_side,
-    tests_folder,
+    DebugInfo, Executable, Fixture, Mode, Mutator, Outcome, Scratch, Suite, hype_files, repository,
+    side_by_side, tests_folder,
 };
 use hype_source::SourceFile;
 use hype_syntax::Ast;
@@ -70,6 +71,7 @@ Options of check, interpret and build:
 Options of build:
   --output <path>         Where the executable is written: build/<target>/<package> in the
                           package where none is named
+  --strip                 Leave out the debug info, by which a debugger finds a source line
 
 Options of test:
   --only <text>           The tests to run: those whose name, as world.map.reads_a_row, holds
@@ -478,7 +480,8 @@ fn run_native() {
             assert_eq!(transcript(built), "--- status 0\n", "{name} for {target}");
             let folder = above.join(&name).join("build").join(target);
             let path = folder.join(executable_name(&name, target));
-            executable(&path, mark);
+            let file = executable(&path, mark);
+            check_debug_info(&file, &above.join(&name), &format!("{name} for {target}"));
         }
         if !is_target {
             return String::new();
@@ -491,6 +494,50 @@ fn run_native() {
     });
     let wrong = wrong.concat();
     assert!(wrong.is_empty(), "{wrong}");
+}
+
+/// The debug info of an executable is of its whole code, a function after another, and each
+/// row at a place a file of the program has: one of `package`, or of the library beside it.
+fn check_debug_info(file: &[u8], package: &Path, case: &str) {
+    let executable = Executable::read(file);
+    let info = DebugInfo::read(&executable).expect("an executable has debug info");
+    let text = executable.section("text").unwrap();
+    assert_eq!(info.rows[0].addr, text.addr, "{case}");
+    assert_eq!(info.end, text.addr + text.bytes.len() as u64, "{case}");
+    assert!(info.rows.is_sorted_by(|a, b| a.addr < b.addr), "{case}");
+
+    // How many characters each line has, of each file.
+    let mut lines: HashMap<&str, Vec<u32>> = HashMap::new();
+    let library = package.with_file_name("library");
+    let mut functions = info.functions.iter().peekable();
+    let mut row_of_function = 0;
+    for row in &info.rows {
+        if let Some(function) = functions.next_if(|function| function.addr == row.addr) {
+            row_of_function = 0;
+            let place = row.place.as_ref();
+            let declared = place.map(|(path, line, _)| (path.clone(), *line));
+            assert_eq!(function.declared, declared, "{case}: {}", function.name);
+        }
+        // The body begins with the second row, where a debugger stops.
+        let is_prologue_end = row_of_function == 1;
+        assert_eq!(row.is_prologue_end, is_prologue_end, "{case}: {row:?}");
+        row_of_function += 1;
+        let Some((path, line, col)) = &row.place else {
+            continue;
+        };
+        let lens = lines.entry(path).or_insert_with(|| {
+            let text = fs::read_to_string(package.join(path));
+            let text = text.or_else(|_| fs::read_to_string(library.join(path)));
+            let text = text.unwrap_or_else(|error| panic!("{case}: {path}: {error}"));
+            let lines = text.lines();
+            lines
+                .map(|line| line.chars().count().try_into().unwrap())
+                .collect()
+        });
+        let len = lens[*line as usize - 1];
+        assert!((1..=len).contains(col), "{case}: {row:?}");
+    }
+    assert_eq!(functions.next(), None, "{case}: a function with no row");
 }
 
 /// The bytes of an executable at a path: a file that starts with its format's mark.
@@ -540,6 +587,18 @@ fn an_executable_is_written_where_it_is_asked_for() {
         ];
         assert_eq!(hype(&above, &args), silent);
         assert_eq!(executable(&above.join("out/bin/game"), mark), first);
+
+        // Without its debug info it names its functions all the same.
+        let has_name = |file: &[u8]| file.windows(9).any(|bytes| bytes == b"main.main");
+        assert!(DebugInfo::read(&Executable::read(&first)).is_some());
+        assert_eq!(
+            hype(&package, &["build", "--strip", "--target", target]),
+            silent
+        );
+        let stripped = executable(&built, mark);
+        assert_eq!(DebugInfo::read(&Executable::read(&stripped)), None);
+        assert!(has_name(&stripped), "{target}");
+        assert!(stripped.len() < first.len(), "{target}");
 
         // A path that is a folder is no place for a file.
         let run = hype(

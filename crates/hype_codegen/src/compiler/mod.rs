@@ -125,6 +125,8 @@ impl<M: MacroAssembler> Compiler<M> {
     /// Moves the function the assembler holds into the object.
     fn add(&mut self, program: &Program, item: Item) {
         let start = self.symbols.object.code_len();
+        self.symbols
+            .add_rows(program, item, self.asm.code().rows().list());
         self.symbols.add(program, item, self.asm.code().bytes());
         for link in self.asm.code().links() {
             self.symbols.object.add_relocation(Relocation {

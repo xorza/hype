@@ -59,7 +59,7 @@ const USES: [Uses; 10] = [
     Uses {
         name: "hype_link",
         crates: &["hype_collections", "hype_target"],
-        tests: &[],
+        tests: &["hype_corpus"],
     },
     Uses {
         name: "hype_codegen",

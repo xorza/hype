@@ -4,7 +4,7 @@ use alloc::string::String;
 use core::fmt;
 
 use hype_collections::index;
-use hype_source::{LineCol, Location};
+use hype_source::{FileId, LineCol, Location};
 use hype_syntax::Mutability;
 
 use crate::program::Program;
@@ -19,15 +19,22 @@ use crate::value::panic_kind::PanicKind;
 use crate::value::{ValueId, ValueText};
 
 impl Program {
-    /// A place in a function that ran, as all that is said of a run names it:
-    /// `path:line:col`. The path is the module's under its package's folder, with `/` on
-    /// every system, and never the name its file was read under: an executable holds nothing
+    /// The file of a function that ran, by its module's path under its package's folder, with
+    /// `/` on every system, and never the name it was read under: an executable holds nothing
     /// of the machine that built it, as Go's `-trimpath` records a file by its module
     /// ([`go build`](https://pkg.go.dev/cmd/go#hdr-Compile_packages_and_dependencies)).
+    pub fn run_file(&self, file: FileId) -> RunFile<'_> {
+        RunFile {
+            program: self,
+            module: self.file_modules[file].expect("what runs is in a module's file"),
+        }
+    }
+
+    /// A place in a function that ran, as all that is said of a run names it:
+    /// `path:line:col`.
     pub fn run_place(&self, at: Location) -> RunPlace<'_> {
         RunPlace {
-            program: self,
-            module: self.file_modules[at.file].expect("what runs is in a module's file"),
+            file: self.run_file(at.file),
             at: self.files[at.file].line_col(at.span.start()),
         }
     }
@@ -154,28 +161,36 @@ impl RunPlace<'_> {
     }
 }
 
+/// The file of a function that ran, shown as `std/src/vec.hype`.
+#[derive(Debug, Clone, Copy)]
+pub struct RunFile<'p> {
+    program: &'p Program,
+    module: ModuleId,
+}
+
 /// A place in a function that ran, shown as `path:line:col`.
 #[derive(Debug, Clone, Copy)]
 pub struct RunPlace<'p> {
-    program: &'p Program,
-    module: ModuleId,
+    file: RunFile<'p>,
     at: LineCol,
 }
 
-impl fmt::Display for RunPlace<'_> {
+impl fmt::Display for RunFile<'_> {
     fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
-        let Self {
-            program,
-            module,
-            at: LineCol { line, col },
-        } = *self;
+        let Self { program, module } = *self;
         program.package_folder(program.modules[module].package, f)?;
         f.write_str(Module::FOLDER)?;
         for &part in &program.paths[program.modules[module].path] {
             write!(f, "/{}", &program.symbols[part])?;
         }
-        let extension = Module::EXTENSION;
-        write!(f, ".{extension}:{}:{}", line + 1, col + 1)
+        write!(f, ".{}", Module::EXTENSION)
+    }
+}
+
+impl fmt::Display for RunPlace<'_> {
+    fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
+        let LineCol { line, col } = self.at;
+        write!(f, "{}:{}:{}", self.file, line + 1, col + 1)
     }
 }
 

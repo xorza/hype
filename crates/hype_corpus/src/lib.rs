@@ -3,7 +3,10 @@
 //! case and lists every mismatch; with `HYPE_BLESS=1` set it rewrites the expectations instead,
 //! to be read in the diff. As rustc's UI tests and rust-analyzer's parser tests.
 
+mod byte_reader;
 mod corpus;
+mod debug_info;
+mod executable;
 mod fixture;
 mod mismatch;
 mod mutator;
@@ -13,6 +16,8 @@ mod side_by_side;
 mod suite;
 
 pub use crate::corpus::{Corpus, Mode, Outcome};
+pub use crate::debug_info::{DebugFunction, DebugInfo, DebugRow};
+pub use crate::executable::{Executable, Section};
 pub use crate::fixture::{Fixture, FixtureModule, FixturePackage};
 pub use crate::mismatch::{Mismatch, MismatchKind};
 pub use crate::mutator::Mutator;

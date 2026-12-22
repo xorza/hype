@@ -948,6 +948,18 @@ impl Program {
         self.node_location(self.def_file(def), node)
     }
 
+    /// Where a debugger stands as a step of a function's body runs: at the start of what the
+    /// step is written as, and as a block ends, which drops what it holds and returns from
+    /// a function, at the brace that ends it.
+    pub fn step_location(&self, def: DefId, node: NodeId) -> Location {
+        let file = self.def_file(def);
+        let ast = &self.asts[file];
+        match ast.node(node) {
+            Node::Block { .. } => self.token_location(file, ast.token_range(node).1),
+            _ => self.node_location(file, node),
+        }
+    }
+
     /// A tuple of the fields, sorted here by their names' text: the type, or the error type
     /// where a field's type is the error, as a tuple with something wrong in it is wrong
     /// whole. No two fields have one name.
@@ -1064,7 +1076,7 @@ impl Program {
     }
 
     /// Where a definition's name is written.
-    pub(crate) fn def_location(&self, def: DefId) -> Location {
+    pub fn def_location(&self, def: DefId) -> Location {
         let file = self.def_file(def);
         self.token_location(file, self.defs[def].name_token(&self.asts[file]))
     }

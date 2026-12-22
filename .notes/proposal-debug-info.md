@@ -40,28 +40,16 @@ $ gdb build/x86_64-linux/pong
 
 Each batch ends green, its lines of `DESIGN.md` and of the `AGENTS.md` files with it.
 
-- [ ] **1. The rows**: the emitter notes them on both architectures, and `Object` takes them with the function.
-  Tests: the rows of a small function by hand, one of a check's failure past the last block, one of a function
-  no source holds.
-- [ ] **2. DWARF, in ELF**: `.debug_info`, `.debug_abbrev`, `.debug_line`. The tests have a small reader of their
-  own, which gives back the rows of batch 1; every `tests/run/` executable is read on every machine.
-- [ ] **3. Mach-O and PE**: the segment before the signature, the long names. The same reader over both.
-- [ ] **4. `--strip`**: tests that the code is the same, that no debug section is left, and that names are.
 - [ ] **5. The PDB**: the container of streams; the module with its functions and lines; public symbols and
   their hash; the CodeView record. Written after LLVM's documents and, for the hashes, its source. Tests: a
   reader for the streams; two builds with the same bytes.
-- [ ] **6. The debuggers themselves, in CI**: gdb on Linux and lldb on macOS break at a line, step and print the
-  stack. On Windows a script asks the system's `dbghelp.dll` for the line of an address. A debugger that is
+- [ ] **6. The debuggers themselves, in CI**: gdb on Linux and lldb on macOS are done, `cargo gate-debug`. On Windows a script asks the system's `dbghelp.dll` for the line of an address. A debugger that is
   missing fails the step.
 
 Done when batch 6 passes on every lane.
 
 ## Risks
 
-- **LLDB has not been tried**: neither the segment nor a language it does not know. Batch 3 pushes a first try to
-  CI before the rest is built on it. If it fails, the `dSYM` Go 1.28 can write is the way left.
-- **macOS may refuse a segment it does not map.** Go reports that the loaders dislike one. The same first try
-  tells.
 - **The PDB is the largest batch and the least documented.** It stands last of the writers, so the other systems
   do not wait for it.
 - **Visual Studio itself is not in CI.** `dbghelp.dll` reads the same file, but stepping there is tried by hand

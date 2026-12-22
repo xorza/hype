@@ -19,6 +19,7 @@ mod extension;
 mod float_bounds;
 mod frame;
 mod macro_assembler;
+mod rows;
 mod symbols;
 mod system;
 mod width;

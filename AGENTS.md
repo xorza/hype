@@ -30,8 +30,8 @@ one direction, each after the crates it uses:
 - **`hype_driver`** — the `hype` binary: the command line, every file read and written, the
   order the stages run in, and the one module that asks what machine it is on.
 - **`hype_corpus`** — test support, a dev-dependency: the suites of `tests/`, a folder of cases
-  with the expected output beside each, a case split into packages, and the mutations of a case
-  that a stage must survive.
+  with the expected output beside each, a case split into packages, the mutations of a case
+  that a stage must survive, and a reader of the executables written, apart from their writer.
 
 Beside them, `compiler/` holds the compiler written in Hype, a package that has the lexer and the
 parser so far, with an [`AGENTS.md`](compiler/AGENTS.md) of its own, `library/` the standard
@@ -123,6 +123,8 @@ it fast.
   `tests/packages/`. The other suites are not: how a case is laid out is what it tests.
 - **`gate-doctest` is a lane of its own**: `cargo test --tests` leaves doc examples out, and
   `--doc` runs nothing else.
+- **`cargo gate-debug` runs the system's own debugger** over an executable, and CI alone runs it: a
+  machine needs none to build the compiler. It is an ignored test, so the gate says it was left out.
 - **CI runs on [`xorza/rust-ci`](https://github.com/xorza/rust-ci)**, pinned by commit; its README
   holds the decisions its callers share. `rust-toolchain.toml` pins the compiler for CI and every
   machine.

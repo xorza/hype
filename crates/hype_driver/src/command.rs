@@ -32,6 +32,7 @@ pub(crate) enum Command {
         target: Option<Target>,
         /// Where the executable is written: in the package's `build` where none is named.
         output: Option<PathBuf>,
+        debug_info: DebugInfo,
     },
     /// Build a package's program for this machine and run it.
     Run {
@@ -50,6 +51,13 @@ pub(crate) enum Command {
     /// Write a package's files in the one style.
     Fmt(FmtOf),
     Help,
+}
+
+/// Whether an executable says where its code was written.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub(crate) enum DebugInfo {
+    Keep,
+    Strip,
 }
 
 /// What `hype fmt` formats, and where the result goes.
@@ -71,6 +79,7 @@ struct Arguments {
     output: Option<PathBuf>,
     only: Option<String>,
     jobs: Option<NonZero<usize>>,
+    is_strip: bool,
     is_check: bool,
     is_stdin: bool,
     /// What follows `--`.
@@ -97,6 +106,7 @@ Options of check, interpret and build:
 Options of build:
   --output <path>         Where the executable is written: build/<target>/<package> in the
                           package where none is named
+  --strip                 Leave out the debug info, by which a debugger finds a source line
 
 Options of test:
   --only <text>           The tests to run: those whose name, as world.map.reads_a_row, holds
@@ -120,7 +130,7 @@ A package is a folder with a `package.hype` and a `src`: the current folder wher
         let takes_target = ["check", "interpret", "build"]
             .iter()
             .any(|command| name == *command);
-        let takes_output = name == "build";
+        let is_build = name == "build";
         let is_test = name == "test";
         let is_fmt = name == "fmt";
         let takes_args = name == "interpret" || name == "run";
@@ -156,6 +166,7 @@ A package is a folder with a `package.hype` and a `src`: the current folder wher
                 continue;
             }
             let flag = match argument.to_str() {
+                Some("--strip") if is_build => Some(("--strip", &mut arguments.is_strip)),
                 Some("--check") if is_fmt => Some(("--check", &mut arguments.is_check)),
                 Some("--stdin") if is_fmt => Some(("--stdin", &mut arguments.is_stdin)),
                 _ => None,
@@ -168,7 +179,7 @@ A package is a folder with a `package.hype` and a `src`: the current folder wher
             }
             let option = match argument.to_str() {
                 Some("--target") if takes_target => "--target",
-                Some("--output") if takes_output => "--output",
+                Some("--output") if is_build => "--output",
                 Some("--only") if is_test => "--only",
                 Some("--jobs") if is_test => "--jobs",
                 _ => return Err(UsageError::UnknownOption(argument)),
@@ -203,6 +214,7 @@ A package is a folder with a `package.hype` and a `src`: the current folder wher
             output,
             only,
             jobs,
+            is_strip,
             is_check,
             is_stdin,
             args,
@@ -227,6 +239,11 @@ A package is a folder with a `package.hype` and a `src`: the current folder wher
                 package,
                 target,
                 output,
+                debug_info: if is_strip {
+                    DebugInfo::Strip
+                } else {
+                    DebugInfo::Keep
+                },
             },
             Some("run") => Self::Run { package, args },
             Some("test") => Self::Test {
@@ -418,6 +435,7 @@ mod tests {
                 package: PathBuf::from(package),
                 target: target.map(|name| Target::from_name(name).unwrap()),
                 output: output.map(PathBuf::from),
+                debug_info: DebugInfo::Keep,
             })
         };
         assert_eq!(parse(&["build"]), build(".", None, None));
@@ -468,6 +486,23 @@ mod tests {
         ] {
             assert_eq!(parse(&args), both, "{args:?}");
         }
+        assert_eq!(
+            parse(&["build", "--strip", "pong"]),
+            Ok(Command::Build {
+                package: PathBuf::from("pong"),
+                target: None,
+                output: None,
+                debug_info: DebugInfo::Strip,
+            })
+        );
+        assert_eq!(
+            parse(&["build", "--strip", "--strip"]),
+            Err(UsageError::RepeatedOption { option: "--strip" })
+        );
+        assert_eq!(
+            parse(&["run", "--strip"]),
+            Err(UsageError::UnknownOption(OsString::from("--strip")))
+        );
     }
 
     #[test]

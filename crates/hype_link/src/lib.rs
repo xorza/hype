@@ -8,6 +8,7 @@ extern crate alloc;
 #[cfg(test)]
 extern crate std;
 
+mod dwarf;
 mod elf;
 mod error;
 mod file;
@@ -15,6 +16,7 @@ mod macho;
 mod object;
 mod pe;
 mod relocation;
+mod row;
 mod sha256;
 
 pub use crate::error::LinkError;
@@ -22,3 +24,4 @@ pub use crate::object::{
     Datum, DatumId, DatumKind, Function, FunctionId, Import, ImportId, Object,
 };
 pub use crate::relocation::{DataRelocation, Relocation, RelocationKind, SymbolRef};
+pub use crate::row::{Row, Source, SourceId, SourcePlace};

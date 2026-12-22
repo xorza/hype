@@ -65,12 +65,14 @@ pub(crate) enum DefKind {
 
 impl Def {
     /// Where the item's name is written, in `ast`, the tree of its module's file: for the
-    /// condition of a `comptime if`, its `comptime`, and for a marker its value.
+    /// condition of a `comptime if`, its `comptime`, for a marker its value, and for a
+    /// closure, which a function named as a value is one of, where it starts.
     pub(crate) fn name_token(&self, ast: &Ast) -> TokenId {
+        if self.kind == DefKind::Closure {
+            return ast.token_range(self.node).0;
+        }
         match ast.node(self.node) {
-            Node::Comptime { .. } | Node::If { .. } | Node::Closure { .. } => {
-                ast.token_range(self.node).0
-            }
+            Node::Comptime { .. } | Node::If { .. } => ast.token_range(self.node).0,
             Node::Fn { name, .. }
             | Node::Struct { name, .. }
             | Node::Enum { name, .. }

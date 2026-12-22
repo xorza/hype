@@ -1,17 +1,19 @@
 //! A static ELF executable for Linux: no interpreter and nothing to relocate at load.
 //!
 //! The file is the headers, the code, the read-only data, the writable data, then what only a
-//! tool reads: a symbol a function, the names, and the section headers. Each of the three
+//! tool reads: the debug info, a symbol a function, the names, and the section headers. Each of the three
 //! parts a program uses is a segment of its own, none both writable and executable. A segment
 //! starts in the file where the one before ended, and in memory on the next 64 KiB page at
 //! the same place in it, as the loader asks: so the file has no padding between them, and
 //! every page size a kernel runs keeps them apart.
 
+use alloc::format;
 use alloc::vec::Vec;
 
 use hype_collections::index;
 use hype_target::Arch;
 
+use crate::dwarf;
 use crate::error::LinkError;
 use crate::file::{File, len};
 use crate::object::{DatumId, DatumKind, Object};
@@ -187,6 +189,8 @@ pub(crate) fn link(object: &Object, arch: Arch) -> Result<Vec<u8>, LinkError> {
     let import = |_| unreachable!("a static executable imports nothing");
     let code = object.patched_code(text.addr, datum, import)?;
 
+    let debug = dwarf::sections(object, text.addr)?;
+
     // What only a tool reads: a symbol a function after the null one, and the names.
     let mut names = Vec::from([0_u8]);
     let mut symbols = File::default();
@@ -209,7 +213,7 @@ pub(crate) fn link(object: &Object, arch: Arch) -> Result<Vec<u8>, LinkError> {
         section_names.push(0);
         at
     };
-    // The null section, `.text`, the data, then the three tables.
+    // The null section, `.text`, the data, the debug info, then the three tables.
     let mut sections = Vec::from([
         Section::default(),
         text.section(name(".text"), SHF_ALLOC | SHF_EXECINSTR),
@@ -217,7 +221,20 @@ pub(crate) fn link(object: &Object, arch: Arch) -> Result<Vec<u8>, LinkError> {
     for (part, &(_, _, section, flags)) in parts.iter().zip(&datas) {
         sections.push(part.section(name(section), flags));
     }
-    let symtab_offset = last.end().next_multiple_of(8);
+    let mut debug_end = last.end();
+    for section in &debug {
+        let size = len(&section.bytes);
+        sections.push(Section {
+            name: name(&format!(".{}", section.name)),
+            kind: SHT_PROGBITS,
+            offset: debug_end,
+            size,
+            align: 1,
+            ..Section::default()
+        });
+        debug_end += size;
+    }
+    let symtab_offset = debug_end.next_multiple_of(8);
     let strtab_offset = symtab_offset + symbols.len();
     let shstrtab_offset = strtab_offset + len(&names);
     let table = |name: u32, kind: u32, offset: u64, size: u64| Section {
@@ -228,7 +245,8 @@ pub(crate) fn link(object: &Object, arch: Arch) -> Result<Vec<u8>, LinkError> {
         align: 1,
         ..Section::default()
     };
-    let section_count = 5 + data_count;
+    let debug_count = u16::try_from(debug.len()).expect("a few sections");
+    let section_count = 5 + data_count + debug_count;
     sections.push(Section {
         // Its symbols' names are in the section after it, and the first symbol that is not
         // local is the one after the null symbol.
@@ -293,6 +311,9 @@ pub(crate) fn link(object: &Object, arch: Arch) -> Result<Vec<u8>, LinkError> {
     for (part, &(kind, ..)) in parts.iter().zip(&datas) {
         file.pad_to(part.offset);
         file.bytes(&layout.data(kind).bytes);
+    }
+    for section in &debug {
+        file.bytes(&section.bytes);
     }
     file.pad_to(symtab_offset);
     file.bytes(&symbols.bytes);

@@ -51,6 +51,21 @@ Decisions of the backend, and of the files `hype_link` writes for it.
   `ntdll.dll`, whose entry points Microsoft does not promise to keep.
 - **The PE file is moved as it is loaded and has no relocation table**, as nothing in it is an address.
 - **The PE file names its functions in `.pdata`**, so a debugger walks the stack, and in a COFF symbol table,
-  as the other two formats have them. A PDB is the debug info's to decide.
+  as the other two formats have them.
 - **Its stack is 8 MiB**, as the other systems' and the interpreter's, so recursion reaches as deep.
 - **The ELF file is not position-independent.** Cost: no randomization of its addresses.
+- **The backend gives rows with no format in them**, an offset, a file, a line and a column, and `hype_link`
+  writes each format's debug info from them. Refused: DWARF from the backend, which would know the file
+  formats.
+- **A row stands where a step of the `Mir` begins, and the second of a function is where its body does**, so a
+  breakpoint at the function finds the arguments in place. A jump has none and is of the step before it, or an
+  `if` would seem to run again as each of its ways ends. What ends a block, its drops and the return, stands at
+  its brace, as rustc has it.
+- **Debug info is DWARF 5 in the executable, on every system**, on macOS in a `__DWARF` segment that is not
+  compressed, as [Go](https://github.com/golang/go/issues/62577) writes one. Refused: a `dSYM`, a second file.
+- **The DWARF sections of a PE file have long names, through the string table**, as the GNU and LLVM linkers
+  write them and gdb reads them. Microsoft's format has none in an executable; its loader reads no name.
+- **One unit for the program and one entry a function.** Refused: a unit a module, which splits the generic
+  functions of one module across the places they are used.
+- **Every string of the DWARF stands where it is used.** Refused: the string sections, which share a text that is
+  here never written twice but for the first file's name.

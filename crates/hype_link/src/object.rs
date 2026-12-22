@@ -11,6 +11,7 @@ use crate::file;
 use crate::macho;
 use crate::pe;
 use crate::relocation::{DataRelocation, Relocation, SymbolRef};
+use crate::row::{Row, Source, SourceId};
 
 pub type FunctionId = Id<Function>;
 pub type DatumId = Id<Datum>;
@@ -29,7 +30,10 @@ pub struct Object {
     pub(crate) imports: Table<Import>,
     pub(crate) relocations: Vec<Relocation>,
     pub(crate) data_relocations: Vec<DataRelocation>,
-    /// The names of the functions and of the imports, one after another.
+    pub(crate) sources: Table<Source>,
+    /// By their offsets. Where there are any, each function starts with one.
+    pub(crate) rows: Vec<Row>,
+    /// The names of the functions, the imports and the sources, one after another.
     pub(crate) names: String,
 }
 
@@ -56,8 +60,8 @@ pub enum DatumKind {
 }
 
 /// A function of the system's library, `libSystem` on macOS and `kernel32.dll` on Windows,
-/// which the loader finds by its name and whose address it writes to eight bytes of the executable: a [`SymbolRef::Import`] is the address
-/// of those.
+/// which the loader finds by its name and whose address it writes to eight bytes of the
+/// executable: a [`SymbolRef::Import`] is the address of those.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct Import {
     pub(crate) name: Range<u32>,
@@ -123,13 +127,43 @@ impl Object {
         self.imports.push(Import { name })
     }
 
+    /// Adds a source file, by a path no source added before has.
+    pub fn add_source(&mut self, path: &str) -> SourceId {
+        debug_assert!(
+            self.sources
+                .iter()
+                .all(|source| self.text(&source.name) != path),
+            "`{path}` is one source"
+        );
+        let name = self.name(path);
+        self.sources.push(Source { name })
+    }
+
+    /// Adds a row after the others: of the function added next, by where
+    /// [`code_len`](Self::code_len) is now. An executable has debug info where its object has
+    /// rows.
+    pub fn add_row(&mut self, row: Row) {
+        let last = self.rows.last();
+        assert!(
+            last.is_none_or(|last| last.offset < row.offset),
+            "a row is past the one before"
+        );
+        self.rows.push(row);
+    }
+
+    /// Forgets where the code was written, and with it an executable's debug info. The names
+    /// of its functions stay.
+    pub fn strip(&mut self) {
+        self.rows.clear();
+    }
+
     fn name(&mut self, name: &str) -> Range<u32> {
         let start = index::from_usize(self.names.len());
         self.names.push_str(name);
         start..index::from_usize(self.names.len())
     }
 
-    /// A name of a function or of an import.
+    /// A name of a function, of an import or of a source.
     pub(crate) fn text(&self, name: &Range<u32>) -> &str {
         &self.names[index::to_usize(name.start)..index::to_usize(name.end)]
     }

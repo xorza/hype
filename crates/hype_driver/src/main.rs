@@ -15,7 +15,7 @@ use std::thread;
 use hype_sema::{InstanceId, Module, PackageId};
 use hype_target::{Os, Target};
 
-use crate::command::{Command, FmtOf};
+use crate::command::{Command, DebugInfo, FmtOf};
 use crate::error::{BuildError, LoadError, NoTarget, RunError};
 use crate::fmt_run::FmtMode;
 use crate::session::Session;
@@ -112,12 +112,13 @@ fn run(command: Command) -> Result<ExitCode, ExitCode> {
             package,
             target,
             output,
+            debug_info,
         } => {
             let target = target_of(target)?;
             let (session, id, entry) = program(&package, target)?;
             let output = output
                 .unwrap_or_else(|| default_output(&package, session.package_name(id), target));
-            write_executable(&session, entry, output)?;
+            write_executable(&session, entry, output, debug_info)?;
             Ok(ExitCode::SUCCESS)
         }
         Command::Test {
@@ -129,7 +130,7 @@ fn run(command: Command) -> Result<ExitCode, ExitCode> {
             let target = target_of(None)?;
             let (session, id, entry) = program(&package, target)?;
             let output = default_output(&package, session.package_name(id), target);
-            let executable = write_executable(&session, entry, output)?;
+            let executable = write_executable(&session, entry, output, DebugInfo::Keep)?;
             execute(&executable, &args).map_err(|error| {
                 print(io::stderr(), &format!("{error}\n"));
                 ExitCode::FAILURE
@@ -188,8 +189,9 @@ fn write_executable(
     session: &Session,
     entry: InstanceId,
     path: PathBuf,
+    debug_info: DebugInfo,
 ) -> Result<PathBuf, ExitCode> {
-    let written = session.build(entry).and_then(|bytes| {
+    let written = session.build(entry, debug_info).and_then(|bytes| {
         let failed = |source| BuildError::Output {
             path: path.clone(),
             source,
@@ -226,7 +228,7 @@ fn test(
             // No package's name holds a `.`, so no program is written over.
             let name = format!("{}.test", session.package_name(id));
             let output = default_output(package, &name, target);
-            executable = write_executable(&session, entry, output)?;
+            executable = write_executable(&session, entry, output, DebugInfo::Keep)?;
         }
     }
     if let Some(only) = only

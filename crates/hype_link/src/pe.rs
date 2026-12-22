@@ -4,8 +4,10 @@
 //! The file is the headers, then a section for each part of the program, on a page of its
 //! own in memory: `.text`, the code; `.rdata`, the read-only data, the imports and the one
 //! record of how a function is unwound; `.data`, the writable data; and `.pdata`, an entry a
-//! function, which a debugger walks the stack by. A symbol a function and the names end it,
-//! which only a tool reads.
+//! function, which a debugger walks the stack by. Then the debug info, whose sections' names
+//! are longer than the format has room for, and stand among the symbols' as the GNU and LLVM
+//! linkers write them: gdb reads them there. A symbol a function and the names end it, which
+//! only a tool reads.
 //!
 //! The code names every address by its distance, so the loader places the image anywhere and
 //! changes nothing in it but the imports, and there is no relocation table: it is not needed
@@ -15,10 +17,12 @@
 //! [PE format](https://learn.microsoft.com/en-us/windows/win32/debug/pe-format) and
 //! [x64 exception handling](https://learn.microsoft.com/en-us/cpp/build/exception-handling-x64).
 
+use alloc::format;
 use alloc::vec::Vec;
 
 use hype_collections::index;
 
+use crate::dwarf;
 use crate::error::LinkError;
 use crate::file::{File, len};
 use crate::object::{DatumId, DatumKind, ImportId, Object};
@@ -68,6 +72,8 @@ const IMPORT_ADDRESS_DIRECTORY: usize = 12;
 
 const CODE: u32 = 0x20 | EXECUTE | READ;
 const INITIALIZED_DATA: u32 = 0x40;
+/// The loader may leave it out of memory.
+const DISCARDABLE: u32 = 0x0200_0000;
 const EXECUTE: u32 = 0x2000_0000;
 const READ: u32 = 0x4000_0000;
 const WRITE: u32 = 0x8000_0000;
@@ -99,7 +105,7 @@ struct Directory {
 }
 
 struct Section<'a> {
-    name: &'a [u8; 8],
+    name: [u8; 8],
     flags: u32,
     addr: u64,
     bytes: &'a [u8],
@@ -197,9 +203,11 @@ pub(crate) fn link(object: &Object) -> Result<Vec<u8>, LinkError> {
         .map(|import| import_len(import.name.end - import.name.start))
         .sum();
     let pdata_len = RUNTIME_FUNCTION_LEN * u64::from(object.functions.len());
-    let rest = imports_len_max + len(&data.writable.bytes) + pdata_len;
-    // Four sections' ends, and the tables' fixed part, are less than a page each.
-    if imports_addr + rest + 5 * u64::from(SECTION_ALIGN) > IMAGE_SIZE_MAX {
+    let debug = dwarf::sections(object, BASE + text_addr)?;
+    let debug_len: u64 = debug.iter().map(|section| len(&section.bytes)).sum();
+    let rest = imports_len_max + len(&data.writable.bytes) + pdata_len + debug_len;
+    // Seven sections' ends, and the tables' fixed part, are less than a page each.
+    if imports_addr + rest + 8 * u64::from(SECTION_ALIGN) > IMAGE_SIZE_MAX {
         return Err(LinkError::TooLarge);
     }
     let imports = Imports::new(object, imports_addr);
@@ -246,42 +254,59 @@ pub(crate) fn link(object: &Object) -> Result<Vec<u8>, LinkError> {
         symbols.u16(SYMBOL_TYPE);
         symbols.u8(IMAGE_SYM_CLASS_EXTERNAL);
         symbols.u8(0);
-        names.bytes(object.text(&function.name).as_bytes());
-        names.u8(0);
+        names.str(object.text(&function.name));
     }
 
     let sections = [
         Section {
-            name: b".text\0\0\0",
+            name: *b".text\0\0\0",
             flags: CODE,
             addr: text_addr,
             bytes: &code,
         },
         Section {
-            name: b".rdata\0\0",
+            name: *b".rdata\0\0",
             flags: INITIALIZED_DATA | READ,
             addr: read_only_addr,
             bytes: &read_only.bytes,
         },
         Section {
-            name: b".data\0\0\0",
+            name: *b".data\0\0\0",
             flags: INITIALIZED_DATA | READ | WRITE,
             addr: writable_addr,
             bytes: &data.writable.bytes,
         },
         Section {
-            name: b".pdata\0\0",
+            name: *b".pdata\0\0",
             flags: INITIALIZED_DATA | READ,
             addr: pdata_addr,
             bytes: &pdata.bytes,
         },
     ];
     // The loader refuses a section of no bytes.
-    let sections: Vec<_> = sections
+    let mut sections: Vec<_> = sections
         .into_iter()
         .filter(|section| !section.bytes.is_empty())
         .collect();
-    let section_count = u16::try_from(sections.len()).expect("four sections at most");
+    let mut image_end = next_section(pdata_addr + pdata.len());
+    for section in &debug {
+        // A slash and where the name is among the names, in decimal.
+        let mut name = [0; 8];
+        let at = format!("/{}", 4 + names.len());
+        let at = at.as_bytes();
+        name.get_mut(..at.len())
+            .ok_or(LinkError::TooLarge)?
+            .copy_from_slice(at);
+        names.str(&format!(".{}", section.name));
+        sections.push(Section {
+            name,
+            flags: INITIALIZED_DATA | DISCARDABLE | READ,
+            addr: image_end,
+            bytes: &section.bytes,
+        });
+        image_end = next_section(image_end + len(&section.bytes));
+    }
+    let section_count = u16::try_from(sections.len()).expect("seven sections at most");
     let headers_len = DOS_HEADER_LEN
         + COFF_HEADER_LEN
         + u32::from(OPTIONAL_HEADER_LEN)
@@ -333,7 +358,7 @@ pub(crate) fn link(object: &Object) -> Result<Vec<u8>, LinkError> {
     file.u32(0);
     file.u32(u32::from(WINDOWS_VERSION));
     file.u32(0);
-    file.u32(u32_of(next_section(pdata_addr + pdata.len())));
+    file.u32(u32_of(image_end));
     file.u32(u32_of(headers_size));
     // A checksum, which the loader reads of a driver alone.
     file.u32(0);
@@ -352,7 +377,7 @@ pub(crate) fn link(object: &Object) -> Result<Vec<u8>, LinkError> {
 
     let mut offset = headers_size;
     for section in &sections {
-        file.bytes(section.name);
+        file.bytes(&section.name);
         file.u32(u32_of(len(section.bytes)));
         file.u32(u32_of(section.addr));
         file.u32(u32_of(raw_size(section)));
