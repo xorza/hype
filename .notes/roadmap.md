@@ -5,9 +5,10 @@ an item gets a proposal when it is next, and leaves this list when it lands.
 
 1. **The optimizing backend, in Hype**. The compiler in Hype builds itself in 9 seconds, 4 times as long as the one in
    Rust ([measured](research/2026-12-22-compiler-in-hype-measured.md)).
-2. **Packages**: fetching, `hype add`, `hype update`.
-3. **`hype lsp`**.
-4. **`async`**, and `Net` with it; then `run` and `test` in the compiler in Hype.
+2. **Windows on aarch64**: the calling convention and the runtime of its own, and the arm64 parts of the executable and
+   its PDB. `windows-11-arm` joins CI with it.
+3. **Packages**: fetching, `hype add`, `hype update`.
+4. **`hype lsp`**.
+5. **`async`**, and `Net` with it; then `run` and `test` in the compiler in Hype.
 
-With no place in the order yet: Windows on aarch64, locals and their types in the debug info, dynamic
-linking on Linux.
+With no place in the order yet: locals and their types in the debug info, dynamic linking on Linux.
