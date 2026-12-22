@@ -23,11 +23,6 @@ what is to build.
   [`inline else`](https://ziglang.org/documentation/0.14.1/#Inline-Switch-Prongs), whose cases are checked
   to be all there. Refused: `Eq` and `Show` of an enum written by the compiler, an exception to a derive
   being an ordinary trait.
-- **An enum's derived `Show` writes the variant's name and its fields**, `Circle(r: 2.0)`, and `Empty` alone
-  where it has none, as Rust's derived `Debug`
-  [writes the name of the variant](https://doc.rust-lang.org/std/fmt/trait.Debug.html). Refused:
-  `Shape.Circle(r: 2.0)`, the form it is written in, longer in each place it is nested. `Option` and `Result`
-  derive `Eq` and no `Show`, whose text would be `Some(value: 3)`, a form no program writes.
 - **A program's markers stand on variants and on their fields too**, as C++'s
   [annotations](https://open-std.org/JTC1/SC22/WG21/docs/papers/2025/p3394r4.html) do on an enumerator and
   serde's [attributes](https://serde.rs/variant-attrs.html) on a variant.
@@ -89,8 +84,6 @@ struct Deprecated { item: Named, text: Symbol, at: Location }
 
 Each batch ends green, its grammars, its `DESIGN.md` lines and their Zed pin with it.
 
-- [ ] **6. `Eq` and `Show` of an enum**, in `std`'s defaults, both over `match self`. `Arch`, `Os` and `Ordering` derive
-  `Eq`, and `Option` and `Result` too.
 - [ ] **7. Markers on variants and their fields**, read by `v.has`, `v.attr`, `f.has` and `f.attr`. Tests: each
   read, run; two of one type on a variant refused.
 - [ ] **8. `@inline` and `@cold`** held to where they stand. Tests: each refused on a type, on a function with no

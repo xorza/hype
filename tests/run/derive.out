@@ -8,6 +8,19 @@ Unit()
 true
 true
 false
+Circle(r: 2.0) Rect(min: Vec2(x: 1.0, y: 2.0), side: 3) Empty Only(tag: a)
+Named(name: n, of: Rect(min: Vec2(x: 1.0, y: 2.0), side: 3))
+true
+false
+false
+false
+false
+true
+false
+true
+false
+false
+true false false true
 true
 false
 false
