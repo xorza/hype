@@ -86,6 +86,7 @@ impl AssocTy {
                     DeclaredRegion::Assoc { declared, ty } => {
                         declared.regions_at(program, ty, &args, next, depth + 1, found);
                     }
+                    DeclaredRegion::Inferred => unreachable!("an impl's type is declared"),
                 }
                 next += count;
             });
@@ -153,7 +154,7 @@ impl AssocTy {
                         slot.extend_from_slice(run);
                     }
                     DeclaredRegion::Written { .. } => written.extend_from_slice(run),
-                    DeclaredRegion::Assoc { .. } => {
+                    DeclaredRegion::Assoc { .. } | DeclaredRegion::Inferred => {
                         unreachable!("an impl's header holds no associated type")
                     }
                 }

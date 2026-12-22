@@ -9,7 +9,7 @@ use std::process::ExitCode;
 
 use hype_codegen::CodegenError;
 use hype_sema::{ExternCall, InstanceId, Machine, Module, Outcome, PackageId, Program};
-use hype_source::SourceFile;
+use hype_source::{Severity, SourceFile};
 use hype_target::Target;
 
 use crate::error::{BuildError, InterpretError, LoadError};
@@ -165,15 +165,18 @@ impl Session {
         self.program.check();
     }
 
-    /// Appends every error of the program as it prints, in the program's order, and counts
-    /// them.
+    /// Appends every error and warning of the program as it prints, in the program's order, and
+    /// counts the errors.
     pub(crate) fn report(&self, out: &mut String) -> usize {
         let program = &self.program;
         let diagnostics = program.diagnostics();
         for diagnostic in &diagnostics {
             diagnostic.render(program.files(), out);
         }
-        diagnostics.len()
+        let errors = diagnostics
+            .iter()
+            .filter(|diagnostic| diagnostic.severity == Severity::Error);
+        errors.count()
     }
 
     /// The package's part of the name a package's manifest declares, which names its

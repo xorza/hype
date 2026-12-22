@@ -5,7 +5,7 @@ use core::mem;
 use hype_collections::{IdList, index};
 use hype_syntax::{IntType, Node, NodeId, NodeList, TokenId, Visibility};
 
-use crate::check::{Checker, Expect, FieldName, FieldsOf, Written};
+use crate::check::{Checker, Expect, FieldName, FieldsOf, StatedArgs};
 use crate::hir::{Expr, ExprId};
 use crate::program::Program;
 use crate::program::def::DefId;
@@ -23,7 +23,7 @@ impl Checker<'_> {
     pub(super) fn variant_without_fields(
         &mut self,
         def: DefId,
-        written: Written,
+        written: StatedArgs,
         name: TokenId,
         node: NodeId,
     ) -> ExprId {
@@ -38,7 +38,7 @@ impl Checker<'_> {
     pub(super) fn unit_variant(
         &mut self,
         def: DefId,
-        written: Written,
+        written: StatedArgs,
         variant: u32,
         node: NodeId,
     ) -> ExprId {
@@ -149,7 +149,7 @@ impl Checker<'_> {
                 .any(|field| field.name == symbol)
             {
                 let at = self.names.at_token(name);
-                self.names.error(SemaError::SetTwice { at });
+                self.names.error(SemaError::SetTwice { name: symbol, at });
                 is_whole = false;
                 continue;
             }
@@ -277,13 +277,38 @@ impl Checker<'_> {
         }
     }
 
-    /// The position of the field named at `name` in a struct, a variant or a tuple.
+    /// The position of the field named at `name` in a struct, a variant or a tuple, which is
+    /// used there.
     pub(super) fn field_position(
         &mut self,
         of: FieldsOf,
         name: FieldName,
     ) -> Result<u32, Reported> {
-        let FieldName { symbol, at } = name;
+        let position = self.field_found(of, name)?;
+        if !name.is_written {
+            return Ok(position);
+        }
+        let nth = index::to_usize(position);
+        let program = &mut *self.names.program;
+        let (owner, node) = match of {
+            FieldsOf::Struct { def, .. } => {
+                let fields = program.adt_fields(def).expect("a struct with fields read");
+                (def, program.fields(fields)[nth].node)
+            }
+            FieldsOf::Variant { ty, variant } => {
+                let TyKind::Adt { def, .. } = program.types[ty] else {
+                    unreachable!("a variant is an enum's");
+                };
+                (def, program.variant_fields(ty, variant)[nth].node)
+            }
+            FieldsOf::Tuple(_) => return Ok(position),
+        };
+        program.note_use(owner, node, name.symbol, name.at);
+        Ok(position)
+    }
+
+    fn field_found(&mut self, of: FieldsOf, name: FieldName) -> Result<u32, Reported> {
+        let FieldName { symbol, at, .. } = name;
         let (found, owner) = match of {
             FieldsOf::Struct { def, .. } => return self.field_index(def, name),
             FieldsOf::Variant { ty, variant } => {
@@ -344,7 +369,7 @@ impl Checker<'_> {
     /// The position in a struct of the field named at `name`.
     fn field_index(&mut self, owner: DefId, name: FieldName) -> Result<u32, Reported> {
         self.names.struct_fields(owner)?;
-        let FieldName { symbol, at } = name;
+        let FieldName { symbol, at, .. } = name;
         if let Some(&field) = self.names.program.field_indices.get(&(owner, symbol)) {
             return Ok(field);
         }
@@ -366,10 +391,12 @@ impl Checker<'_> {
         name: FieldName,
     ) -> Result<TyId, Reported> {
         let fields = self.names.struct_fields(owner)?;
+        let of = self.names.intern(TyKind::Adt { def: owner, args });
+        let of = self.resolved(of);
         let program = &*self.names.program;
         let field = program.fields(fields)[index::to_usize(field)];
         if field.visibility == Visibility::Private
-            && program.defs[owner].module != self.names.module()
+            && !self.sees_private(owner, |ty| ty == of || program.is_shape_of(owner, ty))
         {
             let declared = program.field_location(owner, &field);
             let at = name.at;
@@ -383,7 +410,7 @@ impl Checker<'_> {
     pub(super) fn struct_value(
         &mut self,
         def: DefId,
-        written: Written,
+        written: StatedArgs,
         args: NodeList,
         node: NodeId,
     ) -> ExprId {
@@ -414,7 +441,7 @@ impl Checker<'_> {
     pub(super) fn variant_value(
         &mut self,
         def: DefId,
-        written: Written,
+        written: StatedArgs,
         variant: u32,
         args: NodeList,
         node: NodeId,
@@ -442,6 +469,20 @@ impl Checker<'_> {
         self.push(Expr::Variant { variant, inits }, ty, node)
     }
 
+    /// `v(...)`, where `v` stands for the variant at `variant` of the enum `ty`: a value of it,
+    /// which sets every field by name, `Some`'s too, and has empty parentheses where there is
+    /// none.
+    pub(super) fn reflected_variant_value(
+        &mut self,
+        ty: TyId,
+        variant: u32,
+        args: NodeList,
+        node: NodeId,
+    ) -> ExprId {
+        let (inits, _) = self.named_inits(FieldsOf::Variant { ty, variant }, args, node);
+        self.push(Expr::Variant { variant, inits }, ty, node)
+    }
+
     /// The `Init`s of a value of a struct or a variant, `of`, each field set once by name, and
     /// whether its fields are known.
     fn inits(&mut self, of: FieldsOf, args: NodeList, node: NodeId) -> (IdList<Expr>, bool) {
@@ -456,42 +497,20 @@ impl Checker<'_> {
             self.stack.push(init);
             return (self.take_list(mark), true);
         }
+        self.named_inits(of, args, node)
+    }
+
+    /// As [`inits`](Self::inits), of fields that are all named.
+    fn named_inits(&mut self, of: FieldsOf, args: NodeList, node: NodeId) -> (IdList<Expr>, bool) {
         let field_count = self.fields_len(of);
         let set_mark = self.set_fields.len();
         self.set_fields
             .resize(set_mark + index::to_usize(field_count.unwrap_or(0)), false);
         let mark = self.stack.len();
-        // Whether every value says which field it is, so the fields left out are known.
-        let mut is_labeled = true;
-        for nth in 0..args.len() {
-            let arg = self.names.nth(args, nth);
-            let Node::Labeled { name, value } = self.names.node(arg) else {
-                let at = self.names.at(arg);
-                self.names.error(SemaError::UnlabeledField { at });
-                self.expr(arg, Expect::Type(self.error));
-                is_labeled = false;
-                continue;
-            };
-            let name = self.field_name(name);
-            let Ok(field) = self.field_position(of, name) else {
-                self.expr(value, Expect::Type(self.error));
-                continue;
-            };
-            let ty = self.field_visible_ty(of, field, name).unwrap_or(self.error);
-            let value = self.expr(value, Expect::Type(ty));
-            if mem::replace(
-                &mut self.set_fields[set_mark + index::to_usize(field)],
-                true,
-            ) {
-                let at = name.at;
-                self.names.error(SemaError::SetTwice { at });
-                continue;
-            }
-            let init = self.push(Expr::Init { field, value }, ty, arg);
-            self.stack.push(init);
-        }
+        let is_named = self.init_list(of, set_mark, args).is_ok();
+        // A value that does not say which field it is leaves those left out unknown.
         if let Some(field_count) = field_count
-            && is_labeled
+            && is_named
         {
             for field in 0..field_count {
                 if !self.set_fields[set_mark + index::to_usize(field)] {
@@ -503,5 +522,100 @@ impl Checker<'_> {
         }
         self.set_fields.truncate(set_mark);
         (self.take_list(mark), field_count.is_some())
+    }
+
+    /// Pushes the `Init` of each field written in `list`, fields of `of` whose flags start at
+    /// `set_mark`, a `comptime` block's as it is unrolled: an error where one does not say which
+    /// field it is.
+    fn init_list(&mut self, of: FieldsOf, set_mark: usize, list: NodeList) -> Result<(), Reported> {
+        let mut result = Ok(());
+        for nth in 0..list.len() {
+            let node = self.names.nth(list, nth);
+            result = self.init_node(of, set_mark, node).and(result);
+        }
+        result
+    }
+
+    fn init_node(&mut self, of: FieldsOf, set_mark: usize, node: NodeId) -> Result<(), Reported> {
+        let (name, value) = match self.names.node(node) {
+            Node::Labeled { name, value } => (self.field_name(name), value),
+            Node::FieldValue { name, value } => {
+                let at = self.names.at(name);
+                let is_written = self.names.node(name) == Node::Name;
+                match self.names.written_name(name) {
+                    Ok(symbol) => {
+                        let name = FieldName {
+                            symbol,
+                            at,
+                            is_written,
+                        };
+                        (name, value)
+                    }
+                    Err(reported) => {
+                        self.expr(value, Expect::Type(self.error));
+                        return Err(reported);
+                    }
+                }
+            }
+            Node::Fields { fields } => return self.init_list(of, set_mark, fields),
+            Node::Comptime { inner } if self.holds_fields(inner) => {
+                return match self.names.node(inner) {
+                    Node::If { .. } => self.init_if(of, set_mark, inner, node),
+                    _ => self.init_node(of, set_mark, inner),
+                };
+            }
+            // After an `else`.
+            Node::If { .. } if self.holds_fields(node) => {
+                return self.init_if(of, set_mark, node, node);
+            }
+            Node::For {
+                pattern,
+                iterable,
+                body,
+            } if self.holds_fields(node) => {
+                let mut result = Ok(());
+                self.each_turn(pattern, iterable, |checker| {
+                    result = checker.init_node(of, set_mark, body).and(result);
+                })?;
+                return result;
+            }
+            _ => {
+                let at = self.names.at(node);
+                self.expr(node, Expect::Type(self.error));
+                return Err(self.names.error(SemaError::UnlabeledField { at }));
+            }
+        };
+        let Ok(field) = self.field_position(of, name) else {
+            self.expr(value, Expect::Type(self.error));
+            return Ok(());
+        };
+        let ty = self.field_visible_ty(of, field, name).unwrap_or(self.error);
+        let value = self.expr(value, Expect::Type(ty));
+        let is_set = &mut self.set_fields[set_mark + index::to_usize(field)];
+        if mem::replace(is_set, true) {
+            let FieldName {
+                symbol: name, at, ..
+            } = name;
+            self.names.error(SemaError::SetTwice { name, at });
+            return Ok(());
+        }
+        let init = self.push(Expr::Init { field, value }, ty, node);
+        self.stack.push(init);
+        Ok(())
+    }
+
+    /// The fields of the branch that `branches`, an `if`, picks. `node` is what its condition is
+    /// declared as: the `comptime` before it, where there is one.
+    fn init_if(
+        &mut self,
+        of: FieldsOf,
+        set_mark: usize,
+        branches: NodeId,
+        node: NodeId,
+    ) -> Result<(), Reported> {
+        match self.picked(branches, node)? {
+            Some(fields) => self.init_node(of, set_mark, fields),
+            None => Ok(()),
+        }
     }
 }

@@ -179,6 +179,38 @@ mistyped/src/world/my-file.hype: error: `my-file` names no module: a file or a f
 }
 
 #[test]
+fn a_warning_prints_and_the_command_goes_on() {
+    let main = "fn main() { old() }\n@deprecated(\"use `new`\") fn old() { }\n";
+    let above = folder("warned", &[]);
+    folder(
+        "warned/game",
+        &[
+            ("package.hype", b"name = \"mona.game\""),
+            ("src/main.hype", main.as_bytes()),
+        ],
+    );
+    let commands = [
+        &["check", "game"][..],
+        &["interpret", "game"],
+        &["build", "game", "--target", TARGETS[0].0],
+    ];
+    for args in commands {
+        assert_eq!(
+            hype(&above, args),
+            Run {
+                status: Some(0),
+                stdout: String::new(),
+                stderr: String::from(
+                    "game/src/main.hype:1:13: warning: `old` is deprecated: use `new`\n\
+                     fn main() { old() }\n            ^^^\n"
+                ),
+            },
+            "{args:?}"
+        );
+    }
+}
+
+#[test]
 fn a_command_line_that_is_no_command_prints_the_usage() {
     let cases = [
         (&[][..], "no command"),
@@ -301,10 +333,10 @@ fn check_programs(suite: Suite, args: &[&str]) {
     suite.corpus().check(Mode::from_env(), |case, text| {
         let (name, above) = package(&folder, case, text);
         let args: Vec<&str> = args.iter().copied().chain([name.as_str()]).collect();
-        Outcome {
+        vec![Outcome {
             extension: "out",
             text: transcript(hype(&above, &args)),
-        }
+        }]
     });
 }
 
@@ -359,10 +391,10 @@ fn target() {
             writeln!(out, "=== {target}: interpret").unwrap();
             out.push_str(&interpreted);
         }
-        Outcome {
+        vec![Outcome {
             extension: "out",
             text: out,
-        }
+        }]
     });
     let wrong = wrong.into_inner().unwrap();
     assert!(wrong.is_empty(), "{wrong}");

@@ -72,7 +72,7 @@ fn checked_fixture(fixture: &Fixture<'_>) -> Checked {
 }
 
 impl Checked {
-    /// The errors as they print.
+    /// The errors and the warnings as they print.
     fn errors(&self) -> String {
         let mut out = String::new();
         for diagnostic in self.program.diagnostics() {
@@ -112,17 +112,20 @@ fn check() {
     corpus.check(Mode::from_env(), |name, text| {
         let checked = checked_fixture(&Fixture::parse(case_name(name), text));
         let errors = checked.errors();
-        if errors.is_empty() {
-            Outcome {
+        let mut outcomes = Vec::new();
+        if checked.program.is_sound() {
+            outcomes.push(Outcome {
                 extension: "hir",
                 text: checked.hir,
-            }
-        } else {
-            Outcome {
+            });
+        }
+        if !errors.is_empty() {
+            outcomes.push(Outcome {
                 extension: "err",
                 text: errors,
-            }
+            });
         }
+        outcomes
     });
 }
 
@@ -135,10 +138,10 @@ fn mir() {
         assert_eq!(checked.errors(), "", "{text}");
         let mut text = String::new();
         checked.program.dump_mir(&mut text);
-        Outcome {
+        vec![Outcome {
             extension: "mir",
             text,
-        }
+        }]
     });
 }
 

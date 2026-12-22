@@ -1,5 +1,20 @@
+use alloc::format;
+use alloc::string::{String, ToString};
+
+use hype_collections::index;
+
+use crate::program::Program;
 use crate::program::package::Symbol;
 use crate::program::ty::TyId;
+
+/// What has the fields that a program reads of a type.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub(crate) enum FieldsIn {
+    /// A struct or a tuple.
+    Type(TyId),
+    /// The variant at the position `nth` of the enum `of`.
+    Variant { of: TyId, nth: u32 },
+}
 
 /// What a program reads of a type as it is compiled, as `T.fields` or the `f` of a
 /// `comptime for`.
@@ -7,18 +22,49 @@ use crate::program::ty::TyId;
 pub(crate) enum Reflected {
     /// `T`, `Self` or `f.type`: a type.
     Type(TyId),
-    /// `T.fields`, of the type.
-    Fields(TyId),
-    /// The field at the position `nth` of `of`, a struct or a tuple.
-    Field { of: TyId, nth: u32 },
+    /// `T.fields` or `v.fields`.
+    Fields(FieldsIn),
+    /// The field at the position `nth` of `of`.
+    Field { of: FieldsIn, nth: u32 },
     /// `T.variants`, of the type.
     Variants(TyId),
     /// The variant at the position `nth` of the enum `of`.
     Variant { of: TyId, nth: u32 },
     /// `T.name`: a value, the text.
     Text(Symbol),
-    /// `T.is_copy`: a value too.
+    /// `T.is_copy` or `T.is_enum`: a value too.
     Bool(bool),
+}
+
+impl FieldsIn {
+    /// The type that has them: a variant's enum.
+    pub(crate) const fn ty(self) -> TyId {
+        match self {
+            Self::Type(ty) | Self::Variant { of: ty, .. } => ty,
+        }
+    }
+
+    /// What has the fields as a message names it: `Shape.Circle` for a variant.
+    pub(crate) fn name(self, program: &Program) -> String {
+        match self {
+            Self::Type(ty) => program.ty_name(ty).to_string(),
+            Self::Variant { of, nth } => {
+                format!("{}.{}", program.ty_name(of), program.variant_name(of, nth))
+            }
+        }
+    }
+}
+
+impl Program {
+    /// The name of the field at the position `nth` of `of`, whose fields are read.
+    pub(crate) fn reflected_symbol(&self, of: FieldsIn, nth: u32) -> Symbol {
+        match of {
+            FieldsIn::Type(ty) => self.field_symbol(ty, nth),
+            FieldsIn::Variant { of, nth: variant } => {
+                self.variant_fields(of, variant)[index::to_usize(nth)].name
+            }
+        }
+    }
 }
 
 impl Reflected {
@@ -33,9 +79,15 @@ impl Reflected {
     }
 
     /// The names read of a type after its dot.
-    pub(crate) const OF_TYPE: [&'static str; 5] =
-        ["name", "fields", "variants", "is_copy", "is_number"];
+    pub(crate) const OF_TYPE: [&'static str; 6] = [
+        "name",
+        "fields",
+        "variants",
+        "is_copy",
+        "is_enum",
+        "is_number",
+    ];
 
-    /// The functions that read the markers of a type or a field.
+    /// The functions that read the markers of a type, a variant or a field.
     pub(crate) const MARKER_READS: [&'static str; 2] = ["has", "attr"];
 }

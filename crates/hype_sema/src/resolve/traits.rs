@@ -19,7 +19,7 @@ use crate::program::instance::DefaultTaken;
 use crate::program::lang::LangItem;
 use crate::program::lazy::Lazy;
 use crate::program::reported::Reported;
-use crate::program::signature::{ImplResult, ResultSource};
+use crate::program::signature::{ImplResult, ResultSource, Signature};
 use crate::program::solve::Unmet;
 use crate::program::trait_ref::{Bound, TraitRef};
 use crate::program::ty::{
@@ -552,7 +552,7 @@ impl Resolver<'_> {
             TyKind::Ref { pointee, .. } | TyKind::Ptr { pointee, .. } | TyKind::Slice(pointee) => {
                 self.ty_holds_param(pointee, nth)
             }
-            TyKind::Fn(FnTy { params, ret }) => {
+            TyKind::Fn(FnTy { params, ret, .. }) => {
                 self.program.ty_lists[params]
                     .iter()
                     .any(|&param| self.ty_holds_param(param, nth))
@@ -784,11 +784,26 @@ impl Resolver<'_> {
         let params = self.program.ty_lists[expected.params].to_vec();
         let mut is_same = params.len() == self.program.ty_lists[signature.params].len()
             && expected.has_receiver == signature.has_receiver;
+        let count = index::from_usize(self.program.generics[def].len());
+        let mut stated = Vec::with_capacity(params.len());
         for (nth, param) in params.into_iter().enumerate() {
             let param = self.program.subst(param, args);
-            is_same &= self.program.ty_lists[signature.params].get(nth) == Some(&param);
+            let written = self.program.ty_lists[signature.params].get(nth);
+            is_same &= written.is_some_and(|&ty| self.program.is_written_alike(ty, param, count));
+            stated.push(param);
         }
-        is_same &= self.program.subst(expected.ret, args) == signature.ret;
+        let ret = self.program.subst(expected.ret, args);
+        is_same &= self.program.is_written_alike(signature.ret, ret, count);
+        // What a `fn` gives of a parameter of the trait is so by the trait's own signature, which
+        // is what a caller knows: the impl can only write the argument there.
+        let params = self.program.ty_lists.intern(&stated);
+        if is_same && (params, ret) != (signature.params, signature.ret) {
+            self.program.signatures[def] = Lazy::Done(Ok(Signature {
+                params,
+                ret,
+                ..signature
+            }));
+        }
         let (own_bounds, expected_bounds) = (
             self.own_bounds(def, self.program.impl_bounds[block].len()),
             self.own_bounds(

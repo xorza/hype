@@ -40,72 +40,99 @@ src/main.hype:20:5: error: the compiler has no marker `@range(min: 1)` here, and
 src/main.hype:24:21: error: `broken` is not declared
 @Range(max: 1, min: broken())
                     ^^^^^^
-src/main.hype:25:1: error: the compiler has no marker `@inline` here, and one of the program's own is a struct, named with a capital
-@inline
-^^^^^^^
+src/main.hype:25:1: error: the compiler does not check this yet
+@test
+^^^^^
 src/main.hype:27:2: error: computing `Range` panicked: division by zero
 @Range(max: 1, min: divide(1, 0))
  ^^^^^
 src/main.hype:29:36: note: panicked here
 fn divide(a: i32, b: i32) -> i32 { a / b }
                                    ^^^^^
-src/main.hype:31:15: error: the compiler does not check this yet
-enum Marked { @Skip A, B { @Skip a: i32 } }
-              ^^^^^
-src/main.hype:31:28: error: the compiler does not check this yet
-enum Marked { @Skip A, B { @Skip a: i32 } }
-                           ^^^^^
-src/main.hype:38:22: error: there is no marker of the type `Range` here: `has` asks whether there is
+src/main.hype:32:35: error: two markers of the type `Skip`
+    @Skip @Range(min: 0, max: 1) @Skip A,
+                                  ^^^^
+src/main.hype:32:6: note: the first is here
+    @Skip @Range(min: 0, max: 1) @Skip A,
+     ^^^^
+src/main.hype:33:16: error: the field `max` is missing
+    B { @Skip @Range(min: 0) @Skip a: i32 },
+               ^^^^^^^^^^^^^
+src/main.hype:33:31: error: two markers of the type `Skip`
+    B { @Skip @Range(min: 0) @Skip a: i32 },
+                              ^^^^
+src/main.hype:33:10: note: the first is here
+    B { @Skip @Range(min: 0) @Skip a: i32 },
+         ^^^^
+src/main.hype:34:5: error: the compiler has no marker `@skip` here, and one of the program's own is a struct, named with a capital
+    @skip C,
+    ^^^^^
+src/main.hype:35:9: error: the compiler has no marker `@skip` here, and one of the program's own is a struct, named with a capital
+    D { @skip a: i32 },
+        ^^^^^
+src/main.hype:40:22: error: there is no marker of the type `Skip` here: `has` asks whether there is
+        comptime s = v.attr(Skip)
+                     ^^^^^^^^^^^^
+src/main.hype:44:21: note: found in the instance `asks_variants[Asked]`
+fn ask_variants() { asks_variants[Asked]() }
+                    ^^^^^^^^^^^^^^^^^^^^^^
+src/main.hype:41:51: error: there is no marker of the type `Skip` here: `has` asks whether there is
+        comptime for f in v.fields { comptime s = f.attr(Skip) }
+                                                  ^^^^^^^^^^^^
+src/main.hype:44:21: note: found in the instance `asks_variants[Asked]`
+fn ask_variants() { asks_variants[Asked]() }
+                    ^^^^^^^^^^^^^^^^^^^^^^
+src/main.hype:51:22: error: there is no marker of the type `Range` here: `has` asks whether there is
         comptime r = f.attr(Range)
                      ^^^^^^^^^^^^^
-src/main.hype:46:12: note: found in the instance `asks[Fine]`
+src/main.hype:59:12: note: found in the instance `asks[Fine]`
 fn ask() { asks[Fine]() }
            ^^^^^^^^^^^^
-src/main.hype:39:23: error: `Nothing` is not declared
+src/main.hype:52:23: error: `Nothing` is not declared
         let m = f.has(Nothing)
                       ^^^^^^^
-src/main.hype:46:12: note: found in the instance `asks[Fine]`
+src/main.hype:59:12: note: found in the instance `asks[Fine]`
 fn ask() { asks[Fine]() }
            ^^^^^^^^^^^^
-src/main.hype:40:23: error: the compiler does not check this yet
+src/main.hype:53:23: error: the compiler does not check this yet
         let n = f.has(1)
                       ^
-src/main.hype:46:12: note: found in the instance `asks[Fine]`
+src/main.hype:59:12: note: found in the instance `asks[Fine]`
 fn ask() { asks[Fine]() }
            ^^^^^^^^^^^^
-src/main.hype:41:17: error: expected a value
+src/main.hype:54:17: error: expected a value
         let o = f.has()
                 ^
-src/main.hype:46:12: note: found in the instance `asks[Fine]`
+src/main.hype:59:12: note: found in the instance `asks[Fine]`
 fn ask() { asks[Fine]() }
            ^^^^^^^^^^^^
-src/main.hype:42:17: error: expected a value
+src/main.hype:55:17: error: expected a value
         let p = f.other(Range)
                 ^
-src/main.hype:46:12: note: found in the instance `asks[Fine]`
+src/main.hype:59:12: note: found in the instance `asks[Fine]`
 fn ask() { asks[Fine]() }
            ^^^^^^^^^^^^
-src/main.hype:42:25: error: expected a value
+src/main.hype:55:25: error: expected a value
         let p = f.other(Range)
                         ^^^^^
-src/main.hype:46:12: note: found in the instance `asks[Fine]`
+src/main.hype:59:12: note: found in the instance `asks[Fine]`
 fn ask() { asks[Fine]() }
            ^^^^^^^^^^^^
-src/main.hype:44:18: error: there is no marker of the type `Range` here: `has` asks whether there is
+src/main.hype:57:18: error: there is no marker of the type `Range` here: `has` asks whether there is
     comptime r = T.attr(Range)
                  ^^^^^^^^^^^^^
-src/main.hype:46:12: note: found in the instance `asks[Fine]`
+src/main.hype:59:12: note: found in the instance `asks[Fine]`
 fn ask() { asks[Fine]() }
            ^^^^^^^^^^^^
-src/main.hype:55:28: error: `Choice` is an enum: which fields a value of it has, its variant says
+src/main.hype:68:28: error: `Choice` is an enum: which fields a value of it has, its variant says
     comptime for f in Self.fields {
                            ^^^^^^
-src/main.hype:68:9: note: found in the instance `Same.same[Choice]`
+src/main.hype:81:9: note: found in the instance `Same.same[Choice]`
 @derive(Same)
         ^^^^
-src/main.hype:56:25: error: `Opaque` has no method `same`
+src/main.hype:69:25: error: `Opaque` has no method `same`
         if !self.get(f).same(&other.get(f)) { return false }
                         ^^^^
-src/main.hype:66:9: note: found in the instance `Same.same[Bad]`
+src/main.hype:79:9: note: found in the instance `Same.same[Bad]`
 @derive(Same)
         ^^^^

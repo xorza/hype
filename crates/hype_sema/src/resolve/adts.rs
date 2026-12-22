@@ -98,7 +98,8 @@ impl Resolver<'_> {
         for nth in 0..attributes.len() {
             let attribute = self.nth(attributes, nth);
             // Read where items are declared.
-            if self.is_lang(attribute) || self.is_derive(attribute) {
+            if self.is_lang(attribute) || self.is_derive(attribute) || self.is_deprecated(attribute)
+            {
                 continue;
             }
             let file = self.program.modules[self.module].file;
@@ -260,9 +261,7 @@ impl Resolver<'_> {
         else {
             unreachable!("an enum's variants are variants");
         };
-        if !attributes.is_empty() {
-            return Err(self.unsupported(self.nth(attributes, 0)));
-        }
+        self.member_markers(owner, node, attributes)?;
         // A lang item declares the names of its variants, as `Some`.
         let text = self.token_text(name);
         let is_lang = self
@@ -303,8 +302,8 @@ impl Resolver<'_> {
                 result = Err(self.unsupported(member));
                 continue;
             };
-            if !attributes.is_empty() {
-                result = Err(self.unsupported(self.nth(attributes, 0)));
+            if let Err(reported) = self.member_markers(owner, member, attributes) {
+                result = Err(reported);
                 continue;
             }
             if written == Visibility::Public {
@@ -371,7 +370,7 @@ impl Resolver<'_> {
         else {
             return Err(self.unsupported(member));
         };
-        self.field_markers(owner, member, attributes)?;
+        self.member_markers(owner, member, attributes)?;
         let Node::Name = self.node(name) else {
             return Err(self.unsupported(name));
         };
@@ -402,14 +401,19 @@ impl Resolver<'_> {
         })
     }
 
-    /// Keeps the markers of the field `member` of `owner`, each of them the program's own.
-    pub(super) fn field_markers(
+    /// Keeps the markers of the field or the variant `member` of `owner`: `@deprecated`, and the
+    /// program's own.
+    pub(super) fn member_markers(
         &mut self,
         owner: DefId,
         member: NodeId,
         attributes: NodeList,
     ) -> Result<(), Reported> {
+        self.program.read_deprecated(self.file, member, attributes);
         self.each_member(attributes, |resolver, attribute| {
+            if resolver.is_deprecated(attribute) {
+                return Ok(());
+            }
             resolver.own_marker(owner, member, attribute)
         })
     }

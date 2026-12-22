@@ -10,7 +10,7 @@ use crate::borrowck::Borrowck;
 use crate::check::closure::ClosureFrame;
 use crate::check::effects::InForce;
 use crate::check::infer::InferTable;
-use crate::check::pattern::{OrFrame, OrName, PatName};
+use crate::check::pattern::{Bound, OrFrame, OrName, PatName};
 use crate::check::usefulness::{Finding, Usefulness};
 use crate::hir::{
     Binding, BindingId, Borrow, Capture, ClosureBody, Expr, ExprId, Hir, Pat, PatId, Role,
@@ -85,7 +85,9 @@ pub(crate) struct Checker<'p> {
     pat_names: Vec<PatName>,
     /// The bindings the patterns of the `let`s and `match`es being checked bind, the
     /// innermost last.
-    pat_bound: Vec<BindingId>,
+    pat_bound: Vec<Bound>,
+    /// How many patterns of a loop's variant, `v(a)`, the body has so far.
+    loop_variants: u32,
     /// The `A | B` patterns being checked, the innermost last.
     or_frames: Vec<OrFrame>,
     /// The names the first sides of `or_frames` bind.
@@ -173,8 +175,11 @@ enum LoopFrame {
 /// What patterns are held to what they match.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 enum Matched {
-    /// A `let`, whose pattern matches every value, or a `match`, whose arms cover them.
-    Expr(ExprId),
+    /// A `let`, whose pattern matches every value.
+    Let(ExprId),
+    /// A `match`, whose arms cover every value. The first `reached` of them are each matched by
+    /// some value: one after an arm of a loop's variant may be left with none, by the type.
+    Match { expr: ExprId, reached: usize },
     /// A pattern that matches every value of its type: `if let`'s, under the variant.
     Pat(PatId),
 }
@@ -243,6 +248,8 @@ enum FieldsOf {
 struct FieldName {
     symbol: Symbol,
     at: Location,
+    /// Whether the name itself is written there, and no expression that gives it.
+    is_written: bool,
 }
 
 /// How a place is changed.
@@ -299,9 +306,25 @@ enum Question {
     Captured,
 }
 
-/// The generic arguments written after what an expression names, in `[]`: the first ones,
-/// where any are.
-type Written = Option<NodeList>;
+/// The generic arguments an expression states of what it names.
+#[derive(Clone, Copy, Debug)]
+enum StatedArgs {
+    None,
+    /// Those in `[]` after it: the first ones.
+    First(NodeList),
+    /// Those of `Self`, which is a type with every argument.
+    Own(ArgsId),
+}
+
+impl StatedArgs {
+    /// Those in `[]`, where any are.
+    const fn first(self) -> Option<NodeList> {
+        match self {
+            Self::First(args) => Some(args),
+            Self::None | Self::Own(_) => None,
+        }
+    }
+}
 
 /// Whether generic arguments of something named are left to infer.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -372,6 +395,7 @@ impl<'p> Checker<'p> {
             pat_slots: Vec::new(),
             pat_names: Vec::new(),
             pat_bound: Vec::new(),
+            loop_variants: 0,
             or_frames: Vec::new(),
             or_names: Vec::new(),
             side_nodes: Vec::new(),
@@ -814,30 +838,34 @@ impl<'p> Checker<'p> {
         let mut arms = Vec::new();
         for nth in 0..self.matched.len() {
             arms.clear();
-            let (ty, at, is_let) = match self.matched[nth] {
+            let (ty, at, reached) = match self.matched[nth] {
                 Matched::Pat(pat) => {
                     arms.push(pat);
-                    (self.pat_tys[pat], self.pat_nodes[pat], true)
+                    (self.pat_tys[pat], self.pat_nodes[pat], None)
                 }
-                Matched::Expr(expr) => match self.exprs[expr] {
-                    Expr::Let { pat, .. } => {
-                        arms.push(pat);
-                        (self.pat_tys[pat], self.pat_nodes[pat], true)
-                    }
-                    Expr::Match {
+                Matched::Let(expr) => {
+                    let Expr::Let { pat, .. } = self.exprs[expr] else {
+                        unreachable!("pushed as a `let`");
+                    };
+                    arms.push(pat);
+                    (self.pat_tys[pat], self.pat_nodes[pat], None)
+                }
+                Matched::Match { expr, reached } => {
+                    let Expr::Match {
                         scrutinee,
                         arms: list,
-                    } => {
-                        for &arm in &self.lists[list] {
-                            let Expr::Arm { pat, .. } = self.exprs[arm] else {
-                                unreachable!("a match's arms are arms");
-                            };
-                            arms.push(pat);
-                        }
-                        (self.tys[scrutinee], self.node(scrutinee), false)
+                    } = self.exprs[expr]
+                    else {
+                        unreachable!("pushed as a `match`");
+                    };
+                    for &arm in &self.lists[list] {
+                        let Expr::Arm { pat, .. } = self.exprs[arm] else {
+                            unreachable!("a match's arms are arms");
+                        };
+                        arms.push(pat);
                     }
-                    _ => unreachable!("a `let` or a `match` is matched"),
-                },
+                    (self.tys[scrutinee], self.node(scrutinee), Some(reached))
+                }
             };
             // No value of `Never` is made.
             if matches!(self.kind(ty), TyKind::Error | TyKind::Never) {
@@ -850,7 +878,7 @@ impl<'p> Checker<'p> {
                 lists: &self.pat_lists,
                 exprs: &self.exprs,
             };
-            usefulness.check(&arms, ty, &mut findings);
+            usefulness.check(&arms, reached.unwrap_or(arms.len()), ty, &mut findings);
             #[expect(
                 clippy::iter_with_drain,
                 reason = "the list is kept for the next `match`, so its room is too"
@@ -860,10 +888,10 @@ impl<'p> Checker<'p> {
                     Finding::Missing(missing) => {
                         let missing = self.names.program.symbols.intern(&missing);
                         let at = self.names.at(at);
-                        if is_let {
-                            SemaError::Refutable { missing, at }
-                        } else {
+                        if reached.is_some() {
                             SemaError::NonExhaustive { missing, at }
+                        } else {
+                            SemaError::Refutable { missing, at }
                         }
                     }
                     Finding::Unreachable { pat, covered } => SemaError::Unreachable {
@@ -985,19 +1013,20 @@ impl<'p> Checker<'p> {
                 Ok(args) => self.names.intern(TyKind::Dyn(DynTy { def, args })),
                 Err(Reported(())) => self.error,
             },
-            TyKind::Fn(FnTy { params, ret }) => {
+            TyKind::Fn(FnTy { params, ret, given }) => {
                 let count = self.names.program.ty_lists[params].len();
                 let mut resolved = Vec::with_capacity(count);
                 for nth in 0..count {
                     let param = self.names.program.ty_lists[params][nth];
                     resolved.push(self.resolved(param));
                 }
+                let given = self.settled_given(ret, given);
                 let ret = self.resolved(ret);
                 if resolved.contains(&self.error) || ret == self.error {
                     return self.error;
                 }
                 let params = self.names.program.ty_lists.intern(&resolved);
-                self.names.intern(TyKind::Fn(FnTy { params, ret }))
+                self.names.intern(TyKind::Fn(FnTy { params, ret, given }))
             }
             TyKind::Array { elem, len } => {
                 let resolved = self.resolved(elem);
@@ -1070,26 +1099,32 @@ impl<'p> Checker<'p> {
     fn binding_named(&self, name: Symbol) -> Option<BindingId> {
         match self.names.local(name)? {
             Local::Binding(binding) => Some(binding),
-            Local::Comptime(_) | Local::Outer | Local::Reflected(_) => None,
+            Local::Payload { .. } | Local::Comptime(_) | Local::Outer | Local::Reflected(_) => None,
         }
     }
 
     /// Declares a binding at its name. It hides what has the name, a binding or an item,
     /// until the block it is in ends.
     fn declare(&mut self, token: TokenId, ty: TyId, mutability: Mutability) -> BindingId {
+        let binding = self.push_binding(token, ty, mutability);
+        // The language's name stays the language's.
+        if self.names.declarable(token).is_ok() {
+            let name = self.bindings[binding].name;
+            self.names.declare_local(name, Local::Binding(binding));
+        }
+        binding
+    }
+
+    /// A binding written at `token`, under no name yet.
+    fn push_binding(&mut self, token: TokenId, ty: TyId, mutability: Mutability) -> BindingId {
         let name = self.names.symbol(token);
-        let binding = self.bindings.push(Binding {
+        self.binding_tokens.push(token);
+        self.bindings.push(Binding {
             name,
             ty,
             mutability,
             role: Role::Named,
-        });
-        self.binding_tokens.push(token);
-        // The language's name stays the language's.
-        if self.names.declarable(token).is_ok() {
-            self.names.declare_local(name, Local::Binding(binding));
-        }
-        binding
+        })
     }
 
     /// Checks an expression whose value is given to the place it is written in, against
@@ -1145,6 +1180,11 @@ impl<'p> Checker<'p> {
                 then,
                 otherwise,
             } => self.if_else(condition, then, otherwise, node, expect),
+            Node::Comptime { inner } if self.holds_fields(inner) => {
+                let at = self.names.at(node);
+                self.names.error(SemaError::ComptimeFields { at });
+                self.error_expr(node)
+            }
             Node::Comptime { inner } => match self.names.node(inner) {
                 Node::For {
                     pattern,
@@ -1199,6 +1239,11 @@ impl<'p> Checker<'p> {
                 self.capture(binding, node);
                 return self.push(Expr::Binding(binding), self.bindings[binding].ty, node);
             }
+            Some(Local::Payload { .. }) => {
+                let at = self.names.at(node);
+                self.names.error(SemaError::PayloadAlone { at });
+                return self.error_expr(node);
+            }
             Some(Local::Comptime(def)) => return self.comptime_value(def, node),
             Some(Local::Outer) => {
                 let at = self.names.at(node);
@@ -1238,7 +1283,9 @@ impl<'p> Checker<'p> {
                 DefKind::AssocType => unreachable!("an associated type is named after its type"),
                 DefKind::Closure => unreachable!("a closure has no name a program writes"),
             },
-            Named::Variant { def, variant } => return self.unit_variant(def, None, variant, node),
+            Named::Variant { def, variant } => {
+                return self.unit_variant(def, StatedArgs::None, variant, node);
+            }
             Named::Builtin(Builtin::Unchecked) => return self.unsupported(node),
             Named::Module(_) | Named::Builtin(_) => {}
         }
@@ -1256,6 +1303,7 @@ impl<'p> Checker<'p> {
         FieldName {
             symbol: self.names.symbol(token),
             at: self.names.at_token(token),
+            is_written: true,
         }
     }
 
@@ -1274,32 +1322,44 @@ impl<'p> Checker<'p> {
     /// What a name before a dot or a callee stands for, where no value is: an item that is
     /// no binding, by its name or as a member of a module, with the generic arguments
     /// written after it. `None` where it is something else.
-    fn named_before_dot(&mut self, base: NodeId) -> Option<(Result<Named, Reported>, Written)> {
-        match self.names.node(base) {
+    fn named_before_dot(&mut self, node: NodeId) -> Option<(Result<Named, Reported>, StatedArgs)> {
+        match self.names.node(node) {
             Node::Name => {
-                let token = self.names.first_token(base);
+                let token = self.names.first_token(node);
                 let name = self.names.symbol(token);
                 // `None` is a value, and `Some` a variant called.
                 if self.names.local(name).is_some() || self.names.is_lang_variant(token) {
                     return None;
                 }
                 let named = self.names.name(token);
-                (!self.is_comptime(named)).then_some((named, None))
+                (!self.is_comptime(named)).then(|| (named, self.args_of_self(token)))
             }
             Node::Field { base, name } => {
                 let module = self.module_before_dot(base)?;
                 let named = self.names.member(module, name).map(Named::Def);
-                (!self.is_comptime(named)).then_some((named, None))
+                (!self.is_comptime(named)).then_some((named, StatedArgs::None))
             }
             Node::Bracket { base, args } => {
                 let (named, written) = self.named_before_dot(base)?;
-                if written.is_some() {
-                    return Some((Err(self.names.unsupported(base)), None));
-                }
-                Some((named, Some(args)))
+                let named = match written {
+                    StatedArgs::None => named,
+                    StatedArgs::First(_) => Err(self.names.unsupported(base)),
+                    StatedArgs::Own(_) => {
+                        let at = self.names.at(node);
+                        Err(self.names.error(SemaError::NotGeneric { at }))
+                    }
+                };
+                Some((named, StatedArgs::First(args)))
             }
             _ => None,
         }
+    }
+
+    /// The arguments that the name `token` states by itself, as `Self` does.
+    fn args_of_self(&mut self, token: TokenId) -> StatedArgs {
+        self.names
+            .args_of_self(token)
+            .map_or(StatedArgs::None, StatedArgs::Own)
     }
 
     /// Whether a name stands for a `comptime` binding, which is a value.

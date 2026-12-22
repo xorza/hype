@@ -1,6 +1,7 @@
 fn f() {
     let x =
     f(, a)
+    f(comptime if a { 1 })
     a +
     let y = * 
     z.

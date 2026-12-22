@@ -24,6 +24,8 @@ pub(crate) enum DeclaredRegion {
     Param(u32),
     /// Of `ty`, the type an associated type, declared so, stands for.
     Assoc { declared: AssocTy, ty: TyId },
+    /// Of what a body's inference found for a type it writes nothing of: no declaration has one.
+    Inferred,
 }
 
 /// How a region of a type relates where a value of the type is given to a place of it.

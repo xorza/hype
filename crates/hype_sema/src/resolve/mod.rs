@@ -18,7 +18,7 @@ use crate::program::instance::Instance;
 use crate::program::lazy::Lazy;
 use crate::program::module::{Entity, ModuleId};
 use crate::program::package::Symbol;
-use crate::program::reflected::Reflected;
+use crate::program::reflected::{FieldsIn, Reflected};
 use crate::program::reported::Reported;
 use crate::program::ty::{Arg, ArgsId, Closing, Marks, ParamTy, Sizing, TupleField, TyId, TyKind};
 use crate::program::variant::Variant;
@@ -96,6 +96,9 @@ pub(crate) enum Local {
     /// A binding of the body around a comptime value, which the value cannot read: it is
     /// computed before the body runs.
     Outer,
+    /// The `a` of the pattern `v(a)`: all that the variant `of` holds, no value of its own.
+    /// `first` and those after it are the bindings of its fields, in their order.
+    Payload { of: FieldsIn, first: BindingId },
     /// The name of a `comptime for`, or a `comptime` binding of a type, a field or another
     /// thing a type is asked of.
     Reflected(Reflected),
@@ -250,7 +253,7 @@ impl<'p> Resolver<'p> {
         out.extend(self.hidden.iter().map(|&(name, _)| {
             let local = self.local(name).expect("a name declared is visible");
             let local = match local {
-                Local::Binding(_) | Local::Outer => Local::Outer,
+                Local::Binding(_) | Local::Payload { .. } | Local::Outer => Local::Outer,
                 Local::Comptime(_) | Local::Reflected(_) => local,
             };
             (name, local)
@@ -365,6 +368,19 @@ impl<'p> Resolver<'p> {
                 Ok(Arg::Ty(ty)) => ty,
                 _ => unreachable!("a trait's first parameter is its type, `Self`"),
             },
+        }
+    }
+
+    /// The generic arguments of the struct or enum that `token` names, where it is `Self`.
+    pub(crate) fn args_of_self(&mut self, token: TokenId) -> Option<ArgsId> {
+        if Builtin::from_name(self.token_text(token)) != Some(Builtin::SelfType) {
+            return None;
+        }
+        let ty = self.self_of_ty(self.self_of?.ok()?);
+        let ty = self.in_instance(ty);
+        match self.program.types[ty] {
+            TyKind::Adt { args, .. } => Some(args),
+            _ => None,
         }
     }
 
@@ -535,8 +551,36 @@ impl<'p> Resolver<'p> {
         Some(self.at_token(import.name))
     }
 
-    /// What the name at `token` stands for in the module.
+    /// What the name at `token` stands for in the module, which uses it.
     pub(crate) fn name(&mut self, token: TokenId) -> Result<Named, Reported> {
+        let named = self.stands_for(token)?;
+        let at = self.at_token(token);
+        match named {
+            // `Self` is another name of what it is written in.
+            Named::Def(_)
+                if Builtin::from_name(self.token_text(token)) == Some(Builtin::SelfType) => {}
+            Named::Def(def) => self.used(def, at),
+            Named::Variant { def, variant } => self.used_variant(def, variant, at),
+            Named::Module(_) | Named::Builtin(_) => {}
+        }
+        Ok(named)
+    }
+
+    /// Tells that the item `def` is named at `at`, where it is deprecated.
+    pub(crate) fn used(&mut self, def: DefId, at: Location) {
+        let Def { node, name, .. } = self.program.defs[def];
+        self.program.note_use(def, node, name, at);
+    }
+
+    /// Tells that the variant at `variant` of the enum `def`, whose variants are read, is named
+    /// at `at`, where it is deprecated.
+    pub(crate) fn used_variant(&mut self, def: DefId, variant: u32, at: Location) {
+        let Variant { node, name, .. } = self.program.variants(def)[index::to_usize(variant)];
+        self.program.note_use(def, node, name, at);
+    }
+
+    /// What the name at `token` stands for in the module.
+    fn stands_for(&mut self, token: TokenId) -> Result<Named, Reported> {
         let name = self.symbol(token);
         let module = &self.program.modules[self.module];
         if let Some(&def) = module.items.get(&name) {
@@ -548,16 +592,15 @@ impl<'p> Resolver<'p> {
         let at = self.at_token(token);
         match Builtin::from_name(self.token_text(token)) {
             Some(Builtin::SelfType) => match self.self_of {
-                Some(Ok(SelfOf::Type(Owner::Adt(def)))) => Ok(Named::Def(def)),
-                Some(Ok(SelfOf::Impl(ty)))
-                    if let TyKind::Adt { def, .. } = self.program.types[ty] =>
-                {
-                    Ok(Named::Def(def))
-                }
-                // A built-in type's functions are named through the type, and a trait's
-                // through a value.
-                Some(Ok(SelfOf::Type(_) | SelfOf::Impl(_) | SelfOf::Trait)) => {
-                    Err(self.error(SemaError::Unsupported { at }))
+                Some(Ok(of)) => {
+                    let ty = self.self_of_ty(of);
+                    let ty = self.in_instance(ty);
+                    match self.program.types[ty] {
+                        TyKind::Adt { def, .. } => Ok(Named::Def(def)),
+                        // A built-in type's functions are named through the type, and a
+                        // trait's through a value.
+                        _ => Err(self.error(SemaError::Unsupported { at })),
+                    }
                 }
                 Some(Err(reported)) => Err(reported),
                 None => Err(self.error(SemaError::SelfOutsideImpl { at })),
@@ -577,8 +620,16 @@ impl<'p> Resolver<'p> {
         }
     }
 
-    /// The item of `module` named at `token`, which this module may name.
+    /// The item of `module` named at `token`, which this module may name, and uses.
     pub(crate) fn member(&mut self, module: ModuleId, token: TokenId) -> Result<DefId, Reported> {
+        let def = self.item_of(module, token)?;
+        let at = self.at_token(token);
+        self.used(def, at);
+        Ok(def)
+    }
+
+    /// The item of `module` named at `token`, which this module may name.
+    fn item_of(&mut self, module: ModuleId, token: TokenId) -> Result<DefId, Reported> {
         let name = self.symbol(token);
         let at = self.at_token(token);
         let Some(&def) = self.program.modules[module].items.get(&name) else {

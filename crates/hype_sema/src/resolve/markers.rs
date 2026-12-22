@@ -10,8 +10,19 @@ use crate::program::reported::Reported;
 use crate::resolve::Resolver;
 
 impl Resolver<'_> {
-    /// Keeps the marker `attribute` of `of`, a field, a type or a function, which is `owner` or
-    /// in it: a comptime value of the module it is written in. One in lower case is the
+    /// Reports the marker `attribute` of what takes no marker of the program's own, and not this
+    /// one of the compiler's.
+    pub(super) fn refuse_marker(&mut self, attribute: NodeId) {
+        let file = self.program.modules[self.module].file;
+        if let Some(error) = self.program.misplaced_marker(file, attribute) {
+            self.error(error);
+        } else {
+            self.unsupported(attribute);
+        }
+    }
+
+    /// Keeps the marker `attribute` of `of`, a field, a variant, a type or a function, which is
+    /// `owner` or in it: a comptime value of the module it is written in. One in lower case is the
     /// compiler's, and an error, as each it knows there is read before.
     pub(super) fn own_marker(
         &mut self,
@@ -38,8 +49,10 @@ impl Resolver<'_> {
             _ => false,
         };
         if !is_own {
+            let file = self.program.modules[self.module].file;
+            let error = self.program.misplaced_marker(file, attribute);
             let at = self.at(attribute);
-            return Err(self.error(SemaError::MarkerUnknown { at }));
+            return Err(self.error(error.unwrap_or(SemaError::MarkerUnknown { at })));
         }
         let name = self.symbol(name);
         let marker = self.program.push_comptime(owner, name, attribute);

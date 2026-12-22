@@ -168,3 +168,43 @@ main.messages(message: Message) -> u32
         Move: Message
           Binding message: Message
     value: Binding weight: u32
+main.lent(message: &mut Message, inner: &(a: &mut Point, n: i32)) -> &i32
+  Block: &i32
+    Match: ()
+      Arm: ()
+        Deref: &mut Message
+          Variant Move: Message
+            to: Struct: Point
+              x: Binding &mut x: i32
+              y: Or: i32
+                Literal 0: i32
+                Literal 1: i32
+        Block: ()
+          value: Assign: ()
+            Deref: i32
+              Binding x: &mut i32
+            Literal 2: i32
+      Arm: ()
+        Deref: &mut Message
+          Variant Carry: Message
+            pack: Binding &mut pack: Pack
+        Block: ()
+          value: Assign: ()
+            Field weight: u32
+              Deref: Pack
+                Binding pack: &mut Pack
+            Literal 1: u32
+      Arm: ()
+        Wild: &mut Message
+        Block: ()
+      Binding message: &mut Message
+    Let: &(a: &mut Point, n: i32)
+      Deref: &(a: &mut Point, n: i32)
+        Tuple: (a: &mut Point, n: i32)
+          a: Deref: &mut Point
+            Struct: Point
+              x: Binding &x#1: i32
+              y: Wild: i32
+          n: Wild: i32
+      Binding inner: &(a: &mut Point, n: i32)
+    value: Binding x#1: &i32

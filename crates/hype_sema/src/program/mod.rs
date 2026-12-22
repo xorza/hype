@@ -21,6 +21,7 @@ use crate::mir::operators::Operators;
 use crate::program::adt_region::AdtRegion;
 use crate::program::comptime::{Comptime, Global, GlobalId};
 use crate::program::def::{Def, DefId, DefKind};
+use crate::program::deprecated::Deprecated;
 use crate::program::destroys::Destroys;
 use crate::program::effect::{EffectsId, UsedEffect};
 use crate::program::error::{DynWhy, SemaError};
@@ -41,7 +42,9 @@ use crate::program::signature::{Arity, ImplResult, ResultSource, Signature};
 use crate::program::solve::{Source, Unmet};
 use crate::program::specialize::InstanceErrors;
 use crate::program::trait_ref::{Bound, TraitRef};
-use crate::program::ty::{Arg, ArgsId, AssocTy, DynTy, FnTy, TupleField, TyId, TyKind, TysId};
+use crate::program::ty::{
+    Arg, ArgsId, AssocTy, DynTy, FnTy, GivenId, TupleField, TyId, TyKind, TysId,
+};
 use crate::program::variant::Variant;
 use crate::program::vtable::VTable;
 use crate::resolve::collect::Collector;
@@ -55,12 +58,14 @@ pub(crate) mod builtin;
 pub(crate) mod closure;
 pub(crate) mod comptime;
 pub(crate) mod def;
+pub(crate) mod deprecated;
 pub(crate) mod destroys;
 pub(crate) mod effect;
 pub(crate) mod entry;
 pub(crate) mod error;
 pub(crate) mod field;
 pub(crate) mod generic_param;
+pub(crate) mod hint;
 pub(crate) mod impl_block;
 pub(crate) mod instance;
 mod instances;
@@ -159,6 +164,8 @@ pub struct Program {
     pub(crate) signatures: SideTable<Def, Lazy<Signature>>,
     /// Each function's run of the parameters its result depends on, by `Signature`.
     pub(crate) result_sources: SliceInterner<ResultSource>,
+    /// Each list of regions of a `fn`'s result that `FnTy` names.
+    pub(crate) given_regions: SliceInterner<u32>,
     /// The fields of every struct read so far, each struct's a run in the order declared.
     pub(crate) fields: Vec<Field>,
     /// Each struct's run of `fields`, read when first asked for.
@@ -252,8 +259,13 @@ pub struct Program {
     pub(crate) shapes: IndexMap<TyId, Shape>,
     /// The program's own markers, a comptime value each, those of one item together.
     pub(crate) markers: Vec<DefId>,
-    /// The run of `markers` each field, type and function that has any has, by its node.
+    /// The run of `markers` each field, variant, type and function that has any has, by its node.
     pub(crate) marker_runs: IndexMap<(FileId, NodeId), Range<u32>>,
+    /// What `@deprecated` says of each function, type, trait, effect, `comptime` binding, field
+    /// and variant that has it, by its node.
+    deprecated: IndexMap<(FileId, NodeId), Symbol>,
+    /// Each use of one of them in the package being built.
+    warnings: Vec<Deprecated>,
     pub(crate) defaults_taken: Vec<DefaultTaken>,
     /// The errors of each instance that has any, one inside another before it.
     pub(crate) instance_errors: Vec<InstanceErrors>,
@@ -326,6 +338,7 @@ impl Program {
             impl_generics: SideTable::default(),
             signatures: SideTable::default(),
             result_sources: SliceInterner::default(),
+            given_regions: SliceInterner::default(),
             fields: Vec::new(),
             struct_fields: SideTable::default(),
             field_indices: IndexMap::default(),
@@ -368,6 +381,8 @@ impl Program {
             shapes: IndexMap::default(),
             markers: Vec::new(),
             marker_runs: IndexMap::default(),
+            deprecated: IndexMap::default(),
+            warnings: Vec::new(),
             defaults_taken: Vec::new(),
             instance_errors: Vec::new(),
             is_checked: false,
@@ -485,6 +500,10 @@ impl Program {
     /// [`check_into`](Self::check_into) interns it first.
     pub(crate) const NO_EFFECTS: EffectsId = Id::new(0);
 
+    /// The given regions of a `fn` type as it is written: the first list, as
+    /// [`check_into`](Self::check_into) interns it first.
+    pub(crate) const NO_GIVEN: GivenId = Id::new(0);
+
     fn check_into(&mut self, limits: Limits) {
         assert!(!self.is_checked, "a program is checked once");
         self.is_checked = true;
@@ -499,6 +518,12 @@ impl Program {
         assert_eq!(
             no_effects,
             Self::NO_EFFECTS,
+            "the first list interned is the empty one"
+        );
+        let no_given = self.given_regions.intern(&[]);
+        assert_eq!(
+            no_given,
+            Self::NO_GIVEN,
             "the first list interned is the empty one"
         );
         // The type of each tag an enum may have, which a body that reads one names.
@@ -701,9 +726,9 @@ impl Program {
         &self.modules[module]
     }
 
-    /// Every error of the program as a reader sees it, in the one order they print in: file
-    /// by file as the files were added, in a file by place, and at one place the syntax's
-    /// before the rest.
+    /// Every error and every warning of the program as a reader sees it, in the one order they
+    /// print in: file by file as the files were added, in a file by place, and at one place the
+    /// syntax's before the rest and the warnings last.
     pub fn diagnostics(&self) -> Vec<Diagnostic> {
         let mut diagnostics = Vec::new();
         for (file, ast) in self.files.ids().zip(&self.asts) {
@@ -718,6 +743,7 @@ impl Program {
             }
             diagnostic
         }));
+        diagnostics.extend(self.warning_diagnostics());
         // Stable, so what is equal stays in the order above.
         // What is about a file itself comes before what is in it.
         diagnostics.sort_by_key(|diagnostic| match diagnostic.place {
@@ -982,7 +1008,7 @@ impl Program {
                 },
             ) => self.is_lang_ty(item, pointee, *inner),
             (LangTy::Slice(inner), TyKind::Slice(elem)) => self.is_lang_ty(item, elem, *inner),
-            (LangTy::Fn(inner), TyKind::Fn(FnTy { params, ret })) => {
+            (LangTy::Fn(inner), TyKind::Fn(FnTy { params, ret, .. })) => {
                 self.types[ret] == TyKind::Unit
                     && matches!(self.ty_lists[params], [param] if self.is_lang_ty(item, param, *inner))
             }

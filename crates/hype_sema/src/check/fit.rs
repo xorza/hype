@@ -6,7 +6,9 @@ use hype_syntax::{Mutability, NodeId};
 use crate::check::{Asked, Change, Checker, Expect, Question, Reach};
 use crate::hir::{Borrow, Expr, ExprId};
 use crate::program::error::SemaError;
-use crate::program::ty::{Arg, ArgsId, ClosureTy, DynTy, FnTy, InferVar, TyId, TyKind, VarKind};
+use crate::program::ty::{
+    Arg, ArgsId, ClosureTy, DynTy, FnTy, GivenId, InferVar, TyId, TyKind, VarKind,
+};
 use crate::value::{Value, ValueId};
 
 impl Checker<'_> {
@@ -202,8 +204,8 @@ impl Checker<'_> {
                     return self.push(Expr::Pointer(expr), expected, at);
                 }
                 SemaError::Mismatch {
-                    expected,
-                    found,
+                    expected: self.resolved(expected),
+                    found: self.resolved(found),
                     at: self.names.at(at),
                 }
             }
@@ -434,17 +436,9 @@ impl Checker<'_> {
                 found.def == expected.def && self.is_same_args(found.args, expected.args)
             }
             (TyKind::Fn(found), TyKind::Fn(expected)) => {
-                let count = self.names.program.ty_lists[found.params].len();
-                count == self.names.program.ty_lists[expected.params].len()
-                    && (0..count).all(|nth| {
-                        let program = &self.names.program;
-                        let (found, expected) = (
-                            program.ty_lists[found.params][nth],
-                            program.ty_lists[expected.params][nth],
-                        );
-                        self.is_same(found, expected)
-                    })
-                    && self.is_same(found.ret, expected.ret)
+                self.takes_and_returns(found, expected)
+                    && self.settled_given(found.ret, found.given)
+                        == self.settled_given(expected.ret, expected.given)
             }
             (
                 TyKind::Array {
@@ -459,6 +453,28 @@ impl Checker<'_> {
             (TyKind::Slice(found), TyKind::Slice(expected)) => self.is_same(found, expected),
             _ => false,
         }
+    }
+
+    /// Whether two `fn` types take the same types and return the same, whatever each says of the
+    /// regions of the result.
+    pub(super) fn takes_and_returns(&mut self, found: FnTy, expected: FnTy) -> bool {
+        let count = self.names.program.ty_lists[found.params].len();
+        count == self.names.program.ty_lists[expected.params].len()
+            && (0..count).all(|nth| {
+                let program = &self.names.program;
+                let (found, expected) = (
+                    program.ty_lists[found.params][nth],
+                    program.ty_lists[expected.params][nth],
+                );
+                self.is_same(found, expected)
+            })
+            && self.is_same(found.ret, expected.ret)
+    }
+
+    /// The regions of a `fn`'s result, `ret`, that are given, as far as its type is known now.
+    pub(super) fn settled_given(&mut self, ret: TyId, given: GivenId) -> GivenId {
+        let found = self.resolved(ret);
+        self.names.program.given_through(ret, given, found)
     }
 
     /// Whether the arguments of one definition's parameters are one, each binding what it
@@ -509,7 +525,7 @@ impl Checker<'_> {
                     }
                 })
             }
-            TyKind::Fn(FnTy { params, ret }) => {
+            TyKind::Fn(FnTy { params, ret, .. }) => {
                 (0..self.names.program.ty_lists[params].len()).any(|nth| {
                     let param = self.names.program.ty_lists[params][nth];
                     self.holds_var(param, is_sought)

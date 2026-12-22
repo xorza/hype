@@ -2,8 +2,7 @@
 
 The reasons behind rules `DESIGN.md` already states, or gives as to come, for work with no proposal yet.
 A proposal takes its section over and deletes it here. The facts and sources are in
-[`research/`](research/2026-12-21-compiler-architecture.md). What reflection still lacks is in
-[its proposal](proposal-reflection-values.md).
+[`research/`](research/2026-12-21-compiler-architecture.md).
 
 ## Threads
 
@@ -100,6 +99,7 @@ A proposal takes its section over and deletes it here. The facts and sources are
 
 - **The line table and an entry a function come first, in the executable itself**, as
   [Go's](https://go.dev/doc/gdb), with no `dSYM`. Parameters, locals and their types follow in plain DWARF.
+  Refused: scripts for each debugger, which follow every change of the library.
 - **Every function keeps a frame record already**, so a stack is walked with no table.
 
 ## The optimizing backend
@@ -119,5 +119,7 @@ A proposal takes its section over and deletes it here. The facts and sources are
 
 ## The language server
 
+- **It is a command of the one executable**, as [Gleam's](https://gleam.run/documentation/language-server-reference/)
+  and [Deno's](https://docs.deno.com/runtime/reference/lsp_integration/) are.
 - **`hype lsp` checks trees with a part missing**, which `hype check` does not, and gives editors the
   exact colors a TextMate grammar cannot.

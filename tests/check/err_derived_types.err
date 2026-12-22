@@ -96,3 +96,78 @@ impl Copy for Net[Vec2] { }
 src/main.hype:10:59: note: this field
 struct Net[T] { dirty: bool, comptime for f in T.fields { f.name: f.type } }
                                                           ^^^^^^
+src/main.hype:77:34: error: the field `dirty` is missing
+fn missing[T](x: &T) -> Net[T] { Net[T](comptime for f in T.fields { f.name: x.get(f) }) }
+                                 ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+src/main.hype:87:13: note: found in the instance `missing[Vec2]`
+    let a = missing(&v)
+            ^^^^^^^^^^^
+src/main.hype:78:89: error: the field `x` is written twice
+fn twice[T](x: &T) -> Net[T] { Net[T](dirty: true, x: 1.0, comptime for f in T.fields { f.name: x.get(f) }) }
+                                                                                        ^^^^^^
+src/main.hype:88:13: note: found in the instance `twice[Vec2]`
+    let b = twice(&v)
+            ^^^^^^^^^
+src/main.hype:80:5: error: the field `a` is missing
+    Net[T](dirty: true, comptime for f in T.fields { comptime if f.type.is_number { f.name: x.get(f) } })
+    ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+src/main.hype:89:13: note: found in the instance `some[Named]`
+    let c = some(&Named(a: "a", n: 1))
+            ^^^^^^^^^^^^^^^^^^^^^^^^^^
+src/main.hype:82:83: error: a field is named by a name, or by the `name` of a type's field or variant
+fn unnamed[T](x: &T) -> Net[T] { Net[T](dirty: true, comptime for f in T.fields { f.type: x.get(f) }) }
+                                                                                  ^^^^^^
+src/main.hype:90:13: note: found in the instance `unnamed[Vec2]`
+    let d = unnamed(&v)
+            ^^^^^^^^^^^
+src/main.hype:83:95: error: `break` does not leave a `comptime for`, which is unrolled as the program is compiled
+fn leaves[T](x: &T) { loop { let a = Net[T](dirty: true, comptime for f in T.fields { f.name: break }) } }
+                                                                                              ^^^^^
+src/main.hype:91:5: note: found in the instance `leaves[Vec2]`
+    leaves(&v)
+    ^^^^^^^^^^
+src/main.hype:84:34: error: a `comptime` block in parentheses holds the fields of a struct's or a variant's value, and what a function takes has no names: a value picked by one is put in parentheses of its own
+fn passes[T](x: &T) -> i32 { one(comptime for f in T.fields { f.name: 1 }) }
+                                 ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+src/main.hype:92:13: note: found in the instance `passes[Vec2]`
+    let e = passes(&v)
+            ^^^^^^^^^^
+src/main.hype:95:13: error: the field `y` is missing
+    let a = Vec2(comptime if true { x: 1.0, z: 2.0 } else { y: 3.0 })
+            ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+src/main.hype:95:45: error: `Vec2` has no field `z`
+    let a = Vec2(comptime if true { x: 1.0, z: 2.0 } else { y: 3.0 })
+                                            ^
+src/main.hype:96:30: error: expected `bool`, found an integer
+    let b = Vec2(comptime if 1 { x: 1.0 })
+                             ^
+src/main.hype:97:36: error: a `comptime for` goes through the `fields` or the `variants` of a type
+    let c = Vec2(comptime for f in v { f.name: 1.0 })
+                                   ^
+src/main.hype:98:63: error: the field `a` is written twice
+    let d = Slotted.C(comptime if false { a: 1 } else { a: 1, a: 2 })
+                                                              ^
+src/main.hype:99:24: error: each field is written with its name, as `x: 0`
+    let e = (a: 1_i32, comptime for f in Vec2.fields { 1_i32 })
+                       ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+src/main.hype:99:42: error: a `comptime for` goes through the `fields` or the `variants` of a type
+    let e = (a: 1_i32, comptime for f in Vec2.fields { 1_i32 })
+                                         ^^^^^^^^^^^
+src/main.hype:100:13: error: `nothing` is not declared
+    let f = nothing(comptime if true { a: 1 })
+            ^^^^^^^
+src/main.hype:101:14: error: each field is written with its name, as `x: 0`
+    let Vec2(comptime if true { x: a }) = v
+             ^^^^^^^^^^^^^^^^^^^^^^^^^
+src/main.hype:101:14: error: the compiler does not check this yet
+    let Vec2(comptime if true { x: a }) = v
+             ^^^^^^^^^^^^^^^^^^^^^^^^^
+src/main.hype:104:24: error: which fields `Net[T]` has is known once each of its arguments is
+    fn own() -> Self { Self(dirty: true) }
+                       ^^^^^^^^^^^^^^^^^
+src/main.hype:105:31: error: which fields `Net[T]` has is known once each of its arguments is
+    fn other() -> Net[Vec2] { Self(dirty: true, x: 1.0, y: 1.0) }
+                              ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+src/main.hype:106:26: error: this takes no generic arguments
+    fn given() { let a = Self[Vec2](dirty: true) }
+                         ^^^^^^^^^^

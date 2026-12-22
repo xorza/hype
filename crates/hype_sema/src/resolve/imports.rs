@@ -134,7 +134,7 @@ impl Resolver<'_> {
         let target = if let Some(&module) = modules.get(&whole) {
             Ok(Entity::Module(module))
         } else if let Some(&parent) = modules.get(&parent) {
-            self.member(parent, last).map(Entity::Def)
+            self.item_of(parent, last).map(Entity::Def)
         } else {
             let at = self.at(path);
             Err(self.error(SemaError::UnresolvedPath { at }))

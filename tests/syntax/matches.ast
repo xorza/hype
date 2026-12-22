@@ -80,3 +80,49 @@ File
                 value: Int 3
           Match
             scrutinee: Name x
+          Match
+            scrutinee: Name x
+            arms:
+              Arm
+                pattern: Int 1
+                value: Name a
+              Comptime
+                inner: For
+                  pattern: Name v
+                  iterable: Field name=variants
+                    base: Name T
+                  body: Arms
+                    arms:
+                      Arm
+                        pattern: Call
+                          callee: Name v
+                          args:
+                            Name a
+                        value: Int 1
+                      Arm
+                        pattern: Call
+                          callee: Name v
+                          args:
+                            Name b
+                        value: Int 2
+              Comptime
+                inner: If
+                  condition: Name A
+                  then: Arms
+                    arms:
+                      Arm
+                        pattern: Wildcard _
+                        value: Int 1
+                  otherwise: If
+                    condition: Name B
+                    then: Arms
+                      arms:
+                        Comptime
+                          inner: For
+                            pattern: Name v
+                            iterable: Name V
+                            body: Arms
+                    otherwise: Arms
+              Arm
+                pattern: Wildcard _
+                value: Int 2

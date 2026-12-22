@@ -9,7 +9,8 @@ use hype_syntax::{IntType, Mutability, NodeId};
 use hype_target::{Arch, Os, Target};
 
 use crate::hir::{
-    Binding, BindingId, CaptureBy, ClosureBody, Env, Expr, ExprId, Hir, LogicOp, Pat, PatId, Role,
+    Binding, BindingId, Borrow, CaptureBy, ClosureBody, Env, Expr, ExprId, Hir, LogicOp, Pat,
+    PatId, Role,
 };
 use crate::mir::move_paths::{Effect, MovePaths};
 use crate::mir::{
@@ -1631,7 +1632,8 @@ impl<'a> Lowerer<'a> {
     /// How many cases a pattern has: a choice of a side of each `|` in it.
     fn cases_of(hir: &Hir, pat: PatId) -> usize {
         match hir.pats[pat] {
-            Pat::Wild | Pat::Binding(_) | Pat::Literal(_) => 1,
+            Pat::Wild | Pat::Binding(_) | Pat::Lent { .. } | Pat::Literal(_) => 1,
+            Pat::Deref(pat) => Self::cases_of(hir, pat),
             Pat::Fields(fields) | Pat::Variant { fields, .. } => hir.pat_lists[fields]
                 .iter()
                 .map(|&field| Self::cases_of(hir, field))
@@ -1648,7 +1650,8 @@ impl<'a> Lowerer<'a> {
     fn choose(&mut self, pat: PatId, mut case: usize) {
         let hir = self.hir;
         match hir.pats[pat] {
-            Pat::Wild | Pat::Binding(_) | Pat::Literal(_) => {}
+            Pat::Wild | Pat::Binding(_) | Pat::Lent { .. } | Pat::Literal(_) => {}
+            Pat::Deref(pat) => self.choose(pat, case),
             Pat::Fields(fields) | Pat::Variant { fields, .. } => {
                 for &field in &hir.pat_lists[fields] {
                     let count = Self::cases_of(hir, field);
@@ -1682,7 +1685,8 @@ impl<'a> Lowerer<'a> {
     fn bindings_of(&mut self, pat: PatId) {
         let hir = self.hir;
         match hir.pats[pat] {
-            Pat::Binding(binding) => self.pat_bindings.push(binding),
+            Pat::Binding(binding) | Pat::Lent { binding, .. } => self.pat_bindings.push(binding),
+            Pat::Deref(pat) => self.bindings_of(pat),
             Pat::Wild | Pat::Literal(_) => {}
             Pat::Fields(fields) | Pat::Variant { fields, .. } => {
                 for &field in &hir.pat_lists[fields] {
@@ -1711,7 +1715,11 @@ impl<'a> Lowerer<'a> {
         let node = hir.pat_nodes[pat];
         let ty = hir.pat_tys[pat];
         let fields = match hir.pats[pat] {
-            Pat::Wild | Pat::Binding(_) => return,
+            Pat::Wild | Pat::Binding(_) | Pat::Lent { .. } => return,
+            Pat::Deref(pat) => {
+                let place = self.part(place, Projection::Deref);
+                return self.test(pat, place, read_node, fail);
+            }
             Pat::Or(_) => return self.test(self.chosen(pat), place, read_node, fail),
             Pat::Literal(literal) => {
                 let Expr::Literal(value) = hir.exprs[literal] else {
@@ -1758,7 +1766,7 @@ impl<'a> Lowerer<'a> {
         }
     }
 
-    /// A local for a value tested and read once, whose storage is the call's.
+    /// A local for a value a pattern needs beside what it matches, whose storage is the call's.
     fn flag_local(&mut self, ty: TyId) -> Place {
         Place::whole(self.locals.push(Local { ty, name: None }))
     }
@@ -1786,6 +1794,33 @@ impl<'a> Lowerer<'a> {
         let fields = match hir.pats[pat] {
             Pat::Wild | Pat::Literal(_) => return,
             Pat::Or(_) => return self.bind(self.chosen(pat), place, read_node, taking),
+            Pat::Lent {
+                binding,
+                mutability,
+            } => {
+                let local = self.local(binding);
+                self.note_read(place, read_node);
+                let borrow = Borrow::from(mutability);
+                let value = Rvalue::Ref { borrow, place };
+                self.push(Place::whole(local), value, hir.pat_nodes[pat]);
+                return;
+            }
+            Pat::Deref(inner) => {
+                // What is taken apart gives its reference away, and what is bound is lent
+                // through that: the place itself holds nothing after.
+                let reference = match taking {
+                    Taking::Read => place,
+                    Taking::Apart => {
+                        let held = self.flag_local(hir.pat_tys[pat]);
+                        self.note_read(place, read_node);
+                        let value = Rvalue::Use(Operand::Move(place));
+                        self.push(held, value, hir.pat_nodes[pat]);
+                        held
+                    }
+                };
+                let place = self.part(reference, Projection::Deref);
+                return self.bind(inner, place, read_node, Taking::Read);
+            }
             Pat::Binding(binding) => {
                 let ty = hir.pat_tys[pat];
                 let local = self.local(binding);
@@ -1820,7 +1855,8 @@ impl<'a> Lowerer<'a> {
         let ty = hir.pat_tys[pat];
         let node = hir.pat_nodes[pat];
         match hir.pats[pat] {
-            Pat::Binding(_) => {}
+            Pat::Binding(_) | Pat::Deref(_) => {}
+            Pat::Lent { .. } => unreachable!("what is lent is behind a reference"),
             Pat::Or(_) => self.end_taken(self.chosen(pat), place, read_node, is_top),
             Pat::Wild if self.program.needs_drop(ty) => self.drop_place(place, node),
             Pat::Wild | Pat::Literal(_) => {

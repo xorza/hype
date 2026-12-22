@@ -1,7 +1,7 @@
 use alloc::string::String;
 use alloc::vec::Vec;
 
-use hype_source::{Diagnostic, FileId, Location, Place, Span};
+use hype_source::{Diagnostic, FileId, Location, Place, Severity, Span};
 
 use crate::parser::Parser;
 use crate::token::TokenKind;
@@ -97,6 +97,7 @@ impl SyntaxError {
     /// The error as a reader sees it, in `file`.
     pub fn diagnostic(&self, file: FileId) -> Diagnostic {
         Diagnostic {
+            severity: Severity::Error,
             message: self.kind.message(),
             place: Place::Span(Location {
                 file,

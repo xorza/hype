@@ -324,7 +324,7 @@ impl fmt::Display for TyName<'_> {
                 let name = &program.symbols[program.defs[def].name];
                 write!(f, "dyn {name}{}", program.args_text(args))
             }
-            TyKind::Fn(FnTy { params, ret }) => {
+            TyKind::Fn(FnTy { params, ret, .. }) => {
                 let program = self.program;
                 let written = index::to_usize(program.fn_written_count(params));
                 let (params, passed) = program.ty_lists[params].split_at(written);

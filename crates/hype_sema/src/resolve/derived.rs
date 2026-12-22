@@ -13,7 +13,7 @@ use crate::program::def::DefId;
 use crate::program::error::SemaError;
 use crate::program::field::Field;
 use crate::program::package::Symbol;
-use crate::program::reflected::Reflected;
+use crate::program::reflected::{FieldsIn, Reflected};
 use crate::program::reported::Reported;
 use crate::program::shape::ShapeRegions;
 use crate::program::ty::{Arg, TyId, TyKind};
@@ -54,7 +54,7 @@ impl Resolver<'_> {
                 ty,
                 ..
             } => {
-                self.field_markers(def, member, attributes)?;
+                self.member_markers(def, member, attributes)?;
                 let first = self.first_token(name);
                 match self.node(name) {
                     Node::Name => self.declarable(first)?,
@@ -162,13 +162,20 @@ impl Resolver<'_> {
                         Reflected::Field { of, nth } => {
                             let whole = self.regions_of(reading, iterable);
                             let part = self.field_type(of, nth);
+                            let (ty, position) = match of {
+                                FieldsIn::Type(ty) => (ty, nth),
+                                FieldsIn::Variant { of, nth: variant } => {
+                                    (of, self.program.variant_field_index(of, variant, nth))
+                                }
+                            };
                             let mut regions = Vec::new();
-                            self.program.field_regions(of, nth, part, &mut |nth| {
+                            self.program.field_regions(ty, position, part, &mut |nth| {
                                 regions.push(whole[index::to_usize(nth)]);
                             });
                             regions
                         }
-                        _ => Vec::new(),
+                        // Its fields hold what the enum does.
+                        _ => self.regions_of(reading, iterable),
                     };
                     let scope = self.locals_mark();
                     self.declare_local(name, Local::Reflected(reflected));
@@ -222,15 +229,7 @@ impl Resolver<'_> {
             unreachable!("matched by the caller");
         };
         let at = self.at(name);
-        let symbol = if self.node(name) == Node::Name {
-            self.symbol(self.first_token(name))
-        } else {
-            match self.reflected(name) {
-                Some(Ok(Reflected::Text(text))) => text,
-                Some(Err(reported)) => return Err(reported),
-                Some(Ok(_)) | None => return Err(self.error(SemaError::DerivedName { at })),
-            }
-        };
+        let symbol = self.written_name(name)?;
         let position = index::from_usize(self.fields.len());
         let shape = reading.shape;
         if let Some(&first) = self.program.field_indices.get(&(shape, symbol)) {
@@ -258,6 +257,22 @@ impl Resolver<'_> {
         let end = index::from_usize(reading.regions.positions.len());
         reading.regions.of_field.push(end);
         Ok(())
+    }
+
+    /// The name written at `node` in a `comptime` block of fields: a plain one, or the `name` of
+    /// what a loop goes through.
+    pub(crate) fn written_name(&mut self, node: NodeId) -> Result<Symbol, Reported> {
+        if self.node(node) == Node::Name {
+            return Ok(self.symbol(self.first_token(node)));
+        }
+        match self.reflected(node) {
+            Some(Ok(Reflected::Text(text))) => Ok(text),
+            Some(Err(reported)) => Err(reported),
+            Some(Ok(_)) | None => {
+                let at = self.at(node);
+                Err(self.error(SemaError::DerivedName { at }))
+            }
+        }
     }
 
     /// Adds the regions of a field of the type `ty`, written at `node`: the type is read again
@@ -290,7 +305,7 @@ impl Resolver<'_> {
                     positions.extend(start..start + count);
                 }
             }
-            DeclaredRegion::Assoc { .. } => {
+            DeclaredRegion::Assoc { .. } | DeclaredRegion::Inferred => {
                 unreachable!("a struct's parameter has no bound, so no associated type")
             }
         });

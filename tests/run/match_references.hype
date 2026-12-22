@@ -1,0 +1,73 @@
+//- package
+name = "corpus.match_references"
+dependencies = (std: (path: "../library/std"))
+//- main
+use std.out.Out
+use std.out.print
+use std.string.String
+use std.alloc.Heap
+struct Vec2 { x: f32, y: f32 }
+enum Either { Is { n: &i32 }, In { n: &(n: i32) } }
+enum Shape { Circle { r: f32, name: String }, Empty, Many { of: Vec2, n: i32 } }
+
+// A pattern against a reference binds references, and reads through each on the way.
+fn describe(s: &Shape) -> f32 uses impl Out {
+    match s {
+        Shape.Circle(r, name) => {
+            print("${name}")
+            *r
+        },
+        Shape.Many(of: Vec2(x, y), n: 3) => *x + *y,
+        Shape.Many(of, n) => of.x,
+        Shape.Empty => 0.0
+    }
+}
+fn grow(s: &mut Shape, heap: Heap) {
+    match s {
+        Shape.Circle(r, name) => {
+            *r += 1.0
+            *name = String.from(heap, "changed")
+        },
+        Shape.Many(of: Vec2(x, y), n: 1 | 2) => { *x = 9.0 },
+        _ => {}
+    }
+}
+fn longest(o: &Option[String]) -> usize { if let s = o { s.len() } else { 0 } }
+fn part(o: &Option[&mut Vec2]) -> f32 { match o { Some(Vec2(x, y)) => *x + *y, None => 0.0 } }
+fn name_of(s: &Shape) -> &String { match s { Shape.Circle(r, name) => name, _ => loop { } } }
+fn small(n: &i32) -> bool { match n { 0 | 1 => true, _ => false } }
+
+fn apply(f: &mut fn()) { f() }
+fn main(heap: Heap) uses impl Out {
+    mut c = Shape.Circle(r: 1.0, name: String.from(heap, "one"))
+    print(describe(&c))
+    grow(&mut c, heap)
+    print(describe(&c))
+    print(name_of(&c).len())
+    mut m = Shape.Many(of: Vec2(x: 1.0, y: 2.0), n: 1)
+    grow(&mut m, heap)
+    print(describe(&m))
+    let pair = (a: 1_i32, b: String.from(heap, "bb"))
+    let (a: c1, b: d) = &pair
+    print("${*c1} ${d}")
+    print(longest(&Some(String.from(heap, "four"))))
+    print(longest(&None))
+    mut v = Vec2(x: 0.5, y: 0.25)
+    print(part(&Some(&mut v)))
+    print(small(&1))
+    mut held = Some(&mut v)
+    match held.move() { Some(Vec2(x, y)) => { *x = 4.0 }, None => {} }
+    print(v.x)
+    apply(|| { match &mut v { Vec2(x, y) => { *y = 8.0 } } })
+    print(v.y)
+    mut pairs = [(k: 1_i32, name: "a"), (k: 2, name: "b")]
+    for (k, name) in &mut pairs { *k += *k }
+    for (k, name) in &pairs { print("${*k} ${*name}") }
+    // A side may bind a part behind a reference, or one that is a reference.
+    let one = 1_i32
+    let two = (n: 2_i32)
+    let both = [Either.Is(n: &one), Either.In(n: &two)]
+    for e in &both {
+        match *e { Either.Is(n) | Either.In(n: (n: n)) => print(*n) }
+    }
+}

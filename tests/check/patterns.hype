@@ -60,3 +60,14 @@ fn messages(message: Message) -> u32 {
     }
     weight
 }
+
+// What a reference leads to is bound as references to its parts, a `&` past a `&`.
+fn lent(message: &mut Message, inner: &(a: &mut Point, n: i32)) -> &i32 {
+    match message {
+        Message.Move(to: Point(x, y: 0 | 1)) => { *x = 2 },
+        Message.Carry(pack) => { pack.weight = 1 },
+        _ => {},
+    }
+    let (a: Point(x, y: _), n: _) = inner
+    x
+}

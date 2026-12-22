@@ -25,6 +25,22 @@ struct Networked[T] {
     }
 }
 
+// The fields of a value, more of its list: no comma after a block of them.
+fn values() {
+    Self(comptime for f in T.fields { f.name: Vec.new(heap) })
+    Networked[T](
+        net_id: 1,
+        comptime for f in T.fields { f.name: value.get(f).move(), }
+        comptime if T.is_copy { dirty: true } else if T.is_enum { } else {
+            comptime for g in f.type.fields { g.name: 1, count: 2 }
+        }
+        version: 3
+    )
+    Shape.Circle(comptime if a { r: 1.0 },)
+    // One value picked, in parentheses of its own.
+    f((comptime if a { 1 } else { 2 }))
+}
+
 // A default for the last parameters, which a bound may come before.
 struct Vec[T, A: Alloc = Heap, comptime N: usize] { first: T }
 

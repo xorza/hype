@@ -1,16 +1,19 @@
 err_expressions.hype:3:7: error: expected an expression, found `,`
     f(, a)
       ^
-err_expressions.hype:5:5: error: expected an expression, found `let`
+err_expressions.hype:4:25: error: expected `:`, found `}`
+    f(comptime if a { 1 })
+                        ^
+err_expressions.hype:6:5: error: expected an expression, found `let`
     let y = * 
     ^^^
-err_expressions.hype:7:7: error: expected a name, found a number
+err_expressions.hype:8:7: error: expected a name, found a number
     q.5
       ^
-err_expressions.hype:8:11: error: expected `{`, found the end of the line
+err_expressions.hype:9:11: error: expected `{`, found the end of the line
     if { }
           ^
-err_expressions.hype:9:12: error: expected the end of the line, found `,`
+err_expressions.hype:10:12: error: expected the end of the line, found `,`
     return ,
            ^
 
@@ -26,6 +29,17 @@ File
               args:
                 Error ,
                 Name a
+          Call
+            callee: Name f
+            args:
+              Comptime
+                inner: If
+                  condition: Name a
+                  then: Fields
+                    fields:
+                      FieldValue
+                        name: Int 1
+                        value: Error }
           Binary op=Add
             lhs: Name a
             rhs: Error let

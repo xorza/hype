@@ -131,7 +131,7 @@ impl Program {
     pub(crate) fn is_concrete(&self, ty: TyId) -> bool {
         match self.types[ty] {
             TyKind::Param(_) | TyKind::Assoc(_) | TyKind::Infer(_) | TyKind::Error => false,
-            TyKind::Fn(FnTy { params, ret }) => {
+            TyKind::Fn(FnTy { params, ret, .. }) => {
                 self.ty_lists[params]
                     .iter()
                     .all(|&param| self.is_concrete(param))

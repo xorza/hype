@@ -1,0 +1,282 @@
+src/main.hype:10:13: error: the pattern of a loop's variant takes one name for all it holds, as `v(a)`
+            v() => { },
+            ^^^
+src/main.hype:64:5: note: found in the instance `bind[Mark]`
+    bind(&Mark.Bare)
+    ^^^^^^^^^^^^^^^^
+src/main.hype:11:13: error: the pattern of a loop's variant takes one name for all it holds, as `v(a)`
+            v(a, b) => { },
+            ^^^^^^^
+src/main.hype:64:5: note: found in the instance `bind[Mark]`
+    bind(&Mark.Bare)
+    ^^^^^^^^^^^^^^^^
+src/main.hype:12:13: error: the pattern of a loop's variant takes one name for all it holds, as `v(a)`
+            v(n: a) => { },
+            ^^^^^^^
+src/main.hype:64:5: note: found in the instance `bind[Mark]`
+    bind(&Mark.Bare)
+    ^^^^^^^^^^^^^^^^
+src/main.hype:13:13: error: the pattern of a loop's variant takes one name for all it holds, as `v(a)`
+            v(1) => { },
+            ^^^^
+src/main.hype:64:5: note: found in the instance `bind[Mark]`
+    bind(&Mark.Bare)
+    ^^^^^^^^^^^^^^^^
+src/main.hype:17:72: error: `c` is already declared
+    match (a: e, b: e) { comptime for v in E.variants { (a: v(c), b: v(c)) => { } } }
+                                                                       ^
+src/main.hype:17:63: note: declared here
+    match (a: e, b: e) { comptime for v in E.variants { (a: v(c), b: v(c)) => { } } }
+                                                              ^
+src/main.hype:64:5: note: found in the instance `bind[Mark]`
+    bind(&Mark.Bare)
+    ^^^^^^^^^^^^^^^^
+src/main.hype:18:48: error: `a` stands for all that one variant holds, and the sides of `|` bind the same names
+    match e { comptime for v in E.variants { v(a) | _ => { } } }
+                                               ^
+src/main.hype:64:5: note: found in the instance `bind[Mark]`
+    bind(&Mark.Bare)
+    ^^^^^^^^^^^^^^^^
+src/main.hype:19:52: error: the pattern binds this name as a `&&Str` to a part of what it matches, and takes no `mut` there
+    match e { comptime for v in E.variants { v(mut a) => { } } }
+                                                   ^
+src/main.hype:64:5: note: found in the instance `bind[Mark]`
+    bind(&Mark.Bare)
+    ^^^^^^^^^^^^^^^^
+src/main.hype:19:52: error: the pattern binds this name as a `&i32` to a part of what it matches, and takes no `mut` there
+    match e { comptime for v in E.variants { v(mut a) => { } } }
+                                                   ^
+src/main.hype:64:5: note: found in the instance `bind[Mark]`
+    bind(&Mark.Bare)
+    ^^^^^^^^^^^^^^^^
+src/main.hype:19:52: error: the pattern binds this name as a `&Own` to a part of what it matches, and takes no `mut` there
+    match e { comptime for v in E.variants { v(mut a) => { } } }
+                                                   ^
+src/main.hype:64:5: note: found in the instance `bind[Mark]`
+    bind(&Mark.Bare)
+    ^^^^^^^^^^^^^^^^
+src/main.hype:23:25: error: `a` is no value: it stands for all that a variant holds, read by `a.get(f)` and `a.field(name)`
+                let b = a
+                        ^
+src/main.hype:64:5: note: found in the instance `bind[Mark]`
+    bind(&Mark.Bare)
+    ^^^^^^^^^^^^^^^^
+src/main.hype:24:25: error: `a` is no value: it stands for all that a variant holds, read by `a.get(f)` and `a.field(name)`
+                let c = a.n
+                        ^
+src/main.hype:64:5: note: found in the instance `bind[Mark]`
+    bind(&Mark.Bare)
+    ^^^^^^^^^^^^^^^^
+src/main.hype:25:33: error: `Mark.Named` has no field `none`
+                let d = a.field("none")
+                                ^^^^^^
+src/main.hype:64:5: note: found in the instance `bind[Mark]`
+    bind(&Mark.Bare)
+    ^^^^^^^^^^^^^^^^
+src/main.hype:25:33: error: `Mark.Owned` has no field `none`
+                let d = a.field("none")
+                                ^^^^^^
+src/main.hype:64:5: note: found in the instance `bind[Mark]`
+    bind(&Mark.Bare)
+    ^^^^^^^^^^^^^^^^
+src/main.hype:25:33: error: `Mark.Bare` has no field `none`
+                let d = a.field("none")
+                                ^^^^^^
+src/main.hype:64:5: note: found in the instance `bind[Mark]`
+    bind(&Mark.Bare)
+    ^^^^^^^^^^^^^^^^
+src/main.hype:26:33: error: expected `&Str`, found `&Mark`
+                let f = a.field(e)
+                                ^
+src/main.hype:64:5: note: found in the instance `bind[Mark]`
+    bind(&Mark.Bare)
+    ^^^^^^^^^^^^^^^^
+src/main.hype:27:25: error: `a` is no value: it stands for all that a variant holds, read by `a.get(f)` and `a.field(name)`
+                let g = a.len()
+                        ^
+src/main.hype:64:5: note: found in the instance `bind[Mark]`
+    bind(&Mark.Bare)
+    ^^^^^^^^^^^^^^^^
+src/main.hype:28:85: error: this reads a field of `Mark.Owned`, and the value is of `Mark.Named`: `field` reads one by its name
+                comptime for w in E.variants { comptime for f in w.fields { let h = a.get(f) } }
+                                                                                    ^^^^^^^^
+src/main.hype:64:5: note: found in the instance `bind[Mark]`
+    bind(&Mark.Bare)
+    ^^^^^^^^^^^^^^^^
+src/main.hype:28:85: error: this reads a field of `Mark.Named`, and the value is of `Mark.Owned`: `field` reads one by its name
+                comptime for w in E.variants { comptime for f in w.fields { let h = a.get(f) } }
+                                                                                    ^^^^^^^^
+src/main.hype:64:5: note: found in the instance `bind[Mark]`
+    bind(&Mark.Bare)
+    ^^^^^^^^^^^^^^^^
+src/main.hype:28:85: error: this is behind a reference, and what is not copyable is not moved out of one
+                comptime for w in E.variants { comptime for f in w.fields { let h = a.get(f) } }
+                                                                                    ^^^^^^^^
+src/main.hype:64:5: note: found in the instance `bind[Mark]`
+    bind(&Mark.Bare)
+    ^^^^^^^^^^^^^^^^
+src/main.hype:28:85: error: this reads a field of `Mark.Named`, and the value is of `Mark.Bare`: `field` reads one by its name
+                comptime for w in E.variants { comptime for f in w.fields { let h = a.get(f) } }
+                                                                                    ^^^^^^^^
+src/main.hype:64:5: note: found in the instance `bind[Mark]`
+    bind(&Mark.Bare)
+    ^^^^^^^^^^^^^^^^
+src/main.hype:28:85: error: this reads a field of `Mark.Owned`, and the value is of `Mark.Bare`: `field` reads one by its name
+                comptime for w in E.variants { comptime for f in w.fields { let h = a.get(f) } }
+                                                                                    ^^^^^^^^
+src/main.hype:64:5: note: found in the instance `bind[Mark]`
+    bind(&Mark.Bare)
+    ^^^^^^^^^^^^^^^^
+src/main.hype:29:54: error: this reads a field of `Mark.Named`, and the value is `Mark`: `field` reads one by its name
+                comptime for f in v.fields { let i = e.get(f) }
+                                                     ^^^^^^^^
+src/main.hype:64:5: note: found in the instance `bind[Mark]`
+    bind(&Mark.Bare)
+    ^^^^^^^^^^^^^^^^
+src/main.hype:29:54: error: this reads a field of `Mark.Owned`, and the value is `Mark`: `field` reads one by its name
+                comptime for f in v.fields { let i = e.get(f) }
+                                                     ^^^^^^^^
+src/main.hype:64:5: note: found in the instance `bind[Mark]`
+    bind(&Mark.Bare)
+    ^^^^^^^^^^^^^^^^
+src/main.hype:30:30: error: `a` is no comptime value: it is known only as the program runs
+                comptime j = a.field("n")
+                             ^
+src/main.hype:64:5: note: found in the instance `bind[Mark]`
+    bind(&Mark.Bare)
+    ^^^^^^^^^^^^^^^^
+src/main.hype:37:11: error: this `match` does not cover `Round.Dot`
+    match e {
+          ^
+src/main.hype:65:5: note: found in the instance `some_of[Round]`
+    some_of(&Round.Dot)
+    ^^^^^^^^^^^^^^^^^^^
+src/main.hype:45:36: error: no value reaches this pattern
+    match e { Lone.Only(n) => { }, Lone.Only(n: _) => { }, comptime for v in E.variants { v(_) => { } } }
+                                   ^^^^^^^^^^^^^^^
+src/main.hype:45:15: note: every value it matches is matched here
+    match e { Lone.Only(n) => { }, Lone.Only(n: _) => { }, comptime for v in E.variants { v(_) => { } } }
+              ^^^^^^^^^^^^
+src/main.hype:66:5: note: found in the instance `cover[Lone]`
+    cover(Lone.Only(n: 1), 1)
+    ^^^^^^^^^^^^^^^^^^^^^^^^^
+src/main.hype:45:91: error: no value reaches this pattern
+    match e { Lone.Only(n) => { }, Lone.Only(n: _) => { }, comptime for v in E.variants { v(_) => { } } }
+                                                                                          ^^^^
+src/main.hype:45:15: note: every value it matches is matched here
+    match e { Lone.Only(n) => { }, Lone.Only(n: _) => { }, comptime for v in E.variants { v(_) => { } } }
+              ^^^^^^^^^^^^
+src/main.hype:66:5: note: found in the instance `cover[Lone]`
+    cover(Lone.Only(n: 1), 1)
+    ^^^^^^^^^^^^^^^^^^^^^^^^^
+src/main.hype:46:56: error: no value reaches this pattern
+    match n { _ => { }, comptime for v in E.variants { 1 => { } } 2 => { } }
+                                                       ^
+src/main.hype:46:15: note: every value it matches is matched here
+    match n { _ => { }, comptime for v in E.variants { 1 => { } } 2 => { } }
+              ^
+src/main.hype:66:5: note: found in the instance `cover[Lone]`
+    cover(Lone.Only(n: 1), 1)
+    ^^^^^^^^^^^^^^^^^^^^^^^^^
+src/main.hype:47:11: error: this `match` does not cover `0`
+    match n { comptime for v in E.variants { 3 => { } } 4 => { }, 4 => { } }
+          ^
+src/main.hype:66:5: note: found in the instance `cover[Lone]`
+    cover(Lone.Only(n: 1), 1)
+    ^^^^^^^^^^^^^^^^^^^^^^^^^
+src/main.hype:50:33: error: a `comptime for` goes through the `fields` or the `variants` of a type
+    match n { comptime for f in n { 1 => { } } }
+                                ^
+src/main.hype:67:5: note: found in the instance `other[Lone]`
+    other[Lone](1)
+    ^^^^^^^^^^^^^^
+src/main.hype:51:46: error: expected `i32`, found `Lone`
+    match n { comptime for v in E.variants { v(_) => { } } }
+                                             ^^^^
+src/main.hype:67:5: note: found in the instance `other[Lone]`
+    other[Lone](1)
+    ^^^^^^^^^^^^^^
+src/main.hype:55:20: error: the field `text` is missing
+        let a: E = v()
+                   ^^^
+src/main.hype:68:5: note: found in the instance `made[Mark]`
+    made(Mark.Owned(of: Own(n: 1))).drop()
+    ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+src/main.hype:55:20: error: the field `n` is missing
+        let a: E = v()
+                   ^^^
+src/main.hype:68:5: note: found in the instance `made[Mark]`
+    made(Mark.Owned(of: Own(n: 1))).drop()
+    ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+src/main.hype:55:20: error: the field `of` is missing
+        let a: E = v()
+                   ^^^
+src/main.hype:68:5: note: found in the instance `made[Mark]`
+    made(Mark.Owned(of: Own(n: 1))).drop()
+    ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+src/main.hype:56:22: error: each field is written with its name, as `x: 0`
+        let b: E = v(1)
+                     ^
+src/main.hype:68:5: note: found in the instance `made[Mark]`
+    made(Mark.Owned(of: Own(n: 1))).drop()
+    ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+src/main.hype:57:20: error: the field `text` is missing
+        let c: E = v(n: 1, n: 2)
+                   ^^^^^^^^^^^^^
+src/main.hype:68:5: note: found in the instance `made[Mark]`
+    made(Mark.Owned(of: Own(n: 1))).drop()
+    ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+src/main.hype:57:20: error: the field `of` is missing
+        let c: E = v(n: 1, n: 2)
+                   ^^^^^^^^^^^^^
+src/main.hype:68:5: note: found in the instance `made[Mark]`
+    made(Mark.Owned(of: Own(n: 1))).drop()
+    ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+src/main.hype:57:22: error: `Mark.Owned` has no field `n`
+        let c: E = v(n: 1, n: 2)
+                     ^
+src/main.hype:68:5: note: found in the instance `made[Mark]`
+    made(Mark.Owned(of: Own(n: 1))).drop()
+    ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+src/main.hype:57:22: error: `Mark.Bare` has no field `n`
+        let c: E = v(n: 1, n: 2)
+                     ^
+src/main.hype:68:5: note: found in the instance `made[Mark]`
+    made(Mark.Owned(of: Own(n: 1))).drop()
+    ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+src/main.hype:57:28: error: the field `n` is written twice
+        let c: E = v(n: 1, n: 2)
+                           ^
+src/main.hype:68:5: note: found in the instance `made[Mark]`
+    made(Mark.Owned(of: Own(n: 1))).drop()
+    ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+src/main.hype:57:28: error: `Mark.Owned` has no field `n`
+        let c: E = v(n: 1, n: 2)
+                           ^
+src/main.hype:68:5: note: found in the instance `made[Mark]`
+    made(Mark.Owned(of: Own(n: 1))).drop()
+    ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+src/main.hype:57:28: error: `Mark.Bare` has no field `n`
+        let c: E = v(n: 1, n: 2)
+                           ^
+src/main.hype:68:5: note: found in the instance `made[Mark]`
+    made(Mark.Owned(of: Own(n: 1))).drop()
+    ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+src/main.hype:58:17: error: expected a value
+        let d = v
+                ^
+src/main.hype:68:5: note: found in the instance `made[Mark]`
+    made(Mark.Owned(of: Own(n: 1))).drop()
+    ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+src/main.hype:60:48: error: `Own` is not copyable, and is taken out only of a value given with `.move()`
+    match e { comptime for v in E.variants { v(a) => v(comptime for f in v.fields { f.name: a.get(f) }) } }
+                                               ^
+src/main.hype:68:5: note: found in the instance `made[Mark]`
+    made(Mark.Owned(of: Own(n: 1))).drop()
+    ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+src/main.hype:60:93: error: `Own` is not copyable: `.move()` gives it away
+    match e { comptime for v in E.variants { v(a) => v(comptime for f in v.fields { f.name: a.get(f) }) } }
+                                                                                            ^^^^^^^^
+src/main.hype:68:5: note: found in the instance `made[Mark]`
+    made(Mark.Owned(of: Own(n: 1))).drop()
+    ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^

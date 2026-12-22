@@ -1,0 +1,157 @@
+main.plus(a: i32, b: i32) -> i32
+  Block: i32
+    value: Add: i32
+      Binding a: i32
+      Binding b: i32
+main.Extent.new(width: i32) -> Extent
+  Block: Extent
+    value: Struct: Extent
+      width: Binding width: i32
+main.Extent.wide(self: &Extent) -> i32
+  Block: i32
+    value: Field width: i32
+      Deref: Extent
+        Binding self: &Extent
+main.Size.new() -> Size
+  Block: Size
+    value: Struct: Size
+      width: Literal 1: i32
+      w: Literal 1: i32
+main.Size.wide(self: &Size) -> i32
+  Block: i32
+    value: Field width: i32
+      Deref: Size
+        Binding self: &Size
+main.<Extent as Surface>.surface(self: &Extent) -> i32
+  Block: i32
+    value: Call Extent.wide: i32
+      Binding self: &Extent
+main.<Size as Surface>.surface(self: &Size) -> i32
+  Block: i32
+    value: Field w: i32
+      Deref: Size
+        Binding self: &Size
+main.<Size as Area>.area(self: &Size) -> i32
+  Block: i32
+    value: Field w: i32
+      Deref: Size
+        Binding self: &Size
+main.LEN() -> i32
+  Literal 3: i32
+main.TWICE() -> i32
+  Mul: i32
+    Literal 3: i32
+    Literal 2: i32
+main.extents(e: Extent) -> i32
+  Block: i32
+    value: Add: i32
+      Call plus: i32
+        Field width: i32
+          Binding e: Extent
+        Literal 3: i32
+      Call append: i32
+        Literal 1: i32
+main.time(Timer: &impl Timer, Clock: &impl Clock) -> i32
+  Block: i32
+    value: Add: i32
+      Call Clock.now[impl Clock]: i32
+        Binding Clock: &impl Clock
+      Call Timer.now[impl Timer]: i32
+        Binding Timer: &impl Timer
+main.total(x: &T, y: &Size) -> i32
+  Block: i32
+    value: Add: i32
+      Add: i32
+        Call Area.area[T]: i32
+          Binding x: &T
+        Call Area.area[Size]: i32
+          Binding y: &Size
+      Call Area.area[Size]: i32
+        Binding y: &Size
+main.sizes(s: Size, e: Extent) -> i32
+  Block: i32
+    Let: Size
+      Struct: Size
+        width: Binding width: i32
+        w: Binding w: i32
+      Binding s: Size
+    Let made: Size
+      Call Size.new: Size
+    Let wide: i32
+      Add: i32
+        Call Size.wide: i32
+          Ref: &Size
+            Binding made: Size
+        Call Size.wide: i32
+          Ref: &Size
+            Binding made: Size
+    value: Add: i32
+      Call plus: i32
+        Binding width: i32
+        Binding w: i32
+      Call plus: i32
+        Binding wide: i32
+        Call Surface.surface[Extent]: i32
+          Ref: &Extent
+            Binding e: Extent
+main.shape(s: Shape) -> i32
+  Block: i32
+    Let empty: Shape
+      Variant Empty: Shape
+    value: Match: i32
+      Arm: i32
+        Variant Round: Shape
+          radius: Binding radius: i32
+        Binding radius: i32
+      Arm: i32
+        Variant Box: Shape
+          side: Binding side: i32
+        Binding side: i32
+      Arm: i32
+        Variant Empty: Shape
+        Literal 3: i32
+      Binding s: Shape
+main.round() -> Shape
+  Block: Shape
+    value: Variant Round: Shape
+      radius: Literal 1: i32
+main.meters(m: Meter) -> i32
+  Block: i32
+    value: Call append: i32
+      Call append: i32
+        Field count: i32
+          Binding m: Meter
+main.main() -> ()
+  Block: ()
+    Let size: Size
+      Struct: Size
+        width: Literal 1: i32
+        w: Literal 2: i32
+    value: Call every[Size]: ()
+      Ref: &Size
+        Binding size: Size
+lib/old.append(x: i32) -> i32
+  Block: i32
+    value: Binding x: i32
+lib/old.twice(x: i32) -> i32
+  Block: i32
+    value: Call append: i32
+      Call append: i32
+        Binding x: i32
+main.every[Size](x: &Size) -> ()
+  Block: ()
+    value: Block: ()
+      Block: ()
+        Let: &i32
+          Wild: &i32
+          Ref: &i32
+            Field width: i32
+              Deref: Size
+                Binding x: &Size
+      Block: ()
+        Let: &i32
+          Wild: &i32
+          Ref: &i32
+            Field w: i32
+              Deref: Size
+                Binding x: &Size

@@ -13,6 +13,11 @@ pub(crate) type TysId = Id<[TyId]>;
 pub(crate) type TupleId = Id<[TupleField]>;
 /// The arguments of a generic definition, interned: a type's or an instance's.
 pub type ArgsId = Id<[Arg]>;
+/// The regions of a `fn` type's result, by their positions in order, that an argument put in for
+/// a type parameter brought: they are the same at each call, and none is of what the call is
+/// given. Each other one the type's declaration writes, so it is of the call's arguments, as
+/// Rust's `for<'a> Fn(&'a A) -> &'a B` parts them. Interned.
+pub(crate) type GivenId = Id<[u32]>;
 
 /// A type. Interned, so two types are equal exactly when their ids are.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Hash)]
@@ -110,6 +115,7 @@ pub struct DynTy {
 pub struct FnTy {
     pub(crate) params: TysId,
     pub(crate) ret: TyId,
+    pub(crate) given: GivenId,
 }
 
 /// A closure, `def`, in an instance of the function it is written in, whose arguments are

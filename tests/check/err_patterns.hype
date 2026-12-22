@@ -111,3 +111,32 @@ fn taken(message: Message, lent: Message) -> u32 {
     }
     weigh(r) + weight + again + other
 }
+
+// Patterns against references.
+struct Kept { n: i32 }
+enum Round { Circle { r: Kept }, Empty }
+fn takes_mut(s: &Round) { match s { Round.Circle(r: mut r) => {}, _ => {} } }
+fn changes(s: &mut Round) { match s { Round.Circle(r) => { r.n = 1 }, _ => {} } }
+fn behind_shared(s: &Round) { match s { Round.Circle(r) => { r.n = 1 }, _ => {} } }
+fn past_shared(s: & &mut Round) { match s { Round.Circle(r) => { r.n = 1 }, _ => {} } }
+enum May { Is { held: &mut Round }, Not }
+struct Has { s: &mut Round, v: May }
+fn shared_holder(h: &Has) { match h.s { Round.Circle(r) => {}, _ => {} } }
+fn mut_holder(h: &mut Has) { match h.s { Round.Circle(r) => { r.n = 2 }, _ => {} } }
+fn uncovered(h: Has) { match h.v { May.Is(held: Round.Circle(r)) => { r.n = 2 }, May.Not => {} } }
+fn short() -> &Kept { let s = Round.Circle(r: Kept(n: 1))
+    match &s { Round.Circle(r) => r, _ => loop { } } }
+fn assigned(s: &mut Round) { match s { Round.Circle(r) => { *s = Round.Empty
+    r.n = 1 }, _ => {} } }
+fn left_out(s: &Round) { match s { Round.Empty => {} } }
+fn crossed(s: &(a: Round, b: bool)) { match s { (a: Round.Circle(r), b) => {}, (a: Round.Empty, b: true) => {} } }
+fn moved_unused(s: &mut Round) { match s.move() { Round.Circle(r) => {}, _ => {} }
+    match s { _ => {} } }
+fn literals(s: &i32) { match s { 1.5 => {}, true => {}, _ => {} } }
+fn hides(s: &Round) { match s { x => {}, Round.Empty => {} } }
+fn read(s: &Round) { match *s { Round.Circle(r) => {}, _ => {} } }
+fn unlike(s: (a: &Kept, b: Kept)) { match s { (a: Kept(n), b: Kept(n: m)) | (a: Kept(n: m), b: Kept(n)) => {} } }
+fn moved(s: &mut Round) { match s.move() { Round.Circle(r) => {}, _ => {} }
+    s.drop() }
+enum E3 { L { w: &mut i32 }, R { w: &mut (n: i32) } }
+fn held_mut(e: E3) { match e { E3.L(w) | E3.R(w: (n: w)) => {} } }

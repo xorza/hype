@@ -90,10 +90,14 @@ impl Resolver<'_> {
                     generics,
                     ..
                 } => {
-                    for list in [attributes, generics] {
-                        if !list.is_empty() {
-                            self.unsupported(self.nth(list, 0));
+                    for nth in 0..attributes.len() {
+                        let attribute = self.nth(attributes, nth);
+                        if !self.is_deprecated(attribute) {
+                            self.refuse_marker(attribute);
                         }
+                    }
+                    if !generics.is_empty() {
+                        self.unsupported(self.nth(generics, 0));
                     }
                     let name = self.program.symbols.intern("Self");
                     self.program.generic_params.push(GenericParam {
@@ -261,7 +265,7 @@ impl Resolver<'_> {
             } else if self.is_marker(attribute, "unsized") {
                 marks.sizing = Sizing::Unsized;
             } else {
-                self.unsupported(attribute);
+                self.refuse_marker(attribute);
             }
         }
         marks
@@ -269,13 +273,13 @@ impl Resolver<'_> {
 
     /// What a trait's markers say of its `Self`: a trait marked `@must_close` is implemented
     /// for a must-close type, and its default bodies never drop `Self`; one marked `@unsized`
-    /// for a type of no size of its own, and they hold no `Self`. Its `@lang` is read where
-    /// items are declared.
+    /// for a type of no size of its own, and they hold no `Self`. Its `@lang` and its
+    /// `@deprecated` are read where items are declared.
     fn trait_markers(&mut self, attributes: NodeList) -> Marks {
         let mut marks = Marks::NONE;
         for nth in 0..attributes.len() {
             let attribute = self.nth(attributes, nth);
-            if self.is_lang(attribute) {
+            if self.is_lang(attribute) || self.is_deprecated(attribute) {
                 continue;
             }
             if self.is_marker(attribute, "must_close") {
@@ -283,7 +287,7 @@ impl Resolver<'_> {
             } else if self.is_marker(attribute, "unsized") {
                 marks.sizing = Sizing::Unsized;
             } else {
-                self.unsupported(attribute);
+                self.refuse_marker(attribute);
             }
         }
         marks

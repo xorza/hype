@@ -264,5 +264,9 @@
   {
     "type": "value",
     "named": true
+  },
+  {
+    "type": "warning",
+    "named": false
   }
 ]

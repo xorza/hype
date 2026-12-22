@@ -8,7 +8,7 @@ use hype_syntax::{
 };
 
 use crate::check::{
-    BeforeDot, Change, Checker, Expect, Inference, Inferred, Question, Reach, Written, number,
+    BeforeDot, Change, Checker, Expect, Inference, Inferred, Question, Reach, StatedArgs, number,
 };
 use crate::hir::{Borrow, Expr, ExprId};
 use crate::program::Program;
@@ -99,15 +99,17 @@ impl Checker<'_> {
     pub(super) fn item_args(
         &mut self,
         def: DefId,
-        written: Written,
+        written: StatedArgs,
         node: NodeId,
     ) -> Result<ArgsId, Reported> {
         let params = self.names.program.generics[def].clone();
-        if params.is_empty() && written.is_none() {
-            return Ok(Program::NO_ARGS);
+        match written {
+            StatedArgs::None if params.is_empty() => return Ok(Program::NO_ARGS),
+            StatedArgs::Own(args) => return Ok(args),
+            StatedArgs::None | StatedArgs::First(_) => {}
         }
         let mark = self.arg_stack.len();
-        let pushed = self.push_args(def, params, written, node);
+        let pushed = self.push_args(def, params, written.first(), node);
         Ok(self.take_args(def, mark, pushed?, node))
     }
 
@@ -181,7 +183,7 @@ impl Checker<'_> {
         &mut self,
         def: DefId,
         params: Range<u32>,
-        written: Written,
+        written: Option<NodeList>,
         node: NodeId,
     ) -> Result<Inference, Reported> {
         let mark = self.arg_stack.len();
@@ -296,6 +298,9 @@ impl Checker<'_> {
         node: NodeId,
         expect: Expect,
     ) -> ExprId {
+        if let Some((ty, variant)) = self.variant_of_name(callee) {
+            return self.reflected_variant_value(ty, variant, args, node);
+        }
         let named = match self.names.node(callee) {
             Node::Field { base, name } => {
                 if let Some(read) = self.marker_read(base, name, args, node) {
@@ -304,7 +309,7 @@ impl Checker<'_> {
                 if let Some(module) = self.module_before_dot(base) {
                     self.names
                         .member(module, name)
-                        .map(|def| (Named::Def(def), None))
+                        .map(|def| (Named::Def(def), StatedArgs::None))
                 } else if self.names.token_text(name) == "drop" {
                     return self.drop(base, args, node);
                 } else if self.names.token_text(name) == "move" {
@@ -322,7 +327,7 @@ impl Checker<'_> {
                 {
                     self.names
                         .name(self.names.first_token(callee))
-                        .map(|named| (named, None))
+                        .map(|named| (named, StatedArgs::None))
                 }
                 // A binding, which may hold a `fn` or refer to one.
                 None if self.names.node(callee) == Node::Name => {
@@ -354,7 +359,7 @@ impl Checker<'_> {
                 DefKind::Closure => unreachable!("a closure has no name a program writes"),
             },
             Ok((Named::Variant { def, variant }, _)) => {
-                return self.variant_value(def, None, variant, args, node);
+                return self.variant_value(def, StatedArgs::None, variant, args, node);
             }
             Ok((Named::Builtin(Builtin::Unchecked), _)) => {
                 self.names.unsupported(callee);
@@ -372,7 +377,7 @@ impl Checker<'_> {
     /// function of a type, `owner`, named before the dot with the arguments written there.
     fn call_on_type(
         &mut self,
-        before: Result<(BeforeDot, Written), Reported>,
+        before: Result<(BeforeDot, StatedArgs), Reported>,
         base: NodeId,
         name: TokenId,
         args: NodeList,
@@ -386,14 +391,14 @@ impl Checker<'_> {
         }
         let owner = match before {
             Ok((BeforeDot::Trait(def), written)) => {
-                if let Ok((def, instance)) = self.trait_call(def, written, name, node) {
+                if let Ok((def, instance)) = self.trait_call(def, written.first(), name, node) {
                     return self.call_function(def, None, instance, args, node, expect);
                 }
                 self.arguments_alone(args);
                 return self.error_expr(node);
             }
             Ok((BeforeDot::Effect(def), written)) => {
-                return self.operation(def, written, name, args, node);
+                return self.operation(def, written.first(), name, args, node);
             }
             Ok((BeforeDot::Param(ty), _)) => {
                 let found = self.trait_method(ty, name, node).unwrap_or_else(|| {
@@ -416,6 +421,8 @@ impl Checker<'_> {
             let symbol = self.names.symbol(name);
             let variant = self.names.program.variant_indices.get(&(owner, symbol));
             if let Some(&variant) = variant {
+                let at = self.names.at_token(name);
+                self.names.used_variant(owner, variant, at);
                 return self.variant_value(owner, written, variant, args, node);
             }
         }
@@ -464,6 +471,8 @@ impl Checker<'_> {
         for nth in 0..args.len() {
             let arg = match self.names.node(self.names.nth(args, nth)) {
                 Node::Labeled { value, .. } => value,
+                // Its fields may be right, were what takes them known.
+                Node::Comptime { inner } if self.holds_fields(inner) => continue,
                 _ => self.names.nth(args, nth),
             };
             // Nothing takes it, so a place is not held to how it is given.
@@ -479,9 +488,9 @@ impl Checker<'_> {
         &mut self,
         base: NodeId,
         callee: NodeId,
-    ) -> Option<Result<(BeforeDot, Written), Reported>> {
+    ) -> Option<Result<(BeforeDot, StatedArgs), Reported>> {
         if let Some(ty) = self.names.param_before_dot(base) {
-            return Some(Ok((BeforeDot::Param(ty), None)));
+            return Some(Ok((BeforeDot::Param(ty), StatedArgs::None)));
         }
         let (named, written) = self.named_before_dot(base)?;
         Some(named.and_then(|named| {
@@ -503,16 +512,24 @@ impl Checker<'_> {
                         }
                     };
                 }
-                Named::Builtin(Builtin::Number(NumberType::Int(ty))) if written.is_none() => {
+                Named::Builtin(Builtin::Number(NumberType::Int(ty)))
+                    if matches!(written, StatedArgs::None) =>
+                {
                     TyKind::Int(ty)
                 }
-                Named::Builtin(Builtin::Number(NumberType::Float(ty))) if written.is_none() => {
+                Named::Builtin(Builtin::Number(NumberType::Float(ty)))
+                    if matches!(written, StatedArgs::None) =>
+                {
                     TyKind::Float(ty)
                 }
-                Named::Builtin(Builtin::Bool) if written.is_none() => TyKind::Bool,
-                Named::Builtin(Builtin::Char) if written.is_none() => TyKind::Char,
-                Named::Builtin(Builtin::Str) if written.is_none() => {
-                    return Ok((BeforeDot::Type(Owner::Str), None));
+                Named::Builtin(Builtin::Bool) if matches!(written, StatedArgs::None) => {
+                    TyKind::Bool
+                }
+                Named::Builtin(Builtin::Char) if matches!(written, StatedArgs::None) => {
+                    TyKind::Char
+                }
+                Named::Builtin(Builtin::Str) if matches!(written, StatedArgs::None) => {
+                    return Ok((BeforeDot::Type(Owner::Str), StatedArgs::None));
                 }
                 Named::Variant { .. } => unreachable!("a variant is a value before a dot"),
                 // The other types of the language take functions with the blocks of some
@@ -523,7 +540,7 @@ impl Checker<'_> {
             };
             Ok((
                 BeforeDot::Type(Owner::Builtin(self.names.intern(builtin))),
-                None,
+                StatedArgs::None,
             ))
         }))
     }
@@ -548,6 +565,7 @@ impl Checker<'_> {
             let declared = self.names.program.def_location(def);
             return Err(self.names.error(SemaError::Private { at, declared }));
         }
+        self.names.used(def, at);
         Ok(def)
     }
 
@@ -555,6 +573,9 @@ impl Checker<'_> {
     /// every reference, which lends the value or takes it as the method's `self` says.
     fn method_call(&mut self, base: NodeId, name: TokenId, args: NodeList, node: NodeId) -> ExprId {
         if let Some(read) = self.get(base, name, args, node) {
+            return read;
+        }
+        if let Some(read) = self.payload_field(base, name, args, node) {
             return read;
         }
         let mut receiver = self.place(base, Expect::None);

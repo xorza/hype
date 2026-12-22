@@ -122,6 +122,14 @@ impl Program {
                 }
                 is_changed
             }
+            // The regions of what a `fn` gives are the type's beside the `fn`'s own.
+            TyKind::Fn(FnTy { ret, .. }) => {
+                let held = Held {
+                    by_value: false,
+                    ..held
+                };
+                self.hold_params(start, ret, held)
+            }
             _ => false,
         }
     }
@@ -185,12 +193,27 @@ impl Program {
         self.params_at(ty, false, &mut |param, _| each(param));
     }
 
-    /// Each generic parameter in the result of a `fn` a type is, or refers to, by its position.
-    pub(crate) fn params_given(&self, ty: TyId, each: &mut impl FnMut(u32)) {
+    /// Whether a `fn` whose result holds a generic parameter stands anywhere in the type.
+    pub(crate) fn gives_param(&self, ty: TyId) -> bool {
         match self.types[ty] {
-            TyKind::Fn(FnTy { ret, .. }) => self.params_in(ret, each),
-            TyKind::Ref { pointee, .. } => self.params_given(pointee, each),
-            _ => {}
+            TyKind::Fn(FnTy { params, ret, .. }) => {
+                let mut is_found = false;
+                self.params_in(ret, &mut |_| is_found = true);
+                is_found
+                    || self.gives_param(ret)
+                    || self.ty_lists[params].iter().any(|&ty| self.gives_param(ty))
+            }
+            TyKind::Ref { pointee: inner, .. }
+            | TyKind::Ptr { pointee: inner, .. }
+            | TyKind::Array { elem: inner, .. }
+            | TyKind::Slice(inner) => self.gives_param(inner),
+            TyKind::Adt { args, .. } | TyKind::Dyn(DynTy { args, .. }) => self.args[args]
+                .iter()
+                .any(|&arg| matches!(arg, Arg::Ty(ty) if self.gives_param(ty))),
+            TyKind::Tuple(fields) => self.tuples[fields]
+                .iter()
+                .any(|field| self.gives_param(field.ty)),
+            _ => false,
         }
     }
 
@@ -254,7 +277,8 @@ impl Program {
     /// given to a place of it, under `outer`: a reference's own, then those of what it refers
     /// to; a struct's or an enum's own, one for every reference its declaration writes, then
     /// those of each type argument, which are invariant where the parameter stands behind a
-    /// `&mut`; each field's of a tuple. A parameter has none in the body it is declared for:
+    /// `&mut`; each field's of a tuple; a `fn`'s own, then those of its result that are the same
+    /// at each call. A parameter has none in the body it is declared for:
     /// what a call gives it is held to the call.
     pub(crate) fn region_variances(
         &self,
@@ -287,9 +311,16 @@ impl Program {
                 mutability,
                 pointee,
             } => self.region_variances(pointee, behind(mutability), each),
-            // How long what its closure captured, or what the value holds, lives, which no
-            // call of it gives out: `dyn Trait + 'a` to Rust.
-            TyKind::Fn(_) | TyKind::Dyn(_) => each(outer),
+            // How long what its closure captured, or what the value holds, lives: `dyn Trait + 'a`
+            // to Rust.
+            TyKind::Dyn(_) => each(outer),
+            TyKind::Fn(fn_ty) => {
+                each(outer);
+                let given = self.given_variances(fn_ty);
+                for inner in given {
+                    each(outer.max(inner));
+                }
+            }
             TyKind::Closure(_) => self.region_variances(self.captures(ty), outer, each),
             TyKind::Adt { def, args } => {
                 if let Some(region) = self.adt_regions.get(&def) {
@@ -319,6 +350,20 @@ impl Program {
         }
     }
 
+    /// How each region of a `fn`'s result that is the same at each call relates.
+    pub(crate) fn given_variances(&self, fn_ty: FnTy) -> Vec<Variance> {
+        let given = &self.given_regions[fn_ty.given];
+        if given.is_empty() {
+            return Vec::new();
+        }
+        let mut variances = Vec::new();
+        self.region_variances(fn_ty.ret, Variance::Covariant, &mut |each| {
+            variances.push(each);
+        });
+        let of = |&position| variances[index::to_usize(position)];
+        given.iter().map(of).collect()
+    }
+
     /// How many regions a type has, as [`region_variances`](Self::region_variances) orders
     /// them.
     pub(crate) fn region_count(&self, ty: TyId) -> u32 {
@@ -345,6 +390,13 @@ impl Program {
                     DeclaredRegion::Assoc { declared, ty },
                     self.region_count(ty),
                 );
+            }
+            (TyKind::Infer(_), _) => each(DeclaredRegion::Inferred, self.region_count(ty)),
+            (TyKind::Fn(declared), TyKind::Fn(fn_ty)) => {
+                each(DeclaredRegion::Written { hides: true }, 1);
+                for (region, count) in self.declared_given(declared, fn_ty) {
+                    each(region, count);
+                }
             }
             (TyKind::Ref { pointee: outer, .. }, TyKind::Ref { pointee, .. }) => {
                 each(DeclaredRegion::Written { hides: false }, 1);
@@ -382,6 +434,24 @@ impl Program {
         }
     }
 
+    /// What each region of a `fn`'s result that is the same at each call is, by the `fn` type as
+    /// a declaration writes it.
+    fn declared_given(&self, declared: FnTy, fn_ty: FnTy) -> Vec<(DeclaredRegion, u32)> {
+        let before = &self.given_regions[declared.given];
+        let mut found = Vec::new();
+        let mut next = 0;
+        self.declared_regions(declared.ret, fn_ty.ret, &mut |region, count| {
+            if let DeclaredRegion::Written { .. } = region {
+                let given = (next..next + count).filter(|position| before.contains(position));
+                found.extend(given.map(|_| (region, 1)));
+                next += count;
+            } else {
+                found.push((region, count));
+            }
+        });
+        found
+    }
+
     /// The regions of the field of the type `part` at a position of a tuple, or of the run of a
     /// struct's or an enum's fields, `ty`, by their positions among `ty`'s.
     pub(crate) fn field_regions(
@@ -406,7 +476,7 @@ impl Program {
                 let start = self.arg_regions(ty, param);
                 (start..start + count).for_each(&mut *each);
             }
-            DeclaredRegion::Assoc { .. } => {
+            DeclaredRegion::Assoc { .. } | DeclaredRegion::Inferred => {
                 unreachable!("a struct's parameter has no bound, so no associated type")
             }
         });

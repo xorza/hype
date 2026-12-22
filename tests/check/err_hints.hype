@@ -1,0 +1,23 @@
+// A hint stands on a function with a body, once each.
+@inline @cold fn hinted() { }
+@inline @cold @inline fn twice() { }
+@inline(always) fn how_much() { }
+@inline struct Fast { a: i32 }
+struct Quick { @cold a: i32 }
+@cold enum Rare { A }
+enum Few { @cold A, B { @inline a: i32 } }
+@inline trait Swift {
+    @cold fn go(self: &Self)
+    @inline fn stop(self: &Self) { }
+}
+@cold effect Slow { @inline fn wait() }
+@inline impl Swift for Quick { fn go(self: &Self) { } }
+@inline impl Quick { @cold fn new() -> Quick { Quick(a: 1) } }
+@inline @intrinsic fn target()
+@cold unsafe extern fn outside() -> i32
+fn holds_a[@inline T](x: &T) { }
+
+fn main() {
+    hinted()
+    twice()
+ }

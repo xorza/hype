@@ -94,3 +94,72 @@ src/main.hype:108:23: error: `lent` is lent, and the loan is still used: this mo
 src/main.hype:107:13: note: lent here
     let r = &lent
             ^^^^^
+src/main.hype:118:57: error: the pattern binds this name as a `&Kept` to a part of what it matches, and takes no `mut` there
+fn takes_mut(s: &Round) { match s { Round.Circle(r: mut r) => {}, _ => {} } }
+                                                        ^
+src/main.hype:120:62: error: this is behind a `&`, and only a `&mut` changes what it refers to
+fn behind_shared(s: &Round) { match s { Round.Circle(r) => { r.n = 1 }, _ => {} } }
+                                                             ^^^
+src/main.hype:121:66: error: this is behind a `&`, and only a `&mut` changes what it refers to
+fn past_shared(s: & &mut Round) { match s { Round.Circle(r) => { r.n = 1 }, _ => {} } }
+                                                                 ^^^
+src/main.hype:124:54: error: this is behind a `&`, and only a `&mut` changes what it refers to
+fn shared_holder(h: &Has) { match h.s { Round.Circle(r) => {}, _ => {} } }
+                                                     ^
+src/main.hype:126:30: error: this `match` does not cover `May.Is(held: Round.Empty)`
+fn uncovered(h: Has) { match h.v { May.Is(held: Round.Circle(r)) => { r.n = 2 }, May.Not => {} } }
+                             ^^^
+src/main.hype:128:11: error: the result refers to `s`, which ends with the call
+    match &s { Round.Circle(r) => r, _ => loop { } } }
+          ^^
+src/main.hype:128:54: note: it ends here
+    match &s { Round.Circle(r) => r, _ => loop { } } }
+                                                     ^
+src/main.hype:129:61: error: `s` is lent as `&mut`, and the loan is still used: this assigns to it
+fn assigned(s: &mut Round) { match s { Round.Circle(r) => { *s = Round.Empty
+                                                            ^^^^^^^^^^^^^^^^
+src/main.hype:129:53: note: lent here
+fn assigned(s: &mut Round) { match s { Round.Circle(r) => { *s = Round.Empty
+                                                    ^
+src/main.hype:131:32: error: this `match` does not cover `Round.Circle(r: _)`
+fn left_out(s: &Round) { match s { Round.Empty => {} } }
+                               ^
+src/main.hype:132:45: error: this `match` does not cover `(a: Round.Empty, b: false)`
+fn crossed(s: &(a: Round, b: bool)) { match s { (a: Round.Circle(r), b) => {}, (a: Round.Empty, b: true) => {} } }
+                                            ^
+src/main.hype:135:34: error: expected `i32`, found a float
+fn literals(s: &i32) { match s { 1.5 => {}, true => {}, _ => {} } }
+                                 ^^^
+src/main.hype:135:45: error: expected `i32`, found `bool`
+fn literals(s: &i32) { match s { 1.5 => {}, true => {}, _ => {} } }
+                                            ^^^^
+src/main.hype:136:42: error: no value reaches this pattern
+fn hides(s: &Round) { match s { x => {}, Round.Empty => {} } }
+                                         ^^^^^^^^^^^
+src/main.hype:136:33: note: every value it matches is matched here
+fn hides(s: &Round) { match s { x => {}, Round.Empty => {} } }
+                                ^
+src/main.hype:137:46: error: this is behind a reference, and what is not copyable is not moved out of one
+fn read(s: &Round) { match *s { Round.Circle(r) => {}, _ => {} } }
+                                             ^
+src/main.hype:138:77: error: no value reaches this pattern
+fn unlike(s: (a: &Kept, b: Kept)) { match s { (a: Kept(n), b: Kept(n: m)) | (a: Kept(n: m), b: Kept(n)) => {} } }
+                                                                            ^^^^^^^^^^^^^^^^^^^^^^^^^^^
+src/main.hype:138:47: note: every value it matches is matched here
+fn unlike(s: (a: &Kept, b: Kept)) { match s { (a: Kept(n), b: Kept(n: m)) | (a: Kept(n: m), b: Kept(n)) => {} } }
+                                              ^^^^^^^^^^^^^^^^^^^^^^^^^^^
+src/main.hype:138:89: error: expected `i32`, found `&i32`
+fn unlike(s: (a: &Kept, b: Kept)) { match s { (a: Kept(n), b: Kept(n: m)) | (a: Kept(n: m), b: Kept(n)) => {} } }
+                                                                                        ^
+src/main.hype:138:101: error: expected `&i32`, found `i32`
+fn unlike(s: (a: &Kept, b: Kept)) { match s { (a: Kept(n), b: Kept(n: m)) | (a: Kept(n: m), b: Kept(n)) => {} } }
+                                                                                                    ^
+src/main.hype:140:5: error: `s` was moved, and holds no value here
+    s.drop() }
+    ^
+src/main.hype:139:33: note: moved here
+fn moved(s: &mut Round) { match s.move() { Round.Circle(r) => {}, _ => {} }
+                                ^
+src/main.hype:142:37: error: `&mut i32` is not copyable, and is taken out only of a value given with `.move()`
+fn held_mut(e: E3) { match e { E3.L(w) | E3.R(w: (n: w)) => {} } }
+                                    ^

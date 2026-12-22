@@ -178,7 +178,7 @@ impl Program {
             | TyKind::Assoc(AssocTy { args, .. })
             | TyKind::Dyn(DynTy { args, .. })
             | TyKind::Closure(ClosureTy { args, .. }) => names(args),
-            TyKind::Fn(FnTy { params, ret }) => {
+            TyKind::Fn(FnTy { params, ret, .. }) => {
                 self.ty_lists[params]
                     .iter()
                     .any(|&param| self.names_self(param))

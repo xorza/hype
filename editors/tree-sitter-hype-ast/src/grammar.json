@@ -229,6 +229,10 @@
         },
         {
           "type": "STRING",
+          "value": "warning"
+        },
+        {
+          "type": "STRING",
           "value": "note"
         }
       ]

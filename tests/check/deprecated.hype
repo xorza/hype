@@ -1,0 +1,103 @@
+//- package
+name = "corpus.deprecated"
+dependencies = (lib: (path: "lib"))
+//- main
+use lib.old.Meter
+use lib.old.append
+use lib.old
+use shapes.Shape
+
+@deprecated("use `add`")
+fn plus(a: i32, b: i32) -> i32 { a + b }
+
+@deprecated("use `Size`")
+struct Extent { width: i32 }
+
+// A block of a deprecated type is a part of it, and `Self` another name of it.
+impl Extent {
+    fn new(width: i32) -> Self { Extent(width: width) }
+    @deprecated("use `width`") fn wide(self: &Self) -> i32 { self.width }
+}
+
+struct Size {
+    @deprecated("use `w`") width: i32,
+    w: i32,
+}
+
+impl Size {
+    @deprecated("use a value") fn new() -> Size { Size(width: 1, w: 1) }
+    @deprecated("use `w`") fn wide(self: &Self) -> i32 { self.width }
+}
+
+@deprecated("use `Area`")
+trait Surface { fn surface(self: &Self) -> i32 }
+
+trait Area { @deprecated("use `size`") fn area(self: &Self) -> i32 }
+
+impl Surface for Extent { fn surface(self: &Self) -> i32 { self.wide() } }
+impl Surface for Size { fn surface(self: &Self) -> i32 { self.w } }
+impl Area for Size { fn area(self: &Self) -> i32 { self.w } }
+
+@deprecated("use `Clock`")
+effect Timer { fn now(self: &Self) -> i32 }
+
+effect Clock { @deprecated("use `Clock.time`") fn now(self: &Self) -> i32 }
+
+@deprecated("use `COUNT`") comptime LEN: i32 = 3
+comptime TWICE = LEN * 2
+
+// One that goes with what it uses tells nothing.
+@deprecated("use `sizes`")
+fn extents(e: Extent) -> i32 { plus(e.width, LEN) + append(1) }
+
+fn time() -> i32 uses impl Clock, impl Timer { Clock.now() + Timer.now() }
+
+fn total[T: Area](x: &T, y: &Size) -> i32 { x.area() + y.area() + Area.area(y) }
+
+fn sizes(s: Size, e: Extent) -> i32 {
+    let Size(width, w) = s
+    let made = Size.new()
+    let wide = made.wide() + Size.wide(&made)
+    plus(width, w) + plus(wide, e.surface())
+}
+
+fn shape(s: Shape) -> i32 {
+    let empty = Shape.Empty
+    match s {
+        Shape.Round(radius) => radius,
+        Shape.Box(side) => side,
+        Shape.Empty => LEN,
+    }
+}
+
+fn round() -> Shape { Shape.Round(radius: 1) }
+
+// In the package built, a dependency's is told as its own is.
+fn meters(m: Meter) -> i32 { append(old.append(m.count)) }
+
+// The fields a loop goes over are named by no one.
+fn every[T](x: &T) {
+    comptime for f in T.fields { let _ = &x.field(f.name) }
+}
+
+fn main() {
+    let size = Size(width: 1, w: 2)
+    every(&size)
+}
+//- shapes
+pub enum Shape {
+    @deprecated("use `Oval`") Round { radius: i32 },
+    Box { @deprecated("use `Oval`") side: i32 },
+    @deprecated("use no shape") Empty,
+}
+//- lib/package
+name = "corpus.lib"
+//- lib/old
+@deprecated("use `metres`")
+pub struct Meter { @deprecated("use `len`") pub count: i32 }
+
+@deprecated("use `push`")
+pub fn append(x: i32) -> i32 { x }
+
+// A dependency's own use is its package's to leave.
+pub fn twice(x: i32) -> i32 { append(append(x)) }

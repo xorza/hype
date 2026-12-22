@@ -4,7 +4,7 @@ use alloc::vec;
 use alloc::vec::Vec;
 
 use hype_collections::index;
-use hype_source::{Diagnostic, FileId, Location, Note, Place, Span};
+use hype_source::{Diagnostic, FileId, Location, Note, Place, Severity, Span};
 use hype_syntax::{Mutability, Node, NumberType, Safety};
 
 use crate::machine::Machine;
@@ -16,6 +16,7 @@ use crate::program::intrinsic::Intrinsic;
 use crate::program::lang::LangItem;
 use crate::program::module::{Module, ModuleId};
 use crate::program::package::Symbol;
+use crate::program::reflected::FieldsIn;
 use crate::program::trait_ref::TraitRef;
 use crate::program::ty::{TyId, TyKind};
 use crate::value::undefined::Undefined;
@@ -478,8 +479,14 @@ pub(crate) enum SemaError {
         name: Symbol,
         at: Location,
     },
-    /// `at` is the field's name, where it is written again.
+    /// `mut` on a name a pattern binds as a reference, of the type `ty`.
+    MutOfReference {
+        ty: TyId,
+        at: Location,
+    },
+    /// `at` is where the field `name` is written again.
     SetTwice {
+        name: Symbol,
         at: Location,
     },
     /// A value with no name in a struct, tuple or variant value, or a pattern with none in
@@ -585,6 +592,22 @@ pub(crate) enum SemaError {
     DerivedName {
         at: Location,
     },
+    /// The pattern of a loop's variant with anything but one name in its parentheses.
+    PayloadForm {
+        at: Location,
+    },
+    /// A name for all that a variant holds, in a side of `|`.
+    PayloadInOr {
+        at: Location,
+    },
+    /// The name of all that a variant holds, where a value is written.
+    PayloadAlone {
+        at: Location,
+    },
+    /// A `comptime` block of fields among the arguments of a function.
+    ComptimeFields {
+        at: Location,
+    },
     /// A field of the name another has, `first`, where a member gives it the name.
     DerivedTwice {
         name: Symbol,
@@ -595,11 +618,28 @@ pub(crate) enum SemaError {
     MarkerUnknown {
         at: Location,
     },
+    /// `@inline` or `@cold` on anything but a function with a body.
+    HintPlace {
+        at: Location,
+    },
+    /// `@inline`, `@cold` or `@deprecated` written twice on one item.
+    WrittenTwice {
+        at: Location,
+        first: Location,
+    },
+    /// `@deprecated` without one text that says what to use.
+    DeprecatedForm {
+        at: Location,
+    },
+    /// `@deprecated` on what has no name of its own.
+    DeprecatedPlace {
+        at: Location,
+    },
     /// A marker that is no value of a struct. `at` is what it is.
     MarkerForm {
         at: Location,
     },
-    /// Two markers of the type `ty` on one field, type or function.
+    /// Two markers of the type `ty` on one field, variant, type or function.
     MarkerTwice {
         ty: TyId,
         at: Location,
@@ -622,8 +662,8 @@ pub(crate) enum SemaError {
     },
     /// `x.get(f)`, at `at`, where `f` is a field of `of`, and `x` a `found`.
     GetOfOther {
-        of: TyId,
-        found: TyId,
+        of: FieldsIn,
+        found: FieldsIn,
         at: Location,
     },
     /// `x.field(name)` with a name known only as the program runs.
@@ -736,6 +776,12 @@ pub(crate) enum SemaError {
         at: Location,
         from: Symbol,
         rule: ResultRule,
+    },
+    /// `function`, whose result refers to what it is lent, given at `at` as a `fn` whose result
+    /// is a type parameter's: it holds none of the call's arguments.
+    FnGivesArgument {
+        function: DefId,
+        at: Location,
     },
     /// A `main` that takes or returns something no program starts or ends with. `at` is its
     /// name.
@@ -1147,6 +1193,8 @@ pub(crate) enum ResultRule {
     Param,
     /// An operation's of an effect: its other reference parameters.
     Operation,
+    /// A closure's, where its `fn` type gives a type parameter: what it captures by reference.
+    Given,
     /// One with nothing to depend on: the program's constant data.
     Constant,
 }
@@ -1399,6 +1447,7 @@ impl SemaError {
                 let (message, span) = match error {
                     ManifestError::NoName => {
                         return Diagnostic {
+                            severity: Severity::Error,
                             message: String::from(
                                 "a manifest states its package's name, as `name = \"mona.game\"`",
                             ),
@@ -1468,6 +1517,7 @@ impl SemaError {
                     Module::FOLDER
                 );
                 return Diagnostic {
+                    severity: Severity::Error,
                     message,
                     place: Place::File(program.module(module).file()),
                     notes,
@@ -1858,7 +1908,17 @@ impl SemaError {
                     });
                 }
                 let [expected, found] = phrases;
-                (format!("expected {expected}, found {found}"), at)
+                let text = if expected == found {
+                    // What parts them is not written: whose the regions of a `fn`'s result are.
+                    format!(
+                        "expected {expected}, found one that reads the same, of another `fn`: a \
+                         result written as a reference may hold the arguments of a call, and one \
+                         a type parameter stands for holds none of them",
+                    )
+                } else {
+                    format!("expected {expected}, found {found}")
+                };
+                (text, at)
             }
             Self::LiteralWithoutType { at } => (
                 String::from(
@@ -2045,7 +2105,47 @@ impl SemaError {
             Self::MissingField { name, at } => {
                 (format!("the field `{}` is missing", symbol(name)), at)
             }
-            Self::SetTwice { at } => (format!("the field `{}` is written twice", text(at)), at),
+            Self::MutOfReference { ty, at } => (
+                format!(
+                    "the pattern binds this name as a `{}` to a part of what it matches, and takes \
+                     no `mut` there",
+                    program.ty_name(ty)
+                ),
+                at,
+            ),
+            Self::SetTwice { name, at } => {
+                (format!("the field `{}` is written twice", symbol(name)), at)
+            }
+            Self::PayloadForm { at } => (
+                String::from(
+                    "the pattern of a loop's variant takes one name for all it holds, as `v(a)`",
+                ),
+                at,
+            ),
+            Self::PayloadInOr { at } => (
+                format!(
+                    "`{}` stands for all that one variant holds, and the sides of `|` bind the \
+                     same names",
+                    text(at)
+                ),
+                at,
+            ),
+            Self::PayloadAlone { at } => (
+                format!(
+                    "`{0}` is no value: it stands for all that a variant holds, read by \
+                     `{0}.get(f)` and `{0}.field(name)`",
+                    text(at)
+                ),
+                at,
+            ),
+            Self::ComptimeFields { at } => (
+                String::from(
+                    "a `comptime` block in parentheses holds the fields of a struct's or a \
+                     variant's value, and what a function takes has no names: a value picked by \
+                     one is put in parentheses of its own",
+                ),
+                at,
+            ),
             Self::UnlabeledField { at } => (
                 String::from("each field is written with its name, as `x: 0`"),
                 at,
@@ -2275,6 +2375,31 @@ impl SemaError {
                 ),
                 at,
             ),
+            Self::HintPlace { at } => (
+                format!(
+                    "`{}` hints how fast a function should be, and stands on one with a body",
+                    text(at)
+                ),
+                at,
+            ),
+            Self::WrittenTwice { at, first } => {
+                notes = note("the first is here", first);
+                (format!("`{}` is written twice", text(at)), at)
+            }
+            Self::DeprecatedForm { at } => (
+                String::from(
+                    "`@deprecated` takes one text, which says what to use and has no `${}`: \
+                     `@deprecated(\"use `push`\")`",
+                ),
+                at,
+            ),
+            Self::DeprecatedPlace { at } => (
+                String::from(
+                    "`@deprecated` stands on what the package names: a function, a type, a trait, \
+                     an effect, a `comptime` binding of a module, a field or a variant",
+                ),
+                at,
+            ),
             Self::MarkerForm { at } => (
                 String::from("a marker is a value of a struct: `@Range(min: 0, max: 100)`"),
                 at,
@@ -2311,10 +2436,11 @@ impl SemaError {
                     text(at),
                     match what {
                         Reflecting::Type => {
-                            "`name`, `fields`, `variants`, `is_copy` and `is_number` are read of one"
+                            "`name`, `fields`, `variants`, `is_copy`, `is_enum` and `is_number` are \
+                             read of one"
                         }
                         Reflecting::Field => "`name` and `type` are read of one",
-                        Reflecting::Variant => "`name` is read of one",
+                        Reflecting::Variant => "`name` and `fields` are read of one",
                     }
                 ),
                 at,
@@ -2323,8 +2449,11 @@ impl SemaError {
                 format!(
                     "this reads a field of `{}`, and the value is {}: `field` reads one by its \
                      name",
-                    program.ty_name(of),
-                    program.ty_phrase(found)
+                    of.name(program),
+                    match found {
+                        FieldsIn::Type(ty) => program.ty_phrase(ty),
+                        FieldsIn::Variant { .. } => format!("of `{}`", found.name(program)),
+                    }
                 ),
                 at,
             ),
@@ -2499,6 +2628,10 @@ impl SemaError {
                     ResultRule::Operation => {
                         "an operation's result depends on its other reference parameters"
                     }
+                    ResultRule::Given => {
+                        "what a closure gives for a type parameter depends on what it captures \
+                         by reference"
+                    }
                     ResultRule::Constant => {
                         "a result with no reference parameter to depend on refers to the \
                          program's constant data"
@@ -2509,6 +2642,14 @@ impl SemaError {
                     at,
                 )
             }
+            Self::FnGivesArgument { function, at } => (
+                format!(
+                    "the result of `{}` refers to what it is given, and what a `fn` gives for a \
+                     type parameter holds none of its own arguments",
+                    symbol(program.defs[function].name),
+                ),
+                at,
+            ),
             Self::MainSignature { at } => (
                 String::from(
                     "`main` takes the heap, `heap: Heap`, or nothing, and returns nothing, a \
@@ -2978,6 +3119,7 @@ impl SemaError {
             }
         };
         Diagnostic {
+            severity: Severity::Error,
             message,
             place: Place::Span(location),
             notes,

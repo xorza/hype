@@ -191,11 +191,12 @@ impl Checker<'_> {
             return Err(self.names.error(SemaError::NotGeneric { at }));
         }
         let symbol = self.names.symbol(name);
+        let at = self.names.at_token(name);
         let Some(&def) = self.names.program.trait_items.get(&(effect, symbol)) else {
-            let at = self.names.at_token(name);
             let of = FieldsOwner::Def(effect);
             return Err(self.names.error(SemaError::NoMethod { of, at }));
         };
+        self.names.used(def, at);
         let signature = self.names.signature(def)?;
         let passed = self.effect_value(effect, EffectCallee::Function(def), node)?;
         let implementation = self.ty(passed);

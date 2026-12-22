@@ -10,7 +10,7 @@ use crate::program::Program;
 use crate::program::comptime::GlobalId;
 use crate::program::def::DefId;
 use crate::program::package::Symbol;
-use crate::program::ty::{ArgsId, TyId, TyKind};
+use crate::program::ty::{ArgsId, GivenId, TyId, TyKind};
 use crate::value::ValueId;
 use crate::value::bin_op::BinOp;
 use crate::value::conversion::{Conversion, ConvertTy};
@@ -60,6 +60,8 @@ pub(crate) struct ClosureBody {
     pub(crate) captures: Range<u32>,
     pub(crate) env: Env,
     pub(crate) ret: TyId,
+    /// The regions of `ret` that its `fn` type says are given.
+    pub(crate) given: GivenId,
 }
 
 /// How a closure's function is given its captures, as the closure is taken: `&fn`,
@@ -318,6 +320,13 @@ pub(crate) enum Pat {
     Wild,
     /// A name: it matches anything, and binds it.
     Binding(BindingId),
+    /// A name behind a reference: it matches anything, and binds a reference to it.
+    Lent {
+        binding: BindingId,
+        mutability: Mutability,
+    },
+    /// A reference, whose value the pattern inside matches.
+    Deref(PatId),
     /// A number or a `bool`: an expression of the body, the `Literal` the value equals.
     Literal(ExprId),
     /// A struct's, a tuple's or `()`'s fields: a pattern each, in the order of the type's
@@ -651,6 +660,7 @@ impl Hir {
         let ty = self.pat_tys[pat];
         let mut list = IdList::default();
         let mut variant_of = None;
+        let mut behind = None;
         match self.pats[pat] {
             Pat::Wild => out.write_str("Wild"),
             Pat::Binding(id) => {
@@ -663,6 +673,21 @@ impl Hir {
                     "Binding {mutability}{}",
                     self.binding_name(program, id)
                 )
+            }
+            Pat::Lent {
+                binding,
+                mutability,
+            } => {
+                let reference = match mutability {
+                    Mutability::Shared => "&",
+                    Mutability::Mutable => "&mut ",
+                };
+                let name = self.binding_name(program, binding);
+                write!(out, "Binding {reference}{name}")
+            }
+            Pat::Deref(pat) => {
+                behind = Some(pat);
+                out.write_str("Deref")
             }
             Pat::Literal(literal) => {
                 let Expr::Literal(value) = self.exprs[literal] else {
@@ -690,6 +715,9 @@ impl Hir {
         }
         .expect(written);
         writeln!(out, ": {}", program.ty_name(ty)).expect(written);
+        if let Some(pat) = behind {
+            self.dump_pat(program, pat, "", depth + 1, out);
+        }
         for (nth, &item) in self.pat_lists[list].iter().enumerate() {
             let nth = index::from_usize(nth);
             let name = match (self.pats[pat], variant_of) {

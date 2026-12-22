@@ -1,0 +1,78 @@
+src/main.hype:34:6: warning: `Surface` is deprecated: use `Area`
+impl Surface for Size { fn surface(self: &Self) -> i32 { self.w } }
+     ^^^^^^^
+src/main.hype:43:18: warning: `LEN` is deprecated: use `COUNT`
+comptime TWICE = LEN * 2
+                 ^^^
+src/main.hype:49:40: warning: `Timer` is deprecated: use `Clock`
+fn time() -> i32 uses impl Clock, impl Timer { Clock.now() + Timer.now() }
+                                       ^^^^^
+src/main.hype:49:54: warning: `now` is deprecated: use `Clock.time`
+fn time() -> i32 uses impl Clock, impl Timer { Clock.now() + Timer.now() }
+                                                     ^^^
+src/main.hype:49:62: warning: `Timer` is deprecated: use `Clock`
+fn time() -> i32 uses impl Clock, impl Timer { Clock.now() + Timer.now() }
+                                                             ^^^^^
+src/main.hype:51:47: warning: `area` is deprecated: use `size`
+fn total[T: Area](x: &T, y: &Size) -> i32 { x.area() + y.area() + Area.area(y) }
+                                              ^^^^
+src/main.hype:51:58: warning: `area` is deprecated: use `size`
+fn total[T: Area](x: &T, y: &Size) -> i32 { x.area() + y.area() + Area.area(y) }
+                                                         ^^^^
+src/main.hype:51:72: warning: `area` is deprecated: use `size`
+fn total[T: Area](x: &T, y: &Size) -> i32 { x.area() + y.area() + Area.area(y) }
+                                                                       ^^^^
+src/main.hype:53:22: warning: `Extent` is deprecated: use `Size`
+fn sizes(s: Size, e: Extent) -> i32 {
+                     ^^^^^^
+src/main.hype:54:14: warning: `width` is deprecated: use `w`
+    let Size(width, w) = s
+             ^^^^^
+src/main.hype:55:21: warning: `new` is deprecated: use a value
+    let made = Size.new()
+                    ^^^
+src/main.hype:56:21: warning: `wide` is deprecated: use `w`
+    let wide = made.wide() + Size.wide(&made)
+                    ^^^^
+src/main.hype:56:35: warning: `wide` is deprecated: use `w`
+    let wide = made.wide() + Size.wide(&made)
+                                  ^^^^
+src/main.hype:57:5: warning: `plus` is deprecated: use `add`
+    plus(width, w) + plus(wide, e.surface())
+    ^^^^
+src/main.hype:57:22: warning: `plus` is deprecated: use `add`
+    plus(width, w) + plus(wide, e.surface())
+                     ^^^^
+src/main.hype:61:23: warning: `Empty` is deprecated: use no shape
+    let empty = Shape.Empty
+                      ^^^^^
+src/main.hype:63:15: warning: `Round` is deprecated: use `Oval`
+        Shape.Round(radius) => radius,
+              ^^^^^
+src/main.hype:64:19: warning: `side` is deprecated: use `Oval`
+        Shape.Box(side) => side,
+                  ^^^^
+src/main.hype:65:15: warning: `Empty` is deprecated: use no shape
+        Shape.Empty => LEN,
+              ^^^^^
+src/main.hype:65:24: warning: `LEN` is deprecated: use `COUNT`
+        Shape.Empty => LEN,
+                       ^^^
+src/main.hype:69:29: warning: `Round` is deprecated: use `Oval`
+fn round() -> Shape { Shape.Round(radius: 1) }
+                            ^^^^^
+src/main.hype:72:14: warning: `Meter` is deprecated: use `metres`
+fn meters(m: Meter) -> i32 { append(old.append(m.count)) }
+             ^^^^^
+src/main.hype:72:30: warning: `append` is deprecated: use `push`
+fn meters(m: Meter) -> i32 { append(old.append(m.count)) }
+                             ^^^^^^
+src/main.hype:72:41: warning: `append` is deprecated: use `push`
+fn meters(m: Meter) -> i32 { append(old.append(m.count)) }
+                                        ^^^^^^
+src/main.hype:72:50: warning: `count` is deprecated: use `len`
+fn meters(m: Meter) -> i32 { append(old.append(m.count)) }
+                                                 ^^^^^
+src/main.hype:80:21: warning: `width` is deprecated: use `w`
+    let size = Size(width: 1, w: 2)
+                    ^^^^^

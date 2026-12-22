@@ -1,6 +1,7 @@
 //! Expressions that name a place, and what is done with one: read, lent, changed.
 
 use hype_collections::index;
+use hype_source::Location;
 use hype_syntax::{BinaryOp, IntType, Mutability, Node, NodeId, NodeList, TokenId};
 
 use crate::check::{Change, Checker, Expect, FieldName, FieldsOf, Reach};
@@ -220,12 +221,27 @@ impl Checker<'_> {
     /// of one, what a `&` leads to, and, assigned to, what is no place. What `Index.index`
     /// gives is changed through `IndexMut.index_mut`, which lends what it indexes as `&mut`,
     /// and the value of a `Box` likewise.
-    pub(super) fn changeable(&mut self, place: ExprId, mut change: Change) {
+    pub(super) fn changeable(&mut self, place: ExprId, change: Change) {
         let at = self.names.at(self.node(place));
-        let mut expr = place;
-        // Past a `&mut` only that reference is read, so what holds it needs no `mut` and is
-        // no place: no `&` may stand on the way to it still.
-        let mut is_through_mut = false;
+        self.changeable_from(place, change, false, at);
+    }
+
+    /// Reports, at `at`, what `holder` or a part of it, a `&mut`, leads to and is lent as
+    /// `&mut`, where a `&` stands on the way.
+    pub(super) fn changeable_through(&mut self, holder: ExprId, at: Location) {
+        self.changeable_from(holder, Change::Borrow, true, at);
+    }
+
+    /// [`changeable`](Self::changeable) from `expr` on. Past a `&mut`, `is_through_mut`, only
+    /// that reference is read, so what holds it needs no `mut` and is no place: no `&` may
+    /// stand on the way to it still.
+    fn changeable_from(
+        &mut self,
+        mut expr: ExprId,
+        mut change: Change,
+        mut is_through_mut: bool,
+        at: Location,
+    ) {
         let binding = loop {
             match self.exprs[expr] {
                 Expr::Field { base, .. } | Expr::Index { base, .. } | Expr::Slice { base, .. } => {
@@ -331,7 +347,7 @@ impl Checker<'_> {
             TyKind::Tuple(_) => Some(FieldsOf::Tuple(ty)),
             TyKind::Error => None,
             _ => {
-                let (of, FieldName { symbol, at }) = (FieldsOwner::Ty(ty), name);
+                let (of, FieldName { symbol, at, .. }) = (FieldsOwner::Ty(ty), name);
                 self.names.error(SemaError::NoField {
                     of,
                     name: symbol,

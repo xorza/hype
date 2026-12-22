@@ -1,0 +1,60 @@
+src/main.hype:3:15: error: `@inline` is written twice
+@inline @cold @inline fn twice() { }
+              ^^^^^^^
+src/main.hype:3:1: note: the first is here
+@inline @cold @inline fn twice() { }
+^^^^^^^
+src/main.hype:4:1: error: the compiler has no marker `@inline(always)` here, and one of the program's own is a struct, named with a capital
+@inline(always) fn how_much() { }
+^^^^^^^^^^^^^^^
+src/main.hype:5:1: error: `@inline` hints how fast a function should be, and stands on one with a body
+@inline struct Fast { a: i32 }
+^^^^^^^
+src/main.hype:6:16: error: `@cold` hints how fast a function should be, and stands on one with a body
+struct Quick { @cold a: i32 }
+               ^^^^^
+src/main.hype:7:1: error: `@cold` hints how fast a function should be, and stands on one with a body
+@cold enum Rare { A }
+^^^^^
+src/main.hype:8:12: error: `@cold` hints how fast a function should be, and stands on one with a body
+enum Few { @cold A, B { @inline a: i32 } }
+           ^^^^^
+src/main.hype:8:25: error: `@inline` hints how fast a function should be, and stands on one with a body
+enum Few { @cold A, B { @inline a: i32 } }
+                        ^^^^^^^
+src/main.hype:9:1: error: `@inline` hints how fast a function should be, and stands on one with a body
+@inline trait Swift {
+^^^^^^^
+src/main.hype:10:5: error: `@cold` hints how fast a function should be, and stands on one with a body
+    @cold fn go(self: &Self)
+    ^^^^^
+src/main.hype:13:1: error: `@cold` hints how fast a function should be, and stands on one with a body
+@cold effect Slow { @inline fn wait() }
+^^^^^
+src/main.hype:13:21: error: `@inline` hints how fast a function should be, and stands on one with a body
+@cold effect Slow { @inline fn wait() }
+                    ^^^^^^^
+src/main.hype:13:32: error: an operation of an effect takes `self`
+@cold effect Slow { @inline fn wait() }
+                               ^^^^
+src/main.hype:14:1: error: `@inline` hints how fast a function should be, and stands on one with a body
+@inline impl Swift for Quick { fn go(self: &Self) { } }
+^^^^^^^
+src/main.hype:15:1: error: `@inline` hints how fast a function should be, and stands on one with a body
+@inline impl Quick { @cold fn new() -> Quick { Quick(a: 1) } }
+^^^^^^^
+src/main.hype:16:1: error: `@inline` hints how fast a function should be, and stands on one with a body
+@inline @intrinsic fn target()
+^^^^^^^
+src/main.hype:16:23: error: the compiler supplies `target` as `fn target() -> Target`
+@inline @intrinsic fn target()
+                      ^^^^^^
+src/main.hype:17:1: error: `@cold` hints how fast a function should be, and stands on one with a body
+@cold unsafe extern fn outside() -> i32
+^^^^^
+src/main.hype:17:24: error: this package does not allow unsafe code: its manifest has no `unsafe = true`
+@cold unsafe extern fn outside() -> i32
+                       ^^^^^^^
+src/main.hype:18:12: error: `@inline` hints how fast a function should be, and stands on one with a body
+fn holds_a[@inline T](x: &T) { }
+           ^^^^^^^

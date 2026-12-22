@@ -38,6 +38,16 @@ fn weight(load: Load) -> u32 {
     }
 }
 
+// A place read is lent from where it is; what is given is held first.
+enum By { Lent { pack: &mut Pack }, Alone }
+fn heavier(load: &mut Load, by: By) -> &mut u32 {
+    match by.move() { By.Lent(pack: Pack(weight)) => { *weight = 1 }, By.Alone => {} }
+    match load {
+        Load.Carry(pack: Pack(weight), count: _) => weight,
+        Load.Nothing => loop { },
+    }
+}
+
 fn main() {
     area(&Shape.Rect(w: 1.0, h: 2.0)).drop()
     number(1).drop()

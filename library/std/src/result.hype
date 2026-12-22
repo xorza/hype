@@ -1,9 +1,14 @@
 //! A value, or the error that stood in its way.
 
+use cmp.Eq
+
 /// `Ok(x)` or `Err(e)`, which a file names with no `use`. Either may be must-close, and its
 /// methods are in two blocks, as `Option`'s are.
 @lang(result)
 pub enum Result[@must_close T, @must_close E] { Ok { value: T }, Err { error: E } }
+
+/// Two are equal where both are `Ok`, or both `Err`, of equal values.
+impl[T: Eq, E: Eq] Eq for Result[T, E] { }
 
 impl[@must_close T, @must_close E] Result[T, E] {
     pub fn is_ok(self: &Self) -> bool {

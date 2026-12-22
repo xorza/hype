@@ -346,7 +346,7 @@ mut counter = 0_i32                // error outside a function
 - An entry may name a commit in place of a tag, `commit: "9f9f693..."`. It is a minimum too, compared by history: a build takes the commit or tag whose history holds all the others asked of that package, and fails where none does.
 - A pin replaces a package for the whole build by an exact version, a commit or a folder: `pins = (std: (path: "../std"))`, a named tuple as `dependencies` is, a field's name a label alone. Pins are read only in the manifest of the package being built, never in a dependency's.
 - A command that compiles fetches a package that is missing: it runs the machine's `git`, checks the content against the entry's hash, and keeps it in a cache of the user's, once. What is built is what the manifests say, as content that differs is refused.
-- There is no registry: a package comes from a git address or a folder.
+- There is no registry, for good: a package comes from a git address or a folder. The hash refuses other content, and a pin replaces a package that is lost. Cost: a repository deleted breaks a build where no cache holds it, and two packages may claim one name. Refused: a service that gives out names and keeps copies, as SwiftPM's [registry](https://github.com/swiftlang/swift-evolution/blob/main/proposals/0292-package-registry-service.md); a mirror with a log of hashes, as [Go's](https://proxy.golang.org/).
 
 ## Values and memory
 
@@ -419,7 +419,7 @@ There is no lifetime syntax. The compiler infers lifetimes by these rules:
 - Method of a trait: the result depends on `self`, whatever type implements the trait. Refused: the view's rule where the type is known, by which moving code into a generic changes what it borrows.
 - Struct with references: one shared lifetime for all the references its declaration writes.
 - A type parameter's argument keeps its own lifetimes: `v.pop()` of a `Vec[&T]` gives what `v` held, which outlives `v`, and `v.push(x)` holds `x` to what `v` may hold. An associated type has those of the type that implements the trait: what `next` gives of an `Iter[T]` depends on what the `Iter` refers to, not on the borrow `next` takes.
-- The result of a closure that is a type parameter holds nothing of the closure's own arguments: for `f: &fn(&A) -> B`, `|x| x` is an error. A closure that gives back what it is lent is a `&fn(&A) -> &B`.
+- The result of a closure that is a type parameter holds nothing of the closure's own arguments: for `f: &fn(&A) -> B`, `|x| x` is an error. It may hold what the closure captures by reference. A closure that gives back what it is lent is a `&fn(&A) -> &B`: of `B = &i64`, the first is another type than a `&fn(&A) -> &i64` as written, and neither is taken for the other. As in Rust, where such a lifetime [stands outside the closure's type](https://github.com/rust-lang/rust/issues/34162). Cost: a sort by a key borrowed from the item is refused. Refused: a check of a closure where it is written alone, which misses a function's name and an `f` passed on; the result taken as lent by the argument, where a function that lends a closure a value of its own could give back no result.
 - A `dyn` or a `fn` has one lifetime for all that the value or the closure it hides refers to: `Box[dyn Shape]` made of a `View` does not outlive what the `View` refers to.
 - A generic function that is lent a `&T` alone keeps no `T` hidden in what another parameter reaches: that is an error in its body, so `shape.draw(canvas)` holds nothing to the canvas. One that is given a `T`, or a `&mut T`, may keep it, and its caller holds the two together: after `add(&mut shapes, view)`, `shapes` does not outlive what `view` refers to.
 
@@ -498,6 +498,17 @@ let area = match shape {
 - A pattern in `let` must match every value.
 - A struct, variant or tuple pattern names each field once, with `_` for one it does not use.
 - A pattern reads the value it matches and copies the parts it binds. A part that is not copied is taken from a value given with `.move()`, `match msg.move() { ... }`, and what the pattern does not bind of that value ends where the arm begins.
+- A pattern matched against a reference binds references: against a `&T` each name is a `&` to its part, against a `&mut T` a `&mut`, and past a `&` on the way every name is a `&`. A literal is compared with what the reference refers to. It holds wherever a pattern stands, inside another one too, and a name alone is the reference itself. `match *m` copies and `match m.move()` takes, so what is matched says what is bound. As Rust's [binding modes](https://rust-lang.github.io/rfcs/2005-match-ergonomics.html); `mut` on a name there is an error, as in its [2024 edition](https://doc.rust-lang.org/edition-guide/rust-2024/match-ergonomics.html). Refused: parts copied where they can be and lent where not, by which a `Copy` added to a type changes what a name elsewhere is; a `&` before a name, new syntax on most arms.
+
+```
+fn grow(shape: &mut Shape) {
+    match shape {
+        Shape.Circle(r) => { *r += 1.0 },
+        Shape.Rect(w, h) => { *w *= 2.0 },
+        Shape.Empty => {},
+    }
+}
+```
 
 ### Tuples
 
@@ -723,7 +734,7 @@ Comptime code has no effects and no `Heap`: calling a function that `uses` anyth
 
 ### Reflection
 
-A type parameter carries information available at compile time: `T.name`, `T.fields` (each with `f.name` and `f.type`), `T.variants` for an enum, `T.is_copy`, `T.is_number`. A field is read through its description with `x.get(f)`, or by name with `x.field(f.name)` when the value is of another type.
+A type parameter carries information available at compile time: `T.name`, `T.fields` (each with `f.name` and `f.type`), `T.variants` for an enum (each with `v.name` and `v.fields`), `T.is_copy`, `T.is_enum`, `T.is_number`. A field is read through its description with `x.get(f)`, or by name with `x.field(f.name)` when the value is of another type.
 
 ```
 fn debug[T](x: &T) uses impl Out {
@@ -744,8 +755,24 @@ fn show[T](x: &T) uses impl Out {
 - `comptime F = f.type` names a type, and a type is written so wherever one is: `let y: F`, `F.default()`.
 - `x.get(f)` is the field itself, as `x.hp` is, and is lent, set or moved as one. A field private to another module is read through it and no more: what `x.get(f)` gives there stands behind a `&`. `x.field(name)` sees what `x.name` would. Refused: a private field given in full, which passes its module by; an error, with which nothing shows a type of another package.
 - The branch that `comptime if` does not choose is not compiled at all.
-- `comptime for` and `comptime if` stand in a list between commas too, where its items are named: the fields of a generic struct, the fields of a struct's or a variant's value, and the arms of a `match`. What they hold is more of the list, and the list is checked once they are unrolled: a value still sets every field once, and a `match` covers every variant.
-- `v(a)` as the pattern of a loop's variant binds in `a` all the variant holds, read by `a.get(f)` for each `f` of `v.fields`, and `v(...)` is a value of the variant.
+- `comptime for` and `comptime if` stand in a list between commas too, where its items are named: the fields of a generic struct, the fields of a struct's or a variant's value, and the arms of a `match`. What they hold is more of the list, and the list is checked once they are unrolled: a value still sets every field once, and a `match` covers every variant. As Dart's [`if` and `for` in a literal](https://dart.dev/language/collections) are elements of it. A call's arguments and an array take neither, as their items have no names, nor does a tuple's value, which would make a new type. Refused: a value set field by field, as from Zig's [`undefined`](https://ziglang.org/documentation/master/#undefined), where a missed field is not found; one declared and then set, which needs rules for the drop and the move of a part of it; a `Default` for each field, which a `Vec` has not, as it takes an allocator.
+- `v(a)` as the pattern of a loop's variant binds in `a` all the variant holds, read by `a.get(f)` for each `f` of `v.fields`, and `v(...)` is a value of the variant, with every field named and empty parentheses where it has none:
+
+```
+trait Clone {
+    fn clone(self: &Self) -> Self {
+        match self {
+            comptime for v in Self.variants {
+                v(a) => v(comptime for f in v.fields { f.name: a.get(f).clone() })
+            }
+        }
+    }
+}
+```
+
+- `v(a)` binds as the pattern that names every field does: what is copied, moved or lent by one is by the other. `a` alone is no value, and `a.get(f)` is the field itself, through the reference where the pattern binds one; `a.field(name)` names it. `v(_)` matches the variant whatever it holds. Arms are made for each variant as by Zig's [`inline else`](https://ziglang.org/documentation/0.14.1/#Inline-Switch-Prongs). Refused: `Eq` and `Show` of an enum written by the compiler, an exception to a derive being an ordinary trait; `a` as a tuple of the fields, which would copy or move them all where one is read, and is no value where the enum is behind a reference.
+- After an arm of a loop's variant, or a whole loop, an arm no value reaches is no error: `_ => false` after `v(b) => ...` has nothing left in an enum of one variant and is needed in every other. In a `match` written out it stays one. Refused: an error for the instance, by which a derive works for no enum of one variant.
+- `T.is_enum` lets one body hold both forms, `comptime if Self.is_enum { match ... } else { ... }`, which asks for the `fields` of no enum. Refused: `variants` telling an enum by how many it has, which an enum of none and a number share.
 - A function that uses reflection is checked when a type is substituted, not where it is declared. Ordinary generics with bounds are still checked at the declaration. It is one whose body asks something of a type parameter or computes something of one with `comptime`; its signature is checked where it is declared, as any function's. An error in its body names the types it was found with. A value of a parameter's type has the methods its bounds give before any of the type's own.
 
 ### Derived types
@@ -765,12 +792,19 @@ struct Networked[T] {
     comptime for f in T.fields { f.name: f.type, }
 }
 
+impl[T] Columns[T] {
+    fn new(heap: Heap) -> Self {
+        Self(comptime for f in T.fields { f.name: Vec.new(heap) })
+    }
+}
+
 mut cols = Columns[Player].new(heap)
 cols.hp.push(100)
 ```
 
 - Methods of the original type do not carry over to the new one.
-- A value is written as the type is, with the loop in its place: inside `impl[T] Columns[T]`, `Self(comptime for f in T.fields { f.name: Vec.new(heap) })`.
+- A value is written as the type is, with the loop in its place, as `new` above is. A `comptime` that starts an argument holds such fields, so a function takes a value picked by one in parentheses of its own: `f((comptime if DEBUG { 1 } else { 2 }))`.
+- `Self` is one type with its arguments, in a value as where a type is written: inside `impl[T] Columns[T]`, `Self(...)` is a `Columns[T]` and of no other `T`.
 - Which fields the type has is known once each of its arguments is: `Columns[Player]` has them wherever it is written, and a function over `Columns[T]` reaches them by reflection alone, `self.field(f.name)`. A field is named by a name or by the `name` of a field or a variant, and two of one name are an error.
 - The members are checked for each type of the struct, and an error in one names the type. What a type may hold is told from the declaration: every field of a `Columns[T]` is taken to hold what a `T` holds, whichever `comptime if` picks.
 - Only a generic struct has `comptime` in its body, and an enum has none.
@@ -796,8 +830,8 @@ struct Tower { level: u8, pos: Vec2 }
 ```
 
 - An impl that takes a default which reflects is checked for its type where it is written, called or not: a field with no `Eq` makes `@derive(Eq)` an error. An impl over a type parameter is checked for each type it is used with. Refused: a check at the first call, as Zig's, which leaves a wrong derive unseen.
-- The library's `Eq` and `Show` have such defaults: two structs are equal where each field is, and `${tower}` is `Tower(level: 1, pos: Vec2(x: 1.0, y: 2.0))`. Two values of an enum are equal where they are of one variant and each field is.
-- A default's body sees the fields of `Self` as the module of the impl that takes it does: a derive written beside its type may build and change it, where any other function of another module reads a private field and no more.
+- The library's `Eq` and `Show` have such defaults: two structs are equal where each field is, and `${tower}` is `Tower(level: 1, pos: Vec2(x: 1.0, y: 2.0))`. Two values of an enum are equal where they are of one variant and each field is, and its text is the variant's name and its fields, `Circle(r: 2.0)`, or the name alone where it has none, `Empty`, as Rust's derived [`Debug`](https://doc.rust-lang.org/std/fmt/trait.Debug.html) writes them. Refused: `Shape.Circle(r: 2.0)`, the form it is written in, longer in each place it is nested. `Option` and `Result` have `Eq` this way and no `Show`, whose text would be `Some(value: 3)`, a form no program writes.
+- A default's body sees the fields of `Self` as the module of the impl that takes it does: a derive written beside its type may build and change it, where any other function of another module reads a private field and no more. It holds for the fields of `Self` alone: what the body names besides is resolved in the trait's module. Refused: a read alone, with which a `Clone` or a decoder derives only for a struct whose fields are all `pub`.
 
 A marker is an ordinary struct value attached to a field, a type, a function, a variant or a variant's field. It does nothing by itself: reflection reads it with `f.has(X)` and `f.attr(X)`. A custom marker is an ordinary struct. It is written as a struct value, and a marker without fields is written without parentheses.
 
@@ -827,9 +861,14 @@ struct Player {
 ```
 
 - A marker's value is a `comptime` value of the module it is written in, computed whether it is read or not. What it is attached to has one of a type at most.
-- `f.has(X)` is a `bool` known as the program is compiled, and `f.attr(X)` is an error where there is no `X`. `T.has(X)` and `T.attr(X)` read the markers of a type, unless a bound gives `T` a function of the name.
+- `f.has(X)` is a `bool` known as the program is compiled, and `f.attr(X)` is an error where there is no `X`. `v.has(X)` and `v.attr(X)` read those of a variant, and its fields' are read as any field's. `T.has(X)` and `T.attr(X)` read the markers of a type, unless a bound gives `T` a function of the name.
 
-A marker the compiler knows is written in lower case, any other with a capital, and what it takes is a name, not fields: `@layout(c)`, `@derive(Eq)`. Some markers are understood by the compiler and tools: `@test`; `@must_close`; `@default`, on the implementation of an effect that `main` starts with; `@lang(name)`, which names a library item the compiler must find, such as `Option` or `Destroy`; `@unsized`, on a type parameter or a trait; `@layout(c)`, on a struct whose layout `unsafe` code relies on; `@intrinsic`, on a function with no body, which the compiler supplies; `@inline` and `@cold`, hints of speed on a function that change nothing it does; and `@deprecated`, on an item a program should leave. The compiler knows no other. Any package may hold `@lang` items, so a smaller library can stand in for the standard one. Refused: the compiler finding library items by their path, as Zig finds `std.builtin`, which ties it to the library's files. Behaviour is added around a function not by an attribute but by an ordinary function that takes a closure, so the effects stay visible.
+A marker the compiler knows is written in lower case, any other with a capital, and what it takes is a name, not fields: `@layout(c)`, `@derive(Eq)`. `@deprecated` alone takes a text. Some markers are understood by the compiler and tools: `@test`; `@must_close`; `@default`, on the implementation of an effect that `main` starts with; `@lang(name)`, which names a library item the compiler must find, such as `Option` or `Destroy`; `@unsized`, on a type parameter or a trait; `@layout(c)`, on a struct whose layout `unsafe` code relies on; `@intrinsic`, on a function with no body, which the compiler supplies; `@inline` and `@cold`, hints of speed on a function with a body, once each, that change nothing it does; and `@deprecated("use `push`")`, on what a program should leave. The compiler knows no other. Any package may hold `@lang` items, so a smaller library can stand in for the standard one. Refused: the compiler finding library items by their path, as Zig finds `std.builtin`, which ties it to the library's files. Behaviour is added around a function not by an attribute but by an ordinary function that takes a closure, so the effects stay visible.
+
+`@deprecated` stands on whatever has a name of its own: a function, a type, a trait, an effect, a module's `comptime` binding, a field, a variant. A function in an impl of a trait has the trait's name, and is deprecated there. Its text is a literal with no `${}` and not empty, so a reader is told what to use.
+
+- Each use in the package being built prints ``warning: `append` is deprecated: use `push` `` in an error's form, and the command goes on and ends as it would. It is the only warning there is. Refused: an error, by which a version that marks an item breaks its callers, where a version only adds.
+- No use in a dependency is told, as Cargo caps the lints of what [is not its own](https://rust-lang.github.io/rfcs/1193-cap-lints.html); nor one inside what is deprecated itself, an `impl` block of a deprecated type among it; nor the path of a `use`, which each use after it repeats; nor a field that reflection reaches, which no one names.
 
 A test is a function marked `@test`, in any module, beside the code it tests. It has `main`'s shape: it may take `heap: Heap`, use effects that have a `@default`, and return nothing or a `Result`. Every command checks it; `hype test` alone compiles the package's tests into one executable, runs each and reports it. A test fails by a panic or an error, and the tests after it still run.
 
@@ -854,4 +893,4 @@ fn update(w: &mut World) uses impl Clock, impl Out {
 
 ## Not decided yet
 
-- Attributes: what `@deprecated` says and where, as the compiler has errors and no warnings.
+Nothing waits now.

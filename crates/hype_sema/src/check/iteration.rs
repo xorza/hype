@@ -8,6 +8,7 @@
 use hype_syntax::{IntType, Mutability, NodeId};
 
 use crate::check::fallible::{ABSENT, PRESENT};
+use crate::check::pattern::Part;
 use crate::check::{Checker, Expect, Matched};
 use crate::hir::{BindingId, Borrow, Expr, ExprId, Pat};
 use crate::program::error::{LangUse, SemaError};
@@ -175,11 +176,11 @@ impl Checker<'_> {
     fn loop_let(&mut self, pattern: NodeId, value: ExprId, node: NodeId) -> ExprId {
         let ty = self.ty(value);
         let bound = self.pat_bound.len();
-        let pat = self.pattern_top(pattern, ty);
+        let pat = self.pattern_top(pattern, Part::given(ty));
         let value = self.scrutinee(value, &[pat], bound);
         self.pat_bound.truncate(bound);
         let expr = self.push(Expr::Let { pat, value }, self.unit, node);
-        self.matched.push(Matched::Expr(expr));
+        self.matched.push(Matched::Let(expr));
         expr
     }
 
@@ -311,7 +312,7 @@ impl Checker<'_> {
     /// body are checked for what else is wrong.
     fn unlooped(&mut self, pattern: NodeId, body: NodeId, node: NodeId) -> ExprId {
         let bound = self.pat_bound.len();
-        self.pattern_top(pattern, self.error);
+        self.pattern_top(pattern, Part::given(self.error));
         self.pat_bound.truncate(bound);
         self.loop_body(body);
         self.error_expr(node)
@@ -343,7 +344,7 @@ impl Checker<'_> {
         };
         let scope = self.names.locals_mark();
         let bound_mark = self.pat_bound.len();
-        let held = self.pattern_top(pattern, option.value);
+        let held = self.pattern_top(pattern, Part::given(option.value));
         self.matched.push(Matched::Pat(held));
         let present = self.variant_pat(option, PRESENT, Some(held), node);
         let (body, _) = self.loop_body(body);

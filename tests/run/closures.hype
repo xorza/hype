@@ -3,8 +3,11 @@ name = "corpus.closures"
 dependencies = (std: (path: "../library/std"))
 //- main
 // Closures run: one that reads what it captures, one that changes it, one that owns it, a
-// plain function where a `fn` is taken, a `fn` passed on, and a closure of a generic function,
-// one instance a type.
+// plain function where a `fn` is taken, a `fn` passed on, a closure of a generic function,
+// one instance a type, and what one gives for a type parameter: a reference it captured, which
+// outlives the closure.
+use std.alloc.Heap
+use std.box.Box
 use std.out.Out
 use std.out.print
 
@@ -50,7 +53,72 @@ fn for_items[T](items: &[T], f: &mut fn(&T)) {
     }
 }
 
-fn main() uses impl Out {
+struct Held[T] { value: T }
+
+struct Later[T] { f: &fn() -> T }
+
+impl[T] Later[T] { fn now(self: &Self) -> T { (self.f)() } }
+
+struct Kept[T] { f: Box[fn() -> T] }
+
+impl[T] Kept[T] { fn now(self: &Self) -> T { (self.f)() } }
+
+trait Reads[T] { fn read(self: &Self, f: &fn() -> T) -> i64 }
+
+struct Reader { by: i64 }
+
+// The impl writes the argument where the trait has its parameter.
+impl Reads[&i64] for Reader { fn read(self: &Self, f: &fn() -> &i64) -> i64 { *f() * self.by } }
+
+fn call[T](f: &fn() -> T) -> T { f() }
+
+fn call_mut[T](f: &mut fn() -> T) -> T { f() }
+
+fn call_once[T](f: fn() -> T) -> T { f() }
+
+fn part[A, B](a: &A, f: &fn(&A) -> &B) -> &B { f(a) }
+
+fn hold[A, B](a: A, f: &fn(&A) -> Held[B]) -> Held[B] { f(&a) }
+
+fn reflects[T](f: &fn() -> T) -> T {
+    comptime if T.is_number { f() } else { f() }
+}
+
+fn captured(heap: Heap) uses impl Out {
+    let seven = 7_i64
+    let eight = 8_i64
+    // 7 7 1 8
+    let out = call(|| &seven)
+    say(*out)
+    mut count = 0_i64
+    let changed = call_mut(|| {
+        count += 1
+        &seven
+    })
+    say(*changed)
+    say(count)
+    say(*call_once(|| &eight))
+    let pair = Pair(a: 1, b: 2)
+    // 2
+    say(*part(&pair, |p| &p.b))
+    // 7: nothing of the 5 the closure is lent.
+    let held = hold(5_i64, |x| Held(value: &seven))
+    say(*held.value)
+    let give = {
+        let kept = Kept(f: Box.new(heap, || &eight))
+        kept.now()
+    }
+    // 8 7
+    say(*give)
+    say(*Later(f: || &seven).now())
+    // 7 * 3 = 21
+    say(Reader(by: 3).read(|| &seven))
+    // 8 1
+    say(*reflects(|| &eight))
+    say(reflects(|| 1_i64))
+}
+
+fn main(heap: Heap) uses impl Out {
     let players = [Player(hp: 3), Player(hp: 5)]
     let bonus = 10_i64
     // 13 15
@@ -82,4 +150,5 @@ fn main() uses impl Out {
     // 3 + 5 = 8, then (1 + 2) + (3 + 4) = 10
     say(total(&players, |p| p.hp))
     say(total(&[Pair(a: 1, b: 2), Pair(a: 3, b: 4)], |p| p.a + p.b))
+    captured(heap)
 }

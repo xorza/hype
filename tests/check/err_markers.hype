@@ -22,13 +22,26 @@ struct Point {
 
 @Skip
 @Range(max: 1, min: broken())
-@inline
+@test
 fn marked() { }
 @Range(max: 1, min: divide(1, 0))
 fn computed() { }
 fn divide(a: i32, b: i32) -> i32 { a / b }
 
-enum Marked { @Skip A, B { @Skip a: i32 } }
+enum Marked {
+    @Skip @Range(min: 0, max: 1) @Skip A,
+    B { @Skip @Range(min: 0) @Skip a: i32 },
+    @skip C,
+    D { @skip a: i32 },
+}
+enum Asked { @Skip Named, Bare { a: i32 } }
+fn asks_variants[T]() {
+    comptime for v in T.variants {
+        comptime s = v.attr(Skip)
+        comptime for f in v.fields { comptime s = f.attr(Skip) }
+    }
+}
+fn ask_variants() { asks_variants[Asked]() }
 
 struct Fine { @Range(min: 0, max: 9) a: i32, b: i32 }
 

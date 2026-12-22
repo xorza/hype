@@ -27,6 +27,21 @@ fn variants[T]() {
     comptime for v in T.variants { take(v.name) }
 }
 
+// An arm for each variant, by reference, and a value of each.
+fn arms[E](e: &E, own: E) -> E {
+    match e {
+        comptime for v in E.variants {
+            v(a) => { comptime for f in v.fields { let x = &a.get(f) } }
+        }
+    }
+    match own {
+        comptime for v in E.variants {
+            comptime if E.is_enum { v(a) => v(comptime for f in v.fields { f.name: a.get(f) }) }
+        }
+        _ => own,
+    }
+}
+
 // `Self` in a function with no generic parameter is known where it is declared.
 impl Point {
     fn own(self: &Point) {
@@ -53,6 +68,7 @@ fn main() {
     names[i32]()
     numbers(&p).drop()
     variants[Shape]()
+    arms(&Shape.Dot, Shape.Dot).drop()
     p.own()
     plain(3_u8).drop()
     let zero: f32 = first(&p)

@@ -1,15 +1,31 @@
 //! Comparing values.
 
-/// Values that are equal or not: `==` and `!=`. A struct is equal to one whose every field is, by
-/// `@derive(Eq)`.
+/// Values that are equal or not: `==` and `!=`. By `@derive(Eq)`, a struct is equal to one whose
+/// every field is, and a value of an enum to one of the same variant whose every field is.
 @lang(eq)
 @unsized
 pub trait Eq {
     fn eq(self: &Self, other: &Self) -> bool {
-        comptime for f in Self.fields {
-            if self.get(f) != other.get(f) { return false }
+        comptime if Self.is_enum {
+            match self {
+                comptime for v in Self.variants {
+                    v(a) => match other {
+                        v(b) => {
+                            comptime for f in v.fields {
+                                if a.get(f) != b.get(f) { return false }
+                            }
+                            true
+                        },
+                        _ => false,
+                    }
+                }
+            }
+        } else {
+            comptime for f in Self.fields {
+                if self.get(f) != other.get(f) { return false }
+            }
+            true
         }
-        true
     }
 
     fn ne(self: &Self, other: &Self) -> bool { !self.eq(other) }
@@ -45,26 +61,8 @@ impl[T: Eq, comptime N: usize] Eq for Array[T, N] {
 
 /// Where one value stands beside another.
 @lang(ordering)
+@derive(Eq)
 pub enum Ordering { Less, Equal, Greater }
-
-impl Eq for Ordering {
-    fn eq(self: &Self, other: &Self) -> bool {
-        match *self {
-            Ordering.Less => match *other {
-                Ordering.Less => true,
-                _ => false,
-            },
-            Ordering.Equal => match *other {
-                Ordering.Equal => true,
-                _ => false,
-            },
-            Ordering.Greater => match *other {
-                Ordering.Greater => true,
-                _ => false,
-            },
-        }
-    }
-}
 
 /// Values in one order, each of which is equal to itself: `<`, `<=`, `>` and `>=`. A float has
 /// none, as a NaN is not equal to itself.

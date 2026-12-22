@@ -7,6 +7,7 @@
 use hype_collections::IdList;
 use hype_syntax::{Mutability, NodeId, TokenId, TokenKind};
 
+use crate::check::pattern::{Bound, Part};
 use crate::check::{Checker, Expect, FieldsOf, Matched, Question};
 use crate::hir::{BindingId, Borrow, Expr, ExprId, Pat, PatId};
 use crate::program::error::{ClosureExit, FallibleForm, SemaError};
@@ -332,6 +333,19 @@ impl Checker<'_> {
     ) -> Option<(ExprId, Fallible)> {
         let scrutinee = self.place(value, Expect::None);
         let ty = self.known(self.tys[scrutinee], value);
+        let fallible = self.fallible_of(Part::given(ty), form, value, node)?;
+        Some((scrutinee, fallible))
+    }
+
+    /// `part`, the value at `value`, as [`taken_apart`](Self::taken_apart) takes it.
+    fn fallible_of(
+        &mut self,
+        part: Part,
+        form: FallibleForm,
+        value: NodeId,
+        node: NodeId,
+    ) -> Option<Fallible> {
+        let ty = part.ty;
         // `Never` is no `Option` or `Result` either, as Rust's `!` implements no `Try`.
         let Some(fallible) = self.fallible(ty) else {
             if self.kind(ty) != TyKind::Error {
@@ -340,7 +354,10 @@ impl Checker<'_> {
             }
             return None;
         };
-        if let (FallibleForm::Else | FallibleForm::IfLet, Some(error)) = (form, fallible.error) {
+        // What is behind a reference is left where it is.
+        if let (FallibleForm::Else | FallibleForm::IfLet, Some(error)) = (form, fallible.error)
+            && part.lent.is_none()
+        {
             let at = self.names.at(node);
             if self.names.program.is_must_close(error) {
                 self.names.error(SemaError::ErrorDropped {
@@ -352,7 +369,7 @@ impl Checker<'_> {
             }
             self.ask(error, at, Question::ErrorDropped(form));
         }
-        Some((scrutinee, fallible))
+        Some(fallible)
     }
 
     /// The `match` of `scrutinee`, a `fallible`, whose first arm gives what `Some` or `Ok`
@@ -433,7 +450,10 @@ impl Checker<'_> {
         node: NodeId,
     ) -> (PatId, BindingId) {
         let binding = self.declare(token, ty, Mutability::Shared);
-        self.pat_bound.push(binding);
+        self.pat_bound.push(Bound {
+            binding,
+            lent: None,
+        });
         let held = self.push_pat(Pat::Binding(binding), ty, node);
         (
             self.variant_pat(fallible, variant, Some(held), node),
@@ -485,9 +505,13 @@ impl Checker<'_> {
         node: NodeId,
         expect: Expect,
     ) -> ExprId {
-        let Some((scrutinee, fallible)) = self.taken_apart(value, FallibleForm::IfLet, node) else {
+        let scrutinee = self.place(value, Expect::None);
+        let ty = self.known(self.tys[scrutinee], value);
+        let (part, layers) = self.behind_references(Part::given(ty));
+        let form = FallibleForm::IfLet;
+        let Some(fallible) = self.fallible_of(part, form, value, node) else {
             let (bound, scope) = (self.pat_bound.len(), self.names.locals_mark());
-            self.pattern_top(pattern, self.error);
+            self.pattern_top(pattern, Part::given(self.error));
             self.pat_bound.truncate(bound);
             self.expr(then, Expect::Type(self.error));
             self.names.leave(scope);
@@ -498,9 +522,14 @@ impl Checker<'_> {
         };
         let bound = self.pat_bound.len();
         let scope = self.names.locals_mark();
-        let held = self.pattern_top(pattern, fallible.value);
+        let part = Part {
+            ty: fallible.value,
+            ..part
+        };
+        let held = self.pattern_top(pattern, part);
         self.matched.push(Matched::Pat(held));
         let present = self.variant_pat(fallible, PRESENT, Some(held), node);
+        let present = self.through_layers(present, &layers, node);
         let then_expect = match otherwise {
             Some(_) => expect,
             // With no `else` there is no value where nothing is held.
@@ -513,6 +542,7 @@ impl Checker<'_> {
             .error
             .map(|error| self.push_pat(Pat::Wild, error, node));
         let absent = self.variant_pat(fallible, ABSENT, wild, node);
+        let absent = self.through_layers(absent, &layers, node);
         let (otherwise, ty) = match otherwise {
             Some(otherwise) => self.otherwise(then, otherwise, expect),
             None => (self.constant(Value::Unit, self.unit, node), self.unit),

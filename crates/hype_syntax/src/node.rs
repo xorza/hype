@@ -380,7 +380,14 @@ nodes! {
     /// `let pattern: ty = value`, and `mut name = value`, whose pattern is a `MutBind`.
     Let { pattern: NodeId, ty: Option<NodeId>, value: NodeId },
     /// `comptime N = 64_usize`
-    ComptimeLet { docs: NodeList, visibility: Visibility, name: TokenId, ty: Option<NodeId>, value: NodeId },
+    ComptimeLet {
+        docs: NodeList,
+        attributes: NodeList,
+        visibility: Visibility,
+        name: TokenId,
+        ty: Option<NodeId>,
+        value: NodeId,
+    },
     Defer { value: NodeId },
 
     /// A name.
@@ -405,6 +412,14 @@ nodes! {
     Tuple { fields: NodeList },
     /// `x: 0`, in a tuple or among arguments.
     Labeled { name: TokenId, value: NodeId },
+    /// The braces of a `comptime if` or `comptime for` in the value of a struct or a variant, and
+    /// the fields inside.
+    Fields { fields: NodeList },
+    /// `f.name: 0`, a field in such braces. `name` is an expression, or a plain name.
+    FieldValue { name: NodeId, value: NodeId },
+    /// The braces of a `comptime if` or `comptime for` among the arms of a `match`, and the arms
+    /// inside.
+    Arms { arms: NodeList },
     /// `[1, 2, 3]`, or the slice type `[u8]`.
     Array { items: NodeList },
     Block { statements: NodeList },

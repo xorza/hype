@@ -9,13 +9,14 @@ use crate::program::Program;
 use crate::program::def::{DefId, DefKind, Parent};
 use crate::program::error::{OperationWhy, SemaError};
 use crate::program::generic_param::GenericKind;
+use crate::program::hint::Hint;
 use crate::program::impl_block::Owner;
 use crate::program::intrinsic::Intrinsic;
 use crate::program::lang::{LangItem, LangTy};
 use crate::program::lazy::Lazy;
 use crate::program::reported::Reported;
 use crate::program::signature::{Arity, ResultSource, Signature};
-use crate::program::ty::{ParamTy, TyId, TyKind, TysId};
+use crate::program::ty::{FnTy, ParamTy, TyId, TyKind, TysId};
 use crate::resolve::{Resolver, SelfOf};
 
 impl Resolver<'_> {
@@ -59,23 +60,36 @@ impl Resolver<'_> {
             variadic,
             ret,
             uses,
+            body,
             ..
         } = self.node(function.node)
         else {
             unreachable!("a function's node is its declaration");
         };
         let mut unsupported = Ok(());
-        // `@lang` is the collector's, and `@intrinsic` marks a function of the program's
+        // `@lang` and `@deprecated` are the collector's, and `@intrinsic` marks a function of the program's
         // own once.
         let mut is_intrinsic = false;
+        let mut hints: Vec<(Hint, NodeId)> = Vec::new();
+        let file = self.program.modules[self.module].file;
         for nth in 0..attributes.len() {
             let marker = self.nth(attributes, nth);
-            if self.is_lang(marker) {
+            if self.is_lang(marker) || self.is_deprecated(marker) {
                 continue;
             }
             if self.is_marker(marker, "intrinsic") && !is_intrinsic && function.kind == DefKind::Fn
             {
                 is_intrinsic = true;
+                continue;
+            }
+            if let Some(hint) = self.program.hint(file, marker) {
+                if body.is_none() {
+                    self.refuse_marker(marker);
+                } else if let Some(&(_, first)) = hints.iter().find(|&&(of, _)| of == hint) {
+                    let (at, first) = (self.at(marker), self.at(first));
+                    self.error(SemaError::WrittenTwice { at, first });
+                }
+                hints.push((hint, marker));
                 continue;
             }
             // The one the compiler is to know, and does not run yet.
@@ -132,7 +146,12 @@ impl Resolver<'_> {
         // implementation, which the next operation may change.
         let result_from = if operation_of.is_some() && has_receiver {
             let others = self.program.ty_lists.intern(&tys[1..]);
-            self.program.function_result_from(others, ret, 1)
+            let others = FnTy {
+                params: others,
+                ret,
+                given: Program::NO_GIVEN,
+            };
+            self.program.function_result_from(others, 1)
         } else {
             self.result_from(params, ret, self_of.filter(|_| has_receiver))
         };
@@ -150,6 +169,7 @@ impl Resolver<'_> {
             },
             effects,
             result_from,
+            given: Program::NO_GIVEN,
         };
         if operation_of.is_some() && matches!(function.parent, Parent::Trait(_)) {
             self.operation_form(def, signature);
@@ -465,7 +485,12 @@ impl Resolver<'_> {
         method_of: Option<SelfOf>,
     ) -> Id<[ResultSource]> {
         let Some(owner) = method_of else {
-            return self.program.function_result_from(params, ret, 0);
+            let fn_ty = FnTy {
+                params,
+                ret,
+                given: Program::NO_GIVEN,
+            };
+            return self.program.function_result_from(fn_ty, 0);
         };
         let program = &*self.program;
         let mut sources = Vec::new();

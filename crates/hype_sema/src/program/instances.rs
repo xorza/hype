@@ -100,7 +100,7 @@ impl Program {
                         };
                         self.rewrite_callee(caller, block, written);
                     }
-                    Callee::Fn(FnTy { params, ret }) => {
+                    Callee::Fn(FnTy { params, ret, .. }) => {
                         let slot = self.first_slot();
                         let written = self.virtual_callee(params, ret, slot);
                         self.rewrite_callee(caller, block, written);

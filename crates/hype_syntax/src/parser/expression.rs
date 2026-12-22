@@ -1,6 +1,6 @@
 use crate::error::{Expected, SyntaxErrorKind};
 use crate::node::{Asyncness, BinaryOp, Capture, Node, NodeId, NodeList, UnaryOp, Visibility};
-use crate::parser::{Body, Parser, UsesOf};
+use crate::parser::{Body, Marks, Parser, UsesOf};
 use crate::token::TokenKind as T;
 
 /// How tightly an operator holds its operands: Rust's order, with `else` and `catch` between
@@ -104,7 +104,11 @@ impl Parser<'_> {
                 self.binding(start, pattern)
             }
             T::KwComptime if !matches!(self.nth(1), T::KwIf | T::KwFor) => {
-                self.comptime_let(start, NodeList::EMPTY, Visibility::Private)
+                let marks = Marks {
+                    docs: NodeList::EMPTY,
+                    attributes: NodeList::EMPTY,
+                };
+                self.comptime_let(start, marks, Visibility::Private)
             }
             T::KwDefer => {
                 self.bump();
@@ -247,7 +251,7 @@ impl Parser<'_> {
             let next = match self.kind() {
                 T::LParen => {
                     self.bump();
-                    let args = self.comma_list(T::RParen, Self::argument);
+                    let args = self.comma_list(T::RParen, Self::call_argument);
                     Node::Call { callee: node, args }
                 }
                 T::LBracket => {
@@ -274,6 +278,16 @@ impl Parser<'_> {
             node = self.finish(start, next);
         }
         node
+    }
+
+    /// What stands in a call's parentheses: a `comptime` there is a block of the fields of a
+    /// value, whatever is called.
+    fn call_argument(&mut self) -> NodeId {
+        if self.at(T::KwComptime) {
+            self.comptime(Body::Fields)
+        } else {
+            self.argument()
+        }
     }
 
     /// `name: value` or a plain expression: an argument, or a field of a tuple.
@@ -517,6 +531,8 @@ impl Parser<'_> {
         match body {
             Body::Statements => self.block(),
             Body::Members => self.members_block(),
+            Body::Fields => self.fields_block(),
+            Body::Arms => self.arms_block(),
         }
     }
 
@@ -587,12 +603,24 @@ impl Parser<'_> {
         self.finish(start, Node::Match { scrutinee, arms })
     }
 
+    /// An arm, or a `comptime if` or `comptime for` over more of them.
     fn arm(&mut self) -> NodeId {
+        if self.at(T::KwComptime) {
+            return self.comptime(Body::Arms);
+        }
         let start = self.pos;
         let pattern = self.pattern();
         self.expect(T::FatArrow);
         let value = self.expression();
         self.finish(start, Node::Arm { pattern, value })
+    }
+
+    fn arms_block(&mut self) -> NodeId {
+        self.nested(|parser| {
+            let start = parser.pos;
+            let arms = parser.brace_list(Self::arm);
+            parser.finish(start, Node::Arms { arms })
+        })
     }
 
     fn closure(&mut self) -> NodeId {

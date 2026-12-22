@@ -44,6 +44,11 @@ impl ShapeRegions {
 }
 
 impl Program {
+    /// Whether `def` has the fields of `ty`, a type of a derived struct.
+    pub(crate) fn is_shape_of(&self, def: DefId, ty: TyId) -> bool {
+        self.shapes.get(&ty).is_some_and(|shape| shape.def == def)
+    }
+
     /// The definition that has the fields of `ty`, a derived struct with every argument known:
     /// read the first time, once every declaration is. An error where the struct or a member of
     /// it is wrong for these arguments, which is reported.

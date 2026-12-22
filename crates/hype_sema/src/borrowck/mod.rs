@@ -131,8 +131,6 @@ pub(crate) struct Borrowck<'a> {
     lent: Vec<(u32, RegionId)>,
     /// The type parameters the callee being read is handed a value of.
     handed: Vec<u32>,
-    /// The generic parameters a type of a signature holds, for the type being read.
-    params: Vec<u32>,
     /// What the result of the call being read depends on, kept between calls.
     sources: Vec<ResultSource>,
     /// The regions of that result its declaration writes.
@@ -192,7 +190,6 @@ impl<'a> Borrowck<'a> {
             found: Vec::new(),
             lent: Vec::new(),
             handed: Vec::new(),
-            params: Vec::new(),
             sources: Vec::new(),
             written: Vec::new(),
         };
@@ -273,12 +270,22 @@ impl<'a> Borrowck<'a> {
                     Rvalue::Erase { operand, .. } => {
                         if let Some((ty, value)) = self.operand(operand) {
                             self.hide(ty, dest, at);
-                            for long in 0..value.len() {
-                                for short in 0..dest.len() {
-                                    let long = self.regions.nth(value, long);
+                            let is_lent = matches!(program.types[ty], TyKind::Ref { .. });
+                            // What the closure gives at each call it holds by reference: that
+                            // outlives a reference to the closure, and not the other way.
+                            let given = if is_lent { 2 } else { dest.len() };
+                            for nth in 0..value.len() {
+                                let long = self.regions.nth(value, nth);
+                                let shorts = if nth == 0 { given } else { dest.len() };
+                                for short in 0..shorts {
                                     let short = self.regions.nth(dest, short);
                                     self.regions.outlives(long, short, at);
                                 }
+                            }
+                            for nth in given..dest.len() {
+                                let long = self.regions.nth(dest, nth);
+                                let reference = self.regions.nth(dest, 0);
+                                self.regions.outlives(long, reference, at);
                             }
                         }
                     }
@@ -297,8 +304,16 @@ impl<'a> Borrowck<'a> {
                     // A `fn` held by value keeps the closure where it was written, which it
                     // changes as a `&mut` would, and hides its captures as a `&mut fn` does.
                     Rvalue::Own { place: lent, .. } => {
-                        let (ty, _) = self.lend(Borrow::Mutable, lent, place, dest, at);
+                        let (ty, captured) = self.lend(Borrow::Mutable, lent, place, dest, at);
                         self.hide(ty, dest, at);
+                        // What it gives, past its own region, it captured by reference.
+                        for long in 0..captured.len() {
+                            for short in 1..dest.len() {
+                                let long = self.regions.nth(captured, long);
+                                let short = self.regions.nth(dest, short);
+                                self.regions.outlives(long, short, at);
+                            }
+                        }
                     }
                     Rvalue::Aggregate { ty: whole, fields }
                     | Rvalue::Variant {
@@ -501,10 +516,17 @@ impl<'a> Borrowck<'a> {
                 sources.extend_from_slice(&program.result_sources[signature.result_from]);
             }
             // What a closure's function is given after its captures.
-            Callee::Fn(FnTy { params, ret }) => {
+            Callee::Fn(fn_ty) => {
                 let (_, results) = self.place(dest);
-                written.extend(self.regions.iter(results));
-                sources.extend(program.result_borrows(params, ret, 1));
+                let given = &program.given_regions[fn_ty.given];
+                let of_call = (0..).zip(self.regions.iter(results));
+                written.extend(
+                    of_call
+                        .filter(|(position, _)| !given.contains(position))
+                        .map(|(_, region)| region),
+                );
+                sources.extend(program.result_borrows(fn_ty, 1));
+                self.relate_given(fn_ty, args, results, at);
             }
             Callee::Instance(_) | Callee::Virtual { .. } => {
                 unreachable!("a body is checked as it is lowered")
@@ -525,6 +547,29 @@ impl<'a> Borrowck<'a> {
         }
         self.sources = sources;
         self.written = written;
+    }
+
+    /// Relates each region of a `fn`'s result that is the same at each call, `results` those of
+    /// the call's, to the `fn`'s: the type of what is called has them after its own.
+    fn relate_given(&mut self, fn_ty: FnTy, args: OperandsId, results: PlaceRegions, at: Point) {
+        let program = self.program;
+        let Some((ty, called)) = self.operand(self.mir.operands(args)[0]) else {
+            return;
+        };
+        let first = match program.types[ty] {
+            TyKind::Ref { .. } => 2,
+            _ => 1,
+        };
+        let variances = program.given_variances(fn_ty);
+        let given = &program.given_regions[fn_ty.given];
+        for ((nth, &position), variance) in (first..).zip(given).zip(variances) {
+            let long = self.regions.nth(called, nth);
+            let short = self.regions.nth(results, position);
+            self.regions.outlives(long, short, at);
+            if variance == Variance::Invariant {
+                self.regions.outlives(short, long, at);
+            }
+        }
     }
 
     /// Relates each region of a call that a generic argument of it has: every type a parameter
@@ -559,21 +604,6 @@ impl<'a> Borrowck<'a> {
         for (nth, &declared) in program.ty_lists[signature.params].iter().enumerate() {
             if let Some((ty, regions)) = self.operand(self.mir.operands(args)[nth]) {
                 self.relate_declared(declared, ty, regions, Side::Argument, at, |_| {});
-                // What a closure gives its caller's `T` lives no longer than what it captured,
-                // nor than the closure.
-                let mut params = mem::take(&mut self.params);
-                params.clear();
-                program.params_given(declared, &mut |param| params.push(param));
-                for &param in &params {
-                    let group = &self.groups[index::to_usize(param)].regions;
-                    for nth in 0..regions.len() {
-                        let region = self.regions.nth(regions, nth);
-                        for &own in group {
-                            self.regions.outlives(region, own, at);
-                        }
-                    }
-                }
-                self.params = params;
             }
         }
         let (ty, regions) = self.place(dest);
@@ -616,6 +646,7 @@ impl<'a> Borrowck<'a> {
                 DeclaredRegion::Assoc { declared, ty } => {
                     declared.regions(program, ty, &self.groups, next, &mut found);
                 }
+                DeclaredRegion::Inferred => unreachable!("a signature is declared"),
                 DeclaredRegion::Written { hides } => {
                     for position in next..next + count {
                         let own = self.regions.nth(regions, position);
@@ -695,7 +726,11 @@ impl<'a> Borrowck<'a> {
             if self.is_of_param(nth) {
                 continue;
             }
-            let sources = self.hidden_sources(nth).unwrap_or(sources);
+            let sources = if self.is_given(nth) {
+                &[ResultSource::Inner(0)]
+            } else {
+                self.hidden_sources(nth).unwrap_or(sources)
+            };
             for &source in sources {
                 let param = Mir::param(source.param());
                 let regions = self.regions.of_local(param);
@@ -794,6 +829,12 @@ impl<'a> Borrowck<'a> {
         program.generic_params[index::to_usize(slot)].name
     }
 
+    /// Whether the region at a position of the result's is of what a closure gives at each call
+    /// alike: of what it captures by reference, which its first parameter holds.
+    fn is_given(&self, position: u32) -> bool {
+        self.program.given_regions[self.signature.given].contains(&position)
+    }
+
     /// What the region at a position of the result's depends on where the function is of an
     /// impl whose trait's own signature does not write it: it is of what the impl gives for an
     /// associated type or a parameter.
@@ -824,6 +865,9 @@ impl<'a> Borrowck<'a> {
         let position = position.expect("a region of the result");
         if self.is_of_param(position) {
             return ResultRule::Param;
+        }
+        if self.is_given(position) {
+            return ResultRule::Given;
         }
         if self.hidden_sources(position).is_some() {
             return ResultRule::Assoc;

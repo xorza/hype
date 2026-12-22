@@ -24,7 +24,7 @@
   ],
   "repository": {
     "diagnostic": {
-      "begin": "^([^:\\s][^:]*:[0-9]+:[0-9]+)(:) (error|note)(:) (.*)$",
+      "begin": "^([^:\\s][^:]*:[0-9]+:[0-9]+)(:) (error|warning|note)(:) (.*)$",
       "beginCaptures": {
         "1": {
           "name": "markup.underline.link.hype-ast"
