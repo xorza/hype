@@ -7,23 +7,10 @@ Two targets, `x86_64-linux` and `x86_64-windows`. The facts and most sources are
 
 ### The backend
 
-- **One `Emitter`, generic over a `MacroAssembler` trait** that each architecture implements, as Winch has it.
-  Refused: a second emitter in `x86_64/`, 1,700 lines twice, and each new `Mir` operation written twice.
-- **A function of Hype is called by System V's rule on every x86-64 system**, as aarch64 keeps AAPCS64's on
-  macOS: one convention an architecture, and the system's own only for an external function. The address of
-  a result in memory goes in `rdi`, before the arguments. Refused: Microsoft's for all on Windows, two
-  conventions to test for no gain, as no Windows code calls into Hype.
-- **A call keeps `rsp` and `rbp` alone**, where System V keeps `rbx` and `r12` to `r15` too: the emitter needs
-  eight registers beside those that pass arguments, and holds nothing in one across a call. Refused: saving
-  the five in each function that uses them, which is every one.
+Those of the instructions and the calls are in [`hype_codegen`](../crates/hype_codegen/AGENTS.md).
+
 - **`push rbp; mov rbp, rsp` starts every function and `lea rsp, [rbp]; pop rbp; ret` ends it.** The frame
   record has the shape of aarch64's, and the epilog is one Windows unwinds.
-- **SSE2 is the floor**, which every x86-64 processor has. Refused: x86-64-v2 or v3, for instructions this
-  backend would not use.
-- **Every branch takes 32 bits.** Refused: short ones where they reach, a second pass over the function,
-  which is the optimizing backend's.
-- **Division checks for -1 before it divides**, as the instruction traps where aarch64's does not. The
-  remainder by -1 is 0, with no division.
 - **The stack is probed a page at a time, as on aarch64**, which is what Windows' guard page asks too.
   Refused: a `__chkstk` of its own, a function for what the loop does.
 
@@ -65,19 +52,6 @@ Two targets, `x86_64-linux` and `x86_64-windows`. The facts and most sources are
 
 Each batch ends green, its lines of `DESIGN.md`, `AGENTS.md` and the crates' `AGENTS.md` with it.
 
-### x86-64 Linux
-
-- [ ] **2. The instructions**, `x86_64/inst`, and the assembler with its labels. Tests: each form at both ends
-  of its registers and immediates, `r8` and up, and `rsp`, `rbp`, `r12` and `r13` as a base, which encode
-  apart. The expected bytes are checked by hand against `llvm-mc`.
-- [ ] **5. The code**: arithmetic, conversions, calls, the start and the panic, and `x86_64-linux` in the
-  tests' `TARGETS`. Two targets are ELF now, so a file's machine is compared too. Cases to add to
-  `tests/run/` where one is missing: the least integer of each width by -1, divided and its remainder; `u64`
-  to and from both floats around `2^63`; each float comparison with a NaN; shifts by 0 and by the width less
-  one; more than six integer and eight float arguments; a frame of several pages.
-
-Done when the gate runs all of `tests/run/` natively on an x86-64 Linux machine, and CI's x86-64 lane does.
-
 ### x86-64 Windows
 
 - [ ] **6. The PE file**: headers, sections, imports, `.pdata` and the symbols. An `Import` names its library.
@@ -94,6 +68,11 @@ Done when the gate runs all of `tests/run/` natively on an x86-64 Linux machine,
   of a system call there.
 
 Done when CI's Windows lane runs all of `tests/run/` natively.
+
+## Changed
+
+- **The address of a result in memory goes in `r10`**, where the plan had `rdi` before the arguments: with a
+  register of its own, as `x8` is, the emitter passes it one way on both architectures.
 
 ## Risks
 

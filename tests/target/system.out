@@ -10,3 +10,9 @@ aarch64
 macos
 aarch64
 --- status 0
+=== x86_64-linux: build
+--- status 0
+=== x86_64-linux: interpret
+linux
+x86_64
+--- status 0

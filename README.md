@@ -37,9 +37,9 @@ hype build [package] [--target <arch>-<os>] [--output <path>]
 
 checks a package and writes its program as an executable, to `build/<target>/<package>` in the
 package's folder unless `--output` names a path: `game` for a manifest's `name = "mona.game"`.
-The targets so far are `aarch64-linux`, a static executable that links nothing, and
-`aarch64-macos`, signed as a linker signs and ready to run on Apple silicon; `--target` is
-needed on any other machine.
+The targets so far are `aarch64-linux` and `x86_64-linux`, a static executable that links
+nothing, and `aarch64-macos`, signed as a linker signs and ready to run on Apple silicon;
+`--target` is needed on any other machine.
 
 ```
 hype run [package]

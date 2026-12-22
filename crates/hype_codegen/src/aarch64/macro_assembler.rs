@@ -10,6 +10,7 @@ use crate::arguments::{Convention, StackSlots};
 use crate::checks::Site;
 use crate::code::{Code, Label};
 use crate::extension::Extension;
+use crate::float_bounds::{FloatBounds, Least};
 use crate::frame::Frame;
 use crate::macro_assembler::{MacroAssembler, Mem, Status, TooLarge};
 use crate::symbols::Symbols;
@@ -180,15 +181,17 @@ impl MacroAssembler for Assembler {
 
     /// `adrp` and `add`.
     fn address_of(&mut self, rd: Reg, target: SymbolRef) {
-        self.code.link(RelocationKind::AdrPage21, target);
-        self.push(Inst::Adrp { rd });
-        self.code.link(RelocationKind::AddLo12, target);
-        self.push(Inst::Imm {
-            op: ImmOp::Add,
-            rd,
-            rn: rd,
-            imm: 0,
-        });
+        self.push_linked(Inst::Adrp { rd }, RelocationKind::AdrPage21, target);
+        self.push_linked(
+            Inst::Imm {
+                op: ImmOp::Add,
+                rd,
+                rn: rd,
+                imm: 0,
+            },
+            RelocationKind::AddLo12,
+            target,
+        );
     }
 
     fn copy(&mut self, size: u64) {
@@ -427,19 +430,14 @@ impl MacroAssembler for Assembler {
                     rm: number,
                 });
                 self.branch_if(Cond::Vs, unfit);
-                let width = i32::from(to.bits());
-                let (past, least, below) = match to.signedness() {
-                    // `x <= -2^(w-1) - 1` drops past the least where a float holds that
-                    // bound; where it does not, a float below the least is a whole number
-                    // below it.
-                    Signedness::Signed if width <= Self::precision(from) => {
-                        (pow2(width - 1), -pow2(width - 1) - 1.0, Cond::Ls)
-                    }
-                    Signedness::Signed => (pow2(width - 1), -pow2(width - 1), Cond::Mi),
-                    Signedness::Unsigned => (pow2(width), -1.0, Cond::Ls),
+                let bounds = FloatBounds::new(from, to);
+                let below = match bounds.least {
+                    Least::Included(_) => Cond::Mi,
+                    Least::Excluded(_) => Cond::Ls,
                 };
-                for (bound_value, cond) in [(past, Cond::Ge), (least, below)] {
-                    self.mov_imm(temp, float_bits(from, bound_value));
+                let (Least::Included(least) | Least::Excluded(least)) = bounds.least;
+                for (bits, cond) in [(bounds.end, Cond::Ge), (least, below)] {
+                    self.mov_imm(temp, bits);
                     self.push(Inst::FmovToFp {
                         size,
                         rd: bound,
@@ -514,13 +512,11 @@ impl MacroAssembler for Assembler {
     }
 
     fn call(&mut self, target: SymbolRef) {
-        self.code.link(RelocationKind::Call26, target);
-        self.push(Inst::Bl { offset: 0 });
+        self.push_linked(Inst::Bl { offset: 0 }, RelocationKind::Call26, target);
     }
 
     fn jump(&mut self, target: SymbolRef) {
-        self.code.link(RelocationKind::Call26, target);
-        self.push(Inst::B { offset: 0 });
+        self.push_linked(Inst::B { offset: 0 }, RelocationKind::Call26, target);
     }
 
     /// `x16` is lost, as to a linker's own code for such a call.
@@ -655,15 +651,6 @@ impl Assembler {
         ));
         self.push(Inst::cmp(extended, value));
         self.check(Cond::Ne, PanicKind::Overflow, site);
-    }
-
-    /// The bits of a float's significand, the one before its point among them: the widest
-    /// whole numbers it holds all of.
-    const fn precision(ty: FloatType) -> i32 {
-        match ty {
-            FloatType::F32 => 24,
-            FloatType::F64 => 53,
-        }
     }
 
     /// What an integer type's sign picks.
@@ -874,27 +861,5 @@ impl Assembler {
             rd: Self::LHS,
             rn: rd,
         });
-    }
-}
-
-/// `2^exponent`, which a float holds exactly for the exponents of an integer's width.
-fn pow2(exponent: i32) -> f64 {
-    debug_assert!((0..=64).contains(&exponent));
-    f64::from_bits(u64::try_from(1023 + exponent).expect("a positive exponent") << 52)
-}
-
-/// The bits of `value` as a float of the type `ty` holds them, which holds it exactly.
-fn float_bits(ty: FloatType, value: f64) -> u64 {
-    match ty {
-        FloatType::F32 => {
-            #[expect(
-                clippy::cast_possible_truncation,
-                reason = "the bound is a whole number an `f32` holds exactly"
-            )]
-            let narrow = value as f32;
-            debug_assert_eq!(f64::from(narrow), value);
-            u64::from(narrow.to_bits())
-        }
-        FloatType::F64 => value.to_bits(),
     }
 }

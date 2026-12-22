@@ -111,8 +111,9 @@ it fast.
   [`AGENTS.md`](tests/AGENTS.md) says what each holds; `hype_corpus`'s `Suite` names them.
 - **A `tests/run/` case runs twice, and the two must agree**: in the interpreter, and as the
   executable `hype build` writes. Every machine builds each case for every target,
-  `aarch64-linux` and `aarch64-macos`, and holds each file to start as its format does; only a
-  machine that is one of them runs it, which in CI are the arm64 Linux lane and the macOS one.
+  `aarch64-linux`, `aarch64-macos` and `x86_64-linux`, and holds each file to start as its format
+  does; only a machine that is one of them runs it, which in CI are both Linux lanes and the macOS
+  one.
   So a change to one system's code is green on a machine of the other before that code has run
   once: CI's answer is the one that counts.
 - **`gate-doctest` is a lane of its own**: `cargo test --tests` leaves doc examples out, and

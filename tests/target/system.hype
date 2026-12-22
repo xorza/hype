@@ -25,6 +25,6 @@ fn main() uses impl Out {
     comptime if target().arch == Arch.Aarch64 {
         tell("aarch64")
     } else {
-        tell(false)
+        tell("x86_64")
     }
 }

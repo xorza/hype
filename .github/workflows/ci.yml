@@ -29,8 +29,8 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        # Linux on arm64 and macOS, whose runner is an arm64 one, are the targets `hype build`
-        # has code for: there the tests run the executables they build, and elsewhere only
+        # Linux on both architectures and macOS, whose runner is an arm64 one, are the targets
+        # `hype build` has code for: there the tests run the executables they build, and elsewhere only
         # build them. 24.04, as the pinned workflow check knows no arm64 label of 26.04 yet.
         os: [ubuntu-26.04, ubuntu-24.04-arm, macos-26, windows-2025]
     steps:

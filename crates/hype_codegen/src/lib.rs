@@ -16,17 +16,18 @@ mod compiler;
 mod emitter;
 mod error;
 mod extension;
+mod float_bounds;
 mod frame;
 mod macro_assembler;
 mod symbols;
 mod system;
 mod width;
+mod x86_64;
 
 use hype_link::Object;
 use hype_sema::{InstanceId, Program};
 use hype_target::{Arch, Os, Target};
 
-use crate::aarch64::assembler::Assembler;
 use crate::compiler::Compiler;
 pub use crate::error::CodegenError;
 use crate::system::System;
@@ -40,18 +41,21 @@ pub fn compile(program: &Program, entry: InstanceId) -> Result<Object, CodegenEr
     );
     // The code that starts and ends a program asks its system, so the system is part of it.
     let target = program.target();
-    let system = match target {
+    match target {
         Target {
             arch: Arch::Aarch64,
             os: Os::Linux,
-        } => System::Linux,
+        } => Compiler::<aarch64::assembler::Assembler>::new(System::Linux).compile(program, entry),
         Target {
             arch: Arch::Aarch64,
             os: Os::Macos,
-        } => System::Macos,
-        _ => return Err(CodegenError::Unsupported(target)),
-    };
-    Compiler::<Assembler>::new(system).compile(program, entry)
+        } => Compiler::<aarch64::assembler::Assembler>::new(System::Macos).compile(program, entry),
+        Target {
+            arch: Arch::X86_64,
+            os: Os::Linux,
+        } => Compiler::<x86_64::assembler::Assembler>::new(System::Linux).compile(program, entry),
+        _ => Err(CodegenError::Unsupported(target)),
+    }
 }
 
 /// A program for a test, from the text of its one module.
@@ -76,6 +80,10 @@ pub(crate) mod fixture {
     };
     pub(crate) const LINUX: Target = Target {
         arch: Arch::Aarch64,
+        os: Os::Linux,
+    };
+    pub(crate) const LINUX_X86_64: Target = Target {
+        arch: Arch::X86_64,
         os: Os::Linux,
     };
 
@@ -119,16 +127,16 @@ mod tests {
     use hype_link::LinkError;
 
     use super::*;
-    use crate::fixture::{LINUX, MACOS};
+    use crate::fixture::{LINUX, LINUX_X86_64, MACOS};
 
     #[test]
-    fn every_other_target_is_unsupported() {
+    fn a_target_with_no_code_is_unsupported() {
         for arch in Arch::ALL {
             for os in Os::ALL {
                 let target = Target { arch, os };
                 let (program, entry) = fixture::program_for("fn main() { }", target);
                 let compiled = compile(&program, entry);
-                if [LINUX, MACOS].contains(&target) {
+                if [LINUX, MACOS, LINUX_X86_64].contains(&target) {
                     assert!(compiled.is_ok());
                 } else {
                     assert_eq!(compiled.err(), Some(CodegenError::Unsupported(target)));
@@ -169,6 +177,9 @@ fn main() {
         let linux = build(LINUX).unwrap();
         assert!(linux.starts_with(b"\x7fELF"));
         assert_eq!(build(LINUX).unwrap(), linux);
+        let linux_x86_64 = build(LINUX_X86_64).unwrap();
+        assert!(linux_x86_64.starts_with(b"\x7fELF"));
+        assert_eq!(build(LINUX_X86_64).unwrap(), linux_x86_64);
 
         let macos = build(MACOS).unwrap();
         assert!(macos.starts_with(&[0xcf, 0xfa, 0xed, 0xfe]));
@@ -177,7 +188,7 @@ fn main() {
         // where it starts ends it, and a panic writes.
         // The line of `n - 1`, the `n` in column 9 after four spaces and `fib(`: once, and
         // nothing of the name the file was read under.
-        for built in [&linux, &macos] {
+        for built in [&linux, &linux_x86_64, &macos] {
             let count = |bytes: &[u8]| built.windows(bytes.len()).filter(|it| *it == bytes).count();
             assert_eq!(count(b"src/main.hype:7:9: panic: integer overflow\n"), 1);
             assert_eq!(count(b"read/as/this"), 0);

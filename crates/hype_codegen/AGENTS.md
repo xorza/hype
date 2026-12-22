@@ -10,17 +10,26 @@ Decisions of the backend, and of the files `hype_link` writes for it.
   architecture, where each new `Mir` operation is written in all of them.
 - **aarch64 came first**: one set of instructions serves Linux, whose static executable is the simplest
   format, and macOS. Refused: x86-64 Linux, after which macOS needs a second backend and a second format.
-- **One calling convention, AAPCS64's for scalars**, a two-word reference in two registers and any other
-  aggregate as the address of a copy the caller owns. Refused: its rules for small aggregates, as no
-  struct crosses to C by value.
+- **One calling convention an architecture, the same on every system: AAPCS64's for scalars and System
+  V's**, a two-word reference in two registers and any other aggregate as the address of a copy the
+  caller owns. The address of a result in memory goes in a register no argument takes, `x8` and `r10`.
+  Refused: the rules of either for small aggregates, as no struct crosses to C by value; System V's
+  `rdi` for that address, which moves every argument by one.
+- **On x86-64 a call keeps `rsp` and `rbp` alone**, where System V keeps five more: the emitter needs
+  eight registers beside those that pass arguments, and holds nothing in one across a call. Refused:
+  saving the five in each function that uses them, which is every one.
+- **On x86-64 every branch takes 32 bits.** Refused: short ones where they reach, a second pass over the
+  function, which is the optimizing backend's.
+- **SSE2 is x86-64's floor**, which every processor of it has. Refused: x86-64-v2 or v3, for instructions
+  this backend would not use.
 - **An external function on macOS is called by Apple's rule, a function of Hype by one of its own**: the
   first packs what it passes on the stack.
 - **A float is held as its bits in a general register** and moved for each operation, so every scalar has
   one kind of slot, load and store.
 - **Each check branches to code of its own past the function's last block**, which hands on the line to
   print. Refused: one tail a function, with an instruction more on the path that does not panic.
-- **A float is held to an integer's range before it is converted**: `fcvtzs` saturates, and an `i64`
-  cannot tell `2^63` from its largest value afterwards.
+- **A float is held to an integer's range before it is converted**: `fcvtzs` saturates and `cvttsd2si`
+  gives the least integer, and an `i64` cannot tell `2^63` from its largest value afterwards.
 - **A frame over a page touches every page as it grows**, so none steps over the guard below the stack.
 - **A frame under 16 MiB and a function under 1 MiB, each an error that names the function.** Refused:
   offsets built in a register and branches through islands, for sizes no written function has.

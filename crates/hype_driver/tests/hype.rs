@@ -67,10 +67,17 @@ A package is a folder with a `package.hype` and a `src`: the current folder wher
 ";
 
 /// The targets an executable is written for, each with what its file starts with: the
-/// mark of the format its system runs.
-const TARGETS: [(&str, &[u8]); 2] = [
-    ("aarch64-linux", b"\x7fELF"),
-    ("aarch64-macos", &[0xcf, 0xfa, 0xed, 0xfe]),
+/// mark of the format its system runs, up to the machine it is for.
+const TARGETS: [(&str, &[u8]); 3] = [
+    (
+        "aarch64-linux",
+        b"\x7fELF\x02\x01\x01\0\0\0\0\0\0\0\0\0\x02\0\xb7\0",
+    ),
+    ("aarch64-macos", &[0xcf, 0xfa, 0xed, 0xfe, 0x0c, 0, 0, 0x01]),
+    (
+        "x86_64-linux",
+        b"\x7fELF\x02\x01\x01\0\0\0\0\0\0\0\0\0\x02\0\x3e\0",
+    ),
 ];
 
 #[test]
@@ -328,9 +335,7 @@ fn check_programs(suite: Suite, args: &[&str]) {
 /// interpreter, which answers the calls of each target's system.
 #[test]
 fn run() {
-    // On x86-64 Linux has other numbers for its system calls, so it is a run of its own.
-    let targets = TARGETS.iter().map(|&(target, _)| target);
-    for target in targets.chain(["x86_64-linux"]) {
+    for (target, _) in TARGETS {
         check_programs(Suite::Run, &["interpret", "--target", target]);
     }
 }
