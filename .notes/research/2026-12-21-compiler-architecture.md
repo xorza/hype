@@ -1,6 +1,6 @@
 # Compiler architecture: what other compilers do (2026-12-21)
 
-Facts the architecture proposal cites. Each names its source; nothing here is a decision.
+Facts the compiler's and the language's decisions rest on. Each names its source; nothing here is a decision.
 
 ## Data layout
 

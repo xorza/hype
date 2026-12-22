@@ -3,6 +3,8 @@
 A programming language and its compiler, written in Rust. [`DESIGN.md`](DESIGN.md) is the
 language: what it states is decided, and its "Not decided yet" list waits for the user. A
 semantic question the document does not answer goes to the user, never into code as a guess.
+[`ARCHITECTURE.md`](ARCHITECTURE.md) is the compiler: the forms a program goes through, who owns
+what, the order the work flows in, and the decisions behind that shape.
 
 The compiler is one executable, `hype`, with its own backend and no LLVM. The standard library is
 not built into it: it is fetched like any other package.
@@ -126,10 +128,12 @@ it fast.
   version-sorted in each section, `[package]`'s `name` and `version` first and `description` last,
   sections in the [Cargo reference](https://doc.rust-lang.org/cargo/reference/manifest.html)'s
   order.
-- **Decisions live here and in doc comments**, each with its reason and source; a crate that
-  gathers its own gets its own `AGENTS.md`. Language decisions live in `DESIGN.md`.
+- **Decisions live here and in doc comments**, each with its reason and source; `hype_syntax`,
+  `hype_sema`, `hype_codegen` and `library/` have an `AGENTS.md` of their own, and another crate gets
+  one as it gathers its own. Language decisions live in `DESIGN.md`, a refused option beside its rule.
 - **`.notes/` holds what is not a lasting decision**: `ISSUES.md` the open issues, `research/` the
-  dated facts and measurements a decision cites, and a `proposal-*.md` one piece of work: its
+  dated facts and measurements a decision cites, `unbuilt.md` the reasons for what is decided and has
+  no proposal yet, and a `proposal-*.md` one piece of work: its
   plan and the reasons for what it decides. As the work lands, a language rule goes to
   `DESIGN.md` and a rule of the compiler here or to a doc comment; the proposal is deleted with
   its last item.

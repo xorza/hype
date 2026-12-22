@@ -1,0 +1,5 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="-100 -100 200 200" width="512" height="512">
+  <title>Hype</title>
+  <defs><clipPath id="hype-logo"><circle r="100"/></clipPath></defs>
+  <g clip-path="url(#hype-logo)"><path fill="#D9FC15" transform="skewX(-30)" d="M-200 -120h118v240h-118ZM82 -120h118v240h-118ZM31 -120h28v240h-28ZM-59 -120h28v240h-28ZM-14 -120h28v240h-28ZM-42 -14.5h84v29h-84Z"/></g>
+</svg>

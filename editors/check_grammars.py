@@ -615,6 +615,20 @@ def check_textmate(config: Path, editors: Path, corpus: "Corpus", registry_type)
     return failed
 
 
+def check_icons(editors: Path, root: Path) -> int:
+    """The VS Code extension's icons against the logo: the same shape, darker for a light theme."""
+    logo = (root / "assets/logo.svg").read_text()
+    assert logo.count("#D9FC15") == 1, "the logo has not its one color"
+    wanted = {"dark": logo, "light": logo.replace("#D9FC15", "#6B7F00")}
+    failed = 0
+    for theme, text in wanted.items():
+        path = editors / f"vscode/icons/hype-{theme}.svg"
+        if path.read_text() != text:
+            print(f"{path.relative_to(root)}: is not the logo")
+            failed += 1
+    return failed
+
+
 class Corpus:
     """The compiler's test files the grammars are held to."""
 
@@ -656,6 +670,7 @@ def main():
         pool.submit(check_generated, editors / f"tree-sitter-hype{name}") for name in grammars
     ]
     failed = check_word_lists(editors, corpus, table)
+    failed += check_icons(editors, corpus.root)
     # The CLI finds a grammar in the folders its configuration names, and warns where there is none.
     with tempfile.TemporaryDirectory() as folder:
         config = Path(folder) / "config.json"

@@ -26,7 +26,11 @@
         "extensions": [
           ".hype"
         ],
-        "configuration": "./language-configuration.json"
+        "configuration": "./language-configuration.json",
+        "icon": {
+          "light": "./icons/hype-light.svg",
+          "dark": "./icons/hype-dark.svg"
+        }
       },
       {
         "id": "hype-ast",

@@ -16,7 +16,7 @@ Zed extension that colors with them, and a VS Code extension of TextMate grammar
   write alike.
 - **`zed`** — the extension: the four languages, and their queries.
 - **`vscode`** — the same four languages for VS Code: a manifest, a TextMate grammar each, and
-  the brackets and comments of `.hype` files.
+  the brackets and comments of `.hype` files, and their icon.
 - **`check_grammars.py`** — every grammar here against the compiler's test files, with
   `textmate.py`, which reads a TextMate grammar as VS Code does.
 
@@ -55,3 +55,11 @@ Decisions:
   tree-sitter grammar finds in the corpus must carry the scope its kind expects. `textmate.py`
   tokenizes as `vscode-textmate` does, with Python's `re` for Oniguruma, so a pattern keeps to
   the syntax both read alike. Refused: `vscode-tmgrammar-test`, an npm dependency and Node.
+- **A `.hype` file has the logo as its icon in VS Code**, the language's
+  [default icon](https://code.visualstudio.com/api/extension-guides/file-icon-theme#language-default-icons),
+  shown under a file icon theme that has none of its own for it. A package holds its own files, so it is
+  a copy, and on a light theme a darker green, as the logo's fades on white; `check_grammars.py` holds
+  both to `assets/logo.svg`.
+- **Zed gives a language's extension no place for an icon**: its own table or the icon theme a person
+  picks maps a suffix to one. Refused: an icon theme in the extension, as what a theme does not map has
+  the plain file's icon, so picking it for `.hype` loses every other.
