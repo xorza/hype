@@ -19,6 +19,9 @@ comptime MODE_RUN = 0o777_i32
 comptime CLOCK_UPTIME_RAW = 8_i32
 comptime SC_NPROCESSORS_ONLN = 58_i32
 
+comptime SIGPIPE = 13_i32
+comptime SIG_IGN = 1_usize
+
 /// A thread's stack, as large as the first thread's is by default.
 comptime STACK = 0x800000_usize
 
@@ -129,6 +132,11 @@ pub fn read(file: i32, into: &mut [u8]) -> Result[usize, IoError] {
 
 pub fn write(file: i32, bytes: &[u8]) -> Result[usize, IoError] {
     result(unsafe { c.write(file, bytes.as_ptr(), bytes.len()) })
+}
+
+/// Has a write to a pipe nobody reads give its error alone.
+pub fn ignore_broken_pipe() {
+    unsafe { c.signal(SIGPIPE, SIG_IGN) }.drop()
 }
 
 pub fn close(file: i32) {

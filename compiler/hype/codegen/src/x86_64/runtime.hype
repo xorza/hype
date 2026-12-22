@@ -3,7 +3,7 @@
 //! program, each system in its own way: a file here a system, with the same functions.
 
 use collections.id.Id
-use macro_assembler.{MacroAssembler, Mem, Status}
+use macro_assembler.{MacroAssembler, Mem, Start, Status}
 use names.{Name, Names}
 use reg.Reg
 use std.panic.{assert, panic}
@@ -37,10 +37,10 @@ impl Runtime {
         }
     }
 
-    /// The system starts the program here, with the stack it made. It runs `main` and ends the
-    /// program with the status `main` gives. Where the system leaves the arguments and the
-    /// environment on the stack, it keeps where they are in `words`, `start_data`'s.
-    pub fn start(self: &mut Self, words: Id[Name], main: Id[Name], status: Status) {
+    /// The system starts the program here, with the stack it made. Windows leaves nothing on it
+    /// to keep in `words`.
+    pub fn start(self: &mut Self, start: Start) {
+        let Start(words, runtime, main, status) = start
         match self.system {
             System.Linux => {
                 linux.started(self.asm)
@@ -51,6 +51,9 @@ impl Runtime {
             },
             System.Macos => { panic("no code is written for macOS on x86-64") },
             System.Windows => self.asm.enter(windows.FRAME_SIZE),
+        }
+        if let runtime = runtime {
+            self.asm.call(runtime)
         }
         self.asm.call(main)
         if status == Status.Zero {

@@ -115,6 +115,12 @@ fn runtime_start_thread(thread: *mut u64, argument: *mut u8) -> bool {
     false
 }
 
+/// What an executable calls before its first function.
+@lang(runtime_start)
+fn runtime_start() {
+    system.start()
+}
+
 /// What a thread runs.
 @lang(runtime_thread)
 fn runtime_thread(argument: *mut u8) {

@@ -141,17 +141,8 @@ pub(crate) trait MacroAssembler: Debug + Default {
     /// The 8 bytes at `TO` are `RHS` where they were `LHS`, and `LHS` is what they were.
     fn atomic_compare_swap(&mut self);
 
-    /// Where the system starts the program, with the stack it made: keeps where the arguments
-    /// and the environment are in `words`, `start_data`'s, runs `main` and ends the program
-    /// with a status.
-    fn write_start(
-        &mut self,
-        symbols: &mut Symbols,
-        system: System,
-        words: SymbolRef,
-        main: SymbolRef,
-        status: Status,
-    );
+    /// Where the system starts the program, with the stack it made.
+    fn write_start(&mut self, symbols: &mut Symbols, system: System, start: Start);
     /// What a call of the heap of `arg_count` arguments runs: gives `runtime` the address of
     /// `state` before them, and returns what it returns.
     fn write_heap(&mut self, state: SymbolRef, runtime: SymbolRef, arg_count: u8);
@@ -171,6 +162,17 @@ pub(crate) trait MacroAssembler: Debug + Default {
 pub(crate) struct Mem<R> {
     pub(crate) base: R,
     pub(crate) offset: u64,
+}
+
+/// What the system starts: it keeps where the arguments and the environment are in `words`,
+/// `start_data`'s, calls `runtime`, the library's, where there is one, runs `main` and ends the
+/// program with a status.
+#[derive(Debug, Clone, Copy)]
+pub(crate) struct Start {
+    pub(crate) words: SymbolRef,
+    pub(crate) runtime: Option<SymbolRef>,
+    pub(crate) main: SymbolRef,
+    pub(crate) status: Status,
 }
 
 /// The status a program ends with once its first function returns.

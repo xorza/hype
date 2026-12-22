@@ -3,7 +3,7 @@ use collections.id.Id
 use emitter.{Buffers, Emitter}
 use error.CodegenError
 use frame.Frame
-use macro_assembler.{MacroAssembler, Parts, Status}
+use macro_assembler.{MacroAssembler, Parts, Start, Status}
 use names.{Item, Name, Names}
 use sema.program.Program
 use sema.program.instance.Instance
@@ -155,7 +155,12 @@ impl[M: MacroAssembler] Writer[M] {
                 } else {
                     Status.Returned
                 }
-                self.asm.write_start(&mut self.names, system, words, main, status)
+                let runtime = match program.runtime_start() {
+                    Some(runtime) => Some(self.names.function(Item.Instance(value: runtime))),
+                    None => None,
+                }
+                let start = Start(words: words, runtime: runtime, main: main, status: status)
+                self.asm.write_start(&mut self.names, system, start)
             },
             Item.Panic => {
                 let lock = match program.panic_lock() {

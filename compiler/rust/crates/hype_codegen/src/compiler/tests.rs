@@ -334,6 +334,18 @@ fn main() {{
 }
 
 #[test]
+fn a_program_starts_by_what_the_library_has_run_first() {
+    let start = |system| {
+        let source = "@lang(runtime_start)\nfn runtime_start() { }\nfn main() { }";
+        let functions = written_on(source, system).unwrap();
+        functions.into_iter().map(|it| it.name).collect::<Vec<_>>()
+    };
+    for system in [System::Linux, System::Macos] {
+        assert_eq!(start(system), ["_start", "main", "runtime_start"]);
+    }
+}
+
+#[test]
 fn an_argument_past_dots_is_passed_on_the_stack() {
     let functions = written_on(
         "unsafe extern fn open(path: *u8, flags: i32, ...) -> i32

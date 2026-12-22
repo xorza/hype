@@ -88,8 +88,6 @@ it, as Rust and Zig keep theirs. It moves out when packages are fetched.
   place, quadratic for a text someone chose to be.
 - **A `char`'s method says `ascii` where Unicode has a wider answer**, which takes tables and waits for a user,
   as upper and lower case do.
-- **`Option` and `Result` have `Show`, as `@derive(Show)` would write it**, so `assert_eq` takes one. Cost:
-  `None` printed where an `else` was forgotten.
 - **`b.then(|| x)` is `Some(x)` or `None`**, as Rust's [`then`](https://doc.rust-lang.org/std/primitive.bool.html#method.then),
   and calls the closure only where `b` is `true`. Refused: `then_some(x)` beside it, a second spelling that computes `x` either
   way. Cost: a result that is a reference takes `move ||`, as a closure captures by reference.
@@ -122,6 +120,12 @@ it, as Rust and Zig keep theirs. It moves out when packages are fetched.
   compiler's `panic_text` calls. The line of a failed check, in a program that may have no library, is
   written by the backend, as bytes.
 - **An error's text is short, in lower case, with no full stop**, as it follows `error: `.
+- **`runtime_start` ignores `SIGPIPE`, and a child is given the system's own way back**, as in Rust. An ignored signal stays so
+  in the program a child becomes, which would then write on where nobody reads. The backend calls the function
+  before `main`, so no write asks for it. Refused: a handler that does nothing, as
+  [Zig](https://github.com/ziglang/zig/blob/0.14.1/lib/std/start.zig) has, which a child does not get, but which takes
+  code of its own for each system to return from; the signal held back around each write, several system calls more. Cost: a
+  program its parent has ignore the signal does not pass that on.
 - **`Processes` names a child by plain numbers, and `Child` is a struct over them**, as `File` is over `Fs`. A wrong number
   is an error and nothing `unsafe`.
 - **Linux lends the child its memory until its program starts**, on a stack of its own, as musl does: 0.3 ms whatever the

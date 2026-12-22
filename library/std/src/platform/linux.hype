@@ -19,6 +19,7 @@ comptime WRITE = number(64, 1)
 comptime READLINKAT = number(78, 267)
 comptime FUTEX = number(98, 202)
 comptime SCHED_GETAFFINITY = number(123, 204)
+comptime RT_SIGACTION = number(134, 13)
 comptime GETTID = number(178, 186)
 comptime CLOCK_GETTIME = number(113, 228)
 comptime MUNMAP = number(215, 11)
@@ -52,6 +53,11 @@ comptime MODE = 0o666_usize
 /// The same, who may run it too, or go into a folder.
 comptime MODE_RUN = 0o777_usize
 comptime CLOCK_MONOTONIC = 1_usize
+
+comptime SIGPIPE = 13_usize
+/// The signal ends the program.
+pub comptime SIG_DFL = 0_usize
+pub comptime SIG_IGN = 1_usize
 
 /// Of `linux/futex.h`, each with `FUTEX_PRIVATE_FLAG`: no other process waits.
 comptime FUTEX_WAIT = 128_usize
@@ -193,6 +199,15 @@ pub fn read(file: i32, into: &mut [u8]) -> Result[usize, IoError] {
 pub fn write(file: i32, bytes: &[u8]) -> Result[usize, IoError] {
     let start = bytes.as_ptr().address()
     result(unsafe { syscall(WRITE, usize.wrapping_from(file), start, bytes.len(), 0, 0, 0) })
+}
+
+/// What the system does where the program writes to a pipe nobody reads: `SIG_DFL` or `SIG_IGN`.
+pub fn on_broken_pipe(action: usize) {
+    // A `sigaction` of the kernel: what is done, and its flags, its return and its mask, 8 bytes, which
+    // these two have no use for.
+    let action = [action, 0, 0, 0]
+    let at = action.as_slice().as_ptr().address()
+    unsafe { syscall(RT_SIGACTION, SIGPIPE, at, 0, 8, 0, 0) }.drop()
 }
 
 pub fn close(file: i32) {

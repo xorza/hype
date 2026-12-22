@@ -148,6 +148,11 @@ fn ends(heap: Heap, this: &Str) -> Result[(), IoError]
         Ended.Killed(signal: 11)
     }
     assert_eq(given.ended, crashed)
+    if target().os != Os.Windows {
+        // This program ignores `SIGPIPE`, 13, and a child does not, or the shell would go on.
+        let child = start("/bin/sh", &["-c", "kill -13 $$"], None, Streams.Shared)?
+        assert_eq(child.wait()?, Ended.Killed(signal: 13))
+    }
     print("each end")
 }
 

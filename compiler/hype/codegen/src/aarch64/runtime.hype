@@ -7,7 +7,7 @@ use aarch64.inst.{BinaryOp, Cond, Inst, cmp_imm, mov}
 use aarch64.reg.{SP, X0, X1, X19, X2, X20, X9}
 use aarch64.runtime.{linux, macos}
 use collections.id.Id
-use macro_assembler.{MacroAssembler, Mem, Status}
+use macro_assembler.{MacroAssembler, Mem, Start, Status}
 use names.{Name, Names}
 use reg.Reg
 use std.panic.{assert, panic}
@@ -28,10 +28,9 @@ comptime BYTES: Reg = X19
 comptime LEN: Reg = X20
 
 impl Runtime {
-    /// The system starts the program here, with the stack it made. It keeps where the
-    /// arguments and the environment are in `words`, `start_data`'s, runs `main` and ends the
-    /// program with the status `main` gives.
-    pub fn start(self: &mut Self, words: Id[Name], main: Id[Name], status: Status) {
+    /// The system starts the program here, with the stack it made.
+    pub fn start(self: &mut Self, start: Start) {
+        let Start(words, runtime, main, status) = start
         if self.system == System.Linux {
             linux.started(self.asm)
         }
@@ -41,6 +40,9 @@ impl Runtime {
         self.asm.store(Width.W, X0, Mem(base: X9, offset: 0))
         self.asm.store(Width.X, X1, Mem(base: X9, offset: 8))
         self.asm.store(Width.X, X2, Mem(base: X9, offset: 16))
+        if let runtime = runtime {
+            self.asm.call(runtime)
+        }
         self.asm.call(main)
         if status == Status.Zero {
             self.asm.mov_imm(X0, 0)

@@ -4,7 +4,7 @@ use hype_sema::{InstanceId, Program, Repr, Scalar};
 use crate::emitter::{Buffers, Emitter};
 use crate::error::CodegenError;
 use crate::frame::{Frame, FrameTooLarge};
-use crate::macro_assembler::{MacroAssembler, Status, TooLarge};
+use crate::macro_assembler::{MacroAssembler, Start, Status, TooLarge};
 use crate::symbols::{Item, Symbols};
 use crate::system::System;
 
@@ -68,13 +68,15 @@ impl<M: MacroAssembler> Compiler<M> {
                     Repr::Scalar(Scalar::Unit) => Status::Zero,
                     _ => Status::Returned,
                 };
-                self.asm.write_start(
-                    &mut self.symbols,
-                    self.system,
-                    SymbolRef::Datum(words),
-                    SymbolRef::Function(main),
+                let runtime = program.runtime_start();
+                let runtime = runtime.map(|it| self.symbols.function(Item::Instance(it)));
+                let start = Start {
+                    words: SymbolRef::Datum(words),
+                    runtime: runtime.map(SymbolRef::Function),
+                    main: SymbolRef::Function(main),
                     status,
-                );
+                };
+                self.asm.write_start(&mut self.symbols, self.system, start);
             }
             Item::Panic => {
                 let lock = program.panic_lock();

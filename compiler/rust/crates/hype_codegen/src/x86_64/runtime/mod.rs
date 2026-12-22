@@ -4,7 +4,7 @@
 
 use hype_link::SymbolRef;
 
-use crate::macro_assembler::{MacroAssembler, Mem, Status};
+use crate::macro_assembler::{MacroAssembler, Mem, Start, Status};
 use crate::symbols::Symbols;
 use crate::system::System;
 use crate::width::Width;
@@ -53,10 +53,15 @@ impl<'a> Runtime<'a> {
         }
     }
 
-    /// The system starts the program here, with the stack it made. It runs `main` and ends the
-    /// program with the status `main` gives. Where the system leaves the arguments and the
-    /// environment on the stack, it keeps where they are in `words`, `start_data`'s.
-    pub(crate) fn start(&mut self, words: SymbolRef, main: SymbolRef, status: Status) {
+    /// The system starts the program here, with the stack it made. Windows leaves nothing on it
+    /// to keep in `words`.
+    pub(crate) fn start(&mut self, start: Start) {
+        let Start {
+            words,
+            runtime,
+            main,
+            status,
+        } = start;
         match self.system {
             System::Linux => {
                 let started = linux::started(self.asm);
@@ -68,6 +73,9 @@ impl<'a> Runtime<'a> {
             }
             System::Macos => unreachable!("no code is written for macOS on x86-64"),
             System::Windows => self.asm.enter(self.frame_size()),
+        }
+        if let Some(runtime) = runtime {
+            self.asm.call(runtime);
         }
         self.asm.call(main);
         if status == Status::Zero {
@@ -149,6 +157,20 @@ mod tests {
     use crate::x86_64::assembler::bytes;
     use crate::x86_64::inst::{Address, Operand, ShiftOp};
 
+    const WORDS: SymbolRef = SymbolRef::Datum(DatumId::new(0));
+    const MAIN: SymbolRef = SymbolRef::Function(FunctionId::new(1));
+    const RUNTIME: SymbolRef = SymbolRef::Function(FunctionId::new(2));
+
+    /// What a program starts at that has `runtime` run before `main`.
+    const fn starting(runtime: Option<SymbolRef>, status: Status) -> Start {
+        Start {
+            words: WORDS,
+            runtime,
+            main: MAIN,
+            status,
+        }
+    }
+
     /// A function of the runtime for `system`.
     fn written(system: System, write: impl Fn(Runtime<'_>)) -> Assembler {
         let mut asm = Assembler::default();
@@ -168,8 +190,6 @@ mod tests {
 
     #[test]
     fn a_program_starts_with_the_words_of_its_stack() {
-        let words = SymbolRef::Datum(DatumId::new(0));
-        let main = SymbolRef::Function(FunctionId::new(1));
         let at = |base, offset| Address { base, offset };
         let store = |rn, offset| Inst::Store {
             width: Width::X,
@@ -217,21 +237,25 @@ mod tests {
             Inst::Syscall,
         ];
         let asm = written(System::Linux, |mut runtime| {
-            runtime.start(words, main, Status::Returned);
+            runtime.start(starting(None, Status::Returned));
         });
         assert_eq!(asm.code.bytes(), bytes(&[&started[..], &exit].concat()));
         // What each distance ends is the seventh instruction and the eleventh.
         let ends = [7, 11].map(|count| bytes(&started[..count]).len());
         let links = asm.code.links().iter();
         let links: Vec<_> = links.map(|it| (it.at as usize + 4, it.target)).collect();
-        assert_eq!(links, [(ends[0], words), (ends[1], main)]);
+        assert_eq!(links, [(ends[0], WORDS), (ends[1], MAIN)]);
 
         let asm = written(System::Linux, |mut runtime| {
-            runtime.start(words, main, Status::Zero);
+            runtime.start(starting(Some(RUNTIME), Status::Zero));
         });
-        let zero = [mov_imm(Reg::RAX, 0)];
+        // What the library has run first is called once the words are kept, and then `main`.
+        let zero = [Inst::Call { offset: 0 }, mov_imm(Reg::RAX, 0)];
         let expected = [&started[..], &zero, &exit].concat();
         assert_eq!(asm.code.bytes(), bytes(&expected));
+        let links = asm.code.links().iter();
+        let targets: Vec<_> = links.map(|it| it.target).collect();
+        assert_eq!(targets, [WORDS, RUNTIME, MAIN]);
     }
 
     #[test]
@@ -356,8 +380,6 @@ mod tests {
 
     #[test]
     fn windows_is_asked_by_its_library() {
-        let words = SymbolRef::Datum(DatumId::new(0));
-        let main = SymbolRef::Function(FunctionId::new(1));
         let import = |nth| SymbolRef::Import(ImportId::new(nth));
         let sub = |imm| Inst::Imm {
             op: BinaryOp::Sub,
@@ -379,11 +401,11 @@ mod tests {
         };
 
         let asm = written(System::Windows, |mut runtime| {
-            runtime.start(words, main, Status::Returned);
+            runtime.start(starting(None, Status::Returned));
         });
         let expected = [&enter[..], &[Inst::Call { offset: 0 }], &exit].concat();
         assert_eq!(asm.code.bytes(), bytes(&expected));
-        assert_eq!(targets(&asm), [main, import(0)]);
+        assert_eq!(targets(&asm), [MAIN, import(0)]);
 
         // The standard error is the handle -12. `WriteFile` takes it, the bytes, how many,
         // where it says how many it wrote, and a null fifth.

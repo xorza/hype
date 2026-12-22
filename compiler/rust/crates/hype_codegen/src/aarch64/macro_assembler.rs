@@ -12,7 +12,7 @@ use crate::code::{Code, Label};
 use crate::extension::Extension;
 use crate::float_bounds::{FloatBounds, Least};
 use crate::frame::Frame;
-use crate::macro_assembler::{MacroAssembler, Mem, Status, TooLarge};
+use crate::macro_assembler::{MacroAssembler, Mem, Start, TooLarge};
 use crate::symbols::Symbols;
 use crate::system::System;
 use crate::width::Width;
@@ -596,15 +596,8 @@ impl MacroAssembler for Assembler {
         self.mov(Self::LHS, found);
     }
 
-    fn write_start(
-        &mut self,
-        symbols: &mut Symbols,
-        system: System,
-        words: SymbolRef,
-        main: SymbolRef,
-        status: Status,
-    ) {
-        Runtime::new(self, symbols, system).start(words, main, status);
+    fn write_start(&mut self, symbols: &mut Symbols, system: System, start: Start) {
+        Runtime::new(self, symbols, system).start(start);
     }
 
     fn write_heap(&mut self, state: SymbolRef, runtime: SymbolRef, arg_count: u8) {

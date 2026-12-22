@@ -925,6 +925,12 @@ impl Program {
         self.lang_instance(LangItem::RuntimePanicLock)
     }
 
+    /// The instance of what an executable calls before its first function, where the library
+    /// declares it.
+    pub fn runtime_start(&self) -> Option<InstanceId> {
+        self.lang_instance(LangItem::RuntimeStart)
+    }
+
     /// The instance of a function of the library's with no generic parameter.
     fn lang_instance(&self, item: LangItem) -> Option<InstanceId> {
         let def = self.lang.get(item)?;

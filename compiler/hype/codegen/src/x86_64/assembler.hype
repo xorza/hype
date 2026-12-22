@@ -7,7 +7,7 @@ use float_bounds.{FloatBounds, Least, pow2}
 use frame.RECORD_SIZE
 use link.file.put_u32_at
 use link.relocation.RelocationKind
-use macro_assembler.{MacroAssembler, Mem, Parts, Status}
+use macro_assembler.{MacroAssembler, Mem, Parts, Start}
 use names.{Name, Names}
 use reg.{FpReg, Reg}
 use sema.mir.Step
@@ -510,16 +510,9 @@ impl MacroAssembler for X64Assembler {
         self.push(Inst.LockCmpxchg(rn: RHS, at: Address(base: TO, offset: 0)))
     }
 
-    fn write_start(
-        self: &mut Self,
-        names: &mut Names,
-        system: System,
-        words: Id[Name],
-        main: Id[Name],
-        status: Status,
-    ) {
+    fn write_start(self: &mut Self, names: &mut Names, system: System, start: Start) {
         mut runtime = Runtime(asm: self, names: names, system: system)
-        runtime.start(words, main, status)
+        runtime.start(start)
     }
 
     /// A frame and a call, where a jump would do: each function of an executable for Windows

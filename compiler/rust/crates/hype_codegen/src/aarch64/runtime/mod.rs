@@ -7,7 +7,7 @@ use hype_link::SymbolRef;
 use crate::aarch64::assembler::Assembler;
 use crate::aarch64::inst::{BinaryOp, Cond, Inst};
 use crate::aarch64::reg::Reg;
-use crate::macro_assembler::{MacroAssembler, Status};
+use crate::macro_assembler::{MacroAssembler, Start, Status};
 use crate::symbols::Symbols;
 use crate::system::System;
 use crate::width::Width;
@@ -44,10 +44,14 @@ impl<'a> Runtime<'a> {
         }
     }
 
-    /// The system starts the program here, with the stack it made. It keeps where the
-    /// arguments and the environment are in `words`, `start_data`'s, runs `main` and ends the
-    /// program with the status `main` gives.
-    pub(crate) fn start(&mut self, words: SymbolRef, main: SymbolRef, status: Status) {
+    /// The system starts the program here, with the stack it made.
+    pub(crate) fn start(&mut self, start: Start) {
+        let Start {
+            words,
+            runtime,
+            main,
+            status,
+        } = start;
         let at = Reg::X9;
         if self.system == System::Linux {
             linux::started(self.asm);
@@ -66,6 +70,9 @@ impl<'a> Runtime<'a> {
                 base: at,
                 offset,
             });
+        }
+        if let Some(runtime) = runtime {
+            self.asm.call(runtime);
         }
         self.asm.call(main);
         match status {
@@ -169,6 +176,17 @@ mod tests {
 
     const MAIN: SymbolRef = SymbolRef::Function(FunctionId::new(1));
     const WORDS: SymbolRef = SymbolRef::Datum(DatumId::new(0));
+    const RUNTIME: SymbolRef = SymbolRef::Function(FunctionId::new(2));
+
+    /// What a program starts at that has `runtime` run before `main`.
+    const fn starting(runtime: Option<SymbolRef>, status: Status) -> Start {
+        Start {
+            words: WORDS,
+            runtime,
+            main: MAIN,
+            status,
+        }
+    }
 
     /// The count in `x0`, the arguments in `x1` and the environment in `x2` kept in the words.
     fn keep() -> [Inst; 5] {
@@ -298,7 +316,7 @@ mod tests {
             symbols: &mut symbols,
             system: System::Linux,
         };
-        runtime.start(WORDS, MAIN, Status::Zero);
+        runtime.start(starting(None, Status::Zero));
         // The stack holds the count, the arguments, a null, then the environment.
         let started = [
             Inst::Load {
@@ -341,11 +359,20 @@ mod tests {
         let links = [&words_links(20)[..], &[call_main]].concat();
         assert_eq!(runtime.asm.code.links(), links);
 
-        // The status `main` returns is where the call passes it.
+        // The status `main` returns is where the call passes it. What the library has run first is
+        // called before it, once the words are kept.
         runtime.asm.clear();
-        runtime.start(WORDS, MAIN, Status::Returned);
-        let start = [&started[..], &keep(), &[Inst::Bl { offset: 0 }], &end].concat();
+        runtime.start(starting(Some(RUNTIME), Status::Returned));
+        let calls = [Inst::Bl { offset: 0 }; 2];
+        let start = [&started[..], &keep(), &calls, &end].concat();
         assert_eq!(runtime.asm.words(), words(&start));
+        let call = |at, target| Link {
+            at,
+            kind: RelocationKind::Call26,
+            target,
+        };
+        let links = [&words_links(20)[..], &[call(40, RUNTIME), call(44, MAIN)]].concat();
+        assert_eq!(runtime.asm.code.links(), links);
 
         runtime.asm.clear();
         runtime.panic(None);
@@ -455,7 +482,7 @@ mod tests {
             symbols: &mut symbols,
             system: System::Macos,
         };
-        runtime.start(WORDS, MAIN, Status::Zero);
+        runtime.start(starting(None, Status::Zero));
         let exit = |status| [&[movz(Reg::X0, status)][..], &call_import()].concat();
         let start = [&keep()[..], &[Inst::Bl { offset: 0 }], &exit(0)].concat();
         assert_eq!(runtime.asm.words(), words(&start));

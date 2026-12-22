@@ -16,7 +16,7 @@ use float_bounds.{FloatBounds, Least}
 use frame.RECORD_SIZE
 use link.file.put_u32_at
 use link.relocation.RelocationKind
-use macro_assembler.{MacroAssembler, Mem, Parts, Status}
+use macro_assembler.{MacroAssembler, Mem, Parts, Start}
 use names.{Name, Names}
 use reg.{FpReg, Reg}
 use sema.mir.Step
@@ -504,16 +504,9 @@ impl MacroAssembler for A64Assembler {
         self.mov(LHS, TEMP)
     }
 
-    fn write_start(
-        self: &mut Self,
-        names: &mut Names,
-        system: System,
-        words: Id[Name],
-        main: Id[Name],
-        status: Status,
-    ) {
+    fn write_start(self: &mut Self, names: &mut Names, system: System, start: Start) {
         mut runtime = Runtime(asm: self, names: names, system: system)
-        runtime.start(words, main, status)
+        runtime.start(start)
     }
 
     fn write_heap(self: &mut Self, state: Id[Name], runtime: Id[Name], arg_count: usize) {

@@ -178,17 +178,8 @@ pub trait MacroAssembler {
     /// The 8 bytes at `to` are `rhs` where they were `lhs`, and `lhs` is what they were.
     fn atomic_compare_swap(self: &mut Self)
 
-    /// Where the system starts the program, with the stack it made: keeps where the arguments
-    /// and the environment are in `words`, `start_data`'s, runs `main` and ends the program
-    /// with a status.
-    fn write_start(
-        self: &mut Self,
-        names: &mut Names,
-        system: System,
-        words: Id[Name],
-        main: Id[Name],
-        status: Status,
-    )
+    /// Where the system starts the program, with the stack it made.
+    fn write_start(self: &mut Self, names: &mut Names, system: System, start: Start)
 
     /// What a call of the heap of `arg_count` arguments runs: gives `runtime` the address of
     /// `state` before them, and returns what it returns.
@@ -209,6 +200,17 @@ pub trait MacroAssembler {
 /// bounded.
 @derive(Copy)
 pub struct Mem { pub base: Reg, pub offset: u64 }
+
+/// What the system starts: it keeps where the arguments and the environment are in `words`,
+/// `start_data`'s, calls `runtime`, the library's, where there is one, runs `main` and ends the
+/// program with a status.
+@derive(Copy)
+pub struct Start {
+    pub words: Id[Name],
+    pub runtime: Option[Id[Name]],
+    pub main: Id[Name],
+    pub status: Status,
+}
 
 /// The status a program ends with once its first function returns.
 @derive(Copy, Eq)

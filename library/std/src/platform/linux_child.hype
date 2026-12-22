@@ -6,7 +6,9 @@ use fs.OpenMode
 use io_error.IoError
 use platform.arg_list.ArgList
 use platform.buffer.{Buffer, SIZE, new_buffer}
-use platform.linux.{CLONE, close, map, number, open, result, syscall, unmap}
+use platform.linux.{
+    CLONE, SIG_DFL, close, map, number, on_broken_pipe, open, result, syscall, unmap,
+}
 use platform.{posix, system}
 use process.{ChildFiles, Command, Ended, Pipe, Ready, Started}
 
@@ -151,6 +153,8 @@ impl Task {
             if given < 0 {
                 return given
             }
+            // A signal that is ignored stays so in another program, which would not expect it.
+            on_broken_pipe(SIG_DFL)
             if self.folder != 0 {
                 let given = syscall(CHDIR, self.folder, 0, 0, 0, 0, 0)
                 if given < 0 {

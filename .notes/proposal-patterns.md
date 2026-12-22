@@ -73,6 +73,10 @@ fn get(map: &Map, key: &Str) -> &Value from map
 
 - **`a..=b` is a range with its end, and in an index `a..` and `..b` leave an end out**, as in Rust. Refused: `a..=b` alone, where a
   slice to the end names the list twice; ranges in patterns, until somebody needs them.
+- **`a..=b` is a type of its own, `RangeInclusive`, a start and an end**, and `for` asks whether a value is the end before it adds
+  one, so `0..=255_u8` counts to its end. Both compilers parse the form today and refuse it. As the type Rust is
+  [moving to](https://rust-lang.github.io/rfcs/3550-new-range.html). Refused: `a..b + 1` in its place, which overflows there; one
+  type with a mark for both, which each reader of its end has to ask.
 - **Any expression stands in `${…}`, one with a text in it too**, as in [Python](https://peps.python.org/pep-0701/) since 3.12.
   Cost: the lexer and the grammars of the editors count what is open, and a quote that is missing is told less exactly.
 - **`-> &V from map` names the parameters a result borrows from**, as Blood's, where a function's result is else held to all of its
@@ -97,8 +101,8 @@ fn get(map: &Map, key: &Str) -> &Value from map
 ## What it takes back in `DESIGN.md`
 
 `if let`; no guards; an `assert` that looks into its comparison; a bare `uses Net` as an error; `else` for a `Result`; no text in a
-substitution; no positional form of a variant, `Some`, `Ok` and `Err` aside; no `Show` of an `Option`; "there is no lifetime
-syntax", which `from` narrows to no lifetime names.
+substitution; no positional form of a variant, `Some`, `Ok` and `Err` aside; a `Show` of an `Option` as `Some(value: 3)`; "there
+is no lifetime syntax", which `from` narrows to no lifetime names.
 
 ## Plan
 

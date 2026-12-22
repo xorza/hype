@@ -54,6 +54,7 @@ pub(crate) enum LangItem {
     RuntimeThread,
     RuntimeChild,
     RuntimePanicLock,
+    RuntimeStart,
     Box,
     BoxGet,
     BoxGetMut,
@@ -522,6 +523,8 @@ const SPECS: [LangSpec; LangItem::ALL.len()] = [
         "runtime_panic_lock",
         "fn runtime_panic_lock()",
     ),
+    // What an executable calls before its first function.
+    LangSpec::function("runtime_start", "runtime_start", "fn runtime_start()"),
     // What the compiler makes a `Box[dyn T]` and a `Box[fn(…)]` of.
     LangSpec::structure(
         "box",
@@ -728,7 +731,7 @@ const PIECES: [LangVariant; 10] = [
 ];
 
 impl LangItem {
-    const ALL: [Self; 60] = [
+    const ALL: [Self; 61] = [
         Self::Option,
         Self::Result,
         Self::Copy,
@@ -768,6 +771,7 @@ impl LangItem {
         Self::RuntimeThread,
         Self::RuntimeChild,
         Self::RuntimePanicLock,
+        Self::RuntimeStart,
         Self::Box,
         Self::BoxGet,
         Self::BoxGetMut,

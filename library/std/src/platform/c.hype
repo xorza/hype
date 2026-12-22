@@ -54,6 +54,7 @@ pub unsafe extern fn posix_spawn_file_actions_init(actions: *mut usize) -> i32
 pub unsafe extern fn posix_spawnattr_destroy(attributes: *mut usize) -> i32
 pub unsafe extern fn posix_spawnattr_init(attributes: *mut usize) -> i32
 pub unsafe extern fn posix_spawnattr_setflags(attributes: *mut usize, flags: i16) -> i32
+pub unsafe extern fn posix_spawnattr_setsigdefault(attributes: *mut usize, signals: *u32) -> i32
 pub unsafe extern fn pthread_attr_destroy(attributes: *mut u8) -> i32
 pub unsafe extern fn pthread_attr_init(attributes: *mut u8) -> i32
 pub unsafe extern fn pthread_attr_setstacksize(attributes: *mut u8, size: usize) -> i32
@@ -68,6 +69,7 @@ pub unsafe extern fn pthread_threadid_np(thread: usize, id: *mut u64) -> i32
 pub unsafe extern fn read(file: i32, into: *mut u8, len: usize) -> isize
 pub unsafe extern fn readdir_r(folder: usize, entry: *mut u8, found: *mut usize) -> i32
 pub unsafe extern fn realpath(path: *u8, into: *mut u8) -> usize
+pub unsafe extern fn signal(signal: i32, action: usize) -> usize
 pub unsafe extern fn stat(path: *u8, into: *mut u8) -> i32
 pub unsafe extern fn sysconf(name: i32) -> isize
 pub unsafe extern fn unlink(path: *u8) -> i32

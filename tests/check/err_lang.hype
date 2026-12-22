@@ -125,6 +125,9 @@ fn runtime_thread(argument: usize) { }
 fn runtime_child(argument: usize) { }
 @lang(runtime_panic_lock)
 fn runtime_panic_lock(thread: u64) { }
+// A program's start that returns.
+@lang(runtime_start)
+fn runtime_start() -> u8 { 0 }
 //- third
 enum Option { A }
 

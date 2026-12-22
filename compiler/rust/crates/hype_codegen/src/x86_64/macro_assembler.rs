@@ -8,7 +8,7 @@ use crate::code::{Code, Label};
 use crate::extension::Extension;
 use crate::float_bounds::{FloatBounds, Least};
 use crate::frame::Frame;
-use crate::macro_assembler::{MacroAssembler, Mem, Status, TooLarge};
+use crate::macro_assembler::{MacroAssembler, Mem, Start, TooLarge};
 use crate::symbols::Symbols;
 use crate::system::System;
 use crate::width::Width;
@@ -570,15 +570,8 @@ impl MacroAssembler for Assembler {
         });
     }
 
-    fn write_start(
-        &mut self,
-        symbols: &mut Symbols,
-        system: System,
-        words: SymbolRef,
-        main: SymbolRef,
-        status: Status,
-    ) {
-        Runtime::new(self, symbols, system).start(words, main, status);
+    fn write_start(&mut self, symbols: &mut Symbols, system: System, start: Start) {
+        Runtime::new(self, symbols, system).start(start);
     }
 
     /// A frame and a call, where a jump would do: each function of an executable for Windows

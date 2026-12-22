@@ -925,8 +925,7 @@ fn main(heap: Heap) -> Result[(), IoError] uses impl In, impl Out {
     }
 }
 
-/// A system whose arguments are text gives no other.
-#[cfg(unix)]
+/// The system's own way, on Linux and macOS, is to end the program by a signal.
 #[test]
 fn a_print_that_cannot_be_written_panics() {
     let (name, above) = package(
@@ -936,23 +935,31 @@ fn a_print_that_cannot_be_written_panics() {
 name = \"corpus.unwritten\"
 dependencies = (std: (path: \"../library/std\"))
 //- main
-use std.out.Out
-use std.out.print
+use std.io_error.IoError
+use std.out.{Out, print}
 
-fn main() uses impl Out { print(1_i64) }
+fn main() uses impl Out {
+    if Out.write(\"1\") == Err(IoError.BrokenPipe) {
+        Out.write_error(\"nobody reads\\n\").drop()
+    }
+    print(1_i64)
+}
 ",
     );
     library_beside("unwritten");
-    let (reader, writer) = std::io::pipe().unwrap();
-    drop(reader);
-    let mut command = Command::new(env!("CARGO_BIN_EXE_bootstrap"));
-    command.args(["interpret", &name]).stdout(writer);
-    let run = ended(&mut command, &above);
-    assert_eq!(run.status, Some(101));
-    assert_eq!(
-        run.stderr,
-        "hype.std/src/out.hype:24:23: panic: nothing more is printed: the pipe is closed\n"
-    );
+    assert_eq!(bootstrap(&above, &["build", &name]), printed(""));
+    let mut interpret = Command::new(env!("CARGO_BIN_EXE_bootstrap"));
+    interpret.args(["interpret", &name]);
+    for mut command in [interpret, native(&above, &name)] {
+        let (reader, writer) = std::io::pipe().unwrap();
+        drop(reader);
+        let error = "\
+nobody reads
+hype.std/src/out.hype:24:23: panic: nothing more is printed: the pipe is closed
+";
+        let run = ended(command.stdout(writer), &above);
+        assert_eq!(run, gave(101, "", error), "{command:?}");
+    }
 }
 
 /// A system whose arguments are bytes alone gives one that is not UTF-8.

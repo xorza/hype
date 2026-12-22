@@ -9,6 +9,10 @@ use process.{ChildFiles, Command, Ended, Pipe, Ready, Started, whole_ms}
 
 /// The child has the files the actions name and no other.
 comptime POSIX_SPAWN_CLOEXEC_DEFAULT = 0x4000_i16
+/// The system does what it does by default of the signals that are named.
+comptime POSIX_SPAWN_SETSIGDEF = 0x4_i16
+/// A `sigset_t`, where a signal is the bit of its number less one: `SIGPIPE` is 13.
+comptime SIGPIPE_ALONE = 0x1000_u32
 comptime F_GETFD = 1_i32
 comptime F_DUPFD_CLOEXEC = 67_i32
 comptime FIONREAD = 0x4004667f_u64
@@ -30,7 +34,11 @@ pub fn start(command: &Command, streams: Option[Array[i32, 3]]) -> Result[Starte
     unsafe {
         done(c.posix_spawnattr_init(&mut attributes))?
         defer c.posix_spawnattr_destroy(&mut attributes).drop()
-        done(c.posix_spawnattr_setflags(&mut attributes, POSIX_SPAWN_CLOEXEC_DEFAULT))?
+        let flags = POSIX_SPAWN_CLOEXEC_DEFAULT | POSIX_SPAWN_SETSIGDEF
+        done(c.posix_spawnattr_setflags(&mut attributes, flags))?
+        // A signal that is ignored stays so in another program, which would not expect it.
+        let signals = SIGPIPE_ALONE
+        done(c.posix_spawnattr_setsigdefault(&mut attributes, &signals))?
         done(c.posix_spawn_file_actions_init(&mut actions))?
         defer c.posix_spawn_file_actions_destroy(&mut actions).drop()
         for stream in 0..3_usize {
