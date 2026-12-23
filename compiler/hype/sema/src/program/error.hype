@@ -441,7 +441,7 @@ pub enum SemaError {
     /// A reference from the parameter `stored` stored in what the parameter `owner` reaches,
     /// which no signature can show: the caller would have to keep `stored` as long as
     /// `owner`. `at` is what stores it.
-    OutlivesOwner(at: Location, stored: Symbol, owner: Symbol),
+    OutlivesOwner(at: Location, stored: Symbol, owner: Symbol, by: StoredBy),
     /// An assignment to what a reference or a pointer refers to, of `ty`, a type of no size of
     /// its own.
     UnsizedAssigned(ty: TyId, at: Location),
@@ -686,6 +686,10 @@ pub enum Ended {
     /// A value in no place's, where its statement ends: `at` is the value.
     Statement(at: Location),
 }
+
+/// Whose body stores a reference where it may not.
+@derive(Copy, Eq)
+pub enum StoredBy { Function, Closure }
 
 /// What a reference to a place that ends is still used as.
 @derive(Copy, Eq)
@@ -2437,13 +2441,19 @@ impl SemaError {
                 }
                 (message: message.move(), location: lent.at)
             },
-            .OutlivesOwner(at:, stored:, owner:) => (
-                message: String.from(
-                    program.heap,
-                    "a reference from `${program.symbols.text(stored)}` is stored in what `${program.symbols.text(owner)}` reaches, which no signature can show: the function returns a new value instead",
-                ),
-                location: at,
-            ),
+            .OutlivesOwner(at:, stored:, owner:, by:) => {
+                let (kind:, body:) = match by {
+                    .Function => (kind: "signature", body: "function"),
+                    .Closure => (kind: "`fn` type", body: "closure"),
+                }
+                (
+                    message: String.from(
+                        program.heap,
+                        "a reference from `${program.symbols.text(stored)}` is stored in what `${program.symbols.text(owner)}` reaches, which no ${kind} can show: the ${body} returns a new value instead",
+                    ),
+                    location: at,
+                )
+            },
             .UnsizedAssigned(ty:, at:) => (
                 message: String.from(
                     program.heap,

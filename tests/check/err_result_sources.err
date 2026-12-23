@@ -52,7 +52,7 @@ impl Make[&i64] for Other { fn make(a: &i64, t: &i64) -> &i64 from t { t } }
 src/main.hype:44:20: note: declared here
 trait Make[T] { fn make(a: &i64, t: T) -> &i64 }
                    ^^^^
-src/main.hype:63:59: error: the result refers to `captures`, and a closure's result depends on what its `fn` type says alone
+src/main.hype:63:59: error: the result refers to `own`, and a closure's result depends on what its `fn` type says alone
         let f: &fn(a: &i64, &i64) -> &i64 from a = |a, t| &own
                                                           ^^^^
 src/main.hype:85:18: error: the result refers to `b`, and what a result holds of a type parameter comes from the values given of that type alone

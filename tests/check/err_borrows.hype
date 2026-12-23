@@ -139,3 +139,28 @@ fn looped(xs: &mut [i64]) {
         *x = 2
     }
 }
+
+struct Slot[X] { x: X }
+
+impl[X] Slot[X] { fn set(self: &mut Self, value: X) { self.x = value.move() } }
+
+fn run_with(f: &mut fn(&i64)) { f(&1) }
+
+// What a closure stores is told by the names of what it captures, each two of them once.
+fn captured_twice(a: &mut Slot[&i64], b: &mut Slot[&i64], far: &i64) {
+    let near = 1_i64
+    run(|| {
+        a.set(&near)
+        b.set(far)
+        a.set(&near)
+        b.x = a.x
+    })
+    run_with(|n| a.x = n)
+    run(|| run(|| a.x = far))
+}
+
+fn moved_in(far: &i64) {
+    mut last = far
+    let near = 1_i64
+    run(move || last = &near)
+}

@@ -19,7 +19,7 @@ use crate::borrowck::regions::{PlaceRegions, Points, Region, RegionId, Regions};
 pub(crate) use crate::borrowck::same_regions::SameRegions;
 use crate::borrowck::same_regions::{Erased, Same};
 use crate::hir::Borrow;
-use crate::mir::lower::{Lowered, Root};
+use crate::mir::lower::{GivenAs, Lowered, Root};
 use crate::mir::{
     Block, BlockId, Callee, LocalId, Mir, Operand, OperandsId, Place, Point, Projection, Rvalue,
     Statement, Terminator,
@@ -27,13 +27,13 @@ use crate::mir::{
 use crate::program::Program;
 use crate::program::adt_region::{DeclaredRegion, Variance};
 use crate::program::def::DefId;
-use crate::program::error::{Access, Ended, Lent, Outlived, ResultRule, SemaError};
+use crate::program::error::{Access, Ended, Lent, Outlived, ResultRule, SemaError, StoredBy};
 use crate::program::generic_param::ParamOrigin;
 use crate::program::package::Symbol;
 use crate::program::result_source::{ResultOf, ResultSource};
 use crate::program::signature::Signature;
 use crate::program::solve::UnmetWhy;
-use crate::program::ty::{Arg, ArgsId, FnTy, TyId, TyKind};
+use crate::program::ty::{Arg, ArgsId, FnTy, TupleField, TyId, TyKind};
 
 mod assoc_regions;
 mod effects;
@@ -53,6 +53,14 @@ struct Loan {
     at: Point,
     /// Where the reference may be used.
     region: RegionId,
+}
+
+/// What a region of the signature is of, as the source names it.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+struct Holder {
+    local: LocalId,
+    /// The position of the capture, of a closure's.
+    capture: Option<u32>,
 }
 
 /// What a point does with a place.
@@ -869,7 +877,7 @@ impl<'a> Borrowck<'a> {
         }
         assert!(is_done, "each round but the last adds a region to a set");
 
-        let mut reported: Vec<(LocalId, LocalId)> = Vec::new();
+        let mut reported: Vec<(Holder, Holder)> = Vec::new();
         for local in signature_locals.skip(1) {
             for long in self.regions.iter(self.regions.of_local(local)) {
                 let value = &self.regions.values[index::to_usize(long.index())];
@@ -878,18 +886,13 @@ impl<'a> Borrowck<'a> {
                     if is_stated || !value.contains(self.points.end(short)) {
                         continue;
                     }
-                    let owner = self.regions.local_of(short);
-                    if reported.contains(&(local, owner)) {
+                    let (holder, owner) = (self.holder(long, short), self.holder(short, short));
+                    if reported.contains(&(holder, owner)) {
                         continue;
                     }
-                    reported.push((local, owner));
+                    reported.push((holder, owner));
                     let at = self.location(self.node(self.blame(long, short)));
-                    let name = |local: LocalId| {
-                        mir.locals[local]
-                            .name
-                            .expect("a parameter is a binding the source declares")
-                    };
-                    errors.push(if owner == Mir::RESULT {
+                    errors.push(if owner.local == Mir::RESULT {
                         let rule = self.result_rule(short);
                         // An effect is passed after the parameters written, and named by `from`
                         // where nothing changes its implementation.
@@ -897,16 +900,12 @@ impl<'a> Borrowck<'a> {
                         let is_named = passed.is_none_or(|effect| program.is_shared_effect(effect));
                         SemaError::ResultSource {
                             at,
-                            from: name(local),
+                            from: self.holder_name(holder),
                             rule,
                             can_name: is_named && rule.gives_way(),
                         }
                     } else {
-                        SemaError::OutlivesOwner {
-                            at,
-                            stored: name(local),
-                            owner: name(owner),
-                        }
+                        self.outlives_owner(at, self.holder_name(holder), short)
                     });
                 }
             }
@@ -926,12 +925,7 @@ impl<'a> Borrowck<'a> {
             let at = self.location(self.node(self.blame(long, short)));
             let is_reported = |error: &SemaError| matches!(*error, SemaError::OutlivesOwner { at: other, .. } if other == at);
             if !errors.iter().any(is_reported) {
-                let owner = mir.locals[self.regions.local_of(short)].name;
-                errors.push(SemaError::OutlivesOwner {
-                    at,
-                    stored: self.param_name(param),
-                    owner: owner.expect("a parameter is a binding the source declares"),
-                });
+                errors.push(self.outlives_owner(at, self.param_name(param), short));
             }
         }
         self.check_taken(errors);
@@ -951,8 +945,8 @@ impl<'a> Borrowck<'a> {
                 continue;
             };
             let at = self.location(self.node(self.blame(long, short)));
-            let (from, owner) = (self.param_name(param), self.regions.local_of(short));
-            errors.push(if owner == Mir::RESULT {
+            let from = self.param_name(param);
+            errors.push(if self.regions.local_of(short) == Mir::RESULT {
                 let rule = match self.result_rule(short) {
                     ResultRule::Assoc | ResultRule::Param => ResultRule::Unseen,
                     rule => rule,
@@ -965,14 +959,109 @@ impl<'a> Borrowck<'a> {
                     can_name,
                 }
             } else {
-                let owner = self.mir.locals[owner].name;
-                SemaError::OutlivesOwner {
-                    at,
-                    stored: from,
-                    owner: owner.expect("a parameter is a binding the source declares"),
-                }
+                self.outlives_owner(at, from, short)
             });
         }
+    }
+
+    fn outlives_owner(&self, at: Location, stored: Symbol, short: RegionId) -> SemaError {
+        SemaError::OutlivesOwner {
+            at,
+            stored,
+            owner: self.holder_name(self.holder(short, short)),
+            by: match self.body.root {
+                Root::Function { .. } => StoredBy::Function,
+                Root::Closure(_) => StoredBy::Closure,
+            },
+        }
+    }
+
+    /// What the source names that `region`, one of the signature's, is of, where it reaches the
+    /// end of `short`.
+    fn holder(&self, region: RegionId, short: RegionId) -> Holder {
+        let (program, mir) = (self.program, self.mir);
+        let local = self.regions.local_of(region);
+        let is_env = matches!(self.body.root, Root::Closure(_)) && local == Mir::param(0);
+        if !is_env {
+            return Holder {
+                local,
+                capture: None,
+            };
+        }
+        let regions = self.regions.of_local(local);
+        let ty = mir.locals[local].ty;
+        let own = u32::from(matches!(program.types[ty], TyKind::Ref { .. }));
+        let mut next = own;
+        for (nth, field) in (0..).zip(self.captured()) {
+            let end = next + program.region_count(field.ty);
+            if (next..end).any(|nth| self.regions.nth(regions, nth) == region) {
+                return Holder {
+                    local,
+                    capture: Some(nth),
+                };
+            }
+            next = end;
+        }
+        // The reference to the closure itself is lent on by a loan of what it holds.
+        let of_capture = self.loans.iter().find_map(|loan| {
+            let value = &self.regions.values[index::to_usize(loan.region.index())];
+            if loan.place.local != local || !value.contains(self.points.end(short)) {
+                return None;
+            }
+            self.capture_of(loan.place)
+        });
+        Holder {
+            local,
+            capture: Some(of_capture.expect("a closure names nothing of itself but a capture")),
+        }
+    }
+
+    fn holder_name(&self, holder: Holder) -> Symbol {
+        let Some(nth) = holder.capture else {
+            let name = self.mir.locals[holder.local].name;
+            return name.expect("a parameter is a binding the source declares");
+        };
+        // The field of an effect is named by its path, and a function's parameter is not.
+        let effect = self
+            .lowered
+            .given
+            .iter()
+            .find_map(|given| match given.given {
+                GivenAs::Effect(effect)
+                    if given.place.local == holder.local
+                        && self.capture_of(given.place) == Some(nth) =>
+                {
+                    Some(effect)
+                }
+                _ => None,
+            });
+        match effect {
+            Some(effect) => self.program.defs[effect].name,
+            None => self.captured()[index::to_usize(nth)].name,
+        }
+    }
+
+    /// The position of the capture that a place reached through a closure's is in.
+    fn capture_of(&self, place: Place) -> Option<u32> {
+        let steps = &self.mir.projections[place.projection];
+        steps.iter().find_map(|step| match *step {
+            Projection::Field(field) => Some(field),
+            _ => None,
+        })
+    }
+
+    /// What the closure that the body is of captures.
+    fn captured(&self) -> &[TupleField] {
+        let program = self.program;
+        let ty = self.mir.locals[Mir::param(0)].ty;
+        let env = match program.types[ty] {
+            TyKind::Ref { pointee, .. } => pointee,
+            _ => ty,
+        };
+        let TyKind::Tuple(fields) = program.types[program.captures(env)] else {
+            unreachable!("captures are a tuple");
+        };
+        &program.tuples[fields]
     }
 
     /// Whether a caller holds the region `short` of the signature to what a value of the type

@@ -880,6 +880,7 @@ pub(crate) enum SemaError {
         at: Location,
         stored: Symbol,
         owner: Symbol,
+        by: StoredBy,
     },
     /// An assignment to what a reference or a pointer refers to, of `ty`, a type of no size of
     /// its own.
@@ -1328,6 +1329,13 @@ pub(crate) enum Ended {
     Scope { at: Location },
     /// A value in no place's, where its statement ends: `at` is the value.
     Statement { at: Location },
+}
+
+/// Whose body stores a reference where it may not.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub(crate) enum StoredBy {
+    Function,
+    Closure,
 }
 
 /// What a reference to a place that ends is still used as.
@@ -3020,15 +3028,26 @@ impl SemaError {
                 }
                 (message, lent.at)
             }
-            Self::OutlivesOwner { at, stored, owner } => (
-                format!(
-                    "a reference from `{}` is stored in what `{}` reaches, which no signature can \
-                     show: the function returns a new value instead",
-                    symbol(stored),
-                    symbol(owner)
-                ),
+            Self::OutlivesOwner {
                 at,
-            ),
+                stored,
+                owner,
+                by,
+            } => {
+                let (kind, body) = match by {
+                    StoredBy::Function => ("signature", "function"),
+                    StoredBy::Closure => ("`fn` type", "closure"),
+                };
+                (
+                    format!(
+                        "a reference from `{}` is stored in what `{}` reaches, which no {kind} \
+                         can show: the {body} returns a new value instead",
+                        symbol(stored),
+                        symbol(owner)
+                    ),
+                    at,
+                )
+            }
             Self::UnsizedAssigned { ty, at } => (
                 format!(
                     "a `{}` behind a reference is not replaced: how much it takes there is not known",

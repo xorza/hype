@@ -82,7 +82,7 @@ fn swap(a: &mut &i64, b: &i64) { *a = b }
 src/main.hype:108:5: error: a reference from `shape` is stored in what `shelf` reaches, which no signature can show: the function returns a new value instead
     shelf.last = last
     ^^^^^^^^^^^^^^^^^
-src/main.hype:114:9: error: a reference from `captures` is stored in what `captures` reaches, which no signature can show: the function returns a new value instead
+src/main.hype:114:9: error: a reference from `shape` is stored in what `shelf` reaches, which no `fn` type can show: the closure returns a new value instead
         shelf.last = last
         ^^^^^^^^^^^^^^^^^
 src/main.hype:118:62: error: a reference from `T` is stored in what `shelf` reaches, which no signature can show: the function returns a new value instead
@@ -121,3 +121,24 @@ src/main.hype:138:9: error: `xs` is lent as `&mut`, and the loan is still used: 
 src/main.hype:137:14: note: lent here
     for x in xs {
              ^^
+src/main.hype:153:9: error: a reference from `near` is stored in what `a` reaches, which no `fn` type can show: the closure returns a new value instead
+        a.set(&near)
+        ^
+src/main.hype:154:9: error: a reference from `far` is stored in what `b` reaches, which no `fn` type can show: the closure returns a new value instead
+        b.set(far)
+        ^
+src/main.hype:156:9: error: a reference from `a` is stored in what `b` reaches, which no `fn` type can show: the closure returns a new value instead
+        b.x = a.x
+        ^^^^^^^^^
+src/main.hype:156:9: error: a reference from `near` is stored in what `b` reaches, which no `fn` type can show: the closure returns a new value instead
+        b.x = a.x
+        ^^^^^^^^^
+src/main.hype:158:18: error: a reference from `n` is stored in what `a` reaches, which no `fn` type can show: the closure returns a new value instead
+    run_with(|n| a.x = n)
+                 ^^^^^^^
+src/main.hype:159:19: error: a reference from `far` is stored in what `a` reaches, which no `fn` type can show: the closure returns a new value instead
+    run(|| run(|| a.x = far))
+                  ^^^^^^^^^
+src/main.hype:165:17: error: a reference from `near` is stored in what `last` reaches, which no `fn` type can show: the closure returns a new value instead
+    run(move || last = &near)
+                ^^^^^^^^^^^^

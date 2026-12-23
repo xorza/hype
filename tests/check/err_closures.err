@@ -91,10 +91,10 @@ src/main.hype:133:30: error: the result refers to `x`, and what a closure gives 
 src/main.hype:134:29: error: the result refers to `x`, and what a closure gives for a type parameter depends on what it captures by reference alone
     let b = hold(5_i32, |x| Held(value: x))
                             ^^^^^^^^^^^^^^
-src/main.hype:136:26: error: the result refers to `captures`, and what a closure gives for a type parameter depends on what it captures by reference alone
+src/main.hype:136:26: error: the result refers to `n`, and what a closure gives for a type parameter depends on what it captures by reference alone
     let c = call(move || &n)
                          ^^
-src/main.hype:138:25: error: the result refers to `captures`, and what a closure gives for a type parameter depends on what it captures by reference alone
+src/main.hype:138:25: error: the result refers to `m`, and what a closure gives for a type parameter depends on what it captures by reference alone
     let d = call_mut(|| &mut m)
                         ^^^^^^
 src/main.hype:144:18: error: `x` ends while a reference to it is still used

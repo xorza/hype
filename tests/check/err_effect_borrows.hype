@@ -118,3 +118,10 @@ fn implementations[T](x: T, f: &fn() -> i64) uses Fs {
     with Fs = Held(x: x.move()) { let n = Fs.read() }
     with Fs = Held(x: 1_i32) { let n = Fs.read() }
 }
+
+fn hold(f: &mut fn()) { f() }
+
+// What a closure holds of an effect is named as the effect.
+fn stored_by_a_closure(rule: &mut Rule) uses Fs {
+    hold(|| rule.check = || Fs.read())
+}

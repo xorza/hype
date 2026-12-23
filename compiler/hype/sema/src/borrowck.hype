@@ -20,12 +20,12 @@ use mir.{
     Block, BlockId, Callee, ENTRY, LocalId, Mir, Operand, OperandsId, Place, Point, Projection,
     RESULT, Statement,
 }
-use mir.lower.{Lowered, Root}
+use mir.lower.{Given, Lowered, Root}
 use program.Program
 use program.adt_region.{DeclaredRegion, Variance}
 use program.closure.captures
 use program.def.DefId
-use program.error.{Access, Ended, Lent, Outlived, ResultRule, SemaError}
+use program.error.{Access, Ended, Lent, Outlived, ResultRule, SemaError, StoredBy}
 use program.generic_param.ParamOrigin
 use program.package.Symbol
 use program.regions.{
@@ -36,7 +36,7 @@ use program.result_source.{NO_SOURCES, ResultOf, ResultSource, is_by_rule, past_
 use program.signature.Signature
 use program.solve.UnmetWhy
 use program.specialize.specialized
-use program.ty.{ArgsId, FnTy, TyId}
+use program.ty.{ArgsId, FnTy, TupleField, TyId}
 use program.used_effect.{is_shared_effect, passed_effect, written_count}
 use source.source_file.FileId
 use source.span.Location
@@ -62,6 +62,14 @@ struct Loan {
     pub at: Point,
     /// Where the reference may be used.
     region: RegionId,
+}
+
+/// What a region of the signature is of, as the source names it.
+@derive(Copy, Eq)
+struct Holder {
+    local: LocalId,
+    /// The position of the capture, of a closure's.
+    capture: Option[usize],
 }
 
 /// What a point does with a place.
@@ -857,7 +865,7 @@ impl Borrowck {
         }
         assert(is_done)
 
-        mut reported: Vec[(local: LocalId, lent: LocalId)] = Vec.new(heap)
+        mut reported: Vec[(holder: Holder, owner: Holder)] = Vec.new(heap)
         for nth in 1..=mir.param_count {
             let local = LocalId.new(nth)
             for long in self.regions.listed(self.regions.of_local(local)) {
@@ -868,13 +876,14 @@ impl Borrowck {
                     if is_stated || !value.contains(self.points.end(short)) {
                         continue
                     }
-                    let owner = self.regions.local_of(short)
-                    if reported.iter().any(|pair| pair.local == local && pair.lent == owner) {
+                    let holder = self.holder(*long, short)
+                    let owner = self.holder(short, short)
+                    if reported.iter().any(|pair| pair.holder == holder && pair.owner == owner) {
                         continue
                     }
-                    reported.push((local:, lent: owner))
+                    reported.push((holder:, owner:))
                     let at = self.location(self.node(self.blame(heap, *long, short)))
-                    let stored = self.name(local)
+                    let stored = self.holder_name(holder)
                     // An effect is passed after the parameters written, and named by `from`
                     // where nothing changes its implementation.
                     let passed = passed_effect(self.program, self.body.signature, local.index() - 1)
@@ -883,12 +892,12 @@ impl Borrowck {
                         None => true,
                     }
                     errors.push(
-                        if owner == RESULT {
+                        if owner.local == RESULT {
                             let rule = self.result_rule(short)
                             let can_name = is_named && rule.gives_way()
                             SemaError.ResultSource(at:, from: stored, rule:, can_name:)
                         } else {
-                            SemaError.OutlivesOwner(at:, stored:, owner: self.name(owner))
+                            self.outlives_owner(at, stored, short)
                         },
                     )
                 }
@@ -906,9 +915,7 @@ impl Borrowck {
                 _ => false,
             })
             if !is_reported {
-                let owner = self.name(self.regions.local_of(short))
-                let stored = self.param_name(*param)
-                errors.push(SemaError.OutlivesOwner(at:, stored:, owner:))
+                errors.push(self.outlives_owner(at, self.param_name(*param), short))
             }
         }
         self.check_taken(heap, errors)
@@ -927,20 +934,104 @@ impl Borrowck {
                 }
                 let at = self.location(self.node(self.blame(heap, *long, short)))
                 let from = self.param_name(*param)
-                let owner = self.regions.local_of(short)
                 errors.push(
-                    if owner == RESULT {
+                    if self.regions.local_of(short) == RESULT {
                         let rule = match self.result_rule(short) {
                             .Assoc | .Param => ResultRule.Unseen,
                             rule => rule,
                         }
                         SemaError.ResultSource(at:, from:, rule:, can_name: rule.gives_way())
                     } else {
-                        SemaError.OutlivesOwner(at:, stored: from, owner: self.name(owner))
+                        self.outlives_owner(at, from, short)
                     },
                 )
                 break
             }
+        }
+    }
+
+    fn outlives_owner(self: &Self, at: Location, stored: Symbol, short: RegionId) -> SemaError {
+        SemaError.OutlivesOwner(
+            at:,
+            stored:,
+            owner: self.holder_name(self.holder(short, short)),
+            by: match self.body.root {
+                .Function(..) => StoredBy.Function,
+                .Closure(..) => StoredBy.Closure,
+            },
+        )
+    }
+
+    /// What the source names that `region`, one of the signature's, is of, where it reaches the
+    /// end of `short`.
+    fn holder(self: &Self, region: RegionId, short: RegionId) -> Holder {
+        let program = self.program
+        let mir = self.mir
+        let local = self.regions.local_of(region)
+        if !(self.body.root is .Closure(..)) || local != Mir.param(0) {
+            return Holder(local:, capture: None)
+        }
+        let regions = self.regions.of_local(local)
+        let own = if program.types[mir.locals[local].ty] is .Ref(..) { 1_usize } else { 0 }
+        mut next = own
+        let captured = self.captured()
+        for nth in 0..captured.len() {
+            let end = next + region_count(program, captured[nth].ty)
+            for position in next..end {
+                if self.regions.nth(regions, position) == region {
+                    return Holder(local:, capture: Some(nth))
+                }
+            }
+            next = end
+        }
+        // The reference to the closure itself is lent on by a loan of what it holds.
+        for loan in &self.loans {
+            if loan.place.local != local ||
+                    !self.regions.values[loan.region.index()].contains(self.points.end(short)) {
+                continue
+            }
+            let capture = self.capture_of(loan.place)
+            if capture is Some(_) {
+                return Holder(local:, capture:)
+            }
+        }
+        panic("a closure names nothing of itself but a capture")
+    }
+
+    fn holder_name(self: &Self, holder: Holder) -> Symbol {
+        let nth = holder.capture else { return self.name(holder.local) }
+        // The field of an effect is named by its path, and a function's parameter is not.
+        for Given(place:, given:) in &self.lowered.given {
+            if *given is .Effect(effect_def) &&
+                    place.local == holder.local &&
+                    self.capture_of(*place) == Some(nth) {
+                return self.program.defs[effect_def].name
+            }
+        }
+        self.captured()[nth].name
+    }
+
+    /// The position of the capture that a place reached through a closure's is in.
+    fn capture_of(self: &Self, place: Place) -> Option[usize] {
+        for step in self.mir.projections.get(place.projection) {
+            if *step is .Field(field) {
+                return Some(field)
+            }
+        }
+        None
+    }
+
+    /// What the closure that the body is of captures.
+    fn captured(self: &Self) -> &[TupleField] {
+        let program = self.program
+        let ty = self.mir.locals[Mir.param(0)].ty
+        let env = match program.types[ty] {
+            .Ref(pointee:, ..) => pointee,
+            _ => ty,
+        }
+        match program.types[captures(program, env)] {
+            .Tuple(fields) => program.tuples.get(fields),
+            _ => panic("captures are a tuple"),
         }
     }
 
