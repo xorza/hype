@@ -121,7 +121,7 @@ pub fn write(heap: Heap, streams: &[Vec[u8]]) -> Result[Vec[u8], LinkError] {
     mut at = 0_usize
     for stream in streams {
         let count = block_count(stream.len())
-        write_in(&mut file, &places.as_slice()[at..at + count], stream.as_slice())
+        write_in(&mut file, &places[at..at + count], stream.as_slice())
         at += count
     }
     Ok(file.bytes.move())

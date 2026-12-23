@@ -1,8 +1,7 @@
-use collections.id.Id
 use program.Program
 use program.deprecated.is_deprecated
 use program.error.SemaError
-use source.source_file.SourceFile
+use source.source_file.FileId
 use std.cmp.Eq
 use std.marker.Copy
 use std.panic.panic
@@ -20,7 +19,7 @@ pub enum Hint {
 }
 
 /// The hint the marker `attribute` of `file` is, where it is one.
-pub fn hint(program: &Program, file: Id[SourceFile], attribute: NodeId) -> Option[Hint] {
+pub fn hint(program: &Program, file: FileId, attribute: NodeId) -> Option[Hint] {
     match bare_marker(program, file, attribute)? {
         "inline" => Some(Hint.Inline),
         "cold" => Some(Hint.Cold),
@@ -29,7 +28,7 @@ pub fn hint(program: &Program, file: Id[SourceFile], attribute: NodeId) -> Optio
 }
 
 /// The name the marker `attribute` of `file` is, where it is a name alone.
-pub fn bare_marker(program: &Program, file: Id[SourceFile], attribute: NodeId) -> Option[&Str] {
+pub fn bare_marker(program: &Program, file: FileId, attribute: NodeId) -> Option[&Str] {
     let ast = &program.asts[file]
     let value = match ast.node(attribute) {
         .Attribute(value) => value,
@@ -43,11 +42,7 @@ pub fn bare_marker(program: &Program, file: Id[SourceFile], attribute: NodeId) -
 
 /// The error of the marker `attribute` of `file`, one of the compiler's, on what never takes
 /// it, where the compiler knows it for something else.
-pub fn misplaced_marker(
-    program: &Program,
-    file: Id[SourceFile],
-    attribute: NodeId,
-) -> Option[SemaError] {
+pub fn misplaced_marker(program: &Program, file: FileId, attribute: NodeId) -> Option[SemaError] {
     let at = program.node_location(file, attribute)
     if is_deprecated(program, file, attribute) {
         return Some(SemaError.DeprecatedPlace(at))

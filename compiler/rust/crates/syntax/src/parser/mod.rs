@@ -469,7 +469,7 @@ impl<'a> Parser<'a> {
     /// Whether an item starts here, and no statement.
     pub(super) fn at_item(&self) -> bool {
         match self.kind() {
-            T::KwUnsafe if self.nth(1) == T::KwImpl => true,
+            T::KwUnsafe if matches!(self.nth(1), T::KwImpl | T::KwTrait) => true,
             T::KwFn | T::KwAsync | T::KwUnsafe | T::KwExtern => self.at_function(),
             T::KwStruct
             | T::KwEnum
@@ -571,8 +571,9 @@ impl<'a> Parser<'a> {
         let before_words = self.pos;
         let words = self.words(visibility);
         let has_words = self.pos > before_words;
-        // `unsafe impl`: the mark is the block's, where a function's is one of its words.
-        let impl_safety = if self.at(T::KwUnsafe) && self.nth(1) == T::KwImpl {
+        // `unsafe impl`: the mark is the block's or the trait's, where a function's is one of its
+        // words.
+        let safety = if self.at(T::KwUnsafe) && matches!(self.nth(1), T::KwImpl | T::KwTrait) {
             self.bump();
             Safety::Unsafe
         } else {
@@ -583,7 +584,7 @@ impl<'a> Parser<'a> {
         let unmarkable = match kind {
             T::KwImpl => visibility == Visibility::Public,
             T::KwUse | T::KwLet | T::KwMut => self.pos > start,
-            _ if self.at_type_item() => self.pos > start,
+            _ if self.at_type_item() => visibility == Visibility::Public,
             _ => false,
         };
         if unmarkable {
@@ -600,16 +601,26 @@ impl<'a> Parser<'a> {
                 self.error_line(start)
             }
             T::KwStruct | T::KwEnum | T::KwTrait | T::KwEffect => {
-                self.type_item(start, marks, visibility)
+                self.type_item(start, marks, visibility, safety)
             }
-            T::KwImpl => self.implementation(start, marks, impl_safety),
+            T::KwImpl => self.implementation(start, marks, safety),
             _ if self.at_type_item() => {
                 self.bump();
                 let Some(name) = self.name() else {
                     return self.error_line(start);
                 };
+                let bounds = self.eat(T::Colon).then(|| self.ty());
                 let ty = self.eat(T::Eq).then(|| self.ty());
-                self.finish(start, Node::AssocType { docs, name, ty })
+                self.finish(
+                    start,
+                    Node::AssocType {
+                        docs,
+                        attributes: marks.attributes,
+                        name,
+                        bounds,
+                        ty,
+                    },
+                )
             }
             T::KwUse => {
                 self.bump();
@@ -790,15 +801,28 @@ impl<'a> Parser<'a> {
         let start = self.pos;
         if !self.eat(T::LParen) {
             let mark = self.scratch.len();
-            let name = self.bare_name();
+            let name = self.borrowed_name();
             self.scratch.push(name);
             return self.list_finish(mark);
         }
-        let names = self.comma_list(T::RParen, Self::bare_name);
+        let names = self.comma_list(T::RParen, Self::borrowed_name);
         if names.len() < 2 {
             self.error_at(Id::new(start), SyntaxErrorKind::FromInParens);
         }
         names
+    }
+
+    /// `map` or `inner(self)`, one of what `from` names. `inner` is a name anywhere else.
+    fn borrowed_name(&mut self) -> NodeId {
+        if !self.at_word("inner") || self.nth(1) != T::LParen {
+            return self.bare_name();
+        }
+        let start = self.pos;
+        self.bump();
+        self.bump();
+        let param = self.bare_name();
+        self.expect(T::RParen);
+        self.finish(start, Node::Inner { param })
     }
 
     /// `uses Fs, dyn Net`, or nothing.
@@ -854,8 +878,14 @@ impl<'a> Parser<'a> {
         self.finish(start, Node::UsedEffect { form, effect })
     }
 
-    /// A struct, an enum, a trait or an effect: a name, generics, and members in braces.
-    fn type_item(&mut self, start: u32, marks: Marks, visibility: Visibility) -> NodeId {
+    /// A struct, an enum, a trait, of `safety`, or an effect: a name, generics, and members in braces.
+    fn type_item(
+        &mut self,
+        start: u32,
+        marks: Marks,
+        visibility: Visibility,
+        safety: Safety,
+    ) -> NodeId {
         let keyword = self.kind();
         self.bump();
         let Some(name) = self.name() else {
@@ -883,6 +913,7 @@ impl<'a> Parser<'a> {
                 docs: marks.docs,
                 attributes: marks.attributes,
                 visibility,
+                safety,
                 name,
                 generics,
                 bounds: self.eat(T::Colon).then(|| self.ty()),

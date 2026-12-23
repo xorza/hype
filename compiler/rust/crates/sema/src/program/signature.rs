@@ -20,6 +20,8 @@ pub(crate) struct Signature {
     /// The parameters `from` names, by which `result_from` is not the rule's: none where nothing
     /// is written.
     pub(crate) from: PositionsId,
+    /// Whether `from` names `inner(self)`: what `self` refers to, and not its borrow.
+    pub(crate) is_from_inner: bool,
     /// The parameters the result lives no longer than, in their order: none where it holds
     /// no reference, or where it refers to the program's constant data.
     pub(crate) result_from: Id<[ResultSource]>,
@@ -42,11 +44,10 @@ pub enum Arity {
 pub(crate) enum ResultSource {
     /// The result lives no longer than the borrow the parameter, a reference, is.
     Borrow(u32),
-    /// The result lives no longer than what the parameter's type refers to: what a view
-    /// refers to, through the reference to it or in it.
+    /// The result lives no longer than what the value behind the parameter, a reference, refers
+    /// to, and may outlive the reference: what `inner(self)` names.
     Inner(u32),
-    /// The result lives no longer than anything the parameter, given by value, refers to: of
-    /// an impl's `self`, whose `Self` may be a reference.
+    /// The result lives no longer than anything the parameter, given by value, refers to.
     Whole(u32),
 }
 

@@ -13,6 +13,8 @@ use std.vec.Vec
 use value.layout.{Layout, POINTER}
 use value.undefined.Undefined
 
+pub comptime AllocationId = Id[Allocation]
+
 /// The interpreter's memory: the program's data, then the bytes of every local of the calls
 /// that run, the innermost call's last, and apart from them the blocks of the heap, which of
 /// their bytes are set, and where pointers stand among them. As rustc's
@@ -35,7 +37,7 @@ pub struct Memory {
     /// The heap's blocks, live and freed, which a block begins in again.
     heap: Vec[Allocation],
     /// The blocks of `heap` that were freed.
-    heap_free: Vec[Id[Allocation]],
+    heap_free: Vec[AllocationId],
     /// The bytes of the live blocks of the heap together, and [`Memory::BLOCK_BYTES`] for
     /// each.
     heap_bytes: u64,
@@ -76,9 +78,9 @@ pub struct Pointer { base: Base, life: u64, pub offset: u64 }
 @derive(Copy, Eq)
 enum Base {
     /// The program's data or a call's local.
-    Stack(value: Id[Allocation]),
+    Stack(value: AllocationId),
     /// A block of the heap.
-    Heap(value: Id[Allocation]),
+    Heap(value: AllocationId),
     /// None: a number read as a pointer, its offset the number, which points to values of no
     /// byte alone, as Rust's
     /// [`without_provenance`](https://doc.rust-lang.org/std/ptr/fn.without_provenance.html).
@@ -198,7 +200,7 @@ impl Memory {
             let layout = layout(program, local.ty) else {
                 panic("a type in a checked body has a layout")
             }
-            if self.push(layout).is_err() {
+            if self.push(layout) is Err(_) {
                 self.leave(first)
                 fail Full()
             }
@@ -236,7 +238,7 @@ impl Memory {
     }
 
     /// Begins an allocation of `layout`, none of its bytes set, after every live one.
-    fn push(self: &mut Self, layout: Layout) -> Result[Id[Allocation], Full] {
+    fn push(self: &mut Self, layout: Layout) -> Result[AllocationId, Full] {
         if layout.size > BYTES_MAX - self.live_bytes {
             fail Full()
         }
@@ -251,8 +253,8 @@ impl Memory {
     }
 
     /// Begins an allocation of no bytes yet after every live one, in a life of its own.
-    fn begin(self: &mut Self) -> Id[Allocation] {
-        let id = Id[Allocation].new(self.live_count)
+    fn begin(self: &mut Self) -> AllocationId {
+        let id = AllocationId.new(self.live_count)
         let slot = self.live_count
         if slot == self.allocations.len() {
             self.allocations.push(Allocation.new(self.on))
@@ -276,7 +278,7 @@ impl Memory {
     }
 
     /// Where a live allocation starts, in its life now.
-    pub fn start(self: &Self, allocation: Id[Allocation]) -> Pointer {
+    pub fn start(self: &Self, allocation: AllocationId) -> Pointer {
         assert(allocation.index() < self.live_count)
         let life = self.allocations[allocation.index()].life
         Pointer(base: Base.Stack(allocation), life:, offset: 0)
@@ -298,7 +300,7 @@ impl Memory {
         self.heap_bytes += layout.size + BLOCK_BYTES
         let id = self.heap_free.pop() else {
             self.heap.push(Allocation.new(self.on))
-            Id[Allocation].new(self.heap.len() - 1)
+            AllocationId.new(self.heap.len() - 1)
         }
         let life = self.begin_life()
         let size = usize.from(layout.size)
@@ -358,7 +360,7 @@ impl Memory {
 
     /// Ends what a live allocation holds, and begins its next life: none of its bytes is
     /// set, and a pointer to it reaches nothing.
-    pub fn renew(self: &mut Self, allocation: Id[Allocation]) {
+    pub fn renew(self: &mut Self, allocation: AllocationId) {
         assert(allocation.index() < self.live_count)
         let life = self.begin_life()
         let allocation = &mut self.allocations[allocation.index()]
@@ -397,14 +399,14 @@ impl Memory {
             fail Undefined.PointerRead
         }
         let allocation = self.allocation(at.base)
-        Ok(&allocation.bytes.as_slice()[range.start()..range.end()])
+        Ok(&allocation.bytes[range.start()..range.end()])
     }
 
     /// The bytes of an allocation from `at` on, `size` of them, each of them set.
     fn set_range(self: &Self, at: Pointer, size: u64) -> Result[Run, Undefined] {
         let range = self.range(at, size)?
         let allocation = self.allocation(at.base)
-        if !allocation.is_set.as_slice()[range.start()..range.end()].iter().all(|is_set| *is_set) {
+        if !allocation.is_set[range.start()..range.end()].iter().all(|is_set| *is_set) {
             fail Undefined.Unset
         }
         Ok(range)
@@ -598,12 +600,12 @@ fn of_bytes(size: u64) -> Layout {
 }
 
 /// One more allocation of a memory, of `size` bytes.
-fn pushed(memory: &mut Memory, size: u64) -> Id[Allocation] {
+fn pushed(memory: &mut Memory, size: u64) -> AllocationId {
     memory.push(of_bytes(size)) catch _ { panic("it fits") }
 }
 
 /// A place in a live allocation, in its life now.
-fn place_in(memory: &Memory, allocation: Id[Allocation], offset: u64) -> Pointer {
+fn place_in(memory: &Memory, allocation: AllocationId, offset: u64) -> Pointer {
     mut at = memory.start(allocation)
     at.offset = offset
     at
@@ -737,8 +739,8 @@ fn a_number_is_no_pointer_and_a_pointer_no_number(heap: Heap) {
     memory.write_pointer(second, start).drop()
     // Bytes that hold a number are a pointer to that address, which reaches no byte.
     let number = memory.read_pointer(start) catch _ { panic("a number is read as one") }
-    assert(memory.bytes(number, 1).is_err())
-    assert(memory.bytes(number, 0).is_ok())
+    assert(memory.bytes(number, 1) is Err(_))
+    assert(memory.bytes(number, 0) is Ok(_))
     // The start of a pointer past their own is none.
     assert(memory.read_pointer(place_in(&memory, a, 4)) == Err(Undefined.NoPointer))
     assert(memory.read_pointer(second) == Ok(start))

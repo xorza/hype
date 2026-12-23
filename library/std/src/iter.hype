@@ -42,17 +42,17 @@ pub trait Iterator {
     /// How many are left.
     fn count(self: &mut Self) -> usize {
         mut count = 0_usize
-        while self.next().is_some() {
+        while self.next() is Some(_) {
             count += 1
         }
         count
     }
 }
 
-/// What `for` makes an `Iterator` of first.
+/// What `for` makes an `Iterator` of first. An iterator is one by itself, with no impl.
 @lang(into_iterator)
 pub trait IntoIterator {
-    type IntoIter
+    type IntoIter: Iterator
 
     fn into_iter(self: Self) -> Self.IntoIter
 }

@@ -1,20 +1,20 @@
 //! A generic type with its arguments put in for its parameters.
 
-use collections.id.{Id, Run}
+use collections.id.Run
 use program.Program
 use program.closure.{captures, fill_closure, subst_fn}
 use program.layouts.lay_out
 use program.shape.held_fields
 use program.solve.normalize
-use program.ty.{Arg, AssocTy, ClosureTy, DynTy, FnTy, TupleField, TyKind}
+use program.ty.{Arg, ArgsId, AssocTy, ClosureTy, DynTy, FnTy, TupleField, TyId, TyKind}
 use std.iter.Iterator
 use std.panic.panic
 use std.vec.Vec
-use value.Value
+use value.{Value, ValueId}
 
 /// `ty` with the argument of each generic parameter in it, from `args`, put in. A
 /// reference to an error, and a tuple that holds one, is the error.
-pub fn subst(program: &mut Program, ty: Id[TyKind], args: Id[[Arg]]) -> Id[TyKind] {
+pub fn subst(program: &mut Program, ty: TyId, args: ArgsId) -> TyId {
     match program.types[ty] {
         .Param(param) => match program.args.get(args)[param.index] {
             .Ty(ty) => ty,
@@ -83,7 +83,7 @@ pub fn subst(program: &mut Program, ty: Id[TyKind], args: Id[[Arg]]) -> Id[TyKin
 }
 
 /// Arguments with the argument of each generic parameter in them, from `args`, put in.
-pub fn subst_args(program: &mut Program, inner: Id[[Arg]], args: Id[[Arg]]) -> Id[[Arg]] {
+pub fn subst_args(program: &mut Program, inner: ArgsId, args: ArgsId) -> ArgsId {
     if program.args.get(inner).is_empty() {
         return inner
     }
@@ -98,7 +98,7 @@ pub fn subst_args(program: &mut Program, inner: Id[[Arg]], args: Id[[Arg]]) -> I
 }
 
 /// A value with the argument of a value parameter, from `args`, put in where it is one.
-pub fn subst_value(program: &Program, value: Id[Value], args: Id[[Arg]]) -> Id[Value] {
+pub fn subst_value(program: &Program, value: ValueId, args: ArgsId) -> ValueId {
     match program.values[value] {
         .Param(index:, ..) => match program.args.get(args)[index] {
             .Value(value) => value,
@@ -109,7 +109,7 @@ pub fn subst_value(program: &Program, value: Id[Value], args: Id[[Arg]]) -> Id[V
 }
 
 /// Whether a type holds no parameter and nothing unknown: a value of it is laid out.
-pub fn is_concrete(program: &Program, ty: Id[TyKind]) -> bool {
+pub fn is_concrete(program: &Program, ty: TyId) -> bool {
     match program.types[ty] {
         .Param(..) | .Assoc(..) | .Infer(..) | .Error => false,
         .Fn(FnTy(params:, ret:, ..)) => {
@@ -141,7 +141,7 @@ pub fn is_concrete(program: &Program, ty: Id[TyKind]) -> bool {
 /// and the layout of each of them that is concrete. A struct or an enum of no
 /// parameters has its found so once every one is read. Types are held by value without a
 /// circle, so this ends.
-pub fn fill(program: &mut Program, ty: Id[TyKind]) {
+pub fn fill(program: &mut Program, ty: TyId) {
     match program.types[ty] {
         .Adt(args:, ..) => {
             if program.field_tys.contains(&ty) {
@@ -187,7 +187,7 @@ pub fn fill(program: &mut Program, ty: Id[TyKind]) {
 
 /// Whether the fields of `ty`, a type [`fill`](Self::fill) has met, or of one it holds by
 /// value, are an error: nothing reads them, so no body that holds one runs.
-pub fn is_broken(program: &Program, ty: Id[TyKind]) -> bool {
+pub fn is_broken(program: &Program, ty: TyId) -> bool {
     if program.broken_tys.is_empty() {
         return false
     }

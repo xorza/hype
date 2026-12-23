@@ -49,6 +49,18 @@ fn list(a: &A) -> &B from a, b { a }
 err_lists.hype:33:19: error: expected the end of the line, found a name
 fn untyped(a: &A) from a { a }
                   ^^^^
+err_lists.hype:34:37: error: expected a name, found `)`
+fn no_param(a: &A) -> &B from inner() { a }
+                                    ^
+err_lists.hype:35:40: error: expected `)`, found `,`
+fn two(a: &A, b: &B) -> &B from inner(a, b) { a }
+                                       ^
+err_lists.hype:35:43: error: expected an item, found `)`
+fn two(a: &A, b: &B) -> &B from inner(a, b) { a }
+                                          ^
+err_lists.hype:35:45: error: expected an item, found `{`
+fn two(a: &A, b: &B) -> &B from inner(a, b) { a }
+                                            ^
 
 File
   items:
@@ -183,3 +195,31 @@ File
         Param mutability=Shared name=a
           ty: Unary op=Ref
             operand: Name A
+    Fn visibility=Private asyncness=Plain safety=Safe linkage=Own name=no_param
+      params:
+        Param mutability=Shared name=a
+          ty: Unary op=Ref
+            operand: Name A
+      ret: Unary op=Ref
+        operand: Name B
+      from:
+        Inner
+          param: Error )
+      body: Block
+        statements:
+          Name a
+    Fn visibility=Private asyncness=Plain safety=Safe linkage=Own name=two
+      params:
+        Param mutability=Shared name=a
+          ty: Unary op=Ref
+            operand: Name A
+        Param mutability=Shared name=b
+          ty: Unary op=Ref
+            operand: Name B
+      ret: Unary op=Ref
+        operand: Name B
+      from:
+        Inner
+          param: Name a
+    Error )
+    Error

@@ -58,6 +58,12 @@ pub(crate) enum SemaError {
     ReservedName {
         at: Location,
     },
+    /// A pattern that binds, at `at`, the name of a value known as the program is compiled, which
+    /// is declared at `declared`.
+    ConstantInPattern {
+        at: Location,
+        declared: Location,
+    },
     /// A second declaration of a name among those declared together: the items and the
     /// `use`s of a module, the fields of a struct, the parameters of a function. `at` is the
     /// name.
@@ -121,9 +127,39 @@ pub(crate) enum SemaError {
         first: Location,
         second: Location,
     },
+    /// A call that a method of the type itself, declared at `own`, fits as a trait's does, the
+    /// trait `given_by`'s.
+    MethodOwnAndTrait {
+        at: Location,
+        of: FieldsOwner,
+        own: Location,
+        given_by: DefId,
+    },
     /// An associated type of an impl of a trait that states no type. `at` is its name.
     AssocTypeUnset {
         at: Location,
+    },
+    /// An associated type of an impl, at `at`, with a bound or a marker, which are the trait's to
+    /// state.
+    AssocBoundInImpl {
+        at: Location,
+    },
+    /// An associated type of a trait, at `at`, that states a type, which each impl does.
+    AssocTypeSet {
+        at: Location,
+    },
+    /// An associated type, at `at`, that an impl gives `ty`, of no size of its own, where the trait
+    /// declares it, at `declared`, with no `@unsized`.
+    AssocUnsized {
+        ty: TyId,
+        at: Location,
+        declared: Location,
+    },
+    /// An impl of `IntoIterator`, whose trait is at `at`, that fits a type with the impl of
+    /// `Iterator` at `iterator_at`.
+    IteratorConverted {
+        at: Location,
+        iterator_at: Location,
     },
     /// An impl for a must-close type, `ty`, of a trait not marked `@must_close`, whose default
     /// bodies may drop it. `at` is the trait written.
@@ -237,13 +273,12 @@ pub(crate) enum SemaError {
         chain_end: u32,
         why: UnmetWhy,
     },
-    /// An `unsafe impl` that states neither `Send` nor `Sync`. `at` is its trait, or the block of
-    /// one of none.
+    /// An `unsafe impl` of no `unsafe trait`. `at` is its trait, or the block of one of none.
     ImplUnsafe {
         at: Location,
     },
-    /// An impl of `Send` or `Sync`, `trait_def`, that is no `unsafe impl`. `at` is its trait.
-    ThreadImplSafe {
+    /// An impl of an `unsafe trait`, `trait_def`, that is no `unsafe impl`. `at` is its trait.
+    ImplSafe {
         trait_def: DefId,
         at: Location,
     },
@@ -482,9 +517,14 @@ pub(crate) enum SemaError {
         found: u32,
         at: Location,
     },
-    /// `return`, `?` or `fail` in a closure, which runs to its last expression.
-    ExitInClosure {
-        exit: ClosureExit,
+    /// `?` or `fail` in a closure whose result nothing states yet.
+    ClosureResult {
+        at: Location,
+    },
+    /// A must-close value, of the type `ty`, that a closure takes for its own at `at`, which it
+    /// would leave open where it is never called.
+    CaptureMustClose {
+        ty: TyId,
         at: Location,
     },
     /// A `dyn` of the trait `dyn_def`, whose function `function`, or one of a trait it
@@ -587,11 +627,11 @@ pub(crate) enum SemaError {
         ty: TyId,
         at: Location,
     },
-    /// `fail` in a function that returns no `Result`.
+    /// `fail` in a function or a closure that returns no `Result`.
     FailOutsideResult {
         at: Location,
     },
-    /// `?` on a value of the library's `item`, in a function that returns none.
+    /// `?` on a value of the library's `item`, in a function or a closure that returns none.
     TryReturn {
         item: LangItem,
         at: Location,
@@ -601,7 +641,7 @@ pub(crate) enum SemaError {
         ty: TyId,
         at: Location,
     },
-    /// An `Err(…)` written as what a function returns.
+    /// An `Err(…)` written as what a function or a closure returns.
     ErrReturned {
         at: Location,
     },
@@ -902,6 +942,12 @@ pub(crate) enum SemaError {
         at: Location,
         first: Location,
     },
+    /// `dyn` of an effect that is no type of a value, or its name written as a reference to one.
+    EffectDyn {
+        effect: DefId,
+        why: EffectDynWhy,
+        at: Location,
+    },
     /// A call at `at` of `callee`, which uses `effect`, in code of `user` that does not.
     EffectUndeclared {
         effect: DefId,
@@ -1048,6 +1094,15 @@ pub(crate) enum SemaError {
     },
     /// A type parameter's default that needs itself to be read.
     DefaultCycle {
+        at: Location,
+    },
+    /// A name for a type that the type needs, `def`, declared at `at`.
+    TypeNameCycle {
+        def: DefId,
+        at: Location,
+    },
+    /// A `comptime` binding of a body that names a type written out.
+    TypeNameInBody {
         at: Location,
     },
     /// A default given to a function's or an `impl` block's type parameter.
@@ -1276,7 +1331,7 @@ pub(crate) enum ResultRule {
     Params,
     /// A method's: `self`.
     SelfBorrow,
-    /// A view's method's: what `self` refers to.
+    /// A method's that takes `self` by value: what that refers to.
     SelfInner,
     /// What an impl gives for the associated type its trait's function gives, which a caller
     /// that knows the trait alone sees no reference in: what `self` refers to.
@@ -1314,6 +1369,12 @@ pub(crate) enum FromWhy {
     NoReference(TyId),
     /// It names the `self` of an operation, whose implementation the next operation may change.
     Implementation,
+    /// It names an effect whose implementation the next operation may change.
+    Effect(DefId),
+    /// `inner` names a parameter that is not the `self` of a method.
+    InnerOther,
+    /// `inner` names a `self` given by value, whose name alone says what it refers to.
+    InnerByValue,
     /// The rule of `DESIGN.md` says the same.
     Known,
     /// It does not name a parameter of a `fn` type that has a name.
@@ -1342,6 +1403,17 @@ pub(crate) enum EffectFormWhy {
     Extern,
     /// A `fn` type's is no `dyn`.
     FnTy,
+}
+
+/// Why `dyn` of an effect is no type.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub(crate) enum EffectDynWhy {
+    /// An operation of the effect changes its implementation.
+    Changed,
+    /// It stands behind no `&`.
+    Behind,
+    /// It has a mark, `+ Send`, which it is without one.
+    Marked,
 }
 
 /// Why a function of an effect is no operation.
@@ -1375,6 +1447,8 @@ pub(crate) enum EffectCallee {
     Function(DefId),
     /// A `fn`, whose type names the effect.
     Fn,
+    /// The effect's name where a value is: a reference to what is in force.
+    Reference,
 }
 
 /// What an operation, or an implementation, holds of an effect's implementation.
@@ -1412,14 +1486,6 @@ pub(crate) enum CaptureWhy {
     ByReference,
     /// It holds the value, but is taken as `&fn` or `&mut fn`, so it may be called again.
     CalledAgain,
-}
-
-/// A way out of a function that a closure's body has not.
-#[derive(Debug, Clone, Copy, PartialEq, Eq)]
-pub(crate) enum ClosureExit {
-    Return,
-    Try,
-    Fail,
 }
 
 /// How what is written takes a lang item.
@@ -1521,6 +1587,8 @@ pub(crate) enum Reflecting {
     Type,
     Field,
     Variant,
+    /// The fields or the variants of a type.
+    List,
 }
 
 /// A kind of thing a place takes.
@@ -1638,6 +1706,17 @@ impl SemaError {
                 ),
                 at,
             ),
+            Self::ConstantInPattern { at, declared } => {
+                notes = note("declared here", declared);
+                (
+                    format!(
+                        "`{0}` is a constant, and a name in a pattern is a new one: compare with \
+                         it, as `n if n == {0}` does, or give what is bound another name",
+                        text(at)
+                    ),
+                    at,
+                )
+            }
             Self::Redeclared { at, first } => {
                 notes = note("declared here", first);
                 (format!("`{}` is already declared", text(at)), at)
@@ -1750,6 +1829,46 @@ impl SemaError {
                 );
                 (message, at)
             }
+            Self::MethodOwnAndTrait {
+                at,
+                of,
+                own,
+                given_by,
+            } => {
+                let name = text(at);
+                let of_trait = program.name(given_by);
+                // The type of a slice, an array or a pointer has no name before a dot.
+                let own_name = match of {
+                    FieldsOwner::Ty(ty)
+                        if matches!(
+                            program.types[ty],
+                            TyKind::Array { .. } | TyKind::Slice(_) | TyKind::Ptr { .. }
+                        ) =>
+                    {
+                        String::new()
+                    }
+                    FieldsOwner::Ty(ty) => format!("`{}.{name}(value)` or ", program.ty_name(ty)),
+                    FieldsOwner::Def(def) | FieldsOwner::Variant { def, .. } => {
+                        format!("`{}.{name}(value)` or ", program.name(def))
+                    }
+                };
+                notes = vec![
+                    Note {
+                        message: String::from("the type's own"),
+                        location: Some(own),
+                    },
+                    Note {
+                        message: String::from("the trait that gives another"),
+                        location: Some(program.def_location(given_by)),
+                    },
+                ];
+                let message = format!(
+                    "{} has its own `{name}`, and `{of_trait}` gives it one: name the one \
+                     called, {own_name}`{of_trait}.{name}(value)`",
+                    of.phrase(program)
+                );
+                (message, at)
+            }
             Self::AssocTypeUnset { at } => (
                 format!(
                     "`{}` of an impl states its type: `type {} = ...`",
@@ -1758,6 +1877,40 @@ impl SemaError {
                 ),
                 at,
             ),
+            Self::AssocBoundInImpl { at } => (
+                format!(
+                    "`{0}` is bounded and marked where its trait declares it, and an impl states its \
+                     type alone: `type {0} = ...`",
+                    text(at)
+                ),
+                at,
+            ),
+            Self::AssocTypeSet { at } => (
+                format!(
+                    "each impl states the type `{}` is, and the trait none",
+                    text(at)
+                ),
+                at,
+            ),
+            Self::AssocUnsized { ty, at, declared } => {
+                notes = note("declared here", declared);
+                let message = format!(
+                    "{} has no size of its own, and `{}` is no such type: one that may be is \
+                     declared `@unsized type`",
+                    program.ty_phrase(ty),
+                    text(at)
+                );
+                (message, at)
+            }
+            Self::IteratorConverted { at, iterator_at } => {
+                notes = note("it is an iterator by this", iterator_at);
+                let message = format!(
+                    "this impl of `{}` fits an iterator, which is made one by itself: another way \
+                     through its values is a method with a name",
+                    text(at)
+                );
+                (message, at)
+            }
             Self::ImplMustClose { ty, at, trait_at } => {
                 notes = note("the trait is declared here", trait_at);
                 let message = format!(
@@ -1960,12 +2113,13 @@ impl SemaError {
                 (message, at)
             }
             Self::ImplUnsafe { at } => (
-                String::from("an `unsafe impl` is of `Send` or `Sync` alone"),
+                String::from("an `unsafe impl` is of an `unsafe trait` alone"),
                 at,
             ),
-            Self::ThreadImplSafe { trait_def, at } => (
+            Self::ImplSafe { trait_def, at } => (
                 format!(
-                    "`{}` is implemented by an `unsafe impl`: no check finds that it holds",
+                    "`{}` is an `unsafe trait`, implemented by an `unsafe impl`: no check finds that \
+                     what it asks holds",
                     program.name(trait_def)
                 ),
                 at,
@@ -2210,20 +2364,22 @@ impl SemaError {
                     at,
                 )
             }
-            Self::ExitInClosure { exit, at } => {
-                let exit = match exit {
-                    ClosureExit::Return => "`return`",
-                    ClosureExit::Try => "`?`",
-                    ClosureExit::Fail => "`fail`",
-                };
-                (
-                    format!(
-                        "{exit} would leave the function the closure is written in: a closure \
-                         runs to its last expression"
-                    ),
-                    at,
-                )
-            }
+            Self::ClosureResult { at } => (
+                String::from(
+                    "this leaves the closure with an error or a `None`, and nothing states yet what \
+                     the closure returns: the place that takes what its call gives does, as \
+                     `let x: Result[i32, Error] = ...`",
+                ),
+                at,
+            ),
+            Self::CaptureMustClose { ty, at } => (
+                format!(
+                    "{} is must-close, and a closure that takes it may never be called: it is \
+                         lent to the closure, or given as an argument of its call",
+                    program.ty_phrase(ty)
+                ),
+                at,
+            ),
             Self::NotDynCompatible {
                 dyn_def,
                 function,
@@ -2409,16 +2565,16 @@ impl SemaError {
                 at,
             ),
             Self::FailOutsideResult { at } => (
-                String::from("`fail` returns an error, and this function returns no `Result`"),
+                String::from("`fail` returns an error, and what it leaves returns no `Result`"),
                 at,
             ),
             Self::TryReturn { item, at } => {
                 let message = match item {
                     LangItem::Result => {
-                        "`?` on a `Result` returns its error, and this function returns no `Result`"
+                        "`?` on a `Result` returns its error, and what it leaves returns no `Result`"
                     }
                     _ => {
-                        "`?` on an `Option` returns its `None`, and this function returns no `Option`"
+                        "`?` on an `Option` returns its `None`, and what it leaves returns no `Option`"
                     }
                 };
                 (String::from(message), at)
@@ -2650,6 +2806,7 @@ impl SemaError {
                         Reflecting::Type => "a type",
                         Reflecting::Field => "a field of a type",
                         Reflecting::Variant => "a variant of a type",
+                        Reflecting::List => "a list of fields or of variants",
                     },
                     text(at),
                     match what {
@@ -2658,8 +2815,9 @@ impl SemaError {
                              read of one"
                         }
                         Reflecting::Field => "`name` and `type` are read of one",
-                        Reflecting::Variant => {
-                            "`name`, `fields` and `has_one_field` are read of one"
+                        Reflecting::Variant => "`name`, `index` and `fields` are read of one",
+                        Reflecting::List => {
+                            "`len()` counts one, and a `comptime for` goes through it"
                         }
                     }
                 ),
@@ -2841,7 +2999,8 @@ impl SemaError {
                     ResultRule::SelfBorrow => "a method's result depends on `self`",
                     ResultRule::From => "a result with a `from` depends on what that names",
                     ResultRule::SelfInner => {
-                        "the result of a view's method depends on what `self` refers to"
+                        "the result of a method that takes `self` by value depends on what that \
+                         refers to"
                     }
                     ResultRule::Assoc => {
                         "a trait's associated type depends on what `self` \
@@ -2891,6 +3050,17 @@ impl SemaError {
                     FromWhy::Implementation => String::from(
                         "an operation's result borrows nothing from the implementation, which the \
                          next operation may change",
+                    ),
+                    FromWhy::Effect(effect) => format!(
+                        "nothing refers to the implementation of `{}`, which its next operation may \
+                         change",
+                        program.name(effect)
+                    ),
+                    FromWhy::InnerOther => {
+                        String::from("`inner` names what the `self` of a method refers to")
+                    }
+                    FromWhy::InnerByValue => String::from(
+                        "this `self` is given by value, and lends what it refers to with no `inner`",
                     ),
                     FromWhy::Known => String::from(
                         "a result with no `from` borrows from the same, so none is written",
@@ -3116,6 +3286,23 @@ impl SemaError {
                 }),
                 at,
             ),
+            Self::EffectDyn { effect, why, at } => {
+                let effect = program.name(effect);
+                let message = match why {
+                    EffectDynWhy::Changed => format!(
+                        "an operation of `{effect}` changes its implementation, so nothing refers \
+                         to one beside the effect"
+                    ),
+                    EffectDynWhy::Behind => format!(
+                        "`dyn {effect}` stands behind a `&`, as what is in force for an effect is \
+                         lent"
+                    ),
+                    EffectDynWhy::Marked => {
+                        format!("`dyn {effect}` is `Send` and `Sync` with no mark")
+                    }
+                };
+                (message, at)
+            }
             Self::DefaultForm { at } => (
                 String::from(
                     "`@default` marks an impl of an effect for a struct with no fields and no \
@@ -3139,6 +3326,7 @@ impl SemaError {
                 let callee = match callee {
                     EffectCallee::Function(callee) => format!("`{}`", program.item_name(callee)),
                     EffectCallee::Fn => String::from("this `fn`"),
+                    EffectCallee::Reference => String::from("a reference to its implementation"),
                 };
                 let effect = program.name(effect);
                 let message = match user {
@@ -3192,14 +3380,13 @@ impl SemaError {
             Self::ImplementationReaches { effect, held, at } => {
                 let effect = program.name(effect);
                 let what = match held {
-                    EffectHeld::Used => String::from("this holds a closure that uses an effect"),
-                    EffectHeld::Unknown(name) => format!(
-                        "what `{}` holds may be a closure that uses an effect",
-                        symbol(name)
-                    ),
-                    EffectHeld::Param => String::from(
-                        "a value of a type parameter may be a closure that uses an effect",
-                    ),
+                    EffectHeld::Used => String::from("this holds what uses an effect"),
+                    EffectHeld::Unknown(name) => {
+                        format!("what `{}` holds may use an effect", symbol(name))
+                    }
+                    EffectHeld::Param => {
+                        String::from("a value of a type parameter may use an effect")
+                    }
                 };
                 (
                     format!("{what}, and an implementation of `{effect}` uses none"),
@@ -3403,6 +3590,14 @@ impl SemaError {
                 (message, program.def_location(def))
             }
             Self::DefaultCycle { at } => (String::from("this default needs itself"), at),
+            Self::TypeNameCycle { def, at } => (
+                format!("the type `{}` names needs itself", program.name(def)),
+                at,
+            ),
+            Self::TypeNameInBody { at } => (
+                String::from("a name for a type is declared in a module, outside its functions"),
+                at,
+            ),
             Self::DefaultRefused { at } => (
                 String::from(
                     "only a struct's or an enum's type parameter takes a default: a function's \

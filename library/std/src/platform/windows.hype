@@ -149,7 +149,7 @@ impl WidePath {
     /// Why the system did not do what it was asked of the path. Two of its errors are of more cases
     /// than one, which the other systems tell apart.
     fn error(self: &mut Self) -> IoError {
-        let code = last_error()
+        let code = unsafe { last_error() }
         if code == ERROR_ACCESS_DENIED && unsafe { is_a_folder(self.start()) } {
             return IoError.IsAFolder
         }
@@ -160,7 +160,7 @@ impl WidePath {
     }
 }
 
-pub fn open(path: &Str, mode: OpenMode) -> Result[i32, IoError] {
+pub unsafe fn open(path: &Str, mode: OpenMode) -> Result[i32, IoError] {
     let access = match mode {
         .Read => GENERIC_READ,
         .Append => APPEND,
@@ -187,19 +187,21 @@ fn open_to_ask(path: &Str) -> Result[i32, IoError] {
     open_by(path, 0, OPEN_EXISTING, FILE_FLAG_BACKUP_SEMANTICS)
 }
 
-pub fn is_folder(path: &Str) -> Result[bool, IoError] {
-    let file = open_to_ask(path)?
-    defer close(file)
-    // A `BY_HANDLE_FILE_INFORMATION`, 52 bytes, the attributes the first four.
-    mut buffer = new_buffer()
-    let start = buffer.as_mut_slice().as_mut_ptr()
-    if unsafe { kernel32.GetFileInformationByHandle(handle(file), start) } == 0 {
-        fail error(last_error())
+pub unsafe fn is_folder(path: &Str) -> Result[bool, IoError] {
+    unsafe {
+        let file = open_to_ask(path)?
+        defer close(file)
+        // A `BY_HANDLE_FILE_INFORMATION`, 52 bytes, the attributes the first four.
+        mut buffer = new_buffer()
+        let start = buffer.as_mut_slice().as_mut_ptr()
+        if kernel32.GetFileInformationByHandle(handle(file), start) == 0 {
+            fail error(last_error())
+        }
+        Ok(u32.from(buffer.as_slice()[0]) & FILE_ATTRIBUTE_DIRECTORY != 0)
     }
-    Ok(u32.from(buffer.as_slice()[0]) & FILE_ATTRIBUTE_DIRECTORY != 0)
 }
 
-pub fn list(path: &Str, give: &mut fn(&[u8])) -> Result[(), IoError] {
+pub unsafe fn list(path: &Str, give: &mut fn(&[u8])) -> Result[(), IoError] {
     mut pattern = new_wide_path(path)
     pattern.push(0x5c)
     pattern.push(0x2a)
@@ -221,7 +223,7 @@ pub fn list(path: &Str, give: &mut fn(&[u8])) -> Result[(), IoError] {
             give_bytes(slice.from_parts(name, len), give)
         }
         if unsafe { kernel32.FindNextFileW(find, found) } == 0 {
-            let code = last_error()
+            let code = unsafe { last_error() }
             return if code == ERROR_NO_MORE_FILES { Ok(()) } else { fail error(code) }
         }
     }
@@ -248,37 +250,39 @@ fn give_bytes(units: &[u16], give: &mut fn(&[u8])) {
     }
 }
 
-pub fn make_folder(path: &Str) -> Result[(), IoError] {
+pub unsafe fn make_folder(path: &Str) -> Result[(), IoError] {
     mut path = new_wide_path(path)
     let made = unsafe { kernel32.CreateDirectoryW(path.start(), 0) }
     if made == 0 { fail path.error() } else { Ok(()) }
 }
 
-pub fn remove(path: &Str) -> Result[(), IoError] {
+pub unsafe fn remove(path: &Str) -> Result[(), IoError] {
     mut path = new_wide_path(path)
     let removed = unsafe { kernel32.DeleteFileW(path.start()) }
     if removed == 0 { fail path.error() } else { Ok(()) }
 }
 
-pub fn real_path(path: &Str, give: &mut fn(&[u8])) -> Result[(), IoError] {
-    let file = open_to_ask(path)?
-    defer close(file)
-    mut buffers = [new_buffer(), new_buffer()]
-    let start: *mut Array[Buffer, 2] = &mut buffers
-    let units: *mut u16 = start.cast()
-    let len = unsafe { kernel32.GetFinalPathNameByHandleW(handle(file), units, 4096, 0) }
-    if len == 0 {
-        fail error(last_error())
+pub unsafe fn real_path(path: &Str, give: &mut fn(&[u8])) -> Result[(), IoError] {
+    unsafe {
+        let file = open_to_ask(path)?
+        defer close(file)
+        mut buffers = [new_buffer(), new_buffer()]
+        let start: *mut Array[Buffer, 2] = &mut buffers
+        let units: *mut u16 = start.cast()
+        let len = kernel32.GetFinalPathNameByHandleW(handle(file), units, 4096, 0)
+        if len == 0 {
+            fail error(last_error())
+        }
+        // What does not fit is not given, and how long it is, is.
+        if len >= 4096 {
+            fail IoError.InvalidPath
+        }
+        let real = slice.from_parts(units, usize.from(len))
+        // `\\?\C:\a`, where `C:\a` says the same.
+        let has_drive = real.len() > 5 && real[5] == 0x3a
+        give_bytes(if has_drive { &real[4..] } else { real }, give)
+        Ok(())
     }
-    // What does not fit is not given, and how long it is, is.
-    if len >= 4096 {
-        fail IoError.InvalidPath
-    }
-    let real = unsafe { slice.from_parts(units, usize.from(len)) }
-    // `\\?\C:\a`, where `C:\a` says the same.
-    let has_drive = real.len() > 5 && real[5] == 0x3a
-    give_bytes(if has_drive { &real[4..] } else { real }, give)
-    Ok(())
 }
 
 unsafe fn is_a_folder(path: *u16) -> bool {
@@ -307,35 +311,35 @@ unsafe fn is_below_file(path: *mut u16) -> bool {
     false
 }
 
-pub fn read(file: i32, into: &mut [u8]) -> Result[usize, IoError] {
+pub unsafe fn read(file: i32, into: &mut [u8]) -> Result[usize, IoError] {
     let len = piece(into.len())
     mut count = 0_u32
     let is_read = unsafe { kernel32.ReadFile(handle(file), into.as_mut_ptr(), len, &mut count, 0) }
     if is_read == 0 {
-        let code = last_error()
+        let code = unsafe { last_error() }
         // A pipe whose other end is closed is at its end.
         return if code == ERROR_BROKEN_PIPE { Ok(0) } else { fail error(code) }
     }
     Ok(usize.from(count))
 }
 
-pub fn write(file: i32, bytes: &[u8]) -> Result[usize, IoError] {
+pub unsafe fn write(file: i32, bytes: &[u8]) -> Result[usize, IoError] {
     let len = piece(bytes.len())
     mut count = 0_u32
     let is_written = unsafe { kernel32.WriteFile(handle(file), bytes.as_ptr(), len, &mut count, 0) }
-    if is_written == 0 { fail error(last_error()) } else { Ok(usize.from(count)) }
+    if is_written == 0 { fail error(unsafe { last_error() }) } else { Ok(usize.from(count)) }
 }
 
 pub fn piece(len: usize) -> u32 {
     u32.from(if len > PIECE_MAX { PIECE_MAX } else { len })
 }
 
-pub fn close(file: i32) {
+pub unsafe fn close(file: i32) {
     unsafe { kernel32.CloseHandle(handle(file)) }.drop()
 }
 
 /// The console a standard stream is, or `None` where it is a file or a pipe.
-pub fn console(stream: i32) -> Option[isize] {
+pub unsafe fn console(stream: i32) -> Option[isize] {
     let stream = handle(stream)
     mut mode = 0_u32
     let is_console = unsafe { kernel32.GetConsoleMode(stream, &mut mode) } != 0
@@ -344,7 +348,7 @@ pub fn console(stream: i32) -> Option[isize] {
 
 /// Writes the whole text to a console as UTF-16, as it reads bytes in a code page that may lack
 /// the characters.
-pub fn print(console: isize, text: &Str) -> Result[(), IoError] {
+pub unsafe fn print(console: isize, text: &Str) -> Result[(), IoError] {
     mut buffer = new_buffer()
     let units: *mut u16 = buffer.as_mut_slice().as_mut_ptr().cast()
     let room = 2048_usize
@@ -357,7 +361,7 @@ pub fn print(console: isize, text: &Str) -> Result[(), IoError] {
             len += 1
         }
         // A character of two units is written whole.
-        if unit.is_some() && (len < room - 1 || left.is_inside_character()) {
+        if unit is Some(_) && (len < room - 1 || left.is_inside_character()) {
             continue
         }
         mut written = 0_usize
@@ -368,14 +372,14 @@ pub fn print(console: isize, text: &Str) -> Result[(), IoError] {
                 kernel32.WriteConsoleW(console, units.add(written), rest, &mut count, 0)
             }
             if is_written == 0 {
-                fail error(last_error())
+                fail error(unsafe { last_error() })
             }
             if count == 0 {
                 fail IoError.NoProgress
             }
             written += usize.from(count)
         }
-        if unit.is_none() {
+        if unit is None {
             return Ok(())
         }
         len = 0
@@ -384,7 +388,7 @@ pub fn print(console: isize, text: &Str) -> Result[(), IoError] {
 }
 
 /// The time since the system started.
-pub fn now_ns() -> i64 {
+pub unsafe fn now_ns() -> i64 {
     mut count = 0_i64
     mut per_s = 0_i64
     unsafe {
@@ -405,7 +409,7 @@ pub unsafe fn unlock(word: *mut u64) {
 }
 
 /// How many processors the program may run on.
-pub fn processors() -> usize {
+pub unsafe fn processors() -> usize {
     let count = unsafe { kernel32.GetActiveProcessorCount(ALL_PROCESSOR_GROUPS) }
     if count == 0 { 1 } else { usize.from(count) }
 }
@@ -433,12 +437,12 @@ pub unsafe fn wait_thread(thread: *mut u64) {
 }
 
 /// A number no other thread of the program has, which is not zero.
-pub fn thread_id() -> u64 {
+pub unsafe fn thread_id() -> u64 {
     u64.from(unsafe { kernel32.GetCurrentThreadId() })
 }
 
 /// Stops this thread until the program ends.
-pub fn halt() -> Never {
+pub unsafe fn halt() -> Never {
     loop {
         unsafe { kernel32.Sleep(INFINITE) }
     }
@@ -446,7 +450,7 @@ pub fn halt() -> Never {
 
 /// Reads what a person typed at a console, up to the end of a line at most, into 4 bytes or more. As
 /// UTF-16, as it gives bytes in a code page that may lack the characters.
-pub fn read_console(console: isize, into: &mut [u8]) -> Result[usize, IoError] {
+pub unsafe fn read_console(console: isize, into: &mut [u8]) -> Result[usize, IoError] {
     mut buffer = new_buffer()
     let units: *mut u16 = buffer.as_mut_slice().as_mut_ptr().cast()
     // Three bytes a unit at most, and one more where the last is the first of a character's two: they
@@ -483,7 +487,7 @@ unsafe fn read_units(console: isize, into: *mut u16, wanted: usize) -> Result[us
     let is_read = unsafe {
         kernel32.ReadConsoleW(console, into, u32.from(wanted), &mut count, &mut control)
     }
-    if is_read == 0 { fail error(last_error()) } else { Ok(usize.from(count)) }
+    if is_read == 0 { fail error(unsafe { last_error() }) } else { Ok(usize.from(count)) }
 }
 
 /// The handle of an open file or of a standard stream, `STD_INPUT_HANDLE`, `STD_OUTPUT_HANDLE`
@@ -497,7 +501,7 @@ pub fn handle(file: i32) -> isize {
     }
 }
 
-pub fn last_error() -> u32 {
+pub unsafe fn last_error() -> u32 {
     unsafe { kernel32.GetLastError() }
 }
 

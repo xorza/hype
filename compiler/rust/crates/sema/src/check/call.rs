@@ -1,5 +1,6 @@
 //! Calls: what is named, its generic arguments, and the arguments it takes.
 
+use core::mem;
 use core::ops::Range;
 
 use collections::index;
@@ -8,7 +9,8 @@ use syntax::{
 };
 
 use crate::check::{
-    BeforeDot, Change, Checker, Expect, Inference, Inferred, Question, Reach, StatedArgs, number,
+    BeforeDot, Called, Change, Checker, Expect, Inference, Inferred, Question, Reach, StatedArgs,
+    number,
 };
 use crate::hir::{Borrow, Expr, ExprId};
 use crate::program::Program;
@@ -17,9 +19,12 @@ use crate::program::def::{Def, DefId, DefKind};
 use crate::program::error::{ArgOf, Expected, FieldsOwner, NumberFunction, SemaError};
 use crate::program::generic_param::GenericKind;
 use crate::program::impl_block::Owner;
+use crate::program::intrinsic::Intrinsic;
+use crate::program::package::Symbol;
 use crate::program::reported::Reported;
 use crate::program::signature::{Arity, Signature};
 use crate::program::ty::{Arg, ArgsId, Closing, FnTy, Marks, Sizing, TyId, TyKind, VarKind};
+use crate::program::warning::{Warning, WarningKind};
 use crate::resolve::{MarkedArg, Named};
 use crate::value::Value;
 
@@ -306,10 +311,13 @@ impl Checker<'_> {
                 if let Some(read) = self.marker_read(base, name, args, node) {
                     return read;
                 }
+                if let Some(len) = self.reflected_len(base, name, args, node) {
+                    return len;
+                }
                 if let Some(module) = self.module_before_dot(base) {
                     self.names
-                        .member(module, name)
-                        .map(|def| (Named::Def(def), StatedArgs::None))
+                        .member_with_args(module, name, callee)
+                        .map(|(named, own)| (named, StatedArgs::own(own)))
                 } else if self.names.token_text(name) == "drop" {
                     return self.drop(base, args, node);
                 } else if self.names.token_text(name) == "move" {
@@ -317,7 +325,7 @@ impl Checker<'_> {
                 } else if let Some(owner) = self.type_before_dot(base, callee) {
                     return self.call_on_type(owner, base, name, args, node, expect);
                 } else {
-                    return self.method_call(base, name, args, node);
+                    return self.method_call(base, name, args, node, expect);
                 }
             }
             Node::Name | Node::Bracket { .. } => match self.named_before_dot(callee) {
@@ -355,6 +363,7 @@ impl Checker<'_> {
                     self.expected(Expected::Function, callee);
                 }
                 DefKind::Comptime => unreachable!("a comptime binding called is a value"),
+                DefKind::TypeName => unreachable!("a name for a type is gone through"),
                 DefKind::AssocType => unreachable!("an associated type is named after its type"),
                 DefKind::Closure => unreachable!("a closure has no name a program writes"),
             },
@@ -456,7 +465,7 @@ impl Checker<'_> {
                 }
             };
             let symbol = self.names.symbol(name);
-            let found = if self.names.program.methods.contains_key(&(owner, symbol)) {
+            let found = if self.has_own_method(owner, ty, symbol) {
                 self.method_named(owner, of, name)
                     .and_then(|def| Ok((def, self.method_args(def, owner, owner_args, node)?)))
             } else {
@@ -518,6 +527,7 @@ impl Checker<'_> {
                         DefKind::Comptime => {
                             unreachable!("a comptime binding before a dot is a value")
                         }
+                        DefKind::TypeName => unreachable!("a name for a type is gone through"),
                         DefKind::AssocType => {
                             unreachable!("an associated type is named after its type")
                         }
@@ -556,6 +566,21 @@ impl Checker<'_> {
         }))
     }
 
+    /// Whether `symbol` is a function of the type `ty` itself, `owner`, for the module being
+    /// checked: one private to another module stands behind a trait's.
+    fn has_own_method(&mut self, owner: Owner, ty: TyId, symbol: Symbol) -> bool {
+        let own = self.names.program.methods.get(&(owner, symbol)).copied();
+        own.is_some_and(|own| self.may_call(own) || self.trait_candidates(ty, symbol).is_empty())
+    }
+
+    /// Whether the module being checked may name the function `def`.
+    fn may_call(&self, def: DefId) -> bool {
+        let Def {
+            visibility, module, ..
+        } = self.names.program.defs[def];
+        visibility != Visibility::Private || module == self.names.module()
+    }
+
     /// The function of the type `owner`, `of` as an error names it, that is named at `name`,
     /// which the module being checked may call.
     fn method_named(
@@ -569,10 +594,7 @@ impl Checker<'_> {
         let Some(&def) = self.names.program.methods.get(&(owner, symbol)) else {
             return Err(self.names.error(SemaError::NoMethod { of, at }));
         };
-        let Def {
-            visibility, module, ..
-        } = self.names.program.defs[def];
-        if visibility == Visibility::Private && module != self.names.module() {
+        if !self.may_call(def) {
             let declared = self.names.program.def_location(def);
             return Err(self.names.error(SemaError::Private { at, declared }));
         }
@@ -582,7 +604,14 @@ impl Checker<'_> {
 
     /// `base.name(args)` where `base` is a value: a call of a method of its type, through
     /// every reference, which lends the value or takes it as the method's `self` says.
-    fn method_call(&mut self, base: NodeId, name: TokenId, args: NodeList, node: NodeId) -> ExprId {
+    fn method_call(
+        &mut self,
+        base: NodeId,
+        name: TokenId,
+        args: NodeList,
+        node: NodeId,
+        expect: Expect,
+    ) -> ExprId {
         if let Some(read) = self.get(base, name, args, node) {
             return read;
         }
@@ -628,6 +657,9 @@ impl Checker<'_> {
             break Err(self.names.error(SemaError::NoMethod { of, at }));
         };
         let method = found.and_then(|(def, instance)| {
+            if let Some(effect) = self.names.program.operation_of(def) {
+                self.operation_on_reference(def, effect, name, node)?;
+            }
             let signature = self.names.signature(def);
             let signature = match signature {
                 Ok(signature) if signature.has_receiver => signature,
@@ -673,7 +705,7 @@ impl Checker<'_> {
                 self.taken(value)
             }
         };
-        self.call_function(def, Some(receiver), instance, args, node, Expect::None)
+        self.call_function(def, Some(receiver), instance, args, node, expect)
     }
 
     /// The function `name` a value of the type `ty` has, the type's own first, then a
@@ -709,10 +741,20 @@ impl Checker<'_> {
             _ => return self.trait_method(ty, name, node),
         };
         let symbol = self.names.symbol(name);
-        if !self.names.program.methods.contains_key(&(owner, symbol))
-            || self.has_bound_method(ty, symbol)
-        {
+        if self.has_bound_method(ty, symbol) || !self.has_own_method(owner, ty, symbol) {
             return self.trait_method(ty, name, node);
+        }
+        let own = self.names.program.methods.get(&(owner, symbol)).copied();
+        if let Some(own) = own.filter(|&own| self.may_call(own))
+            && let Some(given) = self.trait_candidates(ty, symbol).first()
+        {
+            let error = SemaError::MethodOwnAndTrait {
+                at: self.names.at_token(name),
+                of,
+                own: self.names.program.def_location(own),
+                given_by: given.def,
+            };
+            return Some(Err(self.names.error(error)));
         }
         let found = self.method_named(owner, of, name);
         Some(found.and_then(|def| Ok((def, self.method_args(def, owner, args, node)?))))
@@ -743,6 +785,11 @@ impl Checker<'_> {
         {
             let at = self.names.at(node);
             self.names.error(SemaError::UnsafeCall { at });
+        }
+        let intrinsic = self.names.program.intrinsics.get(&def);
+        if matches!(intrinsic, Some(Ok(Intrinsic::NotImplemented))) {
+            let (kind, at) = (WarningKind::NotImplemented, self.names.at(node));
+            self.names.program.warn(Warning { kind, at });
         }
         // A method's `self` is no argument that is written.
         let first = u32::from(receiver.is_some());
@@ -777,6 +824,14 @@ impl Checker<'_> {
             Ok(signature) => self.boxed_fn(signature.ret, instance, expect),
             Err(Reported(())) => None,
         };
+        let called = match (signature, expect.ty()) {
+            (Ok(signature), Some(expected)) => {
+                let ty = self.declared(signature.ret, instance);
+                Some(Called { ty, expected })
+            }
+            _ => None,
+        };
+        let around = mem::replace(&mut self.called, called);
         let mark = self.stack.len();
         self.stack.extend(receiver);
         for nth in 0..args.len() {
@@ -807,6 +862,7 @@ impl Checker<'_> {
             let arg = self.argument(arg, expect);
             self.stack.push(arg);
         }
+        self.called = around;
         if let Ok(signature) = signature
             && signature.effects != Program::NO_EFFECTS
         {

@@ -1,6 +1,5 @@
 //- package
 name = "corpus.matches"
-unsafe = true
 allow_unsafe = ["hype.std"]
 dependencies = (std: (path: "../library/std"))
 //- main
@@ -8,14 +7,14 @@ dependencies = (std: (path: "../library/std"))
 // ends when.
 use std.ops.Destroy
 use std.out.{Out, print}
-use std.platform.system
-use std.text_buffer.show_buffered
 
-struct Loud { n: i64 }
+// A destructor uses no effect. What its value holds may: a closure that prints, of the function
+// that wrote it.
+struct Loud { n: i64, say: &fn(i64) }
 
 impl Destroy for Loud {
     fn destroy(self: &mut Self) {
-        show_buffered("end ${self.n}\n", |text| system.write(1, text.as_bytes()) catch _ { })
+        self.say(self.n)
     }
 }
 
@@ -59,8 +58,8 @@ fn pick(loud: Option[Loud], least: i64) -> i64
     }
 }
 
-fn early(n: i64) -> i64 {
-    let loud = Loud(n:)
+fn early(n: i64, say: &fn(i64)) -> i64 {
+    let loud = Loud(n:, say:)
     match loud.move(), n {
         l, 7 if { return l.n * 2 } => 0,
         l, m if Some(l.n + 1) is Some(k) && k > m => k,
@@ -69,6 +68,11 @@ fn early(n: i64) -> i64 {
 }
 
 fn main()
+        uses Out {
+    all(|n| print("end ${n}"))
+}
+
+fn all(say: &fn(i64))
         uses Out {
     print(area(&Shape.Circle(3), &Shape.Circle(3)))
     print(area(&Shape.Circle(3), &Shape.Circle(4)))
@@ -90,12 +94,12 @@ fn main()
         a, b => print("${a} ${b}"),
     }
     // What a guard refuses is whole for the arms after it, and ends once.
-    print(pick(Some(Loud(n: 1)), 0))
-    print(pick(Some(Loud(n: 2)), 2))
-    print(pick(Some(Loud(n: 3)), 4))
+    print(pick(Some(Loud(n: 1, say:)), 0))
+    print(pick(Some(Loud(n: 2, say:)), 2))
+    print(pick(Some(Loud(n: 3, say:)), 4))
     print(pick(None, 4))
-    print(early(7))
-    print(early(8))
+    print(early(7, say))
+    print(early(8, say))
     // A guard reads through what it is lent, and the arm changes it.
     mut shape = Shape.Rect(w: 3, h: 4)
     match &mut shape {

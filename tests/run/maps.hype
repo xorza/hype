@@ -54,7 +54,7 @@ fn agrees[K: Hash + Eq + Copy](heap: Heap, key_of: &fn(u32) -> K) -> bool {
             at += 1
         }
         let old = if at < keys.len() { Some(values[at]) } else { None }
-        if map.get(&key).is_some() != old.is_some() {
+        if (map.get(&key) is Some(_)) != (old is Some(_)) {
             return false
         }
         // As many go as come, so there are gaps to close.
@@ -103,7 +103,7 @@ fn agrees[K: Hash + Eq + Copy](heap: Heap, key_of: &fn(u32) -> K) -> bool {
 fn main(heap: Heap)
         uses Out {
     mut ages: Map[String, i64] = Map.new(heap)
-    print(ages.get("Ann").is_none())
+    print(ages.get("Ann") is None)
     ages.insert(String.from(heap, "Bob"), 40).drop()
     ages.insert(String.from(heap, "Ann"), 30).drop()
     print(ages.insert(String.from(heap, "Bob"), 41))

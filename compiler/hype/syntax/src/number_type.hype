@@ -161,6 +161,6 @@ fn every_number_type_has_one_name() {
         "int",
     ]
     for name in &others {
-        assert(NumberType.from_name(*name).is_none())
+        assert(NumberType.from_name(*name) is None)
     }
 }

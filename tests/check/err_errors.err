@@ -1,4 +1,4 @@
-src/main.hype:29:21: error: `?` on an `Option` returns its `None`, and this function returns no `Option`
+src/main.hype:29:21: error: `?` on an `Option` returns its `None`, and what it leaves returns no `Option`
     let a = find(id)?
                     ^
 src/main.hype:30:13: error: `?` takes an `Option` or a `Result`, and this is `u32`
@@ -10,10 +10,10 @@ src/main.hype:31:12: error: `?` takes an `Option` or a `Result`, and this is `Ne
 src/main.hype:32:13: error: `Error` does not implement `From[ParseError]`
     let c = parse(id)?
             ^^^^^^^^^^
-src/main.hype:39:22: error: `?` on a `Result` returns its error, and this function returns no `Result`
+src/main.hype:39:22: error: `?` on a `Result` returns its error, and what it leaves returns no `Result`
     let a = parse(id)?
                      ^
-src/main.hype:40:5: error: `fail` returns an error, and this function returns no `Result`
+src/main.hype:40:5: error: `fail` returns an error, and what it leaves returns no `Result`
     fail Error.Empty
     ^^^^
 src/main.hype:46:13: error: `else` takes an `Option`, and this is `Result[i32, ParseError]`, which `catch _ { ... }` takes
@@ -52,3 +52,24 @@ src/main.hype:76:14: error: `ParseError` is not copyable, and is taken out only 
 src/main.hype:82:13: error: `e` is must-close, and is neither closed nor passed on here
     let a = open(id) catch e { 0_i32 }
             ^^^^^^^^^^^^^^^^^^^^^^^^^^
+src/main.hype:94:14: error: an error is returned by `fail`, as `fail e` in place of `Err(e)`
+    apply(|| Err(ParseError(at: 1)))
+             ^^^^^^^^^^^^^^^^^^^^^^
+src/main.hype:96:29: error: an error is returned by `fail`, as `fail e` in place of `Err(e)`
+        if id == 1 { return Err(ParseError(at: 1)) }
+                            ^^^^^^^^^^^^^^^^^^^^^^
+src/main.hype:97:17: error: `?` on an `Option` returns its `None`, and what it leaves returns no `Option`
+        find(id)?
+                ^
+src/main.hype:99:41: error: `Error` does not implement `From[ParseError]`
+    let a: Result[i32, Error] = made(|| parse(id)? + 1)
+                                        ^^^^^^^^^^
+src/main.hype:101:25: error: `File` is must-close, and a closure that takes it may never be called: it is lent to the closure, or given as an argument of its call
+        let File(fd:) = file.move()
+                        ^^^^
+src/main.hype:104:27: error: this leaves the closure with an error or a `None`, and nothing states yet what the closure returns: the place that takes what its call gives does, as `let x: Result[i32, Error] = ...`
+    take(made(|| parse(id)? + 1))
+                          ^
+src/main.hype:111:17: error: `held` is must-close, and is neither closed nor passed on here
+        let n = parse(id)?
+                ^^^^^^^^^^

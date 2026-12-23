@@ -4,13 +4,14 @@
 use collections.id.Id
 use error.CodegenError
 use sema.program.Program
-use sema.program.comptime_value.Global
-use sema.program.instance.Instance
+use sema.program.comptime_value.{Global, GlobalId}
+use sema.program.instance.{Instance, InstanceId}
 use sema.program.intrinsic.Intrinsic
 use sema.program.names.panic_line
-use sema.program.vtable.VTable
+use sema.program.package.Symbol
+use sema.program.vtable.VTableId
 use sema.value.panic_kind.PanicKind
-use source.source_file.SourceFile
+use source.source_file.FileId
 use source.span.{Location, Span}
 use std.alloc.Heap
 use std.cmp.Eq
@@ -29,17 +30,17 @@ pub enum Item {
     Panic,
     /// Where macOS and Windows start a thread: it calls the library's `runtime_thread`, this
     /// instance.
-    ThreadEntry(runtime: Id[Instance]),
+    ThreadEntry(runtime: InstanceId),
     /// What `heap_alloc` or `heap_free` calls: the library's `runtime_alloc` or
     /// `runtime_free`, this instance, given the runtime's block before the call's arguments.
-    Heap(runtime: Id[Instance]),
+    Heap(runtime: InstanceId),
     /// An instance of a function with a body.
-    Instance(value: Id[Instance]),
+    Instance(value: InstanceId),
 }
 
 /// What tells the line of one panic from another's.
 @derive(Copy, Eq, Hash)
-pub struct LineKey { pub kind: PanicKind, pub file: Id[SourceFile], pub at: usize }
+pub struct LineKey { pub kind: PanicKind, pub file: FileId, pub at: usize }
 
 /// Something of the executable that code holds the address of.
 @derive(Copy, Eq)
@@ -51,14 +52,14 @@ pub enum Name {
     /// The line a panic prints, this part of the text.
     Line(key: LineKey, line: Span),
     /// The text of a string literal.
-    Text(id: Id[Str]),
+    Text(id: Symbol),
     /// The bytes a `comptime` binding computed.
-    Global(id: Id[Global]),
+    Global(id: GlobalId),
     /// The table of a `dyn` or a `fn`.
-    Table(id: Id[VTable]),
+    Table(id: VTableId),
     /// The block of the library's heap, of the type that `runtime`, `runtime_alloc` or
     /// `runtime_free`, takes a `*mut` to first.
-    HeapState(runtime: Id[Instance]),
+    HeapState(runtime: InstanceId),
     /// The words the program's start writes.
     StartData,
 }
@@ -101,9 +102,9 @@ pub comptime TABLE_SLOTS: usize = 16
 /// The library's function that `intrinsic`, which `callee` is, runs.
 pub fn runtime(
     program: &Program,
-    callee: Id[Instance],
+    callee: InstanceId,
     intrinsic: Intrinsic,
-) -> Result[Id[Instance], CodegenError] {
+) -> Result[InstanceId, CodegenError] {
     match program.runtime_function(intrinsic) {
         Some(runtime) => Ok(runtime),
         None => fail CodegenError.NoRuntime(program.instances[callee].def),
@@ -139,7 +140,7 @@ impl Names {
     pub fn callee(
         self: &mut Self,
         program: &Program,
-        callee: Id[Instance],
+        callee: InstanceId,
         system: System,
     ) -> Result[NamedCallee, CodegenError] {
         if program.intrinsic_of(callee) is Some(intrinsic) {
@@ -182,7 +183,7 @@ impl Names {
         NamedText(name:, len: u64.from(line.end - line.start))
     }
 
-    pub fn text(self: &mut Self, program: &Program, text: Id[Str]) -> NamedText {
+    pub fn text(self: &mut Self, program: &Program, text: Symbol) -> NamedText {
         let len = u64.from(program.text(text).len())
         NamedText(name: self.name(Name.Text(text)), len:)
     }

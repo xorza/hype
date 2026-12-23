@@ -1,6 +1,6 @@
 use collections.id.{Id, Run, items_of}
 use collections.table.{Ids, Table}
-use mir.{Local, Mir, Operand, Place, Point, Projection}
+use mir.{LocalId, Mir, Operand, Place, Point, Projection}
 use std.alloc.Heap
 use std.cmp.{Eq, Ord, Ordering, min}
 use std.hash.Hash
@@ -10,13 +10,15 @@ use std.marker.Copy
 use std.panic.{assert, panic}
 use std.vec.Vec
 
+pub comptime MovePathId = Id[MovePath]
+
 /// A place a body may move a value out of by itself: a local, or a part that some statement
 /// moves or takes apart, and each part on the way to one. A part is a field, or a field of a
 /// variant.
 @derive(Copy, Eq)
 pub struct MovePath {
     /// The path it is a field of: a local has none.
-    pub parent: Option[Id[MovePath]],
+    pub parent: Option[MovePathId],
     /// One past the last path inside it: they follow it, so a path and what is inside it are
     /// one run of ids.
     pub end: usize,
@@ -26,23 +28,23 @@ pub struct MovePath {
 pub struct MovePaths {
     paths: Table[MovePath],
     /// The path of each local, by the local's index.
-    locals: Vec[Id[MovePath]],
+    locals: Vec[MovePathId],
     /// The path of a part of a path, a field or a variant's field, where the part is one.
-    fields: Map[Part, Id[MovePath]],
+    fields: Map[Part, MovePathId],
 }
 
 /// A part of a path, one step in.
 @derive(Copy, Eq, Hash)
-struct Part { of: Id[MovePath], step: Projection }
+struct Part { of: MovePathId, step: Projection }
 
 /// A place while the paths are found: its local, and its run of the steps gathered.
 @derive(Copy)
-struct Key { local: Id[Local], steps: Run }
+struct Key { local: LocalId, steps: Run }
 
 /// The path a place is, or the innermost one it is inside of.
 @derive(Copy, Eq)
 pub struct Found {
-    pub path: Id[MovePath],
+    pub path: MovePathId,
     /// Whether the place is the path. One that is not is a field nothing moves by itself, or
     /// is reached through a reference the path holds.
     pub is_exact: bool,
@@ -90,11 +92,11 @@ impl MovePaths {
         mut paths = MovePaths(
             paths: Table.new(heap),
             locals: Vec.new(heap),
-            fields: Map[Part, Id[MovePath]].new(heap),
+            fields: Map[Part, MovePathId].new(heap),
         )
         // The paths the next one may be inside of, the innermost last, each with how many
         // steps lead to it.
-        mut open: Vec[(path: Id[MovePath], depth: usize)] = Vec.new(heap)
+        mut open: Vec[(path: MovePathId, depth: usize)] = Vec.new(heap)
         for nth in 0..keys.len() {
             let key = keys[nth]
             if nth > 0 && order(steps.as_slice(), keys[nth - 1], key) == Ordering.Equal {
@@ -151,34 +153,34 @@ impl MovePaths {
     }
 
     /// The path of a local.
-    pub fn of_local(self: &Self, local: Id[Local]) -> Id[MovePath] {
+    pub fn of_local(self: &Self, local: LocalId) -> MovePathId {
         self.locals[local.index()]
     }
 
     /// The path of a part of a path, where some statement moves or takes apart the part or a
     /// part of it.
-    pub fn field(self: &Self, path: Id[MovePath], step: Projection) -> Option[Id[MovePath]] {
+    pub fn field(self: &Self, path: MovePathId, step: Projection) -> Option[MovePathId] {
         match self.fields.get(&Part(of: path, step:)) {
             Some(found) => Some(*found),
             None => None,
         }
     }
 
-    pub fn parent(self: &Self, path: Id[MovePath]) -> Option[Id[MovePath]] {
+    pub fn parent(self: &Self, path: MovePathId) -> Option[MovePathId] {
         self.paths[path].parent
     }
 
     /// A path and every path inside it.
-    pub fn with_inner(self: &Self, path: Id[MovePath]) -> Ids[MovePath] {
+    pub fn with_inner(self: &Self, path: MovePathId) -> Ids[MovePath] {
         Ids.of(self.run(path))
     }
 
-    fn run(self: &Self, path: Id[MovePath]) -> Run {
+    fn run(self: &Self, path: MovePathId) -> Run {
         Run.new(path.index(), self.paths[path].end)
     }
 
     /// Whether `inner` is `path` or inside it.
-    pub fn holds(self: &Self, path: Id[MovePath], inner: Id[MovePath]) -> bool {
+    pub fn holds(self: &Self, path: MovePathId, inner: MovePathId) -> bool {
         self.run(path).contains(inner.index())
     }
 

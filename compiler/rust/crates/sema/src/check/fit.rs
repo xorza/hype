@@ -287,6 +287,9 @@ impl Checker<'_> {
                 self.crosses(pointee, fn_ty.threads, at);
                 self.is_closure_of(def, fn_ty)
             }
+            // The effect's name alone gives a reference to an implementation: one in force, whose
+            // `with` has seen that it holds no effect.
+            (_, TyKind::Dyn(DynTy { def, .. })) if self.names.program.is_effect(def) => false,
             // A value of no size the type states has no table of it; one being inferred is
             // not known to implement the trait.
             (TyKind::Str | TyKind::Slice(_) | TyKind::Infer(_), TyKind::Dyn(_)) => false,

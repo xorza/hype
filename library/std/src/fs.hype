@@ -22,8 +22,8 @@ pub enum OpenMode {
 
 impl Copy for OpenMode { }
 
-/// The files of the system: what `File` asks for. An implementation names an open file by a
-/// number of its own. Its operations are `&Self`, so threads share it.
+/// The files of the system. An implementation names an open file by a number of its own, which `File`
+/// alone passes to it. Its operations are `&Self`, so threads share it.
 pub effect Fs {
     fn open(self: &Self, path: &Str, mode: OpenMode) -> Result[i32, IoError]
 
@@ -36,19 +36,19 @@ pub effect Fs {
     fn close(self: &Self, file: i32)
 
     /// Whether a path, or what a link there leads to, is a folder's: where it is nothing's, an error.
-    fn is_folder(self: &Self, path: &Str) -> Result[bool, IoError]
+    pub fn is_folder(self: &Self, path: &Str) -> Result[bool, IoError]
 
     /// The names of what a folder holds, in order. One that is no text is an error.
-    fn list(self: &Self, heap: Heap, path: &Str) -> Result[Vec[String], IoError]
+    pub fn list(self: &Self, heap: Heap, path: &Str) -> Result[Vec[String], IoError]
 
     /// Makes a folder in one that is there.
-    fn make_folder(self: &Self, path: &Str) -> Result[(), IoError]
+    pub fn make_folder(self: &Self, path: &Str) -> Result[(), IoError]
 
     /// Takes a file away, or a link and not what it leads to.
-    fn remove(self: &Self, path: &Str) -> Result[(), IoError]
+    pub fn remove(self: &Self, path: &Str) -> Result[(), IoError]
 
     /// The one path of what is at `path`, from the root, with no link in it.
-    fn real_path(self: &Self, heap: Heap, path: &Str) -> Result[String, IoError]
+    pub fn real_path(self: &Self, heap: Heap, path: &Str) -> Result[String, IoError]
 }
 
 struct SystemFs { }
@@ -56,39 +56,41 @@ struct SystemFs { }
 @default
 impl Fs for SystemFs {
     fn open(self: &Self, path: &Str, mode: OpenMode) -> Result[i32, IoError] {
-        system.open(path, mode)
+        unsafe { system.open(path, mode) }
     }
 
     fn read(self: &Self, file: i32, into: &mut [u8]) -> Result[usize, IoError] {
-        system.read(file, into)
+        unsafe { system.read(file, into) }
     }
 
     fn write(self: &Self, file: i32, bytes: &[u8]) -> Result[(), IoError] {
-        system.write(file, bytes)
+        unsafe { system.write(file, bytes) }
     }
 
     fn close(self: &Self, file: i32) {
-        system.close(file)
+        unsafe { system.close(file) }
     }
 
     fn is_folder(self: &Self, path: &Str) -> Result[bool, IoError] {
-        system.is_folder(path)
+        unsafe { system.is_folder(path) }
     }
 
     fn list(self: &Self, heap: Heap, path: &Str) -> Result[Vec[String], IoError] {
         mut names: Vec[String] = Vec.new(heap)
         mut is_text = true
-        system.list(path, |name| {
-            match text_of(heap, name) {
-                Some(name) => {
-                    // The folder itself, and the one above it.
-                    if name.as_str() != "." && name.as_str() != ".." {
-                        names.push(name.move())
-                    }
-                },
-                None => is_text = false,
-            }
-        })?
+        unsafe {
+            system.list(path, |name| {
+                match text_of(heap, name) {
+                    Some(name) => {
+                        // The folder itself, and the one above it.
+                        if name.as_str() != "." && name.as_str() != ".." {
+                            names.push(name.move())
+                        }
+                    },
+                    None => is_text = false,
+                }
+            })?
+        }
         if !is_text {
             fail IoError.NotUtf8
         }
@@ -98,16 +100,16 @@ impl Fs for SystemFs {
     }
 
     fn make_folder(self: &Self, path: &Str) -> Result[(), IoError] {
-        system.make_folder(path)
+        unsafe { system.make_folder(path) }
     }
 
     fn remove(self: &Self, path: &Str) -> Result[(), IoError] {
-        system.remove(path)
+        unsafe { system.remove(path) }
     }
 
     fn real_path(self: &Self, heap: Heap, path: &Str) -> Result[String, IoError] {
         mut real: Option[String] = None
-        system.real_path(path, |path| real = text_of(heap, path))?
+        unsafe { system.real_path(path, |path| real = text_of(heap, path)) }?
         match real.move() {
             Some(real) => Ok(real.move()),
             None => fail IoError.NotUtf8,
@@ -136,20 +138,21 @@ pub fn make_folders(folder: &Str) -> Result[(), IoError]
     if made == Err(IoError.AlreadyExists) && Fs.is_folder(folder)? { Ok(()) } else { made.move() }
 }
 
-/// An open file, which is closed by `close` alone.
+/// An open file, which is closed by `close` alone. It asks the `Fs` that opened it, whichever is in
+/// force.
 @must_close
-pub struct File { number: i32 }
+pub struct File { number: i32, fs: &dyn Fs }
 
 impl File {
-    pub fn open(path: &Str, mode: OpenMode) -> Result[File, IoError]
+    pub fn open(path: &Str, mode: OpenMode) -> Result[File, IoError] from Fs
             uses Fs {
-        Ok(File(number: Fs.open(path, mode)?))
+        Ok(File(number: Fs.open(path, mode)?, fs: Fs))
     }
 
     /// Fills `into` from its start and gives how many bytes were read: 0 at the file's end.
     pub fn read(self: &Self, into: &mut [u8]) -> Result[usize, IoError]
             uses Fs {
-        Fs.read(self.number, into)
+        self.fs.read(self.number, into)
     }
 
     /// The bytes from where the file was read to, to its end.
@@ -167,13 +170,13 @@ impl File {
     /// Writes every byte.
     pub fn write(self: &Self, bytes: &[u8]) -> Result[(), IoError]
             uses Fs {
-        Fs.write(self.number, bytes)
+        self.fs.write(self.number, bytes)
     }
 
     /// Ends it. What a system says of a write only as the file closes is not told.
     pub fn close(self: Self)
             uses Fs {
-        let File(number:) = self
-        Fs.close(number)
+        let File(number:, fs:) = self
+        fs.close(number)
     }
 }

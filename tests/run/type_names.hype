@@ -1,0 +1,53 @@
+//- package
+name = "corpus.type_names"
+allow_unsafe = ["hype.std"]
+dependencies = (std: (path: "../library/std"), ids: (path: "ids"))
+//- main
+// A name for a type is the type: a value made by one is taken by the other, and a name of a
+// dependency's is as its own.
+use ids.id.{Id, Tile, TileId}
+use std.alloc.Heap
+use std.out.{Out, print}
+use std.vec.Vec
+
+comptime Tiles = Vec[(id: TileId, tile: Tile)]
+comptime Area = &fn(i64, i64) -> i64
+
+fn total(tiles: &Tiles) -> i64 {
+    mut total = 0_i64
+    for (id:, tile:) in tiles {
+        total += id.index * tile.weight
+    }
+    total
+}
+
+fn apply(area: Area) -> i64 {
+    area(6, 7)
+}
+
+fn main(heap: Heap)
+        uses Out {
+    mut tiles = Tiles.new(heap)
+    tiles.push((id: TileId(index: 2), tile: Tile(weight: 10)))
+    tiles.push((id: Id[Tile](index: 3), tile: Tile(weight: 100)))
+    print(total(&tiles))
+    print(apply(|a, b| a * b))
+    print(TileId.last().index)
+    let TileId(index:) = Id[Tile](index: 9)
+    print(index)
+}
+//- ids/package
+name = "corpus.ids"
+dependencies = (std: (path: "../../library/std"))
+//- ids/id
+pub struct Id[T] { pub index: i64 }
+
+pub struct Tile { pub weight: i64 }
+
+pub comptime TileId = Id[Tile]
+
+impl[T] Id[T] {
+    pub fn last() -> Self {
+        Id(index: 7)
+    }
+}

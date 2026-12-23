@@ -61,12 +61,12 @@ fn total(items: &[Item]) -> i32 {
 - A function may call only functions whose effects are included in its own.
 - Under `uses Net` the function is compiled for each implementation that reaches it and calls its operations directly, as a generic function is compiled for each type. Under `uses dyn Net` it is compiled once and reaches the implementation through a table, as a `dyn` reference does. A function of either kind calls one of the other. Refused: `uses impl Net` for the first, a word at each effect for the form nearly every function has, where `T: Trait` is the plain form of a bound; a table for every effect, as Zig's [`Io`](https://ziglang.org/download/0.16.0/release-notes.html#IO-as-an-Interface), an indirect call an operation. Cost: that a function is compiled for each implementation is not said.
 - A function type's effect is always `dyn`, `fn() uses dyn Out`, as its code is reached through a table. One without the word is an error. A trait's method that `uses E`, with no `dyn`, is not called through `dyn Trait`. An external function is passed no implementation, and its effect takes no `dyn`.
-- An effect is not a value: no name is bound to one and no field stores one.
+- The name of an effect made for sharing is a value where the effect is used: `Fs` is a reference to the implementation in force, a `&dyn Fs`, which a field keeps as any reference. So a handle asks the implementation that made it, whichever is in force as it is used: a `File` closes through the `Fs` that opened it. A call through one needs the effect as any other does, so a handle hides nothing from a signature, and a destructor cannot use one. The name alone gives one, never a `&` to an implementation. It is `Send` and `Sync`. For any other effect no name is bound to an implementation and no field stores one: a second way to it would let one operation run inside another. As Java's [`Path`](https://docs.oracle.com/en/java/javase/21/docs/api/java.base/java/nio/file/Path.html) gives the file system that created it, and a file of Go's [`fs.FS`](https://pkg.go.dev/io/fs) closes itself. Refused: the implementation in force at each call, by which a file is closed by one that never opened it, as in [Zig](https://ziglang.org/download/0.16.0/release-notes.html#IO-as-an-Interface), where `file.close(io)` takes any; a [type for each `with`](https://docs.rs/generativity/latest/generativity/), a second relation beside borrowing and blind behind a type parameter; a method that gives the reference, a name each effect would leave free. Cost: two words in each handle, and a call through a table for each of its operations.
 - Trait methods can do only what the trait declares: an impl's method declares the same effects, passed the same way.
 - A closure's effects are inferred from its body, and are among those of the function it is written in. The closure uses the implementation in force where it is written, not where it is called, and holds it as it holds a capture by reference: it does not outlive the function that wrote it. Refused: the innermost `with` where the closure is called, as Koka's handlers, by which a function changes what a closure does and declares nothing.
 - `main` declares the effects the program needs.
 - An effect's implementation is replaced with a `with` block.
-- A function with no `&mut`, no effects and no `Mutex` or `Atomic` in what it is given is deterministic: the same arguments give the same result.
+- A function with no `&mut`, no effects and no `Mutex`, `Atomic`, closure or `dyn` in what it is given is deterministic: the same arguments give the same result. A closure or a `dyn` may read the clock through what it captured.
 - There is no `Cell` or `RefCell`: data can be changed only through `&mut`, so `&` means read-only. The only exceptions are the allocator, `Mutex` and `Atomic`.
 
 ```
@@ -74,7 +74,7 @@ trait Shape { fn area(self: &Self) -> f32 }    // no implementation can use the 
 
 async fn main()
         uses Fs, Net {
-    let cfg = load("a.toml") else default_config()
+    let cfg = load("a.toml") catch _ { default_config() }
 }
 
 with Fs = mem_fs(files) {
@@ -82,7 +82,7 @@ with Fs = mem_fs(files) {
 }
 ```
 
-An effect is declared with `effect`, in the shape of a trait, and implemented like one. An operation takes `self` by reference and names `Self` nowhere else, and has no body, no generic parameters and no effects of its own: every implementation is called the same way, by its type or through a table. A function that `uses` the effect calls its operations through the effect's name, and in no other way. `with` takes a value whose type implements the effect and keeps it for the block. Refused: any trait after `uses`, whose name is a `dyn` type too, so an effect could be stored; an operation with a body, which would call the others while one runs.
+An effect is declared with `effect`, in the shape of a trait, and implemented like one. An operation takes `self` by reference and names `Self` nowhere else, and has no body, no generic parameters and no effects of its own: every implementation is called the same way, by its type or through a table. A function that `uses` the effect calls its operations, through the effect's name or a reference to an implementation. Code outside the effect's module calls those marked `pub` alone, and an implementation anywhere gives them all, with no `pub`: `Fs.open`, which gives a bare number, is called by `File` and by nothing else. `with` takes a value whose type implements the effect and keeps it for the block. Refused: any trait after `uses`, whose methods code with no `uses` calls too; every operation seen as far as its effect, by which any code closes a file by its number; an operation with a body, which would call the others while one runs.
 
 ```
 effect Clock { fn now(self: &Self) -> Instant }
@@ -101,9 +101,9 @@ with Clock = FakeClock(t: start) {
 }
 ```
 
-- An implementation declares no effects of its own: it touches the world in its `unsafe` code.
-- An operation's result does not refer into the implementation: it depends on the operation's other reference parameters alone. A closure passed to an operation of an effect cannot use that effect, and an implementation holds no closure that uses any. Where a function cannot tell, as of a `&fn` its caller gave it, it passes neither on so. So an implementation is reached by one operation at a time, and a closure and the function it is passed to may use the same effect. An effect made for sharing between threads is the exception, as its operations change nothing alone: see Threads and async. Refused: the implementation checked as any `&mut`, an error wherever a closure and the function it is passed to use one effect; operations over `&Self` with the state in `unsafe` code, which every fake in a test would need.
-- `main` may list an effect only where one implementation is marked `@default`, on a struct with no fields and no generic parameters. The program starts with that one, so `main` writes the effect `impl`. The library marks the ones that reach the system.
+- An implementation declares no effects of its own: it touches the world in its `unsafe` code. Every function that asks the system something is an `unsafe fn`, the library's own that read a clock or the words threads share among them, so none is called with no word of it. What calls one answers for the effect by which a signature tells of it. Refused: a function private to its package, which leaves the same way around the effect to the rest of the package.
+- An operation's result does not refer into the implementation: it depends on the operation's other reference parameters alone. A closure passed to an operation of an effect cannot use that effect, and an implementation holds no closure that uses any and no reference to another. Where a function cannot tell, as of a `&fn` its caller gave it, it passes neither on so. So an implementation is reached by one operation at a time, and a closure and the function it is passed to may use the same effect. An effect made for sharing between threads is the exception, as its operations change nothing alone: see Threads and async. Refused: the implementation checked as any `&mut`, an error wherever a closure and the function it is passed to use one effect; operations over `&Self` with the state in `unsafe` code, which every fake in a test would need.
+- `main` may list an effect only where one implementation is marked `@default`, on a struct with no fields and no generic parameters. The program starts with that one, so `main` names the effect alone, `uses Out`, and never `dyn Out`. The library marks the ones that reach the system.
 
 ### Allocators
 
@@ -131,7 +131,7 @@ Memory is freed automatically at the end of a block. Everything else is closed e
 
 - A destructor is the method of a trait the compiler knows: `impl Destroy for T { fn destroy(self: &mut Self) { ... } }`. It runs where the value's block ends or at `.drop()`, and the fields are destroyed after it, in the order declared. Refused: a reserved name, as Swift's `deinit`, where a misspelling declares a method that never runs.
 - A destructor is not called by its name, which would run it twice: `.drop()` ends a value early.
-- A destructor cannot have effects: the trait declares none.
+- A destructor declares no effects, as the trait has none. It may call a closure its value holds, directly, through a trait's method or through a `dyn`, whose effects are those of the function that wrote it and declares them. Such a closure does not leave that function, and neither does the value. Refused: `uses ()`, a promise of no outside effects on `destroy`, on `Alloc.free` and on every type of a callback, which takes effects inferred through each call; an error where a destructor reaches a closure or a `dyn`, which refuses a harmless one too and is found only for each type a generic one is used with. Cost: output may happen where a value ends and no line shows it, by a function with no `uses`, so no optimization may take the end of such a value for one that does nothing.
 - A type with a destructor is not copied, and a field cannot be moved out of it.
 - A type whose cleanup needs an effect (a file, a socket) has no destructor. It is marked `@must_close`, and so is any type that holds one. It is closed with an explicit call.
 - An unclosed value of such a type is a compile error. `.drop()` is not allowed on it, and it is not copied.
@@ -139,29 +139,35 @@ Memory is freed automatically at the end of a block. Everything else is closed e
 - A type with no size of its own, a `Str`, a slice `[T]`, a `dyn` or the closure behind a `fn`, is held behind a reference or a pointer, which carries its length or its table. A type parameter takes such a type only where it is marked: `struct Box[@unsized T, A = Heap]`. A trait is implemented for such a type only where it is marked too, `@unsized trait Show`, and its default bodies then hold no `Self` by value.
 - The library's `Box[T, A]` owns one value in memory of the allocator `A`. The value is reached as through a reference, with nothing written: `b.name`, `b.area()`, `b[i]`, and `*b` for the whole. No other type is reached through so, and what a `Box` holds is not moved out of it. A `Box` of a type that implements a trait, of a closure or function, or of an array is taken where a `Box` of the `dyn`, of the `fn` or of the slice is expected, with the same allocator: `let s: Box[dyn Shape] = Box.new(heap, circle)`. Refused: a trait that any type may be reached through, as Rust's [`Deref`](https://doc.rust-lang.org/std/ops/trait.Deref.html), whose calls no line shows.
 - A must-close value ends by being taken apart with a pattern, `let File(fd:) = self`. Only code where every field is visible can write that, with `..` too, the type's own module unless its fields are `pub`, so the type's author writes the function that closes it. A pattern takes apart a must-close value the function owns with no `.move()`. As [Austral](https://austral.github.io/spec/spec.html) consumes a linear value. Refused: a `.forget()` in the type's module, a third operation beside `.move()` and `.drop()`.
-- `defer` postpones a call until the block exits, including exits through `?` and `fail`. The whole call runs there, its arguments too, the last `defer` first and before the block's variables end. A deferred call cannot leave its block: a `break`, `continue` or `return` in it is an error.
+- A value handed on where a function succeeds is closed by hand where it fails: `check(&file) catch e { file.close(); fail e }`, on lines of its own, as a `defer` would close it on both ways. Refused, until such code recurs: [Zig's `errdefer`](https://ziglang.org/documentation/0.17.1/#errdefer), a second rule of what a block's end runs.
+- `defer` postpones a call until the block exits, including exits through `?` and `fail`. The whole call runs there, its arguments too, the last `defer` first and before the block's variables end. A deferred call cannot leave its block: a `break`, `continue` or `return` in it is an error, and so is a `?` or a `fail` in what it is given.
 
 ```
 fn read(heap: Heap, path: &Str) -> Result[Config, Error]
         uses Fs {
-    let f = open(path)?
+    let f = File.open(path)?
     defer f.close()
     parse(&f.read_text(heap)?)
 }
 
 fn bad() -> Result[(), Error]
         uses Fs {
-    let f = open("a.txt")?
+    let f = File.open("a.txt")?
 }                                // error: f is neither closed nor passed on
 
 @must_close
-struct File { fd: i32 }
+struct File { fd: i32, fs: &dyn Fs }
 
 impl File {
+    fn open(path: &Str) -> Result[File, IoError] from Fs
+            uses Fs {
+        Ok(File(fd: Fs.open(path)?, fs: Fs))
+    }
+
     fn close(self: Self)
             uses Fs {
-        let File(fd:) = self         // takes the value apart: nothing is left to close
-        close_fd(fd)
+        let File(fd:, fs:) = self    // takes the value apart: nothing is left to close
+        fs.close(fd)                 // the one that opened it
     }
 }
 ```
@@ -171,7 +177,7 @@ impl File {
 - A thread lives no longer than the call that starts it. Threads run the closures handed to one function of `std.threads`, which returns when every one has ended: `join(|| left(&a), || right(&b))` gives what the two gave, as `left` and `right`, and `each(&mut chunks, |c| step(c))` calls its closure with each item. The closures borrow what they capture, as any closure passed to a function does. Refused: a detached thread beside it, a second kind that owns all it captures.
 - `join` and `each` use the library's effect `Threads`, of one operation: `Threads.run(count, job)` calls `job` with each number below `count`. Refused: `join` and `each` as operations, which are generic, so no table would hold them and there would be no `dyn Threads`.
 - The closures of one call may run one after another, in any order, so none may wait for another. No more threads run than the machine has processors, and what finds none free runs on its caller, as in [rayon](https://docs.rs/rayon/latest/rayon/fn.join.html): `join` inside `join` stays bounded, and the interpreter, which has one thread, runs a program right. Refused: a thread for each closure, as Rust's [`thread::scope`](https://doc.rust-lang.org/std/thread/fn.scope.html), where a parallel sort starts thousands. Cost: a loop that serves for the program's life may keep its neighbour from running, and belongs to `Tasks`.
-- A value moves to another thread where its type is `Send`, and two threads share a `&` to it where it is `Sync`. The compiler derives both from a type's fields: a raw pointer is neither, and with `&` read-only every other type is both. A type built on raw pointers states them itself, `unsafe impl Send for Arena {}`. Refused: one trait for both, where an arena a thread does not compile, as an arena moves and is not shared.
+- A value moves to another thread where its type is `Send`, and two threads share a `&` to it where it is `Sync`. The compiler derives both from a type's fields: a raw pointer is neither, and with `&` read-only every other type is both. A type built on raw pointers states them itself, `unsafe impl Send for Arena {}`, as both are an `unsafe trait`. Refused: one trait for both, where an arena a thread does not compile, as an arena moves and is not shared.
 - A type that hides what it holds, a `fn(...)` type or a `dyn Trait`, is neither unless it says so at its end: `f: &fn(&mut T) + Sync`, `Box[dyn Shape + Send]`, `Box[async fn(&Request) -> Response uses dyn Net + Send + Sync]`. Only these two traits follow a `+` there, and a value is given where such a type is expected only if it is so itself. `Threads` and `Tasks` declare their closures this way. Refused: a marker before the type; every such type both, which refuses a closure that pushes to an arena.
 - An effect is made for sharing where its operations all take `self: &Self`, so that an implementation is reached from several threads through a `&`; its implementation is `Sync`. The library declares each of its effects so but `Env`, the clock among them. Cost: a clock made for a test counts in an `Atomic`. What a closure holds for such an effect is `Send` and `Sync`, and for any other effect neither: so a thread's closure uses the shared effects alone. A closure passed to an operation of a shared effect may use that effect: threads start threads. Refused: a mark on the effect, two ways to say one thing; a thread's closure with no effect, where no server gives a thread to a connection.
 - State that several threads change lies in a `Mutex[T]` of the library, entered by a closure: `counts.lock(|c| c.push(x))` holds the lock for the closure and no longer. `lock` declares no effect, so an effect's implementation may hold a `Mutex`. A closure that locks the `Mutex` it is called by never returns or ends the program, by the system, and the interpreter reports it. Refused: a panic there, which takes the number of the thread at each lock; a guard, a lock held to its block's end and a type that is `Sync` and not `Send`; channels alone, where a counter is a thread and a protocol. Cost: no lock spans two statements.
@@ -187,6 +193,7 @@ impl File {
 ```
 async fn crawl(heap: Heap, url: &Str, depth: u32)
         uses Net {
+    if depth == 0 { return }
     let page = await fetch(url)
     for link in page.links() {
         let next = Box.new(heap, async || await crawl(heap, link, depth - 1))
@@ -246,6 +253,7 @@ fn measure(
 - The package being built lists by name every other package of its build that may have `unsafe` code, `allow_unsafe = ["hype.std"]`, those it reaches through others too; one with `unsafe = true` that is not listed is an error. An effect touches the world in `unsafe` code alone, so the list is of all that does. It is read as `pins` are: only in the manifest of the package being built, never in a dependency's, and for a member in its workspace's file alone. The members of that workspace are not listed, as their own word is written in the same repository. A name in the list that the build does not reach is no error, as a build of one member does not reach all that its workspace lists. Refused: a grant in each dependency's entry, by which a dependency trusts for its user; the package's own word alone, which an update may change unseen; `trusted`, as Bun's [`trustedDependencies`](https://bun.sh/docs/install/lifecycle), which does not say with what, where [Cackle](https://github.com/cackle-rs/cackle/blob/main/CONFIG.md) says `allow_unsafe`; a warning, which [pnpm](https://pnpm.io/settings/build) gives only where it is told not to fail the install. Cost: a dependency that is new far down stops a build until it is listed, and a program lists `hype.std`.
 - An external function is declared only in such a package, as its signature is taken on trust, and called only in an `unsafe` block.
 - A function that is safe only under a condition is an `unsafe fn`: declared only in such a package and called only in an `unsafe` block. Its body is ordinary code, with `unsafe` blocks of its own. A trait's method may be one, and its impl then says so too: an allocator's `free` is.
+- A trait that asks of its implementer what no check finds is an `unsafe trait`, and each impl of it an `unsafe impl`, both only in such a package, as in [Rust](https://doc.rust-lang.org/reference/items/traits.html#unsafe-traits). So `unsafe fn` says what a caller answers for, and `unsafe trait` what an implementer does. `Alloc`, `Send` and `Sync` are such: safe code writes to what an allocator gives, and relies on it to be as large and as aligned as asked, apart from every block in use, and to stay there until `free`, wherever the allocator moves, as Rust's [`Allocator`](https://doc.rust-lang.org/std/alloc/trait.Allocator.html) has it. An `unsafe impl` of any other trait is an error. Refused: an `unsafe fn free` alone, by which a safe impl gives one block twice and safe code breaks.
 - A raw pointer, `*T` or `*mut T`, is copied, owns nothing and holds no loan. A `&T` or a `*mut T` is taken where a `*T` is, and a `&mut T` where either is. What one points to is read and written only in an `unsafe` block, and through a `*T` it is only read. The library's `p.add(n)` and `p.sub(n)` are `unsafe fn`s that move a pointer by `n` values, within what it points into or to the place past its end; `p.cast()` makes it a pointer to another type. `p.read()` takes the value it points to and `p.write(x)` puts one there, neither of which ends what the place held: a container built on them says itself when a value ends, with `p.drop_in_place()`. `p.size_of_value()` and `p.align_of_value()` measure what a `*mut T` points to where its type states no size. `slice.from_parts(p, n)` is the slice of `n` values from `p` on. `size_of[T]()` and `align_of[T]()` give a type's size and alignment. Refused: a `*mut T` moved as a `&mut T` is, which no check holds past the first method that returns one.
 - An external function is one, and is written `unsafe extern fn`: a call needs an `unsafe` block exactly where the declaration says `unsafe`. Refused: `extern` that implies `unsafe`, two cases in the rule for which call needs a block.
 - The library reaches Linux through `syscall`, a function of its own that the compiler supplies, callable only in `unsafe` code. The executable holds no outside code.
@@ -364,11 +372,12 @@ loop {
 ```
 
 - No parentheses around the condition; braces are required.
-- A choice between two values is an `if`, and `bool` has no method for it. Refused: `b.select(x, y)`, which computes both, so `(at < len).select(xs[at], 0)` panics; one that takes two closures, longer than the `if`, where `?` and `return` cannot stand. Clippy asks for the `if` too, over Rust's [`then_some(x).unwrap_or(y)`](https://rust.googlesource.com/rust-clippy/+/refs/heads/beta/clippy_lints/src/methods/obfuscated_if_else.rs).
+- A choice between two values is an `if`, and `bool` has no method for it. Refused: `b.select(x, y)`, which computes both, so `(at < len).select(xs[at], 0)` panics; one that takes two closures, longer than the `if`, where `?` and `return` leave the closure alone. Clippy asks for the `if` too, over Rust's [`then_some(x).unwrap_or(y)`](https://rust.googlesource.com/rust-clippy/+/refs/heads/beta/clippy_lints/src/methods/obfuscated_if_else.rs).
 - `loop` does not return a value, nor do `while` and an `if` without `else`: each has the type `()`, and a `loop` with no `break` the type `Never`. The branches of an `if` with `else` have one type, which is the `if`'s.
 - `break` leaves the innermost loop and `continue` goes to its next turn.
-- **`a..b` is the library's `Range`, from `a` and before `b`, and `a..=b` its `RangeInclusive`, whose end is in it**, a type of its own with a start and an end, as Rust is [moving to](https://rust-lang.github.io/rfcs/3550-new-range.html): `0..=255_u8` counts to its end, as a `for` asks whether a value is the end before it adds one. In an index an end may be left out, `xs[1..]`, `xs[..n]` or `xs[..=n]`, as in Rust. Refused: `a..b + 1` for a range with its end, which overflows at the last value of a type; one type with a mark for both, which each reader of its end has to ask; `xs[..]`, as `&xs` is the whole; an open range outside an index, until somebody needs one.
+- **`a..b` is the library's `Range`, from `a` and before `b`, and `a..=b` its `RangeInclusive`, whose end is in it**, a type of its own with a start and an end, as Rust is [moving to](https://rust-lang.github.io/rfcs/3550-new-range.html): `0..=255_u8` counts to its end, as a `for` asks whether a value is the end before it adds one. In an index an end may be left out, `xs[1..]`, `xs[..n]` or `xs[..=n]`, as in Rust: a type of the program is asked for an `Index` of a `RangeFrom` where the end is, and of a range from the `usize` 0 where the start is. Refused: `a..b + 1` for a range with its end, which overflows at the last value of a type; one type with a mark for both, which each reader of its end has to ask; `xs[..]`, as `&xs` is the whole; an open range outside an index, until somebody needs one.
 - `for` counts through a range of integers, lends each value of an array or a slice it is given a `&` or a `&mut` of, and calls `next` of a value whose type implements `Iterator` until it gives `None`, or of what `into_iter` gives for one that implements `IntoIterator`. The value is given as any other: `for n in it.move()`. Its pattern matches every value.
+- **An iterator is an `IntoIterator` by itself**, whose `into_iter` gives the iterator, so a loop and an explicit call agree on every type; an impl of `IntoIterator` that fits one is an error. Refused: the library's `impl[I: Iterator] IntoIterator for I`, as [Rust's](https://doc.rust-lang.org/std/iter/trait.IntoIterator.html#impl-IntoIterator-for-I) is, which no module may write, as each impl stands with its trait or its type; both with the loop choosing one, which lets `for x in v` and `v.into_iter()` differ.
 - Loops have no labels. Nested loops are exited through a function with `return`.
 
 ### Modules
@@ -501,9 +510,10 @@ big_table.drop()           // free memory before the end of the block
 ```
 
 - `.drop()` destroys a value immediately. The variable is unavailable afterwards, whatever its type: a number's too.
-- `.move()` gives a place away, a variable, a field or an element, and the place is unavailable afterwards, a copyable one's too. A bare name is the way to copy a value and keep it. Refused: a copyable variable left usable after `.move()`, as in Rust, by which a word means two things and `@derive(Copy)` changes what it does.
+- `.move()` gives a place away, a variable or a field, and the place is unavailable afterwards, a copyable one's too. A bare name is the way to copy a value and keep it. Refused: a copyable variable left usable after `.move()`, as in Rust, by which a word means two things and `@derive(Copy)` changes what it does.
+- An element of an array or of a list is never moved out, so each holds a value always: `replace(&mut slots[i], other)` of the library gives it for another in its place, and a container's own method, as `pop`, closes the gap. A copyable element is copied by its bare place, `let n = xs[0]`. Refused: an element moved out as a field is, where which one is gone is known only as the program runs.
 - `.move()` and `.drop()` are language operations and cannot be overridden. `.clone()` is an ordinary method the type implements itself.
-- Copied automatically: numbers, `bool`, characters, `&T` references, raw pointers, and tuples and arrays of those. A struct is copied only with `@derive(Copy)`. `&mut T` is never copied.
+- Copied automatically: numbers, `bool`, characters, `&T` references, raw pointers, and tuples and arrays of those. A struct or an enum is copied where it implements `Copy`, which each of its fields has to: `@derive(Copy)` is short for `impl Copy for Vec2 { }`. `&mut T` is never copied.
 - A bare name of a `&mut T` lends it: `normalize(v)` passes `v` on, and `v` is usable again once what it was lent to is done with it. Where a `&T` is expected it is lent as shared, and so is a `&mut T` that is no name, as a call's result. `v.move()` gives it away. Refused: `&mut *w` at each pass, noise on the commonest call of code that works through a `&mut`.
 - `.move()` is not needed when returning from a function, and on a value in no place, as a call's result, it is an error: `store(make())`. A field of a temporary is a place: `make().name.move()`.
 - A temporary value lives to the end of the statement it is written in, one in the head of a `for`, a `match` or a `with` as long as what follows it, what `is` tests as long as what it binds, and those of a block's last expression end before the block's `defer` calls and its variables. `let r = &make()` is an error: the value is bound first. Refused: Rust's [extension](https://doc.rust-lang.org/reference/destructors.html#temporary-lifetime-extension) to the block, a list of cases by syntax, none of which can be taken back.
@@ -524,17 +534,18 @@ fn build(heap: Heap) -> Config {
 
 A lifetime has no name. The compiler infers what a result depends on by these rules, and `from` after its type says otherwise:
 
-- `-> &V from map` names the parameters the result depends on, and no other does: `map.get(key)` leaves `key` free. One name stands alone and several in parentheses, `from (a, b)`, as [Mojo](https://mojolang.org/docs/manual/values/lifetimes) lists them in `ref[a, b]`. A reference it names is borrowed itself, `self` of a view among them, and a parameter by value gives what it refers to. A body that gives back anything else is an error, and so is a `from` that says what the rules below do, as a second way to write one thing. `from` is a word there alone, so `i32.from(x)` stays a call. Refused: lifetime names, as Rust's, where the parameter has a name already; `from a, b`, as a comma ends a parameter where the type is a `fn`; `a | b`, which a `|` ends in a closure's parameters.
+- `-> &V from map` names the parameters the result depends on, and no other does: `map.get(key)` leaves `key` free. One name stands alone and several in parentheses, `from (a, b)`, as [Mojo](https://mojolang.org/docs/manual/values/lifetimes) lists them in `ref[a, b]`. A reference it names is borrowed itself, and a parameter by value gives what it refers to, a `T` too: `fn name[T: Named](of: T) -> &Str from of`. A body that gives back anything else is an error, and so is a `from` that says what the rules below do, as a second way to write one thing. `from` is a word there alone, so `i32.from(x)` stays a call. Refused: lifetime names, as Rust's, where the parameter has a name already; `from a, b`, as a comma ends a parameter where the type is a `fn`; `a | b`, which a `|` ends in a closure's parameters.
 - A method of a trait has its `from` in the impl too, and an operation of an effect names any parameter but `self`. A `fn` type gives a name to each parameter `from` names and to no other, `&fn(map: &Map, &Str) -> &V from map`: a function or a closure whose result depends on less is taken as one. Refused: names on every parameter, which say nothing of the type; positions, `from 0`, which a parameter put before them changes.
+- `from Fs` names the implementation the caller passes for an effect made for sharing, among the parameters or alone, in a function that uses it and in a `fn` type: `fn open(path: &Str) -> File from Fs uses Fs`. What it returns lives no longer than the `with` that put the implementation in force. Refused: an effect counted among the reference parameters with no word, by which a `&Str` returned by a function that prints is held to its `Out`.
 - `from` speaks of the result alone. Refused: a clause by which a function stores one reference parameter in another, which returns a new value instead.
 - Function: the result depends on all reference parameters.
-- Method of a struct that owns memory, or that holds a `&mut`: the result depends on `self`. A `&mut` reached through `self` lives no longer than the borrow of `self`, so such a struct is no view.
-- Method of a view struct (only `&` references and plain values): the result depends on what the struct refers to.
-- Method of a trait: the result depends on `self`, whatever type implements the trait. Refused: the view's rule where the type is known, by which moving code into a generic changes what it borrows.
+- **A method's result depends on `self`**, whatever its struct holds and whatever trait the method is of, as in [Rust](https://doc.rust-lang.org/reference/lifetime-elision.html). One that takes `self` by value gives what `self` refers to. Refused: a struct of `&` references alone that lends what it refers to with no word, by which a private field added to a struct, or a method moved into a trait, changes what a caller holds.
+- **`from inner(self)` names what `self` refers to instead**, by its references and in the values of its type arguments, and the borrow of `self` ends with the call: `fn word(self: &mut Self) -> &Str from inner(self)` gives a second word while the first is held. Never a field that `self` owns, or what it reaches through a `&mut`. `inner` is a word there alone, and names `self` alone, given by reference. The impl of a trait's method states it as the trait does. Refused: a lifetime for each type argument apart, which no word of the signature tells from the struct's own. Cost: a word on a parser's methods.
 - Struct with references: one shared lifetime for all the references its declaration writes.
 - A type parameter's argument keeps its own lifetimes: `v.pop()` of a `Vec[&T]` gives what `v` held, which outlives `v`, and `v.push(x)` holds `x` to what `v` may hold. An associated type has those of the type that implements the trait: what `next` gives of an `Iter[T]` depends on what the `Iter` refers to, not on the borrow `next` takes.
 - The result of a closure that is a type parameter holds nothing of the closure's own arguments: for `f: &fn(&A) -> B`, `|x| x` is an error. It may hold what the closure captures by reference. A closure that gives back what it is lent is a `&fn(&A) -> &B`: of `B = &i64`, the first is another type than a `&fn(&A) -> &i64` as written, and neither is taken for the other. As in Rust, where such a lifetime [stands outside the closure's type](https://github.com/rust-lang/rust/issues/34162). Cost: a sort by a key borrowed from the item is refused. Refused: a check of a closure where it is written alone, which misses a function's name and an `f` passed on; the result taken as lent by the argument, where a function that lends a closure a value of its own could give back no result.
 - A `dyn` or a `fn` has one lifetime for all that the value or the closure it hides refers to: `Box[dyn Shape]` made of a `View` does not outlive what the `View` refers to.
+- What a method of a trait takes out of a `T`, by `from inner(self)` or by a `self` given by value, goes nowhere but into a result that depends on a parameter with a `T` in it, or behind a `dyn` or a `fn`: a function's signature shows a caller no other way.
 - A generic function that is lent a `&T` alone keeps no `T` hidden in what another parameter reaches: that is an error in its body, so `shape.draw(canvas)` holds nothing to the canvas. One that is given a `T`, or a `&mut T`, may keep it, and its caller holds the two together: after `add(&mut shapes, view)`, `shapes` does not outlive what `view` refers to.
 
 ```
@@ -544,7 +555,8 @@ fn name(self: &Player) -> &Str             // from self
 fn first(self: &Vec[T, A]) -> &T           // from self: Vec owns its buffer, even on an arena
 
 struct Parser { input: &Str, pos: usize }
-fn next(self: &mut Parser) -> &Str         // from input
+fn next(self: &mut Parser) -> &Str from inner(self)     // from input
+fn at(self: &Parser) -> &usize             // from self: the parser owns its position
 
 let a = p.next()
 let b = p.next()                           // allowed: a is tied to input, not to p
@@ -612,6 +624,7 @@ let area = match shape {
 - A variant of one field is written without its name, `Shape.Circle(2.0)`, in a value and in a pattern, and in no other way, so `Some(x)`, `Ok(x)` and `Err(e)` are no exception. A `comptime for` in its value names the fields still, as how many there are is not known where it is written. Refused: structs too, which are read by their fields' names; both forms. Cost: a variant that gains a field is written another way.
 - `match` must cover every variant; otherwise it is a compile error. An arm that no value reaches is one too, as a `_` after every variant. Arms are separated by commas. The second is an error and no warning, as in Zig: a `_` that runs for no value would take a variant added later without a word.
 - A pattern binds fields by name, as a tuple's does: `w:` binds `w`, `w: wide` binds `wide`. It may also be `_`, which matches anything; a number, `bool`, character or string literal; a pattern inside a pattern, `Some(.Circle(r))`; or `A | B`, whose sides bind the same names. There are no ranges, until somebody needs them.
+- A name in a pattern is a new one, so it cannot be that of a constant seen there, a `comptime` binding of a value or a `comptime` parameter: `Some(LIMIT)` is an error that shows where `LIMIT` is declared, and `Some(n) if n == LIMIT` or `x is Some(n) && n == LIMIT` compares with it. A `let` or a parameter that is a name alone declares it, and may hide one. Refused: the constant's value matched, as in [Rust](https://doc.rust-lang.org/reference/patterns.html#identifier-patterns), where an import added changes what a pattern means; the name bound, which reads as a test and matches anything. Cost: an arm that tests a constant has a guard, and does not count toward covering every case.
 - A pattern names a variant by `.Circle` where its type is what is matched, and by `Shape.Circle` too. `hype fmt` leaves either as written, as shortening one may leave a `use` that nothing reads. Refused: the short form in an expression, as in Swift, where a line that starts with `.` continues the one before; the type always. Cost: a search for `Shape.Circle` misses the short ones.
 - `match a, b { .Int(x), .Int(y) => x == y, _, _ => false }` matches several values, a pattern for each in every arm, as Gleam's [multiple subjects](https://tour.gleam.run/flow-control/multiple-subjects/). They are evaluated in order, and one written later may not change one before it. An `|` is of one value's pattern. Refused: a tuple made to be matched, whose names nobody reads; one `_` for all of them, which reads as a pattern left out; an `|` between whole rows, as Gleam's, where a comma binds tighter than in a pattern. Cost: a comma parts patterns in an arm, and arms.
 - An arm may have a guard, `Some(n) if n > 0 => ...`, after its patterns and on the line of the last. Such an arm does not count toward covering every case, as in Rust and [Kotlin](https://kotlinlang.org/docs/control-flow.html#guard-conditions-in-when-expressions). Refused: `is` with `&&` alone, where a `match` with one arm under a condition writes its fallback twice.
@@ -622,6 +635,7 @@ let area = match shape {
 - A name that `is` binds where nothing can read it, under `!` or `||` or last in a value, is an error, and `_` or `..` stands there. Refused: a name that holds after an `if` that returns, as C#'s, which a reader has to work out from the branches.
 - What `is` tests ends with what it binds: after the branch where the test holds, and before the `else` where it does not, as Rust's [2024 edition](https://doc.rust-lang.org/edition-guide/rust-2024/temporary-if-let-scope.html) has it. A must-close value ends where the test does not hold if no variant left holds one.
 - `==` compares a value where its type has `Eq`, a variant with no field too, and `is` opens one or names several. The compiler takes `os is Os.Linux` as well. Refused: an error for it, as a type with no `Eq` has no other test.
+- Which variant an `Option` or a `Result` is, `is` asks as of any enum: `x is Some(_)`, `x is None`, `r is Ok(_)`, `r is Err(_)`, and what is tested is whole after it. A must-close value is taken by a test, as by a `match`, so `(&file) is None` looks at one. Refused: `is_some()` and the like beside it, as in [Rust](https://doc.rust-lang.org/std/option/enum.Option.html#method.is_some), a second spelling for two enums alone. Cost: a call after the test takes parentheses, `(x is Some(_)).then(...)`.
 - A struct, variant or tuple pattern names each field once, and `..` at its end stands for those it leaves out, whatever their number, as in Rust. It stands for no field private to another module, so what a module keeps to itself is not left out unseen. Refused: no `..`, where a pattern names every field to use none. Cost: a field added is not seen where a `..` stands.
 - A pattern reads the value it matches and copies the parts it binds. A part that is not copied is taken from a value given with `.move()`, `match msg.move() { ... }`, and what the pattern does not bind of that value ends where the arm begins.
 - A pattern matched against a reference binds references: against a `&T` each name is a `&` to its part, against a `&mut T` a `&mut`, and past a `&` on the way every name is a `&`. A literal is compared with what the reference refers to. It holds wherever a pattern stands, inside another one too, and a name alone is the reference itself. `match *m` copies and `match m.move()` takes, so what is matched says what is bound. As Rust's [binding modes](https://rust-lang.github.io/rfcs/2005-match-ergonomics.html); `mut` on a name there is an error, as in its [2024 edition](https://doc.rust-lang.org/edition-guide/rust-2024/match-ergonomics.html). Refused: parts copied where they can be and lent where not, by which a `Copy` added to a type changes what a name elsewhere is; a `&` before a name, new syntax on most arms.
@@ -655,6 +669,7 @@ for (key:, value:) in &scores { ... }
 - There are no unnamed tuples and no access by index (`.0`).
 - Methods and traits cannot be added to a tuple: use a struct for that.
 - Two tuples are the same type if their names and types match, in any order: `(h: 600, w: 800)` is a `(w: i32, h: i32)`.
+- What its fields do in turn goes by their names, as two tuples of one type may be written in two orders: `(z: 1, a: 2)` evaluates `1` first, as it is written, and `a` is destroyed and reflected before `z`. The fields of a struct go in the order declared. Refused: the order written, by which one type does two things.
 - The empty `()` means "no value".
 
 ### Traits
@@ -663,13 +678,17 @@ As in Rust, without the complex parts.
 
 - Included: methods, default implementations, bounds on parameters, associated types, operator overloading, `dyn`.
 - Not included: specialization, generic associated types, `impl Trait` in arguments.
+- **A trait says what its associated type may be, as it does of a parameter**: `type IntoIter: Iterator` holds each impl to the bound where the impl is written, and code generic over the trait uses it; `@unsized type Output` lets it be of no size of its own, as [Rust's `type Output: ?Sized`](https://doc.rust-lang.org/std/ops/trait.Index.html#associatedtype.Output). With no mark it has one, and it is never a must-close type. An impl states the type alone. Refused: an impl checked where a generic use of it fails, far from what is wrong.
+- **`&list[a..b]` is a slice of a `Vec`**, by the library's `Index` of each kind of range, whose `Output` is `[T]`: a type of the program is indexed as an array is, and a slice stands behind a `&` or a `&mut` there too. The list, the start and the end are evaluated once, in that order. Refused: a method for it, `list.slice(a, b)`, a second spelling of what an array and a slice have.
+- **A call that a method of the type itself and one of a trait both fit is an error**, where the module has both in scope: `Point.score(&p)` names the first and `Count.score(&p)` the second. One private to another module does not fit, and a call on a type parameter goes by its bounds. Refused: the type's own first, as in Rust, [Kotlin](https://kotlinlang.org/docs/extensions.html) and [C#](https://learn.microsoft.com/en-us/dotnet/csharp/programming-guide/classes-and-structs/extension-methods), by which a method added to a dependency takes over a call without a word. Cost: such an addition may stop a program that uses the package until its call names one.
 - An impl of a trait is written in the module that declares the trait, or the type it is for, or a type given to the trait: `impl Mul[Vec2] for f32` stands in `Vec2`'s module. Such a type is written itself, with no bare type parameter before it, and a `&T` stands for its `T`. An effect's impl is placed the same way. No two impls of one trait fit one type. Refused: anywhere in either package, [Rust's own width](https://doc.rust-lang.org/reference/items/implementations.html#orphan-rules), where an impl is found by a search of two packages.
 - An operator on a type of the program is the method of a trait. A comparison borrows both operands, so `a == b` leaves them. Any other operator takes its operands as arguments: `a.move() + b.move()`, or `&a + &b` where the operator is implemented for `&Matrix`. `a += b` is a trait of its own, whose method takes `a` by `&mut`: a type with `+` alone has no `+=`. Refused: every operator borrowing, where none can hand its buffer to the result; `a += b` made of `+`, which takes `a` out of a place behind a `&mut`, a move no program can write.
 - A number and a `bool` have the trait of each operator they take, given by the language and not by an impl, so `largest[T: Ord]` takes any integer: `Eq` for a number and a `bool`, `Ord` for an integer, `Neg` for a float and an integer with a sign, `Rem` for an integer, and the other arithmetic traits and their assign forms for every number, of two operands of one type. It gives `Show` and `Parse` the same way. An impl that fits one of these is an error. A float has no `Ord`, as in Rust: a NaN stands nowhere in an order, and a sort that took one would be wrong with no error.
+- `Eq` is the operator alone: a value is not promised to equal itself, as a NaN does not, so generic code takes no `x == x` for true. A type that is the key of a `Map` promises more, by its `Hash`: its values equal themselves, two equal to a third are equal, and equal ones hash alike. A float has no `Hash`. As [Rust parts the two](https://doc.rust-lang.org/std/cmp/trait.Eq.html). Refused: a trait beside `Eq` for the promise, which only a key needs.
 - A type gives `a[i]` by two traits: `Index`, whose method takes `&Self` and returns a `&`, where the place is read or borrowed, and `IndexMut`, over `&mut`, where it is assigned or borrowed to change. A type that is only read implements the first. Refused: one trait with both, where a view that is only read has no `a[i]`; values through `get` and `set`, which leave `&v[0]` nothing to borrow.
 - A parameter takes several traits joined by `+`, `T: Eq + Show`, and a trait bounds `Self` the same way: `trait Ord: Eq` is implemented only for a type that implements `Eq`, and may use what `Eq` declares.
 - A `&dyn Shape` or a `&mut dyn Shape` is taken from a reference to any type that implements `Shape`, of the same mutability, and calls `Shape`'s methods, and those of the traits it builds on, through a table of them. As in Rust, a trait has a `dyn` only if each of its functions takes `self` and has no parameters of its own, and names `Self` nowhere past its `self`; one that takes `self` by value is no obstacle, and is not called through the `dyn`.
-- A method is looked for in its type's own `impl` blocks first, then in the traits the file declares or names with `use` that the type implements, or for a type parameter in its bounds. Two traits that give one name are an error: `Eq.eq(&a, &b)` names the trait, and `T.eq(&a, &b)` or `Point.eq(&a, &b)` the type.
+- A method is looked for in its type's own `impl` blocks and in the traits the file declares or names with `use` that the type implements, or for a type parameter in its bounds. Two traits that give one name are an error: `Eq.eq(&a, &b)` names the trait, and `T.eq(&a, &b)` or `Point.eq(&a, &b)` the type.
 
 ```
 trait Shape { fn area(self: &Self) -> f32 }
@@ -678,7 +697,7 @@ fn total[T: Shape](xs: &[T]) -> f32
 
 ### Numbers
 
-Overflow is always a panic, the same in debug and release builds. There are no implicit conversions: the two operands of an operator have one type.
+An integer that overflows is always a panic, the same in debug and release builds. There are no implicit conversions: the two operands of an operator have one type.
 
 ```
 let a: u8 = x + 10              // panic if the result does not fit
@@ -693,10 +712,10 @@ let c = i64.from(n)             // conversion only explicitly
 - A literal's type is settled inside its own statement, never from a later one: `mut n = 0` is an error whatever is assigned to `n` below it.
 - A `-` written before a number is part of the literal, so `-128_i8` fits its type.
 - `T.from(x)` converts between any two number types and panics if the value does not fit, as an operator does. `T.wrapping_from(x)` keeps the low bits of an integer as an integer's, and `T.checked_from(x)` gives an `Option[T]`. These are the numbers' own and no impl of the `From` trait, which holds the conversions that cannot fail, so `?` never narrows a number. A float to an integer drops its fraction, toward zero, and panics on a NaN; a number to a float rounds to the nearest. As Swift's [integers](https://developer.apple.com/documentation/swift/binaryinteger). Refused: `from` only where every value fits, as Rust, an `else` at each narrowing in a program whose `+` panics with none.
-- `i32.parse(text)` reads a number, of the library's trait `Parse`, which every number has and a type of a program implements with an `Error` of its own. The whole text is the number, with no white space and no `_`: for an integer a sign, `+` too, and digits, and an unsigned type takes no `-`. A float takes a point with a digit on both its sides and an exponent, or neither, and `inf` and `NaN`, as `Show` writes them. It is the nearest float there is, of two as near the even one, so what `Show` writes reads back as itself; one past the largest is `OutOfRange`, and one nearer to zero than the smallest is zero. The error is `Empty`, `NotANumber` with the byte that cannot stand where it does, or `OutOfRange`. Refused: a function with no trait, which generic code cannot call; one that gives an `i64`, which each caller narrows; `5.` and `.5`, which no literal is.
-- `/` rounds toward zero, and `%` has the sign of its left side. Dividing by zero is a panic, with either. The smallest number of a signed type divided by `-1` does not fit and is a panic; its remainder is `0`. Refused: Rust's panic on that remainder, an overflow of a division nobody wrote.
+- `i32.parse(text)` reads a number, of the library's trait `Parse`, which every number has and a type of a program implements with an `Error` of its own. The whole text is the number, with no white space and no `_`: for an integer a sign, `+` too, and digits, and an unsigned type takes no `-`. A float takes digits, then a point with digits after it, an exponent, both or neither, `1`, `1.5`, `1e2` and `1.5e2`, and `inf` and `NaN`, as `Show` writes them. It is the nearest float there is, of two as near the even one, so what `Show` writes reads back as itself; one past the largest is `OutOfRange`, and one nearer to zero than the smallest is zero. The error is `Empty`, `NotANumber` with the byte that cannot stand where it does, or `OutOfRange`. Refused: a function with no trait, which generic code cannot call; one that gives an `i64`, which each caller narrows; `5.` and `.5`, which no literal is.
+- `/` rounds toward zero, and `%` has the sign of its left side. Dividing an integer by zero is a panic, with either. The smallest number of a signed type divided by `-1` does not fit and is a panic; its remainder is `0`. Refused: Rust's panic on that remainder, an overflow of a division nobody wrote.
 - A shift by a count below zero, or not below the width of its type, is a panic. `<<` drops the bits it moves out, and `>>` keeps the sign.
-- A float follows IEEE 754: no operation on one panics, and a comparison with a NaN is false, `!=` aside.
+- A float follows IEEE 754: no operator on one panics, `1.0 / 0.0` is `inf`, and a comparison with a NaN is false, `!=` aside. A conversion of one is checked, as any is.
 - `+ - * /` and `< <= > >=` take numbers. `%` and `& | ^ << >>` take integers: a float's remainder is a function of the library. A shift takes integers, a shift's two operands of one type like any other's. `==` and `!=` take numbers, `bool` and `char`, and `< <= > >=` take `char` too. `&&` and `||` take `bool`, and `!` a `bool` or an integer, whose bits it flips. `-x` takes a float or an integer with a sign.
 
 ```
@@ -711,7 +730,7 @@ let flags: u3 = 0b101
 
 ### Strings
 
-`Str` is built into the language: non-owning UTF-8, the type of a string literal. The owning `String` lives in the library and needs an allocator.
+`Str` is built into the language: UTF-8 of no size of its own, held behind a reference. A string literal is a `&Str`, which owns nothing. The owning `String` lives in the library and needs an allocator.
 
 A literal with `${...}` is not a string but a recipe of the built-in type `Fmt`. It allocates nothing: the function it is passed to decides what to do with the text. Refused: `{x}`, by which every brace of a text is doubled.
 
@@ -756,14 +775,14 @@ impl Show for Player {
 
 ### Closures
 
-Rust syntax. Capture is by reference; `move` captures by value. `return` is not allowed in a closure: it always exits the function it is written in. Nor are `?` and `fail`: a closure runs to its last expression. Refused: `?` that ends the closure, as in Rust, where it and `return` would leave two different things.
+Rust syntax. Capture is by reference; `move` captures by value.
 
 A closure type is written like a function signature. How the closure is passed says what the callee may do with it, as for any value.
 
 ```
 fn each(self: &Vec[T], f: &fn(&T))             // called many times; captures are only read
 fn for_each(self: &Vec[T], f: &mut fn(&T))     // called many times; captures may be changed
-fn run(f: fn())                                // takes the closure and calls it once
+fn run(f: fn())                                // takes the closure and calls it at most once
 
 let bonus = 10_i32
 players.each(|p| print(p.hp + bonus))
@@ -777,6 +796,10 @@ players.each(print_player)                     // a plain function fits too
 ```
 
 A closure literal is written directly in the argument, without `&`.
+
+- **`return`, `?` and `fail` leave the innermost function or closure**, as in [Rust](https://doc.rust-lang.org/reference/expressions/return-expr.html), and what a closure ends in is wrapped, and is no `Err(e)`, as what a function does: `apply(|| parse(text)? + 1) catch _ { 0 }` handles the error in the function around it. Refused: a closure that runs to its last expression, by which each `?` of a task or a thread needs a function; a `return` that leaves the function around it, as in [Kotlin's inline functions](https://kotlinlang.org/docs/inline-functions.html#returns), which a stored closure cannot do. Cost: the `return` in `players.each(|p| ...)` ends one call, not the function a reader sees around it.
+- Where the function called states no type for what a closure returns, as `fn lock[T](f: fn(&mut S) -> T) -> T`, a closure with one of the three takes it from the place of the call: `let n: Result[i32, Error] = state.lock(|s| parse(s)?)`. With no such place it is an error. Refused: the type of the first exit, by which the order of two lines decides it.
+- **A closure takes no must-close value for its own**, as a `fn` is called at most once and may never be, which would leave the value open. It borrows the value, or has it as an argument of the call, where it is really handed over.
 
 A closure is stored in a field or returned in one of two ways: borrowed as `&fn`, or owned as `Box[fn]`, which needs an allocator and is called as a `&fn` is. `button.on_click()` calls what the field holds, where the type has no method of that name. A `fn` type with no `uses` holds a closure whatever effects it uses, in a field as in a parameter: such a closure carries its effects and stays inside the function that wrote it. One that outlives its writer names its effects in its type, and whoever calls it supplies them. Refused: a `fn` type that is pure beside a longer one that takes effects, as Scala's `->` and `=>`, the longer written by nearly every function that takes a closure.
 
@@ -795,7 +818,7 @@ fn press(b: &Button)
 ```
 
 - A `fn` type or a `dyn Trait` ends with `+ Send`, `+ Sync` or both where its value crosses to another thread: `&fn(&mut T) + Sync`, `Box[dyn Shape + Send]`. See Threads and async.
-- In a list, the effects after `uses` of a `fn` type go on past a comma only where `dyn` follows. So `fn run(f: fn() uses dyn Out, n: i32)` has two parameters, in `Box[fn() uses dyn Out, dyn Net]` both names are effects, and `Pair[fn() uses dyn Out, i32]` has two types.
+- In a list, the effects after `uses` of a `fn` type go on past a comma only where `dyn` follows. So `fn run(f: fn() uses dyn Out, n: i32)` has two parameters, in `Box[fn() uses dyn Out, dyn Net]` both names are effects, and `Pair[fn() uses dyn Out, i32]` has two types. Parentheses end the list before another `dyn`: `Pair[(fn() uses dyn Out), dyn Show]`.
 
 ## Errors
 
@@ -816,7 +839,7 @@ fn parse(s: &Str) -> Result[i32, Error] {
 let dmg = world.find(id)?.weapon()?.damage
 
 impl From[ParseError] for Error {
-    fn from(e: ParseError) -> Error { Error.Parse(cause: e.move()) }
+    fn from(e: ParseError) -> Error { Error.Parse(e.move()) }
 }
 let n = i32.parse(text)?         // ParseError becomes Error
 ```
@@ -838,13 +861,15 @@ if world.find(id) is Some(p) { print(p.hp) }
 
 - `else` takes no `Result` and `catch` no `Option`, as [Zig](https://ziglang.org/documentation/master/#catch) has `orelse` and `catch`, so an error is dropped only where `catch _` says so. Refused: `else` for both, where a file with a mistake in it reads as a file that is not there; `catch e` for each, where nothing tells an error that is dropped from one forgotten. An error that is must-close is not dropped so. Cost: a default for a `Result` is longer.
 - `Option` and `Result` have no `unwrap_or`, as `else` and `catch` do it and make the default only where it is needed. Cost: in a chain of calls it takes parentheses, `(name.strip_suffix(end) else name).len()`, and a reference to a value written in the default, `else &0`, ends with it.
-- An error is returned by `fail e` alone: an `Err(e)` written as what the function returns is an error. A whole `Result` is handed on as it is, an `Err(e)` is a value anywhere else, and a closure, which has no `fail`, returns one. Refused: both, two ways to leave with an error.
+- An error is returned by `fail e` alone: an `Err(e)` written as what the function or the closure returns is an error. A whole `Result` is handed on as it is, and an `Err(e)` is a value anywhere else. Refused: both, two ways to leave with an error.
 
 A panic ends the program immediately, in whichever thread it is, without stack unwinding; this simplifies the backend. Where several threads panic, the first alone prints. It is the only thing a function can do without showing it in its signature. At compile time a panic becomes a compile error.
 
 - A panic prints `path:line:col: panic: message` on standard error and the program exits with status 101, the same when interpreted. The path starts at the package's folder, `src/main.hype`, and a dependency's with the name it declares, `hype.std/src/vec.hype`, with `/` on every system. What the interpreter alone finds wrong in a run is placed the same way. Refused: `SIGABRT`, as C's `abort`, which Windows has not; the path as an error of the compiler prints it, by which the folder `hype` runs in changes the program's bytes; a dependency's by its folder's name, which two of them may share.
 - A program panics by calling the library's `panic("index ${i} out of range")`, which the compiler supplies. The built-in checks print fixed text: `integer overflow`, `division by zero`, `index out of bounds`. `assert(condition)` panics where the condition is false, in every build, and prints the sides of a comparison written in it. Refused: a message for `assert`, made from values evaluated where the condition holds too.
 - `panic` returns `Never`: the built-in type with no value, taken wherever any type is expected. It is also the type of `return`, `break`, `continue`, `fail` and a `loop` with no `break`. A function that never returns declares it: `fn fatal(message: &Str) -> Never`. Refused: a `panic` keyword and no such type, where a function that always panics cannot say so.
+- `unreachable()` and `not_implemented()` of the library panic at the line that calls them, with the fixed texts `reached unreachable code` and `not implemented`, and return `Never`. `unreachable()` is for where the lines around it show that no run comes to it; `panic("a field's node is its declaration")` says why where they do not. It is checked in every build. Refused: a text for either, a second way to write a `panic` with a reason; [Zig](https://ziglang.org/documentation/master/#unreachable)'s, which a fast build takes as never reached, so a wrong one does anything at all with no `unsafe`; Rust's two names for code not written, [`todo!`](https://doc.rust-lang.org/std/macro.todo.html) and `unimplemented!`, which differ in what they promise; a marker by which any function reports its caller, a hidden argument for the sake of these two.
+- Each call of `not_implemented()` is a warning, told by the rules of [a deprecated use](#attributes), so a program is run while it is half written and no call is forgotten: ``warning: `not_implemented` is called: a run that comes here ends``. Refused: an error in `hype build`.
 
 ## Comptime
 
@@ -866,11 +891,33 @@ impl[T, comptime N: usize] Array[T, N] { ... }                // N is a comptime
 struct Matrix[T, comptime R: usize, comptime C: usize] { ... }
 ```
 
+One function runs as the program is compiled or as it runs, by where it is called, as in [Zig](https://ziglang.org/documentation/0.17.1/#Compile-Time-Expressions). Refused: a mark on each function that may be called so, as Rust's `const fn`, which repeats what the call says.
+
 Comptime code has no effects and no `Heap`: calling a function that `uses` anything is a compile error, inside a `with` too. The same source gives the same program, and compiling a package touches nothing on the machine but the cache a missing package is fetched into. Refused: effects that run as the program is compiled, where every dependency's build must be audited.
+
+### Names for types
+
+A `comptime` binding of a module names a type as it names a value:
+
+```
+comptime TyId = Id[TyKind]
+pub comptime Area = &fn(Size) -> i64
+comptime Size = (width: i64, height: i64)
+
+fn kind(program: &Program, ty: TyId) -> TyKind
+let first = TyId(index: 0)
+```
+
+- It is the same type, not a new one: a `TyId` is taken wherever an `Id[TyKind]` is. A type told from another is a struct of one field. As in [Rust](https://doc.rust-lang.org/reference/items/type-aliases.html), [Kotlin](https://kotlinlang.org/docs/type-aliases.html) and [Go](https://go.dev/ref/spec#Type_declarations)'s `=`. Refused: `type TyId = …`, a second way to name what is known at compile time, and a word that says an associated type in a trait and its impls; [Zig](https://ziglang.org/documentation/master/) names every type by its `const`. Cost: a name keeps nothing apart that the type does not.
+- Which binding is a type is told by names alone, before anything is computed: one that states no type and whose first name is a type's, under any `&`, `*`, `[ ]`, `( )`, `fn` and `dyn`. `&LIMIT` is a value and `&Player` a type, and `()` is a value. Refused: a type as a value that runs compute, as Zig's, by which a struct could not be read before the program is run.
+- It stands wherever the type would: in a signature, a field, a generic argument, an `impl`. It makes a value, `TyId(index: 0)`, takes one apart, and stands before a dot, `TyId.first()`, `Tile.Wall`, with the arguments it holds, as `Self` does. It is imported, `pub` and `@deprecated` as any item, and one that is private stands in nothing that is `pub`. Refused: as Rust, whose alias makes no value of a tuple struct.
+- It has no parameters, `comptime Table[T] = Map[Id[T], T]`, until a program needs one.
+- It is declared in a module alone. In a body a name stands for a type [that is read of another](#reflection), known by its traits, so a type written out there is an error. Kotlin has none in a body either.
+- An error says the type, `Id[TyKind]`, and not the name it was written by, which would have to be carried through every type that is inferred. What it names is checked where it is declared, used or not.
 
 ### Reflection
 
-A type parameter carries information available at compile time: `T.name`, `T.fields` (each with `f.name` and `f.type`), `T.variants` for an enum (each with `v.name`, `v.fields` and `v.has_one_field`), `T.is_copy`, `T.is_enum`, `T.is_number`. A field is read through its description with `x.get(f)`, or by name with `x.field(f.name)` when the value is of another type.
+A type parameter carries information available at compile time: `T.name`, `T.fields` (each with `f.name` and `f.type`), `T.variants` for an enum (each with `v.name`, `v.index` and `v.fields`), `T.is_copy`, `T.is_enum`, `T.is_number`. A field is read through its description with `x.get(f)`, or by name with `x.field(f.name)` when the value is of another type.
 
 ```
 fn debug[T](x: &T)
@@ -890,8 +937,9 @@ fn show[T](x: &T)
 
 - `comptime for` goes through the `fields` or the `variants` of a type alone. It is unrolled per type, and each iteration is checked with its own field type. No `break` or `continue` leaves it: which turns there are is settled before the program runs. The loops of one body take at most 10 000 turns, those of a loop inside another counted each time.
 - `T.fields` holds the fields of a struct or a tuple, and none for a type with no fields; asked of an enum it is an error, as its variant says which fields a value has. `T.variants` holds none for a type that is no enum. Each reads the same in the body of a type with `Self`: `Self.fields`.
+- `T.fields.len()`, `v.fields.len()` and `T.variants.len()` count them, and `v.index` is a variant's place among them, from 0 in the order declared, each a `usize`. An enum whose variants change places has other indices, so what is written to a file takes a number of its own. Refused: `v.has_one_field`, one question of the many a count answers; a search by `v.name`, which every reader of the place writes again.
 - `comptime F = f.type` names a type, and a type is written so wherever one is: `let y: F`, `F.default()`.
-- `x.get(f)` is the field itself, as `x.hp` is, and is lent, set or moved as one. A field private to another module is read through it and no more: what `x.get(f)` gives there stands behind a `&`. `x.field(name)` sees what `x.name` would. Refused: a private field given in full, which passes its module by; an error, with which nothing shows a type of another package.
+- `x.get(f)` is the field itself, as `x.hp` is, and is lent, set or moved as one. A field's description shows what it is and opens nothing: `T.fields` gives each with its `name` and its `type` in any module, a private one among them, and `x.get(f)` and `x.field(name)` are there the error that `x.hp` is, as a paper for C++26 [parts private metadata from private data](https://isocpp.org/files/papers/P3587R0.html). Refused: a private field read and no more, by which a loan of what a `Mutex` guards is had with no lock; an error at `T.fields`, by which a library's `Columns[Player]` takes only a type whose fields are all `pub`; private fields left out, which changes an equality without a word; only what a lock guards kept, where a private field changed breaks another package. Cost: a generic function shows no private field of another module, whose type implements `Show` itself.
 - The branch that `comptime if` does not choose is not compiled at all. An `else if` after it is chosen as the program is compiled too, in a block and in a list alike, as Nim's [`elif`](https://nim-lang.org/docs/manual.html#statements-and-expressions-when-statement) of a `when`; an `if` of the running program is written in the `else`'s braces. Refused: `else comptime if`, as C++'s `else if constexpr`, where a word left out is an `if` of another time; an `if` of the running program in a block alone, one text with two meanings.
 - `comptime match` compiles the value of the arm it chooses and no other's. Its patterns and guards are checked as any `match`'s, so every variant has an arm, whichever is chosen, as in Zig's [`switch`](https://ziglang.org/documentation/master/#switch) on a value known at compile time. An arm binds no name, no `comptime` stands among the arms, and it is an expression alone, in no list, until a program needs any of these. Refused: a chain of `comptime if`, whose last `else` takes a variant added later without a word; a plain `match` that leaves arms uncompiled where its value happens to be known, as Zig's, one text with two meanings.
 - `comptime for` and `comptime if` stand in a list between commas too, where its items are named: the fields of a generic struct, the fields of a struct's or a variant's value, and the arms of a `match`. What they hold is more of the list, and the list is checked once they are unrolled: a value still sets every field once, and a `match` covers every variant. As Dart's [`if` and `for` in a literal](https://dart.dev/language/collections) are elements of it. A call's arguments and an array take neither, as their items have no names, nor does a tuple's value, which would make a new type. Refused: a value set field by field, as from Zig's [`undefined`](https://ziglang.org/documentation/master/#undefined), where a missed field is not found; one declared and then set, which needs rules for the drop and the move of a part of it; a `Default` for each field, which a `Vec` has not, as it takes an allocator.
@@ -1002,11 +1050,11 @@ struct Player {
 - A marker's value is a `comptime` value of the module it is written in, computed whether it is read or not. What it is attached to has one of a type at most.
 - `f.has(X)` is a `bool` known as the program is compiled, and `f.attr(X)` is an error where there is no `X`. `v.has(X)` and `v.attr(X)` read those of a variant, and its fields' are read as any field's. `T.has(X)` and `T.attr(X)` read the markers of a type, unless a bound gives `T` a function of the name.
 
-A marker the compiler knows is written in lower case, any other with a capital, and what it takes is a name, not fields: `@layout(c)`, `@derive(Eq)`. `@deprecated` alone takes a text. Some markers are understood by the compiler and tools: `@test`; `@must_close`; `@default`, on the implementation of an effect that `main` starts with; `@lang(name)`, which names a library item the compiler must find, such as `Option` or `Destroy`; `@unsized`, on a type parameter or a trait; `@layout(c)`, on a struct whose layout `unsafe` code relies on; `@intrinsic`, on a function with no body, which the compiler supplies; `@inline` and `@cold`, hints of speed on a function with a body, once each, that change nothing it does; and `@deprecated("use `push`")`, on what a program should leave. The compiler knows no other, so a misspelled one is an error, and one it gains later has the name of no program's. The two spellings say who defines a marker: a word of the language, or a struct, which has a capital as every type, as in [Swift](https://github.com/swiftlang/swift-book/blob/main/TSPL.docc/ReferenceManual/Attributes.md) `@inlinable` stands beside an attribute with the name of its type. Refused: a capital for all, as [Kotlin](https://kotlinlang.org/docs/annotations.html) and [C#](https://learn.microsoft.com/en-us/dotnet/csharp/advanced-topics/reflection-and-attributes/) have, where each is a class: here `@Derive(Eq)` would look like a struct's value and be none; lower case for all, where what `f.attr(range)` gives is of a type in lower case, or of a second kind of declaration beside `struct`. Any package may hold `@lang` items, so a smaller library can stand in for the standard one. Refused: the compiler finding library items by their path, as Zig finds `std.builtin`, which ties it to the library's files. Behaviour is added around a function not by an attribute but by an ordinary function that takes a closure, so the effects stay visible.
+A marker the compiler knows is written in lower case, any other with a capital, and what it takes is a name, not fields: `@layout(c)`, `@derive(Eq)`. `@deprecated` alone takes a text. Some markers are understood by the compiler and tools: `@test`; `@must_close`; `@non_exhaustive`, on a `pub enum` that may gain variants; `@default`, on the implementation of an effect that `main` starts with; `@lang(name)`, which names a library item the compiler must find, such as `Option` or `Destroy`; `@unsized`, on a type parameter or a trait; `@layout(c)`, on a struct whose layout `unsafe` code relies on; `@intrinsic`, on a function with no body, which the compiler supplies; `@inline` and `@cold`, hints of speed on a function with a body, once each, that change nothing it does; and `@deprecated("use `push`")`, on what a program should leave. The compiler knows no other, so a misspelled one is an error, and one it gains later has the name of no program's. The two spellings say who defines a marker: a word of the language, or a struct, which has a capital as every type, as in [Swift](https://github.com/swiftlang/swift-book/blob/main/TSPL.docc/ReferenceManual/Attributes.md) `@inlinable` stands beside an attribute with the name of its type. Refused: a capital for all, as [Kotlin](https://kotlinlang.org/docs/annotations.html) and [C#](https://learn.microsoft.com/en-us/dotnet/csharp/advanced-topics/reflection-and-attributes/) have, where each is a class: here `@Derive(Eq)` would look like a struct's value and be none; lower case for all, where what `f.attr(range)` gives is of a type in lower case, or of a second kind of declaration beside `struct`. Any package may hold `@lang` items, so a smaller library can stand in for the standard one. Refused: the compiler finding library items by their path, as Zig finds `std.builtin`, which ties it to the library's files. Behaviour is added around a function not by an attribute but by an ordinary function that takes a closure, so the effects stay visible.
 
 `@deprecated` stands on whatever has a name of its own: a function, a type, a trait, an effect, a module's `comptime` binding, a field, a variant. A function in an impl of a trait has the trait's name, and is deprecated there. Its text is a literal with no `${}` and not empty, so a reader is told what to use.
 
-- Each use in the package being built prints ``warning: `append` is deprecated: use `push` `` in an error's form, and the command goes on and ends as it would. It is the only warning there is. Refused: an error, by which a version that marks an item breaks its callers, where a version only adds.
+- Each use in the package being built prints ``warning: `append` is deprecated: use `push` `` in an error's form, and the command goes on and ends as it would. The one other warning is of a call of [`not_implemented`](#errors). Refused: an error, by which a version that marks an item breaks its callers, where a version only adds.
 - No use in a dependency is told, as Cargo caps the lints of what [is not its own](https://rust-lang.github.io/rfcs/1193-cap-lints.html); nor one inside what is deprecated itself, an `impl` block of a deprecated type among it; nor the path of a `use`, which each use after it repeats; nor a field that reflection reaches, which no one names.
 
 A test is a function marked `@test`, in any module, beside the code it tests. It has `main`'s shape: it may take `heap: Heap`, use effects that have a `@default`, and return nothing or a `Result` of nothing. It has no generic parameters and is no `unsafe fn`. Every command checks it, `hype test` alone runs it, and no program holds it. A test fails by a panic or an error, and the tests after it still run.
@@ -1055,9 +1103,6 @@ test world.map.reads_a_row ... failed
 
 ## Not decided yet
 
-- **Whether `&vec[a..b]` is a slice of the list.** `Index` gives one type for one index, its `Output`, and here
-  that is a `[T]`, which has no size of its own: a type parameter and a trait can be marked `@unsized`, an
-  associated type cannot. Until then it is `&vec.as_slice()[a..b]`.
 - **Whether a parameter may have a default value**, as in `fn assert(holds: bool, message: Fmt = "")`.
   A call would hide an argument, and a message would be computed where the check holds too, unless it is put off as
   [Swift's `precondition`](https://developer.apple.com/documentation/swift/precondition(_:_:file:line:)) does it.

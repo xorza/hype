@@ -6,7 +6,7 @@ use collections::index;
 use syntax::{EffectForm, IntType, Linkage, Node, NodeId, NodeList, NumberType};
 
 use crate::program::builtin::Builtin;
-use crate::program::def::{Def, Parent};
+use crate::program::def::{Def, DefId, Parent};
 use crate::program::error::SemaError;
 use crate::program::generic_param::{GenericKind, GenericParam, Held, ParamOrigin, TyDefault};
 use crate::program::impl_block::{ImplBlock, ImplOf};
@@ -110,6 +110,10 @@ impl Resolver<'_> {
                         origin: ParamOrigin::Written,
                         held: Held::default(),
                     });
+                    (NodeList::default(), Defaults::Refused)
+                }
+                Node::AssocType { attributes, .. } if let Parent::Trait(_) = parent => {
+                    self.assoc_markers(def, attributes);
                     (NodeList::default(), Defaults::Refused)
                 }
                 _ => (NodeList::default(), Defaults::Refused),
@@ -269,6 +273,18 @@ impl Resolver<'_> {
             }
         }
         marks
+    }
+
+    /// Reads the markers of `def`, an associated type of a trait: it takes `@unsized` alone.
+    fn assoc_markers(&mut self, def: DefId, attributes: NodeList) {
+        for nth in 0..attributes.len() {
+            let attribute = self.nth(attributes, nth);
+            if self.is_marker(attribute, "unsized") {
+                self.program.unsized_assocs.insert(def, ());
+            } else {
+                self.refuse_marker(attribute);
+            }
+        }
     }
 
     /// What a trait's markers say of its `Self`: a trait marked `@must_close` is implemented

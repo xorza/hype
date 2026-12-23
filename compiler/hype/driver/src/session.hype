@@ -1,11 +1,10 @@
 //! One run of the compiler over a program.
 
-use collections.id.Id
 use load_error.LoadError
 use manifest.package.Manifest
 use package_loader
 use sema.program.Program
-use sema.program.package.Package
+use sema.program.package.PackageId
 use source.diagnostic.Severity
 use std.alloc.Heap
 use std.fs.Fs
@@ -23,23 +22,23 @@ impl Session {
     }
 
     /// Reads the packages in the folders `built`, and every package they depend on.
-    pub fn load(self: &mut Self, built: &[String]) -> Result[Vec[Id[Package]], LoadError]
+    pub fn load(self: &mut Self, built: &[String]) -> Result[Vec[PackageId], LoadError]
             uses Fs {
         package_loader.load(self.heap, &mut self.program, built)
     }
 
     /// The package's part of the name its manifest declares. For a program with no error, as the
     /// next.
-    pub fn package_name(self: &Self, package: Id[Package]) -> &Str {
+    pub fn package_name(self: &Self, package: PackageId) -> &Str {
         self.manifest(package).name().package()
     }
 
     /// The name of a package's executable.
-    pub fn executable_name(self: &Self, package: Id[Package]) -> &Str {
+    pub fn executable_name(self: &Self, package: PackageId) -> &Str {
         self.manifest(package).executable_name()
     }
 
-    fn manifest(self: &Self, package: Id[Package]) -> &Manifest {
+    fn manifest(self: &Self, package: PackageId) -> &Manifest {
         let manifest = self.program.package(package).manifest()
         manifest catch _ { panic("a program with no error has its manifests") }
     }

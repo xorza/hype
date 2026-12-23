@@ -52,7 +52,7 @@ pub fn program_path(
     current_folder: &fn() -> Result[Buffer, IoError],
 ) -> Result[Buffer, IoError] {
     let program = command.program
-    if command.folder.is_none() || program.starts_with('/') {
+    if command.folder is None || program.starts_with('/') {
         return Ok(zero_ended(program))
     }
     if program.is_empty() {

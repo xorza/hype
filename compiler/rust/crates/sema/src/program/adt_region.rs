@@ -5,9 +5,6 @@ use crate::program::ty::{AssocTy, TyId};
 /// argument its own beside it.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub(crate) struct AdtRegion {
-    /// Whether it holds a `&mut`: a struct of `&` references and plain values alone is a
-    /// view, and a method's result depends on what it refers to and not on `self`.
-    pub(crate) holds_mut: bool,
     /// Whether it holds a `dyn` or a `fn`, which may hold a value of any type, so one a type
     /// parameter stands for.
     pub(crate) hides: bool,
@@ -41,7 +38,6 @@ impl AdtRegion {
     /// What a struct holds of both.
     pub(crate) fn join(self, other: Self) -> Self {
         Self {
-            holds_mut: self.holds_mut || other.holds_mut,
             hides: self.hides || other.hides,
             variance: self.variance.max(other.variance),
         }

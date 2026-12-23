@@ -1,23 +1,22 @@
-use collections.id.Id
 use collections.interner.Interner
 use program.reported.Reported
-use program.ty.{InferVar, TyKind, VarKind}
+use program.ty.{InferVar, TyId, TyKind, VarKind}
 use std.alloc.Heap
 use std.mem.replace
 use std.panic.{assert, panic}
 use std.vec.Vec
 use syntax.number_type.IntType
-use value.Value
+use value.{Value, ValueId}
 
 /// The types of one body's number literals and generic arguments that nothing has stated
 /// yet, and the values of its generic arguments. Each is a variable that is free, or bound
 /// to a type or a value, which may be another variable.
 pub struct InferTable {
     /// What each variable is bound to, by its index.
-    vars: Vec[Option[Id[TyKind]]],
+    vars: Vec[Option[TyId]],
     /// What each value variable is bound to, by its index: the error where nothing stated
     /// it, which is reported.
-    values: Vec[Option[Result[Id[Value], Reported]]],
+    values: Vec[Option[Result[ValueId, Reported]]],
 }
 
 impl InferTable {
@@ -30,7 +29,7 @@ impl InferTable {
     }
 
     /// A new free value variable of the integer type `ty`, as a value.
-    pub fn fresh_value(self: &mut Self, ty: IntType, values: &mut Interner[Value]) -> Id[Value] {
+    pub fn fresh_value(self: &mut Self, ty: IntType, values: &mut Interner[Value]) -> ValueId {
         let index = self.values.len()
         self.values.push(None)
         values.intern(Value.Infer(index:, ty:))
@@ -41,8 +40,8 @@ impl InferTable {
     pub fn resolve_value(
         self: &Self,
         values: &Interner[Value],
-        value: Id[Value],
-    ) -> Result[Id[Value], Reported] {
+        value: ValueId,
+    ) -> Result[ValueId, Reported] {
         mut end = value
         // Each step is to a variable bound later than the one before, so it ends.
         loop {
@@ -55,14 +54,14 @@ impl InferTable {
     }
 
     /// Binds a free value variable, at `index`, to a value that is not itself.
-    pub fn bind_value(self: &mut Self, index: usize, to: Result[Id[Value], Reported]) {
+    pub fn bind_value(self: &mut Self, index: usize, to: Result[ValueId, Reported]) {
         let slot = &mut self.values[index]
-        assert(slot.is_none())
+        assert(slot is None)
         *slot = Some(to)
     }
 
     /// A new free variable, as a type.
-    pub fn fresh(self: &mut Self, kind: VarKind, types: &mut Interner[TyKind]) -> Id[TyKind] {
+    pub fn fresh(self: &mut Self, kind: VarKind, types: &mut Interner[TyKind]) -> TyId {
         let index = self.vars.len()
         self.vars.push(None)
         types.intern(TyKind.Infer(InferVar(kind:, index:)))
@@ -71,7 +70,7 @@ impl InferTable {
     /// The type `ty` stands for now: itself, or what its variable is bound to, followed to
     /// the end. Every variable passed on the way is bound to that end, so the next walk is one
     /// step.
-    pub fn resolve(self: &mut Self, types: &Interner[TyKind], ty: Id[TyKind]) -> Id[TyKind] {
+    pub fn resolve(self: &mut Self, types: &Interner[TyKind], ty: TyId) -> TyId {
         mut end = ty
         loop {
             match types[end] {
@@ -93,9 +92,9 @@ impl InferTable {
     }
 
     /// Binds a free variable to a type that does not lead back to it.
-    pub fn bind(self: &mut Self, var: InferVar, to: Id[TyKind]) {
+    pub fn bind(self: &mut Self, var: InferVar, to: TyId) {
         let slot = &mut self.vars[var.index]
-        assert(slot.is_none())
+        assert(slot is None)
         *slot = Some(to)
     }
 }

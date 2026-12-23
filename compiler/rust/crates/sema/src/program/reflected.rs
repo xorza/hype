@@ -34,6 +34,8 @@ pub(crate) enum Reflected {
     Text(Symbol),
     /// `T.is_copy` or `T.is_enum`: a value too.
     Bool(bool),
+    /// `v.index`: a value, a `usize`.
+    Index(u32),
 }
 
 impl FieldsIn {

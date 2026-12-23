@@ -1,8 +1,7 @@
 //! The bounds a check is within, each lowered until a small program meets it.
 
-use collections.id.Id
 use program.{Limits, Program, RUN}
-use program.package.{Package, PackagePlace, Role}
+use program.package.{PackageId, PackagePlace, Role}
 use source.source_file.SourceFile
 use std.alloc.Heap
 use std.panic.{assert, panic}
@@ -17,7 +16,7 @@ pub fn file(heap: Heap, name: &Str, text: &Str) -> SourceFile {
 }
 
 /// A program of one package with no file but its manifest.
-pub fn empty_program(heap: Heap) -> (program: Program, package: Id[Package]) {
+pub fn empty_program(heap: Heap) -> (program: Program, package: PackageId) {
     let target = Target.from_name("aarch64-linux") else { panic("it is a target") }
     mut program = Program.new(heap, target)
     let manifest = file(heap, "package.hype", "name = \"test.program\"")

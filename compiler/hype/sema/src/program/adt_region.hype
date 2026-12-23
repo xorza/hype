@@ -1,5 +1,4 @@
-use collections.id.Id
-use program.ty.{AssocTy, TyKind}
+use program.ty.{AssocTy, TyId}
 use std.cmp.Eq
 use std.marker.Copy
 
@@ -8,9 +7,6 @@ use std.marker.Copy
 /// argument its own beside it.
 @derive(Copy, Eq)
 pub struct AdtRegion {
-    /// Whether it holds a `&mut`: a struct of `&` references and plain values alone is a
-    /// view, and a method's result depends on what it refers to and not on `self`.
-    pub holds_mut: bool,
     /// Whether it holds a `dyn` or a `fn`, which may hold a value of any type, so one a type
     /// parameter stands for.
     pub hides: bool,
@@ -26,7 +22,7 @@ pub enum DeclaredRegion {
     /// Of the type the generic parameter at a position stands for.
     Param(nth: usize),
     /// Of `ty`, the type an associated type, declared so, stands for.
-    Assoc(declared: AssocTy, ty: Id[TyKind]),
+    Assoc(declared: AssocTy, ty: TyId),
     /// Of what a body's inference found for a type it writes nothing of: no declaration has one.
     Inferred,
 }
@@ -53,10 +49,6 @@ impl Variance {
 impl AdtRegion {
     /// What a struct holds of both.
     pub fn join(self: Self, other: Self) -> Self {
-        AdtRegion(
-            holds_mut: self.holds_mut || other.holds_mut,
-            hides: self.hides || other.hides,
-            variance: self.variance.or(other.variance),
-        )
+        AdtRegion(hides: self.hides || other.hides, variance: self.variance.or(other.variance))
     }
 }

@@ -35,12 +35,13 @@ impl Program {
     }
 
     /// Whether a value of the type has no size the type states: a `Str`, a slice, a `dyn`, a
-    /// closure as the `fn` that hides it, or a parameter marked `@unsized`, whose argument
-    /// may be one. A `fn` held by value is no such value: it is two words that lend one.
+    /// closure as the `fn` that hides it, or a parameter or an associated type marked `@unsized`,
+    /// which may stand for one. A `fn` held by value is no such value: it is two words that lend one.
     pub(crate) fn is_unsized(&self, ty: TyId) -> bool {
         match self.types[ty] {
             TyKind::Str | TyKind::Slice(_) | TyKind::Dyn(_) | TyKind::Fn(_) => true,
             TyKind::Param(param) => param.marks.sizing == Sizing::Unsized,
+            TyKind::Assoc(assoc) => self.unsized_assocs.contains_key(&assoc.item),
             _ => false,
         }
     }

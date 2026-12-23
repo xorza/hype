@@ -1,10 +1,9 @@
-use collections.id.Id
-use machine.memory.{Allocation, BYTES_MAX, Full, Memory, Pointer}
-use mir.{Block, ENTRY, Local, Mir, Operand, Place, RESULT, Rvalue}
+use machine.memory.{AllocationId, BYTES_MAX, Full, Memory, Pointer}
+use mir.{Block, BlockId, ENTRY, LocalId, Mir, Operand, Place, RESULT, Rvalue}
 use program.Program
 use program.adt.{option_variants, variants_of}
-use program.def.Def
-use program.instance.Instance
+use program.def.DefId
+use program.instance.{Instance, InstanceId}
 use program.instances.instance
 use program.intrinsic.Intrinsic
 use program.lang.PLACED
@@ -13,8 +12,9 @@ use program.layouts.{
     variant_field_slot,
 }
 use program.ownership.is_unsized
-use program.ty.TyKind
-use program.vtable.{VTable, vtable, vtable_slot, vtable_ty}
+use program.package.Symbol
+use program.ty.{TyId, TyKind}
+use program.vtable.{VTableId, vtable, vtable_slot, vtable_ty}
 use source.span.Location
 use std.alloc.Heap
 use std.cmp.Eq
@@ -23,7 +23,7 @@ use std.fmt.Show
 use std.iter.Iterator
 use std.map.Map
 use std.marker.Copy
-use std.panic.{assert, panic}
+use std.panic.{assert, panic, unreachable}
 use std.vec.Vec
 use syntax.node.NodeId
 use syntax.number_type.IntType
@@ -55,7 +55,7 @@ pub struct Machine {
     /// What the library's `panic` wrote.
     panic_text: Vec[u8],
     /// Where the text of each string literal of the program is.
-    texts: Map[Id[Str], Pointer],
+    texts: Map[Symbol, Pointer],
     /// Where the result of the function called first is, once it returned.
     result: Option[Pointer],
 }
@@ -73,10 +73,10 @@ pub enum Returned {
 
 @derive(Copy)
 struct Frame {
-    instance: Id[Instance],
+    instance: InstanceId,
     /// The block it goes on at, from the block's start; of a frame that waits for a call,
     /// the block the call ends.
-    block: Id[Block],
+    block: BlockId,
     /// The allocation of its first local: each local has one, in their order.
     locals: usize,
 }
@@ -102,7 +102,7 @@ pub enum Outcome {
 @derive(Copy, Eq)
 pub enum ExternCall {
     /// Of an external function.
-    Function(callee: Id[Def]),
+    Function(callee: DefId),
     /// Of the system: `syscall`, whose first argument is the call's number.
     Syscall,
 }
@@ -111,7 +111,7 @@ pub enum ExternCall {
 @derive(Copy)
 pub struct Located {
     pub at: Pointer,
-    pub ty: Id[TyKind],
+    pub ty: TyId,
     /// The number of values of a slice, which its reference held: none for any other type.
     len: Option[u64],
 }
@@ -160,7 +160,7 @@ impl Machine {
     /// call reaches has its body, as a program checked with no error has, and the machine ran
     /// nothing yet: the text of each string literal of the program is put in its memory
     /// first, as an executable holds it.
-    pub fn call(self: &mut Self, program: &Program, entry: Id[Instance]) -> Outcome {
+    pub fn call(self: &mut Self, program: &Program, entry: InstanceId) -> Outcome {
         assert(self.memory.is_empty())
         for value in &program.values {
             match *value {
@@ -183,16 +183,16 @@ impl Machine {
         }
         // Where the effects `main` uses are implemented, each of no bytes.
         let implementation = self.memory.data(&[])
-        if self.enter(program, entry).is_err() {
+        if self.enter(program, entry) is Err(_) {
             let at = program.def_location(instance(program, entry).def)
             return Outcome.TooDeep(at)
         }
-        let locals = (self.frames.last() else { panic("entered above") }).locals
+        let locals = (self.frames.last() else { unreachable() }).locals
         for each in 0..mir.param_count {
             let local = Mir.param(each)
             match program.types[mir.locals[local].ty] {
                 .Ref(..) => {
-                    let at = Id[Allocation].new(locals + local.index())
+                    let at = AllocationId.new(locals + local.index())
                     let written = self.memory.write_pointer(self.memory.start(at), implementation)
                     written catch _ { panic("a parameter's local holds what its type is") }
                 },
@@ -209,7 +209,7 @@ impl Machine {
     }
 
     /// Begins a call: a frame, and an allocation for each local of the function.
-    fn enter(self: &mut Self, program: &Program, instance: Id[Instance]) -> Result[(), Full] {
+    fn enter(self: &mut Self, program: &Program, instance: InstanceId) -> Result[(), Full] {
         if self.frames.len() == self.calls_max {
             fail Full()
         }
@@ -219,7 +219,7 @@ impl Machine {
     }
 
     /// Has the innermost call go on at `block`.
-    fn go_on(self: &mut Self, block: Id[Block]) {
+    fn go_on(self: &mut Self, block: BlockId) {
         let innermost = self.frames.len() - 1
         self.frames[innermost].block = block
     }
@@ -266,7 +266,7 @@ impl Machine {
                     // place taken apart keeps its bytes, which nothing reads again.
                     .StorageLive(..) | .Deinit(..) => continue,
                     .StorageDead(local) => {
-                        let local = Id[Allocation].new(locals + local.index())
+                        let local = AllocationId.new(locals + local.index())
                         self.memory.renew(local)
                         continue
                     },
@@ -384,15 +384,15 @@ impl Machine {
                         let callee = instance(program, callee).def
                         return Some(Outcome.Extern(ExternCall.Function(callee)))
                     }
-                    if self.enter(program, callee).is_err() {
+                    if self.enter(program, callee) is Err(_) {
                         return Some(Outcome.TooDeep(node_at(program, frame, block.node)))
                     }
                     let callee_mir = program.mir(callee)
-                    let callee_locals = (self.frames.last() else { panic("entered above") }).locals
+                    let callee_locals = (self.frames.last() else { unreachable() }).locals
                     for nth in 0..args.len() {
                         let arg = args[nth]
                         let param = Mir.param(nth)
-                        let to = Id[Allocation].new(callee_locals + param.index())
+                        let to = AllocationId.new(callee_locals + param.index())
                         let to = self.memory.start(to)
                         let ty = callee_mir.locals[param].ty
                         // A closure a `fn` owns is given where it is, and its function takes
@@ -413,7 +413,7 @@ impl Machine {
                 },
                 .Return => {
                     self.frames.pop().drop()
-                    let result = Id[Allocation].new(locals + RESULT.index())
+                    let result = AllocationId.new(locals + RESULT.index())
                     let result = self.memory.start(result)
                     let caller = self.frames.last() else {
                         // Its locals stay, for its result to be read.
@@ -450,7 +450,7 @@ impl Machine {
     }
 
     /// The bytes of a value of a type that a checked body holds.
-    fn size(program: &Program, ty: Id[TyKind]) -> u64 {
+    fn size(program: &Program, ty: TyId) -> u64 {
         known_layout(program, ty).size
     }
 
@@ -530,7 +530,7 @@ impl Machine {
 
     /// The size of a value of `ty`, and what its address is a multiple of: where the type
     /// states no size, `second` is the word after the address.
-    fn measured(program: &Program, ty: Id[TyKind], second: Option[u64]) -> Layout {
+    fn measured(program: &Program, ty: TyId, second: Option[u64]) -> Layout {
         if !is_unsized(program, ty) {
             return known_layout(program, ty)
         }
@@ -545,13 +545,13 @@ impl Machine {
     }
 
     /// The table a second word names.
-    fn table(second: u64) -> Id[VTable] {
-        Id[VTable].new(usize.from(second))
+    fn table(second: u64) -> VTableId {
+        VTableId.new(usize.from(second))
     }
 
     /// The number of values of an array or a slice, `ty`: what its type states, or else
     /// `len`, what the reference it is reached through holds.
-    fn count(program: &Program, ty: Id[TyKind], len: Option[u64]) -> u64 {
+    fn count(program: &Program, ty: TyId, len: Option[u64]) -> u64 {
         let count = match array_len(program, ty) {
             Some(found) => Some(found),
             None => len,
@@ -562,7 +562,7 @@ impl Machine {
     }
 
     /// The `usize` a local holds.
-    fn usize_ty(self: &Self, local: Id[Allocation]) -> Result[u64, Undefined] {
+    fn usize_ty(self: &Self, local: AllocationId) -> Result[u64, Undefined] {
         self.memory.read(self.memory.start(local), USIZE.size())
     }
 
@@ -590,7 +590,7 @@ impl Machine {
         let raw = self.memory.read(at, scalar.size())?
         let is_valid = match scalar {
             .Bool => raw <= 1,
-            .Char => char_of(raw).is_some(),
+            .Char => char_of(raw) is Some(_),
             .Int(..) | .Float(..) | .Pointer | .Unit => true,
         }
         if !is_valid {
@@ -605,7 +605,7 @@ impl Machine {
     }
 
     /// Where the text of a string literal is, and its length.
-    fn literal(self: &Self, program: &Program, text: Id[Str]) -> (pointer: Pointer, len: u64) {
+    fn literal(self: &Self, program: &Program, text: Symbol) -> (pointer: Pointer, len: u64) {
         let bytes = self.texts.get(&text)
         let bytes = *(bytes else { panic("each text is held from the call on") })
         let len = u64.checked_from(program.text(text).len())
@@ -677,7 +677,7 @@ impl Machine {
         locals: usize,
         operand: Operand,
         to: Pointer,
-        ty: Id[TyKind],
+        ty: TyId,
     ) -> Result[(), Undefined] {
         match operand {
             // A value that fits a register is read as its type, as Miri checks a typed
@@ -725,7 +725,7 @@ impl Machine {
     pub fn result(
         self: &Self,
         program: &Program,
-        ty: Id[TyKind],
+        ty: TyId,
         bytes: &mut Vec[u8],
     ) -> Result[Returned, Undefined] {
         let at = self.result else { panic("the function called first returned") }
@@ -772,7 +772,7 @@ impl Machine {
                 self.memory.copy_out(at, size, bytes)?
                 Ok(Returned.Bytes)
             },
-            .Pair(..) => panic("read above"),
+            .Pair(..) => unreachable(),
         }
     }
 
@@ -1123,7 +1123,7 @@ impl Machine {
         mir: &Mir,
         locals: usize,
         reference: Operand,
-    ) -> Result[Id[VTable], Undefined] {
+    ) -> Result[VTableId, Undefined] {
         let reference = match reference {
             .Copy(reference) | .Move(reference) => reference,
             _ => { panic("a reference to a `dyn` is no constant") },
@@ -1142,7 +1142,7 @@ impl Machine {
         locals: usize,
         owner: Operand,
         to: Pointer,
-        ty: Id[TyKind],
+        ty: TyId,
     ) -> Result[(), Undefined] {
         let owner = match owner {
             .Copy(owner) | .Move(owner) => owner,
@@ -1164,13 +1164,13 @@ impl Machine {
 }
 
 /// The layout of a type in a checked body, which has one.
-fn known_layout(program: &Program, ty: Id[TyKind]) -> Layout {
+fn known_layout(program: &Program, ty: TyId) -> Layout {
     layout(program, ty) else { panic("a type in a checked body has a layout") }
 }
 
 /// The allocation of a local of the call whose locals start at `locals`.
-fn local_of(locals: usize, local: Id[Local]) -> Id[Allocation] {
-    Id[Allocation].new(locals + local.index())
+fn local_of(locals: usize, local: LocalId) -> AllocationId {
+    AllocationId.new(locals + local.index())
 }
 
 /// Where a node of the body a frame runs is written.

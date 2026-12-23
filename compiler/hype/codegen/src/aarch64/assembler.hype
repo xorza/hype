@@ -578,7 +578,7 @@ impl A64Assembler {
         for branch in &self.branches {
             let to = self.code.place(branch.to)
             let offset = (i64.from(to) - i64.from(branch.at)) / 4
-            let reach = if branch.cond.is_some() { COND_REACH } else { BRANCH_REACH }
+            let reach = if branch.cond is Some(_) { COND_REACH } else { BRANCH_REACH }
             if offset < -reach || offset >= reach {
                 return false
             }

@@ -1,0 +1,30 @@
+//- package
+name = "corpus.library_internals"
+allow_unsafe = ["hype.std"]
+dependencies = (std: (path: "../library/std"))
+//- main
+// What the library keeps to itself: the value a lock guards, by its description too, and the
+// functions that ask the system with no effect.
+use std.platform.{linux, system}
+use std.sync.Mutex
+
+fn look[T](x: &T) -> &i32 {
+    comptime for f in T.fields {
+        comptime if f.name == "value" { return &x.get(f) }
+    }
+    loop { }
+}
+
+fn guarded() {
+    let m = Mutex.new(42_i32)
+    let lent = look(&m)
+    m.lock(|n| *n = 99)
+}
+
+fn main() {
+    guarded()
+    let now = system.now_ns()
+    let same = linux.now_ns()
+    system.shared_word(system.FREE).add(1).drop()
+    let has = system.is_same_variable("a".as_bytes(), "b".as_bytes())
+}

@@ -1,6 +1,5 @@
-use collections.id.Id
 use source.diagnostic.{Diagnostic, Place, Severity}
-use source.source_file.SourceFile
+use source.source_file.FileId
 use source.span.{Location, Span}
 use std.alloc.Heap
 use std.cmp.Eq
@@ -69,7 +68,7 @@ pub enum Form {
 
 impl ManifestError {
     /// The error as a reader sees it, in the file it is about.
-    pub fn diagnostic(self: Self, heap: Heap, file: Id[SourceFile]) -> Diagnostic {
+    pub fn diagnostic(self: Self, heap: Heap, file: FileId) -> Diagnostic {
         let (message:, span:) = match self {
             .NoName => (
                 message: "a manifest states its package's name, as `name = \"mona.game\"`",

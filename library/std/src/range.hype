@@ -7,3 +7,7 @@ pub struct Range[T] { pub start: T, pub end: T }
 /// `start..=end`: from `start` to `end`, which is in it.
 @lang(range_inclusive)
 pub struct RangeInclusive[T] { pub start: T, pub end: T }
+
+/// `start..`, in the brackets of an index alone: from `start` to the last there is.
+@lang(range_from)
+pub struct RangeFrom[T] { pub start: T }

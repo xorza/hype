@@ -1,5 +1,6 @@
 use alloc::string::String;
 use alloc::vec::Vec;
+use core::mem;
 use core::ops::Range;
 
 use collections::index;
@@ -9,7 +10,7 @@ use syntax::{Node, NodeId, NodeList, TokenId, TokenKind, Visibility};
 use crate::hir::BindingId;
 use crate::program::Program;
 use crate::program::builtin::Builtin;
-use crate::program::def::{Def, DefId, Parent};
+use crate::program::def::{Def, DefId, DefKind, Parent};
 use crate::program::error::{ArgOf, LangUse, SemaError};
 use crate::program::field::Field;
 use crate::program::generic_param::{GenericKind, GenericParam};
@@ -36,6 +37,7 @@ mod markers;
 pub(crate) mod reflection;
 mod signatures;
 mod traits;
+pub(crate) mod type_names;
 mod types;
 
 /// The program as one module sees it: what each name written in the module's file stands
@@ -179,8 +181,8 @@ enum Defaults {
 pub(crate) enum Wanted {
     Trait,
     Effect,
-    /// What an `impl` gives a type: either.
-    Implemented,
+    /// What an `impl` gives a type, or a `dyn` is of.
+    Either,
 }
 
 /// What a written type stands behind.
@@ -188,7 +190,9 @@ pub(crate) enum Wanted {
 enum Behind {
     /// Nothing: the value is held where the type is written.
     Nothing,
-    /// A `&`, a `&mut` or a pointer: the type is what it refers to.
+    /// A `&`: the type is what it refers to.
+    Shared,
+    /// A `&mut` or a pointer.
     Address,
     /// The parameter it is an argument of, or the block it is the type of, whose mark says
     /// what it may be.
@@ -373,7 +377,7 @@ impl<'p> Resolver<'p> {
     }
 
     /// The generic arguments of the struct or enum that `token` names, where it is `Self`.
-    pub(crate) fn args_of_self(&mut self, token: TokenId) -> Option<ArgsId> {
+    fn args_of_self(&mut self, token: TokenId) -> Option<ArgsId> {
         if Builtin::from_name(self.token_text(token)) != Some(Builtin::SelfType) {
             return None;
         }
@@ -391,7 +395,8 @@ impl<'p> Resolver<'p> {
         self.generic_scope = self.program.generics[def].clone();
     }
 
-    /// Reads something declared elsewhere, by `read`, which moves there, and comes back.
+    /// Reads something declared elsewhere, by `read`, which moves there, and comes back. It sees no
+    /// name that a body being read here declares.
     fn away<T>(&mut self, read: impl FnOnce(&mut Self) -> T) -> T {
         let (module, self_of, item, env, scope, instance_args) = (
             self.module,
@@ -401,7 +406,10 @@ impl<'p> Resolver<'p> {
             self.generic_scope.clone(),
             self.instance_args,
         );
+        let (visible, hidden) = (mem::take(&mut self.visible), mem::take(&mut self.hidden));
         let result = read(self);
+        self.visible = visible;
+        self.hidden = hidden;
         self.enter(module);
         self.self_of = self_of;
         self.item = item;
@@ -459,6 +467,11 @@ impl<'p> Resolver<'p> {
 
     pub(crate) fn node(&self, node: NodeId) -> Node {
         self.program.asts[self.file].node(node)
+    }
+
+    /// Pushes to `out` the nodes right under `node`.
+    pub(crate) fn children(&self, node: NodeId, out: &mut Vec<NodeId>) {
+        self.program.asts[self.file].children(node, out);
     }
 
     /// The `nth` node of a list, which has one: a list is read by position, as holding it
@@ -559,6 +572,42 @@ impl<'p> Resolver<'p> {
         }
         let import = module.imports.get(&name)?;
         Some(self.at_token(import.name))
+    }
+
+    /// Where the constant that the name `name` stands for here is declared: a `comptime` binding of
+    /// a value, of a body or of a module, or a `comptime` parameter.
+    fn constant(&self, name: Symbol) -> Option<Location> {
+        if let Some(local) = self.local(name) {
+            return match local {
+                Local::Comptime(def) => Some(self.program.def_location(def)),
+                _ => None,
+            };
+        }
+        if let Some((_, param)) = self.generic_named(name) {
+            return matches!(param.kind, GenericKind::Value(_)).then(|| self.at(param.node));
+        }
+        let module = &self.program.modules[self.module];
+        let def = match module.items.get(&name) {
+            Some(&def) => def,
+            None => match module.imports.get(&name)?.target {
+                Ok(Entity::Def(def)) => def,
+                _ => return None,
+            },
+        };
+        let is_value = self.program.defs[def].kind == DefKind::Comptime;
+        is_value.then(|| self.program.def_location(def))
+    }
+
+    /// Whether the name at `token`, which a pattern would bind, is a constant's, which is reported: a
+    /// reader takes it for a test against the value, and it would match anything.
+    pub(crate) fn is_constant_refused(&mut self, token: TokenId) -> bool {
+        let name = self.symbol(token);
+        let Some(declared) = self.constant(name) else {
+            return false;
+        };
+        let at = self.at_token(token);
+        self.error(SemaError::ConstantInPattern { at, declared });
+        true
     }
 
     /// What the name at `token` stands for in the module, which uses it.

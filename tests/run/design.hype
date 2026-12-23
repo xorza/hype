@@ -1,0 +1,152 @@
+//- package
+name = "corpus.design"
+allow_unsafe = ["hype.std"]
+dependencies = (std: (path: "../library/std"))
+//- main
+// The examples of `DESIGN.md` whose text is easiest to have wrong, as whole programs.
+use std.alloc.Heap
+use std.convert.From
+use std.fmt.{Show, Writer}
+use std.marker.Copy
+use std.mem.replace
+use std.number.{Parse, ParseError}
+use std.ops.Destroy
+use std.out.{Out, print}
+use std.string.String
+use std.sync.Atomic
+use std.vec.Vec
+
+// The one field of a variant is given by its place, and `?` converts by `From`.
+enum Error { Empty, Parse(cause: ParseError) }
+
+impl From[ParseError] for Error {
+    fn from(e: ParseError) -> Error {
+        Error.Parse(e.move())
+    }
+}
+
+fn load(text: &Str) -> Result[i32, Error] {
+    if text.is_empty() {
+        fail Error.Empty
+    }
+    i32.parse(text)?
+}
+
+// The depth is tested before it is counted down, so 0 is its last.
+fn crawl(heap: Heap, depth: u32, visit: &mut fn(u32)) {
+    if depth == 0 {
+        return
+    }
+    visit(depth)
+    crawl(heap, depth - 1, visit)
+}
+
+// A handwritten impl is what `@derive(Copy)` writes.
+struct Point { x: i32 }
+
+impl Copy for Point { }
+
+enum Side { Left, Right }
+
+impl Copy for Side { }
+
+fn twice(point: Point) -> i32 {
+    let other = point
+    point.x + other.x
+}
+
+fn opposite(side: Side) -> Side {
+    let other = side
+    match other {
+        .Left => Side.Right,
+        .Right => side,
+    }
+}
+
+// Digits in the order the values end in.
+struct Digit { n: i32, state: &Atomic[i32] }
+
+impl Destroy for Digit {
+    fn destroy(self: &mut Self) {
+        self.state.store(10 * self.state.load() + self.n)
+    }
+}
+
+fn digit(n: i32, state: &Atomic[i32]) -> Digit
+        uses Out {
+    print(n)
+    Digit(n:, state:)
+}
+
+struct Pair { z: Digit, a: Digit }
+
+fn names[T](value: &T)
+        uses Out {
+    comptime for f in T.fields {
+        print(f.name)
+    }
+}
+
+// Parentheses end the effects of a `fn` type before a `dyn` that is none.
+struct Handle[@unsized A, @unsized B] { call: &A, shown: &B }
+
+fn use_handle(handle: Handle[(fn() uses dyn Out), dyn Show])
+        uses Out {
+    handle.call()
+    print(handle.shown)
+}
+
+fn held(call: &fn() uses dyn Out, shown: &dyn Show)
+        uses Out {
+    use_handle(Handle(call:, shown:))
+}
+
+// A destructor prints by the closure its value holds, in a function with no `uses`.
+struct Loud { say: &fn() }
+
+impl Destroy for Loud {
+    fn destroy(self: &mut Self) {
+        self.say()
+    }
+}
+
+fn silent(value: Loud) { }
+
+fn main(heap: Heap)
+        uses Out {
+    print(load("12") catch _ { 0 })
+    print(load("") catch _ { 7 })
+    print(match load("x") {
+        Ok(_) => "a number",
+        Err(.Empty) => "empty",
+        Err(.Parse(_)) => "no number",
+    })
+    crawl(heap, 3, |depth| print(depth))
+    print(twice(Point(x: 4)))
+    print(opposite(Side.Left) is .Right)
+
+    // A tuple's values are evaluated as they are written, and end by their names.
+    let state = Atomic.new(0_i32)
+    let tuple = (z: digit(1, &state), a: digit(2, &state))
+    names(&tuple)
+    tuple.drop()
+    print(state.load())
+    let state = Atomic.new(0_i32)
+    let pair = Pair(a: digit(2, &state), z: digit(1, &state))
+    names(&pair)
+    pair.drop()
+    print(state.load())
+
+    mut slots = Vec.from(heap, [String.from(heap, "a"), String.from(heap, "b")])
+    let first = replace(&mut slots[0], String.from(heap, "c"))
+    print("${first} ${slots[0]} ${slots.len()}")
+
+    held(|| print("called"), &5_i32)
+    silent(Loud(say: || print("destroyed")))
+
+    let zero = 0.0_f64
+    let nan = zero / zero
+    print("${1.0 / zero} ${nan == nan} ${i32.checked_from(nan)}")
+    print("${f64.parse("1") catch _ { zero }} ${f64.parse("1.5") catch _ { zero }}")
+    print("${f64.parse("1e2") catch _ { zero }} ${f64.parse("1.5e2") catch _ { zero }}")
+}

@@ -111,6 +111,11 @@ pub enum Intrinsic {
     StartData,
     /// `fn out_of_memory() -> Never`: panics, where the heap has no more memory to give.
     OutOfMemory,
+    /// `fn unreachable() -> Never`: panics where it is called.
+    Unreachable,
+    /// `fn not_implemented() -> Never`: panics where it is called, and each call of it in what is
+    /// being built is a warning.
+    NotImplemented,
     /// `fn panic(message: Fmt) -> Never`: panics where it is called. The library's
     /// `@lang(panic_at)`, given the place, writes the message.
     Panic,
@@ -148,6 +153,8 @@ impl Intrinsic {
             (None, "heap_free") => Self::HeapFree,
             (None, "start_data") => Self::StartData,
             (None, "out_of_memory") => Self::OutOfMemory,
+            (None, "unreachable") => Self::Unreachable,
+            (None, "not_implemented") => Self::NotImplemented,
             (None, "panic") => Self::Panic,
             (None, "assert") => Self::Assert,
             (None, "panic_text") => Self::PanicText,
@@ -230,6 +237,8 @@ impl Intrinsic {
             Self::HeapFree => "unsafe fn heap_free(pointer: *mut u8, size: usize, align: usize)",
             Self::StartData => "unsafe fn start_data() -> *mut usize",
             Self::OutOfMemory => "fn out_of_memory() -> Never",
+            Self::Unreachable => "fn unreachable() -> Never",
+            Self::NotImplemented => "fn not_implemented() -> Never",
             Self::Panic => "fn panic(message: Fmt) -> Never",
             Self::Assert => "fn assert(holds: bool)",
             Self::PanicText => "fn panic_text(text: &Str)",
@@ -345,6 +354,8 @@ mod tests {
             Some(Intrinsic::OutOfMemory)
         );
         for (name, intrinsic) in [
+            ("unreachable", Intrinsic::Unreachable),
+            ("not_implemented", Intrinsic::NotImplemented),
             ("panic", Intrinsic::Panic),
             ("assert", Intrinsic::Assert),
             ("panic_text", Intrinsic::PanicText),

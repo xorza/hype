@@ -1,10 +1,9 @@
 //! How a run ends, and where. What a run computes is held by the cases of `tests/check` and
 //! `tests/run`, whose comptime values it does.
 
-use collections.id.Id
 use machine.{Machine, Outcome, STACK_BYTES_MAX}
 use program.Program
-use program.instance.Instance
+use program.instance.InstanceId
 use program.instances.instance
 use program.tests.{empty_program, file, rendered}
 use source.span.{Location, Span}
@@ -21,7 +20,7 @@ comptime FUEL: u64 = 0xffff_ffff_ffff_ffff
 comptime CALLS_MAX: usize = 10_000
 
 /// A program of one module, `main`, with nothing wrong, and its `fn main`.
-pub struct Checked { pub program: Program, pub entry: Id[Instance] }
+pub struct Checked { pub program: Program, pub entry: InstanceId }
 
 impl Checked {
     pub fn new(heap: Heap, main: &Str) -> Self {

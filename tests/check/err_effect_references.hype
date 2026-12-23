@@ -1,0 +1,110 @@
+// A reference to an implementation lives no longer than it, is of an effect made for sharing, and
+// a call through it needs the effect.
+use files.{Disk, File, Fs}
+
+// `Disk` ends with its `with`.
+fn past_its_end() -> i64 {
+    let file = with Fs = Disk(base: 1) { File.open(1) }
+    with Fs = Disk(base: 2) { file.close() }
+}
+
+fn no_from() -> File uses Fs { File.open(1) }
+
+fn no_from_of_name(a: &i64) -> &dyn Fs uses Fs { Fs }
+
+fn wrong_from(a: &i64) -> &i64 from Fs uses Fs { a }
+
+fn no_uses(fs: &dyn Fs) -> i64 { fs.size() }
+
+fn no_uses_of_name() { let fs = Fs }
+
+fn in_closure(fs: &dyn Fs) -> i64 { run(|| fs.size()) }
+
+fn run(f: &fn() -> i64) -> i64 { f() }
+
+// The names an effect's own module calls.
+fn raw(fs: &dyn Fs) -> i64 uses Fs { fs.close(1) + Fs.close(1) }
+
+struct Opener {}
+
+impl Opener {
+    fn close(self: &Self) uses Fs { let n = Fs.close(1) }
+}
+
+// An implementation holds no effect.
+struct Over { fs: &dyn Fs }
+
+impl Fs for Over {
+    fn close(self: &Self, number: i64) -> i64 { 0 }
+    fn size(self: &Self) -> i64 { 0 }
+}
+
+fn nested() -> i64 uses Fs {
+    with Fs = Over(fs: Fs) { Fs.size() }
+}
+
+fn taken(fs: &dyn Fs) -> i64 {
+    with Fs = Over(fs:) { Fs.size() }
+}
+
+// One whose operation changes it is reached through its effect alone.
+effect Out {
+    fn put(self: &mut Self, x: i64)
+    fn sum(self: &Self) -> i64
+}
+
+fn changed() uses Out { let out = Out }
+
+fn to_changed(out: &dyn Out) { }
+
+fn from_changed(a: &i64) -> &i64 from Out uses Out { a }
+
+// How it is written.
+struct Owned { fs: dyn Fs }
+
+fn mutable(fs: &mut dyn Fs) { }
+
+fn pointer(fs: *dyn Fs) { }
+
+fn not_used(a: &i64) -> &i64 from Fs { a }
+
+fn made(disk: &Disk) { takes(disk) }
+
+fn takes(fs: &dyn Fs) { }
+
+// What a function gives, the `fn` type has to say.
+fn lent(at: i64) -> &dyn Fs from Fs uses Fs { Fs }
+
+fn takes_other(f: &fn(i64) -> &dyn Fs uses dyn Fs) { }
+
+fn takes_same(f: &fn(i64) -> &dyn Fs from Fs uses dyn Fs) { }
+
+fn given() uses Fs {
+    takes_other(lent)
+    takes_same(lent)
+}
+
+fn given_closures() uses Fs {
+    takes_other(|at| Fs)
+    takes_same(|at| Fs)
+}
+//- files
+pub effect Fs {
+    fn close(self: &Self, number: i64) -> i64
+    pub fn size(self: &Self) -> i64
+}
+
+pub struct Disk { pub base: i64 }
+
+impl Fs for Disk {
+    fn close(self: &Self, number: i64) -> i64 { self.base + number }
+    fn size(self: &Self) -> i64 { self.base }
+}
+
+pub struct File { number: i64, fs: &dyn Fs }
+
+impl File {
+    pub fn open(number: i64) -> File from Fs uses Fs { File(number:, fs: Fs) }
+
+    pub fn close(self: Self) -> i64 uses Fs { self.fs.close(self.number) }
+}

@@ -1,0 +1,4 @@
+9
+--- stderr
+corpus.shapes/src/shape.hype:6:9: panic: not implemented
+--- status 101

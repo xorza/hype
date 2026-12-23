@@ -113,7 +113,7 @@ impl Manifest {
             None => if ast.errors().is_empty() { reader.error(ManifestError.NoName) },
         }
         // What a version is is read where a package is fetched at one.
-        if find(entries, Key.Version) is Some(entry) && string(ast, text, entry.value).is_none() {
+        if find(entries, Key.Version) is Some(entry) && string(ast, text, entry.value) is None {
                 reader.expected(Form.Text, entry.value)
             }
         mut executable = None

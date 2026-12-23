@@ -7,6 +7,7 @@ use collections.variant_index.VariantIndex
 use program.def.DefKind
 use program.lang.{LANG_ITEMS, LangItem}
 use program.lang_operator.LangOperator
+use program.package.Symbol
 use std.alloc.Heap
 use std.cmp.Eq
 use std.fmt.{Show, Writer}
@@ -22,7 +23,7 @@ use syntax.number_type.{BitWidth, FloatType, IntType, Signedness, U64, U8}
 pub struct LangShapes {
     names: StrInterner,
     specs: Vec[LangSpec],
-    param_names: Vec[Id[Str]],
+    param_names: Vec[Symbol],
     variants: Vec[LangVariant],
     items: Vec[LangTraitItem],
     /// The fields of structs and variants, and the parameters of functions.
@@ -69,8 +70,8 @@ impl KnownTys {
 }
 
 struct LangSpec {
-    marker: Id[Str],
-    name: Id[Str],
+    marker: Symbol,
+    name: Symbol,
     kind: DefKind,
     params: Run,
     variants: Run,
@@ -78,13 +79,13 @@ struct LangSpec {
     fields: Run,
     items: Run,
     /// A function's declaration, as an error tells it.
-    form: Id[Str],
+    form: Symbol,
 }
 
 /// An item a trait that is a lang item declares.
 @derive(Copy)
 pub struct LangTraitItem {
-    pub name: Id[Str],
+    pub name: Symbol,
     /// A function's; `None` for an associated type.
     pub signature: Option[LangSignature],
 }
@@ -99,7 +100,7 @@ pub struct LangSignature {
 
 /// A variant of an enum that is a lang item.
 @derive(Copy)
-pub struct LangVariant { pub name: Id[Str], pub fields: Run }
+pub struct LangVariant { pub name: Symbol, pub fields: Run }
 
 /// A field of a struct that is a lang item, or of a variant of an enum that is one, or a parameter
 /// of a trait's function.
@@ -107,7 +108,7 @@ pub struct LangVariant { pub name: Id[Str], pub fields: Run }
 pub struct LangField {
     /// Empty where a value of the variant is written with no name, as `Some(x)`: the library names
     /// the field as it likes.
-    pub name: Id[Str],
+    pub name: Symbol,
     pub ty: Id[LangTy],
 }
 
@@ -119,7 +120,7 @@ pub enum LangTy {
     /// The item's parameter of this position, a trait's `Self` not counted.
     Param(nth: usize),
     /// The associated type of this name of `Self`.
-    Assoc(name: Id[Str]),
+    Assoc(name: Symbol),
     Ref(mutability: Mutability, pointee: Id[LangTy]),
     /// The library's `Option` of the type.
     OptionTy(value: Id[LangTy]),
@@ -185,7 +186,7 @@ impl LangShapes {
     }
 
     /// A name that a shape holds.
-    pub fn text(self: &Self, name: Id[Str]) -> &Str {
+    pub fn text(self: &Self, name: Symbol) -> &Str {
         self.names.text(name)
     }
 
@@ -195,7 +196,7 @@ impl LangShapes {
 
     /// The type parameters of an enum, or of a trait besides `Self`, by the names its shape is
     /// told with.
-    pub fn params(self: &Self, item: LangItem) -> &[Id[Str]] {
+    pub fn params(self: &Self, item: LangItem) -> &[Symbol] {
         items_of(self.param_names.as_slice(), self.spec(item).params)
     }
 
@@ -304,7 +305,7 @@ impl LangShapes {
         self.last().fields = fields
     }
 
-    fn push_item(self: &mut Self, name: Id[Str], signature: Option[LangSignature]) {
+    fn push_item(self: &mut Self, name: Symbol, signature: Option[LangSignature]) {
         self.items.push(LangTraitItem(name:, signature:))
         let end = self.items.len()
         let spec = self.last()
@@ -447,6 +448,7 @@ impl LangShapes {
         self.structure(LangItem.Range, "range", "Range", &["T"], &fields)
         let item = LangItem.RangeInclusive
         self.structure(item, "range_inclusive", "RangeInclusive", &["T"], &fields)
+        self.structure(LangItem.RangeFrom, "range_from", "RangeFrom", &["T"], &fields[..1])
         self.begin(LangItem.Iterator, DefKind.Trait, "iterator", "Iterator")
         self.assoc("Item")
         let params = [self.field("self", by_mut)]
@@ -776,7 +778,7 @@ fn each_lang_item_is_named_by_its_marker(heap: Heap) {
     assert(shapes.name(LangItem.OptionTy) == "Option")
     let wrong = ["Option", "options", ""]
     for name in &wrong {
-        assert(shapes.from_marker(*name).is_none())
+        assert(shapes.from_marker(*name) is None)
     }
     assert(shapes.variant_position(LangItem.ResultTy, "Ok") == 0)
     assert(shapes.variant_position(LangItem.ResultTy, "Err") == 1)

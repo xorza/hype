@@ -1,16 +1,16 @@
 //! What the end of a value of a type runs, and whether one is copied.
 
-use collections.id.{Id, Run}
+use collections.id.Run
 use program.{Params, Program, adt}
 use program.adt.adt_fields
 use program.closure.captures
-use program.def.Def
+use program.def.DefId
 use program.destroys.Destroys
 use program.lang.LangItem
 use program.must_close.MustClose
 use program.solve.solve
 use program.trait_ref.TraitRef
-use program.ty.{Arg, Closing, Sizing, TyKind}
+use program.ty.{Arg, Closing, Sizing, TyId}
 use std.cmp.Eq
 use std.iter.Iterator
 use std.panic.panic
@@ -20,7 +20,7 @@ use std.vec.Vec
 /// where the bounds `env` of `predicates` hold: a number, a `bool`, `()`, a `&` and a
 /// tuple and an array of them, and a type that implements the library's `Copy`. Any
 /// other is given away with `.move()`, and a `&mut` is lent or moved.
-pub fn is_copy(program: &mut Program, ty: Id[TyKind], env: Run) -> bool {
+pub fn is_copy(program: &mut Program, ty: TyId, env: Run) -> bool {
     match copy_rule(program, ty) {
         .Copied => true,
         .Moved => false,
@@ -35,7 +35,7 @@ pub fn is_copy(program: &mut Program, ty: Id[TyKind], env: Run) -> bool {
         .Impl => match program.lang.get(LangItem.Copy) {
             Some(copy) => {
                 let args = program.args.intern(&[Arg.Ty(ty)])
-                solve(program, TraitRef(def: copy, args:), env).is_ok()
+                solve(program, TraitRef(def: copy, args:), env) is Ok(_)
             },
             None => false,
         },
@@ -43,18 +43,19 @@ pub fn is_copy(program: &mut Program, ty: Id[TyKind], env: Run) -> bool {
 }
 
 /// Whether a value of the type has no size the type states: a `Str`, a slice, a `dyn`, a
-/// closure as the `fn` that hides it, or a parameter marked `@unsized`, whose argument
-/// may be one. A `fn` held by value is no such value: it is two words that lend one.
-pub fn is_unsized(program: &Program, ty: Id[TyKind]) -> bool {
+/// closure as the `fn` that hides it, or a parameter or an associated type marked `@unsized`,
+/// which may stand for one. A `fn` held by value is no such value: it is two words that lend one.
+pub fn is_unsized(program: &Program, ty: TyId) -> bool {
     match program.types[ty] {
         .StrTy | .Slice(..) | .Dyn(..) | .Fn(..) => true,
         .Param(param) => param.marks.sizing == Sizing.Unsized,
+        .Assoc(assoc) => program.unsized_assocs.contains(&assoc.item),
         _ => false,
     }
 }
 
 /// What the language says of copying a value of the type.
-pub fn copy_rule(program: &Program, ty: Id[TyKind]) -> CopyRule {
+pub fn copy_rule(program: &Program, ty: TyId) -> CopyRule {
     match program.types[ty] {
         // A literal with no type yet is a number, and an error is reported once.
         .Bool | .Char | .Int(..) | .Float(..) | .Unit | .NeverTy | .Ptr(..) | .Infer(..) | .Error =>
@@ -82,7 +83,7 @@ pub fn copy_rule(program: &Program, ty: Id[TyKind]) -> CopyRule {
 /// Whether the end of a value of the type is written as a drop: a struct's and an
 /// enum's, which is where what they hold ends, a tuple's and a closure's that holds one,
 /// and a `fn` held by value, which owns what its closure captured.
-pub fn needs_drop(program: &Program, ty: Id[TyKind]) -> bool {
+pub fn needs_drop(program: &Program, ty: TyId) -> bool {
     match program.types[ty] {
         .Adt(..) | .Param(..) | .Fn(..) => true,
         .Closure(..) => needs_drop(program, captures(program, ty)),
@@ -97,7 +98,7 @@ pub fn needs_drop(program: &Program, ty: Id[TyKind]) -> bool {
 
 /// Whether a struct or an enum, `def`, has a destructor of its own: an impl of `Destroy`
 /// for some arguments at the least.
-pub fn has_destructor(program: &Program, def: Id[Def]) -> bool {
+pub fn has_destructor(program: &Program, def: DefId) -> bool {
     program.destroys.get(&def) == Some(&Destroys.Own)
 }
 
@@ -105,12 +106,12 @@ pub fn has_destructor(program: &Program, def: Id[Def]) -> bool {
 /// [`destroys`](Self::destroys) holds, or that holds such an argument by value, as a
 /// tuple, an array and a closure may; a type parameter may be any type. A `fn` by value is
 /// a loan of its closure, whose captures end where it is written.
-pub fn may_destroy(program: &Program, ty: Id[TyKind]) -> bool {
+pub fn may_destroy(program: &Program, ty: TyId) -> bool {
     destroys_with(program, ty, Params.AsMarked)
 }
 
 /// [`may_destroy`](Self::may_destroy), with each type parameter taken as `params` says.
-fn destroys_with(program: &Program, ty: Id[TyKind], params: Params) -> bool {
+fn destroys_with(program: &Program, ty: TyId, params: Params) -> bool {
     match program.types[ty] {
         .Adt(def:, args:) => {
             let start = program.generics[def].start()
@@ -157,13 +158,13 @@ fn destroys_with(program: &Program, ty: Id[TyKind], params: Params) -> bool {
 /// Whether a value of the type is must-close: of a struct or an enum that is, or that
 /// holds a must-close argument by value, a tuple that holds one, or a type parameter
 /// marked `@must_close`, whose argument may be one.
-pub fn is_must_close(program: &Program, ty: Id[TyKind]) -> bool {
+pub fn is_must_close(program: &Program, ty: TyId) -> bool {
     closes(program, ty, Params.AsMarked)
 }
 
 /// [`is_must_close`](Self::is_must_close), with each type parameter taken as `params`
 /// says.
-fn closes(program: &Program, ty: Id[TyKind], params: Params) -> bool {
+fn closes(program: &Program, ty: TyId, params: Params) -> bool {
     match program.types[ty] {
         .Adt(def:, args:) => {
             let start = program.generics[def].start()
@@ -247,7 +248,7 @@ pub fn find_destroys(program: &mut Program) {
 }
 
 /// Whether the function `def` is a destructor: `Destroy`'s, or an impl's of it.
-pub fn is_destructor(program: &Program, def: Id[Def]) -> bool {
+pub fn is_destructor(program: &Program, def: DefId) -> bool {
     let destroy = program.lang.get(LangItem.Destroy) else { return false }
     match program.defs[def].parent {
         .Trait(owner) => owner == destroy,
@@ -265,7 +266,7 @@ pub enum CopyRule {
     Copied,
     Moved,
     /// Copied where each of these is.
-    Parts(value: Vec[Id[TyKind]]),
+    Parts(value: Vec[TyId]),
     /// Copied where an impl of the library's `Copy`, or a bound, says.
     Impl,
 }

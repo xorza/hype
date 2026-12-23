@@ -4,14 +4,13 @@ use check.{Checker, Expect}
 use check.fit.{held_to, known}
 use check.literal.{constant, marks, settle}
 use check.overload.borrowed
-use collections.id.Id
 use collections.variant_index.VariantIndex
-use hir.Expr
+use hir.{Expr, ExprId}
 use program.NO_ARGS
 use program.error.{FormatPart, LangUse, SemaError}
 use program.lang.{LangItem, PieceKind}
 use program.reported.Reported
-use program.ty.{DynTy, NO_THREADS, TyKind}
+use program.ty.{DynTy, NO_THREADS, TyId, TyKind}
 use resolve.lang.lang_def
 use resolve.types.reference
 use std.cmp.Eq
@@ -70,7 +69,7 @@ pub fn is_fmt_expected(checker: &mut Checker, expect: Expect) -> bool {
 
 /// A literal as a `Fmt`: `pieces` are its texts and its substitutions, whose values are
 /// evaluated where it is written and borrowed by it.
-pub fn fmt(checker: &mut Checker, pieces: NodeList, node: NodeId) -> Id[Expr] {
+pub fn fmt(checker: &mut Checker, pieces: NodeList, node: NodeId) -> ExprId {
     let at = checker.names.at(node)
     let fmt = lang_def(&mut checker.names, LangItem.FmtTy, LangUse.Literal, at) catch _ {
         return checker.error_expr(node)
@@ -135,7 +134,7 @@ fn substitution(
     checker: &mut Checker,
     node: NodeId,
     spec: Option[TokenId],
-) -> Result[Id[Expr], Reported] {
+) -> Result[ExprId, Reported] {
     let marks = marks(checker)
     let value = checker.infer_expr(node, Expect.Anything)
     settle(checker, marks)
@@ -168,9 +167,9 @@ fn substitution(
         .StrTy => PieceKind.Text,
         kind => PieceKind.of(kind) else PieceKind.Value,
     }
-    let unfit = if format.width.is_some() && kind == PieceKind.Value {
+    let unfit = if format.width is Some(_) && kind == PieceKind.Value {
         Some(FormatPart.Width)
-    } else if format.precision.is_some() && !(kind is .F32 | .F64) {
+    } else if format.precision is Some(_) && !(kind is .F32 | .F64) {
         Some(FormatPart.Precision)
     } else if format.is_hex && !(kind is .Signed | .Unsigned) {
         Some(FormatPart.Hex)
@@ -249,10 +248,10 @@ fn substitution(
 fn convert(
     checker: &mut Checker,
     conversion: Conversion,
-    value: Id[Expr],
+    value: ExprId,
     to: NumberType,
     node: NodeId,
-) -> Id[Expr] {
+) -> ExprId {
     let ty = checker.names.intern(match to {
         .Int(ty) => TyKind.Int(ty),
         .Float(ty) => TyKind.Float(ty),
@@ -266,14 +265,14 @@ fn convert(
 }
 
 /// A `usize` a format states.
-fn format_count(checker: &mut Checker, count: u16, node: NodeId) -> Id[Expr] {
+fn format_count(checker: &mut Checker, count: u16, node: NodeId) -> ExprId {
     let value = Value.Int(ty: IntType.Usize, bits: u64.from(count))
     let ty = checker.names.intern(TyKind.Int(IntType.Usize))
     constant(checker, value, ty, node)
 }
 
 /// The library's `Piece` of the variant `kind`, of the values `fields`.
-fn piece(checker: &mut Checker, kind: PieceKind, fields: &[Id[Expr]], node: NodeId) -> Id[Expr] {
+fn piece(checker: &mut Checker, kind: PieceKind, fields: &[ExprId], node: NodeId) -> ExprId {
     let mark = checker.stack.len()
     for field in 0..fields.len() {
         let value = fields[field]
@@ -288,7 +287,7 @@ fn piece(checker: &mut Checker, kind: PieceKind, fields: &[Id[Expr]], node: Node
 }
 
 /// The type of a lang item of no parameter, which another the program has names.
-fn lang_ty(checker: &mut Checker, item: LangItem) -> Id[TyKind] {
+fn lang_ty(checker: &mut Checker, item: LangItem) -> TyId {
     let def = checker.names.program.lang.get(item)
     checker.names.intern(
         TyKind.Adt(def: def else { panic("the shape of a `Fmt` names it") }, args: NO_ARGS),
@@ -297,7 +296,7 @@ fn lang_ty(checker: &mut Checker, item: LangItem) -> Id[TyKind] {
 
 /// How many digits `text` starts with.
 fn digit_count(text: &Str) -> usize {
-    text.find_where(|c| c.digit(10).is_none()) else text.len()
+    text.find_where(|c| c.digit(10) is None) else text.len()
 }
 
 /// The number of the digits `text` starts with, or `None` where there are none or it is past
@@ -335,6 +334,6 @@ fn a_format_is_a_width_a_precision_and_a_base() {
     }
     let wrong = ["65536", ".65536", "", ".", "X", "x8", "-5", " 5", "5 ", "8.3.1"]
     for text in &wrong {
-        assert(Format.read(*text).is_none())
+        assert(Format.read(*text) is None)
     }
 }

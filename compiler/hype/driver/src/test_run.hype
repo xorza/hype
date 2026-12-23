@@ -86,8 +86,8 @@ fn run_test(
     mut until = Some(Clock.now() + Duration(ns: SLOW_S * 1_000_000_000))
     loop {
         match child.read(room.as_mut_slice(), until) {
-            Ok(.Output(count)) => output.push(&room.as_slice()[..count]),
-            Ok(.Error(count)) => error.push(&room.as_slice()[..count]),
+            Ok(.Output(count)) => output.push(&room[..count]),
+            Ok(.Error(count)) => error.push(&room[..count]),
             Ok(.Late) => {
                 report.lock(|report| tell(report.slow(at, SLOW_S).as_str()))
                 until = None
@@ -120,7 +120,7 @@ impl Processes for Scripted {
         into: &mut [u8],
         until: Option[Instant],
     ) -> Result[ChildRead, IoError] {
-        Ok(if until.is_some() { ChildRead.Late } else { ChildRead.Ended })
+        Ok(if until is Some(_) { ChildRead.Late } else { ChildRead.Ended })
     }
 
     fn wait(self: &Self, child: ChildFiles) -> Result[Ended, IoError] {

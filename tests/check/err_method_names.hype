@@ -1,0 +1,47 @@
+//- package
+name = "corpus.err_method_names"
+//- main
+// A call that a type's own method and a trait's both fit, which names one of them.
+use shapes.{Area, Square}
+
+trait Count {
+    fn score(self: &Self) -> i32
+}
+
+struct Point { n: i32 }
+
+impl Point {
+    fn score(self: &Self) -> i32 { self.n }
+}
+
+impl Count for Point {
+    fn score(self: &Self) -> i32 { self.score() }
+}
+
+fn both(point: &Point) -> i32 { point.score() + Point.score(point) + Count.score(point) }
+
+fn by_value(point: Point) -> i32 { point.score() }
+
+// The trait is in scope here, and in `kept` it is not.
+fn imported(square: &Square) -> i32 { square.area() + square.side() }
+//- kept
+use shapes.Square
+
+fn alone(square: &Square) -> i32 { square.area() }
+//- shapes
+pub trait Area {
+    fn area(self: &Self) -> i32
+    fn side(self: &Self) -> i32
+}
+
+pub struct Square { n: i32 }
+
+impl Square {
+    pub fn area(self: &Self) -> i32 { self.n * self.n }
+    fn side(self: &Self) -> i32 { self.n }
+}
+
+impl Area for Square {
+    fn area(self: &Self) -> i32 { 0 }
+    fn side(self: &Self) -> i32 { 1 }
+}

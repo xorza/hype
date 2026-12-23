@@ -1,11 +1,13 @@
-//! What `from` after the type of a result names: the parameters it borrows from.
+//! What `from` after the type of a result names: the parameters it borrows from, and the effects
+//! whose implementations it refers to.
 
 use alloc::vec::Vec;
 
 use collections::{Id, index};
-use syntax::{NodeId, NodeList, TokenId};
+use syntax::{Node, NodeId, NodeList, TokenId};
 
 use crate::program::Program;
+use crate::program::def::DefId;
 use crate::program::error::{FromWhy, SemaError};
 use crate::program::reported::Reported;
 use crate::program::signature::ResultSource;
@@ -20,11 +22,23 @@ pub(super) struct Returned {
     pub(super) from: NodeList,
 }
 
+/// What `from` names.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub(super) struct FromNamed {
+    /// The positions of the parameters: none where nothing is written.
+    pub(super) params: PositionsId,
+    /// Whether the first is named by `inner(self)`.
+    pub(super) is_inner: bool,
+}
+
 /// The parameters `from` may name.
 #[derive(Debug, Clone, Copy)]
 pub(super) struct FromParams<'a> {
     /// The name of each, `None` where a `fn` type has none.
     pub(super) names: &'a [Option<TokenId>],
+    /// The effects whose implementations the caller passes, after them.
+    pub(super) effects: &'a [DefId],
+    /// The type of each parameter, and of what is passed for each effect.
     pub(super) tys: &'a [TyId],
     pub(super) of: FromOf,
 }
@@ -41,16 +55,19 @@ pub(super) enum FromOf {
 }
 
 impl Resolver<'_> {
-    /// The positions of the parameters that `from` names for a result of the type `ret`: none
-    /// where nothing is written.
+    /// The parameters that `from` names for a result of the type `ret`.
     pub(super) fn named_sources(
         &mut self,
         from: NodeList,
         params: FromParams<'_>,
         ret: TyId,
-    ) -> Result<PositionsId, Reported> {
+    ) -> Result<FromNamed, Reported> {
+        let mut is_inner = false;
         if from.is_empty() {
-            return Ok(Program::NO_POSITIONS);
+            return Ok(FromNamed {
+                params: Program::NO_POSITIONS,
+                is_inner,
+            });
         }
         if self.program.types[ret] != TyKind::Error && self.program.region_count(ret) == 0 {
             let at = self.at_run(self.nth(from, 0), self.nth(from, from.len() - 1));
@@ -61,15 +78,32 @@ impl Resolver<'_> {
         for nth in 0..from.len() {
             let node = self.nth(from, nth);
             let at = self.at(node);
+            let (node, names_inner) = match self.node(node) {
+                Node::Inner { param } => (param, true),
+                _ => (node, false),
+            };
             let name = self.token_text(self.first_token(node));
             let written = |&token: &Option<TokenId>| {
                 token.is_some_and(|token| self.token_text(token) == name)
             };
-            let Some(position) = params.names.iter().position(written) else {
+            let position = params.names.iter().position(written).or_else(|| {
+                let is_named = |&effect: &DefId| self.program.name(effect) == name;
+                let mut effects = params.effects.iter().copied();
+                let nth = effects.position(|effect| is_named(&effect))?;
+                // Two of one name, of two modules, are told apart by no word here.
+                (!effects.any(|effect| is_named(&effect))).then_some(params.names.len() + nth)
+            });
+            let Some(position) = position else {
                 let name = self.symbol(self.first_token(node));
                 let why = FromWhy::NoParam(name);
                 return Err(self.error(SemaError::From { why, at }));
             };
+            if let Some(nth) = position.checked_sub(params.names.len())
+                && !self.program.is_shared_effect(params.effects[nth])
+            {
+                let why = FromWhy::Effect(params.effects[nth]);
+                return Err(self.error(SemaError::From { why, at }));
+            }
             let is_self = position == 0 && name == "self";
             let ty = params.tys[position];
             let position = index::from_usize(position);
@@ -79,22 +113,38 @@ impl Resolver<'_> {
             }
             let why = match params.of {
                 FromOf::Operation if is_self => Some(FromWhy::Implementation),
-                FromOf::Trait if is_self => None,
-                _ => {
-                    let holds =
-                        matches!(self.program.types[ty], TyKind::Ref { .. } | TyKind::Error)
-                            || self.program.region_count(ty) > 0;
-                    (!holds).then_some(FromWhy::NoReference(ty))
-                }
+                _ if names_inner && !is_self => Some(FromWhy::InnerOther),
+                of => match self.program.types[ty] {
+                    TyKind::Ref { pointee, .. } if names_inner => {
+                        let is_known = of != FromOf::Trait && !self.may_refer(pointee);
+                        is_known.then_some(FromWhy::NoReference(pointee))
+                    }
+                    TyKind::Ref { .. } | TyKind::Error => None,
+                    _ if names_inner => Some(FromWhy::InnerByValue),
+                    _ if of == FromOf::Trait && is_self || self.may_refer(ty) => None,
+                    _ => Some(FromWhy::NoReference(ty)),
+                },
             };
             if let Some(why) = why {
                 return Err(self.error(SemaError::From { why, at }));
             }
+            is_inner |= names_inner;
             positions.push((position, node));
         }
         positions.sort_unstable_by_key(|&(position, _)| position);
         let positions: Vec<u32> = positions.iter().map(|&(position, _)| position).collect();
-        Ok(self.program.positions.intern(&positions))
+        Ok(FromNamed {
+            params: self.program.positions.intern(&positions),
+            is_inner,
+        })
+    }
+
+    /// Whether a value of the type may refer to anything: it holds a reference, or a value of a
+    /// type parameter, which may be one.
+    fn may_refer(&self, ty: TyId) -> bool {
+        let mut may = self.program.region_count(ty) > 0;
+        self.program.params_in(ty, &mut |_| may = true);
+        may
     }
 
     /// What `sources`, a function's by what `from` names, is, where the rule of `DESIGN.md` says
@@ -113,17 +163,23 @@ impl Resolver<'_> {
         Err(self.error(SemaError::From { why, at }))
     }
 
-    /// What `from` names in a `fn` type of the parameters `names` and `tys` and the result `ret`:
-    /// each parameter that has a name is one it names.
+    /// What `from` names in a `fn` type of the parameters `names`, the effects `effects`, the types
+    /// `tys` of both and the result `ret`: each parameter that has a name is one it names.
     pub(super) fn fn_from(
         &mut self,
         from: NodeList,
         names: &[Option<TokenId>],
+        effects: &[DefId],
         tys: &[TyId],
         ret: TyId,
     ) -> Result<PositionsId, Reported> {
-        let of = FromOf::Function;
-        let positions = self.named_sources(from, FromParams { names, tys, of }, ret)?;
+        let params = FromParams {
+            names,
+            effects,
+            tys,
+            of: FromOf::Function,
+        };
+        let positions = self.named_sources(from, params, ret)?.params;
         for (nth, name) in (0..).zip(names) {
             if let &Some(name) = name
                 && !self.program.positions[positions].contains(&nth)

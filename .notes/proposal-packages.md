@@ -26,7 +26,7 @@ Settled before, and staying in `DESIGN.md`: a package is the name it declares; t
 file; pins only in what is being built; the machine's `git`; no registry. The reasons, from `unbuilt.md`:
 
 - **A package is the name it declares**, as Zig's. Refused: the repository's address, as Go's, where a repository moved is
-  a package renamed. Cost: two packages may declare one name, and a build that meets both fails.
+  a package renamed. Cost: two packages may declare one name, and a build that meets both fails, as the next says.
 - **A part of a name is lowercase letters, digits and `_`.** Refused: capitals, two packages in one folder where a file
   system does not tell the cases apart; `-`, by which `my-game` and `my_game` read as one.
 - **A manifest names minimums and there is no lock file**, as
@@ -45,6 +45,18 @@ file; pins only in what is being built; the machine's `git`; no registry. The re
 
 New, which go to `DESIGN.md`:
 
+- **One name, one source, settled before versions are compared.** A source is a repository's address as written with the
+  resolved folder of the package in it, or a local folder. A `path` within a fetched repository keeps that origin. Two
+  sources of one name are an error, even if one version is higher, unless the root pins one.
+- **A folder the root names is a choice of the root**, in its own manifest or its workspace's, or by a `path` from
+  one of these, and takes the place of a fetched package of that name with no pin, as
+  [Go's main modules](https://go.dev/ref/mod#workspaces) do. Its version below one asked for is an error. Refused: a pin
+  for that too, by which work on a library beside a program that fetches it starts with one. Cost: a fetched package is
+  built with the local copy without a word.
+- **Tie unsafe permission to a source the root chose.** Keep the short name in `allow_unsafe` when a direct
+  root or workspace dependency identifies its source. For a purely transitive dependency require a root pin.
+  A root pin explicitly selects the source for that name's grant. Check the effective source after pins and
+  keep the existing workspace member rule. A move costs a root edit, while a version change keeps the grant.
 - **One tag for a repository**: `v1.4.0` is the version of every package fetched from it, and `path` in a `git` entry is the
   package's folder from the repository's root, the root itself where there is none. Refused: a tag for each package, as
   Go's `library/std/v1.4.0`, by which neighbours name each other twice, by folder and by version; one package a
@@ -96,7 +108,8 @@ The compiler's:
 - [ ] **1. Entries**: `git`, `path`, `tag`, `commit`, `hash`, `version` and `pins` read and held to their forms, a case an
   error. About 500 lines.
 - [ ] **2. The choice**: versions, one package a name, folders over fetched ones, pins, as a machine that asks for
-  manifests. Unit tests by hand-made graphs, Go's own examples among them. About 700 lines.
+  manifests. Unit tests by hand-made graphs, Go's own examples among them, and a second
+  repository of one name, a package whose folder changed, and a pin that names its source. About 700 lines.
 - [ ] **3. Fetching**: `git`, the hash, the cache. Tests make repositories in a temporary folder and reach them through git's
   `insteadOf`, so none needs a network: a tag that moved, another content, CRLF, a link, a package in a folder. On all
   systems. About 700 lines.
@@ -110,5 +123,5 @@ Done when a program in an empty folder is written with `hype add` and `hype run`
 ## Risks
 
 - **A server may refuse a commit by its id.** GitHub gives it. Where one does not, the whole history is fetched.
-- **Two repositories declare one name**: the higher version wins without a word, as `DESIGN.md` has it. `add` and `update`
-  name the repository of each package they write.
+- **Two repositories declare one name**, which stops a build that meets both until the root pins one: each error names both
+  sources. `add` and `update` name the repository of each package they write.

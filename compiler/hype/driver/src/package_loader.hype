@@ -1,14 +1,13 @@
 //! Packages read into a program: each folder once, however many paths lead to it, so a build holds
 //! one copy of each.
 
-use collections.id.Id
 use load_error.LoadError
 use manifest.workspace.ROOT
 use package_files
 use package_files.{folder_of, nearest_workspace, of_path}
 use sema.program.Program
-use sema.program.package.{Package, PackagePlace, Role}
-use source.source_file.SourceFile
+use sema.program.package.{Package, PackageId, PackagePlace, Role, Symbol}
+use source.source_file.FileId
 use std.alloc.Heap
 use std.cmp.Eq
 use std.fs.Fs
@@ -27,7 +26,7 @@ struct PackageLoader {
     /// The packages asked for, in their order.
     built: Vec[Folder],
     /// By the real path of their folders.
-    loaded: Map[String, Id[Package]],
+    loaded: Map[String, PackageId],
     /// By the real path of their folders.
     workspaces: Map[String, WorkspaceFolder],
 }
@@ -36,14 +35,14 @@ struct PackageLoader {
 /// link in it.
 struct Folder { shown: String, real: String }
 
-struct WorkspaceFolder { shown: String, file: Id[SourceFile] }
+struct WorkspaceFolder { shown: String, file: FileId }
 
 /// A package whose dependencies are being loaded: the folder its files are named by, that of the
 /// workspace that lists it, and the dependency to load next.
-struct Open { id: Id[Package], shown: String, workspace: Option[String], next: usize }
+struct Open { id: PackageId, shown: String, workspace: Option[String], next: usize }
 
 /// A dependency of a package: its name, and its folder's path.
-struct Wanted { name: Id[Str], path: String }
+struct Wanted { name: Symbol, path: String }
 
 /// Reads the packages in the folders `built`, and every package they depend on, depth first in the
 /// order a manifest names them.
@@ -51,7 +50,7 @@ pub fn load(
     heap: Heap,
     program: &mut Program,
     built: &[String],
-) -> Result[Vec[Id[Package]], LoadError]
+) -> Result[Vec[PackageId], LoadError]
         uses Fs {
     mut folders: Vec[Folder] = Vec.new(heap)
     for folder in built {
@@ -85,7 +84,7 @@ pub fn load(
 }
 
 impl PackageLoader {
-    fn known(self: &Self, real: &String) -> Option[Id[Package]] {
+    fn known(self: &Self, real: &String) -> Option[PackageId] {
         match self.loaded.get(real) {
             Some(id) => Some(*id),
             None => None,
@@ -94,7 +93,7 @@ impl PackageLoader {
 
     /// Reads a package that is not loaded, and what it depends on. A package that depends on
     /// itself, through others or not, is an error.
-    fn load_with_dependencies(self: &mut Self, folder: Folder) -> Result[Id[Package], LoadError]
+    fn load_with_dependencies(self: &mut Self, folder: Folder) -> Result[PackageId, LoadError]
             uses Fs {
         let heap = self.heap
         let first = self.load_package(folder.move())?
@@ -114,7 +113,7 @@ impl PackageLoader {
             let to = match self.known(&folder.real) {
                 Some(to) => {
                     if open.iter().position(|one| one.id == to) is Some(first) {
-                        fail cycle(heap, &open.as_slice()[first..])
+                        fail cycle(heap, &open[first..])
                     }
                     to
                 },

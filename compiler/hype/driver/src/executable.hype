@@ -2,11 +2,10 @@
 
 use codegen.compile.compile
 use codegen.error.CodegenError
-use collections.id.Id
 use link.error.LinkError
 use package_files.folder_of
 use sema.program.Program
-use sema.program.instance.Instance
+use sema.program.instance.InstanceId
 use sema.program.names.instance_name
 use std.alloc.Heap
 use std.cmp.Eq
@@ -43,7 +42,7 @@ pub fn default_output(heap: Heap, package: &Str, name: &Str, target: Target) -> 
 pub fn write(
     heap: Heap,
     program: &Program,
-    entry: Id[Instance],
+    entry: InstanceId,
     output: &Str,
     debug_info: DebugInfo,
 ) -> Result[(), String]
@@ -59,7 +58,7 @@ pub fn write(
 fn written(
     heap: Heap,
     program: &Program,
-    entry: Id[Instance],
+    entry: InstanceId,
     output: &Str,
     debug_info: DebugInfo,
 ) -> Result[(), BuildError]

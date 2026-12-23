@@ -37,7 +37,7 @@ impl[A: Alloc] Arena[A] {
 // Its runs go where it goes. Two threads that share it would cut from one run at once.
 unsafe impl[A: Send] Send for Arena[A] { }
 
-impl[A: Alloc] Alloc for Arena[A] {
+unsafe impl[A: Alloc] Alloc for Arena[A] {
     fn alloc(self: &Self, size: usize, align: usize) -> *mut u8 {
         let cursor = unsafe { &mut *self.cursor }
         mut size_next = RUN_MIN

@@ -1,0 +1,27 @@
+//- package
+name = "corpus.main_error_dropped"
+allow_unsafe = ["hype.std"]
+dependencies = (std: (path: "../library/std"))
+//- main
+// The error `main` returns ends after it is printed, which its destructor's panic shows.
+use std.fmt.{Show, Writer}
+use std.ops.Destroy
+use std.panic.panic
+
+struct Broken { part: i64 }
+
+impl Destroy for Broken {
+    fn destroy(self: &mut Self) {
+        panic("part ${self.part} ends")
+    }
+}
+
+impl Show for Broken {
+    fn show(self: &Self, out: &mut Writer) {
+        out.write("part ${self.part} is broken")
+    }
+}
+
+fn main() -> Result[(), Broken] {
+    fail Broken(part: 2)
+}

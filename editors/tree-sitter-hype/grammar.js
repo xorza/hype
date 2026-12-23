@@ -259,10 +259,21 @@ module.exports = grammar({
       seq(
         "from",
         choice(
-          field("from", $.name),
-          seq("(", field("from", $.name), repeat1(seq(",", field("from", $.name))), optional(","), ")"),
+          field("from", $._from_name),
+          seq(
+            "(",
+            field("from", $._from_name),
+            repeat1(seq(",", field("from", $._from_name))),
+            optional(","),
+            ")",
+          ),
         ),
       ),
+
+    // `inner` is a name where no parenthesis follows it.
+    _from_name: ($) => choice($.name, alias("inner", $.name), $.inner),
+
+    inner: ($) => prec(1, seq("inner", "(", field("param", $.name), ")")),
 
     // `UsesOf::Function`: every comma goes on.
     _uses: ($) =>
@@ -355,6 +366,7 @@ module.exports = grammar({
       seq(
         optional($._above),
         optional(field("visibility", "pub")),
+        optional(field("safety", "unsafe")),
         "trait",
         field("name", $.name),
         optional($._generics),
@@ -391,6 +403,7 @@ module.exports = grammar({
         optional($._above),
         "type",
         field("name", $.name),
+        optional(seq(":", field("bounds", $._operand))),
         optional(seq("=", field("ty", $._operand))),
       ),
 

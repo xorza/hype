@@ -69,7 +69,7 @@ impl Code {
 
     /// The label is the next instruction written.
     pub fn bind(self: &mut Self, label: Label) {
-        assert(self.labels[label.index].is_none())
+        assert(self.labels[label.index] is None)
         self.labels[label.index] = Some(self.bytes.len())
     }
 

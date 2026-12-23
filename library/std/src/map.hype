@@ -87,7 +87,7 @@ impl[K: Hash + Eq, V, A: Alloc + Copy] Map[K, V, A] {
     }
 
     pub fn contains[@unsized Q: KeyOf[K]](self: &Self, key: &Q) -> bool {
-        self.find(key).is_some()
+        self.find(key) is Some(_)
     }
 
     /// Takes the value of `key` out, or `None` where there is none.
@@ -208,7 +208,7 @@ impl[K, V, A: Alloc + Copy] Map[K, V, A] {
         let old = replace(&mut self.entries, Vec.new(self.alloc))
         for entry in old.move() {
             to.push(entries.len())
-            if entry.is_some() {
+            if entry is Some(_) {
                 entries.push(entry.move())
             }
         }

@@ -1,0 +1,106 @@
+// An impl gives an associated type what the trait says of it: its bounds, and a size where it is not
+// marked `@unsized`. An iterator is given no other `IntoIterator`, and a range in the brackets needs
+// an impl of its kind.
+@lang(option)
+pub enum Option[@must_close T] { Some(value: T), None }
+
+@lang(iterator)
+pub trait Iterator {
+    type Item
+    fn next(self: &mut Self) -> Option[Self.Item]
+}
+
+@lang(into_iterator)
+pub trait IntoIterator {
+    type IntoIter: Iterator
+    fn into_iter(self: Self) -> Self.IntoIter
+}
+
+@lang(range)
+pub struct Range[T] { pub start: T, pub end: T }
+
+@lang(range_inclusive)
+pub struct RangeInclusive[T] { pub start: T, pub end: T }
+
+@lang(range_from)
+pub struct RangeFrom[T] { pub start: T }
+
+@lang(index)
+pub trait Index[Idx] {
+    @unsized
+    type Output
+    fn index(self: &Self, index: Idx) -> &Self.Output
+}
+
+@lang(index_mut)
+pub trait IndexMut[Idx]: Index[Idx] {
+    fn index_mut(self: &mut Self, index: Idx) -> &mut Self.Output
+}
+
+struct Text { at: i32 }
+
+impl IntoIterator for Text {
+    type IntoIter = i32
+    fn into_iter(self: Self) -> i32 { 3 }
+}
+
+struct Down { left: i32 }
+
+impl Iterator for Down {
+    type Item = Str
+    fn next(self: &mut Self) -> Option[Str] { None }
+}
+
+impl IntoIterator for Down {
+    type IntoIter = Down
+    fn into_iter(self: Self) -> Down { self }
+}
+
+struct Wrapped[I] { inner: I }
+
+impl[I: Iterator] Iterator for Wrapped[I] {
+    type Item = I.Item
+    fn next(self: &mut Self) -> Option[I.Item] { self.inner.next() }
+}
+
+impl[I] IntoIterator for Wrapped[I] {
+    type IntoIter = I
+    fn into_iter(self: Self) -> I { self.inner }
+}
+
+trait Set {
+    type Kind = i32
+    @must_close
+    type Key
+    type Other: Missing
+}
+
+struct Row { cells: Array[i32, 4] }
+
+impl Index[Range[usize]] for Row {
+    @unsized
+    type Output = [i32]
+    fn index(self: &Self, index: Range[usize]) -> &[i32] { &self.cells[index.start..index.end] }
+}
+
+impl Index[usize] for Row {
+    type Output: Iterator = i32
+    fn index(self: &Self, index: usize) -> &i32 { &self.cells[index] }
+}
+
+fn ranges(row: Row) {
+    let whole = &row[0..=3]
+    let from = &row[1..]
+    let value = row[0..1]
+    let wide = &row[0_i32..1]
+    let changed = &mut row[0..1]
+}
+
+fn held[C: Index[usize]](from: &C) {
+    let one = &from[0_usize]
+    let value: C.Output = from[0_usize]
+}
+
+fn unbound[I: IntoIterator](from: I) {
+    let a: Option[I.IntoIter.Missing] = Option.None
+}

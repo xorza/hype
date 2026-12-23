@@ -1,12 +1,12 @@
 //! The effects a function uses, and how a type of a call says that a parameter of it is for one.
 
 use collections::{Id, index};
-use syntax::Mutability;
+use syntax::{Mutability, Node, UnaryOp, Visibility};
 
 use crate::program::Program;
 use crate::program::def::{DefId, DefKind, Parent};
 use crate::program::generic_param::ParamOrigin;
-use crate::program::lazy::Lazy;
+use crate::program::module::ModuleId;
 use crate::program::signature::Signature;
 use crate::program::ty::{DynTy, ThreadMarks, TyId, TyKind, TysId};
 
@@ -47,35 +47,64 @@ impl Program {
     }
 
     /// Whether an effect is made for sharing between threads: each of its operations takes
-    /// `self` by a shared reference.
+    /// `self` by a shared reference. It is read as written, as a type may name the effect before
+    /// any signature is known.
     pub(crate) fn is_shared_effect(&self, effect: DefId) -> bool {
         let mut operations = self.trait_items.iter().filter(|((of, _), _)| *of == effect);
         operations.all(|(_, &def)| {
-            // One with an error is reported.
-            let Lazy::Done(Ok(signature)) = self.signatures[def] else {
+            let ast = &self.asts[self.modules[self.defs[def].module].file];
+            let Node::Fn { params, .. } = ast.node(self.defs[def].node) else {
                 return true;
             };
-            let this = self.ty_lists[signature.params].first();
-            this.is_some_and(|&this| {
-                matches!(
-                    self.types[this],
-                    TyKind::Ref {
-                        mutability: Mutability::Shared,
-                        ..
-                    }
-                )
-            })
+            // One with no `self` is reported.
+            let Some(&this) = ast.list(params).first() else {
+                return true;
+            };
+            let Node::Param { mut ty, .. } = ast.node(this) else {
+                unreachable!("a tree with no error holds whole parameters");
+            };
+            while let Node::Paren { inner } = ast.node(ty) {
+                ty = inner;
+            }
+            matches!(
+                ast.node(ty),
+                Node::Unary {
+                    op: UnaryOp::Ref,
+                    ..
+                }
+            )
         })
     }
 
-    /// `&dyn effect`: what is passed for an effect used as a `dyn`. No program writes the type,
-    /// so a parameter of it is one for the effect. What is passed is copied, as a `&` is.
+    /// Whether code of `module` calls the operation `def` of an effect: one marked `pub`, or of the
+    /// module's own effect. Its types are seen as far as the effect, which any module implements.
+    pub(crate) fn calls_operation(&self, def: DefId, module: ModuleId) -> bool {
+        let declared = self.defs[def].module;
+        let ast = &self.asts[self.modules[declared].file];
+        let Node::Fn { visibility, .. } = ast.node(self.defs[def].node) else {
+            unreachable!("an operation is a function");
+        };
+        visibility == Visibility::Public || declared == module
+    }
+
+    /// `&dyn effect`: what is passed for an effect used as a `dyn`. It has none of the marks of the
+    /// [`effect_reference`](Self::effect_reference) a program writes, so a parameter of it is one
+    /// for the effect. What is passed is copied, as a `&` is.
     pub(crate) fn effect_pair(&mut self, effect: DefId) -> TyId {
-        let args = Self::NO_ARGS;
+        self.effect_dyn(effect, ThreadMarks::NONE)
+    }
+
+    /// `&dyn effect` as a program writes it, of an effect made for sharing between threads: a value
+    /// as any other, `Send` and `Sync` as each implementation is `Sync`.
+    pub(crate) fn effect_reference(&mut self, effect: DefId) -> TyId {
+        self.effect_dyn(effect, ThreadMarks::BOTH)
+    }
+
+    fn effect_dyn(&mut self, effect: DefId, threads: ThreadMarks) -> TyId {
         let pointee = self.types.intern(TyKind::Dyn(DynTy {
             def: effect,
-            args,
-            threads: ThreadMarks::NONE,
+            args: Self::NO_ARGS,
+            threads,
         }));
         self.types.intern(TyKind::Ref {
             mutability: Mutability::Shared,
@@ -89,7 +118,11 @@ impl Program {
             return None;
         };
         match self.types[pointee] {
-            TyKind::Dyn(DynTy { def, .. }) if self.is_effect(def) => Some(def),
+            TyKind::Dyn(DynTy {
+                def,
+                threads: ThreadMarks::NONE,
+                ..
+            }) if self.is_effect(def) => Some(def),
             _ => None,
         }
     }
@@ -105,11 +138,26 @@ impl Program {
     /// How many of a function's parameters its declaration writes: those for its effects
     /// follow, in the order of its list of them.
     pub(crate) fn written_count(&self, signature: Signature) -> u32 {
-        let passed = self.effects[signature.effects].iter();
-        let hidden = passed
-            .filter(|used| used.passing != Passing::Nothing)
-            .count();
+        let hidden = self.passed_effects(signature.effects).count();
         index::from_usize(self.ty_lists[signature.params].len() - hidden)
+    }
+
+    /// The effect a function of `signature` is passed an implementation of as its parameter `nth`:
+    /// `None` where that is one its declaration writes.
+    pub(crate) fn passed_effect(&self, signature: Signature, nth: u32) -> Option<DefId> {
+        let nth = nth.checked_sub(self.written_count(signature))?;
+        let effect = self
+            .passed_effects(signature.effects)
+            .nth(index::to_usize(nth));
+        Some(effect.expect("a parameter not written is an effect's"))
+    }
+
+    /// The effects of a list that a function is passed an implementation of, in the order of the
+    /// parameters.
+    pub(crate) fn passed_effects(&self, effects: EffectsId) -> impl Iterator<Item = DefId> + '_ {
+        let passed = self.effects[effects].iter();
+        let passed = passed.filter(|used| used.passing != Passing::Nothing);
+        passed.map(|used| used.def)
     }
 
     /// How many generic parameters of a definition a program writes arguments for: those that

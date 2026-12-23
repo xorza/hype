@@ -1,0 +1,107 @@
+//- main
+// A `comptime` binding of a module that starts with a type's name is a name for the type: the same
+// type wherever it stands, with the arguments it holds.
+use shapes
+use shapes.{Marks, Shape}
+
+struct Id[T] { index: u32 }
+struct Player { id: PlayerId, next: Option[PlayerRef], shape: Shape }
+struct Pair[A, B = A] { a: A, b: B }
+
+// A name of a name, declared before it.
+comptime Mark = PlayerId
+comptime PlayerId = Id[Player]
+comptime PlayerRef = &Player
+
+// Each form a type is written in.
+comptime Changed = &mut Player
+comptime Bytes = [u8]
+comptime Address = *mut u8
+comptime Point = (x: i32, y: i32)
+comptime Row = Array[i32, WIDTH]
+comptime Step = &fn(PlayerId) -> i32
+comptime Sized = &dyn Size
+comptime Text = Str
+comptime Small = u8
+comptime Grouped = (Shape)
+comptime Both = Pair[Small]
+comptime Outer = shapes.Shape
+comptime Named = Marks
+
+// Each looks like one, and is a value.
+comptime WIDTH: usize = 2
+comptime LIMIT = 3_i32
+comptime LEAST = -LIMIT
+comptime SMALLEST = Small.from(1_i32)
+comptime NOTHING = ()
+comptime STARTS = (x: LIMIT, y: 1_i32)
+comptime ROUND = shapes.Shape.Round
+comptime FIRST = Id[Player](index: 0)
+
+trait Size { fn size(self: &Self) -> i32 }
+
+impl[T] Id[T] {
+    fn first() -> Self { Id(index: 0) }
+    fn next(self: &Self) -> Id[T] { Id(index: self.index + 1) }
+}
+
+impl Size for Outer {
+    fn size(self: &Self) -> i32 {
+        match *self {
+            Outer.Round => 0,
+            Grouped.Square(side) => side,
+        }
+    }
+}
+
+fn index(id: PlayerId) -> u32 {
+    let Mark(index:) = id
+    index
+}
+
+fn row(at: usize) -> i32 {
+    let row: Row = [LIMIT, LEAST]
+    row[at]
+}
+
+fn read(text: &Text, bytes: &Bytes, to: Address, step: Step) -> i32 {
+    let point: Point = STARTS
+    let _text = text
+    let _bytes = bytes
+    point.x + step(PlayerId.first()) + Named.first().count
+}
+
+fn change(player: Changed) { player.id = PlayerId.first().next() }
+
+fn sized(of: Sized) -> i32 { of.size() }
+
+fn values(player: PlayerRef) -> Id[Player] {
+    let _least = Small.from(LIMIT) + SMALLEST
+    let _both = Both(a: 1, b: 2)
+    let _size = sized(&Outer.Square(3)) + sized(&Grouped.Round) + shapes.Named.Round.size()
+    let _named = Named(count: 1)
+    let _limit = &LIMIT
+    if player.shape is Outer.Square(_) { FIRST } else { Mark(index: 1) }
+}
+
+// A name a body declares is none of the module's, and hides nothing of a signature read from there.
+fn local() -> u32 {
+    let WIDTH = 5_u32
+    let Row = WIDTH
+    let _first = width_first(&[1, 2]) + row_first(&[1, 2])
+    Row
+}
+
+fn row_first(row: &Row) -> i32 { width_first(row) }
+fn width_first(row: &Array[i32, WIDTH]) -> i32 { row[0] }
+//- shapes
+pub enum Shape { Round, Square(side: i32) }
+pub struct Marks { pub count: i32 }
+pub comptime Named = Shape
+comptime Own = Marks
+impl Own {
+    pub fn first() -> Self { Own(count: 0) }
+}
+//- option
+@lang(option)
+pub enum Option[@must_close T] { Some(value: T), None }

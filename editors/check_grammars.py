@@ -356,6 +356,7 @@ SOURCE_EXPECTATIONS = r"""
 ["use" "uses" "with" "defer"] @p08.keyword.other
 (fn "from" @p08.keyword.other)
 (fn_type "from" @p08.keyword.other)
+(inner "inner" @p08.keyword.other)
 (binary op: _ @p09.keyword.operator)
 (unary op: _ @p09.keyword.operator)
 (try "?" @p09.keyword.operator)

@@ -100,7 +100,7 @@ pub fn item(f: &mut Formatter, id: NodeId) {
             f.word(TokenKind.KwFn)
             f.take(TokenKind.Ident)
             write_generics(f, generics)
-            write_params(f, params, variadic.is_some())
+            write_params(f, params, variadic is Some(_))
             returned(f, ret, from)
             f.close(mark, None)
             if !used_effects.is_empty() {
@@ -151,10 +151,12 @@ pub fn item(f: &mut Formatter, id: NodeId) {
             value(f, ty)
             item_body(f, items)
         },
-        .AssocType(docs:, ty:, ..) => {
+        .AssocType(docs:, attributes:, bounds:, ty:, ..) => {
             write_docs(f, docs)
+            write_attributes(f, attributes)
             f.word(TokenKind.Ident)
             f.take(TokenKind.Ident)
+            annotation(f, bounds)
             if ty is Some(ty) {
                 f.space()
                 f.word(TokenKind.Eq)
@@ -194,6 +196,7 @@ fn type_head(
     write_docs(f, docs)
     write_attributes(f, attributes)
     f.eat_word(TokenKind.KwPub)
+    f.eat_word(TokenKind.KwUnsafe)
     f.word(keyword)
     f.take(TokenKind.Ident)
     write_generics(f, generics)
@@ -300,13 +303,23 @@ pub fn returned(f: &mut Formatter, ret: Option[NodeId], from: NodeList) {
         1 => {
             f.space()
             f.word(TokenKind.Ident)
-            f.take(TokenKind.Ident)
+            borrowed_name(f, f.ast.list(from)[0])
         },
         _ => {
             f.space()
             f.word(TokenKind.Ident)
-            comma_list(f, TokenKind.LParen, from, Brackets.Tight, Items.UsedName).drop()
+            comma_list(f, TokenKind.LParen, from, Brackets.Tight, Items.BorrowedName).drop()
         },
+    }
+}
+
+/// `map` or `inner(self)`, one of what `from` names.
+pub fn borrowed_name(f: &mut Formatter, id: NodeId) {
+    f.take(TokenKind.Ident)
+    if f.node(id) is .Inner(..) {
+        f.take(TokenKind.LParen)
+        f.take(TokenKind.Ident)
+        f.take(TokenKind.RParen)
     }
 }
 

@@ -1,0 +1,114 @@
+src/main.hype:2:12: error: `Hidden` is private to its module
+use shapes.Hidden
+           ^^^^^^
+src/shapes.hype:1:8: note: declared here
+struct Hidden { x: i32 }
+       ^^^^^^
+src/main.hype:10:22: error: `Id` is private: what a `pub` item declares names only `pub` types, traits and effects
+pub comptime Shown = Id[Secret]
+                     ^^
+src/main.hype:4:8: note: declared here
+struct Id[T] { index: u32 }
+       ^^
+src/main.hype:10:25: error: `Secret` is private: what a `pub` item declares names only `pub` types, traits and effects
+pub comptime Shown = Id[Secret]
+                        ^^^^^^
+src/main.hype:5:8: note: declared here
+struct Secret { x: i32 }
+       ^^^^^^
+src/main.hype:11:19: error: expected a type
+comptime ATrait = Size
+                  ^^^^
+src/main.hype:12:21: error: expected a type
+comptime AnEffect = Clock
+                    ^^^^^
+src/main.hype:13:20: error: `Id` takes 1 generic argument, and 0 are written
+comptime Missing = Id
+                   ^^
+src/main.hype:14:20: error: `Id` takes 1 generic argument, and 2 are written
+comptime TooMany = Id[i32, i32]
+                   ^^^^^^^^^^^^
+src/main.hype:15:23: error: `Nothing` is not declared
+comptime Unknown = Id[Nothing]
+                      ^^^^^^^
+src/main.hype:16:26: error: `Hidden` is private to its module
+comptime Unseen = shapes.Hidden
+                         ^^^^^^
+src/shapes.hype:1:8: note: declared here
+struct Hidden { x: i32 }
+       ^^^^^^
+src/main.hype:17:24: error: `Str` has no size of its own, and `T` of `Id` takes no such type: a parameter marked `@unsized` does
+comptime Sizeless = Id[Str]
+                       ^^^
+src/main.hype:18:18: error: `Alone` needs its own value
+comptime Alone = Alone
+                 ^^^^^
+src/main.hype:18:10: note: declared here
+comptime Alone = Alone
+         ^^^^^
+src/main.hype:19:10: error: the type `Turn` names needs itself
+comptime Turn = &Back
+         ^^^^
+src/main.hype:21:10: error: the type `Holds` names needs itself
+comptime Holds = Id[Holds]
+         ^^^^^
+src/main.hype:22:24: error: expected a value
+comptime Stated: i32 = Secret
+                       ^^^^^^
+src/main.hype:24:24: error: this field makes `Within` hold itself
+struct Within { inner: Inner }
+                       ^^^^^
+src/main.hype:31:18: error: `SecretId` is private: what a `pub` item declares names only `pub` types, traits and effects
+pub fn shown(id: SecretId) { }
+                 ^^^^^^^^
+src/main.hype:27:10: note: declared here
+comptime SecretId = Id[Secret]
+         ^^^^^^^^
+src/main.hype:33:16: error: `Str` has no size of its own, so it is held behind a reference or a pointer
+fn names(text: Text, id: SecretId[i32]) {
+               ^^^^
+src/main.hype:33:26: error: this takes no generic arguments
+fn names(text: Text, id: SecretId[i32]) {
+                         ^^^^^^^^^^^^^
+src/main.hype:34:18: error: expected a value
+    let _value = SecretId
+                 ^^^^^^^^
+src/main.hype:35:17: error: the compiler does not check this yet
+    let _pair = Pair(x: 1, y: 2)
+                ^^^^
+src/main.hype:36:27: error: `Id` has no method `other`
+    let _other = SecretId.other()
+                          ^^^^^
+src/main.hype:37:25: error: expected `Id[Secret]`, found `Id[i32]`
+    let _id: SecretId = Id[i32](index: 1)
+                        ^^^^^^^^^^^^^^^^^
+src/main.hype:38:20: error: this takes no generic arguments
+    let _written = SecretId[i32](index: 1)
+                   ^^^^^^^^^^^^^
+src/main.hype:39:5: error: the compiler does not check this yet
+    Pair.first()
+    ^^^^
+src/main.hype:42:6: error: expected a trait or an effect
+impl SecretId for Secret { }
+     ^^^^^^^^
+src/main.hype:43:27: error: `size` is not of the shape its trait declares, with the impl's arguments put in
+impl Size for Secret { fn size(self: &Self) -> SecretId.Item { 1 } }
+                          ^^^^
+src/main.hype:6:17: note: declared here
+trait Size { fn size(self: &Self) -> i32 }
+                ^^^^
+src/main.hype:43:48: error: the compiler does not check this yet
+impl Size for Secret { fn size(self: &Self) -> SecretId.Item { 1 } }
+                                               ^^^^^^^^
+src/main.hype:46:18: error: `Missed` is not declared
+comptime Wrong = Missed
+                 ^^^^^^
+src/main.hype:47:28: error: `Missed` is not declared
+comptime WrongIds = shapes.Missed[i32]
+                           ^^^^^^
+src/main.hype:52:22: error: a name for a type is declared in a module, outside its functions
+    comptime Local = Id[Secret]
+                     ^^^^^^^^^^
+src/main.hype:53:21: error: a name for a type is declared in a module, outside its functions
+    comptime Same = Secret
+                    ^^^^^^

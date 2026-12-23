@@ -50,9 +50,9 @@ containers/src/main.hype:70:5: error: `Str` has no size of its own, and `T` of `
 containers/src/main.hype:71:5: error: `[i64]` has no size of its own, and `T` of `whole` takes no such type: a parameter marked `@unsized` does
     whole(values).drop()
     ^^^^^
-containers/src/main.hype:77:27: error: `n` ends while a reference to it is still used
-    v.as_mut_slice()[0] = &n
-                          ^^
+containers/src/main.hype:77:12: error: `n` ends while a reference to it is still used
+    v[0] = &n
+           ^^
 containers/src/main.hype:78:1: note: it ends here
 }
 ^

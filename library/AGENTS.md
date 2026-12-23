@@ -53,7 +53,8 @@ it, as Rust and Zig keep theirs. It moves out when packages are fetched.
 - **A file is made one a program is run from as it is opened**, by `OpenMode.WriteProgram`, as Windows has no such mark.
 - **`Box` is reached through two functions the compiler finds**, so the pointer and its `unsafe` stay
   here.
-- **`Fs` names an open file by a number, and `File` is a struct over it.** Refused: an effect that gives a
+- **`Fs` names an open file by a number, and `File` is a struct over it and the `Fs` that gave it.** The operations
+  that take the number are private, so `File` alone calls them. Refused: an effect that gives a
   `File`, which only the library could implement, or whose `pub` field lets any code end a file unclosed.
 - **`File.close` gives no error**, so `defer f.close()` stands alone, as Rust's `File` ignores it too. A
   `sync` that says so comes with its first user.
@@ -126,8 +127,8 @@ it, as Rust and Zig keep theirs. It moves out when packages are fetched.
   [Zig](https://github.com/ziglang/zig/blob/0.14.1/lib/std/start.zig) has, which a child does not get, but which takes
   code of its own for each system to return from; the signal held back around each write, several system calls more. Cost: a
   program its parent has ignore the signal does not pass that on.
-- **`Processes` names a child by plain numbers, and `Child` is a struct over them**, as `File` is over `Fs`. A wrong number
-  is an error and nothing `unsafe`.
+- **`Processes` names a child by plain numbers, and `Child` is a struct over them**, as `File` is over `Fs`. An
+  implementation outside the library makes those numbers, so a wrong one is an error and nothing `unsafe`.
 - **Linux lends the child its memory until its program starts**, on a stack of its own, as musl does: 0.3 ms whatever the
   parent holds, where a copy takes 4.6 ms at 400 MB
   ([measured](../.notes/research/2026-12-22-child-processes.md)). It takes an intrinsic, `clone_child`, beside `clone`.

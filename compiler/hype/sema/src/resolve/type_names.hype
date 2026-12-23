@@ -1,0 +1,248 @@
+//! The names for types a module declares: `comptime TyId = TyId`.
+
+use collections.table.SideTable
+use program.builtin.Builtin
+use program.def.{Def, DefId, DefKind}
+use program.error.SemaError
+use program.lazy.Lazy
+use program.module.{Module, ModuleId}
+use program.reported.Reported
+use program.ty.{ArgsId, TyId, TyKind}
+use resolve.{Behind, Named, Resolver}
+use resolve.imports.imported_module
+use resolve.types.ty_behind
+use std.marker.Copy
+use std.panic.panic
+use std.vec.Vec
+use syntax.node.NodeId
+use syntax.number_type.NumberType
+use syntax.token.TokenId
+
+/// What the first name in an expression says the expression is.
+@derive(Copy)
+pub enum Head {
+    Ty,
+    Value,
+    /// What this binding of a module is, which is not told yet or is a value.
+    Binding(def: DefId),
+}
+
+/// Tells which `comptime` bindings of the modules name a type, by names alone, so before
+/// anything is computed: one that states no type and starts with a type's name.
+pub fn find_type_names(resolver: &mut Resolver) {
+    mut is_seen: SideTable[Def, bool] = SideTable.new(resolver.program.heap)
+    for _ in 0..resolver.program.defs.len() {
+        is_seen.push(false).drop()
+    }
+    for def in resolver.program.defs.ids() {
+        mut on_path = Vec.new(resolver.program.heap)
+        mut at = def
+        mut is_type = false
+        // One seen is a value, or on the path: names in a circle name no type.
+        while resolver.program.defs[at].kind == DefKind.Comptime && !is_seen[at] {
+            is_seen[at] = true
+            on_path.push(at)
+            match binding_head(resolver, at) {
+                .Ty => {
+                    is_type = true
+                    break
+                },
+                .Value => break,
+                .Binding(next) => at = next,
+            }
+        }
+        is_type = is_type || resolver.program.defs[at].kind == DefKind.TypeName
+        for named in &on_path {
+            if is_type {
+                resolver.program.defs[*named].kind = DefKind.TypeName
+            }
+        }
+    }
+}
+
+fn binding_head(resolver: &mut Resolver, def: DefId) -> Head {
+    let Def(module:, node:, ..) = resolver.program.defs[def]
+    resolver.enter(module)
+    match resolver.node(node) {
+        .ComptimeLet(ty: None, value:, ..) => head(resolver, value),
+        _ => Head.Value,
+    }
+}
+
+/// Whether what is written at `node` is a type, by the first name in it. What is wrong with
+/// the name is not told here, and one that stands for nothing is a type's: what uses the
+/// binding is then the error's, and is not reported again.
+pub fn head(resolver: &mut Resolver, node: NodeId) -> Head {
+    mut node = node
+    loop {
+        node = match resolver.node(node) {
+            .Dyn(..) | .FnType(..) => return Head.Ty,
+            .Paren(inner) => inner,
+            .Unary(op: .Ref | .RefMut | .Deref | .DerefMut, operand:) => operand,
+            .Bracket(base:, ..) => base,
+            .ArrayLiteral(items) if items.len() == 1 => resolver.nth(items, 0),
+            .Tuple(fields) => match resolver.node(resolver.nth(fields, 0)) {
+                .Labeled(value:, ..) => value,
+                _ => return Head.Value,
+            },
+            .Name => return name_head(resolver, resolver.first_token(node)),
+            .Field(base:, name:) => return member_head(resolver, base, name),
+            _ => return Head.Value,
+        }
+    }
+}
+
+fn name_head(resolver: &mut Resolver, token: TokenId) -> Head {
+    let name = resolver.symbol(token)
+    match resolver.local(name) {
+        Some(.Reflected(.Ty(_))) => return Head.Ty,
+        Some(_) => return Head.Value,
+        None => { },
+    }
+    if resolver.generic_named(name) is Some((param:, ..)) {
+        return match param.kind {
+            .Ty(..) => Head.Ty,
+            .Value(..) => Head.Value,
+        }
+    }
+    let module = &resolver.program.modules[resolver.module]
+    if module.items.get(&name) is Some(def) {
+        return item_head(resolver, *def)
+    }
+    if module.imports.get(&name) is Some(found) {
+        return match found.target {
+            Ok(.Def(def)) => item_head(resolver, def),
+            Ok(.Module(..)) => Head.Value,
+            Err(_) => Head.Ty,
+        }
+    }
+    match Builtin.from_name(resolver.token_text(token)) {
+        Some(.Number(..) | .Bool | .Char | .NeverTy | .StrTy | .ArrayTy | .SelfType | .Lang(..)) =>
+            Head.Ty,
+        Some(.LangVariant(..) | .Unchecked) => Head.Value,
+        None => Head.Ty,
+    }
+}
+
+/// Of `base.name`, a type where `base` is a module's name and the module's `name` is one.
+fn member_head(resolver: &mut Resolver, base: NodeId, name: TokenId) -> Head {
+    if !(resolver.node(base) is .Name) {
+        return Head.Value
+    }
+    let before = resolver.symbol(resolver.first_token(base))
+    if resolver.local(before) is Some(_) {
+        return Head.Value
+    }
+    let module = imported_module(resolver, before) else return Head.Value
+    let name = resolver.symbol(name)
+    match resolver.program.modules[module].items.get(&name) {
+        Some(def) => item_head(resolver, *def),
+        None => Head.Ty,
+    }
+}
+
+fn item_head(resolver: &Resolver, def: DefId) -> Head {
+    match resolver.program.defs[def].kind {
+        // A trait and an effect too, so one is told to be no type.
+        .Struct | .Enum | .Trait | .Effect | .TypeName => Head.Ty,
+        .Comptime => Head.Binding(def),
+        .Fn | .ExternFn | .AssocType | .Closure => Head.Value,
+    }
+}
+
+/// Reads each name for a type that nothing asked for.
+pub fn type_names(resolver: &mut Resolver) {
+    for def in resolver.program.defs.ids() {
+        if resolver.program.defs[def].kind == DefKind.TypeName {
+            named_ty(resolver, def).drop()
+        }
+    }
+}
+
+/// The type that `def` names, read once: one that needs itself is reported, and is the
+/// error.
+pub fn named_ty(resolver: &mut Resolver, def: DefId) -> TyId {
+    match resolver.program.type_names[def] {
+        .Done(Ok(ty)) => return ty,
+        .Done(Err(_)) => return resolver.intern(TyKind.Error),
+        .Running => {
+            let at = resolver.program.def_location(def)
+            resolver.error(SemaError.TypeNameCycle(def:, at:)).drop()
+            return resolver.intern(TyKind.Error)
+        },
+        .Pending => { },
+    }
+    resolver.program.type_names[def] = Lazy.Running
+    let Def(module:, node:, visibility:, ..) = resolver.program.defs[def]
+    let ty = resolver.away(|resolver| {
+        resolver.enter(module)
+        let value = match resolver.node(node) {
+            .ComptimeLet(value:, ..) => value,
+            _ => panic("a name for a type is a `comptime` binding"),
+        }
+        // One of no size its type states is held to where the name is written.
+        ty_behind(resolver, value, visibility, Behind.Mark)
+    })
+    resolver.program.type_names[def] = Lazy.Done(Ok(ty))
+    ty
+}
+
+/// Whether `def` is a name for a type that something is wrong with, which is reported.
+pub fn is_wrong_type_name(resolver: &mut Resolver, def: DefId) -> bool {
+    if resolver.program.defs[def].kind != DefKind.TypeName {
+        return false
+    }
+    let ty = named_ty(resolver, def)
+    resolver.program.types[ty] == TyKind.Error
+}
+
+/// What the name at `token`, a whole node, stands for, and the generic arguments the name has by
+/// itself: `Self` has, and a name for a type.
+pub fn name_with_args(
+    resolver: &mut Resolver,
+    token: TokenId,
+    node: NodeId,
+) -> Result[(named: Named, own: Option[ArgsId]), Reported] {
+    let named = resolver.name(token)?
+    let of_self = resolver.args_of_self(token)
+    let (named:, own:) = through_type_name(resolver, named, node)?
+    Ok((named:, own: if of_self is Some(_) { of_self } else { own }))
+}
+
+/// What the item of `module` named at `token`, of the path at `node`, stands for, as
+/// [`name_with_args`].
+pub fn member_with_args(
+    resolver: &mut Resolver,
+    module: ModuleId,
+    token: TokenId,
+    node: NodeId,
+) -> Result[(named: Named, own: Option[ArgsId]), Reported] {
+    let def = resolver.member(module, token)?
+    through_type_name(resolver, Named.Def(def), node)
+}
+
+/// What `named`, written at `node`, stands for with a name for a type gone through: the
+/// struct, the enum or the language's own type it names, with the arguments it has there.
+fn through_type_name(
+    resolver: &mut Resolver,
+    named: Named,
+    node: NodeId,
+) -> Result[(named: Named, own: Option[ArgsId]), Reported] {
+    let def = match named {
+        .Def(def) if resolver.program.defs[def].kind == DefKind.TypeName => def,
+        _ => return Ok((named:, own: None)),
+    }
+    let ty = named_ty(resolver, def)
+    let builtin = match resolver.program.types[ty] {
+        .Error => fail Reported(),
+        .Adt(def:, args:) => return Ok((named: Named.Def(def), own: Some(args))),
+        .Int(ty) => Builtin.Number(NumberType.Int(ty)),
+        .Float(ty) => Builtin.Number(NumberType.Float(ty)),
+        .Bool => Builtin.Bool,
+        .Char => Builtin.Char,
+        .StrTy => Builtin.StrTy,
+        // As one of these has no name before a dot.
+        _ => fail resolver.unsupported(node),
+    }
+    Ok((named: Named.Builtin(builtin), own: None))
+}

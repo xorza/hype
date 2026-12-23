@@ -4,17 +4,17 @@
 
 use borrowck.{Borrowck, assoc_regions}
 use borrowck.assoc_regions.{ArgRegions, OfRegion}
-use borrowck.regions.Region
+use borrowck.regions.{Region, RegionId}
 use collections.bit_set.BitSet
-use collections.id.{Id, Run}
-use mir.{Local, RESULT}
+use collections.id.Run
+use mir.{LocalId, RESULT}
 use program.adt_region.Variance
 use program.instance.Instance
 use program.lazy.Lazy
 use program.regions.{declared_regions, handed_params, region_count, region_variances}
 use program.signature.Signature
 use program.specialize.specialized
-use program.ty.Arg
+use program.ty.ArgsId
 use std.alloc.Heap
 use std.cmp.{Eq, min}
 use std.iter.IntoIterator
@@ -25,12 +25,12 @@ use std.vec.Vec
 /// A region of the signature, and the one of a parameter's argument it is held to: the
 /// argument's are counted from 0, one parameter's after another's.
 @derive(Copy, Eq)
-struct Held { region: Id[Region], of: Id[Region] }
+struct Held { region: RegionId, of: RegionId }
 
 /// The signature the body's function declares, and what its generic parameters stand for,
 /// where the body is of one instance alone. A closure's own signature, and a comptime
 /// value's, declares no parameter.
-fn declared(borrowck: &Borrowck) -> Option[(signature: Signature, args: Id[[Arg]])] {
+fn declared(borrowck: &Borrowck) -> Option[(signature: Signature, args: ArgsId)] {
     let program = borrowck.program
     let Instance(def:, args:) = specialized(program, borrowck.def)?
     let is_function = program.signatures[borrowck.def] == Lazy.Done(Ok(borrowck.signature))
@@ -69,7 +69,7 @@ pub fn known_by_params(borrowck: &Borrowck, heap: Heap, known: &mut [BitSet[Regi
             }
             mut regions = Vec.new(heap)
             for each in next..next + count {
-                regions.push(Id[Region].new(each))
+                regions.push(RegionId.new(each))
             }
             next += count
             ArgRegions(arg: *arg, regions: regions.move(), lent: Vec.new(heap))
@@ -81,7 +81,7 @@ pub fn known_by_params(borrowck: &Borrowck, heap: Heap, known: &mut [BitSet[Regi
     mut shorts = Vec.new(heap)
     let params = program.ty_lists.get(signature.params)
     for nth in 0..=mir.param_count {
-        let local = Id[Local].new(nth)
+        let local = LocalId.new(nth)
         let is_result = local == RESULT
         let declared = if is_result { signature.ret } else { params[nth - 1] }
         let ty = mir.locals[local].ty

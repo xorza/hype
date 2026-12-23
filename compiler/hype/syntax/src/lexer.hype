@@ -78,7 +78,7 @@ impl Lexer {
                 .Text(..) => { },
                 .Code | .Subst(..) => {
                     let passed = lexer.skip_trivia()
-                    if passed.is_some() || lexer.is_at_end() {
+                    if passed is Some(_) || lexer.is_at_end() {
                         let line_end = passed else text.len()
                         if lexer.mode is .Subst(Subst(of:, open:, ..)) {
                             is_string_cut = lexer.cut(of, open, line_end)
@@ -249,13 +249,13 @@ impl Lexer {
             match self.byte() {
                 Some(' ' | '\t' | '\r') => self.pos += 1,
                 Some('\n') => {
-                    if line_end.is_none() {
+                    if line_end is None {
                         line_end = Some(self.pos)
                     }
                     self.pos += 1
                 },
                 Some('/') => {
-                    if !self.is_at(1, '/') || self.doc_kind().is_some() {
+                    if !self.is_at(1, '/') || self.doc_kind() is Some(_) {
                         return line_end
                     }
                     self.pos = self.line_end(self.pos)
@@ -541,7 +541,7 @@ fn is_past_module_docs(tokens: &Tokens) -> bool {
 fn starts_token_or_blank(byte: char) -> bool {
     match byte {
         ' ' | '\t' | '\r' | '\n' | '\'' | '"' => true,
-        _ => scan.is_word(byte) || Mark.of(byte, '\0', '\0').is_some(),
+        _ => scan.is_word(byte) || Mark.of(byte, '\0', '\0') is Some(_),
     }
 }
 

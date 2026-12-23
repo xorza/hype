@@ -255,7 +255,7 @@ fn arguments(args: &[&Str], of: Kind) -> Result[Arguments, UsageError] {
             break
         }
         if !argument.starts_with('-') {
-            if given.package.is_some() {
+            if given.package is Some(_) {
                 fail UsageError.UnexpectedArgument(argument)
             }
             given.package = Some(argument)
@@ -276,16 +276,16 @@ fn arguments(args: &[&Str], of: Kind) -> Result[Arguments, UsageError] {
                         let target = Target.from_name(value) else {
                             fail UsageError.UnknownTarget(value)
                         }
-                        replace(&mut given.target, Some(target)).is_some()
+                        replace(&mut given.target, Some(target)) is Some(_)
                     },
-                    "--output" => replace(&mut given.output, Some(value)).is_some(),
-                    "--only" => replace(&mut given.only, Some(value)).is_some(),
+                    "--output" => replace(&mut given.output, Some(value)) is Some(_),
+                    "--only" => replace(&mut given.only, Some(value)) is Some(_),
                     "--jobs" => {
                         let count = usize.parse(value) catch _ { 0 }
                         if count == 0 {
                             fail UsageError.NoCount(value)
                         }
-                        replace(&mut given.jobs, Some(count)).is_some()
+                        replace(&mut given.jobs, Some(count)) is Some(_)
                     },
                     _ => {
                         let dump = match value {
@@ -293,7 +293,7 @@ fn arguments(args: &[&Str], of: Kind) -> Result[Arguments, UsageError] {
                             "mir" => Dump.Mir,
                             form => fail UsageError.UnknownDump(form),
                         }
-                        replace(&mut given.dump, Some(dump)).is_some()
+                        replace(&mut given.dump, Some(dump)) is Some(_)
                     },
                 }
             },

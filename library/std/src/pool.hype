@@ -49,7 +49,7 @@ impl[P: Pages] Pool[P] {
             return unsafe { self.pages.map(pages_of(wanted), PAGE) }
         }
         let class = class_of(wanted)
-        if self.free[class].is_none() {
+        if self.free[class] is None {
             // A run of blocks pushed last to first, so the first of them is given first.
             let block = block_of(class)
             let run = match unsafe { self.pages.map(RUN, RUN) } {

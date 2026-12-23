@@ -190,7 +190,7 @@ fn compare_each(text: &[u8], wanted: &[u8]) -> Places {
     if wanted.len() <= text.len() {
         for at in 0..=text.len() - wanted.len() {
             if &text[at..at + wanted.len()] == wanted {
-                if places.first.is_none() {
+                if places.first is None {
                     places.first = Some(at)
                 }
                 places.last = Some(at)

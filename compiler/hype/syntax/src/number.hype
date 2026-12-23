@@ -37,7 +37,7 @@ impl Base {
     }
 
     fn has_digit(self: Self, byte: char) -> bool {
-        byte.digit(self.radix()).is_some()
+        byte.digit(self.radix()) is Some(_)
     }
 }
 
@@ -199,7 +199,7 @@ fn scans(text: &Str, kind: TokenKind, end: usize) {
     let number = Number.scan(text, 0)
     assert(number.kind == kind)
     assert(number.end == end)
-    assert(number.error.is_none())
+    assert(number.error is None)
 }
 
 @test
@@ -415,7 +415,7 @@ fn a_number_is_scanned_from_its_own_start() {
     let number = Number.scan("a + 5_u8;", 4)
     assert(number.kind == TokenKind.Int)
     assert(number.end == 8)
-    assert(number.error.is_none())
+    assert(number.error is None)
     // An error's place counts from the text's start, not the number's.
     let wrong = Number.scan("a + 5u8", 4)
     let at = Span(start: 5, end: 7)

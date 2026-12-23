@@ -1,14 +1,15 @@
 use collections.bit_set.BitSet
-use collections.id.{Id, Run}
-use mir.{Block, ENTRY, Mir, Point, Projection}
+use collections.id.Run
+use mir.{Block, BlockId, ENTRY, Mir, Point, Projection}
 use mir.lower.Lowered
-use mir.move_paths.{Effect, Found, MovePath, MovePaths}
+use mir.move_paths.{Effect, Found, MovePath, MovePathId, MovePaths}
 use program.Program
 use program.adt.{field_count, field_ty}
 use program.def.DefKind
 use program.must_close.MustClose
 use program.ownership.{is_must_close, may_destroy}
-use program.ty.TyKind
+use program.package.Symbol
+use program.ty.{TyId, TyKind}
 use std.alloc.Heap
 use std.cmp.Eq
 use std.iter.Iterator
@@ -40,7 +41,7 @@ pub struct State {
 @derive(Copy, Eq)
 pub struct Unclosed {
     /// The binding it is, or is a part of, where it is of one.
-    pub name: Option[Id[Str]],
+    pub name: Option[Symbol],
     /// What ends it: the scope it ends with, the pattern that leaves it, or the assignment
     /// that writes over it.
     pub ended: NodeId,
@@ -132,7 +133,7 @@ impl Dataflow {
     pub fn walk(
         self: &Self,
         mir: &Mir,
-        block: Id[Block],
+        block: BlockId,
         state: &mut State,
         mut each: &mut fn(Point, usize, Effect, &State),
     ) {
@@ -171,7 +172,7 @@ impl Dataflow {
     }
 
     /// What holds where a block's end starts, after its statements, to `state`.
-    pub fn at_end(self: &Self, mir: &Mir, block: Id[Block], state: &mut State) {
+    pub fn at_end(self: &Self, mir: &Mir, block: BlockId, state: &mut State) {
         state.set(&self.entry[block.index()])
         let run = &mir.blocks[block].statements
         for statement in 0..run.end() - run.start() {
@@ -211,7 +212,7 @@ impl Dataflow {
 
     /// The path that keeps a statement or a block's end from what it does with a place, where
     /// one may hold no value: the place itself, a part of it, or what it is a part of.
-    fn missing(self: &Self, mir: &Mir, effect_def: Effect, state: &State) -> Option[Id[MovePath]] {
+    fn missing(self: &Self, mir: &Mir, effect_def: Effect, state: &State) -> Option[MovePathId] {
         let path = match effect_def {
             .Read(place) | .Move(place) => {
                 let found = self.paths.find(mir, place)
@@ -281,7 +282,7 @@ impl Dataflow {
     /// Whether a place of the type `ty`, at `at`, may hold a must-close value where `state`
     /// holds: one marked, or an enum that holds one, while any part of it may hold a value;
     /// a struct or a tuple that holds one where a field of such a type may.
-    fn is_open(self: &Self, program: &Program, at: Found, ty: Id[TyKind], state: &State) -> bool {
+    fn is_open(self: &Self, program: &Program, at: Found, ty: TyId, state: &State) -> bool {
         let is_by_field = match program.types[ty] {
             // A struct that holds one, by a field or by an argument, is open where a field is.
             .Adt(def:, ..) => program.defs[def].kind == DefKind.Struct &&
@@ -348,13 +349,13 @@ impl Dataflow {
         lowered: &Lowered,
         at: Point,
         nth: usize,
-        path: Id[MovePath],
+        path: MovePathId,
     ) -> NodeId {
         let mir = &lowered.mir
         mut effects: Vec[Effect] = Vec.new(heap)
         mut is_scanned = Vec.filled(heap, mir.blocks.len(), false)
         // The blocks whose every effect is still to scan, the nearest first.
-        mut queue: Vec[Id[Block]] = Vec.new(heap)
+        mut queue: Vec[BlockId] = Vec.new(heap)
         mut next = 0_usize
         mut before = self.last_end(lowered, at, Some(nth), path, &mut effects)
         mut block = at.block
@@ -386,7 +387,7 @@ impl Dataflow {
         lowered: &Lowered,
         last: Point,
         end: Option[usize],
-        path: Id[MovePath],
+        path: MovePathId,
         effects: &mut Vec[Effect],
     ) -> Before {
         let mir = &lowered.mir

@@ -1,12 +1,9 @@
-src/main.hype:31:17: error: `?` would leave the function the closure is written in: a closure runs to its last expression
+src/main.hype:31:23: error: `?` on an `Option` returns its `None`, and what it leaves returns no `Option`
         let n = find()?
-                ^^^^^^^
-src/main.hype:33:12: error: `fail` would leave the function the closure is written in: a closure runs to its last expression
+                      ^
+src/main.hype:33:12: error: `fail` returns an error, and what it leaves returns no `Result`
     run(|| fail 1_i32)
-           ^^^^^^^^^^
-src/main.hype:34:12: error: `return` would leave the function the closure is written in: a closure runs to its last expression
-    run(|| return)
-           ^^^^^^
+           ^^^^
 src/main.hype:43:14: error: `|| x` ends while a reference to it is still used
         pass(|| x)
              ^^^^

@@ -160,10 +160,10 @@ fn bits_and_value_are_each_other_at_the_ends_of_a_type() {
         }
         let one = Number.new(false, 1)
         if min.plus(one.negated()) is Some(below) {
-            assert(bits(ty, below).is_none())
+            assert(bits(ty, below) is None)
         }
         if max.plus(one) is Some(above) {
-            assert(bits(ty, above).is_none())
+            assert(bits(ty, above) is None)
         }
     }
     // A number below zero is held with every high bit on.
@@ -188,11 +188,11 @@ fn extending_keeps_the_bits_a_type_has() {
 fn a_number_past_every_type_is_none() {
     let max = Number.new(false, U64_MAX)
     let two = Number.new(false, 2)
-    assert(max.plus(Number.new(false, 1)).is_none())
-    assert(max.negated().plus(Number.new(true, 1)).is_none())
+    assert(max.plus(Number.new(false, 1)) is None)
+    assert(max.negated().plus(Number.new(true, 1)) is None)
     assert(max.plus(max.negated()) == Some(Number.new(false, 0)))
     assert(two.plus(max.negated()) == Some(Number.new(true, U64_MAX - 2)))
-    assert(max.times(two).is_none())
+    assert(max.times(two) is None)
     assert(two.negated().times(two) == Some(Number.new(true, 4)))
     // Toward zero, and what is left has the left side's sign.
     let seven = Number.new(true, 7)

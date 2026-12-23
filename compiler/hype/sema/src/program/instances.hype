@@ -1,14 +1,14 @@
 //! Every function a program runs, each with the arguments it runs with.
 
 use check.Checker
-use collections.id.{Id, Run}
-use mir.{Block, Callee}
+use collections.id.Run
+use mir.{BlockId, Callee}
 use mir.operators.{of_drop, of_operator}
 use program.{INSTANCE_DEPTH_MAX, NO_ARGS, Program}
 use program.closure.subst_tys
-use program.def.{Def, DefKind}
+use program.def.{DefId, DefKind}
 use program.error.SemaError
-use program.instance.{Caller, DefaultTaken, Instance}
+use program.instance.{Caller, DefaultTaken, Instance, InstanceId}
 use program.layouts.{layout, prepare}
 use program.lazy.Lazy
 use program.ownership.is_unsized
@@ -17,7 +17,7 @@ use program.signature.Signature
 use program.solve.{builtin_operator, instance_of}
 use program.specialize.{reflects, signature_with, specialize}
 use program.subst.{fill, is_broken, subst}
-use program.ty.{Arg, ClosureTy, FnTy, TyKind}
+use program.ty.{Arg, ClosureTy, FnTy, TyId, TyKind, TysId}
 use program.used_effect.written_count
 use program.vtable.{VTable, drop_in_place, dyn_slots, first_slot}
 use std.cmp.Eq
@@ -38,7 +38,7 @@ pub enum RunBy {
 }
 
 /// What an instance is: its function and the arguments of the function's parameters.
-pub fn instance(program: &Program, instance: Id[Instance]) -> Instance {
+pub fn instance(program: &Program, instance: InstanceId) -> Instance {
     program.instances[instance]
 }
 
@@ -53,7 +53,7 @@ pub fn instance(program: &Program, instance: Id[Instance]) -> Instance {
 /// that has one, the result is that.
 pub fn reach_instances(
     program: &mut Program,
-    mut queue: Vec[(instance: Id[Instance], depth: usize)],
+    mut queue: Vec[(instance: InstanceId, depth: usize)],
     run_by: RunBy,
 ) -> Result[(), Reported] {
     mut reached = Ok(())
@@ -76,7 +76,7 @@ pub fn reach_instances(
         reaches.clear()
         let mir = program.mirs.get(&caller) else { panic("walked as it has a body") }
         // One of a type that holds an error, which the body itself has not.
-        if mir.locals.iter().any(|it| layout(program, it.ty).is_none()) {
+        if mir.locals.iter().any(|it| layout(program, it.ty) is None) {
             reached = Err(Reported())
             continue
         }
@@ -143,7 +143,7 @@ pub fn reach_instances(
         }
         // A table calls each instance it holds wherever it is made.
         for (ty:, of:, node:) in &tables {
-            if program.vtables.get(&VTable(ty: *ty, of: *of)).is_some() {
+            if program.vtables.get(&VTable(ty: *ty, of: *of)) is Some(_) {
                 continue
             }
             let start = program.vtable_slots.len()
@@ -224,7 +224,7 @@ pub fn reach_instances(
                 continue
             }
             let called = Instance(def:, args:)
-            let is_supplied = builtin_operator(program, called).is_some() ||
+            let is_supplied = builtin_operator(program, called) is Some(_) ||
                 drop_in_place(program) == Some(def)
             if !is_supplied {
                 match body(program, def, node, caller) {
@@ -282,7 +282,7 @@ pub fn reach_instances(
 /// with the arguments put in, that of the instance alone where the function reflects, or
 /// what the compiler supplies. An error where the function or a type among the arguments
 /// has one, which is reported.
-pub fn instantiate(program: &mut Program, instance: Id[Instance]) -> Result[(), Reported] {
+pub fn instantiate(program: &mut Program, instance: InstanceId) -> Result[(), Reported] {
     let called = program.instances[instance]
     let Instance(def:, args:) = called
     for nth in 0..program.args.get(args).len() {
@@ -301,14 +301,14 @@ pub fn instantiate(program: &mut Program, instance: Id[Instance]) -> Result[(), 
     let supplied = if drop_in_place(program) == Some(def) {
         let pointer = program.ty_lists.get(signature.params)[0]
         Some(of_drop(program.heap, pointer, signature.ret, at))
-    } else if builtin_operator(program, called).is_some() {
+    } else if builtin_operator(program, called) is Some(_) {
         let params = program.ty_lists.get(signature.params)
         Some(of_operator(program.heap, called, params, signature.ret, at))
     } else {
         None
     }
     // A body checked with nothing wrong and not kept is each instance's own.
-    let reflects = supplied.is_none() &&
+    let reflects = supplied is None &&
         program.bodies[def] == Lazy.Done(Ok(())) &&
         !program.generic_mirs.contains(&def)
     if reflects {
@@ -332,7 +332,7 @@ pub fn instantiate(program: &mut Program, instance: Id[Instance]) -> Result[(), 
 /// The parameters of an instance of `signature` as a call passes them: `()` stands for the
 /// implementation of an effect that has no bytes, as the function knows all there is of it
 /// by its type.
-fn passed_params(program: &mut Program, signature: Signature) -> Id[[Id[TyKind]]] {
+fn passed_params(program: &mut Program, signature: Signature) -> TysId {
     mut params = Vec.from_slice(program.heap, program.ty_lists.get(signature.params))
     let first = written_count(program, signature)
     for nth in first..params.len() {
@@ -362,7 +362,7 @@ pub fn check_defaults(program: &mut Program) {
             continue
         }
         let instance = program.instances.intern(Instance(def: item, args:))
-        if program.callers.get(&instance).is_none() {
+        if program.callers.get(&instance) is None {
             program.callers.insert(instance, Caller(instance: None, at:)).drop()
         }
         if !program.specializations.contains(&instance) {
@@ -377,10 +377,10 @@ pub fn check_defaults(program: &mut Program) {
 fn reached_by(
     program: &mut Program,
     called: Instance,
-    caller: Id[Instance],
+    caller: InstanceId,
     node: NodeId,
-) -> Id[Instance] {
-    let is_new = program.instances.get(&called).is_none()
+) -> InstanceId {
+    let is_new = program.instances.get(&called) is None
     let instance = program.instances.intern(called)
     if is_new && !program.args.get(called.args).is_empty() {
         let at = program.location(program.instances[caller].def, node)
@@ -392,12 +392,7 @@ fn reached_by(
 /// The call of the function in the slot `slot` of a table, which takes `params` after
 /// what it is called on and returns `ret`: it is given the first word of the reference to
 /// the `dyn`, or of the `fn`, as each function a table holds takes where its value is.
-pub fn virtual_callee(
-    program: &mut Program,
-    params: Id[[Id[TyKind]]],
-    ret: Id[TyKind],
-    slot: usize,
-) -> Callee {
+pub fn virtual_callee(program: &mut Program, params: TysId, ret: TyId, slot: usize) -> Callee {
     let unit = program.types.intern(TyKind.Unit)
     let first = program.types.intern(TyKind.Ref(mutability: Mutability.Shared, pointee: unit))
     mut all = Vec.new(program.heap)
@@ -407,7 +402,7 @@ pub fn virtual_callee(
 }
 
 /// Writes what the call that ends `block` of the body of `caller` runs.
-fn rewrite_callee(program: &mut Program, caller: Id[Instance], block: Id[Block], written: Callee) {
+fn rewrite_callee(program: &mut Program, caller: InstanceId, block: BlockId, written: Callee) {
     let mir = program.mirs.get_mut(&caller) else { panic("walked as it has a body") }
     let callee = match &mut mir.blocks[block].terminator {
         .Call(callee:, ..) => callee,
@@ -421,9 +416,9 @@ fn rewrite_callee(program: &mut Program, caller: Id[Instance], block: Id[Block],
 /// value needs itself.
 fn body(
     program: &mut Program,
-    def: Id[Def],
+    def: DefId,
     node: NodeId,
-    caller: Id[Instance],
+    caller: InstanceId,
 ) -> Result[(), Reported] {
     match program.bodies[def] {
         .Pending => {

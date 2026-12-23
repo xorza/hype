@@ -13,75 +13,90 @@ comptime FIRST = SECOND
 src/main.hype:8:10: error: computing `PANICS` panicked: division by zero
 comptime PANICS = divide(1, 0)
          ^^^^^^
-src/main.hype:15:36: note: panicked here
+src/main.hype:24:36: note: panicked here
 fn divide(a: i32, b: i32) -> i32 { a / b }
                                    ^^^^^
-src/main.hype:10:10: error: computing `EXTERN` calls `tell`, an `extern fn`, which runs only in the program
+src/main.hype:9:10: error: computing `NEVER` panicked: reached unreachable code
+comptime NEVER = first(false)
+         ^^^^^
+src/main.hype:22:54: note: panicked here
+fn first(holds: bool) -> i32 { if holds { 1 } else { unreachable() } }
+                                                     ^^^^^^^^^^^^^
+src/main.hype:10:10: error: computing `LATER` panicked: not implemented
+comptime LATER = second(true)
+         ^^^^^
+src/main.hype:23:44: note: panicked here
+fn second(holds: bool) -> i32 { if holds { not_implemented() } else { 1 } }
+                                           ^^^^^^^^^^^^^^^^^
+src/main.hype:12:10: error: computing `EXTERN` calls `tell`, an `extern fn`, which runs only in the program
 comptime EXTERN = unsafe { tell(1) }
          ^^^^^^
 src/main.hype:1:18: note: declared here
 unsafe extern fn tell(x: i64)
                  ^^^^
-src/main.hype:11:10: error: computing `SYSCALL` asks the system, which runs only in the program
+src/main.hype:13:10: error: computing `SYSCALL` asks the system, which runs only in the program
 comptime SYSCALL = unsafe { syscall(172, 0, 0, 0, 0, 0, 0) }
          ^^^^^^^
-src/main.hype:12:25: error: the result refers to `1`, which ends with the call
+src/main.hype:14:25: error: the result refers to `1`, which ends with the call
 comptime REFERS: &i32 = &1
                         ^^
-src/main.hype:12:25: note: a value in no place ends with its statement
+src/main.hype:14:25: note: a value in no place ends with its statement
 comptime REFERS: &i32 = &1
                         ^^
-src/main.hype:16:22: error: `missing` is not declared
+src/main.hype:23:44: warning: `not_implemented` is called: a run that comes here ends
+fn second(holds: bool) -> i32 { if holds { not_implemented() } else { 1 } }
+                                           ^^^^^^^^^^^^^^^^^
+src/main.hype:25:22: error: `missing` is not declared
 fn broken() -> i32 { missing }
                      ^^^^^^^
-src/main.hype:20:22: error: `AGAIN` needs its own value
+src/main.hype:29:22: error: `AGAIN` needs its own value
     comptime AGAIN = itself()
                      ^^^^^^^^
-src/main.hype:20:14: note: declared here
+src/main.hype:29:14: note: declared here
     comptime AGAIN = itself()
              ^^^^^
-src/main.hype:26:18: error: `x` is no comptime value: it is known only as the program runs
+src/main.hype:35:18: error: `x` is no comptime value: it is known only as the program runs
     comptime Y = x + 1
                  ^
-src/main.hype:27:17: error: `x` is no comptime value: it is known only as the program runs
+src/main.hype:36:17: error: `x` is no comptime value: it is known only as the program runs
     comptime if x > 0 { }
                 ^
-src/main.hype:28:17: error: expected `bool`, found `i32`
+src/main.hype:37:17: error: expected `bool`, found `i32`
     comptime if 1_i32 { }
                 ^^^^^
-src/main.hype:29:26: error: this names the item marked `@lang(option)`, which no package of the program declares
+src/main.hype:38:26: error: this names the item marked `@lang(option)`, which no package of the program declares
     comptime if 1_i32 is Some(a) { }
                          ^^^^
-src/main.hype:30:35: error: `x` is no comptime value: it is known only as the program runs
+src/main.hype:39:35: error: `x` is no comptime value: it is known only as the program runs
     comptime if false { } else if x > 0 { } else if 1_i32 is Some(a) { }
                                   ^
-src/main.hype:31:45: error: `missing` is not declared
+src/main.hype:40:45: error: `missing` is not declared
     comptime if false { } else { if x > 0 { missing() } }
                                             ^^^^^^^
-src/main.hype:32:23: error: a `comptime for` goes through the `fields` or the `variants` of a type
+src/main.hype:41:23: error: a `comptime for` goes through the `fields` or the `variants` of a type
     comptime for i in 0..2 { }
                       ^^^^
-src/main.hype:38:33: error: the compiler does not check this yet
+src/main.hype:47:33: error: the compiler does not check this yet
 struct Sized { cells: Array[u8, WIDE] }
                                 ^^^^
-src/main.hype:42:22: error: `n` is no comptime value: it is known only as the program runs
+src/main.hype:51:22: error: `n` is no comptime value: it is known only as the program runs
     let a: Array[u8, n] = [1, 2]
                      ^
-src/main.hype:43:22: error: expected a `usize`: an integer literal, a value parameter of the type, or a comptime value of it
+src/main.hype:52:22: error: expected a `usize`: an integer literal, a value parameter of the type, or a comptime value of it
     let b: Array[u8, WIDE] = [1, 2, 3, 4]
                      ^^^^
-src/main.hype:44:22: error: expected a `usize`: an integer literal, a value parameter of the type, or a comptime value of it
+src/main.hype:53:22: error: expected a `usize`: an integer literal, a value parameter of the type, or a comptime value of it
     let c: Array[u8, TEXT] = [1]
                      ^^^^
-src/main.hype:45:22: error: expected a `usize`: an integer literal, a value parameter of the type, or a comptime value of it
+src/main.hype:54:22: error: expected a `usize`: an integer literal, a value parameter of the type, or a comptime value of it
     let d: Array[u8, divide] = [1]
                      ^^^^^^
-src/main.hype:48:10: error: computing `DEEP` makes more than 10000 calls inside one another, or more than 8 MiB of their locals
+src/main.hype:57:10: error: computing `DEEP` makes more than 10000 calls inside one another, or more than 8 MiB of their locals
 comptime DEEP = forever(1)
          ^^^^
-src/main.hype:50:29: note: called here
+src/main.hype:59:29: note: called here
 fn forever(n: i32) -> i32 { forever(n) }
                             ^^^^^^^^^^
-src/main.hype:53:1: error: the compiler has no marker `@must_close(1)` here, and one of the program's own is a struct, named with a capital
+src/main.hype:62:1: error: the compiler has no marker `@must_close(1)` here, and one of the program's own is a struct, named with a capital
 @must_close(1)
 ^^^^^^^^^^^^^^

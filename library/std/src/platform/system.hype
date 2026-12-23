@@ -1,5 +1,6 @@
 //! The system the program is compiled for, asked one way whichever it is: the one place that
-//! tells them apart.
+//! tells them apart. What asks it something is an `unsafe fn`, here and in each system's modules, as
+//! no signature tells of it: the implementation of an effect that calls one answers for that.
 
 use fs.OpenMode
 use io_error.IoError
@@ -68,18 +69,20 @@ pub unsafe fn unmap(pointer: *mut u8, size: usize) {
 
 /// Has a write to a pipe nobody reads give its error, where Linux and macOS would end the program by
 /// `SIGPIPE`.
-pub fn start() {
-    comptime match target().os {
-        .Linux => linux.on_broken_pipe(linux.SIG_IGN),
-        .Macos => macos.ignore_broken_pipe(),
-        // No signal is sent there.
-        .Windows => { },
+pub unsafe fn start() {
+    unsafe {
+        comptime match target().os {
+            .Linux => linux.on_broken_pipe(linux.SIG_IGN),
+            .Macos => macos.ignore_broken_pipe(),
+            // No signal is sent there.
+            .Windows => { },
+        }
     }
 }
 
 /// The words a program starts with: how many arguments it has, where their pointers are,
 /// where the environment's are, a null after them, and three that are the library's.
-pub fn start_words() -> *mut usize {
+pub unsafe fn start_words() -> *mut usize {
     let words = unsafe { start_data() }
     comptime if target().os == Os.Windows {
         unsafe { windows.fill_start(words) }
@@ -98,7 +101,7 @@ pub comptime PANICKING = 4_usize
 pub comptime FREE = 5_usize
 
 /// One of the words that are the library's, which threads change.
-pub fn shared_word(which: usize) -> &Atomic[u64] {
+pub unsafe fn shared_word(which: usize) -> &Atomic[u64] {
     let word: *mut Atomic[u64] = unsafe { start_data().add(which) }.cast()
     unsafe { &*word }
 }
@@ -137,12 +140,14 @@ pub fn is_same_variable(a: &[u8], b: &[u8]) -> bool {
     }
 }
 
-pub fn open(path: &Str, mode: OpenMode) -> Result[i32, IoError] {
+pub unsafe fn open(path: &Str, mode: OpenMode) -> Result[i32, IoError] {
     check_path(path)?
-    comptime match target().os {
-        .Linux => linux.open(path, mode),
-        .Macos => macos.open(path, mode),
-        .Windows => windows.open(path, mode),
+    unsafe {
+        comptime match target().os {
+            .Linux => linux.open(path, mode),
+            .Macos => macos.open(path, mode),
+            .Windows => windows.open(path, mode),
+        }
     }
 }
 
@@ -153,81 +158,97 @@ fn check_path(path: &Str) -> Result[(), IoError] {
     }
 }
 
-pub fn is_folder(path: &Str) -> Result[bool, IoError] {
+pub unsafe fn is_folder(path: &Str) -> Result[bool, IoError] {
     check_path(path)?
-    comptime match target().os {
-        .Linux => linux.is_folder(path),
-        .Macos => macos.is_folder(path),
-        .Windows => windows.is_folder(path),
+    unsafe {
+        comptime match target().os {
+            .Linux => linux.is_folder(path),
+            .Macos => macos.is_folder(path),
+            .Windows => windows.is_folder(path),
+        }
     }
 }
 
 /// Gives the name of each thing in a folder, in no order, and `.` and `..` where the system does.
-pub fn list(path: &Str, give: &mut fn(&[u8])) -> Result[(), IoError] {
+pub unsafe fn list(path: &Str, give: &mut fn(&[u8])) -> Result[(), IoError] {
     check_path(path)?
-    comptime match target().os {
-        .Linux => linux.list(path, give),
-        .Macos => macos.list(path, give),
-        .Windows => windows.list(path, give),
+    unsafe {
+        comptime match target().os {
+            .Linux => linux.list(path, give),
+            .Macos => macos.list(path, give),
+            .Windows => windows.list(path, give),
+        }
     }
 }
 
-pub fn make_folder(path: &Str) -> Result[(), IoError] {
+pub unsafe fn make_folder(path: &Str) -> Result[(), IoError] {
     check_path(path)?
-    comptime match target().os {
-        .Linux => linux.make_folder(path),
-        .Macos => macos.make_folder(path),
-        .Windows => windows.make_folder(path),
+    unsafe {
+        comptime match target().os {
+            .Linux => linux.make_folder(path),
+            .Macos => macos.make_folder(path),
+            .Windows => windows.make_folder(path),
+        }
     }
 }
 
-pub fn remove(path: &Str) -> Result[(), IoError] {
+pub unsafe fn remove(path: &Str) -> Result[(), IoError] {
     check_path(path)?
-    comptime match target().os {
-        .Linux => linux.remove(path),
-        .Macos => macos.remove(path),
-        .Windows => windows.remove(path),
+    unsafe {
+        comptime match target().os {
+            .Linux => linux.remove(path),
+            .Macos => macos.remove(path),
+            .Windows => windows.remove(path),
+        }
     }
 }
 
 /// Gives the path from the root of what is at `path`, with no link in it.
-pub fn real_path(path: &Str, give: &mut fn(&[u8])) -> Result[(), IoError] {
+pub unsafe fn real_path(path: &Str, give: &mut fn(&[u8])) -> Result[(), IoError] {
     check_path(path)?
-    comptime match target().os {
-        .Linux => linux.real_path(path, give),
-        .Macos => macos.real_path(path, give),
-        .Windows => windows.real_path(path, give),
+    unsafe {
+        comptime match target().os {
+            .Linux => linux.real_path(path, give),
+            .Macos => macos.real_path(path, give),
+            .Windows => windows.real_path(path, give),
+        }
     }
 }
 
 /// Fills `into` from its start and gives how many bytes were read: 0 at the end.
-pub fn read(file: i32, into: &mut [u8]) -> Result[usize, IoError] {
-    comptime match target().os {
-        .Linux => linux.read(file, into),
-        .Macos => macos.read(file, into),
-        .Windows => windows.read(file, into),
+pub unsafe fn read(file: i32, into: &mut [u8]) -> Result[usize, IoError] {
+    unsafe {
+        comptime match target().os {
+            .Linux => linux.read(file, into),
+            .Macos => macos.read(file, into),
+            .Windows => windows.read(file, into),
+        }
     }
 }
 
 /// Reads the standard input as `read` does a file: from a console, as its characters.
-pub fn read_input(into: &mut [u8]) -> Result[usize, IoError] {
-    comptime if target().os == Os.Windows {
-        if windows.console(0) is Some(console) {
-            return windows.read_console(console, into)
+pub unsafe fn read_input(into: &mut [u8]) -> Result[usize, IoError] {
+    unsafe {
+        comptime if target().os == Os.Windows {
+            if windows.console(0) is Some(console) {
+                return windows.read_console(console, into)
+            }
         }
+        read(0, into)
     }
-    read(0, into)
 }
 
 /// Writes every byte, in as many writes as the system takes.
-pub fn write(file: i32, bytes: &[u8]) -> Result[(), IoError] {
+pub unsafe fn write(file: i32, bytes: &[u8]) -> Result[(), IoError] {
     mut written = 0_usize
     while written < bytes.len() {
         let rest = &bytes[written..]
-        let count = comptime match target().os {
-            .Linux => linux.write(file, rest)?,
-            .Macos => macos.write(file, rest)?,
-            .Windows => windows.write(file, rest)?,
+        let count = unsafe {
+            comptime match target().os {
+                .Linux => linux.write(file, rest)?,
+                .Macos => macos.write(file, rest)?,
+                .Windows => windows.write(file, rest)?,
+            }
         }
         if count == 0 {
             fail IoError.NoProgress
@@ -239,29 +260,35 @@ pub fn write(file: i32, bytes: &[u8]) -> Result[(), IoError] {
 
 /// Writes the whole text to a standard stream, 1 the output and 2 the error: where that is a
 /// console, as its characters.
-pub fn print(stream: i32, text: &Str) -> Result[(), IoError] {
-    comptime if target().os == Os.Windows {
-        if windows.console(stream) is Some(console) {
-            return windows.print(console, text)
+pub unsafe fn print(stream: i32, text: &Str) -> Result[(), IoError] {
+    unsafe {
+        comptime if target().os == Os.Windows {
+            if windows.console(stream) is Some(console) {
+                return windows.print(console, text)
+            }
         }
+        write(stream, text.as_bytes())
     }
-    write(stream, text.as_bytes())
 }
 
-pub fn close(file: i32) {
-    comptime match target().os {
-        .Linux => linux.close(file),
-        .Macos => macos.close(file),
-        .Windows => windows.close(file),
+pub unsafe fn close(file: i32) {
+    unsafe {
+        comptime match target().os {
+            .Linux => linux.close(file),
+            .Macos => macos.close(file),
+            .Windows => windows.close(file),
+        }
     }
 }
 
 /// The nanoseconds of a clock that never goes back.
-pub fn now_ns() -> i64 {
-    comptime match target().os {
-        .Linux => linux.now_ns(),
-        .Macos => macos.now_ns(),
-        .Windows => windows.now_ns(),
+pub unsafe fn now_ns() -> i64 {
+    unsafe {
+        comptime match target().os {
+            .Linux => linux.now_ns(),
+            .Macos => macos.now_ns(),
+            .Windows => windows.now_ns(),
+        }
     }
 }
 
@@ -289,11 +316,13 @@ pub unsafe fn unlock(word: *mut u64) {
 }
 
 /// How many processors the program may run on, 1 at least.
-pub fn processors() -> usize {
-    comptime match target().os {
-        .Linux => linux.processors(),
-        .Macos => macos.processors(),
-        .Windows => windows.processors(),
+pub unsafe fn processors() -> usize {
+    unsafe {
+        comptime match target().os {
+            .Linux => linux.processors(),
+            .Macos => macos.processors(),
+            .Windows => windows.processors(),
+        }
     }
 }
 
@@ -321,25 +350,32 @@ pub unsafe fn wait_thread(thread: *mut u64) {
 }
 
 /// A number no other thread of the program has, which is not zero.
-pub fn thread_id() -> u64 {
-    comptime match target().os {
-        .Linux => linux.thread_id(),
-        .Macos => macos.thread_id(),
-        .Windows => windows.thread_id(),
+pub unsafe fn thread_id() -> u64 {
+    unsafe {
+        comptime match target().os {
+            .Linux => linux.thread_id(),
+            .Macos => macos.thread_id(),
+            .Windows => windows.thread_id(),
+        }
     }
 }
 
 /// Stops this thread until the program ends.
-pub fn halt() -> Never {
-    comptime match target().os {
-        .Linux => linux.halt(),
-        .Macos => macos.halt(),
-        .Windows => windows.halt(),
+pub unsafe fn halt() -> Never {
+    unsafe {
+        comptime match target().os {
+            .Linux => linux.halt(),
+            .Macos => macos.halt(),
+            .Windows => windows.halt(),
+        }
     }
 }
 
 /// Starts a program with three files as its streams, or with this program's, and with no other file.
-pub fn start_child(command: &Command, streams: Option[Array[i32, 3]]) -> Result[Started, IoError] {
+pub unsafe fn start_child(
+    command: &Command,
+    streams: Option[Array[i32, 3]],
+) -> Result[Started, IoError] {
     check_path(command.program)?
     if command.folder is Some(folder) {
         check_path(folder)?
@@ -349,78 +385,94 @@ pub fn start_child(command: &Command, streams: Option[Array[i32, 3]]) -> Result[
             fail IoError.InvalidArgument
         }
     }
-    comptime match target().os {
-        .Linux => linux_child.start(command, streams),
-        .Macos => macos_child.start(command, streams),
-        .Windows => windows_child.start(command, streams),
+    unsafe {
+        comptime match target().os {
+            .Linux => linux_child.start(command, streams),
+            .Macos => macos_child.start(command, streams),
+            .Windows => windows_child.start(command, streams),
+        }
     }
 }
 
 /// A file a child is given as an input that is at its end.
-pub fn empty_input() -> Result[i32, IoError] {
-    comptime match target().os {
-        .Linux => linux_child.empty_input(),
-        .Macos => macos_child.empty_input(),
-        .Windows => windows_child.empty_input(),
+pub unsafe fn empty_input() -> Result[i32, IoError] {
+    unsafe {
+        comptime match target().os {
+            .Linux => linux_child.empty_input(),
+            .Macos => macos_child.empty_input(),
+            .Windows => windows_child.empty_input(),
+        }
     }
 }
 
 /// A pipe whose `from` is read by `read_pipe`.
-pub fn new_pipe() -> Result[Pipe, IoError] {
-    comptime match target().os {
-        .Linux => linux_child.new_pipe(),
-        .Macos => macos_child.new_pipe(),
-        .Windows => windows_child.new_pipe(),
+pub unsafe fn new_pipe() -> Result[Pipe, IoError] {
+    unsafe {
+        comptime match target().os {
+            .Linux => linux_child.new_pipe(),
+            .Macos => macos_child.new_pipe(),
+            .Windows => windows_child.new_pipe(),
+        }
     }
 }
 
 /// As `read`, of what `wait_ready` says is there.
-pub fn read_pipe(pipe: i32, into: &mut [u8]) -> Result[usize, IoError] {
-    comptime if target().os == Os.Windows {
-        windows_child.read_pipe(pipe, into)
-    } else {
-        read(pipe, into)
+pub unsafe fn read_pipe(pipe: i32, into: &mut [u8]) -> Result[usize, IoError] {
+    unsafe {
+        comptime if target().os == Os.Windows {
+            windows_child.read_pipe(pipe, into)
+        } else {
+            read(pipe, into)
+        }
     }
 }
 
 /// Waits until one of a child's files has something to say, or `ns` have passed. None has where it
 /// ends sooner.
-pub fn wait_ready(child: &ChildFiles, ns: Option[i64]) -> Result[Ready, IoError] {
-    comptime match target().os {
-        .Linux => linux_child.wait_ready(child, ns),
-        .Macos => macos_child.wait_ready(child, ns),
-        .Windows => windows_child.wait_ready(child, ns),
+pub unsafe fn wait_ready(child: &ChildFiles, ns: Option[i64]) -> Result[Ready, IoError] {
+    unsafe {
+        comptime match target().os {
+            .Linux => linux_child.wait_ready(child, ns),
+            .Macos => macos_child.wait_ready(child, ns),
+            .Windows => windows_child.wait_ready(child, ns),
+        }
     }
 }
 
 /// How many bytes a pipe holds that are not read.
-pub fn unread(pipe: i32) -> Result[usize, IoError] {
-    comptime match target().os {
-        .Linux => linux_child.unread(pipe),
-        .Macos => macos_child.unread(pipe),
-        .Windows => windows_child.unread(pipe),
+pub unsafe fn unread(pipe: i32) -> Result[usize, IoError] {
+    unsafe {
+        comptime match target().os {
+            .Linux => linux_child.unread(pipe),
+            .Macos => macos_child.unread(pipe),
+            .Windows => windows_child.unread(pipe),
+        }
     }
 }
 
 /// Waits for the end of a child, once.
-pub fn wait_child(process: i64) -> Result[Ended, IoError] {
+pub unsafe fn wait_child(process: i64) -> Result[Ended, IoError] {
     // Any other stands for several.
     assert(process > 0)
-    comptime match target().os {
-        .Linux => linux_child.wait(process),
-        .Macos => macos_child.wait(process),
-        .Windows => windows_child.wait(process),
+    unsafe {
+        comptime match target().os {
+            .Linux => linux_child.wait(process),
+            .Macos => macos_child.wait(process),
+            .Windows => windows_child.wait(process),
+        }
     }
 }
 
 /// Kills a child nobody has waited for.
-pub fn kill_child(process: i64) -> Result[(), IoError] {
+pub unsafe fn kill_child(process: i64) -> Result[(), IoError] {
     // Any other stands for several, -1 for all there are.
     assert(process > 0)
-    comptime match target().os {
-        .Linux => linux_child.kill(process),
-        .Macos => macos_child.kill(process),
-        .Windows => windows_child.kill(process),
+    unsafe {
+        comptime match target().os {
+            .Linux => linux_child.kill(process),
+            .Macos => macos_child.kill(process),
+            .Windows => windows_child.kill(process),
+        }
     }
 }
 

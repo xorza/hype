@@ -4,3 +4,4 @@ pub impl A { }
 pub unsafe impl B { }
 pub let y = 2
 @a pub mut z = 3
+trait T { pub type D }

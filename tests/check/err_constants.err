@@ -1,0 +1,57 @@
+src/main.hype:10:14: error: `LIMIT` is a constant, and a name in a pattern is a new one: compare with it, as `n if n == LIMIT` does, or give what is bound another name
+        Some(LIMIT) => { },
+             ^^^^^
+src/limits.hype:1:14: note: declared here
+pub comptime LIMIT = 1_i32
+             ^^^^^
+src/main.hype:11:18: error: `LOCAL` is a constant, and a name in a pattern is a new one: compare with it, as `n if n == LOCAL` does, or give what is bound another name
+        Some(mut LOCAL) => { },
+                 ^^^^^
+src/main.hype:3:10: note: declared here
+comptime LOCAL = 2_i32
+         ^^^^^
+src/main.hype:15:14: error: `N` is a constant, and a name in a pattern is a new one: compare with it, as `n if n == N` does, or give what is bound another name
+        Some(N) => { },
+             ^
+src/main.hype:8:10: note: declared here
+fn names[comptime N: usize](n: Option[i32], size: Option[usize], shape: Shape) {
+         ^^^^^^^^^^^^^^^^^
+src/main.hype:19:9: error: `LIMIT` is a constant, and a name in a pattern is a new one: compare with it, as `n if n == LIMIT` does, or give what is bound another name
+        LIMIT => { },
+        ^^^^^
+src/limits.hype:1:14: note: declared here
+pub comptime LIMIT = 1_i32
+             ^^^^^
+src/main.hype:21:9: error: `LIMIT` is a constant, and a name in a pattern is a new one: compare with it, as `n if n == LIMIT` does, or give what is bound another name
+    for LIMIT in &[1_i32, 2] { }
+        ^^^^^
+src/limits.hype:1:14: note: declared here
+pub comptime LIMIT = 1_i32
+             ^^^^^
+src/main.hype:23:29: error: `HERE` is a constant, and a name in a pattern is a new one: compare with it, as `n if n == HERE` does, or give what is bound another name
+    let is_here = n is Some(HERE) && true
+                            ^^^^
+src/main.hype:22:14: note: declared here
+    comptime HERE = 3_i32
+             ^^^^
+src/main.hype:25:23: error: `LIMIT` is a constant, and a name in a pattern is a new one: compare with it, as `n if n == LIMIT` does, or give what is bound another name
+        Shape.Rect(w: LIMIT, ..) | Shape.Rect(h: LIMIT, ..) => { },
+                      ^^^^^
+src/limits.hype:1:14: note: declared here
+pub comptime LIMIT = 1_i32
+             ^^^^^
+src/main.hype:25:50: error: `LIMIT` is a constant, and a name in a pattern is a new one: compare with it, as `n if n == LIMIT` does, or give what is bound another name
+        Shape.Rect(w: LIMIT, ..) | Shape.Rect(h: LIMIT, ..) => { },
+                                                 ^^^^^
+src/limits.hype:1:14: note: declared here
+pub comptime LIMIT = 1_i32
+             ^^^^^
+src/main.hype:32:42: error: `LIMIT` is a constant, and a name in a pattern is a new one: compare with it, as `n if n == LIMIT` does, or give what is bound another name
+        comptime for v in E.variants { v(LIMIT) => { } }
+                                         ^^^^^
+src/limits.hype:1:14: note: declared here
+pub comptime LIMIT = 1_i32
+             ^^^^^
+src/main.hype:51:5: note: found in the instance `variants[Shape]`
+    variants(Shape.Dot)
+    ^^^^^^^^^^^^^^^^^^^

@@ -1,17 +1,18 @@
 use collections.id.Id
 use link.file.File
-use link.object.{Datum, DatumKind, Function, Import, Object}
+use link.object.{Datum, DatumId, DatumKind, Function, FunctionId, Import, ImportId, Object}
 use link.relocation.{DataRelocation, SymbolRef}
 use link.row.{Row, Source, SourcePlace}
 use names.{Item, LineKey, Name, Names, SLOT_SIZE, TABLE_SLOTS}
 use sema.program.Program
-use sema.program.comptime_value.Global
-use sema.program.instance.Instance
+use sema.program.comptime_value.{Global, GlobalId}
+use sema.program.instance.{Instance, InstanceId}
 use sema.program.intrinsic.START_WORDS
 use sema.program.layouts.layout
 use sema.program.names.run_file
-use sema.program.vtable.{VTable, vtable_instances, vtable_ty}
-use source.source_file.SourceFile
+use sema.program.package.Symbol
+use sema.program.vtable.{VTableId, vtable_instances, vtable_ty}
+use source.source_file.FileId
 use std.alloc.Heap
 use std.cmp.Eq
 use std.hash.Hash
@@ -30,26 +31,26 @@ use writer.CodeLine
 pub struct Symbols {
     heap: Heap,
     pub object: Object,
-    functions: Map[Item, Id[Function]],
+    functions: Map[Item, FunctionId],
     /// The functions named, in the order they were.
     queue: Vec[Item],
     /// How many of them the object holds: the first ones.
     written: usize,
-    lines: Map[LineKey, Id[Datum]],
-    texts: Map[Id[Str], Id[Datum]],
+    lines: Map[LineKey, DatumId],
+    texts: Map[Symbol, DatumId],
     /// The bytes of each comptime value a body copies.
-    globals: Map[Id[Global], Id[Datum]],
+    globals: Map[GlobalId, DatumId],
     /// The table of each type a body makes a `dyn` of.
-    tables: Map[Id[VTable], Id[Datum]],
+    tables: Map[VTableId, DatumId],
     /// The block the library's heap keeps its state in, where a call of the heap is
     /// written.
-    heap_state: Option[Id[Datum]],
+    heap_state: Option[DatumId],
     /// The words the program's start writes, `start_data`'s.
-    start_data: Option[Id[Datum]],
+    start_data: Option[DatumId],
     /// The functions of the system's library the code calls, by their names.
-    imports: Map[String, Id[Import]],
+    imports: Map[String, ImportId],
     /// The files the functions are written in.
-    sources: Map[Id[SourceFile], Id[Source]],
+    sources: Map[FileId, Id[Source]],
     /// A buffer for the name of a source file.
     text: String,
 }
@@ -75,11 +76,11 @@ impl Symbols {
     }
 
     /// The id a function has in the object, or will have when it is written.
-    pub fn function(self: &mut Self, item: Item) -> Id[Function] {
+    pub fn function(self: &mut Self, item: Item) -> FunctionId {
         if self.functions.get(&item) is Some(id) {
             return *id
         }
-        let id = Id[Function].new(self.functions.len())
+        let id = FunctionId.new(self.functions.len())
         self.functions.insert(item, id).drop()
         self.queue.push(item)
         id
@@ -87,7 +88,7 @@ impl Symbols {
 
     /// The function of the system's library of the name C has it under: imported once,
     /// however many calls name it.
-    fn import(self: &mut Self, name: &Str) -> Id[Import] {
+    fn import(self: &mut Self, name: &Str) -> ImportId {
         if self.imports.get(name) is Some(id) {
             return *id
         }
@@ -98,7 +99,7 @@ impl Symbols {
 
     /// The functions named that the object does not hold yet, in the order they were.
     pub fn waiting(self: &Self) -> &[Item] {
-        &self.queue.as_slice()[self.written..]
+        &self.queue[self.written..]
     }
 
     /// What a name of a function's code is in the object.
@@ -122,7 +123,7 @@ impl Symbols {
         program: &Program,
         name: &Str,
         code: &[u8],
-        file: Option[Id[SourceFile]],
+        file: Option[FileId],
         lines: &[CodeLine],
     ) {
         let start = self.object.code_len()
@@ -147,7 +148,7 @@ impl Symbols {
         self.written += 1
     }
 
-    fn source(self: &mut Self, program: &Program, file: Id[SourceFile]) -> Id[Source] {
+    fn source(self: &mut Self, program: &Program, file: FileId) -> Id[Source] {
         if self.sources.get(&file) is Some(source) {
             return *source
         }
@@ -159,7 +160,7 @@ impl Symbols {
     }
 
     /// The line of a panic: one datum, however many checks print it.
-    fn line(self: &mut Self, key: LineKey, line: &Str) -> Id[Datum] {
+    fn line(self: &mut Self, key: LineKey, line: &Str) -> DatumId {
         if self.lines.get(&key) is Some(datum) {
             return *datum
         }
@@ -169,7 +170,7 @@ impl Symbols {
     }
 
     /// The text of a string literal: one datum, however many places name it.
-    fn text(self: &mut Self, program: &Program, text: Id[Str]) -> Id[Datum] {
+    fn text(self: &mut Self, program: &Program, text: Symbol) -> DatumId {
         if self.texts.get(&text) is Some(datum) {
             return *datum
         }
@@ -180,7 +181,7 @@ impl Symbols {
     }
 
     /// The bytes a `comptime` binding computed: one datum, however many places name it.
-    fn global(self: &mut Self, program: &Program, global: Id[Global]) -> Id[Datum] {
+    fn global(self: &mut Self, program: &Program, global: GlobalId) -> DatumId {
         if self.globals.get(&global) is Some(datum) {
             return *datum
         }
@@ -195,7 +196,7 @@ impl Symbols {
     /// The table of a `dyn` or a `fn`: the size and the alignment of the type it is made of,
     /// then four bytes a slot, each the distance from the table's start to the function it
     /// calls, which a call adds to the table's address. One datum, however many places make it.
-    fn table(self: &mut Self, program: &Program, table: Id[VTable]) -> Id[Datum] {
+    fn table(self: &mut Self, program: &Program, table: VTableId) -> DatumId {
         if self.tables.get(&table) is Some(datum) {
             return *datum
         }
@@ -221,7 +222,7 @@ impl Symbols {
     /// The block of the library's heap, of the type `runtime`, `runtime_alloc` or
     /// `runtime_free`, takes a `*mut` to first: every byte zero as the program starts, the
     /// one state the library declares so. One datum, however many calls name it.
-    fn heap_state(self: &mut Self, program: &Program, runtime: Id[Instance]) -> Id[Datum] {
+    fn heap_state(self: &mut Self, program: &Program, runtime: InstanceId) -> DatumId {
         if self.heap_state is Some(datum) {
             return datum
         }
@@ -235,7 +236,7 @@ impl Symbols {
     }
 
     /// The words `start_data` gives, every byte zero as the program starts.
-    fn start_data(self: &mut Self) -> Id[Datum] {
+    fn start_data(self: &mut Self) -> DatumId {
         if self.start_data is Some(datum) {
             return datum
         }
@@ -244,7 +245,7 @@ impl Symbols {
         datum
     }
 
-    fn zeros(self: &mut Self, size: usize, align: usize) -> Id[Datum] {
+    fn zeros(self: &mut Self, size: usize, align: usize) -> DatumId {
         let zeros = Vec.filled(self.heap, size, 0_u8)
         self.object.add_datum(zeros.as_slice(), align, DatumKind.Writable)
     }

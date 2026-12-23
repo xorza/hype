@@ -4,7 +4,7 @@ unsafe = true
 //- main
 // Closures refused: one that changes what it captures where it is taken as `&fn`, one that
 // moves out what it captures by reference or what it may be called again after, `return`, `?`
-// and `fail` in one, one of another number of parameters or of another parameter type, a
+// and `fail` in one whose result is another or not known, one of another number of parameters or of another parameter type, a
 // function of another `fn`, one that outlives what it borrows or borrows what is lent
 // already, one inside another that does with what that one holds what it could not itself, one
 // that gives a reference to its own argument for a type parameter, one whose parameter has a type

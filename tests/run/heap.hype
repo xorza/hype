@@ -84,8 +84,8 @@ fn pool(heap: &Heap)
     say(i64.from(pool.pages().mapped))
     unsafe { pool.free(page, 1, 4096) }
     // No alignment above a page's, and none of no power of two.
-    say(if unsafe { pool.alloc(1, 8192) }.is_none() { 1 } else { 0 })
-    say(if unsafe { pool.alloc(1, 24) }.is_none() { 1 } else { 0 })
+    say(if unsafe { pool.alloc(1, 8192) } is None { 1 } else { 0 })
+    say(if unsafe { pool.alloc(1, 24) } is None { 1 } else { 0 })
 }
 
 struct Node { value: i64, next: Option[*mut Node] }

@@ -1,6 +1,5 @@
 //- package
 name = "corpus.destroy"
-unsafe = true
 allow_unsafe = ["hype.std"]
 dependencies = (std: (path: "../library/std"))
 //- main
@@ -10,27 +9,23 @@ dependencies = (std: (path: "../library/std"))
 // value's own runs first, then its fields', in the order declared.
 use std.iter.Iterator
 use std.ops.Destroy
-use std.platform.system
-use std.text_buffer.show_buffered
+use std.out.{Out, print}
 
-// A destructor and an allocator use no effect, so this asks the library's system itself.
-fn say(x: i64) {
-    show_buffered("${x}\n", |text| system.write(1, text.as_bytes()) catch _ { })
-}
-
-struct Loud { n: i64 }
+// A destructor uses no effect. What its value holds may: a closure that prints, of the function
+// that wrote it.
+struct Loud { n: i64, say: &fn(i64) }
 
 impl Destroy for Loud {
     fn destroy(self: &mut Self) {
-        say(self.n)
+        self.say(self.n)
     }
 }
 
-struct Pair { a: Loud, b: Loud, tag: i64 }
+struct Pair { a: Loud, b: Loud, tag: i64, say: &fn(i64) }
 
 impl Destroy for Pair {
     fn destroy(self: &mut Self) {
-        say(self.tag)
+        self.say(self.tag)
     }
 }
 
@@ -39,43 +34,43 @@ struct Quiet { first: Loud, second: Loud }
 
 enum Maybe { Held(loud: Loud), Empty }
 
-fn make(n: i64) -> Loud {
-    Loud(n:)
+fn make(n: i64, say: &fn(i64)) -> Loud {
+    Loud(n:, say:)
 }
 
 fn read(loud: &Loud) -> i64 {
     loud.n * 10
 }
 
-fn returns(early: bool) -> i64 {
-    let first = Loud(n: 31)
-    let second = Loud(n: 32)
+fn returns(early: bool, say: &fn(i64)) -> i64 {
+    let first = Loud(n: 31, say:)
+    let second = Loud(n: 32, say:)
     if early {
         return 1
     }
     2
 }
 
-fn tail() -> i64 {
-    let local = Loud(n: 61)
-    read(&make(62))
+fn tail(say: &fn(i64)) -> i64 {
+    let local = Loud(n: 61, say:)
+    read(&make(62, say))
 }
 
-fn take(loud: Loud) {
+fn take(loud: Loud, say: &fn(i64)) {
     say(100)
 }
 
 // A type parameter's value ends as its argument's does, and a destructor of an impl for some
 // arguments runs for those alone.
 struct Boxed[T] { held: T }
-struct Tagged[T] { tag: T }
+struct Tagged[T] { tag: T, say: &fn(i64) }
 impl Destroy for Tagged[i64] {
     fn destroy(self: &mut Self) {
-        say(self.tag)
+        self.say(self.tag)
     }
 }
 
-fn end[T](value: T) {
+fn end[T](value: T, say: &fn(i64)) {
     say(110)
 }
 
@@ -83,83 +78,88 @@ fn call(f: fn()) {
     f()
 }
 
-fn main() {
+fn main()
+        uses Out {
+    all(|x| print(x))
+}
+
+fn all(say: &fn(i64)) {
     // 2, 1
     {
-        let one = Loud(n: 1)
-        let two = Loud(n: 2)
+        let one = Loud(n: 1, say:)
+        let two = Loud(n: 2, say:)
     }
     // `quiet`, declared last, first: 13, 14, then 10, 11, 12
     {
-        let pair = Pair(a: Loud(n: 11), b: Loud(n: 12), tag: 10)
-        let quiet = Quiet(first: Loud(n: 13), second: Loud(n: 14))
+        let pair = Pair(a: Loud(n: 11, say:), b: Loud(n: 12, say:), tag: 10, say:)
+        let quiet = Quiet(first: Loud(n: 13, say:), second: Loud(n: 14, say:))
     }
     // 21, 22, 20
     {
-        let later = Loud(n: 20)
-        let now = Loud(n: 21)
+        let later = Loud(n: 20, say:)
+        let now = Loud(n: 21, say:)
         now.drop()
         say(22)
     }
     // 32, 31, then 1
-    say(returns(true))
+    say(returns(true, say))
     // 410, then 41
-    say(read(&make(41)))
+    say(read(&make(41, say)))
     // 51
     {
-        let held = Maybe.Held(Loud(n: 51))
+        let held = Maybe.Held(Loud(n: 51, say:))
         let empty = Maybe.Empty
     }
     // the temporary, then the binding: 62, 61, then 620
-    say(tail())
+    say(tail(say))
     // 71, 72, 73
     {
-        let all = [Loud(n: 71), Loud(n: 72), Loud(n: 73)]
+        let all = [Loud(n: 71, say:), Loud(n: 72, say:), Loud(n: 73, say:)]
     }
     // 91, 93, 92
     {
-        mut slot = Loud(n: 91)
-        slot = Loud(n: 92)
+        mut slot = Loud(n: 91, say:)
+        slot = Loud(n: 92, say:)
         say(93)
     }
     // 100, 101: the parameter ends where `take` returns, and nothing here
-    take(Loud(n: 101))
+    take(Loud(n: 101, say:), say)
     // 110, 111, then 120 and no more: a `Tagged[bool]` has no destructor
-    end(Boxed(held: Loud(n: 111)))
+    end(Boxed(held: Loud(n: 111, say:)), say)
     {
-        let tagged = Tagged(tag: 120_i64)
-        let other = Tagged(tag: true)
+        let tagged = Tagged(tag: 120_i64, say:)
+        let other = Tagged(tag: true, say:)
     }
     // A closure's capture where its statement ends, then a tuple's part: 130, 131, 132
     {
-        let pair = (loud: Loud(n: 132), n: 0_i64)
-        let kept = Loud(n: 131)
+        let pair = (loud: Loud(n: 132, say:), n: 0_i64)
+        let kept = Loud(n: 131, say:)
         call(move || say(kept.n - 1))
     }
     // What the head of a loop is made with ends after it: 140, 141, 142, then the end of
     // what each turn is of, 143. A loop left early ends it all the same: 150, then 151.
-    for n in lent(&make(143)) {
+    for n in lent(&make(143, say)) {
         say(140 + n)
     }
-    for n in lent(&make(151)) {
+    for n in lent(&make(151, say)) {
         say(150 + n)
         break
     }
     // And with a block's value: 160, then 161.
-    with Told = Teller(of: &make(161)) {
-        Told.tell()
+    with Told = Teller(of: &make(161, say).n) {
+        say(Told.told())
     }
     // The last expression of a block, before the block's bindings: 170, 171, then 172.
     {
-        let kept = Loud(n: 172)
-        for n in lent(&make(171)) {
+        let kept = Loud(n: 172, say:)
+        for n in lent(&make(171, say)) {
             say(170 + n)
             break
         }
     }
     // What `..` leaves out of a value taken ends where the arm begins: 182, 180, then 181.
     {
-        let quiet = Quiet(first: Loud(n: 181), second: Loud(n: 182))
+        let quiet = Quiet(first: Loud(n: 181, say:), second: Loud(n: 182, say:))
         match quiet.move() {
             Quiet(first:, ..) => say(180),
         }
@@ -185,13 +185,13 @@ impl Iterator for Lent {
 }
 
 effect Told {
-    fn tell(self: &Self)
+    fn told(self: &Self) -> i64
 }
 
-struct Teller { of: &Loud }
+struct Teller { of: &i64 }
 
 impl Told for Teller {
-    fn tell(self: &Self) {
-        say(self.of.n - 1)
+    fn told(self: &Self) -> i64 {
+        *self.of - 1
     }
 }

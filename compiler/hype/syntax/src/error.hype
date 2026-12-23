@@ -1,8 +1,7 @@
 //! What is wrong with a text.
 
-use collections.id.Id
 use source.diagnostic.{Diagnostic, Place, Severity}
-use source.source_file.SourceFile
+use source.source_file.FileId
 use source.span.{Location, Span}
 use std.alloc.Heap
 use std.cmp.Eq
@@ -22,7 +21,7 @@ pub struct SyntaxError { pub kind: SyntaxErrorKind, pub at: Span }
 
 impl SyntaxError {
     /// The error as a reader sees it, in the file it is of.
-    pub fn diagnostic(self: Self, heap: Heap, file: Id[SourceFile]) -> Diagnostic {
+    pub fn diagnostic(self: Self, heap: Heap, file: FileId) -> Diagnostic {
         Diagnostic(
             severity: Severity.Error,
             message: self.kind.message(heap),

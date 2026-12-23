@@ -1,26 +1,32 @@
 use collections.id.Id
 use manifest.package.Manifest
 use program.entry.Tests
-use program.instance.Instance
-use program.module.Module
+use program.instance.InstanceId
+use program.module.ModuleId
 use program.reported.Reported
-use source.source_file.SourceFile
+use source.source_file.FileId
 use std.cmp.Eq
 use std.map.Map
 use std.marker.Copy
+
+/// A name, interned: two are equal exactly when their texts are.
+pub comptime Symbol = Id[Str]
+/// A module's path in its package, as `world.map`, interned.
+pub comptime PathId = Id[[Symbol]]
+pub comptime PackageId = Id[Package]
 
 /// A folder with a manifest and the modules under its `src/`.
 pub struct Package {
     pub manifest: Result[Manifest, Reported],
     /// The file of its manifest.
-    pub manifest_file: Id[SourceFile],
-    pub modules: Map[Id[[Id[Str]]], Id[Module]],
+    pub manifest_file: FileId,
+    pub modules: Map[PathId, ModuleId],
     /// The packages its manifest depends on, by the names its `use` paths start with.
-    pub dependencies: Map[Id[Str], Id[Package]],
+    pub dependencies: Map[Symbol, PackageId],
     pub place: PackagePlace,
     /// The `fn main` of its module `main`, with the default implementation of each effect it
     /// uses, found by the check.
-    pub entry: Option[Id[Instance]],
+    pub entry: Option[InstanceId],
     /// Its tests, where it is being built and has one, found by the check.
     pub tests: Option[Tests],
 }
@@ -29,7 +35,7 @@ pub struct Package {
 @derive(Copy)
 pub struct PackagePlace {
     /// The file of the workspace that lists it, where one does.
-    pub workspace: Option[Id[SourceFile]],
+    pub workspace: Option[FileId],
     pub role: Role,
 }
 

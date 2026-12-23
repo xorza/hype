@@ -502,7 +502,12 @@ impl fmt::Display for TyName<'_> {
                 let program = self.program;
                 f.write_str("dyn ")?;
                 self.def(def, f)?;
-                write!(f, "{}{threads}", self.args(&program.args[args]))
+                self.args(&program.args[args]).fmt(f)?;
+                // One of an effect is both with no mark.
+                if program.is_effect(def) {
+                    return Ok(());
+                }
+                threads.fmt(f)
             }
             TyKind::Fn(FnTy {
                 params,
@@ -530,16 +535,22 @@ impl fmt::Display for TyName<'_> {
                 if program.types[ret] != TyKind::Unit {
                     write!(f, " -> {}", self.part(ret))?;
                 }
-                match from {
-                    [] => {}
-                    [only] => write!(f, " from p{only}")?,
-                    [first, rest @ ..] => {
-                        write!(f, " from (p{first}")?;
-                        for nth in rest {
-                            write!(f, ", p{nth}")?;
+                for (place, &nth) in from.iter().enumerate() {
+                    f.write_str(match (place, from.len()) {
+                        (0, 1) => " from ",
+                        (0, _) => " from (",
+                        _ => ", ",
+                    })?;
+                    match nth.checked_sub(index::from_usize(written)) {
+                        None => write!(f, "p{nth}")?,
+                        Some(nth) => {
+                            let effect = program.effect_of_pair(passed[index::to_usize(nth)]);
+                            self.def(effect.expect("counted as one"), f)?;
                         }
-                        f.write_str(")")?;
                     }
+                }
+                if from.len() > 1 {
+                    f.write_str(")")?;
                 }
                 for (nth, &pair) in passed.iter().enumerate() {
                     f.write_str(if nth == 0 { " uses " } else { ", " })?;

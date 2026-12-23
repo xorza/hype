@@ -1,7 +1,6 @@
 use arguments.{Arguments, saturating_add, saturating_multiple}
-use collections.id.Id
 use macro_assembler.Parts
-use sema.mir.{Local, Mir, RESULT}
+use sema.mir.{LocalId, Mir, RESULT}
 use sema.program.Program
 use sema.program.layouts.{layout, repr}
 use sema.value.scalar.Repr
@@ -131,7 +130,7 @@ impl Frame {
         true
     }
 
-    pub fn home(self: &Self, local: Id[Local]) -> Home {
+    pub fn home(self: &Self, local: LocalId) -> Home {
         self.homes[local.index()]
     }
 }

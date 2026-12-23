@@ -79,6 +79,9 @@ impl<'a> Operators<'a> {
                 [value, out] if operator == LangOperator::Show => {
                     operators.show(value, out, written)
                 }
+                [value] if operator == LangOperator::IntoIter => {
+                    operators.assign(dest, Rvalue::Use(value), written)
+                }
                 [operand] => {
                     debug_assert_eq!(operator, LangOperator::Neg);
                     let op = UnOp::Neg;
@@ -116,7 +119,10 @@ impl<'a> Operators<'a> {
                 let [lhs, rhs] = [lhs, rhs].map(|lent| Operand::Copy(self.lent(lent)));
                 self.cmp(lhs, rhs, written)
             }
-            LangOperator::Neg | LangOperator::Show | LangOperator::Parse => {
+            LangOperator::Neg
+            | LangOperator::Show
+            | LangOperator::Parse
+            | LangOperator::IntoIter => {
                 unreachable!("it is no binary operator")
             }
         }

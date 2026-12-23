@@ -1,6 +1,8 @@
 use collections.id.Id
-use program.impl_block.ImplBlock
-use program.module.Module
+use program.impl_block.ImplId
+use program.module.{Module, ModuleId}
+use program.package.Symbol
+use program.ty.TyId
 use std.cmp.Eq
 use std.fmt.Show
 use std.marker.Copy
@@ -9,12 +11,14 @@ use syntax.ast.Ast
 use syntax.node.{NodeId, Visibility}
 use syntax.token.TokenId
 
+pub comptime DefId = Id[Def]
+
 /// An item a module declares under a name, or an item of a trait or of an `impl` block.
 @derive(Copy, Eq)
 pub struct Def {
     pub kind: DefKind,
-    pub name: Id[Str],
-    pub module: Id[Module],
+    pub name: Symbol,
+    pub module: ModuleId,
     /// The item in the tree of the module's file.
     pub node: NodeId,
     pub visibility: Visibility,
@@ -27,16 +31,16 @@ pub enum Parent {
     /// Its module, under its name.
     Module,
     /// An `impl` block: a function of a type, or an item of an impl of a trait.
-    Impl(block: Id[ImplBlock]),
+    Impl(block: ImplId),
     /// A trait, `def`: a method, with its body where it has a default, or an associated type.
-    Trait(def: Id[Def]),
+    Trait(def: DefId),
     /// The body of the function `def`: a closure written in it.
-    Body(def: Id[Def]),
+    Body(def: DefId),
 }
 
 impl Parent {
     /// The `impl` block it is, where it is one.
-    pub fn block(self: Self) -> Option[Id[ImplBlock]] {
+    pub fn block(self: Self) -> Option[ImplId] {
         match self {
             .Impl(block) => Some(block),
             .Module | .Trait(..) | .Body(..) => None,
@@ -60,6 +64,8 @@ pub enum DefKind {
     /// declared where the check meets it, as rustc gives an anonymous constant its own
     /// [`DefId`](https://rustc-dev-guide.rust-lang.org/hir.html#identifiers-in-the-hir).
     Comptime,
+    /// A `comptime` binding of a module that names a type: `comptime TyId = TyId`.
+    TypeName,
     /// A closure, the function a body writes in itself, declared where the check meets it
     /// as a body's comptime value is. Its name is `{closure#N}`, the closures of its body
     /// counted from 0.

@@ -1,0 +1,175 @@
+main.<Down as Iterator>.next(self: &mut Down) -> Option[i32]
+  Block: Option[i32]
+    value: Variant None: Option[i32]
+main.<Bag as IntoIterator>.into_iter(self: Bag) -> Down
+  Block: Down
+    value: Struct: Down
+      left: Field left: i32
+        Binding self: Bag
+main.first(from: I) -> Option[I.IntoIter.Item]
+  Block: Option[I.IntoIter.Item]
+    Let mut iter: I.IntoIter
+      Call IntoIterator.into_iter[I]: I.IntoIter
+        Move: I
+          Binding from: I
+    value: Call Iterator.next[I.IntoIter]: Option[I.IntoIter.Item]
+      Ref mut: &mut I.IntoIter
+        Binding iter: I.IntoIter
+main.counted(from: I) -> ()
+  Block: ()
+    value: Match: ()
+      Arm: ()
+        Binding mut for: I.IntoIter
+        Loop: ()
+          Match: ()
+            Arm: ()
+              Variant Some: Option[I.IntoIter.Item]
+                value: Wild: I.IntoIter.Item
+              Block: ()
+            Arm: Never
+              Variant None: Option[I.IntoIter.Item]
+              Break: Never
+            Call Iterator.next[I.IntoIter]: Option[I.IntoIter.Item]
+              Ref mut: &mut I.IntoIter
+                Binding for: I.IntoIter
+      Call IntoIterator.into_iter[I]: I.IntoIter
+        Move: I
+          Binding from: I
+main.passed(from: I) -> ()
+  Block: ()
+    value: Call counted[I]: ()
+      Move: I
+        Binding from: I
+main.both(bag: Bag, down: Down) -> ()
+  Block: ()
+    Let a: Option[i32]
+      Call first[Bag]: Option[i32]
+        Move: Bag
+          Binding bag: Bag
+    Let b: Option[i32]
+      Call first[Down]: Option[i32]
+        Move: Down
+          Binding down: Down
+    Call passed[Down]: ()
+      Struct: Down
+        left: Literal 1: i32
+    Let own: Down
+      Call IntoIterator.into_iter[Down]: Down
+        Struct: Down
+          left: Literal 1: i32
+main.<Row as Index[usize]>.index(self: &Row, index: usize) -> &i32
+  Block: &i32
+    value: Ref: &i32
+      Index: i32
+        Field cells: Array[i32, 4]
+          Deref: Row
+            Binding self: &Row
+        index: Binding index: usize
+main.<Row as Index[Range[usize]]>.index(self: &Row, index: Range[usize]) -> &[i32]
+  Block: &[i32]
+    value: Ref: &[i32]
+      Slice: [i32]
+        Field cells: Array[i32, 4]
+          Deref: Row
+            Binding self: &Row
+        start: Field start: usize
+          Binding index: Range[usize]
+        end: Field end: usize
+          Binding index: Range[usize]
+main.<Row as IndexMut[Range[usize]]>.index_mut(self: &mut Row, index: Range[usize]) -> &mut [i32]
+  Block: &mut [i32]
+    value: Ref mut: &mut [i32]
+      Slice: [i32]
+        Field cells: Array[i32, 4]
+          Deref: Row
+            Binding self: &mut Row
+        start: Field start: usize
+          Binding index: Range[usize]
+        end: Field end: usize
+          Binding index: Range[usize]
+main.<Row as Index[RangeInclusive[usize]]>.index(self: &Row, index: RangeInclusive[usize]) -> &[i32]
+  Block: &[i32]
+    value: Unsize: &[i32]
+      Ref: &Array[i32, 4]
+        Field cells: Array[i32, 4]
+          Deref: Row
+            Binding self: &Row
+main.<Row as Index[RangeFrom[usize]]>.index(self: &Row, index: RangeFrom[usize]) -> &[i32]
+  Block: &[i32]
+    value: Unsize: &[i32]
+      Ref: &Array[i32, 4]
+        Field cells: Array[i32, 4]
+          Deref: Row
+            Binding self: &Row
+main.ranges(row: Row, at: Range[usize]) -> ()
+  Block: ()
+    Let mut row#1: Row
+      Move: Row
+        Binding row: Row
+    Let one: i32
+      Deref: i32
+        Call Index.index[Row, usize]: &i32
+          Ref: &Row
+            Binding row#1: Row
+          Literal 2: usize
+    Let some: &[i32]
+      Ref: &[i32]
+        Deref: [i32]
+          Call Index.index[Row, Range[usize]]: &[i32]
+            Ref: &Row
+              Binding row#1: Row
+            Struct: Range[usize]
+              start: Literal 1: usize
+              end: Literal 3: usize
+    Let to: &[i32]
+      Ref: &[i32]
+        Deref: [i32]
+          Call Index.index[Row, Range[usize]]: &[i32]
+            Ref: &Row
+              Binding row#1: Row
+            Struct: Range[usize]
+              start: Literal 0: usize
+              end: Literal 3: usize
+    Let whole: &[i32]
+      Ref: &[i32]
+        Deref: [i32]
+          Call Index.index[Row, RangeInclusive[usize]]: &[i32]
+            Ref: &Row
+              Binding row#1: Row
+            Struct: RangeInclusive[usize]
+              start: Literal 0: usize
+              end: Literal 3: usize
+    Let to_last: &[i32]
+      Ref: &[i32]
+        Deref: [i32]
+          Call Index.index[Row, RangeInclusive[usize]]: &[i32]
+            Ref: &Row
+              Binding row#1: Row
+            Struct: RangeInclusive[usize]
+              start: Literal 0: usize
+              end: Literal 3: usize
+    Let from: &[i32]
+      Ref: &[i32]
+        Deref: [i32]
+          Call Index.index[Row, RangeFrom[usize]]: &[i32]
+            Ref: &Row
+              Binding row#1: Row
+            Struct: RangeFrom[usize]
+              start: Literal 1: usize
+    Let named: &[i32]
+      Ref: &[i32]
+        Deref: [i32]
+          Call Index.index[Row, Range[usize]]: &[i32]
+            Ref: &Row
+              Binding row#1: Row
+            Move: Range[usize]
+              Binding at: Range[usize]
+    Let changed: &mut [i32]
+      Ref mut: &mut [i32]
+        Deref: [i32]
+          Call IndexMut.index_mut[Row, Range[usize]]: &mut [i32]
+            Ref mut: &mut Row
+              Binding row#1: Row
+            Struct: Range[usize]
+              start: Literal 1: usize
+              end: Literal 3: usize

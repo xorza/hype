@@ -29,3 +29,13 @@
   and `unimplemented!`, "not implemented", which does not. Each takes a text too.
 - Kotlin has one, [`TODO()`](https://kotlinlang.org/api/core/kotlin-stdlib/kotlin/-t-o-d-o.html), with a reason or without.
 - Zig's `unreachable` is a panic in a checked build, and in a fast one the optimizer takes it as never reached.
+
+## The names in the compiler in Hype
+
+With 31 names, those of the compiler in Rust, for the `Id[…]` of 120 files, on a high-end laptop CPU, the least of three
+builds of the compiler in Hype:
+
+| Built by | Before | After |
+| --- | --- | --- |
+| The compiler in Rust | 1.43 s | 1.42 s |
+| Itself | 11.08 s | 10.89 s |

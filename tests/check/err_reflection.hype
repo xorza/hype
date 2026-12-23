@@ -47,6 +47,14 @@ fn of_enum[E]() {
     comptime for v in E.variants { let a = v.type }
     comptime for f in E.fields { }
 }
+// A list is counted by `len()`, and gives nothing else.
+fn lists[E]() {
+    let a = E.variants.count()
+    let b = E.variants.len
+    let c = E.variants.len(1)
+    comptime for v in E.variants { let d: u32 = v.index }
+    comptime for v in E.variants { let e = v.fields.first }
+}
 fn mix[T, U](a: &T, b: &U) {
     comptime for f in T.fields { let a = b.get(f) }
 }
@@ -84,6 +92,7 @@ fn main() {
     jumps[Vec2]()
     forms(&v)
     of_enum[Shape]()
+    lists[Shape]()
     mix(&v, &(a: 1_i32))
     pick("a", "b").drop()
     mut t = "x"

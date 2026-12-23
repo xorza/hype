@@ -81,3 +81,35 @@ fn kept(p: Option[ParseError]) -> Option[u32] {
 fn unclosed(id: u32) {
     let a = open(id) catch e { 0_i32 }
 }
+
+fn apply(f: fn() -> Result[i32, ParseError]) { }
+
+fn made[T](f: fn() -> T) -> T { f() }
+
+fn take[T](value: T) { }
+
+// A closure ends as a function does: with an error by `fail` alone, with the error of another type
+// only through `From`. Nothing states what the last returns.
+fn closures(id: u32, file: File) {
+    apply(|| Err(ParseError(at: 1)))
+    apply(|| {
+        if id == 1 { return Err(ParseError(at: 1)) }
+        find(id)?
+    })
+    let a: Result[i32, Error] = made(|| parse(id)? + 1)
+    apply(move || {
+        let File(fd:) = file.move()
+        fd
+    })
+    take(made(|| parse(id)? + 1))
+}
+
+// A file is closed on each way out of a closure.
+fn left_open(id: u32) {
+    apply(|| {
+        let held = File(fd: 1)
+        let n = parse(id)?
+        let File(fd:) = held.move()
+        n
+    })
+}

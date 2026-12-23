@@ -98,7 +98,7 @@ fn main()
     let none = 0_i64
     say(*(each.next() else &none))
     say(*(each.next() else &none))
-    say(if each.next().is_none() { 1 } else { 0 })
+    say(if each.next() is None { 1 } else { 0 })
     let empty = &xs[2..2]
     say(if empty.is_empty() { 1 } else { 0 })
 

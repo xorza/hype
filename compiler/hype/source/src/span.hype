@@ -1,7 +1,6 @@
 //! Places in a text.
 
-use collections.id.Id
-use source_file.SourceFile
+use source_file.FileId
 use std.cmp.Eq
 use std.fmt.Show
 use std.hash.Hash
@@ -13,4 +12,4 @@ pub struct Span { pub start: usize, pub end: usize }
 
 /// A span and the file it is in.
 @derive(Copy, Eq, Hash, Show)
-pub struct Location { pub file: Id[SourceFile], pub span: Span }
+pub struct Location { pub file: FileId, pub span: Span }

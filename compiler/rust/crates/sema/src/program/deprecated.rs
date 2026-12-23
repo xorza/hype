@@ -1,9 +1,8 @@
-use alloc::format;
 use alloc::string::String;
 use alloc::vec::Vec;
 
 use collections::index;
-use source::{Diagnostic, FileId, Location, Place, Severity};
+use source::{FileId, Location};
 use syntax::{Node, NodeId, NodeList};
 
 use crate::program::Program;
@@ -11,17 +10,9 @@ use crate::program::def::DefId;
 use crate::program::error::SemaError;
 use crate::program::impl_block::{ImplOf, Owner};
 use crate::program::lazy::Lazy;
-use crate::program::package::{Role, Symbol};
+use crate::program::package::Symbol;
 use crate::program::ty::TyKind;
-
-/// A use of what is marked `@deprecated`: told, and no error.
-#[derive(Debug, Clone, Copy)]
-pub(crate) struct Deprecated {
-    name: Symbol,
-    /// What the marker says to use.
-    text: Symbol,
-    at: Location,
-}
+use crate::program::warning::{Warning, WarningKind};
 
 impl Program {
     /// Whether the marker `attribute` of `file` is `@deprecated`, whatever it takes.
@@ -92,48 +83,24 @@ impl Program {
     }
 
     /// Keeps that `of`, the item `owner` or a field or a variant of it, is named `name` at `at`,
-    /// where it is deprecated and a module of a package being built names it.
+    /// where it is deprecated.
     pub(crate) fn note_use(&mut self, owner: DefId, of: NodeId, name: Symbol, at: Location) {
         let Some(&text) = self.deprecated.get(&(self.def_file(owner), of)) else {
             return;
         };
-        let module = self.file_modules[at.file].expect("a name is used in a module");
-        if self.packages[self.modules[module].package].place.role == Role::Built {
-            self.warnings.push(Deprecated { name, text, at });
-        }
+        let kind = WarningKind::Deprecated { name, text };
+        self.warn(Warning { kind, at });
     }
 
-    /// The warning of each use kept, but one inside what is deprecated itself, which goes when
-    /// that does.
-    pub(super) fn warning_diagnostics(&self) -> Vec<Diagnostic> {
-        if self.warnings.is_empty() {
-            return Vec::new();
-        }
-        let mut leaving: Vec<Location> = self
+    /// Where each thing that is deprecated is written.
+    pub(super) fn deprecated_places(&self) -> Vec<Location> {
+        let mut places: Vec<Location> = self
             .deprecated
             .keys()
             .map(|&(file, of)| self.node_location(file, of))
             .collect();
-        leaving.extend(self.deprecated_blocks());
-        self.warnings
-            .iter()
-            .filter(|warning| {
-                !leaving.iter().any(|of| {
-                    of.file == warning.at.file
-                        && of.span.start() <= warning.at.span.start()
-                        && warning.at.span.end() <= of.span.end()
-                })
-            })
-            .map(|warning| Diagnostic {
-                severity: Severity::Warning,
-                message: format!(
-                    "`{}` is deprecated: {}",
-                    &self.symbols[warning.name], &self.symbols[warning.text]
-                ),
-                place: Place::Span(warning.at),
-                notes: Vec::new(),
-            })
-            .collect()
+        places.extend(self.deprecated_blocks());
+        places
     }
 
     /// Each `impl` block of a deprecated type, which is a part of the type.

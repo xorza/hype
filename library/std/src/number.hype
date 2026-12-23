@@ -85,7 +85,7 @@ fn parse_number[T](text: &Str) -> Result[T, ParseError] {
         let sign = if is_negative { 1_u64 << 63 } else { 0 }
         float.f64_of(decimal.read(text, start, &decimal.F64)? | sign)
     } else {
-        let is_signed = T.checked_from(-1_i64).is_some()
+        let is_signed = T.checked_from(-1_i64) is Some(_)
         if is_negative && !is_signed {
             fail ParseError.NotANumber(0)
         }

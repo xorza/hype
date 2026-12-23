@@ -9,7 +9,7 @@
 use collections.id.Id
 use error.LinkError
 use file.{File, next_multiple, put_u32_at, u32_at}
-use object.{Function, Object}
+use object.{FunctionId, Object}
 use pdb.hash.hash
 use pdb.msf
 use pdb.symbol_table.{SymbolRecord, symbol_table}
@@ -159,7 +159,7 @@ fn info_stream(heap: Heap, id: &[u8]) -> File {
     for (name:, stream:) in &named {
         // The hash is cut to 16 bits, as Microsoft's own code has it.
         mut place = usize.from(hash(name.as_bytes())) & 0xffff & places.len() - 1
-        while places[place].is_some() {
+        while places[place] is Some(_) {
             place = (place + 1) % places.len()
         }
         places[place] = Some(NamedStream(name: names.len(), stream: *stream))
@@ -172,7 +172,7 @@ fn info_stream(heap: Heap, id: &[u8]) -> File {
     // Which places are taken, in one word, and which had a name that was removed, in none.
     mut taken = 0_usize
     for nth in 0..places.len() {
-        if places[nth].is_some() {
+        if places[nth] is Some(_) {
             taken |= 1 << nth
         }
     }
@@ -401,7 +401,7 @@ fn is_same_line(row: Row, other: Row) -> bool {
             Some(other) => place.line == other.line,
             None => false,
         },
-        None => other.place.is_none(),
+        None => other.place is None,
     }
 }
 
@@ -410,7 +410,7 @@ impl SymbolStreams {
     fn new(heap: Heap, object: &Object, places: &[usize]) -> Self {
         mut symbols = Vec.new(heap)
         for nth in 0..places.len() {
-            let function = object.functions[Id[Function].new(nth)]
+            let function = object.functions[FunctionId.new(nth)]
             symbols.push(
                 Symbol(
                     name: object.text(function.name).as_bytes(),

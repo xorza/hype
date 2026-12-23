@@ -1,0 +1,84 @@
+//- package
+name = "corpus.method_names"
+allow_unsafe = ["hype.std"]
+dependencies = (std: (path: "../library/std"), before: (path: "before"), after: (path: "after"))
+//- main
+// A trait of this package and a type of another's, before and after the type gets a method of the
+// trait's name: the calls that name one of the two mean the same with both.
+use after.point.{NewPoint, new_point}
+use before.point.{Point, point}
+use std.out.{Out, print}
+
+trait Count {
+    fn score(self: &Self) -> i32
+    fn hidden(self: &Self) -> i32
+}
+
+impl Count for Point {
+    fn score(self: &Self) -> i32 {
+        1
+    }
+    fn hidden(self: &Self) -> i32 {
+        10
+    }
+}
+
+impl Count for NewPoint {
+    fn score(self: &Self) -> i32 {
+        1
+    }
+    fn hidden(self: &Self) -> i32 {
+        10
+    }
+}
+
+// By the bound, whatever else the type has.
+fn counted[T: Count](of: &T) -> i32 {
+    of.score()
+}
+
+fn main()
+        uses Out {
+    let old = point()
+    print(old.score())
+    print(Count.score(&old))
+    print(Point.score(&old))
+    print(counted(&old))
+    print(old.hidden())
+    let new = new_point()
+    print(Count.score(&new))
+    print(NewPoint.score(&new))
+    print(counted(&new))
+    // One private to its module is not this module's to call.
+    print(new.hidden())
+    print(NewPoint.hidden(&new))
+    print(new.seen())
+}
+//- before/package
+name = "corpus.before"
+//- before/point
+pub struct Point { }
+
+pub fn point() -> Point {
+    Point()
+}
+//- after/package
+name = "corpus.after"
+//- after/point
+pub struct NewPoint { }
+
+pub fn new_point() -> NewPoint {
+    NewPoint()
+}
+
+impl NewPoint {
+    pub fn score(self: &Self) -> i32 {
+        2
+    }
+    fn hidden(self: &Self) -> i32 {
+        20
+    }
+    pub fn seen(self: &Self) -> i32 {
+        self.hidden()
+    }
+}

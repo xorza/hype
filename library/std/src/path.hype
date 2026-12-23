@@ -108,5 +108,5 @@ fn a_drive_is_a_root_on_windows() {
     assert(!is_absolute("c:a"))
     assert((parent("c:/a") else "none") == (if is_windows { "c:/" } else { "c:" }))
     assert((name("a\\b") else "none") == (if is_windows { "b" } else { "a\\b" }))
-    assert(parent("c:/").is_none() == is_windows)
+    assert((parent("c:/") is None) == is_windows)
 }

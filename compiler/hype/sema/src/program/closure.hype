@@ -6,14 +6,14 @@ use program.Program
 use program.regions.{declared_regions, region_count}
 use program.signature.ResultSource
 use program.subst.subst
-use program.ty.{Arg, ClosureTy, FnTy, TyKind}
+use program.ty.{ArgsId, ClosureTy, FnTy, PositionsId, TyId, TysId}
 use program.used_effect.effect_of_pair
 use std.iter.Iterator
 use std.panic.panic
 use std.vec.Vec
 
 /// The captures of a closure type a body holds, as a tuple of them, or `()`.
-pub fn captures(program: &Program, closure: Id[TyKind]) -> Id[TyKind] {
+pub fn captures(program: &Program, closure: TyId) -> TyId {
     *(program.closure_tuples.get(&closure) else {
         panic("a closure type a body holds has its captures")
     })
@@ -21,7 +21,7 @@ pub fn captures(program: &Program, closure: Id[TyKind]) -> Id[TyKind] {
 
 /// Finds the captures of a closure type, with its arguments put in, where they are not
 /// found yet: of a closure whose captures are known.
-pub fn fill_closure(program: &mut Program, closure: Id[TyKind]) {
+pub fn fill_closure(program: &mut Program, closure: TyId) {
     if program.closure_tuples.contains(&closure) {
         return
     }
@@ -37,11 +37,7 @@ pub fn fill_closure(program: &mut Program, closure: Id[TyKind]) {
 }
 
 /// Each of a list of types with the arguments `args` put in.
-pub fn subst_tys(
-    program: &mut Program,
-    tys: Id[[Id[TyKind]]],
-    args: Id[[Arg]],
-) -> Id[[Id[TyKind]]] {
+pub fn subst_tys(program: &mut Program, tys: TysId, args: ArgsId) -> TysId {
     mut substituted = Vec.new(program.heap)
     for nth in 0..program.ty_lists.get(tys).len() {
         substituted.push(subst(program, program.ty_lists.get(tys)[nth], args))
@@ -50,7 +46,7 @@ pub fn subst_tys(
 }
 
 /// A `fn` type with the arguments `args` put in.
-pub fn subst_fn(program: &mut Program, fn_ty: FnTy, args: Id[[Arg]]) -> FnTy {
+pub fn subst_fn(program: &mut Program, fn_ty: FnTy, args: ArgsId) -> FnTy {
     let ret = subst(program, fn_ty.ret, args)
     FnTy(
         params: subst_tys(program, fn_ty.params, args),
@@ -65,10 +61,10 @@ pub fn subst_fn(program: &mut Program, fn_ty: FnTy, args: Id[[Arg]]) -> FnTy {
 /// `given`, with types put in for some of its parts.
 pub fn given_through(
     program: &mut Program,
-    declared: Id[TyKind],
-    given: Id[[usize]],
-    ret: Id[TyKind],
-) -> Id[[usize]] {
+    declared: TyId,
+    given: PositionsId,
+    ret: TyId,
+) -> PositionsId {
     if declared == ret {
         return given
     }
@@ -77,12 +73,7 @@ pub fn given_through(
 }
 
 /// What [`Self::given_through`] finds, before it is kept.
-pub fn given_in(
-    program: &Program,
-    declared: Id[TyKind],
-    given: Id[[usize]],
-    ret: Id[TyKind],
-) -> Vec[usize] {
+pub fn given_in(program: &Program, declared: TyId, given: PositionsId, ret: TyId) -> Vec[usize] {
     let before = program.positions.get(given)
     mut given = Vec.new(program.heap)
     // The positions among the regions of the result as declared, and as it is.
@@ -135,7 +126,7 @@ pub fn result_borrows(program: &Program, fn_ty: FnTy, first: usize, out: &mut Ve
     for nth in 0..params.len() {
         let is_reference = program.types[params[nth]] is .Ref(..)
         let is_source = if named.is_empty() {
-            is_reference && effect_of_pair(program, params[nth]).is_none()
+            is_reference && effect_of_pair(program, params[nth]) is None
         } else {
             named.contains(&nth)
         }

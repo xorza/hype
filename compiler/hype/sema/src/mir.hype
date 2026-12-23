@@ -5,14 +5,15 @@ use hir.Borrow
 use program.{Program, instances}
 use program.adt.{field_name, field_ty, variant_field_ty, variant_fields, variant_name}
 use program.closure.subst_fn
-use program.comptime_value.Global
-use program.def.Def
-use program.instance.Instance
+use program.comptime_value.{Global, GlobalId}
+use program.def.DefId
+use program.instance.{Instance, InstanceId}
 use program.layouts.{elem, range_ty}
 use program.names.{def_path, instance_path, ty_name, typed_value_text}
 use program.ownership.is_unsized
+use program.package.Symbol
 use program.subst.{subst, subst_args, subst_value}
-use program.ty.{Arg, FnTy, TyKind}
+use program.ty.{ArgsId, FnTy, TyId, TysId}
 use std.alloc.Heap
 use std.cmp.Eq
 use std.hash.Hash
@@ -23,12 +24,17 @@ use std.panic.{assert, panic}
 use std.string.String
 use std.vec.Vec
 use syntax.node.NodeId
-use value.{Value, int}
+use value.{ValueId, int}
 use value.bin_op.BinOp
 use value.conversion.{Conversion, ConvertTy}
 use value.int.{Number, value}
 use value.panic_kind.PanicKind
 use value.un_op.UnOp
+
+pub comptime BlockId = Id[Block]
+pub comptime LocalId = Id[Local]
+pub comptime OperandsId = Id[[Operand]]
+pub comptime CasesId = Id[[Case]]
 
 /// One function's body as a graph of blocks: what the interpreter runs and a backend
 /// compiles. A panic ends the program, so no edge leaves an operation that can panic.
@@ -59,9 +65,9 @@ pub struct Block {
 /// A slot a body holds a value in.
 @derive(Copy, Eq)
 pub struct Local {
-    pub ty: Id[TyKind],
+    pub ty: TyId,
     /// The binding it is, where the source declares it.
-    pub name: Option[Id[Str]],
+    pub name: Option[Symbol],
 }
 
 @derive(Copy, Eq)
@@ -71,9 +77,9 @@ pub enum Statement {
     /// The local has its storage from here, and holds no value yet. The result, the
     /// parameters and the flags of the drops have theirs for the whole call, and no
     /// statement for it.
-    StorageLive(local: Id[Local]),
+    StorageLive(local: LocalId),
     /// The local's storage ends: a reference to it refers to nothing from here.
-    StorageDead(local: Id[Local]),
+    StorageDead(local: LocalId),
     /// The place holds no value from here, and nothing ends: what it held is taken apart,
     /// each part moved out or ended by itself.
     Deinit(value: Place),
@@ -81,17 +87,17 @@ pub enum Statement {
 
 @derive(Copy, Eq)
 pub enum Terminator {
-    Goto(block: Id[Block]),
+    Goto(block: BlockId),
     /// To the case whose value the operand has, a `bool` being 0 or 1.
-    Switch(value: Operand, cases: Id[[Case]], otherwise: Id[Block]),
+    Switch(value: Operand, cases: CasesId, otherwise: BlockId),
     /// The result is written to `dest` when the function returns, and `next` runs.
-    Call(callee: Callee, args: Id[[Operand]], dest: Place, next: Id[Block]),
+    Call(callee: Callee, args: OperandsId, dest: Place, next: BlockId),
     /// The value the place holds ends, and `next` runs: where the place's scope ends, or
     /// before an assignment gives it another. In a checked body the place holds a value
     /// wherever one runs.
-    Drop(place: Place, next: Id[Block]),
+    Drop(place: Place, next: BlockId),
     /// To `next` where `cond`, a `bool`, holds; a panic of `kind` where it does not.
-    Assert(cond: Operand, kind: PanicKind, next: Id[Block]),
+    Assert(cond: Operand, kind: PanicKind, next: BlockId),
     /// The first local holds the result.
     Return,
 }
@@ -101,9 +107,9 @@ pub enum Terminator {
 pub enum Callee {
     /// A function with the arguments of its generic parameters, as lowered: those of a
     /// generic body name its parameters.
-    Item(def: Id[Def], args: Id[[Arg]]),
+    Item(def: DefId, args: ArgsId),
     /// The instance it is in a body that runs, as `Program::check` finds them.
-    Instance(value: Id[Instance]),
+    Instance(value: InstanceId),
     /// As lowered, the function of the `fn` the first argument is or refers to, which takes
     /// the others: its closure's, which its table names.
     Fn(fn_ty: FnTy),
@@ -112,16 +118,16 @@ pub enum Callee {
     /// argument's first word, where the closure's captures or the value of the `dyn` are.
     /// What the call gives and gets is `params`, the first a reference of one word, and
     /// `ret`.
-    Virtual(params: Id[[Id[TyKind]]], ret: Id[TyKind], slot: usize),
+    Virtual(params: TysId, ret: TyId, slot: usize),
 }
 
 @derive(Copy, Eq, Hash)
-pub struct Case { pub value: u64, pub target: Id[Block] }
+pub struct Case { pub value: u64, pub target: BlockId }
 
 /// Where a value is: a local, or a part of one.
 @derive(Copy, Eq, Hash)
 pub struct Place {
-    pub local: Id[Local],
+    pub local: LocalId,
     /// From the local inwards.
     pub projection: Id[[Projection]],
 }
@@ -131,7 +137,7 @@ pub comptime WHOLE: Id[[Projection]] = Id.new(0)
 
 impl Place {
     /// A local as a place.
-    pub fn whole(local: Id[Local]) -> Self {
+    pub fn whole(local: LocalId) -> Self {
         Place(local:, projection: WHOLE)
     }
 }
@@ -148,16 +154,16 @@ pub enum Projection {
     Deref,
     /// The value of an array or a slice, or the byte of a `Str`, at the position the local holds, a `usize` below
     /// their number, as an `Assert` before it holds.
-    Index(value: Id[Local]),
+    Index(value: LocalId),
     /// The values of an array or a slice from the position `start` holds up to the one
     /// `end` holds, as a slice, or that part of a `Str`, which a reference alone reaches.
     /// `start <= end <= len`, as an `Assert` before it holds.
-    Range(start: Id[Local], end: Id[Local]),
+    Range(start: LocalId, end: LocalId),
 }
 
 impl Projection {
     /// The type of what the steps `projection` reach from a value of the type `ty`.
-    pub fn ty_of(program: &Program, mut ty: Id[TyKind], projection: &[Self]) -> Id[TyKind] {
+    pub fn ty_of(program: &Program, mut ty: TyId, projection: &[Self]) -> TyId {
         for step in projection {
             ty = match *step {
                 .Field(field) => field_ty(program, ty, field),
@@ -175,7 +181,7 @@ impl Projection {
 
 /// A statement of a block, or the block's end where `statement` is how many it has.
 @derive(Copy, Eq)
-pub struct Point { pub block: Id[Block], pub statement: usize }
+pub struct Point { pub block: BlockId, pub statement: usize }
 
 @derive(Copy, Eq, Hash)
 pub enum Operand {
@@ -184,10 +190,10 @@ pub enum Operand {
     /// The value leaves the place: of a type that is not copied, or given away by `.move()`
     /// or `.drop()`, which end a place whatever its type.
     Move(value: Place),
-    Const(value: Id[Value]),
+    Const(value: ValueId),
     /// The bytes a `comptime` binding computed: a struct, a tuple, an enum or an array, which
     /// is copied where it is named.
-    Global(global: Id[Global]),
+    Global(global: GlobalId),
 }
 
 @derive(Copy, Eq)
@@ -204,10 +210,10 @@ pub enum Rvalue {
     /// A struct or a tuple of the type `ty`, from a value a field in the order declared. No
     /// operand reads the place it is assigned to: a field is written while the next is still
     /// to be read.
-    Aggregate(ty: Id[TyKind], fields: Id[[Operand]]),
+    Aggregate(ty: TyId, fields: OperandsId),
     /// A value of the variant at the position `variant` of the enum `ty`, as `Aggregate`
     /// makes one of a struct.
-    Variant(ty: Id[TyKind], variant: usize, fields: Id[[Operand]]),
+    Variant(ty: TyId, variant: usize, fields: OperandsId),
     /// The position of the variant an enum holds, of the enum's tag type.
     Discriminant(value: Place),
     /// The number of values of an array or a slice, or of the bytes of a `Str`, a `usize`.
@@ -217,11 +223,11 @@ pub enum Rvalue {
     Unsize(value: Operand),
     /// A reference to `ty`, a `dyn` or a `fn`, of what the reference `operand` refers to: its
     /// first word, and the table of the type of what it refers to for the second.
-    Erase(operand: Operand, ty: Id[TyKind]),
+    Erase(operand: Operand, ty: TyId),
     /// `ty`, a `fn` held by value, of the closure `place` holds, which gives it up: the
     /// place's address, and the closure's table. The place's storage outlives the `fn`, as
     /// it would a `&mut` of it.
-    Own(place: Place, ty: Id[TyKind]),
+    Own(place: Place, ty: TyId),
     /// A pointer of the type of the place it is assigned to, to what the reference or the
     /// pointer `operand` points to.
     Pointer(value: Operand),
@@ -235,10 +241,10 @@ pub enum Rvalue {
     /// The pointer `pointer` moved by `count`, a `usize`, values of what it points to.
     Offset(step: Step, pointer: Operand, count: Operand),
     /// The size or the alignment of `ty`, a `usize`.
-    Measure(measure: Measure, ty: Id[TyKind]),
+    Measure(measure: Measure, ty: TyId),
     /// The size or the alignment, a `usize`, of the value `pointer` points to, of the type
     /// `ty`, which states none: its length or its table does, the pointer's second word.
-    MeasureOf(measure: Measure, pointer: Operand, ty: Id[TyKind]),
+    MeasureOf(measure: Measure, pointer: Operand, ty: TyId),
     /// How many values of what both point to the pointer `pointer` is past `origin`, an
     /// `isize`.
     Distance(pointer: Operand, origin: Operand),
@@ -258,18 +264,18 @@ pub enum Measure { Size, Align }
 
 /// Where a part of a value starts in it, in bytes, and the type the part has.
 @derive(Copy, Eq)
-pub struct Slot { pub offset: u64, pub ty: Id[TyKind] }
+pub struct Slot { pub offset: u64, pub ty: TyId }
 
 /// The function's result.
-pub comptime RESULT: Id[Local] = Id[Local].new(0)
+pub comptime RESULT: LocalId = LocalId.new(0)
 
 /// Where the function starts.
-pub comptime ENTRY: Id[Block] = Id[Block].new(0)
+pub comptime ENTRY: BlockId = BlockId.new(0)
 
 impl Mir {
     /// The local of the parameter at a position.
-    pub fn param(nth: usize) -> Id[Local] {
-        Id[Local].new(nth + 1)
+    pub fn param(nth: usize) -> LocalId {
+        LocalId.new(nth + 1)
     }
 
     /// `place` one step further in.
@@ -280,7 +286,7 @@ impl Mir {
     }
 
     /// A local of the type `ty` a pass adds, whose storage is the call's, as a flag's is.
-    pub fn push_local(self: &mut Self, ty: Id[TyKind]) -> Place {
+    pub fn push_local(self: &mut Self, ty: TyId) -> Place {
         Place.whole(self.locals.push(Local(ty:, name: None)))
     }
 
@@ -291,7 +297,7 @@ impl Mir {
         statements: &[Statement],
         terminator: Terminator,
         node: NodeId,
-    ) -> Id[Block] {
+    ) -> BlockId {
         let start = self.statements.len()
         self.statements.push_all(statements)
         self.nodes.resize(self.statements.len(), node)
@@ -299,11 +305,11 @@ impl Mir {
         self.blocks.push(Block(statements: Run.new(start, end), terminator:, node:))
     }
 
-    pub fn operands(self: &Self, operands: Id[[Operand]]) -> &[Operand] {
+    pub fn operands(self: &Self, operands: OperandsId) -> &[Operand] {
         self.operands.get(operands)
     }
 
-    pub fn cases(self: &Self, cases: Id[[Case]]) -> &[Case] {
+    pub fn cases(self: &Self, cases: CasesId) -> &[Case] {
         self.cases.get(cases)
     }
 
@@ -313,9 +319,9 @@ impl Mir {
     }
 
     /// A block's statements.
-    pub fn statements(self: &Self, block: Id[Block]) -> &[Statement] {
+    pub fn statements(self: &Self, block: BlockId) -> &[Statement] {
         let run = &self.blocks[block].statements
-        &self.statements.as_slice()[run.start()..run.end()]
+        &self.statements[run.start()..run.end()]
     }
 
     /// Every statement and every block's end, in the order of the blocks.
@@ -334,12 +340,12 @@ impl Mir {
     }
 
     /// A block's statements in their order, then its end.
-    pub fn points_of(self: &Self, block: Id[Block]) -> PointsOf {
+    pub fn points_of(self: &Self, block: BlockId) -> PointsOf {
         PointsOf(block:, next: 0, count: self.blocks[block].statements.len() + 1)
     }
 
     /// Each block a block's end may go on to.
-    pub fn successors(self: &Self, block: Id[Block], mut each: &mut fn(Id[Block])) {
+    pub fn successors(self: &Self, block: BlockId, mut each: &mut fn(BlockId)) {
         match self.blocks[block].terminator {
             .Goto(target) => each(target),
             .Switch(cases:, otherwise:, ..) => {
@@ -374,7 +380,7 @@ impl Mir {
     }
 
     /// The type of what a place holds.
-    pub fn place_ty(self: &Self, program: &Program, place: Place) -> Id[TyKind] {
+    pub fn place_ty(self: &Self, program: &Program, place: Place) -> TyId {
         let projection = self.projections.get(place.projection)
         Projection.ty_of(program, self.locals[place.local].ty, projection)
     }
@@ -507,18 +513,18 @@ impl Mir {
     /// Puts the arguments `args` of the generic function this is the body of in for its
     /// parameters: in the types of its locals and its values, the constants that are value
     /// parameters, and the arguments of each call.
-    pub fn substitute(self: &mut Self, program: &mut Program, args: Id[[Arg]]) {
+    pub fn substitute(self: &mut Self, program: &mut Program, args: ArgsId) {
         for local in self.locals.ids() {
             let ty = subst(program, self.locals[local].ty, args)
             self.locals[local].ty = ty
         }
         // Each list is interned anew, as two may now be one.
         let old = replace(&mut self.operands, SliceInterner.new(program.heap))
-        mut lists: Vec[Id[[Operand]]] = Vec.new(program.heap)
+        mut lists: Vec[OperandsId] = Vec.new(program.heap)
         for nth in 0..old.len() {
             lists.push({
                 mut list: Vec[Operand] = Vec.new(program.heap)
-                for operand in old.get(Id[[Operand]].new(nth)) {
+                for operand in old.get(OperandsId.new(nth)) {
                     list.push(constant(program, *operand, args))
                 }
                 self.operands.intern(list.as_slice())
@@ -627,7 +633,7 @@ impl Mir {
             let nth = nth_next
             nth_next += 1
             out.append("bb${nth}:\n")
-            for statement in self.statements(Id[Block].new(nth)) {
+            for statement in self.statements(BlockId.new(nth)) {
                 out.append("    ")
                 match *statement {
                     .Assign(place:, value: rvalue) => {
@@ -775,7 +781,7 @@ impl Mir {
     fn dump_operands(
         self: &Self,
         program: &Program,
-        operands: Id[[Operand]],
+        operands: OperandsId,
         label: &fn(usize, &mut String),
         out: &mut String,
     ) {
@@ -942,7 +948,7 @@ impl Mir {
 }
 
 /// The operand with the arguments `args` of a generic function put in.
-fn constant(program: &mut Program, operand: Operand, args: Id[[Arg]]) -> Operand {
+fn constant(program: &mut Program, operand: Operand, args: ArgsId) -> Operand {
     match operand {
         .Const(value) => Operand.Const(subst_value(program, value, args)),
         .Copy(..) | .Move(..) | .Global(..) => operand,
@@ -950,7 +956,7 @@ fn constant(program: &mut Program, operand: Operand, args: Id[[Arg]]) -> Operand
 }
 
 /// A block's statements in turn, then its end.
-pub struct PointsOf { block: Id[Block], next: usize, count: usize }
+pub struct PointsOf { block: BlockId, next: usize, count: usize }
 
 impl Iterator for PointsOf {
     type Item = Point
@@ -978,19 +984,19 @@ impl Iterator for Points {
             if self.next_block == self.mir.blocks.len() {
                 return None
             }
-            self.of_block = self.mir.points_of(Id[Block].new(self.next_block))
+            self.of_block = self.mir.points_of(BlockId.new(self.next_block))
             self.next_block += 1
         }
     }
 }
 
 /// The locals a place reads to find where it is.
-pub struct IndexLocals { steps: &[Projection], next: usize, range_end: Option[Id[Local]] }
+pub struct IndexLocals { steps: &[Projection], next: usize, range_end: Option[LocalId] }
 
 impl Iterator for IndexLocals {
-    type Item = Id[Local]
+    type Item = LocalId
 
-    fn next(self: &mut Self) -> Option[Id[Local]] {
+    fn next(self: &mut Self) -> Option[LocalId] {
         if self.range_end is Some(end) {
             self.range_end = None
             return Some(end)

@@ -110,6 +110,8 @@ enum Kind {
 }
 
 pub trait Ord: Eq + Show {
+    @unsized
+    type Key: Eq + Show
     type Output
     fn cmp(self: &Self, other: &Self) -> Ordering
 
@@ -120,6 +122,9 @@ pub trait Ord: Eq + Show {
 trait Marker { }
 effect Net {
     async fn get(self: &mut Self, path: &Str) -> Result[String, NetError]
+}
+pub unsafe trait Alloc: Copy {
+    unsafe fn free(self: &Self)
 }
 unsafe impl[T: Send, @must_close U] Send for Vec[T] {
     type Output = Vec[T]
@@ -175,6 +180,8 @@ fn effects_() -> Result[(), IoError]
 fn borrows(a: &A, b: &B) -> &C from a { }
 fn borrows_two(a: &A, b: &B, c: &C) -> &D from (c, a)
         uses Out, Fs { }
+fn borrows_inner(self: &Self) -> &C from inner(self) { }
+fn borrows_both(self: &Self, b: &B) -> &C from (inner(self), b) { }
 fn borrows_in_a_type(
     f: &fn(a: &A, &B) -> &C from a uses dyn Out + Sync,
     g: Box[fn(a: &A, b: &B, &C) -> &D from (a, b)],

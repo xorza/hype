@@ -38,6 +38,7 @@ pub(crate) enum LangItem {
     From,
     Range,
     RangeInclusive,
+    RangeFrom,
     Iterator,
     IntoIterator,
     Target,
@@ -404,6 +405,7 @@ const SPECS: [LangSpec; LangItem::ALL.len()] = [
     ),
     LangSpec::structure("range", "Range", &["T"], RANGE_ENDS),
     LangSpec::structure("range_inclusive", "RangeInclusive", &["T"], RANGE_ENDS),
+    LangSpec::structure("range_from", "RangeFrom", &["T"], RANGE_ENDS.split_at(1).0),
     LangSpec::traits(
         "iterator",
         "Iterator",
@@ -698,7 +700,7 @@ const PIECES: [LangVariant; 10] = [
 ];
 
 impl LangItem {
-    const ALL: [Self; 57] = [
+    const ALL: [Self; 58] = [
         Self::Option,
         Self::Result,
         Self::Copy,
@@ -724,6 +726,7 @@ impl LangItem {
         Self::From,
         Self::Range,
         Self::RangeInclusive,
+        Self::RangeFrom,
         Self::Iterator,
         Self::IntoIterator,
         Self::Target,

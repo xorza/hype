@@ -129,6 +129,10 @@ pub(crate) struct Borrowck<'a> {
     /// parameter's position: of what such a value refers to, which the body does not see. It
     /// holds the end of each region of the signature a value is hidden in.
     lent: Vec<(u32, RegionId)>,
+    /// The region of each type parameter in scope, by its position: of what a reference that a
+    /// call takes out of a value of it refers to. No signature shows that but by a value of the
+    /// parameter, or by a `dyn` or a `fn` that may hide one.
+    taken: Vec<(u32, RegionId)>,
     /// The type parameters the callee being read is handed a value of.
     handed: Vec<u32>,
     /// What the result of the call being read depends on, kept between calls.
@@ -189,6 +193,7 @@ impl<'a> Borrowck<'a> {
             variances: Vec::new(),
             found: Vec::new(),
             lent: Vec::new(),
+            taken: Vec::new(),
             handed: Vec::new(),
             sources: Vec::new(),
             written: Vec::new(),
@@ -202,8 +207,9 @@ impl<'a> Borrowck<'a> {
         check.check_loans(errors);
     }
 
-    /// Gives each type parameter in scope a region where the function is lent a value of it
-    /// alone. A closure is part of the function it is written in.
+    /// Gives each type parameter in scope its region of what is taken out of a value of it, and
+    /// one where the function is lent a value of it alone. A closure is part of the function it is
+    /// written in.
     fn lend_params(&mut self) {
         let program = self.program;
         let generics = program.generics[self.def].clone();
@@ -216,7 +222,11 @@ impl<'a> Borrowck<'a> {
         for (param, slot) in (0..).zip(generics) {
             // An effect's implementation is reached through the reference passed for it alone.
             let origin = program.generic_params[index::to_usize(slot)].origin;
-            if origin == ParamOrigin::Written && !handed.contains(&param) {
+            if origin != ParamOrigin::Written {
+                continue;
+            }
+            self.taken.push((param, self.regions.add()));
+            if !handed.contains(&param) {
                 self.lent.push((param, self.regions.add()));
             }
         }
@@ -225,17 +235,27 @@ impl<'a> Borrowck<'a> {
 
     /// The regions of the type parameters a value of the type `ty` holds, which it hides.
     fn lent_in(&self, ty: TyId) -> Vec<RegionId> {
+        self.param_regions(&self.lent, ty)
+    }
+
+    /// Those that `of` gives the type parameters a value of the type `ty` holds.
+    fn param_regions(&self, of: &[(u32, RegionId)], ty: TyId) -> Vec<RegionId> {
+        let mut regions = Vec::new();
+        self.params_held(ty, |param| {
+            let each = of.iter().filter(|&&(position, _)| position == param);
+            regions.extend(each.map(|&(_, region)| region));
+        });
+        regions
+    }
+
+    /// The type parameters a value of the type `ty` holds, a closure among what it captures.
+    fn params_held(&self, ty: TyId, mut each: impl FnMut(u32)) {
         let program = self.program;
         let held = match program.types[ty] {
             TyKind::Closure(_) => program.captures(ty),
             _ => ty,
         };
-        let mut regions = Vec::new();
-        program.params_in(held, &mut |param| {
-            let of = self.lent.iter().filter(|&&(position, _)| position == param);
-            regions.extend(of.map(|&(_, region)| region));
-        });
-        regions
+        program.params_in(held, &mut each);
     }
 
     /// The regions that outlive others, where a value goes to a place, and the loans.
@@ -544,6 +564,14 @@ impl<'a> Borrowck<'a> {
                     self.regions.outlives(long, short, at);
                 }
             }
+            // A borrow of the value lasts no longer than what the value refers to.
+            if !matches!(source, ResultSource::Borrow(_)) {
+                for long in self.param_regions(&self.taken, ty) {
+                    for &short in &written {
+                        self.regions.outlives(long, short, at);
+                    }
+                }
+            }
         }
         self.sources = sources;
         self.written = written;
@@ -721,17 +749,11 @@ impl<'a> Borrowck<'a> {
             });
         }
         self.known_by_params(&mut known);
-        let sources = &program.result_sources[self.signature.result_from];
         for (nth, region) in (0..).zip(self.regions.iter(self.regions.of_local(Mir::RESULT))) {
             if self.is_of_param(nth) {
                 continue;
             }
-            let sources = if self.is_given(nth) {
-                &[ResultSource::Inner(0)]
-            } else {
-                self.hidden_sources(nth).unwrap_or(sources)
-            };
-            for &source in sources {
+            for &source in self.sources_at(nth) {
                 let param = Mir::param(source.param());
                 let regions = self.regions.of_local(param);
                 let longs = Self::source_regions(program, source, mir.locals[param].ty, regions);
@@ -783,13 +805,15 @@ impl<'a> Borrowck<'a> {
                     };
                     errors.push(if owner == Mir::RESULT {
                         let rule = self.result_rule(short);
-                        // An effect is passed after the parameters written, which have the names.
-                        let is_written = local.index() <= program.written_count(self.signature);
+                        // An effect is passed after the parameters written, and named by `from`
+                        // where nothing changes its implementation.
+                        let passed = program.passed_effect(self.signature, local.index() - 1);
+                        let is_named = passed.is_none_or(|effect| program.is_shared_effect(effect));
                         SemaError::ResultSource {
                             at,
                             from: name(local),
                             rule,
-                            can_name: is_written && rule.gives_way(),
+                            can_name: is_named && rule.gives_way(),
                         }
                     } else {
                         SemaError::OutlivesOwner {
@@ -824,6 +848,78 @@ impl<'a> Borrowck<'a> {
                 });
             }
         }
+        self.check_taken(errors);
+    }
+
+    /// Holds what is taken out of a value of a type parameter to what a caller knows of it: a
+    /// place of the signature may hold it where the result's sources hold a value of the
+    /// parameter, or behind a `dyn` or a `fn`, to which a caller holds what it hands over.
+    fn check_taken(&self, errors: &mut Vec<SemaError>) {
+        let ends = (0..self.regions.universal_count()).map(RegionId::new);
+        for &(param, long) in &self.taken {
+            let value = &self.regions.values[index::to_usize(long.index())];
+            let mut kept = ends.clone().filter(|&short| {
+                value.contains(self.points.end(short)) && !self.may_hold_taken(short, param)
+            });
+            let Some(short) = kept.next() else {
+                continue;
+            };
+            let at = self.location(self.node(self.blame(long, short)));
+            let (from, owner) = (self.param_name(param), self.regions.local_of(short));
+            errors.push(if owner == Mir::RESULT {
+                let rule = self.result_rule(short);
+                let can_name = rule.gives_way();
+                SemaError::ResultSource {
+                    at,
+                    from,
+                    rule,
+                    can_name,
+                }
+            } else {
+                let owner = self.mir.locals[owner].name;
+                SemaError::OutlivesOwner {
+                    at,
+                    stored: from,
+                    owner: owner.expect("a parameter is a binding the source declares"),
+                }
+            });
+        }
+    }
+
+    /// Whether a caller holds the region `short` of the signature to what a value of the type
+    /// parameter `param` refers to.
+    fn may_hold_taken(&self, short: RegionId, param: u32) -> bool {
+        let (program, mir) = (self.program, self.mir);
+        let local = self.regions.local_of(short);
+        let regions = self.regions.of_local(local);
+        let position = (0..regions.len()).find(|&nth| self.regions.nth(regions, nth) == short);
+        let position = position.expect("a region of its local");
+        let (mut next, mut may_hide) = (0, false);
+        let ty = mir.locals[local].ty;
+        program.declared_regions(ty, ty, &mut |region, count| {
+            if (next..next + count).contains(&position) {
+                may_hide = region == DeclaredRegion::Written { hides: true };
+            }
+            next += count;
+        });
+        if local != Mir::RESULT {
+            return may_hide && self.lent.iter().all(|&(lent, _)| lent != param);
+        }
+        let mut is_held = may_hide;
+        for source in self.sources_at(position) {
+            let ty = mir.locals[Mir::param(source.param())].ty;
+            self.params_held(ty, |held| is_held |= held == param);
+        }
+        is_held
+    }
+
+    /// What the region at a position of the result's depends on.
+    fn sources_at(&self, position: u32) -> &'a [ResultSource] {
+        if self.is_given(position) {
+            return &[ResultSource::Inner(0)];
+        }
+        let sources = &self.program.result_sources[self.signature.result_from];
+        self.hidden_sources(position).unwrap_or(sources)
     }
 
     /// The name of the type parameter at a position among those in scope.
@@ -882,7 +978,7 @@ impl<'a> Borrowck<'a> {
             _ if self.program.operation_of(self.def).is_some() => ResultRule::Operation,
             [] => ResultRule::Constant,
             [ResultSource::Borrow(0)] if self.signature.has_receiver => ResultRule::SelfBorrow,
-            [ResultSource::Inner(0)] if self.signature.has_receiver => ResultRule::SelfInner,
+            [ResultSource::Whole(0)] if self.signature.has_receiver => ResultRule::SelfInner,
             _ => ResultRule::Params,
         }
     }

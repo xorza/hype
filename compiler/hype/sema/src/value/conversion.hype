@@ -77,7 +77,7 @@ impl Conversion {
             .Number(to) => to,
             _ => {
                 // A number below zero is held as one past every character's.
-                let is_char = char_of(bits).is_some()
+                let is_char = char_of(bits) is Some(_)
                 return match self {
                     .Exact => if is_char { Ok(bits) } else { fail PanicKind.NotChar },
                     .Fits => Ok(bit(is_char)),
@@ -87,7 +87,7 @@ impl Conversion {
         }
         match self {
             .Exact => exact(from, to, bits),
-            .Fits => Ok(bit(exact(from, to, bits).is_ok())),
+            .Fits => Ok(bit(exact(from, to, bits) is Ok(_))),
             .Wrapping => match from, to {
                 // The bits are extended as `from` says, so its low bits are the number's.
                 .Int(..), .Int(to) => Ok(int.extend(to, bits)),
@@ -162,7 +162,7 @@ fn holds(value: f64, to: &Str, expected: Option[i64]) {
     }
     assert(Conversion.Exact.eval(number("f64"), number(to), bits) == given)
     let fits = Conversion.Fits.eval(number("f64"), number(to), bits)
-    assert(fits == Ok(bit(expected.is_some())))
+    assert(fits == Ok(bit(expected is Some(_))))
 }
 
 /// The same of an integer of the type `from`.

@@ -91,6 +91,6 @@ fn a_name_is_an_owner_and_a_package(heap: Heap) {
         "mona.jeu_dé",
     ]
     for text in &wrong {
-        assert(PackageName.new(heap, *text).is_none())
+        assert(PackageName.new(heap, *text) is None)
     }
 }

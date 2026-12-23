@@ -190,114 +190,120 @@ struct Deep[T] { next: Option[Box[Deep[Vec[T]]]] }
 src/lib.hype:12:27: note: held by this field
 pub enum Option[T] { Some(value: T), None }
                           ^^^^^
-src/main.hype:124:10: error: `*mut u8` does not implement `Sync`
+src/main.hype:115:24: error: `dyn Log` is `Send` and `Sync` with no mark
+fn marked_effect(log: &dyn Log + Send) { }
+                       ^^^^^^^^^^^^^^
+src/main.hype:134:10: error: `*mut u8` does not implement `Sync`
     lend(|| {
          ^^^^
-src/main.hype:124:10: note: this closure captures `arena`
+src/main.hype:134:10: note: this closure captures `arena`
     lend(|| {
          ^^
 src/lib.hype:37:30: note: held by this field
 pub struct Arena[A = Heap] { cursor: *mut u8, alloc: A }
                              ^^^^^^
-src/main.hype:127:12: error: `*mut u8` does not implement `Sync`
+src/main.hype:137:12: error: `*mut u8` does not implement `Sync`
     change(|| {
            ^^^^
-src/main.hype:127:12: note: this closure captures `arena`
+src/main.hype:137:12: note: this closure captures `arena`
     change(|| {
            ^^
 src/lib.hype:37:30: note: held by this field
 pub struct Arena[A = Heap] { cursor: *mut u8, alloc: A }
                              ^^^^^^
-src/main.hype:130:10: error: a closure that uses `Clock` does not implement `Sync`: an operation of the effect changes what implements it
+src/main.hype:140:10: error: a closure that uses `Clock` does not implement `Sync`: an operation of the effect changes what implements it
     lend(|| Log.put(Clock.now()))
          ^^^^^^^^^^^^^^^^^^^^^^^
-src/main.hype:131:12: error: a closure that uses `Clock` does not implement `Send`: an operation of the effect changes what implements it
+src/main.hype:141:12: error: a closure that uses `Clock` does not implement `Send`: an operation of the effect changes what implements it
     change(tick)
            ^^^^
-src/main.hype:132:9: error: `*mut u8` does not implement `Send`
+src/main.hype:142:9: error: `*mut u8` does not implement `Send`
     own(move || { let at = pointer })
         ^^^^^^^^^^^^^^^^^^^^^^^^^^^^
-src/main.hype:132:9: note: this closure captures `pointer`
+src/main.hype:142:9: note: this closure captures `pointer`
     own(move || { let at = pointer })
         ^^^^
-src/main.hype:133:9: error: `fn()` does not implement `Sync`, as it does not end with `+ Sync`
+src/main.hype:143:9: error: `fn()` does not implement `Sync`, as it does not end with `+ Sync`
     own(|| other())
         ^^^^^^^^^^
-src/main.hype:133:9: note: this closure captures `other`
+src/main.hype:143:9: note: this closure captures `other`
     own(|| other())
         ^^
-src/main.hype:134:10: error: `*mut u8` does not implement `Sync`
+src/main.hype:144:10: error: `*mut u8` does not implement `Sync`
     lend(|| lend(|| { let at = pointer }))
          ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
-src/main.hype:134:10: note: this closure captures `pointer`
+src/main.hype:144:10: note: this closure captures `pointer`
     lend(|| lend(|| { let at = pointer }))
          ^^
-src/main.hype:134:18: error: `*mut u8` does not implement `Sync`
+src/main.hype:144:18: error: `*mut u8` does not implement `Sync`
     lend(|| lend(|| { let at = pointer }))
                  ^^^^^^^^^^^^^^^^^^^^^^^
-src/main.hype:134:18: note: this closure captures `pointer`
+src/main.hype:144:18: note: this closure captures `pointer`
     lend(|| lend(|| { let at = pointer }))
                  ^^
-src/main.hype:135:16: error: `*mut u8` does not implement `Send`
+src/main.hype:145:16: error: `*mut u8` does not implement `Send`
     keep(heap, Box.new(heap, move || {
                ^^^^^^^^^^^^^^^^^^^^^^^
-src/main.hype:135:30: note: this closure captures `pointer`
+src/main.hype:145:30: note: this closure captures `pointer`
     keep(heap, Box.new(heap, move || {
                              ^^^^
-src/main.hype:144:6: error: `*mut i64` does not implement `Sync`
+src/main.hype:154:6: error: `*mut i64` does not implement `Sync`
 impl Log for Alone {
      ^^^
 src/main.hype:105:8: note: threads share what implements this effect
 effect Log { fn put(self: &Self, x: i64) }
        ^^^
-src/main.hype:141:16: note: held by this field
+src/main.hype:151:16: note: held by this field
 struct Alone { at: *mut i64 }
                ^^
-src/main.hype:156:35: error: expected `&dyn Named + Send`, found `&dyn Named`
+src/main.hype:166:35: error: expected `&dyn Named + Send`, found `&dyn Named`
     let more: &dyn Named + Send = named
                                   ^^^^^
-src/main.hype:157:36: error: expected `&dyn Named + Sync`, found `&dyn Named + Send`
+src/main.hype:167:36: error: expected `&dyn Named + Sync`, found `&dyn Named + Send`
     let other: &dyn Named + Sync = sent
                                    ^^^^
-src/main.hype:158:30: error: expected `&fn() + Sync`, found `&fn() + Send`
+src/main.hype:168:30: error: expected `&fn() + Sync`, found `&fn() + Send`
     let sync: &fn() + Sync = f
                              ^
-src/main.hype:162:35: error: `*mut u8` does not implement `Send`
+src/main.hype:172:35: error: `*mut u8` does not implement `Send`
     let sent: &dyn Named + Send = value
                                   ^^^^^
-src/main.hype:166:15: note: held by this field
+src/main.hype:176:15: note: held by this field
 struct Name { at: *mut u8 }
               ^^
-src/main.hype:163:42: error: `*mut u8` does not implement `Send`
+src/main.hype:173:42: error: `*mut u8` does not implement `Send`
     let both: &dyn Named + Send + Sync = value
                                          ^^^^^
-src/main.hype:166:15: note: held by this field
+src/main.hype:176:15: note: held by this field
 struct Name { at: *mut u8 }
               ^^
-src/main.hype:173:6: error: `*mut u8` does not implement `Send`
+src/main.hype:183:6: error: `*mut u8` does not implement `Send`
 impl Crossing for Name { fn go(self: &Self) { } }
      ^^^^^^^^
 src/main.hype:37:17: note: required by this bound
 trait Crossing: Send { fn go(self: &Self) }
                 ^^^^
-src/main.hype:166:15: note: held by this field
+src/main.hype:176:15: note: held by this field
 struct Name { at: *mut u8 }
               ^^
-src/main.hype:175:6: error: `Send` is implemented by an `unsafe impl`: no check finds that it holds
+src/main.hype:185:6: error: `Send` is an `unsafe trait`, implemented by an `unsafe impl`: no check finds that what it asks holds
 impl Send for Alone { }
      ^^^^
-src/main.hype:177:13: error: an `unsafe impl` is of `Send` or `Sync` alone
+src/main.hype:187:13: error: an `unsafe impl` is of an `unsafe trait` alone
 unsafe impl Named for Handle { fn name(self: &Self) -> &Str { "" } }
             ^^^^^
-src/main.hype:179:1: error: an `unsafe impl` is of `Send` or `Sync` alone
+src/main.hype:189:1: error: an `unsafe impl` is of an `unsafe trait` alone
 unsafe impl Handle { }
 ^^^^^^^^^^^^^^^^^^^^^^
-src/main.hype:181:16: error: `Send` and `Sync` are implemented for a struct or an enum: what `&Pair[T, i32]` holds says whether it is so
+src/main.hype:196:6: error: `Zeroed` is an `unsafe trait`, implemented by an `unsafe impl`: no check finds that what it asks holds
+impl Zeroed for Name { fn size(self: &Self) -> usize { 0 } }
+     ^^^^^^
+src/main.hype:202:16: error: `Send` and `Sync` are implemented for a struct or an enum: what `&Pair[T, i32]` holds says whether it is so
 unsafe impl[T] Send for &Pair[T, i32] { }
                ^^^^
-src/main.hype:183:22: error: a `fn` or a `dyn` type ends with `+ Send` and `+ Sync` alone
+src/main.hype:204:22: error: a `fn` or a `dyn` type ends with `+ Send` and `+ Sync` alone
 fn marked(a: &fn() + Named, b: &dyn Named + Missing) { }
                      ^^^^^
-src/main.hype:183:45: error: `Missing` is not declared
+src/main.hype:204:45: error: `Missing` is not declared
 fn marked(a: &fn() + Named, b: &dyn Named + Missing) { }
                                             ^^^^^^^

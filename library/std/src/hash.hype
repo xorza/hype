@@ -51,8 +51,7 @@ pub trait Hash {
             match self {
                 comptime for v in Self.variants {
                     v(a) => {
-                        comptime at = place[Self](v.name)
-                        into.add(at)
+                        into.add(u64.from(v.index))
                         comptime for f in v.fields {
                             a.get(f).hash(into)
                         }
@@ -65,19 +64,6 @@ pub trait Hash {
             }
         }
     }
-}
-
-/// The number of variants declared before the one of this name.
-fn place[T](name: &Str) -> u64 {
-    mut at = 0_u64
-    mut found = 0_u64
-    comptime for v in T.variants {
-        if v.name == name {
-            found = at
-        }
-        at += 1
-    }
-    found
 }
 
 impl[@unsized T: Hash] Hash for &T {

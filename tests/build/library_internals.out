@@ -1,0 +1,20 @@
+--- stderr
+library_internals/src/main.hype:8:49: error: the field `value` is private to its module
+        comptime if f.name == "value" { return &x.get(f) }
+                                                ^^^^^^^^
+library/std/src/sync.hype:12:5: note: declared here
+    value: T,
+    ^^^^^
+library_internals/src/main.hype:15:16: note: found in the instance `look[Mutex[i32]]`
+    let lent = look(&m)
+               ^^^^^^^^
+library_internals/src/main.hype:21:15: error: an `unsafe fn` is called in an `unsafe` block
+    let now = system.now_ns()
+              ^^^^^^^^^^^^^^^
+library_internals/src/main.hype:22:16: error: an `unsafe fn` is called in an `unsafe` block
+    let same = linux.now_ns()
+               ^^^^^^^^^^^^^^
+library_internals/src/main.hype:23:5: error: an `unsafe fn` is called in an `unsafe` block
+    system.shared_word(system.FREE).add(1).drop()
+    ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+--- status 1

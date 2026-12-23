@@ -1,13 +1,16 @@
-//! What `from` after the type of a result names: the parameters it borrows from.
+//! What `from` after the type of a result names: the parameters it borrows from, and the effects
+//! whose implementations it refers to.
 
 use collections.id.Id
 use program.NO_POSITIONS
 use program.closure.function_result_from
+use program.def.DefId
 use program.error.{FromWhy, SemaError}
-use program.regions.region_count
+use program.regions.{params_in, region_count}
 use program.reported.Reported
 use program.signature.ResultSource
-use program.ty.{FnTy, NO_THREADS, TyKind}
+use program.ty.{FnTy, NO_THREADS, PositionsId, TyId, TyKind}
+use program.used_effect.is_shared_effect
 use resolve.Resolver
 use std.cmp.Eq
 use std.iter.Iterator
@@ -21,12 +24,24 @@ use syntax.token.TokenId
 @derive(Copy)
 pub struct Returned { pub ret: Option[NodeId], pub from: NodeList }
 
+/// What `from` names.
+@derive(Copy)
+pub struct FromNamed {
+    /// The positions of the parameters: none where nothing is written.
+    pub params: PositionsId,
+    /// Whether the first is named by `inner(self)`.
+    pub is_inner: bool,
+}
+
 /// The parameters `from` may name.
 @derive(Copy)
 pub struct FromParams {
     /// The name of each, `None` where a `fn` type has none.
     pub names: &[Option[TokenId]],
-    pub tys: &[Id[TyKind]],
+    /// The effects whose implementations the caller passes, after them.
+    pub effects: &[DefId],
+    /// The type of each parameter, and of what is passed for each effect.
+    pub tys: &[TyId],
     pub of: FromOf,
 }
 
@@ -41,16 +56,15 @@ pub enum FromOf {
     Operation,
 }
 
-/// The positions of the parameters that `from` names for a result of the type `ret`: none where
-/// nothing is written.
+/// The parameters that `from` names for a result of the type `ret`.
 pub fn named_sources(
     resolver: &mut Resolver,
     from: NodeList,
     params: FromParams,
-    ret: Id[TyKind],
-) -> Result[Id[[usize]], Reported] {
+    ret: TyId,
+) -> Result[FromNamed, Reported] {
     if from.is_empty() {
-        return Ok(NO_POSITIONS)
+        return Ok(FromNamed(params: NO_POSITIONS, is_inner: false))
     }
     if (resolver.program.types[ret] != TyKind.Error && region_count(resolver.program, ret) == 0) {
         let at = resolver.at_run(resolver.nth(from, 0), resolver.nth(from, from.len() - 1))
@@ -58,54 +72,107 @@ pub fn named_sources(
     }
     mut positions: Vec[usize] = Vec.new(resolver.program.heap)
     mut nodes: Vec[NodeId] = Vec.new(resolver.program.heap)
+    mut is_inner = false
     for nth in 0..from.len() {
-        let node = resolver.nth(from, nth)
-        let at = resolver.at(node)
+        let written = resolver.nth(from, nth)
+        let at = resolver.at(written)
+        let (node:, names_inner:) = match resolver.node(written) {
+            .Inner(param) => (node: param, names_inner: true),
+            _ => (node: written, names_inner: false),
+        }
         let position = position_of(resolver, params, node) else {
             let name = resolver.symbol(resolver.first_token(node))
             fail resolver.error(SemaError.From(why: FromWhy.NoParam(name), at:))
+        }
+        if position >= params.names.len() {
+            let effect_def = params.effects[position - params.names.len()]
+            if !is_shared_effect(resolver.program, effect_def) {
+                fail resolver.error(SemaError.From(why: FromWhy.Effect(effect_def), at:))
+            }
         }
         if positions.iter().position(|other| *other == position) is Some(first) {
             let first = resolver.at(nodes[first])
             fail resolver.error(SemaError.WrittenTwice(at:, first:))
         }
-        if refused(resolver, params, node, position) is Some(why) {
+        if refused(resolver, params, node, names_inner, position) is Some(why) {
             fail resolver.error(SemaError.From(why:, at:))
         }
+        is_inner = is_inner || names_inner
         positions.push(position)
         nodes.push(node)
     }
     positions.as_mut_slice().sort()
-    Ok(resolver.program.positions.intern(positions.as_slice()))
+    Ok(FromNamed(params: resolver.program.positions.intern(positions.as_slice()), is_inner:))
 }
 
-/// The parameter of the name at `node`, by its position.
+/// The parameter or the effect of the name at `node`, by its position.
 fn position_of(resolver: &Resolver, params: FromParams, node: NodeId) -> Option[usize] {
     let name = resolver.token_text(resolver.first_token(node))
-    params.names.iter().position(|token| match *token {
+    let param = params.names.iter().position(|token| match *token {
         Some(token) => resolver.token_text(token) == name,
         None => false,
     })
+    if param is Some(_) {
+        return param
+    }
+    mut found: Option[usize] = None
+    for nth in 0..params.effects.len() {
+        if resolver.program.name(params.effects[nth]) == name {
+            // Two of one name, of two modules, are told apart by no word here.
+            if found is Some(_) {
+                return None
+            }
+            found = Some(params.names.len() + nth)
+        }
+    }
+    found
 }
 
-/// Why no result borrows from the parameter at `position`, named at `node`, where one does not.
+/// Why no result borrows from the parameter at `position`, named at `node`, by `inner` where
+/// `names_inner`, where one does not.
 fn refused(
     resolver: &Resolver,
     params: FromParams,
     node: NodeId,
+    names_inner: bool,
     position: usize,
 ) -> Option[FromWhy] {
-    if position == 0 && resolver.token_text(resolver.first_token(node)) == "self" {
-        match params.of {
-            .Operation => return Some(FromWhy.Implementation),
-            .Trait => return None,
-            .Function => { },
-        }
+    let is_self = position == 0 && resolver.token_text(resolver.first_token(node)) == "self"
+    if is_self && params.of == FromOf.Operation {
+        return Some(FromWhy.Implementation)
     }
+    if names_inner && !is_self {
+        return Some(FromWhy.InnerOther)
+    }
+    let is_of_trait = is_self && params.of == FromOf.Trait
     let ty = params.tys[position]
-    let holds = resolver.program.types[ty] is .Ref(..) | .Error ||
-        region_count(resolver.program, ty) > 0
-    if holds { None } else { Some(FromWhy.NoReference(ty)) }
+    match resolver.program.types[ty] {
+        .Ref(pointee:, ..) => {
+            if !names_inner || is_of_trait || may_refer(resolver, pointee) {
+                return None
+            }
+            Some(FromWhy.NoReference(pointee))
+        },
+        .Error => None,
+        _ => {
+            if names_inner {
+                return Some(FromWhy.InnerByValue)
+            }
+            if is_of_trait || may_refer(resolver, ty) {
+                None
+            } else {
+                Some(FromWhy.NoReference(ty))
+            }
+        },
+    }
+}
+
+/// Whether a value of the type may refer to anything: it holds a reference, or a value of a type
+/// parameter, which may be one.
+fn may_refer(resolver: &Resolver, ty: TyId) -> bool {
+    mut may = region_count(resolver.program, ty) > 0
+    params_in(resolver.program, ty, |param| may = true)
+    may
 }
 
 /// What `sources`, a function's by what `from` names, is, where the rule of `DESIGN.md` says
@@ -123,17 +190,18 @@ pub fn beside_the_rule(
     fail resolver.error(SemaError.From(why: FromWhy.Known, at:))
 }
 
-/// What `from` names in a `fn` type of the parameters `names` and `tys` and the result `ret`:
-/// each parameter that has a name is one it names.
+/// What `from` names in a `fn` type of the parameters `names`, the effects `effects`, the types
+/// `tys` of both and the result `ret`: each parameter that has a name is one it names.
 pub fn fn_from(
     resolver: &mut Resolver,
     from: NodeList,
     names: &[Option[TokenId]],
-    tys: &[Id[TyKind]],
-    ret: Id[TyKind],
-) -> Result[Id[[usize]], Reported] {
-    let params = FromParams(names:, tys:, of: FromOf.Function)
-    let positions = named_sources(resolver, from, params, ret)?
+    effects: &[DefId],
+    tys: &[TyId],
+    ret: TyId,
+) -> Result[PositionsId, Reported] {
+    let params = FromParams(names:, effects:, tys:, of: FromOf.Function)
+    let positions = named_sources(resolver, from, params, ret)?.params
     for nth in 0..names.len() {
         if (names[nth] is Some(name) && !resolver.program.positions.get(positions).contains(&nth)) {
             let at = resolver.at_token(name)

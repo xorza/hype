@@ -301,7 +301,7 @@ impl Parser {
 
     /// The list of the nodes kept since `mark`.
     pub fn list_finish(self: &mut Self, mark: usize) -> NodeList {
-        let list = self.ast.push_list(&self.scratch.as_slice()[mark..])
+        let list = self.ast.push_list(&self.scratch[mark..])
         self.scratch.truncate(mark)
         list
     }
@@ -479,7 +479,7 @@ impl Parser {
     /// Whether an item starts here, and no statement.
     pub fn at_item(self: &Self) -> bool {
         match self.kind() {
-            .KwUnsafe => self.nth(1) == TokenKind.KwImpl || self.at_function(),
+            .KwUnsafe => self.nth(1) is .KwImpl | .KwTrait || self.at_function(),
             .KwFn | .KwAsync | .KwExtern => self.at_function(),
             .KwStruct | .KwEnum | .KwTrait | .KwEffect => true,
             .KwImpl | .KwUse | .KwPub | .At => true,
@@ -572,20 +572,23 @@ impl Parser {
         let before_words = self.pos
         let words = self.words(visibility)
         let has_words = self.pos > before_words
-        // `unsafe impl`: the mark is the block's, where a function's is one of its words.
-        let is_unsafe_impl = self.at(TokenKind.KwUnsafe) && self.nth(1) == TokenKind.KwImpl
-        if is_unsafe_impl {
+        // `unsafe impl`: the mark is the block's or the trait's, where a function's is one of its
+        // words.
+        let safety = if self.at(TokenKind.KwUnsafe) && self.nth(1) is .KwImpl | .KwTrait {
             self.skip()
+            Safety.Unsafe
+        } else {
+            Safety.Safe
         }
         let is_type_item = self.at_type_item()
         let is_statement = self.at(TokenKind.KwUse) ||
             self.at(TokenKind.KwLet) ||
             self.at(TokenKind.KwMut)
         // An item that takes no attribute, and one that takes no `pub` either.
-        let is_unmarkable = if self.at(TokenKind.KwImpl) {
+        let is_unmarkable = if self.at(TokenKind.KwImpl) || is_type_item {
             visibility == Visibility.Public
         } else {
-            (is_statement || is_type_item) && self.pos > start
+            is_statement && self.pos > start
         }
         if is_unmarkable {
             self.error(SyntaxErrorKind.Unmarkable)
@@ -603,19 +606,13 @@ impl Parser {
             return self.error_line(start)
         }
         if is_type_item {
-            return self.assoc_type(start, docs)
+            return self.assoc_type(start, marks)
         }
         match self.kind() {
             .KwStruct | .KwEnum | .KwTrait | .KwEffect => {
-                self.type_item(start, marks, visibility)
+                self.type_item(start, marks, visibility, safety)
             },
-            .KwImpl => {
-                self.implementation(
-                    start,
-                    marks,
-                    if is_unsafe_impl { Safety.Unsafe } else { Safety.Safe },
-                )
-            },
+            .KwImpl => { self.implementation(start, marks, safety) },
             .KwUse => {
                 self.skip()
                 self.use_path(start)
@@ -644,7 +641,7 @@ impl Parser {
     /// What follows `use`: names with dots between them, the last of which may be several in braces.
     fn use_path(self: &mut Self, start: usize) -> NodeId {
         let first = self.pos
-        if self.name().is_none() {
+        if self.name() is None {
             return self.error_line(start)
         }
         mut path = self.finish(first, Node.Name)
@@ -668,7 +665,7 @@ impl Parser {
 
     fn bare_name(self: &mut Self) -> NodeId {
         let start = self.pos
-        let node = if self.name().is_some() { Node.Name } else { Node.Error }
+        let node = if self.name() is Some(_) { Node.Name } else { Node.Error }
         self.finish(start, node)
     }
 
@@ -677,11 +674,13 @@ impl Parser {
         self.eat(mark).then(|| expression.ty(self))
     }
 
-    fn assoc_type(self: &mut Self, start: usize, docs: NodeList) -> NodeId {
+    fn assoc_type(self: &mut Self, start: usize, marks: Marks) -> NodeId {
         self.skip()
         let name = self.name() else { return self.error_line(start) }
+        let bounds = self.ty_after(TokenKind.Colon)
         let ty = self.ty_after(TokenKind.Eq)
-        self.finish(start, Node.AssocType(docs:, name:, ty:))
+        let Marks(docs:, attributes:) = marks
+        self.finish(start, Node.AssocType(docs:, attributes:, name:, bounds:, ty:))
     }
 
     fn function(self: &mut Self, start: usize, marks: Marks, words: FnWords) -> NodeId {
@@ -781,22 +780,35 @@ impl Parser {
     /// `from map` or `from (a, b)` after the type `ret` of a result, or nothing. `from` is a name
     /// anywhere else.
     pub fn from(self: &mut Self, ret: Option[NodeId]) -> NodeList {
-        if ret.is_none() || !self.at_word("from") {
+        if ret is None || !self.at_word("from") {
             return NO_NODES
         }
         self.skip()
         let start = self.pos
         if !self.eat(TokenKind.LParen) {
             let mark = self.scratch.len()
-            let name = self.bare_name()
+            let name = self.borrowed_name()
             self.scratch.push(name)
             return self.list_finish(mark)
         }
-        let names = self.comma_list(TokenKind.RParen, |parser| parser.bare_name())
+        let names = self.comma_list(TokenKind.RParen, |parser| parser.borrowed_name())
         if names.len() < 2 {
             self.error_at(TokenId.new(start), SyntaxErrorKind.FromInParens)
         }
         names
+    }
+
+    /// `map` or `inner(self)`, one of what `from` names. `inner` is a name anywhere else.
+    fn borrowed_name(self: &mut Self) -> NodeId {
+        if !self.at_word("inner") || self.nth(1) != TokenKind.LParen {
+            return self.bare_name()
+        }
+        let start = self.pos
+        self.skip()
+        self.skip()
+        let param = self.bare_name()
+        self.expect(TokenKind.RParen).drop()
+        self.finish(start, Node.Inner(param))
     }
 
     /// `uses Fs, dyn Net`, or nothing.
@@ -826,7 +838,7 @@ impl Parser {
         let mark = self.scratch.len()
         while self.eat(TokenKind.Plus) {
             let start = self.pos
-            if self.name().is_none() {
+            if self.name() is None {
                 break
             }
             let name = self.finish(start, Node.Name)
@@ -848,7 +860,13 @@ impl Parser {
     }
 
     /// A struct, an enum, a trait or an effect: a name, generics, and members in braces.
-    fn type_item(self: &mut Self, start: usize, marks: Marks, visibility: Visibility) -> NodeId {
+    fn type_item(
+        self: &mut Self,
+        start: usize,
+        marks: Marks,
+        visibility: Visibility,
+        safety: Safety,
+    ) -> NodeId {
         let keyword = self.kind()
         self.skip()
         let name = self.name() else { return self.error_line(start) }
@@ -867,7 +885,16 @@ impl Parser {
             .KwTrait => {
                 let bounds = self.ty_after(TokenKind.Colon)
                 let items = self.item_body()
-                Node.Trait(docs:, attributes:, visibility:, name:, generics:, bounds:, items:)
+                Node.Trait(
+                    docs:,
+                    attributes:,
+                    visibility:,
+                    safety:,
+                    name:,
+                    generics:,
+                    bounds:,
+                    items:,
+                )
             },
             .KwEffect => {
                 let items = self.item_body()
@@ -903,7 +930,7 @@ impl Parser {
                 attributes: marks.attributes,
                 safety:,
                 generics:,
-                implemented: second.is_some().then(|| first),
+                implemented: (second is Some(_)).then(|| first),
                 ty: second else first,
                 items:,
             ),

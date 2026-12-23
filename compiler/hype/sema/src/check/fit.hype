@@ -6,15 +6,15 @@ use check.fallible.{is_err_returned, wrapped}
 use check.pattern.not_bound
 use check.place.{boxed, changeable, reach, taken_in_guard}
 use check.traits.crosses
-use collections.id.Id
-use hir.{Borrow, Expr}
+use hir.{Borrow, Expr, ExprId}
 use program.closure.given_through
 use program.error.SemaError
 use program.ownership.{is_copy, is_must_close, is_unsized}
 use program.regions.region_count
 use program.solve.solve
 use program.subst.is_concrete
-use program.ty.{Arg, ClosureTy, DynTy, FnTy, InferVar, TyKind, VarKind}
+use program.ty.{ArgsId, ClosureTy, DynTy, FnTy, InferVar, PositionsId, TyId, TyKind, VarKind}
+use program.used_effect.is_effect
 use program.vtable.{dyn_refusal, dyn_trait_ref}
 use resolve.traits
 use resolve.types.reference
@@ -23,13 +23,13 @@ use std.iter.Iterator
 use std.marker.Copy
 use std.panic.panic
 use syntax.node.{Mutability, NodeId}
-use value.Value
+use value.{Value, ValueId}
 
 /// What an expression is where its value is given away. A place's value is copied where
 /// its type is, and a `&mut` lent: as shared where a `&` is taken, as a `&mut` in no place
 /// is there too. Anything else a place holds stays, unless the function returns it:
 /// `.move()` gives it away.
-pub fn given(checker: &mut Checker, expr: Id[Expr], expect: Expect, lend: Borrow) -> Id[Expr] {
+pub fn given(checker: &mut Checker, expr: ExprId, expect: Expect, lend: Borrow) -> ExprId {
     if expect == Expect.Discard {
         return expr
     }
@@ -49,7 +49,7 @@ pub fn given(checker: &mut Checker, expr: Id[Expr], expect: Expect, lend: Borrow
                 Some(.Ref(mutability:, ..)) => mutability,
                 _ => Mutability.Mutable,
             }
-            if reach.is_none() && mutability == Mutability.Mutable {
+            if reach is None && mutability == Mutability.Mutable {
                 return expr
             }
             let place = checker.push(Expr.Deref(expr), pointee, node)
@@ -81,7 +81,7 @@ pub fn given(checker: &mut Checker, expr: Id[Expr], expect: Expect, lend: Borrow
 
 /// A value a method whose `self` is the value takes whole: moved out of a place whose
 /// type is not copied.
-pub fn taken(checker: &mut Checker, expr: Id[Expr]) -> Id[Expr] {
+pub fn taken(checker: &mut Checker, expr: ExprId) -> ExprId {
     let ty = checker.ty(expr)
     let node = checker.node(expr)
     let is_copy = is_copy(checker.names.program, ty, checker.names.env())
@@ -109,7 +109,7 @@ pub fn taken(checker: &mut Checker, expr: Id[Expr]) -> Id[Expr] {
 
 /// The error of a place of the type `ty`, which is not copied, whose value is given to
 /// another at `at` with no `.move()`.
-fn not_copied(checker: &Checker, ty: Id[TyKind], reach: Reach, at: Location) -> SemaError {
+fn not_copied(checker: &Checker, ty: TyId, reach: Reach, at: Location) -> SemaError {
     match checker.kind(ty) {
         .Slice(..) => return SemaError.SliceValue(at),
         .Dyn(..) => return SemaError.DynValue(ty:, at:),
@@ -126,20 +126,20 @@ fn not_copied(checker: &Checker, ty: Id[TyKind], reach: Reach, at: Location) -> 
 
 /// Notes what was asked of `ty` at `at` and taken to be so, to be asked again at the
 /// body's end, where an argument in it is not known yet.
-pub fn ask(checker: &mut Checker, ty: Id[TyKind], at: Location, what: Question) {
+pub fn ask(checker: &mut Checker, ty: TyId, at: Location, what: Question) {
     if is_open(checker, ty) {
         checker.asked.push(Asked(ty:, at:, what:))
     }
 }
 
 /// Whether the type holds an argument nothing states yet.
-fn is_open(checker: &mut Checker, ty: Id[TyKind]) -> bool {
+fn is_open(checker: &mut Checker, ty: TyId) -> bool {
     holds_var(checker, ty, |var| var.kind == VarKind.Any)
 }
 
 /// The type `ty` of what is written at `node`, whose use is found by what it is. One
 /// that nothing states yet is reported, and is the error from here on.
-pub fn known(checker: &mut Checker, ty: Id[TyKind], node: NodeId) -> Id[TyKind] {
+pub fn known(checker: &mut Checker, ty: TyId, node: NodeId) -> TyId {
     let ty = checker.resolved(ty)
     let var = match checker.kind(ty) {
         .Infer(var) => var,
@@ -198,7 +198,7 @@ pub fn settle_asked(checker: &mut Checker) {
 }
 
 /// The error of a value of `ty` that a statement at `at` would lose.
-fn discarded(checker: &Checker, ty: Id[TyKind], at: Location) -> SemaError {
+fn discarded(checker: &Checker, ty: TyId, at: Location) -> SemaError {
     if is_must_close(checker.names.program, ty) {
         // `.drop()` does not end it.
         SemaError.NotClosed(name: None, at:)
@@ -208,7 +208,7 @@ fn discarded(checker: &Checker, ty: Id[TyKind], at: Location) -> SemaError {
 }
 
 /// Holds an expression to what its place takes.
-pub fn held_to(checker: &mut Checker, expr: Id[Expr], expect: Expect) -> Id[Expr] {
+pub fn held_to(checker: &mut Checker, expr: ExprId, expect: Expect) -> ExprId {
     let found = checker.ty(expr)
     let at = checker.node(expr)
     let error = match expect {
@@ -261,12 +261,7 @@ pub fn held_to(checker: &mut Checker, expr: Id[Expr], expect: Expect) -> Id[Expr
 /// implement it, or which the check does not take yet, is reported at `at`, and is taken
 /// all the same. And a `Box` of an array, of such a value or of a closure as one of a
 /// slice, of the `dyn` or of the closure's `fn`, of one allocator.
-fn is_unsized_to(
-    checker: &mut Checker,
-    found: Id[TyKind],
-    expected: Id[TyKind],
-    at: NodeId,
-) -> bool {
+fn is_unsized_to(checker: &mut Checker, found: TyId, expected: TyId, at: NodeId) -> bool {
     let (array:, slice:) = match checker.kind(found), checker.kind(expected) {
         .Ref(mutability: found, pointee: array), .Ref(mutability: expected, pointee: slice) =>
             if found == expected { (array:, slice:) } else { return false },
@@ -296,6 +291,9 @@ fn is_unsized_to(
             crosses(checker, pointee, fn_ty.threads, at)
             is_closure_of(checker, def, fn_ty)
         },
+        // The effect's name alone gives a reference to an implementation: one in force, whose
+        // `with` has seen that it holds no effect.
+        _, .Dyn(DynTy(def:, ..)) if is_effect(checker.names.program, def) => false,
         // A value of no size the type states has no table of it; one being inferred is
         // not known to implement the trait.
         .StrTy | .Slice(..) | .Infer(..), .Dyn(..) => false,
@@ -328,7 +326,7 @@ fn is_unsized_to(
 
 /// Whether `found` is `expected` but for more marks of threads at the end of the `fn` or the
 /// `dyn` that it refers to, or a `Box` of it holds, or, a `fn`, it is.
-fn is_unmarked_to(checker: &mut Checker, found: Id[TyKind], expected: Id[TyKind]) -> bool {
+fn is_unmarked_to(checker: &mut Checker, found: TyId, expected: TyId) -> bool {
     let (from:, to:) = match checker.kind(found), checker.kind(expected) {
         .Ref(mutability: from, pointee: found), .Ref(mutability: to, pointee: expected) =>
             if from == to { (from: found, to: expected) } else { return false },
@@ -381,7 +379,7 @@ fn is_unmarked_to(checker: &mut Checker, found: Id[TyKind], expected: Id[TyKind]
 /// to, `expected`, is: a `&T` or a `*mut T` as a `*T`, a `&mut T` as either, as Rust
 /// coerces them
 /// ([reference: coercion types](https://doc.rust-lang.org/reference/type-coercions.html#coercion-types)).
-fn is_pointer_to(checker: &mut Checker, found: Id[TyKind], expected: Id[TyKind]) -> bool {
+fn is_pointer_to(checker: &mut Checker, found: TyId, expected: TyId) -> bool {
     let (to:, expected:) = match checker.kind(expected) {
         .Ptr(mutability: to, pointee: expected) => (to:, expected:),
         _ => { return false },
@@ -416,7 +414,7 @@ pub fn dyn_made(checker: &mut Checker, dyn_ty: DynTy, at: Location) {
 
 /// Whether a value of the type `found` is taken where `expected` is, both resolved. A
 /// literal's type that is not stated yet becomes the other.
-pub fn fits(checker: &mut Checker, found: Id[TyKind], expected: Id[TyKind]) -> bool {
+pub fn fits(checker: &mut Checker, found: TyId, expected: TyId) -> bool {
     match checker.kind(found), checker.kind(expected) {
         .Infer(var), .Error => {
             checker.infer.bind(var, checker.error)
@@ -436,7 +434,7 @@ pub fn fits(checker: &mut Checker, found: Id[TyKind], expected: Id[TyKind]) -> b
 /// states, where a value of `Never` is taken as any. A type that is not stated yet
 /// becomes the other: a literal's where that is a number of its kind, a generic
 /// argument's where that does not hold it.
-pub fn is_same(checker: &mut Checker, found: Id[TyKind], expected: Id[TyKind]) -> bool {
+pub fn is_same(checker: &mut Checker, found: TyId, expected: TyId) -> bool {
     mut found = checker.infer.resolve(&checker.names.program.types, found)
     mut expected = checker.infer.resolve(&checker.names.program.types, expected)
     match checker.kind(found) {
@@ -538,14 +536,14 @@ pub fn takes_and_returns(checker: &mut Checker, found: FnTy, expected: FnTy) -> 
 }
 
 /// The regions of a `fn`'s result, `ret`, that are given, as far as its type is known now.
-pub fn settled_given(checker: &mut Checker, ret: Id[TyKind], given: Id[[usize]]) -> Id[[usize]] {
+pub fn settled_given(checker: &mut Checker, ret: TyId, given: PositionsId) -> PositionsId {
     let found = checker.resolved(ret)
     given_through(checker.names.program, ret, given, found)
 }
 
 /// Whether the arguments of one definition's parameters are one, each binding what it
 /// can as [`is_same`](Self::is_same) does.
-fn is_same_args(checker: &mut Checker, found: Id[[Arg]], expected: Id[[Arg]]) -> bool {
+fn is_same_args(checker: &mut Checker, found: ArgsId, expected: ArgsId) -> bool {
     let count = checker.names.program.args.get(found).len()
     {
         mut is_every = true
@@ -568,7 +566,7 @@ fn is_same_args(checker: &mut Checker, found: Id[[Arg]], expected: Id[[Arg]]) ->
 
 /// Binds the generic argument's variable at `index`, the type `var`, to `ty`, where `ty`
 /// does not hold it: a type cannot hold itself.
-fn bind_any(checker: &mut Checker, index: usize, var: Id[TyKind], ty: Id[TyKind]) -> bool {
+fn bind_any(checker: &mut Checker, index: usize, var: TyId, ty: TyId) -> bool {
     if holds_var(checker, ty, |var| var.index == index) {
         return false
     }
@@ -581,7 +579,7 @@ fn bind_any(checker: &mut Checker, index: usize, var: Id[TyKind], ty: Id[TyKind]
 }
 
 /// Whether a type holds a variable that `is_sought`, anywhere in it.
-fn holds_var(checker: &mut Checker, ty: Id[TyKind], is_sought: &fn(InferVar) -> bool) -> bool {
+fn holds_var(checker: &mut Checker, ty: TyId, is_sought: &fn(InferVar) -> bool) -> bool {
     let ty = checker.infer.resolve(&checker.names.program.types, ty)
     match checker.kind(ty) {
         .Infer(var) => is_sought(var),
@@ -639,7 +637,7 @@ fn holds_var(checker: &mut Checker, ty: Id[TyKind], is_sought: &fn(InferVar) -> 
 
 /// Whether two values of generic arguments are one. A value not stated yet becomes the
 /// other.
-fn is_same_value(checker: &mut Checker, found: Id[Value], expected: Id[Value]) -> bool {
+fn is_same_value(checker: &mut Checker, found: ValueId, expected: ValueId) -> bool {
     let values = &checker.names.program.values
     let (found:, expected:) = match checker.infer.resolve_value(values, found),
             checker.infer.resolve_value(values, expected) {

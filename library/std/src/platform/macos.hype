@@ -44,7 +44,7 @@ pub unsafe fn unmap(pointer: *mut u8, size: usize) {
     unsafe { c.munmap(pointer.address(), size) }.drop()
 }
 
-pub fn open(path: &Str, mode: OpenMode) -> Result[i32, IoError] {
+pub unsafe fn open(path: &Str, mode: OpenMode) -> Result[i32, IoError] {
     match mode {
         .Read => open_by(path, 0, MODE),
         .Write => open_by(path, O_WRONLY | O_CREAT | O_TRUNC, MODE),
@@ -56,22 +56,22 @@ pub fn open(path: &Str, mode: OpenMode) -> Result[i32, IoError] {
 fn open_by(path: &Str, flags: i32, mode: i32) -> Result[i32, IoError] {
     let path = posix.zero_ended(path)
     let file = unsafe { c.open(path.as_slice().as_ptr(), flags | O_CLOEXEC, mode) }
-    if file < 0 { fail error() } else { Ok(file) }
+    if file < 0 { fail unsafe { error() } } else { Ok(file) }
 }
 
-pub fn is_folder(path: &Str) -> Result[bool, IoError] {
+pub unsafe fn is_folder(path: &Str) -> Result[bool, IoError] {
     let path = posix.zero_ended(path)
     // A `struct stat`, 144 bytes, with the file's kind in the high bits of the two from the fifth on.
     mut buffer = new_buffer()
-    done(unsafe { c.stat(path.as_slice().as_ptr(), buffer.as_mut_slice().as_mut_ptr()) })?
+    unsafe { done(c.stat(path.as_slice().as_ptr(), buffer.as_mut_slice().as_mut_ptr())) }?
     Ok(buffer.as_slice()[5] & 0xf0 == 0x40)
 }
 
-pub fn list(path: &Str, give: &mut fn(&[u8])) -> Result[(), IoError] {
+pub unsafe fn list(path: &Str, give: &mut fn(&[u8])) -> Result[(), IoError] {
     let path = posix.zero_ended(path)
     let folder = unsafe { c.opendir(path.as_slice().as_ptr()) }
     if folder == 0 {
-        fail error()
+        fail unsafe { error() }
     }
     defer close_folder(folder)
     mut buffer = new_buffer()
@@ -94,57 +94,57 @@ fn close_folder(folder: usize) {
     unsafe { c.closedir(folder) }.drop()
 }
 
-pub fn make_folder(path: &Str) -> Result[(), IoError] {
+pub unsafe fn make_folder(path: &Str) -> Result[(), IoError] {
     let path = posix.zero_ended(path)
-    done(unsafe { c.mkdir(path.as_slice().as_ptr(), u16.from(MODE_RUN)) })
+    unsafe { done(c.mkdir(path.as_slice().as_ptr(), u16.from(MODE_RUN))) }
 }
 
-pub fn remove(path: &Str) -> Result[(), IoError] {
+pub unsafe fn remove(path: &Str) -> Result[(), IoError] {
     let ended = posix.zero_ended(path)
-    let removed = done(unsafe { c.unlink(ended.as_slice().as_ptr()) })
+    let removed = unsafe { done(c.unlink(ended.as_slice().as_ptr())) }
     // One error is of a folder too, which Linux tells apart.
-    if removed == Err(IoError.NoPermission) && is_folder(path)? {
+    if removed == Err(IoError.NoPermission) && unsafe { is_folder(path) }? {
         fail IoError.IsAFolder
     }
     removed.move()
 }
 
-pub fn real_path(path: &Str, give: &mut fn(&[u8])) -> Result[(), IoError] {
+pub unsafe fn real_path(path: &Str, give: &mut fn(&[u8])) -> Result[(), IoError] {
     let path = posix.zero_ended(path)
     // At most 1024 bytes, the zero at the end among them.
     mut buffer = new_buffer()
     if unsafe { c.realpath(path.as_slice().as_ptr(), buffer.as_mut_slice().as_mut_ptr()) } == 0 {
-        fail error()
+        fail unsafe { error() }
     }
     give(posix.text_in(&buffer, 0))
     Ok(())
 }
 
 /// What a call gave that gives 0 where it is done.
-pub fn done(given: i32) -> Result[(), IoError] {
-    if given == 0 { Ok(()) } else { fail error() }
+pub unsafe fn done(given: i32) -> Result[(), IoError] {
+    if given == 0 { Ok(()) } else { fail unsafe { error() } }
 }
 
-pub fn read(file: i32, into: &mut [u8]) -> Result[usize, IoError] {
+pub unsafe fn read(file: i32, into: &mut [u8]) -> Result[usize, IoError] {
     let len = into.len()
     result(unsafe { c.read(file, into.as_mut_ptr(), len) })
 }
 
-pub fn write(file: i32, bytes: &[u8]) -> Result[usize, IoError] {
+pub unsafe fn write(file: i32, bytes: &[u8]) -> Result[usize, IoError] {
     result(unsafe { c.write(file, bytes.as_ptr(), bytes.len()) })
 }
 
 /// Has a write to a pipe nobody reads give its error alone.
-pub fn ignore_broken_pipe() {
+pub unsafe fn ignore_broken_pipe() {
     unsafe { c.signal(SIGPIPE, SIG_IGN) }.drop()
 }
 
-pub fn close(file: i32) {
+pub unsafe fn close(file: i32) {
     unsafe { c.close(file) }.drop()
 }
 
 /// The time the machine was awake.
-pub fn now_ns() -> i64 {
+pub unsafe fn now_ns() -> i64 {
     i64.from(unsafe { c.clock_gettime_nsec_np(CLOCK_UPTIME_RAW) })
 }
 
@@ -158,7 +158,7 @@ pub unsafe fn unlock(word: *mut u64) {
 }
 
 /// How many processors the program may run on.
-pub fn processors() -> usize {
+pub unsafe fn processors() -> usize {
     let count = unsafe { c.sysconf(SC_NPROCESSORS_ONLN) }
     if count < 1 { 1 } else { usize.from(count) }
 }
@@ -187,14 +187,14 @@ pub unsafe fn wait_thread(thread: *mut u64) {
 }
 
 /// A number no other thread of the program has, which is not zero.
-pub fn thread_id() -> u64 {
+pub unsafe fn thread_id() -> u64 {
     mut id = 0_u64
     unsafe { c.pthread_threadid_np(0, &mut id) }.drop()
     id
 }
 
 /// Stops this thread until the program ends.
-pub fn halt() -> Never {
+pub unsafe fn halt() -> Never {
     loop {
         unsafe { c.pause() }.drop()
     }
@@ -202,10 +202,10 @@ pub fn halt() -> Never {
 
 /// What a call gave: a failure is -1, and the error's number is kept apart.
 fn result(given: isize) -> Result[usize, IoError] {
-    if given < 0 { fail error() } else { Ok(usize.from(given)) }
+    if given < 0 { fail unsafe { error() } } else { Ok(usize.from(given)) }
 }
 
-pub fn error() -> IoError {
+pub unsafe fn error() -> IoError {
     posix.error(unsafe { *c.__error() })
 }
 

@@ -58,19 +58,15 @@ trait Field {
     fn write(self: &Self, words: &mut Vec[u32]) {
         words.push(match self {
             comptime for v in Self.variants {
-                v(_) => {
-                    comptime at = position[Self](v.name)
-                    at
-                },
+                v(_) => u32.from(v.index),
             }
         })
     }
 
     fn read(words: &mut Words) -> Self {
-        let place = words.next()
+        let place = usize.from(words.next())
         comptime for v in Self.variants {
-            comptime at = position[Self](v.name)
-            if place == at {
+            if place == v.index {
                 return v()
             }
         }
@@ -84,18 +80,6 @@ trait Field {
             }
         }
     }
-}
-
-/// The place of the variant `name` among those of the enum `T`.
-fn position[T](name: &Str) -> u32 {
-    mut at = 0_u32
-    comptime for v in T.variants {
-        if v.name == name {
-            return at
-        }
-        at += 1
-    }
-    panic("no variant of the name")
 }
 
 /// What the dump calls a node or a field: a name the language keeps for itself is no name of one
@@ -229,11 +213,12 @@ pub enum Asyncness {
     Async,
 }
 
-/// Whether a function is called only in an `unsafe` block.
+/// Whether a function is called only in an `unsafe` block, or a trait implemented by an
+/// `unsafe impl` alone.
 @derive(Copy, Eq, Field)
 pub enum Safety {
     Safe,
-    /// `unsafe fn`
+    /// `unsafe fn`, `unsafe trait`
     Unsafe,
 }
 
@@ -360,6 +345,9 @@ pub enum Node {
         used_effects: NodeList,
         body: Option[NodeId],
     ),
+    /// `inner(self)` after `from`: what the parameter named `param` refers to, and not the
+    /// parameter itself.
+    Inner(param: NodeId),
     /// `Fs` or `dyn Out` after `uses`. `effect_path` is its path.
     UsedEffect(form: EffectForm, effect_path: NodeId),
     /// `mut n: i32`, a parameter of a function.
@@ -397,19 +385,28 @@ pub enum Node {
         variants: NodeList,
     ),
     Variant(docs: NodeList, attributes: NodeList, name: TokenId, fields: NodeList),
-    /// `trait Ord: Eq { … }`: `bounds` is what follows the colon, traits joined by `+`.
+    /// `trait Ord: Eq { … }`: `bounds` is what follows the colon, traits joined by `+`. Each impl
+    /// of an `unsafe trait` is an `unsafe impl`.
     Trait(
         docs: NodeList,
         attributes: NodeList,
         visibility: Visibility,
+        safety: Safety,
         name: TokenId,
         generics: NodeList,
         bounds: Option[NodeId],
         items: NodeList,
     ),
-    /// `type Output` in a trait, `type Output = Vec2` in an `impl` of one. `type` is no
-    /// keyword: a name, before another.
-    AssocType(docs: NodeList, name: TokenId, ty: Option[NodeId]),
+    /// `type Output` or `@unsized type Output: Eq + Show` in a trait, where `bounds` is what follows
+    /// the colon, and `type Output = Vec2` in an `impl` of one. `type` is no keyword: a name, before
+    /// another.
+    AssocType(
+        docs: NodeList,
+        attributes: NodeList,
+        name: TokenId,
+        bounds: Option[NodeId],
+        ty: Option[NodeId],
+    ),
     Effect(
         docs: NodeList,
         attributes: NodeList,
@@ -555,10 +552,7 @@ impl Node {
     pub fn kind(self: &Self) -> u8 {
         match self {
             comptime for v in Self.variants {
-                v(_) => {
-                    comptime kind = u8.from(position[Self](v.name))
-                    kind
-                },
+                v(_) => u8.from(v.index),
             }
         }
     }
@@ -589,8 +583,7 @@ impl Node {
     pub fn read(kind: u8, words: &[u32]) -> Node {
         mut rest = Words(rest: words, next: 0)
         comptime for v in Self.variants {
-            comptime at = u8.from(position[Self](v.name))
-            if kind == at {
+            if usize.from(kind) == v.index {
                 let node = v(comptime for f in v.fields { f.name: read_field(&mut rest) })
                 assert(rest.next == words.len())
                 return node

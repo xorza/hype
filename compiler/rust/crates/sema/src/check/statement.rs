@@ -8,7 +8,7 @@ use syntax::{BinaryOp, IntType, Mutability, Node, NodeId, NodeList, Visibility};
 use crate::check::pattern::{Bound, Part};
 use crate::check::{Checker, Expect, LoopFrame, Matched, Names};
 use crate::hir::{BindingId, Expr, ExprId, LogicOp, Pat, PatId};
-use crate::program::error::{ClosureExit, SemaError};
+use crate::program::error::SemaError;
 use crate::program::reported::Reported;
 use crate::program::ty::{TyId, TyKind};
 use crate::value::Value;
@@ -513,15 +513,9 @@ impl Checker<'_> {
     }
 
     pub(super) fn return_(&mut self, value: Option<NodeId>, node: NodeId) -> ExprId {
-        if self.exit_in_closure(ClosureExit::Return, node) {
-            if let Some(value) = value {
-                self.expr(value, Expect::Type(self.error));
-            }
-            return self.error_expr(node);
-        }
         self.jump_from_defer(usize::MAX, node);
         let value = value.map(|value| self.expr(value, Expect::Returned(self.ret)));
-        if value.is_none() && !matches!(self.kind(self.ret), TyKind::Unit | TyKind::Error) {
+        if value.is_none() && !self.fits(self.unit, self.ret) {
             let at = self.names.at(node);
             self.names.error(SemaError::Mismatch {
                 expected: self.ret,

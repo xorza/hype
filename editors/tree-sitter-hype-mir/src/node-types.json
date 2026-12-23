@@ -588,6 +588,16 @@
     "type": "dyn",
     "named": true,
     "fields": {
+      "module": {
+        "multiple": true,
+        "required": false,
+        "types": [
+          {
+            "type": "name",
+            "named": true
+          }
+        ]
+      },
       "trait": {
         "multiple": false,
         "required": true,
@@ -600,11 +610,15 @@
       }
     },
     "children": {
-      "multiple": false,
+      "multiple": true,
       "required": false,
       "types": [
         {
           "type": "args",
+          "named": true
+        },
+        {
+          "type": "package",
           "named": true
         }
       ]
@@ -877,6 +891,16 @@
     "type": "impl",
     "named": true,
     "fields": {
+      "module": {
+        "multiple": true,
+        "required": false,
+        "types": [
+          {
+            "type": "name",
+            "named": true
+          }
+        ]
+      },
       "trait": {
         "multiple": false,
         "required": true,
@@ -939,11 +963,15 @@
       }
     },
     "children": {
-      "multiple": false,
+      "multiple": true,
       "required": false,
       "types": [
         {
           "type": "args",
+          "named": true
+        },
+        {
+          "type": "package",
           "named": true
         }
       ]

@@ -9,10 +9,10 @@ use text_buffer.show_buffered
 /// The two streams a program prints to. Its operations are `&Self`, so threads share it.
 pub effect Out {
     /// Writes the whole text to the standard output.
-    fn write(self: &Self, text: &Str) -> Result[(), IoError]
+    pub fn write(self: &Self, text: &Str) -> Result[(), IoError]
 
     /// Writes the whole text to the standard error, which is for what is not the result.
-    fn write_error(self: &Self, text: &Str) -> Result[(), IoError]
+    pub fn write_error(self: &Self, text: &Str) -> Result[(), IoError]
 }
 
 /// Prints the text of `value` and a line end on the standard output: `print("${name}: ${hp}")`.
@@ -31,10 +31,10 @@ struct SystemOut { }
 @default
 impl Out for SystemOut {
     fn write(self: &Self, text: &Str) -> Result[(), IoError] {
-        system.print(1, text)
+        unsafe { system.print(1, text) }
     }
 
     fn write_error(self: &Self, text: &Str) -> Result[(), IoError] {
-        system.print(2, text)
+        unsafe { system.print(2, text) }
     }
 }

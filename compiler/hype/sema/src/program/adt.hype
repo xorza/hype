@@ -1,12 +1,13 @@
 //! What a struct, an enum and a tuple are made of.
 
-use collections.id.{Id, Run, items_of}
+use collections.id.{Run, items_of}
 use program.{Program, adt}
 use program.closure.captures
-use program.def.{Def, DefKind}
+use program.def.{DefId, DefKind}
 use program.field.Field
 use program.lang.LangItem
-use program.ty.{Arg, TyKind}
+use program.package.Symbol
+use program.ty.{Arg, TyId}
 use program.variant.Variant
 use std.panic.panic
 
@@ -27,7 +28,7 @@ pub fn result_variants(program: &Program) -> (first: usize, second: usize) {
 }
 
 /// The fields of a struct or of an enum's every variant, one run, where they are read.
-pub fn adt_fields(program: &Program, def: Id[Def]) -> Option[Run] {
+pub fn adt_fields(program: &Program, def: DefId) -> Option[Run] {
     match program.defs[def].kind {
         .Struct => match &program.struct_fields[def] {
             .Done(Ok(fields)) => Some(*fields),
@@ -48,7 +49,7 @@ pub fn adt_fields(program: &Program, def: Id[Def]) -> Option[Run] {
 }
 
 /// How many fields a struct whose fields are read, or a tuple, `ty`, has.
-pub fn field_count(program: &Program, ty: Id[TyKind]) -> usize {
+pub fn field_count(program: &Program, ty: TyId) -> usize {
     match program.types[ty] {
         .Tuple(fields) => program.tuples.get(fields).len(),
         .Closure(..) => match program.types[captures(program, ty)] {
@@ -64,7 +65,7 @@ pub fn field_count(program: &Program, ty: Id[TyKind]) -> usize {
 
 /// The type of the field at a position in a struct whose fields are read, or a tuple:
 /// a struct's with its arguments put in, for a type a body holds.
-pub fn field_ty(program: &Program, ty: Id[TyKind], field: usize) -> Id[TyKind] {
+pub fn field_ty(program: &Program, ty: TyId, field: usize) -> TyId {
     match program.types[ty] {
         .Tuple(fields) => program.tuples.get(fields)[field].ty,
         .Closure(..) => field_ty(program, captures(program, ty), field),
@@ -74,22 +75,12 @@ pub fn field_ty(program: &Program, ty: Id[TyKind], field: usize) -> Id[TyKind] {
 
 /// The type of the field at a position of a variant of an enum, `ty`, whose variants
 /// are read: with its arguments put in, for a type a body holds.
-pub fn variant_field_ty(
-    program: &Program,
-    ty: Id[TyKind],
-    variant: usize,
-    field: usize,
-) -> Id[TyKind] {
+pub fn variant_field_ty(program: &Program, ty: TyId, variant: usize, field: usize) -> TyId {
     adt_field_ty(program, ty, variant_field_index(program, ty, variant, field))
 }
 
 /// The position of a variant's field among the fields of every variant of its enum.
-pub fn variant_field_index(
-    program: &Program,
-    ty: Id[TyKind],
-    variant: usize,
-    field: usize,
-) -> usize {
+pub fn variant_field_index(program: &Program, ty: TyId, variant: usize, field: usize) -> usize {
     let def = match program.types[ty] {
         .Adt(def:, ..) => def,
         _ => { panic("a variant is an enum's") },
@@ -99,7 +90,7 @@ pub fn variant_field_index(
 }
 
 /// The type of the field at a position of the run of a struct's or an enum's fields.
-pub fn adt_field_ty(program: &Program, ty: Id[TyKind], field: usize) -> Id[TyKind] {
+pub fn adt_field_ty(program: &Program, ty: TyId, field: usize) -> TyId {
     let run = program.field_tys.get(&ty) else {
         panic("a type that a body holds has its fields' types")
     }
@@ -108,7 +99,7 @@ pub fn adt_field_ty(program: &Program, ty: Id[TyKind], field: usize) -> Id[TyKin
 
 /// The type of the field at a position of the run of the fields of a struct that is not
 /// derived or of an enum, `ty`'s, as declared.
-pub fn declared_field_ty(program: &Program, ty: Id[TyKind], field: usize) -> Id[TyKind] {
+pub fn declared_field_ty(program: &Program, ty: TyId, field: usize) -> TyId {
     let def = match program.types[ty] {
         .Adt(def:, ..) => def,
         _ => { panic("a field is a struct's, an enum's or a tuple's") },
@@ -118,7 +109,7 @@ pub fn declared_field_ty(program: &Program, ty: Id[TyKind], field: usize) -> Id[
 }
 
 /// The run of `fields` of a struct, `ty`, whose fields are read.
-fn struct_run(program: &Program, ty: Id[TyKind]) -> Run {
+fn struct_run(program: &Program, ty: TyId) -> Run {
     let def = match program.types[ty] {
         .Adt(def:, ..) => def,
         _ => { panic("a field is a struct's or a tuple's") },
@@ -134,7 +125,7 @@ fn struct_run(program: &Program, ty: Id[TyKind]) -> Run {
 }
 
 /// The variants of an enum, `ty`, whose variants are read.
-pub fn variants_of(program: &Program, ty: Id[TyKind]) -> &[Variant] {
+pub fn variants_of(program: &Program, ty: TyId) -> &[Variant] {
     let def = match program.types[ty] {
         .Adt(def:, ..) => def,
         _ => { panic("a variant is an enum's") },
@@ -143,7 +134,7 @@ pub fn variants_of(program: &Program, ty: Id[TyKind]) -> &[Variant] {
 }
 
 /// The variants of the enum `def`, whose variants are read.
-pub fn variants(program: &Program, def: Id[Def]) -> &[Variant] {
+pub fn variants(program: &Program, def: DefId) -> &[Variant] {
     let run = match program.enum_variants[def] {
         .Done(Ok(variants)) => variants,
         _ => panic("a variant is of an enum whose variants are read"),
@@ -153,21 +144,21 @@ pub fn variants(program: &Program, def: Id[Def]) -> &[Variant] {
 
 /// The fields of a variant of an enum, `ty`, whose variants are read, as declared: their
 /// types are [`variant_field_ty`](Self::variant_field_ty)'s.
-pub fn variant_fields(program: &Program, ty: Id[TyKind], variant: usize) -> &[Field] {
+pub fn variant_fields(program: &Program, ty: TyId, variant: usize) -> &[Field] {
     let fields = variants_of(program, ty)[variant].fields
     items_of(program.fields.as_slice(), fields)
 }
 
-pub fn variant_name(program: &Program, ty: Id[TyKind], variant: usize) -> &Str {
+pub fn variant_name(program: &Program, ty: TyId, variant: usize) -> &Str {
     program.symbols.text(variant_symbol(program, ty, variant))
 }
 
-pub fn variant_symbol(program: &Program, ty: Id[TyKind], variant: usize) -> Id[Str] {
+pub fn variant_symbol(program: &Program, ty: TyId, variant: usize) -> Symbol {
     variants_of(program, ty)[variant].name
 }
 
 /// Whether a type is an enum.
-pub fn is_enum(program: &Program, ty: Id[TyKind]) -> bool {
+pub fn is_enum(program: &Program, ty: TyId) -> bool {
     match program.types[ty] {
         .Adt(def:, ..) => program.defs[def].kind == DefKind.Enum,
         _ => false,
@@ -175,7 +166,7 @@ pub fn is_enum(program: &Program, ty: Id[TyKind]) -> bool {
 }
 
 /// Whether `ty` is `Option[inner]`.
-pub fn is_option_of(program: &Program, ty: Id[TyKind], inner: Id[TyKind]) -> bool {
+pub fn is_option_of(program: &Program, ty: TyId, inner: TyId) -> bool {
     match program.types[ty] {
         .Adt(def:, args:) => {
             program.lang.get(LangItem.OptionTy) == Some(def) &&
@@ -187,21 +178,21 @@ pub fn is_option_of(program: &Program, ty: Id[TyKind], inner: Id[TyKind]) -> boo
 
 /// The fields of a struct whose fields are read.
 pub fn fields(program: &Program, fields: Run) -> &[Field] {
-    &program.fields.as_slice()[fields.start()..fields.end()]
+    &program.fields[fields.start()..fields.end()]
 }
 
 /// The field at a position in a struct, `ty`, whose fields are read.
-pub fn field(program: &Program, ty: Id[TyKind], field: usize) -> Field {
+pub fn field(program: &Program, ty: TyId, field: usize) -> Field {
     fields(program, struct_run(program, ty))[field]
 }
 
-pub fn field_name(program: &Program, ty: Id[TyKind], field: usize) -> &Str {
+pub fn field_name(program: &Program, ty: TyId, field: usize) -> &Str {
     program.symbols.text(field_symbol(program, ty, field))
 }
 
 /// The name of the field at a position in a struct whose fields are read, a tuple, or a
 /// closure: the name of what it captures there.
-pub fn field_symbol(program: &Program, ty: Id[TyKind], field: usize) -> Id[Str] {
+pub fn field_symbol(program: &Program, ty: TyId, field: usize) -> Symbol {
     match program.types[ty] {
         .Tuple(fields) => program.tuples.get(fields)[field].name,
         .Closure(..) => field_symbol(program, captures(program, ty), field),

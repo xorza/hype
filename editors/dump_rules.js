@@ -48,9 +48,12 @@ module.exports = (word) => ({
         optional(commas(choice($._type, $.record_field))),
         ")",
         optional(seq(" -> ", field("result", $._type), optional($._from))),
-        optional(seq(" uses ", commas(field("effect", $.dyn)))),
+        optional($._fn_effects),
       ),
     ),
+
+  // A comma goes on to one more effect or ends the type, a parameter's: what follows it tells.
+  _fn_effects: ($) => seq(" uses ", commas(field("effect", $.dyn))),
 
   // `from p0`, `from (p0, p2)`: the parameters the result borrows from, by their positions.
   _from: ($) =>
@@ -59,7 +62,15 @@ module.exports = (word) => ({
   _source: ($) => field("source", alias(word($), $.field)),
 
   dyn: ($) =>
-    prec.right(seq("dyn", " ", field("trait", alias(word($), $.type)), optional($.args))),
+    prec.right(seq("dyn", " ", $._trait, optional($.args))),
+
+  // `Out` or `main.Out`, and `corpus.lib/main.Out` of a dependency.
+  _trait: ($) =>
+    seq(
+      optional($.package),
+      repeat(seq(field("module", alias(word($), $.name)), ".")),
+      field("trait", alias(word($), $.type)),
+    ),
 
   // `impl Clock`, the type of what a function is given for an effect.
   implementation: ($) => seq("impl", " ", field("effect", alias(word($), $.type))),
@@ -80,7 +91,7 @@ module.exports = (word) => ({
       "<",
       field("type", $._type),
       " as ",
-      field("trait", alias(word($), $.type)),
+      $._trait,
       optional($.args),
       ">",
     ),
@@ -88,7 +99,8 @@ module.exports = (word) => ({
   // `*T` or `*mut T`, before a function of a pointer.
   pointer_owner: ($) => seq("*", optional(seq("mut", " ")), alias(word($), $.type)),
 
-  package: (_) => /[A-Za-z0-9_-]+\//,
+  // `corpus.lib/`: the owner and the package.
+  package: (_) => /[A-Za-z0-9_-]+(\.[A-Za-z0-9_-]+)?\//,
 
   // `Value`'s plain form: a number with no type after it, a character, a quoted text, or the name of a
   // parameter that is a value.

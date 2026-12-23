@@ -2,14 +2,13 @@
 //! `allow_unsafe` lists it.
 
 use collections.bit_set.BitSet
-use collections.id.Id
 use manifest.package.UnsafeCode
 use manifest.unsafe_list.UnsafeList
 use program.Program
 use program.error.SemaError
-use program.package.{Package, Role}
+use program.package.{PackageId, Role, Symbol}
 use program.reported.Reported
-use source.source_file.SourceFile
+use source.source_file.FileId
 use source.span.Location
 use std.iter.Iterator
 use std.panic.panic
@@ -17,7 +16,7 @@ use std.vec.Vec
 
 /// The file whose `allow_unsafe` is read where `package` is built: its workspace's, or its
 /// manifest.
-fn listing_file(program: &Program, package: Id[Package]) -> Id[SourceFile] {
+fn listing_file(program: &Program, package: PackageId) -> FileId {
     let package = &program.packages[package]
     match package.place.workspace {
         Some(file) => file,
@@ -28,7 +27,7 @@ fn listing_file(program: &Program, package: Id[Package]) -> Id[SourceFile] {
 /// Reports each package that is not to have `unsafe` code, once for each list that leaves it
 /// out, where a build first reaches it.
 pub fn hold_to_unsafe_lists(program: &mut Program) {
-    mut built: Vec[Id[Package]] = Vec.new(program.heap)
+    mut built: Vec[PackageId] = Vec.new(program.heap)
     for id in program.packages.ids() {
         if program.packages[id].place.role == Role.Built {
             built.push(id)
@@ -37,13 +36,13 @@ pub fn hold_to_unsafe_lists(program: &mut Program) {
     mut errors = Vec.new(program.heap)
     for nth in 0..built.len() {
         let file = listing_file(program, built[nth])
-        if built.as_slice()[..nth].iter().any(|id| listing_file(program, *id) == file) {
+        if built[..nth].iter().any(|id| listing_file(program, *id) == file) {
             continue
         }
         // A file that is wrong states nothing, so nothing is refused by it.
         if unsafe_list(program, built[nth]) is Ok(allowed) {
             mut roots = Vec.new(program.heap)
-            for id in &built.as_slice()[nth..] {
+            for id in &built[nth..] {
                 if listing_file(program, *id) == file {
                     roots.push(*id)
                 }
@@ -56,7 +55,7 @@ pub fn hold_to_unsafe_lists(program: &mut Program) {
     }
 }
 
-fn unsafe_list(program: &Program, built: Id[Package]) -> Result[Option[&UnsafeList], Reported] {
+fn unsafe_list(program: &Program, built: PackageId) -> Result[Option[&UnsafeList], Reported] {
     let package = &program.packages[built]
     match package.place.workspace {
         Some(file) => Ok(program.workspace(file)?.allow_unsafe()),
@@ -67,8 +66,8 @@ fn unsafe_list(program: &Program, built: Id[Package]) -> Result[Option[&UnsafeLi
 /// Holds what the packages `roots` need to `allowed`, the list of `file`.
 fn hold_to_unsafe_list(
     program: &Program,
-    roots: Vec[Id[Package]],
-    file: Id[SourceFile],
+    roots: Vec[PackageId],
+    file: FileId,
     allowed: Option[&UnsafeList],
     errors: &mut Vec[SemaError],
 ) {
@@ -110,7 +109,7 @@ fn hold_to_unsafe_list(
 }
 
 /// Where the manifest of `package` names its dependency `name`.
-fn dependency_location(program: &Program, package: Id[Package], name: Id[Str]) -> Location {
+fn dependency_location(program: &Program, package: PackageId, name: Symbol) -> Location {
     let package = &program.packages[package]
     let manifest = match package.manifest() {
         Ok(manifest) => manifest,

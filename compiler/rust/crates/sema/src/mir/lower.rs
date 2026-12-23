@@ -800,6 +800,8 @@ impl<'a> Lowerer<'a> {
                 self.push_operands(args.len(), |nth| args[nth]);
                 let ends = match intrinsic {
                     Some(Intrinsic::OutOfMemory) => Some(PanicKind::OutOfMemory),
+                    Some(Intrinsic::Unreachable) => Some(PanicKind::Unreachable),
+                    Some(Intrinsic::NotImplemented) => Some(PanicKind::NotImplemented),
                     Some(Intrinsic::PanicEnd) => Some(PanicKind::Message),
                     _ => None,
                 };
@@ -1586,7 +1588,12 @@ impl<'a> Lowerer<'a> {
             Intrinsic::Target | Intrinsic::Read | Intrinsic::Write | Intrinsic::Len => {
                 unreachable!("made above")
             }
-            Intrinsic::OutOfMemory | Intrinsic::Panic | Intrinsic::Assert | Intrinsic::PanicEnd => {
+            Intrinsic::OutOfMemory
+            | Intrinsic::Unreachable
+            | Intrinsic::NotImplemented
+            | Intrinsic::Panic
+            | Intrinsic::Assert
+            | Intrinsic::PanicEnd => {
                 unreachable!("what may panic ends its block")
             }
             Intrinsic::DropInPlace => unreachable!("a drop ends its block"),

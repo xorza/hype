@@ -16,54 +16,51 @@ src/main.hype:133:5: error: `Army` does not implement `IndexMut[usize]`
 src/main.hype:134:17: error: this is behind a reference, and what is not copyable is not moved out of one
     let first = army[0]
                 ^^^^^^^
-src/main.hype:135:16: error: the compiler does not check this yet
-    let some = army[0..1]
-               ^^^^^^^^^^
-src/main.hype:139:39: error: `grid` is lent as `&mut`, and the loan is still used: this lends it
+src/main.hype:138:39: error: `grid` is lent as `&mut`, and the loan is still used: this lends it
 fn copies(mut grid: Grid) { grid[0] = grid[1] }
                                       ^^^^
-src/main.hype:139:29: note: lent here
+src/main.hype:138:29: note: lent here
 fn copies(mut grid: Grid) { grid[0] = grid[1] }
                             ^^^^
-src/main.hype:143:13: error: `Point` does not implement `Add[Point]`
+src/main.hype:142:13: error: `Point` does not implement `Add[Point]`
     let q = p.move() + Point(x: 1)
             ^^^^^^^^^^^^^^^^^^^^^^
-src/main.hype:144:13: error: `Point` does not implement `Neg`
+src/main.hype:143:13: error: `Point` does not implement `Neg`
     let r = -Point(x: 1)
             ^^^^^^^^^^^^
-src/main.hype:145:13: error: this operator does not take `Point`
+src/main.hype:144:13: error: this operator does not take `Point`
     let s = Point(x: 1) & Point(x: 2)
             ^^^^^^^^^^^
-src/main.hype:146:18: error: expected `Money`, found an integer
+src/main.hype:145:18: error: expected `Money`, found an integer
     let t = a == 1
                  ^
-src/main.hype:147:13: error: `&Money` does not implement `Eq`
+src/main.hype:146:13: error: `&Money` does not implement `Eq`
     let u = &a == &b
             ^^^^^^^^
-src/main.hype:163:23: error: expected `f64`, found `Point`
+src/main.hype:162:23: error: expected `f64`, found `Point`
     let a = 2.0_f64 * Point(x: 1)
                       ^^^^^^^^^^^
-src/main.hype:164:13: error: a number needs a type here: a suffix, as `5_i32`, or a place that states one
+src/main.hype:163:13: error: a number needs a type here: a suffix, as `5_i32`, or a place that states one
     let b = 2.0 * Point(x: 1)
             ^^^
-src/main.hype:164:19: error: expected a float, found `Point`
+src/main.hype:163:19: error: expected a float, found `Point`
     let b = 2.0 * Point(x: 1)
                   ^^^^^^^^^^^
-src/main.hype:165:23: error: expected `f32`, found `Point`
+src/main.hype:164:23: error: expected `f32`, found `Point`
     let c = 2.0_f32 + Point(x: 1)
                       ^^^^^^^^^^^
-src/main.hype:166:24: error: expected `f32`, found `Point`
+src/main.hype:165:24: error: expected `f32`, found `Point`
     let d = 2.0_f32 == Point(x: 1)
                        ^^^^^^^^^^^
-src/main.hype:167:30: error: `Point` is not copyable: `.move()` gives it away
+src/main.hype:166:30: error: `Point` is not copyable: `.move()` gives it away
     let e: Point = 2.0_f32 * p
                              ^
-src/main.hype:169:5: error: `n` is not declared `mut`
+src/main.hype:168:5: error: `n` is not declared `mut`
     n *= Point(x: 1)
     ^
-src/main.hype:168:9: note: declared here
+src/main.hype:167:9: note: declared here
     let n: f32 = 1.0
         ^
-src/main.hype:171:10: error: expected `f64`, found `Point`
+src/main.hype:170:10: error: expected `f64`, found `Point`
     m *= Point(x: 1)
          ^^^^^^^^^^^

@@ -29,6 +29,19 @@ A proposal takes its section over and deletes it here. The facts and sources are
   computes is not stopped before its next wait.
 - **A task may go on on another thread.** Refused: one that stays on its loop's, which needs no `Send` and
   gives the network one core. Cost: what tasks share holds a `Mutex`.
+- **A task can resume on another worker while its frame stays put.** Keep a suspended local at a stable
+  address while a loan refers to it. Pass a reference to the frame between workers. `Send` checks who may
+  use it. It is so with no type for pinning that a program sees.
+- **Separate suspension from blocking.** `async` permits suspension. Keep generic `join`, `race` and
+  `timeout` as library functions over fixed effect operations, like [thread jobs](../library/std/src/threads.hype).
+  Generic operations could never use the effect's dispatch table.
+- **A discarded result must be droppable.** Exclude must-close values on either side of a result that
+  `race` or `timeout` can discard. Allow them in `join` when it delivers both results. Cancellation requests a
+  stop and waits for cleanup. Provide synchronous release even when flushing can suspend and fail. A task
+  that never cooperates can delay return past the deadline. See
+  [the cancellation cases](research/2026-12-23-language-audit.md#before-async).
+- **To test**: a losing task that has already returned, a task stopped during a wait, and a loan of a buffer that is live as
+  its task goes on on another thread.
 - **To settle**: whether an `await` written after an operator, which covers the rest of its expression, is
   an error.
 
@@ -52,6 +65,13 @@ what is never written there.
 - **It brings the SSA form, the register allocator and inlining.** What waits for it: a tag hidden in a value
   the payload cannot take, the indirect call of a closure, the copies the lowering makes for `a = f()` and
   `a.x = f()`, a decision tree for `match`, fields moved within a struct not marked `@layout(c)`.
+
+- **Allow mutation behind a shared reference only where the type permits it.** A shared loan of a mutex
+  leaves its protected storage mutable. A shared loan of an ordinary field requires it to stay stable. Apply
+  the same distinction to atomic and allocator state before optimizing repeated loads, as in
+  [Rust's interior mutability rules](https://doc.rust-lang.org/std/cell/struct.UnsafeCell.html). Nothing tells the
+  compiler of such storage today: `Mutex` casts a pointer to an ordinary field. A type of the library that the compiler
+  knows comes with the optimizing backend, the first to need it.
 
 ## More targets
 

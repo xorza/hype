@@ -1,0 +1,5 @@
+1
+2
+--- stderr
+hype.std/src/vec.hype:224:10: panic: slice bounds out of range
+--- status 101

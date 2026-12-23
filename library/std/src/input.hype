@@ -11,7 +11,7 @@ use string.String
 pub effect In {
     /// Fills `into`, which has 4 bytes or more, from its start, and gives how many bytes were
     /// read: 0 at the end. A console gives whole characters, and one has 4 bytes at most.
-    fn read(self: &Self, into: &mut [u8]) -> Result[usize, IoError]
+    pub fn read(self: &Self, into: &mut [u8]) -> Result[usize, IoError]
 }
 
 /// The text that is left of the standard input. Bytes that are not UTF-8 are an error.
@@ -27,6 +27,6 @@ struct SystemIn { }
 impl In for SystemIn {
     fn read(self: &Self, into: &mut [u8]) -> Result[usize, IoError] {
         assert(into.len() >= 4)
-        system.read_input(into)
+        unsafe { system.read_input(into) }
     }
 }

@@ -3,11 +3,12 @@ use collections.list_pool.{IdList, ListPool, no_ids}
 use collections.table.{SideTable, Table}
 use program.Program
 use program.adt.{field_name, field_symbol, variant_fields, variant_name}
-use program.comptime_value.Global
-use program.def.Def
+use program.comptime_value.{Global, GlobalId}
+use program.def.DefId
 use program.names.{args_text, def_path, item_name, ty_name, value_text}
+use program.package.Symbol
 use program.subst.is_broken
-use program.ty.{Arg, TyKind}
+use program.ty.{ArgsId, PositionsId, TyId, TyKind}
 use std.cmp.Eq
 use std.convert.From
 use std.fmt.{Show, Writer}
@@ -17,16 +18,20 @@ use std.panic.panic
 use std.string.String
 use std.vec.Vec
 use syntax.node.{Mutability, NodeId, RangeLimits}
-use value.Value
+use value.{Value, ValueId}
 use value.bin_op.BinOp
 use value.conversion.{Conversion, ConvertTy}
 use value.un_op.UnOp
+
+pub comptime ExprId = Id[Expr]
+pub comptime BindingId = Id[Binding]
+pub comptime PatId = Id[Pat]
 
 /// One function's body, with the type of everything in it. It lives from the check of the
 /// body to its lowering.
 pub struct Hir {
     pub exprs: Table[Expr],
-    pub tys: SideTable[Expr, Id[TyKind]],
+    pub tys: SideTable[Expr, TyId],
     /// Where each expression is written, in the tree of the function's file.
     pub nodes: SideTable[Expr, NodeId],
     pub lists: ListPool[Expr],
@@ -34,13 +39,13 @@ pub struct Hir {
     pub bindings: Table[Binding],
     pub pats: Table[Pat],
     /// The type of the value each pattern matches.
-    pub pat_tys: SideTable[Pat, Id[TyKind]],
+    pub pat_tys: SideTable[Pat, TyId],
     /// Where each pattern is written, in the tree of the function's file.
     pub pat_nodes: SideTable[Pat, NodeId],
     pub pat_lists: ListPool[Pat],
     pub param_count: usize,
     /// The body's block.
-    pub root: Id[Expr],
+    pub root: ExprId,
     /// Each closure written in the body, in the order written.
     pub closures: Vec[ClosureBody],
     /// What each closure captures, each one's a run in the order of its fields.
@@ -50,21 +55,21 @@ pub struct Hir {
 /// A closure's own body, whose expressions and bindings are among its function's.
 @derive(Copy, Eq)
 pub struct ClosureBody {
-    pub def: Id[Def],
+    pub def: DefId,
     /// Its own type, a struct of what it captures.
-    pub ty: Id[TyKind],
+    pub ty: TyId,
     /// Its value.
-    pub root: Id[Expr],
+    pub root: ExprId,
     /// The bindings of its parameters, in their order.
     pub params: Run,
     /// Its run of the body's `captures`.
     pub captures: Run,
     pub env: Env,
-    pub ret: Id[TyKind],
+    pub ret: TyId,
     /// The parameters of its own that its `fn` type says `ret` borrows from.
-    pub from: Id[[usize]],
+    pub from: PositionsId,
     /// The regions of `ret` that its `fn` type says are given.
-    pub given: Id[[usize]],
+    pub given: PositionsId,
 }
 
 /// How a closure's function is given its captures, as the closure is taken: `&fn`,
@@ -80,13 +85,13 @@ pub enum Env {
 /// A binding of the function a closure is written in, which the closure uses.
 @derive(Copy, Eq)
 pub struct Captured {
-    pub binding: Id[Binding],
+    pub binding: BindingId,
     pub by: CaptureBy,
     /// Where the closure first names it.
     pub node: NodeId,
     /// What its field of the captures is named: the binding's own name, and for an effect
     /// its path, which no binding has.
-    pub name: Id[Str],
+    pub name: Symbol,
 }
 
 /// How a closure holds a binding it captures.
@@ -134,12 +139,7 @@ impl Borrow {
 
 /// A name a body declares: a parameter, a `let` or a `mut`.
 @derive(Copy, Eq)
-pub struct Binding {
-    pub name: Id[Str],
-    pub ty: Id[TyKind],
-    pub mutability: Mutability,
-    pub role: Role,
-}
+pub struct Binding { pub name: Symbol, pub ty: TyId, pub mutability: Mutability, pub role: Role }
 
 /// What a binding is to its body.
 @derive(Copy, Eq)
@@ -149,18 +149,18 @@ pub enum Role {
     /// What the body was passed for an effect, or made of the value of a `with`: a `&` to the
     /// implementation, or its pair, copied to each call that uses the effect. No name in the
     /// source reaches it, nor the next.
-    Effect(def: Id[Def]),
+    Effect(def: DefId),
     /// The value of a `with`, which lives as long as the block.
-    Implementation(def: Id[Def]),
+    Implementation(def: DefId),
 }
 
 /// A binding as a dump names it: `n`, then `n#1` and `n#2` for the bindings after it that
 /// take the name, as rustc's hygiene dump tells one `x` from another by a number after `#`.
-fn binding_name(hir: &Hir, program: &Program, id: Id[Binding]) -> BindingName {
+fn binding_name(hir: &Hir, program: &Program, id: BindingId) -> BindingName {
     let name = hir.bindings[id].name
     mut count = 0_usize
     for nth in 0..id.index() {
-        if hir.bindings[Id[Binding].new(nth)].name == name {
+        if hir.bindings[BindingId.new(nth)].name == name {
             count += 1
         }
     }
@@ -184,91 +184,91 @@ impl Show for BindingName {
 
 @derive(Copy, Eq)
 pub enum Expr {
-    Literal(value: Id[Value]),
+    Literal(value: ValueId),
     /// A binding read, or written where it is assigned.
-    Binding(binding: Id[Binding]),
+    Binding(binding: BindingId),
     /// `let` and `mut`: what the pattern binds starts with the value. The pattern matches
     /// every value.
-    Let(pat: Id[Pat], value: Id[Expr]),
+    Let(pat: PatId, value: ExprId),
     /// A call of `callee` with the arguments of its generic parameters, `generics`.
-    Call(callee: Id[Def], generics: Id[[Arg]], args: IdList[Expr]),
+    Call(callee: DefId, generics: ArgsId, args: IdList[Expr]),
     /// A call of the closure a `fn`, `callee`, holds or a `&fn` or a `&mut fn` refers to.
-    CallFn(callee: Id[Expr], args: IdList[Expr]),
+    CallFn(callee: ExprId, args: IdList[Expr]),
     /// A closure, a struct of what it captures, given where a `fn` is taken by value: the
     /// `fn` keeps it where it is made.
-    Own(value: Id[Expr]),
+    Own(value: ExprId),
     /// A struct value, a tuple's, or a closure's of what it captures. `inits` are `Init`s in
     /// the order written, one a field.
     Struct(inits: IdList[Expr]),
     /// A value of the variant at the position `variant` of its enum, `inits` as a struct's.
     Variant(variant: usize, inits: IdList[Expr]),
     /// `field` is the field's position in its struct, tuple or variant.
-    Init(field: usize, value: Id[Expr]),
-    Field(base: Id[Expr], field: usize),
+    Init(field: usize, value: ExprId),
+    Field(base: ExprId, field: usize),
     /// The bytes a `comptime` binding computed, copied where it is named.
-    Global(global: Id[Global]),
+    Global(global: GlobalId),
     /// `[a, b, c]`: an array of the values in the order written.
     ArrayOf(items: IdList[Expr]),
     /// `base[index]`: the value of an array or a slice at the position `index`, a `usize`.
-    Index(base: Id[Expr], index: Id[Expr]),
+    Index(base: ExprId, index: ExprId),
     /// `base[start..end]`: the values of an array or a slice from `start`, or its first, up to
     /// `end`, or its last: a slice, which is borrowed or indexed.
-    Slice(base: Id[Expr], start: Option[Id[Expr]], end: Option[Id[Expr]], limits: RangeLimits),
+    Slice(base: ExprId, start: Option[ExprId], end: Option[ExprId], limits: RangeLimits),
     /// The number of values of the array or the slice the place holds, a `usize`.
-    Len(value: Id[Expr]),
+    Len(value: ExprId),
     /// A `&Array[T, N]` or a `&mut Array[T, N]` taken where its place states a `&[T]` or a
     /// `&mut [T]`: a reference to a slice of every value of the array. Or a `&T` or a
     /// `&mut T` taken where its place states a `&dyn Trait` or a `&mut dyn Trait` that `T`
     /// implements. Or a `&` or a `&mut` to a closure taken where its place states a `&fn`
     /// or a `&mut fn`.
-    Unsize(value: Id[Expr]),
+    Unsize(value: ExprId),
     /// A `fn`, a reference or a `Box`, whose type says at its end what the one its place states
     /// does not, `+ Send` or `+ Sync`: the value itself.
-    Unmark(value: Id[Expr]),
+    Unmark(value: ExprId),
     /// What an operation takes as its `self`, a `&` or a `&mut`, of what the body has for the
     /// effect: an implementation is reached by one operation at a time, so it lends nothing.
-    Implementation(value: Id[Expr]),
+    Implementation(value: ExprId),
     /// A reference or a pointer taken where its place states a pointer to what it refers to:
     /// the pointer.
-    Pointer(value: Id[Expr]),
-    Unary(op: UnOp, operand: Id[Expr]),
+    Pointer(value: ExprId),
+    Unary(op: UnOp, operand: ExprId),
     /// A number of one type as one of the type `to`, or whether it fits it.
-    Convert(conversion: Conversion, value: Id[Expr], to: ConvertTy),
-    Binary(op: BinOp, lhs: Id[Expr], rhs: Id[Expr]),
+    Convert(conversion: Conversion, value: ExprId, to: ConvertTy),
+    Binary(op: BinOp, lhs: ExprId, rhs: ExprId),
     /// `scrutinee is pat`: whether the pattern matches, of a scrutinee as a `match`'s. What it
     /// binds holds after an `&&` and in what its condition guards. `rest` matches what `pat` does
     /// not, for what is taken apart to end by.
-    Is(scrutinee: Id[Expr], pat: Id[Pat], rest: Id[Pat]),
+    Is(scrutinee: ExprId, pat: PatId, rest: PatId),
     /// `&&` and `||`: `rhs` is evaluated only where `lhs` does not decide.
-    Logic(op: LogicOp, lhs: Id[Expr], rhs: Id[Expr]),
+    Logic(op: LogicOp, lhs: ExprId, rhs: ExprId),
     /// `place = value`, or `place op= value` with an operator.
-    Assign(op: Option[BinOp], place: Id[Expr], value: Id[Expr]),
+    Assign(op: Option[BinOp], place: ExprId, value: ExprId),
     /// `&place` or `&mut place`, written or what a method call lends its receiver as.
-    Ref(borrow: Borrow, place: Id[Expr]),
+    Ref(borrow: Borrow, place: ExprId),
     /// `*reference`, written or what a field or a method reached through a reference goes
     /// through.
-    Deref(value: Id[Expr]),
+    Deref(value: ExprId),
     /// A value given away out of the place it is in, which holds none after it: `place.move()`,
     /// or a place that is returned, dropped or taken by a method as its `self`.
-    Move(value: Id[Expr]),
+    Move(value: ExprId),
     /// `value.drop()`
-    Drop(value: Id[Expr]),
-    Block(stmts: IdList[Expr], tail: Option[Id[Expr]]),
-    If(cond: Id[Expr], then: Id[Expr], otherwise: Option[Id[Expr]]),
-    While(cond: Id[Expr], body: Id[Expr]),
-    Loop(body: Id[Expr]),
+    Drop(value: ExprId),
+    Block(stmts: IdList[Expr], tail: Option[ExprId]),
+    If(cond: ExprId, then: ExprId, otherwise: Option[ExprId]),
+    While(cond: ExprId, body: ExprId),
+    Loop(body: ExprId),
     /// `arms` are `Arm`s, in the order written. Where the scrutinee is a place, the arms
     /// read it, and copy what they bind; anything else, a value or a place given with
     /// `.move()`, an arm takes apart.
     Match(scrutinees: IdList[Expr], arms: IdList[Expr]),
     /// An arm of a `match`: `value` is what the match is where the patterns, one for each
     /// scrutinee, match and `guard` holds. The guard reads what they bind, and takes nothing.
-    Arm(pats: IdList[Pat], guard: Option[Id[Expr]], value: Id[Expr]),
+    Arm(pats: IdList[Pat], guard: Option[ExprId], value: ExprId),
     /// `defer call`: the call is made where the block it is in exits, but by a panic.
-    Defer(value: Id[Expr]),
+    Defer(value: ExprId),
     Break,
     Continue,
-    Return(value: Option[Id[Expr]]),
+    Return(value: Option[ExprId]),
     /// Where an error is already reported.
     Error,
 }
@@ -279,16 +279,16 @@ pub enum Pat {
     /// `_`
     Wild,
     /// A name: it matches anything, and binds it.
-    Binding(binding: Id[Binding]),
+    Binding(binding: BindingId),
     /// A name behind a reference: it matches anything, and binds a reference to it.
-    Lent(binding: Id[Binding], mutability: Mutability),
+    Lent(binding: BindingId, mutability: Mutability),
     /// A reference, whose value the pattern inside matches.
-    Deref(value: Id[Pat]),
+    Deref(value: PatId),
     /// A number or a `bool`: an expression of the body, the `Literal` the value equals.
-    Literal(value: Id[Expr]),
+    Literal(value: ExprId),
     /// A string literal, whose text the `Str` equals, as `callee`, the `Eq.eq` of `generics`,
     /// a `Str`, finds.
-    Text(text: Id[Value], callee: Id[Def], generics: Id[[Arg]]),
+    Text(text: ValueId, callee: DefId, generics: ArgsId),
     /// A struct's, a tuple's or `()`'s fields: a pattern each, in the order of the type's
     /// fields.
     Fields(value: IdList[Pat]),
@@ -304,14 +304,14 @@ pub enum LogicOp { And, Or }
 
 /// Whether `ty` is a type whose values a body may hold: neither an error nor one whose fields
 /// are.
-fn is_known(program: &Program, ty: Id[TyKind]) -> bool {
+fn is_known(program: &Program, ty: TyId) -> bool {
     program.types[ty] != TyKind.Error && !is_broken(program, ty)
 }
 
 impl Hir {
     /// Whether nothing in the body stands where an error is reported, so every expression
     /// and binding has its type. `ret` is what the function returns.
-    pub fn is_whole(self: &Self, program: &Program, ret: Id[TyKind]) -> bool {
+    pub fn is_whole(self: &Self, program: &Program, ret: TyId) -> bool {
         is_known(program, ret) &&
             self.tys.iter().all(|ty| is_known(program, *ty)) &&
             self.pat_tys.iter().all(|ty| is_known(program, *ty)) &&
@@ -321,7 +321,7 @@ impl Hir {
 
     /// Appends the body of the function `def` as text: its path, parameters and result, then
     /// a line an expression with its type, what it holds indented under it.
-    pub fn dump(self: &Self, program: &Program, def: Id[Def], ret: Id[TyKind], out: &mut String) {
+    pub fn dump(self: &Self, program: &Program, def: DefId, ret: TyId, out: &mut String) {
         out.append("${def_path(program, def)}(")
         mut others = self.bindings.iter()
         for nth in 0..self.param_count {
@@ -343,7 +343,7 @@ impl Hir {
                 if nth > closure.params.start() {
                     out.append(", ")
                 }
-                let binding = Id[Binding].new(nth)
+                let binding = BindingId.new(nth)
                 let name = binding_name(self, program, binding)
                 let ty = ty_name(program, self.bindings[binding].ty)
                 out.append("${name}: ${ty}")
@@ -373,7 +373,7 @@ impl Hir {
     fn dump_expr(
         self: &Self,
         program: &Program,
-        expr: Id[Expr],
+        expr: ExprId,
         label: &Str,
         depth: usize,
         out: &mut String,
@@ -383,7 +383,7 @@ impl Hir {
         }
         out.append(label)
         // What the expression holds, in the order it is evaluated.
-        let none: Option[Id[Expr]] = None
+        let none: Option[ExprId] = None
         mut children = [
             (label: "", child: none),
             (label: "", child: none),
@@ -629,7 +629,7 @@ impl Hir {
     fn dump_pat(
         self: &Self,
         program: &Program,
-        pat: Id[Pat],
+        pat: PatId,
         label: &Str,
         depth: usize,
         out: &mut String,

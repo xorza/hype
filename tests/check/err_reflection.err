@@ -1,165 +1,219 @@
 src/main.hype:6:41: error: expected `i32`, found `f32`
     comptime for f in T.fields { sum += x.get(f) }
                                         ^^^^^^^^
-src/main.hype:83:5: note: found in the instance `total[Vec2]`
+src/main.hype:91:5: note: found in the instance `total[Vec2]`
     total(&v).drop()
     ^^^^^^^^^
 src/main.hype:13:38: error: `break` does not leave a `comptime for`, which is unrolled as the program is compiled
         comptime for f in T.fields { break }
                                      ^^^^^
-src/main.hype:84:5: note: found in the instance `jumps[Vec2]`
+src/main.hype:92:5: note: found in the instance `jumps[Vec2]`
     jumps[Vec2]()
     ^^^^^^^^^^^^^
 src/main.hype:17:13: error: `continue` does not leave a `comptime for`, which is unrolled as the program is compiled
             continue
             ^^^^^^^^
-src/main.hype:84:5: note: found in the instance `jumps[Vec2]`
+src/main.hype:92:5: note: found in the instance `jumps[Vec2]`
     jumps[Vec2]()
     ^^^^^^^^^^^^^
 src/main.hype:23:25: error: a type has no `nothing`: `name`, `fields`, `variants`, `is_copy`, `is_enum` and `is_number` are read of one
     comptime for f in T.nothing { }
                         ^^^^^^^
-src/main.hype:85:5: note: found in the instance `forms[Vec2]`
+src/main.hype:93:5: note: found in the instance `forms[Vec2]`
     forms(&v)
     ^^^^^^^^^
 src/main.hype:24:23: error: a `comptime for` goes through the `fields` or the `variants` of a type
     comptime for f in x { }
                       ^
-src/main.hype:85:5: note: found in the instance `forms[Vec2]`
+src/main.hype:93:5: note: found in the instance `forms[Vec2]`
     forms(&v)
     ^^^^^^^^^
 src/main.hype:25:23: error: a `comptime for` goes through the `fields` or the `variants` of a type
     comptime for f in T { }
                       ^
-src/main.hype:85:5: note: found in the instance `forms[Vec2]`
+src/main.hype:93:5: note: found in the instance `forms[Vec2]`
     forms(&v)
     ^^^^^^^^^
 src/main.hype:26:18: error: `Some` is the language's name, and a program cannot declare it
     comptime for Some in T.fields { }
                  ^^^^
-src/main.hype:85:5: note: found in the instance `forms[Vec2]`
+src/main.hype:93:5: note: found in the instance `forms[Vec2]`
     forms(&v)
     ^^^^^^^^^
 src/main.hype:27:18: error: the compiler does not check this yet
     comptime for (a:, b:) in T.fields { }
                  ^^^^^^^^
-src/main.hype:85:5: note: found in the instance `forms[Vec2]`
+src/main.hype:93:5: note: found in the instance `forms[Vec2]`
     forms(&v)
     ^^^^^^^^^
-src/main.hype:29:22: error: the compiler does not check this yet
+src/main.hype:29:22: error: a list of fields or of variants has no `len`: `len()` counts one, and a `comptime for` goes through it
     comptime of = Of.len
                      ^^^
-src/main.hype:85:5: note: found in the instance `forms[Vec2]`
+src/main.hype:93:5: note: found in the instance `forms[Vec2]`
     forms(&v)
     ^^^^^^^^^
 src/main.hype:32:19: error: a field of a type has no `what`: `name` and `type` are read of one
         let a = f.what
                   ^^^^
-src/main.hype:85:5: note: found in the instance `forms[Vec2]`
+src/main.hype:93:5: note: found in the instance `forms[Vec2]`
     forms(&v)
     ^^^^^^^^^
 src/main.hype:33:17: error: expected a value
         let b = f
                 ^
-src/main.hype:85:5: note: found in the instance `forms[Vec2]`
+src/main.hype:93:5: note: found in the instance `forms[Vec2]`
     forms(&v)
     ^^^^^^^^^
 src/main.hype:34:16: error: expected a type
         let c: f.name = 3
                ^^^^^^
-src/main.hype:85:5: note: found in the instance `forms[Vec2]`
+src/main.hype:93:5: note: found in the instance `forms[Vec2]`
     forms(&v)
     ^^^^^^^^^
 src/main.hype:35:16: error: this takes no generic arguments
         let d: f.type[i32] = 3
                ^^^^^^^^^^^
-src/main.hype:85:5: note: found in the instance `forms[Vec2]`
+src/main.hype:93:5: note: found in the instance `forms[Vec2]`
     forms(&v)
     ^^^^^^^^^
 src/main.hype:36:25: error: expected `&Str`, found `&Vec2`
         let e = x.field(x)
                         ^
-src/main.hype:85:5: note: found in the instance `forms[Vec2]`
+src/main.hype:93:5: note: found in the instance `forms[Vec2]`
     forms(&v)
     ^^^^^^^^^
 src/main.hype:37:25: error: `Vec2` has no field `none`
         let g = x.field("none")
                         ^^^^^^
-src/main.hype:85:5: note: found in the instance `forms[Vec2]`
+src/main.hype:93:5: note: found in the instance `forms[Vec2]`
     forms(&v)
     ^^^^^^^^^
 src/main.hype:42:25: error: `field` takes a name known as the program is compiled, as a field's `name`
         let j = x.field(name)
                         ^^^^
-src/main.hype:85:5: note: found in the instance `forms[Vec2]`
+src/main.hype:93:5: note: found in the instance `forms[Vec2]`
     forms(&v)
     ^^^^^^^^^
 src/main.hype:43:19: error: `Vec2` has no method `get`
         let k = x.get(T)
                   ^^^
-src/main.hype:85:5: note: found in the instance `forms[Vec2]`
+src/main.hype:93:5: note: found in the instance `forms[Vec2]`
     forms(&v)
     ^^^^^^^^^
 src/main.hype:43:23: error: expected a value
         let k = x.get(T)
                       ^
-src/main.hype:85:5: note: found in the instance `forms[Vec2]`
+src/main.hype:93:5: note: found in the instance `forms[Vec2]`
     forms(&v)
     ^^^^^^^^^
-src/main.hype:47:46: error: a variant of a type has no `type`: `name`, `fields` and `has_one_field` are read of one
+src/main.hype:47:46: error: a variant of a type has no `type`: `name`, `index` and `fields` are read of one
     comptime for v in E.variants { let a = v.type }
                                              ^^^^
-src/main.hype:86:5: note: found in the instance `of_enum[Shape]`
+src/main.hype:94:5: note: found in the instance `of_enum[Shape]`
     of_enum[Shape]()
     ^^^^^^^^^^^^^^^^
 src/main.hype:48:25: error: `Shape` is an enum: which fields a value of it has, its variant says
     comptime for f in E.fields { }
                         ^^^^^^
-src/main.hype:86:5: note: found in the instance `of_enum[Shape]`
+src/main.hype:94:5: note: found in the instance `of_enum[Shape]`
     of_enum[Shape]()
     ^^^^^^^^^^^^^^^^
-src/main.hype:51:42: error: this reads a field of `Vec2`, and the value is `(a: i32)`: `field` reads one by its name
+src/main.hype:52:13: error: expected a value
+    let a = E.variants.count()
+            ^^^^^^^^^^
+src/main.hype:95:5: note: found in the instance `lists[Shape]`
+    lists[Shape]()
+    ^^^^^^^^^^^^^^
+src/main.hype:53:24: error: a list of fields or of variants has no `len`: `len()` counts one, and a `comptime for` goes through it
+    let b = E.variants.len
+                       ^^^
+src/main.hype:95:5: note: found in the instance `lists[Shape]`
+    lists[Shape]()
+    ^^^^^^^^^^^^^^
+src/main.hype:54:13: error: expected a value
+    let c = E.variants.len(1)
+            ^^^^^^^^^^
+src/main.hype:95:5: note: found in the instance `lists[Shape]`
+    lists[Shape]()
+    ^^^^^^^^^^^^^^
+src/main.hype:55:49: error: expected `u32`, found `usize`
+    comptime for v in E.variants { let d: u32 = v.index }
+                                                ^^^^^^^
+src/main.hype:95:5: note: found in the instance `lists[Shape]`
+    lists[Shape]()
+    ^^^^^^^^^^^^^^
+src/main.hype:56:53: error: a list of fields or of variants has no `first`: `len()` counts one, and a `comptime for` goes through it
+    comptime for v in E.variants { let e = v.fields.first }
+                                                    ^^^^^
+src/main.hype:95:5: note: found in the instance `lists[Shape]`
+    lists[Shape]()
+    ^^^^^^^^^^^^^^
+src/main.hype:59:42: error: this reads a field of `Vec2`, and the value is `(a: i32)`: `field` reads one by its name
     comptime for f in T.fields { let a = b.get(f) }
                                          ^^^^^^^^
-src/main.hype:87:5: note: found in the instance `mix[Vec2, (a: i32)]`
+src/main.hype:96:5: note: found in the instance `mix[Vec2, (a: i32)]`
     mix(&v, &(a: 1_i32))
     ^^^^^^^^^^^^^^^^^^^^
-src/main.hype:56:42: error: the result refers to `b`, and what a result holds of a type parameter comes from the values given of that type alone
+src/main.hype:64:42: error: the result refers to `b`, and what a result holds of a type parameter comes from the values given of that type alone
     comptime if T.is_number { a } else { b }
                                          ^
-src/main.hype:88:5: note: found in the instance `pick[&Str, &Str]`
+src/main.hype:97:5: note: found in the instance `pick[&Str, &Str]`
     pick("a", "b").drop()
     ^^^^^^^^^^^^^^
-src/main.hype:62:40: error: a reference from `from` is stored in what `to` reaches, which no signature can show: the function returns a new value instead
+src/main.hype:70:40: error: a reference from `from` is stored in what `to` reaches, which no signature can show: the function returns a new value instead
     comptime if T.is_number { } else { *to = from }
                                        ^^^^^^^^^^
-src/main.hype:91:5: note: found in the instance `keep_other[&Str, &Str]`
+src/main.hype:100:5: note: found in the instance `keep_other[&Str, &Str]`
     keep_other(&mut t, "a")
     ^^^^^^^^^^^^^^^^^^^^^^^
-src/main.hype:69:18: error: `N` needs its own value
+src/main.hype:77:18: error: `N` needs its own value
     comptime N = circle[T]()
                  ^^^^^^^^^^^
-src/main.hype:69:14: note: declared here
+src/main.hype:77:14: note: declared here
     comptime N = circle[T]()
              ^
-src/main.hype:92:5: note: found in the instance `circle[i32]`
+src/main.hype:101:5: note: found in the instance `circle[i32]`
     circle[i32]().drop()
     ^^^^^^^^^^^^^
-src/main.hype:75:23: error: a `comptime for` goes through the `fields` or the `variants` of a type
+src/main.hype:83:23: error: a `comptime for` goes through the `fields` or the `variants` of a type
     comptime for f in Vec2.fields { }
                       ^^^^^^^^^^^
-src/main.hype:76:23: error: a `comptime for` goes through the `fields` or the `variants` of a type
+src/main.hype:84:23: error: a `comptime for` goes through the `fields` or the `variants` of a type
     comptime for f in x.fields { }
                       ^^^^^^^^
-src/private.hype:5:34: error: this is behind a `&`, and only a `&mut` changes what it refers to
+src/private.hype:5:34: error: the field `own` is private to its module
     comptime for f in T.fields { x.get(f) = y.get(f).move() }
                                  ^^^^^^^^
+src/shapes.hype:1:34: note: declared here
+pub struct Shut { pub open: i32, own: i32, held: Held }
+                                 ^^^
 src/private.hype:15:5: note: found in the instance `set[Shut]`
     set(&mut a, shut())
     ^^^^^^^^^^^^^^^^^^^
-src/private.hype:5:45: error: `.move()` and `.drop()` end a place, and this one is behind a reference
+src/private.hype:5:34: error: the field `held` is private to its module
+    comptime for f in T.fields { x.get(f) = y.get(f).move() }
+                                 ^^^^^^^^
+src/shapes.hype:1:44: note: declared here
+pub struct Shut { pub open: i32, own: i32, held: Held }
+                                           ^^^^
+src/private.hype:15:5: note: found in the instance `set[Shut]`
+    set(&mut a, shut())
+    ^^^^^^^^^^^^^^^^^^^
+src/private.hype:5:45: error: the field `own` is private to its module
     comptime for f in T.fields { x.get(f) = y.get(f).move() }
                                             ^^^^^^^^
+src/shapes.hype:1:34: note: declared here
+pub struct Shut { pub open: i32, own: i32, held: Held }
+                                 ^^^
+src/private.hype:15:5: note: found in the instance `set[Shut]`
+    set(&mut a, shut())
+    ^^^^^^^^^^^^^^^^^^^
+src/private.hype:5:45: error: the field `held` is private to its module
+    comptime for f in T.fields { x.get(f) = y.get(f).move() }
+                                            ^^^^^^^^
+src/shapes.hype:1:44: note: declared here
+pub struct Shut { pub open: i32, own: i32, held: Held }
+                                           ^^^^
 src/private.hype:15:5: note: found in the instance `set[Shut]`
     set(&mut a, shut())
     ^^^^^^^^^^^^^^^^^^^
@@ -181,15 +235,57 @@ pub struct Shut { pub open: i32, own: i32, held: Held }
 src/private.hype:16:5: note: found in the instance `by_name[Shut]`
     by_name(&a)
     ^^^^^^^^^^^
-src/private.hype:22:72: error: this is behind a `&`, and only a `&mut` changes what it refers to
+src/private.hype:11:43: error: the field `own` is private to its module
+    comptime for f in T.fields { let a = &x.get(f) }
+                                          ^^^^^^^^
+src/shapes.hype:1:34: note: declared here
+pub struct Shut { pub open: i32, own: i32, held: Held }
+                                 ^^^
+src/private.hype:17:5: note: found in the instance `read[Shut]`
+    read(&a)
+    ^^^^^^^^
+src/private.hype:11:43: error: the field `held` is private to its module
+    comptime for f in T.fields { let a = &x.get(f) }
+                                          ^^^^^^^^
+src/shapes.hype:1:44: note: declared here
+pub struct Shut { pub open: i32, own: i32, held: Held }
+                                           ^^^^
+src/private.hype:17:5: note: found in the instance `read[Shut]`
+    read(&a)
+    ^^^^^^^^
+src/private.hype:22:72: error: the field `own` is private to its module
     fn set(self: &mut Self, y: Self) { comptime for f in Self.fields { self.get(f) = y.get(f).move() } }
                                                                        ^^^^^^^^^^^
+src/shapes.hype:1:34: note: declared here
+pub struct Shut { pub open: i32, own: i32, held: Held }
+                                 ^^^
 src/private.hype:25:6: note: found in the instance `Zero.set[Shut]`
 impl Zero for Shut { }
      ^^^^
-src/private.hype:22:86: error: `.move()` and `.drop()` end a place, and this one is behind a reference
+src/private.hype:22:72: error: the field `held` is private to its module
+    fn set(self: &mut Self, y: Self) { comptime for f in Self.fields { self.get(f) = y.get(f).move() } }
+                                                                       ^^^^^^^^^^^
+src/shapes.hype:1:44: note: declared here
+pub struct Shut { pub open: i32, own: i32, held: Held }
+                                           ^^^^
+src/private.hype:25:6: note: found in the instance `Zero.set[Shut]`
+impl Zero for Shut { }
+     ^^^^
+src/private.hype:22:86: error: the field `own` is private to its module
     fn set(self: &mut Self, y: Self) { comptime for f in Self.fields { self.get(f) = y.get(f).move() } }
                                                                                      ^^^^^^^^
+src/shapes.hype:1:34: note: declared here
+pub struct Shut { pub open: i32, own: i32, held: Held }
+                                 ^^^
+src/private.hype:25:6: note: found in the instance `Zero.set[Shut]`
+impl Zero for Shut { }
+     ^^^^
+src/private.hype:22:86: error: the field `held` is private to its module
+    fn set(self: &mut Self, y: Self) { comptime for f in Self.fields { self.get(f) = y.get(f).move() } }
+                                                                                     ^^^^^^^^
+src/shapes.hype:1:44: note: declared here
+pub struct Shut { pub open: i32, own: i32, held: Held }
+                                           ^^^^
 src/private.hype:25:6: note: found in the instance `Zero.set[Shut]`
 impl Zero for Shut { }
      ^^^^

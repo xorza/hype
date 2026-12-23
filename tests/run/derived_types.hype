@@ -1,14 +1,11 @@
 //- package
 name = "corpus.derived_types"
-unsafe = true
 allow_unsafe = ["hype.std"]
 dependencies = (std: (path: "../library/std"))
 //- main
 use std.alloc.Heap
 use std.ops.Destroy
 use std.out.{Out, print}
-use std.platform.system
-use std.text_buffer.show_buffered
 use std.vec.Vec
 
 struct Vec2 { x: f32, y: f32 }
@@ -77,10 +74,12 @@ trait Zero {
 impl Zero for Vec2 { }
 
 // A field of a derived type ends as any does.
-struct Loud { n: i32 }
+// A destructor uses no effect. What its value holds may: a closure that prints, of the function
+// that wrote it.
+struct Loud { n: i32, say: &fn(i32) }
 impl Destroy for Loud {
     fn destroy(self: &mut Self) {
-        show_buffered("end ${self.n}\n", |text| system.write(1, text.as_bytes()) catch _ { })
+        self.say(self.n)
     }
 }
 struct Two { a: Loud, b: Loud }
@@ -88,6 +87,11 @@ struct Two { a: Loud, b: Loud }
 struct World { players: Columns[Player], n: Networked[Player] }
 
 fn main(heap: Heap)
+        uses Out {
+    all(heap, |n| print("end ${n}"))
+}
+
+fn all(heap: Heap, say: &fn(i32))
         uses Out {
     mut cols = Columns[Player].new(heap)
     cols.push(Player(hp: 3, pos: Vec2(x: 1.0, y: 2.0), name: "ann"))
@@ -103,7 +107,7 @@ fn main(heap: Heap)
     let p = Vec2(x: 0.0, y: 0.25)
     let m = Numbers[Player](hp: 7, x: &p, y: &p, name: true, count: 1)
     print(m.x.y)
-    let two = Networked[Two](net_id: 1, dirty: false, a: Loud(n: 1), b: Loud(n: 2))
+    let two = Networked[Two](net_id: 1, dirty: false, a: Loud(n: 1, say:), b: Loud(n: 2, say:))
     two.a.move().drop()
     print("one left")
     let made = Networked.new(5, Player(hp: 3, pos: Vec2(x: 1.0, y: 2.0), name: "ann"))

@@ -2,6 +2,7 @@
 
 use collections.id.Id
 use collections.interner.StrInterner
+use program.package.Symbol
 use source.width
 use std.alloc.Heap
 use std.cmp.Eq
@@ -18,6 +19,8 @@ use syntax.number_type.{FloatType, IntType}
 use value.int
 use value.int.{Number, named}
 
+pub comptime ValueId = Id[Value]
+
 /// A value known when the program is compiled. Interned, so equal values are one id.
 @derive(Copy, Eq, Hash)
 pub enum Value {
@@ -30,10 +33,10 @@ pub enum Value {
     Unit,
     /// The text of a string literal, in the program's interner of names and text. Its value
     /// is a `&Str` to the text, which the program holds as long as it runs.
-    Text(value: Id[Str]),
+    Text(value: Symbol),
     /// A `comptime` parameter of the generic definition whose body names it, by its position
     /// among the definition's parameters, of an integer type: each instance gives it a value.
-    Param(index: usize, name: Id[Str], ty: IntType),
+    Param(index: usize, name: Symbol, ty: IntType),
     /// A value nothing has stated yet, inside one body's inference: a generic argument of
     /// the integer type `ty` to be inferred.
     Infer(index: usize, ty: IntType),
@@ -160,7 +163,7 @@ fn escape(c: char, out: &mut Writer) {
 fn int_shows(heap: Heap, name: &Str, magnitude: u64, is_negative: bool, expected: Option[&Str]) {
     match int_value(named(name), magnitude, is_negative) {
         Some(value) => shows(heap, value, false, expected else { panic("the type holds it") }),
-        None => assert(expected.is_none()),
+        None => assert(expected is None),
     }
 }
 
@@ -207,9 +210,9 @@ fn a_float_is_the_nearest_its_type_holds(heap: Heap) {
     float_shows(heap, FloatType.F32, "5", false, "5.0")
     // The largest `f32` is 3.4028235e38, and the largest `f64` 1.7976931348623157e308.
     float_shows(heap, FloatType.F32, "3.4028235e38", false, "3.4028235e38")
-    assert(float_value(FloatType.F32, "3.5e38", false).is_none())
+    assert(float_value(FloatType.F32, "3.5e38", false) is None)
     float_shows(heap, FloatType.F64, "3.5e38", false, "3.5e38")
-    assert(float_value(FloatType.F64, "1.8e308", true).is_none())
+    assert(float_value(FloatType.F64, "1.8e308", true) is None)
     // Past the smallest is zero, which the type holds.
     float_shows(heap, FloatType.F64, "1e-999", true, "-0.0")
     // 0.1 is not exact, and each width rounds it for itself.

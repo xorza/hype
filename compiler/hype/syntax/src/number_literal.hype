@@ -27,7 +27,7 @@ impl NumberLiteral {
     pub fn read(text: &Str) -> Option[NumberLiteral] {
         let number = Number.scan(text, 0)
         assert(number.end == text.len())
-        if number.error.is_some() {
+        if number.error is Some(_) {
             return None
         }
         let digits = &text[number.digits.start..number.digits.end]
@@ -126,6 +126,6 @@ fn a_float_keeps_its_digits_without_underscores(heap: Heap) {
 fn a_literal_the_lexer_reported_has_no_value() {
     let texts = ["5u8", "0x", "1__0", "5_", "1.5_i32", "0b1_f32", "5_q", "09a"]
     for text in &texts {
-        assert(NumberLiteral.read(*text).is_none())
+        assert(NumberLiteral.read(*text) is None)
     }
 }

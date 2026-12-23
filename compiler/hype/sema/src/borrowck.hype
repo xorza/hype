@@ -10,28 +10,32 @@ use borrowck.assoc_regions
 use borrowck.assoc_regions.{ArgRegions, OfRegion}
 use borrowck.effects.check_effects
 use borrowck.instance.{is_of_param, known_by_params}
-use borrowck.regions.{PlaceRegions, Points, Region, Regions}
+use borrowck.regions.{PlaceRegions, Points, Region, RegionId, Regions}
 use collections.bit_set.BitSet
 use collections.id.{Id, Run}
 use collections.table.Table
 use hir.Borrow
-use mir.{Block, Callee, ENTRY, Local, Mir, Operand, Place, Point, Projection, RESULT, Statement}
+use mir.{
+    Block, BlockId, Callee, ENTRY, LocalId, Mir, Operand, OperandsId, Place, Point, Projection,
+    RESULT, Statement,
+}
 use mir.lower.Lowered
 use program.{NO_POSITIONS, Program}
-use program.adt_region.Variance
+use program.adt_region.{DeclaredRegion, Variance}
 use program.closure.{captures, result_borrows}
-use program.def.Def
+use program.def.DefId
 use program.error.{Access, Ended, Lent, Outlived, ResultRule, SemaError}
 use program.generic_param.ParamOrigin
+use program.package.Symbol
 use program.regions.{
     declared_regions, given_variances, handed_params, nested_regions, params_in, region_count,
     region_variances,
 }
 use program.signature.{ResultSource, Signature}
 use program.specialize.specialized
-use program.ty.{Arg, FnTy, TyKind}
-use program.used_effect.{operation_of, written_count}
-use source.source_file.SourceFile
+use program.ty.{ArgsId, FnTy, TyId}
+use program.used_effect.{is_shared_effect, operation_of, passed_effect}
+use source.source_file.FileId
 use source.span.Location
 use std.alloc.Heap
 use std.cmp.{Eq, min}
@@ -43,6 +47,8 @@ use std.panic.{assert, panic}
 use std.vec.Vec
 use syntax.node.{Mutability, NodeId}
 
+comptime LoanId = Id[Loan]
+
 /// A place a reference is made to, which it forbids others to use as it does while it may
 /// be used.
 @derive(Copy, Eq)
@@ -52,7 +58,7 @@ struct Loan {
     /// The statement that makes the reference.
     pub at: Point,
     /// Where the reference may be used.
-    region: Id[Region],
+    region: RegionId,
 }
 
 /// What a point does with a place.
@@ -76,7 +82,7 @@ enum UseKind {
     /// A `&mut` lent in two phases, which reads the place until its call.
     Reserve,
     /// The call a `&mut` is lent in two phases to, where its loan is a `&mut`.
-    Activate(value: Id[Loan]),
+    Activate(value: LoanId),
     Assign,
     Move,
     /// Its storage ends, or the function returns with it.
@@ -98,23 +104,23 @@ struct LoanState {
 pub struct Borrowck {
     pub program: &Program,
     /// The function the body is of, or the one the closure is written in.
-    pub def: Id[Def],
+    pub def: DefId,
     pub lowered: &Lowered,
     pub mir: &Mir,
     pub signature: Signature,
     /// The file the body is written in.
-    pub file: Id[SourceFile],
+    pub file: FileId,
     points: Points,
     pub regions: Regions,
     loans: Table[Loan],
     /// The loan of each statement that makes one, by the statement's point.
-    loan_at: Map[usize, Id[Loan]],
+    loan_at: Map[usize, LoanId],
     /// The loan in two phases of each local a `&mut` is lent to for a call.
-    two_phase: Map[Id[Local], Id[Loan]],
+    two_phase: Map[LocalId, LoanId],
     /// What holds where each block starts, by the block's index.
     entry: Vec[LoanState],
     /// The references a place is reached through, for the place being read.
-    derefs: Vec[(region: Id[Region], mutability: Mutability)],
+    derefs: Vec[(region: RegionId, mutability: Mutability)],
     /// What each generic parameter of the callee stands for, by its position, with regions of
     /// the call's own, for the call being read.
     groups: Vec[ArgRegions],
@@ -125,13 +131,17 @@ pub struct Borrowck {
     /// The region of each type parameter the body is lent a value of alone, by the
     /// parameter's position: of what such a value refers to, which the body does not see. It
     /// holds the end of each region of the signature a value is hidden in.
-    lent: Vec[(param: usize, region: Id[Region])],
+    lent: Vec[(param: usize, region: RegionId)],
+    /// The region of each type parameter in scope, by its position: of what a reference that a
+    /// call takes out of a value of it refers to. No signature shows that but by a value of the
+    /// parameter, or by a `dyn` or a `fn` that may hide one.
+    taken: Vec[(param: usize, region: RegionId)],
     /// The type parameters the callee being read is handed a value of.
     handed: Vec[usize],
     /// What the result of the call being read depends on, kept between calls.
     sources: Vec[ResultSource],
     /// The regions of that result its declaration writes.
-    written: Vec[Id[Region]],
+    written: Vec[RegionId],
 }
 
 impl LoanState {
@@ -157,11 +167,11 @@ impl Borrowck {
     /// wrong to `errors`.
     pub fn run(
         program: &Program,
-        def: Id[Def],
+        def: DefId,
         lowered: &Lowered,
         destroying: &BitSet[Block],
         signature: Signature,
-        file: Id[SourceFile],
+        file: FileId,
         errors: &mut Vec[SemaError],
     ) {
         let mir = &lowered.mir
@@ -183,6 +193,7 @@ impl Borrowck {
             variances: Vec.new(program.heap),
             found: Vec.new(program.heap),
             lent: Vec.new(program.heap),
+            taken: Vec.new(program.heap),
             handed: Vec.new(program.heap),
             sources: Vec.new(program.heap),
             written: Vec.new(program.heap),
@@ -196,8 +207,9 @@ impl Borrowck {
         check.check_loans(program.heap, errors)
     }
 
-    /// Gives each type parameter in scope a region where the function is lent a value of it
-    /// alone. A closure is part of the function it is written in.
+    /// Gives each type parameter in scope its region of what is taken out of a value of it, and
+    /// one where the function is lent a value of it alone. A closure is part of the function it is
+    /// written in.
     fn lend_params(self: &mut Self, heap: Heap) {
         let program = self.program
         let generics = program.generics[self.def]
@@ -210,7 +222,11 @@ impl Borrowck {
         for param in 0..generics.len() {
             // An effect's implementation is reached through the reference passed for it alone.
             let origin = program.generic_params[generics.start() + param].origin
-            if origin == ParamOrigin.Written && !handed.contains(&param) {
+            if origin != ParamOrigin.Written {
+                continue
+            }
+            self.taken.push((param:, region: self.regions.add()))
+            if !handed.contains(&param) {
                 self.lent.push((param:, region: self.regions.add()))
             }
         }
@@ -218,19 +234,32 @@ impl Borrowck {
     }
 
     /// The regions of the type parameters a value of the type `ty` holds, which it hides.
-    fn lent_in(self: &Self, heap: Heap, ty: Id[TyKind]) -> Vec[Id[Region]] {
-        let program = self.program
-        let held = match program.types[ty] {
-            .Closure(..) => captures(program, ty),
-            _ => ty,
-        }
+    fn lent_in(self: &Self, heap: Heap, ty: TyId) -> Vec[RegionId] {
+        self.param_regions(heap, self.lent.as_slice(), ty)
+    }
+
+    /// Those that `of` gives the type parameters a value of the type `ty` holds.
+    fn param_regions(
+        self: &Self,
+        heap: Heap,
+        of: &[(param: usize, region: RegionId)],
+        ty: TyId,
+    ) -> Vec[RegionId] {
         mut regions = Vec.new(heap)
-        params_in(program, held, |param| for (param: position, region:) in &self.lent {
+        params_in(self.program, self.held(ty), |param| for (param: position, region:) in of {
             if *position == param {
                 regions.push(*region)
             }
         })
         regions
+    }
+
+    /// What a value of the type `ty` holds: a closure, what it captures.
+    fn held(self: &Self, ty: TyId) -> TyId {
+        match self.program.types[ty] {
+            .Closure(..) => captures(self.program, ty),
+            _ => ty,
+        }
     }
 
     /// The regions that outlive others, where a value goes to a place, and the loans.
@@ -393,15 +422,12 @@ impl Borrowck {
         }
     }
 
-    pub fn place(self: &mut Self, place: Place) -> (ty: Id[TyKind], regions: PlaceRegions) {
+    pub fn place(self: &mut Self, place: Place) -> (ty: TyId, regions: PlaceRegions) {
         self.derefs.clear()
         self.regions.place(self.program, self.mir, place, &mut self.derefs)
     }
 
-    fn operand(
-        self: &mut Self,
-        operand: Operand,
-    ) -> Option[(ty: Id[TyKind], regions: PlaceRegions)] {
+    fn operand(self: &mut Self, operand: Operand) -> Option[(ty: TyId, regions: PlaceRegions)] {
         match operand {
             .Copy(place) | .Move(place) => Some(self.place(place)),
             // A constant's references are to the program's constant data, which outlives
@@ -419,7 +445,7 @@ impl Borrowck {
         holder: Place,
         dest: PlaceRegions,
         at: Point,
-    ) -> (ty: Id[TyKind], regions: PlaceRegions) {
+    ) -> (ty: TyId, regions: PlaceRegions) {
         if self.mir.is_behind_pointer(self.program, lent) {
             return self.place(lent)
         }
@@ -453,7 +479,7 @@ impl Borrowck {
     }
 
     /// A value of the type `ty` goes where a `dyn` or a `fn` hides it, with the regions `dest`.
-    fn hide(self: &mut Self, heap: Heap, ty: Id[TyKind], dest: PlaceRegions, at: Point) {
+    fn hide(self: &mut Self, heap: Heap, ty: TyId, dest: PlaceRegions, at: Point) {
         for long in self.lent_in(heap, ty) {
             for nth in 0..dest.len() {
                 let short = self.regions.nth(dest, nth)
@@ -463,14 +489,7 @@ impl Borrowck {
     }
 
     /// A call's result lives no longer than what the signature says it depends on.
-    fn call(
-        self: &mut Self,
-        heap: Heap,
-        callee: Callee,
-        args: Id[[Operand]],
-        dest: Place,
-        at: Point,
-    ) {
+    fn call(self: &mut Self, heap: Heap, callee: Callee, args: OperandsId, dest: Place, at: Point) {
         let program = self.program
         mut sources = replace(&mut self.sources, Vec.new(heap))
         sources.clear()
@@ -511,6 +530,14 @@ impl Borrowck {
                     self.regions.outlives(long, *short, at)
                 }
             }
+            // A borrow of the value lasts no longer than what the value refers to.
+            if !(*source is .Borrow(..)) {
+                for long in &self.param_regions(program.heap, self.taken.as_slice(), ty) {
+                    for short in &written {
+                        self.regions.outlives(*long, *short, at)
+                    }
+                }
+            }
         }
         self.sources = sources.move()
         self.written = written.move()
@@ -521,7 +548,7 @@ impl Borrowck {
     fn relate_given(
         self: &mut Self,
         fn_ty: FnTy,
-        args: Id[[Operand]],
+        args: OperandsId,
         results: PlaceRegions,
         at: Point,
     ) {
@@ -558,10 +585,10 @@ impl Borrowck {
         self: &mut Self,
         heap: Heap,
         signature: Signature,
-        generics: Id[[Arg]],
-        args: Id[[Operand]],
+        generics: ArgsId,
+        args: OperandsId,
         dest: Place,
-        written: &mut Vec[Id[Region]],
+        written: &mut Vec[RegionId],
         at: Point,
     ) {
         let program = self.program
@@ -609,12 +636,12 @@ impl Borrowck {
     fn relate_declared(
         self: &mut Self,
         heap: Heap,
-        declared: Id[TyKind],
-        ty: Id[TyKind],
+        declared: TyId,
+        ty: TyId,
         regions: PlaceRegions,
         side: Side,
         at: Point,
-        mut written: &mut fn(Id[Region]),
+        mut written: &mut fn(RegionId),
     ) {
         let program = self.program
         mut variances = replace(&mut self.variances, Vec.new(heap))
@@ -688,7 +715,7 @@ impl Borrowck {
     fn source_regions(
         program: &Program,
         source: ResultSource,
-        ty: Id[TyKind],
+        ty: TyId,
         regions: PlaceRegions,
     ) -> PlaceRegions {
         let is_reference = program.types[ty] is .Ref(..)
@@ -709,11 +736,11 @@ impl Borrowck {
         mut known: Vec[BitSet[Region]] = Vec.new(heap)
         for nth in 0..universal_count {
             mut outlived = BitSet.new(heap, universal_count)
-            outlived.insert(Id[Region].new(nth))
+            outlived.insert(RegionId.new(nth))
             known.push(outlived.move())
         }
         for each in 0..=mir.param_count {
-            let local = Id[Local].new(each)
+            let local = LocalId.new(each)
             let regions = self.regions.of_local(local)
             nested_regions(program, mir.locals[local].ty, 0, |outer, inner| {
                 let slot = self.regions.nth(regions, inner).index()
@@ -727,14 +754,7 @@ impl Borrowck {
             if is_of_param(self, nth) {
                 continue
             }
-            if self.is_given(nth) {
-                self.know_source(ResultSource.Inner(0), region, &mut known)
-                continue
-            }
-            let from = self.hidden_sources(nth) else self.signature.result_from
-            for source in program.result_sources.get(from) {
-                self.know_source(*source, region, &mut known)
-            }
+            self.sources_at(nth, |source| self.know_source(source, region, &mut known))
         }
         // What a region is stated to outlive, it outlives with what that outlives. Each
         // round but the last adds a region to some set.
@@ -744,7 +764,7 @@ impl Borrowck {
             mut is_changed = false
             for slot in 0..known.len() {
                 for short in 0..universal_count {
-                    if known[slot].contains(Id[Region].new(short)) {
+                    if known[slot].contains(RegionId.new(short)) {
                         through.set(&known[short])
                         if known[slot].union(&through) {
                             is_changed = true
@@ -759,13 +779,13 @@ impl Borrowck {
         }
         assert(is_done)
 
-        mut reported: Vec[(local: Id[Local], lent: Id[Local])] = Vec.new(heap)
+        mut reported: Vec[(local: LocalId, lent: LocalId)] = Vec.new(heap)
         for nth in 1..=mir.param_count {
-            let local = Id[Local].new(nth)
+            let local = LocalId.new(nth)
             for long in self.regions.listed(self.regions.of_local(local)) {
                 let value = &self.regions.values[long.index()]
                 for each in 0..universal_count {
-                    let short = Id[Region].new(each)
+                    let short = RegionId.new(each)
                     let is_stated = known[long.index()].contains(short)
                     if is_stated || !value.contains(self.points.end(short)) {
                         continue
@@ -777,12 +797,17 @@ impl Borrowck {
                     reported.push((local:, lent: owner))
                     let at = self.location(self.node(self.blame(heap, *long, short)))
                     let stored = self.name(local)
-                    // An effect is passed after the parameters written, which have the names.
-                    let is_written = local.index() <= written_count(self.program, self.signature)
+                    // An effect is passed after the parameters written, and named by `from`
+                    // where nothing changes its implementation.
+                    let passed = passed_effect(self.program, self.signature, local.index() - 1)
+                    let is_named = match passed {
+                        Some(effect_def) => is_shared_effect(self.program, effect_def),
+                        None => true,
+                    }
                     errors.push(
                         if owner == RESULT {
                             let rule = self.result_rule(short)
-                            let can_name = is_written && rule.gives_way()
+                            let can_name = is_named && rule.gives_way()
                             SemaError.ResultSource(at:, from: stored, rule:, can_name:)
                         } else {
                             SemaError.OutlivesOwner(at:, stored:, owner: self.name(owner))
@@ -808,13 +833,81 @@ impl Borrowck {
                 errors.push(SemaError.OutlivesOwner(at:, stored:, owner:))
             }
         }
+        self.check_taken(heap, errors)
+    }
+
+    /// Holds what is taken out of a value of a type parameter to what a caller knows of it: a
+    /// place of the signature may hold it where the result's sources hold a value of the
+    /// parameter, or behind a `dyn` or a `fn`, to which a caller holds what it hands over.
+    fn check_taken(self: &Self, heap: Heap, errors: &mut Vec[SemaError]) {
+        for (param:, region: long) in &self.taken {
+            for each in 0..self.regions.universal_count() {
+                let short = RegionId.new(each)
+                if !self.regions.values[long.index()].contains(self.points.end(short)) ||
+                        self.may_hold_taken(short, *param) {
+                    continue
+                }
+                let at = self.location(self.node(self.blame(heap, *long, short)))
+                let from = self.param_name(*param)
+                let owner = self.regions.local_of(short)
+                errors.push(
+                    if owner == RESULT {
+                        let rule = self.result_rule(short)
+                        SemaError.ResultSource(at:, from:, rule:, can_name: rule.gives_way())
+                    } else {
+                        SemaError.OutlivesOwner(at:, stored: from, owner: self.name(owner))
+                    },
+                )
+                break
+            }
+        }
+    }
+
+    /// Whether a caller holds the region `short` of the signature to what a value of the type
+    /// parameter `param` refers to.
+    fn may_hold_taken(self: &Self, short: RegionId, param: usize) -> bool {
+        let program = self.program
+        let local = self.regions.local_of(short)
+        let position = self.regions.listed(self.regions.of_local(local)).position(&short) else {
+            panic("a region of its local")
+        }
+        let ty = self.mir.locals[local].ty
+        mut next = 0_usize
+        mut may_hide = false
+        declared_regions(program, ty, ty, |region, count| {
+            if Run.new(next, next + count).contains(position) {
+                may_hide = region == DeclaredRegion.Written(true)
+            }
+            next += count
+        })
+        if local != RESULT {
+            return may_hide && !self.lent.iter().any(|lent| lent.param == param)
+        }
+        mut is_held = may_hide
+        self.sources_at(position, |source| {
+            let ty = self.mir.locals[Mir.param(source.param())].ty
+            params_in(program, self.held(ty), |held| is_held = is_held || held == param)
+        })
+        is_held
+    }
+
+    /// Gives `each` what the region at a position of the result's depends on.
+    fn sources_at(self: &Self, position: usize, each: &mut fn(ResultSource)) {
+        if self.is_given(position) {
+            each(ResultSource.Inner(0))
+            return
+        }
+        let from = self.hidden_sources(position) else self.signature.result_from
+        for source in self.program.result_sources.get(from) {
+            each(*source)
+        }
     }
 
     /// Adds that what the result borrows from outlives `region`, one of the result's.
     fn know_source(
         self: &Self,
         source: ResultSource,
-        region: Id[Region],
+        region: RegionId,
         known: &mut Vec[BitSet[Region]],
     ) {
         let param = Mir.param(source.param())
@@ -827,9 +920,9 @@ impl Borrowck {
     }
 
     /// The first region of a parameter that `long` holds the end of.
-    fn kept_by(self: &Self, long: Id[Region]) -> Option[Id[Region]] {
+    fn kept_by(self: &Self, long: RegionId) -> Option[RegionId] {
         for each in 0..self.regions.universal_count() {
-            let short = Id[Region].new(each)
+            let short = RegionId.new(each)
             if self.regions.values[long.index()].contains(self.points.end(short)) &&
                     self.regions.local_of(short) != RESULT {
                 return Some(short)
@@ -838,12 +931,12 @@ impl Borrowck {
         None
     }
 
-    fn name(self: &Self, param: Id[Local]) -> Id[Str] {
+    fn name(self: &Self, param: LocalId) -> Symbol {
         self.mir.locals[param].name else { panic("a parameter is a binding the source declares") }
     }
 
     /// The name of the type parameter at a position among those in scope.
-    fn param_name(self: &Self, param: usize) -> Id[Str] {
+    fn param_name(self: &Self, param: usize) -> Symbol {
         let program = self.program
         let slot = program.generics[self.def].start() + param
         program.generic_params[slot].name
@@ -877,7 +970,7 @@ impl Borrowck {
 
     /// The rule of `DESIGN.md` that gives the function's result the sources of its region
     /// `short`.
-    fn result_rule(self: &Self, short: Id[Region]) -> ResultRule {
+    fn result_rule(self: &Self, short: RegionId) -> ResultRule {
         let results = self.regions.of_local(RESULT)
         let position = self.regions.listed(results).position(&short) else {
             panic("a region of the result")
@@ -888,13 +981,13 @@ impl Borrowck {
         if self.is_given(position) {
             return ResultRule.Given
         }
-        if self.hidden_sources(position).is_some() {
+        if self.hidden_sources(position) is Some(_) {
             return ResultRule.Assoc
         }
         if self.signature.from != NO_POSITIONS {
             return ResultRule.From
         }
-        if operation_of(self.program, self.def).is_some() {
+        if operation_of(self.program, self.def) is Some(_) {
             return ResultRule.Operation
         }
         let sources = self.program.result_sources.get(self.signature.result_from)
@@ -906,14 +999,14 @@ impl Borrowck {
         }
         match sources[0] {
             .Borrow(0) => ResultRule.SelfBorrow,
-            .Inner(0) => ResultRule.SelfInner,
+            .Whole(0) => ResultRule.SelfInner,
             _ => ResultRule.Params,
         }
     }
 
     /// The point whose value goes to a place of `short` last on a way of values from a place
     /// of `long`: what makes `long` outlive `short`.
-    fn blame(self: &Self, heap: Heap, long: Id[Region], short: Id[Region]) -> Point {
+    fn blame(self: &Self, heap: Heap, long: RegionId, short: RegionId) -> Point {
         let constraints = &self.regions.constraints
         mut is_seen = Vec.filled(heap, self.regions.values.len(), false)
         is_seen[long.index()] = true
@@ -976,7 +1069,7 @@ impl Borrowck {
     /// place in its order, with its point and the loans that may be in use there.
     fn walk(
         self: &Self,
-        block: Id[Block],
+        block: BlockId,
         state: &mut LoanState,
         mut each: &mut fn(Point, Use, &LoanState),
     ) {
@@ -1162,7 +1255,7 @@ impl Borrowck {
     }
 
     /// Whether a loan that may be in use forbids a use of a place.
-    fn forbids(self: &Self, loan: Id[Loan], used: Use, state: &LoanState) -> bool {
+    fn forbids(self: &Self, loan: LoanId, used: Use, state: &LoanState) -> bool {
         if used.kind == UseKind.Activate(loan) {
             return false
         }
@@ -1188,7 +1281,7 @@ impl Borrowck {
         mut is_end_reported: BitSet[Loan] = BitSet.new(heap, self.loans.len())
         // A receiver lent in two phases is checked where it is lent and at its call, which
         // are one place in the source: what both find is reported once.
-        mut reported: Vec[(node: NodeId, loan: Id[Loan])] = Vec.new(heap)
+        mut reported: Vec[(node: NodeId, loan: LoanId)] = Vec.new(heap)
         for block in self.mir.blocks.ids() {
             self.walk(block, &mut state, |at, used, state| for loan in &state.in_scope {
                 if !self.forbids(loan, used, state) {
@@ -1218,7 +1311,7 @@ impl Borrowck {
     }
 
     /// The error of a place whose storage ends at `at` while `loan` lends it.
-    fn ended_while_lent(self: &Self, at: Point, place: Place, loan: Id[Loan]) -> SemaError {
+    fn ended_while_lent(self: &Self, at: Point, place: Place, loan: LoanId) -> SemaError {
         let region = &self.regions.values[self.loans[loan].region.index()]
         let results = self.regions.listed(self.regions.of_local(RESULT))
         let outlived = if results.iter().any(|result| region.contains(self.points.end(*result))) {
@@ -1227,7 +1320,7 @@ impl Borrowck {
             Outlived.Use
         }
         let is_temporary = place.local.index() > self.mir.param_count &&
-            self.mir.locals[place.local].name.is_none()
+            self.mir.locals[place.local].name is None
         let ended = if is_temporary {
             Ended.Statement(self.location(self.node(at)))
         } else {
@@ -1249,7 +1342,7 @@ impl Borrowck {
     }
 
     /// A loan as an error names it.
-    fn lent(self: &Self, loan: Id[Loan]) -> Lent {
+    fn lent(self: &Self, loan: LoanId) -> Lent {
         let Loan(place:, borrow:, at:, ..) = self.loans[loan]
         Lent(
             place: match self.lowered.find_read(at, place) {

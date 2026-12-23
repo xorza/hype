@@ -1,6 +1,6 @@
 use formatter.Formatter
 use formatter.expression.{argument, arm, field_value, value}
-use formatter.item.{generic_param, member, param, variant}
+use formatter.item.{borrowed_name, generic_param, member, param, variant}
 use layout.{GroupKind, Mark, Op}
 use std.cmp.Eq
 use std.marker.Copy
@@ -25,6 +25,7 @@ pub enum Brackets {
 pub enum Items {
     Argument,
     Arm,
+    BorrowedName,
     FieldValue,
     FnParam,
     GenericParam,
@@ -50,6 +51,10 @@ fn one(f: &mut Formatter, of: Items, id: NodeId) -> Option[Mark] {
         .Arm => arm(f, id),
         .FieldValue => field_value(f, id),
         .FnParam => if f.node(id) is .Param(..) { param(f, id) } else { argument(f, id) },
+        .BorrowedName => {
+            borrowed_name(f, id)
+            None
+        },
         .GenericParam => generic_param(f, id),
         .Member => member(f, id),
         .Param => param(f, id),

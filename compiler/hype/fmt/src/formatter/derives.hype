@@ -61,7 +61,8 @@ pub fn write_attributes(f: &mut Formatter, attributes: NodeList) {
         mut trailing = Vec.new(heap)
         f.layout.take_from(start, &mut trailing)
         run.push(Derive(traits: traits.move(), ops: ops.move(), trailing: trailing.move()))
-        let is_derive_next = nth + 1 < attributes.len() && derived(f, attributes[nth + 1]).is_some()
+        let is_derive_next = nth + 1 < attributes.len() &&
+            derived(f, attributes[nth + 1]) is Some(_)
         if is_derive_next && !f.is_commented() {
             continue
         }

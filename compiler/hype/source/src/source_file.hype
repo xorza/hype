@@ -1,5 +1,6 @@
 //! A file's text by its lines.
 
+use collections.id.Id
 use span.Span
 use std.alloc.Heap
 use std.cmp.Eq
@@ -9,6 +10,8 @@ use std.marker.Copy
 use std.panic.{assert, panic}
 use std.string.String
 use std.vec.Vec
+
+pub comptime FileId = Id[SourceFile]
 
 /// One file's text, read once and kept for the run.
 pub struct SourceFile {
@@ -90,7 +93,7 @@ impl SourceFile {
         let rest = &self.text()[start..self.text.len()]
         mut chars = rest.chars()
         mut col = 0_usize
-        while chars.next().is_some() && rest.len() - chars.as_str().len() <= offset - start {
+        while chars.next() is Some(_) && rest.len() - chars.as_str().len() <= offset - start {
             col += 1
         }
         LineCol(line: low, col:)

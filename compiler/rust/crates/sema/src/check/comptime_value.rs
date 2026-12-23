@@ -20,6 +20,7 @@ use crate::program::reflected::Reflected;
 use crate::program::reported::Reported;
 use crate::program::signature::{Arity, Signature};
 use crate::program::ty::{TyId, TyKind};
+use crate::resolve::type_names::Head;
 use crate::resolve::{Local, Resolver};
 use crate::value::Value;
 use crate::value::panic_kind::PanicKind;
@@ -168,6 +169,7 @@ impl Checker<'_> {
             arity: Arity::Fixed,
             effects: Program::NO_EFFECTS,
             from: Program::NO_POSITIONS,
+            is_from_inner: false,
             result_from: program.result_sources.intern(&[]),
             given: Program::NO_POSITIONS,
         };
@@ -206,7 +208,7 @@ impl Checker<'_> {
         // A type, or a field of one, is no value: the name stands for it.
         if ty.is_none() {
             match self.names.reflected(value) {
-                Some(Ok(Reflected::Text(_) | Reflected::Bool(_))) | None => {}
+                Some(Ok(Reflected::Text(_) | Reflected::Bool(_) | Reflected::Index(_))) | None => {}
                 Some(reflected) => {
                     if let (Ok(()), Ok(reflected)) = (self.names.declarable(name), reflected) {
                         self.names
@@ -214,6 +216,15 @@ impl Checker<'_> {
                     }
                     return self.constant(Value::Unit, self.unit, node);
                 }
+            }
+            if self.names.head(value) == Head::Type {
+                let at = self.names.at(value);
+                self.names.error(SemaError::TypeNameInBody { at });
+                if self.names.declarable(name).is_ok() {
+                    let error = Local::Reflected(Reflected::Type(self.error));
+                    self.names.declare_local(symbol, error);
+                }
+                return self.constant(Value::Unit, self.unit, node);
             }
         }
         let owner = self.function.expect("a body is being checked");

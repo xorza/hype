@@ -1,6 +1,6 @@
 use collections.id.Id
-use program.ty.TyKind
-use program.used_effect.UsedEffect
+use program.ty.{PositionsId, TyId, TysId}
+use program.used_effect.EffectsId
 use std.cmp.Eq
 use std.hash.Hash
 use std.marker.Copy
@@ -11,23 +11,25 @@ use syntax.node.Safety
 pub struct Signature {
     /// Those written, then one for each effect it is passed the implementation of, in the
     /// order of `effects`: `&T` of its generic parameter under `impl`, `&dyn E` under `dyn`.
-    pub params: Id[[Id[TyKind]]],
-    pub ret: Id[TyKind],
+    pub params: TysId,
+    pub ret: TyId,
     /// Whether its first parameter is the `self` of a method, so it is called on a value.
     pub has_receiver: bool,
     /// Whether it is called only in an `unsafe` block.
     pub safety: Safety,
     pub arity: Arity,
-    pub effects: Id[[UsedEffect]],
+    pub effects: EffectsId,
     /// The parameters `from` names, by which `result_from` is not the rule's: none where nothing
     /// is written.
-    pub from: Id[[usize]],
+    pub from: PositionsId,
+    /// Whether `from` names `inner(self)`: what `self` refers to, and not its borrow.
+    pub is_from_inner: bool,
     /// The parameters the result lives no longer than, in their order: none where it holds
     /// no reference, or where it refers to the program's constant data.
     pub result_from: Id[[ResultSource]],
     /// The regions of the result of a closure that are of no parameter of its own, but of what
     /// it captures by reference, as its `fn` type says: none of any other function's.
-    pub given: Id[[usize]],
+    pub given: PositionsId,
 }
 
 /// Whether a call gives a function exactly its parameters, or more past them.
@@ -44,11 +46,10 @@ pub enum Arity {
 pub enum ResultSource {
     /// The result lives no longer than the borrow the parameter, a reference, is.
     Borrow(param: usize),
-    /// The result lives no longer than what the parameter's type refers to: what a view
-    /// refers to, through the reference to it or in it.
+    /// The result lives no longer than what the value behind the parameter, a reference, refers
+    /// to, and may outlive the reference: what `inner(self)` names.
     Inner(param: usize),
-    /// The result lives no longer than anything the parameter, given by value, refers to: of
-    /// an impl's `self`, whose `Self` may be a reference.
+    /// The result lives no longer than anything the parameter, given by value, refers to.
     Whole(param: usize),
 }
 
@@ -64,7 +65,7 @@ impl ResultSource {
 @derive(Copy, Eq)
 pub struct ImplResult {
     /// Its type by it, in the trait's own parameters.
-    pub declared: Id[TyKind],
+    pub declared: TyId,
     /// What a region of what the impl gives for an associated type or a parameter there
     /// depends on, as a caller that knows the trait alone holds it to: what the type that
     /// implements it refers to, where the function takes a `self`.

@@ -150,10 +150,11 @@ tags! {
 }
 
 tags! {
-    /// Whether a function is called only in an `unsafe` block.
+    /// Whether a function is called only in an `unsafe` block, or a trait implemented by an
+    /// `unsafe impl` alone.
     Safety {
         Safe,
-        /// `unsafe fn`
+        /// `unsafe fn`, `unsafe trait`
         Unsafe,
     }
 }
@@ -316,6 +317,9 @@ nodes! {
         uses: NodeList,
         body: Option<NodeId>,
     },
+    /// `inner(self)` after `from`: what the parameter named `param` refers to, and not the
+    /// parameter itself.
+    Inner { param: NodeId },
     /// `impl Fs` or `dyn Out` after `uses`, or `Out` alone. `effect` is its path.
     UsedEffect { form: EffectForm, effect: NodeId },
     /// `mut n: i32`, a parameter of a function.
@@ -352,19 +356,28 @@ nodes! {
         variants: NodeList,
     },
     Variant { docs: NodeList, attributes: NodeList, name: TokenId, fields: NodeList },
-    /// `trait Ord: Eq { … }`: `bounds` is what follows the colon, traits joined by `+`.
+    /// `trait Ord: Eq { … }`: `bounds` is what follows the colon, traits joined by `+`. Each impl
+    /// of an `unsafe trait` is an `unsafe impl`.
     Trait {
         docs: NodeList,
         attributes: NodeList,
         visibility: Visibility,
+        safety: Safety,
         name: TokenId,
         generics: NodeList,
         bounds: Option<NodeId>,
         items: NodeList,
     },
-    /// `type Output` in a trait, `type Output = Vec2` in an `impl` of one. `type` is no
-    /// keyword: a name, before another.
-    AssocType { docs: NodeList, name: TokenId, ty: Option<NodeId> },
+    /// `type Output` or `@unsized type Output: Eq + Show` in a trait, where `bounds` is what follows
+    /// the colon, and `type Output = Vec2` in an `impl` of one. `type` is no keyword: a name, before
+    /// another.
+    AssocType {
+        docs: NodeList,
+        attributes: NodeList,
+        name: TokenId,
+        bounds: Option<NodeId>,
+        ty: Option<NodeId>,
+    },
     Effect {
         docs: NodeList,
         attributes: NodeList,

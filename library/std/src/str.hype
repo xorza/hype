@@ -60,15 +60,15 @@ impl Str {
     }
 
     pub fn contains[P: Pattern](self: &Self, wanted: P) -> bool {
-        self.find(wanted.move()).is_some()
+        self.find(wanted.move()) is Some(_)
     }
 
     pub fn starts_with[P: Pattern](self: &Self, start: P) -> bool {
-        self.strip_prefix(start.move()).is_some()
+        self.strip_prefix(start.move()) is Some(_)
     }
 
     pub fn ends_with[P: Pattern](self: &Self, end: P) -> bool {
-        self.strip_suffix(end.move()).is_some()
+        self.strip_suffix(end.move()) is Some(_)
     }
 
     /// What follows `start`, or `None` where the text does not start with it.

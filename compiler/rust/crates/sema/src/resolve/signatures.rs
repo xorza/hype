@@ -16,8 +16,8 @@ use crate::program::lang::{LangItem, LangTy};
 use crate::program::lazy::Lazy;
 use crate::program::reported::Reported;
 use crate::program::signature::{Arity, ResultSource, Signature};
-use crate::program::ty::{FnTy, ParamTy, PositionsId, ThreadMarks, TyId, TyKind, TysId};
-use crate::resolve::borrowed_from::{FromOf, FromParams};
+use crate::program::ty::{FnTy, ParamTy, ThreadMarks, TyId, TyKind, TysId};
+use crate::resolve::borrowed_from::{FromNamed, FromOf, FromParams};
 use crate::resolve::{Resolver, SelfOf};
 
 impl Resolver<'_> {
@@ -171,10 +171,14 @@ impl Resolver<'_> {
             };
             self.program.function_result_from(others, 1)
         } else {
-            self.result_from(params, ret, self_of.filter(|_| has_receiver))
+            self.result_from(params, ret, has_receiver)
         };
+        let effects = effects?;
+        self.effect_params_of(def, effects, &mut tys);
+        let passed: Vec<DefId> = self.program.passed_effects(effects).collect();
         let named = FromParams {
             names: &names,
+            effects: &passed,
             tys: &tys,
             of: match self_of {
                 _ if !has_receiver => FromOf::Function,
@@ -187,11 +191,9 @@ impl Resolver<'_> {
         let result_from = if from.is_empty() {
             by_rule
         } else {
-            let sources = self.sources_of(named, &tys, has_receiver);
+            let sources = self.sources_of(named, &tys);
             self.beside_the_rule(from, sources, by_rule)?
         };
-        let effects = effects?;
-        self.effect_params_of(def, effects, &mut tys);
         let params = self.program.ty_lists.intern(&tys);
         let signature = Signature {
             params,
@@ -203,7 +205,8 @@ impl Resolver<'_> {
                 None => Arity::Fixed,
             },
             effects,
-            from: named,
+            from: named.params,
+            is_from_inner: named.is_inner,
             result_from,
             given: Program::NO_POSITIONS,
         };
@@ -538,7 +541,13 @@ impl Resolver<'_> {
                     && program.types[ret] == TyKind::Unit
                     && safety == Safety::Safe
             }
-            (Intrinsic::OutOfMemory | Intrinsic::PanicEnd, None) => {
+            (
+                Intrinsic::OutOfMemory
+                | Intrinsic::Unreachable
+                | Intrinsic::NotImplemented
+                | Intrinsic::PanicEnd,
+                None,
+            ) => {
                 generics.is_empty()
                     && params.is_empty()
                     && program.types[ret] == TyKind::Never
@@ -559,18 +568,11 @@ impl Resolver<'_> {
     }
 
     /// The parameters a function's result depends on, by `DESIGN.md`'s rules: a method's on
-    /// `self`, or on what `self` refers to where its struct is a view; a function's on every
+    /// `self`, or on what that refers to where it is given by value; a function's on every
     /// reference parameter. A result that holds no reference depends on nothing, and one with
-    /// nothing to depend on refers to the program's constant data. `method_of` is what the
-    /// `Self` of a method is, which `self` is or refers to: a trait's method, and an impl's of
-    /// one, depends on `self` alone, whatever type implements it.
-    fn result_from(
-        &mut self,
-        params: TysId,
-        ret: TyId,
-        method_of: Option<SelfOf>,
-    ) -> Id<[ResultSource]> {
-        let Some(owner) = method_of else {
+    /// nothing to depend on refers to the program's constant data.
+    fn result_from(&mut self, params: TysId, ret: TyId, has_receiver: bool) -> Id<[ResultSource]> {
+        if !has_receiver {
             let fn_ty = FnTy {
                 params,
                 ret,
@@ -579,51 +581,29 @@ impl Resolver<'_> {
                 threads: ThreadMarks::NONE,
             };
             return self.program.function_result_from(fn_ty, 0);
-        };
-        let program = &*self.program;
-        let mut sources = Vec::new();
-        if program.region_count(ret) > 0 {
-            let params = &program.ty_lists[params];
-            let is_reference = |ty: TyId| matches!(program.types[ty], TyKind::Ref { .. });
-            let region = match owner {
-                SelfOf::Type(Owner::Adt(def)) => program.adt_regions.get(&def),
-                SelfOf::Type(
-                    Owner::Builtin(_) | Owner::Str | Owner::Slice | Owner::Array | Owner::Ptr(_),
-                ) => None,
-                SelfOf::Impl(_) | SelfOf::Trait => {
-                    sources.push(if is_reference(params[0]) {
-                        ResultSource::Borrow(0)
-                    } else {
-                        ResultSource::Inner(0)
-                    });
-                    return self.program.result_sources.intern(&sources);
-                }
-            };
-            let is_view = region.is_some_and(|region| !region.holds_mut);
-            if is_reference(params[0]) && !is_view {
-                sources.push(ResultSource::Borrow(0));
-            } else if region.is_some() {
-                sources.push(ResultSource::Inner(0));
-            }
         }
-        self.program.result_sources.intern(&sources)
+        if self.program.region_count(ret) == 0 {
+            return self.program.result_sources.intern(&[]);
+        }
+        let receiver = self.program.ty_lists[params][0];
+        let source = match self.program.types[receiver] {
+            TyKind::Ref { .. } => ResultSource::Borrow(0),
+            _ => ResultSource::Whole(0),
+        };
+        self.program.result_sources.intern(&[source])
     }
 
     /// What a result borrows from by the parameters `named`, of the types `tys`: a reference's
-    /// borrow, and of any other all it refers to.
-    fn sources_of(
-        &mut self,
-        named: PositionsId,
-        tys: &[TyId],
-        has_receiver: bool,
-    ) -> Id<[ResultSource]> {
+    /// borrow, or what it refers to where `inner` names it, and of any other all it refers to.
+    fn sources_of(&mut self, named: FromNamed, tys: &[TyId]) -> Id<[ResultSource]> {
         let program = &mut *self.program;
         let source = |&nth: &u32| match program.types[tys[index::to_usize(nth)]] {
+            TyKind::Ref { .. } if named.is_inner && nth == 0 => ResultSource::Inner(nth),
             TyKind::Ref { .. } => ResultSource::Borrow(nth),
-            _ if has_receiver && nth == 0 => ResultSource::Inner(nth),
             _ => ResultSource::Whole(nth),
         };
-        let sources: Vec<ResultSource> = program.positions[named].iter().map(source).collect();
+        let params = &program.positions[named.params];
+        let sources: Vec<ResultSource> = params.iter().map(source).collect();
         program.result_sources.intern(&sources)
     }
 

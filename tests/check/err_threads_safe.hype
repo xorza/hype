@@ -1,9 +1,9 @@
 //- package
 name = "corpus.err_threads_safe"
 //- main
-// A package that allows no unsafe code states neither.
+// A package that allows no unsafe code states neither, and declares no trait that asks for it.
 @lang(send)
-trait Send { }
+unsafe trait Send { }
 
 struct Handle { at: *mut u8 }
 

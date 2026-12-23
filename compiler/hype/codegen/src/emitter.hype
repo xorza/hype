@@ -1,22 +1,21 @@
 use arguments.{ArgLoc, Arguments, Convention, Passed}
 use checks.Checks
 use code.Label
-use collections.id.Id
 use error.CodegenError
 use extension.Extension
 use frame.{Frame, RECORD_SIZE}
 use macro_assembler.{MacroAssembler, Mem, Parts}
 use names.{Item, Name, NamedCallee, Names, SLOT_SIZE, TABLE_ALIGN, TABLE_SIZE, TABLE_SLOTS, runtime}
 use reg.Reg
-use sema.mir.{Block, Callee, Local, Mir, Operand, Place, RESULT, Rvalue, Step, Terminator}
+use sema.mir.{BlockId, Callee, LocalId, Mir, Operand, Place, RESULT, Rvalue, Step, Terminator}
 use sema.program.Program
-use sema.program.instance.Instance
+use sema.program.instance.{Instance, InstanceId}
 use sema.program.intrinsic.Intrinsic
 use sema.program.layouts.{
     array_len, elem, field_slot, layout, range_ty, repr, second_word, stride, tag,
     variant_field_slot,
 }
-use sema.program.ty.TyKind
+use sema.program.ty.TyId
 use sema.program.vtable.vtable
 use sema.value.conversion.{Conversion, ConvertTy}
 use sema.value.layout.Layout
@@ -37,7 +36,7 @@ use width.Width
 /// `M`'s, whose registers each have one part.
 pub struct Emitter[M] {
     pub program: &Program,
-    pub instance: Id[Instance],
+    pub instance: InstanceId,
     pub mir: &Mir,
     pub frame: &Frame,
     pub parts: &Parts,
@@ -168,12 +167,12 @@ impl[M: MacroAssembler] Emitter[M] {
         self.asm.code_mut().row(at.span.start)
     }
 
-    fn block(self: &Self, block: Id[Block]) -> Label {
+    fn block(self: &Self, block: BlockId) -> Label {
         self.buffers.blocks[block.index()]
     }
 
     /// Goes on at a block: by a branch, unless it is the one written next.
-    fn goto(self: &mut Self, block: Id[Block]) {
+    fn goto(self: &mut Self, block: BlockId) {
         if block.index() != self.buffers.current + 1 {
             let label = self.block(block)
             self.asm.branch(label)
@@ -251,7 +250,7 @@ impl[M: MacroAssembler] Emitter[M] {
     /// a reference on the way refers to, of a struct that is a parameter, which is in its
     /// caller's copy, and of a value of an array; `len` the number of values of a slice the
     /// place is. Each index is inside what it indexes, as the `Assert` before it holds.
-    fn place(self: &mut Self, place: Place, scratch: Reg) -> (mem: Mem, ty: Id[TyKind]) {
+    fn place(self: &mut Self, place: Place, scratch: Reg) -> (mem: Mem, ty: TyId) {
         let program = self.program
         let mir = self.mir
         mut mem = match self.frame.home(place.local) {
@@ -303,13 +302,7 @@ impl[M: MacroAssembler] Emitter[M] {
 
     /// The address `scratch` holds of the value of the type `elem` at the position a local
     /// holds, `index` after, of the array or the slice at `mem`.
-    fn advance(
-        self: &mut Self,
-        mem: Mem,
-        position: Id[Local],
-        elem: Id[TyKind],
-        scratch: Reg,
-    ) -> Mem {
+    fn advance(self: &mut Self, mem: Mem, position: LocalId, elem: TyId, scratch: Reg) -> Mem {
         let position = self.local_slot(position)
         self.load_word(self.parts.index, position)
         self.asm.address(scratch, mem)
@@ -319,7 +312,7 @@ impl[M: MacroAssembler] Emitter[M] {
     }
 
     /// The slot of a local that is no parameter: an index's position.
-    fn local_slot(self: &Self, local: Id[Local]) -> Mem {
+    fn local_slot(self: &Self, local: LocalId) -> Mem {
         match self.frame.home(local) {
             .Direct(at) => self.slot(at),
             .Indirect(..) => { panic("a position is a local of its own, which is no parameter") },
@@ -430,7 +423,7 @@ impl[M: MacroAssembler] Emitter[M] {
     }
 
     /// Writes an operand of the type `ty` to a place, `inside` bytes into it.
-    fn write(self: &mut Self, place: Place, inside: u64, ty: Id[TyKind], operand: Operand) {
+    fn write(self: &mut Self, place: Place, inside: u64, ty: TyId, operand: Operand) {
         match repr(self.program, ty) {
             .Scalar(scalar) => {
                 self.operand(operand, self.parts.lhs).drop()
@@ -624,7 +617,7 @@ impl[M: MacroAssembler] Emitter[M] {
     }
 
     /// What an operand that is a reference or a pointer points to.
-    fn pointee_of(self: &Self, operand: Operand) -> Id[TyKind] {
+    fn pointee_of(self: &Self, operand: Operand) -> TyId {
         match operand {
             .Copy(place) | .Move(place) => self.program.pointee(
                 self.mir.place_ty(self.program, place),
@@ -850,7 +843,7 @@ impl[M: MacroAssembler] Emitter[M] {
     }
 
     /// `thread_entry`: where a thread starts that runs `run`.
-    fn thread_entry(self: &mut Self, dest: Place, run: Id[Instance]) -> Result[(), CodegenError] {
+    fn thread_entry(self: &mut Self, dest: Place, run: InstanceId) -> Result[(), CodegenError] {
         if self.system == System.Linux {
             fail CodegenError.NoThreadEntry(self.instance)
         }
@@ -868,7 +861,7 @@ impl[M: MacroAssembler] Emitter[M] {
         self: &mut Self,
         args: &[Operand],
         dest: Place,
-        run: Option[Id[Instance]],
+        run: Option[InstanceId],
     ) -> Result[(), CodegenError] {
         if self.system != System.Linux {
             fail CodegenError.NoSyscall(self.instance)
@@ -1062,12 +1055,12 @@ fn reg_of(convention: &Convention, loc: ArgLoc, scratch: Reg) -> Reg {
     }
 }
 
-fn layout_of(program: &Program, ty: Id[TyKind]) -> Layout {
+fn layout_of(program: &Program, ty: TyId) -> Layout {
     layout(program, ty) else { panic("a type of a checked body has its layout") }
 }
 
 /// Whether a value of a type is held as two scalars.
-fn is_pair(program: &Program, ty: Id[TyKind]) -> bool {
+fn is_pair(program: &Program, ty: TyId) -> bool {
     match repr(program, ty) {
         .Pair(..) => true,
         .Scalar(..) | .Aggregate => false,
@@ -1075,7 +1068,7 @@ fn is_pair(program: &Program, ty: Id[TyKind]) -> bool {
 }
 
 /// How a value held as a scalar is.
-fn scalar_repr(program: &Program, ty: Id[TyKind]) -> Scalar {
+fn scalar_repr(program: &Program, ty: TyId) -> Scalar {
     match repr(program, ty) {
         .Scalar(value) => value,
         .Pair(..) | .Aggregate => { panic("a pair or a struct is no operand of an operation") },

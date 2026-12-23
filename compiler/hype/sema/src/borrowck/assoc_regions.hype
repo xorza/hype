@@ -1,13 +1,12 @@
 //! What the regions of an associated type's value are of: those of the type an impl gives it,
 //! found through the impl, where a signature names `I.Item` alone.
 
-use borrowck.regions.Region
-use collections.id.Id
+use borrowck.regions.RegionId
 use program.Program
 use program.member_key.ImplItemKey
 use program.regions.{declared_regions, region_count}
 use program.solve.match_impl
-use program.ty.{Arg, AssocTy, TyKind}
+use program.ty.{Arg, AssocTy, TyId}
 use std.cmp.{Eq, min}
 use std.iter.Iterator
 use std.marker.Copy
@@ -18,15 +17,15 @@ use std.vec.Vec
 @derive(Eq)
 pub struct ArgRegions {
     pub arg: Arg,
-    pub regions: Vec[Id[Region]],
+    pub regions: Vec[RegionId],
     /// Those of the body's own type parameters the type holds, which are of no reference it
     /// writes.
-    pub lent: Vec[Id[Region]],
+    pub lent: Vec[RegionId],
 }
 
 /// A region at a position of a type's, and one it is of.
 @derive(Copy, Eq)
-pub struct OfRegion { pub position: usize, pub region: Id[Region] }
+pub struct OfRegion { pub position: usize, pub region: RegionId }
 
 /// How many impls an associated type is found through, each one's given by the next: past
 /// it, a region is of everything it could be.
@@ -39,7 +38,7 @@ comptime DEPTH_MAX: usize = 32
 pub fn regions(
     assocty: AssocTy,
     program: &Program,
-    ty: Id[TyKind],
+    ty: TyId,
     env: &[ArgRegions],
     first: usize,
     found: &mut Vec[OfRegion],
@@ -50,7 +49,7 @@ pub fn regions(
 fn regions_at(
     assocty: AssocTy,
     program: &Program,
-    ty: Id[TyKind],
+    ty: TyId,
     env: &[ArgRegions],
     first: usize,
     depth: usize,
@@ -105,7 +104,7 @@ fn through_impl(
     assocty: AssocTy,
     program: &Program,
     env: &[ArgRegions],
-) -> Option[(ty: Id[TyKind], args: Vec[ArgRegions], regions: Vec[Id[Region]])] {
+) -> Option[(ty: TyId, args: Vec[ArgRegions], regions: Vec[RegionId])] {
     let trait_def = match program.defs[assocty.item].parent {
         .Trait(trait_def) => trait_def,
         _ => { panic("an associated type is a trait's") },
@@ -151,7 +150,7 @@ fn through_impl(
         mut next = 0_usize
         declared_regions(program, declared, ty, |region, count| {
             let end = next + count
-            let run = &given.regions.as_slice()[next..end]
+            let run = &given.regions[next..end]
             match region {
                 .Param(param) => {
                     let slot = &mut args[param].regions

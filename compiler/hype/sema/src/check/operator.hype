@@ -8,12 +8,11 @@ use check.overload.{
 }
 use check.place.{changeable, deref, place, reference}
 use check.statement.condition_alone
-use collections.id.Id
-use hir.{Borrow, Expr, LogicOp}
+use hir.{Borrow, Expr, ExprId, LogicOp}
 use program.error.SemaError
 use program.lang_operator.LangOperator
 use program.ownership.is_unsized
-use program.ty.{TyKind, VarKind}
+use program.ty.{TyId, VarKind}
 use std.cmp.Eq
 use std.convert.From
 use std.marker.Copy
@@ -73,7 +72,7 @@ pub fn unary(
     operand: NodeId,
     node: NodeId,
     expect: Expect,
-) -> Id[Expr] {
+) -> ExprId {
     let op = match op {
         // A `-` written before a number is the number's own: `-128_i8` fits.
         .Neg => if checker.names.node(operand) is .Int | .Float {
@@ -123,7 +122,7 @@ pub fn binary(
     rhs: NodeId,
     node: NodeId,
     expect: Expect,
-) -> Id[Expr] {
+) -> ExprId {
     match Operator.from(op) {
         .Value(op) => {
             let hint = if op.is_comparison() {
@@ -174,7 +173,7 @@ pub fn binary(
 
 /// The operands' type where the operator takes it, and the error type where it is
 /// reported for not being taken.
-fn operand(checker: &mut Checker, op: BinOp, ty: Id[TyKind], operand: NodeId) -> Id[TyKind] {
+fn operand(checker: &mut Checker, op: BinOp, ty: TyId, operand: NodeId) -> TyId {
     let is_taken = match op.operands(), checker.kind(ty) {
         _, .NeverTy | .Error | .Int(..) => true,
         .Numbers | .Ordered | .Equal, .Float(..) | .Infer(..) => true,
@@ -191,7 +190,7 @@ fn operand(checker: &mut Checker, op: BinOp, ty: Id[TyKind], operand: NodeId) ->
     checker.error
 }
 
-fn logic(checker: &mut Checker, op: LogicOp, lhs: NodeId, rhs: NodeId, node: NodeId) -> Id[Expr] {
+fn logic(checker: &mut Checker, op: LogicOp, lhs: NodeId, rhs: NodeId, node: NodeId) -> ExprId {
     if op == LogicOp.And {
         return condition_alone(checker, node)
     }
@@ -206,10 +205,10 @@ fn assign(
     lhs: NodeId,
     rhs: NodeId,
     node: NodeId,
-) -> Id[Expr] {
+) -> ExprId {
     let place = place(checker, lhs, Expect.Anything)
     mut ty = checker.ty(place)
-    if op.is_some() {
+    if op is Some(_) {
         ty = known(checker, ty, lhs)
     }
     if op is Some(op) && !is_builtin_operand(checker, ty) {

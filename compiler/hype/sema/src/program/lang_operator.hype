@@ -28,13 +28,15 @@ pub enum LangOperator {
     /// `Parse.parse`, which no operator writes: a number's text read, as the library's
     /// `parse_number` does.
     Parse,
+    /// `IntoIterator.into_iter` of what is an `Iterator`: itself.
+    IntoIter,
 }
 
 /// The trait of an operator and the name of its function.
 @derive(Copy, Eq)
 pub struct OperatorMethod { pub item: LangItem, pub name: &Str }
 
-comptime LANG_OPERATORS: Array[LangOperator, 20] = [
+comptime LANG_OPERATORS: Array[LangOperator, 21] = [
     LangOperator.Binary(BinOp.Add),
     LangOperator.Binary(BinOp.Sub),
     LangOperator.Binary(BinOp.Mul),
@@ -55,6 +57,7 @@ comptime LANG_OPERATORS: Array[LangOperator, 20] = [
     LangOperator.Cmp,
     LangOperator.Show,
     LangOperator.Parse,
+    LangOperator.IntoIter,
 ]
 
 impl LangOperator {
@@ -81,6 +84,7 @@ impl LangOperator {
             .Cmp => OperatorMethod(item: LangItem.Ord, name: "cmp"),
             .Show => OperatorMethod(item: LangItem.Show, name: "show"),
             .Parse => OperatorMethod(item: LangItem.Parse, name: "parse"),
+            .IntoIter => OperatorMethod(item: LangItem.IntoIterator, name: "into_iter"),
             .Binary(
                 .Shl |
                     .Shr |
@@ -105,7 +109,8 @@ impl LangOperator {
         None
     }
 
-    /// Whether `item` is the trait of an operator, which a number has with no impl.
+    /// Whether `item` is the trait of an operator, which a number has with no impl, or
+    /// `IntoIterator`, which an iterator has so.
     pub fn is_trait(item: LangItem) -> bool {
         LANG_OPERATORS[0..LANG_OPERATORS.len()].iter().any(|operator| operator.is_of(item))
     }
@@ -130,9 +135,11 @@ impl LangOperator {
         let is_int = ty is .Int(..)
         let is_float = ty is .Float(..)
         match self {
-            .Show => PieceKind.of(ty).is_some(),
+            .Show => PieceKind.of(ty) is Some(_),
             .Cmp => is_int || ty == TyKind.Char,
             .Parse => is_int || is_float,
+            // Which types are iterators, impls say: `is_iterator`.
+            .IntoIter => false,
             .Neg => match ty {
                 .Int(ty) => ty.signedness() == Signedness.Signed,
                 _ => is_float,
@@ -154,8 +161,8 @@ fn an_operator_is_found_by_its_method() {
         let method = operator.method() else { continue }
         assert(LangOperator.find(method.item, method.name) == Some(*operator))
     }
-    assert(LangOperator.find(LangItem.Eq, "add").is_none())
-    assert(LangOperator.find(LangItem.OptionTy, "add").is_none())
+    assert(LangOperator.find(LangItem.Eq, "add") is None)
+    assert(LangOperator.find(LangItem.OptionTy, "add") is None)
 }
 
 @test

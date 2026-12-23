@@ -2,22 +2,25 @@ use check.{Checker, Expect}
 use check.literal.constant
 use check.marker.marker_value
 use check.statement.{ArmValues, match_}
-use collections.id.{Id, Run}
-use hir.Expr
+use collections.id.Run
+use hir.{Expr, ExprId}
 use machine.Machine
 use mir.Mir
 use program.{COMPTIME_CALLS_MAX, NO_ARGS, NO_EFFECTS, NO_POSITIONS, Program}
 use program.comptime_value.{Comptime, ComptimeValue, Global}
-use program.def.Def
+use program.def.{Def, DefId}
 use program.error.SemaError
 use program.instance.Instance
 use program.instances.{RunBy, reach_instances}
 use program.names.run_place
+use program.package.Symbol
+use program.reflected.Reflected
 use program.reported.Reported
 use program.signature.{Arity, Signature}
-use program.ty.TyKind
+use program.ty.{TyId, TyKind}
 use resolve.{Local, types}
 use resolve.reflection.{holds, reflected}
+use resolve.type_names.head
 use std.alloc.Heap
 use std.cmp.min
 use std.panic.panic
@@ -32,8 +35,8 @@ use value.Value
 /// function it reaches checked first.
 pub fn evaluate(
     program: &mut Program,
-    def: Id[Def],
-    scope: &[(name: Id[Str], local: Local)],
+    def: DefId,
+    scope: &[(name: Symbol, local: Local)],
 ) -> Result[Comptime, Reported] {
     let module = program.defs[def].module
     let (mir:, ty:) = {
@@ -121,10 +124,7 @@ pub fn evaluate(
 /// takes nothing and returns its value, as its `Mir`, with the value's type: a
 /// condition's is `bool`, a `comptime match`'s the `usize` that says which arm it picks, and
 /// a binding's what it states, or else its value's.
-fn comptime_body(
-    checker: &mut Checker,
-    def: Id[Def],
-) -> Result[(mir: Mir, ty: Id[TyKind]), Reported] {
+fn comptime_body(checker: &mut Checker, def: DefId) -> Result[(mir: Mir, ty: TyId), Reported] {
     let Def(node:, visibility:, ..) = checker.names.program.defs[def]
     checker.function = Some(def)
     checker.names.enter_function(def)
@@ -173,6 +173,7 @@ fn comptime_body(
         arity: Arity.Fixed,
         effects: NO_EFFECTS,
         from: NO_POSITIONS,
+        is_from_inner: false,
         result_from: program.result_sources.intern(&[]),
         given: NO_POSITIONS,
     )
@@ -181,7 +182,7 @@ fn comptime_body(
 }
 
 /// A name of the `comptime` binding `def`, written at `node`: the value it computed.
-pub fn comptime_value(checker: &mut Checker, def: Id[Def], node: NodeId) -> Id[Expr] {
+pub fn comptime_value(checker: &mut Checker, def: DefId, node: NodeId) -> ExprId {
     let at = checker.names.at(node)
     // Computed where it is declared, a body's, or else of a module, which sees no name a
     // body declares.
@@ -194,16 +195,16 @@ pub fn comptime_value(checker: &mut Checker, def: Id[Def], node: NodeId) -> Id[E
 
 /// `comptime NAME = value` in a body, at `node`: computed where it stands, whether or not
 /// it is named, and visible from the next statement on, as a binding is.
-pub fn comptime_let(checker: &mut Checker, node: NodeId) -> Id[Expr] {
+pub fn comptime_let(checker: &mut Checker, node: NodeId) -> ExprId {
     let (name:, ty:, value:) = match checker.names.node(node) {
         .ComptimeLet(name:, ty:, value:, ..) => (name:, ty:, value:),
         _ => { panic("a `comptime` binding's node") },
     }
     let symbol = checker.names.symbol(name)
     // A type, or a field of one, is no value: the name stands for it.
-    if ty.is_none() {
+    if ty is None {
         match reflected(&mut checker.names, value) {
-            Some(Ok(.Text(..) | .Bool(..))) | None => { },
+            Some(Ok(.Text(..) | .Bool(..) | .Index(..))) | None => { },
             Some(reflected) => {
                 match checker.names.declarable(name), reflected {
                     Ok(()), Ok(reflected) => {
@@ -214,6 +215,15 @@ pub fn comptime_let(checker: &mut Checker, node: NodeId) -> Id[Expr] {
                 return constant(checker, Value.Unit, checker.unit, node)
             },
         }
+        if head(&mut checker.names, value) is .Ty {
+            let at = checker.names.at(value)
+            checker.names.error(SemaError.TypeNameInBody(at)).drop()
+            if checker.names.declarable(name) is Ok(_) {
+                let error = Local.Reflected(Reflected.Ty(checker.error))
+                checker.names.declare_local(symbol, error)
+            }
+            return constant(checker, Value.Unit, checker.unit, node)
+        }
     }
     let owner = checker.function else { panic("a body is being checked") }
     let def = checker.names.program.push_comptime(owner, symbol, node)
@@ -221,7 +231,7 @@ pub fn comptime_let(checker: &mut Checker, node: NodeId) -> Id[Expr] {
     checker.names.outer_scope(&mut checker.scope)
     // What is wrong with it is reported, and the name stands for it all the same.
     let _value = checker.names.program.comptime_value(def, at, checker.scope.as_slice())
-    if checker.names.declarable(name).is_ok() {
+    if checker.names.declarable(name) is Ok(_) {
         checker.names.declare_local(symbol, Local.Comptime(def))
     }
     constant(checker, Value.Unit, checker.unit, node)
@@ -230,7 +240,7 @@ pub fn comptime_let(checker: &mut Checker, node: NodeId) -> Id[Expr] {
 /// `comptime if condition { … } else { … }`, at `node`: the branch the condition picks
 /// as the program is compiled is the one checked, and the other is not. An `if` after the
 /// `else` is picked by the same way, and is declared as itself.
-pub fn comptime_if(checker: &mut Checker, inner: NodeId, node: NodeId, expect: Expect) -> Id[Expr] {
+pub fn comptime_if(checker: &mut Checker, inner: NodeId, node: NodeId, expect: Expect) -> ExprId {
     let (condition:, then:, otherwise:) = match checker.names.node(inner) {
         .If(condition:, then:, otherwise:) => (condition:, then:, otherwise:),
         _ => { panic("a `comptime` in a body is before an `if` or a `for`") },
@@ -262,7 +272,7 @@ pub fn comptime_match(
     arms: NodeList,
     node: NodeId,
     expect: Expect,
-) -> Id[Expr] {
+) -> ExprId {
     let def = picking(checker, node)
     let at = checker.names.at(node)
     let picked = checker.names.program.comptime_value(def, at, checker.scope.as_slice()) catch _ {
@@ -310,7 +320,7 @@ fn picks(checker: &mut Checker, condition: NodeId, node: NodeId) -> Result[bool,
 
 /// Declares what picks the code of the `comptime if` or `comptime match` that starts at
 /// `node`, to be computed where the names of the scope are declared.
-fn picking(checker: &mut Checker, node: NodeId) -> Id[Def] {
+fn picking(checker: &mut Checker, node: NodeId) -> DefId {
     let keyword = checker.names.symbol(checker.names.first_token(node))
     let owner = checker.function else { panic("a body is being checked") }
     let def = checker.names.program.push_comptime(owner, keyword, node)
@@ -327,7 +337,7 @@ fn readable(heap: Heap, bytes: &[u8]) -> String {
     mut at = 0_usize
     while at < bytes.len() {
         mut end = at + 1
-        while end < min(at + 4, bytes.len()) && Str.from_bytes(&bytes[at..end]).is_none() {
+        while end < min(at + 4, bytes.len()) && Str.from_bytes(&bytes[at..end]) is None {
             end += 1
         }
         match Str.from_bytes(&bytes[at..end]) {

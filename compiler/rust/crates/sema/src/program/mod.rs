@@ -11,7 +11,8 @@ use collections::{
 use manifest::{Manifest, ManifestError, Standing, UnsafeCode, Workspace};
 use source::{Diagnostic, FileId, Location, Note, SourceFile};
 use syntax::{
-    Ast, BitWidth, IntType, Mutability, Node, NodeId, Signedness, TokenId, Visibility, is_name,
+    Ast, BitWidth, IntType, Mutability, Node, NodeId, Safety, Signedness, TokenId, Visibility,
+    is_name,
 };
 use target::Target;
 
@@ -22,7 +23,6 @@ use crate::mir::operators::Operators;
 use crate::program::adt_region::AdtRegion;
 use crate::program::comptime_value::{Comptime, Global, GlobalId};
 use crate::program::def::{Def, DefId, DefKind};
-use crate::program::deprecated::Deprecated;
 use crate::program::destroys::Destroys;
 use crate::program::error::{DynWhy, SemaError};
 use crate::program::field::Field;
@@ -48,6 +48,7 @@ use crate::program::ty::{
 use crate::program::used_effect::{EffectsId, UsedEffect};
 use crate::program::variant::Variant;
 use crate::program::vtable::VTable;
+use crate::program::warning::Warning;
 use crate::resolve::collect::Collector;
 use crate::resolve::{Local, Resolver};
 use crate::value::layout::Layout;
@@ -95,6 +96,7 @@ mod unsafe_packages;
 pub(crate) mod used_effect;
 pub(crate) mod variant;
 pub(crate) mod vtable;
+pub(crate) mod warning;
 
 /// Everything known about the packages being compiled, and the one owner of it. It reads no
 /// file: whoever does hands each one over as its text.
@@ -122,6 +124,9 @@ pub struct Program {
     pub(crate) trait_items: IndexMap<(DefId, Symbol), DefId>,
     /// The function or associated type of each name an impl of a trait declares.
     pub(crate) impl_items: IndexMap<(ImplId, Symbol), DefId>,
+    /// The associated types of traits marked `@unsized`, which an impl may give a type of no size of
+    /// its own.
+    pub(crate) unsized_assocs: IndexMap<DefId, ()>,
     /// The type each associated type of an impl of a trait is, read with the impl's header.
     pub(crate) assoc_values: IndexMap<DefId, Result<TyId, Reported>>,
     /// Every impl of a trait whose header is read without an error, by its trait, in order.
@@ -248,6 +253,8 @@ pub struct Program {
     pub(crate) bodies: SideTable<Def, Lazy<()>>,
     /// What each `comptime` binding and condition computes, when first named.
     pub(crate) comptimes: SideTable<Def, Lazy<Comptime>>,
+    /// The type each name for one stands for.
+    pub(crate) type_names: SideTable<Def, Lazy<TyId>>,
     /// The comptime values being computed, the innermost last: each waits on the next.
     pub(crate) comptime_chain: Vec<DefId>,
     /// The values comptime computed that are bytes, each one's a run of `global_bytes`.
@@ -276,8 +283,7 @@ pub struct Program {
     /// What `@deprecated` says of each function, type, trait, effect, `comptime` binding, field
     /// and variant that has it, by its node.
     deprecated: IndexMap<(FileId, NodeId), Symbol>,
-    /// Each use of one of them in the package being built.
-    warnings: Vec<Deprecated>,
+    warnings: Vec<Warning>,
     pub(crate) defaults_taken: Vec<DefaultTaken>,
     /// The errors of each instance that has any, one inside another before it.
     pub(crate) instance_errors: Vec<InstanceErrors>,
@@ -329,6 +335,7 @@ impl Program {
             methods: IndexMap::default(),
             trait_items: IndexMap::default(),
             impl_items: IndexMap::default(),
+            unsized_assocs: IndexMap::default(),
             assoc_values: IndexMap::default(),
             trait_impls: Vec::new(),
             predicates: Vec::new(),
@@ -386,6 +393,7 @@ impl Program {
             closure_tuples: IndexMap::default(),
             bodies: SideTable::default(),
             comptimes: SideTable::default(),
+            type_names: SideTable::default(),
             comptime_chain: Vec::new(),
             globals: Table::default(),
             global_bytes: Vec::new(),
@@ -601,6 +609,7 @@ impl Program {
         let mut resolver = Resolver::new(self, first);
         resolver.generics();
         resolver.imports();
+        resolver.find_type_names();
         resolver.impls();
         resolver.bounds();
         resolver.assoc_values();
@@ -618,6 +627,7 @@ impl Program {
             let ty = self.types.intern(TyKind::Adt { def, args });
             self.fill(ty);
         }
+        Resolver::new(self, first).type_names();
         Checker::new(Resolver::new(self, first)).run();
         self.check_defaults();
         self.entries();
@@ -735,6 +745,8 @@ impl Program {
         debug_assert_eq!(body, id);
         let comptime = self.comptimes.push(Lazy::Pending);
         debug_assert_eq!(comptime, id);
+        let type_name = self.type_names.push(Lazy::Pending);
+        debug_assert_eq!(type_name, id);
         id
     }
 
@@ -1148,6 +1160,16 @@ impl Program {
             _ => node,
         };
         self.node_location(file, shown)
+    }
+
+    /// Whether a trait is an `unsafe trait`, whose impls each promise what no check finds. An effect
+    /// is none.
+    pub(crate) fn trait_safety(&self, def: DefId) -> Safety {
+        let Def { module, node, .. } = self.defs[def];
+        match self.asts[self.modules[module].file].node(node) {
+            Node::Trait { safety, .. } => safety,
+            _ => Safety::Safe,
+        }
     }
 
     /// Whether the package of `module` does not allow unsafe code.

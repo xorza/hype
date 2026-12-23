@@ -1,31 +1,31 @@
 //! Where a package's program starts: its `main` or one of its tests, and what the result ends the
 //! program with.
 
-use collections.id.{Id, Run}
+use collections.id.Run
 use mir.Mir
 use mir.operators.{of_start, of_tests}
 use program.{NO_ARGS, NO_EFFECTS, Program}
-use program.def.{Def, DefKind, Parent}
+use program.def.{Def, DefId, DefKind, Parent}
 use program.error.{LangUse, SemaError}
-use program.instance.Instance
+use program.instance.{Instance, InstanceId}
 use program.instances.instantiate
 use program.lang.LangItem
 use program.layouts.prepare
 use program.lazy.Lazy
 use program.names.{args_ty, def_path}
 use program.ownership.is_must_close
-use program.package.{Package, Role}
+use program.package.{PackageId, PathId, Role, Symbol}
 use program.signature.Signature
 use program.solve.{self_arg, solve}
 use program.trait_ref.TraitRef
-use program.ty.{Arg, DynTy, NO_THREADS, TyKind}
+use program.ty.{Arg, ArgsId, DynTy, NO_THREADS, TyId, TyKind}
 use program.used_effect.{Passing, UsedEffect, written_count, written_generic_count}
 use source.span.Location
 use std.cmp.Eq
 use std.fmt.{Show, Writer}
 use std.iter.Iterator
 use std.marker.Copy
-use std.panic.{assert, panic}
+use std.panic.{assert, panic, unreachable}
 use std.string.String
 use std.vec.Vec
 use syntax.node.{Mutability, Visibility}
@@ -53,9 +53,9 @@ impl Show for Entry {
 /// The tests of a package.
 pub struct Tests {
     /// The functions, in the order they are declared.
-    pub defs: Vec[Id[Def]],
+    pub defs: Vec[DefId],
     /// What an executable of them starts at: it runs the one named by its argument.
-    pub entry: Id[Instance],
+    pub entry: InstanceId,
 }
 
 /// What a `main` or a test returns.
@@ -64,17 +64,17 @@ enum EntryResult {
     /// Nothing, or a `u8` of a `main`.
     Status,
     /// A `Result` of either, whose `Err` is of the type `error`.
-    Fallible(error: Id[TyKind]),
+    Fallible(error: TyId),
 }
 
 /// The error a `main` or a test returns, by a reference to it, `error`, and as a `&dyn Show`,
 /// `shown`.
 @derive(Copy)
-pub struct StartError { pub error: Id[TyKind], pub shown: Id[TyKind] }
+pub struct StartError { pub error: TyId, pub shown: TyId }
 
 /// A test, and what runs it.
 @derive(Copy)
-struct TestRun { pub def: Id[Def], pub start: Id[Instance] }
+struct TestRun { pub def: DefId, pub start: InstanceId }
 
 /// Finds each package's `fn main`, in its module `main`, and makes the instance of it its
 /// run starts at, or reports why there is none. Then as much for the tests: those of a
@@ -142,17 +142,17 @@ pub fn entries(program: &mut Program) {
 /// The function `name` of the module at `path` of `package`.
 fn main_function(
     program: &Program,
-    package: Id[Package],
-    path: Id[[Id[Str]]],
-    name: Id[Str],
-) -> Option[Id[Def]] {
+    package: PackageId,
+    path: PathId,
+    name: Symbol,
+) -> Option[DefId] {
     let module = *program.packages[package].modules.get(&path)?
     let def = *program.modules[module].items.get(&name)?
     (program.defs[def].kind == DefKind.Fn).then(|| def)
 }
 
 /// Reports a name of an executable in the manifest of `package`, which has no `fn main`.
-fn executable_of_nothing(program: &mut Program, package: Id[Package]) {
+fn executable_of_nothing(program: &mut Program, package: PackageId) {
     let package = &program.packages[package]
     let file = package.manifest_file
     if package.manifest() is Ok(manifest) && manifest.executable_at() is Some(span) {
@@ -166,8 +166,8 @@ fn executable_of_nothing(program: &mut Program, package: Id[Package]) {
 fn entry_instance(
     program: &mut Program,
     entry: Entry,
-    def: Id[Def],
-) -> Option[(instance: Id[Instance], result: Option[EntryResult])] {
+    def: DefId,
+) -> Option[(instance: InstanceId, result: Option[EntryResult])] {
     let at = program.def_location(def)
     // One that could not be read is reported as that.
     let signature = match program.signatures[def] {
@@ -183,7 +183,7 @@ fn entry_instance(
             _ => false,
         })
     let ends = entry_result(program, entry, signature.ret)
-    if (!is_taken || ends.is_none()) {
+    if (!is_taken || ends is None) {
         program.errors.push(SemaError.EntrySignature(entry:, at:))
     }
     match ends {
@@ -207,7 +207,7 @@ fn default_implementations(
     entry: Entry,
     signature: Signature,
     at: Location,
-) -> Option[Id[[Arg]]] {
+) -> Option[ArgsId] {
     mut args = Vec.new(program.heap)
     mut is_whole = true
     for nth in 0..program.effects.get(signature.effects).len() {
@@ -230,7 +230,7 @@ fn default_implementations(
 }
 
 /// What `ret` is as the type `entry` returns: `None` where no run ends with one.
-fn entry_result(program: &mut Program, entry: Entry, ret: Id[TyKind]) -> Option[EntryResult] {
+fn entry_result(program: &mut Program, entry: Entry, ret: TyId) -> Option[EntryResult] {
     if is_status(program, entry, ret) {
         return Some(EntryResult.Status)
     }
@@ -247,10 +247,10 @@ fn entry_result(program: &mut Program, entry: Entry, ret: Id[TyKind]) -> Option[
 
 /// Holds the type of the error of an `entry` to what ends a run with one: it is shown, and
 /// then dropped. An error is reported at `at`.
-fn entry_error(program: &mut Program, entry: Entry, ty: Id[TyKind], at: Location) {
+fn entry_error(program: &mut Program, entry: Entry, ty: TyId, at: Location) {
     let listed = [LangItem.Show, LangItem.MainFailed]
     for item in &listed {
-        if program.lang.get(*item).is_none() {
+        if program.lang.get(*item) is None {
             let by = LangUse.EntryError(entry)
             program.errors.push(SemaError.LangMissing(item: *item, by:, at:))
             return
@@ -260,9 +260,9 @@ fn entry_error(program: &mut Program, entry: Entry, ty: Id[TyKind], at: Location
         program.errors.push(SemaError.EntryErrorKept(entry:, ty:, at:))
         return
     }
-    let def = program.lang.get(LangItem.Show) else { panic("found above") }
+    let def = program.lang.get(LangItem.Show) else unreachable()
     let args = program.args.intern(&[Arg.Ty(ty)])
-    if solve(program, TraitRef(def:, args:), Run.new(0, 0)).is_err() {
+    if solve(program, TraitRef(def:, args:), Run.new(0, 0)) is Err(_) {
         program.errors.push(SemaError.EntryErrorHidden(entry:, ty:, at:))
     }
 }
@@ -272,9 +272,9 @@ fn entry_error(program: &mut Program, entry: Entry, ty: Id[TyKind], at: Location
 pub fn start(
     program: &mut Program,
     entry: Entry,
-    called: Id[Instance],
-    error: Option[Id[TyKind]],
-) -> Id[Instance] {
+    called: InstanceId,
+    error: Option[TyId],
+) -> InstanceId {
     let error = match error {
         Some(error) => Some({
             let show = program.lang.get(LangItem.Show)
@@ -310,7 +310,7 @@ pub fn start(
 }
 
 /// Whether what an entry returns says by itself how the program ends.
-fn is_status(program: &mut Program, entry: Entry, ty: Id[TyKind]) -> bool {
+fn is_status(program: &mut Program, entry: Entry, ty: TyId) -> bool {
     let u8_ty = program.types.intern(TyKind.Int(U8))
     program.types[ty] == TyKind.Unit || entry == Entry.Main && ty == u8_ty
 }
@@ -321,7 +321,7 @@ fn start_tests(program: &mut Program, runs: &[TestRun]) -> Option[Tests] {
     let at = runs[0].def
     let listed = [LangItem.IsTest, LangItem.NoTest]
     for item in &listed {
-        if program.lang.get(*item).is_none() {
+        if program.lang.get(*item) is None {
             let by = LangUse.Test
             let at = program.def_location(at)
             program.errors.push(SemaError.LangMissing(item: *item, by:, at:))
@@ -348,7 +348,7 @@ fn start_tests(program: &mut Program, runs: &[TestRun]) -> Option[Tests] {
 
 /// Declares the function `name` of the compiler's own, written where `at` is, that takes
 /// nothing, returns a status and has the body `mir`.
-fn push_start(program: &mut Program, name: Id[Str], at: Id[Def], mir: Mir) -> Id[Instance] {
+fn push_start(program: &mut Program, name: Symbol, at: DefId, mir: Mir) -> InstanceId {
     let Def(module:, node:, ..) = program.defs[at]
     let def = program.push_def(
         Def(
@@ -376,6 +376,7 @@ fn push_start(program: &mut Program, name: Id[Str], at: Id[Def], mir: Mir) -> Id
                 safety: signature.safety,
                 arity: signature.arity,
                 from: signature.from,
+                is_from_inner: signature.is_from_inner,
                 result_from: signature.result_from,
                 given: signature.given,
             ),

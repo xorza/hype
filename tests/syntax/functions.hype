@@ -35,6 +35,11 @@ fn get(map: &Map, key: &Str) -> &Value from map { map.from(key) }
 
 fn any(a: &A, b: &B, c: &C) -> Option[&D] from (a, c) uses Out { from }
 
+// `inner` is a word after `from` alone: in the body it is the name of a function.
+fn word(self: &mut Self) -> &Str from inner(self) { inner(self) }
+
+fn named(self: &Self, inner: &Str) -> &Str from (inner, inner(self),) { inner }
+
 pub async unsafe extern fn wait(fd: i32) -> i32
 
 async fn crawl(heap: Heap, url: &Str) uses Net {

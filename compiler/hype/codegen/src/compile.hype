@@ -3,12 +3,11 @@
 //! each function's `Mir`. One folder an architecture, which implements `MacroAssembler`.
 
 use aarch64.assembler.A64Assembler
-use collections.id.Id
 use compiler.Compiler
 use error.CodegenError
 use link.object.Object
 use sema.program.Program
-use sema.program.instance.Instance
+use sema.program.instance.InstanceId
 use std.alloc.Heap
 use std.panic.assert
 use std.threads.Threads
@@ -17,7 +16,7 @@ use x86_64.assembler.X64Assembler
 
 /// The code of a program that starts at `entry`, its `main`, for the target it is checked
 /// for. For a program that is checked and has no error.
-pub fn compile(heap: Heap, program: &Program, entry: Id[Instance]) -> Result[Object, CodegenError]
+pub fn compile(heap: Heap, program: &Program, entry: InstanceId) -> Result[Object, CodegenError]
         uses Threads {
     assert(program.is_sound())
     let target = program.target

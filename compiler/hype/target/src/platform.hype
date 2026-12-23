@@ -61,6 +61,6 @@ fn a_target_is_read_back_from_its_name(heap: Heap) {
     }
     let others = ["", "linux", "aarch64", "riscv64-linux", "x86_64-Linux", "x86_64-linux-gnu"]
     for name in &others {
-        assert(Target.from_name(*name).is_none())
+        assert(Target.from_name(*name) is None)
     }
 }

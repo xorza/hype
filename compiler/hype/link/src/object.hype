@@ -17,6 +17,10 @@ use std.string.String
 use std.vec.Vec
 use target.platform.{Arch, Target}
 
+pub comptime FunctionId = Id[Function]
+pub comptime DatumId = Id[Datum]
+pub comptime ImportId = Id[Import]
+
 /// What a backend made of a program: all its code in one buffer and all its data in another,
 /// a function or a datum a run of one, and the places the linker fills with an address.
 pub struct Object {
@@ -121,7 +125,7 @@ impl Iterator for FunctionRows {
         if self.function == self.object.functions.len() {
             return None
         }
-        let function = &self.object.functions[Id[Function].new(self.function)]
+        let function = &self.object.functions[FunctionId.new(self.function)]
         let rows = self.object.rows.as_slice()
         let start = self.row
         assert(rows[start].offset == function.code.start())
@@ -152,7 +156,7 @@ impl Object {
     /// Adds a function after the others; the first added is where the program starts. A
     /// relocation may name one before it is added, by the id it will have: they count from 0
     /// in the order added.
-    pub fn add_function(self: &mut Self, name: &Str, code: &[u8]) -> Id[Function] {
+    pub fn add_function(self: &mut Self, name: &Str, code: &[u8]) -> FunctionId {
         let code = appended(&mut self.code, code)
         let name = self.add_name(name)
         self.functions.push(Function(code:, name:))
@@ -160,7 +164,7 @@ impl Object {
 
     /// Adds a function of the system's library, by the name C has it under: one no import
     /// added before has.
-    pub fn add_import(self: &mut Self, name: &Str) -> Id[Import] {
+    pub fn add_import(self: &mut Self, name: &Str) -> ImportId {
         assert(self.imports.iter().all(|import| self.text(import.name) != name))
         let name = self.add_name(name)
         self.imports.push(Import(name:))
@@ -207,7 +211,7 @@ impl Object {
 
     /// Adds a datum, which starts at a multiple of `align`, a power of two no larger than
     /// [`ALIGN_MAX`](Self::ALIGN_MAX).
-    pub fn add_datum(self: &mut Self, bytes: &[u8], align: usize, kind: DatumKind) -> Id[Datum] {
+    pub fn add_datum(self: &mut Self, bytes: &[u8], align: usize, kind: DatumKind) -> DatumId {
         assert(align != 0 && align & align - 1 == 0)
         assert(align <= ALIGN_MAX)
         let bytes = appended(&mut self.data, bytes)
@@ -355,7 +359,7 @@ fn an_executable_is_of_the_format_of_its_target(heap: Heap) {
                 })
             },
             Err(error) => {
-                assert(start.is_none())
+                assert(start is None)
                 assert(error == LinkError.Unsupported(target))
             },
         }

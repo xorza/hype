@@ -46,7 +46,7 @@ fn takes(message: &mut Message, own: Message) -> u32 {
 // The variant of a loop, and the only one there is.
 fn named[E](e: &E) -> bool {
     comptime for v in E.variants {
-        if e is v(_) && v.has_one_field { return true }
+        if e is v(_) && v.fields.len() == 1 { return true }
     }
     false
 }

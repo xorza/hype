@@ -19,6 +19,10 @@ pub enum PanicKind {
     InsideCharacter,
     /// The heap had no more memory to give.
     OutOfMemory,
+    /// A call of the library's `unreachable`.
+    Unreachable,
+    /// A call of the library's `not_implemented`.
+    NotImplemented,
     /// A call of the library's `assert` with `false`.
     Assertion,
     /// A call of the library's `panic`, which wrote its whole line but the end.
@@ -36,6 +40,8 @@ impl Show for PanicKind {
             .RangeOutOfBounds => "slice bounds out of range",
             .InsideCharacter => "not at a character's edge",
             .OutOfMemory => "memory allocation failed",
+            .Unreachable => "reached unreachable code",
+            .NotImplemented => "not implemented",
             .Assertion => "assertion failed",
             .Message => "",
         })

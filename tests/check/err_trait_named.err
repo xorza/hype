@@ -1,4 +1,4 @@
-src/main.hype:7:18: error: expected a value
+src/main.hype:7:18: error: expected a type
 comptime TRAIT = Shape
                  ^^^^^
 src/main.hype:8:23: error: expected a type

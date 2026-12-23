@@ -1,10 +1,10 @@
 //! The items the compiler finds in a library, held to the shape it needs of each.
 
-use collections.id.{Id, items_of}
+use collections.id.items_of
 use program.{NO_ARGS, Program, adt}
 use program.adt.{adt_fields, fields, is_option_of, variants}
 use program.builtin.Builtin
-use program.def.{Def, DefKind}
+use program.def.{DefId, DefKind}
 use program.error.{LangUse, SemaError}
 use program.impl_block.Owner
 use program.lang.{LANG_ITEMS, LangItem, LangMarker}
@@ -14,7 +14,7 @@ use program.member_key.{MemberKey, OwnedName}
 use program.ownership.is_unsized
 use program.reported.Reported
 use program.signature.Signature
-use program.ty.{Arg, TyKind}
+use program.ty.{Arg, TyId, TyKind}
 use resolve.{Resolver, signatures}
 use resolve.adts.{enum_variants, struct_fields}
 use resolve.signatures.signature
@@ -35,7 +35,7 @@ pub fn lang_def(
     item: LangItem,
     by: LangUse,
     at: Location,
-) -> Result[Id[Def], Reported] {
+) -> Result[DefId, Reported] {
     match resolver.program.lang.get(item) {
         Some(def) => Ok(def),
         None => fail resolver.error(SemaError.LangMissing(item:, by:, at:)),
@@ -44,7 +44,7 @@ pub fn lang_def(
 
 /// Whether `def`, the struct marked as `item`, has the shape the compiler builds it by:
 /// its type parameters, and the fields `item` names in their order, each of its type.
-fn is_lang_struct(resolver: &Resolver, item: LangItem, def: Id[Def]) -> bool {
+fn is_lang_struct(resolver: &Resolver, item: LangItem, def: DefId) -> bool {
     let program = &*resolver.program
     let shapes = &program.lang_shapes
     let fields = adt_fields(program, def) else { return false }
@@ -63,7 +63,7 @@ fn is_lang_struct(resolver: &Resolver, item: LangItem, def: Id[Def]) -> bool {
 }
 
 /// Whether the generic parameters of `def` are `count` types.
-fn has_ty_params(program: &Program, def: Id[Def], count: usize) -> bool {
+fn has_ty_params(program: &Program, def: DefId, count: usize) -> bool {
     let params = items_of(program.generic_params.as_slice(), program.generics[def])
     params.len() == count &&
         params.iter().all(|param| match param.kind {
@@ -182,7 +182,7 @@ pub fn lang_shapes(resolver: &mut Resolver) -> Result[(), Reported] {
 /// Whether the trait `def` holds what the compiler calls of `item`, each as it is called,
 /// where no signature of those is in error. A marker trait holds nothing; another may
 /// hold more, which is the library's.
-fn is_lang_trait(resolver: &mut Resolver, item: LangItem, def: Id[Def]) -> Result[bool, Reported] {
+fn is_lang_trait(resolver: &mut Resolver, item: LangItem, def: DefId) -> Result[bool, Reported] {
     let param_count = resolver.program.lang_shapes.params(item).len()
     if resolver.program.generics[def].len() != 1 + param_count {
         return false
@@ -246,7 +246,7 @@ fn is_lang_trait(resolver: &mut Resolver, item: LangItem, def: Id[Def]) -> Resul
 fn is_runtime_typed(
     resolver: &mut Resolver,
     item: LangItem,
-    def: Id[Def],
+    def: DefId,
     signature: Signature,
 ) -> bool {
     let usize_ty = resolver.intern(TyKind.Int(IntType.Usize))
@@ -296,7 +296,7 @@ fn is_runtime_typed(
 fn is_box_get(
     resolver: &Resolver,
     mutability: Mutability,
-    def: Id[Def],
+    def: DefId,
     signature: Signature,
 ) -> bool {
     let program = &*resolver.program
@@ -329,7 +329,7 @@ fn is_box_get(
 }
 
 /// What `ty` refers to, where it is a reference of `mutability`.
-fn lent_as(program: &Program, ty: Id[TyKind], mutability: Mutability) -> Option[Id[TyKind]] {
+fn lent_as(program: &Program, ty: TyId, mutability: Mutability) -> Option[TyId] {
     match program.types[ty] {
         .Ref(mutability: found, pointee:) => (found == mutability).then(|| pointee),
         _ => None,
@@ -349,7 +349,7 @@ fn is_param_arg(program: &Program, arg: Arg, nth: usize) -> bool {
 
 /// Whether `def`, of `signature`, is a safe function of one type that takes a text and
 /// gives a value of the type or a `ParseError`.
-fn is_parse_number(resolver: &Resolver, def: Id[Def], signature: Signature) -> bool {
+fn is_parse_number(resolver: &Resolver, def: DefId, signature: Signature) -> bool {
     let program = &*resolver.program
     let item = LangItem.ParseNumber
     let known = program.lang_shapes.known()
@@ -365,7 +365,7 @@ fn is_parse_number(resolver: &Resolver, def: Id[Def], signature: Signature) -> b
 /// `params` and gives `ret`.
 fn is_plain_fn(
     resolver: &Resolver,
-    def: Id[Def],
+    def: DefId,
     signature: Signature,
     params: &[LangTy],
     ret: LangTy,
@@ -389,20 +389,20 @@ fn is_plain_fn(
 }
 
 /// `*mut u8`, which the heap gives and takes.
-pub fn bytes_ptr(resolver: &mut Resolver) -> Id[TyKind] {
+pub fn bytes_ptr(resolver: &mut Resolver) -> TyId {
     let u8_ty = resolver.intern(TyKind.Int(U8))
     resolver.intern(TyKind.Ptr(mutability: Mutability.Mutable, pointee: u8_ty))
 }
 
 /// `*mut u64`, which an atomic operation and a lock take.
-pub fn word_ptr(resolver: &mut Resolver) -> Id[TyKind] {
+pub fn word_ptr(resolver: &mut Resolver) -> TyId {
     let word = resolver.intern(TyKind.Int(U64))
     resolver.intern(TyKind.Ptr(mutability: Mutability.Mutable, pointee: word))
 }
 
 /// Whether the enum `def`, whose variants are read, has the shape of the lang item
 /// `item`.
-fn is_lang_enum(resolver: &Resolver, item: LangItem, def: Id[Def]) -> bool {
+fn is_lang_enum(resolver: &Resolver, item: LangItem, def: DefId) -> bool {
     let program = &*resolver.program
     let shapes = &program.lang_shapes
     let variants = variants(program, def)
@@ -430,11 +430,11 @@ fn is_lang_enum(resolver: &Resolver, item: LangItem, def: Id[Def]) -> bool {
 
 /// Whether `ty` is the lang item `Target`, of its shape, of fields of the shapes of
 /// `Arch` and `Os`: what the compiler builds `target()`'s answer of.
-pub fn is_lang_target(resolver: &mut Resolver, ty: Id[TyKind]) -> bool {
+pub fn is_lang_target(resolver: &mut Resolver, ty: TyId) -> bool {
     let target = resolver.program.lang.get(LangItem.Target) else { return false }
     let is_target = resolver.program.types[ty] == TyKind.Adt(def: target, args: NO_ARGS)
     is_target &&
-        struct_fields(resolver, target).is_ok() &&
+        struct_fields(resolver, target) is Ok(_) &&
         is_lang_struct(resolver, LangItem.Target, target) &&
         is_read_enum(resolver, LangItem.Arch) &&
         is_read_enum(resolver, LangItem.Os)
@@ -443,7 +443,7 @@ pub fn is_lang_target(resolver: &mut Resolver, ty: Id[TyKind]) -> bool {
 /// Whether the library has the enum `item`, of the shape the compiler builds it by.
 fn is_read_enum(resolver: &mut Resolver, item: LangItem) -> bool {
     let def = resolver.program.lang.get(item) else { return false }
-    enum_variants(resolver, def).is_ok() && is_lang_enum(resolver, item, def)
+    enum_variants(resolver, def) is Ok(_) && is_lang_enum(resolver, item, def)
 }
 
 /// Whether a marker is `@lang`, which the collector reads where items are declared.

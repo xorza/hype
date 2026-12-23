@@ -15,7 +15,7 @@ use crate::mir::{Callee, Operand, Point, Rvalue, Statement, Terminator};
 use crate::program::Program;
 use crate::program::def::DefId;
 use crate::program::error::{EffectHeld, SemaError};
-use crate::program::ty::{Arg, TyId, TyKind};
+use crate::program::ty::{Arg, DynTy, TyId, TyKind};
 
 /// Where a closure a value holds may come from.
 #[derive(Debug, Clone, Copy)]
@@ -62,7 +62,7 @@ impl Borrowck<'_> {
                 };
                 for &arg in &mir.operands(args)[1..] {
                     if let Operand::Copy(place) | Operand::Move(place) = arg
-                        && program.may_hold_closure(mir.place_ty(program, place))
+                        && program.may_reach(mir.place_ty(program, place))
                         && !program.is_shared_effect(effect)
                     {
                         operations.push((effect, place, at));
@@ -75,7 +75,7 @@ impl Borrowck<'_> {
             .implementations
             .iter()
             .copied()
-            .filter(|made| program.may_hold_closure(mir.locals[made.local].ty))
+            .filter(|made| program.may_hold_effect(mir.locals[made.local].ty))
             .collect();
         if operations.is_empty() && implementations.is_empty() {
             return;
@@ -121,7 +121,7 @@ impl Borrowck<'_> {
             let (ty, regions) = self.place(place);
             let held = match given {
                 GivenAs::Effect(effect) => OriginOf::Effect(effect),
-                GivenAs::Value(_) if !program.may_hold_closure(ty) => continue,
+                GivenAs::Value(_) if !program.may_hold_effect(ty) => continue,
                 GivenAs::Value(name) => OriginOf::Unknown(EffectHeld::Unknown(name)),
             };
             origins.push(Origin { regions, held });
@@ -202,19 +202,30 @@ impl Borrowck<'_> {
 }
 
 impl Program {
-    /// Whether a value of the type may hold a closure: a `fn`, a `dyn` and a type parameter hide
-    /// what they are.
-    fn may_hold_closure(&self, ty: TyId) -> bool {
+    /// Whether a value of the type may use an effect: it holds a reference to an implementation, or
+    /// may hold a closure.
+    fn may_hold_effect(&self, ty: TyId) -> bool {
         self.any_held(ty, true, &mut Vec::new(), &|kind| {
-            matches!(
-                kind,
-                TyKind::Fn(_)
-                    | TyKind::Dyn(_)
-                    | TyKind::Closure(_)
-                    | TyKind::Param(_)
-                    | TyKind::Assoc(_)
-            )
+            matches!(kind, TyKind::Dyn(_)) || Self::may_be_closure(kind)
         })
+    }
+
+    /// Whether a value of the type may reach an effect whose operations change its
+    /// implementation: it may hold a closure. An effect made for sharing reaches no other.
+    fn may_reach(&self, ty: TyId) -> bool {
+        self.any_held(ty, true, &mut Vec::new(), &|kind| match kind {
+            TyKind::Dyn(DynTy { def, .. }) => !self.is_effect(def),
+            _ => Self::may_be_closure(kind),
+        })
+    }
+
+    /// Whether a type, no `dyn`, may be a closure's: a `fn` and a type parameter hide what they
+    /// are.
+    const fn may_be_closure(kind: TyKind) -> bool {
+        matches!(
+            kind,
+            TyKind::Fn(_) | TyKind::Closure(_) | TyKind::Param(_) | TyKind::Assoc(_)
+        )
     }
 
     /// Whether a value of the type, in the body of `def`, holds one of a type parameter's

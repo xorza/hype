@@ -57,7 +57,7 @@ impl Tail {
         // Of the older those that the newer leave room for.
         let len = older.len() + newer.len()
         let excess = if len > KEPT_MAX { len - KEPT_MAX } else { 0 }
-        mut kept = Vec.from_slice(heap, &older.as_slice()[excess..])
+        mut kept = Vec.from_slice(heap, &older[excess..])
         kept.push_all(newer.as_slice())
         if self.dropped + excess > 0 {
             out.append("    ... ${self.dropped + excess} bytes before\n")
