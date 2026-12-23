@@ -188,9 +188,16 @@ impl Collector<'_> {
             Node::Trait {
                 attributes,
                 visibility,
+                safety,
                 name,
                 ..
-            } => (DefKind::Trait, name, visibility, Some(attributes)),
+            } => {
+                if safety == Safety::Unsafe && self.program.is_unsafe_refused(module) {
+                    let at = self.program.token_location(file, name);
+                    self.program.errors.push(SemaError::UnsafeRefused { at });
+                }
+                (DefKind::Trait, name, visibility, Some(attributes))
+            }
             Node::Effect {
                 attributes,
                 visibility,

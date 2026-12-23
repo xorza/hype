@@ -45,7 +45,7 @@ File
                 Doc /// Of each side.
               name: Name side
               ty: Name f64
-    Trait visibility=Private name=Area
+    Trait visibility=Private safety=Safe name=Area
       docs:
         Doc /// What has an area.
       items:

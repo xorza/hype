@@ -12,10 +12,10 @@ pub trait Copy { }
 @lang(send)
 @must_close
 @unsized
-pub trait Send { }
+pub unsafe trait Send { }
 
 /// A type to a value of which several threads may hold a `&` at once: told as `Send` is.
 @lang(sync)
 @must_close
 @unsized
-pub trait Sync { }
+pub unsafe trait Sync { }

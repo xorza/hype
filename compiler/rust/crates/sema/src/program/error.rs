@@ -237,13 +237,12 @@ pub(crate) enum SemaError {
         chain_end: u32,
         why: UnmetWhy,
     },
-    /// An `unsafe impl` that states neither `Send` nor `Sync`. `at` is its trait, or the block of
-    /// one of none.
+    /// An `unsafe impl` of no `unsafe trait`. `at` is its trait, or the block of one of none.
     ImplUnsafe {
         at: Location,
     },
-    /// An impl of `Send` or `Sync`, `trait_def`, that is no `unsafe impl`. `at` is its trait.
-    ThreadImplSafe {
+    /// An impl of an `unsafe trait`, `trait_def`, that is no `unsafe impl`. `at` is its trait.
+    ImplSafe {
         trait_def: DefId,
         at: Location,
     },
@@ -1990,12 +1989,13 @@ impl SemaError {
                 (message, at)
             }
             Self::ImplUnsafe { at } => (
-                String::from("an `unsafe impl` is of `Send` or `Sync` alone"),
+                String::from("an `unsafe impl` is of an `unsafe trait` alone"),
                 at,
             ),
-            Self::ThreadImplSafe { trait_def, at } => (
+            Self::ImplSafe { trait_def, at } => (
                 format!(
-                    "`{}` is implemented by an `unsafe impl`: no check finds that it holds",
+                    "`{}` is an `unsafe trait`, implemented by an `unsafe impl`: no check finds that \
+                     what it asks holds",
                     program.name(trait_def)
                 ),
                 at,

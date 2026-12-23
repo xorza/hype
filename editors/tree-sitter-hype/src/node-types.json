@@ -10128,6 +10128,16 @@
           }
         ]
       },
+      "safety": {
+        "multiple": false,
+        "required": false,
+        "types": [
+          {
+            "type": "unsafe",
+            "named": false
+          }
+        ]
+      },
       "visibility": {
         "multiple": false,
         "required": false,

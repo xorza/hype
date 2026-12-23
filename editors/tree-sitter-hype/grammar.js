@@ -355,6 +355,7 @@ module.exports = grammar({
       seq(
         optional($._above),
         optional(field("visibility", "pub")),
+        optional(field("safety", "unsafe")),
         "trait",
         field("name", $.name),
         optional($._generics),

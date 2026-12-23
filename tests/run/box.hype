@@ -17,7 +17,7 @@ use std.vec.Vec
 // that wrote it.
 struct Counted { heap: Heap, held: *mut i64, say: &fn(i64) }
 
-impl Alloc for Counted {
+unsafe impl Alloc for Counted {
     fn alloc(self: &Self, size: usize, align: usize) -> *mut u8 {
         self.say(i64.from(size) * 100 + i64.from(align))
         unsafe { *self.held += i64.from(size) }

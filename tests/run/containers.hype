@@ -30,7 +30,7 @@ struct Empty { }
 // The allocator is counted: what is asked, and what has not come back.
 struct Counted { asked: *mut i64, held: *mut i64, heap: Heap }
 
-impl Alloc for Counted {
+unsafe impl Alloc for Counted {
     fn alloc(self: &Self, size: usize, align: usize) -> *mut u8 {
         unsafe {
             *self.asked += 1

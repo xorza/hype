@@ -192,6 +192,17 @@ unsafe impl Named for Handle { fn name(self: &Self) -> &Str { "" } }
 
 unsafe impl Handle { }
 
+// Any trait may ask of an impl what no check finds, and one that does not takes no `unsafe impl`.
+unsafe trait Zeroed { fn size(self: &Self) -> usize }
+
+unsafe impl Zeroed for Handle { fn size(self: &Self) -> usize { 0 } }
+
+impl Zeroed for Name { fn size(self: &Self) -> usize { 0 } }
+
+unsafe impl[T: Zeroed] Zeroed for &T { fn size(self: &Self) -> usize { (**self).size() } }
+
+fn of_zeroed(value: &Handle) -> usize { value.size() }
+
 unsafe impl[T] Send for &Pair[T, i32] { }
 
 fn marked(a: &fn() + Named, b: &dyn Named + Missing) { }
@@ -199,12 +210,12 @@ fn marked(a: &fn() + Named, b: &dyn Named + Missing) { }
 @lang(send)
 @must_close
 @unsized
-pub trait Send { }
+pub unsafe trait Send { }
 
 @lang(sync)
 @must_close
 @unsized
-pub trait Sync { }
+pub unsafe trait Sync { }
 
 @lang(option)
 pub enum Option[T] { Some(value: T), None }

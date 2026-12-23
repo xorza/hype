@@ -5,7 +5,7 @@ callers work around the type system. The [audit](research/2026-12-23-language-au
 and comparisons. The [small programs](research/2026-12-23-language-cases.md) give the cases to keep.
 
 [DESIGN.md](../DESIGN.md) stays authoritative until a batch lands, and holds what has. Decided are
-constants in patterns, the presence tests, slices of a list, exits of a closure, `fail`, what a method's result borrows from, methods of one name, unsafe traits and the folders of the root. The rest is proposed.
+constants in patterns, the presence tests, slices of a list, exits of a closure, `fail`, what a method's result borrows from, methods of one name and the folders of the root. The rest is proposed.
 
 An optimization that relies on a guarantee must wait for its proof.
 
@@ -121,11 +121,6 @@ The catch runs in the caller for either failure. The caller itself can return an
   [Cargo](https://doc.rust-lang.org/cargo/reference/semver.html#possibly-breaking-change-adding-any-inherent-items)
   calls it possibly breaking, which some projects deem acceptable. Refused: a new name, by which no package could gain
   a method.
-- **Give obligations on implementers their own declaration.** Permit `unsafe trait` and require `unsafe impl`
-  for manual implementations. Use it for `Alloc`, `Send` and `Sync`. Keep automatic thread checks and leave
-  caller obligations on `unsafe fn`. A safe allocation call relies on the implementer for alignment, disjoint
-  live storage and validity across moves until release. An unsafe `free` alone cannot state this
-  [allocator contract](https://doc.rust-lang.org/std/alloc/trait.Allocator.html).
 
 ## What stays and what the text must say
 
@@ -186,6 +181,11 @@ These decisions belong with their existing work. They need no support for fetchi
 - **`&dyn Fs` is `Send` and `Sync` with no mark**, as each implementation of a shared effect is `Sync`. Refused: `+ Send`
   written there, a second spelling of one type.
 
+- **An `unsafe trait` is declared only in a package with `unsafe = true`**, as an `unsafe fn` is, which `DESIGN.md` says of
+  what only `unsafe` code can keep. Rust's
+  [`unsafe_code`](https://doc.rust-lang.org/rustc/lints/listing/allowed-by-default.html#unsafe-code) lint covers both too.
+  Refused: declared anywhere, where a package could state a contract none of its own code may meet.
+
 ## Plan
 
 Each batch includes its callers, diagnostics and [shared cases](../tests/AGENTS.md). Keep the two compilers
@@ -193,8 +193,6 @@ in agreement for the language used to build Hype and its library. Update the for
 with each syntax change. Run the [repository gate](../compiler/rust/AGENTS.md#verification) once at the end
 of each implementation batch.
 
-- [ ] **3. Unsafe contracts.** Check `unsafe trait`, for `Alloc`, `Send` and `Sync`. Require the allocator's
-  implementation promise, reject an impl of one without `unsafe`, and retain the caller check on `free`.
 - [ ] **4. Reflection and patterns.** Migrate the variant searches, formatting and predicate calls in one
   change with their replacements. Check empty, single and multiple fields, the first and last variant,
   constant shadowing in nested patterns, and borrowing through `is`. Preserve node round trips and displayed text.

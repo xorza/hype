@@ -150,10 +150,11 @@ tags! {
 }
 
 tags! {
-    /// Whether a function is called only in an `unsafe` block.
+    /// Whether a function is called only in an `unsafe` block, or a trait implemented by an
+    /// `unsafe impl` alone.
     Safety {
         Safe,
-        /// `unsafe fn`
+        /// `unsafe fn`, `unsafe trait`
         Unsafe,
     }
 }
@@ -352,11 +353,13 @@ nodes! {
         variants: NodeList,
     },
     Variant { docs: NodeList, attributes: NodeList, name: TokenId, fields: NodeList },
-    /// `trait Ord: Eq { … }`: `bounds` is what follows the colon, traits joined by `+`.
+    /// `trait Ord: Eq { … }`: `bounds` is what follows the colon, traits joined by `+`. Each impl
+    /// of an `unsafe trait` is an `unsafe impl`.
     Trait {
         docs: NodeList,
         attributes: NodeList,
         visibility: Visibility,
+        safety: Safety,
         name: TokenId,
         generics: NodeList,
         bounds: Option<NodeId>,

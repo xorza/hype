@@ -66,7 +66,7 @@ use std.string.String
 use std.vec.Vec
 use syntax.ast.Ast
 use syntax.name.is_name
-use syntax.node.{NodeId, Visibility}
+use syntax.node.{NodeId, Safety, Visibility}
 use syntax.number_type.{BitWidth, IntType, Signedness}
 use syntax.token.TokenId
 use target.platform.Target
@@ -1196,6 +1196,16 @@ impl Program {
             _ => node,
         }
         self.node_location(file, shown)
+    }
+
+    /// Whether a trait is an `unsafe trait`, whose impls each promise what no check finds. An effect
+    /// is none.
+    pub fn trait_safety(self: &Self, def: DefId) -> Safety {
+        let Def(module:, node:, ..) = self.defs[def]
+        match self.asts[self.modules[module].file].node(node) {
+            .Trait(safety:, ..) => safety,
+            _ => Safety.Safe,
+        }
     }
 
     /// Whether the package of `module` does not allow unsafe code.

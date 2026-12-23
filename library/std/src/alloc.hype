@@ -5,7 +5,11 @@ use marker.Copy
 /// What gives memory and takes it back. An allocator is passed as an argument, and a type
 /// that holds memory holds the allocator it came from, or a reference to it: `&A` is one
 /// too.
-pub trait Alloc {
+///
+/// An implementation promises that each block it gives is as large and as aligned as asked, overlaps
+/// no other that is in use, and stays where it is until `free`, wherever the allocator is moved to:
+/// safe code writes to what `alloc` gives, and nothing checks it.
+pub unsafe trait Alloc {
     /// `size` bytes at a multiple of `align`, a power of two. It panics where there is no
     /// more memory to give.
     fn alloc(self: &Self, size: usize, align: usize) -> *mut u8
@@ -23,7 +27,7 @@ pub struct Heap { private: () }
 
 impl Copy for Heap { }
 
-impl Alloc for Heap {
+unsafe impl Alloc for Heap {
     fn alloc(self: &Self, size: usize, align: usize) -> *mut u8 {
         match unsafe { heap_alloc(size, align) } {
             Some(pointer) => pointer,
@@ -36,7 +40,7 @@ impl Alloc for Heap {
     }
 }
 
-impl[A: Alloc] Alloc for &A {
+unsafe impl[A: Alloc] Alloc for &A {
     fn alloc(self: &Self, size: usize, align: usize) -> *mut u8 {
         (**self).alloc(size, align)
     }

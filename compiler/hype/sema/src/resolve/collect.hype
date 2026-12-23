@@ -167,12 +167,13 @@ impl Collector {
                 visibility:,
                 attributes: Some(attributes),
             ),
-            .Trait(attributes:, visibility:, name:, ..) => (
-                kind: DefKind.Trait,
-                name:,
-                visibility:,
-                attributes: Some(attributes),
-            ),
+            .Trait(attributes:, visibility:, safety:, name:, ..) => {
+                if safety == Safety.Unsafe && self.program.is_unsafe_refused(module) {
+                    let at = self.program.token_location(file, name)
+                    self.program.errors.push(SemaError.UnsafeRefused(at))
+                }
+                (kind: DefKind.Trait, name:, visibility:, attributes: Some(attributes))
+            },
             .Effect(attributes:, visibility:, name:, ..) => (
                 kind: DefKind.Effect,
                 name:,

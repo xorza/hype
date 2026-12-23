@@ -1,6 +1,6 @@
 File
   items:
-    Trait visibility=Private name=Shape
+    Trait visibility=Private safety=Safe name=Shape
       items:
         Fn visibility=Private asyncness=Plain safety=Safe linkage=Own name=area
           params:
@@ -8,7 +8,7 @@ File
               ty: Unary op=Ref
                 operand: Name Self
           ret: Name f32
-    Trait visibility=Public name=Eq
+    Trait visibility=Public safety=Safe name=Eq
       items:
         Fn visibility=Private asyncness=Plain safety=Safe linkage=Own name=eq
           params:
@@ -31,7 +31,7 @@ File
               ty: Unary op=Ref
                 operand: Name Self
           ret: Name bool
-    Trait visibility=Public name=Ord
+    Trait visibility=Public safety=Safe name=Ord
       bounds: Binary op=Add
         lhs: Name Eq
         rhs: Name Show
@@ -193,6 +193,15 @@ File
     Impl safety=Unsafe
       implemented: Name Send
       ty: Name Arena
+    Trait visibility=Private safety=Unsafe name=Zeroed
+    Trait visibility=Public safety=Unsafe name=Alloc
+      bounds: Name Copy
+      items:
+        Fn visibility=Private asyncness=Plain safety=Unsafe linkage=Own name=free
+          params:
+            Param mutability=Shared name=self
+              ty: Unary op=Ref
+                operand: Name Self
     Impl safety=Unsafe
       attributes:
         Attribute

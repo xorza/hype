@@ -286,21 +286,24 @@ trait Crossing: Send { fn go(self: &Self) }
 src/main.hype:176:15: note: held by this field
 struct Name { at: *mut u8 }
               ^^
-src/main.hype:185:6: error: `Send` is implemented by an `unsafe impl`: no check finds that it holds
+src/main.hype:185:6: error: `Send` is an `unsafe trait`, implemented by an `unsafe impl`: no check finds that what it asks holds
 impl Send for Alone { }
      ^^^^
-src/main.hype:187:13: error: an `unsafe impl` is of `Send` or `Sync` alone
+src/main.hype:187:13: error: an `unsafe impl` is of an `unsafe trait` alone
 unsafe impl Named for Handle { fn name(self: &Self) -> &Str { "" } }
             ^^^^^
-src/main.hype:189:1: error: an `unsafe impl` is of `Send` or `Sync` alone
+src/main.hype:189:1: error: an `unsafe impl` is of an `unsafe trait` alone
 unsafe impl Handle { }
 ^^^^^^^^^^^^^^^^^^^^^^
-src/main.hype:191:16: error: `Send` and `Sync` are implemented for a struct or an enum: what `&Pair[T, i32]` holds says whether it is so
+src/main.hype:196:6: error: `Zeroed` is an `unsafe trait`, implemented by an `unsafe impl`: no check finds that what it asks holds
+impl Zeroed for Name { fn size(self: &Self) -> usize { 0 } }
+     ^^^^^^
+src/main.hype:202:16: error: `Send` and `Sync` are implemented for a struct or an enum: what `&Pair[T, i32]` holds says whether it is so
 unsafe impl[T] Send for &Pair[T, i32] { }
                ^^^^
-src/main.hype:193:22: error: a `fn` or a `dyn` type ends with `+ Send` and `+ Sync` alone
+src/main.hype:204:22: error: a `fn` or a `dyn` type ends with `+ Send` and `+ Sync` alone
 fn marked(a: &fn() + Named, b: &dyn Named + Missing) { }
                      ^^^^^
-src/main.hype:193:45: error: `Missing` is not declared
+src/main.hype:204:45: error: `Missing` is not declared
 fn marked(a: &fn() + Named, b: &dyn Named + Missing) { }
                                             ^^^^^^^

@@ -44,6 +44,12 @@ impl[T, comptime N: usize] Index[usize] for Array[T, N] {
 
 unsafe impl Send for Arena {}
 
+unsafe trait Zeroed {}
+
+pub unsafe trait Alloc: Copy {
+    unsafe fn free(self: &Self)
+}
+
 @test
 unsafe impl[T] Sync for Shared[T] {
     fn get(self: &Self) -> &T { self.value }

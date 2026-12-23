@@ -837,9 +837,9 @@ fn unsized_impl(resolver: &mut Resolver, block: ImplId, header: TraitRef) {
     }
 }
 
-/// Holds an impl of `Send` or `Sync`, `is_thread`, to be an `unsafe impl` of a struct or an
-/// enum, in a package that allows unsafe code: what holds a pointer promises what no check
-/// finds. Any other impl is no `unsafe` one.
+/// Holds an impl of an `unsafe trait` to be an `unsafe impl` in a package that allows unsafe
+/// code, as it promises what no check finds, and any other to be none. One of `Send` or `Sync`,
+/// `is_thread`, is of a struct or an enum.
 fn impl_safety(resolver: &mut Resolver, block: ImplId, header: TraitRef, is_thread: bool) {
     let ImplBlock(module:, of:, ..) = resolver.program.impls[block]
     let safety = match of {
@@ -848,12 +848,12 @@ fn impl_safety(resolver: &mut Resolver, block: ImplId, header: TraitRef, is_thre
     }
     let at = resolver.program.header_location(block)
     let ty = self_arg(resolver.program, header)
-    let error = match is_thread, safety {
-        false, .Safe => return,
-        false, .Unsafe => SemaError.ImplUnsafe(at),
-        true, .Safe => SemaError.ThreadImplSafe(trait_def: header.def, at:),
-        true, .Unsafe => {
-            if !(resolver.program.types[ty] is .Adt(..)) {
+    let error = match resolver.program.trait_safety(header.def), safety {
+        .Safe, .Safe => return,
+        .Safe, .Unsafe => SemaError.ImplUnsafe(at),
+        .Unsafe, .Safe => SemaError.ImplSafe(trait_def: header.def, at:),
+        .Unsafe, .Unsafe => {
+            if is_thread && !(resolver.program.types[ty] is .Adt(..)) {
                 SemaError.ThreadImplOfBuiltin(ty:, at:)
             } else if resolver.program.is_unsafe_refused(module) {
                 SemaError.UnsafeRefused(at)

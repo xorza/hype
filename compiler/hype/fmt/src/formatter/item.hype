@@ -194,6 +194,7 @@ fn type_head(
     write_docs(f, docs)
     write_attributes(f, attributes)
     f.eat_word(TokenKind.KwPub)
+    f.eat_word(TokenKind.KwUnsafe)
     f.word(keyword)
     f.take(TokenKind.Ident)
     write_generics(f, generics)

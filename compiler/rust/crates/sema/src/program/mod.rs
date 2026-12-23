@@ -11,7 +11,8 @@ use collections::{
 use manifest::{Manifest, ManifestError, Standing, UnsafeCode, Workspace};
 use source::{Diagnostic, FileId, Location, Note, SourceFile};
 use syntax::{
-    Ast, BitWidth, IntType, Mutability, Node, NodeId, Signedness, TokenId, Visibility, is_name,
+    Ast, BitWidth, IntType, Mutability, Node, NodeId, Safety, Signedness, TokenId, Visibility,
+    is_name,
 };
 use target::Target;
 
@@ -1155,6 +1156,16 @@ impl Program {
             _ => node,
         };
         self.node_location(file, shown)
+    }
+
+    /// Whether a trait is an `unsafe trait`, whose impls each promise what no check finds. An effect
+    /// is none.
+    pub(crate) fn trait_safety(&self, def: DefId) -> Safety {
+        let Def { module, node, .. } = self.defs[def];
+        match self.asts[self.modules[module].file].node(node) {
+            Node::Trait { safety, .. } => safety,
+            _ => Safety::Safe,
+        }
     }
 
     /// Whether the package of `module` does not allow unsafe code.
