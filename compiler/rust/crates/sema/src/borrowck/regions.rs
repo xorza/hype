@@ -476,7 +476,7 @@ impl Regions {
                             read(state, lhs);
                             read(state, rhs);
                         }
-                        Rvalue::Measure { .. } => {}
+                        Rvalue::Measure { .. } | Rvalue::Lend(_) => {}
                         Rvalue::Ref { place, .. }
                         | Rvalue::Own { place, .. }
                         | Rvalue::Discriminant(place)

@@ -7,9 +7,11 @@ use mir.{
     Block, BlockId, Callee, Case, ENTRY, Local, LocalId, Measure, Mir, Operand, Place, Point,
     Projection, RESULT, Rvalue, Statement, Step, Terminator, WHOLE,
 }
+use mir.constant_writer.constant_data
 use mir.move_paths.{Effect, MovePaths}
 use program.{NO_ARGS, Program}
 use program.adt.field
+use program.comptime_value.GlobalId
 use program.def.DefId
 use program.intrinsic.Intrinsic
 use program.lang.LangItem
@@ -45,6 +47,9 @@ pub struct Lowered {
     pub given: Vec[Given],
     /// The values of the body's `with`s.
     pub implementations: Vec[Implementation],
+    /// The locals of constants a reference is taken to that end with their statement, as their
+    /// types are not `Copy`.
+    pub uncopied: Vec[LocalId],
 }
 
 /// A place that holds what the body was given, or what it passes for an effect.
@@ -220,6 +225,7 @@ pub struct Lowerer {
     /// an arm whose guard is being lowered, in the scrutinee.
     elsewhere: Vec[(binding: BindingId, place: Place)],
     implementations: Vec[Implementation],
+    uncopied: Vec[LocalId],
 }
 
 /// Which body of a [`Hir`] is lowered.
@@ -385,6 +391,7 @@ impl Lowerer {
             param_count: 0,
             elsewhere: Vec.new(heap),
             implementations: Vec.new(heap),
+            uncopied: Vec.new(heap),
         )
         let body = match root {
             .Function(ret) => {
@@ -687,6 +694,15 @@ impl Lowerer {
         if is_copy(self.program, ty, self.env) { Operand.Copy(place) } else { Operand.Move(place) }
     }
 
+    /// The place of the program's data `global`.
+    fn data(self: &mut Self, global: GlobalId, node: NodeId) -> Place {
+        let ty = self.program.global(global).ty
+        let ty = self.lent_ty(ty)
+        let lent = self.temp(ty, node)
+        self.push(lent, Rvalue.Lend(global), node)
+        self.part(lent, Projection.Deref)
+    }
+
     /// Notes that the assignment or the end of a block that comes next reads `place`, which
     /// is written at `node`.
     fn note_read(self: &mut Self, place: Place, node: NodeId) {
@@ -712,15 +728,32 @@ impl Lowerer {
     }
 
     /// Whether an expression reads a place where it stands: a binding, a part of one, what a
-    /// reference refers to, a value of an array, or one of them moved.
-    fn is_read(self: &Self, expr: ExprId) -> bool {
-        self.hir.exprs[expr] is .Binding(..) | .Field(..) | .Deref(..) | .Index(..) | .Move(..)
+    /// reference refers to, a value of an array, one of them moved, or the program's data, whose
+    /// name is a copy of its own where its type is not `Copy`.
+    fn is_read(self: &mut Self, expr: ExprId) -> bool {
+        match self.hir.exprs[expr] {
+            .Binding(..) | .Field(..) | .Deref(..) | .Index(..) | .Move(..) => true,
+            .Global(..) => is_copy(self.program, self.ty(expr), self.env),
+            _ => false,
+        }
+    }
+
+    /// Whether a place is a part of what a name of the program's data is a copy of.
+    fn is_of_copied_name(self: &mut Self, expr: ExprId) -> bool {
+        mut expr = expr
+        loop {
+            match self.hir.exprs[expr] {
+                .Field(base:, ..) | .Index(base:, ..) | .Slice(base:, ..) => { expr = base },
+                .Global(..) => return !self.is_read(expr),
+                _ => return false,
+            }
+        }
     }
 
     /// Whether reading an expression runs nothing: a literal, or a binding and steps from it.
     fn is_path(self: &Self, expr: ExprId) -> bool {
         match self.hir.exprs[expr] {
-            .Binding(..) | .Literal(..) => true,
+            .Binding(..) | .Literal(..) | .Global(..) => true,
             .Field(base:, ..) => self.is_path(base),
             .Deref(of) | .Move(of) => self.is_path(of),
             _ => false,
@@ -740,7 +773,8 @@ impl Lowerer {
             },
             .Global(global) => {
                 if dest.place() is Some(place) {
-                    self.push(place, Rvalue.Use(Operand.Global(global)), node)
+                    let data = self.data(global, node)
+                    self.push(place, Rvalue.Use(Operand.Copy(data)), node)
                 }
             },
             // A place is read with nowhere for its value to go too: one that holds none is
@@ -955,7 +989,7 @@ impl Lowerer {
                     // read as it is written: nothing in between runs to tell.
                     let is_apart = self.is_read(value) &&
                         self.is_inert(value) &&
-                        self.local_of(value) != place.local
+                        self.is_of_other(value, place.local)
                     let made = (!is_apart).then(|| self.operand_in_temp(heap, value))
                     if made is Some(_) {
                         self.check_again(place, node)
@@ -998,10 +1032,21 @@ impl Lowerer {
                 }
                 self.push(place, Rvalue.Binary(op:, lhs:, rhs:), node)
             },
-            .Ref(borrow:, place:) => {
-                let place_node = hir.nodes[place]
-                let place = self.place(heap, place)
-                self.note_read(place, place_node)
+            .Ref(borrow:, place: of) => {
+                let constant = match borrow {
+                    .Shared => constant_data(self.program, hir, of),
+                    _ => None,
+                }
+                if constant is Some(global) && is_copy(self.program, self.ty(of), self.env) {
+                    let dest = self.place_of(dest, expr)
+                    self.push(dest, Rvalue.Lend(global), node)
+                    return
+                }
+                let place = self.place(heap, of)
+                if constant is Some(_) || self.is_of_copied_name(of) {
+                    self.uncopied.push(place.local)
+                }
+                self.note_read(place, hir.nodes[of])
                 let dest = self.place_of(dest, expr)
                 self.push(dest, Rvalue.Ref(borrow:, place:), node)
             },
@@ -1535,7 +1580,6 @@ impl Lowerer {
                 self.push(place, Rvalue.Use(operand), node)
                 place
             },
-            .Global(..) => panic("a comptime value of bytes is no reference"),
         }
     }
 
@@ -2250,7 +2294,6 @@ impl Lowerer {
     fn operand(self: &mut Self, heap: Heap, expr: ExprId) -> Operand {
         match self.hir.exprs[expr] {
             .Literal(value) => Operand.Const(value),
-            .Global(global) => Operand.Global(global),
             _ => if self.is_read(expr) {
                 self.read_named(heap, expr)
             } else {
@@ -2284,17 +2327,27 @@ impl Lowerer {
         }
     }
 
-    /// The local an expression that writes to no place reads, or reads a part of.
-    fn local_of(self: &Self, expr: ExprId) -> LocalId {
+    /// The local an expression that writes to no place reads, or reads a part of, where it is
+    /// one's.
+    fn local_of(self: &Self, expr: ExprId) -> Option[LocalId] {
         mut expr = expr
         loop {
             expr = match self.hir.exprs[expr] {
-                .Binding(binding) => return self.binding_place(binding).local,
+                .Binding(binding) => return Some(self.binding_place(binding).local),
+                .Global(..) => return None,
                 .Move(place) => place,
                 .Field(base:, ..) => base,
                 .Deref(reference) => reference,
                 _ => panic("another expression names no place"),
             }
+        }
+    }
+
+    /// Whether an expression that writes to no place reads another local than `local`.
+    fn is_of_other(self: &Self, expr: ExprId, local: LocalId) -> bool {
+        match self.local_of(expr) {
+            Some(read) => read != local,
+            None => false,
         }
     }
 
@@ -2398,6 +2451,9 @@ impl Lowerer {
                 self.part(base, step)
             },
             _ => {
+                if self.hir.exprs[expr] is .Global(global) && self.is_read(expr) {
+                    return self.data(global, self.hir.nodes[expr])
+                }
                 let value = self.temp(self.ty(expr), self.hir.nodes[expr])
                 self.lower(heap, expr, Dest.Init(value))
                 value
@@ -2718,6 +2774,7 @@ impl Lowerer {
             reads: reads.move(),
             given: given.move(),
             implementations: self.implementations.move(),
+            uncopied: self.uncopied.move(),
         )
     }
 

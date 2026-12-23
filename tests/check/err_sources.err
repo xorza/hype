@@ -139,9 +139,3 @@ impl Turn[&i64] for Left { fn turn(a: &i64, b: &i64) -> &i64 from (a, b) { &1 } 
 src/main.hype:49:20: note: declared here
 trait Turn[T] { fn turn(a: T, b: T) -> T }
                    ^^^^
-src/main.hype:53:76: error: the result refers to `1`, which ends with the call
-impl Turn[&i64] for Left { fn turn(a: &i64, b: &i64) -> &i64 from (a, b) { &1 } }
-                                                                           ^^
-src/main.hype:53:76: note: a value in no place ends with its statement
-impl Turn[&i64] for Left { fn turn(a: &i64, b: &i64) -> &i64 from (a, b) { &1 } }
-                                                                           ^^

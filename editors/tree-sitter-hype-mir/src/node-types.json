@@ -131,10 +131,6 @@
           "named": true
         },
         {
-          "type": "const",
-          "named": true
-        },
-        {
           "type": "false",
           "named": true
         },
@@ -183,10 +179,6 @@
         "types": [
           {
             "type": "char",
-            "named": true
-          },
-          {
-            "type": "const",
             "named": true
           },
           {
@@ -277,10 +269,6 @@
           },
           {
             "type": "char",
-            "named": true
-          },
-          {
-            "type": "const",
             "named": true
           },
           {
@@ -463,10 +451,6 @@
           "named": true
         },
         {
-          "type": "const",
-          "named": true
-        },
-        {
           "type": "false",
           "named": true
         },
@@ -536,11 +520,59 @@
     "named": true,
     "fields": {},
     "children": {
-      "multiple": false,
+      "multiple": true,
       "required": true,
       "types": [
         {
+          "type": "args",
+          "named": true
+        },
+        {
+          "type": "dyn",
+          "named": true
+        },
+        {
+          "type": "fn_type",
+          "named": true
+        },
+        {
+          "type": "impl",
+          "named": true
+        },
+        {
+          "type": "implementation",
+          "named": true
+        },
+        {
+          "type": "package",
+          "named": true
+        },
+        {
           "type": "path",
+          "named": true
+        },
+        {
+          "type": "pointer",
+          "named": true
+        },
+        {
+          "type": "record",
+          "named": true
+        },
+        {
+          "type": "reference",
+          "named": true
+        },
+        {
+          "type": "slice",
+          "named": true
+        },
+        {
+          "type": "string",
+          "named": true
+        },
+        {
+          "type": "type",
           "named": true
         }
       ]
@@ -653,10 +685,6 @@
         "types": [
           {
             "type": "char",
-            "named": true
-          },
-          {
-            "type": "const",
             "named": true
           },
           {
@@ -1258,10 +1286,6 @@
             "named": true
           },
           {
-            "type": "const",
-            "named": true
-          },
-          {
             "type": "false",
             "named": true
           },
@@ -1621,7 +1645,7 @@
     "fields": {
       "place": {
         "multiple": false,
-        "required": true,
+        "required": false,
         "types": [
           {
             "type": "place",
@@ -1629,6 +1653,16 @@
           }
         ]
       }
+    },
+    "children": {
+      "multiple": false,
+      "required": false,
+      "types": [
+        {
+          "type": "const",
+          "named": true
+        }
+      ]
     }
   },
   {
@@ -1803,10 +1837,6 @@
         "types": [
           {
             "type": "char",
-            "named": true
-          },
-          {
-            "type": "const",
             "named": true
           },
           {

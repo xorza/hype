@@ -7,7 +7,7 @@ use hir.{Expr, ExprId}
 use machine.Machine
 use mir.Mir
 use program.{COMPTIME_CALLS_MAX, NO_ARGS, NO_EFFECTS, NO_POSITIONS, Program}
-use program.comptime_value.{Comptime, ComptimeValue, Global}
+use program.comptime_value.{Comptime, ComptimeValue}
 use program.def.{Def, DefId}
 use program.error.SemaError
 use program.instance.Instance
@@ -62,10 +62,7 @@ pub fn evaluate(
                     return Comptime(ty:, value:)
                 },
                 Ok(.Bytes) => {
-                    let start = program.global_bytes.len()
-                    program.global_bytes.push_all(bytes.as_slice())
-                    let end = program.global_bytes.len()
-                    let global = program.globals.push(Global(def:, ty:, bytes: Run.new(start, end)))
+                    let global = program.push_global(Some(def), ty, bytes.as_slice())
                     let value = ComptimeValue.Global(global)
                     return Comptime(ty:, value:)
                 },

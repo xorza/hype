@@ -299,6 +299,12 @@ impl Checker<'_> {
                 // What a `&mut` a closure captures refers to is changed through it.
                 Expr::Binding(binding) => return self.capture_changed(binding, at),
                 Expr::Error => return,
+                // A number a name stands for is written as one, but where its name is.
+                Expr::Global(_) | Expr::Literal(_) if !is_through_mut && self.is_name(expr) => {
+                    let at = self.names.at(self.node(expr));
+                    self.names.error(SemaError::ComptimeChanged { at });
+                    return;
+                }
                 _ => {
                     if change == Change::Assign && !is_through_mut {
                         self.names.error(SemaError::NotAPlace { at });
@@ -317,6 +323,12 @@ impl Checker<'_> {
             self.names
                 .error(SemaError::NotMutable { name, at, declared });
         }
+    }
+
+    /// Whether `expr` is written as a name, one of a module's among them.
+    fn is_name(&self, expr: ExprId) -> bool {
+        let node = self.names.node(self.node(expr));
+        matches!(node, Node::Name | Node::Field { .. })
     }
 
     pub(super) fn field(

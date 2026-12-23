@@ -1,0 +1,83 @@
+//- package
+name = "corpus.err_lent_constants"
+//- main
+use lang.Copy
+
+// Not `Copy`, so each use is a value of its own.
+struct Plain { x: i32 }
+
+struct Point { x: i32, y: i32 }
+impl Copy for Point { }
+
+struct Of[T] { value: T }
+impl[T: Copy] Copy for Of[T] { }
+
+comptime PLAIN = Plain(x: 1)
+comptime POINT = Point(x: 1, y: 2)
+comptime TABLE = [1_i32, 2]
+comptime COUNT = 3_i64
+
+fn plain() -> &Plain { &PLAIN }
+fn plain_part() -> &i32 { &PLAIN.x }
+fn plain_in_place() -> &Plain { &Plain(x: 2) }
+fn plain_used() -> i32 {
+    let lent = &PLAIN
+    lent.x
+}
+
+// No constant: an operator, a call, an index, a field, a type parameter's value and a name of the
+// body.
+fn operator() -> &i64 { &(1 + 2) }
+fn negated() -> &i64 { &-COUNT }
+fn two() -> i32 { 2 }
+fn call() -> &i32 { &two() }
+fn index() -> &i32 { &[1, 2][0] }
+fn field() -> &i32 { &Point(x: 1, y: 2).x }
+fn inside() -> &Array[i32, 2] { &[1, two()] }
+fn local() -> &Array[i32, 2] {
+    let n = 2_i32
+    &[1, n]
+}
+fn length[comptime N: usize]() -> &usize { &N }
+fn of_generic[T](t: T) -> &Of[T] { &Of(value: t.move()) }
+fn mutable() -> &mut Array[i32, 2] { &mut [1, 2] }
+fn in_branch(is_it: bool) -> &i64 {
+    if is_it { return &(1 / 0) }
+    &1
+}
+
+// A binding never changes, nor a part of it.
+trait Change { fn change(self: &mut Self) }
+impl Change for Point { fn change(self: &mut Self) { self.x = 1 } }
+impl Change for Plain { fn change(self: &mut Self) { self.x = 1 } }
+
+fn takes(n: &mut i64) { *n = 1 }
+
+fn changed[comptime N: i64]() {
+    let a = &mut POINT
+    let b = &mut POINT.x
+    let c = &mut TABLE[0]
+    let d = &mut TABLE[0..1]
+    let e = &mut PLAIN
+    takes(&mut COUNT)
+    takes(&mut N)
+    POINT.change()
+    PLAIN.change()
+    POINT = Point(x: 1, y: 1)
+    POINT.x = 2
+    TABLE[0] = 3
+    COUNT = 4
+    COUNT += 4
+}
+
+fn copied() {
+    mut point = POINT
+    mut plain = PLAIN
+    mut count = COUNT
+    point.change()
+    plain.change()
+    takes(&mut count)
+}
+//- lang
+@lang(copy)
+pub trait Copy { }

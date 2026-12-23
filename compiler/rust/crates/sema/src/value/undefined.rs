@@ -7,6 +7,8 @@ pub enum Undefined {
     OutOfBounds,
     /// A read or a write through a reference whose target's storage ended.
     Dead,
+    /// A write to the program's data, which a pointer to it may still be asked for.
+    ReadOnly,
     /// A read of a byte nothing wrote.
     Unset,
     /// A read or a write through a pointer to a place of a smaller alignment than the value's.
@@ -36,6 +38,7 @@ impl fmt::Display for Undefined {
                 "a value is read or written past its end, or a pointer moved past it"
             }
             Self::Dead => "a reference or a pointer is used after what it refers to ended",
+            Self::ReadOnly => "the program's data, which never changes, is written to",
             Self::Unset => "a byte that was never written is read",
             Self::Misaligned => "a value is read or written where its alignment is not",
             Self::NoPointer => "bytes that hold no pointer are used as one",

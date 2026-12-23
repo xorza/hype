@@ -12,38 +12,43 @@ main.read
     _0: i32
     _1: usize i
     _2: Array[i32, 3] table
-    _3: i32
-    _4: usize
+    _3: &Array[i32, 3]
+    _4: i32
     _5: usize
-    _6: bool
-    _7: Array[i32, 3]
-    _8: usize
+    _6: usize
+    _7: bool
+    _8: &Array[i32, 3]
     _9: usize
-    _10: bool
+    _10: usize
+    _11: bool
 bb0:
     StorageLive(_2)
-    _2 = const main.TABLE
     StorageLive(_3)
+    _3 = &const main.TABLE
+    _2 = *_3
+    StorageDead(_3)
     StorageLive(_4)
-    _4 = _1
     StorageLive(_5)
-    _5 = Len(_2)
+    _5 = _1
     StorageLive(_6)
-    _6 = Lt(_4, _5)
-    assert(_6, "index out of bounds") -> bb1
-bb1:
-    _3 = _2[_4]
+    _6 = Len(_2)
     StorageLive(_7)
-    _7 = const main.TABLE
+    _7 = Lt(_5, _6)
+    assert(_7, "index out of bounds") -> bb1
+bb1:
+    _4 = _2[_5]
     StorageLive(_8)
-    _8 = Sub(3_usize, 1_usize)
+    _8 = &const main.TABLE
     StorageLive(_9)
-    _9 = Len(_7)
+    _9 = Sub(3_usize, 1_usize)
     StorageLive(_10)
-    _10 = Lt(_8, _9)
-    assert(_10, "index out of bounds") -> bb2
+    _10 = Len(*_8)
+    StorageLive(_11)
+    _11 = Lt(_9, _10)
+    assert(_11, "index out of bounds") -> bb2
 bb2:
-    _0 = Add(_3, _7[_8])
+    _0 = Add(_4, (*_8)[_9])
+    StorageDead(_11)
     StorageDead(_10)
     StorageDead(_9)
     StorageDead(_8)
@@ -51,6 +56,43 @@ bb2:
     StorageDead(_6)
     StorageDead(_5)
     StorageDead(_4)
-    StorageDead(_3)
     StorageDead(_2)
+    return
+main.MIXED
+    _0: Mixed
+bb0:
+    _0 = Mixed(small: 1_u8, wide: 16909060_u32)
+    return
+main.mixed
+    _0: &Mixed
+bb0:
+    _0 = &const Mixed "ff00000005000000"
+    return
+main.days
+    _0: &Array[Day, 3]
+bb0:
+    _0 = &const Array[Day, 3] "0000000000000000000000000100000002010000000000000200000001000000feffffff"
+    return
+main.nested
+    _0: &(one: Mixed, two: i16)
+bb0:
+    _0 = &const (one: Mixed, two: i16) "0100000004030201ffff0000"
+    return
+main.part
+    _0: &u32
+    _1: &Mixed
+bb0:
+    StorageLive(_1)
+    _1 = &const main.MIXED
+    _0 = &(*_1).wide
+    StorageDead(_1)
+    return
+main.copied
+    _0: Mixed
+    _1: &Mixed
+bb0:
+    StorageLive(_1)
+    _1 = &const main.MIXED
+    _0 = *_1
+    StorageDead(_1)
     return

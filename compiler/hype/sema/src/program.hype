@@ -1016,7 +1016,14 @@ impl Program {
         self.values[value]
     }
 
-    /// The bytes a `comptime` binding computed, with their type.
+    pub fn push_global(self: &mut Self, def: Option[DefId], ty: TyId, bytes: &[u8]) -> GlobalId {
+        let start = self.global_bytes.len()
+        self.global_bytes.push_all(bytes)
+        let end = self.global_bytes.len()
+        self.globals.push(Global(def:, ty:, bytes: Run.new(start, end)))
+    }
+
+    /// The type and the bytes of a value the program holds as data.
     pub fn global(self: &Self, global: GlobalId) -> (ty: TyId, bytes: &[u8]) {
         let Global(ty:, bytes:, ..) = self.globals[global]
         let bytes = Run.new(bytes.start(), bytes.end())

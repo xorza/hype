@@ -1,0 +1,18 @@
+//- package
+name = "corpus.undefined_read_only"
+unsafe = true
+allow_unsafe = ["hype.std"]
+dependencies = (std: (path: "../library/std"))
+//- main
+use std.out.{Out, print}
+
+comptime TABLE = [1_i64, 2]
+
+fn main()
+        uses Out {
+    let first: *i64 = &TABLE[0]
+    print(unsafe { *first })
+    let first: *mut i64 = unsafe { first.cast_mut() }
+    unsafe { *first = 3 }
+    print(TABLE[0])
+}

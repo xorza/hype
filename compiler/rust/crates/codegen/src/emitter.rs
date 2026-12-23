@@ -313,7 +313,6 @@ impl<M: MacroAssembler> Emitter<'_, M> {
                 }
                 value.scalar()
             }
-            Operand::Global(_) => unreachable!("a comptime value of bytes fits no register"),
             Operand::Copy(place) | Operand::Move(place) => {
                 let (mem, ty) = self.place(place, M::FROM);
                 let scalar = self.scalar(ty);
@@ -337,7 +336,6 @@ impl<M: MacroAssembler> Emitter<'_, M> {
                 let len = Scalar::Int(IntType::Usize);
                 [(Scalar::Pointer, regs[0]), (len, regs[1])]
             }
-            Operand::Global(_) => unreachable!("a comptime value of bytes is no pair"),
             Operand::Copy(place) | Operand::Move(place) => {
                 let (mem, ty) = self.place(place, M::FROM);
                 let Repr::Pair(first, second) = self.program.repr(ty) else {
@@ -361,10 +359,6 @@ impl<M: MacroAssembler> Emitter<'_, M> {
     fn operand_address(&mut self, operand: Operand) {
         match operand {
             Operand::Const(_) => unreachable!("a struct is no constant"),
-            Operand::Global(global) => {
-                let datum = self.symbols.global(self.program, global);
-                self.asm.address_of(M::FROM, SymbolRef::Datum(datum));
-            }
             Operand::Copy(place) | Operand::Move(place) => {
                 let (mem, _) = self.place(place, M::FROM);
                 self.asm.address(M::FROM, mem);
@@ -601,6 +595,11 @@ impl<M: MacroAssembler> Emitter<'_, M> {
                     }
                 }
                 Scalar::Int(IntType::Usize)
+            }
+            Rvalue::Lend(global) => {
+                let datum = self.symbols.global(program, global);
+                self.asm.address_of(M::LHS, SymbolRef::Datum(datum));
+                Scalar::Pointer
             }
             Rvalue::Measure { measure, ty } => {
                 let layout = program.layout(ty);

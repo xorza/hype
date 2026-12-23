@@ -475,7 +475,7 @@ impl Regions {
                 read(mir, lhs, state)
                 read(mir, rhs, state)
             },
-            .Measure(..) => { },
+            .Measure(..) | .Lend(..) => { },
             .Ref(place:, ..) | .Own(place:, ..) | .Discriminant(place) | .Len(place) => use_place(
                 mir,
                 place,
@@ -515,6 +515,6 @@ fn use_place(mir: &Mir, place: Place, state: &mut BitSet[Local]) {
 fn read(mir: &Mir, operand: Operand, state: &mut BitSet[Local]) {
     match operand {
         .Copy(place) | .Move(place) => use_place(mir, place, state),
-        .Const(..) | .Global(..) => { },
+        .Const(..) => { },
     }
 }

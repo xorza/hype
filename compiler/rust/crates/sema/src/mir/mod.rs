@@ -20,6 +20,7 @@ use crate::value::int;
 use crate::value::panic_kind::PanicKind;
 use crate::value::un_op::UnOp;
 
+mod constant_writer;
 pub(crate) mod dataflow;
 pub(crate) mod destroy;
 pub(crate) mod elaborate;
@@ -213,9 +214,6 @@ pub enum Operand {
     /// or `.drop()`, which end a place whatever its type.
     Move(Place),
     Const(ValueId),
-    /// The bytes a `comptime` binding computed: a struct, a tuple, an enum or an array, which
-    /// is copied where it is named.
-    Global(GlobalId),
 }
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -238,6 +236,8 @@ pub enum Rvalue {
         operand: Operand,
         to: ConvertTy,
     },
+    /// A `&` to data of the program, which lasts as long as it runs.
+    Lend(GlobalId),
     /// A reference to the place.
     Ref {
         borrow: Borrow,
@@ -554,7 +554,7 @@ impl Mir {
                             operand(lhs, &mut each);
                             operand(rhs, &mut each);
                         }
-                        Rvalue::Measure { .. } => {}
+                        Rvalue::Measure { .. } | Rvalue::Lend(_) => {}
                         Rvalue::Ref { place, .. }
                         | Rvalue::Own { place, .. }
                         | Rvalue::Discriminant(place)
@@ -613,7 +613,7 @@ impl Mir {
         }
         let constant = |operand: Operand, program: &Program| match operand {
             Operand::Const(value) => Operand::Const(program.subst_value(value, args)),
-            Operand::Copy(_) | Operand::Move(_) | Operand::Global(_) => operand,
+            Operand::Copy(_) | Operand::Move(_) => operand,
         };
         // Each list is interned anew, as two may now be one.
         let old = core::mem::take(&mut self.operands);
@@ -714,7 +714,10 @@ impl Mir {
                 },
                 Rvalue::Address(operand) => Rvalue::Address(constant(operand, program)),
                 Rvalue::FromAddress(operand) => Rvalue::FromAddress(constant(operand, program)),
-                rvalue @ (Rvalue::Ref { .. } | Rvalue::Discriminant(_) | Rvalue::Len(_)) => rvalue,
+                rvalue @ (Rvalue::Ref { .. }
+                | Rvalue::Discriminant(_)
+                | Rvalue::Len(_)
+                | Rvalue::Lend(_)) => rvalue,
             };
             self.statements[nth] = Statement::Assign(to, rvalue);
         }
@@ -798,7 +801,7 @@ impl Mir {
                                 _ => None,
                             }
                         }
-                        Operand::Const(_) | Operand::Global(_) => None,
+                        Operand::Const(_) => None,
                     };
                     for case in &self.cases[cases] {
                         let number = int.map_or_else(
@@ -913,11 +916,6 @@ impl Mir {
             }
             Operand::Const(value) => {
                 write!(out, "{:#}", program.value_text(value))
-                    .expect("a `String` takes every write");
-            }
-            Operand::Global(global) => {
-                let def = program.globals[global].def;
-                write!(out, "const {}", program.def_path(def))
                     .expect("a `String` takes every write");
             }
         }
@@ -1068,6 +1066,10 @@ impl Mir {
                 });
                 self.dump_operand(program, pointer, out);
                 out.push(')');
+            }
+            Rvalue::Lend(global) => {
+                out.push_str("&const ");
+                program.dump_global(global, out);
             }
             Rvalue::Measure { measure, ty } => {
                 let name = match measure {

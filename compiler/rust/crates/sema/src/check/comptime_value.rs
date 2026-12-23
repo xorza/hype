@@ -1,7 +1,6 @@
 use alloc::string::{String, ToString};
 use alloc::vec::Vec;
 
-use collections::index;
 use syntax::{IntType, Node, NodeId, NodeList, Safety};
 
 use crate::check::statement::ArmValues;
@@ -10,7 +9,7 @@ use crate::hir::{Expr, ExprId};
 use crate::machine::{ExternCall, Machine, Outcome, Returned};
 use crate::mir::Mir;
 use crate::program::Program;
-use crate::program::comptime_value::{Comptime, ComptimeValue, Global};
+use crate::program::comptime_value::{Comptime, ComptimeValue};
 use crate::program::def::{Def, DefId};
 use crate::program::error::SemaError;
 use crate::program::instance::Instance;
@@ -60,14 +59,7 @@ impl Checker<'_> {
                         return Ok(Comptime { ty, value });
                     }
                     Ok(Returned::Bytes) => {
-                        let start = index::from_usize(program.global_bytes.len());
-                        program.global_bytes.extend_from_slice(&bytes);
-                        let end = index::from_usize(program.global_bytes.len());
-                        let global = program.globals.push(Global {
-                            def,
-                            ty,
-                            bytes: start..end,
-                        });
+                        let global = program.push_global(Some(def), ty, &bytes);
                         let value = ComptimeValue::Global(global);
                         return Ok(Comptime { ty, value });
                     }

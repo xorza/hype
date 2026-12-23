@@ -97,18 +97,18 @@ src/main.hype:128:1: note: it ends here
 src/main.hype:130:38: error: a `fn()` behind a reference is not replaced: how much it takes there is not known
 fn replaced(f: &mut fn(), g: fn()) { *f = g.move() }
                                      ^^
-src/main.hype:134:16: error: `0_i64` ends while a reference to it is still used
-    mut kept = &0_i64
-               ^^^^^^
+src/main.hype:134:16: error: `0_i64 + 1` ends while a reference to it is still used
+    mut kept = &(0_i64 + 1)
+               ^^^^^^^^^^^^
 src/main.hype:134:5: note: a value in no place ends with its statement
-    mut kept = &0_i64
-    ^^^^^^^^^^^^^^^^^
-src/main.hype:135:14: error: `[1_i64, 2]` ends while a reference to it is still used
-    for x in &[1_i64, 2] { kept = x }
-             ^^^^^^^^^^^
+    mut kept = &(0_i64 + 1)
+    ^^^^^^^^^^^^^^^^^^^^^^^
+src/main.hype:135:14: error: `[1_i64, *kept]` ends while a reference to it is still used
+    for x in &[1_i64, *kept] { kept = x }
+             ^^^^^^^^^^^^^^^
 src/main.hype:135:5: note: a value in no place ends with its statement
-    for x in &[1_i64, 2] { kept = x }
-    ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+    for x in &[1_i64, *kept] { kept = x }
+    ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
 src/main.hype:138:9: error: `xs` is lent as `&mut`, and the loan is still used: this reads it
         xs[0] = 1
         ^^^^^

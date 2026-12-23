@@ -2,6 +2,7 @@ use machine.memory.{AllocationId, BYTES_MAX, Full, Memory, Pointer}
 use mir.{Block, BlockId, ENTRY, LocalId, Mir, Operand, Place, RESULT, Rvalue}
 use program.Program
 use program.adt.{option_variants, variants_of}
+use program.comptime_value.GlobalId
 use program.def.DefId
 use program.instance.{Instance, InstanceId}
 use program.instances.instance
@@ -54,8 +55,10 @@ pub struct Machine {
     fuel: u64,
     /// What the library's `panic` wrote.
     panic_text: Vec[u8],
-    /// Where the text of each string literal of the program is.
+    /// Where the text of each string literal is that the run reached.
     texts: Map[Symbol, Pointer],
+    /// Where the program's data is that the run reached.
+    globals: Map[GlobalId, Pointer],
     /// Where the result of the function called first is, once it returned.
     result: Option[Pointer],
 }
@@ -151,6 +154,7 @@ impl Machine {
             fuel:,
             panic_text: Vec.new(heap),
             texts: Map.new(heap),
+            globals: Map.new(heap),
             result: None,
         )
     }
@@ -158,19 +162,9 @@ impl Machine {
     /// Calls a function that takes nothing, or values of no bytes, as `main` its heap, and
     /// runs until the run stops. Every function the
     /// call reaches has its body, as a program checked with no error has, and the machine ran
-    /// nothing yet: the text of each string literal of the program is put in its memory
-    /// first, as an executable holds it.
+    /// nothing yet.
     pub fn call(self: &mut Self, program: &Program, entry: InstanceId) -> Outcome {
         assert(self.memory.is_empty())
-        for value in &program.values {
-            match *value {
-                .Text(text) => {
-                    let pointer = self.memory.data(program.text(text).as_bytes())
-                    self.texts.insert(text, pointer).drop()
-                },
-                _ => { },
-            }
-        }
         let mir = program.mir(entry)
         for each in 0..mir.param_count {
             let local = Mir.param(each)
@@ -182,7 +176,7 @@ impl Machine {
             assert(Machine.size(program, given) == 0)
         }
         // Where the effects `main` uses are implemented, each of no bytes.
-        let implementation = self.memory.data(&[])
+        let implementation = self.memory.data(&[], 1)
         if self.enter(program, entry) is Err(_) {
             let at = program.def_location(instance(program, entry).def)
             return Outcome.TooDeep(at)
@@ -580,7 +574,6 @@ impl Machine {
                 let value = program.values[value]
                 return Ok((scalar: scalar_of(value), bits: bits_of(value)))
             },
-            .Global(..) => panic("a comptime value of bytes fits no register"),
         }
         let Located(at:, ty:, ..) = self.place(program, mir, locals, place)?
         let scalar = match repr(program, ty) {
@@ -605,11 +598,30 @@ impl Machine {
     }
 
     /// Where the text of a string literal is, and its length.
-    fn literal(self: &Self, program: &Program, text: Symbol) -> (pointer: Pointer, len: u64) {
-        let bytes = self.texts.get(&text)
-        let bytes = *(bytes else { panic("each text is held from the call on") })
-        let len = u64.checked_from(program.text(text).len())
-        (pointer: bytes, len: len else { panic("a `usize` is 64 bits at most") })
+    fn literal(self: &mut Self, program: &Program, text: Symbol) -> (pointer: Pointer, len: u64) {
+        let len = Machine.text_len(program, text)
+        if self.texts.get(&text) is Some(at) {
+            return (pointer: *at, len:)
+        }
+        let at = self.memory.data(program.text(text).as_bytes(), 1)
+        self.texts.insert(text, at).drop()
+        (pointer: at, len:)
+    }
+
+    fn text_len(program: &Program, text: Symbol) -> u64 {
+        u64.checked_from(program.text(text).len()) else { panic("a `usize` is 64 bits at most") }
+    }
+
+    /// Where the program's data `global` is.
+    fn global(self: &mut Self, program: &Program, global: GlobalId) -> Pointer {
+        if self.globals.get(&global) is Some(at) {
+            return *at
+        }
+        let (ty:, bytes:) = program.global(global)
+        let layout = layout(program, ty) else { panic("a constant's type is no error") }
+        let at = self.memory.data(bytes, layout.align)
+        self.globals.insert(global, at).drop()
+        at
     }
 
     /// Reads each operand of an external call as the call would: what has no such value is
@@ -655,7 +667,6 @@ impl Machine {
                 }
                 self.literal(program, text)
             },
-            .Global(..) => panic("a comptime value of bytes is no `&Str`"),
             .Copy(place) | .Move(place) => {
                 let at = self.place(program, mir, locals, place)?.at
                 mut len = at
@@ -716,7 +727,6 @@ impl Machine {
                 },
                 value => self.memory.write(to, scalar_of(value).size(), bits_of(value)),
             },
-            .Global(global) => self.memory.write_bytes(to, program.global(global).bytes),
         }
     }
 
@@ -747,7 +757,7 @@ impl Machine {
                 len.offset += PAIR_SECOND
                 let len = self.memory.read(len, USIZE.size())?
                 for (key: text, value: bytes) in &self.texts {
-                    if *bytes == pointer && self.literal(program, *text).len == len {
+                    if *bytes == pointer && Machine.text_len(program, *text) == len {
                         return Ok(Returned.Value(Value.Text(*text)))
                     }
                 }
@@ -836,6 +846,10 @@ impl Machine {
                     .Exact | .Wrapping => target.scalar(),
                 }
                 self.memory.write(to, result.size(), bits)?
+            },
+            .Lend(global) => {
+                let at = self.global(program, global)
+                self.memory.write_pointer(to, at)?
             },
             // To a slice, with its number of values after where it is.
             .Ref(place:, ..) => {

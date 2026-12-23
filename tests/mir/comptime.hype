@@ -1,3 +1,5 @@
+use lang.Copy
+
 comptime TABLE: Array[i32, 3] = [1, 2, 3]
 comptime COUNT = 3_usize
 
@@ -5,3 +7,21 @@ fn read(i: usize) -> i32 {
     let table = TABLE
     table[i] + TABLE[COUNT - 1]
 }
+
+struct Mixed { small: u8, wide: u32 }
+impl Copy for Mixed { }
+
+enum Day { Mon, Sat(hours: u16), Sun(open: bool, from: i32) }
+impl Copy for Day { }
+
+comptime MIXED = Mixed(small: 1, wide: 0x01020304)
+
+// Padding is written as zeros, and so is what a variant leaves of its enum.
+fn mixed() -> &Mixed { &Mixed(wide: 5, small: 255) }
+fn days() -> &Array[Day, 3] { &[Day.Mon, Day.Sat(258), Day.Sun(from: -2, open: true)] }
+fn nested() -> &(one: Mixed, two: i16) { &(one: MIXED, two: -1) }
+fn part() -> &u32 { &MIXED.wide }
+fn copied() -> Mixed { MIXED }
+//- lang
+@lang(copy)
+pub trait Copy { }

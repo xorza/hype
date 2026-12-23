@@ -243,7 +243,7 @@ impl MovePaths {
                 read(mir, lhs, each)
                 read(mir, rhs, each)
             },
-            .Measure(..) => { },
+            .Measure(..) | .Lend(..) => { },
             .Aggregate(fields:, ..) | .Variant(fields:, ..) => {
                 for field in mir.operands(fields) {
                     read(mir, *field, each)
@@ -309,6 +309,6 @@ fn read(mir: &Mir, operand: Operand, mut each: &mut fn(Effect)) {
     match operand {
         .Copy(place) => give(mir, Effect.Read(place), each),
         .Move(place) => give(mir, Effect.Move(place), each),
-        .Const(..) | .Global(..) => { },
+        .Const(..) => { },
     }
 }

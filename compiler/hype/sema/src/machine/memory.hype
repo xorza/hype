@@ -22,11 +22,12 @@ pub comptime AllocationId = Id[Allocation]
 /// local is bounded apart from the next, and a pointer is kept beside the bytes it is written
 /// to, so what it points to is known wherever it is copied.
 pub struct Memory {
-    /// The live allocations first, the data first among them. One that ended keeps its
-    /// buffers for the next to begin, so a call allocates nothing once the stack has been as
-    /// deep.
     /// Where its own buffers are.
     on: Heap,
+    /// The program's data: the texts of its literals and its values known at compile time.
+    data: Vec[Allocation],
+    /// The live allocations first. One that ended keeps its buffers for the next to begin, so a
+    /// call allocates nothing once the stack has been as deep.
     allocations: Vec[Allocation],
     live_count: usize,
     /// The bytes of the live allocations together, and [`Memory::CALL_BYTES`] for each call
@@ -77,7 +78,9 @@ pub struct Pointer { base: Base, life: u64, pub offset: u64 }
 /// The allocation a pointer points into.
 @derive(Copy, Eq)
 enum Base {
-    /// The program's data or a call's local.
+    /// The program's data, which is not written to.
+    Data(value: AllocationId),
+    /// A call's local.
     Stack(value: AllocationId),
     /// A block of the heap.
     Heap(value: AllocationId),
@@ -174,6 +177,7 @@ impl Memory {
     pub fn new(heap: Heap) -> Self {
         Memory(
             on: heap,
+            data: Vec.new(heap),
             allocations: Vec.new(heap),
             live_count: 0,
             live_bytes: 0,
@@ -221,20 +225,24 @@ impl Memory {
 
     /// Whether nothing is held: no data, and no call runs.
     pub fn is_empty(self: &Self) -> bool {
-        self.live_count == 0
+        self.live_count == 0 && self.data.is_empty()
     }
 
-    /// Holds `bytes`, every one set, for as long as the memory is: the text of a literal,
-    /// which an executable holds as data. Before any call, as a call's allocations are the
-    /// last; and outside the calls' bound, as an executable's data is outside its stack.
-    pub fn data(self: &mut Self, bytes: &[u8]) -> Pointer {
-        assert(self.live_bytes == 0)
-        let id = self.begin()
-        let allocation = &mut self.allocations[id.index()]
-        allocation.bytes.push_all(bytes)
-        allocation.is_set.resize(bytes.len(), true)
-        allocation.align = 1
-        self.start(id)
+    /// Holds `bytes`, every one set, aligned to `align`, for as long as the memory is, as an
+    /// executable holds its data: outside the calls' bound, as that is outside its stack.
+    pub fn data(self: &mut Self, bytes: &[u8], align: u64) -> Pointer {
+        let id = AllocationId.new(self.data.len())
+        let life = self.begin_life()
+        self.data.push(
+            Allocation(
+                bytes: Vec.from_slice(self.on, bytes),
+                align:,
+                is_set: Vec.filled(self.on, bytes.len(), true),
+                life:,
+                pointers: Vec.new(self.on),
+            ),
+        )
+        Pointer(base: Base.Data(id), life:, offset: 0)
     }
 
     /// Begins an allocation of `layout`, none of its bytes set, after every live one.
@@ -344,6 +352,7 @@ impl Memory {
     /// The allocation `base` names, live or not.
     fn allocation(self: &Self, base: Base) -> &Allocation {
         match base {
+            .Data(id) => &self.data[id.index()],
             .Stack(id) => &self.allocations[id.index()],
             .Heap(id) => &self.heap[id.index()],
             .Number => &self.nowhere,
@@ -352,6 +361,7 @@ impl Memory {
 
     fn allocation_mut(self: &mut Self, base: Base) -> &mut Allocation {
         match base {
+            .Data(id) => &mut self.data[id.index()],
             .Stack(id) => &mut self.allocations[id.index()],
             .Heap(id) => &mut self.heap[id.index()],
             .Number => &mut self.nowhere,
@@ -377,7 +387,7 @@ impl Memory {
         // A stack's allocation past the live ones keeps the life it ended in.
         let is_live = match at.base {
             .Stack(id) => id.index() < self.live_count,
-            .Heap(..) => true,
+            .Data(..) | .Heap(..) => true,
             .Number => if size == 0 { return Ok(Run.new(0, 0)) } else { fail Undefined.NoPointer },
         }
         if !is_live || self.allocation(at.base).life != at.life {
@@ -389,6 +399,15 @@ impl Memory {
         }
         // Both are inside a buffer, whose length is a `usize`.
         Ok(Run.new(usize.from(at.offset), usize.from(at.offset + size)))
+    }
+
+    /// [`range`](Self::range) of the bytes that are to be written: none of the program's data.
+    fn written(self: &Self, at: Pointer, size: u64) -> Result[Run, Undefined] {
+        let range = self.range(at, size)?
+        if size > 0 && at.base is .Data(_) {
+            fail Undefined.ReadOnly
+        }
+        Ok(range)
     }
 
     /// The `size` bytes from `at` on, each of them set, as a number or a text: no byte of a
@@ -482,7 +501,7 @@ impl Memory {
 
     /// Writes the low `size` bytes of `bits`, the low byte first: 1, 2, 4 or 8 of them.
     pub fn write(self: &mut Self, at: Pointer, size: u64, bits: u64) -> Result[(), Undefined] {
-        let range = self.range(at, size)?
+        let range = self.written(at, size)?
         let allocation = self.allocation_mut(at.base)
         mut left = bits
         for nth in range.start()..range.end() {
@@ -497,7 +516,7 @@ impl Memory {
     /// Writes `bytes` from `at` on, every one set, over any pointer there.
     pub fn write_bytes(self: &mut Self, at: Pointer, bytes: &[u8]) -> Result[(), Undefined] {
         let size = u64.from(bytes.len())
-        let range = self.range(at, size)?
+        let range = self.written(at, size)?
         let allocation = self.allocation_mut(at.base)
         for nth in 0..bytes.len() {
             allocation.bytes[range.start() + nth] = bytes[nth]
@@ -564,7 +583,7 @@ impl Memory {
     /// not set, as the padding of a struct, is copied as not set.
     pub fn copy(self: &mut Self, from: Pointer, to: Pointer, size: u64) -> Result[(), Undefined] {
         let source = self.range(from, size)?
-        let dest = self.range(to, size)?
+        let dest = self.written(to, size)?
         if size == 0 {
             return Ok(())
         }
@@ -806,14 +825,31 @@ fn an_allocation_begins_unset_and_within_the_bound(heap: Heap) {
 }
 
 @test
-fn data_is_read_by_its_own_bounds(heap: Heap) {
+fn data_is_read_and_never_written_outside_the_bound_of_the_calls(heap: Heap) {
     mut memory = Memory.new(heap)
     assert(memory.is_empty())
-    let text = memory.data("hi!".as_bytes())
-    let empty = memory.data(&[])
+    let text = memory.data("hi!".as_bytes(), 1)
+    let empty = memory.data(&[], 1)
     assert(!memory.is_empty())
     assert(memory.read(text, 3) == Ok(0x21_69_68))
     assert(memory.read(empty, 0) == Ok(0))
     assert(memory.read(text, 4) == Err(Undefined.OutOfBounds))
     assert(memory.read(empty, 1) == Err(Undefined.OutOfBounds))
+    // The whole bound is a call's, and data is held while it runs too.
+    let local = pushed(&mut memory, BYTES_MAX)
+    let words = memory.data(&[1, 0, 0, 0, 2, 0, 0, 0], 4)
+    assert(memory.aligned(words, 4) == Ok(()))
+    assert(memory.aligned(words, 8) == Err(Undefined.Misaligned))
+    let local = place_in(&memory, local, 0)
+    assert(memory.copy(words, local, 8) == Ok(()))
+    assert(memory.read(local, 8) == Ok(0x2_0000_0001))
+    assert(memory.write(words, 1, 1) == Err(Undefined.ReadOnly))
+    assert(memory.write_bytes(text, "o".as_bytes()) == Err(Undefined.ReadOnly))
+    assert(memory.write_pointer(words, local) == Err(Undefined.ReadOnly))
+    assert(memory.copy(local, words, 8) == Err(Undefined.ReadOnly))
+    assert(memory.copy(words, words, 8) == Err(Undefined.ReadOnly))
+    // Past its end is said first, and no byte is none of it.
+    assert(memory.write(text, 4, 1) == Err(Undefined.OutOfBounds))
+    assert(memory.write_bytes(text, &[]) == Ok(()))
+    assert(memory.read(text, 3) == Ok(0x21_69_68))
 }

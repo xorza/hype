@@ -1,8 +1,11 @@
 use collections.id.{Id, Run}
+use program.Program
 use program.def.DefId
+use program.names.{def_path, ty_name}
 use program.ty.TyId
 use std.cmp.Eq
 use std.marker.Copy
+use std.string.String
 use value.{Value, ValueId}
 
 pub comptime GlobalId = Id[Global]
@@ -16,18 +19,35 @@ pub struct Comptime { pub ty: TyId, pub value: ComptimeValue }
 pub enum ComptimeValue {
     /// A number, a `bool`, `()` or a string literal's `&Str`: a value a type can name.
     Value(value: ValueId),
-    /// A struct, a tuple, an enum or an array: bytes the executable holds as data.
+    /// A struct, a tuple, an enum or an array.
     Global(global: GlobalId),
 }
 
-/// The bytes of a value a `comptime` binding computed, which a body copies where it names
-/// the binding: a struct, a tuple, an enum or an array that holds no reference, so its
-/// bytes are all there is of it.
+/// A value the program holds as data for as long as it runs: what a `comptime` binding computed,
+/// or a constant a reference is taken to where it is written. It holds no reference, so its bytes
+/// are all there is of it.
 @derive(Eq)
 pub struct Global {
-    /// The binding.
-    pub def: DefId,
+    /// The binding, where it is one's.
+    pub def: Option[DefId],
     pub ty: TyId,
     /// Its run of the program's `global_bytes`, padding as zeros.
     pub bytes: Run,
+}
+
+/// Appends a binding's data as its path, and a constant's as its type and its bytes.
+pub fn dump_global(program: &Program, global: GlobalId, out: &mut String) {
+    if program.globals[global].def is Some(def) {
+        out.append("${def_path(program, def)}")
+        return
+    }
+    let (ty:, bytes:) = program.global(global)
+    out.append("${ty_name(program, ty)} \"")
+    let digits = "0123456789abcdef"
+    for byte in bytes {
+        for digit in &[usize.from(*byte >> 4), usize.from(*byte & 15)] {
+            out.append(&digits[*digit..*digit + 1])
+        }
+    }
+    out.append('"')
 }

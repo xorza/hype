@@ -12,7 +12,7 @@ module.exports = grammar({
   // Every blank and line end is part of the format.
   extras: (_) => [],
 
-  conflicts: ($) => [[$._fn_effects]],
+  conflicts: ($) => [[$._fn_effects], [$._type_part, $.pointer_owner]],
 
   rules: {
     file: ($) => repeat($.function),
@@ -124,8 +124,13 @@ module.exports = grammar({
     _rvalue: ($) =>
       choice($._operand, $.operation, $.measure, $.aggregate, $.tuple, $.array, $.ref),
 
-    // `&mut *_1`: a reference to a place.
-    ref: ($) => seq("&", optional(seq("mut", " ")), field("place", $.place)),
+    // `&mut *_1`: a reference to a place, and `&const main.TABLE`, to data of the program.
+    ref: ($) =>
+      seq("&", choice(seq(optional(seq("mut", " ")), field("place", $.place)), $.const)),
+
+    // A `comptime` binding's data by its path, and a constant's as its type and its bytes:
+    // `const Array[u8, 2] "0102"`.
+    const: ($) => seq("const", " ", choice($.path, seq($._type, " ", $.string))),
 
     // `Add(_1, 2_i64)`: an operator, by the name of its variant, over one operand or two. A
     // conversion and a step of a pointer write a word or a sign between: `Exact(_1 to u8)`,
@@ -222,11 +227,7 @@ module.exports = grammar({
         $.char,
         $.string,
         alias($.name, $.type),
-        $.const,
       ),
-
-    // `const main.TABLE`: what a `comptime` binding computed.
-    const: ($) => seq("const", " ", $.path),
 
     // `Value`'s alternate form: the number, then its type.
     int: (_) => /-?[0-9]+_[iu]([0-9]+|size)/,

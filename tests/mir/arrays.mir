@@ -221,28 +221,20 @@ main.lasts
     _0: u8
     _1: u8
     _2: &Array[u8, 2]
-    _3: Array[u8, 2]
-    _4: u8
-    _5: &Array[u8, 3]
-    _6: Array[u8, 3]
+    _3: u8
+    _4: &Array[u8, 3]
 bb0:
     StorageLive(_1)
     StorageLive(_2)
-    StorageLive(_3)
-    _3 = [1_u8, 2_u8]
-    _2 = &_3
+    _2 = &const Array[u8, 2] "0102"
     _1 = call main.last[2](_2) -> bb1
 bb1:
+    StorageLive(_3)
     StorageLive(_4)
-    StorageLive(_5)
-    StorageLive(_6)
-    _6 = [1_u8, 2_u8, 3_u8]
-    _5 = &_6
-    _4 = call main.last[3](_5) -> bb2
+    _4 = &const Array[u8, 3] "010203"
+    _3 = call main.last[3](_4) -> bb2
 bb2:
-    _0 = Add(_1, _4)
-    StorageDead(_6)
-    StorageDead(_5)
+    _0 = Add(_1, _3)
     StorageDead(_4)
     StorageDead(_3)
     StorageDead(_2)

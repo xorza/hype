@@ -13,12 +13,14 @@ use crate::hir::{
     Binding, BindingId, Borrow, CaptureBy, ClosureBody, Env, Expr, ExprId, Hir, LogicOp, Pat,
     PatId, Role,
 };
+use crate::mir::constant_writer::ConstantWriter;
 use crate::mir::move_paths::{Effect, MovePaths};
 use crate::mir::{
     Block, BlockId, Callee, Case, Local, LocalId, Measure, Mir, Operand, Place, Point, Projection,
     Rvalue, Statement, Step, Terminator,
 };
 use crate::program::Program;
+use crate::program::comptime_value::GlobalId;
 use crate::program::def::DefId;
 use crate::program::intrinsic::Intrinsic;
 use crate::program::lang::LangItem;
@@ -40,6 +42,9 @@ pub(crate) struct Lowered {
     pub(crate) given: Vec<Given>,
     /// The values of the body's `with`s.
     pub(crate) implementations: Vec<Implementation>,
+    /// The locals of constants a reference is taken to that end with their statement, as their
+    /// types are not `Copy`.
+    pub(crate) uncopied: Vec<LocalId>,
 }
 
 /// A place that holds what the body was given, or what it passes for an effect.
@@ -206,6 +211,7 @@ pub(crate) struct Lowerer<'a> {
     /// an arm whose guard is being lowered, in the scrutinee.
     elsewhere: Vec<(BindingId, Place)>,
     implementations: Vec<Implementation>,
+    uncopied: Vec<LocalId>,
 }
 
 /// Which body of a [`Hir`] is lowered.
@@ -376,6 +382,7 @@ impl<'a> Lowerer<'a> {
             param_count: 0,
             elsewhere: Vec::new(),
             implementations: Vec::new(),
+            uncopied: Vec::new(),
         };
         let body = match root {
             Root::Function { ret } => {
@@ -686,11 +693,24 @@ impl<'a> Lowerer<'a> {
     /// The operand that reads a place holding a value of the type `ty`: what is not copied
     /// leaves the place.
     fn read(&mut self, place: Place, ty: TyId) -> Operand {
-        if self.program.is_copy(ty, self.env.clone()) {
+        if self.is_copy(ty) {
             Operand::Copy(place)
         } else {
             Operand::Move(place)
         }
+    }
+
+    fn is_copy(&mut self, ty: TyId) -> bool {
+        self.program.is_copy(ty, self.env.clone())
+    }
+
+    /// The place of the program's data `global`.
+    fn data(&mut self, global: GlobalId, node: NodeId) -> Place {
+        let ty = self.program.global(global).0;
+        let ty = self.lent_ty(ty);
+        let lent = self.temp(ty, node);
+        self.push(lent, Rvalue::Lend(global), node);
+        self.part(lent, Projection::Deref)
     }
 
     /// Notes that the assignment or the end of a block that comes next reads `place`, which
@@ -715,22 +735,34 @@ impl<'a> Lowerer<'a> {
     }
 
     /// Whether an expression reads a place where it stands: a binding, a part of one, what a
-    /// reference refers to, a value of an array, or one of them moved.
-    fn is_read(&self, expr: ExprId) -> bool {
-        matches!(
-            self.hir.exprs[expr],
+    /// reference refers to, a value of an array, one of them moved, or the program's data, whose
+    /// name is a copy of its own where its type is not `Copy`.
+    fn is_read(&mut self, expr: ExprId) -> bool {
+        match self.hir.exprs[expr] {
             Expr::Binding(_)
-                | Expr::Field { .. }
-                | Expr::Deref(_)
-                | Expr::Index { .. }
-                | Expr::Move(_)
-        )
+            | Expr::Field { .. }
+            | Expr::Deref(_)
+            | Expr::Index { .. }
+            | Expr::Move(_) => true,
+            Expr::Global(_) => self.is_copy(self.ty(expr)),
+            _ => false,
+        }
+    }
+
+    /// Whether a place is a part of what a name of the program's data is a copy of.
+    fn is_of_copied_name(&mut self, mut expr: ExprId) -> bool {
+        while let Expr::Field { base, .. } | Expr::Index { base, .. } | Expr::Slice { base, .. } =
+            self.hir.exprs[expr]
+        {
+            expr = base;
+        }
+        matches!(self.hir.exprs[expr], Expr::Global(_)) && !self.is_read(expr)
     }
 
     /// Whether reading an expression runs nothing: a literal, or a binding and steps from it.
     fn is_path(&self, expr: ExprId) -> bool {
         match self.hir.exprs[expr] {
-            Expr::Binding(_) | Expr::Literal(_) => true,
+            Expr::Binding(_) | Expr::Literal(_) | Expr::Global(_) => true,
             Expr::Field { base, .. } => self.is_path(base),
             Expr::Deref(of) | Expr::Move(of) => self.is_path(of),
             _ => false,
@@ -752,7 +784,8 @@ impl<'a> Lowerer<'a> {
             }
             Expr::Global(global) => {
                 if let Some(place) = dest.place() {
-                    self.push(place, Rvalue::Use(Operand::Global(global)), node);
+                    let data = self.data(global, node);
+                    self.push(place, Rvalue::Use(Operand::Copy(data)), node);
                 }
             }
             // A place is read with nowhere for its value to go too: one that holds none is
@@ -981,7 +1014,9 @@ impl<'a> Lowerer<'a> {
                     // read as it is written: nothing in between runs to tell.
                     let is_apart = self.is_read(value)
                         && self.is_inert(value)
-                        && self.local_of(value) != place.local;
+                        && self
+                            .local_of(value)
+                            .is_some_and(|local| local != place.local);
                     let made = (!is_apart).then(|| self.operand_in_temp(value));
                     if made.is_some() {
                         self.check_again(place, node);
@@ -1032,10 +1067,22 @@ impl<'a> Lowerer<'a> {
                 }
                 self.push(place, Rvalue::Binary { op, lhs, rhs }, node);
             }
-            Expr::Ref { borrow, place } => {
-                let place_node = hir.nodes[place];
-                let place = self.place(place);
-                self.note_read(place, place_node);
+            Expr::Ref { borrow, place: of } => {
+                let constant = match borrow {
+                    Borrow::Shared => ConstantWriter::write(self.program, hir, of),
+                    _ => None,
+                };
+                let is_copy = constant.is_some() && self.is_copy(self.ty(of));
+                if let Some(global) = constant.filter(|_| is_copy) {
+                    let dest = self.place_of(dest, expr);
+                    self.push(dest, Rvalue::Lend(global), node);
+                    return;
+                }
+                let place = self.place(of);
+                if constant.is_some() || self.is_of_copied_name(of) {
+                    self.uncopied.push(place.local);
+                }
+                self.note_read(place, hir.nodes[of]);
                 let dest = self.place_of(dest, expr);
                 self.push(dest, Rvalue::Ref { borrow, place }, node);
             }
@@ -1630,7 +1677,6 @@ impl<'a> Lowerer<'a> {
                 self.push(place, Rvalue::Use(operand), node);
                 place
             }
-            Operand::Global(_) => unreachable!("a comptime value of bytes is no reference"),
         }
     }
 
@@ -2360,7 +2406,6 @@ impl<'a> Lowerer<'a> {
     fn operand(&mut self, expr: ExprId) -> Operand {
         match self.hir.exprs[expr] {
             Expr::Literal(value) => Operand::Const(value),
-            Expr::Global(global) => Operand::Global(global),
             _ if self.is_read(expr) => self.read_named(expr),
             _ => self.operand_in_temp(expr),
         }
@@ -2391,12 +2436,14 @@ impl<'a> Lowerer<'a> {
         }
     }
 
-    /// The local an expression that writes to no place reads, or reads a part of.
-    fn local_of(&self, expr: ExprId) -> LocalId {
+    /// The local an expression that writes to no place reads, or reads a part of, where it is
+    /// one's.
+    fn local_of(&self, expr: ExprId) -> Option<LocalId> {
         let mut expr = expr;
         loop {
             expr = match self.hir.exprs[expr] {
-                Expr::Binding(binding) => return self.binding_place(binding).local,
+                Expr::Binding(binding) => return Some(self.binding_place(binding).local),
+                Expr::Global(_) => return None,
                 Expr::Move(place) => place,
                 Expr::Field { base, .. } => base,
                 Expr::Deref(reference) => reference,
@@ -2496,6 +2543,7 @@ impl<'a> Lowerer<'a> {
                 let step = self.range_of(base, start, end, limits, self.hir.nodes[expr]);
                 self.part(base, step)
             }
+            Expr::Global(global) if self.is_read(expr) => self.data(global, self.hir.nodes[expr]),
             _ => {
                 let value = self.temp(self.ty(expr), self.hir.nodes[expr]);
                 self.lower(expr, Dest::Init(value));
@@ -2848,6 +2896,7 @@ impl<'a> Lowerer<'a> {
             reads,
             given,
             implementations: self.implementations,
+            uncopied: self.uncopied,
         }
     }
 

@@ -161,7 +161,22 @@
           ]
         },
         {
-          "comment": "`const main.TABLE`: what a `comptime` binding computed.",
+          "comment": "`&const Array[u8, 2] \"0102\"`: a constant's data, by its type and its bytes.",
+          "begin": "\\b(const) (?=[^\"]* \")",
+          "beginCaptures": {
+            "1": {
+              "name": "keyword.other.hype-mir"
+            }
+          },
+          "end": "(?= \")",
+          "patterns": [
+            {
+              "include": "#type"
+            }
+          ]
+        },
+        {
+          "comment": "`&const main.TABLE`: a `comptime` binding's data.",
           "begin": "\\b(const) ",
           "beginCaptures": {
             "1": {

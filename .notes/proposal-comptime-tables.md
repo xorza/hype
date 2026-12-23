@@ -8,14 +8,12 @@ program. A table may hold texts and references. Facts are in
 comptime PRIMES: Array[u32, 4] = [2, 3, 5, 7]
 comptime NAMES = ["red", "green", "blue"]
 
-fn primes() -> &[u32] { &PRIMES }             // now an error: the copy ends with the call
-fn weekend() -> &[Day] { &[.Sat, .Sun] }      // a constant in place
+fn primes() -> &[u32] { &PRIMES }
+fn weekend() -> &[Day] { &[Day.Sat, Day.Sun] }  // a constant in place
 fn name(color: usize) -> &Str { NAMES[color] }
 
 sort(&mut PRIMES)                             // an error: `PRIMES` is known at compile time and never changes
 ```
-
-Now each use copies the whole table to the stack, `PRIMES[i]` too, and the copy ends with its statement.
 
 ## Decisions
 
@@ -75,15 +73,6 @@ Rvalue::Lend(GlobalId)          // a reference to the data: no loan, no end
 
 ## Plan
 
-- [ ] **1. A name's own data.** `Rvalue::Lend`, with `Operand::Global` gone: the lowering, the borrow check, the
-  interpreter, and the machine code, in both compilers. Cases: a table returned, kept in a struct and passed on; one of a
-  number and of a tuple; two references held at once; an index that copies one element, in the `Mir`; a type that is not
-  `Copy`; an unsafe write through a pointer to it, by the interpreter. Tables bound in a body and in a generic function.
-- [ ] **2. `&mut NAME` is an error**, with its text, in both. Cases: `&mut`, a method by `&mut self`, a part of it, a type
-  that is not `Copy`, and `mut mine = NAME` beside each.
-- [ ] **3. Constants in place.** `ConstantWriter`, in both. Cases: each form, nested; `-1`; what is none, by an operator,
-  a call, an index and a type parameter, each an error where it is kept; one in a branch that never runs; padding as
-  zeros.
 - [ ] **4. References in data.** Links, from the interpreter to the three formats, in both. The reader of executables in
   `corpus` checks each. Cases: a table of texts, of slices of different lengths, one inside another, the same text twice;
   an array over a page, whose chain goes on; a local, a block of the heap and a `fn`, each refused. Run on all four

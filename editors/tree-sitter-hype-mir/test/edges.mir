@@ -45,10 +45,15 @@ bb0:
     _1 = Add(N, 1_i32)
     _1 = Option[fn(i32)].Some(value: N)
     _1 = Shape.Empty
-    _1 = Pair[i32, bool](a: const main.TABLE, b: true)
+    _1 = Pair[i32, bool](a: 1_i32, b: true)
     _1 = (a: _2, b: ())
     _1 = []
-    _1 = [const json/main.TABLE, "a, b"]
+    _1 = ["c", "a, b"]
+    _1 = &const json/main.TABLE
+    _1 = &const Array[u8, 2] "0102"
+    _1 = &const *i32 ""
+    _1 = &const Point "01000000"
+    _1 = &const () ""
     _1 = &((*_2)[_3] as Rect).w[_4.._5][_3]
     switch _1 [-3: bb1, else: bb2]
 bb1:

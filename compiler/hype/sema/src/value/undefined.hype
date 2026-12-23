@@ -9,6 +9,8 @@ pub enum Undefined {
     OutOfBounds,
     /// A read or a write through a reference whose target's storage ended.
     Dead,
+    /// A write to the program's data, which a pointer to it may still be asked for.
+    ReadOnly,
     /// A read of a byte nothing wrote.
     Unset,
     /// A read or a write through a pointer to a place of a smaller alignment than the value's.
@@ -38,6 +40,7 @@ impl Show for Undefined {
                 "a value is read or written past its end, or a pointer moved past it"
             },
             .Dead => "a reference or a pointer is used after what it refers to ended",
+            .ReadOnly => "the program's data, which never changes, is written to",
             .Unset => "a byte that was never written is read",
             .Misaligned => "a value is read or written where its alignment is not",
             .NoPointer => "bytes that hold no pointer are used as one",

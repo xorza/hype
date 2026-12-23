@@ -1,0 +1,136 @@
+src/main.hype:17:24: error: the result refers to `PLAIN`, which ends with the call
+fn plain() -> &Plain { &PLAIN }
+                       ^^^^^^
+src/main.hype:17:24: note: a value in no place ends with its statement
+fn plain() -> &Plain { &PLAIN }
+                       ^^^^^^
+note: a constant lives as long as the program where its type is `Copy`, and `Plain` is not
+src/main.hype:18:27: error: the result refers to `PLAIN.x`, which ends with the call
+fn plain_part() -> &i32 { &PLAIN.x }
+                          ^^^^^^^^
+src/main.hype:18:27: note: a value in no place ends with its statement
+fn plain_part() -> &i32 { &PLAIN.x }
+                          ^^^^^^^^
+note: a constant lives as long as the program where its type is `Copy`, and `Plain` is not
+src/main.hype:19:33: error: the result refers to `Plain(x: 2)`, which ends with the call
+fn plain_in_place() -> &Plain { &Plain(x: 2) }
+                                ^^^^^^^^^^^^
+src/main.hype:19:33: note: a value in no place ends with its statement
+fn plain_in_place() -> &Plain { &Plain(x: 2) }
+                                ^^^^^^^^^^^^
+note: a constant lives as long as the program where its type is `Copy`, and `Plain` is not
+src/main.hype:21:16: error: `PLAIN` ends while a reference to it is still used
+    let lent = &PLAIN
+               ^^^^^^
+src/main.hype:21:5: note: a value in no place ends with its statement
+    let lent = &PLAIN
+    ^^^^^^^^^^^^^^^^^
+note: a constant lives as long as the program where its type is `Copy`, and `Plain` is not
+src/main.hype:27:25: error: the result refers to `1 + 2`, which ends with the call
+fn operator() -> &i64 { &(1 + 2) }
+                        ^^^^^^^^
+src/main.hype:27:25: note: a value in no place ends with its statement
+fn operator() -> &i64 { &(1 + 2) }
+                        ^^^^^^^^
+src/main.hype:28:24: error: the result refers to `-COUNT`, which ends with the call
+fn negated() -> &i64 { &-COUNT }
+                       ^^^^^^^
+src/main.hype:28:24: note: a value in no place ends with its statement
+fn negated() -> &i64 { &-COUNT }
+                       ^^^^^^^
+src/main.hype:30:21: error: the result refers to `two()`, which ends with the call
+fn call() -> &i32 { &two() }
+                    ^^^^^^
+src/main.hype:30:21: note: a value in no place ends with its statement
+fn call() -> &i32 { &two() }
+                    ^^^^^^
+src/main.hype:31:22: error: the result refers to `[1, 2][0]`, which ends with the call
+fn index() -> &i32 { &[1, 2][0] }
+                     ^^^^^^^^^^
+src/main.hype:31:22: note: a value in no place ends with its statement
+fn index() -> &i32 { &[1, 2][0] }
+                     ^^^^^^^^^^
+src/main.hype:32:22: error: the result refers to `Point(x: 1, y: 2).x`, which ends with the call
+fn field() -> &i32 { &Point(x: 1, y: 2).x }
+                     ^^^^^^^^^^^^^^^^^^^^
+src/main.hype:32:22: note: a value in no place ends with its statement
+fn field() -> &i32 { &Point(x: 1, y: 2).x }
+                     ^^^^^^^^^^^^^^^^^^^^
+src/main.hype:33:33: error: the result refers to `[1, two()]`, which ends with the call
+fn inside() -> &Array[i32, 2] { &[1, two()] }
+                                ^^^^^^^^^^^
+src/main.hype:33:33: note: a value in no place ends with its statement
+fn inside() -> &Array[i32, 2] { &[1, two()] }
+                                ^^^^^^^^^^^
+src/main.hype:36:5: error: the result refers to `[1, n]`, which ends with the call
+    &[1, n]
+    ^^^^^^^
+src/main.hype:36:5: note: a value in no place ends with its statement
+    &[1, n]
+    ^^^^^^^
+src/main.hype:38:44: error: the result refers to `N`, which ends with the call
+fn length[comptime N: usize]() -> &usize { &N }
+                                           ^^
+src/main.hype:38:44: note: a value in no place ends with its statement
+fn length[comptime N: usize]() -> &usize { &N }
+                                           ^^
+src/main.hype:39:36: error: the result refers to `Of(value: t.move())`, which ends with the call
+fn of_generic[T](t: T) -> &Of[T] { &Of(value: t.move()) }
+                                   ^^^^^^^^^^^^^^^^^^^^
+src/main.hype:39:36: note: a value in no place ends with its statement
+fn of_generic[T](t: T) -> &Of[T] { &Of(value: t.move()) }
+                                   ^^^^^^^^^^^^^^^^^^^^
+src/main.hype:40:38: error: the result refers to `[1, 2]`, which ends with the call
+fn mutable() -> &mut Array[i32, 2] { &mut [1, 2] }
+                                     ^^^^^^^^^^^
+src/main.hype:40:38: note: a value in no place ends with its statement
+fn mutable() -> &mut Array[i32, 2] { &mut [1, 2] }
+                                     ^^^^^^^^^^^
+src/main.hype:42:23: error: the result refers to `1 / 0`, which ends with the call
+    if is_it { return &(1 / 0) }
+                      ^^^^^^^^
+src/main.hype:42:16: note: a value in no place ends with its statement
+    if is_it { return &(1 / 0) }
+               ^^^^^^^^^^^^^^^
+src/main.hype:54:18: error: `POINT` is known at compile time and never changes: `mut copy = POINT` makes a value that does
+    let a = &mut POINT
+                 ^^^^^
+src/main.hype:55:18: error: `POINT` is known at compile time and never changes: `mut copy = POINT` makes a value that does
+    let b = &mut POINT.x
+                 ^^^^^
+src/main.hype:56:18: error: `TABLE` is known at compile time and never changes: `mut copy = TABLE` makes a value that does
+    let c = &mut TABLE[0]
+                 ^^^^^
+src/main.hype:57:18: error: `TABLE` is known at compile time and never changes: `mut copy = TABLE` makes a value that does
+    let d = &mut TABLE[0..1]
+                 ^^^^^
+src/main.hype:58:18: error: `PLAIN` is known at compile time and never changes: `mut copy = PLAIN` makes a value that does
+    let e = &mut PLAIN
+                 ^^^^^
+src/main.hype:59:16: error: `COUNT` is known at compile time and never changes: `mut copy = COUNT` makes a value that does
+    takes(&mut COUNT)
+               ^^^^^
+src/main.hype:60:16: error: `N` is known at compile time and never changes: `mut copy = N` makes a value that does
+    takes(&mut N)
+               ^
+src/main.hype:61:5: error: `POINT` is known at compile time and never changes: `mut copy = POINT` makes a value that does
+    POINT.change()
+    ^^^^^
+src/main.hype:62:5: error: `PLAIN` is known at compile time and never changes: `mut copy = PLAIN` makes a value that does
+    PLAIN.change()
+    ^^^^^
+src/main.hype:63:5: error: `POINT` is known at compile time and never changes: `mut copy = POINT` makes a value that does
+    POINT = Point(x: 1, y: 1)
+    ^^^^^
+src/main.hype:64:5: error: `POINT` is known at compile time and never changes: `mut copy = POINT` makes a value that does
+    POINT.x = 2
+    ^^^^^
+src/main.hype:65:5: error: `TABLE` is known at compile time and never changes: `mut copy = TABLE` makes a value that does
+    TABLE[0] = 3
+    ^^^^^
+src/main.hype:66:5: error: `COUNT` is known at compile time and never changes: `mut copy = COUNT` makes a value that does
+    COUNT = 4
+    ^^^^^
+src/main.hype:67:5: error: `COUNT` is known at compile time and never changes: `mut copy = COUNT` makes a value that does
+    COUNT += 4
+    ^^^^^

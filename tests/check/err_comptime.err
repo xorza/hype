@@ -37,12 +37,9 @@ unsafe extern fn tell(x: i64)
 src/main.hype:13:10: error: computing `SYSCALL` asks the system, which runs only in the program
 comptime SYSCALL = unsafe { syscall(172, 0, 0, 0, 0, 0, 0) }
          ^^^^^^^
-src/main.hype:14:25: error: the result refers to `1`, which ends with the call
+src/main.hype:14:10: error: the compiler does not check this yet
 comptime REFERS: &i32 = &1
-                        ^^
-src/main.hype:14:25: note: a value in no place ends with its statement
-comptime REFERS: &i32 = &1
-                        ^^
+         ^^^^^^
 src/main.hype:23:44: warning: `not_implemented` is called: a run that comes here ends
 fn second(holds: bool) -> i32 { if holds { not_implemented() } else { 1 } }
                                            ^^^^^^^^^^^^^^^^^

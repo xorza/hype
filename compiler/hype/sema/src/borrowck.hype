@@ -379,6 +379,7 @@ impl Borrowck {
                     .Discriminant(..) |
                     .Len(..) |
                     .Measure(..) |
+                    .Lend(..) |
                     .MeasureOf(..) |
                     .Distance(..) |
                     .Address(..) => { },
@@ -434,8 +435,8 @@ impl Borrowck {
         match operand {
             .Copy(place) | .Move(place) => Some(self.place(place)),
             // A constant's references are to the program's constant data, which outlives
-            // every region, and the bytes a comptime value holds are no reference.
-            .Const(..) | .Global(..) => None,
+            // every region.
+            .Const(..) => None,
         }
     }
 
@@ -1175,7 +1176,7 @@ impl Borrowck {
                 self.used(at, read(lhs), state, each)
                 self.used(at, read(rhs), state, each)
             },
-            .Measure(..) => { },
+            .Measure(..) | .Lend(..) => { },
             .Aggregate(fields:, ..) | .Variant(fields:, ..) => {
                 for field in self.mir.operands(fields) {
                     self.used(at, read(*field), state, each)
@@ -1340,7 +1341,9 @@ impl Borrowck {
         } else {
             Ended.Scope(self.end_location(self.node(at)))
         }
-        SemaError.EndedWhileLent(lent: self.lent(loan), ended:, outlived:)
+        let is_uncopied = self.lowered.uncopied.contains(&place.local)
+        let uncopied = is_uncopied.then(|| self.mir.locals[place.local].ty)
+        SemaError.EndedWhileLent(lent: self.lent(loan), ended:, outlived:, uncopied:)
     }
 
     /// The node a use of a place is written as.
@@ -1409,7 +1412,7 @@ fn read(operand: Operand) -> Option[Use] {
     match operand {
         .Copy(place) => deep(place, UseKind.Read),
         .Move(place) => deep(place, UseKind.Move),
-        .Const(..) | .Global(..) => None,
+        .Const(..) => None,
     }
 }
 

@@ -347,7 +347,6 @@ impl[M: MacroAssembler] Emitter[M] {
                 }
                 scalar
             },
-            .Global(..) => { panic("a comptime value of bytes fits no register") },
             .Copy(place) | .Move(place) => {
                 let (mem:, ty:) = self.place(place, self.parts.from)
                 let scalar = scalar_repr(self.program, ty)
@@ -371,7 +370,6 @@ impl[M: MacroAssembler] Emitter[M] {
                 self.asm.mov_imm(second_reg, text.len)
                 InRegs(first: Scalar.Pointer, first_reg:, second: USIZE, second_reg:)
             },
-            .Global(..) => { panic("a comptime value of bytes is no pair") },
             .Copy(place) | .Move(place) => {
                 let (mem:, ty:) = self.place(place, self.parts.from)
                 let (first:, second:) = match repr(self.program, ty) {
@@ -411,10 +409,6 @@ impl[M: MacroAssembler] Emitter[M] {
         let from = self.parts.from
         match operand {
             .Const(..) => { panic("a struct is no constant") },
-            .Global(global) => {
-                let datum = self.names.name(Name.Global(global))
-                self.asm.address_of(from, datum)
-            },
             .Copy(place) | .Move(place) => {
                 let mem = self.place(place, from).mem
                 self.asm.address(from, mem)
@@ -480,6 +474,10 @@ impl[M: MacroAssembler] Emitter[M] {
                     self.write(place, field.offset, field.ty, operands[nth])
                 }
                 return
+            },
+            .Lend(global) => {
+                self.asm.address_of(lhs, self.names.name(Name.Global(global)))
+                Scalar.Pointer
             },
             .Discriminant(of) => {
                 let (mem: from, ty:) = self.place(of, self.parts.from)
@@ -622,7 +620,7 @@ impl[M: MacroAssembler] Emitter[M] {
             .Copy(place) | .Move(place) => self.program.pointee(
                 self.mir.place_ty(self.program, place),
             ),
-            .Const(..) | .Global(..) => { panic("a reference that is read is no constant") },
+            .Const(..) => { panic("a reference that is read is no constant") },
         }
     }
 
@@ -636,7 +634,7 @@ impl[M: MacroAssembler] Emitter[M] {
                     return Scalar.Pointer
                 }
             },
-            .Const(..) | .Global(..) => { },
+            .Const(..) => { },
         }
         self.operand(operand, self.parts.lhs)
     }

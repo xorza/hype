@@ -1,0 +1,111 @@
+//- package
+name = "corpus.constants"
+allow_unsafe = ["hype.std"]
+dependencies = (std: (path: "../library/std"))
+//- main
+// What a constant's data holds, however it is reached.
+use std.marker.Copy
+use std.out.{Out, print}
+
+@derive(Copy)
+struct Point { x: i8, y: i32 }
+
+@derive(Copy)
+struct Mixed { small: u8, wide: u64, point: Point, float: f32, letter: char }
+
+@derive(Copy)
+enum Day { Mon, Sat(hours: u16), Sun(open: bool, from: i64) }
+
+struct Plain { x: i64, y: i64 }
+
+comptime PRIMES: Array[u32, 4] = [2, 3, 5, 7]
+comptime MIXED = Mixed(
+    small: 1,
+    wide: 0x0102030405060708,
+    point: Point(x: -2, y: -3),
+    float: 0.5,
+    letter: 'é',
+)
+comptime DAY = Day.Sun(open: true, from: -9)
+comptime PLAIN = Plain(x: 5, y: 6)
+comptime COUNT = 12_usize
+
+fn primes() -> &[u32] {
+    &PRIMES
+}
+fn count() -> &usize {
+    &COUNT
+}
+fn point() -> &Point {
+    &Point(y: 70_000, x: -1)
+}
+fn mixed() -> &Mixed {
+    &Mixed(letter: 'z', float: -1.5, point: Point(x: -2, y: 8), wide: 9, small: 200)
+}
+fn whole() -> &Array[Mixed, 2] {
+    &[MIXED, Mixed(letter: 'a', float: 2.0, point: Point(x: 3, y: 4), wide: 5, small: 6)]
+}
+fn days() -> &[Day] {
+    &[Day.Mon, Day.Sat(500), DAY, Day.Sun(open: false, from: 1)]
+}
+
+fn empty() -> &[Point] {
+    &[]
+}
+fn unit() -> &() {
+    &()
+}
+
+fn hours(day: &Day) -> i64 {
+    match day {
+        .Mon => 0,
+        .Sat(hours) => i64.from(*hours),
+        .Sun(open:, from:) => if *open { *from } else { *from * 100 },
+    }
+}
+
+fn show(mixed: &Mixed)
+        uses Out {
+    print(
+        "${mixed.small} ${mixed.wide} ${mixed.point.x} ${mixed.point.y} ${mixed.float} ${mixed.letter}",
+    )
+}
+
+fn sum(xs: &[u32]) -> u32 {
+    mut sum = 0_u32
+    for x in xs {
+        sum += *x
+    }
+    sum
+}
+
+fn changed(mut plain: Plain) -> i64 {
+    plain.x += 1
+    plain.x
+}
+
+fn main()
+        uses Out {
+    let first = primes()
+    let second = primes()
+    print("${first[0]} ${second[3]} ${first.len()} ${sum(first)} ${sum(&PRIMES[1..3])}")
+    print("${count()} ${point().x} ${point().y}")
+    show(mixed())
+    for mixed in whole() {
+        show(mixed)
+    }
+    for day in days() {
+        print(hours(day))
+    }
+    print("${empty().len()} ${*unit() == ()}")
+    mut at = 0_usize
+    while at < PRIMES.len() {
+        print(PRIMES[at])
+        at += 1
+    }
+    // A type that is not `Copy` gives a value of its own at each use.
+    print(changed(PLAIN) + changed(PLAIN) + (&PLAIN).y)
+    mut mine = PRIMES
+    mine[0] = 100
+    print("${mine[0]} ${PRIMES[0]}")
+}

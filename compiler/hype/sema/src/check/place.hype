@@ -337,6 +337,11 @@ fn changeable_from(
             },
             .Error => return,
             _ => {
+                if !is_through_mut && is_comptime(checker, expr) {
+                    let at = checker.names.at(checker.node(expr))
+                    checker.names.error(SemaError.ComptimeChanged(at)).drop()
+                    return
+                }
                 if change == Change.Assign && !is_through_mut {
                     checker.names.error(SemaError.NotAPlace(at)).drop()
                 }
@@ -352,6 +357,13 @@ fn changeable_from(
         let declared = checker.names.at_token(declared)
         checker.names.error(SemaError.NotMutable(name:, at:, declared:)).drop()
     }
+}
+
+/// Whether `expr` is a value known at compile time that a name stands for: a number is written
+/// as one, but where the name is.
+fn is_comptime(checker: &Checker, expr: ExprId) -> bool {
+    checker.exprs[expr] is .Global(..) | .Literal(..) &&
+        checker.names.node(checker.node(expr)) is .Name | .Field(..)
 }
 
 pub fn field(

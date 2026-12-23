@@ -447,6 +447,10 @@ pub(crate) enum SemaError {
         at: Location,
         declared: Location,
     },
+    /// The `comptime` binding named at `at`, or a part of it, assigned to or lent as `&mut`.
+    ComptimeChanged {
+        at: Location,
+    },
     /// An assignment to what is no binding and no field of one.
     NotAPlace {
         at: Location,
@@ -866,6 +870,8 @@ pub(crate) enum SemaError {
         lent: Lent,
         ended: Ended,
         outlived: Outlived,
+        /// Its type, where it is a constant that would last if that were `Copy`.
+        uncopied: Option<TyId>,
     },
     /// A reference from the parameter `stored` stored in what the parameter `owner` reaches,
     /// which no signature can show: the caller would have to keep `stored` as long as
@@ -2280,6 +2286,14 @@ impl SemaError {
                 notes = note("declared here", declared);
                 (format!("`{}` is not declared `mut`", symbol(name)), at)
             }
+            Self::ComptimeChanged { at } => (
+                format!(
+                    "`{0}` is known at compile time and never changes: `mut copy = {0}` makes a \
+                     value that does",
+                    text(at)
+                ),
+                at,
+            ),
             Self::NotAPlace { at } => (String::from("this cannot be assigned to"), at),
             Self::BehindShared { through, at } => (
                 String::from(match through {
@@ -2971,6 +2985,7 @@ impl SemaError {
                 lent,
                 ended,
                 outlived,
+                uncopied,
             } => {
                 let place = lent_place(lent);
                 let message = match outlived {
@@ -2985,6 +3000,16 @@ impl SemaError {
                         note("a value in no place ends with its statement", at)
                     }
                 };
+                if let Some(ty) = uncopied {
+                    notes.push(Note {
+                        message: format!(
+                            "a constant lives as long as the program where its type is `Copy`, \
+                             and {} is not",
+                            program.ty_phrase(ty)
+                        ),
+                        location: None,
+                    });
+                }
                 (message, lent.at)
             }
             Self::OutlivesOwner { at, stored, owner } => (

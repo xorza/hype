@@ -236,6 +236,8 @@ pub enum SemaError {
     Operand(ty: TyId, at: Location),
     /// An assignment to what is not declared `mut`. `at` is what is assigned to.
     NotMutable(name: Symbol, at: Location, declared: Location),
+    /// The `comptime` binding named at `at`, or a part of it, assigned to or lent as `&mut`.
+    ComptimeChanged(at: Location),
     /// An assignment to what is no binding and no field of one.
     NotAPlace(at: Location),
     /// What is reached through a `&` or a `*T`, assigned to or lent as `&mut`.
@@ -426,7 +428,13 @@ pub enum SemaError {
     /// `at` is what uses it.
     LentConflict(at: Location, access: Access, lent: Lent),
     /// A place that ends while a reference to it may still be used.
-    EndedWhileLent(lent: Lent, ended: Ended, outlived: Outlived),
+    EndedWhileLent(
+        lent: Lent,
+        ended: Ended,
+        outlived: Outlived,
+        /// Its type, where it is a constant that would last if that were `Copy`.
+        uncopied: Option[TyId],
+    ),
     /// A reference from the parameter `stored` stored in what the parameter `owner` reaches,
     /// which no signature can show: the caller would have to keep `stored` as long as
     /// `owner`. `at` is what stores it.
@@ -1597,6 +1605,16 @@ impl SemaError {
                     location: at,
                 )
             },
+            .ComptimeChanged(at) => {
+                let name = text_at(program, at)
+                (
+                    message: String.from(
+                        program.heap,
+                        "`${name}` is known at compile time and never changes: `mut copy = ${name}` makes a value that does",
+                    ),
+                    location: at,
+                )
+            },
             .NotAPlace(at) => (
                 message: String.from(program.heap, "this cannot be assigned to"),
                 location: at,
@@ -2344,7 +2362,7 @@ impl SemaError {
                 )
                 (message: message.move(), location: at)
             },
-            .EndedWhileLent(lent:, ended:, outlived:) => {
+            .EndedWhileLent(lent:, ended:, outlived:, uncopied:) => {
                 let place = lent_place(program, lent)
                 let message = match outlived {
                     .Use => String.from(
@@ -2363,6 +2381,13 @@ impl SemaError {
                     .Statement(at) => {
                         note(program, "a value in no place ends with its statement", at)
                     },
+                }
+                if uncopied is Some(ty) {
+                    let message = String.from(
+                        program.heap,
+                        "a constant lives as long as the program where its type is `Copy`, and ${ty_phrase(program, ty)} is not",
+                    )
+                    notes.push(Note(message: message.move(), location: None))
                 }
                 (message: message.move(), location: lent.at)
             },

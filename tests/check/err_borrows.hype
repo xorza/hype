@@ -131,8 +131,8 @@ fn replaced(f: &mut fn(), g: fn()) { *f = g.move() }
 
 // The head's value lives as long as the loop and no longer, and what it refers to is lent.
 fn looped(xs: &mut [i64]) {
-    mut kept = &0_i64
-    for x in &[1_i64, 2] { kept = x }
+    mut kept = &(0_i64 + 1)
+    for x in &[1_i64, *kept] { kept = x }
     show(kept)
     for x in xs {
         xs[0] = 1

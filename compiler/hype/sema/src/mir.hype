@@ -5,7 +5,7 @@ use hir.Borrow
 use program.{Program, instances}
 use program.adt.{field_name, field_ty, variant_field_ty, variant_fields, variant_name}
 use program.closure.subst_fn
-use program.comptime_value.{Global, GlobalId}
+use program.comptime_value.{Global, GlobalId, dump_global}
 use program.def.DefId
 use program.instance.{Instance, InstanceId}
 use program.layouts.{elem, range_ty}
@@ -191,9 +191,6 @@ pub enum Operand {
     /// or `.drop()`, which end a place whatever its type.
     Move(value: Place),
     Const(value: ValueId),
-    /// The bytes a `comptime` binding computed: a struct, a tuple, an enum or an array, which
-    /// is copied where it is named.
-    Global(global: GlobalId),
 }
 
 @derive(Copy, Eq)
@@ -205,6 +202,8 @@ pub enum Rvalue {
     /// The number `operand` as one of the type `to`, which may panic, or whether it fits it,
     /// a `bool`.
     Convert(conversion: Conversion, operand: Operand, to: ConvertTy),
+    /// A `&` to data of the program, which lasts as long as it runs.
+    Lend(global: GlobalId),
     /// A reference to the place.
     Ref(borrow: Borrow, place: Place),
     /// A struct or a tuple of the type `ty`, from a value a field in the order declared. No
@@ -424,7 +423,7 @@ impl Mir {
                             self.visit_operand(lhs, each)
                             self.visit_operand(rhs, each)
                         },
-                        .Measure(..) => { },
+                        .Measure(..) | .Lend(..) => { },
                         .Ref(place:, ..) | .Own(place:, ..) | .Discriminant(place) | .Len(place) =>
                             self.visit_place(place, each),
                         .Aggregate(fields:, ..) | .Variant(fields:, ..) => {
@@ -465,7 +464,7 @@ impl Mir {
     fn visit_operand(self: &Self, operand: Operand, mut each: &mut fn(Place)) {
         match operand {
             .Copy(place) | .Move(place) => { self.visit_place(place, each) },
-            .Const(..) | .Global(..) => { },
+            .Const(..) => { },
         }
     }
 
@@ -589,7 +588,7 @@ impl Mir {
                 ),
                 .Address(operand) => Rvalue.Address(constant(program, operand, args)),
                 .FromAddress(operand) => Rvalue.FromAddress(constant(program, operand, args)),
-                .Ref(..) | .Discriminant(..) | .Len(..) => continue,
+                .Ref(..) | .Discriminant(..) | .Len(..) | .Lend(..) => continue,
             }
             self.statements[nth] = Statement.Assign(place: to, value: rvalue)
         }
@@ -666,7 +665,7 @@ impl Mir {
                                 _ => None,
                             }
                         },
-                        .Const(..) | .Global(..) => None,
+                        .Const(..) => None,
                     }
                     for case in self.cases.get(cases) {
                         let number = match int_ty {
@@ -770,10 +769,6 @@ impl Mir {
                 self.dump_place(program, place, out)
             },
             .Const(value) => { out.append("${typed_value_text(program, value)}") },
-            .Global(global) => {
-                let def = program.globals[global].def
-                out.append("const ${def_path(program, def)}")
-            },
         }
     }
 
@@ -814,6 +809,10 @@ impl Mir {
                 out.append("${conversion}(")
                 self.dump_operand(program, operand, out)
                 out.append(" to ${to})")
+            },
+            .Lend(global) => {
+                out.append("&const ")
+                dump_global(program, global, out)
             },
             .Ref(borrow:, place:) => {
                 out.append(match borrow {
@@ -951,7 +950,7 @@ impl Mir {
 fn constant(program: &mut Program, operand: Operand, args: ArgsId) -> Operand {
     match operand {
         .Const(value) => Operand.Const(subst_value(program, value, args)),
-        .Copy(..) | .Move(..) | .Global(..) => operand,
+        .Copy(..) | .Move(..) => operand,
     }
 }
 

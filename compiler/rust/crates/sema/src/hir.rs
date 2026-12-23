@@ -207,7 +207,7 @@ pub(crate) enum Expr {
         base: ExprId,
         field: u32,
     },
-    /// The bytes a `comptime` binding computed, copied where it is named.
+    /// The data of a `comptime` binding, where it is named.
     Global(GlobalId),
     /// `[a, b, c]`: an array of the values in the order written.
     Array {
@@ -467,6 +467,7 @@ impl Hir {
             Expr::Literal(value) => write!(out, "Literal {}", program.value_text(value)),
             Expr::Global(global) => {
                 let def = program.globals[global].def;
+                let def = def.expect("a name's data is a binding's");
                 write!(out, "Comptime {}", program.def_path(def))
             }
             Expr::Binding(id) => write!(out, "Binding {}", binding(id)),

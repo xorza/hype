@@ -11,6 +11,7 @@ use crate::mir::{
     Terminator,
 };
 use crate::program::Program;
+use crate::program::comptime_value::GlobalId;
 use crate::program::def::DefId;
 use crate::program::instance::InstanceId;
 use crate::program::intrinsic::Intrinsic;
@@ -49,8 +50,10 @@ pub struct Machine {
     args: Vec<ExternArg>,
     /// What the library's `panic` wrote.
     panic_text: Vec<u8>,
-    /// Where the text of each string literal of the program is.
+    /// Where the text of each string literal is that the run reached.
     texts: IndexMap<Id<str>, Pointer>,
+    /// Where the program's data is that the run reached.
+    globals: IndexMap<GlobalId, Pointer>,
     /// Whether the run stopped at an external call, whose result it waits for.
     is_waiting: bool,
     /// The words the program starts with, where the run was given them.
@@ -198,6 +201,7 @@ impl Machine {
             args: Vec::new(),
             panic_text: Vec::new(),
             texts: IndexMap::new(),
+            globals: IndexMap::new(),
             is_waiting: false,
             start: None,
             result: None,
@@ -265,16 +269,9 @@ impl Machine {
     /// Calls a function that takes nothing, or values of no bytes, as `main` its heap, and
     /// runs until the run stops. Every function the
     /// call reaches has its body, as a program checked with no error has, and the machine ran
-    /// nothing yet: the text of each string literal of the program is put in its memory
-    /// first, as an executable holds it.
+    /// nothing yet.
     pub fn call(&mut self, program: &Program, entry: InstanceId) -> Outcome {
         assert!(self.memory.is_empty(), "a machine makes one call");
-        for &value in &program.values {
-            if let Value::Str(text) = value {
-                let pointer = self.memory.data(program.text(text).as_bytes());
-                self.texts.insert(text, pointer);
-            }
-        }
         let mir = program.mir(entry);
         for local in (0..mir.param_count).map(Mir::param) {
             // What `main` is passed for an effect is a reference to nothing.
@@ -289,7 +286,7 @@ impl Machine {
             );
         }
         // Where the effects `main` uses are implemented, each of no bytes.
-        let implementation = self.memory.data(&[]);
+        let implementation = self.memory.data(&[], 1);
         if self.enter(program, entry).is_err() {
             let at = program.def_location(program.instance(entry).def);
             return Outcome::TooDeep { at };
@@ -793,7 +790,6 @@ impl Machine {
                 let value = program.values[value];
                 return Ok((value.scalar(), value.bits()));
             }
-            Operand::Global(_) => unreachable!("a comptime value of bytes fits no register"),
         };
         let Located { at, ty, .. } = self.place(program, mir, locals, place)?;
         let Repr::Scalar(scalar) = program.repr(ty) else {
@@ -815,11 +811,30 @@ impl Machine {
     }
 
     /// Where the text of a string literal is, and its length.
-    fn literal(&self, program: &Program, text: Id<str>) -> (Pointer, u64) {
-        let bytes = self.texts.get(&text);
-        let bytes = *bytes.expect("each text is held from the call on");
-        let len = u64::try_from(program.text(text).len());
-        (bytes, len.expect("a `usize` is 64 bits at most"))
+    fn literal(&mut self, program: &Program, text: Id<str>) -> (Pointer, u64) {
+        let bytes = program.text(text).as_bytes();
+        let at = self.texts.get(&text).copied().unwrap_or_else(|| {
+            let at = self.memory.data(bytes, 1);
+            self.texts.insert(text, at);
+            at
+        });
+        (at, Self::text_len(program, text))
+    }
+
+    fn text_len(program: &Program, text: Id<str>) -> u64 {
+        u64::try_from(program.text(text).len()).expect("a `usize` is 64 bits at most")
+    }
+
+    /// Where the program's data `global` is.
+    fn global(&mut self, program: &Program, global: GlobalId) -> Pointer {
+        self.globals.get(&global).copied().unwrap_or_else(|| {
+            let (ty, bytes) = program.global(global);
+            let layout = program.layout(ty);
+            let align = layout.expect("a constant's type is no error").align;
+            let at = self.memory.data(bytes, align);
+            self.globals.insert(global, at);
+            at
+        })
     }
 
     /// An operand that fits a register, as an external call takes it: a pointer, or a number
@@ -858,7 +873,6 @@ impl Machine {
                 };
                 self.literal(program, text)
             }
-            Operand::Global(_) => unreachable!("a comptime value of bytes is no `&Str`"),
             Operand::Copy(place) | Operand::Move(place) => {
                 let at = self.place(program, mir, locals, place)?.at;
                 let mut len = at;
@@ -921,7 +935,6 @@ impl Machine {
                 }
                 value => self.memory.write(to, value.scalar().size(), value.bits()),
             },
-            Operand::Global(global) => self.memory.write_bytes(to, program.global(global).1),
         }
     }
 
@@ -953,7 +966,7 @@ impl Machine {
             let text = self
                 .texts
                 .iter()
-                .find(|&(&text, &bytes)| bytes == pointer && self.literal(program, text).1 == len);
+                .find(|&(&text, &bytes)| bytes == pointer && Self::text_len(program, text) == len);
             return Ok(text.map_or(Returned::Reference, |(&text, _)| {
                 Returned::Value(Value::Str(text))
             }));
@@ -1086,6 +1099,10 @@ impl Machine {
                 self.memory.write_pointer(to, pointer)?;
                 let len = program.array_len(array);
                 self.write_second(to, len.expect("an array states its number of values"))?;
+            }
+            Rvalue::Lend(global) => {
+                let at = self.global(program, global);
+                self.memory.write_pointer(to, at)?;
             }
             Rvalue::Aggregate { ty, fields } => {
                 for (nth, &operand) in (0..).zip(&mir.operands[fields]) {

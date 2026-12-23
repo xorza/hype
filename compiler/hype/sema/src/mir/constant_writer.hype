@@ -1,0 +1,108 @@
+use hir.{ExprId, Hir}
+use program.Program
+use program.comptime_value.GlobalId
+use program.layouts.{field_slot, layout, tag, variant_field_slot}
+use program.subst.{fill, is_concrete}
+use program.ty.TyKind
+use std.panic.panic
+use std.vec.Vec
+use value.scalar.{Scalar, bits_of, scalar_of}
+
+/// Writes an expression that is a constant in place: a literal, the name of a `comptime`
+/// binding, or a struct, a tuple, an array or a variant of constants. An operator and a call are
+/// none, so nothing is computed, and nothing can fail, where a reference is taken.
+struct ConstantWriter {
+    program: &Program,
+    hir: &Hir,
+    /// The value's, padding as zeros.
+    bytes: Vec[u8],
+}
+
+/// An expression that is no constant.
+struct NotConstant { }
+
+/// The data `expr` is, where it is a constant of a type that names no type parameter: a
+/// binding's own, or new.
+pub fn constant_data(program: &mut Program, hir: &Hir, expr: ExprId) -> Option[GlobalId] {
+    match hir.exprs[expr] {
+        .Global(global) => return Some(global),
+        .Literal(..) | .Struct(..) | .Variant(..) | .ArrayOf(..) => { },
+        _ => return None,
+    }
+    let ty = hir.tys[expr]
+    if !is_concrete(program, ty) {
+        return None
+    }
+    fill(program, ty)
+    let size = usize.from(layout(program, ty)?.size)
+    let bytes = {
+        mut writer = ConstantWriter(program:, hir:, bytes: Vec.filled(program.heap, size, 0))
+        if writer.write(expr, 0) is Err(_) {
+            return None
+        }
+        writer.bytes.move()
+    }
+    Some(program.push_global(None, ty, bytes.as_slice()))
+}
+
+impl ConstantWriter {
+    /// Writes `expr` `at` bytes into the value.
+    fn write(self: &mut Self, expr: ExprId, at: u64) -> Result[(), NotConstant] {
+        let program = self.program
+        let hir = self.hir
+        let ty = hir.tys[expr]
+        match hir.exprs[expr] {
+            .Literal(value) => match program.values[value] {
+                .Text(..) | .Param(..) => { fail NotConstant() },
+                value => self.put(at, scalar_of(value).size(), bits_of(value)),
+            },
+            .Global(global) => {
+                let bytes = program.global(global).bytes
+                for nth in 0..bytes.len() {
+                    self.bytes[usize.from(at) + nth] = bytes[nth]
+                }
+            },
+            .Struct(inits) => {
+                // A closure is a struct of what it captures.
+                if program.types[ty] is .Closure(..) {
+                    fail NotConstant()
+                }
+                for init in hir.lists.get(inits) {
+                    let (field:, value:) = self.init(*init)
+                    self.write(value, at + field_slot(program, ty, field).offset)?
+                }
+            },
+            .Variant(variant:, inits:) => {
+                self.put(at, Scalar.Int(tag(program, ty)).size(), u64.from(variant))
+                for init in hir.lists.get(inits) {
+                    let (field:, value:) = self.init(*init)
+                    self.write(value, at + variant_field_slot(program, ty, variant, field).offset)?
+                }
+            },
+            .ArrayOf(items) => {
+                let items = hir.lists.get(items)
+                for nth in 0..items.len() {
+                    self.write(items[nth], at + field_slot(program, ty, nth).offset)?
+                }
+            },
+            _ => { fail NotConstant() },
+        }
+        Ok(())
+    }
+
+    fn init(self: &Self, init: ExprId) -> (field: usize, value: ExprId) {
+        match self.hir.exprs[init] {
+            .Init(field:, value:) => (field:, value:),
+            _ => panic("a struct's value is set by its `Init`s"),
+        }
+    }
+
+    /// Writes the low `size` bytes of `bits`, the low byte first.
+    fn put(self: &mut Self, at: u64, size: u64, bits: u64) {
+        mut left = bits
+        for at in at..at + size {
+            self.bytes[usize.from(at)] = u8.from(left & 0xff)
+            left = left >> 8
+        }
+    }
+}

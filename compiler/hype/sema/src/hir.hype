@@ -206,7 +206,7 @@ pub enum Expr {
     /// `field` is the field's position in its struct, tuple or variant.
     Init(field: usize, value: ExprId),
     Field(base: ExprId, field: usize),
-    /// The bytes a `comptime` binding computed, copied where it is named.
+    /// The data of a `comptime` binding, where it is named.
     Global(global: GlobalId),
     /// `[a, b, c]`: an array of the values in the order written.
     ArrayOf(items: IdList[Expr]),
@@ -401,7 +401,7 @@ impl Hir {
         match self.exprs[expr] {
             .Literal(value) => out.append("Literal ${value_text(program, value)}"),
             .Global(global) => {
-                let def = program.globals[global].def
+                let def = program.globals[global].def else { panic("a name's data is a binding's") }
                 out.append("Comptime ${def_path(program, def)}")
             },
             .Binding(id) => out.append("Binding ${binding_name(self, program, id)}"),

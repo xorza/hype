@@ -21,7 +21,7 @@ use crate::mir::Mir;
 use crate::mir::destroy::Destroyer;
 use crate::mir::operators::Operators;
 use crate::program::adt_region::AdtRegion;
-use crate::program::comptime_value::{Comptime, Global, GlobalId};
+use crate::program::comptime_value::{Comptime, Global};
 use crate::program::def::{Def, DefId, DefKind};
 use crate::program::destroys::Destroys;
 use crate::program::error::{DynWhy, SemaError};
@@ -1004,13 +1004,6 @@ impl Program {
     /// A value a body names.
     pub fn value(&self, value: ValueId) -> Value {
         self.values[value]
-    }
-
-    /// The bytes a `comptime` binding computed, with their type.
-    pub fn global(&self, global: GlobalId) -> (TyId, &[u8]) {
-        let Global { ty, ref bytes, .. } = self.globals[global];
-        let bytes = index::to_usize(bytes.start)..index::to_usize(bytes.end);
-        (ty, &self.global_bytes[bytes])
     }
 
     /// The text of a string literal.

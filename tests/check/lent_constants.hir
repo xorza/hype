@@ -1,0 +1,248 @@
+main.PRIMES() -> Array[u32, 4]
+  Array: Array[u32, 4]
+    Literal 2: u32
+    Literal 3: u32
+    Literal 5: u32
+    Literal 7: u32
+main.ORIGIN() -> Point
+  Struct: Point
+    x: Literal 0: i32
+    y: Literal -1: i32
+main.SPAN() -> (high: i64, low: u8)
+  Tuple: (high: i64, low: u8)
+    low: Literal 1: u8
+    high: Literal 9: i64
+main.COUNT() -> usize
+  Literal 3: usize
+main.IS_OPEN() -> bool
+  Literal true: bool
+main.primes() -> &[u32]
+  Block: &[u32]
+    value: Unsize: &[u32]
+      Ref: &Array[u32, 4]
+        Comptime main.PRIMES: Array[u32, 4]
+main.whole() -> &Array[u32, 4]
+  Block: &Array[u32, 4]
+    value: Ref: &Array[u32, 4]
+      Comptime main.PRIMES: Array[u32, 4]
+main.third() -> &u32
+  Block: &u32
+    value: Ref: &u32
+      Index: u32
+        Comptime main.PRIMES: Array[u32, 4]
+        index: Literal 2: usize
+main.nth(n: usize) -> &u32
+  Block: &u32
+    value: Ref: &u32
+      Index: u32
+        Comptime main.PRIMES: Array[u32, 4]
+        index: Binding n: usize
+main.some() -> &[u32]
+  Block: &[u32]
+    value: Ref: &[u32]
+      Slice: [u32]
+        Comptime main.PRIMES: Array[u32, 4]
+        start: Literal 1: usize
+        end: Literal 3: usize
+main.low() -> &u8
+  Block: &u8
+    value: Ref: &u8
+      Field low: u8
+        Comptime main.SPAN: (high: i64, low: u8)
+main.kept() -> Table
+  Block: Table
+    value: Struct: Table
+      primes: Unsize: &[u32]
+        Ref: &Array[u32, 4]
+          Comptime main.PRIMES: Array[u32, 4]
+      first: Ref: &u32
+        Index: u32
+          Comptime main.PRIMES: Array[u32, 4]
+          index: Literal 0: usize
+main.count() -> &usize
+  Block: &usize
+    value: Ref: &usize
+      Literal 3: usize
+main.is_open() -> &bool
+  Block: &bool
+    value: Ref: &bool
+      Literal true: bool
+main.one() -> &i64
+  Block: &i64
+    value: Ref: &i64
+      Literal 1: i64
+main.less() -> &i64
+  Block: &i64
+    value: Ref: &i64
+      Literal -1: i64
+main.half() -> &f64
+  Block: &f64
+    value: Ref: &f64
+      Literal 0.5: f64
+main.letter() -> &char
+  Block: &char
+    value: Ref: &char
+      Literal 'a': char
+main.unit() -> &()
+  Block: &()
+    value: Ref: &()
+      Literal (): ()
+main.no() -> &bool
+  Block: &bool
+    value: Ref: &bool
+      Literal false: bool
+main.list() -> &[i16]
+  Block: &[i16]
+    value: Unsize: &[i16]
+      Ref: &Array[i16, 3]
+        Array: Array[i16, 3]
+          Literal 1: i16
+          Literal -2: i16
+          Literal 3: i16
+main.empty() -> &[i16]
+  Block: &[i16]
+    value: Unsize: &[i16]
+      Ref: &Array[i16, 0]
+        Array: Array[i16, 0]
+main.origin() -> &Point
+  Block: &Point
+    value: Ref: &Point
+      Struct: Point
+        y: Literal 2: i32
+        x: Literal 1: i32
+main.pair() -> &(a: u8, b: i32)
+  Block: &(a: u8, b: i32)
+    value: Ref: &(a: u8, b: i32)
+      Tuple: (a: u8, b: i32)
+        b: Literal 5: i32
+        a: Literal 4: u8
+main.days() -> &[Day]
+  Block: &[Day]
+    value: Unsize: &[Day]
+      Ref: &Array[Day, 3]
+        Array: Array[Day, 3]
+          Variant Mon: Day
+          Variant Sat: Day
+            hours: Literal 5: u16
+          Variant Sun: Day
+            from: Literal 7: i64
+            open: Literal true: bool
+main.nested() -> &Line
+  Block: &Line
+    value: Ref: &Line
+      Struct: Line
+        from: Comptime main.ORIGIN: Point
+        to: Struct: Point
+          x: Literal 3: i32
+          y: Literal 4: i32
+main.table() -> &Array[Array[u32, 4], 2]
+  Block: &Array[Array[u32, 4], 2]
+    value: Ref: &Array[Array[u32, 4], 2]
+      Array: Array[Array[u32, 4], 2]
+        Comptime main.PRIMES: Array[u32, 4]
+        Array: Array[u32, 4]
+          Literal 1: u32
+          Literal 1: u32
+          Literal 1: u32
+          Literal 1: u32
+main.<Array[u32, 4] as Total>.first(self: &Array[u32, 4]) -> &u32
+  Block: &u32
+    value: Ref: &u32
+      Index: u32
+        Deref: Array[u32, 4]
+          Binding self: &Array[u32, 4]
+        index: Literal 0: usize
+main.by_method() -> &u32
+  Block: &u32
+    value: Call Total.first[Array[u32, 4]]: &u32
+      Ref: &Array[u32, 4]
+        Comptime main.PRIMES: Array[u32, 4]
+main.in_place() -> &u32
+  Block: &u32
+    value: Call Total.first[Array[u32, 4]]: &u32
+      Ref: &Array[u32, 4]
+        Array: Array[u32, 4]
+          Literal 5: u32
+          Literal 6: u32
+          Literal 7: u32
+          Literal 8: u32
+main.both() -> u32
+  Block: u32
+    Let a: &Array[u32, 4]
+      Ref: &Array[u32, 4]
+        Comptime main.PRIMES: Array[u32, 4]
+    Let b: &Array[u32, 4]
+      Ref: &Array[u32, 4]
+        Comptime main.PRIMES: Array[u32, 4]
+    value: Add: u32
+      Index: u32
+        Deref: Array[u32, 4]
+          Binding a: &Array[u32, 4]
+        index: Literal 0: usize
+      Index: u32
+        Deref: Array[u32, 4]
+          Binding b: &Array[u32, 4]
+        index: Literal 1: usize
+main.HERE() -> Array[i32, 2]
+  Array: Array[i32, 2]
+    Literal 3: i32
+    Literal 4: i32
+main.local() -> &Array[i32, 2]
+  Block: &Array[i32, 2]
+    Literal (): ()
+    value: Ref: &Array[i32, 2]
+      Comptime main.HERE: Array[i32, 2]
+main.HERE() -> Array[u8, 2]
+  Array: Array[u8, 2]
+    Literal 3: u8
+    Literal 4: u8
+main.generic(t: &T) -> &[u8]
+  Block: &[u8]
+    Literal (): ()
+    value: If: &[u8]
+      cond: Eq: bool
+        Index: u8
+          Comptime main.HERE: Array[u8, 2]
+          index: Literal 0: usize
+        Literal 3: u8
+      then: Block: &[u8]
+        value: Unsize: &[u8]
+          Ref: &Array[u8, 2]
+            Comptime main.HERE: Array[u8, 2]
+      else: Block: &[u8]
+        value: Unsize: &[u8]
+          Ref: &Array[u8, 1]
+            Array: Array[u8, 1]
+              Literal 1: u8
+main.changed() -> u32
+  Block: u32
+    Let mut mine: Array[u32, 4]
+      Comptime main.PRIMES: Array[u32, 4]
+    Assign: ()
+      Index: u32
+        Binding mine: Array[u32, 4]
+        index: Literal 0: usize
+      Literal 1: u32
+    value: Add: u32
+      Index: u32
+        Binding mine: Array[u32, 4]
+        index: Literal 0: usize
+      Index: u32
+        Comptime main.PRIMES: Array[u32, 4]
+        index: Literal 0: usize
+main.matched() -> i32
+  Block: i32
+    value: Match: i32
+      Arm: i32
+        Struct: Point
+          x: Literal 0: i32
+          y: Binding y: i32
+        Binding y: i32
+      Arm: i32
+        Struct: Point
+          x: Binding x: i32
+          y: Binding y#1: i32
+        Add: i32
+          Binding x: i32
+          Binding y#1: i32
+      Comptime main.ORIGIN: Point
