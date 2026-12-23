@@ -1,0 +1,24 @@
+src/main.hype:10:25: error: the result refers to `arena`, which ends with the call
+    let list = Vec.from(&arena, [1_i64])
+                        ^^^^^^
+src/main.hype:12:1: note: it ends here
+}
+^
+src/main.hype:16:32: error: the result refers to `near`, which ends with the call
+    let list = Vec.from(heap, [&near])
+                               ^^^^^
+src/main.hype:18:1: note: it ends here
+}
+^
+src/main.hype:20:62: error: the result refers to `number`, and `from static` says that it refers to nothing lent
+fn as_static(number: Box[i64, &Arena]) -> &i64 from static { number.leak() }
+                                                             ^^^^^^^^^^^^^
+src/main.hype:26:5: error: `File` is must-close, and `T` of `forget` takes no must-close type: a parameter marked `@must_close` does
+    forget(file.move())
+    ^^^^^^
+src/main.hype:31:6: error: `number` was moved, and holds no value here
+    *number
+     ^^^^^^
+src/main.hype:30:12: note: moved here
+    forget(number.move())
+           ^^^^^^

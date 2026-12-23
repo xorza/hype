@@ -7,8 +7,8 @@ use core.target
 use core.target.Os
 
 pub(parent) unsafe extern fn AcquireSRWLockExclusive(lock: *mut u64)
-pub(parent) unsafe extern fn CancelIoEx(file: isize, overlapped: *mut u64) -> i32
-pub(parent) unsafe extern fn CloseHandle(handle: isize) -> i32
+pub unsafe extern fn CancelIoEx(file: isize, overlapped: *mut u64) -> i32
+pub unsafe extern fn CloseHandle(handle: isize) -> i32
 pub(parent) unsafe extern fn CompareStringOrdinal(
     a: *u16,
     a_len: i32,
@@ -17,6 +17,12 @@ pub(parent) unsafe extern fn CompareStringOrdinal(
     ignore_case: i32,
 ) -> i32
 pub(parent) unsafe extern fn CreateDirectoryW(path: *u16, security: usize) -> i32
+pub unsafe extern fn CreateEventW(
+    security: usize,
+    is_manual: i32,
+    is_set: i32,
+    name: usize,
+) -> isize
 pub(parent) unsafe extern fn CreateFileW(
     path: *u16,
     access: u32,
@@ -25,6 +31,12 @@ pub(parent) unsafe extern fn CreateFileW(
     disposition: u32,
     flags: u32,
     template: isize,
+) -> isize
+pub unsafe extern fn CreateIoCompletionPort(
+    file: isize,
+    port: isize,
+    key: usize,
+    threads: u32,
 ) -> isize
 pub(parent) unsafe extern fn CreateNamedPipeW(
     name: *u16,
@@ -87,12 +99,20 @@ pub(parent) unsafe extern fn GetFinalPathNameByHandleW(
     len: u32,
     flags: u32,
 ) -> u32
-pub(parent) unsafe extern fn GetLastError() -> u32
+pub unsafe extern fn GetLastError() -> u32
 pub(parent) unsafe extern fn GetOverlappedResult(
     file: isize,
     overlapped: *mut u64,
     count: *mut u32,
     wait: i32,
+) -> i32
+pub unsafe extern fn GetQueuedCompletionStatusEx(
+    port: isize,
+    entries: *mut u64,
+    entry_count: u32,
+    written: *mut u32,
+    ms: u32,
+    is_alertable: i32,
 ) -> i32
 pub(parent) unsafe extern fn GetStdHandle(stream: u32) -> isize
 pub(parent) unsafe extern fn InitializeProcThreadAttributeList(
@@ -109,6 +129,12 @@ pub(parent) unsafe extern fn PeekNamedPipe(
     read: usize,
     available: *mut u32,
     left: usize,
+) -> i32
+pub unsafe extern fn PostQueuedCompletionStatus(
+    port: isize,
+    count: u32,
+    key: usize,
+    overlapped: usize,
 ) -> i32
 pub(parent) unsafe extern fn QueryPerformanceCounter(count: *mut i64) -> i32
 pub(parent) unsafe extern fn QueryPerformanceFrequency(count: *mut i64) -> i32
@@ -128,6 +154,7 @@ pub(parent) unsafe extern fn ReadFile(
 ) -> i32
 pub(parent) unsafe extern fn ReleaseSRWLockExclusive(lock: *mut u64)
 pub(parent) unsafe extern fn RemoveDirectoryW(path: *u16) -> i32
+pub unsafe extern fn SetEvent(event: isize) -> i32
 pub(parent) unsafe extern fn SetFileAttributesW(path: *u16, attributes: u32) -> i32
 pub(parent) unsafe extern fn Sleep(ms: u32)
 pub(parent) unsafe extern fn TerminateProcess(process: isize, status: u32) -> i32
@@ -147,12 +174,7 @@ pub(parent) unsafe extern fn VirtualAlloc(
     protection: u32,
 ) -> usize
 pub(parent) unsafe extern fn VirtualFree(address: usize, size: usize, kind: u32) -> i32
-pub(parent) unsafe extern fn WaitForMultipleObjects(
-    count: u32,
-    handles: *isize,
-    all: i32,
-    ms: u32,
-) -> u32
+pub unsafe extern fn WaitForMultipleObjects(count: u32, handles: *isize, all: i32, ms: u32) -> u32
 pub(parent) unsafe extern fn WaitForSingleObject(handle: isize, ms: u32) -> u32
 pub(parent) unsafe extern fn WriteConsoleW(
     console: isize,

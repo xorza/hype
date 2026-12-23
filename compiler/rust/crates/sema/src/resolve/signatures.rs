@@ -479,6 +479,14 @@ impl Resolver<'_> {
                     && program.types[ret] == TyKind::Unit
                     && safety == Safety::Unsafe
             }
+            (Intrinsic::Forget, None) => {
+                generics.len() == 1
+                    && is_ty(0)
+                    && matches!(*params, [value]
+                        if matches!(program.types[value], TyKind::Param(ParamTy { index: 0, .. })))
+                    && program.types[ret] == TyKind::Unit
+                    && safety == Safety::Safe
+            }
             (Intrinsic::StartData, None) => {
                 generics.is_empty()
                     && params.is_empty()

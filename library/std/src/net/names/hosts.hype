@@ -1,0 +1,63 @@
+//! The names a machine has of its own, in `/etc/hosts`: an address a line, and its names.
+
+use core.alloc.Heap
+use core.iter.Iterator
+use core.panic.assert
+use core.vec.Vec
+use net.address.Ip
+use net.names.message.lower
+
+/// Writes the addresses `text` has for a name. A line it does not understand is left out.
+pub(parent) fn find(text: &Str, name: &Str, into: &mut Vec[Ip]) {
+    let plain = name.strip_suffix(".") else { name }
+    for line in text.lines() {
+        let told = match line.split_once("#") {
+            Some(parts) => parts.before,
+            None => line,
+        }
+        mut words = told.split_whitespace()
+        let first = words.next() else { continue }
+        let ip = Ip.parse(first) else { continue }
+        for word in words.move() {
+            if is_same(word.strip_suffix(".") else { word }, plain) {
+                into.push(ip)
+                break
+            }
+        }
+    }
+}
+
+fn is_same(a: &Str, b: &Str) -> bool {
+    if a.len() != b.len() {
+        return false
+    }
+    for nth in 0..a.len() {
+        if lower(a.as_bytes()[nth]) != lower(b.as_bytes()[nth]) {
+            return false
+        }
+    }
+    true
+}
+
+test "a name is found in the lines that have it" fn(heap: Heap) {
+    let text =
+        "# 10.0.0.1 one\n10.0.0.2\tone  two # three\n\nno address one\n::3 TWO. two\n10.0.0.4 twofold"
+    let cases = [
+        (name: "one", ips: [Some(Ip.V4([10, 0, 0, 2])), None]),
+        (name: "two.", ips: [Some(Ip.V4([10, 0, 0, 2])), Ip.parse("::3")]),
+        (name: "three", ips: [None, None]),
+        (name: "address", ips: [None, None]),
+    ]
+    for (name:, ips:) in &cases {
+        mut found: Vec[Ip] = Vec.new(heap)
+        find(text, *name, &mut found)
+        mut count = 0_usize
+        for ip in ips {
+            if *ip is Some(ip) {
+                assert(found[count] == ip)
+                count += 1
+            }
+        }
+        assert(found.len() == count)
+    }
+}

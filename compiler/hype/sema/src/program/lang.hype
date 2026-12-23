@@ -62,6 +62,7 @@ export enum LangItem {
     RuntimeChild,
     RuntimePanicLock,
     RuntimeStart,
+    RuntimeRun,
     Box,
     BoxGet,
     BoxGetMut,
@@ -81,7 +82,7 @@ export enum LangItem {
 }
 
 /// Each item, in the order declared.
-pub comptime LANG_ITEMS: Array[LangItem, 57] = [
+pub comptime LANG_ITEMS: Array[LangItem, 58] = [
     LangItem.OptionTy,
     LangItem.ResultTy,
     LangItem.Copy,
@@ -123,6 +124,7 @@ pub comptime LANG_ITEMS: Array[LangItem, 57] = [
     LangItem.RuntimeChild,
     LangItem.RuntimePanicLock,
     LangItem.RuntimeStart,
+    LangItem.RuntimeRun,
     LangItem.Box,
     LangItem.BoxGet,
     LangItem.BoxGetMut,

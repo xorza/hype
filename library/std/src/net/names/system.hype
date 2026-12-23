@@ -1,0 +1,224 @@
+//! Asks macOS and Windows for the addresses of a name. Their call waits, and is not ended by anything, so a
+//! thread of the pool makes it, in a block of its own that a task which is stopped leaves to it.
+
+@when(target.os != Os.Linux) module
+
+use core.alloc.Heap
+use core.marker.Sync
+use core.mem.{align_of, size_of}
+use core.panic.panic
+use core.ptr.from_address
+use core.target
+use core.target.Os
+use core.vec.Vec
+use intrinsics.heap_alloc
+use net.address.Ip
+use net.calls.{libsystem, windows, ws2_32}
+use net.net_error.NetError
+use net.raw_address.RawAddress
+use tasks.pool.{Block, Request}
+use tasks.run.end_turn
+use tasks.task.{Task, this_task}
+use threads.ThreadWork
+
+comptime NO_NAME: Array[u8, 255] = [
+    0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0,
+    0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0,
+    0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0,
+    0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0,
+    0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0,
+    0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0,
+    0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0,
+    0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0,
+]
+comptime NO_UNITS: Array[u16, 255] = [
+    0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0,
+    0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0,
+    0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0,
+    0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0,
+    0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0,
+    0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0,
+    0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0,
+    0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0,
+]
+
+comptime NONE: Ip = Ip.V4([0, 0, 0, 0])
+
+/// Room for the most addresses that are kept of a name.
+comptime NO_IPS: Array[Ip, 16] = [
+    NONE,
+    NONE,
+    NONE,
+    NONE,
+    NONE,
+    NONE,
+    NONE,
+    NONE,
+    NONE,
+    NONE,
+    NONE,
+    NONE,
+    NONE,
+    NONE,
+    NONE,
+    NONE,
+]
+
+comptime SOCK_STREAM = 1_i32
+
+/// What is asked for, and what is given.
+struct Lookup {
+    request: Request,
+    /// The name, which `NAME_MAX` and a last `.` bound, and a 0 after it.
+    name: Array[u8, 255],
+    ips: Array[Ip, 16],
+    count: usize,
+    error: Option[NetError],
+}
+
+/// An `addrinfo`, or an `ADDRINFOW` of Windows: both are laid out so on these systems. The size has 8 bytes on
+/// Windows, of which the first tell it, and 4 on macOS, with room after them.
+@layout(c)
+struct Info {
+    flags: i32,
+    family: i32,
+    kind: i32,
+    protocol: i32,
+    size: u32,
+    rest: u32,
+    name: *u8,
+    address: *u8,
+    next: usize,
+}
+
+// One thread at a time has it: that of the pool until it is done.
+unsafe impl Sync for Lookup { }
+
+pub(parent) async unsafe fn resolve(heap: Heap, name: &Str) -> Result[Vec[Ip], NetError] {
+    let task = this_task().await()
+    unsafe {
+        let size = size_of[Lookup]()
+        let align = align_of[Lookup]()
+        let block = Block(
+            at: heap_alloc(size, align) else { panic("no memory is left to ask for a name") },
+            size:,
+            align:,
+        )
+        let lookup: *mut Lookup = block.at.cast()
+        lookup.write(
+            Lookup(
+                request: Request.new(&*lookup, task, Some(block)),
+                name: ended(name),
+                ips: NO_IPS,
+                count: 0,
+                error: None,
+            ),
+        )
+        let request: *mut Request = &mut (*lookup).request
+        let pool = &(*(*task).scheduler).pool
+        pool.run(request)
+        while !pool.is_done(request) {
+            if Task.is_stopped(task) && pool.leave(request) {
+                fail NetError.Stopped
+            }
+            end_turn().await()
+        }
+        defer block.free()
+        if (*lookup).error is Some(error) {
+            fail error
+        }
+        Ok(Vec.from_slice(heap, &(&(*lookup).ips)[..(*lookup).count]))
+    }
+}
+
+/// A name with a 0 after it.
+fn ended(name: &Str) -> Array[u8, 255] {
+    mut bytes = NO_NAME
+    for nth in 0..name.len() {
+        bytes[nth] = name.as_bytes()[nth]
+    }
+    bytes
+}
+
+impl ThreadWork for Lookup {
+    fn work(self: &Self) {
+        let at: *Lookup = self
+        unsafe { (*at.cast_mut()).ask() }
+    }
+}
+
+impl Lookup {
+    unsafe fn ask(self: &mut Self) {
+        let none: *u8 = from_address[u8](0)
+        // One of each address, and not one for each kind of socket.
+        let wanted = Info(
+            flags: 0,
+            family: 0,
+            kind: SOCK_STREAM,
+            protocol: 0,
+            size: 0,
+            rest: 0,
+            name: none,
+            address: none,
+            next: 0,
+        )
+        mut first = 0_usize
+        unsafe {
+            if call(&self.name, &wanted, &mut first) is Err(error) {
+                self.error = Some(error)
+                return
+            }
+            mut next = first
+            while next != 0 && self.count < self.ips.len() {
+                let info: *Info = from_address(next)
+                let raw = RawAddress.read((*info).address, (*info).size)
+                self.ips[self.count] = raw.address().ip
+                self.count += 1
+                next = (*info).next
+            }
+            comptime if target.os == Os.Windows {
+                ws2_32.FreeAddrInfoW(first)
+            } else {
+                libsystem.freeaddrinfo(first)
+            }
+        }
+        if self.count == 0 {
+            self.error = Some(NetError.NameNotFound)
+        }
+    }
+}
+
+unsafe fn call(name: &Array[u8, 255], wanted: *Info, first: *mut usize) -> Result[(), NetError] {
+    let code = unsafe {
+        comptime if target.os == Os.Windows {
+            if windows.start() is Err(failure) {
+                fail failure.error()
+            }
+            // Each byte is of ASCII, so it is a unit.
+            mut wide = NO_UNITS
+            for nth in 0..name.len() {
+                wide[nth] = u16.from(name[nth])
+            }
+            ws2_32.GetAddrInfoW(wide.as_slice().as_ptr(), 0, wanted.cast(), first)
+        } else {
+            libsystem.getaddrinfo(name.as_slice().as_ptr(), 0, wanted.cast(), first)
+        }
+    }
+    if code != 0 { fail error(code) } else { Ok(()) }
+}
+
+fn error(code: i32) -> NetError {
+    comptime if target.os == Os.Windows {
+        match code {
+            11001 | 11004 => NetError.NameNotFound,
+            11002 | 11003 => NetError.NoAnswer,
+            _ => NetError.Other(code),
+        }
+    } else {
+        // These are no numbers of `errno`, so `Other` would tell of something else.
+        match code {
+            7 | 8 => NetError.NameNotFound,
+            _ => NetError.NoAnswer,
+        }
+    }
+}

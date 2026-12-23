@@ -10,6 +10,8 @@ use  a . b . { c }
 
 comptime MAX_PLAYERS = 10_usize
 pub comptime LIMIT: u8 = 0xff
+comptime TABLE = fn(heap: Heap) -> usize { 1 }
+comptime Test = fn(heap: Heap) -> usize
 
 mut counter = 0_i32
 let table = build()

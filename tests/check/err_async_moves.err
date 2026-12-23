@@ -1,0 +1,24 @@
+src/main.hype:8:5: error: `f` was moved, and holds no value here
+    f().await()
+    ^
+src/main.hype:7:5: note: moved here
+    f().await()
+    ^
+src/main.hype:14:45: error: `boxed` is lent as `&mut`, and the loan is still used: this lends it as `&mut`
+    both(async || boxed().await(), async || boxed().await()).await()
+                                            ^^^^^
+src/main.hype:14:19: note: lent here
+    both(async || boxed().await(), async || boxed().await()).await()
+                  ^^^^^
+src/main.hype:20:15: error: `n` is lent, and the loan is still used: this lends it as `&mut`
+    grow(&mut n).await()
+              ^
+src/main.hype:19:16: note: lent here
+    let held = &n
+               ^^
+src/main.hype:28:10: error: the result refers to `n`, which ends with the call
+    lent(&n).await()
+         ^^
+src/main.hype:29:1: note: it ends here
+}
+^

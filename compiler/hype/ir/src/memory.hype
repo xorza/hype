@@ -95,11 +95,22 @@ impl Memory {
         Found.At(at)
     }
 
-    /// Where bytes were copied from, seen through each copy before.
-    pub fn origin(self: &Self, at: Address, size: u64) -> Address {
-        mut at = at
+    /// Where the bytes a copy to `to` is given at `from` were copied from, seen through each copy before
+    /// but none from what the write of `to` may change.
+    pub fn origin(
+        self: &Self,
+        function: &Function,
+        params: usize,
+        from: Address,
+        to: Written,
+    ) -> Address {
+        mut at = from
         for _ in 0..COPIES_MAX {
-            at = self.source(at, size) else { break }
+            let source = self.source(at, to.size) else { break }
+            if !is_apart(function, params, Written(to: source, size: to.size), to) {
+                break
+            }
+            at = source
         }
         at
     }

@@ -9,6 +9,7 @@ use core.string.String
 use core.vec.Vec
 use platform.system
 use reading.{all_bytes, all_text}
+use threads.Threads
 
 /// What a file is opened to do. One that is written is made where there is none.
 export enum OpenMode {
@@ -222,6 +223,35 @@ impl File {
             uses Fs {
         let File(number:, fs:) = self
         fs.close(number)
+    }
+}
+
+// Many rounds, as the two seldom move at once. An empty folder is one a system may put another in the place of.
+test "of two that move a folder to one place, one is told that it is taken" fn(
+    heap: Heap,
+) -> Result[(), IoError]
+        uses Fs, Threads {
+    // What a run that failed left.
+    Fs.remove_all(heap, "build/fs-race").drop()
+    for nth in 0..400_u64 {
+        Fs.make_folders("build/fs-race/a")?
+        Fs.make_folders("build/fs-race/b")?
+        if nth % 2 == 0 {
+            write_text("build/fs-race/a/file", "")?
+            write_text("build/fs-race/b/file", "")?
+        }
+        let (left:, right:) = Threads.join(
+            || Fs.rename("build/fs-race/a", "build/fs-race/one"),
+            || Fs.rename("build/fs-race/b", "build/fs-race/one"),
+        )
+        let taken = Err(IoError.AlreadyExists)
+        if left == Ok(()) {
+            assert(right == taken)
+        } else {
+            assert(left == taken)
+            assert(right == Ok(()))
+        }
+        Fs.remove_all(heap, "build/fs-race")?
     }
 }
 

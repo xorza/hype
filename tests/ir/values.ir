@@ -82,9 +82,11 @@ b0(v0: word, v1: word):
     Store[word](v0 + 40, v24)
     return
 main.cleared
+    s0: 16 align 1
 b0(v0: word, v1: word):
     Store[u8](v1 + 3, 0)
-    Copy[16](v0, v1)
+    Copy[16](s0, v1)
+    Copy[16](v0, s0)
     return
 main.area
 b0(v0: word):

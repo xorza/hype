@@ -1,0 +1,19 @@
+length 0: Ok(1000), 1000 true the channel is closed
+length 1: Ok(1000), 1000 true the channel is closed
+length 64: Ok(100000), 100000 true the channel is closed
+nothing: Err(TimedOut)
+one: true
+full: true
+closed: true
+left: Ok(one)
+then: Err(Closed)
+sent: true
+fair
+each 5 at 1: 15, 1
+each 100 at 8: 5050, 8
+each 0 at 1000: 0, 0
+tickets: true, 0 open, 10 closed, 3 first, 9 seventh
+told: true, 0 left
+--- stderr
+hype.std/src/tasks/scheduler.hype:309:13: panic: every task waits, and nothing can wake one
+--- status 101

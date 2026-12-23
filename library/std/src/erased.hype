@@ -1,0 +1,36 @@
+//! A reference to a `dyn` or a `fn` that is kept where no signature can say what it refers to.
+
+use core.marker.Copy
+use core.mem.size_of
+use core.panic.assert
+
+/// Its two words. Who keeps it answers for what it refers to being there still.
+@derive(Copy)
+pub struct Erased { words: Array[*mut u8, 2] }
+
+impl Erased {
+    pub unsafe fn new[T](reference: T) -> Erased {
+        assert(size_of[T]() == size_of[Erased]())
+        let at: *T = &reference
+        let words: *Erased = at.cast()
+        unsafe { words.read() }
+    }
+
+    /// One to a copy at `at` of what it refers to.
+    pub fn moved(self: Self, at: *mut u8) -> Erased {
+        Erased(words: [at, self.words[1]])
+    }
+
+    /// Where what it refers to is.
+    pub fn at(self: Self) -> *mut u8 {
+        self.words[0]
+    }
+
+    /// The reference it was made of, or another to the same of a type that says less.
+    pub unsafe fn get[T](self: Self) -> T {
+        assert(size_of[T]() == size_of[Erased]())
+        let at: *Erased = &self
+        let reference: *T = at.cast()
+        unsafe { reference.read() }
+    }
+}

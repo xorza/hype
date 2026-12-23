@@ -14,7 +14,8 @@ use program.signature.Signature
 use program.solve.{SOLVE_DEPTH_MAX, is_self, supertraits}
 use program.trait_ref.TraitRef
 use program.ty.{Arg, ArgsId, AssocTy, ClosureTy, DynTy, FnTy, TyId, TyKind}
-use program.used_effect.written_generic_count
+use program.used_effect.{is_effect, written_generic_count}
+use syntax.node.Asyncness
 
 export comptime VTableId = Id[VTable]
 
@@ -32,6 +33,13 @@ export struct VTable {
     export of: TyId,
 }
 
+impl VTable {
+    /// Whether it is of an `async fn`.
+    export fn is_async(self: Self, program: &Program) -> bool {
+        program.types[self.of] is .Fn(FnTy(asyncness: .Async, ..))
+    }
+}
+
 /// The slot of the function that ends a value.
 pub comptime DROP_SLOT: usize = 0
 
@@ -46,7 +54,7 @@ pub(parent) fn drop_in_place(program: &Program) -> Option[DefId] {
 }
 
 /// The slot of the first function a table holds for its trait, or of a closure's.
-pub(parent) fn first_slot(program: &Program) -> usize {
+export fn first_slot(program: &Program) -> usize {
     match drop_in_place(program) {
         Some(_) => DROP_SLOT + 1,
         None => DROP_SLOT,
@@ -139,6 +147,10 @@ fn find_dyn_refusal(program: &mut Program, dyn_ty: DynTy) -> Option[(def: DefId,
             let signature = match program.signatures[*item] {
                 .Done(Ok(signature)) => signature,
                 _ => { continue },
+            }
+            // An effect's is called with the room of the largest implementation, which are known.
+            if signature.asyncness == Asyncness.Async && !is_effect(program, held.def) {
+                return Some((def: *item, why: DynWhy.Async))
             }
             if dyn_why(program, key.def, *item, signature) is Some(why) {
                 return Some((def: *item, why:))

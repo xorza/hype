@@ -279,16 +279,28 @@ pub fn of_drop(heap: Heap, pointer: TyId, unit: TyId, node: NodeId) -> Mir {
 
 /// The body of what a run starts at that calls `called`, a `main` or a test, and gives the
 /// status it returns, or 0. Where it returns a `Result`, an error of `error` is given to the
-/// library's `main_failed`, and the status is 1.
+/// library's `main_failed`, and the status is 1. The body of a closure, called with its captures by
+/// `env`, writes the status to what the first of them refers to.
 pub fn of_start(
     program: &mut Program,
     called: InstanceId,
     error: Option[StartError],
+    env: Option[TyId],
     node: NodeId,
 ) -> Mir {
-    mut mir = empty(program.heap, 0)
     let u8_ty = program.types.intern(TyKind.Int(U8))
-    let status = mir.push_local(u8_ty)
+    mut mir = empty(program.heap, if env is Some(_) { 1 } else { 0 })
+    let status = match env {
+        None => mir.push_local(u8_ty),
+        Some(env) => {
+            mir.push_local(program.types.intern(TyKind.Unit)).drop()
+            mut status = mir.push_local(env)
+            for step in &[Projection.Deref, Projection.Field(0), Projection.Deref] {
+                status = mir.project(program.heap, status, *step)
+            }
+            status
+        },
+    }
     // What it is given has no bytes: the heap, and a reference to the implementation of
     // each effect.
     let called_mir = program.mir(called)
@@ -370,6 +382,36 @@ pub fn of_start(
     mir
 }
 
+/// The body of what a run starts at whose `main` or test may wait: the library's `runtime_run` is
+/// given the closure of the type `closure`, which writes the status by the one reference it captures.
+pub fn of_async_start(program: &mut Program, closure: TyId, node: NodeId) -> Mir {
+    mut mir = empty(program.heap, 0)
+    let u8_ty = program.types.intern(TyKind.Int(U8))
+    let run = program.lang.get(LangItem.RuntimeRun) else { panic("the library has what runs it") }
+    let job_ty = program.ty_lists.get(program.signature(run).params)[0]
+    let status = mir.push_local(u8_ty)
+    let captured = mir.push_local(mut_ref(program, u8_ty))
+    let made = mir.push_local(closure)
+    let lent = mir.push_local(mut_ref(program, closure))
+    let job = mir.push_local(job_ty)
+    let unit = mir.push_local(program.types.intern(TyKind.Unit))
+    let fields = mir.operands.intern(&[Operand.Move(captured)])
+    let erased = Rvalue.Erase(operand: Operand.Move(lent), ty: program.pointee(job_ty))
+    let make = [
+        Statement.Assign(place: status, value: Rvalue.Use(status_of(program, 0))),
+        Statement.Assign(place: captured, value: Rvalue.Ref(borrow: Borrow.Mutable, place: status)),
+        Statement.Assign(place: made, value: Rvalue.Aggregate(ty: closure, fields:)),
+        Statement.Assign(place: lent, value: Rvalue.Ref(borrow: Borrow.Mutable, place: made)),
+        Statement.Assign(place: job, value: erased),
+    ]
+    let ended = BlockId.new(1)
+    let args = [Operand.Move(job)]
+    let call = lang_call(&mut mir, program, LangItem.RuntimeRun, &args, unit, ended)
+    mir.push_block(&make, call, node).drop()
+    mir.push_block(&[], Terminator.Return, node).drop()
+    mir
+}
+
 /// The body of what an executable of `tests` starts at, each by its name and what runs it:
 /// it asks the library's `is_test` for one after another, and gives the status of the first
 /// it is true for. Where it is for none, the library's `no_test` says so, and the status is
@@ -411,6 +453,10 @@ pub fn of_tests(
     mir.push_block(&[end], Terminator.Goto(ended), node).drop()
     mir.push_block(&[], Terminator.Return, node).drop()
     mir
+}
+
+fn mut_ref(program: &mut Program, pointee: TyId) -> TyId {
+    program.types.intern(TyKind.Ref(mutability: Mutability.Mutable, pointee:))
 }
 
 /// A status a run ends with.

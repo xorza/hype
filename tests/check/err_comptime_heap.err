@@ -1,0 +1,75 @@
+src/main.hype:8:20: error: the function of a `comptime` value is `fn(heap: Heap) -> T { }`, with nothing else
+comptime NOTHING = fn() -> i32 { 1 }
+                   ^^^^^^^^^^^
+src/main.hype:9:34: error: the function of a `comptime` value is `fn(heap: Heap) -> T { }`, with nothing else
+comptime SECOND = fn(heap: Heap, n: i32) -> i32 { n }
+                                 ^^^^^^
+src/main.hype:10:21: error: the function of a `comptime` value is `fn(heap: Heap) -> T { }`, with nothing else
+comptime OTHER = fn(n: i32) -> i32 { n }
+                    ^^^^^^
+src/main.hype:11:20: error: the function of a `comptime` value is `fn(heap: Heap) -> T { }`, with nothing else
+comptime LENT = fn(heap: &Heap) -> i32 { 1 }
+                   ^^^^^^^^^^^
+src/main.hype:12:24: error: the function of a `comptime` value is `fn(heap: Heap) -> T { }`, with nothing else
+comptime NAMELESS = fn(Heap) -> i32 { 1 }
+                       ^^^^
+src/main.hype:13:29: error: `Missing` is not declared
+comptime MISSING = fn(heap: Missing) -> i32 { 1 }
+                            ^^^^^^^
+src/main.hype:14:44: error: the function of a `comptime` value is `fn(heap: Heap) -> T { }`, with nothing else
+comptime USES = fn(heap: Heap) -> i32 uses dyn Log { 1 }
+                                           ^^^^^^^
+src/main.hype:15:18: error: the function of a `comptime` value is `fn(heap: Heap) -> T { }`, with nothing else
+comptime STATED: i32 = fn(heap: Heap) -> i32 { 1 }
+                 ^^^
+src/main.hype:16:45: error: the function of a `comptime` value is `fn(heap: Heap) -> T { }`, with nothing else
+comptime FROM = fn(heap: Heap) -> &i32 from static { &1 }
+                                            ^^^^^^
+src/main.hype:17:43: error: the function of a `comptime` value is `fn(heap: Heap) -> T { }`, with nothing else
+comptime MARKED = fn(heap: Heap) -> i32 + Send { 1 }
+                                          ^^^^
+src/main.hype:20:42: error: expected `i32`, found `&Str`
+comptime WRONG = fn(heap: Heap) -> i32 { "one" }
+                                         ^^^^^
+src/main.hype:22:5: error: `Log.note` uses `Log`, and what is computed as the program is compiled has no effects
+    Log.note(1)
+    ^^^^^^^^^^^
+src/main.hype:28:5: error: the result refers to `list`, which ends with the call
+    list.as_slice()
+    ^^^^
+src/main.hype:29:1: note: it ends here
+}
+^
+src/main.hype:31:10: error: `HELD` holds memory of the heap, which ends with its computing: `Box.leak` gives what lives on
+comptime HELD = fn(heap: Heap) -> Vec[i32] {
+         ^^^^
+src/main.hype:37:10: error: `BOXED` holds memory of the heap, which ends with its computing: `Box.leak` gives what lives on
+comptime BOXED = fn(heap: Heap) -> Box[i32] { Box.new(heap, 1) }
+         ^^^^^
+src/main.hype:39:10: error: `ATOMIC` refers to `Atomic[i32]` that comptime code made, which is no data of the program, as it is not `Copy`
+comptime ATOMIC = fn(heap: Heap) -> &Atomic[i32] { Box.new(heap, Atomic.new(1_i32)).leak() }
+         ^^^^^^
+src/main.hype:40:10: error: `LISTS` refers to `Vec[i32, Heap]` that comptime code made, which is no data of the program, as it is not `Copy`
+comptime LISTS = fn(heap: Heap) -> &[Vec[i32]] {
+         ^^^^^
+src/main.hype:46:10: error: computing `FREED`: a reference or a pointer is used after what it refers to ended
+comptime FREED = fn(heap: Heap) -> u8 {
+         ^^^^^
+src/main.hype:51:9: note: here
+        *at
+        ^^^
+src/main.hype:54:10: error: computing `UNSET`: a byte that was never written is read
+comptime UNSET = fn(heap: Heap) -> u8 {
+         ^^^^^
+src/main.hype:56:14: note: here
+    unsafe { *at }
+             ^^^
+src/main.hype:58:10: error: computing `FULL` panicked: memory allocation failed
+comptime FULL = fn(heap: Heap) -> usize {
+         ^^^^
+hype.core/src/alloc.hype:35:21: note: panicked here
+            None => out_of_memory(),
+                    ^^^^^^^^^^^^^^^
+src/main.hype:67:37: error: the function of a `comptime` value is `fn(heap: Heap) -> T { }`, with nothing else
+    comptime TWICE = fn(heap: Heap, heap: Heap) -> i32 { 1 }
+                                    ^^^^^^^^^^

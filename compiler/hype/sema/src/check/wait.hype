@@ -1,0 +1,98 @@
+//! `.await()`, and the calls that may wait.
+
+use check.{Checker, Expect}
+use check.call.call
+use hir.{Expr, ExprId}
+use program.def.DefKind
+use program.error.{AwaitCallee, AwaitWhy, SemaError}
+use program.ty.{FnTy, TyKind}
+use resolve.signatures.signature
+use syntax.node.{Asyncness, NodeId}
+
+/// `f(a).await()`, whose call is written at `value`.
+pub(parent) fn await_(
+    checker: &mut Checker,
+    value: NodeId,
+    node: NodeId,
+    expect: Expect,
+) -> ExprId {
+    let called = match checker.names.node(value) {
+        .Call(callee:, args:) => call(checker, callee, args, value, expect),
+        // What else is awaited is a syntax error, and an editor's file is checked all the same.
+        _ => return checker.infer_expr(value, expect),
+    }
+    let (callee:, asyncness:) = callee_of(checker, called) else {
+        // A struct's value is written as a call too. One whose callee has an error is reported.
+        if !(checker.exprs[called] is .Call(..) | .CallFn(..) | .Error) {
+            let at = checker.names.at(node)
+            checker.names.error(SemaError.AwaitOfValue(at)).drop()
+        }
+        return checker.error_expr(node)
+    }
+    if asyncness == Asyncness.Plain {
+        let at = checker.names.at(node)
+        checker.names.error(SemaError.AwaitOfPlain(callee:, at:)).drop()
+        return checker.error_expr(node)
+    }
+    if refusal(checker) is Some(why) {
+        let at = checker.names.at(node)
+        checker.names.error(SemaError.AwaitPlace(callee:, why:, at:)).drop()
+        return checker.error_expr(node)
+    }
+    called
+}
+
+/// Reports the call `called`, written at `node` with no `.await()`, where it may wait.
+pub(parent) fn held_to_await(checker: &mut Checker, called: ExprId, node: NodeId) -> ExprId {
+    if callee_of(checker, called) is Some((callee:, asyncness: .Async)) {
+        let at = checker.names.at(node)
+        let error = match refusal(checker) {
+            Some(why) => SemaError.AwaitPlace(callee:, why:, at:),
+            None => SemaError.NotAwaited(callee:, at:),
+        }
+        checker.names.error(error).drop()
+        return checker.error_expr(node)
+    }
+    called
+}
+
+/// What the call `called` calls, and whether that may wait: `None` where it is no call.
+fn callee_of(
+    checker: &mut Checker,
+    called: ExprId,
+) -> Option[(callee: AwaitCallee, asyncness: Asyncness)] {
+    match checker.exprs[called] {
+        .Call(callee: def, ..) => {
+            let signature = signature(&mut checker.names, def) catch _ { return None }
+            Some((callee: AwaitCallee.Function(def), asyncness: signature.asyncness))
+        },
+        .CallFn(callee:, ..) => {
+            let ty = checker.ty(callee)
+            let ty = match checker.kind(ty) {
+                .Ref(pointee:, ..) => pointee,
+                _ => ty,
+            }
+            match checker.kind(ty) {
+                .Fn(FnTy(asyncness:, ..)) => Some((callee: AwaitCallee.Fn, asyncness:)),
+                _ => None,
+            }
+        },
+        _ => None,
+    }
+}
+
+/// Why the code being checked may not wait, where it may not.
+fn refusal(checker: &mut Checker) -> Option[AwaitWhy] {
+    if checker.defer_loops is Some(_) {
+        return Some(AwaitWhy.Defer)
+    }
+    if checker.closure_frames.last() is Some(frame) {
+        return (frame.asyncness == Asyncness.Plain).then(|| AwaitWhy.Closure)
+    }
+    let function = checker.function else { return Some(AwaitWhy.Comptime) }
+    if checker.names.program.defs[function].kind != DefKind.Fn {
+        return Some(AwaitWhy.Comptime)
+    }
+    let signature = signature(&mut checker.names, function) catch _ { return None }
+    (signature.asyncness == Asyncness.Plain).then(|| AwaitWhy.Function(function))
+}

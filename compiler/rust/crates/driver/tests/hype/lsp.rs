@@ -352,7 +352,7 @@ fn no_text_of_a_file_ends_the_server() {
 
     let folders: Vec<PathBuf> = [Suite::Check, Suite::Mir, Suite::Run]
         .into_iter()
-        .flat_map(|suite| cases("lsp", suite))
+        .flat_map(|suite| cases("lsp", &suite.corpus()))
         .map(|case| real(&case.folder))
         .filter(|folder| folder.join("src/main.hype").exists())
         // Its manifest names a folder that is not there, so none of its files is read.

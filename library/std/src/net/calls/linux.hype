@@ -1,0 +1,178 @@
+//! The sockets of Linux, through its system calls. No call waits.
+
+@when(target.os == Os.Linux) module
+
+use core.cmp.min
+use core.target
+use core.target.Os
+use intrinsics.syscall
+use net.calls.{Kind, Message}
+use net.failure.Failure
+use net.net_error.NetError
+use net.raw_address.RawAddress
+use platform.linux.number
+
+comptime SHUTDOWN = number(210, 48)
+comptime CLOSE = number(57, 3)
+comptime READ = number(63, 0)
+comptime SENDTO = number(206, 44)
+comptime RECVFROM = number(207, 45)
+comptime SOCKET = number(198, 41)
+comptime BIND = number(200, 49)
+comptime LISTEN = number(201, 50)
+comptime CONNECT = number(203, 42)
+comptime GETSOCKNAME = number(204, 51)
+comptime GETPEERNAME = number(205, 52)
+comptime SETSOCKOPT = number(208, 54)
+comptime GETSOCKOPT = number(209, 55)
+comptime ACCEPT4 = number(242, 288)
+
+comptime ECONNABORTED = 103_isize
+
+comptime SOCK_STREAM = 1_usize
+comptime SOCK_DGRAM = 2_usize
+/// No call waits, and a program this one starts does not get the socket.
+comptime FLAGS = 0x80800_usize
+
+comptime SOL_SOCKET = 1_usize
+comptime SO_ERROR = 4_usize
+
+/// A write to what the other end closed gives an error, and no signal.
+comptime MSG_NOSIGNAL = 0x4000_usize
+/// The length of a message is told whole, however much of it had room.
+comptime MSG_TRUNC = 0x20_usize
+
+pub unsafe fn new_socket(family: i32, kind: Kind) -> Result[usize, Failure] {
+    let kind = if kind == Kind.Stream { SOCK_STREAM } else { SOCK_DGRAM }
+    result(unsafe { syscall(SOCKET, usize.from(family), kind | FLAGS, 0, 0, 0, 0) })
+}
+
+pub unsafe fn set_option(
+    socket: usize,
+    level: i32,
+    option: i32,
+    value: i32,
+) -> Result[(), Failure] {
+    let at: *i32 = &value
+    let level = usize.from(level)
+    let option = usize.from(option)
+    result(unsafe { syscall(SETSOCKOPT, socket, level, option, at.address(), 4, 0) })?.drop()
+}
+
+pub unsafe fn bind_socket(socket: usize, to: &mut RawAddress) -> Result[(), Failure] {
+    unsafe { result(named(BIND, socket, to))?.drop() }
+}
+
+pub unsafe fn listen_at(socket: usize, waiting_max: i32) -> Result[(), Failure] {
+    let most = usize.from(waiting_max)
+    result(unsafe { syscall(LISTEN, socket, most, 0, 0, 0, 0) })?.drop()
+}
+
+pub unsafe fn connect_to(socket: usize, to: &mut RawAddress) -> Result[(), Failure] {
+    unsafe { result(named(CONNECT, socket, to))?.drop() }
+}
+
+pub unsafe fn accept_from(socket: usize, from: &mut RawAddress) -> Result[usize, Failure] {
+    let len: *mut u32 = &mut from.len
+    let len = len.address()
+    let at = from.pointer().address()
+    let given = unsafe { syscall(ACCEPT4, socket, at, len, FLAGS, 0, 0) }
+    // One that was gone before it was accepted: the next may be there.
+    if given == -ECONNABORTED { fail Failure.Again } else { result(given) }
+}
+
+pub unsafe fn local_address(socket: usize, into: &mut RawAddress) -> Result[(), Failure] {
+    unsafe { result(asked(GETSOCKNAME, socket, into))?.drop() }
+}
+
+pub unsafe fn peer_address(socket: usize, into: &mut RawAddress) -> Result[(), Failure] {
+    unsafe { result(asked(GETPEERNAME, socket, into))?.drop() }
+}
+
+pub unsafe fn error_of(socket: usize) -> Result[(), Failure] {
+    mut error = 0_i32
+    let error_at: *mut i32 = &mut error
+    let error_at = error_at.address()
+    mut len = 4_u32
+    let len_at: *mut u32 = &mut len
+    let len_at = len_at.address()
+    result(unsafe {
+        syscall(GETSOCKOPT, socket, SOL_SOCKET, SO_ERROR, error_at, len_at, 0)
+    })?.drop()
+    if error != 0 { fail failure(error) } else { Ok(()) }
+}
+
+pub unsafe fn read_from(socket: usize, into: &mut [u8]) -> Result[usize, Failure] {
+    let len = into.len()
+    let at = into.as_mut_ptr().address()
+    result(unsafe { syscall(READ, socket, at, len, 0, 0, 0) })
+}
+
+pub unsafe fn write_to(socket: usize, bytes: &[u8]) -> Result[usize, Failure] {
+    let at = bytes.as_ptr().address()
+    result(unsafe { syscall(SENDTO, socket, at, bytes.len(), MSG_NOSIGNAL, 0, 0) })
+}
+
+pub unsafe fn end_writes(socket: usize) -> Result[(), Failure] {
+    result(unsafe { syscall(SHUTDOWN, socket, 1, 0, 0, 0, 0) })?.drop()
+}
+
+pub unsafe fn receive_from(
+    socket: usize,
+    into: &mut [u8],
+    from: &mut RawAddress,
+) -> Result[Message, Failure] {
+    let room = into.len()
+    let at = into.as_mut_ptr().address()
+    let len: *mut u32 = &mut from.len
+    let len = len.address()
+    let from = from.pointer().address()
+    let count = result(unsafe { syscall(RECVFROM, socket, at, room, MSG_TRUNC, from, len) })?
+    Ok(Message(count: min(count, room), is_cut: count > room))
+}
+
+pub unsafe fn send_to(socket: usize, bytes: &[u8], to: &mut RawAddress) -> Result[usize, Failure] {
+    let at = bytes.as_ptr().address()
+    let len = usize.from(to.len)
+    let to = to.pointer().address()
+    result(unsafe { syscall(SENDTO, socket, at, bytes.len(), MSG_NOSIGNAL, to, len) })
+}
+
+pub unsafe fn close_socket(socket: usize) {
+    unsafe { syscall(CLOSE, socket, 0, 0, 0, 0, 0) }.drop()
+}
+
+unsafe fn named(number: usize, socket: usize, address: &mut RawAddress) -> isize {
+    let len = usize.from(address.len)
+    unsafe { syscall(number, socket, address.pointer().address(), len, 0, 0, 0) }
+}
+
+unsafe fn asked(number: usize, socket: usize, into: &mut RawAddress) -> isize {
+    let len: *mut u32 = &mut into.len
+    let len = len.address()
+    unsafe { syscall(number, socket, into.pointer().address(), len, 0, 0, 0) }
+}
+
+fn result(given: isize) -> Result[usize, Failure] {
+    if given < 0 { fail failure(i32.from(-given)) } else { Ok(usize.from(given)) }
+}
+
+pub fn failure(code: i32) -> Failure {
+    let error = match code {
+        // `EAGAIN` and `EINPROGRESS`.
+        11 | 115 => return Failure.NotYet,
+        4 => return Failure.Again,
+        97 => return Failure.NoFamily,
+        1 | 13 => NetError.NoPermission,
+        23 | 24 => NetError.TooManyOpen,
+        32 | 103 | 104 | 107 => NetError.Reset,
+        90 => NetError.TooLong,
+        98 => NetError.AddressInUse,
+        99 => NetError.NotLocal,
+        100 | 101 | 112 | 113 => NetError.Unreachable,
+        110 => NetError.TimedOut,
+        111 => NetError.Refused,
+        _ => NetError.Other(code),
+    }
+    Failure.Error(error)
+}

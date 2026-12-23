@@ -1,0 +1,113 @@
+//! The tasks that are ready to go on, first come first served.
+
+use core.panic.{assert, panic}
+use core.ptr.from_address
+use erased.Erased
+use tasks.task.Task
+
+/// A list through the tasks themselves.
+pub struct Queue {
+    first: Option[*mut Task],
+    last: Option[*mut Task],
+    count: usize,
+    /// How many of them another worker may take: all but that of `main`.
+    pub free_count: usize,
+}
+
+impl Queue {
+    pub fn new() -> Queue {
+        Queue(first: None, last: None, count: 0, free_count: 0)
+    }
+
+    pub fn is_empty(self: &Self) -> bool {
+        self.first is None
+    }
+
+    pub unsafe fn push(self: &mut Self, task: *mut Task) {
+        unsafe {
+            (*task).next = None
+            match self.last {
+                Some(last) => (*last).next = Some(task),
+                None => self.first = Some(task),
+            }
+            self.last = Some(task)
+            self.count += 1
+            if !(*task).is_of_main {
+                self.free_count += 1
+            }
+        }
+    }
+
+    pub unsafe fn pop(self: &mut Self) -> Option[*mut Task] {
+        let task = self.first?
+        unsafe {
+            self.first = (*task).next
+            if self.first is None {
+                self.last = None
+            }
+            self.count -= 1
+            if !(*task).is_of_main {
+                self.free_count -= 1
+            }
+        }
+        Some(task)
+    }
+
+    /// Takes half of those another worker may take, the first of them and one at least.
+    pub unsafe fn half(self: &mut Self) -> Queue {
+        mut taken = Queue.new()
+        let count = (self.free_count + 1) / 2
+        unsafe {
+            while taken.count < count {
+                let task = self.pop() else { break }
+                if (*task).is_of_main { self.push(task) } else { taken.push(task) }
+            }
+        }
+        taken
+    }
+
+    /// Puts another's after its own.
+    pub unsafe fn append(self: &mut Self, other: &mut Queue) {
+        loop {
+            let task = unsafe { other.pop() } else { break }
+            unsafe { self.push(task) }
+        }
+    }
+}
+
+test "half of a queue leaves the task of `main`" {
+    unsafe {
+        // No turn is taken, so any two words do.
+        let job = Erased.new("")
+        let group = Some(from_address(8))
+        mut tasks = [
+            Task.new(from_address(0), from_address(0), job, None, 0),
+            Task.new(from_address(1), from_address(0), job, group, 0),
+            Task.new(from_address(2), from_address(0), job, group, 0),
+            Task.new(from_address(3), from_address(0), job, group, 0),
+        ]
+        mut queue = Queue.new()
+        for nth in 0..4_usize {
+            queue.push(&mut tasks[nth])
+        }
+        mut taken = queue.half()
+        assert(taken.free_count == 2)
+        assert(queue.free_count == 1)
+        for nth in 1..3_usize {
+            let task = taken.pop() else { panic("two are taken") }
+            assert((*task).scheduler.address() == nth)
+        }
+        assert(taken.is_empty())
+        taken.push(&mut tasks[1])
+        queue.append(&mut taken)
+        // The one of `main` went to the end as it was met.
+        for nth in &[3_usize, 0, 1] {
+            let task = queue.pop() else { panic("three are left") }
+            assert((*task).scheduler.address() == *nth)
+        }
+        assert(queue.is_empty())
+        queue.push(&mut tasks[0])
+        assert(queue.half().is_empty())
+        assert(!queue.is_empty())
+    }
+}

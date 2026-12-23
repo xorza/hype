@@ -21,6 +21,7 @@ use check.statement.{
 }
 use check.traits.{settle_crossings, settle_obligations}
 use check.usefulness.{Arm, Finding, Side, Usefulness}
+use check.wait.{await_, held_to_await}
 use check.written_names.note_bindings
 use collections.bit_set.BitSet
 use collections.id.Run
@@ -289,6 +290,9 @@ pub enum Change {
     Assign,
     /// Lent as `&mut`, written or as a method's `self`: a value in no place is lent too.
     Borrow,
+    /// Lent to the run of an `async` closure in it, for which no other reaches it: what a program
+    /// sees of it is as it was, so it needs no `mut`.
+    Run,
 }
 
 /// A number literal whose value is read at the end of its statement, when its type is known.
@@ -1098,7 +1102,7 @@ impl Checker {
                 },
                 Err(_) => self.error,
             },
-            .Fn(FnTy(params:, ret:, result_from:, given:, given_params:, threads:)) => {
+            .Fn(FnTy(asyncness:, params:, ret:, result_from:, given:, given_params:, threads:)) => {
                 let count = self.names.program.ty_lists.get(params).len()
                 mut resolved = Vec.new(self.heap)
                 for nth in 0..count {
@@ -1115,7 +1119,17 @@ impl Checker {
                 let program = &mut *self.names.program
                 let given_params = given_params_through(program, declared, given_params, params)
                 self.names.intern(
-                    TyKind.Fn(FnTy(params:, ret:, result_from:, given:, given_params:, threads:)),
+                    TyKind.Fn(
+                        FnTy(
+                            asyncness:,
+                            params:,
+                            ret:,
+                            result_from:,
+                            given:,
+                            given_params:,
+                            threads:,
+                        ),
+                    ),
                 )
             },
             .ArrayTy(elem:, len:) => {
@@ -1339,7 +1353,11 @@ impl Checker {
                 range_value(self, start, end, limits, node, expect)
             },
             .Range(..) => panic("a range with no end is an index's, which reads it itself"),
-            .Call(callee:, args:) => call(self, callee, args, node, expect),
+            .Call(callee:, args:) => {
+                let called = call(self, callee, args, node, expect)
+                held_to_await(self, called, node)
+            },
+            .Await(value) => await_(self, value, node, expect),
             .Field(base:, name:) => field(self, base, name, node, expect),
             .Tuple(fields) => tuple_value(self, fields, node, expect),
             .ArrayLiteral(items) => array_value(self, items, node, expect),

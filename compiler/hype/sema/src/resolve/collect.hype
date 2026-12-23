@@ -216,12 +216,7 @@ impl Collector {
             },
             // Resolved once every module's items are known.
             .Use(..) => { },
-            .Test(attributes:, asyncness:, name:, ..) => {
-                // One that waits is not checked yet, as a function.
-                if asyncness == Asyncness.Async {
-                    let at = self.program.token_location(file, name)
-                    self.program.errors.push(SemaError.Unsupported(at))
-                }
+            .Test(attributes:, name:, ..) => {
                 for attribute in self.program.asts[file].list(attributes) {
                     let at = self.program.node_location(file, *attribute)
                     self.program.errors.push(SemaError.TestMarker(at))
@@ -281,9 +276,8 @@ impl Collector {
                     self.program.errors.push(SemaError.ExternInImpl(at))
                     return
                 }
-                // A function that waits is not checked yet.
-                if asyncness == Asyncness.Async {
-                    self.program.errors.push(SemaError.Unsupported(at))
+                if asyncness == Asyncness.Async && linkage == Linkage.Extern {
+                    self.program.errors.push(SemaError.ExternAsync(at))
                 }
                 (kind:, name:, visibility:, attributes: Some(attributes))
             },

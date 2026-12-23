@@ -1,0 +1,214 @@
+//! What tasks hand values to each other through.
+
+use core.alloc.{Alloc, Heap}
+use core.cmp.Eq
+use core.fmt.{Show, Writer}
+use core.marker.{Copy, Send, Sync}
+use core.mem.replace
+use core.sync.Mutex
+use core.vec.Vec
+use tasks.run.end_turn
+use tasks.task.{Task, begin, this_task}
+use tasks.waiters.{Waiter, Waiters}
+
+/// A queue of values, of a length that does not change, that tasks wait at: to put one in where it is
+/// full, and to take one out where it is empty. Each is served in the order it came.
+export struct Channel[T, A = Heap] { state: Mutex[State[T, A]] }
+
+/// Why a `Channel` took a value no more, or gave none.
+@derive(Copy, Eq)
+export enum ChannelError {
+    Closed,
+    /// The task was stopped, by the end of a `race` or of a `timeout` around it.
+    Stopped,
+}
+
+impl Show for ChannelError {
+    fn show(self: &Self, out: &mut Writer) {
+        out.write(match *self {
+            .Closed => "the channel is closed",
+            .Stopped => "stopped",
+        })
+    }
+}
+
+struct State[T, A] {
+    /// The values from `first` on, round its end.
+    values: Vec[Option[T], A],
+    first: usize,
+    count: usize,
+    is_closed: bool,
+    /// Those that wait to put a value in, where it is full. None does where others wait to take one.
+    senders: Waiters[T],
+    receivers: Waiters[T],
+}
+
+// One task at a time has the state, and a value goes from one to another.
+unsafe impl[T: Send, A: Send] Send for Channel[T, A] { }
+unsafe impl[T: Send, A: Send] Sync for Channel[T, A] { }
+
+impl[T, A: Alloc] Channel[T, A] {
+    /// One that holds `length` values. Where that is 0 a value goes from a task to a task, each of which
+    /// waits for the other.
+    export fn new(alloc: A, length: usize) -> Channel[T, A] {
+        mut values: Vec[Option[T], A] = Vec.new(alloc.move())
+        values.reserve(length)
+        for _ in 0..length {
+            values.push(None)
+        }
+        Channel(
+            state: Mutex.new(
+                State(
+                    values: values.move(),
+                    first: 0,
+                    count: 0,
+                    is_closed: false,
+                    senders: Waiters.new(),
+                    receivers: Waiters.new(),
+                ),
+            ),
+        )
+    }
+
+    /// Puts `value` in, once there is room. Where it gives an error the value is dropped.
+    export async fn send(self: &Self, value: T) -> Result[(), ChannelError] {
+        let task = this_task().await()
+        if begin(task).await() is Err(_) {
+            fail ChannelError.Stopped
+        }
+        mut waiter = Waiter.new(task, Some(value.move()))
+        let at: *mut Waiter[T] = &mut waiter
+        unsafe {
+            let is_done = self.state.lock(|state| unsafe {
+                state.send(at)
+                (*at).is_done
+            })
+            if !is_done {
+                self.finish(at, Side.Sender).await()?
+            }
+            if (*at).value is Some(_) {
+                fail ChannelError.Closed
+            }
+        }
+        Ok(())
+    }
+
+    /// The next value, once there is one. After `close` it gives those that are left, then `Closed`.
+    export async fn receive(self: &Self) -> Result[T, ChannelError] {
+        let task = this_task().await()
+        if begin(task).await() is Err(_) {
+            fail ChannelError.Stopped
+        }
+        mut waiter: Waiter[T] = Waiter.new(task, None)
+        let at: *mut Waiter[T] = &mut waiter
+        unsafe {
+            let is_done = self.state.lock(|state| unsafe {
+                state.receive(at)
+                (*at).is_done
+            })
+            if !is_done {
+                self.finish(at, Side.Receiver).await()?
+            }
+            match replace(&mut (*at).value, None) {
+                Some(value) => Ok(value.move()),
+                None => fail ChannelError.Closed,
+            }
+        }
+    }
+
+    /// Has it take no more values: who waits to put one in is given `Closed`, and so is who waits to take
+    /// one out.
+    export fn close(self: &Self) {
+        self.state.lock(|state| {
+            state.is_closed = true
+            unsafe {
+                state.senders.end_all()
+                state.receivers.end_all()
+            }
+        })
+    }
+
+    /// Ends the operation of a waiter: it waits until that is done.
+    async unsafe fn finish(
+        self: &Self,
+        at: *mut Waiter[T],
+        side: Side,
+    ) -> Result[(), ChannelError] {
+        unsafe {
+            let task = (*at).task
+            loop {
+                end_turn().await()
+                let (is_done:, is_stopped:) = self.state.lock(|state| unsafe {
+                    let is_done = (*at).is_done
+                    let is_stopped = !is_done && Task.is_stopped(task)
+                    if is_stopped {
+                        let waiters = match side {
+                            .Sender => &mut state.senders,
+                            .Receiver => &mut state.receivers,
+                        }
+                        waiters.remove(at)
+                    }
+                    (is_done:, is_stopped:)
+                })
+                if is_stopped {
+                    fail ChannelError.Stopped
+                }
+                if is_done {
+                    return Ok(())
+                }
+            }
+        }
+    }
+}
+
+@derive(Copy)
+enum Side { Sender, Receiver }
+
+impl[T, A: Alloc] State[T, A] {
+    unsafe fn send(self: &mut Self, at: *mut Waiter[T]) {
+        unsafe {
+            if self.is_closed {
+                (*at).is_done = true
+            } else if self.receivers.pop() is Some(receiver) {
+                (*receiver).value = replace(&mut (*at).value, None)
+                Waiter.end(receiver)
+                (*at).is_done = true
+            } else if self.count < self.values.len() {
+                self.put(at)
+                (*at).is_done = true
+            } else {
+                self.senders.push(at)
+            }
+        }
+    }
+
+    unsafe fn receive(self: &mut Self, at: *mut Waiter[T]) {
+        unsafe {
+            if self.count > 0 {
+                (*at).value = replace(&mut self.values[self.first], None)
+                self.first = (self.first + 1) % self.values.len()
+                self.count -= 1
+                if self.senders.pop() is Some(sender) {
+                    self.put(sender)
+                    Waiter.end(sender)
+                }
+                (*at).is_done = true
+            } else if self.senders.pop() is Some(sender) {
+                (*at).value = replace(&mut (*sender).value, None)
+                Waiter.end(sender)
+                (*at).is_done = true
+            } else if self.is_closed {
+                (*at).is_done = true
+            } else {
+                self.receivers.push(at)
+            }
+        }
+    }
+
+    /// Takes the value of a sender, as there is room for one.
+    unsafe fn put(self: &mut Self, sender: *mut Waiter[T]) {
+        let last = (self.first + self.count) % self.values.len()
+        self.values[last] = unsafe { replace(&mut (*sender).value, None) }
+        self.count += 1
+    }
+}

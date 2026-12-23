@@ -6,11 +6,12 @@ use std::sync::LazyLock;
 use std::thread;
 
 use corpus::{
-    Fixture, FixturePackage, Mode, Mutator, Outcome, Suite, hype_files, repository, side_by_side,
+    Fixture, FixturePackage, Half, Mode, Mutator, Outcome, Suite, hype_files, repository,
+    side_by_side,
 };
 use sema::{Machine, PackageId, PackagePlace, Program, Role};
 use source::SourceFile;
-use syntax::Ast;
+use syntax::{Ast, Tokens};
 use target::Target;
 
 /// A program checked, and the bodies it checked as text.
@@ -154,9 +155,12 @@ fn case_name(file: &str) -> &str {
     file.strip_suffix(".hype").unwrap()
 }
 
+/// The cases this compiler leaves no file of out.
+const OF_BOTH: Half = Half::OfBoth(Tokens::leaves_out);
+
 #[test]
 fn check() {
-    let corpus = Suite::Check.corpus();
+    let corpus = Suite::Check.corpus().of(OF_BOTH);
     corpus.check(Mode::from_env(), |name, text| {
         let checked = checked_fixture(&Fixture::parse(case_name(name), text));
         let errors = checked.errors();
@@ -180,7 +184,7 @@ fn check() {
 /// What the lowering makes of each body: the blocks it runs in.
 #[test]
 fn mir() {
-    let corpus = Suite::Mir.corpus();
+    let corpus = Suite::Mir.corpus().of(OF_BOTH);
     corpus.check(Mode::from_env(), |name, text| {
         let checked = checked_fixture(&Fixture::parse(case_name(name), text));
         assert_eq!(checked.errors(), "", "{text}");
@@ -243,7 +247,7 @@ struct Reached {
 fn any_program_that_parses_is_checked_and_run() {
     let mut cases = Vec::new();
     for suite in [Suite::Check, Suite::Mir] {
-        cases.extend(suite.corpus().cases());
+        cases.extend(suite.corpus().of(OF_BOTH).cases());
     }
     let reached = side_by_side(&cases, |nth, case| check_mutants(case, nth));
     let checked: usize = reached.iter().map(|reached| reached.checked).sum();

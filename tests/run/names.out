@@ -1,0 +1,11 @@
+192.0.2.1: 192.0.2.1
+2001:db8::1: 2001:db8::1
+: no machine has the name
+a..b: no machine has the name
+127.1: no machine has the name
+a b: no machine has the name
+here: Ok(true)
+met: Ok(true)
+met by address: Ok(true)
+gone: no machine has the name
+--- status 0

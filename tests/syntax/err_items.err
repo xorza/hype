@@ -79,6 +79,24 @@ pub effect Choose[T, comptime N: usize] { fn choose(self: &Self, value: T) -> T 
 err_items.hype:36:12: error: an effect takes no generic parameters, as its name alone stands for what implements it
 effect None[] { fn none(self: &Self) }
            ^
+err_items.hype:38:15: error: a library is named by a text of one line, which is not empty and has no `${}` and no `\`
+unsafe extern "" fn unnamed()
+              ^
+err_items.hype:40:15: error: a library is named by a text of one line, which is not empty and has no `${}` and no `\`
+unsafe extern "a${b}" fn put() -> i32
+              ^
+err_items.hype:42:15: error: a library is named by a text of one line, which is not empty and has no `${}` and no `\`
+unsafe extern "a\n" fn escaped()
+              ^
+err_items.hype:44:12: error: expected `fn`, found `struct`
+extern "a" struct Q { }
+           ^^^^^^
+err_items.hype:46:8: error: the words before `fn` stand in one order: `pub async unsafe extern fn`
+extern unsafe "a" fn misplaced()
+       ^^^^^^
+err_items.hype:46:15: error: expected `fn`, found a string
+extern unsafe "a" fn misplaced()
+              ^
 
 File
   items:
@@ -185,3 +203,9 @@ File
             Param mutability=Shared name=self
               ty: Unary op=Ref
                 operand: Name Self
+    Fn visibility=Private asyncness=Plain safety=Unsafe linkage=Extern name=unnamed
+    Fn visibility=Private asyncness=Plain safety=Unsafe linkage=Extern name=put
+      ret: Name i32
+    Fn visibility=Private asyncness=Plain safety=Unsafe linkage=Extern name=escaped
+    Error
+    Error

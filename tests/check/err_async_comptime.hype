@@ -1,0 +1,15 @@
+// Its bytes are known once every function is checked, and a comptime value is computed before.
+async fn double(n: u32) -> u32 { n * 2 }
+
+fn count(_job: &async fn() -> u32) -> u32 { 3 }
+
+fn made() -> u32 { count(async || double(1).await()) }
+
+comptime COUNT = made()
+
+// It holds none.
+fn two(n: u32) -> u32 { n + 2 }
+
+comptime TWO = two(0)
+
+fn main() { }

@@ -46,6 +46,19 @@ Mir ─build→ form ─rewrite, thread, join→ form ─inline, callees first, 
 - **`--dump ir` prints it, and `--verify` holds each step's result to be well formed**: `tests/ir/` keeps what small
   functions become, each `@cold`, so that it is seen by itself.
 
+## A function that waits
+
+- **It is one function, `run(frame, task)`, which gives whether it has ended**, and goes on from the state its frame names. A
+  caller calls it again in each turn, down to the one that waits, so a debugger shows the calls of a task that runs, and
+  nothing is dispatched but by a number. Refused: a frame that holds what to go on with, as Swift's and C++'s, a call through
+  a pointer at each return. Cost: a turn passes each caller on the way down.
+- **`task` is a parameter**, as an effect's implementation is, so nothing is a thread's own.
+- **A local whose address goes nowhere stays a local**: it is written to the frame only where a wait does happen, and read
+  back after. A call that has its answer at once costs the call and one test.
+- **A run always reaches its end**, as a task is stopped by an error, so a frame in the middle has no destructor.
+- **The table of an `async fn` states where the room of its run starts**, beside the size and the alignment, so whoever has
+  the closure alone can run it.
+
 ## Doing less
 
 - **A step writes a new function and changes none.** Each instruction goes through one `push` that folds constants,
@@ -64,7 +77,8 @@ Mir ─build→ form ─rewrite, thread, join→ form ─inline, callees first, 
   not needed, an edit of what is written.
 - **A load gives what is known to be there**, by a load or a write before it, up to a write that may change it. Two addresses
   are apart where they are of two slots, of a slot and what the function is given, or of one base with other offsets; no type
-  says so. A copy is known as one, so a load from it reads where it came from. Refused: a graph of memory's versions, as
+  says so. A copy is known as one, so a load from it reads where it came from, unless the copy may have written there: a value
+  moved through a local may go to where it overlaps its old place, as the result of a run does. Refused: a graph of memory's versions, as
   LLVM's `MemorySSA`, for what a list of 24 does.
 - **A jump that knows how the next block goes on goes there itself**, by a copy of that block of up to 6 instructions, as
   LLVM's [`JumpThreading`](https://github.com/llvm/llvm-project/blob/main/llvm/lib/Transforms/Scalar/JumpThreading.cpp),

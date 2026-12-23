@@ -779,6 +779,14 @@ pub(crate) enum SemaError {
     MarkerUnknown {
         at: Location,
     },
+    /// `@exact` on a parameter whose fields make it so.
+    ExactAlready {
+        at: Location,
+    },
+    /// `@exact` on anything but a type parameter of a struct or an enum.
+    ExactPlace {
+        at: Location,
+    },
     /// `@inline` or `@cold` on anything but a function with a body.
     HintPlace {
         at: Location,
@@ -1155,6 +1163,20 @@ pub(crate) enum SemaError {
     /// A comptime value, `def`, whose computing makes a system call.
     ComptimeSyscall {
         def: DefId,
+    },
+    /// A comptime value, `def`, that has a pointer or a `&mut` to a block of the heap.
+    ComptimeHeld {
+        def: DefId,
+    },
+    /// A comptime value, `def`, that refers to a block of the heap and to a `ty`, which is not `Copy`.
+    ComptimeMoved {
+        def: DefId,
+        ty: TyId,
+    },
+    /// What the function of a `comptime` value has beside its heap and its result, or the function,
+    /// where it takes no heap.
+    ComptimeFnShape {
+        at: Location,
     },
     /// A comptime value, `def`, whose computing takes more than `fuel` steps.
     ComptimeOutOfFuel {
@@ -2953,6 +2975,17 @@ impl SemaError {
                 ),
                 at,
             ),
+            Self::ExactAlready { at } => (
+                String::from(
+                    "the parameter is exact with no `@exact`: a field has it behind a `&mut` or a \
+                     `*mut`, in a `fn` that takes it or in a `dyn`, or no field uses it",
+                ),
+                at,
+            ),
+            Self::ExactPlace { at } => (
+                String::from("`@exact` stands on a type parameter of a struct or an enum"),
+                at,
+            ),
             Self::HintPlace { at } => (
                 format!(
                     "`{}` hints how fast a function should be, and stands on one with a body",
@@ -3867,6 +3900,29 @@ impl SemaError {
                 );
                 (message, program.def_location(def))
             }
+            Self::ComptimeHeld { def } => (
+                format!(
+                    "{} holds memory of the heap, which ends with its computing: `Box.leak` \
+                     gives what lives on",
+                    comptime(def)
+                ),
+                program.def_location(def),
+            ),
+            Self::ComptimeMoved { def, ty } => (
+                format!(
+                    "{} refers to {} that comptime code made, which is no data of the program, as it \
+                     is not `Copy`",
+                    comptime(def),
+                    program.ty_phrase(ty)
+                ),
+                program.def_location(def),
+            ),
+            Self::ComptimeFnShape { at } => (
+                String::from(
+                    "the function of a `comptime` value is `fn(heap: Heap) -> T { }`, with nothing else",
+                ),
+                at,
+            ),
             Self::ComptimeOutOfFuel { def, fuel } => (
                 format!("computing {} takes more than {fuel} steps", comptime(def)),
                 program.def_location(def),

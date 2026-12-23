@@ -34,3 +34,13 @@ fn g(f: &fn() uses impl Out) { }
 // An effect has no parameters, and what follows is read.
 pub effect Choose[T, comptime N: usize] { fn choose(self: &Self, value: T) -> T }
 effect None[] { fn none(self: &Self) }
+
+unsafe extern "" fn unnamed()
+
+unsafe extern "a${b}" fn put() -> i32
+
+unsafe extern "a\n" fn escaped()
+
+extern "a" struct Q { }
+
+extern unsafe "a" fn misplaced()

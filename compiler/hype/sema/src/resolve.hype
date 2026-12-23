@@ -18,7 +18,7 @@ use program.def.{Def, DefId, DefKind, Parent}
 use program.deprecated.note_use
 use program.error.{ArgOf, EffectBlockWhy, LangUse, SemaError}
 use program.field.Field
-use program.generic_param.{GenericKind, GenericParam, ParamOrigin}
+use program.generic_param.{ExactParam, GenericKind, GenericParam, ParamOrigin}
 use program.impl_block.{ImplBlock, ImplId, ImplMark, ImplOf, Owner}
 use program.instance.Instance
 use program.lazy.Lazy
@@ -99,6 +99,9 @@ pub struct Resolver {
     /// The arguments of type parameters written before every struct and enum is known
     /// must-close or not, which wait for it: none once [`structs`](Self::structs) knows.
     pub marked_args: Option[Vec[MarkedArg]],
+    /// The parameters marked `@exact`, from where they are read to where [`structs`](Self::structs)
+    /// takes them.
+    pub exact_params: Vec[ExactParam],
     /// What each name a body declares stands for where the body is being read, by the
     /// name's index: so a type written in a body sees it, as its expressions do.
     visible: Vec[Option[Local]],
@@ -182,14 +185,14 @@ impl From[Entity] for Named {
     }
 }
 
-/// Whether a list of generic parameters may give a type parameter a default.
+/// What a list of generic parameters is of.
 @derive(Copy, Eq)
-pub enum Defaults {
-    /// A struct's or an enum's last ones may.
-    Last,
-    /// A function's and an `impl` block's do not: an argument left out of an expression is
-    /// inferred, never defaulted.
-    Refused,
+pub enum ParamsOf {
+    /// A struct or an enum: its last type parameters may have a default, and each may be `@exact`.
+    Adt,
+    /// A function, a trait or an `impl` block. None has a default, as an argument left out of an
+    /// expression is inferred, and none is `@exact`, as each has no fields.
+    Other,
 }
 
 /// What a name written stands for: the kind a place takes.
@@ -251,6 +254,7 @@ impl Resolver {
             args: Vec.new(heap),
             defaults_open: Vec.new(heap),
             marked_args: is_marking.then(|| Vec.new(heap)),
+            exact_params: Vec.new(heap),
             visible: Vec.new(heap),
             hidden: Vec.new(heap),
         )

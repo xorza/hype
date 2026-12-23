@@ -320,6 +320,8 @@ nodes! {
         asyncness: Asyncness,
         safety: Safety,
         linkage: Linkage,
+        /// The text between the quotes after `extern`: the library that holds the function.
+        library: Option<TokenId>,
         name: TokenId,
         generics: NodeList,
         params: NodeList,
@@ -541,6 +543,9 @@ nodes! {
         uses: NodeList,
         marks: NodeList,
     },
+    /// `fn(heap: Heap) -> T { … }`, the value of a `comptime` binding: what its function returns.
+    /// `signature` is a `FnType`.
+    ComptimeFn { signature: NodeId, body: NodeId },
     /// `mut name`, in a pattern.
     MutBind { name: TokenId },
     /// `_`, in a pattern.

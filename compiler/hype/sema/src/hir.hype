@@ -17,8 +17,8 @@ use program.names.{args_text, def_path, item_name, ty_name, value_text}
 use program.package.Symbol
 use program.result_source.ResultSource
 use program.subst.is_broken
-use program.ty.{ArgsId, PositionsId, TyId, TyKind}
-use syntax.node.{Mutability, NodeId, RangeLimits}
+use program.ty.{ArgsId, FnTy, PositionsId, TyId, TyKind}
+use syntax.node.{Asyncness, Mutability, NodeId, RangeLimits}
 use value.{Value, ValueId}
 use value.bin_op.BinOp
 use value.conversion.{Conversion, ConvertTy}
@@ -65,6 +65,7 @@ pub struct ClosureBody {
     pub params: Run,
     /// Its run of the body's `captures`.
     pub captures: Run,
+    pub asyncness: Asyncness,
     pub env: Env,
     pub ret: TyId,
     /// The parameters of its own that its `fn` type says `ret` depends on.
@@ -316,6 +317,11 @@ fn is_known(program: &Program, ty: TyId) -> bool {
     program.types[ty] != TyKind.Error && !is_broken(program, ty)
 }
 
+/// What stands before the name of a function that may wait.
+fn async_word(program: &Program, def: DefId) -> &Str from static {
+    if program.is_async(def) { "async " } else { "" }
+}
+
 impl Hir {
     /// Whether nothing in the body stands where an error is reported, so every expression
     /// and binding has its type. `ret` is what the function returns.
@@ -330,7 +336,7 @@ impl Hir {
     /// Appends the body of the function `def` as text: its path, parameters and result, then
     /// a line an expression with its type, what it holds indented under it.
     pub fn dump(self: &Self, program: &Program, def: DefId, ret: TyId, out: &mut String) {
-        out.append("${def_path(program, def)}(")
+        out.append("${async_word(program, def)}${def_path(program, def)}(")
         mut others = self.bindings.iter()
         for nth in 0..self.param_count {
             let binding = others.next() else { break }
@@ -346,7 +352,8 @@ impl Hir {
         out.append(") -> ${ty_name(program, ret)}\n")
         self.dump_expr(program, self.root, "", 1, out)
         for closure in &self.closures {
-            out.append("${def_path(program, closure.def)}(")
+            let word = async_word(program, closure.def)
+            out.append("${word}${def_path(program, closure.def)}(")
             for nth in closure.params {
                 if nth > closure.params.start() {
                     out.append(", ")
@@ -432,12 +439,20 @@ impl Hir {
             .Call(callee:, generics:, args:) => {
                 list = args
                 let generics = args_text(program, generics)
-                out.append("Call ${item_name(program, callee)}${generics}")
+                let word = if program.is_async(callee) { "Await" } else { "Call" }
+                out.append("${word} ${item_name(program, callee)}${generics}")
             },
             .CallFn(callee:, args:) => {
                 children[0] = (label: "", child: Some(callee))
                 list = args
-                out.append("CallFn")
+                let ty = match program.types[self.tys[callee]] {
+                    .Ref(pointee:, ..) => pointee,
+                    _ => self.tys[callee],
+                }
+                out.append(match program.types[ty] {
+                    .Fn(FnTy(asyncness: .Async, ..)) => "AwaitFn",
+                    _ => "CallFn",
+                })
             },
             .Own(closure) => {
                 children[0] = (label: "", child: Some(closure))

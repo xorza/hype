@@ -1,0 +1,222 @@
+//! What is one for the sockets of every system: how one is opened and closed. One is named by the
+//! address of its `Source`.
+
+use core.marker.Copy
+use core.ptr.from_address
+use core.target
+use core.target.Os
+use net.address.{Address, Ip}
+use net.calls
+use net.calls.Kind
+use net.failure.Failure
+use net.net_error.NetError
+use net.raw_address.{RawAddress, family_number}
+use tasks.scheduler.Scheduler
+use tasks.source.{Family, Side, Source}
+use tasks.task
+use tasks.task.this_task
+
+/// A socket at an address of this machine, and that address.
+@derive(Copy)
+export struct Bound { pub(parent) socket: usize, pub(parent) address: Address }
+
+/// A connection, and who made it.
+@derive(Copy)
+export struct Accepted { pub(parent) socket: usize, pub(parent) from: Address }
+
+/// A message that came: how long it is, and who sent it.
+@derive(Copy)
+export struct Received { export count: usize, export from: Address }
+
+/// How many connections wait to be accepted: a system takes its own bound where that is less.
+comptime WAITING_MAX = 4096_i32
+
+/// The record a number stands for, which `Bound`, `Accepted` or a connection has.
+pub(parent) unsafe fn source_of(socket: usize) -> *mut Source {
+    from_address(socket)
+}
+
+/// Opens a socket at an address: one that listens, or that messages come to.
+pub(parent) unsafe fn bind(at: Address, kind: Kind) -> Result[Bound, NetError] {
+    unsafe {
+        let first = bound(at, kind)
+        // A machine with no IPv6 has the addresses of the other kind alone.
+        let given = if first is Err(.NoFamily) && at.ip.is_any() {
+            bound(Address(ip: Ip.V4([0, 0, 0, 0]), port: at.port), kind)
+        } else {
+            first
+        }
+        match given {
+            Ok(bound) => Ok(bound),
+            Err(failure) => fail failure.error(),
+        }
+    }
+}
+
+unsafe fn bound(at: Address, kind: Kind) -> Result[Bound, Failure] {
+    unsafe {
+        let family = at.ip.family()
+        let socket = calls.new_socket(family_number(family), kind)?
+        let address = match name(socket, at, kind) {
+            Ok(address) => address,
+            Err(failure) => {
+                calls.close_socket(socket)
+                fail failure
+            },
+        }
+        Ok(Bound(socket: open(socket, family)?.address(), address:))
+    }
+}
+
+/// Has a socket be at an address, and gives it with the port the system chose.
+unsafe fn name(socket: usize, at: Address, kind: Kind) -> Result[Address, Failure] {
+    unsafe {
+        let family = at.ip.family()
+        if family == Family.V6 {
+            calls.take_both_kinds(socket)?
+        }
+        if kind == Kind.Stream {
+            calls.reuse_port(socket)?
+        }
+        calls.bind_socket(socket, &mut RawAddress.of(at, family))?
+        if kind == Kind.Stream {
+            calls.listen_at(socket, WAITING_MAX)?
+        }
+        mut given = RawAddress.new()
+        calls.local_address(socket, &mut given)?
+        Ok(given.address())
+    }
+}
+
+/// Opens a socket that listens at a path.
+pub(parent) unsafe fn listen_at_path(path: &Str) -> Result[*mut Source, NetError] {
+    unsafe {
+        at_path(path, |socket, raw| unsafe {
+            calls.bind_socket(socket, raw)?
+            calls.listen_at(socket, WAITING_MAX)
+        })
+    }
+}
+
+/// A connection to who listens at a path. Windows does not say that its call for that never waits.
+pub(parent) unsafe fn connect_to_path(path: &Str) -> Result[*mut Source, NetError] {
+    unsafe {
+        match at_path(path, |socket, raw| unsafe { calls.connect_to(socket, raw) }) {
+            Ok(source) => Ok(source),
+            // Windows does not tell a path that is not there from one nobody listens at any more.
+            Err(.BadPath) if RawAddress.at_path(path) is Some(_) => fail NetError.Refused,
+            Err(error) => fail error,
+        }
+    }
+}
+
+unsafe fn at_path(
+    path: &Str,
+    begin: &mut fn(usize, &mut RawAddress) -> Result[(), Failure],
+) -> Result[*mut Source, NetError] {
+    mut raw = RawAddress.at_path(path) else { fail NetError.BadPath }
+    unsafe {
+        let socket = match calls.new_socket(family_number(Family.Unix), Kind.Stream) {
+            Ok(socket) => socket,
+            Err(failure) => fail failure.error(),
+        }
+        match begin(socket, &mut raw) {
+            Ok(_) => open_stream(socket, Family.Unix),
+            Err(failure) => {
+                calls.close_socket(socket)
+                match failure {
+                    // Linux says so where more wait to be accepted than may, and the others that it is refused.
+                    .NotYet => fail NetError.Refused,
+                    // `ENOENT` and `ENOTDIR`. Windows says that the network is down.
+                    .Error(.Other(2 | 20) | .Unreachable) => fail NetError.BadPath,
+                    _ => fail failure.error(),
+                }
+            },
+        }
+    }
+}
+
+/// The record of a socket, which is closed where the system cannot tell of it.
+unsafe fn open(socket: usize, family: Family) -> Result[*mut Source, Failure] {
+    unsafe {
+        match (*Scheduler.of_program()).open(socket, family) {
+            Ok(source) => Ok(source),
+            Err(code) => {
+                calls.close_socket(socket)
+                fail calls.failure(code)
+            },
+        }
+    }
+}
+
+/// A socket that sends messages to one address, and receives those from there alone. It is told where nobody is
+/// there.
+@when(target.os != Os.Windows)
+pub(parent) unsafe fn open_messages(to: Address) -> Result[*mut Source, NetError] {
+    unsafe {
+        match messages(to) {
+            Ok(source) => Ok(source),
+            // Linux says so where no port is free for it.
+            Err(.NotYet) => fail NetError.AddressInUse,
+            Err(failure) => fail failure.error(),
+        }
+    }
+}
+
+@when(target.os != Os.Windows)
+unsafe fn messages(to: Address) -> Result[*mut Source, Failure] {
+    unsafe {
+        let family = to.ip.family()
+        let socket = calls.new_socket(family_number(family), Kind.Datagram)?
+        if calls.connect_to(socket, &mut RawAddress.of(to, family)) is Err(failure) {
+            calls.close_socket(socket)
+            fail failure
+        }
+        open(socket, family)
+    }
+}
+
+/// As `open`, of a connection.
+pub(parent) unsafe fn open_stream(socket: usize, family: Family) -> Result[*mut Source, NetError] {
+    unsafe {
+        if family != Family.Unix {
+            // Where it fails, small writes are slower.
+            calls.write_at_once(socket).drop()
+        }
+        match open(socket, family) {
+            Ok(source) => Ok(source),
+            Err(failure) => fail failure.error(),
+        }
+    }
+}
+
+/// Starts what may wait, where it enters no socket first.
+pub(parent) async fn begin() -> Result[(), NetError] {
+    match task.begin(this_task().await()).await() {
+        Ok(_) => Ok(()),
+        Err(_) => fail NetError.Stopped,
+    }
+}
+
+/// Has the task be the one that reads or writes, until it leaves.
+pub(parent) async unsafe fn enter(source: *mut Source, side: Side) -> Result[(), NetError] {
+    match unsafe { Source.enter(source, side).await() } {
+        Ok(_) => Ok(()),
+        Err(_) => fail NetError.Stopped,
+    }
+}
+
+pub(parent) unsafe fn finish(source: *mut Source) -> Result[(), NetError] {
+    match unsafe { calls.end_writes((*source).number) } {
+        Ok(_) => Ok(()),
+        Err(failure) => fail failure.error(),
+    }
+}
+
+pub(parent) unsafe fn close(source: *mut Source) {
+    unsafe {
+        // The system tells of it no more. What it told before is of a record that is there still.
+        calls.close_socket((*source).number)
+        (*(*source).scheduler).close(source)
+    }
+}

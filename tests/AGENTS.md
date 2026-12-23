@@ -1,6 +1,6 @@
 # Tests
 
-The cases both compilers of Hype are held to, the one in Rust and the one in Hype. They belong to no
+The cases the compilers of Hype are held to, the one in Rust and the one in Hype. They belong to no
 crate. A folder is a suite, a case a `.hype`
 file in it, and what the case gives stands beside it, in a file whose extension says what is
 promised.
@@ -39,6 +39,9 @@ Decisions:
 - **The extension says who must match a file.** `.out` is the language's: each compiler that builds
   the program gives it. `.err` is the one text of an error or a warning, the same from both.
   `.ast`, `.hir` and `.mir` are the forms of the compiler in Rust, which the one in Hype gives while it is held to it.
+- **A case with a file that the one in Rust leaves out is the one in Hype's alone**, told by the file and not by its name
+  or a list, so it stands in the suite of its stage. Which file that is, its
+  [`AGENTS.md`](../compiler/rust/AGENTS.md) says.
 - **One folder at the root, a suite a stage**, as rustc keeps
   [its suites](https://rustc-dev-guide.rust-lang.org/tests/compiletest) in `tests/`. Refused: a
   folder of the crate that runs them, which another compiler cannot reach for; and `language/`

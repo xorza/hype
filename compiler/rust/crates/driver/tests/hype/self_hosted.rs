@@ -11,14 +11,16 @@ use std::sync::LazyLock;
 
 use collections::Table;
 use corpus::{
-    Fixture, Mode, Mutator, Outcome, Suite, hype_files, is_manifest_path, repository, side_by_side,
+    Corpus, Executable, Fixture, Mode, Mutator, Outcome, Suite, hype_files, is_manifest_path,
+    repository, side_by_side,
 };
 use source::SourceFile;
-use syntax::Ast;
+use syntax::{Ast, Tokens};
 
 use crate::{
-    Run, SCRATCH, TARGETS, bootstrap, children_beside, copy_tree, ended, executable_name, fixture,
-    library_beside, package, printed, repository_beside, starts_others, transcript, workspace,
+    OF_BOTH, OF_HYPE, Run, SCRATCH, TARGETS, bootstrap, children_beside, copy_tree, ended,
+    executable_name, fixture, leave_out, library_beside, native, package, printed,
+    repository_beside, starts_others, transcript, workspace,
 };
 
 /// Where the compiler in Hype lies in the repository, and in a copy of it.
@@ -191,12 +193,13 @@ impl Case {
     }
 }
 
-/// The cases of a suite, each a package in a folder of its name, all beside the library in the
-/// folder of the suite in `group`.
-pub(crate) fn cases(group: &str, suite: Suite) -> Vec<Case> {
-    let group = format!("{group}/{}", suite.name());
+/// The cases of a corpus, each a package in a folder of its name, all beside the library in the
+/// folder of the corpus in `group`.
+pub(crate) fn cases(group: &str, corpus: &Corpus) -> Vec<Case> {
+    let suite = corpus.folder.file_name().unwrap().to_str().unwrap();
+    let group = format!("{group}/{suite}");
     library_beside(&group);
-    let cases = suite.corpus().cases();
+    let cases = corpus.cases();
     let written = cases.iter().map(|path| {
         let text = fs::read_to_string(path).unwrap();
         let file = path.file_name().unwrap().to_str().unwrap();
@@ -211,9 +214,16 @@ pub(crate) fn cases(group: &str, suite: Suite) -> Vec<Case> {
     written.collect()
 }
 
+/// The cases of a suite that both compilers check, beside what both have of the library.
+fn cases_of_both(suite: Suite) -> Vec<Case> {
+    let cases = cases("self", &suite.corpus().of(OF_BOTH));
+    leave_out(&cases[0].above().join("library"));
+    cases
+}
+
 /// The checks of a suite whose cases may be wrong, each alone, for the first target.
 fn checks_apart(suite: Suite, dump: &'static str) -> Vec<Check> {
-    let cases = cases("self", suite).into_iter();
+    let cases = cases_of_both(suite).into_iter();
     let checks = cases.map(|case| Check {
         folder: case.folder,
         package: String::from("."),
@@ -228,7 +238,7 @@ fn checks_apart(suite: Suite, dump: &'static str) -> Vec<Check> {
 /// with the library as one workspace, which has it checked once, and of every other case alone.
 /// What each lists as `allow_unsafe` is the workspace's to say.
 fn checks_together(suite: Suite) -> Vec<Check> {
-    let (together, alone): (Vec<_>, Vec<_>) = cases("self", suite)
+    let (together, alone): (Vec<_>, Vec<_>) = cases_of_both(suite)
         .into_iter()
         .partition(|case| case.has_library);
     let root = together[0].folder.parent().unwrap();
@@ -277,6 +287,53 @@ fn ir() {
             text: run.stdout,
         }]
     });
+}
+
+/// The cases with a file that the compiler in Rust leaves out: the errors and the bodies of each.
+#[test]
+#[ignore = "`cargo gate-self` runs it"]
+fn a_case_of_this_compiler_alone_is_checked() {
+    for (suite, form) in [(Suite::Check, "hir"), (Suite::Mir, "mir")] {
+        let corpus = suite.corpus().of(OF_HYPE);
+        corpus.check(Mode::from_env(), |name, text| {
+            checked_alone(name, text, form)
+        });
+    }
+    // Only so is what one gives written down: `a_program_gives_what_its_case_says` holds each to it.
+    library_beside("alone-run");
+    let corpus = Suite::Run.corpus().of(OF_HYPE);
+    corpus.check(Mode::from_env(), |name, text| {
+        let (name, above) = package("alone-run", name, text);
+        let output = format!("{name}.exe");
+        let built = hype(&above, &["build", "--output", &output, &name]);
+        assert_eq!(transcript(built), "--- status 0\n", "{name}");
+        let given = ended(&mut Command::new(above.join(output)), &above);
+        vec![Outcome {
+            extension: "out",
+            text: transcript(given),
+        }]
+    });
+}
+
+/// What a check gives of a case, its bodies in `form`.
+fn checked_alone(name: &str, text: &str, form: &'static str) -> Vec<Outcome> {
+    let (name, above) = package("alone", name, text);
+    let args = ["check", "--dump", form, "--target", TARGETS[0].0, "."];
+    let run = hype(&above.join(name), &args);
+    let mut outcomes = Vec::new();
+    if run.status == Some(0) {
+        outcomes.push(Outcome {
+            extension: form,
+            text: run.stdout,
+        });
+    }
+    if !run.stderr.is_empty() {
+        outcomes.push(Outcome {
+            extension: "err",
+            text: run.stderr,
+        });
+    }
+    outcomes
 }
 
 /// Those of the library, of the compiler in Hype and of the examples.
@@ -403,10 +460,11 @@ fn described(path: &str, text: &str, is_manifest: bool) -> String {
 #[ignore = "`cargo gate-self` runs it"]
 fn a_package_is_checked_as_the_one_in_rust_checks_it() {
     let mut checks = Vec::new();
-    let root = COMPILER.ancestors().nth(3).unwrap();
+    let root = repository_beside("self/of-both");
+    leave_out(&root);
     // The blocks alone: they are made of the typed bodies, which `Suite::Check` compares.
     checks.push(Check {
-        folder: root.to_path_buf(),
+        folder: root.clone(),
         package: String::from("."),
         dump: "mir",
         target: TARGETS[0].0,
@@ -415,7 +473,7 @@ fn a_package_is_checked_as_the_one_in_rust_checks_it() {
     for (target, _) in TARGETS {
         for package in ["library/core", "library/std"] {
             checks.push(Check {
-                folder: root.to_path_buf(),
+                folder: root.clone(),
                 package: String::from(package),
                 dump: "mir",
                 target,
@@ -554,11 +612,90 @@ fn a_program_the_one_in_hype_builds_starts_others() {
 
 /// The cases of a suite, each with what its `.out` says.
 fn expected(group: &str, suite: Suite) -> impl Iterator<Item = (Case, String)> {
-    let paths = suite.corpus().cases();
+    let corpus = suite.corpus();
+    let paths = corpus.cases();
     let expected = paths
         .into_iter()
         .map(|path| fs::read_to_string(path.with_extension("out")).unwrap());
-    cases(group, suite).into_iter().zip(expected)
+    cases(group, &corpus).into_iter().zip(expected)
+}
+
+/// An executable for Windows loads each library that a function it calls is declared of, and no
+/// other. One for macOS and one for Linux have none.
+#[test]
+#[ignore = "`cargo gate-self` runs it"]
+fn an_executable_loads_the_libraries_its_functions_name() {
+    const PROGRAM: &str = "\
+//- package
+name = \"mona.sockets\"
+unsafe = true
+allow_unsafe = [\"hype.std\"]
+dependencies = (std: (path: \"../library/std\"))
+//- main
+unsafe extern \"ws2_32.dll\" fn WSASetLastError(error: i32)
+unsafe extern fn GetTickCount64() -> u64
+unsafe extern \"ws2_32.dll\" fn WSAGetLastError() -> i32
+unsafe extern \"bcrypt.dll\" fn BCryptCloseAlgorithmProvider(handle: usize, flags: u32) -> i32
+unsafe extern \"unused.dll\" fn unused()
+
+fn main() -> u8 {
+    unsafe {
+        WSASetLastError(7)
+        if GetTickCount64() == 0 || BCryptCloseAlgorithmProvider(0, 0) == 0 { return 1 }
+        WSASetLastError(7)
+        u8.wrapping_from(WSAGetLastError())
+    }
+}
+
+fn never_called() { unsafe { unused() } }
+";
+    library_beside("self/libraries");
+    let (name, above) = package("self/libraries", "sockets.hype", PROGRAM);
+    let built = |target: &str| {
+        let args = ["build", "--verify", "--target", target, &name];
+        transcript(hype(&above, &args))
+    };
+    let target = "x86_64-windows";
+    assert_eq!(built(target), "--- status 0\n");
+    let folder = above.join(&name).join("build").join(target);
+    let file = fs::read(folder.join(executable_name(&name, target))).unwrap();
+    let mut slots = Vec::new();
+    let libraries: Vec<(String, Vec<String>)> = Executable::pe_imports(&file)
+        .into_iter()
+        .map(|(library, functions)| {
+            slots.extend(functions.iter().map(|&(_, slot)| slot));
+            let mut names: Vec<_> = functions.into_iter().map(|(name, _)| name).collect();
+            names.sort_unstable();
+            (library, names)
+        })
+        .collect();
+    let of = |library: &str| {
+        let found: Vec<_> = libraries
+            .iter()
+            .filter(|(name, _)| name == library)
+            .collect();
+        assert_eq!(found.len(), 1, "{libraries:?}");
+        found[0].1.join(" ")
+    };
+    assert_eq!(libraries.len(), 3, "{libraries:?}");
+    assert_eq!(of("ws2_32.dll"), "WSAGetLastError WSASetLastError");
+    assert_eq!(of("bcrypt.dll"), "BCryptCloseAlgorithmProvider");
+    assert!(of("kernel32.dll").contains("GetTickCount64"));
+    slots.sort_unstable();
+    let count = slots.len();
+    slots.dedup();
+    assert_eq!(slots.len(), count, "a slot each");
+    if format!("{ARCH}-{OS}") == target {
+        let run = ended(&mut native(&above, &name), &above);
+        assert_eq!(run.status, Some(7));
+    }
+
+    let of_macos = "--- stderr\nerror: an executable for macOS links the system's library alone, \
+                    so it has no `WSASetLastError` of `ws2_32.dll`\n--- status 1\n";
+    assert_eq!(built("aarch64-macos"), of_macos);
+    let of_linux = "--- stderr\nerror: an executable for Linux links no library, so it has no \
+                    external function `WSASetLastError`\n--- status 1\n";
+    assert_eq!(built("x86_64-linux"), of_linux);
 }
 
 /// The first line of what is told, as the usage below it names each compiler's own commands.
@@ -785,6 +922,7 @@ fn a_workspace_is_read_as_the_one_in_rust_reads_it() {
 #[ignore = "`cargo gate-self` runs it"]
 fn a_command_in_a_workspace_does_what_the_one_in_rust_does() {
     let root = workspace("self/commands");
+    leave_out(&root.with_file_name("library"));
     let host = format!("{ARCH}-{OS}");
     let programs = || {
         ["app", "tool"].map(|name| {
@@ -872,7 +1010,7 @@ fn a_changed_package_is_checked_as_the_one_in_rust_checks_it() {
     let mut mutator = Mutator::new(SEED);
     let mut checks = Vec::new();
     for (suite, dump) in [(Suite::Check, "hir"), (Suite::Mir, "mir")] {
-        for path in suite.corpus().cases() {
+        for path in suite.corpus().of(OF_BOTH).cases() {
             let text = fs::read_to_string(&path).unwrap();
             let name = path.file_stem().unwrap().to_str().unwrap();
             let case = Fixture::parse(name, &text);
@@ -891,7 +1029,8 @@ fn a_changed_package_is_checked_as_the_one_in_rust_checks_it() {
                     let lines = text.lines().filter(|line| line.contains("version"));
                     lines.map(String::from).collect::<Vec<_>>()
                 };
-                if versions(&text) != versions(case.files()[changed].1) {
+                if versions(&text) != versions(case.files()[changed].1) || Tokens::leaves_out(&text)
+                {
                     continue;
                 }
                 let mutant = format!("{name}_{nth}");

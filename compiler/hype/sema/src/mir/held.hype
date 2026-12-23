@@ -1,0 +1,332 @@
+//! What a body holds at each of its waits: what is there after them must have been kept somewhere.
+
+use collections.bit_set.BitSet
+use core.alloc.Heap
+use core.iter.Iterator
+use core.vec.Vec
+use mir.{Block, BlockId, ENTRY, Local, Mir, Place, Point, Projection, RESULT, Statement}
+use mir.move_paths.{Effect, MovePaths}
+use program.Program
+use program.frame.{is_lent, wait_of}
+
+/// The call at the end of `block`, which may wait.
+pub struct HeldAt {
+    pub block: BlockId,
+    /// Those held as it waits: what is read after it, and what something may refer to.
+    pub locals: BitSet[Local],
+    /// Those the call itself reads or writes.
+    pub named: BitSet[Local],
+}
+
+pub struct Held {
+    /// In the order of their blocks.
+    pub waits: Vec[HeldAt],
+    /// The locals whose address goes somewhere: to a reference, or to what is awaited.
+    pub lent: BitSet[Local],
+    /// Those that may hold a value where each block starts, by its index.
+    written: Vec[BitSet[Local]],
+    /// The parameters that are lent, as `by_address` finds them.
+    by_address: BitSet[Local],
+}
+
+impl Held {
+    /// Of a body that runs. The types of what is awaited are laid out.
+    pub fn find(program: &Program, mir: &Mir) -> Held {
+        let heap = program.heap
+        let count = mir.locals.len()
+        let by_address = by_address(program, mir)
+        let flow = Flow(heap:, mir:, by_address: &by_address)
+        mut lent: BitSet[Local] = BitSet.new(heap, count)
+        for statement in &mir.statements {
+            match *statement {
+                .Assign(value: .Ref(place:, ..) | .Own(place:, ..), ..) => {
+                    if !flow.is_elsewhere(place) {
+                        lent.insert(place.local)
+                    }
+                },
+                _ => { },
+            }
+        }
+        let written = flow.written_at_starts()
+        let live = flow.live_at_starts()
+        mut waits = Vec.new(heap)
+        mut now: BitSet[Local] = BitSet.new(heap, count)
+        for block in mir.blocks.ids() {
+            let (callee:, args:, dest:, next:) = match mir.blocks[block].terminator {
+                .Call(callee:, args:, dest:, next:) => (
+                    callee:,
+                    args: mir.operands(args),
+                    dest:,
+                    next:,
+                ),
+                _ => continue,
+            }
+            if wait_of(program, mir, callee, args) is None {
+                continue
+            }
+            now.set(&written[block.index()])
+            for at in mir.points_of(block) {
+                flow.step(at, &mut now, WithResult.No)
+            }
+            mut after: BitSet[Local] = BitSet.new(heap, count)
+            after.set(&live[next.index()])
+            flow.unwrite(dest, &mut after)
+            for local in mir.index_locals(dest) {
+                after.insert(local)
+            }
+            mut locals: BitSet[Local] = BitSet.new(heap, count)
+            let params = program.callee_types(callee).params
+            for nth in 0..args.len() {
+                if nth < params.len() && is_lent(program, params[nth]) {
+                    match args[nth] {
+                        .Move(place) if !flow.is_elsewhere(place) => {
+                            lent.insert(place.local)
+                            locals.insert(place.local)
+                        },
+                        _ => { },
+                    }
+                }
+            }
+            for local in mir.locals.ids() {
+                if now.contains(local) && (lent.contains(local) || after.contains(local)) {
+                    locals.insert(local)
+                }
+            }
+            waits.push(
+                HeldAt(block:, locals: locals.move(), named: named_at_end(program, mir, block)),
+            )
+        }
+        Held(
+            waits: waits.move(),
+            lent: lent.move(),
+            written: written.move(),
+            by_address: by_address.move(),
+        )
+    }
+
+    /// For each local of `among`, by its index, the others of them that may hold a value as one of
+    /// the two is given its own: they lie apart.
+    pub fn together(
+        self: &Self,
+        program: &Program,
+        mir: &Mir,
+        among: &BitSet[Local],
+    ) -> Vec[BitSet[Local]] {
+        let heap = program.heap
+        let flow = Flow(heap:, mir:, by_address: &self.by_address)
+        let count = mir.locals.len()
+        mut found: Vec[BitSet[Local]] = Vec.new(heap)
+        for _ in 0..count {
+            found.push(BitSet.new(heap, count))
+        }
+        mut now: BitSet[Local] = BitSet.new(heap, count)
+        for block in mir.blocks.ids() {
+            now.set(&self.written[block.index()])
+            for at in mir.points_of(block) {
+                flow.step(at, &mut now, WithResult.Yes)
+                let place = written_place(mir, at) else { continue }
+                if flow.is_elsewhere(place) || !among.contains(place.local) {
+                    continue
+                }
+                for other in mir.locals.ids() {
+                    if other != place.local && among.contains(other) && now.contains(other) {
+                        found[other.index()].insert(place.local)
+                        found[place.local.index()].insert(other)
+                    }
+                }
+            }
+        }
+        found
+    }
+}
+
+/// The locals that the end of a block reads or writes.
+fn named_at_end(program: &Program, mir: &Mir, block: BlockId) -> BitSet[Local] {
+    mut named: BitSet[Local] = BitSet.new(program.heap, mir.locals.len())
+    let at = Point(block:, statement: mir.blocks[block].statements.len())
+    MovePaths.effects(mir, at, |effect_def| match effect_def {
+        .Read(place) | .Move(place) | .Write(place) | .Drop(place) | .Deinit(place) => {
+            named.insert(place.local)
+        },
+    })
+    named
+}
+
+/// Whether a call's result counts as written after its step.
+enum WithResult { Yes, No }
+
+/// The parameters that are lent. Each lies with the caller, and its local is its address, which is
+/// there from the start and which a write reads.
+fn by_address(program: &Program, mir: &Mir) -> BitSet[Local] {
+    mut found: BitSet[Local] = BitSet.new(program.heap, mir.locals.len())
+    for nth in 0..mir.param_count {
+        let local = Mir.param(nth)
+        if is_lent(program, mir.locals[local].ty) {
+            found.insert(local)
+        }
+    }
+    found
+}
+
+/// What the statements of a body do to its locals.
+struct Flow { heap: Heap, mir: &Mir, by_address: &BitSet[Local] }
+
+impl Flow {
+    /// Whether a place is not in the frame: in what an address leads to.
+    fn is_elsewhere(self: &Self, place: Place) -> bool {
+        self.by_address.contains(place.local) || is_behind_address(self.mir, place)
+    }
+
+    fn is_whole_local(self: &Self, place: Place) -> bool {
+        self.mir.projection(place).is_empty() && !self.by_address.contains(place.local)
+    }
+
+    /// The locals that may hold a value where each block starts, by its index.
+    fn written_at_starts(self: &Self) -> Vec[BitSet[Local]] {
+        mut found = self.nothing_at_starts()
+        for nth in 0..self.mir.param_count {
+            found[ENTRY.index()].insert(Mir.param(nth))
+        }
+        mut now: BitSet[Local] = BitSet.new(self.heap, self.mir.locals.len())
+        // Each round but the last adds a local to a block, so it ends.
+        loop {
+            mut is_grown = false
+            for block in self.mir.blocks.ids() {
+                now.set(&found[block.index()])
+                for at in self.mir.points_of(block) {
+                    self.step(at, &mut now, WithResult.Yes)
+                }
+                self.mir.successors(block, |next| if found[next.index()].union(&now) {
+                    is_grown = true
+                })
+            }
+            if !is_grown {
+                return found
+            }
+        }
+    }
+
+    /// The locals something reads after each block starts, before they are written, by its index.
+    fn live_at_starts(self: &Self) -> Vec[BitSet[Local]] {
+        mut found = self.nothing_at_starts()
+        mut now: BitSet[Local] = BitSet.new(self.heap, self.mir.locals.len())
+        mut effects: Vec[Effect] = Vec.new(self.heap)
+        let block_count = self.mir.blocks.len()
+        // As above.
+        loop {
+            mut is_grown = false
+            for back in 0..block_count {
+                let block = BlockId.new(block_count - 1 - back)
+                now.clear()
+                self.mir.successors(block, |next| now.union(&found[next.index()]).drop())
+                let statement_count = self.mir.blocks[block].statements.len()
+                for back in 0..=statement_count {
+                    let at = Point(block:, statement: statement_count - back)
+                    self.unstep(at, &mut now, &mut effects)
+                }
+                if found[block.index()].union(&now) {
+                    is_grown = true
+                }
+            }
+            if !is_grown {
+                return found
+            }
+        }
+    }
+
+    fn nothing_at_starts(self: &Self) -> Vec[BitSet[Local]] {
+        mut found: Vec[BitSet[Local]] = Vec.new(self.heap)
+        for _ in 0..self.mir.blocks.len() {
+            found.push(BitSet.new(self.heap, self.mir.locals.len()))
+        }
+        found
+    }
+
+    /// What the statement or the block's end at a point does to which locals may hold a value.
+    fn step(self: &Self, at: Point, now: &mut BitSet[Local], result: WithResult) {
+        let is_end = at.statement == self.mir.blocks[at.block].statements.len()
+        if !is_end {
+            match self.mir.statements(at.block)[at.statement] {
+                .StorageLive(local) | .StorageDead(local) => {
+                    now.remove(local)
+                    return
+                },
+                // The closure stays where it is, and the `fn` leads there.
+                .Assign(place:, value: .Own(..)) => {
+                    self.write(place, now)
+                    return
+                },
+                _ => { },
+            }
+        }
+        MovePaths.effects(self.mir, at, |effect_def| match effect_def {
+            .Move(place) | .Deinit(place) => if self.is_whole_local(place) {
+                now.remove(place.local)
+            },
+            .Write(place) => if !is_end || result is .Yes { self.write(place, now) },
+            .Read(..) | .Drop(..) => { },
+        })
+    }
+
+    /// What was read after a point, as what is read after the one before it.
+    fn unstep(self: &Self, at: Point, now: &mut BitSet[Local], effects: &mut Vec[Effect]) {
+        if at.statement == self.mir.blocks[at.block].statements.len() {
+            if self.mir.blocks[at.block].terminator is .Return {
+                now.insert(RESULT)
+                return
+            }
+        } else {
+            match self.mir.statements(at.block)[at.statement] {
+                .StorageLive(local) | .StorageDead(local) => {
+                    now.remove(local)
+                    return
+                },
+                _ => { },
+            }
+        }
+        effects.clear()
+        MovePaths.effects(self.mir, at, |effect_def| effects.push(effect_def))
+        for back in 0..effects.len() {
+            match effects[effects.len() - 1 - back] {
+                .Read(place) | .Move(place) => now.insert(place.local),
+                .Write(place) => self.unwrite(place, now),
+                // Neither is code: what a value runs as it ends is written out.
+                .Drop(..) | .Deinit(..) => { },
+            }
+        }
+    }
+
+    fn write(self: &Self, place: Place, now: &mut BitSet[Local]) {
+        if !self.is_elsewhere(place) {
+            now.insert(place.local)
+        }
+    }
+
+    /// What is read before a place is written, of what is read after.
+    fn unwrite(self: &Self, place: Place, now: &mut BitSet[Local]) {
+        if self.is_whole_local(place) {
+            now.remove(place.local)
+        } else if self.is_elsewhere(place) {
+            now.insert(place.local)
+        }
+    }
+}
+
+/// The place the statement or the block's end at a point writes.
+fn written_place(mir: &Mir, at: Point) -> Option[Place] {
+    if at.statement == mir.blocks[at.block].statements.len() {
+        return match mir.blocks[at.block].terminator {
+            .Call(dest:, ..) => Some(dest),
+            _ => None,
+        }
+    }
+    match mir.statements(at.block)[at.statement] {
+        .Assign(place:, ..) => Some(place),
+        _ => None,
+    }
+}
+
+/// Whether a place is in what a reference or a pointer leads to, and not in its local.
+pub fn is_behind_address(mir: &Mir, place: Place) -> bool {
+    mir.projection(place).iter().any(|step| *step == Projection.Deref)
+}

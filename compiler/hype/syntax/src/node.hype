@@ -2,6 +2,7 @@
 
 use core.alloc.Heap
 use core.cmp.Eq
+use core.fmt.Show
 use core.hash.Hash
 use core.marker.Copy
 use core.panic.{assert, panic}
@@ -215,7 +216,7 @@ export enum Visibility {
 }
 
 /// Whether a function may wait, and is called with `.await()`.
-@derive(Copy, Eq, Field)
+@derive(Copy, Eq, Field, Hash, Show)
 export enum Asyncness {
     Plain,
     /// `async fn`
@@ -347,6 +348,8 @@ export enum Node {
         asyncness: Asyncness,
         safety: Safety,
         linkage: Linkage,
+        /// The text between the quotes after `extern`: the library that holds the function.
+        library: Option[TokenId],
         name: TokenId,
         generics: NodeList,
         params: NodeList,
@@ -567,6 +570,9 @@ export enum Node {
         used_effects: NodeList,
         marks: NodeList,
     ),
+    /// `fn(heap: Heap) -> T { … }`, the value of a `comptime` binding: what its function returns.
+    /// `signature` is a `FnType`.
+    ComptimeFn(signature: NodeId, body: NodeId),
     /// `mut name`, in a pattern.
     MutBind(name: TokenId),
     /// `_`, in a pattern.

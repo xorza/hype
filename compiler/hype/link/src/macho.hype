@@ -826,12 +826,16 @@ pub fn link(heap: Heap, object: &Object) -> Result[Vec[u8], LinkError] {
         signature:,
     )
 
+    mut slot_addrs = Vec.new(heap)
+    for nth in 0..import_count {
+        slot_addrs.push(BASE + slots.offset + SLOT_LEN * nth)
+    }
     let addrs = Addresses(
         text: BASE + text.offset,
         read_only: BASE + read_only.offset,
         addresses: BASE + addresses.offset,
         writable: BASE + writable.offset,
-        slots: BASE + slots.offset,
+        slots: slot_addrs.as_slice(),
     )
     object.patch_data(&mut data, addrs)?
     let code = object.patched_code(heap, &data, addrs)?

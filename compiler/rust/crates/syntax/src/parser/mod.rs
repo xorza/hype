@@ -54,6 +54,7 @@ struct Words {
     asyncness: Asyncness,
     safety: Safety,
     linkage: Linkage,
+    library: Option<TokenId>,
 }
 
 /// What stands before an item's first word: its documentation, its attributes, and where it is
@@ -648,6 +649,7 @@ impl<'a> Parser<'a> {
             asyncness: Asyncness::Plain,
             safety: Safety::Safe,
             linkage: Linkage::Own,
+            library: None,
         };
         if !self.at_function() {
             return words;
@@ -679,6 +681,9 @@ impl<'a> Parser<'a> {
                 words.visibility = self.visibility();
             } else {
                 self.bump();
+            }
+            if place == 3 && self.at(T::StrStart) {
+                words.library = self.plain_text(SyntaxErrorKind::LibraryName);
             }
         }
         words
@@ -882,6 +887,7 @@ impl<'a> Parser<'a> {
             asyncness: words.asyncness,
             safety: words.safety,
             linkage: words.linkage,
+            library: words.library,
             name,
             generics,
             params,
@@ -896,18 +902,9 @@ impl<'a> Parser<'a> {
 
     fn test(&mut self, start: u32, marks: Marks) -> NodeId {
         self.bump();
-        let is_name =
-            self.nth(1) == T::StrText && self.nth(2) == T::StrEnd && self.is_plain(self.pos + 1);
-        let name = if is_name {
-            let name = Id::new(self.pos + 1);
-            self.pos += 3;
-            name
-        } else {
-            self.error(SyntaxErrorKind::TestName);
-            let name = Id::new(self.pos);
-            self.string();
-            name
-        };
+        let start_of_name = Id::new(self.pos);
+        let name = self.plain_text(SyntaxErrorKind::TestName);
+        let name = name.unwrap_or(start_of_name);
         let mut asyncness = Asyncness::Plain;
         let mut params = NodeList::EMPTY;
         let mut ret = None;
@@ -941,6 +938,17 @@ impl<'a> Parser<'a> {
             body,
         };
         self.finish(start, test)
+    }
+
+    /// The text of the string here, which is plain, or `wrong`.
+    fn plain_text(&mut self, wrong: SyntaxErrorKind) -> Option<TokenId> {
+        if self.nth(1) == T::StrText && self.nth(2) == T::StrEnd && self.is_plain(self.pos + 1) {
+            self.pos += 3;
+            return Some(Id::new(self.pos - 2));
+        }
+        self.error(wrong);
+        self.string();
+        None
     }
 
     /// Whether the token `token` of a string's text is printed as it is written, on one line.
@@ -1297,7 +1305,14 @@ impl<'a> Parser<'a> {
         };
         let ty = self.eat(T::Colon).then(|| self.ty());
         self.expect(T::Eq);
-        let value = self.expression();
+        let value_start = self.pos;
+        let mut value = self.expression();
+        // The braces tell a function from the type of one.
+        if self.at(T::LBrace) && matches!(self.ast.node(value), Node::FnType { .. }) {
+            let signature = value;
+            let body = self.block();
+            value = self.finish(value_start, Node::ComptimeFn { signature, body });
+        }
         self.finish(
             start,
             Node::ComptimeLet {

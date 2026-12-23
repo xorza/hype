@@ -777,6 +777,10 @@ fn is_fn_of_trait(
     if signature.safety != expected.safety {
         resolver.error(SemaError.ImplSafety(declared: expected.safety, at:, declared_at:)).drop()
     }
+    if signature.asyncness != expected.asyncness {
+        let declared = expected.asyncness
+        resolver.error(SemaError.ImplAsyncness(declared:, at:, declared_at:)).drop()
+    }
     if resolver.program.generics[declared].len() - trait_row != own {
         resolver.error(SemaError.ImplSignature(at:, declared:)).drop()
         return false
@@ -826,6 +830,7 @@ fn is_fn_of_trait(
                     ret:,
                     has_receiver: signature.has_receiver,
                     safety: signature.safety,
+                    asyncness: signature.asyncness,
                     arity: signature.arity,
                     effects: signature.effects,
                     result_from: signature.result_from,

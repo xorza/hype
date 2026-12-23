@@ -1,0 +1,13 @@
+join: Ok(1) true quick slow
+join: Err(Own) Ok(1) still ran
+race: 2 Ok(1) first stopped stopped
+race: 1 two
+timeout: inner: Err(Stopped) Ok(7) Err(TimedOut) Err(TimedOut) Err(Own) Err(TimedOut) Err(TimedOut)
+race: Err(Stopped) Ok(1) first inner: Err(Stopped)
+blocking: 42 0
+sum: 499500
+held: 44
+sleep: true
+--- stderr
+error: TimedOut
+--- status 1

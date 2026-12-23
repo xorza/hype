@@ -1,0 +1,73 @@
+//! Why a network did not do what a program asked of it.
+
+use core.cmp.Eq
+use core.convert.From
+use core.fmt.{Show, Writer}
+use core.marker.Copy
+use tasks.{Stopped, TimedOut}
+
+@derive(Copy, Eq)
+@non_exhaustive
+export enum NetError {
+    /// The task was stopped, by the end of a `race` or of a `timeout` around it.
+    Stopped,
+    /// A `timeout` was up, or the system waited long enough for an answer.
+    TimedOut,
+    /// Nobody listens there.
+    Refused,
+    /// The other end is gone.
+    Reset,
+    /// There is no way to the address.
+    Unreachable,
+    AddressInUse,
+    /// The address is none of this machine's.
+    NotLocal,
+    /// No socket can be at the path: a folder of it is not there, or it is longer than a system has room for, 103
+    /// bytes on macOS and 107 on others.
+    BadPath,
+    /// A message is longer than the room for it, or than the network takes.
+    TooLong,
+    /// No machine has the name.
+    NameNotFound,
+    /// Whoever knows the names did not say, and may later.
+    NoAnswer,
+    /// The program may not do it.
+    NoPermission,
+    /// The program, or the system, has as many files open as it may.
+    TooManyOpen,
+    /// Any other, by the system's own number.
+    Other(code: i32),
+}
+
+impl From[Stopped] for NetError {
+    fn from(_stopped: Stopped) -> NetError {
+        NetError.Stopped
+    }
+}
+
+impl From[TimedOut] for NetError {
+    fn from(_timed_out: TimedOut) -> NetError {
+        NetError.TimedOut
+    }
+}
+
+impl Show for NetError {
+    fn show(self: &Self, out: &mut Writer) {
+        match *self {
+            .Stopped => out.write("stopped"),
+            .TimedOut => out.write("the time is up"),
+            .Refused => out.write("nobody listens there"),
+            .Reset => out.write("the other end is gone"),
+            .Unreachable => out.write("no way to the address"),
+            .AddressInUse => out.write("the address is in use"),
+            .NotLocal => out.write("not an address of this machine"),
+            .BadPath => out.write("no socket can be at the path"),
+            .TooLong => out.write("the message is too long"),
+            .NameNotFound => out.write("no machine has the name"),
+            .NoAnswer => out.write("no answer to what the name is of"),
+            .NoPermission => out.write("permission denied"),
+            .TooManyOpen => out.write("too many open files"),
+            .Other(code) => out.write("system error ${code}"),
+        }
+    }
+}

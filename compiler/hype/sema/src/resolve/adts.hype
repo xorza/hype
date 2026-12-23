@@ -51,7 +51,8 @@ pub fn structs(resolver: &mut Resolver) -> Vec[DefId] {
             _ => { },
         }
     }
-    find_held_params(resolver.program)
+    find_held_params(resolver.program, resolver.exact_params.as_slice())
+    resolver.exact_params.clear()
     let nested = nest(resolver)
     find_must_close(resolver.program)
     find_adt_regions(resolver.program)

@@ -521,6 +521,16 @@ impl<'a> Lowerer<'a> {
         self.live.push(local);
     }
 
+    /// Moves `value`, of the type `ty`, to a local whose storage ends and whose value does not.
+    fn forget(&mut self, ty: TyId, value: Operand, node: NodeId) {
+        let local = self.locals.push(Local { ty, name: None });
+        self.statements.push(Statement::StorageLive(local));
+        self.nodes.push(node);
+        self.push(Place::whole(local), Rvalue::Use(value), node);
+        self.statements.push(Statement::StorageDead(local));
+        self.nodes.push(node);
+    }
+
     /// A local ends: the value it holds, then its storage. `node` is what ends it.
     fn end_local(&mut self, local: LocalId, node: NodeId) {
         debug_assert!(self.pending.is_empty(), "a read is of what is written next");
@@ -876,6 +886,13 @@ impl<'a> Lowerer<'a> {
                     self.operand_stack.truncate(mark);
                     let to = self.behind(pointer, node);
                     self.push(to, Rvalue::Use(value), node);
+                } else if intrinsic == Some(Intrinsic::Forget) {
+                    let value = self.operand_stack[mark];
+                    self.operand_stack.truncate(mark);
+                    let Arg::Ty(ty) = self.program.args[generics][0] else {
+                        unreachable!("what is forgotten is of a type");
+                    };
+                    self.forget(ty, value, node);
                 } else if intrinsic == Some(Intrinsic::DropInPlace) {
                     let pointer = self.operand_stack[mark];
                     self.operand_stack.truncate(mark);
@@ -1667,6 +1684,7 @@ impl<'a> Lowerer<'a> {
             | Intrinsic::TargetArch
             | Intrinsic::Read
             | Intrinsic::Write
+            | Intrinsic::Forget
             | Intrinsic::Len
             | Intrinsic::CoreFiles => unreachable!("made above"),
             Intrinsic::OutOfMemory

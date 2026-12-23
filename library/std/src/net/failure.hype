@@ -1,0 +1,27 @@
+//! What a call of a system gives where it did not do what it was asked.
+
+use core.marker.Copy
+use core.panic.panic
+use net.net_error.NetError
+
+@derive(Copy)
+pub enum Failure {
+    /// There is nothing yet, or it goes on by itself: the system tells when that changes.
+    NotYet,
+    /// It was cut short, and may be asked again at once.
+    Again,
+    /// The machine has no addresses of the kind.
+    NoFamily,
+    Error(error: NetError),
+}
+
+impl Failure {
+    /// The error, where nothing else is to be done.
+    pub fn error(self: Self) -> NetError {
+        match self {
+            .Error(error) => error,
+            .NoFamily => NetError.Unreachable,
+            .NotYet | .Again => panic("a call that does not wait was to be asked again"),
+        }
+    }
+}

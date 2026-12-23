@@ -10,8 +10,8 @@ use core.panic.{assert, panic, unreachable}
 use core.string.String
 use core.vec.Vec
 use mir.Mir
-use mir.operators.{of_start, of_tests}
-use program.{NO_ARGS, NO_EFFECTS, Program}
+use mir.operators.{of_async_start, of_start, of_tests}
+use program.{NO_ARGS, NO_EFFECTS, NO_POSITIONS, Program}
 use program.condition.{ALWAYS, condition_of, is_test_there}
 use program.def.{Def, DefId, DefKind, Parent}
 use program.error.{LangUse, SemaError}
@@ -23,13 +23,13 @@ use program.lazy.Lazy
 use program.names.{args_ty, item_name, test_name}
 use program.ownership.is_must_close
 use program.package.{PackageId, PathId, Role, Symbol}
-use program.signature.Signature
+use program.signature.{Arity, Signature}
 use program.solve.{self_arg, solve}
 use program.trait_ref.TraitRef
-use program.ty.{Arg, ArgsId, DynTy, NO_THREADS, TyId, TyKind}
+use program.ty.{Arg, ArgsId, ClosureTy, DynTy, NO_THREADS, TupleField, TyId, TyKind, TysId}
 use program.used_effect.{Passing, UsedEffect, written_count, written_generic_count}
 use source.span.Location
-use syntax.node.{Mutability, Visibility}
+use syntax.node.{Asyncness, Mutability, Safety, Visibility}
 use syntax.number_type.U8
 use value.Value
 
@@ -100,14 +100,13 @@ pub(parent) fn entries(program: &mut Program) {
         }
         let (instance:, result: ends) = entry_instance(program, Entry.Main, def) else { continue }
         program.packages[package].entry = Some(instance)
-        match ends {
-            Some(.Fallible(error)) => {
-                if !program.has_error() {
-                    let started = start(program, Entry.Main, instance, Some(error))
-                    program.packages[package].entry = Some(started)
-                }
-            },
-            _ => { },
+        let error = match ends {
+            Some(.Fallible(error)) => Some(error),
+            _ => None,
+        }
+        if !program.has_error() && (error is Some(_) || program.is_async(def)) {
+            let started = start(program, Entry.Main, instance, error)
+            program.packages[package].entry = Some(started)
         }
     }
     mut tests: Vec[DefId] = Vec.new(program.heap)
@@ -201,6 +200,11 @@ fn entry_instance(
     match ends {
         Some(.Fallible(error)) => { entry_error(program, entry, error, at) },
         _ => { },
+    }
+    if signature.asyncness == Asyncness.Async && program.lang.get(LangItem.RuntimeRun) is None {
+        let by = LangUse.AsyncEntry(entry)
+        program.errors.push(SemaError.LangMissing(item: LangItem.RuntimeRun, by:, at:))
+        return None
     }
     let args = default_implementations(program, entry, signature, at)?
     let instance = program.instances.intern(Instance(def:, args:))
@@ -310,7 +314,13 @@ pub(parent) fn start(
         None => None,
     }
     let at = program.instances[called].def
-    let mir = of_start(program, called, error, program.defs[at].node)
+    let node = program.defs[at].node
+    let mir = if program.is_async(at) {
+        let closure = start_closure(program, called, error)
+        of_async_start(program, closure, node)
+    } else {
+        of_start(program, called, error, None, node)
+    }
     let name = match entry {
         .Main => program.symbols.intern("start"),
         .Test => {
@@ -319,6 +329,26 @@ pub(parent) fn start(
         },
     }
     push_start(program, name, at, mir.move())
+}
+
+/// The type of the closure of the compiler's own that calls `called`, a `main` or a test that may wait,
+/// as `start` does one that does not. It captures where the status goes, a `&mut u8`.
+fn start_closure(program: &mut Program, called: InstanceId, error: Option[StartError]) -> TyId {
+    let at = program.instances[called].def
+    let name = program.symbols.intern("{start}")
+    let def = push_own(program, DefKind.Closure, name, at, Parent.Body(at))
+    let closure = program.types.intern(TyKind.Closure(ClosureTy(def:, args: NO_ARGS)))
+    let u8_ty = program.types.intern(TyKind.Int(U8))
+    let ty = program.types.intern(TyKind.Ref(mutability: Mutability.Mutable, pointee: u8_ty))
+    let name = program.symbols.intern("status")
+    let captures = program.tuple(&mut [TupleField(name:, ty:)])
+    program.closure_captures.insert(def, captures).drop()
+    let env = program.types.intern(TyKind.Ref(mutability: Mutability.Mutable, pointee: closure))
+    let ret = program.types.intern(TyKind.Unit)
+    let params = program.ty_lists.intern(&[env])
+    let mir = of_start(program, called, error, Some(env), program.defs[at].node)
+    settle_own(program, def, params, ret, Asyncness.Async, mir.move()).drop()
+    closure
 }
 
 /// Whether what an entry returns says by itself how the program ends.
@@ -364,34 +394,52 @@ fn start_tests(program: &mut Program, runs: &[TestRun]) -> Option[Tests] {
 /// Declares the function `name` of the compiler's own, written where `at` is, that takes
 /// nothing, returns a status and has the body `mir`.
 fn push_start(program: &mut Program, name: Symbol, at: DefId, mir: Mir) -> InstanceId {
+    let def = push_own(program, DefKind.Fn, name, at, Parent.Module)
+    let params = program.ty_lists.intern(&[])
+    let ret = program.types.intern(TyKind.Int(U8))
+    settle_own(program, def, params, ret, Asyncness.Plain, mir.move())
+}
+
+/// Declares a function of the compiler's own, written where `at` is.
+fn push_own(
+    program: &mut Program,
+    kind: DefKind,
+    name: Symbol,
+    at: DefId,
+    parent: Parent,
+) -> DefId {
     let Def(module:, node:, ..) = program.defs[at]
     let def = program.push_def(
-        Def(
-            kind: DefKind.Fn,
-            name:,
-            module:,
-            node:,
-            visibility: Visibility.Private,
-            parent: Parent.Module,
-        ),
+        Def(kind:, name:, module:, node:, visibility: Visibility.Private, parent:),
     )
     let row = program.generics.push(Run.new(0, 0))
     assert(row == def)
     let row = program.bounds.push(Run.new(0, 0))
     assert(row == def)
-    let ret = program.types.intern(TyKind.Int(U8))
-    let signature = program.signature(at)
+    def
+}
+
+/// Gives one its signature and its body.
+fn settle_own(
+    program: &mut Program,
+    def: DefId,
+    params: TysId,
+    ret: TyId,
+    asyncness: Asyncness,
+    mir: Mir,
+) -> InstanceId {
     program.signatures[def] = Lazy.Done(
         Ok(
             Signature(
-                params: program.ty_lists.intern(&[]),
+                params:,
                 ret:,
                 effects: NO_EFFECTS,
-                has_receiver: signature.has_receiver,
-                safety: signature.safety,
-                arity: signature.arity,
-                result_from: signature.result_from,
-                given: signature.given,
+                has_receiver: false,
+                safety: Safety.Safe,
+                asyncness:,
+                arity: Arity.Fixed,
+                result_from: program.result_sources.intern(&[]),
+                given: NO_POSITIONS,
             ),
         ),
     )

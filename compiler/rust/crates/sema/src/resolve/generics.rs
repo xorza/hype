@@ -8,12 +8,14 @@ use syntax::{EffectForm, IntType, Linkage, Node, NodeId, NodeList, NumberType};
 use crate::program::builtin::Builtin;
 use crate::program::def::{Def, DefId, Parent};
 use crate::program::error::SemaError;
-use crate::program::generic_param::{GenericKind, GenericParam, Held, ParamOrigin, TyDefault};
+use crate::program::generic_param::{
+    ExactParam, GenericKind, GenericParam, Held, ParamOrigin, TyDefault,
+};
 use crate::program::impl_block::{ImplBlock, ImplOf};
 use crate::program::lazy::Lazy;
 use crate::program::reported::Reported;
 use crate::program::ty::{Closing, Marks, Sizing};
-use crate::resolve::{Defaults, Resolver};
+use crate::resolve::{ParamsOf, Resolver};
 
 impl Resolver<'_> {
     /// Reads the generic parameters of every `impl` block and every definition, in their
@@ -36,7 +38,7 @@ impl Resolver<'_> {
                 let Node::Impl { generics, .. } = self.node(node) else {
                     unreachable!("a written block's node is its `impl`");
                 };
-                self.generic_list(generics, start, Defaults::Refused);
+                self.generic_list(generics, start, ParamsOf::Other);
             }
             let run = start..index::from_usize(self.program.generic_params.len());
             let row = self.program.impl_generics.push(run);
@@ -60,10 +62,10 @@ impl Resolver<'_> {
             self.program
                 .generic_params
                 .extend_from_within(index::to_usize(before.start)..index::to_usize(before.end));
-            let (list, defaults) = match self.node(node) {
-                Node::Fn { generics, .. } => (generics, Defaults::Refused),
+            let (list, of) = match self.node(node) {
+                Node::Fn { generics, .. } => (generics, ParamsOf::Other),
                 Node::Struct { generics, .. } | Node::Enum { generics, .. } => {
-                    (generics, Defaults::Last)
+                    (generics, ParamsOf::Adt)
                 }
                 Node::Trait {
                     attributes,
@@ -82,7 +84,7 @@ impl Resolver<'_> {
                         origin: ParamOrigin::Written,
                         held: Held::default(),
                     });
-                    (generics, Defaults::Refused)
+                    (generics, ParamsOf::Other)
                 }
                 // The first of an effect is its `Self`, as a trait's.
                 Node::Effect { attributes, .. } => {
@@ -103,15 +105,15 @@ impl Resolver<'_> {
                         origin: ParamOrigin::Written,
                         held: Held::default(),
                     });
-                    (NodeList::default(), Defaults::Refused)
+                    (NodeList::default(), ParamsOf::Other)
                 }
                 Node::AssocType { attributes, .. } if let Parent::Trait(_) = parent => {
                     self.assoc_markers(def, attributes);
-                    (NodeList::default(), Defaults::Refused)
+                    (NodeList::default(), ParamsOf::Other)
                 }
-                _ => (NodeList::default(), Defaults::Refused),
+                _ => (NodeList::default(), ParamsOf::Other),
             };
-            self.generic_list(list, start, defaults);
+            self.generic_list(list, start, of);
             if let Node::Fn {
                 uses,
                 linkage: Linkage::Own,
@@ -144,7 +146,7 @@ impl Resolver<'_> {
     /// Reads a list of generic parameters, the next of the run that starts at `start`, each
     /// pushed even where something is wrong with it, so each stays at the position its
     /// argument is written at.
-    fn generic_list(&mut self, list: NodeList, start: u32, defaults: Defaults) {
+    fn generic_list(&mut self, list: NodeList, start: u32, of: ParamsOf) {
         let mut first_default = None;
         for nth in 0..list.len() {
             let node = self.nth(list, nth);
@@ -156,13 +158,13 @@ impl Resolver<'_> {
                     default,
                     ..
                 } => {
-                    let marks = self.param_markers(attributes);
-                    let default = default.and_then(|default| match defaults {
-                        Defaults::Last => Some(TyDefault {
+                    let marks = self.param_markers(attributes, of);
+                    let default = default.and_then(|default| match of {
+                        ParamsOf::Adt => Some(TyDefault {
                             node: default,
                             ty: Lazy::Pending,
                         }),
-                        Defaults::Refused => {
+                        ParamsOf::Other => {
                             let at = self.at(default);
                             self.error(SemaError::DefaultRefused { at });
                             None
@@ -253,8 +255,9 @@ impl Resolver<'_> {
         }
     }
 
-    /// Reads the markers of a type parameter: `@must_close` and `@unsized` are those it takes.
-    fn param_markers(&mut self, attributes: NodeList) -> Marks {
+    /// Reads the markers of a type parameter, the next of the program's: `@must_close` and
+    /// `@unsized` are those it takes, and `@exact` where it is a struct's or an enum's.
+    fn param_markers(&mut self, attributes: NodeList, of: ParamsOf) -> Marks {
         let mut marks = Marks::NONE;
         for nth in 0..attributes.len() {
             let attribute = self.nth(attributes, nth);
@@ -262,6 +265,10 @@ impl Resolver<'_> {
                 marks.closing = Closing::MustClose;
             } else if self.is_marker(attribute, "unsized") {
                 marks.sizing = Sizing::Unsized;
+            } else if of == ParamsOf::Adt && self.is_marker(attribute, "exact") {
+                let param = index::from_usize(self.program.generic_params.len());
+                let at = self.at(attribute);
+                self.exact_params.push(ExactParam { param, at });
             } else {
                 self.refuse_marker(attribute);
             }

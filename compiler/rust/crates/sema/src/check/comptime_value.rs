@@ -7,15 +7,17 @@ use syntax::{BinaryOp, IntType, Node, NodeId, NodeList, Safety, UnaryOp};
 use crate::check::statement::ArmValues;
 use crate::check::{Checker, Expect, LoopFrame, Marks};
 use crate::hir::{Expr, ExprId};
-use crate::machine::{ExternCall, Machine, Outcome, Returned};
+use crate::machine::{BlockData, ExternCall, Machine, Outcome, Returned, Unkept};
 use crate::mir::Mir;
 use crate::program::Program;
+use crate::program::audience::Audience;
 use crate::program::comptime_value::{Comptime, ComptimeValue};
 use crate::program::condition::ConditionId;
 use crate::program::def::{Def, DefId};
 use crate::program::error::SemaError;
 use crate::program::instance::Instance;
 use crate::program::instances::RunBy;
+use crate::program::lang::LangItem;
 use crate::program::options::SetOption;
 use crate::program::package::Symbol;
 use crate::program::reflected::Reflected;
@@ -68,15 +70,28 @@ impl Checker<'_> {
                     let value = ComptimeValue::Value(program.values.intern(value));
                     return Ok(Comptime { ty, value });
                 }
-                Ok(Returned::Constant(value)) => {
-                    let global = program.push_global(Some(def), ty, &value);
-                    let value = ComptimeValue::Global(global);
-                    return Ok(Comptime { ty, value });
+                Ok(Returned::Constant { value, blocks }) => {
+                    let kept = if blocks.is_empty() {
+                        None
+                    } else {
+                        program.moved_behind(ty)
+                    };
+                    if let Some(kept) = kept {
+                        SemaError::ComptimeMoved { def, ty: kept }
+                    } else {
+                        for BlockData { align, data } in &blocks {
+                            program.push_block(*align, data);
+                        }
+                        let global = program.push_global(Some(def), ty, &value);
+                        let value = ComptimeValue::Global(global);
+                        return Ok(Comptime { ty, value });
+                    }
                 }
-                Ok(Returned::Reference) => SemaError::Unsupported {
+                Err(Unkept::Reference) => SemaError::Unsupported {
                     at: program.def_location(def),
                 },
-                Err(what) => SemaError::ComptimeUndefined {
+                Err(Unkept::Held) => SemaError::ComptimeHeld { def },
+                Err(Unkept::Undefined(what)) => SemaError::ComptimeUndefined {
                     def,
                     what,
                     inside: program.def_location(def),
@@ -123,7 +138,7 @@ impl Checker<'_> {
     }
 
     /// The expression of the `comptime` binding or condition `def`, checked as a body that
-    /// takes nothing and returns its value, as its `Mir`, with the value's type: a
+    /// returns its value and takes nothing, or the heap where a function gives it, as its `Mir`, with the value's type: a
     /// condition's is `bool`, a `comptime match`'s the `usize` that says which arm it picks, and
     /// a binding's what it states, or else its value's.
     fn comptime_body(&mut self, def: DefId) -> Result<(Mir, TyId), Reported> {
@@ -132,7 +147,15 @@ impl Checker<'_> {
         self.function = Some(def);
         self.names.enter_function(def);
         let error_count = self.names.program.errors.len();
+        let mut params = Vec::new();
         let (value, stated) = match self.names.node(node) {
+            Node::ComptimeLet { ty, value, .. }
+                if let Node::ComptimeFn { signature, body } = self.names.node(value) =>
+            {
+                let (heap, ret) = self.comptime_fn(ty, signature, audience)?;
+                params.push(heap);
+                (body, Some(ret))
+            }
             Node::ComptimeLet { ty, value, .. } => {
                 (value, ty.map(|ty| self.names.ty(ty, audience)))
             }
@@ -158,7 +181,15 @@ impl Checker<'_> {
             {
                 self.match_(scrutinees, arms, ArmValues::Places, inner, Expect::None)
             }
-            _ => self.expr(value, stated.map_or(Expect::None, Expect::Type)),
+            _ => {
+                let expect = match stated {
+                    None => Expect::None,
+                    Some(ty) if params.is_empty() => Expect::Type(ty),
+                    Some(ty) if ty == self.unit => Expect::Discard,
+                    Some(ty) => Expect::Returned(ty),
+                };
+                self.expr(value, expect)
+            }
         };
         let root = match self.names.program.options.set.get(&def) {
             Some(&set) => self.set_value(set, root, value),
@@ -168,7 +199,7 @@ impl Checker<'_> {
         let ty = stated.unwrap_or(self.tys[root]);
         let program = &mut *self.names.program;
         let signature = Signature {
-            params: program.ty_lists.intern(&[]),
+            params: program.ty_lists.intern(&params),
             ret: ty,
             has_receiver: false,
             safety: Safety::Safe,
@@ -177,8 +208,69 @@ impl Checker<'_> {
             result_from: Program::NO_SOURCES,
             given: Program::NO_POSITIONS,
         };
-        let mir = self.lower_body(def, root, signature, 0, error_count);
+        let param_count = index::from_usize(params.len());
+        let mir = self.lower_body(def, root, signature, param_count, error_count);
         Ok((mir.ok_or(Reported(()))?, ty))
+    }
+
+    /// Declares the heap that the function of a `comptime` value is given, by its type, which
+    /// stands at `signature`: the heap's type and that of what it returns. `stated` is the type
+    /// the binding states, which the function does in its place.
+    fn comptime_fn(
+        &mut self,
+        stated: Option<NodeId>,
+        signature: NodeId,
+        audience: Audience,
+    ) -> Result<(TyId, TyId), Reported> {
+        let Node::FnType {
+            params,
+            ret,
+            from,
+            uses,
+            marks,
+            ..
+        } = self.names.node(signature)
+        else {
+            unreachable!("a function's type is before its body");
+        };
+        let more = [
+            (params.len() > 1).then(|| self.names.nth(params, 1)),
+            [from, uses, marks]
+                .into_iter()
+                .find(|list| !list.is_empty())
+                .map(|list| self.names.nth(list, 0)),
+            stated,
+            params.is_empty().then_some(signature),
+        ];
+        if let Some(more) = more.into_iter().flatten().next() {
+            let at = self.names.at(more);
+            return Err(self.names.error(SemaError::ComptimeFnShape { at }));
+        }
+        let param = self.names.nth(params, 0);
+        let at = self.names.at(param);
+        let Node::Param {
+            mutability,
+            name,
+            ty,
+        } = self.names.node(param)
+        else {
+            return Err(self.names.error(SemaError::ComptimeFnShape { at }));
+        };
+        let heap = self.names.ty(ty, audience);
+        let is_heap = match self.kind(heap) {
+            TyKind::Error => {
+                self.names.program.assert_reported();
+                return Err(Reported(()));
+            }
+            TyKind::Adt { def, .. } => self.names.program.lang.get(LangItem::Heap) == Some(def),
+            _ => false,
+        };
+        if !is_heap {
+            return Err(self.names.error(SemaError::ComptimeFnShape { at }));
+        }
+        self.declare(name, heap, mutability);
+        let ret = ret.map_or(self.unit, |ret| self.names.ty(ret, audience));
+        Ok((heap, ret))
     }
 
     /// The value an option is set to, in the place of its default, `default`, whose type it has. It is

@@ -1,0 +1,199 @@
+//! What waits, on Windows, which is asked for a thing and tells once it is done.
+
+@when(target.os == Os.Windows) module
+
+use core.target
+use core.target.Os
+use net.address.Address
+use net.calls
+use net.calls.{Kind, windows}
+use net.calls.windows.AcceptRoom
+use net.failure.Failure
+use net.net_error.NetError
+use net.raw_address.{RawAddress, family_number}
+use net.socket.{Received, enter, open_stream}
+use platform.kernel32
+use tasks.operation.Operation
+use tasks.pool.{Call, Request}
+use tasks.run.end_turn
+use tasks.source.{Family, Side, Source}
+use tasks.task.{Task, spend, this_task}
+
+/// The next connection, and who made it to `from`, but for one over a path.
+pub(parent) async unsafe fn accept(
+    source: *mut Source,
+    from: &mut RawAddress,
+) -> Result[*mut Source, NetError] {
+    unsafe {
+        enter(source, Side.Read).await()?
+        defer Source.leave(source, Side.Read)
+        let family = (*source).family
+        loop {
+            let socket = match calls.new_socket(family_number(family), Kind.Stream) {
+                Ok(socket) => socket,
+                Err(failure) => fail failure.error(),
+            }
+            match accept_as(source, socket, from).await() {
+                Ok(_) => return open_stream(socket, family),
+                Err(why) => {
+                    calls.close_socket(socket)
+                    // One that was gone before it was accepted: the next may be there.
+                    if why != NetError.Reset {
+                        fail why
+                    }
+                },
+            }
+        }
+    }
+}
+
+/// Has `socket` be the next connection.
+async unsafe fn accept_as(
+    source: *mut Source,
+    socket: usize,
+    from: &mut RawAddress,
+) -> Result[(), NetError] {
+    unsafe {
+        let listener = (*source).number
+        mut room = AcceptRoom.new()
+        mut operation = Operation.new(source, this_task().await())
+        let at: *mut Operation = &mut operation
+        end(at, windows.ask_accept(listener, socket, &mut room, at.cast())).await()?.drop()
+        let ended = match windows.end_accept(listener, socket) {
+            // Who connects to a path has no address.
+            Ok(_) if (*source).family != Family.Unix => {
+                *from = RawAddress.new()
+                calls.peer_address(socket, from)
+            },
+            ended => ended,
+        }
+        match ended {
+            Ok(_) => Ok(()),
+            Err(failure) => fail failure.error(),
+        }
+    }
+}
+
+/// A thread of the pool waits for it: the system has a call that ends later for this too, but only as a
+/// pointer it is asked for, and the language calls no pointer of another's.
+pub(parent) async unsafe fn connect(to: Address) -> Result[*mut Source, NetError] {
+    unsafe {
+        let socket = match calls.new_socket(family_number(to.ip.family()), Kind.Stream) {
+            Ok(socket) => socket,
+            Err(failure) => fail failure.error(),
+        }
+        if connect_as(socket, to).await() is Err(failure) {
+            calls.close_socket(socket)
+            fail failure.error()
+        }
+        open_stream(socket, to.ip.family())
+    }
+}
+
+async unsafe fn connect_as(socket: usize, to: Address) -> Result[(), Failure] {
+    unsafe {
+        let stop = windows.new_event()
+        defer kernel32.CloseHandle(stop).drop()
+        mut raw = RawAddress.of(to, to.ip.family())
+        mut result: Result[(), Failure] = Ok(())
+        run_on_pool(
+            || unsafe { result = windows.connect_or_stop(socket, &mut raw, stop) },
+            stop,
+        ).await()
+        result
+    }
+}
+
+/// Runs `job` on a thread of the pool, and sets the event `stop` where the task is stopped.
+async unsafe fn run_on_pool(job: &mut fn(), stop: isize) {
+    let task = this_task().await()
+    unsafe {
+        let pool = &(*(*task).scheduler).pool
+        let call = Call.new(job)
+        mut request = Request.new(&call, task, None)
+        pool.run(&mut request)
+        while !pool.is_done(&mut request) {
+            if Task.is_stopped(task) {
+                kernel32.SetEvent(stop).drop()
+            }
+            end_turn().await()
+        }
+    }
+}
+
+pub(parent) async unsafe fn read(source: *mut Source, into: &mut [u8]) -> Result[usize, NetError] {
+    unsafe {
+        enter(source, Side.Read).await()?
+        defer Source.leave(source, Side.Read)
+        // Else it waits until something comes.
+        if into.is_empty() {
+            return Ok(0)
+        }
+        mut operation = Operation.new(source, this_task().await())
+        let at: *mut Operation = &mut operation
+        end(at, windows.ask_read((*source).number, into, at.cast())).await()
+    }
+}
+
+pub(parent) async unsafe fn write(source: *mut Source, bytes: &[u8]) -> Result[(), NetError] {
+    unsafe {
+        enter(source, Side.Write).await()?
+        defer Source.leave(source, Side.Write)
+        mut written = 0_usize
+        while written < bytes.len() {
+            mut operation = Operation.new(source, this_task().await())
+            let at: *mut Operation = &mut operation
+            let asked = windows.ask_write((*source).number, &bytes[written..], at.cast())
+            written += end(at, asked).await()?
+            spend(this_task().await()).await()
+        }
+        Ok(())
+    }
+}
+
+/// The next message. One with no room for all of it is lost.
+pub(parent) async unsafe fn receive(
+    source: *mut Source,
+    into: &mut [u8],
+) -> Result[Received, NetError] {
+    unsafe {
+        enter(source, Side.Read).await()?
+        defer Source.leave(source, Side.Read)
+        mut from = RawAddress.new()
+        mut operation = Operation.new(source, this_task().await())
+        let at: *mut Operation = &mut operation
+        let asked = windows.ask_receive((*source).number, into, &mut from, at.cast())
+        let count = end(at, asked).await()?
+        Ok(Received(count:, from: from.address()))
+    }
+}
+
+pub(parent) async unsafe fn send(
+    source: *mut Source,
+    bytes: &[u8],
+    to: Address,
+) -> Result[(), NetError] {
+    unsafe {
+        enter(source, Side.Write).await()?
+        defer Source.leave(source, Side.Write)
+        mut raw = RawAddress.of(to, (*source).family)
+        mut operation = Operation.new(source, this_task().await())
+        let at: *mut Operation = &mut operation
+        end(at, windows.ask_send((*source).number, bytes, &mut raw, at.cast())).await()?.drop()
+        Ok(())
+    }
+}
+
+/// Waits until the system is done with what it was asked, and gives how many bytes that read or wrote.
+async unsafe fn end(at: *mut Operation, asked: Result[(), Failure]) -> Result[usize, NetError] {
+    unsafe {
+        if asked is Err(failure) {
+            fail failure.error()
+        }
+        let number = Operation.wait(at).await()
+        match windows.result_of(number, at.cast()) {
+            Ok(count) => Ok(count),
+            Err(failure) => fail failure.error(),
+        }
+    }
+}

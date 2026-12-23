@@ -1,0 +1,90 @@
+//! The `kqueue` of macOS, which tells of a socket once, as something comes. An event of the program's own
+//! ends a wait.
+
+@when(target.os == Os.Macos) module
+
+use core.panic.{assert, panic}
+use core.ptr.from_address
+use core.target
+use core.target.Os
+use platform.c
+use tasks.source.Source
+use tasks.worker.Worker
+
+comptime EINTR = 4_i32
+comptime EVFILT_READ = 0xffff_u64
+comptime EVFILT_WRITE = 0xfffe_u64
+comptime EVFILT_USER = 0xfff6_u64
+comptime EV_ADD = 1_u64
+/// It is told once, and again as something new comes.
+comptime EV_CLEAR = 0x20_u64
+comptime EV_EOF = 0x8000_u64
+comptime NOTE_TRIGGER = 0x100_0000_u64
+
+/// How many words of 8 bytes a `struct kevent` has: whom it is of, its filter in 2 bytes, its flags in 2 and
+/// the filter's in 4, a number, and one that is given back.
+comptime WORDS = 4_usize
+
+pub unsafe fn new() -> (queue: usize, alarm: usize) {
+    unsafe {
+        let queue = c.kqueue()
+        assert(queue >= 0)
+        let alarm = [1, EVFILT_USER | (EV_ADD | EV_CLEAR) << 16, 0, 0]
+        assert(c.kevent(queue, alarm.as_slice().as_ptr(), 1, 0, 0, 0) == 0)
+        (queue: usize.from(queue), alarm: 0)
+    }
+}
+
+pub unsafe fn attach(queue: usize, source: *mut Source) -> Result[(), i32] {
+    unsafe {
+        let of = u64.from((*source).number)
+        let flags = (EV_ADD | EV_CLEAR) << 16
+        let data = u64.from(source.address())
+        let events = [of, EVFILT_READ | flags, 0, data, of, EVFILT_WRITE | flags, 0, data]
+        if c.kevent(i32.from(queue), events.as_slice().as_ptr(), 2, 0, 0, 0) < 0 {
+            fail *c.__error()
+        }
+        Ok(())
+    }
+}
+
+pub unsafe fn wake(queue: usize) {
+    let event = [1, EVFILT_USER | NOTE_TRIGGER << 32, 0, 0]
+    unsafe { c.kevent(i32.from(queue), event.as_slice().as_ptr(), 1, 0, 0, 0) }.drop()
+}
+
+pub unsafe fn wait(queue: usize, events: *mut u64, most: usize, ns: Option[i64]) -> usize {
+    // A `timespec`: the seconds, then the nanoseconds past them.
+    let time = match ns {
+        Some(ns) => [ns / 1_000_000_000, ns % 1_000_000_000],
+        None => [0, 0],
+    }
+    let at = if ns is Some(_) { time.as_slice().as_ptr().address() } else { 0 }
+    let none: *u64 = from_address[u64](0)
+    let count = unsafe { c.kevent(i32.from(queue), none, 0, events.address(), i32.from(most), at) }
+    if count < 0 {
+        let error = unsafe { *c.__error() }
+        // A signal ends a wait too.
+        if error == EINTR {
+            return 0
+        }
+        panic("the system does not let a task wait: error ${error} of `kevent`")
+    }
+    usize.from(count)
+}
+
+pub unsafe fn tell(events: *mut u64, nth: usize, worker: *mut Worker) {
+    unsafe {
+        let event = events.add(nth * WORDS)
+        let what = event.add(1).read()
+        let filter = what & 0xffff
+        if filter == EVFILT_USER {
+            return
+        }
+        let source = from_address(usize.from(event.add(3).read()))
+        let is_read = filter == EVFILT_READ
+        // The end of what comes is told as that alone, though a write may fail from then on.
+        let is_ended = what >> 16 & EV_EOF != 0
+        Source.tell(source, is_read, !is_read || is_ended, worker)
+    }
+}

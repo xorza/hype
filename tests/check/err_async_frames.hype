@@ -1,0 +1,31 @@
+// What the state of a function that waits has no end for.
+use core.alloc.Heap
+use core.box.Box
+
+async fn itself(n: u32) -> u32 { if n == 0 { 0 } else { itself(n - 1).await() + 1 } }
+
+async fn one(n: u32) { if n > 0 { two(n - 1).await() } }
+
+async fn two(n: u32) {
+    three(n).await()
+    kept(n).await()
+}
+
+async fn three(n: u32) { one(n).await() }
+
+async fn call(f: &mut async fn()) { f().await() }
+
+// The closure's own state is after what it captures, which is held here.
+async fn held(n: u32) {
+    if n > 0 { call(async || held(n - 1).await()).await() }
+}
+
+// On the heap.
+async fn kept(n: u32) {
+    let next: Box[async fn()] = Box.new(heap(), async || kept(n - 1).await())
+    if n > 0 { next().await() }
+}
+
+fn heap() -> Heap { loop { } }
+
+fn main() { }

@@ -20,9 +20,9 @@ use program.signature.Signature
 use program.ty.{Arg, TyId, TyKind}
 use resolve.{Resolver, signatures}
 use resolve.adts.{enum_variants, struct_fields}
-use resolve.signatures.signature
+use resolve.signatures.{is_job, signature}
 use source.span.Location
-use syntax.node.{Mutability, NodeId, Safety}
+use syntax.node.{Asyncness, Mutability, NodeId, Safety}
 use syntax.number_type.{IntType, U64, U8}
 use syntax.token.TokenId
 use value.int.value
@@ -138,6 +138,7 @@ pub fn lang_shapes(resolver: &mut Resolver) -> Result[(), Reported] {
                     .RuntimePanicLock | .RuntimeStart => {
                         is_plain_fn(resolver, def, signature, &[], LangTy.Unit)
                     },
+                    .RuntimeRun => is_runtime_run(resolver.program, signature),
                     _ => is_runtime_typed(resolver, item, def, signature),
                 }),
                 Err(reported) => Err(reported),
@@ -375,6 +376,7 @@ fn is_plain_fn(
     let found = program.ty_lists.get(signature.params)
     if !program.generics[def].is_empty() ||
             signature.safety != Safety.Safe ||
+            signature.asyncness != Asyncness.Plain ||
             found.len() != params.len() ||
             !program.is_lang_ty(item, signature.ret, ret) {
         return false
@@ -385,6 +387,15 @@ fn is_plain_fn(
         }
     }
     true
+}
+
+fn is_runtime_run(program: &Program, signature: Signature) -> bool {
+    let params = program.ty_lists.get(signature.params)
+    signature.asyncness == Asyncness.Plain &&
+        signature.safety == Safety.Safe &&
+        params.len() == 1 &&
+        is_job(program, params[0]) &&
+        program.types[signature.ret] == TyKind.Unit
 }
 
 /// `*mut u8`, which the heap gives and takes.

@@ -17,7 +17,7 @@ use manifest.dependency.CORE
 use manifest.error.ManifestError
 use manifest.package.{CORE_PACKAGE, MANIFEST_FILE, Manifest, Standing, UnsafeCode}
 use manifest.workspace.Workspace
-use mir.Mir
+use mir.{Callee, Mir}
 use mir.destroy.Destroyer
 use mir.operators.Operators
 use program.adt_region.AdtRegion
@@ -27,8 +27,9 @@ use program.cursor.{Cursor, Slot}
 use program.def.{Def, DefId, DefKind, Parent}
 use program.destroys.Destroys
 use program.entry.Tests
-use program.error.{DynWhy, SemaError}
+use program.error.{DynWhy, RingStep, SemaError}
 use program.field.Field
+use program.frame.Frame
 use program.generic_param.GenericParam
 use program.impl_block.{ImplBlock, ImplId}
 use program.instance.{Caller, DefaultTaken, Instance, InstanceId}
@@ -72,8 +73,9 @@ use source.diagnostic.{Diagnostic, Note, Place}
 use source.source_file.{FileId, SourceFile}
 use source.span.Location
 use syntax.ast.{Ast, Unreadable}
+use syntax.function.function
 use syntax.name.is_name
-use syntax.node.{NodeId, Safety, Visibility}
+use syntax.node.{Asyncness, NodeId, Safety, Visibility}
 use syntax.number_type.{BitWidth, IntType, Signedness}
 use syntax.token.TokenId
 use target.platform.Target
@@ -200,6 +202,13 @@ export struct Program {
     /// `field_offsets` in the order of its fields' run.
     pub offsets: Map[TyId, Run],
     pub field_offsets: Vec[u64],
+    /// The frame of each instance that may wait, once every instance is made.
+    export frames: Map[InstanceId, Frame],
+    /// The room each type of an `async` closure has for its run, once every instance is made. None is
+    /// made of one that nothing runs.
+    pub closure_rooms: Map[TyId, Layout],
+    /// The runs of each ring of instances whose frames would hold themselves.
+    pub ring_steps: Vec[RingStep],
     /// Every instance of a function a body without an error is, or calls.
     export instances: Interner[Instance],
     /// The call each instance of a generic function was first reached by.
@@ -403,6 +412,9 @@ impl Program {
             layouts: Map.new(heap),
             offsets: Map.new(heap),
             field_offsets: Vec.new(heap),
+            frames: Map.new(heap),
+            closure_rooms: Map.new(heap),
+            ring_steps: Vec.new(heap),
             instances: Interner.new(heap),
             callers: Map.new(heap),
             mirs: Map.new(heap),
@@ -1213,6 +1225,24 @@ impl Program {
         self.defs[self.instances[instance].def].kind == DefKind.ExternFn
     }
 
+    /// Whether the function `def`, whose declaration is read, may wait.
+    export fn is_async(self: &Self, def: DefId) -> bool {
+        match self.signatures[def] {
+            .Done(Ok(signature)) => signature.asyncness == Asyncness.Async,
+            _ => false,
+        }
+    }
+
+    /// The library an external function's declaration names, or `None` for one of the system's.
+    export fn library_of(self: &Self, def: DefId) -> Option[&Str] {
+        let def = &self.defs[def]
+        let file = self.modules[def.module].file
+        let ast = &self.asts[file]
+        let library = function(ast, def.node).library?
+        let source = &self.files[file]
+        source.slice(ast.tokens().span(source.text(), library))
+    }
+
     /// The types of a list a call through a table names.
     export fn ty_list(self: &Self, tys: TysId) -> &[TyId] {
         self.ty_lists.get(tys)
@@ -1226,15 +1256,27 @@ impl Program {
     /// The types an instance of a program with nothing wrong takes, and the type it
     /// returns.
     export fn signature_types(self: &Self, instance: InstanceId) -> (params: &[TyId], ret: TyId) {
-        let Instance(def:, args:) = self.instances[instance]
-        let signature = if self.args.get(args).is_empty() {
-            self.signature(def)
-        } else {
-            *(self.instance_signatures.get(&instance) else {
-                panic("an instance with a body has its signature")
-            })
-        }
+        let signature = self.instance_signature(instance)
         (params: self.ty_lists.get(signature.params), ret: signature.ret)
+    }
+
+    pub fn instance_signature(self: &Self, instance: InstanceId) -> Signature {
+        let Instance(def:, args:) = self.instances[instance]
+        if self.args.get(args).is_empty() {
+            return self.signature(def)
+        }
+        *(self.instance_signatures.get(&instance) else {
+            panic("an instance with a body has its signature")
+        })
+    }
+
+    /// What a call of a body that runs gives and gets.
+    export fn callee_types(self: &Self, callee: Callee) -> (params: &[TyId], ret: TyId) {
+        match callee {
+            .Instance(callee) => self.signature_types(callee),
+            .Virtual(params:, ret:, ..) => (params: self.ty_lists.get(params), ret:),
+            .Item(..) | .Fn(..) => panic("a call of a body that runs is of its instance"),
+        }
     }
 
     /// Whether a type is `Never`, which no value has.
@@ -1262,6 +1304,22 @@ impl Program {
         self.globals.push(Global(def:, ty:, bytes:, links:))
     }
 
+    /// What a block of the heap held, as data: an array of numbers of the size it is aligned to.
+    pub fn push_block(self: &mut Self, align: u64, data: &Constant) {
+        let width = BitWidth.new(align * 8) else { panic("a value is aligned to 8 bytes at most") }
+        let elem = IntType.Bits(signedness: Signedness.Unsigned, width:)
+        let elem = self.types.intern(TyKind.Int(elem))
+        self.push_list(elem, u64.from(data.bytes.len()) / align, data).drop()
+    }
+
+    /// `len` values of the type `elem` as data, one after another.
+    fn push_list(self: &mut Self, elem: TyId, len: u64, values: &Constant) -> GlobalId {
+        let len = self.values.intern(Value.Int(ty: IntType.Usize, bits: len))
+        let array = self.types.intern(TyKind.ArrayTy(elem:, len:))
+        fill(self, array)
+        self.push_global(None, array, values)
+    }
+
     /// A slice of `texts` as data, of the type `ty`, a `&[&Str]`.
     pub fn push_texts(self: &mut Self, ty: TyId, texts: &[String]) -> GlobalId {
         let text = match self.types[self.pointee(ty)] {
@@ -1273,10 +1331,7 @@ impl Program {
             let target = LinkTarget.Text(self.symbols.intern(one.as_str()))
             push_wide(&mut value, target, one.len())
         }
-        let len = self.values.intern(Value.Int(ty: IntType.Usize, bits: u64.from(texts.len())))
-        let array = self.types.intern(TyKind.ArrayTy(elem: text, len:))
-        fill(self, array)
-        let array = self.push_global(None, array, &value)
+        let array = self.push_list(text, u64.from(texts.len()), &value)
         mut value = Constant(bytes: Vec.new(self.heap), links: Vec.new(self.heap))
         push_wide(&mut value, LinkTarget.Global(array), texts.len())
         fill(self, ty)

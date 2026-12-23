@@ -1,0 +1,241 @@
+//! What a server of names is asked and answers, as [RFC 1035](https://www.rfc-editor.org/rfc/rfc1035#section-4)
+//! has it.
+
+use core.alloc.Heap
+use core.cmp.Eq
+use core.marker.Copy
+use core.panic.assert
+use core.vec.Vec
+use net.address.Ip
+
+/// Which addresses are asked for: `A` and `AAAA`.
+@derive(Copy)
+pub(parent) enum Record { V4, V6 }
+
+/// What a message says to a question.
+@derive(Copy, Eq)
+pub(parent) enum Reply {
+    /// It is no answer to it.
+    Other,
+    /// There is such a name. Its addresses, if any, are written.
+    Given,
+    NoName,
+    /// It does not fit in a message, and is to be asked for over TCP.
+    Cut,
+    /// The server does not say.
+    Failed,
+}
+
+comptime HEADER_SIZE = 12_usize
+
+/// The class of the internet.
+comptime IN = 1_u16
+
+impl Record {
+    fn number(self: Self) -> u16 {
+        match self {
+            .V4 => 1,
+            .V6 => 28,
+        }
+    }
+}
+
+/// The question for the addresses of a name, by a number the answer has too. `names.resolve` found the name to
+/// be one.
+pub(parent) fn question(heap: Heap, id: u16, name: &Str, record: Record) -> Vec[u8] {
+    mut bytes: Vec[u8] = Vec.new(heap)
+    push(&mut bytes, id)
+    // One question, whose answer the server is to look for itself.
+    for word in &[0x0100_u16, 1, 0, 0, 0] {
+        push(&mut bytes, *word)
+    }
+    let plain = name.strip_suffix(".") else { name }
+    for label in plain.split(".") {
+        bytes.push(u8.from(label.len()))
+        bytes.push_all(label.as_bytes())
+    }
+    bytes.push(0)
+    push(&mut bytes, record.number())
+    push(&mut bytes, IN)
+    bytes
+}
+
+fn push(bytes: &mut Vec[u8], word: u16) {
+    bytes.push(u8.from(word >> 8))
+    bytes.push(u8.from(word & 0xff))
+}
+
+/// What `answer` says to `question`, whose addresses go to `into`.
+pub(parent) fn read_answer(answer: &[u8], question: &[u8], into: &mut Vec[Ip]) -> Reply {
+    if !is_of(answer, question) {
+        return Reply.Other
+    }
+    match answer[3] & 0xf {
+        0 => (),
+        3 => return Reply.NoName,
+        _ => return Reply.Failed,
+    }
+    if answer[2] & 2 != 0 {
+        return Reply.Cut
+    }
+    let kept = into.len()
+    let is_whole = read_records(answer, question, into) is Some(_)
+    if !is_whole {
+        into.truncate(kept)
+        return Reply.Failed
+    }
+    Reply.Given
+}
+
+/// Whether a message is an answer, by the number and the question of what was asked. A server may write the
+/// letters of the name in the other case.
+fn is_of(answer: &[u8], question: &[u8]) -> bool {
+    if answer.len() < question.len() || answer[0] != question[0] || answer[1] != question[1] {
+        return false
+    }
+    if answer[2] & 0x80 == 0 || answer[4] != 0 || answer[5] != 1 {
+        return false
+    }
+    for nth in HEADER_SIZE..question.len() {
+        if lower(answer[nth]) != lower(question[nth]) {
+            return false
+        }
+    }
+    true
+}
+
+pub(parent) fn lower(byte: u8) -> u8 {
+    if byte >= 65 && byte <= 90 { byte + 32 } else { byte }
+}
+
+/// Reads the addresses among the records of an answer, which has the names it goes by before them. `None` is one
+/// that does not hold together.
+fn read_records(answer: &[u8], question: &[u8], into: &mut Vec[Ip]) -> Option[()] {
+    let asked = word(question, question.len() - 4)?
+    let count = word(answer, 6)?
+    mut at = question.len()
+    for _ in 0..count {
+        at = past_name(answer, at)?
+        // Its kind, its class, how long it holds, and how long it is.
+        let kind = word(answer, at)?
+        let class = word(answer, at + 2)?
+        let size = usize.from(word(answer, at + 8)?)
+        let start = at + 10
+        at = start + size
+        if at > answer.len() {
+            return None
+        }
+        if kind != asked || class != IN {
+            continue
+        }
+        if size == 4 && kind == Record.V4.number() {
+            into.push(
+                Ip.V4([answer[start], answer[start + 1], answer[start + 2], answer[start + 3]]),
+            )
+        } else if size == 16 && kind == Record.V6.number() {
+            mut bytes = [0_u8, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0]
+            for nth in 0..16_usize {
+                bytes[nth] = answer[start + nth]
+            }
+            into.push(Ip.V6(bytes))
+        } else {
+            return None
+        }
+    }
+    Some(())
+}
+
+/// Where a name that starts at `at` has ended: after an empty label, or after where the rest of it is.
+fn past_name(answer: &[u8], at: usize) -> Option[usize] {
+    mut at = at
+    while at < answer.len() {
+        let len = answer[at]
+        if len >= 0xc0 {
+            return Some(at + 2)
+        }
+        if len >= 0x40 {
+            return None
+        }
+        at += 1 + usize.from(len)
+        if len == 0 {
+            return Some(at)
+        }
+    }
+    None
+}
+
+fn word(bytes: &[u8], at: usize) -> Option[u16] {
+    if at + 2 > bytes.len() {
+        return None
+    }
+    Some(u16.from(bytes[at]) << 8 | u16.from(bytes[at + 1]))
+}
+
+/// An answer to `question` with these flags in its fourth byte and records.
+@when(test)
+pub(parent) fn answer_of(
+    heap: Heap,
+    question: &[u8],
+    flags: (high: u8, low: u8),
+    records: &[&[u8]],
+) -> Vec[u8] {
+    mut answer: Vec[u8] = Vec.from_slice(heap, question)
+    answer[2] = flags.high
+    answer[3] = flags.low
+    answer[7] = u8.from(records.len())
+    for record in records {
+        answer.push_all(*record)
+    }
+    answer
+}
+
+test "a question is written as RFC 1035 has it" fn(heap: Heap) {
+    let asked = question(heap, 0x1234, "ab.c.", Record.V6)
+    let expected = [0x12_u8, 0x34, 1, 0, 0, 1, 0, 0, 0, 0, 0, 0, 2, 97, 98, 1, 99, 0, 0, 28, 0, 1]
+    assert(asked.as_slice().len() == expected.len())
+    for nth in 0..expected.len() {
+        assert(asked[nth] == expected[nth])
+    }
+}
+
+test "an answer gives the addresses of its question alone" fn(heap: Heap) {
+    let asked = question(heap, 7, "ab.c", Record.V4)
+    let asked = asked.as_slice()
+    // Another name it goes by, whose own is told by where it stands, then two addresses.
+    let alias = [0xc0_u8, 12, 0, 5, 0, 1, 0, 0, 0, 9, 0, 3, 1, 100, 0]
+    let first = [1_u8, 100, 0, 0, 1, 0, 1, 0, 0, 0, 9, 0, 4, 192, 0, 2, 1]
+    let second = [0xc0_u8, 12, 0, 1, 0, 1, 0, 0, 0, 9, 0, 4, 192, 0, 2, 2]
+    let good = answer_of(heap, asked, (high: 0x81, low: 0x80), &[&alias, &first, &second])
+    mut ips: Vec[Ip] = Vec.new(heap)
+    assert(read_answer(good.as_slice(), asked, &mut ips) == Reply.Given)
+    assert(ips.len() == 2)
+    assert(ips[0] == Ip.V4([192, 0, 2, 1]))
+    assert(ips[1] == Ip.V4([192, 0, 2, 2]))
+
+    // Every start of it that has the question is broken, and none is read past its end or gives a part.
+    for len in 0..good.len() {
+        let reply = read_answer(&good.as_slice()[..len], asked, &mut ips)
+        assert(reply == if len < asked.len() { Reply.Other } else { Reply.Failed })
+        assert(ips.len() == 2)
+    }
+    let flags = [
+        (low: 0x80_u8, high: 0x83_u8, reply: Reply.Cut),
+        (low: 0x83, high: 0x81, reply: Reply.NoName),
+        (low: 0x82, high: 0x81, reply: Reply.Failed),
+        (low: 0x80, high: 0x01, reply: Reply.Other),
+        (low: 0x80, high: 0x81, reply: Reply.Given),
+    ]
+    for (low:, high:, reply:) in &flags {
+        let answer = answer_of(heap, asked, (high: *high, low: *low), &[])
+        assert(read_answer(answer.as_slice(), asked, &mut ips) == *reply)
+        assert(ips.len() == 2)
+    }
+    // Of another number, and of another name.
+    let other = question(heap, 8, "ab.c", Record.V4)
+    assert(read_answer(good.as_slice(), other.as_slice(), &mut ips) == Reply.Other)
+    let other = question(heap, 7, "ab.d", Record.V4)
+    assert(read_answer(good.as_slice(), other.as_slice(), &mut ips) == Reply.Other)
+    let same = question(heap, 7, "AB.c", Record.V4)
+    assert(read_answer(good.as_slice(), same.as_slice(), &mut ips) == Reply.Given)
+    assert(ips.len() == 4)
+}

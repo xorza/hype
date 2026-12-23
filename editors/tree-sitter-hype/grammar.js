@@ -138,7 +138,7 @@ function comptimeBinding($) {
     field("name", $.name),
     optional(seq(":", field("ty", $._operand))),
     "=",
-    field("value", $._expression),
+    field("value", choice($._expression, $.comptime_fn)),
   );
 }
 
@@ -255,7 +255,12 @@ module.exports = grammar({
         visibility(),
         optional(field("asyncness", "async")),
         optional(field("safety", "unsafe")),
-        optional(field("linkage", "extern")),
+        optional(
+          seq(
+            field("linkage", "extern"),
+            optional(seq('"', field("library", $.str_text), '"')),
+          ),
+        ),
         "fn",
       ),
 
@@ -821,6 +826,8 @@ module.exports = grammar({
           optional($._marks),
         ),
       ),
+
+    comptime_fn: ($) => seq(field("signature", $.fn_type), field("body", $.block)),
 
     // Below a name that is an operand: `&mut a` is one operator on `a`.
     mut_bind: ($) => prec(-1, seq("mut", field("name", $.name))),

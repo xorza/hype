@@ -58,7 +58,8 @@ struct Row { a: i64, b: i64, c: i64, d: i64 }
     last
 }
 
-// Copied twice, of which one field is read where the row was, and neither copy is made.
+// Copied twice, of which one field is read where the row was. One copy is left, as for all that is known the row
+// may be where the other goes.
 @cold fn copied(rows: &Array[Array[i64, 10], 2], at: usize) -> i64 {
     let one = rows[at]
     let two = one

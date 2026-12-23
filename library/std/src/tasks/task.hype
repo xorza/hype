@@ -1,0 +1,199 @@
+//! A closure that is run a turn at a time, by one thread and then another.
+
+use core.marker.Copy
+use core.ptr.from_address
+use core.sync.{Atomic, AtomicValue}
+use erased.Erased
+use tasks.Stopped
+use tasks.group.Group
+use tasks.run.{current_task, end_turn, start_run}
+use tasks.scheduler.Scheduler
+use tasks.scope.Scope
+use tasks.worker.Worker
+
+/// How many operations in a row a task may start with no wait, until one ends its turn, so
+/// that what is always ready does not keep the others from theirs.
+pub comptime BUDGET = 128_u32
+
+/// Whose turn it is.
+@derive(Copy)
+pub enum TaskState {
+    /// Nothing has called it since it waits.
+    Waiting,
+    /// It is in the queue of a worker.
+    Queued,
+    Running,
+    /// It was called in its own turn, so it has another.
+    Called,
+}
+
+impl AtomicValue for TaskState {
+    fn to_word(self: Self) -> u64 {
+        match self {
+            .Waiting => 0,
+            .Queued => 1,
+            .Running => 2,
+            .Called => 3,
+        }
+    }
+
+    fn from_word(word: u64) -> TaskState {
+        match word {
+            0 => TaskState.Waiting,
+            1 => TaskState.Queued,
+            2 => TaskState.Running,
+            _ => TaskState.Called,
+        }
+    }
+}
+
+/// It lies in the frame of who waits for its end, and what points to it is gone by then.
+pub struct Task {
+    pub scheduler: *mut Scheduler,
+    /// The `&mut async fn()` that it runs.
+    pub job: Erased,
+    pub state: Atomic[TaskState],
+    /// The worker that ran it last, whose queue it goes to when it is called.
+    pub worker: *mut Worker,
+    /// The one after it in that queue.
+    pub next: Option[*mut Task],
+    /// Whether the first thread alone runs it: the task of `main`, whose closure may hold what is not
+    /// `Send`.
+    pub is_of_main: bool,
+    /// How many operations it may still start in this turn.
+    pub budget: u32,
+    /// The innermost of the scopes it is in, the first of which is `whole`.
+    pub scope: *mut Scope,
+    pub whole: Scope,
+    /// Those it is one of, each a part of who waits for them, and its neighbours among them. It is
+    /// `None` for the task of `main`.
+    pub group: Option[*mut Group],
+    pub before: Option[*mut Task],
+    pub after: Option[*mut Task],
+    /// Its number among them.
+    pub nth: usize,
+}
+
+/// Whether a pointer is there, and is the other.
+pub fn is_at[T](pointer: Option[*mut T], other: *mut T) -> bool {
+    match pointer {
+        Some(pointer) => pointer.address() == other.address(),
+        None => false,
+    }
+}
+
+/// The task that asks.
+pub async fn this_task() -> *mut Task {
+    current_task().await().cast()
+}
+
+/// Starts what may wait, or may not and so would never end the turn: it ends it once in `BUDGET`. In a task that
+/// is stopped it gives an error at once.
+pub async fn begin(task: *mut Task) -> Result[(), Stopped] {
+    spend(task).await()
+    if unsafe { Task.is_stopped(task) } { fail Stopped() } else { Ok(()) }
+}
+
+/// Counts one more thing done in this turn, and ends the turn once in `BUDGET`.
+pub async fn spend(task: *mut Task) {
+    unsafe {
+        (*task).budget -= 1
+        if (*task).budget == 0 {
+            (*task).state.store(TaskState.Called)
+            end_turn().await()
+        }
+    }
+}
+
+impl Task {
+    /// One in the queue of `worker` as soon as it is put there. `settle` ends making it.
+    pub fn new(
+        scheduler: *mut Scheduler,
+        worker: *mut Worker,
+        job: Erased,
+        group: Option[*mut Group],
+        nth: usize,
+    ) -> Task {
+        Task(
+            scheduler:,
+            job:,
+            state: Atomic.new(TaskState.Queued),
+            worker:,
+            next: None,
+            is_of_main: group is None,
+            budget: 0,
+            // Both are `settle`'s to say.
+            scope: from_address(0),
+            whole: Scope.new(from_address(0), None, 0),
+            group:,
+            before: None,
+            after: None,
+            nth:,
+        )
+    }
+
+    /// Has it know where it lies, which it stays at, and makes its run ready. It is stopped where the scope
+    /// is that its group was opened in. The lock of `Scheduler.waits` is held.
+    pub unsafe fn settle(task: *mut Task) {
+        unsafe {
+            (*task).scope = &mut (*task).whole
+            (*task).whole.task = task
+            if (*task).group is Some(group) {
+                (*task).whole.is_stopped.store((*(*group).scope).is_stopped.load())
+                Group.add(group, task)
+            }
+            start_run((*task).job.get())
+        }
+    }
+
+    pub unsafe fn outside(self: &Self) -> &Atomic[usize] {
+        unsafe { &(*self.scheduler).outside }
+    }
+
+    /// Whether what it waits for is to give an error at once.
+    pub unsafe fn is_stopped(task: *mut Task) -> bool {
+        unsafe { (*(*task).scope).is_stopped.load() }
+    }
+
+    /// Has a task that waits go on. Whoever calls it knows that it has not ended: the lock is held under
+    /// which it takes itself off a list before it goes on.
+    pub unsafe fn call(task: *mut Task) {
+        unsafe {
+            if Task.is_ready(task) {
+                (*(*task).scheduler).put(task)
+            }
+        }
+    }
+
+    /// As `call`, by a worker with nothing to do but to look what is ready: it runs the task itself, where
+    /// that is not `main`'s.
+    pub unsafe fn call_by(task: *mut Task, worker: *mut Worker) {
+        unsafe {
+            if Task.is_ready(task) {
+                if !(*task).is_of_main {
+                    (*task).worker = worker
+                    (*worker).queue.lock(|queue| unsafe { queue.push(task) })
+                } else {
+                    (*(*task).scheduler).put(task)
+                }
+            }
+        }
+    }
+
+    /// Notes that a task was called, and gives whether it is to be put in a queue.
+    unsafe fn is_ready(task: *mut Task) -> bool {
+        unsafe {
+            loop {
+                let state = (*task).state.load()
+                let next = match state {
+                    .Waiting => TaskState.Queued,
+                    .Running => TaskState.Called,
+                    .Queued | .Called => return false,
+                }
+                if (*task).state.compare_swap(state, next) is Ok(_) {
+                    return state is .Waiting
+                }
+            }
+        }
+    }
+}

@@ -257,7 +257,9 @@ impl Writer {
             .Bits(..) => { },
             .Copy(to:, from:, size:) => {
                 let place = self.address(Address.of(from))
-                let source = self.memory.origin(place, size)
+                let written = Written(to: self.address(Address.of(to)), size:)
+                let params = self.blocks[ENTRY.index()].params.end()
+                let source = self.memory.origin(&self.out, params, place, written)
                 // One that is not of a value by itself is left as it is.
                 let from = if source.index is None && source.offset == 0 {
                     source.base
@@ -265,8 +267,7 @@ impl Writer {
                     from
                 }
                 let copy = self.append(Op.Copy(to:, from:, size:), class)
-                let to = self.address(Address.of(to))
-                self.memory.learn_copy(to, source, size)
+                self.memory.learn_copy(written.to, source, size)
                 return copy
             },
             .Load(access:, from:) => {

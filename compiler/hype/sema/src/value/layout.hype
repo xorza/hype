@@ -84,7 +84,7 @@ impl Layout {
 
 /// The multiple of `align`, a power of two, that `size` is or that is next, or `None` past
 /// `SIZE_MAX`.
-fn rounded_up(size: u64, align: u64) -> Option[u64] {
+pub fn rounded_up(size: u64, align: u64) -> Option[u64] {
     let rounded = (size + align - 1) / align * align
     (rounded <= SIZE_MAX).then(|| rounded)
 }

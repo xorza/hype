@@ -60,7 +60,13 @@ struct Limit {
 
 /// The words before a function's `fn`.
 @derive(Copy)
-struct FnWords { visibility: Visibility, asyncness: Asyncness, safety: Safety, linkage: Linkage }
+struct FnWords {
+    visibility: Visibility,
+    asyncness: Asyncness,
+    safety: Safety,
+    linkage: Linkage,
+    library: Option[TokenId],
+}
 
 /// What stands before an item's first word: its documentation and its attributes.
 @derive(Copy)
@@ -734,6 +740,7 @@ impl Parser {
             asyncness: Asyncness.Plain,
             safety: Safety.Safe,
             linkage: Linkage.Own,
+            library: None,
         )
         if !self.at_function() {
             return words
@@ -761,7 +768,14 @@ impl Parser {
                 self.error(SyntaxErrorKind.WordOrder)
             }
             place_before = place
-            if place == 0 { words.visibility = self.visibility() } else { self.skip() }
+            if place == 0 {
+                words.visibility = self.visibility()
+            } else {
+                self.skip()
+            }
+            if place == 3 && self.at(TokenKind.StrStart) {
+                words.library = self.plain_text(SyntaxErrorKind.LibraryName)
+            }
         }
     }
 
@@ -956,6 +970,7 @@ impl Parser {
                 asyncness: words.asyncness,
                 safety: words.safety,
                 linkage: words.linkage,
+                library: words.library,
                 name:,
                 generics:,
                 params:,
@@ -970,19 +985,8 @@ impl Parser {
 
     fn test(self: &mut Self, start: usize, marks: Marks) -> NodeId {
         self.skip()
-        let is_name = self.nth(1) == TokenKind.StrText &&
-            self.nth(2) == TokenKind.StrEnd &&
-            self.is_plain(self.pos + 1)
-        let name = if is_name {
-            let name = TokenId.new(self.pos + 1)
-            self.pos += 3
-            name
-        } else {
-            self.error(SyntaxErrorKind.TestName)
-            let name = TokenId.new(self.pos)
-            expression.string(self).drop()
-            name
-        }
+        let start_of_name = TokenId.new(self.pos)
+        let name = self.plain_text(SyntaxErrorKind.TestName) else { start_of_name }
         mut asyncness = Asyncness.Plain
         mut params = NO_NODES
         mut ret: Option[NodeId] = None
@@ -1017,6 +1021,19 @@ impl Parser {
                 body:,
             ),
         )
+    }
+
+    /// The text of the string here, which is plain, or `wrong`.
+    fn plain_text(self: &mut Self, wrong: SyntaxErrorKind) -> Option[TokenId] {
+        if self.nth(1) == TokenKind.StrText &&
+                self.nth(2) == TokenKind.StrEnd &&
+                self.is_plain(self.pos + 1) {
+            self.pos += 3
+            return Some(TokenId.new(self.pos - 2))
+        }
+        self.error(wrong)
+        expression.string(self).drop()
+        None
     }
 
     /// Whether the token at `at`, of a string's text, is printed as it is written, on one line.
@@ -1329,7 +1346,14 @@ impl Parser {
         let name = self.name() else { return self.error_line(start) }
         let ty = self.ty_after(TokenKind.Colon)
         self.expect(TokenKind.Eq).drop()
-        let value = expression.expression(self)
+        let value_start = self.pos()
+        mut value = expression.expression(self)
+        // The braces tell a function from the type of one.
+        if self.at(TokenKind.LBrace) && self.ast.node(value) is .FnType(..) {
+            let signature = value
+            let body = expression.block(self)
+            value = self.finish(value_start, Node.ComptimeFn(signature:, body:))
+        }
         self.finish(
             start,
             Node.ComptimeLet(

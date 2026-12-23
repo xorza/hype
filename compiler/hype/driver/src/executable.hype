@@ -170,6 +170,10 @@ pub fn unbuilt(heap: Heap, program: &Program, error: Unbuilt) -> String {
             heap,
             "error: an executable's `${program.name(callee)}` calls a function of the standard library, which no package declares",
         ),
+        .NoLibrary(callee) => String.from(
+            heap,
+            "error: an executable for macOS links the system's library alone, so it has no `${program.name(callee)}` of `${program.library_of(callee) else { "" }}`",
+        ),
         .NoExtern(callee) => String.from(
             heap,
             "error: an executable for Linux links no library, so it has no external function `${program.name(callee)}`",

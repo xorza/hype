@@ -1,0 +1,68 @@
+//! Which addresses a name is of.
+
+use core.alloc.Heap
+use core.panic.assert
+use core.target
+use core.target.Os
+use core.vec.Vec
+use net.address.Ip
+use net.names.{resolver, system}
+use net.net_error.NetError
+use tasks.{SystemTasks, Tasks}
+
+/// The most characters of a name, by [RFC 1035](https://www.rfc-editor.org/rfc/rfc1035#section-2.3.4).
+comptime NAME_MAX = 253_usize
+
+/// The addresses of a name, of which there is one at least.
+pub(parent) async unsafe fn resolve(heap: Heap, name: &Str) -> Result[Vec[Ip], NetError] {
+    if Ip.parse(name) is Some(ip) {
+        return Ok(Vec.from(heap, [ip]))
+    }
+    if !is_name(name) {
+        fail NetError.NameNotFound
+    }
+    comptime if target.os == Os.Linux {
+        with Tasks = SystemTasks() { unsafe { resolver.resolve(heap, name).await() } }
+    } else {
+        unsafe { system.resolve(heap, name).await() }
+    }
+}
+
+/// Whether every system takes a text for the same name. One that is not in ASCII is to be given as it is asked
+/// for, `xn--`, and what ends in a number is an address in an old form, `127.1`, to some.
+pub fn is_name(name: &Str) -> bool {
+    let plain = name.strip_suffix(".") else { name }
+    if plain.is_empty() || plain.len() > NAME_MAX {
+        return false
+    }
+    mut last = plain
+    for label in plain.split(".") {
+        if label.is_empty() || label.len() > 63 {
+            return false
+        }
+        for byte in label.as_bytes() {
+            if *byte <= 0x20 || *byte >= 0x7f {
+                return false
+            }
+        }
+        last = label
+    }
+    let is_hex = last.starts_with("0x") || last.starts_with("0X")
+    !is_hex && last.find_where(|c| !c.is_ascii_digit()) is Some(_)
+}
+
+test "a name is one to every system" {
+    for name in &[
+        "a",
+        "example.org",
+        "example.org.",
+        "xn--bcher-kva.example",
+        "_dns.a-b.4u",
+        "0x1.a",
+    ] {
+        assert(is_name(*name))
+    }
+    for name in &["", ".", "a..b", ".a", "a b", "bücher.example", "127.1", "1", "a.0x7f", "a.1."] {
+        assert(!is_name(*name))
+    }
+}

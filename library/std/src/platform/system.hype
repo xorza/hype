@@ -2,7 +2,9 @@
 //! tells them apart. What asks it something is an `unsafe fn`, here and in each system's modules, as
 //! no signature tells of it: the implementation of an effect that calls one answers for that.
 
+use core.cmp.Eq
 use core.io_error.IoError
+use core.marker.Copy
 use core.panic.{assert, panic}
 use core.{slice, target}
 use core.sync.Atomic
@@ -82,7 +84,7 @@ pub unsafe fn start() {
 }
 
 /// The words a program starts with: how many arguments it has, where their pointers are,
-/// where the environment's are, a null after them, and three that are the library's.
+/// where the environment's are, a null after them, and four that are the library's.
 pub unsafe fn start_words() -> *mut usize {
     let words = unsafe { start_data() }
     comptime if target.os == Os.Windows {
@@ -100,6 +102,8 @@ pub comptime PANICKING = 4_usize
 /// How many threads may be started before each processor has one, and 1 more: 0 until the first is
 /// asked for.
 pub comptime FREE = 5_usize
+/// Where the scheduler of tasks is, 0 until something asks for it.
+pub comptime SCHEDULER = 6_usize
 
 /// One of the words that are the library's, which threads change.
 pub unsafe fn shared_word(which: usize) -> &Atomic[u64] {
@@ -204,25 +208,40 @@ pub unsafe fn remove(path: &Str) -> Result[(), IoError] {
     }
 }
 
+/// What is moved: a file may take the place of another, and a folder that of nothing, not of one that was put
+/// there a moment ago either.
+@derive(Copy, Eq)
+pub(parent) enum Moved { File, Folder }
+
 /// Moves a file or a folder. A file takes the place of another, and nothing that of a folder, or a
 /// folder that of anything: so each system does the same.
 pub unsafe fn rename(from: &Str, to: &Str) -> Result[(), IoError] {
     check_path(from)?
     check_path(to)?
     unsafe {
-        let is_folder_moved = is_folder(from)?
-        match is_folder(to) {
-            Ok(is_folder_there) => if is_folder_there || is_folder_moved {
-                fail IoError.AlreadyExists
-            },
-            Err(.NotFound) => (),
-            Err(why) => fail why,
+        let what = if is_folder(from)? { Moved.Folder } else { Moved.File }
+        if is_taken(to, what)? {
+            fail IoError.AlreadyExists
         }
-        comptime match target.os {
-            .Linux => linux.rename(from, to),
-            .Macos => macos.rename(from, to),
-            .Windows => windows.rename(from, to),
+        let moved = comptime match target.os {
+            .Linux => linux.rename(from, to, what),
+            .Macos => macos.rename(from, to, what),
+            .Windows => windows.rename(from, to, what),
         }
+        // Another may have put something there since, which each system has an error of its own for.
+        if moved is Err(why) {
+            fail if is_taken(to, what) == Ok(true) { IoError.AlreadyExists } else { why }
+        }
+        Ok(())
+    }
+}
+
+/// Whether what is at a path keeps `what` from being moved there.
+unsafe fn is_taken(path: &Str, what: Moved) -> Result[bool, IoError] {
+    match unsafe { is_folder(path) } {
+        Ok(is_folder_there) => Ok(is_folder_there || what == Moved.Folder),
+        Err(.NotFound) => Ok(false),
+        Err(why) => fail why,
     }
 }
 
@@ -345,6 +364,50 @@ pub unsafe fn unlock(word: *mut u64) {
             .Linux => linux.unlock(word),
             .Macos => macos.unlock(word),
             .Windows => windows.unlock(word),
+        }
+    }
+}
+
+/// Makes `word`, 8 bytes that are zero, what one thread waits by and others call it by.
+pub unsafe fn new_signal(word: *mut u64) {
+    unsafe {
+        comptime match target.os {
+            .Linux => { },
+            .Macos => macos.new_signal(word),
+            .Windows => windows.new_signal(word),
+        }
+    }
+}
+
+/// Gives back what `new_signal` made, which no thread waits by.
+pub unsafe fn end_signal(word: *mut u64) {
+    unsafe {
+        comptime match target.os {
+            .Linux => { },
+            .Macos => macos.end_signal(word),
+            .Windows => windows.end_signal(word),
+        }
+    }
+}
+
+/// Has the thread that waits by `word` go on, or the next wait by it not wait.
+pub unsafe fn signal(word: *mut u64) {
+    unsafe {
+        comptime match target.os {
+            .Linux => linux.signal(word),
+            .Macos => macos.signal(word),
+            .Windows => windows.signal(word),
+        }
+    }
+}
+
+/// Waits for a `signal` of `word`. It may end for no reason too, so what is waited for is looked at after.
+pub unsafe fn wait_signal(word: *mut u64) {
+    unsafe {
+        comptime match target.os {
+            .Linux => linux.wait_signal(word),
+            .Macos => macos.wait_signal(word),
+            .Windows => windows.wait_signal(word),
         }
     }
 }

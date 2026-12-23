@@ -1,0 +1,224 @@
+//! The socket calls of the systems, asked one way whichever it is.
+
+use core.cmp.Eq
+use core.marker.Copy
+use core.target
+use core.target.Os
+use net.calls.{linux, macos, windows}
+use net.failure.Failure
+use net.raw_address.RawAddress
+
+/// What a socket is for.
+@derive(Copy, Eq)
+pub enum Kind { Stream, Datagram }
+
+/// What `receive_from` gave.
+@derive(Copy)
+pub struct Message {
+    pub count: usize,
+    /// Whether the end of it had no room, and is lost.
+    pub is_cut: bool,
+}
+
+comptime SOL_SOCKET: i32 = if target.os == Os.Linux { 1 } else { 0xffff }
+comptime SO_REUSEADDR: i32 = if target.os == Os.Linux { 2 } else { 4 }
+comptime IPV6_V6ONLY: i32 = if target.os == Os.Linux { 26 } else { 27 }
+comptime IPPROTO_TCP = 6_i32
+comptime IPPROTO_IPV6 = 41_i32
+comptime TCP_NODELAY = 1_i32
+
+/// Has a listener take a port the last one of the program has connections at that are not forgotten yet.
+/// Windows lets it without being asked, where this would let two programs have one port at once.
+pub(parent) unsafe fn reuse_port(socket: usize) -> Result[(), Failure] {
+    comptime if target.os == Os.Windows {
+        Ok(())
+    } else {
+        unsafe { set_option(socket, SOL_SOCKET, SO_REUSEADDR, 1) }
+    }
+}
+
+/// Has a listener at IPv6 addresses take what comes to the IPv4 ones too.
+pub(parent) unsafe fn take_both_kinds(socket: usize) -> Result[(), Failure] {
+    unsafe { set_option(socket, IPPROTO_IPV6, IPV6_V6ONLY, 0) }
+}
+
+/// Has a small write go at once, and not wait for more to go with it.
+pub(parent) unsafe fn write_at_once(socket: usize) -> Result[(), Failure] {
+    unsafe { set_option(socket, IPPROTO_TCP, TCP_NODELAY, 1) }
+}
+
+/// A program this one starts does not get the socket.
+pub(parent) unsafe fn new_socket(family: i32, kind: Kind) -> Result[usize, Failure] {
+    unsafe {
+        comptime match target.os {
+            .Linux => linux.new_socket(family, kind),
+            .Macos => macos.new_socket(family, kind),
+            .Windows => windows.new_socket(family, kind),
+        }
+    }
+}
+
+unsafe fn set_option(socket: usize, level: i32, option: i32, value: i32) -> Result[(), Failure] {
+    unsafe {
+        comptime match target.os {
+            .Linux => linux.set_option(socket, level, option, value),
+            .Macos => macos.set_option(socket, level, option, value),
+            .Windows => windows.set_option(socket, level, option, value),
+        }
+    }
+}
+
+pub(parent) unsafe fn bind_socket(socket: usize, to: &mut RawAddress) -> Result[(), Failure] {
+    unsafe {
+        comptime match target.os {
+            .Linux => linux.bind_socket(socket, to),
+            .Macos => macos.bind_socket(socket, to),
+            .Windows => windows.bind_socket(socket, to),
+        }
+    }
+}
+
+pub(parent) unsafe fn listen_at(socket: usize, waiting_max: i32) -> Result[(), Failure] {
+    unsafe {
+        comptime match target.os {
+            .Linux => linux.listen_at(socket, waiting_max),
+            .Macos => macos.listen_at(socket, waiting_max),
+            .Windows => windows.listen_at(socket, waiting_max),
+        }
+    }
+}
+
+pub(parent) unsafe fn local_address(socket: usize, into: &mut RawAddress) -> Result[(), Failure] {
+    unsafe {
+        comptime match target.os {
+            .Linux => linux.local_address(socket, into),
+            .Macos => macos.local_address(socket, into),
+            .Windows => windows.local_address(socket, into),
+        }
+    }
+}
+
+pub(parent) unsafe fn peer_address(socket: usize, into: &mut RawAddress) -> Result[(), Failure] {
+    unsafe {
+        comptime match target.os {
+            .Linux => linux.peer_address(socket, into),
+            .Macos => macos.peer_address(socket, into),
+            .Windows => windows.peer_address(socket, into),
+        }
+    }
+}
+
+/// Says that no more is written.
+pub(parent) unsafe fn end_writes(socket: usize) -> Result[(), Failure] {
+    unsafe {
+        comptime match target.os {
+            .Linux => linux.end_writes(socket),
+            .Macos => macos.end_writes(socket),
+            .Windows => windows.end_writes(socket),
+        }
+    }
+}
+
+pub(parent) unsafe fn close_socket(socket: usize) {
+    unsafe {
+        comptime match target.os {
+            .Linux => linux.close_socket(socket),
+            .Macos => macos.close_socket(socket),
+            .Windows => windows.close_socket(socket),
+        }
+    }
+}
+
+/// The next connection, and who made it.
+@when(target.os != Os.Windows)
+pub(parent) unsafe fn accept_from(socket: usize, from: &mut RawAddress) -> Result[usize, Failure] {
+    unsafe {
+        comptime if target.os == Os.Linux {
+            linux.accept_from(socket, from)
+        } else {
+            macos.accept_from(socket, from)
+        }
+    }
+}
+
+/// Begins a connection, which is there at once or later. Windows waits until it is.
+pub(parent) unsafe fn connect_to(socket: usize, to: &mut RawAddress) -> Result[(), Failure] {
+    unsafe {
+        comptime match target.os {
+            .Linux => linux.connect_to(socket, to),
+            .Macos => macos.connect_to(socket, to),
+            .Windows => windows.connect_to(socket, to),
+        }
+    }
+}
+
+/// What went wrong since it was last asked.
+@when(target.os != Os.Windows)
+pub(parent) unsafe fn error_of(socket: usize) -> Result[(), Failure] {
+    unsafe {
+        comptime if target.os == Os.Linux { linux.error_of(socket) } else { macos.error_of(socket) }
+    }
+}
+
+@when(target.os != Os.Windows)
+pub(parent) unsafe fn read_from(socket: usize, into: &mut [u8]) -> Result[usize, Failure] {
+    unsafe {
+        comptime if target.os == Os.Linux {
+            linux.read_from(socket, into)
+        } else {
+            macos.read_from(socket, into)
+        }
+    }
+}
+
+/// Writes some of the bytes, and gives how many.
+@when(target.os != Os.Windows)
+pub(parent) unsafe fn write_to(socket: usize, bytes: &[u8]) -> Result[usize, Failure] {
+    unsafe {
+        comptime if target.os == Os.Linux {
+            linux.write_to(socket, bytes)
+        } else {
+            macos.write_to(socket, bytes)
+        }
+    }
+}
+
+/// The next message, and who sent it.
+@when(target.os != Os.Windows)
+pub(parent) unsafe fn receive_from(
+    socket: usize,
+    into: &mut [u8],
+    from: &mut RawAddress,
+) -> Result[Message, Failure] {
+    unsafe {
+        comptime if target.os == Os.Linux {
+            linux.receive_from(socket, into, from)
+        } else {
+            macos.receive_from(socket, into, from)
+        }
+    }
+}
+
+@when(target.os != Os.Windows)
+pub(parent) unsafe fn send_to(
+    socket: usize,
+    bytes: &[u8],
+    to: &mut RawAddress,
+) -> Result[usize, Failure] {
+    unsafe {
+        comptime if target.os == Os.Linux {
+            linux.send_to(socket, bytes, to)
+        } else {
+            macos.send_to(socket, bytes, to)
+        }
+    }
+}
+
+/// What the number of an error means.
+pub(parent) fn failure(code: i32) -> Failure {
+    comptime match target.os {
+        .Linux => linux.failure(code),
+        .Macos => macos.failure(code),
+        .Windows => windows.failure(code),
+    }
+}

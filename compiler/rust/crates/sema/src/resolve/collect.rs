@@ -1,9 +1,7 @@
 use alloc::vec::Vec;
 
 use collections::{BitSet, index};
-use syntax::{
-    Ast, Asyncness, Linkage, Node, NodeId, NodeList, Safety, TokenId, TokenKind, Visibility,
-};
+use syntax::{Ast, Linkage, Node, NodeId, NodeList, Safety, TokenId, TokenKind, Visibility};
 
 use crate::program::Program;
 use crate::program::builtin::Builtin;
@@ -209,16 +207,8 @@ impl Collector<'_> {
             // Resolved once every module's items are known.
             Node::Use { .. } => {}
             Node::Test {
-                attributes,
-                asyncness,
-                name,
-                ..
+                attributes, name, ..
             } => {
-                // One that waits is not checked yet, as a function.
-                if asyncness == Asyncness::Async {
-                    let at = self.program.token_location(file, name);
-                    self.program.errors.push(SemaError::Unsupported { at });
-                }
                 for nth in 0..attributes.len() {
                     let attribute = self.nth(module, attributes, nth);
                     let at = self.program.node_location(file, attribute);
@@ -267,7 +257,6 @@ impl Collector<'_> {
             Node::Fn {
                 attributes,
                 visibility,
-                asyncness,
                 linkage,
                 name,
                 ..
@@ -280,10 +269,6 @@ impl Collector<'_> {
                 if parent != Parent::Module && linkage == Linkage::Extern {
                     self.program.errors.push(SemaError::ExternInImpl { at });
                     return;
-                }
-                // A function that waits is not checked yet.
-                if asyncness == Asyncness::Async {
-                    self.program.errors.push(SemaError::Unsupported { at });
                 }
                 (kind, name, visibility, Some(attributes))
             }

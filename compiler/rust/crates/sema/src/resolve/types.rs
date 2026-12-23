@@ -3,9 +3,7 @@
 use alloc::vec::Vec;
 
 use collections::index;
-use syntax::{
-    Asyncness, IntType, Mutability, Node, NodeId, NodeList, NumberLiteral, NumberType, UnaryOp,
-};
+use syntax::{IntType, Mutability, Node, NodeId, NodeList, NumberLiteral, NumberType, UnaryOp};
 
 use crate::program::Program;
 use crate::program::audience::Audience;
@@ -73,18 +71,13 @@ impl Resolver<'_> {
             }
             Node::Dyn { ty, marks } => return self.dyn_ty(ty, marks, audience, behind, node),
             Node::FnType {
-                asyncness,
                 params,
                 ret,
                 from,
                 uses,
                 marks,
+                ..
             } => {
-                // An `async fn` is not checked yet.
-                if asyncness == Asyncness::Async {
-                    self.unsupported(node);
-                    return self.intern(TyKind::Error);
-                }
                 let returned = Returned { ret, from };
                 return self.fn_ty(params, returned, uses, marks, audience);
             }

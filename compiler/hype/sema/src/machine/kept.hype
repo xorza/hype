@@ -1,0 +1,285 @@
+//! What a result refers to, as comptime keeps it.
+
+use core.cmp.{Eq, Ord}
+use core.hash.Hash
+use core.iter.Iterator
+use core.map.Map
+use core.marker.Copy
+use core.panic.panic
+use core.vec.Vec
+use machine.{BlockData, Unkept}
+use machine.memory.{Memory, Pointer}
+use program.Program
+use program.adt.{field_count, is_enum, variants_of}
+use program.comptime_value.{Constant, GlobalId, GlobalLink, LinkTarget}
+use program.layouts.{array_len, elem, field_slot, known_layout, tag, variant_field_slot}
+use program.ty.{TyId, TyKind}
+use syntax.node.Mutability
+use syntax.number_type.IntType
+use value.scalar.{PAIR_SECOND, Scalar}
+use value.undefined.Undefined
+
+/// The widest alignment of a value.
+comptime ALIGN_MAX = 8_u64
+
+/// The result of a run and each block of the heap that it refers to, through however many others: as
+/// much of one as the references to it say.
+pub(parent) struct Kept {
+    memory: &Memory,
+    /// What each of the memory's data is in the program.
+    held: &[Option[LinkTarget]],
+    program: &Program,
+    /// The result, and then the blocks as they were found.
+    parts: Vec[Part],
+    /// The position of each block in `parts`, by its start.
+    places: Map[Pointer, usize],
+    /// The positions of the blocks, each after those it refers to: the order they become the
+    /// program's globals in.
+    order: Vec[usize],
+    /// Where each of `parts` stands in `order`. The result, the first, stands nowhere.
+    nths: Vec[usize],
+}
+
+/// What is kept of one allocation, from its start on.
+struct Part {
+    start: Pointer,
+    size: u64,
+    /// The references that the result reaches in it, each at its offset.
+    links: Vec[Link],
+}
+
+/// A reference at `at` in its part.
+@derive(Copy)
+struct Link { at: u64, to: Pointer }
+
+/// `count` values of the type `ty`, one after another from `at` on, in the part at the position `of`.
+@derive(Copy, Eq, Hash)
+struct Reached { of: usize, at: Pointer, ty: TyId, count: u64 }
+
+/// Whether the links of a part are being followed, as its blocks are put in order.
+@derive(Copy)
+enum State { New, Open, Done }
+
+impl Kept {
+    /// Finds what the value of the type `ty` at `at` refers to.
+    pub(parent) fn new(
+        memory: &Memory,
+        held: &[Option[LinkTarget]],
+        program: &Program,
+        at: Pointer,
+        ty: TyId,
+    ) -> Result[Kept, Unkept] from (memory, held, program) {
+        let heap = program.heap
+        let size = known_layout(program, ty).size
+        let result = Part(start: at.start(), size:, links: Vec.new(heap))
+        mut kept = Kept(
+            memory:,
+            held:,
+            program:,
+            parts: Vec.from(heap, [result.move()]),
+            places: Map.new(heap),
+            order: Vec.new(heap),
+            nths: Vec.new(heap),
+        )
+        mut seen = Map.new(heap)
+        mut open = Vec.from(heap, [Reached(of: 0, at:, ty:, count: 1)])
+        while open.pop() is Some(reached) {
+            if kept.reach(reached, &mut open)? is Some(next) {
+                if seen.insert(next, ()) is None {
+                    open.push(next)
+                }
+            }
+        }
+        // Two references to one place find what it refers to twice.
+        for part in &mut kept.parts {
+            part.links.as_mut_slice().sort_by(|a, b| a.at.cmp(&b.at))
+            mut links: Vec[Link] = Vec.new(heap)
+            for link in &part.links {
+                let is_again = match links.last() {
+                    Some(last) => last.at == link.at,
+                    None => false,
+                }
+                if !is_again {
+                    links.push(*link)
+                }
+            }
+            part.links = links.move()
+        }
+        kept.put_in_order()?
+        Ok(kept.move())
+    }
+
+    /// The result.
+    pub(parent) fn value(self: &Self) -> Result[Constant, Unkept] {
+        self.constant(&self.parts[0])
+    }
+
+    /// The blocks, in their order.
+    pub(parent) fn blocks(self: &Self) -> Result[Vec[BlockData], Unkept] {
+        mut blocks = Vec.new(self.program.heap)
+        for place in &self.order {
+            let part = &self.parts[*place]
+            let align = self.memory.align(part.start)
+            if align > ALIGN_MAX {
+                fail Unkept.Reference
+            }
+            mut data = self.constant(part)?
+            while u64.from(data.bytes.len()) % align != 0 {
+                data.bytes.push(0)
+            }
+            blocks.push(BlockData(align:, data: data.move()))
+        }
+        Ok(blocks.move())
+    }
+
+    /// Looks for the references in `reached`: puts the values inside them in `open`, and gives what
+    /// one refers to in a block of the heap.
+    fn reach(
+        self: &mut Self,
+        reached: Reached,
+        open: &mut Vec[Reached],
+    ) -> Result[Option[Reached], Unkept] {
+        let program = self.program
+        let memory = self.memory
+        let Reached(of:, at:, ty:, count:) = reached
+        let size = known_layout(program, ty).size
+        // Values of no size refer to nothing, and there may be any number of them.
+        if size == 0 {
+            return Ok(None)
+        }
+        let (is_shared:, pointee:) = match program.types[ty] {
+            .ArrayTy(elem:, ..) => {
+                let len = array_len(program, ty) else { panic("a type of a run states a length") }
+                open.push(Reached(of:, at:, ty: elem, count: len * count))
+                return Ok(None)
+            },
+            .Adt(..) | .Tuple(..) | .Closure(..) | .Ref(..) | .Ptr(..) if count != 1 => {
+                for nth in 0..count {
+                    open.push(Reached(of:, at: at.moved(size * nth), ty:, count: 1))
+                }
+                return Ok(None)
+            },
+            .Adt(..) if is_enum(program, ty) => {
+                let tag = Scalar.Int(tag(program, ty))
+                let variant = usize.from(memory.read(at, tag.size())?)
+                let variants = variants_of(program, ty)
+                if variant >= variants.len() {
+                    fail Unkept.Undefined(Undefined.Invalid)
+                }
+                for field in 0..variants[variant].fields.len() {
+                    let slot = variant_field_slot(program, ty, variant, field)
+                    open.push(Reached(of:, at: at.moved(slot.offset), ty: slot.ty, count: 1))
+                }
+                return Ok(None)
+            },
+            .Adt(..) | .Tuple(..) | .Closure(..) => {
+                for field in 0..field_count(program, ty) {
+                    let slot = field_slot(program, ty, field)
+                    open.push(Reached(of:, at: at.moved(slot.offset), ty: slot.ty, count: 1))
+                }
+                return Ok(None)
+            },
+            .Ref(mutability:, pointee:) => (is_shared: mutability == Mutability.Shared, pointee:),
+            .Ptr(pointee:, ..) => (is_shared: false, pointee:),
+            .Fn(..) => { fail Unkept.Reference },
+            _ => { return Ok(None) },
+        }
+        let (elem:, count:) = match program.types[pointee] {
+            .Dyn(..) | .Fn(..) => { fail Unkept.Reference },
+            .StrTy | .Slice(..) => {
+                let len = at.moved(PAIR_SECOND)
+                let count = memory.read(len, Scalar.Int(IntType.Usize).size())?
+                (elem: elem(program, pointee), count:)
+            },
+            _ => (elem: pointee, count: 1_u64),
+        }
+        let to = memory.read_pointer(at)?
+        if to.is_number() {
+            return Ok(None)
+        }
+        self.parts[of].links.push(Link(at: at.offset, to:))
+        if memory.data_at(to)? is Some(_) {
+            return Ok(None)
+        }
+        if !is_shared {
+            fail Unkept.Held
+        }
+        let size = known_layout(program, elem).size
+        if size > 0 && count > !0_u64 / size {
+            fail Unkept.Undefined(Undefined.OutOfBounds)
+        }
+        let size = size * count
+        memory.check(to, size)?
+        let of = self.place(to.start())
+        let block = &mut self.parts[of]
+        if block.size < to.offset + size {
+            block.size = to.offset + size
+        }
+        Ok(Some(Reached(of:, at: to, ty: elem, count:)))
+    }
+
+    /// The position of the block that starts at `start`, which is kept from here on.
+    fn place(self: &mut Self, start: Pointer) -> usize {
+        if self.places.get(&start) is Some(place) {
+            return *place
+        }
+        let place = self.parts.len()
+        self.parts.push(Part(start:, size: 0, links: Vec.new(self.program.heap)))
+        self.places.insert(start, place).drop()
+        place
+    }
+
+    /// Puts every block after those it refers to. Two that refer to each other are made by `unsafe`
+    /// code alone, and are no data.
+    fn put_in_order(self: &mut Self) -> Result[(), Unkept] {
+        let heap = self.program.heap
+        self.nths = Vec.filled(heap, self.parts.len(), 0)
+        mut states = Vec.filled(heap, self.parts.len(), State.New)
+        // Each with the next of its links to follow.
+        mut open = Vec.from(heap, [(place: 0_usize, link: 0_usize)])
+        while open.pop() is Some((place:, link:)) {
+            states[place] = State.Open
+            let links = &self.parts[place].links
+            if link == links.len() {
+                states[place] = State.Done
+                if place != 0 {
+                    self.nths[place] = self.order.len()
+                    self.order.push(place)
+                }
+                continue
+            }
+            open.push((place:, link: link + 1))
+            let to = match self.places.get(&links[link].to.start()) {
+                Some(to) => *to,
+                None => { continue },
+            }
+            match states[to] {
+                .New => open.push((place: to, link: 0)),
+                .Open => { fail Unkept.Reference },
+                .Done => { },
+            }
+        }
+        Ok(())
+    }
+
+    /// A part as data, whose references are to what the program has as data and to its next globals.
+    fn constant(self: &Self, part: &Part) -> Result[Constant, Unkept] {
+        mut links = Vec.new(self.program.heap)
+        for link in &part.links {
+            let target = match self.memory.data_at(link.to)? {
+                Some(nth) => match self.held[nth] {
+                    Some(target) => target,
+                    None => { fail Unkept.Reference },
+                },
+                None => {
+                    let place = self.places.get(&link.to.start()) else { panic("it was reached") }
+                    let nth = self.nths[*place]
+                    LinkTarget.Global(GlobalId.new(self.program.globals.len() + nth))
+                },
+            }
+            links.push(GlobalLink(at: link.at, target:, offset: link.to.offset))
+        }
+        let bytes = self.memory.copied_out(part.start, part.size)?
+        Ok(Constant(bytes: bytes.move(), links: links.move()))
+    }
+}

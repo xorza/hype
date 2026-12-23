@@ -4,7 +4,7 @@ use alloc.{Alloc, Heap}
 use cmp.Eq
 use fmt.{Show, Writer}
 use marker.{Send, Sync}
-use mem.{align_of, size_of}
+use mem.{align_of, forget, size_of}
 use ops.Destroy
 
 /// A value of `T` in memory of `alloc`, which ends with the `Box`. The value is reached as
@@ -19,6 +19,31 @@ impl[T, A: Alloc] Box[T, A] {
         let pointer: *mut T = alloc.alloc(size_of[T](), align_of[T]()).cast()
         unsafe { pointer.write(value.move()) }
         Box(pointer:, alloc: alloc.move())
+    }
+}
+
+impl[@unsized T, A: Alloc] Box[T, A] {
+    /// The box of the value at `pointer`, in memory `alloc` gave for it alone.
+    pub unsafe fn from_parts(pointer: *mut T, alloc: A) -> Box[T, A] {
+        Box(pointer:, alloc: alloc.move())
+    }
+
+    /// Where the value is, which from here on is the caller's to end and to free with `alloc`.
+    pub fn into_parts(self: Self) -> (pointer: *mut T, alloc: A) {
+        let alloc: *A = &self.alloc
+        let parts = (pointer: self.pointer, alloc: unsafe { alloc.read() })
+        forget(self.move())
+        parts.move()
+    }
+
+    /// The value for as long as the program runs, or as what the box and the value refer to: it does
+    /// not end, and its memory is not given back. So a list that comptime code computes is the
+    /// program's data, `primes.into_box().leak()`, and one that a program leaks as it runs is memory
+    /// it does not have again.
+    export fn leak(self: Self) -> &T {
+        let pointer = self.pointer
+        forget(self.move())
+        unsafe { &*pointer }
     }
 }
 

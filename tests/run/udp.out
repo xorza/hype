@@ -1,0 +1,14 @@
+first: 5 `hello` true
+empty: 0 `` true
+no room: the message is too long
+room: 8 `eight ch` true
+long: true
+nothing: true
+after: 3 `abc` true
+left: 2 2
+nobody: 5 `found` true
+any: 6 `to any` true
+back: 4 `back` true
+again: the address is in use
+two readers: 34
+--- status 0

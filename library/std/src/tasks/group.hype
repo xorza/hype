@@ -1,0 +1,88 @@
+//! Tasks that another waits for.
+
+use tasks.scope.Scope
+use tasks.task.{Task, is_at}
+
+/// It lies in the frame of the task that waits. The lock of `Scheduler.waits` is held where it is open and
+/// any of this is read or changes.
+pub struct Group {
+    pub parent: *mut Task,
+    /// The scope it was opened in, and the one opened there before it.
+    pub scope: *mut Scope,
+    pub outer: Option[*mut Group],
+    /// Those that have not ended, a list through `Task.after`.
+    pub first: Option[*mut Task],
+    pub count: usize,
+    /// The parent is called where so many are left.
+    pub calls_at: Option[usize],
+    /// Whether the end of one stops the others.
+    pub is_race: bool,
+    /// Those that have ended, a list through `Task.after` too.
+    pub ended: Option[*mut Task],
+}
+
+impl Group {
+    pub unsafe fn new(parent: *mut Task, calls_at: Option[usize], is_race: bool) -> Group {
+        Group(
+            parent:,
+            scope: unsafe { (*parent).scope },
+            outer: None,
+            first: None,
+            count: 0,
+            calls_at:,
+            is_race:,
+            ended: None,
+        )
+    }
+
+    /// Has a stop of the scope reach its tasks. `close` ends that, before the scope ends.
+    pub unsafe fn open(group: *mut Group) {
+        unsafe {
+            (*group).outer = (*(*group).scope).group
+            (*(*group).scope).group = Some(group)
+        }
+    }
+
+    pub unsafe fn close(group: *mut Group) {
+        unsafe { (*(*group).scope).group = (*group).outer }
+    }
+
+    pub unsafe fn add(group: *mut Group, task: *mut Task) {
+        unsafe {
+            (*task).before = None
+            (*task).after = (*group).first
+            if (*group).first is Some(first) {
+                (*first).before = Some(task)
+            }
+            (*group).first = Some(task)
+            (*group).count += 1
+        }
+    }
+
+    /// Ends one of its tasks: the others are stopped where they race, and the parent is called where it
+    /// waits for this.
+    pub unsafe fn end(group: *mut Group, task: *mut Task) {
+        unsafe {
+            if (*task).after is Some(after) {
+                (*after).before = (*task).before
+            }
+            match (*task).before {
+                Some(before) => (*before).after = (*task).after,
+                None => (*group).first = (*task).after,
+            }
+            (*group).count -= 1
+            (*task).after = (*group).ended
+            (*group).ended = Some(task)
+            if (*group).is_race {
+                mut other = (*group).first
+                while other is Some(at) {
+                    Scope.stop(&mut (*at).whole)
+                    other = (*at).after
+                }
+            }
+            if (*group).calls_at == Some((*group).count) {
+                Task.call((*group).parent)
+            }
+        }
+    }
+}

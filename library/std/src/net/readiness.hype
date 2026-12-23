@@ -1,0 +1,159 @@
+//! What waits, on a system that tells when a socket has something to read or room to write: each is asked
+//! for first, and waited for only where there is nothing yet.
+
+@when(target.os != Os.Windows) module
+
+use core.target
+use core.target.Os
+use net.address.Address
+use net.calls
+use net.calls.Kind
+use net.failure.Failure
+use net.net_error.NetError
+use net.raw_address.{RawAddress, family_number}
+use net.socket.{Received, close, enter, open_stream}
+use tasks.source.{Side, Source}
+use tasks.task.{spend, this_task}
+
+/// The next connection, and who made it to `from`.
+pub(parent) async unsafe fn accept(
+    source: *mut Source,
+    from: &mut RawAddress,
+) -> Result[*mut Source, NetError] {
+    unsafe {
+        enter(source, Side.Read).await()?
+        defer Source.leave(source, Side.Read)
+        loop {
+            *from = RawAddress.new()
+            match calls.accept_from((*source).number, from) {
+                Ok(socket) => { return open_stream(socket, (*source).family) },
+                Err(failure) => wait(source, Side.Read, failure).await()?,
+            }
+        }
+    }
+}
+
+pub(parent) async unsafe fn connect(to: Address) -> Result[*mut Source, NetError] {
+    unsafe {
+        let socket = match calls.new_socket(family_number(to.ip.family()), Kind.Stream) {
+            Ok(socket) => socket,
+            Err(failure) => fail failure.error(),
+        }
+        mut raw = RawAddress.of(to, to.ip.family())
+        let is_there = match calls.connect_to(socket, &mut raw) {
+            Ok(_) => true,
+            Err(.NotYet | .Again) => false,
+            Err(failure) => {
+                calls.close_socket(socket)
+                fail failure.error()
+            },
+        }
+        let source = open_stream(socket, to.ip.family())?
+        if !is_there && connected(source).await() is Err(why) {
+            close(source)
+            fail why
+        }
+        Ok(source)
+    }
+}
+
+/// Waits until a connection is there, or is not to be had.
+async unsafe fn connected(source: *mut Source) -> Result[(), NetError] {
+    unsafe {
+        loop {
+            wait(source, Side.Write, Failure.NotYet).await()?
+            if calls.error_of((*source).number) is Err(failure) {
+                fail failure.error()
+            }
+            // The wait may have ended for no reason.
+            mut peer = RawAddress.new()
+            if calls.peer_address((*source).number, &mut peer) is Ok(_) {
+                return Ok(())
+            }
+        }
+    }
+}
+
+pub(parent) async unsafe fn read(source: *mut Source, into: &mut [u8]) -> Result[usize, NetError] {
+    unsafe {
+        enter(source, Side.Read).await()?
+        defer Source.leave(source, Side.Read)
+        loop {
+            match calls.read_from((*source).number, into) {
+                Ok(count) => return Ok(count),
+                Err(failure) => wait(source, Side.Read, failure).await()?,
+            }
+        }
+    }
+}
+
+pub(parent) async unsafe fn write(source: *mut Source, bytes: &[u8]) -> Result[(), NetError] {
+    unsafe {
+        enter(source, Side.Write).await()?
+        defer Source.leave(source, Side.Write)
+        mut written = 0_usize
+        while written < bytes.len() {
+            match calls.write_to((*source).number, &bytes[written..]) {
+                Ok(count) => {
+                    written += count
+                    spend(this_task().await()).await()
+                },
+                Err(failure) => wait(source, Side.Write, failure).await()?,
+            }
+        }
+        Ok(())
+    }
+}
+
+/// The next message. One with no room for all of it is lost.
+pub(parent) async unsafe fn receive(
+    source: *mut Source,
+    into: &mut [u8],
+) -> Result[Received, NetError] {
+    unsafe {
+        enter(source, Side.Read).await()?
+        defer Source.leave(source, Side.Read)
+        loop {
+            mut from = RawAddress.new()
+            match calls.receive_from((*source).number, into, &mut from) {
+                Ok(message) => {
+                    if message.is_cut {
+                        fail NetError.TooLong
+                    }
+                    return Ok(Received(count: message.count, from: from.address()))
+                },
+                Err(failure) => wait(source, Side.Read, failure).await()?,
+            }
+        }
+    }
+}
+
+pub(parent) async unsafe fn send(
+    source: *mut Source,
+    bytes: &[u8],
+    to: Address,
+) -> Result[(), NetError] {
+    unsafe {
+        enter(source, Side.Write).await()?
+        defer Source.leave(source, Side.Write)
+        mut raw = RawAddress.of(to, (*source).family)
+        loop {
+            match calls.send_to((*source).number, bytes, &mut raw) {
+                Ok(_) => return Ok(()),
+                Err(failure) => wait(source, Side.Write, failure).await()?,
+            }
+        }
+    }
+}
+
+/// Waits after a call failed, until asking again may give something else.
+async unsafe fn wait(source: *mut Source, side: Side, failure: Failure) -> Result[(), NetError] {
+    match failure {
+        .NotYet => match unsafe { Source.ready(source, side).await() } {
+            Ok(_) => Ok(()),
+            Err(_) => fail NetError.Stopped,
+        },
+        .Again => Ok(()),
+        .NoFamily | .Error(_) => fail failure.error(),
+    }
+}

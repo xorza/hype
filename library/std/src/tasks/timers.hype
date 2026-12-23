@@ -1,0 +1,225 @@
+//! What is to happen at a time: a heap through the frames of those who wait, so none asks for memory and
+//! each takes the more steps the more there are by their logarithm alone. As
+//! [libuv's](https://github.com/libuv/libuv/blob/v1.49.2/src/heap-inl.h).
+
+use core.alloc.Heap
+use core.cmp.Eq
+use core.marker.Copy
+use core.panic.assert
+use core.ptr.from_address
+use core.vec.Vec
+use tasks.scope.Scope
+use tasks.task.{Task, is_at}
+use tasks.worker.Worker
+
+/// It stays where it is while it is set.
+pub struct Timer {
+    links: Links,
+    /// Whose timers it is among, from when it is set.
+    pub worker: *mut Worker,
+    /// Of `system.now_ns`.
+    pub at_ns: i64,
+    pub is_set: bool,
+    pub calls: Calls,
+}
+
+/// What it calls when its time is up.
+@derive(Copy)
+pub enum Calls { Task(task: *mut Task), Scope(scope: *mut Scope) }
+
+@derive(Copy)
+struct Links { left: Option[*mut Timer], right: Option[*mut Timer], parent: Option[*mut Timer] }
+
+comptime NO_LINKS: Links = Links(left: None, right: None, parent: None)
+
+/// The time of a timer whose time never comes.
+pub comptime NEVER = 0x7fff_ffff_ffff_ffff_i64
+
+/// A binary tree, whole but for the end of its last row, where none is before its parent.
+pub struct Timers { first: Option[*mut Timer], count: usize }
+
+impl Timer {
+    pub fn new(at_ns: i64, calls: Calls) -> Timer {
+        Timer(links: NO_LINKS, worker: from_address(0), at_ns:, is_set: false, calls:)
+    }
+}
+
+impl Timers {
+    pub fn new() -> Timers {
+        Timers(first: None, count: 0)
+    }
+
+    pub fn first(self: &Self) -> Option[*mut Timer] {
+        self.first
+    }
+
+    /// The time of the first, or `NEVER`.
+    pub unsafe fn first_ns(self: &Self) -> i64 {
+        if self.first is Some(first) { unsafe { (*first).at_ns } } else { NEVER }
+    }
+
+    pub unsafe fn insert(self: &mut Self, timer: *mut Timer) {
+        unsafe {
+            assert(!(*timer).is_set)
+            (*timer).is_set = true
+            self.count += 1
+            let (parent:, place:) = self.place(self.count)
+            (*timer).links = Links(left: None, right: None, parent:)
+            place.write(Some(timer))
+            self.rise(timer)
+        }
+    }
+
+    pub unsafe fn remove(self: &mut Self, timer: *mut Timer) {
+        unsafe {
+            assert((*timer).is_set)
+            (*timer).is_set = false
+            // The last one takes its place.
+            let place = self.place(self.count).place
+            let last = *place else { return }
+            place.write(None)
+            self.count -= 1
+            if is_at(Some(last), timer) {
+                return
+            }
+            (*last).links = (*timer).links
+            self.link(timer, last)
+            loop {
+                let Links(left:, right:, ..) = (*last).links
+                mut least = last
+                if left is Some(left) && (*left).at_ns < (*least).at_ns {
+                    least = left
+                }
+                if right is Some(right) && (*right).at_ns < (*least).at_ns {
+                    least = right
+                }
+                if is_at(Some(least), last) {
+                    break
+                }
+                self.swap(last, least)
+            }
+            self.rise(last)
+        }
+    }
+
+    /// Where the one with the number `nth` from 1 is, counted by rows, and the one above it: each digit of
+    /// the number after its first says left or right.
+    unsafe fn place(
+        self: &mut Self,
+        nth: usize,
+    ) -> (parent: Option[*mut Timer], place: *mut Option[*mut Timer]) {
+        mut bit = 1_usize
+        while bit <= nth / 2 {
+            bit *= 2
+        }
+        mut parent: Option[*mut Timer] = None
+        mut place: *mut Option[*mut Timer] = &mut self.first
+        while bit > 1 {
+            bit /= 2
+            unsafe {
+                parent = *place
+                if parent is Some(above) {
+                    place = if nth & bit == 0 {
+                        &mut (*above).links.left
+                    } else {
+                        &mut (*above).links.right
+                    }
+                }
+            }
+        }
+        (parent:, place:)
+    }
+
+    unsafe fn rise(self: &mut Self, timer: *mut Timer) {
+        unsafe {
+            loop {
+                let above = (*timer).links.parent else { break }
+                if (*above).at_ns <= (*timer).at_ns {
+                    break
+                }
+                self.swap(above, timer)
+            }
+        }
+    }
+
+    /// Puts a timer in the place of the one above it, and that one in its.
+    unsafe fn swap(self: &mut Self, above: *mut Timer, below: *mut Timer) {
+        unsafe {
+            let upper = (*above).links
+            let lower = (*below).links
+            let is_left = is_at(upper.left, below)
+            (*below).links = if is_left {
+                Links(left: Some(above), right: upper.right, parent: upper.parent)
+            } else {
+                Links(left: upper.left, right: Some(above), parent: upper.parent)
+            }
+            (*above).links = Links(left: lower.left, right: lower.right, parent: Some(below))
+            self.link(above, below)
+            Timers.adopt(above)
+        }
+    }
+
+    /// Has those around `timer`, whose links are those `before` had, lead to it.
+    unsafe fn link(self: &mut Self, before: *mut Timer, timer: *mut Timer) {
+        unsafe {
+            match (*timer).links.parent {
+                Some(above) => if is_at((*above).links.left, before) {
+                    (*above).links.left = Some(timer)
+                } else {
+                    (*above).links.right = Some(timer)
+                },
+                None => self.first = Some(timer),
+            }
+            Timers.adopt(timer)
+        }
+    }
+
+    unsafe fn adopt(timer: *mut Timer) {
+        unsafe {
+            for below in &[(*timer).links.left, (*timer).links.right] {
+                if *below is Some(below) {
+                    (*below).links.parent = Some(timer)
+                }
+            }
+        }
+    }
+}
+
+test "timers come in the order of their times" fn(heap: Heap) {
+    unsafe {
+        let nobody = Calls.Task(from_address(8))
+        mut all: Vec[Timer] = Vec.new(heap)
+        // 7 steps through 101 numbers come to each once, in no order, and to the first ten twice.
+        for nth in 0..111_i64 {
+            all.push(Timer.new(nth * 7 % 101, nobody))
+        }
+        mut timers = Timers.new()
+        assert(timers.first() is None)
+        let start = all.as_mut_slice().as_mut_ptr()
+        for nth in 0..all.len() {
+            timers.insert(start.add(nth))
+        }
+        // Each third is taken out from where it is.
+        mut left = 111_usize
+        for nth in 0..all.len() {
+            if nth % 3 == 0 {
+                timers.remove(start.add(nth))
+                left -= 1
+            }
+        }
+        mut before = -1_i64
+        loop {
+            let first = timers.first() else { break }
+            assert((*first).at_ns >= before)
+            before = (*first).at_ns
+            timers.remove(first)
+            left -= 1
+        }
+        assert(left == 0)
+        // The 72nd, at 100, is among those taken out.
+        assert(before == 99)
+        for timer in &all {
+            assert(!timer.is_set)
+        }
+    }
+}

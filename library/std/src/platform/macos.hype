@@ -3,6 +3,7 @@
 @when(target.os == Os.Macos) module
 
 use core.io_error.IoError
+use core.panic.assert
 use core.ptr.from_address
 use core.target
 use core.target.Os
@@ -10,7 +11,10 @@ use fs.OpenMode
 use intrinsics.thread_entry
 use platform.buffer.new_buffer
 use platform.{c, posix}
+use platform.system.Moved
 
+/// Of `renamex_np`.
+comptime RENAME_EXCL = 4_u32
 comptime O_WRONLY = 0x1_i32
 comptime O_APPEND = 0x8_i32
 comptime O_CREAT = 0x200_i32
@@ -22,6 +26,7 @@ comptime MODE = 0o666_i32
 /// The same, who may run it too.
 comptime MODE_RUN = 0o777_i32
 comptime CLOCK_UPTIME_RAW = 8_i32
+comptime DISPATCH_TIME_FOREVER = 0xffff_ffff_ffff_ffff_u64
 comptime SC_NPROCESSORS_ONLN = 58_i32
 
 comptime SIGPIPE = 13_i32
@@ -116,17 +121,24 @@ pub(parent) unsafe fn remove(path: &Str) -> Result[(), IoError] {
 
 pub(parent) unsafe fn remove_folder(path: &Str) -> Result[(), IoError] {
     let path = posix.zero_ended(path)
-    match unsafe { done(c.rmdir(path.as_slice().as_ptr())) } {
-        Ok(_) => Ok(()),
-        Err(.Other(66)) => fail IoError.NotEmpty,
-        Err(why) => fail why,
-    }
+    unsafe { done(c.rmdir(path.as_slice().as_ptr())) }
 }
 
-pub(parent) unsafe fn rename(from: &Str, to: &Str) -> Result[(), IoError] {
+pub(parent) unsafe fn rename(from: &Str, to: &Str, what: Moved) -> Result[(), IoError] {
     let from = posix.zero_ended(from)
     let to = posix.zero_ended(to)
-    unsafe { done(c.rename(from.as_slice().as_ptr(), to.as_slice().as_ptr())) }
+    let from = from.as_slice().as_ptr()
+    let to = to.as_slice().as_ptr()
+    unsafe {
+        if what == Moved.Folder {
+            match done(c.renamex_np(from, to, RENAME_EXCL)) {
+                // `ENOTSUP`, of a file system that has no such move.
+                Err(.Other(45)) => { },
+                moved => return moved,
+            }
+        }
+        done(c.renamex_np(from, to, 0))
+    }
 }
 
 pub(parent) unsafe fn real_path(path: &Str, give: &mut fn(&[u8])) -> Result[(), IoError] {
@@ -175,6 +187,25 @@ pub(parent) unsafe fn lock(word: *mut u64) {
 
 pub(parent) unsafe fn unlock(word: *mut u64) {
     unsafe { c.os_unfair_lock_unlock(word.cast()) }
+}
+
+/// Makes what a thread waits by, a semaphore of `libdispatch`, whose address the word holds.
+pub(parent) unsafe fn new_signal(word: *mut u64) {
+    let made = unsafe { c.dispatch_semaphore_create(0) }
+    assert(made != 0)
+    unsafe { word.write(u64.from(made)) }
+}
+
+pub(parent) unsafe fn end_signal(word: *mut u64) {
+    unsafe { c.dispatch_release(usize.from(word.read())) }
+}
+
+pub(parent) unsafe fn signal(word: *mut u64) {
+    unsafe { c.dispatch_semaphore_signal(usize.from(word.read())) }.drop()
+}
+
+pub(parent) unsafe fn wait_signal(word: *mut u64) {
+    unsafe { c.dispatch_semaphore_wait(usize.from(word.read()), DISPATCH_TIME_FOREVER).drop() }
 }
 
 /// How many processors the program may run on.

@@ -1,0 +1,246 @@
+//! Threads that run what does not wait for its tasks: a read of a file, or a long computation. They are
+//! counted apart from the processors, as they mostly wait for the system.
+
+use core.marker.{Copy, Sync}
+use core.mem.{align_of, size_of}
+use core.sync.Mutex
+use erased.Erased
+use intrinsics.{heap_alloc, heap_free}
+use platform.system
+use tasks.scheduler.Scheduler
+use tasks.task.Task
+use threads.{ThreadStart, ThreadWork}
+
+/// The most threads. What is asked for past them waits its turn.
+comptime THREADS_MAX = 512_usize
+
+/// What a task asks for, in its frame or in a block of the heap.
+pub struct Request {
+    /// A `&dyn ThreadWork`.
+    work: Erased,
+    /// Who waits for it, unless that left.
+    task: Option[*mut Task],
+    scheduler: *mut Scheduler,
+    /// The block it lies in, which whoever is the last to use it frees.
+    block: Option[Block],
+    /// Whether the job has returned.
+    is_done: bool,
+    next: Option[*mut Request],
+}
+
+/// A block of the heap, and what it was asked for with.
+@derive(Copy)
+pub struct Block { pub at: *mut u8, pub size: usize, pub align: usize }
+
+impl Block {
+    pub unsafe fn free(self: Self) {
+        unsafe { heap_free(self.at, self.size, self.align) }
+    }
+}
+
+/// A closure as the work of a thread, which runs it once.
+pub struct Call { job: *mut fn() }
+
+unsafe impl Sync for Call { }
+
+impl Call {
+    pub fn new(job: &mut fn()) -> Call {
+        Call(job:)
+    }
+}
+
+impl ThreadWork for Call {
+    fn work(self: &Self) {
+        let job = unsafe { &mut *self.job }
+        job()
+    }
+}
+
+impl Request {
+    pub unsafe fn new(work: &dyn ThreadWork, task: *mut Task, block: Option[Block]) -> Request {
+        unsafe {
+            Request(
+                work: Erased.new(work),
+                task: Some(task),
+                scheduler: (*task).scheduler,
+                block:,
+                is_done: false,
+                next: None,
+            )
+        }
+    }
+}
+
+pub struct Pool { state: Mutex[State] }
+
+struct State {
+    /// The requests no thread has, in the order they came.
+    first: Option[*mut Request],
+    last: Option[*mut Request],
+    /// The threads that wait for one.
+    idle: Option[*mut PoolThread],
+    thread_count: usize,
+}
+
+/// It lasts until the program ends.
+struct PoolThread {
+    pool: *Pool,
+    start: ThreadStart,
+    thread: Array[u64, 2],
+    /// What it waits by.
+    signal: u64,
+    request: Option[*mut Request],
+    next: Option[*mut PoolThread],
+}
+
+// What threads share of each is behind a lock.
+unsafe impl Sync for Pool { }
+unsafe impl Sync for PoolThread { }
+
+impl Pool {
+    pub fn new() -> Pool {
+        Pool(state: Mutex.new(State(first: None, last: None, idle: None, thread_count: 0)))
+    }
+
+    /// Has a thread run a request, and call its task after. Where the system has no thread for the first,
+    /// it is run here.
+    pub unsafe fn run(self: &Self, request: *mut Request) {
+        unsafe {
+            (*(*request).scheduler).outside.add(1).drop()
+            let is_kept = self.state.lock(|state| unsafe {
+                if state.idle is Some(thread) {
+                    state.idle = (*thread).next
+                    (*thread).request = Some(request)
+                    system.signal(&mut (*thread).signal)
+                    return true
+                }
+                if state.thread_count < THREADS_MAX && start(self, request) {
+                    state.thread_count += 1
+                    return true
+                }
+                if state.thread_count == 0 {
+                    return false
+                }
+                match state.last {
+                    Some(last) => (*last).next = Some(request),
+                    None => state.first = Some(request),
+                }
+                state.last = Some(request)
+                true
+            })
+            if !is_kept {
+                run_job(request)
+                self.next(request, None).drop()
+            }
+        }
+    }
+
+    /// Whether a request is done, after which nothing points to it.
+    pub unsafe fn is_done(self: &Self, request: *mut Request) -> bool {
+        self.state.lock(|_| unsafe { (*request).is_done })
+    }
+
+    /// Has nobody wait for a request that lies in a block, and gives whether that is so: one that is done has
+    /// left the block to who asked.
+    pub unsafe fn leave(self: &Self, request: *mut Request) -> bool {
+        self.state.lock(|_| unsafe {
+            if (*request).is_done {
+                return false
+            }
+            (*request).task = None
+            (*(*request).scheduler).outside.sub(1).drop()
+            true
+        })
+    }
+
+    /// Ends a request, and gives the thread that ran it the next, or has it wait for one.
+    unsafe fn next(
+        self: &Self,
+        request: *mut Request,
+        thread: Option[*mut PoolThread],
+    ) -> Option[*mut Request] {
+        self.state.lock(|state| unsafe {
+            match (*request).task {
+                Some(task) => {
+                    let scheduler = (*request).scheduler
+                    (*request).is_done = true
+                    Task.call(task)
+                    (*scheduler).outside.sub(1).drop()
+                },
+                None => if (*request).block is Some(block) { block.free() },
+            }
+            let thread = thread?
+            while state.first is Some(next) {
+                state.first = (*next).next
+                if state.first is None {
+                    state.last = None
+                }
+                if (*next).task is Some(_) {
+                    return Some(next)
+                }
+                // It was left before a thread had it.
+                if (*next).block is Some(block) {
+                    block.free()
+                }
+            }
+            (*thread).request = None
+            (*thread).next = state.idle
+            state.idle = Some(thread)
+            None
+        })
+    }
+}
+
+unsafe fn run_job(request: *mut Request) {
+    let work: &dyn ThreadWork = unsafe { (*request).work.get() }
+    work.work()
+}
+
+/// Starts a thread whose first request is `request`, and gives whether it could.
+unsafe fn start(pool: *Pool, request: *mut Request) -> bool {
+    unsafe {
+        let room = heap_alloc(size_of[PoolThread](), align_of[PoolThread]()) else { return false }
+        let thread: *mut PoolThread = room.cast()
+        thread.write(
+            PoolThread(
+                pool:,
+                start: ThreadStart.new(&*thread),
+                thread: [0, 0],
+                signal: 0,
+                request: Some(request),
+                next: None,
+            ),
+        )
+        system.new_signal(&mut (*thread).signal)
+        let start: *mut ThreadStart = &mut (*thread).start
+        if system.start_thread(&mut (*thread).thread[0], start.cast()) {
+            return true
+        }
+        system.end_signal(&mut (*thread).signal)
+        heap_free(room, size_of[PoolThread](), align_of[PoolThread]())
+        false
+    }
+}
+
+impl ThreadWork for PoolThread {
+    fn work(self: &Self) {
+        let thread: *PoolThread = self
+        let thread = thread.cast_mut()
+        unsafe {
+            let pool = &*(*thread).pool
+            mut request = (*thread).request
+            loop {
+                match request {
+                    Some(given) => {
+                        run_job(given)
+                        request = pool.next(given, Some(thread))
+                    },
+                    None => {
+                        system.wait_signal(&mut (*thread).signal)
+                        request = pool.state.lock(|_| unsafe { (*thread).request })
+                    },
+                }
+            }
+        }
+    }
+}

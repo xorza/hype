@@ -16,7 +16,7 @@ comptime POINTER: *i32 = pointer()
 src/main.hype:21:10: note: here
 comptime POINTER: *i32 = pointer()
          ^^^^^^^
-src/main.hype:30:10: error: the compiler does not check this yet
+src/main.hype:30:10: error: `BLOCK` holds memory of the heap, which ends with its computing: `Box.leak` gives what lives on
 comptime BLOCK: Option[*mut u8] = unsafe { heap_alloc(8, 8) }
          ^^^^^
 src/main.hype:33:38: error: the compiler does not check this yet

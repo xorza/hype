@@ -8,12 +8,13 @@ use core.map.Map
 use core.marker.Copy
 use core.panic.{panic, unreachable}
 use core.vec.Vec
-use mir.{BlockId, Callee}
+use mir.{BlockId, Callee, Mir}
 use mir.operators.{of_drop, of_operator}
 use program.{INSTANCE_DEPTH_MAX, NO_ARGS, Program}
 use program.closure.subst_tys
 use program.def.{DefId, DefKind}
 use program.error.SemaError
+use program.frame.names_room
 use program.instance.{Caller, DefaultTaken, Instance, InstanceId}
 use program.layouts.{layout, prepare}
 use program.lazy.Lazy
@@ -26,7 +27,7 @@ use program.subst.{fill, is_broken, subst}
 use program.ty.{Arg, ClosureTy, FnTy, TyId, TyKind, TysId}
 use program.used_effect.written_count
 use program.vtable.{VTable, drop_in_place, dyn_slots, first_slot}
-use syntax.node.{Mutability, NodeId}
+use syntax.node.{Asyncness, Mutability, NodeId}
 
 /// Who runs what is reached.
 @derive(Copy, Eq)
@@ -119,6 +120,14 @@ impl Reach {
                 self.reached = Err(Reported())
                 continue
             }
+            // What an executable runs is made with the rooms of its closures' runs, which are known after
+            // every instance.
+            if self.run_by == RunBy.Compiler && holds_room(program, mir) {
+                let at = program.def_location(program.instances[caller].def)
+                program.errors.push(SemaError.ComptimeAsync(at))
+                self.reached = Err(Reported())
+                continue
+            }
             for block in mir.blocks.ids() {
                 let node = mir.blocks[block].node
                 match mir.blocks[block].terminator {
@@ -166,14 +175,15 @@ impl Reach {
                                 let params = program.ty_lists.intern(params.as_slice())
                                 let params = subst_tys(program, params, *args)
                                 let ret = subst(program, signature.ret, *args)
-                                virtual_callee(program, params, ret, slot)
+                                let asyncness = signature.asyncness
+                                virtual_callee(program, asyncness, params, ret, slot)
                             },
                         }
                         rewrite_callee(program, caller, *block, written)
                     },
-                    .Fn(FnTy(params:, ret:, ..)) => {
+                    .Fn(FnTy(asyncness:, params:, ret:, ..)) => {
                         let slot = first_slot(program)
-                        let written = virtual_callee(program, *params, *ret, slot)
+                        let written = virtual_callee(program, *asyncness, *params, *ret, slot)
                         rewrite_callee(program, caller, *block, written)
                     },
                     .Instance(instance) => self.reaches.push((instance: *instance, node: *node)),
@@ -317,6 +327,15 @@ impl Reach {
     }
 }
 
+/// Whether a body holds or measures what has the room of an `async` closure's run in it.
+fn holds_room(program: &Program, mir: &Mir) -> bool {
+    mir.locals.iter().any(|local| names_room(program, local.ty)) ||
+        mir.statements.iter().any(|statement| match *statement {
+            .Assign(value: .Measure(ty:, ..), ..) => names_room(program, ty),
+            _ => false,
+        })
+}
+
 /// Makes the body of `instance`, of a generic function, and its signature: the function's
 /// with the arguments put in, that of the instance alone where the function reflects, or
 /// what the compiler supplies. An error where the function or a type among the arguments
@@ -444,13 +463,19 @@ fn reached_by(
 /// The call of the function in the slot `slot` of a table, which takes `params` after
 /// what it is called on and returns `ret`: it is given the first word of the reference to
 /// the `dyn`, or of the `fn`, as each function a table holds takes where its value is.
-pub fn virtual_callee(program: &mut Program, params: TysId, ret: TyId, slot: usize) -> Callee {
+pub fn virtual_callee(
+    program: &mut Program,
+    asyncness: Asyncness,
+    params: TysId,
+    ret: TyId,
+    slot: usize,
+) -> Callee {
     let unit = program.types.intern(TyKind.Unit)
     let first = program.types.intern(TyKind.Ref(mutability: Mutability.Shared, pointee: unit))
     mut all = Vec.new(program.heap)
     all.push(first)
     all.push_all(program.ty_lists.get(params))
-    Callee.Virtual(params: program.ty_lists.intern(all.as_slice()), ret:, slot:)
+    Callee.Virtual(asyncness:, params: program.ty_lists.intern(all.as_slice()), ret:, slot:)
 }
 
 /// Writes what the call that ends `block` of the body of `caller` runs.

@@ -1,0 +1,171 @@
+//! A network that is none, to test in which order the addresses of a name are tried.
+
+@when(test) module
+
+use clock.Duration
+use core.alloc.Heap
+use core.panic.assert
+use core.sync.Atomic
+use core.vec.Vec
+use net.{Net, in_turns}
+use net.address.{Address, Ip}
+use net.net_error.NetError
+use net.socket.{Accepted, Bound, Received}
+use tasks.{SystemTasks, Tasks}
+
+/// A network whose addresses do what their last byte says: 1 answers, 2 refuses, 3 never answers.
+struct Pretended { ips: Array[u8, 4], tried: &Atomic[u32], closed: &Atomic[u32] }
+
+impl Net for Pretended {
+    fn listen_tcp(self: &Self, _at: Address) -> Result[Bound, NetError] {
+        fail NetError.Refused
+    }
+
+    fn bind_udp(self: &Self, _at: Address) -> Result[Bound, NetError] {
+        fail NetError.Refused
+    }
+
+    async fn accept(self: &Self, _listener: usize) -> Result[Accepted, NetError] {
+        fail NetError.Refused
+    }
+
+    async fn connect_tcp(self: &Self, to: Address) -> Result[usize, NetError] {
+        let last = match to.ip {
+            .V4(bytes) => bytes[3],
+            .V6(bytes) => bytes[15],
+        }
+        // The addresses in the order they are tried, a digit each.
+        self.tried.store(self.tried.load() * 10 + u32.from(last))
+        match last {
+            1 => Ok(0),
+            2 => fail NetError.Refused,
+            _ => {
+                let long = Duration(ns: 100_000_000_000)
+                with Tasks = SystemTasks() {
+                    Tasks.sleep(long).await() catch _ { fail NetError.Stopped }
+                }
+                Ok(9)
+            },
+        }
+    }
+
+    fn listen_unix(self: &Self, _path: &Str) -> Result[usize, NetError] {
+        fail NetError.Refused
+    }
+
+    async fn accept_unix(self: &Self, _listener: usize) -> Result[usize, NetError] {
+        fail NetError.Refused
+    }
+
+    async fn connect_unix(self: &Self, _path: &Str) -> Result[usize, NetError] {
+        fail NetError.Refused
+    }
+
+    async fn resolve(self: &Self, heap: Heap, _name: &Str) -> Result[Vec[Ip], NetError] {
+        mut ips: Vec[Ip] = Vec.new(heap)
+        for last in &self.ips {
+            if *last != 0 {
+                ips.push(Ip.V4([192, 0, 2, *last]))
+            }
+        }
+        Ok(ips.move())
+    }
+
+    async fn read(self: &Self, _stream: usize, _into: &mut [u8]) -> Result[usize, NetError] {
+        Ok(0)
+    }
+
+    async fn write(self: &Self, _stream: usize, _bytes: &[u8]) -> Result[(), NetError] {
+        Ok(())
+    }
+
+    fn finish(self: &Self, _stream: usize) -> Result[(), NetError] {
+        Ok(())
+    }
+
+    async fn receive(self: &Self, _socket: usize, _into: &mut [u8]) -> Result[Received, NetError] {
+        fail NetError.Refused
+    }
+
+    async fn send(
+        self: &Self,
+        _socket: usize,
+        _bytes: &[u8],
+        _to: Address,
+    ) -> Result[(), NetError] {
+        Ok(())
+    }
+
+    fn close(self: &Self, number: usize) {
+        assert(number == 0)
+        self.closed.add(1).drop()
+    }
+}
+
+test "the addresses of a name are tried until one answers" async fn(heap: Heap)
+        uses Tasks {
+    let cases = [
+        (ips: [1_u8, 2, 0, 0], tried: 1_u32, error: None),
+        (ips: [2, 2, 1, 3], tried: 221, error: None),
+        // After a quarter of a second the next is tried beside it.
+        (ips: [3, 1, 0, 0], tried: 31, error: None),
+        (ips: [2, 2, 0, 0], tried: 22, error: Some(NetError.Refused)),
+    ]
+    for (ips:, tried:, error:) in &cases {
+        let order: Atomic[u32] = Atomic.new(0)
+        let closed: Atomic[u32] = Atomic.new(0)
+        with Net = Pretended(ips: *ips, tried: &order, closed: &closed) {
+            match Net.connect(heap, "name", 80).await() {
+                Ok(stream) => {
+                    assert(*error is None)
+                    assert(stream.peer() == Address(ip: Ip.V4([192, 0, 2, 1]), port: 80))
+                    stream.close()
+                },
+                Err(why) => assert(*error is Some(expected) && why == expected),
+            }
+        }
+        assert(order.load() == *tried)
+        assert(closed.load() == if *error is None { 1 } else { 0 })
+    }
+}
+
+test "addresses are tried of the two kinds in turn" fn(heap: Heap) {
+    let a = Ip.V4([1, 1, 1, 1])
+    let b = Ip.V4([2, 2, 2, 2])
+    let c = Ip.V4([3, 3, 3, 3])
+    let x = Address.any(0).ip
+    let given = in_turns(heap, &[a, b, c, x])
+    let expected = [a, x, b, c]
+    assert(given.len() == 4)
+    for nth in 0..4_usize {
+        assert(given[nth] == expected[nth])
+    }
+    assert(in_turns(heap, &[x, a])[0] == x)
+    assert(in_turns(heap, &[]).is_empty())
+}
+
+async fn keep_error(heap: Heap, into: &mut Option[NetError]) -> Result[(), NetError]
+        uses Net, Tasks {
+    match Net.connect(heap, "name", 80).await() {
+        Ok(stream) => stream.close(),
+        Err(why) => *into = Some(why),
+    }
+    Ok(())
+}
+
+test "a connection by name that is stopped says so" async fn(heap: Heap)
+        uses Tasks {
+    let order: Atomic[u32] = Atomic.new(0)
+    let closed: Atomic[u32] = Atomic.new(0)
+    mut error: Option[NetError] = None
+    with Net = Pretended(ips: [2, 3, 0, 0], tried: &order, closed: &closed) {
+        Tasks.timeout(
+            Duration(ns: 5_000_000),
+            async || keep_error(heap, &mut error).await(),
+        ).await()
+            .drop()
+    }
+    // The first refused, which is not why there is none.
+    assert(order.load() == 23)
+    assert(error == Some(NetError.Stopped))
+}

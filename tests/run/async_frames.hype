@@ -1,0 +1,325 @@
+//- package
+name = "corpus.async_frames"
+unsafe = true
+allow_unsafe = ["hype.std"]
+dependencies = (std: (path: "../library/std"))
+//- main
+// What a function that waits keeps while it does, run a turn at a time.
+use core.alloc.Heap
+use core.box.Box
+use core.marker.Copy
+use core.ops.Destroy
+use core.panic.assert
+use core.string.String
+use core.vec.Vec
+use std.out.Out
+
+@intrinsic
+unsafe fn start_run(job: &mut async fn())
+
+@intrinsic
+unsafe fn resume(job: &mut async fn(), task: *mut u8) -> bool
+
+@intrinsic
+async fn current_task() -> *mut u8
+
+@intrinsic
+async unsafe fn end_turn()
+
+/// Runs a job alone, and gives how many turns it took.
+fn turns(job: &mut async fn()) -> u32 {
+    unsafe { start_run(job) }
+    mut task = 0_u8
+    mut count = 1_u32
+    while !unsafe { resume(job, &mut task) } {
+        // What the turn left on the stack is written over.
+        smudge(count).drop()
+        count += 1
+    }
+    count
+}
+
+fn smudge(n: u32) -> u32 {
+    mut words = [
+        n,
+        n,
+        n,
+        n,
+        n,
+        n,
+        n,
+        n,
+        n,
+        n,
+        n,
+        n,
+        n,
+        n,
+        n,
+        n,
+        n,
+        n,
+        n,
+        n,
+        n,
+        n,
+        n,
+        n,
+        n,
+        n,
+        n,
+        n,
+        n,
+        n,
+        n,
+        n,
+    ]
+    for nth in 1..words.len() {
+        words[nth] = words[nth - 1].wrapping_mul(31)
+    }
+    words[31]
+}
+
+async fn turn() {
+    unsafe { end_turn().await() }
+}
+
+// Small and large, given and lent.
+fn twenty(n: u64) -> Array[u64, 20] {
+    [n, n, n, n, n, n, n, n, n, n, n, n, n, n, n, n, n, n, n, n]
+}
+
+struct Large { words: Array[u64, 20] }
+
+async fn sum(large: Large, small: u8, pair: (a: i16, b: f64)) -> u64 {
+    mut sum = u64.from(small)
+    for nth in 0..large.words.len() {
+        if nth % 8 == 0 {
+            turn().await()
+        }
+        sum += large.words[nth]
+    }
+    if pair.a == -3 && pair.b == 0.5 { sum } else { 0 }
+}
+
+async fn passed_on(large: Large) -> u64 {
+    sum(large.move(), 1, (a: -3, b: 0.5)).await()
+}
+
+// Given on, and then given another value where the caller has room for one.
+async fn refilled(mut large: Large) -> u64 {
+    let first = sum(large.move(), 0, (a: -3, b: 0.5)).await()
+    large = Large(words: twenty(2))
+    turn().await()
+    first * 1000 + sum(large.move(), 0, (a: -3, b: 0.5)).await()
+}
+
+async fn made(first: u64) -> Large {
+    turn().await()
+    mut words = twenty(first)
+    turn().await()
+    words[19] = 7
+    Large(words:)
+}
+
+// Loans of what the function holds.
+async fn fill(buf: &mut [u8], by: u8) -> usize {
+    for nth in 0..buf.len() {
+        buf[nth] = by + u8.from(nth)
+        turn().await()
+    }
+    buf.len()
+}
+
+async fn filled() -> u32 {
+    mut buf = [0_u8, 0, 0, 0, 0]
+    let count = fill(&mut buf[1..4], 10).await()
+    mut sum = u32.from(count)
+    for byte in &buf {
+        turn().await()
+        sum += u32.from(*byte)
+    }
+    sum
+}
+
+// What ends as the block it is in does, once, after a wait.
+struct Noisy { heap: Heap, name: &Str, log: &mut Vec[String] }
+
+impl Destroy for Noisy {
+    fn destroy(self: &mut Self) {
+        self.log.push(String.from(self.heap, self.name))
+    }
+}
+
+async fn ends(heap: Heap, log: &mut Vec[String], keep: bool) -> u8 {
+    let first = Noisy(heap:, name: "first", log: &mut *log)
+    turn().await()
+    if keep {
+        first.drop()
+    }
+    turn().await()
+    3
+}
+
+// An effect, by its type and as a `dyn`.
+effect Net {
+    async fn read(self: &Self, buf: &mut [u8]) -> usize
+}
+
+struct Slow { waits: u32 }
+
+impl Net for Slow {
+    async fn read(self: &Self, buf: &mut [u8]) -> usize {
+        for nth in 0..self.waits {
+            turn().await()
+            buf[0] += 1
+        }
+        1
+    }
+}
+
+struct Nothing { }
+
+impl Net for Nothing {
+    async fn read(self: &Self, buf: &mut [u8]) -> usize {
+        turn().await()
+        buf[0] = 100
+        0
+    }
+}
+
+async fn twice(buf: &mut [u8]) -> usize
+        uses Net {
+    Net.read(buf).await() + Net.read(buf).await()
+}
+
+async fn hidden(buf: &mut [u8]) -> usize
+        uses dyn Net {
+    Net.read(buf).await() + Net.read(buf).await()
+}
+
+async fn read(slow: bool) -> (count: usize, byte: u8) {
+    mut buf = [0_u8]
+    let count = if slow {
+        with Net = Slow(waits: 2) { twice(&mut buf).await() + hidden(&mut buf).await() }
+    } else {
+        with Net = Nothing() { twice(&mut buf).await() + hidden(&mut buf).await() }
+    }
+    (count:, byte: buf[0])
+}
+
+// Closures: by their type, through a reference, given away and in a `Box`.
+async fn call() -> u32 {
+    let numbers = Numbers(all: twentyfour(2))
+    // Lent, though it stays here.
+    let sum = numbers.sum(numbers).await()
+    sum + numbers.all[3]
+}
+
+@derive(Copy)
+struct Numbers { all: Array[u32, 24] }
+
+fn twentyfour(n: u32) -> Array[u32, 24] {
+    [n, n, n, n, n, n, n, n, n, n, n, n, n, n, n, n, n, n, n, n, n, n, n, n]
+}
+
+impl Numbers {
+    async fn sum(self: &Self, mut other: Self) -> u32 {
+        other.all[0] = 100
+        turn().await()
+        other.all[0] + self.all[0] + other.all[23]
+    }
+}
+
+async fn through(f: &mut async fn(u32) -> u32) -> u32 {
+    f(3).await() + f(4).await()
+}
+
+async fn once(f: async fn() -> String) -> String {
+    f().await()
+}
+
+async fn fibonacci(heap: Heap, n: u32) -> u32 {
+    turn().await()
+    if n < 2 {
+        return n
+    }
+    let before: Box[async fn(u32) -> u32] = Box.new(heap, async |n| fibonacci(heap, n).await())
+    before(n - 1).await() + before(n - 2).await()
+}
+
+async fn closures(heap: Heap) -> u32 {
+    mut calls = 0_u32
+    let name = String.from(heap, "moved")
+    let name = once(async move || {
+        turn().await()
+        name
+    }).await()
+    mut total = u32.from(name.len())
+    total += through(async |n| {
+        calls += 1
+        turn().await()
+        n * 10
+    }).await()
+    total + calls + call().await() + fibonacci(heap, 6).await()
+}
+
+// A jump out of a loop, and an error, past a wait.
+async fn first_past(limit: u32) -> Result[u32, &Str] {
+    for n in 0..10_u32 {
+        turn().await()
+        if n * n > limit {
+            return Ok(n)
+        }
+    }
+    fail "none"
+}
+
+async fn errors() -> u32 {
+    let found = first_past(20).await() catch _ { return 0 }
+    let none = first_past(1000).await() catch e { u32.from(e.len()) }
+    found * 10 + none
+}
+
+fn main(heap: Heap)
+        uses Out {
+    mut text = String.new(heap)
+    mut count = turns(async || {
+        mut words = twenty(1)
+        words[0] = 5
+        let large = Large(words:)
+        let sum = passed_on(large.move()).await()
+        text.append("${sum} ")
+    })
+    text.append("in ${count}\n")
+    count = turns(async || {
+        let large = made(9).await()
+        text.append("${large.words[0]} ${large.words[18]} ${large.words[19]} ")
+    })
+    text.append("in ${count}\n")
+    count = turns(async || text.append("${filled().await()} "))
+    text.append("in ${count}\n")
+    count = turns(async || text.append("${refilled(Large(words: twenty(1))).await()} "))
+    text.append("in ${count}\n")
+    mut log: Vec[String] = Vec.new(heap)
+    count = turns(async || {
+        ends(heap, &mut log, true).await().drop()
+        ends(heap, &mut log, false).await().drop()
+    })
+    for name in &log {
+        text.append(name.as_str())
+        text.append(" ")
+    }
+    text.append("in ${count}\n")
+    count = turns(async || {
+        let slow = read(true).await()
+        let quick = read(false).await()
+        text.append("${slow.count} ${slow.byte} ${quick.count} ${quick.byte} ")
+    })
+    text.append("in ${count}\n")
+    count = turns(async || text.append("${closures(heap).await()} "))
+    text.append("in ${count}\n")
+    count = turns(async || text.append("${errors().await()} "))
+    text.append("in ${count}\n")
+    Out.print(text.as_str())
+}

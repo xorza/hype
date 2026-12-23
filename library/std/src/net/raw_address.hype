@@ -1,0 +1,190 @@
+//! An address as a system has it, a `sockaddr`.
+
+use core.alloc.Heap
+use core.panic.{assert, panic}
+use core.string.String
+use core.target
+use core.target.Os
+use net.address.{Address, Ip}
+use tasks.source.Family
+
+/// Its bytes, at a multiple of 8, with the room every system has for any, a `sockaddr_storage`.
+pub struct RawAddress { words: Array[u64, 16], pub len: u32 }
+
+comptime AF_UNIX = 1_u8
+comptime AF_INET = 2_u8
+comptime AF_INET6 = match target.os {
+    .Linux => 10_u8,
+    .Macos => 30,
+    .Windows => 23,
+}
+
+comptime SIZE_V4 = 16_usize
+comptime SIZE_V6 = 28_usize
+
+/// The bytes of a `sockaddr_un`: after two that tell the kind is the path, and a 0.
+comptime SIZE_UNIX: usize = if target.os == Os.Macos { 106 } else { 110 }
+comptime PATH_START = 2_usize
+
+/// The number a system has for a kind of address.
+pub(parent) fn family_number(family: Family) -> i32 {
+    i32.from(kind(family))
+}
+
+fn kind(family: Family) -> u8 {
+    match family {
+        .V4 => AF_INET,
+        .V6 => AF_INET6,
+        .Unix => AF_UNIX,
+    }
+}
+
+impl RawAddress {
+    /// Room for any.
+    pub(parent) fn new() -> RawAddress {
+        RawAddress(words: [0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0], len: 128)
+    }
+
+    /// A copy of the `len` bytes of one the system has.
+    pub(parent) unsafe fn read(from: *u8, len: u32) -> RawAddress {
+        mut raw = RawAddress.new()
+        assert(len <= raw.len)
+        raw.len = len
+        for nth in 0..usize.from(len) {
+            raw.put(nth, unsafe { from.add(nth).read() })
+        }
+        raw
+    }
+
+    /// The address, as a socket of the kind takes it.
+    pub(parent) fn of(address: Address, family: Family) -> RawAddress {
+        let address = if family == Family.V6 {
+            Address(ip: address.ip.wide(), port: address.port)
+        } else {
+            address
+        }
+        mut raw = RawAddress.new()
+        let (size:, start:) = match address.ip {
+            .V4(_) => (size: SIZE_V4, start: 4_usize),
+            .V6(_) => (size: SIZE_V6, start: 8_usize),
+        }
+        raw.begin(size, address.ip.family())
+        // The port is written with its high byte first.
+        raw.put(2, u8.from(address.port >> 8))
+        raw.put(3, u8.from(address.port & 0xff))
+        match address.ip {
+            .V4(bytes) => for nth in 0..4_usize {
+                raw.put(start + nth, bytes[nth])
+            },
+            .V6(bytes) => for nth in 0..16_usize {
+                raw.put(start + nth, bytes[nth])
+            },
+        }
+        raw
+    }
+
+    /// The path of a file. `None` is one that no system has room for, or that has a byte 0, where it would end.
+    pub(parent) fn at_path(path: &Str) -> Option[RawAddress] {
+        if path.is_empty() || path.len() >= SIZE_UNIX - PATH_START {
+            return None
+        }
+        mut raw = RawAddress.new()
+        raw.begin(SIZE_UNIX, Family.Unix)
+        for nth in 0..path.len() {
+            let byte = path.as_bytes()[nth]
+            if byte == 0 {
+                return None
+            }
+            raw.put(PATH_START + nth, byte)
+        }
+        Some(raw.move())
+    }
+
+    /// Two bytes tell the kind, and on macOS one the size and one the kind.
+    fn begin(self: &mut Self, size: usize, family: Family) {
+        self.len = u32.from(size)
+        if target.os == Os.Macos {
+            self.put(0, u8.from(size))
+            self.put(1, kind(family))
+        } else {
+            self.put(0, kind(family))
+        }
+    }
+
+    /// The address a system wrote.
+    pub(parent) fn address(self: &Self) -> Address {
+        let kind = if target.os == Os.Macos { self.byte(1) } else { self.byte(0) }
+        let port = u16.from(self.byte(2)) << 8 | u16.from(self.byte(3))
+        if kind == AF_INET {
+            let ip = Ip.V4([self.byte(4), self.byte(5), self.byte(6), self.byte(7)])
+            return Address(ip:, port:)
+        }
+        assert(kind == AF_INET6)
+        mut bytes = [0_u8, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0]
+        for nth in 0..16_usize {
+            bytes[nth] = self.byte(8 + nth)
+        }
+        Address(ip: Ip.V6(bytes).plain(), port:)
+    }
+
+    pub fn pointer(self: &mut Self) -> *mut u8 {
+        let words: *mut Array[u64, 16] = &mut self.words
+        words.cast()
+    }
+
+    fn put(self: &mut Self, at: usize, byte: u8) {
+        // Every target has the low byte of a word first.
+        self.words[at / 8] |= u64.from(byte) << u64.from(at % 8) * 8
+    }
+
+    fn byte(self: &Self, at: usize) -> u8 {
+        u8.from(self.words[at / 8] >> u64.from(at % 8) * 8 & 0xff)
+    }
+}
+
+test "an address goes to a system and back" {
+    let v4 = Address(ip: Ip.V4([192, 0, 2, 7]), port: 0x1234)
+    let raw = RawAddress.of(v4, Family.V4)
+    assert(raw.len == 16)
+    // The kind, the port with its high byte first, and the address.
+    let start = if target.os == Os.Macos { 0x0210_u64 } else { 2 }
+    assert(raw.words[0] == start | 0x3412 << 16 | 0x0702_00c0 << 32)
+    assert(raw.words[1] == 0)
+    assert(raw.address() == v4)
+    let bytes = [0x20_u8, 1, 0xd, 0xb8, 5, 6, 7, 8, 9, 10, 11, 12, 13, 14, 15, 16]
+    let v6 = Address(ip: Ip.V6(bytes), port: 80)
+    let raw = RawAddress.of(v6, Family.V6)
+    assert(raw.len == 28)
+    // After the port the label of a flow, 0, and after the address its scope, 0.
+    assert(raw.words[0] >> 32 == 0)
+    assert(raw.words[1] == 0x0807_0605_b80d_0120)
+    assert(raw.words[2] == 0x100f_0e0d_0c0b_0a09)
+    assert(raw.words[3] == 0)
+    assert(raw.address() == v6)
+    // An IPv4 address for a socket of both kinds.
+    let raw = RawAddress.of(v4, Family.V6)
+    assert(raw.len == 28)
+    assert(raw.words[1] == 0)
+    assert(raw.words[2] == 0x0702_00c0_ffff_0000)
+    assert(raw.address() == v4)
+}
+
+test "a path goes to a system with a 0 after it" fn(heap: Heap) {
+    let raw = RawAddress.at_path("a/b") else { panic("it has room") }
+    let start = if target.os == Os.Macos { 0x016a_u64 } else { 1 }
+    assert(raw.words[0] == start | 0x62_2f_61 << 16)
+    assert(raw.len == if target.os == Os.Macos { 106 } else { 110 })
+    assert(RawAddress.at_path("") is None)
+    assert(RawAddress.at_path("a\0b") is None)
+    // The longest leaves a byte for the 0.
+    mut path = String.new(heap)
+    let max = if target.os == Os.Macos { 103_usize } else { 107 }
+    while path.len() < max {
+        path.append("a")
+    }
+    let raw = RawAddress.at_path(path.as_str()) else { panic("it has room") }
+    assert(raw.byte(max + 1) == 97)
+    assert(raw.byte(max + 2) == 0)
+    path.append("a")
+    assert(RawAddress.at_path(path.as_str()) is None)
+}

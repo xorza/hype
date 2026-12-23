@@ -218,11 +218,17 @@ fn types(
     j: (i32, u8),
 ) { }
 comptime TABLE: [u8] = [1, 2]
+comptime COUNT = fn(heap: Heap) -> usize { 1 }
+comptime ELEVEN = fn(heap: Heap) -> Result[Array[SomethingWithALongName, 4], &Str] {
+    a(heap)?
+    b
+}
 @deprecated("use `b`")
 pub comptime A = 1_i32
 export struct Seen { pub(parent) a: i32, export b: i32 }
 pub(parent) fn near() { }
 pub(parent) async unsafe fn all() { }
+unsafe extern "ws2_32.dll" fn closesocket(socket: usize) -> i32
 pub(parent) comptime NEAR = 1
 
 /// Of a test.

@@ -1,0 +1,242 @@
+//- package
+name = "corpus.tasks"
+allow_unsafe = ["hype.std"]
+dependencies = (std: (path: "../library/std"))
+//- main
+// Tasks that run at once, stop each other and are stopped by a time. A time is long where it is not to
+// pass, and what is told of the others is their order.
+use core.alloc.Heap
+use core.arena.Arena
+use core.box.Box
+use core.cmp.Eq
+use core.convert.From
+use core.fmt.Show
+use core.marker.{Copy, Send}
+use core.string.String
+use core.sync.Mutex
+use core.vec.Vec
+use std.clock.{Clock, Duration}
+use std.out.Out
+use std.tasks.{Stopped, Tasks, TimedOut}
+
+@derive(Copy, Eq, Show)
+enum Error { Stopped, TimedOut, Own }
+
+impl From[Stopped] for Error {
+    fn from(_value: Stopped) -> Error {
+        Error.Stopped
+    }
+}
+
+impl From[TimedOut] for Error {
+    fn from(_value: TimedOut) -> Error {
+        Error.TimedOut
+    }
+}
+
+comptime LONG: Duration = Duration(ns: 100_000_000_000)
+
+fn ms(count: i64) -> Duration {
+    Duration(ns: count * 1_000_000)
+}
+
+struct Log { lines: Mutex[Vec[String]], heap: Heap }
+
+impl Log {
+    fn add[T: Show](self: &Self, line: T) {
+        let line = String.from(self.heap, line.move())
+        self.lines.lock(move |lines| lines.push(line.move()))
+    }
+
+    fn tell[T: Show](self: &Self, title: T)
+            uses Out {
+        mut text = String.from(self.heap, title.move())
+        self.lines.lock(|lines| {
+            for line in &*lines {
+                text.append(" ")
+                text.append(line.as_str())
+            }
+            lines.clear()
+        })
+        Out.print(text.as_str())
+    }
+}
+
+async fn after(time: Duration, log: &Log, line: &Str) -> Result[u8, Error]
+        uses Tasks {
+    Tasks.sleep(time).await()?
+    log.add(line)
+    Ok(1)
+}
+
+// Stopped in its first wait, and at once in the next.
+async fn waits_twice(log: &Log) -> u32
+        uses Tasks {
+    mut stops = 0_u32
+    for _ in 0..2_u32 {
+        if Tasks.sleep(LONG).await() is Err(_) {
+            log.add("stopped")
+            stops += 1
+        }
+    }
+    stops
+}
+
+// Past the time it has, with no wait that could be stopped.
+fn busy(time: Duration)
+        uses Clock {
+    let start = Clock.now()
+    while (Clock.now() - start).ns < time.ns { }
+}
+
+async fn late_value() -> Result[u32, Error]
+        uses Clock {
+    busy(ms(5))
+    Ok(7)
+}
+
+async fn late_error() -> Result[u32, Error]
+        uses Clock, Tasks {
+    busy(ms(5))
+    // The timer is looked after as the task waits.
+    Tasks.sleep(LONG).await().drop()
+    fail Error.Own
+}
+
+async fn early_error() -> Result[u32, Error] {
+    fail Error.Own
+}
+
+async fn long() -> Result[u32, Error]
+        uses Tasks {
+    Tasks.sleep(LONG).await()?
+    Ok(1)
+}
+
+// What is stopped from outside says so, though it has a time of its own.
+async fn inner(log: &Log) -> Result[u32, Error]
+        uses Tasks {
+    let result = Tasks.timeout(LONG, async || long().await()).await()
+    log.add("inner: ${result}")
+    result
+}
+
+async fn sum(heap: Heap, numbers: &[u64]) -> u64
+        uses Tasks {
+    if numbers.len() <= 4 {
+        mut sum = 0_u64
+        for number in numbers {
+            Tasks.sleep(ms(0)).await().drop()
+            sum += *number
+        }
+        return sum
+    }
+    let half = numbers.len() / 2
+    let left: Box[async fn() -> u64 + Send] = Box.new(
+        heap,
+        async || sum(heap, &numbers[..half]).await(),
+    )
+    let right: Box[async fn() -> u64 + Send] = Box.new(
+        heap,
+        async || sum(heap, &numbers[half..]).await(),
+    )
+    let both = Tasks.join(async || left().await(), async || right().await()).await()
+    both.left + both.right
+}
+
+// Lent and allocated here, and used by whichever thread goes on.
+async fn held(heap: Heap) -> Result[u64, Error]
+        uses Tasks {
+    let arena = Arena.new(heap)
+    let first = Box.new(&arena, 20_u64)
+    mut buffer = [0_u8, 0, 0, 0]
+    fill(&mut buffer[1..3]).await()
+    let more = Tasks.timeout(LONG, async || in_arena(&arena, &*first).await()).await()?
+    Ok(more + u64.from(buffer[0]) + u64.from(buffer[1]) + u64.from(buffer[2]) + u64.from(buffer[3]))
+}
+
+async fn in_arena(arena: &Arena, first: &u64) -> Result[u64, Error]
+        uses Tasks {
+    let second = Box.new(arena, *first + 1)
+    Tasks.sleep(ms(1)).await()?
+    Ok(*first + *second)
+}
+
+async fn fill(buffer: &mut [u8])
+        uses Tasks {
+    for at in 0..buffer.len() {
+        Tasks.sleep(ms(1)).await().drop()
+        buffer[at] = u8.from(at) + 1
+    }
+}
+
+async fn main(heap: Heap) -> Result[(), Error]
+        uses Clock, Out, Tasks {
+    let log = Log(lines: Mutex.new(Vec.new(heap)), heap:)
+
+    let joined = Tasks.join(
+        async || after(ms(100), &log, "slow").await(),
+        async || after(ms(1), &log, "quick").await() is Ok(_),
+    ).await()
+    log.tell("join: ${joined.left} ${joined.right}")
+
+    let failed = Tasks.join(
+        async || early_error().await(),
+        async || after(ms(5), &log, "still ran").await(),
+    ).await()
+    log.tell("join: ${failed.left} ${failed.right}")
+
+    let raced = Tasks.race(
+        async || waits_twice(&log).await(),
+        async || after(ms(1), &log, "first").await(),
+    ).await()
+    log.tell("race: ${raced.left} ${raced.right}")
+
+    // Neither waits, so both give what they have.
+    let even = Tasks.race(async || 1_u8, async || "two").await()
+    log.tell("race: ${even.left} ${even.right}")
+
+    let results = [
+        Tasks.timeout(ms(1), async || late_value().await()).await(),
+        Tasks.timeout(ms(1), async || late_error().await()).await(),
+        Tasks.timeout(ms(1), async || long().await()).await(),
+        Tasks.timeout(LONG, async || early_error().await()).await(),
+        Tasks.timeout(ms(-1), async || long().await()).await(),
+        Tasks.timeout(ms(1), async || inner(&log).await()).await(),
+    ]
+    for result in &results {
+        log.add("${result}")
+    }
+    log.tell("timeout:")
+
+    let stopped = Tasks.race(
+        async || inner(&log).await(),
+        async || after(ms(1), &log, "first").await(),
+    ).await()
+    log.tell("race: ${stopped.left} ${stopped.right}")
+
+    // It is not stopped, so its result is there.
+    let blocked = Tasks.race(
+        async || {
+            let value = Tasks.blocking(|| {
+                busy(ms(5))
+                41_u32
+            }).await()
+            value + 1
+        },
+        async || 0_u32,
+    ).await()
+    log.tell("blocking: ${blocked.left} ${blocked.right}")
+
+    mut numbers: Vec[u64] = Vec.new(heap)
+    for number in 0..1000_u64 {
+        numbers.push(number)
+    }
+    log.tell("sum: ${sum(heap, numbers.as_slice()).await()}")
+    log.tell("held: ${held(heap).await()?}")
+    log.tell("sleep: ${Tasks.sleep(ms(-5)).await() is Ok(_)}")
+
+    // Its error ends the program.
+    Tasks.timeout(ms(1), async || long().await()).await()?.drop()
+    Ok(())
+}

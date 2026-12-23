@@ -1,0 +1,3 @@
+src/main.hype:10:10: error: what `large` holds as it waits is too large: a value has less than 2^63 bytes
+async fn large() {
+         ^^^^^

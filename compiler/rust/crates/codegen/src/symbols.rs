@@ -216,6 +216,35 @@ impl Symbols {
 
     /// The program's data `global`: one datum, however many places name it.
     pub(crate) fn global(&mut self, program: &Program, global: GlobalId) -> DatumId {
+        let mut open = Vec::new();
+        let made = self.datum_of(program, global, &mut open);
+        while let Some((datum, global)) = open.pop() {
+            for link in program.global(global).links {
+                let target = match link.target {
+                    LinkTarget::Text(text) => self.text(program, text).datum,
+                    LinkTarget::Global(global) => self.datum_of(program, global, &mut open),
+                };
+                let in_32_bits = |offset: u64| u32::try_from(offset).expect("data is under 4 GiB");
+                self.object.add_data_relocation(DataRelocation {
+                    datum,
+                    offset: in_32_bits(link.at),
+                    target: DataTarget::Address {
+                        datum: target,
+                        offset: in_32_bits(link.offset),
+                    },
+                });
+            }
+        }
+        made
+    }
+
+    /// The datum of `global`. One made here is put in `open` where it refers to others.
+    fn datum_of(
+        &mut self,
+        program: &Program,
+        global: GlobalId,
+        open: &mut Vec<(DatumId, GlobalId)>,
+    ) -> DatumId {
         if let Some(&datum) = self.globals.get(&global) {
             return datum;
         }
@@ -233,21 +262,8 @@ impl Symbols {
         };
         let datum = self.object.add_datum(bytes, align, kind);
         self.globals.insert(global, datum);
-        for link in links {
-            // Data refers only to what was made before it, so this ends.
-            let target = match link.target {
-                LinkTarget::Text(text) => self.text(program, text).datum,
-                LinkTarget::Global(global) => self.global(program, global),
-            };
-            let in_32_bits = |offset: u64| u32::try_from(offset).expect("data is under 4 GiB");
-            self.object.add_data_relocation(DataRelocation {
-                datum,
-                offset: in_32_bits(link.at),
-                target: DataTarget::Address {
-                    datum: target,
-                    offset: in_32_bits(link.offset),
-                },
-            });
+        if !links.is_empty() {
+            open.push((datum, global));
         }
         datum
     }

@@ -1,0 +1,204 @@
+//! What tasks wait at for an open socket.
+
+use core.cmp.Eq
+use core.marker.{Copy, Sync}
+use core.sync.Mutex
+use tasks.Stopped
+use tasks.run.end_turn
+use tasks.scheduler.Scheduler
+use tasks.task.{Task, begin, this_task}
+use tasks.waiters.{Waiter, Waiters}
+use tasks.worker.Worker
+
+/// Its memory is used again for another socket and never given back, as a system may tell of one that is
+/// closed: that calls a task of the next for no reason, which does no harm.
+pub struct Source {
+    pub scheduler: *mut Scheduler,
+    /// The system's number of the socket.
+    pub number: usize,
+    pub family: Family,
+    state: Mutex[State],
+    /// The next of those that are free.
+    pub next: Option[*mut Source],
+}
+
+/// Which addresses a socket has.
+@derive(Copy, Eq)
+pub enum Family {
+    V4,
+    /// Those of IPv4 too.
+    V6,
+    /// Paths of files.
+    Unix,
+}
+
+/// One task at a time reads from a socket, and one writes to it.
+@derive(Copy)
+pub enum Side { Read, Write }
+
+struct State { read: Line, write: Line }
+
+struct Line {
+    /// Whether a task has the side.
+    is_taken: bool,
+    /// Those that wait to have it.
+    waiters: Waiters[()],
+    /// Whether the system told since the last look that there is something to do.
+    is_ready: bool,
+    /// The task that has the side, where it waits for the system.
+    task: Option[*mut Task],
+}
+
+// What threads share of it is behind a lock.
+unsafe impl Sync for Source { }
+
+impl Source {
+    pub fn new(scheduler: *mut Scheduler, number: usize) -> Source {
+        Source(
+            scheduler:,
+            number:,
+            family: Family.V4,
+            state: Mutex.new(State(read: Line.new(), write: Line.new())),
+            next: None,
+        )
+    }
+
+    /// Has it be of another socket.
+    pub unsafe fn start(source: *mut Source, number: usize, family: Family) {
+        unsafe {
+            (*source).number = number
+            (*source).family = family
+            (*source).state.lock(|state| {
+                state.read.is_ready = false
+                state.write.is_ready = false
+            })
+        }
+    }
+
+    /// Has the task be the one that reads or writes, once each that asked before it is done. `leave` ends
+    /// that.
+    pub async unsafe fn enter(source: *mut Source, side: Side) -> Result[(), Stopped] {
+        let task = this_task().await()
+        begin(task).await()?
+        mut waiter: Waiter[()] = Waiter.new(task, None)
+        let at: *mut Waiter[()] = &mut waiter
+        unsafe {
+            let is_taken = (*source).state.lock(|state| unsafe {
+                let line = state.line(side)
+                let is_taken = line.is_taken
+                if is_taken {
+                    line.waiters.push(at)
+                }
+                line.is_taken = true
+                is_taken
+            })
+            if !is_taken {
+                return Ok(())
+            }
+            loop {
+                end_turn().await()
+                let (is_done:, is_stopped:) = (*source).state.lock(|state| unsafe {
+                    let is_done = (*at).is_done
+                    let is_stopped = !is_done && Task.is_stopped(task)
+                    if is_stopped {
+                        state.line(side).waiters.remove(at)
+                    }
+                    (is_done:, is_stopped:)
+                })
+                if is_stopped {
+                    fail Stopped()
+                }
+                if is_done {
+                    return Ok(())
+                }
+            }
+        }
+    }
+
+    pub unsafe fn leave(source: *mut Source, side: Side) {
+        unsafe {
+            (*source).state.lock(|state| unsafe {
+                let line = state.line(side)
+                match line.waiters.pop() {
+                    // It has the side from here on.
+                    Some(next) => Waiter.end(next),
+                    None => line.is_taken = false,
+                }
+            })
+        }
+    }
+
+    /// Waits until the system tells of the side the task has, or has told since the last wait: after that
+    /// the task asks again. The system tells once that there is something, after it was asked for more than
+    /// there was.
+    pub async unsafe fn ready(source: *mut Source, side: Side) -> Result[(), Stopped] {
+        let task = this_task().await()
+        unsafe {
+            Task.outside(&*task).add(1).drop()
+            defer Task.outside(&*task).sub(1).drop()
+            loop {
+                let (is_ready:, is_stopped:) = (*source).state.lock(|state| unsafe {
+                    let line = state.line(side)
+                    let is_ready = line.is_ready
+                    let is_stopped = Task.is_stopped(task)
+                    line.is_ready = false
+                    line.task = if is_ready || is_stopped { None } else { Some(task) }
+                    (is_ready:, is_stopped:)
+                })
+                if is_stopped {
+                    fail Stopped()
+                }
+                if is_ready {
+                    return Ok(())
+                }
+                end_turn().await()
+            }
+        }
+    }
+
+    /// What the system told, which `worker` asked.
+    pub unsafe fn tell(
+        source: *mut Source,
+        is_readable: bool,
+        is_writable: bool,
+        worker: *mut Worker,
+    ) {
+        unsafe {
+            (*source).state.lock(|state| unsafe {
+                if is_readable {
+                    state.read.tell(worker)
+                }
+                if is_writable {
+                    state.write.tell(worker)
+                }
+            })
+        }
+    }
+
+    /// What `f` gives while no other thread changes what a task waits for here.
+    pub unsafe fn locked[R](source: *mut Source, f: &mut fn() -> R) -> R {
+        unsafe { (*source).state.lock(|_| f()) }
+    }
+}
+
+impl State {
+    fn line(self: &mut Self, side: Side) -> &mut Line {
+        match side {
+            .Read => &mut self.read,
+            .Write => &mut self.write,
+        }
+    }
+}
+
+impl Line {
+    fn new() -> Line {
+        Line(is_taken: false, waiters: Waiters.new(), is_ready: false, task: None)
+    }
+
+    unsafe fn tell(self: &mut Self, worker: *mut Worker) {
+        self.is_ready = true
+        if self.task is Some(task) {
+            unsafe { Task.call_by(task, worker) }
+        }
+    }
+}

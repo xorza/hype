@@ -1,0 +1,58 @@
+//- package
+name = "corpus.async"
+unsafe = true
+//- main
+// A function that waits is a `run(frame, task)`: it goes on from the state its frame starts with, and
+// gives whether it ended. A call that may wait makes the frame of what it calls, and calls its `run` in
+// each turn.
+@intrinsic
+unsafe fn start_run(job: &mut async fn())
+
+@intrinsic
+unsafe fn resume(job: &mut async fn(), task: *mut u8) -> bool
+
+@intrinsic
+async fn current_task() -> *mut u8
+
+@intrinsic
+async unsafe fn end_turn()
+
+effect Net { async fn read(self: &Self, by: u32) -> u32 }
+
+struct Slow { by: u32 }
+
+impl Net for Slow {
+    @cold async fn read(self: &Self, by: u32) -> u32 {
+        unsafe { end_turn().await() }
+        self.by + by
+    }
+}
+
+// In the caller's frame, twice in one place, with what is read after between them.
+@cold async fn twice(n: u32) -> u32 uses Net { Net.read(n).await() + Net.read(1).await() }
+
+// By a table: the frame is the caller's, with room for each implementation.
+@cold async fn hidden() -> u32 uses dyn Net { Net.read(2).await() }
+
+// By a table, in the room the closure has.
+@cold async fn through(f: &mut async fn(u32)) { f(3).await() }
+
+// It waits for nothing.
+@cold async fn task() -> bool { unsafe { *current_task().await() == 0 } }
+
+@cold fn turn(job: &mut async fn(), byte: &mut u8) -> bool { unsafe { resume(job, byte) } }
+
+fn main() {
+    mut sum = 0_u32
+    mut byte = 0_u8
+    run(async || with Net = Slow(by: 5) {
+        sum += twice(4).await() + hidden().await()
+        through(async |n| if task().await() { sum += n }).await()
+    }, &mut byte)
+    if sum == 0 { loop { } }
+}
+
+@cold fn run(job: &mut async fn(), byte: &mut u8) {
+    unsafe { start_run(&mut *job) }
+    while !turn(&mut *job, &mut *byte) { }
+}

@@ -38,9 +38,9 @@ pub struct LineKey { pub kind: PanicKind, pub file: FileId, pub at: usize }
 @derive(Copy, Eq)
 pub enum Named {
     Function(item: Item),
-    /// The eight bytes that hold the address of a function of the system's library, whose name
-    /// is this part of the text.
-    Import(name: Span),
+    /// The eight bytes that hold the address of a function of a library, both named by a part of
+    /// the text. The system's has no name here.
+    Import(name: Span, library: Option[Span]),
     /// The line a panic prints, this part of the text.
     Line(key: LineKey, line: Span),
     /// What the runtime prints, this part of the text.
@@ -104,11 +104,20 @@ impl Names {
         })
     }
 
-    /// The function of the system's library of the name C has it under.
-    pub fn import(self: &mut Self, name: &Str) -> Id[Named] {
+    /// The function of `library`, or of the system's where that is `None`, of the name C has it
+    /// under.
+    pub fn import(self: &mut Self, name: &Str, library: Option[&Str]) -> Id[Named] {
         let start = self.text.len()
         self.text.append(name)
-        self.name(Named.Import(Span(start:, end: self.text.len())))
+        let name = Span(start:, end: self.text.len())
+        let library = match library {
+            Some(library) => {
+                self.text.append(library)
+                Some(Span(start: name.end, end: self.text.len()))
+            },
+            None => None,
+        }
+        self.name(Named.Import(name:, library:))
     }
 
     /// A line that no panic prints.

@@ -155,6 +155,152 @@ in [`DESIGN.md`](../docs/DESIGN.md), "Packages".
   code of its own for each system to return from; the signal held back around each write, several system calls more. Cost: a
   program its parent has ignore the signal does not pass that on.
 
+## Tasks
+
+`std.tasks` is what an `async` `main` runs on. A `Scheduler` has a `Worker` for each processor, each with a `Queue` of the
+tasks that are ready and the `Timers` of those it ran, and there is a `Pool` of threads for what does not wait. A task lies in the frame of who waits for it,
+and all that waits goes on by `Task.call`.
+
+- **`join`, `race`, `timeout` and `blocking` are functions of the effect over its operations**, as `join` and `each` are of
+  `Threads`: a generic operation has no place in the effect's table. A closure an implementation did not run, or a result it
+  did not give, is a panic, so none is `unsafe` to write. `join` and `race` are the two ends of one operation for two closures,
+  `both`, which needs no memory. Refused: one for a slice of them, as `each` is for a list whose length the program computes.
+- **`timeout` runs its closure in the task it is called in**, and a timer marks what waits in it as stopped. So the closure is
+  not asked to be `Send`, and may use the caller's arena. Refused: a task beside a `sleep`, as a `race`.
+- **`timeout` hands back an `Ok` however late, and an error that comes once the time is up is `TimedOut`**, by the error's
+  `From[TimedOut]`. So one `?` is enough, the value may be must-close, and its own end is told from a stop that came from
+  outside, which stays `Stopped`. As
+  [Trio's `fail_after`](https://trio.readthedocs.io/en/stable/reference-core.html#cancellation-and-timeouts) raises only where work
+  was cut short. Refused: a late success dropped, as [Tokio's](https://docs.rs/tokio/latest/tokio/time/fn.timeout.html), by which
+  no deadline stands around what opens a socket. Cost: an error with a place for it, and no closure that gives anything but a
+  `Result`.
+- **`Tasks.each` runs a number of tasks that changes, with a bound**, and an item is an argument of its closure, so it may be
+  must-close. Refused, until a program has tasks that differ: a group to start tasks in, as
+  [Trio's](https://trio.readthedocs.io/en/stable/reference-core.html#nurseries-and-spawning) and Swift's, an allocation a task and
+  [no bound](https://github.com/swiftlang/swift-evolution/blob/main/proposals/0381-task-group-discard-results.md).
+- **Each place of `each` has a copy of the closure, byte for byte**, as a closure runs one call at a time, in the room it has for its
+  run. What it captures is `Sync` and only read, and the copy ends nothing. The next item takes the place of one whose run has ended, so
+  a server asks for memory only as more connections are open at once than ever before.
+- **A group of tasks belongs to the scope it was opened in**, so a `timeout` around the `accept` of a server that `each` runs stops that
+  alone, and one around the `each` stops every connection.
+- **A `Channel` declares no effect, as a `Mutex` does not**, and hands a value from task to task where one waits, so each is served
+  in the order it came. A value in it is not must-close, as one that nobody received is dropped with the channel. Refused: one with no
+  bound, which hides that the receiver is slower; a value given back where it could not be sent, more for each caller to take apart.
+- **The 128th operation in a row that has not waited ends the turn as it starts, however the others ended**, as
+  [Tokio's budget](https://docs.rs/tokio/latest/tokio/task/coop/index.html), so what is always ready does not starve the others.
+- **`join` stops neither where one fails**, as `Threads.join` does not. Refused, until a program needs it: one that stops the
+  rest at the first error, as Swift's and Trio's groups.
+- **`sleep` is an operation of `Tasks`.** Refused: of `Clock`, whose file the compiler in Rust needs, so it can hold nothing
+  `async`; an effect of its own, which a test gives another in the place of. Cost: a test of a timeout waits in real time.
+- **`Tasks.blocking` has 512 threads at most**, as
+  [Tokio](https://docs.rs/tokio/latest/tokio/runtime/struct.Builder.html#method.max_blocking_threads), and more wait their turn. They
+  are not counted among the processors' threads, as most wait for the system. A stop does not end one, so it gives no `Stopped`.
+- **A task goes on on whichever thread is free, and its frame stays where it is.** Refused: a task that stays on its worker,
+  which gives the network one core. Cost: what tasks share holds a `Mutex`.
+- **The task of `main` alone stays on one thread, the first**, which runs others while that one waits, as `main` may use an
+  effect that is not made for sharing. Cost: `main` may wait for a task that computes there.
+- **Each worker has a queue, and one with nothing to do takes half of another's**, as Go's and Tokio's. Refused: one queue for
+  all, which Go [rejects](https://github.com/golang/go/blob/go1.24.0/src/runtime/proc.go) as it "would inhibit scalability". A
+  queue is a list through the tasks themselves, so nothing is allocated for a wait or a wake.
+- **A worker is started when a task is ready and none is idle**, up to the number of processors, in one count with `Threads`. One
+  that waits gives its place back, so `Threads.join` in a task finds it. While one that was called looks for work, no other
+  is, as in Go and Tokio: the last to find some calls the next. A program that never waits starts none.
+- **The threads live until the program ends**, as Windows cancels what a thread asked for when it ends.
+- **One idle worker waits in the `Poller`, for the sockets and the first timer, and the others until they are called**, so an event
+  or a time that is up wakes one. It runs what it wakes itself, and calls another only where that is more than one. Where every
+  worker is busy, each looks at both every 64 turns, as
+  [Tokio's `event_interval`](https://docs.rs/tokio/latest/tokio/runtime/struct.Builder.html#method.event_interval) has it. One has the
+  poller at a time, as what ends a wait there ends that of one, and with two it could be the wrong one.
+- **A task that is called while its turn has not ended is run again after it**: its state says so, and no lock is held for a
+  turn. Who calls one holds the lock that the task takes before it leaves what it waits on, so none is called that has ended.
+- **What waits looks again each time it goes on**, at what it waits for and at whether it is stopped, so a call for no reason
+  does no harm.
+- **Where every task waits for another, the program panics**, as Go's
+  [`checkdead`](https://github.com/golang/go/blob/go1.24.0/src/runtime/proc.go): no timer is set, and no other thread works.
+- **A timer lies in the frame of who waits for it**, in a heap through those frames, as
+  [libuv's](https://github.com/libuv/libuv/blob/v1.49.2/src/heap-inl.h). Each worker has a heap of its own, as
+  [Go's](https://github.com/golang/go/blob/go1.24.0/src/runtime/time.go) processors have, and shows the time of its first to the
+  others. Refused: one heap for all, by which a `timeout` around each read
+  [cost 40%](../docs/research/2026-12-23-async.md#an-echo-server-measured) of a server's speed, and now 13 to 20%.
+- **A worker waits by a futex on Linux, a semaphore of `libdispatch` on macOS and an event on Windows**, as
+  [Rust's `Parker`](https://github.com/rust-lang/rust/tree/1.84.0/library/std/src/sys/sync/thread_parking) does on macOS. Refused:
+  a wait on an address there and on Windows, for the reasons a lock is none.
+- **The scheduler is made as it is first asked for**, by the entry of an `async` `main` or by `Net.listen`, and its place is one of the
+  words the program starts with, as those of `Env` are: a socket is opened and closed in plain code, where no task says whose it is.
+
+## The network
+
+`std.net` is the effect `Net`, whose sockets are records of the scheduler, `Source`. `net/calls.hype` has the calls of each system,
+none of which waits; `net/socket.hype` what is one for all; `net/readiness.hype` what waits on Linux and macOS, and
+`net/completion.hype` on Windows; `net/names.hype` which addresses a name is of.
+
+- **What waits is `async`, with no plain twin, and files stay plain.** No file is waited on with
+  [epoll](https://man7.org/linux/man-pages/man2/epoll_ctl.2.html), so an `async` `Fs` is a pool of threads nobody named, and makes
+  every program that opens a file `async`. Refused: both forms of what waits, a library above them written twice.
+- **`TcpListener`, `TcpStream`, `UdpSocket`, `UnixListener` and `UnixStream` are must-close structs over a number and the `&dyn Net` that made it**, as `File` is over `Fs`. `close`
+  neither waits nor fails, and `stream.finish()` says that no more is written. A stream a listener gave is closed before that is.
+- **`read` and `write` take `&self`, so one task reads while another writes.** Two that read one socket at once take turns, in the
+  order they came. `write` writes every byte, and one that was stopped has written some, so the stream is then only closed.
+- **Linux waits by epoll, macOS by kqueue, each told of a socket once, by its edges**, as
+  [Go](https://github.com/golang/go/blob/go1.24.0/src/runtime/netpoll.go). An operation asks the system first and waits only
+  where there is nothing yet. Refused: `io_uring`, which Docker's
+  [default profile blocks](https://docs.docker.com/engine/security/seccomp/), so a second path is needed beside it. Cost: a system
+  call for each read.
+- **The oldest Linux for a task that waits is 5.11, for
+  [`epoll_pwait2`](https://man7.org/linux/man-pages/man2/epoll_wait.2.html)**, which takes the time to the nanosecond, as a `sleep` has it.
+  Refused: `epoll_wait` as well, a second way that rounds a time up to the millisecond, or a `timerfd` set for each wait.
+- **Windows waits by a completion port, into the program's own buffer.** One that is stopped is canceled and
+  [waited for](https://devblogs.microsoft.com/oldnewthing/20110202-00/?p=11613), so the system never writes to a buffer that is
+  gone. A future that can be dropped has to copy.
+- **On Windows a thread of the pool waits for `connect`**, by an event for the connection and one for the stop. `ConnectEx`, which tells
+  the port, is given only as a pointer to call, which the language does not. Refused: a plain `connect` that is stopped by closing the
+  socket from another thread, as the number may be another socket's before the call begins. Cost: 512 are made at once at most. One to a
+  path is the plain call, which `ConnectEx` does not take either and nothing says never waits.
+- **The record of a socket is used again and its memory never given back**, as an event the system gave before the socket was closed
+  may be looked at after. That calls the next one's task for no reason, which does no harm. Refused: a count of the uses beside the
+  pointer, as Go's `fdseq`, by which such an event is told apart.
+- **A listener at `Address.any(port)` takes IPv6 and IPv4**, as [Go's](https://pkg.go.dev/net#Listen), whatever the system's own default,
+  and shows one that came over IPv4 by its plain address. Where the machine has no IPv6 it takes the other alone.
+- **A connection to no machine's address is one to this machine**, as [Go's](https://pkg.go.dev/net#Dial): Linux and macOS take it so and
+  Windows refuses it.
+- **A small write goes at once, `TCP_NODELAY`**, as Go's, since `write` is given all there is to write. Refused, until a program needs
+  one: options of a socket.
+- **A listener takes a port whose last connections are not forgotten yet, `SO_REUSEADDR`**, on Linux and macOS as Go's, so a server starts
+  again at once. Windows does so unasked, and the option there gives one port to two programs. A `UdpSocket` does not, as
+  Linux gives one port to two that both ask for it.
+- **A message with too little room for it is `NetError.TooLong` on every system, and lost.** Refused: its start alone, as Linux and
+  macOS give unasked and [Go](https://pkg.go.dev/net#UDPConn.ReadFromUDP) passes on, which reads as a whole one.
+- **A `UdpSocket` is not told that what it sent reached nobody.** Windows tells it as an error of the next message received,
+  which it is [asked not to](https://learn.microsoft.com/en-us/windows/win32/winsock/winsock-ioctls#sio_udp_connreset-opcode-setting-i-t3),
+  as the socket has other senders to hear.
+- **`Net.connect(heap, name, port)` tries the addresses of a name one after another, of IPv6 and IPv4 in turn, the next after 250 ms or
+  a failure**, as [RFC 8305](https://www.rfc-editor.org/rfc/rfc8305#section-5) has it, so a dead IPv6 route costs that much.
+  `Net.connect_to` takes an address. Refused: the order of [RFC 6724](https://www.rfc-editor.org/rfc/rfc6724) computed here, whose use
+  is to put what cannot be reached last, and that fails at once.
+- **macOS and Windows are asked for a name, on a thread of the pool, and Linux has a resolver of the library's**, `net/names/`, as an
+  executable there holds no outside code: `/etc/hosts`, then the servers of `/etc/resolv.conf` over UDP, and over TCP where an answer
+  is cut, as [Go's](https://pkg.go.dev/net#hdr-Name_Resolution). Cost: what only the C library knows, as a name by mDNS, is not found
+  there. Both files are read for each name, as a network that changed writes them anew.
+- **A lookup that is stopped returns at once, and its thread throws the answer away**, as no system ends the call. So what is asked lies
+  in a block of its own, and not in the frame.
+- **A socket takes IPv6 without a scope**, so `Ip.parse` refuses `fe80::1%eth0`, and a link-local address of another machine is not
+  reached. Refused, until a program needs it.
+- **A name nobody answered for is `NetError.NoAnswer`, beside `NameNotFound`**, as trying again helps with the one and not with the other.
+- **What a call of Windows gives is not whether a packet comes for it.** A message with no room is an error of the call and still
+  [comes through the port](https://lenholgate.com/blog/2010/01/file-skip-completion-port-on-success-and-datagram-socket-read-errors.html),
+  which Microsoft's page of [`WSARecvFrom`](https://learn.microsoft.com/en-us/windows/win32/api/winsock2/nf-winsock2-wsarecvfrom) does
+  not tell, so the status the system wrote decides.
+- **`Net.listen_at(path)` and `Net.connect_at(path)` are streams between programs of one machine, on every system**, `UnixListener` and
+  `UnixStream`. Refused: messages over a path, which
+  [Windows does not have](https://devblogs.microsoft.com/commandline/af_unix-comes-to-windows/), and the names of Linux that are no files.
+- **`UnixListener.close` leaves the file**, as [Tokio's](https://docs.rs/tokio/latest/tokio/net/struct.UnixListener.html), since another
+  program may have made it anew. Refused: to remove it, as [Go](https://pkg.go.dev/net#UnixListener.SetUnlinkOnClose) does unless told
+  not to. Cost: a program removes what an earlier run left before it listens.
+- **A path nobody listens at is `Refused` whether or not a file is there**, as Windows does not part the two, and so is one where too
+  many wait to be accepted, which Linux alone tells apart.
+- **A name is refused before it is asked for where systems would differ**: one that ends in a number, `127.1`, which some read as an
+  address, and one not in ASCII, whose `xn--` form is the caller's to give.
+
 ## Child processes and the standard input
 
 - A program is started as a `Child`, as in [Rust](https://doc.rust-lang.org/std/process/struct.Child.html), Go and Zig,

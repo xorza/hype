@@ -1,0 +1,218 @@
+//! A thread that runs tasks: those of its own queue, then half of another's, then it waits.
+
+use core.marker.Sync
+use core.sync.{Atomic, Mutex}
+use platform.system
+use runtime
+use tasks.poller.Poller
+use tasks.queue.Queue
+use tasks.run.resume
+use tasks.scheduler.Scheduler
+use tasks.task.{BUDGET, Task, TaskState}
+use tasks.timers.{NEVER, Timers}
+use threads.{ThreadStart, ThreadWork}
+
+/// After how many turns in a row a worker looks whether a timer's time is up.
+comptime TURNS_PER_LOOK = 64_u32
+
+pub struct Worker {
+    scheduler: *mut Scheduler,
+    /// Its number among the scheduler's.
+    pub nth: usize,
+    pub start: ThreadStart,
+    /// What `start_thread` fills. Nobody waits for its end, as it has none before the program's.
+    pub thread: Array[u64, 2],
+    /// What it waits by, where it does not wait in the poller.
+    pub signal: u64,
+    /// Room for what the poller gives.
+    events: *mut u64,
+    pub queue: Mutex[Queue],
+    /// The timers of the tasks that ran here as they set them.
+    timers: Mutex[Timers],
+    /// The time of the first of them, or `NEVER`, for others to look at without the lock.
+    pub first_ns: Atomic[i64],
+    /// The next of those that wait, under the lock of the scheduler's `Idle`, as the four after it are.
+    pub next_idle: Option[*mut Worker],
+    pub is_idle: bool,
+    /// Whether it has looked everywhere since it is.
+    pub is_settled: bool,
+    /// Whether it was called, and has found nothing to do yet.
+    pub is_searching: bool,
+    /// Whether it alone may wait in the poller.
+    pub has_poller: bool,
+    /// Whether a processor is counted as its own.
+    has_place: bool,
+    turns: u32,
+}
+
+impl ThreadWork for Worker {
+    fn work(self: &Self) {
+        let worker: *Worker = self
+        unsafe { Worker.run(worker.cast_mut()) }
+    }
+}
+
+// What threads share of it is behind a lock.
+unsafe impl Sync for Worker { }
+
+impl Worker {
+    /// One that lies at `worker`, for good.
+    pub unsafe fn new(
+        scheduler: *mut Scheduler,
+        nth: usize,
+        events: *mut u64,
+        worker: *mut Worker,
+    ) -> Worker {
+        Worker(
+            scheduler:,
+            nth:,
+            start: unsafe { ThreadStart.new(&*worker) },
+            thread: [0, 0],
+            signal: 0,
+            events:,
+            queue: Mutex.new(Queue.new()),
+            timers: Mutex.new(Timers.new()),
+            first_ns: Atomic.new(NEVER),
+            next_idle: None,
+            is_idle: false,
+            is_settled: false,
+            is_searching: false,
+            has_poller: false,
+            has_place: true,
+            turns: 0,
+        )
+    }
+
+    /// What `f` gives of its timers, which no other thread reaches until `f` returns.
+    pub unsafe fn with_timers[R](worker: *mut Worker, f: fn(&mut Timers) -> R) -> R {
+        unsafe {
+            (*worker).timers.lock(move |timers| unsafe {
+                let result = f(timers)
+                (*worker).first_ns.store(timers.first_ns())
+                result.move()
+            })
+        }
+    }
+
+    /// Runs tasks until that of `main` ends, which the first worker alone meets.
+    pub unsafe fn run(worker: *mut Worker) {
+        loop {
+            unsafe {
+                let task = Worker.next(worker)
+                if Worker.turn(worker, task) {
+                    return
+                }
+            }
+        }
+    }
+
+    /// Gives a task its turn, and gives whether it was that of `main` and has ended.
+    unsafe fn turn(worker: *mut Worker, task: *mut Task) -> bool {
+        unsafe {
+            (*task).worker = worker
+            (*task).budget = BUDGET
+            (*task).state.store(TaskState.Running)
+            if resume((*task).job.get(), task.cast()) {
+                let is_of_main = (*task).is_of_main
+                if !is_of_main {
+                    (*(*worker).scheduler).end(task)
+                }
+                return is_of_main
+            }
+            // Once it waits, whoever calls it may have it end before this line does.
+            if (*task).state.compare_swap(TaskState.Running, TaskState.Waiting) is Err(_) {
+                (*task).state.store(TaskState.Queued)
+                (*worker).queue.lock(|queue| unsafe { queue.push(task) })
+            }
+        }
+        false
+    }
+
+    /// The next task to run, which it waits for.
+    unsafe fn next(worker: *mut Worker) -> *mut Task {
+        unsafe {
+            let scheduler = (*worker).scheduler
+            (*worker).turns += 1
+            if (*worker).turns == TURNS_PER_LOOK {
+                (*worker).turns = 0
+                (*scheduler).call_due(worker)
+                if (*scheduler).poller.is_used() && (*scheduler).take_poller(worker) {
+                    let count = (*scheduler).poller.wait((*worker).events, Some(0))
+                    Poller.tell((*worker).events, count, worker)
+                    (*scheduler).give_poller(worker)
+                }
+                (*scheduler).share(worker)
+            }
+            loop {
+                if Worker.own(worker) is Some(task) {
+                    return task
+                }
+                (*scheduler).call_due(worker)
+                (*scheduler).share(worker)
+                if Worker.own(worker) is Some(task) {
+                    return task
+                }
+                let (taken: mut taken, is_more:) = (*scheduler).steal(worker)
+                if taken.pop() is Some(task) {
+                    let is_more = is_more || !taken.is_empty()
+                    (*worker).queue.lock(|queue| unsafe { queue.append(&mut taken) })
+                    (*scheduler).found(worker, is_more)
+                    return task
+                }
+                Worker.wait(worker)
+            }
+        }
+    }
+
+    unsafe fn own(worker: *mut Worker) -> Option[*mut Task] {
+        unsafe {
+            let (task:, is_more:) = (*worker).queue.lock(|queue| unsafe {
+                let task = queue.pop()
+                (task:, is_more: queue.free_count > 0)
+            })
+            if task is Some(_) {
+                (*(*worker).scheduler).found(worker, is_more)
+            }
+            task
+        }
+    }
+
+    /// Waits until it is called, or where it is the keeper until a socket has something or a timer's time is
+    /// up.
+    unsafe fn wait(worker: *mut Worker) {
+        unsafe {
+            let scheduler = &*(*worker).scheduler
+            scheduler.enter_idle(worker)
+            if (*worker).has_place {
+                runtime.give_place()
+            }
+            // Whoever made a task ready before it was one of those that wait did not call it.
+            if scheduler.has_ready(worker) {
+                scheduler.leave_idle(worker)
+            } else {
+                while scheduler.is_still_idle(worker) {
+                    if !(*worker).has_poller {
+                        system.wait_signal(&mut (*worker).signal)
+                        continue
+                    }
+                    let ns = scheduler.start_wait()
+                    if ns is Some(ns) && ns <= 0 {
+                        scheduler.end_wait()
+                        scheduler.leave_idle(worker)
+                        break
+                    }
+                    let count = scheduler.poller.wait((*worker).events, ns)
+                    scheduler.end_wait()
+                    if count > 0 {
+                        // Before it tells, so that no other is called for what it runs itself.
+                        scheduler.leave_idle(worker)
+                        Poller.tell((*worker).events, count, worker)
+                    }
+                }
+            }
+            scheduler.give_poller(worker)
+            // Where `Threads` has every place it runs all the same, as what called it waits.
+            (*worker).has_place = runtime.take_place()
+        }
+    }
+}

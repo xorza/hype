@@ -14,14 +14,20 @@ use program.adt.{
 use program.closure.captures
 use program.def.DefId
 use program.error.SemaError
+use program.frame.room
 use program.layout_marker.LayoutMarker
 use program.ownership.is_unsized
 use program.second_word.SecondWord
 use program.subst.{fill, is_concrete}
-use program.ty.{TyId, TyKind}
+use program.ty.{ClosureTy, TyId, TyKind}
 use syntax.number_type.{BitWidth, IntType, Signedness, U8}
 use value.layout.{BOOL, CHAR, EMPTY, Layout, POINTER, WIDE_POINTER}
 use value.scalar.{Repr, Scalar}
+
+/// The layout of a type in a checked body, which has one.
+pub fn known_layout(program: &Program, ty: TyId) -> Layout {
+    layout(program, ty) else { panic("a type in a checked body has a layout") }
+}
 
 /// How a value of a type in a checked body is held.
 export fn repr(program: &Program, ty: TyId) -> Repr {
@@ -142,7 +148,13 @@ export fn layout(program: &Program, ty: TyId) -> Option[Layout] {
             Some(if is_unsized(program, pointee) { WIDE_POINTER } else { POINTER })
         },
         .Fn(..) => Some(WIDE_POINTER),
-        .Closure(..) => layout(program, captures(program, ty)),
+        .Closure(ClosureTy(def:, ..)) => {
+            let held = layout(program, captures(program, ty))?
+            if !program.is_async(def) {
+                return Some(held)
+            }
+            held.extend(room(program, ty))?.layout.pad_to_align()
+        },
         // One held as a value, `Option[Str]`, is reported where it is written.
         .StrTy | .Slice(..) | .Dyn(..) => None,
         .Infer(..) | .Error => None,

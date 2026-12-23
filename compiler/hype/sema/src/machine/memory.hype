@@ -2,6 +2,7 @@ use collections.id.{Id, Run}
 use collections.table.Table
 use core.alloc.Heap
 use core.cmp.Eq
+use core.hash.Hash
 use core.iter.{IntoIterator, Iterator}
 use core.marker.Copy
 use core.mem.replace
@@ -72,11 +73,28 @@ pub(parent) struct Allocation {
 pub(parent) struct Written { pub at: u64, pub to: Pointer }
 
 /// A place in memory: in an allocation, during one of its lives.
-@derive(Copy, Eq)
+@derive(Copy, Eq, Hash)
 pub struct Pointer { base: Base, life: u64, pub(parent) offset: u64 }
 
+impl Pointer {
+    /// Where the allocation it points into starts, in the same life.
+    pub(parent) fn start(self: Self) -> Self {
+        Pointer(base: self.base, life: self.life, offset: 0)
+    }
+
+    /// The place `size` bytes further on, inside the same value.
+    pub(parent) fn moved(self: Self, size: u64) -> Self {
+        Pointer(base: self.base, life: self.life, offset: self.offset + size)
+    }
+
+    /// Whether it is made of a number, and so points into nothing.
+    pub(parent) fn is_number(self: Self) -> bool {
+        self.base == Base.Number
+    }
+}
+
 /// The allocation a pointer points into.
-@derive(Copy, Eq)
+@derive(Copy, Eq, Hash)
 enum Base {
     /// The program's data, which is not written to.
     Data(value: AllocationId),
@@ -589,6 +607,17 @@ impl Memory {
             }
         }
         whole.move()
+    }
+
+    /// Whether the `size` bytes from `at` on are there, or what is wrong with them.
+    pub(parent) fn check(self: &Self, at: Pointer, size: u64) -> Result[(), Undefined] {
+        self.range(at, size)?.drop()
+        Ok(())
+    }
+
+    /// What the start of the allocation `at` points into is aligned to.
+    pub(parent) fn align(self: &Self, at: Pointer) -> u64 {
+        self.allocation(at.base).align
     }
 
     /// Which of the memory's data `at` points into, by the order it was held in, or `None` for

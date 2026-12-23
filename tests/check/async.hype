@@ -1,0 +1,84 @@
+// What waits: functions, methods, operations and closures, each awaited where it is called.
+use core.alloc.Heap
+use core.box.Box
+
+effect Net { async fn read(self: &Self, buf: &mut [u8]) -> usize }
+
+struct Fake { left: usize }
+
+impl Net for Fake { async fn read(self: &Self, buf: &mut [u8]) -> usize { self.left } }
+
+trait Source { async fn next(self: &mut Self) -> Option[i32] }
+
+struct Count { n: i32 }
+
+impl Source for Count {
+    async fn next(self: &mut Self) -> Option[i32] {
+        self.n += 1
+        if self.n < 3 { Some(self.n) } else { None }
+    }
+}
+
+impl Count {
+    async fn all(self: &mut Self) -> i32 {
+        mut sum = 0_i32
+        while self.next().await() is Some(n) {
+            sum += n
+        }
+        sum
+    }
+}
+
+async fn first[S: Source](source: &mut S) -> Option[i32] {
+    let n = source.next().await()?
+    Some(n + 1)
+}
+
+async fn fill(buf: &mut [u8]) -> usize uses Net {
+    Net.read(buf).await() + Net.read(buf).await()
+}
+
+async fn hidden(buf: &mut [u8]) -> usize uses dyn Net { Net.read(buf).await() }
+
+async fn faked() -> usize {
+    mut buf = [0_u8, 0]
+    with Net = Fake(left: 2) { fill(&mut buf).await() + hidden(&mut buf).await() }
+}
+
+async fn double(n: i32) -> i32 { n * 2 }
+
+async fn twice(f: &mut async fn(i32) -> i32) -> i32 {
+    let n = f(1).await()
+    f(n).await()
+}
+
+async fn once(f: async fn() -> i32) -> i32 { f().await() }
+
+async fn kept(_f: &async fn() -> i32) { }
+
+async fn boxed(heap: Heap, n: i32) -> i32 {
+    let next: Box[async fn() -> i32] = Box.new(heap, async || boxed(heap, n - 1).await())
+    if n == 0 { return 0 }
+    next().await() + next().await()
+}
+
+struct Button { on_click: Box[async fn(i32) -> i32] }
+
+async fn click(button: Button) -> i32 { button.on_click(3).await() }
+
+async fn all(heap: Heap) {
+    mut total = 0_i32
+    total += twice(async |n| {
+        total += n
+        double(n).await()
+    }).await()
+    total += twice(double).await()
+    total += once(async move || total).await()
+    kept(async || double(4).await()).await()
+    total += boxed(heap, 2).await()
+    total += click(Button(on_click: Box.new(heap, async |n| n))).await()
+    total += Count(n: 0).all().await()
+    first(&mut Count(n: 0)).await().drop()
+    faked().await().drop()
+    double(total).await().drop()
+}

@@ -68,6 +68,52 @@ impl Executable {
         }
     }
 
+    /// The libraries a PE file loads, each with the functions it takes of it: the name of one, and the
+    /// address of the eight bytes the loader fills with where that is.
+    pub fn pe_imports(file: &[u8]) -> Vec<(String, Vec<(String, u64)>)> {
+        let optional = u64::from(ByteReader::at(file, 60).u32()) + 24;
+        let base = ByteReader::at(file, optional + 24).u64();
+        let directory = |nth: u64| {
+            let mut directory = ByteReader::at(file, optional + 112 + nth * 8);
+            (u64::from(directory.u32()), u64::from(directory.u32()))
+        };
+        let (addr, len) = directory(1);
+        // Where every slot is, for the loader to write to.
+        let (slots, slots_len) = directory(12);
+        let executable = Self::read(file);
+        let mut descriptors = ByteReader::at(executable.at(base + addr), 0);
+        let mut libraries = Vec::new();
+        loop {
+            let entries = u64::from(descriptors.u32());
+            // Bound to no version, and nothing of it forwarded.
+            assert_eq!((descriptors.u32(), descriptors.u32()), (0, 0));
+            let library = u64::from(descriptors.u32());
+            let first_slot = u64::from(descriptors.u32());
+            if entries == 0 {
+                assert_eq!((library, first_slot), (0, 0));
+                assert_eq!((libraries.len() as u64 + 1) * 20, len);
+                return libraries;
+            }
+            let mut functions = Vec::new();
+            loop {
+                let at = 8 * functions.len() as u64;
+                let entry = ByteReader::at(executable.at(base + entries + at), 0).u64();
+                let slot = first_slot + at;
+                assert!((slots..slots + slots_len).contains(&slot));
+                assert_eq!(ByteReader::at(executable.at(base + slot), 0).u64(), entry);
+                if entry == 0 {
+                    break;
+                }
+                let mut name = ByteReader::at(executable.at(base + entry), 0);
+                // No guess of its place in the library, at an even address.
+                assert_eq!((name.u16(), entry % 2), (0, 0));
+                functions.push((String::from(name.text()), base + slot));
+            }
+            let library = ByteReader::at(executable.at(base + library), 0).text();
+            libraries.push((String::from(library), functions));
+        }
+    }
+
     /// The bytes of the image from `addr` on, to the end of the section they are in.
     pub fn at(&self, addr: u64) -> &[u8] {
         let holds = |section: &&Section| {

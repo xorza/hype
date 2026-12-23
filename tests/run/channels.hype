@@ -1,0 +1,332 @@
+//- package
+name = "corpus.channels"
+allow_unsafe = ["hype.std"]
+dependencies = (std: (path: "../library/std"))
+//- main
+// Tasks that hand values to each other, and a number of them that changes.
+use core.alloc.Heap
+use core.box.Box
+use core.cmp.Eq
+use core.convert.From
+use core.fmt.Show
+use core.marker.Copy
+use core.string.String
+use core.sync.{Atomic, Mutex}
+use core.vec.Vec
+use std.channel.{Channel, ChannelError}
+use std.clock.Duration
+use std.out.Out
+use std.tasks.{Stopped, Tasks, TimedOut}
+
+@derive(Copy, Eq, Show)
+enum Error { Closed, Stopped, TimedOut }
+
+impl From[ChannelError] for Error {
+    fn from(error: ChannelError) -> Error {
+        match error {
+            .Closed => Error.Closed,
+            .Stopped => Error.Stopped,
+        }
+    }
+}
+
+impl From[Stopped] for Error {
+    fn from(_value: Stopped) -> Error {
+        Error.Stopped
+    }
+}
+
+impl From[TimedOut] for Error {
+    fn from(_value: TimedOut) -> Error {
+        Error.TimedOut
+    }
+}
+
+comptime LONG: Duration = Duration(ns: 100_000_000_000)
+
+fn ms(count: i64) -> Duration {
+    Duration(ns: count * 1_000_000)
+}
+
+async fn send_all(channel: &Channel[u64], count: u64) -> Result[u64, Error] {
+    for n in 0..count {
+        channel.send(n).await()?
+    }
+    channel.close()
+    Ok(count)
+}
+
+// What comes is in the order it was sent.
+async fn receive_all(channel: &Channel[u64]) -> (count: u64, is_ordered: bool, last: ChannelError) {
+    mut count = 0_u64
+    mut is_ordered = true
+    loop {
+        match channel.receive().await() {
+            Ok(n) => {
+                is_ordered = is_ordered && n == count
+                count += 1
+            },
+            Err(last) => return (count:, is_ordered:, last:),
+        }
+    }
+}
+
+async fn passed(heap: Heap, length: usize, count: u64)
+        uses Out, Tasks {
+    let channel: Channel[u64] = Channel.new(heap, length)
+    let both = Tasks.join(
+        async || send_all(&channel, count).await(),
+        async || receive_all(&channel).await(),
+    ).await()
+    let (count:, is_ordered:, last:) = both.right
+    Out.print("length ${length}: ${both.left}, ${count} ${is_ordered} ${last}")
+}
+
+async fn first_of(channel: &Channel[String]) -> Result[String, Error]
+        uses Tasks {
+    Tasks.timeout(ms(1), async || receive(channel).await()).await()
+}
+
+async fn receive(channel: &Channel[String]) -> Result[String, Error] {
+    Ok(channel.receive().await()?)
+}
+
+async fn send(channel: &Channel[String], text: String) -> Result[(), Error] {
+    channel.send(text.move()).await()?
+    Ok(())
+}
+
+// Each value is dropped once, whoever has it.
+async fn left_over(heap: Heap)
+        uses Out, Tasks {
+    let channel: Channel[String] = Channel.new(heap, 1)
+    Out.print("nothing: ${first_of(&channel).await()}")
+    Out.print("one: ${send(&channel, String.from(heap, "one")).await() is Ok(_)}")
+    let late = Tasks.timeout(
+        ms(1),
+        async || send(&channel, String.from(heap, "two")).await(),
+    ).await()
+    Out.print("full: ${late is Err(.TimedOut)}")
+    let both = Tasks.join(
+        async || send(&channel, String.from(heap, "three")).await() is Err(.Closed),
+        async || {
+            Tasks.sleep(ms(1)).await().drop()
+            channel.close()
+            channel.close()
+        },
+    ).await()
+    Out.print("closed: ${both.left}")
+    Out.print("left: ${receive(&channel).await()}")
+    Out.print("then: ${receive(&channel).await()}")
+    let sent = send(&channel, String.from(heap, "four")).await()
+    Out.print("sent: ${sent is Err(.Closed)}")
+    let unread: Channel[String] = Channel.new(heap, 2)
+    unread.send(String.from(heap, "is dropped with it")).await() catch _ { }
+}
+
+// Tasks that wake each other do not keep a third from its turn, on one thread or many.
+async fn fair(heap: Heap)
+        uses Out, Tasks {
+    let ping: Channel[u64] = Channel.new(heap, 1)
+    let pong: Channel[u64] = Channel.new(heap, 1)
+    let is_over = Atomic.new(false)
+    Tasks.join(
+        async || Tasks.join(
+            async || {
+                while !is_over.load() {
+                    ping.send(1).await().drop()
+                    pong.receive().await().drop()
+                }
+                ping.close()
+            },
+            async || {
+                loop {
+                    if ping.receive().await() is Err(_) {
+                        break
+                    }
+                    pong.send(1).await().drop()
+                }
+            },
+        ).await(),
+        async || {
+            Tasks.sleep(ms(1)).await().drop()
+            is_over.store(true)
+        },
+    ).await()
+        .drop()
+    // One that never finds it empty or full ends its turn all the same.
+    let always: Channel[u64] = Channel.new(heap, 1)
+    is_over.store(false)
+    Tasks.join(
+        async || {
+            while !is_over.load() {
+                always.send(1).await().drop()
+                always.receive().await().drop()
+            }
+        },
+        async || is_over.store(true),
+    ).await()
+        .drop()
+    Out.print("fair")
+}
+
+struct Running { now: Atomic[usize], most: Mutex[usize], sum: Atomic[u64], full: Channel[()] }
+
+impl Running {
+    fn new(heap: Heap) -> Running {
+        Running(
+            now: Atomic.new(0),
+            most: Mutex.new(0),
+            sum: Atomic.new(0),
+            full: Channel.new(heap, 0),
+        )
+    }
+
+    // The first runs end once `at_most` of them run.
+    async fn run(self: &Self, item: u64, at_most: usize)
+            uses Tasks {
+        let now = self.now.add(1) + 1
+        self.most.lock(|most| if now > *most { *most = now })
+        if now == at_most {
+            self.full.close()
+        }
+        self.full.receive().await() catch _ { }
+        Tasks.sleep(ms(0)).await().drop()
+        self.sum.add(item).drop()
+        self.now.sub(1).drop()
+    }
+}
+
+async fn each(heap: Heap, at_most: usize, count: u64)
+        uses Out, Tasks {
+    let running = Running.new(heap)
+    mut next = 0_u64
+    Tasks.each(
+        heap,
+        at_most,
+        async || {
+            if next == count {
+                return None
+            }
+            next += 1
+            Some(next)
+        },
+        async |item| running.run(item, at_most).await(),
+    ).await()
+    let most = running.most.lock(|most| *most)
+    Out.print("each ${count} at ${at_most}: ${running.sum.load()}, ${most}")
+}
+
+// It is closed by the run it is given to, and by nothing else.
+@must_close
+struct Ticket { nth: usize, open: &Atomic[usize] }
+
+impl Ticket {
+    fn new(nth: usize, open: &Atomic[usize]) -> Ticket {
+        open.add(1).drop()
+        Ticket(nth:, open:)
+    }
+
+    fn close(self: Self) -> usize {
+        let Ticket(nth:, open:) = self
+        open.sub(1).drop()
+        nth
+    }
+}
+
+async fn serve(ticket: Ticket, closed: &Mutex[Vec[usize]], enough: &Channel[()])
+        uses Tasks {
+    // The first are held until they are stopped.
+    if ticket.nth < 3 {
+        Tasks.sleep(LONG).await().drop()
+    }
+    let nth = ticket.close()
+    let count = closed.lock(|closed| {
+        closed.push(nth)
+        closed.len()
+    })
+    if count == 7 {
+        enough.close()
+    }
+}
+
+async fn tickets(heap: Heap)
+        uses Out, Tasks {
+    let open = Atomic.new(0_usize)
+    let closed: Mutex[Vec[usize]] = Mutex.new(Vec.new(heap))
+    mut nth = 0_usize
+    let enough: Channel[()] = Channel.new(heap, 0)
+    let both = Tasks.race(
+        async || Tasks.each(
+            heap,
+            4,
+            async || {
+                if nth == 10 {
+                    return None
+                }
+                nth += 1
+                // The end of a wait in here is not that of the runs.
+                Tasks.timeout(ms(0), async || long().await()).await().drop()
+                Some(Ticket.new(nth - 1, &open))
+            },
+            async |ticket| serve(ticket.move(), &closed, &enough).await(),
+        ).await(),
+        async || enough.receive().await() is Err(.Closed),
+    ).await()
+    let order = closed.into_value()
+    Out.print(
+        "tickets: ${both.right}, ${open.load()} open, ${order.len()} closed, ${order[0]} first, ${order[6]} seventh",
+    )
+}
+
+async fn long() -> Result[(), Error]
+        uses Tasks {
+    Tasks.sleep(LONG).await()?
+    Ok(())
+}
+
+// A server that takes no more, and lets what it has end.
+async fn until_told(heap: Heap)
+        uses Out, Tasks {
+    let stop: Channel[()] = Channel.new(heap, 0)
+    let running = Running.new(heap)
+    Tasks.join(
+        async || Tasks.each(
+            heap,
+            100,
+            async || {
+                let either = Tasks.race(
+                    async || Tasks.sleep(Duration(ns: 100_000)).await() is Ok(_),
+                    async || stop.receive().await() is Err(.Stopped),
+                ).await()
+                if either.right { Some(1) } else { None }
+            },
+            async |item| running.run(item, 1).await(),
+        ).await(),
+        async || {
+            while running.sum.load() == 0 {
+                Tasks.sleep(ms(1)).await().drop()
+            }
+            stop.close()
+        },
+    ).await()
+        .drop()
+    Out.print("told: ${running.sum.load() > 0}, ${running.now.load()} left")
+}
+
+async fn main(heap: Heap)
+        uses Out, Tasks {
+    passed(heap, 0, 1000).await()
+    passed(heap, 1, 1000).await()
+    passed(heap, 64, 100_000).await()
+    left_over(heap).await()
+    fair(heap).await()
+    each(heap, 1, 5).await()
+    each(heap, 8, 100).await()
+    each(heap, 1000, 0).await()
+    tickets(heap).await()
+    until_told(heap).await()
+    // Nobody sends, and nothing else is waited for.
+    let never: Channel[u8] = Channel.new(heap, 1)
+    never.receive().await().drop()
+}

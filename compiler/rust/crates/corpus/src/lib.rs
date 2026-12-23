@@ -16,7 +16,7 @@ mod scratch;
 mod side_by_side;
 mod suite;
 
-pub use crate::corpus::{Corpus, Mode, Outcome};
+pub use crate::corpus::{Corpus, Half, Mode, Outcome};
 pub use crate::debug_info::{DebugCall, DebugFunction, DebugInfo, DebugRow};
 pub use crate::executable::{Executable, Section};
 pub use crate::fixture::{Fixture, FixtureModule, FixturePackage};

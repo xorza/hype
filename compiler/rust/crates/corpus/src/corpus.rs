@@ -4,6 +4,7 @@ use std::fmt::Write;
 use std::fs;
 use std::path::{Path, PathBuf};
 
+use crate::fixture::Fixture;
 use crate::mismatch::{Mismatch, MismatchKind};
 use crate::side_by_side::side_by_side;
 
@@ -16,6 +17,35 @@ pub struct Corpus {
     pub case_extension: &'static str,
     /// Every extension an expectation may have, so one that no case gives is found.
     pub expectation_extensions: &'static [&'static str],
+    /// Which of the folder's cases are of it.
+    pub half: Half,
+}
+
+/// The cases of a folder that a corpus has. A file is told by its text: whether the compiler in Rust
+/// leaves it out.
+#[derive(Debug, Clone, Copy)]
+pub enum Half {
+    /// Every one.
+    Whole,
+    /// Those with no file left out, which each compiler is held to.
+    OfBoth(fn(&str) -> bool),
+    /// Those with one, which the compiler in Hype alone is held to.
+    OfHype(fn(&str) -> bool),
+}
+
+impl Half {
+    /// Whether the case of the text `text` is in it.
+    fn has(self, text: &str) -> bool {
+        let any = |is_left_out: fn(&str) -> bool| {
+            let fixture = Fixture::parse("case", text);
+            fixture.files().iter().any(|(_, file)| is_left_out(file))
+        };
+        match self {
+            Self::Whole => true,
+            Self::OfBoth(is_left_out) => !any(is_left_out),
+            Self::OfHype(is_left_out) => any(is_left_out),
+        }
+    }
 }
 
 /// One thing a case gives: the text its expectation file must hold, and that file's extension.
@@ -45,6 +75,12 @@ impl Mode {
 }
 
 impl Corpus {
+    /// The cases of `half` alone.
+    #[must_use]
+    pub fn of(self, half: Half) -> Self {
+        Self { half, ..self }
+    }
+
     /// Runs every case and panics with the list of every mismatch: what a test calls, with
     /// [`Mode::from_env`]. `run_case` takes a case's file name and its text.
     pub fn check(&self, mode: Mode, run_case: impl Fn(&str, &str) -> Vec<Outcome> + Sync) {
@@ -83,6 +119,11 @@ impl Corpus {
             expectations.collect::<Vec<_>>()
         });
         let mut stale = self.files(|extension| self.expectation_extensions.contains(&extension));
+        // What stands beside a case of the other half is not this one's to judge.
+        stale.retain(|path| {
+            let case = path.with_extension(self.case_extension);
+            !case.exists() || self.half.has(&read(&case))
+        });
 
         let mut mismatches = Vec::new();
         for (path, text) in outcomes.into_iter().flatten() {
@@ -124,7 +165,10 @@ impl Corpus {
             self.folder.display(),
             self.case_extension
         );
-        cases.into_iter().collect()
+        cases
+            .into_iter()
+            .filter(|case| self.half.has(&read(case)))
+            .collect()
     }
 
     /// The folder's files whose extension `is_wanted` takes, sorted: the order of a folder's

@@ -6,7 +6,7 @@ use core.marker.Copy
 use program.def.DefId
 use program.package.Symbol
 use program.result_source.ResultSource
-use syntax.node.Mutability
+use syntax.node.{Asyncness, Mutability}
 use syntax.number_type.{FloatType, IntType}
 use value.{Value, ValueId}
 
@@ -100,6 +100,7 @@ export struct DynTy { export def: DefId, pub args: ArgsId, pub threads: ThreadMa
 /// What a `fn` type takes and returns.
 @derive(Copy, Eq, Hash, Show)
 export struct FnTy {
+    pub asyncness: Asyncness,
     pub params: TysId,
     pub ret: TyId,
     /// The parameters the result lives no longer than, as a `Signature` has them.

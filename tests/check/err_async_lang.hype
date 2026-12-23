@@ -1,0 +1,10 @@
+//- package
+name = "corpus.err_async_lang"
+//- main
+// What the library runs a `main` that may wait by, given what does not wait, and a program's start that
+// may.
+@lang(runtime_run)
+fn runtime_run(job: &mut fn()) { }
+
+@lang(runtime_start)
+async fn runtime_start() { }

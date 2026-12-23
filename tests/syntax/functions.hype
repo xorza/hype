@@ -71,3 +71,7 @@ pub(parent) fn near() { }
 export unsafe fn wide() { }
 // `parent` is a word after `pub(` alone.
 fn parent(parent: i32) -> i32 { parent }
+
+unsafe extern "ws2_32.dll" fn closesocket(socket: usize) -> i32
+
+pub unsafe extern "my lib.dll" fn printf(format: *u8, ...) -> i32

@@ -1,0 +1,16 @@
+large: 3000000 bytes, 21000000
+stopped: Err(the time is up), 2 2, then 3: 97 99
+no connection: Err(the time is up)
+raced: true
+again: the address is in use
+elsewhere: not an address of this machine
+gone: nobody listens there
+closed: the other end is gone
+any: 127.0.0.1 127.0.0.1 true
+busy: Err(the time is up)
+written: true true
+two writers: 2 runs
+two readers: 131
+served: 200 of 200, 201 opened, 201 closed
+silent: 0
+--- status 0
