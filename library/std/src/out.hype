@@ -31,10 +31,10 @@ struct SystemOut { }
 @default
 impl Out for SystemOut {
     fn write(self: &Self, text: &Str) -> Result[(), IoError] {
-        system.print(1, text)
+        unsafe { system.print(1, text) }
     }
 
     fn write_error(self: &Self, text: &Str) -> Result[(), IoError] {
-        system.print(2, text)
+        unsafe { system.print(2, text) }
     }
 }

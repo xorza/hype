@@ -1,5 +1,6 @@
 //- package
 name = "corpus.effects"
+unsafe = true
 allow_unsafe = ["hype.std"]
 dependencies = (std: (path: "../library/std"))
 //- main
@@ -22,7 +23,7 @@ struct Stdout { }
 @default
 impl Out for Stdout {
     fn put(self: &mut Self, x: i64) {
-        show_buffered("${x}\n", |text| system.write(1, text.as_bytes()) catch _ { })
+        show_buffered("${x}\n", |text| unsafe { system.write(1, text.as_bytes()) } catch _ { })
     }
     fn sum(self: &Self) -> i64 {
         -1

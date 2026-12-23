@@ -30,5 +30,5 @@ fn asked() -> &[u8] {
 }
 
 fn tell(text: Fmt) {
-    show_buffered(text, |text| system.print(2, text) catch _ { })
+    show_buffered(text, |text| unsafe { system.print(2, text) } catch _ { })
 }

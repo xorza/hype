@@ -6,8 +6,6 @@ dependencies = (std: (path: "../library/std"))
 use std.mem.size_of
 use std.ops.Destroy
 use std.out.{Out, print}
-use std.platform.system
-use std.text_buffer.show_buffered
 
 fn say(x: i64)
         uses Out {
@@ -47,6 +45,11 @@ fn sum(xs: &[i64]) -> i64 {
 
 fn main()
         uses Out {
+    all(|n| print("end ${n}"))
+}
+
+fn all(say_end: &fn(i64))
+        uses Out {
     mut i = 0_usize
     while i < COUNT {
         say(SQUARES[i])
@@ -80,7 +83,7 @@ fn main()
     // A block of an arm ends with it, before what is after the `match`.
     comptime match HALF {
         2 if THIRD == 9 => {
-            let loud = Loud(x: 7)
+            let loud = Loud(x: 7, say: say_end)
             say(8)
         },
         2 => say(missing),
@@ -102,11 +105,13 @@ fn main()
     print(place(COUNT))
 }
 
-struct Loud { x: i64 }
+// A destructor uses no effect. What its value holds may: a closure that prints, of the function
+// that wrote it.
+struct Loud { x: i64, say: &fn(i64) }
 
 impl Destroy for Loud {
     fn destroy(self: &mut Self) {
-        show_buffered("end ${self.x}\n", |text| system.write(1, text.as_bytes()) catch _ { })
+        self.say(self.x)
     }
 }
 

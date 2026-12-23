@@ -1,0 +1,4 @@
+--- stderr
+error: part 2 is broken
+src/main.hype:10:9: panic: part 2 ends
+--- status 101

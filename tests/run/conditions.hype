@@ -1,21 +1,19 @@
 //- package
 name = "corpus.conditions"
-unsafe = true
 allow_unsafe = ["hype.std"]
 dependencies = (std: (path: "../library/std"))
 //- main
 // `is` in a condition: which way is taken, what is bound, and when what is tested ends.
 use std.ops.Destroy
 use std.out.{Out, print}
-use std.platform.system
-use std.text_buffer.show_buffered
 
-struct Loud { n: i64 }
+// A destructor uses no effect. What its value holds may: a closure that prints, of the function
+// that wrote it.
+struct Loud { n: i64, say: &fn(i64) }
 
-// A destructor uses no effect, so this asks the library's system itself.
 impl Destroy for Loud {
     fn destroy(self: &mut Self) {
-        show_buffered("end ${self.n}\n", |text| system.write(1, text.as_bytes()) catch _ { })
+        self.say(self.n)
     }
 }
 
@@ -23,11 +21,11 @@ struct Pair { a: Loud, b: Loud }
 
 enum Shape { Circle(r: i64), Rect(w: i64, h: i64), Empty }
 
-fn make(n: i64) -> Option[Loud] {
+fn make(n: i64, say: &fn(i64)) -> Option[Loud] {
     if n < 0 {
         return None
     }
-    Some(Loud(n:))
+    Some(Loud(n:, say:))
 }
 
 fn size(shape: &Shape) -> i64 {
@@ -42,14 +40,19 @@ fn size(shape: &Shape) -> i64 {
     }
 }
 
-fn early(n: i64) -> i64 {
-    if make(n) is Some(loud) && make(n + 1) is Some(next) {
+fn early(n: i64, say: &fn(i64)) -> i64 {
+    if make(n, say) is Some(loud) && make(n + 1, say) is Some(next) {
         return loud.n + next.n
     }
     -1
 }
 
 fn main()
+        uses Out {
+    all(|n| print("end ${n}"))
+}
+
+fn all(say: &fn(i64))
         uses Out {
     print(size(&Shape.Circle(11)))
     print(size(&Shape.Circle(10)))
@@ -58,27 +61,27 @@ fn main()
     print(size(&Shape.Rect(w: 2, h: 2)))
     print(size(&Shape.Empty))
     // What is bound ends after what it guards, the last first, and before the `else`.
-    if make(1) is Some(a) && make(2) is Some(b) {
+    if make(1, say) is Some(a) && make(2, say) is Some(b) {
         print("both ${a.n} ${b.n}")
     }
-    if make(3) is Some(a) && make(-1) is Some(b) {
+    if make(3, say) is Some(a) && make(-1, say) is Some(b) {
         print("both ${a.n} ${b.n}")
     } else {
         print("one")
     }
     // What a name does not bind ends where the test holds.
-    if Some(Pair(a: Loud(n: 4), b: Loud(n: 5))) is Some(Pair(a:, ..)) {
+    if Some(Pair(a: Loud(n: 4, say:), b: Loud(n: 5, say:))) is Some(Pair(a:, ..)) {
         print("a ${a.n}")
     }
     // As a value: what is bound ends with the test.
-    let is_six = make(6) is Some(a) && a.n == 6
+    let is_six = make(6, say) is Some(a) && a.n == 6
     print(is_six)
-    let is_none = !(make(7) is Some(_))
+    let is_none = !(make(7, say) is Some(_))
     print(is_none)
-    print(early(8))
+    print(early(8, say))
     // Asked again each turn, and what is bound ends with the turn, however it ends.
     mut n = 10_i64
-    while make(n) is Some(a) && n < 14 {
+    while make(n, say) is Some(a) && n < 14 {
         n += 1
         if n == 12 {
             continue

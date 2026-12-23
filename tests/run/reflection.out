@@ -44,4 +44,8 @@ b: u8
 u8 1
 true
 1
+seen: i32
+8
+own: u8
+1
 --- status 0

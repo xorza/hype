@@ -11,15 +11,9 @@
   `corpus.lib/main.f` or `main.<main.Loud as main.Destroy>.destroy`, as in `tests/check/tests.hir` and `tests/mir/effects.mir`.
 - A pattern that names a `comptime` binding in scope, `x is .Variant(variant: ABSENT, ..)`, binds a new `ABSENT` that every
   value matches, and nothing says so.
-- Reflection can lend the private value of a `Mutex[i32]` as an ordinary `&i32` outside the lock. The same
-  [reference](research/2026-12-23-language-cases.md#reflection-and-the-lock) reads different values across a call to `lock`.
 - A [file](research/2026-12-23-language-cases.md#file-ownership) opened under one `with Fs` can be closed through another,
   even after the first implementation has gone away. `Child` also uses the current `Processes` for handles from `start`.
 - `Fs.open` returns an ordinary `i32`. A caller can leave it unclosed or pass it to `Fs.close` more than once.
-- A [destructor](research/2026-12-23-language-cases.md#implicit-cleanup) can write to `Out` through a stored `&fn()`.
-  A function with no declared effects can perform that write by letting its parameter go out of scope.
-- Safe public functions in `std.platform` read the clock and perform file and process operations without the
-  corresponding effects. They also expose mutable runtime state through `system.shared_word`.
 - An `IntoIterator` impl with `IntoIter = i32` checks until used in a loop. A type that implements both iteration
   traits can give [different sequences](research/2026-12-23-language-cases.md#iteration) in a loop and through `into_iter()`.
 - Adding an inherent method can [change an existing call](research/2026-12-23-language-cases.md#method-lookup) to a
@@ -34,5 +28,3 @@
   and decrement the unsigned depth of `crawl` at zero. The list of known attributes omits `@non_exhaustive`.
 - `DESIGN.md` states the overflow and division panic rules without limiting them to integers, and describes a float
   as taking both a point and an exponent or neither. The parser accepts either alone.
-- The destructor of `Inherited` in `platform.windows_child` closes system handles. Destructors in the run cases,
-  including `destroy.hype` and `main_error.hype`, write to standard output through `system.write`.

@@ -93,10 +93,10 @@ fn runtime_unlock(word: *mut u64) {
 /// Starts a thread where a processor has none of the program's.
 @lang(runtime_start_thread)
 fn runtime_start_thread(thread: *mut u64, argument: *mut u8) -> bool {
-    let free = system.shared_word(system.FREE)
+    let free = unsafe { system.shared_word(system.FREE) }
     if free.load() == 0 {
         // This thread has a processor. Where another thread was first to ask, its count stands.
-        free.compare_swap(0, u64.from(system.processors())).drop()
+        free.compare_swap(0, u64.from(unsafe { system.processors() })).drop()
     }
     mut held = free.load()
     loop {
@@ -118,14 +118,14 @@ fn runtime_start_thread(thread: *mut u64, argument: *mut u8) -> bool {
 /// What an executable calls before its first function.
 @lang(runtime_start)
 fn runtime_start() {
-    system.start()
+    unsafe { system.start() }
 }
 
 /// What a thread runs.
 @lang(runtime_thread)
 fn runtime_thread(argument: *mut u8) {
     unsafe { threads.run_helper(argument) }
-    system.shared_word(system.FREE).add(1).drop()
+    unsafe { system.shared_word(system.FREE) }.add(1).drop()
 }
 
 /// What a child runs on Linux until it is another program.
@@ -138,10 +138,10 @@ fn runtime_child(argument: *mut u8) {
 /// panic of the same thread inside it; any other waits for the program's end.
 @lang(runtime_panic_lock)
 fn runtime_panic_lock() {
-    let this = system.thread_id()
-    match system.shared_word(system.PANICKING).compare_swap(0, this) {
+    let this = unsafe { system.thread_id() }
+    match unsafe { system.shared_word(system.PANICKING) }.compare_swap(0, this) {
         Ok(_) => (),
-        Err(first) => if first != this { system.halt() },
+        Err(first) => if first != this { unsafe { system.halt() } },
     }
 }
 
@@ -150,5 +150,5 @@ fn runtime_panic_lock() {
 @lang(runtime_panic)
 fn runtime_panic(text: &Str) {
     runtime_panic_lock()
-    system.print(2, text) catch _ { }
+    unsafe { system.print(2, text) } catch _ { }
 }

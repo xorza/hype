@@ -56,39 +56,41 @@ struct SystemFs { }
 @default
 impl Fs for SystemFs {
     fn open(self: &Self, path: &Str, mode: OpenMode) -> Result[i32, IoError] {
-        system.open(path, mode)
+        unsafe { system.open(path, mode) }
     }
 
     fn read(self: &Self, file: i32, into: &mut [u8]) -> Result[usize, IoError] {
-        system.read(file, into)
+        unsafe { system.read(file, into) }
     }
 
     fn write(self: &Self, file: i32, bytes: &[u8]) -> Result[(), IoError] {
-        system.write(file, bytes)
+        unsafe { system.write(file, bytes) }
     }
 
     fn close(self: &Self, file: i32) {
-        system.close(file)
+        unsafe { system.close(file) }
     }
 
     fn is_folder(self: &Self, path: &Str) -> Result[bool, IoError] {
-        system.is_folder(path)
+        unsafe { system.is_folder(path) }
     }
 
     fn list(self: &Self, heap: Heap, path: &Str) -> Result[Vec[String], IoError] {
         mut names: Vec[String] = Vec.new(heap)
         mut is_text = true
-        system.list(path, |name| {
-            match text_of(heap, name) {
-                Some(name) => {
-                    // The folder itself, and the one above it.
-                    if name.as_str() != "." && name.as_str() != ".." {
-                        names.push(name.move())
-                    }
-                },
-                None => is_text = false,
-            }
-        })?
+        unsafe {
+            system.list(path, |name| {
+                match text_of(heap, name) {
+                    Some(name) => {
+                        // The folder itself, and the one above it.
+                        if name.as_str() != "." && name.as_str() != ".." {
+                            names.push(name.move())
+                        }
+                    },
+                    None => is_text = false,
+                }
+            })?
+        }
         if !is_text {
             fail IoError.NotUtf8
         }
@@ -98,16 +100,16 @@ impl Fs for SystemFs {
     }
 
     fn make_folder(self: &Self, path: &Str) -> Result[(), IoError] {
-        system.make_folder(path)
+        unsafe { system.make_folder(path) }
     }
 
     fn remove(self: &Self, path: &Str) -> Result[(), IoError] {
-        system.remove(path)
+        unsafe { system.remove(path) }
     }
 
     fn real_path(self: &Self, heap: Heap, path: &Str) -> Result[String, IoError] {
         mut real: Option[String] = None
-        system.real_path(path, |path| real = text_of(heap, path))?
+        unsafe { system.real_path(path, |path| real = text_of(heap, path)) }?
         match real.move() {
             Some(real) => Ok(real.move()),
             None => fail IoError.NotUtf8,

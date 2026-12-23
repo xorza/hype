@@ -8,22 +8,18 @@ dependencies = (std: (path: "../library/std"))
 use std.alloc.{Alloc, Heap}
 use std.box.Box
 use std.ops.{Destroy, Index}
-use std.platform.system
+use std.out.{Out, print}
 use std.slice
-use std.text_buffer.show_buffered
 use std.vec.Vec
 
-// A destructor and an allocator use no effect, so this asks the library's system itself.
-fn say(x: i64) {
-    show_buffered("${x}\n", |text| system.write(1, text.as_bytes()) catch _ { })
-}
-
 // The heap, with the bytes it gave and has not had back.
-struct Counted { heap: Heap, held: *mut i64 }
+// A destructor and an allocator use no effect. What their values hold may: a closure that prints, of the function
+// that wrote it.
+struct Counted { heap: Heap, held: *mut i64, say: &fn(i64) }
 
 impl Alloc for Counted {
     fn alloc(self: &Self, size: usize, align: usize) -> *mut u8 {
-        say(i64.from(size) * 100 + i64.from(align))
+        self.say(i64.from(size) * 100 + i64.from(align))
         unsafe { *self.held += i64.from(size) }
         self.heap.alloc(size, align)
     }
@@ -41,7 +37,7 @@ trait Shape {
     fn grow(self: &mut Self, by: i64)
 }
 
-struct Square { side: i64 }
+struct Square { side: i64, say: &fn(i64) }
 
 impl Shape for Square {
     fn area(self: &Self) -> i64 {
@@ -54,7 +50,7 @@ impl Shape for Square {
 
 impl Destroy for Square {
     fn destroy(self: &mut Self) {
-        say(1000 + self.side)
+        self.say(1000 + self.side)
     }
 }
 
@@ -80,7 +76,7 @@ fn make_adder(heap: Heap, n: i64) -> Box[fn(i64) -> i64] {
     Box.new(heap, move |x| x + n)
 }
 
-fn area_later(heap: Heap, square: Square) -> Box[fn() -> i64] {
+fn area_later(heap: Heap, square: Square) -> Box[fn() -> i64] from square {
     Box.new(heap, move || square.area())
 }
 
@@ -98,86 +94,97 @@ fn referred(b: &Box[&i64]) -> i64 {
     ***b
 }
 
-fn values(heap: Heap) {
+fn values(heap: Heap, say: &fn(i64))
+        uses Out {
     mut one = Box.new(heap, 41_i64)
     *one += 1
-    say(*one)
+    print(*one)
     let seven = 7_i64
-    say(referred(&Box.new(heap, &seven)))
-    mut square = Box.new(heap, Square(side: 3))
+    print(referred(&Box.new(heap, &seven)))
+    mut square = Box.new(heap, Square(side: 3, say:))
     square.side += 1
     square.grow(1)
-    say(square.area())
+    print(square.area())
     mut shape: Box[dyn Shape] = square.move()
     shape.grow(2)
-    say(shape.area())
-    say(hidden(heap, Square(side: 9)).area())
+    print(shape.area())
+    print(hidden(heap, Square(side: 9, say:)).area())
 }
 
-fn shapes(heap: Heap) {
+fn shapes(heap: Heap, say: &fn(i64))
+        uses Out {
     let border = 5_i64
     mut all: Vec[Box[dyn Shape]] = Vec.new(heap)
-    all.push(Box.new(heap, Square(side: 1)))
-    all.push(Box.new(heap, Framed(square: Square(side: 2), border: &border, tag: 9)))
+    all.push(Box.new(heap, Square(side: 1, say:)))
+    all.push(Box.new(heap, Framed(square: Square(side: 2, say:), border: &border, tag: 9)))
     for shape in all.iter_mut() {
         shape.grow(1)
     }
-    say(all[0].area() * 100 + all[1].area())
+    print(all[0].area() * 100 + all[1].area())
     let within = Box.new(heap, all.pop())
-    say(all[0].area())
+    print(all[0].area())
 }
 
-fn closures(heap: Heap) {
+fn closures(heap: Heap, say: &fn(i64))
+        uses Out {
     let add = make_adder(heap, 10)
-    say(add(5))
+    print(add(5))
     let button = Button(id: 7, on_click: Box.new(heap, |x| x * 3))
-    say(click(&button))
-    say(button.on_click(9))
+    print(click(&button))
+    print(button.on_click(9))
     let double: Box[fn(i64) -> i64] = Box.new(heap, twice)
-    say(double(4))
-    let area = area_later(heap, Square(side: 6))
-    say(area())
-    say(area())
+    print(double(4))
+    let area = area_later(heap, Square(side: 6, say:))
+    print(area())
+    print(area())
 }
 
-fn slices(heap: Heap) {
-    let squares: Box[[Square]] = Box.new(heap, [Square(side: 1), Square(side: 2)])
-    say(squares[1].area())
+fn slices(heap: Heap, say: &fn(i64))
+        uses Out {
+    let squares: Box[[Square]] = Box.new(heap, [Square(side: 1, say:), Square(side: 2, say:)])
+    print(squares[1].area())
     let none: Array[Square, 0] = []
     let empty: Box[[Square]] = Box.new(heap, none.move())
-    say(i64.from(empty.len()))
+    print(i64.from(empty.len()))
     mut numbers: Box[[i64]] = Box.new(heap, [4_i64, 5])
     numbers[1] = 9
     mut sum = 0_i64
     for number in numbers.iter() {
         sum += *number
     }
-    say(sum)
+    print(sum)
 }
 
 // Each `Box` gives back the bytes and the alignment it asked for, whatever hides its type.
-fn sizes(heap: Heap) {
+fn sizes(heap: Heap, say: &fn(i64))
+        uses Out {
     mut held = 0_i64
-    let counted = Counted(heap:, held: &mut held)
+    let counted = Counted(heap:, held: &mut held, say:)
     {
         let byte = Box.new(&counted, 1_u8)
         let border = 1_i64
         let framed: Box[dyn Shape, &Counted] = Box.new(
             &counted,
-            Framed(square: Square(side: 2), border: &border, tag: 9),
+            Framed(square: Square(side: 2, say:), border: &border, tag: 9),
         )
         let n = 5_i64
         let closure: Box[fn() -> i64, &Counted] = Box.new(&counted, move || n)
         let numbers: Box[[u16], &Counted] = Box.new(&counted, [1_u16, 2, 3])
-        say(unsafe { *counted.held })
+        print(unsafe { *counted.held })
     }
-    say(unsafe { *counted.held })
+    print(unsafe { *counted.held })
 }
 
-fn main(heap: Heap) {
-    values(heap)
-    shapes(heap)
-    closures(heap)
-    slices(heap)
-    sizes(heap)
+fn main(heap: Heap)
+        uses Out {
+    all(heap, |x| print(x))
+}
+
+fn all(heap: Heap, say: &fn(i64))
+        uses Out {
+    values(heap, say)
+    shapes(heap, say)
+    closures(heap, say)
+    slices(heap, say)
+    sizes(heap, say)
 }

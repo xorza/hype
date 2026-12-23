@@ -46,7 +46,7 @@ comptime STOPPED = 1_u32
 comptime LINE_MAX = 32767_usize
 
 /// Starts a child with three files as its streams, or with this program's.
-pub fn start(command: &Command, streams: Option[Array[i32, 3]]) -> Result[Started, IoError] {
+pub unsafe fn start(command: &Command, streams: Option[Array[i32, 3]]) -> Result[Started, IoError] {
     if is_batch(command.program) {
         fail IoError.InvalidPath
     }
@@ -54,20 +54,37 @@ pub fn start(command: &Command, streams: Option[Array[i32, 3]]) -> Result[Starte
     if line.len > LINE_MAX {
         fail IoError.Other(ERROR_FILENAME_EXCED_RANGE)
     }
+    // Which it may have made some of where it fails.
+    mut inherited = [0_isize, 0, 0]
+    let started = start_with(command, &mut line, streams, &mut inherited)
+    for one in &inherited {
+        if *one != 0 {
+            unsafe { kernel32.CloseHandle(*one) }.drop()
+        }
+    }
+    started
+}
+
+/// Starts it, with the handles it inherits left in `inherited`, a handle of its own for each stream there
+/// is.
+fn start_with(
+    command: &Command,
+    line: &mut Line,
+    streams: Option[Array[i32, 3]],
+    inherited: &mut Array[isize, 3],
+) -> Result[Started, IoError] {
     mut program = new_wide_path(command.program)
     mut folder = new_wide_path(command.folder else "")
     let folder_at = if command.folder.is_some() { folder.start() } else { from_address(0) }
-    // Of the three, those there are are inherited, each a handle of its own.
-    mut inherited = Inherited(handles: [0, 0, 0])
     for stream in 0..3_usize {
-        inherited.handles[stream] = match &streams {
+        inherited[stream] = match &streams {
             Some(streams) => inheritable(handle(streams[stream]))?,
             None => inheritable(handle(i32.from(stream)))?,
         }
     }
     mut given = [0_isize, 0, 0]
     mut count = 0_usize
-    for one in &inherited.handles {
+    for one in &*inherited {
         if *one != 0 {
             given[count] = *one
             count += 1
@@ -96,7 +113,7 @@ pub fn start(command: &Command, streams: Option[Array[i32, 3]]) -> Result[Starte
         startup[0] = 112
         startup[7] = STARTF_USESTDHANDLES << 32
         for stream in 0..3_usize {
-            startup[10 + stream] = u64.wrapping_from(inherited.handles[stream])
+            startup[10 + stream] = u64.wrapping_from(inherited[stream])
         }
         startup[13] = u64.from(list.address())
         // A `PROCESS_INFORMATION`: the handles of the process and of its thread, and two numbers.
@@ -174,19 +191,6 @@ fn inheritable(from: isize) -> Result[isize, IoError] {
     Ok(to)
 }
 
-/// The handles a child inherits, which this program has while it starts it.
-struct Inherited { handles: Array[isize, 3] }
-
-impl Destroy for Inherited {
-    fn destroy(self: &mut Self) {
-        for one in &self.handles {
-            if *one != 0 {
-                unsafe { kernel32.CloseHandle(*one) }.drop()
-            }
-        }
-    }
-}
-
 /// A command line with a zero at its end, by the
 /// [rules of Microsoft's C](https://learn.microsoft.com/en-us/cpp/c-language/parsing-c-command-line-arguments):
 /// each argument between quotes, one inside after a backslash, and the backslashes before a quote
@@ -251,24 +255,24 @@ impl Destroy for Line {
     }
 }
 
-pub fn empty_input() -> Result[i32, IoError] {
+pub unsafe fn empty_input() -> Result[i32, IoError] {
     open(new_wide_path("NUL").start(), GENERIC_READ)
 }
 
 fn open(path: *u16, access: u32) -> Result[i32, IoError] {
     let file = unsafe { kernel32.CreateFileW(path, access, SHARE_ALL, 0, OPEN_EXISTING, 0, 0) }
-    if file == -1 { fail error(last_error()) } else { Ok(i32.wrapping_from(file)) }
+    if file == -1 { fail error(unsafe { last_error() }) } else { Ok(i32.wrapping_from(file)) }
 }
 
-pub fn new_pipe() -> Result[Pipe, IoError] {
+pub unsafe fn new_pipe() -> Result[Pipe, IoError] {
     // A number no other pipe of the machine has at this time: this process's, this thread's, and the
     // clock's.
     let process = u64.from(unsafe { kernel32.GetCurrentProcessId() })
-    let now = windows.now_ns()
+    let now = unsafe { windows.now_ns() }
     mut nth = 0_i64
     loop {
         mut name = new_wide_path("\\\\.\\pipe\\hype.")
-        for number in &[process, windows.thread_id(), u64.from(now + nth)] {
+        for number in &[process, unsafe { windows.thread_id() }, u64.from(now + nth)] {
             push_number(&mut name, *number)
         }
         let from = unsafe {
@@ -284,7 +288,7 @@ pub fn new_pipe() -> Result[Pipe, IoError] {
             )
         }
         if from == -1 {
-            let code = last_error()
+            let code = unsafe { last_error() }
             nth += 1
             if code == ERROR_ACCESS_DENIED && nth < NAMES_MAX {
                 continue
@@ -295,7 +299,7 @@ pub fn new_pipe() -> Result[Pipe, IoError] {
         return match open(name.start(), GENERIC_WRITE) {
             Ok(to) => Ok(Pipe(from:, to:)),
             Err(why) => {
-                windows.close(from)
+                unsafe { windows.close(from) }
                 fail why
             },
         }
@@ -311,7 +315,7 @@ fn push_number(name: &mut WidePath, number: u64) {
     name.push(0x2e)
 }
 
-pub fn wait_ready(child: &ChildFiles, ns: Option[i64]) -> Result[Ready, IoError] {
+pub unsafe fn wait_ready(child: &ChildFiles, ns: Option[i64]) -> Result[Ready, IoError] {
     let process = isize.from(child.process)
     let ready = ready_now(child)?
     if ready.is_ended || ready.is_output || ready.is_error {
@@ -343,7 +347,7 @@ pub fn wait_ready(child: &ChildFiles, ns: Option[i64]) -> Result[Ready, IoError]
         let handles = handles.as_slice().as_ptr()
         let ended = unsafe { kernel32.WaitForMultipleObjects(u32.from(count), handles, 0, ms) }
         if ended == WAIT_FAILED {
-            failed = Some(error(last_error()))
+            failed = Some(error(unsafe { last_error() }))
         }
     }
     // The system writes to `waits` until each read has ended.
@@ -372,7 +376,7 @@ impl EmptyRead {
             self.is_pending = true
             return None
         }
-        let code = last_error()
+        let code = unsafe { last_error() }
         if code == ERROR_IO_PENDING {
             self.is_pending = true
             return None
@@ -401,7 +405,7 @@ fn ready_now(child: &ChildFiles) -> Result[Ready, IoError] {
     let process = isize.from(child.process)
     let ended = unsafe { kernel32.WaitForSingleObject(process, 0) }
     if ended == WAIT_FAILED {
-        fail error(last_error())
+        fail error(unsafe { last_error() })
     }
     Ok(
         Ready(
@@ -430,15 +434,15 @@ fn available(pipe: i32) -> Result[Option[usize], IoError] {
     if is_told != 0 {
         return Ok(Some(usize.from(count)))
     }
-    let code = last_error()
+    let code = unsafe { last_error() }
     if code == ERROR_BROKEN_PIPE { Ok(None) } else { fail error(code) }
 }
 
-pub fn unread(pipe: i32) -> Result[usize, IoError] {
+pub unsafe fn unread(pipe: i32) -> Result[usize, IoError] {
     Ok(available(pipe)? else 0)
 }
 
-pub fn read_pipe(pipe: i32, into: &mut [u8]) -> Result[usize, IoError] {
+pub unsafe fn read_pipe(pipe: i32, into: &mut [u8]) -> Result[usize, IoError] {
     mut overlapped = [0_u64, 0, 0, 0]
     let at = overlapped.as_mut_slice().as_mut_ptr()
     let pipe = handle(pipe)
@@ -452,29 +456,29 @@ pub fn read_pipe(pipe: i32, into: &mut [u8]) -> Result[usize, IoError] {
             }
         }
     }
-    let code = last_error()
+    let code = unsafe { last_error() }
     if code == ERROR_BROKEN_PIPE { Ok(0) } else { fail error(code) }
 }
 
 /// Waits for the end of a child, whose handle is then closed.
-pub fn wait(process: i64) -> Result[Ended, IoError] {
+pub unsafe fn wait(process: i64) -> Result[Ended, IoError] {
     let process = isize.from(process)
     mut status = 0_u32
     let is_told = unsafe {
         kernel32.WaitForSingleObject(process, INFINITE) == WAIT_OBJECT_0 &&
             kernel32.GetExitCodeProcess(process, &mut status) != 0
     }
-    let code = last_error()
+    let code = unsafe { last_error() }
     unsafe { kernel32.CloseHandle(process) }.drop()
     if is_told { Ok(Ended.Exited(status)) } else { fail error(code) }
 }
 
-pub fn kill(process: i64) -> Result[(), IoError] {
+pub unsafe fn kill(process: i64) -> Result[(), IoError] {
     let process = isize.from(process)
     if unsafe { kernel32.TerminateProcess(process, STOPPED) } != 0 {
         return Ok(())
     }
-    let code = last_error()
+    let code = unsafe { last_error() }
     // One that has ended is not to be killed.
     if unsafe { kernel32.WaitForSingleObject(process, 0) } == WAIT_OBJECT_0 {
         return Ok(())

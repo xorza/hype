@@ -27,6 +27,6 @@ struct SystemIn { }
 impl In for SystemIn {
     fn read(self: &Self, into: &mut [u8]) -> Result[usize, IoError] {
         assert(into.len() >= 4)
-        system.read_input(into)
+        unsafe { system.read_input(into) }
     }
 }

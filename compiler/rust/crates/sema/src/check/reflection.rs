@@ -1,10 +1,10 @@
 //! What a body does with what is read of a type as it is compiled: loops over its fields, and
 //! values and fields read by them.
 
-use syntax::{Mutability, Node, NodeId, NodeList, TokenId, Visibility};
+use syntax::{Node, NodeId, NodeList, TokenId};
 
 use crate::check::{Checker, Expect, FieldName, FieldsOf, LoopFrame};
-use crate::hir::{BindingId, Borrow, Expr, ExprId};
+use crate::hir::{BindingId, Expr, ExprId};
 use crate::program::def::DefId;
 use crate::program::error::{Expected, SemaError};
 use crate::program::reflected::{FieldsIn, Reflected};
@@ -85,8 +85,9 @@ impl Checker<'_> {
     }
 
     /// `base.get(f)`, where `f` is a field of a type: the field of `base`, through every
-    /// reference and `Box` on the way to a value of the type. One its struct's module keeps to
-    /// itself is read alone, as if behind a `&`.
+    /// reference and `Box` on the way to a value of the type. The description of a field shows
+    /// what it is, and opens nothing: one private to another module is the error here that it is
+    /// by its name.
     pub(super) fn get(
         &mut self,
         base: NodeId,
@@ -141,19 +142,22 @@ impl Checker<'_> {
             });
             return Some(self.error_expr(node));
         }
-        let ty = self.names.field_type(fields, nth);
-        if ty == self.error {
-            return Some(self.error_expr(node));
-        }
-        let field = self.push(Expr::Field { base, field: nth }, ty, node);
-        if self.sees_field(found, nth) {
-            return Some(field);
-        }
-        let reference = self.names.reference(Mutability::Shared, ty);
-        let borrow = Borrow::Shared;
-        let place = field;
-        let lent = self.push(Expr::Ref { borrow, place }, reference, node);
-        Some(self.push(Expr::Deref(lent), ty, node))
+        let ty = if let TyKind::Adt { def, args } = self.kind(found) {
+            self.struct_fields(def, args, node).and_then(|of| {
+                let name = FieldName {
+                    symbol: self.names.program.field(found, nth).name,
+                    at: self.names.at(node),
+                    is_written: false,
+                };
+                self.field_visible_ty(of, nth, name)
+            })
+        } else {
+            Ok(self.names.field_type(fields, nth))
+        };
+        Some(match ty {
+            Ok(ty) => self.push(Expr::Field { base, field: nth }, ty, node),
+            Err(Reported(())) => self.error_expr(node),
+        })
     }
 
     /// The variant that the name at `node` stands for, a loop's or a `comptime` binding's: its
@@ -220,19 +224,6 @@ impl Checker<'_> {
             Ok(nth) => self.payload_part(of, first, nth, node),
             Err(Reported(())) => self.error_expr(node),
         })
-    }
-
-    /// Whether the module being checked may name the field at the position `nth` of `of`, a
-    /// struct or a tuple.
-    fn sees_field(&self, of: TyId, nth: u32) -> bool {
-        let program = &*self.names.program;
-        match self.kind(of) {
-            TyKind::Adt { def, .. } => {
-                program.field(of, nth).visibility == Visibility::Public
-                    || self.sees_private(def, |ty| ty == of)
-            }
-            _ => true,
-        }
     }
 
     /// Whether the body being checked may name what the struct `def` keeps to its module, of a

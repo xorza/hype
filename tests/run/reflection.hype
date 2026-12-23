@@ -3,6 +3,7 @@ name = "corpus.reflection"
 allow_unsafe = ["hype.std"]
 dependencies = (std: (path: "../library/std"))
 //- main
+use kept.Kept
 use members
 use std.fmt.{Show, Writer}
 use std.out.{Out, print}
@@ -153,6 +154,29 @@ fn main()
     next(&true)
     next(&p)
     members.all()
+    shown(&Kept.new(8))
+    let listed = Listed[Kept](seen: Some(1), own: None)
+    print(listed.seen else 0)
+}
+
+// Of a field another module keeps to itself the name and the type are read, and its value alone is
+// not.
+fn shown[T](x: &T)
+        uses Out {
+    comptime for f in T.fields {
+        print("${f.name}: ${f.type.name}")
+        comptime if f.name == "seen" {
+            print(x.get(f))
+        }
+    }
+}
+struct Listed[T] { comptime for f in T.fields { f.name: Option[f.type] } }
+//- kept
+pub struct Kept { pub seen: i32, own: u8 }
+impl Kept {
+    pub fn new(seen: i32) -> Kept {
+        Kept(seen:, own: 1)
+    }
 }
 //- members
 use std.box.Box

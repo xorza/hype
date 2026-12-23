@@ -15,7 +15,7 @@ struct SystemClock { }
 @default
 impl Clock for SystemClock {
     fn now(self: &Self) -> Instant {
-        Instant(ns: system.now_ns())
+        Instant(ns: unsafe { system.now_ns() })
     }
 }
 

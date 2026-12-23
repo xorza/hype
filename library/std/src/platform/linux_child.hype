@@ -51,7 +51,7 @@ struct Task {
 }
 
 /// Starts a child with three files as its streams, or with this program's.
-pub fn start(command: &Command, streams: Option[Array[i32, 3]]) -> Result[Started, IoError] {
+pub unsafe fn start(command: &Command, streams: Option[Array[i32, 3]]) -> Result[Started, IoError] {
     let program = posix.program_path(command, current_folder)?
     let args = ArgList.new(command)
     let folder = match command.folder {
@@ -80,18 +80,18 @@ fn current_folder() -> Result[Buffer, IoError] {
     Ok(path.move())
 }
 
-pub fn empty_input() -> Result[i32, IoError] {
-    past_streams(open("/dev/null", OpenMode.Read)?)
+pub unsafe fn empty_input() -> Result[i32, IoError] {
+    past_streams(unsafe { open("/dev/null", OpenMode.Read) }?)
 }
 
-pub fn new_pipe() -> Result[Pipe, IoError] {
+pub unsafe fn new_pipe() -> Result[Pipe, IoError] {
     mut ends = [0_i32, 0]
     let at: *mut Array[i32, 2] = &mut ends
     result(unsafe { syscall(PIPE2, at.address(), O_CLOEXEC, 0, 0, 0, 0) })?.drop()
     match past_streams(ends[1]) {
         Ok(to) => Ok(Pipe(from: ends[0], to:)),
         Err(why) => {
-            close(ends[0])
+            unsafe { close(ends[0]) }
             fail why
         },
     }
@@ -104,7 +104,7 @@ fn past_streams(file: i32) -> Result[i32, IoError] {
         return Ok(file)
     }
     let given = unsafe { syscall(FCNTL, usize.from(file), F_DUPFD_CLOEXEC, 3, 0, 0, 0) }
-    close(file)
+    unsafe { close(file) }
     Ok(i32.from(result(given)?))
 }
 
@@ -166,7 +166,7 @@ impl Task {
     }
 }
 
-pub fn wait_ready(child: &ChildFiles, ns: Option[i64]) -> Result[Ready, IoError] {
+pub unsafe fn wait_ready(child: &ChildFiles, ns: Option[i64]) -> Result[Ready, IoError] {
     mut asked = posix.asked(child)
     let asked_at: *mut Array[u64, 3] = &mut asked
     // A `timespec`: the seconds, then the nanoseconds past them.
@@ -181,14 +181,14 @@ pub fn wait_ready(child: &ChildFiles, ns: Option[i64]) -> Result[Ready, IoError]
     Ok(posix.ready(&asked))
 }
 
-pub fn unread(pipe: i32) -> Result[usize, IoError] {
+pub unsafe fn unread(pipe: i32) -> Result[usize, IoError] {
     mut count = [0_i32]
     let at: *mut Array[i32, 1] = &mut count
     result(unsafe { syscall(IOCTL, usize.from(pipe), FIONREAD, at.address(), 0, 0, 0) })?.drop()
     Ok(usize.from(count[0]))
 }
 
-pub fn wait(process: i64) -> Result[Ended, IoError] {
+pub unsafe fn wait(process: i64) -> Result[Ended, IoError] {
     mut status = [0_i32]
     let at: *mut Array[i32, 1] = &mut status
     let process = usize.wrapping_from(process)
@@ -196,7 +196,7 @@ pub fn wait(process: i64) -> Result[Ended, IoError] {
     Ok(posix.ended(status[0]))
 }
 
-pub fn kill(process: i64) -> Result[(), IoError] {
+pub unsafe fn kill(process: i64) -> Result[(), IoError] {
     let process = usize.wrapping_from(process)
     result(unsafe { syscall(KILL, process, SIGKILL, 0, 0, 0, 0) })?.drop()
 }

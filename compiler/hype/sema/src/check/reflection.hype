@@ -3,11 +3,11 @@
 
 use check.{Checker, Expect, FieldName, FieldsOf, LoopFrame}
 use check.closure.capture
-use check.construct.field_position
+use check.construct.{field_position, field_visible_ty, struct_fields}
 use check.fit.known
 use check.literal.constant
 use check.place.{box_get, field_of, place, through_references}
-use hir.{Binding, BindingId, Borrow, Expr, ExprId}
+use hir.{Binding, BindingId, Expr, ExprId}
 use program.adt.field
 use program.def.DefId
 use program.error.{Expected, SemaError}
@@ -17,9 +17,8 @@ use program.specialize.sees_as_impl
 use program.ty.TyId
 use resolve.Local
 use resolve.reflection.{Turns, field_type, reflected, turns}
-use resolve.types.reference
 use std.panic.panic
-use syntax.node.{Mutability, NodeId, NodeList, Visibility}
+use syntax.node.{NodeId, NodeList}
 use syntax.token.TokenId
 use value.Value
 
@@ -87,8 +86,9 @@ pub fn holds_fields(checker: &Checker, inner: NodeId) -> bool {
 }
 
 /// `base.get(f)`, where `f` is a field of a type: the field of `base`, through every
-/// reference and `Box` on the way to a value of the type. One its struct's module keeps to
-/// itself is read alone, as if behind a `&`.
+/// reference and `Box` on the way to a value of the type. The description of a field shows
+/// what it is, and opens nothing: one private to another module is the error here that it is
+/// by its name.
 pub fn get(
     checker: &mut Checker,
     base: NodeId,
@@ -134,19 +134,20 @@ pub fn get(
         checker.names.error(SemaError.GetOfOther(of: fields, found: FieldsIn.Ty(found), at:)).drop()
         return Some(checker.error_expr(node))
     }
-    let ty = field_type(&mut checker.names, fields, nth)
-    if ty == checker.error {
-        return Some(checker.error_expr(node))
+    let ty = match checker.kind(found) {
+        .Adt(def:, args:) => {
+            let of = struct_fields(checker, def, args, node) catch _ {
+                return Some(checker.error_expr(node))
+            }
+            let symbol = field(checker.names.program, found, nth).name
+            let name = FieldName(symbol:, at: checker.names.at(node), is_written: false)
+            field_visible_ty(checker, of, nth, name) catch _ {
+                return Some(checker.error_expr(node))
+            }
+        },
+        _ => field_type(&mut checker.names, fields, nth),
     }
-    let field = checker.push(Expr.Field(base:, field: nth), ty, node)
-    if sees_field(checker, found, nth) {
-        return Some(field)
-    }
-    let reference = reference(&mut checker.names, Mutability.Shared, ty)
-    let borrow = Borrow.Shared
-    let place = field
-    let lent = checker.push(Expr.Ref(borrow:, place:), reference, node)
-    Some(checker.push(Expr.Deref(lent), ty, node))
+    Some(checker.push(Expr.Field(base:, field: nth), ty, node))
 }
 
 /// The variant that the name at `node` stands for, a loop's or a `comptime` binding's: its
@@ -222,19 +223,6 @@ pub fn payload_field(
         Ok(nth) => payload_part(checker, of, first, nth, node),
         Err(_) => checker.error_expr(node),
     })
-}
-
-/// Whether the module being checked may name the field at the position `nth` of `of`, a
-/// struct or a tuple.
-fn sees_field(checker: &Checker, of: TyId, nth: usize) -> bool {
-    let program = &*checker.names.program
-    match checker.kind(of) {
-        .Adt(def:, ..) => {
-            field(program, of, nth).visibility == Visibility.Public ||
-                sees_private(checker, def, |ty| ty == of)
-        },
-        _ => true,
-    }
 }
 
 /// Whether the body being checked may name what the struct `def` keeps to its module, of a

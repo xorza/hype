@@ -4,69 +4,27 @@ Protect what a signature promises about borrowing, effects and ownership. Then s
 callers work around the type system. The [audit](research/2026-12-23-language-audit.md) gives the evidence
 and comparisons. The [small programs](research/2026-12-23-language-cases.md) give the cases to keep.
 
-**Not built.** [DESIGN.md](../DESIGN.md) stays authoritative until a batch lands. Decided are where privacy applies in
-reflection, destructors, handles, constants in patterns, the presence tests, slices of a list, exits of a closure, `fail`,
-what a method's result borrows from, methods of one name, unsafe traits and the folders of the root. The rest is proposed.
+[DESIGN.md](../DESIGN.md) stays authoritative until a batch lands, and holds what has. Decided are handles,
+constants in patterns, the presence tests, slices of a list, exits of a closure, `fail`, what a method's result borrows from, methods of one name, unsafe traits and the folders of the root. The rest is proposed.
 
-The first two [batches](#plan) close three of the four gaps demonstrated by the probes, and the text states the fourth.
 An optimization that relies on a guarantee must wait for its proof.
 
 ## What a caller should be able to rely on
 
 | Program | Proposed answer |
 | --- | --- |
-| Read `m.value` through reflection while another module owns the field | The same privacy error as a direct read |
-| Derive `Show` beside the type that owns the field | The default can read its own type's fields |
 | Open a file under A, then close it under B of the same type | The close reaches A |
 | Return an open file to a caller that supplied A | Allowed, `from Fs` in the signature |
 | Keep an open file past the `with` that supplied A | An error, as for any reference to what has ended |
-| Pass `|x| print(x)` to `each` | Allowed where the closure has `Out` |
-| Have `destroy` call a stored `&fn()` | Allowed. Its effects are those of the function that wrote the closure |
-| Call the system clock from a safe function with no `uses Clock` | An error at the raw call |
 
-## Privacy and access to the system
+## Before loads are optimized
 
-- **Field access has one visibility check.** Apply it to named access, `field` and `get` where the field is
-  used. A descriptor confers no access. The [mutex case](research/2026-12-23-language-cases.md#reflection-and-the-lock)
-  rules out even a shared loan through a private field: of a `Mutex[Vec[i64]]` such a loan of an element is read
-  after `lock` has grown the list and freed it, in code with no `unsafe`.
-- **Names and types stay visible.** `T.fields` gives every field with its `name` and `type` in any module, a private one
-  among them, and only its value is kept: `x.get(f)` is there the error that `x.hp` is. As a paper for C++26
-  [parts private metadata from private data](https://isocpp.org/files/papers/P3587R0.html). This replaces the rule that
-  a private field is read and no more. Refused: an error at `T.fields`, by which a library's `Columns[Player]` takes only
-  a type whose fields are all `pub`; private fields left out, which changes an equality without a word; only what a lock
-  guards kept, where a private field changed breaks another package. Cost: a generic function shows no private field
-  of another module, whose type implements `Show` itself.
-- **A default gets the access of its impl for `Self` alone.** A derive next to its type still works. A helper
-  keeps its own module's access, and the default gets no extra access to a field's type. That preserves the
-  [existing derive rule](../DESIGN.md#attributes) without exporting private representation.
-- **Raw system access takes an `unsafe fn`.** Cover the lower platform modules as well as their common
-  interface, including access to mutable runtime words. Keep pure conversions safe. Package visibility alone
-  would leave [the same bypass](research/2026-12-23-language-cases.md#clock) within the library. This enforces what
-  [DESIGN.md](../DESIGN.md#side-effects) already says, that an implementation touches the world in its `unsafe` code.
-- **The safe entry to an outside operation goes through its effect.** A trusted implementation can call raw
-  functions under `unsafe`. Audit wrappers up to that boundary, including runtime entry points. Keep the
-  existing contracts for allocation, synchronization and panic. [Blood](https://raw.githubusercontent.com/anomalyco/blood/dev/docs/guide/effects.md)
-  also restricts who can supply host services. Hype already has `uses` and `with` for the caller.
 - **Allow mutation behind a shared reference only where the type permits it.** A shared loan of a mutex
   leaves its protected storage mutable. A shared loan of an ordinary field requires it to stay stable. Apply
   the same distinction to atomic and allocator state before optimizing repeated loads, as in
   [Rust's interior mutability rules](https://doc.rust-lang.org/std/cell/struct.UnsafeCell.html). Nothing tells the
   compiler of such storage today: `Mutex` casts a pointer to an ordinary field. A type of the library that the compiler
   knows comes with the optimizing backend, the first to need it, and no batch here builds it.
-
-## What a destructor may call
-
-- **A destructor may call a closure its value holds**, directly, through a trait's method or through a `dyn`, as
-  [the callback case](research/2026-12-23-language-cases.md#implicit-cleanup) does. The text says so where it says that
-  a destructor has no effects: it asks for none of its caller. The effects of a closure with no `uses` belong to the
-  function that wrote it, which declares them, and such a closure does not leave that function.
-- **Refused: `uses ()`**, a promise of no outside effects on `destroy`, `Alloc.free` and the types of callbacks, which
-  takes effects inferred through every call.
-- **Refused: an error for any call of a closure or through a `dyn` that a destructor reaches**, which refuses a
-  harmless one too and is found only for each type a generic one is used with.
-- **Cost.** Output may happen where a value ends and no line shows it, by a function with no `uses`. So no optimization
-  may take the end of such a value for one that does nothing.
 
 ## Which implementation owns a resource
 
@@ -292,13 +250,6 @@ in agreement for the language used to build Hype and its library. Update the for
 with each syntax change. Run the [repository gate](../compiler/rust/AGENTS.md#verification) once at the end
 of each implementation batch.
 
-- [ ] **1. Privacy and raw access.** Reject the reflected mutex loan and the safe raw clock read. Keep a same-module
-  derive, an external public field read, a derived struct over private fields and a fake clock working. Nine cases of
-  `tests/run/` print by `system.write`. `effects.hype` does so in an implementation, whose call becomes `unsafe`. In the
-  other eight, whose [destructors](../tests/run/destroy.hype) and allocators print, the value holds a closure that
-  prints, given to the function that makes it, and the output stays as it is. Test destruction of a returned error
-  separately from the process's status and diagnostic. Close [temporary inherited
-  handles](../library/std/src/platform/windows_child.hype) explicitly on every exit, including partial creation.
 - [ ] **2. Handles.** `&dyn E` of a shared effect, its name as a value, `from E` and the visibility of operations.
   Migrate the file and child APIs, fakes and the [child inheritance test](../tests/packages/children/src/kid.hype),
   whose raw descriptor check goes to the test's `unsafe` code. The case that closes under a second provider, nested in

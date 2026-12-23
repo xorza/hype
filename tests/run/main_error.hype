@@ -1,26 +1,23 @@
 //- package
 name = "corpus.main_error"
-unsafe = true
 allow_unsafe = ["hype.std"]
 dependencies = (std: (path: "../library/std"))
 //- main
-// An error `main` returns: what it deferred has run, the error is printed with what it holds,
-// and then dropped.
+// An error `main` returns: what it deferred has run, and the error is printed with what it holds.
+// One that `main` keeps ends as any value does.
 use std.fmt.{Show, Writer}
 use std.ops.Destroy
-use std.platform.system
-use std.text_buffer.show_buffered
+use std.out.{Out, print}
 
-// A destructor and an allocator use no effect, so this asks the library's system itself.
-fn told(x: i64) {
-    show_buffered("${x}\n", |text| system.write(1, text.as_bytes()) catch _ { })
-}
+struct Broken { part: i64, say: Option[&fn(i64)] }
 
-struct Broken { part: i64 }
-
+// A destructor uses no effect. What its value holds may: a closure that prints, of the function
+// that wrote it.
 impl Destroy for Broken {
     fn destroy(self: &mut Self) {
-        told(self.part)
+        if self.say is Some(say) {
+            say(self.part)
+        }
     }
 }
 
@@ -30,15 +27,23 @@ impl Show for Broken {
     }
 }
 
-fn load(part: i64) -> Result[i64, Broken] {
+fn load(part: i64, say: Option[&fn(i64)]) -> Result[i64, Broken] from say {
     if part > 1 {
-        fail Broken(part:)
+        fail Broken(part:, say:)
     }
     part
 }
 
-fn main() -> Result[(), Broken] {
-    defer told(0)
-    told(load(1)?)
-    told(load(2)?)
+fn main() -> Result[(), Broken]
+        uses Out {
+    defer print(0_i64)
+    print(load(1, None)?)
+    kept(|x| print(x))
+    print(load(2, None)?)
+}
+
+fn kept(say: &fn(i64))
+        uses Out {
+    let part = load(3, Some(say)) catch why { why.part * 10 }
+    print(part)
 }

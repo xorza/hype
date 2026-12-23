@@ -94,7 +94,7 @@ pub unsafe fn unmap(pointer: *mut u8, size: usize) {
     unsafe { syscall(MUNMAP, pointer.address(), size, 0, 0, 0, 0) }.drop()
 }
 
-pub fn open(path: &Str, mode: OpenMode) -> Result[i32, IoError] {
+pub unsafe fn open(path: &Str, mode: OpenMode) -> Result[i32, IoError] {
     match mode {
         .Read => open_by(path, 0, MODE),
         .Write => open_by(path, O_WRONLY | O_CREAT | O_TRUNC, MODE),
@@ -115,15 +115,15 @@ fn at_path(number: usize, path: &Str, a: usize, b: usize, c: usize) -> Result[us
     result(unsafe { syscall(number, folder, path, a, b, c, 0) })
 }
 
-pub fn is_folder(path: &Str) -> Result[bool, IoError] {
+pub unsafe fn is_folder(path: &Str) -> Result[bool, IoError] {
     match open_by(path, O_PATH | O_DIRECTORY, 0) {
         Ok(folder) => {
-            close(folder)
+            unsafe { close(folder) }
             Ok(true)
         },
         Err(error) => if error == IoError.NotAFolder {
             // The path is a file's, or goes through one.
-            close(open_by(path, O_PATH, 0)?)
+            unsafe { close(open_by(path, O_PATH, 0)?) }
             Ok(false)
         } else {
             fail error
@@ -131,78 +131,82 @@ pub fn is_folder(path: &Str) -> Result[bool, IoError] {
     }
 }
 
-pub fn list(path: &Str, give: &mut fn(&[u8])) -> Result[(), IoError] {
-    let folder = open_by(path, O_DIRECTORY, 0)?
-    defer close(folder)
-    mut buffer = new_buffer()
-    loop {
-        let start = buffer.as_mut_slice().as_mut_ptr().address()
-        let len = result(unsafe { syscall(GETDENTS64, usize.from(folder), start, SIZE, 0, 0, 0) })?
-        if len == 0 {
-            break
+pub unsafe fn list(path: &Str, give: &mut fn(&[u8])) -> Result[(), IoError] {
+    unsafe {
+        let folder = open_by(path, O_DIRECTORY, 0)?
+        defer close(folder)
+        mut buffer = new_buffer()
+        loop {
+            let start = buffer.as_mut_slice().as_mut_ptr().address()
+            let len = result(syscall(GETDENTS64, usize.from(folder), start, SIZE, 0, 0, 0))?
+            if len == 0 {
+                break
+            }
+            // Each a `linux_dirent64`: 16 bytes of two numbers, two of its length, one of its kind, and
+            // the name.
+            mut at = 0_usize
+            while at < len {
+                give(posix.text_in(&buffer, at + 19))
+                let bytes = buffer.as_slice()
+                at += usize.from(bytes[at + 16]) + usize.from(bytes[at + 17]) * 256
+            }
         }
-        // Each a `linux_dirent64`: 16 bytes of two numbers, two of its length, one of its kind, and
-        // the name.
-        mut at = 0_usize
-        while at < len {
-            give(posix.text_in(&buffer, at + 19))
-            let bytes = buffer.as_slice()
-            at += usize.from(bytes[at + 16]) + usize.from(bytes[at + 17]) * 256
-        }
+        Ok(())
     }
-    Ok(())
 }
 
-pub fn make_folder(path: &Str) -> Result[(), IoError] {
+pub unsafe fn make_folder(path: &Str) -> Result[(), IoError] {
     at_path(MKDIRAT, path, MODE_RUN, 0, 0)?.drop()
 }
 
-pub fn remove(path: &Str) -> Result[(), IoError] {
+pub unsafe fn remove(path: &Str) -> Result[(), IoError] {
     at_path(UNLINKAT, path, 0, 0, 0)?.drop()
 }
 
 /// The kernel says where an open file is by a link in `/proc`.
-pub fn real_path(path: &Str, give: &mut fn(&[u8])) -> Result[(), IoError] {
-    let file = open_by(path, O_PATH, 0)?
-    defer close(file)
-    // The digits of its number, from the last.
-    mut link = posix.zero_ended("/proc/self/fd/0000000000")
-    mut left = file
-    mut digits = 1_usize
-    while left >= 10 {
-        left /= 10
-        digits += 1
+pub unsafe fn real_path(path: &Str, give: &mut fn(&[u8])) -> Result[(), IoError] {
+    unsafe {
+        let file = open_by(path, O_PATH, 0)?
+        defer close(file)
+        // The digits of its number, from the last.
+        mut link = posix.zero_ended("/proc/self/fd/0000000000")
+        mut left = file
+        mut digits = 1_usize
+        while left >= 10 {
+            left /= 10
+            digits += 1
+        }
+        left = file
+        for nth in 0..digits {
+            link.as_mut_slice()[14 + digits - 1 - nth] = u8.from(0x30 + left % 10)
+            left /= 10
+        }
+        let link = Str.from_bytes_unchecked(&link.as_slice()[..14 + digits])
+        mut buffer = new_buffer()
+        let start = buffer.as_mut_slice().as_mut_ptr().address()
+        let len = at_path(READLINKAT, link, start, SIZE, 0)?
+        // What does not fit is cut off with no word.
+        if len == SIZE {
+            fail IoError.InvalidPath
+        }
+        give(&buffer.as_slice()[..len])
+        Ok(())
     }
-    left = file
-    for nth in 0..digits {
-        link.as_mut_slice()[14 + digits - 1 - nth] = u8.from(0x30 + left % 10)
-        left /= 10
-    }
-    let link = unsafe { Str.from_bytes_unchecked(&link.as_slice()[..14 + digits]) }
-    mut buffer = new_buffer()
-    let start = buffer.as_mut_slice().as_mut_ptr().address()
-    let len = at_path(READLINKAT, link, start, SIZE, 0)?
-    // What does not fit is cut off with no word.
-    if len == SIZE {
-        fail IoError.InvalidPath
-    }
-    give(&buffer.as_slice()[..len])
-    Ok(())
 }
 
-pub fn read(file: i32, into: &mut [u8]) -> Result[usize, IoError] {
+pub unsafe fn read(file: i32, into: &mut [u8]) -> Result[usize, IoError] {
     let len = into.len()
     let start = into.as_mut_ptr().address()
     result(unsafe { syscall(READ, usize.wrapping_from(file), start, len, 0, 0, 0) })
 }
 
-pub fn write(file: i32, bytes: &[u8]) -> Result[usize, IoError] {
+pub unsafe fn write(file: i32, bytes: &[u8]) -> Result[usize, IoError] {
     let start = bytes.as_ptr().address()
     result(unsafe { syscall(WRITE, usize.wrapping_from(file), start, bytes.len(), 0, 0, 0) })
 }
 
 /// What the system does where the program writes to a pipe nobody reads: `SIG_DFL` or `SIG_IGN`.
-pub fn on_broken_pipe(action: usize) {
+pub unsafe fn on_broken_pipe(action: usize) {
     // A `sigaction` of the kernel: what is done, and its flags, its return and its mask, 8 bytes, which
     // these two have no use for.
     let action = [action, 0, 0, 0]
@@ -210,11 +214,11 @@ pub fn on_broken_pipe(action: usize) {
     unsafe { syscall(RT_SIGACTION, SIGPIPE, at, 0, 8, 0, 0) }.drop()
 }
 
-pub fn close(file: i32) {
+pub unsafe fn close(file: i32) {
     unsafe { syscall(CLOSE, usize.wrapping_from(file), 0, 0, 0, 0, 0) }.drop()
 }
 
-pub fn now_ns() -> i64 {
+pub unsafe fn now_ns() -> i64 {
     // A `timespec`: the seconds, then the nanoseconds past them.
     mut time = [0_i64, 0]
     let at: *mut Array[i64, 2] = &mut time
@@ -247,7 +251,7 @@ pub unsafe fn unlock(word: *mut u64) {
 }
 
 /// How many processors the program may run on.
-pub fn processors() -> usize {
+pub unsafe fn processors() -> usize {
     // A bit each, of 1024 at most, as the C library has them.
     mut bits = [0_u64, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0]
     let at: *mut Array[u64, 16] = &mut bits
@@ -303,12 +307,12 @@ pub unsafe fn wait_thread(thread: *mut u64) {
 }
 
 /// A number no other thread of the program has, which is not zero.
-pub fn thread_id() -> u64 {
+pub unsafe fn thread_id() -> u64 {
     u64.from(unsafe { syscall(GETTID, 0, 0, 0, 0, 0, 0) })
 }
 
 /// Stops this thread until the program ends.
-pub fn halt() -> Never {
+pub unsafe fn halt() -> Never {
     let word = 0_u64
     let at: *u64 = &word
     loop {
