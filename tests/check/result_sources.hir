@@ -278,6 +278,57 @@ main.by_name(a: &i64, b: &i64) -> i64
             Struct: ByName[i64]
               x: Literal 1: i64
           Binding b: &i64
+main.<Slot[X] as Put[X]>.put(self: &mut Slot[X], value: X) -> ()
+  Block: ()
+    value: Assign: ()
+      Field x: X
+        Deref: Slot[X]
+          Binding self: &mut Slot[X]
+      Move: X
+        Binding value: X
+main.<Sum as Put[&i64]>.put(self: &mut Sum, value: &i64) -> ()
+  Block: ()
+    value: Assign Add: ()
+      Field count: i64
+        Deref: Sum
+          Binding self: &mut Sum
+      Deref: i64
+        Binding value: &i64
+main.put_local(to: &mut P) -> ()
+  Block: ()
+    Let local: i64
+      Literal 1: i64
+    value: Call Put.put[P, &i64]: ()
+      Ref mut: &mut P
+        Deref: P
+          Binding to: &mut P
+      Ref: &i64
+        Binding local: i64
+main.put_all(a: &i64, b: &i64) -> i64
+  Block: i64
+    Let mut slot: Slot[&i64]
+      Struct: Slot[&i64]
+        x: Binding a: &i64
+    Call Put.put[Slot[&i64], &i64]: ()
+      Ref mut: &mut Slot[&i64]
+        Binding slot: Slot[&i64]
+      Binding b: &i64
+    Call put_named[Slot[&i64], &i64]: ()
+      Ref mut: &mut Slot[&i64]
+        Binding slot: Slot[&i64]
+      Binding b: &i64
+    Let mut sum: Sum
+      Struct: Sum
+        count: Literal 0: i64
+    Call put_local[Sum]: ()
+      Ref mut: &mut Sum
+        Binding sum: Sum
+    value: Add: i64
+      Field count: i64
+        Binding sum: Sum
+      Deref: i64
+        Field x: &i64
+          Binding slot: Slot[&i64]
 main.<ByName[X] as Pick[&i64]>.keep[i64](into: &mut &i64, value: &i64) -> ()
   Block: ()
     Let name: &Str
@@ -305,3 +356,13 @@ main.<ByName[X] as Pick[&i64]>.item[i64](self: &ByName[i64], value: &i64) -> &i6
     Let name: &Str
       Literal "i64": &Str
     value: Binding value: &i64
+main.put_named[Slot[&i64], &i64](to: &mut Slot[&i64], value: &i64) -> ()
+  Block: ()
+    Let name: &Str
+      Literal "Slot[&i64]": &Str
+    value: Call Put.put[Slot[&i64], &i64]: ()
+      Ref mut: &mut Slot[&i64]
+        Deref: Slot[&i64]
+          Binding to: &mut Slot[&i64]
+      Move: &i64
+        Binding value: &i64

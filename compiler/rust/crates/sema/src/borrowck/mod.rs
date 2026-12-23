@@ -16,6 +16,8 @@ use syntax::{Mutability, NodeId};
 
 use crate::borrowck::assoc_regions::{ArgRegions, OfRegion};
 use crate::borrowck::regions::{PlaceRegions, Points, Region, RegionId, Regions};
+pub(crate) use crate::borrowck::same_regions::SameRegions;
+use crate::borrowck::same_regions::{Erased, Same};
 use crate::hir::Borrow;
 use crate::mir::lower::{Lowered, Root};
 use crate::mir::{
@@ -30,12 +32,14 @@ use crate::program::generic_param::ParamOrigin;
 use crate::program::package::Symbol;
 use crate::program::result_source::{ResultOf, ResultSource};
 use crate::program::signature::Signature;
+use crate::program::solve::UnmetWhy;
 use crate::program::ty::{Arg, ArgsId, FnTy, TyId, TyKind};
 
 mod assoc_regions;
 mod effects;
 mod instance;
 mod regions;
+mod same_regions;
 
 type LoanId = Id<Loan>;
 
@@ -101,12 +105,10 @@ struct LoanState {
 /// The check of one body's borrows.
 pub(crate) struct Borrowck<'a> {
     program: &'a Program,
-    /// The function the body is of, or the one the closure is written in, as `root` says.
-    def: DefId,
-    root: Root,
+    body: Body,
     lowered: &'a Lowered,
     mir: &'a Mir,
-    signature: Signature,
+    same: &'a SameRegions,
     /// The file the body is written in.
     file: FileId,
     points: Points,
@@ -164,27 +166,35 @@ impl LoanState {
     }
 }
 
+/// A body to check.
+#[derive(Debug, Clone, Copy)]
+pub(crate) struct Body {
+    /// The function the body is of, or the one the closure is written in, as `root` says.
+    pub(crate) def: DefId,
+    pub(crate) root: Root,
+    pub(crate) signature: Signature,
+}
+
 impl<'a> Borrowck<'a> {
-    /// Checks the body `root` of the function `def`, of the signature, and adds what is wrong to
-    /// `errors`.
+    /// Checks a body, `lowered`, and adds what is wrong to `errors`.
     pub(crate) fn run(
-        program: &'a Program,
-        def: DefId,
-        root: Root,
+        program: &'a mut Program,
+        same: &'a mut SameRegions,
+        body: Body,
         lowered: &'a Lowered,
         destroying: &BitSet<Block>,
-        signature: Signature,
         errors: &mut Vec<SemaError>,
     ) {
         let mir = &lowered.mir;
+        same.read(program, mir, body.declared(program));
+        let program = &*program;
         let mut check = Self {
             program,
-            def,
-            root,
+            body,
             lowered,
             mir,
-            signature,
-            file: program.def_file(def),
+            same,
+            file: program.def_file(body.def),
             points: Points::new(mir),
             regions: Regions::new(program, mir),
             loans: Table::new(),
@@ -204,6 +214,7 @@ impl<'a> Borrowck<'a> {
         check.lend_params();
         check.constrain();
         check.regions.solve(mir, destroying, &check.points);
+        check.check_same(errors);
         check.check_signature(errors);
         check.check_effects(errors);
         check.flow();
@@ -215,13 +226,13 @@ impl<'a> Borrowck<'a> {
     /// written in.
     fn lend_params(&mut self) {
         let program = self.program;
-        let generics = program.generics[self.def].clone();
+        let generics = program.generics[self.body.def].clone();
         if generics.is_empty() {
             return;
         }
         let mut handed = mem::take(&mut self.handed);
         handed.clear();
-        program.handed_params(program.signature(self.def).params, &mut handed);
+        program.handed_params(program.signature(self.body.def).params, &mut handed);
         for (param, slot) in (0..).zip(generics) {
             // An effect's implementation is reached through the reference passed for it alone.
             let origin = program.generic_params[index::to_usize(slot)].origin;
@@ -290,9 +301,18 @@ impl<'a> Borrowck<'a> {
                     // ([reference: lifetime elision](https://doc.rust-lang.org/reference/lifetime-elision.html#default-trait-object-lifetimes)).
                     // A `fn` has a region of its own for its closure's, which those outlive
                     // with the reference.
-                    Rvalue::Erase { operand, .. } => {
+                    Rvalue::Erase { operand, ty: to } => {
                         if let Some((ty, value)) = self.operand(operand) {
                             self.hide(ty, dest, at);
+                            let from = program.pointee(ty);
+                            if let Some(same) = self.same.of_erased(Erased { from, to }) {
+                                // A reference has a region of its own before.
+                                let own = value.len() - program.region_count(from);
+                                let regions =
+                                    (own..value.len()).map(|nth| self.regions.nth(value, nth));
+                                let regions: Vec<RegionId> = regions.collect();
+                                self.join(same, &regions, at);
+                            }
                             let is_lent = matches!(program.types[ty], TyKind::Ref { .. });
                             // What the closure gives at each call it holds by reference: that
                             // outlives a reference to the closure, and not the other way.
@@ -418,12 +438,25 @@ impl<'a> Borrowck<'a> {
                     // and so does one a system gave. The bytes of a text and a text of bytes
                     // are lent as what they are made of is.
                     Rvalue::Cast(operand) => {
-                        if let TyKind::Ref { .. } = program.types[mir.place_ty(program, place)]
-                            && let Some((_, value)) = self.operand(operand)
+                        let to = mir.place_ty(program, place);
+                        if let TyKind::Ref { pointee, .. } = program.types[to]
+                            && let Some((from, value)) = self.operand(operand)
                         {
-                            let long = self.regions.nth(value, 0);
-                            let short = self.regions.nth(dest, 0);
-                            self.regions.outlives(long, short, at);
+                            if program.pointee(from) == pointee {
+                                // What implements an effect, for an operation that changes it.
+                                self.regions.relate(
+                                    program,
+                                    to,
+                                    value,
+                                    dest,
+                                    Variance::Covariant,
+                                    at,
+                                );
+                            } else {
+                                let long = self.regions.nth(value, 0);
+                                let short = self.regions.nth(dest, 0);
+                                self.regions.outlives(long, short, at);
+                            }
                         }
                     }
                     Rvalue::FromAddress(_) => {}
@@ -530,7 +563,7 @@ impl<'a> Borrowck<'a> {
                 args: generics,
             } if !program.args[generics].is_empty() => {
                 let signature = program.signature(callee);
-                self.relate_params(signature, generics, args, dest, &mut written, at);
+                self.relate_params(callee, generics, args, dest, &mut written, at);
                 sources.extend_from_slice(&program.result_sources[signature.result_from]);
             }
             Callee::Item { def: callee, .. } => {
@@ -614,7 +647,7 @@ impl<'a> Borrowck<'a> {
     /// result's other regions, which its declaration writes, go to `written`.
     fn relate_params(
         &mut self,
-        signature: Signature,
+        callee: DefId,
         generics: ArgsId,
         args: OperandsId,
         dest: Place,
@@ -622,6 +655,7 @@ impl<'a> Borrowck<'a> {
         at: Point,
     ) {
         let program = self.program;
+        let signature = program.signature(callee);
         self.groups.clear();
         for &arg in &program.args[generics] {
             let (count, lent) = match arg {
@@ -631,6 +665,9 @@ impl<'a> Borrowck<'a> {
             let regions = (0..count).map(|_| self.regions.add()).collect();
             self.groups.push(ArgRegions { arg, regions, lent });
         }
+        let regions = self.groups.iter().flat_map(|group| &group.regions);
+        let regions: Vec<RegionId> = regions.copied().collect();
+        self.join(self.same.of_call(callee, generics), &regions, at);
         let mut handed = mem::take(&mut self.handed);
         handed.clear();
         program.handed_params(signature.params, &mut handed);
@@ -643,6 +680,16 @@ impl<'a> Borrowck<'a> {
         let (ty, regions) = self.place(dest);
         let each = |region| written.push(region);
         self.relate_declared(signature.ret, ty, regions, Side::Result, at, each);
+    }
+
+    /// Has each of `regions` that `same` says is one with another live as long as it.
+    fn join(&mut self, same: &Same, regions: &[RegionId], at: Point) {
+        for joined in &same.joined {
+            let region = regions[index::to_usize(joined.region.index())];
+            let first = regions[index::to_usize(joined.first.index())];
+            self.regions.outlives(region, first, at);
+            self.regions.outlives(first, region, at);
+        }
     }
 
     /// Relates the regions of a type of a call, `ty`, to those of the generic parameters its
@@ -733,6 +780,41 @@ impl<'a> Borrowck<'a> {
         }
     }
 
+    /// Holds each bound of a call that writes a reference to be met for any.
+    fn check_same(&self, errors: &mut Vec<SemaError>) {
+        let mir = self.mir;
+        let mut check = |same: &Same, node| {
+            if let Some(goal) = same.narrow {
+                errors.push(SemaError::Unmet {
+                    goal,
+                    at: self.location(node),
+                    bound_at: None,
+                    chain_start: 0,
+                    chain_end: 0,
+                    why: UnmetWhy::Narrow,
+                });
+            }
+        };
+        for block in mir.blocks.ids() {
+            for (nth, &statement) in (0..).zip(mir.statements(block)) {
+                if let Some(erased) = Erased::by(self.program, mir, statement)
+                    && let Some(same) = self.same.of_erased(erased)
+                {
+                    let statement = nth;
+                    check(same, self.node(Point { block, statement }));
+                }
+            }
+            if let Terminator::Call {
+                callee: Callee::Item { def, args },
+                ..
+            } = mir.blocks[block].terminator
+                && !self.program.args[args].is_empty()
+            {
+                check(self.same.of_call(def, args), mir.blocks[block].node);
+            }
+        }
+    }
+
     /// Holds each region of a parameter to what the signature states: one that outlives the
     /// end of another's has to be stated to, by the result's sources or as a reference's
     /// inner regions outlive its own.
@@ -811,7 +893,7 @@ impl<'a> Borrowck<'a> {
                         let rule = self.result_rule(short);
                         // An effect is passed after the parameters written, and named by `from`
                         // where nothing changes its implementation.
-                        let passed = program.passed_effect(self.signature, local.index() - 1);
+                        let passed = program.passed_effect(self.body.signature, local.index() - 1);
                         let is_named = passed.is_none_or(|effect| program.is_shared_effect(effect));
                         SemaError::ResultSource {
                             at,
@@ -928,26 +1010,26 @@ impl<'a> Borrowck<'a> {
         if self.is_given(position) {
             return &[ResultSource::Inner(0)];
         }
-        &self.program.result_sources[self.signature.result_from]
+        &self.program.result_sources[self.body.signature.result_from]
     }
 
     /// The name of the type parameter at a position among those in scope.
     fn param_name(&self, param: u32) -> Symbol {
         let program = self.program;
-        let slot = program.generics[self.def].start + param;
+        let slot = program.generics[self.body.def].start + param;
         program.generic_params[index::to_usize(slot)].name
     }
 
     /// Whether the region at a position of the result's is of what a closure gives at each call
     /// alike: of what it captures by reference, which its first parameter holds.
     fn is_given(&self, position: u32) -> bool {
-        self.program.positions[self.signature.given].contains(&position)
+        self.program.positions[self.body.signature.given].contains(&position)
     }
 
     /// The function as it is declared, of an instance the one it is of.
     fn declared_def(&self) -> DefId {
-        let instance = self.program.specialized(self.def);
-        instance.map_or(self.def, |instance| instance.def)
+        let instance = self.program.specialized(self.body.def);
+        instance.map_or(self.body.def, |instance| instance.def)
     }
 
     /// The rule of `DESIGN.md` that gives the function's result the sources of its region
@@ -965,7 +1047,7 @@ impl<'a> Borrowck<'a> {
             return ResultRule::Given;
         }
         let program = self.program;
-        if let Root::Closure(_) = self.root {
+        if let Root::Closure(_) = self.body.root {
             return ResultRule::Closure;
         }
         // The rule goes by the types as they are declared, which an instance has others for.

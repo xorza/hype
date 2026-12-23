@@ -1437,6 +1437,10 @@ impl SemaError {
                         program.heap,
                         "a closure that uses `${program.name(effect_def)}` does not implement ${of}: an operation of the effect changes what implements it",
                     ),
+                    .Narrow => String.from(
+                        program.heap,
+                        "${ty} implements ${of} for one reference alone, and a bound that writes a reference asks it of any",
+                    ),
                     .Absent => {
                         let is_thread = program.lang.item_of(goal.def)
                         let is_thread = (match is_thread {
@@ -2993,8 +2997,8 @@ impl SemaError {
                 location: at,
             ),
             .GenericArgCount(def:, found:, at:) => {
-                // A trait's `Self` is no argument written.
-                let first = if program.defs[def].kind == DefKind.Trait { 1_usize } else { 0 }
+                // A trait's `Self`, and an effect's, is no argument written.
+                let first = if program.defs[def].kind is .Trait | .Effect { 1_usize } else { 0 }
                 let params = &program.generic_params[
                     program.generics[def].start() + first..program.generics[def].start() +
                         written_generic_count(program, def),

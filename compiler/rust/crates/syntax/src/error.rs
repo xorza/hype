@@ -85,6 +85,8 @@ pub enum SyntaxErrorKind {
     FromInParens,
     /// `impl` before an effect of a `uses` list.
     ImplOfEffect,
+    /// The parameters of an effect, at the `[`.
+    GenericEffect,
     /// `a < b < c`: comparisons do not chain.
     ChainedComparison,
     /// A `{` that no `}` closes, by how the lines are indented.
@@ -182,6 +184,9 @@ impl SyntaxErrorKind {
             }
             Self::FromInParens => {
                 "one name after `from` stands alone, and several in parentheses, as `from (a, b)`"
+            }
+            Self::GenericEffect => {
+                "an effect takes no generic parameters, as its name alone stands for what implements it"
             }
             Self::ImplOfEffect => "an effect stands alone, as `uses Out`, or after `dyn`",
             Self::ChainedComparison => "comparisons do not chain: put one of them in parentheses",

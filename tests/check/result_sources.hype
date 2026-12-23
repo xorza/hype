@@ -147,3 +147,32 @@ fn by_name(a: &i64, b: &i64) -> i64 {
     ByName[i64].keep(&mut kept, b)
     *ByName[i64].pick(a, kept) + *ByName(x: 1_i64).item(b)
 }
+
+// One parameter of an impl for a type and for its trait: a value put in lives as long as what is
+// there, and the body of an instance of its own is told so.
+trait Put[T] { fn put(self: &mut Self, value: T) }
+struct Slot[X] { x: X }
+impl[X] Put[X] for Slot[X] { fn put(self: &mut Self, value: X) { self.x = value.move() } }
+
+fn put_named[P: Put[T], T](to: &mut P, value: T) {
+    let name = P.name
+    to.put(value.move())
+}
+
+// A reference that a bound writes stands for any, its own local's too.
+struct Sum { count: i64 }
+impl Put[&i64] for Sum { fn put(self: &mut Self, value: &i64) { self.count += *value } }
+
+fn put_local[P: Put[&i64]](to: &mut P) {
+    let local = 1_i64
+    to.put(&local)
+}
+
+fn put_all(a: &i64, b: &i64) -> i64 {
+    mut slot = Slot(x: a)
+    slot.put(b)
+    put_named(&mut slot, b)
+    mut sum = Sum(count: 0)
+    put_local(&mut sum)
+    sum.count + *slot.x
+}

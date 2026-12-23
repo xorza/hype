@@ -92,7 +92,7 @@ pub fn check_effects(borrowck: &mut Borrowck, heap: Heap, errors: &mut Vec[SemaE
             Some(found) => Some(found),
             None => {
                 let ty = mir.locals[local].ty
-                holds_param(program, ty, borrowck.def).then(|| EffectHeld.Param)
+                holds_param(program, ty, borrowck.body.def).then(|| EffectHeld.Param)
             },
         }
         if held is Some(held) {
@@ -136,7 +136,7 @@ fn origins(borrowck: &mut Borrowck, heap: Heap) -> Vec[Origin] {
                 _ => continue,
             }
             // An implementation made a pair is of a parameter that stands for one alone.
-            if !holds_param(program, erased, borrowck.def) {
+            if !holds_param(program, erased, borrowck.body.def) {
                 continue
             }
             let (regions:, ..) = borrowck.place(place)

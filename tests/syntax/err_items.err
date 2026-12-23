@@ -73,6 +73,12 @@ fn f() uses impl Out, dyn Net, impl std.io.In { }
 err_items.hype:32:20: error: an effect stands alone, as `uses Out`, or after `dyn`
 fn g(f: &fn() uses impl Out) { }
                    ^^^^
+err_items.hype:35:18: error: an effect takes no generic parameters, as its name alone stands for what implements it
+pub effect Choose[T, comptime N: usize] { fn choose(self: &Self, value: T) -> T }
+                 ^
+err_items.hype:36:12: error: an effect takes no generic parameters, as its name alone stands for what implements it
+effect None[] { fn none(self: &Self) }
+           ^
 
 File
   items:
@@ -162,3 +168,20 @@ File
                 UsedEffect form=Plain
                   effect: Name Out
       body: Block
+    Effect visibility=Public name=Choose
+      items:
+        Fn visibility=Private asyncness=Plain safety=Safe linkage=Own name=choose
+          params:
+            Param mutability=Shared name=self
+              ty: Unary op=Ref
+                operand: Name Self
+            Param mutability=Shared name=value
+              ty: Name T
+          ret: Name T
+    Effect visibility=Private name=None
+      items:
+        Fn visibility=Private asyncness=Plain safety=Safe linkage=Own name=none
+          params:
+            Param mutability=Shared name=self
+              ty: Unary op=Ref
+                operand: Name Self

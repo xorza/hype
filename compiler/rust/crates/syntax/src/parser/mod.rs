@@ -940,7 +940,8 @@ impl<'a> Parser<'a> {
         self.finish(start, Node::UsedEffect { form, effect })
     }
 
-    /// A struct, an enum, a trait, of `safety`, or an effect: a name, generics, and members in braces.
+    /// A struct, an enum, a trait, of `safety`, or an effect, which has no generics: a name, generics,
+    /// and members in braces.
     fn type_item(
         &mut self,
         start: u32,
@@ -953,6 +954,9 @@ impl<'a> Parser<'a> {
         let Some(name) = self.name() else {
             return self.error_line(start);
         };
+        if keyword == T::KwEffect && self.at(T::LBracket) {
+            self.error(SyntaxErrorKind::GenericEffect);
+        }
         let generics = self.generics();
         let node = match keyword {
             T::KwStruct => Node::Struct {
@@ -986,7 +990,6 @@ impl<'a> Parser<'a> {
                 attributes: marks.attributes,
                 visibility,
                 name,
-                generics,
                 items: self.item_body(),
             },
             _ => unreachable!("the caller saw one of the four keywords"),

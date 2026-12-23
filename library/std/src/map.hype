@@ -264,6 +264,14 @@ impl[K: Hash + Eq] KeyOf[K] for K {
     }
 }
 
+/// So a key that lives shorter than the map's looks for one: a `&K` itself is `KeyOf` those that live
+/// as long alone.
+impl[@unsized K: Hash + Eq] KeyOf[&K] for K {
+    fn is_key(self: &Self, key: &&K) -> bool {
+        **key == *self
+    }
+}
+
 impl[A: Alloc] KeyOf[String[A]] for Str {
     fn is_key(self: &Self, key: &String[A]) -> bool {
         key.as_str() == self

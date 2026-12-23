@@ -394,7 +394,6 @@ module.exports = grammar({
         optional(field("visibility", "pub")),
         "effect",
         field("name", $.name),
-        optional($._generics),
         $._item_body,
       ),
 

@@ -8,7 +8,7 @@ use collections::{BitSet, IdList, ListPool, SideTable, Table, index};
 use source::Location;
 use syntax::{Mutability, Node, NodeId, NodeList, Safety, TokenId, TokenKind};
 
-use crate::borrowck::Borrowck;
+use crate::borrowck::{Body, Borrowck, SameRegions};
 use crate::check::closure::ClosureFrame;
 use crate::check::effects::InForce;
 use crate::check::infer::InferTable;
@@ -156,6 +156,8 @@ pub(crate) struct Checker<'p> {
     unclosed: Vec<Unclosed>,
     /// What the borrows of a body break.
     borrow_errors: Vec<SemaError>,
+    /// What the calls of the bodies checked so far go by.
+    same: SameRegions,
     /// The closure whose body is being checked.
     closure_frames: Vec<ClosureFrame>,
     /// The closures of the body, in the order written.
@@ -469,6 +471,7 @@ impl<'p> Checker<'p> {
             destroyed_moves: Vec::new(),
             unclosed: Vec::new(),
             borrow_errors: Vec::new(),
+            same: SameRegions::default(),
             closure_frames: Vec::new(),
             closures: Vec::new(),
             captures: Vec::new(),
@@ -802,7 +805,12 @@ impl<'p> Checker<'p> {
         // elaborates drops: a drop that may run a destructor reads what it ends, which
         // elaboration leaves as it is.
         let errors = &mut self.borrow_errors;
-        Borrowck::run(program, def, root, &lowered, &destroying, signature, errors);
+        let body = Body {
+            def,
+            root,
+            signature,
+        };
+        Borrowck::run(program, &mut self.same, body, &lowered, &destroying, errors);
         // A body with something wrong is not run.
         if self.moved_uses.is_empty()
             && self.unclosed.is_empty()

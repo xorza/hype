@@ -73,15 +73,12 @@ pub fn generics(resolver: &mut Resolver) {
                 (list: generics, defaults: Defaults.Refused)
             },
             // The first of an effect is its `Self`, as a trait's.
-            .Effect(attributes:, generics:, ..) => {
+            .Effect(attributes:, ..) => {
                 for nth in 0..attributes.len() {
                     let attribute = resolver.nth(attributes, nth)
                     if !is_deprecated(resolver.program, resolver.file, attribute) {
                         refuse_marker(resolver, attribute)
                     }
-                }
-                if !generics.is_empty() {
-                    resolver.unsupported(resolver.nth(generics, 0)).drop()
                 }
                 let name = resolver.program.symbols.intern("Self")
                 resolver.program.generic_params.push(

@@ -119,6 +119,9 @@ it fast.
   CI each of the four has one. Refused: every case for every target on every machine, which took 12 s
   for what 2.4 s find, as the library is checked again in every run. Cost: a mistake in the code for
   another target is green here, even one that fails the build: CI's answer is the one that counts.
+- **`run` takes 1.4 s, past the second a test may take**: each of its 145 cases checks the whole library again,
+  65 of the 84 ms one takes. Refused: a check of the functions that a program reaches alone, by which an error in
+  the rest of a package is not told, in both compilers.
 - **`gate-doctest` is a lane of its own**: `cargo test --tests` leaves doc examples out, and
   `--doc` runs nothing else.
 - **`gate-self` holds the compiler in Hype to this one**, and what that one alone has, its formatter and its

@@ -173,6 +173,9 @@ fn miscounted() -> i64 uses Fs {
     load() + load("a.toml", 1_i32)
 }
 
+// An effect has no parameters.
+fn given() uses Fs[i64] { }
+
 // An operation is no value.
 fn uncalled() uses Fs {
     let read = Fs.read

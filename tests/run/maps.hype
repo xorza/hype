@@ -149,6 +149,18 @@ fn main(heap: Heap)
     print(maybe.get(&Some(0_i64)) else &none)
     print(maybe.get(&Some(1_i64)) else &none)
 
+    // A text that lives shorter than the keys looks for one.
+    mut counts: Map[&Str, i64] = Map.new(heap)
+    counts.insert("a", 7).drop()
+    counts.insert("b", 8).drop()
+    {
+        let word = String.from(heap, "a")
+        print(counts.get(word.as_str()) else &none)
+        print(counts.remove(word.as_str()))
+        print(counts.contains(word.as_str()))
+    }
+    print(counts.len())
+
     print(agrees(heap, |n| n))
     print(agrees(heap, |n| Same(n:)))
 

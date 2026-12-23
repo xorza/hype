@@ -995,7 +995,8 @@ impl Parser {
         self.finish(start, Node.UsedEffect(form:, effect_path: path))
     }
 
-    /// A struct, an enum, a trait or an effect: a name, generics, and members in braces.
+    /// A struct, an enum, a trait or an effect, which has no generics: a name, generics, and members
+    /// in braces.
     fn type_item(
         self: &mut Self,
         start: usize,
@@ -1006,6 +1007,9 @@ impl Parser {
         let keyword = self.kind()
         self.skip()
         let name = self.name() else { return self.error_line(start) }
+        if keyword == TokenKind.KwEffect && self.at(TokenKind.LBracket) {
+            self.error(SyntaxErrorKind.GenericEffect)
+        }
         let generics = self.generics()
         let docs = marks.docs
         let attributes = marks.attributes
@@ -1034,7 +1038,7 @@ impl Parser {
             },
             .KwEffect => {
                 let items = self.item_body()
-                Node.Effect(docs:, attributes:, visibility:, name:, generics:, items:)
+                Node.Effect(docs:, attributes:, visibility:, name:, items:)
             },
             _ => panic("the caller saw one of the four keywords"),
         }

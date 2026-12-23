@@ -1,0 +1,75 @@
+src/main.hype:51:18: error: `near` ends while a reference to it is still used
+        slot.put(&near)
+                 ^^^^^
+src/main.hype:52:5: note: it ends here
+    }
+    ^
+src/main.hype:60:27: error: `near` ends while a reference to it is still used
+        put_by(&mut slot, &near)
+                          ^^^^^
+src/main.hype:61:5: note: it ends here
+    }
+    ^
+src/main.hype:69:30: error: `near` ends while a reference to it is still used
+        put_named(&mut slot, &near)
+                             ^^^^^
+src/main.hype:70:5: note: it ends here
+    }
+    ^
+src/main.hype:78:19: error: `near` ends while a reference to it is still used
+        slots.put(&near)
+                  ^^^^^
+src/main.hype:79:5: note: it ends here
+    }
+    ^
+src/main.hype:87:24: error: `near` ends while a reference to it is still used
+        held = Slot(x: &near).own(far)
+                       ^^^^^
+src/main.hype:88:5: note: it ends here
+    }
+    ^
+src/main.hype:96:32: error: `near` ends while a reference to it is still used
+        held = own_by(&Slot(x: &near), far)
+                               ^^^^^
+src/main.hype:97:5: note: it ends here
+    }
+    ^
+src/main.hype:105:24: error: `near` ends while a reference to it is still used
+        held = Slot(x: &near).item(far)
+                       ^^^^^
+src/main.hype:106:5: note: it ends here
+    }
+    ^
+src/main.hype:114:36: error: `near` ends while a reference to it is still used
+        mut pair = Pair(a: far, b: &near)
+                                   ^^^^^
+src/main.hype:117:5: note: it ends here
+    }
+    ^
+src/main.hype:125:36: error: `near` ends while a reference to it is still used
+        mut pair = Pair(a: far, b: &near)
+                                   ^^^^^
+src/main.hype:131:5: note: it ends here
+    }
+    ^
+src/main.hype:139:36: error: `near` ends while a reference to it is still used
+        mut pair = Pair(a: far, b: &near)
+                                   ^^^^^
+src/main.hype:142:5: note: it ends here
+    }
+    ^
+src/main.hype:152:36: error: `near` ends while a reference to it is still used
+        mut pair = Pair(a: far, b: &near)
+                                   ^^^^^
+src/main.hype:155:5: note: it ends here
+    }
+    ^
+src/main.hype:169:5: error: `Slot[&u8]` implements `Put[&u8]` for one reference alone, and a bound that writes a reference asks it of any
+    put_local(&mut slot)
+    ^^^^^^^^^^^^^^^^^^^^
+src/main.hype:171:5: error: `Slot[&u8]` implements `Put[&u8]` for one reference alone, and a bound that writes a reference asks it of any
+    local.swap()
+    ^^^^^^^^^^^^
+src/main.hype:172:33: error: `Slot[&u8]` implements `Put[&u8]` for one reference alone, and a bound that writes a reference asks it of any
+    let hidden: &mut dyn Swap = &mut local
+                                ^^^^^^^^^^

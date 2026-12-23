@@ -2122,6 +2122,10 @@ impl SemaError {
                          effect changes what implements it",
                         program.name(effect)
                     ),
+                    UnmetWhy::Narrow => format!(
+                        "{ty} implements {of} for one reference alone, and a bound that writes a \
+                         reference asks it of any"
+                    ),
                     UnmetWhy::Absent => {
                         let is_thread = program.lang.item_of(goal.def);
                         let is_thread = is_thread.and_then(LangItem::thread_trait).is_some();
@@ -3578,8 +3582,11 @@ impl SemaError {
             ),
             Self::NotGeneric { at } => (String::from("this takes no generic arguments"), at),
             Self::GenericArgCount { def, found, at } => {
-                // A trait's `Self` is no argument written.
-                let first = u32::from(program.defs[def].kind == DefKind::Trait);
+                // A trait's `Self`, and an effect's, is no argument written.
+                let first = u32::from(matches!(
+                    program.defs[def].kind,
+                    DefKind::Trait | DefKind::Effect
+                ));
                 let params =
                     &program.generic_params[index::to_usize(program.generics[def].start + first)
                         ..index::to_usize(

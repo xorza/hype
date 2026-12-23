@@ -1,7 +1,6 @@
 //! What the regions of an associated type's value are of: those of the type an impl gives it,
 //! found through the impl, where a signature names `I.Item` alone.
 
-use alloc::vec;
 use alloc::vec::Vec;
 
 use collections::index;
@@ -28,6 +27,17 @@ pub(crate) struct ArgRegions {
 pub(crate) struct OfRegion {
     pub(crate) position: u32,
     pub(crate) region: RegionId,
+}
+
+impl ArgRegions {
+    /// An argument as itself, whatever a body hides in it.
+    pub(crate) const fn new(arg: Arg, regions: Vec<RegionId>) -> Self {
+        Self {
+            arg,
+            regions,
+            lent: Vec::new(),
+        }
+    }
 }
 
 impl AssocTy {
@@ -131,11 +141,7 @@ impl AssocTy {
         let value = (*program.assoc_values.get(item)?).ok()?;
         let mut args: Vec<ArgRegions> = bindings
             .into_iter()
-            .map(|arg| ArgRegions {
-                arg,
-                regions: vec![],
-                lent: Vec::new(),
-            })
+            .map(|arg| ArgRegions::new(arg, Vec::new()))
             .collect();
         let mut written = Vec::new();
         let header = program.impls[block].header()?;

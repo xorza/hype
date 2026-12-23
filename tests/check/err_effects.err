@@ -166,9 +166,12 @@ src/main.hype:173:5: error: expected 1 argument, found 0
 src/main.hype:173:14: error: expected 1 argument, found 2
     load() + load("a.toml", 1_i32)
              ^^^^^^^^^^^^^^^^^^^^^
-src/main.hype:178:16: error: expected a value
+src/main.hype:177:17: error: `Fs` takes 0 generic arguments, and 1 is written
+fn given() uses Fs[i64] { }
+                ^^^^^^^
+src/main.hype:181:16: error: expected a value
     let read = Fs.read
                ^^
-src/main.hype:179:5: error: expected a value
+src/main.hype:182:5: error: expected a value
     Fs.read
     ^^

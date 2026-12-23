@@ -385,7 +385,6 @@ nodes! {
         attributes: NodeList,
         visibility: Visibility,
         name: TokenId,
-        generics: NodeList,
         items: NodeList,
     },
     /// `impl[T] Trait for Type { … }`, or without `Trait for`, and `unsafe impl`.

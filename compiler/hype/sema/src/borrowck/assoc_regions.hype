@@ -7,6 +7,7 @@ use program.member_key.ImplItemKey
 use program.regions.{declared_regions, region_count}
 use program.solve.match_impl
 use program.ty.{Arg, AssocTy, TyId}
+use std.alloc.Heap
 use std.cmp.{Eq, min}
 use std.iter.Iterator
 use std.marker.Copy
@@ -21,6 +22,13 @@ pub struct ArgRegions {
     /// Those of the body's own type parameters the type holds, which are of no reference it
     /// writes.
     pub lent: Vec[RegionId],
+}
+
+impl ArgRegions {
+    /// An argument as itself, whatever a body hides in it.
+    pub fn new(heap: Heap, arg: Arg, regions: Vec[RegionId]) -> ArgRegions {
+        ArgRegions(arg:, regions: regions.move(), lent: Vec.new(heap))
+    }
 }
 
 /// A region at a position of a type's, and one it is of.
@@ -136,7 +144,7 @@ fn through_impl(
     })?
     mut args: Vec[ArgRegions] = Vec.new(program.heap)
     for arg in bindings.move() {
-        args.push(ArgRegions(arg:, regions: Vec.new(program.heap), lent: Vec.new(program.heap)))
+        args.push(ArgRegions.new(program.heap, arg, Vec.new(program.heap)))
     }
     mut written = Vec.new(program.heap)
     let header = program.impls[block].header()?

@@ -72,6 +72,9 @@ pub(crate) enum UnmetWhy {
     TooDeep,
     /// The type is a closure that uses the effect, which is not made for sharing.
     Uses(DefId),
+    /// A bound writes a reference, which stands for any, and the type's impl holds it to one that the
+    /// type has.
+    Narrow,
 }
 
 /// One search for what gives a type a trait.

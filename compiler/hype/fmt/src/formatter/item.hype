@@ -6,7 +6,7 @@ use formatter.used_names.{UseLine, use_run, used_names}
 use layout.{GroupKind, Mark, Op}
 use std.panic.panic
 use std.vec.Vec
-use syntax.node.{Node, NodeId, NodeList}
+use syntax.node.{NO_NODES, Node, NodeId, NodeList}
 use syntax.token.TokenKind
 
 pub fn file(f: &mut Formatter, docs: NodeList, items: NodeList) {
@@ -132,8 +132,8 @@ pub fn item(f: &mut Formatter, id: NodeId) {
             annotation(f, bounds)
             item_body(f, items)
         },
-        .Effect(docs:, attributes:, generics:, items:, ..) => {
-            type_head(f, docs, attributes, TokenKind.KwEffect, generics)
+        .Effect(docs:, attributes:, items:, ..) => {
+            type_head(f, docs, attributes, TokenKind.KwEffect, NO_NODES)
             item_body(f, items)
         },
         .Impl(docs:, attributes:, generics:, implemented:, ty:, items:, ..) => {

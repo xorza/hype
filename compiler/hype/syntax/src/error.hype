@@ -100,6 +100,8 @@ pub enum SyntaxErrorKind {
     FromInParens,
     /// `impl` before an effect of a `uses` list.
     ImplOfEffect,
+    /// The parameters of an effect, at the `[`.
+    GenericEffect,
     /// The fields of a variant in braces, at the `{`.
     VariantInBraces,
     /// A `{` that no `}` closes, by how the lines are indented.
@@ -192,6 +194,9 @@ impl SyntaxErrorKind {
             },
             .FromInParens => {
                 "one name after `from` stands alone, and several in parentheses, as `from (a, b)`"
+            },
+            .GenericEffect => {
+                "an effect takes no generic parameters, as its name alone stands for what implements it"
             },
             .ImplOfEffect => "an effect stands alone, as `uses Out`, or after `dyn`",
             .ChainedComparison => "comparisons do not chain: put one of them in parentheses",

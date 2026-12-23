@@ -1,0 +1,173 @@
+// What the header of an impl has one type parameter for is one type, with the lifetimes of its
+// references, wherever a call goes by the impl.
+trait Copied { fn copied(self: &Self) -> Self }
+impl Copied for &u8 { fn copied(self: &Self) -> &u8 { *self } }
+
+struct Slot[X] { x: X }
+struct Pair[A, B] { a: A, b: B }
+struct Behind[P] { p: &mut P }
+
+trait Put[T] { fn put(self: &mut Self, value: T) }
+impl[X] Put[X] for Slot[X] { fn put(self: &mut Self, value: X) { self.x = value.move() } }
+impl[X, P: Put[X]] Put[X] for Pair[P, u8] {
+    fn put(self: &mut Self, value: X) { self.a.put(value.move()) }
+}
+
+trait Own[T] {
+    type Item
+    fn own(self: &Self, value: T) -> T
+    fn item(self: &Self, value: T) -> Self.Item
+}
+impl[X: Copied] Own[X] for Slot[X] {
+    type Item = X
+    fn own(self: &Self, value: X) -> X { self.x.copied() }
+    fn item(self: &Self, value: X) -> X { self.x.copied() }
+}
+
+trait Swap { fn swap(self: &mut Self) }
+impl[X: Copied] Swap for Pair[X, X] {
+    fn swap(self: &mut Self) {
+        let a = self.a.copied()
+        self.a = self.b.copied()
+        self.b = a.move()
+    }
+}
+
+effect Turn { fn turn(self: &mut Self) }
+impl[X: Copied] Turn for Behind[Pair[X, X]] { fn turn(self: &mut Self) { self.p.swap() } }
+
+fn put_by[P: Put[T], T](to: &mut P, value: T) { to.put(value.move()) }
+fn own_by[P: Own[T], T](of: &P, value: T) -> T { of.own(value.move()) }
+// An instance of its own, as the body reflects.
+fn put_named[P: Put[T], T](to: &mut P, value: T) {
+    let name = P.name
+    to.put(value.move())
+}
+
+fn stored(far: &u8) -> u8 {
+    mut slot = Slot(x: far)
+    {
+        let near = 2_u8
+        slot.put(&near)
+    }
+    *slot.x
+}
+
+fn stored_by_a_bound(far: &u8) -> u8 {
+    mut slot = Slot(x: far)
+    {
+        let near = 2_u8
+        put_by(&mut slot, &near)
+    }
+    *slot.x
+}
+
+fn stored_by_an_instance(far: &u8) -> u8 {
+    mut slot = Slot(x: far)
+    {
+        let near = 2_u8
+        put_named(&mut slot, &near)
+    }
+    *slot.x
+}
+
+fn stored_by_an_inner_impl(far: &u8) -> u8 {
+    mut slots = Pair(a: Slot(x: far), b: 1_u8)
+    {
+        let near = 2_u8
+        slots.put(&near)
+    }
+    *slots.a.x
+}
+
+fn given(far: &u8) -> u8 {
+    mut held = far
+    {
+        let near = 2_u8
+        held = Slot(x: &near).own(far)
+    }
+    *held
+}
+
+fn given_by_a_bound(far: &u8) -> u8 {
+    mut held = far
+    {
+        let near = 2_u8
+        held = own_by(&Slot(x: &near), far)
+    }
+    *held
+}
+
+fn given_as_an_item(far: &u8) -> u8 {
+    mut held = far
+    {
+        let near = 2_u8
+        held = Slot(x: &near).item(far)
+    }
+    *held
+}
+
+fn swapped(far: &u8) -> u8 {
+    mut held = far
+    {
+        let near = 2_u8
+        mut pair = Pair(a: far, b: &near)
+        pair.swap()
+        held = pair.a
+    }
+    *held
+}
+
+fn swapped_by_a_dyn(far: &u8) -> u8 {
+    mut held = far
+    {
+        let near = 2_u8
+        mut pair = Pair(a: far, b: &near)
+        {
+            let hidden: &mut dyn Swap = &mut pair
+            hidden.swap()
+        }
+        held = pair.a
+    }
+    *held
+}
+
+fn swapped_by_an_effect(far: &u8) -> u8 {
+    mut held = far
+    {
+        let near = 2_u8
+        mut pair = Pair(a: far, b: &near)
+        with Turn = Behind(p: &mut pair) { Turn.turn() }
+        held = pair.a
+    }
+    *held
+}
+
+fn turned() uses Turn { Turn.turn() }
+
+fn swapped_by_a_user_of_an_effect(far: &u8) -> u8 {
+    mut held = far
+    {
+        let near = 2_u8
+        mut pair = Pair(a: far, b: &near)
+        with Turn = Behind(p: &mut pair) { turned() }
+        held = pair.a
+    }
+    *held
+}
+
+// A reference that a bound writes stands for any, its own local's too.
+fn put_local[P: Put[&u8]](to: &mut P) {
+    let local = 1_u8
+    to.put(&local)
+}
+struct Local[P] { p: P }
+impl[P: Put[&u8]] Swap for Local[P] { fn swap(self: &mut Self) { put_local(&mut self.p) } }
+
+fn put_in_a_slot(far: &u8) {
+    mut slot = Slot(x: far)
+    put_local(&mut slot)
+    mut local = Local(p: slot.move())
+    local.swap()
+    let hidden: &mut dyn Swap = &mut local
+}

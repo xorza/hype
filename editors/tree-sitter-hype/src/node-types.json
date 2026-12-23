@@ -4184,20 +4184,6 @@
           }
         ]
       },
-      "generics": {
-        "multiple": true,
-        "required": false,
-        "types": [
-          {
-            "type": "type_param",
-            "named": true
-          },
-          {
-            "type": "value_param",
-            "named": true
-          }
-        ]
-      },
       "items": {
         "multiple": true,
         "required": false,

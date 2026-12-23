@@ -3,12 +3,13 @@
 //! and one instance of a function that reflects. Each region of a type parameter's is of the
 //! argument, as a call holds it.
 
-use borrowck.{Borrowck, assoc_regions}
+use borrowck.{Body, Borrowck, assoc_regions}
 use borrowck.assoc_regions.{ArgRegions, OfRegion}
 use borrowck.regions.{Region, RegionId}
 use collections.bit_set.BitSet
 use collections.id.Run
 use mir.{LocalId, RESULT}
+use program.Program
 use program.adt_region.{DeclaredRegion, Variance}
 use program.instance.Instance
 use program.lazy.Lazy
@@ -26,28 +27,27 @@ use std.vec.Vec
 @derive(Copy, Eq)
 struct Held { region: RegionId, of: RegionId }
 
-/// What a caller knows the body's function by: the trait's where it is of an impl, or else the
+/// What a caller knows a body's function by: the trait's where it is of an impl, or else the
 /// one it is an instance of. A closure's own signature, and a comptime value's, declares no
 /// parameter.
-fn declared(borrowck: &Borrowck) -> Option[Instance] {
-    let program = borrowck.program
-    if program.signatures[borrowck.def] != Lazy.Done(Ok(borrowck.signature)) {
+pub fn declared(body: Body, program: &Program) -> Option[Instance] {
+    if program.signatures[body.def] != Lazy.Done(Ok(body.signature)) {
         return None
     }
-    match program.trait_fns.get(&borrowck.def) {
+    match program.trait_fns.get(&body.def) {
         Some(of_trait) => Some(*of_trait),
-        None => specialized(program, borrowck.def),
+        None => specialized(program, body.def),
     }
 }
 
 /// What the region at a position of the result's is by the signature a caller knows, where that
 /// states no parameter for it: of a type parameter's argument or of an associated type.
 pub fn param_region(borrowck: &Borrowck, position: usize) -> Option[DeclaredRegion] {
-    let Instance(def:, ..) = declared(borrowck)?
+    let Instance(def:, ..) = declared(borrowck.body, borrowck.program)?
     let ret = borrowck.program.signature(def).ret
     mut next = 0_usize
     mut found = None
-    declared_regions(borrowck.program, ret, borrowck.signature.ret, |region, count| {
+    declared_regions(borrowck.program, ret, borrowck.body.signature.ret, |region, count| {
         if Run.new(next, next + count).contains(position) && !(region is .Written(..)) {
             found = Some(region)
         }
@@ -58,10 +58,15 @@ pub fn param_region(borrowck: &Borrowck, position: usize) -> Option[DeclaredRegi
 
 /// Adds that each region of a parameter that is of a type parameter's argument outlives
 /// every other one of the same: a call holds the first to outlive the argument's, and the
-/// argument's to outlive the second, as [`relate_declared`](Self::relate_declared) does.
+/// argument's to outlive the second, as [`relate_declared`](Self::relate_declared) does, and
+/// those of two parameters that the bounds make [one](borrowck.same_regions).
 pub fn known_by_params(borrowck: &Borrowck, heap: Heap, known: &mut [BitSet[Region]]) {
-    let Instance(def:, args:) = declared(borrowck) else { return }
     let program = borrowck.program
+    let Instance(def:, args:) = declared(borrowck.body, program) else { return }
+    if program.args.get(args).is_empty() {
+        return
+    }
+    let same = borrowck.same.of_call(def, args)
     let signature = program.signature(def)
     let mir = borrowck.mir
     mut next = 0_usize
@@ -77,7 +82,7 @@ pub fn known_by_params(borrowck: &Borrowck, heap: Heap, known: &mut [BitSet[Regi
                 regions.push(RegionId.new(each))
             }
             next += count
-            ArgRegions(arg: *arg, regions: regions.move(), lent: Vec.new(heap))
+            ArgRegions.new(heap, *arg, regions.move())
         })
     }
     mut handed = Vec.new(heap)
@@ -126,7 +131,7 @@ pub fn known_by_params(borrowck: &Borrowck, heap: Heap, known: &mut [BitSet[Regi
                                 for of in &group.regions {
                                     let item = Held(
                                         region: borrowck.regions.nth(regions, position),
-                                        of: *of,
+                                        of: same.first(*of),
                                     )
                                     shorts.push(item)
                                 }
@@ -139,7 +144,7 @@ pub fn known_by_params(borrowck: &Borrowck, heap: Heap, known: &mut [BitSet[Regi
         })
         for item in &found {
             let region = borrowck.regions.nth(regions, item.position)
-            let held = Held(region:, of: item.region)
+            let held = Held(region:, of: same.first(item.region))
             if is_result {
                 shorts.push(held)
             } else {

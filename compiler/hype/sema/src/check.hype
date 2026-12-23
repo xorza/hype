@@ -1,4 +1,5 @@
-use borrowck.Borrowck
+use borrowck.{Body, Borrowck}
+use borrowck.same_regions.SameRegions
 use check.call.{call, check_variadic, is_passed_in_a_register}
 use check.closure.{ClosureFrame, capture, closure, function_value, settle_closures}
 use check.comptime_value.{comptime_if, comptime_match, comptime_value}
@@ -162,6 +163,8 @@ pub struct Checker {
     unclosed: Vec[Unclosed],
     /// What the borrows of a body break.
     borrow_errors: Vec[SemaError],
+    /// What the calls of the bodies checked so far go by.
+    same: SameRegions,
     /// The closure whose body is being checked.
     pub closure_frames: Vec[ClosureFrame],
     /// The closures of the body, in the order written.
@@ -446,6 +449,7 @@ impl Checker {
             destroyed_moves: Vec.new(heap),
             unclosed: Vec.new(heap),
             borrow_errors: Vec.new(heap),
+            same: SameRegions.new(heap),
             closure_frames: Vec.new(heap),
             closures: Vec.new(heap),
             captures: Vec.new(heap),
@@ -801,7 +805,8 @@ impl Checker {
         // elaborates drops: a drop that may run a destructor reads what it ends, which
         // elaboration leaves as it is.
         let errors = &mut self.borrow_errors
-        Borrowck.run(program, def, root, &lowered, &destroying, signature, errors)
+        let body = Body(def:, root:, signature:)
+        Borrowck.run(program, &mut self.same, body, &lowered, &destroying, errors)
         // A body with something wrong is not run.
         if self.moved_uses.is_empty() &&
                 self.unclosed.is_empty() &&

@@ -30,3 +30,7 @@ impl unsafe W { }
 struct Marked[@must_close comptime N: usize] { }
 fn f() uses impl Out, dyn Net, impl std.io.In { }
 fn g(f: &fn() uses impl Out) { }
+
+// An effect has no parameters, and what follows is read.
+pub effect Choose[T, comptime N: usize] { fn choose(self: &Self, value: T) -> T }
+effect None[] { fn none(self: &Self) }

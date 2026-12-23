@@ -85,19 +85,12 @@ impl Resolver<'_> {
                     (generics, Defaults::Refused)
                 }
                 // The first of an effect is its `Self`, as a trait's.
-                Node::Effect {
-                    attributes,
-                    generics,
-                    ..
-                } => {
+                Node::Effect { attributes, .. } => {
                     for nth in 0..attributes.len() {
                         let attribute = self.nth(attributes, nth);
                         if !self.is_deprecated(attribute) {
                             self.refuse_marker(attribute);
                         }
-                    }
-                    if !generics.is_empty() {
-                        self.unsupported(self.nth(generics, 0));
                     }
                     let name = self.program.symbols.intern("Self");
                     self.program.generic_params.push(GenericParam {

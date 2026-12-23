@@ -70,6 +70,9 @@ pub enum UnmetWhy {
     TooDeep,
     /// The type is a closure that uses the effect, which is not made for sharing.
     Uses(def: DefId),
+    /// A bound writes a reference, which stands for any, and the type's impl holds it to one that the
+    /// type has.
+    Narrow,
 }
 
 /// What a search answers: a trait, and the bounds that hold where it is asked for.

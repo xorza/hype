@@ -101,7 +101,7 @@ impl Borrowck<'_> {
                 .or_else(|| {
                     let ty = mir.locals[local].ty;
                     program
-                        .holds_param(ty, self.def)
+                        .holds_param(ty, self.body.def)
                         .then_some(EffectHeld::Param)
                 });
             if let Some(held) = held {
@@ -142,7 +142,7 @@ impl Borrowck<'_> {
                     _ => continue,
                 };
                 // An implementation made a pair is of a parameter that stands for one alone.
-                if !program.holds_param(erased, self.def) {
+                if !program.holds_param(erased, self.body.def) {
                     continue;
                 }
                 let (_, regions) = self.place(place);
