@@ -1,0 +1,85 @@
+//- package
+name = "corpus.inlined"
+allow_unsafe = ["hype.std"]
+dependencies = (std: (path: "../library/std"))
+//- main
+// A call may be replaced by what it calls, and the program gives the same: each of these is small, or
+// is called once.
+use std.out.{Out, print}
+
+@inline
+fn sign(of: i64) -> i64 {
+    if of < 0 {
+        return -1
+    }
+    if of == 0 { 0 } else { 1 }
+}
+
+// A ring, and one that calls itself.
+fn is_even(n: u32) -> bool {
+    if n == 0 { true } else { is_odd(n - 1) }
+}
+
+fn is_odd(n: u32) -> bool {
+    if n == 0 { false } else { is_even(n - 1) }
+}
+
+fn halvings(n: u32) -> u32 {
+    if n < 2 { 0 } else { halvings(n / 2) + 1 }
+}
+
+// Its memory is its own at each call, in a loop too: what one call wrote, the next does not see.
+fn first_of(values: &Array[i64, 3], at: usize) -> i64 {
+    mut kept = [0_i64, 0, 0]
+    let before = kept[at]
+    kept[at] = values[at]
+    before * 100 + kept[at]
+}
+
+// Seen through twice: the closure given is called by another.
+fn twice(f: &mut fn(i64)) {
+    f(1)
+    f(2)
+}
+
+fn four_times(f: &mut fn(i64)) {
+    twice(|by| f(by))
+    twice(|by| f(by * 10))
+}
+
+// The way out of the callee is not that of its caller.
+fn found(values: &Array[i64, 3], wanted: i64) -> Option[usize] {
+    for at in 0_usize..3 {
+        if values[at] == wanted {
+            return Some(at)
+        }
+    }
+    None
+}
+
+fn less(a: u8, b: u8) -> u8 {
+    a - b
+}
+
+@cold
+fn least(a: u8) -> u8 {
+    less(a, 9)
+}
+
+fn main()
+        uses Out {
+    print("${sign(-7)} ${sign(0)} ${sign(7)}")
+    print("${is_even(10)} ${is_odd(10)} ${halvings(100)}")
+    let values = [4_i64, 5, 6]
+    mut total = 0_i64
+    for at in 0_usize..3 {
+        total += first_of(&values, at)
+    }
+    print(total)
+    mut sum = 0_i64
+    four_times(|by| sum += by)
+    print(sum)
+    print("${found(&values, 5)} ${found(&values, 7)}")
+    print(least(20))
+    print(least(3))
+}

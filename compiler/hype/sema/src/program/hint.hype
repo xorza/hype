@@ -1,4 +1,5 @@
 use program.Program
+use program.def.{DefId, DefKind}
 use program.deprecated.is_deprecated
 use program.error.SemaError
 use source.source_file.FileId
@@ -8,8 +9,7 @@ use std.panic.panic
 use syntax.node.{Node, NodeId}
 use syntax.tokens.token_text
 
-/// A marker that hints how fast a function should be, and changes nothing it does. Nothing keeps
-/// it: it is held to where it stands until an optimizer reads it.
+/// A marker that hints how fast a function should be, and changes nothing it does.
 @derive(Copy, Eq)
 pub enum Hint {
     /// `@inline`.
@@ -25,6 +25,24 @@ pub fn hint(program: &Program, file: FileId, attribute: NodeId) -> Option[Hint] 
         "cold" => Some(Hint.Cold),
         _ => None,
     }
+}
+
+/// The hint a function is marked with: `@cold` where it has both, as keeping it out of its callers
+/// is what it can always do.
+pub fn hint_of(program: &Program, def: DefId) -> Option[Hint] {
+    let file = program.def_file(def)
+    let ast = &program.asts[file]
+    let attributes = match ast.node(program.defs[def].node) {
+        .Fn(attributes:, ..) if program.defs[def].kind == DefKind.Fn => attributes,
+        _ => return None,
+    }
+    mut found: Option[Hint] = None
+    for attribute in ast.list(attributes) {
+        if hint(program, file, *attribute) is Some(hint) && found != Some(Hint.Cold) {
+            found = Some(hint)
+        }
+    }
+    found
 }
 
 /// The name the marker `attribute` of `file` is, where it is a name alone.

@@ -25,20 +25,20 @@ struct Row { cells: Array[u16, 4], next: &u8 }
 
 struct Odd { a: Array[u8, 12] }
 
-fn cell(rows: &[Row], y: usize, x: usize) -> u16 { rows[y].cells[x] }
+@cold fn cell(rows: &[Row], y: usize, x: usize) -> u16 { rows[y].cells[x] }
 
-fn part(rows: &[Row], from: usize) -> &[Row] { &rows[from..] }
+@cold fn part(rows: &[Row], from: usize) -> &[Row] { &rows[from..] }
 
-fn next(row: &&Row) -> u8 { *(**row).next }
+@cold fn next(row: &&Row) -> u8 { *(**row).next }
 
-fn set(row: &mut Row, x: usize) { row.cells[x] += 1 }
+@cold fn set(row: &mut Row, x: usize) { row.cells[x] += 1 }
 
-unsafe fn past(at: *Odd, count: usize) -> *Odd { unsafe { at.add(count) } }
+@cold unsafe fn past(at: *Odd, count: usize) -> *Odd { unsafe { at.add(count) } }
 
 // 12 bytes each: two twos, and 3, by whose inverse the rest is multiplied.
-unsafe fn between(a: *Odd, b: *Odd) -> isize { unsafe { a.offset_from(b) } }
+@cold unsafe fn between(a: *Odd, b: *Odd) -> isize { unsafe { a.offset_from(b) } }
 
-unsafe fn bytes_between(a: *u8, b: *u8) -> isize { unsafe { a.offset_from(b) } }
+@cold unsafe fn bytes_between(a: *u8, b: *u8) -> isize { unsafe { a.offset_from(b) } }
 
 fn main() {
     let byte = 7_u8

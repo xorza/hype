@@ -1,0 +1,200 @@
+use std.alloc.Heap
+use std.cmp.{max, min}
+use std.panic.assert
+use std.vec.Vec
+
+/// The order functions are finished in, so that each has those it calls ready: layer by layer, where
+/// one calls only what is in the layers before its own, and itself or others of its ring.
+pub struct Layers {
+    /// The functions, by their places in the program, in runs by the layer.
+    list: Vec[usize],
+    starts: Vec[usize],
+    /// Whether each calls itself, by itself or through others.
+    are_rings: Vec[bool],
+}
+
+/// What each function calls, by its place.
+pub struct Calls { list: Vec[usize], starts: Vec[usize] }
+
+impl Calls {
+    pub fn new(heap: Heap) -> Self {
+        Calls(list: Vec.new(heap), starts: Vec.new(heap))
+    }
+
+    /// The function `push` adds to is the next one.
+    pub fn start(self: &mut Self) {
+        self.starts.push(self.list.len())
+    }
+
+    pub fn push(self: &mut Self, callee: usize) {
+        self.list.push(callee)
+    }
+
+    pub fn len(self: &Self) -> usize {
+        self.starts.len()
+    }
+
+    pub fn of(self: &Self, caller: usize) -> &[usize] {
+        let end = if caller + 1 == self.starts.len() {
+            self.list.len()
+        } else {
+            self.starts[caller + 1]
+        }
+        &self.list[self.starts[caller]..end]
+    }
+}
+
+/// What [Tarjan's walk](https://doi.org/10.1137/0201010) knows of a function.
+struct Met {
+    /// When it was met, counted from one, or 0 before.
+    at: usize,
+    /// The first met that it leads to and that is on the stack.
+    low: usize,
+    is_on_stack: bool,
+}
+
+impl Layers {
+    pub fn find(heap: Heap, calls: &Calls) -> Self {
+        let count = calls.len()
+        mut met: Vec[Met] = Vec.new(heap)
+        for _ in 0..count {
+            met.push(Met(at: 0, low: 0, is_on_stack: false))
+        }
+        mut layer_of: Vec[usize] = Vec.filled(heap, count, 0_usize)
+        mut are_rings: Vec[bool] = Vec.filled(heap, count, false)
+        mut stack: Vec[usize] = Vec.new(heap)
+        // The functions the walk is in, and how many calls of each it took.
+        mut walk: Vec[(caller: usize, taken: usize)] = Vec.new(heap)
+        mut met_count = 0_usize
+        mut layer_count = 0_usize
+        for first in 0..count {
+            if met[first].at != 0 {
+                continue
+            }
+            walk.push((caller: first, taken: 0))
+            // Each function is met once, and each call taken once.
+            while walk.last() is Some(last) {
+                let (caller:, taken:) = *last
+                if met[caller].at == 0 {
+                    met_count += 1
+                    met[caller] = Met(at: met_count, low: met_count, is_on_stack: true)
+                    stack.push(caller)
+                }
+                let callees = calls.of(caller)
+                if taken < callees.len() {
+                    let callee = callees[taken]
+                    let top = walk.len() - 1
+                    walk[top].taken += 1
+                    if met[callee].at == 0 {
+                        walk.push((caller: callee, taken: 0))
+                    } else if met[callee].is_on_stack {
+                        let low = min(met[caller].low, met[callee].at)
+                        met[caller].low = low
+                    }
+                    continue
+                }
+                walk.pop().drop()
+                let low = met[caller].low
+                if walk.last() is Some(above) {
+                    let above = above.caller
+                    let low = min(met[above].low, low)
+                    met[above].low = low
+                }
+                if low != met[caller].at {
+                    continue
+                }
+                // It and those above it on the stack call each other, and all else they call has its
+                // layer.
+                mut start = stack.len()
+                loop {
+                    start -= 1
+                    if stack[start] == caller {
+                        break
+                    }
+                }
+                mut layer = 0_usize
+                for member in &stack[start..] {
+                    for callee in calls.of(*member) {
+                        if !met[*callee].is_on_stack {
+                            layer = max(layer, layer_of[*callee] + 1)
+                        }
+                    }
+                }
+                let is_ring = stack.len() - start > 1 || callees.contains(&caller)
+                for member in &stack[start..] {
+                    layer_of[*member] = layer
+                    are_rings[*member] = is_ring
+                    met[*member].is_on_stack = false
+                }
+                stack.truncate(start)
+                layer_count = max(layer_count, layer + 1)
+            }
+        }
+        Layers.sorted(heap, layer_of.as_slice(), layer_count, are_rings.move())
+    }
+
+    /// Those of each layer in the order of their places.
+    fn sorted(heap: Heap, layer_of: &[usize], layer_count: usize, are_rings: Vec[bool]) -> Self {
+        // How many each has, two places on, so that the sums are where they start, a place on.
+        mut starts: Vec[usize] = Vec.filled(heap, layer_count + 2, 0_usize)
+        for layer in layer_of {
+            starts[*layer + 2] += 1
+        }
+        for nth in 2..layer_count + 2 {
+            let before = starts[nth - 1]
+            starts[nth] += before
+        }
+        mut list: Vec[usize] = Vec.filled(heap, layer_of.len(), 0_usize)
+        // Each start is moved to the end of its own, where the next one's is.
+        for function in 0..layer_of.len() {
+            let layer = layer_of[function]
+            let at = starts[layer + 1]
+            list[at] = function
+            starts[layer + 1] = at + 1
+        }
+        Layers(list: list.move(), starts: starts.move(), are_rings: are_rings.move())
+    }
+
+    pub fn count(self: &Self) -> usize {
+        self.starts.len() - 2
+    }
+
+    /// The functions of a layer.
+    pub fn of(self: &Self, layer: usize) -> &[usize] {
+        &self.list[self.starts[layer]..self.starts[layer + 1]]
+    }
+
+    /// Whether a function calls itself, by itself or through others.
+    pub fn is_ring(self: &Self, function: usize) -> bool {
+        self.are_rings[function]
+    }
+}
+
+@test
+fn a_function_is_after_all_it_calls_but_those_of_its_ring(heap: Heap) {
+    // 0 starts the program. 1, 2 and 3 are a ring that calls 5; 4 calls itself; 6 calls nothing and
+    // nothing calls it; 7 calls both 0 and 4, one of them twice.
+    let callees: Array[&[usize], 8] = [&[1, 5], &[2], &[3, 5], &[1], &[4], &[], &[], &[0, 4, 0]]
+    mut calls = Calls.new(heap)
+    for callees in &callees {
+        calls.start()
+        for callee in *callees {
+            calls.push(*callee)
+        }
+    }
+    let layers = Layers.find(heap, &calls)
+    let expected: Array[&[usize], 4] = [&[4, 5, 6], &[1, 2, 3], &[0], &[7]]
+    assert(layers.count() == expected.len())
+    for layer in 0..expected.len() {
+        let found = layers.of(layer)
+        assert(found.len() == expected[layer].len())
+        for nth in 0..found.len() {
+            assert(found[nth] == expected[layer][nth])
+        }
+    }
+    for function in 0..callees.len() {
+        assert(layers.is_ring(function) == (function >= 1 && function <= 4))
+    }
+    // A program of none.
+    assert(Layers.find(heap, &Calls.new(heap)).count() == 0)
+}

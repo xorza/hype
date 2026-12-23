@@ -18,8 +18,7 @@ use syntax::Ast;
 
 use crate::{
     Run, SCRATCH, TARGETS, bootstrap, children_beside, copy_tree, ended, executable_name, fixture,
-    library_beside, native, package, printed, repository_beside, starts_others, transcript,
-    workspace,
+    library_beside, package, printed, repository_beside, starts_others, transcript, workspace,
 };
 
 /// Where the compiler in Hype lies in the repository, and in a copy of it.
@@ -110,6 +109,8 @@ struct Build {
     above: PathBuf,
     package: String,
     target: &'static str,
+    /// Never where `build` puts it itself: that is the compiler these run.
+    output: PathBuf,
     built: String,
     /// What the executable gives, where it runs on this machine.
     ran: Option<String>,
@@ -123,18 +124,20 @@ impl Build {
             above,
             package,
             target,
+            output,
             built,
             ran,
         } = self;
-        let args = ["build", "--verify", "--target", target, package];
-        let given = transcript(hype(above, &args));
+        let path = output.to_str().unwrap();
+        let args = ["build", "--verify", "--target", target, "--output", path];
+        let given = transcript(hype(above, &[&args[..], &[package]].concat()));
         if given != *built {
             return format!("{package} for {target}:\n{given}expected:\n{built}");
         }
         let Some(ran) = ran else {
             return String::new();
         };
-        let given = transcript(ended(&mut native(above, package), above));
+        let given = transcript(ended(&mut Command::new(output), above));
         if given == *ran {
             String::new()
         } else {
@@ -454,12 +457,16 @@ fn a_program_gives_what_its_case_says() {
     let (here, others): (Vec<_>, Vec<_>) = targets.into_iter().partition(|&it| is_host(it));
     // The longest first, so that none is left to run alone at the end.
     let root = COMPILER.ancestors().nth(6).unwrap();
+    let compilers = SCRATCH.folder("self/compilers", &[]);
+    let output =
+        |above: &Path, name: &str, target: &str| above.join(format!("{name}-{target}.exe"));
     let mut builds: Vec<Build> = targets
         .into_iter()
         .map(|target| Build {
             above: root.to_path_buf(),
             package: String::from(PACKAGE),
             target,
+            output: output(&compilers, "hype", target),
             built: String::from(WELL),
             ran: None,
         })
@@ -470,6 +477,7 @@ fn a_program_gives_what_its_case_says() {
             above: case.above(),
             package: case.name(),
             target,
+            output: output(&case.above(), &case.name(), target),
             built: String::from(WELL),
             ran: is_host(target).then(|| expected.clone()),
         }));
@@ -479,6 +487,7 @@ fn a_program_gives_what_its_case_says() {
             above: case.above(),
             package: case.name(),
             target,
+            output: output(&case.above(), &case.name(), target),
             built: expected.clone(),
             ran: None,
         }));
@@ -496,6 +505,7 @@ fn a_program_gives_what_its_case_says() {
                 above: case.above(),
                 package: case.name(),
                 target,
+                output: output(&case.above(), &case.name(), target),
                 built: String::from(part("build").unwrap()),
                 ran: ran.filter(|_| is_host(target)).map(String::from),
             });

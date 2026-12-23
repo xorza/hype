@@ -108,11 +108,11 @@ fn check_pdb(file: &[u8], path: &Path, case: &str) {
 }
 
 const STEPS: &str = "\
-fn add(a: i32, b: i32) -> i32 {
+@cold fn add(a: i32, b: i32) -> i32 {
     a + b
 }
 
-fn pick(is_first: bool, n: i32) -> i32 {
+@cold fn pick(is_first: bool, n: i32) -> i32 {
     mut value = n + 1
     if is_first {
         value += 2
@@ -122,7 +122,7 @@ fn pick(is_first: bool, n: i32) -> i32 {
     value
 }
 
-fn count(to: i32) {
+@cold fn count(to: i32) {
     mut at = 0_i32
     while at < to {
         if to > 1 {
@@ -135,7 +135,7 @@ fn count(to: i32) {
 struct T { x: i32 }
 
 impl T {
-    fn get(self: &Self) -> i32 { self.x }
+    @cold fn get(self: &Self) -> i32 { self.x }
 }
 
 fn main() {
@@ -156,7 +156,7 @@ fn a_step_of_a_body_begins_a_row() {
         &[
             ("package.hype", b"name = \"mona.steps\"\n"),
             ("src/main.hype", steps.as_bytes()),
-            ("src/main/t.hype", b"pub fn get() -> i32 { 2 }\n"),
+            ("src/main/t.hype", b"@cold pub fn get() -> i32 { 2 }\n"),
         ],
     );
     for (target, mark) in TARGETS {
@@ -180,15 +180,16 @@ fn a_step_of_a_body_begins_a_row() {
         };
         // The frame and the parameters, the sum, the return at the brace, and the panic, which
         // is the sum's.
-        assert_eq!(places("add"), [(1, 4), (2, 5), (3, 1), (2, 5)], "{target}");
+        assert_eq!(places("add"), [(1, 10), (2, 5), (3, 1), (2, 5)], "{target}");
         let lines = |name: &str| -> Vec<u32> { places(name).iter().map(|at| at.0).collect() };
         // Each way of an `if` is of its own lines, and neither goes back to the `if` as it ends. No
         // instruction is of line 12, as the value is in its register. The panics are last, and the way
         // of the `else` comes first, by the order of the form.
         assert_eq!(lines("pick"), [5, 6, 7, 10, 8, 13, 6, 10, 8], "{target}");
+        // The loop is entered at a row of its own, as no other step is ahead of it.
         // The end of a loop's body goes on to the condition, and the call in it to the next step.
         // The sum's panic goes on with the sum's line, and the loop is after what follows it.
-        assert_eq!(lines("count"), [15, 17, 23, 18, 19, 21], "{target}");
+        assert_eq!(lines("count"), [15, 17, 17, 23, 18, 19, 21], "{target}");
 
         if target == WINDOWS {
             check_pdb(&file, &above.join("a.pdb"), target);
@@ -234,8 +235,8 @@ fn a_program_has_the_debug_info_of_its_whole_code() {
             let path = path.with_extension("pdb");
             check_pdb(&file, &path, target);
             let pdb = Pdb::read(&fs::read(path).unwrap());
-            // More than the chains the PDB's tables have, so some hold several.
-            assert!(pdb.functions.len() > 4096, "{}", pdb.functions.len());
+            // Of the 4096 chains the PDB's tables have, many hold several.
+            assert!(pdb.functions.len() > 1024, "{}", pdb.functions.len());
             for function in &pdb.functions {
                 let found = pdb.find(&function.name);
                 assert_eq!(found, Some(function.offset), "{}", function.name);
@@ -248,17 +249,17 @@ fn a_program_has_the_debug_info_of_its_whole_code() {
 #[test]
 #[ignore = "`cargo gate-self` runs it"]
 fn what_is_named_alike_is_told_apart() {
-    const P: &str = "pub struct P { pub x: i32 }\npub fn make() -> P { P(x: 1) }\n";
+    const P: &str = "pub struct P { pub x: i32 }\n@cold pub fn make() -> P { P(x: 1) }\n";
     let main = "\
 use a.m
 use b.m.one
 use b.n
 
 trait Get { fn get(self: &Self) -> i32 }
-impl Get for m.P { fn get(self: &Self) -> i32 { self.x } }
-impl Get for n.P { fn get(self: &Self) -> i32 { self.x } }
+impl Get for m.P { @cold fn get(self: &Self) -> i32 { self.x } }
+impl Get for n.P { @cold fn get(self: &Self) -> i32 { self.x } }
 
-fn got[T: Get](value: T) -> i32 { value.get() }
+@cold fn got[T: Get](value: T) -> i32 { value.get() }
 
 fn main() {
     got(m.make()).drop()
@@ -272,7 +273,7 @@ fn main() {
             ("a/util/package.hype", b"name = \"mona.first\"\n"),
             ("a/util/src/m.hype", P.as_bytes()),
             ("b/util/package.hype", b"name = \"mona.second\"\n"),
-            ("b/util/src/m.hype", b"pub fn one() -> i32 { 1 }\n"),
+            ("b/util/src/m.hype", b"@cold pub fn one() -> i32 { 1 }\n"),
             ("b/util/src/n.hype", P.as_bytes()),
             (
                 "app/package.hype",

@@ -80,8 +80,9 @@ pub trait Machine {
   block's start and whose place per edge are rules to remember.
 - **A pass writes a new function and changes none.** It walks the old one, and each instruction goes through one `push`
   that folds constants, simplifies, and finds an equal one computed before it. So every pass simplifies what it makes,
-  putting a callee in is the same walk, and there is no edit of a list in place. Two buffers a thread, no allocation once
-  they are large. My own choice, for flat tables. Refused: edits in place, which need links between instructions and leave
+  and there is no edit of a list in place. Two buffers a thread, no allocation once
+  they are large. Putting callees in is a pass of its own, which copies and no more. My own choice, for flat tables.
+  Refused: edits in place, which need links between instructions and leave
   holes. Cost: a copy a pass.
 - **Every local starts in a slot, and a walk makes values of the slots whose address goes nowhere**, piece by piece. It
   runs until the address of none is in another, and again after inlining, when the `&self` of a method is gone. A block
@@ -119,8 +120,10 @@ pub trait Machine {
 - **The call graph is taken a layer at a time, each layer by all threads.** A function depends on its callees alone, so
   the bytes do not depend on how the threads ran. Functions that call each other in a ring stay calls.
 - **By size: 40 instructions of `Ir`, 120 with `@inline`, any size where it is the only call**, and none into a function
-  past 10,000. 67% of the calls are of functions under 40 instructions of today's longer code. The numbers are first ones,
-  and batch 4 sets them by measurement.
+  past 10,000. [Measured](research/2026-12-23-optimizing-backend.md#inlining): 20 and 80 are both slower.
+- **One of a frame over 1 KiB stays a call**, as its callers would keep that memory while they call others, and one that
+  calls itself would go less deep. My own number.
+- **`@cold` keeps a function out of its callers**, and the cases of `tests/ir` see one function at a time by it.
 - **A call through a table that is known is a call of the function**, and then goes in as any other. So `xs.each(|x| …)`
   and `lock(|c| …)` end with no call, once `each` is in its caller. A table counts as a call in the graph, so the closure
   is ready.
@@ -167,9 +170,6 @@ pub trait Machine {
 
 Each batch leaves the gate green. The compiler in Rust changes in none.
 
-- [ ] **4. Inlining.** The graph and its layers; the size limits, set by measurement; calls through known tables; `sema`
-  keeps `@inline` and `@cold`. Cases: a ring; a function called once; a closure through `each`; a panic inside, whose line
-  stays; two builds with different numbers of threads give the same bytes. *Expected: about 3 s.*
 - [ ] **5. Debug info of what was put in.** `Row` carries its origin; the DWARF and the PDB have the tree of calls. The
   debuggers of `gate-debug` name each function of a stack that is one frame, and `debug_info.rs` reads the tree on every
   target.
@@ -192,4 +192,7 @@ Each batch leaves the gate green. The compiler in Rust changes in none.
 - **3, how registers are given.** One walk in place of a pass that spills and one that assigns, as decided above now.
 - **3, selection stands beside the form.** `Selected` says which instructions are left and what each asks of the
   registers, and `Plan` where each value is. So the form knows no machine, and `ir` holds it to one set of rules.
+- **4, a pass of its own.** Callees go in by a plain copy, which the one walk then simplifies, in place of that walk itself:
+  it would have had to keep two functions' state at once.
+- **4, what it gained.** The compiler checks itself in 2.3 s, where it took 4.9, and is 6.7 MB, where it was 5.7.
 - **3, what it gained.** The compiler checks itself in 4.9 s, where it took 9.7, and is 5.7 MB, where it was 7.9.

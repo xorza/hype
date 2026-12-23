@@ -2,7 +2,7 @@ use checks.Checks
 use code.Label
 use collections.id.{Id, Run}
 use frame.Frame
-use ir.function.{BlockId, ENTRY, Function, Origin}
+use ir.function.{BlockId, ENTRY, Function, OWN, Origin}
 use ir.inst.{Class, ValueId}
 use machine.{BranchStep, Machine, Place, Places, Step}
 use names.{Item, Names, SLOT_SIZE, TABLE_SLOTS}
@@ -58,9 +58,7 @@ impl[M: Machine] Emitter[M] {
             let label = self.asm.code_mut().label()
             self.buffers.labels.push(label)
         }
-        // The function's own origin is its first.
-        let origin = function.origins[function.blocks[ENTRY].origin]
-        let declared = self.program.def_location(origin.def).span.start
+        let declared = self.program.def_location(function.origins[OWN].def).span.start
         self.asm.code_mut().row(declared)
         self.asm.enter(self.plan.saved.as_slice(), self.frame.size)
         for block in function.blocks.ids() {
@@ -114,9 +112,10 @@ impl[M: Machine] Emitter[M] {
         self.row(self.function.blocks[block].origin)
     }
 
-    /// The code written next is that of a step of the program.
+    /// The code written next is that of a step of the function: of a call, where what it calls stands
+    /// in its place.
     fn row(self: &mut Self, origin: Id[Origin]) {
-        let Origin(def:, node:, ..) = self.function.origins[origin]
+        let Origin(def:, node:, ..) = self.function.outermost(origin)
         let at = self.program.step_location(def, node)
         self.asm.code_mut().row(at.span.start)
     }
@@ -228,8 +227,15 @@ impl[M: Machine] Emitter[M] {
         let block = self.function.blocks[id]
         let next = BlockId.new(id.index() + 1)
         match block.end {
-            // A jump is no step of the program: it is of the one before.
-            .Jump(to:, ..) => self.go(id, 0, to, next),
+            // A jump is no step of the program: it is of the one before. Where the function has none
+            // yet, its body starts with what the jump moves, or a debugger would stop at the head of a
+            // loop, and at each turn.
+            .Jump(to:, ..) => {
+                if id == ENTRY && self.plan.blocks[id.index()].is_empty() {
+                    self.row(block.origin)
+                }
+                self.go(id, 0, to, next)
+            },
             .Return(..) => {
                 self.row(block.origin)
                 self.asm.leave(self.plan.saved.as_slice())
@@ -287,7 +293,7 @@ impl[M: Machine] Emitter[M] {
             self.asm.code_mut().bind(check.label)
             let Origin(def:, node:, ..) = self.function.origins[check.origin]
             let at = self.program.location(def, node)
-            self.asm.code_mut().row(at.span.start)
+            self.row(check.origin)
             let line = self.names.line(self.program, check.kind, at)
             let integers = &self.registers.hype.integers
             self.asm.address_of(integers[0].reg(), line.name)

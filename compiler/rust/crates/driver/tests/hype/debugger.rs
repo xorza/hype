@@ -12,11 +12,11 @@ use crate::self_hosted::hype;
 use crate::{SCRATCH, printed};
 
 const MAIN: &str = "\
-fn add(a: i64, b: i64) -> i64 {
+@cold fn add(a: i64, b: i64) -> i64 {
     a + b
 }
 
-fn total(count: i64) -> i64 {
+@cold fn total(count: i64) -> i64 {
     mut sum = 0_i64
     mut at = 0_i64
     while at < count {
@@ -32,16 +32,15 @@ fn main() {
 ";
 
 /// The function and the line of each stop, then of each caller at the last one.
-const STOPS: [(&str, u32); 10] = [
-    // At the function, past what makes its frame, then by line.
-    ("main.total", 6),
-    ("main.total", 7),
+const STOPS: [(&str, u32); 8] = [
+    // At the function, past what makes its frame and once, before the loop that no other step is
+    // ahead of. Then by line.
     ("main.total", 8),
     ("main.total", 9),
-    // Into the call, and out of it.
+    // Into the call, and out of it, to the step after it, as the sum is where the call gave it.
     ("main.add", 2),
-    ("main.total", 9),
     ("main.total", 10),
+    ("main.total", 8),
     // On to a stop at a line, whose callers are two.
     ("main.add", 2),
     ("main.total", 9),
@@ -54,10 +53,6 @@ set pagination off
 set debuginfod enabled off
 break main.total
 run
-frame
-next
-frame
-next
 frame
 next
 frame
@@ -80,10 +75,6 @@ run
 frame info
 next
 frame info
-next
-frame info
-next
-frame info
 step
 frame info
 finish
@@ -101,8 +92,7 @@ up
 /// order it stands in memory.
 const LINES: &str = "\
 main.add main.hype:1 main.hype:2 main.hype:3 main.hype:2
-main.total main.hype:5 main.hype:6 main.hype:7 main.hype:8 main.hype:9 main.hype:10 main.hype:12 \
-main.hype:13 main.hype:10
+main.total main.hype:5 main.hype:8 main.hype:13 main.hype:9 main.hype:10
 ";
 
 #[test]

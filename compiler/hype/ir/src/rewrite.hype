@@ -2,9 +2,8 @@
 //! function sees becomes values, and each instruction goes through [`Writer.push`].
 
 use collections.id.{Id, NO_RUN, Run, items_of}
-use collections.table.Table
 use dominators.Dominators
-use function.{BlockId, ENTRY, End, Function, Slot}
+use function.{BlockId, ENTRY, End, Function, OWN, Origin, Slot}
 use inst.{Access, Class, Op, Test, ValueId}
 use joins.Joins
 use live.Live
@@ -46,6 +45,8 @@ pub struct Rewriter {
     takes_of: Vec[Run],
     /// The block that each is now, by its index.
     blocks: Vec[Option[BlockId]],
+    /// Where in the program's text each origin is now, by its index: only one that is still used.
+    origins: Vec[Option[Id[Origin]]],
     /// The ways to each block that were written before it, in lists by their next one.
     ways: Vec[Way],
     ways_of: Vec[Option[usize]],
@@ -98,6 +99,7 @@ impl Rewriter {
             takes: Vec.new(heap),
             takes_of: Vec.new(heap),
             blocks: Vec.new(heap),
+            origins: Vec.new(heap),
             ways: Vec.new(heap),
             ways_of: Vec.new(heap),
             values: Vec.new(heap),
@@ -115,8 +117,6 @@ impl Rewriter {
         }
         self.leave(usize.from(0xffff_ffff_u32))
         self.finish()
-        let origins = replace(&mut function.origins, Table.new(self.heap))
-        self.writer.out.origins = origins.move()
         let old = replace(function, replace(&mut self.writer.out, Function.new(self.heap)))
         self.writer.out = old.move()
         self.pieces.list.ids().any(|piece| self.pieces.is_value(piece))
@@ -126,6 +126,9 @@ impl Rewriter {
     fn start(self: &mut Self, old: &Function) {
         let count = old.blocks.len()
         self.writer.clear(old.insts.len())
+        self.origins.clear()
+        self.origins.resize(old.origins.len(), None)
+        self.origin(old, OWN).drop()
         self.preds.find(old)
         self.live.find(old, &self.preds)
         let is_ordered = self.dominators.find(old)
@@ -194,7 +197,8 @@ impl Rewriter {
         let (start:, end:) = self.dominators.places(id)
         self.leave(start)
         self.scopes.push(Scope(end:, known: self.writer.known(), before: self.before.len()))
-        self.writer.origin = old.blocks[id].origin
+        let origin = self.origin(old, old.blocks[id].origin)
+        self.writer.origin = origin
         self.enter(old, id, start)
         for nth in old.blocks[id].insts {
             let value = ValueId.new(nth)
@@ -202,8 +206,23 @@ impl Rewriter {
                 self.inst(old, value)
             }
         }
-        self.writer.origin = old.blocks[id].origin
+        self.writer.origin = origin
         self.end(old, id)
+    }
+
+    /// An origin as it is now. It calls itself for each call that what is written there was put in the
+    /// place of, one in another.
+    fn origin(self: &mut Self, old: &Function, id: Id[Origin]) -> Id[Origin] {
+        if self.origins[id.index()] is Some(now) {
+            return now
+        }
+        mut origin = old.origins[id]
+        if origin.inlined_at is Some(at) {
+            origin.inlined_at = Some(self.origin(old, at))
+        }
+        let now = self.writer.out.origins.push(origin)
+        self.origins[id.index()] = Some(now)
+        now
     }
 
     /// Begins a block, and what it takes: where each way to it gives one value, that is it.
@@ -380,7 +399,8 @@ impl Rewriter {
 
     fn inst(self: &mut Self, old: &Function, id: ValueId) {
         let inst = old.insts[id]
-        self.writer.origin = inst.origin
+        let origin = self.origin(old, inst.origin)
+        self.writer.origin = origin
         let value = match inst.op {
             .Slot(slot) => {
                 let slot = match self.slots[slot.index()] {
@@ -513,7 +533,10 @@ impl Rewriter {
         ] {
             if *is_split {
                 self.writer.start(&[]).drop()
+                // What it gives is in that block alone.
+                let known = self.writer.known()
                 self.jump(old, *to, NO_RUN)
+                self.writer.forget(known)
             } else {
                 self.way(*to, 0, *test, false)
             }

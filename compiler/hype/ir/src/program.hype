@@ -2,7 +2,9 @@ use build.Builder
 use dump.dump
 use error.Unbuilt
 use function.Function
-use name.Name
+use inline.{Facts, Finished, Going, Inliner}
+use inst.Op
+use layers.{Calls, Layers}
 use rewrite.Rewriter
 use sema.program.Program
 use sema.program.instance.InstanceId
@@ -11,6 +13,7 @@ use sema.program.vtable.vtable_instances
 use std.alloc.Heap
 use std.cmp.min
 use std.map.Map
+use std.marker.Sync
 use std.mem.replace
 use std.panic.panic
 use std.string.String
@@ -19,132 +22,83 @@ use std.threads.{Threads, each}
 use std.vec.Vec
 use verify.verify
 
-/// How many threads build functions at most, where the machine runs as many.
-comptime BUILDERS_MAX: usize = 64
+/// How many threads make functions at most, where the machine runs as many.
+comptime WORKERS_MAX: usize = 64
 
-/// How many functions a thread is started for: building them takes longer than starting it.
-comptime FUNCTIONS_PER_BUILDER: usize = 8
+/// How many functions a thread is started for: making them takes longer than starting it.
+comptime FUNCTIONS_PER_WORKER: usize = 8
 
 /// The most times a function is written again. Each turns into values what the time before gave the
 /// address of, so it is how many references deep one is seen through.
 comptime REWRITES_MAX: u32 = 8
 
+/// How often calls of a function are replaced: once for what it calls, and again for what a table
+/// that comes with that is found to call, so it is how many closures deep one is seen through.
+comptime ROUNDS_MAX: u32 = 4
+
 /// Every function of an executable that a source file holds.
 pub struct Functions {
-    /// In the order they were first reached: what the program starts at, then what each of those
+    /// In the order they are first reached: what the program starts at, then what each of those
     /// before names.
     pub list: Map[InstanceId, Function],
 }
 
-/// What one thread builds functions with, and those it built, each with its place in the round.
+/// What one thread makes functions with, and those it made, each with its place in the round.
 struct Worker {
     builder: Builder,
     rewriter: Rewriter,
-    built: Vec[(nth: usize, function: Function)],
+    inliner: Inliner,
+    made: Vec[(nth: usize, function: Function)],
     error: Option[(nth: usize, error: Unbuilt)],
 }
 
 impl Functions {
     /// Those of a program that starts at `entry`: what it reaches, by a call or by an address.
-    ///
-    /// It goes in rounds, each of the functions the round before it named first. Those of a round
-    /// are built by several threads and join the others in the order they were named, so the order is
-    /// the same however the threads ran.
     pub fn build(heap: Heap, program: &Program, entry: InstanceId) -> Result[Self, Unbuilt]
             uses Threads {
         mut workers: Vec[Worker] = Vec.new(heap)
-        for _ in 0..BUILDERS_MAX {
+        for _ in 0..WORKERS_MAX {
             workers.push(
                 Worker(
                     builder: Builder.new(heap),
                     rewriter: Rewriter.new(heap),
-                    built: Vec.new(heap),
+                    inliner: Inliner.new(heap),
+                    made: Vec.new(heap),
                     error: None,
                 ),
             )
         }
-        mut functions = Functions(list: Map.new(heap))
-        mut reached = Reached(program:, met: Map.new(heap), waiting: Vec.new(heap))
-        reached.meet(entry)
-        if program.runtime_start() is Some(runtime) {
-            reached.meet(runtime)
+        mut reached = Reached.new(heap, program, entry)
+        mut functions = build_all(heap, &mut reached, workers.as_mut_slice())?
+        let layers = Layers.find(heap, &calls_of(heap, &reached, functions.as_slice()))
+        mut finished = Finished(
+            facts: facts_of(heap, functions.as_slice()),
+            going: going_of(heap, &reached, functions.as_slice(), &layers),
+            functions: functions.move(),
+            places: reached.places.move(),
+        )
+        for layer in 0..layers.count() {
+            inline_layer(heap, program, &mut finished, layers.of(layer), workers.as_mut_slice())
         }
-        if program.panic_lock() is Some(lock) {
-            reached.meet(lock)
-        }
-        // An instance is met once, so this ends after the program's.
-        while !reached.waiting.is_empty() {
-            let round = replace(&mut reached.waiting, Vec.new(heap))
-            functions.build_round(heap, program, round.as_slice(), workers.as_mut_slice())?
-            for instance in &round {
-                let function = functions.list.get(instance) else { panic("it is built") }
-                reached.function(function)
-            }
-        }
-        Ok(functions.move())
-    }
 
-    /// Builds the functions of a round. An error is that of the first that has one.
-    fn build_round(
-        self: &mut Self,
-        heap: Heap,
-        program: &Program,
-        round: &[InstanceId],
-        workers: &mut [Worker],
-    ) -> Result[(), Unbuilt]
-            uses Threads {
-        let count = min(1 + round.len() / FUNCTIONS_PER_BUILDER, workers.len())
-        let next = Atomic.new(0_usize)
-        each(&mut workers[..count], |worker| {
-            loop {
-                let nth = next.add(1)
-                if nth >= round.len() {
-                    break
-                }
-                match worker.builder.build(program, round[nth]) {
-                    Ok(function) => {
-                        mut function = function.move()
-                        for _ in 0..REWRITES_MAX {
-                            if !worker.rewriter.rewrite(&mut function) {
-                                break
-                            }
-                        }
-                        worker.built.push((nth:, function: function.move()))
-                    },
-                    Err(error) => if worker.error is None { worker.error = Some((nth:, error:)) },
-                }
-            }
-        })
+        // What every call was put in the place of is reached no more.
         mut functions: Vec[Option[Function]] = Vec.new(heap)
-        for _ in round {
-            functions.push(None)
+        for function in finished.functions.move() {
+            functions.push(Some(function.move()))
         }
-        mut first: Option[(nth: usize, error: Unbuilt)] = None
-        for worker in &mut workers[..count] {
-            loop {
-                let (nth:, function:) = worker.built.pop() else { break }
-                functions[nth] = Some(function.move())
-            }
-            if worker.error is Some(found) {
-                let is_first = match first {
-                    Some(first) => found.nth < first.nth,
-                    None => true,
-                }
-                if is_first {
-                    first = Some(found)
-                }
-            }
+        mut left = Functions(list: Map.new(heap))
+        mut reached = Reached.new(heap, program, entry)
+        // An instance is met once, so this ends after the program's.
+        mut next = 0_usize
+        while next < reached.list.len() {
+            let instance = reached.list[next]
+            next += 1
+            let place = finished.places.get(&instance) else { panic("it was reached before") }
+            let function = replace(&mut functions[*place], None) else { panic("it is met once") }
+            reached.function(&function)
+            left.list.insert(instance, function.move()).drop()
         }
-        if first is Some(first) {
-            fail first.error
-        }
-        mut nth = 0_usize
-        for function in functions.move() {
-            let function = function.move() else { panic("each function of the round is built") }
-            self.list.insert(round[nth], function.move()).drop()
-            nth += 1
-        }
-        Ok(())
+        Ok(left.move())
     }
 
     /// Appends every function as text, each held to be well formed.
@@ -159,30 +113,251 @@ impl Functions {
     }
 }
 
-/// The functions reached, and those of them that are still to build.
-struct Reached { program: &Program, met: Map[InstanceId, ()], waiting: Vec[InstanceId] }
-
-impl Reached {
-    fn meet(self: &mut Self, instance: InstanceId) {
-        if self.met.insert(instance, ()) is None {
-            self.waiting.push(instance)
+/// Builds each function a program reaches, by their places.
+///
+/// It goes in rounds, each of the functions the round before it named first. Those of a round are built
+/// by several threads and join the others in the order they were named, so the order is the same however
+/// the threads ran. An error is that of the first that has one.
+fn build_all(
+    heap: Heap,
+    reached: &mut Reached,
+    workers: &mut [Worker],
+) -> Result[Vec[Function], Unbuilt]
+        uses Threads {
+    let program = reached.program
+    mut functions: Vec[Function] = Vec.new(heap)
+    // An instance is met once, so this ends after the program's.
+    while functions.len() < reached.list.len() {
+        let start = functions.len()
+        let round = &reached.list[start..]
+        let made = by_all(heap, workers, round.len(), |worker, nth| {
+            match worker.builder.build(program, round[nth]) {
+                Ok(function) => {
+                    mut function = function.move()
+                    simplify(&mut worker.rewriter, &mut function)
+                    Some(function.move())
+                },
+                Err(error) => {
+                    if worker.error is None {
+                        worker.error = Some((nth:, error:))
+                    }
+                    None
+                },
+            }
+        })
+        mut first: Option[(nth: usize, error: Unbuilt)] = None
+        for worker in &*workers {
+            if worker.error is Some(found) {
+                let is_first = match first {
+                    Some(first) => found.nth < first.nth,
+                    None => true,
+                }
+                if is_first {
+                    first = Some(found)
+                }
+            }
+        }
+        if first is Some(first) {
+            fail first.error
+        }
+        for function in made.move() {
+            functions.push(function.move() else { panic("each of the round is built") })
+        }
+        for nth in start..functions.len() {
+            reached.function(&functions[nth])
         }
     }
+    Ok(functions.move())
+}
 
-    /// Meets what a function names, in the order it does.
-    fn function(self: &mut Self, function: &Function) {
+/// Runs `make` for each of `count` numbers by several threads, each number once, and gives what each
+/// made by its number.
+fn by_all(
+    heap: Heap,
+    workers: &mut [Worker],
+    count: usize,
+    make: &fn(&mut Worker, usize) -> Option[Function] + Sync,
+) -> Vec[Option[Function]]
+        uses Threads {
+    let running = min(1 + count / FUNCTIONS_PER_WORKER, workers.len())
+    let next = Atomic.new(0_usize)
+    each(&mut workers[..running], |worker| {
+        loop {
+            let nth = next.add(1)
+            if nth >= count {
+                break
+            }
+            if make(worker, nth) is Some(function) {
+                worker.made.push((nth:, function: function.move()))
+            }
+        }
+    })
+    mut functions: Vec[Option[Function]] = Vec.new(heap)
+    for _ in 0..count {
+        functions.push(None)
+    }
+    for worker in &mut workers[..running] {
+        loop {
+            let (nth:, function:) = worker.made.pop() else { break }
+            functions[nth] = Some(function.move())
+        }
+    }
+    functions
+}
+
+fn simplify(rewriter: &mut Rewriter, function: &mut Function) {
+    for _ in 0..REWRITES_MAX {
+        if !rewriter.rewrite(function) {
+            break
+        }
+    }
+}
+
+/// Puts into the functions of a layer what they call, which is of the layers before. Those of a ring
+/// call each other, and none of them goes into another.
+fn inline_layer(
+    heap: Heap,
+    program: &Program,
+    finished: &mut Finished,
+    layer: &[usize],
+    workers: &mut [Worker],
+)
+        uses Threads {
+    let ready = &*finished
+    let made = by_all(heap, workers, layer.len(), |worker, nth| {
+        mut now: Option[Function] = None
+        for _ in 0..ROUNDS_MAX {
+            let from = match &now {
+                Some(function) => function,
+                None => &ready.functions[layer[nth]],
+            }
+            let expanded = worker.inliner.expand(heap, program, ready, from) else { break }
+            mut function = expanded.move()
+            simplify(&mut worker.rewriter, &mut function)
+            now = Some(function.move())
+        }
+        now
+    })
+    mut nth = 0_usize
+    for function in made.move() {
+        if function.move() is Some(function) {
+            finished.facts[layer[nth]] = Facts.of(&function)
+            finished.functions[layer[nth]] = function.move()
+        }
+        nth += 1
+    }
+}
+
+fn facts_of(heap: Heap, functions: &[Function]) -> Vec[Facts] {
+    mut facts = Vec.new(heap)
+    for function in functions {
+        facts.push(Facts.of(function))
+    }
+    facts
+}
+
+/// What each function calls. One that names a table counts as calling what is in it, so that is ready
+/// where the call through it is found to be one of that.
+fn calls_of(heap: Heap, reached: &Reached, functions: &[Function]) -> Calls {
+    mut calls = Calls.new(heap)
+    for function in functions {
+        calls.start()
         for inst in &function.insts {
             match inst.op {
-                .Call(callee: .Function(instance), ..) |
-                .Name(.Function(instance)) |
-                .Name(.ThreadEntry(instance)) |
-                .Syscall(run: Some(instance), ..) => self.meet(instance),
-                // Those of a table are its slots', whichever of them are called.
-                .Name(.Table(table)) => for instance in vtable_instances(self.program, table) {
-                    self.meet(*instance)
+                .Call(callee: .Function(callee), ..) => calls.push(reached.place(callee)),
+                .Name(.Table(table)) => for callee in vtable_instances(reached.program, table) {
+                    calls.push(reached.place(*callee))
                 },
                 _ => { },
             }
         }
+    }
+    calls
+}
+
+/// How each function may go into its callers.
+fn going_of(heap: Heap, reached: &Reached, functions: &[Function], layers: &Layers) -> Vec[Going] {
+    let program = reached.program
+    // How often each is called, and whether something else names it: what the system or the runtime
+    // calls is named by them.
+    mut calls: Vec[usize] = Vec.filled(heap, functions.len(), 0_usize)
+    mut named: Vec[usize] = Vec.new(heap)
+    for root in 0..reached.root_count {
+        named.push(root)
+    }
+    for function in functions {
+        for inst in &function.insts {
+            if inst.op is .Call(callee: .Function(callee), ..) {
+                calls[reached.place(callee)] += 1
+            } else {
+                each_named(program, inst.op, |instance| named.push(reached.place(instance)))
+            }
+        }
+    }
+    for place in &named {
+        calls[*place] += 2
+    }
+    mut going = Vec.new(heap)
+    for place in 0..functions.len() {
+        going.push(Going.of(program, reached.list[place], layers.is_ring(place), calls[place] == 1))
+    }
+    going
+}
+
+/// The functions reached, in the order they were first named, and the place of each among them.
+struct Reached {
+    program: &Program,
+    list: Vec[InstanceId],
+    places: Map[InstanceId, usize],
+    /// How many of the first ones the program's start and its runtime name.
+    root_count: usize,
+}
+
+impl Reached {
+    fn new(heap: Heap, program: &Program, entry: InstanceId) -> Self {
+        mut reached = Reached(program:, list: Vec.new(heap), places: Map.new(heap), root_count: 0)
+        reached.meet(entry)
+        if program.runtime_start() is Some(runtime) {
+            reached.meet(runtime)
+        }
+        if program.panic_lock() is Some(lock) {
+            reached.meet(lock)
+        }
+        reached.root_count = reached.list.len()
+        reached
+    }
+
+    fn meet(self: &mut Self, instance: InstanceId) {
+        if !self.places.contains(&instance) {
+            self.places.insert(instance, self.list.len()).drop()
+            self.list.push(instance)
+        }
+    }
+
+    fn place(self: &Self, instance: InstanceId) -> usize {
+        *(self.places.get(&instance) else { panic("what a function names is reached") })
+    }
+
+    /// Meets what a function names, in the order it does.
+    fn function(self: &mut Self, function: &Function) {
+        let program = self.program
+        for inst in &function.insts {
+            each_named(program, inst.op, |instance| self.meet(instance))
+        }
+    }
+}
+
+/// Runs `then` with each function an instruction names, in turn.
+fn each_named(program: &Program, op: Op, then: &mut fn(InstanceId)) {
+    match op {
+        .Call(callee: .Function(instance), ..) |
+        .Name(.Function(instance)) |
+        .Name(.ThreadEntry(instance)) |
+        .Syscall(run: Some(instance), ..) => then(instance),
+        // Those of a table are its slots', whichever of them are called.
+        .Name(.Table(table)) => for instance in vtable_instances(program, table) {
+            then(*instance)
+        },
+        _ => { },
     }
 }

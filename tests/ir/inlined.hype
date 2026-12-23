@@ -1,0 +1,61 @@
+//- main
+// What stands in the place of a call. `@cold` keeps a function out of its callers.
+struct Point { x: i64, y: i64 }
+
+impl Point {
+    fn x(self: &Self) -> i64 { self.x }
+
+    fn add(self: &mut Self, by: i64) { self.x += by }
+}
+
+// Small ones, whose `self` then goes nowhere, so nothing of the point is in memory.
+@cold fn small(at: i64) -> i64 {
+    mut point = Point(x: at, y: 2)
+    point.add(3)
+    point.x() * point.y
+}
+
+// Two ways back, that meet after the call, twice.
+fn sign(of: i64) -> i64 {
+    if of < 0 { return -1 }
+    if of == 0 { 0 } else { 1 }
+}
+
+@cold fn signs(a: i64, b: i64) -> i64 { sign(a) * 10 + sign(b) }
+
+// A ring, and one that calls itself, stay calls.
+fn is_even(n: u32) -> bool { if n == 0 { true } else { is_odd(n - 1) } }
+
+fn is_odd(n: u32) -> bool { if n == 0 { false } else { is_even(n - 1) } }
+
+fn depth(n: u32) -> u32 { if n == 0 { 0 } else { depth(n / 2) + 1 } }
+
+@cold fn rings(n: u32) -> u32 { if is_even(n) { depth(n) } else { 0 } }
+
+// The call through the table is one of the closure, which goes in too.
+fn each(values: &Array[i64, 3], f: &mut fn(i64)) {
+    mut nth = 0_usize
+    while nth < 3 {
+        f(values[nth])
+        nth += 1
+    }
+}
+
+@cold fn total(values: &Array[i64, 3]) -> i64 {
+    mut total = 0_i64
+    each(values, |value| total += value)
+    total
+}
+
+// One that does not return stays a call.
+fn stop(at: i64) -> Never { loop { } }
+
+@cold fn checked(at: i64) -> i64 { if at < 0 { stop(at) } else { at } }
+
+fn main() {
+    small(1).drop()
+    signs(1, 2).drop()
+    rings(5).drop()
+    total(&[1, 2, 3]).drop()
+    checked(1).drop()
+}

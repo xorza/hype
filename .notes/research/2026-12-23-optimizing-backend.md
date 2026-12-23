@@ -96,3 +96,22 @@ The compiler in Rust, by LLVM, with parts of the optimizer turned off:
 - **Once `&TABLE` lent the program's own data and a table could hold texts**, on the same day, the compiler in Hype checked
   itself in 161 G instructions in place of 208, and in 8.3 s in place of 10.7.
 - **The repository has 13 tables**, and 8 functions whose `match` gives a text for each of 161 variants.
+
+## Inlining
+
+The compiler checks its own package, and builds it, by the compiler built with each set of limits. A high-end x86-64
+laptop, one fast core for the check, the best of five.
+
+| Limits | Instructions | Check | Build | Size |
+|---|---|---|---|---|
+| no inlining | | 4.9 s | | 5.7 MB |
+| 20 instructions | 34.7 G | 2.40 s | 2.91 s | 5.5 MB |
+| 30 | 33.2 G | 2.33 s | 2.87 s | 5.5 MB |
+| **40** | 31.5 G | 2.28 s | 2.89 s | 6.7 MB |
+| 55 | 31.4 G | 2.29 s | 2.95 s | 7.5 MB |
+| 80 | 31.7 G | 2.36 s | 3.14 s | 10.7 MB |
+| 40, a function called once held to it too | 31.7 G | 2.30 s | 2.83 s | 6.9 MB |
+| 40, one round, so no closure seen through | 33.1 G | 2.37 s | 2.92 s | 6.9 MB |
+| 40, a frame of 16 KiB | 31.5 G | 2.26 s | 2.97 s | 6.6 MB |
+
+A closure's limit, 40 or 300, changes nothing here.

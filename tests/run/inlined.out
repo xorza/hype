@@ -1,0 +1,9 @@
+-1 0 1
+true false 6
+15
+33
+Some(1) None
+11
+--- stderr
+src/main.hype:56:5: panic: integer overflow
+--- status 101

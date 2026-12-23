@@ -15,22 +15,22 @@ struct Grid { cells: Array[u8, 16] }
 
 enum Shape { Empty, Dot(at: Point), Square(side: u8, name: &Str) }
 
-fn moved(p: Point) -> Point { Point(x: p.y, y: p.x) }
+@cold fn moved(p: Point) -> Point { Point(x: p.y, y: p.x) }
 
 // Six scalars: passed by its address, copied apart.
-fn renamed(line: Line) -> Line {
+@cold fn renamed(line: Line) -> Line {
     mut line = line
     line.name = "line"
     line
 }
 
 // Sixteen: copied as memory. The caller's copy is this function's to change.
-fn cleared(mut grid: Grid) -> Grid {
+@cold fn cleared(mut grid: Grid) -> Grid {
     grid.cells[3] = 0
     grid
 }
 
-fn area(shape: &Shape) -> i64 {
+@cold fn area(shape: &Shape) -> i64 {
     match *shape {
         .Empty => 0,
         .Dot(at) => at.x,
@@ -39,7 +39,7 @@ fn area(shape: &Shape) -> i64 {
 }
 
 // A value that nothing reads later is lent where it is, and one that is read is copied.
-fn given(line: Line) -> Line {
+@cold fn given(line: Line) -> Line {
     renamed(line).drop()
     renamed(line.move())
 }

@@ -8,20 +8,20 @@ trait Named {
 struct Cat { age: i64 }
 
 impl Named for Cat {
-    fn name(self: &Self) -> &Str { "cat" }
+    @cold fn name(self: &Self) -> &Str { "cat" }
     // No call of it is written.
-    fn number(self: &Self, by: (x: i64, y: i64)) -> i64 { by.x - self.age }
+    @cold fn number(self: &Self, by: (x: i64, y: i64)) -> i64 { by.x - self.age }
 }
 
-fn told(named: &dyn Named) -> &Str { named.name() }
+@cold fn told(named: &dyn Named) -> &Str { named.name() }
 
-fn twice(f: &fn(i64) -> i64) -> i64 { f(1) + f(2) }
+@cold fn twice(f: &fn(i64) -> i64) -> i64 { f(1) + f(2) }
 
-fn once(f: fn(i64) -> i64) -> i64 { f(3) }
+@cold fn once(f: fn(i64) -> i64) -> i64 { f(3) }
 
-fn halt() -> Never { loop { } }
+@cold fn halt() -> Never { loop { } }
 
-fn unreached() { }
+@cold fn unreached() { }
 
 fn main() {
     let by = 5_i64

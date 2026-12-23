@@ -1,0 +1,114 @@
+main.main
+b0:
+    v2: word = Call main.small(1)
+    v5: word = Call main.signs(1, 2)
+    v8: word = Call main.rings(5)
+    v11: word = Call main.total(const Array[i64, 3] "010000000000000002000000000000000300000000000000")
+    v13: word = Call main.checked(1)
+    return
+main.small
+b0(v0: word):
+    v3: word = Add[i64](v0, 3)
+    v4: word = Mul[i64](v3, 2)
+    return v4
+main.signs
+b0(v0: word, v1: word):
+    branch v0 >= 0, b1, b5
+b1:
+    branch v0 != 0, b2, b3
+b2:
+    jump b4(1)
+b3:
+    jump b4(0)
+b4(v4: word):
+    jump b6(v4)
+b5:
+    jump b6(-1)
+b6(v7: word):
+    v9: word = Mul[i64](v7, 10)
+    branch v1 >= 0, b7, b11
+b7:
+    branch v1 != 0, b8, b9
+b8:
+    jump b10(1)
+b9:
+    jump b10(0)
+b10(v11: word):
+    jump b12(v11)
+b11:
+    jump b12(-1)
+b12(v14: word):
+    v15: word = Add[i64](v9, v14)
+    return v15
+main.rings
+b0(v0: word):
+    v2: word = Call main.is_even(v0)
+    branch v2 == 0, b1, b2
+b1:
+    jump b3(0)
+b2:
+    v7: word = Call main.depth(v0)
+    jump b3(v7)
+b3(v8: word):
+    return v8
+main.total
+b0(v0: word):
+    jump b1(0, 0)
+b1(v2: word, v3: word):
+    branch v2 >=u 3, b2, b3
+b2:
+    return v3
+b3:
+    v7: word = Shl[usize](v2, 3)
+    v8: word = AddWrapping[usize](v0, v7)
+    v9: word = Load[word](v8)
+    v10: word = Add[i64](v3, v9)
+    v11: word = Add[usize](v2, 1)
+    jump b1(v11, v10)
+main.checked
+b0(v0: word):
+    branch v0 >= 0, b1, b2
+b1:
+    return v0
+b2:
+    Call main.stop(v0)
+    stop
+main.is_even
+b0(v0: word):
+    branch v0 != 0, b1, b2
+b1:
+    v3: word = Sub[u32](v0, 1)
+    v5: word = Call main.is_odd(v3)
+    jump b3(v5)
+b2:
+    jump b3(1)
+b3(v7: word):
+    return v7
+main.depth
+b0(v0: word):
+    branch v0 != 0, b1, b2
+b1:
+    v3: word = Shr[u32](v0, 1)
+    v5: word = Call main.depth(v3)
+    v6: word = Add[u32](v5, 1)
+    jump b3(v6)
+b2:
+    jump b3(0)
+b3(v8: word):
+    return v8
+main.stop
+b0(v0: word):
+    jump b1
+b1:
+    jump b1
+main.is_odd
+b0(v0: word):
+    branch v0 != 0, b1, b2
+b1:
+    v3: word = Sub[u32](v0, 1)
+    v5: word = Call main.is_even(v3)
+    jump b3(v5)
+b2:
+    jump b3(0)
+b3(v7: word):
+    return v7

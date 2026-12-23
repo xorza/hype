@@ -21,6 +21,7 @@ pub struct Function {
     /// The arguments of calls and of jumps, in runs.
     pub values: Vec[ValueId],
     pub slots: Table[Slot],
+    /// The first is the function's own, and one of a call is before those put in its place.
     pub origins: Table[Origin],
 }
 
@@ -56,6 +57,9 @@ pub struct Slot { pub size: u64, pub align: u64 }
 /// Where an instruction was written, and the call it was put in the place of.
 @derive(Copy, Eq)
 pub struct Origin { pub def: DefId, pub node: NodeId, pub inlined_at: Option[Id[Origin]] }
+
+/// Where the function itself was written.
+pub comptime OWN: Id[Origin] = Id[Origin].new(0)
 
 /// Where the function starts.
 pub comptime ENTRY: BlockId = BlockId.new(0)
@@ -134,6 +138,17 @@ impl Function {
         let start = self.values.len()
         self.values.push_all(values)
         Run.new(start, self.values.len())
+    }
+
+    /// Where something was written in the function itself: for what was put in the place of a call,
+    /// that call.
+    pub fn outermost(self: &Self, origin: Id[Origin]) -> Origin {
+        mut found = self.origins[origin]
+        // Each is before the last.
+        while found.inlined_at is Some(at) {
+            found = self.origins[at]
+        }
+        found
     }
 
     /// Begins the next block, with a parameter for each class.

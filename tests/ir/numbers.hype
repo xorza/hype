@@ -1,34 +1,34 @@
 //- main
 // Each operator and each conversion as an instruction, with the check it needs.
-fn sums(a: i32, b: i32) -> i32 { a + b * 2 }
+@cold fn sums(a: i32, b: i32) -> i32 { a + b * 2 }
 
-fn narrow(a: i7, b: u8) -> bool { -a < 3 && !b > 4 }
+@cold fn narrow(a: i7, b: u8) -> bool { -a < 3 && !b > 4 }
 
-fn shifts(a: u64, by: u64) -> u64 { a << by | a >> 3 }
+@cold fn shifts(a: u64, by: u64) -> u64 { a << by | a >> 3 }
 
-fn floats(a: f32, b: f32) -> bool { -a / b >= 0.5 }
+@cold fn floats(a: f32, b: f32) -> bool { -a / b >= 0.5 }
 
-fn both(a: bool, b: bool) -> bool { !a == b }
+@cold fn both(a: bool, b: bool) -> bool { !a == b }
 
 // Every one fits.
-fn wider(a: u8) -> i64 { i64.from(a) }
+@cold fn wider(a: u8) -> i64 { i64.from(a) }
 
 // By the sign bits, by a bound without a sign, and by zero.
-fn checked(a: i64, b: u64) -> (x: i8, y: u8, z: i8, w: u64) {
+@cold fn checked(a: i64, b: u64) -> (x: i8, y: u8, z: i8, w: u64) {
     (x: i8.from(a), y: u8.from(a), z: i8.from(b), w: u64.from(a))
 }
 
-fn wrapped(a: i64) -> u8 { u8.wrapping_from(a) }
+@cold fn wrapped(a: i64) -> u8 { u8.wrapping_from(a) }
 
-fn characters(a: u32) -> char { char.from(a) }
+@cold fn characters(a: u32) -> char { char.from(a) }
 
-fn fits(a: u32) -> bool { char.checked_from(a) is Some(_) }
+@cold fn fits(a: u32) -> bool { char.checked_from(a) is Some(_) }
 
-fn from_floats(a: f64) -> (x: i64, y: u8, z: f32) {
+@cold fn from_floats(a: f64) -> (x: i64, y: u8, z: f32) {
     (x: i64.from(a), y: u8.from(a), z: f32.from(a))
 }
 
-fn to_floats(a: u64) -> f64 { f64.from(a) }
+@cold fn to_floats(a: u64) -> f64 { f64.from(a) }
 
 fn main() {
     sums(1, 2).drop()

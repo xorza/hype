@@ -1,0 +1,404 @@
+//! Calls replaced by what they call. A pass writes the function again with the blocks of each callee in
+//! the place of its call, and [`Rewriter`](rewrite.Rewriter) makes that simple.
+
+use collections.id.{Id, Run}
+use function.{Block, BlockId, ENTRY, End, Function, Origin}
+use inst.{Callee, Class, Inst, Op, ValueId}
+use sema.program.Program
+use sema.program.hint.{Hint, hint_of}
+use sema.program.instance.InstanceId
+use sema.program.vtable.vtable_slot
+use std.alloc.Heap
+use std.cmp.{Eq, min}
+use std.map.Map
+use std.marker.Copy
+use std.panic.{assert, panic}
+use std.vec.Vec
+
+/// The largest function that goes into each of its callers, by its [`size`](Facts.size).
+comptime SIZE_MAX: usize = 40
+
+/// The largest with `@inline`.
+comptime SIZE_MAX_HINTED: usize = 120
+
+/// The size past which nothing more goes into a function.
+comptime CALLER_SIZE_MAX: usize = 10_000
+
+/// The most memory that a function has whose blocks go into another, so that one that calls itself
+/// goes nearly as deep as it did.
+comptime MEMORY_MAX: u64 = 1024
+
+/// What is known of a function that is finished, for its callers.
+@derive(Copy)
+pub struct Facts {
+    /// How many of its instructions do something where they stand.
+    size: usize,
+    /// The bytes of its slots, or a number past `MEMORY_MAX`.
+    memory: u64,
+    /// Whether any way through it returns.
+    is_returning: bool,
+}
+
+impl Facts {
+    pub fn of(function: &Function) -> Self {
+        mut size = 0_usize
+        for inst in &function.insts {
+            if !inst.op.is_remade() && !(inst.op is .Param | .Given(..)) {
+                size += 1
+            }
+        }
+        mut memory = 0_u64
+        for slot in &function.slots {
+            // Past the bound it says nothing how far.
+            memory = min(memory, MEMORY_MAX) + min(slot.size, MEMORY_MAX + 1)
+        }
+        mut is_returning = false
+        for block in &function.blocks {
+            if block.end is .Return(..) {
+                is_returning = true
+            }
+        }
+        Facts(size:, memory:, is_returning:)
+    }
+}
+
+/// How a function may go into its callers, whatever it is.
+@derive(Copy, Eq)
+pub enum Going {
+    /// Never: it calls itself, or is `@cold`.
+    Apart,
+    /// Where it is no larger than this.
+    UpTo(size: usize),
+    /// Always: it has one caller, and one call there.
+    Always,
+}
+
+impl Going {
+    /// That of a function called `calls` times, where nothing else names it.
+    pub fn of(
+        program: &Program,
+        instance: InstanceId,
+        is_ring: bool,
+        is_called_once: bool,
+    ) -> Self {
+        let def = program.instances[instance].def
+        let hint = hint_of(program, def)
+        if is_ring || hint == Some(Hint.Cold) {
+            Going.Apart
+        } else if is_called_once {
+            Going.Always
+        } else if hint == Some(Hint.Inline) {
+            Going.UpTo(SIZE_MAX_HINTED)
+        } else {
+            Going.UpTo(SIZE_MAX)
+        }
+    }
+}
+
+/// The functions of a program as those are that are finished.
+pub struct Finished {
+    pub functions: Vec[Function],
+    /// The place of each instance's.
+    pub places: Map[InstanceId, usize],
+    pub facts: Vec[Facts],
+    pub going: Vec[Going],
+}
+
+/// What a thread puts functions into others with, one after another.
+pub struct Inliner {
+    /// The calls that are replaced, in their order, and the place of the function each runs.
+    picked: Vec[(call: ValueId, callee: usize)],
+    /// The block each of the function's is now, by its index.
+    blocks: Vec[BlockId],
+    /// What stands for each value, by its index.
+    now: Vec[ValueId],
+    /// The same of the callee's.
+    inner: Vec[ValueId],
+    values: Vec[ValueId],
+    classes: Vec[Class],
+}
+
+impl Inliner {
+    pub fn new(heap: Heap) -> Self {
+        Inliner(
+            picked: Vec.new(heap),
+            blocks: Vec.new(heap),
+            now: Vec.new(heap),
+            inner: Vec.new(heap),
+            values: Vec.new(heap),
+            classes: Vec.new(heap),
+        )
+    }
+
+    /// A function with callees in the place of their calls, and a call through a table that is known
+    /// as one of its function, or `None` where it has neither.
+    pub fn expand(
+        self: &mut Self,
+        heap: Heap,
+        program: &Program,
+        finished: &Finished,
+        function: &Function,
+    ) -> Option[Function] {
+        if !self.pick(program, finished, function) {
+            return None
+        }
+        mut out = Function.new(heap)
+        for slot in &function.slots {
+            out.slots.push(*slot).drop()
+        }
+        for origin in &function.origins {
+            out.origins.push(*origin).drop()
+        }
+        self.now.clear()
+        self.now.resize(function.insts.len(), ValueId.new(0))
+        mut next = 0_usize
+        for id in function.blocks.ids() {
+            let block = function.blocks[id]
+            let started = start(
+                &mut self.classes,
+                &mut self.now,
+                function,
+                block,
+                NO_SHIFT,
+                &mut out,
+            )
+            assert(started == self.blocks[id.index()])
+            mut nth = block.insts.start()
+            while nth < block.insts.end() {
+                let value = ValueId.new(nth)
+                nth += 1
+                if next < self.picked.len() && self.picked[next].call == value {
+                    let callee = &finished.functions[self.picked[next].callee]
+                    next += 1
+                    let given = nth
+                    while nth < block.insts.end() &&
+                            function.insts[ValueId.new(nth)].op is .Given(..) {
+                        nth += 1
+                    }
+                    self.put_in(function, value, Run.new(given, nth), callee, &mut out)
+                    continue
+                }
+                mut inst = function.insts[value]
+                if inst.op is .Call(callee:, args:) {
+                    inst.op = Op.Call(callee: known_callee(program, function, callee), args:)
+                }
+                let copy = copied(&mut self.values, &self.now, function, inst, NO_SHIFT, &mut out)
+                self.now[value.index()] = out.insts.push(copy)
+            }
+            let end = ended(&mut self.values, &self.now, function, block.end, &mut out)
+            out.end_block(end.to(|to| self.blocks[to.index()]), block.origin)
+        }
+        Some(out.move())
+    }
+
+    /// Finds the calls that are replaced, and where each block goes: whether there is anything to do.
+    fn pick(self: &mut Self, program: &Program, finished: &Finished, function: &Function) -> bool {
+        self.picked.clear()
+        self.blocks.clear()
+        mut is_changed = false
+        mut size = Facts.of(function).size
+        mut next = 0_usize
+        for id in function.blocks.ids() {
+            self.blocks.push(BlockId.new(next))
+            next += 1
+            for nth in function.blocks[id].insts {
+                let value = ValueId.new(nth)
+                let callee = match function.insts[value].op {
+                    .Call(callee:, ..) => callee,
+                    _ => continue,
+                }
+                let known = known_callee(program, function, callee)
+                if known != callee {
+                    is_changed = true
+                }
+                let instance = match known {
+                    .Function(instance) => instance,
+                    .Extern(..) | .Slot(..) => continue,
+                }
+                let place = finished.places.get(&instance) else { panic("what is called is built") }
+                let facts = finished.facts[*place]
+                let is_small = match finished.going[*place] {
+                    .Apart => false,
+                    .UpTo(size) => facts.size <= size,
+                    .Always => true,
+                }
+                if is_small &&
+                        facts.is_returning &&
+                        facts.memory <= MEMORY_MAX &&
+                        size + facts.size <= CALLER_SIZE_MAX {
+                    size += facts.size
+                    self.picked.push((call: value, callee: *place))
+                    // The first of its blocks goes on from this one, and one after them all takes what it
+                    // returns.
+                    next += finished.functions[*place].blocks.len()
+                }
+            }
+        }
+        is_changed || !self.picked.is_empty()
+    }
+
+    /// Writes the blocks of a callee on from the one written now, in the place of a call of it, and
+    /// begins the one that goes on after it with a parameter for each of the results `given`.
+    fn put_in(
+        self: &mut Self,
+        function: &Function,
+        call: ValueId,
+        given: Run,
+        callee: &Function,
+        out: &mut Function,
+    ) {
+        let Inst(op:, origin: call_origin, ..) = function.insts[call]
+        let args = match op {
+            .Call(args:, ..) => function.list(args),
+            _ => panic("it is a call"),
+        }
+        let here = out.blocks.len() - 1
+        let after = BlockId.new(here + callee.blocks.len())
+        let shift = Shift(slots: out.slots.len(), origins: out.origins.len())
+        for slot in &callee.slots {
+            out.slots.push(*slot).drop()
+        }
+        for origin in &callee.origins {
+            mut origin = *origin
+            origin.inlined_at = Some(match origin.inlined_at {
+                Some(at) => shift.origin(at),
+                None => call_origin,
+            })
+            out.origins.push(origin).drop()
+        }
+        self.inner.clear()
+        self.inner.resize(callee.insts.len(), ValueId.new(0))
+        for id in callee.blocks.ids() {
+            let block = callee.blocks[id]
+            if id == ENTRY {
+                assert(block.params.len() == args.len())
+                for nth in 0..args.len() {
+                    self.inner[nth] = self.now[args[nth].index()]
+                }
+            } else {
+                start(&mut self.classes, &mut self.inner, callee, block, shift, out).drop()
+            }
+            for nth in block.insts {
+                let inst = callee.insts[ValueId.new(nth)]
+                let copy = copied(&mut self.values, &self.inner, callee, inst, shift, out)
+                self.inner[nth] = out.insts.push(copy)
+            }
+            let end = match ended(&mut self.values, &self.inner, callee, block.end, out) {
+                .Return(values) => {
+                    assert(values.len() == given.len())
+                    End.Jump(to: after, args: values)
+                },
+                end => end.to(|to| BlockId.new(here + to.index())),
+            }
+            out.end_block(end, shift.origin(block.origin))
+        }
+        self.classes.clear()
+        for nth in given {
+            self.classes.push(function.insts[ValueId.new(nth)].class)
+        }
+        let started = out.start_block(self.classes.as_slice(), call_origin)
+        assert(started == after)
+        let first = out.blocks[started].params.start()
+        for nth in 0..given.len() {
+            self.now[given.start() + nth] = ValueId.new(first + nth)
+        }
+    }
+}
+
+/// How many slots and origins stand before those of the function that is copied.
+@derive(Copy)
+struct Shift { slots: usize, origins: usize }
+
+comptime NO_SHIFT: Shift = Shift(slots: 0, origins: 0)
+
+impl Shift {
+    fn origin(self: Self, origin: Id[Origin]) -> Id[Origin] {
+        Id.new(self.origins + origin.index())
+    }
+}
+
+/// Begins a block of `from`, whose parameters `now` tells from then on.
+fn start(
+    classes: &mut Vec[Class],
+    now: &mut Vec[ValueId],
+    from: &Function,
+    block: Block,
+    shift: Shift,
+    out: &mut Function,
+) -> BlockId {
+    classes.clear()
+    for nth in block.params {
+        classes.push(from.insts[ValueId.new(nth)].class)
+    }
+    let started = out.start_block(classes.as_slice(), shift.origin(block.origin))
+    let first = out.blocks[started].params.start()
+    for nth in 0..block.params.len() {
+        now[block.params.start() + nth] = ValueId.new(first + nth)
+    }
+    started
+}
+
+/// An instruction of `from` as it is in `out`.
+fn copied(
+    values: &mut Vec[ValueId],
+    now: &Vec[ValueId],
+    from: &Function,
+    inst: Inst,
+    shift: Shift,
+    out: &mut Function,
+) -> Inst {
+    let op = match inst.op {
+        .Slot(slot) => Op.Slot(Id.new(shift.slots + slot.index())),
+        .Call(callee:, args:) => Op.Call(callee:, args: listed(values, now, from, args, out)),
+        .Syscall(args:, run:) => Op.Syscall(args: listed(values, now, from, args, out), run:),
+        op => op,
+    }
+    let op = op.by(|value| now[value.index()])
+    Inst(op:, class: inst.class, origin: shift.origin(inst.origin))
+}
+
+/// The function a call runs, where that is through a table that is known.
+fn known_callee(program: &Program, function: &Function, callee: Callee) -> Callee {
+    match callee {
+        .Slot(table:, slot:) => match function.insts[table].op {
+            .Name(.Table(table)) => {
+                Callee.Function(vtable_slot(program, table, usize.from(slot)))
+            },
+            _ => callee,
+        },
+        .Function(..) | .Extern(..) => callee,
+    }
+}
+
+/// The values of a list of `from` as they are in `out`, by `buffer`.
+fn listed(
+    buffer: &mut Vec[ValueId],
+    now: &Vec[ValueId],
+    from: &Function,
+    values: Run,
+    out: &mut Function,
+) -> Run {
+    buffer.clear()
+    for value in from.list(values) {
+        buffer.push(now[value.index()])
+    }
+    out.push_list(buffer.as_slice())
+}
+
+/// The end of a block of `from` with its values as they are in `out`, and its blocks as they were.
+fn ended(
+    buffer: &mut Vec[ValueId],
+    now: &Vec[ValueId],
+    from: &Function,
+    end: End,
+    out: &mut Function,
+) -> End {
+    match end {
+        .Jump(to:, args:) => End.Jump(to:, args: listed(buffer, now, from, args, out)),
+        .Branch(test:, yes:, no:) => {
+            End.Branch(test: test.by(|value| now[value.index()]), yes:, no:)
+        },
+        .Return(values) => End.Return(listed(buffer, now, from, values, out)),
+        .Stop => End.Stop,
+    }
+}
