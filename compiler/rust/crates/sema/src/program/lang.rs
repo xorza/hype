@@ -700,7 +700,7 @@ const PIECES: [LangVariant; 10] = [
 ];
 
 impl LangItem {
-    const ALL: [Self; 58] = [
+    pub(crate) const ALL: [Self; 58] = [
         Self::Option,
         Self::Result,
         Self::Copy,

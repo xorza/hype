@@ -81,12 +81,14 @@ fn bits(ty: FloatType, value: f64) -> u64 {
     }
 }
 
+@when(test)
 fn int(signedness: Signedness, width: u64) -> IntType {
     let width = BitWidth.new(width) else { panic("a type has 1 to 64 bits") }
     IntType.Bits(signedness:, width:)
 }
 
 /// Holds the bounds of a conversion to the least one and the float past the last.
+@when(test)
 fn holds(from: FloatType, to: IntType, least: Least, end: f64) {
     let bounds = FloatBounds.new(from, to)
     assert(bounds.least == least)

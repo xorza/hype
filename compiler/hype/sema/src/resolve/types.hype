@@ -722,7 +722,7 @@ pub(parent) fn default_ty(resolver: &mut Resolver, def: DefId, nth: usize) -> Ty
     }
     resolver.defaults_open.push((def:, nth:))
     let ty = resolver.away(|resolver| {
-        resolver.enter(resolver.program.defs[def].module)
+        resolver.enter_item(def)
         let start = resolver.program.generics[def].start()
         resolver.generic_scope = Run.new(start, start + nth)
         let audience = audience_of(resolver.program, def)

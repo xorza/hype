@@ -65,6 +65,7 @@ impl Rows {
     }
 }
 
+@when(test)
 fn row(at: usize, source: usize) -> CodeRow {
     CodeRow(at:, place: CodePlace(call: None, source:))
 }

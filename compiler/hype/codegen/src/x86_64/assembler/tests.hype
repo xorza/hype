@@ -1,3 +1,5 @@
+@when(test) module
+
 use checks.Checks
 use collections.id.Id
 use ir.function.Function

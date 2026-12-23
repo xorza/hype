@@ -97,10 +97,12 @@ impl Loops {
 }
 
 /// The first block of a loop and its last.
+@when(test)
 @derive(Copy, Eq)
 struct Ends { first: usize, last: usize }
 
 /// The loop a block is in.
+@when(test)
 fn around(loops: &Loops, block: usize) -> Option[Ends] {
     match loops.of(BlockId.new(block)) {
         Some(found) => Some(Ends(first: found.header.index(), last: found.last.index())),

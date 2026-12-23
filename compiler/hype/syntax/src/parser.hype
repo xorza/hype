@@ -64,7 +64,12 @@ struct FnWords { visibility: Visibility, asyncness: Asyncness, safety: Safety, l
 
 /// What stands before an item's first word: its documentation and its attributes.
 @derive(Copy)
-pub struct Marks { pub docs: NodeList, pub attributes: NodeList }
+pub struct Marks {
+    pub docs: NodeList,
+    pub attributes: NodeList,
+    /// The `@when(…)`.
+    pub when: Option[NodeId],
+}
 
 /// What a `uses` list is written on, which says where it ends.
 @derive(Copy)
@@ -119,6 +124,7 @@ impl Parser {
         self.unclosed = Unclosed.find(heap, self)
         let lexed_count = self.ast.errors().len()
         let docs = self.docs(TokenKind.ModuleDoc)
+        let when = self.module_when()
         let mark = self.scratch.len()
         loop {
             self.item_run()
@@ -130,8 +136,38 @@ impl Parser {
             self.skip()
         }
         let items = self.list_finish(mark)
-        self.finish_root(&Node.File(docs:, items:))
+        self.finish_root(&Node.File(docs:, when:, items:))
         self.claim_lexed(lexed_count)
+    }
+
+    /// `@when(condition) module`, a line above every item: where the whole file is there.
+    fn module_when(self: &mut Self) -> Option[NodeId] {
+        self.skip_newlines()
+        if !self.at_when() {
+            return None
+        }
+        // To the `)` that closes the condition, on the one line.
+        mut end = 2_usize
+        mut depth = 0_u32
+        loop {
+            match self.nth(end) {
+                .LParen => { depth += 1 },
+                .RParen if depth <= 1 => { break },
+                .RParen => { depth -= 1 },
+                .Newline | .Eof => { return None },
+                _ => { },
+            }
+            end += 1
+        }
+        let is_module = self.nth(end + 1) == TokenKind.Ident &&
+            self.word(self.pos + end + 1) == "module" &&
+            self.nth(end + 2) is .Newline | .Eof
+        if !is_module {
+            return None
+        }
+        let when = self.when()
+        self.skip()
+        Some(when)
     }
 
     pub fn manifest(self: &mut Self) {
@@ -566,17 +602,55 @@ impl Parser {
         self.error_at(first, SyntaxErrorKind.StrayDoc)
     }
 
+    /// The attributes before what is no item, and takes no condition.
     fn attributes(self: &mut Self) -> NodeList {
+        let (attributes:, when:) = self.item_attributes()
+        if when is Some(when) {
+            self.error_at(self.ast.first_token(when), SyntaxErrorKind.WhenPlace)
+        }
+        attributes
+    }
+
+    /// The attributes before an item, and the `@when` among them.
+    fn item_attributes(self: &mut Self) -> (attributes: NodeList, when: Option[NodeId]) {
         let mark = self.scratch.len()
+        mut when: Option[NodeId] = None
         while self.at(TokenKind.At) {
             let start = self.pos
-            self.skip()
-            let value = expression.postfix(self)
-            let attribute = self.finish(start, Node.Attribute(value))
-            self.scratch.push(attribute)
+            if self.at_when() {
+                let marker = self.when()
+                if when is Some(_) {
+                    self.error_at(TokenId.new(start), SyntaxErrorKind.WhenTwice)
+                } else {
+                    when = Some(marker)
+                }
+            } else {
+                self.skip()
+                let value = expression.postfix(self)
+                let attribute = self.finish(start, Node.Attribute(value))
+                self.scratch.push(attribute)
+            }
             self.skip_newlines()
         }
-        self.list_finish(mark)
+        (attributes: self.list_finish(mark), when:)
+    }
+
+    fn at_when(self: &Self) -> bool {
+        self.at(TokenKind.At) && self.nth(1) == TokenKind.Ident && self.word(self.pos + 1) == "when"
+    }
+
+    /// `@when(condition)`.
+    fn when(self: &mut Self) -> NodeId {
+        let start = self.pos
+        self.skip()
+        self.skip()
+        if !self.expect(TokenKind.LParen) {
+            let condition = self.finish(start, Node.Error)
+            return self.finish(start, Node.When(condition))
+        }
+        let condition = expression.expression(self)
+        self.expect(TokenKind.RParen).drop()
+        self.finish(start, Node.When(condition))
     }
 
     fn visibility(self: &mut Self) -> Visibility {
@@ -624,8 +698,11 @@ impl Parser {
 
     /// Whether the name `word`, which is a word of the language in one place, is next.
     fn at_word(self: &Self, word: &Str) -> bool {
-        self.at(TokenKind.Ident) &&
-            token_text(self.ast.tokens(), self.text, TokenId.new(self.pos)) == word
+        self.at(TokenKind.Ident) && self.word(self.pos) == word
+    }
+
+    fn word(self: &Self, token: usize) -> &Str {
+        token_text(self.ast.tokens(), self.text, TokenId.new(token))
     }
 
     /// Whether a function starts here: `fn` before a name, under the words that stand before
@@ -721,7 +798,8 @@ impl Parser {
     /// An item, its documentation read.
     fn item_after(self: &mut Self, docs: NodeList) -> NodeId {
         let start = self.pos
-        let marks = Marks(docs:, attributes: self.attributes())
+        let (attributes:, when:) = self.item_attributes()
+        let marks = Marks(docs:, attributes:, when:)
         let visibility = self.visibility()
         let before_words = self.pos
         let words = self.words(visibility)
@@ -746,6 +824,8 @@ impl Parser {
         }
         if is_unmarkable {
             self.error(SyntaxErrorKind.Unmarkable)
+        } else if when is Some(when) && is_type_item {
+            self.error_at(self.ast.first_token(when), SyntaxErrorKind.WhenPlace)
         }
         if is_statement {
             self.stray_docs(docs)
@@ -836,7 +916,7 @@ impl Parser {
         let name = self.name() else { return self.error_line(start) }
         let bounds = self.ty_after(TokenKind.Colon)
         let ty = self.ty_after(TokenKind.Eq)
-        let Marks(docs:, attributes:) = marks
+        let Marks(docs:, attributes:, ..) = marks
         self.finish(start, Node.AssocType(docs:, attributes:, name:, bounds:, ty:))
     }
 
@@ -871,6 +951,7 @@ impl Parser {
             Node.Fn(
                 docs: marks.docs,
                 attributes: marks.attributes,
+                when: marks.when,
                 visibility: words.visibility,
                 asyncness: words.asyncness,
                 safety: words.safety,
@@ -927,6 +1008,7 @@ impl Parser {
             Node.Test(
                 docs: marks.docs,
                 attributes: marks.attributes,
+                when: marks.when,
                 asyncness:,
                 name:,
                 params:,
@@ -1096,14 +1178,15 @@ impl Parser {
         let generics = self.generics()
         let docs = marks.docs
         let attributes = marks.attributes
+        let when = marks.when
         let node = match keyword {
             .KwStruct => {
                 let members = self.brace_list(|parser| parser.member())
-                Node.Struct(docs:, attributes:, visibility:, name:, generics:, members:)
+                Node.Struct(docs:, attributes:, when:, visibility:, name:, generics:, members:)
             },
             .KwEnum => {
                 let variants = self.brace_list(|parser| parser.variant())
-                Node.Enum(docs:, attributes:, visibility:, name:, generics:, variants:)
+                Node.Enum(docs:, attributes:, when:, visibility:, name:, generics:, variants:)
             },
             .KwTrait => {
                 let bounds = self.ty_after(TokenKind.Colon)
@@ -1111,6 +1194,7 @@ impl Parser {
                 Node.Trait(
                     docs:,
                     attributes:,
+                    when:,
                     visibility:,
                     safety:,
                     name:,
@@ -1121,7 +1205,7 @@ impl Parser {
             },
             .KwEffect => {
                 let items = self.item_body()
-                Node.Effect(docs:, attributes:, visibility:, name:, items:)
+                Node.Effect(docs:, attributes:, when:, visibility:, name:, items:)
             },
             _ => panic("the caller saw one of the four keywords"),
         }
@@ -1151,6 +1235,7 @@ impl Parser {
             Node.Impl(
                 docs: marks.docs,
                 attributes: marks.attributes,
+                when: marks.when,
                 safety:,
                 generics:,
                 implemented: (second is Some(_)).then(|| first),
@@ -1250,6 +1335,7 @@ impl Parser {
             Node.ComptimeLet(
                 docs: marks.docs,
                 attributes: marks.attributes,
+                when: marks.when,
                 visibility:,
                 name:,
                 ty:,

@@ -66,6 +66,10 @@ pub enum SyntaxErrorKind {
     },
     /// An attribute, `pub` or `export` before an item that takes none.
     Unmarkable,
+    /// A second condition before an item.
+    WhenTwice,
+    /// A condition before what is no item of a module and none of an `impl` block.
+    WhenPlace,
     /// `...` before another parameter.
     VariadicNotLast,
     /// `async`, `unsafe`, `extern`, `pub` or `export` before `fn`, after a word it stands before.
@@ -168,6 +172,10 @@ impl SyntaxErrorKind {
             }
             Self::FloatSuffixOnPrefixed => "a float type cannot follow a number with a base prefix",
             Self::Unmarkable => "an attribute, `pub` or `export` cannot stand before this",
+            Self::WhenTwice => {
+                "one condition stands before an item: `@when(test && options.audio)`"
+            }
+            Self::WhenPlace => "a condition stands before an item that has a name, or an `impl`",
             Self::VariadicNotLast => "`...` is the last parameter",
             Self::WordOrder => {
                 "the words before `fn` stand in one order: `pub async unsafe extern fn`"

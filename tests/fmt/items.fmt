@@ -2,6 +2,7 @@
 //! Two lines.
 // a comment before the first item
 
+@when(target().os == Os.Linux) module
 use b.c
 use std.alloc.Heap // the heap
 use std.vec.Vec
@@ -61,6 +62,23 @@ enum Over { }
 @derive(Copy)
 enum Odd { }
 struct Empty { }
+/// Of tests.
+@derive(Eq)
+@when(test && target().os == Os.Linux)
+@derive(Copy)
+@layout(c)
+struct Conditional { }
+@when(test)
+pub fn helper() { }
+@when(a_long_name_of_a_condition ||
+    another_long_name_of_a_condition ||
+    yet_another_long_name_of_one)
+test "conditional" { }
+@when(!test)
+impl Conditional {
+    @when(audio)
+    pub fn of() { }
+}
 struct Commented { // on the brace's line
     // before the first
     a: i32,

@@ -1,0 +1,13 @@
+@when(a) @when(b) fn twice() { }
+@when(a) use b
+@when(a) let b = 1
+@when() fn nothing() { }
+@when fn alone() { }
+@when(a, b) fn two() { }
+struct A { @when(a) b: i32 }
+enum B { @when(a) C }
+trait C {
+    @when(a) type D
+}
+fn f[@when(a) T]() { }
+@when(a) module

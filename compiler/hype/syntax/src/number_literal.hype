@@ -79,6 +79,7 @@ fn read(text: &Str) -> NumberLiteral {
     NumberLiteral.read(text) else { panic("a number with nothing wrong") }
 }
 
+@when(test)
 fn holds(text: &Str, value: Option[u64], suffix: Option[NumberType]) {
     let literal = read(text)
     assert(!literal.has_point_or_exponent)

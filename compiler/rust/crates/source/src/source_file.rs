@@ -108,7 +108,7 @@ impl SourceFile {
         Span::new(start, start + index::from_usize(text.len()))
     }
 
-    pub(crate) fn slice(&self, span: Span) -> &str {
+    pub fn slice(&self, span: Span) -> &str {
         &self.text[index::to_usize(span.start())..index::to_usize(span.end())]
     }
 }

@@ -2,6 +2,7 @@
 //! struct, computed as the program is compiled, which reflection reads.
 
 use collections.id.Run
+use program.condition.condition_of
 use program.def.DefId
 use program.error.SemaError
 use program.hint.misplaced_marker
@@ -61,7 +62,8 @@ pub(parent) fn own_marker(
         fail resolver.error(error else SemaError.MarkerUnknown(at))
     }
     let name = resolver.symbol(name)
-    let marker = resolver.program.push_comptime(owner, name, attribute)
+    let known = condition_of(resolver.program, owner)
+    let marker = resolver.program.push_comptime(owner, name, attribute, known)
     let start = resolver.program.markers.len()
     resolver.program.markers.push(marker)
     let file = resolver.program.def_file(owner)

@@ -149,6 +149,7 @@ impl Leaves {
     }
 }
 
+@when(test)
 comptime TYPES: &Str = """
     struct Pair { a: u8, b: i64 }
     struct Nothing { }
@@ -185,15 +186,18 @@ comptime TYPES: &Str = """
     }
     """
 
+@when(test)
 fn leaf(offset: u64, access: Access) -> Leaf {
     Leaf(offset:, access:)
 }
 
 /// How the parameter of a function is held.
+@when(test)
 @derive(Copy, Eq)
 enum Held { Apart, ByAddress, InMemory }
 
 /// Holds how the parameter of the function `name` is held, and its leaves.
+@when(test)
 fn taken_apart(of: &Checked, name: &Str, held: Held, expected: &[Leaf]) {
     let program = &of.program
     mut leaves = Leaves.new(program.heap)

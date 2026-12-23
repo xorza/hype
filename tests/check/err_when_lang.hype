@@ -1,0 +1,27 @@
+// What the language names is there in every build.
+@when(test)
+@lang(eq)
+trait Eq {
+    fn eq(self: &Self, other: &Self) -> bool
+    fn ne(self: &Self, other: &Self) -> bool { !self.eq(other) }
+}
+
+fn main() { }
+
+effect Clock { fn now(self: &Self) }
+@when(test)
+struct Stopped { }
+@default
+impl Clock for Stopped {
+    fn now(self: &Self) { }
+}
+
+// One under the effect's own condition, or a wider one, is there wherever it is.
+@when(test)
+effect Net { fn send(self: &Self) }
+@when(test)
+struct Loop { }
+@default
+impl Net for Loop {
+    fn send(self: &Self) { }
+}

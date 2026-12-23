@@ -725,7 +725,7 @@ impl Resolver<'_> {
         }
         self.defaults_open.push((def, nth));
         let ty = self.away(|resolver| {
-            resolver.enter(resolver.program.defs[def].module);
+            resolver.enter_item(def);
             let start = resolver.program.generics[def].start;
             resolver.generic_scope = start..start + nth;
             resolver.ty(node, resolver.program.audience_of(def))

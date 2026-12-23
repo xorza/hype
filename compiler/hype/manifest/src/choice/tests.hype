@@ -2,6 +2,8 @@
 //! tag of that version. `b!y` is one of the repository `y`, `b!y/lib` in its folder `lib`, `b#2` at the
 //! commit whose every digit is 2, and `b@1.2.0*` one whose hash is another.
 
+@when(test) module
+
 use choice.{Choice, Conflict, Fetched, Naming, Unchosen}
 use collections.interner.StrInterner
 use error.ManifestError

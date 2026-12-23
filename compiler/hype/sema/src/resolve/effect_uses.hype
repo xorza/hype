@@ -4,6 +4,7 @@
 use collections.id.Run
 use program.adt.adt_fields
 use program.audience.Audience
+use program.condition.{condition_of, condition_of_impl}
 use program.def.{DefId, DefKind}
 use program.error.{EffectFormWhy, OperationWhy, SemaError}
 use program.generic_param.GenericParam
@@ -253,6 +254,12 @@ pub(parent) fn effect_default(resolver: &mut Resolver, block: ImplId, header: Tr
     if resolver.program.effect_defaults.get(&header.def) is Some(first) {
         let first = resolver.program.header_location(*first)
         resolver.error(SemaError.DefaultTwice(at:, first:)).drop()
+        return
+    }
+    let known = condition_of(resolver.program, header.def)
+    let needed = condition_of_impl(resolver.program, block)
+    if !resolver.program.conditions.implies(known, needed) {
+        resolver.error(SemaError.WhenOfDefault(at)).drop()
         return
     }
     resolver.program.effect_defaults.insert(header.def, block).drop()

@@ -11,6 +11,7 @@ use std.alloc.Heap
 use std.clock.Clock
 use std.env.Env
 use std.fs.Fs
+use std.marker.Copy
 use std.out.Out
 use std.panic.panic
 use std.process.Processes
@@ -18,12 +19,18 @@ use std.string.String
 use std.vec.Vec
 use target.platform.Target
 
+/// What is built of a program: what `test` is in a condition.
+@derive(Copy)
+pub enum Building { Programs, Tests }
+
 pub struct Session { heap: Heap, pub program: Program }
 
 impl Session {
     /// A session of a program compiled for `target`.
-    pub fn new(heap: Heap, target: Target) -> Session {
-        Session(heap:, program: Program.new(heap, target))
+    pub fn new(heap: Heap, target: Target, building: Building) -> Session {
+        mut program = Program.new(heap, target)
+        program.builds_tests = building is .Tests
+        Session(heap:, program: program.move())
     }
 
     /// A session of a program for an editor, which is read in the place of `before` where there is one.

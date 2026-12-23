@@ -393,6 +393,7 @@ fn result(registers: &Registers, function: &Function, call: ValueId, nth: u32) -
 /// The address of the load that a function ends with, as a machine takes it: of
 /// `base + (index << shift) + offset`, whose sum without the offset a store reads too where
 /// `is_shared`.
+@when(test)
 fn selects[M: Machine](heap: Heap, shift: u64, offset: u64, is_shared: bool, expected: Address) {
     let word = Class.Word
     let usize_ty = IntType.Usize
@@ -447,6 +448,7 @@ test "an address takes in the sums it is of" fn(heap: Heap) {
 }
 
 /// Holds what each of two calls loses in a block that ends as told after them.
+@when(test)
 fn calls_lose[M: Machine](heap: Heap, is_stopped: bool) {
     mut draft = Draft.new(heap)
     draft.block(&[Class.Word]).drop()

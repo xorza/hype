@@ -253,17 +253,24 @@ impl Checker<'_> {
     /// declared as: the `comptime` before it, where there is one.
     fn arm_if(&mut self, run: &mut Arms, branches: NodeId, node: NodeId) -> Result<(), Reported> {
         let Picked { taken, left } = self.picked(branches, node)?;
-        if let Some(arms) = left {
+        let around = self.names.known;
+        if let Some((arms, known)) = left {
+            self.names.known = known;
             let (mark, looped) = (self.stack.len(), run.looped);
             // One that is not to be told is reported.
             let _is_known = self.arm_node(run, arms);
             self.stack.truncate(mark);
             run.looped = looped;
         }
-        match taken {
-            Some(arms) => self.arm_node(run, arms),
+        let added = match taken {
+            Some((arms, known)) => {
+                self.names.known = known;
+                self.arm_node(run, arms)
+            }
             None => Ok(()),
-        }
+        };
+        self.names.known = around;
+        added
     }
 
     /// `body` with `binding`, which no name reaches, holding `value`: `match value { binding

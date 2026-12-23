@@ -1,3 +1,5 @@
+@when(test) module
+
 use aarch64.assembler.A64Assembler
 use allocate.Allocator
 use check_plan.check

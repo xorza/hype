@@ -12,6 +12,8 @@ it, as Rust and Zig keep theirs. A program elsewhere names it by this repository
   of `tests/run/`, which every compiler is held to and the interpreter runs too. What computes for
   long is a `test` all the same, as the interpreter would take a second over it. Refused: `export` on
   a part for a case's sake, which programs then use.
+- **A file that asks one system for something is under that system's condition**, and `platform/system.hype` alone tells
+  them apart. What asks nothing of it is a file of its own with none, as `windows_command.hype`, so its tests run on any.
 - **The allocator is a pool of size classes over runs of 64 KiB**, a free list threaded through each, as
   [mimalloc](https://github.com/microsoft/mimalloc) keeps small sizes. Its pages come from a trait, so a
   test counts them. Refused: one that joins freed neighbours, until a program measures a need.

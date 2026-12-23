@@ -1,12 +1,14 @@
 use formatter.Formatter
+use formatter.expression.value
 use formatter.item.attribute
 use layout.{GroupKind, Op}
 use std.alloc.Heap
 use std.cmp.Ord
+use std.panic.panic
 use std.string.String
 use std.vec.Vec
 use syntax.ast.Ast
-use syntax.node.{NodeId, NodeList}
+use syntax.node.{Node, NodeId, NodeList}
 use syntax.token.{TokenId, TokenKind}
 use syntax.tokens.token_text
 
@@ -37,12 +39,18 @@ impl Derive {
     }
 }
 
-/// The attributes of an item, a line each but for neighbouring derives, which are one.
-pub(parent) fn write_attributes(f: &mut Formatter, attributes: NodeList) {
+/// The attributes of an item and its condition, as they are written among one another, a line each
+/// but for neighbouring derives, which are one.
+pub(parent) fn write_attributes(f: &mut Formatter, attributes: NodeList, when: Option[NodeId]) {
     let attributes = f.ast.list(attributes)
     let heap = f.heap
+    mut when = when
     mut run: Vec[Derive] = Vec.new(heap)
     for nth in 0..attributes.len() {
+        if when is Some(marker) && is_before(f, marker, attributes[nth]) {
+            write_when(f, marker)
+            when = None
+        }
         let list = derived(f, attributes[nth]) else {
             attribute(f, attributes[nth])
             f.trailing()
@@ -62,13 +70,41 @@ pub(parent) fn write_attributes(f: &mut Formatter, attributes: NodeList) {
         f.layout.take_from(start, &mut trailing)
         run.push(Derive(traits: traits.move(), ops: ops.move(), trailing: trailing.move()))
         let is_derive_next = nth + 1 < attributes.len() &&
-            derived(f, attributes[nth + 1]) is Some(_)
+            derived(f, attributes[nth + 1]) is Some(_) &&
+            !(when is Some(marker) && is_before(f, marker, attributes[nth + 1]))
         if is_derive_next && !f.is_commented() {
             continue
         }
         derive_run(f, run.move())
         run = Vec.new(heap)
     }
+    if when is Some(marker) {
+        write_when(f, marker)
+    }
+}
+
+fn is_before(f: &Formatter, a: NodeId, b: NodeId) -> bool {
+    f.ast.first_token(a).index() < f.ast.first_token(b).index()
+}
+
+/// The condition of an item, on a line of its own.
+fn write_when(f: &mut Formatter, marker: NodeId) {
+    when(f, marker)
+    f.trailing()
+    f.layout.push(Op.Hard(false))
+}
+
+/// `@when(condition)`.
+pub(parent) fn when(f: &mut Formatter, marker: NodeId) {
+    let condition = match f.node(marker) {
+        .When(condition) => condition,
+        _ => panic("a condition's node is its marker"),
+    }
+    f.take(TokenKind.At)
+    f.take(TokenKind.Ident)
+    f.take(TokenKind.LParen)
+    value(f, condition)
+    f.take(TokenKind.RParen)
 }
 
 /// The traits `attribute` names, where it is a `@derive(…)` of names alone.

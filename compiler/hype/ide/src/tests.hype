@@ -1,5 +1,7 @@
 //! What is answered of the names of a program.
 
+@when(test) module
+
 use colors.colors
 use hints.hints
 use hover.hover

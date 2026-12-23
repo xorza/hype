@@ -41,6 +41,7 @@ fn char_of(digit: u8) -> char {
     char.from(if digit < 10 { 0x30 + digit } else { 0x57 + digit })
 }
 
+@when(test)
 struct Written { bytes: &[u8] }
 
 impl Show for Written {

@@ -884,6 +884,30 @@ sort(&mut PRIMES)                               // an error: `PRIMES` never chan
 - **A `comptime` value may hold references** to texts, to other such data and to constants in place, and none to a block of the heap, a `fn` or a `dyn`. One to a local of the run is an error that says what ended. Refused: a table of positions in one long text, which every program would write anew.
 - **Whether two of them have one address is not said**, as of [Rust's constants](https://doc.rust-lang.org/reference/items/constant-items.html), so equal data may be written once.
 
+### Code under a condition
+
+```
+@when(test)
+fn sample(heap: Heap) -> Map { ... }            // there for the tests alone
+
+@when(ROWS_MAX > 64)
+fn spill(map: &Map) { ... }                     // by any `comptime` condition
+
+fn enter(map: &Map) {
+    spill(map)                                  // an error, whatever `ROWS_MAX` is
+    comptime if ROWS_MAX > 64 { spill(map) }    // allowed
+}
+```
+
+- **`@when(condition)` before an item says in which builds it is there, and all of it is checked in every build.** The condition is any `comptime` expression that is a `bool`. An item under one is named only where its condition is known to hold; anywhere else is an error, on every machine, as Swift has it of what a [system's version](https://docs.swift.org/swift-book/documentation/the-swift-programming-language/controlflow/#Checking-API-Availability) brings. So one check covers every combination, and none has to be tried. Refused: Rust's [`#[cfg]`](https://doc.rust-lang.org/reference/conditional-compilation.html), where what is off is not read, so an error in it waits for the build that turns it on.
+- **A condition is known in the item that states it, in the file that does, and in the branch of a `comptime if` or the arm of a `comptime match` that asks for it**, an `else` knowing that it does not hold. What follows is told through `!`, `&&`, `||`, a module's `comptime` binding, `test`, and the system and the architecture of `target()`, of which there is one at a time. Any other expression holds where the same one is asked, name for name: `ROWS_MAX > 64` does not say `ROWS_MAX > 32`. Refused: a condition of flags alone, as Rust's, by which a number or a function of the program cannot ask; reasoning about numbers, whose limits nobody could tell from an error.
+- **`test` in a condition is whether the tests are built**, true in the whole of what `hype test` builds, its dependencies among it, so an `export` item under `@when(test)` is for the tests of every package. A `comptime if test` may ask for it in a body too, as Rust's [`cfg!(test)`](https://doc.rust-lang.org/std/macro.cfg.html). Anywhere else it is a name like any other. Refused: `test fn` for what the tests share, which reads as a test. Cost: a test can pass on code that no user runs.
+- **An `impl` is there where all that its header names is**, and an inherent one may state more. An `impl` of a trait states none, nor does an item of a trait, so a bound never holds in one build and not in another. Refused: a condition there, by which code that is checked once calls a function that is not there. Cost: an `impl` for one build alone needs a type or a trait under that condition.
+- **What the language names, `main` among it, takes no condition**, and the `@default` of an effect is there wherever the effect is. A test may take one: where it does not hold, the test is not run.
+- **A name is still declared once.** Two items of one name are an error, whatever their conditions, and what differs from system to system is one function with a `comptime match`. Refused: a function for each system, as Kotlin's [`expect` and `actual`](https://kotlinlang.org/docs/multiplatform-expect-actual.html), by which a name has several places.
+- **A whole file is under the condition of its first line, `@when(target().os == Os.Windows) module`**, after its doc comment. Refused: a file's name, as Go's [`_windows.go`](https://pkg.go.dev/cmd/go#hdr-Build_constraints), a second way to say it; a list in the manifest, by which nothing in the file says so.
+- **No module stands inside a file.** Rust has `mod` in one to hold what a condition turns on, which here stands before each item. Refused, as a path in a `use` would no longer say which file.
+
 ### Names for types
 
 A `comptime` binding of a module names a type as it names a value:
@@ -987,7 +1011,7 @@ cols.hp.push(100)
 
 ### Attributes
 
-There are no macros. Comptime and attributes replace them. An attribute is written with `@`. There are only two kinds, `@derive` and markers, and neither changes the code it is attached to.
+There are no macros. Comptime and attributes replace them. An attribute is written with `@`. There are only two kinds, `@derive` and markers, and neither changes the code it is attached to. `@when`, which is written as they are, is neither: it says [where an item is there](#code-under-a-condition).
 
 `@derive(Trait)` is short for an empty `impl Trait for T {}`: the type gets the trait's default methods, which use reflection. A custom derive is an ordinary trait. On a generic type the impl bounds each type parameter by the trait: `@derive(Eq) struct Pair[T]` is `impl[T: Eq] Eq for Pair[T] {}`. `Copy` is refused where a field is not copied. Refused: a bound on each field's type, as precise as can be, which changes with a private field.
 
@@ -1052,7 +1076,7 @@ A test is `test "a row is as wide as the map" { }`, an item of any module, besid
   - Refused: `test "a row is read"(heap: Heap)`, as [MoonBit](https://docs.moonbitlang.com/en/latest/language/tests.html), which reads as a call of a text and has no place for `async` but before `test`; no parameters, as [Zig](https://ziglang.org/documentation/master/#Zig-Test), by which a heap comes from nowhere.
 - Its name is a sentence, as no code calls a test: a text of one line, not empty, with no `${}` and no `\`, one of a kind in its module, so what is written, what is printed and what `--only` takes are one text. It takes no name of the module's, so a function may have the same. In a path, as a debugger shows one, it stands in quotes, `world.map."a row is read"`.
   - Refused: a mark on a function, as Rust's, `@test fn a_row_is_as_wide_as_the_map()`, a sentence written as a name; a text beside the function's name, as [Swift Testing](https://developer.apple.com/documentation/testing)'s `@Test("…") func`, two names for one test; a name in backticks, as [Swift](https://github.com/swiftlang/swift-evolution/blob/main/proposals/0451-escaped-identifiers.md) and Kotlin have, a second spelling of every name for the sake of tests.
-- It takes no marker, and stands in no other item. `test` is a word of the language only at the start of an item, before a text, so a module `test` keeps its name.
+- It takes no marker, and stands in no other item. `test` is a word of the language only at the start of an item, before a text, and in a [condition](#code-under-a-condition), so a module `test` keeps its name.
 
 ```
 test "two and two are four" { assert(add(2, 2) == 4) }

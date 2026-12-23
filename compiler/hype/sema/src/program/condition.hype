@@ -1,0 +1,481 @@
+//! Where an item is there: what `@when(…)` says, what a branch of a `comptime if` makes known,
+//! and whether one holds wherever another does.
+
+use collections.id.Id
+use collections.interner.{Interner, StrInterner}
+use program.Program
+use program.comptime_value.Comptime
+use program.def.{Def, DefId, Parent}
+use program.impl_block.ImplId
+use program.module.ModuleId
+use program.specialize.specialized
+use std.alloc.Heap
+use std.cmp.Eq
+use std.hash.Hash
+use std.iter.Iterator
+use std.map.Map
+use std.marker.Copy
+use std.mem.replace
+use std.panic.{assert, unreachable}
+use std.string.String
+use std.vec.Vec
+use syntax.node.NodeId
+use target.platform.{Arch, Os}
+use value.Value
+
+pub comptime ConditionId = Id[Condition]
+
+/// A thing a build is or is not.
+@derive(Copy, Eq, Hash)
+pub enum Fact {
+    /// `test`: the tests are built.
+    Test,
+    Arch(arch: Arch),
+    Os(os: Os),
+    /// Any other `comptime` expression, which is one wherever it is the same.
+    Asked(asked: AskedId),
+}
+
+/// An expression, by its tokens, each name as the item it is.
+pub comptime AskedId = Id[Str]
+
+/// A condition, with each `!` at the facts.
+@derive(Copy, Eq, Hash)
+pub enum Condition {
+    /// What holds in every build.
+    Always,
+    Fact(fact: Fact, holds: bool),
+    And(a: ConditionId, b: ConditionId),
+    Or(a: ConditionId, b: ConditionId),
+}
+
+@derive(Copy, Eq, Hash)
+struct Pair { known: ConditionId, needed: ConditionId }
+
+/// One build, as far as a condition asks.
+@derive(Copy)
+struct Build {
+    is_test: bool,
+    arch: Arch,
+    os: Os,
+    /// The expressions that are told apart, each of which holds where its bit in `holding` is set.
+    asked: &[AskedId],
+    holding: usize,
+}
+
+/// An `@when` that is read: its expression is computed once every type is known.
+@derive(Copy)
+pub struct Stated {
+    pub module: ModuleId,
+    pub node: NodeId,
+    /// What holds where it is written.
+    pub known: ConditionId,
+    pub of: Under,
+}
+
+/// What stands under a condition.
+@derive(Copy, Eq)
+pub enum Under {
+    /// The whole file of a module.
+    Module,
+    /// An `impl` block.
+    Block,
+    Def(def: DefId),
+}
+
+@derive(Copy, Eq)
+struct Absent { module: ModuleId, of: Under }
+
+/// The conditions of a program, and what stands under each.
+pub struct Conditions {
+    heap: Heap,
+    rows: Interner[Condition],
+    asked: StrInterner,
+    /// How each expression of `asked` was first written.
+    written: Vec[String],
+    pub stated: Vec[Stated],
+    /// Whether the second holds wherever the first does, for each pair asked.
+    implied: Map[Pair, bool],
+    /// The condition of each file, block and definition that states one, its file's with it: any
+    /// other's is its file's. A `comptime` value of a body has what is known where it stands.
+    of_module: Map[ModuleId, ConditionId],
+    of_impl: Map[ImplId, ConditionId],
+    of_def: Map[DefId, ConditionId],
+    /// The files and the definitions whose own condition does not hold in this build.
+    absent: Vec[Absent],
+}
+
+pub comptime ALWAYS = ConditionId.new(0)
+
+/// How many expressions are told apart at most, as each doubles the builds that are tried. A
+/// condition of more is known to hold nowhere but under itself.
+comptime ASKED_MAX = 16_usize
+
+impl Conditions {
+    pub fn new(heap: Heap) -> Self {
+        mut rows = Interner.new(heap)
+        let always = rows.intern(Condition.Always)
+        assert(always == ALWAYS)
+        Conditions(
+            heap:,
+            rows: rows.move(),
+            asked: StrInterner.new(heap),
+            written: Vec.new(heap),
+            stated: Vec.new(heap),
+            implied: Map.new(heap),
+            of_module: Map.new(heap),
+            of_impl: Map.new(heap),
+            of_def: Map.new(heap),
+            absent: Vec.new(heap),
+        )
+    }
+
+    pub fn fact(self: &mut Self, fact: Fact, holds: bool) -> ConditionId {
+        self.rows.intern(Condition.Fact(fact:, holds:))
+    }
+
+    /// The fact that the expression of the tokens `key` holds, `written` so.
+    pub fn ask(self: &mut Self, key: &Str, written: String) -> Fact {
+        let id = self.asked.intern(key)
+        if id.index() == self.written.len() {
+            self.written.push(written.move())
+        }
+        Fact.Asked(id)
+    }
+
+    pub fn both(self: &mut Self, a: ConditionId, b: ConditionId) -> ConditionId {
+        if self.implies(a, b) {
+            a
+        } else if self.implies(b, a) {
+            b
+        } else {
+            self.rows.intern(Condition.And(a:, b:))
+        }
+    }
+
+    pub fn either(self: &mut Self, a: ConditionId, b: ConditionId) -> ConditionId {
+        if self.implies(a, b) {
+            b
+        } else if self.implies(b, a) {
+            a
+        } else {
+            self.rows.intern(Condition.Or(a:, b:))
+        }
+    }
+
+    /// Whether `needed` holds in each build that `known` does: every one is tried. Where
+    /// the two ask too many expressions, one that `known` alone asks is taken to be as each place
+    /// of it has it, by which less is known.
+    pub fn implies(self: &mut Self, known: ConditionId, needed: ConditionId) -> bool {
+        if needed == ALWAYS || known == needed {
+            return true
+        }
+        let pair = Pair(known:, needed:)
+        if self.implied.get(&pair) is Some(is_implied) {
+            return *is_implied
+        }
+        mut asked = Vec.new(self.heap)
+        self.asked_in(needed, &mut asked)
+        let needed_count = asked.len()
+        self.asked_in(known, &mut asked)
+        if asked.len() > ASKED_MAX {
+            asked.truncate(needed_count)
+        }
+        let is_implied = asked.len() <= ASKED_MAX &&
+            self.is_so_in_all(known, needed, asked.as_slice())
+        self.implied.insert(pair, is_implied).drop()
+        is_implied
+    }
+
+    fn is_so_in_all(
+        self: &Self,
+        known: ConditionId,
+        needed: ConditionId,
+        asked: &[AskedId],
+    ) -> bool {
+        let systems = [Os.Linux, Os.Macos, Os.Windows]
+        let arches = [Arch.Aarch64, Arch.X86_64]
+        for holding in 0..1_usize << asked.len() {
+            for os in &systems {
+                for arch in &arches {
+                    for is_test in &[false, true] {
+                        let build = Build(is_test: *is_test, arch: *arch, os: *os, asked:, holding:)
+                        if self.holds_in(known, &build) && !self.holds_in(needed, &build) {
+                            return false
+                        }
+                    }
+                }
+            }
+        }
+        true
+    }
+
+    fn asked_in(self: &Self, condition: ConditionId, out: &mut Vec[AskedId]) {
+        match self.rows[condition] {
+            .Fact(fact: .Asked(asked), ..) if !out.contains(&asked) => out.push(asked),
+            .Always | .Fact(..) => { },
+            .And(a:, b:) | .Or(a:, b:) => {
+                self.asked_in(a, out)
+                self.asked_in(b, out)
+            },
+        }
+    }
+
+    fn holds_in(self: &Self, condition: ConditionId, build: &Build) -> bool {
+        match self.rows[condition] {
+            .Always => true,
+            .Fact(fact:, holds:) => {
+                let is_so = match fact {
+                    .Test => build.is_test,
+                    .Arch(arch) => build.arch == arch,
+                    .Os(os) => build.os == os,
+                    .Asked(asked) => match build.asked.iter().position(|of| *of == asked) {
+                        Some(nth) => (build.holding >> nth) & 1 == 1,
+                        None => return true,
+                    },
+                }
+                is_so == holds
+            },
+            .And(a:, b:) => self.holds_in(a, build) && self.holds_in(b, build),
+            .Or(a:, b:) => self.holds_in(a, build) || self.holds_in(b, build),
+        }
+    }
+
+    /// `condition` as `@when` takes it.
+    pub fn text(self: &Self, condition: ConditionId) -> String {
+        mut out = String.new(self.heap)
+        self.push_text(condition, &mut out)
+        out
+    }
+
+    fn push_text(self: &Self, condition: ConditionId, out: &mut String) {
+        match self.rows[condition] {
+            // What holds always is asked of nothing.
+            .Always => unreachable(),
+            .Fact(fact:, holds:) => {
+                let operator = if holds { "==" } else { "!=" }
+                match fact {
+                    .Test => out.append(if holds { "test" } else { "!test" }),
+                    .Arch(arch) => {
+                        out.append("target().arch ${operator} Arch.${variant_name(&arch)}")
+                    },
+                    .Os(os) => out.append("target().os ${operator} Os.${variant_name(&os)}"),
+                    .Asked(asked) => {
+                        let written = self.written[asked.index()].as_str()
+                        let is_name = written.chars().all(|c| {
+                            c.is_ascii_letter() || c.is_ascii_digit() || c == '_' || c == '.'
+                        })
+                        if holds {
+                            out.append(written)
+                        } else if is_name {
+                            out.append("!${written}")
+                        } else {
+                            out.append("!(${written})")
+                        }
+                    },
+                }
+            },
+            .And(a:, b:) => {
+                self.push_side(a, out)
+                out.append(" && ")
+                self.push_side(b, out)
+            },
+            .Or(a:, b:) => {
+                self.push_text(a, out)
+                out.append(" || ")
+                self.push_text(b, out)
+            },
+        }
+    }
+
+    /// One side of an `&&`.
+    fn push_side(self: &Self, condition: ConditionId, out: &mut String) {
+        let is_or = self.rows[condition] is .Or(..)
+        if is_or {
+            out.append('(')
+        }
+        self.push_text(condition, out)
+        if is_or {
+            out.append(')')
+        }
+    }
+
+    pub fn of_module(self: &Self, module: ModuleId) -> ConditionId {
+        match self.of_module.get(&module) {
+            Some(stated) => *stated,
+            None => ALWAYS,
+        }
+    }
+
+    pub fn set_module(self: &mut Self, module: ModuleId, condition: ConditionId) {
+        self.of_module.insert(module, condition).drop()
+    }
+
+    pub fn set_impl(self: &mut Self, block: ImplId, condition: ConditionId) {
+        self.of_impl.insert(block, condition).drop()
+    }
+
+    pub fn set_def(self: &mut Self, def: DefId, condition: ConditionId) {
+        self.of_def.insert(def, condition).drop()
+    }
+}
+
+/// The name of the variant `value` is of.
+fn variant_name[T](value: &T) -> &Str from static {
+    match value {
+        comptime for v in T.variants {
+            v(_) => v.name,
+        }
+    }
+}
+
+/// Computes each `@when`, so one that is wrong is told of.
+pub fn compute_conditions(program: &mut Program) {
+    let name = program.symbols.intern("when")
+    let stated = replace(&mut program.conditions.stated, Vec.new(program.heap))
+    for each in &stated {
+        let Stated(module:, node:, known:, of:) = *each
+        let def = program.push_computed(module, Parent.Module, name, node)
+        program.conditions.set_def(def, known)
+        let at = program.node_location(program.modules[module].file, node)
+        // What is wrong with it is reported.
+        match program.comptime_value(def, at, &[]) {
+            Ok(Comptime(value: .Value(value), ..)) => {
+                if program.values[value] == Value.Bool(false) {
+                    program.conditions.absent.push(Absent(module:, of:))
+                }
+            },
+            _ => { },
+        }
+    }
+}
+
+/// Whether the test `def` is there in this build.
+pub fn is_test_there(program: &Program, def: DefId) -> bool {
+    let module = program.defs[def].module
+    let absent = &program.conditions.absent
+    !absent.contains(&Absent(module:, of: Under.Module)) &&
+        !absent.contains(&Absent(module:, of: Under.Def(def)))
+}
+
+pub fn condition_of_impl(program: &Program, block: ImplId) -> ConditionId {
+    match program.conditions.of_impl.get(&block) {
+        Some(stated) => *stated,
+        None => program.conditions.of_module(program.impls[block].module),
+    }
+}
+
+/// Where `def` is there: where the file, the block or the trait it is in is, and its own
+/// condition holds.
+pub fn condition_of(program: &mut Program, def: DefId) -> ConditionId {
+    // A definition made for one instance stands where what it was made of does.
+    mut def = def
+    if !program.conditions.of_def.contains(&def) && specialized(program, def) is Some(instance) {
+        def = instance.def
+    }
+    let Def(module:, parent:, ..) = program.defs[def]
+    let own = match program.conditions.of_def.get(&def) {
+        Some(stated) => *stated,
+        None => program.conditions.of_module(module),
+    }
+    let around = match parent {
+        .Module | .Body(..) => return own,
+        .Impl(block) => condition_of_impl(program, block),
+        .Trait(owner) => condition_of(program, owner),
+    }
+    program.conditions.both(own, around)
+}
+
+test "a condition implies what holds in each of its builds" fn(heap: Heap) {
+    mut all = Conditions.new(heap)
+    let tested = all.fact(Fact.Test, true)
+    let shipped = all.fact(Fact.Test, false)
+    let linux = all.fact(Fact.Os(Os.Linux), true)
+    let macos = all.fact(Fact.Os(Os.Macos), true)
+    let windows = all.fact(Fact.Os(Os.Windows), true)
+    let not_windows = all.fact(Fact.Os(Os.Windows), false)
+    let arm = all.fact(Fact.Arch(Arch.Aarch64), true)
+    let not_x86 = all.fact(Fact.Arch(Arch.X86_64), false)
+    let unix = all.either(linux, macos)
+    let both = all.both(tested, linux)
+    let never = all.both(tested, shipped)
+    let big = all.ask("#1 > 8", String.from(heap, "#1 > 8"))
+    let loud = all.ask("#2", String.from(heap, "#2"))
+    let is_big = all.fact(big, true)
+    let is_small = all.fact(big, false)
+    let is_loud = all.fact(loud, true)
+    let one_of = all.either(is_big, is_loud)
+    let neither_way = all.either(is_big, is_small)
+    let quiet_if_big = all.either(is_small, is_loud)
+    let split = all.both(is_big, quiet_if_big)
+    mut many = is_big
+    for nth in 0..ASKED_MAX {
+        let key = String.from(heap, "many ${nth}")
+        let fact = all.ask(key.as_str(), String.new(heap))
+        let fact = all.fact(fact, true)
+        many = all.both(many, fact)
+    }
+    let cases = [
+        (known: ALWAYS, needed: ALWAYS, is_implied: true),
+        (known: tested, needed: ALWAYS, is_implied: true),
+        (known: ALWAYS, needed: tested, is_implied: false),
+        (known: tested, needed: shipped, is_implied: false),
+        (known: both, needed: tested, is_implied: true),
+        (known: both, needed: linux, is_implied: true),
+        (known: tested, needed: both, is_implied: false),
+        (known: linux, needed: unix, is_implied: true),
+        (known: unix, needed: linux, is_implied: false),
+        // A system is one of the three, and an architecture one of the two.
+        (known: unix, needed: not_windows, is_implied: true),
+        (known: not_windows, needed: unix, is_implied: true),
+        (known: arm, needed: not_x86, is_implied: true),
+        (known: not_x86, needed: arm, is_implied: true),
+        (known: windows, needed: not_windows, is_implied: false),
+        (known: windows, needed: arm, is_implied: false),
+        (known: is_big, needed: is_small, is_implied: false),
+        (known: is_big, needed: is_loud, is_implied: false),
+        (known: is_big, needed: one_of, is_implied: true),
+        (known: one_of, needed: is_big, is_implied: false),
+        (known: ALWAYS, needed: is_big, is_implied: false),
+        (known: ALWAYS, needed: neither_way, is_implied: true),
+        // What no build is has everything.
+        (known: never, needed: windows, is_implied: true),
+        // Either way of the one leaves the other.
+        (known: split, needed: is_loud, is_implied: true),
+        // One asks of more expressions than are told apart: what the other asks is.
+        (known: many, needed: is_big, is_implied: true),
+        (known: is_big, needed: many, is_implied: false),
+        (known: many, needed: many, is_implied: true),
+    ]
+    for (known:, needed:, is_implied:) in &cases {
+        assert(all.implies(*known, *needed) == *is_implied)
+        // Asked again, it is the same.
+        assert(all.implies(*known, *needed) == *is_implied)
+    }
+}
+
+test "a condition is written as it is taken" fn(heap: Heap) {
+    mut all = Conditions.new(heap)
+    let tested = all.fact(Fact.Test, true)
+    let shipped = all.fact(Fact.Test, false)
+    let linux = all.fact(Fact.Os(Os.Linux), true)
+    let not_arm = all.fact(Fact.Arch(Arch.Aarch64), false)
+    let one_of = all.either(shipped, linux)
+    let all_of = all.both(one_of, not_arm)
+    let last = all.either(all_of, tested)
+    let expected = "(!test || target().os == Os.Linux) && target().arch != Arch.Aarch64 || test"
+    assert(all.text(last).as_str() == expected)
+    // One that holds wherever the other does adds nothing, or is all there is.
+    assert(all.both(linux, one_of) == linux)
+    assert(all.either(linux, one_of) == one_of)
+    assert(all.both(ALWAYS, tested) == tested)
+    assert(all.either(tested, ALWAYS) == ALWAYS)
+    let big = all.ask("#1 > 8", String.from(heap, "ROWS > 8"))
+    // Written another way elsewhere, it is the same.
+    assert(all.ask("#1 > 8", String.from(heap, "map.ROWS > 8")) == big)
+    let audio = all.ask("#2", String.from(heap, "options.audio"))
+    let is_small = all.fact(big, false)
+    let is_mute = all.fact(audio, false)
+    assert(all.text(is_small).as_str() == "!(ROWS > 8)")
+    assert(all.text(is_mute).as_str() == "!options.audio")
+}

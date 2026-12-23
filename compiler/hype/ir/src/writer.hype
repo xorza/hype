@@ -423,6 +423,7 @@ impl Writer {
 }
 
 /// What an instruction gives where the function is given `word`.
+@when(test)
 fn eval(function: &Function, value: ValueId, word: u64) -> Result[u64, PanicKind] {
     let inst = function.insts[value]
     Ok(match inst.op {
@@ -450,6 +451,7 @@ fn eval(function: &Function, value: ValueId, word: u64) -> Result[u64, PanicKind
 }
 
 /// Starts a function that takes a word, and gives that.
+@when(test)
 fn started(writer: &mut Writer) -> ValueId {
     writer.clear(0)
     writer.out.origins
@@ -458,8 +460,10 @@ fn started(writer: &mut Writer) -> ValueId {
     ValueId.new(writer.start(&[Class.Word]))
 }
 
+@when(test)
 comptime TYPES = ["i1", "u1", "i7", "u7", "u8", "i32", "u32", "i64", "u64", "isize", "usize"]
 
+@when(test)
 comptime CONDS = [
     Cond.Eq,
     Cond.Ne,
@@ -474,6 +478,7 @@ comptime CONDS = [
 ]
 
 /// Numbers of a type at its ends and at each change of what an operator is made to.
+@when(test)
 fn edges(ty: IntType) -> Array[u64, 10] {
     let ends = int.range(ty)
     let least = int.bits(ty, ends.min) else { panic("a type holds its least number") }

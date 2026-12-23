@@ -11,6 +11,7 @@ use syntax::{Mutability, Node, NodeId, NodeList, NumberType, Safety};
 use crate::machine::Machine;
 use crate::program::Program;
 use crate::program::audience::Audience;
+use crate::program::condition::ConditionId;
 use crate::program::def::{DefId, DefKind};
 use crate::program::entry::Entry;
 use crate::program::generic_param::GenericKind;
@@ -318,6 +319,25 @@ pub(crate) enum SemaError {
         at: Location,
         declared: Location,
         seen: Audience,
+    },
+    /// A name used where the condition of what it names, `needed`, is not known to hold. `at` is
+    /// the name.
+    NotKnownThere {
+        at: Location,
+        declared: Location,
+        needed: ConditionId,
+    },
+    /// A condition of an impl of a trait, or of an item of a trait or of such an impl.
+    WhenOfPart {
+        at: Location,
+    },
+    /// What the language names in every build, under a condition. `at` is its name.
+    WhenOfLanguage {
+        at: Location,
+    },
+    /// The default of an effect that is not there in each build the effect is. `at` is its marker.
+    WhenOfDefault {
+        at: Location,
     },
     /// The field `name`, used where it is not seen at something else than its name.
     UnseenField {
@@ -2204,6 +2224,43 @@ impl SemaError {
                 let message = format!("`{}` {}", text(at), private_to(program, seen));
                 (message, at)
             }
+            Self::NotKnownThere {
+                at,
+                declared,
+                needed,
+            } => {
+                notes = note("declared here", declared);
+                let needed = program.conditions.text(needed);
+                (
+                    format!(
+                        "`{}` is there only where `{needed}` holds, which is not known here",
+                        text(at)
+                    ),
+                    at,
+                )
+            }
+            Self::WhenOfPart { at } => (
+                String::from(
+                    "an impl of a trait is there where the trait and the type are, and an item of a \
+                     trait where the trait is: none takes a condition",
+                ),
+                at,
+            ),
+            Self::WhenOfLanguage { at } => (
+                format!(
+                    "`{}` is there in every build, as the language names it, and takes no \
+                     condition",
+                    text(at)
+                ),
+                at,
+            ),
+            Self::WhenOfDefault { at } => (
+                String::from(
+                    "the default of an effect is there wherever the effect is: its type takes no \
+                     condition of its own",
+                ),
+                at,
+            ),
             Self::UnseenField {
                 name,
                 at,

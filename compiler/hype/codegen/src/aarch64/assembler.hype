@@ -1175,6 +1175,7 @@ test "an offset takes an instruction for each half" fn(heap: Heap) {
 }
 
 /// Whether a function of one conditional branch over `gap` instructions, ahead or back, is written.
+@when(test)
 fn conditional(heap: Heap, gap: usize, is_ahead: bool) -> bool {
     mut asm = A64Assembler.new(heap)
     let to = asm.code.label()

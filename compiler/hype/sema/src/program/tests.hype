@@ -1,5 +1,7 @@
 //! The bounds a check is within, each lowered until a small program meets it.
 
+@when(test) module
+
 use program.{Limits, Program, RUN}
 use program.package.{Chooser, PackageId, PackagePlace, Role}
 use source.source_file.SourceFile

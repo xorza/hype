@@ -15,6 +15,7 @@ use program.shape.ShapeRegions
 use program.ty.{TyId, TyKind}
 use resolve.{Local, Resolver, types}
 use resolve.adts.{each_member, member_markers, stored_ty}
+use resolve.conditions.known_where
 use resolve.reflection.{Turns, field_type, holds, reflected, turns}
 use std.mem.replace
 use std.panic.{assert, panic, unreachable}
@@ -64,12 +65,17 @@ fn declared_member(resolver: &mut Resolver, def: DefId, member: NodeId) -> Resul
         },
         .Members(members) => declared_members(resolver, def, members),
         .Comptime(inner) => declared_member(resolver, def, inner),
-        .If(then:, otherwise:, ..) => {
+        .If(condition:, then:, otherwise:) => {
+            let around = resolver.known
+            resolver.known = known_where(resolver, condition, true)
             let then = declared_member(resolver, def, then)
+            resolver.known = around
+            resolver.known = known_where(resolver, condition, false)
             let otherwise = match otherwise {
                 Some(node) => declared_member(resolver, def, node),
                 None => Ok(()),
             }
+            resolver.known = around
             match then {
                 Ok(_) => otherwise,
                 Err(reported) => fail reported,
@@ -201,17 +207,18 @@ fn member_if(
         _ => { panic("matched by both callers") },
     }
     let keyword = resolver.symbol(resolver.first_token(node))
-    let def = resolver.program.push_comptime(reading.shape, keyword, node)
+    let def = resolver.program.push_comptime(reading.shape, keyword, node, resolver.known)
     mut scope = Vec.new(resolver.program.heap)
     resolver.outer_scope(&mut scope)
-    if holds(resolver, def, condition, scope.as_slice())? {
-        read_member(resolver, reading, then)
-    } else {
-        match otherwise {
-            Some(node) => read_member(resolver, reading, node),
-            None => Ok(()),
-        }
+    let holds = holds(resolver, def, condition, scope.as_slice())?
+    let around = resolver.known
+    resolver.known = known_where(resolver, condition, holds)
+    let read = match if holds { Some(then) } else { otherwise } {
+        Some(node) => read_member(resolver, reading, node),
+        None => Ok(()),
     }
+    resolver.known = around
+    read
 }
 
 /// Adds the field declared at `member`, for the arguments of the type being read.

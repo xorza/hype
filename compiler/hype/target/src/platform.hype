@@ -4,6 +4,7 @@ use collections.variant_index.VariantIndex
 use std.alloc.Heap
 use std.cmp.Eq
 use std.fmt.{Show, Writer}
+use std.hash.Hash
 use std.marker.Copy
 use std.panic.{assert, panic}
 use std.string.String
@@ -12,10 +13,10 @@ use std.string.String
 @derive(Copy, Eq)
 export struct Target { export arch: Arch, export os: Os }
 
-@derive(Copy, Eq, VariantIndex)
+@derive(Copy, Eq, Hash, VariantIndex)
 export enum Arch { Aarch64, X86_64 }
 
-@derive(Copy, Eq, VariantIndex)
+@derive(Copy, Eq, Hash, VariantIndex)
 export enum Os { Linux, Macos, Windows }
 
 impl Target {

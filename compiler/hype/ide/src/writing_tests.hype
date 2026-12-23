@@ -1,5 +1,7 @@
 //! What is answered where a text is being written: a `|` in it is the cursor.
 
+@when(test) module
+
 use completion.{AskedText, CURSOR_NAME, Completion, Form, ItemKind, Rank, completion}
 use parameters.parameters
 use sema.program.{Program, RUN}

@@ -123,6 +123,7 @@ impl NumberType {
     }
 }
 
+@when(test)
 fn bits_of(signedness: Signedness, bits: u64) -> Option[NumberType] {
     let width = BitWidth.new(bits)?
     Some(NumberType.Int(IntType.Bits(signedness:, width:)))

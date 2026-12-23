@@ -142,6 +142,7 @@ test "a dependency is added after the others" fn(heap: Heap) {
 }
 
 /// Where the name of a dependency is, that `start` starts with.
+@when(test)
 fn name_at(text: &Str, start: &Str) -> Span {
     let start = text.find(start) else { panic("it is there") }
     Span(start:, end: start + 1)

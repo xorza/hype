@@ -1,5 +1,7 @@
 //! A name is changed where it stands for one thing, and not where the program would be another.
 
+@when(test) module
+
 use references.references
 use rename.rename
 use sema.program.Program

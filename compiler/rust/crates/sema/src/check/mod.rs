@@ -138,6 +138,8 @@ pub(crate) struct Checker<'p> {
     /// The names a comptime value of the body sees, as [`Resolver::outer_scope`] gives
     /// them.
     scope: Vec<(Symbol, Local)>,
+    /// The condition of a `comptime if` or an `@when` that is being computed.
+    condition: Option<NodeId>,
     /// What the function, or the closure of it being checked, returns.
     ret: TyId,
     /// The call whose arguments are being checked, the innermost.
@@ -462,6 +464,7 @@ impl<'p> Checker<'p> {
             in_force: Vec::new(),
             function: None,
             scope: Vec::new(),
+            condition: None,
             ret: unit,
             called: None,
             stack: Vec::new(),
@@ -1310,7 +1313,9 @@ impl<'p> Checker<'p> {
                     iterable,
                     body,
                 } => self.comptime_for(pattern, iterable, body, node),
-                Node::Match { arms, .. } => self.comptime_match(arms, node, expect),
+                Node::Match { scrutinees, arms } => {
+                    self.comptime_match(scrutinees, arms, node, expect)
+                }
                 _ => self.comptime_if(inner, node, expect),
             },
             Node::Is { .. } => self.condition_alone(node),
@@ -1373,6 +1378,10 @@ impl<'p> Checker<'p> {
     }
 
     fn name(&mut self, node: NodeId, expect: Expect) -> ExprId {
+        if self.is_test_word(node) {
+            // This compiler checks the tests, and builds none.
+            return self.constant(Value::Bool(false), self.bool, node);
+        }
         let token = self.names.first_token(node);
         let name = self.names.symbol(token);
         match self.names.local(name) {

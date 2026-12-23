@@ -174,10 +174,10 @@ pub(parent) fn named_ty(resolver: &mut Resolver, def: DefId) -> TyId {
         .Pending => { },
     }
     resolver.program.type_names[def] = Lazy.Running
-    let Def(module:, node:, ..) = resolver.program.defs[def]
+    let node = resolver.program.defs[def].node
     let audience = audience_of(resolver.program, def)
     let ty = resolver.away(|resolver| {
-        resolver.enter(module)
+        resolver.enter_item(def)
         let value = match resolver.node(node) {
             .ComptimeLet(value:, ..) => value,
             _ => panic("a name for a type is a `comptime` binding"),

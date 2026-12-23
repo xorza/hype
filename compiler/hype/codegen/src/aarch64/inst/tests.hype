@@ -1,3 +1,5 @@
+@when(test) module
+
 use aarch64.inst.{
     BRANCH_REACH, BinaryOp, COND_REACH, Cond, FloatOp, FloatSize, FpWidth, ImmOp, Inst, LogicalOp,
     Mask, MulAddOp, cmp, cmp_imm, extend, is_scaled, mov, sign_of,

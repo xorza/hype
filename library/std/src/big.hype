@@ -215,6 +215,7 @@ test "a big number's bits are counted" {
     assert(big.compare(&wide(5)) == 0)
 }
 
+@when(test)
 fn wide(value: u64) -> Big[4] {
     Big.new([0_u32, 0, 0, 0], value)
 }

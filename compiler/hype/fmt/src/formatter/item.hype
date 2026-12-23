@@ -1,5 +1,5 @@
 use formatter.{Formatter, Place}
-use formatter.derives.write_attributes
+use formatter.derives.{when, write_attributes}
 use formatter.expression.{block, expression, statement, value}
 use formatter.list.{Brackets, Items, between, comma_items, comma_list, empty, end_list, start_list}
 use formatter.used_names.{UseLine, use_run, used_names}
@@ -9,12 +9,26 @@ use std.vec.Vec
 use syntax.node.{NO_NODES, Node, NodeId, NodeList}
 use syntax.token.TokenKind
 
-pub(parent) fn file(f: &mut Formatter, docs: NodeList, items: NodeList) {
+pub(parent) fn file(f: &mut Formatter, docs: NodeList, when: Option[NodeId], items: NodeList) {
     write_docs(f, docs)
-    if !f.ast.list(docs).is_empty() && !f.ast.list(items).is_empty() {
+    let is_empty = f.ast.list(items).is_empty()
+    if !f.ast.list(docs).is_empty() && (when is Some(_) || !is_empty) {
         f.line_end()
     }
+    if when is Some(marker) {
+        write_when_module(f, marker)
+        if !is_empty {
+            f.line_end()
+        }
+    }
     write_items(f, items)
+}
+
+/// `@when(condition) module`.
+fn write_when_module(f: &mut Formatter, marker: NodeId) {
+    when(f, marker)
+    f.space()
+    f.take(TokenKind.Ident)
 }
 
 /// Items, each from a line of its own.
@@ -98,6 +112,7 @@ pub(parent) fn item(f: &mut Formatter, id: NodeId) {
         .Fn(
             docs:,
             attributes:,
+            when:,
             generics:,
             params:,
             variadic:,
@@ -108,7 +123,7 @@ pub(parent) fn item(f: &mut Formatter, id: NodeId) {
             ..,
         ) => {
             write_docs(f, docs)
-            write_attributes(f, attributes)
+            write_attributes(f, attributes, when)
             let mark = f.open()
             write_visibility(f)
             while f.kind() != TokenKind.KwFn {
@@ -123,9 +138,9 @@ pub(parent) fn item(f: &mut Formatter, id: NodeId) {
             f.close(mark, None)
             uses_and_body(f, used_effects, body)
         },
-        .Test(docs:, attributes:, params:, ret:, used_effects:, body:, ..) => {
+        .Test(docs:, attributes:, when:, params:, ret:, used_effects:, body:, ..) => {
             write_docs(f, docs)
-            write_attributes(f, attributes)
+            write_attributes(f, attributes, when)
             let mark = f.open()
             f.word(TokenKind.Ident)
             f.take(TokenKind.StrStart)
@@ -141,28 +156,28 @@ pub(parent) fn item(f: &mut Formatter, id: NodeId) {
             f.close(mark, None)
             uses_and_body(f, used_effects, Some(body))
         },
-        .Struct(docs:, attributes:, generics:, members:, ..) => {
-            type_head(f, docs, attributes, TokenKind.KwStruct, generics)
+        .Struct(docs:, attributes:, when:, generics:, members:, ..) => {
+            type_head(f, docs, attributes, when, TokenKind.KwStruct, generics)
             f.space()
             write_members(f, members)
         },
-        .Enum(docs:, attributes:, generics:, variants:, ..) => {
-            type_head(f, docs, attributes, TokenKind.KwEnum, generics)
+        .Enum(docs:, attributes:, when:, generics:, variants:, ..) => {
+            type_head(f, docs, attributes, when, TokenKind.KwEnum, generics)
             f.space()
             comma_list(f, TokenKind.LBrace, variants, Brackets.Braces, Items.Variant).drop()
         },
-        .Trait(docs:, attributes:, generics:, bounds:, items:, ..) => {
-            type_head(f, docs, attributes, TokenKind.KwTrait, generics)
+        .Trait(docs:, attributes:, when:, generics:, bounds:, items:, ..) => {
+            type_head(f, docs, attributes, when, TokenKind.KwTrait, generics)
             annotation(f, bounds)
             item_body(f, items)
         },
-        .Effect(docs:, attributes:, items:, ..) => {
-            type_head(f, docs, attributes, TokenKind.KwEffect, NO_NODES)
+        .Effect(docs:, attributes:, when:, items:, ..) => {
+            type_head(f, docs, attributes, when, TokenKind.KwEffect, NO_NODES)
             item_body(f, items)
         },
-        .Impl(docs:, attributes:, generics:, implemented:, ty:, items:, ..) => {
+        .Impl(docs:, attributes:, when:, generics:, implemented:, ty:, items:, ..) => {
             write_docs(f, docs)
-            write_attributes(f, attributes)
+            write_attributes(f, attributes, when)
             f.eat_word(TokenKind.KwUnsafe)
             f.take(TokenKind.KwImpl)
             write_generics(f, generics)
@@ -177,7 +192,7 @@ pub(parent) fn item(f: &mut Formatter, id: NodeId) {
         },
         .AssocType(docs:, attributes:, bounds:, ty:, ..) => {
             write_docs(f, docs)
-            write_attributes(f, attributes)
+            write_attributes(f, attributes, None)
             f.word(TokenKind.Ident)
             f.take(TokenKind.Ident)
             annotation(f, bounds)
@@ -195,9 +210,9 @@ pub(parent) fn item(f: &mut Formatter, id: NodeId) {
                 comma_list(f, TokenKind.LBrace, names, Brackets.Filled, Items.UsedName).drop()
             }
         },
-        .ComptimeLet(docs:, attributes:, ty:, value: inner, ..) => {
+        .ComptimeLet(docs:, attributes:, when:, ty:, value: inner, ..) => {
             write_docs(f, docs)
-            write_attributes(f, attributes)
+            write_attributes(f, attributes, when)
             write_visibility(f)
             f.word(TokenKind.KwComptime)
             f.take(TokenKind.Ident)
@@ -227,11 +242,12 @@ fn type_head(
     f: &mut Formatter,
     docs: NodeList,
     attributes: NodeList,
+    when: Option[NodeId],
     keyword: TokenKind,
     generics: NodeList,
 ) {
     write_docs(f, docs)
-    write_attributes(f, attributes)
+    write_attributes(f, attributes, when)
     write_visibility(f)
     f.eat_word(TokenKind.KwUnsafe)
     f.word(keyword)

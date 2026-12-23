@@ -399,6 +399,7 @@ fn arguments(args: &[&Str], of: Kind) -> Result[Arguments, UsageError] {
 }
 
 /// Holds a command line that is none to what is said of it.
+@when(test)
 fn refused(heap: Heap, args: &[&Str], expected: &Str) {
     match parse(args) {
         Ok(_) => panic("${args[0]} is a command"),
@@ -407,6 +408,7 @@ fn refused(heap: Heap, args: &[&Str], expected: &Str) {
 }
 
 /// Holds a check to the package, the target and the form it is of.
+@when(test)
 fn checks(args: &[&Str], expected: (package: &Str, target: Option[&Str], dump: Option[Dump])) {
     match parse(args) {
         Ok(.Check(package:, target:, dump:)) => {
@@ -434,6 +436,7 @@ test "a check is of a package for a target" {
 }
 
 /// Holds a build to the package, the target, the path and the options it is of.
+@when(test)
 fn builds(
     args: &[&Str],
     expected: (package: &Str, target: Option[&Str], output: Option[&Str], options: Options),
@@ -519,6 +522,7 @@ test "a command line that is no command says why" fn(heap: Heap) {
 }
 
 /// Holds a run to the package and the arguments it is of.
+@when(test)
 fn runs(args: &[&Str], expected: (package: &Str, args: &[&Str])) {
     match parse(args) {
         Ok(.Run(package:, args:)) => {
@@ -582,9 +586,11 @@ test "a text is formatted from the input" {
     }
 }
 
+@when(test)
 comptime ADDRESS: &Str = "https://example.org/mona/json"
 
 /// Holds an addition to what it is of.
+@when(test)
 fn adds(args: &[&Str], expected: Wanted) {
     match parse(args) {
         Ok(.Add(wanted)) => {

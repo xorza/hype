@@ -3,23 +3,21 @@
 //! each, which ends as there are some and takes none of them, as
 //! [libdispatch](https://github.com/swiftlang/swift-corelibs-libdispatch/pull/501) waits.
 
+@when(target().os == Os.Windows) module
+
 use io_error.IoError
 use iter.Iterator
 use mem.size_of
-use ops.Destroy
-use panic.assert
 use platform.buffer.new_buffer
 use platform.{kernel32, windows}
-use platform.system.bytes_at
-use platform.text_list.each_kept
-use platform.utf16.Units
 use platform.windows.{
     ERROR_ACCESS_DENIED, ERROR_BROKEN_PIPE, GENERIC_READ, GENERIC_WRITE, INFINITE, OPEN_EXISTING,
     SHARE_ALL, WidePath, error, handle, is_folder, last_error, new_wide_path,
 }
-use platform.windows_start.args_of
-use process.{ChildFiles, Command, Ended, Pipe, Ready, Started, Streams, whole_ms}
+use platform.windows_command.{WideText, is_batch}
+use process.{ChildFiles, Command, Ended, Pipe, Ready, Started, whole_ms}
 use ptr.from_address
+use target.{Os, target}
 
 comptime EXTENDED_STARTUPINFO_PRESENT = 0x80000_u32
 comptime CREATE_UNICODE_ENVIRONMENT = 0x400_u32
@@ -152,35 +150,6 @@ fn start_with(
     }
 }
 
-/// Whether the system runs `cmd.exe` for a program: by the end of its name, less the spaces and full
-/// stops that no name ends with. How that splits a line is
-/// [met by no quoting](https://blog.rust-lang.org/2024/04/09/cve-2024-24576/).
-fn is_batch(program: &Str) -> bool {
-    let bytes = program.as_bytes()
-    mut len = bytes.len()
-    while len > 0 && (bytes[len - 1] == 0x20 || bytes[len - 1] == 0x2e) {
-        len -= 1
-    }
-    if len < 4 {
-        return false
-    }
-    let end = &bytes[len - 4..len]
-    is_same(end, ".bat") || is_same(end, ".cmd")
-}
-
-/// Whether bytes are those of `text`, whatever case their letters are in.
-fn is_same(bytes: &[u8], text: &Str) -> bool {
-    let text = text.as_bytes()
-    for at in 0..text.len() {
-        let byte = bytes[at]
-        let small = if byte >= 0x41 && byte <= 0x5a { byte + 0x20 } else { byte }
-        if small != text[at] {
-            return false
-        }
-    }
-    true
-}
-
 /// A second handle of what `from` is of, which a child may inherit: 0 where this program was started
 /// without one.
 fn inheritable(from: isize) -> Result[isize, IoError] {
@@ -196,107 +165,6 @@ fn inheritable(from: isize) -> Result[isize, IoError] {
         }
     }
     Ok(to)
-}
-
-/// Text as UTF-16, in a block of its own.
-struct WideText { start: *mut u16, len: usize, room: usize }
-
-impl WideText {
-    /// Room for `room` units.
-    fn new(room: usize) -> WideText {
-        let start: *mut u16 = match unsafe { heap_alloc(room * 2, 2) } {
-            Some(start) => start.cast(),
-            None => out_of_memory(),
-        }
-        WideText(start:, len: 0, room:)
-    }
-
-    /// The command line of a program, with a zero at its end, by the
-    /// [rules of Microsoft's C](https://learn.microsoft.com/en-us/cpp/c-language/parsing-c-command-line-arguments):
-    /// each argument between quotes, one inside after a backslash, and the backslashes before a quote
-    /// doubled.
-    fn line(command: &Command) -> WideText {
-        // A byte is a unit at most, and two where it is one that takes a backslash; then two quotes and
-        // a space or the zero.
-        mut room = command.program.len() * 2 + 3
-        for arg in command.args {
-            room += arg.len() * 2 + 3
-        }
-        mut line = WideText.new(room)
-        // The backslashes of the name are themselves, and it holds no quote.
-        line.push(QUOTE)
-        line.push_text(command.program.as_bytes())
-        line.push(QUOTE)
-        for arg in command.args {
-            line.push(SPACE)
-            line.push_arg(*arg)
-        }
-        line.push(0)
-        line.move()
-    }
-
-    /// The environment of a command's child, each variable with a zero after it and another at the end.
-    fn vars(command: &Command) -> WideText {
-        // A byte is a unit at most.
-        mut room = 2_usize
-        each_kept(command, |text| room += unsafe { bytes_at(text) }.len() + 1)
-        for one in command.vars {
-            room += one.name.len() + one.value.len() + 2
-        }
-        mut vars = WideText.new(room)
-        each_kept(command, |text| {
-            vars.push_text(unsafe { bytes_at(text) })
-            vars.push(0)
-        })
-        for one in command.vars {
-            for piece in &[one.name, "=", one.value] {
-                vars.push_text(piece.as_bytes())
-            }
-            vars.push(0)
-        }
-        // Of none there are two zeros too.
-        if vars.len == 0 {
-            vars.push(0)
-        }
-        vars.push(0)
-        vars.move()
-    }
-
-    fn push_text(self: &mut Self, bytes: &[u8]) {
-        for unit in Units.new(bytes) {
-            self.push(unit)
-        }
-    }
-
-    fn push_arg(self: &mut Self, arg: &Str) {
-        self.push(QUOTE)
-        mut backslashes = 0_usize
-        for unit in Units.new(arg.as_bytes()) {
-            if unit == QUOTE {
-                for _ in 0..=backslashes {
-                    self.push(BACKSLASH)
-                }
-            }
-            backslashes = if unit == BACKSLASH { backslashes + 1 } else { 0 }
-            self.push(unit)
-        }
-        for _ in 0..backslashes {
-            self.push(BACKSLASH)
-        }
-        self.push(QUOTE)
-    }
-
-    fn push(self: &mut Self, unit: u16) {
-        assert(self.len + 1 <= self.room)
-        unsafe { self.start.add(self.len).write(unit) }
-        self.len += 1
-    }
-}
-
-impl Destroy for WideText {
-    fn destroy(self: &mut Self) {
-        unsafe { heap_free(self.start.cast(), self.room * 2, 2) }
-    }
 }
 
 pub(parent) unsafe fn empty_input() -> Result[i32, IoError] {
@@ -538,70 +406,3 @@ pub(parent) unsafe fn kill(process: i64) -> Result[(), IoError] {
     }
     fail error(code)
 }
-
-/// What a command line is written of is what the library reads from it.
-test "a line is split into the arguments it is of" {
-    let args = [
-        "",
-        " ",
-        "a b",
-        "\"",
-        "a\"b c\"",
-        "\\",
-        "a b\\",
-        "a\\\\\"b",
-        "a\\b",
-        "\t",
-        "é😀",
-        "\"\"",
-    ]
-    let program = "a b\\c.exe"
-    let line = WideText.line(
-        &Command(program:, args: &args, vars: &[], folder: None, streams: Streams.Read),
-    )
-    let texts = unsafe { args_of(line.start) }
-    assert(texts.count == args.len() + 1)
-    unsafe {
-        assert(bytes_at(texts.starts.read()) == program.as_bytes())
-        for at in 0..args.len() {
-            assert(bytes_at(texts.starts.add(at + 1).read()) == args[at].as_bytes())
-        }
-    }
-}
-
-test "a line is quoted by the rules of C" {
-    // The name's backslash is itself, and of an argument those before a quote are doubled.
-    let args = ["a\\\"b\\", "c\\d"]
-    let line = WideText.line(
-        &Command(program: "p\\", args: &args, vars: &[], folder: None, streams: Streams.Read),
-    )
-    let expected = "\"p\\\" \"a\\\\\\\"b\\\\\" \"c\\d\"\0"
-    assert(line.len == expected.len())
-    mut at = 0_usize
-    for unit in Units.new(expected.as_bytes()) {
-        assert(unsafe { line.start.add(at).read() } == unit)
-        at += 1
-    }
-}
-
-test "a batch file is told by the end of its name" {
-    for name in &[".bat", "a.bat", "a\\b.CmD", "a.BAT. ."] {
-        assert(is_batch(*name))
-    }
-    for name in &["", "bat", "a.bat.exe", "a.bats", "a.com", "a.batx ", ". ."] {
-        assert(!is_batch(*name))
-    }
-}
-
-comptime SPACE = 0x20_u16
-comptime QUOTE = 0x22_u16
-comptime BACKSLASH = 0x5c_u16
-
-@intrinsic
-unsafe fn heap_alloc(size: usize, align: usize) -> Option[*mut u8]
-
-@intrinsic
-unsafe fn heap_free(pointer: *mut u8, size: usize, align: usize)
-
-@intrinsic
-fn out_of_memory() -> Never

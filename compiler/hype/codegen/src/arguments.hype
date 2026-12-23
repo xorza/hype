@@ -135,6 +135,7 @@ fn convention(
     Convention(integers: integers.move(), floats: floats.move(), order:, stack:, shadow_size:)
 }
 
+@when(test)
 fn integer(number: u8) -> ArgLoc {
     ArgLoc.Reg(AnyReg.general(Reg(number:)))
 }
@@ -148,6 +149,7 @@ fn stack(offset: u64, bytes: u64) -> ArgLoc {
 }
 
 /// Holds where each argument travels, given as its class and its bytes, and the stack they take.
+@when(test)
 fn travel(
     convention: &Convention,
     args: &[(class: Class, bytes: u64)],

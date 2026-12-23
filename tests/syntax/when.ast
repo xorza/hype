@@ -1,0 +1,95 @@
+File
+  docs:
+    Doc //! The file for Windows.
+  when: When
+    condition: Binary op=Eq
+      lhs: Field name=os
+        base: Call
+          callee: Name target
+      rhs: Field name=Windows
+        base: Name Os
+  items:
+    Use
+      path: Field name=target
+        base: Name std
+      names:
+        Name target
+        Name Os
+    Fn visibility=Package asyncness=Plain safety=Safe linkage=Own name=play
+      docs:
+        Doc /// Plays it.
+      attributes:
+        Attribute
+          value: Name inline
+      when: When
+        condition: Binary op=And
+          lhs: Field name=audio
+            base: Name options
+          rhs: Paren
+            inner: Binary op=Or
+              lhs: Binary op=Gt
+                lhs: Name LEVEL
+                rhs: Int 2
+              rhs: Name test
+      body: Block
+    Struct visibility=Exported name=Fake
+      when: When
+        condition: Name test
+    Enum visibility=Private name=Kind
+      attributes:
+        Attribute
+          value: Call
+            callee: Name derive
+            args:
+              Name Eq
+      when: When
+        condition: Unary op=Not
+          operand: Name test
+      variants:
+        Variant name=A
+    Trait visibility=Private safety=Unsafe name=Seen
+      when: When
+        condition: Name test
+      items:
+        Fn visibility=Private asyncness=Plain safety=Safe linkage=Own name=seen
+          params:
+            Param mutability=Shared name=self
+              ty: Unary op=Ref
+                operand: Name Self
+    Effect visibility=Private name=Clock
+      when: When
+        condition: Name test
+    ComptimeLet visibility=Private name=LIMIT
+      when: When
+        condition: Name test
+      value: Int 3
+    Impl safety=Safe
+      when: When
+        condition: Name test
+      ty: Name Fake
+      items:
+        Fn visibility=Private asyncness=Plain safety=Safe linkage=Own name=play
+          when: When
+            condition: Field name=audio
+              base: Name options
+          body: Block
+    Test asyncness=Plain name=on x86
+      when: When
+        condition: Binary op=Eq
+          lhs: Field name=arch
+            base: Call
+              callee: Name target
+          rhs: Field name=X86_64
+            base: Name Arch
+      body: Block
+    Fn visibility=Private asyncness=Plain safety=Safe linkage=Own name=when
+      params:
+        Param mutability=Shared name=module
+          ty: Name i32
+      ret: Name i32
+      body: Block
+        statements:
+          Call
+            callee: Name when
+            args:
+              Name module

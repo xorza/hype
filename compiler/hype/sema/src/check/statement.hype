@@ -297,7 +297,9 @@ fn arm_if(
     node: NodeId,
 ) -> Result[(), Reported] {
     let Picked(taken:, left:) = picked(checker, branches, node)?
-    if left is Some(arms) {
+    let around = checker.names.known
+    if left is Some((node: arms, known:)) {
+        checker.names.known = known
         let mark = checker.stack.len()
         let looped = run.looped
         // One that is not to be told is reported.
@@ -305,10 +307,15 @@ fn arm_if(
         checker.stack.truncate(mark)
         run.looped = looped
     }
-    match taken {
-        Some(arms) => arm_node(checker, run, arms),
+    let added = match taken {
+        Some((node: arms, known:)) => {
+            checker.names.known = known
+            arm_node(checker, run, arms)
+        },
         None => Ok(()),
     }
+    checker.names.known = around
+    added
 }
 
 /// `body` with `binding`, which no name reaches, holding `value`: `match value { binding

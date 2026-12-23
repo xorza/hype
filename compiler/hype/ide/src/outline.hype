@@ -156,6 +156,7 @@ impl Outline {
 }
 
 /// Holds the outline of `text` to `expected`: a line a symbol, what is inside another further in.
+@when(test)
 fn outlines(heap: Heap, ast: &Ast, text: &Str, expected: &Str) {
     let symbols = outline(heap, ast, text)
     mut lines = String.new(heap)

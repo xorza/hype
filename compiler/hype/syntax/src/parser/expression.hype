@@ -110,7 +110,7 @@ pub(parent) fn statement(parser: &mut Parser) -> NodeId {
             }
             parser.comptime_let(
                 start,
-                Marks(docs: NO_NODES, attributes: NO_NODES),
+                Marks(docs: NO_NODES, attributes: NO_NODES, when: None),
                 Visibility.Private,
             )
         },

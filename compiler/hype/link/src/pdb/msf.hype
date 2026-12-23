@@ -128,6 +128,7 @@ pub(parent) fn write(heap: Heap, streams: &[Vec[u8]]) -> Result[Vec[u8], LinkErr
 }
 
 /// Holds a file of one stream of `count` blocks to end before the block `expected`.
+@when(test)
 fn ends_before(heap: Heap, count: usize, expected: usize) {
     mut streams = Vec.new(heap)
     streams.push(Vec.filled(heap, count * BLOCK_SIZE, 1_u8))

@@ -636,7 +636,9 @@ impl Checker<'_> {
         node: NodeId,
     ) -> Result<(), Reported> {
         let Picked { taken, left } = self.picked(branches, node)?;
-        if let Some(fields) = left {
+        let around = self.names.known;
+        if let Some((fields, known)) = left {
+            self.names.known = known;
             // What it sets is not set by it, and a field the value has set is set twice there too.
             let (set, inits) = (self.set_fields[set_mark..].to_vec(), self.stack.len());
             // One that does not say which field it is is reported.
@@ -645,9 +647,14 @@ impl Checker<'_> {
             self.set_fields.truncate(set_mark);
             self.set_fields.extend(set);
         }
-        match taken {
-            Some(fields) => self.init_node(of, set_mark, fields),
+        let set = match taken {
+            Some((fields, known)) => {
+                self.names.known = known;
+                self.init_node(of, set_mark, fields)
+            }
             None => Ok(()),
-        }
+        };
+        self.names.known = around;
+        set
     }
 }

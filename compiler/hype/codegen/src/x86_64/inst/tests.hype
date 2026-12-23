@@ -1,6 +1,8 @@
 //! The bytes are those `llvm-mc` gives for the text beside each. Of the two forms `mov` has
 //! between two registers, that of a load is the one it does not give, and reads back as.
 
+@when(test) module
+
 use extension.Extension
 use reg.Reg
 use std.alloc.Heap

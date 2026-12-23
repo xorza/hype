@@ -234,10 +234,12 @@ fn class_of(inst: Inst) -> Class {
     }
 }
 
+@when(test)
 fn v(nth: usize) -> ValueId {
     ValueId.new(nth)
 }
 
+@when(test)
 fn b(nth: usize) -> BlockId {
     BlockId.new(nth)
 }
@@ -256,6 +258,7 @@ fn b(nth: usize) -> BlockId {
 /// b3:
 ///     return v4
 /// ```
+@when(test)
 fn a_loop(heap: Heap) -> Function {
     mut function = Function.new(heap)
     let origin = function.origins.push(
@@ -285,19 +288,23 @@ fn a_loop(heap: Heap) -> Function {
     function
 }
 
+@when(test)
 fn add(lhs: usize, rhs: usize) -> Op {
     Op.Int(op: BinOp.Add, ty: IntType.Usize, lhs: v(lhs), rhs: v(rhs))
 }
 
 /// The end of the loop's second block, with other ways on.
+@when(test)
 fn branch(yes: usize, no: usize) -> End {
     End.Branch(test: Test(cond: Cond.Lt, lhs: v(4), rhs: v(0)), yes: b(yes), no: b(no))
 }
 
+@when(test)
 fn jump(to: usize, args: Run) -> End {
     End.Jump(to: b(to), args:)
 }
 
+@when(test)
 fn refused(heap: Heap, function: &Function, fault: Fault) {
     match verify(heap, function) {
         Ok(_) => panic("it is well formed"),

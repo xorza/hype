@@ -1,0 +1,76 @@
+err_when.hype:1:10: error: one condition stands before an item: `@when(test && options.audio)`
+@when(a) @when(b) fn twice() { }
+         ^
+err_when.hype:2:10: error: an attribute, `pub` or `export` cannot stand before this
+@when(a) use b
+         ^^^
+err_when.hype:3:10: error: an attribute, `pub` or `export` cannot stand before this
+@when(a) let b = 1
+         ^^^
+err_when.hype:4:7: error: expected an expression, found `)`
+@when() fn nothing() { }
+      ^
+err_when.hype:5:7: error: expected `(`, found `fn`
+@when fn alone() { }
+      ^^
+err_when.hype:6:8: error: expected `)`, found `,`
+@when(a, b) fn two() { }
+       ^
+err_when.hype:6:11: error: expected the end of the line, found `)`
+@when(a, b) fn two() { }
+          ^
+err_when.hype:7:12: error: a condition stands before an item that has a name, or an `impl`
+struct A { @when(a) b: i32 }
+           ^
+err_when.hype:8:10: error: a condition stands before an item that has a name, or an `impl`
+enum B { @when(a) C }
+         ^
+err_when.hype:10:5: error: a condition stands before an item that has a name, or an `impl`
+    @when(a) type D
+    ^
+err_when.hype:12:6: error: a condition stands before an item that has a name, or an `impl`
+fn f[@when(a) T]() { }
+     ^
+err_when.hype:13:10: error: expected an item, found a name
+@when(a) module
+         ^^^^^^
+
+File
+  items:
+    Fn visibility=Private asyncness=Plain safety=Safe linkage=Own name=twice
+      when: When
+        condition: Name a
+      body: Block
+    Use
+      path: Name b
+    Let
+      pattern: Name b
+      value: Int 1
+    Fn visibility=Private asyncness=Plain safety=Safe linkage=Own name=nothing
+      when: When
+        condition: Error )
+      body: Block
+    Fn visibility=Private asyncness=Plain safety=Safe linkage=Own name=alone
+      when: When
+        condition: Error
+      body: Block
+    Error
+    Error )
+    Fn visibility=Private asyncness=Plain safety=Safe linkage=Own name=two
+      body: Block
+    Struct visibility=Private name=A
+      members:
+        FieldDecl visibility=Private
+          name: Name b
+          ty: Name i32
+    Enum visibility=Private name=B
+      variants:
+        Variant name=C
+    Trait visibility=Private safety=Safe name=C
+      items:
+        AssocType name=D
+    Fn visibility=Private asyncness=Plain safety=Safe linkage=Own name=f
+      generics:
+        TypeParam name=T
+      body: Block
+    Error

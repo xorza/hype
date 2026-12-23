@@ -96,6 +96,9 @@
 (attribute
   value: (name) @attribute)
 
+(when
+  ["@" "when"] @attribute)
+
 (attribute
   value: (call
     callee: (name) @attribute))
@@ -201,6 +204,7 @@
   "impl"
   "inner"
   "let"
+  "module"
   "move"
   "mut"
   "parent"

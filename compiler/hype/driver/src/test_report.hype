@@ -197,6 +197,7 @@ fn exited(heap: Heap, status: u32) -> TestEnd {
 }
 
 /// A report of tests with these names.
+@when(test)
 fn report_of(heap: Heap, names: &[&Str], left_out: usize) -> TestReport {
     mut owned = Vec.new(heap)
     for name in names {
@@ -255,6 +256,7 @@ test "a summary counts the tests" fn(heap: Heap) {
     }
 }
 
+@when(test)
 fn shown(heap: Heap, tail: &Tail) -> String {
     mut text = String.new(heap)
     tail.show(heap, &mut text)

@@ -56,11 +56,14 @@ struct Words {
     linkage: Linkage,
 }
 
-/// What stands before an item's first word: its documentation and its attributes.
+/// What stands before an item's first word: its documentation, its attributes, and where it is
+/// there.
 #[derive(Clone, Copy)]
 pub(super) struct Marks {
     pub(super) docs: NodeList,
     pub(super) attributes: NodeList,
+    /// The `@when(…)`.
+    pub(super) when: Option<NodeId>,
 }
 
 /// What a `uses` list is written on, which says where it ends.
@@ -118,6 +121,7 @@ impl<'a> Parser<'a> {
     pub(crate) fn file(mut self) {
         self.unclosed = Unclosed::find(&mut self);
         let docs = self.docs(T::ModuleDoc);
+        let when = self.module_when();
         let mark = self.scratch.len();
         loop {
             self.item_run();
@@ -129,7 +133,36 @@ impl<'a> Parser<'a> {
             self.bump();
         }
         let items = self.list_finish(mark);
-        self.finish_root(&Node::File { docs, items });
+        self.finish_root(&Node::File { docs, when, items });
+    }
+
+    /// `@when(condition) module`, a line above every item: where the whole file is there.
+    fn module_when(&mut self) -> Option<NodeId> {
+        self.skip_newlines();
+        if !self.at_when() {
+            return None;
+        }
+        // To the `)` that closes the condition, on the one line.
+        let mut end = 2;
+        let mut depth = 0_u32;
+        loop {
+            match self.nth(end) {
+                T::LParen => depth += 1,
+                T::RParen if depth <= 1 => break,
+                T::RParen => depth -= 1,
+                T::Newline | T::Eof => return None,
+                _ => {}
+            }
+            end += 1;
+        }
+        let is_module = self.nth(end + 1) == T::Ident
+            && self.word(self.pos + end + 1) == "module"
+            && matches!(self.nth(end + 2), T::Newline | T::Eof);
+        is_module.then(|| {
+            let when = self.when();
+            self.bump();
+            when
+        })
     }
 
     pub(crate) fn manifest(mut self) {
@@ -176,6 +209,7 @@ impl<'a> Parser<'a> {
         let items = self.list_finish(mark);
         self.finish_root(&Node::File {
             docs: NodeList::EMPTY,
+            when: None,
             items,
         });
     }
@@ -477,17 +511,53 @@ impl<'a> Parser<'a> {
         }
     }
 
+    /// The attributes before what is no item, and takes no condition.
     fn attributes(&mut self) -> NodeList {
+        let (attributes, when) = self.item_attributes();
+        if let Some(when) = when {
+            self.error_at(self.ast.token_range(when).0, SyntaxErrorKind::WhenPlace);
+        }
+        attributes
+    }
+
+    /// The attributes before an item, and the `@when` among them.
+    fn item_attributes(&mut self) -> (NodeList, Option<NodeId>) {
         let mark = self.scratch.len();
+        let mut when = None;
         while self.at(T::At) {
             let start = self.pos;
-            self.bump();
-            let value = self.postfix();
-            let attribute = self.finish(start, Node::Attribute { value });
-            self.scratch.push(attribute);
+            if self.at_when() {
+                let marker = self.when();
+                if when.is_some() {
+                    self.error_at(Id::new(start), SyntaxErrorKind::WhenTwice);
+                }
+                when.get_or_insert(marker);
+            } else {
+                self.bump();
+                let value = self.postfix();
+                let attribute = self.finish(start, Node::Attribute { value });
+                self.scratch.push(attribute);
+            }
             self.skip_newlines();
         }
-        self.list_finish(mark)
+        (self.list_finish(mark), when)
+    }
+
+    fn at_when(&self) -> bool {
+        self.at(T::At) && self.nth(1) == T::Ident && self.word(self.pos + 1) == "when"
+    }
+
+    /// `@when(condition)`.
+    fn when(&mut self) -> NodeId {
+        let start = self.pos;
+        self.pos += 2;
+        if !self.expect(T::LParen) {
+            let condition = self.finish(start, Node::Error);
+            return self.finish(start, Node::When { condition });
+        }
+        let condition = self.expression();
+        self.expect(T::RParen);
+        self.finish(start, Node::When { condition })
     }
 
     fn visibility(&mut self) -> Visibility {
@@ -542,7 +612,11 @@ impl<'a> Parser<'a> {
 
     /// Whether the name `word`, which is a word of the language in one place, is next.
     fn at_word(&self, word: &str) -> bool {
-        self.at(T::Ident) && self.ast.tokens().text(self.text, Id::new(self.pos)) == word
+        self.at(T::Ident) && self.word(self.pos) == word
+    }
+
+    fn word(&self, token: u32) -> &str {
+        self.ast.tokens().text(self.text, Id::new(token))
     }
 
     /// Whether a function starts here: `fn` before a name, under the words that stand before
@@ -643,9 +717,11 @@ impl<'a> Parser<'a> {
     /// An item, its documentation read.
     fn item_after(&mut self, docs: NodeList) -> NodeId {
         let start = self.pos;
+        let (attributes, when) = self.item_attributes();
         let marks = Marks {
             docs,
-            attributes: self.attributes(),
+            attributes,
+            when,
         };
         let visibility = self.visibility();
         let before_words = self.pos;
@@ -669,6 +745,10 @@ impl<'a> Parser<'a> {
         };
         if unmarkable {
             self.error(SyntaxErrorKind::Unmarkable);
+        } else if let Some(when) = when
+            && self.at_type_item()
+        {
+            self.error_at(self.ast.token_range(when).0, SyntaxErrorKind::WhenPlace);
         }
         if matches!(kind, T::KwUse | T::KwLet | T::KwMut) {
             self.stray_docs(docs);
@@ -797,6 +877,7 @@ impl<'a> Parser<'a> {
         let function = Node::Fn {
             docs: marks.docs,
             attributes: marks.attributes,
+            when: marks.when,
             visibility: words.visibility,
             asyncness: words.asyncness,
             safety: words.safety,
@@ -851,6 +932,7 @@ impl<'a> Parser<'a> {
         let test = Node::Test {
             docs: marks.docs,
             attributes: marks.attributes,
+            when: marks.when,
             asyncness,
             name,
             params,
@@ -1040,6 +1122,7 @@ impl<'a> Parser<'a> {
             T::KwStruct => Node::Struct {
                 docs: marks.docs,
                 attributes: marks.attributes,
+                when: marks.when,
                 visibility,
                 name,
                 generics,
@@ -1048,6 +1131,7 @@ impl<'a> Parser<'a> {
             T::KwEnum => Node::Enum {
                 docs: marks.docs,
                 attributes: marks.attributes,
+                when: marks.when,
                 visibility,
                 name,
                 generics,
@@ -1056,6 +1140,7 @@ impl<'a> Parser<'a> {
             T::KwTrait => Node::Trait {
                 docs: marks.docs,
                 attributes: marks.attributes,
+                when: marks.when,
                 visibility,
                 safety,
                 name,
@@ -1066,6 +1151,7 @@ impl<'a> Parser<'a> {
             T::KwEffect => Node::Effect {
                 docs: marks.docs,
                 attributes: marks.attributes,
+                when: marks.when,
                 visibility,
                 name,
                 items: self.item_body(),
@@ -1100,6 +1186,7 @@ impl<'a> Parser<'a> {
         let node = Node::Impl {
             docs: marks.docs,
             attributes: marks.attributes,
+            when: marks.when,
             safety,
             generics,
             implemented,
@@ -1216,6 +1303,7 @@ impl<'a> Parser<'a> {
             Node::ComptimeLet {
                 docs: marks.docs,
                 attributes: marks.attributes,
+                when: marks.when,
                 visibility,
                 name,
                 ty,

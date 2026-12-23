@@ -1,13 +1,15 @@
 //! What the library asks of Linux, through its system calls, whose numbers each architecture
 //! has its own.
 
+@when(target().os == Os.Linux) module
+
 use fs.OpenMode
 use io_error.IoError
 use platform.atomic.{atomic_compare_swap, atomic_load, atomic_store, atomic_swap}
 use platform.buffer.{SIZE, new_buffer}
 use platform.posix
 use ptr.from_address
-use target.target
+use target.{Os, target}
 
 comptime MKDIRAT = number(34, 258)
 comptime UNLINKAT = number(35, 263)

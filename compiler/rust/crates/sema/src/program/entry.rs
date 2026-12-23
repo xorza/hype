@@ -11,6 +11,7 @@ use syntax::{IntType, Mutability, Visibility};
 
 use crate::mir::Mir;
 use crate::program::Program;
+use crate::program::condition::Conditions;
 use crate::program::def::{Def, DefId, DefKind, Parent};
 use crate::program::error::{LangUse, SemaError};
 use crate::program::instance::{Instance, InstanceId};
@@ -84,6 +85,11 @@ impl Program {
                 self.errors.push(SemaError::GenericMain { at });
                 continue;
             }
+            if self.condition_of(def) != Conditions::ALWAYS {
+                let at = self.def_location(def);
+                self.errors.push(SemaError::WhenOfLanguage { at });
+                continue;
+            }
             let Some((instance, ends)) = self.entry_instance(Entry::Main, def) else {
                 continue;
             };
@@ -107,6 +113,7 @@ impl Program {
             if let Some((instance, Some(ends))) = made
                 && self.errors.is_empty()
                 && self.packages[package].place.role == Role::Built
+                && self.is_test_there(def)
             {
                 let error = match ends {
                     EntryResult::Status => None,

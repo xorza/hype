@@ -211,6 +211,7 @@ fn count(text: &Str) -> usize {
 }
 
 /// Holds what prints of the bytes `start..end` of `text` to `expected`.
+@when(test)
 fn renders(heap: Heap, text: &Str, start: usize, end: usize, expected: &Str) {
     mut files = Table.new(heap)
     let file = files.push(file_of(heap, text))

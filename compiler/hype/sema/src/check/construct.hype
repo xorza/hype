@@ -676,7 +676,9 @@ fn init_if(
     node: NodeId,
 ) -> Result[(), Reported] {
     let Picked(taken:, left:) = picked(checker, branches, node)?
-    if left is Some(fields) {
+    let around = checker.names.known
+    if left is Some((node: fields, known:)) {
+        checker.names.known = known
         // What it sets is not set by it, and a field the value has set is set twice there too.
         mut set = Vec.new(checker.heap)
         set.push_all(&checker.set_fields[set_mark..])
@@ -687,8 +689,13 @@ fn init_if(
         checker.set_fields.truncate(set_mark)
         checker.set_fields.push_all(set.as_slice())
     }
-    match taken {
-        Some(fields) => init_node(checker, of, set_mark, fields),
+    let set = match taken {
+        Some((node: fields, known:)) => {
+            checker.names.known = known
+            init_node(checker, of, set_mark, fields)
+        },
         None => Ok(()),
     }
+    checker.names.known = around
+    set
 }

@@ -159,6 +159,7 @@ fn number(name: &Str) -> ConvertTy {
 
 /// Holds `T.from(value)` of a float, `T` the integer type `to`, to a number or to a panic, and
 /// `T.checked_from(value)` to say which.
+@when(test)
 fn holds(value: f64, to: &Str, expected: Option[i64]) {
     let bits = f64_bits(value)
     let given = match expected {
@@ -171,6 +172,7 @@ fn holds(value: f64, to: &Str, expected: Option[i64]) {
 }
 
 /// The same of an integer of the type `from`.
+@when(test)
 fn holds_int(from: &Str, value: i64, to: &Str, expected: Option[i64]) {
     let bits = u64.wrapping_from(value)
     let given = match expected {
@@ -208,10 +210,12 @@ test "an exact conversion panics where the type does not hold the number" {
     holds(-9_223_372_036_854_775_808.0, "i64", Some(-9_223_372_036_854_775_808))
 }
 
+@when(test)
 fn exact_f32(from: &Str, bits: u64) -> Result[u64, PanicKind] {
     Conversion.Exact.eval(number(from), number("f32"), bits)
 }
 
+@when(test)
 fn narrow(value: f32) -> Result[u64, PanicKind] {
     Ok(u64.from(f32_bits(value)))
 }
@@ -229,6 +233,7 @@ test "a number becomes the nearest float" {
     assert(wide == Ok(f64_bits(18_446_744_073_709_551_616.0)))
 }
 
+@when(test)
 fn wrap(from: &Str, value: i64, to: &Str) -> Result[u64, PanicKind] {
     Conversion.Wrapping.eval(number(from), number(to), u64.wrapping_from(value))
 }

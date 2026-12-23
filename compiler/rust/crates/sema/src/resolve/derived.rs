@@ -79,10 +79,17 @@ impl Resolver<'_> {
             Node::Members { members } => self.declared_members(def, members),
             Node::Comptime { inner } => self.declared_member(def, inner),
             Node::If {
-                then, otherwise, ..
+                condition,
+                then,
+                otherwise,
             } => {
+                let around = self.known;
+                self.known = self.known_where(condition, true);
                 let then = self.declared_member(def, then);
+                self.known = around;
+                self.known = self.known_where(condition, false);
                 let otherwise = otherwise.map_or(Ok(()), |node| self.declared_member(def, node));
+                self.known = around;
                 then.and(otherwise)
             }
             Node::For {
@@ -203,14 +210,18 @@ impl Resolver<'_> {
             unreachable!("matched by both callers");
         };
         let keyword = self.symbol(self.first_token(node));
-        let def = self.program.push_comptime(reading.shape, keyword, node);
+        let def = self
+            .program
+            .push_comptime(reading.shape, keyword, node, self.known);
         let mut scope = Vec::new();
         self.outer_scope(&mut scope);
-        if self.holds(def, condition, &scope)? {
-            self.read_member(reading, then)
-        } else {
-            otherwise.map_or(Ok(()), |node| self.read_member(reading, node))
-        }
+        let holds = self.holds(def, condition, &scope)?;
+        let around = self.known;
+        self.known = self.known_where(condition, holds);
+        let picked = if holds { Some(then) } else { otherwise };
+        let read = picked.map_or(Ok(()), |node| self.read_member(reading, node));
+        self.known = around;
+        read
     }
 
     /// Adds the field declared at `member`, for the arguments of the type being read.

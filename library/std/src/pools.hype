@@ -79,6 +79,7 @@ unsafe fn mark_of(block: *mut u8) -> usize {
 }
 
 /// The system's pages.
+@when(test)
 @derive(Copy)
 struct Mapped { }
 
@@ -93,6 +94,7 @@ impl Pages for Mapped {
 }
 
 /// What `alloc` gives, where there is memory.
+@when(test)
 unsafe fn given(pools: *mut Pools[Mapped], nth: usize, size: usize, align: usize) -> *mut u8 {
     unsafe { alloc(pools, nth, Mapped(), size, align) } else panic("no memory")
 }

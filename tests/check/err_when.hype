@@ -1,0 +1,89 @@
+use system.{Os, target}
+use windows
+
+comptime ROWS_MAX = 16_i32
+
+@when(target().os == Os.Linux)
+fn of_linux() { }
+@when(!test)
+fn shipped() { }
+@when(test)
+struct Fake { }
+@when(ROWS_MAX > 8 && test)
+fn of_rows() { }
+
+// Whatever is built, a name is an error where its condition is not known to hold.
+fn unasked(fake: Fake) {
+    of_linux()
+    windows.open()
+    if target().os == Os.Linux { of_linux() }
+    comptime if target().os == Os.Windows { of_linux() } else { of_linux() }
+    comptime if target().os == Os.Linux { of_linux() }
+    comptime if test || target().os == Os.Linux { of_linux() }
+    comptime if ROWS_MAX > 4 && test { of_rows() }
+    comptime if test { shipped() } else { shipped() }
+    comptime match target().os { .Macos => of_linux(), .Linux if ROWS_MAX > 1 => of_linux(), _ => of_linux() }
+}
+fn counted[comptime N: usize]() {
+    let size = N
+    // What the body declares is no other place's.
+    comptime if size > 8 { of_rows() }
+}
+@when(target().os == Os.Macos)
+fn wrong_system() { of_linux() }
+@when(test)
+fn twice() { }
+@when(!test)
+fn twice() { }
+
+struct Held { fake: Fake }
+comptime ALIAS = Fake
+
+// A condition is a `bool` that is known as the program is compiled.
+@when(missing) fn a() { }
+@when(16) fn b() { }
+@when(divide(1, 0) == 1) fn c() { }
+@when(Fake) fn d() { }
+@when(IN_TESTS) fn e() { }
+@when(test) comptime IN_TESTS = true
+@when(ROUND) fn f() { }
+comptime ROUND = ROUNDER
+comptime ROUNDER = ROUND
+
+fn divide(a: i32, b: i32) -> i32 { a / b }
+
+struct Real { }
+struct Other { }
+trait Clock {
+    @when(test) fn now(self: &Self)
+}
+@when(test) impl Clock for Real {
+    fn now(self: &Self) { }
+}
+impl Clock for Other {
+    @when(test) fn now(self: &Self) { }
+}
+
+@when(!test)
+fn main() { }
+//- windows
+@when(target().os == Os.Windows) module
+use system.{Os, target}
+pub fn open() { }
+//- system
+@lang(target)
+pub struct Target { pub arch: Arch, pub os: Os }
+@lang(arch)
+pub enum Arch { Aarch64, X86_64 }
+@lang(os)
+pub enum Os { Linux, Macos, Windows }
+@intrinsic
+pub fn target() -> Target
+@lang(eq)
+trait Eq {
+    fn eq(self: &Self, other: &Self) -> bool
+    fn ne(self: &Self, other: &Self) -> bool { !self.eq(other) }
+}
+impl Eq for Os {
+    fn eq(self: &Self, other: &Self) -> bool { true }
+}

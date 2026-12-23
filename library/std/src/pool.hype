@@ -197,6 +197,7 @@ test "pages are whole" {
 }
 
 /// The system's pages, and how many bytes of them are mapped.
+@when(test)
 struct Counted { mapped: usize }
 
 impl Pages for Counted {
@@ -255,6 +256,7 @@ test "a block of its own pages is kept up to a bound" {
 }
 
 /// How many bytes apart two blocks of `size` bytes at `align` lie, given one after the other.
+@when(test)
 fn apart(pool: &mut Pool[Counted], size: usize, align: usize) -> isize {
     unsafe {
         let first = pool.alloc(size, align) else panic("no memory")

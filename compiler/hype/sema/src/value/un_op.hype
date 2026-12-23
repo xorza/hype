@@ -35,6 +35,7 @@ impl UnOp {
     }
 }
 
+@when(test)
 fn minus(number: i64) -> u64 {
     u64.wrapping_from(number)
 }

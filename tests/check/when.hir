@@ -1,0 +1,334 @@
+windows.when() -> bool
+  Call Eq.eq[Os]: bool
+    Ref: &Os
+      Field os: Os
+        Call target: Target
+    Ref: &Os
+      Variant Windows: Os
+system.<Os as Eq>.eq(self: &Os, other: &Os) -> bool
+  Block: bool
+    value: Match: bool
+      Arm: bool
+        Deref: &Os
+          Variant Linux: Os
+        Deref: &Os
+          Variant Linux: Os
+        Literal true: bool
+      Arm: bool
+        Deref: &Os
+          Variant Macos: Os
+        Deref: &Os
+          Variant Macos: Os
+        Literal true: bool
+      Arm: bool
+        Deref: &Os
+          Variant Windows: Os
+        Deref: &Os
+          Variant Windows: Os
+        Literal true: bool
+      Arm: bool
+        Wild: &Os
+        Wild: &Os
+        Literal false: bool
+      Binding self: &Os
+      Binding other: &Os
+main.when() -> bool
+  Literal false: bool
+main.when() -> bool
+  Call Eq.eq[Os]: bool
+    Ref: &Os
+      Field os: Os
+        Call target: Target
+    Ref: &Os
+      Variant Linux: Os
+main.IS_UNIX() -> bool
+  Call Eq.ne[Os]: bool
+    Ref: &Os
+      Field os: Os
+        Call target: Target
+    Ref: &Os
+      Variant Windows: Os
+system.Eq.ne(self: &Self, other: &Self) -> bool
+  Block: bool
+    value: Not: bool
+      Call Eq.eq[Self]: bool
+        Binding self: &Self
+        Binding other: &Self
+main.when() -> bool
+  Literal true: bool
+limits.ROWS_MAX() -> i32
+  Literal 16: i32
+main.when() -> bool
+  Gt: bool
+    Literal 16: i32
+    Literal 8: i32
+main.when() -> bool
+  Literal false: bool
+main.when() -> bool
+  Call wide: bool
+    Literal 8: i32
+main.wide(columns: i32) -> bool
+  Block: bool
+    value: Eq: bool
+      Binding columns: i32
+      Literal 8: i32
+main.when() -> bool
+  And: bool
+    Call Eq.eq[Os]: bool
+      Ref: &Os
+        Field os: Os
+          Call target: Target
+      Ref: &Os
+        Variant Linux: Os
+    Call Eq.eq[Arch]: bool
+      Ref: &Arch
+        Field arch: Arch
+          Call target: Target
+      Ref: &Arch
+        Variant Aarch64: Arch
+system.<Arch as Eq>.eq(self: &Arch, other: &Arch) -> bool
+  Block: bool
+    value: Match: bool
+      Arm: bool
+        Deref: &Arch
+          Variant Aarch64: Arch
+        Deref: &Arch
+          Variant Aarch64: Arch
+        Literal true: bool
+      Arm: bool
+        Deref: &Arch
+          Variant X86_64: Arch
+        Deref: &Arch
+          Variant X86_64: Arch
+        Literal true: bool
+      Arm: bool
+        Wild: &Arch
+        Wild: &Arch
+        Literal false: bool
+      Binding self: &Arch
+      Binding other: &Arch
+main.when() -> bool
+  Or: bool
+    Call Eq.eq[Os]: bool
+      Ref: &Os
+        Field os: Os
+          Call target: Target
+      Ref: &Os
+        Variant Linux: Os
+    Call Eq.eq[Os]: bool
+      Ref: &Os
+        Field os: Os
+          Call target: Target
+      Ref: &Os
+        Variant Macos: Os
+main.when() -> bool
+  Literal false: bool
+main.when() -> bool
+  Literal false: bool
+main.when() -> bool
+  Call Eq.eq[Os]: bool
+    Ref: &Os
+      Field os: Os
+        Call target: Target
+    Ref: &Os
+      Variant Linux: Os
+main.HAS_ROWS() -> bool
+  Gt: bool
+    Literal 16: i32
+    Literal 8: i32
+main.of_linux() -> i32
+  Block: i32
+    value: Literal 1: i32
+main.of_unix() -> i32
+  Block: i32
+    value: Literal 2: i32
+main.of_rows() -> i32
+  Block: i32
+    value: Literal 3: i32
+main.of_tests() -> i32
+  Block: i32
+    value: Literal 4: i32
+main.of_call() -> i32
+  Block: i32
+    value: Literal 5: i32
+main.narrower() -> i32
+  Block: i32
+    value: Add: i32
+      Call of_linux: i32
+      Call of_unix: i32
+main.as_wide() -> i32
+  Block: i32
+    value: Call of_unix: i32
+main.comptime() -> bool
+  Call Eq.eq[Os]: bool
+    Ref: &Os
+      Field os: Os
+        Call target: Target
+    Ref: &Os
+      Variant Windows: Os
+main.if() -> bool
+  Call Eq.eq[Os]: bool
+    Ref: &Os
+      Field os: Os
+        Call target: Target
+    Ref: &Os
+      Variant Linux: Os
+main.comptime() -> bool
+  Not: bool
+    Or: bool
+      Call Eq.ne[Os]: bool
+        Ref: &Os
+          Field os: Os
+            Call target: Target
+        Ref: &Os
+          Variant Windows: Os
+      Literal false: bool
+main.comptime() -> bool
+  Literal true: bool
+main.comptime() -> bool
+  And: bool
+    Gt: bool
+      Literal 16: i32
+      Literal 8: i32
+    Literal true: bool
+main.comptime() -> bool
+  Call wide: bool
+    Literal 8: i32
+main.comptime() -> bool
+  Literal false: bool
+main.KEPT() -> i32
+  Call of_tests: i32
+main.branches() -> ()
+  Block: ()
+    Chosen 1: ()
+      Block: ()
+        value: Call open: ()
+      Block: ()
+        Let _n: i32
+          Add: i32
+            Call of_linux: i32
+            Call of_unix: i32
+      Block: ()
+        Let _n#1: i32
+          Call of_unix: i32
+    Chosen 1: ()
+      Block: ()
+        Block: ()
+          value: Call open: ()
+      Literal (): ()
+    Chosen 0: ()
+      Block: ()
+        Block: ()
+          Let _n#2: i32
+            Call of_rows: i32
+      Literal (): ()
+    Chosen 0: ()
+      Block: ()
+        Block: ()
+          Let _n#3: i32
+            Add: i32
+              Call of_rows: i32
+              Call of_unix: i32
+      Literal (): ()
+    Chosen 0: ()
+      Block: ()
+        Block: ()
+          Let _n#4: i32
+            Call of_call: i32
+      Literal (): ()
+    value: Chosen 1: ()
+      Block: ()
+        Block: ()
+          Let _n#5: i32
+            Call of_tests: i32
+          Literal (): ()
+      Literal (): ()
+main.comptime() -> usize
+  Match: usize
+    Arm: usize
+      Variant Linux: Os
+      Literal 0: usize
+    Arm: usize
+      Variant Windows: Os
+      Literal 1: usize
+    Arm: usize
+      Wild: Os
+      Literal 2: usize
+    Field os: Os
+      Call target: Target
+main.arms() -> i32
+  Block: i32
+    value: Chosen 0: i32
+      Call of_linux: i32
+      Block: i32
+        Call open: ()
+        value: Literal 0: i32
+      Call of_unix: i32
+main.comptime() -> usize
+  Match: usize
+    Arm: usize
+      Or: Os
+        Variant Linux: Os
+        Variant Macos: Os
+      Literal true: bool
+      Literal 0: usize
+    Arm: usize
+      Wild: Os
+      Literal false: bool
+      Literal 1: usize
+    Arm: usize
+      Wild: Os
+      Wild: bool
+      Literal 2: usize
+    Field os: Os
+      Call target: Target
+    Gt: bool
+      Literal 16: i32
+      Literal 8: i32
+main.arms_of_two() -> i32
+  Block: i32
+    value: Chosen 0: i32
+      Add: i32
+        Call of_unix: i32
+        Call of_rows: i32
+      Literal 0: i32
+      Block: i32
+        Call open: ()
+        value: Call of_rows: i32
+main.<Fake as Clock>.now(self: &Fake) -> i32
+  Block: i32
+    value: Call of_tests: i32
+main.Fake.made() -> Fake
+  Block: Fake
+    value: Struct: Fake
+      rows: Struct: Rows
+main.Map.sample() -> Map
+  Block: Map
+    value: Struct: Map
+      row_count: Call of_tests: i32
+main."tests see what is there for them"() -> ()
+  Block: ()
+    Let _map: Map
+      Call Map.sample: Map
+    Let _now: i32
+      Call Clock.now[Fake]: i32
+        Ref: &Fake
+          Call Fake.made: Fake
+main."on one system"() -> ()
+  Block: ()
+    Let _n: i32
+      Add: i32
+        Call of_linux: i32
+        Call of_tests: i32
+main.main() -> ()
+  Block: ()
+windows.open() -> ()
+  Block: ()
+    value: Call close: ()
+windows.close() -> ()
+  Block: ()
+fmt.is_test(name: &Str) -> bool
+  Block: bool
+    value: Literal true: bool
+fmt.no_test() -> ()
+  Block: ()

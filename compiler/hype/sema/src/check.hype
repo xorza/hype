@@ -2,7 +2,7 @@ use borrowck.{Body, Borrowck}
 use borrowck.same_regions.SameRegions
 use check.call.{call, check_variadic, is_passed_in_a_register}
 use check.closure.{ClosureFrame, capture, closure, function_value, settle_closures}
-use check.comptime_value.{comptime_if, comptime_match, comptime_value}
+use check.comptime_value.{comptime_if, comptime_match, comptime_value, is_test_word}
 use check.construct.{array_value, tuple_value, unit_variant}
 use check.effects.{InForce, enter_effect, reference_to_effect, with_}
 use check.fallible.{catch_, else_, fail_, try_}
@@ -146,6 +146,8 @@ pub struct Checker {
     /// The names a comptime value of the body sees, as [`Resolver::outer_scope`] gives
     /// them.
     pub scope: Vec[(name: Symbol, local: Local)],
+    /// The condition of a `comptime if` or an `@when` that is being computed.
+    pub condition: Option[NodeId],
     /// What the function, or the closure of it being checked, returns.
     pub ret: TyId,
     /// The call whose arguments are being checked, the innermost.
@@ -441,6 +443,7 @@ impl Checker {
             in_force: Vec.new(heap),
             function: None,
             scope: Vec.new(heap),
+            condition: None,
             ret: unit,
             called: None,
             stack: Vec.new(heap),
@@ -1291,7 +1294,9 @@ impl Checker {
                         body,
                         node,
                     ),
-                    .Match(arms:, ..) => comptime_match(self, arms, node, expect),
+                    .Match(scrutinees:, arms:) => {
+                        comptime_match(self, scrutinees, arms, node, expect)
+                    },
                     _ => comptime_if(self, inner, node, expect),
                 }
             },
@@ -1345,6 +1350,10 @@ impl Checker {
     }
 
     fn name(self: &mut Self, node: NodeId, expect: Expect) -> ExprId {
+        if is_test_word(self, node) {
+            let value = Value.Bool(self.names.program.builds_tests)
+            return constant(self, value, self.bool_ty, node)
+        }
         let token = self.names.first_token(node)
         let name = self.names.symbol(token)
         match self.names.local(name) {

@@ -1,5 +1,7 @@
 //! What the lexer makes of a text.
 
+@when(test) module
+
 use error.{SyntaxError, SyntaxErrorKind}
 use source.span.Span
 use std.alloc.Heap

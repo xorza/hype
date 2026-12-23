@@ -189,6 +189,7 @@ pub fn unbuilt(heap: Heap, program: &Program, error: Unbuilt) -> String {
 }
 
 /// Holds where a package `pong` in a folder is written to.
+@when(test)
 fn goes_to(heap: Heap, package: &Str, target: &Str, expected: &Str) {
     let target = Target.from_name(target) else { panic("the compiler names the target") }
     assert(default_output(heap, package, "pong", target).as_str() == expected)

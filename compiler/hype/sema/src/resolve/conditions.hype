@@ -1,0 +1,413 @@
+//! Reads the conditions items stand under, and what a condition of a body makes known.
+
+use program.condition.{ALWAYS, ConditionId, Fact, Stated, Under, condition_of}
+use program.def.{Def, DefId, DefKind, Parent}
+use program.error.SemaError
+use program.impl_block.{ImplBlock, ImplOf}
+use program.lang.{LANG_ITEMS, LangItem}
+use program.package.Symbol
+use resolve.Resolver
+use resolve.imports.imported_module
+use std.cmp.Eq
+use std.marker.Copy
+use std.panic.panic
+use std.string.String
+use std.vec.Vec
+use syntax.node.{BinaryOp, Node, NodeId, NodeList, UnaryOp}
+use syntax.token.TokenId
+use target.platform.{Arch, Os}
+
+/// What of `target()` is asked.
+@derive(Copy, Eq)
+enum Asked { Arch, Os }
+
+/// How many bindings that name one another are read to tell a condition: past this one, as
+/// where they are in a circle, the binding is what is asked.
+comptime BINDING_DEPTH_MAX = 16_u32
+
+/// Reads the condition of every file, every `impl` block and every definition: the ones in
+/// their scope are known, and no type is read yet.
+pub fn conditions(resolver: &mut Resolver) {
+    for module in resolver.program.modules.ids() {
+        resolver.enter(module)
+        let when = match resolver.node(resolver.program.asts[resolver.file].root()) {
+            .File(when:, ..) => when,
+            _ => { panic("a module's tree is `Ast.parse`'s") },
+        }
+        if when is Some(when) {
+            let condition = stated(resolver, when, Under.Module)
+            resolver.program.conditions.set_module(module, condition)
+        }
+    }
+    for block in resolver.program.impls.ids() {
+        let ImplBlock(module:, node:, of:) = resolver.program.impls[block]
+        resolver.enter(module)
+        if of is .Trait(derived: Some(def), ..) {
+            resolver.known = condition_of(resolver.program, def)
+            resolver.program.conditions.set_impl(block, resolver.known)
+        } else if resolver.node(node) is .Impl(when: Some(when), ..) {
+            if of is .Trait(..) {
+                let at = resolver.at(when)
+                resolver.error(SemaError.WhenOfPart(at)).drop()
+                continue
+            }
+            let stated = stated(resolver, when, Under.Block)
+            let condition = resolver.program.conditions.both(resolver.known, stated)
+            resolver.program.conditions.set_impl(block, condition)
+        }
+    }
+    for def in resolver.program.defs.ids() {
+        def_condition(resolver, def)
+    }
+    for item in &LANG_ITEMS {
+        if resolver.program.lang.get(*item) is Some(def) {
+            always(resolver, def)
+        }
+    }
+}
+
+fn def_condition(resolver: &mut Resolver, def: DefId) {
+    let Def(module:, node:, parent:, kind:, ..) = resolver.program.defs[def]
+    resolver.enter(module)
+    let when = match resolver.node(node) {
+        .Fn(when:, ..) |
+        .Test(when:, ..) |
+        .Struct(when:, ..) |
+        .Enum(when:, ..) |
+        .Trait(when:, ..) |
+        .Effect(when:, ..) |
+        .ComptimeLet(when:, ..) => when,
+        _ => None,
+    }
+    let is_part = match parent {
+        .Trait(..) => true,
+        .Impl(block) => resolver.program.impls[block].of is .Trait(..),
+        .Module | .Body(..) => false,
+    }
+    mut condition = resolver.known
+    if when is Some(when) {
+        if is_part {
+            let at = resolver.at(when)
+            resolver.error(SemaError.WhenOfPart(at)).drop()
+            return
+        }
+        let stated = stated(resolver, when, Under.Def(def))
+        condition = resolver.program.conditions.both(condition, stated)
+    }
+    if kind == DefKind.Fn && resolver.node(node) is .Test(..) {
+        let tested = resolver.program.conditions.fact(Fact.Test, true)
+        condition = resolver.program.conditions.both(condition, tested)
+    }
+    if condition != resolver.known {
+        resolver.program.conditions.set_def(def, condition)
+    }
+}
+
+/// Reports `def`, which every build has, where it stands under a condition.
+fn always(resolver: &mut Resolver, def: DefId) {
+    if condition_of(resolver.program, def) != ALWAYS {
+        let at = resolver.program.def_location(def)
+        resolver.error(SemaError.WhenOfLanguage(at)).drop()
+    }
+}
+
+/// The condition that `@when` states at `node`, whose expression is computed later.
+fn stated(resolver: &mut Resolver, node: NodeId, of: Under) -> ConditionId {
+    let condition = match resolver.node(node) {
+        .When(condition) => condition,
+        _ => panic("a condition's node is its marker"),
+    }
+    let module = resolver.module
+    let known = resolver.known
+    resolver.program.conditions.stated.push(Stated(module:, node:, known:, of:))
+    implied(resolver, condition, true, 0)
+}
+
+/// What is known where the condition at `node` is `holds`, where `depth` bindings lead to it. A
+/// part that names what a body declares says nothing.
+fn implied(resolver: &mut Resolver, node: NodeId, holds: bool, depth: u32) -> ConditionId {
+    let fact = match resolver.node(node) {
+        .Paren(inner) => return implied(resolver, inner, holds, depth),
+        .Unary(op: .Not, operand:) => return implied(resolver, operand, !holds, depth),
+        .Binary(op:, lhs:, rhs:) if op is .And | .Or => {
+            let lhs = implied(resolver, lhs, holds, depth)
+            let rhs = implied(resolver, rhs, holds, depth)
+            let conditions = &mut resolver.program.conditions
+            return if (op == BinaryOp.And) == holds {
+                conditions.both(lhs, rhs)
+            } else {
+                conditions.either(lhs, rhs)
+            }
+        },
+        // Of a condition alone: a binding has no such word.
+        .Name if depth == 0 && is_test(resolver, node) => Some(Fact.Test),
+        .Name | .Field(..) => {
+            if depth < BINDING_DEPTH_MAX && binding_at(resolver, node) is Some((def:, value:)) {
+                return resolver.away(|resolver| {
+                    resolver.enter(resolver.program.defs[def].module)
+                    implied(resolver, value, holds, depth + 1)
+                })
+            }
+            expression_asked(resolver, node)
+        },
+        .Binary(op:, lhs:, rhs:) if op is .Eq | .Ne => match variant_equal(resolver, lhs, rhs) {
+            Some(fact) => {
+                let holds = (op == BinaryOp.Eq) == holds
+                return resolver.program.conditions.fact(fact, holds)
+            },
+            None => expression_asked(resolver, node),
+        },
+        _ => expression_asked(resolver, node),
+    }
+    match fact {
+        Some(fact) => resolver.program.conditions.fact(fact, holds),
+        None => ALWAYS,
+    }
+}
+
+fn is_test(resolver: &Resolver, node: NodeId) -> bool {
+    resolver.token_text(resolver.first_token(node)) == "test"
+}
+
+/// The `comptime` binding of a module that `node` names, and what it holds.
+fn binding_at(resolver: &Resolver, node: NodeId) -> Option[(def: DefId, value: NodeId)] {
+    let def = declared_at(resolver, node)?
+    let Def(module:, node:, ..) = resolver.program.defs[def]
+    match resolver.program.asts[resolver.program.modules[module].file].node(node) {
+        .ComptimeLet(value:, ..) => Some((def:, value:)),
+        _ => None,
+    }
+}
+
+/// The expression at `node` as what a condition asks: none where it names what a body declares
+/// or a generic parameter, which is another thing elsewhere.
+fn expression_asked(resolver: &mut Resolver, node: NodeId) -> Option[Fact] {
+    let heap = resolver.program.heap
+    mut key = String.new(heap)
+    if !push_key(resolver, node, &mut key) {
+        return None
+    }
+    let at = resolver.at(node)
+    mut written = String.new(heap)
+    for word in resolver.program.files[at.file].slice(at.span).split_whitespace() {
+        if !written.is_empty() {
+            written.append(' ')
+        }
+        written.append(word)
+    }
+    Some(resolver.program.conditions.ask(key.as_str(), written.move()))
+}
+
+/// Appends the tokens of `node` to `key`, each item as its definition, or stops at a name that
+/// is another thing elsewhere.
+fn push_key(resolver: &Resolver, node: NodeId, key: &mut String) -> bool {
+    if declared_at(resolver, node) is Some(def) {
+        key.append("#${def.index()} ")
+        return true
+    }
+    let ast = &resolver.program.asts[resolver.file]
+    let first = ast.first_token(node)
+    if ast.node(node) is .Name && is_of_body(resolver, first) {
+        return false
+    }
+    mut children = Vec.new(resolver.program.heap)
+    ast.children(node, &mut children)
+    mut next = first.index()
+    for child in &children {
+        push_tokens(resolver, next, ast.first_token(*child).index(), key)
+        if !push_key(resolver, *child, key) {
+            return false
+        }
+        next = ast.last_token(*child).index() + 1
+    }
+    push_tokens(resolver, next, ast.last_token(node).index() + 1, key)
+    true
+}
+
+fn push_tokens(resolver: &Resolver, start: usize, end: usize, key: &mut String) {
+    for index in start..end {
+        key.append("${resolver.token_text(TokenId.new(index))} ")
+    }
+}
+
+/// Whether the name at `token` is what a body declares, or a generic parameter.
+fn is_of_body(resolver: &Resolver, token: TokenId) -> bool {
+    match symbol_at(resolver, token) {
+        Some(name) => {
+            resolver.local(name) is Some(_) || resolver.generic_named(name) is Some(_)
+        },
+        None => false,
+    }
+}
+
+fn symbol_at(resolver: &Resolver, token: TokenId) -> Option[Symbol] {
+    resolver.program.symbols.find(resolver.token_text(token))
+}
+
+/// What is known where the condition at `node`, of a `comptime if` here, is `holds`.
+pub fn known_where(resolver: &mut Resolver, node: NodeId, holds: bool) -> ConditionId {
+    let implied = implied(resolver, node, holds, 0)
+    resolver.program.conditions.both(resolver.known, implied)
+}
+
+/// What is known in each of `arms`, of a `comptime match` of `scrutinees`: that its patterns
+/// match, and that those of no arm before it do.
+pub fn known_in_arms(
+    resolver: &mut Resolver,
+    scrutinees: NodeList,
+    arms: NodeList,
+) -> Vec[ConditionId] {
+    mut before = resolver.known
+    mut known = Vec.new(resolver.program.heap)
+    for nth in 0..arms.len() {
+        let (patterns:, guard:) = match resolver.node(resolver.nth(arms, nth)) {
+            .Arm(patterns:, guard:, ..) => (patterns:, guard:),
+            _ => { panic("a `comptime match` has arms alone") },
+        }
+        mut taken = before
+        mut passed = None
+        for nth in 0..patterns.len() {
+            if nth >= scrutinees.len() {
+                break
+            }
+            let asked = resolver.nth(scrutinees, nth)
+            let pattern = resolver.nth(patterns, nth)
+            // It never misses, so another pattern of the arm does.
+            if resolver.node(pattern) is .Wildcard {
+                continue
+            }
+            let matched = implied_by_pattern(resolver, asked, pattern, true)
+            taken = resolver.program.conditions.both(taken, matched)
+            let missed = implied_by_pattern(resolver, asked, pattern, false)
+            passed = Some(match passed {
+                Some(passed) => resolver.program.conditions.either(passed, missed),
+                None => missed,
+            })
+        }
+        known.push(taken)
+        if guard is None && passed is Some(passed) {
+            before = resolver.program.conditions.both(before, passed)
+        }
+    }
+    known
+}
+
+fn implied_by_pattern(
+    resolver: &mut Resolver,
+    asked: NodeId,
+    pattern: NodeId,
+    holds: bool,
+) -> ConditionId {
+    match resolver.node(pattern) {
+        .Paren(inner) => implied_by_pattern(resolver, asked, inner, holds),
+        .Binary(op: .BitOr, lhs:, rhs:) => {
+            let lhs = implied_by_pattern(resolver, asked, lhs, holds)
+            let rhs = implied_by_pattern(resolver, asked, rhs, holds)
+            if holds {
+                resolver.program.conditions.either(lhs, rhs)
+            } else {
+                resolver.program.conditions.both(lhs, rhs)
+            }
+        },
+        .True => implied(resolver, asked, holds, 0),
+        .False => implied(resolver, asked, !holds, 0),
+        _ => match variant_equal(resolver, asked, pattern) {
+            Some(fact) => resolver.program.conditions.fact(fact, holds),
+            None => ALWAYS,
+        },
+    }
+}
+
+/// That `target()` is of the variant at `variant`, where `node` asks for its system or its
+/// architecture.
+fn variant_equal(resolver: &Resolver, node: NodeId, variant: NodeId) -> Option[Fact] {
+    variant_asked(resolver, asked(resolver, node)?, variant)
+}
+
+/// What of `target()` is asked at `node`: `target().os` or `target().arch`.
+fn asked(resolver: &Resolver, node: NodeId) -> Option[Asked] {
+    let (base:, name:) = match resolver.node(node) {
+        .Field(base:, name:) => (base:, name:),
+        _ => return None,
+    }
+    let (callee:, args:) = match resolver.node(base) {
+        .Call(callee:, args:) => (callee:, args:),
+        _ => return None,
+    }
+    let def = resolver.program.defs[declared_at(resolver, callee)?]
+    let of = resolver.program.defs[resolver.program.lang.get(LangItem.Target)?]
+    if def.module != of.module ||
+            resolver.program.symbols.text(def.name) != "target" ||
+            !args.is_empty() {
+        return None
+    }
+    match resolver.token_text(name) {
+        "arch" => Some(Asked.Arch),
+        "os" => Some(Asked.Os),
+        _ => None,
+    }
+}
+
+/// The variant at `node` of what is asked: `Os.Linux`, or `.Linux` in a pattern.
+fn variant_asked(resolver: &Resolver, asked: Asked, node: NodeId) -> Option[Fact] {
+    let item = match asked {
+        .Arch => LangItem.Arch,
+        .Os => LangItem.Os,
+    }
+    let name = match resolver.node(node) {
+        .VariantName(name) => name,
+        .Field(base:, name:) => {
+            if declared_at(resolver, base)? != resolver.program.lang.get(item)? {
+                return None
+            }
+            name
+        },
+        _ => return None,
+    }
+    let name = resolver.token_text(name)
+    match asked {
+        .Arch => Some(Fact.Arch(variant_named(name)?)),
+        .Os => Some(Fact.Os(variant_named(name)?)),
+    }
+}
+
+/// The variant of the name `name`, of an enum whose variants have no field.
+fn variant_named[T](name: &Str) -> Option[T] {
+    comptime for v in T.variants {
+        if v.name == name {
+            return Some(v())
+        }
+    }
+    None
+}
+
+/// The item that `node` names, by its name or by its module's, where it does. Nothing is
+/// told of it.
+fn declared_at(resolver: &Resolver, node: NodeId) -> Option[DefId] {
+    let first = resolver.first_token(node)
+    if is_of_body(resolver, first) {
+        return None
+    }
+    match resolver.node(node) {
+        .Name => {
+            let name = symbol_at(resolver, first)?
+            let module = &resolver.program.modules[resolver.module]
+            if module.items.get(&name) is Some(def) {
+                return Some(*def)
+            }
+            match module.imports.get(&name)?.target {
+                Ok(.Def(def)) => Some(def),
+                Ok(.Module(..)) | Err(_) => None,
+            }
+        },
+        .Field(base:, name:) => {
+            if !(resolver.node(base) is .Name) {
+                return None
+            }
+            let module = imported_module(resolver, symbol_at(resolver, first)?)?
+            let def = resolver.program.modules[module].items.get(&symbol_at(resolver, name)?)?
+            Some(*def)
+        },
+        _ => None,
+    }
+}

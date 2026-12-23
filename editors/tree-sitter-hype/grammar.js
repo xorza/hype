@@ -167,6 +167,7 @@ module.exports = grammar({
     file: ($) =>
       seq(
         repeat(field("docs", alias($.module_doc, $.doc))),
+        optional(seq(field("when", $.when), "module", optional($._newline))),
         optional(lines($, choice(field("items", $._item), field("entries", $.entry)))),
       ),
 
@@ -202,9 +203,18 @@ module.exports = grammar({
         alias($._item_comptime_let, $.comptime_let),
       ),
 
-    _attributes: ($) => repeat1(seq(field("attributes", $.attribute), optional($._newline))),
+    _attributes: ($) =>
+      repeat1(
+        seq(
+          choice(field("attributes", $.attribute), field("when", $.when)),
+          optional($._newline),
+        ),
+      ),
 
     attribute: ($) => seq("@", field("value", $._postfix)),
+
+    // `when` and `module` are no keywords: names wherever none of these starts.
+    when: ($) => seq("@", "when", "(", field("condition", $._expression), ")"),
 
     fn: ($) =>
       seq(

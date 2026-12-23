@@ -50,7 +50,7 @@ impl Formatter {
         )
         formatter.reach(0)
         match ast.node(ast.root()) {
-            .File(docs:, items:) => file(&mut formatter, docs, items),
+            .File(docs:, when:, items:) => file(&mut formatter, docs, when, items),
             .Manifest(entries) => formatter.manifest(entries),
             _ => { panic("a root is a file or a manifest") },
         }

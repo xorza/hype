@@ -200,6 +200,7 @@ fn shifted_right(ty: IntType, bits: u64, count: u64) -> u64 {
 
 /// Holds the operator on two numbers of the type `name` to what it gives, `None` a panic for
 /// overflow: `1` and `0` of a comparison.
+@when(test)
 fn gives(op: BinOp, name: &Str, lhs: i64, rhs: i64, expected: Option[i64]) {
     let ty = int.named(name)
     let given = op.eval_int(ty, u64.wrapping_from(lhs), u64.wrapping_from(rhs))
@@ -274,10 +275,12 @@ test "an integer operation panics past the ends of its type" {
     assert(BinOp.Rem.eval_int(int.named("u1"), 1, 0) == Err(PanicKind.DivisionByZero))
 }
 
+@when(test)
 fn wide(op: BinOp, lhs: f64, rhs: f64) -> u64 {
     op.eval_float(FloatType.F64, f64_bits(lhs), f64_bits(rhs))
 }
 
+@when(test)
 fn narrow(op: BinOp, lhs: f32, rhs: f32) -> f32 {
     let bits = op.eval_float(FloatType.F32, u64.from(f32_bits(lhs)), u64.from(f32_bits(rhs)))
     f32_of(bits)

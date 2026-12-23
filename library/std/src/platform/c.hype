@@ -1,5 +1,9 @@
 //! The functions of macOS's system library the library calls, by the names C has them under.
 
+@when(target().os == Os.Macos) module
+
+use target.{Os, target}
+
 pub(parent) unsafe extern fn __error() -> *mut i32
 pub(parent) unsafe extern fn clock_gettime_nsec_np(clock: i32) -> u64
 pub(parent) unsafe extern fn close(file: i32) -> i32

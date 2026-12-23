@@ -228,6 +228,12 @@ impl Resolver<'_> {
             self.error(SemaError::DefaultTwice { at, first });
             return;
         }
+        let known = self.program.condition_of(header.def);
+        let needed = self.program.condition_of_impl(block);
+        if !self.program.conditions.implies(known, needed) {
+            self.error(SemaError::WhenOfDefault { at });
+            return;
+        }
         self.program.effect_defaults.insert(header.def, block);
     }
 }

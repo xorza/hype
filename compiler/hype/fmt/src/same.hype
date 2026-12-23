@@ -39,14 +39,17 @@ fn difference(heap: Heap, ast: &Ast, text: &Str, formatted: &Str) -> Option[&Str
 /// The trees of a file's items, or of a manifest's lines. A run of neighbouring `use` lines is the
 /// paths they name, in one order, and one of derives is one.
 fn parts(heap: Heap, ast: &Ast, text: &Str) -> Vec[String] {
-    let (docs:, items:) = match ast.node(ast.root()) {
-        .File(docs:, items:) => (docs:, items:),
-        .Manifest(entries) => (docs: NO_NODES, items: entries),
+    let (docs:, when:, items:) = match ast.node(ast.root()) {
+        .File(docs:, when:, items:) => (docs:, when:, items:),
+        .Manifest(entries) => (docs: NO_NODES, when: None, items: entries),
         _ => { panic("a root is a file or a manifest") },
     }
     mut parts = Vec.new(heap)
     for doc in ast.list(docs) {
         parts.push(dumped(heap, ast, text, *doc))
+    }
+    if when is Some(when) {
+        parts.push(dumped(heap, ast, text, when))
     }
     mut run_start = parts.len()
     for item in ast.list(items) {

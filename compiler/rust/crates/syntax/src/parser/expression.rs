@@ -107,6 +107,7 @@ impl Parser<'_> {
                 let marks = Marks {
                     docs: NodeList::EMPTY,
                     attributes: NodeList::EMPTY,
+                    when: None,
                 };
                 self.comptime_let(start, marks, Visibility::Private)
             }

@@ -55,7 +55,8 @@ impl Resolver<'_> {
             return Err(self.error(error.unwrap_or(SemaError::MarkerUnknown { at })));
         }
         let name = self.symbol(name);
-        let marker = self.program.push_comptime(owner, name, attribute);
+        let known = self.program.condition_of(owner);
+        let marker = self.program.push_comptime(owner, name, attribute, known);
         let start = index::from_usize(self.program.markers.len());
         self.program.markers.push(marker);
         let file = self.program.def_file(owner);

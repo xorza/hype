@@ -116,6 +116,7 @@ export fn check_more(program: &mut Program, pause: &mut fn() -> bool) -> bool {
 }
 
 /// A program of two modules, each with an error, an instance and a comptime value.
+@when(test)
 fn two_modules(heap: Heap) -> (program: Program, b: FileId) {
     let (program: mut program, package:) = empty_program(heap)
     let main = """

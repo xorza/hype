@@ -4,6 +4,7 @@
 use collections.id.Run
 use program.adt.adt_fields
 use program.audience.{Audience, audience_of}
+use program.condition.condition_of_impl
 use program.def.{Def, DefId, DefKind}
 use program.destroys.Destroys
 use program.error.{Expected, SemaError}
@@ -144,6 +145,7 @@ pub(parent) fn trait_header(resolver: &mut Resolver, block: ImplId) {
     }
     resolver.enter(module)
     resolver.generic_scope = resolver.program.impl_generics[block]
+    resolver.known = condition_of_impl(resolver.program, block)
     // A derived impl's parameters are its type's, in their order.
     let header = if derived is Some(def) {
         let self_ty = self_ty(resolver, def)
@@ -154,12 +156,14 @@ pub(parent) fn trait_header(resolver: &mut Resolver, block: ImplId) {
             _ => { panic("a written block's node is its `impl`") },
         }
         let implemented = implemented else { panic("an impl of a trait names it") }
-        let self_ty = ty_behind(resolver, ty, Audience.Module, Behind.Mark)
-        if resolver.program.types[self_ty] == TyKind.Error {
-            Err(Reported())
-        } else {
-            trait_ref(resolver, implemented, self_ty, Audience.Module, Wanted.Either)
-        }
+        resolver.gathering(block, |resolver| {
+            let self_ty = ty_behind(resolver, ty, Audience.Module, Behind.Mark)
+            if resolver.program.types[self_ty] == TyKind.Error {
+                Err(Reported())
+            } else {
+                trait_ref(resolver, implemented, self_ty, Audience.Module, Wanted.Either)
+            }
+        })
     }
     resolver.program.impls[block].of = ImplOf.Trait(derived:, safety:, header: Lazy.Done(header))
 }
@@ -220,6 +224,7 @@ pub fn bounds(resolver: &mut Resolver) {
 fn block_bounds(resolver: &mut Resolver, block: ImplId) {
     let ImplBlock(module:, node:, of:) = resolver.program.impls[block]
     resolver.enter(module)
+    resolver.known = condition_of_impl(resolver.program, block)
     resolver.generic_scope = resolver.program.impl_generics[block]
     match of {
         // A derived impl bounds each type parameter of its type by its trait.
@@ -335,7 +340,7 @@ fn def_bounds(resolver: &mut Resolver, def: DefId) {
 
 /// Moves to a definition's module and its generic parameters, outside any block.
 pub(parent) fn enter_function_scope(resolver: &mut Resolver, def: DefId) {
-    resolver.enter(resolver.program.defs[def].module)
+    resolver.enter_item(def)
     resolver.generic_scope = resolver.program.generics[def]
 }
 

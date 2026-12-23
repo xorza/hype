@@ -160,6 +160,7 @@ fn escape(c: char, out: &mut Writer) {
 
 /// Holds the value of a magnitude in the type `name` to how it prints, `None` where the type does
 /// not hold it.
+@when(test)
 fn int_shows(heap: Heap, name: &Str, magnitude: u64, is_negative: bool, expected: Option[&Str]) {
     match int_value(named(name), magnitude, is_negative) {
         Some(value) => shows(heap, value, false, expected else { panic("the type holds it") }),
@@ -167,11 +168,13 @@ fn int_shows(heap: Heap, name: &Str, magnitude: u64, is_negative: bool, expected
     }
 }
 
+@when(test)
 fn float_shows(heap: Heap, ty: FloatType, decimal: &Str, is_negative: bool, expected: &Str) {
     let value = float_value(ty, decimal, is_negative) else { panic("the type holds it") }
     shows(heap, value, false, expected)
 }
 
+@when(test)
 fn shows(heap: Heap, value: Value, is_typed: bool, expected: &Str) {
     let texts = StrInterner.new(heap)
     let shown = String.from(heap, ValueText(value:, texts: &texts, is_typed:))

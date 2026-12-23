@@ -118,13 +118,17 @@ impl RelocationKind {
     }
 }
 
+@when(test)
 comptime BL: u32 = 0x9400_0000
 
+@when(test)
 comptime ADRP: u32 = 0x9000_0000
 
+@when(test)
 comptime ADD: u32 = 0x9100_0000
 
 /// Holds an instruction at `place` to what each target makes of it: `None` past its reach.
+@when(test)
 fn patches(
     kind: RelocationKind,
     instruction: u32,

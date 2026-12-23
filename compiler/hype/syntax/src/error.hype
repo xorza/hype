@@ -81,6 +81,10 @@ export enum SyntaxErrorKind {
     Expected(expected: Expected, found: TokenKind),
     /// An attribute, `pub` or `export` before an item that takes none.
     Unmarkable,
+    /// A second condition before an item.
+    WhenTwice,
+    /// A condition before what is no item of a module and none of an `impl` block.
+    WhenPlace,
     /// `...` before another parameter.
     VariadicNotLast,
     /// `async`, `unsafe`, `extern`, `pub` or `export` before `fn`, after a word it stands before.
@@ -185,6 +189,8 @@ impl SyntaxErrorKind {
                 "an integer type cannot follow a number with a point or an exponent",
             .FloatSuffixOnPrefixed => "a float type cannot follow a number with a base prefix",
             .Unmarkable => "an attribute, `pub` or `export` cannot stand before this",
+            .WhenTwice => "one condition stands before an item: `@when(test && options.audio)`",
+            .WhenPlace => "a condition stands before an item that has a name, or an `impl`",
             .VariadicNotLast => "`...` is the last parameter",
             .WordOrder => "the words before `fn` stand in one order: `pub async unsafe extern fn`",
             .PubOfOther => {

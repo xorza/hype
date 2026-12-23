@@ -682,16 +682,19 @@ impl Memory {
 }
 
 /// Of a value of `size` bytes aligned to one.
+@when(test)
 fn of_bytes(size: u64) -> Layout {
     Layout(size:, align: 1)
 }
 
 /// One more allocation of a memory, of `size` bytes.
+@when(test)
 fn pushed(memory: &mut Memory, size: u64) -> AllocationId {
     memory.push(of_bytes(size)) catch _ { panic("it fits") }
 }
 
 /// A place in a live allocation, in its life now.
+@when(test)
 fn place_in(memory: &Memory, allocation: AllocationId, offset: u64) -> Pointer {
     mut at = memory.start(allocation)
     at.offset = offset
@@ -885,6 +888,7 @@ test "an allocation begins unset and within the bound" fn(heap: Heap) {
 }
 
 /// `at`, moved on by `offset`.
+@when(test)
 fn at_offset(at: Pointer, offset: u64) -> Pointer {
     mut moved = at
     moved.offset += offset

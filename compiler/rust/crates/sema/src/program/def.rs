@@ -53,7 +53,7 @@ pub(crate) enum DefKind {
     AssocType,
     Effect,
     /// A `comptime` binding, of a module or of a body, a marker of the program's own, or the
-    /// condition of a `comptime if` or the arm a `comptime match` picks, which have no name: a
+    /// condition of an `@when` or a `comptime if` or the arm a `comptime match` picks, which have no name: a
     /// value the program computes as it is compiled. One of a body is
     /// declared where the check meets it, as rustc gives an anonymous constant its own
     /// [`DefId`](https://rustc-dev-guide.rust-lang.org/hir.html#identifiers-in-the-hir).
@@ -68,7 +68,7 @@ pub(crate) enum DefKind {
 
 impl Def {
     /// Where the item's name is written, in `ast`, the tree of its module's file: for the
-    /// condition of a `comptime if` and for a `comptime match`, the `comptime`, for a marker its value, and for a
+    /// condition of a `comptime if` and for a `comptime match`, the `comptime`, for a marker its value, for an `@when` its condition, and for a
     /// closure, which a function named as a value is one of, where it starts.
     pub(crate) fn name_token(&self, ast: &Ast) -> TokenId {
         if self.kind == DefKind::Closure {
@@ -84,7 +84,9 @@ impl Def {
             | Node::Effect { name, .. }
             | Node::ComptimeLet { name, .. }
             | Node::AssocType { name, .. } => name,
-            Node::Attribute { value } => ast.token_range(value).0,
+            Node::Attribute { value: named } | Node::When { condition: named } => {
+                ast.token_range(named).0
+            }
             node => unreachable!("{node:?} declares no name"),
         }
     }

@@ -182,8 +182,10 @@ test "a search finds what comparing at each place does" {
     }
 }
 
+@when(test)
 struct Places { first: Option[usize], last: Option[usize] }
 
+@when(test)
 fn compare_each(text: &[u8], wanted: &[u8]) -> Places {
     mut places = Places(first: None, last: None)
     if wanted.len() <= text.len() {
@@ -200,6 +202,7 @@ fn compare_each(text: &[u8], wanted: &[u8]) -> Places {
 }
 
 /// An `a` for each zero of `bits`, the lowest first, and a `b` for each one.
+@when(test)
 fn letters(bits: u32, into: &mut [u8]) {
     mut rest = bits
     for at in 0..into.len() {

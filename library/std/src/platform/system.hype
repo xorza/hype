@@ -556,6 +556,7 @@ test "pages start where they are asked to" {
 }
 
 /// Whether a file that is open is ready.
+@when(test)
 unsafe fn ready(file: i32) -> bool {
     unsafe { is_ready(file) } catch _ { panic("it is open") }
 }

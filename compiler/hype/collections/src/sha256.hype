@@ -113,6 +113,7 @@ fn compress(state: &mut Array[u32, 8], block: &[u8], schedule: &mut Array[u32, 6
     }
 }
 
+@when(test)
 fn hex(heap: Heap, message: &[u8]) -> String {
     mut out = Vec.new(heap)
     digest(heap, message, &mut out)

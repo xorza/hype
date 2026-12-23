@@ -1052,6 +1052,16 @@
             "named": true
           }
         ]
+      },
+      "when": {
+        "multiple": true,
+        "required": false,
+        "types": [
+          {
+            "type": "when",
+            "named": true
+          }
+        ]
       }
     }
   },
@@ -3826,6 +3836,16 @@
             "named": false
           }
         ]
+      },
+      "when": {
+        "multiple": true,
+        "required": false,
+        "types": [
+          {
+            "type": "when",
+            "named": true
+          }
+        ]
       }
     }
   },
@@ -4283,6 +4303,16 @@
           {
             "type": "pub",
             "named": false
+          }
+        ]
+      },
+      "when": {
+        "multiple": true,
+        "required": false,
+        "types": [
+          {
+            "type": "when",
+            "named": true
           }
         ]
       }
@@ -4901,6 +4931,16 @@
           {
             "type": "pub",
             "named": false
+          }
+        ]
+      },
+      "when": {
+        "multiple": true,
+        "required": false,
+        "types": [
+          {
+            "type": "when",
+            "named": true
           }
         ]
       }
@@ -5598,6 +5638,16 @@
             "named": false
           }
         ]
+      },
+      "when": {
+        "multiple": true,
+        "required": false,
+        "types": [
+          {
+            "type": "when",
+            "named": true
+          }
+        ]
       }
     }
   },
@@ -6013,6 +6063,16 @@
             "named": true
           }
         ]
+      },
+      "when": {
+        "multiple": false,
+        "required": false,
+        "types": [
+          {
+            "type": "when",
+            "named": true
+          }
+        ]
       }
     }
   },
@@ -6337,6 +6397,16 @@
           {
             "type": "pub",
             "named": false
+          }
+        ]
+      },
+      "when": {
+        "multiple": true,
+        "required": false,
+        "types": [
+          {
+            "type": "when",
+            "named": true
           }
         ]
       }
@@ -7698,6 +7768,16 @@
           },
           {
             "type": "with",
+            "named": true
+          }
+        ]
+      },
+      "when": {
+        "multiple": true,
+        "required": false,
+        "types": [
+          {
+            "type": "when",
             "named": true
           }
         ]
@@ -9976,6 +10056,16 @@
             "named": false
           }
         ]
+      },
+      "when": {
+        "multiple": true,
+        "required": false,
+        "types": [
+          {
+            "type": "when",
+            "named": true
+          }
+        ]
       }
     }
   },
@@ -10410,6 +10500,16 @@
             "named": true
           }
         ]
+      },
+      "when": {
+        "multiple": true,
+        "required": false,
+        "types": [
+          {
+            "type": "when",
+            "named": true
+          }
+        ]
       }
     }
   },
@@ -10706,6 +10806,16 @@
           {
             "type": "pub",
             "named": false
+          }
+        ]
+      },
+      "when": {
+        "multiple": true,
+        "required": false,
+        "types": [
+          {
+            "type": "when",
+            "named": true
           }
         ]
       }
@@ -12014,6 +12124,16 @@
             "named": true
           }
         ]
+      },
+      "when": {
+        "multiple": true,
+        "required": false,
+        "types": [
+          {
+            "type": "when",
+            "named": true
+          }
+        ]
       }
     }
   },
@@ -12027,6 +12147,182 @@
         "types": [
           {
             "type": "name",
+            "named": true
+          }
+        ]
+      }
+    }
+  },
+  {
+    "type": "when",
+    "named": true,
+    "fields": {
+      "condition": {
+        "multiple": false,
+        "required": true,
+        "types": [
+          {
+            "type": "array",
+            "named": true
+          },
+          {
+            "type": "await",
+            "named": true
+          },
+          {
+            "type": "binary",
+            "named": true
+          },
+          {
+            "type": "block",
+            "named": true
+          },
+          {
+            "type": "bracket",
+            "named": true
+          },
+          {
+            "type": "break",
+            "named": true
+          },
+          {
+            "type": "call",
+            "named": true
+          },
+          {
+            "type": "catch",
+            "named": true
+          },
+          {
+            "type": "char",
+            "named": true
+          },
+          {
+            "type": "closure",
+            "named": true
+          },
+          {
+            "type": "comptime",
+            "named": true
+          },
+          {
+            "type": "continue",
+            "named": true
+          },
+          {
+            "type": "dyn",
+            "named": true
+          },
+          {
+            "type": "else",
+            "named": true
+          },
+          {
+            "type": "fail",
+            "named": true
+          },
+          {
+            "type": "false",
+            "named": true
+          },
+          {
+            "type": "field",
+            "named": true
+          },
+          {
+            "type": "float",
+            "named": true
+          },
+          {
+            "type": "fn_type",
+            "named": true
+          },
+          {
+            "type": "for",
+            "named": true
+          },
+          {
+            "type": "if",
+            "named": true
+          },
+          {
+            "type": "int",
+            "named": true
+          },
+          {
+            "type": "is",
+            "named": true
+          },
+          {
+            "type": "loop",
+            "named": true
+          },
+          {
+            "type": "match",
+            "named": true
+          },
+          {
+            "type": "mut_bind",
+            "named": true
+          },
+          {
+            "type": "name",
+            "named": true
+          },
+          {
+            "type": "paren",
+            "named": true
+          },
+          {
+            "type": "range",
+            "named": true
+          },
+          {
+            "type": "return",
+            "named": true
+          },
+          {
+            "type": "str",
+            "named": true
+          },
+          {
+            "type": "true",
+            "named": true
+          },
+          {
+            "type": "try",
+            "named": true
+          },
+          {
+            "type": "tuple",
+            "named": true
+          },
+          {
+            "type": "unary",
+            "named": true
+          },
+          {
+            "type": "unit",
+            "named": true
+          },
+          {
+            "type": "unsafe",
+            "named": true
+          },
+          {
+            "type": "variant_name",
+            "named": true
+          },
+          {
+            "type": "while",
+            "named": true
+          },
+          {
+            "type": "wildcard",
+            "named": true
+          },
+          {
+            "type": "with",
             "named": true
           }
         ]
@@ -12874,6 +13170,10 @@
     "named": false
   },
   {
+    "type": "module",
+    "named": false
+  },
+  {
     "type": "move",
     "named": false
   },
@@ -12931,6 +13231,10 @@
   },
   {
     "type": "uses",
+    "named": false
+  },
+  {
+    "type": "when",
     "named": false
   },
   {

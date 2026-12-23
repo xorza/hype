@@ -5,6 +5,7 @@ use collections.id.Run
 use mir.Mir
 use mir.operators.{of_start, of_tests}
 use program.{NO_ARGS, NO_EFFECTS, Program}
+use program.condition.{ALWAYS, condition_of, is_test_there}
 use program.def.{Def, DefId, DefKind, Parent}
 use program.error.{LangUse, SemaError}
 use program.instance.{Instance, InstanceId}
@@ -92,6 +93,11 @@ pub(parent) fn entries(program: &mut Program) {
             program.errors.push(SemaError.GenericMain(at))
             continue
         }
+        if condition_of(program, def) != ALWAYS {
+            let at = program.def_location(def)
+            program.errors.push(SemaError.WhenOfLanguage(at))
+            continue
+        }
         let (instance:, result: ends) = entry_instance(program, Entry.Main, def) else { continue }
         program.packages[package].entry = Some(instance)
         match ends {
@@ -117,7 +123,9 @@ pub(parent) fn entries(program: &mut Program) {
         let made = entry_instance(program, Entry.Test, def)
         match made {
             Some((instance:, result: Some(ends))) => {
-                if !program.has_error() && program.packages[package].place.role == Role.Built {
+                if !program.has_error() &&
+                        program.packages[package].place.role == Role.Built &&
+                        is_test_there(program, def) {
                     let error = match ends {
                         .Status => None,
                         .Fallible(error) => Some(error),

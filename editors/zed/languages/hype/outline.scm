@@ -1,5 +1,7 @@
 (attribute) @annotation
 
+(when) @annotation
+
 (fn
   ["export" "pub"]? @context
   "async"? @context

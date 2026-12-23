@@ -11,6 +11,7 @@ use crate::hir::BindingId;
 use crate::program::Program;
 use crate::program::audience::Audience;
 use crate::program::builtin::Builtin;
+use crate::program::condition::{ConditionId, Conditions};
 use crate::program::def::{Def, DefId, DefKind, Parent};
 use crate::program::error::{ArgOf, LangUse, SemaError};
 use crate::program::field::Field;
@@ -29,6 +30,7 @@ use crate::value::{Value, ValueId};
 mod adts;
 mod borrowed_from;
 pub(crate) mod collect;
+mod conditions;
 mod derived;
 mod effect_uses;
 mod generics;
@@ -69,6 +71,12 @@ pub(crate) struct Resolver<'p> {
     /// The generic parameters whose names a type written here may name: a run of the
     /// program's.
     generic_scope: Range<u32>,
+    /// What holds in every build that has what is being read: an item under a condition is named
+    /// where this implies it.
+    pub(crate) known: ConditionId,
+    /// While the header of an `impl` block is read, the condition of each item it names: the block
+    /// is there where they are.
+    gathered: Option<ConditionId>,
     /// What those parameters stand for in the body of one instance, where one is being read: a
     /// type written there is read by its parameters, and then has these put in.
     instance_args: Option<ArgsId>,
@@ -227,6 +235,8 @@ impl<'p> Resolver<'p> {
             variants: Vec::new(),
             tuple_fields: Vec::new(),
             generic_scope: 0..0,
+            known: Conditions::ALWAYS,
+            gathered: None,
             instance_args: None,
             given: None,
             args: Vec::new(),
@@ -289,13 +299,19 @@ impl<'p> Resolver<'p> {
         self.env = 0..0;
         self.generic_scope = 0..0;
         self.instance_args = None;
+        self.known = self.program.conditions.of_module(module);
+    }
+
+    /// Moves to the module of `def`, where what holds with `def` is known.
+    pub(crate) fn enter_item(&mut self, def: DefId) {
+        self.enter(self.program.defs[def].module);
+        self.known = self.program.condition_of(def);
     }
 
     /// Moves to an item: its module, and the `impl` block or the trait it is in.
     pub(crate) fn enter_function(&mut self, def: DefId) {
-        let Def { module, parent, .. } = self.program.defs[def];
-        self.enter(module);
-        self.self_of = match parent {
+        self.enter_item(def);
+        self.self_of = match self.program.defs[def].parent {
             Parent::Module => None,
             Parent::Impl(block) => Some(self.block_self(block)),
             Parent::Trait(_) => Some(Ok(SelfOf::Trait)),
@@ -392,13 +408,14 @@ impl<'p> Resolver<'p> {
 
     /// Moves into a struct or an enum, to read its fields in the scope of its parameters.
     fn enter_adt(&mut self, def: DefId) {
-        self.enter(self.program.defs[def].module);
+        self.enter_item(def);
         self.generic_scope = self.program.generics[def].clone();
     }
 
     /// Reads something declared elsewhere, by `read`, which moves there, and comes back. It sees no
     /// name that a body being read here declares.
     fn away<T>(&mut self, read: impl FnOnce(&mut Self) -> T) -> T {
+        let (known, gathered) = (self.known, self.gathered.take());
         let (module, self_of, item, env, scope, instance_args) = (
             self.module,
             self.self_of,
@@ -417,6 +434,8 @@ impl<'p> Resolver<'p> {
         self.env = env;
         self.generic_scope = scope;
         self.instance_args = instance_args;
+        self.known = known;
+        self.gathered = gathered;
         result
     }
 
@@ -640,10 +659,32 @@ impl<'p> Resolver<'p> {
         }
     }
 
-    /// Tells that the item `def` is named at `at`, where it is deprecated.
+    /// Tells that the item `def` is named at `at`: where it is deprecated, and where it may not
+    /// be there.
     pub(crate) fn used(&mut self, def: DefId, at: Location) {
         let Def { node, name, .. } = self.program.defs[def];
         self.program.note_use(def, node, name, at);
+        let needed = self.program.condition_of(def);
+        if let Some(gathered) = self.gathered {
+            self.gathered = Some(self.program.conditions.and(gathered, needed));
+        } else if !self.program.conditions.implies(self.known, needed) {
+            let declared = self.program.def_location(def);
+            self.error(SemaError::NotKnownThere {
+                at,
+                declared,
+                needed,
+            });
+        }
+    }
+
+    /// Reads the header of the `impl` block `block` by `read`: the block is there where its own
+    /// condition holds and all its header names is.
+    fn gathering<T>(&mut self, block: ImplId, read: impl FnOnce(&mut Self) -> T) -> T {
+        self.gathered = Some(self.program.condition_of_impl(block));
+        let result = read(self);
+        let gathered = self.gathered.take().expect("set above");
+        self.program.conditions.set_impl(block, gathered);
+        result
     }
 
     /// Tells that the variant at `variant` of the enum `def`, whose variants are read, is named
@@ -761,7 +802,9 @@ impl<'p> Resolver<'p> {
             let Node::Impl { ty: written, .. } = self.node(node) else {
                 unreachable!("a block's node is its `impl`");
             };
-            let ty = self.ty_behind(written, Audience::Module, Behind::Mark);
+            let ty = self.gathering(block, |resolver| {
+                resolver.ty_behind(written, Audience::Module, Behind::Mark)
+            });
             let at = self.at(written);
             let target = match (mark, self.program.types[ty]) {
                 (_, TyKind::Error) => Err(Reported(())),

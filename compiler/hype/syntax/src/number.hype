@@ -194,6 +194,7 @@ test "every well formed number" {
     }
 }
 
+@when(test)
 fn scans(text: &Str, kind: TokenKind, end: usize) {
     let number = Number.scan(text, 0)
     assert(number.kind == kind)

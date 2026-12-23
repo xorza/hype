@@ -194,6 +194,54 @@ fn a_package_with_no_tests_passes() {
     assert!(!folder.join("build").exists());
 }
 
+/// `test` holds in what `hype test` builds, a dependency's code included, and in no other program. A
+/// test whose condition does not hold there is none.
+#[test]
+#[ignore = "`cargo gate-self` runs it"]
+fn a_condition_knows_whether_the_tests_are_built() {
+    const MAIN: &str = r#"use lib.kind.kind
+use std.out.{Out, print}
+use std.panic.assert
+
+comptime ROWS: i32 = comptime if test { 7 } else { 1 }
+
+@when(test)
+fn fixture() -> i32 { ROWS }
+
+fn main() uses Out { print("${kind()} ${ROWS}") }
+
+test "is built" {
+    assert(fixture() == 7)
+    assert(kind() == "tests")
+}
+
+@when(!test)
+test "is never there" { }
+"#;
+    const KIND: &str = "\
+export fn kind() -> &Str { comptime if test { \"tests\" } else { \"program\" } }
+";
+    library_beside("tests-when");
+    let folder = SCRATCH.folder(
+        "tests-when/app",
+        &[
+            (
+                "package.hype",
+                b"name = \"mona.app\"\nallow_unsafe = [\"hype.std\"]\n\
+                  dependencies = (std: (path: \"../library/std\"), lib: (path: \"lib\"))",
+            ),
+            ("src/main.hype", MAIN.as_bytes()),
+            ("lib/package.hype", b"name = \"mona.lib\""),
+            ("lib/src/kind.hype", KIND.as_bytes()),
+        ],
+    );
+    assert_eq!(hype(&folder, &["run"]), printed("program 1\n"));
+    assert_eq!(
+        hype(&folder, &["test"]),
+        printed("test main: is built ... ok\n\n1 test passed\n")
+    );
+}
+
 #[test]
 #[ignore = "`cargo gate-self` runs it"]
 fn a_workspace_runs_its_program_and_the_tests_of_its_members() {

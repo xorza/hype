@@ -161,18 +161,22 @@ fn r(number: u8) -> AnyReg {
     AnyReg.general(Reg(number:))
 }
 
+@when(test)
 fn f(number: u8) -> AnyReg {
     AnyReg.float(FpReg(number:))
 }
 
+@when(test)
 fn v(nth: usize) -> ValueId {
     ValueId.new(nth)
 }
 
 /// What the registers, the memory of a value and the stack hold, each a number of its own as the
 /// moves begin.
+@when(test)
 struct World { regs: Vec[usize], memory: Vec[usize], passed: Vec[usize] }
 
+@when(test)
 comptime MADE: usize = 1000
 
 impl World {
@@ -217,6 +221,7 @@ impl World {
 }
 
 /// Holds that the steps of moves leave each value where its move goes, and how many they are.
+@when(test)
 fn runs(heap: Heap, moves: &[(to: To, from: From)], count: usize) {
     mut list = Moves.new(heap)
     for (to:, from:) in moves {
@@ -244,14 +249,17 @@ fn reg(number: u8) -> To {
     To.Reg(r(number))
 }
 
+@when(test)
 fn of(number: u8) -> From {
     From.Reg(r(number))
 }
 
+@when(test)
 fn memory(nth: usize) -> To {
     To.Memory(v(nth))
 }
 
+@when(test)
 fn in_memory(nth: usize) -> From {
     From.Memory(v(nth))
 }

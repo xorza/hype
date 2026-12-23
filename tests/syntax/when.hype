@@ -1,0 +1,23 @@
+//! The file for Windows.
+
+@when(target().os == Os.Windows) module
+
+use std.target.{target, Os}
+
+/// Plays it.
+@when(options.audio && (LEVEL > 2 || test))
+@inline
+pub fn play() { }
+@when(test) export struct Fake { }
+@derive(Eq) @when(!test) enum Kind { A }
+@when(test) unsafe trait Seen { fn seen(self: &Self) }
+@when(test) effect Clock { }
+@when(test) comptime LIMIT = 3
+@when(test) impl Fake {
+    @when(options.audio)
+    fn play() { }
+}
+@when(target().arch == Arch.X86_64) test "on x86" { }
+
+// Names elsewhere.
+fn when(module: i32) -> i32 { when(module) }

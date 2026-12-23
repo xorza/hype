@@ -296,8 +296,9 @@ macro_rules! nodes {
 }
 
 nodes! {
-    /// A source file: the `//!` lines at its top and its items.
-    File { docs: NodeList, items: NodeList },
+    /// A source file: the `//!` lines at its top, the condition of `@when(…) module` below them,
+    /// and its items.
+    File { docs: NodeList, when: Option<NodeId>, items: NodeList },
     /// A line of documentation, a `///` or a `//!` one. Those of an item, a field or a variant
     /// are its `docs`, and stand before its first token.
     Doc,
@@ -308,10 +309,13 @@ nodes! {
 
     /// `@derive(Copy)`, `@Skip`: what follows the `@`.
     Attribute { value: NodeId },
+    /// `@when(condition)`: where what follows is there.
+    When { condition: NodeId },
     /// A function with a body, or without one in a trait, an effect or after `extern`.
     Fn {
         docs: NodeList,
         attributes: NodeList,
+        when: Option<NodeId>,
         visibility: Visibility,
         asyncness: Asyncness,
         safety: Safety,
@@ -332,6 +336,7 @@ nodes! {
     Test {
         docs: NodeList,
         attributes: NodeList,
+        when: Option<NodeId>,
         asyncness: Asyncness,
         name: TokenId,
         params: NodeList,
@@ -361,6 +366,7 @@ nodes! {
     Struct {
         docs: NodeList,
         attributes: NodeList,
+        when: Option<NodeId>,
         visibility: Visibility,
         name: TokenId,
         generics: NodeList,
@@ -374,6 +380,7 @@ nodes! {
     Enum {
         docs: NodeList,
         attributes: NodeList,
+        when: Option<NodeId>,
         visibility: Visibility,
         name: TokenId,
         generics: NodeList,
@@ -385,6 +392,7 @@ nodes! {
     Trait {
         docs: NodeList,
         attributes: NodeList,
+        when: Option<NodeId>,
         visibility: Visibility,
         safety: Safety,
         name: TokenId,
@@ -405,6 +413,7 @@ nodes! {
     Effect {
         docs: NodeList,
         attributes: NodeList,
+        when: Option<NodeId>,
         visibility: Visibility,
         name: TokenId,
         items: NodeList,
@@ -413,6 +422,7 @@ nodes! {
     Impl {
         docs: NodeList,
         attributes: NodeList,
+        when: Option<NodeId>,
         safety: Safety,
         generics: NodeList,
         implemented: Option<NodeId>,
@@ -429,6 +439,7 @@ nodes! {
     ComptimeLet {
         docs: NodeList,
         attributes: NodeList,
+        when: Option<NodeId>,
         visibility: Visibility,
         name: TokenId,
         ty: Option<NodeId>,

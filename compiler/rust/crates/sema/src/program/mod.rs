@@ -22,7 +22,8 @@ use crate::mir::destroy::Destroyer;
 use crate::mir::operators::Operators;
 use crate::program::adt_region::AdtRegion;
 use crate::program::comptime_value::{Comptime, Global, GlobalLink};
-use crate::program::def::{Def, DefId, DefKind};
+use crate::program::condition::{ConditionId, Conditions};
+use crate::program::def::{Def, DefId, DefKind, Parent};
 use crate::program::destroys::Destroys;
 use crate::program::error::{DynWhy, SemaError};
 use crate::program::field::Field;
@@ -61,6 +62,7 @@ pub(crate) mod audience;
 pub(crate) mod builtin;
 pub(crate) mod closure;
 pub(crate) mod comptime_value;
+pub(crate) mod condition;
 pub(crate) mod def;
 pub(crate) mod deprecated;
 pub(crate) mod destroys;
@@ -287,6 +289,8 @@ pub struct Program {
     /// What `@deprecated` says of each function, type, trait, effect, `comptime` binding, field
     /// and variant that has it, by its node.
     deprecated: IndexMap<(FileId, NodeId), Symbol>,
+    /// Where each thing is there.
+    pub(crate) conditions: Conditions,
     warnings: Vec<Warning>,
     pub(crate) defaults_taken: Vec<DefaultTaken>,
     /// The errors of each instance that has any, one inside another before it.
@@ -411,6 +415,7 @@ impl Program {
             markers: Vec::new(),
             marker_runs: IndexMap::default(),
             deprecated: IndexMap::default(),
+            conditions: Conditions::new(),
             warnings: Vec::new(),
             defaults_taken: Vec::new(),
             instance_errors: Vec::new(),
@@ -622,6 +627,7 @@ impl Program {
         let mut resolver = Resolver::new(self, first);
         resolver.generics();
         resolver.imports();
+        resolver.conditions();
         resolver.find_type_names();
         resolver.impls();
         resolver.bounds();
@@ -641,6 +647,7 @@ impl Program {
             self.fill(ty);
         }
         Resolver::new(self, first).type_names();
+        self.compute_conditions();
         Checker::new(Resolver::new(self, first)).run();
         self.check_defaults();
         self.entries();
@@ -667,8 +674,31 @@ impl Program {
     /// Declares what the `comptime` binding or condition at `node`, under `name`, computes, in
     /// the scope of `owner`, a function or a struct: a generic parameter is named in the body
     /// or the members of one instance alone, where each stands for its argument, so it has none.
-    pub(crate) fn push_comptime(&mut self, owner: DefId, name: Symbol, node: NodeId) -> DefId {
+    /// `known` holds where it is written.
+    pub(crate) fn push_comptime(
+        &mut self,
+        owner: DefId,
+        name: Symbol,
+        node: NodeId,
+        known: ConditionId,
+    ) -> DefId {
         let Def { module, parent, .. } = self.defs[owner];
+        let def = self.push_computed(module, parent, name, node);
+        if let Some(&instance) = self.specialized.get(&owner) {
+            self.specialized.insert(def, instance);
+        }
+        self.conditions.set_def(def, known);
+        def
+    }
+
+    /// Declares what `node` of `module` computes, under `name`, with no generic parameter.
+    pub(crate) fn push_computed(
+        &mut self,
+        module: ModuleId,
+        parent: Parent,
+        name: Symbol,
+        node: NodeId,
+    ) -> DefId {
         let def = self.push_def(Def {
             kind: DefKind::Comptime,
             name,
@@ -681,9 +711,6 @@ impl Program {
         debug_assert_eq!(row, def);
         let row = self.bounds.push(0..0);
         debug_assert_eq!(row, def);
-        if let Some(&instance) = self.specialized.get(&owner) {
-            self.specialized.insert(def, instance);
-        }
         def
     }
 

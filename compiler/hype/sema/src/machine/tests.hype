@@ -1,6 +1,8 @@
 //! How a run ends, and where. What a run computes is held by the cases of `tests/check` and
 //! `tests/run`, whose comptime values it does.
 
+@when(test) module
+
 use machine.{Machine, Outcome, STACK_BYTES_MAX}
 use program.Program
 use program.instance.InstanceId

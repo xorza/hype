@@ -189,10 +189,10 @@ impl Resolver<'_> {
             Lazy::Pending => {}
         }
         self.program.type_names[def] = Lazy::Running;
-        let Def { module, node, .. } = self.program.defs[def];
+        let node = self.program.defs[def].node;
         let audience = self.program.audience_of(def);
         let ty = self.away(|resolver| {
-            resolver.enter(module);
+            resolver.enter_item(def);
             let Node::ComptimeLet { value, .. } = resolver.node(node) else {
                 unreachable!("a name for a type is a `comptime` binding");
             };

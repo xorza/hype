@@ -225,6 +225,7 @@ fn sum_up_to(a: u64, b: u64, most: u64) -> u64 {
 }
 
 /// A function that loads a byte, and what a test of it with each of two numbers says.
+@when(test)
 struct Tried { function: Function, known: Known, byte: ValueId }
 
 impl Tried {
@@ -251,9 +252,11 @@ impl Tried {
     }
 }
 
+@when(test)
 comptime BYTES: Bounds = Bounds(least: 0, most: 255)
 
 /// The least and the most of what `gives` makes of each byte in some bounds that it takes.
+@when(test)
 fn all_of(bytes: Bounds, gives: &fn(u64) -> Option[u64]) -> Option[Bounds] {
     mut found: Option[Bounds] = None
     for byte in bytes.least..bytes.most + 1 {

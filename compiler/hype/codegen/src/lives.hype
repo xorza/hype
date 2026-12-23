@@ -206,11 +206,13 @@ fn each_of(selected: &Selected, own: &[ValueId], needs: Needs, read: &mut fn(Val
     }
 }
 
+@when(test)
 fn v(nth: usize) -> ValueId {
     ValueId.new(nth)
 }
 
 /// Holds the places a value is read at, and the last it is held at.
+@when(test)
 fn lives(lives: &Lives, value: usize, reads: &[u32], reach: u32) {
     let found = lives.reads(v(value))
     assert(found.len() == reads.len())

@@ -1,5 +1,7 @@
 //! What a manifest and a workspace's file state of packages that are fetched.
 
+@when(test) module
+
 use collections.interner.StrInterner
 use content_hash.ContentHash
 use dependency.{Dependency, Source, StatedBy}

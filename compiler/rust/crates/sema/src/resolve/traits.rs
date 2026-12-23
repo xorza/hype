@@ -147,6 +147,7 @@ impl Resolver<'_> {
         };
         self.enter(module);
         self.generic_scope = self.program.impl_generics[block].clone();
+        self.known = self.program.condition_of_impl(block);
         // A derived impl's parameters are its type's, in their order.
         let header = if let Some(def) = derived {
             let self_ty = self.self_ty(def);
@@ -159,12 +160,14 @@ impl Resolver<'_> {
                 unreachable!("a written block's node is its `impl`");
             };
             let implemented = implemented.expect("an impl of a trait names it");
-            let self_ty = self.ty_behind(ty, Audience::Module, Behind::Mark);
-            if self.program.types[self_ty] == TyKind::Error {
-                Err(Reported(()))
-            } else {
-                self.trait_ref(implemented, self_ty, Audience::Module, Wanted::Either)
-            }
+            self.gathering(block, |resolver| {
+                let self_ty = resolver.ty_behind(ty, Audience::Module, Behind::Mark);
+                if resolver.program.types[self_ty] == TyKind::Error {
+                    Err(Reported(()))
+                } else {
+                    resolver.trait_ref(implemented, self_ty, Audience::Module, Wanted::Either)
+                }
+            })
         };
         self.program.impls[block].of = ImplOf::Trait {
             derived,
@@ -239,6 +242,7 @@ impl Resolver<'_> {
     fn block_bounds(&mut self, block: ImplId) {
         let ImplBlock { module, node, of } = self.program.impls[block];
         self.enter(module);
+        self.known = self.program.condition_of_impl(block);
         self.generic_scope = self.program.impl_generics[block].clone();
         match of {
             // A derived impl bounds each type parameter of its type by its trait.
@@ -363,7 +367,7 @@ impl Resolver<'_> {
 
     /// Moves to a definition's module and its generic parameters, outside any block.
     pub(super) fn enter_function_scope(&mut self, def: DefId) {
-        self.enter(self.program.defs[def].module);
+        self.enter_item(def);
         self.generic_scope = self.program.generics[def].clone();
     }
 

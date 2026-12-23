@@ -2,7 +2,7 @@ use alloc::string::{String, ToString};
 use alloc::vec::Vec;
 
 use collections::index;
-use syntax::{IntType, Node, NodeId, NodeList, Safety};
+use syntax::{BinaryOp, IntType, Node, NodeId, NodeList, Safety, UnaryOp};
 
 use crate::check::statement::ArmValues;
 use crate::check::{Checker, Expect, LoopFrame};
@@ -11,6 +11,7 @@ use crate::machine::{ExternCall, Machine, Outcome, Returned};
 use crate::mir::Mir;
 use crate::program::Program;
 use crate::program::comptime_value::{Comptime, ComptimeValue};
+use crate::program::condition::ConditionId;
 use crate::program::def::{Def, DefId};
 use crate::program::error::SemaError;
 use crate::program::instance::Instance;
@@ -28,10 +29,10 @@ use crate::value::panic_kind::PanicKind;
 /// The braces of a `comptime if` among the items of a list, or the `if` after its `else`.
 #[derive(Debug, Clone, Copy)]
 pub(super) struct Picked {
-    /// Whose items are the list's.
-    pub(super) taken: Option<NodeId>,
+    /// Whose items are the list's, and what is known in them.
+    pub(super) taken: Option<(NodeId, ConditionId)>,
     /// Whose items are checked, and are none of the list.
-    pub(super) left: Option<NodeId>,
+    pub(super) left: Option<(NodeId, ConditionId)>,
 }
 
 impl Checker<'_> {
@@ -141,9 +142,13 @@ impl Checker<'_> {
             },
             // The one after an `else` among a struct's members.
             Node::If { condition, .. } => (condition, Some(self.bool)),
+            Node::When { condition } => (condition, Some(self.bool)),
             Node::Attribute { value } => (value, None),
             node => unreachable!("{node:?} computes no comptime value"),
         };
+        if let Node::Comptime { .. } | Node::If { .. } | Node::When { .. } = self.names.node(node) {
+            self.condition = Some(value);
+        }
         self.ret = stated.unwrap_or(self.unit);
         let root = match self.names.node(node) {
             Node::Attribute { .. } => self.marker_value(value),
@@ -169,6 +174,31 @@ impl Checker<'_> {
         };
         let mir = self.lower_body(def, root, signature, 0, error_count);
         Ok((mir.ok_or(Reported(()))?, ty))
+    }
+
+    /// Whether the name at `node` is the `test` of the condition being computed: the whole of it,
+    /// or one side of an operator that a condition is told through.
+    pub(super) fn is_test_word(&self, node: NodeId) -> bool {
+        let is_told = |at| self.is_told_through(at, node);
+        self.names.token_text(self.names.first_token(node)) == "test"
+            && self.condition.is_some_and(is_told)
+    }
+
+    fn is_told_through(&self, at: NodeId, node: NodeId) -> bool {
+        match self.names.node(at) {
+            _ if at == node => true,
+            Node::Paren { inner: operand }
+            | Node::Unary {
+                op: UnaryOp::Not,
+                operand,
+            } => self.is_told_through(operand, node),
+            Node::Binary {
+                op: BinaryOp::And | BinaryOp::Or,
+                lhs,
+                rhs,
+            } => self.is_told_through(lhs, node) || self.is_told_through(rhs, node),
+            _ => false,
+        }
     }
 
     /// A name of the `comptime` binding `def`, written at `node`: the value it computed.
@@ -222,7 +252,10 @@ impl Checker<'_> {
             }
         }
         let owner = self.function.expect("a body is being checked");
-        let def = self.names.program.push_comptime(owner, symbol, node);
+        let def = self
+            .names
+            .program
+            .push_comptime(owner, symbol, node, self.names.known);
         let at = self.names.at_token(name);
         self.names.outer_scope(&mut self.scope);
         // What is wrong with it is reported, and the name stands for it all the same.
@@ -238,6 +271,7 @@ impl Checker<'_> {
     pub(super) fn comptime_if(&mut self, inner: NodeId, node: NodeId, expect: Expect) -> ExprId {
         let mut branches = Vec::new();
         let mut chosen = None;
+        let around = self.names.known;
         let (mut at, mut declared) = (inner, node);
         let has_else = loop {
             let Node::If {
@@ -246,28 +280,32 @@ impl Checker<'_> {
                 otherwise,
             } = self.names.node(at)
             else {
-                branches.push(at);
+                branches.push((at, self.names.known));
                 break true;
             };
             let Ok(holds) = self.picks(condition, declared) else {
+                self.names.known = around;
                 return self.error_expr(node);
             };
             if holds {
                 chosen.get_or_insert(branches.len());
             }
-            branches.push(then);
+            branches.push((then, self.names.known_where(condition, true)));
+            self.names.known = self.names.known_where(condition, false);
             match otherwise {
                 Some(_) if holds && self.is_chosen_alone() => break true,
                 Some(otherwise) => (at, declared) = (otherwise, otherwise),
                 None => break false,
             }
         };
+        self.names.known = around;
         self.chosen(&branches, chosen, has_else, node, expect)
     }
 
     /// `comptime match value { arms }`, at `node`: each arm's value is as if it stood in braces.
     pub(super) fn comptime_match(
         &mut self,
+        scrutinees: NodeList,
         arms: NodeList,
         node: NodeId,
         expect: Expect,
@@ -286,21 +324,26 @@ impl Checker<'_> {
             },
             ComptimeValue::Global(_) => unreachable!("a `usize` is a value"),
         };
+        let known = self.names.known_in_arms(scrutinees, arms);
         let values: Vec<_> = (0..arms.len())
-            .map(|nth| match self.names.node(self.names.nth(arms, nth)) {
-                Node::Arm { value, .. } => value,
-                _ => unreachable!("a `comptime match` has arms alone"),
-            })
+            .zip(known)
+            .map(
+                |(nth, known)| match self.names.node(self.names.nth(arms, nth)) {
+                    Node::Arm { value, .. } => (value, known),
+                    _ => unreachable!("a `comptime match` has arms alone"),
+                },
+            )
             .collect();
         self.chosen(&values, Some(nth), true, node, expect)
     }
 
     /// The value of `branches`, of which the one at `chosen` is compiled, or none. All are
     /// checked, but for a body that asks what a type is, where one may hold for that type alone.
-    /// What the branches give is of one type, as what an `if` gives.
+    /// What the branches give is of one type, as what an `if` gives. Each comes with what is known
+    /// in it.
     fn chosen(
         &mut self,
-        branches: &[NodeId],
+        branches: &[(NodeId, ConditionId)],
         chosen: Option<usize>,
         has_else: bool,
         node: NodeId,
@@ -310,11 +353,14 @@ impl Checker<'_> {
         let is_alone = self.is_chosen_alone();
         let (mut expect, mut ty) = (if has_else { expect } else { Expect::Discard }, None);
         let mark = self.stack.len();
-        for (nth, &branch) in branches.iter().enumerate() {
+        let around = self.names.known;
+        for (nth, &(branch, known)) in branches.iter().enumerate() {
             if is_alone && chosen != Some(nth) {
                 continue;
             }
+            self.names.known = known;
             let value = self.expr(branch, expect);
+            self.names.known = around;
             let value_ty = self.ty(value);
             if has_else && !matches!(self.kind(value_ty), TyKind::Never | TyKind::Error) {
                 ty.get_or_insert(value_ty);
@@ -371,10 +417,14 @@ impl Checker<'_> {
         else {
             unreachable!("a `comptime` here is before an `if`");
         };
-        let (taken, left) = if self.picks(condition, node)? {
-            (Some(then), otherwise)
+        let is_picked = self.picks(condition, node)?;
+        let then = Some((then, self.names.known_where(condition, true)));
+        let known = self.names.known_where(condition, false);
+        let otherwise = otherwise.map(|node| (node, known));
+        let (taken, left) = if is_picked {
+            (then, otherwise)
         } else {
-            (otherwise, Some(then))
+            (otherwise, then)
         };
         let left = left.filter(|_| !self.is_chosen_alone());
         Ok(Picked { taken, left })
@@ -392,7 +442,10 @@ impl Checker<'_> {
     fn picking(&mut self, node: NodeId) -> DefId {
         let keyword = self.names.symbol(self.names.first_token(node));
         let owner = self.function.expect("a body is being checked");
-        let def = self.names.program.push_comptime(owner, keyword, node);
+        let def = self
+            .names
+            .program
+            .push_comptime(owner, keyword, node, self.names.known);
         self.names.outer_scope(&mut self.scope);
         def
     }

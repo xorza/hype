@@ -35,6 +35,7 @@ pub(parent) fn record_hash(record: &[u8]) -> u32 {
     hash
 }
 
+@when(test)
 fn of(name: &Str) -> u32 {
     hash(name.as_bytes())
 }

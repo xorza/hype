@@ -1,5 +1,7 @@
 //! Conversations with the server, as the messages alone.
 
+@when(test) module
+
 use document.Homed
 use ide.file_kind.FileKind
 use json.{Json, Value}

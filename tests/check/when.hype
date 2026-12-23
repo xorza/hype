@@ -1,0 +1,144 @@
+use system.{Arch, Os, target}
+use windows
+use limits
+use limits.ROWS_MAX
+
+comptime IS_UNIX = target().os != Os.Windows
+comptime HAS_ROWS = ROWS_MAX > 8
+
+@when(target().os == Os.Linux)
+fn of_linux() -> i32 { 1 }
+@when(IS_UNIX)
+fn of_unix() -> i32 { 2 }
+@when(ROWS_MAX > 8)
+fn of_rows() -> i32 { 3 }
+@when(test)
+fn of_tests() -> i32 { 4 }
+@when(wide(8))
+fn of_call() -> i32 { 5 }
+
+fn wide(columns: i32) -> bool { columns == 8 }
+
+// An item is named where its condition holds: under it, or under one that is narrower.
+@when(target().os == Os.Linux && target().arch == Arch.Aarch64)
+fn narrower() -> i32 { of_linux() + of_unix() }
+@when(target().os == Os.Linux || target().os == Os.Macos)
+fn as_wide() -> i32 { of_unix() }
+
+fn branches() {
+    comptime if target().os == Os.Windows {
+        windows.open()
+    } else if target().os == Os.Linux {
+        let _n = of_linux() + of_unix()
+    } else {
+        let _n = of_unix()
+    }
+    comptime if !(target().os != Os.Windows || test) { windows.open() }
+    // A binding is what it holds, and any other expression is known where it is asked.
+    comptime if HAS_ROWS { let _n = of_rows() }
+    comptime if limits.ROWS_MAX > 8 && IS_UNIX { let _n = of_rows() + of_unix() }
+    comptime if wide(8) { let _n = of_call() }
+    comptime if test {
+        let _n = of_tests()
+        comptime KEPT = of_tests()
+    }
+}
+
+fn arms() -> i32 {
+    comptime match target().os {
+        .Linux => of_linux(),
+        .Windows => {
+            windows.open()
+            0
+        },
+        _ => of_unix(),
+    }
+}
+
+fn arms_of_two() -> i32 {
+    comptime match target().os, ROWS_MAX > 8 {
+        .Linux | .Macos, true => of_unix() + of_rows(),
+        _, false => 0,
+        _, _ => {
+            windows.open()
+            of_rows()
+        },
+    }
+}
+
+// An impl is there where what its header names is.
+@when(test)
+struct Fake { rows: Rows }
+@when(test)
+struct Rows { }
+trait Clock { fn now(self: &Self) -> i32 }
+impl Clock for Fake { fn now(self: &Self) -> i32 { of_tests() } }
+impl Fake { fn made() -> Fake { Fake(rows: Rows()) } }
+
+struct Map { row_count: i32 }
+@when(test)
+impl Map { fn sample() -> Map { Map(row_count: of_tests()) } }
+
+test "tests see what is there for them" {
+    let _map = Map.sample()
+    let _now = Fake.made().now()
+}
+@when(target().os == Os.Linux)
+test "on one system" { let _n = of_linux() + of_tests() }
+
+struct Counted[T] {
+    rows: T,
+    comptime if test { fake: Rows }
+}
+
+fn main() { }
+//- windows
+//! What Windows alone has.
+@when(target().os == Os.Windows) module
+
+use system.{Os, target}
+
+pub fn open() { close() }
+fn close() { }
+//- limits
+pub comptime ROWS_MAX = 16_i32
+//- system
+@lang(target)
+pub struct Target { pub arch: Arch, pub os: Os }
+@lang(arch)
+pub enum Arch { Aarch64, X86_64 }
+@lang(os)
+pub enum Os { Linux, Macos, Windows }
+@intrinsic
+pub fn target() -> Target
+
+@lang(eq)
+trait Eq {
+    fn eq(self: &Self, other: &Self) -> bool
+    fn ne(self: &Self, other: &Self) -> bool { !self.eq(other) }
+}
+impl Eq for Arch {
+    fn eq(self: &Self, other: &Self) -> bool {
+        match self, other {
+            .Aarch64, .Aarch64 => true,
+            .X86_64, .X86_64 => true,
+            _, _ => false,
+        }
+    }
+}
+impl Eq for Os {
+    fn eq(self: &Self, other: &Self) -> bool {
+        match self, other {
+            .Linux, .Linux => true,
+            .Macos, .Macos => true,
+            .Windows, .Windows => true,
+            _, _ => false,
+        }
+    }
+}
+//- fmt
+@lang(is_test)
+fn is_test(name: &Str) -> bool { true }
+
+@lang(no_test)
+fn no_test() { }
