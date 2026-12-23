@@ -1385,11 +1385,12 @@ impl<'p> Checker<'p> {
         match named {
             Named::Def(def) => match self.names.program.defs[def].kind {
                 DefKind::Fn | DefKind::ExternFn => return self.function_value(def, node, expect),
-                DefKind::Struct
-                | DefKind::Enum
-                | DefKind::Trait
-                | DefKind::Effect
-                | DefKind::TypeName => {}
+                DefKind::TypeName => {
+                    if self.names.is_wrong_type_name(def) {
+                        return self.error_expr(node);
+                    }
+                }
+                DefKind::Struct | DefKind::Enum | DefKind::Trait | DefKind::Effect => {}
                 DefKind::Comptime => return self.comptime_value(def, node),
                 DefKind::AssocType => unreachable!("an associated type is named after its type"),
                 DefKind::Closure => unreachable!("a closure has no name a program writes"),

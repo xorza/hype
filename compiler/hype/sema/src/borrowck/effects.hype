@@ -5,16 +5,15 @@
 //! one may run inside another.
 
 use borrowck.Borrowck
-use borrowck.regions.{PlaceRegions, Region}
+use borrowck.regions.{PlaceRegions, Region, RegionId}
 use collections.bit_set.BitSet
-use collections.id.Id
 use mir.Point
 use mir.lower.{Given, Implementation}
 use program.{Program, adt}
 use program.adt.adt_fields
-use program.def.Def
+use program.def.DefId
 use program.error.{EffectHeld, SemaError}
-use program.ty.TyKind
+use program.ty.{TyId, TyKind}
 use program.used_effect.{is_shared_effect, operation_of, written_generic_count}
 use std.alloc.Heap
 use std.iter.Iterator
@@ -30,14 +29,14 @@ pub struct Origin { pub regions: PlaceRegions, pub held: OriginOf }
 @derive(Copy)
 pub enum OriginOf {
     /// What the body passes for the effect: only a closure that uses it holds it.
-    Effect(def: Id[Def]),
+    Effect(def: DefId),
     /// A value of the caller's, which may hold any closure of its.
     Unknown(value: EffectHeld),
 }
 
 /// Which effects a closure is not to use.
 @derive(Copy)
-pub enum Refused { One(def: Id[Def]), Any }
+pub enum Refused { One(def: DefId), Any }
 
 /// Holds each operation the body calls to be given no closure that may use its effect, and
 /// the value of each `with` to hold none that uses any: an operation of one effect could
@@ -187,7 +186,7 @@ pub fn held(
 /// Whether a value of any region of `from` may have gone to a place of any of `to`.
 fn reaches(borrowck: &Borrowck, heap: Heap, from: PlaceRegions, to: PlaceRegions) -> bool {
     mut is_seen: BitSet[Region] = BitSet.new(heap, borrowck.regions.values.len())
-    mut open: Vec[Id[Region]] = Vec.new(heap)
+    mut open: Vec[RegionId] = Vec.new(heap)
     for region in borrowck.regions.listed(from) {
         is_seen.insert(*region)
         open.push(*region)
@@ -206,7 +205,7 @@ fn reaches(borrowck: &Borrowck, heap: Heap, from: PlaceRegions, to: PlaceRegions
 
 /// Whether a value of the type may hold a closure: a `fn`, a `dyn` and a type parameter hide
 /// what they are.
-fn may_hold_closure(program: &Program, ty: Id[TyKind]) -> bool {
+fn may_hold_closure(program: &Program, ty: TyId) -> bool {
     any_held(program, ty, true, &mut Vec.new(program.heap), |kind| {
         kind is .Fn(..) | .Dyn(..) | .Closure(..) | .Param(..) | .Assoc(..)
     })
@@ -215,7 +214,7 @@ fn may_hold_closure(program: &Program, ty: Id[TyKind]) -> bool {
 /// Whether a value of the type, in the body of `def`, holds one of a type parameter's
 /// type, what a closure captures with it. A parameter that stands for an implementation
 /// is no type a value has.
-fn holds_param(program: &Program, ty: Id[TyKind], def: Id[Def]) -> bool {
+fn holds_param(program: &Program, ty: TyId, def: DefId) -> bool {
     let written = written_generic_count(program, def)
     any_held(program, ty, true, &mut Vec.new(program.heap), |kind| match kind {
         .Param(param) => param.index < written,
@@ -229,9 +228,9 @@ fn holds_param(program: &Program, ty: Id[TyKind], def: Id[Def]) -> bool {
 /// struct declares it. `seen` holds the structs being read.
 fn any_held(
     program: &Program,
-    ty: Id[TyKind],
+    ty: TyId,
     is_arg: bool,
-    seen: &mut Vec[Id[Def]],
+    seen: &mut Vec[DefId],
     is_one: &fn(TyKind) -> bool,
 ) -> bool {
     let kind = program.types[ty]

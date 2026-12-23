@@ -2,7 +2,6 @@
 //! stages in order; no stage does I/O.
 
 use asked
-use collections.id.Id
 use collections.table.Table
 use command
 use command.{Dump, USAGE}
@@ -12,9 +11,9 @@ use format_run.{format_input, format_packages}
 use host.host
 use load_error.LoadError
 use package_files
-use sema.program.instance.Instance
+use sema.program.instance.InstanceId
 use sema.program.names.def_path
-use sema.program.package.Package
+use sema.program.package.PackageId
 use session.Session
 use source.source_file.SourceFile
 use std.alloc.Heap
@@ -118,7 +117,7 @@ fn checked(
     packages: &[String],
     target: Target,
     hir: Option[&mut String],
-) -> Option[(session: Session, roots: Vec[Id[Package]])]
+) -> Option[(session: Session, roots: Vec[PackageId])]
         uses Fs, Out {
     mut session = Session.new(heap, target)
     let roots = match session.load(packages) {
@@ -203,7 +202,7 @@ fn build_package(
 fn write_executable(
     heap: Heap,
     session: &Session,
-    entry: Id[Instance],
+    entry: InstanceId,
     output: String,
     debug_info: DebugInfo,
 ) -> Option[String]

@@ -43,6 +43,11 @@ fn names(text: Text, id: SecretId[i32]) {
 impl SecretId for Secret { }
 impl Size for Secret { fn size(self: &Self) -> SecretId.Item { 1 } }
 
+// One that something is wrong with is told once, where it is declared.
+comptime Wrong = Missed
+comptime WrongIds = shapes.Missed[i32]
+fn wrong(a: Wrong, b: &WrongIds, c: Array[u8, Wrong]) -> Wrong { Wrong }
+
 // One written out in a body is told where it goes.
 fn body() {
     comptime Local = Id[Secret]

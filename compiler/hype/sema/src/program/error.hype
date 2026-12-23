@@ -1,23 +1,22 @@
-use collections.id.Id
 use machine.STACK_BYTES_MAX
 use manifest.error.ManifestError
 use program.{COMPTIME_CALLS_MAX, INSTANCE_DEPTH_MAX, Program}
 use program.adt.variants
-use program.def.{Def, DefKind}
+use program.def.{Def, DefId, DefKind}
 use program.entry.Entry
-use program.instance.Instance
+use program.instance.InstanceId
 use program.intrinsic.Intrinsic
 use program.lang.LangItem
-use program.module.{FOLDER, Module}
+use program.module.{FOLDER, ModuleId}
 use program.names.{def_path, item_name, step_note, trait_name, ty_name, ty_path, ty_phrase}
-use program.package.Package
+use program.package.{PackageId, Symbol}
 use program.reflected.FieldsIn
 use program.solve.{SOLVE_DEPTH_MAX, UnmetWhy, self_arg}
 use program.trait_ref.TraitRef
-use program.ty.TyKind
+use program.ty.{TyId, TyKind}
 use program.used_effect.{is_effect, operation_of, written_generic_count}
 use source.diagnostic.{Diagnostic, Note, Place, Severity}
-use source.source_file.SourceFile
+use source.source_file.FileId
 use source.span.{Location, Span}
 use std.cmp.Eq
 use std.marker.Copy
@@ -32,14 +31,14 @@ use value.undefined.Undefined
 /// place a reader is shown.
 @derive(Copy, Eq)
 pub enum SemaError {
-    Manifest(file: Id[SourceFile], error: ManifestError),
+    Manifest(file: FileId, error: ManifestError),
     /// A package that declares the name of `first`, one added before it from another folder.
-    PackageTwice(package: Id[Package], first: Id[Package]),
+    PackageTwice(package: PackageId, first: PackageId),
     /// A package that may have `unsafe` code, by its own word, where `file`, what is built or its
     /// workspace, does not list it: in `list`, where it has one.
     UnsafeNotAllowed(
-        package: Id[Package],
-        file: Id[SourceFile],
+        package: PackageId,
+        file: FileId,
         list: Option[Span],
         /// Where a manifest names it as a dependency.
         taken: Location,
@@ -56,7 +55,7 @@ pub enum SemaError {
     Redeclared(at: Location, first: Location),
     /// A file or a folder of a module's path that is not named as a name is written:
     /// `part`, which is no name, a keyword or `_`. It is about the module's file itself.
-    ModuleName(module: Id[Module], part: Id[Str]),
+    ModuleName(module: ModuleId, part: Symbol),
     /// `@lang(name)` with a name no lang item has. `at` is the name.
     LangUnknown(at: Location),
     /// `@lang(name)` on an item of another kind than the lang item `item`. `at` is the name.
@@ -84,19 +83,19 @@ pub enum SemaError {
     AssocTypeUnset(at: Location),
     /// An impl for a must-close type, `ty`, of a trait not marked `@must_close`, whose default
     /// bodies may drop it. `at` is the trait written.
-    ImplMustClose(ty: Id[TyKind], at: Location, trait_at: Location),
+    ImplMustClose(ty: TyId, at: Location, trait_at: Location),
     /// An impl for a type of no size of its own, `ty`, of a trait not marked `@unsized`, whose
     /// default bodies may hold one. `at` is the trait written.
-    ImplUnsized(ty: Id[TyKind], at: Location, trait_at: Location),
+    ImplUnsized(ty: TyId, at: Location, trait_at: Location),
     /// What stands after the `:` of a substitution, at `at`, and is no format.
     FormatForm(at: Location),
     /// A format with a part a value of `ty` does not have. `at` is the format.
-    FormatOf(part: FormatPart, ty: Id[TyKind], at: Location),
+    FormatOf(part: FormatPart, ty: TyId, at: Location),
     /// A field of a type that names `Fmt`, written at `at`.
     FmtField(at: Location),
     /// An associated type an impl states as a must-close type, `ty`, which a body generic
     /// over the trait may drop. `at` is its name.
-    AssocMustClose(ty: Id[TyKind], at: Location),
+    AssocMustClose(ty: TyId, at: Location),
     /// A trait its own bounds lead back to. `at` is its name.
     TraitCycle(at: Location),
     /// An impl of a trait written in neither the trait's module nor that of a struct or an
@@ -112,24 +111,24 @@ pub enum SemaError {
     /// the compiler. `at` is the trait written.
     ImplOfBuiltin(at: Location),
     /// An item of an impl of a trait that the trait does not declare. `at` is its name.
-    ImplItemNotInTrait(at: Location, trait_def: Id[Def]),
+    ImplItemNotInTrait(at: Location, trait_def: DefId),
     /// An item a trait declares with no default, `declared`, missing from an impl of it,
     /// `at`.
-    ImplItemMissing(at: Location, declared: Id[Def]),
+    ImplItemMissing(at: Location, declared: DefId),
     /// A function of an impl of a trait whose parameters, own parameters, bounds or result
     /// are not the trait's, with the impl's arguments put in. `at` is its name.
-    ImplSignature(at: Location, declared: Id[Def]),
+    ImplSignature(at: Location, declared: DefId),
     /// An impl of `Copy` for a type that is no struct and no enum, `ty`, whose copying the
     /// language decides. `at` is the trait written.
-    CopyOfBuiltin(ty: Id[TyKind], at: Location),
+    CopyOfBuiltin(ty: TyId, at: Location),
     /// An impl of `Copy` for a must-close type, `ty`. `at` is the trait written.
-    CopyOfMustClose(ty: Id[TyKind], at: Location),
+    CopyOfMustClose(ty: TyId, at: Location),
     /// An impl of `Copy` for a type with a field, `field_at`, of a type that is not copied,
     /// `ty`. `at` is the trait written.
-    CopyField(ty: Id[TyKind], at: Location, field_at: Location),
+    CopyField(ty: TyId, at: Location, field_at: Location),
     /// A name after a type, `T.Output`, that no trait of the type's bounds declares as an
     /// associated type. `at` is the name.
-    NoAssocType(ty: Id[TyKind], at: Location),
+    NoAssocType(ty: TyId, at: Location),
     /// A trait a type does not have, `goal`, at `at`: what a bound written at `bound_at` asks
     /// for, where one does, through the steps at `unmet_chains[chain_start..chain_end]`, the
     /// outermost first.
@@ -145,17 +144,17 @@ pub enum SemaError {
     /// one of none.
     ImplUnsafe(at: Location),
     /// An impl of `Send` or `Sync`, `trait_def`, that is no `unsafe impl`. `at` is its trait.
-    ThreadImplSafe(trait_def: Id[Def], at: Location),
+    ThreadImplSafe(trait_def: DefId, at: Location),
     /// An `unsafe impl` of `Send` or `Sync` for a type, `ty`, that is no struct and no enum.
-    ThreadImplOfBuiltin(ty: Id[TyKind], at: Location),
+    ThreadImplOfBuiltin(ty: TyId, at: Location),
     /// A trait after a `+` at the end of a `fn` or a `dyn` type that is neither `Send` nor `Sync`.
     NoThreadMark(at: Location),
     /// A dependency named as the first part of the path of a module of its package, `module`,
     /// so a `use` path that starts with the name could lead to either. `at` is the name in the
     /// manifest.
-    DependencyNamesModule(at: Location, module: Id[Module]),
+    DependencyNamesModule(at: Location, module: ModuleId),
     /// An item with the name of a module beside it. `at` is the item's name.
-    SharesModuleName(at: Location, module: Id[Module]),
+    SharesModuleName(at: Location, module: ModuleId),
     /// A `use` whose path leads to no module and no item of one.
     UnresolvedPath(at: Location),
     /// A name nothing declares. `at` is the name.
@@ -163,7 +162,7 @@ pub enum SemaError {
     /// A name used outside the module it is private to. `at` is the name.
     Private(at: Location, declared: Location),
     /// The field `name`, used outside its struct's module at something else than its name.
-    PrivateField(name: Id[Str], at: Location, declared: Location),
+    PrivateField(name: Symbol, at: Location, declared: Location),
     /// A private type, trait or effect named in what a `pub` item declares. `at` is the
     /// name.
     PrivateInPub(at: Location, declared: Location),
@@ -182,21 +181,21 @@ pub enum SemaError {
     ImplElsewhere(at: Location, declared: Location),
     /// An `impl` block with no trait for a type of the language: a number, `bool`, `()`,
     /// `Never` or a reference. `at` is the type written.
-    ImplBuiltin(ty: Id[TyKind], at: Location),
+    ImplBuiltin(ty: TyId, at: Location),
     /// An external function in an `impl` block. `at` is its name.
     ExternInImpl(at: Location),
     /// A name, or what is written in its place, that is of another kind.
     Expected(what: Expected, at: Location),
-    Mismatch(expected: Id[TyKind], found: Id[TyKind], at: Location),
+    Mismatch(expected: TyId, found: TyId, at: Location),
     /// An impl of `Copy` for `ty`, a struct or an enum with a destructor. `at` is the header.
-    CopyOfDestroyed(ty: Id[TyKind], at: Location),
+    CopyOfDestroyed(ty: TyId, at: Location),
     /// An impl of `Destroy` for `ty`, no struct or enum. `at` is the header.
-    DestroyOfBuiltin(ty: Id[TyKind], at: Location),
+    DestroyOfBuiltin(ty: TyId, at: Location),
     /// An impl of `Destroy` for `ty`, a must-close type. `at` is the header.
-    DestroyOfMustClose(ty: Id[TyKind], at: Location),
+    DestroyOfMustClose(ty: TyId, at: Location),
     /// A part moved out of a value of `ty`, which has a destructor, or ended by itself. `at`
     /// is the place.
-    MoveOutOfDestroyed(ty: Id[TyKind], at: Location),
+    MoveOutOfDestroyed(ty: TyId, at: Location),
     /// A call of a destructor by its name. `at` is the call.
     DestroyCalled(at: Location),
     /// `@layout` naming another layout than `c`, or none.
@@ -211,20 +210,20 @@ pub enum SemaError {
     /// Fewer arguments than a variadic function's parameters.
     ArgumentCountLeast(least: usize, found: usize, at: Location),
     /// An argument past `...` of a type a variadic function does not take.
-    VariadicType(ty: Id[TyKind], at: Location),
+    VariadicType(ty: TyId, at: Location),
     /// A number literal with no suffix, in a place that states no type.
     LiteralWithoutType(at: Location),
     LiteralOutOfRange(ty: NumberType, at: Location),
     /// An operand of a type its operator does not take.
-    Operand(ty: Id[TyKind], at: Location),
+    Operand(ty: TyId, at: Location),
     /// An assignment to what is not declared `mut`. `at` is what is assigned to.
-    NotMutable(name: Id[Str], at: Location, declared: Location),
+    NotMutable(name: Symbol, at: Location, declared: Location),
     /// An assignment to what is no binding and no field of one.
     NotAPlace(at: Location),
     /// What is reached through a `&` or a `*T`, assigned to or lent as `&mut`.
     BehindShared(through: Through, at: Location),
     /// A place given away by its bare name, of a type that is not copied.
-    NotCopyable(ty: Id[TyKind], at: Location),
+    NotCopyable(ty: TyId, at: Location),
     /// What is reached through a reference or a pointer, given away or taken, of a type
     /// that is not copied.
     MoveOutOfReference(through: Through, at: Location),
@@ -233,32 +232,32 @@ pub enum SemaError {
     /// A value of an array or a slice, of a type that is not copied, moved out of it.
     MoveOutOfIndex(at: Location),
     /// A name of an arm, `name`, whose value the arm's guard takes.
-    GuardTakes(name: Id[Str], at: Location),
+    GuardTakes(name: Symbol, at: Location),
     /// A name of an arm, `name`, that the arm's guard changes, or changes something through.
-    GuardChanges(name: Id[Str], at: Location),
+    GuardChanges(name: Symbol, at: Location),
     /// A value of an array or a slice ended by `.move()` or `.drop()`, whatever its type.
     EndOfIndex(at: Location),
     /// A slice given as a value, which a reference alone reaches.
     SliceValue(at: Location),
     /// A `dyn`, of the type `ty`, given as a value, which a reference alone reaches.
-    DynValue(ty: Id[TyKind], at: Location),
+    DynValue(ty: TyId, at: Location),
     /// What a closure captures, moved out of it where its function does not own it, as
     /// `why` says.
-    MoveOutOfCapture(name: Id[Str], why: CaptureWhy, at: Location),
+    MoveOutOfCapture(name: Symbol, why: CaptureWhy, at: Location),
     /// A binding a closure captures, `name`, changed by a closure taken as `&fn`, which
     /// changes nothing it holds.
-    ClosureChanges(name: Id[Str], at: Location),
+    ClosureChanges(name: Symbol, at: Location),
     /// A closure of `found` parameters where its `fn` takes `expected`.
     ClosureParams(expected: usize, found: usize, at: Location),
     /// `return`, `?` or `fail` in a closure, which runs to its last expression.
     ExitInClosure(exit: ClosureExit, at: Location),
     /// A `dyn` of the trait `dyn_def`, whose function `function`, or one of a trait it
     /// builds on, a table cannot hold, as `why` says.
-    NotDynCompatible(dyn_def: Id[Def], function: Id[Def], why: DynWhy, at: Location),
+    NotDynCompatible(dyn_def: DefId, function: DefId, why: DynWhy, at: Location),
     /// An index of other than one position or one range.
     IndexArgs(at: Location),
     /// An index of a value of the type `ty`, which is no array or slice.
-    NotIndexable(ty: Id[TyKind], at: Location),
+    NotIndexable(ty: TyId, at: Location),
     /// `[]` where no type states what its values are.
     EmptyArray(at: Location),
     /// `.move()` of a value in no place: `at` is the value.
@@ -268,14 +267,14 @@ pub enum SemaError {
     /// a loop moves what an earlier turn moved.
     UseAfterMove(at: Location, moved: Location),
     /// `at` is the field's name.
-    NoField(of: FieldsOwner, name: Id[Str], at: Location),
+    NoField(of: FieldsOwner, name: Symbol, at: Location),
     /// A struct, tuple or variant value or pattern that leaves a field out. `at` is the
     /// value or the pattern.
-    MissingField(name: Id[Str], at: Location),
+    MissingField(name: Symbol, at: Location),
     /// `mut` on a name a pattern binds as a reference, of the type `ty`.
-    MutOfReference(ty: Id[TyKind], at: Location),
+    MutOfReference(ty: TyId, at: Location),
     /// `at` is where the field `name` is written again.
-    SetTwice(name: Id[Str], at: Location),
+    SetTwice(name: Symbol, at: Location),
     /// A value with no name in a struct, tuple or variant value, or a pattern with none in
     /// such a pattern.
     UnlabeledField(at: Location),
@@ -285,23 +284,23 @@ pub enum SemaError {
     RestNotLast(at: Location),
     /// `form` written after a value of `ty`, which is no `Option` or `Result` it takes.
     /// `is_other` where it is the other of the two.
-    NotFallible(form: FallibleForm, is_other: bool, ty: Id[TyKind], at: Location),
+    NotFallible(form: FallibleForm, is_other: bool, ty: TyId, at: Location),
     /// The value a number type's `function` converts, of `ty`, which is no number.
-    ConvertedNotNumber(function: NumberFunction, ty: Id[TyKind], at: Location),
+    ConvertedNotNumber(function: NumberFunction, ty: TyId, at: Location),
     /// What `char`'s function is given, of `ty`, which is no integer.
-    CharNotOfInteger(ty: Id[TyKind], at: Location),
+    CharNotOfInteger(ty: TyId, at: Location),
     /// A `char` given to a function of a number type that is not `u32.from`.
     ConvertedChar(at: Location),
     /// `wrapping_from` from or to `ty`, a float, which has no low bits to keep.
-    WrappingFloat(ty: Id[TyKind], at: Location),
+    WrappingFloat(ty: TyId, at: Location),
     /// The value a `for` loop is given, of `ty`, which it goes through no way.
-    NotIterable(ty: Id[TyKind], at: Location),
+    NotIterable(ty: TyId, at: Location),
     /// `fail` in a function that returns no `Result`.
     FailOutsideResult(at: Location),
     /// `?` on a value of the library's `item`, in a function that returns none.
     TryReturn(item: LangItem, at: Location),
     /// `catch _` on a `Result` whose error type, `ty`, is must-close.
-    ErrorDropped(ty: Id[TyKind], at: Location),
+    ErrorDropped(ty: TyId, at: Location),
     /// An `Err(…)` written as what a function returns.
     ErrReturned(at: Location),
     /// A named value of `Some`, `Ok` or `Err`, whose one value has no name.
@@ -319,10 +318,10 @@ pub enum SemaError {
     TooManyTurns(max: usize, at: Location),
     /// The fields of `ty`, a struct whose members say by its arguments which it has, asked at
     /// `at` where one is not known.
-    FieldsUnknown(ty: Id[TyKind], at: Location),
+    FieldsUnknown(ty: TyId, at: Location),
     /// The fields of `ty`, which a member's condition needs to say which they are. `at` is the
     /// struct's name.
-    ShapeCycle(ty: Id[TyKind], at: Location),
+    ShapeCycle(ty: TyId, at: Location),
     /// A struct with a `comptime if` or a `comptime for`, `at`, among its members, and no
     /// generic parameter for one to ask of.
     DerivedOfNothing(at: Location),
@@ -338,7 +337,7 @@ pub enum SemaError {
     /// A `comptime` block of fields among the arguments of a function.
     ComptimeFields(at: Location),
     /// A field of the name another has, `first`, where a member gives it the name.
-    DerivedTwice(name: Id[Str], at: Location, first: Location),
+    DerivedTwice(name: Symbol, at: Location, first: Location),
     /// A marker in lower case that the compiler does not know where it is written.
     MarkerUnknown(at: Location),
     /// `@inline` or `@cold` on anything but a function with a body.
@@ -355,11 +354,11 @@ pub enum SemaError {
     /// A marker that is no value of a struct. `at` is what it is.
     MarkerForm(at: Location),
     /// Two markers of the type `ty` on one field, variant, type or function.
-    MarkerTwice(ty: Id[TyKind], at: Location, first: Location),
+    MarkerTwice(ty: TyId, at: Location, first: Location),
     /// The marker of the type `ty` asked of a field or a type that has none.
-    NoMarker(ty: Id[TyKind], at: Location),
+    NoMarker(ty: TyId, at: Location),
     /// The fields of an enum, `ty`, asked at `at`.
-    FieldsOfEnum(ty: Id[TyKind], at: Location),
+    FieldsOfEnum(ty: TyId, at: Location),
     /// The name at `at`, read of a `what`, which has nothing of the name.
     NoReflection(what: Reflecting, at: Location),
     /// `x.get(f)`, at `at`, where `f` is a field of `of`, and `x` a `found`.
@@ -393,12 +392,12 @@ pub enum SemaError {
     /// An `extern` function with a body. `at` is the body.
     ExternBody(at: Location),
     /// A struct that holds itself by value. `at` is the field's type that closes the circle.
-    Cycle(def: Id[Def], at: Location),
+    Cycle(def: DefId, at: Location),
     /// A struct with more bytes than a value has. `at` is its name.
     TooLarge(at: Location),
     /// A value of a type no struct holds, of a function at `at`, that is too large to lay
     /// out: an array of more bytes than a value has.
-    ValueTooLarge(ty: Id[TyKind], at: Location),
+    ValueTooLarge(ty: TyId, at: Location),
     /// A type an `extern` function does not take or return. `at` is the type.
     ExternType(at: Location),
     /// A use of a place that a loan of it still in use forbids: any while it is lent as
@@ -410,31 +409,31 @@ pub enum SemaError {
     /// A reference from the parameter `stored` stored in what the parameter `owner` reaches,
     /// which no signature can show: the caller would have to keep `stored` as long as
     /// `owner`. `at` is what stores it.
-    OutlivesOwner(at: Location, stored: Id[Str], owner: Id[Str]),
+    OutlivesOwner(at: Location, stored: Symbol, owner: Symbol),
     /// An assignment to what a reference or a pointer refers to, of `ty`, a type of no size of
     /// its own.
-    UnsizedAssigned(ty: Id[TyKind], at: Location),
+    UnsizedAssigned(ty: TyId, at: Location),
     /// `from` after a result's type, or a parameter's name it leaves out of a `fn` type.
     From(why: FromWhy, at: Location),
     /// A result that refers to what the parameter `from` refers to, which the function's
     /// result does not depend on by `rule`. `at` is what gives the result.
     ResultSource(
         at: Location,
-        from: Id[Str],
+        from: Symbol,
         rule: ResultRule,
         /// Whether `from` after the result's type may name it.
         can_name: bool,
     ),
     /// `function`, whose result refers to what it is lent, given at `at` as a `fn` whose result
     /// is a type parameter's: it holds none of the call's arguments.
-    FnGivesArgument(function: Id[Def], at: Location),
+    FnGivesArgument(function: DefId, at: Location),
     /// A `main` or a test that takes or returns something no run starts or ends with. `at` is
     /// its name.
     EntrySignature(entry: Entry, at: Location),
     /// A `main` or a test whose error, of the type `ty`, has no text. `at` is its name.
-    EntryErrorHidden(entry: Entry, ty: Id[TyKind], at: Location),
+    EntryErrorHidden(entry: Entry, ty: TyId, at: Location),
     /// A `main` or a test whose error, of the type `ty`, is must-close. `at` is its name.
-    EntryErrorKept(entry: Entry, ty: Id[TyKind], at: Location),
+    EntryErrorKept(entry: Entry, ty: TyId, at: Location),
     /// An effect of a `uses` list passed in no way its place takes, as `why` says.
     EffectForm(why: EffectFormWhy, at: Location),
     /// An effect a `uses` list names twice. `at` is the second.
@@ -447,25 +446,25 @@ pub enum SemaError {
     /// A second impl of an effect marked `@default`.
     DefaultTwice(at: Location, first: Location),
     /// A call at `at` of `callee`, which uses `effect`, in code of `user` that does not.
-    EffectUndeclared(effect_def: Id[Def], callee: EffectCallee, user: EffectUser, at: Location),
+    EffectUndeclared(effect_def: DefId, callee: EffectCallee, user: EffectUser, at: Location),
     /// A `main` or a test uses an effect no impl of which is marked `@default`. `at` is its
     /// name.
-    EntryEffect(entry: Entry, effect_def: Id[Def], at: Location),
+    EntryEffect(entry: Entry, effect_def: DefId, at: Location),
     /// A `main` or a test uses an effect as a `dyn`. `at` is its name.
-    EntryDyn(entry: Entry, effect_def: Id[Def], at: Location),
+    EntryDyn(entry: Entry, effect_def: DefId, at: Location),
     /// An argument of an operation of `effect`, called at `at`, that may call the operation's
     /// own implementation as it runs.
-    OperationReached(effect_def: Id[Def], held: EffectHeld, at: Location),
+    OperationReached(effect_def: DefId, held: EffectHeld, at: Location),
     /// An implementation of `effect`, given to a `with` at `at`, that may call another
     /// effect's as an operation of it runs.
-    ImplementationReaches(effect_def: Id[Def], held: EffectHeld, at: Location),
+    ImplementationReaches(effect_def: DefId, held: EffectHeld, at: Location),
     /// A manifest names its package's executable, and the package has no `fn main`. `at` is the name.
     ExecutableOfNothing(at: Location),
     /// A `fn main` with generic parameters. `at` is its name.
     GenericMain(at: Location),
     /// An instance of a generic function made `INSTANCE_DEPTH_MAX` deep inside others, at
     /// the call that makes it.
-    InstanceTooDeep(instance: Id[Instance]),
+    InstanceTooDeep(instance: InstanceId),
     /// The call that makes one instance more than a program may have.
     TooManyInstances(
         at: Location,
@@ -476,51 +475,51 @@ pub enum SemaError {
     NotGeneric(at: Location),
     /// Generic arguments of `def`, a struct's, an enum's or a function's, written more than
     /// it has parameters, or fewer than it has with no default: `found` of them.
-    GenericArgCount(def: Id[Def], found: usize, at: Location),
+    GenericArgCount(def: DefId, found: usize, at: Location),
     /// The argument of a value parameter of the type `ty` written as something else than
     /// an integer literal of the type, a value parameter of it, or a comptime value of it.
-    ValueArg(ty: Id[TyKind], at: Location),
+    ValueArg(ty: TyId, at: Location),
     /// A must-close type, `ty`, as the argument of a type parameter, `param` of `def`, with
     /// no `@must_close`, which may drop it.
-    MustCloseArg(ty: Id[TyKind], of: ArgOf, at: Location),
+    MustCloseArg(ty: TyId, of: ArgOf, at: Location),
     /// An argument, `ty`, of a type parameter with no `@unsized` or of an array's values,
     /// whose values have no size the type states.
-    UnsizedArg(ty: Id[TyKind], of: ArgOf, at: Location),
+    UnsizedArg(ty: TyId, of: ArgOf, at: Location),
     /// A value of no size its type, `ty`, states, held where the type is written at `at`.
-    UnsizedValue(ty: Id[TyKind], at: Location),
+    UnsizedValue(ty: TyId, at: Location),
     /// `Array` with other than a type and a length, at `at`: `found` arguments.
     ArrayArgs(found: usize, at: Location),
     /// A binding of a body, named at `at` where a value the program is compiled with is
     /// needed: in a comptime value, or in a type.
     NotComptime(at: Location),
     /// A comptime value, `def`, that needs its own value to be computed, named at `at`.
-    ComptimeCycle(def: Id[Def], at: Location),
+    ComptimeCycle(def: DefId, at: Location),
     /// A comptime value, named at `at`, under more than `max` others that wait on it.
     ComptimeTooDeep(max: usize, at: Location),
     /// A comptime value, `def`, whose computing panicked at `panicked`.
     ComptimePanicked(
-        def: Id[Def],
+        def: DefId,
         /// What the panic says.
-        what: Id[Str],
+        what: Symbol,
         panicked: Location,
     ),
     /// A comptime value, `def`, whose computing did what no checked program does, in the
     /// `unsafe` code at `inside`.
-    ComptimeUndefined(def: Id[Def], what: Undefined, inside: Location),
+    ComptimeUndefined(def: DefId, what: Undefined, inside: Location),
     /// A comptime value, `def`, whose computing calls `callee`, an external function, which
     /// the compiler does not run.
-    ComptimeExtern(def: Id[Def], callee: Id[Def]),
+    ComptimeExtern(def: DefId, callee: DefId),
     /// A comptime value, `def`, whose computing makes a system call.
-    ComptimeSyscall(def: Id[Def]),
+    ComptimeSyscall(def: DefId),
     /// A comptime value, `def`, whose computing takes more than `fuel` steps.
-    ComptimeOutOfFuel(def: Id[Def], fuel: u64),
+    ComptimeOutOfFuel(def: DefId, fuel: u64),
     /// A comptime value, `def`, whose calls go deeper than the interpreter takes them, at
     /// the call `at`.
-    ComptimeTooDeepCalls(def: Id[Def], at: Location),
+    ComptimeTooDeepCalls(def: DefId, at: Location),
     /// A type parameter's default that needs itself to be read.
     DefaultCycle(at: Location),
     /// A name for a type that the type needs, `def`, declared at `at`.
-    TypeNameCycle(def: Id[Def], at: Location),
+    TypeNameCycle(def: DefId, at: Location),
     /// A `comptime` binding of a body that names a type written out.
     TypeNameInBody(at: Location),
     /// A default given to a function's or an `impl` block's type parameter.
@@ -531,7 +530,7 @@ pub enum SemaError {
     ValueParamType(at: Location),
     /// A generic argument left out of an expression that nothing in its statement states:
     /// the parameter's `name`.
-    CannotInfer(name: Id[Str], at: Location),
+    CannotInfer(name: Symbol, at: Location),
     /// A value read by what its type is, a method called on it or a field named, before
     /// anything in the body states that type.
     TypeNotKnown(at: Location),
@@ -541,24 +540,24 @@ pub enum SemaError {
     /// without `()`, or a variant with none with `()`. `at` is what is written.
     VariantForm(of: FieldsOwner, at: Location),
     /// `at` is the variant's name.
-    NoVariant(def: Id[Def], at: Location),
+    NoVariant(def: DefId, at: Location),
     /// A part of a place that a pattern binds, of a type that is not copied: the place stays
     /// where it is, and is given to the pattern with `.move()`. `at` is the binding.
-    MoveInPattern(ty: Id[TyKind], at: Location),
+    MoveInPattern(ty: TyId, at: Location),
     /// A `match` that leaves values out: `missing` is one, as a pattern is written, and `grows`
     /// the enum it is of, where that is one whose variants may grow.
-    NonExhaustive(missing: Id[Str], grows: Option[Location], at: Location),
+    NonExhaustive(missing: Symbol, grows: Option[Location], at: Location),
     /// An arm of `found` patterns, where `expected` values are matched.
     ArmPatterns(expected: usize, found: usize, at: Location),
     /// `.Circle`, matched against a value of `ty`, which is no enum.
-    VariantOfNoEnum(ty: Id[TyKind], at: Location),
+    VariantOfNoEnum(ty: TyId, at: Location),
     /// `.Circle` where no pattern stands.
     VariantOutOfPattern(at: Location),
     /// `@non_exhaustive` on what is no `pub enum`.
     NonExhaustiveMarker(at: Location),
     /// A pattern of `let` or `for` that may not match: `missing` is a value it does not, and
     /// `grows` the enum it is of, where that is one whose variants may grow.
-    Refutable(missing: Id[Str], grows: Option[Location], at: Location),
+    Refutable(missing: Symbol, grows: Option[Location], at: Location),
     /// The pattern of an `is` that every value matches.
     AlwaysMatches(at: Location),
     /// A name an `is` binds where nothing stands that could read it.
@@ -570,17 +569,17 @@ pub enum SemaError {
     Unreachable(at: Location, covered: Location),
     /// A side of `|` that binds a name the first side does not, or does not bind one it does,
     /// or binds it as another `mut`. `at` is the side, or the binding.
-    OrBinding(name: Id[Str], differs: OrDiffers, at: Location),
+    OrBinding(name: Symbol, differs: OrDiffers, at: Location),
     /// A `match` or a `let` whose patterns are too many to check: `|` inside `|` multiplies
     /// the cases each arm has.
     PatternTooComplex(at: Location),
     /// `.drop()` of a must-close value, which ends only by being taken apart.
-    DropMustClose(ty: Id[TyKind], at: Location),
+    DropMustClose(ty: TyId, at: Location),
     /// A must-close value that may end where it is not closed: `name` is the binding it is
     /// or is a part of, where it is one, and `at` where it ends.
-    NotClosed(name: Option[Id[Str]], at: Location),
+    NotClosed(name: Option[Symbol], at: Location),
     /// A tuple pattern against a value of `ty`, which is no tuple.
-    TuplePattern(ty: Id[TyKind], at: Location),
+    TuplePattern(ty: TyId, at: Location),
     /// `defer` of what is no call.
     DeferForm(at: Location),
     /// A `break`, a `continue` or a `return` in a deferred call, which would leave it at
@@ -592,7 +591,7 @@ pub enum SemaError {
 @derive(Copy, Eq)
 pub enum ArgOf {
     /// The type parameter `name` of `def`.
-    Param(def: Id[Def], name: Id[Str]),
+    Param(def: DefId, name: Symbol),
     /// An array, the type of its values.
     Element,
 }
@@ -600,11 +599,7 @@ pub enum ArgOf {
 /// What a field or a method is looked for in: a type, a struct or an enum named without
 /// its arguments, or a variant of an enum.
 @derive(Copy, Eq)
-pub enum FieldsOwner {
-    Ty(ty: Id[TyKind]),
-    Def(def: Id[Def]),
-    Variant(def: Id[Def], variant: usize),
-}
+pub enum FieldsOwner { Ty(ty: TyId), Def(def: DefId), Variant(def: DefId, variant: usize) }
 
 impl FieldsOwner {
     /// The owner as a message names it: `Shape.Circle` for a variant.
@@ -699,11 +694,11 @@ impl ResultRule {
 @derive(Copy, Eq)
 pub enum FromWhy {
     /// The function has no parameter of the name.
-    NoParam(name: Id[Str]),
+    NoParam(name: Symbol),
     /// The result holds no reference that its type writes.
     NoResult,
     /// The parameter, of the type, holds no reference.
-    NoReference(ty: Id[TyKind]),
+    NoReference(ty: TyId),
     /// It names the `self` of an operation, whose implementation the next operation may change.
     Implementation,
     /// The rule of `DESIGN.md` says the same.
@@ -756,7 +751,7 @@ pub enum OperationWhy {
 /// What code that uses an effect it does not declare is of.
 @derive(Copy, Eq)
 pub enum EffectUser {
-    Function(def: Id[Def]),
+    Function(def: DefId),
     /// A comptime value.
     Comptime,
 }
@@ -764,7 +759,7 @@ pub enum EffectUser {
 /// What a call that uses an effect calls.
 @derive(Copy, Eq)
 pub enum EffectCallee {
-    Function(def: Id[Def]),
+    Function(def: DefId),
     /// A `fn`, whose type names the effect.
     Fn,
 }
@@ -776,7 +771,7 @@ pub enum EffectHeld {
     Used,
     /// What the parameter or the captures of this name refer to, which may hold a closure
     /// that uses it.
-    Unknown(name: Id[Str]),
+    Unknown(name: Symbol),
     /// A value of a type parameter, which may be such a closure.
     Param,
 }
@@ -895,7 +890,7 @@ pub enum Reflecting { Ty, Field, Variant }
 pub enum Expected { Ty, Value, Function, Trait, Effect, TraitOrEffect }
 
 /// The name a package declares, and where.
-fn named(program: &Program, package: Id[Package]) -> (name: &Str, at: Location) {
+fn named(program: &Program, package: PackageId) -> (name: &Str, at: Location) {
     let package = &program.packages[package]
     let manifest = match package.manifest() {
         Ok(manifest) => manifest,
@@ -2907,7 +2902,7 @@ fn text_at(program: &Program, at: Location) -> &Str {
 }
 
 /// What a message calls the trait or the effect `def`.
-fn trait_word(program: &Program, def: Id[Def]) -> &Str {
+fn trait_word(program: &Program, def: DefId) -> &Str {
     if is_effect(program, def) { "effect" } else { "trait" }
 }
 
@@ -2942,7 +2937,7 @@ fn lent_as(lent: Lent) -> &Str {
 
 /// What a mismatch calls one of its types: with each name in it by its module's path where
 /// `is_same`, as the other type reads the same.
-fn mismatched(program: &Program, ty: Id[TyKind], is_same: bool) -> String {
+fn mismatched(program: &Program, ty: TyId, is_same: bool) -> String {
     if is_same {
         String.from(program.heap, "`${ty_path(program, ty)}`")
     } else {
@@ -2952,7 +2947,7 @@ fn mismatched(program: &Program, ty: Id[TyKind], is_same: bool) -> String {
 
 /// What a message calls the `comptime` item `def`: a `comptime if`'s condition and a `comptime
 /// match` have no name of their own.
-fn computed_name(program: &Program, def: Id[Def]) -> String {
+fn computed_name(program: &Program, def: DefId) -> String {
     let ast = &program.asts[program.def_file(def)]
     match ast.node(program.defs[def].node) {
         .Comptime(inner) if ast.node(inner) is .Match(..) => {

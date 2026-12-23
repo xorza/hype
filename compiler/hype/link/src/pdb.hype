@@ -9,7 +9,7 @@
 use collections.id.Id
 use error.LinkError
 use file.{File, next_multiple, put_u32_at, u32_at}
-use object.{Function, Object}
+use object.{FunctionId, Object}
 use pdb.hash.hash
 use pdb.msf
 use pdb.symbol_table.{SymbolRecord, symbol_table}
@@ -410,7 +410,7 @@ impl SymbolStreams {
     fn new(heap: Heap, object: &Object, places: &[usize]) -> Self {
         mut symbols = Vec.new(heap)
         for nth in 0..places.len() {
-            let function = object.functions[Id[Function].new(nth)]
+            let function = object.functions[FunctionId.new(nth)]
             symbols.push(
                 Symbol(
                     name: object.text(function.name).as_bytes(),

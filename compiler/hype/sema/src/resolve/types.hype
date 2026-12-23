@@ -1,10 +1,10 @@
 //! The type a type expression names.
 
 use check.literal.marks
-use collections.id.{Id, Run}
+use collections.id.Run
 use program.NO_POSITIONS
 use program.builtin.Builtin
-use program.def.{Def, DefKind}
+use program.def.{Def, DefId, DefKind}
 use program.error.{ArgOf, Expected, SemaError}
 use program.generic_param.{GenericKind, GenericParam, TyDefault}
 use program.impl_block.Owner
@@ -14,27 +14,29 @@ use program.ownership.is_unsized
 use program.regions.gives_param
 use program.reported.Reported
 use program.subst.subst
-use program.ty.{Arg, DynTy, FnTy, NO_MARKS, NO_THREADS, ParamTy, ThreadMarks, TupleField, TyKind}
+use program.ty.{
+    Arg, DynTy, FnTy, NO_MARKS, NO_THREADS, ParamTy, ThreadMarks, TupleField, TyId, TyKind,
+}
 use program.used_effect.effect_pair
 use resolve.{Behind, MarkedArg, Named, Resolver, SelfOf, Wanted, effect_uses, types}
 use resolve.borrowed_from.{Returned, fn_from}
 use resolve.effect_uses.{UsesOf, used_effects}
 use resolve.reflection.reflected_ty
 use resolve.traits.{assoc_ty, trait_written}
-use resolve.type_names.named_ty
+use resolve.type_names.{is_wrong_type_name, named_ty}
 use std.iter.Iterator
 use std.panic.{assert, panic, unreachable}
 use std.vec.Vec
 use syntax.node.{Asyncness, Mutability, Node, NodeId, NodeList, Visibility}
 use syntax.number_literal.NumberLiteral
 use syntax.number_type.{IntType, NumberType}
-use value.{Value, int_value}
+use value.{Value, ValueId, int_value}
 
 /// The type written at `node`, in what something of `visibility` declares: a `pub`
 /// item's parameter, result or `pub` field, which names only `pub` types, or anything
 /// else, as a body, which names any. A private type named for a `pub` item is reported
 /// and is the type all the same.
-pub fn ty(resolver: &mut Resolver, node: NodeId, visibility: Visibility) -> Id[TyKind] {
+pub fn ty(resolver: &mut Resolver, node: NodeId, visibility: Visibility) -> TyId {
     let ty = ty_behind(resolver, node, visibility, Behind.Nothing)
     resolver.in_instance(ty)
 }
@@ -45,7 +47,7 @@ pub fn ty_behind(
     node: NodeId,
     visibility: Visibility,
     behind: Behind,
-) -> Id[TyKind] {
+) -> TyId {
     let (base:, written:) = match resolver.node(node) {
         .Unit => return resolver.intern(TyKind.Unit),
         .Paren(inner) => return ty_behind(resolver, inner, visibility, behind),
@@ -197,7 +199,7 @@ pub fn ty_behind(
 
 /// `ty` written at `node`, whose value stands as `behind` says: one of no size its type
 /// states stands behind an address alone.
-fn stands(resolver: &mut Resolver, ty: Id[TyKind], behind: Behind, node: NodeId) -> Id[TyKind] {
+fn stands(resolver: &mut Resolver, ty: TyId, behind: Behind, node: NodeId) -> TyId {
     if behind == Behind.Nothing && is_unsized(resolver.program, ty) {
         let at = resolver.at(node)
         resolver.error(SemaError.UnsizedValue(ty:, at:)).drop()
@@ -216,7 +218,7 @@ fn dyn_ty(
     visibility: Visibility,
     behind: Behind,
     node: NodeId,
-) -> Id[TyKind] {
+) -> TyId {
     let threads = thread_marks(resolver, marks, visibility)
     mut args = Vec.new(resolver.program.heap)
     let def = trait_written(resolver, trait_node, visibility, Wanted.Trait, &mut args) catch _ {
@@ -278,7 +280,7 @@ fn array_ty(
     written: Option[NodeList],
     visibility: Visibility,
     node: NodeId,
-) -> Id[TyKind] {
+) -> TyId {
     let found = match written {
         Some(each) => each.len(),
         None => 0,
@@ -314,7 +316,7 @@ fn param_ty(
     param: GenericParam,
     written: Option[NodeList],
     node: NodeId,
-) -> Id[TyKind] {
+) -> TyId {
     if written.is_some() {
         return not_generic(resolver, node)
     }
@@ -333,7 +335,7 @@ fn param_ty(
 /// for its own, as `Self` stands for it.
 /// The type of an `impl` block for `owner`, with the block's parameters for the type's,
 /// as `Self` stands for it: an array's are `T` and `N`, in this order.
-pub fn owner_ty(resolver: &mut Resolver, owner: Owner) -> Id[TyKind] {
+pub fn owner_ty(resolver: &mut Resolver, owner: Owner) -> TyId {
     match owner {
         .Adt(def) => self_ty(resolver, def),
         .Builtin(ty) => ty,
@@ -362,7 +364,7 @@ pub fn owner_ty(resolver: &mut Resolver, owner: Owner) -> Id[TyKind] {
     }
 }
 
-pub fn self_ty(resolver: &mut Resolver, owner: Id[Def]) -> Id[TyKind] {
+pub fn self_ty(resolver: &mut Resolver, owner: DefId) -> TyId {
     let mark = resolver.args.len()
     let count = resolver.program.generics[owner].len()
     mut result = Ok(())
@@ -398,7 +400,7 @@ fn is_type_name(resolver: &mut Resolver, node: NodeId) -> bool {
 
 /// The type parameter named at `node`, or the `Self` of a trait, before the dot of a call
 /// of a function its bounds give it.
-pub fn param_before_dot(resolver: &mut Resolver, node: NodeId) -> Option[Id[TyKind]] {
+pub fn param_before_dot(resolver: &mut Resolver, node: NodeId) -> Option[TyId] {
     if resolver.node(node) != Node.Name {
         return None
     }
@@ -428,7 +430,7 @@ pub fn param_before_dot(resolver: &mut Resolver, node: NodeId) -> Option[Id[TyKi
 }
 
 /// Reports arguments written for what takes none, at `node`.
-fn not_generic(resolver: &mut Resolver, node: NodeId) -> Id[TyKind] {
+fn not_generic(resolver: &mut Resolver, node: NodeId) -> TyId {
     let at = resolver.at(node)
     resolver.error(SemaError.NotGeneric(at)).drop()
     resolver.intern(TyKind.Error)
@@ -439,11 +441,11 @@ fn not_generic(resolver: &mut Resolver, node: NodeId) -> Id[TyKind] {
 /// the error.
 fn adt_ty(
     resolver: &mut Resolver,
-    def: Id[Def],
+    def: DefId,
     written: Option[NodeList],
     visibility: Visibility,
     node: NodeId,
-) -> Id[TyKind] {
+) -> TyId {
     let mark = resolver.args.len()
     let params = resolver.program.generics[def]
     let count = params.end() - params.start()
@@ -523,7 +525,7 @@ pub fn marked_arg(resolver: &mut Resolver, arg: MarkedArg) {
 /// The argument written at `node` for the generic parameter `param` of `def`.
 pub fn arg(
     resolver: &mut Resolver,
-    def: Id[Def],
+    def: DefId,
     param: GenericParam,
     node: NodeId,
     visibility: Visibility,
@@ -556,11 +558,7 @@ pub fn arg(
 
 /// The value written at `node` for a value parameter of the type `ty`: an integer
 /// literal, a value parameter of the type, or a comptime value of it.
-pub fn value_arg(
-    resolver: &mut Resolver,
-    node: NodeId,
-    ty: IntType,
-) -> Result[Id[Value], Reported] {
+pub fn value_arg(resolver: &mut Resolver, node: NodeId, ty: IntType) -> Result[ValueId, Reported] {
     let (literal:, is_negative:) = match resolver.node(node) {
         .Int => (literal: node, is_negative: false),
         .Unary(op: .Neg, operand:) if resolver.node(operand) == Node.Int => {
@@ -629,10 +627,13 @@ pub fn value_arg(
 /// it is a comptime value of the type.
 fn comptime_arg(
     resolver: &mut Resolver,
-    def: Id[Def],
+    def: DefId,
     node: NodeId,
     ty: IntType,
-) -> Result[Id[Value], Reported] {
+) -> Result[ValueId, Reported] {
+    if is_wrong_type_name(resolver, def) {
+        fail Reported()
+    }
     if resolver.program.defs[def].kind != DefKind.Comptime {
         fail value_arg_error(resolver, node, ty)
     }
@@ -662,7 +663,7 @@ fn value_arg_error(resolver: &mut Resolver, node: NodeId, ty: IntType) -> Report
 
 /// The type the type parameter at the position `nth` of `def` takes where its argument
 /// is not written, read once: one that needs itself is reported, and is the error.
-pub fn default_ty(resolver: &mut Resolver, def: Id[Def], nth: usize) -> Id[TyKind] {
+pub fn default_ty(resolver: &mut Resolver, def: DefId, nth: usize) -> TyId {
     let slot = resolver.program.generics[def].start() + nth
     let (node:, ty:) = match resolver.program.generic_params[slot].kind {
         .Ty(default: Some(TyDefault(node:, ty:)), ..) => (node:, ty:),
@@ -692,7 +693,7 @@ pub fn default_ty(resolver: &mut Resolver, def: Id[Def], nth: usize) -> Id[TyKin
     }
     // A circle reported inside reads it as the error already.
     if default.ty == Lazy.Pending {
-        let read: Result[Id[TyKind], Reported] = Ok(ty)
+        let read: Result[TyId, Reported] = Ok(ty)
         default.ty = Lazy.Done(read)
     }
     ty
@@ -708,7 +709,7 @@ fn fn_ty(
     used_effects: NodeList,
     marks: NodeList,
     visibility: Visibility,
-) -> Id[TyKind] {
+) -> TyId {
     mut tys = Vec.new(resolver.program.heap)
     mut is_known = true
     mut names = Vec.new(resolver.program.heap)
@@ -739,7 +740,7 @@ fn fn_ty(
         Ok(effects), Ok(threads), Ok(from), true => (effects: effects.move(), threads:, from:),
         _, _, _, _ => { return resolver.intern(TyKind.Error) },
     }
-    mut defs: Vec[Id[Def]] = Vec.new(resolver.program.heap)
+    mut defs: Vec[DefId] = Vec.new(resolver.program.heap)
     for used in &effects {
         defs.push(used.def)
     }
@@ -753,7 +754,7 @@ fn fn_ty(
 }
 
 /// A tuple type, `(w: i32, h: i32)`: a field each name once, in any order.
-fn tuple_ty(resolver: &mut Resolver, fields: NodeList, visibility: Visibility) -> Id[TyKind] {
+fn tuple_ty(resolver: &mut Resolver, fields: NodeList, visibility: Visibility) -> TyId {
     let mark = resolver.tuple_fields.len()
     mut result = Ok(())
     for nth in 0..fields.len() {
@@ -792,11 +793,7 @@ fn tuple_ty(resolver: &mut Resolver, fields: NodeList, visibility: Visibility) -
 }
 
 /// The type of a reference to a `pointee`.
-pub fn reference(
-    resolver: &mut Resolver,
-    mutability: Mutability,
-    pointee: Id[TyKind],
-) -> Id[TyKind] {
+pub fn reference(resolver: &mut Resolver, mutability: Mutability, pointee: TyId) -> TyId {
     if resolver.program.types[pointee] == TyKind.Error {
         return pointee
     }
@@ -804,7 +801,7 @@ pub fn reference(
 }
 
 /// Reports the private `def`, named at `node`, where what names it is `pub`.
-pub fn held_to(resolver: &mut Resolver, visibility: Visibility, def: Id[Def], node: NodeId) {
+pub fn held_to(resolver: &mut Resolver, visibility: Visibility, def: DefId, node: NodeId) {
     if visibility == Visibility.Public &&
             resolver.program.defs[def].visibility == Visibility.Private {
         let at = resolver.at(node)
@@ -825,7 +822,7 @@ fn pointer(
     mutability: Mutability,
     node: NodeId,
     visibility: Visibility,
-) -> Id[TyKind] {
+) -> TyId {
     let pointee = ty_behind(resolver, node, visibility, Behind.Address)
     if resolver.program.types[pointee] == TyKind.Error {
         return pointee

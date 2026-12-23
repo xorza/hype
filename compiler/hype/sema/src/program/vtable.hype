@@ -1,13 +1,13 @@
 use collections.id.Id
 use program.Program
-use program.def.{Def, DefKind}
+use program.def.{DefId, DefKind}
 use program.error.DynWhy
-use program.instance.Instance
+use program.instance.InstanceId
 use program.intrinsic.Intrinsic
 use program.signature.Signature
 use program.solve.{SOLVE_DEPTH_MAX, is_self, supertraits}
 use program.trait_ref.TraitRef
-use program.ty.{Arg, AssocTy, ClosureTy, DynTy, FnTy, TyKind}
+use program.ty.{Arg, ArgsId, AssocTy, ClosureTy, DynTy, FnTy, TyId, TyKind}
 use program.used_effect.written_generic_count
 use std.cmp.Eq
 use std.hash.Hash
@@ -15,6 +15,8 @@ use std.iter.Iterator
 use std.marker.Copy
 use std.panic.panic
 use std.vec.Vec
+
+pub comptime VTableId = Id[VTable]
 
 /// The functions a `dyn` or a `fn`, `of`, calls for one type it is made of: what the second
 /// word of a reference to the `dyn`, or of the `fn`, names. The first ends a value of the type,
@@ -26,15 +28,15 @@ use std.vec.Vec
 pub struct VTable {
     /// The type the value has, which holds no parameter: one that implements the trait, or
     /// a closure.
-    pub ty: Id[TyKind],
-    pub of: Id[TyKind],
+    pub ty: TyId,
+    pub of: TyId,
 }
 
 /// The slot of the function that ends a value.
 pub comptime DROP_SLOT: usize = 0
 
 /// The library's `drop_in_place`, where it declares one.
-pub fn drop_in_place(program: &Program) -> Option[Id[Def]] {
+pub fn drop_in_place(program: &Program) -> Option[DefId] {
     for (key: def, value: found) in &program.intrinsics {
         if *found == Ok(Intrinsic.DropInPlace) {
             return Some(*def)
@@ -52,7 +54,7 @@ pub fn first_slot(program: &Program) -> usize {
 }
 
 /// The trait of `dyn_ty` with `self_ty` for its `Self`.
-pub fn dyn_trait_ref(program: &mut Program, self_ty: Id[TyKind], dyn_ty: DynTy) -> TraitRef {
+pub fn dyn_trait_ref(program: &mut Program, self_ty: TyId, dyn_ty: DynTy) -> TraitRef {
     mut args = Vec.new(program.heap)
     args.push(Arg.Ty(self_ty))
     args.push_all(program.args.get(dyn_ty.args))
@@ -91,7 +93,7 @@ pub fn dyn_traits(program: &mut Program, dyn_ty: DynTy) -> Vec[TraitRef] {
 /// trait, the `dyn` its `Self`: every function of [`dyn_traits`](Self::dyn_traits) that
 /// takes `self` by reference, in the order each trait declares them. One that takes
 /// `self` by value is not called through a `dyn`.
-pub fn dyn_slots(program: &mut Program, dyn_ty: DynTy) -> Vec[(def: Id[Def], args: Id[[Arg]])] {
+pub fn dyn_slots(program: &mut Program, dyn_ty: DynTy) -> Vec[(def: DefId, args: ArgsId)] {
     let traits = dyn_traits(program, dyn_ty)
     mut slots = Vec.new(program.heap)
     for held in traits.move() {
@@ -118,7 +120,7 @@ pub fn dyn_slots(program: &mut Program, dyn_ty: DynTy) -> Vec[(def: Id[Def], arg
 /// The first function of the trait of `dyn_ty`, or of a trait it builds on, that a table
 /// cannot hold, and why, as Rust's dyn compatibility rules say: one that takes `self` by
 /// value is not called through a `dyn`, and is no obstacle.
-pub fn dyn_refusal(program: &mut Program, dyn_ty: DynTy) -> Option[(def: Id[Def], why: DynWhy)] {
+pub fn dyn_refusal(program: &mut Program, dyn_ty: DynTy) -> Option[(def: DefId, why: DynWhy)] {
     if program.dyn_refusals.get(&dyn_ty.def) is Some(found) {
         return *found
     }
@@ -127,7 +129,7 @@ pub fn dyn_refusal(program: &mut Program, dyn_ty: DynTy) -> Option[(def: Id[Def]
     found
 }
 
-fn find_dyn_refusal(program: &mut Program, dyn_ty: DynTy) -> Option[(def: Id[Def], why: DynWhy)] {
+fn find_dyn_refusal(program: &mut Program, dyn_ty: DynTy) -> Option[(def: DefId, why: DynWhy)] {
     for held in dyn_traits(program, dyn_ty) {
         for (key:, value: item) in &program.trait_items {
             if key.def != held.def || program.defs[*item].kind != DefKind.Fn {
@@ -150,8 +152,8 @@ fn find_dyn_refusal(program: &mut Program, dyn_ty: DynTy) -> Option[(def: Id[Def
 /// `owner`, where it cannot.
 pub fn dyn_why(
     program: &Program,
-    owner: Id[Def],
-    item: Id[Def],
+    owner: DefId,
+    item: DefId,
     signature: Signature,
 ) -> Option[DynWhy] {
     let params = program.ty_lists.get(signature.params)
@@ -173,7 +175,7 @@ pub fn dyn_why(
 }
 
 /// Whether a type of a trait's declaration names its `Self`, the first parameter.
-fn names_self(program: &Program, ty: Id[TyKind]) -> bool {
+fn names_self(program: &Program, ty: TyId) -> bool {
     match program.types[ty] {
         .Param(param) => param.index == 0,
         .Adt(args:, ..) |
@@ -201,7 +203,7 @@ fn names_self(program: &Program, ty: Id[TyKind]) -> bool {
 }
 
 /// The position in a table of `dyn_ty` of the function `def` of the trait of `args`.
-pub fn dyn_slot(program: &mut Program, dyn_ty: DynTy, def: Id[Def], args: Id[[Arg]]) -> usize {
+pub fn dyn_slot(program: &mut Program, dyn_ty: DynTy, def: DefId, args: ArgsId) -> usize {
     let slots = dyn_slots(program, dyn_ty)
     let slot = slots.iter().position(|slot| slot.def == def && slot.args == args)
     let slot = slot else { panic("a function called through a `dyn` is in its table") }
@@ -209,24 +211,24 @@ pub fn dyn_slot(program: &mut Program, dyn_ty: DynTy, def: Id[Def], args: Id[[Ar
 }
 
 /// The type a table is of.
-pub fn vtable_ty(program: &Program, table: Id[VTable]) -> Id[TyKind] {
+pub fn vtable_ty(program: &Program, table: VTableId) -> TyId {
     program.vtables[table].ty
 }
 
 /// The instance a slot of a table calls.
-pub fn vtable_slot(program: &Program, table: Id[VTable], slot: usize) -> Id[Instance] {
+pub fn vtable_slot(program: &Program, table: VTableId, slot: usize) -> InstanceId {
     vtable_instances(program, table)[slot]
 }
 
 /// The instances a table calls, in the order of its slots.
-pub fn vtable_instances(program: &Program, table: Id[VTable]) -> &[Id[Instance]] {
+pub fn vtable_instances(program: &Program, table: VTableId) -> &[InstanceId] {
     let run = &program.vtable_runs[table.index()]
     &program.vtable_slots.as_slice()[run.start()..run.end()]
 }
 
 /// The table of `ty` for `of`, a `dyn` of a trait `ty` implements or a `fn` of a closure
 /// `ty` is: one reached by a body that runs.
-pub fn vtable(program: &Program, ty: Id[TyKind], of: Id[TyKind]) -> Id[VTable] {
+pub fn vtable(program: &Program, ty: TyId, of: TyId) -> VTableId {
     let table = program.vtables.get(&VTable(ty:, of:))
     table else { panic("a table a body that runs makes is reached with it") }
 }

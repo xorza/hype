@@ -1,8 +1,8 @@
-use collections.id.Id
 use program.Program
 use program.adt.{field_symbol, variant_fields, variant_name}
 use program.names.ty_name
-use program.ty.TyKind
+use program.package.Symbol
+use program.ty.TyId
 use std.cmp.Eq
 use std.marker.Copy
 use std.panic.panic
@@ -12,9 +12,9 @@ use std.string.String
 @derive(Copy, Eq)
 pub enum FieldsIn {
     /// A struct or a tuple.
-    Ty(ty: Id[TyKind]),
+    Ty(ty: TyId),
     /// The variant at the position `nth` of the enum `of`.
-    Variant(of: Id[TyKind], nth: usize),
+    Variant(of: TyId, nth: usize),
 }
 
 /// What a program reads of a type as it is compiled, as `T.fields` or the `f` of a
@@ -22,24 +22,24 @@ pub enum FieldsIn {
 @derive(Copy, Eq)
 pub enum Reflected {
     /// `T`, `Self` or `f.type`: a type.
-    Ty(ty: Id[TyKind]),
+    Ty(ty: TyId),
     /// `T.fields` or `v.fields`.
     Fields(value: FieldsIn),
     /// The field at the position `nth` of `of`.
     Field(of: FieldsIn, nth: usize),
     /// `T.variants`, of the type.
-    Variants(ty: Id[TyKind]),
+    Variants(ty: TyId),
     /// The variant at the position `nth` of the enum `of`.
-    Variant(of: Id[TyKind], nth: usize),
+    Variant(of: TyId, nth: usize),
     /// `T.name`: a value, the text.
-    Text(name: Id[Str]),
+    Text(name: Symbol),
     /// `T.is_copy` or `T.is_enum`: a value too.
     Bool(value: bool),
 }
 
 impl FieldsIn {
     /// The type that has them: a variant's enum.
-    pub fn ty(self: Self) -> Id[TyKind] {
+    pub fn ty(self: Self) -> TyId {
         match self {
             .Ty(ty) | .Variant(of: ty, ..) => ty,
         }
@@ -60,7 +60,7 @@ impl FieldsIn {
 }
 
 /// The name of the field at the position `nth` of `of`, whose fields are read.
-pub fn reflected_symbol(program: &Program, of: FieldsIn, nth: usize) -> Id[Str] {
+pub fn reflected_symbol(program: &Program, of: FieldsIn, nth: usize) -> Symbol {
     match of {
         .Ty(ty) => field_symbol(program, ty, nth),
         .Variant(of:, nth: variant) => { variant_fields(program, of, variant)[nth].name },

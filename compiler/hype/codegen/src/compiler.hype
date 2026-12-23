@@ -1,11 +1,10 @@
-use collections.id.Id
 use error.CodegenError
 use link.object.Object
 use link.relocation.{Relocation, SymbolRef}
 use macro_assembler.{MacroAssembler, Parts}
 use names.Item
 use sema.program.Program
-use sema.program.instance.Instance
+use sema.program.instance.InstanceId
 use std.alloc.Heap
 use std.cmp.min
 use std.marker.{Copy, Send}
@@ -64,7 +63,7 @@ impl[M: MacroAssembler + Send] Compiler[M] {
     pub fn compile(
         mut self: Self,
         program: &Program,
-        entry: Id[Instance],
+        entry: InstanceId,
     ) -> Result[Object, CodegenError]
             uses Threads {
         self.symbols.function(Item.Start).drop()
@@ -84,7 +83,7 @@ impl[M: MacroAssembler + Send] Compiler[M] {
     }
 
     /// Writes the functions that wait, and finds where each is.
-    fn write(self: &mut Self, program: &Program, entry: Id[Instance])
+    fn write(self: &mut Self, program: &Program, entry: InstanceId)
             uses Threads {
         let items = self.symbols.waiting()
         let job = Job(program:, entry:, system: self.system, parts: &self.parts)

@@ -100,9 +100,15 @@ trait Size { fn size(self: &Self) -> i32 }
 src/main.hype:43:48: error: the compiler does not check this yet
 impl Size for Secret { fn size(self: &Self) -> SecretId.Item { 1 } }
                                                ^^^^^^^^
-src/main.hype:47:22: error: a name for a type is declared in a module, outside its functions
+src/main.hype:46:18: error: `Missed` is not declared
+comptime Wrong = Missed
+                 ^^^^^^
+src/main.hype:47:28: error: `Missed` is not declared
+comptime WrongIds = shapes.Missed[i32]
+                           ^^^^^^
+src/main.hype:52:22: error: a name for a type is declared in a module, outside its functions
     comptime Local = Id[Secret]
                      ^^^^^^^^^^
-src/main.hype:48:21: error: a name for a type is declared in a module, outside its functions
+src/main.hype:53:21: error: a name for a type is declared in a module, outside its functions
     comptime Same = Secret
                     ^^^^^^

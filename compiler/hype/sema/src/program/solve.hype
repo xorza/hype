@@ -1,18 +1,19 @@
-use collections.id.{Id, Run}
+use collections.id.Run
 use program.{NO_ARGS, Program}
 use program.adt.adt_fields
 use program.closure.{captures, fill_closure, given_in}
-use program.def.Def
-use program.impl_block.ImplBlock
+use program.def.DefId
+use program.impl_block.ImplId
 use program.instance.Instance
 use program.lang.LangItem
 use program.lang_operator.LangOperator
 use program.member_key.ImplItemKey
 use program.ownership.{copy_rule, is_unsized}
+use program.package.Symbol
 use program.reported.Reported
 use program.subst.{subst, subst_args}
 use program.trait_ref.TraitRef
-use program.ty.{Arg, AssocTy, ClosureTy, DynTy, FnTy, Sizing, ThreadTrait, TyKind}
+use program.ty.{Arg, ArgsId, AssocTy, ClosureTy, DynTy, FnTy, Sizing, ThreadTrait, TyId, TyKind}
 use program.used_effect.is_shared_effect
 use program.vtable.{dyn_slot, dyn_traits}
 use std.alloc.Heap
@@ -25,13 +26,13 @@ use std.panic.{assert, panic}
 use std.path.name
 use std.vec.Vec
 use syntax.number_type.IntType
-use value.Value
+use value.{Value, ValueId}
 
 /// What gives a type a trait: an impl with its arguments, a bound of the body being read,
 /// the language, as `Copy` or `Ord` of a number, or a `dyn`, which implements its trait and
 /// every trait that trait builds on through its table.
 @derive(Copy, Eq)
-pub enum Source { Impl(block: Id[ImplBlock], args: Id[[Arg]]), Bound, Builtin, Dyn(dyn_ty: DynTy) }
+pub enum Source { Impl(block: ImplId, args: ArgsId), Bound, Builtin, Dyn(dyn_ty: DynTy) }
 
 /// What a call runs, as [`Program::instance_of`] finds it.
 @derive(Copy, Eq)
@@ -51,14 +52,14 @@ pub struct Unmet { pub goal: TraitRef, pub chain: Vec[Step], pub why: UnmetWhy }
 @derive(Copy, Eq)
 pub enum Step {
     /// An impl, by its bounds.
-    Impl(block: Id[ImplBlock]),
+    Impl(block: ImplId),
     /// A field of the struct or the enum `owner`, at `field` of `Program::fields`, which is
     /// `Send` or `Sync` as its fields are.
-    Field(owner: Id[Def], field: usize),
+    Field(owner: DefId, field: usize),
     /// What the closure `closure` captures as `name`.
-    Captured(closure: Id[Def], name: Id[Str]),
+    Captured(closure: DefId, name: Symbol),
     /// An effect made for sharing, whose implementation is `Sync`.
-    Shared(def: Id[Def]),
+    Shared(def: DefId),
 }
 
 @derive(Copy, Eq)
@@ -68,7 +69,7 @@ pub enum UnmetWhy {
     /// The search went past its depth bound.
     TooDeep,
     /// The type is a closure that uses the effect, which is not made for sharing.
-    Uses(def: Id[Def]),
+    Uses(def: DefId),
 }
 
 /// What a search answers: a trait, and the bounds that hold where it is asked for.
@@ -101,7 +102,7 @@ impl Search {
 
 /// What a type that is `Send` or `Sync` by what it holds asks: `which` of a type `ty`, by the
 /// step `step` where an error tells of one.
-struct Part { step: Option[Step], which: ThreadTrait, pub ty: Id[TyKind] }
+struct Part { step: Option[Step], which: ThreadTrait, pub ty: TyId }
 
 /// Which of two impls' headers a parameter of a unification is of.
 @derive(Copy, Eq)
@@ -132,7 +133,7 @@ impl Holes {
 pub comptime SOLVE_DEPTH_MAX: usize = 128
 
 /// The type `Self` of a trait's arguments.
-pub fn self_arg(program: &Program, trait_ref: TraitRef) -> Id[TyKind] {
+pub fn self_arg(program: &Program, trait_ref: TraitRef) -> TyId {
     match program.args.get(trait_ref.args)[0] {
         .Ty(ty) => ty,
         .Value(..) => panic("a trait's first parameter is its type, `Self`"),
@@ -168,14 +169,14 @@ fn kept(heap: Heap, found: &Result[Source, Unmet]) -> Result[Source, Unmet] {
 }
 
 /// Whether arguments hold a type or a value being inferred, anywhere in them.
-fn args_hold_infer(program: &Program, args: Id[[Arg]]) -> bool {
+fn args_hold_infer(program: &Program, args: ArgsId) -> bool {
     program.args.get(args).iter().any(|arg| match *arg {
         .Ty(ty) => holds_infer(program, ty),
         .Value(value) => program.values[value] is .Infer(..),
     })
 }
 
-fn holds_infer(program: &Program, ty: Id[TyKind]) -> bool {
+fn holds_infer(program: &Program, ty: TyId) -> bool {
     match program.types[ty] {
         .Infer(..) => true,
         .Adt(args:, ..) |
@@ -383,7 +384,7 @@ fn solve_thread(
 }
 
 /// That `ty` is `Send` or `Sync`, where the library declares the trait.
-pub fn thread_goal(program: &mut Program, which: ThreadTrait, ty: Id[TyKind]) -> Option[TraitRef] {
+pub fn thread_goal(program: &mut Program, which: ThreadTrait, ty: TyId) -> Option[TraitRef] {
     let def = program.lang.get(match which {
         .Send => LangItem.Send,
         .Sync => LangItem.Sync,
@@ -394,7 +395,7 @@ pub fn thread_goal(program: &mut Program, which: ThreadTrait, ty: Id[TyKind]) ->
 
 /// Whether an impl of the trait `trait_def` is of the struct or the enum `def`, with any
 /// arguments.
-fn has_impl_for(program: &Program, trait_def: Id[Def], def: Id[Def]) -> bool {
+fn has_impl_for(program: &Program, trait_def: DefId, def: DefId) -> bool {
     impls_of(program, trait_def).any(|found| {
         match program.types[self_arg(program, found.header)] {
             .Adt(def: of, ..) => of == def,
@@ -404,17 +405,17 @@ fn has_impl_for(program: &Program, trait_def: Id[Def], def: Id[Def]) -> bool {
 }
 
 /// The impls of the trait `trait_def`, each with its header.
-pub fn impls_of(program: &Program, trait_def: Id[Def]) -> ImplsOf {
+pub fn impls_of(program: &Program, trait_def: DefId) -> ImplsOf {
     let first = program.trait_impls.as_slice().count_before(|row| row.def < trait_def)
     ImplsOf(program:, trait_def:, next: first)
 }
 
-pub struct ImplsOf { program: &Program, trait_def: Id[Def], next: usize }
+pub struct ImplsOf { program: &Program, trait_def: DefId, next: usize }
 
 impl Iterator for ImplsOf {
-    type Item = (block: Id[ImplBlock], header: TraitRef)
+    type Item = (block: ImplId, header: TraitRef)
 
-    fn next(self: &mut Self) -> Option[(block: Id[ImplBlock], header: TraitRef)] {
+    fn next(self: &mut Self) -> Option[(block: ImplId, header: TraitRef)] {
         loop {
             let row = *self.program.trait_impls.as_slice().get(self.next)?
             if row.def != self.trait_def {
@@ -430,10 +431,7 @@ impl Iterator for ImplsOf {
 
 /// The impl whose header is `goal`, with the arguments of its parameters: one or none,
 /// as no two impls overlap. Whether its bounds hold is not asked.
-fn impl_of(
-    program: &mut Program,
-    goal: TraitRef,
-) -> Option[(block: Id[ImplBlock], args: Id[[Arg]])] {
+fn impl_of(program: &mut Program, goal: TraitRef) -> Option[(block: ImplId, args: ArgsId)] {
     let (block:, args:) = match_impl(program, goal.def, program.args.get(goal.args))?
     Some((block:, args: program.args.intern(args.as_slice())))
 }
@@ -442,9 +440,9 @@ fn impl_of(
 /// [`impl_of`](Self::impl_of).
 pub fn match_impl(
     program: &Program,
-    trait_def: Id[Def],
+    trait_def: DefId,
     target: &[Arg],
-) -> Option[(block: Id[ImplBlock], args: Vec[Arg])] {
+) -> Option[(block: ImplId, args: Vec[Arg])] {
     for (block:, header:) in impls_of(program, trait_def) {
         let row = program.impl_generics[block]
         mut bindings = Vec.filled(program.heap, row.end() - row.start(), None)
@@ -469,7 +467,7 @@ pub fn has_builtin(program: &Program, goal: TraitRef) -> bool {
 }
 
 /// The operator that `def`, a function of a trait, is of.
-pub fn operator_of(program: &Program, def: Id[Def]) -> Option[LangOperator] {
+pub fn operator_of(program: &Program, def: DefId) -> Option[LangOperator] {
     let trait_def = match program.defs[def].parent {
         .Trait(trait_def) => trait_def,
         _ => return None,
@@ -495,7 +493,7 @@ pub fn builtin_operator(program: &Program, called: Instance) -> Option[LangOpera
 /// parameters.
 pub fn overlaps_builtin(program: &mut Program, header: TraitRef, count: usize) -> bool {
     // Every operand is of one type: the first the header states, or any number.
-    mut stated: Option[Id[TyKind]] = None
+    mut stated: Option[TyId] = None
     for arg in program.args.get(header.args) {
         let ty = match *arg {
             .Ty(ty) => ty,
@@ -578,7 +576,7 @@ pub fn supertraits(program: &mut Program, held: TraitRef, out: &mut Vec[TraitRef
 }
 
 /// Whether a type is a trait's `Self`, its first parameter.
-pub fn is_self(program: &Program, ty: Id[TyKind]) -> bool {
+pub fn is_self(program: &Program, ty: TyId) -> bool {
     match program.types[ty] {
         .Param(param) => param.index == 0,
         _ => false,
@@ -587,7 +585,7 @@ pub fn is_self(program: &Program, ty: Id[TyKind]) -> bool {
 
 /// Whether the `Self` of the impl `block`'s header is `ty`, with some arguments of its
 /// parameters.
-pub fn fits_impl_self(program: &Program, block: Id[ImplBlock], ty: Id[TyKind]) -> bool {
+pub fn fits_impl_self(program: &Program, block: ImplId, ty: TyId) -> bool {
     let header = program.impls[block].header() else { return false }
     let row = program.impl_generics[block]
     mut bindings = Vec.filled(program.heap, row.end() - row.start(), None)
@@ -598,11 +596,7 @@ pub fn fits_impl_self(program: &Program, block: Id[ImplBlock], ty: Id[TyKind]) -
 /// for a trait's function, the impl's that the arguments name, or the trait's default
 /// where the impl writes none, and for one of a `dyn`, the slot of its table. An error
 /// where the impl is one reported.
-pub fn instance_of(
-    program: &mut Program,
-    def: Id[Def],
-    args: Id[[Arg]],
-) -> Result[Called, Reported] {
+pub fn instance_of(program: &mut Program, def: DefId, args: ArgsId) -> Result[Called, Reported] {
     let trait_def = match program.defs[def].parent {
         .Trait(trait_def) => trait_def,
         _ => { return Called.Instance(Instance(def:, args:)) },
@@ -676,8 +670,8 @@ fn match_arg(program: &Program, pattern: Arg, target: Arg, bindings: &mut [Optio
 
 fn match_value(
     program: &Program,
-    pattern: Id[Value],
-    target: Id[Value],
+    pattern: ValueId,
+    target: ValueId,
     bindings: &mut [Option[Arg]],
 ) -> bool {
     match program.values[pattern] {
@@ -694,12 +688,7 @@ fn match_value(
     }
 }
 
-fn match_ty(
-    program: &Program,
-    pattern: Id[TyKind],
-    target: Id[TyKind],
-    bindings: &mut [Option[Arg]],
-) -> bool {
+fn match_ty(program: &Program, pattern: TyId, target: TyId, bindings: &mut [Option[Arg]]) -> bool {
     match program.types[pattern], program.types[target] {
         .Param(param), _ => {
             let slot = &mut bindings[param.index]
@@ -788,13 +777,7 @@ fn match_ty(
 
 /// Whether some arguments fit both impls' headers `a` and `b`: the parameters of each
 /// may be anything, `a_count` and `b_count` of them.
-pub fn overlaps(
-    program: &Program,
-    a: Id[[Arg]],
-    a_count: usize,
-    b: Id[[Arg]],
-    b_count: usize,
-) -> bool {
+pub fn overlaps(program: &Program, a: ArgsId, a_count: usize, b: ArgsId, b_count: usize) -> bool {
     mut holes = Holes.new(program.heap, a_count, b_count)
     let of = Sides(program:, a: Side.A, b: Side.B)
     let a = program.args.get(a)
@@ -816,7 +799,7 @@ pub fn overlaps(
 /// Whether the types `a` and `b`, of one scope of `count` generic parameters, are written
 /// alike: they differ at most in which regions of a `fn`'s result are given, as a type
 /// where an argument is put in for a parameter does from one that writes the argument.
-pub fn is_written_alike(program: &Program, a: Id[TyKind], b: Id[TyKind], count: usize) -> bool {
+pub fn is_written_alike(program: &Program, a: TyId, b: TyId, count: usize) -> bool {
     mut holes = Holes.new(program.heap, count, count)
     let of = Sides(program:, a: Side.A, b: Side.B)
     if !of.unify(Arg.Ty(a), Arg.Ty(b), &mut holes, 0) {
@@ -918,18 +901,12 @@ impl Sides {
         }
     }
 
-    fn unify_tys(
-        self: Self,
-        a: Id[TyKind],
-        b: Id[TyKind],
-        holes: &mut Holes,
-        depth: usize,
-    ) -> bool {
+    fn unify_tys(self: Self, a: TyId, b: TyId, holes: &mut Holes, depth: usize) -> bool {
         self.unify(Arg.Ty(a), Arg.Ty(b), holes, depth)
     }
 
     /// Unifies the arguments of one definition.
-    fn unify_args(self: Self, a: Id[[Arg]], b: Id[[Arg]], holes: &mut Holes, depth: usize) -> bool {
+    fn unify_args(self: Self, a: ArgsId, b: ArgsId, holes: &mut Holes, depth: usize) -> bool {
         let a = self.program.args.get(a)
         let b = self.program.args.get(b)
         for nth in 0..a.len() {
@@ -1030,7 +1007,7 @@ fn holds_hole(
 
 /// The type an associated type is where its arguments name an impl: the impl's, with its
 /// arguments put in. One whose arguments name none stays itself.
-pub fn normalize(program: &mut Program, assoc: AssocTy) -> Id[TyKind] {
+pub fn normalize(program: &mut Program, assoc: AssocTy) -> TyId {
     let trait_def = match program.defs[assoc.item].parent {
         .Trait(trait_def) => trait_def,
         _ => { panic("an associated type is a trait's") },

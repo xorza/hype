@@ -2,7 +2,7 @@
 
 use collections.id.Id
 use collections.variant_index.VariantIndex
-use program.def.Def
+use program.def.DefId
 use program.lang_shapes.LangShapes
 use program.ty.{ThreadTrait, TyKind}
 use std.alloc.Heap
@@ -190,19 +190,19 @@ impl PieceKind {
 }
 
 /// The library item each [`LangItem`] is, where a package declares it.
-pub struct LangItems { defs: Vec[Option[Id[Def]]] }
+pub struct LangItems { defs: Vec[Option[DefId]] }
 
 impl LangItems {
     pub fn new(heap: Heap) -> LangItems {
         LangItems(defs: Vec.filled(heap, LANG_ITEMS.len(), None))
     }
 
-    pub fn get(self: &Self, item: LangItem) -> Option[Id[Def]] {
+    pub fn get(self: &Self, item: LangItem) -> Option[DefId] {
         self.defs[item.variant_index()]
     }
 
     /// The lang item `def` is, where it is one.
-    pub fn item_of(self: &Self, def: Id[Def]) -> Option[LangItem] {
+    pub fn item_of(self: &Self, def: DefId) -> Option[LangItem] {
         for item in &LANG_ITEMS {
             if self.get(*item) == Some(def) {
                 return Some(*item)
@@ -212,7 +212,7 @@ impl LangItems {
     }
 
     /// States that `def` is `item`, which no item is yet.
-    pub fn set(self: &mut Self, item: LangItem, def: Id[Def]) {
+    pub fn set(self: &mut Self, item: LangItem, def: DefId) {
         let slot = &mut self.defs[item.variant_index()]
         assert(slot.is_none())
         *slot = Some(def)

@@ -18,13 +18,12 @@
 //! [PE format](https://learn.microsoft.com/en-us/windows/win32/debug/pe-format) and
 //! [x64 exception handling](https://learn.microsoft.com/en-us/cpp/build/exception-handling-x64).
 
-use collections.id.Id
 use collections.sha256.digest
 use dwarf
 use error.LinkError
 use file.{File, next_multiple, put_u32_at}
 use linked.Linked
-use object.{ALIGN_MAX, Addresses, Function, Object, SLOT_LEN}
+use object.{ALIGN_MAX, Addresses, FunctionId, Object, SLOT_LEN}
 use pdb
 use pdb.{AGE, ID_LEN, Pdb}
 use std.alloc.Heap
@@ -394,7 +393,7 @@ pub fn link(heap: Heap, object: &Object, pdb_name: &Str) -> Result[Linked, LinkE
     file.put_u16(OPTIONAL_HEADER_LEN)
     file.put_u16(FILE_FLAGS)
 
-    let entry = object.functions[Id[Function].new(0)]
+    let entry = object.functions[FunctionId.new(0)]
     file.put_u16(PE32_PLUS)
     // No version of the linker.
     file.put_u16(0)

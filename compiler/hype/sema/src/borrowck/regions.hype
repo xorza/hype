@@ -1,12 +1,12 @@
 use collections.bit_set.BitSet
 use collections.id.Id
-use mir.{Block, Local, Mir, Operand, Place, Point, Projection, RESULT, Statement}
+use mir.{Block, BlockId, Local, LocalId, Mir, Operand, Place, Point, Projection, RESULT, Statement}
 use program.Program
 use program.adt.variant_field_index
 use program.adt_region.Variance
 use program.closure.captures
 use program.regions.{field_regions, region_count, region_variances}
-use program.ty.TyKind
+use program.ty.TyId
 use std.alloc.Heap
 use std.cmp.Eq
 use std.iter.Iterator
@@ -15,6 +15,8 @@ use std.mem.replace
 use std.panic.{assert, panic}
 use std.vec.Vec
 use syntax.node.Mutability
+
+pub comptime RegionId = Id[Region]
 
 /// What a region holds: a point of the body, or the end of one of the signature's regions,
 /// where what outlives it lives on after the call.
@@ -45,7 +47,7 @@ pub struct Regions {
     count: usize,
     /// The regions of the places read, each one's a run: the locals' first, each at its own
     /// position.
-    pub lists: Vec[Id[Region]],
+    pub lists: Vec[RegionId],
     pub constraints: Vec[Outlives],
     /// What each region holds, once [`solve`](Self::solve) has found it.
     pub values: Vec[BitSet[Element]],
@@ -55,8 +57,8 @@ pub struct Regions {
 /// the other.
 @derive(Copy, Eq)
 pub struct Outlives {
-    pub long: Id[Region],
-    pub short: Id[Region],
+    pub long: RegionId,
+    pub short: RegionId,
     /// What gives the value to the place.
     pub at: Point,
 }
@@ -92,7 +94,7 @@ impl Points {
     }
 
     /// The element of the end of one of the signature's regions.
-    pub fn end(self: &Self, region: Id[Region]) -> Id[Element] {
+    pub fn end(self: &Self, region: RegionId) -> Id[Element] {
         Id.new(self.count() + region.index())
     }
 }
@@ -138,7 +140,7 @@ impl Regions {
             lists: {
                 mut found = Vec.new(program.heap)
                 for each in 0..count {
-                    found.push(Id[Region].new(each))
+                    found.push(RegionId.new(each))
                 }
                 found.move()
             },
@@ -151,24 +153,24 @@ impl Regions {
     }
 
     /// A region of its own, for a loan or a generic argument of a call.
-    pub fn add(self: &mut Self) -> Id[Region] {
+    pub fn add(self: &mut Self) -> RegionId {
         assert(self.values.is_empty())
         self.count += 1
-        Id[Region].new(self.count - 1)
+        RegionId.new(self.count - 1)
     }
 
-    pub fn of_local(self: &Self, local: Id[Local]) -> PlaceRegions {
+    pub fn of_local(self: &Self, local: LocalId) -> PlaceRegions {
         let slot = local.index()
         let start = self.local_starts[slot]
         PlaceRegions(start:, len: self.local_starts[slot + 1] - start)
     }
 
-    pub fn nth(self: &Self, regions: PlaceRegions, nth: usize) -> Id[Region] {
+    pub fn nth(self: &Self, regions: PlaceRegions, nth: usize) -> RegionId {
         assert(nth < regions.len)
         self.lists[regions.start + nth]
     }
 
-    pub fn listed(self: &Self, regions: PlaceRegions) -> &[Id[Region]] {
+    pub fn listed(self: &Self, regions: PlaceRegions) -> &[RegionId] {
         &self.lists.as_slice()[regions.start..regions.start + regions.len]
     }
 
@@ -177,10 +179,10 @@ impl Regions {
     pub fn part(
         self: &mut Self,
         program: &Program,
-        ty: Id[TyKind],
+        ty: TyId,
         regions: PlaceRegions,
         step: Projection,
-    ) -> (ty: Id[TyKind], regions: PlaceRegions) {
+    ) -> (ty: TyId, regions: PlaceRegions) {
         // A value an array is made of, at its position.
         match program.types[ty], step {
             .ArrayTy(elem:, ..), .Field(..) => { return (ty: elem, regions:) },
@@ -209,10 +211,10 @@ impl Regions {
     }
 
     /// The local a region of a local's type is of.
-    pub fn local_of(self: &Self, region: Id[Region]) -> Id[Local] {
+    pub fn local_of(self: &Self, region: RegionId) -> LocalId {
         let after = self.local_starts.as_slice().count_before(|start| *start <= region.index())
         assert(after < self.local_starts.len())
-        Id[Local].new(after - 1)
+        LocalId.new(after - 1)
     }
 
     /// The type of a place and its regions. Each reference the place is reached through goes
@@ -222,8 +224,8 @@ impl Regions {
         program: &Program,
         mir: &Mir,
         place: Place,
-        derefs: &mut Vec[(region: Id[Region], mutability: Mutability)],
-    ) -> (ty: Id[TyKind], regions: PlaceRegions) {
+        derefs: &mut Vec[(region: RegionId, mutability: Mutability)],
+    ) -> (ty: TyId, regions: PlaceRegions) {
         mut ty = mir.locals[place.local].ty
         mut regions = self.of_local(place.local)
         for step in mir.projection(place) {
@@ -254,7 +256,7 @@ impl Regions {
         (ty:, regions:)
     }
 
-    pub fn outlives(self: &mut Self, long: Id[Region], short: Id[Region], at: Point) {
+    pub fn outlives(self: &mut Self, long: RegionId, short: RegionId, at: Point) {
         if long != short {
             self.constraints.push(Outlives(long:, short:, at:))
         }
@@ -265,7 +267,7 @@ impl Regions {
     pub fn relate(
         self: &mut Self,
         program: &Program,
-        ty: Id[TyKind],
+        ty: TyId,
         value: PlaceRegions,
         place: PlaceRegions,
         outer: Variance,
@@ -302,7 +304,7 @@ impl Regions {
                 for point in 0..points.count() {
                     value.insert(Id[Element].new(point))
                 }
-                value.insert(points.end(Id[Region].new(nth)))
+                value.insert(points.end(RegionId.new(nth)))
             }
             self.values.push(value.move())
         }
@@ -323,15 +325,15 @@ impl Regions {
             starts[slot] += before
         }
         mut ends = Vec.from_slice(heap, starts.as_slice())
-        mut longs = Vec.filled(heap, self.constraints.len(), Id[Region].new(0))
+        mut longs = Vec.filled(heap, self.constraints.len(), RegionId.new(0))
         for constraint in &self.constraints {
             let slot = constraint.short.index()
             longs[ends[slot]] = constraint.long
             ends[slot] += 1
         }
-        mut queue: Vec[Id[Region]] = Vec.new(heap)
+        mut queue: Vec[RegionId] = Vec.new(heap)
         for nth in 0..region_count {
-            queue.push(Id[Region].new(nth))
+            queue.push(RegionId.new(nth))
         }
         mut is_queued = Vec.filled(heap, region_count, true)
         mut short_value: BitSet[Element] = BitSet.new(heap, element_count)
@@ -375,7 +377,7 @@ impl Regions {
             mut is_changed = false
             for back in 0..mir.blocks.len() {
                 let each = mir.blocks.len() - 1 - back
-                let block = Id[Block].new(each)
+                let block = BlockId.new(each)
                 Regions.live_out(mir, block, entry.as_slice(), &mut state)
                 // Its end, then its statements, the last first.
                 let last = mir.blocks[block].statements.len()
@@ -416,7 +418,7 @@ impl Regions {
     }
 
     /// The locals live where a block's end leaves it: those live where a block after it starts.
-    fn live_out(mir: &Mir, block: Id[Block], entry: &[BitSet[Local]], state: &mut BitSet[Local]) {
+    fn live_out(mir: &Mir, block: BlockId, entry: &[BitSet[Local]], state: &mut BitSet[Local]) {
         state.clear()
         mir.successors(block, |next| { state.union(&entry[next.index()]).drop() })
     }

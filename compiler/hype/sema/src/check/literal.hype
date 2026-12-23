@@ -2,11 +2,10 @@
 
 use check.{Checker, Expect, Inferred, Literal, Marks}
 use check.format.{fmt, is_fmt_expected}
-use collections.id.Id
-use hir.Expr
+use hir.{Expr, ExprId}
 use program.error.SemaError
 use program.reported.Reported
-use program.ty.{TyKind, VarKind}
+use program.ty.{TyId, TyKind, VarKind}
 use resolve.types.marked_arg
 use std.iter.Iterator
 use std.panic.panic
@@ -15,14 +14,14 @@ use syntax.number_literal.NumberLiteral
 use syntax.number_type.{NumberType, Signedness}
 use value.{Value, float_value, int_value}
 
-pub fn constant(checker: &mut Checker, value: Value, ty: Id[TyKind], node: NodeId) -> Id[Expr] {
+pub fn constant(checker: &mut Checker, value: Value, ty: TyId, node: NodeId) -> ExprId {
     let value = checker.names.program.values.intern(value)
     checker.push(Expr.Literal(value), ty, node)
 }
 
 /// A string literal, a `&Str` to its text. One with a substitution is a `Fmt`, and so is
 /// any where its place states one.
-pub fn string(checker: &mut Checker, pieces: NodeList, node: NodeId, expect: Expect) -> Id[Expr] {
+pub fn string(checker: &mut Checker, pieces: NodeList, node: NodeId, expect: Expect) -> ExprId {
     checker.text.clear()
     if is_fmt_expected(checker, expect) {
         return fmt(checker, pieces, node)
@@ -40,7 +39,7 @@ pub fn string(checker: &mut Checker, pieces: NodeList, node: NodeId, expect: Exp
     constant(checker, Value.Text(text), checker.text_ref, node)
 }
 
-pub fn character(checker: &mut Checker, node: NodeId) -> Id[Expr] {
+pub fn character(checker: &mut Checker, node: NodeId) -> ExprId {
     checker.text.clear()
     let token = checker.names.first_token(node)
     checker.names.push_text(token, &mut checker.text)
@@ -60,7 +59,7 @@ pub fn literal(
     literal: NodeId,
     is_negative: bool,
     expect: Expect,
-) -> Id[Expr] {
+) -> ExprId {
     let number = number(checker, literal)
     let ty = match number.suffix {
         Some(.Int(ty)) => checker.names.intern(TyKind.Int(ty)),

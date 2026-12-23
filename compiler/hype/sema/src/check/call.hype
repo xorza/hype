@@ -13,10 +13,10 @@ use check.place.{
 }
 use check.reflection.{field_by_name, get, holds_fields, payload_field, variant_of_name}
 use check.traits.{has_bound_method, oblige, trait_call, trait_method}
-use collections.id.{Id, Run}
-use hir.{Borrow, Expr}
+use collections.id.Run
+use hir.{Borrow, Expr, ExprId}
 use program.{NO_ARGS, NO_EFFECTS}
-use program.def.{Def, DefKind}
+use program.def.{Def, DefId, DefKind}
 use program.error.{ArgOf, Expected, FieldsOwner, NumberFunction, SemaError}
 use program.impl_block.Owner
 use program.member_key.{MemberKey, OwnedName}
@@ -24,7 +24,7 @@ use program.ownership.{is_destructor, is_must_close, is_unsized}
 use program.reported.Reported
 use program.signature.{Arity, Signature}
 use program.subst.subst
-use program.ty.{Arg, Closing, FnTy, Marks, Sizing, TyKind, VarKind}
+use program.ty.{Arg, ArgsId, Closing, FnTy, Marks, Sizing, TyId, TyKind, VarKind}
 use program.used_effect.{written_count, written_generic_count}
 use program.warning.{Warning, WarningKind, warn}
 use resolve.{MarkedArg, Named, types}
@@ -73,7 +73,7 @@ pub fn check_variadic(checker: &mut Checker) {
     }
 }
 
-pub fn is_passed_in_a_register(checker: &Checker, ty: Id[TyKind]) -> bool {
+pub fn is_passed_in_a_register(checker: &Checker, ty: TyId) -> bool {
     match checker.kind(ty) {
         .Bool | .Int(..) | .Float(..) | .Error => true,
         // One to a value of no size its type states is two words.
@@ -99,7 +99,7 @@ pub fn is_passed_in_a_register(checker: &Checker, ty: Id[TyKind]) -> bool {
 
 /// A type as a definition declares it, `ty`, for the arguments `args` of its generic
 /// parameters.
-pub fn declared(checker: &mut Checker, ty: Id[TyKind], args: Id[[Arg]]) -> Id[TyKind] {
+pub fn declared(checker: &mut Checker, ty: TyId, args: ArgsId) -> TyId {
     if checker.names.program.args.get(args).is_empty() {
         return ty
     }
@@ -111,10 +111,10 @@ pub fn declared(checker: &mut Checker, ty: Id[TyKind], args: Id[[Arg]]) -> Id[Ty
 /// takes no default.
 pub fn item_args(
     checker: &mut Checker,
-    def: Id[Def],
+    def: DefId,
     written: StatedArgs,
     node: NodeId,
-) -> Result[Id[[Arg]], Reported] {
+) -> Result[ArgsId, Reported] {
     let params = checker.names.program.generics[def]
     match written {
         .Unstated => if params.is_empty() { return NO_ARGS } else { },
@@ -132,11 +132,11 @@ pub fn item_args(
 /// is held to the `impl` block's, which may not be.
 fn method_args(
     checker: &mut Checker,
-    def: Id[Def],
+    def: DefId,
     owner: Owner,
-    owner_args: Id[[Arg]],
+    owner_args: ArgsId,
     node: NodeId,
-) -> Result[Id[[Arg]], Reported] {
+) -> Result[ArgsId, Reported] {
     let params = checker.names.program.generics[def]
     let owned = checker.names.program.args.get(owner_args).len()
     assert(owned <= params.end() - params.start())
@@ -184,7 +184,7 @@ fn method_args(
 /// a variable; on an error, `arg_stack` is as it was.
 pub fn push_args(
     checker: &mut Checker,
-    def: Id[Def],
+    def: DefId,
     params: Run,
     written: Option[NodeList],
     node: NodeId,
@@ -251,11 +251,11 @@ pub fn push_args(
 /// `node`: where any is a variable, it is to be known by the end of the body.
 pub fn take_args(
     checker: &mut Checker,
-    def: Id[Def],
+    def: DefId,
     mark: usize,
     inference: Inference,
     node: NodeId,
-) -> Id[[Arg]] {
+) -> ArgsId {
     let args = checker.names.program.args.intern(&checker.arg_stack.as_slice()[mark..])
     checker.arg_stack.truncate(mark)
     if inference == Inference.SomeLeft {
@@ -266,7 +266,7 @@ pub fn take_args(
 
 /// Binds each variable of `args` that is free to the error: what is reported says why
 /// nothing states it.
-pub fn forget_args(checker: &mut Checker, args: Id[[Arg]]) {
+pub fn forget_args(checker: &mut Checker, args: ArgsId) {
     for nth in 0..checker.names.program.args.get(args).len() {
         match checker.names.program.args.get(args)[nth] {
             .Ty(ty) => {
@@ -297,7 +297,7 @@ pub fn call(
     args: NodeList,
     node: NodeId,
     expect: Expect,
-) -> Id[Expr] {
+) -> ExprId {
     if variant_of_name(checker, callee) is Some((ty:, nth: variant)) {
         return reflected_variant_value(checker, ty, variant, args, node)
     }
@@ -386,7 +386,7 @@ fn call_on_type(
     args: NodeList,
     node: NodeId,
     expect: Expect,
-) -> Id[Expr] {
+) -> ExprId {
     // A parameter is a number in the body of one instance, and has its functions after what
     // its bounds give.
     let number = match before {
@@ -510,7 +510,7 @@ fn function_of_type(
     base: NodeId,
     name: TokenId,
     node: NodeId,
-) -> Result[(def: Id[Def], args: Id[[Arg]]), Reported] {
+) -> Result[(def: DefId, args: ArgsId), Reported] {
     let (of:, owner_args:, ty:) = match owner {
         .Adt(def) => {
             let args = item_args(checker, def, written, base)?
@@ -546,10 +546,10 @@ fn own_method(
     checker: &mut Checker,
     owner: Owner,
     of: FieldsOwner,
-    owner_args: Id[[Arg]],
+    owner_args: ArgsId,
     name: TokenId,
     node: NodeId,
-) -> Result[(def: Id[Def], args: Id[[Arg]]), Reported] {
+) -> Result[(def: DefId, args: ArgsId), Reported] {
     let def = method_named(checker, owner, of, name)?
     Ok((def:, args: method_args(checker, def, owner, owner_args, node)?))
 }
@@ -603,7 +603,7 @@ fn method_named(
     owner: Owner,
     of: FieldsOwner,
     name: TokenId,
-) -> Result[Id[Def], Reported] {
+) -> Result[DefId, Reported] {
     let symbol = checker.names.symbol(name)
     let at = checker.names.at_token(name)
     let found = match checker.names.program.methods.get(&OwnedName(owner:, name: symbol)) {
@@ -628,7 +628,7 @@ fn method_call(
     name: TokenId,
     args: NodeList,
     node: NodeId,
-) -> Id[Expr] {
+) -> ExprId {
     if get(checker, base, name, args, node) is Some(read) {
         return read
     }
@@ -637,7 +637,7 @@ fn method_call(
     }
     mut receiver = place(checker, base, Expect.Anything)
     // Each `Box` on the way is of a value whose type is the smaller, so this ends.
-    mut found: Result[(def: Id[Def], args: Id[[Arg]]), Reported] = Err(Reported())
+    mut found: Result[(def: DefId, args: ArgsId), Reported] = Err(Reported())
     loop {
         mut ty = checker.ty(receiver)
         loop {
@@ -717,7 +717,7 @@ fn method_call(
 /// The signature of `def`, a function named at `name` that is called on a value.
 fn signature_with_receiver(
     checker: &mut Checker,
-    def: Id[Def],
+    def: DefId,
     name: TokenId,
 ) -> Result[Signature, Reported] {
     let signature = signature(&mut checker.names, def)?
@@ -733,10 +733,10 @@ fn signature_with_receiver(
 /// trait's, with its generic arguments: `None` where it has none.
 fn method_of(
     checker: &mut Checker,
-    ty: Id[TyKind],
+    ty: TyId,
     name: TokenId,
     node: NodeId,
-) -> Option[Result[(def: Id[Def], args: Id[[Arg]]), Reported]] {
+) -> Option[Result[(def: DefId, args: ArgsId), Reported]] {
     let (owner:, args:, of:) = match checker.kind(ty) {
         .Adt(def:, args:) => (owner: Owner.Adt(def), args:, of: FieldsOwner.Def(def)),
         .Bool | .Char | .Int(..) | .Float(..) => {
@@ -771,13 +771,13 @@ fn method_of(
 /// takes the result.
 pub fn call_function(
     checker: &mut Checker,
-    def: Id[Def],
-    receiver: Option[Id[Expr]],
-    instance: Id[[Arg]],
+    def: DefId,
+    receiver: Option[ExprId],
+    instance: ArgsId,
     args: NodeList,
     node: NodeId,
     expect: Expect,
-) -> Id[Expr] {
+) -> ExprId {
     let signature = signature(&mut checker.names, def)
     if is_destructor(checker.names.program, def) {
         let at = checker.names.at(node)
@@ -898,10 +898,10 @@ pub fn call_function(
 /// and `expect` takes a `Box` of a `fn`: that type, and the `fn`.
 fn boxed_fn(
     checker: &mut Checker,
-    ret: Id[TyKind],
-    instance: Id[[Arg]],
+    ret: TyId,
+    instance: ArgsId,
     expect: Expect,
-) -> Option[(ty: Id[TyKind], fn_ty: FnTy)] {
+) -> Option[(ty: TyId, fn_ty: FnTy)] {
     let expected = checker.resolved(expect.ty()?)
     let fn_ty = match checker.kind(boxed(checker, expected)?) {
         .Fn(fn_ty) => fn_ty,
@@ -924,7 +924,7 @@ fn no_arguments(checker: &mut Checker, args: NodeList, node: NodeId) {
 
 /// `value.drop()`: a place ends whatever its type, and a value in no place as it is. A
 /// must-close value ends by being closed alone.
-pub fn drop(checker: &mut Checker, value: NodeId, args: NodeList, node: NodeId) -> Id[Expr] {
+pub fn drop(checker: &mut Checker, value: NodeId, args: NodeList, node: NodeId) -> ExprId {
     no_arguments(checker, args, node)
     let value = place(checker, value, Expect.Anything)
     let ty = checker.ty(value)
@@ -943,7 +943,7 @@ pub fn drop(checker: &mut Checker, value: NodeId, args: NodeList, node: NodeId) 
 
 /// `place.move()`: the place ends whatever its type, and a value in no place is given
 /// away as it is, with no `.move()`.
-fn move_(checker: &mut Checker, base: NodeId, args: NodeList, node: NodeId) -> Id[Expr] {
+fn move_(checker: &mut Checker, base: NodeId, args: NodeList, node: NodeId) -> ExprId {
     no_arguments(checker, args, node)
     let place = place(checker, base, Expect.Anything)
     if checker.ty(place) == checker.error {
@@ -959,7 +959,7 @@ fn move_(checker: &mut Checker, base: NodeId, args: NodeList, node: NodeId) -> I
 
 /// A place that `.move()` or `.drop()` ends, moved out of: one behind a reference is
 /// not the body's to end.
-fn ended(checker: &mut Checker, place: Id[Expr], reach: Reach) -> Id[Expr] {
+fn ended(checker: &mut Checker, place: ExprId, reach: Reach) -> ExprId {
     let ty = checker.ty(place)
     let node = checker.node(place)
     match reach {

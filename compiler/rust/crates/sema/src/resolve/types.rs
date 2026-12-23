@@ -659,6 +659,9 @@ impl Resolver<'_> {
     /// The value of `def`, written at `node` for a value parameter of the type `ty`, where
     /// it is a comptime value of the type.
     fn comptime_arg(&mut self, def: DefId, node: NodeId, ty: IntType) -> Result<ValueId, Reported> {
+        if self.is_wrong_type_name(def) {
+            return Err(Reported(()));
+        }
         if self.program.defs[def].kind != DefKind::Comptime {
             return Err(self.value_arg_error(node, ty));
         }

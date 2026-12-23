@@ -1,16 +1,17 @@
 //! The members of a derived struct, one with a `comptime if` or a `comptime for` in its body: as
 //! they are declared, and as the fields of one type of it.
 
-use collections.id.{Id, Run}
+use collections.id.Run
 use program.adt.variant_field_index
-use program.def.Def
+use program.def.DefId
 use program.error.SemaError
 use program.field.Field
 use program.member_key.MemberKey
+use program.package.Symbol
 use program.regions.{arg_regions, declared_regions, field_regions, region_count}
 use program.reported.Reported
 use program.shape.ShapeRegions
-use program.ty.TyKind
+use program.ty.{TyId, TyKind}
 use resolve.{Local, Resolver, types}
 use resolve.adts.{each_member, member_markers, stored_ty}
 use resolve.reflection.{Turns, field_type, holds, reflected, turns}
@@ -22,26 +23,26 @@ use syntax.node.{Node, NodeId, NodeList, Visibility}
 /// What reading the fields of one type of a derived struct holds.
 struct Reading {
     /// The type, and the definition that gets its fields.
-    pub ty: Id[TyKind],
-    shape: Id[Def],
+    pub ty: TyId,
+    shape: DefId,
     pub turn_count: usize,
     pub regions: ShapeRegions,
     /// The name of each `comptime for` around the member being read, the innermost last, with
     /// the regions of the field it stands for, by their positions among the type's.
-    around: Vec[(name: Id[Str], regions: Vec[usize])],
+    around: Vec[(name: Symbol, regions: Vec[usize])],
 }
 
 /// Reads the members of the derived struct `def` as they are declared, whatever its
 /// arguments: those of every branch, and of a loop once.
 pub fn declared_members(
     resolver: &mut Resolver,
-    def: Id[Def],
+    def: DefId,
     members: NodeList,
 ) -> Result[(), Reported] {
     each_member(resolver, members, |resolver, member| { declared_member(resolver, def, member) })
 }
 
-fn declared_member(resolver: &mut Resolver, def: Id[Def], member: NodeId) -> Result[(), Reported] {
+fn declared_member(resolver: &mut Resolver, def: DefId, member: NodeId) -> Result[(), Reported] {
     match resolver.node(member) {
         .FieldDecl(attributes:, visibility:, name:, ty:, ..) => {
             member_markers(resolver, def, member, attributes)?
@@ -89,8 +90,8 @@ fn declared_member(resolver: &mut Resolver, def: Id[Def], member: NodeId) -> Res
 /// definition `shape`: a run of the program's, and the regions of each.
 pub fn shape(
     resolver: &mut Resolver,
-    ty: Id[TyKind],
-    shape: Id[Def],
+    ty: TyId,
+    shape: DefId,
 ) -> Result[(fields: Run, regions: ShapeRegions), Reported] {
     let (def:, args:) = match resolver.program.types[ty] {
         .Adt(def:, args:) => (def:, args:),
@@ -246,7 +247,7 @@ fn derived_field(
 
 /// The name written at `node` in a `comptime` block of fields: a plain one, or the `name` of
 /// what a loop goes through.
-pub fn written_name(resolver: &mut Resolver, node: NodeId) -> Result[Id[Str], Reported] {
+pub fn written_name(resolver: &mut Resolver, node: NodeId) -> Result[Symbol, Reported] {
     if resolver.node(node) == Node.Name {
         return resolver.symbol(resolver.first_token(node))
     }
@@ -263,7 +264,7 @@ pub fn written_name(resolver: &mut Resolver, node: NodeId) -> Result[Id[Str], Re
 /// Adds the regions of a field of the type `ty`, written at `node`: the type is read again
 /// as the struct declares it, where what a `comptime for` gives stands for itself, and tells
 /// which of the regions are the struct's own, an argument's, or a field's of one.
-fn member_regions(resolver: &mut Resolver, reading: &mut Reading, node: NodeId, ty: Id[TyKind]) {
+fn member_regions(resolver: &mut Resolver, reading: &mut Reading, node: NodeId, ty: TyId) {
     if region_count(resolver.program, ty) == 0 {
         return
     }

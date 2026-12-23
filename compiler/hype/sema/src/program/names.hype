@@ -2,31 +2,31 @@
 
 use collections.id.Id
 use program.Program
-use program.def.Def
+use program.def.DefId
 use program.impl_block.Owner
 use program.instance.Instance
-use program.module.{EXTENSION, FOLDER, Module}
+use program.module.{EXTENSION, FOLDER, Module, ModuleId}
 use program.solve.{Step, self_arg}
 use program.specialize.specialized
 use program.trait_ref.TraitRef
-use program.ty.{Arg, ClosureTy, DynTy, FnTy, TyKind}
+use program.ty.{Arg, ArgsId, ClosureTy, DynTy, FnTy, TyId, TyKind}
 use program.used_effect.fn_written_count
 use source.diagnostic.Note
-use source.source_file.{LineCol, SourceFile}
+use source.source_file.{FileId, LineCol}
 use source.span.Location
 use std.alloc.Heap
 use std.fmt.{Show, Writer}
 use std.marker.Copy
 use std.panic.panic
 use std.string.String
-use value.{Value, ValueText}
+use value.{Value, ValueId, ValueText}
 use value.panic_kind.PanicKind
 
 /// The file of a function that ran, by its module's path under its package's name, with
 /// `/` on every system, and never the name it was read under: an executable holds nothing
 /// of the machine that built it, as Go's `-trimpath` records a file by its module
 /// ([`go build`](https://pkg.go.dev/cmd/go#hdr-Compile_packages_and_dependencies)).
-pub fn run_file(program: &Program, file: Id[SourceFile]) -> RunFile {
+pub fn run_file(program: &Program, file: FileId) -> RunFile {
     RunFile(program:, module: program.file_modules[file] else {
         panic("what runs is in a module's file")
     })
@@ -46,7 +46,7 @@ pub fn panic_line(program: &Program, kind: PanicKind, at: Location) -> PanicLine
 
 /// A definition by its module's path and its name, as `world.map.load`, a function of a
 /// type with the type's name between them, as `world.map.Tile.new`.
-pub fn def_path(program: &Program, def: Id[Def]) -> DefPath {
+pub fn def_path(program: &Program, def: DefId) -> DefPath {
     DefPath(program:, def:, naming: Naming.Name)
 }
 
@@ -67,12 +67,12 @@ pub fn instance_name(program: &Program, instance: Instance) -> InstancePath {
 
 /// A definition by its name in its module: `load`, and `Tile.new` for a function of a
 /// type.
-pub fn item_name(program: &Program, def: Id[Def]) -> ItemName {
+pub fn item_name(program: &Program, def: DefId) -> ItemName {
     ItemName(program:, def:, naming: Naming.Name)
 }
 
 /// The type whose `impl` block of its functions declares a function, where one does.
-pub fn owner(program: &Program, def: Id[Def]) -> Option[Owner] {
+pub fn owner(program: &Program, def: DefId) -> Option[Owner] {
     let block = program.defs[def].parent.block()?
     match program.impls[block].of {
         .Ty(target: .Done(Ok(owner)), ..) => Some(owner),
@@ -114,7 +114,7 @@ pub fn step_note(program: &Program, step: Step) -> Note {
 }
 
 /// The type of the argument `nth` of `args`, which is a type's.
-pub fn args_ty(program: &Program, args: Id[[Arg]], nth: usize) -> Id[TyKind] {
+pub fn args_ty(program: &Program, args: ArgsId, nth: usize) -> TyId {
     match program.args.get(args)[nth] {
         .Ty(ty) => ty,
         .Value(..) => panic("the argument is a type parameter's"),
@@ -122,34 +122,34 @@ pub fn args_ty(program: &Program, args: Id[[Arg]], nth: usize) -> Id[TyKind] {
 }
 
 /// The type as a program writes it.
-pub fn ty_name(program: &Program, ty: Id[TyKind]) -> TyName {
+pub fn ty_name(program: &Program, ty: TyId) -> TyName {
     TyName(program:, ty:, naming: Naming.Name)
 }
 
 /// The type as [`ty_name`](ty_name) writes it, with the module's path before the name
 /// of each struct, enum and trait in it: `ids.Id[world.Tile]`.
-pub fn ty_path(program: &Program, ty: Id[TyKind]) -> TyName {
+pub fn ty_path(program: &Program, ty: TyId) -> TyName {
     TyName(program:, ty:, naming: Naming.Path)
 }
 
 /// Generic arguments as a program writes them, `[i32, 4]`: nothing for none.
-pub fn args_text(program: &Program, args: Id[[Arg]]) -> ArgsText {
+pub fn args_text(program: &Program, args: ArgsId) -> ArgsText {
     ArgsText(program:, args: program.args.get(args), naming: Naming.Name)
 }
 
 /// A value a body names, as a program writes it.
-pub fn typed_value_text(program: &Program, value: Id[Value]) -> ValueText {
+pub fn typed_value_text(program: &Program, value: ValueId) -> ValueText {
     ValueText(value: program.values[value], texts: &program.symbols, is_typed: true)
 }
 
 /// A value, shown as a program writes it, without its type.
-pub fn value_text(program: &Program, value: Id[Value]) -> ValueText {
+pub fn value_text(program: &Program, value: ValueId) -> ValueText {
     ValueText(value: program.values[value], texts: &program.symbols, is_typed: false)
 }
 
 /// The type as a sentence names it: in backticks, or a literal's that nothing states by
 /// what the literal is.
-pub fn ty_phrase(program: &Program, ty: Id[TyKind]) -> String {
+pub fn ty_phrase(program: &Program, ty: TyId) -> String {
     match program.types[ty] {
         .Infer(var) => {
             String.from(program.heap, match var.kind {
@@ -185,7 +185,7 @@ impl RunPlace {
 
 /// The file of a function that ran, shown as `hype.std/src/vec.hype`.
 @derive(Copy)
-pub struct RunFile { pub program: &Program, pub module: Id[Module] }
+pub struct RunFile { pub program: &Program, pub module: ModuleId }
 
 /// A place in a function that ran, shown as `path:line:col`.
 @derive(Copy)
@@ -214,7 +214,7 @@ impl Show for RunPlace {
 @derive(Copy)
 pub struct DefPath {
     pub program: &Program,
-    pub def: Id[Def],
+    pub def: DefId,
     /// Of the types an item's name holds: its own module's path is always written.
     naming: Naming,
 }
@@ -233,7 +233,7 @@ impl Show for DefPath {
 
 /// A definition, shown by its name in its module.
 @derive(Copy)
-pub struct ItemName { pub program: &Program, pub def: Id[Def], naming: Naming }
+pub struct ItemName { pub program: &Program, pub def: DefId, naming: Naming }
 
 impl Show for ItemName {
     fn show(self: &Self, out: &mut Writer) {
@@ -295,7 +295,7 @@ enum Naming {
 
 impl Naming {
     /// Writes what this calls `def`, a struct, an enum or a trait.
-    fn def(self: Self, program: &Program, def: Id[Def], out: &mut Writer) {
+    fn def(self: Self, program: &Program, def: DefId, out: &mut Writer) {
         match self {
             .Name => out.put(program.symbols.text(program.defs[def].name)),
             .Path => DefPath(program:, def:, naming: self).show(out),
@@ -326,19 +326,19 @@ impl Show for ArgsText {
 }
 
 /// A type, shown as a program writes it.
-pub struct TyName { pub program: &Program, pub ty: Id[TyKind], naming: Naming }
+pub struct TyName { pub program: &Program, pub ty: TyId, naming: Naming }
 
 impl TyName {
     /// A type in this one, named as this one is.
-    fn part(self: &Self, ty: Id[TyKind]) -> TyName {
+    fn part(self: &Self, ty: TyId) -> TyName {
         TyName(program: self.program, ty:, naming: self.naming)
     }
 
-    fn args(self: &Self, args: Id[[Arg]]) -> ArgsText {
+    fn args(self: &Self, args: ArgsId) -> ArgsText {
         ArgsText(program: self.program, args: self.program.args.get(args), naming: self.naming)
     }
 
-    fn def(self: &Self, def: Id[Def], out: &mut Writer) {
+    fn def(self: &Self, def: DefId, out: &mut Writer) {
         self.naming.def(self.program, def, out)
     }
 }

@@ -1,6 +1,5 @@
-use collections.id.Id
 use error.LinkError
-use object.{Datum, Function, Import}
+use object.{Datum, DatumId, Function, FunctionId, Import, ImportId}
 use std.cmp.Eq
 use std.marker.Copy
 use std.panic.assert
@@ -20,18 +19,18 @@ pub struct Relocation {
 /// ([Swift ABI: type metadata](https://github.com/swiftlang/swift/blob/main/docs/ABI/TypeMetadata.rst)).
 @derive(Copy, Eq)
 pub struct DataRelocation {
-    pub datum: Id[Datum],
+    pub datum: DatumId,
     /// Where the four bytes are in the datum.
     pub offset: usize,
-    pub target: Id[Function],
+    pub target: FunctionId,
 }
 
 @derive(Copy, Eq)
 pub enum SymbolRef {
-    Function(id: Id[Function]),
-    Datum(id: Id[Datum]),
+    Function(id: FunctionId),
+    Datum(id: DatumId),
     /// The eight bytes that hold the address of a function of the system's library.
-    Import(id: Id[Import]),
+    Import(id: ImportId),
 }
 
 /// How an instruction holds an address, in four of its bytes: aarch64's named as its ELF

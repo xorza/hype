@@ -1,22 +1,21 @@
-use collections.id.Id
 use collections.interner.SliceInterner
 use collections.table.Table
 use collections.variant_index.VariantIndex
 use hir.Borrow
 use mir.{
-    Block, Callee, Case, Mir, Operand, Place, Projection, RESULT, Rvalue, Statement, Terminator,
+    BlockId, Callee, Case, Mir, Operand, Place, Projection, RESULT, Rvalue, Statement, Terminator,
     WHOLE,
 }
 use program.{NO_ARGS, Program}
 use program.adt.{result_variants, variant_field_ty}
-use program.def.Def
+use program.def.DefId
 use program.entry.StartError
-use program.instance.Instance
+use program.instance.{Instance, InstanceId}
 use program.lang.{LangItem, PieceKind}
 use program.lang_operator.LangOperator
 use program.layouts.tag
 use program.solve.builtin_operator
-use program.ty.TyKind
+use program.ty.{TyId, TyKind}
 use std.alloc.Heap
 use std.iter.Iterator
 use std.marker.Copy
@@ -24,7 +23,7 @@ use std.panic.{assert, panic}
 use std.vec.Vec
 use syntax.node.{Mutability, NodeId}
 use syntax.number_type.{IntType, U8}
-use value.Value
+use value.{Value, ValueId}
 use value.bin_op.BinOp
 use value.conversion.{Conversion, ConvertTy}
 use value.int.value
@@ -37,14 +36,14 @@ pub struct Operators { pub program: &mut Program, pub mir: &mut Mir }
 
 /// A call of an operator's function: where its result goes, and the block after it.
 @derive(Copy)
-pub struct Written { dest: Place, next: Id[Block], pub node: NodeId }
+pub struct Written { dest: Place, next: BlockId, pub node: NodeId }
 
 impl Operators {
     pub fn run(program: &mut Program, mir: &mut Mir) {
         mut operators = Operators(program:, mir:)
         let block_count = operators.mir.blocks.len()
         for each in 0..block_count {
-            let block = Id[Block].new(each)
+            let block = BlockId.new(each)
             let written = &operators.mir.blocks[block]
             let (def:, generics:, args:, dest:, next:) = match written.terminator {
                 .Call(callee: .Item(def:, args: generics), args:, dest:, next:) => (
@@ -101,7 +100,7 @@ impl Operators {
         lhs: Operand,
         rhs: Operand,
         written: Written,
-    ) -> Id[Block] {
+    ) -> BlockId {
         match operator {
             .Binary(op) => {
                 let is_lent = op.is_comparison()
@@ -131,7 +130,7 @@ impl Operators {
         value: Operand,
         out: Operand,
         written: Written,
-    ) -> Id[Block] {
+    ) -> BlockId {
         let show_piece = shown_by(self.program, LangItem.ShowPiece)
         let piece_def = shown_by(self.program, LangItem.Piece)
         let ty = self.program.types.intern(TyKind.Adt(def: piece_def, args: NO_ARGS))
@@ -184,7 +183,7 @@ impl Operators {
 
     /// The first block of `Ord.cmp`: `Less` where `lhs < rhs`, `Equal` where they are equal,
     /// and else `Greater`.
-    fn cmp(self: &mut Self, lhs: Operand, rhs: Operand, written: Written) -> Id[Block] {
+    fn cmp(self: &mut Self, lhs: Operand, rhs: Operand, written: Written) -> BlockId {
         let def = self.program.lang.get(LangItem.Ordering)
         let def = def else { panic("a checked `Ord` gives an `Ordering`") }
         let ty = self.program.types.intern(TyKind.Adt(def:, args: NO_ARGS))
@@ -212,11 +211,11 @@ impl Operators {
     fn choose(
         self: &mut Self,
         cond: Rvalue,
-        bool_ty: Id[TyKind],
-        then: Id[Block],
-        otherwise: Id[Block],
+        bool_ty: TyId,
+        then: BlockId,
+        otherwise: BlockId,
         written: Written,
-    ) -> Id[Block] {
+    ) -> BlockId {
         let holds = self.mir.push_local(bool_ty)
         let cases = self.mir.cases.intern(&[Case(value: 1, target: then)])
         let switch = Terminator.Switch(value: Operand.Copy(holds), cases:, otherwise:)
@@ -225,7 +224,7 @@ impl Operators {
     }
 
     /// A block that writes `value` to `place` and goes on after the call.
-    fn assign(self: &mut Self, place: Place, value: Rvalue, written: Written) -> Id[Block] {
+    fn assign(self: &mut Self, place: Place, value: Rvalue, written: Written) -> BlockId {
         let statement = Statement.Assign(place:, value:)
         self.mir.push_block(&[statement], Terminator.Goto(written.next), written.node)
     }
@@ -243,13 +242,7 @@ impl Operators {
 /// The body of an operator's function on a number, `called`, of the parameters `params`
 /// and the result `ret`: a call of itself, which [`Operators`] writes as the operator.
 /// What a `dyn`'s table holds of it.
-pub fn of_operator(
-    heap: Heap,
-    called: Instance,
-    params: &[Id[TyKind]],
-    ret: Id[TyKind],
-    node: NodeId,
-) -> Mir {
+pub fn of_operator(heap: Heap, called: Instance, params: &[TyId], ret: TyId, node: NodeId) -> Mir {
     mut mir = empty(heap, params.len())
     let dest = mir.push_local(ret)
     mut args = Vec.new(heap)
@@ -257,7 +250,7 @@ pub fn of_operator(
         args.push(Operand.Move(mir.push_local(*param)))
     }
     let args = mir.operands.intern(args.as_slice())
-    let next = Id[Block].new(1)
+    let next = BlockId.new(1)
     let call = Terminator.Call(
         callee: Callee.Item(def: called.def, args: called.args),
         args:,
@@ -271,12 +264,12 @@ pub fn of_operator(
 
 /// The body of `drop_in_place` of a pointer of the type `pointer`, which a table calls:
 /// what it points to ends.
-pub fn of_drop(heap: Heap, pointer: Id[TyKind], unit: Id[TyKind], node: NodeId) -> Mir {
+pub fn of_drop(heap: Heap, pointer: TyId, unit: TyId, node: NodeId) -> Mir {
     mut mir = empty(heap, 1)
     mir.push_local(unit).drop()
     let pointer = mir.push_local(pointer)
     let place = mir.project(heap, pointer, Projection.Deref)
-    let next = Id[Block].new(1)
+    let next = BlockId.new(1)
     mir.push_block(&[], Terminator.Drop(place:, next:), node).drop()
     mir.push_block(&[], Terminator.Return, node).drop()
     mir
@@ -287,7 +280,7 @@ pub fn of_drop(heap: Heap, pointer: Id[TyKind], unit: Id[TyKind], node: NodeId) 
 /// library's `main_failed`, and the status is 1.
 pub fn of_start(
     program: &mut Program,
-    called: Id[Instance],
+    called: InstanceId,
     error: Option[StartError],
     node: NodeId,
 ) -> Mir {
@@ -321,7 +314,7 @@ pub fn of_start(
     let args = mir.operands.intern(args.as_slice())
     let zero = status_of(program, 0)
     let one = status_of(program, 1)
-    let returned = Id[Block].new(1)
+    let returned = BlockId.new(1)
     let call = Terminator.Call(callee: Callee.Instance(called), args:, dest: result, next: returned)
     mir.push_block(given.as_slice(), call, node).drop()
     let result_ty = mir.locals[result.local].ty
@@ -336,10 +329,10 @@ pub fn of_start(
     let error = mir.push_local(error)
     let shown = mir.push_local(shown)
     let unit = mir.push_local(program.types.intern(TyKind.Unit))
-    let ended = Id[Block].new(2)
-    let failed = Id[Block].new(3)
-    let told = Id[Block].new(4)
-    let dropped = Id[Block].new(5)
+    let ended = BlockId.new(2)
+    let failed = BlockId.new(3)
+    let told = BlockId.new(4)
+    let dropped = BlockId.new(5)
     let (first: ok, second: err) = result_variants(program)
     let cases = mir.cases.intern(&[Case(value: u64.from(ok), target: ended)])
     let read = Statement.Assign(place: tag, value: Rvalue.Discriminant(result))
@@ -381,7 +374,7 @@ pub fn of_start(
 /// 1.
 pub fn of_tests(
     program: &mut Program,
-    tests: &[(name: Id[Value], instance: Id[Instance])],
+    tests: &[(name: ValueId, instance: InstanceId)],
     node: NodeId,
 ) -> Mir {
     mut mir = empty(program.heap, 0)
@@ -390,11 +383,11 @@ pub fn of_tests(
     let unit = mir.push_local(program.types.intern(TyKind.Unit))
     let count = tests.len()
     // Three blocks a test, then two for none, and the end.
-    let ended = Id[Block].new(3 * count + 2)
+    let ended = BlockId.new(3 * count + 2)
     for nth in 0..tests.len() {
         let (name:, instance: start) = tests[nth]
-        let told = Id[Block].new(3 * nth + 1)
-        let run = Id[Block].new(3 * nth + 2)
+        let told = BlockId.new(3 * nth + 1)
+        let run = BlockId.new(3 * nth + 2)
         let args = [Operand.Const(name)]
         let ask = lang_call(&mut mir, program, LangItem.IsTest, &args, is_run, told)
         mir.push_block(&[], ask, node).drop()
@@ -402,14 +395,14 @@ pub fn of_tests(
         let switch = Terminator.Switch(
             value: Operand.Copy(is_run),
             cases:,
-            otherwise: Id[Block].new(3 * nth + 3),
+            otherwise: BlockId.new(3 * nth + 3),
         )
         mir.push_block(&[], switch, node).drop()
         let args = mir.operands.intern(&[])
         let call = Terminator.Call(callee: Callee.Instance(start), args:, dest: status, next: ended)
         mir.push_block(&[], call, node).drop()
     }
-    let told = Id[Block].new(3 * count + 1)
+    let told = BlockId.new(3 * count + 1)
     let tell = lang_call(&mut mir, program, LangItem.NoTest, &[], unit, told)
     mir.push_block(&[], tell, node).drop()
     let end = Statement.Assign(place: status, value: Rvalue.Use(status_of(program, 1)))
@@ -431,7 +424,7 @@ fn lang_call(
     item: LangItem,
     args: &[Operand],
     dest: Place,
-    next: Id[Block],
+    next: BlockId,
 ) -> Terminator {
     let def = program.lang.get(item)
     Terminator.Call(
@@ -463,6 +456,6 @@ fn empty(heap: Heap, param_count: usize) -> Mir {
 }
 
 /// The library item a value is shown by.
-fn shown_by(program: &Program, item: LangItem) -> Id[Def] {
+fn shown_by(program: &Program, item: LangItem) -> DefId {
     program.lang.get(item) else { panic("a library with `Show` has what a value is shown by") }
 }

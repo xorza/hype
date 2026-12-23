@@ -12,14 +12,13 @@ use check.literal.constant
 use check.overload.{lang_call, lang_method}
 use check.pattern.{Part, pattern_top, push_pat, scrutinee}
 use check.statement.{arm_of, held, loop_body, match_of}
-use collections.id.Id
-use hir.{Binding, Borrow, Expr, Pat}
-use program.def.Def
+use hir.{Binding, BindingId, Borrow, Expr, ExprId, Pat}
+use program.def.DefId
 use program.error.{LangUse, SemaError}
 use program.lang.LangItem
 use program.solve.solve
 use program.trait_ref.TraitRef
-use program.ty.{Arg, TyKind}
+use program.ty.{Arg, ArgsId, TyId, TyKind}
 use resolve.lang.lang_def
 use std.marker.Copy
 use std.panic.panic
@@ -35,7 +34,7 @@ enum Through {
     Range(ty: IntType, limits: RangeLimits),
     /// A reference to an array or a slice of `elem`, of the mutability `borrow` lends each
     /// value with: by position.
-    Items(elem: Id[TyKind], borrow: Borrow),
+    Items(elem: TyId, borrow: Borrow),
     /// A value whose type implements `Iterator`: by calling `next`.
     Iterator,
     /// A value whose type implements `IntoIterator`: by calling `next` of what `into_iter`
@@ -52,7 +51,7 @@ pub fn range_value(
     limits: RangeLimits,
     node: NodeId,
     expect: Expect,
-) -> Id[Expr] {
+) -> ExprId {
     let at = checker.names.at(node)
     let item = match limits {
         .HalfOpen => LangItem.Range,
@@ -95,7 +94,7 @@ pub fn for_(
     iterable: NodeId,
     body: NodeId,
     node: NodeId,
-) -> Id[Expr] {
+) -> ExprId {
     let scope = checker.names.locals_mark()
     let value = checker.expr(iterable, Expect.Anything)
     let ty = known(checker, checker.tys[value], iterable)
@@ -126,7 +125,7 @@ pub fn for_(
 
 /// How a `for` loop goes through a value of `ty`, written at `iterable`: `None` where it
 /// goes through none, which is reported.
-fn through(checker: &mut Checker, ty: Id[TyKind], iterable: NodeId) -> Option[Through] {
+fn through(checker: &mut Checker, ty: TyId, iterable: NodeId) -> Option[Through] {
     match checker.kind(ty) {
         .Error | .NeverTy => return None,
         .Adt(def:, args:) => {
@@ -167,7 +166,7 @@ fn through(checker: &mut Checker, ty: Id[TyKind], iterable: NodeId) -> Option[Th
 }
 
 /// Which of the library's ranges `def` is.
-fn limits_of(checker: &Checker, def: Id[Def]) -> Option[RangeLimits] {
+fn limits_of(checker: &Checker, def: DefId) -> Option[RangeLimits] {
     match checker.names.program.lang.item_of(def)? {
         .Range => Some(RangeLimits.HalfOpen),
         .RangeInclusive => Some(RangeLimits.Closed),
@@ -178,16 +177,16 @@ fn limits_of(checker: &Checker, def: Id[Def]) -> Option[RangeLimits] {
 /// A binding the loop keeps, named at its `for`, which starts as `value`.
 fn loop_binding(
     checker: &mut Checker,
-    value: Id[Expr],
+    value: ExprId,
     mutability: Mutability,
     node: NodeId,
-) -> Id[Binding] {
+) -> BindingId {
     let ty = checker.ty(value)
     checker.declare(checker.names.first_token(node), ty, mutability)
 }
 
 /// `let pattern = value`, of a pattern that matches every value of `ty`.
-fn loop_let(checker: &mut Checker, pattern: NodeId, value: Id[Expr], node: NodeId) -> Id[Expr] {
+fn loop_let(checker: &mut Checker, pattern: NodeId, value: ExprId, node: NodeId) -> ExprId {
     let ty = checker.ty(value)
     let pat = pattern_top(checker, pattern, Part.given(ty))
     let value = scrutinee(checker, value, &[pat])
@@ -197,7 +196,7 @@ fn loop_let(checker: &mut Checker, pattern: NodeId, value: Id[Expr], node: NodeI
 }
 
 /// The block of `stmts` with no value.
-fn statements(checker: &mut Checker, stmts: &[Id[Expr]], node: NodeId) -> Id[Expr] {
+fn statements(checker: &mut Checker, stmts: &[ExprId], node: NodeId) -> ExprId {
     let mark = checker.stack.len()
     checker.stack.push_all(stmts)
     let stmts = checker.take_list(mark)
@@ -214,13 +213,13 @@ fn statements(checker: &mut Checker, stmts: &[Id[Expr]], node: NodeId) -> Id[Exp
 /// r.start < r.end; if more { r.start += 1 } body } } }`.
 fn count(
     checker: &mut Checker,
-    value: Id[Expr],
+    value: ExprId,
     int: IntType,
     limits: RangeLimits,
     pattern: NodeId,
     body: NodeId,
     node: NodeId,
-) -> Id[Expr] {
+) -> ExprId {
     let int_ty = checker.names.intern(TyKind.Int(int))
     let binding = loop_binding(checker, value, Mutability.Mutable, node)
     let range = Counted(binding:, range_ty: checker.ty(value), int_ty:, node:)
@@ -280,17 +279,17 @@ fn count(
 
 /// The range that a loop at `node` holds in `binding`.
 @derive(Copy)
-struct Counted { binding: Id[Binding], range_ty: Id[TyKind], int_ty: Id[TyKind], node: NodeId }
+struct Counted { binding: BindingId, range_ty: TyId, int_ty: TyId, node: NodeId }
 
 impl Counted {
     /// Its start, the field 0, or its end: each use is an expression of its own.
-    fn field(self: Self, checker: &mut Checker, field: usize) -> Id[Expr] {
+    fn field(self: Self, checker: &mut Checker, field: usize) -> ExprId {
         let base = checker.push(Expr.Binding(self.binding), self.range_ty, self.node)
         checker.push(Expr.Field(base:, field:), self.int_ty, self.node)
     }
 
     /// `start op end`.
-    fn compared(self: Self, checker: &mut Checker, op: BinOp) -> Id[Expr] {
+    fn compared(self: Self, checker: &mut Checker, op: BinOp) -> ExprId {
         let lhs = self.field(checker, 0)
         let rhs = self.field(checker, 1)
         checker.push(Expr.Binary(op:, lhs:, rhs:), checker.bool_ty, self.node)
@@ -302,13 +301,13 @@ impl Counted {
 /// &(*a)[i]; i += 1; body } } }`, which steps before the body, so a `continue` steps too.
 fn positions(
     checker: &mut Checker,
-    value: Id[Expr],
-    elem: Id[TyKind],
+    value: ExprId,
+    elem: TyId,
     borrow: Borrow,
     pattern: NodeId,
     body: NodeId,
     node: NodeId,
-) -> Id[Expr] {
+) -> ExprId {
     let reference_ty = checker.ty(value)
     let usize_ty = checker.names.intern(TyKind.Int(IntType.Usize))
     let items = loop_binding(checker, value, Mutability.Shared, node)
@@ -354,7 +353,7 @@ fn positions(
 
 /// A loop whose value it goes through no way, which is reported: its pattern and its
 /// body are checked for what else is wrong.
-fn unlooped(checker: &mut Checker, pattern: NodeId, body: NodeId, node: NodeId) -> Id[Expr] {
+fn unlooped(checker: &mut Checker, pattern: NodeId, body: NodeId, node: NodeId) -> ExprId {
     pattern_top(checker, pattern, Part.given(checker.error)).drop()
     loop_body(checker, body).drop()
     checker.error_expr(node)
@@ -364,11 +363,11 @@ fn unlooped(checker: &mut Checker, pattern: NodeId, body: NodeId, node: NodeId) 
 /// Iterator.next(&mut it) { Some(pattern) => body, None => break } } }`.
 fn iterate(
     checker: &mut Checker,
-    value: Id[Expr],
+    value: ExprId,
     pattern: NodeId,
     body: NodeId,
     node: NodeId,
-) -> Id[Expr] {
+) -> ExprId {
     let iterator_ty = checker.ty(value)
     let next = lang_method(checker, LangItem.Iterator, "next", LangUse.Operator, node) catch _ {
         return unlooped(checker, pattern, body, node)
@@ -407,7 +406,7 @@ fn iterate(
 }
 
 /// The type of the bounds of a `Range` of the arguments `args`.
-fn range_bound(checker: &Checker, args: Id[[Arg]]) -> Option[Id[TyKind]] {
+fn range_bound(checker: &Checker, args: ArgsId) -> Option[TyId] {
     let args = checker.names.program.args.get(args)
     if args.len() != 1 {
         return None
@@ -419,7 +418,7 @@ fn range_bound(checker: &Checker, args: Id[[Arg]]) -> Option[Id[TyKind]] {
 }
 
 /// Whether `ty` implements the trait the library marks as `item`.
-fn implements(checker: &mut Checker, ty: Id[TyKind], item: LangItem) -> bool {
+fn implements(checker: &mut Checker, ty: TyId, item: LangItem) -> bool {
     let def = checker.names.program.lang.get(item) else { return false }
     let args = checker.names.program.args.intern(&[Arg.Ty(ty)])
     let env = checker.names.env()

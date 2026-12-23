@@ -7,11 +7,10 @@
 //! the same place in it, as the loader asks: so the file has no padding between them, and
 //! every page size a kernel runs keeps them apart.
 
-use collections.id.Id
 use dwarf
 use error.LinkError
 use file.{File, count_of, next_multiple}
-use object.{Addresses, DatumKind, Function, Object}
+use object.{Addresses, DatumKind, FunctionId, Object}
 use std.alloc.Heap
 use std.marker.Copy
 use std.panic.assert
@@ -272,7 +271,7 @@ pub fn link(heap: Heap, object: &Object, arch: Arch) -> Result[Vec[u8], LinkErro
     sections.push(Section.of_file(shstrtab_name, SHT_STRTAB, shstrtab_offset, names_len))
     let sections_offset = next_multiple(shstrtab_offset + names_len, 8)
 
-    let entry = object.functions[Id[Function].new(0)]
+    let entry = object.functions[FunctionId.new(0)]
     mut file = File.new(heap)
     file.put_bytes("\x7fELF".as_bytes())
     // 64 bits, low byte first, version 1, the System V ABI, and zeros up to 16 bytes.

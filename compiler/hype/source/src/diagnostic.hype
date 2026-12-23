@@ -1,8 +1,7 @@
 //! What is wrong with a text, as a reader sees it.
 
-use collections.id.Id
 use collections.table.Table
-use source_file.{SourceFile, file_of}
+use source_file.{FileId, SourceFile, file_of}
 use span.{Location, Span}
 use std.alloc.Heap
 use std.cmp.{Eq, Ord, Ordering}
@@ -38,7 +37,7 @@ impl Severity {
 @derive(Copy, Eq)
 pub enum Place {
     /// A file itself, as its name: no line of it is shown.
-    File(file: Id[SourceFile]),
+    File(file: FileId),
     Span(at: Location),
 }
 

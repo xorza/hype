@@ -1,5 +1,4 @@
-use collections.id.Id
-use program.ty.{AssocTy, TyKind}
+use program.ty.{AssocTy, TyId}
 use std.cmp.Eq
 use std.marker.Copy
 
@@ -26,7 +25,7 @@ pub enum DeclaredRegion {
     /// Of the type the generic parameter at a position stands for.
     Param(nth: usize),
     /// Of `ty`, the type an associated type, declared so, stands for.
-    Assoc(declared: AssocTy, ty: Id[TyKind]),
+    Assoc(declared: AssocTy, ty: TyId),
     /// Of what a body's inference found for a type it writes nothing of: no declaration has one.
     Inferred,
 }

@@ -2,6 +2,7 @@
 
 use collections.id.Id
 use collections.interner.StrInterner
+use program.package.Symbol
 use source.width
 use std.alloc.Heap
 use std.cmp.Eq
@@ -18,6 +19,8 @@ use syntax.number_type.{FloatType, IntType}
 use value.int
 use value.int.{Number, named}
 
+pub comptime ValueId = Id[Value]
+
 /// A value known when the program is compiled. Interned, so equal values are one id.
 @derive(Copy, Eq, Hash)
 pub enum Value {
@@ -30,10 +33,10 @@ pub enum Value {
     Unit,
     /// The text of a string literal, in the program's interner of names and text. Its value
     /// is a `&Str` to the text, which the program holds as long as it runs.
-    Text(value: Id[Str]),
+    Text(value: Symbol),
     /// A `comptime` parameter of the generic definition whose body names it, by its position
     /// among the definition's parameters, of an integer type: each instance gives it a value.
-    Param(index: usize, name: Id[Str], ty: IntType),
+    Param(index: usize, name: Symbol, ty: IntType),
     /// A value nothing has stated yet, inside one body's inference: a generic argument of
     /// the integer type `ty` to be inferred.
     Infer(index: usize, ty: IntType),

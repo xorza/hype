@@ -7,15 +7,14 @@ use check.construct.field_position
 use check.fit.known
 use check.literal.constant
 use check.place.{box_get, field_of, place, through_references}
-use collections.id.Id
-use hir.{Binding, Borrow, Expr}
+use hir.{Binding, BindingId, Borrow, Expr, ExprId}
 use program.adt.field
-use program.def.Def
+use program.def.DefId
 use program.error.{Expected, SemaError}
 use program.reflected.{FieldsIn, Reflected}
 use program.reported.Reported
 use program.specialize.sees_as_impl
-use program.ty.TyKind
+use program.ty.TyId
 use resolve.Local
 use resolve.reflection.{Turns, field_type, reflected, turns}
 use resolve.types.reference
@@ -25,7 +24,7 @@ use syntax.token.TokenId
 use value.Value
 
 /// What is read of a type, written at `node` where a value is.
-pub fn reflected_value(checker: &mut Checker, reflected: Reflected, node: NodeId) -> Id[Expr] {
+pub fn reflected_value(checker: &mut Checker, reflected: Reflected, node: NodeId) -> ExprId {
     match reflected {
         .Text(text) => constant(checker, Value.Text(text), checker.text_ref, node),
         .Bool(holds) => constant(checker, Value.Bool(holds), checker.bool_ty, node),
@@ -44,7 +43,7 @@ pub fn comptime_for(
     iterable: NodeId,
     body: NodeId,
     node: NodeId,
-) -> Id[Expr] {
+) -> ExprId {
     let mark = checker.stack.len()
     let unrolled = each_turn(checker, pattern, iterable, |checker| {
         let turn = checker.expr(body, Expect.Discard)
@@ -96,7 +95,7 @@ pub fn get(
     name: TokenId,
     args: NodeList,
     node: NodeId,
-) -> Option[Id[Expr]] {
+) -> Option[ExprId] {
     if (checker.names.token_text(name) != "get" || args.len() != 1) {
         return None
     }
@@ -152,10 +151,7 @@ pub fn get(
 
 /// The variant that the name at `node` stands for, a loop's or a `comptime` binding's: its
 /// enum and its position.
-pub fn variant_of_name(
-    checker: &mut Checker,
-    node: NodeId,
-) -> Option[(ty: Id[TyKind], nth: usize)] {
+pub fn variant_of_name(checker: &mut Checker, node: NodeId) -> Option[(ty: TyId, nth: usize)] {
     match local_at(checker, node)? {
         .Reflected(.Variant(of:, nth:)) => Some((ty: of, nth:)),
         _ => None,
@@ -164,7 +160,7 @@ pub fn variant_of_name(
 
 /// The variant all of whose fields the name at `node` stands for, and the first of their
 /// bindings.
-fn payload(checker: &mut Checker, node: NodeId) -> Option[(fields: FieldsIn, first: Id[Binding])] {
+fn payload(checker: &mut Checker, node: NodeId) -> Option[(fields: FieldsIn, first: BindingId)] {
     match local_at(checker, node)? {
         .Payload(of:, first:) => Some((fields: of, first:)),
         _ => None,
@@ -185,12 +181,12 @@ fn local_at(checker: &mut Checker, node: NodeId) -> Option[Local] {
 fn payload_part(
     checker: &mut Checker,
     of: FieldsIn,
-    first: Id[Binding],
+    first: BindingId,
     nth: usize,
     node: NodeId,
-) -> Id[Expr] {
+) -> ExprId {
     let ty = field_type(&mut checker.names, of, nth)
-    let binding = Id[Binding].new(first.index() + nth)
+    let binding = BindingId.new(first.index() + nth)
     capture(checker, binding, node)
     let bound = checker.bindings[binding].ty
     let value = checker.push(Expr.Binding(binding), bound, node)
@@ -208,7 +204,7 @@ pub fn payload_field(
     name: TokenId,
     args: NodeList,
     node: NodeId,
-) -> Option[Id[Expr]] {
+) -> Option[ExprId] {
     if (checker.names.token_text(name) != "field" || args.len() != 1) {
         return None
     }
@@ -230,7 +226,7 @@ pub fn payload_field(
 
 /// Whether the module being checked may name the field at the position `nth` of `of`, a
 /// struct or a tuple.
-fn sees_field(checker: &Checker, of: Id[TyKind], nth: usize) -> bool {
+fn sees_field(checker: &Checker, of: TyId, nth: usize) -> bool {
     let program = &*checker.names.program
     match checker.kind(of) {
         .Adt(def:, ..) => {
@@ -243,7 +239,7 @@ fn sees_field(checker: &Checker, of: Id[TyKind], nth: usize) -> bool {
 
 /// Whether the body being checked may name what the struct `def` keeps to its module, of a
 /// value of the type that `is_of` tells.
-pub fn sees_private(checker: &Checker, def: Id[Def], is_of: fn(Id[TyKind]) -> bool) -> bool {
+pub fn sees_private(checker: &Checker, def: DefId, is_of: fn(TyId) -> bool) -> bool {
     let program = &*checker.names.program
     let declared = program.defs[def].module
     let body = checker.function else { panic("a body is being checked") }
@@ -255,12 +251,7 @@ pub fn sees_private(checker: &Checker, def: Id[Def], is_of: fn(Id[TyKind]) -> bo
 
 /// `base.field(name)`: the field of the name `name` is, which is known as the program is
 /// compiled.
-pub fn field_by_name(
-    checker: &mut Checker,
-    base: Id[Expr],
-    name: NodeId,
-    node: NodeId,
-) -> Id[Expr] {
+pub fn field_by_name(checker: &mut Checker, base: ExprId, name: NodeId, node: NodeId) -> ExprId {
     match known_field_name(checker, name) {
         Ok(name) => field_of(checker, base, name, node),
         Err(_) => checker.error_expr(node),

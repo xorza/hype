@@ -1,11 +1,10 @@
 //! What is wrong with the text of a file, as it prints.
 
 use ast.Ast
-use collections.id.Id
 use collections.table.Table
 use error.SyntaxError
 use source.diagnostic.{Diagnostic, Place, Severity}
-use source.source_file.SourceFile
+use source.source_file.{FileId, SourceFile}
 use source.span.Location
 use std.alloc.Heap
 use std.string.String
@@ -16,7 +15,7 @@ pub fn render_errors(
     heap: Heap,
     ast: &Ast,
     files: &Table[SourceFile],
-    file: Id[SourceFile],
+    file: FileId,
     out: &mut String,
 ) {
     for error in &in_order(heap, ast.errors()) {

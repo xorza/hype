@@ -1,12 +1,24 @@
 use collections.id.Id
-use program.def.Def
+use program.def.DefId
+use program.package.Symbol
 use std.cmp.Eq
 use std.fmt.{Show, Writer}
 use std.hash.Hash
 use std.marker.Copy
 use syntax.node.Mutability
 use syntax.number_type.{FloatType, IntType}
-use value.Value
+use value.{Value, ValueId}
+
+pub comptime TyId = Id[TyKind]
+/// A list of types, interned: a function's parameters.
+pub comptime TysId = Id[[TyId]]
+/// A tuple's fields, interned in the order of their names' text, so two tuples of one set of
+/// fields are one type whatever order each was written in.
+pub comptime TupleId = Id[[TupleField]]
+/// The arguments of a generic definition, interned: a type's or an instance's.
+pub comptime ArgsId = Id[[Arg]]
+/// Positions in a row, in their order. Interned.
+pub comptime PositionsId = Id[[usize]]
 
 /// A type. Interned, so two types are equal exactly when their ids are.
 @derive(Copy, Eq, Hash)
@@ -23,21 +35,21 @@ pub enum TyKind {
     /// UTF-8 text, which a reference reaches: its length is the reference's.
     StrTy,
     /// A struct or an enum, with an argument for each of its generic parameters.
-    Adt(def: Id[Def], args: Id[[Arg]]),
+    Adt(def: DefId, args: ArgsId),
     /// A tuple of one field or more: `()` is `Unit`.
-    Tuple(fields: Id[[TupleField]]),
+    Tuple(fields: TupleId),
     /// `Array[T, N]`: `len` values of `elem`, one after another. `len` is a `usize`: a
     /// number, a value parameter of the body being read, or one being inferred.
-    ArrayTy(elem: Id[TyKind], len: Id[Value]),
+    ArrayTy(elem: TyId, len: ValueId),
     /// `[T]`: any number of values of `elem`, one after another, which a reference reaches:
     /// their number is the reference's.
-    Slice(elem: Id[TyKind]),
+    Slice(elem: TyId),
     /// `&T` or `&mut T`. One to an error is the error itself, so a type with something wrong
     /// in it is wrong whole.
-    Ref(mutability: Mutability, pointee: Id[TyKind]),
+    Ref(mutability: Mutability, pointee: TyId),
     /// `*T` or `*mut T`: an address, copied, which owns nothing and holds no loan. What it
     /// points to is read and written in `unsafe` code alone.
-    Ptr(mutability: Mutability, pointee: Id[TyKind]),
+    Ptr(mutability: Mutability, pointee: TyId),
     /// `dyn Trait`: a value of any type that implements the trait, which a reference reaches
     /// with the trait's functions for that type.
     Dyn(dyn_ty: DynTy),
@@ -82,20 +94,20 @@ pub enum VarKind {
 /// The trait of a `dyn Trait`, `def`, with the arguments of its parameters after `Self`, which
 /// is the type the value has.
 @derive(Copy, Eq, Hash, Show)
-pub struct DynTy { pub def: Id[Def], pub args: Id[[Arg]], pub threads: ThreadMarks }
+pub struct DynTy { pub def: DefId, pub args: ArgsId, pub threads: ThreadMarks }
 
 /// What a `fn` type takes and returns.
 @derive(Copy, Eq, Hash, Show)
 pub struct FnTy {
-    pub params: Id[[Id[TyKind]]],
-    pub ret: Id[TyKind],
+    pub params: TysId,
+    pub ret: TyId,
     /// The parameters `from` names, which the result borrows from: none where the rule of
     /// `DESIGN.md` says which.
-    pub from: Id[[usize]],
+    pub from: PositionsId,
     /// The regions of the result that an argument put in for a type parameter brought: they are
     /// the same at each call, and none is of what the call is given. Each other one the type's
     /// declaration writes, so it is of the call's arguments.
-    pub given: Id[[usize]],
+    pub given: PositionsId,
     pub threads: ThreadMarks,
 }
 
@@ -143,16 +155,16 @@ pub enum ThreadTrait {
 /// A closure, `def`, in an instance of the function it is written in, whose arguments are
 /// `args`: what its captures' types are written with.
 @derive(Copy, Eq, Hash, Show)
-pub struct ClosureTy { pub def: Id[Def], pub args: Id[[Arg]] }
+pub struct ClosureTy { pub def: DefId, pub args: ArgsId }
 
 /// An associated type of a trait, `item`, for the trait's arguments `args`, `Self` the first.
 @derive(Copy, Eq, Hash, Show)
-pub struct AssocTy { pub item: Id[Def], pub args: Id[[Arg]] }
+pub struct AssocTy { pub item: DefId, pub args: ArgsId }
 
 /// A generic parameter, by its position among its definition's: a function of an `impl`
 /// block has the block's first, then its own. Its name is what a type prints.
 @derive(Copy, Eq, Hash, Show)
-pub struct ParamTy { pub index: usize, pub name: Id[Str], pub marks: Marks }
+pub struct ParamTy { pub index: usize, pub name: Symbol, pub marks: Marks }
 
 /// What a type parameter takes that one with no mark refuses.
 @derive(Copy, Eq, Hash, Show)
@@ -175,8 +187,8 @@ pub enum Closing { Dropped, MustClose }
 /// An argument of a generic definition: a type for a type parameter, a value for a
 /// `comptime` one.
 @derive(Copy, Eq, Hash)
-pub enum Arg { Ty(ty: Id[TyKind]), Value(value: Id[Value]) }
+pub enum Arg { Ty(ty: TyId), Value(value: ValueId) }
 
 /// A field of a tuple.
 @derive(Copy, Eq, Hash)
-pub struct TupleField { pub name: Id[Str], pub ty: Id[TyKind] }
+pub struct TupleField { pub name: Symbol, pub ty: TyId }

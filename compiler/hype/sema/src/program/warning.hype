@@ -1,10 +1,9 @@
 //! What is told of a program and is no error: of a package being built alone, as nobody builds a
 //! dependency to change it.
 
-use collections.id.Id
 use program.Program
 use program.deprecated.deprecated_places
-use program.package.Role
+use program.package.{Role, Symbol}
 use source.diagnostic.{Diagnostic, Place, Severity}
 use source.span.Location
 use std.iter.Iterator
@@ -19,7 +18,7 @@ pub struct Warning { pub kind: WarningKind, pub at: Location }
 @derive(Copy)
 pub enum WarningKind {
     /// A use of what is marked `@deprecated`, by its name, and what the marker says to use.
-    Deprecated(name: Id[Str], text: Id[Str]),
+    Deprecated(name: Symbol, text: Symbol),
     /// A call of the library's `not_implemented`.
     NotImplemented,
 }

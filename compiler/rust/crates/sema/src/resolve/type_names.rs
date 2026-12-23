@@ -69,7 +69,8 @@ impl Resolver<'_> {
     }
 
     /// Whether what is written at `node` is a type, by the first name in it. What is wrong with
-    /// the name is not told here.
+    /// the name is not told here, and one that stands for nothing is a type's: what uses the
+    /// binding is then the error's, and is not reported again.
     pub(crate) fn head(&mut self, node: NodeId) -> Head {
         let mut node = node;
         loop {
@@ -113,7 +114,8 @@ impl Resolver<'_> {
         if let Some(import) = module.imports.get(&name) {
             return match import.target {
                 Ok(Entity::Def(def)) => self.item_head(def),
-                Ok(Entity::Module(_)) | Err(Reported(())) => Head::Value,
+                Ok(Entity::Module(_)) => Head::Value,
+                Err(Reported(())) => Head::Type,
             };
         }
         match Builtin::from_name(self.token_text(token)) {
@@ -127,7 +129,8 @@ impl Resolver<'_> {
                 | Builtin::SelfType
                 | Builtin::Lang(_),
             ) => Head::Type,
-            Some(Builtin::LangVariant(_) | Builtin::Unchecked) | None => Head::Value,
+            Some(Builtin::LangVariant(_) | Builtin::Unchecked) => Head::Value,
+            None => Head::Type,
         }
     }
 
@@ -146,7 +149,7 @@ impl Resolver<'_> {
         let name = self.symbol(name);
         match self.program.modules[module].items.get(&name) {
             Some(&def) => self.item_head(def),
-            None => Head::Value,
+            None => Head::Type,
         }
     }
 
@@ -202,6 +205,15 @@ impl Resolver<'_> {
         });
         self.program.type_names[def] = Lazy::Done(Ok(ty));
         ty
+    }
+
+    /// Whether `def` is a name for a type that something is wrong with, which is reported.
+    pub(crate) fn is_wrong_type_name(&mut self, def: DefId) -> bool {
+        if self.program.defs[def].kind != DefKind::TypeName {
+            return false;
+        }
+        let ty = self.named_ty(def);
+        self.program.types[ty] == TyKind::Error
     }
 
     /// What the name at `token`, a whole node, stands for, and the generic arguments the name has by

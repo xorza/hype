@@ -1,11 +1,11 @@
-use collections.id.Id
 use program.Program
-use program.def.Def
+use program.def.DefId
 use program.error.SemaError
 use program.member_key.NodeKey
+use program.package.Symbol
 use program.solve.self_arg
 use program.warning.{Warning, WarningKind, warn}
-use source.source_file.SourceFile
+use source.source_file.FileId
 use source.span.Location
 use std.panic.panic
 use std.string.String
@@ -14,7 +14,7 @@ use syntax.node.{Node, NodeId, NodeList}
 use syntax.tokens.token_text
 
 /// Whether the marker `attribute` of `file` is `@deprecated`, whatever it takes.
-pub fn is_deprecated(program: &Program, file: Id[SourceFile], attribute: NodeId) -> bool {
+pub fn is_deprecated(program: &Program, file: FileId, attribute: NodeId) -> bool {
     let ast = &program.asts[file]
     let value = match ast.node(attribute) {
         .Attribute(value) => value,
@@ -31,12 +31,7 @@ pub fn is_deprecated(program: &Program, file: Id[SourceFile], attribute: NodeId)
 
 /// Keeps what the `@deprecated` among `attributes`, the markers of the item, the field or the
 /// variant `of` in `file`, says, where there is one. One that says nothing is reported.
-pub fn read_deprecated(
-    program: &mut Program,
-    file: Id[SourceFile],
-    of: NodeId,
-    attributes: NodeList,
-) {
+pub fn read_deprecated(program: &mut Program, file: FileId, of: NodeId, attributes: NodeList) {
     mut first = None
     for nth in 0..attributes.len() {
         let attribute = program.asts[file].list(attributes)[nth]
@@ -60,7 +55,7 @@ pub fn read_deprecated(
 }
 
 /// The text `@deprecated` takes: one literal that nothing is put into and that says something.
-fn deprecated_text(program: &Program, file: Id[SourceFile], attribute: NodeId) -> Option[String] {
+fn deprecated_text(program: &Program, file: FileId, attribute: NodeId) -> Option[String] {
     let ast = &program.asts[file]
     let value = match ast.node(attribute) {
         .Attribute(value) => value,
@@ -93,7 +88,7 @@ fn deprecated_text(program: &Program, file: Id[SourceFile], attribute: NodeId) -
 
 /// Keeps that `of`, the item `owner` or a field or a variant of it, is named `name` at `at`,
 /// where it is deprecated.
-pub fn note_use(program: &mut Program, owner: Id[Def], of: NodeId, name: Id[Str], at: Location) {
+pub fn note_use(program: &mut Program, owner: DefId, of: NodeId, name: Symbol, at: Location) {
     let text = program.deprecated.get(&NodeKey(file: program.def_file(owner), node: of)) else {
         return
     }

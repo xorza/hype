@@ -1,21 +1,23 @@
 use collections.id.{Id, Run}
-use program.def.Def
-use program.ty.TyKind
+use program.def.DefId
+use program.ty.TyId
 use std.cmp.Eq
 use std.marker.Copy
-use value.Value
+use value.{Value, ValueId}
+
+pub comptime GlobalId = Id[Global]
 
 /// What a `comptime` binding, the condition of a `comptime if`, or a `comptime match`, which
 /// picks an arm, computes, of the type `ty`.
 @derive(Copy, Eq)
-pub struct Comptime { pub ty: Id[TyKind], pub value: ComptimeValue }
+pub struct Comptime { pub ty: TyId, pub value: ComptimeValue }
 
 @derive(Copy, Eq)
 pub enum ComptimeValue {
     /// A number, a `bool`, `()` or a string literal's `&Str`: a value a type can name.
-    Value(value: Id[Value]),
+    Value(value: ValueId),
     /// A struct, a tuple, an enum or an array: bytes the executable holds as data.
-    Global(global: Id[Global]),
+    Global(global: GlobalId),
 }
 
 /// The bytes of a value a `comptime` binding computed, which a body copies where it names
@@ -24,8 +26,8 @@ pub enum ComptimeValue {
 @derive(Eq)
 pub struct Global {
     /// The binding.
-    pub def: Id[Def],
-    pub ty: Id[TyKind],
+    pub def: DefId,
+    pub ty: TyId,
     /// Its run of the program's `global_bytes`, padding as zeros.
     pub bytes: Run,
 }

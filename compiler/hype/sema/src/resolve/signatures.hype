@@ -4,7 +4,7 @@ use collections.id.Id
 use program.{NO_EFFECTS, NO_POSITIONS, Program}
 use program.adt.is_option_of
 use program.closure.function_result_from
-use program.def.{Def, DefKind, Parent}
+use program.def.{DefId, DefKind, Parent}
 use program.deprecated.is_deprecated
 use program.error.{OperationWhy, SemaError}
 use program.generic_param.GenericParam
@@ -17,7 +17,7 @@ use program.lazy.Lazy
 use program.regions.region_count
 use program.reported.Reported
 use program.signature.{Arity, ResultSource, Signature}
-use program.ty.{FnTy, NO_THREADS, ParamTy, TyKind}
+use program.ty.{FnTy, NO_THREADS, ParamTy, PositionsId, TyId, TyKind, TysId}
 use program.used_effect.{operation_of, written_generic_count}
 use resolve.{Resolver, SelfOf}
 use resolve.borrowed_from.{FromOf, FromParams, beside_the_rule, named_sources}
@@ -33,7 +33,7 @@ use syntax.node.{Mutability, NodeId, Safety}
 use syntax.number_type.IntType
 
 /// What the declaration of a function states, read once.
-pub fn signature(resolver: &mut Resolver, def: Id[Def]) -> Result[Signature, Reported] {
+pub fn signature(resolver: &mut Resolver, def: DefId) -> Result[Signature, Reported] {
     match resolver.program.signatures[def] {
         .Done(signature) => { return signature },
         _ => { },
@@ -46,7 +46,7 @@ pub fn signature(resolver: &mut Resolver, def: Id[Def]) -> Result[Signature, Rep
     signature
 }
 
-fn read_signature(resolver: &mut Resolver, def: Id[Def]) -> Result[Signature, Reported] {
+fn read_signature(resolver: &mut Resolver, def: DefId) -> Result[Signature, Reported] {
     let function = resolver.program.defs[def]
     // A function of a type is seen outside its module where it and the type both are
     // `pub`; one of a block for no struct states nothing.
@@ -248,9 +248,9 @@ fn read_signature(resolver: &mut Resolver, def: Id[Def]) -> Result[Signature, Re
 /// the one of its name, of the shape the compiler takes. None is a trait's or an impl's.
 pub fn intrinsic(
     resolver: &mut Resolver,
-    def: Id[Def],
+    def: DefId,
     self_of: Option[SelfOf],
-    self_ty: Option[Id[TyKind]],
+    self_ty: Option[TyId],
     signature: Signature,
 ) -> Result[(), Reported] {
     let at = resolver.program.def_location(def)
@@ -552,8 +552,8 @@ pub fn is_marker(resolver: &Resolver, attribute: NodeId, name: &Str) -> bool {
 /// one, depends on `self` alone, whatever type implements it.
 fn result_from(
     resolver: &mut Resolver,
-    params: Id[[Id[TyKind]]],
-    ret: Id[TyKind],
+    params: TysId,
+    ret: TyId,
     method_of: Option[SelfOf],
 ) -> Id[[ResultSource]] {
     let owner = method_of else {
@@ -598,8 +598,8 @@ fn result_from(
 /// borrow, and of any other all it refers to.
 fn sources_of(
     resolver: &mut Resolver,
-    named: Id[[usize]],
-    tys: &[Id[TyKind]],
+    named: PositionsId,
+    tys: &[TyId],
     has_receiver: bool,
 ) -> Id[[ResultSource]] {
     let program = &mut *resolver.program
@@ -621,7 +621,7 @@ fn sources_of(
 
 /// Whether a type is one a method's `self` has: `Self`, `self_ty`, or a reference to it.
 /// A type that is an error passes, as its error is reported.
-fn is_receiver(resolver: &Resolver, ty: Id[TyKind], self_ty: Id[TyKind]) -> bool {
+fn is_receiver(resolver: &Resolver, ty: TyId, self_ty: TyId) -> bool {
     // `Self` is a reference itself in an impl for `&Vec2`.
     ty == self_ty ||
         (match resolver.program.types[ty] {
@@ -642,6 +642,6 @@ fn is_plain_ty(generics: &[GenericParam], nth: usize) -> bool {
     generics[nth].kind is .Ty(default: None, ..)
 }
 
-fn is_param(program: &Program, ty: Id[TyKind]) -> bool {
+fn is_param(program: &Program, ty: TyId) -> bool {
     program.types[ty] is .Param(..)
 }

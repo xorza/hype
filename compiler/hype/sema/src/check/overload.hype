@@ -6,9 +6,8 @@ use check.call.declared
 use check.fit.{given, held_to}
 use check.place.{changeable, place}
 use check.traits.oblige
-use collections.id.Id
-use hir.{Borrow, Expr}
-use program.def.Def
+use hir.{Borrow, Expr, ExprId}
+use program.def.DefId
 use program.error.{LangUse, SemaError}
 use program.lang.LangItem
 use program.lang_operator.{LangOperator, OperatorMethod}
@@ -17,7 +16,7 @@ use program.reported.Reported
 use program.solve.{fits_impl_self, impls_of, solve}
 use program.subst.is_concrete
 use program.trait_ref.TraitRef
-use program.ty.{Arg, TyKind, VarKind}
+use program.ty.{Arg, TyId, VarKind}
 use resolve.lang.lang_def
 use resolve.signatures.signature
 use resolve.types.reference
@@ -29,7 +28,7 @@ use value.bin_op.BinOp
 
 /// Whether an operator on a value of the type is the compiler's: a number's, a `char`'s, a `bool`'s,
 /// a number literal's whose type is not known yet, and one reported or never reached.
-pub fn is_builtin_operand(checker: &Checker, ty: Id[TyKind]) -> bool {
+pub fn is_builtin_operand(checker: &Checker, ty: TyId) -> bool {
     match checker.kind(ty) {
         .Int(..) | .Float(..) | .Bool | .Char | .NeverTy | .Error => true,
         .Infer(var) => var.kind != VarKind.Any,
@@ -43,10 +42,10 @@ pub fn is_builtin_operand(checker: &Checker, ty: Id[TyKind]) -> bool {
 pub fn binary_trait(
     checker: &mut Checker,
     op: BinOp,
-    left: Id[Expr],
+    left: ExprId,
     rhs: NodeId,
     node: NodeId,
-) -> Id[Expr] {
+) -> ExprId {
     let left_ty = checker.ty(left)
     let def = operator_method(checker, LangOperator.Binary(op), left, node)
     let def = def catch _ {
@@ -69,9 +68,9 @@ pub fn binary_trait(
 pub fn mixed_operator(
     checker: &mut Checker,
     operator: LangOperator,
-    left: Id[TyKind],
-    right: Id[TyKind],
-) -> Option[Id[Def]] {
+    left: TyId,
+    right: TyId,
+) -> Option[DefId] {
     let left = checker.resolved(left)
     let right = checker.resolved(right)
     if (is_builtin_operand(checker, right) ||
@@ -97,11 +96,11 @@ pub fn mixed_operator(
 /// operands, each taken as an argument.
 pub fn binary_call(
     checker: &mut Checker,
-    def: Id[Def],
-    left: Id[Expr],
-    right: Id[Expr],
+    def: DefId,
+    left: ExprId,
+    right: ExprId,
     node: NodeId,
-) -> Id[Expr] {
+) -> ExprId {
     let left_ty = checker.ty(left)
     let right_ty = checker.ty(right)
     let operands = [
@@ -114,7 +113,7 @@ pub fn binary_call(
 
 /// `-a` where `value`, `a`, is of a type of the program: the call of `Neg.neg`, which
 /// takes it.
-pub fn negation_trait(checker: &mut Checker, value: Id[Expr], node: NodeId) -> Id[Expr] {
+pub fn negation_trait(checker: &mut Checker, value: ExprId, node: NodeId) -> ExprId {
     let def = lang_method(checker, LangItem.Neg, "neg", LangUse.Operator, node) catch _ {
         return checker.error_expr(node)
     }
@@ -129,10 +128,10 @@ pub fn negation_trait(checker: &mut Checker, value: Id[Expr], node: NodeId) -> I
 pub fn assign_trait(
     checker: &mut Checker,
     op: BinOp,
-    target: Id[Expr],
+    target: ExprId,
     rhs: NodeId,
     node: NodeId,
-) -> Id[Expr] {
+) -> ExprId {
     let ty = checker.ty(target)
     let def = operator_method(checker, LangOperator.Assign(op), target, node)
     let def = def catch _ {
@@ -148,11 +147,11 @@ pub fn assign_trait(
 /// `value`, given to it.
 pub fn assign_call(
     checker: &mut Checker,
-    def: Id[Def],
-    place: Id[Expr],
-    value: Id[Expr],
+    def: DefId,
+    place: ExprId,
+    value: ExprId,
     node: NodeId,
-) -> Id[Expr] {
+) -> ExprId {
     let ty = checker.ty(place)
     changeable(checker, place, Change.Borrow)
     let lent = reference(&mut checker.names, Mutability.Mutable, ty)
@@ -164,7 +163,7 @@ pub fn assign_call(
 /// `s[i]` where `base`, `s`, is of a type of the program: what `Index.index(&s, i)`
 /// refers to, which [`changeable`](Self::changeable) turns into `IndexMut.index_mut`'s
 /// where the place is changed.
-pub fn index_trait(checker: &mut Checker, base: Id[Expr], arg: NodeId, node: NodeId) -> Id[Expr] {
+pub fn index_trait(checker: &mut Checker, base: ExprId, arg: NodeId, node: NodeId) -> ExprId {
     let def = lang_method(checker, LangItem.Index, "index", LangUse.Operator, node) catch _ {
         place(checker, arg, Expect.Anything).drop()
         return checker.error_expr(node)
@@ -186,7 +185,7 @@ pub fn index_trait(checker: &mut Checker, base: Id[Expr], arg: NodeId, node: Nod
 /// Turns the call of `Index.index` or `box_get` that `call` is into one of
 /// `IndexMut.index_mut` or `box_get_mut`, which lends what it indexes, or the `Box`, as
 /// `&mut`, and returns that place; `None` where `call` is no such call.
-pub fn lent_mut(checker: &mut Checker, call: Id[Expr]) -> Option[Id[Expr]] {
+pub fn lent_mut(checker: &mut Checker, call: ExprId) -> Option[ExprId] {
     let (callee:, generics:, args:) = match checker.exprs[call] {
         .Call(callee:, generics:, args:) => (callee:, generics:, args:),
         _ => { return None },
@@ -224,7 +223,7 @@ pub fn lent_mut(checker: &mut Checker, call: Id[Expr]) -> Option[Id[Expr]] {
 /// trait of `method`, and it states that parameter: so `grid[0]` indexes by the `usize`
 /// of `Index[usize]`, as Rust infers a trait's parameter from its one impl. Else
 /// nothing, and a literal is an `i32`.
-fn rhs_hint(checker: &Checker, method: Id[Def], ty: Id[TyKind]) -> Expect {
+fn rhs_hint(checker: &Checker, method: DefId, ty: TyId) -> Expect {
     let program = &*checker.names.program
     let trait_def = match program.defs[method].parent {
         .Trait(trait_def) => trait_def,
@@ -250,7 +249,7 @@ fn rhs_hint(checker: &Checker, method: Id[Def], ty: Id[TyKind]) -> Expect {
 }
 
 /// `&place`, as an operator lends it.
-pub fn borrowed(checker: &mut Checker, place: Id[Expr]) -> Id[Expr] {
+pub fn borrowed(checker: &mut Checker, place: ExprId) -> ExprId {
     let ty = checker.ty(place)
     let ty = reference(&mut checker.names, Mutability.Shared, ty)
     let expr = Expr.Ref(borrow: Borrow.Shared, place:)
@@ -258,7 +257,7 @@ pub fn borrowed(checker: &mut Checker, place: Id[Expr]) -> Id[Expr] {
 }
 
 /// The function `name` of the trait the library marks as `item`, where it is one.
-fn lang_function(checker: &Checker, item: LangItem, name: &Str) -> Option[Id[Def]] {
+fn lang_function(checker: &Checker, item: LangItem, name: &Str) -> Option[DefId] {
     let program = &*checker.names.program
     let trait_def = program.lang.get(item)?
     let symbol = program.symbols.find(name)?
@@ -273,9 +272,9 @@ fn lang_function(checker: &Checker, item: LangItem, name: &Str) -> Option[Id[Def
 fn operator_method(
     checker: &mut Checker,
     operator: LangOperator,
-    operand: Id[Expr],
+    operand: ExprId,
     node: NodeId,
-) -> Result[Id[Def], Reported] {
+) -> Result[DefId, Reported] {
     let OperatorMethod(item:, name: method) = operator.method() else {
         let ty = checker.ty(operand)
         let at = checker.names.at(checker.node(operand))
@@ -292,7 +291,7 @@ pub fn lang_method(
     method: &Str,
     by: LangUse,
     node: NodeId,
-) -> Result[Id[Def], Reported] {
+) -> Result[DefId, Reported] {
     if checker.names.program.lang.get(item).is_none() {
         let at = checker.names.at(node)
         fail checker.names.error(SemaError.LangMissing(item:, by:, at:))
@@ -305,11 +304,11 @@ pub fn lang_method(
 /// expressions `operands` at `node`, each held to its parameter.
 pub fn lang_call(
     checker: &mut Checker,
-    def: Id[Def],
+    def: DefId,
     args: &[Arg],
-    operands: &[Id[Expr]],
+    operands: &[ExprId],
     node: NodeId,
-) -> Id[Expr] {
+) -> ExprId {
     let signature = signature(&mut checker.names, def)
     let signature = signature catch _ { panic("a lang trait's functions are read with no error") }
     let params = Vec.from_slice(checker.heap, checker.names.program.ty_lists.get(signature.params))

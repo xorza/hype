@@ -1,8 +1,8 @@
 //! What each `use` of a module names.
 
-use collections.id.Id
 use program.error.SemaError
-use program.module.{Entity, Import, Module}
+use program.module.{Entity, Import, Module, ModuleId}
+use program.package.Symbol
 use program.reported.Reported
 use resolve.Resolver
 use source.span.Location
@@ -11,7 +11,7 @@ use std.vec.Vec
 use syntax.node.{NodeId, NodeList}
 
 /// The module a `use` brought in under `name`.
-pub fn imported_module(resolver: &Resolver, name: Id[Str]) -> Option[Id[Module]] {
+pub fn imported_module(resolver: &Resolver, name: Symbol) -> Option[ModuleId] {
     match resolver.program.modules[resolver.module].imports.get(&name)?.target {
         Ok(.Module(module)) => Some(module),
         Ok(.Def(..)) | Err(_) => None,

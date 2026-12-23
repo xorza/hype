@@ -1,5 +1,6 @@
 //! A file's text by its lines.
 
+use collections.id.Id
 use span.Span
 use std.alloc.Heap
 use std.cmp.Eq
@@ -9,6 +10,8 @@ use std.marker.Copy
 use std.panic.{assert, panic}
 use std.string.String
 use std.vec.Vec
+
+pub comptime FileId = Id[SourceFile]
 
 /// One file's text, read once and kept for the run.
 pub struct SourceFile {

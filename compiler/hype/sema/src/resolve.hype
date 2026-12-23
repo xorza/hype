@@ -1,31 +1,32 @@
-use collections.id.{Id, Run, items_of}
-use hir.Binding
+use collections.id.{Run, items_of}
+use hir.{Binding, BindingId}
 use program.Program
 use program.adt.variants
 use program.builtin.Builtin
-use program.def.{Def, Parent}
+use program.def.{Def, DefId, Parent}
 use program.deprecated.note_use
 use program.error.{ArgOf, LangUse, SemaError}
 use program.field.Field
 use program.generic_param.GenericParam
-use program.impl_block.{ImplBlock, ImplOf, Owner}
+use program.impl_block.{ImplBlock, ImplId, ImplOf, Owner}
 use program.instance.Instance
 use program.lazy.Lazy
 use program.member_key.{MemberKey, OwnedName}
-use program.module.{Entity, Module}
+use program.module.{Entity, Module, ModuleId}
 use program.ownership.{is_must_close, is_unsized}
+use program.package.Symbol
 use program.reflected.{FieldsIn, Reflected}
 use program.reported.Reported
 use program.solve.self_arg
 use program.specialize.specialized
 use program.subst.{subst, subst_args, subst_value}
-use program.ty.{Arg, Closing, Marks, ParamTy, Sizing, TupleField, TyKind}
+use program.ty.{Arg, ArgsId, Closing, Marks, ParamTy, Sizing, TupleField, TyId, TyKind}
 use program.variant.Variant
 use resolve.adts.enum_variants
 use resolve.lang.lang_def
 use resolve.traits.trait_header
 use resolve.types.{owner_ty, self_ty, ty_behind}
-use source.source_file.SourceFile
+use source.source_file.FileId
 use source.span.{Location, Span}
 use std.cmp.Eq
 use std.convert.From
@@ -38,27 +39,27 @@ use std.vec.Vec
 use syntax.node.{Node, NodeId, NodeList, Visibility}
 use syntax.token.{TokenId, TokenKind}
 use syntax.tokens.token_text
-use value.Value
+use value.{Value, ValueId}
 
 /// The program as one module sees it: what each name written in the module's file stands
 /// for, and what each declaration it reaches states.
 pub struct Resolver {
     pub program: &mut Program,
-    pub module: Id[Module],
+    pub module: ModuleId,
     /// The module's file.
-    pub file: Id[SourceFile],
+    pub file: FileId,
     /// What `Self` stands for, where an item of an `impl` block or of a trait is being read.
     pub self_of: Option[Result[SelfOf, Reported]],
     /// The item being read, where one is.
-    item: Option[Id[Def]],
+    item: Option[DefId],
     /// The bounds that hold where the item is being read, a run of the program's
     /// `predicates`.
     pub env: Run,
     /// The names of a path being read.
-    pub path: Vec[Id[Str]],
+    pub path: Vec[Symbol],
     pub path_tokens: Vec[TokenId],
     /// The types of a list being read.
-    pub tys: Vec[Id[TyKind]],
+    pub tys: Vec[TyId],
     /// The fields of a struct or an enum being read.
     pub fields: Vec[Field],
     /// The variants of an enum being read.
@@ -70,7 +71,7 @@ pub struct Resolver {
     pub generic_scope: Run,
     /// What those parameters stand for in the body of one instance, where one is being read: a
     /// type written there is read by its parameters, and then has these put in.
-    pub instance_args: Option[Id[[Arg]]],
+    pub instance_args: Option[ArgsId],
     /// Where a type a `comptime for` gives is written in the member of a derived struct whose
     /// regions are being found: each stands as a parameter past the struct's own.
     pub given: Option[Vec[NodeId]],
@@ -78,7 +79,7 @@ pub struct Resolver {
     pub args: Vec[Arg],
     /// The parameters whose default is being read, the innermost last: one that is again is
     /// in a circle.
-    pub defaults_open: Vec[(def: Id[Def], nth: usize)],
+    pub defaults_open: Vec[(def: DefId, nth: usize)],
     /// The arguments of type parameters written before every struct and enum is known
     /// must-close or not, which wait for it: none once [`structs`](Self::structs) knows.
     pub marked_args: Option[Vec[MarkedArg]],
@@ -86,22 +87,22 @@ pub struct Resolver {
     /// name's index: so a type written in a body sees it, as its expressions do.
     visible: Vec[Option[Local]],
     /// What each declaration of an open block hid, to put back at the block's end.
-    hidden: Vec[(name: Id[Str], local: Option[Local])],
+    hidden: Vec[(name: Symbol, local: Option[Local])],
 }
 
 /// What a name a body declares stands for.
 @derive(Copy, Eq)
 pub enum Local {
     /// A `let`, a `mut`, a parameter or a pattern's: a value the program computes as it runs.
-    Binding(binding: Id[Binding]),
+    Binding(binding: BindingId),
     /// A `comptime` binding: a value known when the program is compiled.
-    Comptime(def: Id[Def]),
+    Comptime(def: DefId),
     /// A binding of the body around a comptime value, which the value cannot read: it is
     /// computed before the body runs.
     Outer,
     /// The `a` of the pattern `v(a)`: all that the variant `of` holds, no value of its own.
     /// `first` and those after it are the bindings of its fields, in their order.
-    Payload(of: FieldsIn, first: Id[Binding]),
+    Payload(of: FieldsIn, first: BindingId),
     /// The name of a `comptime for`, or a `comptime` binding of a type, a field or another
     /// thing a type is asked of.
     Reflected(value: Reflected),
@@ -111,7 +112,7 @@ pub enum Local {
 /// must-close type, and with no `@unsized` none of no size it states.
 @derive(Copy)
 pub struct MarkedArg {
-    pub ty: Id[TyKind],
+    pub ty: TyId,
     pub of: ArgOf,
     pub marks: Marks,
     /// Where the argument is written, the type that takes it by default, or the item an
@@ -138,7 +139,7 @@ pub enum SelfOf {
     /// The type of a block of its functions.
     Ty(owner: Owner),
     /// The type of an impl of a trait.
-    Impl(ty: Id[TyKind]),
+    Impl(ty: TyId),
     /// A trait's first parameter: the type that implements it.
     Trait,
 }
@@ -146,10 +147,10 @@ pub enum SelfOf {
 /// What a name stands for where no binding of a body has it.
 @derive(Copy, Eq)
 pub enum Named {
-    Module(module: Id[Module]),
-    Def(def: Id[Def]),
+    Module(module: ModuleId),
+    Def(def: DefId),
     /// `Some`, `None`, `Ok` or `Err`: the variant at `variant` of the library's enum `def`.
-    Variant(def: Id[Def], variant: usize),
+    Variant(def: DefId, variant: usize),
     /// A name the language declares, but the library's items, which are named as a `Def` or a
     /// `Variant`.
     Builtin(value: Builtin),
@@ -205,7 +206,7 @@ pub enum Visit {
 }
 
 impl Resolver {
-    pub fn new(program: &mut Program, module: Id[Module]) -> Self {
+    pub fn new(program: &mut Program, module: ModuleId) -> Self {
         let file = program.modules[module].file
         let heap = program.heap
         let is_marking = !program.are_structs_read
@@ -234,13 +235,13 @@ impl Resolver {
     }
 
     /// What a name a body declares stands for where the body is being read, if one does.
-    pub fn local(self: &Self, name: Id[Str]) -> Option[Local] {
+    pub fn local(self: &Self, name: Symbol) -> Option[Local] {
         *self.visible.as_slice().get(name.index())?
     }
 
     /// Declares `name` for `local`: it hides what has the name until the block it is in
     /// ends.
-    pub fn declare_local(self: &mut Self, name: Id[Str], local: Local) {
+    pub fn declare_local(self: &mut Self, name: Symbol, local: Local) {
         let slot = name.index()
         if slot >= self.visible.len() {
             self.visible.resize(slot + 1, None)
@@ -250,7 +251,7 @@ impl Resolver {
 
     /// The names declared where the body being read is, as a comptime value of it sees
     /// them, written to `out`: its bindings as ones it cannot read.
-    pub fn outer_scope(self: &Self, out: &mut Vec[(name: Id[Str], local: Local)]) {
+    pub fn outer_scope(self: &Self, out: &mut Vec[(name: Symbol, local: Local)]) {
         out.clear()
         for (name:, ..) in &self.hidden {
             let item = {
@@ -280,7 +281,7 @@ impl Resolver {
 
     /// Moves to another module, outside every `impl` block and every generic definition of
     /// it.
-    pub fn enter(self: &mut Self, module: Id[Module]) {
+    pub fn enter(self: &mut Self, module: ModuleId) {
         self.module = module
         self.file = self.program.modules[module].file
         self.self_of = None
@@ -291,7 +292,7 @@ impl Resolver {
     }
 
     /// Moves to an item: its module, and the `impl` block or the trait it is in.
-    pub fn enter_function(self: &mut Self, def: Id[Def]) {
+    pub fn enter_function(self: &mut Self, def: DefId) {
         let Def(module:, parent:, ..) = self.program.defs[def]
         self.enter(module)
         self.self_of = match parent {
@@ -315,7 +316,7 @@ impl Resolver {
 
     /// `ty`, written in the parameters of the scope, with what each stands for in the instance
     /// being read put in, where one is.
-    pub fn in_instance(self: &mut Self, ty: Id[TyKind]) -> Id[TyKind] {
+    pub fn in_instance(self: &mut Self, ty: TyId) -> TyId {
         match self.instance_args {
             Some(args) => subst(self.program, ty, args),
             None => ty,
@@ -323,7 +324,7 @@ impl Resolver {
     }
 
     /// Generic arguments, as [`in_instance`](Self::in_instance) gives a type.
-    pub fn args_in_instance(self: &mut Self, inner: Id[[Arg]]) -> Id[[Arg]] {
+    pub fn args_in_instance(self: &mut Self, inner: ArgsId) -> ArgsId {
         match self.instance_args {
             Some(args) => subst_args(self.program, inner, args),
             None => inner,
@@ -350,7 +351,7 @@ impl Resolver {
     }
 
     /// What `Self` stands for in the `impl` block `block`, whose type is read.
-    fn block_self(self: &Self, block: Id[ImplBlock]) -> Result[SelfOf, Reported] {
+    fn block_self(self: &Self, block: ImplId) -> Result[SelfOf, Reported] {
         match self.program.impls[block].of {
             .Ty(target: .Done(target), ..) => match target {
                 Ok(each) => Ok(SelfOf.Ty(each)),
@@ -366,7 +367,7 @@ impl Resolver {
 
     /// The type `Self` is: the type of a block, with the block's parameters for the type's,
     /// or a trait's first parameter.
-    pub fn self_of_ty(self: &mut Self, of: SelfOf) -> Id[TyKind] {
+    pub fn self_of_ty(self: &mut Self, of: SelfOf) -> TyId {
         match of {
             .Ty(owner) => owner_ty(self, owner),
             .Impl(ty) => ty,
@@ -378,7 +379,7 @@ impl Resolver {
     }
 
     /// The generic arguments of the struct or enum that `token` names, where it is `Self`.
-    pub fn args_of_self(self: &mut Self, token: TokenId) -> Option[Id[[Arg]]] {
+    pub fn args_of_self(self: &mut Self, token: TokenId) -> Option[ArgsId] {
         if Builtin.from_name(self.token_text(token)) != Some(Builtin.SelfType) {
             return None
         }
@@ -396,7 +397,7 @@ impl Resolver {
     }
 
     /// Moves into a struct or an enum, to read its fields in the scope of its parameters.
-    pub fn enter_adt(self: &mut Self, def: Id[Def]) {
+    pub fn enter_adt(self: &mut Self, def: DefId) {
         self.enter(self.program.defs[def].module)
         self.generic_scope = self.program.generics[def]
     }
@@ -426,7 +427,7 @@ impl Resolver {
 
     /// The generic parameter named `name` in the scope here, by its position in the run of
     /// its definition.
-    pub fn generic_named(self: &Self, name: Id[Str]) -> Option[(nth: usize, param: GenericParam)] {
+    pub fn generic_named(self: &Self, name: Symbol) -> Option[(nth: usize, param: GenericParam)] {
         let params = items_of(self.program.generic_params.as_slice(), self.generic_scope)
         let nth = params.iter().position(|param| param.name == name)?
         Some((nth:, param: params[nth]))
@@ -448,7 +449,7 @@ impl Resolver {
     }
 
     /// The value parameter at the position `nth` of the scope here, as a body names it.
-    pub fn param_value(self: &mut Self, nth: usize) -> Id[Value] {
+    pub fn param_value(self: &mut Self, nth: usize) -> ValueId {
         let value = match self.param_arg(nth) {
             Ok(.Value(value)) => value,
             _ => { panic("a value parameter of a type is a value") },
@@ -459,7 +460,7 @@ impl Resolver {
         }
     }
 
-    pub fn module(self: &Self) -> Id[Module] {
+    pub fn module(self: &Self) -> ModuleId {
         self.module
     }
 
@@ -512,7 +513,7 @@ impl Resolver {
         tokens.push_text(text, token, out)
     }
 
-    pub fn symbol(self: &mut Self, token: TokenId) -> Id[Str] {
+    pub fn symbol(self: &mut Self, token: TokenId) -> Symbol {
         let text = self.program.files[self.file].text()
         let name = token_text(self.program.asts[self.file].tokens(), text, token)
         self.program.symbols.intern(name)
@@ -543,7 +544,7 @@ impl Resolver {
         self.error(SemaError.Unsupported(at))
     }
 
-    pub fn intern(self: &mut Self, ty: TyKind) -> Id[TyKind] {
+    pub fn intern(self: &mut Self, ty: TyKind) -> TyId {
         self.program.types.intern(ty)
     }
 
@@ -557,7 +558,7 @@ impl Resolver {
     }
 
     /// Where the module declares `name`, as an item or by a `use`.
-    pub fn declared(self: &Self, name: Id[Str]) -> Option[Location] {
+    pub fn declared(self: &Self, name: Symbol) -> Option[Location] {
         let module = &self.program.modules[self.module]
         if module.items.get(&name) is Some(def) {
             return Some(self.program.def_location(*def))
@@ -594,14 +595,14 @@ impl Resolver {
     }
 
     /// Tells that the item `def` is named at `at`, where it is deprecated.
-    pub fn used(self: &mut Self, def: Id[Def], at: Location) {
+    pub fn used(self: &mut Self, def: DefId, at: Location) {
         let Def(node:, name:, ..) = self.program.defs[def]
         note_use(self.program, def, node, name, at)
     }
 
     /// Tells that the variant at `variant` of the enum `def`, whose variants are read, is named
     /// at `at`, where it is deprecated.
-    pub fn used_variant(self: &mut Self, def: Id[Def], variant: usize, at: Location) {
+    pub fn used_variant(self: &mut Self, def: DefId, variant: usize, at: Location) {
         let Variant(node:, name:, ..) = variants(self.program, def)[variant]
         note_use(self.program, def, node, name, at)
     }
@@ -655,11 +656,7 @@ impl Resolver {
     }
 
     /// The item of `module` named at `token`, which this module may name, and uses.
-    pub fn member(
-        self: &mut Self,
-        module: Id[Module],
-        token: TokenId,
-    ) -> Result[Id[Def], Reported] {
+    pub fn member(self: &mut Self, module: ModuleId, token: TokenId) -> Result[DefId, Reported] {
         let def = self.item_of(module, token)?
         let at = self.at_token(token)
         self.used(def, at)
@@ -667,11 +664,7 @@ impl Resolver {
     }
 
     /// The item of `module` named at `token`, which this module may name.
-    pub fn item_of(
-        self: &mut Self,
-        module: Id[Module],
-        token: TokenId,
-    ) -> Result[Id[Def], Reported] {
+    pub fn item_of(self: &mut Self, module: ModuleId, token: TokenId) -> Result[DefId, Reported] {
         let name = self.symbol(token)
         let at = self.at_token(token)
         let def = self.program.modules[module].items.get(&name) else {
@@ -685,7 +678,7 @@ impl Resolver {
     }
 
     /// The module the expression before a dot names, in a type.
-    pub fn module_at(self: &mut Self, node: NodeId) -> Result[Id[Module], Reported] {
+    pub fn module_at(self: &mut Self, node: NodeId) -> Result[ModuleId, Reported] {
         match self.node(node) {
             .Name => { },
             _ => { fail self.unsupported(node) },
@@ -790,9 +783,9 @@ impl Resolver {
     /// own, in their order.
     fn own_target(
         self: &mut Self,
-        ty: Id[TyKind],
+        ty: TyId,
         scope: &Run,
-        module: Id[Module],
+        module: ModuleId,
         at: Location,
     ) -> Result[Owner, Reported] {
         let is_whole = match self.program.types[ty] {

@@ -1,19 +1,19 @@
 //! What the resolver reads of effects: the `uses` lists, what an operation is declared as, and
 //! the implementations a program starts with.
 
-use collections.id.{Id, Run}
+use collections.id.Run
 use program.adt.adt_fields
-use program.def.{Def, DefKind}
+use program.def.{DefId, DefKind}
 use program.error.{EffectFormWhy, OperationWhy, SemaError}
 use program.generic_param.GenericParam
-use program.impl_block.ImplBlock
+use program.impl_block.ImplId
 use program.reported.Reported
 use program.signature.Signature
 use program.solve.{is_self, self_arg}
 use program.trait_ref.{Bound, TraitRef}
-use program.ty.{Arg, TyKind}
+use program.ty.{Arg, TyId}
 use program.used_effect.{
-    Passing, UsedEffect, effect_pair, is_effect, operation_of, written_generic_count,
+    EffectsId, Passing, UsedEffect, effect_pair, is_effect, operation_of, written_generic_count,
 }
 use program.vtable.dyn_why
 use resolve.{Resolver, Wanted, effect_uses}
@@ -36,7 +36,7 @@ pub fn effect_named(
     resolver: &mut Resolver,
     node: NodeId,
     visibility: Visibility,
-) -> Result[Id[Def], Reported] {
+) -> Result[DefId, Reported] {
     trait_written(resolver, node, visibility, Wanted.Effect, &mut Vec.new(resolver.program.heap))
 }
 
@@ -91,7 +91,7 @@ pub fn used_effects(
 /// `first` on, which take the order of the effects here, before any type names one.
 pub fn read_uses(
     resolver: &mut Resolver,
-    def: Id[Def],
+    def: DefId,
     used_effects: NodeList,
     first: usize,
     visibility: Visibility,
@@ -113,7 +113,7 @@ pub fn read_uses(
         },
     }
     let hidden = Run.new(run.start() + first, run.end())
-    mut ordered: Vec[(def: Id[Def], param: GenericParam)] = Vec.new(resolver.program.heap)
+    mut ordered: Vec[(def: DefId, param: GenericParam)] = Vec.new(resolver.program.heap)
     for used in &effects {
         if used.passing == Passing.Direct {
             let nth = hidden.start() + ordered.len()
@@ -139,14 +139,14 @@ pub fn read_uses(
 }
 
 /// Notes that the parameter `nth` of the scope implements `effect`, as `node` states.
-fn push_effect_bound(resolver: &mut Resolver, effect_def: Id[Def], nth: usize, node: NodeId) {
+fn push_effect_bound(resolver: &mut Resolver, effect_def: DefId, nth: usize, node: NodeId) {
     let implementation = effect_param(resolver, nth)
     let args = resolver.program.args.intern(&[Arg.Ty(implementation)])
     resolver.program.predicates.push(Bound(trait_ref: TraitRef(def: effect_def, args:), node:))
 }
 
 /// The generic parameter `nth` of the scope, one that stands for an implementation.
-fn effect_param(resolver: &mut Resolver, nth: usize) -> Id[TyKind] {
+fn effect_param(resolver: &mut Resolver, nth: usize) -> TyId {
     match resolver.param_arg(nth) {
         Ok(.Ty(ty)) => ty,
         _ => panic("an implementation is a type"),
@@ -171,9 +171,9 @@ pub fn effect_bounds(resolver: &mut Resolver) {
 /// each of `effects`.
 pub fn effect_params_of(
     resolver: &mut Resolver,
-    def: Id[Def],
-    effects: Id[[UsedEffect]],
-    tys: &mut Vec[Id[TyKind]],
+    def: DefId,
+    effects: EffectsId,
+    tys: &mut Vec[TyId],
 ) {
     mut nth = written_generic_count(resolver.program, def)
     for slot in 0..resolver.program.effects.get(effects).len() {
@@ -192,7 +192,7 @@ pub fn effect_params_of(
 
 /// Holds the operation `def` of an effect, of `signature`, to what every implementation is
 /// called with, by its type or through a table.
-pub fn operation_form(resolver: &mut Resolver, def: Id[Def], signature: Signature) {
+pub fn operation_form(resolver: &mut Resolver, def: DefId, signature: Signature) {
     let program = &mut *resolver.program
     let at = program.def_location(def)
     let effect_def = operation_of(program, def) else { panic("an effect's operation") }
@@ -219,7 +219,7 @@ pub fn operation_form(resolver: &mut Resolver, def: Id[Def], signature: Signatur
 
 /// Reads whether the impl `block` of `header` is marked `@default`: one of an effect, on a
 /// type with no fields, which a program makes with nothing. An effect has one at most.
-pub fn effect_default(resolver: &mut Resolver, block: Id[ImplBlock], header: TraitRef) {
+pub fn effect_default(resolver: &mut Resolver, block: ImplId, header: TraitRef) {
     let node = resolver.program.impls[block].node
     match resolver.program.impls[block].of {
         .Trait(derived: None, ..) => { },

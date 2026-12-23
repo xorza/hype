@@ -1,8 +1,8 @@
 //! The markers a program declares of its own, `@Range(min: 0, max: 100)`: each a value of a
 //! struct, computed as the program is compiled, which reflection reads.
 
-use collections.id.{Id, Run}
-use program.def.Def
+use collections.id.Run
+use program.def.DefId
 use program.error.SemaError
 use program.hint.misplaced_marker
 use program.member_key.NodeKey
@@ -28,7 +28,7 @@ pub fn refuse_marker(resolver: &mut Resolver, attribute: NodeId) {
 /// compiler's, and an error, as each it knows there is read before.
 pub fn own_marker(
     resolver: &mut Resolver,
-    owner: Id[Def],
+    owner: DefId,
     of: NodeId,
     attribute: NodeId,
 ) -> Result[(), Reported] {

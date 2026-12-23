@@ -1,9 +1,8 @@
-use collections.id.Id
 use reg.Reg
 use sema.machine.tests.Checked
 use sema.program.Program
 use sema.program.layouts.{layout, repr}
-use sema.program.ty.TyKind
+use sema.program.ty.TyId
 use sema.value.scalar.Scalar
 use std.alloc.Heap
 use std.cmp.{Eq, max}
@@ -129,7 +128,7 @@ impl Arguments {
     pub fn assign(
         self: &mut Self,
         program: &Program,
-        params: &[Id[TyKind]],
+        params: &[TyId],
         convention: &Convention,
         variadic: usize,
     ) {

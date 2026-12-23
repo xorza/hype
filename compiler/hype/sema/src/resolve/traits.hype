@@ -1,12 +1,12 @@
 //! What the resolver reads of traits: the header of each impl, its associated types, the
 //! bounds of every definition and block, and the rules impls are held to.
 
-use collections.id.{Id, Run}
+use collections.id.Run
 use program.adt.adt_fields
-use program.def.{Def, DefKind}
+use program.def.{Def, DefId, DefKind}
 use program.destroys.Destroys
 use program.error.{Expected, SemaError}
-use program.impl_block.{ImplBlock, ImplOf}
+use program.impl_block.{ImplBlock, ImplId, ImplOf}
 use program.instance.DefaultTaken
 use program.lang.LangItem
 use program.lazy.Lazy
@@ -20,7 +20,9 @@ use program.solve.{
 }
 use program.subst.{subst, subst_args}
 use program.trait_ref.{Bound, TraitRef}
-use program.ty.{Arg, AssocTy, Closing, ClosureTy, DynTy, FnTy, Marks, Sizing, ThreadTrait, TyKind}
+use program.ty.{
+    Arg, ArgsId, AssocTy, Closing, ClosureTy, DynTy, FnTy, Marks, Sizing, ThreadTrait, TyId, TyKind,
+}
 use program.used_effect.{is_effect, is_shared_effect}
 use resolve.{Behind, Named, Resolver, Wanted, traits, types}
 use resolve.effect_uses.{effect_bounds, effect_default, read_uses}
@@ -41,7 +43,7 @@ use syntax.token.TokenId
 pub fn trait_ref(
     resolver: &mut Resolver,
     node: NodeId,
-    self_ty: Id[TyKind],
+    self_ty: TyId,
     visibility: Visibility,
     wanted: Wanted,
 ) -> Result[TraitRef, Reported] {
@@ -59,7 +61,7 @@ pub fn trait_written(
     visibility: Visibility,
     wanted: Wanted,
     args: &mut Vec[Arg],
-) -> Result[Id[Def], Reported] {
+) -> Result[DefId, Reported] {
     let (path:, written:) = match resolver.node(node) {
         .Bracket(base:, args:) => (path: base, written: Some(args)),
         _ => (path: node, written: None),
@@ -131,7 +133,7 @@ fn bound_list(resolver: &Resolver, node: NodeId, out: &mut Vec[NodeId]) {
 
 /// Reads the header of the impl of a trait `block`: written, or what `@derive` stands
 /// for, `Eq[Pair[T]]` for `@derive(Eq) struct Pair[T]`.
-pub fn trait_header(resolver: &mut Resolver, block: Id[ImplBlock]) {
+pub fn trait_header(resolver: &mut Resolver, block: ImplId) {
     let ImplBlock(module:, node:, of:) = resolver.program.impls[block]
     let (derived:, safety:) = match of {
         .Trait(derived:, safety:, ..) => (derived:, safety:),
@@ -207,7 +209,7 @@ pub fn bounds(resolver: &mut Resolver) {
     trait_cycles(resolver)
 }
 
-fn block_bounds(resolver: &mut Resolver, block: Id[ImplBlock]) {
+fn block_bounds(resolver: &mut Resolver, block: ImplId) {
     let ImplBlock(module:, node:, of:) = resolver.program.impls[block]
     resolver.enter(module)
     resolver.generic_scope = resolver.program.impl_generics[block]
@@ -240,7 +242,7 @@ fn block_bounds(resolver: &mut Resolver, block: Id[ImplBlock]) {
     }
 }
 
-fn def_bounds(resolver: &mut Resolver, def: Id[Def]) {
+fn def_bounds(resolver: &mut Resolver, def: DefId) {
     let Def(kind:, node:, parent:, visibility:, ..) = resolver.program.defs[def]
     // Each definition's own are read where it is: a body's comptime value has its
     // function's.
@@ -308,7 +310,7 @@ fn def_bounds(resolver: &mut Resolver, def: Id[Def]) {
 }
 
 /// Moves to a definition's module and its generic parameters, outside any block.
-pub fn enter_function_scope(resolver: &mut Resolver, def: Id[Def]) {
+pub fn enter_function_scope(resolver: &mut Resolver, def: DefId) {
     resolver.enter(resolver.program.defs[def].module)
     resolver.generic_scope = resolver.program.generics[def]
 }
@@ -330,7 +332,7 @@ fn param_bounds(resolver: &mut Resolver, list: NodeList, first: usize, visibilit
 }
 
 /// Reads the bound written at `node`, traits joined by `+`, of the type `ty`.
-fn bounds_of(resolver: &mut Resolver, node: NodeId, ty: Id[TyKind], visibility: Visibility) {
+fn bounds_of(resolver: &mut Resolver, node: NodeId, ty: TyId, visibility: Visibility) {
     mut traits = Vec.new(resolver.program.heap)
     bound_list(resolver, node, &mut traits)
     for written in traits.move() {
@@ -442,7 +444,7 @@ pub fn coherence(resolver: &mut Resolver) {
 /// Whether an impl of a trait is written where `DESIGN.md` places it: in the module of
 /// its trait, or of a struct or an enum among its arguments before which no bare type
 /// parameter stands, `&T` standing for its `T`.
-fn is_placed(resolver: &Resolver, header: TraitRef, block: Id[ImplBlock]) -> bool {
+fn is_placed(resolver: &Resolver, header: TraitRef, block: ImplId) -> bool {
     let module = resolver.program.impls[block].module
     if resolver.program.defs[header.def].module == module {
         return true
@@ -468,7 +470,7 @@ fn is_placed(resolver: &Resolver, header: TraitRef, block: Id[ImplBlock]) -> boo
 }
 
 /// Whether the arguments `args` name the parameter `nth` of the scope's run.
-fn args_hold_param(resolver: &Resolver, args: Id[[Arg]], nth: usize) -> bool {
+fn args_hold_param(resolver: &Resolver, args: ArgsId, nth: usize) -> bool {
     resolver.program.args.get(args).iter().any(|arg| match *arg {
         .Ty(ty) => ty_holds_param(resolver, ty, nth),
         .Value(value) => {
@@ -480,7 +482,7 @@ fn args_hold_param(resolver: &Resolver, args: Id[[Arg]], nth: usize) -> bool {
     })
 }
 
-fn ty_holds_param(resolver: &Resolver, ty: Id[TyKind], nth: usize) -> bool {
+fn ty_holds_param(resolver: &Resolver, ty: TyId, nth: usize) -> bool {
     match resolver.program.types[ty] {
         .Param(param) => param.index == nth,
         .Adt(args:, ..) |
@@ -586,7 +588,7 @@ pub fn trait_impls(resolver: &mut Resolver) {
 /// Holds an impl of `Destroy` to a struct or an enum that is not must-close, which then
 /// has a destructor: for each value its arguments give it, where the impl's header and
 /// bounds fit them.
-fn destroy_impl(resolver: &mut Resolver, block: Id[ImplBlock], header: TraitRef) {
+fn destroy_impl(resolver: &mut Resolver, block: ImplId, header: TraitRef) {
     let self_ty = self_arg(resolver.program, header)
     let at = resolver.program.header_location(block)
     let def = match resolver.program.types[self_ty] {
@@ -626,8 +628,8 @@ pub fn unmet(
 }
 
 /// Holds the items of the impl `block` to its trait's.
-fn impl_items(resolver: &mut Resolver, block: Id[ImplBlock], header: TraitRef) {
-    mut items: Vec[(item: Id[Def], of: Id[Def])] = Vec.new(resolver.program.heap)
+fn impl_items(resolver: &mut Resolver, block: ImplId, header: TraitRef) {
+    mut items: Vec[(item: DefId, of: DefId)] = Vec.new(resolver.program.heap)
     for (key:, value: def) in &resolver.program.impl_items {
         if key.block == block {
             let name = key.name
@@ -654,7 +656,7 @@ fn impl_items(resolver: &mut Resolver, block: Id[ImplBlock], header: TraitRef) {
             impl_fn(resolver, def, declared, block, header)
         }
     }
-    mut declared: Vec[Id[Def]] = Vec.new(resolver.program.heap)
+    mut declared: Vec[DefId] = Vec.new(resolver.program.heap)
     for (key:, value: def) in &resolver.program.trait_items {
         if key.def == header.def {
             declared.push(*def)
@@ -680,13 +682,7 @@ fn impl_items(resolver: &mut Resolver, block: Id[ImplBlock], header: TraitRef) {
 /// Holds the function `def` of an impl of a trait to the trait's `declared`: their
 /// parameters, their own generic parameters and bounds, and their result, the impl's
 /// arguments put in for the trait's.
-fn impl_fn(
-    resolver: &mut Resolver,
-    def: Id[Def],
-    declared: Id[Def],
-    block: Id[ImplBlock],
-    header: TraitRef,
-) {
+fn impl_fn(resolver: &mut Resolver, def: DefId, declared: DefId, block: ImplId, header: TraitRef) {
     let (signature:, expected:) = match signature(resolver, def), signature(resolver, declared) {
         Ok(signature), Ok(expected) => (signature:, expected:),
         _, _ => { return },
@@ -802,7 +798,7 @@ fn impl_fn(
 }
 
 /// The trait an item is declared in.
-fn trait_of(resolver: &Resolver, item: Id[Def]) -> Id[Def] {
+fn trait_of(resolver: &Resolver, item: DefId) -> DefId {
     let owner = match resolver.program.defs[item].parent {
         .Trait(owner) => owner,
         _ => { panic("the item is a trait's") },
@@ -811,7 +807,7 @@ fn trait_of(resolver: &Resolver, item: Id[Def]) -> Id[Def] {
 }
 
 /// The bounds a function states itself, after the `inherited` it has first.
-fn bounds_past(resolver: &Resolver, def: Id[Def], inherited: usize) -> Vec[TraitRef] {
+fn bounds_past(resolver: &Resolver, def: DefId, inherited: usize) -> Vec[TraitRef] {
     let run = resolver.program.bounds[def]
     mut found = Vec.new(resolver.program.heap)
     for bound in &resolver.program.predicates.as_slice()[run.start() + inherited..run.end()] {
@@ -821,7 +817,7 @@ fn bounds_past(resolver: &Resolver, def: Id[Def], inherited: usize) -> Vec[Trait
 }
 
 /// What a trait's markers say of its `Self`.
-fn self_marks(resolver: &Resolver, def: Id[Def]) -> Marks {
+fn self_marks(resolver: &Resolver, def: DefId) -> Marks {
     let first = resolver.program.generics[def].start()
     let marks = match resolver.program.generic_params[first].kind {
         .Ty(marks:, ..) => marks,
@@ -832,7 +828,7 @@ fn self_marks(resolver: &Resolver, def: Id[Def]) -> Marks {
 
 /// Holds an impl for a type of no size of its own to be of a trait marked `@unsized`, as
 /// a default body of another may hold a `Self`.
-fn unsized_impl(resolver: &mut Resolver, block: Id[ImplBlock], header: TraitRef) {
+fn unsized_impl(resolver: &mut Resolver, block: ImplId, header: TraitRef) {
     let ty = self_arg(resolver.program, header)
     if self_marks(resolver, header.def).sizing == Sizing.Sized && is_unsized(resolver.program, ty) {
         let at = resolver.program.header_location(block)
@@ -844,7 +840,7 @@ fn unsized_impl(resolver: &mut Resolver, block: Id[ImplBlock], header: TraitRef)
 /// Holds an impl of `Send` or `Sync`, `is_thread`, to be an `unsafe impl` of a struct or an
 /// enum, in a package that allows unsafe code: what holds a pointer promises what no check
 /// finds. Any other impl is no `unsafe` one.
-fn impl_safety(resolver: &mut Resolver, block: Id[ImplBlock], header: TraitRef, is_thread: bool) {
+fn impl_safety(resolver: &mut Resolver, block: ImplId, header: TraitRef, is_thread: bool) {
     let ImplBlock(module:, of:, ..) = resolver.program.impls[block]
     let safety = match of {
         .Trait(safety:, ..) => safety,
@@ -871,12 +867,12 @@ fn impl_safety(resolver: &mut Resolver, block: Id[ImplBlock], header: TraitRef, 
 
 /// Holds an impl of an effect made for sharing between threads to be of a type that is
 /// `Sync`.
-fn shared_effect_impl(resolver: &mut Resolver, block: Id[ImplBlock], header: TraitRef) {
+fn shared_effect_impl(resolver: &mut Resolver, block: ImplId, header: TraitRef) {
     let effect_def = header.def
     if !is_effect(resolver.program, effect_def) {
         return
     }
-    mut operations: Vec[Id[Def]] = Vec.new(resolver.program.heap)
+    mut operations: Vec[DefId] = Vec.new(resolver.program.heap)
     for (key:, value: def) in &resolver.program.trait_items {
         if key.def == effect_def {
             operations.push(*def)
@@ -910,7 +906,7 @@ fn shared_effect_impl(resolver: &mut Resolver, block: Id[ImplBlock], header: Tra
 /// Holds an impl to what a must-close type is: one for a must-close type is of a trait
 /// marked `@must_close`, and no associated type it states is one, as a body generic over
 /// the trait could drop it.
-fn must_close_impl(resolver: &mut Resolver, block: Id[ImplBlock], header: TraitRef) {
+fn must_close_impl(resolver: &mut Resolver, block: ImplId, header: TraitRef) {
     let self_ty = self_arg(resolver.program, header)
     if self_marks(resolver, header.def).closing == Closing.Dropped &&
             is_must_close(resolver.program, self_ty) {
@@ -918,7 +914,7 @@ fn must_close_impl(resolver: &mut Resolver, block: Id[ImplBlock], header: TraitR
         let trait_at = resolver.program.def_location(header.def)
         resolver.error(SemaError.ImplMustClose(ty: self_ty, at:, trait_at:)).drop()
     }
-    mut values: Vec[(def: Id[Def], ty: Id[TyKind])] = Vec.new(resolver.program.heap)
+    mut values: Vec[(def: DefId, ty: TyId)] = Vec.new(resolver.program.heap)
     for (key:, value: def) in &resolver.program.impl_items {
         if key.block == block {
             match resolver.program.assoc_values.get(def) {
@@ -937,7 +933,7 @@ fn must_close_impl(resolver: &mut Resolver, block: Id[ImplBlock], header: TraitR
 
 /// Holds an impl of `Copy` to a struct or an enum whose every field is copied where the
 /// impl's bounds `env` hold.
-fn copy_impl(resolver: &mut Resolver, block: Id[ImplBlock], header: TraitRef, env: Run) {
+fn copy_impl(resolver: &mut Resolver, block: ImplId, header: TraitRef, env: Run) {
     let self_ty = self_arg(resolver.program, header)
     let at = resolver.program.header_location(block)
     let def = match resolver.program.types[self_ty] {
@@ -976,12 +972,7 @@ pub fn is_derive(resolver: &Resolver, attribute: NodeId) -> bool {
 
 /// The associated type `name` of the type `base`, written at `node`: a parameter's, of
 /// the trait one of its bounds names, or `Self`'s in an impl of a trait, of that trait.
-pub fn assoc_ty(
-    resolver: &mut Resolver,
-    base: Id[TyKind],
-    name: TokenId,
-    node: NodeId,
-) -> Id[TyKind] {
+pub fn assoc_ty(resolver: &mut Resolver, base: TyId, name: TokenId, node: NodeId) -> TyId {
     let symbol = resolver.symbol(name)
     let candidates: Vec[TraitRef] = match resolver.self_of, resolver.program.types[base] {
         // The impl's own, as it states it.
@@ -1069,7 +1060,7 @@ pub fn assoc_ty(
     resolver.intern(TyKind.Error)
 }
 
-fn is_wanted(resolver: &Resolver, def: Id[Def], wanted: Wanted) -> bool {
+fn is_wanted(resolver: &Resolver, def: DefId, wanted: Wanted) -> bool {
     (kind: resolver.program.defs[def].kind, wanted:) is
         (kind: .Trait, wanted: .Trait | .Implemented) |
             (kind: .Effect, wanted: .Effect | .Implemented)

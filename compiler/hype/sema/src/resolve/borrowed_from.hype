@@ -7,7 +7,7 @@ use program.error.{FromWhy, SemaError}
 use program.regions.region_count
 use program.reported.Reported
 use program.signature.ResultSource
-use program.ty.{FnTy, NO_THREADS, TyKind}
+use program.ty.{FnTy, NO_THREADS, PositionsId, TyId, TyKind}
 use resolve.Resolver
 use std.cmp.Eq
 use std.iter.Iterator
@@ -26,7 +26,7 @@ pub struct Returned { pub ret: Option[NodeId], pub from: NodeList }
 pub struct FromParams {
     /// The name of each, `None` where a `fn` type has none.
     pub names: &[Option[TokenId]],
-    pub tys: &[Id[TyKind]],
+    pub tys: &[TyId],
     pub of: FromOf,
 }
 
@@ -47,8 +47,8 @@ pub fn named_sources(
     resolver: &mut Resolver,
     from: NodeList,
     params: FromParams,
-    ret: Id[TyKind],
-) -> Result[Id[[usize]], Reported] {
+    ret: TyId,
+) -> Result[PositionsId, Reported] {
     if from.is_empty() {
         return Ok(NO_POSITIONS)
     }
@@ -129,9 +129,9 @@ pub fn fn_from(
     resolver: &mut Resolver,
     from: NodeList,
     names: &[Option[TokenId]],
-    tys: &[Id[TyKind]],
-    ret: Id[TyKind],
-) -> Result[Id[[usize]], Reported] {
+    tys: &[TyId],
+    ret: TyId,
+) -> Result[PositionsId, Reported] {
     let params = FromParams(names:, tys:, of: FromOf.Function)
     let positions = named_sources(resolver, from, params, ret)?
     for nth in 0..names.len() {

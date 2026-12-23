@@ -1,17 +1,17 @@
 //! What a struct whose body reflects, as `Columns[T]`, is made of for one list of arguments: its
 //! members say which fields it has only once they are known.
 
-use collections.id.{Id, Run}
+use collections.id.Run
 use program.Program
 use program.adt.{adt_fields, fields}
-use program.def.Def
+use program.def.DefId
 use program.error.SemaError
 use program.instance.Instance
 use program.lazy.Lazy
 use program.reported.Reported
 use program.specialize.InstanceErrors
 use program.subst.is_concrete
-use program.ty.TyKind
+use program.ty.{TyId, TyKind}
 use resolve.{Resolver, derived}
 use std.alloc.Heap
 use std.cmp.Eq
@@ -23,7 +23,7 @@ use std.vec.Vec
 @derive(Eq)
 pub struct Shape {
     /// The definition that has them, a struct with no generic parameters.
-    pub def: Id[Def],
+    pub def: DefId,
     pub regions: ShapeRegions,
 }
 
@@ -44,7 +44,7 @@ impl ShapeRegions {
 }
 
 /// Whether `def` has the fields of `ty`, a type of a derived struct.
-pub fn is_shape_of(program: &Program, def: Id[Def], ty: Id[TyKind]) -> bool {
+pub fn is_shape_of(program: &Program, def: DefId, ty: TyId) -> bool {
     match program.shapes.get(&ty) {
         Some(shape) => shape.def == def,
         None => false,
@@ -54,7 +54,7 @@ pub fn is_shape_of(program: &Program, def: Id[Def], ty: Id[TyKind]) -> bool {
 /// The definition that has the fields of `ty`, a derived struct with every argument known:
 /// read the first time, once every declaration is. An error where the struct or a member of
 /// it is wrong for these arguments, which is reported.
-pub fn shape(program: &mut Program, ty: Id[TyKind]) -> Result[Id[Def], Reported] {
+pub fn shape(program: &mut Program, ty: TyId) -> Result[DefId, Reported] {
     assert(is_concrete(program, ty))
     let (def:, args:) = match program.types[ty] {
         .Adt(def:, args:) => (def:, args:),
@@ -113,7 +113,7 @@ pub fn shape(program: &mut Program, ty: Id[TyKind]) -> Result[Id[Def], Reported]
 /// The fields of `ty`, a struct or an enum, and the arguments to put in their types: a
 /// derived struct's have them put in. `None` where they are an error, or which they are is
 /// not known.
-pub fn held_fields(program: &mut Program, ty: Id[TyKind]) -> Option[Run] {
+pub fn held_fields(program: &mut Program, ty: TyId) -> Option[Run] {
     let def = match program.types[ty] {
         .Adt(def:, ..) => def,
         _ => { panic("a field is a struct's or an enum's") },
@@ -132,6 +132,6 @@ pub fn held_fields(program: &mut Program, ty: Id[TyKind]) -> Option[Run] {
 }
 
 /// Whether the members of the struct `def` say which fields it has by its arguments.
-pub fn is_derived(program: &Program, def: Id[Def]) -> bool {
+pub fn is_derived(program: &Program, def: DefId) -> bool {
     program.derived.contains(def)
 }

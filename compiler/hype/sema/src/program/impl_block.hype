@@ -1,18 +1,20 @@
 use collections.id.Id
-use program.def.Def
+use program.def.DefId
 use program.lazy.Lazy
-use program.module.Module
+use program.module.ModuleId
 use program.trait_ref.TraitRef
-use program.ty.TyKind
+use program.ty.TyId
 use std.cmp.Eq
 use std.hash.Hash
 use std.marker.Copy
 use syntax.node.{Mutability, NodeId, Safety}
 
+pub comptime ImplId = Id[ImplBlock]
+
 /// An `impl` block: the functions of a type, or a type's impl of a trait.
 @derive(Copy, Eq)
 pub struct ImplBlock {
-    pub module: Id[Module],
+    pub module: ModuleId,
     /// The block in the tree of the module's file; for an impl `@derive` stands for, the
     /// trait the marker names.
     pub node: NodeId,
@@ -31,7 +33,7 @@ pub enum ImplOf {
     /// An impl of a trait: written, or what `@derive(Trait)` on the struct or the enum
     /// `derived` stands for.
     Trait(
-        derived: Option[Id[Def]],
+        derived: Option[DefId],
         /// Whether it is an `unsafe impl`.
         safety: Safety,
         /// The trait and its arguments, the type first, read once every module's names are
@@ -54,9 +56,9 @@ pub enum ImplMark {
 @derive(Copy, Eq, Hash)
 pub enum Owner {
     /// A struct or an enum.
-    Adt(def: Id[Def]),
+    Adt(def: DefId),
     /// A built-in type with no parameter, as `i32`, under `@lang`.
-    Builtin(ty: Id[TyKind]),
+    Builtin(ty: TyId),
     /// `Str`, under `@lang`.
     StrTy,
     /// `[T]`, under `@lang`, for every type of its values.

@@ -1,12 +1,12 @@
 //! How a struct or an enum holds its parameters, and the regions a type has.
 
-use collections.id.{Id, Run}
+use collections.id.Run
 use program.{Program, adt}
 use program.adt.{adt_fields, declared_field_ty}
 use program.adt_region.{AdtRegion, DeclaredRegion, Variance}
 use program.closure.captures
 use program.generic_param.{BY_VALUE, Held}
-use program.ty.{AssocTy, ClosureTy, DynTy, FnTy, ParamTy, TyKind}
+use program.ty.{AssocTy, ClosureTy, DynTy, FnTy, ParamTy, TyId, TysId}
 use std.iter.Iterator
 use std.panic.panic
 use std.vec.Vec
@@ -73,7 +73,7 @@ pub fn find_held_params(program: &mut Program) {
 
 /// Marks each type parameter of the run at `start` that a field of the type `ty` holds,
 /// as `held` says the field holds the type: whether anything changed.
-fn hold_params(program: &mut Program, start: usize, ty: Id[TyKind], held: Held) -> bool {
+fn hold_params(program: &mut Program, start: usize, ty: TyId, held: Held) -> bool {
     match program.types[ty] {
         .Param(ParamTy(index:, ..)) => {
             let param = &mut program.generic_params[start + index].held
@@ -132,7 +132,7 @@ fn hold_params(program: &mut Program, start: usize, ty: Id[TyKind], held: Held) 
 /// What a field of the type gives its struct's own region: every region of the field's
 /// type as declared, which is invariant where any of them is. A parameter has none there:
 /// its argument's are beside the struct's own.
-fn field_region(program: &Program, ty: Id[TyKind]) -> Option[AdtRegion] {
+fn field_region(program: &Program, ty: TyId) -> Option[AdtRegion] {
     mut variance: Option[Variance] = None
     region_variances(program, ty, Variance.Covariant, |each| {
         variance = Some(match variance {
@@ -149,7 +149,7 @@ fn field_region(program: &Program, ty: Id[TyKind]) -> Option[AdtRegion] {
 }
 
 /// Whether a value of the type holds a `&mut`, not behind a `&`.
-fn holds_mut(program: &Program, ty: Id[TyKind]) -> bool {
+fn holds_mut(program: &Program, ty: TyId) -> bool {
     match program.types[ty] {
         .Ref(mutability:, ..) => mutability == Mutability.Mutable,
         // It owns what its closure captured, or the value, and changes it as it is called.
@@ -178,7 +178,7 @@ fn holds_mut(program: &Program, ty: Id[TyKind]) -> bool {
 /// one of its parameters holds not behind a `&`. Where it keeps one hidden, in a
 /// `Box[dyn Trait]`, its caller holds the two together; it is refused in the body where it
 /// was lent one alone.
-pub fn handed_params(program: &Program, params: Id[[Id[TyKind]]], handed: &mut Vec[usize]) {
+pub fn handed_params(program: &Program, params: TysId, handed: &mut Vec[usize]) {
     for param in program.ty_lists.get(params) {
         params_at(program, *param, false, |param, is_lent| {
             if !is_lent {
@@ -189,12 +189,12 @@ pub fn handed_params(program: &Program, params: Id[[Id[TyKind]]], handed: &mut V
 }
 
 /// Each generic parameter a type holds, anywhere in it, by its position.
-pub fn params_in(program: &Program, ty: Id[TyKind], each: &mut fn(usize)) {
+pub fn params_in(program: &Program, ty: TyId, each: &mut fn(usize)) {
     params_at(program, ty, false, |param, _| each(param))
 }
 
 /// Whether a `fn` whose result holds a generic parameter stands anywhere in the type.
-pub fn gives_param(program: &Program, ty: Id[TyKind]) -> bool {
+pub fn gives_param(program: &Program, ty: TyId) -> bool {
     match program.types[ty] {
         .Fn(FnTy(params:, ret:, ..)) => {
             mut is_found = false
@@ -224,7 +224,7 @@ pub fn gives_param(program: &Program, ty: Id[TyKind]) -> bool {
 
 /// Each generic parameter a type holds, and whether it stands behind a `&`: in the type, or
 /// as the whole type does, `is_lent`.
-fn params_at(program: &Program, ty: Id[TyKind], is_lent: bool, each: &mut fn(usize, bool)) {
+fn params_at(program: &Program, ty: TyId, is_lent: bool, each: &mut fn(usize, bool)) {
     match program.types[ty] {
         .Param(param) => each(param.index, is_lent),
         .Ref(mutability: .Shared, pointee:) => params_at(program, pointee, true, each),
@@ -255,7 +255,7 @@ fn params_at(program: &Program, ty: Id[TyKind], is_lent: bool, each: &mut fn(usi
 
 /// Whether a `dyn` or a `fn` stands anywhere in the type, which may hold a value of any
 /// type.
-fn hides(program: &Program, ty: Id[TyKind]) -> bool {
+fn hides(program: &Program, ty: TyId) -> bool {
     match program.types[ty] {
         .Fn(..) | .Dyn(..) => true,
         .Closure(..) => hides(program, captures(program, ty)),
@@ -285,12 +285,7 @@ fn hides(program: &Program, ty: Id[TyKind]) -> bool {
 /// `&mut`; each field's of a tuple; a `fn`'s own, then those of its result that are the same
 /// at each call. A parameter has none in the body it is declared for:
 /// what a call gives it is held to the call.
-pub fn region_variances(
-    program: &Program,
-    ty: Id[TyKind],
-    outer: Variance,
-    each: &mut fn(Variance),
-) {
+pub fn region_variances(program: &Program, ty: TyId, outer: Variance, each: &mut fn(Variance)) {
     match program.types[ty] {
         .Ref(mutability:, pointee:) => {
             each(outer)
@@ -376,7 +371,7 @@ pub fn given_variances(program: &Program, fn_ty: FnTy) -> Vec[Variance] {
 
 /// How many regions a type has, as [`region_variances`](Self::region_variances) orders
 /// them.
-pub fn region_count(program: &Program, ty: Id[TyKind]) -> usize {
+pub fn region_count(program: &Program, ty: TyId) -> usize {
     mut count = 0_usize
     region_variances(program, ty, Variance.Covariant, |_| count += 1)
     count
@@ -387,8 +382,8 @@ pub fn region_count(program: &Program, ty: Id[TyKind]) -> usize {
 /// how many it is of.
 pub fn declared_regions(
     program: &Program,
-    declared: Id[TyKind],
-    ty: Id[TyKind],
+    declared: TyId,
+    ty: TyId,
     each: &mut fn(DeclaredRegion, usize),
 ) {
     match program.types[declared], program.types[ty] {
@@ -469,13 +464,7 @@ fn declared_given(
 
 /// The regions of the field of the type `part` at a position of a tuple, or of the run of a
 /// struct's or an enum's fields, `ty`, by their positions among `ty`'s.
-pub fn field_regions(
-    program: &Program,
-    ty: Id[TyKind],
-    field: usize,
-    part: Id[TyKind],
-    each: &mut fn(usize),
-) {
+pub fn field_regions(program: &Program, ty: TyId, field: usize, part: TyId, each: &mut fn(usize)) {
     match program.types[ty] {
         .Tuple(fields) => {
             let before = &program.tuples.get(fields)[..field]
@@ -517,7 +506,7 @@ pub fn field_regions(
 
 /// Where the regions of the argument at a position of a struct or an enum, `ty`, start among
 /// its own.
-pub fn arg_regions(program: &Program, ty: Id[TyKind], param: usize) -> usize {
+pub fn arg_regions(program: &Program, ty: TyId, param: usize) -> usize {
     let (def:, args:) = match program.types[ty] {
         .Adt(def:, args:) => (def:, args:),
         _ => { panic("only a struct or an enum has arguments") },
@@ -542,7 +531,7 @@ pub fn arg_regions(program: &Program, ty: Id[TyKind], param: usize) -> usize {
 /// Returns the position after the type's.
 pub fn nested_regions(
     program: &Program,
-    ty: Id[TyKind],
+    ty: TyId,
     first: usize,
     each: &mut fn(usize, usize),
 ) -> usize {

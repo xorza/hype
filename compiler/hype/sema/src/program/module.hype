@@ -1,23 +1,25 @@
 use collections.id.Id
-use program.def.Def
-use program.package.Package
+use program.def.{Def, DefId}
+use program.package.{PackageId, PathId, Symbol}
 use program.reported.Reported
-use source.source_file.SourceFile
+use source.source_file.FileId
 use std.cmp.Eq
 use std.map.Map
 use std.marker.Copy
 use syntax.token.TokenId
 
+pub comptime ModuleId = Id[Module]
+
 /// One source file of a package.
 pub struct Module {
-    pub package: Id[Package],
-    pub path: Id[[Id[Str]]],
-    pub file: Id[SourceFile],
+    pub package: PackageId,
+    pub path: PathId,
+    pub file: FileId,
     /// What the file declares, each under its name.
-    pub items: Map[Id[Str], Id[Def]],
+    pub items: Map[Symbol, DefId],
     /// What its `use` lines bring in, each under the last name of its path. No name is in
     /// both maps.
-    pub imports: Map[Id[Str], Import],
+    pub imports: Map[Symbol, Import],
 }
 
 /// One `use` line.
@@ -30,7 +32,7 @@ pub struct Import {
 
 /// What a name a module declares stands for.
 @derive(Copy, Eq)
-pub enum Entity { Module(module: Id[Module]), Def(def: Id[Def]) }
+pub enum Entity { Module(module: ModuleId), Def(def: DefId) }
 
 /// The folder of a package that holds its modules' files.
 pub comptime FOLDER: &Str = "src"
@@ -39,7 +41,7 @@ pub comptime FOLDER: &Str = "src"
 pub comptime EXTENSION: &Str = "hype"
 
 impl Module {
-    pub fn file(self: &Self) -> Id[SourceFile] {
+    pub fn file(self: &Self) -> FileId {
         self.file
     }
 }

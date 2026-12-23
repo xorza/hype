@@ -1,5 +1,5 @@
-use collections.id.Id
-use program.ty.TyKind
+use program.package.Symbol
+use program.ty.TyId
 use std.cmp.Eq
 use std.marker.Copy
 use syntax.node.{NodeId, Visibility}
@@ -7,8 +7,8 @@ use syntax.node.{NodeId, Visibility}
 /// A field of a struct.
 @derive(Copy, Eq)
 pub struct Field {
-    pub name: Id[Str],
-    pub ty: Id[TyKind],
+    pub name: Symbol,
+    pub ty: TyId,
     pub visibility: Visibility,
     /// Its declaration, in the tree of the struct's file.
     pub node: NodeId,

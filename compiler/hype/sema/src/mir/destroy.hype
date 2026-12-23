@@ -1,9 +1,11 @@
-use collections.id.{Id, Run}
+use collections.id.Run
 use hir.Borrow
-use mir.{Block, Callee, Case, Mir, Operand, Place, Projection, Rvalue, Statement, Terminator}
+use mir.{
+    Block, BlockId, Callee, Case, Mir, Operand, Place, Projection, Rvalue, Statement, Terminator,
+}
 use program.Program
 use program.adt.{field_count, field_ty, variant_field_ty, variants_of}
-use program.def.{Def, DefKind}
+use program.def.{DefId, DefKind}
 use program.instances.virtual_callee
 use program.lang.LangItem
 use program.layouts.tag_ty
@@ -11,7 +13,7 @@ use program.member_key.MemberKey
 use program.ownership.{has_destructor, may_destroy}
 use program.solve.solve
 use program.trait_ref.TraitRef
-use program.ty.{Arg, TyKind}
+use program.ty.{Arg, TyId, TyKind}
 use program.vtable.DROP_SLOT
 use std.alloc.Heap
 use std.panic.panic
@@ -34,9 +36,9 @@ pub struct Destroyer {
     pub program: &mut Program,
     pub mir: &mut Mir,
     /// The trait `Destroy`, whose impl a type's destructor is.
-    trait_def: Id[Def],
+    trait_def: DefId,
     /// `Destroy`'s `destroy`, which a call names.
-    destroy: Id[Def],
+    destroy: DefId,
 }
 
 impl Destroyer {
@@ -53,7 +55,7 @@ impl Destroyer {
         // The blocks the drops add follow, and end in no `Drop` of their own.
         let block_count = destroyer.mir.blocks.len()
         for each in 0..block_count {
-            let block = Id[Block].new(each)
+            let block = BlockId.new(each)
             let (place:, next:, node:) = match destroyer.mir.blocks[block] {
                 Block(terminator: .Drop(place:, next:), node:, ..) => (place:, next:, node:),
                 _ => { continue },
@@ -78,10 +80,10 @@ impl Destroyer {
         self: &mut Self,
         heap: Heap,
         place: Place,
-        ty: Id[TyKind],
-        next: Id[Block],
+        ty: TyId,
+        next: BlockId,
         node: NodeId,
-    ) -> Id[Block] {
+    ) -> BlockId {
         // The parts, the last first, so the first runs first.
         mut next = next
         match self.program.types[ty] {
@@ -159,13 +161,7 @@ impl Destroyer {
 
     /// The end of the value `place` holds, whose type a `dyn` or a `fn` hides: the function of
     /// its table that ends one, given where it is.
-    fn erased(
-        self: &mut Self,
-        heap: Heap,
-        place: Place,
-        next: Id[Block],
-        node: NodeId,
-    ) -> Id[Block] {
+    fn erased(self: &mut Self, heap: Heap, place: Place, next: BlockId, node: NodeId) -> BlockId {
         let pointer = self.mir.holder(heap, place)
         let args = self.mir.operands.intern(&[Operand.Copy(pointer)])
         let unit = self.program.types.intern(TyKind.Unit)
@@ -191,10 +187,10 @@ impl Destroyer {
         self: &mut Self,
         heap: Heap,
         place: Place,
-        ty: Id[TyKind],
-        next: Id[Block],
+        ty: TyId,
+        next: BlockId,
         node: NodeId,
-    ) -> Id[Block] {
+    ) -> BlockId {
         mut cases = Vec.new(heap)
         for variant in 0..variants_of(self.program, ty).len() {
             let fields = variants_of(self.program, ty)[variant].fields
@@ -234,11 +230,11 @@ impl Destroyer {
         self: &mut Self,
         heap: Heap,
         place: Place,
-        elem: Id[TyKind],
+        elem: TyId,
         len: Operand,
-        next: Id[Block],
+        next: BlockId,
         node: NodeId,
-    ) -> Id[Block] {
+    ) -> BlockId {
         let usize_ty = self.program.types.intern(TyKind.Int(IntType.Usize))
         let bool_ty = self.program.types.intern(TyKind.Bool)
         let zero = self.usize_ty(0)

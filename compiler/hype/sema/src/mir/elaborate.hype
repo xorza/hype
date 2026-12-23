@@ -1,14 +1,17 @@
 use collections.bit_set.BitSet
-use collections.id.{Id, Run}
+use collections.id.Run
 use collections.interner.SliceInterner
 use collections.table.Table
-use mir.{Block, Case, ENTRY, Local, Mir, Operand, Place, Projection, Rvalue, Statement, Terminator}
+use mir.{
+    Block, BlockId, Case, ENTRY, Local, LocalId, Mir, Operand, Place, Projection, Rvalue, Statement,
+    Terminator,
+}
 use mir.dataflow.{Dataflow, State}
-use mir.move_paths.{Effect, MovePath, MovePaths}
+use mir.move_paths.{Effect, MovePath, MovePathId, MovePaths}
 use program.Program
 use program.adt.{field_count, field_ty, is_enum}
 use program.ownership.needs_drop
-use program.ty.TyKind
+use program.ty.{TyId, TyKind}
 use std.alloc.Heap
 use std.iter.Iterator
 use std.marker.Copy
@@ -16,7 +19,7 @@ use std.mem.replace
 use std.panic.{assert, panic}
 use std.vec.Vec
 use syntax.node.NodeId
-use value.Value
+use value.{Value, ValueId}
 
 /// Decides each drop lowering wrote, where a scope ends and where a place is assigned to, from
 /// what the place may hold there, as rustc elaborates drops: the drop stays where the place
@@ -42,10 +45,10 @@ pub struct Elaborator {
     /// The paths that have a flag.
     flagged: BitSet[MovePath],
     /// The flag of each path that has one, by the path's index.
-    flags: Vec[Option[Id[Local]]],
+    flags: Vec[Option[LocalId]],
     /// The number each block of the body as lowered gets, by its index: one whose drop goes
     /// has the number of the block it goes on into.
-    numbers: Vec[Id[Block]],
+    numbers: Vec[BlockId],
     /// How many blocks the body's own become. The blocks the drops add follow them.
     kept_count: usize,
     added: Vec[Added],
@@ -57,8 +60,8 @@ pub struct Elaborator {
     case_list: Vec[Case],
     /// A place's way in from its local, while the place is built.
     projection: Vec[Projection],
-    on: Id[Value],
-    off: Id[Value],
+    on: ValueId,
+    off: ValueId,
 }
 
 /// One drop of a `Drop` that is decided.
@@ -66,14 +69,14 @@ pub struct Elaborator {
 struct Step {
     pub place: Place,
     /// The path whose flag says whether the drop runs, where the ways there differ.
-    flag: Option[Id[MovePath]],
+    flag: Option[MovePathId],
 }
 
 /// A block the drops add.
 @derive(Copy)
 struct Added {
     /// The path whose flags are `false` from here: its own and those of the paths inside it.
-    cleared: Option[Id[MovePath]],
+    cleared: Option[MovePathId],
     terminator: Terminator,
     pub node: NodeId,
 }
@@ -106,7 +109,7 @@ impl Elaborator {
         )
         elaborator.decide(program.heap)
         for each in 0..flow.paths.len() {
-            let path = Id[MovePath].new(each)
+            let path = MovePathId.new(each)
             if elaborator.flagged.contains(path) {
                 let flag = elaborator.mir.locals.push(Local(ty: bool_ty, name: None))
                 elaborator.flags[path.index()] = Some(flag)
@@ -122,7 +125,7 @@ impl Elaborator {
         let flow = self.flow
         mut state = State.new(heap, flow.paths.len())
         for block in self.mir.blocks.ids() {
-            self.numbers.push(Id[Block].new(self.kept_count))
+            self.numbers.push(BlockId.new(self.kept_count))
             match self.mir.blocks[block].terminator {
                 .Drop(place:, next:) => {
                     assert(next.index() == block.index() + 1)
@@ -153,13 +156,7 @@ impl Elaborator {
     /// The steps that end what a path holds, the place `place` of the type `ty`, by what
     /// `state` says it may hold. One call inside another for each struct a struct holds,
     /// which is as deep as a type of the program is.
-    fn decide_path(
-        self: &mut Self,
-        path: Id[MovePath],
-        place: Place,
-        ty: Id[TyKind],
-        state: &State,
-    ) {
+    fn decide_path(self: &mut Self, path: MovePathId, place: Place, ty: TyId, state: &State) {
         let flow = self.flow
         let paths = &flow.paths
         if !paths.with_inner(path).any(|inner| state.maybe_init.contains(inner)) {
@@ -206,17 +203,17 @@ impl Elaborator {
         Place(local: of.local, projection: self.mir.projections.intern(self.projection.as_slice()))
     }
 
-    fn flag(self: &Self, path: Id[MovePath]) -> Option[Id[Local]] {
+    fn flag(self: &Self, path: MovePathId) -> Option[LocalId] {
         self.flags[path.index()]
     }
 
     /// The number a block of the body as lowered gets.
-    fn number(self: &Self, block: Id[Block]) -> Id[Block] {
+    fn number(self: &Self, block: BlockId) -> BlockId {
         self.numbers[block.index()]
     }
 
     /// Writes `value` to the flag of a path and of each path inside it that has one.
-    fn set_flags(self: &mut Self, path: Id[MovePath], value: bool, node: NodeId) {
+    fn set_flags(self: &mut Self, path: MovePathId, value: bool, node: NodeId) {
         let value = if value { self.on } else { self.off }
         for inner in self.flow.paths.with_inner(path) {
             if self.flag(inner) is Some(flag) {
@@ -248,10 +245,10 @@ impl Elaborator {
     }
 
     /// A block the drops add: its number.
-    fn add(self: &mut Self, added: Added) -> Id[Block] {
+    fn add(self: &mut Self, added: Added) -> BlockId {
         let block = self.kept_count + self.added.len()
         self.added.push(added)
-        Id[Block].new(block)
+        BlockId.new(block)
     }
 
     /// Writes the body again: each statement, then what it does to the flags, and each
@@ -281,7 +278,7 @@ impl Elaborator {
             if id == ENTRY {
                 // The flags are locals too, after the ones the paths are of.
                 for each in 0..self.flow.paths.local_count() {
-                    let local = Id[Local].new(each)
+                    let local = LocalId.new(each)
                     let is_param = Run.new(1, self.mir.param_count + 1).contains(each)
                     self.set_flags(self.flow.paths.of_local(local), is_param, node)
                 }
@@ -375,8 +372,8 @@ impl Elaborator {
     fn steps_to(
         self: &mut Self,
         steps: Run,
-        path: Option[Id[MovePath]],
-        next: Id[Block],
+        path: Option[MovePathId],
+        next: BlockId,
         node: NodeId,
     ) -> Terminator {
         let has_flag = match path {

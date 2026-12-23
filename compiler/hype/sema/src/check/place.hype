@@ -6,8 +6,7 @@ use check.construct.{field_position, field_visible_ty, struct_fields, variant_wi
 use check.fit.{held_to, known}
 use check.overload.{borrowed, index_trait, is_builtin_operand, lang_call, lent_mut}
 use check.reflection.reflected_value
-use collections.id.Id
-use hir.{Binding, Borrow, Expr}
+use hir.{Binding, BindingId, Borrow, Expr, ExprId}
 use program.adt
 use program.adt.adt_fields
 use program.def.DefKind
@@ -16,7 +15,7 @@ use program.lang.LangItem
 use program.member_key.MemberKey
 use program.shape.is_derived
 use program.subst.is_concrete
-use program.ty.TyKind
+use program.ty.{TyId, TyKind}
 use resolve.{Named, types}
 use resolve.reflection.reflected
 use source.span.Location
@@ -30,14 +29,14 @@ use value.int.value
 
 /// Checks an expression that stays where it is, for what is written around it to read,
 /// change, lend or take: an operand, what stands before a dot, what is assigned to.
-pub fn place(checker: &mut Checker, node: NodeId, expect: Expect) -> Id[Expr] {
+pub fn place(checker: &mut Checker, node: NodeId, expect: Expect) -> ExprId {
     let expr = checker.infer_expr(node, expect)
     held_to(checker, expr, expect)
 }
 
 /// How an expression names a place, where it does: a value of its own is in none, and a
 /// field of one is a place of the body's own, as the value is a temporary.
-pub fn reach(checker: &mut Checker, mut expr: Id[Expr]) -> Option[Reach] {
+pub fn reach(checker: &mut Checker, mut expr: ExprId) -> Option[Reach] {
     mut is_field = false
     loop {
         match checker.exprs[expr] {
@@ -69,12 +68,12 @@ pub fn reach(checker: &mut Checker, mut expr: Id[Expr]) -> Option[Reach] {
 }
 
 /// Whether the guard being checked, or one around it, is of the arm that binds `binding`.
-fn is_guarded(checker: &Checker, binding: Id[Binding]) -> bool {
+fn is_guarded(checker: &Checker, binding: BindingId) -> bool {
     checker.guards.iter().any(|guard| guard.contains(binding.index()))
 }
 
 /// The error of a binding of an arm that its guard takes, at `at`.
-pub fn taken_in_guard(checker: &Checker, binding: Id[Binding], at: Location) -> SemaError {
+pub fn taken_in_guard(checker: &Checker, binding: BindingId, at: Location) -> SemaError {
     SemaError.GuardTakes(name: checker.bindings[binding].name, at:)
 }
 
@@ -85,7 +84,7 @@ pub fn reference(
     operand: NodeId,
     node: NodeId,
     expect: Expect,
-) -> Id[Expr] {
+) -> ExprId {
     // The place a reference goes to states what it refers to.
     let hint = match expect.ty() {
         Some(ty) => {
@@ -133,7 +132,7 @@ pub fn reference(
 }
 
 /// `*operand`
-pub fn deref(checker: &mut Checker, operand: NodeId, node: NodeId) -> Id[Expr] {
+pub fn deref(checker: &mut Checker, operand: NodeId, node: NodeId) -> ExprId {
     mut reference = place(checker, operand, Expect.Anything)
     let ty = checker.ty(reference)
     if boxed(checker, ty).is_some() {
@@ -167,7 +166,7 @@ pub fn deref(checker: &mut Checker, operand: NodeId, node: NodeId) -> Id[Expr] {
 }
 
 /// What an expression refers to through every reference, and itself where it is none.
-pub fn through_references(checker: &mut Checker, mut expr: Id[Expr]) -> Id[Expr] {
+pub fn through_references(checker: &mut Checker, mut expr: ExprId) -> ExprId {
     loop {
         let ty = checker.ty(expr)
         let pointee = match checker.kind(ty) {
@@ -179,7 +178,7 @@ pub fn through_references(checker: &mut Checker, mut expr: Id[Expr]) -> Id[Expr]
 }
 
 /// The type of the value the library's `Box` `ty` holds, where it is one.
-pub fn boxed(checker: &Checker, ty: Id[TyKind]) -> Option[Id[TyKind]] {
+pub fn boxed(checker: &Checker, ty: TyId) -> Option[TyId] {
     let (def:, args:) = match checker.kind(ty) {
         .Adt(def:, args:) => (def:, args:),
         _ => { return None },
@@ -197,7 +196,7 @@ pub fn boxed(checker: &Checker, ty: Id[TyKind]) -> Option[Id[TyKind]] {
 /// Where `expr` is a `Box`, or refers to one: a `&` to its value, the call of the
 /// library's `box_get`, which [`changeable`](Self::changeable) turns into `box_get_mut`'s
 /// where the value is changed.
-pub fn box_get(checker: &mut Checker, expr: Id[Expr]) -> Option[Id[Expr]] {
+pub fn box_get(checker: &mut Checker, expr: ExprId) -> Option[ExprId] {
     let def = checker.names.program.lang.get(LangItem.BoxGet)?
     mut ty = checker.ty(expr)
     loop {
@@ -218,7 +217,7 @@ pub fn box_get(checker: &mut Checker, expr: Id[Expr]) -> Option[Id[Expr]] {
 }
 
 /// [`box_get`](Self::box_get), but in the module of `Box`, whose code names its fields.
-fn value_of_box(checker: &mut Checker, expr: Id[Expr]) -> Option[Id[Expr]] {
+fn value_of_box(checker: &mut Checker, expr: ExprId) -> Option[ExprId] {
     let def = checker.names.program.lang.get(LangItem.Box)?
     if checker.names.program.defs[def].module == checker.names.module() {
         return None
@@ -228,7 +227,7 @@ fn value_of_box(checker: &mut Checker, expr: Id[Expr]) -> Option[Id[Expr]] {
 
 /// The field `name` of `base`, where it is a struct with one that holds a `fn`, or refers
 /// to one: `button.on_click()` calls it.
-pub fn fn_field(checker: &mut Checker, base: Id[Expr], name: TokenId) -> Option[Id[Expr]] {
+pub fn fn_field(checker: &mut Checker, base: ExprId, name: TokenId) -> Option[ExprId] {
     mut ty = checker.ty(base)
     loop {
         match checker.kind(ty) {
@@ -272,14 +271,14 @@ pub fn fn_field(checker: &mut Checker, base: Id[Expr], name: TokenId) -> Option[
 /// of one, what a `&` leads to, and, assigned to, what is no place. What `Index.index`
 /// gives is changed through `IndexMut.index_mut`, which lends what it indexes as `&mut`,
 /// and the value of a `Box` likewise.
-pub fn changeable(checker: &mut Checker, place: Id[Expr], change: Change) {
+pub fn changeable(checker: &mut Checker, place: ExprId, change: Change) {
     let at = checker.names.at(checker.node(place))
     changeable_from(checker, place, change, false, at)
 }
 
 /// Reports, at `at`, what `holder` or a part of it, a `&mut`, leads to and is lent as
 /// `&mut`, where a `&` stands on the way.
-pub fn changeable_through(checker: &mut Checker, holder: Id[Expr], at: Location) {
+pub fn changeable_through(checker: &mut Checker, holder: ExprId, at: Location) {
     changeable_from(checker, holder, Change.Borrow, true, at)
 }
 
@@ -288,12 +287,12 @@ pub fn changeable_through(checker: &mut Checker, holder: Id[Expr], at: Location)
 /// stand on the way to it still.
 fn changeable_from(
     checker: &mut Checker,
-    mut expr: Id[Expr],
+    mut expr: ExprId,
     mut change: Change,
     mut is_through_mut: bool,
     at: Location,
 ) {
-    mut changed: Option[Id[Binding]] = None
+    mut changed: Option[BindingId] = None
     while changed.is_none() {
         match checker.exprs[expr] {
             .Field(base:, ..) | .Index(base:, ..) | .Slice(base:, ..) => { expr = base },
@@ -361,7 +360,7 @@ pub fn field(
     name: TokenId,
     node: NodeId,
     expect: Expect,
-) -> Id[Expr] {
+) -> ExprId {
     match reflected(&mut checker.names, node) {
         Some(Ok(reflected)) => return reflected_value(checker, reflected, node),
         Some(Err(_)) => return checker.error_expr(node),
@@ -399,12 +398,7 @@ pub fn field(
 
 /// The field `name` of `base`, through every reference and every `Box` whose module this
 /// is not, as a place.
-pub fn field_of(
-    checker: &mut Checker,
-    mut base: Id[Expr],
-    name: FieldName,
-    node: NodeId,
-) -> Id[Expr] {
+pub fn field_of(checker: &mut Checker, mut base: ExprId, name: FieldName, node: NodeId) -> ExprId {
     loop {
         let value = value_of_box(checker, base) else { break }
         base = value
@@ -437,7 +431,7 @@ pub fn field_of(
 /// a slice, through every reference, or a slice of it, a part of a `Str`, and on a type of the program what
 /// its `Index` gives. Where `base` names an item, the brackets are its generic
 /// arguments, which only a call or a dot takes yet.
-pub fn index(checker: &mut Checker, base: NodeId, args: NodeList, node: NodeId) -> Id[Expr] {
+pub fn index(checker: &mut Checker, base: NodeId, args: NodeList, node: NodeId) -> ExprId {
     if checker.named_before_dot(base).is_some() {
         return checker.unsupported(node)
     }
