@@ -59,6 +59,17 @@ what is never written there.
   package is checked, used or not, so one `async fn` in `std` ends the compiler's own build. A pin on an older `std`
   is a folder here, as the compiler in Rust fetches nothing. A package of their own is the other way.
 
+## Tables known at compile time
+
+- **`&PRIMES` of a `comptime` binding refers to the table in the executable, and lives as long as the program**, so
+  `fn primes() -> &[u32] from static { &PRIMES }` is a function. Now each use copies the table to the stack, and the copy ends
+  with its statement. Refused: the copy kept, by which a function gives a table through a closure or builds it on the heap.
+- **Only where its type is `Copy`.** A value with a destructor would end once for each use, and an `Atomic` would be one place
+  every use changes. Rust [does so](https://doc.rust-lang.org/reference/destructors.html#constant-promotion) of a value with
+  neither a destructor nor interior mutability.
+- **To settle**: a table of texts, `["a", "b"]`, which no compiler takes as a `comptime` value yet: its references are
+  addresses in the constant data. And whether `&[1, 2]`, written with no name, lives as long.
+
 ## The optimizing backend
 
 - **It is written in Hype, in `compiler/hype/`**, as `DESIGN.md` has it.
