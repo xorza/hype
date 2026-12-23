@@ -11,8 +11,8 @@ into it: it is fetched like any other package.
 
 - **`compiler/rust/`** — the compiler in Rust, which builds the one in Hype and is the reference it is
   held to: `bootstrap`. A cargo workspace, with an [`AGENTS.md`](compiler/rust/AGENTS.md).
-- **`compiler/hype/`** — the compiler in Hype, `hype`, the one a user runs: thirteen packages that check, build,
-  run, test and format packages and answer an editor, with an [`AGENTS.md`](compiler/hype/AGENTS.md).
+- **`compiler/hype/`** — the compiler in Hype, `hype`, the one a user runs, a package for each
+  stage, with an [`AGENTS.md`](compiler/hype/AGENTS.md).
 - **`library/`** — the standard library, `std`, an ordinary package a program names among its
   dependencies, with an [`AGENTS.md`](library/AGENTS.md).
 - **`tests/`** — the cases every compiler of the language is held to, with an
@@ -53,7 +53,8 @@ Rust, so it is the whole repository's.
   reason and source. Language decisions live in `docs/DESIGN.md`, a refused option beside its rule.
 - **The rest of `docs/` is no lasting decision**: `docs/ISSUES.md` is the issue log, `research/` the
   dated facts and measurements a decision cites, `unbuilt.md` the reasons for what is decided and has
-  no proposal yet, `roadmap.md` the order the work is taken in, and a `proposal-*.md` one piece of work: its
-  plan and the reasons for what it decides. As the work lands, a language rule goes to
+  no proposal yet, `roadmap.md` the order the work is taken in, `todo.md` ideas
+  nobody has decided, and a `proposal-*.md` one piece of work: its plan and the reasons for what it
+  decides. As the work lands, a language rule goes to
   `DESIGN.md` and a rule of a compiler to its `AGENTS.md` or a doc comment; the proposal is deleted with
   its last item.

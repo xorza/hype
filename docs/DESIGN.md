@@ -1,8 +1,8 @@
-<p align="center"><img src="assets/logo.svg" alt="Hype logo" width="196" height="196"></p>
+<p align="center"><img src="../assets/logo.svg" alt="Hype logo" width="196" height="196"></p>
 
 # Hype
 
-File extension: `.hype`. Library type and function names in the examples are placeholders, and the examples leave out their `use` lines.
+File extension: `.hype`. Library type and function names in the examples are placeholders, and the examples leave out their `use` lines. What is stated here is decided, built or not: what waits is in [`unbuilt.md`](unbuilt.md) and the [roadmap](roadmap.md).
 
 ## Goals
 
@@ -20,13 +20,13 @@ File extension: `.hype`. Library type and function names in the examples are pla
 - Its own compiler and backend in a single executable, `hype`, without LLVM.
 - Two compilers: the one in Hype, `hype`, is what a user runs, and the one in Rust, `bootstrap`, builds it. Every tool is the first one's. The second is kept as small as that task allows: it checks and builds packages that lie in folders, interprets a program to test a backend, and runs no executable, and has no formatter, test runner, fetching or language server, and no `async`. Refused: each tool in both, written twice; a built compiler kept in the repository to build the next, as [Zig](https://ziglang.org/news/goodbye-cpp/) does, which nobody can read. Cost: a tool waits until the compiler in Hype can have it.
 - The compiler in Hype uses only what the one in Rust knows, as Go's is held to [an older Go](https://go.googlesource.com/proposal/+/master/design/go15bootstrap.md). A new feature of the language is written in the compiler in Hype alone, and in the one in Rust only where the compiler itself is to use it.
-- The compiler in Rust is the reference until the one in Hype optimizes and is proven: what it does with a program is what the one in Hype is held to, its errors and its borrow check among them. From then on the cases of `tests/` hold the one in Hype alone. Refused: a compiler in Rust that takes every program for right, as [mrustc](https://github.com/thepowersgang/mrustc) does, while the two are compared, as that is what finds a mistake in the port.
+- The compiler in Rust is the reference until the one in Hype is proven: what it does with a program is what the one in Hype is held to, its errors and its borrow check among them. From then on the cases of `tests/` hold the one in Hype alone. Refused: a compiler in Rust that takes every program for right, as [mrustc](https://github.com/thepowersgang/mrustc) does, while the two are compared, as that is what finds a mistake in the port.
 - The code the compiler in Rust writes is not optimized. The compiler in Hype is the one that is optimized, both in how fast it compiles and in how fast the programs it builds run, itself among them. Refused: an optimizing backend in both, written twice, where a wrong result has no simple compiler to be compared with. Cost: programs run slowly until the compiler in Hype builds them.
 - Every build of the compiler in Hype is optimized, with no option and no second mode, so what is tested is what ships, as in [Go](https://go.dev/doc/gdb). Refused: a `--release`, as Cargo and Zig have, by which programs run several times slower until someone asks; a `--debug`, a second backend to keep, where the check is most of a build. Cost: a debugger steps back and forth between lines.
 - No compatibility with Rust libraries.
 - The standard library is not built into the compiler. It is fetched from a repository like any other package.
-- Each command takes the folder of a package or of a [workspace](#workspaces), the current one by default: `hype check` reports errors, `hype build` writes an executable, `hype run` builds and runs it, `hype test` runs a package's tests, `hype fmt` writes its files in the [one style](#formatting), or with `--stdin` a text to the standard output, for an editor. `hype add` and `hype update` change what the package or the workspace in the current folder [depends on](#packages). `hype lsp` is the language server an editor runs.
-- The native targets are Linux on aarch64 and on x86-64, as a static executable that links nothing and aarch64 macOS and x86-64 Windows, as an executable that loads the system's library: neither keeps a system call the same from one version to the next. Every target is 64-bit and little-endian.
+- Each command takes the folder of a package or of a [workspace](#workspaces), the current one by default, but for `hype add` and `hype update`, which change what the current folder [depends on](#packages), and `hype lsp`, the language server an editor runs. `hype help` lists them.
+- The native targets are Linux on aarch64 and on x86-64, as a static executable that links nothing, and aarch64 macOS and x86-64 Windows, as an executable that loads the system's library: neither keeps a system call the same from one version to the next. Every target is 64-bit and little-endian.
 - An executable names its functions in its symbol table, and every function keeps a frame record, so a debugger names the functions on the stack, one that was put in the place of its call too. It holds the line table a debugger steps by source line with too, unless `hype build --strip` leaves it out, after which the names are those of the calls that are left, and for Windows a PDB is written beside it, as Visual Studio reads no other form: always there, so it is not missing on the day of the crash. To come: parameters, locals and their types, in plain DWARF, which a debugger prints with no script of its own.
 - An executable names a source file as a panic does, `src/main.hype` and `hype.std/src/vec.hype`, so two machines build the same bytes and none names its folders. One that was fetched has its release, `mona.json@v1.4.0/src/parse.hype`, in an error too. Refused: absolute paths. Cost: a debugger starts in the package's folder, and is told where a dependency lies.
 - `hype build` builds for the machine it runs on, or for the one `--target <arch>-<os>` names, as `aarch64-linux`; `hype check` takes the same option. The executable goes to `build/<target>/<name>` in the package's folder, with `.exe` after it for Windows, which runs no file without, or to the path `--output` names, as it is written. `hype run` builds for the machine it runs on, waits for the program and ends with its status. Refused: becoming the program, as Cargo does on Linux and macOS, which Windows has nothing for.
@@ -42,7 +42,7 @@ A function can affect only three things:
 - data it received through `&mut`;
 - the outside world, through effects declared in its signature after `uses`.
 
-Reading the outside world also requires an effect. The library declares the effects that reach the system: files, network, clock, random numbers, output, and the program's arguments: `Env.args()` gives a `Result` of a `&[&Str]` that lives as long as the program, or the error that an argument is not UTF-8. `Env.var(name)` reads a variable of the environment: `None` where it is not set, as no name that is empty or holds a `=` is, and an error for a value that is not UTF-8. A program sets none. Any package may declare its own. Refused: arguments as a parameter of `main`, passed down by hand; a panic for one that is not UTF-8, as Rust's [`args`](https://doc.rust-lang.org/std/env/fn.args.html), as a mistake of the input is no broken program.
+Reading the outside world also requires an effect. The library declares the effects that reach the system: files, network, clock, random numbers, output, and the program's arguments: `Env.args()` gives a `Result` of a `&[&Str]` that lives as long as the program, or the error that an argument is not UTF-8. `Env.var(name)` reads a variable of the environment: `None` where it is not set, as no name that is empty or holds a `=` is, and an error for a value that is not UTF-8. A program sets none. Any package may declare its own. What the library has for child processes and the standard input is in [its own document](../library/AGENTS.md#child-processes-and-the-standard-input). Refused: arguments as a parameter of `main`, passed down by hand; a panic for one that is not UTF-8, as Rust's [`args`](https://doc.rust-lang.org/std/env/fn.args.html), as a mistake of the input is no broken program.
 
 ```
 fn total(items: &[Item]) -> i32                               // computes only
@@ -207,45 +207,6 @@ async fn crawl(heap: Heap, url: &Str, depth: u32)
 - A task is stopped by its own waits. `await Tasks.timeout(d, async || await fetch(url))` and `await Tasks.race(a, b)` mark a task stopped, and from then on each operation that waits in it returns an error at once, as `Err(NetError.Stopped)`. The task leaves by `?` as on any failure, closing what it must, and the operation that stopped it returns when the task has ended.
 - An awaited operation of an effect under `dyn` allocates nothing: it takes the room of the largest implementation the program puts in force. An `async` method is not called through `dyn Trait`: a generic stands in, or a boxed closure, `Box[async fn(&Request) -> Response uses dyn Net]`.
 
-### Child processes and the standard input
-
-```
-// Runs a program to its end, and gives how many bytes it printed and how it ended.
-fn measure(
-    program: &Str,
-    args: &[&Str],
-    room: &mut [u8],
-) -> Result[(bytes: usize, ended: Ended), IoError]
-        uses Processes {
-    let command = Command(program:, args:, vars: &[], folder: None, streams: Streams.Read)
-    mut child = Child.start(&command)?
-    mut bytes = 0_usize
-    loop {
-        match child.read(room, None) {
-            Ok(.Output(count)) => bytes += count,
-            Ok(.Error(..) | .Late) => (),
-            Ok(.Ended) | Err(_) => break,
-        }
-    }
-    let ended = child.wait()?
-    Ok((bytes:, ended:))
-}
-```
-
-- A program is started as a `Child`, as in [Rust](https://doc.rust-lang.org/std/process/struct.Child.html), Go and Zig, so one may serve in the background. Refused: one call that ends with the child, as Swift's `Subprocess.run`; events of several children in one loop, beside the one `Tasks` is to have. Cost: several children at once are read by a thread each.
-- A `Child` is `@must_close`, ended by `wait` or by `stop`, which kills it: one that is forgotten does not compile, where Rust's runs on. Asking a child to end waits for its first user. Cost: a program that panics leaves its children running.
-- `read` gives the next piece of either output, so one thread reads both and no closure of `Threads` waits for another. Refused: a file for each output, where reading one to its end leaves the other's pipe full. `wait` drops what is left, so a child whose output nobody asked for ends too, where Rust's `wait` may last for ever.
-- The outputs end when the child does, after all the child itself wrote. Refused: once each pipe is closed, as in Go and Rust, where a program the child left behind [holds the reader for ever](https://go.dev/issue/23019). Cost: what such a program writes later is not heard.
-- `read` takes an `Instant` it returns by, and is then `Late`, whether or not there is something to read. Refused: a `Duration`, which starts again with each piece.
-- `Streams` is `Shared` or `Read`: this program's three streams, or an empty input and both outputs read. Refused: each stream chosen by itself, and writing to a child's input, until a program needs one.
-- A child gets the files it is told and no other, on each system, whatever other threads open meanwhile.
-- `program` is a path from this program's folder, whatever `folder` the child gets, and is a file's as it stands: Windows adds no `.exe`. Refused: a bare name looked for in `PATH` by the same field, which Windows looks for in the current folder first. `find_program(heap, name)` looks through `PATH` and adds the `.exe`, and passes over a folder that is not named from the root, as Go's [`LookPath`](https://pkg.go.dev/os/exec#LookPath) refuses one.
-- A child has this program's environment, and `vars` adds to it or takes the place of a variable there. Refused: an environment written whole, by which who sets one variable forgets another, as Windows starts little without `SystemRoot`; one taken away, until a program needs that.
-- `Ended` is `Exited(status)`, a `u32`, or `Killed(signal)`, which Windows never gives: a crash there is a status. Where nothing ran, `start` gives an `IoError`; where the system kept no status, as for a program started with its children's ends ignored, `wait` and `stop` do. Refused: a status made up.
-- A `.bat` or a `.cmd` is an `InvalidPath`: `cmd.exe` splits arguments by [rules no quoting meets](https://blog.rust-lang.org/2024/04/09/cve-2024-24576/). Refused: quoting that is right most of the time.
-- The standard input is an effect of its own, `In`: `read`, `is_ready`, which says whether a read would wait for who writes it, and `read_text(heap)` over the first, which reads to the end. A program that has work to do while nobody asks it anything, as a server of an editor, asks the second between two pieces of it. Refused for that: a thread that reads, and stops the work through a word both share, a second thread for a question the system answers. Refused: file 0 of `Fs`, by which a function that asks a person reads as one that opens files; a part of `Out`, whose every implementation would answer it. A line at a time waits for its first user, as it takes a buffer kept between calls.
-- A `read` of the input is given room for 4 bytes or more, and less is a panic on each system: a Windows console gives characters, and what did not fit would have to be kept with no owner. Refused: the console's bytes in its code page, which lose characters.
-
 ### Unsafe code
 
 - All language guarantees hold for code without `unsafe`. Inside an `unsafe` block the author is responsible for them.
@@ -323,23 +284,7 @@ struct Grid { cells: Array[Array[u8, 8], 8] }
 
 ### Formatting
 
-A program has one formatted text, which `hype fmt` writes and no option changes: four spaces a level, 100 columns a line, and a list on one line where it fits, else an item a line with a comma after the last.
-
-- The formatter breaks the lines, whatever the author's breaks were. Refused: breaks left to the author, as gofmt's, where two layouts of one program pass; a last comma that keeps a list broken, as Zig's and Black's, a comma that means something.
-- A block stays on one line only where it is a value: one expression, no statement, no comment, as [rustfmt](https://doc.rust-lang.org/nightly/style-guide/expressions.html) has it. The body of a function, of a loop and of an `if` that is a statement always breaks, and an empty one is `{ }`. `unsafe { … }` around one expression is a value wherever it stands. Refused: any block of one statement that fits, by which a body moves when it gains a second.
-- An `if` is a value where something takes what it gives: an operand, an argument, what follows `=`, `=>` or `return`, and the last expression of a block where it has an `else`. All of its blocks break or none does.
-- `match` arms, and the members of an `impl`, a `trait` or an `effect`, take a line each. The fields of a struct and the variants of an enum are a list.
-- An array of numbers or characters alone fills its lines, as rustfmt's [short items](https://github.com/rust-lang/rustfmt/blob/master/Configurations.md#short_array_element_width_threshold) do. Refused: an item a line, which makes a table of 128 numbers three screens long.
-- The `uses` of a function stands on a line of its own, two levels in, apart from the body: what a function touches is read in one place, and a signature does not move when it gains an effect. That of a function type stays on its line. Refused: a line of its own only for two effects or more, a second place to look; one level in, where it lines up with the body; the `{` on the next line, as rustfmt lays out [`where`](https://doc.rust-lang.org/nightly/style-guide/items.html), a line more for each function.
-- An attribute stands on a line above an item, and before a field, a variant or a parameter on its line.
-- Neighbouring `@derive` lines become one, its traits in order, as rustfmt [merges them](https://doc.rust-lang.org/nightly/nightly-rustc/rustfmt_nightly/config/struct.MergeDerives.html) and leaves the order, which in Rust may say what a derive does. One with a comment in it or after it joins no other. Refused: a derive a line, a second way to write one thing.
-- Neighbouring `use` lines are sorted, and those of one module become one, its names in order: braces hold two names or more, and those too long for a line fill several. A blank line or a comment starts a new run, and a `use` with a comment in it or after it joins no other. Refused: one sorted block for a file, which takes the author's groups; keeping how the names were grouped, two ways to write one thing; a name a line, 26 of them for some modules.
-- A field whose value is a name as its own is written short, `w:`, for `w: w`, unless a comment stands between the two.
-- One blank line between items, statements, fields or arms stays, more become one, and those at a block's ends go, as [Prettier](https://prettier.io/docs/rationale) has it: where a thought ends is in no token.
-- The outermost list that does not fit breaks first, then the next inside it. A value starts a line of its own after `=`, `=>`, `:` or `else` only where not even its start fits. Refused: a search for the best breaks, whose result no one can tell by hand.
-- A last argument that ends in a block keeps the call on its line: `each(|p| {`.
-- A chain of two calls or more breaks before every `.` after its first name, or after `Type.function(…)`, and a chain of operators after every operator of its level. In the head of an `if` or a loop its lines stand two levels in, apart from the body.
-- A comment is never rewrapped, and one inside a list breaks it. What does not fit after every break, as a long text, stays past the 100 columns.
+A program has one formatted text, which `hype fmt` writes and no option changes: four spaces a level, 100 columns a line, and a list on one line where it fits, else an item a line with a comma after the last. The rest of the style is in [`fmt`](../compiler/hype/fmt/AGENTS.md#the-style).
 
 ### Bindings
 
@@ -430,7 +375,7 @@ mut counter = 0_i32                // error outside a function
 - A file declares a name once: two items, or an item and a `use`, cannot share one. Nor can an item have the name of a module under its own: `world.map` is the item `map` of `src/world.hype` or the module `src/world/map.hype`, never both.
 - Everything is private to its module by default. `pub` lets its package see it, and `export` every package. An item, a field, a method, an operation of an effect and a `comptime` binding take the same words, a variant is seen as its enum is, and a struct is built only where each of its fields is seen. A version only adds, so what is exported by mistake stays for good, and a forgotten `export` is an error at the first use, where a forgotten `pub(package)` would be told to nobody. Refused: `pub(package)` beside a `pub` for everyone, as Rust, whose own [RFC](https://rust-lang.github.io/rfcs/2126-path-clarity.html) says that people leave the longer word out; the package as the default and a word for private, as [Swift](https://docs.swift.org/swift-book/documentation/the-swift-programming-language/accesscontrol/), by which nothing in a file says what others use; a folder `internal`, as [Go](https://go.dev/doc/go1.4#internalpackages). Cost: `pub` means less than it does in Rust and Zig.
 - `pub(parent)` lets the module above see it and all under that one: of `src/world/map.hype`, `world`, `world.map` and every `world.*`. In a module at the top of `src/` it is an error, as there it would be `pub`. Refused: `pub(in world.map)`, a path to keep right when a file moves; `pub(super)`, a word that is nowhere else in the language.
-- What a declaration names is seen at least as widely as what it declares: `export fn spawn() -> Player` is an error where `Player` is `pub`, and `pub fn open() -> Secret` where `Secret` is private. A field and a method are seen no further than their type, so `export` on one of a `pub struct` names `pub` types. Refused: a type in the signature that the caller does not see, as Go allows, a value to hold and write in no signature of one's own.
+- What a declaration names is seen at least as widely as what it declares: `export fn spawn() -> Player` is an error where `Player` is `pub`, and `pub fn open() -> Secret` where `Secret` is private. A field and a method are seen no further than their type, so `export` on one of a `pub struct` names `pub` types. Refused: a type in the signature that the caller does not see, as Go allows, a value to hold and write in no signature of one's own. What its module alone sees names whatever the module does. Refused: the rule there too, by which a private item could not name what its own `use` brought in.
 - No word lets the members of a workspace alone see an item, as Swift's [`package`](https://github.com/swiftlang/swift-evolution/blob/main/proposals/0386-package-access-modifier.md): they are packages so that each has an edge.
 - At module level the only allowed binding is `comptime`. This is what guarantees the absence of global state.
 
@@ -1105,7 +1050,7 @@ A test is `test "a row is as wide as the map" { }`, an item of any module, besid
 
 - What a test takes, returns and uses is written as a function's, after its name: `test "a file is moved" fn(heap: Heap) -> Result[(), IoError] uses Fs { }`. It may take what `main` may: `heap: Heap`, effects that have a `@default`, and it returns nothing or a `Result` of nothing. It may be an `async fn`. One that needs none of it is its name and its body, short for `fn()`.
   - Refused: `test "a row is read"(heap: Heap)`, as [MoonBit](https://docs.moonbitlang.com/en/latest/language/tests.html), which reads as a call of a text and has no place for `async` but before `test`; no parameters, as [Zig](https://ziglang.org/documentation/master/#Zig-Test), by which a heap comes from nowhere.
-- Its name is a sentence, as no code calls a test: a text of one line, not empty, with no `${}` and no `\`, one of a kind in its module. It takes no name of the module's, so a function may have the same.
+- Its name is a sentence, as no code calls a test: a text of one line, not empty, with no `${}` and no `\`, one of a kind in its module, so what is written, what is printed and what `--only` takes are one text. It takes no name of the module's, so a function may have the same. In a path, as a debugger shows one, it stands in quotes, `world.map."a row is read"`.
   - Refused: a mark on a function, as Rust's, `@test fn a_row_is_as_wide_as_the_map()`, a sentence written as a name; a text beside the function's name, as [Swift Testing](https://developer.apple.com/documentation/testing)'s `@Test("…") func`, two names for one test; a name in backticks, as [Swift](https://github.com/swiftlang/swift-evolution/blob/main/proposals/0451-escaped-identifiers.md) and Kotlin have, a second spelling of every name for the sake of tests.
 - It takes no marker, and stands in no other item. `test` is a word of the language only at the start of an item, before a text, so a module `test` keeps its name.
 
@@ -1129,25 +1074,8 @@ fn update(w: &mut World)
 }
 ```
 
-`hype test` compiles the tests of the package it names into one executable, for the machine it runs on, and prints a line a test:
+`hype test` runs each test in a process of its own; how, and what it prints, is in [the driver](../compiler/hype/driver/AGENTS.md#hype-test).
 
-```text
-test main: two and two are four ... ok
-test world.map: a row is read ... failed
-    src/world/map.hype:31:5: panic: not equal
-      left:  4
-      right: 5
-
-1 of 2 tests failed
-```
-
-- What a test writes is hidden, and printed under its name where it fails, as Cargo does. Refused: all of it shown as it comes, where the one failure is lost among what passed.
-- As many tests run at once as the machine has processors, or as `--jobs <count>` says where that is less, and are reported in the order they are declared: 1 is for tests that share a file or a port. Refused: one at a time, as Go's default within a package, where the slowest tests add up. Cost: two tests that write one file fail now and then, and tests that mostly wait gain nothing from more jobs than processors.
-- `--only <text>` runs the tests whose name, as it is printed, `world.map: a row is read`, holds the text. A text no name holds is an error, as a misspelled one would pass; a package with no tests is none. Refused: a regular expression, an engine for what a part of a name does.
-- Each runs in a process of its own, as [nextest](https://nexte.st/docs/design/why-process-per-test/)'s, in the package's folder, so its output, its status and its crash are its own. Refused: one process started again after a panic, whose tests' outputs a protocol must part. Cost: 3 ms a test on Windows.
-- The status is 0 where every test passed and 1 where one failed.
-- No test is stopped for its time; one that runs for 60 s is named, once. Refused: a limit, which a slow machine passes with nothing wrong.
-- The executable is `build/<target>/<package>.test`, and its one argument is the name of the test to run, so a debugger is given the same. No executable is named with a `.`, so no program is written over. Cost: a test that reads `Env.args()` finds the name there.
 - **There is one `assert`, and it looks into the comparison written in it**: `assert(a == b)` that does not hold prints ``assertion `left == right` failed`` and both values, each evaluated once, and lent rather than given away. It does so for `!=`, `<`, `<=`, `>` and `>=` too, of whatever has the operator, a float among them. A type with no `Show` is compared as well, and the panic names the type in the value's place, as a function of any `T` does that asks for no `Show`. Any other condition, an `&&` of comparisons among them, panics with `assertion failed`. Swift Testing's [`#expect`](https://developer.apple.com/documentation/testing/expectations) and [pytest](https://docs.pytest.org/en/stable/how-to/assert.html) do so. Refused: `assert_eq` and five functions like it for the other comparisons, as Rust and [`more-asserts`](https://docs.rs/more-asserts) have, where the shortest name says least and is reached for first; an error for a type with no `Show`, which leaves it a comparison no `assert` takes. Cost: the compiler knows what an `assert` holds, and two texts that differ by a space at the end look alike.
 
 ## Not decided yet

@@ -27,18 +27,15 @@ A proposal takes its section over and deletes it here. The facts and sources are
   the state dropped at its `await`, as [Tokio](https://tokio.rs/tokio/tutorial/select), under which no
   must-close value is held across one; a deadline passed by hand, as Go's `context`. Cost: a task that
   computes is not stopped before its next wait.
-- **A task may go on on another thread.** Refused: one that stays on its loop's, which needs no `Send` and
-  gives the network one core. Cost: what tasks share holds a `Mutex`.
-- **A task can resume on another worker while its frame stays put.** Keep a suspended local at a stable
-  address while a loan refers to it. Pass a reference to the frame between workers. `Send` checks who may
-  use it. It is so with no type for pinning that a program sees.
-- **Separate suspension from blocking.** `async` permits suspension. Keep generic `join`, `race` and
-  `timeout` as library functions over fixed effect operations, like [thread jobs](../library/std/src/threads.hype).
-  Generic operations could never use the effect's dispatch table.
-- **A discarded result must be droppable.** Exclude must-close values on either side of a result that
-  `race` or `timeout` can discard. Allow them in `join` when it delivers both results. Cancellation requests a
-  stop and waits for cleanup. Provide synchronous release even when flushing can suspend and fail. A task
-  that never cooperates can delay return past the deadline. See
+- **A task may go on on another thread, and its frame stays where it is**, so a loan of a local holds across a wait, with no
+  type for pinning that a program sees. `Send` checks who may use the frame. Refused: a task that stays on its loop's thread,
+  which needs no `Send` and gives the network one core. Cost: what tasks share holds a `Mutex`.
+- **`join`, `race` and `timeout` are library functions over fixed operations of an effect**, as `join` and `each` are over
+  [`Threads`](../library/std/src/threads.hype): a generic operation has no place in the effect's table.
+- **What `race` or `timeout` may discard is no must-close value**, on either side of a result. `join` takes one, as it gives
+  both results back.
+- **A stop is asked for, and the cleanup waited for.** What a task holds is released with no wait, even where flushing it may
+  wait and fail. Cost: a task that never waits delays the return past the deadline. See
   [the cancellation cases](research/2026-12-23-language-audit.md#before-async).
 - **To test**: a losing task that has already returned, a task stopped during a wait, and a loan of a buffer that is live as
   its task goes on on another thread.

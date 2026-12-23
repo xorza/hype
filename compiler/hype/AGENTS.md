@@ -1,18 +1,16 @@
 # The compiler in Hype
 
-From the text of a package to every error in it, to its executable and to its text in the one style:
-`check` reports what the reference's does, `build` writes what its `build` does with debug info beside it, and `run`,
-`test` and `fmt` are here alone. What a program may write is
-`DESIGN.md`'s, how it is parsed is [`syntax`](../rust/crates/syntax/AGENTS.md)'s, how it is checked
+The compiler a user runs, with every tool of the language. What a program may write is
+[`DESIGN.md`](../../docs/DESIGN.md)'s, how it is parsed is [`syntax`](../rust/crates/syntax/AGENTS.md)'s, how it is checked
 [`sema`](../rust/crates/sema/AGENTS.md)'s, and the files its code is written to
 [`codegen`](../rust/crates/codegen/AGENTS.md)'s.
 
 - **The design is the Rust compiler's**: the same modules, the same flat columns, the same names, so a change
   is carried from one to the other by reading. Refused: a design of its own, where a different result has two
   possible causes.
-- **It is thirteen packages, the crates of the one in Rust by name and by edge, `ir`**, which the
-  optimizing backend has here alone, **and `ide` and `lsp`**, which an editor asks, each a folder here, as `crates/` is
-  flat. [`ide`](ide/AGENTS.md) answers in names and places, and [`lsp`](lsp/AGENTS.md) speaks the protocol; what `sema` has for
+- **It is the crates of the one in Rust, by name and by edge, a package each**, and what is here alone: `fmt`, `ir` for the
+  optimizing backend, and `ide` and `lsp` for an editor. Each is a folder here, as `crates/` is flat.
+  [`ide`](ide/AGENTS.md) answers in names and places, and [`lsp`](lsp/AGENTS.md) speaks the protocol; what `sema` has for
   them [the reference has not](sema/AGENTS.md). `driver` keeps the name `hype.compiler`, and names its executable `hype`; the
   others are `hype.<folder>`. Refused: the name `hype.hype`, which says little.
   Refused: fewer, larger packages, which the crates would not match; `sema` in parts, as its modules use each
@@ -52,11 +50,11 @@ From the text of a package to every error in it, to its executable and to its te
 - **Machine code is written by several threads, here alone**: a function's is made from the checked program, and
   names what it reaches by what that is, not by its number in the executable. The functions join the object in the
   order they were first named, so the bytes do not depend on how the threads ran. Refused: threads in the check, where each body adds
-  types and instances the next one reads. The gain and the cost of each stage are
-  [measured](../../docs/research/2026-12-22-compiler-in-hype-measured.md).
+  types and instances the next one reads. The gain, from
+  before the backend optimized, is [measured](../../docs/research/2026-12-22-compiler-in-hype-measured.md).
 - **It builds itself, and the gate holds what it gives to be the same bytes again**, as
   [GCC](https://gcc.gnu.org/install/build.html) compares its stages. The one the reference builds is run once, for that:
-  its code is not optimized, and takes four times as long.
+  its code is not optimized, and takes several times as long.
 - **The reference builds the first one, always**, so no binary is kept in the repository, where Zig keeps one. It may use any
   feature the reference has, and no other.
 - **What the language refuses is written another way here**, and what it lacks goes to the user: no rule is

@@ -6,18 +6,18 @@ it, as Rust and Zig keep theirs. A program elsewhere names it by this repository
 - **A release is a tag `v<version>` of this repository**, on a commit where `std`'s manifest states that version, which
   a test of the gate adds to a program in a folder of its own. Refused: a repository of the library alone, where a change to
   an item the compiler finds is two commits that have to meet.
-
 - **`export` is what a program names, and `pub` what the library's own files share**: `platform`, the pools, `big` and
   `decimal` export nothing, so a version may change them.
 - **A private part is tested beside its code**, by a `test`; what a program sees of the library is a case
   of `tests/run/`, which every compiler is held to and the interpreter runs too. What computes for
-  long is a `test` all the same, as the interpreter would take a second over it.
+  long is a `test` all the same, as the interpreter would take a second over it. Refused: `export` on
+  a part for a case's sake, which programs then use.
 - **The allocator is a pool of size classes over runs of 64 KiB**, a free list threaded through each, as
   [mimalloc](https://github.com/microsoft/mimalloc) keeps small sizes. Its pages come from a trait, so a
   test counts them. Refused: one that joins freed neighbours, until a program measures a need.
 - **A block from 4 KiB to 1 MiB is pages of its own, and a pool keeps up to 4 MiB of them once they are free**, so a list
   that grows and goes asks the system for nothing. Refused: pages mapped and unmapped each time, as threads then wait for
-  the system's one lock over the program's memory: a build of the compiler took 2.27 s and takes 1.79
+  the system's one lock over the program's memory: a build of the compiler takes a fifth less so
   ([measured](../docs/research/2026-12-23-optimizing-backend.md)). Cost: up to 4 MiB a pool that nothing uses.
 - **A `Map` fills three in four of its places.** Refused: seven in eight, as a search for a key that is not there goes
   through 32 of them then and not 8, a tenth of the compiler's check.
@@ -33,8 +33,8 @@ it, as Rust and Zig keep theirs. A program elsewhere names it by this repository
 - **A thread is started for each call that finds a processor free, and none waits for work.** One count for the program
   says how many more may start, and the thread that asks works too, each taking the number of the next call from an
   `Atomic`. Refused: a pool of waiting threads, state for the program's life, with a wait of each system's, until a program
-  measures a need: a start takes 18 µs on Linux, and the parser reads this repository's files 7 times as fast on all
-  processors ([measured](../docs/research/2026-12-22-threads-and-self-hosting.md)).
+  measures a need, as a start takes little
+  ([measured](../docs/research/2026-12-22-threads-and-self-hosting.md)).
 - **`join` and `each` take each closure and each item by a count of their own**, not by the number `Threads.run` calls
   with, so an implementation that calls twice with one number breaks nothing `unsafe` code relies on. Refused: an
   effect that is `unsafe` to implement. Cost: an atomic operation an item, and no say over which item a call has.
@@ -141,6 +141,48 @@ it, as Rust and Zig keep theirs. A program elsewhere names it by this repository
   [Zig](https://github.com/ziglang/zig/blob/0.14.1/lib/std/start.zig) has, which a child does not get, but which takes
   code of its own for each system to return from; the signal held back around each write, several system calls more. Cost: a
   program its parent has ignore the signal does not pass that on.
+
+## Child processes and the standard input
+
+- A program is started as a `Child`, as in [Rust](https://doc.rust-lang.org/std/process/struct.Child.html), Go and Zig,
+  so one may serve in the background. Refused: one call that ends with the child, as Swift's `Subprocess.run`; events of
+  several children in one loop, beside the one `Tasks` is to have. Cost: several children at once are read by a thread
+  each.
+- A `Child` is `@must_close`, ended by `wait` or by `stop`, which kills it: one that is forgotten does not compile,
+  where Rust's runs on. Asking a child to end waits for its first user. Cost: a program that panics leaves its children
+  running.
+- `read` gives the next piece of either output, so one thread reads both and no closure of `Threads` waits for another.
+  Refused: a file for each output, where reading one to its end leaves the other's pipe full. `wait` drops what is left,
+  so a child whose output nobody asked for ends too, where Rust's `wait` may last for ever.
+- The outputs end when the child does, after all the child itself wrote. Refused: once each pipe is closed, as in Go and
+  Rust, where a program the child left behind [holds the reader for ever](https://go.dev/issue/23019). Cost: what such a
+  program writes later is not heard.
+- `read` takes an `Instant` it returns by, and is then `Late`, whether or not there is something to read. Refused: a
+  `Duration`, which starts again with each piece.
+- `Streams` is `Shared` or `Read`: this program's three streams, or an empty input and both outputs read. Refused: each
+  stream chosen by itself, and writing to a child's input, until a program needs one.
+- A child gets the files it is told and no other, on each system, whatever other threads open meanwhile.
+- `program` is a path from this program's folder, whatever `folder` the child gets, and is a file's as it stands:
+  Windows adds no `.exe`. Refused: a bare name looked for in `PATH` by the same field, which Windows looks for in the
+  current folder first. `find_program(heap, name)` looks through `PATH` and adds the `.exe`, and passes over a folder
+  that is not named from the root, as Go's [`LookPath`](https://pkg.go.dev/os/exec#LookPath) refuses one.
+- A child has this program's environment, and `vars` adds to it or takes the place of a variable there. Refused: an
+  environment written whole, by which who sets one variable forgets another, as Windows starts little without
+  `SystemRoot`; one taken away, until a program needs that.
+- `Ended` is `Exited(status)`, a `u32`, or `Killed(signal)`, which Windows never gives: a crash there is a status. Where
+  nothing ran, `start` gives an `IoError`; where the system kept no status, as for a program started with its children's
+  ends ignored, `wait` and `stop` do. Refused: a status made up.
+- A `.bat` or a `.cmd` is an `InvalidPath`: `cmd.exe` splits arguments by [rules no quoting
+  meets](https://blog.rust-lang.org/2024/04/09/cve-2024-24576/). Refused: quoting that is right most of the time.
+- The standard input is an effect of its own, `In`: `read`, `is_ready`, which says whether a read would wait for who
+  writes it, and `read_text(heap)` over the first, which reads to the end. A program that has work to do while nobody
+  asks it anything, as a server of an editor, asks the second between two pieces of it. Refused for that: a thread that
+  reads, and stops the work through a word both share, a second thread for a question the system answers. Refused: file
+  0 of `Fs`, by which a function that asks a person reads as one that opens files; a part of `Out`, whose every
+  implementation would answer it. A line at a time waits for its first user, as it takes a buffer kept between calls.
+- A `read` of the input is given room for 4 bytes or more, and less is a panic on each system: a Windows console gives
+  characters, and what did not fit would have to be kept with no owner. Refused: the console's bytes in its code page,
+  which lose characters.
 - **`Processes` names a child by plain numbers, and `Child` is a struct over them**, as `File` is over `Fs`. An
   implementation outside the library makes those numbers, so a wrong one is an error and nothing `unsafe`.
 - **Linux lends the child its memory until its program starts**, on a stack of its own, as musl does: 0.3 ms whatever the

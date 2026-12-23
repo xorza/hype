@@ -27,3 +27,27 @@ of a package is taken is [`manifest`](../manifest/)'s, which does no I/O: it say
   beside an entry stays. Refused: a manifest printed anew from what it states, which has no comments. Every text of an
   `update` is made, and each release read, before a file is written, so one that cannot be used changes nothing.
 - **Bounds**: 1,024 packages in a build, 64 MiB of `.hype` files in a repository.
+
+## `hype test`
+
+The tests of the packages it is given are compiled into one executable a package, for the machine it runs on, and it prints a
+line a test. What a test is, is [`DESIGN.md`](../../../docs/DESIGN.md#attributes)'s.
+
+- What a test writes is hidden, and printed under its name where it fails, as Cargo does. Refused: all of it shown as it
+  comes, where the one failure is lost among what passed.
+- As many tests run at once as the machine has processors, or as `--jobs <count>` says where that is less, and are
+  reported in the order they are declared: 1 is for tests that share a file or a port. Refused: one at a time, as Go's
+  default within a package, where the slowest tests add up. Cost: two tests that write one file fail now and then, and
+  tests that mostly wait gain nothing from more jobs than processors.
+- `--only <text>` runs the tests whose name, as it is printed, `world.map: a row is read`, holds the text. A text no
+  name holds is an error, as a misspelled one would pass; a package with no tests is none. Refused: a regular
+  expression, an engine for what a part of a name does.
+- Each runs in a process of its own, as [nextest](https://nexte.st/docs/design/why-process-per-test/)'s, in the
+  package's folder, so its output, its status and its crash are its own. Refused: one process started again after a
+  panic, whose tests' outputs a protocol must part. Cost: 3 ms a test on Windows.
+- The status is 0 where every test passed and 1 where one failed.
+- No test is stopped for its time; one that runs for 60 s is named, once. Refused: a limit, which a slow machine passes
+  with nothing wrong.
+- The executable is `build/<target>/<package>.test`, and its one argument is the name of the test to run, so a debugger
+  is given the same. No executable is named with a `.`, so no program is written over. Cost: a test that reads
+  `Env.args()` finds the name there.

@@ -34,7 +34,7 @@ the streams, the files and the clock. The times are
   trees. Refused: the name put in the one program, whose errors would tell of it.
 - **All of an item is in the one answer**, its documentation too. Refused: `completionItem/resolve`, for which the server
   would keep the program of a text that is gone.
-- **Colors are of the types and modifiers of the protocol**, and all of a file at once: 3,000 names take 3 ms. Refused: types of
+- **Colors are of the types and modifiers of the protocol**, and all of a file at once. Refused: types of
   its own, as rust-analyzer's, which each editor has to be taught; the parts that changed alone.
 - **An editor is told to ask for its colors and hints again once all is checked**, as they may be from before a change of
   another file, or before a body that reflects was checked.
@@ -44,7 +44,6 @@ the streams, the files and the clock. The times are
   most fields of a message are not read, and a tree of values, an allocation each.
 - **A server that panics ends, and the editor starts it again**, as gopls and clangd do. VS Code does so by itself, and Zed
   by its command. Refused: a small process before the server, which has to read every message and keep every text.
-- **The server is held to two changed copies of each case in the gate**, by a fixed sequence, and was to 90,000 while it was
-  written. Refused: more in the gate, at a second for each two.
+- **The gate holds the server to changed copies of each case**, by a fixed sequence, and to few, as each takes long.
 
 [modified]: https://microsoft.github.io/language-server-protocol/specifications/lsp/3.17/specification/#implementationConsiderations

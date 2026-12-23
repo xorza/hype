@@ -42,7 +42,6 @@ is in `src/lib.rs`, the language in `DESIGN.md`.
   before any condition is computed. It may say more than one type holds, never less. The type stays
   `Columns[Player]`: refused, a new type for each as Zig's
   [`@Type`](https://ziglang.org/documentation/0.14.1/#Type) makes, which no impl of the generic one fits.
-
 - **A `comptime if` keeps the branches it does not choose until the body is checked**: the body is lowered with all of
   them, as if any could run, for its moves and its borrows, and once more with the chosen one, for its `Mir`. Refused:
   taking the others out of the `Mir`, a second way to number its blocks. Cost: a body with a branch not chosen is lowered

@@ -15,10 +15,10 @@ one direction, each after the crates it uses:
 - **`source`** — source files, positions in them, and the `Diagnostic` a reader sees.
 - **`syntax`** — source text to tokens and to a tree: the lexer and the parser.
 - **`manifest`** — what a `package.hype` and a `workspace.hype` state, read from their trees.
+- **`target`** — what an executable runs on: an architecture and a system.
 - **`sema`** — the program being compiled: its packages, modules and trees, what each
   name in them stands for, each function's body with its types and as the blocks it runs in,
   what is wrong with them, and the interpreter that runs a program with nothing wrong.
-- **`target`** — what an executable runs on: an architecture and a system.
 - **`link`** — machine code and data, with the places an address goes, to the bytes of
   an executable: one file a format. It knows no `Mir` and no type.
 - **`codegen`** — a checked program's blocks to machine code for the linker, and the
@@ -91,10 +91,8 @@ Decisions:
   Character Database it is handed, under the repository's `LICENSE-UNICODE`. The script runs by hand, when the
   table moves to a new Unicode version. Refused: reading the files at build time, a build script
   and a download the gate would wait on.
-- **The project writes its own harnesses**, so `~/.agents/rules/rust.md`'s optional `criterion`
-  does not apply: a bench times with `std::time` and `core::hint::black_box`, and an expected-output
-  test reads and compares its own files, written when the first one needs it. Refused: criterion
-  and snapshot crates such as insta.
+- **The project writes its own harnesses**, for benches and for expected output. Refused: criterion, and snapshot crates
+  such as insta.
 
 ## Verification
 
@@ -116,12 +114,11 @@ it fast.
   [`AGENTS.md`](../../tests/AGENTS.md) says what each holds; `corpus`'s `Suite` names them.
 - **A `tests/run/` case runs twice, and the two must agree**: in the interpreter, and as the
   executable `build` writes, started by the test itself. A machine does both for its own target, and in
-  CI each of the four has one. Refused: every case for every target on every machine, which took 12 s
-  for what 2.4 s find, as the library is checked again in every run. Cost: a mistake in the code for
+  CI each of the four has one. Refused: every case for every target on every machine, five times
+  as long, as the library is checked again in every run. Cost: a mistake in the code for
   another target is green here, even one that fails the build: CI's answer is the one that counts.
-- **`run` takes 1.4 s, past the second a test may take**: each of its 145 cases checks the whole library again,
-  65 of the 84 ms one takes. Refused: a check of the functions that a program reaches alone, by which an error in
-  the rest of a package is not told, in both compilers.
+- **`run` may take longer than the second a test has**, as each case checks the whole library again.
+  Refused: a check of the functions that a program reaches alone, by which an error in the rest of a package is not told, in both compilers.
 - **`gate-doctest` is a lane of its own**: `cargo test --tests` leaves doc examples out, and
   `--doc` runs nothing else.
 - **`gate-self` holds the compiler in Hype to this one**, and what that one alone has, its formatter and its
@@ -135,7 +132,7 @@ it fast.
   for one other target in turn, the compiler itself for all. Refused: every case for every target, which takes the suite
   past the 30 seconds one may take. Cost: a build that fails for one other target alone may go unseen on this machine.
 - **The tests of the repository's packages run by the compiler in Hype, as one workspace.** Refused: a member at a time,
-  side by side, which takes as long, 11 s, as three of the members each check most of the compiler
+  side by side, which takes as long, as three of the members each check most of the compiler
   ([measured](../../docs/research/2026-12-22-child-processes.md#the-repositorys-tests-by-the-compiler-in-hype)).
 - **`cargo gate-debug` runs the system's own debugger**, on Windows `dbghelp.dll`, over an executable the compiler
   in Hype writes, and CI alone runs it: a machine needs none to build the compiler.
@@ -147,5 +144,4 @@ it fast.
   version-sorted in each section, `[package]`'s `name` and `version` first and `description` last,
   sections in the [Cargo reference](https://doc.rust-lang.org/cargo/reference/manifest.html)'s
   order.
-- **A crate gets an `AGENTS.md` as it gathers decisions of its own**: `syntax`,
-  `sema` and `codegen` have one.
+- **A crate gets an `AGENTS.md` as it gathers decisions of its own.**

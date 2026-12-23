@@ -1,7 +1,53 @@
 # fmt
 
-Decisions of the formatter, which this compiler alone has. The style itself is [`DESIGN.md`](../../../docs/DESIGN.md)'s,
-under "Formatting".
+Decisions of the one style, and of the formatter that writes it, which this compiler alone has.
+
+## The style
+
+Its measures are in [`DESIGN.md`](../../../docs/DESIGN.md#formatting).
+
+- The formatter breaks the lines, whatever the author's breaks were. Refused: breaks left to the author, as gofmt's,
+  where two layouts of one program pass; a last comma that keeps a list broken, as Zig's and Black's, a comma that means
+  something.
+- A block stays on one line only where it is a value: one expression, no statement, no comment, as
+  [rustfmt](https://doc.rust-lang.org/nightly/style-guide/expressions.html) has it. The body of a function, of a loop
+  and of an `if` that is a statement always breaks, and an empty one is `{ }`. `unsafe { … }` around one expression is a
+  value wherever it stands. Refused: any block of one statement that fits, by which a body moves when it gains a second.
+- An `if` is a value where something takes what it gives: an operand, an argument, what follows `=`, `=>` or `return`,
+  and the last expression of a block where it has an `else`. All of its blocks break or none does.
+- `match` arms, and the members of an `impl`, a `trait` or an `effect`, take a line each. The fields of a struct and the
+  variants of an enum are a list.
+- An array of numbers or characters alone fills its lines, as rustfmt's [short
+  items](https://github.com/rust-lang/rustfmt/blob/master/Configurations.md#short_array_element_width_threshold) do.
+  Refused: an item a line, which makes a table of 128 numbers three screens long.
+- The `uses` of a function stands on a line of its own, two levels in, apart from the body: what a function touches is
+  read in one place, and a signature does not move when it gains an effect. That of a function type stays on its line.
+  Refused: a line of its own only for two effects or more, a second place to look; one level in, where it lines up with
+  the body; the `{` on the next line, as rustfmt lays out
+  [`where`](https://doc.rust-lang.org/nightly/style-guide/items.html), a line more for each function.
+- An attribute stands on a line above an item, and before a field, a variant or a parameter on its line.
+- Neighbouring `@derive` lines become one, its traits in order, as rustfmt [merges
+  them](https://doc.rust-lang.org/nightly/nightly-rustc/rustfmt_nightly/config/struct.MergeDerives.html) and leaves the
+  order, which in Rust may say what a derive does. One with a comment in it or after it joins no other. Refused: a
+  derive a line, a second way to write one thing.
+- Neighbouring `use` lines are sorted, and those of one module become one, its names in order: braces hold two names or
+  more, and those too long for a line fill several. A blank line or a comment starts a new run, and a `use` with a
+  comment in it or after it joins no other. Refused: one sorted block for a file, which takes the author's groups;
+  keeping how the names were grouped, two ways to write one thing; a name a line, 26 of them for some modules.
+- A field whose value is a name as its own is written short, `w:`, for `w: w`, unless a comment stands between the two.
+- One blank line between items, statements, fields or arms stays, more become one, and those at a block's ends go, as
+  [Prettier](https://prettier.io/docs/rationale) has it: where a thought ends is in no token.
+- The outermost list that does not fit breaks first, then the next inside it. A value starts a line of its own after
+  `=`, `=>`, `:` or `else` only where not even its start fits. Refused: a search for the best breaks, whose result no
+  one can tell by hand.
+- A last argument that ends in a block keeps the call on its line: `each(|p| {`.
+- A chain of two calls or more breaks before every `.` after its first name, or after `Type.function(…)`, and a chain of
+  operators after every operator of its level. In the head of an `if` or a loop its lines stand two levels in, apart
+  from the body.
+- A comment is never rewrapped, and one inside a list breaks it. What does not fit after every break, as a long text,
+  stays past the 100 columns.
+
+## The formatter
 
 - **A package over `Ast`, `Tokens` and the text, which gives text back.** Refused: a part of `syntax`,
   which every later stage takes and none would use.

@@ -1,7 +1,7 @@
 # Who sees an item, tests, and code under a condition
 
-Five questions: a mark on functions that run as the program is compiled, `no_std` in the compiler in Rust, tests written `test
-"name" { }`, modules inside a file that a flag turns on, and more kinds of `pub`. The facts are in [the
+Five questions: who sees an item, how a test is written, code that a condition turns on, a mark on functions that run as the
+program is compiled, and `no_std` in the compiler in Rust. The first two are built. The facts are in [the
 research](research/2026-12-23-visibility-tests-comptime.md). Every rule here is decided.
 
 ## The whole of it
@@ -36,20 +36,7 @@ fn enter(map: &Map) {
 
 ## 1. Who sees an item
 
-- **`pub` is the package's and `export` everyone's.** Half of the `pub` items of this repository are named by no other package,
-  and a version only adds, so what is exported by mistake stays for good. A forgotten `export` is an error at the first use, a
-  forgotten `pub(package)` is told to nobody. Refused: `pub(package)` beside a `pub` for everyone, as Rust, whose own RFC says
-  the longer word is left out; the package as the default with a word for private, as Swift, by which nothing in a file says
-  what others use; a folder `internal`, as Go. Cost: `pub` means less than it does in Rust and Zig, and 867 items or more, and
-  their fields and methods, change their word.
-- **`pub(parent)` is the module above and all under it**: from `world/map.hype`, `world`, `world.map` and every `world.*`. 419
-  items of 1,920 need no more. In a module at the top of `src/` it is an error, as there it is `pub`. Refused: `pub(in
-  world.map)`, a path to keep right when a file moves; `pub(super)`, a word that is nowhere else in the language.
-- **What an item's declaration names is seen at least as widely as the item**, which is today's rule for `pub` at each level:
-  `export fn spawn() -> Map` is an error where `Map` is `pub`.
-- **A field, a method, an operation of an effect and a `comptime` binding take the same words.** A variant is seen as its enum
-  is.
-- **No level for the workspace**, as Swift's `package`: its members are packages so that each has an edge.
+In `DESIGN.md`, under Modules.
 
 ## 2. Tests
 
@@ -129,18 +116,3 @@ lsp` do.
 5. **Options** (4): the manifest, the module, `@when` over them, and who sets them.
 6. **The documents**: each decision to `DESIGN.md`, 6 to `compiler/rust/AGENTS.md`, `todo.md` without what is settled, and this
    deleted.
-
-## Decisions
-
-- **What is seen no further than a module names whatever the module sees.** Two folders of `pub(parent)` that do not hold each
-  other are then no error between a private item and what it names, and are one between two `pub(parent)` items of different
-  folders. Refused: the same rule for a private item, which could not then name what its own `use` brought in.
-- **`@non_exhaustive` wants `export`**, as the package names every variant of its own enum, so on a `pub` one it says nothing.
-- **What reached into the library from a case of `tests/run/` is a test of the library**: the pool's blocks, and how Windows'
-  command line is split. Refused: `export` on them, which programs then use; a word that lets the tests of another package past
-  the levels. Cost: the interpreter no longer runs them.
-- **A test's head is a function's, after its name**: `test "a row is read" fn(heap: Heap) { }`, asked for while it was built, in
-  place of `test "a row is read"(heap: Heap)`, which reads as a call of a text and left an `async` test no place. Refused: `test
-  fn a_row_is_read(heap: Heap)`, a sentence written as a name, and the spelling of what is there for tests alone (3).
-- **A test's name has no `\`**, so what is printed, what `--only` takes and what is written are one text.
-- **Among paths a test is `world.map."a row is read"`**, as in the names a debugger shows: a path with blanks has no end.

@@ -78,7 +78,7 @@ Mir ─build→ form ─rewrite, thread, join→ form ─inline, callees first, 
 - **A step that no other needs stays only where the compiler checks itself 1% faster by it.** Refused so: values a loop
   computes anew taken before it, as 2% of the instructions of inner loops could go; vectorizing and unrolling, worth nothing
   to this program.
-- **The backend takes at most half of the time a build of the compiler takes**, both packages of it: 35% now.
+- **The backend takes at most half of the time a build of the compiler takes**, both packages of it.
 
 ## Inlining
 
