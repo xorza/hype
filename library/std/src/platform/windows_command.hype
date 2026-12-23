@@ -1,6 +1,7 @@
 //! What a program on Windows starts another with: its command line and its environment, as texts of
 //! UTF-16. It asks nothing of the system, so its tests run on any.
 
+use intrinsics.{heap_alloc, heap_free, out_of_memory}
 use iter.Iterator
 use ops.Destroy
 use panic.assert
@@ -197,12 +198,3 @@ test "a batch file is told by the end of its name" {
         assert(!is_batch(*name))
     }
 }
-
-@intrinsic
-unsafe fn heap_alloc(size: usize, align: usize) -> Option[*mut u8]
-
-@intrinsic
-unsafe fn heap_free(pointer: *mut u8, size: usize, align: usize)
-
-@intrinsic
-fn out_of_memory() -> Never

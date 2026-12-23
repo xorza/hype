@@ -1,6 +1,6 @@
 use alloc::vec::Vec;
 
-use collections::index;
+use collections::{BitSet, index};
 use syntax::{
     Ast, Asyncness, Linkage, Node, NodeId, NodeList, Safety, TokenId, TokenKind, Visibility,
 };
@@ -16,14 +16,15 @@ use crate::program::module::{Module, ModuleId};
 use crate::program::reported::Reported;
 
 /// The first pass: every module's items become definitions, each under its name, and the
-/// functions of its `impl` blocks with them.
+/// functions of its `impl` blocks with them. A package comes after those it depends on, so of two
+/// of one lang item theirs is the first.
 pub(crate) struct Collector<'p> {
     pub(crate) program: &'p mut Program,
 }
 
 impl Collector<'_> {
     pub(crate) fn run(&mut self) {
-        for module in self.program.modules.ids() {
+        for module in self.modules_in_order() {
             self.parents_at_top(module);
             let file = self.program.modules[module].file;
             let root = self.program.asts[file].node(self.program.asts[file].root());
@@ -36,6 +37,32 @@ impl Collector<'_> {
                 self.item(module, item);
             }
         }
+    }
+
+    /// The modules of each package after those of the packages it depends on, and otherwise as
+    /// they were added.
+    fn modules_in_order(&self) -> Vec<ModuleId> {
+        let Program {
+            packages, modules, ..
+        } = &*self.program;
+        let mut seen = BitSet::new(packages.len());
+        let mut ordered = Vec::new();
+        // Each with whether what it depends on is ordered.
+        let mut open = Vec::new();
+        for root in packages.ids() {
+            open.push((root, false));
+            while let Some((package, is_ready)) = open.pop() {
+                if is_ready {
+                    ordered.extend(modules.ids().filter(|&id| modules[id].package == package));
+                } else if !seen.contains(package) {
+                    seen.insert(package);
+                    open.push((package, true));
+                    let dependencies = packages[package].dependencies.values();
+                    open.extend(dependencies.map(|&dependency| (dependency, false)));
+                }
+            }
+        }
+        ordered
     }
 
     /// Declares the options of a package, whose module `module` is its manifest.

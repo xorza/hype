@@ -3,6 +3,7 @@
 @when(target.os == Os.Macos) module
 
 use fs.OpenMode
+use intrinsics.thread_entry
 use io_error.IoError
 use platform.buffer.new_buffer
 use platform.{c, posix}
@@ -227,7 +228,3 @@ fn result(given: isize) -> Result[usize, IoError] {
 pub(parent) unsafe fn error() -> IoError {
     posix.error(unsafe { *c.__error() })
 }
-
-/// The address of what `pthread_create` starts, which gives its word to `runtime_thread`.
-@intrinsic
-fn thread_entry() -> usize

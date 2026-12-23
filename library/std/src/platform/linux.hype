@@ -4,8 +4,9 @@
 @when(target.os == Os.Linux) module
 
 use fs.OpenMode
+use intrinsics.{atomic_compare_swap, atomic_load, atomic_store, clone, syscall}
 use io_error.IoError
-use platform.atomic.{atomic_compare_swap, atomic_load, atomic_store, atomic_swap}
+use platform.atomic.atomic_swap
 use platform.buffer.{SIZE, new_buffer}
 use platform.posix
 use ptr.from_address
@@ -343,20 +344,3 @@ pub(parent) unsafe fn halt() -> Never {
 pub(parent) fn result(given: isize) -> Result[usize, IoError] {
     if given < 0 { fail posix.error(i32.from(-given)) } else { Ok(usize.from(given)) }
 }
-
-/// Linux's system call `number`, which returns a number below zero for an error.
-@intrinsic
-pub(parent) unsafe fn syscall(
-    number: usize,
-    a: usize,
-    b: usize,
-    c: usize,
-    d: usize,
-    e: usize,
-    f: usize,
-) -> isize
-
-/// A system call that starts a thread, which `runtime_thread` runs in, given the word its stack
-/// starts with.
-@intrinsic
-unsafe fn clone(number: usize, a: usize, b: usize, c: usize, d: usize, e: usize, f: usize) -> isize

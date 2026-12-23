@@ -1,0 +1,25 @@
+// Of two of one lang item the one of the package that depends on the other is the second, though
+// it is the first that is read.
+use json.none.none
+
+@lang(option)
+enum Option[T] { Some(value: T), None }
+
+fn main() {
+    let a: Option[u8] = Some(1)
+    a.drop()
+    none().drop()
+}
+
+//- package
+name = "corpus.err_lang_package"
+dependencies = (json: (path: "json"))
+//- json/package
+name = "corpus.json"
+//- json/none
+@lang(option)
+export enum Option[T] { Some(value: T), None }
+
+export fn none() -> Option[u8] {
+    None
+}

@@ -1,13 +1,20 @@
+corpus.json/options.comments() -> bool
+  Literal true: bool
+corpus.json/lib.when() -> bool
+  Literal true: bool
 options.audio() -> bool
   Literal false: bool
 main.when() -> bool
   Literal false: bool
-corpus.json/options.comments() -> bool
-  Literal true: bool
 main.when() -> bool
   Literal true: bool
-corpus.json/lib.when() -> bool
-  Literal true: bool
+corpus.json/options.depth_max() -> usize
+  Literal 64: usize
+corpus.json/lib.depth_of(row: &[u8]) -> usize
+  Block: usize
+    value: Literal 64: usize
+corpus.json/lib.skip_comment() -> ()
+  Block: ()
 options.rows_max() -> usize
   Literal 8: usize
 options.low() -> i8
@@ -24,8 +31,6 @@ main.sized(rows: &Array[u8, 8]) -> usize
     value: Call depth_of: usize
       Unsize: &[u8]
         Binding rows: &Array[u8, 8]
-corpus.json/options.depth_max() -> usize
-  Literal 64: usize
 main.comptime() -> bool
   And: bool
     Literal false: bool
@@ -54,8 +59,3 @@ main.main() -> ()
         Block: ()
           value: Call skip: ()
       Literal (): ()
-corpus.json/lib.depth_of(row: &[u8]) -> usize
-  Block: usize
-    value: Literal 64: usize
-corpus.json/lib.skip_comment() -> ()
-  Block: ()

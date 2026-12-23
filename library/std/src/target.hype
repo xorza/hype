@@ -1,6 +1,7 @@
 //! What a program is compiled for: `target.os` and `target.arch`, known as it is compiled.
 
 use cmp.Eq
+use intrinsics.{target_arch, target_os}
 use marker.Copy
 
 /// `comptime match target.os { .Linux => ..., .Macos => ..., .Windows => ... }`.
@@ -15,9 +16,3 @@ export enum Arch { Aarch64, X86_64 }
 @lang(os)
 @derive(Copy, Eq)
 export enum Os { Linux, Macos, Windows }
-
-@intrinsic
-fn target_os() -> Os
-
-@intrinsic
-fn target_arch() -> Arch

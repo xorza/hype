@@ -1,3 +1,4 @@
+use collections.bit_set.BitSet
 use program.Program
 use program.builtin.Builtin
 use program.def.{Def, DefId, DefKind, Parent}
@@ -9,7 +10,11 @@ use program.lang.{LangItem, LangMarker}
 use program.lazy.Lazy
 use program.member_key.{ImplItemKey, MemberKey}
 use program.module.{Module, ModuleId}
+use program.package.PackageId
 use program.reported.Reported
+use std.cmp.Eq
+use std.iter.Iterator
+use std.marker.Copy
 use std.panic.panic
 use std.vec.Vec
 use syntax.ast.Ast
@@ -18,12 +23,18 @@ use syntax.token.{TokenId, TokenKind}
 use syntax.tokens.token_text
 
 /// The first pass: every module's items become definitions, each under its name, and the
-/// functions of its `impl` blocks with them.
+/// functions of its `impl` blocks with them. A package comes after those it depends on, so of two
+/// of one lang item theirs is the first.
 pub struct Collector { pub program: &mut Program }
+
+/// A package to order, and whether what it depends on is.
+@derive(Copy)
+struct Open { package: PackageId, is_ready: bool }
 
 impl Collector {
     pub fn run(self: &mut Self) {
-        for module in self.program.modules.ids() {
+        for module in &self.modules_in_order() {
+            let module = *module
             self.parents_at_top(module)
             let file = self.program.modules[module].file
             let items = match self.program.asts[file].node(self.program.asts[file].root()) {
@@ -38,6 +49,37 @@ impl Collector {
                 self.item(module, item)
             }
         }
+    }
+
+    /// The modules of each package after those of the packages it depends on, and otherwise as
+    /// they were added.
+    fn modules_in_order(self: &Self) -> Vec[ModuleId] {
+        let heap = self.program.heap
+        let packages = &self.program.packages
+        let modules = &self.program.modules
+        mut seen = BitSet.new(heap, packages.len())
+        mut ordered: Vec[ModuleId] = Vec.new(heap)
+        mut open: Vec[Open] = Vec.new(heap)
+        for root in packages.ids() {
+            open.push(Open(package: root, is_ready: false))
+            loop {
+                let Open(package:, is_ready:) = open.pop() else break
+                if is_ready {
+                    for id in modules.ids() {
+                        if modules[id].package == package {
+                            ordered.push(id)
+                        }
+                    }
+                } else if !seen.contains(package) {
+                    seen.insert(package)
+                    open.push(Open(package:, is_ready: true))
+                    for (value: dependency, ..) in &packages[package].dependencies {
+                        open.push(Open(package: *dependency, is_ready: false))
+                    }
+                }
+            }
+        }
+        ordered
     }
 
     /// Declares the options of a package, whose module `module` is its manifest.

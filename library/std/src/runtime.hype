@@ -1,9 +1,9 @@
 //! What an executable's intrinsics call. Its heap is pools over the system's pages, in pages of
 //! their own.
 
+use intrinsics.{atomic_compare_swap, atomic_load}
 use marker.Copy
 use mem.size_of
-use platform.atomic.{atomic_compare_swap, atomic_load}
 use platform.{linux_child, system}
 use pool.{PAGE, Pages, pages_of}
 use pools

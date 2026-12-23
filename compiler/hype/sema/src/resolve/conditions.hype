@@ -337,7 +337,8 @@ fn variant_equal(
 }
 
 /// What of the target is asked at `node`, where `depth` bindings lead to it: `target.os`, which is
-/// a `comptime` binding of the library's, or a binding of that.
+/// a `comptime` binding of the library's, or a binding of that. It holds what an intrinsic gives
+/// that the package of the item declares.
 fn asked(resolver: &mut Resolver, node: NodeId, depth: u32) -> Option[Asked] {
     if resolver.node(node) is .Call(callee:, ..) {
         let def = resolver.program.defs[declared_at(resolver, callee)?]
@@ -347,7 +348,8 @@ fn asked(resolver: &mut Resolver, node: NodeId, depth: u32) -> Option[Asked] {
             _ => return None,
         }
         let of = resolver.program.defs[resolver.program.lang.get(item)?]
-        return (def.module == of.module).then(|| asked)
+        let modules = &resolver.program.modules
+        return (modules[def.module].package == modules[of.module].package).then(|| asked)
     }
     let (def:, value:) = binding_at(resolver, node)?
     if depth == BINDING_DEPTH_MAX {

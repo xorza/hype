@@ -1,3 +1,19 @@
+corpus.lib/api.Api.widened(self: &Api) -> i32
+  Block: i32
+    value: Call step: i32
+      Field own: i32
+        Deref: Api
+          Binding self: &Api
+corpus.lib/api.make() -> Api
+  Block: Api
+    value: Struct: Api
+      wide: Literal 1: i32
+      own: Literal 2: i32
+corpus.lib/inner.step(value: i32) -> i32
+  Block: i32
+    value: Add: i32
+      Binding value: i32
+      Literal 1: i32
 main.main() -> ()
   Block: ()
     Let map: Map
@@ -76,19 +92,3 @@ world.map.tile.edge.edge() -> i32
       Field near: i32
         Call Tile.new: Tile
           Literal 2: i32
-corpus.lib/api.Api.widened(self: &Api) -> i32
-  Block: i32
-    value: Call step: i32
-      Field own: i32
-        Deref: Api
-          Binding self: &Api
-corpus.lib/api.make() -> Api
-  Block: Api
-    value: Struct: Api
-      wide: Literal 1: i32
-      own: Literal 2: i32
-corpus.lib/inner.step(value: i32) -> i32
-  Block: i32
-    value: Add: i32
-      Binding value: i32
-      Literal 1: i32

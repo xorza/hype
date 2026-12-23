@@ -1,0 +1,6 @@
+src/main.hype:6:6: error: `Option` is already declared
+enum Option[T] { Some(value: T), None }
+     ^^^^^^
+json/src/none.hype:2:13: note: declared here
+export enum Option[T] { Some(value: T), None }
+            ^^^^^^

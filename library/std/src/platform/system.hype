@@ -3,6 +3,7 @@
 //! no signature tells of it: the implementation of an effect that calls one answers for that.
 
 use fs.OpenMode
+use intrinsics.start_data
 use io_error.IoError
 use panic.{assert, panic}
 use platform.{linux, linux_child, macos, macos_child, windows, windows_child}
@@ -533,10 +534,6 @@ pub unsafe fn kill_child(process: i64) -> Result[(), IoError] {
         }
     }
 }
-
-/// The words, each zero but those the system wrote as it started the program.
-@intrinsic
-unsafe fn start_data() -> *mut usize
 
 test "pages start where they are asked to" {
     unsafe {

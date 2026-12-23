@@ -1,3 +1,21 @@
+corpus.shapes/main.is_round(shape: &Shape) -> bool
+  Block: bool
+    value: Match: bool
+      Arm: bool
+        Deref: &Shape
+          Variant Circle: Shape
+            r: Wild: i32
+        Literal true: bool
+      Arm: bool
+        Or: &Shape
+          Deref: &Shape
+            Variant Rect: Shape
+              w: Wild: i32
+              h: Wild: i32
+          Deref: &Shape
+            Variant Empty: Shape
+        Literal false: bool
+      Binding shape: &Shape
 main.File.close(self: File) -> ()
   Block: ()
     Let: File
@@ -164,22 +182,4 @@ main.named(shape: &Shape) -> bool
             r: Literal 3: i32
         Deref: &Shape
           Variant Empty: Shape
-      Binding shape: &Shape
-corpus.shapes/main.is_round(shape: &Shape) -> bool
-  Block: bool
-    value: Match: bool
-      Arm: bool
-        Deref: &Shape
-          Variant Circle: Shape
-            r: Wild: i32
-        Literal true: bool
-      Arm: bool
-        Or: &Shape
-          Deref: &Shape
-            Variant Rect: Shape
-              w: Wild: i32
-              h: Wild: i32
-          Deref: &Shape
-            Variant Empty: Shape
-        Literal false: bool
       Binding shape: &Shape

@@ -1,6 +1,7 @@
 //! What a program on Windows is started with, as the other systems give it: the arguments and the
 //! environment as lists of pointers to UTF-8, each ended by a zero.
 
+use intrinsics.{heap_alloc, out_of_memory}
 use mem.{align_of, size_of}
 use panic.assert
 use platform.utf16.{Units, Utf8Writer}
@@ -161,12 +162,6 @@ fn block(size: usize, align: usize) -> *mut u8 {
         None => out_of_memory(),
     }
 }
-
-@intrinsic
-unsafe fn heap_alloc(size: usize, align: usize) -> Option[*mut u8]
-
-@intrinsic
-fn out_of_memory() -> Never
 
 /// Whether the texts from `starts` on are `wanted`, `None` for one that is no UTF-8.
 fn are(starts: *mut *mut u8, wanted: &[Option[&Str]]) -> bool {

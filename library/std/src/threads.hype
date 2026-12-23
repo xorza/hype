@@ -2,6 +2,7 @@
 
 use alloc.Heap
 use box.Box
+use intrinsics.{heap_alloc, heap_free, start_thread}
 use marker.{Send, Sync}
 use mem.{align_of, size_of}
 use panic.{assert, panic}
@@ -215,12 +216,3 @@ fn emptied(blocks: &mut Vec[Box[u64]]) -> u64 {
     blocks.clear()
     total
 }
-
-@intrinsic
-unsafe fn start_thread(thread: *mut u64, argument: *mut u8) -> bool
-
-@intrinsic
-unsafe fn heap_alloc(size: usize, align: usize) -> Option[*mut u8]
-
-@intrinsic
-unsafe fn heap_free(pointer: *mut u8, size: usize, align: usize)

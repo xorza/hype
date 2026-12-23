@@ -1,3 +1,5 @@
+corpus.lib/main."of a dependency"() -> ()
+  Block: ()
 main.<SystemClock as Clock>.now(self: &mut SystemClock) -> i64
   Block: i64
     value: Literal 1: i64
@@ -19,6 +21,4 @@ fmt.is_test(name: &Str) -> bool
   Block: bool
     value: Literal true: bool
 fmt.no_test() -> ()
-  Block: ()
-corpus.lib/main."of a dependency"() -> ()
   Block: ()

@@ -54,8 +54,6 @@ use std.out.Out
 
 Both compilers, in this order, as each leaves the gate green.
 
-1. **One of each `@lang` item** (3), with a case.
-2. **`intrinsics.hype`** (3) in `std`, before it is split.
 3. **`core` as a package of the workspace** (1): the files move, and every `use` in the library, the compiler, the examples
    and the tests with them, by a script.
 4. **Always there** (2): the name, the text in each compiler, the folder that takes its place. Cases that declare items of their
@@ -65,3 +63,13 @@ Both compilers, in this order, as each leaves the gate green.
 6. **A case with no dependency at all**: `Option`, ranges, `==` and `${…}`, and the status it ends with.
 7. **The documents**: the rules to `DESIGN.md` and `library/AGENTS.md`, and this deleted. `DESIGN.md` says today that any package
    may hold `@lang` items and that the library is not built in: both are said anew there.
+
+## Decisions
+
+- **A package's items are read after those of the packages it depends on**, so the later of two `@lang` items is the one of the
+  package that depends on the other, whichever is asked for first. As
+  [Rust compiles a crate](https://doc.rust-lang.org/rustc/what-is-rustc.html#basic-usage) after those it uses. Refused: moving
+  the marker over once the second is found, as the first by then has fields, an `impl` and a name in its module.
+- **An intrinsic that a program names stands in the module it is named by**, as `size_of` in `mem` and `panic` in `panic`, and
+  `intrinsics.hype` has the others. Refused: all in the one file, by which a program writes `core.intrinsics.size_of` or a name
+  has two homes.

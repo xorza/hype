@@ -1,0 +1,105 @@
+//! What the compiler supplies to the library's own code. An intrinsic that a program names stands in
+//! the module it is named by, as `mem.size_of` does.
+
+use target
+use target.{Arch, Os}
+
+@intrinsic
+pub fn target_os() -> Os
+
+@intrinsic
+pub fn target_arch() -> Arch
+
+/// `size` bytes of the heap at a multiple of `align`, or `None` where it has no more or
+/// `align` is no power of two of 4096 at most.
+@intrinsic
+pub unsafe fn heap_alloc(size: usize, align: usize) -> Option[*mut u8]
+
+/// Gives back what `heap_alloc` gave, of the size and the alignment it was asked.
+@intrinsic
+pub unsafe fn heap_free(pointer: *mut u8, size: usize, align: usize)
+
+/// Panics: the heap has no more memory to give.
+@intrinsic
+pub fn out_of_memory() -> Never
+
+/// Prints `text` on the standard error.
+@intrinsic
+pub fn panic_text(text: &Str)
+
+/// Ends the program with the status 101.
+@intrinsic
+pub fn panic_end() -> Never
+
+/// Waits until no thread holds the lock in the word, and holds it.
+@intrinsic
+pub unsafe fn lock(word: *mut u64)
+
+@intrinsic
+pub unsafe fn unlock(word: *mut u64)
+
+/// The number there.
+@intrinsic
+pub unsafe fn atomic_load(from: *mut u64) -> u64
+
+@intrinsic
+pub unsafe fn atomic_store(to: *mut u64, value: u64)
+
+/// The number there, and `new` in its place where that is `expected`.
+@intrinsic
+pub unsafe fn atomic_compare_swap(at: *mut u64, expected: u64, new: u64) -> u64
+
+/// Starts a thread that takes `argument`, whose word is `thread`, and gives whether it could.
+@intrinsic
+pub unsafe fn start_thread(thread: *mut u64, argument: *mut u8) -> bool
+
+/// The words, each zero but those the system wrote as it started the program.
+@intrinsic
+pub unsafe fn start_data() -> *mut usize
+
+/// Linux's system call `number`, which returns a number below zero for an error.
+@intrinsic
+@when(target.os == Os.Linux)
+pub unsafe fn syscall(
+    number: usize,
+    a: usize,
+    b: usize,
+    c: usize,
+    d: usize,
+    e: usize,
+    f: usize,
+) -> isize
+
+/// A system call that starts a thread, which `runtime_thread` runs in, given the word its stack
+/// starts with.
+@intrinsic
+@when(target.os == Os.Linux)
+pub unsafe fn clone(
+    number: usize,
+    a: usize,
+    b: usize,
+    c: usize,
+    d: usize,
+    e: usize,
+    f: usize,
+) -> isize
+
+/// A system call that starts a child, which `runtime_child` runs in, given the word its stack
+/// starts with.
+@intrinsic
+@when(target.os == Os.Linux)
+pub unsafe fn clone_child(
+    number: usize,
+    a: usize,
+    b: usize,
+    c: usize,
+    d: usize,
+    e: usize,
+    f: usize,
+) -> isize
+
+/// The address of what `pthread_create` and `CreateThread` start, which gives its word to
+/// `runtime_thread`.
+@intrinsic
+@when(target.os != Os.Linux)
+pub fn thread_entry() -> usize

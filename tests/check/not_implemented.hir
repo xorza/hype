@@ -1,3 +1,6 @@
+corpus.lib/work.later() -> i32
+  Block: Never
+    value: Call not_implemented: Never
 main.load(path: &Str) -> i32
   Block: Never
     value: Call not_implemented: Never
@@ -47,6 +50,3 @@ fmt.is_test(name: &Str) -> bool
     value: Literal true: bool
 fmt.no_test() -> ()
   Block: ()
-corpus.lib/work.later() -> i32
-  Block: Never
-    value: Call not_implemented: Never

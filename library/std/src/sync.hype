@@ -1,8 +1,9 @@
 //! What several threads change through a `&`.
 
+use intrinsics.{atomic_compare_swap, atomic_load, atomic_store, lock, unlock}
 use marker.{Copy, Send, Sync}
 use ops.{AddAssign, SubAssign}
-use platform.atomic.{atomic_compare_swap, atomic_load, atomic_store, atomic_swap}
+use platform.atomic.atomic_swap
 
 /// A value that several threads change, one at a time: `counts.lock(|c| c.push(x))`. A closure that
 /// locks the `Mutex` it is called by never returns, or ends the program.
@@ -189,9 +190,3 @@ impl AtomicValue for usize {
         usize.wrapping_from(word)
     }
 }
-
-@intrinsic
-unsafe fn lock(word: *mut u64)
-
-@intrinsic
-unsafe fn unlock(word: *mut u64)

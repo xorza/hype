@@ -13,7 +13,7 @@ use crate::program::def::{Def, DefId, DefKind, Parent};
 use crate::program::error::SemaError;
 use crate::program::impl_block::{ImplBlock, ImplOf};
 use crate::program::lang::LangItem;
-use crate::program::module::Entity;
+use crate::program::module::{Entity, ModuleId};
 use crate::program::reported::Reported;
 use crate::resolve::Resolver;
 
@@ -330,13 +330,15 @@ impl Resolver<'_> {
     }
 
     /// What of the target is asked at `node`, where `depth` bindings lead to it: `target.os`, which
-    /// is a `comptime` binding of the library's, or a binding of that.
+    /// is a `comptime` binding of the library's, or a binding of that. It holds what an intrinsic
+    /// gives that the package of the item declares.
     fn asked(&mut self, node: NodeId, depth: u32) -> Option<Asked> {
         if let Node::Call { callee, .. } = self.node(node) {
             let Def { module, name, .. } = self.program.defs[self.declared_at(callee)?];
             let is_of = |item| {
                 let def = self.program.lang.get(item);
-                def.is_some_and(|def| self.program.defs[def].module == module)
+                let package = |module: ModuleId| self.program.modules[module].package;
+                def.is_some_and(|def| package(self.program.defs[def].module) == package(module))
             };
             return match &self.program.symbols[name] {
                 "target_os" if is_of(LangItem::Os) => Some(Asked::Os),

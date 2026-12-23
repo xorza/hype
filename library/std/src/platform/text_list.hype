@@ -1,6 +1,7 @@
 //! The arguments and the environment of a program as C has them.
 
 use env.value_of
+use intrinsics.{heap_alloc, heap_free, out_of_memory}
 use mem.{align_of, size_of}
 use ops.Destroy
 use panic.assert
@@ -120,12 +121,3 @@ impl Destroy for TextList {
         unsafe { heap_free(self.start.cast(), self.size, align_of[*mut u8]()) }
     }
 }
-
-@intrinsic
-unsafe fn heap_alloc(size: usize, align: usize) -> Option[*mut u8]
-
-@intrinsic
-unsafe fn heap_free(pointer: *mut u8, size: usize, align: usize)
-
-@intrinsic
-fn out_of_memory() -> Never

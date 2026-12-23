@@ -1,6 +1,7 @@
 //! How a program ends where it went wrong.
 
 use fmt.Show
+use intrinsics.{panic_end, panic_text}
 use text_buffer.show_buffered
 
 /// Prints where it is called and `message` on the standard error, and ends the program with
@@ -38,9 +39,3 @@ fn panic_at(place: &Str, message: Fmt) -> Never {
     show_buffered("${place}${message}", |text| panic_text(text))
     panic_end()
 }
-
-@intrinsic
-fn panic_text(text: &Str)
-
-@intrinsic
-fn panic_end() -> Never

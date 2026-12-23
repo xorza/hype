@@ -1,3 +1,3 @@
 --- stderr
-hype.std/src/alloc.hype:39:18: error: a reference or a pointer is used after what it refers to ended
+hype.std/src/alloc.hype:40:18: error: a reference or a pointer is used after what it refers to ended
 --- status 1

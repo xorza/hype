@@ -5,11 +5,10 @@
 @when(target.os == Os.Linux) module
 
 use fs.OpenMode
+use intrinsics.{clone_child, syscall}
 use io_error.IoError
 use platform.buffer.{Buffer, SIZE, new_buffer}
-use platform.linux.{
-    CLONE, SIG_DFL, close, map, number, on_broken_pipe, open, result, syscall, unmap,
-}
+use platform.linux.{CLONE, SIG_DFL, close, map, number, on_broken_pipe, open, result, unmap}
 use platform.{posix, system}
 use platform.text_list.TextList
 use process.{ChildFiles, Command, Ended, Pipe, Ready, Started}
@@ -221,16 +220,3 @@ pub(parent) unsafe fn kill(process: i64) -> Result[(), IoError] {
     let process = usize.wrapping_from(process)
     result(unsafe { syscall(KILL, process, SIGKILL, 0, 0, 0, 0) })?.drop()
 }
-
-/// A system call that starts a child, which `runtime_child` runs in, given the word its stack
-/// starts with.
-@intrinsic
-unsafe fn clone_child(
-    number: usize,
-    a: usize,
-    b: usize,
-    c: usize,
-    d: usize,
-    e: usize,
-    f: usize,
-) -> isize
