@@ -37,13 +37,16 @@ Decisions:
   give an outline or tell a type from a value by its place.
 - **The generated parser is committed**: Zed compiles `src/parser.c` and `src/scanner.c` at the
   pinned commit and never runs `tree-sitter generate`. `tree-sitter generate --js-runtime native`
-  writes them with the CLI's own JavaScript engine, without Node.
+  writes them with the CLI's own JavaScript engine, without Node. The CLI is the version
+  `check_grammars.py` names, as each writes its own C.
 - **The scanner is C**, the one language Zed compiles a grammar's code from. It reads the two
   tokens the compiler tells apart by looking past the next one, the line end that closes a
   statement and the comma that goes on a function type's `uses` list, and the parts of a text
   block, whose indentation its last line says.
 - **`extension.toml` pins the commit of the grammars' last change**, which Zed fetches from GitHub:
-  a change to a grammar is pushed, then the pin moves to its commit.
+  a change to a grammar is pushed, then the pin moves to its commit. Until it does, Zed refuses a language
+  whose queries name a new node, so `check_grammars.py` fails on a pin that is not pushed or whose parsers
+  are not `HEAD`'s, and on a query that its grammar does not hold.
 - **Zed starts the server, VS Code does not yet.** Zed asks an extension's Rust code for the command, so `zed` has a
   crate on [`zed_extension_api`](https://docs.rs/zed_extension_api), the one dependency of the repository, in no
   workspace of the compiler in Rust. It takes the `hype` of the settings, `lsp.hype.binary.path`, or of the project's path.
