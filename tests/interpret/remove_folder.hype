@@ -1,0 +1,12 @@
+//- package
+name = "corpus.remove_folder"
+allow_unsafe = ["hype.std"]
+dependencies = (std: (path: "../library/std"))
+//- main
+// The interpreter takes no folder away, and says so.
+use std.fs.Fs
+
+fn main()
+        uses Fs {
+    Fs.remove_folder("remove_folder/src").drop()
+}

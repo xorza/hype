@@ -74,6 +74,16 @@ in [`DESIGN.md`](../docs/DESIGN.md), "Packages".
 - **`Fs.list` gives names in order**, which each system has its own way of, and a name that is no UTF-8 is an error.
 - **A path is a `&Str`, and its parts are functions of `core.path`.** Refused: a type, which each call that takes a path
   would convert to. A `/` parts names on every system, and on Windows a `\\` too.
+- **On Windows a path is absolute with a drive and a separator, `C:/a`, or as a share, `//server/share`**, and `/a` is not, as it
+  is read from the drive a program runs on: joined to a folder it is on that one's drive or share. A path with a drive stays itself,
+  and `C:` joined with `a` is `C:a`. As [Rust](https://doc.rust-lang.org/std/path/struct.Path.html#method.is_absolute),
+  [Go](https://pkg.go.dev/path/filepath#IsAbs) and Python
+  [since 3.13](https://docs.python.org/3/library/os.path.html#os.path.isabs). Refused: one answer to `/a` on every system, which says
+  that a path is fixed where it is not. Cost: it differs between the systems, as they do.
+- **What is only to be read is moved over and taken away on Windows too**, as on the other systems the rights of its folder
+  alone say so: the mark is taken off first, and put back where the system refuses for another reason.
+- **A file may be run as a program where the system says so, `Fs.is_program`**, by which `find_program` passes over the others as a
+  shell does. On Windows every file may, as none is marked.
 - **A file is made one a program is run from as it is opened**, by `OpenMode.WriteProgram`, as Windows has no such mark.
 - **`Box` is reached through two functions the compiler finds**, so the pointer and its `unsafe` stay
   here.

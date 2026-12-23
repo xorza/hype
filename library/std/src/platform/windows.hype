@@ -4,13 +4,16 @@
 
 @when(target.os == Os.Windows) module
 
+use core.alloc.Heap
+use core.cmp.Eq
 use core.io_error.IoError
 use core.iter.Iterator
+use core.marker.Copy
 use core.panic.assert
 use core.ptr.from_address
 use core.{slice, target}
 use core.target.Os
-use fs.OpenMode
+use fs.{File, Fs, OpenMode}
 use intrinsics.{heap_alloc, heap_free, out_of_memory, thread_entry}
 use platform.buffer.{Buffer, SIZE, new_buffer}
 use platform.{kernel32, windows_start}
@@ -55,8 +58,8 @@ comptime CTRL_Z = 0x1a_u16
 /// The most units one read of a console asks for: the buffer has room for one more.
 comptime CONSOLE_PIECE = 2047_usize
 
-/// The most bytes one read or one write is asked for.
-comptime PIECE_MAX = 0x40000000_usize
+/// The most units of a name.
+comptime NAME_MAX = 255_usize
 
 /// `size` bytes of new pages, readable and writable, or `None` where the system has none.
 pub(parent) unsafe fn map(size: usize) -> Option[*mut u8] {
@@ -128,6 +131,11 @@ impl Wide {
     }
 }
 
+/// What an operation wants at its path. A folder where a file is wanted is `IsAFolder`, and else what the system
+/// says.
+@derive(Copy, Eq)
+enum Wanted { File, Folder }
+
 /// A path as UTF-16, with a zero after it and room for two units more.
 pub(parent) struct WidePath { buffers: Array[Buffer, 3], len: usize }
 
@@ -155,15 +163,35 @@ impl WidePath {
 
     /// Why the system did not do what it was asked of the path. Two of its errors are of more cases
     /// than one, which the other systems tell apart.
-    fn error(self: &mut Self) -> IoError {
+    fn error(self: &mut Self, wanted: Wanted) -> IoError {
         let code = unsafe { last_error() }
-        if code == ERROR_ACCESS_DENIED && unsafe { is_a_folder(self.start()) } {
+        if code == ERROR_ACCESS_DENIED && wanted == Wanted.File && unsafe {
+            is_a_folder(self.start())
+        } {
             return IoError.IsAFolder
         }
-        if code == ERROR_PATH_NOT_FOUND && unsafe { is_below_file(self.start()) } {
-            return IoError.NotAFolder
+        if code == ERROR_PATH_NOT_FOUND {
+            if self.has_long_name() {
+                return IoError.InvalidPath
+            }
+            if unsafe { is_below_file(self.start()) } {
+                return IoError.NotAFolder
+            }
         }
         error(code)
+    }
+
+    /// Whether a name is longer than any file's.
+    fn has_long_name(self: &mut Self) -> bool {
+        mut len = 0_usize
+        for at in 0..self.len {
+            let unit = unsafe { self.start().add(at).read() }
+            len = if is_separator(unit) { 0 } else { len + 1 }
+            if len > NAME_MAX {
+                return true
+            }
+        }
+        false
     }
 }
 
@@ -186,7 +214,7 @@ fn open_by(path: &Str, access: u32, disposition: u32, flags: u32) -> Result[i32,
     let file = unsafe {
         kernel32.CreateFileW(path.start(), access, SHARE_ALL, 0, disposition, flags, 0)
     }
-    if file == -1 { fail path.error() } else { Ok(i32.wrapping_from(file)) }
+    if file == -1 { fail path.error(Wanted.File) } else { Ok(i32.wrapping_from(file)) }
 }
 
 /// Opens what is at a path, a folder too, to ask of it and no more: what a link leads to.
@@ -209,6 +237,10 @@ pub(parent) unsafe fn is_folder(path: &Str) -> Result[bool, IoError] {
 }
 
 pub(parent) unsafe fn list(path: &Str, give: &mut fn(&[u8])) -> Result[(), IoError] {
+    // Its pattern would be of the root.
+    if path.is_empty() {
+        fail IoError.NotFound
+    }
     mut pattern = new_wide_path(path)
     pattern.push(0x5c)
     pattern.push(0x2a)
@@ -217,7 +249,13 @@ pub(parent) unsafe fn list(path: &Str, give: &mut fn(&[u8])) -> Result[(), IoErr
     let found = buffer.as_mut_slice().as_mut_ptr()
     let find = unsafe { kernel32.FindFirstFileW(pattern.start(), found) }
     if find == -1 {
-        fail pattern.error()
+        let why = pattern.error(Wanted.Folder)
+        // The root of a disk with nothing on it has no `.` either.
+        return if why == IoError.NotFound && unsafe { is_folder(path) } == Ok(true) {
+            Ok(())
+        } else {
+            fail why
+        }
     }
     defer close_find(find)
     loop {
@@ -260,46 +298,57 @@ fn give_bytes(units: &[u16], give: &mut fn(&[u8])) {
 pub(parent) unsafe fn make_folder(path: &Str) -> Result[(), IoError] {
     mut path = new_wide_path(path)
     let made = unsafe { kernel32.CreateDirectoryW(path.start(), 0) }
-    if made == 0 { fail path.error() } else { Ok(()) }
+    if made == 0 { fail path.error(Wanted.Folder) } else { Ok(()) }
 }
 
 pub(parent) unsafe fn remove(path: &Str) -> Result[(), IoError] {
     mut path = new_wide_path(path)
-    unsafe {
-        if kernel32.DeleteFileW(path.start()) != 0 {
-            return Ok(())
-        }
-        let why = path.error()
-        // One that is only to be read is removed on the other systems, as it is its folder that
-        // changes.
-        let attributes = kernel32.GetFileAttributesW(path.start())
-        let is_locked = attributes != INVALID_ATTRIBUTES &&
-            attributes & FILE_ATTRIBUTE_READONLY != 0 &&
-            attributes & FILE_ATTRIBUTE_DIRECTORY == 0
-        if !is_locked || kernel32.SetFileAttributesW(path.start(), FILE_ATTRIBUTE_NORMAL) == 0 {
-            fail why
-        }
-        if kernel32.DeleteFileW(path.start()) == 0 {
-            let why = path.error()
-            kernel32.SetFileAttributesW(path.start(), attributes).drop()
-            fail why
-        }
-    }
-    Ok(())
+    unsafe { change(&mut path, Wanted.File, |path| unsafe { kernel32.DeleteFileW(path) }) }
 }
 
 pub(parent) unsafe fn remove_folder(path: &Str) -> Result[(), IoError] {
     mut path = new_wide_path(path)
-    let removed = unsafe { kernel32.RemoveDirectoryW(path.start()) }
-    if removed == 0 { fail path.error() } else { Ok(()) }
+    unsafe { change(&mut path, Wanted.Folder, |path| unsafe { kernel32.RemoveDirectoryW(path) }) }
 }
 
 pub(parent) unsafe fn rename(from: &Str, to: &Str, what: Moved) -> Result[(), IoError] {
     mut from = new_wide_path(from)
     mut to = new_wide_path(to)
-    let flags = if what == Moved.File { MOVEFILE_REPLACE_EXISTING } else { 0 }
-    let is_moved = unsafe { kernel32.MoveFileExW(from.start(), to.start(), flags) }
-    if is_moved == 0 { fail to.error() } else { Ok(()) }
+    let from = from.start()
+    let (wanted:, flags:) = match what {
+        .File => (wanted: Wanted.File, flags: MOVEFILE_REPLACE_EXISTING),
+        .Folder => (wanted: Wanted.Folder, flags: 0_u32),
+    }
+    unsafe { change(&mut to, wanted, |to| unsafe { kernel32.MoveFileExW(from, to, flags) }) }
+}
+
+/// Has `act` take away or replace what is at a path, and gives 0 where it did not. One that is only to be read is no
+/// obstacle on the other systems, as it is its folder that changes.
+unsafe fn change(
+    path: &mut WidePath,
+    wanted: Wanted,
+    act: &mut fn(*mut u16) -> i32,
+) -> Result[(), IoError] {
+    unsafe {
+        if act(path.start()) != 0 {
+            return Ok(())
+        }
+        let why = path.error(wanted)
+        let attributes = kernel32.GetFileAttributesW(path.start())
+        let is_folder = attributes & FILE_ATTRIBUTE_DIRECTORY != 0
+        let is_locked = attributes != INVALID_ATTRIBUTES &&
+            attributes & FILE_ATTRIBUTE_READONLY != 0 &&
+            is_folder == (wanted == Wanted.Folder)
+        if !is_locked || kernel32.SetFileAttributesW(path.start(), FILE_ATTRIBUTE_NORMAL) == 0 {
+            fail why
+        }
+        if act(path.start()) == 0 {
+            let why = path.error(wanted)
+            kernel32.SetFileAttributesW(path.start(), attributes).drop()
+            fail why
+        }
+        Ok(())
+    }
 }
 
 pub(parent) unsafe fn real_path(path: &Str, give: &mut fn(&[u8])) -> Result[(), IoError] {
@@ -317,12 +366,13 @@ pub(parent) unsafe fn real_path(path: &Str, give: &mut fn(&[u8])) -> Result[(), 
         if len >= 4096 {
             fail IoError.InvalidPath
         }
-        let real = slice.from_parts(units, usize.from(len))
-        // `\\?\C:\a`, where `C:\a` says the same.
-        let has_drive = real.len() > 5 && real[5] == 0x3a
-        give_bytes(if has_drive { &real[4..] } else { real }, give)
+        give_bytes(without_mark(slice.from_parts_mut(units, usize.from(len))), give)
         Ok(())
     }
+}
+
+fn is_separator(unit: u16) -> bool {
+    unit == 0x2f || unit == 0x5c
 }
 
 unsafe fn is_a_folder(path: *u16) -> bool {
@@ -337,7 +387,7 @@ unsafe fn is_below_file(path: *mut u16) -> bool {
         while path.add(at).read() != 0 {
             let unit = path.add(at).read()
             // The path up to a `/` or a `\`.
-            if at > 0 && (unit == 0x2f || unit == 0x5c) {
+            if at > 0 && is_separator(unit) {
                 path.add(at).write(0)
                 let attributes = kernel32.GetFileAttributesW(path)
                 path.add(at).write(unit)
@@ -351,8 +401,21 @@ unsafe fn is_below_file(path: *mut u16) -> bool {
     false
 }
 
+/// `C:\a` of `\\?\C:\a`, and `\\server\share\a` of `\\?\UNC\server\share\a`: after the mark a `/` parts no names.
+fn without_mark(real: &mut [u16]) -> &[u16] {
+    if real.len() > 5 && real[5] == 0x3a {
+        return &real[4..]
+    }
+    // `UNC\`.
+    if real.len() > 8 && &real[4..8] == &[0x55_u16, 0x4e, 0x43, 0x5c] {
+        real[6] = 0x5c
+        return &real[6..]
+    }
+    real
+}
+
 pub(parent) unsafe fn read(file: i32, into: &mut [u8]) -> Result[usize, IoError] {
-    let len = piece(into.len())
+    let len = u32.from(into.len())
     mut count = 0_u32
     let is_read = unsafe { kernel32.ReadFile(handle(file), into.as_mut_ptr(), len, &mut count, 0) }
     if is_read == 0 {
@@ -364,14 +427,10 @@ pub(parent) unsafe fn read(file: i32, into: &mut [u8]) -> Result[usize, IoError]
 }
 
 pub(parent) unsafe fn write(file: i32, bytes: &[u8]) -> Result[usize, IoError] {
-    let len = piece(bytes.len())
+    let len = u32.from(bytes.len())
     mut count = 0_u32
     let is_written = unsafe { kernel32.WriteFile(handle(file), bytes.as_ptr(), len, &mut count, 0) }
     if is_written == 0 { fail error(unsafe { last_error() }) } else { Ok(usize.from(count)) }
-}
-
-pub(parent) fn piece(len: usize) -> u32 {
-    u32.from(if len > PIECE_MAX { PIECE_MAX } else { len })
 }
 
 pub(parent) unsafe fn close(file: i32) {
@@ -584,6 +643,43 @@ pub(parent) fn error(code: u32) -> IoError {
         206 => IoError.InvalidPath,
         232 => IoError.BrokenPipe,
         267 => IoError.NotAFolder,
+        // A person's part of a disk is full.
+        1295 => IoError.NoSpace,
         _ => IoError.Other(i32.wrapping_from(code)),
     }
+}
+
+test "a path loses the mark that keeps a `/` from parting names" {
+    // `\\?\C:\a`, `\\?\UNC\s\t` and `\\?\V\a`.
+    mut drive = [0x5c_u16, 0x5c, 0x3f, 0x5c, 0x43, 0x3a, 0x5c, 0x61]
+    assert(without_mark(&mut drive) == &[0x43_u16, 0x3a, 0x5c, 0x61])
+    mut share = [0x5c_u16, 0x5c, 0x3f, 0x5c, 0x55, 0x4e, 0x43, 0x5c, 0x73, 0x5c, 0x74]
+    assert(without_mark(&mut share) == &[0x5c_u16, 0x5c, 0x73, 0x5c, 0x74])
+    mut other = [0x5c_u16, 0x5c, 0x3f, 0x5c, 0x56, 0x5c, 0x61]
+    assert(without_mark(&mut other).len() == 7)
+}
+
+@when(test)
+fn make_read_only(path: &Str) {
+    mut path = new_wide_path(path)
+    assert(unsafe { kernel32.SetFileAttributesW(path.start(), FILE_ATTRIBUTE_READONLY) } != 0)
+}
+
+test "what is only to be read is replaced and removed" fn(heap: Heap) -> Result[(), IoError]
+        uses Fs {
+    Fs.make_folders("build/fs-read-only/a")?
+    for path in &["build/fs-read-only/b", "build/fs-read-only/c"] {
+        let file = File.open(*path, OpenMode.Write)?
+        defer file.close()
+        file.write((*path).as_bytes())?
+        make_read_only(*path)
+    }
+    make_read_only("build/fs-read-only/a")
+    // A folder is not told to be one where it is to be taken away.
+    Fs.rename("build/fs-read-only/b", "build/fs-read-only/c")?
+    Fs.remove("build/fs-read-only/c")?
+    Fs.remove_folder("build/fs-read-only/a")?
+    assert(Fs.list(heap, "build/fs-read-only")?.is_empty())
+    Fs.make_folders("C:/")?
+    Fs.remove_folder("build/fs-read-only")
 }

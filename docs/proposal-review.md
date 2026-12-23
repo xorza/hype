@@ -475,11 +475,6 @@ hype fmt / add / update -> whole_file.replace(path, before, text)               
   Emacs keeps a link to nothing beside a file being changed, and macOS leaves `._` files on other disks. As
   [Go](https://pkg.go.dev/cmd/go#hdr-Package_lists_and_patterns). Refused: links to nothing alone, by which what is a module depends on where a link leads; an
   error, which stops each command while somebody types. Cost: a module named so by mistake is left out without a word.
-- **On Windows a path is absolute with a drive and a separator, `C:/a`, or as a share, `//server/share`**, and `/a` is not, as it is read from the
-  drive a program runs on. `join("C:/work", "/a")` is `C:/a`, `join("//server/share", "/a")` is `//server/share/a`, `join("C:", "a")` is `C:a`, and a path
-  with a drive is itself. As [Rust](https://doc.rust-lang.org/std/path/struct.Path.html#method.is_absolute),
-  [Go](https://pkg.go.dev/path/filepath#IsAbs) and Python [since 3.13](https://docs.python.org/3/library/os.path.html#os.path.isabs). Refused:
-  one answer to `/a` on every system, which says that a path is fixed where it is not. Cost: it differs between the systems, as they do.
 - **An associated type an impl states is seen by whoever sees both the trait and the type it is for**, as each type of a signature is. As Rust,
   which made [most checks of this kind](https://rust-lang.github.io/rfcs/2145-type-privacy.html) lints and kept this one
   [an error](https://doc.rust-lang.org/error_codes/E0446.html). Refused: allowed, by which a caller holds a type it cannot write. Cost: an iterator
@@ -524,6 +519,10 @@ hype fmt / add / update -> whole_file.replace(path, before, text)               
 
 - **`lendings`**: a call turned to its `&mut` form stays in the table and is told by its type, as the reference's map takes nothing out.
 
+- **`Deadline`** lives in `tasks/timers.hype` beside `Calls`, which names it, and `Pool.finish` takes `is_left`, so a request on Windows that sets an
+  event and waits on is the same loop. `Fs.is_program` is the operation `find_program` asks. Reads and writes are cut to 1 GiB in `system.hype` and
+  `net/calls.hype`, for every system at once.
+
 - **`AssocOfTwo`** holds the two bounds, with their arguments, and the type in place of the name: `C: Same[i32] + Same[u8]` is of one trait twice.
 
 ## Plan
@@ -547,19 +546,6 @@ Each batch leaves the gate green, has the case that shows each bug, and is the s
 - [ ] `manifest/folder_path.hype:12`: `aux` and `Game` beside `game` pass as members. `PortableNames`, and `Reader.new`.
 - [ ] `syntax/parser/expression.hype:559`, `manifest/dependency.hype:170`: other trees and errors than the reference's. `syntax/lexer/block.hype:41`:
       `""" """` is an empty text in both.
-
-### 5. The library on each system
-
-- [ ] `library/core/src/map.hype:180`: a map one entry below its limit moves every entry at each insert, 5.1 ms against 39 ns (*shown*).
-- [ ] `library/core/src/path.hype:11`, `:53`: on Windows `/a` counts as absolute, and `join("C:", "a")` is the drive's root. Both as decided, with
-      `tests/run/paths` asked for Windows too.
-- [ ] `library/std/src/platform/windows.hype`: `remove_folder` says `IsAFolder` where it may not (`:157`), `real_path` of a share is broken by `join`
-      (`:320`), `list("")` lists the drive's root (`:210`), `rename` onto a file that is only read fails (`:296`, *likely*). `Wanted`.
-- [ ] `library/std/src/fs.hype:79`: `make_folders("/")` fails on macOS and Windows (*likely*): done where the folder is there.
-- [ ] `library/std/src/platform/macos.hype:146`: one read of 2 GiB is an error (*likely*): cut, as on Windows.
-- [ ] `library/std/src/process.hype:170`: `find_program` takes a file that may not be run.
-- [ ] `library/std/src/platform/posix.hype:15`: a name too long, a disk that is only read and a full quota are the same cases on each system.
-- [ ] `library/std/src/tasks`, `net`: `Deadline`, `From[Failure]`, `Waiters.poll`, `Pool.finish`.
 
 ### 6. What the library lacks
 
@@ -600,7 +586,7 @@ What a program or a person meets:
 - [ ] `library/std/src/fs.hype:192`: `File.open` of a folder to read is `Ok` on Linux and macOS and `IsAFolder` on Windows. `IsAFolder` on each.
 - [ ] `library/std/src/process.hype:288`: where a child may not be killed, `Child.stop` has taken it and nobody waits for it. The error gives it back.
 - [ ] `library/std/src/platform/windows.hype:73`: two threads that start the first child at once both fill the start's texts. One `compare_swap`, as
-      `runtime.started`. `:217`: the root of an empty drive is `NotFound` (*likely*). `platform/windows_command.hype:56`: a child's variables are not sorted, which
+      `runtime.started`. `platform/windows_command.hype:56`: a child's variables are not sorted, which
       `CreateProcessW` asks.
 - [ ] `library/std/src/net/names/system.hype:177`: an address of a family that is neither IPv4 nor IPv6 is an assert. It is passed over.
 - [ ] `library/std/src/tasks/scheduler.hype:403`: `share` calls another worker for the one task that this one runs next. It asks once that one is taken out.

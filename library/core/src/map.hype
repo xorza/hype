@@ -176,11 +176,12 @@ impl[K, V, A: Alloc + Copy] Map[K, V, A] {
         places[free] = 0
     }
 
-    /// Makes room for twice as many places, or closes the gaps where that gives as much.
+    /// Makes room for as many entries again as there are, or more: with the places there are where that is so once
+    /// the gaps are closed, and else with twice as many. With less, each few that come and go would move them all.
     fn grow(self: &mut Self) {
         if self.entries.len() > self.len {
             self.close_gaps()
-            if has_room(self.len, self.places.len()) {
+            if self.len * 2 <= self.places.len() / 4 * 3 {
                 return
             }
         }
@@ -323,4 +324,32 @@ impl[K, V, A: Alloc + Copy] IntoIterator for &mut Map[K, V, A] {
     fn into_iter(self: Self) -> IterMut[K, V] {
         self.iter_mut()
     }
+}
+
+test "a map with few gaps grows, and one with many does not" fn(heap: Heap) {
+    mut map: Map[u64, u64] = Map.new(heap)
+    // Of 16 places 12 are taken at most.
+    for key in 0..12_u64 {
+        map.insert(key, key).drop()
+    }
+    assert(map.places.len() == 16)
+    for key in 0..6_u64 {
+        assert(map.remove(&key) == Some(key))
+    }
+    // 6 are left, half of the room, and their gaps make place for 6 more.
+    for key in 12..18_u64 {
+        map.insert(key, key).drop()
+        assert(map.places.len() == 16)
+    }
+    assert(map.remove(&6_u64) == Some(6))
+    // 11 are left, so another would close the gaps again soon.
+    map.insert(18, 18).drop()
+    assert(map.places.len() == 32)
+    mut before = 6_u64
+    for (key:, value:) in &map {
+        assert(*key == before + 1)
+        assert(*value == *key)
+        before = *key
+    }
+    assert(before == 18)
 }

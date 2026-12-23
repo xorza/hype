@@ -3,7 +3,6 @@
 use core.sync.Atomic
 use tasks.group.Group
 use tasks.task.{Task, is_at}
-use tasks.timers.{Calls, Timer}
 
 /// A whole task, or a part of its run, as a `timeout` has. It is stopped with each one around it. The lock
 /// of `Scheduler.waits` is held where any of this changes.
@@ -14,21 +13,11 @@ pub struct Scope {
     /// The last of the groups its part of the run waits for.
     pub group: Option[*mut Group],
     pub is_stopped: Atomic[bool],
-    /// Whether its own time was up first.
-    pub is_late: bool,
-    pub timer: Timer,
 }
 
 impl Scope {
-    pub fn new(task: *mut Task, outer: Option[*mut Scope], at_ns: i64) -> Scope {
-        Scope(
-            task:,
-            outer:,
-            group: None,
-            is_stopped: Atomic.new(false),
-            is_late: false,
-            timer: Timer.new(at_ns, Calls.Task(task)),
-        )
+    pub fn new(task: *mut Task, outer: Option[*mut Scope]) -> Scope {
+        Scope(task:, outer:, group: None, is_stopped: Atomic.new(false))
     }
 
     /// Stops what `scope` holds: its part of its task, and the tasks that part waits for, and theirs. No

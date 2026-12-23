@@ -20,6 +20,7 @@ comptime UNLINKAT = number(35, 263)
 comptime RENAMEAT2 = number(276, 316)
 comptime RENAME_NOREPLACE = 1_usize
 comptime OPENAT = number(56, 257)
+comptime FACCESSAT = number(48, 269)
 comptime CLOSE = number(57, 3)
 comptime GETDENTS64 = number(61, 217)
 comptime READ = number(63, 0)
@@ -47,6 +48,7 @@ pub fn number(aarch64: usize, x86_64: usize) -> usize {
 /// The folder a path with no `/` first starts at: the program's own.
 comptime AT_FDCWD = -100_i32
 comptime AT_REMOVEDIR = 0x200_usize
+comptime X_OK = 1_usize
 comptime O_WRONLY = 0x1_usize
 comptime O_RDWR = 0x2_usize
 comptime O_CREAT = 0x40_usize
@@ -140,6 +142,11 @@ pub(parent) unsafe fn is_folder(path: &Str) -> Result[bool, IoError] {
             fail error
         },
     }
+}
+
+/// Whether this program may run the file at a path.
+pub(parent) unsafe fn may_run(path: &Str) -> Result[bool, IoError] {
+    posix.is_allowed(at_path(FACCESSAT, path, X_OK, 0, 0))
 }
 
 pub(parent) unsafe fn list(path: &Str, give: &mut fn(&[u8])) -> Result[(), IoError] {

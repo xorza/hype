@@ -165,7 +165,7 @@ impl Child {
 }
 
 /// The file of the program `name`, as a shell finds it: in the first of the folders that `PATH` lists
-/// that has it, with an `.exe` after it on Windows. A folder that is not named from the root is passed
+/// that has one this program may run, with an `.exe` after it on Windows. A folder that is not named from the root is passed
 /// over, or a file of the current one would be taken for a program.
 export fn find_program(heap: Heap, name: &Str) -> Result[Option[String], VarError]
         uses Env, Fs {
@@ -175,7 +175,7 @@ export fn find_program(heap: Heap, name: &Str) -> Result[Option[String], VarErro
     for folder in folders.split(if is_windows { ';' } else { ':' }) {
         if path.is_absolute(folder) {
             let whole = path.join(heap, folder, file.as_str())
-            if Fs.is_folder(whole.as_str()) == Ok(false) {
+            if Fs.is_program(whole.as_str()) == Ok(true) {
                 return Ok(Some(whole.move()))
             }
         }

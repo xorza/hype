@@ -2,7 +2,7 @@
 //! tells them apart. What asks it something is an `unsafe fn`, here and in each system's modules, as
 //! no signature tells of it: the implementation of an effect that calls one answers for that.
 
-use core.cmp.Eq
+use core.cmp.{Eq, min}
 use core.io_error.IoError
 use core.marker.Copy
 use core.panic.{assert, panic}
@@ -16,6 +16,9 @@ use process.{ChildFiles, Command, Ended, Pipe, Ready, Started}
 
 /// The most bytes of a path, with a zero that ends it.
 comptime PATH_MAX = 4096_usize
+
+/// The most bytes one read or one write is asked for. macOS takes less than 2 GiB, and Windows less than 4.
+pub comptime PIECE_MAX = 0x40000000_usize
 
 /// `size` bytes of new pages, zeros, readable and writable, or `None` where the system has none. They
 /// start at a multiple of `align`, a power of two from a page's 4096 to 65536.
@@ -176,6 +179,19 @@ pub unsafe fn is_folder(path: &Str) -> Result[bool, IoError] {
     }
 }
 
+pub unsafe fn is_program(path: &Str) -> Result[bool, IoError] {
+    unsafe {
+        if is_folder(path)? {
+            return Ok(false)
+        }
+        comptime match target.os {
+            .Linux => linux.may_run(path),
+            .Macos => macos.may_run(path),
+            .Windows => Ok(true),
+        }
+    }
+}
+
 /// Gives the name of each thing in a folder, in no order, and `.` and `..` where the system does.
 pub unsafe fn list(path: &Str, give: &mut fn(&[u8])) -> Result[(), IoError] {
     check_path(path)?
@@ -272,6 +288,8 @@ pub unsafe fn real_path(path: &Str, give: &mut fn(&[u8])) -> Result[(), IoError]
 
 /// Fills `into` from its start and gives how many bytes were read: 0 at the end.
 pub unsafe fn read(file: i32, into: &mut [u8]) -> Result[usize, IoError] {
+    let len = min(into.len(), PIECE_MAX)
+    let into = &mut into[..len]
     unsafe {
         comptime match target.os {
             .Linux => linux.read(file, into),
@@ -297,7 +315,7 @@ pub unsafe fn read_input(into: &mut [u8]) -> Result[usize, IoError] {
 pub unsafe fn write(file: i32, bytes: &[u8]) -> Result[(), IoError] {
     mut written = 0_usize
     while written < bytes.len() {
-        let rest = &bytes[written..]
+        let rest = &bytes[written..written + min(bytes.len() - written, PIECE_MAX)]
         let count = unsafe {
             comptime match target.os {
                 .Linux => linux.write(file, rest)?,
@@ -531,6 +549,8 @@ pub unsafe fn new_pipe() -> Result[Pipe, IoError] {
 pub unsafe fn read_pipe(pipe: i32, into: &mut [u8]) -> Result[usize, IoError] {
     unsafe {
         comptime if target.os == Os.Windows {
+            let len = min(into.len(), PIECE_MAX)
+            let into = &mut into[..len]
             windows_child.read_pipe(pipe, into)
         } else {
             read(pipe, into)
@@ -638,5 +658,22 @@ test "a file is ready where it holds something or is at its end" {
         let empty = empty_input() catch _ { panic("the system has one") }
         assert(ready(empty))
         close(empty)
+    }
+}
+
+// The pages are never touched, so they take no memory. macOS refuses more than 2 GiB in one call.
+@when(target.os != Os.Windows)
+test "a file takes 3 GiB in one write" {
+    let size = 3 << 30_usize
+    unsafe {
+        let pages = map(size, 4096) else { panic("no room for 3 GiB") }
+        let file = open("/dev/null", OpenMode.Write)
+        assert(file is Ok(_))
+        if file is Ok(file) {
+            assert(write(file, slice.from_parts(pages, size)) == Ok(()))
+            assert(read(file, slice.from_parts_mut(pages, size)) is Err(_))
+            close(file)
+        }
+        unmap(pages, size)
     }
 }

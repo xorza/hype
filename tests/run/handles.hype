@@ -57,6 +57,10 @@ impl Fs for Disk {
         Ok(self.number == 7)
     }
 
+    fn is_program(self: &Self, path: &Str) -> Result[bool, IoError] {
+        fail IoError.NotFound
+    }
+
     fn list(self: &Self, heap: Heap, path: &Str) -> Result[Vec[String], IoError] {
         Ok(Vec.new(heap))
     }

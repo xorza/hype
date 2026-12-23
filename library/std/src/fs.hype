@@ -40,6 +40,9 @@ export effect Fs {
     /// Whether a path, or what a link there leads to, is a folder's: where it is nothing's, an error.
     export fn is_folder(self: &Self, path: &Str) -> Result[bool, IoError]
 
+    /// Whether what is at a path is a file that this program may run. On Windows every file is, as none is marked.
+    export fn is_program(self: &Self, path: &Str) -> Result[bool, IoError]
+
     /// The names of what a folder holds, in order. One that is no text is an error.
     export fn list(self: &Self, heap: Heap, path: &Str) -> Result[Vec[String], IoError]
 
@@ -75,12 +78,9 @@ impl Fs {
                 made = Fs.make_folder(folder)
             }
         }
-        // Another program may have made it since.
-        if made == Err(IoError.AlreadyExists) && Fs.is_folder(folder)? {
-            Ok(())
-        } else {
-            made.move()
-        }
+        // It was there, for which each system has other errors where it is a disk's root, or another program made it
+        // since.
+        if made is Err(_) && Fs.is_folder(folder) == Ok(true) { Ok(()) } else { made.move() }
     }
 
     /// Takes away a file, or a folder with all it holds. A link goes, and what it leads to stays.
@@ -127,6 +127,10 @@ impl Fs for SystemFs {
 
     fn is_folder(self: &Self, path: &Str) -> Result[bool, IoError] {
         unsafe { system.is_folder(path) }
+    }
+
+    fn is_program(self: &Self, path: &Str) -> Result[bool, IoError] {
+        unsafe { system.is_program(path) }
     }
 
     fn list(self: &Self, heap: Heap, path: &Str) -> Result[Vec[String], IoError] {
@@ -284,11 +288,34 @@ test "a file and a folder are moved and taken away" fn(heap: Heap) -> Result[(),
     Fs.remove_folder("build/fs-test/c")?
     assert(Fs.remove_folder("build/fs-test/c") == none)
     Fs.make_folders("build/fs-test/b/inner/most")?
+    // One that is there, by a root's error on some systems.
+    Fs.make_folders("build/fs-test/b/inner")?
+    Fs.make_folders("/")?
+    assert(Fs.make_folders("build/fs-test/b/one") == there)
     write_text("build/fs-test/b/inner/file", "")?
     Fs.remove_all(heap, "build/fs-test/b/one")?
     Fs.remove_all(heap, "build/fs-test")?
     assert(Fs.is_folder("build/fs-test") == Err(IoError.NotFound))
     assert(Fs.remove_all(heap, "build/fs-test") == none)
+}
+
+test "a path no system has is told so by each" fn(heap: Heap) -> Result[(), IoError]
+        uses Fs {
+    mut long = String.from(heap, "build/")
+    for _ in 0..30_u8 {
+        long.append("0123456789")
+    }
+    let long = long.as_str()
+    let invalid = Err(IoError.InvalidPath)
+    assert(Fs.make_folder(long) == invalid)
+    assert(Fs.is_folder(long) == Err(IoError.InvalidPath))
+    assert(write_text(long, "") == invalid)
+    write_text("build/fs-long", "")?
+    assert(Fs.rename("build/fs-long", long) == invalid)
+    Fs.remove("build/fs-long")?
+    assert(Fs.remove("build/a\0b") == invalid)
+    // No name is no folder's, nor the one the program runs in.
+    assert(Fs.list(heap, "") == Err(IoError.NotFound))
 }
 
 fn write_text(path: &Str, text: &Str) -> Result[(), IoError]

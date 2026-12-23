@@ -26,6 +26,7 @@ comptime O_CLOEXEC = 0x1000000_i32
 comptime MODE = 0o666_i32
 /// The same, who may run it too.
 comptime MODE_RUN = 0o777_i32
+comptime X_OK = 1_i32
 comptime CLOCK_UPTIME_RAW = 8_i32
 comptime DISPATCH_TIME_FOREVER = 0xffff_ffff_ffff_ffff_u64
 comptime SC_NPROCESSORS_ONLN = 58_i32
@@ -79,6 +80,12 @@ pub(parent) unsafe fn is_folder(path: &Str) -> Result[bool, IoError] {
     mut buffer = new_buffer()
     unsafe { done(c.stat(path.as_slice().as_ptr(), buffer.as_mut_slice().as_mut_ptr())) }?
     Ok(buffer.as_slice()[5] & 0xf0 == 0x40)
+}
+
+/// Whether this program may run the file at a path.
+pub(parent) unsafe fn may_run(path: &Str) -> Result[bool, IoError] {
+    let path = posix.zero_ended(path)
+    posix.is_allowed(unsafe { done(c.access(path.as_slice().as_ptr(), X_OK)) })
 }
 
 pub(parent) unsafe fn list(path: &Str, give: &mut fn(&[u8])) -> Result[(), IoError] {

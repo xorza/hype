@@ -124,7 +124,7 @@ impl Task {
             budget: 0,
             // Both are `settle`'s to say.
             scope: from_address(0),
-            whole: Scope.new(from_address(0), None, 0),
+            whole: Scope.new(from_address(0), None),
             group:,
             before: None,
             after: None,

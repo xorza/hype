@@ -17,7 +17,6 @@ use net.calls.{libsystem, windows, ws2_32}
 use net.net_error.NetError
 use net.raw_address.RawAddress
 use tasks.pool.{Block, Request}
-use tasks.run.end_turn
 use tasks.task.{Task, this_task}
 use threads.ThreadWork
 
@@ -117,11 +116,11 @@ pub(parent) async unsafe fn resolve(heap: Heap, name: &Str) -> Result[Vec[Ip], N
         let request: *mut Request = &mut (*lookup).request
         let pool = &(*(*task).scheduler).pool
         pool.run(request)
-        while !pool.is_done(request) {
-            if Task.is_stopped(task) && pool.leave(request) {
-                fail NetError.Stopped
-            }
-            end_turn().await()
+        let is_done = pool.finish(request, || unsafe {
+            Task.is_stopped(task) && pool.leave(request)
+        }).await()
+        if !is_done {
+            fail NetError.Stopped
         }
         defer block.free()
         if (*lookup).error is Some(error) {
@@ -191,9 +190,7 @@ impl Lookup {
 unsafe fn call(name: &Array[u8, 255], wanted: *Info, first: *mut usize) -> Result[(), NetError] {
     let code = unsafe {
         comptime if target.os == Os.Windows {
-            if windows.start() is Err(failure) {
-                fail failure.error()
-            }
+            windows.start()?
             // Each byte is of ASCII, so it is a unit.
             mut wide = NO_UNITS
             for nth in 0..name.len() {

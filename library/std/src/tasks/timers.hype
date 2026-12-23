@@ -25,7 +25,15 @@ pub struct Timer {
 
 /// What it calls when its time is up.
 @derive(Copy)
-pub enum Calls { Task(task: *mut Task), Scope(scope: *mut Scope) }
+pub enum Calls { Task(task: *mut Task), Deadline(deadline: *mut Deadline) }
+
+/// A scope that is stopped once its time is up.
+pub struct Deadline {
+    pub scope: Scope,
+    pub timer: Timer,
+    /// Whether its time was up before it was stopped by another.
+    pub is_late: bool,
+}
 
 @derive(Copy)
 struct Links { left: Option[*mut Timer], right: Option[*mut Timer], parent: Option[*mut Timer] }

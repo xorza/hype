@@ -86,6 +86,10 @@ impl Fs for Memory {
         fail IoError.NotFound
     }
 
+    fn is_program(self: &Self, path: &Str) -> Result[bool, IoError] {
+        fail IoError.NotFound
+    }
+
     fn list(self: &Self, heap: Heap, path: &Str) -> Result[Vec[String], IoError] {
         fail IoError.NotFound
     }

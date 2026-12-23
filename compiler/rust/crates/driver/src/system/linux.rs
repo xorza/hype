@@ -69,6 +69,8 @@ impl<W: Write> System<'_, W> {
             LinuxCall::Mkdirat => {
                 Self::path_at(machine, a, b).and_then(|path| Ok(Self::make_folder(&path)?))
             }
+            // With a flag it takes a folder away, which this does not.
+            LinuxCall::Unlinkat if Self::number(c)? != 0 => return Err(Unanswered::Unknown),
             LinuxCall::Unlinkat => {
                 Self::path_at(machine, a, b).and_then(|path| Ok(Self::remove(&path)?))
             }

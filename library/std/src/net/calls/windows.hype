@@ -12,6 +12,7 @@ use net.failure.Failure
 use net.net_error.NetError
 use net.raw_address.RawAddress
 use platform.kernel32
+use platform.system.PIECE_MAX
 
 comptime SOCK_STREAM = 1_i32
 comptime SOCK_DGRAM = 2_i32
@@ -30,9 +31,6 @@ comptime FD_CONNECT_BIT = 4_usize
 comptime INFINITE = 0xffff_ffff_u32
 
 comptime WSAEWOULDBLOCK = 10035_i32
-
-/// The most bytes one call is asked for: it takes their number as a `u32`.
-comptime PIECE_MAX = 0x4000_0000_usize
 
 /// The bytes `AcceptEx` writes an address to: 16 more than the longest has, and a multiple of 8.
 comptime ACCEPTED_SIZE = 128_u32

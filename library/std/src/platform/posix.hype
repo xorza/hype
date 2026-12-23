@@ -11,13 +11,17 @@ use process.{ChildFiles, Command, Ended, Ready}
 
 /// `ENOTEMPTY`.
 comptime NOT_EMPTY: i32 = if target.os == Os.Linux { 39 } else { 66 }
+/// `ENAMETOOLONG`.
+comptime NAME_TOO_LONG: i32 = if target.os == Os.Linux { 36 } else { 63 }
+/// `EDQUOT`: a person's part of a disk is full.
+comptime QUOTA: i32 = if target.os == Os.Linux { 122 } else { 69 }
 
 /// The error an `errno` stands for.
 pub(parent) fn error(code: i32) -> IoError {
-    if code == NOT_EMPTY {
-        return IoError.NotEmpty
-    }
     match code {
+        _ if code == NOT_EMPTY => IoError.NotEmpty,
+        _ if code == NAME_TOO_LONG => IoError.InvalidPath,
+        _ if code == QUOTA => IoError.NoSpace,
         1 => IoError.NoPermission,
         2 => IoError.NotFound,
         13 => IoError.NoPermission,
@@ -25,8 +29,19 @@ pub(parent) fn error(code: i32) -> IoError {
         20 => IoError.NotAFolder,
         21 => IoError.IsAFolder,
         28 => IoError.NoSpace,
+        // A disk that is not written to.
+        30 => IoError.NoPermission,
         32 => IoError.BrokenPipe,
         _ => IoError.Other(code),
+    }
+}
+
+/// What a call says that asks whether something may be done.
+pub(parent) fn is_allowed[T](asked: Result[T, IoError]) -> Result[bool, IoError] {
+    match asked {
+        Ok(_) => Ok(true),
+        Err(.NoPermission) => Ok(false),
+        Err(why) => fail why,
     }
 }
 

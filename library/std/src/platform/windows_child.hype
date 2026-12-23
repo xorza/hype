@@ -368,7 +368,7 @@ pub(parent) unsafe fn read_pipe(pipe: i32, into: &mut [u8]) -> Result[usize, IoE
     mut overlapped = [0_u64, 0, 0, 0]
     let at = overlapped.as_mut_slice().as_mut_ptr()
     let pipe = handle(pipe)
-    let len = windows.piece(into.len())
+    let len = u32.from(into.len())
     mut count = 0_u32
     unsafe {
         let is_read = kernel32.ReadFile(pipe, into.as_mut_ptr(), len, from_address(0), at.address())

@@ -16,10 +16,9 @@ use tasks.group.Group
 use tasks.place.Place
 use tasks.pool.{Call, Request}
 use tasks.run.end_turn
-use tasks.scheduler.Scheduler
 use tasks.scope.Scope
 use tasks.task.{Task, this_task}
-use tasks.timers.{Calls, NEVER, Timer}
+use tasks.timers.{Calls, Deadline, NEVER, Timer}
 
 /// What runs several closures that wait at once, and has what waits return early.
 export effect Tasks {
@@ -271,20 +270,24 @@ impl Tasks for SystemTasks {
         let task = this_task().await()
         unsafe {
             let scheduler = &*(*task).scheduler
-            mut scope = Scope.new(task, Some((*task).scope), after(time))
-            let at: *mut Scope = &mut scope
-            scope.timer.calls = Calls.Scope(at)
+            mut deadline = Deadline(
+                scope: Scope.new(task, Some((*task).scope)),
+                timer: Timer.new(after(time), Calls.Task(task)),
+                is_late: false,
+            )
+            let at: *mut Deadline = &mut deadline
+            deadline.timer.calls = Calls.Deadline(at)
             scheduler.waits.lock(|_| unsafe {
                 let outer = (*task).scope
-                (*at).is_stopped.store((*outer).is_stopped.load())
-                (*task).scope = at
+                (*at).scope.is_stopped.store((*outer).is_stopped.load())
+                (*task).scope = &mut (*at).scope
             })
             scheduler.set(&mut (*at).timer, (*task).worker)
             job().await()
             // First, so that nothing stops the scope once it is none of the task's.
             scheduler.unset(&mut (*at).timer)
             scheduler.waits.lock(|_| unsafe {
-                (*task).scope = (*at).outer else { panic("a part of a task is in the whole") }
+                (*task).scope = (*at).scope.outer else { panic("a part of a task is in the whole") }
                 (*at).is_late
             })
         }
@@ -297,9 +300,7 @@ impl Tasks for SystemTasks {
             let call = Call.new(job)
             mut request = Request.new(&call, task, None)
             pool.run(&mut request)
-            while !pool.is_done(&mut request) {
-                end_turn().await()
-            }
+            pool.finish(&mut request, || false).await().drop()
         }
     }
 

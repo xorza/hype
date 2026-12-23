@@ -8,7 +8,7 @@ use core.mem.replace
 use core.sync.Mutex
 use core.vec.Vec
 use tasks.run.end_turn
-use tasks.task.{Task, begin, this_task}
+use tasks.task.{begin, this_task}
 use tasks.waiters.{Waiter, Waiters}
 
 /// A queue of values, of a length that does not change, that tasks wait at: to put one in where it is
@@ -135,26 +135,19 @@ impl[T, A: Alloc] Channel[T, A] {
         side: Side,
     ) -> Result[(), ChannelError] {
         unsafe {
-            let task = (*at).task
             loop {
                 end_turn().await()
-                let (is_done:, is_stopped:) = self.state.lock(|state| unsafe {
-                    let is_done = (*at).is_done
-                    let is_stopped = !is_done && Task.is_stopped(task)
-                    if is_stopped {
-                        let waiters = match side {
-                            .Sender => &mut state.senders,
-                            .Receiver => &mut state.receivers,
-                        }
-                        waiters.remove(at)
+                let waited = self.state.lock(|state| unsafe {
+                    let waiters = match side {
+                        .Sender => &mut state.senders,
+                        .Receiver => &mut state.receivers,
                     }
-                    (is_done:, is_stopped:)
+                    waiters.poll(at)
                 })
-                if is_stopped {
-                    fail ChannelError.Stopped
-                }
-                if is_done {
-                    return Ok(())
+                match waited {
+                    .Done => return Ok(()),
+                    .Stopped => fail ChannelError.Stopped,
+                    .NotYet => (),
                 }
             }
         }

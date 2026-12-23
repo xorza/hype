@@ -1,6 +1,7 @@
 //! What is one for the sockets of every system: how one is opened and closed. One is named by the
 //! address of its `Source`.
 
+use core.convert.From
 use core.marker.Copy
 use core.ptr.from_address
 use core.target
@@ -46,10 +47,7 @@ pub(parent) unsafe fn bind(at: Address, kind: Kind) -> Result[Bound, NetError] {
         } else {
             first
         }
-        match given {
-            Ok(bound) => Ok(bound),
-            Err(failure) => fail failure.error(),
-        }
+        given?
     }
 }
 
@@ -116,10 +114,7 @@ unsafe fn at_path(
 ) -> Result[*mut Source, NetError] {
     mut raw = RawAddress.at_path(path) else { fail NetError.BadPath }
     unsafe {
-        let socket = match calls.new_socket(family_number(Family.Unix), Kind.Stream) {
-            Ok(socket) => socket,
-            Err(failure) => fail failure.error(),
-        }
+        let socket = calls.new_socket(family_number(Family.Unix), Kind.Stream)?
         match begin(socket, &mut raw) {
             Ok(_) => open_stream(socket, Family.Unix),
             Err(failure) => {
@@ -129,7 +124,7 @@ unsafe fn at_path(
                     .NotYet => fail NetError.Refused,
                     // `ENOENT` and `ENOTDIR`. Windows says that the network is down.
                     .Error(.Other(2 | 20) | .Unreachable) => fail NetError.BadPath,
-                    _ => fail failure.error(),
+                    _ => fail NetError.from(failure),
                 }
             },
         }
@@ -158,7 +153,7 @@ pub(parent) unsafe fn open_messages(to: Address) -> Result[*mut Source, NetError
             Ok(source) => Ok(source),
             // Linux says so where no port is free for it.
             Err(.NotYet) => fail NetError.AddressInUse,
-            Err(failure) => fail failure.error(),
+            Err(failure) => fail NetError.from(failure),
         }
     }
 }
@@ -183,34 +178,22 @@ pub(parent) unsafe fn open_stream(socket: usize, family: Family) -> Result[*mut 
             // Where it fails, small writes are slower.
             calls.write_at_once(socket).drop()
         }
-        match open(socket, family) {
-            Ok(source) => Ok(source),
-            Err(failure) => fail failure.error(),
-        }
+        open(socket, family)?
     }
 }
 
 /// Starts what may wait, where it enters no socket first.
 pub(parent) async fn begin() -> Result[(), NetError] {
-    match task.begin(this_task().await()).await() {
-        Ok(_) => Ok(()),
-        Err(_) => fail NetError.Stopped,
-    }
+    task.begin(this_task().await()).await()?
 }
 
 /// Has the task be the one that reads or writes, until it leaves.
 pub(parent) async unsafe fn enter(source: *mut Source, side: Side) -> Result[(), NetError] {
-    match unsafe { Source.enter(source, side).await() } {
-        Ok(_) => Ok(()),
-        Err(_) => fail NetError.Stopped,
-    }
+    unsafe { Source.enter(source, side).await() }?
 }
 
 pub(parent) unsafe fn finish(source: *mut Source) -> Result[(), NetError] {
-    match unsafe { calls.end_writes((*source).number) } {
-        Ok(_) => Ok(()),
-        Err(failure) => fail failure.error(),
-    }
+    unsafe { calls.end_writes((*source).number) }?
 }
 
 pub(parent) unsafe fn close(source: *mut Source) {
