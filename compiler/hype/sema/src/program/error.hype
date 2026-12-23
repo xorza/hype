@@ -66,6 +66,14 @@ pub enum SemaError {
     /// A file or a folder of a module's path that is not named as a name is written:
     /// `part`, which is no name, a keyword or `_`. It is about the module's file itself.
     ModuleName(module: ModuleId, part: Symbol),
+    /// A file at the module that the options of its package are.
+    OptionsModule(module: ModuleId),
+    /// An option set that `package` does not declare. `at` is its name.
+    OptionUnknown(at: Location, package: PackageId),
+    /// An option set a second time, by another entry of the same package. `at` is its name.
+    OptionTwice(at: Location, first: Location),
+    /// An option set by a package that is not what is built. `at` is its name.
+    OptionOfDependency(at: Location),
     /// `@lang(name)` with a name no lang item has. `at` is the name.
     LangUnknown(at: Location),
     /// `@lang(name)` on an item of another kind than the lang item `item`. `at` is the name.
@@ -1095,6 +1103,42 @@ impl SemaError {
                     location: at,
                 )
             },
+            .OptionsModule(module) => {
+                let message = String.from(
+                    program.heap,
+                    "the module `options` is the options that `package.hype` declares, so no file is it too",
+                )
+                return Diagnostic(
+                    severity: Severity.Error,
+                    message: message.move(),
+                    place: Place.File(program.module(module).file()),
+                    notes: notes.move(),
+                )
+            },
+            .OptionUnknown(at:, package:) => (
+                message: String.from(
+                    program.heap,
+                    "`${named(program, package).name}` has no option `${text_at(program, at)}`",
+                ),
+                location: at,
+            ),
+            .OptionTwice(at:, first:) => {
+                notes = note(program, "the first is here", first)
+                (
+                    message: String.from(
+                        program.heap,
+                        "the option `${text_at(program, at)}` is set twice",
+                    ),
+                    location: at,
+                )
+            },
+            .OptionOfDependency(at) => (
+                message: String.from(
+                    program.heap,
+                    "the options of a dependency are set by the package that is built, or by its workspace: another one takes them as they are",
+                ),
+                location: at,
+            ),
             .ModuleName(module:, part:) => {
                 let message = String.from(
                     program.heap,

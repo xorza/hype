@@ -45,7 +45,8 @@ pub fn imports(resolver: &mut Resolver) {
         shared_name(resolver)
         let items = match resolver.node(resolver.program.asts[resolver.file].root()) {
             .File(items:, ..) => items,
-            _ => { panic("a module's tree is `Ast::parse`'s") },
+            // A package's options are its manifest.
+            _ => { continue },
         }
         for nth in 0..items.len() {
             match resolver.node(resolver.nth(items, nth)) {

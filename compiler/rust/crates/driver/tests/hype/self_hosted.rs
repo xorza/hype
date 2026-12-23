@@ -695,6 +695,10 @@ fn a_workspace_is_read_as_the_one_in_rust_reads_it() {
         "members = [\"a\"]\ndependencies = 1",
         "title = 1\ndependencies = (fn: (path: \"b\"), b: 1)",
         "members = [\"gone\"]",
+        // The options of `b` are set for every member, whether or not it takes the entry.
+        "members = [\"a\"]\ndependencies = (b: (path: \"b\", options: (loud: true, size: 9)))",
+        "members = [\"a\", \"b\"]\ndependencies = (b: (path: \"b\", options: (size: 300, other: 1)))",
+        "members = [\"b\"]\ndependencies = (b: (path: \"b\", options: (loud: true)), c: (path: \"b\", options: (loud: false)))",
     ]
     .map(|file| (file, "dependencies = ()"));
     let members = [
@@ -703,6 +707,7 @@ fn a_workspace_is_read_as_the_one_in_rust_reads_it() {
         "dependencies = (b: elsewhere)",
         "dependencies = (c: workspace)",
         "dependencies = (c: (path: \"../b\"), b: workspace)",
+        "dependencies = (c: (path: \"../b\", options: (loud: true)))",
         "pins = ()\nallow_unsafe = []",
     ]
     .map(|member| (SHARED, member));
@@ -718,11 +723,17 @@ fn a_workspace_is_read_as_the_one_in_rust_reads_it() {
                 ("workspace.hype", workspace.as_bytes()),
                 ("a/package.hype", member.as_bytes()),
                 ("a/src/main.hype", b"fn main() { 1 }\n"),
-                ("b/package.hype", b"name = \"mona.b\"\nunsafe = true\n"),
-                ("b/src/lib.hype", b"export fn f() { 2 }\n"),
+                (
+                    "b/package.hype",
+                    b"name = \"mona.b\"\nunsafe = true\noptions = (loud: false, size: 8_u8)\n",
+                ),
+                (
+                    "b/src/lib.hype",
+                    b"use options\n\nexport fn f() { 2 }\nfn g() -> u8 { options.size }\n",
+                ),
             ],
         );
-        for package in [".", "a"] {
+        for package in [".", "a", "b"] {
             checks.push(Check {
                 folder: folder.clone(),
                 package: String::from(package),
@@ -733,6 +744,32 @@ fn a_workspace_is_read_as_the_one_in_rust_reads_it() {
         }
     }
     hold(&checks);
+
+    // Set though no member takes the entry, and the same of one alone as among all.
+    let root = SCRATCH.folder(
+        "self/workspace_options",
+        &[
+            (
+                "workspace.hype",
+                b"members = [\"b\"]\ndependencies = (b: (path: \"b\", options: (size: 9)))\n",
+            ),
+            (
+                "b/package.hype",
+                b"name = \"mona.b\"\noptions = (size: 8_u8)\n",
+            ),
+            (
+                "b/src/lib.hype",
+                b"use options\n\nfn g() -> u8 { options.size }\n",
+            ),
+        ],
+    );
+    for package in [".", "b"] {
+        let dump = bootstrap(&root, &["check", "--dump", "hir", package]).stdout;
+        assert!(
+            dump.contains("options.size() -> u8\n  Literal 9: u8\n"),
+            "{dump}"
+        );
+    }
 }
 
 #[test]

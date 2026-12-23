@@ -426,6 +426,35 @@ dependencies = (std: workspace, audio: workspace, json: (path: "../../json"))
 - An executable goes to its own package's `build`, and is the same bytes whether its package is built alone or with the others. Refused: one folder for the workspace, as Cargo's `target`, until builds share something.
 - An error names a file by its path from the folder the command was given, the shortest that leads there, however many manifests lie between. A test in a workspace is named with its package, as `mona.audio/mixer.adds_two`, and one summary counts all of them; a panic in such a run names its file so too, `mona.audio/src/mixer.hype`.
 
+### Options
+
+```
+name = "mona.mixer"
+options = (audio: false, tracks_max: 8_usize)
+dependencies = (json: (path: "../json", options: (comments: true)))
+```
+
+```
+use json.options.comments
+use options
+
+@when(options.audio)
+fn play(track: &Track) { ... }
+
+fn enter(map: &Map) {
+    play(&map.track)                                // an error, whichever way the option is set
+    comptime if options.audio { play(&map.track) }  // allowed
+}
+```
+
+- **A package declares its options in its manifest, each with its default**: `true`, `false` or a number, whose type it has. Refused: texts and lists, until a package needs one.
+- **They are the package's module `options`, whose file is the manifest**: each is a `comptime` value that every package may read, `options.audio`, or `json.options.comments` of a dependency. A package that declares none has no such module, and one that does has no file `src/options.hype`. Refused: a word of the language, which takes a name from every program; `target()`'s form, a call that gives a struct of another shape in each package.
+- **What is built sets the options of the others, and no one else does**: a package that no workspace lists by the entries of its own manifest, and a member by those of its workspace alone, for the whole build. In a dependency's manifest it is an error, and so are an option set twice and one that the package does not declare. Refused: the union of what each user asks for, as [Cargo's](https://doc.rust-lang.org/cargo/reference/features.html#feature-unification), by which an option may only add, and what a package is hangs on who else is in the build. Cost: a library cannot turn on what it needs of another: it says so to its users, or has that part under `@when(json.options.comments)`.
+- **A workspace's setting holds wherever its package is in the build**, whether or not a member takes the entry, so a member is the same alone and among the others. Cost: a workspace has one value of each, so tests with another are a package outside of it.
+- **A pin sets none**, as it says where a package is: the entry's options hold for what is pinned in its place.
+- **No option is set on the command line**, so the manifests alone say what is built. Refused: a flag as Cargo's `--features`, by which one source gives two programs.
+- **A dependency is fetched and checked whatever the options are.** Refused: a dependency under a condition, whose users could not be checked. Cost: who never uses it fetches it, though none of it is in their program.
+
 ## Values and memory
 
 ### References
@@ -858,7 +887,7 @@ impl[T, comptime N: usize] Array[T, N] { ... }                // N is a comptime
 struct Matrix[T, comptime R: usize, comptime C: usize] { ... }
 ```
 
-One function runs as the program is compiled or as it runs, by where it is called, as in [Zig](https://ziglang.org/documentation/0.17.1/#Compile-Time-Expressions). Refused: a mark on each function that may be called so, as Rust's `const fn`, which repeats what the call says.
+One function runs as the program is compiled or as it runs, by where it is called, as in [Zig](https://ziglang.org/documentation/0.17.1/#Compile-Time-Expressions). Refused: a mark on each function that may be called so, as Rust's `const fn`, which repeats what the call says: a signature shows effects and a `Heap`, so one with neither may, but for `unsafe` code that asks the system, and a binding beside the function, `comptime CHECKED = table()`, holds it to that. Refused too, until a function needs it: a mark on one that runs in no program, as C++'s [`consteval`](https://en.cppreference.com/w/cpp/language/consteval).
 
 Comptime code has no effects and no `Heap`: calling a function that `uses` anything is a compile error, inside a `with` too. The same source gives the same program, and compiling a package touches nothing on the machine but the cache a missing package is fetched into. Refused: effects that run as the program is compiled, where every dependency's build must be audited.
 
@@ -900,7 +929,7 @@ fn enter(map: &Map) {
 ```
 
 - **`@when(condition)` before an item says in which builds it is there, and all of it is checked in every build.** The condition is any `comptime` expression that is a `bool`. An item under one is named only where its condition is known to hold; anywhere else is an error, on every machine, as Swift has it of what a [system's version](https://docs.swift.org/swift-book/documentation/the-swift-programming-language/controlflow/#Checking-API-Availability) brings. So one check covers every combination, and none has to be tried. Refused: Rust's [`#[cfg]`](https://doc.rust-lang.org/reference/conditional-compilation.html), where what is off is not read, so an error in it waits for the build that turns it on.
-- **A condition is known in the item that states it, in the file that does, and in the branch of a `comptime if` or the arm of a `comptime match` that asks for it**, an `else` knowing that it does not hold. What follows is told through `!`, `&&`, `||`, a module's `comptime` binding, `test`, and the system and the architecture of `target()`, of which there is one at a time. Any other expression holds where the same one is asked, name for name: `ROWS_MAX > 64` does not say `ROWS_MAX > 32`. Refused: a condition of flags alone, as Rust's, by which a number or a function of the program cannot ask; reasoning about numbers, whose limits nobody could tell from an error.
+- **A condition is known in the item that states it, in the file that does, and in the branch of a `comptime if` or the arm of a `comptime match` that asks for it**, an `else` knowing that it does not hold. What follows is told through `!`, `&&`, `||`, a module's `comptime` binding, an [option](#options), `test`, and the system and the architecture of `target()`, of which there is one at a time. Any other expression holds where the same one is asked, name for name: `ROWS_MAX > 64` does not say `ROWS_MAX > 32`. Of two conditions at once 16 such expressions are told apart; past that, one is known under itself alone. Refused: a condition of flags alone, as Rust's, by which a number or a function of the program cannot ask; reasoning about numbers, whose limits nobody could tell from an error.
 - **`test` in a condition is whether the tests are built**, true in the whole of what `hype test` builds, its dependencies among it, so an `export` item under `@when(test)` is for the tests of every package. A `comptime if test` may ask for it in a body too, as Rust's [`cfg!(test)`](https://doc.rust-lang.org/std/macro.cfg.html). Anywhere else it is a name like any other. Refused: `test fn` for what the tests share, which reads as a test. Cost: a test can pass on code that no user runs.
 - **An `impl` is there where all that its header names is**, and an inherent one may state more. An `impl` of a trait states none, nor does an item of a trait, so a bound never holds in one build and not in another. Refused: a condition there, by which code that is checked once calls a function that is not there. Cost: an `impl` for one build alone needs a type or a trait under that condition.
 - **What the language names, `main` among it, takes no condition**, and the `@default` of an effect is there wherever the effect is. A test may take one: where it does not hold, the test is not run.

@@ -366,6 +366,84 @@ fn each_wrong_dependency_is_an_error() {
     }
 }
 
+/// Each option's name and where it is.
+fn named_options(options: &[PackageOption], symbols: &StrInterner) -> Vec<(String, Span)> {
+    let named = |option: &PackageOption| (String::from(&symbols[option.name]), option.at);
+    options.iter().map(named).collect()
+}
+
+#[test]
+fn a_manifest_names_its_options_and_sets_those_of_others() {
+    let entry = |name: &str, start, end| (String::from(name), Span::new(start, end));
+    let options = |manifest: &str| {
+        let read = read(&named(manifest));
+        assert_eq!(read.errors, [], "{manifest}");
+        let manifest = read.value.unwrap();
+        let set = manifest.dependencies().iter();
+        (
+            named_options(manifest.options(), &read.symbols),
+            set.map(|it| named_options(&it.options, &read.symbols))
+                .collect::<Vec<_>>(),
+        )
+    };
+    assert_eq!(options(""), (vec![], vec![]));
+    assert_eq!(options("options = ()"), (vec![], vec![]));
+    // `options = (` is 11 bytes, `audio: false, ` 14 and `rows_max: 8_usize, ` 19.
+    assert_eq!(
+        options("options = (audio: false, rows_max: 8_usize, low: -5_i8)").0,
+        [
+            entry("audio", 11, 16),
+            entry("rows_max", 25, 33),
+            entry("low", 44, 47)
+        ]
+    );
+    // `dependencies = (` is 16 bytes, `a: (options: (` 14, and `on: true), path: "x"), ` 23; then
+    // `b: (path: "y", options: (` is 25.
+    assert_eq!(
+        options(
+            "dependencies = (a: (options: (on: true), path: \"x\"), b: (path: \"y\", options: (n: 1)), c: (path: \"z\"))"
+        )
+        .1,
+        [vec![entry("on", 30, 32)], vec![entry("n", 78, 79)], vec![]]
+    );
+}
+
+#[test]
+fn each_wrong_option_is_an_error() {
+    let at = |start, end| Span::new(start, end);
+    let expected = |form, start, end| ManifestError::Expected {
+        form,
+        at: at(start, end),
+    };
+    // The value is at byte 10, and each case's wrong part is reported, the first alone.
+    for (manifest, error) in [
+        ("options = 1", expected(Form::Options, 10, 11)),
+        ("options = (1, 2)", expected(Form::Options, 11, 12)),
+        (
+            "options = (a: 1, a: 2)",
+            ManifestError::DuplicateOption { at: at(17, 18) },
+        ),
+        ("options = (a: \"x\")", expected(Form::OptionValue, 14, 17)),
+        ("options = (a: -true)", expected(Form::OptionValue, 14, 19)),
+        ("options = (a: 1 + 1)", expected(Form::OptionValue, 14, 19)),
+        // What sets them is held to the same, and is no place of a package by itself.
+        (
+            "dependencies = (a: (path: \"x\", options: 1))",
+            expected(Form::Options, 40, 41),
+        ),
+        (
+            "dependencies = (a: (options: (b: true)))",
+            expected(Form::Source, 19, 39),
+        ),
+        (
+            "dependencies = (a: (path: \"x\", options: (), options: ()))",
+            expected(Form::Source, 19, 56),
+        ),
+    ] {
+        assert_eq!(manifest_errors(&named(manifest)), [error], "{manifest}");
+    }
+}
+
 #[test]
 fn what_a_manifest_fetches_and_pins_is_not_read_yet() {
     // A git source is bytes 19..41, `pins` bytes 0..4 of the next line, 43 bytes on.
@@ -581,6 +659,11 @@ fn a_member_takes_what_its_workspace_shares() {
             ManifestError::Restated { at: at(21, 30) },
         ),
         ("pins = ()", ManifestError::OfWorkspace { at: at(0, 4) }),
+        // `options` is after `json: (path: "../json", `, 24 bytes from 16.
+        (
+            "dependencies = (json: (path: \"../json\", options: (a: true)))",
+            ManifestError::OfWorkspace { at: at(40, 47) },
+        ),
         (
             "allow_unsafe = []",
             ManifestError::OfWorkspace { at: at(0, 12) },

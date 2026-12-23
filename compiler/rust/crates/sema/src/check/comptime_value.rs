@@ -5,7 +5,7 @@ use collections::index;
 use syntax::{BinaryOp, IntType, Node, NodeId, NodeList, Safety, UnaryOp};
 
 use crate::check::statement::ArmValues;
-use crate::check::{Checker, Expect, LoopFrame};
+use crate::check::{Checker, Expect, LoopFrame, Marks};
 use crate::hir::{Expr, ExprId};
 use crate::machine::{ExternCall, Machine, Outcome, Returned};
 use crate::mir::Mir;
@@ -16,6 +16,7 @@ use crate::program::def::{Def, DefId};
 use crate::program::error::SemaError;
 use crate::program::instance::Instance;
 use crate::program::instances::RunBy;
+use crate::program::options::SetOption;
 use crate::program::package::Symbol;
 use crate::program::reflected::Reflected;
 use crate::program::reported::Reported;
@@ -143,7 +144,7 @@ impl Checker<'_> {
             // The one after an `else` among a struct's members.
             Node::If { condition, .. } => (condition, Some(self.bool)),
             Node::When { condition } => (condition, Some(self.bool)),
-            Node::Attribute { value } => (value, None),
+            Node::Attribute { value } | Node::Labeled { value, .. } => (value, None),
             node => unreachable!("{node:?} computes no comptime value"),
         };
         if let Node::Comptime { .. } | Node::If { .. } | Node::When { .. } = self.names.node(node) {
@@ -158,6 +159,10 @@ impl Checker<'_> {
                 self.match_(scrutinees, arms, ArmValues::Places, inner, Expect::None)
             }
             _ => self.expr(value, stated.map_or(Expect::None, Expect::Type)),
+        };
+        let root = match self.names.program.options.set.get(&def) {
+            Some(&set) => self.set_value(set, root, value),
+            None => root,
         };
         self.settle_body();
         let ty = stated.unwrap_or(self.tys[root]);
@@ -174,6 +179,33 @@ impl Checker<'_> {
         };
         let mir = self.lower_body(def, root, signature, 0, error_count);
         Ok((mir.ok_or(Reported(()))?, ty))
+    }
+
+    /// The value an option is set to, in the place of its default, `default`, whose type it has. It is
+    /// taken to stand at `node`, the default's.
+    fn set_value(&mut self, set: SetOption, default: ExprId, node: NodeId) -> ExprId {
+        const ALL: Marks = Marks {
+            literals: 0,
+            negations: 0,
+        };
+        self.settle(ALL);
+        let ty = self.ty(default);
+        let own = self.names.file;
+        self.names.file = set.file;
+        let Node::Labeled { value, .. } = self.names.node(set.field) else {
+            unreachable!("an option is set by a field");
+        };
+        let root = self.expr(value, Expect::Type(ty));
+        self.settle(ALL);
+        self.names.file = own;
+        match self.exprs[root] {
+            Expr::Literal(value) => {
+                let value = self.names.program.values[value];
+                self.constant(value, ty, node)
+            }
+            // What is wrong with it is reported.
+            _ => self.error_expr(node),
+        }
     }
 
     /// Whether the name at `node` is the `test` of the condition being computed: the whole of it,

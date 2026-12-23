@@ -1,0 +1,34 @@
+//- package
+name = "corpus.options"
+options = (audio: false, rows_max: 8_usize, low: -5_i8, ratio: 0.5_f32)
+dependencies = (json: (path: "json", options: (comments: true, depth_max: 64)))
+//- main
+// A package's options are its module `options`, and the values set of a dependency are its own.
+use json.lib.{depth_of, skip_comment}
+use json.options.{comments, depth_max}
+use options
+
+@when(options.audio)
+fn play() { }
+@when(comments)
+fn skip() { skip_comment() }
+
+fn sized(rows: &Array[u8, options.rows_max]) -> usize { depth_of(rows) }
+
+fn main() {
+    let deep: usize = depth_max
+    let low: i8 = options.low
+    let ratio = options.ratio + 0.25
+    comptime if options.audio && options.rows_max > 4 { play() }
+    comptime if comments { skip() }
+}
+//- json/package
+name = "corpus.json"
+options = (comments: false, depth_max: 16_usize)
+//- json/lib
+use options
+
+export fn depth_of(row: &[u8]) -> usize { options.depth_max }
+
+@when(options.comments)
+export fn skip_comment() { }

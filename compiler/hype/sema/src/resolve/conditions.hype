@@ -32,7 +32,8 @@ pub fn conditions(resolver: &mut Resolver) {
         resolver.enter(module)
         let when = match resolver.node(resolver.program.asts[resolver.file].root()) {
             .File(when:, ..) => when,
-            _ => { panic("a module's tree is `Ast.parse`'s") },
+            // A package's options are its manifest, and there in every build.
+            _ => None,
         }
         if when is Some(when) {
             let condition = stated(resolver, when, Under.Module)

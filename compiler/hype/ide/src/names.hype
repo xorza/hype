@@ -92,6 +92,7 @@ fn declared_name(ast: &Ast, node: NodeId) -> TokenId {
         .Effect(name:, ..) |
         .AssocType(name:, ..) |
         .ComptimeLet(name:, ..) |
+        .Labeled(name:, ..) |
         .TypeParam(name:, ..) |
         .ValueParam(name:, ..) => name,
         .FieldDecl(name:, ..) => ast.first_token(name),

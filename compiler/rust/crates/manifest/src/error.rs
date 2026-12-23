@@ -20,10 +20,10 @@ pub enum ManifestError {
     DuplicateKey { at: Span },
     /// A value of another form than what it stands for takes. `at` is the value.
     Expected { form: Form, at: Span },
-    /// A dependency's name that is no name a `use` path starts with. `at` is the name.
-    DependencyName { at: Span },
     /// A dependency named a second time. `at` is the second.
     DuplicateDependency { at: Span },
+    /// An option named a second time. `at` is the second.
+    DuplicateOption { at: Span },
     /// A member that is no folder of the workspace's. `at` is the member.
     MemberForm { at: Span },
     /// A member listed a second time. `at` is the second.
@@ -59,6 +59,10 @@ pub enum Form {
     Dependencies,
     /// Where a dependency is: `(path: "…")`.
     Source,
+    /// A named tuple, a field an option.
+    Options,
+    /// What an option is.
+    OptionValue,
     /// An array of the members' folders.
     Members,
     /// An array of packages' names.
@@ -97,11 +101,8 @@ impl ManifestError {
             } => ("a workspace has no key of this name", Some(at)),
             Self::DuplicateKey { at } => ("this key is set twice", Some(at)),
             Self::Expected { form, at } => (form.expected(), Some(at)),
-            Self::DependencyName { at } => (
-                "a dependency is named as a name is written, and no keyword",
-                Some(at),
-            ),
             Self::DuplicateDependency { at } => ("this dependency is named twice", Some(at)),
+            Self::DuplicateOption { at } => ("this option is named twice", Some(at)),
             Self::MemberForm { at } => (
                 "a member is a folder in the workspace's own, as `\"library/std\"`, or `\".\"` \
                  for that one",
@@ -145,6 +146,10 @@ impl Form {
                 "expected a named tuple of dependencies, as `(std: (path: \"../std\"))`"
             }
             Self::Source => "expected where the package is, as `(path: \"../std\")`",
+            Self::Options => {
+                "expected a named tuple of options, as `(audio: false, tracks_max: 8_usize)`"
+            }
+            Self::OptionValue => "expected `true`, `false` or a number, as `8_usize`",
             Self::Members => "expected an array of folders, as `[\"game\", \"library/std\"]`",
             Self::Packages => "expected an array of packages' names, as `[\"hype.std\"]`",
         }

@@ -24,10 +24,12 @@ export enum ManifestError {
     DuplicateKey(at: Span),
     /// A value of another form than what it stands for takes. `at` is the value.
     Expected(form: Form, at: Span),
-    /// A dependency's name that is no name a `use` path starts with. `at` is the name.
-    DependencyName(at: Span),
     /// A dependency named a second time. `at` is the second.
     DuplicateDependency(at: Span),
+    /// An option named a second time. `at` is the second.
+    DuplicateOption(at: Span),
+    /// A pin that sets options. `at` is the pin's name.
+    PinOptions(at: Span),
     /// A member that is no folder of the workspace's. `at` is the member.
     MemberForm(at: Span),
     /// A member listed a second time. `at` is the second.
@@ -60,6 +62,10 @@ export enum Form {
     Dependencies,
     /// Where a dependency is: `(path: "…")`.
     Source,
+    /// A named tuple, a field an option.
+    Options,
+    /// What an option is.
+    OptionValue,
     /// An array of the members' folders.
     Members,
     /// An array of packages' names.
@@ -113,11 +119,13 @@ impl ManifestError {
             ),
             .DuplicateKey(at) => (message: "this key is set twice", span: Some(at)),
             .Expected(form:, at:) => (message: form.expected(), span: Some(at)),
-            .DependencyName(at) => (
-                message: "a dependency is named as a name is written, and no keyword",
+            .DuplicateDependency(at) => (message: "this dependency is named twice", span: Some(at)),
+            .DuplicateOption(at) => (message: "this option is named twice", span: Some(at)),
+            .PinOptions(at) => (
+                message:
+                    "a pin says where a package is, and its entry among the `dependencies` sets its options",
                 span: Some(at),
             ),
-            .DuplicateDependency(at) => (message: "this dependency is named twice", span: Some(at)),
             .MemberForm(at) => (
                 message:
                     "a member is a folder in the workspace's own, as `\"library/std\"`, or `\".\"` for that one",
@@ -171,6 +179,10 @@ impl Form {
                 "expected a named tuple of dependencies, as `(std: (path: \"../std\"))`"
             },
             .Source => "expected where the package is, as `(path: \"../std\")`",
+            .Options => {
+                "expected a named tuple of options, as `(audio: false, tracks_max: 8_usize)`"
+            },
+            .OptionValue => "expected `true`, `false` or a number, as `8_usize`",
             .Members => "expected an array of folders, as `[\"game\", \"library/std\"]`",
             .Packages => "expected an array of packages' names, as `[\"hype.std\"]`",
             .Version => "expected a version of three numbers, as `\"1.4.0\"`",

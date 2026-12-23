@@ -29,6 +29,7 @@ use program.member_key.{ImplItemKey, MemberKey, NodeKey, OwnedName}
 use program.module.{Module, ModuleId}
 use program.must_close.MustClose
 use program.names.{PathKind, args_text, def_path, instance_path, item_name}
+use program.options.{OPTIONS, Options, Shared, set_options}
 use program.package.{Package, PackageId, PackagePlace, Role, Symbol}
 use program.progress.{Progress, check_more}
 use program.record.{Meaning, Record}
@@ -95,7 +96,7 @@ export struct Program {
     export paths: SliceInterner[Symbol],
     export packages: Table[Package],
     /// The workspaces its packages are members of, by their files.
-    workspaces: Map[FileId, Result[Workspace, Reported]],
+    pub workspaces: Map[FileId, Result[Workspace, Reported]],
     pub modules: Table[Module],
     export defs: Table[Def],
     export impls: Table[ImplBlock],
@@ -137,6 +138,7 @@ export struct Program {
     /// The impl of each effect marked `@default`, on a type with no fields: what a program
     /// starts with.
     pub effect_defaults: Map[DefId, ImplId],
+    pub options: Options,
     export types: Interner[TyKind],
     pub ty_lists: SliceInterner[TyId],
     pub tuples: SliceInterner[TupleField],
@@ -366,6 +368,7 @@ impl Program {
             used_effects: Map.new(heap),
             effect_bounds: Map.new(heap),
             effect_defaults: Map.new(heap),
+            options: Options.new(heap),
             types: Interner.new(heap),
             ty_lists: SliceInterner.new(heap),
             tuples: SliceInterner.new(heap),
@@ -525,6 +528,7 @@ impl Program {
             Ok(manifest) => self.package_named(manifest.name().text.as_str()),
             Err(_) => None,
         }
+        let declares_options = &manifest is Ok(manifest) && !manifest.options().is_empty()
         let package = self.packages.push(
             Package(
                 manifest: manifest.move(),
@@ -539,7 +543,20 @@ impl Program {
         if first is Some(first) {
             self.errors.push(SemaError.PackageTwice(package:, first:))
         }
+        if declares_options {
+            let path = [self.symbols.intern(OPTIONS)]
+            let module = self.push_module(package, &path, file)
+            let path = self.modules[module].path
+            self.packages[package].modules.insert(path, module).drop()
+        }
         package
+    }
+
+    /// States that the dependency `name` of the file of a workspace is `package`, whose options it
+    /// may set, as the driver found it.
+    export fn add_shared(self: &mut Self, workspace: FileId, name: Symbol, package: PackageId) {
+        assert(self.progress is .Unread)
+        self.options.shared.push(Shared(workspace:, name:, package:))
     }
 
     /// The first package that declares `name`, where one does.
@@ -581,9 +598,31 @@ impl Program {
         for name in names {
             symbols.push(self.symbols.intern(*name))
         }
-        let path = self.paths.intern(symbols.as_slice())
-        let parent = self.paths.intern(&symbols[..symbols.len() - 1])
-        let module = self.modules.push(
+        let module = self.push_module(package, symbols.as_slice(), file)
+        self.add_ast(file, ast.move(), Some(module))
+        for nth in 0..symbols.len() {
+            let part = symbols[nth]
+            let name = &names[nth]
+            if !is_name(self.heap, *name) {
+                self.errors.push(SemaError.ModuleName(module:, part:))
+            }
+        }
+        let path = self.modules[module].path
+        if self.packages[package].modules.get(&path) is Some(first) {
+            // A package has one module at a path.
+            assert(self.modules[*first].file == self.packages[package].manifest_file)
+            self.errors.push(SemaError.OptionsModule(module))
+        } else {
+            self.packages[package].modules.insert(path, module).drop()
+        }
+        module
+    }
+
+    /// Declares the module at `path` of a package, whose items `file` holds.
+    fn push_module(self: &mut Self, package: PackageId, path: &[Symbol], file: FileId) -> ModuleId {
+        let parent = self.paths.intern(&path[..path.len() - 1])
+        let path = self.paths.intern(path)
+        self.modules.push(
             Module(
                 package:,
                 path:,
@@ -594,17 +633,6 @@ impl Program {
                 imports: Map.new(self.heap),
             ),
         )
-        self.add_ast(file, ast.move(), Some(module))
-        for nth in 0..symbols.len() {
-            let part = symbols[nth]
-            let name = &names[nth]
-            if !is_name(self.heap, *name) {
-                self.errors.push(SemaError.ModuleName(module:, part:))
-            }
-        }
-        let previous = self.packages[package].modules.insert(path, module)
-        assert(previous is None)
-        module
     }
 
     fn add_ast(self: &mut Self, file: FileId, ast: Ast, module: Option[ModuleId]) {
@@ -676,6 +704,7 @@ impl Program {
         // Each pass starts at the first module, and a program with none has nothing in it.
         let first = self.modules.ids().next() else { return }
         Collector(program: self).run()
+        set_options(self)
         let nested = self.read_declarations(first) else { return }
         self.are_structs_read = true
         // Each after those it holds, so none waits on the depth they nest to.

@@ -1,0 +1,49 @@
+package.hype:2:34: error: a number needs a type here: a suffix, as `5_i32`, or a place that states one
+options = (audio: false, tracks: 8, bool: true, level: 300_u8)
+                                 ^
+package.hype:2:37: error: `bool` is the language's name, and a program cannot declare it
+options = (audio: false, tracks: 8, bool: true, level: 300_u8)
+                                    ^^^^
+package.hype:2:56: error: this number does not fit `u8`
+options = (audio: false, tracks: 8, bool: true, level: 300_u8)
+                                                       ^^^^^^
+package.hype:4:46: error: expected `bool`, found an integer
+    json: (path: "json", options: (comments: 1, coments: true, depth_max: 300, strict: true)),
+                                             ^
+package.hype:4:49: error: `corpus.json` has no option `coments`
+    json: (path: "json", options: (comments: 1, coments: true, depth_max: 300, strict: true)),
+                                                ^^^^^^^
+package.hype:4:75: error: this number does not fit `u8`
+    json: (path: "json", options: (comments: 1, coments: true, depth_max: 300, strict: true)),
+                                                                          ^^^
+package.hype:5:37: error: the option `strict` is set twice
+    again: (path: "json", options: (strict: false)),
+                                    ^^^^^^
+package.hype:4:80: note: the first is here
+    json: (path: "json", options: (comments: 1, coments: true, depth_max: 300, strict: true)),
+                                                                               ^^^^^^
+package.hype:6:38: error: `corpus.plain` has no option `any`
+    plain: (path: "plain", options: (any: true)),
+                                     ^^^
+src/main.hype:6:5: error: `skip_comment` is there only where `options.comments` holds, which is not known here
+    skip_comment()
+    ^^^^^^^^^^^^
+json/src/lib.hype:4:11: note: declared here
+export fn skip_comment() { }
+          ^^^^^^^^^^^^
+src/main.hype:7:13: error: `audio` is not declared
+    options.audio
+            ^^^^^
+src/main.hype:8:5: error: `audio` is known at compile time and never changes: `mut copy = audio` makes a value that does
+    audio = true
+    ^^^^^
+src/main.hype:9:34: error: `skip_comment` is there only where `options.comments` holds, which is not known here
+    comptime if options.strict { skip_comment() }
+                                 ^^^^^^^^^^^^
+json/src/lib.hype:4:11: note: declared here
+export fn skip_comment() { }
+          ^^^^^^^^^^^^
+src/options.hype: error: the module `options` is the options that `package.hype` declares, so no file is it too
+json/package.hype:3:53: error: the options of a dependency are set by the package that is built, or by its workspace: another one takes them as they are
+dependencies = (plain: (path: "../plain", options: (any: true)))
+                                                    ^^^

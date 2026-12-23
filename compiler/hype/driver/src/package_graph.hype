@@ -216,6 +216,14 @@ impl PackageGraph {
         })
     }
 
+    /// The name that the package at `path` declares, where the build came by it.
+    pub fn name_at(self: &Self, path: String) -> Option[&Str]
+            uses Fs {
+        let folder = Folder.at(self.heap, path.as_str(), self.reader) catch _ { return None }
+        let node = self.places.get(&folder.real)?
+        Some(self.nodes[*node].manifest.as_ref()?.name().text.as_str())
+    }
+
     /// The node of the package at `path`, which is one with an error where nothing is there.
     pub fn reach_path(self: &mut Self, path: String) -> usize
             uses Fs {

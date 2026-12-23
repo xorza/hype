@@ -3,11 +3,12 @@ use alloc::vec::Vec;
 
 use collections::Id;
 use source::Span;
-use syntax::{Node, NodeId, is_name};
+use syntax::{Node, NodeId};
 
 use crate::entries::Reader;
 use crate::error::{Form, ManifestError};
 use crate::package::Standing;
+use crate::package_option::PackageOption;
 
 /// A package another depends on, as `dependencies` names it: `std: (path: "../std")`.
 #[derive(Debug, Clone, PartialEq, Eq)]
@@ -17,6 +18,8 @@ pub struct Dependency {
     /// Its folder, as written: from `base`, where it is not absolute. The driver finds it.
     pub path: String,
     pub base: PathBase,
+    /// The options of it that the file sets: what a workspace sets is in its own alone.
+    pub options: Vec<PackageOption>,
     /// Where its name is written.
     pub at: Span,
 }
@@ -60,10 +63,6 @@ impl Dependency {
             };
             let at = ast.tokens().span(reader.text, name);
             let written = ast.tokens().text(reader.text, name);
-            if !is_name(written) {
-                reader.error(ManifestError::DependencyName { at });
-                break;
-            }
             let name = reader.symbols.intern(written);
             if dependencies.iter().any(|it: &Self| it.name == name) {
                 reader.error(ManifestError::DuplicateDependency { at });
@@ -95,19 +94,21 @@ impl Dependency {
         };
         let is_shared =
             reader.ast.node(value) == Node::Name && reader.written(value_at) == Self::SHARED;
-        let Some(standing) = standing.filter(|_| is_shared) else {
+        let Some(shares) = standing.filter(|_| is_shared) else {
             if shared.is_some() {
                 reader.error(ManifestError::Restated { at: value_at });
                 return None;
             }
+            let (path, options) = Self::entry(reader, value, standing)?;
             return Some(Self {
                 name,
-                path: Self::source(reader, value)?,
+                path,
                 base: PathBase::Package,
+                options,
                 at,
             });
         };
-        match standing {
+        match shares {
             Standing::Alone => reader.error(ManifestError::NoWorkspace { at: value_at }),
             Standing::Member(Some(_)) if shared.is_none() => {
                 reader.error(ManifestError::NotShared { at });
@@ -119,30 +120,47 @@ impl Dependency {
             name,
             path: shared.path.clone(),
             base: PathBase::Workspace,
+            options: Vec::new(),
             at,
         })
     }
 
-    /// Where a dependency is, `value`: `(path: "…")`, the one source read yet. What is wrong with
-    /// it is reported.
-    fn source(reader: &mut Reader<'_>, value: NodeId) -> Option<String> {
+    /// Reads an entry of a package that stands as `standing`, or of a workspace: where the
+    /// dependency is, `(path: "…")`, the one source read yet, and the options set beside it. What is
+    /// wrong with it is reported.
+    fn entry(
+        reader: &mut Reader<'_>,
+        value: NodeId,
+        standing: Option<Standing<'_>>,
+    ) -> Option<(String, Vec<PackageOption>)> {
         let ast = reader.ast;
-        let source = match ast.node(value) {
-            Node::Tuple { fields } => match *ast.list(fields) {
-                [field] => match ast.node(field) {
-                    Node::Labeled { name, value } => {
-                        Some((ast.tokens().text(reader.text, name), value))
-                    }
-                    _ => None,
-                },
-                _ => None,
-            },
-            _ => None,
+        let fields = match ast.node(value) {
+            Node::Tuple { fields } => ast.list(fields),
+            _ => &[],
         };
-        match source {
-            Some(("path", path)) => reader.string(path).map(String::from),
+        let mut options = None;
+        let mut sources = Vec::new();
+        for &field in fields {
+            let Node::Labeled { name, value } = ast.node(field) else {
+                reader.expected(Form::Source, value);
+                return None;
+            };
+            match ast.tokens().text(reader.text, name) {
+                "options" if options.is_none() => {
+                    if let Some(Standing::Member(_)) = standing {
+                        let at = ast.tokens().span(reader.text, name);
+                        reader.error(ManifestError::OfWorkspace { at });
+                        return None;
+                    }
+                    options = Some(PackageOption::read_all(reader, value));
+                }
+                name => sources.push((name, value)),
+            }
+        }
+        let path = match *sources {
+            [("path", path)] => reader.string(path).map(String::from),
             // A package fetched comes with fetching.
-            Some(("git", _)) => {
+            [("git", _), ..] => {
                 let at = ast.span(reader.text, value);
                 reader.error(ManifestError::Unsupported { at });
                 None
@@ -151,6 +169,7 @@ impl Dependency {
                 reader.expected(Form::Source, value);
                 None
             }
-        }
+        };
+        Some((path?, options.unwrap_or_default()))
     }
 }

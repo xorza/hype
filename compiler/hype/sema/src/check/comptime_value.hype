@@ -1,5 +1,5 @@
-use check.{Checker, Expect, LoopFrame}
-use check.literal.constant
+use check.{Checker, Expect, LoopFrame, Marks}
+use check.literal.{constant, settle}
 use check.marker.marker_value
 use check.statement.{ArmValues, match_}
 use collections.id.Run
@@ -15,6 +15,7 @@ use program.error.SemaError
 use program.instance.Instance
 use program.instances.{RunBy, reach_instances}
 use program.names.run_place
+use program.options.SetOption
 use program.package.Symbol
 use program.reflected.Reflected
 use program.reported.Reported
@@ -28,6 +29,7 @@ use resolve.type_names.head
 use std.alloc.Heap
 use std.cmp.min
 use std.marker.Copy
+use std.mem.replace
 use std.panic.panic
 use std.string.String
 use std.vec.Vec
@@ -149,7 +151,7 @@ fn comptime_body(checker: &mut Checker, def: DefId) -> Result[(mir: Mir, ty: TyI
         // The one after an `else` among a struct's members.
         .If(condition:, ..) => (value: condition, stated: Some(checker.bool_ty)),
         .When(condition) => (value: condition, stated: Some(checker.bool_ty)),
-        .Attribute(value) => (value:, stated: None),
+        .Attribute(value) | .Labeled(value:, ..) => (value:, stated: None),
         _ => panic("it computes no comptime value"),
     }
     if checker.names.node(node) is .Comptime(..) | .If(..) | .When(..) {
@@ -166,6 +168,10 @@ fn comptime_body(checker: &mut Checker, def: DefId) -> Result[(mir: Mir, ty: TyI
             None => Expect.Anything,
         }),
     }
+    let root = match checker.names.program.options.set.get(&def) {
+        Some(set) => set_value(checker, *set, root, value),
+        None => root,
+    }
     checker.settle_body()
     let ty = stated else checker.tys[root]
     let program = &mut *checker.names.program
@@ -181,6 +187,30 @@ fn comptime_body(checker: &mut Checker, def: DefId) -> Result[(mir: Mir, ty: TyI
     )
     let mir = checker.lower_body(def, root, signature, 0, error_count) else { fail Reported() }
     Ok((mir: mir.move(), ty:))
+}
+
+/// The value an option is set to, in the place of its default, `default`, whose type it has. It is
+/// taken to stand at `node`, the default's.
+fn set_value(checker: &mut Checker, set: SetOption, default: ExprId, node: NodeId) -> ExprId {
+    let all = Marks(literals: 0, negations: 0)
+    settle(checker, all)
+    let ty = checker.ty(default)
+    let own = replace(&mut checker.names.file, set.file)
+    let value = match checker.names.node(set.field) {
+        .Labeled(value:, ..) => value,
+        _ => { panic("an option is set by a field") },
+    }
+    let root = checker.expr(value, Expect.Ty(ty))
+    settle(checker, all)
+    checker.names.file = own
+    match checker.exprs[root] {
+        .Literal(value) => {
+            let value = checker.names.program.values[value]
+            constant(checker, value, ty, node)
+        },
+        // What is wrong with it is reported.
+        _ => checker.error_expr(node),
+    }
 }
 
 /// Whether the name at `node` is the `test` of the condition being computed: the whole of it,

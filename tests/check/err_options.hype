@@ -1,0 +1,33 @@
+//- package
+name = "corpus.err_options"
+options = (audio: false, tracks: 8, bool: true, level: 300_u8)
+dependencies = (
+    json: (path: "json", options: (comments: 1, coments: true, depth_max: 300, strict: true)),
+    again: (path: "json", options: (strict: false)),
+    plain: (path: "plain", options: (any: true)),
+)
+//- main
+use json.lib.skip_comment
+use json.options
+use options.audio
+
+fn main() {
+    skip_comment()
+    options.audio
+    audio = true
+    comptime if options.strict { skip_comment() }
+}
+//- options
+// The module is the manifest's.
+//- json/package
+name = "corpus.json"
+options = (comments: false, depth_max: 16_u8, strict: false)
+dependencies = (plain: (path: "../plain", options: (any: true)))
+//- json/lib
+use options
+
+@when(options.comments)
+export fn skip_comment() { }
+//- plain/package
+name = "corpus.plain"
+//- plain/lib

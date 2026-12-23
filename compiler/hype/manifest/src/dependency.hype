@@ -2,6 +2,7 @@ use collections.id.Id
 use entries.{Reader, string}
 use error.{Form, ManifestError}
 use package.Standing
+use package_option.PackageOption
 use release.Release
 use source.span.Span
 use std.cmp.Eq
@@ -9,7 +10,6 @@ use std.iter.Iterator
 use std.marker.Copy
 use std.string.String
 use std.vec.Vec
-use syntax.name.is_name
 use syntax.node.{Node, NodeId}
 use syntax.tokens.token_text
 
@@ -21,6 +21,8 @@ export struct Dependency {
     export name: Id[Str],
     export source: Source,
     export stated_by: StatedBy,
+    /// The options of it that the file sets: what a workspace sets is in its own alone.
+    export options: Vec[PackageOption],
     /// Where its name is written.
     export at: Span,
 }
@@ -78,10 +80,6 @@ impl Dependency {
             }
             let at = ast.tokens().span(text, name)
             let written = token_text(ast.tokens(), text, name)
-            if !is_name(reader.heap, written) {
-                reader.error(ManifestError.DependencyName(at))
-                break
-            }
             let name = reader.symbols.intern(written)
             if dependencies.iter().any(|dependency| dependency.name == name) {
                 reader.error(ManifestError.DuplicateDependency(at))
@@ -91,6 +89,17 @@ impl Dependency {
             dependencies.push(dependency.move())
         }
         dependencies
+    }
+
+    /// Reads `pins`, `value`, each of which says where a package is and no more.
+    pub fn read_pins(reader: &mut Reader, value: NodeId) -> Vec[Dependency] {
+        let pins = Dependency.read_all(reader, value, None)
+        for pin in &pins {
+            if !pin.options.is_empty() {
+                reader.error(ManifestError.PinOptions(pin.at))
+            }
+        }
+        pins
     }
 
     /// Reads where the dependency `name`, written at `at`, is: `value`. `None` where that is
@@ -127,29 +136,68 @@ impl Dependency {
                     reader.error(ManifestError.Restated(value_at))
                     return None
                 }
-                let source = Source.read(reader, value)?
+                let (source:, options:) = Dependency.entry(reader, value, standing)?
                 let stated_by = StatedBy.Itself
-                return Some(Dependency(name:, source: source.move(), stated_by:, at:))
+                return Some(
+                    Dependency(
+                        name:,
+                        source: source.move(),
+                        stated_by:,
+                        options: options.move(),
+                        at:,
+                    ),
+                )
             },
         }
         let source = match &shared?.source {
             .Folder(path) => Source.Folder(String.from(reader.heap, path.as_str())),
             .Repository(release) => Source.Repository(release.copy(reader.heap)),
         }
-        Some(Dependency(name:, source: source.move(), stated_by: StatedBy.Workspace, at:))
+        let options = Vec.new(reader.heap)
+        let stated_by = StatedBy.Workspace
+        Some(Dependency(name:, source: source.move(), stated_by:, options: options.move(), at:))
     }
-}
 
-impl Source {
-    /// Reads where a package is, `value`: `(path: "…")`, or a `Release`. What is wrong with it is
-    /// reported.
-    fn read(reader: &mut Reader, value: NodeId) -> Option[Source] {
+    /// Reads an entry of a package that stands as `standing`, or of a workspace: where the
+    /// dependency is, and the options set beside it. What is wrong with it is reported.
+    fn entry(
+        reader: &mut Reader,
+        value: NodeId,
+        standing: Option[Standing],
+    ) -> Option[(source: Source, options: Vec[PackageOption])] {
         let ast = reader.ast
         let text = reader.text
         let fields = match ast.node(value) {
             .Tuple(fields) => ast.list(fields),
             _ => &[],
         }
+        mut options = None
+        mut sources: Vec[NodeId] = Vec.new(reader.heap)
+        for field in fields {
+            if options is None &&
+                    ast.node(*field) is .Labeled(name:, value:) &&
+                    token_text(ast.tokens(), text, name) == "options" {
+                if standing is Some(.Member(..)) {
+                    let at = ast.tokens().span(text, name)
+                    reader.error(ManifestError.OfWorkspace(at))
+                    return None
+                }
+                options = Some(PackageOption.read_all(reader, value))
+            } else {
+                sources.push(*field)
+            }
+        }
+        let source = Source.read(reader, value, sources.as_slice())?
+        Some((source: source.move(), options: options.move() else Vec.new(reader.heap)))
+    }
+}
+
+impl Source {
+    /// Reads where a package is, by the fields of the entry `value` that say so: `(path: "…")`, or a
+    /// `Release`. What is wrong with it is reported.
+    fn read(reader: &mut Reader, value: NodeId, fields: &[NodeId]) -> Option[Source] {
+        let ast = reader.ast
+        let text = reader.text
         for field in fields {
             if ast.node(*field) is .Labeled(name:, ..) &&
                     token_text(ast.tokens(), text, name) == "git" {

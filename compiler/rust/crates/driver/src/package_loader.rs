@@ -70,14 +70,41 @@ impl<'p> PackageLoader<'p> {
     /// a manifest names them.
     pub(crate) fn load(mut self) -> Result<Vec<PackageId>, LoadError> {
         let built = self.built.clone();
-        built
-            .into_iter()
-            .map(|folder| match self.loaded.get(&folder.real) {
+        let mut packages = Vec::new();
+        for folder in built {
+            packages.push(match self.loaded.get(&folder.real) {
                 // One before it depends on it.
-                Some(&id) => Ok(id),
-                None => self.load_with_dependencies(folder),
-            })
-            .collect()
+                Some(&id) => id,
+                None => self.load_with_dependencies(folder)?,
+            });
+        }
+        self.share();
+        Ok(packages)
+    }
+
+    /// Tells the program which of its packages the workspaces' files name, by any member or none, so
+    /// what is built does not hang on which member is.
+    fn share(&mut self) {
+        let mut workspaces: Vec<_> = self.workspaces.values().collect();
+        workspaces.sort_by_key(|workspace| workspace.file);
+        for WorkspaceFolder { shown, file } in workspaces {
+            let Ok(workspace) = self.program.workspace(*file) else {
+                continue;
+            };
+            let named: Vec<_> = workspace
+                .dependencies()
+                .iter()
+                .filter_map(|dependency| {
+                    // One that no package takes may lead nowhere.
+                    let folder = Folder::at(shown.join(&dependency.path)).ok()?;
+                    let &package = self.loaded.get(&folder.real)?;
+                    Some((dependency.name, package))
+                })
+                .collect();
+            for (name, package) in named {
+                self.program.add_shared(*file, name, package);
+            }
+        }
     }
 
     /// Reads a package that is not loaded, and what it depends on. A package that depends on

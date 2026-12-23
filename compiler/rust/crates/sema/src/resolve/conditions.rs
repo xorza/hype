@@ -30,10 +30,11 @@ impl Resolver<'_> {
     pub(crate) fn conditions(&mut self) {
         for module in self.program.modules.ids() {
             self.enter(module);
-            let Node::File { when, .. } = self.node(self.program.asts[self.file].root()) else {
-                unreachable!("a module's tree is `Ast::parse`'s");
-            };
-            if let Some(when) = when {
+            // A package's options are its manifest, and there in every build.
+            if let Node::File {
+                when: Some(when), ..
+            } = self.node(self.program.asts[self.file].root())
+            {
                 let condition = self.stated(when, Under::Module);
                 self.program.conditions.set_module(module, condition);
             }

@@ -153,8 +153,8 @@ test "a release is written over the one before" fn(heap: Heap) {
         // The game.
         dependencies = (
             a: (git: "g", tag: "v1.0.0", hash: "h"), // kept
-            b: (hash: "h", git: "g", tag: "v1.0.0"),
-            c: (git: "g", tag: "v1.0.0", hash: "h"),
+            b: (hash: "h", options: (tag: 1), git: "g", tag: "v1.0.0"),
+            c: (git: "g", tag: "v1.0.0", hash: "h", options: (tag: 1)),
         )
 
         """
@@ -168,8 +168,8 @@ test "a release is written over the one before" fn(heap: Heap) {
         // The game.
         dependencies = (
             a: (git: "g", tag: "v1.10.0", hash: "${hash}"), // kept
-            b: (hash: "${hash}", git: "g", tag: "v1.10.0"),
-            c: (git: "g", tag: "v1.0.0", hash: "h"),
+            b: (hash: "${hash}", options: (tag: 1), git: "g", tag: "v1.10.0"),
+            c: (git: "g", tag: "v1.0.0", hash: "h", options: (tag: 1)),
         )
 
         """)

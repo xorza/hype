@@ -6,6 +6,7 @@ use dependency.Dependency
 use entries.{Reader, find, string}
 use error.{Form, ManifestError, ManifestFile}
 use package_name.PackageName
+use package_option.PackageOption
 use source.span.Span
 use std.alloc.Heap
 use std.cmp.Eq
@@ -33,6 +34,7 @@ export struct Manifest {
     allow_unsafe: Option[UnsafeList],
     dependencies: Vec[Dependency],
     pins: Vec[Dependency],
+    options: Vec[PackageOption],
 }
 
 /// The name a package gives its executable.
@@ -61,7 +63,7 @@ export enum Standing {
 
 /// A key of a package's manifest.
 @derive(Copy, Eq)
-enum Key { Name, Version, Executable, Unsafe, AllowUnsafe, Dependencies, Pins }
+enum Key { Name, Version, Executable, Unsafe, AllowUnsafe, Dependencies, Pins, Options }
 
 impl Key {
     fn from_name(name: &Str) -> Option[Self] {
@@ -73,6 +75,7 @@ impl Key {
             "allow_unsafe" => Key.AllowUnsafe,
             "dependencies" => Key.Dependencies,
             "pins" => Key.Pins,
+            "options" => Key.Options,
             _ => return None,
         })
     }
@@ -155,10 +158,14 @@ impl Manifest {
             Some(entry) => Dependency.read_all(&mut reader, entry.value, Some(standing)),
             None => Vec.new(heap),
         }
+        let options = match find(entries, Key.Options) {
+            Some(entry) => PackageOption.read_all(&mut reader, entry.value),
+            None => Vec.new(heap),
+        }
         mut pins = Vec.new(heap)
         match standing {
             .Alone => if find(entries, Key.Pins) is Some(entry) {
-                pins = Dependency.read_all(&mut reader, entry.value, None)
+                pins = Dependency.read_pins(&mut reader, entry.value)
             },
             .Member(..) => {
                 let of_workspace = [Key.AllowUnsafe, Key.Pins]
@@ -183,6 +190,7 @@ impl Manifest {
                 allow_unsafe: allow_unsafe.move(),
                 dependencies: dependencies.move(),
                 pins: pins.move(),
+                options: options.move(),
             ),
         )
     }
@@ -234,5 +242,10 @@ impl Manifest {
     /// member's are its workspace's.
     export fn pins(self: &Self) -> &[Dependency] {
         self.pins.as_slice()
+    }
+
+    /// The options it declares, in the order written: its module `options`.
+    export fn options(self: &Self) -> &[PackageOption] {
+        self.options.as_slice()
     }
 }

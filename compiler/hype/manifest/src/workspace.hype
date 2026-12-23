@@ -89,7 +89,7 @@ impl Workspace {
             None => Vec.new(heap),
         }
         let pins = match find(entries, Key.Pins) {
-            Some(entry) => Dependency.read_all(&mut reader, entry.value, None),
+            Some(entry) => Dependency.read_pins(&mut reader, entry.value),
             None => Vec.new(heap),
         }
         if reader.is_wrong {

@@ -26,15 +26,25 @@ impl Collector<'_> {
         for module in self.program.modules.ids() {
             self.parents_at_top(module);
             let file = self.program.modules[module].file;
-            let Node::File { items, .. } =
-                self.program.asts[file].node(self.program.asts[file].root())
-            else {
-                unreachable!("a module's tree is `Ast::parse`'s");
+            let root = self.program.asts[file].node(self.program.asts[file].root());
+            let Node::File { items, .. } = root else {
+                self.options(module);
+                continue;
             };
             for nth in 0..items.len() {
                 let item = self.nth(module, items, nth);
                 self.item(module, item);
             }
+        }
+    }
+
+    /// Declares the options of a package, whose module `module` is its manifest.
+    fn options(&mut self, module: ModuleId) {
+        let package = &self.program.packages[self.program.modules[module].package];
+        let manifest = package.manifest.as_ref();
+        let options = manifest.expect("a manifest that declares options is read");
+        for option in options.options().to_vec() {
+            self.declare(module, option.field, Parent::Module);
         }
     }
 
@@ -284,6 +294,7 @@ impl Collector<'_> {
                 name,
                 ..
             } => (DefKind::Comptime, name, visibility, Some(attributes)),
+            Node::Labeled { name, .. } => (DefKind::Comptime, name, Visibility::Exported, None),
             Node::AssocType { name, .. } => (DefKind::AssocType, name, Visibility::Private, None),
             node => unreachable!("{node:?} is no item of a file that parses"),
         };

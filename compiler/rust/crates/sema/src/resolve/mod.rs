@@ -49,7 +49,7 @@ pub(crate) struct Resolver<'p> {
     pub(crate) program: &'p mut Program,
     module: ModuleId,
     /// The module's file.
-    file: FileId,
+    pub(crate) file: FileId,
     /// What `Self` stands for, where an item of an `impl` block or of a trait is being read.
     self_of: Option<Result<SelfOf, Reported>>,
     /// The item being read, where one is.

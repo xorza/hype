@@ -1,0 +1,67 @@
+use collections.id.Id
+use entries.Reader
+use error.{Form, ManifestError}
+use source.span.Span
+use std.cmp.Eq
+use std.iter.Iterator
+use std.marker.Copy
+use std.vec.Vec
+use syntax.node.{Node, NodeId}
+use syntax.tokens.token_text
+
+/// An option as a package declares it, with its default, or as what is built sets it:
+/// `audio: false`.
+@derive(Copy, Eq)
+export struct PackageOption {
+    export name: Id[Str],
+    /// Where the name is written.
+    export at: Span,
+    /// The field, a `Labeled`, whose value is `true`, `false` or a number.
+    export field: NodeId,
+}
+
+impl PackageOption {
+    /// Reads `options`, `value`: a named tuple, a field an option, each name once. The first that is
+    /// wrong is what is reported.
+    pub fn read_all(reader: &mut Reader, value: NodeId) -> Vec[PackageOption] {
+        let ast = reader.ast
+        let text = reader.text
+        mut options: Vec[PackageOption] = Vec.new(reader.heap)
+        let fields = match ast.node(value) {
+            .Tuple(fields) => ast.list(fields),
+            // No option.
+            .Unit => return options,
+            _ => {
+                reader.expected(Form.Options, value)
+                return options
+            },
+        }
+        for field in fields {
+            let (name:, value:) = match ast.node(*field) {
+                .Labeled(name:, value:) => (name:, value:),
+                _ => {
+                    reader.expected(Form.Options, *field)
+                    break
+                },
+            }
+            let at = ast.tokens().span(text, name)
+            let written = token_text(ast.tokens(), text, name)
+            let name = reader.symbols.intern(written)
+            if options.iter().any(|option| option.name == name) {
+                reader.error(ManifestError.DuplicateOption(at))
+                break
+            }
+            let number = match ast.node(value) {
+                .Unary(op: .Neg, operand:) => operand,
+                _ => value,
+            }
+            let is_number = ast.node(number) is .Int | .Float
+            if !is_number && !(ast.node(value) is .True | .False) {
+                reader.expected(Form.OptionValue, value)
+                break
+            }
+            options.push(PackageOption(name:, at:, field: *field))
+        }
+        options
+    }
+}

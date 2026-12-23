@@ -80,6 +80,24 @@ pub(crate) enum SemaError {
         module: ModuleId,
         part: Symbol,
     },
+    /// A file at the module that the options of its package are.
+    OptionsModule {
+        module: ModuleId,
+    },
+    /// An option set that `package` does not declare. `at` is its name.
+    OptionUnknown {
+        at: Location,
+        package: PackageId,
+    },
+    /// An option set a second time, by another entry of the same package. `at` is its name.
+    OptionTwice {
+        at: Location,
+        first: Location,
+    },
+    /// An option set by a package that is not what is built. `at` is its name.
+    OptionOfDependency {
+        at: Location,
+    },
     /// `@lang(name)` with a name no lang item has. `at` is the name.
     LangUnknown {
         at: Location,
@@ -1786,6 +1804,33 @@ impl SemaError {
                 notes = note("declared here", first);
                 (format!("`{}` is already declared", text(at)), at)
             }
+            Self::OptionsModule { module } => {
+                let message = String::from(
+                    "the module `options` is the options that `package.hype` declares, so no file \
+                     is it too",
+                );
+                return Diagnostic {
+                    severity: Severity::Error,
+                    message,
+                    place: Place::File(program.module(module).file()),
+                    notes,
+                };
+            }
+            Self::OptionUnknown { at, package } => (
+                format!("`{}` has no option `{}`", named(package).0, text(at)),
+                at,
+            ),
+            Self::OptionTwice { at, first } => {
+                notes = note("the first is here", first);
+                (format!("the option `{}` is set twice", text(at)), at)
+            }
+            Self::OptionOfDependency { at } => (
+                String::from(
+                    "the options of a dependency are set by the package that is built, or by its \
+                     workspace: another one takes them as they are",
+                ),
+                at,
+            ),
             Self::ModuleName { module, part } => {
                 let message = format!(
                     "`{}` names no module: a file or a folder under `{}` is named as a name \

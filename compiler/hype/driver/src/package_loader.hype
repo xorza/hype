@@ -1,7 +1,9 @@
 //! Packages read into a program: each folder once, however many paths lead to it, so a build holds
 //! one copy of each.
 
+use folder.Folder
 use load_error.LoadError
+use manifest.dependency.{Dependency, Source}
 use manifest.package.MANIFEST_FILE
 use package_files
 use package_graph.PackageGraph
@@ -17,6 +19,7 @@ use std.iter.Iterator
 use std.marker.Copy
 use std.out.Out
 use std.panic.{assert, panic}
+use std.path.join
 use std.process.Processes
 use std.string.String
 use std.vec.Vec
@@ -63,10 +66,50 @@ pub fn load(
             None => loader.load_with_dependencies(*root)?,
         })
     }
+    loader.share()
     Ok(ids.move())
 }
 
 impl PackageLoader {
+    /// Tells the program which of its packages the workspaces' files name, by any member or none,
+    /// so what is built does not hang on which member is.
+    fn share(self: &mut Self)
+            uses Fs {
+        for place in 0..self.workspaces.len() {
+            let file = self.workspaces[place] else { continue }
+            let workspace = &self.graph.workspaces[place]
+            let stated = workspace.stated.as_ref() else { continue }
+            for nth in 0..stated.dependencies().len() {
+                let dependency = &stated.dependencies()[nth]
+                if self.named(&workspace.folder, dependency) is Some(package) {
+                    let name = self.program.symbols.intern(self.graph.label(dependency))
+                    self.program.add_shared(file, name, package)
+                }
+            }
+        }
+    }
+
+    /// The package of the program that a workspace in `folder` depends on by `dependency`, by the name
+    /// it declares, as a pin may take the place of the one there.
+    fn named(self: &Self, folder: &Folder, dependency: &Dependency) -> Option[PackageId]
+            uses Fs {
+        let name = match &dependency.source {
+            // One that no package takes may lead nowhere.
+            .Folder(path) => self.graph.name_at(
+                join(self.heap, folder.shown.as_str(), path.as_str()),
+            )?,
+            .Repository(release) => release.name.text.as_str(),
+        }
+        for id in &self.ids {
+            if *id is Some(id) &&
+                    self.program.package(id).manifest() is Ok(manifest) &&
+                    manifest.name().text.as_str() == name {
+                return Some(id)
+            }
+        }
+        None
+    }
+
     /// Reads a package that is not loaded, and what it depends on. A package that depends on
     /// itself, through others or not, is an error.
     fn load_with_dependencies(self: &mut Self, node: usize) -> Result[PackageId, LoadError]

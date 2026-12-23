@@ -83,6 +83,7 @@ impl Def {
             | Node::Trait { name, .. }
             | Node::Effect { name, .. }
             | Node::ComptimeLet { name, .. }
+            | Node::Labeled { name, .. }
             | Node::AssocType { name, .. } => name,
             Node::Attribute { value: named } | Node::When { condition: named } => {
                 ast.token_range(named).0

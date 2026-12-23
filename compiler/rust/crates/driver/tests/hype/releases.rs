@@ -473,6 +473,53 @@ fn a_folder_or_a_pin_takes_the_place_of_a_release() {
 
 #[test]
 #[ignore = "`cargo gate-self` runs it"]
+fn an_option_is_set_of_a_release_and_of_what_is_pinned_in_its_place() {
+    let remotes = Remotes::new("options");
+    let files = |size: &str| {
+        [
+            format!("{}options = (size: {size})\n", manifest("a", "1.0.0", "")),
+            String::from("use options.size\n\nexport fn number() -> u8 { size }\n"),
+        ]
+    };
+    let [stated, module] = files("1_u8");
+    let released = [("package.hype", &*stated), ("src/number.hype", &*module)];
+    let hash = remotes.release("a", "v1.0.0", &released);
+    let [stated, module] = files("2_u8");
+    remotes.write(&[
+        ("a/package.hype", &stated),
+        ("a/src/number.hype", &module),
+        ("app/src/main.hype", MAIN),
+    ]);
+    let run = || {
+        let run = remotes.hype(&["run", "app"]);
+        (run.status.unwrap(), run.stdout)
+    };
+    let gives = |status: i32| (status, String::new());
+    let plain = entry("a", "v1.0.0", &hash);
+    let set = |size: u8| plain.replace("(git:", &format!("(options: (size: {size}), git:"));
+    let pin = "pins = (a: (path: \"../a\"))\n";
+    for (dependency, more, status) in [
+        (&plain, "", 1),
+        (&set(7), "", 7),
+        (&plain, pin, 2),
+        (&set(7), pin, 7),
+    ] {
+        let manifest = app(&format!("a: {dependency}"), more);
+        remotes.write(&[("app/package.hype", &manifest)]);
+        assert_eq!(run(), gives(status), "{manifest}");
+    }
+
+    // A workspace sets them for its members, of what it pins as well.
+    remotes.write(&[("app/package.hype", &app("a: workspace", ""))]);
+    for (pin, status) in [("", 9), ("pins = (a: (path: \"a\"))\n", 9)] {
+        let workspace = format!("members = [\"app\"]\ndependencies = (a: {})\n{pin}", set(9));
+        remotes.write(&[("workspace.hype", &workspace)]);
+        assert_eq!(run(), gives(status), "{workspace}");
+    }
+}
+
+#[test]
+#[ignore = "`cargo gate-self` runs it"]
 fn a_release_has_unsafe_code_where_what_is_built_names_its_repository() {
     let remotes = Remotes::new("unsafe");
     let wild = format!("{}unsafe = true\n", manifest("a", "1.0.0", ""));

@@ -90,6 +90,7 @@ impl Def {
             .Trait(name:, ..) |
             .Effect(name:, ..) |
             .ComptimeLet(name:, ..) |
+            .Labeled(name:, ..) |
             .AssocType(name:, ..) => name,
             .Attribute(value) | .When(value) => ast.first_token(value),
             node => panic("${node.name()} declares no name"),

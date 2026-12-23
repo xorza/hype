@@ -11,6 +11,7 @@ use program.member_key.{ImplItemKey, MemberKey}
 use program.module.{Module, ModuleId}
 use program.reported.Reported
 use std.panic.panic
+use std.vec.Vec
 use syntax.ast.Ast
 use syntax.node.{Asyncness, Linkage, Node, NodeId, NodeList, Safety, Visibility}
 use syntax.token.{TokenId, TokenKind}
@@ -27,12 +28,28 @@ impl Collector {
             let file = self.program.modules[module].file
             let items = match self.program.asts[file].node(self.program.asts[file].root()) {
                 .File(items:, ..) => items,
-                _ => { panic("a module's tree is `Ast::parse`'s") },
+                _ => {
+                    self.options(module)
+                    continue
+                },
             }
             for nth in 0..items.len() {
                 let item = self.nth(module, items, nth)
                 self.item(module, item)
             }
+        }
+    }
+
+    /// Declares the options of a package, whose module `module` is its manifest.
+    fn options(self: &mut Self, module: ModuleId) {
+        let package = &self.program.packages[self.program.modules[module].package]
+        let manifest = package.manifest() catch _ { panic("it declares options, so it is read") }
+        mut fields = Vec.new(self.program.heap)
+        for option in manifest.options() {
+            fields.push(option.field)
+        }
+        for field in &fields {
+            self.declare(module, *field, Parent.Module)
         }
     }
 
@@ -251,6 +268,12 @@ impl Collector {
                 name:,
                 visibility:,
                 attributes: Some(attributes),
+            ),
+            .Labeled(name:, ..) => (
+                kind: DefKind.Comptime,
+                name:,
+                visibility: Visibility.Exported,
+                attributes: None,
             ),
             .AssocType(name:, ..) => (
                 kind: DefKind.AssocType,

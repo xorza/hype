@@ -9,6 +9,7 @@ use crate::dependency::Dependency;
 use crate::entries::{Entry, Reader};
 use crate::error::{Form, ManifestError, ManifestFile};
 use crate::package_name::PackageName;
+use crate::package_option::PackageOption;
 use crate::unsafe_list::UnsafeList;
 use crate::workspace::Workspace;
 
@@ -22,6 +23,7 @@ pub struct Manifest {
     unsafe_code: UnsafeCode,
     allow_unsafe: Option<UnsafeList>,
     dependencies: Vec<Dependency>,
+    options: Vec<PackageOption>,
 }
 
 /// The name a package gives its executable.
@@ -59,6 +61,7 @@ enum Key {
     AllowUnsafe,
     Dependencies,
     Pins,
+    Options,
 }
 
 impl Key {
@@ -71,6 +74,7 @@ impl Key {
             "allow_unsafe" => Self::AllowUnsafe,
             "dependencies" => Self::Dependencies,
             "pins" => Self::Pins,
+            "options" => Self::Options,
             _ => return None,
         })
     }
@@ -133,6 +137,8 @@ impl Manifest {
             entry(Key::AllowUnsafe).map(|Entry { value, .. }| UnsafeList::read(&mut reader, value));
         let dependencies = entry(Key::Dependencies)
             .map(|Entry { value, .. }| Dependency::read_all(&mut reader, value, Some(standing)));
+        let options = entry(Key::Options)
+            .map(|Entry { value, .. }| PackageOption::read_all(&mut reader, value));
         match standing {
             Standing::Alone => {
                 if let Some(Entry { key_at: at, .. }) = entry(Key::Pins) {
@@ -158,6 +164,7 @@ impl Manifest {
             unsafe_code,
             allow_unsafe,
             dependencies: dependencies.unwrap_or_default(),
+            options: options.unwrap_or_default(),
         })
     }
 
@@ -193,5 +200,10 @@ impl Manifest {
     /// The packages it depends on, in the order written.
     pub fn dependencies(&self) -> &[Dependency] {
         &self.dependencies
+    }
+
+    /// The options it declares, in the order written: its module `options`.
+    pub fn options(&self) -> &[PackageOption] {
+        &self.options
     }
 }

@@ -36,6 +36,7 @@ use crate::program::lang::{LangItem, LangItems, LangTy};
 use crate::program::lazy::Lazy;
 use crate::program::module::{Module, ModuleId};
 use crate::program::must_close::MustClose;
+use crate::program::options::{Options, Shared};
 use crate::program::package::{Package, PackageId, PackagePlace, Role, Symbol};
 use crate::program::reported::Reported;
 use crate::program::result_source::ResultSource;
@@ -83,6 +84,7 @@ pub(crate) mod lazy;
 pub(crate) mod module;
 pub(crate) mod must_close;
 pub(crate) mod names;
+pub(crate) mod options;
 pub(crate) mod ownership;
 pub(crate) mod package;
 pub(crate) mod reflected;
@@ -160,6 +162,7 @@ pub struct Program {
     /// The impl of each effect marked `@default`, on a type with no fields: what a program
     /// starts with.
     pub(crate) effect_defaults: IndexMap<DefId, ImplId>,
+    pub(crate) options: Options,
     pub(crate) types: Interner<TyKind>,
     pub(crate) ty_lists: SliceInterner<TyId>,
     pub(crate) tuples: SliceInterner<TupleField>,
@@ -356,6 +359,7 @@ impl Program {
             uses: IndexMap::default(),
             effect_bounds: IndexMap::default(),
             effect_defaults: IndexMap::default(),
+            options: Options::default(),
             types: Interner::default(),
             ty_lists: SliceInterner::default(),
             tuples: SliceInterner::default(),
@@ -473,6 +477,8 @@ impl Program {
                 other.is_ok_and(|other| other.name() == manifest.name())
             })
         });
+        let options = manifest.as_ref().map_or(&[][..], Manifest::options);
+        let declares_options = !options.is_empty();
         let package = self.packages.push(Package {
             manifest: manifest.ok_or(Reported(())),
             manifest_file: file,
@@ -484,7 +490,24 @@ impl Program {
         if let Some(first) = first {
             self.errors.push(SemaError::PackageTwice { package, first });
         }
+        if declares_options {
+            let path = [self.symbols.intern(Module::OPTIONS)];
+            let module = self.push_module(package, &path, file);
+            let path = self.modules[module].path;
+            self.packages[package].modules.insert(path, module);
+        }
         package
+    }
+
+    /// States that the dependency `name` of the file of a workspace is `package`, whose options it
+    /// may set, as the driver found it.
+    pub fn add_shared(&mut self, workspace: FileId, name: Symbol, package: PackageId) {
+        assert!(!self.is_checked, "a checked program takes no package");
+        self.options.shared.push(Shared {
+            workspace,
+            name,
+            package,
+        });
     }
 
     /// States that `from` reaches `to` by the name `name`, one of the dependencies its
@@ -507,9 +530,31 @@ impl Program {
         let file = self.files.push(file);
         let names = path;
         let symbols: Vec<Symbol> = names.iter().map(|name| self.symbols.intern(name)).collect();
-        let path = self.paths.intern(&symbols);
-        let parent = self.paths.intern(&symbols[..symbols.len() - 1]);
-        let module = self.modules.push(Module {
+        let module = self.push_module(package, &symbols, file);
+        self.add_ast(file, ast, Some(module));
+        for (&part, name) in symbols.iter().zip(names) {
+            if !is_name(name) {
+                self.errors.push(SemaError::ModuleName { module, part });
+            }
+        }
+        let path = self.modules[module].path;
+        let modules = &mut self.packages[package].modules;
+        if let Some(&first) = modules.get(&path) {
+            let first = self.modules[first].file;
+            let manifest = self.packages[package].manifest_file;
+            assert_eq!(first, manifest, "a package has one module at a path");
+            self.errors.push(SemaError::OptionsModule { module });
+        } else {
+            modules.insert(path, module);
+        }
+        module
+    }
+
+    /// Declares the module at `path` of a package, whose items `file` holds.
+    fn push_module(&mut self, package: PackageId, path: &[Symbol], file: FileId) -> ModuleId {
+        let parent = self.paths.intern(&path[..path.len() - 1]);
+        let path = self.paths.intern(path);
+        self.modules.push(Module {
             package,
             path,
             parent,
@@ -517,16 +562,7 @@ impl Program {
             items: IndexMap::new(),
             tests: IndexMap::new(),
             imports: IndexMap::new(),
-        });
-        self.add_ast(file, ast, Some(module));
-        for (&part, name) in symbols.iter().zip(names) {
-            if !is_name(name) {
-                self.errors.push(SemaError::ModuleName { module, part });
-            }
-        }
-        let previous = self.packages[package].modules.insert(path, module);
-        assert!(previous.is_none(), "a package has one module at a path");
-        module
+        })
     }
 
     fn add_ast(&mut self, file: FileId, ast: Ast, module: Option<ModuleId>) {
@@ -624,6 +660,7 @@ impl Program {
             return;
         };
         Collector { program: self }.run();
+        self.set_options();
         let mut resolver = Resolver::new(self, first);
         resolver.generics();
         resolver.imports();
