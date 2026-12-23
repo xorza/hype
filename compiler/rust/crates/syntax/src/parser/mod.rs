@@ -1297,7 +1297,14 @@ impl<'a> Parser<'a> {
         };
         let ty = self.eat(T::Colon).then(|| self.ty());
         self.expect(T::Eq);
-        let value = self.expression();
+        let value_start = self.pos;
+        let mut value = self.expression();
+        // The braces tell a function from the type of one.
+        if self.at(T::LBrace) && matches!(self.ast.node(value), Node::FnType { .. }) {
+            let signature = value;
+            let body = self.block();
+            value = self.finish(value_start, Node::ComptimeFn { signature, body });
+        }
         self.finish(
             start,
             Node::ComptimeLet {

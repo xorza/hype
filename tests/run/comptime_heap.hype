@@ -1,0 +1,94 @@
+//- package
+name = "corpus.comptime_heap"
+allow_unsafe = ["hype.std"]
+dependencies = (std: (path: "../library/std"))
+//- main
+// Comptime values that a function given the heap computes: what it allocates ends with it.
+use core.alloc.Heap
+use core.map.Map
+use core.mem.size_of
+use core.string.String
+use core.vec.Vec
+use std.out.Out
+
+comptime LIMIT = 1000_usize
+comptime PRIME_COUNT = fn(heap: Heap) -> usize {
+    mut is_prime = Vec.new(heap)
+    for _ in 0..LIMIT {
+        is_prime.push(true)
+    }
+    mut count = 0_usize
+    for n in 2..LIMIT {
+        if !is_prime[n] {
+            continue
+        }
+        count += 1
+        mut multiple = n * n
+        while multiple < LIMIT {
+            is_prime[multiple] = false
+            multiple += n
+        }
+    }
+    count
+}
+
+// The heap by another name, and the value of a `return`.
+pub comptime DIGITS = fn(own: Heap) -> Array[u8, 4] {
+    mut text = String.new(own)
+    for n in 0_u32..4 {
+        text.append(n)
+    }
+    let bytes = text.as_str().as_bytes()
+    if bytes.len() != 4 {
+        return [0, 0, 0, 0]
+    }
+    [bytes[3], bytes[2], bytes[1], bytes[0]]
+}
+
+// A `Result` is a value too, and `?` gives its error.
+comptime PARSED = fn(heap: Heap) -> Result[usize, &Str] {
+    let found = longest(heap, &["a", "four", "of"])?
+    found + 1
+}
+comptime NONE_LONGEST = fn(heap: Heap) -> Result[usize, &Str] { longest(heap, &[]) }
+
+fn longest(heap: Heap, words: &[&Str]) -> Result[usize, &Str] {
+    mut lengths = Vec.new(heap)
+    for word in words {
+        lengths.push(word.len())
+    }
+    mut longest = lengths.pop() else { fail "no word" }
+    for length in &lengths {
+        if *length > longest {
+            longest = *length
+        }
+    }
+    Ok(longest)
+}
+
+fn main()
+        uses Out {
+    comptime DISTINCT = fn(heap: Heap) -> usize {
+        mut seen = Map.new(heap)
+        for word in &["a", "b", "a"] {
+            seen.insert(*word, ()).drop()
+        }
+        seen.len()
+    }
+    comptime if DISTINCT == 2 {
+        Out.print("two")
+    } else {
+        Out.print("not two")
+    }
+    Out.print(
+        "${PRIME_COUNT} ${size_of[Array[u8, PRIME_COUNT]]()} ${DISTINCT} ${DIGITS[0]} ${DIGITS[3]}",
+    )
+    match PARSED {
+        Ok(longest) => Out.print(longest),
+        Err(error) => Out.print(error),
+    }
+    match NONE_LONGEST {
+        Ok(longest) => Out.print(longest),
+        Err(error) => Out.print(error),
+    }
+}

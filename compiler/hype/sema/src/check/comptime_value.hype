@@ -14,13 +14,14 @@ use hir.{Expr, ExprId}
 use machine.Machine
 use mir.Mir
 use program.{COMPTIME_CALLS_MAX, NO_ARGS, NO_EFFECTS, NO_POSITIONS, Program}
-use program.audience.audience_of
+use program.audience.{Audience, audience_of}
 use program.comptime_value.{Comptime, ComptimeValue}
 use program.condition.ConditionId
 use program.def.{Def, DefId}
 use program.error.SemaError
 use program.instance.Instance
 use program.instances.{RunBy, reach_instances}
+use program.lang.LangItem
 use program.names.run_place
 use program.options.SetOption
 use program.package.Symbol
@@ -33,7 +34,7 @@ use resolve.{Local, types}
 use resolve.conditions.{known_in_arms, known_where}
 use resolve.reflection.{holds, reflected}
 use resolve.type_names.head
-use syntax.node.{NodeId, NodeList, Safety}
+use syntax.node.{Asyncness, NodeId, NodeList, Safety}
 use syntax.number_type.IntType
 use value.Value
 
@@ -122,7 +123,7 @@ pub fn evaluate(
 }
 
 /// The expression of the `comptime` binding or condition `def`, checked as a body that
-/// takes nothing and returns its value, as its `Mir`, with the value's type: a
+/// returns its value and takes nothing, or the heap where a function gives it, as its `Mir`, with the value's type: a
 /// condition's is `bool`, a `comptime match`'s the `usize` that says which arm it picks, and
 /// a binding's what it states, or else its value's.
 fn comptime_body(checker: &mut Checker, def: DefId) -> Result[(mir: Mir, ty: TyId), Reported] {
@@ -131,7 +132,14 @@ fn comptime_body(checker: &mut Checker, def: DefId) -> Result[(mir: Mir, ty: TyI
     checker.function = Some(def)
     checker.names.enter_function(def)
     let error_count = checker.names.program.errors.len()
+    mut params: Vec[TyId] = Vec.new(checker.heap)
     let (value:, stated:) = match checker.names.node(node) {
+        .ComptimeLet(ty:, value:, ..) if checker.names.node(value) is
+                .ComptimeFn(signature:, body:) => {
+            let (heap_ty:, ret:) = comptime_fn(checker, ty, signature, audience)?
+            params.push(heap_ty)
+            (value: body, stated: Some(ret))
+        },
         .ComptimeLet(ty:, value:, ..) => {
             (value:, stated: match ty {
                 Some(ty) => Some(types.ty(&mut checker.names, ty, audience)),
@@ -164,8 +172,10 @@ fn comptime_body(checker: &mut Checker, def: DefId) -> Result[(mir: Mir, ty: TyI
             match_(checker, scrutinees, arms, ArmValues.Places, value, Expect.Anything)
         },
         _ => checker.expr(value, match stated {
-            Some(each) => Expect.Ty(each),
             None => Expect.Anything,
+            Some(each) if params.is_empty() => Expect.Ty(each),
+            Some(each) if each == checker.unit => Expect.Discard,
+            Some(each) => Expect.Returned(each),
         }),
     }
     let root = match checker.names.program.options.set.get(&def) {
@@ -176,7 +186,7 @@ fn comptime_body(checker: &mut Checker, def: DefId) -> Result[(mir: Mir, ty: TyI
     let ty = stated else checker.tys[root]
     let program = &mut *checker.names.program
     let signature = Signature(
-        params: program.ty_lists.intern(&[]),
+        params: program.ty_lists.intern(params.as_slice()),
         ret: ty,
         has_receiver: false,
         safety: Safety.Safe,
@@ -185,8 +195,70 @@ fn comptime_body(checker: &mut Checker, def: DefId) -> Result[(mir: Mir, ty: TyI
         result_from: NO_SOURCES,
         given: NO_POSITIONS,
     )
-    let mir = checker.lower_body(def, root, signature, 0, error_count) else { fail Reported() }
+    let mir = checker.lower_body(def, root, signature, params.len(), error_count) else {
+        fail Reported()
+    }
     Ok((mir: mir.move(), ty:))
+}
+
+/// Declares the heap that the function of a `comptime` value is given, by its type, which
+/// stands at `signature`: the heap's type and that of what it returns. `stated` is the type
+/// the binding states, which the function does in its place.
+fn comptime_fn(
+    checker: &mut Checker,
+    stated: Option[NodeId],
+    signature: NodeId,
+    audience: Audience,
+) -> Result[(heap_ty: TyId, ret: TyId), Reported] {
+    let (asyncness:, params:, ret:, lists:) = match checker.names.node(signature) {
+        .FnType(asyncness:, params:, ret:, from:, used_effects:, marks:) => (
+            asyncness:,
+            params:,
+            ret:,
+            lists: [from, used_effects, marks],
+        ),
+        _ => { panic("a function's type is before its body") },
+    }
+    mut more = (params.len() > 1).then(|| checker.names.nth(params, 1))
+    for list in &lists {
+        if more is None && !list.is_empty() {
+            more = Some(checker.names.nth(*list, 0))
+        }
+    }
+    if more is None {
+        more = stated
+    }
+    if more is None && (asyncness == Asyncness.Async || params.is_empty()) {
+        more = Some(signature)
+    }
+    if more is Some(more) {
+        let at = checker.names.at(more)
+        fail checker.names.error(SemaError.ComptimeFnShape(at))
+    }
+    let param = checker.names.nth(params, 0)
+    let at = checker.names.at(param)
+    let (mutability:, name:, ty:) = match checker.names.node(param) {
+        .Param(mutability:, name:, ty:) => (mutability:, name:, ty:),
+        _ => { fail checker.names.error(SemaError.ComptimeFnShape(at)) },
+    }
+    let heap_ty = types.ty(&mut checker.names, ty, audience)
+    let is_heap = match checker.kind(heap_ty) {
+        .Error => {
+            checker.names.program.assert_reported()
+            fail Reported()
+        },
+        .Adt(def:, ..) => checker.names.program.lang.get(LangItem.Heap) == Some(def),
+        _ => false,
+    }
+    if !is_heap {
+        fail checker.names.error(SemaError.ComptimeFnShape(at))
+    }
+    checker.declare(name, heap_ty, mutability).drop()
+    let ret = match ret {
+        Some(ret) => types.ty(&mut checker.names, ret, audience),
+        None => checker.unit,
+    }
+    Ok((heap_ty:, ret:))
 }
 
 /// The value an option is set to, in the place of its default, `default`, whose type it has. It is

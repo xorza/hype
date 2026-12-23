@@ -1,0 +1,61 @@
+//- package
+name = "corpus.err_comptime_heap"
+unsafe = true
+//- main
+// The function of a `comptime` value takes the heap and nothing else, in a module and in a body.
+use core.alloc.{Alloc, Heap}
+use core.vec.Vec
+use core.marker.Send
+
+comptime NOTHING = fn() -> i32 { 1 }
+comptime SECOND = fn(heap: Heap, n: i32) -> i32 { n }
+comptime OTHER = fn(n: i32) -> i32 { n }
+comptime LENT = fn(heap: &Heap) -> i32 { 1 }
+comptime NAMELESS = fn(Heap) -> i32 { 1 }
+comptime MISSING = fn(heap: Missing) -> i32 { 1 }
+comptime USES = fn(heap: Heap) -> i32 uses dyn Log { 1 }
+comptime STATED: i32 = fn(heap: Heap) -> i32 { 1 }
+comptime FROM = fn(heap: Heap) -> &i32 from static { &1 }
+comptime MARKED = fn(heap: Heap) -> i32 + Send { 1 }
+
+// Its body is held to what a function's is.
+comptime WRONG = fn(heap: Heap) -> i32 { "one" }
+comptime PRINTS = fn(heap: Heap) -> i32 {
+    Log.note(1)
+    1
+}
+comptime KEPT = fn(heap: Heap) -> &[i32] {
+    mut list = Vec.new(heap)
+    list.push(1_i32)
+    list.as_slice()
+}
+// What it allocates is no value of the program.
+comptime HELD = fn(heap: Heap) -> Vec[i32] {
+    mut list = Vec.new(heap)
+    list.push(1_i32)
+    list.move()
+}
+
+comptime FREED = fn(heap: Heap) -> u8 {
+    let at = heap.alloc(1, 1)
+    unsafe {
+        *at = 1
+        heap.free(at, 1, 1)
+        *at
+    }
+}
+comptime UNSET = fn(heap: Heap) -> u8 {
+    let at = heap.alloc(1, 1)
+    unsafe { *at }
+}
+comptime FULL = fn(heap: Heap) -> usize {
+    heap.alloc(2_000_000_000, 1).drop()
+    1
+}
+effect Log {
+    fn note(self: &Self, x: i32)
+}
+
+fn main() {
+    comptime TWICE = fn(heap: Heap, heap: Heap) -> i32 { 1 }
+}

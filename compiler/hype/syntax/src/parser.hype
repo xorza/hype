@@ -1329,7 +1329,14 @@ impl Parser {
         let name = self.name() else { return self.error_line(start) }
         let ty = self.ty_after(TokenKind.Colon)
         self.expect(TokenKind.Eq).drop()
-        let value = expression.expression(self)
+        let value_start = self.pos()
+        mut value = expression.expression(self)
+        // The braces tell a function from the type of one.
+        if self.at(TokenKind.LBrace) && self.ast.node(value) is .FnType(..) {
+            let signature = value
+            let body = expression.block(self)
+            value = self.finish(value_start, Node.ComptimeFn(signature:, body:))
+        }
         self.finish(
             start,
             Node.ComptimeLet(

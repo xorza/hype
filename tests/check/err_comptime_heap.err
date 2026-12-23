@@ -1,0 +1,66 @@
+src/main.hype:6:20: error: the function of a `comptime` value is `fn(heap: Heap) -> T { }`, with nothing else
+comptime NOTHING = fn() -> i32 { 1 }
+                   ^^^^^^^^^^^
+src/main.hype:7:34: error: the function of a `comptime` value is `fn(heap: Heap) -> T { }`, with nothing else
+comptime SECOND = fn(heap: Heap, n: i32) -> i32 { n }
+                                 ^^^^^^
+src/main.hype:8:21: error: the function of a `comptime` value is `fn(heap: Heap) -> T { }`, with nothing else
+comptime OTHER = fn(n: i32) -> i32 { n }
+                    ^^^^^^
+src/main.hype:9:20: error: the function of a `comptime` value is `fn(heap: Heap) -> T { }`, with nothing else
+comptime LENT = fn(heap: &Heap) -> i32 { 1 }
+                   ^^^^^^^^^^^
+src/main.hype:10:24: error: the function of a `comptime` value is `fn(heap: Heap) -> T { }`, with nothing else
+comptime NAMELESS = fn(Heap) -> i32 { 1 }
+                       ^^^^
+src/main.hype:11:29: error: `Missing` is not declared
+comptime MISSING = fn(heap: Missing) -> i32 { 1 }
+                            ^^^^^^^
+src/main.hype:12:44: error: the function of a `comptime` value is `fn(heap: Heap) -> T { }`, with nothing else
+comptime USES = fn(heap: Heap) -> i32 uses dyn Log { 1 }
+                                           ^^^^^^^
+src/main.hype:13:18: error: the function of a `comptime` value is `fn(heap: Heap) -> T { }`, with nothing else
+comptime STATED: i32 = fn(heap: Heap) -> i32 { 1 }
+                 ^^^
+src/main.hype:14:45: error: the function of a `comptime` value is `fn(heap: Heap) -> T { }`, with nothing else
+comptime FROM = fn(heap: Heap) -> &i32 from static { &1 }
+                                            ^^^^^^
+src/main.hype:15:43: error: the function of a `comptime` value is `fn(heap: Heap) -> T { }`, with nothing else
+comptime MARKED = fn(heap: Heap) -> i32 + Send { 1 }
+                                          ^^^^
+src/main.hype:18:42: error: expected `i32`, found `&Str`
+comptime WRONG = fn(heap: Heap) -> i32 { "one" }
+                                         ^^^^^
+src/main.hype:20:5: error: `Log.note` uses `Log`, and what is computed as the program is compiled has no effects
+    Log.note(1)
+    ^^^^^^^^^^^
+src/main.hype:26:5: error: the result refers to `list`, which ends with the call
+    list.as_slice()
+    ^^^^
+src/main.hype:27:1: note: it ends here
+}
+^
+src/main.hype:29:10: error: the compiler does not check this yet
+comptime HELD = fn(heap: Heap) -> Vec[i32] {
+         ^^^^
+src/main.hype:35:10: error: computing `FREED`: a reference or a pointer is used after what it refers to ended
+comptime FREED = fn(heap: Heap) -> u8 {
+         ^^^^^
+src/main.hype:40:9: note: here
+        *at
+        ^^^
+src/main.hype:43:10: error: computing `UNSET`: a byte that was never written is read
+comptime UNSET = fn(heap: Heap) -> u8 {
+         ^^^^^
+src/main.hype:45:14: note: here
+    unsafe { *at }
+             ^^^
+src/main.hype:47:10: error: computing `FULL` panicked: memory allocation failed
+comptime FULL = fn(heap: Heap) -> usize {
+         ^^^^
+hype.core/src/alloc.hype:35:21: note: panicked here
+            None => out_of_memory(),
+                    ^^^^^^^^^^^^^^^
+src/main.hype:56:37: error: the function of a `comptime` value is `fn(heap: Heap) -> T { }`, with nothing else
+    comptime TWICE = fn(heap: Heap, heap: Heap) -> i32 { 1 }
+                                    ^^^^^^^^^^

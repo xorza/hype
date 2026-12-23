@@ -578,6 +578,9 @@ pub enum SemaError {
     ComptimeExtern(def: DefId, callee: DefId),
     /// A comptime value, `def`, whose computing makes a system call.
     ComptimeSyscall(def: DefId),
+    /// What the function of a `comptime` value has beside its heap and its result, or the function,
+    /// where it takes no heap.
+    ComptimeFnShape(at: Location),
     /// A comptime value, `def`, whose computing takes more than `fuel` steps.
     ComptimeOutOfFuel(def: DefId, fuel: u64),
     /// A comptime value, `def`, whose calls go deeper than the interpreter takes them, at
@@ -3255,6 +3258,13 @@ impl SemaError {
                 )
                 (message: message.move(), location: program.def_location(def))
             },
+            .ComptimeFnShape(at) => (
+                message: String.from(
+                    program.heap,
+                    "the function of a `comptime` value is `fn(heap: Heap) -> T { }`, with nothing else",
+                ),
+                location: at,
+            ),
             .ComptimeOutOfFuel(def:, fuel:) => (
                 message: String.from(
                     program.heap,

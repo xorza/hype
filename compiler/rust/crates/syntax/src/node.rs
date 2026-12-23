@@ -541,6 +541,9 @@ nodes! {
         uses: NodeList,
         marks: NodeList,
     },
+    /// `fn(heap: Heap) -> T { … }`, the value of a `comptime` binding: what its function returns.
+    /// `signature` is a `FnType`.
+    ComptimeFn { signature: NodeId, body: NodeId },
     /// `mut name`, in a pattern.
     MutBind { name: TokenId },
     /// `_`, in a pattern.

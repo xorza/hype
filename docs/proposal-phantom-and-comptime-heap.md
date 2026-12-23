@@ -1,13 +1,13 @@
 # Parameters no field names, and a heap in comptime
 
-Two small changes that do not depend on each other. The first, a type parameter that no field names and `@exact`, is
-[in `DESIGN.md`](DESIGN.md#lifetimes). Facts are in
+A type parameter that no field names and `@exact` are [in `DESIGN.md`](DESIGN.md#lifetimes), and so is
+[a `comptime` binding that is given the heap](DESIGN.md#comptime). Facts are in
 [the research](research/2026-12-23-phantom-parameters-and-comptime-heap.md).
 
 ```
 comptime PRIMES = fn(heap: Heap) -> &[u32] {
     mut is_prime = Vec.new(heap)
-    for _ in 0..1000 { is_prime.push(true) }
+    for _ in 0_u32..1000 { is_prime.push(true) }
     mut found = Vec.new(heap)
     for n in 2_usize..1000 {
         if !is_prime[n] { continue }
@@ -24,13 +24,6 @@ comptime PRIMES = fn(heap: Heap) -> &[u32] {
 
 ## 2. A heap in comptime
 
-- **A `comptime` binding may be a function's body that is given the heap**, `comptime PRIMES = fn(heap: Heap) -> T { }`, as a test
-  is, and its value is what the function returns. It takes `heap: Heap` and nothing else, and `uses` nothing. In a module and in a
-  body alike. Refused: a heap that comptime code finds by a name, `comptime.heap`, a value from nowhere in a language with no global;
-  every function that takes a `Heap` given one where it is called at compile time, by which one call has two forms; an allocator of
-  its own type, by which a library over `Heap` is of no use there. A function with no parameter is an error, as a block says that.
-- **What it allocates ends with it.** Nothing has to be freed that a program would not free: the machine's memory goes when
-  the binding is computed, and the limits of steps and of memory hold as they do now.
 - **`found.leak()` gives the values of a `Vec` on the `Heap` as a `&[T] from static`, and of a `String` as a `&Str from static`: the
   list is never freed, and none of its values ends.** That is one meaning at both times. As a program runs, the memory stays until
   its end; as it is compiled, what lives as long as the program is the program's data, so the block is written there, with the
@@ -54,17 +47,12 @@ comptime PRIMES = fn(heap: Heap) -> &[u32] {
 
 ## What `DESIGN.md` changes
 
-- "Comptime code has no effects and no `Heap`" becomes "no effects, and a `Heap` where a binding asks for one".
-- "A signature shows effects and a `Heap`, so one with neither may": a function that takes a `Heap` may run at compile time too.
 - "None to a block of the heap" becomes "to none but a block that was leaked".
 
 ## Work
 
 Each item is in both compilers, with its cases in `tests/`.
 
-3. **`comptime NAME = fn(heap: Heap) -> T { }`.** The parser tells it from a type by its body. The checker gives the binding the
-   type the function returns, and the machine calls it with a `Heap`. The formatter and the editors' grammars read it. Cases: a
-   `Vec`, a `Map` and a `String` used and ended; a use of what was freed; the limits; a second parameter; `uses`.
 4. **`leak`.** `Vec.leak` and `String.leak` in `core`, which has no way yet to end a value without its destructor. The machine
    tells a leaked block from one not freed by a mistake, writes as much of it as the list has values, and has a result's links
    follow it as they follow a text: a block is written once, however many refer to it. An empty list is `&[]`. Cases: numbers,
@@ -76,3 +64,8 @@ Each item is in both compilers, with its cases in `tests/`.
 
 - **`@exact` is an error by what the fields say, not by another mark**: a struct over a `Mutex[T]` may be marked, though the field has
   it so already. Refused: each mark tried without the others, a walk of every type for each, to find a word that only repeats.
+- **The function of a `comptime` value states its result and no type stands after the binding's name**, `comptime A: T = fn(heap: Heap) -> T`,
+  which would say one thing twice. Nor a `from`, as what it returns can refer to nothing but the program's data.
+- **The parser of the editors' grammar is generated once, with the last change of the syntax**, as each is 14 MB in the history. The machine
+  that did this work has the CLI of tree-sitter 0.26.9 and `check_grammars.py` names 0.27.3, which this work may not install: the older one's
+  parser is committed, and `tree-sitter generate --js-runtime native` by 0.27.3 in the four grammars is left to do.

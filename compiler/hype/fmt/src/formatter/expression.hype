@@ -194,6 +194,11 @@ pub(parent) fn expression(f: &mut Formatter, id: NodeId, place: Place) -> Option
             }
             write_marks(f, marks)
         },
+        .ComptimeFn(signature:, body:) => {
+            value(f, signature)
+            f.space()
+            return Some(block(f, body, Place.Value))
+        },
         .MutBind(..) => {
             f.word(TokenKind.KwMut)
             f.take(TokenKind.Ident)

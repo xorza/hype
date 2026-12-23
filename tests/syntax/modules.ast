@@ -27,6 +27,22 @@ File
     ComptimeLet visibility=Package name=LIMIT
       ty: Name u8
       value: Int 0xff
+    ComptimeLet visibility=Private name=TABLE
+      value: ComptimeFn
+        signature: FnType asyncness=Plain
+          params:
+            Param mutability=Shared name=heap
+              ty: Name Heap
+          ret: Name usize
+        body: Block
+          statements:
+            Int 1
+    ComptimeLet visibility=Private name=Test
+      value: FnType asyncness=Plain
+        params:
+          Param mutability=Shared name=heap
+            ty: Name Heap
+        ret: Name usize
     Let
       pattern: MutBind name=counter
       value: Int 0_i32

@@ -911,9 +911,22 @@ impl[T, comptime N: usize] Array[T, N] { ... }                // N is a comptime
 struct Matrix[T, comptime R: usize, comptime C: usize] { ... }
 ```
 
-One function runs as the program is compiled or as it runs, by where it is called, as in [Zig](https://ziglang.org/documentation/0.17.1/#Compile-Time-Expressions). Refused: a mark on each function that may be called so, as Rust's `const fn`, which repeats what the call says: a signature shows effects and a `Heap`, so one with neither may, but for `unsafe` code that asks the system, and a binding beside the function, `comptime CHECKED = table()`, holds it to that. Refused too, until a function needs it: a mark on one that runs in no program, as C++'s [`consteval`](https://en.cppreference.com/w/cpp/language/consteval).
+One function runs as the program is compiled or as it runs, by where it is called, as in [Zig](https://ziglang.org/documentation/0.17.1/#Compile-Time-Expressions). Refused: a mark on each function that may be called so, as Rust's `const fn`, which repeats what the call says: a signature shows effects, so one with none may, but for `unsafe` code that asks the system, and a binding beside the function, `comptime CHECKED = table()`, holds it to that. Refused too, until a function needs it: a mark on one that runs in no program, as C++'s [`consteval`](https://en.cppreference.com/w/cpp/language/consteval).
 
-Comptime code has no effects and no `Heap`: calling a function that `uses` anything is a compile error, inside a `with` too. The same source gives the same program, and compiling a package touches nothing on the machine but the cache a missing package is fetched into. Refused: effects that run as the program is compiled, where every dependency's build must be audited.
+Comptime code has no effects: calling a function that `uses` anything is a compile error, inside a `with` too. The same source gives the same program, and compiling a package touches nothing on the machine but the cache a missing package is fetched into. Refused: effects that run as the program is compiled, where every dependency's build must be audited.
+
+A `comptime` binding is given the heap by a function's body, and its value is what the function returns:
+
+```
+comptime WORD_COUNT = fn(heap: Heap) -> usize {
+    mut seen = Map.new(heap)
+    for word in &WORDS { seen.insert(*word, ()).drop() }
+    seen.len()
+}
+```
+
+- **It takes `heap: Heap` and nothing else, and `uses` nothing**, in a module and in a body alike. The body tells it from the name of a type, `comptime Count = fn(heap: Heap) -> usize`. Refused: a heap that comptime code finds by a name, `comptime.heap`, a value from nowhere in a language with no global; one that each function which takes a `Heap` is given where it is called at compile time, by which one call has two forms; an allocator of a type of its own, with which nothing written over `Heap` works. One with no parameter is an error, as a block says that.
+- **What it allocates ends with it**, freed or not, and the limits of the steps and of the memory of comptime code hold.
 
 ### Data known at compile time
 

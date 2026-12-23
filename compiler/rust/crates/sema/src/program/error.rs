@@ -1164,6 +1164,11 @@ pub(crate) enum SemaError {
     ComptimeSyscall {
         def: DefId,
     },
+    /// What the function of a `comptime` value has beside its heap and its result, or the function,
+    /// where it takes no heap.
+    ComptimeFnShape {
+        at: Location,
+    },
     /// A comptime value, `def`, whose computing takes more than `fuel` steps.
     ComptimeOutOfFuel {
         def: DefId,
@@ -3886,6 +3891,12 @@ impl SemaError {
                 );
                 (message, program.def_location(def))
             }
+            Self::ComptimeFnShape { at } => (
+                String::from(
+                    "the function of a `comptime` value is `fn(heap: Heap) -> T { }`, with nothing else",
+                ),
+                at,
+            ),
             Self::ComptimeOutOfFuel { def, fuel } => (
                 format!("computing {} takes more than {fuel} steps", comptime(def)),
                 program.def_location(def),
