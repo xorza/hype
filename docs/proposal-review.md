@@ -444,9 +444,13 @@ hype fmt / add / update -> whole_file.replace(path, before, text)               
 - **Three depths of a use and a question of its own for `kill`**, as rustc has
   ([`AccessDepth`, `PlaceConflictBias`](https://github.com/rust-lang/rust/blob/master/compiler/rustc_borrowck/src/places_conflict.rs)). Refused: a
   flag at `conflicts`, which leaves its callers to know the side to err to.
-- **An assignment makes its value first, and then its place**, as rustc's
-  [`stmt_expr`](https://github.com/rust-lang/rust/blob/master/compiler/rustc_mir_build/src/builder/expr/stmt.rs) does with `as_local_rvalue`.
-  Refused: a list of the expressions that open no scope, which each new one has to join. The optimizer takes the copy out.
+- **An assignment writes its place once, when each scope in its value has ended**: a value that one statement or call writes goes straight to the
+  place, and every other is made in a local of its own first, as rustc's
+  [`stmt_expr`](https://github.com/rust-lang/rust/blob/master/compiler/rustc_mir_build/src/builder/expr/stmt.rs) makes each. The kinds are a `match` with no
+  `_`, so a new one is placed when it is added. Refused: a local for each value, a copy more in the blocks of every `x = f(y)`.
+- **A destructor in the way of a loan is an error of its own**, "this runs a destructor, which may change it", as what is lent does not end there.
+- **A derived struct with an open argument is not `Send` where it is not known**, with the reason. Refused: to ask each instance again, by which a
+  generic function passes its check and fails where it is called.
 - **Facts are kept with a type as it is interned**, as rustc's
   [`TypeFlags`](https://github.com/rust-lang/rust/blob/master/compiler/rustc_type_ir/src/flags.rs). Refused: a memo in each walk, of which there are
   fourteen.
@@ -498,16 +502,6 @@ hype fmt / add / update -> whole_file.replace(path, before, text)               
 
 Each batch leaves the gate green, has the case that shows each bug, and is the same in both compilers where both have the code.
 
-### 1. Safe code that breaks memory
-
-- [ ] `sema/borrowck.hype:1504`: `xs[0] = ..` is taken while a part of `xs[0]` is lent, and what is read then is freed (*shown*). `conflicts` as above.
-- [ ] `sema/borrowck.hype:1481`: an assignment to `xs[1]` ends the loan of `*xs[0]`, so two `&mut` to one place live (*shown*). `overwrites`.
-- [ ] `sema/borrowck.hype:1373`: a destructor is no use of what its `&mut` refers to (*shown*). `Depth.Drop`.
-- [ ] `sema/check/fit.hype:299`, `check/format.hype:188`, `check/operator.hype:226`: a reference to a `fn` or to an `@unsized` parameter becomes a
-      `&dyn` and loses its second word (*shown*, as crashes of the compiler). `is_unsized`, and the assert at `Erase`.
-- [ ] `sema/program/solve.hype:346`: a derived struct is `Send` where its fields are not. The fields of the shape.
-- [ ] `sema/program/solve.hype:802`, `:973`, `resolve/lang.hype:185`: an impl for `fn()` is found for an `async fn()` (*shown* that it is taken). `FnHead`.
-
 ### 2. Programs that quietly do something else
 
 - [ ] `ir/pieces.hype:97`, `:137`: an optimized program reads a local that was never written, where a threaded block held the one place its address is
@@ -517,7 +511,6 @@ Each batch leaves the gate green, has the case that shows each bug, and is the s
       and no destructor runs (*shown*). Each kind written out.
 - [ ] `sema/resolve/traits.hype:757`, `program/solve.hype:779`: `@must_close` is lost through an impl's function and through an impl's parameter
       (*shown*). `takes_all_of`, `mark_missing`.
-- [ ] `sema/mir/lower.hype:1048`: `x = { defer f(x) … }` writes `x` before the deferred call (*shown*). `Dest`.
 - [ ] `sema/resolve/conditions.hype:318`: `comptime match test` over a binding named `test` lets a build without tests call what is for tests
       (*shown*). The word stands in a condition and in `comptime if` alone.
 - [ ] `compiler/rust/crates/codegen/src/emitter.rs:352`: on aarch64 the second word of a pair stored 32 KiB or more behind a reference goes to about twice
@@ -538,7 +531,6 @@ Each batch leaves the gate green, has the case that shows each bug, and is the s
 - [ ] `sema/check/closure.hype:413`: a `move` closure in another takes a value whose type is stated later, and lowering stops (*shown*). `allowed`.
 - [ ] `sema/check/overload.hype:212`, `check/place.hype:300`: a written `r.index(0)` stops the compiler (*shown*), and `index_mut` is lent what is no
       `mut`. `lendings`.
-- [ ] `sema/mir/lower.hype:858`: code after `panic(..)` counts as reached, so a value moved before it is refused after (*shown*). A `Never` call ends its block.
 - [ ] `sema/resolve/traits.hype:1095`: `I.Item` in `impl[I: Iterator] X for I` is read as the impl's own (*shown*). By the name written.
 - [ ] `sema/resolve/conditions.hype:88`: a `@when` on a method does not know its block's. `sema/program/solve.hype:599`: a bound is counted once for each
       way to it, and refused past 128. `sema/check/statement.hype:166`: `?` in a deferred call names another thing.

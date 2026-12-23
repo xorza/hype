@@ -16,7 +16,9 @@ use crate::program::module::{Module, ModuleId};
 use crate::program::result_source::{ResultOf, ResultSource};
 use crate::program::solve::Step;
 use crate::program::trait_ref::TraitRef;
-use crate::program::ty::{Arg, ArgsId, ClosureTy, DynTy, FnTy, ThreadMarks, TyId, TyKind, VarKind};
+use crate::program::ty::{
+    Arg, ArgsId, ClosureTy, DynTy, FnHead, FnTy, ThreadMarks, TyId, TyKind, VarKind,
+};
 use crate::value::panic_kind::PanicKind;
 use crate::value::{ValueId, ValueText};
 
@@ -547,11 +549,14 @@ impl fmt::Display for TyName<'_> {
                 threads.fmt(f)
             }
             TyKind::Fn(FnTy {
+                head:
+                    FnHead {
+                        result_from,
+                        threads,
+                    },
                 params,
                 ret,
-                result_from,
                 given,
-                threads,
                 ..
             }) => {
                 let program = self.program;

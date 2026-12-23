@@ -5,7 +5,7 @@ use check.call.call
 use hir.{Expr, ExprId}
 use program.def.DefKind
 use program.error.{AwaitCallee, AwaitWhy, SemaError}
-use program.ty.{FnTy, TyKind}
+use program.ty.{FnHead, FnTy, TyKind}
 use resolve.signatures.signature
 use syntax.node.{Asyncness, NodeId}
 
@@ -73,7 +73,9 @@ fn callee_of(
                 _ => ty,
             }
             match checker.kind(ty) {
-                .Fn(FnTy(asyncness:, ..)) => Some((callee: AwaitCallee.Fn, asyncness:)),
+                .Fn(FnTy(head: FnHead(asyncness:, ..), ..)) => Some(
+                    (callee: AwaitCallee.Fn, asyncness:),
+                ),
                 _ => None,
             }
         },

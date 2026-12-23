@@ -215,7 +215,7 @@ impl Checker<'_> {
             }
         }
         self.changeable(place, Change::Assign);
-        if let Expr::Deref(_) = self.exprs[place]
+        if let Expr::Deref(_) | Expr::Slice { .. } = self.exprs[place]
             && self.names.program.is_unsized(ty)
         {
             let at = self.names.at(lhs);

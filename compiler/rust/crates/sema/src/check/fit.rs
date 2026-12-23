@@ -9,7 +9,7 @@ use crate::check::{Asked, Change, Checker, Expect, Question, Reach};
 use crate::hir::{Borrow, Expr, ExprId};
 use crate::program::error::SemaError;
 use crate::program::ty::{
-    Arg, ArgsId, ClosureTy, DynTy, FnTy, InferVar, PositionsId, TyId, TyKind, VarKind,
+    Arg, ArgsId, ClosureTy, DynTy, FnHead, FnTy, InferVar, PositionsId, TyId, TyKind, VarKind,
 };
 use crate::value::{Value, ValueId};
 
@@ -286,15 +286,14 @@ impl Checker<'_> {
                 self.is_same(found, expected)
             }
             (TyKind::Closure(ClosureTy { def, .. }), TyKind::Fn(fn_ty)) => {
-                self.crosses(pointee, fn_ty.threads, at);
+                self.crosses(pointee, fn_ty.head.threads, at);
                 self.is_closure_of(def, fn_ty)
             }
             // The effect's name alone gives a reference to an implementation: one in force, whose
             // `with` has seen that it holds no effect.
             (_, TyKind::Dyn(DynTy { def, .. })) if self.names.program.is_effect(def) => false,
-            // A value of no size the type states has no table of it; one being inferred is
-            // not known to implement the trait.
-            (TyKind::Str | TyKind::Slice(_) | TyKind::Infer(_), TyKind::Dyn(_)) => false,
+            // One being inferred is not known to implement the trait.
+            (TyKind::Infer(_), TyKind::Dyn(_)) => false,
             // One that differs in its marks alone is no other `dyn`, and what fewer marks do not
             // tell is that it lacks one. One taken as a `dyn` of a trait it builds on is not
             // checked yet.
@@ -306,6 +305,9 @@ impl Checker<'_> {
                 self.names.error(SemaError::Unsupported { at });
                 true
             }
+            // A value of no size the type states has no table of it, and a reference to it no room
+            // for one: its second word is its own.
+            (_, TyKind::Dyn(_)) if self.names.program.is_unsized(pointee) => false,
             (_, TyKind::Dyn(dyn_ty)) => {
                 self.crosses(pointee, dyn_ty.threads, at);
                 let at = self.names.at(at);
@@ -361,13 +363,16 @@ impl Checker<'_> {
         let (from, to) = (self.resolved(from), self.resolved(to));
         // `from` with the marks of `to`, and taking the references that `to` does, is `to`.
         let from = match (self.kind(from), self.kind(to)) {
-            (TyKind::Fn(from), TyKind::Fn(to)) if from.threads.cover(to.threads) => {
+            (TyKind::Fn(from), TyKind::Fn(to)) if from.head.threads.cover(to.head.threads) => {
                 let positions = &self.names.program.positions;
                 let given = &positions[to.given_params];
                 let mut before = positions[from.given_params].iter();
                 let takes_more = before.all(|at| given.contains(at));
                 TyKind::Fn(FnTy {
-                    threads: to.threads,
+                    head: FnHead {
+                        threads: to.head.threads,
+                        ..from.head
+                    },
                     given_params: if takes_more {
                         to.given_params
                     } else {
@@ -534,9 +539,8 @@ impl Checker<'_> {
                     && self.is_same_args(found.args, expected.args)
             }
             (TyKind::Fn(found), TyKind::Fn(expected)) => {
-                found.threads == expected.threads
-                    && self.takes_and_returns(found, expected)
-                    && found.result_from == expected.result_from
+                self.takes_and_returns(found, expected)
+                    && found.head == expected.head
                     && self.settled_given(found.ret, found.given)
                         == self.settled_given(expected.ret, expected.given)
                     && self.settled_given_params(found) == self.settled_given_params(expected)

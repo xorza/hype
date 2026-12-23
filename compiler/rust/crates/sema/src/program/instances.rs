@@ -77,7 +77,10 @@ impl Program {
                                 unreachable!("a reference erased is no constant");
                             };
                             let reference = mir.place_ty(self, place);
-                            tables.push((self.pointee(reference), ty, node));
+                            let from = self.pointee(reference);
+                            // The table takes the place of a second word.
+                            debug_assert!(!self.is_unsized(from));
+                            tables.push((from, ty, node));
                         }
                         Statement::Assign(_, Rvalue::Own { place, ty }) => {
                             tables.push((mir.place_ty(self, place), ty, node));

@@ -56,7 +56,7 @@ bb3:
     StorageDead(_3)
     _0 = call math.halt() -> bb4
 bb4:
-    return
+    goto bb4
 main.label
     _0: &Str
 bb0:

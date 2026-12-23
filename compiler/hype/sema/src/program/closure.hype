@@ -47,13 +47,11 @@ pub fn subst_fn(program: &mut Program, fn_ty: FnTy, args: ArgsId) -> FnTy {
     let ret = subst(program, fn_ty.ret, args)
     let params = subst_tys(program, fn_ty.params, args)
     FnTy(
-        asyncness: fn_ty.asyncness,
+        head: fn_ty.head,
         params:,
         ret:,
-        result_from: fn_ty.result_from,
         given: given_through(program, fn_ty.ret, fn_ty.given, ret),
         given_params: given_params_through(program, fn_ty.params, fn_ty.given_params, params),
-        threads: fn_ty.threads,
     )
 }
 

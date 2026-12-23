@@ -75,6 +75,8 @@ pub(crate) enum UnmetWhy {
     /// A bound writes a reference, which stands for any, and the type's impl holds it to one that the
     /// type has.
     Narrow,
+    /// The type is a derived struct whose fields are not known, as an argument is a parameter still.
+    Open,
 }
 
 /// One search for what gives a type a trait.
@@ -362,9 +364,14 @@ impl Program {
                 if self.has_impl_for(goal.def, def) {
                     return self.solve_impl(goal, depth, search);
                 }
+                // A type may say that it is so where its fields are not, and a struct derived from
+                // it has the fields alone.
+                if self.is_derived(def) && !self.is_concrete(ty) && !self.holds_infer(ty) {
+                    return Err(search.unmet(goal, UnmetWhy::Open));
+                }
                 // The fields of one with an error are reported.
                 let mut parts = Vec::new();
-                for field in self.adt_fields(def).unwrap_or(0..0) {
+                for field in self.held_fields(ty).unwrap_or(0..0) {
                     let ty = self.fields[index::to_usize(field)].ty;
                     let ty = self.subst(ty, args);
                     let step = Some(Step::Field { owner: def, field });
@@ -398,7 +405,7 @@ impl Program {
                     _ => Vec::new(),
                 }
             }
-            TyKind::Fn(FnTy { threads, .. }) if threads.has(which) => Vec::new(),
+            TyKind::Fn(fn_ty) if fn_ty.head.threads.has(which) => Vec::new(),
             TyKind::Dyn(dyn_ty)
                 if dyn_ty.threads.has(which) || self.dyn_traits(dyn_ty).contains(&goal) =>
             {
@@ -786,8 +793,7 @@ impl Program {
             (TyKind::Fn(declared), TyKind::Fn(fn_ty)) => {
                 let (params, to) = (declared.params, fn_ty.params);
                 let count = self.ty_lists[params].len();
-                declared.threads == fn_ty.threads
-                    && declared.result_from == fn_ty.result_from
+                declared.head == fn_ty.head
                     && count == self.ty_lists[to].len()
                     && (0..count).all(|nth| {
                         let (param, to) = (self.ty_lists[params][nth], self.ty_lists[to][nth]);
@@ -979,23 +985,17 @@ impl Program {
             }
             (
                 TyKind::Fn(FnTy {
-                    params,
-                    ret,
-                    result_from,
-                    threads,
-                    ..
+                    head, params, ret, ..
                 }),
                 TyKind::Fn(FnTy {
+                    head: other_head,
                     params: other,
                     ret: other_ret,
-                    result_from: other_from,
-                    threads: other_threads,
                     ..
                 }),
             ) => {
                 let count = self.ty_lists[params].len();
-                threads == other_threads
-                    && result_from == other_from
+                head == other_head
                     && count == self.ty_lists[other].len()
                     && (0..count).all(|nth| {
                         let (param, other) =

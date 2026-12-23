@@ -109,13 +109,21 @@ pub struct DynTy {
     pub(crate) threads: ThreadMarks,
 }
 
+/// What a `fn` type says beside the types it takes and returns: two that differ in it are two
+/// types, whatever is put in for their parameters.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Hash)]
+pub(crate) struct FnHead {
+    /// The parameters the result lives no longer than, as a `Signature` has them.
+    pub(crate) result_from: Id<[ResultSource]>,
+    pub(crate) threads: ThreadMarks,
+}
+
 /// What a `fn` type takes and returns.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Hash)]
 pub struct FnTy {
+    pub(crate) head: FnHead,
     pub(crate) params: TysId,
     pub(crate) ret: TyId,
-    /// The parameters the result lives no longer than, as a `Signature` has them.
-    pub(crate) result_from: Id<[ResultSource]>,
     /// The regions of the result that an argument put in for a type parameter brought: they are
     /// the same at each call, and none is of what the call is given. Each other one the type's
     /// declaration writes, so it is of the call's arguments, as Rust's
@@ -126,7 +134,6 @@ pub struct FnTy {
     /// the type says. Each other one is of a reference the declaration writes, which stands for
     /// any and may end with the call.
     pub(crate) given_params: PositionsId,
-    pub(crate) threads: ThreadMarks,
 }
 
 /// What a type that hides the value behind it says of threads at its end: `+ Send`, `+ Sync`.

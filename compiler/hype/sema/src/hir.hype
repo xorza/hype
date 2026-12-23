@@ -17,7 +17,7 @@ use program.names.{args_text, def_path, item_name, ty_name, value_text}
 use program.package.Symbol
 use program.result_source.ResultSource
 use program.subst.is_broken
-use program.ty.{ArgsId, FnTy, PositionsId, TyId, TyKind}
+use program.ty.{ArgsId, FnHead, FnTy, PositionsId, TyId, TyKind}
 use syntax.node.{Asyncness, Mutability, NodeId, RangeLimits}
 use value.{Value, ValueId}
 use value.bin_op.BinOp
@@ -450,7 +450,7 @@ impl Hir {
                     _ => self.tys[callee],
                 }
                 out.append(match program.types[ty] {
-                    .Fn(FnTy(asyncness: .Async, ..)) => "AwaitFn",
+                    .Fn(FnTy(head: FnHead(asyncness: .Async, ..), ..)) => "AwaitFn",
                     _ => "CallFn",
                 })
             },

@@ -21,7 +21,7 @@ use crate::program::lazy::Lazy;
 use crate::program::reported::Reported;
 use crate::program::result_source::ResultSource;
 use crate::program::signature::{Arity, Signature};
-use crate::program::ty::{ArgsId, ClosureTy, FnTy, ThreadMarks, TupleField, TyId, TyKind};
+use crate::program::ty::{ArgsId, ClosureTy, FnHead, FnTy, ThreadMarks, TupleField, TyId, TyKind};
 use crate::program::used_effect::{Passing, UsedEffect};
 
 /// A closure whose body is being checked.
@@ -154,7 +154,7 @@ impl Checker<'_> {
         // What each uses is not held to the other's here: the closure passes the function what
         // its type is given and what is in force, and says where it has neither.
         let count = index::to_usize(self.names.program.written_count(signature));
-        let found = self.fn_of(signature, taken.fn_ty.threads);
+        let found = self.fn_of(signature, taken.fn_ty.head.threads);
         let expected_count = self.names.program.fn_written_count(taken.fn_ty.params);
         let expected = self.written_fn(taken.fn_ty, index::to_usize(expected_count));
         let written = self.written_fn(found, count);
@@ -238,12 +238,14 @@ impl Checker<'_> {
         }
         sources.sort_unstable_by_key(|source| source.param());
         FnTy {
+            head: FnHead {
+                result_from: program.result_sources.intern(&sources),
+                threads,
+            },
             params: program.ty_lists.intern(&params),
             ret: signature.ret,
-            result_from: program.result_sources.intern(&sources),
             given: signature.given,
             given_params: Program::NO_POSITIONS,
-            threads,
         }
     }
 
@@ -264,7 +266,7 @@ impl Checker<'_> {
     fn borrows_within(&self, signature: Signature, fn_ty: FnTy) -> bool {
         let program = &*self.names.program;
         let mut sources = program.result_sources[signature.result_from].iter();
-        let said = &program.result_sources[fn_ty.result_from];
+        let said = &program.result_sources[fn_ty.head.result_from];
         let params = &program.ty_lists[fn_ty.params];
         sources.all(|source| {
             // What each is passed for an effect stands where its own list has it.
@@ -443,7 +445,7 @@ impl Checker<'_> {
         let value = self.push(Expr::Struct { inits }, closure_ty, node);
         // One a `Box` is made of is held to what the `Box` is taken as.
         if taken.ty.is_some() {
-            self.crosses(closure_ty, taken.fn_ty.threads, node);
+            self.crosses(closure_ty, taken.fn_ty.head.threads, node);
         }
         let value = match (taken.ty, taken.env) {
             (None, _) => value,
@@ -476,7 +478,7 @@ impl Checker<'_> {
             captures,
             env: taken.env,
             ret: taken.fn_ty.ret,
-            result_from: taken.fn_ty.result_from,
+            result_from: taken.fn_ty.head.result_from,
             given: taken.fn_ty.given,
         });
         value
@@ -524,7 +526,7 @@ impl Checker<'_> {
                 self.is_same(found, expected)
             })
             && self.is_same(ret, fn_ty.ret)
-            && result_from == fn_ty.result_from
+            && result_from == fn_ty.head.result_from
             && self.settled_given(ret, given) == self.settled_given(fn_ty.ret, fn_ty.given)
     }
 

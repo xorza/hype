@@ -80,6 +80,9 @@ enum Depth {
     Shallow,
     /// What its references refer to too.
     Deep,
+    /// What a destructor in the place may change through a `&mut` it holds, and no more: the
+    /// end or the write that follows the drop reaches the rest.
+    Drop,
 }
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -94,6 +97,8 @@ enum UseKind {
     Move,
     /// Its storage ends, or the function returns with it.
     End,
+    /// Its value ends, which runs a destructor.
+    Destroy,
 }
 
 /// Which side of a call a type of its signature stands on.
@@ -118,6 +123,8 @@ pub(crate) struct Borrowck<'a> {
     lowered: &'a Lowered,
     mir: &'a Mir,
     same: &'a SameRegions,
+    /// The blocks that end in a drop that may run a destructor.
+    destroying: &'a BitSet<Block>,
     /// The file the body is written in.
     file: FileId,
     points: Points,
@@ -191,7 +198,7 @@ impl<'a> Borrowck<'a> {
         same: &'a mut SameRegions,
         body: Body,
         lowered: &'a Lowered,
-        destroying: &BitSet<Block>,
+        destroying: &'a BitSet<Block>,
         errors: &mut Vec<SemaError>,
     ) {
         let mir = &lowered.mir;
@@ -203,6 +210,7 @@ impl<'a> Borrowck<'a> {
             lowered,
             mir,
             same,
+            destroying,
             file: program.def_file(body.def),
             points: Points::new(mir),
             regions: Regions::new(program, mir),
@@ -649,7 +657,7 @@ impl<'a> Borrowck<'a> {
                         .filter(|(position, _)| !given.contains(position))
                         .map(|(_, region)| region),
                 );
-                sources.extend(program.closure_sources(fn_ty.result_from));
+                sources.extend(program.closure_sources(fn_ty.head.result_from));
                 self.relate_given(fn_ty, args, results, at);
             }
             Callee::Instance(_) | Callee::Virtual { .. } => {
@@ -1313,14 +1321,10 @@ impl<'a> Borrowck<'a> {
         for at in mir.points_of(block) {
             // A loan is used no more where its region does not reach.
             let element = self.points.element(at);
-            for loan in self.loans.ids() {
+            state.in_scope.retain(|loan| {
                 let region = self.loans[loan].region;
-                if state.in_scope.contains(loan)
-                    && !self.regions.values[index::to_usize(region.index())].contains(element)
-                {
-                    state.in_scope.remove(loan);
-                }
-            }
+                self.regions.values[index::to_usize(region.index())].contains(element)
+            });
             // A place reads the positions of its indexes first.
             let mut used = |place: Place, depth: Depth, kind: UseKind, state: &LoanState| {
                 for local in mir.index_locals(place) {
@@ -1460,7 +1464,12 @@ impl<'a> Borrowck<'a> {
                         used(place, Depth::Shallow, UseKind::End, state);
                     }
                 }
-                Terminator::Goto(_) | Terminator::Drop { .. } => {}
+                Terminator::Drop { place, .. } => {
+                    if self.destroying.contains(block) {
+                        used(place, Depth::Drop, UseKind::Destroy, state);
+                    }
+                }
+                Terminator::Goto(_) => {}
             }
         }
     }
@@ -1468,19 +1477,28 @@ impl<'a> Borrowck<'a> {
     /// The loans of what an assignment or an end leaves no longer reached through `place`:
     /// a reference that refers to it refers to what it held before.
     fn kill(&self, place: Place, state: &mut LoanState) {
-        for loan in self.loans.ids() {
-            if self.conflicts(self.loans[loan].place, place, Depth::Deep) {
-                state.in_scope.remove(loan);
-            }
-        }
+        let is_kept = |loan| !self.overwrites(place, self.loans[loan].place);
+        state.in_scope.retain(is_kept);
     }
 
-    /// Whether a use of `used` reaches what `lent` is: one is inside the other, and a
-    /// shallow use does not reach past a reference.
+    /// Whether writing `place` surely replaces what `lent` goes through, or is. Which value of
+    /// an array a position is of is not known, so what goes through one is not.
+    fn overwrites(&self, place: Place, lent: Place) -> bool {
+        let written = self.mir.projection(place);
+        place.local == lent.local
+            && self.mir.projection(lent).starts_with(written)
+            && !written
+                .iter()
+                .any(|step| matches!(step, Projection::Index(_) | Projection::Range { .. }))
+    }
+
+    /// Whether a use of `used` may reach what `lent` is: one is inside the other, or both are
+    /// in values of an array that may be one, and the use reaches as far as `depth` says.
     fn conflicts(&self, lent: Place, used: Place, depth: Depth) -> bool {
         if lent.local != used.local {
             return false;
         }
+        let place = lent;
         let (lent, used) = (self.mir.projection(lent), self.mir.projection(used));
         let shared = lent.iter().zip(used).take_while(|(a, b)| a == b).count();
         // Two fields of one struct are apart, and two of one variant; the fields of two
@@ -1500,11 +1518,41 @@ impl<'a> Borrowck<'a> {
                     Projection::Index(_) | Projection::Range { .. }
                 )
             );
-            return overlaps && (lent.len() <= used.len() || depth == Depth::Deep);
+            if !overlaps {
+                return false;
+            }
         }
-        lent.len() <= used.len()
-            || depth == Depth::Deep
-            || !lent[used.len()..].contains(&Projection::Deref)
+        match depth {
+            Depth::Shallow => {
+                lent.len() <= used.len() || !lent[used.len()..].contains(&Projection::Deref)
+            }
+            Depth::Deep => true,
+            Depth::Drop => self.is_destroyed_through(place, used.len()),
+        }
+    }
+
+    /// Whether `lent` is behind a `&mut`, and no `&`, of a value with a destructor that lies past
+    /// its first `reached` steps.
+    fn is_destroyed_through(&self, lent: Place, reached: usize) -> bool {
+        let mut ty = self.mir.locals[lent.local].ty;
+        let (mut is_owned, mut is_through) = (false, false);
+        for (nth, step) in self.mir.projection(lent).iter().enumerate() {
+            if nth >= reached {
+                match self.program.types[ty] {
+                    TyKind::Adt { def, .. } => {
+                        is_owned |= !is_through && self.program.has_destructor(def);
+                    }
+                    TyKind::Ref {
+                        mutability: Mutability::Shared,
+                        ..
+                    } if *step == Projection::Deref => return false,
+                    _ => {}
+                }
+                is_through |= *step == Projection::Deref;
+            }
+            ty = Projection::ty_of(self.program, ty, core::slice::from_ref(step));
+        }
+        is_owned && is_through
     }
 
     /// Whether a loan that may be in use forbids a use of a place.
@@ -1527,7 +1575,8 @@ impl<'a> Borrowck<'a> {
             | UseKind::Activate(_)
             | UseKind::Assign
             | UseKind::Move
-            | UseKind::End => true,
+            | UseKind::End
+            | UseKind::Destroy => true,
         }
     }
 
@@ -1598,6 +1647,7 @@ impl<'a> Borrowck<'a> {
                     | UseKind::Activate(_) => Access::LendMut,
                     UseKind::Assign => Access::Assign,
                     UseKind::Move => Access::Move,
+                    UseKind::Destroy => Access::Destroy,
                 };
                 let node = match used.kind {
                     UseKind::Activate(own) => {
@@ -1606,7 +1656,7 @@ impl<'a> Borrowck<'a> {
                             .find_read(own.at, own.place)
                             .unwrap_or_else(|| self.node(own.at))
                     }
-                    UseKind::Assign => self.node(at),
+                    UseKind::Assign | UseKind::Destroy => self.node(at),
                     _ => self
                         .lowered
                         .find_read(at, used.place)
@@ -1617,7 +1667,11 @@ impl<'a> Borrowck<'a> {
                 }
                 reported.push((node, loan));
                 errors.push(SemaError::LentConflict {
-                    at: self.location(node),
+                    at: if used.kind == UseKind::Destroy {
+                        self.end_location(node)
+                    } else {
+                        self.location(node)
+                    },
                     access,
                     lent,
                 });

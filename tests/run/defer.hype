@@ -3,6 +3,7 @@ name = "corpus.defer"
 allow_unsafe = ["hype.std"]
 dependencies = (std: (path: "../library/std"))
 //- main
+use core.ops.Destroy
 use std.out.Out
 
 fn say(x: i64)
@@ -62,6 +63,42 @@ fn turns()
     }
 }
 
+struct Doubled { n: &mut i64 }
+
+impl Destroy for Doubled {
+    fn destroy(self: &mut Self) {
+        *self.n *= 2
+    }
+}
+
+// The value of a block is written once the block is left: a deferred call and a destructor in it
+// meet the place as it was.
+fn assigned(is_first: bool)
+        uses Out {
+    mut x = 51_i64
+    x = {
+        defer say(x)
+        52
+    }
+    say(x)
+    x = if is_first {
+        let doubled = Doubled(n: &mut x)
+        *doubled.n + 1
+    } else {
+        defer say(x)
+        7
+    }
+    say(x)
+    x = match is_first {
+        true => {
+            defer say(x)
+            54
+        },
+        false => 55,
+    }
+    say(x)
+}
+
 fn main()
         uses Out {
     fall()
@@ -69,4 +106,6 @@ fn main()
     continues()
     say(returns())
     turns()
+    assigned(true)
+    assigned(false)
 }

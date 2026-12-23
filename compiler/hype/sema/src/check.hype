@@ -1102,7 +1102,7 @@ impl Checker {
                 },
                 Err(_) => self.error,
             },
-            .Fn(FnTy(asyncness:, params:, ret:, result_from:, given:, given_params:, threads:)) => {
+            .Fn(FnTy(head:, params:, ret:, given:, given_params:)) => {
                 let count = self.names.program.ty_lists.get(params).len()
                 mut resolved = Vec.new(self.heap)
                 for nth in 0..count {
@@ -1118,19 +1118,7 @@ impl Checker {
                 let params = self.names.program.ty_lists.intern(resolved.as_slice())
                 let program = &mut *self.names.program
                 let given_params = given_params_through(program, declared, given_params, params)
-                self.names.intern(
-                    TyKind.Fn(
-                        FnTy(
-                            asyncness:,
-                            params:,
-                            ret:,
-                            result_from:,
-                            given:,
-                            given_params:,
-                            threads:,
-                        ),
-                    ),
-                )
+                self.names.intern(TyKind.Fn(FnTy(head:, params:, ret:, given:, given_params:)))
             },
             .ArrayTy(elem:, len:) => {
                 let resolved = self.resolved(elem)

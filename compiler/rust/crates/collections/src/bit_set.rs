@@ -45,6 +45,20 @@ impl<T> BitSet<T> {
         self.words[word] &= !bit;
     }
 
+    /// Takes out each row that `keeps` says no to.
+    pub fn retain(&mut self, mut keeps: impl FnMut(Id<T>) -> bool) {
+        for (nth, word) in (0_u32..).zip(&mut self.words) {
+            let mut left = *word;
+            while left != 0 {
+                let bit = left.trailing_zeros();
+                left &= left - 1;
+                if !keeps(Id::new(nth * u64::BITS + bit)) {
+                    *word &= !(1 << bit);
+                }
+            }
+        }
+    }
+
     /// Takes every row out.
     pub fn clear(&mut self) {
         self.words.fill(0);
@@ -124,6 +138,14 @@ mod tests {
         set.remove(Id::new(5));
         assert_eq!(rows(&set), [0, 64, 129]);
         assert_eq!(std::format!("{set:?}"), "{0, 64, 129}");
+
+        let mut asked = Vec::new();
+        set.retain(|row| {
+            asked.push(row.index());
+            row.index() != 64
+        });
+        assert_eq!(asked, [0, 64, 129]);
+        assert_eq!(rows(&set), [0, 129]);
 
         set.clear();
         assert_eq!(rows(&set), []);

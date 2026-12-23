@@ -30,6 +30,20 @@ impl[T] BitSet[T] {
         self.words[id.index() / 64] &= !bit(id.index())
     }
 
+    /// Takes out each row that `keeps` says no to.
+    export fn retain(self: &mut Self, keeps: &mut fn(Id[T]) -> bool) {
+        for nth in 0..self.words.len() {
+            mut left = self.words[nth]
+            while left != 0 {
+                let at = nth * 64 + usize.from(left.trailing_zeros())
+                left &= left - 1
+                if !keeps(Id.new(at)) {
+                    self.words[nth] &= !bit(at)
+                }
+            }
+        }
+    }
+
     export fn clear(self: &mut Self) {
         for word in &mut self.words {
             *word = 0
@@ -117,6 +131,15 @@ test "a set holds what was put in it" fn(heap: Heap) {
     assert(nth == 4)
     set.remove(Id.new(63))
     assert(!set.contains(Id.new(63)))
+
+    mut asked = Vec.new(heap)
+    set.retain(|id| {
+        asked.push(id.index())
+        id.index() != 64
+    })
+    assert(asked.as_slice() == [0, 64, 129].as_slice())
+    assert(!set.contains(Id.new(64)))
+    assert(set.contains(Id.new(0)))
 
     mut other: BitSet[u8] = BitSet.new(heap, 130)
     other.insert(Id.new(5))

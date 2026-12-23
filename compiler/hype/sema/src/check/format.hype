@@ -14,6 +14,7 @@ use hir.{Expr, ExprId}
 use program.NO_ARGS
 use program.error.{FormatPart, LangUse, SemaError}
 use program.lang.{LangItem, PieceKind}
+use program.ownership.is_unsized
 use program.reported.Reported
 use program.ty.{DynTy, NO_THREADS, TyId, TyKind}
 use resolve.lang.lang_def
@@ -198,6 +199,12 @@ fn substitution(
             ),
         )
         let shown = reference(&mut checker.names, Mutability.Shared, shown)
+        // One of no size is shown as the reference to it is.
+        let lent = if is_unsized(checker.names.program, ty) && checker.ty(lent) != shown {
+            borrowed(checker, lent)
+        } else {
+            lent
+        }
         let lent = held_to(checker, lent, Expect.Ty(shown))
         return piece(checker, kind, &[lent], node)
     }

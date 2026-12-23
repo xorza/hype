@@ -79,3 +79,15 @@ fn outlived(shape: &dyn Shape) -> &dyn Shape {
     let made: &dyn Shape = &square
     made
 }
+
+// A reference of two words has no place for a table.
+@unsized
+trait Runs { fn run(self: &Self) }
+
+impl Runs for fn() { fn run(self: &Self) { self() } }
+
+fn wide(f: &fn()) { let runs: &dyn Runs = f }
+
+fn unsized_param[@unsized T: Runs](x: &T) -> &dyn Runs { x }
+
+fn sized_param[T: Runs](x: &T) -> &dyn Runs { x }

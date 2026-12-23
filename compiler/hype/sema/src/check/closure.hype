@@ -25,7 +25,7 @@ use program.ownership.{is_copy, is_must_close}
 use program.reported.Reported
 use program.result_source.{ResultSource, past_captures}
 use program.signature.{Arity, Signature}
-use program.ty.{ArgsId, ClosureTy, FnTy, NO_THREADS, ThreadMarks, TupleField, TyId, TyKind}
+use program.ty.{ArgsId, ClosureTy, FnHead, FnTy, NO_THREADS, ThreadMarks, TupleField, TyId, TyKind}
 use program.used_effect.{
     Passing, UsedEffect, effect_of_pair, effect_pair, fn_written_count, passed_effect,
     passed_effects, written_count, written_generic_count,
@@ -78,9 +78,11 @@ pub(parent) fn closure(
     if !closures_allowed(checker) {
         return checker.unsupported(node)
     }
-    if asyncness != taken.fn_ty.asyncness {
+    if asyncness != taken.fn_ty.head.asyncness {
         let at = checker.names.at(node)
-        checker.names.error(SemaError.ClosureAsyncness(expected: taken.fn_ty.asyncness, at:)).drop()
+        checker.names
+            .error(SemaError.ClosureAsyncness(expected: taken.fn_ty.head.asyncness, at:))
+            .drop()
         return checker.error_expr(node)
     }
     let declared = fn_written_count(checker.names.program, taken.fn_ty.params)
@@ -157,7 +159,7 @@ pub(parent) fn function_value(
     // What each uses is not held to the other's here: the closure passes the function what
     // its type is given and what is in force, and says where it has neither.
     let count = written_count(checker.names.program, signature)
-    let found = fn_of(checker, signature, taken.fn_ty.threads)
+    let found = fn_of(checker, signature, taken.fn_ty.head.threads)
     let expected_count = fn_written_count(checker.names.program, taken.fn_ty.params)
     let expected = written_fn(checker, taken.fn_ty, expected_count)
     let written = written_fn(checker, found, count)
@@ -241,13 +243,11 @@ fn fn_of(checker: &mut Checker, signature: Signature, threads: ThreadMarks) -> F
     let params = program.ty_lists.intern(params.as_slice())
     let result_from = program.result_sources.intern(sources.as_slice())
     FnTy(
-        asyncness: signature.asyncness,
+        head: FnHead(asyncness: signature.asyncness, result_from:, threads:),
         params:,
         ret: signature.ret,
-        result_from:,
         given: signature.given,
         given_params: NO_POSITIONS,
-        threads:,
     )
 }
 
@@ -267,7 +267,7 @@ fn other_fn(checker: &mut Checker, found: FnTy, expected: FnTy, node: NodeId) ->
 /// taken as says: what a parameter refers to outlives the parameter.
 fn borrows_within(checker: &Checker, signature: Signature, fn_ty: FnTy) -> bool {
     let program = &*checker.names.program
-    let said = program.result_sources.get(fn_ty.result_from)
+    let said = program.result_sources.get(fn_ty.head.result_from)
     for source in program.result_sources.get(signature.result_from) {
         // What each is passed for an effect stands where its own list has it.
         let param = match passed_effect(program, signature, source.param()) {
@@ -304,13 +304,11 @@ fn written_fn(checker: &mut Checker, fn_ty: FnTy, count: usize) -> FnTy {
     )
     let params = checker.names.program.ty_lists.intern(written.as_slice())
     FnTy(
-        asyncness: fn_ty.asyncness,
+        head: fn_ty.head,
         params:,
         ret: fn_ty.ret,
-        result_from: fn_ty.result_from,
         given: fn_ty.given,
         given_params: fn_ty.given_params,
-        threads: fn_ty.threads,
     )
 }
 
@@ -446,7 +444,7 @@ fn closure_value(
     let value = checker.push(Expr.Struct(inits), closure_ty, node)
     // One a `Box` is made of is held to what the `Box` is taken as.
     if taken.ty is Some(_) {
-        crosses(checker, closure_ty, taken.fn_ty.threads, node)
+        crosses(checker, closure_ty, taken.fn_ty.head.threads, node)
     }
     let value = match taken.ty, taken.env {
         None, _ => value,
@@ -471,10 +469,10 @@ fn closure_value(
             root:,
             params:,
             captures:,
-            asyncness: taken.fn_ty.asyncness,
+            asyncness: taken.fn_ty.head.asyncness,
             env: taken.env,
             ret: taken.fn_ty.ret,
-            result_from: taken.fn_ty.result_from,
+            result_from: taken.fn_ty.head.result_from,
             given: taken.fn_ty.given,
         ),
     )
@@ -525,9 +523,9 @@ pub(parent) fn is_closure_of(checker: &mut Checker, def: DefId, fn_ty: FnTy) -> 
             return false
         }
     }
-    closure.asyncness == fn_ty.asyncness &&
+    closure.asyncness == fn_ty.head.asyncness &&
         is_same(checker, closure.ret, fn_ty.ret) &&
-        closure.result_from == fn_ty.result_from &&
+        closure.result_from == fn_ty.head.result_from &&
         settled_given(checker, closure.ret, closure.given) ==
             settled_given(checker, fn_ty.ret, fn_ty.given)
 }
@@ -666,7 +664,7 @@ pub(parent) fn call_fn(
         arguments_alone(checker, args)
         return checker.error_expr(node)
     }
-    let is_async = fn_ty.asyncness == Asyncness.Async
+    let is_async = fn_ty.head.asyncness == Asyncness.Async
     // A `&fn` is copied and a `&mut fn` lent on; a `fn` is called once, and given away.
     let callee = match checker.kind(ty) {
         .Fn(..) => taken(checker, place),

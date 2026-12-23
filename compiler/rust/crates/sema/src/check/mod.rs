@@ -1120,12 +1120,11 @@ impl<'p> Checker<'p> {
                 Err(Reported(())) => self.error,
             },
             TyKind::Fn(FnTy {
+                head,
                 params,
                 ret,
-                result_from,
                 given,
                 given_params,
-                threads,
             }) => {
                 let count = self.names.program.ty_lists[params].len();
                 let mut resolved = Vec::with_capacity(count);
@@ -1143,12 +1142,11 @@ impl<'p> Checker<'p> {
                 let params = program.ty_lists.intern(&resolved);
                 let given_params = program.given_params_through(declared, given_params, params);
                 self.names.intern(TyKind::Fn(FnTy {
+                    head,
                     params,
                     ret,
-                    result_from,
                     given,
                     given_params,
-                    threads,
                 }))
             }
             TyKind::Array { elem, len } => {

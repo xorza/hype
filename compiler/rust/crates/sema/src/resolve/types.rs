@@ -18,7 +18,7 @@ use crate::program::lazy::Lazy;
 use crate::program::reflected::Reflected;
 use crate::program::reported::Reported;
 use crate::program::ty::{
-    Arg, DynTy, FnTy, Marks, ParamTy, ThreadMarks, ThreadTrait, TupleField, TyId, TyKind,
+    Arg, DynTy, FnHead, FnTy, Marks, ParamTy, ThreadMarks, ThreadTrait, TupleField, TyId, TyKind,
 };
 use crate::resolve::borrowed_from::Returned;
 use crate::resolve::effect_uses::UsesOf;
@@ -794,12 +794,14 @@ impl Resolver<'_> {
         self.reports_several(params, returned, result_from);
         let params = self.program.ty_lists.intern(&tys);
         self.intern(TyKind::Fn(FnTy {
+            head: FnHead {
+                result_from,
+                threads,
+            },
             params,
             ret,
-            result_from,
             given: Program::NO_POSITIONS,
             given_params: Program::NO_POSITIONS,
-            threads,
         }))
     }
 

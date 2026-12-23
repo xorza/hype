@@ -13,7 +13,7 @@ use program.intrinsic.Intrinsic
 use program.signature.Signature
 use program.solve.{SOLVE_DEPTH_MAX, is_self, supertraits}
 use program.trait_ref.TraitRef
-use program.ty.{Arg, ArgsId, AssocTy, ClosureTy, DynTy, FnTy, TyId, TyKind}
+use program.ty.{Arg, ArgsId, AssocTy, ClosureTy, DynTy, FnHead, FnTy, TyId, TyKind}
 use program.used_effect.{is_effect, written_generic_count}
 use syntax.node.Asyncness
 
@@ -36,7 +36,7 @@ export struct VTable {
 impl VTable {
     /// Whether it is of an `async fn`.
     export fn is_async(self: Self, program: &Program) -> bool {
-        program.types[self.of] is .Fn(FnTy(asyncness: .Async, ..))
+        program.types[self.of] is .Fn(FnTy(head: FnHead(asyncness: .Async, ..), ..))
     }
 }
 

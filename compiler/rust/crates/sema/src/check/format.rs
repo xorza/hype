@@ -191,6 +191,12 @@ impl Checker<'_> {
                 threads: ThreadMarks::NONE,
             }));
             let shown = self.names.reference(Mutability::Shared, shown);
+            // One of no size is shown as the reference to it is.
+            let lent = if self.names.program.is_unsized(ty) && self.ty(lent) != shown {
+                self.borrowed(lent)
+            } else {
+                lent
+            };
             let lent = self.held_to(lent, Expect::Type(shown));
             return Ok(self.piece(kind, &[lent], node));
         }

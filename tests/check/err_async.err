@@ -73,3 +73,9 @@ async unsafe extern fn poll()
 src/main.hype:66:16: error: `one` is `async`, and `"waits"`, which calls it, is not
 test "waits" { one(1).await().drop() }
                ^^^^^^^^^^^^^^
+src/main.hype:80:5: error: `async fn()` does not implement `Runs`
+    starts(waits)
+    ^^^^^^^^^^^^^
+src/main.hype:76:23: note: required by this bound
+fn starts[@unsized T: Runs](x: &T) { x.start() }
+                      ^^^^

@@ -1390,6 +1390,7 @@ pub(crate) enum Access {
     Lend,
     LendMut,
     Move,
+    Destroy,
 }
 
 /// A loan an error is about.
@@ -2262,6 +2263,10 @@ impl SemaError {
                     UnmetWhy::Narrow => format!(
                         "{ty} implements {of} for one reference alone, and a bound that writes a \
                          reference asks it of any"
+                    ),
+                    UnmetWhy::Open => format!(
+                        "whether {ty} implements {of} is not known here: which fields it has, its \
+                         arguments say"
                     ),
                     UnmetWhy::Absent => {
                         let is_thread = program.lang.item_of(goal.def);
@@ -3186,6 +3191,7 @@ impl SemaError {
                     Access::Lend => "lends it",
                     Access::LendMut => "lends it as `&mut`",
                     Access::Move => "moves it",
+                    Access::Destroy => "runs a destructor, which may change it",
                 };
                 let message = format!(
                     "{} is lent{}, and the loan is still used: this {does}",

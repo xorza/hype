@@ -241,3 +241,69 @@ main.sink(put: &mut fn(&Str)) -> Sink
       put: Ref mut: &mut fn(&Str)
         Deref: fn(&Str)
           Binding put: &mut fn(&Str)
+main.<Watching as Destroy>.destroy(self: &mut Watching) -> ()
+  Block: ()
+main.watched(w: Watching) -> &i64
+  Block: &i64
+    value: Ref: &i64
+      Field first: i64
+        Deref: Buf
+          Field of: &Buf
+            Binding w: Watching
+main.held(w: Holding) -> &i64
+  Block: &i64
+    value: Ref: &i64
+      Field first: i64
+        Deref: Buf
+          Field of: &mut Buf
+            Binding w: Holding
+main.fatal() -> Never
+  Block: Never
+    value: Call panic: Never
+      Struct: Fmt
+        pieces: Unsize: &[Piece]
+          Ref: &Array[Piece, 1]
+            Array: Array[Piece, 1]
+              Variant Text: Piece
+                value: Literal "no": &Str
+                width: Literal 0: usize
+main.moved_on_the_way_out(b: Buf, is_bad: bool, stop: &fn() -> Never) -> ()
+  Block: ()
+    If: ()
+      cond: Binding is_bad: bool
+      then: Block: Never
+        Drop: ()
+          Move: Buf
+            Binding b: Buf
+        value: Call fatal: Never
+    If: ()
+      cond: Eq: bool
+        Field len: i64
+          Binding b: Buf
+        Literal 3: i64
+      then: Block: Never
+        Drop: ()
+          Move: Buf
+            Binding b: Buf
+        value: Call panic: Never
+          Struct: Fmt
+            pieces: Unsize: &[Piece]
+              Ref: &Array[Piece, 1]
+                Array: Array[Piece, 1]
+                  Variant Text: Piece
+                    value: Literal "three": &Str
+                    width: Literal 0: usize
+    If: ()
+      cond: Eq: bool
+        Field len: i64
+          Binding b: Buf
+        Literal 4: i64
+      then: Block: Never
+        Drop: ()
+          Move: Buf
+            Binding b: Buf
+        value: CallFn: Never
+          Binding stop: &fn() -> Never
+    value: Drop: ()
+      Move: Buf
+        Binding b: Buf

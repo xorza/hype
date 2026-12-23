@@ -47,12 +47,11 @@ impl Program {
         let ret = self.subst(fn_ty.ret, args);
         let params = self.subst_tys(fn_ty.params, args);
         FnTy {
+            head: fn_ty.head,
             params,
             ret,
-            result_from: fn_ty.result_from,
             given: self.given_through(fn_ty.ret, fn_ty.given, ret),
             given_params: self.given_params_through(fn_ty.params, fn_ty.given_params, params),
-            threads: fn_ty.threads,
         }
     }
 

@@ -725,7 +725,7 @@ pub enum OrDiffers {
 
 /// What a body does to a place that a loan forbids.
 @derive(Copy, Eq)
-pub enum Access { Read, Assign, Lend, LendMut, Move }
+pub enum Access { Read, Assign, Lend, LendMut, Move, Destroy }
 
 /// A loan an error is about.
 @derive(Copy, Eq)
@@ -1588,6 +1588,10 @@ impl SemaError {
                     .Narrow => String.from(
                         program.heap,
                         "${ty} implements ${of} for one reference alone, and a bound that writes a reference asks it of any",
+                    ),
+                    .Open => String.from(
+                        program.heap,
+                        "whether ${ty} implements ${of} is not known here: which fields it has, its arguments say",
                     ),
                     .Absent => {
                         let is_thread = program.lang.item_of(goal.def)
@@ -2680,6 +2684,7 @@ impl SemaError {
                     .Lend => "lends it",
                     .LendMut => "lends it as `&mut`",
                     .Move => "moves it",
+                    .Destroy => "runs a destructor, which may change it",
                 }
                 let message = String.from(
                     program.heap,

@@ -225,7 +225,7 @@ fn assign(
     }
     changeable(checker, place, Change.Assign)
     match checker.exprs[place] {
-        .Deref(..) => {
+        .Deref(..) | .Slice(..) => {
             if is_unsized(checker.names.program, ty) {
                 let at = checker.names.at(lhs)
                 checker.names.error(SemaError.UnsizedAssigned(ty:, at:)).drop()

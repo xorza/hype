@@ -46,3 +46,9 @@ src/main.hype:79:28: error: the result refers to `square`, which ends with the c
 src/main.hype:81:1: note: it ends here
 }
 ^
+src/main.hype:89:43: error: expected `&dyn Runs`, found `&fn()`
+fn wide(f: &fn()) { let runs: &dyn Runs = f }
+                                          ^
+src/main.hype:91:58: error: expected `&dyn Runs`, found `&T`
+fn unsized_param[@unsized T: Runs](x: &T) -> &dyn Runs { x }
+                                                         ^

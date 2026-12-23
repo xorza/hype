@@ -18,7 +18,7 @@ use program.result_source.{ResultOf, is_by_rule}
 use program.solve.{Step, self_arg}
 use program.specialize.specialized
 use program.trait_ref.TraitRef
-use program.ty.{Arg, ArgsId, ClosureTy, DynTy, FnTy, TyId, TyKind}
+use program.ty.{Arg, ArgsId, ClosureTy, DynTy, FnHead, FnTy, TyId, TyKind}
 use program.used_effect.{effect_of_pair, fn_written_count, is_effect}
 use source.diagnostic.Note
 use source.source_file.{FileId, LineCol}
@@ -416,7 +416,9 @@ impl Show for TyName {
                     threads.show(out)
                 }
             },
-            .Fn(FnTy(asyncness:, params:, ret:, result_from:, given:, threads:, ..)) => {
+            .Fn(
+                FnTy(head: FnHead(asyncness:, result_from:, threads:), params:, ret:, given:, ..),
+            ) => {
                 let program = self.program
                 let written = fn_written_count(program, params)
                 let all = program.ty_lists.get(params)

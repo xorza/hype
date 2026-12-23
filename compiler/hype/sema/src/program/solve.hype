@@ -9,7 +9,6 @@ use core.panic.{assert, panic}
 use core.path.name
 use core.vec.Vec
 use program.{NO_ARGS, Program}
-use program.adt.adt_fields
 use program.closure.{captures, fill_closure, given_in, given_params_in}
 use program.def.DefId
 use program.impl_block.ImplId
@@ -20,7 +19,8 @@ use program.member_key.ImplItemKey
 use program.ownership.{copy_rule, is_unsized}
 use program.package.Symbol
 use program.reported.Reported
-use program.subst.{subst, subst_args}
+use program.shape.{held_fields, is_derived}
+use program.subst.{is_concrete, subst, subst_args}
 use program.trait_ref.TraitRef
 use program.ty.{Arg, ArgsId, AssocTy, ClosureTy, DynTy, FnTy, Sizing, ThreadTrait, TyId, TyKind}
 use program.used_effect.is_shared_effect
@@ -73,6 +73,8 @@ pub enum UnmetWhy {
     /// A bound writes a reference, which stands for any, and the type's impl holds it to one that the
     /// type has.
     Narrow,
+    /// The type is a derived struct whose fields are not known, as an argument is a parameter still.
+    Open,
 }
 
 /// What a search answers: a trait, and the bounds that hold where it is asked for.
@@ -341,9 +343,14 @@ fn solve_thread(
             if has_impl_for(program, goal.def, def) {
                 return solve_impl(program, goal, depth, search)
             }
+            // A type may say that it is so where its fields are not, and a struct derived from it
+            // has the fields alone.
+            if is_derived(program, def) && !is_concrete(program, ty) && !holds_infer(program, ty) {
+                fail search.unmet(program.heap, goal, UnmetWhy.Open)
+            }
             // The fields of one with an error are reported.
             mut parts = Vec.new(program.heap)
-            for field in (adt_fields(program, def) else Run.new(0, 0)) {
+            for field in (held_fields(program, ty) else Run.new(0, 0)) {
                 let ty = program.fields[field].ty
                 let ty = subst(program, ty, args)
                 let step = Some(Step.Field(owner: def, field:))
@@ -389,7 +396,7 @@ fn solve_thread(
                 _ => Vec.new(program.heap),
             }
         },
-        .Fn(fn_ty) => if fn_ty.threads.has(which) {
+        .Fn(fn_ty) => if fn_ty.head.threads.has(which) {
             Vec.new(program.heap)
         } else {
             fail search.unmet(program.heap, goal, UnmetWhy.Absent)
@@ -801,8 +808,7 @@ fn match_ty(program: &Program, pattern: TyId, target: TyId, bindings: &mut [Opti
         },
         .Fn(declared), .Fn(fn_ty) => {
             let count = program.ty_lists.get(declared.params).len()
-            declared.threads == fn_ty.threads &&
-                declared.result_from == fn_ty.result_from &&
+            declared.head == fn_ty.head &&
                 count == program.ty_lists.get(fn_ty.params).len() &&
                 {
                     mut is_every = true
@@ -973,9 +979,7 @@ impl Sides {
             .Fn(fn_ty), .Fn(other) => {
                 let params = program.ty_lists.get(fn_ty.params)
                 let other_params = program.ty_lists.get(other.params)
-                if (fn_ty.threads != other.threads ||
-                    fn_ty.result_from != other.result_from ||
-                    params.len() != other_params.len()) {
+                if fn_ty.head != other.head || params.len() != other_params.len() {
                     return false
                 }
                 for nth in 0..params.len() {

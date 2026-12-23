@@ -21,7 +21,7 @@ use program.regions.region_count
 use program.reported.Reported
 use program.result_source.result_of
 use program.signature.{Arity, Signature}
-use program.ty.{FnTy, ParamTy, TyId, TyKind}
+use program.ty.{FnHead, FnTy, ParamTy, TyId, TyKind}
 use program.used_effect.{operation_of, passed_effects, written_generic_count}
 use resolve.{Resolver, SelfOf}
 use resolve.borrowed_from.{
@@ -569,7 +569,7 @@ pub(parent) fn intrinsic(
 pub(parent) fn is_job(program: &Program, ty: TyId) -> bool {
     match program.types[ty] {
         .Ref(mutability: .Mutable, pointee:) => match program.types[pointee] {
-            .Fn(FnTy(asyncness: .Async, params:, ret:, ..)) => {
+            .Fn(FnTy(head: FnHead(asyncness: .Async, ..), params:, ret:, ..)) => {
                 program.ty_lists.get(params).is_empty() && program.types[ret] == TyKind.Unit
             },
             _ => false,

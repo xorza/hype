@@ -214,7 +214,8 @@ fn is_lang_trait(resolver: &mut Resolver, item: LangItem, def: DefId) -> Result[
         let shapes = &program.lang_shapes
         let params = program.ty_lists.get(signature.params)
         let expected = shapes.fields_at(shape.params)
-        if params.len() != expected.len() ||
+        if signature.asyncness != Asyncness.Plain ||
+                params.len() != expected.len() ||
                 !program.is_lang_ty(item, signature.ret, shapes.ty(shape.ret)) {
             return false
         }

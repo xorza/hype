@@ -1,16 +1,31 @@
-src/main.hype:68:5: error: `*u8` does not implement `Send`
+src/main.hype:42:25: error: whether `Bare[T]` implements `Send` is not known here: which fields it has, its arguments say
+fn derived[T: Send]() { send[Bare[T]]() }
+                        ^^^^^^^^^^^^^^^
+src/main.hype:10:33: note: required by this bound
+fn send[@must_close @unsized T: Send]() { }
+                                ^^^^
+src/main.hype:53:5: error: `*mut u8` does not implement `Send`
+    send[Bare[Handle]]()
+    ^^^^^^^^^^^^^^^^^^^^
+src/main.hype:10:33: note: required by this bound
+fn send[@must_close @unsized T: Send]() { }
+                                ^^^^
+src/main.hype:33:47: note: held by this field
+struct Bare[T] { comptime for f in T.fields { f.name: f.type } }
+                                              ^^^^^^
+src/main.hype:75:5: error: `*u8` does not implement `Send`
     send[*u8]()
     ^^^^^^^^^^^
 src/main.hype:10:33: note: required by this bound
 fn send[@must_close @unsized T: Send]() { }
                                 ^^^^
-src/main.hype:69:5: error: `*mut i32` does not implement `Sync`
+src/main.hype:76:5: error: `*mut i32` does not implement `Sync`
     sync[*mut i32]()
     ^^^^^^^^^^^^^^^^
 src/main.hype:11:33: note: required by this bound
 fn sync[@must_close @unsized T: Sync]() { }
                                 ^^^^
-src/main.hype:70:5: error: `*mut u8` does not implement `Send`
+src/main.hype:77:5: error: `*mut u8` does not implement `Send`
     send[Pointed]()
     ^^^^^^^^^^^^^^^
 src/main.hype:10:33: note: required by this bound
@@ -19,7 +34,7 @@ fn send[@must_close @unsized T: Send]() { }
 src/main.hype:15:18: note: held by this field
 struct Pointed { at: *mut u8 }
                  ^^
-src/main.hype:71:5: error: `*mut u8` does not implement `Sync`
+src/main.hype:78:5: error: `*mut u8` does not implement `Sync`
     sync[Handle]()
     ^^^^^^^^^^^^^^
 src/main.hype:11:33: note: required by this bound
@@ -28,7 +43,7 @@ fn sync[@must_close @unsized T: Sync]() { }
 src/main.hype:17:17: note: held by this field
 struct Handle { at: *mut u8 }
                 ^^
-src/main.hype:72:5: error: `*mut u8` does not implement `Sync`
+src/main.hype:79:5: error: `*mut u8` does not implement `Sync`
     send[&Handle]()
     ^^^^^^^^^^^^^^^
 src/main.hype:10:33: note: required by this bound
@@ -37,7 +52,7 @@ fn send[@must_close @unsized T: Send]() { }
 src/main.hype:17:17: note: held by this field
 struct Handle { at: *mut u8 }
                 ^^
-src/main.hype:73:5: error: `*mut u8` does not implement `Sync`
+src/main.hype:80:5: error: `*mut u8` does not implement `Sync`
     sync[&mut Handle]()
     ^^^^^^^^^^^^^^^^^^^
 src/main.hype:11:33: note: required by this bound
@@ -46,7 +61,7 @@ fn sync[@must_close @unsized T: Sync]() { }
 src/main.hype:17:17: note: held by this field
 struct Handle { at: *mut u8 }
                 ^^
-src/main.hype:74:5: error: `*u8` does not implement `Send`
+src/main.hype:81:5: error: `*u8` does not implement `Send`
     send[Looped]()
     ^^^^^^^^^^^^^^
 src/main.hype:10:33: note: required by this bound
@@ -55,7 +70,7 @@ fn send[@must_close @unsized T: Send]() { }
 src/main.hype:26:17: note: held by this field
 struct Looped { at: *u8, next: Option[Box[Looped]] }
                 ^^
-src/main.hype:75:5: error: `*mut u8` does not implement `Send`
+src/main.hype:82:5: error: `*mut u8` does not implement `Send`
     send[Shape]()
     ^^^^^^^^^^^^^
 src/main.hype:10:33: note: required by this bound
@@ -67,7 +82,7 @@ enum Shape { Dot, Line(to: Pointed) }
 src/main.hype:15:18: note: held by this field
 struct Pointed { at: *mut u8 }
                  ^^
-src/main.hype:76:5: error: `*mut u8` does not implement `Send`
+src/main.hype:83:5: error: `*mut u8` does not implement `Send`
     send[Pair[i32, Vec[Pointed]]]()
     ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
 src/main.hype:10:33: note: required by this bound
@@ -82,7 +97,7 @@ unsafe impl[T: Send, A: Send] Send for Vec[T, A] { }
 src/main.hype:15:18: note: held by this field
 struct Pointed { at: *mut u8 }
                  ^^
-src/main.hype:77:5: error: `*mut u8` does not implement `Sync`
+src/main.hype:84:5: error: `*mut u8` does not implement `Sync`
     sync[Arena[Heap]]()
     ^^^^^^^^^^^^^^^^^^^
 src/main.hype:11:33: note: required by this bound
@@ -91,7 +106,7 @@ fn sync[@must_close @unsized T: Sync]() { }
 src/lib.hype:37:30: note: held by this field
 pub struct Arena[A = Heap] { cursor: *mut u8, alloc: A }
                              ^^^^^^
-src/main.hype:78:5: error: `*mut u8` does not implement `Sync`
+src/main.hype:85:5: error: `*mut u8` does not implement `Sync`
     send[Vec[i32, &Arena[Heap]]]()
     ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
 src/main.hype:10:33: note: required by this bound
@@ -103,31 +118,31 @@ unsafe impl[T: Send, A: Send] Send for Vec[T, A] { }
 src/lib.hype:37:30: note: held by this field
 pub struct Arena[A = Heap] { cursor: *mut u8, alloc: A }
                              ^^^^^^
-src/main.hype:79:5: error: `dyn Named` does not implement `Send`, as it does not end with `+ Send`
+src/main.hype:86:5: error: `dyn Named` does not implement `Send`, as it does not end with `+ Send`
     send[dyn Named]()
     ^^^^^^^^^^^^^^^^^
 src/main.hype:10:33: note: required by this bound
 fn send[@must_close @unsized T: Send]() { }
                                 ^^^^
-src/main.hype:80:5: error: `dyn Named + Sync` does not implement `Send`, as it does not end with `+ Send`
+src/main.hype:87:5: error: `dyn Named + Sync` does not implement `Send`, as it does not end with `+ Send`
     send[dyn Named + Sync]()
     ^^^^^^^^^^^^^^^^^^^^^^^^
 src/main.hype:10:33: note: required by this bound
 fn send[@must_close @unsized T: Send]() { }
                                 ^^^^
-src/main.hype:81:5: error: `dyn Named + Send` does not implement `Sync`, as it does not end with `+ Sync`
+src/main.hype:88:5: error: `dyn Named + Send` does not implement `Sync`, as it does not end with `+ Sync`
     sync[&(dyn Named + Send)]()
     ^^^^^^^^^^^^^^^^^^^^^^^^^^^
 src/main.hype:11:33: note: required by this bound
 fn sync[@must_close @unsized T: Sync]() { }
                                 ^^^^
-src/main.hype:82:5: error: `dyn Crossing` does not implement `Sync`, as it does not end with `+ Sync`
+src/main.hype:89:5: error: `dyn Crossing` does not implement `Sync`, as it does not end with `+ Sync`
     sync[dyn Crossing]()
     ^^^^^^^^^^^^^^^^^^^^
 src/main.hype:11:33: note: required by this bound
 fn sync[@must_close @unsized T: Sync]() { }
                                 ^^^^
-src/main.hype:83:5: error: `fn()` does not implement `Send`, as it does not end with `+ Send`
+src/main.hype:90:5: error: `fn()` does not implement `Send`, as it does not end with `+ Send`
     send[Box[fn()]]()
     ^^^^^^^^^^^^^^^^^
 src/main.hype:10:33: note: required by this bound
@@ -136,37 +151,37 @@ fn send[@must_close @unsized T: Send]() { }
 src/lib.hype:23:40: note: required by this impl
 unsafe impl[@unsized T: Send, A: Send] Send for Box[T, A] { }
                                        ^^^^
-src/main.hype:84:5: error: `fn(i32) -> i32 + Send` does not implement `Sync`, as it does not end with `+ Sync`
+src/main.hype:91:5: error: `fn(i32) -> i32 + Send` does not implement `Sync`, as it does not end with `+ Sync`
     sync[fn(i32) -> i32 + Send]()
     ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
 src/main.hype:11:33: note: required by this bound
 fn sync[@must_close @unsized T: Sync]() { }
                                 ^^^^
-src/main.hype:92:5: error: `B` does not implement `Send`
+src/main.hype:99:5: error: `B` does not implement `Send`
     send[(a: A, b: B)]()
     ^^^^^^^^^^^^^^^^^^^^
 src/main.hype:10:33: note: required by this bound
 fn send[@must_close @unsized T: Send]() { }
                                 ^^^^
-src/main.hype:93:5: error: `A` does not implement `Sync`
+src/main.hype:100:5: error: `A` does not implement `Sync`
     sync[A]()
     ^^^^^^^^^
 src/main.hype:11:33: note: required by this bound
 fn sync[@must_close @unsized T: Sync]() { }
                                 ^^^^
-src/main.hype:94:5: error: `C` does not implement `Send`
+src/main.hype:101:5: error: `C` does not implement `Send`
     send[C]()
     ^^^^^^^^^
 src/main.hype:10:33: note: required by this bound
 fn send[@must_close @unsized T: Send]() { }
                                 ^^^^
-src/main.hype:100:5: error: finding whether `Deep[Vec[Vec[Vec[Vec[Vec[Vec[Vec[Vec[Vec[Vec[Vec[Vec[Vec[Vec[Vec[Vec[Vec[Vec[Vec[Vec[Vec[Vec[Vec[Vec[Vec[Vec[Vec[Vec[Vec[Vec[Vec[Vec[Vec[Vec[Vec[Vec[Vec[Vec[Vec[Vec[Vec[Vec[Vec[i32, Heap], Heap], Heap], Heap], Heap], Heap], Heap], Heap], Heap], Heap], Heap], Heap], Heap], Heap], Heap], Heap], Heap], Heap], Heap], Heap], Heap], Heap], Heap], Heap], Heap], Heap], Heap], Heap], Heap], Heap], Heap], Heap], Heap], Heap], Heap], Heap], Heap], Heap], Heap], Heap], Heap], Heap], Heap]]` implements `Send` follows more than 128 impls
+src/main.hype:107:5: error: finding whether `Deep[Vec[Vec[Vec[Vec[Vec[Vec[Vec[Vec[Vec[Vec[Vec[Vec[Vec[Vec[Vec[Vec[Vec[Vec[Vec[Vec[Vec[Vec[Vec[Vec[Vec[Vec[Vec[Vec[Vec[Vec[Vec[Vec[Vec[Vec[Vec[Vec[Vec[Vec[Vec[Vec[Vec[Vec[Vec[i32, Heap], Heap], Heap], Heap], Heap], Heap], Heap], Heap], Heap], Heap], Heap], Heap], Heap], Heap], Heap], Heap], Heap], Heap], Heap], Heap], Heap], Heap], Heap], Heap], Heap], Heap], Heap], Heap], Heap], Heap], Heap], Heap], Heap], Heap], Heap], Heap], Heap], Heap], Heap], Heap], Heap], Heap], Heap]]` implements `Send` follows more than 128 impls
     send[Deep[i32]]()
     ^^^^^^^^^^^^^^^^^
 src/main.hype:10:33: note: required by this bound
 fn send[@must_close @unsized T: Send]() { }
                                 ^^^^
-src/main.hype:97:18: note: held by this field
+src/main.hype:104:18: note: held by this field
 struct Deep[T] { next: Option[Box[Deep[Vec[T]]]] }
                  ^^^^
 src/lib.hype:12:27: note: held by this field
@@ -175,7 +190,7 @@ pub enum Option[T] { Some(value: T), None }
 src/lib.hype:23:40: note: required by this impl
 unsafe impl[@unsized T: Send, A: Send] Send for Box[T, A] { }
                                        ^^^^
-src/main.hype:97:18: note: held by this field
+src/main.hype:104:18: note: held by this field
 struct Deep[T] { next: Option[Box[Deep[Vec[T]]]] }
                  ^^^^
 src/lib.hype:12:27: note: held by this field
@@ -184,126 +199,126 @@ pub enum Option[T] { Some(value: T), None }
 src/lib.hype:23:40: note: required by this impl
 unsafe impl[@unsized T: Send, A: Send] Send for Box[T, A] { }
                                        ^^^^
-src/main.hype:97:18: note: held by this field
+src/main.hype:104:18: note: held by this field
 struct Deep[T] { next: Option[Box[Deep[Vec[T]]]] }
                  ^^^^
 src/lib.hype:12:27: note: held by this field
 pub enum Option[T] { Some(value: T), None }
                           ^^^^^
-src/main.hype:115:24: error: `dyn Log` is `Send` and `Sync` with no mark
+src/main.hype:122:24: error: `dyn Log` is `Send` and `Sync` with no mark
 fn marked_effect(log: &dyn Log + Send) { }
                        ^^^^^^^^^^^^^^
-src/main.hype:134:10: error: `*mut u8` does not implement `Sync`
+src/main.hype:141:10: error: `*mut u8` does not implement `Sync`
     lend(|| {
          ^^^^
-src/main.hype:134:10: note: this closure captures `arena`
+src/main.hype:141:10: note: this closure captures `arena`
     lend(|| {
          ^^
 src/lib.hype:37:30: note: held by this field
 pub struct Arena[A = Heap] { cursor: *mut u8, alloc: A }
                              ^^^^^^
-src/main.hype:137:12: error: `*mut u8` does not implement `Sync`
+src/main.hype:144:12: error: `*mut u8` does not implement `Sync`
     change(|| {
            ^^^^
-src/main.hype:137:12: note: this closure captures `arena`
+src/main.hype:144:12: note: this closure captures `arena`
     change(|| {
            ^^
 src/lib.hype:37:30: note: held by this field
 pub struct Arena[A = Heap] { cursor: *mut u8, alloc: A }
                              ^^^^^^
-src/main.hype:140:10: error: a closure that uses `Clock` does not implement `Sync`: an operation of the effect changes what implements it
+src/main.hype:147:10: error: a closure that uses `Clock` does not implement `Sync`: an operation of the effect changes what implements it
     lend(|| Log.put(Clock.now()))
          ^^^^^^^^^^^^^^^^^^^^^^^
-src/main.hype:141:12: error: a closure that uses `Clock` does not implement `Send`: an operation of the effect changes what implements it
+src/main.hype:148:12: error: a closure that uses `Clock` does not implement `Send`: an operation of the effect changes what implements it
     change(tick)
            ^^^^
-src/main.hype:142:9: error: `*mut u8` does not implement `Send`
+src/main.hype:149:9: error: `*mut u8` does not implement `Send`
     own(move || { let at = pointer })
         ^^^^^^^^^^^^^^^^^^^^^^^^^^^^
-src/main.hype:142:9: note: this closure captures `pointer`
+src/main.hype:149:9: note: this closure captures `pointer`
     own(move || { let at = pointer })
         ^^^^
-src/main.hype:143:9: error: `fn()` does not implement `Sync`, as it does not end with `+ Sync`
+src/main.hype:150:9: error: `fn()` does not implement `Sync`, as it does not end with `+ Sync`
     own(|| other())
         ^^^^^^^^^^
-src/main.hype:143:9: note: this closure captures `other`
+src/main.hype:150:9: note: this closure captures `other`
     own(|| other())
         ^^
-src/main.hype:144:10: error: `*mut u8` does not implement `Sync`
+src/main.hype:151:10: error: `*mut u8` does not implement `Sync`
     lend(|| lend(|| { let at = pointer }))
          ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
-src/main.hype:144:10: note: this closure captures `pointer`
+src/main.hype:151:10: note: this closure captures `pointer`
     lend(|| lend(|| { let at = pointer }))
          ^^
-src/main.hype:144:18: error: `*mut u8` does not implement `Sync`
+src/main.hype:151:18: error: `*mut u8` does not implement `Sync`
     lend(|| lend(|| { let at = pointer }))
                  ^^^^^^^^^^^^^^^^^^^^^^^
-src/main.hype:144:18: note: this closure captures `pointer`
+src/main.hype:151:18: note: this closure captures `pointer`
     lend(|| lend(|| { let at = pointer }))
                  ^^
-src/main.hype:145:16: error: `*mut u8` does not implement `Send`
+src/main.hype:152:16: error: `*mut u8` does not implement `Send`
     keep(heap, Box.new(heap, move || {
                ^^^^^^^^^^^^^^^^^^^^^^^
-src/main.hype:145:30: note: this closure captures `pointer`
+src/main.hype:152:30: note: this closure captures `pointer`
     keep(heap, Box.new(heap, move || {
                              ^^^^
-src/main.hype:154:6: error: `*mut i64` does not implement `Sync`
+src/main.hype:161:6: error: `*mut i64` does not implement `Sync`
 impl Log for Alone {
      ^^^
-src/main.hype:105:8: note: threads share what implements this effect
+src/main.hype:112:8: note: threads share what implements this effect
 effect Log { fn put(self: &Self, x: i64) }
        ^^^
-src/main.hype:151:16: note: held by this field
+src/main.hype:158:16: note: held by this field
 struct Alone { at: *mut i64 }
                ^^
-src/main.hype:166:35: error: expected `&dyn Named + Send`, found `&dyn Named`
+src/main.hype:173:35: error: expected `&dyn Named + Send`, found `&dyn Named`
     let more: &dyn Named + Send = named
                                   ^^^^^
-src/main.hype:167:36: error: expected `&dyn Named + Sync`, found `&dyn Named + Send`
+src/main.hype:174:36: error: expected `&dyn Named + Sync`, found `&dyn Named + Send`
     let other: &dyn Named + Sync = sent
                                    ^^^^
-src/main.hype:168:30: error: expected `&fn() + Sync`, found `&fn() + Send`
+src/main.hype:175:30: error: expected `&fn() + Sync`, found `&fn() + Send`
     let sync: &fn() + Sync = f
                              ^
-src/main.hype:172:35: error: `*mut u8` does not implement `Send`
+src/main.hype:179:35: error: `*mut u8` does not implement `Send`
     let sent: &dyn Named + Send = value
                                   ^^^^^
-src/main.hype:176:15: note: held by this field
+src/main.hype:183:15: note: held by this field
 struct Name { at: *mut u8 }
               ^^
-src/main.hype:173:42: error: `*mut u8` does not implement `Send`
+src/main.hype:180:42: error: `*mut u8` does not implement `Send`
     let both: &dyn Named + Send + Sync = value
                                          ^^^^^
-src/main.hype:176:15: note: held by this field
+src/main.hype:183:15: note: held by this field
 struct Name { at: *mut u8 }
               ^^
-src/main.hype:183:6: error: `*mut u8` does not implement `Send`
+src/main.hype:190:6: error: `*mut u8` does not implement `Send`
 impl Crossing for Name { fn go(self: &Self) { } }
      ^^^^^^^^
-src/main.hype:37:17: note: required by this bound
+src/main.hype:40:17: note: required by this bound
 trait Crossing: Send { fn go(self: &Self) }
                 ^^^^
-src/main.hype:176:15: note: held by this field
+src/main.hype:183:15: note: held by this field
 struct Name { at: *mut u8 }
               ^^
-src/main.hype:185:6: error: `Send` is an `unsafe trait`, implemented by an `unsafe impl`: no check finds that what it asks holds
+src/main.hype:192:6: error: `Send` is an `unsafe trait`, implemented by an `unsafe impl`: no check finds that what it asks holds
 impl Send for Alone { }
      ^^^^
-src/main.hype:187:13: error: an `unsafe impl` is of an `unsafe trait` alone
+src/main.hype:194:13: error: an `unsafe impl` is of an `unsafe trait` alone
 unsafe impl Named for Handle { fn name(self: &Self) -> &Str { "" } }
             ^^^^^
-src/main.hype:189:1: error: an `unsafe impl` is of an `unsafe trait` alone
+src/main.hype:196:1: error: an `unsafe impl` is of an `unsafe trait` alone
 unsafe impl Handle { }
 ^^^^^^^^^^^^^^^^^^^^^^
-src/main.hype:196:6: error: `Zeroed` is an `unsafe trait`, implemented by an `unsafe impl`: no check finds that what it asks holds
+src/main.hype:203:6: error: `Zeroed` is an `unsafe trait`, implemented by an `unsafe impl`: no check finds that what it asks holds
 impl Zeroed for Name { fn size(self: &Self) -> usize { 0 } }
      ^^^^^^
-src/main.hype:202:16: error: `Send` and `Sync` are implemented for a struct or an enum: what `&Pair[T, i32]` holds says whether it is so
+src/main.hype:209:16: error: `Send` and `Sync` are implemented for a struct or an enum: what `&Pair[T, i32]` holds says whether it is so
 unsafe impl[T] Send for &Pair[T, i32] { }
                ^^^^
-src/main.hype:204:22: error: a `fn` or a `dyn` type ends with `+ Send` and `+ Sync` alone
+src/main.hype:211:22: error: a `fn` or a `dyn` type ends with `+ Send` and `+ Sync` alone
 fn marked(a: &fn() + Named, b: &dyn Named + Missing) { }
                      ^^^^^
-src/main.hype:204:45: error: `Missing` is not declared
+src/main.hype:211:45: error: `Missing` is not declared
 fn marked(a: &fn() + Named, b: &dyn Named + Missing) { }
                                             ^^^^^^^

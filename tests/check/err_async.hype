@@ -70,3 +70,16 @@ async unsafe extern fn poll()
 test "waits" { one(1).await().drop() }
 
 fn main() { }
+
+// A `fn` that waits is another type than one that does not, to an impl too.
+@unsized
+trait Runs { fn start(self: &Self) }
+
+impl Runs for fn() { fn start(self: &Self) { self() } }
+
+fn starts[@unsized T: Runs](x: &T) { x.start() }
+
+fn both(plain: &fn(), waits: &async fn()) {
+    starts(plain)
+    starts(waits)
+}

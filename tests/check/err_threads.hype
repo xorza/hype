@@ -33,12 +33,17 @@ enum Shape { Dot, Line(to: Pointed) }
 
 struct Pair[A, B] { a: A, b: B }
 
+// Its fields are those of its argument, and may be on no other thread where a value of it may.
+struct Bare[T] { comptime for f in T.fields { f.name: f.type } }
+
 @must_close
 struct File { fd: i32 }
 
 trait Named { fn name(self: &Self) -> &Str }
 
 trait Crossing: Send { fn go(self: &Self) }
+
+fn derived[T: Send]() { send[Bare[T]]() }
 
 fn plain() {
     send[i32]()
@@ -48,6 +53,8 @@ fn plain() {
     send[Plain]()
     sync[Plain]()
     send[&mut [Plain]]()
+    send[Bare[Plain]]()
+    send[Bare[Handle]]()
     sync[&mut [Plain]]()
     send[Array[Node, 3]]()
     sync[Array[Node, 3]]()
