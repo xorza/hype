@@ -1,0 +1,74 @@
+//! What is told of a program and is no error: of a package being built alone, as nobody builds a
+//! dependency to change it.
+
+use collections.id.Id
+use program.Program
+use program.deprecated.deprecated_places
+use program.package.Role
+use source.diagnostic.{Diagnostic, Place, Severity}
+use source.span.Location
+use std.iter.Iterator
+use std.marker.Copy
+use std.panic.panic
+use std.string.String
+use std.vec.Vec
+
+@derive(Copy)
+pub struct Warning { pub kind: WarningKind, pub at: Location }
+
+@derive(Copy)
+pub enum WarningKind {
+    /// A use of what is marked `@deprecated`, by its name, and what the marker says to use.
+    Deprecated(name: Id[Str], text: Id[Str]),
+    /// A call of the library's `not_implemented`.
+    NotImplemented,
+}
+
+fn message(program: &Program, kind: WarningKind) -> String {
+    match kind {
+        .Deprecated(name:, text:) => String.from(
+            program.heap,
+            "`${program.symbols.text(name)}` is deprecated: ${program.symbols.text(text)}",
+        ),
+        .NotImplemented => String.from(
+            program.heap,
+            "`not_implemented` is called: a run that comes here ends",
+        ),
+    }
+}
+
+/// Keeps `warning` where a module of the package being built holds it.
+pub fn warn(program: &mut Program, warning: Warning) {
+    let module = program.file_modules[warning.at.file] else {
+        panic("what is told of is in a module")
+    }
+    if program.packages[program.modules[module].package].place.role == Role.Built {
+        program.warnings.push(warning)
+    }
+}
+
+/// Each warning kept, but one inside what is deprecated itself, which goes when that does.
+pub fn warning_diagnostics(program: &Program) -> Vec[Diagnostic] {
+    if program.warnings.is_empty() {
+        return Vec.new(program.heap)
+    }
+    let leaving = deprecated_places(program)
+    mut found = Vec.new(program.heap)
+    for warning in &program.warnings {
+        if !leaving.iter().any(|of| {
+            of.file == warning.at.file &&
+                of.span.start <= warning.at.span.start &&
+                warning.at.span.end <= of.span.end
+        }) {
+            found.push(
+                Diagnostic(
+                    severity: Severity.Warning,
+                    message: message(program, warning.kind),
+                    place: Place.Span(warning.at),
+                    notes: Vec.new(program.heap),
+                ),
+            )
+        }
+    }
+    found
+}

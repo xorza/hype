@@ -1,0 +1,49 @@
+//- package
+name = "corpus.not_implemented"
+dependencies = (lib: (path: "lib"))
+//- main
+// Each call in the package being built is told, once however many instances its body has, and in a
+// test too; no `use` is, nor what is deprecated, nor a call in a dependency.
+use lib.work.later
+use panic
+use panic.{not_implemented, unreachable}
+
+fn load(path: &Str) -> i32 { not_implemented() }
+
+fn first[T](a: T, b: T) -> T { panic.not_implemented() }
+
+fn run(f: fn() -> i32) -> i32 { f() }
+
+fn calls(n: i32) -> i32 {
+    match n {
+        0 => first(1, 2) + i32.from(first(1_u8, 2_u8)),
+        1 => later(),
+        2 => run(|| not_implemented()),
+        _ => unreachable(),
+    }
+}
+
+@deprecated("use `load`")
+fn read() -> i32 { not_implemented() }
+
+@test
+fn loads() { not_implemented() }
+//- panic
+@intrinsic
+pub fn unreachable() -> Never
+
+@intrinsic
+pub fn not_implemented() -> Never
+//- fmt
+@lang(is_test)
+fn is_test(name: &Str) -> bool { true }
+
+@lang(no_test)
+fn no_test() { }
+//- lib/package
+name = "corpus.lib"
+//- lib/work
+@intrinsic
+fn not_implemented() -> Never
+
+pub fn later() -> i32 { not_implemented() }

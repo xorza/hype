@@ -1,0 +1,12 @@
+src/main.hype:7:30: warning: `not_implemented` is called: a run that comes here ends
+fn load(path: &Str) -> i32 { not_implemented() }
+                             ^^^^^^^^^^^^^^^^^
+src/main.hype:9:32: warning: `not_implemented` is called: a run that comes here ends
+fn first[T](a: T, b: T) -> T { panic.not_implemented() }
+                               ^^^^^^^^^^^^^^^^^^^^^^^
+src/main.hype:17:21: warning: `not_implemented` is called: a run that comes here ends
+        2 => run(|| not_implemented()),
+                    ^^^^^^^^^^^^^^^^^
+src/main.hype:26:14: warning: `not_implemented` is called: a run that comes here ends
+fn loads() { not_implemented() }
+             ^^^^^^^^^^^^^^^^^

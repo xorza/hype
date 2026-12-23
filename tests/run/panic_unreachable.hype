@@ -1,0 +1,45 @@
+//- package
+name = "corpus.panic_unreachable"
+allow_unsafe = ["hype.std"]
+dependencies = (std: (path: "../library/std"))
+//- main
+// The library's `unreachable` stands where a value of any type does, and prints its fixed text at
+// the line that calls it.
+use std.out.{Out, print}
+use std.panic.unreachable
+
+struct Size { width: i64, height: i64 }
+
+fn sign(n: i64) -> i64 {
+    match n {
+        -1 | 1 => n,
+        0 => 0,
+        _ => unreachable(),
+    }
+}
+
+fn name(n: i64) -> &Str {
+    if n == 0 { "none" } else { unreachable() }
+}
+
+fn size(n: i64) -> Size {
+    let found = if n > 0 { Some(n) } else { None }
+    let width = found else unreachable()
+    Size(width:, height: 2)
+}
+
+fn half(n: i64) -> Option[f64] {
+    if n % 2 != 0 {
+        unreachable()
+    }
+    Some(f64.from(n) / 2.0)
+}
+
+fn main()
+        uses Out {
+    print(sign(-1))
+    print(name(0))
+    print(size(3).width)
+    print((half(2) else 0.0))
+    print(sign(2))
+}

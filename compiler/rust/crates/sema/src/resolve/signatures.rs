@@ -538,7 +538,13 @@ impl Resolver<'_> {
                     && program.types[ret] == TyKind::Unit
                     && safety == Safety::Safe
             }
-            (Intrinsic::OutOfMemory | Intrinsic::PanicEnd, None) => {
+            (
+                Intrinsic::OutOfMemory
+                | Intrinsic::Unreachable
+                | Intrinsic::NotImplemented
+                | Intrinsic::PanicEnd,
+                None,
+            ) => {
                 generics.is_empty()
                     && params.is_empty()
                     && program.types[ret] == TyKind::Never

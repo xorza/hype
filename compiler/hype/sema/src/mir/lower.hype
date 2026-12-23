@@ -26,7 +26,7 @@ use std.cmp.Eq
 use std.iter.Iterator
 use std.marker.Copy
 use std.mem.replace
-use std.panic.{assert, panic}
+use std.panic.{assert, panic, unreachable}
 use std.vec.Vec
 use syntax.node.{Mutability, NodeId, RangeLimits}
 use syntax.number_type.{IntType, U8}
@@ -781,6 +781,8 @@ impl Lowerer {
                 self.push_operands(heap, args.len(), |nth| args[nth])
                 let ends = match intrinsic {
                     Some(.OutOfMemory) => Some(PanicKind.OutOfMemory),
+                    Some(.Unreachable) => Some(PanicKind.Unreachable),
+                    Some(.NotImplemented) => Some(PanicKind.NotImplemented),
                     Some(.PanicEnd) => Some(PanicKind.Message),
                     _ => None,
                 }
@@ -1501,8 +1503,8 @@ impl Lowerer {
             .OffsetFrom => Rvalue.Distance(pointer: args[0], origin: args[1]),
             .Address => Rvalue.Address(args[0]),
             .FromAddress => Rvalue.FromAddress(args[0]),
-            .Target | .Read | .Write | .Len => { panic("made above") },
-            .OutOfMemory | .Panic | .Assert | .PanicEnd => {
+            .Target | .Read | .Write | .Len => unreachable(),
+            .OutOfMemory | .Unreachable | .NotImplemented | .Panic | .Assert | .PanicEnd => {
                 panic("what may panic ends its block")
             },
             .DropInPlace => panic("a drop ends its block"),

@@ -23,7 +23,7 @@ use std.fmt.Show
 use std.iter.Iterator
 use std.map.Map
 use std.marker.Copy
-use std.panic.{assert, panic}
+use std.panic.{assert, panic, unreachable}
 use std.vec.Vec
 use syntax.node.NodeId
 use syntax.number_type.IntType
@@ -187,7 +187,7 @@ impl Machine {
             let at = program.def_location(instance(program, entry).def)
             return Outcome.TooDeep(at)
         }
-        let locals = (self.frames.last() else { panic("entered above") }).locals
+        let locals = (self.frames.last() else { unreachable() }).locals
         for each in 0..mir.param_count {
             let local = Mir.param(each)
             match program.types[mir.locals[local].ty] {
@@ -388,7 +388,7 @@ impl Machine {
                         return Some(Outcome.TooDeep(node_at(program, frame, block.node)))
                     }
                     let callee_mir = program.mir(callee)
-                    let callee_locals = (self.frames.last() else { panic("entered above") }).locals
+                    let callee_locals = (self.frames.last() else { unreachable() }).locals
                     for nth in 0..args.len() {
                         let arg = args[nth]
                         let param = Mir.param(nth)
@@ -772,7 +772,7 @@ impl Machine {
                 self.memory.copy_out(at, size, bytes)?
                 Ok(Returned.Bytes)
             },
-            .Pair(..) => panic("read above"),
+            .Pair(..) => unreachable(),
         }
     }
 

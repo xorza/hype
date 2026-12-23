@@ -57,7 +57,7 @@ use std.fmt.Show
 use std.iter.Iterator
 use std.marker.Copy
 use std.mem.replace
-use std.panic.{assert, panic}
+use std.panic.{assert, panic, unreachable}
 use std.string.String
 use std.vec.Vec
 use syntax.node.{Mutability, NodeId, NodeList, Safety}
@@ -658,7 +658,7 @@ impl Checker {
                         Ok(resolved) => {
                             let generics = match &mut self.exprs[expr] {
                                 .Call(generics:, ..) => generics,
-                                _ => { panic("matched above") },
+                                _ => unreachable(),
                             }
                             *generics = resolved
                         },
@@ -731,7 +731,7 @@ impl Checker {
         }
         let program = &mut *self.names.program
         if program.hir_dump.is_some() {
-            mut text = replace(&mut program.hir_dump, None) else { panic("asked above") }
+            mut text = replace(&mut program.hir_dump, None) else unreachable()
             hir.dump(program, def, signature.ret, &mut text)
             program.hir_dump = Some(text.move())
         }

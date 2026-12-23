@@ -13,7 +13,6 @@ use mir.operators.Operators
 use program.adt_region.AdtRegion
 use program.comptime_value.{Comptime, Global}
 use program.def.{Def, DefKind}
-use program.deprecated.{Deprecated, warning_diagnostics}
 use program.destroys.Destroys
 use program.entry.{Tests, entries}
 use program.error.{DynWhy, SemaError}
@@ -43,6 +42,7 @@ use program.unsafe_packages.hold_to_unsafe_lists
 use program.used_effect.UsedEffect
 use program.variant.Variant
 use program.vtable.VTable
+use program.warning.{Warning, warning_diagnostics}
 use resolve.{Local, Resolver}
 use resolve.adts.structs
 use resolve.collect.Collector
@@ -60,7 +60,7 @@ use std.iter.Iterator
 use std.map.Map
 use std.marker.Copy
 use std.mem.replace
-use std.panic.{assert, panic}
+use std.panic.{assert, panic, unreachable}
 use std.string.String
 use std.vec.Vec
 use syntax.ast.Ast
@@ -254,8 +254,7 @@ pub struct Program {
     /// What `@deprecated` says of each function, type, trait, effect, `comptime` binding, field
     /// and variant that has it, by its node.
     pub deprecated: Map[NodeKey, Id[Str]],
-    /// Each use of one of them in the package being built.
-    pub warnings: Vec[Deprecated],
+    pub warnings: Vec[Warning],
     pub defaults_taken: Vec[DefaultTaken],
     /// The errors of each instance that has any, one inside another before it.
     pub instance_errors: Vec[InstanceErrors],
@@ -569,7 +568,7 @@ impl Program {
     pub fn check_with_hir(self: &mut Self, hir: &mut String) {
         self.hir_dump = Some(String.new(self.heap))
         self.check_into(RUN)
-        hir.append((replace(&mut self.hir_dump, None) else { panic("set above") }))
+        hir.append((replace(&mut self.hir_dump, None) else { unreachable() }))
     }
 
     /// As [`check`](Self::check), to other limits: a test lowers one to reach it.

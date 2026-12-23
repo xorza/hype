@@ -16,6 +16,10 @@ pub enum PanicKind {
     InsideCharacter,
     /// The heap had no more memory to give.
     OutOfMemory,
+    /// A call of the library's `unreachable`.
+    Unreachable,
+    /// A call of the library's `not_implemented`.
+    NotImplemented,
     /// A call of the library's `assert` with `false`.
     Assertion,
     /// A call of the library's `panic`, which wrote its whole line but the end.
@@ -33,6 +37,8 @@ impl fmt::Display for PanicKind {
             Self::RangeOutOfBounds => "slice bounds out of range",
             Self::InsideCharacter => "not at a character's edge",
             Self::OutOfMemory => "memory allocation failed",
+            Self::Unreachable => "reached unreachable code",
+            Self::NotImplemented => "not implemented",
             Self::Assertion => "assertion failed",
             Self::Message => "",
         })

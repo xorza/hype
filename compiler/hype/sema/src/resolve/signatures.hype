@@ -524,7 +524,7 @@ pub fn intrinsic(
                 program.types[ret] == TyKind.Unit &&
                 safety == Safety.Safe
         },
-        .OutOfMemory | .PanicEnd, None => {
+        .OutOfMemory | .Unreachable | .NotImplemented | .PanicEnd, None => {
             generics.is_empty() &&
                 params.is_empty() &&
                 program.types[ret] == TyKind.NeverTy &&

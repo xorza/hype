@@ -27,7 +27,7 @@ use std.cmp.Ord
 use std.iter.Iterator
 use std.marker.Copy
 use std.mem.replace
-use std.panic.{assert, panic}
+use std.panic.{assert, panic, unreachable}
 use std.string.String
 use std.vec.Vec
 use syntax.node.{Asyncness, Capture, Mutability, NodeId, NodeList, Safety, Visibility}
@@ -203,7 +203,7 @@ pub fn function_value(
     }
     let first = count
     pass_effects(checker, def, signature.effects, generics, first, node)
-    let frame = checker.closure_frames.pop() else { panic("pushed above") }
+    let frame = checker.closure_frames.pop() else unreachable()
     checker.in_force.truncate(in_force)
     let args = checker.take_list(mark)
     let call = Expr.Call(callee: def, generics:, args:)

@@ -25,7 +25,7 @@ use std.cmp.Eq
 use std.fmt.{Show, Writer}
 use std.iter.Iterator
 use std.marker.Copy
-use std.panic.{assert, panic}
+use std.panic.{assert, panic, unreachable}
 use std.string.String
 use std.vec.Vec
 use syntax.node.{Mutability, Visibility}
@@ -260,7 +260,7 @@ fn entry_error(program: &mut Program, entry: Entry, ty: Id[TyKind], at: Location
         program.errors.push(SemaError.EntryErrorKept(entry:, ty:, at:))
         return
     }
-    let def = program.lang.get(LangItem.Show) else { panic("found above") }
+    let def = program.lang.get(LangItem.Show) else unreachable()
     let args = program.args.intern(&[Arg.Ty(ty)])
     if solve(program, TraitRef(def:, args:), Run.new(0, 0)).is_err() {
         program.errors.push(SemaError.EntryErrorHidden(entry:, ty:, at:))

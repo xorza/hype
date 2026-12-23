@@ -8,6 +8,16 @@ use text_buffer.show_buffered
 @intrinsic
 pub fn panic(message: Fmt) -> Never
 
+/// Panics where it is called, `reached unreachable code`: for a place that the lines around it show no
+/// run comes to. It is checked in every build. Where they do not show it, `panic` says why.
+@intrinsic
+pub fn unreachable() -> Never
+
+/// Panics where it is called, `not implemented`: for code that is still to be written. Each call of
+/// it in the package being built is a warning.
+@intrinsic
+pub fn not_implemented() -> Never
+
 /// Panics where it is called and `holds` is false. A comparison written in it, `assert(a == b)`, is
 /// printed with both its sides, and with the type of a side that has no `Show`.
 @intrinsic

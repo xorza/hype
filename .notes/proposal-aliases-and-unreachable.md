@@ -35,34 +35,11 @@ Two small additions to the language, in both compilers. The facts are in
 - **What it names is checked where it is declared, used or not**: a private type in a `pub` one, a trait or an effect, a generic
   type with an argument missing, one that needs itself.
 
-## Decisions: `unreachable()` and `not_implemented()`
-
-- **Both are intrinsics of `std.panic`, `fn() -> Never`**, that panic at the line that calls them with a fixed text, as a built-in
-  check does: `reached unreachable code`, `not implemented`. So neither makes a `Fmt`, and at compile time each is an error.
-  Refused: a marker that has any function report its caller, as Rust's `#[track_caller]`, a hidden argument for two functions.
-- **Neither takes a text.** `panic("a field's node is its declaration")` says why, and stays the way to say it. `unreachable()` is
-  for where the lines around it show why. Refused: a text that may be left out, which waits for whether a parameter may have a
-  default.
-- **`unreachable()` is checked in every build.** Refused: Zig's, which a fast build takes as never reached, so where one is
-  wrong the program does anything at all, in code without `unsafe`.
-- **One name for code not written.** Refused: Rust's two, `todo!` and `unimplemented!`, which differ in what they promise; `todo`,
-  which reads as a note.
-- **Each call of `not_implemented()` in the package being built is a warning**,
-  `` `not_implemented` is called: a run that comes here ends ``, by the rules of a deprecated use: none in a
-  dependency, none for a `use`, and the command ends as it would. It is the second warning there is. Refused: an error in
-  `hype build`, by which a half-written program cannot be tried.
-
 ## Plan
 
 Each batch is in both compilers, with its cases in `tests/` and its rules in `DESIGN.md`, and ends with the whole gate. The first
 two change no grammar, formatter or editor: every type is read after `comptime NAME =` today.
 
-1. **`unreachable()` and `not_implemented()`.** Two intrinsics, two kinds of panic beside the one of a heap with no memory, so
-   the interpreter and both back ends print them as they are. The warning goes through the list the deprecated uses are kept
-   in, which then holds two kinds.
-   - Cases: each at run time, in the interpreter and at compile time, with its line and the status 101; an arm of each type; the
-     warning in the package, in a test, in a dependency and in a deprecated function.
-   - The compiler and the library: `unreachable()` for each `panic` whose text says no more, as `panic("matched above")`.
 2. **Names for types.** The type a binding names is read once, the first time it is asked for, in the module that declares it.
    Then each place that asks what a name stands for takes it: a written type, the callee of a value, the name before a dot,
    a pattern, an `impl`.

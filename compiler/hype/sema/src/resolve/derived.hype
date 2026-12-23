@@ -15,7 +15,7 @@ use resolve.{Local, Resolver, types}
 use resolve.adts.{each_member, member_markers, stored_ty}
 use resolve.reflection.{Turns, field_type, holds, reflected, turns}
 use std.mem.replace
-use std.panic.{assert, panic}
+use std.panic.{assert, panic, unreachable}
 use std.vec.Vec
 use syntax.node.{Node, NodeId, NodeList, Visibility}
 
@@ -270,7 +270,7 @@ fn member_regions(resolver: &mut Resolver, reading: &mut Reading, node: NodeId, 
     let args = replace(&mut resolver.instance_args, None)
     resolver.given = Some(Vec.new(resolver.program.heap))
     let declared = types.ty(resolver, node, Visibility.Private)
-    let nodes = replace(&mut resolver.given, None) else { panic("set above") }
+    let nodes = replace(&mut resolver.given, None) else unreachable()
     resolver.instance_args = args
     mut given: Vec[Vec[usize]] = Vec.new(resolver.program.heap)
     for node in nodes.move() {

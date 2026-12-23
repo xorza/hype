@@ -17,7 +17,7 @@ use resolve.types
 use std.cmp.max
 use std.marker.Copy
 use std.mem.replace
-use std.panic.panic
+use std.panic.{panic, unreachable}
 use std.vec.Vec
 use syntax.node.{Mutability, NodeId, NodeList, Visibility}
 use syntax.number_type.IntType
@@ -521,7 +521,7 @@ pub fn loop_body(checker: &mut Checker, body: NodeId) -> (expr: Id[Expr], is_lef
     let body = checker.expr(body, Expect.Discard)
     let has_break = match checker.loops.pop() {
         Some(.Runs(has_break)) => has_break,
-        _ => { panic("pushed above") },
+        _ => unreachable(),
     }
     (expr: body, is_left: has_break)
 }

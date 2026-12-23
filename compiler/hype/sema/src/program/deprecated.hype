@@ -3,27 +3,15 @@ use program.Program
 use program.def.Def
 use program.error.SemaError
 use program.member_key.NodeKey
-use program.package.Role
 use program.solve.self_arg
-use source.diagnostic.{Diagnostic, Place, Severity}
+use program.warning.{Warning, WarningKind, warn}
 use source.source_file.SourceFile
 use source.span.Location
-use std.iter.Iterator
-use std.marker.Copy
 use std.panic.panic
 use std.string.String
 use std.vec.Vec
 use syntax.node.{Node, NodeId, NodeList}
 use syntax.tokens.token_text
-
-/// A use of what is marked `@deprecated`: told, and no error.
-@derive(Copy)
-pub struct Deprecated {
-    name: Id[Str],
-    /// What the marker says to use.
-    pub text: Id[Str],
-    pub at: Location,
-}
 
 /// Whether the marker `attribute` of `file` is `@deprecated`, whatever it takes.
 pub fn is_deprecated(program: &Program, file: Id[SourceFile], attribute: NodeId) -> bool {
@@ -104,49 +92,23 @@ fn deprecated_text(program: &Program, file: Id[SourceFile], attribute: NodeId) -
 }
 
 /// Keeps that `of`, the item `owner` or a field or a variant of it, is named `name` at `at`,
-/// where it is deprecated and a module of the package being built names it.
+/// where it is deprecated.
 pub fn note_use(program: &mut Program, owner: Id[Def], of: NodeId, name: Id[Str], at: Location) {
     let text = program.deprecated.get(&NodeKey(file: program.def_file(owner), node: of)) else {
         return
     }
-    let module = program.file_modules[at.file] else { panic("a name is used in a module") }
-    if program.packages[program.modules[module].package].place.role == Role.Built {
-        program.warnings.push(Deprecated(name:, text: *text, at:))
-    }
+    let kind = WarningKind.Deprecated(name:, text: *text)
+    warn(program, Warning(kind:, at:))
 }
 
-/// The warning of each use kept, but one inside what is deprecated itself, which goes when
-/// that does.
-pub fn warning_diagnostics(program: &Program) -> Vec[Diagnostic] {
-    if program.warnings.is_empty() {
-        return Vec.new(program.heap)
-    }
-    mut leaving: Vec[Location] = Vec.new(program.heap)
+/// Where each thing that is deprecated is written.
+pub fn deprecated_places(program: &Program) -> Vec[Location] {
+    mut places: Vec[Location] = Vec.new(program.heap)
     for (key: item, ..) in &program.deprecated {
-        leaving.push(program.node_location(item.file, item.node))
+        places.push(program.node_location(item.file, item.node))
     }
-    leaving.push_all(deprecated_blocks(program).as_slice())
-    mut found = Vec.new(program.heap)
-    for warning in &program.warnings {
-        if !leaving.iter().any(|of| {
-            of.file == warning.at.file &&
-                of.span.start <= warning.at.span.start &&
-                warning.at.span.end <= of.span.end
-        }) {
-            found.push(
-                Diagnostic(
-                    severity: Severity.Warning,
-                    message: String.from(
-                        program.heap,
-                        "`${program.symbols.text(warning.name)}` is deprecated: ${program.symbols.text(warning.text)}",
-                    ),
-                    place: Place.Span(warning.at),
-                    notes: Vec.new(program.heap),
-                ),
-            )
-        }
-    }
-    found
+    places.push_all(deprecated_blocks(program).as_slice())
+    places
 }
 
 /// Each `impl` block of a deprecated type, which is a part of the type.

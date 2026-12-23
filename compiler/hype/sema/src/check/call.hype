@@ -26,12 +26,13 @@ use program.signature.{Arity, Signature}
 use program.subst.subst
 use program.ty.{Arg, Closing, FnTy, Marks, Sizing, TyKind, VarKind}
 use program.used_effect.{written_count, written_generic_count}
+use program.warning.{Warning, WarningKind, warn}
 use resolve.{MarkedArg, Named, types}
 use resolve.adts.enum_variants
 use resolve.lang.is_lang_variant
 use resolve.signatures.signature
 use resolve.types.param_before_dot
-use std.panic.{assert, panic}
+use std.panic.{assert, panic, unreachable}
 use syntax.node.{Mutability, Node, NodeId, NodeList, Visibility}
 use syntax.number_type.FloatType
 use syntax.token.TokenId
@@ -788,6 +789,10 @@ pub fn call_function(
         },
         _ => { },
     }
+    if checker.names.program.intrinsics.get(&def) is Some(Ok(.NotImplemented)) {
+        let at = checker.names.at(node)
+        warn(checker.names.program, Warning(kind: WarningKind.NotImplemented, at:))
+    }
     // A method's `self` is no argument that is written.
     let first = if receiver.is_some() { 1_usize } else { 0 }
     let param_count = match signature {
@@ -964,7 +969,7 @@ fn ended(checker: &mut Checker, place: Id[Expr], reach: Reach) -> Id[Expr] {
                     .Captured(binding:, value: why) => out_of_capture(checker, binding, why, at),
                     .Guarded(binding) => taken_in_guard(checker, binding, at),
                     .Borrowed(through) => SemaError.EndBehindReference(through:, at:),
-                    .Owned => panic("matched above"),
+                    .Owned => unreachable(),
                 })
                 .drop()
             checker.tys[place] = checker.error

@@ -10,12 +10,21 @@ comptime SELF = SELF + 1_i32
 comptime FIRST = SECOND
 comptime SECOND = FIRST
 comptime PANICS = divide(1, 0)
+comptime NEVER = first(false)
+comptime LATER = second(true)
 comptime BROKEN = broken()
 comptime EXTERN = unsafe { tell(1) }
 comptime SYSCALL = unsafe { syscall(172, 0, 0, 0, 0, 0, 0) }
 comptime REFERS: &i32 = &1
 comptime GENERIC = keep(1_i32)
 
+@intrinsic
+fn unreachable() -> Never
+@intrinsic
+fn not_implemented() -> Never
+
+fn first(holds: bool) -> i32 { if holds { 1 } else { unreachable() } }
+fn second(holds: bool) -> i32 { if holds { not_implemented() } else { 1 } }
 fn divide(a: i32, b: i32) -> i32 { a / b }
 fn broken() -> i32 { missing }
 fn keep[T](value: T) -> T { value.move() }

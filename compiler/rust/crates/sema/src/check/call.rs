@@ -17,9 +17,11 @@ use crate::program::def::{Def, DefId, DefKind};
 use crate::program::error::{ArgOf, Expected, FieldsOwner, NumberFunction, SemaError};
 use crate::program::generic_param::GenericKind;
 use crate::program::impl_block::Owner;
+use crate::program::intrinsic::Intrinsic;
 use crate::program::reported::Reported;
 use crate::program::signature::{Arity, Signature};
 use crate::program::ty::{Arg, ArgsId, Closing, FnTy, Marks, Sizing, TyId, TyKind, VarKind};
+use crate::program::warning::{Warning, WarningKind};
 use crate::resolve::{MarkedArg, Named};
 use crate::value::Value;
 
@@ -743,6 +745,11 @@ impl Checker<'_> {
         {
             let at = self.names.at(node);
             self.names.error(SemaError::UnsafeCall { at });
+        }
+        let intrinsic = self.names.program.intrinsics.get(&def);
+        if matches!(intrinsic, Some(Ok(Intrinsic::NotImplemented))) {
+            let (kind, at) = (WarningKind::NotImplemented, self.names.at(node));
+            self.names.program.warn(Warning { kind, at });
         }
         // A method's `self` is no argument that is written.
         let first = u32::from(receiver.is_some());

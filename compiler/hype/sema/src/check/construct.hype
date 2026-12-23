@@ -22,7 +22,7 @@ use resolve.{MarkedArg, adts}
 use resolve.derived.written_name
 use std.iter.Iterator
 use std.mem.replace
-use std.panic.panic
+use std.panic.{panic, unreachable}
 use std.vec.Vec
 use syntax.node.{Node, NodeId, NodeList, Visibility}
 use syntax.number_type.IntType
@@ -151,7 +151,7 @@ pub fn tuple_value(
             Some(stated) => {
                 let fields = match checker.kind(stated) {
                     .Tuple(fields) => fields,
-                    _ => { panic("matched above") },
+                    _ => unreachable(),
                 }
                 let fields = checker.names.program.tuples.get(fields)
                 match {

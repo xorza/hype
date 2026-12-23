@@ -22,7 +22,6 @@ use crate::mir::operators::Operators;
 use crate::program::adt_region::AdtRegion;
 use crate::program::comptime_value::{Comptime, Global, GlobalId};
 use crate::program::def::{Def, DefId, DefKind};
-use crate::program::deprecated::Deprecated;
 use crate::program::destroys::Destroys;
 use crate::program::error::{DynWhy, SemaError};
 use crate::program::field::Field;
@@ -48,6 +47,7 @@ use crate::program::ty::{
 use crate::program::used_effect::{EffectsId, UsedEffect};
 use crate::program::variant::Variant;
 use crate::program::vtable::VTable;
+use crate::program::warning::Warning;
 use crate::resolve::collect::Collector;
 use crate::resolve::{Local, Resolver};
 use crate::value::layout::Layout;
@@ -95,6 +95,7 @@ mod unsafe_packages;
 pub(crate) mod used_effect;
 pub(crate) mod variant;
 pub(crate) mod vtable;
+pub(crate) mod warning;
 
 /// Everything known about the packages being compiled, and the one owner of it. It reads no
 /// file: whoever does hands each one over as its text.
@@ -276,8 +277,7 @@ pub struct Program {
     /// What `@deprecated` says of each function, type, trait, effect, `comptime` binding, field
     /// and variant that has it, by its node.
     deprecated: IndexMap<(FileId, NodeId), Symbol>,
-    /// Each use of one of them in the package being built.
-    warnings: Vec<Deprecated>,
+    warnings: Vec<Warning>,
     pub(crate) defaults_taken: Vec<DefaultTaken>,
     /// The errors of each instance that has any, one inside another before it.
     pub(crate) instance_errors: Vec<InstanceErrors>,

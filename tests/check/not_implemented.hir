@@ -1,0 +1,52 @@
+main.load(path: &Str) -> i32
+  Block: Never
+    value: Call not_implemented: Never
+main.first(a: T, b: T) -> T
+  Block: Never
+    value: Call not_implemented: Never
+main.run(f: fn() -> i32) -> i32
+  Block: i32
+    value: CallFn: i32
+      Move: fn() -> i32
+        Binding f: fn() -> i32
+main.calls(n: i32) -> i32
+  Block: i32
+    value: Match: i32
+      Arm: i32
+        Literal 0: i32
+        Add: i32
+          Call first[i32]: i32
+            Literal 1: i32
+            Literal 2: i32
+          Convert Exact to i32: i32
+            Call first[u8]: u8
+              Literal 1: u8
+              Literal 2: u8
+      Arm: i32
+        Literal 1: i32
+        Call later: i32
+      Arm: i32
+        Literal 2: i32
+        Call run: i32
+          Own: fn() -> i32
+            Closure: main.calls.{closure#0}
+      Arm: Never
+        Wild: i32
+        Call unreachable: Never
+      Binding n: i32
+main.calls.{closure#0}() -> i32
+  Call not_implemented: Never
+main.read() -> i32
+  Block: Never
+    value: Call not_implemented: Never
+main.loads() -> ()
+  Block: Never
+    value: Call not_implemented: Never
+fmt.is_test(name: &Str) -> bool
+  Block: bool
+    value: Literal true: bool
+fmt.no_test() -> ()
+  Block: ()
+corpus.lib/work.later() -> i32
+  Block: Never
+    value: Call not_implemented: Never

@@ -30,7 +30,7 @@ use source.span.Location
 use std.cmp.Ord
 use std.iter.Iterator
 use std.map.Map
-use std.panic.{assert, panic}
+use std.panic.{assert, panic, unreachable}
 use std.vec.Vec
 use syntax.node.{NodeId, NodeList, Visibility}
 use syntax.token.TokenId
@@ -953,7 +953,7 @@ fn copy_impl(resolver: &mut Resolver, block: Id[ImplBlock], header: TraitRef, en
     }
     let args = match resolver.program.types[self_ty] {
         .Adt(args:, ..) => args,
-        _ => { panic("matched above") },
+        _ => unreachable(),
     }
     let fields = adt_fields(resolver.program, def) else { return }
     for nth in fields {

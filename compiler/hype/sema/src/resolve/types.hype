@@ -22,7 +22,7 @@ use resolve.effect_uses.{UsesOf, used_effects}
 use resolve.reflection.reflected_ty
 use resolve.traits.{assoc_ty, trait_written}
 use std.iter.Iterator
-use std.panic.{assert, panic}
+use std.panic.{assert, panic, unreachable}
 use std.vec.Vec
 use syntax.node.{Asyncness, Mutability, Node, NodeId, NodeList, Visibility}
 use syntax.number_literal.NumberLiteral
@@ -173,10 +173,10 @@ pub fn ty_behind(
         Ok(.Builtin(.SelfType)) => { panic("`Self` is named as the struct it stands for") },
         Ok(.Builtin(.LangVariant(..))) => not_a_type(resolver, node),
         Ok(.Builtin(.Lang(..))) => { panic("the library's items are named as they are") },
-        Ok(.Builtin(.ArrayTy)) => panic("read above"),
+        Ok(.Builtin(.ArrayTy)) => unreachable(),
         Ok(.Def(def)) => match resolver.program.defs[def].kind {
             .Fn | .ExternFn | .Trait | .Effect | .Comptime => not_a_type(resolver, node),
-            .Struct | .Enum => panic("read above"),
+            .Struct | .Enum => unreachable(),
             .Closure => panic("a closure has no name a program writes"),
             .AssocType => panic("an associated type is named after its type"),
         },
@@ -679,7 +679,7 @@ pub fn default_ty(resolver: &mut Resolver, def: Id[Def], nth: usize) -> Id[TyKin
     resolver.defaults_open.pop().drop()
     let default = match &mut resolver.program.generic_params[slot].kind {
         .Ty(default: Some(default), ..) => default,
-        _ => { panic("read above") },
+        _ => unreachable(),
     }
     // A circle reported inside reads it as the error already.
     if default.ty == Lazy.Pending {
