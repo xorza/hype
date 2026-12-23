@@ -166,6 +166,65 @@ File
                   Call
                     callee: Name narrow
           Comptime
+            inner: Match
+              scrutinees:
+                Name os
+                Name MAX
+              arms:
+                Arm
+                  patterns:
+                    Binary op=BitOr
+                      lhs: VariantName name=Linux
+                      rhs: VariantName name=Macos
+                    Wildcard _
+                  value: Call
+                    callee: Name wide
+                Arm
+                  patterns:
+                    Wildcard _
+                    Binary op=BitOr
+                      lhs: Int 1
+                      rhs: Int 4
+                  guard: Name SLOW
+                  value: Block
+                    statements:
+                      Call
+                        callee: Name narrow
+                Arm
+                  patterns:
+                    Wildcard _
+                    Wildcard _
+                  value: Block
+          Let
+            pattern: Name n
+            value: Binary op=Add
+              lhs: Comptime
+                inner: Match
+                  scrutinees:
+                    Name os
+                  arms:
+                    Arm
+                      patterns:
+                        VariantName name=Linux
+                      value: Int 1
+                    Arm
+                      patterns:
+                        Wildcard _
+                      value: Int 2
+              rhs: Call
+                callee: Name f
+                args:
+                  Paren
+                    inner: Comptime
+                      inner: Match
+                        scrutinees:
+                          Name os
+                        arms:
+                          Arm
+                            patterns:
+                              Wildcard _
+                            value: Int 3
+          Comptime
             inner: For
               pattern: Name f
               iterable: Field name=fields

@@ -5252,6 +5252,10 @@
               {
                 "type": "SYMBOL",
                 "name": "for"
+              },
+              {
+                "type": "SYMBOL",
+                "name": "match"
               }
             ]
           }

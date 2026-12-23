@@ -703,7 +703,7 @@ module.exports = grammar({
         field("body", $.block),
       ),
 
-    comptime: ($) => seq("comptime", field("inner", choice($.if, $.for))),
+    comptime: ($) => seq("comptime", field("inner", choice($.if, $.for, $.match))),
 
     with: ($) =>
       seq(

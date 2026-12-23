@@ -3,7 +3,7 @@
 use alloc::vec::Vec;
 
 use collections::index;
-use syntax::{BinaryOp, Mutability, Node, NodeId, NodeList, Visibility};
+use syntax::{BinaryOp, IntType, Mutability, Node, NodeId, NodeList, Visibility};
 
 use crate::check::pattern::{Bound, Part};
 use crate::check::{Checker, Expect, LoopFrame, Matched, Names};
@@ -11,9 +11,23 @@ use crate::hir::{BindingId, Expr, ExprId, LogicOp, Pat, PatId};
 use crate::program::error::{ClosureExit, SemaError};
 use crate::program::reported::Reported;
 use crate::program::ty::{TyId, TyKind};
+use crate::value::Value;
+
+/// What the arms of a `match` give.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub(super) enum ArmValues {
+    /// What is written after each `=>`.
+    Written,
+    /// Each its place among the arms, from 0, which says which a `comptime match` picks: what
+    /// is written is not checked, and can read no name an arm would bind.
+    Places,
+}
 
 /// The arms of a `match`, as they are checked one after another.
 struct Arms {
+    values: ArmValues,
+    /// Where they start on the stack.
+    mark: usize,
     /// The types of what each matches.
     scrutinees: Vec<TyId>,
     /// What the place of the `match` takes, or else the first arm's type that has one.
@@ -123,6 +137,7 @@ impl Checker<'_> {
         &mut self,
         scrutinees: NodeList,
         arms: NodeList,
+        arm_values: ArmValues,
         node: NodeId,
         expect: Expect,
     ) -> ExprId {
@@ -133,6 +148,8 @@ impl Checker<'_> {
         }
         let mark = self.stack.len();
         let mut run = Arms {
+            values: arm_values,
+            mark,
             scrutinees: values.iter().map(|&value| self.ty(value)).collect(),
             expect,
             ty: None,
@@ -300,13 +317,33 @@ impl Checker<'_> {
         let pats = self.pat_lists.push(&self.pat_stack[mark..]);
         self.pat_stack.truncate(mark);
         let is_of_loop = self.loop_variants > variants;
+        let names_read = match run.values {
+            ArmValues::Written => Names::Read,
+            ArmValues::Places => Names::Unread,
+        };
+        if names_read == Names::Unread && self.bindings.len() > bindings {
+            let at = self
+                .names
+                .at_token(self.binding_tokens[index::to_usize(bindings)]);
+            self.names.error(SemaError::ComptimeArmBinds { at });
+        }
         let guard = guard.map(|guard| {
             self.guards.push(bindings..self.bindings.len());
-            let guard = self.condition(guard, Names::Read);
+            let guard = self.condition(guard, names_read);
             self.guards.pop();
             guard
         });
-        let value = self.expr(value, run.expect);
+        let value = match run.values {
+            ArmValues::Written => self.expr(value, run.expect),
+            ArmValues::Places => {
+                let place = Value::Int {
+                    ty: IntType::Usize,
+                    bits: u64::from(index::from_usize(self.stack.len() - run.mark)),
+                };
+                let ty = self.names.intern(TyKind::Int(IntType::Usize));
+                self.constant(place, ty, value)
+            }
+        };
         self.names.leave(scope);
         let value_ty = self.ty(value);
         if !matches!(self.kind(value_ty), TyKind::Never | TyKind::Error) {

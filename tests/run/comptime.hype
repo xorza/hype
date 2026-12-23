@@ -3,7 +3,11 @@ name = "corpus.comptime"
 allow_unsafe = ["hype.std"]
 dependencies = (std: (path: "../library/std"))
 //- main
+use std.mem.size_of
+use std.ops.Destroy
 use std.out.{Out, print}
+use std.platform.system
+use std.text_buffer.show_buffered
 
 fn say(x: i64)
         uses Out {
@@ -63,4 +67,92 @@ fn main()
     comptime if COUNT > 9 {
         say(3)
     }
+    // Only the arm that matches is compiled, and `missing` is declared nowhere.
+    say(comptime_word(6))
+    // The names of the body are the running program's, which the arm reads.
+    say(
+        (comptime match COUNT, NAME {
+            0 | 4, _ => missing(),
+            5, "comptime" => origin.x * 2,
+            _, _ => missing(),
+        }),
+    )
+    // A block of an arm ends with it, before what is after the `match`.
+    comptime match HALF {
+        2 if THIRD == 9 => {
+            let loud = Loud(x: 7)
+            say(8)
+        },
+        2 => say(missing),
+        _ => missing(),
+    }
+    say(9)
+    print(kind[f32]())
+    print(kind[i64]())
+    print(sized[u8]())
+    print(sized[i64]())
+    comptime if match COUNT {
+        5 => true,
+        _ => false,
+    } {
+        say(10)
+    }
+    print(guarded[u8]())
+    print(guarded[i64]())
+    print(place(COUNT))
+}
+
+struct Loud { x: i64 }
+
+impl Destroy for Loud {
+    fn destroy(self: &mut Self) {
+        show_buffered("end ${self.x}\n", |text| system.write(1, text.as_bytes()) catch _ { })
+    }
+}
+
+enum System { Linux, Macos, Windows }
+
+comptime SYSTEM = System.Macos
+
+fn comptime_word(x: i64) -> i64 {
+    comptime match SYSTEM {
+        .Linux => x.missing(),
+        .Macos => x,
+        .Windows => { missing },
+    }
+}
+
+// An arm for each type a function is made for.
+fn kind[T]() -> &Str {
+    comptime match T.name {
+        "f32" | "f64" => "a float",
+        _ => "no float",
+    }
+}
+
+fn sized[T]() -> &Str {
+    comptime match size_of[T]() {
+        1 => "one byte",
+        8 if COUNT > 9 => "never",
+        _ => "more",
+    }
+}
+
+fn guarded[T]() -> &Str {
+    comptime match COUNT {
+        5 if size_of[T]() == 1 => "one byte",
+        _ => "more",
+    }
+}
+
+fn place(count: usize) -> &Str {
+    comptime match SYSTEM {
+        .Linux | .Windows => missing,
+        .Macos => {
+            if count == 5 {
+                return "left"
+            }
+        },
+    }
+    "stayed"
 }

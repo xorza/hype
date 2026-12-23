@@ -2,6 +2,10 @@ fn f() {
     let x =
     f(, a)
     f(comptime if a { 1 })
+    f(comptime match a { _ => 1 })
+    comptime match a { comptime if A { _ => 1 }, 1 => 2 }
+    match a { comptime match b { _ => 1 }, _ => 2 }
+    comptime { }
     a +
     let y = * 
     z.

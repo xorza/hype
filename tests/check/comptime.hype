@@ -14,4 +14,10 @@ fn checked() {
     comptime if false { undefined() }
     comptime if false { undefined() } else if DOUBLE > COUNT { reads().drop() } else if missing { }
     let greeting = GREETING
+    comptime match COUNT {
+        0 => undefined(),
+        4 => reads().drop(),
+        _ => { missing },
+    }
+    let word: i64 = comptime match TABLE[1], COUNT == 4 { 2, false => missing, 2, true => 1, _, _ => missing }
 }

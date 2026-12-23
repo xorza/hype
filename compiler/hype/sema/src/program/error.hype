@@ -559,6 +559,8 @@ pub enum SemaError {
     AlwaysMatches(at: Location),
     /// A name an `is` binds where nothing stands that could read it.
     BoundUnread(at: Location),
+    /// A name an arm of a `comptime match` binds.
+    ComptimeArmBinds(at: Location),
     /// An arm, or a side of `|`, that no value reaches: `covered` is where every value it
     /// matches is matched before it.
     Unreachable(at: Location, covered: Location),
@@ -2432,6 +2434,13 @@ impl SemaError {
                 ),
                 location: at,
             ),
+            .ComptimeArmBinds(at) => (
+                message: String.from(
+                    program.heap,
+                    "`${text_at(program, at)}` would be a new name here, and an arm of a `comptime match` binds none",
+                ),
+                location: at,
+            ),
             .Unreachable(at:, covered:) => {
                 notes = note(program, "every value it matches is matched here", covered)
                 (message: String.from(program.heap, "no value reaches this pattern"), location: at)
@@ -2923,10 +2932,14 @@ fn mismatched(program: &Program, ty: Id[TyKind], is_same: bool) -> String {
     }
 }
 
-/// What a message calls the `comptime` item `def`: a `comptime if`'s condition has no name of its
-/// own.
+/// What a message calls the `comptime` item `def`: a `comptime if`'s condition and a `comptime
+/// match` have no name of their own.
 fn computed_name(program: &Program, def: Id[Def]) -> String {
-    match program.asts[program.def_file(def)].node(program.defs[def].node) {
+    let ast = &program.asts[program.def_file(def)]
+    match ast.node(program.defs[def].node) {
+        .Comptime(inner) if ast.node(inner) is .Match(..) => {
+            String.from(program.heap, "what this matches")
+        },
         .Comptime(..) | .If(..) => { String.from(program.heap, "this condition") },
         _ => String.from(program.heap, "`${item_name(program, def)}`"),
     }

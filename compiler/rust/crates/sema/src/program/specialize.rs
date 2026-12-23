@@ -91,6 +91,17 @@ impl Program {
                     {
                         return true;
                     }
+                    if let Node::Match { scrutinees, arms } = ast.node(inner) {
+                        let is_picked_by = |&arm: &NodeId| match ast.node(arm) {
+                            Node::Arm { guard, .. } => guard.is_some_and(names_param),
+                            _ => false,
+                        };
+                        if ast.list(scrutinees).iter().any(|&value| names_param(value))
+                            || ast.list(arms).iter().any(is_picked_by)
+                        {
+                            return true;
+                        }
+                    }
                     let mut branches = inner;
                     while let Node::If {
                         condition,

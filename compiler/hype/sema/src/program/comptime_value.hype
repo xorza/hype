@@ -5,8 +5,8 @@ use std.cmp.Eq
 use std.marker.Copy
 use value.Value
 
-/// What a `comptime` binding, or the condition of a `comptime if`, computes, of the type
-/// `ty`.
+/// What a `comptime` binding, the condition of a `comptime if`, or a `comptime match`, which
+/// picks an arm, computes, of the type `ty`.
 @derive(Copy, Eq)
 pub struct Comptime { pub ty: Id[TyKind], pub value: ComptimeValue }
 

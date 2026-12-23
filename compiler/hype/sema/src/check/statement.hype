@@ -3,7 +3,7 @@
 use check.{Checker, Expect, LoopFrame, Matched, Names, pattern}
 use check.closure.exit_in_closure
 use check.comptime_value.{comptime_let, picked}
-use check.literal.{marks, settle}
+use check.literal.{constant, marks, settle}
 use check.pattern.{Bound, Part, bound_by, pattern_beside, pattern_top, push_pat, rest_of, scrutinee}
 use check.place.place
 use check.reflection.each_turn
@@ -15,13 +15,29 @@ use program.reported.Reported
 use program.ty.TyKind
 use resolve.types
 use std.cmp.max
+use std.marker.Copy
 use std.mem.replace
 use std.panic.panic
 use std.vec.Vec
 use syntax.node.{Mutability, NodeId, NodeList, Visibility}
+use syntax.number_type.IntType
+use value.Value
+
+/// What the arms of a `match` give.
+@derive(Copy)
+pub enum ArmValues {
+    /// What is written after each `=>`.
+    Written,
+    /// Each its place among the arms, from 0, which says which a `comptime match` picks: what
+    /// is written is not checked, and can read no name an arm would bind.
+    Places,
+}
 
 /// The arms of a `match`, as they are checked one after another.
 struct Arms {
+    values: ArmValues,
+    /// Where they start on the stack.
+    mark: usize,
     /// The types of what each matches.
     scrutinees: Vec[Id[TyKind]],
     /// What the place of the `match` takes, or else the first arm's type that has one.
@@ -156,6 +172,7 @@ pub fn match_(
     checker: &mut Checker,
     scrutinees: NodeList,
     arms: NodeList,
+    arm_values: ArmValues,
     node: NodeId,
     expect: Expect,
 ) -> Id[Expr] {
@@ -167,7 +184,14 @@ pub fn match_(
         tys.push(checker.ty(scrutinee))
     }
     let mark = checker.stack.len()
-    mut run = Arms(scrutinees: tys.move(), expect:, ty: None, looped: None)
+    mut run = Arms(
+        values: arm_values,
+        mark:,
+        scrutinees: tys.move(),
+        expect:,
+        ty: None,
+        looped: None,
+    )
     let is_known = arm_list(checker, &mut run, arms).is_ok()
     let Arms(ty:, looped:, ..) = run.move()
     mut pats: Vec[Id[Pat]] = Vec.new(checker.heap)
@@ -308,16 +332,31 @@ fn arm(
     let bindings = checker.bindings.len()
     let pats = arm_patterns(checker, run.scrutinees.as_slice(), patterns, node)
     let is_of_loop = checker.loop_variants > variants
+    let names_read = match run.values {
+        .Written => Names.Read,
+        .Places => Names.Unread,
+    }
+    if names_read == Names.Unread && checker.bindings.len() > bindings {
+        let at = checker.names.at_token(checker.binding_tokens[bindings])
+        checker.names.error(SemaError.ComptimeArmBinds(at)).drop()
+    }
     let guard = match guard {
         Some(guard) => {
             checker.guards.push(Run.new(bindings, checker.bindings.len()))
-            let guard = condition_of(checker, guard, Names.Read)
+            let guard = condition_of(checker, guard, names_read)
             checker.guards.pop().drop()
             Some(guard)
         },
         None => None,
     }
-    let value = checker.expr(value, run.expect)
+    let value = match run.values {
+        .Written => checker.expr(value, run.expect),
+        .Places => {
+            let place = u64.from(checker.stack.len() - run.mark)
+            let ty = checker.names.intern(TyKind.Int(IntType.Usize))
+            constant(checker, Value.Int(ty: IntType.Usize, bits: place), ty, value)
+        },
+    }
     checker.names.leave(scope)
     let value_ty = checker.ty(value)
     if !(checker.kind(value_ty) is .NeverTy | .Error) {

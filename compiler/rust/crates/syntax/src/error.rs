@@ -76,6 +76,11 @@ pub enum SyntaxErrorKind {
     VariantInBraces,
     /// A `let` where a condition starts.
     LetCondition,
+    /// `comptime match` among the members of a struct, the fields of a value, the arguments of a
+    /// call or the arms of a `match`.
+    ComptimeMatchInList,
+    /// `comptime` among the arms of a `comptime match`.
+    ComptimeInPickedArms,
     /// Less than two names in parentheses after `from`.
     FromInParens,
     /// `impl` before an effect of a `uses` list.
@@ -164,6 +169,13 @@ impl SyntaxErrorKind {
             }
             Self::LetCondition => {
                 "a condition tests a pattern by `is`, as `if find(id) is Some(p)`"
+            }
+            Self::ComptimeMatchInList => {
+                "a `comptime match` stands in no list: as an argument it is written in \
+                 parentheses, `f((comptime match x { … }))`"
+            }
+            Self::ComptimeInPickedArms => {
+                "the arms of a `comptime match` are written out, with no `comptime` among them"
             }
             Self::FromInParens => {
                 "one name after `from` stands alone, and several in parentheses, as `from (a, b)`"

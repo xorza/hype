@@ -1,0 +1,33 @@
+//- package
+name = "corpus.err_comptime_match"
+//- main
+enum Os { Linux, Macos, Windows }
+
+comptime OS = Os.Macos
+comptime SOME = Held.One(3)
+
+enum Held { One(value: i32), Two }
+
+fn arms(os: Os, wide: bool) -> i32 {
+    // It is known only as the program runs.
+    comptime match os { _ => 1 }
+    // Every variant has an arm, whichever is picked, and every arm a value that reaches it.
+    comptime match OS { .Linux => 1, .Macos => 2 }
+    comptime match OS { .Linux => 1, _ => 2, .Windows => 3 }
+    comptime match OS { }
+    // The patterns of the arms that are not picked are checked, and their values are not.
+    comptime match OS { .Linx => 1, .Macos => 2, _ => missing }
+    comptime match OS { .Linux => missing, .Macos => missing, .Windows => missing }
+    comptime match OS, 1_i32 { .Linux => 1, _, _ => 2 }
+    // An arm binds nothing.
+    comptime match OS { Linux => 1 }
+    comptime match SOME { .One(x) => x, .Two => 0 }
+    comptime match SOME { .One(x) if x > 2 => 1, _ => 0 }
+    comptime match 1_i32 { _ if SOME is .One(y) => 1, _ => 0 }
+    comptime match OS { _ if wide => 1, _ => 0 }
+    comptime match divide(1, 0) { _ => 1 }
+    // The arm that is picked is what the place takes.
+    comptime match OS { .Linux => 1, .Macos => true, .Windows => missing }
+}
+
+fn divide(a: i32, b: i32) -> i32 { a / b }

@@ -615,7 +615,7 @@ impl<'a> Parser<'a> {
                 self.bump();
                 self.use_path(start)
             }
-            T::KwComptime if !matches!(self.nth(1), T::KwIf | T::KwFor) => {
+            T::KwComptime if !matches!(self.nth(1), T::KwIf | T::KwFor | T::KwMatch) => {
                 self.comptime_let(start, marks, visibility)
             }
             T::KwLet | T::KwMut => self.statement(),

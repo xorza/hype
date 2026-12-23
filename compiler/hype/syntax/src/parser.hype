@@ -622,7 +622,7 @@ impl Parser {
             },
             .KwLet | .KwMut => expression.statement(self),
             .KwComptime => {
-                if self.nth(1) != TokenKind.KwIf && self.nth(1) != TokenKind.KwFor {
+                if !(self.nth(1) is .KwIf | .KwFor | .KwMatch) {
                     return self.comptime_let(start, marks, visibility)
                 }
                 self.expected(Expected.Item)

@@ -451,7 +451,8 @@ nodes! {
     While { condition: NodeId, body: NodeId },
     Loop { body: NodeId },
     For { pattern: NodeId, iterable: NodeId, body: NodeId },
-    /// `comptime if …` or `comptime for …`: `inner` is the `If` or the `For`.
+    /// `comptime if …`, `comptime for …` or `comptime match …`: `inner` is the `If`, the `For` or
+    /// the `Match`.
     Comptime { inner: NodeId },
     /// `with Fs = value { … }`
     With { effect: NodeId, value: NodeId, body: NodeId },

@@ -49,6 +49,38 @@ main.if() -> bool
   Gt: bool
     Literal 8: usize
     Literal 4: usize
+main.comptime() -> usize
+  Match: usize
+    Arm: usize
+      Literal 0: usize
+      Literal 0: usize
+    Arm: usize
+      Literal 4: usize
+      Literal 1: usize
+    Arm: usize
+      Wild: usize
+      Literal 2: usize
+    Literal 4: usize
+main.comptime() -> usize
+  Match: usize
+    Arm: usize
+      Literal 2: i32
+      Literal false: bool
+      Literal 0: usize
+    Arm: usize
+      Literal 2: i32
+      Literal true: bool
+      Literal 1: usize
+    Arm: usize
+      Wild: i32
+      Wild: bool
+      Literal 2: usize
+    Index: i32
+      Comptime main.TABLE: Array[i32, 3]
+      index: Literal 1: usize
+    Eq: bool
+      Literal 4: usize
+      Literal 4: usize
 main.checked() -> ()
   Block: ()
     Literal (): ()
@@ -57,3 +89,9 @@ main.checked() -> ()
         Call reads: i32
     Let greeting: &Str
       Literal "hi": &Str
+    Block: ()
+      value: Drop: ()
+        Call reads: i32
+    Let word: i64
+      Block: i64
+        value: Literal 1: i64

@@ -3264,6 +3264,10 @@
           {
             "type": "if",
             "named": true
+          },
+          {
+            "type": "match",
+            "named": true
           }
         ]
       }

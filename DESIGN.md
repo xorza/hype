@@ -250,7 +250,7 @@ fn measure(
 - An external function is one, and is written `unsafe extern fn`: a call needs an `unsafe` block exactly where the declaration says `unsafe`. Refused: `extern` that implies `unsafe`, two cases in the rule for which call needs a block.
 - The library reaches Linux through `syscall`, a function of its own that the compiler supplies, callable only in `unsafe` code. The executable holds no outside code.
 - An `unsafe extern fn` names a function of a C library. On macOS and on Windows it is one of the system's library, `libSystem` and `kernel32.dll`, which the loader binds, and this is how the library reaches both. On Linux a call of one is an error at `hype build`, until an executable links a library there. A `syscall` is such an error on macOS and on Windows. A way to name another library comes with its first user, `Net`, which needs `ws2_32.dll`. Refused: an attribute now, syntax settled before a program needs it; a list of libraries a name is looked up in, where a misspelled name is found only there.
-- `target()` of the standard library gives what the program is built for, as a value known at compile time: `comptime if target().os == Os.Macos { ... } else { ... }`. Code for each system is a module like any other, checked on every machine. Refused: an attribute on an item, as Rust's `#[cfg]`, or a file's name, as Go's `_linux.go`: a machine then checks no system's code but its own.
+- `target()` of the standard library gives what the program is built for, as a value known at compile time: `comptime match target().os { .Linux => ..., .Macos => ..., .Windows => ... }`, where a system the language gains later is an error until it has an arm. Code for each system is a module like any other, checked on every machine. Refused: an attribute on an item, as Rust's `#[cfg]`, or a file's name, as Go's `_linux.go`: a machine then checks no system's code but its own.
 - An external function takes and returns only what a register passes: numbers, `bool` and raw pointers. It may return nothing, or `Never`.
 - An external function whose last parameter is `...` takes more arguments, as C's `open(path, flags, ...)`: each an `i32`, `u32`, `i64`, `u64`, `isize`, `usize`, `f64` or a raw pointer.
 - `unsafe` code may rely on a struct's layout only where the struct is marked `@layout(c)`: its fields lie in the order written, as C lays them out, and are numbers, `bool`, raw pointers, arrays of them and structs so marked. The layout of any other type is the compiler's. Refused: the order promised for every struct, as Go does, after which the compiler can never move a field.
@@ -848,7 +848,7 @@ A panic ends the program immediately, in whichever thread it is, without stack u
 
 ## Comptime
 
-`comptime` appears in only four positions: a binding, `if`, `for`, and a generic parameter that is a value. A `comptime` value can be used in types; a `let` value cannot.
+`comptime` appears in only five positions: a binding, `if`, `for`, `match`, and a generic parameter that is a value. A `comptime` value can be used in types; a `let` value cannot.
 
 ```
 comptime MAX = 64_usize
@@ -856,6 +856,7 @@ comptime table = build_table()
 
 comptime if MAX > 32 { ... }       // the branch is chosen at compile time
 comptime for f in fields { ... }   // the loop is unrolled at compile time
+comptime match target().os { ... } // the arm is chosen at compile time
 
 fn fill(buf: &mut Array[u8, MAX])
 
@@ -892,6 +893,7 @@ fn show[T](x: &T)
 - `comptime F = f.type` names a type, and a type is written so wherever one is: `let y: F`, `F.default()`.
 - `x.get(f)` is the field itself, as `x.hp` is, and is lent, set or moved as one. A field private to another module is read through it and no more: what `x.get(f)` gives there stands behind a `&`. `x.field(name)` sees what `x.name` would. Refused: a private field given in full, which passes its module by; an error, with which nothing shows a type of another package.
 - The branch that `comptime if` does not choose is not compiled at all. An `else if` after it is chosen as the program is compiled too, in a block and in a list alike, as Nim's [`elif`](https://nim-lang.org/docs/manual.html#statements-and-expressions-when-statement) of a `when`; an `if` of the running program is written in the `else`'s braces. Refused: `else comptime if`, as C++'s `else if constexpr`, where a word left out is an `if` of another time; an `if` of the running program in a block alone, one text with two meanings.
+- `comptime match` compiles the value of the arm it chooses and no other's. Its patterns and guards are checked as any `match`'s, so every variant has an arm, whichever is chosen, as in Zig's [`switch`](https://ziglang.org/documentation/master/#switch) on a value known at compile time. An arm binds no name, no `comptime` stands among the arms, and it is an expression alone, in no list, until a program needs any of these. Refused: a chain of `comptime if`, whose last `else` takes a variant added later without a word; a plain `match` that leaves arms uncompiled where its value happens to be known, as Zig's, one text with two meanings.
 - `comptime for` and `comptime if` stand in a list between commas too, where its items are named: the fields of a generic struct, the fields of a struct's or a variant's value, and the arms of a `match`. What they hold is more of the list, and the list is checked once they are unrolled: a value still sets every field once, and a `match` covers every variant. As Dart's [`if` and `for` in a literal](https://dart.dev/language/collections) are elements of it. A call's arguments and an array take neither, as their items have no names, nor does a tuple's value, which would make a new type. Refused: a value set field by field, as from Zig's [`undefined`](https://ziglang.org/documentation/master/#undefined), where a missed field is not found; one declared and then set, which needs rules for the drop and the move of a part of it; a `Default` for each field, which a `Vec` has not, as it takes an allocator.
 - `v(a)` as the pattern of a loop's variant binds in `a` all the variant holds, read by `a.get(f)` for each `f` of `v.fields`, and `v(...)` is a value of the variant, with every field named, one alone too, and empty parentheses where it has none:
 

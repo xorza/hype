@@ -4,16 +4,28 @@ err_expressions.hype:3:7: error: expected an expression, found `,`
 err_expressions.hype:4:25: error: expected `:`, found `}`
     f(comptime if a { 1 })
                         ^
-err_expressions.hype:6:5: error: expected an expression, found `let`
+err_expressions.hype:5:16: error: a `comptime match` stands in no list: as an argument it is written in parentheses, `f((comptime match x { … }))`
+    f(comptime match a { _ => 1 })
+               ^^^^^
+err_expressions.hype:6:24: error: the arms of a `comptime match` are written out, with no `comptime` among them
+    comptime match a { comptime if A { _ => 1 }, 1 => 2 }
+                       ^^^^^^^^
+err_expressions.hype:7:24: error: a `comptime match` stands in no list: as an argument it is written in parentheses, `f((comptime match x { … }))`
+    match a { comptime match b { _ => 1 }, _ => 2 }
+                       ^^^^^
+err_expressions.hype:8:14: error: expected a name, found `{`
+    comptime { }
+             ^
+err_expressions.hype:10:5: error: expected an expression, found `let`
     let y = * 
     ^^^
-err_expressions.hype:8:7: error: expected a name, found a number
+err_expressions.hype:12:7: error: expected a name, found a number
     q.5
       ^
-err_expressions.hype:9:11: error: expected `{`, found the end of the line
+err_expressions.hype:13:11: error: expected `{`, found the end of the line
     if { }
           ^
-err_expressions.hype:10:12: error: expected the end of the line, found `,`
+err_expressions.hype:14:12: error: expected the end of the line, found `,`
     return ,
            ^
 
@@ -40,6 +52,54 @@ File
                       FieldValue
                         name: Int 1
                         value: Error }
+          Call
+            callee: Name f
+            args:
+              Comptime
+                inner: Match
+                  scrutinees:
+                    Name a
+                  arms:
+                    Arm
+                      patterns:
+                        Wildcard _
+                      value: Int 1
+          Comptime
+            inner: Match
+              scrutinees:
+                Name a
+              arms:
+                Comptime
+                  inner: If
+                    condition: Name A
+                    then: Arms
+                      arms:
+                        Arm
+                          patterns:
+                            Wildcard _
+                          value: Int 1
+                Arm
+                  patterns:
+                    Int 1
+                  value: Int 2
+          Match
+            scrutinees:
+              Name a
+            arms:
+              Comptime
+                inner: Match
+                  scrutinees:
+                    Name b
+                  arms:
+                    Arm
+                      patterns:
+                        Wildcard _
+                      value: Int 1
+              Arm
+                patterns:
+                  Wildcard _
+                value: Int 2
+          Error
           Binary op=Add
             lhs: Name a
             rhs: Error let

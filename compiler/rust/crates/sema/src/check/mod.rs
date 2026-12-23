@@ -13,6 +13,7 @@ use crate::check::closure::ClosureFrame;
 use crate::check::effects::InForce;
 use crate::check::infer::InferTable;
 use crate::check::pattern::{OrFrame, OrName, PatName};
+use crate::check::statement::ArmValues;
 use crate::check::usefulness::{Arm, Finding, Side, Usefulness};
 use crate::hir::{
     Binding, BindingId, Borrow, Capture, ClosureBody, Expr, ExprId, Hir, Pat, PatId, Role,
@@ -1270,6 +1271,7 @@ impl<'p> Checker<'p> {
                     iterable,
                     body,
                 } => self.comptime_for(pattern, iterable, body, node),
+                Node::Match { arms, .. } => self.comptime_match(arms, node, expect),
                 _ => self.comptime_if(inner, node, expect),
             },
             Node::Is { .. } => self.condition_alone(node),
@@ -1311,7 +1313,9 @@ impl<'p> Checker<'p> {
             Node::Tuple { fields } => self.tuple_value(fields, node, expect),
             Node::Array { items } => self.array_value(items, node, expect),
             Node::Bracket { base, args } => self.index(base, args, node),
-            Node::Match { scrutinees, arms } => self.match_(scrutinees, arms, node, expect),
+            Node::Match { scrutinees, arms } => {
+                self.match_(scrutinees, arms, ArmValues::Written, node, expect)
+            }
             Node::Fail { value } => self.fail(value, node),
             Node::Try { value } => self.try_(value, node),
             Node::Else { value, otherwise } => self.else_(value, otherwise, node),

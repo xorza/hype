@@ -55,7 +55,8 @@ pub enum DefKind {
     AssocType,
     Effect,
     /// A `comptime` binding, of a module or of a body, a marker of the program's own, or the
-    /// condition of a `comptime if`, which has no name: a value the program computes as it is compiled. One of a body is
+    /// condition of a `comptime if` or the arm a `comptime match` picks, which have no name: a
+    /// value the program computes as it is compiled. One of a body is
     /// declared where the check meets it, as rustc gives an anonymous constant its own
     /// [`DefId`](https://rustc-dev-guide.rust-lang.org/hir.html#identifiers-in-the-hir).
     Comptime,
@@ -67,7 +68,7 @@ pub enum DefKind {
 
 impl Def {
     /// Where the item's name is written, in `ast`, the tree of its module's file: for the
-    /// condition of a `comptime if`, its `comptime`, for a marker its value, and for a
+    /// condition of a `comptime if` and for a `comptime match`, the `comptime`, for a marker its value, and for a
     /// closure, which a function named as a value is one of, where it starts.
     pub fn name_token(self: &Self, ast: &Ast) -> TokenId {
         if self.kind == DefKind.Closure {

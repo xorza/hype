@@ -1,7 +1,7 @@
 use borrowck.Borrowck
 use check.call.{call, check_variadic, is_passed_in_a_register}
 use check.closure.{ClosureFrame, capture, closure, function_value, settle_closures}
-use check.comptime_value.{comptime_if, comptime_value}
+use check.comptime_value.{comptime_if, comptime_match, comptime_value}
 use check.construct.{array_value, tuple_value, unit_variant}
 use check.effects.{InForce, enter_effect, with_}
 use check.fallible.{catch_, else_, fail_, try_}
@@ -15,7 +15,8 @@ use check.pattern.{OrFrame, OrName, PatName}
 use check.place.{field, index}
 use check.reflection.{comptime_for, holds_fields, reflected_value}
 use check.statement.{
-    block, condition_alone, condition_of, if_else, jump, loop_body, match_, return_, unsafe_block,
+    ArmValues, block, condition_alone, condition_of, if_else, jump, loop_body, match_, return_,
+    unsafe_block,
 }
 use check.traits.{settle_crossings, settle_obligations}
 use check.usefulness.{Arm, Finding, Side, Usefulness}
@@ -1261,6 +1262,7 @@ impl Checker {
                         body,
                         node,
                     ),
+                    .Match(arms:, ..) => comptime_match(self, arms, node, expect),
                     _ => comptime_if(self, inner, node, expect),
                 }
             },
@@ -1297,7 +1299,9 @@ impl Checker {
             .Tuple(fields) => tuple_value(self, fields, node, expect),
             .ArrayLiteral(items) => array_value(self, items, node, expect),
             .Bracket(base:, args:) => index(self, base, args, node),
-            .Match(scrutinees:, arms:) => match_(self, scrutinees, arms, node, expect),
+            .Match(scrutinees:, arms:) => {
+                match_(self, scrutinees, arms, ArmValues.Written, node, expect)
+            },
             .Fail(value) => fail_(self, value, node),
             .Try(value) => try_(self, value, node),
             .Else(value:, otherwise:) => else_(self, value, otherwise, node),

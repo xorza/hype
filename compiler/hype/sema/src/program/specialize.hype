@@ -88,6 +88,19 @@ pub fn reflects(program: &Program, def: Id[Def]) -> bool {
                             return true
                         }
                     },
+                    .Match(scrutinees:, arms:) => {
+                        for value in ast.list(scrutinees) {
+                            if named.has_any(*value) {
+                                return true
+                            }
+                        }
+                        for arm in ast.list(arms) {
+                            if ast.node(*arm) is .Arm(guard: Some(guard), ..) &&
+                                    named.has_any(guard) {
+                                return true
+                            }
+                        }
+                    },
                     _ => { },
                 }
                 mut branches = inner

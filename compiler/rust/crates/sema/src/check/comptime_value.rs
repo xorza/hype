@@ -2,8 +2,9 @@ use alloc::string::{String, ToString};
 use alloc::vec::Vec;
 
 use collections::index;
-use syntax::{Node, NodeId, Safety};
+use syntax::{IntType, Node, NodeId, NodeList, Safety};
 
+use crate::check::statement::ArmValues;
 use crate::check::{Checker, Expect};
 use crate::hir::{Expr, ExprId};
 use crate::machine::{ExternCall, Machine, Outcome, Returned};
@@ -18,7 +19,7 @@ use crate::program::package::Symbol;
 use crate::program::reflected::Reflected;
 use crate::program::reported::Reported;
 use crate::program::signature::{Arity, Signature};
-use crate::program::ty::TyId;
+use crate::program::ty::{TyId, TyKind};
 use crate::resolve::{Local, Resolver};
 use crate::value::Value;
 use crate::value::panic_kind::PanicKind;
@@ -123,7 +124,8 @@ impl Checker<'_> {
 
     /// The expression of the `comptime` binding or condition `def`, checked as a body that
     /// takes nothing and returns its value, as its `Mir`, with the value's type: a
-    /// condition's is `bool`, and a binding's what it states, or else its value's.
+    /// condition's is `bool`, a `comptime match`'s the `usize` that says which arm it picks, and
+    /// a binding's what it states, or else its value's.
     fn comptime_body(&mut self, def: DefId) -> Result<(Mir, TyId), Reported> {
         let Def {
             node, visibility, ..
@@ -135,12 +137,11 @@ impl Checker<'_> {
             Node::ComptimeLet { ty, value, .. } => {
                 (value, ty.map(|ty| self.names.ty(ty, visibility)))
             }
-            Node::Comptime { inner } => {
-                let Node::If { condition, .. } = self.names.node(inner) else {
-                    unreachable!("a condition is an `if`'s");
-                };
-                (condition, Some(self.bool))
-            }
+            Node::Comptime { inner } => match self.names.node(inner) {
+                Node::If { condition, .. } => (condition, Some(self.bool)),
+                Node::Match { .. } => (inner, Some(self.names.intern(TyKind::Int(IntType::Usize)))),
+                node => unreachable!("{node:?} computes no comptime value"),
+            },
             // The one after an `else` among a struct's members.
             Node::If { condition, .. } => (condition, Some(self.bool)),
             Node::Attribute { value } => (value, None),
@@ -149,6 +150,11 @@ impl Checker<'_> {
         self.ret = stated.unwrap_or(self.unit);
         let root = match self.names.node(node) {
             Node::Attribute { .. } => self.marker_value(value),
+            Node::Comptime { inner }
+                if let Node::Match { scrutinees, arms } = self.names.node(inner) =>
+            {
+                self.match_(scrutinees, arms, ArmValues::Places, inner, Expect::None)
+            }
             _ => self.expr(value, stated.map_or(Expect::None, Expect::Type)),
         };
         self.settle_body();
@@ -256,6 +262,38 @@ impl Checker<'_> {
         }
     }
 
+    /// `comptime match value { arms }`, at `node`: the arm the value picks as the program is
+    /// compiled is the one whose value is checked, as if it stood in braces, and no other's is.
+    pub(super) fn comptime_match(
+        &mut self,
+        arms: NodeList,
+        node: NodeId,
+        expect: Expect,
+    ) -> ExprId {
+        let def = self.picking(node);
+        let at = self.names.at(node);
+        let Ok(picked) = self.names.program.comptime(def, at, &self.scope) else {
+            return self.error_expr(node);
+        };
+        let nth = match picked.value {
+            ComptimeValue::Value(value) => match self.names.program.values[value] {
+                Value::Int { bits, .. } => {
+                    u32::try_from(bits).expect("an arm's place in a list of nodes")
+                }
+                value => unreachable!("an arm is picked by its place, not {value:?}"),
+            },
+            ComptimeValue::Global(_) => unreachable!("a `usize` is a value"),
+        };
+        let Node::Arm { value, .. } = self.names.node(self.names.nth(arms, nth)) else {
+            unreachable!("a `comptime match` has arms alone");
+        };
+        let tail = self.expr(value, expect);
+        let ty = self.ty(tail);
+        let stmts = self.lists.push(&[]);
+        let tail = Some(tail);
+        self.push(Expr::Block { stmts, tail }, ty, value)
+    }
+
     /// The braces that `branches`, an `if` whose condition is declared as `node`, picks as the
     /// program is compiled, or the `if` after its `else`: none where nothing holds and there is
     /// no `else`.
@@ -282,10 +320,17 @@ impl Checker<'_> {
     /// Whether `condition`, of a `comptime if` that starts at `node`, holds as the program is
     /// compiled.
     fn picks(&mut self, condition: NodeId, node: NodeId) -> Result<bool, Reported> {
+        let def = self.picking(node);
+        self.names.holds(def, condition, &self.scope)
+    }
+
+    /// Declares what picks the code of the `comptime if` or `comptime match` that starts at
+    /// `node`, to be computed where the names of the scope are declared.
+    fn picking(&mut self, node: NodeId) -> DefId {
         let keyword = self.names.symbol(self.names.first_token(node));
         let owner = self.function.expect("a body is being checked");
         let def = self.names.program.push_comptime(owner, keyword, node);
         self.names.outer_scope(&mut self.scope);
-        self.names.holds(def, condition, &self.scope)
+        def
     }
 }

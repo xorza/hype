@@ -105,7 +105,7 @@ pub fn statement(parser: &mut Parser) -> NodeId {
             binding(parser, start, pattern)
         },
         .KwComptime => {
-            if parser.nth(1) == TokenKind.KwIf || parser.nth(1) == TokenKind.KwFor {
+            if parser.nth(1) is .KwIf | .KwFor | .KwMatch {
                 return expression(parser)
             }
             parser.comptime_let(
@@ -381,7 +381,7 @@ fn primary(parser: &mut Parser) -> NodeId {
         .KwIf => conditional(parser, Body.Statements),
         .KwFor => for_loop(parser, Body.Statements),
         .KwComptime => comptime_block(parser, Body.Statements),
-        .KwMatch => match_expression(parser),
+        .KwMatch => match_expression(parser, arm),
         .KwFn => fn_type(parser),
         .KwAsync => if parser.nth(1) == TokenKind.KwFn { fn_type(parser) } else { closure(parser) },
         .Pipe | .PipePipe | .KwMove => closure(parser),
@@ -602,13 +602,19 @@ fn body(parser: &mut Parser, of: Body) -> NodeId {
     }
 }
 
-/// `comptime if` or `comptime for`, at the `comptime`.
+/// `comptime if`, `comptime for` or `comptime match`, at the `comptime`.
 pub fn comptime_block(parser: &mut Parser, of: Body) -> NodeId {
     let start = parser.pos()
     parser.skip()
     let inner = match parser.kind() {
         .KwIf => conditional(parser, of),
         .KwFor => for_loop(parser, of),
+        .KwMatch => {
+            if !(of is .Statements) {
+                parser.error(SyntaxErrorKind.ComptimeMatchInList)
+            }
+            match_expression(parser, picked_arm)
+        },
         _ => {
             parser.expected(Expected.Token(TokenKind.KwIf))
             return parser.finish(start, Node.Error)
@@ -656,7 +662,7 @@ fn for_loop(parser: &mut Parser, of: Body) -> NodeId {
     parser.finish(start, Node.For(pattern:, iterable:, body:))
 }
 
-fn match_expression(parser: &mut Parser) -> NodeId {
+fn match_expression(parser: &mut Parser, arm: &fn(&mut Parser) -> NodeId) -> NodeId {
     let start = parser.pos()
     parser.skip()
     let scrutinees = commas(parser, head)
@@ -675,6 +681,14 @@ fn arm(parser: &mut Parser) -> NodeId {
     parser.expect(TokenKind.FatArrow).drop()
     let value = expression(parser)
     parser.finish(start, Node.Arm(patterns:, guard:, value:))
+}
+
+/// An arm of a `comptime match`.
+fn picked_arm(parser: &mut Parser) -> NodeId {
+    if parser.at(TokenKind.KwComptime) {
+        parser.error(SyntaxErrorKind.ComptimeInPickedArms)
+    }
+    arm(parser)
 }
 
 /// One item or more, a comma between them.

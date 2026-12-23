@@ -8,8 +8,8 @@ use crate::value::ValueId;
 
 pub type GlobalId = Id<Global>;
 
-/// What a `comptime` binding, or the condition of a `comptime if`, computes, of the type
-/// `ty`.
+/// What a `comptime` binding, the condition of a `comptime if`, or a `comptime match`, which
+/// picks an arm, computes, of the type `ty`.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub(crate) struct Comptime {
     pub(crate) ty: TyId,

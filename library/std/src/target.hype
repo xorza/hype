@@ -3,7 +3,7 @@
 use cmp.Eq
 
 /// An architecture and a system, known as the program is compiled:
-/// `comptime if target().os == Os.Macos { ... } else { ... }`.
+/// `comptime match target().os { .Linux => ..., .Macos => ..., .Windows => ... }`.
 @lang(target)
 pub struct Target { pub arch: Arch, pub os: Os }
 

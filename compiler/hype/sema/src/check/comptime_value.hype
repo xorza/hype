@@ -1,6 +1,7 @@
 use check.{Checker, Expect}
 use check.literal.constant
 use check.marker.marker_value
+use check.statement.{ArmValues, match_}
 use collections.id.{Id, Run}
 use hir.Expr
 use machine.Machine
@@ -22,7 +23,8 @@ use std.cmp.min
 use std.panic.panic
 use std.string.String
 use std.vec.Vec
-use syntax.node.{NodeId, Safety}
+use syntax.node.{NodeId, NodeList, Safety}
+use syntax.number_type.IntType
 use value.Value
 
 /// Computes what the `comptime` binding or condition `def` holds: its expression checked
@@ -117,7 +119,8 @@ pub fn evaluate(
 
 /// The expression of the `comptime` binding or condition `def`, checked as a body that
 /// takes nothing and returns its value, as its `Mir`, with the value's type: a
-/// condition's is `bool`, and a binding's what it states, or else its value's.
+/// condition's is `bool`, a `comptime match`'s the `usize` that says which arm it picks, and
+/// a binding's what it states, or else its value's.
 fn comptime_body(
     checker: &mut Checker,
     def: Id[Def],
@@ -134,11 +137,14 @@ fn comptime_body(
             })
         },
         .Comptime(inner) => {
-            let condition = match checker.names.node(inner) {
-                .If(condition:, ..) => condition,
-                _ => { panic("a condition is an `if`'s") },
+            match checker.names.node(inner) {
+                .If(condition:, ..) => (value: condition, stated: Some(checker.bool_ty)),
+                .Match(..) => {
+                    let usize_ty = checker.names.intern(TyKind.Int(IntType.Usize))
+                    (value: inner, stated: Some(usize_ty))
+                },
+                _ => panic("it computes no comptime value"),
             }
-            (value: condition, stated: Some(checker.bool_ty))
         },
         // The one after an `else` among a struct's members.
         .If(condition:, ..) => (value: condition, stated: Some(checker.bool_ty)),
@@ -148,6 +154,9 @@ fn comptime_body(
     checker.ret = stated else checker.unit
     let root = match checker.names.node(node) {
         .Attribute(..) => marker_value(checker, value),
+        .Comptime(inner) if checker.names.node(inner) is .Match(scrutinees:, arms:) => {
+            match_(checker, scrutinees, arms, ArmValues.Places, value, Expect.Anything)
+        },
         _ => checker.expr(value, match stated {
             Some(each) => Expect.Ty(each),
             None => Expect.Anything,
@@ -246,6 +255,37 @@ pub fn comptime_if(checker: &mut Checker, inner: NodeId, node: NodeId, expect: E
     }
 }
 
+/// `comptime match value { arms }`, at `node`: the arm the value picks as the program is
+/// compiled is the one whose value is checked, as if it stood in braces, and no other's is.
+pub fn comptime_match(
+    checker: &mut Checker,
+    arms: NodeList,
+    node: NodeId,
+    expect: Expect,
+) -> Id[Expr] {
+    let def = picking(checker, node)
+    let at = checker.names.at(node)
+    let picked = checker.names.program.comptime_value(def, at, checker.scope.as_slice()) catch _ {
+        return checker.error_expr(node)
+    }
+    let picked = match picked.value {
+        .Value(value) => checker.names.program.values[value],
+        _ => panic("a `usize` is a value"),
+    }
+    let nth = match picked {
+        .Int(bits:, ..) => usize.from(bits),
+        _ => panic("an arm is picked by its place"),
+    }
+    let value = match checker.names.node(checker.names.nth(arms, nth)) {
+        .Arm(value:, ..) => value,
+        _ => panic("a `comptime match` has arms alone"),
+    }
+    let tail = checker.expr(value, expect)
+    let ty = checker.ty(tail)
+    let stmts = checker.lists.push(&[])
+    checker.push(Expr.Block(stmts:, tail: Some(tail)), ty, value)
+}
+
 /// The braces that `branches`, an `if` whose condition is declared as `node`, picks as the
 /// program is compiled, or the `if` after its `else`: none where nothing holds and there is
 /// no `else`.
@@ -264,11 +304,18 @@ pub fn picked(
 /// Whether `condition`, of a `comptime if` that starts at `node`, holds as the program is
 /// compiled.
 fn picks(checker: &mut Checker, condition: NodeId, node: NodeId) -> Result[bool, Reported] {
+    let def = picking(checker, node)
+    holds(&mut checker.names, def, condition, checker.scope.as_slice())
+}
+
+/// Declares what picks the code of the `comptime if` or `comptime match` that starts at
+/// `node`, to be computed where the names of the scope are declared.
+fn picking(checker: &mut Checker, node: NodeId) -> Id[Def] {
     let keyword = checker.names.symbol(checker.names.first_token(node))
     let owner = checker.function else { panic("a body is being checked") }
     let def = checker.names.program.push_comptime(owner, keyword, node)
     checker.names.outer_scope(&mut checker.scope)
-    holds(&mut checker.names, def, condition, checker.scope.as_slice())
+    def
 }
 
 /// What a run wrote as text: a byte that is a part of no character as U+FFFD.

@@ -103,7 +103,7 @@ impl Parser<'_> {
                 let pattern = self.finish(start, Node::MutBind { name });
                 self.binding(start, pattern)
             }
-            T::KwComptime if !matches!(self.nth(1), T::KwIf | T::KwFor) => {
+            T::KwComptime if !matches!(self.nth(1), T::KwIf | T::KwFor | T::KwMatch) => {
                 let marks = Marks {
                     docs: NodeList::EMPTY,
                     attributes: NodeList::EMPTY,
@@ -421,7 +421,7 @@ impl Parser<'_> {
             T::KwIf => return self.conditional(Body::Statements),
             T::KwFor => return self.for_loop(Body::Statements),
             T::KwComptime => return self.comptime(Body::Statements),
-            T::KwMatch => return self.match_expression(),
+            T::KwMatch => return self.match_expression(Self::arm),
             T::KwFn => return self.fn_type(),
             T::KwAsync if self.nth(1) == T::KwFn => return self.fn_type(),
             T::Pipe | T::PipePipe | T::KwMove | T::KwAsync => return self.closure(),
@@ -638,13 +638,19 @@ impl Parser<'_> {
         }
     }
 
-    /// `comptime if` or `comptime for`, at the `comptime`.
+    /// `comptime if`, `comptime for` or `comptime match`, at the `comptime`.
     pub(super) fn comptime(&mut self, body: Body) -> NodeId {
         let start = self.pos;
         self.bump();
         let inner = match self.kind() {
             T::KwIf => self.conditional(body),
             T::KwFor => self.for_loop(body),
+            T::KwMatch => {
+                if !matches!(body, Body::Statements) {
+                    self.error(SyntaxErrorKind::ComptimeMatchInList);
+                }
+                self.match_expression(Self::picked_arm)
+            }
             _ => {
                 self.expected(Expected::Token(T::KwIf));
                 return self.finish(start, Node::Error);
@@ -702,11 +708,11 @@ impl Parser<'_> {
         self.finish(start, node)
     }
 
-    fn match_expression(&mut self) -> NodeId {
+    fn match_expression(&mut self, arm: fn(&mut Self) -> NodeId) -> NodeId {
         let start = self.pos;
         self.bump();
         let scrutinees = self.commas(Self::head);
-        let arms = self.brace_list(Self::arm);
+        let arms = self.brace_list(arm);
         self.finish(start, Node::Match { scrutinees, arms })
     }
 
@@ -726,6 +732,14 @@ impl Parser<'_> {
             value,
         };
         self.finish(start, arm)
+    }
+
+    /// An arm of a `comptime match`.
+    fn picked_arm(&mut self) -> NodeId {
+        if self.at(T::KwComptime) {
+            self.error(SyntaxErrorKind::ComptimeInPickedArms);
+        }
+        self.arm()
     }
 
     /// One item or more, a comma between them.

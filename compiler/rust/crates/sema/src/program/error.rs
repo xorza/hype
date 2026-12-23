@@ -1137,6 +1137,10 @@ pub(crate) enum SemaError {
     BoundUnread {
         at: Location,
     },
+    /// A name an arm of a `comptime match` binds.
+    ComptimeArmBinds {
+        at: Location,
+    },
     /// An arm, or a side of `|`, that no value reaches: `covered` is where every value it
     /// matches is matched before it.
     Unreachable {
@@ -1559,10 +1563,14 @@ impl SemaError {
             Mutability::Shared => "",
             Mutability::Mutable => " as `&mut`",
         };
-        // A `comptime if`'s condition has no name of its own.
+        // A `comptime if`'s condition and a `comptime match` have no name of their own.
         let comptime = |def: DefId| {
             let file = program.def_file(def);
-            match program.asts[file].node(program.defs[def].node) {
+            let ast = &program.asts[file];
+            match ast.node(program.defs[def].node) {
+                Node::Comptime { inner } if matches!(ast.node(inner), Node::Match { .. }) => {
+                    String::from("what this matches")
+                }
                 Node::Comptime { .. } | Node::If { .. } => String::from("this condition"),
                 _ => format!("`{}`", program.item_name(def)),
             }
@@ -3013,6 +3021,13 @@ impl SemaError {
                 format!(
                     "nothing can read `{}` here: what `is` binds holds after `&&`, and in what an \
                      `if` or a `while` guards",
+                    text(at)
+                ),
+                at,
+            ),
+            Self::ComptimeArmBinds { at } => (
+                format!(
+                    "`{}` would be a new name here, and an arm of a `comptime match` binds none",
                     text(at)
                 ),
                 at,

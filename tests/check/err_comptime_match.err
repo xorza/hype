@@ -1,0 +1,48 @@
+src/main.hype:10:20: error: `os` is no comptime value: it is known only as the program runs
+    comptime match os { _ => 1 }
+                   ^^
+src/main.hype:12:20: error: this `match` does not cover `Os.Windows`
+    comptime match OS { .Linux => 1, .Macos => 2 }
+                   ^^
+src/main.hype:13:46: error: no value reaches this pattern
+    comptime match OS { .Linux => 1, _ => 2, .Windows => 3 }
+                                             ^^^^^^^^
+src/main.hype:13:38: note: every value it matches is matched here
+    comptime match OS { .Linux => 1, _ => 2, .Windows => 3 }
+                                     ^
+src/main.hype:14:20: error: this `match` does not cover `_`
+    comptime match OS { }
+                   ^^
+src/main.hype:16:26: error: `Os` has no variant `Linx`
+    comptime match OS { .Linx => 1, .Macos => 2, _ => missing }
+                         ^^^^
+src/main.hype:17:54: error: `missing` is not declared
+    comptime match OS { .Linux => missing, .Macos => missing, .Windows => missing }
+                                                     ^^^^^^^
+src/main.hype:18:32: error: an arm has a pattern for each value matched: 2, and this one has 1
+    comptime match OS, 1_i32 { .Linux => 1, _, _ => 2 }
+                               ^^^^^^
+src/main.hype:20:25: error: `Linux` would be a new name here, and an arm of a `comptime match` binds none
+    comptime match OS { Linux => 1 }
+                        ^^^^^
+src/main.hype:21:32: error: `x` would be a new name here, and an arm of a `comptime match` binds none
+    comptime match SOME { .One(x) => x, .Two => 0 }
+                               ^
+src/main.hype:22:32: error: `x` would be a new name here, and an arm of a `comptime match` binds none
+    comptime match SOME { .One(x) if x > 2 => 1, _ => 0 }
+                               ^
+src/main.hype:23:46: error: nothing can read `y` here: what `is` binds holds after `&&`, and in what an `if` or a `while` guards
+    comptime match 1_i32 { _ if SOME is .One(y) => 1, _ => 0 }
+                                             ^
+src/main.hype:24:30: error: `wide` is no comptime value: it is known only as the program runs
+    comptime match OS { _ if wide => 1, _ => 0 }
+                             ^^^^
+src/main.hype:25:5: error: computing what this matches panicked: division by zero
+    comptime match divide(1, 0) { _ => 1 }
+    ^^^^^^^^
+src/main.hype:30:36: note: panicked here
+fn divide(a: i32, b: i32) -> i32 { a / b }
+                                   ^^^^^
+src/main.hype:27:48: error: expected `i32`, found `bool`
+    comptime match OS { .Linux => 1, .Macos => true, .Windows => missing }
+                                               ^^^^

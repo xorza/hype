@@ -3,25 +3,20 @@ name = "corpus.system"
 allow_unsafe = ["hype.std"]
 dependencies = (std: (path: "../library/std"))
 //- main
-// What it is compiled for, which the branch not taken is not compiled for: a `bool` is no
-// text.
+// What it is compiled for, by an arm and a branch: those not taken are not compiled, as a `bool` is
+// no text.
 use std.out.Out
 use std.out.print
 use std.target.target
 use std.target.Arch
-use std.target.Os
 
 fn tell(text: &Str) uses Out { print(text) }
 
 fn main() uses Out {
-    comptime if target().os == Os.Macos {
-        tell("macos")
-    } else {
-        comptime if target().os == Os.Linux {
-            tell("linux")
-        } else {
-            tell(true)
-        }
+    comptime match target().os {
+        .Linux => tell("linux"),
+        .Macos => tell("macos"),
+        .Windows => tell(true),
     }
     comptime if target().arch == Arch.Aarch64 {
         tell("aarch64")
