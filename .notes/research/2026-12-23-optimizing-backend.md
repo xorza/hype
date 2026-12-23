@@ -93,4 +93,6 @@ The compiler in Rust, by LLVM, with parts of the optimizer turned off:
 - **`TABLE[i]` copies the whole table to the stack first**, in both compilers, and so does `TABLE.len()`.
 - **`let r = &TABLE` is an error once `r` is used**, as the copy ends with its statement. `bump(&mut TABLE)` is taken, and
   changes the copy. `TABLE[0] = 3` is an error.
+- **Once `&TABLE` lent the program's own data and a table could hold texts**, on the same day, the compiler in Hype checked
+  itself in 161 G instructions in place of 208, and in 8.3 s in place of 10.7.
 - **The repository has 13 tables**, and 8 functions whose `match` gives a text for each of 161 variants.

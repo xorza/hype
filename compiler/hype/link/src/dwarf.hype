@@ -216,8 +216,7 @@ fn line_table(heap: Heap, object: &Object, text: usize) -> Result[File, LinkErro
     header.put_u8(u8.wrapping_from(LINE_BASE))
     header.put_u8(u8.from(LINE_RANGE))
     header.put_u8(u8.from(OPCODE_BASE))
-    let lens = STANDARD_OPCODE_LENS
-    header.put_bytes(lens.as_slice())
+    header.put_bytes(&STANDARD_OPCODE_LENS)
     // The directories, each a path: one, which the files' paths start at.
     header.put_u8(1)
     header.put_uleb(DW_LNCT_PATH)

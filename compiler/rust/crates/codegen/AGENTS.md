@@ -56,7 +56,11 @@ Decisions of the backend, and of the files `link` writes for it.
   a number to raise with each system; the older binding opcodes, a second way to bind.
 - **On Windows the program calls `kernel32.dll`**, and an `unsafe extern fn` names a function of it. Refused:
   `ntdll.dll`, whose entry points Microsoft does not promise to keep.
-- **The PE file is moved as it is loaded and has no relocation table**, as nothing in it is an address.
+- **Data that refers to data holds addresses**, which the program reads as pointers of its own, so an array
+  of `&Str` is one of any `&Str`. The loader moves them in the Mach-O and the PE file, by the chain that
+  binds the imports and by a relocation table, and the ELF file does not move. Refused: distances, of which
+  a `&Str` in a table is no `&Str`.
+- **A PE file with no such data has no relocation table**, and is moved as it is loaded all the same.
 - **The PE file names its functions in `.pdata`**, so a debugger walks the stack, and in a COFF symbol table,
   as the other two formats have them.
 - **Its stack is 8 MiB**, as the other systems' and the interpreter's, so recursion reaches as deep.

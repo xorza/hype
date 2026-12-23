@@ -20,15 +20,14 @@ pub fn cells(c: char) -> usize {
     if c < '\u{300}' {
         return 1
     }
-    let runs = RUNS
     // The first run that ends at `c` or after it is in `low..high`, or there is none.
     mut low = 0_usize
-    mut high = runs.len()
+    mut high = RUNS.len()
     while low < high {
         let middle = (low + high) / 2
-        if runs[middle].last < c { low = middle + 1 } else { high = middle }
+        if RUNS[middle].last < c { low = middle + 1 } else { high = middle }
     }
-    if low < runs.len() && runs[low].first <= c { usize.from(runs[low].cells) } else { 1 }
+    if low < RUNS.len() && RUNS[low].first <= c { usize.from(RUNS[low].cells) } else { 1 }
 }
 
 @test
@@ -81,13 +80,12 @@ fn a_width_is_the_first_rule_that_holds() {
 
 @test
 fn the_table_is_in_order() {
-    let runs = RUNS
-    assert(runs[0].first == '\u{300}')
-    for at in 0..runs.len() {
-        assert(runs[at].first <= runs[at].last)
-        assert(runs[at].cells != 1)
+    assert(RUNS[0].first == '\u{300}')
+    for at in 0..RUNS.len() {
+        assert(RUNS[at].first <= RUNS[at].last)
+        assert(RUNS[at].cells != 1)
         if at > 0 {
-            assert(runs[at - 1].last < runs[at].first)
+            assert(RUNS[at - 1].last < RUNS[at].first)
         }
     }
 }

@@ -274,8 +274,7 @@ pub fn link(heap: Heap, object: &Object, pdb_name: &Str) -> Result[Linked, LinkE
     }
     let imports = Imports.new(heap, object, imports_addr)
     let unwind_addr = next_multiple(imports_addr + imports.file.len(), 4)
-    let unwind = UNWIND
-    let writable_addr = next_multiple(unwind_addr + unwind.len(), SECTION_ALIGN)
+    let writable_addr = next_multiple(unwind_addr + UNWIND.len(), SECTION_ALIGN)
     let pdata_addr = next_multiple(writable_addr + data.writable.bytes.len(), SECTION_ALIGN)
 
     let addrs = Addresses(
@@ -295,15 +294,14 @@ pub fn link(heap: Heap, object: &Object, pdb_name: &Str) -> Result[Linked, LinkE
     read_only.pad_to(imports_addr - read_only_addr)
     read_only.put_bytes(imports.file.bytes.as_slice())
     read_only.pad_to(unwind_addr - read_only_addr)
-    read_only.put_bytes(unwind.as_slice())
+    read_only.put_bytes(&UNWIND)
 
     mut pdata = File.new(heap)
     mut symbols = File.new(heap)
     // The names, after how many bytes they take, these four among them.
     mut names = File.new(heap)
-    let prologue = PROLOGUE
     for function in &object.functions {
-        assert((&code[function.code.start()..]).starts_with(prologue.as_slice()))
+        assert((&code[function.code.start()..]).starts_with(&PROLOGUE))
         pdata.put_u32(text_addr + function.code.start())
         pdata.put_u32(text_addr + function.code.end())
         pdata.put_u32(unwind_addr)

@@ -112,16 +112,14 @@ impl LangOperator {
     /// Whether `item` is the trait of an operator, which a number has with no impl, or
     /// `IntoIterator`, which an iterator has so.
     pub fn is_trait(item: LangItem) -> bool {
-        LANG_OPERATORS[0..LANG_OPERATORS.len()].iter().any(|operator| operator.is_of(item))
+        LANG_OPERATORS.as_slice().iter().any(|operator| operator.is_of(item))
     }
 
     /// Whether the compiler gives a type of the kind `ty` the trait `item`: that of each
     /// operator the type has, but `Ord` for a float, as a NaN stands nowhere in an order.
     /// Rust has it so of [`Ord`](https://doc.rust-lang.org/core/cmp/trait.Ord.html).
     pub fn is_builtin(item: LangItem, ty: TyKind) -> bool {
-        LANG_OPERATORS[0..LANG_OPERATORS.len()]
-            .iter()
-            .any(|operator| operator.is_of(item) && operator.takes(ty))
+        LANG_OPERATORS.as_slice().iter().any(|operator| operator.is_of(item) && operator.takes(ty))
     }
 
     fn is_of(self: Self, item: LangItem) -> bool {

@@ -757,7 +757,9 @@ impl Borrowck {
             if is_of_param(self, nth) {
                 continue
             }
-            self.sources_at(nth, |source| self.know_source(source, region, &mut known))
+            for source in self.sources_at(nth) {
+                self.know_source(*source, region, &mut known)
+            }
         }
         // What a region is stated to outlive, it outlives with what that outlives. Each
         // round but the last adds a region to some set.
@@ -887,23 +889,20 @@ impl Borrowck {
             return may_hide && !self.lent.iter().any(|lent| lent.param == param)
         }
         mut is_held = may_hide
-        self.sources_at(position, |source| {
+        for source in self.sources_at(position) {
             let ty = self.mir.locals[Mir.param(source.param())].ty
             params_in(program, self.held(ty), |held| is_held = is_held || held == param)
-        })
+        }
         is_held
     }
 
-    /// Gives `each` what the region at a position of the result's depends on.
-    fn sources_at(self: &Self, position: usize, each: &mut fn(ResultSource)) {
+    /// What the region at a position of the result's depends on.
+    fn sources_at(self: &Self, position: usize) -> &[ResultSource] from inner(self) {
         if self.is_given(position) {
-            each(ResultSource.Inner(0))
-            return
+            return &[ResultSource.Inner(0)]
         }
         let from = self.hidden_sources(position) else self.signature.result_from
-        for source in self.program.result_sources.get(from) {
-            each(*source)
-        }
+        self.program.result_sources.get(from)
     }
 
     /// Adds that what the result borrows from outlives `region`, one of the result's.

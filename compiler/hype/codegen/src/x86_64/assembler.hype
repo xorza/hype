@@ -519,12 +519,11 @@ impl MacroAssembler for X64Assembler {
     /// starts with a frame's two instructions.
     fn write_heap(self: &mut Self, state: Id[Name], runtime: Id[Name], arg_count: usize) {
         self.enter(0)
-        let integers = INTEGERS
         for nth in 0..arg_count {
             let from = arg_count - 1 - nth
-            self.mov(integers[from + 1], integers[from])
+            self.mov(INTEGERS[from + 1], INTEGERS[from])
         }
-        self.address_of(integers[0], state)
+        self.address_of(INTEGERS[0], state)
         self.call(runtime)
         self.leave()
     }

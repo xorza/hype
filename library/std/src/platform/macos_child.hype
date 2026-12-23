@@ -37,8 +37,7 @@ pub unsafe fn start(command: &Command, streams: Option[Array[i32, 3]]) -> Result
         let flags = POSIX_SPAWN_CLOEXEC_DEFAULT | POSIX_SPAWN_SETSIGDEF
         done(c.posix_spawnattr_setflags(&mut attributes, flags))?
         // A signal that is ignored stays so in another program, which would not expect it.
-        let signals = SIGPIPE_ALONE
-        done(c.posix_spawnattr_setsigdefault(&mut attributes, &signals))?
+        done(c.posix_spawnattr_setsigdefault(&mut attributes, &SIGPIPE_ALONE))?
         done(c.posix_spawn_file_actions_init(&mut actions))?
         defer c.posix_spawn_file_actions_destroy(&mut actions).drop()
         for stream in 0..3_usize {
