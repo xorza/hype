@@ -1,7 +1,7 @@
 //! Where a value of an enum stands among the variants.
 
 /// An enum whose variants are counted, so that a table holds a row for each.
-pub trait VariantIndex {
+export trait VariantIndex {
     /// The place of the value's variant in the order they are declared.
     fn variant_index(self: &Self) -> usize {
         match self {

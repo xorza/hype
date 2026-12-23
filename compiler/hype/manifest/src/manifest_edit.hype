@@ -18,10 +18,10 @@ use version.Version
 comptime DEPENDENCIES: &Str = "dependencies"
 
 /// A dependency that takes another release: the one whose name is written at `at`.
-pub struct Moved { pub at: Span, pub version: Version, pub hash: ContentHash }
+export struct Moved { export at: Span, export version: Version, export hash: ContentHash }
 
 /// The text with one dependency more, the last: `entry` is all of it, `json: (path: "../json")`.
-pub fn with_dependency(heap: Heap, text: &Str, entry: &Str) -> String {
+export fn with_dependency(heap: Heap, text: &Str, entry: &Str) -> String {
     let ast = Ast.parse_manifest(heap, text)
     let value = value_of(&ast, text, DEPENDENCIES) else {
         let line = if text.is_empty() || text.ends_with('\n') { "" } else { "\n" }
@@ -76,7 +76,7 @@ fn value_of(ast: &Ast, text: &Str, wanted: &Str) -> Option[NodeId] {
 }
 
 /// The text with other releases of some of its dependencies, `moved`, in the order they are written.
-pub fn with_releases(heap: Heap, text: &Str, moved: &[Moved]) -> String {
+export fn with_releases(heap: Heap, text: &Str, moved: &[Moved]) -> String {
     let ast = Ast.parse_manifest(heap, text)
     let value = value_of(&ast, text, DEPENDENCIES) else { panic("it has dependencies") }
     let dependencies = match ast.node(value) {

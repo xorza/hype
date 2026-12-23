@@ -9,41 +9,41 @@ use std.vec.Vec
 
 /// Rows of `T`, in the order pushed. A row is never removed by itself, so an id is of its row as long
 /// as the table is not cleared.
-pub struct Table[T] { rows: Vec[T] }
+export struct Table[T] { rows: Vec[T] }
 
 impl[T] Table[T] {
-    pub fn new(heap: Heap) -> Table[T] {
+    export fn new(heap: Heap) -> Table[T] {
         Table(rows: Vec.new(heap))
     }
 
-    pub fn push(self: &mut Self, row: T) -> Id[T] {
+    export fn push(self: &mut Self, row: T) -> Id[T] {
         let id = Id.new(self.rows.len())
         self.rows.push(row.move())
         id
     }
 
     /// The rows, in the order of their ids.
-    pub fn into_rows(self: Self) -> Vec[T] {
+    export fn into_rows(self: Self) -> Vec[T] {
         let Table(rows:) = self.move()
         rows.move()
     }
 
     /// Ends every row, and keeps the memory for others.
-    pub fn clear(self: &mut Self) {
+    export fn clear(self: &mut Self) {
         self.rows.clear()
     }
 
-    pub fn len(self: &Self) -> usize {
+    export fn len(self: &Self) -> usize {
         self.rows.len()
     }
 
-    pub fn iter(self: &Self) -> Iter[T] {
+    export fn iter(self: &Self) -> Iter[T] {
         self.rows.iter()
     }
 
     /// The id of every row, in order. It does not borrow the table, so rows may be changed while it
     /// runs; a row pushed meanwhile is not visited.
-    pub fn ids(self: &Self) -> Ids[T] {
+    export fn ids(self: &Self) -> Ids[T] {
         Ids.of(Run.new(0, self.rows.len()))
     }
 }
@@ -71,11 +71,11 @@ impl[T] IntoIterator for &Table[T] {
 }
 
 /// The ids of a table's rows from one on.
-pub struct Ids[T] { next: usize, end: usize }
+export struct Ids[T] { next: usize, end: usize }
 
 impl[T] Ids[T] {
     /// The ids of the rows of a run.
-    pub fn of(run: Run) -> Ids[T] {
+    export fn of(run: Run) -> Ids[T] {
         Ids(next: run.start(), end: run.end())
     }
 }
@@ -94,39 +94,39 @@ impl[T] Iterator for Ids[T] {
 
 /// One `V` for each row of a `Table[T]`, under the row's own id: a type beside each expression, a
 /// tree beside each file. Filled in the table's order, a value a row.
-pub struct SideTable[T, V] { values: Vec[V] }
+export struct SideTable[T, V] { values: Vec[V] }
 
 impl[T, V] SideTable[T, V] {
-    pub fn new(heap: Heap) -> SideTable[T, V] {
+    export fn new(heap: Heap) -> SideTable[T, V] {
         SideTable(values: Vec.new(heap))
     }
 
     /// Adds the value of the next row and returns that row's id.
-    pub fn push(self: &mut Self, value: V) -> Id[T] {
+    export fn push(self: &mut Self, value: V) -> Id[T] {
         let id = Id.new(self.values.len())
         self.values.push(value.move())
         id
     }
 
-    pub fn len(self: &Self) -> usize {
+    export fn len(self: &Self) -> usize {
         self.values.len()
     }
 }
 
 impl[T, V] SideTable[T, V] {
     /// The values, in the order of their ids.
-    pub fn into_values(self: Self) -> Vec[V] {
+    export fn into_values(self: Self) -> Vec[V] {
         let SideTable(values:) = self.move()
         values.move()
     }
 
     /// The values, a row's after the one before it.
-    pub fn iter(self: &Self) -> Iter[V] {
+    export fn iter(self: &Self) -> Iter[V] {
         self.values.iter()
     }
 
     /// The id of each row, in their order.
-    pub fn ids(self: &Self) -> Ids[T] {
+    export fn ids(self: &Self) -> Ids[T] {
         Ids(next: 0, end: self.values.len())
     }
 }

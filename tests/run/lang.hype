@@ -39,16 +39,16 @@ fn main() -> u8 {
 name = "corpus.core"
 //- core/option
 @lang(option)
-pub enum Option[T] { Some(value: T), None }
+export enum Option[T] { Some(value: T), None }
 //- core/array
 @lang
 impl[T, comptime N: usize] Array[T, N] {
-    pub fn len(self: &Self) -> usize {
+    export fn len(self: &Self) -> usize {
         N
     }
 }
 
-pub fn sum[comptime N: usize](numbers: &Array[i64, N]) -> i64 {
+export fn sum[comptime N: usize](numbers: &Array[i64, N]) -> i64 {
     mut total = 0_i64
     mut i = 0_usize
     while i < numbers.len() {
@@ -60,13 +60,13 @@ pub fn sum[comptime N: usize](numbers: &Array[i64, N]) -> i64 {
 //- core/num
 @lang
 impl i64 {
-    pub fn abs(self: Self) -> i64 {
+    export fn abs(self: Self) -> i64 {
         if self < 0 { -self } else { self }
     }
-    pub fn is_negative(self: &Self) -> bool {
+    export fn is_negative(self: &Self) -> bool {
         *self < 0
     }
-    pub fn clamp(self: Self, low: i64, high: i64) -> i64 {
+    export fn clamp(self: Self, low: i64, high: i64) -> i64 {
         if self < low { low } else if self > high { high } else { self }
     }
 }

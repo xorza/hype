@@ -51,11 +51,11 @@ impl Show for Entry {
 }
 
 /// The tests of a package.
-pub struct Tests {
+export struct Tests {
     /// The functions, in the order they are declared.
-    pub defs: Vec[DefId],
+    export defs: Vec[DefId],
     /// What an executable of them starts at: it runs the one named by its argument.
-    pub entry: InstanceId,
+    export entry: InstanceId,
 }
 
 /// What a `main` or a test returns.
@@ -74,12 +74,12 @@ pub struct StartError { pub error: TyId, pub shown: TyId }
 
 /// A test, and what runs it.
 @derive(Copy)
-struct TestRun { pub def: DefId, pub start: InstanceId }
+struct TestRun { pub(parent) def: DefId, pub(parent) start: InstanceId }
 
 /// Finds each package's `fn main`, in its module `main`, and makes the instance of it its
 /// run starts at, or reports why there is none. Then as much for the tests: those of a
 /// dependency are held to their shape and never run.
-pub fn entries(program: &mut Program) {
+pub(parent) fn entries(program: &mut Program) {
     let main = program.symbols.intern("main")
     let path = program.paths.intern(&[main])
     for package in program.packages.ids() {
@@ -269,7 +269,7 @@ fn entry_error(program: &mut Program, entry: Entry, ty: TyId, at: Location) {
 
 /// The function a run starts at that ends as `called`, an `entry`, does: it takes nothing,
 /// calls it, and returns the status. An error of the type `error` is shown first.
-pub fn start(
+pub(parent) fn start(
     program: &mut Program,
     entry: Entry,
     called: InstanceId,

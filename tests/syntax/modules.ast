@@ -24,7 +24,7 @@ File
         Name c
     ComptimeLet visibility=Private name=MAX_PLAYERS
       value: Int 10_usize
-    ComptimeLet visibility=Public name=LIMIT
+    ComptimeLet visibility=Package name=LIMIT
       ty: Name u8
       value: Int 0xff
     Let

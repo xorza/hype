@@ -37,12 +37,14 @@ impl Resolver<'_> {
 
     fn read_signature(&mut self, def: DefId) -> Result<Signature, Reported> {
         let function = self.program.defs[def];
-        // A function of a type is seen outside its module where it and the type both are
-        // `pub`; one of a block for no struct states nothing.
+        // A function of a type is seen where it and the type both are; one of a block for no struct
+        // states nothing.
         let self_of = self.self_of.transpose()?;
-        let visibility = match self_of {
+        let declared = self.program.audience_of(def);
+        let audience = match self_of {
             Some(SelfOf::Type(Owner::Adt(owner))) => {
-                Self::seen(function.visibility, self.program.defs[owner].visibility)
+                let of = self.program.audience_of(owner);
+                self.program.both(declared, of)
             }
             // A built-in type is seen everywhere, and a trait's items where it is.
             Some(
@@ -52,7 +54,7 @@ impl Resolver<'_> {
                 | SelfOf::Impl(_)
                 | SelfOf::Trait,
             )
-            | None => function.visibility,
+            | None => declared,
         };
         let self_ty = self_of.map(|of| self.self_of_ty(of));
         let Node::Fn {
@@ -138,7 +140,7 @@ impl Resolver<'_> {
             else {
                 unreachable!("a tree with no error holds whole parameters");
             };
-            let ty = self.ty(written, visibility);
+            let ty = self.ty(written, audience);
             self.tys.push(ty);
             names.push(Some(name));
             let Some(self_ty) = self_ty.filter(|_| self.token_text(name) == "self") else {
@@ -156,7 +158,7 @@ impl Resolver<'_> {
         }
         let mut tys = self.tys.clone();
         let ret = match ret {
-            Some(ret) => self.ty(ret, visibility),
+            Some(ret) => self.ty(ret, audience),
             None => self.intern(TyKind::Unit),
         };
         let has_receiver = receiver?;

@@ -1,0 +1,80 @@
+err_visibility.hype:1:5: error: `pub` takes `parent` alone, as `pub(parent)`: `pub` is seen in its package, and `export` in every one
+pub(super) fn a() { }
+    ^^^^^
+err_visibility.hype:2:5: error: `pub` takes `parent` alone, as `pub(parent)`: `pub` is seen in its package, and `export` in every one
+pub() struct B { }
+    ^
+err_visibility.hype:3:12: error: expected `)`, found `fn`
+pub(parent fn c() { }
+           ^^
+err_visibility.hype:4:11: error: expected `)`, found `.`
+pub(parent.parent) enum D { X }
+          ^
+err_visibility.hype:4:18: error: expected the end of the line, found `)`
+pub(parent.parent) enum D { X }
+                 ^
+err_visibility.hype:5:16: error: `pub` takes `parent` alone, as `pub(parent)`: `pub` is seen in its package, and `export` in every one
+struct E { pub(package) a: i32, export pub b: i32 }
+               ^^^^^^^
+err_visibility.hype:5:40: error: expected an expression, found `pub`
+struct E { pub(package) a: i32, export pub b: i32 }
+                                       ^^^
+err_visibility.hype:6:8: error: expected an item, found `pub`
+export pub struct F { }
+       ^^^
+err_visibility.hype:7:8: error: the words before `fn` stand in one order: `pub async unsafe extern fn`
+unsafe pub(parent) fn g() { }
+       ^^^
+err_visibility.hype:8:7: error: the words before `fn` stand in one order: `pub async unsafe extern fn`
+async export fn h() { }
+      ^^^^^^
+err_visibility.hype:9:13: error: the words before `fn` stand in one order: `pub async unsafe extern fn`
+pub(parent) export fn i() { }
+            ^^^^^^
+err_visibility.hype:10:8: error: an attribute, `pub` or `export` cannot stand before this
+export use a.b
+       ^^^
+err_visibility.hype:11:13: error: an attribute, `pub` or `export` cannot stand before this
+pub(parent) impl A { }
+            ^^^^
+err_visibility.hype:12:18: error: an attribute, `pub` or `export` cannot stand before this
+trait T { export type J }
+                 ^^^^
+
+File
+  items:
+    Fn visibility=Parent asyncness=Plain safety=Safe linkage=Own name=a
+      body: Block
+    Struct visibility=Parent name=B
+    Fn visibility=Parent asyncness=Plain safety=Safe linkage=Own name=c
+      body: Block
+    Error
+    Error )
+    Enum visibility=Private name=D
+      variants:
+        Variant name=X
+    Struct visibility=Private name=E
+      members:
+        FieldDecl visibility=Parent
+          name: Name a
+          ty: Name i32
+        FieldDecl visibility=Exported
+          name: Error pub
+          ty: Error pub
+    Error
+    Fn visibility=Parent asyncness=Plain safety=Unsafe linkage=Own name=g
+      body: Block
+    Fn visibility=Exported asyncness=Async safety=Safe linkage=Own name=h
+      body: Block
+    Fn visibility=Exported asyncness=Plain safety=Safe linkage=Own name=i
+      body: Block
+    Use
+      path: Field name=b
+        base: Name a
+    Impl safety=Safe
+      ty: Name A
+    Trait visibility=Private safety=Safe name=T
+      items:
+        AssocType name=J
+    Fn visibility=Private asyncness=Plain safety=Safe linkage=Own name=last
+      body: Block

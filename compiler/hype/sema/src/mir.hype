@@ -31,47 +31,47 @@ use value.int.{Number, value}
 use value.panic_kind.PanicKind
 use value.un_op.UnOp
 
-pub comptime BlockId = Id[Block]
-pub comptime LocalId = Id[Local]
-pub comptime OperandsId = Id[[Operand]]
-pub comptime CasesId = Id[[Case]]
+export comptime BlockId = Id[Block]
+export comptime LocalId = Id[Local]
+export comptime OperandsId = Id[[Operand]]
+export comptime CasesId = Id[[Case]]
 
 /// One function's body as a graph of blocks: what the interpreter runs and a backend
 /// compiles. A panic ends the program, so no edge leaves an operation that can panic.
-pub struct Mir {
+export struct Mir {
     /// The first is where the function starts.
-    pub blocks: Table[Block],
-    pub statements: Vec[Statement],
+    export blocks: Table[Block],
+    export statements: Vec[Statement],
     /// Where each statement was written, by its index.
-    pub nodes: Vec[NodeId],
+    export nodes: Vec[NodeId],
     /// The result, then the parameters in their order, then every binding and temporary.
-    pub locals: Table[Local],
+    export locals: Table[Local],
     pub projections: SliceInterner[Projection],
     pub operands: SliceInterner[Operand],
     pub cases: SliceInterner[Case],
-    pub param_count: usize,
+    export param_count: usize,
 }
 
 /// Statements that run one after another, then one way on.
 @derive(Copy, Eq)
-pub struct Block {
+export struct Block {
     /// A run of the body's statements.
-    pub statements: Run,
-    pub terminator: Terminator,
+    export statements: Run,
+    export terminator: Terminator,
     /// Where the terminator was written.
-    pub node: NodeId,
+    export node: NodeId,
 }
 
 /// A slot a body holds a value in.
 @derive(Copy, Eq)
-pub struct Local {
-    pub ty: TyId,
+export struct Local {
+    export ty: TyId,
     /// The binding it is, where the source declares it.
     pub name: Option[Symbol],
 }
 
 @derive(Copy, Eq)
-pub enum Statement {
+export enum Statement {
     /// The value is computed whole, then written.
     Assign(place: Place, value: Rvalue),
     /// The local has its storage from here, and holds no value yet. The result, the
@@ -86,7 +86,7 @@ pub enum Statement {
 }
 
 @derive(Copy, Eq)
-pub enum Terminator {
+export enum Terminator {
     Goto(block: BlockId),
     /// To the case whose value the operand has, a `bool` being 0 or 1.
     Switch(value: Operand, cases: CasesId, otherwise: BlockId),
@@ -104,7 +104,7 @@ pub enum Terminator {
 
 /// The function a call runs.
 @derive(Copy, Eq)
-pub enum Callee {
+export enum Callee {
     /// A function with the arguments of its generic parameters, as lowered: those of a
     /// generic body name its parameters.
     Item(def: DefId, args: ArgsId),
@@ -122,12 +122,12 @@ pub enum Callee {
 }
 
 @derive(Copy, Eq, Hash)
-pub struct Case { pub value: u64, pub target: BlockId }
+export struct Case { export value: u64, export target: BlockId }
 
 /// Where a value is: a local, or a part of one.
 @derive(Copy, Eq, Hash)
-pub struct Place {
-    pub local: LocalId,
+export struct Place {
+    export local: LocalId,
     /// From the local inwards.
     pub projection: Id[[Projection]],
 }
@@ -137,14 +137,14 @@ pub comptime WHOLE: Id[[Projection]] = Id.new(0)
 
 impl Place {
     /// A local as a place.
-    pub fn whole(local: LocalId) -> Self {
+    export fn whole(local: LocalId) -> Self {
         Place(local:, projection: WHOLE)
     }
 }
 
 /// A step from a place to a part of it, or to what it refers to.
 @derive(Copy, Eq, Hash)
-pub enum Projection {
+export enum Projection {
     /// The field at a position in its struct or tuple.
     Field(value: usize),
     /// The field at a position of a variant of an enum, where the enum holds that variant:
@@ -184,7 +184,7 @@ impl Projection {
 pub struct Point { pub block: BlockId, pub statement: usize }
 
 @derive(Copy, Eq, Hash)
-pub enum Operand {
+export enum Operand {
     /// The place still holds the value afterwards.
     Copy(value: Place),
     /// The value leaves the place: of a type that is not copied, or given away by `.move()`
@@ -194,7 +194,7 @@ pub enum Operand {
 }
 
 @derive(Copy, Eq)
-pub enum Rvalue {
+export enum Rvalue {
     Use(value: Operand),
     /// Both operands have one type.
     Binary(op: BinOp, lhs: Operand, rhs: Operand),
@@ -255,21 +255,21 @@ pub enum Rvalue {
 
 /// Which way `Rvalue::Offset` moves a pointer.
 @derive(Copy, Eq)
-pub enum Step { Forward, Back }
+export enum Step { Forward, Back }
 
 /// What `Rvalue::Measure` gives of a type and `Rvalue::MeasureOf` of a value.
 @derive(Copy, Eq)
-pub enum Measure { Size, Align }
+export enum Measure { Size, Align }
 
 /// Where a part of a value starts in it, in bytes, and the type the part has.
 @derive(Copy, Eq)
-pub struct Slot { pub offset: u64, pub ty: TyId }
+export struct Slot { export offset: u64, export ty: TyId }
 
 /// The function's result.
-pub comptime RESULT: LocalId = LocalId.new(0)
+export comptime RESULT: LocalId = LocalId.new(0)
 
 /// Where the function starts.
-pub comptime ENTRY: BlockId = BlockId.new(0)
+export comptime ENTRY: BlockId = BlockId.new(0)
 
 impl Mir {
     /// The local of the parameter at a position.
@@ -304,16 +304,16 @@ impl Mir {
         self.blocks.push(Block(statements: Run.new(start, end), terminator:, node:))
     }
 
-    pub fn operands(self: &Self, operands: OperandsId) -> &[Operand] {
+    export fn operands(self: &Self, operands: OperandsId) -> &[Operand] {
         self.operands.get(operands)
     }
 
-    pub fn cases(self: &Self, cases: CasesId) -> &[Case] {
+    export fn cases(self: &Self, cases: CasesId) -> &[Case] {
         self.cases.get(cases)
     }
 
     /// From a place's local inwards, to the place.
-    pub fn projection(self: &Self, place: Place) -> &[Projection] {
+    export fn projection(self: &Self, place: Place) -> &[Projection] {
         self.projections.get(place.projection)
     }
 
@@ -379,7 +379,7 @@ impl Mir {
     }
 
     /// The type of what a place holds.
-    pub fn place_ty(self: &Self, program: &Program, place: Place) -> TyId {
+    export fn place_ty(self: &Self, program: &Program, place: Place) -> TyId {
         let projection = self.projections.get(place.projection)
         Projection.ty_of(program, self.locals[place.local].ty, projection)
     }

@@ -13,6 +13,8 @@ pub type ModuleId = Id<Module>;
 pub struct Module {
     pub(crate) package: PackageId,
     pub(crate) path: PathId,
+    /// The path of the module above, which may be none: that of what stands at the top is empty.
+    pub(crate) parent: PathId,
     pub(crate) file: FileId,
     /// What the file declares, each under its name.
     pub(crate) items: IndexMap<Symbol, DefId>,

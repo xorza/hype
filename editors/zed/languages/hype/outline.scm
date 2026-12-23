@@ -1,7 +1,7 @@
 (attribute) @annotation
 
 (fn
-  "pub"? @context
+  ["export" "pub"]? @context
   "async"? @context
   "unsafe"? @context
   "extern"? @context
@@ -9,16 +9,16 @@
   name: (name) @name) @item
 
 (struct
-  "pub"? @context
+  ["export" "pub"]? @context
   "struct" @context
   name: (name) @name) @item
 
 (field_decl
-  "pub"? @context
+  ["export" "pub"]? @context
   name: (_) @name) @item
 
 (enum
-  "pub"? @context
+  ["export" "pub"]? @context
   "enum" @context
   name: (name) @name) @item
 
@@ -26,12 +26,12 @@
   name: (name) @name) @item
 
 (trait
-  "pub"? @context
+  ["export" "pub"]? @context
   "trait" @context
   name: (name) @name) @item
 
 (effect
-  "pub"? @context
+  ["export" "pub"]? @context
   "effect" @context
   name: (name) @name) @item
 
@@ -43,6 +43,6 @@
   ty: (_) @name) @item
 
 (comptime_let
-  "pub"? @context
+  ["export" "pub"]? @context
   "comptime" @context
   name: (name) @name) @item

@@ -4,7 +4,7 @@
 use width.Run
 
 /// Each run of characters that are not one cell wide, in order.
-pub comptime RUNS = [
+pub(parent) comptime RUNS = [
     Run(first: '\u{300}', last: '\u{36F}', cells: 0),
     Run(first: '\u{483}', last: '\u{489}', cells: 0),
     Run(first: '\u{591}', last: '\u{5BD}', cells: 0),

@@ -8,18 +8,18 @@ use reading.all_text
 use string.String
 
 /// The standard input. Its operations are `&Self`, so threads share it.
-pub effect In {
+export effect In {
     /// Fills `into`, which has 4 bytes or more, from its start, and gives how many bytes were
     /// read: 0 at the end. A console gives whole characters, and one has 4 bytes at most.
-    pub fn read(self: &Self, into: &mut [u8]) -> Result[usize, IoError]
+    export fn read(self: &Self, into: &mut [u8]) -> Result[usize, IoError]
 
     /// Whether `read` is known to give something, or the end, without a wait for who writes it. That is
     /// never known of a console of Windows.
-    pub fn is_ready(self: &Self) -> Result[bool, IoError]
+    export fn is_ready(self: &Self) -> Result[bool, IoError]
 }
 
 /// The text that is left of the standard input. Bytes that are not UTF-8 are an error.
-pub fn read_text[A: Alloc](alloc: A) -> Result[String[A], IoError]
+export fn read_text[A: Alloc](alloc: A) -> Result[String[A], IoError]
         uses In {
     all_text(alloc.move(), |into| In.read(into))
 }

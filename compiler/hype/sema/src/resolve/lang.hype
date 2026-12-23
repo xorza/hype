@@ -21,7 +21,6 @@ use resolve.signatures.signature
 use source.span.Location
 use std.iter.Iterator
 use std.panic.panic
-use std.pools.alloc
 use std.vec.Vec
 use syntax.node.{Mutability, NodeId, Safety}
 use syntax.number_type.{IntType, U64, U8}
@@ -389,13 +388,13 @@ fn is_plain_fn(
 }
 
 /// `*mut u8`, which the heap gives and takes.
-pub fn bytes_ptr(resolver: &mut Resolver) -> TyId {
+pub(parent) fn bytes_ptr(resolver: &mut Resolver) -> TyId {
     let u8_ty = resolver.intern(TyKind.Int(U8))
     resolver.intern(TyKind.Ptr(mutability: Mutability.Mutable, pointee: u8_ty))
 }
 
 /// `*mut u64`, which an atomic operation and a lock take.
-pub fn word_ptr(resolver: &mut Resolver) -> TyId {
+pub(parent) fn word_ptr(resolver: &mut Resolver) -> TyId {
     let word = resolver.intern(TyKind.Int(U64))
     resolver.intern(TyKind.Ptr(mutability: Mutability.Mutable, pointee: word))
 }
@@ -430,7 +429,7 @@ fn is_lang_enum(resolver: &Resolver, item: LangItem, def: DefId) -> bool {
 
 /// Whether `ty` is the lang item `Target`, of its shape, of fields of the shapes of
 /// `Arch` and `Os`: what the compiler builds `target()`'s answer of.
-pub fn is_lang_target(resolver: &mut Resolver, ty: TyId) -> bool {
+pub(parent) fn is_lang_target(resolver: &mut Resolver, ty: TyId) -> bool {
     let target = resolver.program.lang.get(LangItem.Target) else { return false }
     let is_target = resolver.program.types[ty] == TyKind.Adt(def: target, args: NO_ARGS)
     is_target &&
@@ -447,7 +446,7 @@ fn is_read_enum(resolver: &mut Resolver, item: LangItem) -> bool {
 }
 
 /// Whether a marker is `@lang`, which the collector reads where items are declared.
-pub fn is_lang(resolver: &Resolver, attribute: NodeId) -> bool {
+pub(parent) fn is_lang(resolver: &Resolver, attribute: NodeId) -> bool {
     let file = resolver.program.modules[resolver.module].file
     let ast = &resolver.program.asts[file]
     let text = resolver.program.files[file].text()

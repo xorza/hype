@@ -100,7 +100,7 @@ impl LangOperator {
     }
 
     /// The operator whose function is `name` of the trait `item`.
-    pub fn find(item: LangItem, name: &Str) -> Option[Self] {
+    pub(parent) fn find(item: LangItem, name: &Str) -> Option[Self] {
         for operator in &LANG_OPERATORS {
             if operator.method() == Some(OperatorMethod(item:, name:)) {
                 return Some(*operator)
@@ -118,7 +118,7 @@ impl LangOperator {
     /// Whether the compiler gives a type of the kind `ty` the trait `item`: that of each
     /// operator the type has, but `Ord` for a float, as a NaN stands nowhere in an order.
     /// Rust has it so of [`Ord`](https://doc.rust-lang.org/core/cmp/trait.Ord.html).
-    pub fn is_builtin(item: LangItem, ty: TyKind) -> bool {
+    pub(parent) fn is_builtin(item: LangItem, ty: TyKind) -> bool {
         LANG_OPERATORS.as_slice().iter().any(|operator| operator.is_of(item) && operator.takes(ty))
     }
 

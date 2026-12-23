@@ -79,24 +79,24 @@ use value.layout.Layout
 
 /// Everything known about the packages being compiled, and the one owner of it. It reads no
 /// file: whoever does hands each one over as its text.
-pub struct Program {
-    pub heap: Heap,
+export struct Program {
+    export heap: Heap,
     /// What the program is compiled for, which `target()` gives it.
-    pub target: Target,
-    pub files: Table[SourceFile],
+    export target: Target,
+    export files: Table[SourceFile],
     /// The tree of each file, parsed as the file is added.
     pub asts: SideTable[SourceFile, Ast],
     /// The module each file is the text of: none for a manifest.
-    pub file_modules: SideTable[SourceFile, Option[ModuleId]],
+    export file_modules: SideTable[SourceFile, Option[ModuleId]],
     /// Every name, and the text of every string literal.
-    pub symbols: StrInterner,
-    pub paths: SliceInterner[Symbol],
-    pub packages: Table[Package],
+    export symbols: StrInterner,
+    export paths: SliceInterner[Symbol],
+    export packages: Table[Package],
     /// The workspaces its packages are members of, by their files.
     workspaces: Map[FileId, Result[Workspace, Reported]],
     pub modules: Table[Module],
-    pub defs: Table[Def],
-    pub impls: Table[ImplBlock],
+    export defs: Table[Def],
+    export impls: Table[ImplBlock],
     /// The function of each name that a type's `impl` blocks declare.
     pub methods: Map[OwnedName, DefId],
     /// The method or associated type of each name that a trait declares.
@@ -135,7 +135,7 @@ pub struct Program {
     /// The impl of each effect marked `@default`, on a type with no fields: what a program
     /// starts with.
     pub effect_defaults: Map[DefId, ImplId],
-    pub types: Interner[TyKind],
+    export types: Interner[TyKind],
     pub ty_lists: SliceInterner[TyId],
     pub tuples: SliceInterner[TupleField],
     pub args: SliceInterner[Arg],
@@ -148,7 +148,7 @@ pub struct Program {
     /// Each `impl` block's run of `generic_params`.
     pub impl_generics: SideTable[ImplBlock, Run],
     /// What each function's declaration states, read when first asked for.
-    pub signatures: SideTable[Def, Lazy[Signature]],
+    export signatures: SideTable[Def, Lazy[Signature]],
     /// Each function's run of the parameters its result depends on, by `Signature`.
     pub result_sources: SliceInterner[ResultSource],
     /// Each list of regions of a `fn`'s result that `FnTy` names.
@@ -162,7 +162,7 @@ pub struct Program {
     /// The variants of every enum read so far, each enum's a run in the order declared.
     pub variants: Vec[Variant],
     /// Each enum's run of `variants`, read when first asked for.
-    pub enum_variants: SideTable[Def, Lazy[Run]],
+    export enum_variants: SideTable[Def, Lazy[Run]],
     /// Where each enum's variant of a name is in the enum.
     pub variant_indices: Map[MemberKey, usize],
     /// Each struct and enum that is must-close, found once every one's fields are read.
@@ -192,7 +192,7 @@ pub struct Program {
     pub offsets: Map[TyId, Run],
     pub field_offsets: Vec[u64],
     /// Every instance of a function a body without an error is, or calls.
-    pub instances: Interner[Instance],
+    export instances: Interner[Instance],
     /// The call each instance of a generic function was first reached by.
     pub callers: Map[InstanceId, Caller],
     /// The body of each instance that was checked without an error, or of a generic function
@@ -209,7 +209,7 @@ pub struct Program {
     pub specialized: Map[DefId, InstanceId],
     /// The table of each type a body that runs makes a `dyn` of, each one's instances a run
     /// of `vtable_slots`, in the order of `vtable_runs`.
-    pub vtables: Interner[VTable],
+    export vtables: Interner[VTable],
     pub vtable_runs: Vec[Run],
     pub vtable_slots: Vec[InstanceId],
     /// Whether each trait a `dyn` is made of is one a table holds every function of, and
@@ -265,7 +265,7 @@ pub struct Program {
     pub marker_runs: Map[NodeKey, Run],
     /// What `@deprecated` says of each function, type, trait, effect, `comptime` binding, field
     /// and variant that has it, by its node.
-    pub deprecated: Map[NodeKey, Symbol],
+    export deprecated: Map[NodeKey, Symbol],
     pub warnings: Vec[Warning],
     pub defaults_taken: Vec[DefaultTaken],
     /// The errors of each instance that has any, one inside another before it.
@@ -274,14 +274,14 @@ pub struct Program {
     /// Those of the program this one is read after, less those that are taken.
     pub trees: Trees,
     /// What each name of its files stands for, where an editor asks.
-    pub record: Option[Record],
+    export record: Option[Record],
     /// The name an editor asks about, where it asks.
-    pub cursor: Option[Cursor],
+    export cursor: Option[Cursor],
 }
 
 /// How far the check goes before it stops with an error: what a test lowers to reach it.
 @derive(Copy, Eq)
-pub struct Limits {
+export struct Limits {
     /// How many instances a program has at most.
     pub instance_count_max: usize,
     /// How many steps of the interpreter one comptime value takes at most.
@@ -292,7 +292,7 @@ pub struct Limits {
 
 /// The bounds of a compiler's run: large enough that written code does not reach them,
 /// small enough that a program that would is an error, and not a hang.
-pub comptime RUN: Limits = Limits(
+export comptime RUN: Limits = Limits(
     instance_count_max: INSTANCE_COUNT_MAX,
     fuel: 100_000_000,
     turn_count_max: 10_000,
@@ -331,7 +331,7 @@ pub comptime COMPTIME_CALLS_MAX: usize = 10_000
 
 impl Program {
     /// A program with no package yet, compiled for `target`.
-    pub fn new(heap: Heap, target: Target) -> Self {
+    export fn new(heap: Heap, target: Target) -> Self {
         Program(
             heap:,
             target:,
@@ -435,7 +435,7 @@ impl Program {
     /// A program for an editor: a module with a syntax error is checked but for the items the errors are
     /// in, of which their own errors alone are told. It is read in the place of `before`, where there is
     /// one, whose files may have other texts now.
-    pub fn for_editor(heap: Heap, target: Target, before: Option[Program]) -> Program {
+    export fn for_editor(heap: Heap, target: Target, before: Option[Program]) -> Program {
         mut program = Program.new(heap, target)
         program.trees = match before.move() {
             Some(before) => Trees.of(heap, before.move()),
@@ -463,7 +463,7 @@ impl Program {
     }
 
     /// Adds a workspace by its file, which is parsed and read here.
-    pub fn add_workspace(self: &mut Self, file: SourceFile) -> FileId {
+    export fn add_workspace(self: &mut Self, file: SourceFile) -> FileId {
         assert(self.progress is .Unread)
         let ast = Ast.parse_manifest(self.heap, file.text())
         let file = self.files.push(file.move())
@@ -488,7 +488,7 @@ impl Program {
 
     /// Adds a package by its manifest, which is parsed and read here, and its place. One
     /// that declares the name of a package added before is an error of the program.
-    pub fn add_package(self: &mut Self, manifest: SourceFile, place: PackagePlace) -> PackageId {
+    export fn add_package(self: &mut Self, manifest: SourceFile, place: PackagePlace) -> PackageId {
         assert(self.progress is .Unread)
         let ast = Ast.parse_manifest(self.heap, manifest.text())
         let file = self.files.push(manifest.move())
@@ -550,7 +550,7 @@ impl Program {
 
     /// States that `from` reaches `to` by the name `name`, one of the dependencies its
     /// manifest names, as the driver found it.
-    pub fn add_dependency(self: &mut Self, from: PackageId, name: Symbol, to: PackageId) {
+    export fn add_dependency(self: &mut Self, from: PackageId, name: Symbol, to: PackageId) {
         assert(self.progress is .Unread)
         assert(from != to)
         let previous = self.packages[from].dependencies.insert(name, to)
@@ -561,7 +561,7 @@ impl Program {
     /// package, a part the name of a folder or of the file, as `["world", "map"]` for
     /// `src/world/map.hype`: not empty, and not one the package already has a module at. A
     /// part that is not written as a name is an error of the program, about the file.
-    pub fn add_module(
+    export fn add_module(
         self: &mut Self,
         package: PackageId,
         path: &[&Str],
@@ -577,8 +577,16 @@ impl Program {
             symbols.push(self.symbols.intern(*name))
         }
         let path = self.paths.intern(symbols.as_slice())
+        let parent = self.paths.intern(&symbols[..symbols.len() - 1])
         let module = self.modules.push(
-            Module(package:, path:, file:, items: Map.new(self.heap), imports: Map.new(self.heap)),
+            Module(
+                package:,
+                path:,
+                parent:,
+                file:,
+                items: Map.new(self.heap),
+                imports: Map.new(self.heap),
+            ),
         )
         self.add_ast(file, ast.move(), Some(module))
         for nth in 0..symbols.len() {
@@ -606,7 +614,7 @@ impl Program {
     /// A program with a syntax error is not checked: a tree with a part missing is not what
     /// was written, and an error found in it could be an error of the tree alone. As Go's
     /// compiler stops after the parser where a file does not parse.
-    pub fn check(self: &mut Self) {
+    export fn check(self: &mut Self) {
         self.check_into(RUN)
     }
 
@@ -614,7 +622,7 @@ impl Program {
     /// as it is checked, with the type of every expression: what a test of the checker
     /// reads. A body lives no longer than its check, so this is the one time it can be
     /// written.
-    pub fn check_with_hir(self: &mut Self, hir: &mut String) {
+    export fn check_with_hir(self: &mut Self, hir: &mut String) {
         self.hir_dump = Some(String.new(self.heap))
         self.check_into(RUN)
         hir.append((replace(&mut self.hir_dump, None) else { unreachable() }))
@@ -628,7 +636,7 @@ impl Program {
 
     /// Reads what the program declares, once, after which its bodies are checked: with a syntax error,
     /// or in a library that is not what the compiler asks for, nothing is left to check.
-    pub fn read_program(self: &mut Self, limits: Limits) {
+    export fn read_program(self: &mut Self, limits: Limits) {
         assert(self.progress is .Unread)
         self.progress = Progress.Done
         // Those of files that are gone.
@@ -797,7 +805,7 @@ impl Program {
     }
 
     /// Has the check say what may stand where `name` does, which no text but an editor's declares or names.
-    pub fn complete_at(self: &mut Self, name: &Str) {
+    export fn complete_at(self: &mut Self, name: &Str) {
         assert(self.progress is .Unread)
         self.cursor = Some(Cursor(name: self.symbols.intern(name), slot: None))
     }
@@ -837,35 +845,35 @@ impl Program {
 
     /// Whether the program is checked and nothing is wrong with it, so every function has
     /// its body, and the program runs.
-    pub fn is_sound(self: &Self) -> bool {
+    export fn is_sound(self: &Self) -> bool {
         self.progress is .Done && !self.has_error()
     }
 
     /// The function a package's run starts at: the `fn main` of `src/main.hype`, where the
     /// package has one. For a program that is checked.
-    pub fn entry(self: &Self, package: PackageId) -> Option[InstanceId] {
+    export fn entry(self: &Self, package: PackageId) -> Option[InstanceId] {
         assert(self.progress is .Done)
         self.packages[package].entry
     }
 
     /// The tests of a package, where it is the one being built and has one. For a program that
     /// is checked.
-    pub fn tests(self: &Self, package: PackageId) -> Option[&Tests] {
+    export fn tests(self: &Self, package: PackageId) -> Option[&Tests] {
         assert(self.progress is .Done)
         self.packages[package].tests.as_ref()
     }
 
     /// The name an item is declared under.
-    pub fn name(self: &Self, def: DefId) -> &Str {
+    export fn name(self: &Self, def: DefId) -> &Str {
         self.symbols.text(self.defs[def].name)
     }
 
     /// Every file added, manifests among them, in the order they were.
-    pub fn files(self: &Self) -> &Table[SourceFile] {
+    export fn files(self: &Self) -> &Table[SourceFile] {
         &self.files
     }
 
-    pub fn ast(self: &Self, file: FileId) -> &Ast {
+    export fn ast(self: &Self, file: FileId) -> &Ast {
         &self.asts[file]
     }
 
@@ -878,7 +886,7 @@ impl Program {
         }
     }
 
-    pub fn package(self: &Self, package: PackageId) -> &Package {
+    export fn package(self: &Self, package: PackageId) -> &Package {
         &self.packages[package]
     }
 
@@ -905,14 +913,14 @@ impl Program {
         }
     }
 
-    pub fn module(self: &Self, module: ModuleId) -> &Module {
+    export fn module(self: &Self, module: ModuleId) -> &Module {
         &self.modules[module]
     }
 
     /// Every error and every warning of the program as a reader sees it, in the one order they
     /// print in: file by file as the files were added, in a file by place, and at one place the
     /// syntax's before the rest and the warnings last.
-    pub fn diagnostics(self: &Self) -> Vec[Diagnostic] {
+    export fn diagnostics(self: &Self) -> Vec[Diagnostic] {
         mut diagnostics = Vec.new(self.heap)
         mut others = self.asts.iter()
         for file in self.files.ids() {
@@ -1024,7 +1032,7 @@ impl Program {
     /// Appends the body of every function that has one, in the order declared, as the
     /// blocks it runs in: a generic one's with its parameters, as it is checked, and after
     /// them each instance's. What a test of the lowering reads.
-    pub fn dump_mir(self: &Self, out: &mut String) {
+    export fn dump_mir(self: &Self, out: &mut String) {
         let written = "a `String` takes every write"
         for def in self.defs.ids() {
             let instance = Instance(def:, args: NO_ARGS)
@@ -1047,7 +1055,7 @@ impl Program {
     }
 
     /// The body of an instance of a program with nothing wrong, which runs.
-    pub fn mir(self: &Self, instance: InstanceId) -> &Mir {
+    export fn mir(self: &Self, instance: InstanceId) -> &Mir {
         let mir = self.mirs.get(&instance)
         mir else { panic("an instance of a program that runs has its body") }
     }
@@ -1055,13 +1063,13 @@ impl Program {
     /// Every instance with a body: each function with no generic parameters in the order
     /// declared, then each instance of a generic one as it was reached. For a program with
     /// nothing wrong.
-    pub fn bodies(self: &Self) -> &Map[InstanceId, Mir] {
+    export fn bodies(self: &Self) -> &Map[InstanceId, Mir] {
         &self.mirs
     }
 
     /// The function the compiler supplies an instance is of, where it is one a call of it
     /// runs with no body: `drop_in_place` has one, which a table names.
-    pub fn intrinsic_of(self: &Self, instance: InstanceId) -> Option[Intrinsic] {
+    export fn intrinsic_of(self: &Self, instance: InstanceId) -> Option[Intrinsic] {
         match self.intrinsics.get(&self.instances[instance].def) {
             Some(Ok(intrinsic)) => (*intrinsic != Intrinsic.DropInPlace).then(|| *intrinsic),
             _ => None,
@@ -1070,19 +1078,19 @@ impl Program {
 
     /// The instance of the library's function that a call of an intrinsic runs in an executable,
     /// where the library declares it and a call of the intrinsic reached it.
-    pub fn runtime_function(self: &Self, intrinsic: Intrinsic) -> Option[InstanceId] {
+    export fn runtime_function(self: &Self, intrinsic: Intrinsic) -> Option[InstanceId] {
         self.lang_instance(intrinsic.runtime()?)
     }
 
     /// The instance of what an executable's panic calls before it prints, where the library
     /// declares it.
-    pub fn panic_lock(self: &Self) -> Option[InstanceId] {
+    export fn panic_lock(self: &Self) -> Option[InstanceId] {
         self.lang_instance(LangItem.RuntimePanicLock)
     }
 
     /// The instance of what an executable calls before its first function, where the library
     /// declares it.
-    pub fn runtime_start(self: &Self) -> Option[InstanceId] {
+    export fn runtime_start(self: &Self) -> Option[InstanceId] {
         self.lang_instance(LangItem.RuntimeStart)
     }
 
@@ -1093,12 +1101,12 @@ impl Program {
     }
 
     /// Whether an instance is of an external function, which has no body.
-    pub fn is_extern(self: &Self, instance: InstanceId) -> bool {
+    export fn is_extern(self: &Self, instance: InstanceId) -> bool {
         self.defs[self.instances[instance].def].kind == DefKind.ExternFn
     }
 
     /// The types of a list a call through a table names.
-    pub fn ty_list(self: &Self, tys: TysId) -> &[TyId] {
+    export fn ty_list(self: &Self, tys: TysId) -> &[TyId] {
         self.ty_lists.get(tys)
     }
 
@@ -1109,7 +1117,7 @@ impl Program {
 
     /// The types an instance of a program with nothing wrong takes, and the type it
     /// returns.
-    pub fn signature_types(self: &Self, instance: InstanceId) -> (params: &[TyId], ret: TyId) {
+    export fn signature_types(self: &Self, instance: InstanceId) -> (params: &[TyId], ret: TyId) {
         let Instance(def:, args:) = self.instances[instance]
         let signature = if self.args.get(args).is_empty() {
             self.signature(def)
@@ -1122,12 +1130,12 @@ impl Program {
     }
 
     /// Whether a type is `Never`, which no value has.
-    pub fn is_never(self: &Self, ty: TyId) -> bool {
+    export fn is_never(self: &Self, ty: TyId) -> bool {
         self.types[ty] == TyKind.NeverTy
     }
 
     /// A value a body names.
-    pub fn value(self: &Self, value: ValueId) -> Value {
+    export fn value(self: &Self, value: ValueId) -> Value {
         self.values[value]
     }
 
@@ -1148,7 +1156,10 @@ impl Program {
 
     /// The type and the bytes of a value the program holds as data, and the references among
     /// them, in the order of their places.
-    pub fn global(self: &Self, global: GlobalId) -> (ty: TyId, bytes: &[u8], links: &[GlobalLink]) {
+    export fn global(
+        self: &Self,
+        global: GlobalId,
+    ) -> (ty: TyId, bytes: &[u8], links: &[GlobalLink]) {
         let Global(ty:, bytes:, links:, ..) = self.globals[global]
         (
             ty:,
@@ -1158,17 +1169,17 @@ impl Program {
     }
 
     /// The text of a string literal.
-    pub fn text(self: &Self, text: Symbol) -> &Str {
+    export fn text(self: &Self, text: Symbol) -> &Str {
         self.symbols.text(text)
     }
 
     /// How many bytes the text has, as a reference to it holds beside where it is.
-    pub fn text_len(self: &Self, text: Symbol) -> u64 {
+    export fn text_len(self: &Self, text: Symbol) -> u64 {
         u64.checked_from(self.text(text).len()) else { panic("a `usize` is 64 bits at most") }
     }
 
     /// What a reference, of the type `ty`, refers to.
-    pub fn pointee(self: &Self, ty: TyId) -> TyId {
+    export fn pointee(self: &Self, ty: TyId) -> TyId {
         let pointee = match self.types[ty] {
             .Ref(pointee:, ..) | .Ptr(pointee:, ..) => pointee,
             _ => { panic("only a reference and a pointer are read through") },
@@ -1177,14 +1188,14 @@ impl Program {
     }
 
     /// Where a node of a function's body is written.
-    pub fn location(self: &Self, def: DefId, node: NodeId) -> Location {
+    export fn location(self: &Self, def: DefId, node: NodeId) -> Location {
         self.node_location(self.def_file(def), node)
     }
 
     /// Where a debugger stands as a step of a function's body runs: at the start of what the
     /// step is written as, and as a block ends, which drops what it holds and returns from
     /// a function, at the brace that ends it.
-    pub fn step_location(self: &Self, def: DefId, node: NodeId) -> Location {
+    export fn step_location(self: &Self, def: DefId, node: NodeId) -> Location {
         let file = self.def_file(def)
         let ast = &self.asts[file]
         match ast.node(node) {
@@ -1225,7 +1236,7 @@ impl Program {
     }
 
     /// The file a definition is declared in.
-    pub fn def_file(self: &Self, def: DefId) -> FileId {
+    export fn def_file(self: &Self, def: DefId) -> FileId {
         self.modules[self.defs[def].module].file
     }
 
@@ -1318,13 +1329,13 @@ impl Program {
         Location(file:, span:)
     }
 
-    pub fn token_location(self: &Self, file: FileId, token: TokenId) -> Location {
+    export fn token_location(self: &Self, file: FileId, token: TokenId) -> Location {
         let span = self.asts[file].tokens().span(self.files[file].text(), token)
         Location(file:, span:)
     }
 
     /// Where a definition's name is written.
-    pub fn def_location(self: &Self, def: DefId) -> Location {
+    export fn def_location(self: &Self, def: DefId) -> Location {
         let file = self.def_file(def)
         self.token_location(file, self.defs[def].name_token(&self.asts[file]))
     }

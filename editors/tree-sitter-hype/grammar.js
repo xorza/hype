@@ -64,6 +64,7 @@ const KEYWORDS = [
   "effect",
   "else",
   "enum",
+  "export",
   "extern",
   "fail",
   "false",
@@ -123,6 +124,12 @@ function mixedList($, name, item, block) {
 // Items or statements, a line each.
 function lines($, rule) {
   return seq(rule, repeat(seq($._newline, rule)), optional($._newline));
+}
+
+// `Parser::visibility`
+function visibility() {
+  const level = choice("export", "pub", seq("pub", "(", "parent", ")"));
+  return optional(field("visibility", level));
 }
 
 function comptimeBinding($) {
@@ -213,7 +220,7 @@ module.exports = grammar({
     // Rules of their own, as `_above` is one.
     _fn_start: ($) =>
       seq(
-        optional(field("visibility", "pub")),
+        visibility(),
         optional(field("asyncness", "async")),
         optional(field("safety", "unsafe")),
         optional(field("linkage", "extern")),
@@ -310,7 +317,7 @@ module.exports = grammar({
     struct: ($) =>
       seq(
         optional($._above),
-        optional(field("visibility", "pub")),
+        visibility(),
         "struct",
         field("name", $.name),
         optional($._generics),
@@ -320,7 +327,7 @@ module.exports = grammar({
     field_decl: ($) =>
       seq(
         optional($._above),
-        optional(field("visibility", "pub")),
+        visibility(),
         field("name", $._postfix),
         ":",
         field("ty", $._operand),
@@ -356,7 +363,7 @@ module.exports = grammar({
     enum: ($) =>
       seq(
         optional($._above),
-        optional(field("visibility", "pub")),
+        visibility(),
         "enum",
         field("name", $.name),
         optional($._generics),
@@ -379,7 +386,7 @@ module.exports = grammar({
     trait: ($) =>
       seq(
         optional($._above),
-        optional(field("visibility", "pub")),
+        visibility(),
         optional(field("safety", "unsafe")),
         "trait",
         field("name", $.name),
@@ -391,7 +398,7 @@ module.exports = grammar({
     effect: ($) =>
       seq(
         optional($._above),
-        optional(field("visibility", "pub")),
+        visibility(),
         "effect",
         field("name", $.name),
         $._item_body,
@@ -447,7 +454,7 @@ module.exports = grammar({
     comptime_let: ($) => comptimeBinding($),
 
     _item_comptime_let: ($) =>
-      seq(optional($._above), optional(field("visibility", "pub")), comptimeBinding($)),
+      seq(optional($._above), visibility(), comptimeBinding($)),
 
     defer: ($) => seq("defer", field("value", $._expression)),
 

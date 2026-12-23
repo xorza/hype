@@ -7,9 +7,10 @@ use core::ops::Range;
 
 use collections::{IndexMap, index};
 use source::Location;
-use syntax::{BinaryOp, Node, NodeId, NodeList, Safety, TokenId, Visibility};
+use syntax::{BinaryOp, Node, NodeId, NodeList, Safety, TokenId};
 
 use crate::program::Program;
+use crate::program::audience::Audience;
 use crate::program::def::{Def, DefId, DefKind, Parent};
 use crate::program::destroys::Destroys;
 use crate::program::error::{Expected, SemaError};
@@ -31,17 +32,17 @@ use crate::value::Value;
 
 impl Resolver<'_> {
     /// The trait written at `node`, `Eq`, `cmp.Ord` or `Mul[Vec2]`, with `self_ty` for its
-    /// `Self`: a name of what is `wanted`, which an item seen as `visibility` names only where it is
+    /// `Self`: a name of what is `wanted`, which an item that `audience` sees names only where it is
     /// seen as far.
     pub(crate) fn trait_ref(
         &mut self,
         node: NodeId,
         self_ty: TyId,
-        visibility: Visibility,
+        audience: Audience,
         wanted: Wanted,
     ) -> Result<TraitRef, Reported> {
         let mut args = vec![Arg::Ty(self_ty)];
-        let def = self.trait_written(node, visibility, wanted, &mut args)?;
+        let def = self.trait_written(node, audience, wanted, &mut args)?;
         let args = self.program.args.intern(&args);
         Ok(TraitRef { def, args })
     }
@@ -51,7 +52,7 @@ impl Resolver<'_> {
     pub(crate) fn trait_written(
         &mut self,
         node: NodeId,
-        visibility: Visibility,
+        audience: Audience,
         wanted: Wanted,
         args: &mut Vec<Arg>,
     ) -> Result<DefId, Reported> {
@@ -86,7 +87,7 @@ impl Resolver<'_> {
                 return Err(self.error(SemaError::Expected { what, at }));
             }
         };
-        self.held_to(visibility, def, path);
+        self.held_to(audience, def, path);
         let params = self.program.generics[def].clone();
         let count = params.end - params.start - 1;
         let found = written.map_or(0, NodeList::len);
@@ -101,7 +102,7 @@ impl Resolver<'_> {
             let arg = self.nth(written, nth);
             let param = self.program.generic_params[index::to_usize(params.start + 1 + nth)];
             match param.kind {
-                GenericKind::Ty { .. } => args.push(Arg::Ty(self.ty(arg, visibility))),
+                GenericKind::Ty { .. } => args.push(Arg::Ty(self.ty(arg, audience))),
                 GenericKind::Value(Ok(ty)) => match self.value_arg(arg, ty) {
                     Ok(value) => args.push(Arg::Value(value)),
                     Err(reported) => result = Err(reported),
@@ -149,7 +150,7 @@ impl Resolver<'_> {
         // A derived impl's parameters are its type's, in their order.
         let header = if let Some(def) = derived {
             let self_ty = self.self_ty(def);
-            self.trait_ref(node, self_ty, Visibility::Private, Wanted::Trait)
+            self.trait_ref(node, self_ty, Audience::Module, Wanted::Trait)
         } else {
             let Node::Impl {
                 implemented, ty, ..
@@ -158,11 +159,11 @@ impl Resolver<'_> {
                 unreachable!("a written block's node is its `impl`");
             };
             let implemented = implemented.expect("an impl of a trait names it");
-            let self_ty = self.ty_behind(ty, Visibility::Private, Behind::Mark);
+            let self_ty = self.ty_behind(ty, Audience::Module, Behind::Mark);
             if self.program.types[self_ty] == TyKind::Error {
                 Err(Reported(()))
             } else {
-                self.trait_ref(implemented, self_ty, Visibility::Private, Wanted::Either)
+                self.trait_ref(implemented, self_ty, Audience::Module, Wanted::Either)
             }
         };
         self.program.impls[block].of = ImplOf::Trait {
@@ -203,7 +204,7 @@ impl Resolver<'_> {
                 self.error(SemaError::AssocBoundInImpl { at });
             }
             let value = if let Some(ty) = ty {
-                Ok(self.ty_behind(ty, Visibility::Private, Behind::Mark))
+                Ok(self.ty_behind(ty, Audience::Module, Behind::Mark))
             } else {
                 let at = self.program.def_location(def);
                 Err(self.error(SemaError::AssocTypeUnset { at }))
@@ -267,7 +268,7 @@ impl Resolver<'_> {
                 let Node::Impl { generics, .. } = self.node(node) else {
                     unreachable!("a written block's node is its `impl`");
                 };
-                self.param_bounds(generics, 0, Visibility::Private);
+                self.param_bounds(generics, 0, Audience::Module);
             }
         }
     }
@@ -282,12 +283,9 @@ impl Resolver<'_> {
 
     fn def_bounds(&mut self, def: DefId) {
         let Def {
-            kind,
-            node,
-            parent,
-            visibility,
-            ..
+            kind, node, parent, ..
         } = self.program.defs[def];
+        let audience = self.program.audience_of(def);
         // Each definition's own are read where it is: a body's comptime value has its
         // function's.
         if kind == DefKind::Comptime {
@@ -321,8 +319,8 @@ impl Resolver<'_> {
         let before = index::from_usize(before);
         match self.node(node) {
             Node::Fn { generics, uses, .. } => {
-                self.param_bounds(generics, before, visibility);
-                self.read_uses(def, uses, before + generics.len(), visibility);
+                self.param_bounds(generics, before, audience);
+                self.read_uses(def, uses, before + generics.len(), audience);
             }
             Node::Trait {
                 generics, bounds, ..
@@ -331,9 +329,9 @@ impl Resolver<'_> {
                     let Ok(Arg::Ty(self_ty)) = self.param_arg(0) else {
                         unreachable!("a trait's first parameter is its type, `Self`");
                     };
-                    self.bounds_of(bounds, self_ty, visibility);
+                    self.bounds_of(bounds, self_ty, audience);
                 }
-                self.param_bounds(generics, 1, visibility);
+                self.param_bounds(generics, 1, audience);
             }
             Node::AssocType { bounds, ty, .. } if let Parent::Trait(owner) = parent => {
                 if ty.is_some() {
@@ -344,7 +342,7 @@ impl Resolver<'_> {
                     && let Some(args) = self.own_args(owner)
                 {
                     let ty = self.intern(TyKind::Assoc(AssocTy { item: def, args }));
-                    self.bounds_of(bounds, ty, self.program.defs[owner].visibility);
+                    self.bounds_of(bounds, ty, self.program.audience_of(owner));
                 }
             }
             // A bound of a type's parameter is not checked yet where the type is named.
@@ -369,8 +367,8 @@ impl Resolver<'_> {
     }
 
     /// Reads the bounds of the parameters `list`, the first of which is at `first` of the
-    /// scope's run, as an item seen as `visibility` states them.
-    fn param_bounds(&mut self, list: NodeList, first: u32, visibility: Visibility) {
+    /// scope's run, as an item that `audience` sees states them.
+    fn param_bounds(&mut self, list: NodeList, first: u32, audience: Audience) {
         for nth in 0..list.len() {
             let Node::TypeParam {
                 bound: Some(bound), ..
@@ -381,16 +379,16 @@ impl Resolver<'_> {
             let Ok(Arg::Ty(ty)) = self.param_arg(first + nth) else {
                 continue;
             };
-            self.bounds_of(bound, ty, visibility);
+            self.bounds_of(bound, ty, audience);
         }
     }
 
     /// Reads the bound written at `node`, traits joined by `+`, of the type `ty`.
-    fn bounds_of(&mut self, node: NodeId, ty: TyId, visibility: Visibility) {
+    fn bounds_of(&mut self, node: NodeId, ty: TyId, audience: Audience) {
         let mut traits = Vec::new();
         self.bound_list(node, &mut traits);
         for written in traits {
-            if let Ok(trait_ref) = self.trait_ref(written, ty, visibility, Wanted::Trait) {
+            if let Ok(trait_ref) = self.trait_ref(written, ty, audience, Wanted::Trait) {
                 self.program.predicates.push(Bound {
                     trait_ref,
                     node: written,

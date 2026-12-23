@@ -1,7 +1,7 @@
-src/main.hype:3:1: error: `@non_exhaustive` marks a `pub enum`, whose variants other packages match
+src/main.hype:3:1: error: `@non_exhaustive` marks an `export enum`, whose variants other packages match
 @non_exhaustive
 ^^^^^^^^^^^^^^^
-src/main.hype:5:1: error: `@non_exhaustive` marks a `pub enum`, whose variants other packages match
+src/main.hype:5:1: error: `@non_exhaustive` marks an `export enum`, whose variants other packages match
 @non_exhaustive
 ^^^^^^^^^^^^^^^
 src/main.hype:13:18: error: an arm has a pattern for each value matched: 2, and this one has 1
@@ -43,18 +43,18 @@ src/main.hype:30:25: error: expected `bool`, found `i32`
 src/main.hype:35:11: error: this `match` does not cover `_`
     match shape { .Circle(_) => { }, .Empty => { } }
           ^^^^^
-shapes/src/main.hype:2:10: note: this enum is `@non_exhaustive`: another package covers the variants it may gain by `_`
-pub enum Shape { Circle(r: i32), Empty }
-         ^^^^^
+shapes/src/main.hype:2:13: note: this enum is `@non_exhaustive`: another package covers the variants it may gain by `_`
+export enum Shape { Circle(r: i32), Empty }
+            ^^^^^
 src/main.hype:37:11: error: this `match` does not cover `Shape.Empty`
     match shape { .Circle(_) => { } }
           ^^^^^
 src/main.hype:38:9: error: a pattern of `let` or `for` matches every value, and this one does not match `_`
     let .One = unit
         ^^^^
-shapes/src/main.hype:4:10: note: this enum is `@non_exhaustive`: another package covers the variants it may gain by `_`
-pub enum Unit { One }
-         ^^^^
+shapes/src/main.hype:4:13: note: this enum is `@non_exhaustive`: another package covers the variants it may gain by `_`
+export enum Unit { One }
+            ^^^^
 src/main.hype:43:15: error: this names a variant of what is matched, which is `i32`, and no enum
     match n { .Zero => { }, _ => { } }
               ^^^^^

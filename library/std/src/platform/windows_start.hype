@@ -2,7 +2,9 @@
 //! environment as lists of pointers to UTF-8, each ended by a zero.
 
 use mem.{align_of, size_of}
-use platform.utf16.Utf8Writer
+use panic.assert
+use platform.utf16.{Units, Utf8Writer}
+use slice.from_parts
 
 comptime SPACE = 0x20_u16
 comptime TAB = 0x9_u16
@@ -11,7 +13,7 @@ comptime BACKSLASH = 0x5c_u16
 
 /// Texts one after another, each ended by a zero, and where each starts. They are never given
 /// back.
-pub struct Texts { pub starts: *mut *mut u8, pub count: usize, writer: Utf8Writer }
+pub(parent) struct Texts { pub starts: *mut *mut u8, pub count: usize, writer: Utf8Writer }
 
 impl Texts {
     /// Room for `count` texts of `units` units in all.
@@ -42,7 +44,7 @@ impl Texts {
 /// The arguments a command line holds, the program's name the first, by the
 /// [rules of Microsoft's C](https://learn.microsoft.com/en-us/cpp/c-language/parsing-c-command-line-arguments),
 /// which whoever starts a program writes one for.
-pub unsafe fn args_of(line: *u16) -> Texts {
+pub(parent) unsafe fn args_of(line: *u16) -> Texts {
     unsafe {
         mut len = 0_usize
         while line.add(len).read() != 0 {
@@ -120,7 +122,7 @@ unsafe fn read_arg(from: *u16, texts: &mut Texts) -> *u16 {
 
 /// The texts of a block of them, each ended by a zero and the last by another, and a null after
 /// their pointers.
-pub unsafe fn vars_of(from: *u16) -> *mut *mut u8 {
+pub(parent) unsafe fn vars_of(from: *u16) -> *mut *mut u8 {
     unsafe {
         mut len = 0_usize
         mut count = 0_usize
@@ -165,3 +167,82 @@ unsafe fn heap_alloc(size: usize, align: usize) -> Option[*mut u8]
 
 @intrinsic
 fn out_of_memory() -> Never
+
+/// Whether the texts from `starts` on are `wanted`, `None` for one that is no UTF-8.
+fn are(starts: *mut *mut u8, wanted: &[Option[&Str]]) -> bool {
+    for nth in 0..wanted.len() {
+        let start = unsafe { starts.add(nth).read() }
+        mut len = 0_usize
+        while unsafe { start.add(len).read() } != 0 {
+            len += 1
+        }
+        if Str.from_bytes(unsafe { from_parts(start, len) }) != wanted[nth] {
+            return false
+        }
+    }
+    true
+}
+
+@test
+fn a_command_line_is_split_by_the_rules_of_c() {
+    let cases: Array[(line: &Str, args: &[&Str]), 11] = [
+        // The name: quotes hold spaces, and a backslash before one is itself.
+        (line: "a b", args: &["a", "b"]),
+        (line: "\"c:\\my games\\\" x", args: &["c:\\my games\\", "x"]),
+        (line: "", args: &[""]),
+        // Tabs and spaces part, and the last ones are none.
+        (line: "p  a\t b  ", args: &["p", "a", "b"]),
+        // An empty argument, and quotes inside one.
+        (line: "p \"\" a\"b c\"d", args: &["p", "", "ab cd"]),
+        // Backslashes: themselves, halved before a quote, and one left that makes it a character.
+        (line: "p a\\\\b \\\"c", args: &["p", "a\\\\b", "\"c"]),
+        (line: "p \"a\\\\\" b", args: &["p", "a\\", "b"]),
+        (line: "p a\\\\\\\"b", args: &["p", "a\\\"b"]),
+        // Two quotes between quotes are one, and outside them an empty text.
+        (line: "p \"a\"\"b\" c\"\"d", args: &["p", "a\"b", "cd"]),
+        // A quote with no end.
+        (line: "p \"a b", args: &["p", "a b"]),
+        // Of one, two, three and four bytes.
+        (line: "p zé€😀", args: &["p", "zé€😀"]),
+    ]
+    for (line:, args:) in &cases {
+        mut units = [
+            0_u16, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0,
+            0, 0, 0, 0,
+        ]
+        mut count = 0_usize
+        for unit in Units.new(line.as_bytes()) {
+            units[count] = unit
+            count += 1
+        }
+        let found = unsafe { args_of(units.as_slice().as_ptr()) }
+        assert(found.count == args.len())
+        for nth in 0..args.len() {
+            assert(are(unsafe { found.starts.add(nth) }, &[Some(args[nth])]))
+        }
+    }
+}
+
+@test
+fn half_a_pair_is_no_text() {
+    // A first with no second, a second alone, the two in the wrong order, the two, and the last at
+    // the end.
+    let line = [
+        0x70_u16, 0x20, 0xd83d, 0x20, 0xde00, 0x20, 0xde00, 0xd83d, 0x20, 0xd83d, 0xde00, 0x20,
+        0xd83d, 0,
+    ]
+    let args = unsafe { args_of(line.as_slice().as_ptr()) }
+    assert(args.count == 6)
+    assert(are(args.starts, &[Some("p"), None, None, None, Some("😀"), None]))
+}
+
+@test
+fn the_environment_ends_at_an_empty_text() {
+    // `A=1`, `=`, and `Z`, then the end; and none.
+    let block = [0x41_u16, 0x3d, 0x31, 0, 0x3d, 0, 0x5a, 0, 0]
+    let vars = unsafe { vars_of(block.as_slice().as_ptr()) }
+    assert(are(vars, &[Some("A=1"), Some("="), Some("Z")]))
+    assert(unsafe { vars.add(3).read() }.address() == 0)
+    let none = [0_u16, 0]
+    assert(unsafe { vars_of(none.as_slice().as_ptr()).read() }.address() == 0)
+}

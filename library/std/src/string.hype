@@ -7,45 +7,45 @@ use hash.{Hash, Hasher}
 use vec.Vec
 
 /// UTF-8 in memory of an allocator, as `Vec` holds its values.
-pub struct String[A = Heap] { bytes: Vec[u8, A] }
+export struct String[A = Heap] { bytes: Vec[u8, A] }
 
 impl[A: Alloc] String[A] {
     /// A text of no byte, which holds no memory yet.
-    pub fn new(alloc: A) -> String[A] {
+    export fn new(alloc: A) -> String[A] {
         String(bytes: Vec.new(alloc.move()))
     }
 
     /// The text of `value`: `String.from(heap, "${name}: ${hp}")`.
-    pub fn from[T: Show](alloc: A, value: T) -> String[A] {
+    export fn from[T: Show](alloc: A, value: T) -> String[A] {
         mut string = String.new(alloc.move())
         string.append(value.move())
         string.move()
     }
 
     /// The text of `bytes`, whose memory it keeps, or `None` where they are not UTF-8.
-    pub fn from_utf8(bytes: Vec[u8, A]) -> Option[String[A]] {
+    export fn from_utf8(bytes: Vec[u8, A]) -> Option[String[A]] {
         if Str.from_bytes(bytes.as_slice()) is None {
             return None
         }
         Some(String(bytes: bytes.move()))
     }
 
-    pub fn as_str(self: &Self) -> &Str {
+    export fn as_str(self: &Self) -> &Str {
         // The bytes are of a `Str`, or were read as one.
         unsafe { Str.from_bytes_unchecked(self.bytes.as_slice()) }
     }
 
     /// How many bytes it has.
-    pub fn len(self: &Self) -> usize {
+    export fn len(self: &Self) -> usize {
         self.bytes.len()
     }
 
-    pub fn is_empty(self: &Self) -> bool {
+    export fn is_empty(self: &Self) -> bool {
         self.bytes.is_empty()
     }
 
     /// Puts the text of `value` after its end: `log.append("${name} died")`.
-    pub fn append[T: Show](self: &mut Self, value: T) {
+    export fn append[T: Show](self: &mut Self, value: T) {
         value.show(&mut Writer.new(|text| self.push_text(text)))
     }
 
@@ -57,7 +57,7 @@ impl[A: Alloc] String[A] {
     }
 
     /// Leaves no byte, and keeps the memory.
-    pub fn clear(self: &mut Self) {
+    export fn clear(self: &mut Self) {
         self.bytes.clear()
     }
 }

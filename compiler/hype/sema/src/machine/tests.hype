@@ -20,10 +20,10 @@ comptime FUEL: u64 = 0xffff_ffff_ffff_ffff
 comptime CALLS_MAX: usize = 10_000
 
 /// A program of one module, `main`, with nothing wrong, and its `fn main`.
-pub struct Checked { pub program: Program, pub entry: InstanceId }
+export struct Checked { export program: Program, pub(parent) entry: InstanceId }
 
 impl Checked {
-    pub fn new(heap: Heap, main: &Str) -> Self {
+    export fn new(heap: Heap, main: &Str) -> Self {
         let (program: mut program, package:) = empty_program(heap)
         program.add_module(package, &["main"], file(heap, "src/main.hype", main)).drop()
         program.check()

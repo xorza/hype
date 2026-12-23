@@ -87,6 +87,7 @@ fn every_word_and_mark_is_one_token(heap: Heap) {
         "KwEffect effect",
         "KwElse else",
         "KwEnum enum",
+        "KwExport export",
         "KwExtern extern",
         "KwFail fail",
         "KwFalse false",

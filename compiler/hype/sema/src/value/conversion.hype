@@ -13,14 +13,14 @@ use value.scalar.{CHAR_NUMBER, Scalar, char_of}
 
 /// A type a [`Conversion`] is from or to.
 @derive(Copy, Eq, Hash)
-pub enum ConvertTy {
+export enum ConvertTy {
     Number(ty: NumberType),
     /// To one from any integer, and from one to a `u32` alone.
     Char,
 }
 
 impl ConvertTy {
-    pub fn of(scalar: Scalar) -> Option[Self] {
+    export fn of(scalar: Scalar) -> Option[Self] {
         match scalar {
             .Int(ty) => Some(ConvertTy.Number(NumberType.Int(ty))),
             .Float(ty) => Some(ConvertTy.Number(NumberType.Float(ty))),
@@ -29,7 +29,7 @@ impl ConvertTy {
         }
     }
 
-    pub fn scalar(self: Self) -> Scalar {
+    export fn scalar(self: Self) -> Scalar {
         match self {
             .Number(.Int(ty)) => Scalar.Int(ty),
             .Number(.Float(ty)) => Scalar.Float(ty),
@@ -38,7 +38,7 @@ impl ConvertTy {
     }
 
     /// The type of the number it is held as.
-    pub fn number(self: Self) -> NumberType {
+    export fn number(self: Self) -> NumberType {
         match self {
             .Number(ty) => ty,
             .Char => NumberType.Int(CHAR_NUMBER),
@@ -58,7 +58,7 @@ impl Show for ConvertTy {
 /// What a number becomes of another number type, as `DESIGN.md`'s Numbers section says, and a
 /// `char` and its number of each other.
 @derive(Copy, Eq, Hash, Show)
-pub enum Conversion {
+export enum Conversion {
     /// `T.from(x)`: the same number, a float's fraction dropped toward zero and a number
     /// rounded to the nearest float; a panic where the type does not hold it.
     Exact,
@@ -71,7 +71,12 @@ pub enum Conversion {
 impl Conversion {
     /// The conversion of the number of the type `from` whose bits are `bits` to the type
     /// `to`: the result's bits, a `bool`'s where it asks whether the number fits.
-    pub fn eval(self: Self, from: ConvertTy, to: ConvertTy, bits: u64) -> Result[u64, PanicKind] {
+    export fn eval(
+        self: Self,
+        from: ConvertTy,
+        to: ConvertTy,
+        bits: u64,
+    ) -> Result[u64, PanicKind] {
         let from = from.number()
         let to = match to {
             .Number(to) => to,

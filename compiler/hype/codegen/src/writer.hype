@@ -104,7 +104,7 @@ pub struct Job {
 /// Whether each function is held to be well formed, and what is read of each register to be what was
 /// put there, which only the compiler's own tests ask.
 @derive(Copy, Eq)
-pub enum Verify { Skip, Every }
+export enum Verify { Skip, Every }
 
 impl[M: Machine] Writer[M] {
     pub fn new(heap: Heap) -> Self {

@@ -2,12 +2,12 @@
 
 /// `start..end`: from `start`, and before `end`.
 @lang(range)
-pub struct Range[T] { pub start: T, pub end: T }
+export struct Range[T] { export start: T, export end: T }
 
 /// `start..=end`: from `start` to `end`, which is in it.
 @lang(range_inclusive)
-pub struct RangeInclusive[T] { pub start: T, pub end: T }
+export struct RangeInclusive[T] { export start: T, export end: T }
 
 /// `start..`, in the brackets of an index alone: from `start` to the last there is.
 @lang(range_from)
-pub struct RangeFrom[T] { pub start: T }
+export struct RangeFrom[T] { export start: T }

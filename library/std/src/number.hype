@@ -17,7 +17,7 @@ use string.String
 /// digits may follow, and an exponent, `-2.5e-3`, or `inf` or `NaN`, and is the nearest there is:
 /// one past the largest is out of range, and one nearer to zero than the smallest is zero.
 @lang(parse)
-pub trait Parse {
+export trait Parse {
     type Error
 
     fn parse(text: &Str) -> Result[Self, Self.Error]
@@ -27,7 +27,7 @@ pub trait Parse {
 @lang(parse_error)
 @derive(Copy, Eq, Show)
 @non_exhaustive
-pub enum ParseError {
+export enum ParseError {
     Empty,
     /// The first byte that cannot stand where it does, or the text's end where more is missing.
     NotANumber(at: usize),
@@ -36,7 +36,7 @@ pub enum ParseError {
 
 /// The number whose digits in `base`, from 2 to 36, are the whole of `text`, letters of either
 /// case, with no sign.
-pub fn parse_digits(text: &Str, base: u32) -> Result[u64, ParseError] {
+export fn parse_digits(text: &Str, base: u32) -> Result[u64, ParseError] {
     assert(base >= 2 && base <= 36)
     if text.is_empty() {
         fail ParseError.Empty

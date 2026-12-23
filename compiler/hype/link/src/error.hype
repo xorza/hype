@@ -5,7 +5,7 @@ use target.platform.Target
 
 /// An object that is no executable.
 @derive(Copy, Eq)
-pub enum LinkError {
+export enum LinkError {
     /// No executable is written for the target yet.
     Unsupported(target: Target),
     /// A jump or an address past what its instruction reaches, or more of something than

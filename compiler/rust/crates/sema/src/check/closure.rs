@@ -15,6 +15,7 @@ use crate::check::{Called, Checker, Expect, LoopFrame, Question, Reach, StatedAr
 use crate::hir::{
     Binding, BindingId, Borrow, Capture, CaptureBy, ClosureBody, Env, Expr, ExprId, Role,
 };
+use crate::program::audience::Audience;
 use crate::program::def::{Def, DefId, DefKind, Parent};
 use crate::program::error::{CaptureWhy, EffectCallee, Expected, SemaError};
 use crate::program::lazy::Lazy;
@@ -99,7 +100,7 @@ impl Checker<'_> {
             };
             let declared = self.names.program.ty_lists[taken.fn_ty.params][index::to_usize(nth)];
             if let Some(ty) = ty {
-                let written = self.names.ty(ty, Visibility::Private);
+                let written = self.names.ty(ty, Audience::Module);
                 if !self.fits(written, declared) {
                     let at = self.names.at(ty);
                     self.names.error(SemaError::Mismatch {

@@ -6,7 +6,7 @@ use platform.atomic.{atomic_compare_swap, atomic_load, atomic_store, atomic_swap
 
 /// A value that several threads change, one at a time: `counts.lock(|c| c.push(x))`. A closure that
 /// locks the `Mutex` it is called by never returns, or ends the program.
-pub struct Mutex[T] {
+export struct Mutex[T] {
     /// The system's lock, zero where nobody holds it.
     word: u64,
     value: T,
@@ -16,12 +16,12 @@ pub struct Mutex[T] {
 }
 
 impl[T] Mutex[T] {
-    pub fn new(value: T) -> Mutex[T] {
+    export fn new(value: T) -> Mutex[T] {
         Mutex(word: 0, value: value.move(), replaced: [])
     }
 
     /// What `f` gives of the value, which no other thread reaches until `f` returns.
-    pub fn lock[R](self: &Self, f: fn(&mut T) -> R) -> R {
+    export fn lock[R](self: &Self, f: fn(&mut T) -> R) -> R {
         let word: *u64 = &self.word
         let word = word.cast_mut()
         let value: *T = &self.value
@@ -34,7 +34,7 @@ impl[T] Mutex[T] {
     }
 
     /// The value, once nobody shares it.
-    pub fn into_value(self: Self) -> T {
+    export fn into_value(self: Self) -> T {
         let Mutex(word:, value:, replaced:) = self.move()
         value.move()
     }
@@ -46,10 +46,10 @@ unsafe impl[T: Send] Sync for Mutex[T] { }
 
 /// A number or a `bool` that several threads change, with no lock. Every operation on every
 /// `Atomic` runs in one order for all threads.
-pub struct Atomic[T] { word: u64 }
+export struct Atomic[T] { word: u64 }
 
 /// What an `Atomic` holds: each value as a `u64` of its own.
-pub trait AtomicValue {
+export trait AtomicValue {
     fn to_word(self: Self) -> u64
 
     /// The value `to_word` gave the word of.
@@ -57,25 +57,25 @@ pub trait AtomicValue {
 }
 
 impl[T: AtomicValue] Atomic[T] {
-    pub fn new(value: T) -> Atomic[T] {
+    export fn new(value: T) -> Atomic[T] {
         Atomic(word: value.to_word())
     }
 
-    pub fn load(self: &Self) -> T {
+    export fn load(self: &Self) -> T {
         T.from_word(unsafe { atomic_load(self.at()) })
     }
 
-    pub fn store(self: &Self, value: T) {
+    export fn store(self: &Self, value: T) {
         unsafe { atomic_store(self.at(), value.to_word()) }
     }
 
     /// The value it held, and `value` in its place.
-    pub fn swap(self: &Self, value: T) -> T {
+    export fn swap(self: &Self, value: T) -> T {
         T.from_word(unsafe { atomic_swap(self.at(), value.to_word()) })
     }
 
     /// Puts `new` in the place of `expected`, or gives what it holds where that is another value.
-    pub fn compare_swap(self: &Self, expected: T, new: T) -> Result[(), T] {
+    export fn compare_swap(self: &Self, expected: T, new: T) -> Result[(), T] {
         let expected = expected.to_word()
         let held = unsafe { atomic_compare_swap(self.at(), expected, new.to_word()) }
         if held == expected { Ok(()) } else { fail T.from_word(held) }
@@ -90,7 +90,7 @@ impl[T: AtomicValue] Atomic[T] {
 impl[T: AtomicValue + Copy + AddAssign[T]] Atomic[T] {
     /// The number it held, and the sum with `by` in its place. It panics where that does not fit,
     /// as `+` does, and leaves the number as it was.
-    pub fn add(self: &Self, by: T) -> T {
+    export fn add(self: &Self, by: T) -> T {
         mut held = self.load()
         while true {
             mut sum = held
@@ -106,7 +106,7 @@ impl[T: AtomicValue + Copy + AddAssign[T]] Atomic[T] {
 
 impl[T: AtomicValue + Copy + SubAssign[T]] Atomic[T] {
     /// The number it held, and the difference with `by` in its place, as `add` adds.
-    pub fn sub(self: &Self, by: T) -> T {
+    export fn sub(self: &Self, by: T) -> T {
         mut held = self.load()
         while true {
             mut rest = held

@@ -125,15 +125,14 @@ impl Checker<'_> {
     /// condition's is `bool`, a `comptime match`'s the `usize` that says which arm it picks, and
     /// a binding's what it states, or else its value's.
     fn comptime_body(&mut self, def: DefId) -> Result<(Mir, TyId), Reported> {
-        let Def {
-            node, visibility, ..
-        } = self.names.program.defs[def];
+        let Def { node, .. } = self.names.program.defs[def];
+        let audience = self.names.program.audience_of(def);
         self.function = Some(def);
         self.names.enter_function(def);
         let error_count = self.names.program.errors.len();
         let (value, stated) = match self.names.node(node) {
             Node::ComptimeLet { ty, value, .. } => {
-                (value, ty.map(|ty| self.names.ty(ty, visibility)))
+                (value, ty.map(|ty| self.names.ty(ty, audience)))
             }
             Node::Comptime { inner } => match self.names.node(inner) {
                 Node::If { condition, .. } => (condition, Some(self.bool)),

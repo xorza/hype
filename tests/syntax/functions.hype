@@ -64,3 +64,9 @@ async fn crawl(heap: Heap, url: &Str) uses Net {
 
 fn main() {
 }
+
+pub(parent) fn near() { }
+@inline pub(parent) async unsafe extern fn all_near() -> i32
+export unsafe fn wide() { }
+// `parent` is a word after `pub(` alone.
+fn parent(parent: i32) -> i32 { parent }

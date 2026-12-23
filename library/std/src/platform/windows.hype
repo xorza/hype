@@ -12,14 +12,14 @@ use platform.utf16.{Units, Utf8Writer}
 use ptr.from_address
 use slice
 
-pub comptime GENERIC_READ = 0x80000000_u32
-pub comptime GENERIC_WRITE = 0x40000000_u32
+pub(parent) comptime GENERIC_READ = 0x80000000_u32
+pub(parent) comptime GENERIC_WRITE = 0x40000000_u32
 /// All a write asks but to write anywhere, so each goes to the file's end.
 comptime APPEND = 0x120114_u32
 /// Others may read the file, write it and remove it while it is open, as on every other system.
-pub comptime SHARE_ALL = 7_u32
+pub(parent) comptime SHARE_ALL = 7_u32
 comptime CREATE_ALWAYS = 2_u32
-pub comptime OPEN_EXISTING = 3_u32
+pub(parent) comptime OPEN_EXISTING = 3_u32
 comptime OPEN_ALWAYS = 4_u32
 comptime FILE_ATTRIBUTE_NORMAL = 0x80_u32
 comptime FILE_ATTRIBUTE_READONLY = 1_u32
@@ -34,16 +34,16 @@ comptime MEM_RELEASE = 0x8000_u32
 comptime PAGE_READWRITE = 4_u32
 
 comptime ERROR_PATH_NOT_FOUND = 3_u32
-pub comptime ERROR_ACCESS_DENIED = 5_u32
+pub(parent) comptime ERROR_ACCESS_DENIED = 5_u32
 comptime ERROR_NO_MORE_FILES = 18_u32
-pub comptime ERROR_BROKEN_PIPE = 109_u32
+pub(parent) comptime ERROR_BROKEN_PIPE = 109_u32
 
 comptime ALL_PROCESSOR_GROUPS = 0xffff_u32
 /// A thread's stack, as large as the first thread's: the size is of what is set aside for it, and
 /// not of what it is given at once.
 comptime STACK = 0x800000_usize
 comptime STACK_SIZE_IS_RESERVED = 0x10000_u32
-pub comptime INFINITE = 0xffffffff_u32
+pub(parent) comptime INFINITE = 0xffffffff_u32
 
 /// What Ctrl-Z types.
 comptime CTRL_Z = 0x1a_u16
@@ -54,19 +54,19 @@ comptime CONSOLE_PIECE = 2047_usize
 comptime PIECE_MAX = 0x40000000_usize
 
 /// `size` bytes of new pages, readable and writable, or `None` where the system has none.
-pub unsafe fn map(size: usize) -> Option[*mut u8] {
+pub(parent) unsafe fn map(size: usize) -> Option[*mut u8] {
     let address = unsafe { kernel32.VirtualAlloc(0, size, MEM_COMMIT_RESERVE, PAGE_READWRITE) }
     if address == 0 { None } else { Some(from_address[u8](address)) }
 }
 
 /// Gives back all the pages one `map` gave.
-pub unsafe fn unmap(pointer: *mut u8) {
+pub(parent) unsafe fn unmap(pointer: *mut u8) {
     unsafe { kernel32.VirtualFree(pointer.address(), 0, MEM_RELEASE) }.drop()
 }
 
 /// Writes the first three of the words a program starts with, where that is still to be done: the
 /// system leaves them zero.
-pub unsafe fn fill_start(words: *mut usize) {
+pub(parent) unsafe fn fill_start(words: *mut usize) {
     unsafe {
         let count = words
         let args: *mut *mut *mut u8 = words.add(1).cast()
@@ -83,7 +83,7 @@ pub unsafe fn fill_start(words: *mut usize) {
 
 /// Whether the system takes two names, of a byte or more each, for one: whatever case their
 /// letters are in.
-pub fn is_same_variable(a: &[u8], b: &[u8]) -> bool {
+pub(parent) fn is_same_variable(a: &[u8], b: &[u8]) -> bool {
     if b.is_empty() {
         return false
     }
@@ -124,10 +124,10 @@ impl Wide {
 }
 
 /// A path as UTF-16, with a zero after it and room for two units more.
-pub struct WidePath { buffers: Array[Buffer, 3], len: usize }
+pub(parent) struct WidePath { buffers: Array[Buffer, 3], len: usize }
 
 /// `path` has less bytes than a buffer.
-pub fn new_wide_path(path: &Str) -> WidePath {
+pub(parent) fn new_wide_path(path: &Str) -> WidePath {
     // More units than a buffer has bytes, the last ones zero.
     mut wide = WidePath(buffers: [new_buffer(), new_buffer(), new_buffer()], len: 0)
     for unit in Units.new(path.as_bytes()) {
@@ -137,12 +137,12 @@ pub fn new_wide_path(path: &Str) -> WidePath {
 }
 
 impl WidePath {
-    pub fn start(self: &mut Self) -> *mut u16 {
+    pub(parent) fn start(self: &mut Self) -> *mut u16 {
         let start: *mut Array[Buffer, 3] = &mut self.buffers
         start.cast()
     }
 
-    pub fn push(self: &mut Self, unit: u16) {
+    pub(parent) fn push(self: &mut Self, unit: u16) {
         assert(self.len <= SIZE)
         unsafe { self.start().add(self.len).write(unit) }
         self.len += 1
@@ -162,7 +162,7 @@ impl WidePath {
     }
 }
 
-pub unsafe fn open(path: &Str, mode: OpenMode) -> Result[i32, IoError] {
+pub(parent) unsafe fn open(path: &Str, mode: OpenMode) -> Result[i32, IoError] {
     let access = match mode {
         .Read => GENERIC_READ,
         .Append => APPEND,
@@ -189,7 +189,7 @@ fn open_to_ask(path: &Str) -> Result[i32, IoError] {
     open_by(path, 0, OPEN_EXISTING, FILE_FLAG_BACKUP_SEMANTICS)
 }
 
-pub unsafe fn is_folder(path: &Str) -> Result[bool, IoError] {
+pub(parent) unsafe fn is_folder(path: &Str) -> Result[bool, IoError] {
     unsafe {
         let file = open_to_ask(path)?
         defer close(file)
@@ -203,7 +203,7 @@ pub unsafe fn is_folder(path: &Str) -> Result[bool, IoError] {
     }
 }
 
-pub unsafe fn list(path: &Str, give: &mut fn(&[u8])) -> Result[(), IoError] {
+pub(parent) unsafe fn list(path: &Str, give: &mut fn(&[u8])) -> Result[(), IoError] {
     mut pattern = new_wide_path(path)
     pattern.push(0x5c)
     pattern.push(0x2a)
@@ -252,13 +252,13 @@ fn give_bytes(units: &[u16], give: &mut fn(&[u8])) {
     }
 }
 
-pub unsafe fn make_folder(path: &Str) -> Result[(), IoError] {
+pub(parent) unsafe fn make_folder(path: &Str) -> Result[(), IoError] {
     mut path = new_wide_path(path)
     let made = unsafe { kernel32.CreateDirectoryW(path.start(), 0) }
     if made == 0 { fail path.error() } else { Ok(()) }
 }
 
-pub unsafe fn remove(path: &Str) -> Result[(), IoError] {
+pub(parent) unsafe fn remove(path: &Str) -> Result[(), IoError] {
     mut path = new_wide_path(path)
     unsafe {
         if kernel32.DeleteFileW(path.start()) != 0 {
@@ -283,13 +283,13 @@ pub unsafe fn remove(path: &Str) -> Result[(), IoError] {
     Ok(())
 }
 
-pub unsafe fn remove_folder(path: &Str) -> Result[(), IoError] {
+pub(parent) unsafe fn remove_folder(path: &Str) -> Result[(), IoError] {
     mut path = new_wide_path(path)
     let removed = unsafe { kernel32.RemoveDirectoryW(path.start()) }
     if removed == 0 { fail path.error() } else { Ok(()) }
 }
 
-pub unsafe fn rename(from: &Str, to: &Str) -> Result[(), IoError] {
+pub(parent) unsafe fn rename(from: &Str, to: &Str) -> Result[(), IoError] {
     mut from = new_wide_path(from)
     mut to = new_wide_path(to)
     let flags = MOVEFILE_REPLACE_EXISTING
@@ -297,7 +297,7 @@ pub unsafe fn rename(from: &Str, to: &Str) -> Result[(), IoError] {
     if is_moved == 0 { fail to.error() } else { Ok(()) }
 }
 
-pub unsafe fn real_path(path: &Str, give: &mut fn(&[u8])) -> Result[(), IoError] {
+pub(parent) unsafe fn real_path(path: &Str, give: &mut fn(&[u8])) -> Result[(), IoError] {
     unsafe {
         let file = open_to_ask(path)?
         defer close(file)
@@ -346,7 +346,7 @@ unsafe fn is_below_file(path: *mut u16) -> bool {
     false
 }
 
-pub unsafe fn read(file: i32, into: &mut [u8]) -> Result[usize, IoError] {
+pub(parent) unsafe fn read(file: i32, into: &mut [u8]) -> Result[usize, IoError] {
     let len = piece(into.len())
     mut count = 0_u32
     let is_read = unsafe { kernel32.ReadFile(handle(file), into.as_mut_ptr(), len, &mut count, 0) }
@@ -358,23 +358,23 @@ pub unsafe fn read(file: i32, into: &mut [u8]) -> Result[usize, IoError] {
     Ok(usize.from(count))
 }
 
-pub unsafe fn write(file: i32, bytes: &[u8]) -> Result[usize, IoError] {
+pub(parent) unsafe fn write(file: i32, bytes: &[u8]) -> Result[usize, IoError] {
     let len = piece(bytes.len())
     mut count = 0_u32
     let is_written = unsafe { kernel32.WriteFile(handle(file), bytes.as_ptr(), len, &mut count, 0) }
     if is_written == 0 { fail error(unsafe { last_error() }) } else { Ok(usize.from(count)) }
 }
 
-pub fn piece(len: usize) -> u32 {
+pub(parent) fn piece(len: usize) -> u32 {
     u32.from(if len > PIECE_MAX { PIECE_MAX } else { len })
 }
 
-pub unsafe fn close(file: i32) {
+pub(parent) unsafe fn close(file: i32) {
     unsafe { kernel32.CloseHandle(handle(file)) }.drop()
 }
 
 /// The console a standard stream is, or `None` where it is a file or a pipe.
-pub unsafe fn console(stream: i32) -> Option[isize] {
+pub(parent) unsafe fn console(stream: i32) -> Option[isize] {
     let stream = handle(stream)
     mut mode = 0_u32
     let is_console = unsafe { kernel32.GetConsoleMode(stream, &mut mode) } != 0
@@ -383,7 +383,7 @@ pub unsafe fn console(stream: i32) -> Option[isize] {
 
 /// Writes the whole text to a console as UTF-16, as it reads bytes in a code page that may lack
 /// the characters.
-pub unsafe fn print(console: isize, text: &Str) -> Result[(), IoError] {
+pub(parent) unsafe fn print(console: isize, text: &Str) -> Result[(), IoError] {
     mut buffer = new_buffer()
     let units: *mut u16 = buffer.as_mut_slice().as_mut_ptr().cast()
     let room = 2048_usize
@@ -423,7 +423,7 @@ pub unsafe fn print(console: isize, text: &Str) -> Result[(), IoError] {
 }
 
 /// The time since the system started.
-pub unsafe fn now_ns() -> i64 {
+pub(parent) unsafe fn now_ns() -> i64 {
     mut count = 0_i64
     mut per_s = 0_i64
     unsafe {
@@ -435,23 +435,23 @@ pub unsafe fn now_ns() -> i64 {
 }
 
 /// Takes a lock, an `SRWLOCK`, which is zero where nobody holds it.
-pub unsafe fn lock(word: *mut u64) {
+pub(parent) unsafe fn lock(word: *mut u64) {
     unsafe { kernel32.AcquireSRWLockExclusive(word) }
 }
 
-pub unsafe fn unlock(word: *mut u64) {
+pub(parent) unsafe fn unlock(word: *mut u64) {
     unsafe { kernel32.ReleaseSRWLockExclusive(word) }
 }
 
 /// How many processors the program may run on.
-pub unsafe fn processors() -> usize {
+pub(parent) unsafe fn processors() -> usize {
     let count = unsafe { kernel32.GetActiveProcessorCount(ALL_PROCESSOR_GROUPS) }
     if count == 0 { 1 } else { usize.from(count) }
 }
 
 /// Starts a thread, given `argument`, and says whether it could. The first word at `thread` is what
 /// `wait_thread` waits for.
-pub unsafe fn start_thread(thread: *mut u64, argument: *mut u8) -> bool {
+pub(parent) unsafe fn start_thread(thread: *mut u64, argument: *mut u8) -> bool {
     let handle = unsafe {
         kernel32.CreateThread(0, STACK, thread_entry(), argument, STACK_SIZE_IS_RESERVED, 0)
     }
@@ -463,7 +463,7 @@ pub unsafe fn start_thread(thread: *mut u64, argument: *mut u8) -> bool {
 }
 
 /// Waits for the end of a thread.
-pub unsafe fn wait_thread(thread: *mut u64) {
+pub(parent) unsafe fn wait_thread(thread: *mut u64) {
     unsafe {
         let handle: isize = thread.cast().read()
         kernel32.WaitForSingleObject(handle, INFINITE).drop()
@@ -472,12 +472,12 @@ pub unsafe fn wait_thread(thread: *mut u64) {
 }
 
 /// A number no other thread of the program has, which is not zero.
-pub unsafe fn thread_id() -> u64 {
+pub(parent) unsafe fn thread_id() -> u64 {
     u64.from(unsafe { kernel32.GetCurrentThreadId() })
 }
 
 /// Stops this thread until the program ends.
-pub unsafe fn halt() -> Never {
+pub(parent) unsafe fn halt() -> Never {
     loop {
         unsafe { kernel32.Sleep(INFINITE) }
     }
@@ -485,7 +485,7 @@ pub unsafe fn halt() -> Never {
 
 /// Reads what a person typed at a console, up to the end of a line at most, into 4 bytes or more. As
 /// UTF-16, as it gives bytes in a code page that may lack the characters.
-pub unsafe fn read_console(console: isize, into: &mut [u8]) -> Result[usize, IoError] {
+pub(parent) unsafe fn read_console(console: isize, into: &mut [u8]) -> Result[usize, IoError] {
     mut buffer = new_buffer()
     let units: *mut u16 = buffer.as_mut_slice().as_mut_ptr().cast()
     // Three bytes a unit at most, and one more where the last is the first of a character's two: they
@@ -527,7 +527,7 @@ unsafe fn read_units(console: isize, into: *mut u16, wanted: usize) -> Result[us
 
 /// The handle of an open file or of a standard stream, `STD_INPUT_HANDLE`, `STD_OUTPUT_HANDLE`
 /// or `STD_ERROR_HANDLE`.
-pub fn handle(file: i32) -> isize {
+pub(parent) fn handle(file: i32) -> isize {
     match file {
         0 => unsafe { kernel32.GetStdHandle(0xfffffff6) },
         1 => unsafe { kernel32.GetStdHandle(0xfffffff5) },
@@ -536,12 +536,12 @@ pub fn handle(file: i32) -> isize {
     }
 }
 
-pub unsafe fn last_error() -> u32 {
+pub(parent) unsafe fn last_error() -> u32 {
     unsafe { kernel32.GetLastError() }
 }
 
 /// The error a number of `GetLastError` stands for.
-pub fn error(code: u32) -> IoError {
+pub(parent) fn error(code: u32) -> IoError {
     match code {
         2 => IoError.NotFound,
         3 => IoError.NotFound,

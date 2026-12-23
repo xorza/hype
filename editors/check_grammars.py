@@ -31,6 +31,7 @@ import xml.etree.ElementTree as ET
 from concurrent.futures import ProcessPoolExecutor, ThreadPoolExecutor
 from pathlib import Path
 
+VISIBILITY = {"export": "Exported", "parent": "Parent", "pub": "Package", None: "Private"}
 UNARY = {
     ("-",): "Neg",
     ("!",): "Not",
@@ -112,7 +113,8 @@ class Dumper:
                 else:
                     assert ty.startswith("Option"), f"{kind}.{name} is missing"
             elif ty == "Visibility":
-                line += f" {name}={'Public' if 'pub' in tokens else 'Private'}"
+                level = next((word for word in ("export", "parent", "pub") if word in tokens), None)
+                line += f" {name}={VISIBILITY[level]}"
             elif ty == "Asyncness":
                 line += f" {name}={'Async' if 'async' in tokens else 'Plain'}"
             elif ty == "EffectForm":
@@ -370,7 +372,7 @@ SOURCE_EXPECTATIONS = r"""
 ["await" "catch" "else" "fail" "for" "if" "in" "is" "loop" "match" "return" "while"] @p08.keyword.control
 "fn" @p08.storage.type.function
 ["struct" "enum" "trait" "effect" "impl"] @p08.storage.type
-["let" "mut" "comptime" "pub" "async" "extern" "unsafe" "move" "dyn"] @p08.storage.modifier
+["let" "mut" "comptime" "export" "pub" "parent" "async" "extern" "unsafe" "move" "dyn"] @p08.storage.modifier
 ["use" "uses" "with" "defer"] @p08.keyword.other
 (fn "from" @p08.keyword.other)
 (fn_type "from" @p08.keyword.other)

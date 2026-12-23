@@ -25,11 +25,11 @@ pub enum Place {
 }
 
 /// What the disk says of a file that is in a package.
-pub struct Homed {
+export struct Homed {
     /// The folder of the workspace, or of the package in none.
-    pub folder: String,
+    export folder: String,
     /// A module may have the name of a manifest.
-    pub kind: FileKind,
+    export kind: FileKind,
 }
 
 /// What a document is checked in.

@@ -8,6 +8,7 @@ use check.traits.{Sought, is_in_scope, traits_of}
 use hir.ExprId
 use program.adt
 use program.adt.{is_enum, variant_fields}
+use program.audience.sees
 use program.cursor.{OfferedField, OfferedFunction, Slot}
 use program.def.{DefId, DefKind}
 use program.error.SemaError
@@ -21,7 +22,7 @@ use std.cmp.Eq
 use std.iter.Iterator
 use std.marker.Copy
 use std.vec.Vec
-use syntax.node.{Node, NodeId, NodeList, Visibility}
+use syntax.node.{Node, NodeId, NodeList}
 use syntax.token.TokenId
 
 /// What a function is offered on.
@@ -33,7 +34,12 @@ enum On {
 }
 
 /// Says what may stand after the dot of `base`, where the cursor is, at `name`.
-pub fn after_dot(checker: &mut Checker, base: NodeId, name: TokenId, node: NodeId) -> ExprId {
+pub(parent) fn after_dot(
+    checker: &mut Checker,
+    base: NodeId,
+    name: TokenId,
+    node: NodeId,
+) -> ExprId {
     let at = checker.names.at_token(name)
     checker.names.error(SemaError.Unresolved(at)).drop()
     if checker.module_before_dot(base) is Some(module) {
@@ -177,7 +183,7 @@ fn offer_functions(
 
 /// Says which fields may be named in `written`, the fields of a value or a pattern of `of`, where the cursor
 /// is among them.
-pub fn among_fields(checker: &mut Checker, of: FieldsOf, written: NodeList) {
+pub(parent) fn among_fields(checker: &mut Checker, of: FieldsOf, written: NodeList) {
     if checker.names.program.cursor is None {
         return
     }
@@ -235,9 +241,10 @@ fn offer_fields(checker: &mut Checker, of: FieldsOf, out: &mut Vec[OfferedField]
         },
     }
     let file = checker.names.program.def_file(owner)
-    let is_own = checker.names.program.defs[owner].module == checker.names.module()
+    let module = checker.names.program.defs[owner].module
+    let from = checker.names.module()
     for field in &fields {
-        if !is_own && of is .Struct(..) && field.visibility == Visibility.Private {
+        if of is .Struct(..) && !sees(checker.names.program, from, module, field.visibility) {
             continue
         }
         let ty = declared(checker, field.ty, args)

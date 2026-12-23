@@ -9,6 +9,7 @@ use syntax::{Node, NodeId, NodeList, TokenId, TokenKind, Visibility};
 
 use crate::hir::BindingId;
 use crate::program::Program;
+use crate::program::audience::Audience;
 use crate::program::builtin::Builtin;
 use crate::program::def::{Def, DefId, DefKind, Parent};
 use crate::program::error::{ArgOf, LangUse, SemaError};
@@ -704,9 +705,11 @@ impl<'p> Resolver<'p> {
         let Some(&def) = self.program.modules[module].items.get(&name) else {
             return Err(self.error(SemaError::Unresolved { at }));
         };
-        if self.program.defs[def].visibility == Visibility::Private && module != self.module {
-            let declared = self.program.def_location(def);
-            return Err(self.error(SemaError::Private { at, declared }));
+        if !self
+            .program
+            .sees(self.module, module, self.program.defs[def].visibility)
+        {
+            return Err(self.unseen(def, at));
         }
         Ok(def)
     }
@@ -724,12 +727,18 @@ impl<'p> Resolver<'p> {
         }
     }
 
-    /// How far what two visibilities both apply to is seen.
-    const fn seen(a: Visibility, b: Visibility) -> Visibility {
-        match (a, b) {
-            (Visibility::Public, Visibility::Public) => Visibility::Public,
-            (Visibility::Private, _) | (_, Visibility::Private) => Visibility::Private,
-        }
+    /// Reports that `def`, named at `at`, is not seen there.
+    pub(crate) fn unseen(&mut self, def: DefId, at: Location) -> Reported {
+        let declared = self.program.def_location(def);
+        let seen = self.program.audience_of(def);
+        self.error(SemaError::Unseen { at, declared, seen })
+    }
+
+    /// Who sees a field of `owner` declared with `visibility`: who sees the struct too.
+    pub(super) fn member_audience(&self, owner: DefId, visibility: Visibility) -> Audience {
+        let module = self.program.defs[owner].module;
+        let member = self.program.audience(module, visibility);
+        self.program.both(member, self.program.audience_of(owner))
     }
 
     /// Reads the type of every `impl` block, and the header of every impl of a trait with
@@ -748,7 +757,7 @@ impl<'p> Resolver<'p> {
             let Node::Impl { ty: written, .. } = self.node(node) else {
                 unreachable!("a block's node is its `impl`");
             };
-            let ty = self.ty_behind(written, Visibility::Private, Behind::Mark);
+            let ty = self.ty_behind(written, Audience::Module, Behind::Mark);
             let at = self.at(written);
             let target = match (mark, self.program.types[ty]) {
                 (_, TyKind::Error) => Err(Reported(())),

@@ -8,7 +8,7 @@ use syntax.node.NodeId
 /// A trait with an argument for each of its parameters, `Self` the first: what a bound asks of
 /// a type, and what an impl gives one.
 @derive(Copy, Eq, Hash)
-pub struct TraitRef { pub def: DefId, pub args: ArgsId }
+export struct TraitRef { export def: DefId, pub args: ArgsId }
 
 /// A bound a definition or an `impl` block states of its parameters: `T: Eq` and `Self: Eq` of
 /// a trait's own are `Eq[T]` and `Eq[Self]`.

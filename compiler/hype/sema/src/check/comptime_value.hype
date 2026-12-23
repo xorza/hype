@@ -7,6 +7,7 @@ use hir.{Expr, ExprId}
 use machine.Machine
 use mir.Mir
 use program.{COMPTIME_CALLS_MAX, NO_ARGS, NO_EFFECTS, NO_POSITIONS, Program}
+use program.audience.audience_of
 use program.comptime_value.{Comptime, ComptimeValue}
 use program.def.{Def, DefId}
 use program.error.SemaError
@@ -121,14 +122,15 @@ pub fn evaluate(
 /// condition's is `bool`, a `comptime match`'s the `usize` that says which arm it picks, and
 /// a binding's what it states, or else its value's.
 fn comptime_body(checker: &mut Checker, def: DefId) -> Result[(mir: Mir, ty: TyId), Reported] {
-    let Def(node:, visibility:, ..) = checker.names.program.defs[def]
+    let node = checker.names.program.defs[def].node
+    let audience = audience_of(checker.names.program, def)
     checker.function = Some(def)
     checker.names.enter_function(def)
     let error_count = checker.names.program.errors.len()
     let (value:, stated:) = match checker.names.node(node) {
         .ComptimeLet(ty:, value:, ..) => {
             (value:, stated: match ty {
-                Some(ty) => Some(types.ty(&mut checker.names, ty, visibility)),
+                Some(ty) => Some(types.ty(&mut checker.names, ty, audience)),
                 None => None,
             })
         },
@@ -176,7 +178,7 @@ fn comptime_body(checker: &mut Checker, def: DefId) -> Result[(mir: Mir, ty: TyI
 }
 
 /// A name of the `comptime` binding `def`, written at `node`: the value it computed.
-pub fn comptime_value(checker: &mut Checker, def: DefId, node: NodeId) -> ExprId {
+pub(parent) fn comptime_value(checker: &mut Checker, def: DefId, node: NodeId) -> ExprId {
     let at = checker.names.at(node)
     // Computed where it is declared, a body's, or else of a module, which sees no name a
     // body declares.
@@ -189,7 +191,7 @@ pub fn comptime_value(checker: &mut Checker, def: DefId, node: NodeId) -> ExprId
 
 /// `comptime NAME = value` in a body, at `node`: computed where it stands, whether or not
 /// it is named, and visible from the next statement on, as a binding is.
-pub fn comptime_let(checker: &mut Checker, node: NodeId) -> ExprId {
+pub(parent) fn comptime_let(checker: &mut Checker, node: NodeId) -> ExprId {
     let (name:, ty:, value:) = match checker.names.node(node) {
         .ComptimeLet(name:, ty:, value:, ..) => (name:, ty:, value:),
         _ => { panic("a `comptime` binding's node") },
@@ -233,7 +235,12 @@ pub fn comptime_let(checker: &mut Checker, node: NodeId) -> ExprId {
 
 /// `comptime if condition { … } else { … }`, at `node`. An `if` after the `else` is chosen by
 /// the same way, and is declared as itself.
-pub fn comptime_if(checker: &mut Checker, inner: NodeId, node: NodeId, expect: Expect) -> ExprId {
+pub(parent) fn comptime_if(
+    checker: &mut Checker,
+    inner: NodeId,
+    node: NodeId,
+    expect: Expect,
+) -> ExprId {
     mut branches = Vec.new(checker.heap)
     mut chosen = None
     mut at = inner
@@ -262,7 +269,7 @@ pub fn comptime_if(checker: &mut Checker, inner: NodeId, node: NodeId, expect: E
 }
 
 /// `comptime match value { arms }`, at `node`: each arm's value is as if it stood in braces.
-pub fn comptime_match(
+pub(parent) fn comptime_match(
     checker: &mut Checker,
     arms: NodeList,
     node: NodeId,
@@ -355,7 +362,7 @@ fn is_chosen_alone(checker: &Checker) -> bool {
 
 /// The braces of a `comptime if` among the items of a list, or the `if` after its `else`.
 @derive(Copy)
-pub struct Picked {
+pub(parent) struct Picked {
     /// Whose items are the list's.
     pub taken: Option[NodeId],
     /// Whose items are checked, and are none of the list.
@@ -365,7 +372,11 @@ pub struct Picked {
 /// The braces that `branches`, an `if` whose condition is declared as `node`, picks as the
 /// program is compiled, or the `if` after its `else`: none where nothing holds and there is
 /// no `else`.
-pub fn picked(checker: &mut Checker, branches: NodeId, node: NodeId) -> Result[Picked, Reported] {
+pub(parent) fn picked(
+    checker: &mut Checker,
+    branches: NodeId,
+    node: NodeId,
+) -> Result[Picked, Reported] {
     let (condition:, then:, otherwise:) = match checker.names.node(branches) {
         .If(condition:, then:, otherwise:) => (condition:, then:, otherwise:),
         _ => { panic("a `comptime` here is before an `if`") },

@@ -57,28 +57,28 @@ fn main()
 //- before/package
 name = "corpus.before"
 //- before/point
-pub struct Point { }
+export struct Point { }
 
-pub fn point() -> Point {
+export fn point() -> Point {
     Point()
 }
 //- after/package
 name = "corpus.after"
 //- after/point
-pub struct NewPoint { }
+export struct NewPoint { }
 
-pub fn new_point() -> NewPoint {
+export fn new_point() -> NewPoint {
     NewPoint()
 }
 
 impl NewPoint {
-    pub fn score(self: &Self) -> i32 {
+    export fn score(self: &Self) -> i32 {
         2
     }
     fn hidden(self: &Self) -> i32 {
         20
     }
-    pub fn seen(self: &Self) -> i32 {
+    export fn seen(self: &Self) -> i32 {
         self.hidden()
     }
 }

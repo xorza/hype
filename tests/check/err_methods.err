@@ -127,13 +127,13 @@ src/main.hype:53:5: error: `lost` is not declared
 src/main.hype:54:16: error: `Never` has no method `heal`
     (loop { }).heal(1)
                ^^^^
-src/world.hype:9:22: error: `Secret` is private: what a `pub` item declares names only `pub` types, traits and effects
+src/world.hype:9:22: error: `Secret` is private to its module, and what is `pub` names it
     pub fn leak() -> Secret { Secret() }
                      ^^^^^^
 src/world.hype:3:8: note: declared here
 struct Secret { }
        ^^^^^^
-src/world.hype:10:40: error: `Secret` is private: what a `pub` item declares names only `pub` types, traits and effects
+src/world.hype:10:40: error: `Secret` is private to its module, and what is `pub` names it
     pub fn takes(self: &Self, secret: &Secret) { }
                                        ^^^^^^
 src/world.hype:3:8: note: declared here

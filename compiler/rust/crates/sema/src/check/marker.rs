@@ -3,11 +3,12 @@
 use alloc::vec::Vec;
 
 use collections::index;
-use syntax::{Node, NodeId, NodeList, TokenId, Visibility};
+use syntax::{Node, NodeId, NodeList, TokenId};
 
 use crate::check::Checker;
 use crate::check::pattern::Constructor;
 use crate::hir::ExprId;
+use crate::program::audience::Audience;
 use crate::program::def::DefId;
 use crate::program::error::SemaError;
 use crate::program::impl_block::Owner;
@@ -130,7 +131,7 @@ impl Checker<'_> {
         };
         let run = of.and_then(|of| self.names.program.marker_runs.get(&of).cloned());
         let of = self.names.nth(args, 0);
-        let ty = self.names.ty(of, Visibility::Private);
+        let ty = self.names.ty(of, Audience::Module);
         if ty == self.error {
             return Some(self.error_expr(node));
         }

@@ -1,9 +1,9 @@
 File
   items:
     Struct visibility=Private name=Skip
-    Struct visibility=Public name=Player
+    Struct visibility=Package name=Player
       members:
-        FieldDecl visibility=Public
+        FieldDecl visibility=Package
           name: Name name
           ty: Name String
         FieldDecl visibility=Private
@@ -301,3 +301,25 @@ File
               Name T
       ret: Name T
       body: Block
+    Struct visibility=Exported name=Seen
+      members:
+        FieldDecl visibility=Private
+          name: Name own
+          ty: Name i32
+        FieldDecl visibility=Parent
+          name: Name near
+          ty: Name i32
+        FieldDecl visibility=Package
+          name: Name here
+          ty: Name i32
+        FieldDecl visibility=Exported
+          attributes:
+            Attribute
+              value: Name Skip
+          name: Name wide
+          ty: Name i32
+    Enum visibility=Parent name=Near
+      variants:
+        Variant name=A
+    ComptimeLet visibility=Parent name=NEAR
+      value: Int 1

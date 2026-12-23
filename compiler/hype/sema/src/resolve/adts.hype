@@ -3,6 +3,7 @@
 use collections.bit_set.BitSet
 use collections.id.Run
 use program.adt.adt_fields
+use program.audience.{Audience, audience_of}
 use program.def.{Def, DefId, DefKind}
 use program.deprecated.{is_deprecated, read_deprecated}
 use program.error.SemaError
@@ -132,7 +133,7 @@ fn markers(resolver: &mut Resolver, def: DefId, attributes: NodeList) -> Result[
             resolver.program.must_close.insert(def, MustClose.Marked).drop()
         } else if is_marker(resolver, attribute, "non_exhaustive") {
             let Def(kind:, visibility:, ..) = resolver.program.defs[def]
-            if kind == DefKind.Enum && visibility == Visibility.Public {
+            if kind == DefKind.Enum && visibility == Visibility.Exported {
                 resolver.program.non_exhaustive.insert(def)
             } else {
                 let at = resolver.at(attribute)
@@ -198,7 +199,7 @@ fn read_fields(resolver: &mut Resolver, def: DefId) -> Result[Run, Reported] {
 }
 
 /// Reads each of a list of members, or of the markers of one, by `read`, whatever is wrong with another.
-pub fn each_member(
+pub(parent) fn each_member(
     resolver: &mut Resolver,
     members: NodeList,
     mut read: &mut fn(&mut Resolver, NodeId) -> Result[(), Reported],
@@ -239,12 +240,12 @@ fn read_variants(resolver: &mut Resolver, def: DefId) -> Result[Run, Reported] {
     }
     markers?
     mut result = Ok(())
-    let visibility = resolver.program.defs[def].visibility
+    let audience = audience_of(resolver.program, def)
     resolver.fields.clear()
     resolver.variants.clear()
     for nth in 0..variants.len() {
         let node = resolver.nth(variants, nth)
-        match variant(resolver, def, node, visibility) {
+        match variant(resolver, def, node, audience) {
             Ok(variant) => resolver.variants.push(variant.move()),
             Err(reported) => result = Err(reported),
         }
@@ -264,13 +265,13 @@ fn read_variants(resolver: &mut Resolver, def: DefId) -> Result[Run, Reported] {
     Ok(Run.new(start, resolver.program.variants.len()))
 }
 
-/// Reads one variant of an enum seen as `visibility`, its fields the next of
+/// Reads one variant of an enum that `audience` sees, its fields the next of
 /// `self.fields`.
 pub fn variant(
     resolver: &mut Resolver,
     owner: DefId,
     node: NodeId,
-    visibility: Visibility,
+    audience: Audience,
 ) -> Result[Variant, Reported] {
     let (attributes:, name:, fields:) = match resolver.node(node) {
         .Variant(attributes:, name:, fields:, ..) => (attributes:, name:, fields:),
@@ -331,7 +332,7 @@ pub fn variant(
             },
             _ => { },
         }
-        if written == Visibility.Public {
+        if written != Visibility.Private {
             let at = resolver.at(member)
             result = Err(resolver.error(SemaError.PubInVariant(at)))
             continue
@@ -375,7 +376,7 @@ pub fn variant(
             result = Err(resolver.error(SemaError.Redeclared(at:, first:)))
             continue
         }
-        let ty = match stored_ty(resolver, ty, visibility) {
+        let ty = match stored_ty(resolver, ty, audience) {
             Ok(ty) => ty,
             Err(reported) => {
                 result = Err(reported)
@@ -383,6 +384,7 @@ pub fn variant(
             },
         }
         resolver.note_field(token, member, ty)
+        let visibility = resolver.program.defs[owner].visibility
         resolver.fields.push(Field(name: field_symbol, ty:, visibility:, node: member))
     }
     result?
@@ -392,7 +394,11 @@ pub fn variant(
 }
 
 /// Reads one member of a struct, the next of `self.fields`.
-pub fn field(resolver: &mut Resolver, owner: DefId, member: NodeId) -> Result[Field, Reported] {
+pub(parent) fn field(
+    resolver: &mut Resolver,
+    owner: DefId,
+    member: NodeId,
+) -> Result[Field, Reported] {
     let (attributes:, visibility:, name:, ty:) = match resolver.node(member) {
         .FieldDecl(attributes:, visibility:, name:, ty:, ..) => (
             attributes:,
@@ -423,7 +429,7 @@ pub fn field(resolver: &mut Resolver, owner: DefId, member: NodeId) -> Result[Fi
         fail resolver.error(SemaError.Redeclared(at:, first:))
     }
     // A field is seen outside its module where it and its struct both are `pub`.
-    let seen = Resolver.seen(resolver.program.defs[owner].visibility, visibility)
+    let seen = resolver.member_audience(owner, visibility)
     let ty = stored_ty(resolver, ty, seen)?
     resolver.program.field_indices.insert(MemberKey(def: owner, name: symbol), position).drop()
     resolver.note_field(token, member, ty)
@@ -432,7 +438,7 @@ pub fn field(resolver: &mut Resolver, owner: DefId, member: NodeId) -> Result[Fi
 
 /// Keeps the markers of the field or the variant `member` of `owner`: `@deprecated`, and the
 /// program's own.
-pub fn member_markers(
+pub(parent) fn member_markers(
     resolver: &mut Resolver,
     owner: DefId,
     member: NodeId,
@@ -456,12 +462,12 @@ fn own_field(resolver: &mut Resolver, def: DefId, member: NodeId) -> Result[(), 
 }
 
 /// The type a field states at `node`, where a value may be held in one.
-pub fn stored_ty(
+pub(parent) fn stored_ty(
     resolver: &mut Resolver,
     node: NodeId,
-    visibility: Visibility,
+    audience: Audience,
 ) -> Result[TyId, Reported] {
-    let ty = ty(resolver, node, visibility)
+    let ty = ty(resolver, node, audience)
     if names_fmt(resolver, ty) {
         let at = resolver.at(node)
         fail resolver.error(SemaError.FmtField(at))
@@ -571,7 +577,7 @@ fn open(
 
 /// Adds an edge from `field` for each struct or enum a value of `ty` holds by value:
 /// one with arguments, and each of its arguments it holds so.
-pub fn held(
+pub(parent) fn held(
     resolver: &Resolver,
     field: usize,
     ty: TyId,

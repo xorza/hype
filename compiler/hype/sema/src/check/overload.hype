@@ -29,7 +29,7 @@ use value.bin_op.BinOp
 
 /// Whether an operator on a value of the type is the compiler's: a number's, a `char`'s, a `bool`'s,
 /// a number literal's whose type is not known yet, and one reported or never reached.
-pub fn is_builtin_operand(checker: &Checker, ty: TyId) -> bool {
+pub(parent) fn is_builtin_operand(checker: &Checker, ty: TyId) -> bool {
     match checker.kind(ty) {
         .Int(..) | .Float(..) | .Bool | .Char | .NeverTy | .Error => true,
         .Infer(var) => var.kind != VarKind.Any,
@@ -40,7 +40,7 @@ pub fn is_builtin_operand(checker: &Checker, ty: TyId) -> bool {
 /// `a == b` or `a + b` where `left`, `a`, is of a type of the program, and `rhs` not checked
 /// yet: a comparison borrows both operands, of one type, and any other operator takes
 /// them as arguments, as `DESIGN.md` says.
-pub fn binary_trait(
+pub(parent) fn binary_trait(
     checker: &mut Checker,
     op: BinOp,
     left: ExprId,
@@ -66,7 +66,7 @@ pub fn binary_trait(
 /// The function of the trait of `operator` that an impl gives the types `left`, a
 /// number's, and `right`, another's: `f32 * Vec2` is `Mul[Vec2]`'s of `f32`. `None` where
 /// no impl fits, as the operator is then the number's own.
-pub fn mixed_operator(
+pub(parent) fn mixed_operator(
     checker: &mut Checker,
     operator: LangOperator,
     left: TyId,
@@ -95,7 +95,7 @@ pub fn mixed_operator(
 
 /// The call of `def`, a binary operator's function that is no comparison's, on two
 /// operands, each taken as an argument.
-pub fn binary_call(
+pub(parent) fn binary_call(
     checker: &mut Checker,
     def: DefId,
     left: ExprId,
@@ -114,7 +114,7 @@ pub fn binary_call(
 
 /// `-a` where `value`, `a`, is of a type of the program: the call of `Neg.neg`, which
 /// takes it.
-pub fn negation_trait(checker: &mut Checker, value: ExprId, node: NodeId) -> ExprId {
+pub(parent) fn negation_trait(checker: &mut Checker, value: ExprId, node: NodeId) -> ExprId {
     let def = lang_method(checker, LangItem.Neg, "neg", LangUse.Operator, node) catch _ {
         return checker.error_expr(node)
     }
@@ -126,7 +126,7 @@ pub fn negation_trait(checker: &mut Checker, value: ExprId, node: NodeId) -> Exp
 /// `a += b` where `place`, `a`, is of a type of the program: the call of the assign
 /// trait's function, which lends `a` as `&mut` and takes `b`. A type with `+` alone has
 /// no `+=`.
-pub fn assign_trait(
+pub(parent) fn assign_trait(
     checker: &mut Checker,
     op: BinOp,
     target: ExprId,
@@ -146,7 +146,7 @@ pub fn assign_trait(
 
 /// The call of `def`, an assign operator's function, which lends `place` and takes
 /// `value`, given to it.
-pub fn assign_call(
+pub(parent) fn assign_call(
     checker: &mut Checker,
     def: DefId,
     place: ExprId,
@@ -164,7 +164,12 @@ pub fn assign_call(
 /// `s[i]` where `base`, `s`, is of a type of the program: what `Index.index(&s, i)`
 /// refers to, which [`changeable`](Self::changeable) turns into `IndexMut.index_mut`'s
 /// where the place is changed.
-pub fn index_trait(checker: &mut Checker, base: ExprId, arg: NodeId, node: NodeId) -> ExprId {
+pub(parent) fn index_trait(
+    checker: &mut Checker,
+    base: ExprId,
+    arg: NodeId,
+    node: NodeId,
+) -> ExprId {
     let def = lang_method(checker, LangItem.Index, "index", LangUse.Operator, node) catch _ {
         // An end of a range may be left out here, and it is no value without its `Index`.
         if !(checker.names.node(arg) is .Range(..)) {
@@ -204,7 +209,7 @@ fn index_value(checker: &mut Checker, method: DefId, ty: TyId, arg: NodeId) -> E
 /// Turns the call of `Index.index` or `box_get` that `call` is into one of
 /// `IndexMut.index_mut` or `box_get_mut`, which lends what it indexes, or the `Box`, as
 /// `&mut`, and returns that place; `None` where `call` is no such call.
-pub fn lent_mut(checker: &mut Checker, call: ExprId) -> Option[ExprId] {
+pub(parent) fn lent_mut(checker: &mut Checker, call: ExprId) -> Option[ExprId] {
     let (callee:, generics:, args:) = match checker.exprs[call] {
         .Call(callee:, generics:, args:) => (callee:, generics:, args:),
         _ => { return None },
@@ -280,7 +285,7 @@ fn rhs_hint(
 }
 
 /// `&place`, as an operator lends it.
-pub fn borrowed(checker: &mut Checker, place: ExprId) -> ExprId {
+pub(parent) fn borrowed(checker: &mut Checker, place: ExprId) -> ExprId {
     let ty = checker.ty(place)
     let ty = reference(&mut checker.names, Mutability.Shared, ty)
     let expr = Expr.Ref(borrow: Borrow.Shared, place:)
@@ -316,7 +321,7 @@ fn operator_method(
 
 /// The function `method` of the lang trait `item`, which `by` at `node` calls:
 /// an error where no package declares the trait.
-pub fn lang_method(
+pub(parent) fn lang_method(
     checker: &mut Checker,
     item: LangItem,
     method: &Str,
@@ -333,7 +338,7 @@ pub fn lang_method(
 
 /// The call of `def`, a lang trait's function, with the trait's arguments `args`, of the
 /// expressions `operands` at `node`, each held to its parameter.
-pub fn lang_call(
+pub(parent) fn lang_call(
     checker: &mut Checker,
     def: DefId,
     args: &[Arg],

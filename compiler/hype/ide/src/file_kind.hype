@@ -5,7 +5,7 @@ use syntax.ast.Ast
 
 /// What a file holds, by its name.
 @derive(Copy, Eq)
-pub enum FileKind {
+export enum FileKind {
     Module,
     /// A `package.hype` or a `workspace.hype`.
     Manifest,
@@ -13,14 +13,14 @@ pub enum FileKind {
 
 impl FileKind {
     /// That of the file whose name, with no folder, is `name`.
-    pub fn of_name(name: &Str) -> FileKind {
+    export fn of_name(name: &Str) -> FileKind {
         match name {
             "package.hype" | "workspace.hype" => FileKind.Manifest,
             _ => FileKind.Module,
         }
     }
 
-    pub fn parse(self: Self, heap: Heap, text: &Str) -> Ast {
+    export fn parse(self: Self, heap: Heap, text: &Str) -> Ast {
         match self {
             .Module => Ast.parse(heap, text),
             .Manifest => Ast.parse_manifest(heap, text),

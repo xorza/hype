@@ -24,13 +24,13 @@ comptime RT_SIGACTION = number(134, 13)
 comptime GETTID = number(178, 186)
 comptime CLOCK_GETTIME = number(113, 228)
 comptime MUNMAP = number(215, 11)
-pub comptime CLONE = number(220, 56)
+pub(parent) comptime CLONE = number(220, 56)
 comptime MMAP = number(222, 9)
 comptime MPROTECT = number(226, 10)
 
 /// The number of a call: aarch64's, of `asm-generic/unistd.h`, or x86-64's, of
 /// `asm/unistd_64.h`.
-pub fn number(aarch64: usize, x86_64: usize) -> usize {
+pub(parent) fn number(aarch64: usize, x86_64: usize) -> usize {
     match target().arch {
         .Aarch64 => aarch64,
         .X86_64 => x86_64,
@@ -58,8 +58,8 @@ comptime CLOCK_MONOTONIC = 1_usize
 
 comptime SIGPIPE = 13_usize
 /// The signal ends the program.
-pub comptime SIG_DFL = 0_usize
-pub comptime SIG_IGN = 1_usize
+pub(parent) comptime SIG_DFL = 0_usize
+pub(parent) comptime SIG_IGN = 1_usize
 
 /// Of `linux/futex.h`, each with `FUTEX_PRIVATE_FLAG`: no other process waits.
 comptime FUTEX_WAIT = 128_usize
@@ -79,7 +79,7 @@ comptime PROT_READ_WRITE = 3_usize
 comptime MAP_PRIVATE_ANONYMOUS = 0x22_usize
 
 /// `size` bytes of new pages, readable and writable, or `None` where the kernel has none.
-pub unsafe fn map(size: usize) -> Option[*mut u8] {
+pub(parent) unsafe fn map(size: usize) -> Option[*mut u8] {
     // No file: its descriptor is -1.
     let address = unsafe {
         syscall(MMAP, 0, size, PROT_READ_WRITE, MAP_PRIVATE_ANONYMOUS, !0_usize, 0)
@@ -92,11 +92,11 @@ pub unsafe fn map(size: usize) -> Option[*mut u8] {
 }
 
 /// Gives back the pages `map` gave, of the size it was asked.
-pub unsafe fn unmap(pointer: *mut u8, size: usize) {
+pub(parent) unsafe fn unmap(pointer: *mut u8, size: usize) {
     unsafe { syscall(MUNMAP, pointer.address(), size, 0, 0, 0, 0) }.drop()
 }
 
-pub unsafe fn open(path: &Str, mode: OpenMode) -> Result[i32, IoError] {
+pub(parent) unsafe fn open(path: &Str, mode: OpenMode) -> Result[i32, IoError] {
     match mode {
         .Read => open_by(path, 0, MODE),
         .Write => open_by(path, O_WRONLY | O_CREAT | O_TRUNC, MODE),
@@ -117,7 +117,7 @@ fn at_path(number: usize, path: &Str, a: usize, b: usize, c: usize) -> Result[us
     result(unsafe { syscall(number, folder, path, a, b, c, 0) })
 }
 
-pub unsafe fn is_folder(path: &Str) -> Result[bool, IoError] {
+pub(parent) unsafe fn is_folder(path: &Str) -> Result[bool, IoError] {
     match open_by(path, O_PATH | O_DIRECTORY, 0) {
         Ok(folder) => {
             unsafe { close(folder) }
@@ -133,7 +133,7 @@ pub unsafe fn is_folder(path: &Str) -> Result[bool, IoError] {
     }
 }
 
-pub unsafe fn list(path: &Str, give: &mut fn(&[u8])) -> Result[(), IoError] {
+pub(parent) unsafe fn list(path: &Str, give: &mut fn(&[u8])) -> Result[(), IoError] {
     unsafe {
         let folder = open_by(path, O_DIRECTORY, 0)?
         defer close(folder)
@@ -157,15 +157,15 @@ pub unsafe fn list(path: &Str, give: &mut fn(&[u8])) -> Result[(), IoError] {
     }
 }
 
-pub unsafe fn make_folder(path: &Str) -> Result[(), IoError] {
+pub(parent) unsafe fn make_folder(path: &Str) -> Result[(), IoError] {
     at_path(MKDIRAT, path, MODE_RUN, 0, 0)?.drop()
 }
 
-pub unsafe fn remove(path: &Str) -> Result[(), IoError] {
+pub(parent) unsafe fn remove(path: &Str) -> Result[(), IoError] {
     at_path(UNLINKAT, path, 0, 0, 0)?.drop()
 }
 
-pub unsafe fn remove_folder(path: &Str) -> Result[(), IoError] {
+pub(parent) unsafe fn remove_folder(path: &Str) -> Result[(), IoError] {
     match at_path(UNLINKAT, path, AT_REMOVEDIR, 0, 0) {
         Ok(_) => Ok(()),
         Err(.Other(39)) => fail IoError.NotEmpty,
@@ -173,14 +173,14 @@ pub unsafe fn remove_folder(path: &Str) -> Result[(), IoError] {
     }
 }
 
-pub unsafe fn rename(from: &Str, to: &Str) -> Result[(), IoError] {
+pub(parent) unsafe fn rename(from: &Str, to: &Str) -> Result[(), IoError] {
     let to = posix.zero_ended(to)
     let to = to.as_slice().as_ptr().address()
     at_path(RENAMEAT2, from, usize.wrapping_from(AT_FDCWD), to, 0)?.drop()
 }
 
 /// The kernel says where an open file is by a link in `/proc`.
-pub unsafe fn real_path(path: &Str, give: &mut fn(&[u8])) -> Result[(), IoError] {
+pub(parent) unsafe fn real_path(path: &Str, give: &mut fn(&[u8])) -> Result[(), IoError] {
     unsafe {
         let file = open_by(path, O_PATH, 0)?
         defer close(file)
@@ -210,19 +210,19 @@ pub unsafe fn real_path(path: &Str, give: &mut fn(&[u8])) -> Result[(), IoError]
     }
 }
 
-pub unsafe fn read(file: i32, into: &mut [u8]) -> Result[usize, IoError] {
+pub(parent) unsafe fn read(file: i32, into: &mut [u8]) -> Result[usize, IoError] {
     let len = into.len()
     let start = into.as_mut_ptr().address()
     result(unsafe { syscall(READ, usize.wrapping_from(file), start, len, 0, 0, 0) })
 }
 
-pub unsafe fn write(file: i32, bytes: &[u8]) -> Result[usize, IoError] {
+pub(parent) unsafe fn write(file: i32, bytes: &[u8]) -> Result[usize, IoError] {
     let start = bytes.as_ptr().address()
     result(unsafe { syscall(WRITE, usize.wrapping_from(file), start, bytes.len(), 0, 0, 0) })
 }
 
 /// What the system does where the program writes to a pipe nobody reads: `SIG_DFL` or `SIG_IGN`.
-pub unsafe fn on_broken_pipe(action: usize) {
+pub(parent) unsafe fn on_broken_pipe(action: usize) {
     // A `sigaction` of the kernel: what is done, and its flags, its return and its mask, 8 bytes, which
     // these two have no use for.
     let action = [action, 0, 0, 0]
@@ -230,11 +230,11 @@ pub unsafe fn on_broken_pipe(action: usize) {
     unsafe { syscall(RT_SIGACTION, SIGPIPE, at, 0, 8, 0, 0) }.drop()
 }
 
-pub unsafe fn close(file: i32) {
+pub(parent) unsafe fn close(file: i32) {
     unsafe { syscall(CLOSE, usize.wrapping_from(file), 0, 0, 0, 0, 0) }.drop()
 }
 
-pub unsafe fn now_ns() -> i64 {
+pub(parent) unsafe fn now_ns() -> i64 {
     // A `timespec`: the seconds, then the nanoseconds past them.
     mut time = [0_i64, 0]
     let at: *mut Array[i64, 2] = &mut time
@@ -245,7 +245,7 @@ pub unsafe fn now_ns() -> i64 {
 /// Takes a lock: 0 where nobody holds it, 1 where one thread does, and 2 where others may wait for
 /// it, the third mutex of [Drepper's paper](https://www.akkadia.org/drepper/futex.pdf). The kernel
 /// reads the low 4 of the 8 bytes, as it does of glibc's semaphore.
-pub unsafe fn lock(word: *mut u64) {
+pub(parent) unsafe fn lock(word: *mut u64) {
     unsafe {
         if atomic_compare_swap(word, 0, 1) == 0 {
             return
@@ -257,7 +257,7 @@ pub unsafe fn lock(word: *mut u64) {
     }
 }
 
-pub unsafe fn unlock(word: *mut u64) {
+pub(parent) unsafe fn unlock(word: *mut u64) {
     unsafe {
         if atomic_compare_swap(word, 1, 0) != 1 {
             atomic_store(word, 0)
@@ -267,7 +267,7 @@ pub unsafe fn unlock(word: *mut u64) {
 }
 
 /// How many processors the program may run on.
-pub unsafe fn processors() -> usize {
+pub(parent) unsafe fn processors() -> usize {
     // A bit each, of 1024 at most, as the C library has them.
     mut bits = [0_u64, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0]
     let at: *mut Array[u64, 16] = &mut bits
@@ -286,7 +286,7 @@ pub unsafe fn processors() -> usize {
 
 /// Starts a thread, given `argument`, and says whether it could. The first word at `thread` is not
 /// zero until the thread is off its stack, which the second says the start of.
-pub unsafe fn start_thread(thread: *mut u64, argument: *mut u8) -> bool {
+pub(parent) unsafe fn start_thread(thread: *mut u64, argument: *mut u8) -> bool {
     unsafe {
         let size = STACK + PAGE
         let stack = map(size) else { return false }
@@ -313,7 +313,7 @@ pub unsafe fn start_thread(thread: *mut u64, argument: *mut u8) -> bool {
 }
 
 /// Waits for the end of a thread.
-pub unsafe fn wait_thread(thread: *mut u64) {
+pub(parent) unsafe fn wait_thread(thread: *mut u64) {
     unsafe {
         while atomic_load(thread) != 0 {
             syscall(FUTEX, thread.address(), FUTEX_WAIT_SHARED, 1, 0, 0, 0).drop()
@@ -323,12 +323,12 @@ pub unsafe fn wait_thread(thread: *mut u64) {
 }
 
 /// A number no other thread of the program has, which is not zero.
-pub unsafe fn thread_id() -> u64 {
+pub(parent) unsafe fn thread_id() -> u64 {
     u64.from(unsafe { syscall(GETTID, 0, 0, 0, 0, 0, 0) })
 }
 
 /// Stops this thread until the program ends.
-pub unsafe fn halt() -> Never {
+pub(parent) unsafe fn halt() -> Never {
     let word = 0_u64
     let at: *u64 = &word
     loop {
@@ -337,13 +337,13 @@ pub unsafe fn halt() -> Never {
 }
 
 /// What a call gave: a failure is the error's number below zero.
-pub fn result(given: isize) -> Result[usize, IoError] {
+pub(parent) fn result(given: isize) -> Result[usize, IoError] {
     if given < 0 { fail posix.error(i32.from(-given)) } else { Ok(usize.from(given)) }
 }
 
 /// Linux's system call `number`, which returns a number below zero for an error.
 @intrinsic
-pub unsafe fn syscall(
+pub(parent) unsafe fn syscall(
     number: usize,
     a: usize,
     b: usize,

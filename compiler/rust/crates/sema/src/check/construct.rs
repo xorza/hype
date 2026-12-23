@@ -3,7 +3,7 @@
 use core::mem;
 
 use collections::{IdList, index};
-use syntax::{IntType, Node, NodeId, NodeList, TokenId, Visibility};
+use syntax::{IntType, Node, NodeId, NodeList, TokenId};
 
 use crate::check::comptime_value::Picked;
 use crate::check::{Checker, Expect, FieldName, FieldsOf, StatedArgs};
@@ -399,9 +399,10 @@ impl Checker<'_> {
         let of = self.resolved(of);
         let program = &*self.names.program;
         let field = program.fields(fields)[index::to_usize(field)];
-        if field.visibility == Visibility::Private
-            && !self.sees_private(owner, |ty| ty == of || program.is_shape_of(owner, ty))
-        {
+        let from = self.seeing_module(|ty| ty == of || program.is_shape_of(owner, ty));
+        let module = program.defs[owner].module;
+        if !program.sees(from, module, field.visibility) {
+            let seen = program.audience(module, field.visibility);
             let declared = program.field_location(owner, &field);
             let FieldName {
                 symbol: name,
@@ -409,9 +410,14 @@ impl Checker<'_> {
                 is_written,
             } = name;
             return Err(self.names.error(if is_written {
-                SemaError::Private { at, declared }
+                SemaError::Unseen { at, declared, seen }
             } else {
-                SemaError::PrivateField { name, at, declared }
+                SemaError::UnseenField {
+                    name,
+                    at,
+                    declared,
+                    seen,
+                }
             }));
         }
         Ok(self.declared(field.ty, args))

@@ -1,0 +1,70 @@
+//- package
+name = "corpus.err_visibility"
+dependencies = (lib: (path: "lib"))
+//- main
+// A module at the top has none above it.
+use lib.api.{Api, Say, hidden, make}
+use lib.api.LIMIT
+use world.map.{Grid, Kept, count}
+
+pub(parent) fn top() { }
+pub struct Top { pub(parent) a: i32 }
+
+fn main() { }
+
+fn names() uses Say {
+    let api = make()
+    let _ = api.wide + api.own + api.near()
+    let _ = Api(wide: 1, own: 2)
+    api.step()
+    Say.say()
+    Say.hush()
+    let grid = Grid(size: 1, kept: 2)
+    let _ = grid.kept
+    let Grid(kept:, ..) = grid
+    grid.turn()
+}
+//- world
+use world.map.count
+use world.map.tile.{Tile, near}
+//- world.map
+// Each names what fewer see.
+struct Own { }
+pub(parent) struct Kept { a: i32 }
+pub struct Grid { pub size: i32, pub(parent) kept: i32, pub(parent) own: Own, pub near: Kept }
+
+pub(parent) fn count(own: &Own) -> Kept { Kept(a: 1) }
+pub fn wide(kept: Kept) { }
+export fn wider(grid: Grid, kept: Kept) { }
+
+impl Grid {
+    pub(parent) fn turn(self: &Self) -> Own { Own() }
+    // The type is seen by its package alone, so this is too.
+    export fn seen(self: &Self) -> Grid { Grid(size: 1, kept: 1, own: Own(), near: Kept(a: 1)) }
+}
+
+pub(parent) fn above() -> Tile { near() }
+use world.map.tile.{Tile, near}
+//- world.map.tile
+pub(parent) struct Tile { }
+pub(parent) fn near() -> Tile { Tile() }
+//- world.sound
+use world.map.tile.near
+//- lib/package
+name = "corpus.lib"
+//- lib/api
+export struct Api { export wide: i32, pub own: i32 }
+
+impl Api {
+    pub fn near(self: &Self) -> i32 { 1 }
+    fn step(self: &Self) { }
+}
+
+export effect Say {
+    export fn say(self: &Self)
+    pub fn hush(self: &Self)
+}
+
+pub fn hidden() { }
+pub comptime LIMIT = 3_i32
+export fn make() -> Api { Api(wide: 1, own: 2) }

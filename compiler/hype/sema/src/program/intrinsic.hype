@@ -8,7 +8,7 @@ use std.marker.Copy
 /// A function the compiler supplies: the library declares it, with no body, and a call of it
 /// is lowered to what it does.
 @derive(Copy, Eq)
-pub enum Intrinsic {
+export enum Intrinsic {
     /// `fn target() -> Target`: what the program is compiled for, of the library's `Target`.
     Target,
     /// `fn size_of[T]() -> usize`
@@ -129,7 +129,7 @@ pub enum Intrinsic {
 }
 
 /// The words `start_data` gives.
-pub comptime START_WORDS: u64 = 6
+export comptime START_WORDS: u64 = 6
 
 impl Intrinsic {
     /// The intrinsic of the name `name` declared in a module, `owner` `None`, or in the
@@ -184,7 +184,7 @@ impl Intrinsic {
 
     /// Its declaration as the compiler takes it, for a message: a pointer's functions as
     /// those of `*T`, which `*mut T` declares with `*mut` for `*`.
-    pub fn form(self: Self) -> &Str {
+    pub(parent) fn form(self: Self) -> &Str {
         match self {
             .Target => "fn target() -> Target",
             .SizeOf => "fn size_of[T]() -> usize",
@@ -245,7 +245,7 @@ impl Intrinsic {
 
     /// The library's function an executable's call of it runs, for one the system has a part in: of
     /// `clone`, `clone_child` and `thread_entry`, in what starts.
-    pub fn runtime(self: Self) -> Option[LangItem] {
+    pub(parent) fn runtime(self: Self) -> Option[LangItem] {
         match self {
             .StartThread => Some(LangItem.RuntimeStartThread),
             .Clone | .ThreadEntry => Some(LangItem.RuntimeThread),

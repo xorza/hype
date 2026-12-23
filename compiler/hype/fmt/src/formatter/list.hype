@@ -9,7 +9,7 @@ use syntax.token.TokenKind
 
 /// How a list's items stand between its brackets.
 @derive(Copy, Eq)
-pub enum Brackets {
+pub(parent) enum Brackets {
     /// `(a, b)`, or an item a line.
     Tight,
     /// `[1, 2]`, or lines of as many items as fit.
@@ -22,7 +22,7 @@ pub enum Brackets {
 
 /// What the items of a list are.
 @derive(Copy, Eq)
-pub enum Items {
+pub(parent) enum Items {
     Argument,
     Arm,
     BorrowedName,
@@ -37,7 +37,7 @@ pub enum Items {
 
 /// A list that is written.
 @derive(Copy, Eq)
-pub struct List {
+pub(parent) struct List {
     /// The group between its brackets, where it holds an item.
     pub group: Option[Mark],
     /// The block its last item ends with, where that is all that may break.
@@ -67,7 +67,7 @@ fn one(f: &mut Formatter, of: Items, id: NodeId) -> Option[Mark] {
 }
 
 /// A list from its opening bracket, `open`, to its closing one.
-pub fn comma_list(
+pub(parent) fn comma_list(
     f: &mut Formatter,
     open: TokenKind,
     items: NodeList,
@@ -88,7 +88,7 @@ pub fn comma_list(
 
 /// The items of a list and the line ends inside its brackets, which are the group's
 /// around it.
-pub fn comma_items(
+pub(parent) fn comma_items(
     f: &mut Formatter,
     items: NodeList,
     brackets: Brackets,
@@ -133,14 +133,14 @@ fn last_comma(f: &mut Formatter, brackets: Brackets) {
 }
 
 /// The line end after the opening bracket.
-pub fn start_list(f: &mut Formatter, brackets: Brackets) {
+pub(parent) fn start_list(f: &mut Formatter, brackets: Brackets) {
     f.trailing()
     f.indent()
     list_line(f, brackets, false)
 }
 
 /// The line end after a comma.
-pub fn between(f: &mut Formatter, brackets: Brackets) {
+pub(parent) fn between(f: &mut Formatter, brackets: Brackets) {
     f.trailing()
     match brackets {
         .Tight => f.line(true),
@@ -150,7 +150,7 @@ pub fn between(f: &mut Formatter, brackets: Brackets) {
 }
 
 /// The line end before the closing bracket.
-pub fn end_list(f: &mut Formatter, brackets: Brackets) {
+pub(parent) fn end_list(f: &mut Formatter, brackets: Brackets) {
     f.last_comments()
     f.dedent()
     list_line(f, brackets, false)
@@ -178,7 +178,7 @@ fn list_line(f: &mut Formatter, brackets: Brackets, is_blank: bool) {
 
 /// What stands between brackets that hold no item, and the closing one: the comments, or
 /// a space in braces.
-pub fn empty(f: &mut Formatter, brackets: Brackets) {
+pub(parent) fn empty(f: &mut Formatter, brackets: Brackets) {
     if f.is_commented() {
         let mark = f.layout.open(GroupKind.Whole)
         f.trailing()

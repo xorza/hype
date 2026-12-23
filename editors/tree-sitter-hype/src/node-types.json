@@ -3802,9 +3802,25 @@
         ]
       },
       "visibility": {
-        "multiple": false,
+        "multiple": true,
         "required": false,
         "types": [
+          {
+            "type": "(",
+            "named": false
+          },
+          {
+            "type": ")",
+            "named": false
+          },
+          {
+            "type": "export",
+            "named": false
+          },
+          {
+            "type": "parent",
+            "named": false
+          },
           {
             "type": "pub",
             "named": false
@@ -4241,9 +4257,25 @@
         ]
       },
       "visibility": {
-        "multiple": false,
+        "multiple": true,
         "required": false,
         "types": [
+          {
+            "type": "(",
+            "named": false
+          },
+          {
+            "type": ")",
+            "named": false
+          },
+          {
+            "type": "export",
+            "named": false
+          },
+          {
+            "type": "parent",
+            "named": false
+          },
           {
             "type": "pub",
             "named": false
@@ -4843,9 +4875,25 @@
         ]
       },
       "visibility": {
-        "multiple": false,
+        "multiple": true,
         "required": false,
         "types": [
+          {
+            "type": "(",
+            "named": false
+          },
+          {
+            "type": ")",
+            "named": false
+          },
+          {
+            "type": "export",
+            "named": false
+          },
+          {
+            "type": "parent",
+            "named": false
+          },
           {
             "type": "pub",
             "named": false
@@ -5522,9 +5570,25 @@
         ]
       },
       "visibility": {
-        "multiple": false,
+        "multiple": true,
         "required": false,
         "types": [
+          {
+            "type": "(",
+            "named": false
+          },
+          {
+            "type": ")",
+            "named": false
+          },
+          {
+            "type": "export",
+            "named": false
+          },
+          {
+            "type": "parent",
+            "named": false
+          },
           {
             "type": "pub",
             "named": false
@@ -6243,9 +6307,25 @@
         ]
       },
       "visibility": {
-        "multiple": false,
+        "multiple": true,
         "required": false,
         "types": [
+          {
+            "type": "(",
+            "named": false
+          },
+          {
+            "type": ")",
+            "named": false
+          },
+          {
+            "type": "export",
+            "named": false
+          },
+          {
+            "type": "parent",
+            "named": false
+          },
           {
             "type": "pub",
             "named": false
@@ -9860,9 +9940,25 @@
         ]
       },
       "visibility": {
-        "multiple": false,
+        "multiple": true,
         "required": false,
         "types": [
+          {
+            "type": "(",
+            "named": false
+          },
+          {
+            "type": ")",
+            "named": false
+          },
+          {
+            "type": "export",
+            "named": false
+          },
+          {
+            "type": "parent",
+            "named": false
+          },
           {
             "type": "pub",
             "named": false
@@ -10324,9 +10420,25 @@
         ]
       },
       "visibility": {
-        "multiple": false,
+        "multiple": true,
         "required": false,
         "types": [
+          {
+            "type": "(",
+            "named": false
+          },
+          {
+            "type": ")",
+            "named": false
+          },
+          {
+            "type": "export",
+            "named": false
+          },
+          {
+            "type": "parent",
+            "named": false
+          },
           {
             "type": "pub",
             "named": false
@@ -12422,6 +12534,10 @@
     "named": true
   },
   {
+    "type": "export",
+    "named": false
+  },
+  {
     "type": "extern",
     "named": false
   },
@@ -12504,6 +12620,10 @@
   {
     "type": "name",
     "named": true
+  },
+  {
+    "type": "parent",
+    "named": false
   },
   {
     "type": "pub",

@@ -10,7 +10,7 @@ use syntax.number_type.{IntType, NumberType, Signedness}
 /// A whole number that an integer type may hold, whichever it is: a size and a sign, as no type
 /// of the language has 65 bits. Rust's is an `i128`. Zero has no sign.
 @derive(Copy, Eq)
-pub struct Number { is_negative: bool, size: u64 }
+export struct Number { is_negative: bool, size: u64 }
 
 comptime U64_MAX = 0xffff_ffff_ffff_ffff_u64
 
@@ -28,7 +28,7 @@ impl Number {
         Number(is_negative: is_negative && size != 0, size:)
     }
 
-    pub fn is_negative(self: Self) -> bool {
+    pub(parent) fn is_negative(self: Self) -> bool {
         self.is_negative
     }
 
@@ -38,12 +38,12 @@ impl Number {
     }
 
     /// Its negative.
-    pub fn negated(self: Self) -> Number {
+    pub(parent) fn negated(self: Self) -> Number {
         Number.new(!self.is_negative, self.size)
     }
 
     /// The sum, or `None` where no type holds it.
-    pub fn plus(self: Self, other: Number) -> Option[Number] {
+    pub(parent) fn plus(self: Self, other: Number) -> Option[Number] {
         if self.is_negative != other.is_negative {
             return Some(
                 if self.size >= other.size {
@@ -60,7 +60,7 @@ impl Number {
     }
 
     /// The product, or `None` where no type holds it.
-    pub fn times(self: Self, other: Number) -> Option[Number] {
+    pub(parent) fn times(self: Self, other: Number) -> Option[Number] {
         if other.size != 0 && self.size > U64_MAX / other.size {
             return None
         }
@@ -68,12 +68,12 @@ impl Number {
     }
 
     /// The quotient toward zero, of a number that is not zero.
-    pub fn over(self: Self, other: Number) -> Number {
+    pub(parent) fn over(self: Self, other: Number) -> Number {
         Number.new(self.is_negative != other.is_negative, self.size / other.size)
     }
 
     /// What `over` leaves, with this one's sign.
-    pub fn left_over(self: Self, other: Number) -> Number {
+    pub(parent) fn left_over(self: Self, other: Number) -> Number {
         Number.new(self.is_negative, self.size % other.size)
     }
 }
@@ -97,7 +97,7 @@ pub fn value(ty: IntType, bits: u64) -> Number {
 }
 
 /// The smallest and the largest number of the type.
-pub fn range(ty: IntType) -> (min: Number, max: Number) {
+export fn range(ty: IntType) -> (min: Number, max: Number) {
     let width = ty.bits()
     match ty.signedness() {
         .Signed => {
@@ -111,7 +111,7 @@ pub fn range(ty: IntType) -> (min: Number, max: Number) {
 }
 
 /// The bits of a number, or `None` where the type does not hold it.
-pub fn bits(ty: IntType, value: Number) -> Option[u64] {
+export fn bits(ty: IntType, value: Number) -> Option[u64] {
     let (min:, max:) = range(ty)
     if value < min || value > max {
         return None
@@ -121,7 +121,7 @@ pub fn bits(ty: IntType, value: Number) -> Option[u64] {
 
 /// The low bits of `raw` that the type has, extended to 64 again: what is left of a result
 /// whose high bits are dropped.
-pub fn extend(ty: IntType, raw: u64) -> u64 {
+export fn extend(ty: IntType, raw: u64) -> u64 {
     let unused = 64 - ty.bits()
     match ty.signedness() {
         .Signed => u64.wrapping_from(i64.wrapping_from(raw << unused) >> i64.from(unused)),
@@ -203,7 +203,7 @@ fn a_number_past_every_type_is_none() {
 }
 
 /// The integer type of a name, as `i7`, for a test.
-pub fn named(name: &Str) -> IntType {
+export fn named(name: &Str) -> IntType {
     match NumberType.from_name(name) {
         Some(.Int(ty)) => ty,
         _ => panic("no integer type has the name"),

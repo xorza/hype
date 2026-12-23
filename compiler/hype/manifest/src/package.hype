@@ -19,11 +19,11 @@ use version.Version
 use workspace.Workspace
 
 /// The name of a package's manifest.
-pub comptime MANIFEST_FILE: &Str = "package.hype"
+export comptime MANIFEST_FILE: &Str = "package.hype"
 
 /// What a `package.hype` states.
 @derive(Eq)
-pub struct Manifest {
+export struct Manifest {
     name: PackageName,
     /// Where the name is written.
     name_at: Span,
@@ -45,7 +45,7 @@ struct Executable {
 
 /// Whether a package may hold `unsafe` blocks and `extern` functions.
 @derive(Copy, Eq)
-pub enum UnsafeCode {
+export enum UnsafeCode {
     /// What a manifest without the `unsafe` key states.
     Refused,
     Allowed,
@@ -53,7 +53,7 @@ pub enum UnsafeCode {
 
 /// Whether a workspace lists a package.
 @derive(Copy)
-pub enum Standing {
+export enum Standing {
     Alone,
     /// It does: `None` where the workspace's own file has errors, so what it shares is not known.
     Member(workspace: Option[&Workspace]),
@@ -82,7 +82,7 @@ impl Manifest {
     /// Reads the tree of a manifest, `text` the text it was parsed from, of a package that
     /// stands as `standing`. Everything wrong is appended to `errors`, and a manifest with an
     /// error, one of syntax among them, is none.
-    pub fn read(
+    export fn read(
         heap: Heap,
         ast: &Ast,
         text: &Str,
@@ -187,21 +187,21 @@ impl Manifest {
         )
     }
 
-    pub fn name(self: &Self) -> &PackageName {
+    export fn name(self: &Self) -> &PackageName {
         &self.name
     }
 
     /// Where the name is written.
-    pub fn name_at(self: &Self) -> Span {
+    export fn name_at(self: &Self) -> Span {
         self.name_at
     }
 
-    pub fn version(self: &Self) -> Option[Version] {
+    export fn version(self: &Self) -> Option[Version] {
         self.version
     }
 
     /// The name of the package's executable: the package's part of its own where none is written.
-    pub fn executable_name(self: &Self) -> &Str {
+    export fn executable_name(self: &Self) -> &Str {
         match &self.executable {
             Some(executable) => executable.name.as_str(),
             None => self.name.package(),
@@ -209,30 +209,30 @@ impl Manifest {
     }
 
     /// Where the name of the executable is written.
-    pub fn executable_at(self: &Self) -> Option[Span] {
+    export fn executable_at(self: &Self) -> Option[Span] {
         match &self.executable {
             Some(executable) => Some(executable.at),
             None => None,
         }
     }
 
-    pub fn unsafe_code(self: &Self) -> UnsafeCode {
+    export fn unsafe_code(self: &Self) -> UnsafeCode {
         self.unsafe_code
     }
 
     /// The packages that may have `unsafe` code where this one is built.
-    pub fn allow_unsafe(self: &Self) -> Option[&UnsafeList] {
+    export fn allow_unsafe(self: &Self) -> Option[&UnsafeList] {
         self.allow_unsafe.as_ref()
     }
 
     /// The packages it depends on, in the order written.
-    pub fn dependencies(self: &Self) -> &[Dependency] {
+    export fn dependencies(self: &Self) -> &[Dependency] {
         self.dependencies.as_slice()
     }
 
     /// The packages that take the place of any other of their names where this one is built: a
     /// member's are its workspace's.
-    pub fn pins(self: &Self) -> &[Dependency] {
+    export fn pins(self: &Self) -> &[Dependency] {
         self.pins.as_slice()
     }
 }

@@ -10,7 +10,7 @@ use std.vec.Vec
 ///
 /// A number stands low byte first, as each format here states its own, unless named `_be`: the
 /// high byte first, as a Mach-O signature does.
-pub struct File { pub bytes: Vec[u8] }
+export struct File { export bytes: Vec[u8] }
 
 /// The least multiple of `step` that `value` does not pass.
 pub fn next_multiple(value: usize, step: usize) -> usize {
@@ -23,7 +23,7 @@ pub fn count_of(is_there: bool) -> usize {
 }
 
 /// Puts a number over four bytes of `bytes`, low byte first.
-pub fn put_u32_at(bytes: &mut [u8], at: usize, value: u32) {
+export fn put_u32_at(bytes: &mut [u8], at: usize, value: u32) {
     for nth in 0_usize..4 {
         bytes[at + nth] = u8.wrapping_from(value >> 8 * u32.from(nth))
     }
@@ -55,7 +55,7 @@ pub fn u64_at(bytes: &[u8], at: usize) -> usize {
 }
 
 impl File {
-    pub fn new(heap: Heap) -> Self {
+    export fn new(heap: Heap) -> Self {
         File(bytes: Vec.new(heap))
     }
 
@@ -83,7 +83,7 @@ impl File {
         self.put(value, 4)
     }
 
-    pub fn put_u64(self: &mut Self, value: usize) {
+    export fn put_u64(self: &mut Self, value: usize) {
         self.put(value, 8)
     }
 
@@ -133,7 +133,7 @@ impl File {
     }
 
     /// Zeros up to an offset, which is not before the end.
-    pub fn pad_to(self: &mut Self, offset: usize) {
+    export fn pad_to(self: &mut Self, offset: usize) {
         assert(self.len() <= offset)
         self.bytes.resize(offset, 0)
     }

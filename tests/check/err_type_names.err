@@ -4,13 +4,13 @@ use shapes.Hidden
 src/shapes.hype:1:8: note: declared here
 struct Hidden { x: i32 }
        ^^^^^^
-src/main.hype:10:22: error: `Id` is private: what a `pub` item declares names only `pub` types, traits and effects
+src/main.hype:10:22: error: `Id` is private to its module, and what is `pub` names it
 pub comptime Shown = Id[Secret]
                      ^^
 src/main.hype:4:8: note: declared here
 struct Id[T] { index: u32 }
        ^^
-src/main.hype:10:25: error: `Secret` is private: what a `pub` item declares names only `pub` types, traits and effects
+src/main.hype:10:25: error: `Secret` is private to its module, and what is `pub` names it
 pub comptime Shown = Id[Secret]
                         ^^^^^^
 src/main.hype:5:8: note: declared here
@@ -58,7 +58,7 @@ comptime Stated: i32 = Secret
 src/main.hype:24:24: error: this field makes `Within` hold itself
 struct Within { inner: Inner }
                        ^^^^^
-src/main.hype:31:18: error: `SecretId` is private: what a `pub` item declares names only `pub` types, traits and effects
+src/main.hype:31:18: error: `SecretId` is private to its module, and what is `pub` names it
 pub fn shown(id: SecretId) { }
                  ^^^^^^^^
 src/main.hype:27:10: note: declared here

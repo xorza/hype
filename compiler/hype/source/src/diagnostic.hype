@@ -13,16 +13,16 @@ use std.vec.Vec
 use width
 
 /// What a person or a tool reads about one error or one warning.
-pub struct Diagnostic {
-    pub severity: Severity,
-    pub message: String,
-    pub place: Place,
-    pub notes: Vec[Note],
+export struct Diagnostic {
+    export severity: Severity,
+    export message: String,
+    export place: Place,
+    export notes: Vec[Note],
 }
 
 /// Whether what a diagnostic tells stops the program from being compiled.
 @derive(Copy, Eq)
-pub enum Severity { Error, Warning }
+export enum Severity { Error, Warning }
 
 impl Severity {
     fn label(self: Self) -> &Str {
@@ -35,7 +35,7 @@ impl Severity {
 
 /// What a diagnostic is about.
 @derive(Copy, Eq)
-pub enum Place {
+export enum Place {
     /// A file itself, as its name: no line of it is shown.
     File(file: FileId),
     Span(at: Location),
@@ -63,7 +63,7 @@ fn first_of(a: Ordering, b: Ordering) -> Ordering {
 }
 
 /// A related place, or a remark with none.
-pub struct Note { pub message: String, pub location: Option[Location] }
+export struct Note { export message: String, export location: Option[Location] }
 
 impl Eq for Note {
     fn eq(self: &Self, other: &Self) -> bool {
@@ -92,7 +92,7 @@ impl Diagnostic {
     /// Carets are counted in the cells a terminal gives each character, so they stay under East
     /// Asian wide characters; a character with no cell, as a combining mark, is marked with the one
     /// it follows.
-    pub fn render(self: &Self, files: &Table[SourceFile], out: &mut String) {
+    export fn render(self: &Self, files: &Table[SourceFile], out: &mut String) {
         let label = self.severity.label()
         match self.place {
             .File(file) => {

@@ -20,7 +20,7 @@ use syntax.tokens.token_text
 /// A library item the compiler must find, which a marker `@lang(option)` names: a closed list, as
 /// rustc's lang items are.
 @derive(Copy, Eq, VariantIndex)
-pub enum LangItem {
+export enum LangItem {
     OptionTy,
     ResultTy,
     Copy,
@@ -195,7 +195,7 @@ impl PieceKind {
 pub struct LangItems { defs: Vec[Option[DefId]] }
 
 impl LangItems {
-    pub fn new(heap: Heap) -> LangItems {
+    pub(parent) fn new(heap: Heap) -> LangItems {
         LangItems(defs: Vec.filled(heap, LANG_ITEMS.len(), None))
     }
 
@@ -259,7 +259,7 @@ impl LangMarker {
 }
 
 /// Whether a node of a marker is the one word `name`.
-pub fn is_name(ast: &Ast, text: &Str, node: NodeId, name: &Str) -> bool {
+pub(parent) fn is_name(ast: &Ast, text: &Str, node: NodeId, name: &Str) -> bool {
     ast.node(node) == Node.Name && token_text(ast.tokens(), text, ast.first_token(node)) == name
 }
 

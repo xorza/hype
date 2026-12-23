@@ -2,14 +2,14 @@
 
 /// The bytes a value of `T` takes, and how far apart two of them lie in an array.
 @intrinsic
-pub fn size_of[T]() -> usize
+export fn size_of[T]() -> usize
 
 /// What the address of a value of `T` is a multiple of.
 @intrinsic
-pub fn align_of[T]() -> usize
+export fn align_of[T]() -> usize
 
 /// Puts `value` at `at` and gives what was there.
-pub fn replace[T](at: &mut T, value: T) -> T {
+export fn replace[T](at: &mut T, value: T) -> T {
     let at: *mut T = at
     unsafe {
         let was = at.read()

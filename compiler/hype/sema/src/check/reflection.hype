@@ -9,8 +9,8 @@ use check.literal.constant
 use check.place.{box_get, field_of, place, through_references}
 use hir.{Binding, BindingId, Expr, ExprId}
 use program.adt.field
-use program.def.DefId
 use program.error.{Expected, SemaError}
+use program.module.ModuleId
 use program.reflected.{FieldsIn, Reflected}
 use program.reported.Reported
 use program.specialize.sees_as_impl
@@ -24,7 +24,11 @@ use syntax.token.TokenId
 use value.{Value, int_value}
 
 /// What is read of a type, written at `node` where a value is.
-pub fn reflected_value(checker: &mut Checker, reflected: Reflected, node: NodeId) -> ExprId {
+pub(parent) fn reflected_value(
+    checker: &mut Checker,
+    reflected: Reflected,
+    node: NodeId,
+) -> ExprId {
     match reflected {
         .Text(text) => constant(checker, Value.Text(text), checker.text_ref, node),
         .Bool(holds) => constant(checker, Value.Bool(holds), checker.bool_ty, node),
@@ -44,7 +48,7 @@ fn counted(checker: &mut Checker, count: usize, node: NodeId) -> ExprId {
 }
 
 /// `base.len()`, where `base` is the fields or the variants of a type: how many there are.
-pub fn reflected_len(
+pub(parent) fn reflected_len(
     checker: &mut Checker,
     base: NodeId,
     name: TokenId,
@@ -66,7 +70,7 @@ pub fn reflected_len(
 
 /// `comptime for name in iterable { … }`, at `node`: its body once for each field or
 /// variant, one after another, each checked by itself with what the name stands for.
-pub fn comptime_for(
+pub(parent) fn comptime_for(
     checker: &mut Checker,
     pattern: NodeId,
     iterable: NodeId,
@@ -87,7 +91,7 @@ pub fn comptime_for(
 
 /// Runs `turn` once for each field or variant of `iterable`, in their order, where the name
 /// at `pattern` stands for it.
-pub fn each_turn(
+pub(parent) fn each_turn(
     checker: &mut Checker,
     pattern: NodeId,
     iterable: NodeId,
@@ -108,7 +112,7 @@ pub fn each_turn(
 }
 
 /// Whether `inner`, after a `comptime`, holds the fields of a value: no expression.
-pub fn holds_fields(checker: &Checker, inner: NodeId) -> bool {
+pub(parent) fn holds_fields(checker: &Checker, inner: NodeId) -> bool {
     match checker.names.node(inner) {
         .If(then: body, ..) | .For(body:, ..) => { checker.names.node(body) is .Fields(..) },
         _ => false,
@@ -119,7 +123,7 @@ pub fn holds_fields(checker: &Checker, inner: NodeId) -> bool {
 /// reference and `Box` on the way to a value of the type. The description of a field shows
 /// what it is, and opens nothing: one private to another module is the error here that it is
 /// by its name.
-pub fn get(
+pub(parent) fn get(
     checker: &mut Checker,
     base: NodeId,
     name: TokenId,
@@ -182,7 +186,10 @@ pub fn get(
 
 /// The variant that the name at `node` stands for, a loop's or a `comptime` binding's: its
 /// enum and its position.
-pub fn variant_of_name(checker: &mut Checker, node: NodeId) -> Option[(ty: TyId, nth: usize)] {
+pub(parent) fn variant_of_name(
+    checker: &mut Checker,
+    node: NodeId,
+) -> Option[(ty: TyId, nth: usize)] {
     match local_at(checker, node)? {
         .Reflected(.Variant(of:, nth:)) => Some((ty: of, nth:)),
         _ => None,
@@ -232,7 +239,7 @@ fn payload_part(
 }
 
 /// `a.field(name)`, where `a` stands for all that a variant holds.
-pub fn payload_field(
+pub(parent) fn payload_field(
     checker: &mut Checker,
     base: NodeId,
     name: TokenId,
@@ -258,21 +265,24 @@ pub fn payload_field(
     })
 }
 
-/// Whether the body being checked may name what the struct `def` keeps to its module, of a
-/// value of the type that `is_of` tells.
-pub fn sees_private(checker: &Checker, def: DefId, is_of: fn(TyId) -> bool) -> bool {
-    let program = &*checker.names.program
-    let declared = program.defs[def].module
+/// The module whose sight the body being checked has of the fields of a type, which `is_of`
+/// tells.
+pub(parent) fn seeing_module(checker: &Checker, is_of: fn(TyId) -> bool) -> ModuleId {
     let body = checker.function else { panic("a body is being checked") }
-    match sees_as_impl(program, body) {
-        Some((ty:, module:)) if is_of(ty) => { module == declared },
-        _ => checker.names.module() == declared,
+    match sees_as_impl(checker.names.program, body) {
+        Some((ty:, module:)) if is_of(ty) => module,
+        _ => checker.names.module(),
     }
 }
 
 /// `base.field(name)`: the field of the name `name` is, which is known as the program is
 /// compiled.
-pub fn field_by_name(checker: &mut Checker, base: ExprId, name: NodeId, node: NodeId) -> ExprId {
+pub(parent) fn field_by_name(
+    checker: &mut Checker,
+    base: ExprId,
+    name: NodeId,
+    node: NodeId,
+) -> ExprId {
     match known_field_name(checker, name) {
         Ok(name) => field_of(checker, base, name, node),
         Err(_) => checker.error_expr(node),

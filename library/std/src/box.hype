@@ -12,10 +12,10 @@ use ops.Destroy
 /// `Box[fn(i32) -> i32]` is taken, a `Box` of a type that implements the trait, or of a closure,
 /// is taken too.
 @lang(box)
-pub struct Box[@unsized T, A = Heap] { pointer: *mut T, alloc: A }
+export struct Box[@unsized T, A = Heap] { pointer: *mut T, alloc: A }
 
 impl[T, A: Alloc] Box[T, A] {
-    pub fn new(alloc: A, value: T) -> Box[T, A] {
+    export fn new(alloc: A, value: T) -> Box[T, A] {
         let pointer: *mut T = alloc.alloc(size_of[T](), align_of[T]()).cast()
         unsafe { pointer.write(value.move()) }
         Box(pointer:, alloc: alloc.move())

@@ -21,7 +21,7 @@ comptime SYS_EXIT: u64 = 93
 /// Leaves in `x0` how many arguments the program has, in `x1` where their pointers are and in
 /// `x2` where the environment's are, as C's `main` takes them. The kernel leaves the count at
 /// the stack pointer, then the arguments' pointers, a null, and the environment's.
-pub fn started(asm: &mut A64Assembler) {
+pub(parent) fn started(asm: &mut A64Assembler) {
     asm.load(Width.X, Extension.Zero, X0, Mem(base: SP, offset: 0))
     asm.offset(ImmOp.Add, X1, SP, 8)
     asm.mov_imm(X2, 8)
@@ -30,14 +30,14 @@ pub fn started(asm: &mut A64Assembler) {
 }
 
 /// `x0` is how many of the `x2` bytes at `x1` the system wrote.
-pub fn write(asm: &mut A64Assembler, fd: u64) {
+pub(parent) fn write(asm: &mut A64Assembler, fd: u64) {
     asm.mov_imm(X0, fd)
     asm.mov_imm(X8, SYS_WRITE)
     asm.push(Inst.Svc)
 }
 
 /// The status is in `x0`, whose low byte the system takes.
-pub fn exit(asm: &mut A64Assembler) {
+pub(parent) fn exit(asm: &mut A64Assembler) {
     asm.mov_imm(X8, SYS_EXIT_GROUP)
     asm.push(Inst.Svc)
 }

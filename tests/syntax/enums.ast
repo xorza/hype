@@ -16,7 +16,7 @@ File
               name: Name h
               ty: Name f32
         Variant name=Empty
-    Enum visibility=Public name=Option
+    Enum visibility=Package name=Option
       generics:
         TypeParam name=T
       variants:

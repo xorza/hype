@@ -9,6 +9,7 @@ const { commas } = rules;
 const TEXT_KINDS = [
   "Literal",
   "Comptime",
+  "Chosen",
   "Binding",
   "Call",
   "Field",
@@ -74,6 +75,8 @@ module.exports = grammar({
         choice(
           seq(field("kind", alias("Literal", $.kind)), " ", field("value", $._value)),
           seq(field("kind", alias("Comptime", $.kind)), " ", field("value", $.path)),
+          // `Chosen 1`: which branch of a `comptime if` is compiled.
+          seq(field("kind", alias("Chosen", $.kind)), " ", field("nth", alias($._plain_int, $.int))),
           seq(
             field("kind", alias("Binding", $.kind)),
             " ",

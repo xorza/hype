@@ -17,11 +17,11 @@ pub comptime DEPTH_MAX = 256_usize
 
 /// One thing wrong with the text, and where.
 @derive(Copy, Eq, Show)
-pub struct SyntaxError { pub kind: SyntaxErrorKind, pub at: Span }
+export struct SyntaxError { export kind: SyntaxErrorKind, export at: Span }
 
 impl SyntaxError {
     /// The error as a reader sees it, in the file it is of.
-    pub fn diagnostic(self: Self, heap: Heap, file: FileId) -> Diagnostic {
+    export fn diagnostic(self: Self, heap: Heap, file: FileId) -> Diagnostic {
         Diagnostic(
             severity: Severity.Error,
             message: self.kind.message(heap),
@@ -32,7 +32,7 @@ impl SyntaxError {
 }
 
 @derive(Copy, Eq, Show)
-pub enum SyntaxErrorKind {
+export enum SyntaxErrorKind {
     /// Characters that start no token.
     InvalidCharacter,
     /// A string still open where its line ends.
@@ -79,12 +79,14 @@ pub enum SyntaxErrorKind {
     FloatSuffixOnPrefixed,
     /// A token that cannot stand where it is.
     Expected(expected: Expected, found: TokenKind),
-    /// An attribute or `pub` before an item that takes neither.
+    /// An attribute, `pub` or `export` before an item that takes none.
     Unmarkable,
     /// `...` before another parameter.
     VariadicNotLast,
-    /// `async`, `unsafe`, `extern` or `pub` before `fn`, after a word it stands before.
+    /// `async`, `unsafe`, `extern`, `pub` or `export` before `fn`, after a word it stands before.
     WordOrder,
+    /// Anything but `parent` in the parentheses after `pub`.
+    PubOfOther,
     /// An item where a statement stands, in a body.
     ItemInBody,
     /// `a < b < c`: comparisons do not chain.
@@ -113,7 +115,7 @@ pub enum SyntaxErrorKind {
 
 /// What the parser was looking for where it found something else.
 @derive(Copy, Eq, Show)
-pub enum Expected {
+export enum Expected {
     Token(kind: TokenKind),
     /// A comma, or the token that closes the list.
     CommaOr(close: TokenKind),
@@ -144,7 +146,7 @@ impl Expected {
 
 impl SyntaxErrorKind {
     /// The error as a reader sees it.
-    pub fn message(self: Self, heap: Heap) -> String {
+    export fn message(self: Self, heap: Heap) -> String {
         mut text = String.new(heap)
         self.write_message(&mut Writer.new(|piece| text.append(piece)))
         text
@@ -179,9 +181,12 @@ impl SyntaxErrorKind {
             .IntSuffixOnFloat =>
                 "an integer type cannot follow a number with a point or an exponent",
             .FloatSuffixOnPrefixed => "a float type cannot follow a number with a base prefix",
-            .Unmarkable => "an attribute or `pub` cannot stand before this",
+            .Unmarkable => "an attribute, `pub` or `export` cannot stand before this",
             .VariadicNotLast => "`...` is the last parameter",
             .WordOrder => "the words before `fn` stand in one order: `pub async unsafe extern fn`",
+            .PubOfOther => {
+                "`pub` takes `parent` alone, as `pub(parent)`: `pub` is seen in its package, and `export` in every one"
+            },
             .Unclosed => "nothing closes this `{`",
             .ItemInBody => "an item cannot stand inside a body",
             .VariantInBraces => "the fields of a variant stand in parentheses, as `Circle(r: f32)`",

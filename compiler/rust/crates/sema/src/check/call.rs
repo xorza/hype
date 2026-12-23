@@ -4,9 +4,7 @@ use core::mem;
 use core::ops::Range;
 
 use collections::index;
-use syntax::{
-    FloatType, Mutability, Node, NodeId, NodeList, NumberType, Safety, TokenId, Visibility,
-};
+use syntax::{FloatType, Mutability, Node, NodeId, NodeList, NumberType, Safety, TokenId};
 
 use crate::check::{
     BeforeDot, Called, Change, Checker, Expect, Inference, Inferred, Question, Reach, StatedArgs,
@@ -14,6 +12,7 @@ use crate::check::{
 };
 use crate::hir::{Borrow, Expr, ExprId};
 use crate::program::Program;
+use crate::program::audience::Audience;
 use crate::program::builtin::Builtin;
 use crate::program::def::{Def, DefId, DefKind};
 use crate::program::error::{ArgOf, Expected, FieldsOwner, NumberFunction, SemaError};
@@ -220,7 +219,7 @@ impl Checker<'_> {
             let arg = match (written, param.kind) {
                 (Some(written), _) if nth < found => {
                     let arg = self.names.nth(written, nth);
-                    self.names.arg(def, param, arg, Visibility::Private)
+                    self.names.arg(def, param, arg, Audience::Module)
                 }
                 (_, GenericKind::Ty { mut marks, .. }) => {
                     if is_trait_self {
@@ -613,7 +612,9 @@ impl Checker<'_> {
         let Def {
             visibility, module, ..
         } = self.names.program.defs[def];
-        visibility != Visibility::Private || module == self.names.module()
+        self.names
+            .program
+            .sees(self.names.module(), module, visibility)
     }
 
     /// The function of the type `owner`, `of` as an error names it, that is named at `name`,
@@ -630,8 +631,7 @@ impl Checker<'_> {
             return Err(self.names.error(SemaError::NoMethod { of, at }));
         };
         if !self.may_call(def) {
-            let declared = self.names.program.def_location(def);
-            return Err(self.names.error(SemaError::Private { at, declared }));
+            return Err(self.names.unseen(def, at));
         }
         self.names.used(def, at);
         Ok(def)

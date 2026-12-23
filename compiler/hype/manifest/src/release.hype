@@ -18,26 +18,26 @@ use version.Version
 /// A package as a repository holds it at one commit:
 /// `(git: "https://example.org/mona/json", name: "mona.json", tag: "v1.4.0", hash: "h1:…")`.
 @derive(Eq)
-pub struct Release {
+export struct Release {
     /// The name the package declares, so one that another package takes the place of is not fetched.
-    pub name: PackageName,
-    pub origin: Origin,
+    export name: PackageName,
+    export origin: Origin,
 }
 
 /// Where a package is fetched from.
 @derive(Eq, Hash)
-pub struct Origin {
-    pub repository: String,
+export struct Origin {
+    export repository: String,
     /// The package's folder from the repository's root, which is the empty path.
-    pub folder: String,
-    pub at: At,
+    export folder: String,
+    export at: At,
     /// That of the whole repository.
-    pub hash: ContentHash,
+    export hash: ContentHash,
 }
 
 /// Which commit of a repository.
 @derive(Copy, Eq, Hash)
-pub enum At {
+export enum At {
     /// The one a version's tag names, `v1.4.0`.
     Tag(version: Version),
     Commit(commit: CommitId),
@@ -45,7 +45,7 @@ pub enum At {
 
 /// A commit by its full name, which is a SHA-1.
 @derive(Copy, Eq, Hash)
-pub struct CommitId { digest: Array[u8, 20] }
+export struct CommitId { digest: Array[u8, 20] }
 
 comptime ZEROS: Array[u8, 20] = [0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0]
 
@@ -53,7 +53,7 @@ comptime ZEROS: Array[u8, 20] = [0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0,
 comptime SHORT_LEN: usize = 12
 
 impl CommitId {
-    pub fn new(text: &Str) -> Option[Self] {
+    export fn new(text: &Str) -> Option[Self] {
         mut commit = CommitId(digest: ZEROS)
         hex.read(text, commit.digest.as_mut_slice()).then(|| commit)
     }
@@ -61,7 +61,7 @@ impl CommitId {
 
 impl At {
     /// The one written as `text`: a version's tag, or a commit's full name.
-    pub fn of_text(text: &Str) -> Option[Self] {
+    export fn of_text(text: &Str) -> Option[Self] {
         if Version.of_tag(text) is Some(version) {
             return Some(At.Tag(version))
         }
@@ -69,7 +69,7 @@ impl At {
     }
 
     /// As the name of a file has it: a tag, or the first digits of a commit.
-    pub fn shown(self: &Self, heap: Heap) -> String {
+    export fn shown(self: &Self, heap: Heap) -> String {
         let whole = String.from(heap, *self)
         match self {
             .Tag(_) => whole.move(),
@@ -153,12 +153,12 @@ impl Release {
 }
 
 impl Origin {
-    pub fn copy(self: &Self, heap: Heap) -> Origin {
+    export fn copy(self: &Self, heap: Heap) -> Origin {
         self.neighbour(heap, String.from(heap, self.folder.as_str()))
     }
 
     /// The package in another folder of the same repository, at the same commit.
-    pub fn neighbour(self: &Self, heap: Heap, folder: String) -> Origin {
+    export fn neighbour(self: &Self, heap: Heap, folder: String) -> Origin {
         Origin(
             repository: String.from(heap, self.repository.as_str()),
             folder: folder.move(),
@@ -247,7 +247,7 @@ comptime NO_ADDRESS: Array[char, 9] = ['"', '\\', '<', '>', '^', '`', '{', '|', 
 
 /// Whether `text` is an address by a transport that no one between can change what is read by. So none
 /// starts with a `-`, which `git` would take for an option.
-pub fn is_repository(text: &Str) -> bool {
+export fn is_repository(text: &Str) -> bool {
     let rest = text.strip_prefix("https://") else {
         text.strip_prefix("ssh://") else { return false }
     }

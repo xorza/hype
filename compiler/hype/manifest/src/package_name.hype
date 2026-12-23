@@ -7,8 +7,8 @@ use std.string.String
 /// The name a package declares in its manifest, `mona.game`: an owner, then the package. It
 /// is what the package is, wherever it is fetched from.
 @derive(Eq)
-pub struct PackageName {
-    pub text: String,
+export struct PackageName {
+    export text: String,
     /// Where the package's part starts in `text`, after the dot.
     package_start: usize,
 }
@@ -40,7 +40,7 @@ impl PackageName {
     }
 
     /// The package's part, which names its executable.
-    pub fn package(self: &Self) -> &Str {
+    export fn package(self: &Self) -> &Str {
         let text = self.text.as_str()
         &text[self.package_start..]
     }

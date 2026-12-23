@@ -29,7 +29,7 @@ pub enum Progress {
 
 /// Checks the bodies in a file of `program` that are not checked yet, once the declarations are read, until `pause`
 /// says to stop, asked before each. Gives whether it is through.
-pub fn check_file(program: &mut Program, file: FileId, pause: &mut fn() -> bool) -> bool {
+export fn check_file(program: &mut Program, file: FileId, pause: &mut fn() -> bool) -> bool {
     let (next:, end:) = match program.progress {
         .Bodies(next:, end:) => (next:, end:),
         // They were checked with the rest.
@@ -51,7 +51,7 @@ pub fn check_file(program: &mut Program, file: FileId, pause: &mut fn() -> bool)
 }
 
 /// Checks the body in `file` that holds `offset`, where the cursor of an editor is, and no other.
-pub fn check_cursor(program: &mut Program, file: FileId, offset: usize) {
+export fn check_cursor(program: &mut Program, file: FileId, offset: usize) {
     // A library that is not what the compiler asks for has no body to check.
     let end = match program.progress {
         .Bodies(end:, ..) => end,
@@ -72,7 +72,7 @@ pub fn check_cursor(program: &mut Program, file: FileId, offset: usize) {
 
 /// Goes on with the check, in the order the program is written in, until all is checked or `pause` says
 /// to stop, asked before each body, each default, and each instance. Gives whether it is through.
-pub fn check_more(program: &mut Program, pause: &mut fn() -> bool) -> bool {
+export fn check_more(program: &mut Program, pause: &mut fn() -> bool) -> bool {
     loop {
         // It is set again by each stage that is left, so none is worked on twice.
         match replace(&mut program.progress, Progress.Done) {

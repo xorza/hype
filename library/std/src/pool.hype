@@ -2,6 +2,7 @@
 //! from a run of 64 KiB up to 2048 bytes and else pages of its own, which are kept for the next one.
 //! Anything larger is mapped and unmapped each time.
 
+use cmp.max
 use panic.{assert, panic}
 use platform.system
 
@@ -253,5 +254,40 @@ fn a_block_of_its_own_pages_is_kept_up_to_a_bound() {
             system.unmap(block, BLOCK_MAX)
         }
         assert(pool.kept == 0)
+    }
+}
+
+/// How many bytes apart two blocks of `size` bytes at `align` lie, given one after the other.
+fn apart(pool: &mut Pool[Counted], size: usize, align: usize) -> isize {
+    unsafe {
+        let first = pool.alloc(size, align) else panic("no memory")
+        let second = pool.alloc(size, align) else panic("no memory")
+        second.offset_from(first)
+    }
+}
+
+@test
+fn blocks_lie_one_after_the_other_by_size_and_alignment() {
+    mut pool = Pool.new(Counted(mapped: 0), 0)
+    assert(apart(&mut pool, 0, 1) == 16)
+    assert(apart(&mut pool, 16, 1) == 16)
+    assert(apart(&mut pool, 17, 1) == 32)
+    assert(apart(&mut pool, 2048, 1) == 2048)
+    // A run for each of the three sizes.
+    assert(pool.pages().mapped == 3 * RUN)
+    mut align = 1_usize
+    while align < PAGE {
+        assert(apart(&mut pool, 1, align) == isize.from(max(align, 16)))
+        align *= 2
+    }
+    unsafe {
+        // A block freed is the next given of its size.
+        let block = pool.alloc(24, 8) else panic("no memory")
+        pool.free(block, 24, 8)
+        let again = pool.alloc(32, 1) else panic("no memory")
+        assert(again.address() == block.address())
+        // No alignment above a page's, and none of no power of two.
+        assert(pool.alloc(1, 2 * PAGE) is None)
+        assert(pool.alloc(1, 24) is None)
     }
 }

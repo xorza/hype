@@ -10,7 +10,7 @@ use syntax.node.Node
 
 /// Writes down the bindings of the body and where each is named, once their types are known. One that no
 /// name in the text declares, as what is passed for an effect, is none here.
-pub fn note_bindings(checker: &mut Checker) {
+pub(parent) fn note_bindings(checker: &mut Checker) {
     if checker.names.program.record is None {
         return
     }

@@ -35,14 +35,14 @@ use syntax.token.TokenId
 /// A trait that gives a method of the name looked up, with its arguments where a bound
 /// states them.
 @derive(Copy, Eq)
-pub struct Candidate { pub def: DefId, pub args: Option[ArgsId] }
+pub(parent) struct Candidate { pub def: DefId, pub args: Option[ArgsId] }
 
 /// The method named at `name` that a trait gives the type `ty`, which has none of its
 /// own, with its generic arguments, `ty` its `Self`: for a parameter, a trait of its
 /// bounds; for another type, a trait in the module's scope with an impl for it, as
 /// Rust's [method lookup](https://doc.rust-lang.org/reference/expressions/method-call-expr.html)
 /// takes them. `None` where no trait gives one.
-pub fn trait_method(
+pub(parent) fn trait_method(
     checker: &mut Checker,
     ty: TyId,
     name: TokenId,
@@ -80,13 +80,13 @@ pub fn trait_method(
 }
 
 /// The traits that give the type `ty` a method `symbol`, as [`trait_method`] looks it up.
-pub fn trait_candidates(checker: &mut Checker, ty: TyId, symbol: Symbol) -> Vec[Candidate] {
+pub(parent) fn trait_candidates(checker: &mut Checker, ty: TyId, symbol: Symbol) -> Vec[Candidate] {
     traits_of(checker, ty, Sought.Method(symbol))
 }
 
 /// Which traits of a type are asked for.
 @derive(Copy, Eq)
-pub enum Sought {
+pub(parent) enum Sought {
     /// Those in the module's scope that have a function of this name.
     Method(name: Symbol),
     /// Each, also where a module has to bring it in first.
@@ -106,7 +106,7 @@ impl Sought {
     }
 }
 
-pub fn traits_of(checker: &mut Checker, ty: TyId, sought: Sought) -> Vec[Candidate] {
+pub(parent) fn traits_of(checker: &mut Checker, ty: TyId, sought: Sought) -> Vec[Candidate] {
     let module_id = checker.names.module()
     mut found: Vec[Candidate] = Vec.new(checker.heap)
     let is_bound = match sought {
@@ -167,7 +167,7 @@ pub fn traits_of(checker: &mut Checker, ty: TyId, sought: Sought) -> Vec[Candida
 
 /// Whether the body of one instance is being checked, and a bound its function states of `ty`
 /// gives a method `name`: the function means that one, whatever others the argument has.
-pub fn has_bound_method(checker: &mut Checker, ty: TyId, name: Symbol) -> bool {
+pub(parent) fn has_bound_method(checker: &mut Checker, ty: TyId, name: Symbol) -> bool {
     if !checker.names.is_in_instance() {
         return false
     }
@@ -246,7 +246,7 @@ fn assoc_bounds_on(checker: &mut Checker, ty: TyId, out: &mut Vec[TraitRef]) {
 
 /// `Eq.eq(a, b)`: the function named at `name` of the trait `def`, with the trait's
 /// arguments `written`, and its `Self` inferred from the call.
-pub fn trait_call(
+pub(parent) fn trait_call(
     checker: &mut Checker,
     trait_def: DefId,
     written: Option[NodeList],
@@ -340,7 +340,7 @@ fn own_args(
 
 /// Notes each bound of `def`, called at `node` with the arguments `args`, to hold once
 /// the body's types are known.
-pub fn oblige(checker: &mut Checker, def: DefId, args: ArgsId, node: NodeId) {
+pub(parent) fn oblige(checker: &mut Checker, def: DefId, args: ArgsId, node: NodeId) {
     for nth in checker.names.program.bounds[def] {
         checker.obligations.push(Obligation(bound: nth, callee: def, args:, node:))
     }
@@ -348,7 +348,7 @@ pub fn oblige(checker: &mut Checker, def: DefId, args: ArgsId, node: NodeId) {
 
 /// Holds each bound noted of a call to the arguments the body gives it, where the bounds
 /// of the function being checked hold.
-pub fn settle_obligations(checker: &mut Checker) {
+pub(parent) fn settle_obligations(checker: &mut Checker) {
     let env = checker.names.env()
     let obligations = replace(&mut checker.obligations, Vec.new(checker.heap))
     for obligation in &obligations {
@@ -395,14 +395,14 @@ pub fn settle_obligations(checker: &mut Checker) {
 }
 
 /// Notes that a value of `ty` is taken at `node` as one of a type that says `threads`.
-pub fn crosses(checker: &mut Checker, ty: TyId, threads: ThreadMarks, node: NodeId) {
+pub(parent) fn crosses(checker: &mut Checker, ty: TyId, threads: ThreadMarks, node: NodeId) {
     if threads != NO_THREADS {
         checker.crossings.push(Crossing(ty:, threads:, node:))
     }
 }
 
 /// Holds each value taken as one of a type that says `Send` or `Sync` to be so.
-pub fn settle_crossings(checker: &mut Checker) {
+pub(parent) fn settle_crossings(checker: &mut Checker) {
     let env = checker.names.env()
     for nth in 0..checker.crossings.len() {
         let Crossing(ty:, threads:, node:) = checker.crossings[nth]
@@ -437,7 +437,7 @@ fn has_function(program: &Program, def: DefId, name: Symbol) -> bool {
 }
 
 /// Whether the module `module` declares or imports `def`.
-pub fn is_in_scope(program: &Program, module: ModuleId, def: DefId) -> bool {
+pub(parent) fn is_in_scope(program: &Program, module: ModuleId, def: DefId) -> bool {
     if program.defs[def].module == module {
         return true
     }

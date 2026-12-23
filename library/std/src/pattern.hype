@@ -5,11 +5,11 @@ use marker.Copy
 use panic.assert
 
 /// What `find`, `split` and the others look for in a text: a character or a text.
-pub trait Pattern {
+export trait Pattern {
     fn wanted(self: &Self) -> Wanted
 }
 
-pub enum Wanted { Character(value: char), Text(value: &Str) }
+export enum Wanted { Character(value: char), Text(value: &Str) }
 
 impl Pattern for char {
     fn wanted(self: &Self) -> Wanted {

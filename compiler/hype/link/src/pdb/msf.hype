@@ -53,7 +53,7 @@ fn write_in(file: &mut File, blocks: &[usize], bytes: &[u8]) {
 /// [multi-stream file](https://llvm.org/docs/PDB/MsfFile.html): blocks of 4 KiB, a directory of
 /// which each stream takes, and in every 4096 blocks the second and the third for a map of the
 /// blocks that are free. None is: a program's file is written once.
-pub fn write(heap: Heap, streams: &[Vec[u8]]) -> Result[Vec[u8], LinkError] {
+pub(parent) fn write(heap: Heap, streams: &[Vec[u8]]) -> Result[Vec[u8], LinkError] {
     mut stream_blocks = 0_usize
     for stream in streams {
         stream_blocks += block_count(stream.len())

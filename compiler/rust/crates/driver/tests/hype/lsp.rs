@@ -202,7 +202,7 @@ fn a_workspace_is_checked_while_its_files_are_open() {
     let files: [(&str, &[u8]); 5] = [
         ("workspace.hype", b"members = [\"app\", \"lib\"]\n"),
         ("lib/package.hype", b"name = \"t.lib\"\n"),
-        ("lib/src/lib.hype", b"pub fn one() -> u8 { 1 }\n"),
+        ("lib/src/lib.hype", b"export fn one() -> u8 { 1 }\n"),
         (
             "app/package.hype",
             b"name = \"t.app\"\ndependencies = (lib: (path: \"../lib\"))\n",
@@ -218,7 +218,7 @@ fn a_workspace_is_checked_while_its_files_are_open() {
     server.send(&opened(
         &root,
         "lib/src/lib.hype",
-        "pub fn one() -> bool { 1 }\n",
+        "export fn one() -> bool { 1 }\n",
     ));
     let library = uri(&root.join("lib/src/lib.hype"));
     assert_eq!(
@@ -226,7 +226,7 @@ fn a_workspace_is_checked_while_its_files_are_open() {
         told(
             &library,
             Some(1),
-            &[(0, 23, 24, "expected `bool`, found an integer")]
+            &[(0, 26, 27, "expected `bool`, found an integer")]
         )
     );
     let app = uri(&root.join("app/src/main.hype"));
@@ -272,7 +272,7 @@ fn a_release_that_is_not_kept_is_an_error_of_the_manifest() {
 #[test]
 #[ignore = "`cargo gate-self` runs it"]
 fn a_module_named_as_a_manifest_is_a_module() {
-    let text = "pub fn one() -> u8 { true }\n";
+    let text = "export fn one() -> u8 { true }\n";
     let files: [(&str, &[u8]); 3] = [
         ("package.hype", b"name = \"t.app\"\n"),
         ("src/main.hype", b"fn main() { }\n"),
@@ -287,7 +287,7 @@ fn a_module_named_as_a_manifest_is_a_module() {
         told(
             &uri(&root.join(path)),
             Some(1),
-            &[(0, 21, 25, "expected `u8`, found `bool`")]
+            &[(0, 24, 28, "expected `u8`, found `bool`")]
         )
     );
     server.end();

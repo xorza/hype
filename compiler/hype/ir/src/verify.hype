@@ -16,7 +16,7 @@ use syntax.number_type.{IntType, U8}
 
 /// What is wrong with a function.
 @derive(Copy, Eq, Show)
-pub enum Fault {
+export enum Fault {
     /// A block that nothing before it leads to, but the first.
     OutOfOrder(block: BlockId),
     /// Something leads to the first block, or a branch to a block with parameters.
@@ -36,7 +36,7 @@ pub enum Fault {
 }
 
 /// What is wrong with a function first, or nothing.
-pub fn verify(heap: Heap, function: &Function) -> Result[(), Fault] {
+export fn verify(heap: Heap, function: &Function) -> Result[(), Fault] {
     mut dominators = Dominators.new(heap)
     if !dominators.find(function) {
         for block in function.blocks.ids() {

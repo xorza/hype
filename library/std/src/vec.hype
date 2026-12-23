@@ -17,7 +17,7 @@ comptime ROOM_MIN = 4_usize
 /// Values of one type, one after another in memory of `alloc`, which it asks for more as they
 /// come. `Vec[T]` is on the heap, whose allocator has no byte, and `Vec[T, &Arena]` on an
 /// arena, which it cannot outlive.
-pub struct Vec[T, A = Heap] {
+export struct Vec[T, A = Heap] {
     start: *mut T,
     len: usize,
     /// How many values the memory at `start` holds: none is asked for before the first.
@@ -31,12 +31,12 @@ unsafe impl[T: Sync, A: Sync] Sync for Vec[T, A] { }
 
 impl[T, A: Alloc] Vec[T, A] {
     /// A list of no value, which holds no memory yet.
-    pub fn new(alloc: A) -> Vec[T, A] {
+    export fn new(alloc: A) -> Vec[T, A] {
         Vec(start: ptr.from_address(align_of[T]()), len: 0, room: 0, alloc: alloc.move())
     }
 
     /// The values of an array: `Vec.from(heap, [1_i32, 2, 3])`.
-    pub fn from[comptime N: usize](alloc: A, values: Array[T, N]) -> Vec[T, A] {
+    export fn from[comptime N: usize](alloc: A, values: Array[T, N]) -> Vec[T, A] {
         mut list: Vec[T, A] = Vec.new(alloc.move())
         list.reserve(N)
         // The array's bytes are its values', one after another.
@@ -46,31 +46,31 @@ impl[T, A: Alloc] Vec[T, A] {
         list.move()
     }
 
-    pub fn len(self: &Self) -> usize {
+    export fn len(self: &Self) -> usize {
         self.len
     }
 
-    pub fn is_empty(self: &Self) -> bool {
+    export fn is_empty(self: &Self) -> bool {
         self.len == 0
     }
 
-    pub fn as_slice(self: &Self) -> &[T] {
+    export fn as_slice(self: &Self) -> &[T] {
         unsafe { slice.from_parts(self.start, self.len) }
     }
 
-    pub fn as_mut_slice(self: &mut Self) -> &mut [T] {
+    export fn as_mut_slice(self: &mut Self) -> &mut [T] {
         unsafe { slice.from_parts_mut(self.start, self.len) }
     }
 
     /// Puts `value` after the last.
-    pub fn push(self: &mut Self, value: T) {
+    export fn push(self: &mut Self, value: T) {
         self.reserve(1)
         unsafe { self.start.add(self.len).write(value.move()) }
         self.len += 1
     }
 
     /// Takes the last value out, or `None` where there is none.
-    pub fn pop(self: &mut Self) -> Option[T] {
+    export fn pop(self: &mut Self) -> Option[T] {
         if self.len == 0 {
             return None
         }
@@ -78,18 +78,18 @@ impl[T, A: Alloc] Vec[T, A] {
         Some(unsafe { self.start.add(self.len).read() })
     }
 
-    pub fn last(self: &Self) -> Option[&T] {
+    export fn last(self: &Self) -> Option[&T] {
         self.as_slice().last()
     }
 
     /// Ends every value, the first first, and keeps the memory.
-    pub fn clear(self: &mut Self) {
+    export fn clear(self: &mut Self) {
         self.truncate(0)
     }
 
     /// Ends the values from the `len`th on, the first of them first, and keeps the memory. A
     /// list of no more is left as it is.
-    pub fn truncate(self: &mut Self, len: usize) {
+    export fn truncate(self: &mut Self, len: usize) {
         if len >= self.len {
             return
         }
@@ -103,7 +103,7 @@ impl[T, A: Alloc] Vec[T, A] {
 
     /// Holds room for `more` values past those it has, so as many are pushed with no more
     /// asked for.
-    pub fn reserve(self: &mut Self, more: usize) {
+    export fn reserve(self: &mut Self, more: usize) {
         let wanted = self.len + more
         if wanted <= self.room {
             return
@@ -126,23 +126,23 @@ impl[T, A: Alloc] Vec[T, A] {
     }
 
     /// The values in turn, each lent: `for x in v.iter()`, or `for x in &v`.
-    pub fn iter(self: &Self) -> Iter[T] {
+    export fn iter(self: &Self) -> Iter[T] {
         self.as_slice().iter()
     }
 
-    pub fn iter_mut(self: &mut Self) -> IterMut[T] {
+    export fn iter_mut(self: &mut Self) -> IterMut[T] {
         self.as_mut_slice().iter_mut()
     }
 
     /// Gives each value to `f`, which may read what is around it.
-    pub fn each(self: &Self, f: &fn(&T)) {
+    export fn each(self: &Self, f: &fn(&T)) {
         for value in self.as_slice() {
             f(value)
         }
     }
 
     /// Gives each value to `f`, which may change what is around it.
-    pub fn for_each(self: &Self, f: &mut fn(&T)) {
+    export fn for_each(self: &Self, f: &mut fn(&T)) {
         for value in self.as_slice() {
             f(value)
         }
@@ -150,28 +150,28 @@ impl[T, A: Alloc] Vec[T, A] {
 }
 
 impl[T: Eq, A: Alloc] Vec[T, A] {
-    pub fn contains(self: &Self, value: &T) -> bool {
+    export fn contains(self: &Self, value: &T) -> bool {
         self.as_slice().contains(value)
     }
 }
 
 impl[T: Copy, A: Alloc] Vec[T, A] {
     /// `count` values, each `value`.
-    pub fn filled(alloc: A, count: usize, value: T) -> Vec[T, A] {
+    export fn filled(alloc: A, count: usize, value: T) -> Vec[T, A] {
         mut list: Vec[T, A] = Vec.new(alloc.move())
         list.resize(count, value)
         list.move()
     }
 
     /// The values of a slice, copied.
-    pub fn from_slice(alloc: A, values: &[T]) -> Vec[T, A] {
+    export fn from_slice(alloc: A, values: &[T]) -> Vec[T, A] {
         mut list: Vec[T, A] = Vec.new(alloc.move())
         list.push_all(values)
         list.move()
     }
 
     /// Puts each of `values` after the last, in turn.
-    pub fn push_all(self: &mut Self, values: &[T]) {
+    export fn push_all(self: &mut Self, values: &[T]) {
         self.reserve(values.len())
         for value in values {
             self.push(*value)
@@ -179,7 +179,7 @@ impl[T: Copy, A: Alloc] Vec[T, A] {
     }
 
     /// Makes it `len` values long: more are each `value`, and those past `len` end.
-    pub fn resize(self: &mut Self, len: usize, value: T) {
+    export fn resize(self: &mut Self, len: usize, value: T) {
         self.truncate(len)
         self.reserve(len - self.len)
         while self.len < len {
@@ -288,7 +288,7 @@ impl[T, A: Alloc] IntoIterator for Vec[T, A] {
 }
 
 /// The values of a list given away, from `next` to before `end`, and its memory.
-pub struct Drain[T, A] { list: Vec[T, A], next: usize, end: usize }
+export struct Drain[T, A] { list: Vec[T, A], next: usize, end: usize }
 
 impl[T, A: Alloc] Iterator for Drain[T, A] {
     type Item = T

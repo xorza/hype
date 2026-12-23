@@ -24,7 +24,7 @@ File
         FieldDecl visibility=Private
           name: Name fd
           ty: Name i32
-    Enum visibility=Public name=Option
+    Enum visibility=Package name=Option
       attributes:
         Attribute
           value: Call
@@ -67,7 +67,7 @@ File
                 pieces:
                   StrText use `N`
       value: Int 1
-    ComptimeLet visibility=Public name=K
+    ComptimeLet visibility=Package name=K
       attributes:
         Attribute
           value: Call

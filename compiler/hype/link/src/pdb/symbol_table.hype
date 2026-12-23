@@ -11,7 +11,7 @@ comptime BUCKET_COUNT: usize = 4096
 
 /// A record of the symbols' stream, as a table finds it.
 @derive(Copy)
-pub struct SymbolRecord {
+pub(parent) struct SymbolRecord {
     pub name: &[u8],
     /// Where it starts in the stream.
     pub offset: usize,
@@ -22,7 +22,7 @@ pub struct SymbolRecord {
 ///
 /// LLVM's [`GSIStreamBuilder`](https://github.com/llvm/llvm-project/blob/main/llvm/lib/DebugInfo/PDB/Native/GSIStreamBuilder.cpp)
 /// is the only description of it.
-pub fn symbol_table(heap: Heap, records: &[SymbolRecord]) -> File {
+pub(parent) fn symbol_table(heap: Heap, records: &[SymbolRecord]) -> File {
     mut order = Vec.new(heap)
     for record in records {
         order.push((bucket: usize.from(hash(record.name)) % BUCKET_COUNT, record: *record))

@@ -15,7 +15,7 @@ pub struct Run { pub first: char, pub last: char, pub cells: u8 }
 /// By the rules of Markus Kuhn's [`wcwidth`](https://www.cl.cam.ac.uk/~mgk25/ucs/wcwidth.c), over the
 /// Unicode version the table names. A character is measured alone, as the compiler in Rust does. A
 /// control character has no width, as a terminal acts on it: it is not asked about.
-pub fn cells(c: char) -> usize {
+export fn cells(c: char) -> usize {
     // Before the table's first run, where most text is.
     if c < '\u{300}' {
         return 1

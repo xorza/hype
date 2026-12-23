@@ -8,13 +8,34 @@ library/std/src/sync.hype:12:5: note: declared here
 library_internals/src/main.hype:15:16: note: found in the instance `look[Mutex[i32]]`
     let lent = look(&m)
                ^^^^^^^^
-library_internals/src/main.hype:21:15: error: an `unsafe fn` is called in an `unsafe` block
+library_internals/src/main.hype:21:22: error: `now_ns` is private to its package
     let now = system.now_ns()
-              ^^^^^^^^^^^^^^^
-library_internals/src/main.hype:22:16: error: an `unsafe fn` is called in an `unsafe` block
+                     ^^^^^^
+library/std/src/platform/system.hype:318:15: note: declared here
+pub unsafe fn now_ns() -> i64 {
+              ^^^^^^
+library_internals/src/main.hype:22:22: error: `now_ns` is private to `platform` and the modules under it
     let same = linux.now_ns()
-               ^^^^^^^^^^^^^^
-library_internals/src/main.hype:23:5: error: an `unsafe fn` is called in an `unsafe` block
+                     ^^^^^^
+library/std/src/platform/linux.hype:237:23: note: declared here
+pub(parent) unsafe fn now_ns() -> i64 {
+                      ^^^^^^
+library_internals/src/main.hype:23:12: error: `shared_word` is private to its package
     system.shared_word(system.FREE).add(1).drop()
-    ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+           ^^^^^^^^^^^
+library/std/src/platform/system.hype:104:15: note: declared here
+pub unsafe fn shared_word(which: usize) -> &Atomic[u64] {
+              ^^^^^^^^^^^
+library_internals/src/main.hype:23:31: error: `FREE` is private to its package
+    system.shared_word(system.FREE).add(1).drop()
+                              ^^^^
+library/std/src/platform/system.hype:101:14: note: declared here
+pub comptime FREE = 5_usize
+             ^^^^
+library_internals/src/main.hype:24:22: error: `is_same_variable` is private to its package
+    let has = system.is_same_variable("a".as_bytes(), "b".as_bytes())
+                     ^^^^^^^^^^^^^^^^
+library/std/src/platform/system.hype:127:8: note: declared here
+pub fn is_same_variable(a: &[u8], b: &[u8]) -> bool {
+       ^^^^^^^^^^^^^^^^
 --- status 1

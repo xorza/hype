@@ -213,6 +213,16 @@
           }
         ]
       },
+      "nth": {
+        "multiple": false,
+        "required": false,
+        "types": [
+          {
+            "type": "int",
+            "named": true
+          }
+        ]
+      },
       "op": {
         "multiple": false,
         "required": false,
@@ -1286,6 +1296,10 @@
   },
   {
     "type": "Call",
+    "named": false
+  },
+  {
+    "type": "Chosen",
     "named": false
   },
   {

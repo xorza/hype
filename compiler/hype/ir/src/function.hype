@@ -9,38 +9,38 @@ use std.marker.Copy
 use std.vec.Vec
 use syntax.node.NodeId
 
-pub comptime BlockId = Id[Block]
+export comptime BlockId = Id[Block]
 
 /// One function in SSA form: each value is given by one instruction, before every use of it.
-pub struct Function {
+export struct Function {
     /// In the order they are written: each after one that leads to it. The first is where the
     /// function starts, whose parameters are the function's, and nothing leads back to it.
-    pub blocks: Table[Block],
+    export blocks: Table[Block],
     /// A block's stand in a row, its parameters first, and the blocks' in their order.
-    pub insts: Table[Inst],
+    export insts: Table[Inst],
     /// The arguments of calls and of jumps, in runs.
-    pub values: Vec[ValueId],
-    pub slots: Table[Slot],
+    export values: Vec[ValueId],
+    export slots: Table[Slot],
     /// The first is the function's own, and one of a call is before those put in its place.
-    pub origins: Table[Origin],
+    export origins: Table[Origin],
 }
 
 /// Instructions that run one after another, then one way on. A panic ends the program, so no way on
 /// leaves an instruction that may panic.
 @derive(Copy, Eq)
-pub struct Block {
+export struct Block {
     /// The instructions that are its parameters.
-    pub params: Run,
+    export params: Run,
     /// Those after them.
-    pub insts: Run,
-    pub end: End,
+    export insts: Run,
+    export end: End,
     /// Where the end was written.
-    pub origin: Id[Origin],
+    export origin: Id[Origin],
 }
 
 /// How a block goes on.
 @derive(Copy, Eq)
-pub enum End {
+export enum End {
     /// With a value for each parameter of the block. It alone leads to a block with parameters.
     Jump(to: BlockId, args: Run),
     Branch(test: Test, yes: BlockId, no: BlockId),
@@ -52,20 +52,24 @@ pub enum End {
 
 /// Memory of the frame, which holds nothing as the function starts.
 @derive(Copy, Eq)
-pub struct Slot { pub size: u64, pub align: u64 }
+export struct Slot { export size: u64, export align: u64 }
 
 /// Where an instruction was written, and the call it was put in the place of.
 @derive(Copy, Eq)
-pub struct Origin { pub instance: InstanceId, pub node: NodeId, pub inlined_at: Option[Id[Origin]] }
+export struct Origin {
+    export instance: InstanceId,
+    export node: NodeId,
+    export inlined_at: Option[Id[Origin]],
+}
 
 /// Where the function itself was written.
-pub comptime OWN: Id[Origin] = Id[Origin].new(0)
+export comptime OWN: Id[Origin] = Id[Origin].new(0)
 
 /// Where the function starts.
-pub comptime ENTRY: BlockId = BlockId.new(0)
+export comptime ENTRY: BlockId = BlockId.new(0)
 
 impl End {
-    pub fn operands(self: Self) -> Operands {
+    export fn operands(self: Self) -> Operands {
         match self {
             .Jump(args:, ..) => Operands.list(args),
             .Return(values) => Operands.list(values),
@@ -84,7 +88,7 @@ impl End {
     }
 
     /// The blocks it leads to.
-    pub fn targets(self: Self) -> Targets {
+    export fn targets(self: Self) -> Targets {
         match self {
             .Jump(to:, ..) => Targets(first: Some(to), second: None),
             .Branch(yes:, no:, ..) => Targets(first: Some(yes), second: Some(no)),
@@ -95,7 +99,7 @@ impl End {
 
 /// The blocks an end leads to, in turn.
 @derive(Copy)
-pub struct Targets { first: Option[BlockId], second: Option[BlockId] }
+export struct Targets { first: Option[BlockId], second: Option[BlockId] }
 
 impl Iterator for Targets {
     type Item = BlockId
@@ -109,7 +113,7 @@ impl Iterator for Targets {
 }
 
 impl Function {
-    pub fn new(heap: Heap) -> Self {
+    export fn new(heap: Heap) -> Self {
         Function(
             blocks: Table.new(heap),
             insts: Table.new(heap),
@@ -129,19 +133,19 @@ impl Function {
     }
 
     /// The values of a run of the list.
-    pub fn list(self: &Self, run: Run) -> &[ValueId] {
+    export fn list(self: &Self, run: Run) -> &[ValueId] {
         items_of(self.values.as_slice(), run)
     }
 
     /// Adds values to the list.
-    pub fn push_list(self: &mut Self, values: &[ValueId]) -> Run {
+    export fn push_list(self: &mut Self, values: &[ValueId]) -> Run {
         let start = self.values.len()
         self.values.push_all(values)
         Run.new(start, self.values.len())
     }
 
     /// Begins the next block, with a parameter for each class.
-    pub fn start_block(self: &mut Self, params: &[Class], origin: Id[Origin]) -> BlockId {
+    export fn start_block(self: &mut Self, params: &[Class], origin: Id[Origin]) -> BlockId {
         let start = self.insts.len()
         for class in params {
             self.insts.push(Inst(op: Op.Param, class: *class, origin:)).drop()
@@ -153,7 +157,7 @@ impl Function {
     }
 
     /// Ends the block begun last.
-    pub fn end_block(self: &mut Self, end: End, origin: Id[Origin]) {
+    export fn end_block(self: &mut Self, end: End, origin: Id[Origin]) {
         let block = BlockId.new(self.blocks.len() - 1)
         let start = self.blocks[block].insts.start()
         let block = &mut self.blocks[block]

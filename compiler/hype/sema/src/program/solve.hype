@@ -36,7 +36,7 @@ pub enum Source { Impl(block: ImplId, args: ArgsId), Bound, Builtin, Dyn(dyn_ty:
 
 /// What a call runs, as [`Program::instance_of`] finds it.
 @derive(Copy, Eq)
-pub enum Called {
+pub(parent) enum Called {
     Instance(value: Instance),
     /// The function in the slot of the table that the second word of the call's first
     /// argument, a reference to a `dyn`, names.
@@ -77,17 +77,17 @@ pub enum UnmetWhy {
 
 /// What a search answers: a trait, and the bounds that hold where it is asked for.
 @derive(Copy, Eq, Hash)
-pub struct Goal { pub trait_ref: TraitRef, pub env: Run }
+pub struct Goal { pub(parent) trait_ref: TraitRef, pub(parent) env: Run }
 
 /// One search for what gives a type a trait.
 struct Search {
-    pub env: Run,
+    pub(parent) env: Run,
     chain: Vec[Step],
     /// Each goal of `Send` and `Sync` asked for so far. One asked for again holds: a type that
     /// holds itself is so unless something else in it is not, as rustc's
     /// [auto traits](https://rustc-dev-guide.rust-lang.org/traits/resolution.html) are, and a
     /// goal that does not hold ends the search.
-    pub asked: Map[TraitRef, ()],
+    pub(parent) asked: Map[TraitRef, ()],
 }
 
 /// How many steps of a search past its depth bound are told: they go round.
@@ -105,7 +105,7 @@ impl Search {
 
 /// What a type that is `Send` or `Sync` by what it holds asks: `which` of a type `ty`, by the
 /// step `step` where an error tells of one.
-struct Part { step: Option[Step], which: ThreadTrait, pub ty: TyId }
+struct Part { step: Option[Step], which: ThreadTrait, pub(parent) ty: TyId }
 
 /// Which of two impls' headers a parameter of a unification is of.
 @derive(Copy, Eq)
@@ -280,7 +280,7 @@ fn solve_iterator(
 }
 
 /// Whether an impl of `Iterator` is of the type `ty`. What its bounds ask is not looked at.
-pub fn is_iterator(program: &Program, ty: TyId) -> bool {
+pub(parent) fn is_iterator(program: &Program, ty: TyId) -> bool {
     let def = program.lang.get(LangItem.Iterator) else { return false }
     match_impl(program, def, &[Arg.Ty(ty)]) is Some(_)
 }
@@ -497,7 +497,7 @@ pub fn match_impl(
 
 /// Whether the compiler gives a type the trait `goal`: a number or a `bool` that of an
 /// operator it has, of two operands of the one type, and an iterator `IntoIterator`.
-pub fn has_builtin(program: &Program, goal: TraitRef) -> bool {
+pub(parent) fn has_builtin(program: &Program, goal: TraitRef) -> bool {
     let item = program.lang.item_of(goal.def) else { return false }
     let args = program.args.get(goal.args)
     args.iter().all(|arg| *arg == args[0]) && is_builtin(program, item, self_arg(program, goal))
@@ -672,7 +672,11 @@ pub fn fits_impl_self(program: &Program, block: ImplId, ty: TyId) -> bool {
 /// for a trait's function, the impl's that the arguments name, or the trait's default
 /// where the impl writes none, and for one of a `dyn`, the slot of its table. An error
 /// where the impl is one reported.
-pub fn instance_of(program: &mut Program, def: DefId, args: ArgsId) -> Result[Called, Reported] {
+pub(parent) fn instance_of(
+    program: &mut Program,
+    def: DefId,
+    args: ArgsId,
+) -> Result[Called, Reported] {
     let trait_def = match program.defs[def].parent {
         .Trait(trait_def) => trait_def,
         _ => { return Called.Instance(Instance(def:, args:)) },

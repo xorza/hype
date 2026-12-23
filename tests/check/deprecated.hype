@@ -94,10 +94,10 @@ pub enum Shape {
 name = "corpus.lib"
 //- lib/old
 @deprecated("use `metres`")
-pub struct Meter { @deprecated("use `len`") pub count: i32 }
+export struct Meter { @deprecated("use `len`") export count: i32 }
 
 @deprecated("use `push`")
-pub fn append(x: i32) -> i32 { x }
+export fn append(x: i32) -> i32 { x }
 
 // A dependency's own use is its package's to leave.
-pub fn twice(x: i32) -> i32 { append(append(x)) }
+export fn twice(x: i32) -> i32 { append(append(x)) }

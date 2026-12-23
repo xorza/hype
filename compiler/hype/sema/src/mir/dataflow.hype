@@ -23,14 +23,14 @@ use syntax.node.NodeId
 /// starts. Rustc's two analyses of the places that may be initialized and that may not be,
 /// over its move paths.
 pub struct Dataflow {
-    pub paths: MovePaths,
+    pub(parent) paths: MovePaths,
     /// By the block's index.
     entry: Vec[State],
 }
 
 /// What the paths of a body may hold at one point. A path is in both sets where the ways to
 /// the point differ, and what happens to a path happens to every path inside it.
-pub struct State {
+pub(parent) struct State {
     /// The paths that hold a value on some way here.
     pub maybe_init: BitSet[MovePath],
     /// The paths that hold none on some way here: never given one, moved out of, or ended.
@@ -57,7 +57,7 @@ pub struct MovedUse {
 }
 
 impl State {
-    pub fn new(heap: Heap, path_count: usize) -> Self {
+    pub(parent) fn new(heap: Heap, path_count: usize) -> Self {
         State(maybe_init: BitSet.new(heap, path_count), maybe_uninit: BitSet.new(heap, path_count))
     }
 
@@ -130,7 +130,7 @@ impl Dataflow {
     /// Runs a block from what holds where it starts, in `state`: `each` sees every effect in
     /// its order, with its point, its position among the point's effects, and what holds
     /// before it.
-    pub fn walk(
+    pub(parent) fn walk(
         self: &Self,
         mir: &Mir,
         block: BlockId,
@@ -172,7 +172,7 @@ impl Dataflow {
     }
 
     /// What holds where a block's end starts, after its statements, to `state`.
-    pub fn at_end(self: &Self, mir: &Mir, block: BlockId, state: &mut State) {
+    pub(parent) fn at_end(self: &Self, mir: &Mir, block: BlockId, state: &mut State) {
         state.set(&self.entry[block.index()])
         let run = &mir.blocks[block].statements
         for statement in 0..run.end() - run.start() {

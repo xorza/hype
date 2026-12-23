@@ -7,37 +7,37 @@ use std.panic.assert
 use std.vec.Vec
 
 /// A bit for each row of a `Table[T]`, all of them there from the start.
-pub struct BitSet[T] { words: Vec[u64], row_count: usize }
+export struct BitSet[T] { words: Vec[u64], row_count: usize }
 
 impl[T] BitSet[T] {
     /// The empty set of `row_count` rows.
-    pub fn new(heap: Heap, row_count: usize) -> BitSet[T] {
+    export fn new(heap: Heap, row_count: usize) -> BitSet[T] {
         BitSet(words: Vec.filled(heap, (row_count + 63) / 64, 0), row_count:)
     }
 
-    pub fn contains(self: &Self, id: Id[T]) -> bool {
+    export fn contains(self: &Self, id: Id[T]) -> bool {
         assert(id.index() < self.row_count)
         self.words[id.index() / 64] & bit(id.index()) != 0
     }
 
-    pub fn insert(self: &mut Self, id: Id[T]) {
+    export fn insert(self: &mut Self, id: Id[T]) {
         assert(id.index() < self.row_count)
         self.words[id.index() / 64] |= bit(id.index())
     }
 
-    pub fn remove(self: &mut Self, id: Id[T]) {
+    export fn remove(self: &mut Self, id: Id[T]) {
         assert(id.index() < self.row_count)
         self.words[id.index() / 64] &= !bit(id.index())
     }
 
-    pub fn clear(self: &mut Self) {
+    export fn clear(self: &mut Self) {
         for word in &mut self.words {
             *word = 0
         }
     }
 
     /// Makes the set hold what `other` does.
-    pub fn set(self: &mut Self, other: &Self) {
+    export fn set(self: &mut Self, other: &Self) {
         assert(self.row_count == other.row_count)
         for nth in 0..self.words.len() {
             self.words[nth] = other.words[nth]
@@ -45,7 +45,7 @@ impl[T] BitSet[T] {
     }
 
     /// Adds every row of `other`, and says whether that added any.
-    pub fn union(self: &mut Self, other: &Self) -> bool {
+    export fn union(self: &mut Self, other: &Self) -> bool {
         assert(self.row_count == other.row_count)
         mut is_changed = false
         for nth in 0..self.words.len() {

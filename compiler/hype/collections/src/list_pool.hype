@@ -8,10 +8,10 @@ use std.panic.assert
 use std.vec.Vec
 
 /// A run of a `ListPool`: the children of one node, the arguments of one call.
-pub struct IdList[@unsized T] { start: u32, len: u32 }
+export struct IdList[@unsized T] { start: u32, len: u32 }
 
 /// The list of nothing.
-pub fn no_ids[@unsized T]() -> IdList[T] {
+export fn no_ids[@unsized T]() -> IdList[T] {
     IdList(start: 0, len: 0)
 }
 
@@ -34,20 +34,20 @@ impl[@unsized T] Eq for IdList[T] {
 }
 
 /// Every list of ids of one kind in one buffer, so a list costs no allocation of its own.
-pub struct ListPool[@unsized T] { ids: Vec[Id[T]] }
+export struct ListPool[@unsized T] { ids: Vec[Id[T]] }
 
 impl[@unsized T] ListPool[T] {
-    pub fn new(heap: Heap) -> ListPool[T] {
+    export fn new(heap: Heap) -> ListPool[T] {
         ListPool(ids: Vec.new(heap))
     }
 
-    pub fn push(self: &mut Self, ids: &[Id[T]]) -> IdList[T] {
+    export fn push(self: &mut Self, ids: &[Id[T]]) -> IdList[T] {
         let start = u32.from(self.ids.len())
         self.ids.push_all(ids)
         IdList(start:, len: u32.from(ids.len()))
     }
 
-    pub fn get(self: &Self, list: IdList[T]) -> &[Id[T]] {
+    export fn get(self: &Self, list: IdList[T]) -> &[Id[T]] {
         let start = usize.from(list.start)
         &self.ids[start..start + list.len()]
     }

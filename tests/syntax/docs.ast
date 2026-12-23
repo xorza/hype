@@ -4,7 +4,7 @@ File
     Doc //!
     Doc //! A second paragraph.
   items:
-    Struct visibility=Public name=Player
+    Struct visibility=Package name=Player
       docs:
         Doc /// A player of the game.
         Doc /// It has two lines.
@@ -15,7 +15,7 @@ File
             args:
               Name Copy
       members:
-        FieldDecl visibility=Public
+        FieldDecl visibility=Package
           docs:
             Doc /// Its name, as shown.
           name: Name name

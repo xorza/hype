@@ -46,7 +46,7 @@ err_items.hype:19:5: error: an item cannot stand inside a body
 err_items.hype:20:5: error: an item cannot stand inside a body
     @test use a.b
     ^
-err_items.hype:20:11: error: an attribute or `pub` cannot stand before this
+err_items.hype:20:11: error: an attribute, `pub` or `export` cannot stand before this
     @test use a.b
           ^^^
 err_items.hype:25:25: error: expected a name, found a number
@@ -61,7 +61,7 @@ unsafe pub impl V { }
 err_items.hype:27:13: error: expected `{`, found a name
 impl unsafe W { }
             ^
-err_items.hype:30:27: error: an attribute or `pub` cannot stand before this
+err_items.hype:30:27: error: an attribute, `pub` or `export` cannot stand before this
 struct Marked[@must_close comptime N: usize] { }
                           ^^^^^^^^
 err_items.hype:31:13: error: an effect stands alone, as `uses Out`, or after `dyn`
@@ -96,7 +96,7 @@ File
     Fn visibility=Private asyncness=Async safety=Unsafe linkage=Own name=a
       body: Block
     Fn visibility=Private asyncness=Plain safety=Unsafe linkage=Extern name=b
-    Fn visibility=Public asyncness=Async safety=Safe linkage=Own name=c
+    Fn visibility=Package asyncness=Async safety=Safe linkage=Own name=c
       body: Block
     Fn visibility=Private asyncness=Async safety=Safe linkage=Own name=d
       body: Block
@@ -113,7 +113,7 @@ File
             body: Block
               statements:
                 Name a
-          Fn visibility=Public asyncness=Plain safety=Unsafe linkage=Own name=other
+          Fn visibility=Package asyncness=Plain safety=Unsafe linkage=Own name=other
             body: Block
           Use
             path: Field name=b
@@ -168,7 +168,7 @@ File
                 UsedEffect form=Plain
                   effect: Name Out
       body: Block
-    Effect visibility=Public name=Choose
+    Effect visibility=Package name=Choose
       items:
         Fn visibility=Private asyncness=Plain safety=Safe linkage=Own name=choose
           params:

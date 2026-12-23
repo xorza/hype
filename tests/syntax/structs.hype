@@ -63,3 +63,13 @@ enum Held[T] {
     None()
 }
 fn unwrap[@must_close T, U](self: Maybe[T]) -> T { }
+
+// Who sees what is declared, from its module to every package.
+export struct Seen {
+    own: i32,
+    pub(parent) near: i32,
+    pub here: i32,
+    @Skip export wide: i32,
+}
+pub(parent) enum Near { A }
+pub(parent) comptime NEAR = 1

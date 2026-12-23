@@ -6,8 +6,10 @@ dependencies = (std: (path: "../library/std"))
 //- main
 // Effects: a function's `impl` and `dyn` ones, `with`, what a closure holds, and what `main`
 // starts with.
-use std.platform.system
-use std.text_buffer.show_buffered
+use std.alloc.Heap
+use std.iter.Iterator
+use std.out
+use std.vec.Vec
 
 effect Out {
     fn put(self: &mut Self, x: i64)
@@ -18,15 +20,28 @@ effect Clock {
     fn now(self: &mut Self) -> i64
 }
 
-struct Stdout { }
+// What is put is printed at the end.
+struct Kept { values: *mut Vec[i64] }
 
-@default
-impl Out for Stdout {
+impl Out for Kept {
     fn put(self: &mut Self, x: i64) {
-        show_buffered("${x}\n", |text| unsafe { system.write(1, text.as_bytes()) } catch _ { })
+        unsafe { (*self.values).push(x) }
     }
     fn sum(self: &Self) -> i64 {
         -1
+    }
+}
+
+effect First {
+    fn first(self: &Self) -> i64
+}
+
+struct Own { }
+
+@default
+impl First for Own {
+    fn first(self: &Self) -> i64 {
+        42
     }
 }
 
@@ -141,7 +156,19 @@ fn report(r: &dyn Report)
     r.report()
 }
 
-fn main()
+fn main(heap: Heap)
+        uses First, out.Out {
+    out.print(First.first())
+    mut values: Vec[i64] = Vec.new(heap)
+    with Out = Kept(values: &mut values) {
+        all()
+    }
+    for value in &values {
+        out.print(*value)
+    }
+}
+
+fn all()
         uses Out {
     with Clock = Fake(t: 10) {
         stamp(1)

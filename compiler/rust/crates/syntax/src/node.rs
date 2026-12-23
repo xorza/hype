@@ -137,7 +137,17 @@ macro_rules! tags {
 }
 
 tags! {
-    Visibility { Private, Public }
+    /// Who may name an item, a field or a function.
+    Visibility {
+        /// Its module.
+        Private,
+        /// `pub(parent)`: the module above its own, and all under it.
+        Parent,
+        /// `pub`: its package.
+        Package,
+        /// `export`: every package.
+        Exported,
+    }
 }
 
 tags! {

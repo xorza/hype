@@ -11,15 +11,15 @@ use syntax.token.{TokenId, TokenKind}
 use syntax.tokens.Tokens
 
 @derive(Copy, Eq)
-pub enum FoldKind { Brackets, Comment, Uses }
+export enum FoldKind { Brackets, Comment, Uses }
 
 /// Lines, from 0: `first` stays in sight, and those after it up to `last` go.
 @derive(Copy, Eq)
-pub struct Fold { pub first: usize, pub last: usize, pub kind: FoldKind }
+export struct Fold { export first: usize, export last: usize, export kind: FoldKind }
 
 /// The folds of `file`, whose tokens are `tokens`: what is between brackets, comments, and `use` lines
 /// one after another. They need no tree, so a text being typed has them too.
-pub fn folds(heap: Heap, file: &SourceFile, tokens: &Tokens) -> Vec[Fold] {
+export fn folds(heap: Heap, file: &SourceFile, tokens: &Tokens) -> Vec[Fold] {
     mut folds: Vec[Fold] = Vec.new(heap)
     add_brackets(heap, file, tokens, &mut folds)
     // The run of lines of one kind that ends above the line looked at.

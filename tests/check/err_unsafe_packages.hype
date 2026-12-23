@@ -18,7 +18,7 @@ unsafe = true
 name = "corpus.listed"
 dependencies = (far: (path: "../far"))
 //- listed/lib
-pub fn run() { unsafe { } }
+export fn run() { unsafe { } }
 //- safe/package
 name = "corpus.safe"
 allow_unsafe = ["corpus.far"]

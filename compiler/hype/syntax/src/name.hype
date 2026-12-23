@@ -11,7 +11,7 @@ use tokens.{Tokens, token_text}
 
 /// Whether `text` is written as a name is: what a `use` writes for a part of a module's path. A
 /// keyword and `_` are none.
-pub fn is_name(heap: Heap, text: &Str) -> bool {
+export fn is_name(heap: Heap, text: &Str) -> bool {
     mut errors: Vec[SyntaxError] = Vec.new(heap)
     let tokens = Tokens.lex(heap, text, &mut errors)
     let first = tokens.ids().next() else { panic("the closing `Eof`") }

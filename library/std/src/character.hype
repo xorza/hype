@@ -5,25 +5,25 @@ use panic.assert
 @lang
 impl char {
     /// Whether it is one of `0` to `9`.
-    pub fn is_ascii_digit(self: Self) -> bool {
+    export fn is_ascii_digit(self: Self) -> bool {
         self >= '0' && self <= '9'
     }
 
     /// Whether it is one of `a` to `z` or of `A` to `Z`.
-    pub fn is_ascii_letter(self: Self) -> bool {
+    export fn is_ascii_letter(self: Self) -> bool {
         self >= 'a' && self <= 'z' || self >= 'A' && self <= 'Z'
     }
 
     /// Whether it is a space, a tab, a line feed, a form feed or a carriage return, as the
     /// [formats of the web](https://infra.spec.whatwg.org/#ascii-whitespace) have it.
-    pub fn is_ascii_whitespace(self: Self) -> bool {
+    export fn is_ascii_whitespace(self: Self) -> bool {
         self is ' ' | '\t' | '\n' | '\u{c}' | '\r'
     }
 
     /// Whether it is one of the 25 characters with
     /// [Unicode](https://www.unicode.org/Public/17.0.0/ucd/PropList.txt)'s `White_Space`, the same
     /// from its version 6.3 to 17.
-    pub fn is_whitespace(self: Self) -> bool {
+    export fn is_whitespace(self: Self) -> bool {
         match self {
             ' ' | '\u{85}' | '\u{a0}' | '\u{1680}' | '\u{2028}' | '\u{2029}' | '\u{202f}' => true,
             '\u{205f}' | '\u{3000}' => true,
@@ -33,7 +33,7 @@ impl char {
 
     /// What it stands for as a digit in `base`, 2 to 36: after `9` come the letters, large or
     /// small. `None` where it is no digit of it.
-    pub fn digit(self: Self, base: u32) -> Option[u32] {
+    export fn digit(self: Self, base: u32) -> Option[u32] {
         assert(base >= 2)
         assert(base <= 36)
         let number = u32.from(self)
@@ -51,7 +51,7 @@ impl char {
 }
 
 /// The UTF-8 of `value`, in the first of `room`.
-pub fn encode(value: char, room: &mut Array[u8, 4]) -> &Str {
+export fn encode(value: char, room: &mut Array[u8, 4]) -> &Str {
     let number = u32.from(value)
     // The bytes after the first, each of six bits.
     let more = if number < 0x80 {

@@ -1,0 +1,75 @@
+//! Which modules see an item, a field or a function.
+
+use program.Program
+use program.def.DefId
+use program.module.ModuleId
+use program.package.PathId
+use std.cmp.Eq
+use std.marker.Copy
+use syntax.node.Visibility
+
+/// The modules that see something, from the fewest on.
+@derive(Copy, Eq)
+pub enum Audience {
+    /// The one that declares it, and what a body states of its own.
+    Module,
+    /// The module at this path of the package, and every one under it.
+    Under(path: PathId),
+    Package,
+    Everyone,
+}
+
+/// Who sees what `module` declares with `visibility`.
+pub fn audience(program: &Program, module: ModuleId, visibility: Visibility) -> Audience {
+    match visibility {
+        .Private => Audience.Module,
+        .Parent => Audience.Under(program.modules[module].parent),
+        .Package => Audience.Package,
+        .Exported => Audience.Everyone,
+    }
+}
+
+pub fn audience_of(program: &Program, def: DefId) -> Audience {
+    let def = program.defs[def]
+    audience(program, def.module, def.visibility)
+}
+
+/// Whether code of `from` names what `module` declares with `visibility`.
+export fn sees(
+    program: &Program,
+    from: ModuleId,
+    module: ModuleId,
+    visibility: Visibility,
+) -> bool {
+    let is_in_package = program.modules[from].package == program.modules[module].package
+    match audience(program, module, visibility) {
+        .Module => from == module,
+        .Under(path) => is_in_package && is_under(program, program.modules[from].path, path),
+        .Package => is_in_package,
+        .Everyone => true,
+    }
+}
+
+/// Who sees what both `a` and `b` see, two of one package.
+pub fn both(program: &Program, a: Audience, b: Audience) -> Audience {
+    if is_seen_by(program, a, b) { b } else { a }
+}
+
+/// Whether all of `audience` sees what `seen` does, of the same package. What a module alone sees
+/// names whatever the module does.
+pub fn is_seen_by(program: &Program, seen: Audience, audience: Audience) -> bool {
+    match seen, audience {
+        _, .Module => true,
+        .Everyone, _ => true,
+        .Module, _ => false,
+        _, .Everyone => false,
+        .Package, _ => true,
+        .Under(_), .Package => false,
+        .Under(seen), .Under(path) => is_under(program, path, seen),
+    }
+}
+
+/// Whether `path` is `parent`, or is under it.
+fn is_under(program: &Program, path: PathId, parent: PathId) -> bool {
+    program.paths.get(path).starts_with(program.paths.get(parent))
+}

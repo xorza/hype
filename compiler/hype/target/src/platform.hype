@@ -10,17 +10,17 @@ use std.string.String
 
 /// An architecture and a system: `aarch64-macos`.
 @derive(Copy, Eq)
-pub struct Target { pub arch: Arch, pub os: Os }
+export struct Target { export arch: Arch, export os: Os }
 
 @derive(Copy, Eq, VariantIndex)
-pub enum Arch { Aarch64, X86_64 }
+export enum Arch { Aarch64, X86_64 }
 
 @derive(Copy, Eq, VariantIndex)
-pub enum Os { Linux, Macos, Windows }
+export enum Os { Linux, Macos, Windows }
 
 impl Target {
     /// The target `name` spells, or `None` where the compiler has none of it.
-    pub fn from_name(name: &Str) -> Option[Target] {
+    export fn from_name(name: &Str) -> Option[Target] {
         let (before: arch, after: os) = name.split_once('-')?
         let arch = match arch {
             "aarch64" => Arch.Aarch64,

@@ -17,11 +17,11 @@ use syntax.token.{TokenId, TokenKind}
 use syntax.tokens.token_text
 
 /// `text` is Markdown, about the name at `at`.
-pub struct Hover { pub at: Span, pub text: String }
+export struct Hover { export at: Span, export text: String }
 
 /// What is said of the name at `offset` in a file: its declaration as it is written, or the type of a
 /// binding, and the documentation.
-pub fn hover(program: &Program, file: FileId, offset: usize) -> Option[Hover] {
+export fn hover(program: &Program, file: FileId, offset: usize) -> Option[Hover] {
     let named = named(program, file, offset)?
     mut text = String.new(program.heap)
     for meaning in &named.meanings {

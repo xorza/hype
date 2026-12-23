@@ -9,6 +9,7 @@ use check.traits.has_bound_method
 use collections.id.Run
 use hir.ExprId
 use program.adt.{field, variant_fields, variants_of}
+use program.audience.Audience
 use program.def.DefId
 use program.error.SemaError
 use program.impl_block.Owner
@@ -21,13 +22,13 @@ use std.cmp.Eq
 use std.iter.Iterator
 use std.marker.Copy
 use std.vec.Vec
-use syntax.node.{NO_NODES, NodeId, NodeList, Visibility}
+use syntax.node.{NO_NODES, NodeId, NodeList}
 use syntax.token.TokenId
 use value.Value
 
 /// What a body asks of a marker.
 @derive(Copy, Eq)
-pub enum Asked {
+pub(parent) enum Asked {
     /// `f.has(Range)`.
     Whether,
     /// `f.attr(Range)`.
@@ -36,7 +37,7 @@ pub enum Asked {
 
 /// The value of a marker, written at `value`: a struct's, and one with no fields by its name
 /// alone.
-pub fn marker_value(checker: &mut Checker, value: NodeId) -> ExprId {
+pub(parent) fn marker_value(checker: &mut Checker, value: NodeId) -> ExprId {
     let (callee:, args:) = match checker.names.node(value) {
         .Call(callee:, args:) => (callee:, args:),
         _ => (callee: value, args: NO_NODES),
@@ -53,7 +54,7 @@ pub fn marker_value(checker: &mut Checker, value: NodeId) -> ExprId {
 }
 
 /// Computes every marker, read or not, and holds each item to one of a type.
-pub fn markers(checker: &mut Checker) {
+pub(parent) fn markers(checker: &mut Checker) {
     let program = &mut *checker.names.program
     mut runs = Vec.new(checker.heap)
     for (value: item, ..) in &program.marker_runs {
@@ -79,7 +80,7 @@ pub fn markers(checker: &mut Checker) {
 /// `base.has(X)` and `base.attr(X)`, where `base` is a field or a variant of a type, or a type with no
 /// function of its own or of a bound under the name: whether it has a marker that is an
 /// `X`, and the marker.
-pub fn marker_read(
+pub(parent) fn marker_read(
     checker: &mut Checker,
     base: NodeId,
     name: TokenId,
@@ -137,7 +138,7 @@ pub fn marker_read(
         None => None,
     }
     let of = checker.names.nth(args, 0)
-    let ty = types.ty(&mut checker.names, of, Visibility.Private)
+    let ty = types.ty(&mut checker.names, of, Audience.Module)
     if ty == checker.error {
         return Some(checker.error_expr(node))
     }

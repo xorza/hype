@@ -8,16 +8,16 @@ use std.marker.Copy
 use std.panic.assert
 
 /// The index of one `T` in the table that holds it.
-pub struct Id[@unsized T] { index: u32 }
+export struct Id[@unsized T] { index: u32 }
 
 impl[@unsized T] Id[T] {
-    pub fn new(index: usize) -> Id[T] {
+    export fn new(index: usize) -> Id[T] {
         // The last one is none's, where an id may be missing.
         assert(index < 0xffff_ffff)
         Id(index: u32.from(index))
     }
 
-    pub fn index(self: Self) -> usize {
+    export fn index(self: Self) -> usize {
         usize.from(self.index)
     }
 }
@@ -50,34 +50,34 @@ impl[@unsized T] Show for Id[T] {
 
 /// The part of a list that is one row's: from `start` up to `end`.
 @derive(Copy, Eq, Hash, Show)
-pub struct Run { start: u32, end: u32 }
+export struct Run { start: u32, end: u32 }
 
 /// The run of nothing.
-pub comptime NO_RUN = Run(start: 0, end: 0)
+export comptime NO_RUN = Run(start: 0, end: 0)
 
 impl Run {
-    pub fn new(start: usize, end: usize) -> Run {
+    export fn new(start: usize, end: usize) -> Run {
         assert(start <= end)
         Run(start: u32.from(start), end: u32.from(end))
     }
 
-    pub fn start(self: Self) -> usize {
+    export fn start(self: Self) -> usize {
         usize.from(self.start)
     }
 
-    pub fn end(self: Self) -> usize {
+    export fn end(self: Self) -> usize {
         usize.from(self.end)
     }
 
-    pub fn len(self: Self) -> usize {
+    export fn len(self: Self) -> usize {
         usize.from(self.end - self.start)
     }
 
-    pub fn contains(self: Self, index: usize) -> bool {
+    export fn contains(self: Self, index: usize) -> bool {
         self.start() <= index && index < self.end()
     }
 
-    pub fn is_empty(self: Self) -> bool {
+    export fn is_empty(self: Self) -> bool {
         self.end == self.start
     }
 }
@@ -106,7 +106,7 @@ impl Iterator for Indexes {
 }
 
 /// The items of `run`.
-pub fn items_of[T](items: &[T], run: Run) -> &[T] {
+export fn items_of[T](items: &[T], run: Run) -> &[T] {
     &items[run.start()..run.end()]
 }
 

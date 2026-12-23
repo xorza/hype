@@ -72,7 +72,7 @@ fn tested(group: &str, case: &str) -> PathBuf {
             ("package.hype", b"name = \"mona.lib\""),
             (
                 "src/number.hype",
-                b"pub fn one() -> i32 { 1 }\n@test\nfn is_not_run() { let _x = 1_i32 / (one() - 1) }\n",
+                b"export fn one() -> i32 { 1 }\n@test\nfn is_not_run() { let _x = 1_i32 / (one() - 1) }\n",
             ),
         ],
     );
@@ -194,7 +194,7 @@ fn a_package_with_no_tests_passes() {
         "no-tests/lib",
         &[
             ("package.hype", b"name = \"mona.lib\""),
-            ("src/lib.hype", b"pub fn one() -> i32 { 1 }\n"),
+            ("src/lib.hype", b"export fn one() -> i32 { 1 }\n"),
         ],
     );
     assert_eq!(hype(&folder, &["test"]), passed);

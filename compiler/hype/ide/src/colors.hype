@@ -17,7 +17,7 @@ use syntax.node.{Node, NodeId}
 use syntax.token.{TokenId, TokenKind}
 
 @derive(Copy, Eq, Show)
-pub enum NameKind {
+export enum NameKind {
     Module,
     Struct,
     Enum,
@@ -38,17 +38,17 @@ pub enum NameKind {
 }
 
 @derive(Copy, Eq)
-pub struct NameColor {
-    pub at: Span,
-    pub kind: NameKind,
+export struct NameColor {
+    export at: Span,
+    export kind: NameKind,
     /// Whether it is declared here.
-    pub is_declaration: bool,
-    pub is_deprecated: bool,
+    export is_declaration: bool,
+    export is_deprecated: bool,
 }
 
 /// The names of a file, in their order. `self` and `Self` are told by their text, and a name of the
 /// language is not declared. One that is short for a field and a binding is shown as the field.
-pub fn colors(program: &Program, file: FileId) -> Vec[NameColor] {
+export fn colors(program: &Program, file: FileId) -> Vec[NameColor] {
     let heap = program.heap
     mut colors: Vec[NameColor] = Vec.new(heap)
     let names = names_of(program, file) else { return colors }

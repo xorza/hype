@@ -9,7 +9,7 @@ use std.vec.Vec
 use syntax.node.{NO_NODES, Node, NodeId, NodeList}
 use syntax.token.TokenKind
 
-pub fn file(f: &mut Formatter, docs: NodeList, items: NodeList) {
+pub(parent) fn file(f: &mut Formatter, docs: NodeList, items: NodeList) {
     write_docs(f, docs)
     if !f.ast.list(docs).is_empty() && !f.ast.list(items).is_empty() {
         f.line_end()
@@ -67,7 +67,7 @@ fn inline_attributes(f: &mut Formatter, attributes: NodeList) {
     }
 }
 
-pub fn attribute(f: &mut Formatter, attribute: NodeId) {
+pub(parent) fn attribute(f: &mut Formatter, attribute: NodeId) {
     f.take(TokenKind.At)
     match f.node(attribute) {
         .Attribute(inner) => value(f, inner),
@@ -76,7 +76,7 @@ pub fn attribute(f: &mut Formatter, attribute: NodeId) {
 }
 
 /// An item. A statement that is none, which the checker refuses, is one here too.
-pub fn item(f: &mut Formatter, id: NodeId) {
+pub(parent) fn item(f: &mut Formatter, id: NodeId) {
     match f.node(id) {
         .Fn(
             docs:,
@@ -93,6 +93,7 @@ pub fn item(f: &mut Formatter, id: NodeId) {
             write_docs(f, docs)
             write_attributes(f, attributes)
             let mark = f.open()
+            write_visibility(f)
             while f.kind() != TokenKind.KwFn {
                 f.take_any()
                 f.space()
@@ -174,7 +175,7 @@ pub fn item(f: &mut Formatter, id: NodeId) {
         .ComptimeLet(docs:, attributes:, ty:, value: inner, ..) => {
             write_docs(f, docs)
             write_attributes(f, attributes)
-            f.eat_word(TokenKind.KwPub)
+            write_visibility(f)
             f.word(TokenKind.KwComptime)
             f.take(TokenKind.Ident)
             annotation(f, ty)
@@ -183,6 +184,19 @@ pub fn item(f: &mut Formatter, id: NodeId) {
         },
         _ => statement(f, id, Place.Statement),
     }
+}
+
+/// `export`, `pub` or `pub(parent)`, and a space, or nothing.
+fn write_visibility(f: &mut Formatter) {
+    f.eat_word(TokenKind.KwExport)
+    if !f.eat(TokenKind.KwPub) {
+        return
+    }
+    if f.eat(TokenKind.LParen) {
+        f.take(TokenKind.Ident)
+        f.take(TokenKind.RParen)
+    }
+    f.space()
 }
 
 /// What starts a struct, an enum, a trait or an effect, up to its generic parameters.
@@ -195,7 +209,7 @@ fn type_head(
 ) {
     write_docs(f, docs)
     write_attributes(f, attributes)
-    f.eat_word(TokenKind.KwPub)
+    write_visibility(f)
     f.eat_word(TokenKind.KwUnsafe)
     f.word(keyword)
     f.take(TokenKind.Ident)
@@ -203,7 +217,7 @@ fn type_head(
 }
 
 /// `: ty`, or nothing.
-pub fn annotation(f: &mut Formatter, ty: Option[NodeId]) {
+pub(parent) fn annotation(f: &mut Formatter, ty: Option[NodeId]) {
     if ty is Some(ty) {
         f.word(TokenKind.Colon)
         value(f, ty)
@@ -236,7 +250,7 @@ fn write_generics(f: &mut Formatter, generics: NodeList) {
     }
 }
 
-pub fn generic_param(f: &mut Formatter, param: NodeId) -> Option[Mark] {
+pub(parent) fn generic_param(f: &mut Formatter, param: NodeId) -> Option[Mark] {
     match f.node(param) {
         .TypeParam(attributes:, bound:, default:, ..) => {
             inline_attributes(f, attributes)
@@ -281,7 +295,7 @@ fn write_params(f: &mut Formatter, params: NodeList, is_variadic: bool) {
     f.take(TokenKind.RParen)
 }
 
-pub fn param(f: &mut Formatter, param: NodeId) -> Option[Mark] {
+pub(parent) fn param(f: &mut Formatter, param: NodeId) -> Option[Mark] {
     f.eat_word(TokenKind.KwMut)
     f.take(TokenKind.Ident)
     match f.node(param) {
@@ -292,7 +306,7 @@ pub fn param(f: &mut Formatter, param: NodeId) -> Option[Mark] {
 }
 
 /// `-> ty`, where there is one, and `from` with the names after it.
-pub fn returned(f: &mut Formatter, ret: Option[NodeId], from: NodeList) {
+pub(parent) fn returned(f: &mut Formatter, ret: Option[NodeId], from: NodeList) {
     if ret is Some(ret) {
         f.space()
         f.word(TokenKind.Arrow)
@@ -314,7 +328,7 @@ pub fn returned(f: &mut Formatter, ret: Option[NodeId], from: NodeList) {
 }
 
 /// `map`, `inner(self)` or `static`, one of what `from` names.
-pub fn borrowed_name(f: &mut Formatter, id: NodeId) {
+pub(parent) fn borrowed_name(f: &mut Formatter, id: NodeId) {
     f.take_any()
     if f.node(id) is .Inner(..) {
         f.take(TokenKind.LParen)
@@ -324,7 +338,7 @@ pub fn borrowed_name(f: &mut Formatter, id: NodeId) {
 }
 
 /// `uses effects`, of one or more.
-pub fn uses_of(f: &mut Formatter, used_effects: NodeList) {
+pub(parent) fn uses_of(f: &mut Formatter, used_effects: NodeList) {
     let used_effects = f.ast.list(used_effects)
     let mark = f.open()
     f.word(TokenKind.KwUses)
@@ -353,12 +367,12 @@ fn write_members(f: &mut Formatter, members: NodeList) {
 }
 
 /// A field, or a `comptime` block of more of them.
-pub fn member(f: &mut Formatter, member: NodeId) -> Option[Mark] {
+pub(parent) fn member(f: &mut Formatter, member: NodeId) -> Option[Mark] {
     match f.node(member) {
         .FieldDecl(docs:, attributes:, name:, ty:, ..) => {
             write_docs(f, docs)
             inline_attributes(f, attributes)
-            f.eat_word(TokenKind.KwPub)
+            write_visibility(f)
             value(f, name)
             annotation(f, Some(ty))
             None
@@ -367,7 +381,7 @@ pub fn member(f: &mut Formatter, member: NodeId) -> Option[Mark] {
     }
 }
 
-pub fn variant(f: &mut Formatter, variant: NodeId) -> Option[Mark] {
+pub(parent) fn variant(f: &mut Formatter, variant: NodeId) -> Option[Mark] {
     let (docs:, attributes:, fields:) = match f.node(variant) {
         .Variant(docs:, attributes:, fields:, ..) => { (docs:, attributes:, fields:) },
         _ => { panic("a list of variants holds nothing else") },
@@ -383,7 +397,7 @@ pub fn variant(f: &mut Formatter, variant: NodeId) -> Option[Mark] {
 
 /// `= value`, from the `=` or another operator of the kind: the value starts a line of its
 /// own where it would not even start on this one.
-pub fn assigned(f: &mut Formatter, op: TokenKind, value: NodeId) -> Option[Mark] {
+pub(parent) fn assigned(f: &mut Formatter, op: TokenKind, value: NodeId) -> Option[Mark] {
     f.take(op)
     if f.is_in_subst {
         f.space()
@@ -403,7 +417,7 @@ pub fn assigned(f: &mut Formatter, op: TokenKind, value: NodeId) -> Option[Mark]
 }
 
 /// Whether a statement of a block is an item, or the `comptime` binding both have.
-pub fn is_item(node: Node) -> bool {
+pub(parent) fn is_item(node: Node) -> bool {
     node is
         .Fn(..) |
             .Struct(..) |

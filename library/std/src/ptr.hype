@@ -5,90 +5,90 @@ impl[@must_close T] *T {
     /// The pointer `count` values of `T` on. It points into the value it points to, or just
     /// past its end, and so does the result: anything else is undefined.
     @intrinsic
-    pub unsafe fn add(self: Self, count: usize) -> *T
+    export unsafe fn add(self: Self, count: usize) -> *T
 
     /// The pointer `count` values of `T` back, as `add` holds it.
     @intrinsic
-    pub unsafe fn sub(self: Self, count: usize) -> *T
+    export unsafe fn sub(self: Self, count: usize) -> *T
 
     /// How many values of `T` it is past `origin`: both point into one value, a whole number
     /// of values of `T` apart, and `T` has a size. Anything else is undefined.
     @intrinsic
-    pub unsafe fn offset_from(self: Self, origin: Self) -> isize
+    export unsafe fn offset_from(self: Self, origin: Self) -> isize
 
     /// The value it points to, taken as its bytes are: the place holds it still, so the caller
     /// sees that one of the two alone ends.
     @intrinsic
-    pub unsafe fn read(self: Self) -> T
+    export unsafe fn read(self: Self) -> T
 }
 
 @lang
 impl[@must_close @unsized T] *T {
     /// The pointer, to a value of `U`: of a pointer of two words, the first.
     @intrinsic
-    pub fn cast[@must_close U](self: Self) -> *U
+    export fn cast[@must_close U](self: Self) -> *U
 
     /// The pointer, to be written through. Of one made of a `&` that is for the library's
     /// `Atomic` and `Mutex` alone: behind any other `&` nothing changes while it is used.
     @intrinsic
-    pub fn cast_mut(self: Self) -> *mut T
+    export fn cast_mut(self: Self) -> *mut T
 
     /// The number a system takes for it. A run of the interpreter has none: there it goes to a
     /// system call as it is, and to compute with it is undefined.
     @intrinsic
-    pub fn address(self: Self) -> usize
+    export fn address(self: Self) -> usize
 }
 
 @lang
 impl[@must_close T] *mut T {
     /// The pointer `count` values of `T` on, as `*T`'s `add` holds it.
     @intrinsic
-    pub unsafe fn add(self: Self, count: usize) -> *mut T
+    export unsafe fn add(self: Self, count: usize) -> *mut T
 
     /// The pointer `count` values of `T` back, as `*T`'s `add` holds it.
     @intrinsic
-    pub unsafe fn sub(self: Self, count: usize) -> *mut T
+    export unsafe fn sub(self: Self, count: usize) -> *mut T
 
     /// How many values of `T` it is past `origin`, as `*T`'s `offset_from` holds it.
     @intrinsic
-    pub unsafe fn offset_from(self: Self, origin: Self) -> isize
+    export unsafe fn offset_from(self: Self, origin: Self) -> isize
 
     /// The value it points to, as `*T`'s `read` takes it.
     @intrinsic
-    pub unsafe fn read(self: Self) -> T
+    export unsafe fn read(self: Self) -> T
 
     /// Puts `value` where it points, and ends nothing there: `*p = value` ends what the place
     /// held first.
     @intrinsic
-    pub unsafe fn write(self: Self, value: T)
+    export unsafe fn write(self: Self, value: T)
 }
 
 @lang
 impl[@must_close @unsized T] *mut T {
     /// The pointer, to a value of `U`: of a pointer of two words, the first.
     @intrinsic
-    pub fn cast[@must_close U](self: Self) -> *mut U
+    export fn cast[@must_close U](self: Self) -> *mut U
 
     /// The number a system takes for it. A run of the interpreter has none: there it goes to a
     /// system call as it is, and to compute with it is undefined.
     @intrinsic
-    pub fn address(self: Self) -> usize
+    export fn address(self: Self) -> usize
 
     /// Ends the value it points to, whose place holds none after: as a place's value ends, its
     /// destructor and its parts'.
     @intrinsic
-    pub unsafe fn drop_in_place(self: Self)
+    export unsafe fn drop_in_place(self: Self)
 
     /// The bytes the value it points to takes, whose type may state no size.
     @intrinsic
-    pub unsafe fn size_of_value(self: Self) -> usize
+    export unsafe fn size_of_value(self: Self) -> usize
 
     /// What the address of the value it points to is a multiple of.
     @intrinsic
-    pub unsafe fn align_of_value(self: Self) -> usize
+    export unsafe fn align_of_value(self: Self) -> usize
 }
 
 /// The pointer a system gave as a number, or one to values of no byte: a run of the interpreter
 /// reaches nothing else through it.
 @intrinsic
-pub fn from_address[@must_close T](address: usize) -> *mut T
+export fn from_address[@must_close T](address: usize) -> *mut T

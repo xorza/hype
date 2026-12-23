@@ -15,20 +15,20 @@ use std.panic.panic
 use syntax.number_type.{BitWidth, FloatType, IntType, Signedness}
 
 /// What an instruction gives, by the instruction that gives it.
-pub comptime ValueId = Id[Inst]
+export comptime ValueId = Id[Inst]
 
 @derive(Copy, Eq)
-pub struct Inst {
-    pub op: Op,
+export struct Inst {
+    export op: Op,
     /// How what it gives is held.
-    pub class: Class,
+    export class: Class,
     /// Where it was written.
-    pub origin: Id[Origin],
+    export origin: Id[Origin],
 }
 
 /// What holds a value.
 @derive(Copy, Eq, Hash)
-pub enum Class {
+export enum Class {
     /// There is none.
     Nothing,
     /// A register of 64 bits. A narrower number is extended to them as its type says.
@@ -38,7 +38,7 @@ pub enum Class {
 }
 
 @derive(Copy, Eq, Hash)
-pub enum Op {
+export enum Op {
     /// What a jump to the block gives, or the caller where the block is the first.
     Param,
     /// A number of the class, as its bits.
@@ -93,7 +93,7 @@ pub enum Op {
 
 /// The function a call runs.
 @derive(Copy, Eq, Hash)
-pub enum Callee {
+export enum Callee {
     /// One with a body.
     Function(instance: InstanceId),
     /// One of the system's library.
@@ -104,11 +104,11 @@ pub enum Callee {
 
 /// How a value lies in memory.
 @derive(Copy, Eq, Hash)
-pub enum Access { I8, U8, I16, U16, I32, U32, Word, F32, F64 }
+export enum Access { I8, U8, I16, U16, I32, U32, Word, F32, F64 }
 
 impl Access {
     /// How a scalar lies, or `None` for one of no bytes.
-    pub fn of(scalar: Scalar) -> Option[Self] {
+    export fn of(scalar: Scalar) -> Option[Self] {
         Some(match scalar {
             .Unit => return None,
             .Bool => Access.U8,
@@ -139,7 +139,7 @@ impl Access {
         }
     }
 
-    pub fn bytes(self: Self) -> u64 {
+    export fn bytes(self: Self) -> u64 {
         match self {
             .I8 | .U8 => 1,
             .I16 | .U16 => 2,
@@ -149,7 +149,7 @@ impl Access {
     }
 
     /// The integer it takes, or `None` for a whole word and a float.
-    pub fn int(self: Self) -> Option[IntType] {
+    export fn int(self: Self) -> Option[IntType] {
         let signedness = match self {
             .I8 | .I16 | .I32 => Signedness.Signed,
             .U8 | .U16 | .U32 => Signedness.Unsigned,
@@ -161,7 +161,7 @@ impl Access {
         }
     }
 
-    pub fn class(self: Self) -> Class {
+    export fn class(self: Self) -> Class {
         match self {
             .F32 => Class.F32,
             .F64 => Class.F64,
@@ -204,7 +204,7 @@ impl Class {
 
 /// `base + index * scale + offset`.
 @derive(Copy, Eq, Hash)
-pub struct Address { pub base: ValueId, pub index: Option[Scaled], pub offset: i32 }
+export struct Address { export base: ValueId, export index: Option[Scaled], export offset: i32 }
 
 impl Address {
     pub fn of(base: ValueId) -> Self {
@@ -222,11 +222,11 @@ impl Address {
 
 /// A word and what it is multiplied by: 1, 2, 4 or 8.
 @derive(Copy, Eq, Hash)
-pub struct Scaled { pub value: ValueId, pub by: u8 }
+export struct Scaled { export value: ValueId, export by: u8 }
 
 /// Two values of one class compared.
 @derive(Copy, Eq, Hash)
-pub struct Test { pub cond: Cond, pub lhs: ValueId, pub rhs: ValueId }
+export struct Test { export cond: Cond, export lhs: ValueId, export rhs: ValueId }
 
 impl Test {
     /// The test of two words that holds where this one does not.
@@ -242,7 +242,7 @@ impl Test {
 
 /// How two values compare. Floats by the first six, all false of a NaN but `Ne`.
 @derive(Copy, Eq, Hash)
-pub enum Cond {
+export enum Cond {
     Eq,
     Ne,
     Lt,
@@ -364,7 +364,7 @@ impl Cond {
 /// The values an instruction or a block's end reads: a few of its own, then a run of the function's
 /// list.
 @derive(Copy)
-pub struct Operands { own: Array[ValueId, 3], own_count: usize, pub listed: Run }
+export struct Operands { own: Array[ValueId, 3], own_count: usize, pub listed: Run }
 
 impl Operands {
     fn none() -> Self {
@@ -403,7 +403,7 @@ impl Operands {
     }
 
     /// Those that are no part of the list.
-    pub fn own(self: &Self) -> &[ValueId] {
+    export fn own(self: &Self) -> &[ValueId] {
         &self.own[..self.own_count]
     }
 }
@@ -412,7 +412,7 @@ impl Operands {
 comptime NO_VALUE: ValueId = ValueId.new(0)
 
 impl Op {
-    pub fn operands(self: Self) -> Operands {
+    export fn operands(self: Self) -> Operands {
         match self {
             .Param | .Const(..) | .Undefined | .Name(..) | .Slot(..) => Operands.none(),
             .Int(lhs:, rhs:, ..) | .Float(lhs:, rhs:, ..) => Operands.two(lhs, rhs),
@@ -487,7 +487,7 @@ impl Op {
 
     /// Whether it is made again wherever it is read, and is held nowhere: a constant or an address
     /// of the frame or the executable.
-    pub fn is_remade(self: Self) -> bool {
+    export fn is_remade(self: Self) -> bool {
         match self {
             .Const(..) | .Undefined | .Name(..) | .Slot(..) => true,
             _ => false,

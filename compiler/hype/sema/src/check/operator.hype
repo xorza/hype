@@ -23,7 +23,7 @@ use value.un_op.UnOp
 
 /// What a binary operator of the syntax is to the checker.
 @derive(Copy, Eq)
-pub enum Operator {
+pub(parent) enum Operator {
     Value(op: BinOp),
     Logic(value: LogicOp),
     /// `=`, or `op=` with its operator.
@@ -66,7 +66,7 @@ impl From[BinaryOp] for Operator {
     }
 }
 
-pub fn unary(
+pub(parent) fn unary(
     checker: &mut Checker,
     op: UnaryOp,
     operand: NodeId,
@@ -115,7 +115,7 @@ pub fn unary(
     checker.push(Expr.Unary(op:, operand: value), ty, node)
 }
 
-pub fn binary(
+pub(parent) fn binary(
     checker: &mut Checker,
     op: BinaryOp,
     lhs: NodeId,

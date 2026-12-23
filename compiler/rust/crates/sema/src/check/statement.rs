@@ -3,12 +3,13 @@
 use alloc::vec::Vec;
 
 use collections::index;
-use syntax::{BinaryOp, IntType, Mutability, Node, NodeId, NodeList, Visibility};
+use syntax::{BinaryOp, IntType, Mutability, Node, NodeId, NodeList};
 
 use crate::check::comptime_value::Picked;
 use crate::check::pattern::{Bound, Part};
 use crate::check::{Checker, Expect, LoopFrame, Matched, Names};
 use crate::hir::{BindingId, Expr, ExprId, LogicOp, Pat, PatId};
+use crate::program::audience::Audience;
 use crate::program::error::SemaError;
 use crate::program::reported::Reported;
 use crate::program::ty::{TyId, TyKind};
@@ -83,7 +84,7 @@ impl Checker<'_> {
     /// `let pattern = value`. A name alone takes the value as any place does; a pattern
     /// reads a place, and takes a value apart.
     fn let_(&mut self, pattern: NodeId, ty: Option<NodeId>, value: NodeId, node: NodeId) -> ExprId {
-        let stated = ty.map(|ty| self.names.ty(ty, Visibility::Private));
+        let stated = ty.map(|ty| self.names.ty(ty, Audience::Module));
         let expect = stated.map_or(Expect::None, Expect::Type);
         let (name, mutability) = match self.names.node(pattern) {
             Node::Name => (self.names.first_token(pattern), Mutability::Shared),

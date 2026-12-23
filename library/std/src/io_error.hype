@@ -6,7 +6,7 @@ use marker.Copy
 
 @derive(Eq)
 @non_exhaustive
-pub enum IoError {
+export enum IoError {
     NotFound,
     /// The program may not do it.
     NoPermission,

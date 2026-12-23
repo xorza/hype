@@ -57,6 +57,7 @@ use crate::value::{Value, ValueId};
 
 mod adt;
 pub(crate) mod adt_region;
+pub(crate) mod audience;
 pub(crate) mod builtin;
 pub(crate) mod closure;
 pub(crate) mod comptime_value;
@@ -505,9 +506,11 @@ impl Program {
         let names = path;
         let symbols: Vec<Symbol> = names.iter().map(|name| self.symbols.intern(name)).collect();
         let path = self.paths.intern(&symbols);
+        let parent = self.paths.intern(&symbols[..symbols.len() - 1]);
         let module = self.modules.push(Module {
             package,
             path,
+            parent,
             file,
             items: IndexMap::new(),
             imports: IndexMap::new(),

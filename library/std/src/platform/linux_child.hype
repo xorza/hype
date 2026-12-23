@@ -51,7 +51,10 @@ struct Task {
 }
 
 /// Starts a child with three files as its streams, or with this program's.
-pub unsafe fn start(command: &Command, streams: Option[Array[i32, 3]]) -> Result[Started, IoError] {
+pub(parent) unsafe fn start(
+    command: &Command,
+    streams: Option[Array[i32, 3]],
+) -> Result[Started, IoError] {
     let program = posix.program_path(command, current_folder)?
     let args = TextList.args(command)
     let vars = TextList.vars(command)
@@ -81,11 +84,11 @@ fn current_folder() -> Result[Buffer, IoError] {
     Ok(path.move())
 }
 
-pub unsafe fn empty_input() -> Result[i32, IoError] {
+pub(parent) unsafe fn empty_input() -> Result[i32, IoError] {
     past_streams(unsafe { open("/dev/null", OpenMode.Read) }?)
 }
 
-pub unsafe fn new_pipe() -> Result[Pipe, IoError] {
+pub(parent) unsafe fn new_pipe() -> Result[Pipe, IoError] {
     mut ends = [0_i32, 0]
     let at: *mut Array[i32, 2] = &mut ends
     result(unsafe { syscall(PIPE2, at.address(), O_CLOEXEC, 0, 0, 0, 0) })?.drop()
@@ -167,13 +170,13 @@ impl Task {
     }
 }
 
-pub unsafe fn wait_ready(child: &ChildFiles, ns: Option[i64]) -> Result[Ready, IoError] {
+pub(parent) unsafe fn wait_ready(child: &ChildFiles, ns: Option[i64]) -> Result[Ready, IoError] {
     mut asked = posix.asked(child)
     unsafe { poll(asked.as_mut_slice(), ns) }?
     Ok(posix.ready(&asked))
 }
 
-pub unsafe fn is_ready(file: i32) -> Result[bool, IoError] {
+pub(parent) unsafe fn is_ready(file: i32) -> Result[bool, IoError] {
     mut asked = [posix.pollfd(file)]
     unsafe { poll(asked.as_mut_slice(), Some(0)) }?
     Ok(posix.is_said(asked[0]))
@@ -195,14 +198,14 @@ unsafe fn poll(asked: &mut [u64], ns: Option[i64]) -> Result[(), IoError] {
     Ok(())
 }
 
-pub unsafe fn unread(pipe: i32) -> Result[usize, IoError] {
+pub(parent) unsafe fn unread(pipe: i32) -> Result[usize, IoError] {
     mut count = [0_i32]
     let at: *mut Array[i32, 1] = &mut count
     result(unsafe { syscall(IOCTL, usize.from(pipe), FIONREAD, at.address(), 0, 0, 0) })?.drop()
     Ok(usize.from(count[0]))
 }
 
-pub unsafe fn wait(process: i64) -> Result[Ended, IoError] {
+pub(parent) unsafe fn wait(process: i64) -> Result[Ended, IoError] {
     mut status = [0_i32]
     let at: *mut Array[i32, 1] = &mut status
     let process = usize.wrapping_from(process)
@@ -210,7 +213,7 @@ pub unsafe fn wait(process: i64) -> Result[Ended, IoError] {
     Ok(posix.ended(status[0]))
 }
 
-pub unsafe fn kill(process: i64) -> Result[(), IoError] {
+pub(parent) unsafe fn kill(process: i64) -> Result[(), IoError] {
     let process = usize.wrapping_from(process)
     result(unsafe { syscall(KILL, process, SIGKILL, 0, 0, 0, 0) })?.drop()
 }

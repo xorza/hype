@@ -10,15 +10,15 @@ use sync.{Atomic, Mutex}
 use vec.Vec
 
 /// What calls one closure several times at once. Its operation is `&Self`, so threads start threads.
-pub effect Threads {
+export effect Threads {
     /// Calls `job` with each number below `count`, and returns once every call has. The calls may
     /// run one after another, in any order, so none may wait for another.
-    pub fn run(self: &Self, count: usize, job: &fn(usize) + Sync)
+    export fn run(self: &Self, count: usize, job: &fn(usize) + Sync)
 }
 
 /// What the two closures give, called at once where a processor is free, and else one after the
 /// other: neither may wait for the other.
-pub fn join[A: Send, B: Send](
+export fn join[A: Send, B: Send](
     left: &mut fn() -> A + Send,
     right: &mut fn() -> B + Send,
 ) -> (left: A, right: B)
@@ -59,7 +59,7 @@ impl[T] Half[T] {
 /// Calls `job` with each of `items`, several at once where processors are free, in any order: no
 /// call may wait for another. A thread takes some 20 µs to start, so what takes less than 200 µs
 /// in all is as quick in a loop.
-pub fn each[T: Send](items: &mut [T], job: &fn(&mut T) + Sync)
+export fn each[T: Send](items: &mut [T], job: &fn(&mut T) + Sync)
         uses Threads {
     let count = items.len()
     let start = Start(at: items.as_mut_ptr())

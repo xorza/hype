@@ -5,10 +5,10 @@ dependencies = (shapes: (path: "shapes"))
 name = "corpus.shapes"
 //- shapes/main
 @non_exhaustive
-pub enum Shape { Circle(r: i32), Rect(w: i32, h: i32), Empty }
+export enum Shape { Circle(r: i32), Rect(w: i32, h: i32), Empty }
 
 // The enum's own package knows every variant.
-pub fn is_round(shape: &Shape) -> bool {
+export fn is_round(shape: &Shape) -> bool {
     match shape { .Circle(_) => true, .Rect(..) | .Empty => false }
 }
 //- main

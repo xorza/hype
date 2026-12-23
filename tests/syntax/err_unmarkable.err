@@ -1,22 +1,22 @@
-err_unmarkable.hype:1:5: error: an attribute or `pub` cannot stand before this
+err_unmarkable.hype:1:5: error: an attribute, `pub` or `export` cannot stand before this
 pub use a.b
     ^^^
-err_unmarkable.hype:2:7: error: an attribute or `pub` cannot stand before this
+err_unmarkable.hype:2:7: error: an attribute, `pub` or `export` cannot stand before this
 @test use c
       ^^^
-err_unmarkable.hype:3:5: error: an attribute or `pub` cannot stand before this
+err_unmarkable.hype:3:5: error: an attribute, `pub` or `export` cannot stand before this
 pub impl A { }
     ^^^^
-err_unmarkable.hype:4:12: error: an attribute or `pub` cannot stand before this
+err_unmarkable.hype:4:12: error: an attribute, `pub` or `export` cannot stand before this
 pub unsafe impl B { }
            ^^^^
-err_unmarkable.hype:5:5: error: an attribute or `pub` cannot stand before this
+err_unmarkable.hype:5:5: error: an attribute, `pub` or `export` cannot stand before this
 pub let y = 2
     ^^^
-err_unmarkable.hype:6:8: error: an attribute or `pub` cannot stand before this
+err_unmarkable.hype:6:8: error: an attribute, `pub` or `export` cannot stand before this
 @a pub mut z = 3
        ^^^
-err_unmarkable.hype:7:15: error: an attribute or `pub` cannot stand before this
+err_unmarkable.hype:7:15: error: an attribute, `pub` or `export` cannot stand before this
 trait T { pub type D }
               ^^^^
 

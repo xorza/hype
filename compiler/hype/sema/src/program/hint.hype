@@ -11,7 +11,7 @@ use syntax.tokens.token_text
 
 /// A marker that hints how fast a function should be, and changes nothing it does.
 @derive(Copy, Eq)
-pub enum Hint {
+export enum Hint {
     /// `@inline`.
     Inline,
     /// `@cold`.
@@ -29,7 +29,7 @@ pub fn hint(program: &Program, file: FileId, attribute: NodeId) -> Option[Hint] 
 
 /// The hint a function is marked with: `@cold` where it has both, as keeping it out of its callers
 /// is what it can always do.
-pub fn hint_of(program: &Program, def: DefId) -> Option[Hint] {
+export fn hint_of(program: &Program, def: DefId) -> Option[Hint] {
     let file = program.def_file(def)
     let ast = &program.asts[file]
     let attributes = match ast.node(program.defs[def].node) {

@@ -60,6 +60,7 @@ fn every_word_and_mark_is_one_token() {
         ("effect", K::KwEffect),
         ("else", K::KwElse),
         ("enum", K::KwEnum),
+        ("export", K::KwExport),
         ("extern", K::KwExtern),
         ("fail", K::KwFail),
         ("false", K::KwFalse),

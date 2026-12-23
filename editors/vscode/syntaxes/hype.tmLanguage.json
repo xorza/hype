@@ -305,6 +305,22 @@
           }
         },
         {
+          "comment": "`parent` is a word of the language in `pub(parent)` alone.",
+          "begin": "\\b(pub)\\s*\\(",
+          "beginCaptures": {
+            "1": {
+              "name": "storage.modifier.hype"
+            }
+          },
+          "end": "\\)",
+          "patterns": [
+            {
+              "match": "\\bparent\\b",
+              "name": "storage.modifier.hype"
+            }
+          ]
+        },
+        {
           "comment": "`from` is no keyword: it is one between the type of a result and a name.",
           "match": "(?<=[A-Za-z0-9_\\])] )from(?=\\s+(?!(?:in|is|else|catch)\\b)[a-z_(])",
           "name": "keyword.other.hype"
@@ -382,7 +398,7 @@
           "name": "storage.type.hype"
         },
         {
-          "match": "\\b(?:let|mut|comptime|pub|async|extern|unsafe|move|dyn)\\b",
+          "match": "\\b(?:let|mut|comptime|export|pub|async|extern|unsafe|move|dyn)\\b",
           "name": "storage.modifier.hype"
         },
         {

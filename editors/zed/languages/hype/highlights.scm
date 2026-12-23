@@ -194,6 +194,7 @@
   "dyn"
   "effect"
   "enum"
+  "export"
   "extern"
   "fn"
   "from"
@@ -202,6 +203,7 @@
   "let"
   "move"
   "mut"
+  "parent"
   "pub"
   (static)
   "struct"

@@ -14,7 +14,7 @@ use std.vec.Vec
 /// [Go's `h1:`](https://pkg.go.dev/golang.org/x/mod/sumdb/dirhash). The form's name stands first, so
 /// another can follow.
 @derive(Copy, Eq, Hash)
-pub struct ContentHash { digest: Array[u8, 32] }
+export struct ContentHash { digest: Array[u8, 32] }
 
 comptime FORM: &Str = "h1:"
 
@@ -23,10 +23,10 @@ comptime ZEROS: Array[u8, 32] = [
 ]
 
 /// A file of a repository.
-pub struct ContentFile {
+export struct ContentFile {
     /// From the repository's root, a `/` between names.
-    pub path: String,
-    pub bytes: Vec[u8],
+    export path: String,
+    export bytes: Vec[u8],
 }
 
 impl ContentHash {
@@ -37,7 +37,7 @@ impl ContentHash {
     }
 
     /// The hash of `files`, whatever their order.
-    pub fn of(heap: Heap, files: &[ContentFile]) -> Self {
+    export fn of(heap: Heap, files: &[ContentFile]) -> Self {
         mut order: Vec[&ContentFile] = Vec.new(heap)
         for file in files {
             order.push(file)
@@ -63,7 +63,7 @@ impl ContentHash {
     }
 
     /// Its digits alone, which name a folder on every system.
-    pub fn digits(self: &Self, heap: Heap) -> String {
+    export fn digits(self: &Self, heap: Heap) -> String {
         let text = String.from(heap, *self)
         String.from(heap, &text.as_str()[FORM.len()..])
     }

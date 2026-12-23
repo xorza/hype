@@ -38,7 +38,7 @@ pub enum SimplerTest {
 comptime ONES = 0xffff_ffff_ffff_ffff_u64
 
 /// The bits of a value that is a constant.
-pub fn constant(function: &Function, value: ValueId) -> Option[u64] {
+export fn constant(function: &Function, value: ValueId) -> Option[u64] {
     match function.insts[value].op {
         .Const(bits) => Some(bits),
         _ => None,
@@ -132,7 +132,7 @@ fn is_symmetric(op: BinOp) -> bool {
 }
 
 /// Whether an operator of two integers may panic.
-pub fn may_panic(function: &Function, op: BinOp, ty: IntType, rhs: ValueId) -> bool {
+export fn may_panic(function: &Function, op: BinOp, ty: IntType, rhs: ValueId) -> bool {
     let count = bound(function, rhs)
     let rhs = constant(function, rhs)
     match op {

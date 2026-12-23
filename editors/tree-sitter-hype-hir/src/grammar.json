@@ -358,6 +358,41 @@
                     "type": "ALIAS",
                     "content": {
                       "type": "STRING",
+                      "value": "Chosen"
+                    },
+                    "named": true,
+                    "value": "kind"
+                  }
+                },
+                {
+                  "type": "STRING",
+                  "value": " "
+                },
+                {
+                  "type": "FIELD",
+                  "name": "nth",
+                  "content": {
+                    "type": "ALIAS",
+                    "content": {
+                      "type": "SYMBOL",
+                      "name": "_plain_int"
+                    },
+                    "named": true,
+                    "value": "int"
+                  }
+                }
+              ]
+            },
+            {
+              "type": "SEQ",
+              "members": [
+                {
+                  "type": "FIELD",
+                  "name": "kind",
+                  "content": {
+                    "type": "ALIAS",
+                    "content": {
+                      "type": "STRING",
                       "value": "Binding"
                     },
                     "named": true,
@@ -784,6 +819,10 @@
         },
         {
           "type": "STRING",
+          "value": "Chosen"
+        },
+        {
+          "type": "STRING",
           "value": "Binding"
         },
         {
@@ -838,6 +877,10 @@
         {
           "type": "STRING",
           "value": "Comptime"
+        },
+        {
+          "type": "STRING",
+          "value": "Chosen"
         },
         {
           "type": "STRING",
@@ -899,6 +942,10 @@
                   {
                     "type": "STRING",
                     "value": "Comptime"
+                  },
+                  {
+                    "type": "STRING",
+                    "value": "Chosen"
                   },
                   {
                     "type": "STRING",
@@ -995,6 +1042,10 @@
               {
                 "type": "STRING",
                 "value": "Comptime"
+              },
+              {
+                "type": "STRING",
+                "value": "Chosen"
               },
               {
                 "type": "STRING",
@@ -1160,6 +1211,10 @@
                     {
                       "type": "STRING",
                       "value": "Comptime"
+                    },
+                    {
+                      "type": "STRING",
+                      "value": "Chosen"
                     },
                     {
                       "type": "STRING",
@@ -1445,6 +1500,10 @@
                 {
                   "type": "STRING",
                   "value": "Comptime"
+                },
+                {
+                  "type": "STRING",
+                  "value": "Chosen"
                 },
                 {
                   "type": "STRING",
@@ -1746,6 +1805,10 @@
                 },
                 {
                   "type": "STRING",
+                  "value": "Chosen"
+                },
+                {
+                  "type": "STRING",
                   "value": "Binding"
                 },
                 {
@@ -1818,6 +1881,10 @@
                 {
                   "type": "STRING",
                   "value": "Comptime"
+                },
+                {
+                  "type": "STRING",
+                  "value": "Chosen"
                 },
                 {
                   "type": "STRING",
@@ -1946,6 +2013,10 @@
                       },
                       {
                         "type": "STRING",
+                        "value": "Chosen"
+                      },
+                      {
+                        "type": "STRING",
                         "value": "Binding"
                       },
                       {
@@ -2012,6 +2083,10 @@
                 {
                   "type": "STRING",
                   "value": "Comptime"
+                },
+                {
+                  "type": "STRING",
+                  "value": "Chosen"
                 },
                 {
                   "type": "STRING",
@@ -2087,6 +2162,10 @@
                 {
                   "type": "STRING",
                   "value": "Comptime"
+                },
+                {
+                  "type": "STRING",
+                  "value": "Chosen"
                 },
                 {
                   "type": "STRING",
@@ -2186,6 +2265,10 @@
                           },
                           {
                             "type": "STRING",
+                            "value": "Chosen"
+                          },
+                          {
+                            "type": "STRING",
                             "value": "Binding"
                           },
                           {
@@ -2265,6 +2348,10 @@
                     {
                       "type": "STRING",
                       "value": "Comptime"
+                    },
+                    {
+                      "type": "STRING",
+                      "value": "Chosen"
                     },
                     {
                       "type": "STRING",
@@ -2406,6 +2493,10 @@
               {
                 "type": "STRING",
                 "value": "Comptime"
+              },
+              {
+                "type": "STRING",
+                "value": "Chosen"
               },
               {
                 "type": "STRING",

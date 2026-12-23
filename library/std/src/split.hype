@@ -5,7 +5,7 @@ use pattern.{Pattern, text_of}
 
 /// What stands before, between and after the separators in a text: one part more than there are
 /// separators.
-pub struct Split[P] { rest: Option[&Str], separator: P }
+export struct Split[P] { rest: Option[&Str], separator: P }
 
 impl[P: Pattern] Split[P] {
     /// `separator` is of one character at least.
@@ -37,7 +37,7 @@ impl[P: Pattern] Iterator for Split[P] {
 }
 
 /// What stands between white space in a text, none of them empty.
-pub struct Words { rest: &Str }
+export struct Words { rest: &Str }
 
 impl Words {
     pub fn new(text: &Str) -> Words {
@@ -60,7 +60,7 @@ impl Iterator for Words {
 }
 
 /// The lines of a text without their ends.
-pub struct Lines { rest: &Str }
+export struct Lines { rest: &Str }
 
 impl Lines {
     pub fn new(text: &Str) -> Lines {

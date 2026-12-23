@@ -177,7 +177,7 @@ fn app(dependencies: &str, more: &str) -> String {
 
 /// A module `number` whose `number()` is `value`.
 fn number(value: &str) -> String {
-    format!("pub fn number() -> u8 {{ {value} }}\n")
+    format!("export fn number() -> u8 {{ {value} }}\n")
 }
 
 const MAIN: &str = "use a.number.number\n\nfn main() -> u8 { number() }\n";
@@ -191,9 +191,12 @@ fn a_release_is_fetched_once_and_is_the_bytes_of_its_commit() {
         // The end of a line is the commit's, whatever a checkout makes of it.
         (
             "src/number.hype",
-            "pub fn number() -> u8 {\r\n    7\r\n}\r\n",
+            "export fn number() -> u8 {\r\n    7\r\n}\r\n",
         ),
-        ("src/deep/er.hype", "pub fn over(n: u8) -> u8 { n + 250 }\n"),
+        (
+            "src/deep/er.hype",
+            "export fn over(n: u8) -> u8 { n + 250 }\n",
+        ),
         ("README.md", "not kept"),
         ("src/link.hype", "number.hype"),
     ];
@@ -226,7 +229,7 @@ fn a_release_is_fetched_once_and_is_the_bytes_of_its_commit() {
         "app/src/main.hype",
         "use a.deep.er.over\n\nfn main() -> u8 { over(7) }\n",
     )]);
-    let panicked = "mona.a@v1.4.0/src/deep/er.hype:1:28: panic: integer overflow\n";
+    let panicked = "mona.a@v1.4.0/src/deep/er.hype:1:31: panic: integer overflow\n";
     assert_eq!(remotes.hype(&["run", "app"]), gave(101, "", panicked));
 }
 
@@ -272,9 +275,9 @@ fn the_highest_version_that_is_asked_for_is_taken() {
                 ),
             ),
             ("b/package.hype", &manifest("b", "0.1.0", "c: workspace")),
-            ("b/src/number.hype", "use c.number.one_more\n\npub fn more() -> u8 { one_more() + 1 }\n"),
+            ("b/src/number.hype", "use c.number.one_more\n\nexport fn more() -> u8 { one_more() + 1 }\n"),
             ("libs/c/package.hype", &manifest("c", "0.1.0", "a: workspace")),
-            ("libs/c/src/number.hype", "use a.number.number\n\npub fn one_more() -> u8 { number() + 1 }\n"),
+            ("libs/c/src/number.hype", "use a.number.number\n\nexport fn one_more() -> u8 { number() + 1 }\n"),
         ],
     );
     let b = format!(
@@ -420,7 +423,7 @@ fn a_folder_or_a_pin_takes_the_place_of_a_release() {
             ),
             (
                 "src/number.hype",
-                "use a.number\n\npub fn value() -> u8 { number.number() }\n",
+                "use a.number\n\nexport fn value() -> u8 { number.number() }\n",
             ),
         ],
     );

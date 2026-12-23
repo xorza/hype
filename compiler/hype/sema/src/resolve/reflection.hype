@@ -78,7 +78,10 @@ pub fn reflected(resolver: &mut Resolver, node: NodeId) -> Option[Result[Reflect
 
 /// The type a name of a `comptime for` or a `comptime` binding, or its `type`, stands for at
 /// `node`, where a type is written.
-pub fn reflected_ty(resolver: &mut Resolver, node: NodeId) -> Option[Result[TyId, Reported]] {
+pub(parent) fn reflected_ty(
+    resolver: &mut Resolver,
+    node: NodeId,
+) -> Option[Result[TyId, Reported]] {
     mut root = node
     loop {
         match resolver.node(root) {
@@ -262,7 +265,10 @@ fn reflected_field_count(resolver: &mut Resolver, of: FieldsIn) -> Result[usize,
 }
 
 /// How many variants `ty` has: an enum has some.
-pub fn reflected_variant_count(resolver: &mut Resolver, ty: TyId) -> Result[usize, Reported] {
+pub(parent) fn reflected_variant_count(
+    resolver: &mut Resolver,
+    ty: TyId,
+) -> Result[usize, Reported] {
     match resolver.program.types[ty] {
         .Adt(def:, ..) if resolver.program.defs[def].kind == DefKind.Enum => {
             let variants = enum_variants(resolver, def)?

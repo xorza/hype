@@ -16,11 +16,11 @@ fn main()
 //- parts/package
 name = "corpus.parts"
 //- parts/math
-pub fn half(n: i64) -> i64 {
+export fn half(n: i64) -> i64 {
     n / 2
 }
 
-pub fn per(n: i64, d: i64) -> i64 {
+export fn per(n: i64, d: i64) -> i64 {
     n / d
 }
 //- say/package
@@ -29,7 +29,7 @@ dependencies = (std: (path: "../../library/std"))
 //- say/out
 use std.out.{Out, print}
 
-pub fn say(x: i64)
+export fn say(x: i64)
         uses Out {
     print(x)
 }

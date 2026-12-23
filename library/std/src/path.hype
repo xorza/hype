@@ -7,7 +7,7 @@ use string.String
 use target.{Os, target}
 
 /// Whether a path is the same wherever it is read from.
-pub fn is_absolute(path: &Str) -> bool {
+export fn is_absolute(path: &Str) -> bool {
     let bytes = path.as_bytes()
     let root = root_len(bytes)
     // `C:a` is read from a folder of the drive's.
@@ -15,7 +15,7 @@ pub fn is_absolute(path: &Str) -> bool {
 }
 
 /// Its last name, or `None` where it ends with a root, a `.` or a `..`.
-pub fn name(path: &Str) -> Option[&Str] {
+export fn name(path: &Str) -> Option[&Str] {
     let bytes = path.as_bytes()
     let end = end_of_names(bytes, bytes.len())
     let name = &path[start_of_name(bytes, end)..end]
@@ -24,7 +24,7 @@ pub fn name(path: &Str) -> Option[&Str] {
 
 /// The path without its last name, which is empty of a name alone, or `None` of a root and of an
 /// empty path.
-pub fn parent(path: &Str) -> Option[&Str] {
+export fn parent(path: &Str) -> Option[&Str] {
     let bytes = path.as_bytes()
     let end = end_of_names(bytes, bytes.len())
     let start = start_of_name(bytes, end)
@@ -33,14 +33,14 @@ pub fn parent(path: &Str) -> Option[&Str] {
 
 /// What follows the last `.` of its last name, or `None` where there is none past the name's first
 /// character.
-pub fn extension(path: &Str) -> Option[&Str] {
+export fn extension(path: &Str) -> Option[&Str] {
     let name = name(path)?
     let at = dot_of(name)?
     Some(&name[at + 1..])
 }
 
 /// Its last name without the extension and the `.` before it.
-pub fn stem(path: &Str) -> Option[&Str] {
+export fn stem(path: &Str) -> Option[&Str] {
     let name = name(path)?
     Some(match dot_of(name) {
         Some(at) => &name[..at],
@@ -49,7 +49,7 @@ pub fn stem(path: &Str) -> Option[&Str] {
 }
 
 /// The path of `path` as read from the folder `folder`: `path` itself where it is absolute.
-pub fn join[A: Alloc](alloc: A, folder: &Str, path: &Str) -> String[A] {
+export fn join[A: Alloc](alloc: A, folder: &Str, path: &Str) -> String[A] {
     mut joined = String.new(alloc.move())
     let bytes = folder.as_bytes()
     if !is_absolute(path) && !bytes.is_empty() {

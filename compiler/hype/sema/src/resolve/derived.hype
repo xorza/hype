@@ -3,6 +3,7 @@
 
 use collections.id.Run
 use program.adt.variant_field_index
+use program.audience.Audience
 use program.def.DefId
 use program.error.SemaError
 use program.field.Field
@@ -18,15 +19,15 @@ use resolve.reflection.{Turns, field_type, holds, reflected, turns}
 use std.mem.replace
 use std.panic.{assert, panic, unreachable}
 use std.vec.Vec
-use syntax.node.{Node, NodeId, NodeList, Visibility}
+use syntax.node.{Node, NodeId, NodeList}
 
 /// What reading the fields of one type of a derived struct holds.
 struct Reading {
     /// The type, and the definition that gets its fields.
-    pub ty: TyId,
+    pub(parent) ty: TyId,
     shape: DefId,
-    pub turn_count: usize,
-    pub regions: ShapeRegions,
+    pub(parent) turn_count: usize,
+    pub(parent) regions: ShapeRegions,
     /// The name of each `comptime for` around the member being read, the innermost last, with
     /// the regions of the field it stands for, by their positions among the type's.
     around: Vec[(name: Symbol, regions: Vec[usize])],
@@ -34,7 +35,7 @@ struct Reading {
 
 /// Reads the members of the derived struct `def` as they are declared, whatever its
 /// arguments: those of every branch, and of a loop once.
-pub fn declared_members(
+pub(parent) fn declared_members(
     resolver: &mut Resolver,
     def: DefId,
     members: NodeList,
@@ -55,7 +56,7 @@ fn declared_member(resolver: &mut Resolver, def: DefId, member: NodeId) -> Resul
                     fail resolver.error(SemaError.DerivedName(at))
                 },
             }
-            let seen = Resolver.seen(resolver.program.defs[def].visibility, visibility)
+            let seen = resolver.member_audience(def, visibility)
             let ty = stored_ty(resolver, ty, seen)?
             let name = resolver.symbol(first)
             resolver.fields.push(Field(name:, ty:, visibility:, node: member))
@@ -233,7 +234,7 @@ fn derived_field(
         fail resolver.error(SemaError.DerivedTwice(name: symbol, at:, first:))
     }
     // Who sees the type is told where the member is declared.
-    let ty = stored_ty(resolver, written, Visibility.Private)?
+    let ty = stored_ty(resolver, written, Audience.Module)?
     if resolver.program.types[ty] == TyKind.Error {
         fail Reported()
     }
@@ -270,7 +271,7 @@ fn member_regions(resolver: &mut Resolver, reading: &mut Reading, node: NodeId, 
     }
     let args = replace(&mut resolver.instance_args, None)
     resolver.given = Some(Vec.new(resolver.program.heap))
-    let declared = types.ty(resolver, node, Visibility.Private)
+    let declared = types.ty(resolver, node, Audience.Module)
     let nodes = replace(&mut resolver.given, None) else unreachable()
     resolver.instance_args = args
     mut given: Vec[Vec[usize]] = Vec.new(resolver.program.heap)

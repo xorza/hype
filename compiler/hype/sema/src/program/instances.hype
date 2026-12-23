@@ -74,7 +74,7 @@ pub struct Reach {
 }
 
 impl Reach {
-    pub fn new(
+    pub(parent) fn new(
         program: &Program,
         roots: Vec[(instance: InstanceId, depth: usize)],
         run_by: RunBy,
@@ -96,7 +96,7 @@ impl Reach {
     }
 
     /// Goes on until every body is walked, or `pause` says to stop, asked before each: `None` then.
-    pub fn run(
+    pub(parent) fn run(
         self: &mut Self,
         program: &mut Program,
         pause: &mut fn() -> bool,
@@ -321,7 +321,7 @@ impl Reach {
 /// with the arguments put in, that of the instance alone where the function reflects, or
 /// what the compiler supplies. An error where the function or a type among the arguments
 /// has one, which is reported.
-pub fn instantiate(program: &mut Program, instance: InstanceId) -> Result[(), Reported] {
+pub(parent) fn instantiate(program: &mut Program, instance: InstanceId) -> Result[(), Reported] {
     let called = program.instances[instance]
     let Instance(def:, args:) = called
     for nth in 0..program.args.get(args).len() {
@@ -392,7 +392,7 @@ fn passed_params(program: &mut Program, signature: Signature) -> TysId {
 /// the impl states that the function holds for the type, as a derive of it does. One of an
 /// impl with generic parameters is checked where an instance of it is reached. It starts at the one at
 /// `from`, and gives the one it stopped before, as `pause` said, asked before each.
-pub fn check_defaults(
+pub(parent) fn check_defaults(
     program: &mut Program,
     from: usize,
     pause: &mut fn() -> bool,

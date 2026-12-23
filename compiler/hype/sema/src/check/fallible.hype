@@ -26,15 +26,15 @@ use syntax.token.{TokenId, TokenKind}
 use value.{Value, ValueId}
 
 /// The variant of the library's `Option` and `Result` that holds the value: `Some`, `Ok`.
-pub comptime PRESENT: usize = 0
+pub(parent) comptime PRESENT: usize = 0
 
 /// The one that holds none: `None`, or `Err` with the error.
-pub comptime ABSENT: usize = 1
+pub(parent) comptime ABSENT: usize = 1
 
 /// A type that is the library's `Option` or `Result`, as the forms that take one apart read
 /// it.
 @derive(Copy)
-pub struct Fallible {
+pub(parent) struct Fallible {
     pub item: LangItem,
     pub ty: TyId,
     /// `T`, what `Some` and `Ok` hold.
@@ -58,7 +58,7 @@ enum Absent {
 
 /// The library's `Option` or `Result` that `ty` is, where it is one: of the shape the
 /// compiler knows, as one of another shape is reported.
-pub fn fallible(checker: &mut Checker, ty: TyId) -> Option[Fallible] {
+pub(parent) fn fallible(checker: &mut Checker, ty: TyId) -> Option[Fallible] {
     let ty = checker.resolved(ty)
     let def = match checker.kind(ty) {
         .Adt(def:, ..) => def,
@@ -87,7 +87,12 @@ pub fn fallible(checker: &mut Checker, ty: TyId) -> Option[Fallible] {
 /// `Some` or `Ok` where `expected` is its result's `Option` or `Result` and `found` is no
 /// such type but the value's: a value that fits the result is returned as it is, and
 /// any other wrapped once. `None` where it is not wrapped.
-pub fn wrapped(checker: &mut Checker, expr: ExprId, found: TyId, expected: TyId) -> Option[ExprId] {
+pub(parent) fn wrapped(
+    checker: &mut Checker,
+    expr: ExprId,
+    found: TyId,
+    expected: TyId,
+) -> Option[ExprId] {
     let ret = checker.resolved(checker.ret)
     if expected != ret {
         return None
@@ -105,7 +110,7 @@ pub fn wrapped(checker: &mut Checker, expr: ExprId, found: TyId, expected: TyId)
 
 /// Whether `expr`, given where the function returns `expected`, is an `Err(…)` of its
 /// result, which `fail` returns.
-pub fn is_err_returned(checker: &mut Checker, expr: ExprId, expected: TyId) -> bool {
+pub(parent) fn is_err_returned(checker: &mut Checker, expr: ExprId, expected: TyId) -> bool {
     checker.exprs[expr] is .Variant(variant:, ..) &&
         variant == ABSENT &&
         expected == checker.resolved(checker.ret) &&
@@ -116,7 +121,7 @@ pub fn is_err_returned(checker: &mut Checker, expr: ExprId, expected: TyId) -> b
 /// What an operand takes from the place of an operator whose result has the operand's
 /// type: where the function returns it, what its `Option` or `Result` holds, as the
 /// result is wrapped.
-pub fn operand_hint(checker: &mut Checker, expect: Expect) -> Expect {
+pub(parent) fn operand_hint(checker: &mut Checker, expect: Expect) -> Expect {
     let ty = expect.ty() else { return Expect.Anything }
     if (expect is .Returned(..) &&
         checker.resolved(ty) == checker.resolved(checker.ret) &&
@@ -156,7 +161,7 @@ fn args_could_be(checker: &mut Checker, args: ArgsId, others: ArgsId) -> bool {
 /// Whether a value of `found` could be one of `expected` once every type not known yet
 /// is: what binds no variable to answer, as [`wrapped`](Self::wrapped) asks it before
 /// [`fits`](Self::fits) binds them.
-pub fn could_be(checker: &mut Checker, found: TyId, expected: TyId) -> bool {
+pub(parent) fn could_be(checker: &mut Checker, found: TyId, expected: TyId) -> bool {
     let found = checker.resolved(found)
     let expected = checker.resolved(expected)
     if found == expected {
@@ -209,7 +214,7 @@ fn is_inferred(checker: &Checker, value: ValueId) -> bool {
 
 /// A value of the variant at `variant` of `fallible`, holding `value` where the variant
 /// holds one.
-pub fn variant_of(
+pub(parent) fn variant_of(
     checker: &mut Checker,
     fallible: Fallible,
     variant: usize,
@@ -230,7 +235,7 @@ pub fn variant_of(
 }
 
 /// `fail value`: the function returns the `Err` of its `Result` that holds `value`.
-pub fn fail_(checker: &mut Checker, value: NodeId, node: NodeId) -> ExprId {
+pub(parent) fn fail_(checker: &mut Checker, value: NodeId, node: NodeId) -> ExprId {
     jump_from_defer(checker, EVERY_LOOP, node)
     let at = checker.names.at_token(checker.names.first_token(node))
     let ret = exit_result(checker, LangItem.ResultTy, SemaError.FailOutsideResult(at), at) else {
@@ -245,7 +250,7 @@ pub fn fail_(checker: &mut Checker, value: NodeId, node: NodeId) -> ExprId {
 
 /// `value?`: what `Some` or `Ok` holds, where the function returns the `None` or the
 /// error, an error of another type converted through `From`, as `DESIGN.md` says.
-pub fn try_(checker: &mut Checker, value: NodeId, node: NodeId) -> ExprId {
+pub(parent) fn try_(checker: &mut Checker, value: NodeId, node: NodeId) -> ExprId {
     let token = checker.names.last_token(node)
     let (expr: scrutinee, fallible: held) = taken_apart(checker, value, FallibleForm.Try) else {
         return checker.error_expr(node)
@@ -279,7 +284,12 @@ fn exit_result(
 }
 
 /// `value else otherwise`: what `Some` holds, or `otherwise`.
-pub fn else_(checker: &mut Checker, value: NodeId, otherwise: NodeId, node: NodeId) -> ExprId {
+pub(parent) fn else_(
+    checker: &mut Checker,
+    value: NodeId,
+    otherwise: NodeId,
+    node: NodeId,
+) -> ExprId {
     let token = checker.names.token_after(value, TokenKind.KwElse)
     let (expr: scrutinee, fallible:) = taken_apart(checker, value, FallibleForm.Else) else {
         checker.expr(otherwise, Expect.Ty(checker.error)).drop()
@@ -290,7 +300,7 @@ pub fn else_(checker: &mut Checker, value: NodeId, otherwise: NodeId, node: Node
 
 /// `value catch name { handler }`: what `Ok` holds, or the handler's value, the error
 /// bound to `name` in it, or dropped where there is none.
-pub fn catch_(
+pub(parent) fn catch_(
     checker: &mut Checker,
     value: NodeId,
     name: Option[TokenId],
@@ -424,7 +434,7 @@ fn bound_variant(
 
 /// The pattern of the variant at `variant` of `fallible`, with `held` for what it holds
 /// where it holds anything.
-pub fn variant_pat(
+pub(parent) fn variant_pat(
     checker: &mut Checker,
     fallible: Fallible,
     variant: usize,

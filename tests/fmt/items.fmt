@@ -202,3 +202,7 @@ fn types(
 comptime TABLE: [u8] = [1, 2]
 @deprecated("use `b`")
 pub comptime A = 1_i32
+export struct Seen { pub(parent) a: i32, export b: i32 }
+pub(parent) fn near() { }
+pub(parent) async unsafe fn all() { }
+pub(parent) comptime NEAR = 1

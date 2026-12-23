@@ -20,14 +20,14 @@ use syntax.token.{TokenId, TokenKind}
 use syntax.tokens.token_text
 
 /// The head of a function, a struct or a variant, as `sum(a: u8, b: u8) -> u8`.
-pub struct Parameters {
-    pub head: String,
+export struct Parameters {
+    export head: String,
     /// Where each parameter is in `head`.
-    pub all: Vec[Span],
+    export all: Vec[Span],
     /// The place among `all` of the one the cursor is at.
-    pub active: Option[usize],
+    export active: Option[usize],
     /// Markdown.
-    pub docs: String,
+    export docs: String,
 }
 
 /// The parentheses that `offset` is in, and where in them.
@@ -41,7 +41,7 @@ struct Written {
 }
 
 /// What the innermost call around `offset` takes.
-pub fn parameters(program: &Program, file: FileId, offset: usize) -> Option[Parameters] {
+export fn parameters(program: &Program, file: FileId, offset: usize) -> Option[Parameters] {
     let ast = program.ast(file)
     let text = program.files()[file].text()
     let tokens = ast.tokens()

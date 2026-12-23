@@ -13,7 +13,7 @@ use program.reported.Reported
 use std.panic.panic
 use syntax.ast.Ast
 use syntax.node.{Asyncness, Linkage, Node, NodeId, NodeList, Safety, Visibility}
-use syntax.token.TokenId
+use syntax.token.{TokenId, TokenKind}
 use syntax.tokens.token_text
 
 /// The first pass: every module's items become definitions, each under its name, and the
@@ -23,6 +23,7 @@ pub struct Collector { pub program: &mut Program }
 impl Collector {
     pub fn run(self: &mut Self) {
         for module in self.program.modules.ids() {
+            self.parents_at_top(module)
             let file = self.program.modules[module].file
             let items = match self.program.asts[file].node(self.program.asts[file].root()) {
                 .File(items:, ..) => items,
@@ -35,12 +36,32 @@ impl Collector {
         }
     }
 
+    /// Reports each `pub(parent)` of a module with none above it.
+    fn parents_at_top(self: &mut Self, module: ModuleId) {
+        let program = &mut *self.program
+        let file = program.modules[module].file
+        if !program.paths.get(program.modules[module].parent).is_empty() {
+            return
+        }
+        let tokens = program.asts[file].tokens()
+        mut is_after_pub = false
+        for id in tokens.ids() {
+            let kind = tokens.get(id).kind
+            // Nothing else in the language has a `(` after a `pub`.
+            if is_after_pub && kind == TokenKind.LParen {
+                let at = program.token_location(file, TokenId.new(id.index() - 1))
+                program.errors.push(SemaError.ParentAtTop(at))
+            }
+            is_after_pub = kind == TokenKind.KwPub
+        }
+    }
+
     fn nth(self: &Self, module: ModuleId, list: NodeList, nth: usize) -> NodeId {
         let file = self.program.modules[module].file
         self.program.asts[file].list(list)[nth]
     }
 
-    pub fn unsupported(self: &mut Self, module: ModuleId, node: NodeId) {
+    pub(parent) fn unsupported(self: &mut Self, module: ModuleId, node: NodeId) {
         let file = self.program.modules[module].file
         let at = self.program.node_location(file, node)
         self.program.errors.push(SemaError.Unsupported(at))
@@ -135,7 +156,7 @@ impl Collector {
     /// type's `impl` block, which is found by its type once the block's is known; or an item of
     /// a trait or of an impl of one, under its name there. A trait's items, and the impls a
     /// struct's or an enum's `@derive` stands for, are declared with it.
-    pub fn declare(self: &mut Self, module: ModuleId, item: NodeId, parent: Parent) {
+    pub(parent) fn declare(self: &mut Self, module: ModuleId, item: NodeId, parent: Parent) {
         let file = self.program.modules[module].file
         let ast = &self.program.asts[file]
         let (kind:, name:, visibility:, attributes:) = match ast.node(item) {
@@ -284,7 +305,7 @@ impl Collector {
     /// Reads the `@deprecated` of `item`, and refuses any other marker of a `comptime` binding but
     /// the `@lang` read before. A function of a trait's impl has the name the trait gives it, and
     /// is deprecated there.
-    pub fn deprecated(
+    pub(parent) fn deprecated(
         self: &mut Self,
         module: ModuleId,
         item: NodeId,

@@ -20,11 +20,11 @@ use syntax.token.TokenId
 /// What is written after the parameters of a `fn` type: its result, `()` where it has none, and
 /// the names after `from`.
 @derive(Copy)
-pub struct Returned { pub ret: Option[NodeId], pub from: NodeList }
+pub(parent) struct Returned { pub ret: Option[NodeId], pub from: NodeList }
 
 /// The parameters `from` may name.
 @derive(Copy)
-pub struct FromParams {
+pub(parent) struct FromParams {
     /// The name of each, `None` where a `fn` type has none.
     pub names: &[Option[TokenId]],
     /// The effects whose implementations the caller passes, after them.
@@ -36,7 +36,7 @@ pub struct FromParams {
 
 /// Whose result `from` stands after, by what its `self` is.
 @derive(Copy, Eq)
-pub enum FromOf {
+pub(parent) enum FromOf {
     /// A function with no `self`, or a method of a type, whose own says what it holds.
     Function,
     /// A trait's method, whose `self` may be a type that holds references.
@@ -47,7 +47,7 @@ pub enum FromOf {
 
 /// What `from` names for a result of the type `ret`, in the order of the parameters, none of them
 /// for `static`: `None` where nothing is written.
-pub fn named_sources(
+pub(parent) fn named_sources(
     resolver: &mut Resolver,
     from: NodeList,
     params: FromParams,
@@ -178,7 +178,7 @@ fn may_refer(resolver: &Resolver, ty: TyId) -> bool {
 /// What the result of the type `ret` of a declaration depends on, which writes parameters of the
 /// types `written`: `named`, what `from` names, and the parameters that may be meant where none is
 /// written. One that says what the rule of `DESIGN.md` for `of` does is an error.
-pub fn declared_sources(
+pub(parent) fn declared_sources(
     resolver: &mut Resolver,
     from: NodeList,
     named: Option[Id[[ResultSource]]],
@@ -200,7 +200,7 @@ pub fn declared_sources(
 /// Reports a declaration of the parameters `params` and the result `returned`, which writes no
 /// `from`, where `sources`, the parameters that may be meant, are several. Gives back whether it
 /// did: nothing else is wrong with its result then.
-pub fn reports_several(
+pub(parent) fn reports_several(
     resolver: &mut Resolver,
     params: NodeList,
     returned: Returned,
@@ -220,7 +220,7 @@ pub fn reports_several(
 /// What the result of a `fn` type depends on, of the parameters `names`, the effects `effects`,
 /// the types `tys` of both and the result `ret`: each parameter that has a name is one `from`
 /// names.
-pub fn fn_from(
+pub(parent) fn fn_from(
     resolver: &mut Resolver,
     from: NodeList,
     names: &[Option[TokenId]],

@@ -5,17 +5,17 @@ use syntax.number_type.{FloatType, IntType, NumberType}
 
 /// How a type's values lie in memory.
 @derive(Copy, Eq)
-pub struct Layout {
+export struct Layout {
     /// A multiple of `align`, but of a struct whose end is not padded yet.
-    pub size: u64,
+    export size: u64,
     /// A power of two.
-    pub align: u64,
+    export align: u64,
 }
 
 /// The largest a type is: what an `isize` counts, so the distance between two bytes of a
 /// value is one, as Rust bounds a `Layout`
 /// ([`std::alloc::Layout`](https://doc.rust-lang.org/std/alloc/struct.Layout.html)).
-pub comptime SIZE_MAX = 0x7fff_ffff_ffff_ffff_u64
+pub(parent) comptime SIZE_MAX = 0x7fff_ffff_ffff_ffff_u64
 
 /// Of a type with no bytes: `()`, `Never`, a struct with no field.
 pub comptime EMPTY = Layout(size: 0, align: 1)
@@ -32,13 +32,13 @@ pub comptime WIDE_POINTER = Layout(size: 16, align: 8)
 
 impl Layout {
     /// Of a value of `size` bytes, a power of two, that a register holds.
-    pub fn scalar(size: u64) -> Layout {
+    pub(parent) fn scalar(size: u64) -> Layout {
         Layout(size:, align: size)
     }
 
     /// An integer is held in 1, 2, 4 or 8 bytes, the next that hold its bits, so every
     /// operation on it is one on a register.
-    pub fn int(ty: IntType) -> Layout {
+    export fn int(ty: IntType) -> Layout {
         let bits = ty.bits()
         Layout.scalar(
             if bits <= 8 { 1 } else if bits <= 16 { 2 } else if bits <= 32 { 4 } else { 8 },

@@ -115,7 +115,7 @@ impl Dominators {
 }
 
 /// A function whose blocks go on to those listed for each: to none, to one or to either of two.
-pub fn graph(heap: Heap, ways: &[&[usize]]) -> Function {
+export fn graph(heap: Heap, ways: &[&[usize]]) -> Function {
     mut function = Function.new(heap)
     let origin = function.origins.push(
         Origin(instance: Id.new(0), node: NodeId.new(0), inlined_at: None),

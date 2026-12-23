@@ -8,8 +8,8 @@ use std.marker.Copy
 
 /// A run of bytes of a text, from `start` up to `end`.
 @derive(Copy, Eq, Hash, Show)
-pub struct Span { pub start: usize, pub end: usize }
+export struct Span { export start: usize, export end: usize }
 
 /// A span and the file it is in.
 @derive(Copy, Eq, Hash, Show)
-pub struct Location { pub file: FileId, pub span: Span }
+export struct Location { export file: FileId, export span: Span }

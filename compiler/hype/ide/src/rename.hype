@@ -26,14 +26,14 @@ use syntax.token.{Token, TokenId, TokenKind}
 use syntax.tokens.token_text
 
 /// A name that may be changed.
-pub struct Renamable { pub at: Span, pub name: String, meaning: Meaning }
+export struct Renamable { export at: Span, export name: String, meaning: Meaning }
 
 /// A name in the place of what is at `at`.
-pub struct Change { pub file: FileId, pub at: Span, pub text: String }
+export struct Change { export file: FileId, export at: Span, export text: String }
 
-pub struct Rename {
+export struct Rename {
     /// In the order of the files and of the places in each.
-    pub changes: Vec[Change],
+    export changes: Vec[Change],
     /// Where each name is once these are made, and where what it stands for is declared.
     expected: Vec[Link],
     /// What is wrong with the program now.
@@ -47,7 +47,7 @@ struct Link { file: usize, start: usize, to_file: usize, to_start: usize }
 
 /// The name at `offset`, or why it is not changed. `folder` is what a person works in: what is declared outside
 /// of it is another's, whose users are not all here.
-pub fn renamable(
+export fn renamable(
     program: &Program,
     folder: &Str,
     file: FileId,
@@ -100,7 +100,7 @@ fn is_field(program: &Program, meaning: Meaning) -> bool {
 }
 
 /// What gives the name at `offset` the text `name`. The program is checked to its end.
-pub fn rename(
+export fn rename(
     program: &Program,
     folder: &Str,
     file: FileId,
@@ -408,7 +408,7 @@ impl Link {
 
 impl Rename {
     /// The text of a file with the changes. `None` of one that has none.
-    pub fn text_of(self: &Self, heap: Heap, file: FileId, text: &Str) -> Option[String] {
+    export fn text_of(self: &Self, heap: Heap, file: FileId, text: &Str) -> Option[String] {
         mut changed: Option[String] = None
         mut done = 0_usize
         for change in &self.changes {
@@ -427,7 +427,7 @@ impl Rename {
 
     /// Why the changes are not to be made, where they are not: `after` is the program with them, checked to its
     /// end.
-    pub fn refusal(self: &Self, after: &Program) -> Option[String] {
+    export fn refusal(self: &Self, after: &Program) -> Option[String] {
         let heap = after.heap
         let errors = errors_of(after)
         if errors.len() > self.errors.len() {

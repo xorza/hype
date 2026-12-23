@@ -23,14 +23,14 @@ dependencies = (std: (path: "../../library/std"))
 //- shapes/shape
 use std.panic.not_implemented
 
-pub trait Shape {
+export trait Shape {
     fn area(self: &Self) -> i64
     fn name(self: &Self) -> &Str {
         not_implemented()
     }
 }
 
-pub struct Square { pub side: i64 }
+export struct Square { export side: i64 }
 
 impl Shape for Square {
     fn area(self: &Self) -> i64 {
@@ -38,6 +38,6 @@ impl Shape for Square {
     }
 }
 
-pub fn load(path: &Str) -> Result[i64, bool] {
+export fn load(path: &Str) -> Result[i64, bool] {
     not_implemented()
 }

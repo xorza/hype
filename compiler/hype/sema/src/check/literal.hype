@@ -14,14 +14,19 @@ use syntax.number_literal.NumberLiteral
 use syntax.number_type.{NumberType, Signedness}
 use value.{Value, float_value, int_value}
 
-pub fn constant(checker: &mut Checker, value: Value, ty: TyId, node: NodeId) -> ExprId {
+pub(parent) fn constant(checker: &mut Checker, value: Value, ty: TyId, node: NodeId) -> ExprId {
     let value = checker.names.program.values.intern(value)
     checker.push(Expr.Literal(value), ty, node)
 }
 
 /// A string literal, a `&Str` to its text. One with a substitution is a `Fmt`, and so is
 /// any where its place states one.
-pub fn string(checker: &mut Checker, pieces: NodeList, node: NodeId, expect: Expect) -> ExprId {
+pub(parent) fn string(
+    checker: &mut Checker,
+    pieces: NodeList,
+    node: NodeId,
+    expect: Expect,
+) -> ExprId {
     checker.text.clear()
     if is_fmt_expected(checker, expect) {
         return fmt(checker, pieces, node)
@@ -39,7 +44,7 @@ pub fn string(checker: &mut Checker, pieces: NodeList, node: NodeId, expect: Exp
     constant(checker, Value.Text(text), checker.text_ref, node)
 }
 
-pub fn character(checker: &mut Checker, node: NodeId) -> ExprId {
+pub(parent) fn character(checker: &mut Checker, node: NodeId) -> ExprId {
     checker.text.clear()
     let token = checker.names.first_token(node)
     checker.names.push_text(token, &mut checker.text)
@@ -51,7 +56,7 @@ pub fn character(checker: &mut Checker, node: NodeId) -> ExprId {
 
 /// A number literal, written at `literal`, with `-` before it where `is_negative`: its
 /// type now, and its value when the statement ends.
-pub fn literal(
+pub(parent) fn literal(
     checker: &mut Checker,
     node: NodeId,
     literal: NodeId,
@@ -97,7 +102,7 @@ pub fn marks(checker: &Checker) -> Marks {
 
 /// Ends a statement that began at `marks`: each of its literals has its type by now, or
 /// is reported, and has its value read.
-pub fn settle(checker: &mut Checker, marks: Marks) {
+pub(parent) fn settle(checker: &mut Checker, marks: Marks) {
     for nth in marks.literals..checker.literals.len() {
         let Literal(expr:, node:, is_negative:) = checker.literals[nth]
         let ty = checker.ty(expr)
@@ -159,7 +164,7 @@ pub fn settle(checker: &mut Checker, marks: Marks) {
 
 /// Ends the body: each generic argument it left out is stated by now, or is reported,
 /// and is held to its parameter's marks.
-pub fn settle_inferred(checker: &mut Checker) {
+pub(parent) fn settle_inferred(checker: &mut Checker) {
     for nth in 0..checker.inferred.len() {
         let Inferred(def:, args:, node:) = checker.inferred[nth]
         let start = checker.names.program.generics[def].start()

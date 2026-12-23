@@ -17,13 +17,13 @@ use std.string.String
 use std.vec.Vec
 use target.platform.{Arch, Target}
 
-pub comptime FunctionId = Id[Function]
-pub comptime DatumId = Id[Datum]
-pub comptime ImportId = Id[Import]
+export comptime FunctionId = Id[Function]
+export comptime DatumId = Id[Datum]
+export comptime ImportId = Id[Import]
 
 /// What a backend made of a program: all its code in one buffer and all its data in another,
 /// a function or a datum a run of one, and the places the linker fills with an address.
-pub struct Object {
+export struct Object {
     pub code: Vec[u8],
     /// The first is where the program starts.
     pub functions: Table[Function],
@@ -37,7 +37,7 @@ pub struct Object {
     /// By their offsets. Where there are any, each function starts with one.
     pub rows: Vec[Row],
     /// Those of each function in a row, each after the one it is in.
-    pub calls: Table[InlinedCall],
+    export calls: Table[InlinedCall],
     pub inlinees: Table[Inlinee],
     /// The names of all of these, one after another.
     pub names: String,
@@ -45,7 +45,7 @@ pub struct Object {
 
 /// A run of an object's code, which a symbol of the executable names.
 @derive(Copy, Eq)
-pub struct Function {
+export struct Function {
     pub code: Run,
     pub name: Run,
     /// The calls that what they call stands in the place of.
@@ -54,11 +54,11 @@ pub struct Function {
 
 /// A run of an object's data.
 @derive(Copy, Eq)
-pub struct Datum { pub bytes: Run, pub align: usize, pub kind: DatumKind }
+export struct Datum { pub bytes: Run, pub align: usize, pub kind: DatumKind }
 
 /// Whether the loader maps a datum so the program can write to it.
 @derive(Copy, Eq)
-pub enum DatumKind {
+export enum DatumKind {
     ReadOnly,
     /// Read-only as the program runs, and holding addresses, which the loader changes where it
     /// places the image elsewhere than it was linked for.
@@ -70,7 +70,7 @@ pub enum DatumKind {
 /// which the loader finds by its name and whose address it writes to eight bytes of the
 /// executable: a [`SymbolRef::Import`] is the address of those.
 @derive(Copy, Eq)
-pub struct Import { pub name: Run }
+export struct Import { pub name: Run }
 
 /// The datums of one kind, one after another, each at its alignment.
 pub struct Data {
@@ -134,7 +134,7 @@ pub comptime SLOT_LEN: usize = 8
 
 /// What a function starts at a multiple of: processors read code in blocks of 16 bytes or more, and the
 /// loops of one that starts inside a block are now quick and now slow by what stands before it.
-pub comptime FUNCTION_ALIGN: usize = 16
+export comptime FUNCTION_ALIGN: usize = 16
 
 /// The largest alignment of a datum: what every format keeps as it loads a program.
 /// A Mach-O one is placed by pages of 16 KiB.
@@ -163,7 +163,7 @@ impl Iterator for FunctionRows {
 }
 
 impl Object {
-    pub fn new(heap: Heap) -> Self {
+    export fn new(heap: Heap) -> Self {
         Object(
             code: Vec.new(heap),
             functions: Table.new(heap),
@@ -183,7 +183,7 @@ impl Object {
     /// Adds a function after the others; the first added is where the program starts. A
     /// relocation may name one before it is added, by the id it will have: they count from 0
     /// in the order added.
-    pub fn add_function(self: &mut Self, name: &Str, code: &[u8]) -> FunctionId {
+    export fn add_function(self: &mut Self, name: &Str, code: &[u8]) -> FunctionId {
         let code = appended(&mut self.code, code)
         let name = self.add_name(name)
         let first = match self.functions.len() {
@@ -196,14 +196,14 @@ impl Object {
 
     /// Adds a function of the system's library, by the name C has it under: one no import
     /// added before has.
-    pub fn add_import(self: &mut Self, name: &Str) -> ImportId {
+    export fn add_import(self: &mut Self, name: &Str) -> ImportId {
         assert(self.imports.iter().all(|import| self.text(import.name) != name))
         let name = self.add_name(name)
         self.imports.push(Import(name:))
     }
 
     /// Adds a source file, by a path no source added before has.
-    pub fn add_source(self: &mut Self, path: &Str) -> Id[Source] {
+    export fn add_source(self: &mut Self, path: &Str) -> Id[Source] {
         assert(self.sources.iter().all(|source| self.text(source.name) != path))
         let name = self.add_name(path)
         self.sources.push(Source(name:))
@@ -212,7 +212,7 @@ impl Object {
     /// Adds a row after the others: of the function added next, by where
     /// [`code_len`](Self::code_len) is now. An executable has debug info where its object has
     /// rows.
-    pub fn add_row(self: &mut Self, row: Row) {
+    export fn add_row(self: &mut Self, row: Row) {
         if self.rows.last() is Some(last) {
             assert(last.offset < row.offset)
         }
@@ -220,19 +220,19 @@ impl Object {
     }
 
     /// Adds a function that stands in the place of a call.
-    pub fn add_inlinee(self: &mut Self, name: &Str, declared: SourcePlace) -> Id[Inlinee] {
+    export fn add_inlinee(self: &mut Self, name: &Str, declared: SourcePlace) -> Id[Inlinee] {
         let name = self.add_name(name)
         self.inlinees.push(Inlinee(name:, declared:))
     }
 
     /// Adds a call that what it calls stands in the place of: of the function added next, as a row is.
-    pub fn add_call(self: &mut Self, call: InlinedCall) -> Id[InlinedCall] {
+    export fn add_call(self: &mut Self, call: InlinedCall) -> Id[InlinedCall] {
         self.calls.push(call)
     }
 
     /// Forgets where the code was written, and with it an executable's debug info. The names
     /// of its functions stay.
-    pub fn strip(self: &mut Self) {
+    export fn strip(self: &mut Self) {
         self.rows.clear()
     }
 
@@ -254,7 +254,7 @@ impl Object {
 
     /// Adds a datum, which starts at a multiple of `align`, a power of two no larger than
     /// [`ALIGN_MAX`](Self::ALIGN_MAX).
-    pub fn add_datum(self: &mut Self, bytes: &[u8], align: usize, kind: DatumKind) -> DatumId {
+    export fn add_datum(self: &mut Self, bytes: &[u8], align: usize, kind: DatumKind) -> DatumId {
         assert(align != 0 && align & align - 1 == 0)
         assert(align <= ALIGN_MAX)
         let bytes = appended(&mut self.data, bytes)
@@ -263,12 +263,12 @@ impl Object {
 
     /// Adds a place the linker fills in. Its offset is in the object's code, so of an
     /// instruction of a function at [`code_len`](Self::code_len) when the function is added.
-    pub fn add_relocation(self: &mut Self, relocation: Relocation) {
+    export fn add_relocation(self: &mut Self, relocation: Relocation) {
         self.relocations.push(relocation)
     }
 
     /// Adds bytes of a datum the linker fills in: of one added before, inside it.
-    pub fn add_data_relocation(self: &mut Self, relocation: DataRelocation) {
+    export fn add_data_relocation(self: &mut Self, relocation: DataRelocation) {
         let datum = &self.datums[relocation.datum]
         if relocation.target is .Address(..) {
             assert(datum.kind == DatumKind.Addresses)
@@ -294,7 +294,7 @@ impl Object {
     }
 
     /// How many bytes of code the functions added so far have: where the next one starts.
-    pub fn code_len(self: &Self) -> usize {
+    export fn code_len(self: &Self) -> usize {
         self.code.len()
     }
 
@@ -307,7 +307,7 @@ impl Object {
     /// is of the target's architecture, which nothing here can see, and an object for Linux
     /// has no import: its executable is static. `pdb_name` is the name its PDB will have
     /// beside it, where there is one.
-    pub fn link(
+    export fn link(
         self: &Self,
         heap: Heap,
         target: Target,

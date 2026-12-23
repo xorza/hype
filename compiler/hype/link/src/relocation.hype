@@ -6,24 +6,24 @@ use std.panic.assert
 
 /// A place in the code that holds an address the linker fills in.
 @derive(Copy, Eq)
-pub struct Relocation {
+export struct Relocation {
     /// Where the four bytes are, in the object's code: on aarch64 the whole instruction.
-    pub offset: usize,
-    pub kind: RelocationKind,
-    pub target: SymbolRef,
+    export offset: usize,
+    export kind: RelocationKind,
+    export target: SymbolRef,
 }
 
 /// A place in a datum that the linker fills in.
 @derive(Copy, Eq)
-pub struct DataRelocation {
-    pub datum: DatumId,
+export struct DataRelocation {
+    export datum: DatumId,
     /// Where the bytes are in the datum.
-    pub offset: usize,
-    pub target: DataTarget,
+    export offset: usize,
+    export target: DataTarget,
 }
 
 @derive(Copy, Eq)
-pub enum DataTarget {
+export enum DataTarget {
     /// Four bytes: the distance from the datum's start to a function, with a sign. So a table of
     /// functions holds no address, and nothing is moved as it is loaded, as Swift's metadata
     /// holds relative pointers
@@ -47,7 +47,7 @@ impl DataTarget {
 }
 
 @derive(Copy, Eq)
-pub enum SymbolRef {
+export enum SymbolRef {
     Function(id: FunctionId),
     Datum(id: DatumId),
     /// The eight bytes that hold the address of a function of the system's library.
@@ -57,7 +57,7 @@ pub enum SymbolRef {
 /// How an instruction holds an address, in four of its bytes: aarch64's named as its ELF
 /// relocation is, x86-64's as its COFF one.
 @derive(Copy, Eq)
-pub enum RelocationKind {
+export enum RelocationKind {
     /// `bl` and `b`: the distance in instructions, 26 bits with a sign, so 128 MiB each way.
     /// `R_AARCH64_CALL26`.
     Call26,

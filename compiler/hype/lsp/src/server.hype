@@ -33,7 +33,7 @@ use told.Told
 use uri
 use workspaces.{Listener, Unread, Workspaces, file_at}
 
-pub struct Server {
+export struct Server {
     heap: Heap,
     stage: Stage,
     style: Style,
@@ -55,7 +55,7 @@ pub struct Server {
 pub comptime QUESTION_COUNT_MAX: usize = 256
 
 /// What the server needs done beside the messages, by whoever has the disk.
-pub enum Work {
+export enum Work {
     /// Say where the document `name` lies: the one path from the root of what is at `path`, given to
     /// [`placed`](Server::placed).
     Place(name: String, path: String),
@@ -69,7 +69,7 @@ pub enum Work {
 }
 
 /// What a program is read for.
-pub enum Reason {
+export enum Reason {
     Check,
     /// To answer `question`: the text of its document is `asked`'s.
     Completion(question: Question, asked: AskedText),
@@ -83,14 +83,14 @@ enum Stage { New, Started, Ended }
 
 /// What comes after a message.
 @derive(Copy, Eq)
-pub enum Next {
+export enum Next {
     Message,
     /// The process ends with this status.
     Exit(status: u8),
 }
 
 impl Server {
-    pub fn new(heap: Heap) -> Server {
+    export fn new(heap: Heap) -> Server {
         Server(
             heap:,
             stage: Stage.New,
@@ -107,12 +107,12 @@ impl Server {
     }
 
     /// The texts of the open files that lie on the disk, by the URIs of their paths.
-    pub fn texts(self: &Self) -> Map[String, String] {
+    export fn texts(self: &Self) -> Map[String, String] {
         self.documents.texts()
     }
 
     /// What is to be done next, where no message waits. What is said on the way is appended to `out`.
-    pub fn work(self: &mut Self, out: &mut String) -> Option[Work] {
+    export fn work(self: &mut Self, out: &mut String) -> Option[Work] {
         let heap = self.heap
         for (key: name, value: document) in self.documents.iter() {
             if &document.place is .Asked(path) {
@@ -259,7 +259,7 @@ impl Server {
     }
 
     /// Takes the one path of a document, or that it has none.
-    pub fn placed(self: &mut Self, name: &Str, path: Option[String], out: &mut String) {
+    export fn placed(self: &mut Self, name: &Str, path: Option[String], out: &mut String) {
         let heap = self.heap
         let document = self.documents.get_mut(name) else { return }
         if path.move() is Some(path) {
@@ -272,7 +272,7 @@ impl Server {
     }
 
     /// Takes what a document is checked with, or that there is nothing.
-    pub fn housed(self: &mut Self, name: &Str, homed: Option[Homed], out: &mut String) {
+    export fn housed(self: &mut Self, name: &Str, homed: Option[Homed], out: &mut String) {
         let document = self.documents.get_mut(name) else { return }
         document.house(homed.move())
         self.tell_alone(name, out)
@@ -281,7 +281,7 @@ impl Server {
     }
 
     /// Takes the program of a folder, read for `reason`, or why there is none.
-    pub fn read(
+    export fn read(
         self: &mut Self,
         folder: &Str,
         reason: Reason,
@@ -363,7 +363,7 @@ impl Server {
 
     /// Goes on with the check until there is something to tell, which is to be sent before the next step,
     /// or `pause` says to stop, asked before each piece.
-    pub fn check(self: &mut Self, pause: &mut fn() -> bool, out: &mut String) {
+    export fn check(self: &mut Self, pause: &mut fn() -> bool, out: &mut String) {
         mut listener = Listener(
             documents: &self.documents,
             style: self.style,
@@ -434,7 +434,7 @@ impl Server {
     }
 
     /// Takes the message `text`, and appends what the server says to it to `out`.
-    pub fn receive(self: &mut Self, text: &Str, out: &mut String) -> Next {
+    export fn receive(self: &mut Self, text: &Str, out: &mut String) -> Next {
         let heap = self.heap
         let json = Json.parse(heap, text) else {
             self.fail_request("null", Failure.NoJson, out)

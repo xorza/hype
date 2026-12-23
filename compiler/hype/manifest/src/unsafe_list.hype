@@ -9,10 +9,10 @@ use syntax.node.{Node, NodeId}
 
 /// What `allow_unsafe` lists: the packages a build takes from outside that may have `unsafe` code.
 @derive(Eq)
-pub struct UnsafeList {
+export struct UnsafeList {
     names: Vec[PackageName],
     /// Where the list is written.
-    pub at: Span,
+    export at: Span,
 }
 
 impl UnsafeList {
@@ -46,7 +46,7 @@ impl UnsafeList {
         list
     }
 
-    pub fn contains(self: &Self, name: &PackageName) -> bool {
+    export fn contains(self: &Self, name: &PackageName) -> bool {
         self.names.iter().any(|listed| *listed == *name)
     }
 }

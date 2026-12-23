@@ -1,0 +1,94 @@
+main.main() -> ()
+  Block: ()
+    Let map: Map
+      Struct: Map
+        size: Literal 2: i32
+    Let tile: Tile
+      Call tile_of: Tile
+        Ref: &Map
+          Binding map: Map
+    Let api: Api
+      Call make: Api
+    Let sum: i32
+      Add: i32
+        Add: i32
+          Add: i32
+            Add: i32
+              Field size: i32
+                Binding map: Map
+              Field at: i32
+                Binding tile: Tile
+            Call total: i32
+              Ref: &Map
+                Binding map: Map
+          Field wide: i32
+            Binding api: Api
+        Call Api.widened: i32
+          Ref: &Api
+            Binding api: Api
+main.speak(Say: &impl Say) -> ()
+  Block: ()
+    value: Call Say.say[impl Say]: ()
+      Binding Say: &impl Say
+      Literal 1: i32
+world.total(map: &Map) -> i32
+  Block: i32
+    value: Add: i32
+      Field size: i32
+        Deref: Map
+          Binding map: &Map
+      Call near_count: i32
+world.map.near_count() -> i32
+  Block: i32
+    value: Add: i32
+      Field near: i32
+        Call near: Tile
+      Call kept: i32
+        Call near: Tile
+world.map.kept(tile: Tile) -> i32
+  Block: i32
+    value: Field near: i32
+      Binding tile: Tile
+world.map.tile.Tile.new(at: i32) -> Tile
+  Block: Tile
+    value: Struct: Tile
+      at: Binding at: i32
+      near: Literal 1: i32
+world.map.tile.tile_of(map: &Map) -> Tile
+  Block: Tile
+    value: Struct: Tile
+      at: Field size: i32
+        Deref: Map
+          Binding map: &Map
+      near: Literal 0: i32
+world.map.tile.near() -> Tile
+  Block: Tile
+    value: Call beside: Tile
+world.map.tile.beside() -> Tile
+  Block: Tile
+    value: Call Tile.new: Tile
+      Literal 0: i32
+world.map.tile.edge.edge() -> i32
+  Block: i32
+    value: Add: i32
+      Field near: i32
+        Call near: Tile
+      Field near: i32
+        Call Tile.new: Tile
+          Literal 2: i32
+corpus.lib/api.Api.widened(self: &Api) -> i32
+  Block: i32
+    value: Call step: i32
+      Field own: i32
+        Deref: Api
+          Binding self: &Api
+corpus.lib/api.make() -> Api
+  Block: Api
+    value: Struct: Api
+      wide: Literal 1: i32
+      own: Literal 2: i32
+corpus.lib/inner.step(value: i32) -> i32
+  Block: i32
+    value: Add: i32
+      Binding value: i32
+      Literal 1: i32

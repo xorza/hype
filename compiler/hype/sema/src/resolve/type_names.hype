@@ -1,6 +1,7 @@
 //! The names for types a module declares: `comptime TyId = TyId`.
 
 use collections.table.SideTable
+use program.audience.audience_of
 use program.builtin.Builtin
 use program.def.{Def, DefId, DefKind}
 use program.error.SemaError
@@ -161,7 +162,7 @@ pub fn type_names(resolver: &mut Resolver) {
 
 /// The type that `def` names, read once: one that needs itself is reported, and is the
 /// error.
-pub fn named_ty(resolver: &mut Resolver, def: DefId) -> TyId {
+pub(parent) fn named_ty(resolver: &mut Resolver, def: DefId) -> TyId {
     match resolver.program.type_names[def] {
         .Done(Ok(ty)) => return ty,
         .Done(Err(_)) => return resolver.intern(TyKind.Error),
@@ -173,7 +174,8 @@ pub fn named_ty(resolver: &mut Resolver, def: DefId) -> TyId {
         .Pending => { },
     }
     resolver.program.type_names[def] = Lazy.Running
-    let Def(module:, node:, visibility:, ..) = resolver.program.defs[def]
+    let Def(module:, node:, ..) = resolver.program.defs[def]
+    let audience = audience_of(resolver.program, def)
     let ty = resolver.away(|resolver| {
         resolver.enter(module)
         let value = match resolver.node(node) {
@@ -181,7 +183,7 @@ pub fn named_ty(resolver: &mut Resolver, def: DefId) -> TyId {
             _ => panic("a name for a type is a `comptime` binding"),
         }
         // One of no size its type states is held to where the name is written.
-        ty_behind(resolver, value, visibility, Behind.Mark)
+        ty_behind(resolver, value, audience, Behind.Mark)
     })
     resolver.program.type_names[def] = Lazy.Done(Ok(ty))
     ty

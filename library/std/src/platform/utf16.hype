@@ -6,7 +6,7 @@ use iter.Iterator
 use panic.assert
 
 /// The units of a text, in turn.
-pub struct Units {
+pub(parent) struct Units {
     bytes: &[u8],
     at: usize,
     /// The second unit of the character read last, or 0 where it had one.
@@ -15,12 +15,12 @@ pub struct Units {
 
 impl Units {
     /// Those of `bytes`, which are UTF-8 or of a `Utf8Writer`.
-    pub fn new(bytes: &[u8]) -> Units {
+    pub(parent) fn new(bytes: &[u8]) -> Units {
         Units(bytes:, at: 0, second: 0)
     }
 
     /// Whether the unit read last is the first of a character's two.
-    pub fn is_inside_character(self: &Self) -> bool {
+    pub(parent) fn is_inside_character(self: &Self) -> bool {
         self.second != 0
     }
 }
@@ -68,7 +68,7 @@ impl Iterator for Units {
 }
 
 /// Writes units as UTF-8, from an address on.
-pub struct Utf8Writer {
+pub(parent) struct Utf8Writer {
     pub next: *mut u8,
     /// How many bytes it wrote.
     pub len: usize,
@@ -78,11 +78,11 @@ pub struct Utf8Writer {
 
 impl Utf8Writer {
     /// There is room from `next` on for three bytes a unit.
-    pub unsafe fn new(next: *mut u8) -> Utf8Writer {
+    pub(parent) unsafe fn new(next: *mut u8) -> Utf8Writer {
         Utf8Writer(next:, len: 0, first: 0)
     }
 
-    pub fn put(self: &mut Self, unit: u16) {
+    pub(parent) fn put(self: &mut Self, unit: u16) {
         let is_second = unit & 0xfc00 == 0xdc00
         if self.first != 0 && is_second {
             let high = u32.from(self.first & 0x3ff) << 10
@@ -99,7 +99,7 @@ impl Utf8Writer {
     }
 
     /// Writes what waits for a unit more, as there is none.
-    pub fn end(self: &mut Self) {
+    pub(parent) fn end(self: &mut Self) {
         if self.first != 0 {
             let first = self.first
             self.first = 0

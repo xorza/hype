@@ -29,7 +29,7 @@ fn digit(byte: u8) -> Option[u8] {
     }
 }
 
-pub fn write(bytes: &[u8], out: &mut Writer) {
+export fn write(bytes: &[u8], out: &mut Writer) {
     for byte in bytes {
         for half in &[*byte >> 4, *byte & 0xf] {
             out.write("${char_of(*half)}")

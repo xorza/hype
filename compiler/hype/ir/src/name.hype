@@ -8,7 +8,7 @@ use std.marker.Copy
 
 /// Something of the executable that code holds the address of.
 @derive(Copy, Eq, Hash)
-pub enum Name {
+export enum Name {
     /// A function with a body.
     Function(instance: InstanceId),
     /// Where macOS and Windows start a thread: it calls the library's `runtime_thread`, this

@@ -9,7 +9,7 @@ use process.Command
 use ptr.from_address
 
 /// A list of pointers, a null after them, each to a text that a zero ends.
-pub struct TextList {
+pub(parent) struct TextList {
     pub start: *mut *mut u8,
     count: usize,
     /// How many pointers there is room for, less the null.
@@ -33,7 +33,7 @@ impl TextList {
     }
 
     /// The arguments of a command, the program's name the first.
-    pub fn args(command: &Command) -> TextList {
+    pub(parent) fn args(command: &Command) -> TextList {
         mut bytes = command.program.len() + 1
         for arg in command.args {
             bytes += arg.len() + 1
@@ -49,7 +49,7 @@ impl TextList {
 
     /// The environment a command's child gets: this program's, less what the command has a variable of
     /// the name of, and the command's.
-    pub fn vars(command: &Command) -> TextList {
+    pub(parent) fn vars(command: &Command) -> TextList {
         mut bytes = 0_usize
         for one in command.vars {
             bytes += one.name.len() + one.value.len() + 2
@@ -95,7 +95,7 @@ impl TextList {
 }
 
 /// Gives each variable of this program that a command's child gets too.
-pub fn each_kept(command: &Command, give: &mut fn(*mut u8)) {
+pub(parent) fn each_kept(command: &Command, give: &mut fn(*mut u8)) {
     unsafe {
         let texts: *mut *mut *mut u8 = system.start_words().add(system.VARS).cast()
         mut next = texts.read()

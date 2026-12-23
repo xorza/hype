@@ -64,12 +64,14 @@ pub enum SyntaxErrorKind {
         expected: Expected,
         found: TokenKind,
     },
-    /// An attribute or `pub` before an item that takes neither.
+    /// An attribute, `pub` or `export` before an item that takes none.
     Unmarkable,
     /// `...` before another parameter.
     VariadicNotLast,
-    /// `async`, `unsafe`, `extern` or `pub` before `fn`, after a word it stands before.
+    /// `async`, `unsafe`, `extern`, `pub` or `export` before `fn`, after a word it stands before.
     WordOrder,
+    /// Anything but `parent` in the parentheses after `pub`.
+    PubOfOther,
     /// An item where a statement stands, in a body.
     ItemInBody,
     /// The fields of a variant in braces, at the `{`.
@@ -162,10 +164,14 @@ impl SyntaxErrorKind {
                 "an integer type cannot follow a number with a point or an exponent"
             }
             Self::FloatSuffixOnPrefixed => "a float type cannot follow a number with a base prefix",
-            Self::Unmarkable => "an attribute or `pub` cannot stand before this",
+            Self::Unmarkable => "an attribute, `pub` or `export` cannot stand before this",
             Self::VariadicNotLast => "`...` is the last parameter",
             Self::WordOrder => {
                 "the words before `fn` stand in one order: `pub async unsafe extern fn`"
+            }
+            Self::PubOfOther => {
+                "`pub` takes `parent` alone, as `pub(parent)`: `pub` is seen in its package, and \
+                 `export` in every one"
             }
             Self::Unclosed => "nothing closes this `{`",
             Self::ItemInBody => "an item cannot stand inside a body",

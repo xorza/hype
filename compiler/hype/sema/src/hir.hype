@@ -25,7 +25,7 @@ use value.conversion.{Conversion, ConvertTy}
 use value.un_op.UnOp
 
 pub comptime ExprId = Id[Expr]
-pub comptime BindingId = Id[Binding]
+export comptime BindingId = Id[Binding]
 pub comptime PatId = Id[Pat]
 
 /// One function's body, with the type of everything in it. It lives from the check of the
@@ -108,7 +108,7 @@ pub enum CaptureBy {
 
 /// How a reference lends its place.
 @derive(Copy, Eq, Show)
-pub enum Borrow {
+export enum Borrow {
     /// `&`: the place is read, and not changed, while the reference is used.
     Shared,
     /// `&mut`: nothing but the reference reaches the place while it is used.
@@ -140,7 +140,7 @@ impl Borrow {
 
 /// A name a body declares: a parameter, a `let` or a `mut`.
 @derive(Copy, Eq)
-pub struct Binding { pub name: Symbol, pub ty: TyId, pub mutability: Mutability, pub role: Role }
+export struct Binding { pub name: Symbol, pub ty: TyId, pub mutability: Mutability, pub role: Role }
 
 /// What a binding is to its body.
 @derive(Copy, Eq)

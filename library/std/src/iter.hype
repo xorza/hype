@@ -2,7 +2,7 @@
 
 /// What gives the values, one a call, until it gives `None`: what `for` goes through.
 @lang(iterator)
-pub trait Iterator {
+export trait Iterator {
     type Item
 
     fn next(self: &mut Self) -> Option[Self.Item]
@@ -51,7 +51,7 @@ pub trait Iterator {
 
 /// What `for` makes an `Iterator` of first. An iterator is one by itself, with no impl.
 @lang(into_iterator)
-pub trait IntoIterator {
+export trait IntoIterator {
     type IntoIter: Iterator
 
     fn into_iter(self: Self) -> Self.IntoIter

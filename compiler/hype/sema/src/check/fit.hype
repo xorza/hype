@@ -30,7 +30,7 @@ use value.{Value, ValueId}
 /// its type is, and a `&mut` lent: as shared where a `&` is taken, as a `&mut` in no place
 /// is there too. Anything else a place holds stays, unless the function returns it:
 /// `.move()` gives it away.
-pub fn given(checker: &mut Checker, expr: ExprId, expect: Expect, lend: Borrow) -> ExprId {
+pub(parent) fn given(checker: &mut Checker, expr: ExprId, expect: Expect, lend: Borrow) -> ExprId {
     if expect == Expect.Discard {
         return expr
     }
@@ -82,7 +82,7 @@ pub fn given(checker: &mut Checker, expr: ExprId, expect: Expect, lend: Borrow) 
 
 /// A value a method whose `self` is the value takes whole: moved out of a place whose
 /// type is not copied.
-pub fn taken(checker: &mut Checker, expr: ExprId) -> ExprId {
+pub(parent) fn taken(checker: &mut Checker, expr: ExprId) -> ExprId {
     let ty = checker.ty(expr)
     let node = checker.node(expr)
     let is_copy = is_copy(checker.names.program, ty, checker.names.env())
@@ -127,7 +127,7 @@ fn not_copied(checker: &Checker, ty: TyId, reach: Reach, at: Location) -> SemaEr
 
 /// Notes what was asked of `ty` at `at` and taken to be so, to be asked again at the
 /// body's end, where an argument in it is not known yet.
-pub fn ask(checker: &mut Checker, ty: TyId, at: Location, what: Question) {
+pub(parent) fn ask(checker: &mut Checker, ty: TyId, at: Location, what: Question) {
     if is_open(checker, ty) {
         checker.asked.push(Asked(ty:, at:, what:))
     }
@@ -140,7 +140,7 @@ fn is_open(checker: &mut Checker, ty: TyId) -> bool {
 
 /// The type `ty` of what is written at `node`, whose use is found by what it is. One
 /// that nothing states yet is reported, and is the error from here on.
-pub fn known(checker: &mut Checker, ty: TyId, node: NodeId) -> TyId {
+pub(parent) fn known(checker: &mut Checker, ty: TyId, node: NodeId) -> TyId {
     let ty = checker.resolved(ty)
     let var = match checker.kind(ty) {
         .Infer(var) => var,
@@ -156,7 +156,7 @@ pub fn known(checker: &mut Checker, ty: TyId, node: NodeId) -> TyId {
 }
 
 /// Asks each question of the body again, of the types as they are known now.
-pub fn settle_asked(checker: &mut Checker) {
+pub(parent) fn settle_asked(checker: &mut Checker) {
     for nth in 0..checker.asked.len() {
         let Asked(ty:, at:, what:) = checker.asked[nth]
         let ty = checker.resolved(ty)
@@ -209,7 +209,7 @@ fn discarded(checker: &Checker, ty: TyId, at: Location) -> SemaError {
 }
 
 /// Holds an expression to what its place takes.
-pub fn held_to(checker: &mut Checker, expr: ExprId, expect: Expect) -> ExprId {
+pub(parent) fn held_to(checker: &mut Checker, expr: ExprId, expect: Expect) -> ExprId {
     let found = checker.ty(expr)
     let at = checker.node(expr)
     let error = match expect {
@@ -398,7 +398,7 @@ fn is_pointer_to(checker: &mut Checker, found: TyId, expected: TyId) -> bool {
 /// Reports a `dyn` made at `at` of a trait whose functions a table cannot all hold, or
 /// of arguments the check does not take yet: one with a reference in it, now or once a
 /// parameter is given one, would need the regions a `dyn` hides.
-pub fn dyn_made(checker: &mut Checker, dyn_ty: DynTy, at: Location) {
+pub(parent) fn dyn_made(checker: &mut Checker, dyn_ty: DynTy, at: Location) {
     let program = &mut *checker.names.program
     let is_plain = program.args.get(dyn_ty.args).iter().all(|arg| match *arg {
         .Ty(ty) => is_concrete(program, ty) && region_count(program, ty) == 0,
@@ -415,7 +415,7 @@ pub fn dyn_made(checker: &mut Checker, dyn_ty: DynTy, at: Location) {
 
 /// Whether a value of the type `found` is taken where `expected` is, both resolved. A
 /// literal's type that is not stated yet becomes the other.
-pub fn fits(checker: &mut Checker, found: TyId, expected: TyId) -> bool {
+pub(parent) fn fits(checker: &mut Checker, found: TyId, expected: TyId) -> bool {
     match checker.kind(found), checker.kind(expected) {
         .Error, _ => {
             forget_ty(checker, expected)
@@ -434,7 +434,7 @@ pub fn fits(checker: &mut Checker, found: TyId, expected: TyId) -> bool {
 /// states, where a value of `Never` is taken as any. A type that is not stated yet
 /// becomes the other: a literal's where that is a number of its kind, a generic
 /// argument's where that does not hold it.
-pub fn is_same(checker: &mut Checker, found: TyId, expected: TyId) -> bool {
+pub(parent) fn is_same(checker: &mut Checker, found: TyId, expected: TyId) -> bool {
     mut found = checker.infer.resolve(&checker.names.program.types, found)
     mut expected = checker.infer.resolve(&checker.names.program.types, expected)
     match checker.kind(found) {
@@ -514,7 +514,7 @@ pub fn is_same(checker: &mut Checker, found: TyId, expected: TyId) -> bool {
 
 /// Whether two `fn` types take the same types and return the same, whatever each says of the
 /// regions of the result.
-pub fn takes_and_returns(checker: &mut Checker, found: FnTy, expected: FnTy) -> bool {
+pub(parent) fn takes_and_returns(checker: &mut Checker, found: FnTy, expected: FnTy) -> bool {
     let count = checker.names.program.ty_lists.get(found.params).len()
     count == checker.names.program.ty_lists.get(expected.params).len() &&
         {
@@ -536,7 +536,7 @@ pub fn takes_and_returns(checker: &mut Checker, found: FnTy, expected: FnTy) -> 
 }
 
 /// The regions of a `fn`'s result, `ret`, that are given, as far as its type is known now.
-pub fn settled_given(checker: &mut Checker, ret: TyId, given: PositionsId) -> PositionsId {
+pub(parent) fn settled_given(checker: &mut Checker, ret: TyId, given: PositionsId) -> PositionsId {
     let found = checker.resolved(ret)
     given_through(checker.names.program, ret, given, found)
 }

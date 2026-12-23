@@ -85,7 +85,7 @@ impl Infix {
     }
 }
 
-pub fn statement(parser: &mut Parser) -> NodeId {
+pub(parent) fn statement(parser: &mut Parser) -> NodeId {
     // Read whole, so the one mistake is one error and the body goes on after it.
     if parser.at_item() {
         parser.error(SyntaxErrorKind.ItemInBody)
@@ -131,12 +131,12 @@ fn binding(parser: &mut Parser, start: usize, pattern: NodeId) -> NodeId {
     parser.finish(start, Node.Let(pattern:, ty:, value:))
 }
 
-pub fn expression(parser: &mut Parser) -> NodeId {
+pub(parent) fn expression(parser: &mut Parser) -> NodeId {
     binary(parser, ASSIGNMENT)
 }
 
 /// A type is written in the grammar of expressions. It stops before `=` and `else`.
-pub fn ty(parser: &mut Parser) -> NodeId {
+pub(parent) fn ty(parser: &mut Parser) -> NodeId {
     binary(parser, RANGE)
 }
 
@@ -287,7 +287,7 @@ fn unary(parser: &mut Parser) -> NodeId {
 
 /// A primary expression and what follows it without a space of meaning: calls, brackets,
 /// fields and `?`.
-pub fn postfix(parser: &mut Parser) -> NodeId {
+pub(parent) fn postfix(parser: &mut Parser) -> NodeId {
     let start = parser.pos()
     mut node = primary(parser)
     loop {
@@ -568,7 +568,7 @@ fn only_plain(parser: &Parser, fields: NodeList) -> Option[NodeId] {
     }
 }
 
-pub fn block(parser: &mut Parser) -> NodeId {
+pub(parent) fn block(parser: &mut Parser) -> NodeId {
     parser.nested(block_unguarded)
 }
 
@@ -606,7 +606,7 @@ fn body(parser: &mut Parser, of: Body) -> NodeId {
 }
 
 /// `comptime if`, `comptime for` or `comptime match`, at the `comptime`.
-pub fn comptime_block(parser: &mut Parser, of: Body) -> NodeId {
+pub(parent) fn comptime_block(parser: &mut Parser, of: Body) -> NodeId {
     let start = parser.pos()
     parser.skip()
     let inner = match parser.kind() {

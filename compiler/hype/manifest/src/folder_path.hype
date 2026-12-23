@@ -9,7 +9,7 @@ use std.vec.Vec
 
 /// Whether `path` is names with a `/` between them: it stays in the folder it is read from, is written
 /// one way, and is the same on every system. With a `${` it is no text of a manifest.
-pub fn is_inward(path: &Str) -> bool {
+export fn is_inward(path: &Str) -> bool {
     path
         .split('/')
         .all(
@@ -24,7 +24,7 @@ pub fn is_inward(path: &Str) -> bool {
 
 /// The folder that `path` leads to from `folder`, each of a tree whose root is the empty path. `None`
 /// where it leaves the tree.
-pub fn within(heap: Heap, folder: &Str, path: &Str) -> Option[String] {
+export fn within(heap: Heap, folder: &Str, path: &Str) -> Option[String] {
     if path.starts_with('/') || path.contains('\\') || path.contains(':') {
         return None
     }

@@ -20,7 +20,7 @@ use version.Version
 /// The most packages of repositories a build reads, each at each commit it is asked for at.
 pub comptime NODES_MAX: usize = 1024
 
-pub struct Choice {
+export struct Choice {
     heap: Heap,
     /// The packages that lie in folders the root names, and those it pins, by their names. Each takes
     /// the place of any other of its name.
@@ -42,7 +42,7 @@ enum Fixed {
 
 /// How the root names a folder.
 @derive(Copy, Eq)
-pub enum Naming { Dependency, Pin }
+export enum Naming { Dependency, Pin }
 
 /// A package of a repository at one commit.
 struct Node {
@@ -59,21 +59,21 @@ struct Node {
 struct Candidates { nodes: Vec[usize], chosen: Option[usize] }
 
 /// What a package of a repository states.
-pub struct Fetched {
+export struct Fetched {
     /// `None` where it has errors, which the check reports.
-    pub manifest: Option[Manifest],
+    export manifest: Option[Manifest],
     /// The folder of the workspace that lists it, from the repository's root.
-    pub workspace: String,
+    export workspace: String,
     /// The path of its manifest, for a reader.
-    pub path: String,
+    export path: String,
 }
 
 /// Why no choice is made: by what is asked, or as `E` says of what was not read.
-pub enum Unchosen[E] { Conflict(conflict: Conflict), Unread(error: E) }
+export enum Unchosen[E] { Conflict(conflict: Conflict), Unread(error: E) }
 
 /// Manifests that ask for what cannot be given together.
 @derive(Eq)
-pub enum Conflict {
+export enum Conflict {
     /// One name, from two places.
     TwoOrigins(name: String, first: String, first_by: String, second: String, second_by: String),
     /// One package at one commit, with two hashes.
@@ -94,7 +94,7 @@ pub enum Conflict {
 }
 
 impl Choice {
-    pub fn new(heap: Heap) -> Choice {
+    export fn new(heap: Heap) -> Choice {
         Choice(
             heap:,
             fixed: Map.new(heap),
@@ -106,7 +106,7 @@ impl Choice {
 
     /// States that the package `manifest` lies in `folder`, which the root names, itself or through
     /// other folders. All of these come before the first `ask`.
-    pub fn add_folder(
+    export fn add_folder(
         self: &mut Self,
         manifest: &Manifest,
         folder: &Str,
@@ -133,7 +133,7 @@ impl Choice {
     }
 
     /// Pins a package to a release, which `by` states. All pins come before the first `ask`.
-    pub fn add_pin(self: &mut Self, release: &Release, by: &Str) -> Result[(), Conflict] {
+    export fn add_pin(self: &mut Self, release: &Release, by: &Str) -> Result[(), Conflict] {
         let heap = self.heap
         let name = String.from(heap, release.name.text.as_str())
         if self.fixed.get(&name) is Some(.Pinned(..)) {
@@ -145,7 +145,7 @@ impl Choice {
     }
 
     /// Asks for a release, which the manifest at `by` depends on.
-    pub fn ask(self: &mut Self, release: &Release, by: &Str) -> Result[(), Conflict] {
+    export fn ask(self: &mut Self, release: &Release, by: &Str) -> Result[(), Conflict] {
         let heap = self.heap
         if self.is_fixed(&release.name, release.origin.at, by)? {
             return Ok(())
@@ -257,7 +257,7 @@ impl Choice {
     /// Reads each package asked for, and what those ask for, and chooses among them. `read` gives a
     /// package, which the manifest at its second argument asks for, and `holds` whether the commit of a package has another in its history, which
     /// that manifest asks for as well.
-    pub fn settle[E](
+    export fn settle[E](
         self: &mut Self,
         read: &mut fn(&Origin, &Str) -> Result[Fetched, E],
         holds: &mut fn(&Origin, At, &Str) -> Result[bool, E],
@@ -383,24 +383,24 @@ impl Choice {
     }
 
     /// Whether the root pins the package `name`.
-    pub fn is_pinned(self: &Self, name: &Str) -> bool {
+    export fn is_pinned(self: &Self, name: &Str) -> bool {
         self.fixed.get(name) is Some(.Pinned(..))
     }
 
     /// The name of the package at `origin`, which was asked for or reached: `None` where it was
     /// reached, and its manifest has errors.
-    pub fn name(self: &Self, origin: &Origin) -> Option[&Str] {
+    export fn name(self: &Self, origin: &Origin) -> Option[&Str] {
         Some(self.nodes[*self.places.get(origin)?].name.as_ref()?.text.as_str())
     }
 
     /// What the package at `origin` states, once the choice is settled.
-    pub fn fetched(self: &Self, origin: &Origin) -> Option[&Fetched] {
+    export fn fetched(self: &Self, origin: &Origin) -> Option[&Fetched] {
         self.nodes[*self.places.get(origin)?].fetched.as_ref()
     }
 
     /// The release that the build takes of the package `name`, where it takes one: of a package in a
     /// folder it takes none. For a choice that is settled.
-    pub fn chosen(self: &Self, name: &Str) -> Option[&Origin] {
+    export fn chosen(self: &Self, name: &Str) -> Option[&Origin] {
         if self.fixed.get(name) is Some(fixed) {
             return match fixed {
                 .Pinned(Some(node)) => Some(&self.nodes[*node].origin),

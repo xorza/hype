@@ -127,7 +127,7 @@ File
                       callee: Name print
                       args:
                         Name x
-    Enum visibility=Public name=Kind
+    Enum visibility=Package name=Kind
       attributes:
         Attribute
           value: Call

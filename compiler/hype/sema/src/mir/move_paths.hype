@@ -10,13 +10,13 @@ use std.marker.Copy
 use std.panic.{assert, panic}
 use std.vec.Vec
 
-pub comptime MovePathId = Id[MovePath]
+pub(parent) comptime MovePathId = Id[MovePath]
 
 /// A place a body may move a value out of by itself: a local, or a part that some statement
 /// moves or takes apart, and each part on the way to one. A part is a field, or a field of a
 /// variant.
 @derive(Copy, Eq)
-pub struct MovePath {
+pub(parent) struct MovePath {
     /// The path it is a field of: a local has none.
     pub parent: Option[MovePathId],
     /// One past the last path inside it: they follow it, so a path and what is inside it are
@@ -43,7 +43,7 @@ struct Key { local: LocalId, steps: Run }
 
 /// The path a place is, or the innermost one it is inside of.
 @derive(Copy, Eq)
-pub struct Found {
+pub(parent) struct Found {
     pub path: MovePathId,
     /// Whether the place is the path. One that is not is a field nothing moves by itself, or
     /// is reached through a reference the path holds.
@@ -52,7 +52,7 @@ pub struct Found {
 
 /// What a statement or the end of a block does with a place.
 @derive(Copy, Eq)
-pub enum Effect {
+pub(parent) enum Effect {
     /// Reads or lends what it holds.
     Read(value: Place),
     /// Takes what it holds out of it.
@@ -66,7 +66,7 @@ pub enum Effect {
 }
 
 impl MovePaths {
-    pub fn new(heap: Heap, mir: &Mir) -> Self {
+    pub(parent) fn new(heap: Heap, mir: &Mir) -> Self {
         // Every place moved and each place it is inside of, as its local and its steps, in
         // one buffer: sorted, a place stands before what is inside it.
         mut steps: Vec[Projection] = Vec.new(heap)
@@ -129,12 +129,12 @@ impl MovePaths {
         paths
     }
 
-    pub fn len(self: &Self) -> usize {
+    pub(parent) fn len(self: &Self) -> usize {
         self.paths.len()
     }
 
     /// How many locals the body had when its paths were found: each has one.
-    pub fn local_count(self: &Self) -> usize {
+    pub(parent) fn local_count(self: &Self) -> usize {
         self.locals.len()
     }
 
@@ -153,25 +153,25 @@ impl MovePaths {
     }
 
     /// The path of a local.
-    pub fn of_local(self: &Self, local: LocalId) -> MovePathId {
+    pub(parent) fn of_local(self: &Self, local: LocalId) -> MovePathId {
         self.locals[local.index()]
     }
 
     /// The path of a part of a path, where some statement moves or takes apart the part or a
     /// part of it.
-    pub fn field(self: &Self, path: MovePathId, step: Projection) -> Option[MovePathId] {
+    pub(parent) fn field(self: &Self, path: MovePathId, step: Projection) -> Option[MovePathId] {
         match self.fields.get(&Part(of: path, step:)) {
             Some(found) => Some(*found),
             None => None,
         }
     }
 
-    pub fn parent(self: &Self, path: MovePathId) -> Option[MovePathId] {
+    pub(parent) fn parent(self: &Self, path: MovePathId) -> Option[MovePathId] {
         self.paths[path].parent
     }
 
     /// A path and every path inside it.
-    pub fn with_inner(self: &Self, path: MovePathId) -> Ids[MovePath] {
+    pub(parent) fn with_inner(self: &Self, path: MovePathId) -> Ids[MovePath] {
         Ids.of(self.run(path))
     }
 
@@ -180,11 +180,11 @@ impl MovePaths {
     }
 
     /// Whether `inner` is `path` or inside it.
-    pub fn holds(self: &Self, path: MovePathId, inner: MovePathId) -> bool {
+    pub(parent) fn holds(self: &Self, path: MovePathId, inner: MovePathId) -> bool {
         self.run(path).contains(inner.index())
     }
 
-    pub fn find(self: &Self, mir: &Mir, place: Place) -> Found {
+    pub(parent) fn find(self: &Self, mir: &Mir, place: Place) -> Found {
         mut path = self.of_local(place.local)
         for step in mir.projection(place) {
             let inner = match *step {
@@ -201,7 +201,7 @@ impl MovePaths {
     /// the order it does it: its operands as written, then what it writes, each after the
     /// positions of the indexes it reads. A local's storage begins and ends around every use
     /// of it, and does nothing to what it holds.
-    pub fn effects(mir: &Mir, at: Point, mut each: &mut fn(Effect)) {
+    pub(parent) fn effects(mir: &Mir, at: Point, mut each: &mut fn(Effect)) {
         let block = &mir.blocks[at.block]
         if at.statement == block.statements.len() {
             match block.terminator {

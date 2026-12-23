@@ -334,7 +334,7 @@ fn a_program_has_the_debug_info_of_its_whole_code() {
 #[test]
 #[ignore = "`cargo gate-self` runs it"]
 fn what_is_named_alike_is_told_apart() {
-    const P: &str = "pub struct P { pub x: i32 }\n@cold pub fn make() -> P { P(x: 1) }\n";
+    const P: &str = "export struct P { export x: i32 }\n@cold export fn make() -> P { P(x: 1) }\n";
     let main = "\
 use a.m
 use b.m.one
@@ -358,7 +358,7 @@ fn main() {
             ("a/util/package.hype", b"name = \"mona.first\"\n"),
             ("a/util/src/m.hype", P.as_bytes()),
             ("b/util/package.hype", b"name = \"mona.second\"\n"),
-            ("b/util/src/m.hype", b"@cold pub fn one() -> i32 { 1 }\n"),
+            ("b/util/src/m.hype", b"@cold export fn one() -> i32 { 1 }\n"),
             ("b/util/src/n.hype", P.as_bytes()),
             (
                 "app/package.hype",

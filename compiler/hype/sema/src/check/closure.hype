@@ -9,6 +9,7 @@ use check.place.{box_get, reach, taken_in_guard}
 use check.traits.crosses
 use collections.id.Run
 use hir.{Binding, BindingId, Borrow, CaptureBy, Captured, ClosureBody, Env, Expr, ExprId, Role}
+use program.audience.Audience
 use program.def.{Def, DefId, DefKind, Parent}
 use program.error.{CaptureWhy, EffectCallee, Expected, SemaError}
 use program.lazy.Lazy
@@ -37,11 +38,11 @@ use syntax.node.{Asyncness, Capture, Mutability, NodeId, NodeList, Safety, Visib
 /// A closure whose body is being checked.
 pub struct ClosureFrame {
     /// Its first binding: one declared before it is of the code around it, and is captured.
-    pub first: usize,
-    pub env: Env,
+    pub(parent) first: usize,
+    pub(parent) env: Env,
     written: Capture,
     /// What it captures so far, which joins the body's `captures` once it is whole.
-    pub captures: Vec[Captured],
+    pub(parent) captures: Vec[Captured],
 }
 
 impl ClosureFrame {
@@ -54,15 +55,15 @@ impl ClosureFrame {
 /// A `fn` type a closure is given to: how, and the `fn`.
 @derive(Copy)
 struct Taken {
-    pub env: Env,
+    pub(parent) env: Env,
     fn_ty: FnTy,
     /// The type of the place: `&fn`, `&mut fn` or `fn`; `None` where the closure is a value of
     /// its own type, which a `Box` is made of.
-    pub ty: Option[TyId],
+    pub(parent) ty: Option[TyId],
 }
 
 /// `|p| …` or `move |p| …`, written where `expect` states a `&fn`, a `&mut fn` or a `fn`.
-pub fn closure(
+pub(parent) fn closure(
     checker: &mut Checker,
     node: NodeId,
     asyncness: Asyncness,
@@ -99,7 +100,7 @@ pub fn closure(
         }
         let declared = checker.names.program.ty_lists.get(taken.fn_ty.params)[nth]
         if ty is Some(ty) {
-            let written = types.ty(&mut checker.names, ty, Visibility.Private)
+            let written = types.ty(&mut checker.names, ty, Audience.Module)
             if !fits(checker, written, declared) {
                 let at = checker.names.at(ty)
                 checker.names
@@ -127,7 +128,12 @@ pub fn closure(
 
 /// A function, `def`, named where `expect` states a `&fn`, a `&mut fn` or a `fn`: a
 /// closure that captures nothing and calls it.
-pub fn function_value(checker: &mut Checker, def: DefId, node: NodeId, expect: Expect) -> ExprId {
+pub(parent) fn function_value(
+    checker: &mut Checker,
+    def: DefId,
+    node: NodeId,
+    expect: Expect,
+) -> ExprId {
     let taken = fn_taken(checker, expect) else { return not_taken(checker, expect, node) }
     // One of other code, and one with parameters of its own, are not values yet.
     let program = &*checker.names.program
@@ -487,7 +493,7 @@ fn closure_def(checker: &mut Checker, owner: DefId, node: NodeId) -> DefId {
 }
 
 /// Whether the closure `def`, written in the body, is one of `fn_ty`.
-pub fn is_closure_of(checker: &mut Checker, def: DefId, fn_ty: FnTy) -> bool {
+pub(parent) fn is_closure_of(checker: &mut Checker, def: DefId, fn_ty: FnTy) -> bool {
     let nth = checker.closures.iter().position(|closure| closure.def == def) else { return false }
     let closure = checker.closures[nth]
     let count = closure.params.end() - closure.params.start()
@@ -519,7 +525,7 @@ fn identity_args(checker: &mut Checker, def: DefId) -> Result[ArgsId, Reported] 
 
 /// The error of a value of what the closure being checked captures as `binding`, moved
 /// out at `at` where the closure does not own it.
-pub fn out_of_capture(
+pub(parent) fn out_of_capture(
     checker: &Checker,
     binding: BindingId,
     why: CaptureWhy,
@@ -531,7 +537,7 @@ pub fn out_of_capture(
 
 /// Notes that the code being checked uses a binding: each closure around it that the binding
 /// is declared outside of captures it, as one holds what the ones inside it do.
-pub fn capture(checker: &mut Checker, binding: BindingId, node: NodeId) {
+pub(parent) fn capture(checker: &mut Checker, binding: BindingId, node: NodeId) {
     for back in 0..checker.closure_frames.len() {
         let nth = checker.closure_frames.len() - 1 - back
         let frame = &checker.closure_frames[nth]
@@ -579,7 +585,7 @@ fn has_exit(checker: &Checker, body: NodeId) -> bool {
 
 /// How a place whose binding is `binding` is reached in the closure being checked, where
 /// the closure captures it and does not own it.
-pub fn captured_reach(checker: &Checker, binding: BindingId) -> Option[Reach] {
+pub(parent) fn captured_reach(checker: &Checker, binding: BindingId) -> Option[Reach] {
     let frame = checker.closure_frames.last()?
     let nth = frame.captured(binding)?
     match frame.captures[nth].by, frame.env {
@@ -592,7 +598,7 @@ pub fn captured_reach(checker: &Checker, binding: BindingId) -> Option[Reach] {
 /// The code being checked changes `binding`, or what a `&mut` it holds refers to, at `at`.
 /// Each closure around it that captures it, up to one that holds a value of its own, is
 /// taken as no `&fn`, and holds a `&mut` to what it captured by reference.
-pub fn capture_changed(checker: &mut Checker, binding: BindingId, at: Location) {
+pub(parent) fn capture_changed(checker: &mut Checker, binding: BindingId, at: Location) {
     for back in 0..checker.closure_frames.len() {
         let at_frame = checker.closure_frames.len() - 1 - back
         let nth = checker.closure_frames[at_frame].captured(binding) else { return }
@@ -612,7 +618,7 @@ pub fn capture_changed(checker: &mut Checker, binding: BindingId, at: Location) 
 /// `f(a, b)`, of `place`, a binding, a field or a value in parentheses, written at
 /// `callee`: a call of the closure a `fn` holds, or a `&fn`, a `&mut fn` or a `Box[fn]`
 /// refers to.
-pub fn call_fn(
+pub(parent) fn call_fn(
     checker: &mut Checker,
     mut place: ExprId,
     callee: NodeId,
@@ -684,7 +690,7 @@ pub fn call_fn(
 
 /// Each closure of the body with the types its function's settled: what it captures, as
 /// the program keeps it, and its signature.
-pub fn settle_closures(checker: &mut Checker) {
+pub(parent) fn settle_closures(checker: &mut Checker) {
     mut fields = Vec.new(checker.heap)
     mut tys = Vec.new(checker.heap)
     for nth in 0..checker.closures.len() {
@@ -758,4 +764,8 @@ pub fn settle_closures(checker: &mut Checker) {
 }
 
 /// What the body around a closure holds that its own body starts over.
-pub struct Saved { pub loops: Vec[LoopFrame], pub defer_loops: Option[usize], pub ret: TyId }
+pub(parent) struct Saved {
+    pub loops: Vec[LoopFrame],
+    pub defer_loops: Option[usize],
+    pub ret: TyId,
+}

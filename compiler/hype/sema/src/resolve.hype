@@ -2,6 +2,7 @@ use collections.id.{Run, items_of}
 use hir.{Binding, BindingId}
 use program.Program
 use program.adt.variants
+use program.audience.{Audience, audience, audience_of, both, sees}
 use program.builtin.Builtin
 use program.cursor.{OfferedLocal, Sense, Slot}
 use program.def.{Def, DefId, DefKind, Parent}
@@ -841,9 +842,8 @@ impl Resolver {
             }
             fail self.error(SemaError.Unresolved(at))
         }
-        if self.program.defs[*def].visibility == Visibility.Private && module != self.module {
-            let declared = self.program.def_location(*def)
-            fail self.error(SemaError.Private(at:, declared:))
+        if !sees(self.program, self.module, module, self.program.defs[*def].visibility) {
+            fail self.unseen(*def, at)
         }
         Ok(*def)
     }
@@ -860,12 +860,18 @@ impl Resolver {
         }
     }
 
-    /// How far what two visibilities both apply to is seen.
-    pub fn seen(a: Visibility, b: Visibility) -> Visibility {
-        match a, b {
-            .Public, .Public => Visibility.Public,
-            _, _ => Visibility.Private,
-        }
+    /// Reports that `def`, named at `at`, is not seen there.
+    pub fn unseen(self: &mut Self, def: DefId, at: Location) -> Reported {
+        let declared = self.program.def_location(def)
+        let seen = audience_of(self.program, def)
+        self.error(SemaError.Unseen(at:, declared:, seen:))
+    }
+
+    /// Who sees a field of `owner` declared with `visibility`: who sees the struct too.
+    pub fn member_audience(self: &Self, owner: DefId, visibility: Visibility) -> Audience {
+        let module = self.program.defs[owner].module
+        let member = audience(self.program, module, visibility)
+        both(self.program, member, audience_of(self.program, owner))
     }
 
     /// Reads the type of every `impl` block, and the header of every impl of a trait with
@@ -888,7 +894,7 @@ impl Resolver {
                 .Impl(ty: written, ..) => written,
                 _ => { panic("a block's node is its `impl`") },
             }
-            let ty = ty_behind(self, written, Visibility.Private, Behind.Mark)
+            let ty = ty_behind(self, written, Audience.Module, Behind.Mark)
             let at = self.at(written)
             let target = match mark, self.program.types[ty] {
                 _, .Error => Err(Reported()),

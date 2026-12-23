@@ -6,7 +6,7 @@ use target.platform.Target
 
 /// A program with nothing wrong that is no code.
 @derive(Copy, Eq)
-pub enum CodegenError {
+export enum CodegenError {
     /// No code is generated for the target yet.
     Unsupported(target: Target),
     /// The program asks for what its target has none of.

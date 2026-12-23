@@ -11,10 +11,10 @@ use std.panic.{assert, panic}
 use std.string.String
 use std.vec.Vec
 
-pub comptime FileId = Id[SourceFile]
+export comptime FileId = Id[SourceFile]
 
 /// One file's text, read once and kept for the run.
-pub struct SourceFile {
+export struct SourceFile {
     name: String,
     text: String,
     /// The offset each line starts at; the first is 0.
@@ -23,7 +23,7 @@ pub struct SourceFile {
 
 /// A position as a reader counts it, both from 0; `col` counts characters, not bytes.
 @derive(Copy, Eq)
-pub struct LineCol { pub line: usize, pub col: usize }
+export struct LineCol { export line: usize, export col: usize }
 
 /// A place in a file as it prints: `path:line:col`, the line and the column from 1.
 pub struct Position { name: &Str, at: LineCol }
@@ -36,7 +36,7 @@ impl Show for Position {
 
 /// Why text cannot be a `SourceFile`.
 @derive(Copy, Eq)
-pub enum SourceError {
+export enum SourceError {
     /// An offset into a file is 32 bits, so a file holds less than 4 GiB.
     TooLarge(bytes: usize),
 }
@@ -45,7 +45,7 @@ comptime OFFSET_MAX = 0xffff_ffff_usize
 
 impl SourceFile {
     /// `name` is the path as it is shown; nothing here opens it.
-    pub fn new(heap: Heap, name: String, text: String) -> Result[SourceFile, SourceError] {
+    export fn new(heap: Heap, name: String, text: String) -> Result[SourceFile, SourceError] {
         // The one at the end of the text is an offset too.
         if text.len() > OFFSET_MAX {
             fail SourceError.TooLarge(text.len())
@@ -61,11 +61,11 @@ impl SourceFile {
     }
 
     /// The path as it was given.
-    pub fn name(self: &Self) -> &Str {
+    export fn name(self: &Self) -> &Str {
         self.name.as_str()
     }
 
-    pub fn copy(self: &Self, heap: Heap) -> SourceFile {
+    export fn copy(self: &Self, heap: Heap) -> SourceFile {
         SourceFile(
             name: String.from(heap, self.name.as_str()),
             text: String.from(heap, self.text.as_str()),
@@ -73,11 +73,11 @@ impl SourceFile {
         )
     }
 
-    pub fn text(self: &Self) -> &Str {
+    export fn text(self: &Self) -> &Str {
         self.text.as_str()
     }
 
-    pub fn slice(self: &Self, span: Span) -> &Str {
+    export fn slice(self: &Self, span: Span) -> &Str {
         &self.text()[span.start..span.end]
     }
 
@@ -88,7 +88,7 @@ impl SourceFile {
 
     /// The line and column of `offset`, which may be the end of the text. An offset inside a
     /// character counts as that character's start.
-    pub fn line_col(self: &Self, offset: usize) -> LineCol {
+    export fn line_col(self: &Self, offset: usize) -> LineCol {
         assert(offset <= self.text.len())
         // The line starts in `low..high`, the last one at `offset` or before it.
         mut low = 0_usize
@@ -108,12 +108,12 @@ impl SourceFile {
     }
 
     /// How many lines there are: one more than line ends.
-    pub fn line_count(self: &Self) -> usize {
+    export fn line_count(self: &Self) -> usize {
         self.line_starts.len()
     }
 
     /// The span of a line, without its line end.
-    pub fn line_span(self: &Self, line: usize) -> Span {
+    export fn line_span(self: &Self, line: usize) -> Span {
         let start = self.line_starts[line]
         let end = if line + 1 < self.line_starts.len() {
             self.line_starts[line + 1]
@@ -128,7 +128,7 @@ impl SourceFile {
 }
 
 /// A file of the text, for a test.
-pub fn file_of(heap: Heap, text: &Str) -> SourceFile {
+export fn file_of(heap: Heap, text: &Str) -> SourceFile {
     SourceFile.new(heap, String.from(heap, "a.hype"), String.from(heap, text)) catch _ {
         panic("the text is short")
     }

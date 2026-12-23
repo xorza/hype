@@ -1,5 +1,9 @@
+use alloc::vec::Vec;
+
 use collections::index;
-use syntax::{Ast, Asyncness, Linkage, Node, NodeId, NodeList, Safety, TokenId, Visibility};
+use syntax::{
+    Ast, Asyncness, Linkage, Node, NodeId, NodeList, Safety, TokenId, TokenKind, Visibility,
+};
 
 use crate::program::Program;
 use crate::program::builtin::Builtin;
@@ -8,7 +12,7 @@ use crate::program::error::SemaError;
 use crate::program::impl_block::{ImplBlock, ImplMark, ImplOf};
 use crate::program::lang::{LangItem, LangMarker};
 use crate::program::lazy::Lazy;
-use crate::program::module::ModuleId;
+use crate::program::module::{Module, ModuleId};
 use crate::program::reported::Reported;
 
 /// The first pass: every module's items become definitions, each under its name, and the
@@ -20,6 +24,7 @@ pub(crate) struct Collector<'p> {
 impl Collector<'_> {
     pub(crate) fn run(&mut self) {
         for module in self.program.modules.ids() {
+            self.parents_at_top(module);
             let file = self.program.modules[module].file;
             let Node::File { items, .. } =
                 self.program.asts[file].node(self.program.asts[file].root())
@@ -30,6 +35,29 @@ impl Collector<'_> {
                 let item = self.nth(module, items, nth);
                 self.item(module, item);
             }
+        }
+    }
+
+    /// Reports each `pub(parent)` of a module with none above it.
+    fn parents_at_top(&mut self, module: ModuleId) {
+        let Module { file, parent, .. } = self.program.modules[module];
+        if !self.program.paths[parent].is_empty() {
+            return;
+        }
+        let tokens = self.program.asts[file].tokens();
+        let kind = |id: TokenId| tokens.get(id).kind;
+        // Nothing else in the language has a `(` after a `pub`.
+        let found: Vec<_> = tokens
+            .ids()
+            .zip(tokens.ids().skip(1))
+            .filter(|&(first, next)| {
+                kind(first) == TokenKind::KwPub && kind(next) == TokenKind::LParen
+            })
+            .map(|(first, _)| first)
+            .collect();
+        for token in found {
+            let at = self.program.token_location(file, token);
+            self.program.errors.push(SemaError::ParentAtTop { at });
         }
     }
 

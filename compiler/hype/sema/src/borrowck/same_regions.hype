@@ -30,7 +30,7 @@ use std.vec.Vec
 
 /// What the impls that the bounds of a call are met by say of the regions of its generic
 /// arguments, which are counted from 0, one argument's after another's.
-pub struct Same {
+pub(parent) struct Same {
     /// Each region that is one with a region before it, and the first of those.
     pub joined: Vec[Joined],
     /// A bound that writes a reference, which stands for any, and is met for one alone.
@@ -38,7 +38,7 @@ pub struct Same {
 }
 
 @derive(Copy, Eq)
-pub struct Joined { pub region: RegionId, pub first: RegionId }
+pub(parent) struct Joined { pub region: RegionId, pub first: RegionId }
 
 /// What each call and each `dyn` of the bodies read so far goes by.
 pub struct SameRegions {
@@ -50,7 +50,7 @@ pub struct SameRegions {
 
 /// A value of the type `from` hidden behind `to`, a `dyn` or a `fn`.
 @derive(Copy, Eq, Hash)
-pub struct Erased { pub from: TyId, pub to: TyId }
+pub(parent) struct Erased { pub from: TyId, pub to: TyId }
 
 /// A trait asked of types, each with its regions.
 struct Goal { trait_ref: TraitRef, args: Vec[ArgRegions] }
@@ -69,7 +69,7 @@ comptime GOALS_MAX: usize = 1024
 
 impl Same {
     /// The region that one at a position is one with, itself where none before it is.
-    pub fn first(self: &Self, region: RegionId) -> RegionId {
+    pub(parent) fn first(self: &Self, region: RegionId) -> RegionId {
         for joined in &self.joined {
             if joined.region == region {
                 return joined.first
@@ -86,7 +86,12 @@ impl SameRegions {
 
     /// Finds what the calls and the `dyn`s of a body go by, and what a caller of `declared`, by
     /// which it knows the body's function, does.
-    pub fn read(self: &mut Self, program: &mut Program, mir: &Mir, declared: Option[Instance]) {
+    pub(parent) fn read(
+        self: &mut Self,
+        program: &mut Program,
+        mir: &Mir,
+        declared: Option[Instance],
+    ) {
         if declared is Some(declared) {
             self.read_call(program, declared)
         }
@@ -129,20 +134,20 @@ impl SameRegions {
     }
 
     /// What a call of `def` with the generic arguments `args` goes by.
-    pub fn of_call(self: &Self, def: DefId, args: ArgsId) -> &Same {
+    pub(parent) fn of_call(self: &Self, def: DefId, args: ArgsId) -> &Same {
         self.calls.get(&Instance(def:, args:)) else {
             panic("each call of a body is read before its borrows are checked")
         }
     }
 
     /// What a value hidden behind a `dyn` goes by: `None` of a `fn`.
-    pub fn of_erased(self: &Self, erased: Erased) -> Option[&Same] {
+    pub(parent) fn of_erased(self: &Self, erased: Erased) -> Option[&Same] {
         self.erased.get(&erased)
     }
 }
 
 /// What a statement hides behind a `dyn` or a `fn`.
-pub fn erased_by(program: &Program, mir: &Mir, statement: Statement) -> Option[Erased] {
+pub(parent) fn erased_by(program: &Program, mir: &Mir, statement: Statement) -> Option[Erased] {
     match statement {
         .Assign(value: .Erase(operand: .Copy(place) | .Move(place), ty:), ..) => {
             Some(Erased(from: program.pointee(mir.place_ty(program, place)), to: ty))

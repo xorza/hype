@@ -35,7 +35,7 @@ use system.System
 use width.Width
 
 /// The instructions of one function, and the branches in them that wait for their labels.
-pub struct A64Assembler { pub code: Code, branches: Vec[Branch] }
+pub struct A64Assembler { pub(parent) code: Code, branches: Vec[Branch] }
 
 /// A branch written before its label's place is known.
 @derive(Copy)
@@ -553,7 +553,7 @@ impl When {
 }
 
 impl A64Assembler {
-    pub fn push(self: &mut Self, inst: Inst) {
+    pub(parent) fn push(self: &mut Self, inst: Inst) {
         let word = inst.word()
         for nth in 0_u32..4 {
             self.code.bytes.push(u8.wrapping_from(word >> 8 * nth))
@@ -567,7 +567,7 @@ impl A64Assembler {
     }
 
     /// `b.cond` to a label.
-    pub fn branch_if(self: &mut Self, cond: Cond, to: Label) {
+    pub(parent) fn branch_if(self: &mut Self, cond: Cond, to: Label) {
         self.branch_when(When.If(cond), to)
     }
 
@@ -580,7 +580,7 @@ impl A64Assembler {
 
     /// `rd = rn + offset` or `rd = rn - offset`, for an offset below 2^24: one instruction
     /// for each half of it that is not zero, and a `mov` for none.
-    pub fn offset(self: &mut Self, op: ImmOp, rd: Reg, rn: Reg, offset: u64) {
+    pub(parent) fn offset(self: &mut Self, op: ImmOp, rd: Reg, rn: Reg, offset: u64) {
         // The flags would be of one half.
         assert(op == ImmOp.Add || op == ImmOp.Sub)
         assert(offset < IMM_END)
@@ -597,14 +597,14 @@ impl A64Assembler {
     }
 
     /// `rd = rn op rm`.
-    pub fn arith(self: &mut Self, op: BinaryOp, rd: Reg, rn: Reg, rm: Reg) {
+    pub(parent) fn arith(self: &mut Self, op: BinaryOp, rd: Reg, rn: Reg, rm: Reg) {
         self.push(Inst.Binary(op:, rd:, rn:, rm:))
     }
 
     /// Of its four 16-bit words, those that are not as most others are, all zeros or all ones: the
     /// first with the rest of the register, and an instruction for each other one. Or one instruction
     /// that holds the whole number.
-    pub fn mov_imm(self: &mut Self, rd: Reg, value: u64) {
+    pub(parent) fn mov_imm(self: &mut Self, rd: Reg, value: u64) {
         mut zeros = 0_usize
         mut ones = 0_usize
         for word in 0_u64..4 {
@@ -657,12 +657,12 @@ impl A64Assembler {
         Mem(base: via, offset: 0)
     }
 
-    pub fn load(self: &mut Self, width: Width, extension: Extension, rt: Reg, mem: Mem) {
+    pub(parent) fn load(self: &mut Self, width: Width, extension: Extension, rt: Reg, mem: Mem) {
         let at = self.reached(mem, width.bytes(), rt)
         self.push(Inst.Load(width:, extension:, rt:, base: at.base, offset: at.offset))
     }
 
-    pub fn store(self: &mut Self, width: Width, rt: Reg, mem: Mem) {
+    pub(parent) fn store(self: &mut Self, width: Width, rt: Reg, mem: Mem) {
         // The address would replace the value.
         assert(rt != TEMP2)
         let at = self.reached(mem, width.bytes(), TEMP2)

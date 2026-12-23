@@ -3,13 +3,12 @@
 use std.alloc.Heap
 use std.clock.{Clock, Duration}
 use std.env.Env
-use std.fs.Fs
+use std.fs.{File, Fs, OpenMode}
 use std.input.In
 use std.io_error.IoError
 use std.number.Parse
 use std.out.{Out, print}
 use std.panic.panic
-use std.platform.system
 use std.process.{Child, Command, Processes, Streams}
 use std.ptr.from_address
 use std.target.{Os, target}
@@ -45,10 +44,13 @@ pub fn kid(heap: Heap, this: &Str, args: &[&Str]) -> Result[u8, IoError]
         "files" => {
             mut room = [0_u8, 0, 0, 0]
             let count = In.read(&mut room)?
-            let seven = if unsafe { system.read(7, &mut room) } is Err(_) {
-                "none"
-            } else {
-                "there"
+            // The files a process has open are in a folder, but on Windows.
+            let seven = match File.open("/dev/fd/7", OpenMode.Read) {
+                Ok(file) => {
+                    file.close()
+                    "there"
+                },
+                Err(_) => "none",
             }
             print("input ${count}, file 7 ${seven}")
         },

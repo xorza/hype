@@ -3,6 +3,7 @@ use machine.STACK_BYTES_MAX
 use manifest.error.ManifestError
 use program.{COMPTIME_CALLS_MAX, INSTANCE_DEPTH_MAX, Program}
 use program.adt.variants
+use program.audience.Audience
 use program.def.{Def, DefId, DefKind}
 use program.entry.Entry
 use program.instance.InstanceId
@@ -180,13 +181,15 @@ pub enum SemaError {
     UnresolvedPath(at: Location),
     /// A name nothing declares. `at` is the name.
     Unresolved(at: Location),
-    /// A name used outside the module it is private to. `at` is the name.
-    Private(at: Location, declared: Location),
-    /// The field `name`, used outside its struct's module at something else than its name.
-    PrivateField(name: Symbol, at: Location, declared: Location),
-    /// A private type, trait or effect named in what a `pub` item declares. `at` is the
-    /// name.
-    PrivateInPub(at: Location, declared: Location),
+    /// A name used where it is not seen: `seen` tells who sees it. `at` is the name.
+    Unseen(at: Location, declared: Location, seen: Audience),
+    /// The field `name`, used where it is not seen at something else than its name.
+    UnseenField(name: Symbol, at: Location, declared: Location, seen: Audience),
+    /// A type, trait or effect that `seen` sees, named in what `audience`, which is more, sees.
+    /// `at` is the name.
+    SeenByFewer(at: Location, declared: Location, seen: Audience, audience: Audience),
+    /// `pub(parent)` in a module with none above it. `at` is the `pub`.
+    ParentAtTop(at: Location),
     /// `Self` outside every `impl` block.
     SelfOutsideImpl(at: Location),
     /// A parameter named `self` in an `impl` block that is no receiver: not the first, where
@@ -590,7 +593,7 @@ pub enum SemaError {
     VariantOfNoEnum(ty: TyId, at: Location),
     /// `.Circle` where no pattern stands.
     VariantOutOfPattern(at: Location),
-    /// `@non_exhaustive` on what is no `pub enum`.
+    /// `@non_exhaustive` on what is no `export enum`.
     NonExhaustiveMarker(at: Location),
     /// A pattern of `let` or `for` that may not match: `missing` is a value it does not, and
     /// `grows` the enum it is of, where that is one whose variants may grow.
@@ -915,7 +918,7 @@ impl NumberFunction {
         }
     }
 
-    pub fn text(self: Self) -> &Str {
+    pub(parent) fn text(self: Self) -> &Str {
         match self {
             .From => "`from`",
             .WrappingFrom => "`wrapping_from`",
@@ -929,7 +932,7 @@ impl NumberFunction {
 pub enum FallibleForm { Try, Else, Catch }
 
 impl FallibleForm {
-    pub fn text(self: Self) -> &Str {
+    pub(parent) fn text(self: Self) -> &Str {
         match self {
             .Try => "`?`",
             .Else => "`else`",
@@ -976,7 +979,7 @@ fn named(program: &Program, package: PackageId) -> (name: &Str, at: Location) {
 
 impl SemaError {
     /// The name that nothing is found under, of an error that says so.
-    pub fn missing_name(self: &Self, program: &Program) -> Option[&Str] from program {
+    pub(parent) fn missing_name(self: &Self, program: &Program) -> Option[&Str] from program {
         match *self {
             .Unresolved(at) |
             .UnresolvedPath(at) |
@@ -1000,7 +1003,7 @@ impl SemaError {
     }
 
     /// The error as a reader sees it, in the program it was found in.
-    pub fn diagnostic(self: &Self, program: &Program) -> Diagnostic {
+    pub(parent) fn diagnostic(self: &Self, program: &Program) -> Diagnostic {
         mut notes = Vec.new(program.heap)
         let (message:, location:) = match *self {
             .Manifest(file:, error:) => return error.diagnostic(program.heap, file),
@@ -1521,33 +1524,41 @@ impl SemaError {
                 message: String.from(program.heap, "`${text_at(program, at)}` is not declared"),
                 location: at,
             ),
-            .Private(at:, declared:) => {
+            .Unseen(at:, declared:, seen:) => {
                 notes = note(program, "declared here", declared)
-                (
-                    message: String.from(
-                        program.heap,
-                        "`${text_at(program, at)}` is private to its module",
-                    ),
-                    location: at,
-                )
+                let private = private_to(program, seen)
+                let message = String.from(program.heap, "`${text_at(program, at)}` ${private}")
+                (message: message.move(), location: at)
             },
-            .PrivateField(name:, at:, declared:) => {
+            .UnseenField(name:, at:, declared:, seen:) => {
                 notes = note(program, "declared here", declared)
                 let name = program.symbols.text(name)
-                let message = String.from(
-                    program.heap,
-                    "the field `${name}` is private to its module",
-                )
+                let private = private_to(program, seen)
+                let message = String.from(program.heap, "the field `${name}` ${private}")
                 (message: message.move(), location: at)
             },
-            .PrivateInPub(at:, declared:) => {
+            .SeenByFewer(at:, declared:, seen:, audience:) => {
                 notes = note(program, "declared here", declared)
+                let private = private_to(program, seen)
+                let named_by = match audience {
+                    .Module => panic("a module's own names whatever it sees"),
+                    .Under(_) => "what is `pub(parent)`",
+                    .Package => "what is `pub`",
+                    .Everyone => "what is `export`",
+                }
                 let message = String.from(
                     program.heap,
-                    "`${text_at(program, at)}` is private: what a `pub` item declares names only `pub` types, traits and effects",
+                    "`${text_at(program, at)}` ${private}, and ${named_by} names it",
                 )
                 (message: message.move(), location: at)
             },
+            .ParentAtTop(at) => (
+                message: String.from(
+                    program.heap,
+                    "no module is above this one, so `pub(parent)` is `pub`: write that",
+                ),
+                location: at,
+            ),
             .SelfOutsideImpl(at) => (
                 message: String.from(
                     program.heap,
@@ -2688,7 +2699,7 @@ impl SemaError {
             .NonExhaustiveMarker(at) => (
                 message: String.from(
                     program.heap,
-                    "`@non_exhaustive` marks a `pub enum`, whose variants other packages match",
+                    "`@non_exhaustive` marks an `export enum`, whose variants other packages match",
                 ),
                 location: at,
             ),
@@ -3247,5 +3258,24 @@ fn computed_name(program: &Program, def: DefId) -> String {
         },
         .Comptime(..) | .If(..) => { String.from(program.heap, "this condition") },
         _ => String.from(program.heap, "`${item_name(program, def)}`"),
+    }
+}
+
+/// What keeps something from where it is named, that `seen` sees.
+fn private_to(program: &Program, seen: Audience) -> String {
+    match seen {
+        .Module => String.from(program.heap, "is private to its module"),
+        .Under(path) => {
+            mut text = String.from(program.heap, "is private to `")
+            mut separator = ""
+            for part in program.paths.get(path) {
+                text.append("${separator}${program.symbols.text(*part)}")
+                separator = "."
+            }
+            text.append("` and the modules under it")
+            text.move()
+        },
+        .Package => String.from(program.heap, "is private to its package"),
+        .Everyone => panic("every module sees what is `export`"),
     }
 }

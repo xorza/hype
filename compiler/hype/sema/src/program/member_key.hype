@@ -23,4 +23,4 @@ pub struct OwnedName { pub owner: Owner, pub name: Symbol }
 
 /// A node of the tree of one file.
 @derive(Copy, Eq, Hash)
-pub struct NodeKey { pub file: FileId, pub node: NodeId }
+export struct NodeKey { export file: FileId, export node: NodeId }

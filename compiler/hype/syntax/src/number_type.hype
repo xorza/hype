@@ -9,10 +9,10 @@ use std.panic.assert
 
 /// A built-in number type, as a literal's suffix and a type's name spell it.
 @derive(Copy, Eq, Hash)
-pub enum NumberType { Int(ty: IntType), Float(ty: FloatType) }
+export enum NumberType { Int(ty: IntType), Float(ty: FloatType) }
 
 @derive(Copy, Eq, Hash)
-pub enum IntType {
+export enum IntType {
     /// `i1` to `i64` and `u1` to `u64`.
     Bits(signedness: Signedness, width: BitWidth),
     Isize,
@@ -20,20 +20,20 @@ pub enum IntType {
 }
 
 @derive(Copy, Eq, Hash)
-pub enum Signedness { Signed, Unsigned }
+export enum Signedness { Signed, Unsigned }
 
 @derive(Copy, Eq, Hash)
-pub enum FloatType { F32, F64 }
+export enum FloatType { F32, F64 }
 
 /// The bits of an integer type, from 1 to 64.
 @derive(Copy, Eq, Hash)
-pub struct BitWidth { bits: u64 }
+export struct BitWidth { bits: u64 }
 
 /// The most bits an integer type has.
 pub comptime BITS_MAX = 64_u64
 
 impl BitWidth {
-    pub fn new(bits: u64) -> Option[BitWidth] {
+    export fn new(bits: u64) -> Option[BitWidth] {
         (bits >= 1 && bits <= BITS_MAX).then(|| BitWidth(bits:))
     }
 
@@ -43,20 +43,20 @@ impl BitWidth {
 }
 
 /// A byte.
-pub comptime U8 = IntType.Bits(signedness: Signedness.Unsigned, width: BitWidth(bits: 8))
-pub comptime U32 = IntType.Bits(signedness: Signedness.Unsigned, width: BitWidth(bits: 32))
-pub comptime U64 = IntType.Bits(signedness: Signedness.Unsigned, width: BitWidth(bits: 64))
+export comptime U8 = IntType.Bits(signedness: Signedness.Unsigned, width: BitWidth(bits: 8))
+export comptime U32 = IntType.Bits(signedness: Signedness.Unsigned, width: BitWidth(bits: 32))
+export comptime U64 = IntType.Bits(signedness: Signedness.Unsigned, width: BitWidth(bits: 64))
 
 impl IntType {
     /// The bits of a value: 64 for `isize` and `usize`, as every target is 64-bit.
-    pub fn bits(self: Self) -> u64 {
+    export fn bits(self: Self) -> u64 {
         match self {
             .Bits(width:, ..) => width.bits(),
             .Isize | .Usize => BITS_MAX,
         }
     }
 
-    pub fn signedness(self: Self) -> Signedness {
+    export fn signedness(self: Self) -> Signedness {
         match self {
             .Bits(signedness:, ..) => signedness,
             .Isize => Signedness.Signed,
@@ -103,7 +103,7 @@ impl Show for NumberType {
 impl NumberType {
     /// The type `name` spells: `i7`, `u64`, `isize`, `usize`, `f32` or `f64`. A width has no
     /// leading zero, so each type has one name.
-    pub fn from_name(name: &Str) -> Option[NumberType] {
+    export fn from_name(name: &Str) -> Option[NumberType] {
         match name {
             "isize" => return Some(NumberType.Int(IntType.Isize)),
             "usize" => return Some(NumberType.Int(IntType.Usize)),

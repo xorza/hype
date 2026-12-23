@@ -5,10 +5,10 @@ use alloc::vec::Vec;
 use collections::index;
 use syntax::{
     Asyncness, IntType, Mutability, Node, NodeId, NodeList, NumberLiteral, NumberType, UnaryOp,
-    Visibility,
 };
 
 use crate::program::Program;
+use crate::program::audience::Audience;
 use crate::program::builtin::Builtin;
 use crate::program::comptime_value::ComptimeValue;
 use crate::program::def::{DefId, DefKind};
@@ -28,26 +28,21 @@ use crate::resolve::{Behind, Local, MarkedArg, Named, Resolver, SelfOf, Wanted};
 use crate::value::{Value, ValueId};
 
 impl Resolver<'_> {
-    /// The type written at `node`, in what something of `visibility` declares: a `pub`
+    /// The type written at `node`, in what something that `audience` sees declares: a `pub`
     /// item's parameter, result or `pub` field, which names only `pub` types, or anything
     /// else, as a body, which names any. A private type named for a `pub` item is reported
     /// and is the type all the same.
-    pub(crate) fn ty(&mut self, node: NodeId, visibility: Visibility) -> TyId {
-        let ty = self.ty_behind(node, visibility, Behind::Nothing);
+    pub(crate) fn ty(&mut self, node: NodeId, audience: Audience) -> TyId {
+        let ty = self.ty_behind(node, audience, Behind::Nothing);
         self.in_instance(ty)
     }
 
     /// The type written at `node`, whose value stands as `behind` says.
-    pub(super) fn ty_behind(
-        &mut self,
-        node: NodeId,
-        visibility: Visibility,
-        behind: Behind,
-    ) -> TyId {
+    pub(super) fn ty_behind(&mut self, node: NodeId, audience: Audience, behind: Behind) -> TyId {
         let (base, written) = match self.node(node) {
             Node::Unit => return self.intern(TyKind::Unit),
-            Node::Paren { inner } => return self.ty_behind(inner, visibility, behind),
-            Node::Tuple { fields } => return self.tuple_ty(fields, visibility),
+            Node::Paren { inner } => return self.ty_behind(inner, audience, behind),
+            Node::Tuple { fields } => return self.tuple_ty(fields, audience),
             Node::Unary {
                 op: op @ (UnaryOp::Ref | UnaryOp::RefMut),
                 operand,
@@ -56,7 +51,7 @@ impl Resolver<'_> {
                     UnaryOp::Ref => (Mutability::Shared, Behind::Shared),
                     _ => (Mutability::Mutable, Behind::Address),
                 };
-                let pointee = self.ty_behind(operand, visibility, behind);
+                let pointee = self.ty_behind(operand, audience, behind);
                 return self.reference(mutability, pointee);
             }
             Node::Unary {
@@ -67,7 +62,7 @@ impl Resolver<'_> {
                     UnaryOp::Deref => Mutability::Shared,
                     _ => Mutability::Mutable,
                 };
-                let pointee = self.ty_behind(operand, visibility, Behind::Address);
+                let pointee = self.ty_behind(operand, audience, Behind::Address);
                 if self.program.types[pointee] == TyKind::Error {
                     return pointee;
                 }
@@ -76,7 +71,7 @@ impl Resolver<'_> {
                     pointee,
                 });
             }
-            Node::Dyn { ty, marks } => return self.dyn_ty(ty, marks, visibility, behind, node),
+            Node::Dyn { ty, marks } => return self.dyn_ty(ty, marks, audience, behind, node),
             Node::FnType {
                 asyncness,
                 params,
@@ -91,12 +86,12 @@ impl Resolver<'_> {
                     return self.intern(TyKind::Error);
                 }
                 let returned = Returned { ret, from };
-                return self.fn_ty(params, returned, uses, marks, visibility);
+                return self.fn_ty(params, returned, uses, marks, audience);
             }
             Node::Bracket { base, args } => (base, Some(args)),
             // `[u8]`: a slice.
             Node::Array { items } if items.len() == 1 => {
-                let elem = self.ty(self.nth(items, 0), visibility);
+                let elem = self.ty(self.nth(items, 0), audience);
                 if self.program.types[elem] == TyKind::Error {
                     return elem;
                 }
@@ -152,7 +147,7 @@ impl Resolver<'_> {
                 if written.is_some() {
                     return self.not_generic(node);
                 }
-                let of = self.ty_behind(inner, visibility, Behind::Mark);
+                let of = self.ty_behind(inner, audience, Behind::Mark);
                 return self.assoc_ty(of, name, node);
             }
             Node::Field { base, name } => self.module_at(base).and_then(|module| {
@@ -164,13 +159,13 @@ impl Resolver<'_> {
         if let Ok(Named::Def(def)) = named
             && matches!(self.program.defs[def].kind, DefKind::Struct | DefKind::Enum)
         {
-            self.held_to(visibility, def, base);
-            return self.adt_ty(def, written, visibility, node);
+            self.held_to(audience, def, base);
+            return self.adt_ty(def, written, audience, node);
         }
         if let Ok(Named::Def(def)) = named
             && self.program.defs[def].kind == DefKind::TypeName
         {
-            self.held_to(visibility, def, base);
+            self.held_to(audience, def, base);
             if written.is_some() {
                 return self.not_generic(node);
             }
@@ -178,7 +173,7 @@ impl Resolver<'_> {
             return self.stands(ty, behind, node);
         }
         if named == Ok(Named::Builtin(Builtin::Array)) {
-            return self.array_ty(written, visibility, node);
+            return self.array_ty(written, audience, node);
         }
         if written.is_some() && named.is_ok() {
             return self.not_generic(node);
@@ -240,13 +235,13 @@ impl Resolver<'_> {
         &mut self,
         trait_node: NodeId,
         marks: NodeList,
-        visibility: Visibility,
+        audience: Audience,
         behind: Behind,
         node: NodeId,
     ) -> TyId {
-        let threads = self.thread_marks(marks, visibility);
+        let threads = self.thread_marks(marks, audience);
         let mut args = Vec::new();
-        let Ok(def) = self.trait_written(trait_node, visibility, Wanted::Either, &mut args) else {
+        let Ok(def) = self.trait_written(trait_node, audience, Wanted::Either, &mut args) else {
             return self.intern(TyKind::Error);
         };
         let Ok(threads) = threads else {
@@ -281,13 +276,13 @@ impl Resolver<'_> {
     fn thread_marks(
         &mut self,
         marks: NodeList,
-        visibility: Visibility,
+        audience: Audience,
     ) -> Result<ThreadMarks, Reported> {
         let mut threads = ThreadMarks::NONE;
         let mut result = Ok(());
         for nth in 0..marks.len() {
             let mark = self.nth(marks, nth);
-            let named = self.trait_written(mark, visibility, Wanted::Trait, &mut Vec::new());
+            let named = self.trait_written(mark, audience, Wanted::Trait, &mut Vec::new());
             let which = named.map(|def| {
                 let item = self.program.lang.item_of(def);
                 item.and_then(LangItem::thread_trait)
@@ -307,12 +302,7 @@ impl Resolver<'_> {
 
     /// `Array[T, N]` written at `node`, with the arguments `written`: the type of its values,
     /// which may not be must-close, and their number, a `usize`.
-    fn array_ty(
-        &mut self,
-        written: Option<NodeList>,
-        visibility: Visibility,
-        node: NodeId,
-    ) -> TyId {
+    fn array_ty(&mut self, written: Option<NodeList>, audience: Audience, node: NodeId) -> TyId {
         let found = written.map_or(0, NodeList::len);
         let (Some(written), 2) = (written, found) else {
             let at = self.at(node);
@@ -320,7 +310,7 @@ impl Resolver<'_> {
             return self.intern(TyKind::Error);
         };
         let (elem_node, len_node) = (self.nth(written, 0), self.nth(written, 1));
-        let elem = self.ty(elem_node, visibility);
+        let elem = self.ty(elem_node, audience);
         let len = self.value_arg(len_node, IntType::Usize);
         if self.program.types[elem] == TyKind::Error {
             return elem;
@@ -488,7 +478,7 @@ impl Resolver<'_> {
         &mut self,
         def: DefId,
         written: Option<NodeList>,
-        visibility: Visibility,
+        audience: Audience,
         node: NodeId,
     ) -> TyId {
         let mark = self.args.len();
@@ -509,7 +499,7 @@ impl Resolver<'_> {
             let arg = match (written, param.kind) {
                 (Some(written), _) if nth < found => {
                     let arg = self.nth(written, nth);
-                    self.arg(def, param, arg, visibility)
+                    self.arg(def, param, arg, audience)
                 }
                 (
                     _,
@@ -578,7 +568,7 @@ impl Resolver<'_> {
         def: DefId,
         param: GenericParam,
         node: NodeId,
-        visibility: Visibility,
+        audience: Audience,
     ) -> Result<Arg, Reported> {
         match param.kind {
             GenericKind::Ty { marks, .. } => {
@@ -595,7 +585,7 @@ impl Resolver<'_> {
                     debug_assert_eq!(kind, TyKind::Error);
                     return Err(Reported(()));
                 }
-                let ty = self.ty_behind(node, visibility, Behind::Mark);
+                let ty = self.ty_behind(node, audience, Behind::Mark);
                 let ty = self.in_instance(ty);
                 if self.program.types[ty] == TyKind::Error {
                     return Err(Reported(()));
@@ -738,7 +728,7 @@ impl Resolver<'_> {
             resolver.enter(resolver.program.defs[def].module);
             let start = resolver.program.generics[def].start;
             resolver.generic_scope = start..start + nth;
-            resolver.ty(node, resolver.program.defs[def].visibility)
+            resolver.ty(node, resolver.program.audience_of(def))
         });
         self.defaults_open.pop();
         let GenericKind::Ty {
@@ -763,7 +753,7 @@ impl Resolver<'_> {
         returned: Returned,
         uses: NodeList,
         marks: NodeList,
-        visibility: Visibility,
+        audience: Audience,
     ) -> TyId {
         let mut tys = Vec::with_capacity(index::to_usize(params.len()));
         let mut is_known = true;
@@ -783,23 +773,23 @@ impl Resolver<'_> {
                 }
                 _ => (None, param),
             };
-            let ty = self.ty(ty, visibility);
+            let ty = self.ty(ty, audience);
             is_known &= self.program.types[ty] != TyKind::Error;
             tys.push(ty);
             names.push(name);
         }
         let ret = match returned.ret {
-            Some(ret) => self.ty(ret, visibility),
+            Some(ret) => self.ty(ret, audience),
             None => self.intern(TyKind::Unit),
         };
-        let effects = self.used_effects(uses, UsesOf::FnTy, visibility);
+        let effects = self.used_effects(uses, UsesOf::FnTy, audience);
         let result_from = effects.and_then(|effects| {
             let mut effects: Vec<DefId> = effects.iter().map(|used| used.def).collect();
             effects.sort_unstable();
             tys.extend(effects.iter().map(|&def| self.program.effect_pair(def)));
             self.fn_from(returned.from, &names, &effects, &tys, ret)
         });
-        let threads = self.thread_marks(marks, visibility);
+        let threads = self.thread_marks(marks, audience);
         let (Ok(threads), Ok(result_from), true) = (
             threads,
             result_from,
@@ -819,7 +809,7 @@ impl Resolver<'_> {
     }
 
     /// A tuple type, `(w: i32, h: i32)`: a field each name once, in any order.
-    fn tuple_ty(&mut self, fields: NodeList, visibility: Visibility) -> TyId {
+    fn tuple_ty(&mut self, fields: NodeList, audience: Audience) -> TyId {
         let mark = self.tuple_fields.len();
         let mut result = Ok(());
         for nth in 0..fields.len() {
@@ -829,7 +819,7 @@ impl Resolver<'_> {
                 result = Err(self.error(SemaError::UnlabeledField { at }));
                 continue;
             };
-            let ty = self.ty(value, visibility);
+            let ty = self.ty(value, audience);
             let name_symbol = self.symbol(name);
             let is_twice = self.tuple_fields[mark..]
                 .iter()
@@ -871,13 +861,18 @@ impl Resolver<'_> {
         })
     }
 
-    /// Reports the private `def`, named at `node`, where what names it is `pub`.
-    pub(super) fn held_to(&mut self, visibility: Visibility, def: DefId, node: NodeId) {
-        if visibility == Visibility::Public
-            && self.program.defs[def].visibility == Visibility::Private
-        {
+    /// Reports `def`, named at `node`, where what names it is seen by more than sees `def`: by
+    /// `audience`.
+    pub(super) fn held_to(&mut self, audience: Audience, def: DefId, node: NodeId) {
+        let seen = self.program.audience_of(def);
+        if !self.program.is_seen_by(seen, audience) {
             let (at, declared) = (self.at(node), self.program.def_location(def));
-            self.error(SemaError::PrivateInPub { at, declared });
+            self.error(SemaError::SeenByFewer {
+                at,
+                declared,
+                seen,
+                audience,
+            });
         }
     }
 

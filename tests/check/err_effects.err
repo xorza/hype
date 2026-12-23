@@ -64,7 +64,7 @@ unsafe extern fn write() uses dyn Out
 src/main.hype:76:22: error: this effect is already in the list
 fn twice() uses Out, dyn Out {}
                      ^^^^^^^
-src/main.hype:78:27: error: `Fs` is private: what a `pub` item declares names only `pub` types, traits and effects
+src/main.hype:78:27: error: `Fs` is private to its module, and what is `pub` names it
 pub fn seen() uses Shown, Fs {}
                           ^^
 src/main.hype:3:8: note: declared here

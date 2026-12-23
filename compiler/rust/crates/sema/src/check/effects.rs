@@ -4,10 +4,11 @@
 use alloc::string::ToString;
 
 use collections::index;
-use syntax::{Mutability, NodeId, NodeList, TokenId, Visibility};
+use syntax::{Mutability, NodeId, NodeList, TokenId};
 
 use crate::check::{Checker, Expect, Obligation};
 use crate::hir::{Binding, BindingId, Borrow, Expr, ExprId, Pat, Role};
+use crate::program::audience::Audience;
 use crate::program::def::{DefId, DefKind};
 use crate::program::error::{EffectCallee, EffectDynWhy, EffectUser, FieldsOwner, SemaError};
 use crate::program::package::Symbol;
@@ -146,15 +147,19 @@ impl Checker<'_> {
         }
     }
 
-    /// Holds a call at `node` of the operation `def` of `effect`, named at `name`, to be one the
-    /// module being checked may make: of one marked `pub` or of its own.
+    /// Holds a call at `node` of the operation `def` of `effect`, named at `name`, to be of one the
+    /// module being checked sees.
     fn sees_operation(&mut self, def: DefId, name: TokenId) -> Result<(), Reported> {
-        if self.names.program.calls_operation(def, self.names.module()) {
+        let program = &*self.names.program;
+        let module = program.defs[def].module;
+        let visibility = program.operation_visibility(def);
+        if program.sees(self.names.module(), module, visibility) {
             return Ok(());
         }
         let at = self.names.at_token(name);
-        let declared = self.names.program.def_location(def);
-        Err(self.names.error(SemaError::Private { at, declared }))
+        let declared = program.def_location(def);
+        let seen = program.audience(module, visibility);
+        Err(self.names.error(SemaError::Unseen { at, declared, seen }))
     }
 
     /// Holds a call at `node` of the operation `def` of `effect`, named at `name`, on a reference to
@@ -287,7 +292,7 @@ impl Checker<'_> {
         node: NodeId,
         expect: Expect,
     ) -> ExprId {
-        let effect = self.names.effect_named(effect, Visibility::Private);
+        let effect = self.names.effect_named(effect, Audience::Module);
         let value_node = value;
         let value = self.expr(value, Expect::None);
         let ty = self.known(self.tys[value], value_node);

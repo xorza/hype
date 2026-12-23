@@ -33,8 +33,8 @@ use value.bin_op.BinOp
 /// an enum's tells its variant by a switch on its tag, and an array's goes through its
 /// values from the first in a loop.
 pub struct Destroyer {
-    pub program: &mut Program,
-    pub mir: &mut Mir,
+    pub(parent) program: &mut Program,
+    pub(parent) mir: &mut Mir,
     /// The trait `Destroy`, whose impl a type's destructor is.
     trait_def: DefId,
     /// `Destroy`'s `destroy`, which a call names.
@@ -76,7 +76,7 @@ impl Destroyer {
 
     /// The first block of the end of the value `place` holds, of the type `ty`, which goes
     /// on to `next`.
-    pub fn end(
+    pub(parent) fn end(
         self: &mut Self,
         heap: Heap,
         place: Place,
@@ -183,7 +183,7 @@ impl Destroyer {
 
     /// The end of each part of the variant an enum, `ty`, holds in `place`, after a switch on
     /// its tag: a variant none of whose parts may run a destructor goes on to `next`.
-    pub fn variants(
+    pub(parent) fn variants(
         self: &mut Self,
         heap: Heap,
         place: Place,

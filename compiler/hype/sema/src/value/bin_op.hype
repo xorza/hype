@@ -10,7 +10,7 @@ use value.panic_kind.PanicKind
 
 /// An operator of two values that evaluates both.
 @derive(Copy, Eq, Hash, Show)
-pub enum BinOp {
+export enum BinOp {
     Mul,
     Div,
     Rem,
@@ -90,7 +90,7 @@ impl BinOp {
     /// zero or not below the type's width. A shift to the left drops the bits it moves out, as
     /// it moves bits and counts nothing. `%` has the sign of its left side, and is zero where
     /// `/` would not fit: the smallest number by `-1`.
-    pub fn eval_int(self: Self, ty: IntType, lhs: u64, rhs: u64) -> Result[u64, PanicKind] {
+    export fn eval_int(self: Self, ty: IntType, lhs: u64, rhs: u64) -> Result[u64, PanicKind] {
         let a = int.value(ty, lhs)
         let b = int.value(ty, rhs)
         let value = match self {
@@ -127,7 +127,7 @@ impl BinOp {
 
     /// The operator on two floats of the type `ty`, each as its bits, by IEEE 754: nothing
     /// panics, and a comparison with a NaN is false but `!=`.
-    pub fn eval_float(self: Self, ty: FloatType, lhs: u64, rhs: u64) -> u64 {
+    export fn eval_float(self: Self, ty: FloatType, lhs: u64, rhs: u64) -> u64 {
         match ty {
             .F32 => {
                 let a = f32_of(lhs)
@@ -180,7 +180,7 @@ impl BinOp {
 }
 
 /// A `bool` as the bits that hold it.
-pub fn bit(is_true: bool) -> u64 {
+export fn bit(is_true: bool) -> u64 {
     if is_true { 1 } else { 0 }
 }
 

@@ -6,7 +6,7 @@ use syntax.node.{NodeId, Visibility}
 
 /// A field of a struct.
 @derive(Copy, Eq)
-pub struct Field {
+export struct Field {
     pub name: Symbol,
     pub ty: TyId,
     pub visibility: Visibility,

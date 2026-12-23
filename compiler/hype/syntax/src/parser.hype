@@ -472,6 +472,7 @@ impl Parser {
                     .KwImpl |
                     .KwUse |
                     .KwPub |
+                    .KwExport |
                     .KwExtern |
                     .At,
         )
@@ -578,7 +579,23 @@ impl Parser {
     }
 
     fn visibility(self: &mut Self) -> Visibility {
-        if self.eat(TokenKind.KwPub) { Visibility.Public } else { Visibility.Private }
+        if self.eat(TokenKind.KwExport) {
+            return Visibility.Exported
+        }
+        if !self.eat(TokenKind.KwPub) {
+            return Visibility.Private
+        }
+        if !self.eat(TokenKind.LParen) {
+            return Visibility.Package
+        }
+        if !self.at_word("parent") {
+            self.error(SyntaxErrorKind.PubOfOther)
+        }
+        if !(self.kind() is .RParen | .Newline | .Eof) {
+            self.skip()
+        }
+        self.expect(TokenKind.RParen).drop()
+        Visibility.Parent
     }
 
     /// Whether an item starts here, and no statement.
@@ -587,7 +604,7 @@ impl Parser {
             .KwUnsafe => self.nth(1) is .KwImpl | .KwTrait || self.at_function(),
             .KwFn | .KwAsync | .KwExtern => self.at_function(),
             .KwStruct | .KwEnum | .KwTrait | .KwEffect => true,
-            .KwImpl | .KwUse | .KwPub | .At => true,
+            .KwImpl | .KwUse | .KwPub | .KwExport | .At => true,
             _ => self.at_type_item(),
         }
     }
@@ -613,7 +630,9 @@ impl Parser {
         // It ends at `Eof`, which is none of the words.
         loop {
             match self.nth(n) {
-                .KwAsync | .KwPub => { },
+                // `pub(parent)`
+                .KwPub if self.nth(n + 1) == TokenKind.LParen => n += 3,
+                .KwAsync | .KwPub | .KwExport => { },
                 .KwUnsafe => is_unsafe = true,
                 .KwExtern => return true,
                 _ => break,
@@ -635,14 +654,11 @@ impl Parser {
         if !self.at_function() {
             return words
         }
-        // The place of the word before in `pub async unsafe extern`, `pub` the first.
+        // The place of the word before in `pub async unsafe extern`, `pub` and `export` the first.
         mut place_before = 0_usize
         loop {
             let place = match self.kind() {
-                .KwPub => {
-                    words.visibility = Visibility.Public
-                    0_usize
-                },
+                .KwPub | .KwExport => 0_usize,
                 .KwAsync => {
                     words.asyncness = Asyncness.Async
                     1
@@ -661,7 +677,7 @@ impl Parser {
                 self.error(SyntaxErrorKind.WordOrder)
             }
             place_before = place
-            self.skip()
+            if place == 0 { words.visibility = self.visibility() } else { self.skip() }
         }
     }
 
@@ -715,9 +731,9 @@ impl Parser {
         let is_statement = self.at(TokenKind.KwUse) ||
             self.at(TokenKind.KwLet) ||
             self.at(TokenKind.KwMut)
-        // An item that takes no attribute, and one that takes no `pub` either.
+        // An item that takes no attribute, and one that takes no `pub` or `export` either.
         let is_unmarkable = if self.at(TokenKind.KwImpl) || is_type_item {
-            visibility == Visibility.Public
+            visibility != Visibility.Private
         } else {
             is_statement && self.pos > start
         }

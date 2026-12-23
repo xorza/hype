@@ -2,6 +2,6 @@
 
 /// A conversion that cannot fail, which `?` makes of an error.
 @lang(from)
-pub trait From[T] {
+export trait From[T] {
     fn from(value: T) -> Self
 }

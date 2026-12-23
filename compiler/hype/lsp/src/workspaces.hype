@@ -45,7 +45,7 @@ enum Stage {
 }
 
 /// Why the packages of a workspace cannot be read, and the file at `path` that is told so.
-pub struct Unread { pub path: String, pub message: String }
+export struct Unread { export path: String, export message: String }
 
 /// What is known of the file that a question is about.
 pub enum Standing {

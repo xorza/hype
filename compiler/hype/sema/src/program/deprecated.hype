@@ -98,7 +98,7 @@ pub fn note_use(program: &mut Program, owner: DefId, of: NodeId, name: Symbol, a
 }
 
 /// Where each thing that is deprecated is written.
-pub fn deprecated_places(program: &Program) -> Vec[Location] {
+pub(parent) fn deprecated_places(program: &Program) -> Vec[Location] {
     mut places: Vec[Location] = Vec.new(program.heap)
     for (key: item, ..) in &program.deprecated {
         places.push(program.node_location(item.file, item.node))

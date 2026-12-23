@@ -35,7 +35,7 @@ use x86_64.runtime.{Runtime, linux}
 
 /// The instructions of one function, and the branches in them that wait for their labels.
 pub struct X64Assembler {
-    pub code: Code,
+    pub(parent) code: Code,
     branches: Vec[Branch],
     /// The result of the last `and`, and where it ends: the flags after it say whether that is zero.
     masked: Option[(reg: Reg, at: usize)],
@@ -616,7 +616,7 @@ fn size_of(class: Class) -> FloatSize {
 }
 
 impl X64Assembler {
-    pub fn push(self: &mut Self, inst: Inst) {
+    pub(parent) fn push(self: &mut Self, inst: Inst) {
         inst.encode(&mut self.code.bytes)
     }
 
@@ -627,7 +627,7 @@ impl X64Assembler {
     }
 
     /// `jcc` to a label.
-    pub fn branch_if(self: &mut Self, cond: Cond, to: Label) {
+    pub(parent) fn branch_if(self: &mut Self, cond: Cond, to: Label) {
         self.push_branch(Inst.Jcc(cond), to)
     }
 
@@ -637,22 +637,22 @@ impl X64Assembler {
     }
 
     /// `rd = rd op rn`.
-    pub fn arith(self: &mut Self, op: BinaryOp, rd: Reg, rn: Reg) {
+    pub(parent) fn arith(self: &mut Self, op: BinaryOp, rd: Reg, rn: Reg) {
         self.push(Inst.Binary(op:, rd:, rn:))
     }
 
     /// `rd = rd op imm`.
-    pub fn arith_imm(self: &mut Self, op: BinaryOp, rd: Reg, imm: i64) {
+    pub(parent) fn arith_imm(self: &mut Self, op: BinaryOp, rd: Reg, imm: i64) {
         self.push(Inst.Imm(op:, rd:, imm:))
     }
 
-    pub fn mov(self: &mut Self, rd: Reg, rn: Reg) {
+    pub(parent) fn mov(self: &mut Self, rd: Reg, rn: Reg) {
         if rd != rn {
             self.push(Inst.Mov(rd:, rn:))
         }
     }
 
-    pub fn mov_imm(self: &mut Self, rd: Reg, value: u64) {
+    pub(parent) fn mov_imm(self: &mut Self, rd: Reg, value: u64) {
         self.push(Inst.MovImm(rd:, imm: value))
     }
 
@@ -662,17 +662,17 @@ impl X64Assembler {
         }
     }
 
-    pub fn load(self: &mut Self, width: Width, extension: Extension, rd: Reg, mem: Mem) {
+    pub(parent) fn load(self: &mut Self, width: Width, extension: Extension, rd: Reg, mem: Mem) {
         let from = inst.Address.past(mem.base, i64.from(mem.offset))
         self.push(Inst.Load(width:, extension:, rd:, from:))
     }
 
-    pub fn store(self: &mut Self, width: Width, value: Reg, mem: Mem) {
+    pub(parent) fn store(self: &mut Self, width: Width, value: Reg, mem: Mem) {
         let to = inst.Address.past(mem.base, i64.from(mem.offset))
         self.push(Inst.Store(width:, rn: value, to:))
     }
 
-    pub fn address(self: &mut Self, rd: Reg, mem: Mem) {
+    pub(parent) fn address(self: &mut Self, rd: Reg, mem: Mem) {
         self.push(Inst.Lea(rd:, of: inst.Address.past(mem.base, i64.from(mem.offset))))
     }
 

@@ -6,9 +6,10 @@ use core::mem;
 use core::ops::Range;
 
 use collections::index;
-use syntax::{Node, NodeId, NodeList, Visibility};
+use syntax::{Node, NodeId, NodeList};
 
 use crate::program::adt_region::DeclaredRegion;
+use crate::program::audience::Audience;
 use crate::program::def::DefId;
 use crate::program::error::SemaError;
 use crate::program::field::Field;
@@ -64,7 +65,7 @@ impl Resolver<'_> {
                         return Err(self.error(SemaError::DerivedName { at }));
                     }
                 }
-                let seen = Self::seen(self.program.defs[def].visibility, visibility);
+                let seen = self.member_audience(def, visibility);
                 let ty = self.stored_ty(ty, seen)?;
                 let name = self.symbol(first);
                 self.fields.push(Field {
@@ -237,7 +238,7 @@ impl Resolver<'_> {
             }));
         }
         // Who sees the type is told where the member is declared.
-        let ty = self.stored_ty(written, Visibility::Private)?;
+        let ty = self.stored_ty(written, Audience::Module)?;
         if self.program.types[ty] == TyKind::Error {
             return Err(Reported(()));
         }
@@ -279,7 +280,7 @@ impl Resolver<'_> {
         }
         let args = self.instance_args.take();
         self.given = Some(Vec::new());
-        let declared = self.ty(node, Visibility::Private);
+        let declared = self.ty(node, Audience::Module);
         let given = self.given.take().expect("set above");
         self.instance_args = args;
         let given: Vec<Vec<u32>> = given

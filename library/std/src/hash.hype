@@ -4,22 +4,22 @@ use marker.Copy
 
 /// What a value is made one number by: rustc's [FxHash](https://github.com/rust-lang/rustc-hash)
 /// of its first form. It is fast, and no defence against keys someone chose to be slow.
-pub struct Hasher { state: u64 }
+export struct Hasher { state: u64 }
 
 comptime SEED = 0x517c_c1b7_2722_0a95_u64
 
 impl Hasher {
-    pub fn new() -> Hasher {
+    export fn new() -> Hasher {
         Hasher(state: 0)
     }
 
-    pub fn add(self: &mut Self, word: u64) {
+    export fn add(self: &mut Self, word: u64) {
         let turned = (self.state << 5) | (self.state >> 59)
         self.state = (turned ^ word).wrapping_mul(SEED)
     }
 
     /// Eight bytes a word, the first the lowest, and zeros after the last.
-    pub fn add_bytes(self: &mut Self, bytes: &[u8]) {
+    export fn add_bytes(self: &mut Self, bytes: &[u8]) {
         mut word = 0_u64
         mut shift = 0_u64
         for byte in bytes {
@@ -37,7 +37,7 @@ impl Hasher {
     }
 
     /// The number of what was added. Its high bits are the best mixed.
-    pub fn finish(self: &Self) -> u64 {
+    export fn finish(self: &Self) -> u64 {
         self.state
     }
 }
@@ -45,7 +45,7 @@ impl Hasher {
 /// A value a `Map` is searched by. Values that are equal add the same. By `@derive(Hash)`, a struct
 /// adds each field in turn, and an enum its variant's place and then its fields.
 @unsized
-pub trait Hash {
+export trait Hash {
     fn hash(self: &Self, into: &mut Hasher) {
         comptime if Self.is_enum {
             match self {

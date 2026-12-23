@@ -8,7 +8,7 @@ File
               ty: Unary op=Ref
                 operand: Name Self
           ret: Name f32
-    Trait visibility=Public safety=Safe name=Eq
+    Trait visibility=Package safety=Safe name=Eq
       items:
         Fn visibility=Private asyncness=Plain safety=Safe linkage=Own name=eq
           params:
@@ -31,7 +31,7 @@ File
               ty: Unary op=Ref
                 operand: Name Self
           ret: Name bool
-    Trait visibility=Public safety=Safe name=Ord
+    Trait visibility=Package safety=Safe name=Ord
       bounds: Binary op=Add
         lhs: Name Eq
         rhs: Name Show
@@ -106,7 +106,7 @@ File
     Impl safety=Safe
       ty: Name Player
       items:
-        Fn visibility=Public asyncness=Plain safety=Safe linkage=Own name=new
+        Fn visibility=Package asyncness=Plain safety=Safe linkage=Own name=new
           params:
             Param mutability=Shared name=heap
               ty: Name Heap
@@ -194,7 +194,7 @@ File
       implemented: Name Send
       ty: Name Arena
     Trait visibility=Private safety=Unsafe name=Zeroed
-    Trait visibility=Public safety=Unsafe name=Alloc
+    Trait visibility=Package safety=Unsafe name=Alloc
       bounds: Name Copy
       items:
         Fn visibility=Private asyncness=Plain safety=Unsafe linkage=Own name=free

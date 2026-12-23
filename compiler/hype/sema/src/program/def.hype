@@ -11,23 +11,23 @@ use syntax.ast.Ast
 use syntax.node.{NodeId, Visibility}
 use syntax.token.TokenId
 
-pub comptime DefId = Id[Def]
+export comptime DefId = Id[Def]
 
 /// An item a module declares under a name, or an item of a trait or of an `impl` block.
 @derive(Copy, Eq)
-pub struct Def {
-    pub kind: DefKind,
-    pub name: Symbol,
-    pub module: ModuleId,
+export struct Def {
+    export kind: DefKind,
+    export name: Symbol,
+    export module: ModuleId,
     /// The item in the tree of the module's file.
-    pub node: NodeId,
-    pub visibility: Visibility,
-    pub parent: Parent,
+    export node: NodeId,
+    export visibility: Visibility,
+    export parent: Parent,
 }
 
 /// What an item is declared in.
 @derive(Copy, Eq)
-pub enum Parent {
+export enum Parent {
     /// Its module, under its name.
     Module,
     /// An `impl` block: a function of a type, or an item of an impl of a trait.
@@ -49,7 +49,7 @@ impl Parent {
 }
 
 @derive(Copy, Eq, Show)
-pub enum DefKind {
+export enum DefKind {
     Fn,
     ExternFn,
     Struct,
@@ -76,7 +76,7 @@ impl Def {
     /// Where the item's name is written, in `ast`, the tree of its module's file: for the
     /// condition of a `comptime if` and for a `comptime match`, the `comptime`, for a marker its value, and for a
     /// closure, which a function named as a value is one of, where it starts.
-    pub fn name_token(self: &Self, ast: &Ast) -> TokenId {
+    pub(parent) fn name_token(self: &Self, ast: &Ast) -> TokenId {
         if self.kind == DefKind.Closure {
             return ast.first_token(self.node)
         }

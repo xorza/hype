@@ -12,19 +12,19 @@ use token.TokenKind
 
 /// A well-formed number literal taken apart, for whoever reads its value.
 @derive(Copy)
-pub struct NumberLiteral {
+export struct NumberLiteral {
     base: Base,
     /// With the `_` between them, and in a float its point and exponent.
     digits: &Str,
     /// Whether the literal is written with a point or an exponent, which no integer is.
-    pub has_point_or_exponent: bool,
-    pub suffix: Option[NumberType],
+    export has_point_or_exponent: bool,
+    export suffix: Option[NumberType],
 }
 
 impl NumberLiteral {
     /// The literal that is the whole of `text`, an `Int` or a `Float` token's. `None` for one the
     /// lexer reported, which has no value.
-    pub fn read(text: &Str) -> Option[NumberLiteral] {
+    export fn read(text: &Str) -> Option[NumberLiteral] {
         let number = Number.scan(text, 0)
         assert(number.end == text.len())
         if number.error is Some(_) {
@@ -43,7 +43,7 @@ impl NumberLiteral {
     }
 
     /// The value of a literal with no point and no exponent, or `None` where it is past 64 bits.
-    pub fn int_value(self: &Self) -> Option[u64] {
+    export fn int_value(self: &Self) -> Option[u64] {
         assert(!self.has_point_or_exponent)
         let radix = self.base.radix()
         mut value = 0_u64
@@ -63,7 +63,7 @@ impl NumberLiteral {
 
     /// A decimal literal as a float is read from: its digits, point and exponent, without the
     /// underscores.
-    pub fn decimal(self: &Self, heap: Heap) -> String {
+    export fn decimal(self: &Self, heap: Heap) -> String {
         assert(self.base == Base.Decimal)
         mut text = String.new(heap)
         for digit in self.digits.chars() {

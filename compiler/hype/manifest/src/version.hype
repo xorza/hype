@@ -11,19 +11,19 @@ use std.string.String
 /// A package's version, `1.4.0`: three numbers, each of 32 bits. A later one only adds, so no part
 /// says more than its place in the order.
 @derive(Copy, Eq, Hash)
-pub struct Version { major: u32, minor: u32, patch: u32 }
+export struct Version { major: u32, minor: u32, patch: u32 }
 
 impl Version {
     /// The version written as `text`: digits alone, with no zero before a number, so each version is
     /// written one way.
-    pub fn new(text: &Str) -> Option[Self] {
+    export fn new(text: &Str) -> Option[Self] {
         let (before: major, after: rest) = text.split_once('.')?
         let (before: minor, after: patch) = rest.split_once('.')?
         Some(Version(major: part(major)?, minor: part(minor)?, patch: part(patch)?))
     }
 
     /// The version a tag names, `v1.4.0`.
-    pub fn of_tag(tag: &Str) -> Option[Self] {
+    export fn of_tag(tag: &Str) -> Option[Self] {
         Version.new(tag.strip_prefix('v')?)
     }
 }

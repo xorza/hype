@@ -7,12 +7,14 @@ it, as Rust and Zig keep theirs. A program elsewhere names it by this repository
   a test of the gate adds to a program in a folder of its own. Refused: a repository of the library alone, where a change to
   an item the compiler finds is two commits that have to meet.
 
+- **`export` is what a program names, and `pub` what the library's own files share**: `platform`, the pools, `big` and
+  `decimal` export nothing, so a version may change them.
 - **A private part is tested beside its code**, by a `@test`; what a program sees of the library is a case
   of `tests/run/`, which every compiler is held to and the interpreter runs too. What computes for
   long is a `@test` all the same, as the interpreter would take a second over it.
 - **The allocator is a pool of size classes over runs of 64 KiB**, a free list threaded through each, as
-  [mimalloc](https://github.com/microsoft/mimalloc) keeps small sizes. Its pages come from a trait, so it is tested in
-  the interpreter as any code. Refused: one that joins freed neighbours, until a program measures a need.
+  [mimalloc](https://github.com/microsoft/mimalloc) keeps small sizes. Its pages come from a trait, so a
+  test counts them. Refused: one that joins freed neighbours, until a program measures a need.
 - **A block from 4 KiB to 1 MiB is pages of its own, and a pool keeps up to 4 MiB of them once they are free**, so a list
   that grows and goes asks the system for nothing. Refused: pages mapped and unmapped each time, as threads then wait for
   the system's one lock over the program's memory: a build of the compiler took 2.27 s and takes 1.79
@@ -67,7 +69,7 @@ it, as Rust and Zig keep theirs. A program elsewhere names it by this repository
   [replaces an empty folder](https://pubs.opengroup.org/onlinepubs/9799919799/functions/rename.html) and Windows does not.
 - **`Fs` names an open file by a number, and `File` is a struct over it and the `Fs` that gave it.** The operations
   that take the number are private, so `File` alone calls them. Refused: an effect that gives a
-  `File`, which only the library could implement, or whose `pub` field lets any code end a file unclosed.
+  `File`, which only the library could implement, or whose exported field lets any code end a file unclosed.
 - **`File.close` gives no error**, so `defer f.close()` stands alone, as Rust's `File` ignores it too. A
   `sync` that says so comes with its first user.
 - **An operation that may fail returns an `IoError`, `Out.write` too**, or a full disk goes unseen. Its

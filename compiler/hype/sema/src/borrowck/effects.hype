@@ -24,10 +24,10 @@ use std.vec.Vec
 
 /// Where a closure a value holds may come from.
 @derive(Copy)
-pub struct Origin { pub regions: PlaceRegions, pub held: OriginOf }
+pub(parent) struct Origin { pub regions: PlaceRegions, pub held: OriginOf }
 
 @derive(Copy)
-pub enum OriginOf {
+pub(parent) enum OriginOf {
     /// What the body passes for the effect: only a closure that uses it holds it.
     Effect(def: DefId),
     /// A value of the caller's, which may hold any closure of its.
@@ -36,13 +36,13 @@ pub enum OriginOf {
 
 /// Which effects a closure is not to use.
 @derive(Copy)
-pub enum Refused { One(def: DefId), Any }
+pub(parent) enum Refused { One(def: DefId), Any }
 
 /// Holds each operation the body calls to be given no closure that may use its effect, and
 /// the value of each `with` to hold none that uses any: an operation of one effect could
 /// call it while another's runs. Both go by the regions, which each value a closure is
 /// put in shares with what the closure holds.
-pub fn check_effects(borrowck: &mut Borrowck, heap: Heap, errors: &mut Vec[SemaError]) {
+pub(parent) fn check_effects(borrowck: &mut Borrowck, heap: Heap, errors: &mut Vec[SemaError]) {
     let program = borrowck.program
     let mir = borrowck.mir
     mut operations = Vec.new(heap)
@@ -148,7 +148,7 @@ fn origins(borrowck: &mut Borrowck, heap: Heap) -> Vec[Origin] {
 }
 
 /// What of `origins` a value whose regions are `regions` may hold that is `refused`.
-pub fn held(
+pub(parent) fn held(
     borrowck: &Borrowck,
     heap: Heap,
     origins: &[Origin],

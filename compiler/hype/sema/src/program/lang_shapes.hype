@@ -145,7 +145,7 @@ pub enum LangTy {
 }
 
 impl LangShapes {
-    pub fn new(heap: Heap) -> LangShapes {
+    pub(parent) fn new(heap: Heap) -> LangShapes {
         mut tys = Table.new(heap)
         let known = KnownTys.new(&mut tys)
         mut shapes = LangShapes(
@@ -175,7 +175,7 @@ impl LangShapes {
     }
 
     /// What `@lang(…)` names an item by.
-    pub fn marker(self: &Self, item: LangItem) -> &Str {
+    pub(parent) fn marker(self: &Self, item: LangItem) -> &Str {
         self.names.text(self.spec(item).marker)
     }
 
@@ -206,7 +206,7 @@ impl LangShapes {
     }
 
     /// The position of the variant `name` of an enum the compiler knows.
-    pub fn variant_position(self: &Self, item: LangItem, name: &Str) -> usize {
+    pub(parent) fn variant_position(self: &Self, item: LangItem, name: &Str) -> usize {
         mut variants = self.variants(item).iter()
         variants.position(|variant| self.names.text(variant.name) == name) else {
             panic("the enum has the variant")
@@ -235,7 +235,7 @@ impl LangShapes {
     /// The shape of an item, as an error tells it: `` `Option[T]` has the variants `Some`, with one
     /// field of type `T`, and `None`, with none ``, or `` `Add[Rhs]` is a trait with the associated
     /// type `Output` and the function `add` ``.
-    pub fn shape(self: &Self, item: LangItem) -> LangShape {
+    pub(parent) fn shape(self: &Self, item: LangItem) -> LangShape {
         LangShape(shapes: self, item:)
     }
 
@@ -727,7 +727,7 @@ fn separator(nth: usize, count: usize, last: &Str) -> &Str {
 
 /// A lang item's shape, as an error tells it.
 @derive(Copy)
-pub struct LangShape { shapes: &LangShapes, item: LangItem }
+pub(parent) struct LangShape { shapes: &LangShapes, item: LangItem }
 
 impl Show for LangShape {
     fn show(self: &Self, out: &mut Writer) {

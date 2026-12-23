@@ -9,8 +9,8 @@ use std.marker.Copy
 pub struct AdtRegion {
     /// Whether it holds a `dyn` or a `fn`, which may hold a value of any type, so one a type
     /// parameter stands for.
-    pub hides: bool,
-    pub variance: Variance,
+    pub(parent) hides: bool,
+    pub(parent) variance: Variance,
 }
 
 /// What a region of a type is by the type as a declaration writes it.
@@ -38,7 +38,7 @@ pub enum Variance {
 
 impl Variance {
     /// The one that holds of both: each region that has to be one of two is one.
-    pub fn or(self: Self, other: Self) -> Self {
+    pub(parent) fn or(self: Self, other: Self) -> Self {
         match self {
             .Covariant => other,
             .Invariant => Variance.Invariant,
@@ -48,7 +48,7 @@ impl Variance {
 
 impl AdtRegion {
     /// What a struct holds of both.
-    pub fn join(self: Self, other: Self) -> Self {
+    pub(parent) fn join(self: Self, other: Self) -> Self {
         AdtRegion(hides: self.hides || other.hides, variance: self.variance.or(other.variance))
     }
 }

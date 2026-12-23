@@ -14,7 +14,7 @@ use syntax.token.TokenId
 use syntax.tokens.token_text
 
 @derive(Copy, Eq)
-pub enum SymbolKind {
+export enum SymbolKind {
     Function,
     /// A function in an `impl`, a trait or an effect.
     Method,
@@ -31,20 +31,20 @@ pub enum SymbolKind {
     Entry,
 }
 
-pub struct Symbol {
-    pub name: String,
-    pub kind: SymbolKind,
+export struct Symbol {
+    export name: String,
+    export kind: SymbolKind,
     /// All of it, with its documentation.
-    pub at: Span,
+    export at: Span,
     /// Its name, or what an `impl` is for.
-    pub name_at: Span,
+    export name_at: Span,
     /// The place after the last symbol inside this one: those inside come right after it.
-    pub end: usize,
+    export end: usize,
 }
 
 /// The symbols of a file whose tree is `ast`, each before those inside it. A tree with errors gives
 /// those it has.
-pub fn outline(heap: Heap, ast: &Ast, text: &Str) -> Vec[Symbol] {
+export fn outline(heap: Heap, ast: &Ast, text: &Str) -> Vec[Symbol] {
     mut outline = Outline(heap:, ast:, text:, symbols: Vec.new(heap))
     match ast.node(ast.root()) {
         .File(items:, ..) => outline.add_all(items, SymbolKind.Function),

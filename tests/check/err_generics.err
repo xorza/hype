@@ -28,7 +28,7 @@ fn value_arg(b: Buffer[i32]) { }
 src/main.hype:15:20: error: expected a type
 fn ty_arg(b: Boxed[4]) { }
                    ^
-src/main.hype:20:24: error: `Secret` is private: what a `pub` item declares names only `pub` types, traits and effects
+src/main.hype:20:24: error: `Secret` is private to its module, and what is `pub` names it
 pub fn leak(list: List[Secret]) { }
                        ^^^^^^
 src/main.hype:18:8: note: declared here

@@ -42,7 +42,7 @@ use value.panic_kind.PanicKind
 pub struct Lowered {
     pub mir: Mir,
     /// In the order of the blocks, and of the statements in each.
-    pub reads: Vec[Read],
+    pub(parent) reads: Vec[Read],
     /// What the body has of its caller, and for each effect.
     pub given: Vec[Given],
     /// The values of the body's `with`s.
@@ -81,7 +81,7 @@ pub struct Implementation { pub effect_def: DefId, pub local: LocalId, pub node:
 /// Where a statement or a block's end reads, lends or moves a place the body names: what an
 /// error about it points at.
 @derive(Copy, Eq)
-pub struct Read {
+pub(parent) struct Read {
     pub at: Point,
     pub place: Place,
     /// Where the place is written.
@@ -91,7 +91,7 @@ pub struct Read {
 impl Lowered {
     /// Where the read of `place` at a point is written: of a place the body names, which has
     /// one at every point that reads it.
-    pub fn read(self: &Self, at: Point, place: Place) -> NodeId {
+    pub(parent) fn read(self: &Self, at: Point, place: Place) -> NodeId {
         self.find_read(at, place) else {
             panic("a place the body names is read where it is written")
         }
@@ -178,13 +178,13 @@ impl Lowered {
 /// deferred calls run, the last written first, after what its statement was made with and
 /// before its bindings end, as `DESIGN.md` orders them.
 pub struct Lowerer {
-    pub program: &mut Program,
+    pub(parent) program: &mut Program,
     /// Where the body's nodes are.
-    pub file: FileId,
+    pub(parent) file: FileId,
     hir: &Hir,
     /// The bounds that hold in the body, a run of the program's `predicates`: a value of a
     /// parameter bounded by `Copy` is copied.
-    pub env: Run,
+    pub(parent) env: Run,
     /// Every block begun, those nothing reaches among them: a `return` ends one and what is
     /// written after it starts another, which [`finish`](Self::finish) leaves out.
     blocks: Vec[Pending],
@@ -252,10 +252,10 @@ pub enum Root {
 /// A block while the body is lowered.
 struct Pending {
     /// Where its statements start: it takes every statement until it ends.
-    pub start: usize,
+    pub(parent) start: usize,
     /// Where its reads start: it takes every read until it ends.
     reads_start: usize,
-    pub end: Option[End],
+    pub(parent) end: Option[End],
 }
 
 impl Pending {
@@ -273,7 +273,7 @@ struct End {
     reads_end: usize,
     terminator: Terminator,
     /// Where the terminator was written.
-    pub node: NodeId,
+    pub(parent) node: NodeId,
 }
 
 @derive(Copy)
@@ -360,7 +360,7 @@ enum Dest {
 }
 
 impl Dest {
-    pub fn place(self: Self) -> Option[Place] {
+    pub(parent) fn place(self: Self) -> Option[Place] {
         match self {
             .Discard => None,
             .Init(place) | .Assign(place) => Some(place),
@@ -499,7 +499,7 @@ impl Lowerer {
     }
 
     /// The local of a binding, which is declared here.
-    pub fn declare(self: &mut Self, binding: BindingId) -> LocalId {
+    pub(parent) fn declare(self: &mut Self, binding: BindingId) -> LocalId {
         let Binding(name:, ty:, ..) = self.hir.bindings[binding]
         let local = self.locals.push(Local(ty:, name: Some(name)))
         self.binding_locals[binding.index()] = Some(local)
@@ -657,7 +657,7 @@ impl Lowerer {
         self.pending.clear()
     }
 
-    pub fn push(self: &mut Self, place: Place, value: Rvalue, node: NodeId) {
+    pub(parent) fn push(self: &mut Self, place: Place, value: Rvalue, node: NodeId) {
         self.settle_reads()
         self.statements.push(Statement.Assign(place:, value:))
         self.nodes.push(node)
@@ -672,7 +672,7 @@ impl Lowerer {
     }
 
     /// Ends the block statements go to. One is entered before the next statement.
-    pub fn end(self: &mut Self, terminator: Terminator, node: NodeId) {
+    pub(parent) fn end(self: &mut Self, terminator: Terminator, node: NodeId) {
         self.settle_reads()
         let end = End(
             statement: self.statements.len(),
@@ -705,7 +705,7 @@ impl Lowerer {
         self.enter(unreached)
     }
 
-    pub fn ty(self: &Self, expr: ExprId) -> TyId {
+    pub(parent) fn ty(self: &Self, expr: ExprId) -> TyId {
         self.hir.tys[expr]
     }
 
@@ -2490,7 +2490,7 @@ impl Lowerer {
     /// Where the value of an expression is: a binding's local, a field of a place, what a
     /// reference in a place refers to, or a local of its own the expression is evaluated
     /// into.
-    pub fn place(self: &mut Self, heap: Heap, expr: ExprId) -> Place {
+    pub(parent) fn place(self: &mut Self, heap: Heap, expr: ExprId) -> Place {
         match self.hir.exprs[expr] {
             .Binding(binding) => self.binding_place(binding),
             .Field(base:, field:) => {

@@ -132,7 +132,7 @@ fn written_slot(function: &Function, op: Op) -> Option[Id[Slot]] {
 }
 
 /// Whether an instruction does more than give a value.
-pub fn has_effect(function: &Function, op: Op) -> bool {
+export fn has_effect(function: &Function, op: Op) -> bool {
     match op {
         .Int(op:, ty:, rhs:, ..) => may_panic(function, op, ty, rhs),
         .Store(..) |

@@ -39,10 +39,10 @@ comptime REWRITES_MAX: u32 = 8
 comptime ROUNDS_MAX: u32 = 4
 
 /// Every function of an executable that a source file holds.
-pub struct Functions {
+export struct Functions {
     /// In the order they are first reached: what the program starts at, then what each of those
     /// before names.
-    pub list: Map[InstanceId, Function],
+    export list: Map[InstanceId, Function],
 }
 
 /// What one thread makes functions with, and those it made, each with its place in the round.
@@ -58,7 +58,7 @@ struct Worker {
 
 impl Functions {
     /// Those of a program that starts at `entry`: what it reaches, by a call or by an address.
-    pub fn build(heap: Heap, program: &Program, entry: InstanceId) -> Result[Self, Unbuilt]
+    export fn build(heap: Heap, program: &Program, entry: InstanceId) -> Result[Self, Unbuilt]
             uses Threads {
         mut workers: Vec[Worker] = Vec.new(heap)
         for _ in 0..WORKERS_MAX {
@@ -123,7 +123,7 @@ impl Functions {
     }
 
     /// Appends every function as text, each held to be well formed.
-    pub fn dump(self: &Self, heap: Heap, program: &Program, out: &mut String) {
+    export fn dump(self: &Self, heap: Heap, program: &Program, out: &mut String) {
         for (key: instance, value: function) in &self.list {
             dump(program, *instance, function, out)
             if verify(heap, function) is Err(fault) {

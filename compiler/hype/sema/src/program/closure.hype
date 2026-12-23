@@ -18,7 +18,7 @@ pub fn captures(program: &Program, closure: TyId) -> TyId {
 
 /// Finds the captures of a closure type, with its arguments put in, where they are not
 /// found yet: of a closure whose captures are known.
-pub fn fill_closure(program: &mut Program, closure: TyId) {
+pub(parent) fn fill_closure(program: &mut Program, closure: TyId) {
     if program.closure_tuples.contains(&closure) {
         return
     }
@@ -34,7 +34,7 @@ pub fn fill_closure(program: &mut Program, closure: TyId) {
 }
 
 /// Each of a list of types with the arguments `args` put in.
-pub fn subst_tys(program: &mut Program, tys: TysId, args: ArgsId) -> TysId {
+pub(parent) fn subst_tys(program: &mut Program, tys: TysId, args: ArgsId) -> TysId {
     mut substituted = Vec.new(program.heap)
     for nth in 0..program.ty_lists.get(tys).len() {
         substituted.push(subst(program, program.ty_lists.get(tys)[nth], args))
@@ -70,7 +70,12 @@ pub fn given_through(
 }
 
 /// What [`Self::given_through`] finds, before it is kept.
-pub fn given_in(program: &Program, declared: TyId, given: PositionsId, ret: TyId) -> Vec[usize] {
+pub(parent) fn given_in(
+    program: &Program,
+    declared: TyId,
+    given: PositionsId,
+    ret: TyId,
+) -> Vec[usize] {
     let before = program.positions.get(given)
     mut given = Vec.new(program.heap)
     // The positions among the regions of the result as declared, and as it is.

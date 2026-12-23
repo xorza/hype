@@ -16,7 +16,7 @@ use std.vec.Vec
 
 /// A generic argument with the regions of the type it is.
 @derive(Eq)
-pub struct ArgRegions {
+pub(parent) struct ArgRegions {
     pub arg: Arg,
     pub regions: Vec[RegionId],
     /// Those of the body's own type parameters the type holds, which are of no reference it
@@ -26,14 +26,14 @@ pub struct ArgRegions {
 
 impl ArgRegions {
     /// An argument as itself, whatever a body hides in it.
-    pub fn new(heap: Heap, arg: Arg, regions: Vec[RegionId]) -> ArgRegions {
+    pub(parent) fn new(heap: Heap, arg: Arg, regions: Vec[RegionId]) -> ArgRegions {
         ArgRegions(arg:, regions: regions.move(), lent: Vec.new(heap))
     }
 }
 
 /// A region at a position of a type's, and one it is of.
 @derive(Copy, Eq)
-pub struct OfRegion { pub position: usize, pub region: RegionId }
+pub(parent) struct OfRegion { pub position: usize, pub region: RegionId }
 
 /// How many impls an associated type is found through, each one's given by the next: past
 /// it, a region is of everything it could be.
@@ -43,7 +43,7 @@ comptime DEPTH_MAX: usize = 32
 /// in scope, is of, to `found`, the positions counted from `first`: of the regions of an
 /// argument where the impl gives the argument, and of each one the impl's header writes
 /// where the impl writes a reference.
-pub fn regions(
+pub(parent) fn regions(
     assocty: AssocTy,
     program: &Program,
     ty: TyId,

@@ -24,7 +24,7 @@ use value.layout.{BOOL, CHAR, EMPTY, Layout, POINTER, WIDE_POINTER}
 use value.scalar.{Repr, Scalar}
 
 /// How a value of a type in a checked body is held.
-pub fn repr(program: &Program, ty: TyId) -> Repr {
+export fn repr(program: &Program, ty: TyId) -> Repr {
     match program.types[ty] {
         .Bool => Repr.Scalar(Scalar.Bool),
         .Char => Repr.Scalar(Scalar.Char),
@@ -56,7 +56,7 @@ pub fn repr(program: &Program, ty: TyId) -> Repr {
 
 /// Where the field at a position starts in a struct, a tuple or an array, `ty`, and its
 /// type: an array's at the position is its element there.
-pub fn field_slot(program: &Program, ty: TyId, field: usize) -> Slot {
+export fn field_slot(program: &Program, ty: TyId, field: usize) -> Slot {
     let fields = match program.types[ty] {
         .Tuple(fields) => fields,
         .Closure(..) => return field_slot(program, captures(program, ty), field),
@@ -84,7 +84,7 @@ pub fn field_slot(program: &Program, ty: TyId, field: usize) -> Slot {
 
 /// Where the field at a position of a variant of an enum, `ty`, starts in the enum, and
 /// its type.
-pub fn variant_field_slot(program: &Program, ty: TyId, variant: usize, field: usize) -> Slot {
+export fn variant_field_slot(program: &Program, ty: TyId, variant: usize, field: usize) -> Slot {
     let nth = variant_field_index(program, ty, variant, field)
     Slot(offset: field_offset(program, ty, nth), ty: variant_field_ty(program, ty, variant, field))
 }
@@ -104,7 +104,7 @@ pub fn tag_ty(program: &Program, ty: TyId) -> TyId {
 
 /// The integer an enum, `ty`, holds the position of its variant in, at its start: the
 /// narrowest of 8, 16 and 32 bits that numbers every variant.
-pub fn tag(program: &Program, ty: TyId) -> IntType {
+export fn tag(program: &Program, ty: TyId) -> IntType {
     let count = variants_of(program, ty).len()
     let bits = if count <= 1 << 8 { 8_u64 } else if count <= 1 << 16 { 16 } else { 32 }
     IntType.Bits(signedness: Signedness.Unsigned, width: BitWidth.new(bits) else {
@@ -114,7 +114,7 @@ pub fn tag(program: &Program, ty: TyId) -> IntType {
 
 /// How a type's values lie in memory, or `None` for a type that is an error or holds
 /// one.
-pub fn layout(program: &Program, ty: TyId) -> Option[Layout] {
+export fn layout(program: &Program, ty: TyId) -> Option[Layout] {
     match program.types[ty] {
         .Bool => Some(BOOL),
         .Char => Some(CHAR),
@@ -150,14 +150,14 @@ pub fn layout(program: &Program, ty: TyId) -> Option[Layout] {
 }
 
 /// How far apart the values of a type, which has a layout, lie in an array.
-pub fn stride(program: &Program, ty: TyId) -> u64 {
+export fn stride(program: &Program, ty: TyId) -> u64 {
     let layout = layout(program, ty)
     (layout else { panic("an element of a body that runs is laid out") }).size
 }
 
 /// The number of values of an array or a slice type, `ty`, that the type states: an
 /// array's, and none for a slice or the bytes of a `Str`, whose number its reference holds.
-pub fn array_len(program: &Program, ty: TyId) -> Option[u64] {
+export fn array_len(program: &Program, ty: TyId) -> Option[u64] {
     match program.types[ty] {
         .ArrayTy(len:, ..) => {
             let bits = match program.values[len] {
@@ -264,7 +264,7 @@ pub fn holds_table(program: &Program, ty: TyId) -> bool {
 }
 
 /// What the second word of a pointer to a value of `ty`, a type that states no size, is.
-pub fn second_word(program: &Program, ty: TyId) -> SecondWord {
+export fn second_word(program: &Program, ty: TyId) -> SecondWord {
     match program.types[ty] {
         .StrTy => SecondWord.Count(Layout(size: 1, align: 1)),
         .Slice(elem) => {
@@ -279,7 +279,7 @@ pub fn second_word(program: &Program, ty: TyId) -> SecondWord {
 }
 
 /// The type of the values of an array or a slice.
-pub fn elem(program: &Program, ty: TyId) -> TyId {
+export fn elem(program: &Program, ty: TyId) -> TyId {
     match program.types[ty] {
         .ArrayTy(elem:, ..) | .Slice(elem) => elem,
         // The body of a range of a text reads a byte of it.
@@ -293,7 +293,7 @@ pub fn elem(program: &Program, ty: TyId) -> TyId {
 
 /// The type of a range of an array, a slice or a `Str`, `ty`, once a place that ranges over
 /// it is interned.
-pub fn range_ty(program: &Program, ty: TyId) -> TyId {
+export fn range_ty(program: &Program, ty: TyId) -> TyId {
     if program.types[ty] == TyKind.StrTy {
         return ty
     }
@@ -306,7 +306,7 @@ pub fn range_ty(program: &Program, ty: TyId) -> TyId {
 /// is its tag, then each variant's fields so, all from one offset, the tag's end at the
 /// largest alignment of them. One with a field of no layout, as its type is an error,
 /// has none either.
-pub fn lay_out(program: &mut Program, ty: TyId) {
+pub(parent) fn lay_out(program: &mut Program, ty: TyId) {
     let def = match program.types[ty] {
         .Adt(def:, ..) => def,
         _ => { panic("a struct or an enum is laid out") },

@@ -16,7 +16,7 @@ use token.TokenKind
 
 /// A `{` that nothing closes.
 @derive(Copy)
-pub struct Lost {
+pub(parent) struct Lost {
     /// The first token of the item it is in, past its documentation.
     item: usize,
     pub brace: usize,
@@ -24,7 +24,7 @@ pub struct Lost {
 
 /// An item with such a `{`.
 @derive(Copy)
-pub struct Cut {
+pub(parent) struct Cut {
     item: usize,
     /// The first such `{`.
     pub brace: usize,
@@ -33,7 +33,7 @@ pub struct Cut {
 }
 
 /// What a text's braces lack, each list by where the items start.
-pub struct Unclosed {
+pub(parent) struct Unclosed {
     lost: Vec[Lost],
     cuts: Vec[Cut],
     /// Whether each brace of the text closes one, is closed, or is one of `lost`.
@@ -67,19 +67,19 @@ struct Open {
 struct Scan { braces: Vec[Brace], items: Vec[Open], found: Unclosed }
 
 impl Unclosed {
-    pub fn new(heap: Heap) -> Unclosed {
+    pub(parent) fn new(heap: Heap) -> Unclosed {
         Unclosed(lost: Vec.new(heap), cuts: Vec.new(heap), is_known: true)
     }
 
     /// The item that starts at a token, where a `{` in it is not closed.
-    pub fn cut_of(self: &Self, item: usize) -> Option[Cut] {
+    pub(parent) fn cut_of(self: &Self, item: usize) -> Option[Cut] {
         let cuts = self.cuts.as_slice()
         let cut = cuts.get(cuts.count_before(|cut| cut.item < item))?
         (cut.item == item).then(|| *cut)
     }
 
     /// Each `{` in the item that starts at a token, and in no item inside, that nothing closes.
-    pub fn braces_of(self: &Self, item: usize) -> &[Lost] {
+    pub(parent) fn braces_of(self: &Self, item: usize) -> &[Lost] {
         let lost = self.lost.as_slice()
         &lost[
             lost.count_before(|lost| lost.item < item)..lost.count_before(|lost| lost.item <= item),
@@ -88,7 +88,7 @@ impl Unclosed {
 
     /// With none where each `{` is closed, the braces lack a `{` instead, or they nest past what is
     /// read, which is one error and no `{`'s.
-    pub fn find(heap: Heap, parser: &mut Parser) -> Unclosed {
+    pub(parent) fn find(heap: Heap, parser: &mut Parser) -> Unclosed {
         let count = parser.token_count()
         mut found = Unclosed.new(heap)
         mut open = 0_usize

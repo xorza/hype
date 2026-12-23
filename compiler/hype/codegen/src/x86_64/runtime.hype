@@ -15,7 +15,7 @@ use x86_64.reg.{R12, RAX, RBX, RCX, RDI, RDX, RSI}
 use x86_64.runtime.{linux, windows}
 
 /// One function of the runtime as it is written.
-pub struct Runtime { pub asm: &mut X64Assembler, pub names: &mut Names, pub system: System }
+pub(parent) struct Runtime { pub asm: &mut X64Assembler, pub names: &mut Names, pub system: System }
 
 comptime STDERR: u64 = 2
 
@@ -39,7 +39,7 @@ impl Runtime {
 
     /// The system starts the program here, with the stack it made. Windows leaves nothing on it
     /// to keep in `words`.
-    pub fn start(self: &mut Self, start: Start) {
+    pub(parent) fn start(self: &mut Self, start: Start) {
         let Start(words:, runtime:, main:, status:) = start
         match self.system {
             .Linux => {
@@ -64,7 +64,7 @@ impl Runtime {
 
     /// Prints the `rsi` bytes at `rdi` to the standard error and ends the program, once `lock`
     /// returns.
-    pub fn panic(self: &mut Self, lock: Option[Id[Named]]) {
+    pub(parent) fn panic(self: &mut Self, lock: Option[Id[Named]]) {
         let frame_size = self.frame_size()
         self.asm.enter(&[], frame_size)
         if lock is Some(lock) {
@@ -81,7 +81,7 @@ impl Runtime {
 
     /// Where Windows starts a thread, with a word: runs `run`, given the word, and ends the thread,
     /// so the registers Windows would have back are never missed.
-    pub fn thread_entry(self: &mut Self, run: Id[Named]) {
+    pub(parent) fn thread_entry(self: &mut Self, run: Id[Named]) {
         // Linux starts a thread itself.
         assert(self.system == System.Windows)
         self.asm.enter(&[], windows.FRAME_SIZE)

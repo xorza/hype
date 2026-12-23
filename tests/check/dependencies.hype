@@ -16,10 +16,10 @@ dependencies = (text: (path: "../text"))
 //- json/parse
 use text.words
 
-pub struct Value { pub n: i32 }
+export struct Value { export n: i32 }
 
-pub fn read(n: i32) -> Value { Value(n: words.count() + n) }
+export fn read(n: i32) -> Value { Value(n: words.count() + n) }
 //- text/package
 name = "corpus.text"
 //- text/words
-pub fn count() -> i32 { 2 }
+export fn count() -> i32 { 2 }

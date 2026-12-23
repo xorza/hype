@@ -13,9 +13,9 @@ fn main() {
 name = "corpus.game"
 executable = "my-game"
 //- game/part
-pub fn play() { }
+export fn play() { }
 //- tool/package
 name = "corpus.tool"
 executable = 1
 //- tool/part
-pub fn run() { }
+export fn run() { }

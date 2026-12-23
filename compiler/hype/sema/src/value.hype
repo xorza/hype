@@ -19,11 +19,11 @@ use syntax.number_type.{FloatType, IntType}
 use value.int
 use value.int.{Number, named}
 
-pub comptime ValueId = Id[Value]
+export comptime ValueId = Id[Value]
 
 /// A value known when the program is compiled. Interned, so equal values are one id.
 @derive(Copy, Eq, Hash)
-pub enum Value {
+export enum Value {
     /// `bits` is the value extended to 64 bits, by its sign where the type has one.
     Int(ty: IntType, bits: u64),
     /// `bits` is the float's own, an `f32`'s in the low half.
@@ -45,11 +45,11 @@ pub enum Value {
 /// A value as a program writes it: without its type, or where it is asked for, a number with its
 /// suffix, as `5_i64`.
 @derive(Copy)
-pub struct ValueText {
-    pub value: Value,
+export struct ValueText {
+    export value: Value,
     /// Where a text is.
-    pub texts: &StrInterner,
-    pub is_typed: bool,
+    export texts: &StrInterner,
+    export is_typed: bool,
 }
 
 /// The `f32` whose bits are the low half of `bits`, as a float value holds one.

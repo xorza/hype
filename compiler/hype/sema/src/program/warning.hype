@@ -47,7 +47,7 @@ pub fn warn(program: &mut Program, warning: Warning) {
 }
 
 /// Each warning kept, but one inside what is deprecated itself, which goes when that does.
-pub fn warning_diagnostics(program: &Program) -> Vec[Diagnostic] {
+pub(parent) fn warning_diagnostics(program: &Program) -> Vec[Diagnostic] {
     if program.warnings.is_empty() {
         return Vec.new(program.heap)
     }

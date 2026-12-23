@@ -1,4 +1,4 @@
-src/main.hype:4:29: error: `Hidden` is private: what a `pub` item declares names only `pub` types, traits and effects
+src/main.hype:4:29: error: `Hidden` is private to its module, and what is `pub` names it
 pub enum Open { Has(hidden: Hidden), Not }
                             ^^^^^^
 src/main.hype:1:8: note: declared here

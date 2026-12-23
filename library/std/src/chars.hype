@@ -3,7 +3,7 @@
 use iter.Iterator
 
 /// The characters of a text that are not given yet, from either end.
-pub struct Chars { rest: &Str }
+export struct Chars { rest: &Str }
 
 impl Chars {
     pub fn new(text: &Str) -> Chars {
@@ -11,12 +11,12 @@ impl Chars {
     }
 
     /// The text of those not given yet.
-    pub fn as_str(self: &Self) -> &Str from inner(self) {
+    export fn as_str(self: &Self) -> &Str from inner(self) {
         self.rest
     }
 
     /// The last of them.
-    pub fn next_back(self: &mut Self) -> Option[char] {
+    export fn next_back(self: &mut Self) -> Option[char] {
         let bytes = self.rest.as_bytes()
         if bytes.is_empty() {
             return None

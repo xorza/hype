@@ -2,7 +2,7 @@ use std.panic.assert
 
 /// The hash of a name, one for all cases of its letters, as each table of a PDB takes it:
 /// LLVM's [`hashStringV1`](https://github.com/llvm/llvm-project/blob/main/llvm/lib/DebugInfo/PDB/Native/Hash.cpp).
-pub fn hash(name: &[u8]) -> u32 {
+pub(parent) fn hash(name: &[u8]) -> u32 {
     mut hash = 0_u32
     mut at = 0_usize
     // Whole words, then half of one, then the last byte.
@@ -24,7 +24,7 @@ pub fn hash(name: &[u8]) -> u32 {
 /// The hash of a type's or an id's record, its length and kind too: LLVM's
 /// [`hashBufferV8`](https://github.com/llvm/llvm-project/blob/main/llvm/lib/DebugInfo/PDB/Native/Hash.cpp),
 /// the CRC-32 that starts at zero and ends as it is.
-pub fn record_hash(record: &[u8]) -> u32 {
+pub(parent) fn record_hash(record: &[u8]) -> u32 {
     mut hash = 0_u32
     for byte in record {
         hash ^= u32.from(*byte)

@@ -46,4 +46,4 @@ name = "corpus.lib"
 @intrinsic
 fn not_implemented() -> Never
 
-pub fn later() -> i32 { not_implemented() }
+export fn later() -> i32 { not_implemented() }

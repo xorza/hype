@@ -4,8 +4,9 @@
 use alloc::vec::Vec;
 
 use collections::index;
-use syntax::{EffectForm, Mutability, Node, NodeId, NodeList, Visibility};
+use syntax::{EffectForm, Mutability, Node, NodeId, NodeList};
 
+use crate::program::audience::Audience;
 use crate::program::def::{DefId, DefKind};
 use crate::program::error::{DynWhy, EffectFormWhy, OperationWhy, SemaError};
 use crate::program::generic_param::GenericParam;
@@ -26,14 +27,14 @@ pub(super) enum UsesOf {
 }
 
 impl Resolver<'_> {
-    /// The effect named at `node`, which an item seen as `visibility` names only where it is
+    /// The effect named at `node`, which an item that `audience` sees names only where it is
     /// seen as far.
     pub(crate) fn effect_named(
         &mut self,
         node: NodeId,
-        visibility: Visibility,
+        audience: Audience,
     ) -> Result<DefId, Reported> {
-        self.trait_written(node, visibility, Wanted::Effect, &mut Vec::new())
+        self.trait_written(node, audience, Wanted::Effect, &mut Vec::new())
     }
 
     /// The effects of the list `uses` of `of`, in the order written, each once.
@@ -41,7 +42,7 @@ impl Resolver<'_> {
         &mut self,
         uses: NodeList,
         of: UsesOf,
-        visibility: Visibility,
+        audience: Audience,
     ) -> Result<Vec<UsedEffect>, Reported> {
         let mut found: Vec<UsedEffect> = Vec::with_capacity(index::to_usize(uses.len()));
         let mut result = Ok(());
@@ -66,7 +67,7 @@ impl Resolver<'_> {
                     Passing::Table
                 }
             };
-            match self.effect_named(effect, visibility) {
+            match self.effect_named(effect, audience) {
                 Ok(def) if found.iter().any(|used| used.def == def) => {
                     result = Err(self.error(SemaError::EffectTwice { at }));
                 }
@@ -77,16 +78,10 @@ impl Resolver<'_> {
         result.map(|()| found)
     }
 
-    /// Reads the effects of the function `def`, seen as `visibility`, and the bound of each
+    /// Reads the effects of the function `def`, that `audience` sees, and the bound of each
     /// generic parameter that stands for an implementation: those of the function's run from
     /// `first` on, which take the order of the effects here, before any type names one.
-    pub(super) fn read_uses(
-        &mut self,
-        def: DefId,
-        uses: NodeList,
-        first: u32,
-        visibility: Visibility,
-    ) {
+    pub(super) fn read_uses(&mut self, def: DefId, uses: NodeList, first: u32, audience: Audience) {
         if uses.is_empty() {
             return;
         }
@@ -94,7 +89,7 @@ impl Resolver<'_> {
             DefKind::ExternFn => UsesOf::ExternFn,
             _ => UsesOf::Fn,
         };
-        let effects = self.used_effects(uses, of, visibility);
+        let effects = self.used_effects(uses, of, audience);
         let run = self.program.generics[def].clone();
         let hidden = index::to_usize(run.start + first)..index::to_usize(run.end);
         let mut effects = match effects {

@@ -1,18 +1,18 @@
 //! The functions of `kernel32.dll` the library calls, by the names C has them under. A handle is
 //! an `isize`, a pointer that is always null a `usize`, and a `BOOL` an `i32`.
 
-pub unsafe extern fn AcquireSRWLockExclusive(lock: *mut u64)
-pub unsafe extern fn CancelIoEx(file: isize, overlapped: *mut u64) -> i32
-pub unsafe extern fn CloseHandle(handle: isize) -> i32
-pub unsafe extern fn CompareStringOrdinal(
+pub(parent) unsafe extern fn AcquireSRWLockExclusive(lock: *mut u64)
+pub(parent) unsafe extern fn CancelIoEx(file: isize, overlapped: *mut u64) -> i32
+pub(parent) unsafe extern fn CloseHandle(handle: isize) -> i32
+pub(parent) unsafe extern fn CompareStringOrdinal(
     a: *u16,
     a_len: i32,
     b: *u16,
     b_len: i32,
     ignore_case: i32,
 ) -> i32
-pub unsafe extern fn CreateDirectoryW(path: *u16, security: usize) -> i32
-pub unsafe extern fn CreateFileW(
+pub(parent) unsafe extern fn CreateDirectoryW(path: *u16, security: usize) -> i32
+pub(parent) unsafe extern fn CreateFileW(
     path: *u16,
     access: u32,
     share: u32,
@@ -21,7 +21,7 @@ pub unsafe extern fn CreateFileW(
     flags: u32,
     template: isize,
 ) -> isize
-pub unsafe extern fn CreateNamedPipeW(
+pub(parent) unsafe extern fn CreateNamedPipeW(
     name: *u16,
     access: u32,
     mode: u32,
@@ -31,7 +31,7 @@ pub unsafe extern fn CreateNamedPipeW(
     timeout_ms: u32,
     security: usize,
 ) -> isize
-pub unsafe extern fn CreateProcessW(
+pub(parent) unsafe extern fn CreateProcessW(
     program: *u16,
     line: *mut u16,
     process_security: usize,
@@ -43,7 +43,7 @@ pub unsafe extern fn CreateProcessW(
     startup: *mut u64,
     created: *mut u64,
 ) -> i32
-pub unsafe extern fn CreateThread(
+pub(parent) unsafe extern fn CreateThread(
     security: usize,
     stack: usize,
     start: usize,
@@ -51,9 +51,9 @@ pub unsafe extern fn CreateThread(
     flags: u32,
     id: usize,
 ) -> isize
-pub unsafe extern fn DeleteFileW(path: *u16) -> i32
-pub unsafe extern fn DeleteProcThreadAttributeList(list: *mut u8)
-pub unsafe extern fn DuplicateHandle(
+pub(parent) unsafe extern fn DeleteFileW(path: *u16) -> i32
+pub(parent) unsafe extern fn DeleteProcThreadAttributeList(list: *mut u8)
+pub(parent) unsafe extern fn DuplicateHandle(
     from_process: isize,
     from: isize,
     to_process: isize,
@@ -62,42 +62,42 @@ pub unsafe extern fn DuplicateHandle(
     inherits: i32,
     options: u32,
 ) -> i32
-pub unsafe extern fn FindClose(find: isize) -> i32
-pub unsafe extern fn FindFirstFileW(pattern: *u16, found: *mut u8) -> isize
-pub unsafe extern fn FindNextFileW(find: isize, found: *mut u8) -> i32
-pub unsafe extern fn GetActiveProcessorCount(group: u32) -> u32
-pub unsafe extern fn GetCommandLineW() -> *u16
-pub unsafe extern fn GetConsoleMode(console: isize, mode: *mut u32) -> i32
-pub unsafe extern fn GetCurrentProcess() -> isize
-pub unsafe extern fn GetCurrentProcessId() -> u32
-pub unsafe extern fn GetCurrentThreadId() -> u32
-pub unsafe extern fn GetEnvironmentStringsW() -> *u16
-pub unsafe extern fn GetExitCodeProcess(process: isize, status: *mut u32) -> i32
-pub unsafe extern fn GetFileAttributesW(path: *u16) -> u32
-pub unsafe extern fn GetFileInformationByHandle(file: isize, into: *mut u8) -> i32
-pub unsafe extern fn GetFileType(file: isize) -> u32
-pub unsafe extern fn GetFinalPathNameByHandleW(
+pub(parent) unsafe extern fn FindClose(find: isize) -> i32
+pub(parent) unsafe extern fn FindFirstFileW(pattern: *u16, found: *mut u8) -> isize
+pub(parent) unsafe extern fn FindNextFileW(find: isize, found: *mut u8) -> i32
+pub(parent) unsafe extern fn GetActiveProcessorCount(group: u32) -> u32
+pub(parent) unsafe extern fn GetCommandLineW() -> *u16
+pub(parent) unsafe extern fn GetConsoleMode(console: isize, mode: *mut u32) -> i32
+pub(parent) unsafe extern fn GetCurrentProcess() -> isize
+pub(parent) unsafe extern fn GetCurrentProcessId() -> u32
+pub(parent) unsafe extern fn GetCurrentThreadId() -> u32
+pub(parent) unsafe extern fn GetEnvironmentStringsW() -> *u16
+pub(parent) unsafe extern fn GetExitCodeProcess(process: isize, status: *mut u32) -> i32
+pub(parent) unsafe extern fn GetFileAttributesW(path: *u16) -> u32
+pub(parent) unsafe extern fn GetFileInformationByHandle(file: isize, into: *mut u8) -> i32
+pub(parent) unsafe extern fn GetFileType(file: isize) -> u32
+pub(parent) unsafe extern fn GetFinalPathNameByHandleW(
     file: isize,
     into: *mut u16,
     len: u32,
     flags: u32,
 ) -> u32
-pub unsafe extern fn GetLastError() -> u32
-pub unsafe extern fn GetOverlappedResult(
+pub(parent) unsafe extern fn GetLastError() -> u32
+pub(parent) unsafe extern fn GetOverlappedResult(
     file: isize,
     overlapped: *mut u64,
     count: *mut u32,
     wait: i32,
 ) -> i32
-pub unsafe extern fn GetStdHandle(stream: u32) -> isize
-pub unsafe extern fn InitializeProcThreadAttributeList(
+pub(parent) unsafe extern fn GetStdHandle(stream: u32) -> isize
+pub(parent) unsafe extern fn InitializeProcThreadAttributeList(
     list: *mut u8,
     count: u32,
     flags: u32,
     size: *mut usize,
 ) -> i32
-pub unsafe extern fn MoveFileExW(from: *u16, to: *u16, flags: u32) -> i32
-pub unsafe extern fn PeekNamedPipe(
+pub(parent) unsafe extern fn MoveFileExW(from: *u16, to: *u16, flags: u32) -> i32
+pub(parent) unsafe extern fn PeekNamedPipe(
     pipe: isize,
     into: usize,
     len: u32,
@@ -105,28 +105,28 @@ pub unsafe extern fn PeekNamedPipe(
     available: *mut u32,
     left: usize,
 ) -> i32
-pub unsafe extern fn QueryPerformanceCounter(count: *mut i64) -> i32
-pub unsafe extern fn QueryPerformanceFrequency(count: *mut i64) -> i32
-pub unsafe extern fn ReadConsoleW(
+pub(parent) unsafe extern fn QueryPerformanceCounter(count: *mut i64) -> i32
+pub(parent) unsafe extern fn QueryPerformanceFrequency(count: *mut i64) -> i32
+pub(parent) unsafe extern fn ReadConsoleW(
     console: isize,
     into: *mut u16,
     len: u32,
     read: *mut u32,
     control: *mut Array[u32, 4],
 ) -> i32
-pub unsafe extern fn ReadFile(
+pub(parent) unsafe extern fn ReadFile(
     file: isize,
     into: *mut u8,
     len: u32,
     read: *mut u32,
     overlapped: usize,
 ) -> i32
-pub unsafe extern fn ReleaseSRWLockExclusive(lock: *mut u64)
-pub unsafe extern fn RemoveDirectoryW(path: *u16) -> i32
-pub unsafe extern fn SetFileAttributesW(path: *u16, attributes: u32) -> i32
-pub unsafe extern fn Sleep(ms: u32)
-pub unsafe extern fn TerminateProcess(process: isize, status: u32) -> i32
-pub unsafe extern fn UpdateProcThreadAttribute(
+pub(parent) unsafe extern fn ReleaseSRWLockExclusive(lock: *mut u64)
+pub(parent) unsafe extern fn RemoveDirectoryW(path: *u16) -> i32
+pub(parent) unsafe extern fn SetFileAttributesW(path: *u16, attributes: u32) -> i32
+pub(parent) unsafe extern fn Sleep(ms: u32)
+pub(parent) unsafe extern fn TerminateProcess(process: isize, status: u32) -> i32
+pub(parent) unsafe extern fn UpdateProcThreadAttribute(
     list: *mut u8,
     flags: u32,
     attribute: usize,
@@ -135,18 +135,28 @@ pub unsafe extern fn UpdateProcThreadAttribute(
     before: usize,
     returned: usize,
 ) -> i32
-pub unsafe extern fn VirtualAlloc(address: usize, size: usize, kind: u32, protection: u32) -> usize
-pub unsafe extern fn VirtualFree(address: usize, size: usize, kind: u32) -> i32
-pub unsafe extern fn WaitForMultipleObjects(count: u32, handles: *isize, all: i32, ms: u32) -> u32
-pub unsafe extern fn WaitForSingleObject(handle: isize, ms: u32) -> u32
-pub unsafe extern fn WriteConsoleW(
+pub(parent) unsafe extern fn VirtualAlloc(
+    address: usize,
+    size: usize,
+    kind: u32,
+    protection: u32,
+) -> usize
+pub(parent) unsafe extern fn VirtualFree(address: usize, size: usize, kind: u32) -> i32
+pub(parent) unsafe extern fn WaitForMultipleObjects(
+    count: u32,
+    handles: *isize,
+    all: i32,
+    ms: u32,
+) -> u32
+pub(parent) unsafe extern fn WaitForSingleObject(handle: isize, ms: u32) -> u32
+pub(parent) unsafe extern fn WriteConsoleW(
     console: isize,
     from: *u16,
     len: u32,
     written: *mut u32,
     reserved: usize,
 ) -> i32
-pub unsafe extern fn WriteFile(
+pub(parent) unsafe extern fn WriteFile(
     file: isize,
     from: *u8,
     len: u32,

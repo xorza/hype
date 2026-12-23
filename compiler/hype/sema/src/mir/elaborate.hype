@@ -33,10 +33,10 @@ use value.{Value, ValueId}
 /// A drop that goes leaves no end of a block: lowering enters the block that follows a drop
 /// right after it and leads nothing else there, so the two are one.
 pub struct Elaborator {
-    pub program: &Program,
+    pub(parent) program: &Program,
     flow: &Dataflow,
     /// The body as lowered, until the one written from it takes its place.
-    pub mir: Mir,
+    pub(parent) mir: Mir,
     /// The drops each `Drop` of the body becomes, one after another, in one buffer.
     steps: Vec[Step],
     /// The steps of each block's `Drop`, by the block's index: none for a block that ends in
@@ -67,7 +67,7 @@ pub struct Elaborator {
 /// One drop of a `Drop` that is decided.
 @derive(Copy)
 struct Step {
-    pub place: Place,
+    pub(parent) place: Place,
     /// The path whose flag says whether the drop runs, where the ways there differ.
     flag: Option[MovePathId],
 }
@@ -78,7 +78,7 @@ struct Added {
     /// The path whose flags are `false` from here: its own and those of the paths inside it.
     cleared: Option[MovePathId],
     terminator: Terminator,
-    pub node: NodeId,
+    pub(parent) node: NodeId,
 }
 
 impl Elaborator {

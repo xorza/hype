@@ -14,7 +14,7 @@ use x86_64.encoding.{Encoding, is_imm32, is_short}
 /// [manual](https://www.intel.com/content/www/us/en/developer/articles/technical/intel-sdm.html),
 /// volume 2.
 @derive(Copy, Eq)
-pub enum Inst {
+pub(parent) enum Inst {
     /// `mov rd, imm`, in the shortest of its three forms.
     MovImm(rd: Reg, imm: u64),
     /// `mov rd, rn`.
@@ -108,15 +108,15 @@ pub enum Inst {
 /// A place in memory: a number of bytes, of 32 bits with a sign, past a register and a multiple of
 /// another.
 @derive(Copy, Eq)
-pub struct Address { pub base: Reg, pub index: Option[Index], pub offset: i64 }
+pub(parent) struct Address { pub base: Reg, pub index: Option[Index], pub offset: i64 }
 
 /// A register, but `rsp`, and what it is multiplied by: 1, 2, 4 or 8.
 @derive(Copy, Eq)
-pub struct Index { pub reg: Reg, pub by: u8 }
+pub(parent) struct Index { pub reg: Reg, pub by: u8 }
 
 impl Address {
     /// A number of bytes past a register.
-    pub fn past(base: Reg, offset: i64) -> Self {
+    pub(parent) fn past(base: Reg, offset: i64) -> Self {
         Address(base:, index: None, offset:)
     }
 }
@@ -136,7 +136,7 @@ comptime NOPS: Array[Array[u8, 9], 9] = [
 
 /// An operation of two operands.
 @derive(Copy, Eq)
-pub enum BinaryOp {
+pub(parent) enum BinaryOp {
     Add,
     Or,
     And,
@@ -148,7 +148,7 @@ pub enum BinaryOp {
 
 /// An operation of one operand.
 @derive(Copy, Eq)
-pub enum UnaryOp {
+pub(parent) enum UnaryOp {
     Not,
     /// The carry flag is set but where the operand is zero.
     Neg,
@@ -161,11 +161,11 @@ pub enum UnaryOp {
 }
 
 @derive(Copy, Eq)
-pub enum ShiftOp { Shl, Shr, Sar }
+pub(parent) enum ShiftOp { Shl, Shr, Sar }
 
 /// A condition on the flags.
 @derive(Copy, Eq)
-pub enum Cond {
+pub(parent) enum Cond {
     /// A signed overflow.
     O,
     No,
@@ -187,7 +187,7 @@ pub enum Cond {
 }
 
 @derive(Copy, Eq)
-pub enum FloatSize {
+pub(parent) enum FloatSize {
     /// An `f32`, with a general register read as its low 32 bits.
     S,
     /// An `f64`.
@@ -196,7 +196,7 @@ pub enum FloatSize {
 
 /// An operation on two floats.
 @derive(Copy, Eq)
-pub enum FloatOp { Add, Mul, Sub, Div }
+pub(parent) enum FloatOp { Add, Mul, Sub, Div }
 
 impl BinaryOp {
     /// The number its form with a constant names it by: eight times it is the opcode's part
@@ -239,7 +239,7 @@ impl ShiftOp {
 
 impl Cond {
     /// The one that holds of two words as this one of a function in the form does.
-    pub fn of(cond: inst.Cond) -> Self {
+    pub(parent) fn of(cond: inst.Cond) -> Self {
         match cond {
             .Eq => Cond.E,
             .Ne => Cond.Ne,
@@ -255,7 +255,7 @@ impl Cond {
     }
 
     /// The one that holds exactly where this does not.
-    pub fn negated(self: Self) -> Self {
+    pub(parent) fn negated(self: Self) -> Self {
         match self {
             .O => Cond.No,
             .No => Cond.O,
@@ -307,7 +307,7 @@ impl FloatOp {
 }
 
 impl FloatSize {
-    pub fn of(ty: FloatType) -> Self {
+    pub(parent) fn of(ty: FloatType) -> Self {
         match ty {
             .F32 => FloatSize.S,
             .F64 => FloatSize.D,
@@ -338,7 +338,7 @@ fn load_opcode(width: Width, extension: Extension) -> (is_wide: bool, is_second:
 impl Inst {
     /// Appends the bytes of the instruction. A distance the linker or a label fills in is its
     /// last four.
-    pub fn encode(self: Self, bytes: &mut Vec[u8]) {
+    pub(parent) fn encode(self: Self, bytes: &mut Vec[u8]) {
         mut out = Encoding.of(bytes)
         match self {
             .MovImm(rd:, imm:) => {

@@ -7,6 +7,7 @@ use core::ops::Range;
 use collections::{BitSet, index};
 use syntax::{Node, NodeId, NodeList, Visibility};
 
+use crate::program::audience::Audience;
 use crate::program::def::{Def, DefId, DefKind};
 use crate::program::error::SemaError;
 use crate::program::field::Field;
@@ -123,7 +124,7 @@ impl Resolver<'_> {
                 let Def {
                     kind, visibility, ..
                 } = self.program.defs[def];
-                if kind == DefKind::Enum && visibility == Visibility::Public {
+                if kind == DefKind::Enum && visibility == Visibility::Exported {
                     self.program.non_exhaustive.insert(def);
                 } else {
                     let at = self.at(attribute);
@@ -233,12 +234,12 @@ impl Resolver<'_> {
         }
         markers?;
         let mut result = Ok(());
-        let visibility = self.program.defs[def].visibility;
+        let audience = self.program.audience_of(def);
         self.fields.clear();
         self.variants.clear();
         for nth in 0..variants.len() {
             let node = self.nth(variants, nth);
-            match self.variant(def, node, visibility) {
+            match self.variant(def, node, audience) {
                 Ok(variant) => self.variants.push(variant),
                 Err(reported) => result = Err(reported),
             }
@@ -255,13 +256,13 @@ impl Resolver<'_> {
         Ok(start..index::from_usize(self.program.variants.len()))
     }
 
-    /// Reads one variant of an enum seen as `visibility`, its fields the next of
+    /// Reads one variant of an enum that `audience` sees, its fields the next of
     /// `self.fields`.
     pub(super) fn variant(
         &mut self,
         owner: DefId,
         node: NodeId,
-        visibility: Visibility,
+        audience: Audience,
     ) -> Result<Variant, Reported> {
         let Node::Variant {
             attributes,
@@ -317,7 +318,7 @@ impl Resolver<'_> {
                 result = Err(reported);
                 continue;
             }
-            if written == Visibility::Public {
+            if written != Visibility::Private {
                 let at = self.at(member);
                 result = Err(self.error(SemaError::PubInVariant { at }));
                 continue;
@@ -344,7 +345,7 @@ impl Resolver<'_> {
                 result = Err(self.error(SemaError::Redeclared { at, first }));
                 continue;
             }
-            let ty = match self.stored_ty(ty, visibility) {
+            let ty = match self.stored_ty(ty, audience) {
                 Ok(ty) => ty,
                 Err(reported) => {
                     result = Err(reported);
@@ -354,7 +355,7 @@ impl Resolver<'_> {
             self.fields.push(Field {
                 name: field_symbol,
                 ty,
-                visibility,
+                visibility: self.program.defs[owner].visibility,
                 node: member,
             });
         }
@@ -400,8 +401,7 @@ impl Resolver<'_> {
             let (at, first) = (self.at_token(token), self.at(first));
             return Err(self.error(SemaError::Redeclared { at, first }));
         }
-        // A field is seen outside its module where it and its struct both are `pub`.
-        let seen = Self::seen(self.program.defs[owner].visibility, visibility);
+        let seen = self.member_audience(owner, visibility);
         let ty = self.stored_ty(ty, seen)?;
         self.program.field_indices.insert((owner, symbol), position);
         Ok(Field {
@@ -430,12 +430,8 @@ impl Resolver<'_> {
     }
 
     /// The type a field states at `node`, where a value may be held in one.
-    pub(super) fn stored_ty(
-        &mut self,
-        node: NodeId,
-        visibility: Visibility,
-    ) -> Result<TyId, Reported> {
-        let ty = self.ty(node, visibility);
+    pub(super) fn stored_ty(&mut self, node: NodeId, audience: Audience) -> Result<TyId, Reported> {
+        let ty = self.ty(node, audience);
         if self.names_fmt(ty) {
             let at = self.at(node);
             return Err(self.error(SemaError::FmtField { at }));

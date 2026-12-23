@@ -419,6 +419,7 @@ impl<'a> Parser<'a> {
                         | T::KwImpl
                         | T::KwUse
                         | T::KwPub
+                        | T::KwExport
                         | T::KwExtern
                         | T::At
                 )
@@ -490,11 +491,23 @@ impl<'a> Parser<'a> {
     }
 
     fn visibility(&mut self) -> Visibility {
-        if self.eat(T::KwPub) {
-            Visibility::Public
-        } else {
-            Visibility::Private
+        if self.eat(T::KwExport) {
+            return Visibility::Exported;
         }
+        if !self.eat(T::KwPub) {
+            return Visibility::Private;
+        }
+        if !self.eat(T::LParen) {
+            return Visibility::Package;
+        }
+        if !self.at_word("parent") {
+            self.error(SyntaxErrorKind::PubOfOther);
+        }
+        if !matches!(self.kind(), T::RParen | T::Newline | T::Eof) {
+            self.bump();
+        }
+        self.expect(T::RParen);
+        Visibility::Parent
     }
 
     /// Whether an item starts here, and no statement.
@@ -509,6 +522,7 @@ impl<'a> Parser<'a> {
             | T::KwImpl
             | T::KwUse
             | T::KwPub
+            | T::KwExport
             | T::At => true,
             _ => self.at_type_item(),
         }
@@ -534,7 +548,9 @@ impl<'a> Parser<'a> {
         // It ends at `Eof`, which is none of the words.
         loop {
             match self.nth(n) {
-                T::KwAsync | T::KwPub => {}
+                // `pub(parent)`
+                T::KwPub if self.nth(n + 1) == T::LParen => n += 3,
+                T::KwAsync | T::KwPub | T::KwExport => {}
                 T::KwUnsafe => is_unsafe = true,
                 T::KwExtern => return true,
                 _ => break,
@@ -556,14 +572,11 @@ impl<'a> Parser<'a> {
         if !self.at_function() {
             return words;
         }
-        // The place of the word before in `pub async unsafe extern`, `pub` the first.
+        // The place of the word before in `pub async unsafe extern`, `pub` and `export` the first.
         let mut place_before = 0_u8;
         loop {
             let place = match self.kind() {
-                T::KwPub => {
-                    words.visibility = Visibility::Public;
-                    0
-                }
+                T::KwPub | T::KwExport => 0,
                 T::KwAsync => {
                     words.asyncness = Asyncness::Async;
                     1
@@ -582,7 +595,11 @@ impl<'a> Parser<'a> {
                 self.error(SyntaxErrorKind::WordOrder);
             }
             place_before = place;
-            self.bump();
+            if place == 0 {
+                words.visibility = self.visibility();
+            } else {
+                self.bump();
+            }
         }
         words
     }
@@ -637,11 +654,11 @@ impl<'a> Parser<'a> {
             Safety::Safe
         };
         let kind = self.kind();
-        // An item that takes no attribute, and one that takes no `pub` either.
+        // An item that takes no attribute, and one that takes no `pub` or `export` either.
         let unmarkable = match kind {
-            T::KwImpl => visibility == Visibility::Public,
+            T::KwImpl => visibility != Visibility::Private,
             T::KwUse | T::KwLet | T::KwMut => self.pos > start,
-            _ if self.at_type_item() => visibility == Visibility::Public,
+            _ if self.at_type_item() => visibility != Visibility::Private,
             _ => false,
         };
         if unmarkable {

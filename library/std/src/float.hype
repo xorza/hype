@@ -27,25 +27,25 @@ pub fn of_f64(value: f64) -> Parts {
     parts(f64_bits(value), 52, 11)
 }
 
-pub fn f32_bits(value: f32) -> u32 {
+export fn f32_bits(value: f32) -> u32 {
     let at: *f32 = &value
     let bits: *u32 = at.cast()
     unsafe { bits.read() }
 }
 
-pub fn f64_bits(value: f64) -> u64 {
+export fn f64_bits(value: f64) -> u64 {
     let at: *f64 = &value
     let bits: *u64 = at.cast()
     unsafe { bits.read() }
 }
 
-pub fn f32_of(bits: u32) -> f32 {
+export fn f32_of(bits: u32) -> f32 {
     let at: *u32 = &bits
     let value: *f32 = at.cast()
     unsafe { value.read() }
 }
 
-pub fn f64_of(bits: u64) -> f64 {
+export fn f64_of(bits: u64) -> f64 {
     let at: *u64 = &bits
     let value: *f64 = at.cast()
     unsafe { value.read() }

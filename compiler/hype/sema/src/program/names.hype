@@ -30,7 +30,7 @@ use value.panic_kind.PanicKind
 /// `/` on every system, and never the name it was read under: an executable holds nothing
 /// of the machine that built it, as Go's `-trimpath` records a file by its module
 /// ([`go build`](https://pkg.go.dev/cmd/go#hdr-Compile_packages_and_dependencies)).
-pub fn run_file(program: &Program, file: FileId) -> RunFile {
+export fn run_file(program: &Program, file: FileId) -> RunFile {
     RunFile(program:, module: program.file_modules[file] else {
         panic("what runs is in a module's file")
     })
@@ -44,13 +44,13 @@ pub fn run_place(program: &Program, at: Location) -> RunPlace {
 
 /// The line a panic at a place prints, without its end: `path:line:col: panic: ` and
 /// what failed. The interpreter's and a backend's are this one.
-pub fn panic_line(program: &Program, kind: PanicKind, at: Location) -> PanicLine {
+export fn panic_line(program: &Program, kind: PanicKind, at: Location) -> PanicLine {
     PanicLine(place: run_place(program, at), kind:)
 }
 
 /// A definition by its module's path and its name, as `world.map.load`, a function of a
 /// type with the type's name between them, as `world.map.Tile.new`.
-pub fn def_path(program: &Program, def: DefId) -> DefPath {
+export fn def_path(program: &Program, def: DefId) -> DefPath {
     DefPath(program:, def:, naming: Naming.Name)
 }
 
@@ -59,13 +59,13 @@ pub fn def_path(program: &Program, def: DefId) -> DefPath {
 /// one name, no two instances have. A symbol of an executable is so, whatever else the program holds. Refused: the
 /// path where two names meet alone, as a function's name would tell what else is there; a
 /// number, which no one reads.
-pub fn instance_path(program: &Program, instance: Instance) -> InstancePath {
+export fn instance_path(program: &Program, instance: Instance) -> InstancePath {
     InstancePath(program:, instance:, naming: Naming.Path)
 }
 
 /// An instance as an error names it, by its definition's path and its arguments as a program
 /// writes them: `world.map.Grid.new[Tile]`.
-pub fn instance_name(program: &Program, instance: Instance) -> InstancePath {
+export fn instance_name(program: &Program, instance: Instance) -> InstancePath {
     InstancePath(program:, instance:, naming: Naming.Name)
 }
 
@@ -76,7 +76,7 @@ pub fn item_name(program: &Program, def: DefId) -> ItemName {
 }
 
 /// The type whose `impl` block of its functions declares a function, where one does.
-pub fn owner(program: &Program, def: DefId) -> Option[Owner] {
+pub(parent) fn owner(program: &Program, def: DefId) -> Option[Owner] {
     let block = program.defs[def].parent.block()?
     match program.impls[block].of {
         .Ty(target: .Done(Ok(owner)), ..) => Some(owner),
@@ -86,13 +86,13 @@ pub fn owner(program: &Program, def: DefId) -> Option[Owner] {
 }
 
 /// A trait with its arguments but `Self`, as a program writes it: `` `Mul[Vec2]` ``.
-pub fn trait_name(program: &Program, trait_ref: TraitRef) -> String {
+pub(parent) fn trait_name(program: &Program, trait_ref: TraitRef) -> String {
     let of = TraitName(program:, of: trait_ref, naming: Naming.Name)
     String.from(program.heap, "`${of}`")
 }
 
 /// What an error says of a step on the way to a trait not met.
-pub fn step_note(program: &Program, step: Step) -> Note {
+pub(parent) fn step_note(program: &Program, step: Step) -> Note {
     let (message:, location:) = match step {
         .Impl(block) => (
             message: String.from(program.heap, "required by this impl"),
@@ -118,7 +118,7 @@ pub fn step_note(program: &Program, step: Step) -> Note {
 }
 
 /// The type of the argument `nth` of `args`, which is a type's.
-pub fn args_ty(program: &Program, args: ArgsId, nth: usize) -> TyId {
+pub(parent) fn args_ty(program: &Program, args: ArgsId, nth: usize) -> TyId {
     match program.args.get(args)[nth] {
         .Ty(ty) => ty,
         .Value(..) => panic("the argument is a type parameter's"),
@@ -126,13 +126,13 @@ pub fn args_ty(program: &Program, args: ArgsId, nth: usize) -> TyId {
 }
 
 /// The type as a program writes it.
-pub fn ty_name(program: &Program, ty: TyId) -> TyName {
+export fn ty_name(program: &Program, ty: TyId) -> TyName {
     TyName(program:, ty:, naming: Naming.Name)
 }
 
 /// The type as [`ty_name`](ty_name) writes it, with the module's path before the name
 /// of each struct, enum and trait in it: `ids.Id[world.Tile]`.
-pub fn ty_path(program: &Program, ty: TyId) -> TyName {
+pub(parent) fn ty_path(program: &Program, ty: TyId) -> TyName {
     TyName(program:, ty:, naming: Naming.Path)
 }
 
@@ -168,7 +168,7 @@ pub fn ty_phrase(program: &Program, ty: TyId) -> String {
 
 /// The line a panic prints.
 @derive(Copy)
-pub struct PanicLine { pub place: RunPlace, pub kind: PanicKind }
+export struct PanicLine { pub(parent) place: RunPlace, pub(parent) kind: PanicKind }
 
 impl Show for PanicLine {
     fn show(self: &Self, out: &mut Writer) {
@@ -193,11 +193,11 @@ pub enum PathKind { File, Definition }
 
 /// The file of a function that ran, shown as `hype.std/src/vec.hype`.
 @derive(Copy)
-pub struct RunFile { pub program: &Program, pub module: ModuleId }
+export struct RunFile { pub(parent) program: &Program, pub(parent) module: ModuleId }
 
 /// A place in a function that ran, shown as `path:line:col`.
 @derive(Copy)
-pub struct RunPlace { pub file: RunFile, pub at: LineCol }
+pub struct RunPlace { pub(parent) file: RunFile, pub(parent) at: LineCol }
 
 impl Show for RunFile {
     fn show(self: &Self, out: &mut Writer) {
@@ -220,9 +220,9 @@ impl Show for RunPlace {
 
 /// A definition, shown by its module's path and its name.
 @derive(Copy)
-pub struct DefPath {
-    pub program: &Program,
-    pub def: DefId,
+export struct DefPath {
+    pub(parent) program: &Program,
+    pub(parent) def: DefId,
     /// Of the types an item's name holds: its own module's path is always written.
     naming: Naming,
 }
@@ -241,7 +241,7 @@ impl Show for DefPath {
 
 /// A definition, shown by its name in its module.
 @derive(Copy)
-pub struct ItemName { pub program: &Program, pub def: DefId, naming: Naming }
+pub struct ItemName { pub(parent) program: &Program, pub(parent) def: DefId, naming: Naming }
 
 impl Show for ItemName {
     fn show(self: &Self, out: &mut Writer) {
@@ -283,7 +283,7 @@ impl Show for ItemName {
 
 /// An instance, shown by its definition's path and its arguments.
 @derive(Copy)
-pub struct InstancePath { pub program: &Program, instance: Instance, naming: Naming }
+export struct InstancePath { pub(parent) program: &Program, instance: Instance, naming: Naming }
 
 impl Show for InstancePath {
     fn show(self: &Self, out: &mut Writer) {
@@ -313,7 +313,7 @@ impl Naming {
 
 /// Generic arguments, shown as a program writes them.
 @derive(Copy)
-pub struct ArgsText { pub program: &Program, pub args: &[Arg], naming: Naming }
+pub struct ArgsText { pub(parent) program: &Program, pub(parent) args: &[Arg], naming: Naming }
 
 impl Show for ArgsText {
     fn show(self: &Self, out: &mut Writer) {
@@ -334,7 +334,7 @@ impl Show for ArgsText {
 }
 
 /// A type, shown as a program writes it.
-pub struct TyName { pub program: &Program, pub ty: TyId, naming: Naming }
+export struct TyName { pub(parent) program: &Program, pub(parent) ty: TyId, naming: Naming }
 
 impl TyName {
     /// A type in this one, named as this one is.

@@ -10,10 +10,10 @@ use token.TokenId
 
 /// The place of a node in its tree.
 @derive(Copy, Eq, Hash)
-pub struct NodeId { index: u32 }
+export struct NodeId { index: u32 }
 
 impl NodeId {
-    pub fn new(index: usize) -> NodeId {
+    export fn new(index: usize) -> NodeId {
         NodeId(index: u32.from(index))
     }
 
@@ -24,13 +24,13 @@ impl NodeId {
 
 /// Nodes one after another in a tree's lists.
 @derive(Copy, Eq)
-pub struct NodeList { start: u32, len: u32 }
+export struct NodeList { start: u32, len: u32 }
 
 /// The list of no node.
-pub comptime NO_NODES = NodeList(start: 0, len: 0)
+export comptime NO_NODES = NodeList(start: 0, len: 0)
 
 impl NodeList {
-    pub fn new(start: usize, len: usize) -> NodeList {
+    export fn new(start: usize, len: usize) -> NodeList {
         NodeList(start: u32.from(start), len: u32.from(len))
     }
 
@@ -42,11 +42,11 @@ impl NodeList {
         usize.from(self.start + self.len)
     }
 
-    pub fn len(self: Self) -> usize {
+    export fn len(self: Self) -> usize {
         usize.from(self.len)
     }
 
-    pub fn is_empty(self: Self) -> bool {
+    export fn is_empty(self: Self) -> bool {
         self.len == 0
     }
 }
@@ -203,11 +203,20 @@ impl Field for NodeList {
 }
 
 @derive(Copy, Eq, Field)
-pub enum Visibility { Private, Public }
+export enum Visibility {
+    /// Its module.
+    Private,
+    /// `pub(parent)`: the module above its own, and all under it.
+    Parent,
+    /// `pub`: its package.
+    Package,
+    /// `export`: every package.
+    Exported,
+}
 
 /// Whether a function may wait, and is called under `await`.
 @derive(Copy, Eq, Field)
-pub enum Asyncness {
+export enum Asyncness {
     Plain,
     /// `async fn`
     Async,
@@ -216,7 +225,7 @@ pub enum Asyncness {
 /// Whether a function is called only in an `unsafe` block, or a trait implemented by an
 /// `unsafe impl` alone.
 @derive(Copy, Eq, Field)
-pub enum Safety {
+export enum Safety {
     Safe,
     /// `unsafe fn`, `unsafe trait`
     Unsafe,
@@ -224,7 +233,7 @@ pub enum Safety {
 
 /// Whose code a function is.
 @derive(Copy, Eq, Field)
-pub enum Linkage {
+export enum Linkage {
     Own,
     /// `extern`: a function of another language's library.
     Extern,
@@ -232,7 +241,7 @@ pub enum Linkage {
 
 /// How an effect of a `uses` list is written.
 @derive(Copy, Eq, Field)
-pub enum EffectForm {
+export enum EffectForm {
     /// `uses Fs`
     Plain,
     /// `uses dyn Fs`
@@ -240,18 +249,18 @@ pub enum EffectForm {
 }
 
 @derive(Copy, Eq, Field, Hash)
-pub enum Mutability { Shared, Mutable }
+export enum Mutability { Shared, Mutable }
 
 /// How a closure holds what it uses from around it.
 @derive(Copy, Eq, Field)
-pub enum Capture {
+export enum Capture {
     ByRef,
     /// `move`
     ByValue,
 }
 
 @derive(Copy, Eq, Field)
-pub enum UnaryOp {
+export enum UnaryOp {
     Neg,
     Not,
     /// `*x`: through a reference or a pointer, or the type of a raw pointer.
@@ -264,7 +273,7 @@ pub enum UnaryOp {
 
 /// Whether a range holds its end.
 @derive(Copy, Eq, Field)
-pub enum RangeLimits {
+export enum RangeLimits {
     /// `a..b`
     HalfOpen,
     /// `a..=b`
@@ -272,7 +281,7 @@ pub enum RangeLimits {
 }
 
 @derive(Copy, Eq, Field)
-pub enum BinaryOp {
+export enum BinaryOp {
     Mul,
     Div,
     Rem,
@@ -313,7 +322,7 @@ impl BinaryOp {
 /// One node of a tree, decoded. `Ast.node` builds it from the columns; nothing stores it. A node
 /// with no field is its tokens alone.
 @derive(Copy, Eq)
-pub enum Node {
+export enum Node {
     /// A source file: the `//!` lines at its top and its items.
     File(docs: NodeList, items: NodeList),
     /// A line of documentation, a `///` or a `//!` one. Those of an item, a field or a variant
@@ -558,7 +567,7 @@ impl Node {
         }
     }
 
-    pub fn name(self: &Self) -> &Str from static {
+    export fn name(self: &Self) -> &Str from static {
         match self {
             comptime for v in Self.variants {
                 v(_) => {

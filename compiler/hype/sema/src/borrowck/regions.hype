@@ -16,19 +16,19 @@ use std.panic.{assert, panic}
 use std.vec.Vec
 use syntax.node.Mutability
 
-pub comptime RegionId = Id[Region]
+pub(parent) comptime RegionId = Id[Region]
 
 /// What a region holds: a point of the body, or the end of one of the signature's regions,
 /// where what outlives it lives on after the call.
-pub struct Element { }
+pub(parent) struct Element { }
 
 /// A set of points of one body, where a reference is used: one a reference in a local's
 /// type, one a loan, as RFC 2094's regions
 /// ([RFC 2094](https://rust-lang.github.io/rfcs/2094-nll.html)).
-pub struct Region { }
+pub(parent) struct Region { }
 
 /// The points of a body, numbered block after block: each block's statements, then its end.
-pub struct Points {
+pub(parent) struct Points {
     /// The number of each block's first point, by the block's index, then how many there are.
     starts: Vec[usize],
 }
@@ -47,16 +47,16 @@ pub struct Regions {
     count: usize,
     /// The regions of the places read, each one's a run: the locals' first, each at its own
     /// position.
-    pub lists: Vec[RegionId],
-    pub constraints: Vec[Outlives],
+    pub(parent) lists: Vec[RegionId],
+    pub(parent) constraints: Vec[Outlives],
     /// What each region holds, once [`solve`](Self::solve) has found it.
-    pub values: Vec[BitSet[Element]],
+    pub(parent) values: Vec[BitSet[Element]],
 }
 
 /// A region that lives at least as long as another, where a value of one goes to a place of
 /// the other.
 @derive(Copy, Eq)
-pub struct Outlives {
+pub(parent) struct Outlives {
     pub long: RegionId,
     pub short: RegionId,
     /// What gives the value to the place.
@@ -65,10 +65,10 @@ pub struct Outlives {
 
 /// The regions of the type of a place, in their order: a run of [`Regions`]' `lists`.
 @derive(Copy, Eq)
-pub struct PlaceRegions { pub start: usize, len: usize }
+pub struct PlaceRegions { pub(parent) start: usize, len: usize }
 
 impl Points {
-    pub fn new(heap: Heap, mir: &Mir) -> Self {
+    pub(parent) fn new(heap: Heap, mir: &Mir) -> Self {
         mut starts = Vec.new(heap)
         mut count = 0_usize
         for block in &mir.blocks {
@@ -79,51 +79,51 @@ impl Points {
         Points(starts: starts.move())
     }
 
-    pub fn count(self: &Self) -> usize {
+    pub(parent) fn count(self: &Self) -> usize {
         *(self.starts.last() else { panic("it ends with the count") })
     }
 
-    pub fn index(self: &Self, at: Point) -> usize {
+    pub(parent) fn index(self: &Self, at: Point) -> usize {
         let start = self.starts[at.block.index()]
         assert(start + at.statement < self.starts[at.block.index() + 1])
         start + at.statement
     }
 
-    pub fn element(self: &Self, at: Point) -> Id[Element] {
+    pub(parent) fn element(self: &Self, at: Point) -> Id[Element] {
         Id.new(self.index(at))
     }
 
     /// The element of the end of one of the signature's regions.
-    pub fn end(self: &Self, region: RegionId) -> Id[Element] {
+    pub(parent) fn end(self: &Self, region: RegionId) -> Id[Element] {
         Id.new(self.count() + region.index())
     }
 }
 
 impl PlaceRegions {
-    pub fn len(self: Self) -> usize {
+    pub(parent) fn len(self: Self) -> usize {
         self.len
     }
 
     /// Those from the one at `start` on, `len` of them.
-    pub fn run(self: Self, start: usize, len: usize) -> Self {
+    pub(parent) fn run(self: Self, start: usize, len: usize) -> Self {
         assert(start + len <= self.len)
         PlaceRegions(start: self.start + start, len:)
     }
 
     /// A reference's own.
-    pub fn first(self: Self) -> Self {
+    pub(parent) fn first(self: Self) -> Self {
         self.run(0, 1)
     }
 
     /// Those of what a reference refers to, after its own.
-    pub fn inner(self: Self) -> Self {
+    pub(parent) fn inner(self: Self) -> Self {
         self.run(1, self.len - 1)
     }
 }
 
 impl Regions {
     /// The regions of the locals' types, with no constraint.
-    pub fn new(program: &Program, mir: &Mir) -> Self {
+    pub(parent) fn new(program: &Program, mir: &Mir) -> Self {
         mut local_starts = Vec.new(program.heap)
         mut count = 0_usize
         for local in &mir.locals {
@@ -148,35 +148,35 @@ impl Regions {
         )
     }
 
-    pub fn universal_count(self: &Self) -> usize {
+    pub(parent) fn universal_count(self: &Self) -> usize {
         self.universal_count
     }
 
     /// A region of its own, for a loan or a generic argument of a call.
-    pub fn add(self: &mut Self) -> RegionId {
+    pub(parent) fn add(self: &mut Self) -> RegionId {
         assert(self.values.is_empty())
         self.count += 1
         RegionId.new(self.count - 1)
     }
 
-    pub fn of_local(self: &Self, local: LocalId) -> PlaceRegions {
+    pub(parent) fn of_local(self: &Self, local: LocalId) -> PlaceRegions {
         let slot = local.index()
         let start = self.local_starts[slot]
         PlaceRegions(start:, len: self.local_starts[slot + 1] - start)
     }
 
-    pub fn nth(self: &Self, regions: PlaceRegions, nth: usize) -> RegionId {
+    pub(parent) fn nth(self: &Self, regions: PlaceRegions, nth: usize) -> RegionId {
         assert(nth < regions.len)
         self.lists[regions.start + nth]
     }
 
-    pub fn listed(self: &Self, regions: PlaceRegions) -> &[RegionId] {
+    pub(parent) fn listed(self: &Self, regions: PlaceRegions) -> &[RegionId] {
         &self.lists[regions.start..regions.start + regions.len]
     }
 
     /// The type of a part of a value of the type `ty`, whose regions are `regions`, and the
     /// part's regions, which are among them.
-    pub fn part(
+    pub(parent) fn part(
         self: &mut Self,
         program: &Program,
         ty: TyId,
@@ -211,7 +211,7 @@ impl Regions {
     }
 
     /// The local a region of a local's type is of.
-    pub fn local_of(self: &Self, region: RegionId) -> LocalId {
+    pub(parent) fn local_of(self: &Self, region: RegionId) -> LocalId {
         let after = self.local_starts.as_slice().count_before(|start| *start <= region.index())
         assert(after < self.local_starts.len())
         LocalId.new(after - 1)
@@ -219,7 +219,7 @@ impl Regions {
 
     /// The type of a place and its regions. Each reference the place is reached through goes
     /// to `derefs`, with its region and whether it is a `&mut`, the outermost first.
-    pub fn place(
+    pub(parent) fn place(
         self: &mut Self,
         program: &Program,
         mir: &Mir,
@@ -256,7 +256,7 @@ impl Regions {
         (ty:, regions:)
     }
 
-    pub fn outlives(self: &mut Self, long: RegionId, short: RegionId, at: Point) {
+    pub(parent) fn outlives(self: &mut Self, long: RegionId, short: RegionId, at: Point) {
         if long != short {
             self.constraints.push(Outlives(long:, short:, at:))
         }
@@ -264,7 +264,7 @@ impl Regions {
 
     /// A value of the type `ty`, with the regions `value`, goes to a place of the type with
     /// the regions `place`, as a subtype under `outer`.
-    pub fn relate(
+    pub(parent) fn relate(
         self: &mut Self,
         program: &Program,
         ty: TyId,
@@ -289,7 +289,7 @@ impl Regions {
 
     /// Finds what each region holds: the signature's every point and their own end, a local's
     /// the points where the local is live, and each also what every region it outlives holds.
-    pub fn solve(
+    pub(parent) fn solve(
         self: &mut Self,
         heap: Heap,
         mir: &Mir,

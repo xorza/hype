@@ -13,12 +13,12 @@ use std.vec.Vec
 use token.{Token, TokenId, TokenKind}
 
 /// The tokens of one text, a column a field. The last one is always `Eof`.
-pub struct Tokens { kinds: Vec[TokenKind], starts: Vec[u32] }
+export struct Tokens { kinds: Vec[TokenKind], starts: Vec[u32] }
 
 impl Tokens {
     /// Lexes `text`, which is under 4 GiB. Total: what is wrong goes to `errors` and the tokens
     /// around it still come out.
-    pub fn lex(heap: Heap, text: &Str, errors: &mut Vec[SyntaxError]) -> Tokens {
+    export fn lex(heap: Heap, text: &Str, errors: &mut Vec[SyntaxError]) -> Tokens {
         Lexer.run(heap, text, errors)
     }
 
@@ -36,21 +36,21 @@ impl Tokens {
     }
 
     /// The count of tokens, the closing `Eof` among them.
-    pub fn count(self: &Self) -> usize {
+    export fn count(self: &Self) -> usize {
         self.kinds.len()
     }
 
-    pub fn kind_at(self: &Self, at: usize) -> TokenKind {
+    export fn kind_at(self: &Self, at: usize) -> TokenKind {
         self.kinds[at]
     }
 
-    pub fn get(self: &Self, id: TokenId) -> Token {
+    export fn get(self: &Self, id: TokenId) -> Token {
         let at = id.index()
         Token(kind: self.kinds[at], start: usize.from(self.starts[at]))
     }
 
     /// The last token that starts at `offset` or before, the first where there is none.
-    pub fn at(self: &Self, offset: usize) -> TokenId {
+    export fn at(self: &Self, offset: usize) -> TokenId {
         mut low = 0_usize
         mut high = self.count()
         while high - low > 1 {
@@ -60,12 +60,12 @@ impl Tokens {
         TokenId.new(low)
     }
 
-    pub fn ids(self: &Self) -> Ids {
+    export fn ids(self: &Self) -> Ids {
         Ids(next: 0, end: self.count())
     }
 
     /// Appends the text the token of a `StrText`, a `LineEnd` or a `Char` node stands for to `out`.
-    pub fn push_text(self: &Self, text: &Str, id: TokenId, out: &mut String) {
+    export fn push_text(self: &Self, text: &Str, id: TokenId, out: &mut String) {
         let written = token_text(self, text, id)
         match self.get(id).kind {
             .StrText => unescape(written, out),
@@ -81,20 +81,20 @@ impl Tokens {
     }
 
     /// Where the token is in `text`, the text these tokens were lexed from.
-    pub fn span(self: &Self, text: &Str, id: TokenId) -> Span {
+    export fn span(self: &Self, text: &Str, id: TokenId) -> Span {
         let token = self.get(id)
         Span(start: token.start, end: Lexer.token_end(text, token))
     }
 }
 
 /// The token `id` of `tokens` as written in `text`, the text they were lexed from.
-pub fn token_text(tokens: &Tokens, text: &Str, id: TokenId) -> &Str from text {
+export fn token_text(tokens: &Tokens, text: &Str, id: TokenId) -> &Str from text {
     let span = tokens.span(text, id)
     &text[span.start..span.end]
 }
 
 /// The tokens of a text, one after another.
-pub struct Ids { next: usize, end: usize }
+export struct Ids { next: usize, end: usize }
 
 impl Iterator for Ids {
     type Item = TokenId

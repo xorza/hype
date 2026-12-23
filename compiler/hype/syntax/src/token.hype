@@ -11,7 +11,7 @@ use std.vec.Vec
 /// What a token is. A keyword and a mark each have a kind of their own, so no later stage reads a
 /// token's text to tell them apart.
 @derive(Copy, Eq, Show)
-pub enum TokenKind {
+export enum TokenKind {
     /// A name: a letter or `_`, then letters, digits and `_`, all ASCII.
     Ident,
     /// `_` alone.
@@ -60,6 +60,7 @@ pub enum TokenKind {
     KwEffect,
     KwElse,
     KwEnum,
+    KwExport,
     KwExtern,
     KwFail,
     KwFalse,
@@ -158,6 +159,7 @@ impl TokenKind {
             "effect" => TokenKind.KwEffect,
             "else" => TokenKind.KwElse,
             "enum" => TokenKind.KwEnum,
+            "export" => TokenKind.KwExport,
             "extern" => TokenKind.KwExtern,
             "fail" => TokenKind.KwFail,
             "false" => TokenKind.KwFalse,
@@ -197,7 +199,7 @@ impl TokenKind {
     }
 
     /// The words that are keywords.
-    pub fn keywords(heap: Heap) -> Vec[&Str] {
+    export fn keywords(heap: Heap) -> Vec[&Str] {
         mut words = Vec.new(heap)
         comptime for v in Self.variants {
             if v.name.starts_with("Kw") {
@@ -239,6 +241,7 @@ impl TokenKind {
             .KwEffect => "`effect`",
             .KwElse => "`else`",
             .KwEnum => "`enum`",
+            .KwExport => "`export`",
             .KwExtern => "`extern`",
             .KwFail => "`fail`",
             .KwFalse => "`false`",
@@ -340,18 +343,18 @@ impl TokenKind {
 /// One token: its kind and the offset of its first byte. Its end is not stored: lexing it again
 /// from `start` finds it.
 @derive(Copy)
-pub struct Token { pub kind: TokenKind, pub start: usize }
+export struct Token { export kind: TokenKind, export start: usize }
 
 /// The place of a token among those of its text.
 @derive(Copy, Eq, Hash)
-pub struct TokenId { index: u32 }
+export struct TokenId { index: u32 }
 
 impl TokenId {
-    pub fn new(index: usize) -> TokenId {
+    export fn new(index: usize) -> TokenId {
         TokenId(index: u32.from(index))
     }
 
-    pub fn index(self: Self) -> usize {
+    export fn index(self: Self) -> usize {
         usize.from(self.index)
     }
 }

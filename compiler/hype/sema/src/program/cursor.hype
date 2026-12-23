@@ -12,14 +12,14 @@ use std.cmp.Eq
 use std.marker.Copy
 use std.vec.Vec
 
-pub struct Cursor {
+export struct Cursor {
     pub name: Symbol,
     /// Found as the name is met, the first time.
-    pub slot: Option[Slot],
+    export slot: Option[Slot],
 }
 
 /// What a name stands in.
-pub enum Slot {
+export enum Slot {
     /// After the dot of a value or a type. `variants_of` is the enum, where it is one.
     Member(fields: Vec[OfferedField], functions: Vec[OfferedFunction], variants_of: Option[DefId]),
     /// After the dot of a module.
@@ -36,7 +36,7 @@ pub enum Slot {
 
 /// What a name alone is read as.
 @derive(Copy, Eq)
-pub enum Sense {
+export enum Sense {
     /// A type, a trait or an effect, or a module that one is in.
     NoValue,
     /// A value, or what one is reached through.
@@ -44,27 +44,27 @@ pub enum Sense {
 }
 
 @derive(Copy, Eq)
-pub struct OfferedField {
-    pub name: Symbol,
-    pub ty: TyId,
+export struct OfferedField {
+    export name: Symbol,
+    export ty: TyId,
     /// Its declaration: none of a tuple's.
-    pub node: Option[NodeKey],
+    export node: Option[NodeKey],
 }
 
 @derive(Copy, Eq)
-pub struct OfferedFunction {
-    pub def: DefId,
+export struct OfferedFunction {
+    export def: DefId,
     /// Whether it is called as it is, and not once its trait is brought in.
-    pub is_in_scope: bool,
+    export is_in_scope: bool,
     /// Whether it takes what stands before the dot and nothing more.
-    pub is_alone: bool,
+    export is_alone: bool,
 }
 
 /// A binding, a generic parameter or a `comptime` name.
 @derive(Copy, Eq)
-pub struct OfferedLocal {
-    pub name: Symbol,
-    pub binding: Option[BindingId],
+export struct OfferedLocal {
+    export name: Symbol,
+    export binding: Option[BindingId],
     /// Of a binding, once the types of its body are known.
-    pub holds: Option[Holds],
+    export holds: Option[Holds],
 }

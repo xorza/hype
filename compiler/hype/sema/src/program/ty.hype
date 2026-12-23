@@ -10,20 +10,20 @@ use syntax.node.Mutability
 use syntax.number_type.{FloatType, IntType}
 use value.{Value, ValueId}
 
-pub comptime TyId = Id[TyKind]
+export comptime TyId = Id[TyKind]
 /// A list of types, interned: a function's parameters.
-pub comptime TysId = Id[[TyId]]
+export comptime TysId = Id[[TyId]]
 /// A tuple's fields, interned in the order of their names' text, so two tuples of one set of
 /// fields are one type whatever order each was written in.
-pub comptime TupleId = Id[[TupleField]]
+export comptime TupleId = Id[[TupleField]]
 /// The arguments of a generic definition, interned: a type's or an instance's.
-pub comptime ArgsId = Id[[Arg]]
+export comptime ArgsId = Id[[Arg]]
 /// Positions in a row, in their order. Interned.
 pub comptime PositionsId = Id[[usize]]
 
 /// A type. Interned, so two types are equal exactly when their ids are.
 @derive(Copy, Eq, Hash)
-pub enum TyKind {
+export enum TyKind {
     Bool,
     /// A character, one of Unicode's scalar values.
     Char,
@@ -75,7 +75,7 @@ pub enum TyKind {
 }
 
 @derive(Copy, Eq, Hash, Show)
-pub struct InferVar {
+export struct InferVar {
     pub kind: VarKind,
     /// Its position among the variables of its body.
     pub index: usize,
@@ -95,11 +95,11 @@ pub enum VarKind {
 /// The trait of a `dyn Trait`, `def`, with the arguments of its parameters after `Self`, which
 /// is the type the value has.
 @derive(Copy, Eq, Hash, Show)
-pub struct DynTy { pub def: DefId, pub args: ArgsId, pub threads: ThreadMarks }
+export struct DynTy { export def: DefId, pub args: ArgsId, pub threads: ThreadMarks }
 
 /// What a `fn` type takes and returns.
 @derive(Copy, Eq, Hash, Show)
-pub struct FnTy {
+export struct FnTy {
     pub params: TysId,
     pub ret: TyId,
     /// The parameters the result lives no longer than, as a `Signature` has them.
@@ -118,7 +118,7 @@ pub struct ThreadMarks { pub is_send: bool, pub is_sync: bool }
 
 pub comptime NO_THREADS: ThreadMarks = ThreadMarks(is_send: false, is_sync: false)
 
-pub comptime BOTH_THREADS: ThreadMarks = ThreadMarks(is_send: true, is_sync: true)
+pub(parent) comptime BOTH_THREADS: ThreadMarks = ThreadMarks(is_send: true, is_sync: true)
 
 impl Show for ThreadMarks {
     fn show(self: &Self, out: &mut Writer) {
@@ -157,16 +157,16 @@ pub enum ThreadTrait {
 /// A closure, `def`, in an instance of the function it is written in, whose arguments are
 /// `args`: what its captures' types are written with.
 @derive(Copy, Eq, Hash, Show)
-pub struct ClosureTy { pub def: DefId, pub args: ArgsId }
+export struct ClosureTy { pub def: DefId, pub args: ArgsId }
 
 /// An associated type of a trait, `item`, for the trait's arguments `args`, `Self` the first.
 @derive(Copy, Eq, Hash, Show)
-pub struct AssocTy { pub item: DefId, pub args: ArgsId }
+export struct AssocTy { pub item: DefId, pub args: ArgsId }
 
 /// A generic parameter, by its position among its definition's: a function of an `impl`
 /// block has the block's first, then its own. Its name is what a type prints.
 @derive(Copy, Eq, Hash, Show)
-pub struct ParamTy { pub index: usize, pub name: Symbol, pub marks: Marks }
+export struct ParamTy { pub index: usize, pub name: Symbol, pub marks: Marks }
 
 /// What a type parameter takes that one with no mark refuses.
 @derive(Copy, Eq, Hash, Show)
@@ -189,8 +189,8 @@ pub enum Closing { Dropped, MustClose }
 /// An argument of a generic definition: a type for a type parameter, a value for a
 /// `comptime` one.
 @derive(Copy, Eq, Hash)
-pub enum Arg { Ty(ty: TyId), Value(value: ValueId) }
+export enum Arg { Ty(ty: TyId), Value(value: ValueId) }
 
 /// A field of a tuple.
 @derive(Copy, Eq, Hash)
-pub struct TupleField { pub name: Symbol, pub ty: TyId }
+export struct TupleField { pub name: Symbol, pub ty: TyId }

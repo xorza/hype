@@ -17,7 +17,7 @@ fn start() {
 name = "corpus.tool"
 executable = "tool"
 //- tool/part
-pub fn run() { }
+export fn run() { }
 //- tool/main
 use part.run
 
@@ -26,4 +26,4 @@ fn main() { run() }
 name = "corpus.text"
 executable = "text"
 //- text/parse
-pub fn read() { }
+export fn read() { }

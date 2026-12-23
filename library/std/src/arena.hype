@@ -11,7 +11,7 @@ comptime RUN_MIN = 4096_usize
 /// Memory of another allocator that many values share and that goes back at once where the
 /// arena ends: what is freed before lies unused until then. Containers take a `&` to it, as
 /// `Vec.new(&arena)`, so none outlives it.
-pub struct Arena[A = Heap] {
+export struct Arena[A = Heap] {
     /// Where it is in its runs, apart from the arena, as an allocator is lent with `&`.
     cursor: *mut Cursor,
     alloc: A,
@@ -26,7 +26,7 @@ struct Run { before: Option[*mut Run], size: usize, align: usize }
 
 impl[A: Alloc] Arena[A] {
     /// An arena that holds no run yet.
-    pub fn new(alloc: A) -> Arena[A] {
+    export fn new(alloc: A) -> Arena[A] {
         let block = alloc.alloc(size_of[Cursor](), align_of[Cursor]())
         let cursor: *mut Cursor = block.cast()
         unsafe { cursor.write(Cursor(run: None, next: block, left: 0)) }

@@ -8,40 +8,42 @@ use std.map.Map
 use std.marker.Copy
 use syntax.token.TokenId
 
-pub comptime ModuleId = Id[Module]
+export comptime ModuleId = Id[Module]
 
 /// One source file of a package.
-pub struct Module {
-    pub package: PackageId,
-    pub path: PathId,
+export struct Module {
+    export package: PackageId,
+    export path: PathId,
+    /// The path of the module above, which may be none: that of what stands at the top is empty.
+    pub parent: PathId,
     pub file: FileId,
     /// What the file declares, each under its name.
-    pub items: Map[Symbol, DefId],
+    export items: Map[Symbol, DefId],
     /// What its `use` lines bring in, each under the last name of its path. No name is in
     /// both maps.
-    pub imports: Map[Symbol, Import],
+    export imports: Map[Symbol, Import],
 }
 
 /// One `use` line.
 @derive(Copy, Eq)
-pub struct Import {
-    pub target: Result[Entity, Reported],
+export struct Import {
+    export target: Result[Entity, Reported],
     /// The last name of its path.
     pub name: TokenId,
 }
 
 /// What a name a module declares stands for.
 @derive(Copy, Eq)
-pub enum Entity { Module(module: ModuleId), Def(def: DefId) }
+export enum Entity { Module(module: ModuleId), Def(def: DefId) }
 
 /// The folder of a package that holds its modules' files.
-pub comptime FOLDER: &Str = "src"
+export comptime FOLDER: &Str = "src"
 
 /// The extension of a module's file.
-pub comptime EXTENSION: &Str = "hype"
+export comptime EXTENSION: &Str = "hype"
 
 impl Module {
-    pub fn file(self: &Self) -> FileId {
+    export fn file(self: &Self) -> FileId {
         self.file
     }
 }

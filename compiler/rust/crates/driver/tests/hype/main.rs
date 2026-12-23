@@ -1182,7 +1182,7 @@ fn a_package_reached_by_two_paths_is_loaded_once() {
             ),
             ("json/src/parse.hype", b""),
             ("text/package.hype", b"name = \"mona.text\""),
-            ("text/src/words.hype", b"pub fn f() { 1_i32 }"),
+            ("text/src/words.hype", b"export fn f() { 1_i32 }"),
         ],
     );
     let run = bootstrap(&packages.join("app"), &["check"]);
@@ -1192,10 +1192,10 @@ fn a_package_reached_by_two_paths_is_loaded_once() {
             status: Some(1),
             stdout: String::new(),
             stderr: String::from(
-                "../text/src/words.hype:1:14: error: this value is not used: \
+                "../text/src/words.hype:1:17: error: this value is not used: \
                  `.drop()` discards it
-pub fn f() { 1_i32 }
-             ^^^^^
+export fn f() { 1_i32 }
+                ^^^^^
 "
             ),
         }
@@ -1292,7 +1292,7 @@ fn workspace(group: &str) -> PathBuf {
             ),
             (
                 "libs/lib/src/number.hype",
-                b"pub fn one() -> u8 {\n    1\n}\n\n@test\nfn counts() { }\n",
+                b"export fn one() -> u8 {\n    1\n}\n\n@test\nfn counts() { }\n",
             ),
             (
                 "tool/package.hype",
@@ -1420,14 +1420,17 @@ fn a_program_is_found_among_the_members() {
 fn what_is_wrong_in_a_workspace_is_told_once_and_by_the_shortest_path() {
     let root = workspace("wrong_workspace");
     let write = |file: &str, text: &str| fs::write(root.join(file), text).unwrap();
-    write("libs/lib/src/number.hype", "pub fn one() -> u8 { true }\n");
+    write(
+        "libs/lib/src/number.hype",
+        "export fn one() -> u8 { true }\n",
+    );
     let wrong = |file: &str| {
         gave(
             1,
             "",
             &format!(
-                "{file}:1:22: error: expected `u8`, found `bool`\n\
-                 pub fn one() -> u8 {{ true }}\n                     ^^^^\n"
+                "{file}:1:25: error: expected `u8`, found `bool`\n\
+                 export fn one() -> u8 {{ true }}\n                        ^^^^\n"
             ),
         )
     };

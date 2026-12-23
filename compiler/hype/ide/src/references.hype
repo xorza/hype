@@ -68,7 +68,7 @@ fn trait_of(program: &Program, parent: Parent) -> Option[DefId] {
 
 /// The places in all files that mean one of what is meant at `offset`, in the order they are in. The program
 /// is checked to its end.
-pub fn references(
+export fn references(
     program: &Program,
     file: FileId,
     offset: usize,

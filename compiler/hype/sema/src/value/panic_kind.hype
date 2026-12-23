@@ -5,7 +5,7 @@ use std.marker.Copy
 
 /// A check built into an operation that failed.
 @derive(Copy, Eq, Hash)
-pub enum PanicKind {
+export enum PanicKind {
     /// A result its type does not hold, or a shift by a count its type has no bit for.
     Overflow,
     DivisionByZero,

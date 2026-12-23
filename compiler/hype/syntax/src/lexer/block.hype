@@ -5,12 +5,12 @@ use source.span.Span
 use std.marker.Copy
 
 /// The least quotes that open a block: two are an empty string.
-pub comptime QUOTES_MIN = 3_usize
+pub(parent) comptime QUOTES_MIN = 3_usize
 
 /// A block. The run of quotes that closes it stands first on its line, and the white space before
 /// it is taken from the start of every line.
 @derive(Copy)
-pub struct Block {
+pub(parent) struct Block {
     /// The count of quotes that open it.
     pub quotes: usize,
     /// The offset of the quotes that close it.
@@ -20,7 +20,7 @@ pub struct Block {
 }
 
 /// What the quotes that open a block are followed by.
-pub struct Opened {
+pub(parent) struct Opened {
     /// Text on their own line, where none may stand.
     pub stray: Span,
     /// The block, or `None` where nothing closes it.
@@ -34,7 +34,7 @@ impl Block {
     /// Reads on from the quotes at `open` for the first line that starts with as many: where
     /// the block closes. Quotes that end their own line close it too, for the block that is
     /// written on one line.
-    pub fn open(text: &Str, open: usize) -> Opened {
+    pub(parent) fn open(text: &Str, open: usize) -> Opened {
         let after = quotes_end(text, open)
         let quotes = after - open
         let line_end = line_break(text, after)
@@ -72,14 +72,14 @@ impl Block {
 
     /// Where the text of the line that starts at `line` starts, or the closing quotes: after
     /// the white space the block takes, or as much of it as the line has.
-    pub fn line_start(self: Self, text: &Str, line: usize) -> usize {
+    pub(parent) fn line_start(self: Self, text: &Str, line: usize) -> usize {
         let blank = scan.end_while(text, line, is_indent) - line
         self.settled(text, line + if blank < self.indent { blank } else { self.indent })
     }
 
     /// `at`, or the closing quotes where only a line end stands between: the last line end is
     /// no part of the text.
-    pub fn settled(self: Self, text: &Str, at: usize) -> usize {
+    pub(parent) fn settled(self: Self, text: &Str, at: usize) -> usize {
         let line = self.close - self.indent
         if at >= line {
             return at
@@ -91,7 +91,7 @@ impl Block {
     }
 
     /// Whether the line whose text starts at `at` starts with the block's white space.
-    pub fn is_indented(self: Self, text: &Str, at: usize) -> bool {
+    pub(parent) fn is_indented(self: Self, text: &Str, at: usize) -> bool {
         let indent = &text[self.close - self.indent..self.close]
         match text[..at].strip_suffix(indent) {
             Some(before) => before.ends_with('\n'),
@@ -101,12 +101,12 @@ impl Block {
 }
 
 /// Where the run of quotes at `at` ends.
-pub fn quotes_end(text: &Str, at: usize) -> usize {
+pub(parent) fn quotes_end(text: &Str, at: usize) -> usize {
     scan.end_while(text, at, |byte| byte == '"')
 }
 
 /// Where the run of text at `at` ends: at a substitution, or with its line.
-pub fn text_end(text: &Str, at: usize) -> usize {
+pub(parent) fn text_end(text: &Str, at: usize) -> usize {
     let line_end = line_text_end(text, line_break(text, at))
     match text[at..line_end].find("\${") {
         Some(found) => at + found,
@@ -116,7 +116,7 @@ pub fn text_end(text: &Str, at: usize) -> usize {
 
 /// The end of the text before the line end at `line_break`: a carriage return belongs to the
 /// line end after it.
-pub fn line_text_end(text: &Str, line_break: usize) -> usize {
+pub(parent) fn line_text_end(text: &Str, line_break: usize) -> usize {
     let is_return = line_break < text.len() &&
         line_break > 0 &&
         scan.is_at(text, line_break - 1, '\r')
@@ -124,7 +124,7 @@ pub fn line_text_end(text: &Str, line_break: usize) -> usize {
 }
 
 /// The offset of the first `\n` from `at` on, or the text's end.
-pub fn line_break(text: &Str, at: usize) -> usize {
+pub(parent) fn line_break(text: &Str, at: usize) -> usize {
     scan.end_while(text, at, |byte| byte != '\n')
 }
 

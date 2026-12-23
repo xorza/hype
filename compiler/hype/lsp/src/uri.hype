@@ -9,7 +9,7 @@ use std.vec.Vec
 
 /// The URI of the file at `path`, a path from the root: one for each path, whichever way an editor
 /// would escape it.
-pub fn of_path(heap: Heap, path: &Str) -> String {
+export fn of_path(heap: Heap, path: &Str) -> String {
     of_path_on(&target().os, heap, path)
 }
 

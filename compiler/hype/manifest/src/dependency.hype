@@ -16,18 +16,18 @@ use syntax.tokens.token_text
 /// A package another depends on, as `dependencies` names it, `std: (path: "../std")`, or a pin, which
 /// is written as one.
 @derive(Eq)
-pub struct Dependency {
+export struct Dependency {
     /// What `use` paths into it start with.
-    pub name: Id[Str],
-    pub source: Source,
-    pub stated_by: StatedBy,
+    export name: Id[Str],
+    export source: Source,
+    export stated_by: StatedBy,
     /// Where its name is written.
-    pub at: Span,
+    export at: Span,
 }
 
 /// Where a package is.
 @derive(Eq)
-pub enum Source {
+export enum Source {
     /// In a folder, as written: from that of the file that states it, where it is not absolute. The driver
     /// finds it.
     Folder(path: String),
@@ -37,7 +37,7 @@ pub enum Source {
 
 /// Which file says where a dependency is.
 @derive(Copy, Eq)
-pub enum StatedBy {
+export enum StatedBy {
     /// The one that names it.
     Itself,
     /// That of the workspace, for a member that writes `workspace`.

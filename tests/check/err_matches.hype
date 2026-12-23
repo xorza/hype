@@ -5,16 +5,16 @@ dependencies = (shapes: (path: "shapes"))
 name = "corpus.shapes"
 //- shapes/main
 @non_exhaustive
-pub enum Shape { Circle(r: i32), Empty }
+export enum Shape { Circle(r: i32), Empty }
 @non_exhaustive
-pub enum Unit { One }
+export enum Unit { One }
 //- main
 use shapes.main.{Shape, Unit}
 
 @non_exhaustive
 enum Own { A, B }
 @non_exhaustive
-pub struct Held { a: i32 }
+export struct Held { a: i32 }
 
 enum Sign { Below, Zero, Above }
 struct Name { text: i32 }

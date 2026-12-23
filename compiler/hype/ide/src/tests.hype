@@ -39,7 +39,7 @@ pub fn unchecked(heap: Heap, main: &Str, shapes: &Str) -> Program {
     program
 }
 
-fn file(heap: Heap, name: &Str, text: &Str) -> SourceFile {
+pub fn file(heap: Heap, name: &Str, text: &Str) -> SourceFile {
     SourceFile.new(heap, String.from(heap, name), String.from(heap, text)) catch _ {
         panic("a short text")
     }

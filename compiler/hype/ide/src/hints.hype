@@ -17,13 +17,13 @@ use syntax.node.{Node, NodeId}
 use syntax.token.{TokenId, TokenKind}
 
 /// What is shown right after a name, where the text has nothing.
-pub struct Hint {
+export struct Hint {
     /// The end of the name.
-    pub at: usize,
+    export at: usize,
     /// `: u8`
-    pub text: String,
+    export text: String,
     /// The whole type, where the text leaves out a part.
-    pub ty: Option[String],
+    export ty: Option[String],
 }
 
 /// A longer type is shown without what is in its brackets, as rust-analyzer does past
@@ -32,7 +32,7 @@ comptime LEN_MAX = 25_usize
 
 /// The hints of the names that start in `within`, in the order of the text. A name that is short for a field has
 /// none, as a type after `x:` would read as the field's.
-pub fn hints(program: &Program, file: FileId, within: Span) -> Vec[Hint] {
+export fn hints(program: &Program, file: FileId, within: Span) -> Vec[Hint] {
     let heap = program.heap
     mut hints: Vec[Hint] = Vec.new(heap)
     let names = names_of(program, file) else { return hints }

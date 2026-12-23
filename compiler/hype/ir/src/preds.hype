@@ -3,18 +3,18 @@ use std.alloc.Heap
 use std.vec.Vec
 
 /// The blocks that lead to each block of a function, one twice where it does by either way.
-pub struct Preds {
+export struct Preds {
     list: Vec[BlockId],
     /// Where in the list those of each block start, by its index, and at last where they end.
     starts: Vec[usize],
 }
 
 impl Preds {
-    pub fn new(heap: Heap) -> Self {
+    export fn new(heap: Heap) -> Self {
         Preds(list: Vec.new(heap), starts: Vec.new(heap))
     }
 
-    pub fn find(self: &mut Self, function: &Function) {
+    export fn find(self: &mut Self, function: &Function) {
         let count = function.blocks.len()
         // How many each has, two places on, so that the sums are where they start, a place on.
         self.starts.clear()
@@ -40,7 +40,7 @@ impl Preds {
         }
     }
 
-    pub fn of(self: &Self, block: BlockId) -> &[BlockId] {
+    export fn of(self: &Self, block: BlockId) -> &[BlockId] {
         &self.list[self.starts[block.index()]..self.starts[block.index() + 1]]
     }
 }

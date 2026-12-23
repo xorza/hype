@@ -30,7 +30,7 @@ struct Held { region: RegionId, of: RegionId }
 /// What a caller knows a body's function by: the trait's where it is of an impl, or else the
 /// one it is an instance of. A closure's own signature, and a comptime value's, declares no
 /// parameter.
-pub fn declared(body: Body, program: &Program) -> Option[Instance] {
+pub(parent) fn declared(body: Body, program: &Program) -> Option[Instance] {
     if program.signatures[body.def] != Lazy.Done(Ok(body.signature)) {
         return None
     }
@@ -42,7 +42,7 @@ pub fn declared(body: Body, program: &Program) -> Option[Instance] {
 
 /// What the region at a position of the result's is by the signature a caller knows, where that
 /// states no parameter for it: of a type parameter's argument or of an associated type.
-pub fn param_region(borrowck: &Borrowck, position: usize) -> Option[DeclaredRegion] {
+pub(parent) fn param_region(borrowck: &Borrowck, position: usize) -> Option[DeclaredRegion] {
     let Instance(def:, ..) = declared(borrowck.body, borrowck.program)?
     let ret = borrowck.program.signature(def).ret
     mut next = 0_usize
@@ -60,7 +60,7 @@ pub fn param_region(borrowck: &Borrowck, position: usize) -> Option[DeclaredRegi
 /// every other one of the same: a call holds the first to outlive the argument's, and the
 /// argument's to outlive the second, as [`relate_declared`](Self::relate_declared) does, and
 /// those of two parameters that the bounds make [one](borrowck.same_regions).
-pub fn known_by_params(borrowck: &Borrowck, heap: Heap, known: &mut [BitSet[Region]]) {
+pub(parent) fn known_by_params(borrowck: &Borrowck, heap: Heap, known: &mut [BitSet[Region]]) {
     let program = borrowck.program
     let Instance(def:, args:) = declared(borrowck.body, program) else { return }
     if program.args.get(args).is_empty() {

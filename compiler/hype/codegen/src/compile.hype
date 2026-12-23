@@ -19,7 +19,7 @@ use x86_64.assembler.X64Assembler
 
 /// The code of a program that starts at `entry`, its `main`, for the target it is checked
 /// for. For a program that is checked and has no error.
-pub fn compile(
+export fn compile(
     heap: Heap,
     program: &Program,
     entry: InstanceId,

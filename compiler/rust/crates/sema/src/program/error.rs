@@ -10,6 +10,7 @@ use syntax::{Mutability, Node, NodeId, NodeList, NumberType, Safety};
 
 use crate::machine::Machine;
 use crate::program::Program;
+use crate::program::audience::Audience;
 use crate::program::def::{DefId, DefKind};
 use crate::program::entry::Entry;
 use crate::program::generic_param::GenericKind;
@@ -312,22 +313,30 @@ pub(crate) enum SemaError {
     Unresolved {
         at: Location,
     },
-    /// A name used outside the module it is private to. `at` is the name.
-    Private {
+    /// A name used where it is not seen: `seen` tells who sees it. `at` is the name.
+    Unseen {
         at: Location,
         declared: Location,
+        seen: Audience,
     },
-    /// The field `name`, used outside its struct's module at something else than its name.
-    PrivateField {
+    /// The field `name`, used where it is not seen at something else than its name.
+    UnseenField {
         name: Symbol,
         at: Location,
         declared: Location,
+        seen: Audience,
     },
-    /// A private type, trait or effect named in what a `pub` item declares. `at` is the
-    /// name.
-    PrivateInPub {
+    /// A type, trait or effect that `seen` sees, named in what `audience`, which is more, sees.
+    /// `at` is the name.
+    SeenByFewer {
         at: Location,
         declared: Location,
+        seen: Audience,
+        audience: Audience,
+    },
+    /// `pub(parent)` in a module with none above it. `at` is the `pub`.
+    ParentAtTop {
+        at: Location,
     },
     /// `Self` outside every `impl` block.
     SelfOutsideImpl {
@@ -1188,7 +1197,7 @@ pub(crate) enum SemaError {
     VariantOutOfPattern {
         at: Location,
     },
-    /// `@non_exhaustive` on what is no `pub enum`.
+    /// `@non_exhaustive` on what is no `export enum`.
     NonExhaustiveMarker {
         at: Location,
     },
@@ -2187,24 +2196,45 @@ impl SemaError {
             }
             Self::UnresolvedPath { at } => (String::from("no module or item is at this path"), at),
             Self::Unresolved { at } => (format!("`{}` is not declared", text(at)), at),
-            Self::Private { at, declared } => {
+            Self::Unseen { at, declared, seen } => {
                 notes = note("declared here", declared);
-                (format!("`{}` is private to its module", text(at)), at)
-            }
-            Self::PrivateField { name, at, declared } => {
-                notes = note("declared here", declared);
-                let message = format!("the field `{}` is private to its module", symbol(name));
+                let message = format!("`{}` {}", text(at), private_to(program, seen));
                 (message, at)
             }
-            Self::PrivateInPub { at, declared } => {
+            Self::UnseenField {
+                name,
+                at,
+                declared,
+                seen,
+            } => {
+                notes = note("declared here", declared);
+                let private = private_to(program, seen);
+                (format!("the field `{}` {private}", symbol(name)), at)
+            }
+            Self::SeenByFewer {
+                at,
+                declared,
+                seen,
+                audience,
+            } => {
                 notes = note("declared here", declared);
                 let message = format!(
-                    "`{}` is private: what a `pub` item declares names only `pub` types, traits \
-                     and effects",
-                    text(at)
+                    "`{}` {}, and {} names it",
+                    text(at),
+                    private_to(program, seen),
+                    match audience {
+                        Audience::Module => unreachable!("a module's own names whatever it sees"),
+                        Audience::Under(_) => "what is `pub(parent)`",
+                        Audience::Package => "what is `pub`",
+                        Audience::Everyone => "what is `export`",
+                    }
                 );
                 (message, at)
             }
+            Self::ParentAtTop { at } => (
+                String::from("no module is above this one, so `pub(parent)` is `pub`: write that"),
+                at,
+            ),
             Self::SelfOutsideImpl { at } => (
                 String::from("`Self` is the type of an `impl` block, and this is in none"),
                 at,
@@ -3292,7 +3322,7 @@ impl SemaError {
             ),
             Self::NonExhaustiveMarker { at } => (
                 String::from(
-                    "`@non_exhaustive` marks a `pub enum`, whose variants other packages match",
+                    "`@non_exhaustive` marks an `export enum`, whose variants other packages match",
                 ),
                 at,
             ),
@@ -3754,5 +3784,24 @@ impl SemaError {
             place: Place::Span(location),
             notes,
         }
+    }
+}
+
+/// What keeps something from where it is named, that `seen` sees.
+fn private_to(program: &Program, seen: Audience) -> String {
+    match seen {
+        Audience::Module => String::from("is private to its module"),
+        Audience::Under(path) => {
+            let names: Vec<_> = program.paths[path]
+                .iter()
+                .map(|&name| &program.symbols[name])
+                .collect();
+            format!(
+                "is private to `{}` and the modules under it",
+                names.join(".")
+            )
+        }
+        Audience::Package => String::from("is private to its package"),
+        Audience::Everyone => unreachable!("every module sees what is `export`"),
     }
 }

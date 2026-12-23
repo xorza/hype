@@ -17,7 +17,7 @@ File
         Param mutability=Mutable name=n
           ty: Name i32
       ret: Name i32
-    Fn visibility=Public asyncness=Plain safety=Safe linkage=Own name=load
+    Fn visibility=Package asyncness=Plain safety=Safe linkage=Own name=load
       params:
         Param mutability=Shared name=path
           ty: Unary op=Ref
@@ -90,7 +90,7 @@ File
         statements:
           Unary op=Deref
             operand: Name p
-    Fn visibility=Public asyncness=Plain safety=Unsafe linkage=Extern name=close
+    Fn visibility=Package asyncness=Plain safety=Unsafe linkage=Extern name=close
       params:
         Param mutability=Shared name=fd
           ty: Name i32
@@ -251,12 +251,12 @@ File
       body: Block
         statements:
           Name inner
-    Fn visibility=Public asyncness=Async safety=Unsafe linkage=Extern name=wait
+    Fn visibility=Package asyncness=Async safety=Unsafe linkage=Extern name=wait
       params:
         Param mutability=Shared name=fd
           ty: Name i32
       ret: Name i32
-    Fn visibility=Public asyncness=Async safety=Unsafe linkage=Extern name=whole variadic=...
+    Fn visibility=Package asyncness=Async safety=Unsafe linkage=Extern name=whole variadic=...
       docs:
         Doc /// Each part a function may have.
       attributes:
@@ -350,3 +350,20 @@ File
               callee: Name next
     Fn visibility=Private asyncness=Plain safety=Safe linkage=Own name=main
       body: Block
+    Fn visibility=Parent asyncness=Plain safety=Safe linkage=Own name=near
+      body: Block
+    Fn visibility=Parent asyncness=Async safety=Unsafe linkage=Extern name=all_near
+      attributes:
+        Attribute
+          value: Name inline
+      ret: Name i32
+    Fn visibility=Exported asyncness=Plain safety=Unsafe linkage=Own name=wide
+      body: Block
+    Fn visibility=Private asyncness=Plain safety=Safe linkage=Own name=parent
+      params:
+        Param mutability=Shared name=parent
+          ty: Name i32
+      ret: Name i32
+      body: Block
+        statements:
+          Name parent

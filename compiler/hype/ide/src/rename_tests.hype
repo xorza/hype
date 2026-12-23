@@ -33,7 +33,7 @@ fn program(heap: Heap, main: &Str, shapes: &Str) -> Program {
         release: None,
     )
     let other = program.add_package(file(heap, "/other/package.hype", "name = \"a.other\""), place)
-    let text = "pub fn far(near: u8) { }\n"
+    let text = "export fn far(near: u8) { }\n"
     program.add_module(other, &["far"], file(heap, "/other/src/far.hype", text)).drop()
     let name = program.symbols.intern("other")
     program.add_dependency(package, name, other)

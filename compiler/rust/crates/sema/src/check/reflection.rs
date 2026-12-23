@@ -5,8 +5,8 @@ use syntax::{IntType, Node, NodeId, NodeList, TokenId};
 
 use crate::check::{Checker, Expect, FieldName, FieldsOf, LoopFrame};
 use crate::hir::{BindingId, Expr, ExprId};
-use crate::program::def::DefId;
 use crate::program::error::{Expected, SemaError};
+use crate::program::module::ModuleId;
 use crate::program::reflected::{FieldsIn, Reflected};
 use crate::program::reported::Reported;
 use crate::program::ty::{TyId, TyKind};
@@ -255,15 +255,13 @@ impl Checker<'_> {
         })
     }
 
-    /// Whether the body being checked may name what the struct `def` keeps to its module, of a
-    /// value of the type that `is_of` tells.
-    pub(super) fn sees_private(&self, def: DefId, is_of: impl FnOnce(TyId) -> bool) -> bool {
-        let program = &*self.names.program;
-        let declared = program.defs[def].module;
+    /// The module whose sight the body being checked has of the fields of a type, which `is_of`
+    /// tells.
+    pub(super) fn seeing_module(&self, is_of: impl FnOnce(TyId) -> bool) -> ModuleId {
         let body = self.function.expect("a body is being checked");
-        match program.sees_as_impl(body) {
-            Some((ty, module)) if is_of(ty) => module == declared,
-            _ => self.names.module() == declared,
+        match self.names.program.sees_as_impl(body) {
+            Some((ty, module)) if is_of(ty) => module,
+            _ => self.names.module(),
         }
     }
 

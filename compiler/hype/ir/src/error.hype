@@ -5,7 +5,7 @@ use std.marker.Copy
 
 /// A program with nothing wrong that asks for what its target has none of.
 @derive(Copy, Eq)
-pub enum Unbuilt {
+export enum Unbuilt {
     /// A call of an external function on Linux, where an executable links no library.
     NoExtern(callee: DefId),
     /// A system call in `caller` on macOS or Windows, which is asked through its library.

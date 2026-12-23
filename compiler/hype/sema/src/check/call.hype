@@ -21,6 +21,7 @@ use check.traits.{has_bound_method, oblige, trait_call, trait_candidates, trait_
 use collections.id.Run
 use hir.{Borrow, Expr, ExprId}
 use program.{NO_ARGS, NO_EFFECTS}
+use program.audience.{Audience, sees}
 use program.def.{Def, DefId, DefKind}
 use program.error.{ArgOf, Expected, FieldsOwner, NumberFunction, SemaError}
 use program.impl_block.Owner
@@ -41,7 +42,7 @@ use resolve.type_names.member_with_args
 use resolve.types.param_before_dot
 use std.mem.replace
 use std.panic.{assert, panic, unreachable}
-use syntax.node.{Mutability, Node, NodeId, NodeList, Visibility}
+use syntax.node.{Mutability, Node, NodeId, NodeList}
 use syntax.number_type.FloatType
 use syntax.token.TokenId
 use value.ValueId
@@ -51,7 +52,7 @@ use value.ValueId
 /// Holds each argument a call gives past a variadic function's parameters to the types
 /// C's promotions leave: an `i32`, `u32`, `i64`, `u64`, `isize`, `usize`, `f64` or a raw
 /// pointer.
-pub fn check_variadic(checker: &mut Checker) {
+pub(parent) fn check_variadic(checker: &mut Checker) {
     for expr in checker.exprs.ids() {
         let (callee:, args:) = match checker.exprs[expr] {
             .Call(callee:, args:, ..) => (callee:, args:),
@@ -81,7 +82,7 @@ pub fn check_variadic(checker: &mut Checker) {
     }
 }
 
-pub fn is_passed_in_a_register(checker: &Checker, ty: TyId) -> bool {
+pub(parent) fn is_passed_in_a_register(checker: &Checker, ty: TyId) -> bool {
     match checker.kind(ty) {
         .Bool | .Int(..) | .Float(..) | .Error => true,
         // One to a value of no size its type states is two words.
@@ -107,7 +108,7 @@ pub fn is_passed_in_a_register(checker: &Checker, ty: TyId) -> bool {
 
 /// A type as a definition declares it, `ty`, for the arguments `args` of its generic
 /// parameters.
-pub fn declared(checker: &mut Checker, ty: TyId, args: ArgsId) -> TyId {
+pub(parent) fn declared(checker: &mut Checker, ty: TyId, args: ArgsId) -> TyId {
     if checker.names.program.args.get(args).is_empty() {
         return ty
     }
@@ -117,7 +118,7 @@ pub fn declared(checker: &mut Checker, ty: TyId, args: ArgsId) -> TyId {
 /// The generic arguments of `def` where it is named at `node`, with the arguments
 /// `written`: each after them is inferred by the end of the body, as an expression
 /// takes no default.
-pub fn item_args(
+pub(parent) fn item_args(
     checker: &mut Checker,
     def: DefId,
     written: StatedArgs,
@@ -194,7 +195,7 @@ fn method_args(
 /// Pushes the arguments of the generic parameters `params` of `def`, a part of its run,
 /// to `arg_stack`: those `written`, then a variable for each after them. Whether any is
 /// a variable; on an error, `arg_stack` is as it was.
-pub fn push_args(
+pub(parent) fn push_args(
     checker: &mut Checker,
     def: DefId,
     params: Run,
@@ -226,7 +227,7 @@ pub fn push_args(
             None => None,
         }
         let arg: Result[Arg, Reported] = match stated, param.kind {
-            Some(arg), _ => { types.arg(&mut checker.names, def, param, arg, Visibility.Private) },
+            Some(arg), _ => { types.arg(&mut checker.names, def, param, arg, Audience.Module) },
             None, .Ty(marks: stated, ..) => {
                 mut marks = stated
                 if is_trait_self {
@@ -261,7 +262,7 @@ pub fn push_args(
 
 /// The arguments of `def` pushed to `arg_stack` since it was `mark` long, named at
 /// `node`: where any is a variable, it is to be known by the end of the body.
-pub fn take_args(
+pub(parent) fn take_args(
     checker: &mut Checker,
     def: DefId,
     mark: usize,
@@ -278,7 +279,7 @@ pub fn take_args(
 
 /// Binds each variable of `args` that is free to the error: what is reported says why
 /// nothing states it.
-pub fn forget_args(checker: &mut Checker, args: ArgsId) {
+pub(parent) fn forget_args(checker: &mut Checker, args: ArgsId) {
     for nth in 0..checker.names.program.args.get(args).len() {
         match checker.names.program.args.get(args)[nth] {
             .Ty(ty) => forget_ty(checker, ty),
@@ -288,7 +289,7 @@ pub fn forget_args(checker: &mut Checker, args: ArgsId) {
 }
 
 /// As [`forget_args`](forget_args), of each variable in `ty`.
-pub fn forget_ty(checker: &mut Checker, ty: TyId) {
+pub(parent) fn forget_ty(checker: &mut Checker, ty: TyId) {
     let ty = checker.infer.resolve(&checker.names.program.types, ty)
     match checker.kind(ty) {
         .Infer(var) => checker.infer.bind(var, checker.error),
@@ -335,7 +336,7 @@ fn forget_value(checker: &mut Checker, value: ValueId) {
 }
 
 /// A call, written where `expect` says what takes its result.
-pub fn call(
+pub(parent) fn call(
     checker: &mut Checker,
     callee: NodeId,
     args: NodeList,
@@ -520,7 +521,7 @@ fn call_on_type(
 }
 
 /// Checks the arguments of a call that nothing states the parameters of, each by itself.
-pub fn arguments_alone(checker: &mut Checker, args: NodeList) {
+pub(parent) fn arguments_alone(checker: &mut Checker, args: NodeList) {
     for nth in 0..args.len() {
         let arg = match checker.names.node(checker.names.nth(args, nth)) {
             .Labeled(value:, ..) => value,
@@ -537,7 +538,7 @@ pub fn arguments_alone(checker: &mut Checker, args: NodeList) {
 /// does and no value, with the generic arguments written after it: a name that is no
 /// binding, or a member of a module. Anything else such a name stands for has no
 /// function to call, and is reported.
-pub fn type_before_dot(
+pub(parent) fn type_before_dot(
     checker: &mut Checker,
     base: NodeId,
     callee: NodeId,
@@ -603,9 +604,9 @@ fn has_own_method(checker: &mut Checker, owner: Owner, ty: TyId, symbol: Symbol)
 }
 
 /// Whether the module being checked may name the function `def`.
-pub fn may_call(checker: &Checker, def: DefId) -> bool {
+pub(parent) fn may_call(checker: &Checker, def: DefId) -> bool {
     let named = checker.names.program.defs[def]
-    named.visibility != Visibility.Private || named.module == checker.names.module()
+    sees(checker.names.program, checker.names.module(), named.module, named.visibility)
 }
 
 /// The function `name` that the blocks of the type `owner` hold, with its generic arguments.
@@ -678,10 +679,8 @@ fn method_named(
         None => None,
     }
     let def = found else { fail checker.names.error(SemaError.NoMethod(of:, at:)) }
-    let Def(visibility:, module:, ..) = checker.names.program.defs[def]
-    if visibility == Visibility.Private && module != checker.names.module() {
-        let declared = checker.names.program.def_location(def)
-        fail checker.names.error(SemaError.Private(at:, declared:))
+    if !may_call(checker, def) {
+        fail checker.names.unseen(def, at)
     }
     checker.names.used(def, at)
     Ok(def)
@@ -806,7 +805,7 @@ fn signature_with_receiver(
 
 /// Whose blocks hold the functions of the type `ty` itself, and the arguments it has for their parameters:
 /// `None` of one that has functions of traits alone.
-pub fn owner_of(checker: &mut Checker, ty: TyId) -> Option[(owner: Owner, args: ArgsId)] {
+pub(parent) fn owner_of(checker: &mut Checker, ty: TyId) -> Option[(owner: Owner, args: ArgsId)] {
     Some(match checker.kind(ty) {
         .Adt(def:, args:) => (owner: Owner.Adt(def), args:),
         .Bool | .Char | .Int(..) | .Float(..) => (owner: Owner.Builtin(ty), args: NO_ARGS),
@@ -863,7 +862,7 @@ fn method_of(
 /// A call of the function `def`, with the generic arguments `instance`, and the
 /// arguments written, after `receiver` where it is a method called on one, where `expect`
 /// takes the result.
-pub fn call_function(
+pub(parent) fn call_function(
     checker: &mut Checker,
     def: DefId,
     receiver: Option[ExprId],
@@ -1030,7 +1029,7 @@ fn no_arguments(checker: &mut Checker, args: NodeList, node: NodeId) {
 
 /// `value.drop()`: a place ends whatever its type, and a value in no place as it is. A
 /// must-close value ends by being closed alone.
-pub fn drop(checker: &mut Checker, value: NodeId, args: NodeList, node: NodeId) -> ExprId {
+pub(parent) fn drop(checker: &mut Checker, value: NodeId, args: NodeList, node: NodeId) -> ExprId {
     no_arguments(checker, args, node)
     let value = place(checker, value, Expect.Anything)
     let ty = checker.ty(value)

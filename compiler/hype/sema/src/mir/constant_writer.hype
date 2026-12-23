@@ -29,7 +29,12 @@ struct NotConstant { }
 
 /// The data `expr` is, where it is a constant of a type that names no type parameter: a
 /// binding's own, or new. `env` is the bounds the body of `hir` holds to.
-pub fn constant_data(program: &mut Program, hir: &Hir, env: Run, expr: ExprId) -> Option[GlobalId] {
+pub(parent) fn constant_data(
+    program: &mut Program,
+    hir: &Hir,
+    env: Run,
+    expr: ExprId,
+) -> Option[GlobalId] {
     match hir.exprs[expr] {
         .Global(global) => return Some(global),
         .Literal(..) | .Struct(..) | .Variant(..) | .ArrayOf(..) | .Ref(..) | .Unsize(..) => { },

@@ -2,7 +2,7 @@
 
 /// `a + b`.
 @lang(add)
-pub trait Add[Rhs] {
+export trait Add[Rhs] {
     type Output
 
     fn add(self: Self, rhs: Rhs) -> Self.Output
@@ -10,7 +10,7 @@ pub trait Add[Rhs] {
 
 /// `a - b`.
 @lang(sub)
-pub trait Sub[Rhs] {
+export trait Sub[Rhs] {
     type Output
 
     fn sub(self: Self, rhs: Rhs) -> Self.Output
@@ -18,7 +18,7 @@ pub trait Sub[Rhs] {
 
 /// `a * b`.
 @lang(mul)
-pub trait Mul[Rhs] {
+export trait Mul[Rhs] {
     type Output
 
     fn mul(self: Self, rhs: Rhs) -> Self.Output
@@ -26,7 +26,7 @@ pub trait Mul[Rhs] {
 
 /// `a / b`.
 @lang(div)
-pub trait Div[Rhs] {
+export trait Div[Rhs] {
     type Output
 
     fn div(self: Self, rhs: Rhs) -> Self.Output
@@ -34,7 +34,7 @@ pub trait Div[Rhs] {
 
 /// `a % b`.
 @lang(rem)
-pub trait Rem[Rhs] {
+export trait Rem[Rhs] {
     type Output
 
     fn rem(self: Self, rhs: Rhs) -> Self.Output
@@ -42,7 +42,7 @@ pub trait Rem[Rhs] {
 
 /// `-a`.
 @lang(neg)
-pub trait Neg {
+export trait Neg {
     type Output
 
     fn neg(self: Self) -> Self.Output
@@ -50,38 +50,38 @@ pub trait Neg {
 
 /// `a += b`, which a type with `+` alone does not have.
 @lang(add_assign)
-pub trait AddAssign[Rhs] {
+export trait AddAssign[Rhs] {
     fn add_assign(self: &mut Self, rhs: Rhs)
 }
 
 /// `a -= b`.
 @lang(sub_assign)
-pub trait SubAssign[Rhs] {
+export trait SubAssign[Rhs] {
     fn sub_assign(self: &mut Self, rhs: Rhs)
 }
 
 /// `a *= b`.
 @lang(mul_assign)
-pub trait MulAssign[Rhs] {
+export trait MulAssign[Rhs] {
     fn mul_assign(self: &mut Self, rhs: Rhs)
 }
 
 /// `a /= b`.
 @lang(div_assign)
-pub trait DivAssign[Rhs] {
+export trait DivAssign[Rhs] {
     fn div_assign(self: &mut Self, rhs: Rhs)
 }
 
 /// `a %= b`.
 @lang(rem_assign)
-pub trait RemAssign[Rhs] {
+export trait RemAssign[Rhs] {
     fn rem_assign(self: &mut Self, rhs: Rhs)
 }
 
 /// `a[i]` where the place is read or borrowed. By a range, `a[b..c]`, it is most often a slice, so
 /// `Output` may have no size of its own.
 @lang(index)
-pub trait Index[Idx] {
+export trait Index[Idx] {
     @unsized
     type Output
 
@@ -90,13 +90,13 @@ pub trait Index[Idx] {
 
 /// `a[i]` where the place is assigned or borrowed to change.
 @lang(index_mut)
-pub trait IndexMut[Idx]: Index[Idx] {
+export trait IndexMut[Idx]: Index[Idx] {
     fn index_mut(self: &mut Self, index: Idx) -> &mut Self.Output
 }
 
 /// What runs where a value of a type ends: where its block ends, at `.drop()`, or where its
 /// place is given another. The fields end after it, in the order declared.
 @lang(destroy)
-pub trait Destroy {
+export trait Destroy {
     fn destroy(self: &mut Self)
 }

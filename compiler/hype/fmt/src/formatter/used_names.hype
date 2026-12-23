@@ -13,7 +13,7 @@ use syntax.tokens.token_text
 pub struct UsedNames { module: Vec[TokenId], names: Vec[TokenId] }
 
 /// A `use` of a run of them.
-pub struct UseLine {
+pub(parent) struct UseLine {
     pub names: UsedNames,
     /// As it is written in the text.
     pub ops: Vec[Op],
@@ -92,7 +92,7 @@ struct Keyed { key: String, line: UseLine }
 
 /// Neighbouring `use` lines: those of one module are one, and they and the names in each are in
 /// order.
-pub fn use_run(f: &mut Formatter, run: Vec[UseLine]) {
+pub(parent) fn use_run(f: &mut Formatter, run: Vec[UseLine]) {
     let heap = f.heap
     let ast = f.ast
     let text = f.text

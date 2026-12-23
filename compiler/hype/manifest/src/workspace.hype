@@ -15,14 +15,14 @@ use syntax.node.{Node, NodeId}
 use unsafe_list.UnsafeList
 
 /// The name of a workspace's file.
-pub comptime WORKSPACE_FILE: &Str = "workspace.hype"
+export comptime WORKSPACE_FILE: &Str = "workspace.hype"
 
 /// The member that lies in the workspace's own folder.
-pub comptime ROOT: &Str = "."
+export comptime ROOT: &Str = "."
 
 /// What a `workspace.hype` states.
 @derive(Eq)
-pub struct Workspace {
+export struct Workspace {
     members: Vec[Member],
     allow_unsafe: Option[UnsafeList],
     dependencies: Vec[Dependency],
@@ -31,9 +31,9 @@ pub struct Workspace {
 
 /// A package of a workspace.
 @derive(Eq)
-pub struct Member {
+export struct Member {
     /// Its folder from the workspace's, with a `/` between names, or `ROOT`.
-    pub path: String,
+    export path: String,
     pub at: Span,
 }
 
@@ -57,7 +57,7 @@ impl Workspace {
     /// Reads the tree of a workspace's file, `text` the text it was parsed from. Everything
     /// wrong is appended to `errors`, and a file with an error, one of syntax among them, is no
     /// workspace's.
-    pub fn read(
+    export fn read(
         heap: Heap,
         ast: &Ast,
         text: &Str,
@@ -106,22 +106,22 @@ impl Workspace {
     }
 
     /// Its packages, in the order written.
-    pub fn members(self: &Self) -> &[Member] {
+    export fn members(self: &Self) -> &[Member] {
         self.members.as_slice()
     }
 
     /// The packages that may have `unsafe` code beside its members, whichever of those is built.
-    pub fn allow_unsafe(self: &Self) -> Option[&UnsafeList] {
+    export fn allow_unsafe(self: &Self) -> Option[&UnsafeList] {
         self.allow_unsafe.as_ref()
     }
 
     /// What its members may take by `workspace`, in the order written.
-    pub fn dependencies(self: &Self) -> &[Dependency] {
+    export fn dependencies(self: &Self) -> &[Dependency] {
         self.dependencies.as_slice()
     }
 
     /// The packages that take the place of any other of their names, whichever member is built.
-    pub fn pins(self: &Self) -> &[Dependency] {
+    export fn pins(self: &Self) -> &[Dependency] {
         self.pins.as_slice()
     }
 }

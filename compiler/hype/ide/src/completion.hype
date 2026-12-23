@@ -3,6 +3,7 @@
 use hover.{declaration, docs_of, docs_text}
 use sema.program.{Program, builtin}
 use sema.program.adt.variants
+use sema.program.audience.sees
 use sema.program.cursor.{OfferedField, OfferedFunction, OfferedLocal, Sense, Slot}
 use sema.program.def.{DefId, DefKind}
 use sema.program.member_key.NodeKey
@@ -20,26 +21,26 @@ use std.marker.Copy
 use std.panic.{assert, panic}
 use std.string.String
 use std.vec.Vec
-use syntax.node.{Node, Visibility}
+use syntax.node.Node
 use syntax.token.TokenKind
 use text_edit.TextEdit
 use used_lines.{UsedLines, path_before}
 
 /// A text with a name of the server's own in the place of the word the cursor is in, or before nothing.
-pub struct AskedText {
-    pub text: String,
+export struct AskedText {
+    export text: String,
     /// The word in the text as it was.
-    pub word: Span,
+    export word: Span,
     /// Where the cursor was, in the word or at an end of it.
     pub cursor: usize,
 }
 
 /// The name that stands where the cursor is. A program that has it too is answered as if the cursor were there.
-pub comptime CURSOR_NAME: &Str = "name_under_the_cursor"
+export comptime CURSOR_NAME: &Str = "name_under_the_cursor"
 
 impl AskedText {
     /// `None` where a number is written.
-    pub fn new(heap: Heap, text: &Str, cursor: usize) -> Option[AskedText] {
+    export fn new(heap: Heap, text: &Str, cursor: usize) -> Option[AskedText] {
         let bytes = text.as_bytes()
         mut start = cursor
         while start > 0 && is_of_word(bytes[start - 1]) {
@@ -66,31 +67,31 @@ fn is_digit(byte: u8) -> bool {
     byte >= 0x30 && byte <= 0x39
 }
 
-pub struct Completion {
+export struct Completion {
     /// What an item takes the place of.
-    pub at: Span,
-    pub items: Vec[Item],
+    export at: Span,
+    export items: Vec[Item],
     /// Whether more letters may bring items that are not here.
-    pub is_incomplete: bool,
+    export is_incomplete: bool,
 }
 
-pub struct Item {
-    pub name: String,
-    pub kind: ItemKind,
-    pub form: Form,
-    pub rank: Rank,
+export struct Item {
+    export name: String,
+    export kind: ItemKind,
+    export form: Form,
+    export rank: Rank,
     /// A type, or a function's head.
-    pub detail: String,
+    export detail: String,
     /// The path of the module it is brought in from, where it is.
-    pub from: Option[String],
+    export from: Option[String],
     /// Markdown.
-    pub docs: String,
+    export docs: String,
     /// The line that brings it in.
-    pub used: Option[TextEdit],
+    export used: Option[TextEdit],
 }
 
 @derive(Copy, Eq, Show)
-pub enum ItemKind {
+export enum ItemKind {
     Function,
     Method,
     Field,
@@ -109,7 +110,7 @@ pub enum ItemKind {
 
 /// What is written after the name.
 @derive(Copy, Eq)
-pub enum Form {
+export enum Form {
     Nothing,
     /// Parentheses, with nothing to write in them.
     Empty,
@@ -121,7 +122,7 @@ pub enum Form {
 
 /// Which come first.
 @derive(Copy, Eq)
-pub enum Rank {
+export enum Rank {
     /// What the body or the value itself declares.
     Near,
     /// What the module declares or brings in.
@@ -136,7 +137,7 @@ comptime AWAY_COUNT_MAX: usize = 100
 
 /// What may stand in the place of the word in `file`, whose text is `asked`'s: of `program`, whose check met the name.
 /// `text` is the one that was before.
-pub fn completion(
+export fn completion(
     program: &Program,
     file: FileId,
     asked: &AskedText,
@@ -268,7 +269,7 @@ impl Offers {
             _ => { panic("a function of a type is in the scope of each module") },
         }
         let name = self.program.name(trait_def)
-        if self.program.defs[trait_def].visibility == Visibility.Private {
+        if !self.sees(trait_def) {
             return
         }
         if self.bring_in(function.def, self.program.defs[trait_def].module, name) {
@@ -321,11 +322,17 @@ impl Offers {
         self.last().detail = in_one_line(program.heap, detail.as_str())
     }
 
+    /// Whether the module being completed names `def`.
+    fn sees(self: &Self, def: DefId) -> bool {
+        let def = self.program.defs[def]
+        sees(self.program, self.module, def.module, def.visibility)
+    }
+
     /// The items of a module that this one may name.
     fn items_of(self: &mut Self, module: ModuleId, rank: Rank, form: Form) {
         let program = self.program
         for (value: def, ..) in &program.module(module).items {
-            if program.defs[*def].visibility == Visibility.Public || module == self.module {
+            if self.sees(*def) {
                 self.item(*def, rank, form)
             }
         }
@@ -355,7 +362,7 @@ impl Offers {
         }
         if program.package(package).modules.get(&path) is Some(module) {
             for (key: name, value: def) in &program.module(*module).items {
-                if program.defs[*def].visibility == Visibility.Public && !imports.contains(name) {
+                if self.sees(*def) && !imports.contains(name) {
                     self.item(*def, Rank.Near, Form.Nothing)
                 }
             }
@@ -426,7 +433,7 @@ impl Offers {
                     return
                 }
                 let text = program.text(*name)
-                if program.defs[*def].visibility == Visibility.Public &&
+                if self.sees(*def) &&
                         !seen.contains(name) &&
                         self.may_be(*def, sense) &&
                         has_letters(text, self.typed) {

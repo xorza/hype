@@ -1,0 +1,162 @@
+src/main.hype:2:24: error: `hidden` is private to its package
+use lib.api.{Api, Say, hidden, make}
+                       ^^^^^^
+lib/src/api.hype:13:8: note: declared here
+pub fn hidden() { }
+       ^^^^^^
+src/main.hype:3:13: error: `LIMIT` is private to its package
+use lib.api.LIMIT
+            ^^^^^
+lib/src/api.hype:14:14: note: declared here
+pub comptime LIMIT = 3_i32
+             ^^^^^
+src/main.hype:4:22: error: `Kept` is private to `world` and the modules under it
+use world.map.{Grid, Kept, count}
+                     ^^^^
+src/world/map.hype:3:20: note: declared here
+pub(parent) struct Kept { a: i32 }
+                   ^^^^
+src/main.hype:4:28: error: `count` is private to `world` and the modules under it
+use world.map.{Grid, Kept, count}
+                           ^^^^^
+src/world/map.hype:6:16: note: declared here
+pub(parent) fn count(own: &Own) -> Kept { Kept(a: 1) }
+               ^^^^^
+src/main.hype:6:1: error: no module is above this one, so `pub(parent)` is `pub`: write that
+pub(parent) fn top() { }
+^^^
+src/main.hype:7:18: error: no module is above this one, so `pub(parent)` is `pub`: write that
+pub struct Top { pub(parent) a: i32 }
+                 ^^^
+src/main.hype:13:28: error: `own` is private to its package
+    let _ = api.wide + api.own + api.near()
+                           ^^^
+lib/src/api.hype:1:43: note: declared here
+export struct Api { export wide: i32, pub own: i32 }
+                                          ^^^
+src/main.hype:13:38: error: `near` is private to its package
+    let _ = api.wide + api.own + api.near()
+                                     ^^^^
+lib/src/api.hype:4:12: note: declared here
+    pub fn near(self: &Self) -> i32 { 1 }
+           ^^^^
+src/main.hype:14:26: error: `own` is private to its package
+    let _ = Api(wide: 1, own: 2)
+                         ^^^
+lib/src/api.hype:1:43: note: declared here
+export struct Api { export wide: i32, pub own: i32 }
+                                          ^^^
+src/main.hype:15:9: error: `step` is private to its module
+    api.step()
+        ^^^^
+lib/src/api.hype:5:8: note: declared here
+    fn step(self: &Self) { }
+       ^^^^
+src/main.hype:17:9: error: `hush` is private to its package
+    Say.hush()
+        ^^^^
+lib/src/api.hype:10:12: note: declared here
+    pub fn hush(self: &Self)
+           ^^^^
+src/main.hype:18:16: error: the field `own` is missing
+    let grid = Grid(size: 1, kept: 2)
+               ^^^^^^^^^^^^^^^^^^^^^^
+src/main.hype:18:16: error: the field `near` is missing
+    let grid = Grid(size: 1, kept: 2)
+               ^^^^^^^^^^^^^^^^^^^^^^
+src/main.hype:18:30: error: `kept` is private to `world` and the modules under it
+    let grid = Grid(size: 1, kept: 2)
+                             ^^^^
+src/world/map.hype:4:46: note: declared here
+pub struct Grid { pub size: i32, pub(parent) kept: i32, pub(parent) own: Own, pub near: Kept }
+                                             ^^^^
+src/main.hype:19:18: error: `kept` is private to `world` and the modules under it
+    let _ = grid.kept
+                 ^^^^
+src/world/map.hype:4:46: note: declared here
+pub struct Grid { pub size: i32, pub(parent) kept: i32, pub(parent) own: Own, pub near: Kept }
+                                             ^^^^
+src/main.hype:20:14: error: `kept` is private to `world` and the modules under it
+    let Grid(kept:, ..) = grid
+             ^^^^
+src/world/map.hype:4:46: note: declared here
+pub struct Grid { pub size: i32, pub(parent) kept: i32, pub(parent) own: Own, pub near: Kept }
+                                             ^^^^
+src/main.hype:20:21: error: the field `own` is private to `world` and the modules under it
+    let Grid(kept:, ..) = grid
+                    ^^
+src/world/map.hype:4:69: note: declared here
+pub struct Grid { pub size: i32, pub(parent) kept: i32, pub(parent) own: Own, pub near: Kept }
+                                                                    ^^^
+src/main.hype:21:10: error: `turn` is private to `world` and the modules under it
+    grid.turn()
+         ^^^^
+src/world/map.hype:11:20: note: declared here
+    pub(parent) fn turn(self: &Self) -> Own { Own() }
+                   ^^^^
+src/world.hype:2:21: error: `Tile` is private to `world.map` and the modules under it
+use world.map.tile.{Tile, near}
+                    ^^^^
+src/world/map/tile.hype:1:20: note: declared here
+pub(parent) struct Tile { }
+                   ^^^^
+src/world.hype:2:27: error: `near` is private to `world.map` and the modules under it
+use world.map.tile.{Tile, near}
+                          ^^^^
+src/world/map/tile.hype:2:16: note: declared here
+pub(parent) fn near() -> Tile { Tile() }
+               ^^^^
+src/world/map.hype:4:74: error: `Own` is private to its module, and what is `pub(parent)` names it
+pub struct Grid { pub size: i32, pub(parent) kept: i32, pub(parent) own: Own, pub near: Kept }
+                                                                         ^^^
+src/world/map.hype:2:8: note: declared here
+struct Own { }
+       ^^^
+src/world/map.hype:4:89: error: `Kept` is private to `world` and the modules under it, and what is `pub` names it
+pub struct Grid { pub size: i32, pub(parent) kept: i32, pub(parent) own: Own, pub near: Kept }
+                                                                                        ^^^^
+src/world/map.hype:3:20: note: declared here
+pub(parent) struct Kept { a: i32 }
+                   ^^^^
+src/world/map.hype:6:28: error: `Own` is private to its module, and what is `pub(parent)` names it
+pub(parent) fn count(own: &Own) -> Kept { Kept(a: 1) }
+                           ^^^
+src/world/map.hype:2:8: note: declared here
+struct Own { }
+       ^^^
+src/world/map.hype:7:19: error: `Kept` is private to `world` and the modules under it, and what is `pub` names it
+pub fn wide(kept: Kept) { }
+                  ^^^^
+src/world/map.hype:3:20: note: declared here
+pub(parent) struct Kept { a: i32 }
+                   ^^^^
+src/world/map.hype:8:23: error: `Grid` is private to its package, and what is `export` names it
+export fn wider(grid: Grid, kept: Kept) { }
+                      ^^^^
+src/world/map.hype:4:12: note: declared here
+pub struct Grid { pub size: i32, pub(parent) kept: i32, pub(parent) own: Own, pub near: Kept }
+           ^^^^
+src/world/map.hype:8:35: error: `Kept` is private to `world` and the modules under it, and what is `export` names it
+export fn wider(grid: Grid, kept: Kept) { }
+                                  ^^^^
+src/world/map.hype:3:20: note: declared here
+pub(parent) struct Kept { a: i32 }
+                   ^^^^
+src/world/map.hype:11:41: error: `Own` is private to its module, and what is `pub(parent)` names it
+    pub(parent) fn turn(self: &Self) -> Own { Own() }
+                                        ^^^
+src/world/map.hype:2:8: note: declared here
+struct Own { }
+       ^^^
+src/world/map.hype:16:27: error: `Tile` is private to `world.map` and the modules under it, and what is `pub(parent)` names it
+pub(parent) fn above() -> Tile { near() }
+                          ^^^^
+src/world/map/tile.hype:1:20: note: declared here
+pub(parent) struct Tile { }
+                   ^^^^
+src/world/sound.hype:1:20: error: `near` is private to `world.map` and the modules under it
+use world.map.tile.near
+                   ^^^^
+src/world/map/tile.hype:2:16: note: declared here
+pub(parent) fn near() -> Tile { Tile() }
+               ^^^^

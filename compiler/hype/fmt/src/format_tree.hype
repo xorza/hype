@@ -15,7 +15,7 @@ use syntax.ast.Ast
 /// The result is parsed again and has the same tree and the same comments, but for neighbouring
 /// `use` lines and derives, which name the same in another order and grouping. A difference is a bug here, and panics: no caller is given a text
 /// that says something else.
-pub fn format(heap: Heap, ast: &Ast, text: &Str) -> String {
+export fn format(heap: Heap, ast: &Ast, text: &Str) -> String {
     assert(ast.errors().is_empty())
     let layout = Formatter.run(heap, ast, text)
     let formatted = print(heap, text, &layout)

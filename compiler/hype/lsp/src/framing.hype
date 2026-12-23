@@ -15,23 +15,23 @@ comptime MESSAGE_BYTES_MAX: usize = 0x1000_0000
 comptime HEADER_BYTES_MAX: usize = 0x1000
 
 /// The bytes of a stream that no message was made of yet.
-pub struct Frames { heap: Heap, bytes: Vec[u8] }
+export struct Frames { heap: Heap, bytes: Vec[u8] }
 
 /// A stream of which nothing more can be read.
 @derive(Copy, Eq, Show)
-pub enum FrameError { NoLength, TooLong, NotUtf8 }
+export enum FrameError { NoLength, TooLong, NotUtf8 }
 
 impl Frames {
-    pub fn new(heap: Heap) -> Frames {
+    export fn new(heap: Heap) -> Frames {
         Frames(heap:, bytes: Vec.new(heap))
     }
 
-    pub fn push(self: &mut Self, bytes: &[u8]) {
+    export fn push(self: &mut Self, bytes: &[u8]) {
         self.bytes.push_all(bytes)
     }
 
     /// Takes the next message, where all of it is there.
-    pub fn next(self: &mut Self) -> Result[Option[String], FrameError] {
+    export fn next(self: &mut Self) -> Result[Option[String], FrameError] {
         let bytes = self.bytes.as_slice()
         let start = header_end(bytes) else {
             if bytes.len() > HEADER_BYTES_MAX {

@@ -3,7 +3,7 @@
 use slice
 
 /// The bytes of a `Buffer`.
-pub comptime SIZE = 4096_usize
+pub(parent) comptime SIZE = 4096_usize
 
 comptime ZEROS_64 = [0_u64, 0, 0, 0, 0, 0, 0, 0]
 comptime ZEROS_512 = [

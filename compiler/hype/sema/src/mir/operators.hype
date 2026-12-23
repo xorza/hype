@@ -32,11 +32,11 @@ use value.un_op.UnOp
 /// Writes each call of an operator's function on a number or a `bool`, in a body whose types
 /// are known, as the operator: `a + b` of a generic body, where `T` is `i32`, runs what
 /// `i32`'s own does, and one that panics names the line that wrote it.
-pub struct Operators { pub program: &mut Program, pub mir: &mut Mir }
+pub struct Operators { pub(parent) program: &mut Program, pub(parent) mir: &mut Mir }
 
 /// A call of an operator's function: where its result goes, and the block after it.
 @derive(Copy)
-pub struct Written { dest: Place, next: BlockId, pub node: NodeId }
+pub(parent) struct Written { dest: Place, next: BlockId, pub node: NodeId }
 
 impl Operators {
     pub fn run(program: &mut Program, mir: &mut Mir) {

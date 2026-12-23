@@ -5,4 +5,4 @@ use std.marker.Copy
 /// tree's own errors or in `Program.errors`. So whoever meets it reports nothing more, as
 /// rustc's `ErrorGuaranteed`.
 @derive(Copy, Eq)
-pub struct Reported { }
+export struct Reported { }

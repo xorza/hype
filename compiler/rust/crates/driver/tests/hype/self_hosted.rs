@@ -719,7 +719,7 @@ fn a_workspace_is_read_as_the_one_in_rust_reads_it() {
                 ("a/package.hype", member.as_bytes()),
                 ("a/src/main.hype", b"fn main() { 1 }\n"),
                 ("b/package.hype", b"name = \"mona.b\"\nunsafe = true\n"),
-                ("b/src/lib.hype", b"pub fn f() { 2 }\n"),
+                ("b/src/lib.hype", b"export fn f() { 2 }\n"),
             ],
         );
         for package in [".", "a"] {
@@ -787,7 +787,10 @@ fn a_command_in_a_workspace_does_what_the_one_in_rust_does() {
     assert_eq!(hype(&root, &["build", "app"]).status, Some(1));
     write("libs/lib/package.hype", &manifest);
     write("app/src/main.hype", "fn main() { 1 }\n");
-    write("libs/lib/src/number.hype", "pub fn one() -> u8 { true }\n");
+    write(
+        "libs/lib/src/number.hype",
+        "export fn one() -> u8 { true }\n",
+    );
     for args in [&["check"][..], &["build"], &["check", "app"]] {
         same(&root, args);
     }

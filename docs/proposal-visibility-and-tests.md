@@ -131,9 +131,6 @@ fn enter(map: &Map) {
 Each part is in both compilers, as the library and the compiler in Hype use it, but for what `hype test`, `hype add` and `hype
 lsp` do.
 
-2. **The levels** (1): the words in both parsers, the grammars and the formatter; the check; `hype lsp`, whose completion offers
-   what is seen. In the same change every `pub` another package names becomes `export`, by a script, and the library's by hand,
-   as its users are not all here. `pub(parent)` where an item is named in its folder alone.
 3. **`test "…"`** (2): both parsers, `hype test`, `--only`, the outline of `hype lsp`; 273 tests and the cases by a script, each
    `_` of a name a space, read by hand after; `@test` goes.
 4. **Conditions** (3): `@when` over `target()` and `test`, `test` before an item, what a branch makes known, and the first line
@@ -141,3 +138,13 @@ lsp` do.
 5. **Options** (4): the manifest, the module, `@when` over them, and who sets them.
 6. **The documents**: each decision to `DESIGN.md`, 6 to `compiler/rust/AGENTS.md`, `todo.md` without what is settled, and this
    deleted.
+
+## Decisions
+
+- **What is seen no further than a module names whatever the module sees.** Two folders of `pub(parent)` that do not hold each
+  other are then no error between a private item and what it names, and are one between two `pub(parent)` items of different
+  folders. Refused: the same rule for a private item, which could not then name what its own `use` brought in.
+- **`@non_exhaustive` wants `export`**, as the package names every variant of its own enum, so on a `pub` one it says nothing.
+- **What reached into the library from a case of `tests/run/` is a test of the library**: the pool's blocks, and how Windows'
+  command line is split. Refused: `export` on them, which programs then use; a word that lets the tests of another package past
+  the levels. Cost: the interpreter no longer runs them.

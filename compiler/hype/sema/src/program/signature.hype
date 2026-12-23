@@ -8,11 +8,11 @@ use syntax.node.Safety
 
 /// What a function's declaration states of its types.
 @derive(Copy, Eq)
-pub struct Signature {
+export struct Signature {
     /// Those written, then one for each effect it is passed the implementation of, in the
     /// order of `effects`: `&T` of its generic parameter under `impl`, `&dyn E` under `dyn`.
     pub params: TysId,
-    pub ret: TyId,
+    export ret: TyId,
     /// Whether its first parameter is the `self` of a method, so it is called on a value.
     pub has_receiver: bool,
     /// Whether it is called only in an `unsafe` block.

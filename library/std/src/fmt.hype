@@ -9,7 +9,7 @@ use marker.Copy
 /// `Circle(2.0)` where the variant has one field, or its name alone, `Empty`, where it has none.
 @lang(show)
 @unsized
-pub trait Show {
+export trait Show {
     /// Writes the text of the value to `out`.
     fn show(self: &Self, out: &mut Writer) {
         comptime if Self.is_enum {
@@ -50,26 +50,26 @@ pub trait Show {
 
 /// Where the text of a value goes, piece by piece.
 @lang(writer)
-pub struct Writer { sink: &mut fn(&Str) }
+export struct Writer { sink: &mut fn(&Str) }
 
 impl Writer {
     /// One that hands each piece to `sink`, in order.
-    pub fn new(sink: &mut fn(&Str)) -> Writer {
+    export fn new(sink: &mut fn(&Str)) -> Writer {
         Writer(sink:)
     }
 
     /// Writes a literal: `out.write("(${self.x}, ${self.y})")`.
-    pub fn write(self: &mut Self, text: Fmt) {
+    export fn write(self: &mut Self, text: Fmt) {
         text.show(self)
     }
 
     /// Writes `text` as it is.
-    pub fn put(self: &mut Self, text: &Str) {
+    export fn put(self: &mut Self, text: &Str) {
         self.sink(text)
     }
 
     /// Writes the spaces that bring `len` characters to `width`.
-    pub fn pad(self: &mut Self, width: usize, len: usize) {
+    export fn pad(self: &mut Self, width: usize, len: usize) {
         mut at = len
         while at < width {
             self.put(" ")
@@ -80,7 +80,7 @@ impl Writer {
 
 /// A string literal with its substitutions, `"${name}: ${hp}"`, which borrows their values.
 @lang(fmt)
-pub struct Fmt { pieces: &[Piece] }
+export struct Fmt { pieces: &[Piece] }
 
 impl Copy for Fmt { }
 
@@ -88,7 +88,7 @@ impl Copy for Fmt { }
 /// is held as the widest of its kind, with the fewest characters its text takes, and any other
 /// shows itself.
 @lang(piece)
-pub enum Piece {
+export enum Piece {
     Text(value: &Str, width: usize),
     Signed(value: i64, width: usize),
     Unsigned(value: u64, width: usize),

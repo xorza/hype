@@ -12,12 +12,12 @@ fn main() {
 //- json/package
 name = "corpus.util"
 //- json/parse
-pub fn read() { }
+export fn read() { }
 //- text/package
 version = "1.0.0"
 name = "corpus.util"
 //- text/parse
-pub fn read_all() { }
+export fn read_all() { }
 //- other/package
 name = "corpus.err_package_names"
 //- other/main

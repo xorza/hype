@@ -27,7 +27,7 @@ use std.string.String
 use workspaces.name_of
 
 /// A request about a document, which waits where the document's program is not read yet.
-pub struct Question {
+export struct Question {
     /// The editor's, as JSON has it.
     pub id: String,
     pub kind: QuestionKind,

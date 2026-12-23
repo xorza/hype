@@ -14,7 +14,7 @@ use vec.Vec
 /// A key as one is searched by: a `Map` of `String` is searched by a `&Str`. It hashes as the key
 /// it stands for.
 @unsized
-pub trait KeyOf[K]: Hash {
+export trait KeyOf[K]: Hash {
     fn is_key(self: &Self, key: &K) -> bool
 }
 
@@ -23,7 +23,7 @@ pub trait KeyOf[K]: Hash {
 /// however many there are.
 ///
 /// A key that is removed leaves its place empty until as many are empty as are not.
-pub struct Map[K, V, A = Heap] {
+export struct Map[K, V, A = Heap] {
     entries: Vec[Option[Entry[K, V]], A],
     /// How many of the entries are there.
     len: usize,
@@ -40,21 +40,21 @@ comptime PLACES_MIN = 8_usize
 comptime LOST = "a place of a map says an entry that is none"
 
 impl[K: Hash + Eq, V, A: Alloc + Copy] Map[K, V, A] {
-    pub fn new(alloc: A) -> Map[K, V, A] {
+    export fn new(alloc: A) -> Map[K, V, A] {
         Map(entries: Vec.new(alloc), len: 0, places: Vec.new(alloc), alloc:)
     }
 
-    pub fn len(self: &Self) -> usize {
+    export fn len(self: &Self) -> usize {
         self.len
     }
 
-    pub fn is_empty(self: &Self) -> bool {
+    export fn is_empty(self: &Self) -> bool {
         self.len == 0
     }
 
     /// Puts `value` under `key` and gives the one that was there. A key already there is kept, with
     /// its place in the order.
-    pub fn insert(self: &mut Self, key: K, value: V) -> Option[V] {
+    export fn insert(self: &mut Self, key: K, value: V) -> Option[V] {
         let hash = hash_of(&key)
         if self.place_of(hash, |there| *there == key) is Some(at) {
             let nth = entry_at(self.places[at])
@@ -74,24 +74,24 @@ impl[K: Hash + Eq, V, A: Alloc + Copy] Map[K, V, A] {
         None
     }
 
-    pub fn get[@unsized Q: KeyOf[K]](self: &Self, key: &Q) -> Option[&V] {
+    export fn get[@unsized Q: KeyOf[K]](self: &Self, key: &Q) -> Option[&V] {
         let nth = self.find(key)?
         let entry = self.entry(nth)
         Some(&entry.value)
     }
 
-    pub fn get_mut[@unsized Q: KeyOf[K]](self: &mut Self, key: &Q) -> Option[&mut V] {
+    export fn get_mut[@unsized Q: KeyOf[K]](self: &mut Self, key: &Q) -> Option[&mut V] {
         let nth = self.find(key)?
         let entry = self.entry_mut(nth)
         Some(&mut entry.value)
     }
 
-    pub fn contains[@unsized Q: KeyOf[K]](self: &Self, key: &Q) -> bool {
+    export fn contains[@unsized Q: KeyOf[K]](self: &Self, key: &Q) -> bool {
         self.find(key) is Some(_)
     }
 
     /// Takes the value of `key` out, or `None` where there is none.
-    pub fn remove[@unsized Q: KeyOf[K]](self: &mut Self, key: &Q) -> Option[V] {
+    export fn remove[@unsized Q: KeyOf[K]](self: &mut Self, key: &Q) -> Option[V] {
         let at = self.place_of(hash_of(key), |there| key.is_key(there))?
         let entry = replace(&mut self.entries[entry_at(self.places[at])], None) else {
             panic("${LOST}")
@@ -105,7 +105,7 @@ impl[K: Hash + Eq, V, A: Alloc + Copy] Map[K, V, A] {
         Some(value.move())
     }
 
-    pub fn clear(self: &mut Self) {
+    export fn clear(self: &mut Self) {
         self.entries.clear()
         self.len = 0
         for place in self.places.as_mut_slice() {
@@ -116,12 +116,12 @@ impl[K: Hash + Eq, V, A: Alloc + Copy] Map[K, V, A] {
 
 impl[K, V, A: Alloc + Copy] Map[K, V, A] {
     /// Each key with its value, in the order the keys came in: `for (key:, value:) in &map`.
-    pub fn iter(self: &Self) -> Iter[K, V] {
+    export fn iter(self: &Self) -> Iter[K, V] {
         Iter(entries: self.entries.iter())
     }
 
     /// As `iter`, each value to change.
-    pub fn iter_mut(self: &mut Self) -> IterMut[K, V] {
+    export fn iter_mut(self: &mut Self) -> IterMut[K, V] {
         IterMut(entries: self.entries.iter_mut())
     }
 
@@ -279,7 +279,7 @@ impl[A: Alloc] KeyOf[String[A]] for Str {
 }
 
 /// The entries of a map from one on.
-pub struct Iter[K, V] { entries: slice.Iter[Option[Entry[K, V]]] }
+export struct Iter[K, V] { entries: slice.Iter[Option[Entry[K, V]]] }
 
 impl[K, V] Iterator for Iter[K, V] {
     type Item = (key: &K, value: &V)
@@ -294,7 +294,7 @@ impl[K, V] Iterator for Iter[K, V] {
     }
 }
 
-pub struct IterMut[K, V] { entries: slice.IterMut[Option[Entry[K, V]]] }
+export struct IterMut[K, V] { entries: slice.IterMut[Option[Entry[K, V]]] }
 
 impl[K, V] Iterator for IterMut[K, V] {
     type Item = (key: &K, value: &mut V)

@@ -5,7 +5,7 @@ use platform.buffer.{Buffer, SIZE, new_buffer}
 use process.{ChildFiles, Command, Ended, Ready}
 
 /// The error an `errno` stands for: the numbers the two share.
-pub fn error(code: i32) -> IoError {
+pub(parent) fn error(code: i32) -> IoError {
     match code {
         1 => IoError.NoPermission,
         2 => IoError.NotFound,
@@ -20,35 +20,35 @@ pub fn error(code: i32) -> IoError {
 }
 
 /// What the status says that a wait for a child gives.
-pub fn ended(status: i32) -> Ended {
+pub(parent) fn ended(status: i32) -> Ended {
     let signal = status & 0x7f
     if signal == 0 { Ended.Exited(u32.from(status >> 8 & 0xff)) } else { Ended.Killed(signal) }
 }
 
 /// What a `poll` is asked of a child's end and its two outputs.
-pub fn asked(child: &ChildFiles) -> Array[u64, 3] {
+pub(parent) fn asked(child: &ChildFiles) -> Array[u64, 3] {
     [pollfd(child.end), pollfd(child.output), pollfd(child.error)]
 }
 
 /// A `pollfd`: the file in 4 bytes, `POLLIN` in 2, and 2 for what is so. One of no file, -1, is
 /// passed over.
-pub fn pollfd(file: i32) -> u64 {
+pub(parent) fn pollfd(file: i32) -> u64 {
     u64.from(u32.wrapping_from(file)) | 1 << 32
 }
 
 /// What it says of what `asked` gave.
-pub fn ready(asked: &Array[u64, 3]) -> Ready {
+pub(parent) fn ready(asked: &Array[u64, 3]) -> Ready {
     Ready(is_ended: is_said(asked[0]), is_output: is_said(asked[1]), is_error: is_said(asked[2]))
 }
 
 /// Whether a `poll` says something of the file of a `pollfd`: an end or an error is something too.
-pub fn is_said(asked: u64) -> bool {
+pub(parent) fn is_said(asked: u64) -> bool {
     asked >> 48 != 0
 }
 
 /// The path of a command's program, with a zero after it: from the root where the child is to have
 /// another folder, as the system looks for it from there. `current_folder` gives this program's.
-pub fn program_path(
+pub(parent) fn program_path(
     command: &Command,
     current_folder: &fn() -> Result[Buffer, IoError],
 ) -> Result[Buffer, IoError] {
@@ -79,7 +79,7 @@ pub fn program_path(
 }
 
 /// The bytes of a buffer from `start` on to the first zero, which is there.
-pub fn text_in(buffer: &Buffer, start: usize) -> &[u8] {
+pub(parent) fn text_in(buffer: &Buffer, start: usize) -> &[u8] {
     let bytes = buffer.as_slice()
     mut end = start
     while bytes[end] != 0 {
@@ -89,7 +89,7 @@ pub fn text_in(buffer: &Buffer, start: usize) -> &[u8] {
 }
 
 /// `path`, which has less bytes than a buffer, with a zero after it.
-pub fn zero_ended(path: &Str) -> Buffer {
+pub(parent) fn zero_ended(path: &Str) -> Buffer {
     mut buffer = new_buffer()
     let text = buffer.as_mut_slice()
     let bytes = path.as_bytes()

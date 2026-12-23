@@ -8,6 +8,7 @@ use check.fit.{is_same, known}
 use check.pattern.push_pat
 use check.statement.held
 use hir.{Binding, BindingId, Borrow, Expr, ExprId, Pat, Role}
+use program.audience.{Audience, audience, sees}
 use program.def.{Def, DefId}
 use program.error.{EffectCallee, EffectDynWhy, EffectUser, FieldsOwner, SemaError}
 use program.member_key.MemberKey
@@ -16,7 +17,7 @@ use program.package.Symbol
 use program.reported.Reported
 use program.ty.{Arg, ArgsId, TyId}
 use program.used_effect.{
-    EffectsId, Passing, calls_operation, effect_pair, effect_reference, is_shared_effect,
+    EffectsId, Passing, effect_pair, effect_reference, is_shared_effect, operation_visibility,
 }
 use resolve.effect_uses.effect_named
 use resolve.signatures.signature
@@ -34,7 +35,7 @@ pub struct InForce { effect_def: DefId, binding: BindingId }
 
 /// Puts `effect` in force, with the implementation a binding of the type `ty`, new here, is
 /// passed. `token` is where an error would show the binding, which no name reaches.
-pub fn enter_effect(
+pub(parent) fn enter_effect(
     checker: &mut Checker,
     effect_def: DefId,
     ty: TyId,
@@ -67,7 +68,7 @@ fn hidden(
 
 /// What a closure's field that holds `binding` is named: as the binding, and for an effect's
 /// its path, whose dot no binding's name has.
-pub fn capture_name(checker: &mut Checker, binding: BindingId) -> Symbol {
+pub(parent) fn capture_name(checker: &mut Checker, binding: BindingId) -> Symbol {
     let Binding(name:, role:, ..) = checker.bindings[binding]
     match role {
         .Named => name,
@@ -82,7 +83,7 @@ pub fn capture_name(checker: &mut Checker, binding: BindingId) -> Symbol {
 
 /// The binding that holds what the code being checked passes for `effect`, which `callee`,
 /// called at `node`, uses. Comptime code has none, whatever is around it.
-pub fn in_force(
+pub(parent) fn in_force(
     checker: &mut Checker,
     effect_def: DefId,
     callee: EffectCallee,
@@ -143,7 +144,7 @@ fn effect_as_pair(
 }
 
 /// Pushes to the arguments of a call at `node` what it is passed for `effect` as a pair.
-pub fn pass_pair(
+pub(parent) fn pass_pair(
     checker: &mut Checker,
     effect_def: DefId,
     callee: EffectCallee,
@@ -156,7 +157,11 @@ pub fn pass_pair(
 
 /// `Fs`, the name of an effect at `node` where a value is: a reference to what is in force for
 /// it, which lives as long as that.
-pub fn reference_to_effect(checker: &mut Checker, effect_def: DefId, node: NodeId) -> ExprId {
+pub(parent) fn reference_to_effect(
+    checker: &mut Checker,
+    effect_def: DefId,
+    node: NodeId,
+) -> ExprId {
     if !is_shared_effect(checker.names.program, effect_def) {
         let at = checker.names.at(node)
         let why = EffectDynWhy.Changed
@@ -172,20 +177,24 @@ pub fn reference_to_effect(checker: &mut Checker, effect_def: DefId, node: NodeI
     }
 }
 
-/// Holds a call at `node` of the operation `def` of `effect`, named at `name`, to be one the
-/// module being checked may make: of one marked `pub` or of its own.
+/// Holds a call at `node` of the operation `def` of `effect`, named at `name`, to be of one
+/// the module being checked sees.
 fn sees_operation(checker: &mut Checker, def: DefId, name: TokenId) -> Result[(), Reported] {
-    if calls_operation(checker.names.program, def, checker.names.module()) {
+    let program = &*checker.names.program
+    let module = program.defs[def].module
+    let visibility = operation_visibility(program, def)
+    if sees(program, checker.names.module(), module, visibility) {
         return Ok(())
     }
     let at = checker.names.at_token(name)
-    let declared = checker.names.program.def_location(def)
-    fail checker.names.error(SemaError.Private(at:, declared:))
+    let declared = program.def_location(def)
+    let seen = audience(program, module, visibility)
+    fail checker.names.error(SemaError.Unseen(at:, declared:, seen:))
 }
 
 /// Holds a call at `node` of the operation `def` of `effect`, named at `name`, on a reference to
 /// an implementation: the code uses the effect, whoever's the implementation is.
-pub fn operation_on_reference(
+pub(parent) fn operation_on_reference(
     checker: &mut Checker,
     def: DefId,
     effect_def: DefId,
@@ -200,7 +209,7 @@ pub fn operation_on_reference(
 /// Pushes to the arguments of a call of `def` at `node`, whose generic arguments are
 /// `instance`, what it is passed for each of its `effects`, the first the parameter
 /// `first`: under `impl` this states the generic argument the effect has.
-pub fn pass_effects(
+pub(parent) fn pass_effects(
     checker: &mut Checker,
     def: DefId,
     effects: EffectsId,
@@ -249,7 +258,7 @@ pub fn pass_effects(
 
 /// `Clock.now()`: a call of the operation named at `name` of `effect`, on what is in force
 /// for it.
-pub fn operation(
+pub(parent) fn operation(
     checker: &mut Checker,
     effect_def: DefId,
     written: Option[NodeList],
@@ -325,7 +334,7 @@ fn operation_receiver(
 
 /// `with Clock = value { … }`: the block, with `value`, which lives as long, what
 /// `Clock` is in it.
-pub fn with_(
+pub(parent) fn with_(
     checker: &mut Checker,
     effect_def: NodeId,
     value: NodeId,
@@ -333,7 +342,7 @@ pub fn with_(
     node: NodeId,
     expect: Expect,
 ) -> ExprId {
-    let effect_def = effect_named(&mut checker.names, effect_def, Visibility.Private)
+    let effect_def = effect_named(&mut checker.names, effect_def, Audience.Module)
     let value_node = value
     let value = checker.expr(value, Expect.Anything)
     let ty = known(checker, checker.tys[value], value_node)

@@ -9,13 +9,13 @@ use std.string.String
 use syntax.ast.Ast
 
 /// A text in the place of what is at `at`.
-pub struct TextEdit { pub at: Span, pub text: String }
+export struct TextEdit { export at: Span, export text: String }
 
 /// What brings `text`, whose tree `ast` has no error, into the one style. `None` where it is.
 ///
 /// The lines that stay before the first change and after the last are left out, so what an editor
 /// keeps for a line there, as its cursor, stays.
-pub fn format(heap: Heap, ast: &Ast, text: &Str) -> Option[TextEdit] {
+export fn format(heap: Heap, ast: &Ast, text: &Str) -> Option[TextEdit] {
     let formatted = format_tree.format(heap, ast, text)
     difference(heap, text, formatted.as_str())
 }

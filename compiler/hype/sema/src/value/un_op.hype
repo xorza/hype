@@ -9,7 +9,7 @@ use value.{f32_of, int}
 use value.panic_kind.PanicKind
 
 @derive(Copy, Eq, Hash, Show)
-pub enum UnOp {
+export enum UnOp {
     Neg,
     /// `!`: of a `bool`, or of every bit of an integer.
     Not,

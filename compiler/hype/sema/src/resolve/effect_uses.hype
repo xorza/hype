@@ -3,6 +3,7 @@
 
 use collections.id.Run
 use program.adt.adt_fields
+use program.audience.Audience
 use program.def.{DefId, DefKind}
 use program.error.{EffectFormWhy, OperationWhy, SemaError}
 use program.generic_param.GenericParam
@@ -28,24 +29,24 @@ use syntax.node.{EffectForm, Mutability, NodeId, NodeList, Visibility}
 
 /// What a `uses` list is written on, which says how its effects may be passed.
 @derive(Copy, Eq)
-pub enum UsesOf { Fn, ExternFn, FnTy }
+pub(parent) enum UsesOf { Fn, ExternFn, FnTy }
 
-/// The effect named at `node`, which an item seen as `visibility` names only where it is
+/// The effect named at `node`, which an item that `audience` sees names only where it is
 /// seen as far.
 pub fn effect_named(
     resolver: &mut Resolver,
     node: NodeId,
-    visibility: Visibility,
+    audience: Audience,
 ) -> Result[DefId, Reported] {
-    trait_written(resolver, node, visibility, Wanted.Effect, &mut Vec.new(resolver.program.heap))
+    trait_written(resolver, node, audience, Wanted.Effect, &mut Vec.new(resolver.program.heap))
 }
 
 /// The effects of the list `uses` of `of`, in the order written, each once.
-pub fn used_effects(
+pub(parent) fn used_effects(
     resolver: &mut Resolver,
     used_effects: NodeList,
     of: UsesOf,
-    visibility: Visibility,
+    audience: Audience,
 ) -> Result[Vec[UsedEffect], Reported] {
     mut found: Vec[UsedEffect] = Vec.new(resolver.program.heap)
     mut result = Ok(())
@@ -71,7 +72,7 @@ pub fn used_effects(
                 Passing.Table
             },
         }
-        match effect_named(resolver, effect_def, visibility) {
+        match effect_named(resolver, effect_def, audience) {
             Ok(def) => if found.iter().any(|used| used.def == def) {
                 result = Err(resolver.error(SemaError.EffectTwice(at)))
             } else {
@@ -86,15 +87,15 @@ pub fn used_effects(
     }
 }
 
-/// Reads the effects of the function `def`, seen as `visibility`, and the bound of each
+/// Reads the effects of the function `def`, that `audience` sees, and the bound of each
 /// generic parameter that stands for an implementation: those of the function's run from
 /// `first` on, which take the order of the effects here, before any type names one.
-pub fn read_uses(
+pub(parent) fn read_uses(
     resolver: &mut Resolver,
     def: DefId,
     used_effects: NodeList,
     first: usize,
-    visibility: Visibility,
+    audience: Audience,
 ) {
     if used_effects.is_empty() {
         return
@@ -103,7 +104,7 @@ pub fn read_uses(
         .ExternFn => UsesOf.ExternFn,
         _ => UsesOf.Fn,
     }
-    let effects = effect_uses.used_effects(resolver, used_effects, of, visibility)
+    let effects = effect_uses.used_effects(resolver, used_effects, of, audience)
     let run = resolver.program.generics[def]
     mut effects = match effects.move() {
         Ok(effects) => effects.move(),
@@ -155,7 +156,7 @@ fn effect_param(resolver: &mut Resolver, nth: usize) -> TyId {
 
 /// Keeps the bound a value given to a `with` of each effect is held to: that its type
 /// implements the effect. It is none of the effect's own, which bounds nothing.
-pub fn effect_bounds(resolver: &mut Resolver) {
+pub(parent) fn effect_bounds(resolver: &mut Resolver) {
     for def in resolver.program.defs.ids() {
         if !is_effect(resolver.program, def) {
             continue
@@ -169,7 +170,7 @@ pub fn effect_bounds(resolver: &mut Resolver) {
 
 /// Adds to `tys`, what the function `def` takes by its declaration, what it is passed for
 /// each of `effects`.
-pub fn effect_params_of(
+pub(parent) fn effect_params_of(
     resolver: &mut Resolver,
     def: DefId,
     effects: EffectsId,
@@ -192,7 +193,7 @@ pub fn effect_params_of(
 
 /// Holds the operation `def` of an effect, of `signature`, to what every implementation is
 /// called with, by its type or through a table.
-pub fn operation_form(resolver: &mut Resolver, def: DefId, signature: Signature) {
+pub(parent) fn operation_form(resolver: &mut Resolver, def: DefId, signature: Signature) {
     let program = &mut *resolver.program
     let at = program.def_location(def)
     let effect_def = operation_of(program, def) else { panic("an effect's operation") }
@@ -219,7 +220,7 @@ pub fn operation_form(resolver: &mut Resolver, def: DefId, signature: Signature)
 
 /// Reads whether the impl `block` of `header` is marked `@default`: one of an effect, on a
 /// type with no fields, which a program makes with nothing. An effect has one at most.
-pub fn effect_default(resolver: &mut Resolver, block: ImplId, header: TraitRef) {
+pub(parent) fn effect_default(resolver: &mut Resolver, block: ImplId, header: TraitRef) {
     let node = resolver.program.impls[block].node
     match resolver.program.impls[block].of {
         .Trait(derived: None, ..) => { },

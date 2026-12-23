@@ -2,6 +2,7 @@
 
 use program.{NO_EFFECTS, NO_POSITIONS, Program}
 use program.adt.is_option_of
+use program.audience.{audience_of, both}
 use program.def.{DefId, DefKind, Parent}
 use program.deprecated.is_deprecated
 use program.error.{OperationWhy, SemaError}
@@ -49,19 +50,20 @@ pub fn signature(resolver: &mut Resolver, def: DefId) -> Result[Signature, Repor
 
 fn read_signature(resolver: &mut Resolver, def: DefId) -> Result[Signature, Reported] {
     let function = resolver.program.defs[def]
-    // A function of a type is seen outside its module where it and the type both are
-    // `pub`; one of a block for no struct states nothing.
+    // A function of a type is seen where it and the type both are; one of a block for no struct
+    // states nothing.
     let self_of = match resolver.self_of {
         Some(of) => Some(of?),
         None => None,
     }
-    let visibility = match self_of {
+    let declared = audience_of(resolver.program, def)
+    let audience = match self_of {
         Some(.Ty(.Adt(owner))) => {
-            Resolver.seen(function.visibility, resolver.program.defs[owner].visibility)
+            both(resolver.program, declared, audience_of(resolver.program, owner))
         },
         // A built-in type is seen everywhere, and a trait's items where it is.
         Some(.Ty(.Builtin(..) | .StrTy | .Slice | .ArrayTy | .Ptr(..)) | .Impl(..) | .Trait) |
-        None => function.visibility,
+        None => declared,
     }
     let self_ty = match self_of {
         Some(of) => Some(resolver.self_of_ty(of)),
@@ -179,7 +181,7 @@ fn read_signature(resolver: &mut Resolver, def: DefId) -> Result[Signature, Repo
             .Param(name:, ty: written, ..) => (name:, written:),
             _ => { panic("a tree with no error holds whole parameters") },
         }
-        let ty = ty(resolver, written, visibility)
+        let ty = ty(resolver, written, audience)
         resolver.tys.push(ty)
         names.push(Some(name))
         resolver.note_binding(name, name)
@@ -203,7 +205,7 @@ fn read_signature(resolver: &mut Resolver, def: DefId) -> Result[Signature, Repo
     mut tys = Vec.from_slice(resolver.program.heap, resolver.tys.as_slice())
     let returned = Returned(ret:, from:)
     let ret = match ret {
-        Some(ret) => ty(resolver, ret, visibility),
+        Some(ret) => ty(resolver, ret, audience),
         None => resolver.intern(TyKind.Unit),
     }
     let has_receiver = receiver?
@@ -255,7 +257,7 @@ fn read_signature(resolver: &mut Resolver, def: DefId) -> Result[Signature, Repo
 /// Reads which function the compiler supplies the function `def` marked `@intrinsic`
 /// is, declared in a module, `self_of` `None`, or in a block, whose type is `self_ty`:
 /// the one of its name, of the shape the compiler takes. None is a trait's or an impl's.
-pub fn intrinsic(
+pub(parent) fn intrinsic(
     resolver: &mut Resolver,
     def: DefId,
     self_of: Option[SelfOf],
@@ -548,7 +550,7 @@ pub fn intrinsic(
 }
 
 /// Whether a marker is the bare name `name`, as `@must_close`.
-pub fn is_marker(resolver: &Resolver, attribute: NodeId, name: &Str) -> bool {
+pub(parent) fn is_marker(resolver: &Resolver, attribute: NodeId, name: &Str) -> bool {
     let file = resolver.program.modules[resolver.module].file
     bare_marker(resolver.program, file, attribute) == Some(name)
 }

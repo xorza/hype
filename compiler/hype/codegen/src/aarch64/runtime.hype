@@ -15,7 +15,7 @@ use system.System
 use width.Width
 
 /// One function of the runtime as it is written.
-pub struct Runtime { pub asm: &mut A64Assembler, pub names: &mut Names, pub system: System }
+pub(parent) struct Runtime { pub asm: &mut A64Assembler, pub names: &mut Names, pub system: System }
 
 comptime STDERR: u64 = 2
 
@@ -29,7 +29,7 @@ comptime LEN: Reg = X20
 
 impl Runtime {
     /// The system starts the program here, with the stack it made.
-    pub fn start(self: &mut Self, start: Start) {
+    pub(parent) fn start(self: &mut Self, start: Start) {
         let Start(words:, runtime:, main:, status:) = start
         if self.system == System.Linux {
             linux.started(self.asm)
@@ -52,7 +52,7 @@ impl Runtime {
 
     /// Prints the `x1` bytes at `x0` to the standard error and ends the program, once `lock`
     /// returns.
-    pub fn panic(self: &mut Self, lock: Option[Id[Named]]) {
+    pub(parent) fn panic(self: &mut Self, lock: Option[Id[Named]]) {
         if lock is Some(lock) {
             self.asm.push(Inst.StpPre(rt: X0, rt2: X1, base: SP, offset: -16))
             self.asm.call(lock)
@@ -65,7 +65,7 @@ impl Runtime {
 
     /// Where macOS starts a thread, with a word in `x0`, as `run` takes it: returns 0 once `run` has,
     /// which ends the thread. A function of Hype keeps every register C's convention has kept.
-    pub fn thread_entry(self: &mut Self, run: Id[Named]) {
+    pub(parent) fn thread_entry(self: &mut Self, run: Id[Named]) {
         // Linux starts a thread itself.
         assert(self.system == System.Macos)
         self.asm.enter(&[], 0)

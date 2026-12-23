@@ -6,8 +6,8 @@ use ops.{Add, Sub}
 use platform.system
 
 /// A clock that never goes back. Its operation is `&Self`, so threads share it.
-pub effect Clock {
-    pub fn now(self: &Self) -> Instant
+export effect Clock {
+    export fn now(self: &Self) -> Instant
 }
 
 struct SystemClock { }
@@ -20,7 +20,7 @@ impl Clock for SystemClock {
 }
 
 /// A moment of one run of a program: nanoseconds from a start the system chose.
-pub struct Instant { pub ns: i64 }
+export struct Instant { export ns: i64 }
 
 impl Copy for Instant { }
 
@@ -42,7 +42,7 @@ impl Add[Duration] for Instant {
 
 /// A length of time in nanoseconds, below zero where it runs back: 292 years either way.
 @derive(Eq)
-pub struct Duration { pub ns: i64 }
+export struct Duration { export ns: i64 }
 
 impl Copy for Duration { }
 

@@ -92,10 +92,10 @@ fn hash_of[@unsized T: Hash](value: &T) -> u64 {
 
 /// Each distinct value once: equal values get one id. It is also the set of its values, in the
 /// order they first came.
-pub struct Interner[T] { rows: Table[T], index: IdTable, heap: Heap }
+export struct Interner[T] { rows: Table[T], index: IdTable, heap: Heap }
 
 impl[T: Hash + Eq] Interner[T] {
-    pub fn new(heap: Heap) -> Interner[T] {
+    export fn new(heap: Heap) -> Interner[T] {
         Interner(rows: Table.new(heap), index: IdTable.new(heap), heap:)
     }
 
@@ -104,12 +104,12 @@ impl[T: Hash + Eq] Interner[T] {
     }
 
     /// The id of a value interned, or `None` where it is not.
-    pub fn get(self: &Self, value: &T) -> Option[Id[T]] {
+    export fn get(self: &Self, value: &T) -> Option[Id[T]] {
         let index = self.index.find(hash_of(value), |index| self.rows[Id[T].new(index)] == *value)?
         Some(Id.new(index))
     }
 
-    pub fn intern(self: &mut Self, value: T) -> Id[T] {
+    export fn intern(self: &mut Self, value: T) -> Id[T] {
         if self.get(&value) is Some(id) {
             return id
         }
@@ -138,14 +138,14 @@ impl[T: Hash + Eq] IntoIterator for &Interner[T] {
 }
 
 /// Each distinct slice once, all of them in one buffer: equal slices get one id.
-pub struct SliceInterner[T] { items: Vec[T], runs: Vec[Run], index: IdTable, heap: Heap }
+export struct SliceInterner[T] { items: Vec[T], runs: Vec[Run], index: IdTable, heap: Heap }
 
 impl[T: Hash + Eq + Copy] SliceInterner[T] {
-    pub fn new(heap: Heap) -> SliceInterner[T] {
+    export fn new(heap: Heap) -> SliceInterner[T] {
         SliceInterner(items: Vec.new(heap), runs: Vec.new(heap), index: IdTable.new(heap), heap:)
     }
 
-    pub fn intern(self: &mut Self, slice: &[T]) -> Id[[T]] {
+    export fn intern(self: &mut Self, slice: &[T]) -> Id[[T]] {
         let hash = hash_of(slice)
         if self.index.find(hash, |index| self.row(index) == slice) is Some(index) {
             return Id.new(index)
@@ -166,7 +166,7 @@ impl[T: Hash + Eq + Copy] SliceInterner[T] {
     }
 
     /// Another that gives the same ids.
-    pub fn copied(self: &Self, heap: Heap) -> SliceInterner[T] {
+    export fn copied(self: &Self, heap: Heap) -> SliceInterner[T] {
         mut copy = SliceInterner.new(heap)
         for index in 0..self.runs.len() {
             copy.intern(self.row(index)).drop()
@@ -175,11 +175,11 @@ impl[T: Hash + Eq + Copy] SliceInterner[T] {
     }
 
     /// How many slices there are.
-    pub fn len(self: &Self) -> usize {
+    export fn len(self: &Self) -> usize {
         self.runs.len()
     }
 
-    pub fn get(self: &Self, id: Id[[T]]) -> &[T] {
+    export fn get(self: &Self, id: Id[[T]]) -> &[T] {
         self.row(id.index())
     }
 
@@ -189,24 +189,24 @@ impl[T: Hash + Eq + Copy] SliceInterner[T] {
 }
 
 /// Each distinct text once, all of them in one `String`: equal texts get one id.
-pub struct StrInterner { text: String, runs: Vec[Run], index: IdTable, heap: Heap }
+export struct StrInterner { text: String, runs: Vec[Run], index: IdTable, heap: Heap }
 
 impl StrInterner {
-    pub fn new(heap: Heap) -> StrInterner {
+    export fn new(heap: Heap) -> StrInterner {
         StrInterner(text: String.new(heap), runs: Vec.new(heap), index: IdTable.new(heap), heap:)
     }
 
-    pub fn text(self: &Self, id: Id[Str]) -> &Str {
+    export fn text(self: &Self, id: Id[Str]) -> &Str {
         self.row(id.index())
     }
 
     /// The id of `text`, where it is interned.
-    pub fn find(self: &Self, text: &Str) -> Option[Id[Str]] {
+    export fn find(self: &Self, text: &Str) -> Option[Id[Str]] {
         let index = self.index.find(hash_of(text), |index| self.row(index) == text)?
         Some(Id.new(index))
     }
 
-    pub fn intern(self: &mut Self, text: &Str) -> Id[Str] {
+    export fn intern(self: &mut Self, text: &Str) -> Id[Str] {
         if self.find(text) is Some(id) {
             return id
         }

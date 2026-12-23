@@ -4,7 +4,7 @@
 /// implemented for a struct or an enum whose every field is copied, most often by
 /// `@derive(Copy)`.
 @lang(copy)
-pub trait Copy { }
+export trait Copy { }
 
 /// A type whose value may go to another thread. Every type is that holds no pointer, no closure
 /// and no `dyn` that does not say so, and nothing that is not: a struct that holds a pointer
@@ -12,10 +12,10 @@ pub trait Copy { }
 @lang(send)
 @must_close
 @unsized
-pub unsafe trait Send { }
+export unsafe trait Send { }
 
 /// A type to a value of which several threads may hold a `&` at once: told as `Send` is.
 @lang(sync)
 @must_close
 @unsized
-pub unsafe trait Sync { }
+export unsafe trait Sync { }

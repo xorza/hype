@@ -38,7 +38,7 @@ impl Derive {
 }
 
 /// The attributes of an item, a line each but for neighbouring derives, which are one.
-pub fn write_attributes(f: &mut Formatter, attributes: NodeList) {
+pub(parent) fn write_attributes(f: &mut Formatter, attributes: NodeList) {
     let attributes = f.ast.list(attributes)
     let heap = f.heap
     mut run: Vec[Derive] = Vec.new(heap)

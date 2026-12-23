@@ -6,7 +6,6 @@ use syntax::{Mutability, Node, UnaryOp, Visibility};
 use crate::program::Program;
 use crate::program::def::{DefId, DefKind, Parent};
 use crate::program::generic_param::ParamOrigin;
-use crate::program::module::ModuleId;
 use crate::program::signature::Signature;
 use crate::program::ty::{DynTy, ThreadMarks, TyId, TyKind, TysId};
 
@@ -76,15 +75,15 @@ impl Program {
         })
     }
 
-    /// Whether code of `module` calls the operation `def` of an effect: one marked `pub`, or of the
-    /// module's own effect. Its types are seen as far as the effect, which any module implements.
-    pub(crate) fn calls_operation(&self, def: DefId, module: ModuleId) -> bool {
+    /// Who calls the operation `def` of an effect, as it is marked. Its types are seen as far as the
+    /// effect, which any module implements.
+    pub(crate) fn operation_visibility(&self, def: DefId) -> Visibility {
         let declared = self.defs[def].module;
         let ast = &self.asts[self.modules[declared].file];
         let Node::Fn { visibility, .. } = ast.node(self.defs[def].node) else {
             unreachable!("an operation is a function");
         };
-        visibility == Visibility::Public || declared == module
+        visibility
     }
 
     /// `&dyn effect`: what is passed for an effect used as a `dyn`. It has none of the marks of the

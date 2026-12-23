@@ -8,43 +8,43 @@ use sort
 impl[T] [T] {
     /// How many values it has.
     @intrinsic
-    pub fn len(self: &Self) -> usize
+    export fn len(self: &Self) -> usize
 
-    pub fn is_empty(self: &Self) -> bool {
+    export fn is_empty(self: &Self) -> bool {
         self.len() == 0
     }
 
     /// The value at `at`, or `None` past the last.
-    pub fn get(self: &Self, at: usize) -> Option[&T] {
+    export fn get(self: &Self, at: usize) -> Option[&T] {
         if at < self.len() { Some(&self[at]) } else { None }
     }
 
-    pub fn first(self: &Self) -> Option[&T] {
+    export fn first(self: &Self) -> Option[&T] {
         self.get(0)
     }
 
-    pub fn last(self: &Self) -> Option[&T] {
+    export fn last(self: &Self) -> Option[&T] {
         if self.is_empty() { None } else { Some(&self[self.len() - 1]) }
     }
 
     /// Where its first value is, or would be.
     @intrinsic
-    pub fn as_ptr(self: &Self) -> *T
+    export fn as_ptr(self: &Self) -> *T
 
     @intrinsic
-    pub fn as_mut_ptr(self: &mut Self) -> *mut T
+    export fn as_mut_ptr(self: &mut Self) -> *mut T
 
     /// The values in turn, each lent.
-    pub fn iter(self: &Self) -> Iter[T] {
+    export fn iter(self: &Self) -> Iter[T] {
         Iter(items: self, next: 0)
     }
 
-    pub fn iter_mut(self: &mut Self) -> IterMut[T] {
+    export fn iter_mut(self: &mut Self) -> IterMut[T] {
         IterMut(items: self, next: 0)
     }
 
     /// Two values change places.
-    pub fn swap(self: &mut Self, a: usize, b: usize) {
+    export fn swap(self: &mut Self, a: usize, b: usize) {
         let a: *mut T = &mut self[a]
         let b: *mut T = &mut self[b]
         unsafe {
@@ -55,20 +55,20 @@ impl[T] [T] {
     }
 
     /// The last value becomes the first, and so on.
-    pub fn reverse(self: &mut Self) {
+    export fn reverse(self: &mut Self) {
         for at in 0..self.len() / 2 {
             self.swap(at, self.len() - 1 - at)
         }
     }
 
     /// Puts the values in the order of `compare`. Those it finds equal stay as they came.
-    pub fn sort_by(self: &mut Self, compare: &fn(&T, &T) -> Ordering) {
+    export fn sort_by(self: &mut Self, compare: &fn(&T, &T) -> Ordering) {
         sort.sort(self, |a, b| compare(a, b) == Ordering.Less)
     }
 
     /// How many values at the start `holds` is true for, where it is for none after the first it is
     /// not: in a slice in order, how many are less than some value.
-    pub fn count_before(self: &Self, holds: &fn(&T) -> bool) -> usize {
+    export fn count_before(self: &Self, holds: &fn(&T) -> bool) -> usize {
         mut low = 0_usize
         mut high = self.len()
         while low < high {
@@ -82,19 +82,19 @@ impl[T] [T] {
 @lang
 impl[T: Ord] [T] {
     /// Puts the values in order, the least first. Equal ones stay as they came.
-    pub fn sort(self: &mut Self) {
+    export fn sort(self: &mut Self) {
         sort.sort(self, |a, b| a.lt(b))
     }
 }
 
 @lang
 impl[T: Eq] [T] {
-    pub fn contains(self: &Self, value: &T) -> bool {
+    export fn contains(self: &Self, value: &T) -> bool {
         self.position(value) is Some(_)
     }
 
     /// Where the first value equal to `value` is.
-    pub fn position(self: &Self, value: &T) -> Option[usize] {
+    export fn position(self: &Self, value: &T) -> Option[usize] {
         for at in 0..self.len() {
             if self[at] == *value {
                 return Some(at)
@@ -103,38 +103,38 @@ impl[T: Eq] [T] {
         None
     }
 
-    pub fn starts_with(self: &Self, start: &[T]) -> bool {
+    export fn starts_with(self: &Self, start: &[T]) -> bool {
         self.len() >= start.len() && &self[..start.len()] == start
     }
 
-    pub fn ends_with(self: &Self, end: &[T]) -> bool {
+    export fn ends_with(self: &Self, end: &[T]) -> bool {
         self.len() >= end.len() && &self[self.len() - end.len()..] == end
     }
 }
 
 @lang
 impl[T, comptime N: usize] Array[T, N] {
-    pub fn len(self: &Self) -> usize {
+    export fn len(self: &Self) -> usize {
         N
     }
 
-    pub fn is_empty(self: &Self) -> bool {
+    export fn is_empty(self: &Self) -> bool {
         N == 0
     }
 
-    pub fn as_slice(self: &Self) -> &[T] {
+    export fn as_slice(self: &Self) -> &[T] {
         self
     }
 
-    pub fn as_mut_slice(self: &mut Self) -> &mut [T] {
+    export fn as_mut_slice(self: &mut Self) -> &mut [T] {
         self
     }
 
-    pub fn iter(self: &Self) -> Iter[T] {
+    export fn iter(self: &Self) -> Iter[T] {
         self.as_slice().iter()
     }
 
-    pub fn iter_mut(self: &mut Self) -> IterMut[T] {
+    export fn iter_mut(self: &mut Self) -> IterMut[T] {
         self.as_mut_slice().iter_mut()
     }
 }
@@ -142,14 +142,14 @@ impl[T, comptime N: usize] Array[T, N] {
 /// The slice of the `len` values from `pointer` on, which live and are not changed as long as
 /// it is used: anything else is undefined.
 @intrinsic
-pub unsafe fn from_parts[T](pointer: *T, len: usize) -> &[T]
+export unsafe fn from_parts[T](pointer: *T, len: usize) -> &[T]
 
 /// As `from_parts`, and nothing else reads the values either.
 @intrinsic
-pub unsafe fn from_parts_mut[T](pointer: *mut T, len: usize) -> &mut [T]
+export unsafe fn from_parts_mut[T](pointer: *mut T, len: usize) -> &mut [T]
 
 /// The values of a slice from `next` on.
-pub struct Iter[T] { items: &[T], next: usize }
+export struct Iter[T] { items: &[T], next: usize }
 
 impl[T] Iterator for Iter[T] {
     type Item = &T
@@ -164,7 +164,7 @@ impl[T] Iterator for Iter[T] {
 }
 
 /// The values of a slice from `next` on, each to change.
-pub struct IterMut[T] { items: &mut [T], next: usize }
+export struct IterMut[T] { items: &mut [T], next: usize }
 
 impl[T] Iterator for IterMut[T] {
     type Item = &mut T

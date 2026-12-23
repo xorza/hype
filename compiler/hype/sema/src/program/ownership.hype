@@ -55,7 +55,7 @@ pub fn is_unsized(program: &Program, ty: TyId) -> bool {
 }
 
 /// What the language says of copying a value of the type.
-pub fn copy_rule(program: &Program, ty: TyId) -> CopyRule {
+pub(parent) fn copy_rule(program: &Program, ty: TyId) -> CopyRule {
     match program.types[ty] {
         // A literal with no type yet is a number, and an error is reported once.
         .Bool | .Char | .Int(..) | .Float(..) | .Unit | .NeverTy | .Ptr(..) | .Infer(..) | .Error =>
@@ -262,7 +262,7 @@ pub fn is_destructor(program: &Program, def: DefId) -> bool {
 
 /// What the language says of copying a value of a type.
 @derive(Eq)
-pub enum CopyRule {
+pub(parent) enum CopyRule {
     Copied,
     Moved,
     /// Copied where each of these is.

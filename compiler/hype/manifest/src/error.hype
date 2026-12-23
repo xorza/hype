@@ -9,7 +9,7 @@ use std.vec.Vec
 
 /// What is wrong with a manifest. Each is about one file, which the reader of it knows.
 @derive(Copy, Eq)
-pub enum ManifestError {
+export enum ManifestError {
     /// A package's with no `name`. It is about the file itself.
     NoName,
     /// A workspace's with no `members`. It is about the file itself.
@@ -48,11 +48,11 @@ pub enum ManifestError {
 
 /// The file an error is in.
 @derive(Copy, Eq)
-pub enum ManifestFile { Package, Workspace }
+export enum ManifestFile { Package, Workspace }
 
 /// The form of a value.
 @derive(Copy, Eq)
-pub enum Form {
+export enum Form {
     Bool,
     /// A string of text alone, with no substitution.
     Text,
@@ -82,7 +82,7 @@ pub enum Form {
 
 impl ManifestError {
     /// The error as a reader sees it, in the file it is about.
-    pub fn diagnostic(self: Self, heap: Heap, file: FileId) -> Diagnostic {
+    export fn diagnostic(self: Self, heap: Heap, file: FileId) -> Diagnostic {
         let (message:, span:) = match self {
             .NoName => (
                 message: "a manifest states its package's name, as `name = \"mona.game\"`",

@@ -23,8 +23,8 @@ use std.vec.Vec
 @derive(Eq)
 pub struct Shape {
     /// The definition that has them, a struct with no generic parameters.
-    pub def: DefId,
-    pub regions: ShapeRegions,
+    pub(parent) def: DefId,
+    pub(parent) regions: ShapeRegions,
 }
 
 /// The regions of each field of a shape, by their positions among the type's: `of_field` holds
@@ -37,7 +37,7 @@ impl ShapeRegions {
         ShapeRegions(positions: Vec.new(heap), of_field: Vec.new(heap))
     }
     /// Those of the field at the position `field`.
-    pub fn field(self: &Self, field: usize) -> &[usize] {
+    pub(parent) fn field(self: &Self, field: usize) -> &[usize] {
         let start = if field == 0 { 0 } else { self.of_field[field - 1] }
         &self.positions[start..self.of_field[field]]
     }
@@ -113,7 +113,7 @@ pub fn shape(program: &mut Program, ty: TyId) -> Result[DefId, Reported] {
 /// The fields of `ty`, a struct or an enum, and the arguments to put in their types: a
 /// derived struct's have them put in. `None` where they are an error, or which they are is
 /// not known.
-pub fn held_fields(program: &mut Program, ty: TyId) -> Option[Run] {
+pub(parent) fn held_fields(program: &mut Program, ty: TyId) -> Option[Run] {
     let def = match program.types[ty] {
         .Adt(def:, ..) => def,
         _ => { panic("a field is a struct's or an enum's") },

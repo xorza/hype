@@ -175,6 +175,6 @@ impl[T] Mul[T] for f32 {
 //- other/package
 name = "corpus.other"
 //- other/things
-pub trait Show { }
+export trait Show { }
 
-pub struct Thing { }
+export struct Thing { }

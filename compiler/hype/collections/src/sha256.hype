@@ -25,12 +25,12 @@ comptime INITIAL: Array[u32, 8] = [
     0x5be0_cd19,
 ]
 
-pub comptime DIGEST_LEN: usize = 32
+export comptime DIGEST_LEN: usize = 32
 
 comptime BLOCK_LEN: usize = 64
 
 /// Appends the hash of `message` to `out`.
-pub fn digest(heap: Heap, message: &[u8], out: &mut Vec[u8]) {
+export fn digest(heap: Heap, message: &[u8], out: &mut Vec[u8]) {
     mut state = INITIAL
     mut schedule = K
     mut at = 0_usize

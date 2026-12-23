@@ -17,7 +17,7 @@ use tokens.{Tokens, token_text}
 /// The tree of one text, a column a field, with its tokens and everything wrong with it. The
 /// last node is the root, and no node stands deeper than 256 levels under it, so a walk may
 /// recurse.
-pub struct Ast {
+export struct Ast {
     tokens: Tokens,
     kinds: Vec[u8],
     /// Where each node's fields start in `words`, then where the last one's end.
@@ -34,7 +34,7 @@ pub struct Ast {
 
 /// What a list of a tree has where no node could be built.
 @derive(Copy, Eq)
-pub enum Unreadable {
+export enum Unreadable {
     /// An `Error` node.
     Kept,
     /// Nothing, so what walks the tree meets an `Error` only where a node has to be.
@@ -43,19 +43,19 @@ pub enum Unreadable {
 
 impl Ast {
     /// The tree of a source file. Total: any text under 4 GiB gives a tree and its errors.
-    pub fn parse(heap: Heap, text: &Str) -> Ast {
+    export fn parse(heap: Heap, text: &Str) -> Ast {
         Ast.parse_as(heap, text, Unreadable.Kept)
     }
 
     /// As [`parse`](Self::parse), with a list as `unreadable` says.
-    pub fn parse_as(heap: Heap, text: &Str, unreadable: Unreadable) -> Ast {
+    export fn parse_as(heap: Heap, text: &Str, unreadable: Unreadable) -> Ast {
         mut ast = Ast.lexed(heap, text)
         Parser.new(heap, &mut ast, text, unreadable).file(heap)
         ast
     }
 
     /// The tree of a manifest: lines of `key = value`, each value an expression.
-    pub fn parse_manifest(heap: Heap, text: &Str) -> Ast {
+    export fn parse_manifest(heap: Heap, text: &Str) -> Ast {
         mut ast = Ast.lexed(heap, text)
         Parser.new(heap, &mut ast, text, Unreadable.Kept).manifest()
         ast
@@ -102,7 +102,7 @@ impl Ast {
 
     /// Each name written in an item that holds an error itself, `text` being the one this tree was parsed
     /// from.
-    pub fn broken_names(self: &Self, heap: Heap, text: &Str) -> Vec[&Str] from text {
+    export fn broken_names(self: &Self, heap: Heap, text: &Str) -> Vec[&Str] from text {
         mut names = Vec.new(heap)
         for item in &self.broken {
             for id in self.tokens.ids() {
@@ -119,7 +119,7 @@ impl Ast {
     }
 
     /// Whether what `node` holds before its `body` has an error, as the head of a function may.
-    pub fn is_head_broken(self: &Self, text: &Str, node: NodeId, body: Option[NodeId]) -> bool {
+    export fn is_head_broken(self: &Self, text: &Str, node: NodeId, body: Option[NodeId]) -> bool {
         let start = self.span(text, node).start
         // What is missing at the end of the head is told at the token after it, and that nothing closes
         // the body at its `{`.
@@ -138,7 +138,7 @@ impl Ast {
     }
 
     /// Whether `at` is in an item that holds an error itself, so what is wrong there may be so by that.
-    pub fn is_broken(self: &Self, at: Span) -> bool {
+    export fn is_broken(self: &Self, at: Span) -> bool {
         self.broken.iter().any(|item| item.start <= at.start && at.end <= item.end)
     }
 
@@ -146,42 +146,42 @@ impl Ast {
         self.errors.push(error)
     }
 
-    pub fn tokens(self: &Self) -> &Tokens {
+    export fn tokens(self: &Self) -> &Tokens {
         &self.tokens
     }
 
     /// A `File` or a `Manifest`.
-    pub fn root(self: &Self) -> NodeId {
+    export fn root(self: &Self) -> NodeId {
         NodeId.new(self.kinds.len() - 1)
     }
 
     /// How many nodes there are, one after another. Those of a text with an error need not all be in the tree.
-    pub fn node_count(self: &Self) -> usize {
+    export fn node_count(self: &Self) -> usize {
         self.kinds.len()
     }
 
-    pub fn node(self: &Self, id: NodeId) -> Node {
+    export fn node(self: &Self, id: NodeId) -> Node {
         let at = id.index()
         let start = usize.from(self.word_starts[at])
         let end = usize.from(self.word_starts[at + 1])
         Node.read(self.kinds[at], &self.words[start..end])
     }
 
-    pub fn list(self: &Self, list: NodeList) -> &[NodeId] {
+    export fn list(self: &Self, list: NodeList) -> &[NodeId] {
         &self.list_nodes[list.start()..list.end()]
     }
 
-    pub fn first_token(self: &Self, id: NodeId) -> TokenId {
+    export fn first_token(self: &Self, id: NodeId) -> TokenId {
         self.first_tokens[id.index()]
     }
 
-    pub fn last_token(self: &Self, id: NodeId) -> TokenId {
+    export fn last_token(self: &Self, id: NodeId) -> TokenId {
         self.last_tokens[id.index()]
     }
 
     /// The traits the marker `attribute` names where it is `@derive(…)`, one or more: `text` is
     /// the text this tree was parsed from.
-    pub fn derive_list(self: &Self, text: &Str, attribute: NodeId) -> Option[NodeList] {
+    export fn derive_list(self: &Self, text: &Str, attribute: NodeId) -> Option[NodeList] {
         let value = match self.node(attribute) {
             .Attribute(value) => value,
             _ => { panic("a marker's node is its attribute") },
@@ -196,7 +196,7 @@ impl Ast {
     }
 
     /// Where a node is in `text`, the text this tree was parsed from.
-    pub fn span(self: &Self, text: &Str, id: NodeId) -> Span {
+    export fn span(self: &Self, text: &Str, id: NodeId) -> Span {
         Span(
             start: self.tokens.get(self.first_token(id)).start,
             end: self.tokens.span(text, self.last_token(id)).end,
@@ -204,7 +204,7 @@ impl Ast {
     }
 
     /// Appends the nodes `id` holds itself, in the order its fields are declared.
-    pub fn children(self: &Self, id: NodeId, out: &mut Vec[NodeId]) {
+    export fn children(self: &Self, id: NodeId, out: &mut Vec[NodeId]) {
         self.node(id).fields(|_, shown| match shown {
             .Node(id) => if id is Some(child) { out.push(child) },
             .List(list) => out.push_all(self.list(list)),
@@ -213,19 +213,19 @@ impl Ast {
     }
 
     /// What is wrong with the text, the lexer's findings among them, in no order.
-    pub fn errors(self: &Self) -> &[SyntaxError] {
+    export fn errors(self: &Self) -> &[SyntaxError] {
         self.errors.as_slice()
     }
 
     /// Appends the tree as indented text, a node a line: its kind, its tokens and tags beside it,
     /// its children below. `text` is the text this tree was parsed from.
-    pub fn dump(self: &Self, text: &Str, out: &mut String) {
+    export fn dump(self: &Self, text: &Str, out: &mut String) {
         self.dump_node(text, self.root(), 0, out)
     }
 
     /// The node `id` from its kind on, its line `indent` levels in: what stands before the kind is
     /// its parent's to write.
-    pub fn dump_node(self: &Self, text: &Str, id: NodeId, indent: usize, out: &mut String) {
+    export fn dump_node(self: &Self, text: &Str, id: NodeId, indent: usize, out: &mut String) {
         let node = self.node(id)
         out.append(node.name())
 

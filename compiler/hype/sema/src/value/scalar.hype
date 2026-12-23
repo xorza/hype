@@ -8,7 +8,7 @@ use value.layout.{BOOL, CHAR, Layout, POINTER}
 
 /// What the bits of a value that fits a register stand for.
 @derive(Copy, Eq)
-pub enum Scalar {
+export enum Scalar {
     /// One byte, 0 or 1.
     Bool,
     /// Four bytes, its number.
@@ -25,7 +25,7 @@ pub enum Scalar {
 
 /// How a value of a type is held.
 @derive(Copy, Eq)
-pub enum Repr {
+export enum Repr {
     Scalar(value: Scalar),
     /// Two scalars of a word each, the second [`Repr::PAIR_SECOND`] bytes in, as rustc's
     /// `ScalarPair`: a reference to a `Str`, its address and its length.
@@ -35,10 +35,10 @@ pub enum Repr {
 }
 
 /// Where the second scalar of a pair is: a word after the first.
-pub comptime PAIR_SECOND: u64 = POINTER.size
+export comptime PAIR_SECOND: u64 = POINTER.size
 
 /// The type of a character's number.
-pub comptime CHAR_NUMBER = U32
+export comptime CHAR_NUMBER = U32
 
 /// The character whose number the bits are, or `None` where there is none.
 pub fn char_of(bits: u64) -> Option[char] {
@@ -72,7 +72,7 @@ impl Scalar {
 }
 
 /// What its bits stand for. A text is no scalar: it is where the program holds it.
-pub fn scalar_of(value: Value) -> Scalar {
+export fn scalar_of(value: Value) -> Scalar {
     match value {
         .Int(ty:, ..) => Scalar.Int(ty),
         .Float(ty:, ..) => Scalar.Float(ty),
@@ -85,7 +85,7 @@ pub fn scalar_of(value: Value) -> Scalar {
 }
 
 /// Its bits, as a register holds them.
-pub fn bits_of(value: Value) -> u64 {
+export fn bits_of(value: Value) -> u64 {
     match value {
         .Int(bits:, ..) | .Float(bits:, ..) => bits,
         .Bool(value) => bit(value),

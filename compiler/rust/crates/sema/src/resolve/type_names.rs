@@ -189,19 +189,15 @@ impl Resolver<'_> {
             Lazy::Pending => {}
         }
         self.program.type_names[def] = Lazy::Running;
-        let Def {
-            module,
-            node,
-            visibility,
-            ..
-        } = self.program.defs[def];
+        let Def { module, node, .. } = self.program.defs[def];
+        let audience = self.program.audience_of(def);
         let ty = self.away(|resolver| {
             resolver.enter(module);
             let Node::ComptimeLet { value, .. } = resolver.node(node) else {
                 unreachable!("a name for a type is a `comptime` binding");
             };
             // One of no size its type states is held to where the name is written.
-            resolver.ty_behind(value, visibility, Behind::Mark)
+            resolver.ty_behind(value, audience, Behind::Mark)
         });
         self.program.type_names[def] = Lazy::Done(Ok(ty));
         ty

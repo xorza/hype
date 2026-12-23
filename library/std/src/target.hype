@@ -5,16 +5,16 @@ use cmp.Eq
 /// An architecture and a system, known as the program is compiled:
 /// `comptime match target().os { .Linux => ..., .Macos => ..., .Windows => ... }`.
 @lang(target)
-pub struct Target { pub arch: Arch, pub os: Os }
+export struct Target { export arch: Arch, export os: Os }
 
 @lang(arch)
 @derive(Eq)
-pub enum Arch { Aarch64, X86_64 }
+export enum Arch { Aarch64, X86_64 }
 
 @lang(os)
 @derive(Eq)
-pub enum Os { Linux, Macos, Windows }
+export enum Os { Linux, Macos, Windows }
 
 /// What the program is compiled for.
 @intrinsic
-pub fn target() -> Target
+export fn target() -> Target

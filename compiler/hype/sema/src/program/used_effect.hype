@@ -4,7 +4,6 @@ use collections.id.Id
 use program.{NO_ARGS, Program}
 use program.def.{DefId, DefKind}
 use program.generic_param.ParamOrigin
-use program.module.ModuleId
 use program.signature.Signature
 use program.ty.{BOTH_THREADS, DynTy, NO_THREADS, ThreadMarks, TyId, TyKind, TysId}
 use std.cmp.Eq
@@ -76,13 +75,13 @@ pub fn is_shared_effect(program: &Program, effect_def: DefId) -> bool {
     true
 }
 
-/// Whether code of `module` calls the operation `def` of an effect: one marked `pub`, or of the
-/// module's own effect. Its types are seen as far as the effect, which any module implements.
-pub fn calls_operation(program: &Program, def: DefId, module: ModuleId) -> bool {
+/// Who calls the operation `def` of an effect, as it is marked. Its types are seen as far as the
+/// effect, which any module implements.
+pub fn operation_visibility(program: &Program, def: DefId) -> Visibility {
     let declared = program.defs[def].module
     let ast = &program.asts[program.module(declared).file()]
     match ast.node(program.defs[def].node) {
-        .Fn(visibility:, ..) => visibility == Visibility.Public || declared == module,
+        .Fn(visibility:, ..) => visibility,
         _ => panic("an operation is a function"),
     }
 }

@@ -6,7 +6,7 @@ use syntax.number_type.NumberType
 
 /// A name the language declares: a file sees it without `use`, and no program declares it.
 @derive(Copy, Eq)
-pub enum Builtin {
+export enum Builtin {
     Number(ty: NumberType),
     Bool,
     Char,
@@ -26,7 +26,7 @@ pub enum Builtin {
 }
 
 /// The names a program may write anywhere, but for the integers of an odd size.
-pub comptime NAMES: Array[&Str, 25] = [
+export comptime NAMES: Array[&Str, 25] = [
     "Array",
     "Err",
     "Fmt",
@@ -62,7 +62,7 @@ fn each_listed_name_is_the_languages() {
 }
 
 impl Builtin {
-    pub fn from_name(name: &Str) -> Option[Self] {
+    export fn from_name(name: &Str) -> Option[Self] {
         Some(match name {
             "bool" => Builtin.Bool,
             "char" => Builtin.Char,

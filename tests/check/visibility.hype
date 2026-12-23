@@ -1,0 +1,70 @@
+//- package
+name = "corpus.visibility"
+dependencies = (lib: (path: "lib"))
+//- main
+use lib.api.{Api, Say, make}
+use world.map.Map
+use world.map.tile.{Tile, tile_of}
+use world.total
+
+// Another package names what is `export`, and each module of its own what is `pub`.
+fn main() {
+    let map = Map(size: 2)
+    let tile: Tile = tile_of(&map)
+    let api: Api = make()
+    let sum = map.size + tile.at + total(&map) + api.wide + api.widened()
+}
+
+fn speak() uses Say { Say.say(1) }
+//- world
+use world.map.{Map, near_count}
+
+// What is above a module names what the module marks `pub(parent)`.
+pub fn total(map: &Map) -> i32 { map.size + near_count() }
+//- world.map
+use world.map.tile.{Tile, near}
+
+pub struct Map { pub size: i32 }
+
+pub(parent) fn near_count() -> i32 { near().near + kept(near()) }
+
+// What it names is `pub(parent)` of the module below, which sees as much of this one.
+pub(parent) fn kept(tile: Tile) -> i32 { tile.near }
+//- world.map.tile
+use world.map.Map
+
+pub struct Tile { pub at: i32, pub(parent) near: i32 }
+
+impl Tile {
+    pub(parent) fn new(at: i32) -> Tile { Tile(at:, near: 1) }
+}
+
+pub fn tile_of(map: &Map) -> Tile { Tile(at: map.size, near: 0) }
+
+pub(parent) fn near() -> Tile { beside() }
+
+fn beside() -> Tile { Tile.new(0) }
+//- world.map.tile.edge
+use world.map.tile.{Tile, near}
+
+// A module further below names it as well.
+fn edge() -> i32 { near().near + Tile.new(2).near }
+//- lib/package
+name = "corpus.lib"
+//- lib/api
+use inner.step
+
+export struct Api { export wide: i32, pub own: i32 }
+
+impl Api {
+    export fn widened(self: &Self) -> i32 { step(self.own) }
+}
+
+export effect Say {
+    export fn say(self: &Self, value: i32)
+    pub fn hush(self: &Self)
+}
+
+export fn make() -> Api { Api(wide: 1, own: 2) }
+//- lib/inner
+pub fn step(value: i32) -> i32 { value + 1 }

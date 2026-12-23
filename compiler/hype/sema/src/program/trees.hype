@@ -15,16 +15,16 @@ use syntax.ast.{Ast, Unreadable}
 pub struct Trees {
     files: Map[String, (file: SourceFile, ast: Ast)],
     /// What the lists of a tree have where a text cannot be read.
-    pub unreadable: Unreadable,
+    pub(parent) unreadable: Unreadable,
 }
 
 impl Trees {
-    pub fn new(heap: Heap, unreadable: Unreadable) -> Trees {
+    pub(parent) fn new(heap: Heap, unreadable: Unreadable) -> Trees {
         Trees(files: Map.new(heap), unreadable:)
     }
 
     /// Those of a program that ends here.
-    pub fn of(heap: Heap, program: Program) -> Trees {
+    pub(parent) fn of(heap: Heap, program: Program) -> Trees {
         mut trees = Trees.new(heap, program.trees.unreadable)
         let (files:, asts:, modules:) = program.into_sources()
         mut asts = asts.into_values().into_iter()
@@ -42,7 +42,7 @@ impl Trees {
     }
 
     /// The tree of the module `file`, which is taken from here where the text is the same.
-    pub fn take(self: &mut Self, heap: Heap, file: &SourceFile) -> Ast {
+    pub(parent) fn take(self: &mut Self, heap: Heap, file: &SourceFile) -> Ast {
         if self.files.remove(file.name()) is Some((file: known, ast:)) {
             if known.text() == file.text() {
                 return ast.move()

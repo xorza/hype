@@ -20,7 +20,7 @@ use value.bin_op.BinOp
 use value.conversion.{Conversion, ConvertTy}
 
 /// The operator of `x.name(y)` that wraps, where `name` names one.
-pub fn wrapping_op(name: &Str) -> Option[BinOp] {
+pub(parent) fn wrapping_op(name: &Str) -> Option[BinOp] {
     Some(match name {
         "wrapping_add" => BinOp.AddWrapping,
         "wrapping_sub" => BinOp.SubWrapping,
@@ -41,7 +41,7 @@ fn convert_ty(checker: &Checker, ty: TyId) -> ConvertTy {
 
 /// Whether a value of `ty` is an integer: of an integer type, or a literal with no
 /// point whose type is not known yet.
-pub fn is_integer(checker: &Checker, ty: TyId) -> bool {
+pub(parent) fn is_integer(checker: &Checker, ty: TyId) -> bool {
     match checker.kind(ty) {
         .Int(..) => true,
         .Infer(var) => var.kind == VarKind.Int,
@@ -52,7 +52,7 @@ pub fn is_integer(checker: &Checker, ty: TyId) -> bool {
 /// `T.function(value)` of the type `to`, written at `owner`, the function named
 /// at `name`, with `args` written: the conversion, and for `checked_from` the `Option` of
 /// it, `None` where it does not fit.
-pub fn conversion(
+pub(parent) fn conversion(
     checker: &mut Checker,
     function: NumberFunction,
     to: TyId,
@@ -159,7 +159,7 @@ fn checked(
 }
 
 /// `receiver.name(args)` that wraps, `op`, of an integer `receiver` of the type `ty`.
-pub fn wrapping(
+pub(parent) fn wrapping(
     checker: &mut Checker,
     op: BinOp,
     receiver: ExprId,

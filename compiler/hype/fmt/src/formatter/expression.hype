@@ -30,7 +30,7 @@ impl TermIndent {
 }
 
 /// A statement of a block, or an item in one.
-pub fn statement(f: &mut Formatter, id: NodeId, place: Place) {
+pub(parent) fn statement(f: &mut Formatter, id: NodeId, place: Place) {
     let node = f.node(id)
     if is_item(node) {
         item(f, id)
@@ -53,13 +53,13 @@ pub fn statement(f: &mut Formatter, id: NodeId, place: Place) {
 }
 
 /// An expression, a type or a pattern whose value is taken.
-pub fn value(f: &mut Formatter, id: NodeId) {
+pub(parent) fn value(f: &mut Formatter, id: NodeId) {
     expression(f, id, Place.Value).drop()
 }
 
 /// An expression, a type or a pattern. The group it ends with, where that is a block: what
 /// stands before the block may stay on its line.
-pub fn expression(f: &mut Formatter, id: NodeId, place: Place) -> Option[Mark] {
+pub(parent) fn expression(f: &mut Formatter, id: NodeId, place: Place) -> Option[Mark] {
     match f.node(id) {
         .StrLiteral(pieces) => return string(f, pieces),
         .Paren(inner) => {
@@ -243,7 +243,7 @@ fn write_marks(f: &mut Formatter, marks: NodeList) {
 }
 
 /// An argument, a field of a tuple or an item of an array.
-pub fn argument(f: &mut Formatter, id: NodeId) -> Option[Mark] {
+pub(parent) fn argument(f: &mut Formatter, id: NodeId) -> Option[Mark] {
     match f.node(id) {
         .Labeled(name:, value: given) => {
             f.take(TokenKind.Ident)
@@ -279,7 +279,7 @@ fn named_value(f: &mut Formatter, name: TokenId, value: NodeId) -> Option[Mark] 
 }
 
 /// `f.name: value`, or a `comptime` block of more of them.
-pub fn field_value(f: &mut Formatter, field: NodeId) -> Option[Mark] {
+pub(parent) fn field_value(f: &mut Formatter, field: NodeId) -> Option[Mark] {
     match f.node(field) {
         .FieldValue(name:, value: given) => {
             value(f, name)
@@ -294,7 +294,7 @@ pub fn field_value(f: &mut Formatter, field: NodeId) -> Option[Mark] {
 }
 
 /// `pattern, pattern if guard => value`, or a `comptime` block of more arms.
-pub fn arm(f: &mut Formatter, arm: NodeId) -> Option[Mark] {
+pub(parent) fn arm(f: &mut Formatter, arm: NodeId) -> Option[Mark] {
     let (patterns:, guard:, given:) = match f.node(arm) {
         .Arm(patterns:, guard:, value: given) => (patterns:, guard:, given:),
         _ => return expression(f, arm, Place.Value),
@@ -386,7 +386,7 @@ fn write_body(f: &mut Formatter, body: NodeId, place: Place) {
 }
 
 /// A block as a group of its own.
-pub fn block(f: &mut Formatter, block: NodeId, place: Place) -> Mark {
+pub(parent) fn block(f: &mut Formatter, block: NodeId, place: Place) -> Mark {
     let statements = match f.node(block) {
         .Block(statements) => statements,
         _ => { panic("the grammar has a block here") },

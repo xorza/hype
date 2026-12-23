@@ -26,7 +26,7 @@ fn listing_file(program: &Program, package: PackageId) -> FileId {
 
 /// Reports each package that is not to have `unsafe` code, once for each list that leaves it
 /// out, where a build first reaches it.
-pub fn hold_to_unsafe_lists(program: &mut Program) {
+pub(parent) fn hold_to_unsafe_lists(program: &mut Program) {
     mut built: Vec[PackageId] = Vec.new(program.heap)
     for id in program.packages.ids() {
         if program.packages[id].place.role == Role.Built {

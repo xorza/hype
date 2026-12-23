@@ -40,14 +40,14 @@ fn main(heap: Heap)
 name = "corpus.ids"
 dependencies = (std: (path: "../../library/std"))
 //- ids/id
-pub struct Id[T] { pub index: i64 }
+export struct Id[T] { export index: i64 }
 
-pub struct Tile { pub weight: i64 }
+export struct Tile { export weight: i64 }
 
-pub comptime TileId = Id[Tile]
+export comptime TileId = Id[Tile]
 
 impl[T] Id[T] {
-    pub fn last() -> Self {
+    export fn last() -> Self {
         Id(index: 7)
     }
 }

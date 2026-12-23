@@ -1,0 +1,13 @@
+pub(super) fn a() { }
+pub() struct B { }
+pub(parent fn c() { }
+pub(parent.parent) enum D { X }
+struct E { pub(package) a: i32, export pub b: i32 }
+export pub struct F { }
+unsafe pub(parent) fn g() { }
+async export fn h() { }
+pub(parent) export fn i() { }
+export use a.b
+pub(parent) impl A { }
+trait T { export type J }
+fn last() { }

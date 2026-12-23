@@ -31,7 +31,7 @@ use syntax.tokens.token_text
 
 /// The errors found in the body of one instance: a run of the program's.
 @derive(Eq)
-pub struct InstanceErrors { pub errors: Run, pub instance: InstanceId }
+pub struct InstanceErrors { pub(parent) errors: Run, pub(parent) instance: InstanceId }
 
 /// Whether the body of the function `def` asks what a generic parameter in its scope is:
 /// it reads one's `name`, `fields` or another reflection of it, or computes something of it
@@ -195,7 +195,7 @@ pub fn sees_as_impl(program: &Program, def: DefId) -> Option[(ty: TyId, module: 
 }
 
 /// The signature of `def` with the arguments `args` put in, or the error it is.
-pub fn signature_with(
+pub(parent) fn signature_with(
     program: &mut Program,
     def: DefId,
     args: ArgsId,
@@ -221,7 +221,7 @@ pub fn signature_with(
 /// Checks the body of `instance`, of a function that reflects, as that of a function with no
 /// generic parameters, a definition of its own. What is wrong with it is told to be so in
 /// the instance.
-pub fn specialize(program: &mut Program, instance: InstanceId) -> Result[(), Reported] {
+pub(parent) fn specialize(program: &mut Program, instance: InstanceId) -> Result[(), Reported] {
     let Instance(def:, args:) = program.instances[instance]
     let signature = signature_with(program, def, args)?
     let start = program.errors.len()

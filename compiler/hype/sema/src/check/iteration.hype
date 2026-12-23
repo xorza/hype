@@ -45,7 +45,7 @@ enum Through {
 
 /// `start..end`: the library's `Range` of the two, of one type. `start..=end`: its
 /// `RangeInclusive`.
-pub fn range_value(
+pub(parent) fn range_value(
     checker: &mut Checker,
     start: NodeId,
     end: NodeId,
@@ -64,7 +64,7 @@ pub fn range_value(
 
 /// The range written at `node` in the brackets after a value, for its `Index`: `a..b`, `a..=b`,
 /// `a..`, a `RangeFrom`, and `..b` and `..=b`, which start at the `usize` 0.
-pub fn range_index(
+pub(parent) fn range_index(
     checker: &mut Checker,
     start: Option[NodeId],
     end: Option[NodeId],
@@ -93,7 +93,7 @@ pub fn range_index(
 }
 
 /// The library's range of an end within `limits`, or of none.
-pub fn range_item(end: Option[RangeLimits]) -> LangItem {
+pub(parent) fn range_item(end: Option[RangeLimits]) -> LangItem {
     match end {
         Some(.HalfOpen) => LangItem.Range,
         Some(.Closed) => LangItem.RangeInclusive,
@@ -102,7 +102,7 @@ pub fn range_item(end: Option[RangeLimits]) -> LangItem {
 }
 
 /// Which of the library's ranges the type `ty` is.
-pub fn range_of(checker: &Checker, ty: TyId) -> Option[LangItem] {
+pub(parent) fn range_of(checker: &Checker, ty: TyId) -> Option[LangItem] {
     let def = match checker.kind(ty) {
         .Adt(def:, ..) => def,
         _ => return None,
@@ -146,7 +146,7 @@ fn range_struct(
 }
 
 /// `for pattern in iterable { body }`.
-pub fn for_(
+pub(parent) fn for_(
     checker: &mut Checker,
     pattern: NodeId,
     iterable: NodeId,
