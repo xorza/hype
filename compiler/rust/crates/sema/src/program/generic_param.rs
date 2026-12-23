@@ -1,3 +1,4 @@
+use source::Location;
 use syntax::{IntType, NodeId};
 
 use crate::program::lazy::Lazy;
@@ -49,6 +50,13 @@ pub(crate) struct TyDefault {
     pub(crate) ty: Lazy<TyId>,
 }
 
+/// A parameter of a struct or an enum marked `@exact`, by its place in `Program::generic_params`.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub(crate) struct ExactParam {
+    pub(crate) param: u32,
+    pub(crate) at: Location,
+}
+
 /// How the fields of a struct or an enum hold a type parameter: what its argument's values
 /// and regions are to the type's.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Default)]
@@ -56,11 +64,13 @@ pub(crate) struct Held {
     /// A field holds a value of it, by itself or in a struct, an enum or a tuple: a type that
     /// holds itself through it holds itself by value.
     pub(crate) by_value: bool,
-    /// It stands behind a `&mut`, or a `fn` takes it, so a region it has is one with the type's,
-    /// as a `&mut T`'s is with `T`'s.
+    /// It stands behind a `&mut`, a `fn` takes it, it is marked `@exact` or no field uses it, so a
+    /// region it has is one with the type's, as a `&mut T`'s is with `T`'s.
     pub(crate) invariant: bool,
     /// It stands behind a reference, which every region it has outlives.
     pub(crate) lent: bool,
+    /// A field names it, not only as an argument that its type does not use.
+    pub(crate) is_used: bool,
 }
 
 impl Held {
@@ -69,6 +79,7 @@ impl Held {
         by_value: true,
         invariant: false,
         lent: false,
+        is_used: true,
     };
 
     /// What two fields hold of it together.
@@ -77,6 +88,7 @@ impl Held {
             by_value: self.by_value || other.by_value,
             invariant: self.invariant || other.invariant,
             lent: self.lent || other.lent,
+            is_used: self.is_used || other.is_used,
         }
     }
 }

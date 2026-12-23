@@ -1,12 +1,10 @@
 # Parameters no field names, and a heap in comptime
 
-Two small changes that do not depend on each other. Facts are in
+Two small changes that do not depend on each other. The first, a type parameter that no field names and `@exact`, is
+[in `DESIGN.md`](DESIGN.md#lifetimes). Facts are in
 [the research](research/2026-12-23-phantom-parameters-and-comptime-heap.md).
 
 ```
-struct Id[T] { index: u32 }                     // nothing to write for `T`
-struct Mutex[@exact T] { word: u64, value: T }  // changed through a `&`
-
 comptime PRIMES = fn(heap: Heap) -> &[u32] {
     mut is_prime = Vec.new(heap)
     for _ in 0..1000 { is_prime.push(true) }
@@ -23,22 +21,6 @@ comptime PRIMES = fn(heap: Heap) -> &[u32] {
     found.leak()
 }
 ```
-
-## 1. A type parameter that no field names
-
-- **It is written as any other, and is exact**: an `Id[&A]` is taken as an `Id[&B]` only where the two lifetimes are one. No field
-  tells how `T` is used, and exact is the one answer that is right for each. Refused: covariant, as now, by which a struct that hides
-  its `T` behind a `*mut u8` keeps what ended; an error and a field to say it, as Rust's
-  [`PhantomData`](https://doc.rust-lang.org/nomicon/phantom-data.html), whose argument is a riddle and which each value then
-  sets. Cost: a type of this kind over a `&` is not shortened. What the repository writes now is not touched by it.
-- **`@exact` before a parameter says the same of one that a field does name**, for a type that changes a `T` through a `&`:
-  `Mutex`, and a cell. It takes the place of a field held for its type alone, and stands where `@unsized` and `@must_close` do.
-  Refused: a word for each variance, as Kotlin's `in` and `out`, where the fields tell the rest; `unsafe` code that changes a `T`
-  through a `&` found by the compiler, which cannot see it through a cast.
-- **`@exact` where the fields say it already is an error**, as is a `from` that says what the rules do: a parameter no field names, and
-  one behind a `*mut T` or in a `fn(T)`.
-- **Nothing new is needed for threads or for what must be closed.** A struct with a raw pointer is not `Send` until an
-  `unsafe impl` says so, and a parameter with no `@must_close` takes no such type, whether a field names it or not.
 
 ## 2. A heap in comptime
 
@@ -75,16 +57,11 @@ comptime PRIMES = fn(heap: Heap) -> &[u32] {
 - "Comptime code has no effects and no `Heap`" becomes "no effects, and a `Heap` where a binding asks for one".
 - "A signature shows effects and a `Heap`, so one with neither may": a function that takes a `Heap` may run at compile time too.
 - "None to a block of the heap" becomes "to none but a block that was leaked".
-- `@exact` joins the marks of a parameter, and "Lifetimes" gains the rule of a parameter that no field names.
 
 ## Work
 
 Each item is in both compilers, with its cases in `tests/`.
 
-1. **The exact default.** A parameter that no field names starts as invariant in `find_held_params`, before the rounds, so a struct
-   that holds such a one learns it. Cases: `Slot` over a `*mut u8` refused, `Id[T]` and a struct that names `T` only in itself
-   taken.
-2. **`@exact`.** The mark, its error, and `Mutex` without `replaced`.
 3. **`comptime NAME = fn(heap: Heap) -> T { }`.** The parser tells it from a type by its body. The checker gives the binding the
    type the function returns, and the machine calls it with a `Heap`. The formatter and the editors' grammars read it. Cases: a
    `Vec`, a `Map` and a `String` used and ended; a use of what was freed; the limits; a second parameter; `uses`.
@@ -95,4 +72,7 @@ Each item is in both compilers, with its cases in `tests/`.
    function as the program runs.
 5. **The first uses**: a table in the repository that is written by hand or built at each start and that comptime can now make.
 
-1 and 2 close a hole in safe code around `unsafe` ones, so they come first.
+## Decisions
+
+- **`@exact` is an error by what the fields say, not by another mark**: a struct over a `Mutex[T]` may be marked, though the field has
+  it so already. Refused: each mark tried without the others, a walk of every type for each, to find a word that only repeats.

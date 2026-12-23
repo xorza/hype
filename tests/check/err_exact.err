@@ -1,0 +1,57 @@
+src/main.hype:29:17: error: `near` ends while a reference to it is still used
+    put(hidden, &near)
+                ^^^^^
+src/main.hype:30:1: note: it ends here
+}
+^
+src/main.hype:42:20: error: `near` ends while a reference to it is still used
+    put_ring(ring, &near)
+                   ^^^^^
+src/main.hype:43:1: note: it ends here
+}
+^
+src/main.hype:47:18: error: `near` ends while a reference to it is still used
+    put_row(row, &near)
+                 ^^^^^
+src/main.hype:48:1: note: it ends here
+}
+^
+src/main.hype:52:15: error: `near` ends while a reference to it is still used
+    set(cell, &near)
+              ^^^^^
+src/main.hype:53:1: note: it ends here
+}
+^
+src/main.hype:57:22: error: `near` ends while a reference to it is still used
+    set_left(either, &near)
+                     ^^^^^
+src/main.hype:58:1: note: it ends here
+}
+^
+src/main.hype:62:15: error: the parameter is exact with no `@exact`: a field has it behind a `&mut` or a `*mut`, in a `fn` that takes it or in a `dyn`, or no field uses it
+struct Unused[@exact T] { index: u32 }
+              ^^^^^^
+src/main.hype:64:16: error: the parameter is exact with no `@exact`: a field has it behind a `&mut` or a `*mut`, in a `fn` that takes it or in a `dyn`, or no field uses it
+struct Pointed[@exact T] { at: *mut T }
+               ^^^^^^
+src/main.hype:66:14: error: the parameter is exact with no `@exact`: a field has it behind a `&mut` or a `*mut`, in a `fn` that takes it or in a `dyn`, or no field uses it
+struct Taken[@exact T] { put: &fn(T) }
+             ^^^^^^
+src/main.hype:68:13: error: the parameter is exact with no `@exact`: a field has it behind a `&mut` or a `*mut`, in a `fn` that takes it or in a `dyn`, or no field uses it
+struct Held[@exact T] { id: Id[T], put: Hidden[T] }
+            ^^^^^^
+src/main.hype:70:16: error: the parameter is exact with no `@exact`: a field has it behind a `&mut` or a `*mut`, in a `fn` that takes it or in a `dyn`, or no field uses it
+struct ByTrait[@exact T] { draw: &dyn Into[T] }
+               ^^^^^^
+src/main.hype:78:10: error: `@exact` stands on a type parameter of a struct or an enum
+fn exact[@exact T](x: T) { }
+         ^^^^^^
+src/main.hype:80:13: error: `@exact` stands on a type parameter of a struct or an enum
+trait Exact[@exact T] { }
+            ^^^^^^
+src/main.hype:82:6: error: `@exact` stands on a type parameter of a struct or an enum
+impl[@exact T] Plain[T] { }
+     ^^^^^^
+src/main.hype:84:1: error: `@exact` stands on a type parameter of a struct or an enum
+@exact
+^^^^^^

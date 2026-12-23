@@ -389,6 +389,10 @@ pub enum SemaError {
     DerivedTwice(name: Symbol, at: Location, first: Location),
     /// A marker in lower case that the compiler does not know where it is written.
     MarkerUnknown(at: Location),
+    /// `@exact` on a parameter whose fields make it so.
+    ExactAlready(at: Location),
+    /// `@exact` on anything but a type parameter of a struct or an enum.
+    ExactPlace(at: Location),
     /// `@inline` or `@cold` on anything but a function with a body.
     HintPlace(at: Location),
     /// A marker on a test.
@@ -2300,6 +2304,20 @@ impl SemaError {
                 message: String.from(
                     program.heap,
                     "the compiler has no marker `${text_at(program, at)}` here, and one of the program's own is a struct, named with a capital",
+                ),
+                location: at,
+            ),
+            .ExactAlready(at) => (
+                message: String.from(
+                    program.heap,
+                    "the parameter is exact with no `@exact`: a field has it behind a `&mut` or a `*mut`, in a `fn` that takes it or in a `dyn`, or no field uses it",
+                ),
+                location: at,
+            ),
+            .ExactPlace(at) => (
+                message: String.from(
+                    program.heap,
+                    "`@exact` stands on a type parameter of a struct or an enum",
                 ),
                 location: at,
             ),

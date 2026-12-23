@@ -1,0 +1,87 @@
+// A type parameter that no field uses, or that is marked `@exact`, keeps the lifetimes of its
+// argument as they are: what a value of the type is given lives as long as they say.
+struct Hidden[T] { at: *mut u8 }
+
+struct Id[T] { index: u32 }
+
+// Used by nothing but itself, and through a type that does not use it.
+struct Ring[T] { at: *mut u8, next: Option[*Ring[T]] }
+
+struct Row[T] { id: Id[T], at: *mut u8 }
+
+struct Cell[@exact T] { value: T }
+
+struct Plain[T] { value: T }
+
+enum Either[@exact A, B] { Left(value: A), Right(value: B) }
+
+fn put[T](hidden: &Hidden[T], x: T) { }
+fn put_id[T](id: &Id[T], x: T) { }
+fn put_ring[T](ring: &Ring[T], x: T) { }
+fn put_row[T](row: &Row[T], x: T) { }
+fn set[T](cell: &Cell[T], x: T) { }
+fn set_plain[T](cell: &Plain[T], x: T) { }
+fn set_left[A, B](either: &Either[A, B], x: A) { }
+fn set_right[A, B](either: &Either[A, B], x: B) { }
+
+fn hidden_kept(hidden: &Hidden[&i64]) {
+    let near = 1_i64
+    put(hidden, &near)
+}
+
+// One that only its fields say more of is taken shorter: the last argument may end first.
+fn shortened(id: &Id[i64], plain: &Plain[&i64], either: &Either[&i64, &i64], far: &i64) {
+    let near = 1_i64
+    put_id(id, 1)
+    set_plain(plain, &near)
+    set_right(either, &near)
+}
+
+fn ring_kept(ring: &Ring[&i64]) {
+    let near = 1_i64
+    put_ring(ring, &near)
+}
+
+fn row_kept(row: &Row[&i64]) {
+    let near = 1_i64
+    put_row(row, &near)
+}
+
+fn cell_kept(cell: &Cell[&i64]) {
+    let near = 1_i64
+    set(cell, &near)
+}
+
+fn left_kept(either: &Either[&i64, &i64]) {
+    let near = 1_i64
+    set_left(either, &near)
+}
+
+// `@exact` where the parameter is so with no word: one that no field uses, one behind a `*mut`,
+// one that a `fn` takes, and one of a type that has it so.
+struct Unused[@exact T] { index: u32 }
+
+struct Pointed[@exact T] { at: *mut T }
+
+struct Taken[@exact T] { put: &fn(T) }
+
+struct Held[@exact T] { id: Id[T], put: Hidden[T] }
+
+struct ByTrait[@exact T] { draw: &dyn Into[T] }
+
+trait Into[T] { fn into(self: &Self, x: T) }
+
+// Not where a field that holds itself is what says so.
+struct Itself[@exact T] { value: T, next: Option[*Itself[T]] }
+
+// `@exact` is of a type with fields.
+fn exact[@exact T](x: T) { }
+
+trait Exact[@exact T] { }
+
+impl[@exact T] Plain[T] { }
+
+@exact
+struct Whole { index: u32 }
+
+fn main() { }

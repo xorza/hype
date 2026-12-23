@@ -2,6 +2,7 @@
 
 use alloc::vec;
 use alloc::vec::Vec;
+use core::mem;
 use core::ops::Range;
 
 use collections::{BitSet, index};
@@ -40,7 +41,8 @@ impl Resolver<'_> {
                 _ => {}
             }
         }
-        self.program.find_held_params();
+        let exact = mem::take(&mut self.exact_params);
+        self.program.find_held_params(&exact);
         let nested = self.nest();
         self.program.find_must_close();
         self.program.find_adt_regions();

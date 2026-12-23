@@ -779,6 +779,14 @@ pub(crate) enum SemaError {
     MarkerUnknown {
         at: Location,
     },
+    /// `@exact` on a parameter whose fields make it so.
+    ExactAlready {
+        at: Location,
+    },
+    /// `@exact` on anything but a type parameter of a struct or an enum.
+    ExactPlace {
+        at: Location,
+    },
     /// `@inline` or `@cold` on anything but a function with a body.
     HintPlace {
         at: Location,
@@ -2951,6 +2959,17 @@ impl SemaError {
                      struct, named with a capital",
                     text(at)
                 ),
+                at,
+            ),
+            Self::ExactAlready { at } => (
+                String::from(
+                    "the parameter is exact with no `@exact`: a field has it behind a `&mut` or a \
+                     `*mut`, in a `fn` that takes it or in a `dyn`, or no field uses it",
+                ),
+                at,
+            ),
+            Self::ExactPlace { at } => (
+                String::from("`@exact` stands on a type parameter of a struct or an enum"),
                 at,
             ),
             Self::HintPlace { at } => (

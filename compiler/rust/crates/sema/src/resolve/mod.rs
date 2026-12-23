@@ -15,7 +15,7 @@ use crate::program::condition::{ConditionId, Conditions};
 use crate::program::def::{Def, DefId, DefKind, Parent};
 use crate::program::error::{ArgOf, EffectBlockWhy, LangUse, SemaError};
 use crate::program::field::Field;
-use crate::program::generic_param::{GenericKind, GenericParam};
+use crate::program::generic_param::{ExactParam, GenericKind, GenericParam};
 use crate::program::impl_block::{ImplBlock, ImplId, ImplMark, ImplOf, Owner};
 use crate::program::instance::Instance;
 use crate::program::lazy::Lazy;
@@ -91,6 +91,9 @@ pub(crate) struct Resolver<'p> {
     /// The arguments of type parameters written before every struct and enum is known
     /// must-close or not, which wait for it: none once [`structs`](Self::structs) knows.
     marked_args: Option<Vec<MarkedArg>>,
+    /// The parameters marked `@exact`, from where they are read to where [`structs`](Self::structs)
+    /// takes them.
+    exact_params: Vec<ExactParam>,
     /// What each name a body declares stands for where the body is being read, by the
     /// name's index: so a type written in a body sees it, as its expressions do.
     visible: Vec<Option<Local>>,
@@ -175,14 +178,14 @@ impl From<Entity> for Named {
     }
 }
 
-/// Whether a list of generic parameters may give a type parameter a default.
+/// What a list of generic parameters is of.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
-enum Defaults {
-    /// A struct's or an enum's last ones may.
-    Last,
-    /// A function's and an `impl` block's do not: an argument left out of an expression is
-    /// inferred, never defaulted.
-    Refused,
+enum ParamsOf {
+    /// A struct or an enum: its last type parameters may have a default, and each may be `@exact`.
+    Adt,
+    /// A function, a trait or an `impl` block. None has a default, as an argument left out of an
+    /// expression is inferred, and none is `@exact`, as each has no fields.
+    Other,
 }
 
 /// What a name written stands for: the kind a place takes.
@@ -242,6 +245,7 @@ impl<'p> Resolver<'p> {
             args: Vec::new(),
             defaults_open: Vec::new(),
             marked_args: (!program_structs_read).then(Vec::new),
+            exact_params: Vec::new(),
             visible: Vec::new(),
             hidden: Vec::new(),
         }

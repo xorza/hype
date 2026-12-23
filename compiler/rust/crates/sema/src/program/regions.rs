@@ -1,5 +1,6 @@
 //! How a struct or an enum holds its parameters, and the regions a type has.
 
+use alloc::vec;
 use alloc::vec::Vec;
 use core::ops::Range;
 
@@ -8,7 +9,8 @@ use syntax::Mutability;
 
 use crate::program::Program;
 use crate::program::adt_region::{AdtRegion, DeclaredRegion, Variance};
-use crate::program::generic_param::Held;
+use crate::program::error::SemaError;
+use crate::program::generic_param::{ExactParam, Held};
 use crate::program::ty::{
     Arg, AssocTy, ClosureTy, DynTy, FnTy, ParamTy, PositionsId, TyId, TyKind, TysId,
 };
@@ -56,11 +58,40 @@ impl Program {
     }
 
     /// Finds how the fields of each generic struct and enum hold its type parameters, once
-    /// every one's fields are read. What is found only grows, three flags a parameter, so
-    /// each round but the last sets one.
-    pub(crate) fn find_held_params(&mut self) {
+    /// every one's fields are read. A parameter that none uses may be used by its `unsafe` code in
+    /// any way, so it is invariant, as one in `marked` is.
+    pub(crate) fn find_held_params(&mut self, marked: &[ExactParam]) {
+        self.hold_all_params();
+        let mut is_known = vec![false; self.generic_params.len()];
+        for def in self.defs.ids() {
+            if self.adt_fields(def).is_none() {
+                continue;
+            }
+            let run = self.generics[def].clone();
+            for param in index::to_usize(run.start)..index::to_usize(run.end) {
+                is_known[param] = true;
+                let held = &mut self.generic_params[param].held;
+                held.invariant |= !held.is_used;
+            }
+        }
+        self.hold_all_params();
+        for &ExactParam { param, at } in marked {
+            let param = index::to_usize(param);
+            if is_known[param] && self.generic_params[param].held.invariant {
+                self.errors.push(SemaError::ExactAlready { at });
+            }
+        }
+        for &ExactParam { param, .. } in marked {
+            self.generic_params[index::to_usize(param)].held.invariant = true;
+        }
+        self.hold_all_params();
+    }
+
+    /// Adds to what each generic struct and enum holds of its type parameters what its fields say.
+    /// It only grows, four flags a parameter, so each round but the last sets one.
+    fn hold_all_params(&mut self) {
         let params = self.generic_params.len();
-        for _ in 0..=3 * params {
+        for _ in 0..=4 * params {
             let mut is_changed = false;
             for def in self.defs.ids() {
                 if self.generics[def].is_empty() {
@@ -105,6 +136,7 @@ impl Program {
                     by_value: false,
                     lent: held.lent || matches!(kind, TyKind::Ref { .. }),
                     invariant: held.invariant || mutability == Mutability::Mutable,
+                    ..held
                 };
                 self.hold_params(start, pointee, held)
             }
@@ -128,6 +160,7 @@ impl Program {
                         by_value: held.by_value && inner.by_value,
                         lent: held.lent || inner.lent,
                         invariant: held.invariant || inner.invariant,
+                        is_used: held.is_used && inner.is_used,
                     };
                     is_changed |= self.hold_params(start, arg, held);
                 }
@@ -147,6 +180,21 @@ impl Program {
                 let mut is_changed = self.hold_params(start, ret, given);
                 for nth in 0..self.ty_lists[params].len() {
                     is_changed |= self.hold_params(start, self.ty_lists[params][nth], kept);
+                }
+                is_changed
+            }
+            // What an impl makes of an argument of its trait is not known here.
+            TyKind::Assoc(AssocTy { args, .. }) | TyKind::Dyn(DynTy { args, .. }) => {
+                let held = Held {
+                    by_value: false,
+                    invariant: true,
+                    ..held
+                };
+                let mut is_changed = false;
+                for nth in 0..self.args[args].len() {
+                    if let Arg::Ty(arg) = self.args[args][nth] {
+                        is_changed |= self.hold_params(start, arg, held);
+                    }
                 }
                 is_changed
             }

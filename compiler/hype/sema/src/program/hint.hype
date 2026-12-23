@@ -67,6 +67,7 @@ pub fn misplaced_marker(program: &Program, file: FileId, attribute: NodeId) -> O
     }
     match bare_marker(program, file, attribute)? {
         "inline" | "cold" => Some(SemaError.HintPlace(at)),
+        "exact" => Some(SemaError.ExactPlace(at)),
         _ => None,
     }
 }

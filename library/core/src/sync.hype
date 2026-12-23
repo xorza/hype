@@ -6,18 +6,15 @@ use ops.{AddAssign, SubAssign}
 
 /// A value that several threads change, one at a time: `counts.lock(|c| c.push(x))`. A closure that
 /// locks the `Mutex` it is called by never returns, or ends the program.
-export struct Mutex[T] {
+export struct Mutex[@exact T] {
     /// The system's lock, zero where nobody holds it.
     word: u64,
     value: T,
-    /// None: what a `Mutex[&T]` holds may be replaced through a `&`, so its `&T` lives neither
-    /// longer nor shorter, as one behind a `*mut` does.
-    replaced: Array[*mut T, 0],
 }
 
 impl[T] Mutex[T] {
     export fn new(value: T) -> Mutex[T] {
-        Mutex(word: 0, value: value.move(), replaced: [])
+        Mutex(word: 0, value: value.move())
     }
 
     /// What `f` gives of the value, which no other thread reaches until `f` returns.
@@ -35,7 +32,7 @@ impl[T] Mutex[T] {
 
     /// The value, once nobody shares it.
     export fn into_value(self: Self) -> T {
-        let Mutex(word:, value:, replaced:) = self.move()
+        let Mutex(word:, value:) = self.move()
         value.move()
     }
 }

@@ -43,6 +43,7 @@ impl Program {
         }
         match self.bare_marker(file, attribute)? {
             "inline" | "cold" => Some(SemaError::HintPlace { at }),
+            "exact" => Some(SemaError::ExactPlace { at }),
             _ => None,
         }
     }

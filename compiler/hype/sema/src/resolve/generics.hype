@@ -7,12 +7,12 @@ use program.builtin.Builtin
 use program.def.{Def, DefId}
 use program.deprecated.is_deprecated
 use program.error.SemaError
-use program.generic_param.{GenericKind, GenericParam, NOT_HELD, ParamOrigin, TyDefault}
+use program.generic_param.{ExactParam, GenericKind, GenericParam, NOT_HELD, ParamOrigin, TyDefault}
 use program.impl_block.ImplBlock
 use program.lazy.Lazy
 use program.reported.Reported
 use program.ty.{Closing, Marks, NO_MARKS, Sizing}
-use resolve.{Defaults, Resolver}
+use resolve.{ParamsOf, Resolver}
 use resolve.lang.is_lang
 use resolve.markers.refuse_marker
 use resolve.signatures.is_marker
@@ -34,7 +34,7 @@ pub fn generics(resolver: &mut Resolver) {
                 .Impl(generics:, ..) => generics,
                 _ => { panic("a written block's node is its `impl`") },
             }
-            generic_list(resolver, generics, start, Defaults.Refused)
+            generic_list(resolver, generics, start, ParamsOf.Other)
         }
         let run = Run.new(start, resolver.program.generic_params.len())
         let row = resolver.program.impl_generics.push(run)
@@ -53,11 +53,9 @@ pub fn generics(resolver: &mut Resolver) {
         for at in before.start()..before.end() {
             resolver.program.generic_params.push(resolver.program.generic_params[at])
         }
-        let (list:, defaults:) = match resolver.node(node) {
-            .Fn(generics:, ..) => (list: generics, defaults: Defaults.Refused),
-            .Struct(generics:, ..) | .Enum(generics:, ..) => {
-                (list: generics, defaults: Defaults.Last)
-            },
+        let (list:, of:) = match resolver.node(node) {
+            .Fn(generics:, ..) => (list: generics, of: ParamsOf.Other),
+            .Struct(generics:, ..) | .Enum(generics:, ..) => { (list: generics, of: ParamsOf.Adt) },
             .Trait(attributes:, generics:, ..) => {
                 let name = resolver.program.symbols.intern("Self")
                 let marks = trait_markers(resolver, attributes)
@@ -70,7 +68,7 @@ pub fn generics(resolver: &mut Resolver) {
                         held: NOT_HELD,
                     ),
                 )
-                (list: generics, defaults: Defaults.Refused)
+                (list: generics, of: ParamsOf.Other)
             },
             // The first of an effect is its `Self`, as a trait's.
             .Effect(attributes:, ..) => {
@@ -90,15 +88,15 @@ pub fn generics(resolver: &mut Resolver) {
                         held: NOT_HELD,
                     ),
                 )
-                (list: NO_NODES, defaults: Defaults.Refused)
+                (list: NO_NODES, of: ParamsOf.Other)
             },
             .AssocType(attributes:, ..) if parent is .Trait(_) => {
                 assoc_markers(resolver, def, attributes)
-                (list: NO_NODES, defaults: Defaults.Refused)
+                (list: NO_NODES, of: ParamsOf.Other)
             },
-            _ => (list: NO_NODES, defaults: Defaults.Refused),
+            _ => (list: NO_NODES, of: ParamsOf.Other),
         }
-        generic_list(resolver, list, start, defaults)
+        generic_list(resolver, list, start, of)
         match resolver.node(node) {
             .Fn(used_effects:, linkage: .Own, ..) | .Test(used_effects:, ..) => {
                 effect_params(resolver, used_effects)
@@ -130,18 +128,18 @@ pub fn generics(resolver: &mut Resolver) {
 /// Reads a list of generic parameters, the next of the run that starts at `start`, each
 /// pushed even where something is wrong with it, so each stays at the position its
 /// argument is written at.
-fn generic_list(resolver: &mut Resolver, list: NodeList, start: usize, defaults: Defaults) {
+fn generic_list(resolver: &mut Resolver, list: NodeList, start: usize, of: ParamsOf) {
     mut first_default = None
     for nth in 0..list.len() {
         let node = resolver.nth(list, nth)
         let (name:, kind:) = match resolver.node(node) {
             // Its bound is read with every definition's, once traits are.
             .TypeParam(attributes:, name:, default:, ..) => {
-                let marks = param_markers(resolver, attributes)
+                let marks = param_markers(resolver, attributes, of)
                 let default = match default {
-                    Some(default) => match defaults {
-                        .Last => Some(TyDefault(node: default, ty: Lazy.Pending)),
-                        .Refused => {
+                    Some(default) => match of {
+                        .Adt => Some(TyDefault(node: default, ty: Lazy.Pending)),
+                        .Other => {
                             let at = resolver.at(default)
                             resolver.error(SemaError.DefaultRefused(at)).drop()
                             None
@@ -223,8 +221,9 @@ fn effect_params(resolver: &mut Resolver, used_effects: NodeList) {
     }
 }
 
-/// Reads the markers of a type parameter: `@must_close` and `@unsized` are those it takes.
-fn param_markers(resolver: &mut Resolver, attributes: NodeList) -> Marks {
+/// Reads the markers of a type parameter, the next of the program's: `@must_close` and
+/// `@unsized` are those it takes, and `@exact` where it is a struct's or an enum's.
+fn param_markers(resolver: &mut Resolver, attributes: NodeList, of: ParamsOf) -> Marks {
     mut marks = NO_MARKS
     for nth in 0..attributes.len() {
         let attribute = resolver.nth(attributes, nth)
@@ -232,6 +231,10 @@ fn param_markers(resolver: &mut Resolver, attributes: NodeList) -> Marks {
             marks.closing = Closing.MustClose
         } else if is_marker(resolver, attribute, "unsized") {
             marks.sizing = Sizing.Unsized
+        } else if of == ParamsOf.Adt && is_marker(resolver, attribute, "exact") {
+            let param = resolver.program.generic_params.len()
+            let at = resolver.at(attribute)
+            resolver.exact_params.push(ExactParam(param:, at:))
         } else {
             refuse_marker(resolver, attribute)
         }

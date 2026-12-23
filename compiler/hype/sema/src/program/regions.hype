@@ -8,7 +8,8 @@ use program.{Program, adt}
 use program.adt.{adt_fields, declared_field_ty}
 use program.adt_region.{AdtRegion, DeclaredRegion, Variance}
 use program.closure.captures
-use program.generic_param.{BY_VALUE, Held}
+use program.error.SemaError
+use program.generic_param.{BY_VALUE, ExactParam, Held}
 use program.ty.{AssocTy, ClosureTy, DynTy, FnTy, ParamTy, TyId, TysId}
 use syntax.node.Mutability
 
@@ -45,11 +46,40 @@ pub fn find_adt_regions(program: &mut Program) {
 }
 
 /// Finds how the fields of each generic struct and enum hold its type parameters, once
-/// every one's fields are read. What is found only grows, three flags a parameter, so
-/// each round but the last sets one.
-pub fn find_held_params(program: &mut Program) {
+/// every one's fields are read. A parameter that none uses may be used by its `unsafe` code in
+/// any way, so it is invariant, as one in `marked` is.
+pub fn find_held_params(program: &mut Program, marked: &[ExactParam]) {
+    hold_all_params(program)
+    mut is_known = Vec.new(program.heap)
+    is_known.resize(program.generic_params.len(), false)
+    for def in program.defs.ids() {
+        if adt_fields(program, def) is None {
+            continue
+        }
+        let run = program.generics[def]
+        for param in run.start()..run.end() {
+            is_known[param] = true
+            let held = &mut program.generic_params[param].held
+            held.invariant = held.invariant || !held.is_used
+        }
+    }
+    hold_all_params(program)
+    for ExactParam(param:, at:) in marked {
+        if is_known[*param] && program.generic_params[*param].held.invariant {
+            program.errors.push(SemaError.ExactAlready(*at))
+        }
+    }
+    for ExactParam(param:, ..) in marked {
+        program.generic_params[*param].held.invariant = true
+    }
+    hold_all_params(program)
+}
+
+/// Adds to what each generic struct and enum holds of its type parameters what its fields say.
+/// It only grows, four flags a parameter, so each round but the last sets one.
+fn hold_all_params(program: &mut Program) {
     let params = program.generic_params.len()
-    for _ in 0..=3 * params {
+    for _ in 0..=4 * params {
         mut is_changed = false
         for def in program.defs.ids() {
             if program.generics[def].is_empty() {
@@ -88,6 +118,7 @@ fn hold_params(program: &mut Program, start: usize, ty: TyId, held: Held) -> boo
                 by_value: false,
                 lent: held.lent || is_reference,
                 invariant: held.invariant || mutability == Mutability.Mutable,
+                is_used: held.is_used,
             )
             hold_params(program, start, pointee, held)
         },
@@ -113,6 +144,7 @@ fn hold_params(program: &mut Program, start: usize, ty: TyId, held: Held) -> boo
                     by_value: held.by_value && inner.by_value,
                     lent: held.lent || inner.lent,
                     invariant: held.invariant || inner.invariant,
+                    is_used: held.is_used && inner.is_used,
                 )
                 if hold_params(program, start, arg, held) {
                     is_changed = true
@@ -123,12 +155,27 @@ fn hold_params(program: &mut Program, start: usize, ty: TyId, held: Held) -> boo
         // The regions of what a `fn` gives, and of what it may keep of what it is given, are the
         // type's beside the `fn`'s own.
         .Fn(FnTy(params:, ret:, ..)) => {
-            let given = Held(by_value: false, invariant: held.invariant, lent: held.lent)
+            let Held(invariant:, lent:, is_used:, ..) = held
+            let given = Held(by_value: false, invariant:, lent:, is_used:)
             mut is_changed = hold_params(program, start, ret, given)
-            let kept = Held(by_value: false, invariant: true, lent: held.lent)
+            let kept = Held(by_value: false, invariant: true, lent:, is_used:)
             for nth in 0..program.ty_lists.get(params).len() {
                 if hold_params(program, start, program.ty_lists.get(params)[nth], kept) {
                     is_changed = true
+                }
+            }
+            is_changed
+        },
+        // What an impl makes of an argument of its trait is not known here.
+        .Assoc(AssocTy(args:, ..)) | .Dyn(DynTy(args:, ..)) => {
+            let Held(lent:, is_used:, ..) = held
+            let held = Held(by_value: false, invariant: true, lent:, is_used:)
+            mut is_changed = false
+            for nth in 0..program.args.get(args).len() {
+                if program.args.get(args)[nth] is .Ty(arg) {
+                    if hold_params(program, start, arg, held) {
+                        is_changed = true
+                    }
                 }
             }
             is_changed
