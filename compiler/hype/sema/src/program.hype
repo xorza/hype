@@ -17,7 +17,7 @@ use manifest.dependency.CORE
 use manifest.error.ManifestError
 use manifest.package.{CORE_PACKAGE, MANIFEST_FILE, Manifest, Standing, UnsafeCode}
 use manifest.workspace.Workspace
-use mir.Mir
+use mir.{Callee, Mir}
 use mir.destroy.Destroyer
 use mir.operators.Operators
 use program.adt_region.AdtRegion
@@ -27,8 +27,9 @@ use program.cursor.{Cursor, Slot}
 use program.def.{Def, DefId, DefKind, Parent}
 use program.destroys.Destroys
 use program.entry.Tests
-use program.error.{DynWhy, SemaError}
+use program.error.{DynWhy, RingStep, SemaError}
 use program.field.Field
+use program.frame.Frame
 use program.generic_param.GenericParam
 use program.impl_block.{ImplBlock, ImplId}
 use program.instance.{Caller, DefaultTaken, Instance, InstanceId}
@@ -201,6 +202,13 @@ export struct Program {
     /// `field_offsets` in the order of its fields' run.
     pub offsets: Map[TyId, Run],
     pub field_offsets: Vec[u64],
+    /// The frame of each instance that may wait, once every instance is made.
+    export frames: Map[InstanceId, Frame],
+    /// The room each type of an `async` closure has for its run, once every instance is made. None is
+    /// made of one that nothing runs.
+    pub closure_rooms: Map[TyId, Layout],
+    /// The runs of each ring of instances whose frames would hold themselves.
+    pub ring_steps: Vec[RingStep],
     /// Every instance of a function a body without an error is, or calls.
     export instances: Interner[Instance],
     /// The call each instance of a generic function was first reached by.
@@ -404,6 +412,9 @@ impl Program {
             layouts: Map.new(heap),
             offsets: Map.new(heap),
             field_offsets: Vec.new(heap),
+            frames: Map.new(heap),
+            closure_rooms: Map.new(heap),
+            ring_steps: Vec.new(heap),
             instances: Interner.new(heap),
             callers: Map.new(heap),
             mirs: Map.new(heap),
@@ -1245,15 +1256,27 @@ impl Program {
     /// The types an instance of a program with nothing wrong takes, and the type it
     /// returns.
     export fn signature_types(self: &Self, instance: InstanceId) -> (params: &[TyId], ret: TyId) {
-        let Instance(def:, args:) = self.instances[instance]
-        let signature = if self.args.get(args).is_empty() {
-            self.signature(def)
-        } else {
-            *(self.instance_signatures.get(&instance) else {
-                panic("an instance with a body has its signature")
-            })
-        }
+        let signature = self.instance_signature(instance)
         (params: self.ty_lists.get(signature.params), ret: signature.ret)
+    }
+
+    pub fn instance_signature(self: &Self, instance: InstanceId) -> Signature {
+        let Instance(def:, args:) = self.instances[instance]
+        if self.args.get(args).is_empty() {
+            return self.signature(def)
+        }
+        *(self.instance_signatures.get(&instance) else {
+            panic("an instance with a body has its signature")
+        })
+    }
+
+    /// What a call of a body that runs gives and gets.
+    export fn callee_types(self: &Self, callee: Callee) -> (params: &[TyId], ret: TyId) {
+        match callee {
+            .Instance(callee) => self.signature_types(callee),
+            .Virtual(params:, ret:, ..) => (params: self.ty_lists.get(params), ret:),
+            .Item(..) | .Fn(..) => panic("a call of a body that runs is of its instance"),
+        }
     }
 
     /// Whether a type is `Never`, which no value has.

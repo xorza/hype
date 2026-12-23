@@ -1,0 +1,20 @@
+//! What the compiler supplies to run a function that waits: its run goes on a turn at a time.
+
+/// Makes ready the run of `job`, in the room the closure has for it. Nothing may run it already, and it
+/// stays where it is until the run ends.
+@intrinsic
+pub unsafe fn start_run(job: &mut async fn())
+
+/// Goes on with the run `start_run` made ready, for the task `task`, until its turn ends or it does,
+/// which it gives.
+@intrinsic
+pub unsafe fn resume(job: &mut async fn(), task: *mut u8) -> bool
+
+/// What `resume` was given. It does not wait.
+@intrinsic
+pub async fn current_task() -> *mut u8
+
+/// Ends the turn of the running task: the next `resume` goes on after this. Something has to know that it
+/// is to be resumed.
+@intrinsic
+pub async unsafe fn end_turn()

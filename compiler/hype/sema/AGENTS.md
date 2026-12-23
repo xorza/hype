@@ -1,7 +1,9 @@
-# The check, for an editor
+# sema
 
 What `sema` has here and the one in Rust has not. The rest is
 [as there](../../rust/crates/sema/AGENTS.md).
+
+## The check, for an editor
 
 - **What each name stands for is written down where it is resolved**, in every file of an editor's program, with the type of
   each binding and field. `Hir` ends with its body, and stays so. Hover, definitions, references and colors read this
@@ -23,3 +25,22 @@ What `sema` has here and the one in Rust has not. The rest is
 - **What may be written is found where the check would report the name as unknown**: there it says what it knows of the place,
   a value's type, a module or the names in scope. Refused: a search of the tree in `ide`, which would name each thing by a
   second set of rules.
+
+## A function that waits
+
+- **A task is a state machine with no stack.** Refused: a stack a task, which references point into, so it cannot move or
+  grow and each reserves a whole one. Cost: a pass over `Mir` every later feature goes through, and a recursive `async fn`
+  that is boxed by hand.
+- **Its frame is laid out from the `Mir` of each instance, once every instance is found**, callees first: the checks, the
+  borrow check and the drops see an ordinary body. Refused: a layout in `ir` after the optimizer, as LLVM's, whose frames
+  are smaller, but `size_of` a closure then depends on what was optimized; one before the borrow check, which would be
+  taught frames.
+- **A frame holds the parameters, the result, what lives across an `await`, and the frame of the callee that runs.** Two that
+  never live at one `await` share their room, and a value moved out is not alive. A large argument that leaves its place is
+  lent where it lies, as a plain call has it, so no frame holds it twice, which Rust's
+  [do](https://github.com/rust-lang/rust/issues/62958).
+- **An `async` closure is its captures, then the room of its run**, which reads them through a pointer. Refused: a `boxed`
+  call the compiler knows, an allocation for each read.
+- **An awaited operation under `dyn` has the room of the largest implementation the program reaches**, taken from the tables.
+- **A `comptime` value measures no `async` closure**, as a body it runs is made before all are known. Refused: a guess of its
+  size, by which one program has two.

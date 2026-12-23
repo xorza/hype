@@ -60,6 +60,9 @@ impl Functions {
     /// Those of a program that starts at `entry`: what it reaches, by a call or by an address.
     export fn build(heap: Heap, program: &Program, entry: InstanceId) -> Result[Self, Unbuilt]
             uses Threads {
+        if program.is_async(program.instances[entry].def) {
+            fail Unbuilt.Async(entry)
+        }
         mut workers: Vec[Worker] = Vec.new(heap)
         for _ in 0..WORKERS_MAX {
             workers.push(

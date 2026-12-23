@@ -292,6 +292,20 @@ fn a_case_of_this_compiler_alone_is_checked() {
             checked_alone(name, text, form)
         });
     }
+    // Only so is what one gives written down: `a_program_gives_what_its_case_says` holds each to it.
+    library_beside("alone-run");
+    let corpus = Suite::Run.corpus().of(OF_HYPE);
+    corpus.check(Mode::from_env(), |name, text| {
+        let (name, above) = package("alone-run", name, text);
+        let output = format!("{name}.exe");
+        let built = hype(&above, &["build", "--output", &output, &name]);
+        assert_eq!(transcript(built), "--- status 0\n", "{name}");
+        let given = ended(&mut Command::new(above.join(output)), &above);
+        vec![Outcome {
+            extension: "out",
+            text: transcript(given),
+        }]
+    });
 }
 
 /// What a check gives of a case, its bodies in `form`.
@@ -439,10 +453,16 @@ fn described(path: &str, text: &str, is_manifest: bool) -> String {
 #[ignore = "`cargo gate-self` runs it"]
 fn a_package_is_checked_as_the_one_in_rust_checks_it() {
     let mut checks = Vec::new();
-    let root = COMPILER.ancestors().nth(3).unwrap();
+    let root = repository_beside("self/of-both");
+    for path in hype_files() {
+        let path = root.join(path);
+        if path.exists() && Tokens::leaves_out(&fs::read_to_string(&path).unwrap()) {
+            fs::remove_file(path).unwrap();
+        }
+    }
     // The blocks alone: they are made of the typed bodies, which `Suite::Check` compares.
     checks.push(Check {
-        folder: root.to_path_buf(),
+        folder: root.clone(),
         package: String::from("."),
         dump: "mir",
         target: TARGETS[0].0,
@@ -451,7 +471,7 @@ fn a_package_is_checked_as_the_one_in_rust_checks_it() {
     for (target, _) in TARGETS {
         for package in ["library/core", "library/std"] {
             checks.push(Check {
-                folder: root.to_path_buf(),
+                folder: root.clone(),
                 package: String::from(package),
                 dump: "mir",
                 target,

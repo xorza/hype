@@ -33,6 +33,13 @@ export struct VTable {
     export of: TyId,
 }
 
+impl VTable {
+    /// Whether it is of an `async fn`.
+    export fn is_async(self: Self, program: &Program) -> bool {
+        program.types[self.of] is .Fn(FnTy(asyncness: .Async, ..))
+    }
+}
+
 /// The slot of the function that ends a value.
 pub comptime DROP_SLOT: usize = 0
 
@@ -47,7 +54,7 @@ pub(parent) fn drop_in_place(program: &Program) -> Option[DefId] {
 }
 
 /// The slot of the first function a table holds for its trait, or of a closure's.
-pub(parent) fn first_slot(program: &Program) -> usize {
+export fn first_slot(program: &Program) -> usize {
     match drop_in_place(program) {
         Some(_) => DROP_SLOT + 1,
         None => DROP_SLOT,

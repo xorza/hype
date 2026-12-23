@@ -1,0 +1,21 @@
+//- package
+name = "corpus.err_async_large"
+unsafe = true
+//- main
+// Each fits a value, and what is held as the function waits does not.
+struct Half { bytes: Array[u8, 4_611_686_018_427_387_904] }
+
+async fn wait() { }
+
+async fn both(a: &Half, b: &Half) { }
+
+unsafe fn half() -> Half { loop { } }
+
+async fn large() {
+    let a = unsafe { half() }
+    let b = unsafe { half() }
+    wait().await()
+    both(&a, &b).await()
+}
+
+fn main() { }

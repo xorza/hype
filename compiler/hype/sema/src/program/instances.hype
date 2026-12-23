@@ -8,12 +8,13 @@ use core.map.Map
 use core.marker.Copy
 use core.panic.{panic, unreachable}
 use core.vec.Vec
-use mir.{BlockId, Callee}
+use mir.{BlockId, Callee, Mir}
 use mir.operators.{of_drop, of_operator}
 use program.{INSTANCE_DEPTH_MAX, NO_ARGS, Program}
 use program.closure.subst_tys
 use program.def.{DefId, DefKind}
 use program.error.SemaError
+use program.frame.names_room
 use program.instance.{Caller, DefaultTaken, Instance, InstanceId}
 use program.layouts.{layout, prepare}
 use program.lazy.Lazy
@@ -116,6 +117,14 @@ impl Reach {
             let mir = program.mirs.get(&caller) else { panic("walked as it has a body") }
             // One of a type that holds an error, which the body itself has not.
             if mir.locals.iter().any(|it| layout(program, it.ty) is None) {
+                self.reached = Err(Reported())
+                continue
+            }
+            // What an executable runs is made with the rooms of its closures' runs, which are known after
+            // every instance.
+            if self.run_by == RunBy.Compiler && holds_room(program, mir) {
+                let at = program.def_location(program.instances[caller].def)
+                program.errors.push(SemaError.ComptimeAsync(at))
                 self.reached = Err(Reported())
                 continue
             }
@@ -316,6 +325,15 @@ impl Reach {
             }
         }
     }
+}
+
+/// Whether a body holds or measures what has the room of an `async` closure's run in it.
+fn holds_room(program: &Program, mir: &Mir) -> bool {
+    mir.locals.iter().any(|local| names_room(program, local.ty)) ||
+        mir.statements.iter().any(|statement| match *statement {
+            .Assign(value: .Measure(ty:, ..), ..) => names_room(program, ty),
+            _ => false,
+        })
 }
 
 /// Makes the body of `instance`, of a generic function, and its signature: the function's

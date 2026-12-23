@@ -275,7 +275,7 @@ export comptime ENTRY: BlockId = BlockId.new(0)
 
 impl Mir {
     /// The local of the parameter at a position.
-    pub fn param(nth: usize) -> LocalId {
+    export fn param(nth: usize) -> LocalId {
         LocalId.new(nth + 1)
     }
 

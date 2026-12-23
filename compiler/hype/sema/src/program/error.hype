@@ -1,4 +1,4 @@
-use collections.id.Id
+use collections.id.{Id, Run, items_of}
 use core.cmp.Eq
 use core.marker.Copy
 use core.panic.panic
@@ -580,6 +580,12 @@ pub enum SemaError {
     ComptimeCycle(def: DefId, at: Location),
     /// A comptime value, named at `at`, under more than `max` others that wait on it.
     ComptimeTooDeep(max: usize, at: Location),
+    /// A function a comptime value runs, whose name is at `at`, that holds an `async` closure.
+    ComptimeAsync(at: Location),
+    /// Instances that wait for each other in a ring, a run of `Program.ring_steps`.
+    AsyncRing(ring: Run),
+    /// A function that holds more at a wait than a value has bytes. `at` is its name.
+    FrameTooLarge(at: Location),
     /// A comptime value, `def`, whose computing panicked at `panicked`.
     ComptimePanicked(
         def: DefId,
@@ -3337,6 +3343,44 @@ impl SemaError {
                 )
                 (message: message.move(), location: at)
             },
+            .ComptimeAsync(at) => (
+                message: String.from(
+                    program.heap,
+                    "a comptime value is computed by this function, which holds an `async` closure: the bytes of one are known once every function is checked",
+                ),
+                location: at,
+            ),
+            .AsyncRing(ring) => {
+                let steps = items_of(program.ring_steps.as_slice(), ring)
+                notes = Vec.new(program.heap)
+                for step in &steps[1..] {
+                    let def = program.instances[step.instance].def
+                    notes.push(
+                        Note(
+                            message: String.from(
+                                program.heap,
+                                "`${item_name(program, def)}` waits here",
+                            ),
+                            location: Some(step.at),
+                        ),
+                    )
+                }
+                let first = item_name(program, program.instances[steps[0].instance].def)
+                (
+                    message: String.from(
+                        program.heap,
+                        "`${first}` waits here for a run of itself, which its state would hold: that of an `async` closure in a `Box` is on the heap",
+                    ),
+                    location: steps[0].at,
+                )
+            },
+            .FrameTooLarge(at) => (
+                message: String.from(
+                    program.heap,
+                    "what `${text_at(program, at)}` holds as it waits is too large: a value has less than 2^63 bytes",
+                ),
+                location: at,
+            ),
             .ComptimeTooDeep(max:, at:) => (
                 message: String.from(
                     program.heap,
@@ -3507,6 +3551,10 @@ fn note(program: &Program, message: &Str, location: Location) -> Vec[Note] {
     let message = String.from(program.heap, message)
     Vec.from(program.heap, [Note(message: message.move(), location: Some(location))])
 }
+
+/// A run in a ring of them: the instance, and where it waits for the next.
+@derive(Copy)
+pub struct RingStep { pub instance: InstanceId, pub at: Location }
 
 /// The note of the enum whose variants may grow, which is what a pattern leaves out.
 fn grown(program: &Program, grows: Option[Location]) -> Vec[Note] {

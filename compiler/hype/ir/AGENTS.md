@@ -46,6 +46,19 @@ Mir ─build→ form ─rewrite, thread, join→ form ─inline, callees first, 
 - **`--dump ir` prints it, and `--verify` holds each step's result to be well formed**: `tests/ir/` keeps what small
   functions become, each `@cold`, so that it is seen by itself.
 
+## A function that waits
+
+- **It is one function, `run(frame, task)`, which gives whether it has ended**, and goes on from the state its frame names. A
+  caller calls it again in each turn, down to the one that waits, so a debugger shows the calls of a task that runs, and
+  nothing is dispatched but by a number. Refused: a frame that holds what to go on with, as Swift's and C++'s, a call through
+  a pointer at each return. Cost: a turn passes each caller on the way down.
+- **`task` is a parameter**, as an effect's implementation is, so nothing is a thread's own.
+- **A local whose address goes nowhere stays a local**: it is written to the frame only where a wait does happen, and read
+  back after. A call that has its answer at once costs the call and one test.
+- **A run always reaches its end**, as a task is stopped by an error, so a frame in the middle has no destructor.
+- **The table of an `async fn` states where the room of its run starts**, beside the size and the alignment, so whoever has
+  the closure alone can run it.
+
 ## Doing less
 
 - **A step writes a new function and changes none.** Each instruction goes through one `push` that folds constants,

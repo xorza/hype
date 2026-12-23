@@ -1,0 +1,278 @@
+main.main
+    s0: 4 align 4
+    s1: 1 align 1
+    s2: 80 align 8
+b0:
+    Store[u32](s0, 0)
+    Store[u8](s1, 0)
+    Store[word](s2, s0)
+    Call main.run(s2, table main.main.{closure#1} as async fn(), s1)
+    v9: word = Load[u32](s0)
+    branch v9 != 0, b1, b2
+b1:
+    return
+b2:
+    jump b3
+b3:
+    jump b3
+hype.core/ptr.*mut T.drop_in_place[main.main.{closure#1}]
+b0(v0: word):
+    return
+main.main.{closure#1}
+b0(v0: word, v1: word):
+    v3: word = AddWrapping[usize](v0, 4)
+    v5: word = AddWrapping[usize](v0, 8)
+    v6: word = Load[u32](v0)
+    branch v6 == 0, b5, b1
+b1:
+    branch v6 == 1, b4, b2
+b2:
+    branch v6 == 2, b3, b12
+b3:
+    v10: word = Load[word](v0 + 8)
+    v11: word = Load[u32](v0 + 64)
+    v12: word = Load[u32](v0 + 56)
+    jump b9(v12, v11, v10)
+b4:
+    v13: word = Load[word](v0 + 8)
+    v14: word = Load[word](v0 + 56)
+    v15: word = Load[u32](v0 + 64)
+    jump b6(v15, v14, v13)
+b5:
+    v17: word = Load[word](v0 + 8)
+    Store[u32](v0 + 4, 5)
+    v20: word = Load[word](v17)
+    v21: word = Load[u32](v20)
+    Store[u32](v0 + 16, 0)
+    Store[u32](v0 + 20, 4)
+    Store[word](v0 + 24, v3)
+    jump b6(v21, v3, v17)
+b6(v25: word, v26: word, v27: word):
+    v29: word = AddWrapping[usize](v0, 16)
+    v31: word = Call main.twice[main.Slow](v29, v1)
+    branch v31 != 0, b8, b7
+b7:
+    Store[word](v0 + 8, v27)
+    Store[word](v0 + 56, v26)
+    Store[u32](v0 + 64, v25)
+    Store[u32](v0, 1)
+    return 0
+b8:
+    v38: word = Load[u32](v0 + 20)
+    Store[u32](v0 + 16, 0)
+    Store[word](v0 + 24, v26)
+    Store[word](v0 + 32, table Slow as dyn Net)
+    jump b9(v38, v25, v27)
+b9(v43: word, v44: word, v45: word):
+    v47: word = AddWrapping[usize](v0, 16)
+    v49: word = Call main.hidden(v47, v1)
+    branch v49 != 0, b11, b10
+b10:
+    Store[word](v0 + 8, v45)
+    Store[u32](v0 + 64, v44)
+    Store[u32](v0 + 56, v43)
+    Store[u32](v0, 2)
+    return 0
+b11:
+    v57: word = Load[u32](v0 + 20)
+    v58: word = Add[u32](v43, v57)
+    v59: word = Add[u32](v44, v58)
+    v60: word = Load[word](v45)
+    Store[u32](v60, v59)
+    v62: word = Load[word](v45)
+    Store[word](v0 + 8, v62)
+    Store[u32](v0 + 48, 0)
+    Store[word](v0 + 56, v5)
+    Store[word](v0 + 64, table main.main.{closure#0} as async fn(u32))
+    jump b12
+b12:
+    v69: word = AddWrapping[usize](v0, 48)
+    v71: word = Call main.through(v69, v1)
+    branch v71 != 0, b14, b13
+b13:
+    Store[u32](v0, 3)
+    return 0
+b14:
+    return 1
+main.run
+b0(v0: word, v1: word, v2: word):
+    v3: word = Load[word](v1 + 24)
+    v4: word = AddWrapping[usize](v0, v3)
+    Store[u32](v4, 0)
+    Store[word](v4 + 8, v0)
+    jump b1
+b1:
+    v9: word = Call main.turn(v0, v1, v2)
+    branch v9 != 0, b2, b3
+b2:
+    return
+b3:
+    jump b1
+main.twice[main.Slow]
+b0(v0: word, v1: word):
+    v2: word = Load[u32](v0)
+    branch v2 == 0, b4, b1
+b1:
+    branch v2 == 1, b2, b3
+b2:
+    v5: word = Load[word](v0 + 8)
+    jump b5(v5)
+b3:
+    v6: word = Load[u32](v0 + 4)
+    jump b8(v6)
+b4:
+    v8: word = Load[u32](v0 + 4)
+    v9: word = Load[word](v0 + 8)
+    Store[u32](v0 + 16, 0)
+    Store[word](v0 + 24, v9)
+    Store[u32](v0 + 32, v8)
+    jump b5(v9)
+b5(v13: word):
+    v15: word = AddWrapping[usize](v0, 16)
+    v17: word = Call main.<main.Slow as main.Net>.read(v15, v1)
+    branch v17 != 0, b7, b6
+b6:
+    Store[word](v0 + 8, v13)
+    Store[u32](v0, 1)
+    return 0
+b7:
+    v22: word = Load[u32](v0 + 20)
+    Store[u32](v0 + 8, 0)
+    Store[word](v0 + 16, v13)
+    Store[u32](v0 + 24, 1)
+    jump b8(v22)
+b8(v26: word):
+    v28: word = AddWrapping[usize](v0, 8)
+    v30: word = Call main.<main.Slow as main.Net>.read(v28, v1)
+    branch v30 != 0, b10, b9
+b9:
+    Store[u32](v0 + 4, v26)
+    Store[u32](v0, 2)
+    return 0
+b10:
+    v36: word = Load[u32](v0 + 12)
+    v37: word = Add[u32](v26, v36)
+    Store[u32](v0 + 4, v37)
+    return 1
+hype.core/ptr.*mut T.drop_in_place[main.Slow]
+b0(v0: word):
+    return
+main.<main.Slow as main.Net>.read
+b0(v0: word, v1: word):
+    v2: word = Load[u32](v0)
+    branch v2 == 0, b1, b2
+b1:
+    v5: word = Load[word](v0 + 8)
+    v6: word = Load[u32](v0 + 16)
+    Store[word](v0 + 8, v5)
+    Store[u32](v0 + 16, v6)
+    Store[u32](v0, 1)
+    return 0
+b2:
+    v11: word = Load[word](v0 + 8)
+    v12: word = Load[u32](v0 + 16)
+    v13: word = Load[u32](v11)
+    v14: word = Add[u32](v13, v12)
+    Store[u32](v0 + 4, v14)
+    return 1
+main.hidden
+b0(v0: word, v1: word):
+    v2: word = Load[u32](v0)
+    branch v2 == 0, b1, b2
+b1:
+    v5: word = Load[word](v0 + 8)
+    v6: word = Load[word](v0 + 16)
+    Store[u32](v0 + 8, 0)
+    Store[word](v0 + 16, v5)
+    Store[u32](v0 + 24, 2)
+    jump b3(v6)
+b2:
+    v12: word = Load[word](v0 + 32)
+    jump b3(v12)
+b3(v13: word):
+    v15: word = AddWrapping[usize](v0, 8)
+    v17: word = Call slot 1 of v13(v15, v1)
+    branch v17 != 0, b5, b4
+b4:
+    Store[word](v0 + 32, v13)
+    Store[u32](v0, 1)
+    return 0
+b5:
+    v22: word = Load[u32](v0 + 12)
+    Store[u32](v0 + 4, v22)
+    return 1
+hype.core/ptr.*mut T.drop_in_place[main.main.{closure#0}]
+b0(v0: word):
+    return
+main.main.{closure#0}
+b0(v0: word, v1: word):
+    v2: word = Load[u32](v0)
+    branch v2 == 0, b1, b2
+b1:
+    v5: word = Load[word](v0 + 8)
+    v6: word = Load[u32](v0 + 16)
+    Store[u32](v0 + 20, 0)
+    jump b3(v6, v5)
+b2:
+    v9: word = Load[word](v0 + 8)
+    v10: word = Load[u32](v0 + 16)
+    jump b3(v10, v9)
+b3(v11: word, v12: word):
+    v14: word = AddWrapping[usize](v0, 20)
+    v16: word = Call main.task(v14, v1)
+    branch v16 != 0, b5, b4
+b4:
+    Store[word](v0 + 8, v12)
+    Store[u32](v0 + 16, v11)
+    Store[u32](v0, 1)
+    return 0
+b5:
+    v22: word = Load[u8](v0 + 24)
+    branch v22 == 0, b7, b6
+b6:
+    v23: word = Load[word](v12)
+    v24: word = Load[u32](v23)
+    v25: word = Add[u32](v24, v11)
+    Store[u32](v23, v25)
+    jump b7
+b7:
+    return 1
+main.through
+b0(v0: word, v1: word):
+    v2: word = Load[u32](v0)
+    branch v2 == 0, b1, b2
+b1:
+    v5: word = Load[word](v0 + 8)
+    v6: word = Load[word](v0 + 16)
+    v7: word = Load[word](v6 + 24)
+    v8: word = AddWrapping[usize](v5, v7)
+    Store[u32](v8, 0)
+    Store[word](v8 + 8, v5)
+    Store[u32](v8 + 16, 3)
+    jump b3(v8, v6)
+b2:
+    v14: word = Load[word](v0 + 8)
+    v15: word = Load[word](v0 + 16)
+    jump b3(v14, v15)
+b3(v16: word, v17: word):
+    v19: word = Call slot 1 of v17(v16, v1)
+    branch v19 != 0, b5, b4
+b4:
+    Store[word](v0 + 8, v16)
+    Store[word](v0 + 16, v17)
+    Store[u32](v0, 1)
+    return 0
+b5:
+    return 1
+main.turn
+b0(v0: word, v1: word, v2: word):
+    v3: word = Load[word](v1 + 24)
+    v4: word = AddWrapping[usize](v0, v3)
+    v6: word = Call slot 1 of v1(v4, v2)
+    return v6
+main.task
+b0(v0: word, v1: word):
+    v2: word = Load[u8](v1)
+    v4: word = v2 == 0
+    Store[u8](v0 + 4, v4)
+    return 1

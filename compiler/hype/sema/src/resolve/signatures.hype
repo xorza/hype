@@ -21,7 +21,7 @@ use program.regions.region_count
 use program.reported.Reported
 use program.result_source.result_of
 use program.signature.{Arity, Signature}
-use program.ty.{ParamTy, TyId, TyKind}
+use program.ty.{FnTy, ParamTy, TyId, TyKind}
 use program.used_effect.{operation_of, passed_effects, written_generic_count}
 use resolve.{Resolver, SelfOf}
 use resolve.borrowed_from.{
@@ -283,7 +283,7 @@ pub(parent) fn intrinsic(
     let generics = &program.generic_params[generics.start()..generics.end()]
     let params = program.ty_lists.get(signature.params)
     let Signature(ret:, has_receiver:, safety:, ..) = signature
-    let is_shape = signature.asyncness == Asyncness.Plain && match intrinsic, self_ty {
+    let is_shape = signature.asyncness == intrinsic.asyncness() && match intrinsic, self_ty {
         .SizeOf | .AlignOf, None => {
             generics.len() == 1 &&
                 is_plain_ty(generics, 0) &&
@@ -445,6 +445,30 @@ pub(parent) fn intrinsic(
                 ret == isize_ty &&
                 safety == Safety.Unsafe
         },
+        .StartRun, None => {
+            generics.is_empty() &&
+                params.len() == 1 &&
+                is_job(program, params[0]) &&
+                program.types[ret] == TyKind.Unit &&
+                safety == Safety.Unsafe
+        },
+        .Resume, None => {
+            generics.is_empty() &&
+                params.len() == 2 &&
+                is_job(program, params[0]) &&
+                params[1] == bytes &&
+                program.types[ret] == TyKind.Bool &&
+                safety == Safety.Unsafe
+        },
+        .CurrentTask, None => {
+            generics.is_empty() && params.is_empty() && ret == bytes && safety == Safety.Safe
+        },
+        .EndTurn, None => {
+            generics.is_empty() &&
+                params.is_empty() &&
+                program.types[ret] == TyKind.Unit &&
+                safety == Safety.Unsafe
+        },
         .AtomicLoad, None => {
             generics.is_empty() && params == &[word_ptr] && ret == word && safety == Safety.Unsafe
         },
@@ -539,6 +563,19 @@ pub(parent) fn intrinsic(
         fail resolver.error(SemaError.IntrinsicShape(intrinsic:, at:))
     }
     Ok(())
+}
+
+/// Whether a type is `&mut async fn()`: what a task runs.
+fn is_job(program: &Program, ty: TyId) -> bool {
+    match program.types[ty] {
+        .Ref(mutability: .Mutable, pointee:) => match program.types[pointee] {
+            .Fn(FnTy(asyncness: .Async, params:, ret:, ..)) => {
+                program.ty_lists.get(params).is_empty() && program.types[ret] == TyKind.Unit
+            },
+            _ => false,
+        },
+        _ => false,
+    }
 }
 
 /// Whether a marker is the bare name `name`, as `@must_close`.

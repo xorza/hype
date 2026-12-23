@@ -1,0 +1,3 @@
+src/main.hype:6:4: error: a comptime value is computed by this function, which holds an `async` closure: the bytes of one are known once every function is checked
+fn made() -> u32 { count(async || double(1).await()) }
+   ^^^^

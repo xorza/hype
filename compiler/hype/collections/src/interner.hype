@@ -99,7 +99,7 @@ impl[T: Hash + Eq] Interner[T] {
         Interner(rows: Table.new(heap), index: IdTable.new(heap), heap:)
     }
 
-    pub fn len(self: &Self) -> usize {
+    export fn len(self: &Self) -> usize {
         self.rows.len()
     }
 

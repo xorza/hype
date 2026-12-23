@@ -1,6 +1,7 @@
 //! A function's `Mir` as the form: every local in a slot, each statement as loads, what it
 //! computes and stores.
 
+use build.wait.{TASK, begin, end_run, resume, start_run, wait, wait_at, wait_block_count}
 use collections.id.{Id, NO_RUN, Run}
 use core.alloc.Heap
 use core.cmp.{Eq, max}
@@ -17,6 +18,7 @@ use name.{Name, TABLE_ALIGN, TABLE_SIZE}
 use sema.mir
 use sema.mir.{LocalId, Measure, Mir, Operand, Place, Projection, RESULT, Rvalue}
 use sema.program.Program
+use sema.program.frame.Frame
 use sema.program.instance.{Instance, InstanceId}
 use sema.program.intrinsic.Intrinsic
 use sema.program.layouts.{
@@ -44,39 +46,43 @@ pub struct Builder {
     heap: Heap,
     leaves: Leaves,
     /// The memory of each local, by its index.
-    homes: Vec[ValueId],
+    pub homes: Vec[ValueId],
     /// The first block of each of the `Mir`'s, by its index, and `None` for one nothing leads to.
     blocks: Vec[Option[BlockId]],
     /// The `Mir`'s blocks in the order they are written.
     order: Vec[mir.BlockId],
+    /// Those of them that end with a wait, in that order: a run goes on from the first by the state 1.
+    pub waits: Vec[mir.BlockId],
     /// The blocks on the way from the first to the one a walk is at, and how many of the ways on of
     /// each it took.
     walk: Vec[(block: mir.BlockId, taken: usize)],
     /// The values of what is being read, and above them those of what that needs.
-    values: Vec[ValueId],
-    classes: Vec[Class],
+    pub values: Vec[ValueId],
+    pub classes: Vec[Class],
 }
 
 /// One function being built.
-struct Building {
-    program: &Program,
-    instance: InstanceId,
-    mir: &Mir,
-    by: &mut Builder,
-    out: Function,
+pub struct Building {
+    pub program: &Program,
+    pub instance: InstanceId,
+    pub mir: &Mir,
+    pub by: &mut Builder,
+    pub out: Function,
     /// Where what is built was written.
-    origin: Id[Origin],
+    pub origin: Id[Origin],
     /// Where the caller has the result go, for one that is not passed apart.
     result: Option[ValueId],
+    /// Of a function that may wait, which is built as its `run`.
+    frame: Option[&Frame],
 }
 
 /// A place: its address, and how many values it has where it is a slice or a text.
 @derive(Copy)
-struct At { base: ValueId, offset: u64, len: Option[ValueId], ty: TyId }
+pub struct At { base: ValueId, offset: u64, len: Option[ValueId], pub ty: TyId }
 
 /// A scalar that is read.
 @derive(Copy)
-struct Read { value: ValueId, scalar: Scalar }
+pub struct Read { pub value: ValueId, scalar: Scalar }
 
 impl Builder {
     pub fn new(heap: Heap) -> Self {
@@ -86,6 +92,7 @@ impl Builder {
             homes: Vec.new(heap),
             blocks: Vec.new(heap),
             order: Vec.new(heap),
+            waits: Vec.new(heap),
             walk: Vec.new(heap),
             values: Vec.new(heap),
             classes: Vec.new(heap),
@@ -114,6 +121,7 @@ impl Builder {
             out: out.move(),
             origin:,
             result: None,
+            frame: program.frames.get(&instance),
         )
         building.function()?
         Ok(building.out.move())
@@ -148,15 +156,26 @@ impl Builder {
                 self.walk.push((block: to, taken: 0))
             }
         }
-        // The first block is the function's own, which takes its parameters.
-        mut next = 1_usize
+        self.waits.clear()
+        for nth in 0..self.order.len() {
+            let block = self.order[self.order.len() - 1 - nth]
+            if wait_at(program, mir, block) is Some(_) {
+                self.waits.push(block)
+            }
+        }
+        // The first block is the function's own, which takes its parameters. What picks where a run goes
+        // on follows it.
+        mut next = 1 + self.waits.len()
         for nth in 0..self.order.len() {
             let block = self.order[self.order.len() - 1 - nth]
             self.blocks[block.index()] = Some(BlockId.new(next))
             next += match mir.blocks[block].terminator {
                 // A block for each case, but where there is none.
                 .Switch(cases:, ..) => max(mir.cases(cases).len(), 1),
-                _ => 1,
+                _ => match wait_at(program, mir, block) {
+                    Some(of) => 1 + wait_block_count(of),
+                    None => 1,
+                },
             }
         }
     }
@@ -167,7 +186,7 @@ fn way_count(program: &Program, mir: &Mir, block: mir.BlockId) -> usize {
     match mir.blocks[block].terminator {
         .Goto(..) | .Drop(..) | .Assert(..) => 1,
         .Switch(cases:, ..) => mir.cases(cases).len() + 1,
-        .Call(callee:, ..) => if program.is_never(signature_of(program, callee).ret) {
+        .Call(callee:, ..) => if program.is_never(program.callee_types(callee).ret) {
             0
         } else {
             1
@@ -185,15 +204,6 @@ fn way_on(mir: &Mir, block: mir.BlockId, nth: usize) -> mir.BlockId {
             if nth < cases.len() { cases[nth].target } else { otherwise }
         },
         .Return => panic("nothing is after a return"),
-    }
-}
-
-/// What a call gives and gets.
-fn signature_of(program: &Program, callee: mir.Callee) -> (params: &[TyId], ret: TyId) {
-    match callee {
-        .Instance(callee) => program.signature_types(callee),
-        .Virtual(params:, ret:, ..) => (params: program.ty_list(params), ret:),
-        .Item(..) | .Fn(..) => panic("a call of a body that runs is of its instance"),
     }
 }
 
@@ -236,10 +246,10 @@ fn runtime(
 
 impl Building {
     fn function(self: &mut Self) -> Result[(), Unbuilt] {
-        if self.program.is_async(self.program.instances[self.instance].def) {
-            fail Unbuilt.Async(self.instance)
+        match self.frame {
+            Some(frame) => start_run(self, frame),
+            None => self.start(),
         }
-        self.start()
         for nth in 0..self.by.order.len() {
             let block = self.by.order[self.by.order.len() - 1 - nth]
             self.block(block)?
@@ -297,13 +307,18 @@ impl Building {
                     // An effect's implementation of no bytes is passed no address: the reference is
                     // to where one could be.
                     if leaves.is_empty() && repr(program, ty) == Repr.Scalar(Scalar.Pointer) {
-                        let align = self.word(layout_of(program, program.pointee(ty)).align)
-                        self.store_at(home, 0, Access.Word, align)
+                        self.write_nowhere(home, ty)
                     }
                 },
             }
         }
         self.end(End.Jump(to: self.target(FIRST), args: NO_RUN))
+    }
+
+    /// Writes a reference of the type `ty` to a value of no bytes: an address one could be at.
+    pub fn write_nowhere(self: &mut Self, home: ValueId, ty: TyId) {
+        let align = self.word(layout_of(self.program, self.program.pointee(ty)).align)
+        self.store_at(home, 0, Access.Word, align)
     }
 
     /// The statements of a block, and its end.
@@ -350,6 +365,10 @@ impl Building {
                 }
             },
             .Call(callee:, args:, dest:, next:) => {
+                if self.frame is Some(frame) && wait_at(self.program, mir, block) is Some(of) {
+                    wait(self, frame, block, of)
+                    return Ok(())
+                }
                 self.call_any(callee, mir.operands(args), dest)?
                 if way_count(self.program, mir, block) == 0 {
                     self.end(End.Stop)
@@ -369,7 +388,7 @@ impl Building {
     }
 
     /// The first block a block of the `Mir` is.
-    fn target(self: &Self, block: mir.BlockId) -> BlockId {
+    pub fn target(self: &Self, block: mir.BlockId) -> BlockId {
         self.by.blocks[block.index()] else { panic("a block on a way from the first is laid out") }
     }
 
@@ -383,25 +402,25 @@ impl Building {
         }
     }
 
-    fn push(self: &mut Self, op: Op, class: Class) -> ValueId {
+    pub fn push(self: &mut Self, op: Op, class: Class) -> ValueId {
         self.out.insts.push(Inst(op:, class:, origin: self.origin))
     }
 
-    fn end(self: &mut Self, end: End) {
+    pub fn end(self: &mut Self, end: End) {
         self.out.end_block(end, self.origin)
     }
 
-    fn goto(self: &mut Self, block: mir.BlockId) {
+    pub fn goto(self: &mut Self, block: mir.BlockId) {
         let to = self.target(block)
         self.end(End.Jump(to:, args: NO_RUN))
     }
 
-    fn word(self: &mut Self, bits: u64) -> ValueId {
+    pub fn word(self: &mut Self, bits: u64) -> ValueId {
         self.push(Op.Const(bits), Class.Word)
     }
 
     /// An operator of two words that wraps.
-    fn int(self: &mut Self, op: BinOp, lhs: ValueId, rhs: ValueId) -> ValueId {
+    pub fn int(self: &mut Self, op: BinOp, lhs: ValueId, rhs: ValueId) -> ValueId {
         self.push(Op.Int(op:, ty: IntType.Usize, lhs:, rhs:), Class.Word)
     }
 
@@ -416,7 +435,7 @@ impl Building {
     }
 
     /// The address of memory for a value of the type.
-    fn slot(self: &mut Self, ty: TyId) -> ValueId {
+    pub fn slot(self: &mut Self, ty: TyId) -> ValueId {
         let layout = layout_of(self.program, ty)
         let slot = self.out.slots.push(Slot(size: layout.size, align: layout.align))
         self.push(Op.Slot(slot), Class.Word)
@@ -431,7 +450,7 @@ impl Building {
     }
 
     /// The address `offset` bytes past `base`.
-    fn past(self: &mut Self, base: ValueId, offset: u64) -> ValueId {
+    pub fn past(self: &mut Self, base: ValueId, offset: u64) -> ValueId {
         if offset == 0 {
             return base
         }
@@ -439,18 +458,18 @@ impl Building {
         self.int(BinOp.AddWrapping, base, offset)
     }
 
-    fn load_at(self: &mut Self, base: ValueId, offset: u64, access: Access) -> ValueId {
+    pub fn load_at(self: &mut Self, base: ValueId, offset: u64, access: Access) -> ValueId {
         let from = self.address(base, offset)
         self.push(Op.Load(access:, from:), access.class())
     }
 
-    fn store_at(self: &mut Self, base: ValueId, offset: u64, access: Access, value: ValueId) {
+    pub fn store_at(self: &mut Self, base: ValueId, offset: u64, access: Access, value: ValueId) {
         let to = self.address(base, offset)
         self.push(Op.Store(access:, to:, value:), Class.Nothing).drop()
     }
 
     /// Where a place is. Each index is inside what it indexes, as the `Assert` before it holds.
-    fn place(self: &mut Self, place: Place) -> At {
+    pub fn place(self: &mut Self, place: Place) -> At {
         let program = self.program
         let mir = self.mir
         mut at = At(
@@ -514,12 +533,12 @@ impl Building {
     }
 
     /// The address of a place.
-    fn pointer(self: &mut Self, at: At) -> ValueId {
+    pub fn pointer(self: &mut Self, at: At) -> ValueId {
         self.past(at.base, at.offset)
     }
 
     /// An operand that is a scalar.
-    fn scalar(self: &mut Self, operand: Operand) -> Read {
+    pub fn scalar(self: &mut Self, operand: Operand) -> Read {
         let program = self.program
         match operand {
             .Const(value) => {
@@ -547,7 +566,7 @@ impl Building {
     }
 
     /// The first word of an operand that is a reference or a pointer.
-    fn first_word(self: &mut Self, operand: Operand) -> ValueId {
+    pub fn first_word(self: &mut Self, operand: Operand) -> ValueId {
         match operand {
             .Const(..) => self.scalar(operand).value,
             .Copy(place) | .Move(place) => {
@@ -555,6 +574,13 @@ impl Building {
                 self.load_at(at.base, at.offset, Access.Word)
             },
         }
+    }
+
+    /// Both words of an operand that is a reference to a `dyn` or a `fn`, or a `fn`.
+    pub fn pair(self: &mut Self, operand: Operand) -> (first: ValueId, second: ValueId) {
+        let at = self.operand_place(operand)
+        let first = self.load_at(at.base, at.offset, Access.Word)
+        (first:, second: self.load_at(at.base, at.offset + PAIR_SECOND, Access.Word))
     }
 
     /// Adds each leaf of an operand to the values.
@@ -599,7 +625,7 @@ impl Building {
     }
 
     /// The address of what an operand holds.
-    fn operand_place(self: &mut Self, operand: Operand) -> At {
+    pub fn operand_place(self: &mut Self, operand: Operand) -> At {
         match operand {
             .Const(..) => panic("a value in memory is no constant"),
             .Copy(place) | .Move(place) => self.place(place),
@@ -624,8 +650,20 @@ impl Building {
         self.copy(to, from, ty)
     }
 
+    /// Writes an operand to the whole of memory that is no place of the `Mir`.
+    pub fn write_whole(self: &mut Self, to: At, operand: Operand) {
+        if self.by.leaves.of(self.program, to.ty) is Some(leaves) {
+            let start = self.by.values.len()
+            self.read(operand, leaves)
+            self.write_values(to, leaves, start)
+            return
+        }
+        let from = self.operand_place(operand)
+        self.copy(to, from, to.ty)
+    }
+
     /// Copies a value of the type `ty` from one place to another: apart, or as memory.
-    fn copy(self: &mut Self, to: At, from: At, ty: TyId) {
+    pub fn copy(self: &mut Self, to: At, from: At, ty: TyId) {
         if self.by.leaves.of(self.program, ty) is Some(leaves) {
             let start = self.by.values.len()
             self.read_values(from, leaves)
@@ -1033,6 +1071,10 @@ impl Building {
 
     /// The result where the caller asked for it, and the caller goes on.
     fn returned(self: &mut Self) {
+        if self.frame is Some(_) {
+            end_run(self)
+            return
+        }
         let home = self.by.homes[RESULT.index()]
         let ty = self.mir.locals[RESULT].ty
         let values = match self.by.leaves.passed(self.program, ty) {
@@ -1054,7 +1096,7 @@ impl Building {
     }
 
     /// The values from `start` on as a run of the function's list, taken away here.
-    fn listed(self: &mut Self, start: usize) -> Run {
+    pub fn listed(self: &mut Self, start: usize) -> Run {
         let run = self.out.push_list(&self.by.values[start..])
         self.by.values.truncate(start)
         run
@@ -1068,6 +1110,12 @@ impl Building {
         dest: Place,
     ) -> Result[(), Unbuilt] {
         let program = self.program
+        // A run starts at none that may wait but `main` or a test.
+        if self.frame is None && callee is .Instance(called) {
+            if program.is_async(program.instances[called].def) {
+                fail Unbuilt.Async(called)
+            }
+        }
         let (callee: target, state:) = match callee {
             .Virtual(slot:, ..) => {
                 let table = self.operand_place(args[0])
@@ -1101,7 +1149,7 @@ impl Building {
             },
             .Item(..) | .Fn(..) => panic("a call of a body that runs is of its instance"),
         }
-        let (params:, ret:) = signature_of(program, callee)
+        let (params:, ret:) = program.callee_types(callee)
         self.call(target, state, params, ret, args, dest)
         Ok(())
     }
@@ -1142,6 +1190,16 @@ impl Building {
                 self.push(Op.Name(Name.ThreadEntry(run)), Class.Word)
             },
             .StartData => self.push(Op.Name(Name.StartData), Class.Word),
+            .StartRun => {
+                begin(self, args[0])
+                return Ok(true)
+            },
+            .Resume => {
+                let value = resume(self, args[0], args[1])
+                self.write_scalar(dest, Scalar.Bool, value)
+                return Ok(true)
+            },
+            .CurrentTask => TASK,
             .AtomicLoad => {
                 let at = self.scalar(args[0]).value
                 self.push(Op.AtomicLoad(at), Class.Word)
@@ -1257,7 +1315,7 @@ impl Building {
 }
 
 /// The place of a value of the type `ty` at an address.
-fn whole(base: ValueId, ty: TyId) -> At {
+pub fn whole(base: ValueId, ty: TyId) -> At {
     At(base:, offset: 0, len: None, ty:)
 }
 

@@ -10,6 +10,7 @@ use core.vec.Vec
 use program.{Program, RUN}
 use program.def.DefId
 use program.entry.entries
+use program.frame.lay_out_frames
 use program.instances.{Reach, RunBy, check_defaults}
 use program.tests.{empty_program, file, rendered}
 use source.source_file.FileId
@@ -108,6 +109,8 @@ export fn check_more(program: &mut Program, pause: &mut fn() -> bool) -> bool {
                 // not asked for.
                 if reached is Err(_) {
                     program.assert_reported()
+                } else if !program.has_error() {
+                    lay_out_frames(program)
                 }
             },
             .Done => return true,

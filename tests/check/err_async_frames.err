@@ -1,0 +1,18 @@
+src/main.hype:5:57: error: `itself` waits here for a run of itself, which its state would hold: that of an `async` closure in a `Box` is on the heap
+async fn itself(n: u32) -> u32 { if n == 0 { 0 } else { itself(n - 1).await() + 1 } }
+                                                        ^^^^^^^^^^^^^
+src/main.hype:7:35: error: `one` waits here for a run of itself, which its state would hold: that of an `async` closure in a `Box` is on the heap
+async fn one(n: u32) { if n > 0 { two(n - 1).await() } }
+                                  ^^^^^^^^^^
+src/main.hype:10:5: note: `two` waits here
+    three(n).await()
+    ^^^^^^^^
+src/main.hype:14:26: note: `three` waits here
+async fn three(n: u32) { one(n).await() }
+                         ^^^^^^
+src/main.hype:20:30: error: `held.{closure#0}` waits here for a run of itself, which its state would hold: that of an `async` closure in a `Box` is on the heap
+    if n > 0 { call(async || held(n - 1).await()).await() }
+                             ^^^^^^^^^^^
+src/main.hype:20:16: note: `held` waits here
+    if n > 0 { call(async || held(n - 1).await()).await() }
+               ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^

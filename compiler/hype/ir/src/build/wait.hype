@@ -1,0 +1,371 @@
+//! The code of a function that may wait: `run(frame, task)`, which goes on from the state its frame
+//! names until the task's turn ends, `false`, or the function does, `true`. The frame lies where the
+//! caller has room for it, and holds what the function is given and what it gives.
+
+use build.{Building, whole}
+use collections.id.NO_RUN
+use core.marker.Copy
+use core.panic.panic
+use function.{BlockId, End}
+use inst.{Access, Callee, Class, Cond, Op, Test, ValueId}
+use name.TABLE_ROOM
+use sema.mir
+use sema.mir.{LocalId, Mir, Operand, Place, RESULT}
+use sema.program.Program
+use sema.program.frame.{
+    CLOSURE_OFFSET, Frame, Wait, WaitOf, is_lent, param_offset, result_offset, wait_of,
+}
+use sema.program.layouts.{layout, repr}
+use sema.program.ty.TyId
+use sema.program.vtable.first_slot
+use sema.value.bin_op.BinOp
+use sema.value.scalar.{PAIR_SECOND, Repr, Scalar}
+
+/// What `run` is given: where the frame is, and the task it runs for.
+comptime FRAME: ValueId = ValueId.new(0)
+
+pub(parent) comptime TASK: ValueId = ValueId.new(1)
+
+/// Where a frame holds its state, in `STATE_ACCESS`: 0 before it runs, then the number of a wait.
+comptime STATE: u64 = 0
+
+comptime STATE_ACCESS: Access = Access.U32
+
+/// What the block of a wait's call is given: where the callee's frame is, and the table that names its
+/// `run`, each where it is not known by the call itself.
+@derive(Copy)
+struct Target { frame: Option[ValueId], table: Option[ValueId] }
+
+/// The wait a block of the `Mir` ends with.
+pub(parent) fn wait_at(program: &Program, mir: &Mir, block: mir.BlockId) -> Option[WaitOf] {
+    match mir.blocks[block].terminator {
+        .Call(callee:, args:, ..) => wait_of(program, mir, callee, mir.operands(args)),
+        _ => None,
+    }
+}
+
+/// How many blocks a wait takes after the one it ends: where the run goes on, the call of the callee's
+/// `run`, the end of the turn, and what follows the callee's end. The end of a turn calls nothing.
+pub(parent) fn wait_block_count(of: WaitOf) -> usize {
+    if of is .Turn { 2 } else { 4 }
+}
+
+/// The blocks that give each local its memory and go on from the frame's state.
+pub(parent) fn start_run(b: &mut Building, frame: &Frame) {
+    let program = b.program
+    let body = b.mir
+    let params = program.signature_types(b.instance).params
+    b.out.start_block(&[Class.Word, Class.Word], b.origin).drop()
+    for local in body.locals.ids() {
+        let ty = body.locals[local].ty
+        let param: Option[usize] = if local != RESULT && local.index() <= body.param_count {
+            Some(local.index() - 1)
+        } else {
+            None
+        }
+        if param is Some(nth) && is_lent(program, params[nth]) {
+            let home = b.load_at(FRAME, param_offset(program, params, nth), Access.Word)
+            b.by.homes.push(home)
+            continue
+        }
+        let home = match frame.locals[local.index()] {
+            Some(spot) if spot.is_home => b.past(FRAME, spot.offset),
+            _ => b.slot(ty),
+        }
+        b.by.homes.push(home)
+        if param is Some(nth) && is_nowhere(program, params[nth], ty) {
+            b.write_nowhere(home, ty)
+        }
+    }
+    let wait_count = b.by.waits.len()
+    if wait_count > 0 {
+        let state = b.load_at(FRAME, STATE, STATE_ACCESS)
+        for nth in 0..wait_count {
+            let test = Test(cond: Cond.Eq, lhs: state, rhs: b.word(u64.from(nth)))
+            let yes = goes_on_in(b, nth)
+            let no = if nth + 1 == wait_count {
+                goes_on_in(b, wait_count)
+            } else {
+                BlockId.new(nth + 1)
+            }
+            b.end(End.Branch(test:, yes:, no:))
+            b.out.start_block(&[], b.origin).drop()
+        }
+    }
+    // What stays in the frame is there.
+    for nth in 0..params.len() {
+        let local = Mir.param(nth)
+        let ty = body.locals[local].ty
+        let is_home = match frame.locals[local.index()] {
+            Some(spot) => spot.is_home,
+            None => false,
+        }
+        if is_home || is_lent(program, params[nth]) || is_nowhere(program, params[nth], ty) {
+            continue
+        }
+        let from = b.past(FRAME, param_offset(program, params, nth))
+        b.copy(whole(b.by.homes[local.index()], ty), whole(from, ty), ty)
+    }
+    b.goto(mir.ENTRY)
+}
+
+/// The block a run in the state `state` goes on in: where the function starts, or the one after a
+/// wait's own.
+fn goes_on_in(b: &Building, state: usize) -> BlockId {
+    if state == 0 { BlockId.new(b.by.waits.len()) } else { after(b, b.by.waits[state - 1], 1) }
+}
+
+/// Whether a parameter is passed nothing in the place of a reference of the type `ty`: to an effect's
+/// implementation of no bytes.
+fn is_nowhere(program: &Program, passed: TyId, ty: TyId) -> bool {
+    passed != ty && size(program, passed) == 0 && repr(program, ty) == Repr.Scalar(Scalar.Pointer)
+}
+
+fn size(program: &Program, ty: TyId) -> u64 {
+    (layout(program, ty) else { panic("a type of a checked body has its layout") }).size
+}
+
+/// The block `nth` places after the first of those a block of the `Mir` is.
+fn after(b: &Building, block: mir.BlockId, nth: usize) -> BlockId {
+    BlockId.new(b.target(block).index() + nth)
+}
+
+/// The end of the function: its result where its caller reads it.
+pub(parent) fn end_run(b: &mut Building) {
+    let ty = b.mir.locals[RESULT].ty
+    let to = b.past(FRAME, result_offset(b.program, ty))
+    let from = b.by.homes[RESULT.index()]
+    b.copy(whole(to, ty), whole(from, ty), ty)
+    give(b, 1)
+}
+
+/// Ends the block with whether the run is over.
+fn give(b: &mut Building, is_over: u64) {
+    let value = b.word(is_over)
+    b.by.values.push(value)
+    let start = b.by.values.len() - 1
+    let values = b.listed(start)
+    b.end(End.Return(values))
+}
+
+/// The call at the end of `block`, which may wait: it is given its frame, and its `run` is called now
+/// and each time the run goes on from here, until it ends.
+pub(parent) fn wait(b: &mut Building, frame: &Frame, block: mir.BlockId, of: WaitOf) {
+    let (callee:, args:, dest:, next:) = match b.mir.blocks[block].terminator {
+        .Call(callee:, args:, dest:, next:) => (callee:, args: b.mir.operands(args), dest:, next:),
+        _ => panic("a wait is a call"),
+    }
+    let wait = frame.wait(block)
+    let state = 1 +
+        (b.by.waits.as_slice().position(&block) else {
+            panic("a wait that is built is among them")
+        })
+    if of == WaitOf.Turn {
+        b.end(End.Jump(to: after(b, block, 2), args: NO_RUN))
+        b.out.start_block(&[], b.origin).drop()
+        load_saved(b, frame, wait)
+        b.goto(next)
+        b.out.start_block(&[], b.origin).drop()
+        end_turn(b, frame, wait, state)
+        return
+    }
+    let target = call_frame(b, frame, wait, of, callee, args)
+    go_to_call(b, block, target)
+
+    // Where the run goes on.
+    b.out.start_block(&[], b.origin).drop()
+    load_saved(b, frame, wait)
+    let target = Target(
+        frame: (target.frame is Some(_)).then(|| b.load_at(FRAME, wait.words, Access.Word)),
+        table: (target.table is Some(_)).then(
+            || b.load_at(FRAME, table_word(of, wait), Access.Word),
+        ),
+    )
+    go_to_call(b, block, target)
+
+    b.by.classes.clear()
+    if target.frame is Some(_) {
+        b.by.classes.push(Class.Word)
+    }
+    if target.table is Some(_) {
+        b.by.classes.push(Class.Word)
+    }
+    let first = b.out.insts.len()
+    b.out.start_block(b.by.classes.as_slice(), b.origin).drop()
+    let target = Target(
+        frame: (target.frame is Some(_)).then(|| ValueId.new(first)),
+        table: (target.table is Some(_)).then(|| ValueId.new(first + b.by.classes.len() - 1)),
+    )
+    let of_callee = target.frame else { b.past(FRAME, wait.callee) }
+    let is_over = call_run(b, callee, target.table, of_callee, TASK)
+    let test = Test(cond: Cond.Ne, lhs: is_over, rhs: b.word(0))
+    b.end(End.Branch(test:, yes: after(b, block, 4), no: after(b, block, 3)))
+
+    b.out.start_block(&[], b.origin).drop()
+    if target.frame is Some(value) {
+        b.store_at(FRAME, wait.words, Access.Word, value)
+    }
+    if target.table is Some(value) {
+        b.store_at(FRAME, table_word(of, wait), Access.Word, value)
+    }
+    end_turn(b, frame, wait, state)
+
+    b.out.start_block(&[], b.origin).drop()
+    let ret = b.program.callee_types(callee).ret
+    if b.program.is_never(ret) {
+        b.end(End.Stop)
+        return
+    }
+    let of_callee = target.frame else { b.past(FRAME, wait.callee) }
+    let from = b.past(of_callee, result_offset(b.program, ret))
+    let to = b.place(dest)
+    b.copy(to, whole(from, ret), ret)
+    b.goto(next)
+}
+
+/// Where the frame holds the table of what a wait calls: after the frame of the callee's, or after
+/// where that is.
+fn table_word(of: WaitOf, wait: Wait) -> u64 {
+    if of is .Fn { wait.words + PAIR_SECOND } else { wait.words }
+}
+
+fn go_to_call(b: &mut Building, block: mir.BlockId, target: Target) {
+    let start = b.by.values.len()
+    if target.frame is Some(value) {
+        b.by.values.push(value)
+    }
+    if target.table is Some(value) {
+        b.by.values.push(value)
+    }
+    let args = b.listed(start)
+    b.end(End.Jump(to: after(b, block, 2), args:))
+}
+
+/// Makes the frame of what a wait calls: its state, and what it is given.
+fn call_frame(
+    b: &mut Building,
+    frame: &Frame,
+    wait: Wait,
+    of: WaitOf,
+    callee: mir.Callee,
+    args: &[Operand],
+) -> Target {
+    let program = b.program
+    let params = program.callee_types(callee).params
+    // Where what a table names is.
+    mut first: Option[ValueId] = None
+    let target = match of {
+        .Function(..) => Target(frame: None, table: None),
+        .Fn | .Dyn(..) => {
+            let (first: value, second: table) = b.pair(args[0])
+            first = Some(value)
+            let room = (of is .Fn).then(|| room_of(b, value, table))
+            Target(frame: room, table: Some(table))
+        },
+        .Turn => panic("the end of a turn calls nothing"),
+    }
+    let to = target.frame else { b.past(FRAME, wait.callee) }
+    let start = b.word(0)
+    b.store_at(to, STATE, STATE_ACCESS, start)
+    for nth in 0..args.len() {
+        let offset = param_offset(program, params, nth)
+        if nth == 0 && first is Some(value) {
+            b.store_at(to, offset, Access.Word, value)
+        } else if is_lent(program, params[nth]) {
+            let value = lent(b, frame, wait, args[nth], nth)
+            b.store_at(to, offset, Access.Word, value)
+        } else {
+            let at = b.past(to, offset)
+            b.write_whole(whole(at, params[nth]), args[nth])
+        }
+    }
+    target
+}
+
+/// Where an argument that is lent lies until the callee ends: the one at the position `nth`.
+fn lent(b: &mut Building, frame: &Frame, wait: Wait, operand: Operand, nth: usize) -> ValueId {
+    let at = b.operand_place(operand)
+    for copy in frame.lent(wait) {
+        if copy.arg == nth {
+            let to = b.past(FRAME, copy.offset)
+            b.copy(whole(to, at.ty), at, at.ty)
+            return to
+        }
+    }
+    b.pointer(at)
+}
+
+/// Where the room of the run of a closure at `closure` is, as its table says.
+fn room_of(b: &mut Building, closure: ValueId, table: ValueId) -> ValueId {
+    let offset = b.load_at(table, TABLE_ROOM, Access.Word)
+    b.int(BinOp.AddWrapping, closure, offset)
+}
+
+/// Whether the run in a frame ends, called with it and a task.
+fn call_run(
+    b: &mut Building,
+    callee: mir.Callee,
+    table: Option[ValueId],
+    frame: ValueId,
+    task: ValueId,
+) -> ValueId {
+    let callee = match callee {
+        .Instance(called) => Callee.Function(called),
+        .Virtual(slot:, ..) => Callee.Slot(
+            table: table else { panic("it is called through its table") },
+            slot: u32.from(slot),
+        ),
+        .Item(..) | .Fn(..) => panic("a call of a body that runs is of its instance"),
+    }
+    run(b, callee, frame, task)
+}
+
+fn run(b: &mut Building, callee: Callee, frame: ValueId, task: ValueId) -> ValueId {
+    let args = b.out.push_list(&[frame, task])
+    let call = b.push(Op.Call(callee:, args:), Class.Nothing)
+    b.push(Op.Given(call:, nth: 0), Class.Word)
+}
+
+/// Has the run go on at the wait numbered `state`, and ends the turn.
+fn end_turn(b: &mut Building, frame: &Frame, wait: Wait, state: usize) {
+    for local in frame.saved(wait) {
+        let (home:, room:) = both(b, frame, *local)
+        let ty = b.mir.locals[*local].ty
+        b.copy(whole(room, ty), whole(home, ty), ty)
+    }
+    let state = b.word(u64.from(state))
+    b.store_at(FRAME, STATE, STATE_ACCESS, state)
+    give(b, 0)
+}
+
+fn load_saved(b: &mut Building, frame: &Frame, wait: Wait) {
+    for local in frame.saved(wait) {
+        let (home:, room:) = both(b, frame, *local)
+        let ty = b.mir.locals[*local].ty
+        b.copy(whole(home, ty), whole(room, ty), ty)
+    }
+}
+
+/// The memory of a local, and its room in the frame.
+fn both(b: &mut Building, frame: &Frame, local: LocalId) -> (home: ValueId, room: ValueId) {
+    let spot = frame.locals[local.index()] else { panic("a local that is saved has a room") }
+    (home: b.by.homes[local.index()], room: b.past(FRAME, spot.offset))
+}
+
+/// `start_run`: the run of a closure is ready to begin in the room after its captures.
+pub(parent) fn begin(b: &mut Building, job: Operand) {
+    let (first:, second: table) = b.pair(job)
+    let room = room_of(b, first, table)
+    let start = b.word(0)
+    b.store_at(room, STATE, STATE_ACCESS, start)
+    b.store_at(room, CLOSURE_OFFSET, Access.Word, first)
+}
+
+/// `resume`: whether the run in that room ends in this turn.
+pub(parent) fn resume(b: &mut Building, job: Operand, task: Operand) -> ValueId {
+    let (first:, second: table) = b.pair(job)
+    let room = room_of(b, first, table)
+    let task = b.scalar(task).value
+    let slot = u32.from(first_slot(b.program))
+    run(b, Callee.Slot(table:, slot:), room, task)
+}

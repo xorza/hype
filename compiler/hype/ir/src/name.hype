@@ -31,3 +31,7 @@ export enum Name {
 pub comptime TABLE_SIZE: u64 = 0
 
 pub comptime TABLE_ALIGN: u64 = 8
+
+/// Where the table of an `async fn` holds how far from the closure the room of its run starts, in eight
+/// bytes: past its slots.
+export comptime TABLE_ROOM: u64 = 24

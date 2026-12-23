@@ -4,6 +4,7 @@ use core.map.Map
 use core.panic.{assert, panic}
 use core.string.String
 use core.vec.Vec
+use ir.name.TABLE_ROOM
 use link.file.File
 use link.object.{Datum, DatumId, DatumKind, Function, FunctionId, Import, ImportId, Object}
 use link.relocation.{DataRelocation, DataTarget, SymbolRef}
@@ -12,6 +13,7 @@ use names.{Item, LineKey, Named, Names, SLOT_SIZE, TABLE_SLOTS}
 use rows.CodeCall
 use sema.program.Program
 use sema.program.comptime_value.{Global, GlobalId}
+use sema.program.frame.room_offset
 use sema.program.instance.{Instance, InstanceId}
 use sema.program.intrinsic.START_WORDS
 use sema.program.layouts.layout
@@ -264,7 +266,8 @@ impl Symbols {
 
     /// The table of a `dyn` or a `fn`: the size and the alignment of the type it is made of,
     /// then four bytes a slot, each the distance from the table's start to the function it
-    /// calls, which a call adds to the table's address. One datum, however many places make it.
+    /// calls, which a call adds to the table's address. That of an `async fn` ends with where the room
+    /// of the closure's run starts. One datum, however many places make it.
     fn table(self: &mut Self, program: &Program, table: VTableId) -> DatumId {
         if self.tables.get(&table) is Some(datum) {
             return *datum
@@ -277,6 +280,11 @@ impl Symbols {
         file.put_u64(usize.from(layout.size))
         file.put_u64(usize.from(layout.align))
         file.pad_to(TABLE_SLOTS + instances.len() * SLOT_SIZE)
+        if program.vtables[table].is_async(program) {
+            assert(file.bytes.len() <= usize.from(TABLE_ROOM))
+            file.pad_to(usize.from(TABLE_ROOM))
+            file.put_u64(usize.from(room_offset(program, vtable_ty(program, table))))
+        }
         let datum = self.object.add_datum(file.bytes.as_slice(), 8, DatumKind.ReadOnly)
         for nth in 0..instances.len() {
             let target = DataTarget.Distance(self.function(Item.Instance(instances[nth])))

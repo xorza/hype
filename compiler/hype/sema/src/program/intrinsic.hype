@@ -4,6 +4,7 @@ use core.cmp.Eq
 use core.marker.Copy
 use program.impl_block.Owner
 use program.lang.LangItem
+use syntax.node.Asyncness
 
 /// A function the compiler supplies: the library declares it, with no body, and a call of it
 /// is lowered to what it does.
@@ -102,6 +103,17 @@ export enum Intrinsic {
     /// thread with: it is given a word by the system's convention, and runs
     /// `@lang(runtime_thread)` with it.
     ThreadEntry,
+    /// `unsafe fn start_run(job: &mut async fn())`: makes the room of a run after the captures of
+    /// `job` that of one not begun, which nothing runs. The closure stays where it is until it ends.
+    StartRun,
+    /// `unsafe fn resume(job: &mut async fn(), task: *mut u8) -> bool`: goes on with the run
+    /// `start_run` made ready, as the task `task`, until it ends its turn, `false`, or ends, `true`.
+    Resume,
+    /// `async fn current_task() -> *mut u8`: the task `resume` was given. It does not wait.
+    CurrentTask,
+    /// `async unsafe fn end_turn()`: has every `resume` around it give `false`, and goes on by the
+    /// next one.
+    EndTurn,
     /// `unsafe fn heap_alloc(size: usize, align: usize) -> Option[*mut u8]`: `size` bytes
     /// of the heap at a multiple of `align`, or `None` where it has no more or `align` is no
     /// power of two of 4096 at most.
@@ -160,6 +172,10 @@ impl Intrinsic {
             None, "clone" => Intrinsic.Clone,
             None, "clone_child" => Intrinsic.CloneChild,
             None, "thread_entry" => Intrinsic.ThreadEntry,
+            None, "start_run" => Intrinsic.StartRun,
+            None, "resume" => Intrinsic.Resume,
+            None, "current_task" => Intrinsic.CurrentTask,
+            None, "end_turn" => Intrinsic.EndTurn,
             None, "heap_alloc" => Intrinsic.HeapAlloc,
             None, "heap_free" => Intrinsic.HeapFree,
             None, "forget" => Intrinsic.Forget,
@@ -245,6 +261,10 @@ impl Intrinsic {
                 "unsafe fn clone_child(number: usize, a: usize, b: usize, c: usize, d: usize, e: usize, f: usize) -> isize"
             },
             .ThreadEntry => "fn thread_entry() -> usize",
+            .StartRun => "unsafe fn start_run(job: &mut async fn())",
+            .Resume => "unsafe fn resume(job: &mut async fn(), task: *mut u8) -> bool",
+            .CurrentTask => "async fn current_task() -> *mut u8",
+            .EndTurn => "async unsafe fn end_turn()",
             .HeapAlloc => "unsafe fn heap_alloc(size: usize, align: usize) -> Option[*mut u8]",
             .HeapFree => "unsafe fn heap_free(pointer: *mut u8, size: usize, align: usize)",
             .Forget => "fn forget[T](value: T)",
@@ -258,6 +278,11 @@ impl Intrinsic {
             .PanicText => "fn panic_text(text: &Str)",
             .PanicEnd => "fn panic_end() -> Never",
         }
+    }
+
+    /// Whether it is declared as one that may wait.
+    pub fn asyncness(self: Self) -> Asyncness {
+        if self is .CurrentTask | .EndTurn { Asyncness.Async } else { Asyncness.Plain }
     }
 
     /// The library's function an executable's call of it runs, for one the system has a part in: of
@@ -291,6 +316,10 @@ impl Intrinsic {
                 .Clone |
                 .CloneChild |
                 .ThreadEntry |
+                .StartRun |
+                .Resume |
+                .CurrentTask |
+                .EndTurn |
                 .HeapAlloc |
                 .HeapFree |
                 .StartData |

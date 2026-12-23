@@ -32,40 +32,6 @@ async fn serve(heap: Heap, stream: &TcpStream) -> Result[(), Error]
 }
 ```
 
-## 1. The language
-
-- **An `async fn` that reaches itself is an error that names the ring**, told once every instance is known. A boxed closure is
-  not followed, as its state is on the heap.
-- **A `comptime` value does not measure an `async` closure**, as its size is known after all bodies are.
-
-## 2. The compiler
-
-- **A task is a state machine with no stack.** Refused: a stack a task, which references point into, so it cannot move or grow
-  and each reserves a whole one. Cost: a pass over `Mir` every later feature goes through, and a recursive `async fn` that is
-  boxed by hand.
-- **The function is split on the `Mir` of each instance, once every instance is found**, callees first: the checks, the borrow
-  check and the drops see an ordinary body. Refused: a split in `ir` after the optimizer, as LLVM's, whose frames are smaller,
-  but `size_of` a closure then depends on what was optimized; one before the borrow check, which would be taught frames.
-- **Each becomes one function, `run(frame, task) -> bool`, which says whether it has ended**, and goes on from the state its
-  frame names. A caller calls it again on each turn, down to the one that waits, so a debugger shows the calls of a task that
-  runs, and nothing is dispatched but by a number. Refused: a frame that holds what to go on with, as Swift's and C++'s, a call
-  through a pointer at each return; cost: a turn passes each caller on the way down.
-- **`task` is a hidden parameter**, as an effect's implementation is, so nothing is a thread's own.
-- **A frame holds the parameters, the result, what lives across an `await`, and the frame of the callee that runs.** Two that
-  never live at one `await` share their room, and a value moved out is not alive. A large argument that leaves its place is lent
-  where it lies, as a plain call has it, so no frame holds it twice, which Rust's
-  [do](https://github.com/rust-lang/rust/issues/62958).
-- **A local whose address goes nowhere stays a local**: it is written to the frame only where a wait does happen, and read back
-  after. A call that has its answer at once costs the call and one test.
-- **A run always reaches its end**, as a stop is an error and no drop, so a frame in the middle has no destructor.
-- **An `async` closure is its captures, then the room of its run.** The run reads its captures through a pointer, so the library
-  may give it other room. Its table states where the room starts, beside the size and the alignment. Refused: a `boxed` call the
-  compiler knows, an allocation for each read.
-- **An awaited operation under `dyn` has the room of the largest implementation the program reaches**, taken from the tables. An
-  implementation uses no effects, so none awaits one under `dyn` and there is no ring.
-- **Two functions of the library's own let a task wait**: one gives the running task, one ends its turn. Both are `unsafe`
-  intrinsics of `std`, private to it.
-
 ## 3. `Tasks`
 
 ```
@@ -185,8 +151,6 @@ export effect Tasks {
 Each step ends with the gate green, and the rules it builds go to `DESIGN.md`, `library/AGENTS.md`, or the `AGENTS.md` of `sema`,
 `ir` or `codegen` as it lands.
 
-3. **The split** (1, 2): the ring, frames, closures' tables, the room under `dyn`. `--dump ir` shows both halves, and `--verify` holds them.
-   Tested by a loop of a few lines that runs one task.
 4. **The loop and `Tasks`** (3, 4): `main` and tests, `run`, `sleep`, `block`, `stop_after`, then `join`, `race`, `timeout`,
    `blocking`.
 5. **`each` and `Channel`** (3).
@@ -205,6 +169,9 @@ Each step ends with the gate green, and the rules it builds go to `DESIGN.md`, `
   as one that takes `self` by value is, by which the error stands at a call and not at the type.
 - **The compiler in Rust parses `async` and `extern "…"`, and leaves the file out after that**, so the cases of `tests/syntax/` hold
   both parsers to one tree. Refused: a file left out before it is parsed, by a second list of what each parser takes.
+- **A run starts in the room of its closure alone**, so `start_run`, `resume`, `current_task` and `end_turn` of `std.task` are all the
+  compiler supplies. What runs one body several times at once, as `each`, makes a closure for each in memory of its own. Refused: an
+  intrinsic that starts a run of an `&async fn` in other room, a second way to run one.
 - **A library named on macOS is an error at `hype build`**, as every external function is on Linux. Refused: a load command for each,
   which no program here needs and nothing would test.
 - **The parser of the editors' grammar is generated once, with the last change of the syntax**, as each is 14 MB in the history. The
@@ -222,5 +189,4 @@ Each step ends with the gate green, and the rules it builds go to `DESIGN.md`, `
 - A task woken before its turn ended, many rounds; tasks that wake each other, beside one that must not starve.
 - `each` that takes no more by a message, and lets its runs end; at its bound, with a must-close item, and stopped while runs are
   left: every item is closed.
-- The size of a frame, as an exact number: two locals that share room, an argument moved on, a callee's.
 - On Windows, a read that is stopped, and its buffer written over at once after.
