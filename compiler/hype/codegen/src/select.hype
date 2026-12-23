@@ -1,13 +1,13 @@
 use aarch64.assembler.A64Assembler
 use arguments.{ArgLoc, Arguments}
-use collections.id.Run
+use collections.id.{NO_RUN, Run}
 use draft.Draft
 use ir.function.{BlockId, ENTRY, End, Function}
 use ir.inst.{Access, Address, Callee, Class, Op, Scaled, ValueId}
 use ir.live.has_effect
 use ir.simplify.constant
 use machine.Machine
-use registers.{AnyReg, Need, Needs, Registers}
+use registers.{AnyReg, NO_REGS, Need, Needs, Registers}
 use sema.program.Program
 use sema.program.layouts.repr
 use sema.value.bin_op.BinOp
@@ -220,8 +220,10 @@ impl Selected {
                 if callee is .Slot(..) {
                     needs.operands[0] = Need.In(registers.table)
                 }
-                // A call that does not return loses nothing that is read.
-                if !(function.blocks[block].end is .Stop) {
+                // The last call before a stop does not return, so it loses nothing that is read.
+                let ending = function.blocks[block]
+                let is_last = value.index() + 1 == ending.insts.end()
+                if !(is_last && ending.end is .Stop) {
                     needs.lost = registers.lost
                 }
                 needs
@@ -443,4 +445,31 @@ fn an_address_takes_in_the_sums_it_is_of(heap: Heap) {
     selects[X64Assembler](heap, 4, 16, false, Address(base:, index: multiplied, offset: 16))
     let past = Address(base: ValueId.new(6), index: None, offset: 0)
     selects[X64Assembler](heap, 3, 0x8000_0000, false, past)
+}
+
+/// Holds what each of two calls loses in a block that ends as told after them.
+fn calls_lose[M: Machine](heap: Heap, is_stopped: bool) {
+    mut draft = Draft.new(heap)
+    draft.block(&[Class.Word]).drop()
+    let first = draft.call(&[ValueId.new(0)])
+    let last = draft.call(&[ValueId.new(0)])
+    draft.end(if is_stopped { End.Stop } else { End.Return(NO_RUN) })
+    let program = Program.new(heap, platform.Target.from_name("x86_64-linux") else {
+        panic("the compiler names the target")
+    })
+    let registers = M.registers(heap, System.Linux)
+    mut selected = Selected.new(heap)
+    let target = Target(program: &program, registers: &registers)
+    selected.select(&M.new(heap), target, &draft.function)
+    assert(selected.needs[first.index()].lost == registers.lost)
+    let lost = if is_stopped { NO_REGS } else { registers.lost }
+    assert(selected.needs[last.index()].lost == lost)
+}
+
+@test
+fn a_call_loses_registers_unless_it_does_not_return(heap: Heap) {
+    calls_lose[X64Assembler](heap, true)
+    calls_lose[X64Assembler](heap, false)
+    calls_lose[A64Assembler](heap, true)
+    calls_lose[A64Assembler](heap, false)
 }
