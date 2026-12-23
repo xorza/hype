@@ -1,0 +1,299 @@
+use checks.Checks
+use code.Label
+use collections.id.{Id, Run}
+use frame.Frame
+use ir.function.{BlockId, ENTRY, Function, Origin}
+use ir.inst.{Class, ValueId}
+use machine.{BranchStep, Machine, Place, Places, Step}
+use names.{Item, Names, SLOT_SIZE, TABLE_SLOTS}
+use plan.{Action, Plan, Reads}
+use registers.{Need, Needs, Registers}
+use select.Selected
+use sema.program.Program
+use sema.program.instance.Instance
+use std.alloc.Heap
+use std.marker.Copy
+use std.panic.{assert, panic}
+use std.vec.Vec
+
+/// What writing a function fills on its way, kept for the next one.
+pub struct Buffers {
+    pub checks: Checks,
+    /// The label of each block, by its index.
+    labels: Vec[Label],
+    /// The ways on whose moves stand after the blocks.
+    aside: Vec[Aside],
+}
+
+/// A way on that is written apart: where it is branched to, what it moves, and the block after it.
+@derive(Copy)
+struct Aside { label: Label, moves: Run, to: BlockId }
+
+/// One function written as code, by its plan.
+pub struct Emitter[M] {
+    pub program: &Program,
+    pub function: &Function,
+    pub selected: &Selected,
+    pub registers: &Registers,
+    pub plan: &Plan,
+    pub frame: &Frame,
+    pub asm: &mut M,
+    pub names: &mut Names,
+    pub buffers: &mut Buffers,
+}
+
+impl Buffers {
+    pub fn new(heap: Heap) -> Self {
+        Buffers(checks: Checks.new(heap), labels: Vec.new(heap), aside: Vec.new(heap))
+    }
+}
+
+impl[M: Machine] Emitter[M] {
+    pub fn emit(self: &mut Self) {
+        let function = self.function
+        self.buffers.checks.list.clear()
+        self.buffers.labels.clear()
+        self.buffers.aside.clear()
+        for _ in function.blocks.ids() {
+            let label = self.asm.code_mut().label()
+            self.buffers.labels.push(label)
+        }
+        // The function's own origin is its first.
+        let origin = function.origins[function.blocks[ENTRY].origin]
+        let declared = self.program.def_location(origin.def).span.start
+        self.asm.code_mut().row(declared)
+        self.asm.enter(self.plan.saved.as_slice(), self.frame.size)
+        for block in function.blocks.ids() {
+            self.block(block)
+        }
+        for nth in 0..self.buffers.aside.len() {
+            let Aside(label:, moves:, to:) = self.buffers.aside[nth]
+            self.asm.code_mut().bind(label)
+            self.moves(moves)
+            self.asm.branch(self.label(to))
+        }
+        self.panics()
+    }
+
+    fn label(self: &Self, block: BlockId) -> Label {
+        self.buffers.labels[block.index()]
+    }
+
+    fn block(self: &mut Self, id: BlockId) {
+        let block = self.function.blocks[id]
+        let label = self.label(id)
+        self.asm.code_mut().bind(label)
+        for nth in block.params {
+            self.keep(ValueId.new(nth))
+        }
+        let run = self.plan.blocks[id.index()]
+        mut is_row_open = false
+        for nth in run {
+            let action = self.plan.actions[nth]
+            if !is_row_open {
+                // What is moved for an instruction is of its step.
+                self.row_ahead(nth, run, id)
+                is_row_open = true
+            }
+            self.act(action)
+            if action is .Inst(..) {
+                is_row_open = false
+            }
+        }
+        self.end(id)
+    }
+
+    /// The code written next is of the instruction that the steps from `nth` on lead to, or of the
+    /// block's end.
+    fn row_ahead(self: &mut Self, nth: usize, run: Run, block: BlockId) {
+        for nth in nth..run.end() {
+            if self.plan.actions[nth] is .Inst(value) {
+                return self.row(self.function.insts[value].origin)
+            }
+        }
+        self.row(self.function.blocks[block].origin)
+    }
+
+    /// The code written next is that of a step of the program.
+    fn row(self: &mut Self, origin: Id[Origin]) {
+        let Origin(def:, node:, ..) = self.function.origins[origin]
+        let at = self.program.step_location(def, node)
+        self.asm.code_mut().row(at.span.start)
+    }
+
+    fn act(self: &mut Self, action: Action) {
+        match action {
+            .Inst(value) => self.inst(value),
+            .Move(to:, from:) => self.asm.mov_any(to, from),
+            .Load(to:, value:) => self.asm.load_word(to, self.frame.spill(value)),
+            .Store(value:, from:) => self.asm.store_low(from, self.frame.spill(value), 8),
+            .Pass(offset:, bytes:, from:) => self.asm.store_low(from, offset, bytes),
+            .Remake(to:, value:) => {
+                let inst = self.function.insts[value]
+                match inst.op {
+                    .Const(bits) => self.asm.constant(to, bits),
+                    .Slot(slot) => self.asm.frame_address(to.reg(), self.frame.slot(slot)),
+                    .Name(name) => {
+                        let name = self.names.data(name)
+                        self.asm.address_of(to.reg(), name)
+                    },
+                    _ => panic("only a constant and an address are made again"),
+                }
+            },
+        }
+    }
+
+    fn moves(self: &mut Self, run: Run) {
+        for nth in run {
+            self.act(self.plan.actions[nth])
+        }
+    }
+
+    /// Writes a value to its place in memory, where it has one and is given in a register.
+    fn keep(self: &mut Self, value: ValueId) {
+        if self.plan.is_in_memory[value.index()] {
+            if self.plan.given[value.index()] is Some(reg) {
+                self.asm.store_low(reg, self.frame.spill(value), 8)
+            }
+        }
+    }
+
+    fn inst(self: &mut Self, value: ValueId) {
+        let program = self.program
+        let inst = self.function.insts[value]
+        let op = self.selected.ops[value.index()]
+        let reads = self.plan.reads[value.index()]
+        match op {
+            .Call(callee:, ..) => match callee {
+                .Function(callee) => {
+                    let name = self.names.function(Item.Instance(callee))
+                    self.asm.call(name)
+                },
+                .Extern(callee) => {
+                    let name = self.names.import(program.name(program.instances[callee].def))
+                    self.asm.call_import(name)
+                },
+                .Slot(slot:, ..) => {
+                    let table = reads[0] else { panic("the table is in a register") }
+                    let offset = TABLE_SLOTS + usize.from(slot) * SLOT_SIZE
+                    self.asm.call_slot(table.reg(), u64.from(offset))
+                },
+            },
+            .Given(..) => { },
+            .Syscall(run:, ..) => {
+                self.asm.syscall()
+                if run is Some(run) {
+                    let run = self.names.function(Item.Instance(run))
+                    self.asm.run_thread(run)
+                }
+            },
+            _ => {
+                let needs = self.selected.needs[value.index()]
+                let step = Step(
+                    function: self.function,
+                    op:,
+                    class: inst.class,
+                    result: self.plan.given[value.index()],
+                    places: self.places(op.operands().own(), needs, reads),
+                )
+                self.asm.write(step, self.buffers.checks.at(inst.origin))
+            },
+        }
+        if inst.class != Class.Nothing {
+            self.keep(value)
+        }
+    }
+
+    /// Where an instruction reads each value of its own.
+    fn places(self: &Self, own: &[ValueId], needs: Needs, reads: Reads) -> Places {
+        mut places: Places = [Place.Const(0), Place.Const(0), Place.Const(0)]
+        for nth in 0..own.len() {
+            places[nth] = match reads[nth] {
+                Some(reg) => Place.Reg(reg),
+                None => {
+                    assert(needs.operands[nth] == Need.Inside)
+                    match self.function.insts[own[nth]].op {
+                        .Const(bits) => Place.Const(bits),
+                        .Slot(slot) => Place.Frame(self.frame.slot(slot)),
+                        _ => panic("an instruction holds a constant or an address of the frame"),
+                    }
+                },
+            }
+        }
+        places
+    }
+
+    /// The way on from a block, with no branch to what is written next.
+    fn end(self: &mut Self, id: BlockId) {
+        let block = self.function.blocks[id]
+        let next = BlockId.new(id.index() + 1)
+        match block.end {
+            // A jump is no step of the program: it is of the one before.
+            .Jump(to:, ..) => self.go(id, 0, to, next),
+            .Return(..) => {
+                self.row(block.origin)
+                self.asm.leave(self.plan.saved.as_slice())
+            },
+            // The call before does not return.
+            .Stop => { },
+            .Branch(test:, yes:, no:) => {
+                self.row(block.origin)
+                let needs = self.selected.ends[id.index()]
+                let reads = self.plan.ends[id.index()]
+                let step = BranchStep(
+                    function: self.function,
+                    test:,
+                    places: self.places(block.end.operands().own(), needs, reads),
+                )
+                // The moves of one way stand here, and those of the other one aside.
+                let is_yes_next = yes == next
+                let here = self.asm.code_mut().label()
+                if is_yes_next {
+                    let no = self.way_aside(id, 1, no)
+                    self.asm.branch_by(step, here, no, true)
+                } else {
+                    let yes = self.way_aside(id, 0, yes)
+                    self.asm.branch_by(step, yes, here, false)
+                }
+                self.asm.code_mut().bind(here)
+                if is_yes_next { self.go(id, 0, yes, next) } else { self.go(id, 1, no, next) }
+            },
+        }
+    }
+
+    /// Goes on by one of a block's ways.
+    fn go(self: &mut Self, id: BlockId, way: usize, to: BlockId, next: BlockId) {
+        self.moves(self.plan.way(id, way))
+        if to != next {
+            self.asm.branch(self.label(to))
+        }
+    }
+
+    /// Where to branch to for one of a block's ways: the block itself where nothing is moved.
+    fn way_aside(self: &mut Self, id: BlockId, way: usize, to: BlockId) -> Label {
+        let moves = self.plan.way(id, way)
+        if moves.is_empty() {
+            return self.label(to)
+        }
+        let label = self.asm.code_mut().label()
+        self.buffers.aside.push(Aside(label:, moves:, to:))
+        label
+    }
+
+    /// Each check's failure: the line it prints, then the routine that never returns.
+    fn panics(self: &mut Self) {
+        for nth in 0..self.buffers.checks.list.len() {
+            let check = self.buffers.checks.list[nth]
+            self.asm.code_mut().bind(check.label)
+            let Origin(def:, node:, ..) = self.function.origins[check.origin]
+            let at = self.program.location(def, node)
+            self.asm.code_mut().row(at.span.start)
+            let line = self.names.line(self.program, check.kind, at)
+            let integers = &self.registers.hype.integers
+            self.asm.address_of(integers[0].reg(), line.name)
+            self.asm.constant(integers[1], line.len)
+            let panic = self.names.function(Item.Panic)
+            self.asm.call(panic)
+        }
+    }
+}

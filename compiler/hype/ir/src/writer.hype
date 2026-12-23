@@ -1,4 +1,4 @@
-use collections.id.{Id, NO_RUN, Run}
+use collections.id.{Id, Run}
 use function.{Block, BlockId, ENTRY, End, Function, Origin}
 use inst.{Address, Class, Cond, Inst, Op, Test, ValueId}
 use known.Known
@@ -6,11 +6,9 @@ use sema.value.bin_op.{BinOp, bit}
 use sema.value.int
 use sema.value.panic_kind.PanicKind
 use simplify
-use simplify.{Simpler, SimplerTest}
 use std.alloc.Heap
 use std.cmp.Eq
 use std.float.{f32_bits, f64_bits}
-use std.iter.Iterator
 use std.marker.Copy
 use std.panic.{assert, panic}
 use std.vec.Vec

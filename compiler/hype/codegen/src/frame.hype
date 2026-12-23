@@ -1,151 +1,119 @@
-use arguments.{Arguments, saturating_add, saturating_multiple}
-use macro_assembler.Parts
-use sema.mir.{LocalId, Mir, RESULT}
-use sema.program.Program
-use sema.program.layouts.{layout, repr}
-use sema.value.scalar.Repr
+use collections.id.Id
+use ir.function.{Function, Slot}
+use ir.inst.ValueId
+use plan.Plan
 use std.alloc.Heap
-use std.cmp.{Eq, max}
 use std.marker.Copy
 use std.panic.{assert, panic}
 use std.vec.Vec
 
-/// Where a function keeps everything it holds between its first instruction and its last:
-/// every local in a slot of its own, with no register kept across two statements. From the
-/// stack pointer upwards: the arguments its calls pass on the stack, the copies of the
-/// structs they pass, the locals in their order, and where the result goes for one returned
-/// in memory. The caller's frame pointer and the address to return to stand above them.
+/// Where a function keeps what it holds in memory. From the stack pointer upwards: the arguments its
+/// calls pass on the stack, the values that left their registers, and its slots. The registers it
+/// gives back, the caller's frame pointer and the address to return to stand above them.
 pub struct Frame {
-    /// By local.
-    homes: Vec[Home],
-    /// Where the copies of the structs a call passes start.
-    pub copies: u64,
-    /// Where the address the result is returned to is kept, for a result that is a struct.
-    pub result: Option[u64],
-    /// The bytes of the frame below the caller's frame pointer, a multiple of 16.
+    /// Where each slot is, in bytes above the stack pointer.
+    slots: Vec[u64],
+    /// Where each value that left its register is, by its index.
+    spills: Vec[Option[u64]],
+    /// The bytes below the registers it gives back.
     pub size: u64,
-}
-
-/// Where a local is, in bytes above the stack pointer.
-@derive(Copy, Eq)
-pub enum Home {
-    /// The value itself is there.
-    Direct(at: u64),
-    /// A pointer to the value is there: a struct that is a parameter, in its caller's copy.
-    Indirect(at: u64),
 }
 
 /// The bytes the caller's frame pointer and the address to return to take.
 pub comptime RECORD_SIZE: u64 = 16
 
-/// The most bytes a frame holds below the caller's frame pointer: what leaves every
-/// offset in a frame, and to an argument above it, below 2^24, which two `add`s of
-/// aarch64 reach. The whole stack of a Linux program is half of it.
+/// The most bytes a frame holds below the caller's frame pointer: what leaves every offset in a
+/// frame, and to an argument above it, below 2^24, which two `add`s of aarch64 reach. The whole
+/// stack of a Linux program is half of it.
 pub comptime SIZE_MAX: u64 = (1 << 24) - 2 * RECORD_SIZE
 
 /// What the stack pointer is a multiple of.
 comptime ALIGN: u64 = 16
 
-comptime POINTER_SIZE: u64 = 8
+/// The bytes a register takes.
+comptime WORD: u64 = 8
 
-/// The slot of `size` bytes after `end`, which moves past it. Every sum saturates and is held to
-/// the bound at the end: a size is under 2^63.
-fn slot(end: &mut u64, size: u64, align: u64) -> u64 {
-    assert(align <= ALIGN)
-    let at = saturating_multiple(*end, align)
-    *end = saturating_add(at, size)
-    at
+/// Past every size there is: what a sum of sizes stays at, for the bound to refuse.
+comptime SIZE_PAST_ALL: u64 = 0xffff_ffff_ffff_ffff
+
+fn saturating_add(size: u64, more: u64) -> u64 {
+    if more > SIZE_PAST_ALL - size { SIZE_PAST_ALL } else { size + more }
 }
 
-/// The size of a frame whose last slot ends at `end`, or `None` where it is past the bound.
-fn bounded(end: u64) -> Option[u64] {
-    let size = saturating_multiple(end, ALIGN)
-    (size <= SIZE_MAX).then(|| size)
+/// The least multiple of `step` that `size` does not pass, or past every size there is.
+pub fn multiple_from(size: u64, step: u64) -> u64 {
+    let past = size % step
+    if past == 0 { size } else { saturating_add(size, step - past) }
+}
+
+/// The bytes a frame takes whose last part ends at `end`, below the `saved` bytes of the registers it
+/// gives back, or `None` where they are past the bound together.
+fn bounded(end: u64, saved: u64) -> Option[u64] {
+    let size = multiple_from(saturating_add(end, saved), ALIGN)
+    (size <= SIZE_MAX).then(|| size - saved)
 }
 
 impl Frame {
     pub fn new(heap: Heap) -> Self {
-        Frame(homes: Vec.new(heap), copies: 0, result: None, size: 0)
+        Frame(slots: Vec.new(heap), spills: Vec.new(heap), size: 0)
     }
 
-    /// Lays out the frame of a function: whether its locals are inside the bound. `arguments`
-    /// is a buffer.
-    pub fn lay_out(
-        self: &mut Self,
-        program: &Program,
-        mir: &Mir,
-        arguments: &mut Arguments,
-        parts: &Parts,
-    ) -> bool {
-        self.homes.clear()
-        // The most any one call takes, as a call's are free again when it returns.
-        mut stack_size = 0_u64
-        mut copies_size = 0_u64
-        for block in &mir.blocks {
-            let (callee:, args:) = match block.terminator {
-                .Call(callee:, args:, ..) => (callee:, args:),
-                _ => continue,
-            }
-            mut convention = &parts.hype
-            let params = match callee {
-                .Instance(callee) => {
-                    if program.is_extern(callee) {
-                        // Where nothing is linked, the call is refused as it is written.
-                        if parts.external.as_ref() is Some(external) {
-                            convention = external
-                        }
-                    }
-                    program.signature_types(callee).params
-                },
-                .Virtual(params:, ..) => program.ty_list(params),
-                .Item(..) | .Fn(..) => { panic("a call of a body that runs is of its instance") },
-            }
-            let variadic = mir.operands(args).len() - params.len()
-            arguments.assign(program, params, convention, variadic)
-            stack_size = max(stack_size, arguments.stack_size)
-            copies_size = max(copies_size, arguments.copies_size)
+    /// Lays out the frame of a function whose calls pass `passed_size` bytes on the stack: whether it
+    /// is inside the bound.
+    pub fn lay_out(self: &mut Self, function: &Function, plan: &Plan, passed_size: u64) -> bool {
+        mut end = passed_size
+        self.spills.clear()
+        self.spills.resize(function.insts.len(), None)
+        for value in &plan.spilled {
+            end = multiple_from(end, WORD)
+            self.spills[value.index()] = Some(end)
+            end = saturating_add(end, WORD)
         }
-
-        mut end = saturating_multiple(stack_size, ALIGN)
-        self.copies = slot(&mut end, copies_size, ALIGN)
-        for id in mir.locals.ids() {
-            let ty = mir.locals[id].ty
-            let is_param = id != RESULT && id.index() <= mir.param_count
-            self.homes.push(
-                if is_param && repr(program, ty) == Repr.Aggregate {
-                    Home.Indirect(slot(&mut end, POINTER_SIZE, POINTER_SIZE))
-                } else {
-                    let layout = layout(program, ty) else {
-                        panic("a type of a checked body has its layout")
-                    }
-                    Home.Direct(slot(&mut end, layout.size, layout.align))
-                },
-            )
+        self.slots.clear()
+        for slot in &function.slots {
+            assert(slot.align <= ALIGN)
+            // A size is under 2^63, so what saturated is past the bound.
+            let at = multiple_from(end, slot.align)
+            self.slots.push(at)
+            end = saturating_add(at, slot.size)
         }
-        self.result = (repr(program, mir.locals[RESULT].ty) == Repr.Aggregate).then(
-            || slot(&mut end, POINTER_SIZE, POINTER_SIZE),
-        )
-        let size = bounded(end) else { return false }
+        let saved = WORD * u64.from(plan.saved.len())
+        let size = bounded(end, saved) else { return false }
         self.size = size
+        // Those the caller passed on the stack are read where they came.
+        for (value:, offset:) in &plan.came_on_stack {
+            self.spills[value.index()] = Some(size + saved + RECORD_SIZE + *offset)
+        }
         true
     }
 
-    pub fn home(self: &Self, local: LocalId) -> Home {
-        self.homes[local.index()]
+    /// Where a slot is, in bytes above the stack pointer.
+    pub fn slot(self: &Self, slot: Id[Slot]) -> u64 {
+        self.slots[slot.index()]
+    }
+
+    /// Where a value is that left its register.
+    pub fn spill(self: &Self, value: ValueId) -> u64 {
+        self.spills[value.index()] else { panic("the value is in memory") }
     }
 }
 
 @test
 fn a_frame_is_a_multiple_of_16_bytes_up_to_its_bound() {
-    assert(bounded(0) == Some(0))
-    assert(bounded(1) == Some(16))
-    assert(bounded(16) == Some(16))
-    assert(bounded(17) == Some(32))
+    assert(bounded(0, 0) == Some(0))
+    assert(bounded(1, 0) == Some(16))
+    assert(bounded(16, 0) == Some(16))
+    assert(bounded(17, 0) == Some(32))
+    // With one register above it, both are 16 bytes, then 32.
+    assert(bounded(0, 8) == Some(8))
+    assert(bounded(8, 8) == Some(8))
+    assert(bounded(9, 8) == Some(24))
     // 2^24 - 32, so 16 bytes above a frame are still below 2^24.
     assert(SIZE_MAX == 16_777_184)
-    assert(bounded(16_777_169) == Some(16_777_184))
-    assert(bounded(16_777_184) == Some(16_777_184))
-    assert(bounded(16_777_185) == None)
+    assert(bounded(16_777_169, 0) == Some(16_777_184))
+    assert(bounded(16_777_184, 0) == Some(16_777_184))
+    assert(bounded(16_777_185, 0) == None)
+    assert(bounded(16_777_184, 8) == None)
     // A sum of sizes that saturated.
-    assert(bounded(0xffff_ffff_ffff_ffff) == None)
+    assert(bounded(SIZE_PAST_ALL, 8) == None)
 }

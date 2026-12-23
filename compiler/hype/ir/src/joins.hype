@@ -4,7 +4,6 @@ use function.{BlockId, Function}
 use pieces.{Piece, Pieces}
 use preds.Preds
 use std.alloc.Heap
-use std.cmp.Eq
 use std.iter.Iterator
 use std.vec.Vec
 

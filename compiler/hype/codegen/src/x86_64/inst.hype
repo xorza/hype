@@ -1,4 +1,5 @@
 use extension.Extension
+use ir.inst
 use reg.{FpReg, Reg}
 use std.cmp.Eq
 use std.marker.Copy
@@ -23,9 +24,11 @@ pub enum Inst {
     Load(width: Width, extension: Extension, rd: Reg, from: Address),
     /// As `Load`, of the low bytes of a register.
     Extend(width: Width, extension: Extension, rd: Reg, rn: Reg),
-    /// `mov [base + offset], rn`, of the register's low bytes.
+    /// `mov` to a place, of the register's low bytes.
     Store(width: Width, rn: Reg, to: Address),
-    /// `lea rd, [base + offset]`.
+    /// `mov` to a place, of a number: its low bytes, or 32 bits extended with their sign to 8 bytes.
+    StoreImm(width: Width, imm: i64, to: Address),
+    /// `lea`: the address of a place.
     Lea(rd: Reg, of: Address),
     /// `lea rd, [rip + distance]`, the distance for the linker to fill.
     LeaRip(rd: Reg),
@@ -33,9 +36,13 @@ pub enum Inst {
     Binary(op: BinaryOp, rd: Reg, rn: Reg),
     /// `op rd, imm`, the number extended with its sign from 32 bits.
     Imm(op: BinaryOp, rd: Reg, imm: i64),
+    /// `test rd, rn`: the flags of the bits that both have.
+    Test(rd: Reg, rn: Reg),
     /// `imul rd, rn`: the low 64 bits of the product, and the overflow flag where a signed one
     /// needs more.
     Imul(rd: Reg, rn: Reg),
+    /// `imul rd, rn, imm`, as `Imul`, the number extended with its sign from 32 bits.
+    ImulImm(rd: Reg, rn: Reg, imm: i64),
     Unary(op: UnaryOp, rd: Reg),
     /// `cqo`: `rdx` is the sign of `rax` in every bit.
     Cqo,
@@ -84,11 +91,33 @@ pub enum Inst {
     FloatToInt(size: FloatSize, rd: Reg, rn: FpReg),
     /// `cvtsd2ss` and `cvtss2sd`: the float of the size `to` nearest that of the other size.
     FloatToFloat(to: FloatSize, rd: FpReg, rn: FpReg),
+    /// `movaps`: the whole of a floating-point register.
+    MovFp(rd: FpReg, rn: FpReg),
+    /// `movss` and `movsd` from a place, the rest of the register zero, and to one.
+    LoadFp(size: FloatSize, rd: FpReg, from: Address),
+    StoreFp(size: FloatSize, rn: FpReg, to: Address),
+    /// `movups`: 16 bytes from a place, and to one.
+    LoadBlock(rd: FpReg, from: Address),
+    StoreBlock(rn: FpReg, to: Address),
+    /// `xorps rd, rn`.
+    XorFp(rd: FpReg, rn: FpReg),
 }
 
-/// A place in memory: a number of bytes above a register, or below it, of 32 bits with a sign.
+/// A place in memory: a number of bytes, of 32 bits with a sign, past a register and a multiple of
+/// another.
 @derive(Copy, Eq)
-pub struct Address { pub base: Reg, pub offset: i64 }
+pub struct Address { pub base: Reg, pub index: Option[Index], pub offset: i64 }
+
+/// A register, but `rsp`, and what it is multiplied by: 1, 2, 4 or 8.
+@derive(Copy, Eq)
+pub struct Index { pub reg: Reg, pub by: u8 }
+
+impl Address {
+    /// A number of bytes past a register.
+    pub fn past(base: Reg, offset: i64) -> Self {
+        Address(base:, index: None, offset:)
+    }
+}
 
 /// An operation of two operands.
 @derive(Copy, Eq)
@@ -124,6 +153,7 @@ pub enum ShiftOp { Shl, Shr, Sar }
 pub enum Cond {
     /// A signed overflow.
     O,
+    No,
     /// Unsigned below, and a carry.
     B,
     Ae,
@@ -193,10 +223,47 @@ impl ShiftOp {
 }
 
 impl Cond {
+    /// The one that holds of two words as this one of a function in the form does.
+    pub fn of(cond: inst.Cond) -> Self {
+        match cond {
+            .Eq => Cond.E,
+            .Ne => Cond.Ne,
+            .Lt => Cond.L,
+            .Le => Cond.Le,
+            .Gt => Cond.G,
+            .Ge => Cond.Ge,
+            .Below => Cond.B,
+            .BelowEq => Cond.Be,
+            .Above => Cond.A,
+            .AboveEq => Cond.Ae,
+        }
+    }
+
+    /// The one that holds exactly where this does not.
+    pub fn negated(self: Self) -> Self {
+        match self {
+            .O => Cond.No,
+            .No => Cond.O,
+            .B => Cond.Ae,
+            .Ae => Cond.B,
+            .E => Cond.Ne,
+            .Ne => Cond.E,
+            .Be => Cond.A,
+            .A => Cond.Be,
+            .P => Cond.Np,
+            .Np => Cond.P,
+            .L => Cond.Ge,
+            .Ge => Cond.L,
+            .Le => Cond.G,
+            .G => Cond.Le,
+        }
+    }
+
     /// The number an instruction holds it as.
     fn number(self: Self) -> u8 {
         match self {
             .O => 0,
+            .No => 1,
             .B => 2,
             .Ae => 3,
             .E => 4,
@@ -277,7 +344,7 @@ impl Inst {
             .Mov(rd:, rn:) => out.reg(true, 0x89, rn.number, rd.number),
             .Load(width:, extension:, rd:, from:) => {
                 let (is_wide:, is_second:, opcode:) = load_opcode(width, extension)
-                out.rex(is_wide, rd.number, from.base.number, false)
+                out.rex_at(is_wide, rd.number, from, false)
                 if is_second {
                     out.opcode2(opcode)
                 } else {
@@ -299,9 +366,29 @@ impl Inst {
                 if width == Width.H {
                     out.byte(0x66)
                 }
-                out.rex(width == Width.X, rn.number, to.base.number, width == Width.B)
+                out.rex_at(width == Width.X, rn.number, to, width == Width.B)
                 out.byte(if width == Width.B { 0x88 } else { 0x89 })
                 out.indirect(rn.number, to)
+            },
+            .StoreImm(width:, imm:, to:) => {
+                if width == Width.H {
+                    out.byte(0x66)
+                }
+                out.rex_at(width == Width.X, 0, to, false)
+                out.byte(if width == Width.B { 0xc6 } else { 0xc7 })
+                out.indirect(0, to)
+                match width {
+                    .B => out.byte(u8.wrapping_from(imm)),
+                    .H => {
+                        out.byte(u8.wrapping_from(imm))
+                        out.byte(u8.wrapping_from(imm >> 8))
+                    },
+                    .W => out.imm32(imm),
+                    .X => {
+                        assert(is_imm32(imm))
+                        out.imm32(imm)
+                    },
+                }
             },
             .Lea(rd:, of:) => out.mem(true, 0x8d, rd.number, of),
             .LeaRip(rd) => {
@@ -322,7 +409,18 @@ impl Inst {
                     out.imm32(imm)
                 }
             },
+            .Test(rd:, rn:) => out.reg(true, 0x85, rn.number, rd.number),
             .Imul(rd:, rn:) => out.reg2(true, 0xaf, rd.number, rn.number),
+            .ImulImm(rd:, rn:, imm:) => {
+                if is_short(imm) {
+                    out.reg(true, 0x6b, rd.number, rn.number)
+                    out.byte(u8.wrapping_from(imm))
+                } else {
+                    assert(is_imm32(imm))
+                    out.reg(true, 0x69, rd.number, rn.number)
+                    out.imm32(imm)
+                }
+            },
             .Unary(op:, rd:) => out.reg(true, 0xf7, op.number(), rd.number),
             .Cqo => {
                 out.byte(0x48)
@@ -368,7 +466,7 @@ impl Inst {
             .Xchg(rn:, at:) => out.mem(true, 0x87, rn.number, at),
             .LockCmpxchg(rn:, at:) => {
                 out.byte(0xf0)
-                out.rex(true, rn.number, at.base.number, false)
+                out.rex_at(true, rn.number, at, false)
                 out.opcode2(0xb1)
                 out.indirect(rn.number, at)
             },
@@ -409,6 +507,18 @@ impl Inst {
                 })
                 out.reg2(false, 0x5a, rd.number, rn.number)
             },
+            .MovFp(rd:, rn:) => out.reg2(false, 0x28, rd.number, rn.number),
+            .LoadFp(size:, rd:, from:) => {
+                out.byte(size.prefix())
+                out.mem2(0x10, rd.number, from)
+            },
+            .StoreFp(size:, rn:, to:) => {
+                out.byte(size.prefix())
+                out.mem2(0x11, rn.number, to)
+            },
+            .LoadBlock(rd:, from:) => out.mem2(0x10, rd.number, from),
+            .StoreBlock(rn:, to:) => out.mem2(0x11, rn.number, to),
+            .XorFp(rd:, rn:) => out.reg2(false, 0x57, rd.number, rn.number),
         }
     }
 }

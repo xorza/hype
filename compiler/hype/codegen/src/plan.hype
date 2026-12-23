@@ -1,0 +1,122 @@
+use collections.id.{NO_RUN, Run}
+use ir.function.{BlockId, Function}
+use ir.inst.ValueId
+use registers.AnyReg
+use std.alloc.Heap
+use std.cmp.Eq
+use std.marker.Copy
+use std.vec.Vec
+
+/// Which registers a function's values are in, and what is written besides its instructions so that
+/// they are.
+pub struct Plan {
+    /// What is written, in runs: that of a block up to its end, and that of a way on.
+    pub actions: Vec[Action],
+    /// The run of each block, by its index.
+    pub blocks: Vec[Run],
+    /// The run of each way on, two a block, by twice its index and the way's.
+    pub ways: Vec[Run],
+    /// What the registers hold as each block begins, in runs by its index.
+    pub starts: Vec[Run],
+    pub held: Vec[Held],
+    /// The register each value is given in, by its index, or `None` for one that is in none: it is
+    /// made again wherever it is read, comes in memory, or nothing reads it.
+    pub given: Vec[Option[AnyReg]],
+    /// The register of each value an instruction reads by itself, by the instruction's index.
+    pub reads: Vec[Reads],
+    /// Of those a block's end reads, by the block's index.
+    pub ends: Vec[Reads],
+    /// The values that leave their registers before all read them, so each has a place in memory, and
+    /// is written there where it is given.
+    pub spilled: Vec[ValueId],
+    /// Whether each value is in memory, by its index: one of `spilled` or of `came_on_stack`.
+    pub is_in_memory: Vec[bool],
+    /// The parameters of the function that its caller passed on the stack, and how many bytes above
+    /// the caller's stack pointer.
+    pub came_on_stack: Vec[(value: ValueId, offset: u64)],
+    /// The registers it uses that a call keeps.
+    pub saved: Vec[AnyReg],
+}
+
+/// A register and the value in it.
+@derive(Copy)
+pub struct Held { pub reg: AnyReg, pub value: ValueId }
+
+/// The register of each value an instruction reads by itself, in turn, or `None` for one it holds
+/// itself.
+pub comptime Reads = Array[Option[AnyReg], 3]
+
+pub comptime NO_READS: Reads = [None, None, None]
+
+/// What is written, a step at a time.
+@derive(Copy, Eq)
+pub enum Action {
+    /// An instruction of the function.
+    Inst(value: ValueId),
+    Move(to: AnyReg, from: AnyReg),
+    /// A value from its place in memory.
+    Load(to: AnyReg, value: ValueId),
+    /// To the place in memory of a parameter of a block.
+    Store(value: ValueId, from: AnyReg),
+    /// A value that is made again: a constant or an address.
+    Remake(to: AnyReg, value: ValueId),
+    /// The low bytes of a register, to what a call passes on the stack.
+    Pass(offset: u64, bytes: u64, from: AnyReg),
+}
+
+impl Plan {
+    pub fn new(heap: Heap) -> Self {
+        Plan(
+            actions: Vec.new(heap),
+            blocks: Vec.new(heap),
+            ways: Vec.new(heap),
+            starts: Vec.new(heap),
+            held: Vec.new(heap),
+            given: Vec.new(heap),
+            reads: Vec.new(heap),
+            ends: Vec.new(heap),
+            spilled: Vec.new(heap),
+            is_in_memory: Vec.new(heap),
+            came_on_stack: Vec.new(heap),
+            saved: Vec.new(heap),
+        )
+    }
+
+    /// Makes room for the plan of a function, and forgets the one before.
+    pub fn start(self: &mut Self, function: &Function) {
+        let insts = function.insts.len()
+        let blocks = function.blocks.len()
+        self.actions.clear()
+        self.blocks.clear()
+        self.blocks.resize(blocks, NO_RUN)
+        self.ways.clear()
+        self.ways.resize(2 * blocks, NO_RUN)
+        self.starts.clear()
+        self.starts.resize(blocks, NO_RUN)
+        self.held.clear()
+        self.given.clear()
+        self.given.resize(insts, None)
+        self.reads.clear()
+        self.reads.resize(insts, NO_READS)
+        self.ends.clear()
+        self.ends.resize(blocks, NO_READS)
+        self.spilled.clear()
+        self.is_in_memory.clear()
+        self.is_in_memory.resize(insts, false)
+        self.came_on_stack.clear()
+        self.saved.clear()
+    }
+
+    /// The value has a place in memory from now on.
+    pub fn spill(self: &mut Self, value: ValueId) {
+        if !self.is_in_memory[value.index()] {
+            self.is_in_memory[value.index()] = true
+            self.spilled.push(value)
+        }
+    }
+
+    /// The run of one of the ways a block goes on.
+    pub fn way(self: &Self, block: BlockId, nth: usize) -> Run {
+        self.ways[2 * block.index() + nth]
+    }
+}

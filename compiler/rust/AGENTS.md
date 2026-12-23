@@ -129,9 +129,9 @@ it fast.
   repository's own code anew.
 - **What `gate-self` asks of a case is what the case alone can answer**, as the library is checked again in every
   run, which is most of what one costs. The cases with the library are checked as one workspace; the debug info is
-  read of the compiler itself and of the tour, not of each case; and a case's executable is compared for one target of each
-  architecture in turn, the compiler's own for all. Refused: every case for every target, which takes the suite past
-  the 30 seconds one may take. Cost: a difference that one case shows for one system alone may go unseen.
+  read of the compiler itself and of the tour, not of each case; and a case is built for this machine, where it runs, and
+  for one other target in turn, the compiler itself for all. Refused: every case for every target, which takes the suite
+  past the 30 seconds one may take. Cost: a build that fails for one other target alone may go unseen on this machine.
 - **The tests of the repository's packages run by the compiler in Hype, as one workspace.** Refused: a member at a time,
   side by side, which takes as long, 11 s, as three of the members each check most of the compiler
   ([measured](../../.notes/research/2026-12-22-child-processes.md#the-repositorys-tests-by-the-compiler-in-hype)).

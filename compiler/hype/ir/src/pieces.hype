@@ -1,14 +1,11 @@
-use collections.id.{Id, items_of}
+use collections.id.Id
 use collections.table.Table
 use function.{BlockId, Function, Slot}
-use inst.{Access, Address, Op, ValueId}
+use inst.{Access, Address, ValueId}
 use live.Live
-use sema.value.bin_op.BinOp
 use std.alloc.Heap
-use std.cmp.Eq
 use std.iter.Iterator
 use std.marker.Copy
-use std.panic.panic
 use std.vec.Vec
 
 /// The parts of a function's slots that its loads and stores take whole: one whose address goes

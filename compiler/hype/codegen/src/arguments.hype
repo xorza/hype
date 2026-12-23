@@ -1,31 +1,20 @@
-use reg.Reg
-use sema.machine.tests.Checked
-use sema.program.Program
-use sema.program.layouts.{layout, repr}
-use sema.program.ty.TyId
-use sema.value.scalar.Scalar
+use frame.multiple_from
+use ir.inst.Class
+use reg.{FpReg, Reg}
+use registers.AnyReg
 use std.alloc.Heap
 use std.cmp.{Eq, max}
 use std.marker.Copy
-use std.panic.{assert, panic}
+use std.panic.assert
 use std.vec.Vec
-use syntax.number_type.FloatType
 
-/// How the arguments of one call travel: the first integers and pointers in the registers of
-/// their kind, the first floats in those of theirs, and the rest on the stack, from the
-/// caller's stack pointer upwards. A pair takes two integer registers one after the other, or
-/// where they are not left, two slots of the stack and no integer register after it, as
-/// AAPCS64 passes a composite of two words. A struct travels as a pointer to a copy the
-/// caller makes in its own frame, which the callee may write to.
-/// Assigned anew for each call and each function, into the same buffer.
+/// Where the arguments of one call travel, given one after another: the first integers and
+/// pointers in the registers of their kind, the first floats in those of theirs, and the rest on
+/// the stack, from the caller's stack pointer upwards.
 pub struct Arguments {
-    /// In their order.
-    pub args: Vec[Passed],
-    /// The bytes of the stack the arguments take.
+    /// The bytes of the stack they take.
     pub stack_size: u64,
-    /// The bytes the copies of the structs take.
-    pub copies_size: u64,
-    /// The next register of each kind: past the last, the kind goes to the stack for good.
+    /// The next register of each kind.
     integer_next: usize,
     float_next: usize,
 }
@@ -33,10 +22,10 @@ pub struct Arguments {
 /// How a function is called.
 pub struct Convention {
     /// What passes the integers and pointers, in order.
-    pub integers: Vec[Reg],
-    /// How many floats are passed in registers, from the first.
-    pub float_count: usize,
-    pub registers: Registers,
+    pub integers: Vec[AnyReg],
+    /// What passes the floats.
+    pub floats: Vec[AnyReg],
+    pub order: RegisterOrder,
     pub stack: StackSlots,
     /// The bytes the caller leaves free above its stack pointer for the callee, below the
     /// arguments on the stack.
@@ -45,7 +34,7 @@ pub struct Convention {
 
 /// Which register of its kind an argument takes.
 @derive(Copy, Eq)
-pub enum Registers {
+pub enum RegisterOrder {
     /// The next one of the kind.
     ByKind,
     /// The one of its position among all arguments, whatever kinds those before it are of.
@@ -61,315 +50,179 @@ pub enum StackSlots {
     Packed,
 }
 
-/// How one argument travels.
-@derive(Copy, Eq)
-pub enum Passed {
-    /// A value of no bytes is not passed.
-    Nowhere,
-    Scalar(scalar: Scalar, loc: ArgLoc),
-    /// Each of the two scalars, where it travels.
-    Pair(first: Scalar, first_loc: ArgLoc, second: Scalar, second_loc: ArgLoc),
-    Copied(
-        /// Where the copy starts in the caller's copies.
-        copy_at: u64,
-        size: u64,
-        pointer: ArgLoc,
-    ),
-    /// An argument past a variadic function's parameters, a number or a raw pointer: in the
-    /// register an integer would be in, a float in that of its kind too, or on the stack.
-    Variadic(loc: ArgLoc),
-}
-
 /// Where a value of at most 8 bytes travels.
 @derive(Copy, Eq)
 pub enum ArgLoc {
-    /// In the register of this number among those that pass integers and pointers.
-    Integer(nth: usize),
-    /// In the register of this number among those that pass floats.
-    Float(nth: usize, ty: FloatType),
-    /// At this many bytes above the caller's stack pointer.
-    Stack(offset: u64),
+    Reg(reg: AnyReg),
+    /// This many bytes above the caller's stack pointer, `bytes` of them.
+    Stack(offset: u64, bytes: u64),
 }
 
 /// The bytes of the stack one argument takes.
 comptime STACK_SLOT: u64 = 8
 
-/// Past every size there is: what a sum of sizes stays at, for the frame's bound to refuse.
-comptime SIZE_PAST_ALL: u64 = 0xffff_ffff_ffff_ffff
-
-/// Two sizes together, or [`SIZE_PAST_ALL`].
-pub fn saturating_add(size: u64, more: u64) -> u64 {
-    if more > SIZE_PAST_ALL - size { SIZE_PAST_ALL } else { size + more }
-}
-
-/// The least multiple of `step` that `size` does not pass, or [`SIZE_PAST_ALL`].
-pub fn saturating_multiple(size: u64, step: u64) -> u64 {
-    let past = size % step
-    if past == 0 { size } else { saturating_add(size, step - past) }
-}
-
 impl Arguments {
-    pub fn new(heap: Heap) -> Self {
-        Arguments(
-            args: Vec.new(heap),
-            stack_size: 0,
-            copies_size: 0,
-            integer_next: 0,
-            float_next: 0,
-        )
+    /// Those of a call that passed none yet.
+    pub fn of(convention: &Convention) -> Self {
+        Arguments(stack_size: convention.shadow_size, integer_next: 0, float_next: 0)
     }
 
-    /// Assigns the arguments of a call of a function that takes `params`, by the rule of
-    /// `convention`, and `variadic` arguments past them. Those take 8 bytes each of the stack
-    /// after the parameters', as [Apple's rule](https://developer.apple.com/documentation/xcode/writing-arm64-code-for-apple-platforms#Update-code-that-passes-arguments-to-variadic-functions)
+    /// Where the next argument travels, of `bytes` in memory.
+    pub fn next(self: &mut Self, convention: &Convention, class: Class, bytes: u64) -> ArgLoc {
+        let is_word = class == Class.Word
+        let next = if is_word { &mut self.integer_next } else { &mut self.float_next }
+        let regs = if is_word { &convention.integers } else { &convention.floats }
+        if *next == regs.len() {
+            return self.on_stack(convention, bytes)
+        }
+        let reg = regs[*next]
+        *next += 1
+        if convention.order == RegisterOrder.ByPosition {
+            self.integer_next = max(self.integer_next, self.float_next)
+            self.float_next = self.integer_next
+        }
+        ArgLoc.Reg(reg)
+    }
+
+    /// Where the next argument past a variadic function's parameters travels. Those take 8 bytes
+    /// each of the stack after the parameters', as
+    /// [Apple's rule](https://developer.apple.com/documentation/xcode/writing-arm64-code-for-apple-platforms#Update-code-that-passes-arguments-to-variadic-functions)
     /// passes them, or the registers left first where those go by position, as
     /// [Microsoft's](https://learn.microsoft.com/en-us/cpp/build/x64-calling-convention#varargs)
-    /// does: a variadic function is one of the system's library, so of one of the two.
-    pub fn assign(
+    /// does, a float in that of either kind: a variadic function is one of the system's library, so
+    /// of one of the two.
+    pub fn next_variadic(
         self: &mut Self,
-        program: &Program,
-        params: &[TyId],
         convention: &Convention,
-        variadic: usize,
-    ) {
-        self.args.clear()
-        self.stack_size = convention.shadow_size
-        self.copies_size = 0
-        self.integer_next = 0
-        self.float_next = 0
-        for param in params {
-            let passed = match repr(program, *param) {
-                .Pair(first:, second:) => {
-                    let pair = self.pair(convention, first, second)
-                    self.args.push(pair)
-                    continue
-                },
-                .Scalar(.Unit) => Passed.Nowhere,
-                .Scalar(scalar) => Passed.Scalar(scalar:, loc: self.loc(convention, scalar)),
-                .Aggregate => {
-                    let pointer = self.loc(convention, Scalar.Pointer)
-                    let layout = layout(program, *param) else {
-                        panic("a type of a checked body has its layout")
-                    }
-                    let copy_at = saturating_multiple(self.copies_size, layout.align)
-                    self.copies_size = saturating_add(copy_at, layout.size)
-                    Passed.Copied(copy_at:, size: layout.size, pointer:)
-                },
-            }
-            self.args.push(passed)
-            if convention.registers == Registers.ByPosition {
-                self.integer_next = max(self.integer_next, self.float_next)
-                self.float_next = self.integer_next
-            }
+        class: Class,
+    ) -> (loc: ArgLoc, also: Option[AnyReg]) {
+        if convention.order == RegisterOrder.ByKind {
+            let at = multiple_from(self.stack_size, STACK_SLOT)
+            self.stack_size = at + STACK_SLOT
+            return (loc: ArgLoc.Stack(offset: at, bytes: STACK_SLOT), also: None)
         }
-        for _ in 0..variadic {
-            let is_in_register = convention.registers == Registers.ByPosition &&
-                self.integer_next < convention.integers.len()
-            let loc = if is_in_register {
-                self.integer_next += 1
-                ArgLoc.Integer(self.integer_next - 1)
-            } else {
-                self.on_stack(STACK_SLOT)
-            }
-            self.args.push(Passed.Variadic(loc))
-        }
-    }
-
-    /// Two scalars, neither a float.
-    fn pair(self: &mut Self, convention: &Convention, first: Scalar, second: Scalar) -> Passed {
-        assert(!is_float(first))
-        assert(!is_float(second))
         let nth = self.integer_next
-        if nth + 2 <= convention.integers.len() {
-            self.integer_next += 2
-            return Passed.Pair(
-                first:,
-                first_loc: ArgLoc.Integer(nth),
-                second:,
-                second_loc: ArgLoc.Integer(nth + 1),
-            )
-        }
-        self.integer_next = convention.integers.len()
-        let at = self.stack_size
-        self.stack_size = saturating_add(at, 2 * STACK_SLOT)
-        Passed.Pair(
-            first:,
-            first_loc: ArgLoc.Stack(at),
-            second:,
-            second_loc: ArgLoc.Stack(saturating_add(at, STACK_SLOT)),
-        )
+        let loc = self.next(convention, class, STACK_SLOT)
+        let also = (loc is .Reg(..) && class != Class.Word).then(|| convention.integers[nth])
+        (loc:, also:)
     }
 
-    /// Where the next argument travels that is a scalar.
-    fn loc(self: &mut Self, convention: &Convention, scalar: Scalar) -> ArgLoc {
-        match scalar {
-            .Float(ty) => {
-                if self.float_next < convention.float_count {
-                    self.float_next += 1
-                    return ArgLoc.Float(nth: self.float_next - 1, ty:)
-                }
-            },
-            _ => {
-                if self.integer_next < convention.integers.len() {
-                    self.integer_next += 1
-                    return ArgLoc.Integer(self.integer_next - 1)
-                }
-            },
-        }
-        self.on_stack(match convention.stack {
+    fn on_stack(self: &mut Self, convention: &Convention, bytes: u64) -> ArgLoc {
+        let taken = match convention.stack {
             .Words => STACK_SLOT,
-            .Packed => scalar.size(),
-        })
-    }
-
-    /// The next `size` bytes of the stack, at a multiple of them.
-    fn on_stack(self: &mut Self, size: u64) -> ArgLoc {
-        let at = saturating_multiple(self.stack_size, size)
-        self.stack_size = saturating_add(at, size)
-        ArgLoc.Stack(at)
-    }
-}
-
-fn is_float(scalar: Scalar) -> bool {
-    scalar is .Float(..)
-}
-
-/// A program, and the arguments of one of its functions as they are assigned.
-struct Assigned { of: Checked, arguments: Arguments }
-
-impl Assigned {
-    fn assign(self: &mut Self, name: &Str, convention: &Convention, variadic: usize) {
-        let program = &self.of.program
-        for (key: instance, ..) in program.bodies().iter() {
-            if program.name(program.instances[*instance].def) == name {
-                let params = program.signature_types(*instance).params
-                self.arguments.assign(program, params, convention, variadic)
-                return
-            }
+            .Packed => bytes,
         }
-        panic("the program has the function")
-    }
-
-    /// Holds where each argument from `from` on travels, a struct its address.
-    fn holds(self: &Self, from: usize, expected: &[ArgLoc]) {
-        let args = &self.arguments.args[from..]
-        assert(args.len() == expected.len())
-        for nth in 0..args.len() {
-            let loc = match args[nth] {
-                .Scalar(loc:, ..) => loc,
-                .Copied(pointer:, ..) => pointer,
-                .Variadic(loc) => loc,
-                _ => panic("it is one value"),
-            }
-            assert(loc == expected[nth])
-        }
+        let offset = multiple_from(self.stack_size, taken)
+        self.stack_size = offset + taken
+        ArgLoc.Stack(offset:, bytes:)
     }
 }
 
-/// A convention of `count` registers of each kind.
+/// A convention of `count` registers of each kind, numbered from 0.
 fn convention(
     heap: Heap,
-    count: usize,
-    registers: Registers,
+    count: u8,
+    order: RegisterOrder,
     stack: StackSlots,
     shadow_size: u64,
 ) -> Convention {
-    Convention(
-        integers: Vec.filled(heap, count, Reg(number: 0)),
-        float_count: count,
-        registers:,
-        stack:,
-        shadow_size:,
-    )
+    mut integers = Vec.new(heap)
+    mut floats = Vec.new(heap)
+    for number in 0..count {
+        integers.push(AnyReg.general(Reg(number:)))
+        floats.push(AnyReg.float(FpReg(number:)))
+    }
+    Convention(integers: integers.move(), floats: floats.move(), order:, stack:, shadow_size:)
 }
 
-fn integer(nth: usize) -> ArgLoc {
-    ArgLoc.Integer(nth)
+fn integer(number: u8) -> ArgLoc {
+    ArgLoc.Reg(AnyReg.general(Reg(number:)))
 }
 
-fn float(nth: usize) -> ArgLoc {
-    ArgLoc.Float(nth:, ty: FloatType.F64)
+fn float(number: u8) -> ArgLoc {
+    ArgLoc.Reg(AnyReg.float(FpReg(number:)))
 }
 
-fn stack(offset: u64) -> ArgLoc {
-    ArgLoc.Stack(offset)
+fn stack(offset: u64, bytes: u64) -> ArgLoc {
+    ArgLoc.Stack(offset:, bytes:)
 }
 
-comptime FUNCTIONS: &Str = """
-    struct Pair { x: i64, y: i64 }
-
-    struct Odd { a: u8, b: u8, c: u8 }
-
-    fn mixed(a: i64, x: f64, b: bool, pair: Pair, odd: Odd, y: f64) { }
-
-    fn none() { }
-
-    fn positions(a: i64, x: f64, b: u8, y: f64, c: i32, z: f64) { }
-
-    fn two(x: f64, a: i64) { }
-
-    fn split(n1: i64, n2: i64, n3: i64, n4: i64, n5: i64, n6: i64, n7: i64, a: &[u8], n8: i64) { }
-
-    fn packed(
-        n1: i64, n2: i64, n3: i64, n4: i64, n5: i64, n6: i64, n7: i64, n8: i64,
-        a: i32, b: u8, c: i64, d: u16,
-    ) { }
-
-    fn main() { }
-    """
+/// Holds where each argument travels, given as its class and its bytes, and the stack they take.
+fn travel(
+    convention: &Convention,
+    args: &[(class: Class, bytes: u64)],
+    expected: &[ArgLoc],
+    size: u64,
+) {
+    mut arguments = Arguments.of(convention)
+    assert(args.len() == expected.len())
+    for nth in 0..args.len() {
+        assert(arguments.next(convention, args[nth].class, args[nth].bytes) == expected[nth])
+    }
+    assert(arguments.stack_size == size)
+}
 
 @test
 fn each_kind_fills_its_registers_then_the_stack(heap: Heap) {
-    let words = convention(heap, 8, Registers.ByKind, StackSlots.Words, 0)
-    let packed = convention(heap, 8, Registers.ByKind, StackSlots.Packed, 0)
-    let positions = convention(heap, 4, Registers.ByPosition, StackSlots.Words, 32)
-    mut of = Assigned(of: Checked.new(heap, FUNCTIONS), arguments: Arguments.new(heap))
+    let words = convention(heap, 2, RegisterOrder.ByKind, StackSlots.Words, 0)
+    let packed = convention(heap, 2, RegisterOrder.ByKind, StackSlots.Packed, 0)
+    let positions = convention(heap, 4, RegisterOrder.ByPosition, StackSlots.Words, 32)
+    let word = (class: Class.Word, bytes: 8_u64)
+    let half = (class: Class.Word, bytes: 4_u64)
+    let byte = (class: Class.Word, bytes: 1_u64)
+    let double = (class: Class.F64, bytes: 8_u64)
 
-    // A struct is its address, an integer register like any other, and a copy: 16 bytes, then 3.
-    of.assign("mixed", &words, 0)
-    let expected = [integer(0), float(0), integer(1), integer(2), integer(3), float(1)]
-    of.holds(0, &expected)
-    assert(of.arguments.stack_size == 0)
-    assert(of.arguments.copies_size == 19)
-
-    // Where one register is left, the pair goes to the stack, and so does every integer
-    // after it: the last register is passed over.
-    of.assign("split", &words, 0)
-    match of.arguments.args[7] {
-        .Pair(first_loc:, second_loc:, ..) => {
-            assert(first_loc == stack(0))
-            assert(second_loc == stack(8))
-        },
-        _ => { panic("a slice is a pair") },
-    }
-    of.holds(8, &[stack(16)])
-    assert(of.arguments.stack_size == 24)
-
-    // Past the registers, 8 bytes an argument in words, and packed each at its size and
-    // aligned to it: the `i32` at 0, the `u8` at 4, the `i64` at 8 and the `u16` at 16, 18 bytes.
-    of.assign("packed", &words, 0)
-    of.holds(8, &[stack(0), stack(8), stack(16), stack(24)])
-    assert(of.arguments.stack_size == 32)
-    of.assign("packed", &packed, 0)
-    of.holds(8, &[stack(0), stack(4), stack(8), stack(16)])
-    assert(of.arguments.stack_size == 18)
-    // Two arguments past them take 8 bytes each from the next multiple of 8: 24 and 32,
-    // to 40 bytes.
-    of.assign("packed", &packed, 2)
-    of.holds(12, &[stack(24), stack(32)])
-    assert(of.arguments.stack_size == 40)
-
-    // By position, an argument takes the register of its place and none of the other kind
-    // is left for the next. The rest are above the 32 bytes the callee is left.
-    of.assign("positions", &positions, 1)
-    let expected = [integer(0), float(1), integer(2), float(3), stack(32), stack(40), stack(48)]
-    of.holds(0, &expected)
-    assert(of.arguments.stack_size == 56)
-    // The arguments past the parameters take the registers left.
-    of.assign("two", &positions, 3)
-    of.holds(0, &[float(0), integer(1), integer(2), integer(3), stack(32)])
-    assert(of.arguments.stack_size == 40)
+    travel(
+        &words,
+        &[word, double, byte, double, half, byte, double, word],
+        &[
+            integer(0),
+            float(0),
+            integer(1),
+            float(1),
+            stack(0, 4),
+            stack(8, 1),
+            stack(16, 8),
+            stack(24, 8),
+        ],
+        32,
+    )
+    // Packed, each at its size and aligned to it: 4 bytes at 0, 1 at 4, 8 at 8 and 1 at 16.
+    let args = [word, word, half, byte, word, byte]
+    let expected = [integer(0), integer(1), stack(0, 4), stack(4, 1), stack(8, 8), stack(16, 1)]
+    travel(&packed, &args, &expected, 17)
+    // By position, an argument takes the register of its place and none of the other kind is left
+    // for the next. The rest are above the 32 bytes the callee is left.
+    let args = [word, double, byte, double, half, double]
+    let expected = [integer(0), float(1), integer(2), float(3), stack(32, 4), stack(40, 8)]
+    travel(&positions, &args, &expected, 48)
     // The 32 bytes are there for a call that passes nothing.
-    of.assign("none", &positions, 0)
-    assert(of.arguments.stack_size == 32)
+    travel(&positions, &[], &[], 32)
+}
+
+@test
+fn an_argument_past_the_parameters_has_its_own_rule(heap: Heap) {
+    // On the stack from the next multiple of 8, whatever registers are left.
+    let packed = convention(heap, 1, RegisterOrder.ByKind, StackSlots.Packed, 0)
+    mut arguments = Arguments.of(&packed)
+    assert(arguments.next(&packed, Class.Word, 8) == integer(0))
+    assert(arguments.next(&packed, Class.Word, 2) == stack(0, 2))
+    let next = arguments.next_variadic(&packed, Class.F64)
+    assert(next.loc == stack(8, 8))
+    assert(next.also == None)
+    assert(arguments.stack_size == 16)
+
+    // In the register of its place, a float in one of both kinds, then above the 32 bytes.
+    let positions = convention(heap, 2, RegisterOrder.ByPosition, StackSlots.Words, 32)
+    mut arguments = Arguments.of(&positions)
+    let next = arguments.next_variadic(&positions, Class.Word)
+    assert(next.loc == integer(0))
+    assert(next.also == None)
+    let next = arguments.next_variadic(&positions, Class.F64)
+    assert(next.loc == float(1))
+    assert(next.also == Some(AnyReg.general(Reg(number: 1))))
+    let next = arguments.next_variadic(&positions, Class.F64)
+    assert(next.loc == stack(32, 8))
+    assert(next.also == None)
+    assert(arguments.stack_size == 40)
 }

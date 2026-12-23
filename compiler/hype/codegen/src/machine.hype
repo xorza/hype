@@ -1,0 +1,160 @@
+//! What the backend asks of an architecture.
+
+use checks.Site
+use code.{Code, Label}
+use collections.id.Id
+use ir.function.Function
+use ir.inst.{Access, Class, Op, Test}
+use names.{Named, Names}
+use reg.Reg
+use registers.{AnyReg, Needs, Registers}
+use std.alloc.Heap
+use std.cmp.Eq
+use std.marker.Copy
+use system.System
+
+/// An architecture: what its instructions take, and their bytes. A folder of its own implements it.
+pub trait Machine {
+    fn new(heap: Heap) -> Self
+
+    fn registers(heap: Heap, system: System) -> Registers
+
+    /// Whether a load or a store takes an address of a base, a word multiplied by `scale` where there
+    /// is one, and an offset.
+    fn reaches(self: &Self, access: Access, scale: Option[u8], offset: i32) -> bool
+
+    /// What an instruction asks of the registers, but a call, a system call and what a call gives.
+    fn needs(self: &Self, function: &Function, op: Op) -> Needs
+
+    /// What a branch by a test asks.
+    fn test_needs(self: &Self, function: &Function, test: Test) -> Needs
+
+    fn code(self: &Self) -> &Code
+
+    fn code_mut(self: &mut Self) -> &mut Code
+
+    /// Forgets the function written, for the next one.
+    fn clear(self: &mut Self)
+
+    /// Writes what waited for each label to have its place: whether every branch reaches it.
+    fn finish(self: &mut Self) -> bool
+
+    /// Saves the caller's frame pointer, sets this frame's, saves the registers `saved`, and moves the
+    /// stack pointer down by `size`, with a write to every page on the way where that is more than
+    /// one: the write that leaves the stack is in the pages that guard its end, and ends the program,
+    /// where a step over them would write to another mapping.
+    fn enter(self: &mut Self, saved: &[AnyReg], size: u64)
+
+    /// Gives the caller its registers and its frame back and returns to it.
+    fn leave(self: &mut Self, saved: &[AnyReg])
+
+    /// Writes an instruction whose result goes to `result`, and which reads each value of its own
+    /// where `places` says.
+    fn write(self: &mut Self, step: Step, site: Site)
+
+    /// Goes on at `yes` where a test holds and at `no` where not, one of which is what is written
+    /// next: `yes` where `is_yes_next`.
+    fn branch_by(self: &mut Self, step: BranchStep, yes: Label, no: Label, is_yes_next: bool)
+
+    fn branch(self: &mut Self, to: Label)
+
+    /// The bits of one register to another, of either kind.
+    fn mov_any(self: &mut Self, to: AnyReg, from: AnyReg)
+
+    /// The word this many bytes above the stack pointer, to a register of either kind.
+    fn load_word(self: &mut Self, to: AnyReg, offset: u64)
+
+    /// The low `bytes` of a register of either kind, to this many bytes above the stack pointer.
+    fn store_low(self: &mut Self, from: AnyReg, offset: u64, bytes: u64)
+
+    /// The bits of a number, to a register of either kind.
+    fn constant(self: &mut Self, to: AnyReg, bits: u64)
+
+    /// The address this many bytes above the stack pointer.
+    fn frame_address(self: &mut Self, to: Reg, offset: u64)
+
+    /// The address of something of the program.
+    fn address_of(self: &mut Self, to: Reg, target: Id[Named])
+
+    /// A call of a function of the program.
+    fn call(self: &mut Self, target: Id[Named])
+
+    /// A call of a function of the system's library, through the eight bytes the loader wrote its
+    /// address to.
+    fn call_import(self: &mut Self, import: Id[Named])
+
+    /// A call of the function whose distance from `table` is in the four bytes `offset` past it.
+    fn call_slot(self: &mut Self, table: Reg, offset: u64)
+
+    fn syscall(self: &mut Self)
+
+    /// What follows a system call of Linux that started a thread: where it gave 0, the new thread runs
+    /// `run`, given the word at its stack pointer, and ends.
+    fn run_thread(self: &mut Self, run: Id[Named])
+
+    /// Where the system starts the program, with the stack it made.
+    fn write_start(self: &mut Self, names: &mut Names, system: System, start: Start)
+
+    /// What a failed check runs: prints the text whose address and length are the first two arguments
+    /// to the standard error, and ends the program. It calls `lock` first, where there is one, which
+    /// does not return where another thread panics.
+    fn write_panic(self: &mut Self, names: &mut Names, system: System, lock: Option[Id[Named]])
+
+    /// Where `system`, one that is asked through its library, starts a thread, with a word by its own
+    /// convention: runs `run`, given the word, and ends the thread.
+    fn write_thread_entry(self: &mut Self, names: &mut Names, system: System, run: Id[Named])
+}
+
+/// An instruction to write.
+@derive(Copy)
+pub struct Step {
+    /// The function it is of, for what gives the values it reads.
+    pub function: &Function,
+    pub op: Op,
+    /// How its result is held.
+    pub class: Class,
+    /// Where its result goes, for one that gives any.
+    pub result: Option[AnyReg],
+    pub places: Places,
+}
+
+/// A test that a block ends by.
+@derive(Copy)
+pub struct BranchStep { pub function: &Function, pub test: Test, pub places: Places }
+
+/// Where an instruction reads each value of its own, in turn.
+pub comptime Places = Array[Place, 3]
+
+/// Where an instruction reads a value.
+@derive(Copy, Eq)
+pub enum Place {
+    Reg(reg: AnyReg),
+    /// A number the instruction holds.
+    Const(bits: u64),
+    /// The address this many bytes above the stack pointer.
+    Frame(offset: u64),
+}
+
+/// An address: a register and a number of bytes above it.
+@derive(Copy)
+pub struct Mem { pub base: Reg, pub offset: u64 }
+
+/// What the system starts: it keeps where the arguments and the environment are in `words`,
+/// `start_data`'s, calls `runtime`, the library's, where there is one, runs `main` and ends the
+/// program with a status.
+@derive(Copy)
+pub struct Start {
+    pub words: Id[Named],
+    pub runtime: Option[Id[Named]],
+    pub main: Id[Named],
+    pub status: Status,
+}
+
+/// The status a program ends with once its first function returns.
+@derive(Copy, Eq)
+pub enum Status {
+    /// 0, as the function returns nothing.
+    Zero,
+    /// What it returns.
+    Returned,
+}

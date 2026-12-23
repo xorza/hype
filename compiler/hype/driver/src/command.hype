@@ -1,6 +1,7 @@
 //! The command line, parsed once.
 
-use executable.DebugInfo
+use codegen.writer.Verify
+use executable.{DebugInfo, ORDINARY, Options}
 use format_run.FormatMode
 use std.alloc.Heap
 use std.cmp.Eq
@@ -28,7 +29,7 @@ pub enum Command {
         target: Option[Target],
         /// Where the executable is written: in the package's `build` where none is named.
         output: Option[&Str],
-        debug_info: DebugInfo,
+        options: Options,
     ),
     /// Write a package's files in the one style, or name those that are not.
     Format(package: &Str, mode: FormatMode),
@@ -149,6 +150,8 @@ struct Arguments {
     dump: Option[Dump],
     output: Option[&Str],
     is_strip: bool,
+    /// Asked for by the compiler's own tests, so the usage does not name it.
+    is_verified: bool,
     is_check: bool,
     is_input: bool,
     only: Option[&Str],
@@ -175,7 +178,10 @@ pub fn parse(args: &[&Str]) -> Result[Command, UsageError] {
                     package: given.package else ".",
                     target: given.target,
                     output: given.output,
-                    debug_info: if given.is_strip { DebugInfo.Strip } else { DebugInfo.Keep },
+                    options: Options(
+                        debug_info: if given.is_strip { DebugInfo.Strip } else { DebugInfo.Keep },
+                        verify: if given.is_verified { Verify.Every } else { Verify.Skip },
+                    ),
                 ),
             )
         },
@@ -226,7 +232,7 @@ impl Kind {
         match option {
             "--target" => self == Kind.Check || self == Kind.Build,
             "--dump" => self == Kind.Check,
-            "--output" | "--strip" => self == Kind.Build,
+            "--output" | "--strip" | "--verify" => self == Kind.Build,
             "--only" | "--jobs" => self == Kind.Test,
             "--check" | "--stdin" => self == Kind.Format,
             _ => false,
@@ -242,6 +248,7 @@ fn arguments(args: &[&Str], of: Kind) -> Result[Arguments, UsageError] {
         dump: None,
         output: None,
         is_strip: false,
+        is_verified: false,
         is_check: false,
         is_input: false,
         only: None,
@@ -268,6 +275,7 @@ fn arguments(args: &[&Str], of: Kind) -> Result[Arguments, UsageError] {
         }
         let is_repeated = match argument {
             "--strip" => replace(&mut given.is_strip, true),
+            "--verify" => replace(&mut given.is_verified, true),
             "--check" => replace(&mut given.is_check, true),
             "--stdin" => replace(&mut given.is_input, true),
             _ => {
@@ -344,20 +352,20 @@ fn a_check_is_of_a_package_for_a_target() {
     checks(&["check", "--dump", "ir"], (package: ".", target: None, dump: Some(Dump.Ir)))
 }
 
-/// Holds a build to the package, the target, the path and the debug info it is of.
+/// Holds a build to the package, the target, the path and the options it is of.
 fn builds(
     args: &[&Str],
-    expected: (package: &Str, target: Option[&Str], output: Option[&Str], debug_info: DebugInfo),
+    expected: (package: &Str, target: Option[&Str], output: Option[&Str], options: Options),
 ) {
     match parse(args) {
-        Ok(.Build(package:, target:, output:, debug_info:)) => {
+        Ok(.Build(package:, target:, output:, options:)) => {
             assert(package == expected.package)
             assert(target == match expected.target {
                 Some(name) => Target.from_name(name),
                 None => None,
             })
             assert(output == expected.output)
-            assert(debug_info == expected.debug_info)
+            assert(options == expected.options)
         },
         _ => panic("a build is asked for"),
     }
@@ -365,16 +373,18 @@ fn builds(
 
 @test
 fn a_build_is_written_where_it_is_told() {
-    builds(&["build"], (package: ".", target: None, output: None, debug_info: DebugInfo.Keep))
+    builds(&["build"], (package: ".", target: None, output: None, options: ORDINARY))
     builds(
         &["build", "--strip", "pong", "--output", "out/p", "--target", "x86_64-linux"],
         (
             package: "pong",
             target: Some("x86_64-linux"),
             output: Some("out/p"),
-            debug_info: DebugInfo.Strip,
+            options: Options(debug_info: DebugInfo.Strip, verify: Verify.Skip),
         ),
     )
+    let options = Options(debug_info: DebugInfo.Keep, verify: Verify.Every)
+    builds(&["build", "--verify"], (package: ".", target: None, output: None, options:))
 }
 
 @test

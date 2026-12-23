@@ -8,7 +8,6 @@ use sema.value.bin_op.BinOp
 use std.alloc.Heap
 use std.cmp.Eq
 use std.fmt.Show
-use std.iter.Iterator
 use std.marker.Copy
 use std.panic.{assert, panic}
 use std.vec.Vec

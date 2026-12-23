@@ -1,0 +1,249 @@
+//! Whether a plan has each value where it is read: the steps are run on the names of the values, as
+//! [Cranelift's checker](https://cfallin.org/blog/2021/03/15/cranelift-isel-3/) does, a block at a
+//! time from what the plan says the registers hold as it begins, which each way there must leave.
+
+use collections.id.items_of
+use ir.function.{BlockId, Function}
+use ir.inst.{Class, Op, ValueId}
+use plan.{Action, Plan, Reads}
+use registers.{AnyReg, Needs, REGS_MAX, Registers}
+use select.Selected
+use std.alloc.Heap
+use std.cmp.Eq
+use std.fmt.Show
+use std.map.Map
+use std.marker.Copy
+use std.vec.Vec
+
+/// What is wrong with a plan.
+@derive(Copy, Eq, Show)
+pub enum Fault {
+    /// An instruction reads a value from where it is not.
+    Misread(at: ValueId, value: ValueId),
+    /// A block's end does.
+    MisreadAtEnd(block: BlockId, value: ValueId),
+    /// The registers do not hold what the next block begins with.
+    WrongWay(from: BlockId, to: BlockId, value: ValueId),
+    /// A value is read from memory that is not written there.
+    NotInMemory(value: ValueId),
+    /// An instruction gives a value over another it still reads, or in no register.
+    Overwritten(value: ValueId),
+    /// A register that a call keeps is written, and not given back.
+    NotSaved(value: ValueId),
+}
+
+comptime NOTHING: Option[ValueId] = None
+
+/// What is where as the steps run.
+struct Running {
+    function: &Function,
+    selected: &Selected,
+    registers: &Registers,
+    plan: &Plan,
+    /// The value each register has, by the register's index.
+    regs: Vec[Option[ValueId]],
+    /// As a block's end left them.
+    at_end: Vec[Option[ValueId]],
+    /// What the memory of a parameter was written since the block's end.
+    memory: Map[ValueId, Option[ValueId]],
+    /// What the stack passes, by its bytes above the stack pointer.
+    passed: Map[u64, Option[ValueId]],
+}
+
+/// What is wrong with a plan first, or nothing.
+pub fn check(
+    heap: Heap,
+    function: &Function,
+    selected: &Selected,
+    registers: &Registers,
+    plan: &Plan,
+) -> Result[(), Fault] {
+    mut running = Running(
+        function:,
+        selected:,
+        registers:,
+        plan:,
+        regs: Vec.filled(heap, REGS_MAX, NOTHING),
+        at_end: Vec.new(heap),
+        memory: Map.new(heap),
+        passed: Map.new(heap),
+    )
+    for block in function.blocks.ids() {
+        running.block(block)?
+    }
+    Ok(())
+}
+
+impl Running {
+    fn block(self: &mut Self, id: BlockId) -> Result[(), Fault] {
+        self.memory.clear()
+        for reg in &mut self.regs {
+            *reg = NOTHING
+        }
+        let plan = self.plan
+        for held in items_of(plan.held.as_slice(), plan.starts[id.index()]) {
+            self.set(held.reg, Some(held.value))?
+        }
+        for action in items_of(plan.actions.as_slice(), plan.blocks[id.index()]) {
+            self.step(*action)?
+        }
+        let end = self.function.blocks[id].end
+        let ends = self.selected.ends[id.index()]
+        match end {
+            .Branch(..) | .Return(..) => {
+                let misread = self.misread(end.operands().own(), ends, self.plan.ends[id.index()])
+                if misread is Some(value) {
+                    fail Fault.MisreadAtEnd(block: id, value:)
+                }
+            },
+            .Jump(..) | .Stop => { },
+        }
+        self.at_end.clear()
+        self.at_end.push_all(self.regs.as_slice())
+        mut nth = 0_usize
+        for to in end.targets() {
+            for nth in 0..REGS_MAX {
+                self.regs[nth] = self.at_end[nth]
+            }
+            self.memory.clear()
+            for action in items_of(plan.actions.as_slice(), plan.way(id, nth)) {
+                self.step(*action)?
+            }
+            self.way(id, to)?
+            nth += 1
+        }
+        Ok(())
+    }
+
+    /// Whether the registers and the memory hold what a block begins with, once a way there is gone.
+    fn way(self: &Self, from: BlockId, to: BlockId) -> Result[(), Fault] {
+        let params = self.function.blocks[to].params
+        for held in items_of(self.plan.held.as_slice(), self.plan.starts[to.index()]) {
+            let value = self.given_to(from, to, held.value)
+            if !self.has(held.reg, value) {
+                fail Fault.WrongWay(from:, to:, value: held.value)
+            }
+        }
+        for nth in params {
+            let param = ValueId.new(nth)
+            if self.plan.is_in_memory[nth] && self.plan.given[nth] is None {
+                let value = self.given_to(from, to, param)
+                let there = match self.memory.get(&param) {
+                    Some(there) => *there,
+                    None => Some(param),
+                }
+                if there != Some(value) && !self.is_any(value) {
+                    fail Fault.WrongWay(from:, to:, value: param)
+                }
+            }
+        }
+        Ok(())
+    }
+
+    /// What a value of a block is in the one before: itself, or what the jump gives a parameter.
+    fn given_to(self: &Self, from: BlockId, to: BlockId, value: ValueId) -> ValueId {
+        let params = self.function.blocks[to].params
+        match self.function.blocks[from].end {
+            .Jump(args:, ..) if params.contains(value.index()) => {
+                self.function.list(args)[value.index() - params.start()]
+            },
+            _ => value,
+        }
+    }
+
+    fn step(self: &mut Self, action: Action) -> Result[(), Fault] {
+        match action {
+            .Inst(value) => self.inst(value),
+            .Move(to:, from:) => self.set(to, self.regs[from.index()]),
+            .Load(to:, value:) => {
+                if !self.plan.is_in_memory[value.index()] {
+                    fail Fault.NotInMemory(value)
+                }
+                let there = match self.memory.get(&value) {
+                    Some(there) => *there,
+                    None => Some(value),
+                }
+                self.set(to, there)
+            },
+            .Store(value:, from:) => {
+                self.memory.insert(value, self.regs[from.index()]).drop()
+                Ok(())
+            },
+            .Remake(to:, value:) => self.set(to, Some(value)),
+            .Pass(offset:, from:, ..) => {
+                self.passed.insert(offset, self.regs[from.index()]).drop()
+                Ok(())
+            },
+        }
+    }
+
+    fn set(self: &mut Self, reg: AnyReg, value: Option[ValueId]) -> Result[(), Fault] {
+        if self.registers.kept.has(reg) && !self.plan.saved.contains(&reg) {
+            fail Fault.NotSaved(value else ValueId.new(0))
+        }
+        self.regs[reg.index()] = value
+        Ok(())
+    }
+
+    fn inst(self: &mut Self, value: ValueId) -> Result[(), Fault] {
+        let needs = self.selected.needs[value.index()]
+        let op = self.selected.ops[value.index()]
+        let reads = self.plan.reads[value.index()]
+        if !(op is .Given(..)) {
+            if self.misread(op.operands().own(), needs, reads) is Some(read) {
+                fail Fault.Misread(at: value, value: read)
+            }
+            for reg in needs.lost.iter() {
+                self.regs[reg.index()] = NOTHING
+            }
+            self.passed.clear()
+        }
+        if self.function.insts[value].class == Class.Nothing {
+            return Ok(())
+        }
+        let to = self.plan.given[value.index()] else {
+            if self.selected.is_read(value) {
+                fail Fault.Overwritten(value)
+            }
+            return Ok(())
+        }
+        self.set(to, Some(value))
+    }
+
+    /// The first value that is not where it is read.
+    fn misread(self: &Self, own: &[ValueId], needs: Needs, reads: Reads) -> Option[ValueId] {
+        for nth in 0..own.len() {
+            let asked = match needs.operands[nth] {
+                .Inside => continue,
+                .Any => None,
+                .In(reg) => Some(reg),
+            }
+            let reg = reads[nth] else { return Some(own[nth]) }
+            if asked is Some(asked) && asked != reg || !self.has(reg, own[nth]) {
+                return Some(own[nth])
+            }
+        }
+        for pass in items_of(self.selected.passes.as_slice(), needs.passed) {
+            let is_there = match pass.to {
+                .Reg(reg) => self.has(reg, pass.value),
+                .Stack(offset:, ..) => {
+                    self.passed.get(&offset) is Some(there) && *there == Some(pass.value) ||
+                        self.is_any(pass.value)
+                },
+            }
+            if !is_there {
+                return Some(pass.value)
+            }
+        }
+        None
+    }
+
+    fn has(self: &Self, reg: AnyReg, value: ValueId) -> bool {
+        self.regs[reg.index()] == Some(value) || self.is_any(value)
+    }
+
+    /// Whether any bits are the value.
+    fn is_any(self: &Self, value: ValueId) -> bool {
+        self.function.insts[value].op == Op.Undefined
+    }
+}

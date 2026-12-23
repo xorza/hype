@@ -1,8 +1,10 @@
 use error.CodegenError
+use ir.program.Functions
 use link.object.Object
 use link.relocation.{Relocation, SymbolRef}
-use macro_assembler.{MacroAssembler, Parts}
+use machine.Machine
 use names.Item
+use registers.Registers
 use sema.program.Program
 use sema.program.instance.InstanceId
 use std.alloc.Heap
@@ -13,7 +15,7 @@ use std.threads.{Threads, each}
 use std.vec.Vec
 use symbols.Symbols
 use system.System
-use writer.{Ends, Job, Writer}
+use writer.{Ends, Job, Verify, Writer}
 
 /// How many threads write functions at most, where the machine runs as many.
 comptime WRITERS_MAX: usize = 64
@@ -25,7 +27,8 @@ comptime FUNCTIONS_PER_WRITER: usize = 8
 /// object they join.
 pub struct Compiler[M] {
     system: System,
-    parts: Parts,
+    registers: Registers,
+    verify: Verify,
     symbols: Symbols,
     writers: Vec[Writer[M]],
     /// Where each function of a round is.
@@ -38,15 +41,16 @@ pub struct Compiler[M] {
 @derive(Copy)
 struct Place { writer: usize, index: usize }
 
-impl[M: MacroAssembler + Send] Compiler[M] {
-    pub fn new(heap: Heap, system: System) -> Self {
+impl[M: Machine + Send] Compiler[M] {
+    pub fn new(heap: Heap, system: System, verify: Verify) -> Self {
         mut writers = Vec.new(heap)
         for _ in 0..WRITERS_MAX {
             writers.push(Writer[M].new(heap))
         }
         Compiler(
             system:,
-            parts: M.parts(heap, system),
+            registers: M.registers(heap, system),
+            verify:,
             symbols: Symbols.new(heap),
             writers: writers.move(),
             places: Vec.new(heap),
@@ -63,6 +67,7 @@ impl[M: MacroAssembler + Send] Compiler[M] {
     pub fn compile(
         mut self: Self,
         program: &Program,
+        functions: &Functions,
         entry: InstanceId,
     ) -> Result[Object, CodegenError]
             uses Threads {
@@ -74,7 +79,7 @@ impl[M: MacroAssembler + Send] Compiler[M] {
             if count == 0 {
                 break
             }
-            self.write(program, entry)
+            self.write(program, functions, entry)
             for nth in 0..count {
                 self.join(program, self.places[nth])?
             }
@@ -83,10 +88,17 @@ impl[M: MacroAssembler + Send] Compiler[M] {
     }
 
     /// Writes the functions that wait, and finds where each is.
-    fn write(self: &mut Self, program: &Program, entry: InstanceId)
+    fn write(self: &mut Self, program: &Program, functions: &Functions, entry: InstanceId)
             uses Threads {
         let items = self.symbols.waiting()
-        let job = Job(program:, entry:, system: self.system, parts: &self.parts)
+        let job = Job(
+            program:,
+            functions:,
+            entry:,
+            system: self.system,
+            registers: &self.registers,
+            verify: self.verify,
+        )
         let count = min(1 + items.len() / FUNCTIONS_PER_WRITER, WRITERS_MAX)
         let writers = &mut self.writers[..count]
         let next = Atomic.new(0_usize)

@@ -1,6 +1,6 @@
 use collections.id.Id
 use link.relocation.RelocationKind
-use names.Name
+use names.Named
 use rows.Rows
 use std.alloc.Heap
 use std.cmp.Eq
@@ -30,7 +30,7 @@ pub struct Link {
     /// Where they are, in bytes from the function's start.
     pub at: usize,
     pub kind: RelocationKind,
-    pub target: Id[Name],
+    pub target: Id[Named],
 }
 
 impl Code {
@@ -79,7 +79,7 @@ impl Code {
     }
 
     /// The four bytes at `at` hold an address.
-    pub fn link(self: &mut Self, at: usize, kind: RelocationKind, target: Id[Name]) {
+    pub fn link(self: &mut Self, at: usize, kind: RelocationKind, target: Id[Named]) {
         self.links.push(Link(at:, kind:, target:))
     }
 }

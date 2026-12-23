@@ -6,7 +6,7 @@ use aarch64.assembler.A64Assembler
 use aarch64.inst.{ImmOp, Inst, MulAddOp}
 use aarch64.reg.{SP, X0, X1, X2, X8}
 use extension.Extension
-use macro_assembler.{MacroAssembler, Mem}
+use machine.Mem
 use width.Width
 
 /// `write(fd, bytes, len)`.

@@ -1,0 +1,14 @@
+//- package
+name = "corpus.panic_sub_constants"
+allow_unsafe = ["hype.std"]
+dependencies = (std: (path: "../library/std"))
+//- main
+// Both numbers are known, and so is that the check fails, but the panic is still the program's.
+use std.out.{Out, print}
+
+fn main()
+        uses Out {
+    print("before")
+    let zero = 0_u8
+    print(zero - 5)
+}

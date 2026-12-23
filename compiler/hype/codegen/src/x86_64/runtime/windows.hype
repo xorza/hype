@@ -3,7 +3,7 @@
 //! what it is passed there, and takes its first arguments in `rcx`, `rdx`, `r8` and `r9`.
 
 use extension.Extension
-use macro_assembler.{MacroAssembler, Mem}
+use machine.{Machine, Mem}
 use names.Names
 use reg.Reg
 use width.Width

@@ -1,0 +1,201 @@
+use arguments.Convention
+use collections.id.{NO_RUN, Run}
+use ir.inst.Class
+use reg.{FpReg, Reg}
+use std.cmp.Eq
+use std.iter.Iterator
+use std.marker.Copy
+use std.panic.assert
+use std.vec.Vec
+
+/// A register of either kind, in one numbering: the general ones by their own numbers, then the
+/// floating-point ones.
+@derive(Copy, Eq)
+pub struct AnyReg { number: u8 }
+
+/// How many there may be of each kind: the stack pointer of aarch64 is the 33rd general one, and is
+/// never given to a value.
+comptime KIND_COUNT: u8 = 32
+
+/// How many registers there may be.
+pub comptime REGS_MAX: usize = 64
+
+impl AnyReg {
+    pub fn general(reg: Reg) -> Self {
+        assert(reg.number < KIND_COUNT)
+        AnyReg(number: reg.number)
+    }
+
+    pub fn float(reg: FpReg) -> Self {
+        assert(reg.number < KIND_COUNT)
+        AnyReg(number: KIND_COUNT + reg.number)
+    }
+
+    pub fn of(index: usize) -> Self {
+        assert(index < REGS_MAX)
+        AnyReg(number: u8.from(index))
+    }
+
+    pub fn index(self: Self) -> usize {
+        usize.from(self.number)
+    }
+
+    pub fn is_float(self: Self) -> bool {
+        self.number >= KIND_COUNT
+    }
+
+    /// The general one it is.
+    pub fn reg(self: Self) -> Reg {
+        assert(!self.is_float())
+        Reg(number: self.number)
+    }
+
+    /// The floating-point one it is.
+    pub fn fp(self: Self) -> FpReg {
+        assert(self.is_float())
+        FpReg(number: self.number - KIND_COUNT)
+    }
+}
+
+/// A set of registers.
+@derive(Copy, Eq)
+pub struct RegSet { bits: u64 }
+
+pub comptime NO_REGS: RegSet = RegSet(bits: 0)
+
+impl RegSet {
+    pub fn of(regs: &[AnyReg]) -> Self {
+        mut set = NO_REGS
+        for reg in regs {
+            set.add(*reg)
+        }
+        set
+    }
+
+    pub fn has(self: Self, reg: AnyReg) -> bool {
+        self.bits >> u64.from(reg.number) & 1 == 1
+    }
+
+    pub fn add(self: &mut Self, reg: AnyReg) {
+        self.bits |= 1 << u64.from(reg.number)
+    }
+
+    pub fn remove(self: &mut Self, reg: AnyReg) {
+        self.bits &= !(1 << u64.from(reg.number))
+    }
+
+    /// Those of either.
+    pub fn with_all(self: Self, other: RegSet) -> Self {
+        RegSet(bits: self.bits | other.bits)
+    }
+
+    pub fn iter(self: Self) -> RegsOf {
+        RegsOf(left: self.bits, next: 0)
+    }
+}
+
+/// Each register of a set, by its index.
+pub struct RegsOf {
+    /// Whether the set has each from `next` on, the lowest bit first.
+    left: u64,
+    next: u8,
+}
+
+impl Iterator for RegsOf {
+    type Item = AnyReg
+
+    fn next(self: &mut Self) -> Option[AnyReg] {
+        while self.left != 0 {
+            let reg = AnyReg(number: self.next)
+            let has = self.left & 1 == 1
+            self.left >>= 1
+            self.next += 1
+            if has {
+                return Some(reg)
+            }
+        }
+        None
+    }
+}
+
+/// The registers of an architecture on a system, by what they do.
+pub struct Registers {
+    /// Those a value may be in, of each kind, in the order they are taken: the ones a call loses
+    /// first.
+    pub general: Vec[AnyReg],
+    pub floats: Vec[AnyReg],
+    /// Those a call keeps, so a function gives them back as it found them.
+    pub kept: RegSet,
+    /// Those a call loses.
+    pub lost: RegSet,
+    /// One of each kind that no value is in: the instructions of one step use them on their way.
+    pub scratch: AnyReg,
+    pub float_scratch: AnyReg,
+    /// The table of a call through one, which passes no argument.
+    pub table: AnyReg,
+    /// How a function of Hype is called, on every system.
+    pub hype: Convention,
+    /// How a function of the system's library is called, or `None` where an executable links none.
+    pub external: Option[Convention],
+    /// What the results of a call are in, of each kind in turn.
+    pub results: Vec[AnyReg],
+    pub float_results: Vec[AnyReg],
+    /// What a system call of Linux takes: its number, then its six words. It gives the first of
+    /// `results`, and loses `syscall_lost`.
+    pub syscall: Vec[AnyReg],
+    pub syscall_lost: RegSet,
+}
+
+impl Registers {
+    /// Those that hold a value of a class.
+    pub fn bank(self: &Self, class: Class) -> &[AnyReg] {
+        if class == Class.Word { self.general.as_slice() } else { self.floats.as_slice() }
+    }
+}
+
+/// What an instruction, or a block's end, asks of the registers.
+@derive(Copy)
+pub struct Needs {
+    /// Of each value it reads by itself, in turn.
+    pub operands: Array[Need, 3],
+    /// The values it passes, a run of [`Selected`](select.Selected)'s.
+    pub passed: Run,
+    /// The register of its result, where that is one alone.
+    pub result: Option[AnyReg],
+    /// Those it loses, before it read all.
+    pub lost: RegSet,
+}
+
+/// Where an instruction reads a value.
+@derive(Copy, Eq)
+pub enum Need {
+    /// In any register.
+    Any,
+    In(reg: AnyReg),
+    /// In none: it is a constant or an address of the frame that the instruction holds itself.
+    Inside,
+}
+
+impl Needs {
+    /// Of an instruction that takes any registers.
+    pub fn any() -> Self {
+        Needs(operands: [Need.Any, Need.Any, Need.Any], passed: NO_RUN, result: None, lost: NO_REGS)
+    }
+}
+
+@test
+fn a_set_gives_its_registers_in_turn() {
+    let first = AnyReg.general(Reg(number: 3))
+    let last = AnyReg.float(FpReg(number: 31))
+    mut set = RegSet.of(&[last, first])
+    assert(set.has(first) && set.has(last))
+    assert(!set.has(AnyReg.general(Reg(number: 4))))
+    mut regs = set.iter()
+    assert(regs.next() == Some(first))
+    assert(regs.next() == Some(last))
+    assert(regs.next() == None)
+    // A float's register is told from the general one of its number.
+    assert(last.is_float() && last.index() == 63 && last.fp().number == 31)
+    assert(!first.is_float() && first.index() == 3 && first.reg().number == 3)
+    assert(NO_REGS.with_all(set) == set)
+}

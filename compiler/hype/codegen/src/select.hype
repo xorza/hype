@@ -1,0 +1,446 @@
+use aarch64.assembler.A64Assembler
+use arguments.{ArgLoc, Arguments}
+use collections.id.Run
+use draft.Draft
+use ir.function.{BlockId, ENTRY, End, Function}
+use ir.inst.{Access, Address, Callee, Class, Op, Scaled, ValueId}
+use ir.live.has_effect
+use ir.simplify.constant
+use machine.Machine
+use registers.{AnyReg, Need, Needs, Registers}
+use sema.program.Program
+use sema.program.layouts.repr
+use sema.value.bin_op.BinOp
+use std.alloc.Heap
+use std.cmp.max
+use std.marker.Copy
+use std.panic.{assert, panic}
+use std.vec.Vec
+use syntax.number_type.IntType
+use system.System
+use target.platform
+use x86_64.assembler.X64Assembler
+
+/// The instructions of a function as a machine takes them: which are still needed, each with what it
+/// asks of the registers.
+pub struct Selected {
+    /// By the index of the instruction, as it was but for the address of a load or a store, which
+    /// takes in what was added to it.
+    pub ops: Vec[Op],
+    /// What each asks, by its index, where it is needed.
+    pub needs: Vec[Needs],
+    /// What each block's end asks, by the block's index.
+    pub ends: Vec[Needs],
+    /// What calls and returns pass, in runs.
+    pub passes: Vec[Pass],
+    /// Where each parameter of the function comes.
+    pub incoming: Vec[ArgLoc],
+    /// The most bytes a call passes on the stack.
+    pub passed_size: u64,
+    /// The register that each value is best given in, by its index: the one it is passed in next.
+    pub hints: Vec[Option[AnyReg]],
+    /// How often each value is read, by its index, before and after selection.
+    counts_before: Vec[u32],
+    counts: Vec[u32],
+}
+
+/// A value and where it is passed.
+@derive(Copy)
+pub struct Pass { pub value: ValueId, pub to: ArgLoc }
+
+/// What every function of a program is selected for.
+@derive(Copy)
+pub struct Target { pub program: &Program, pub registers: &Registers }
+
+impl Selected {
+    pub fn new(heap: Heap) -> Self {
+        Selected(
+            ops: Vec.new(heap),
+            needs: Vec.new(heap),
+            ends: Vec.new(heap),
+            passes: Vec.new(heap),
+            incoming: Vec.new(heap),
+            passed_size: 0,
+            hints: Vec.new(heap),
+            counts_before: Vec.new(heap),
+            counts: Vec.new(heap),
+        )
+    }
+
+    /// Whether an instruction does something or gives what one that does reads by itself.
+    pub fn is_needed(self: &Self, function: &Function, value: ValueId) -> bool {
+        self.counts[value.index()] > 0 || has_effect(function, function.insts[value].op)
+    }
+
+    /// Whether something reads a value from a register.
+    pub fn is_read(self: &Self, value: ValueId) -> bool {
+        self.counts[value.index()] > 0
+    }
+
+    /// Selects a function's. It goes from the last instruction to the first, so what reads a value is
+    /// known before what gives it: a value is read after it is given in the blocks' order, but by a
+    /// jump back, and what a block takes stays.
+    pub fn select[M: Machine](self: &mut Self, machine: &M, target: Target, function: &Function) {
+        let count = function.insts.len()
+        self.ops.clear()
+        self.count_before(function)
+        self.needs.clear()
+        self.needs.resize(count, Needs.any())
+        self.ends.clear()
+        self.ends.resize(function.blocks.len(), Needs.any())
+        self.passes.clear()
+        self.passed_size = 0
+        self.hints.clear()
+        self.hints.resize(count, None)
+        self.counts.clear()
+        self.counts.resize(count, 0)
+        self.take_params(target.registers, function)
+        for from_last in 1..function.blocks.len() + 1 {
+            let block = BlockId.new(function.blocks.len() - from_last)
+            self.end(machine, target, function, block)
+            let insts = function.blocks[block].insts
+            for from_last in 1..insts.len() + 1 {
+                self.inst(machine, target, function, block, ValueId.new(insts.end() - from_last))
+            }
+        }
+    }
+
+    fn count_before(self: &mut Self, function: &Function) {
+        self.counts_before.clear()
+        self.counts_before.resize(function.insts.len(), 0)
+        for inst in &function.insts {
+            self.ops.push(inst.op)
+            for value in inst.op.operands().own() {
+                self.counts_before[value.index()] += 1
+            }
+        }
+        for block in &function.blocks {
+            for value in block.end.operands().own() {
+                self.counts_before[value.index()] += 1
+            }
+        }
+        for value in &function.values {
+            self.counts_before[value.index()] += 1
+        }
+    }
+
+    fn take_params(self: &mut Self, registers: &Registers, function: &Function) {
+        self.incoming.clear()
+        mut arguments = Arguments.of(&registers.hype)
+        for param in function.blocks[ENTRY].params {
+            let class = function.insts[ValueId.new(param)].class
+            let loc = arguments.next(&registers.hype, class, 8)
+            self.incoming.push(loc)
+        }
+    }
+
+    fn end[M: Machine](
+        self: &mut Self,
+        machine: &M,
+        target: Target,
+        function: &Function,
+        block: BlockId,
+    ) {
+        let end = function.blocks[block].end
+        let needs = match end {
+            .Branch(test:, ..) => machine.test_needs(function, test),
+            .Return(values) => self.passing(|to| to.results(target.registers, function, values)),
+            .Jump(args:, ..) => {
+                for value in function.list(args) {
+                    self.counts[value.index()] += 1
+                }
+                return
+            },
+            .Stop => return,
+        }
+        self.ends[block.index()] = needs
+        self.read(end.operands().own(), needs)
+    }
+
+    /// What passes the values that `pass` adds to those passed.
+    fn passing(self: &mut Self, pass: &fn(&mut Self)) -> Needs {
+        let start = self.passes.len()
+        pass(self)
+        mut needs = Needs.any()
+        needs.passed = Run.new(start, self.passes.len())
+        for nth in needs.passed {
+            let (value:, to:) = (value: self.passes[nth].value, to: self.passes[nth].to)
+            self.counts[value.index()] += 1
+            if to is .Reg(reg) {
+                self.hints[value.index()] = Some(reg)
+            }
+        }
+        needs
+    }
+
+    /// Counts what an instruction reads by itself.
+    fn read(self: &mut Self, operands: &[ValueId], needs: Needs) {
+        for nth in 0..operands.len() {
+            let value = operands[nth]
+            match needs.operands[nth] {
+                .Inside => continue,
+                .In(reg) => self.hints[value.index()] = Some(reg),
+                .Any => { },
+            }
+            self.counts[value.index()] += 1
+        }
+    }
+
+    fn inst[M: Machine](
+        self: &mut Self,
+        machine: &M,
+        target: Target,
+        function: &Function,
+        block: BlockId,
+        value: ValueId,
+    ) {
+        if !self.is_needed(function, value) {
+            return
+        }
+        let registers = target.registers
+        let op = match function.insts[value].op {
+            .Load(access:, from:) => {
+                Op.Load(access:, from: self.address(machine, function, access, from))
+            },
+            .Store(access:, to:, value:) => {
+                Op.Store(access:, to: self.address(machine, function, access, to), value:)
+            },
+            op => op,
+        }
+        let needs = match op {
+            .Const(..) | .Undefined | .Name(..) | .Slot(..) | .Param => return,
+            .Given(call:, nth:) => {
+                mut needs = Needs.any()
+                needs.result = Some(result(registers, function, call, nth))
+                self.needs[value.index()] = needs
+                return
+            },
+            .Call(callee:, args:) => {
+                mut needs = self.passing(|to| to.arguments(target, function, callee, args))
+                if callee is .Slot(..) {
+                    needs.operands[0] = Need.In(registers.table)
+                }
+                // A call that does not return loses nothing that is read.
+                if !(function.blocks[block].end is .Stop) {
+                    needs.lost = registers.lost
+                }
+                needs
+            },
+            .Syscall(args:, ..) => {
+                mut needs = self.passing(|to| {
+                    let args = function.list(args)
+                    for nth in 0..args.len() {
+                        let to_reg = ArgLoc.Reg(registers.syscall[nth])
+                        to.passes.push(Pass(value: args[nth], to: to_reg))
+                    }
+                })
+                needs.lost = registers.syscall_lost
+                needs.result = Some(registers.results[0])
+                needs
+            },
+            _ => machine.needs(function, op),
+        }
+        self.ops[value.index()] = op
+        self.needs[value.index()] = needs
+        self.read(op.operands().own(), needs)
+    }
+
+    /// The registers of what a function gives.
+    fn results(self: &mut Self, registers: &Registers, function: &Function, values: Run) {
+        mut words = 0_usize
+        mut floats = 0_usize
+        for value in function.list(values) {
+            let to = if function.insts[*value].class == Class.Word {
+                words += 1
+                registers.results[words - 1]
+            } else {
+                floats += 1
+                registers.float_results[floats - 1]
+            }
+            self.passes.push(Pass(value: *value, to: ArgLoc.Reg(to)))
+        }
+    }
+
+    /// Where the arguments of a call travel.
+    fn arguments(self: &mut Self, target: Target, function: &Function, callee: Callee, args: Run) {
+        let registers = target.registers
+        let args = function.list(args)
+        mut size = 0_u64
+        match callee {
+            .Function(..) | .Slot(..) => {
+                mut arguments = Arguments.of(&registers.hype)
+                for value in args {
+                    let class = function.insts[*value].class
+                    let to = arguments.next(&registers.hype, class, 8)
+                    self.passes.push(Pass(value: *value, to:))
+                }
+                size = arguments.stack_size
+            },
+            .Extern(callee) => {
+                let convention = registers.external.as_ref() else {
+                    panic("an external function is of a library that is linked")
+                }
+                mut arguments = Arguments.of(convention)
+                mut nth = 0_usize
+                for param in target.program.signature_types(callee).params {
+                    let scalar = match repr(target.program, *param) {
+                        .Scalar(scalar) => scalar,
+                        _ => panic("an external function takes scalars"),
+                    }
+                    let access = Access.of(scalar) else { continue }
+                    let to = arguments.next(convention, access.class(), access.bytes())
+                    self.passes.push(Pass(value: args[nth], to:))
+                    nth += 1
+                }
+                for value in &args[nth..] {
+                    let class = function.insts[*value].class
+                    let (loc:, also:) = arguments.next_variadic(convention, class)
+                    self.passes.push(Pass(value: *value, to: loc))
+                    if also is Some(also) {
+                        self.passes.push(Pass(value: *value, to: ArgLoc.Reg(also)))
+                    }
+                }
+                size = arguments.stack_size
+            },
+        }
+        self.passed_size = max(self.passed_size, size)
+    }
+
+    /// An address with the sums it is of taken in, as far as the machine reaches: a constant always,
+    /// and an index where nothing else reads the sum.
+    fn address[M: Machine](
+        self: &Self,
+        machine: &M,
+        function: &Function,
+        access: Access,
+        address: Address,
+    ) -> Address {
+        mut address = address
+        // Each step goes to a value given before, so it ends.
+        loop {
+            let (lhs:, rhs:) = match function.insts[address.base].op {
+                .Int(op: .AddWrapping, ty:, lhs:, rhs:) if ty.bits() == 64 => (lhs:, rhs:),
+                _ => return address,
+            }
+            let scale = match address.index {
+                Some(index) => Some(index.by),
+                None => None,
+            }
+            if constant(function, rhs) is Some(more) {
+                let offset = offset_from(address.offset, more) else { return address }
+                if !machine.reaches(access, scale, offset) {
+                    return address
+                }
+                address.base = lhs
+                address.offset = offset
+                continue
+            }
+            if address.index is Some(_) || self.counts_before[address.base.index()] != 1 {
+                return address
+            }
+            let (base:, index:) = match scaled(function, rhs), scaled(function, lhs) {
+                Some(index), _ => (base: lhs, index:),
+                _, Some(index) => (base: rhs, index:),
+                None, None => (base: lhs, index: Scaled(value: rhs, by: 1)),
+            }
+            if !machine.reaches(access, Some(index.by), address.offset) {
+                return address
+            }
+            address.base = base
+            address.index = Some(index)
+        }
+    }
+}
+
+/// The sum of two offsets, where it is one.
+fn offset_from(offset: i32, more: u64) -> Option[i32] {
+    let sum = i64.from(offset).wrapping_add(i64.wrapping_from(more))
+    let is_offset = sum >= -0x8000_0000 && sum <= 0x7fff_ffff
+    is_offset.then(|| i32.from(sum))
+}
+
+/// What a word is by a scale of an address: 2, 4 or 8.
+fn scaled(function: &Function, value: ValueId) -> Option[Scaled] {
+    let (ty:, lhs:, rhs:) = match function.insts[value].op {
+        .Int(op: .Shl, ty:, lhs:, rhs:) => (ty:, lhs:, rhs:),
+        _ => return None,
+    }
+    let by: u8 = match constant(function, rhs) {
+        Some(1) => 2,
+        Some(2) => 4,
+        Some(3) => 8,
+        _ => return None,
+    }
+    (ty.bits() == 64).then(|| Scaled(value: lhs, by:))
+}
+
+/// The register that holds what a call gives, by its position among its results.
+fn result(registers: &Registers, function: &Function, call: ValueId, nth: u32) -> AnyReg {
+    let first = call.index() + 1
+    let last = first + usize.from(nth)
+    let is_word = function.insts[ValueId.new(last)].class == Class.Word
+    mut before = 0_usize
+    for other in first..last {
+        if (function.insts[ValueId.new(other)].class == Class.Word) == is_word {
+            before += 1
+        }
+    }
+    if is_word { registers.results[before] } else { registers.float_results[before] }
+}
+
+/// The address of the load that a function ends with, as a machine takes it: of
+/// `base + (index << shift) + offset`, whose sum without the offset a store reads too where
+/// `is_shared`.
+fn selects[M: Machine](heap: Heap, shift: u64, offset: u64, is_shared: bool, expected: Address) {
+    let word = Class.Word
+    let usize_ty = IntType.Usize
+    mut draft = Draft.new(heap)
+    draft.block(&[word, word]).drop()
+    let (base:, index:) = (base: ValueId.new(0), index: ValueId.new(1))
+    let by = draft.give(word, Op.Const(shift))
+    let scaled = draft.give(word, Op.Int(op: BinOp.Shl, ty: usize_ty, lhs: index, rhs: by))
+    let op = BinOp.AddWrapping
+    let sum = draft.give(word, Op.Int(op:, ty: usize_ty, lhs: base, rhs: scaled))
+    let more = draft.give(word, Op.Const(offset))
+    let at = draft.give(word, Op.Int(op:, ty: usize_ty, lhs: sum, rhs: more))
+    if is_shared {
+        let to = Address(base:, index: None, offset: 0)
+        draft.give(Class.Nothing, Op.Store(access: Access.Word, to:, value: sum)).drop()
+    }
+    let from = Address(base: at, index: None, offset: 0)
+    let load = draft.give(word, Op.Load(access: Access.Word, from:))
+    let values = draft.function.push_list(&[load])
+    draft.end(End.Return(values))
+
+    let target = platform.Target.from_name("x86_64-linux") else {
+        panic("the compiler names the target")
+    }
+    let program = Program.new(heap, target)
+    let registers = M.registers(heap, System.Linux)
+    let target = Target(program: &program, registers: &registers)
+    mut selected = Selected.new(heap)
+    selected.select(&M.new(heap), target, &draft.function)
+    assert(selected.ops[load.index()] == Op.Load(access: Access.Word, from: expected))
+    // A sum that every address took in is written no more.
+    assert(selected.is_needed(&draft.function, at) == (expected.base == at))
+    assert(selected.is_needed(&draft.function, sum) == (expected.base != base || is_shared))
+}
+
+@test
+fn an_address_takes_in_the_sums_it_is_of(heap: Heap) {
+    let (base:, index:, sum:) = (base: ValueId.new(0), index: ValueId.new(1), sum: ValueId.new(4))
+    let whole = Address(base:, index: Some(Scaled(value: index, by: 8)), offset: 16)
+    selects[X64Assembler](heap, 3, 16, false, whole)
+    // aarch64 adds an index or an offset, not both, and the offset is the first met.
+    selects[A64Assembler](heap, 3, 16, false, Address(base: sum, index: None, offset: 16))
+    selects[A64Assembler](heap, 3, 0, false, Address(base:, index: whole.index, offset: 0))
+    // An index multiplied by 4 is not one of a word there.
+    selects[A64Assembler](heap, 2, 0, false, Address(base: sum, index: None, offset: 0))
+    // Not where something else reads the sum, which is in a register then.
+    selects[X64Assembler](heap, 3, 16, true, Address(base: sum, index: None, offset: 16))
+    // One that is multiplied by 16 is a word by itself, and an offset past 31 bits is added before.
+    let multiplied = Some(Scaled(value: ValueId.new(3), by: 1))
+    selects[X64Assembler](heap, 4, 16, false, Address(base:, index: multiplied, offset: 16))
+    let past = Address(base: ValueId.new(6), index: None, offset: 0)
+    selects[X64Assembler](heap, 3, 0x8000_0000, false, past)
+}

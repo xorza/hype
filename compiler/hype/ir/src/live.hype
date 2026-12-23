@@ -1,5 +1,4 @@
-use collections.id.Id
-use function.{BlockId, ENTRY, End, Function}
+use function.{BlockId, ENTRY, Function}
 use inst.{Op, ValueId}
 use preds.Preds
 use simplify.may_panic
@@ -88,7 +87,7 @@ impl Live {
 }
 
 /// Whether an instruction does more than give a value.
-fn has_effect(function: &Function, op: Op) -> bool {
+pub fn has_effect(function: &Function, op: Op) -> bool {
     match op {
         .Int(op:, ty:, rhs:, ..) => may_panic(function, op, ty, rhs),
         .Store(..) |

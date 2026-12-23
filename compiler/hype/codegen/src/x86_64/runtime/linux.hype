@@ -3,7 +3,7 @@
 //! `rcx` and `r11`.
 
 use extension.Extension
-use macro_assembler.{MacroAssembler, Mem}
+use machine.Mem
 use reg.Reg
 use width.Width
 use x86_64.assembler.X64Assembler

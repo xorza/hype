@@ -112,12 +112,12 @@ fn add(a: i32, b: i32) -> i32 {
     a + b
 }
 
-fn pick(is_first: bool) -> i32 {
-    mut value = 1_i32
+fn pick(is_first: bool, n: i32) -> i32 {
+    mut value = n + 1
     if is_first {
-        value = 2
+        value += 2
     } else {
-        value = 3
+        value -= 3
     }
     value
 }
@@ -139,7 +139,7 @@ impl T {
 }
 
 fn main() {
-    pick(true).drop()
+    pick(true, 5).drop()
     count(2)
     T(x: 1).get().drop()
     t.get().drop()
@@ -182,11 +182,13 @@ fn a_step_of_a_body_begins_a_row() {
         // is the sum's.
         assert_eq!(places("add"), [(1, 4), (2, 5), (3, 1), (2, 5)], "{target}");
         let lines = |name: &str| -> Vec<u32> { places(name).iter().map(|at| at.0).collect() };
-        // Each way of an `if` is of its own lines, and neither goes back to the `if` as it ends.
-        assert_eq!(lines("pick"), [5, 6, 7, 8, 10, 12, 13], "{target}");
+        // Each way of an `if` is of its own lines, and neither goes back to the `if` as it ends. No
+        // instruction is of line 12, as the value is in its register. The panics are last, and the way
+        // of the `else` comes first, by the order of the form.
+        assert_eq!(lines("pick"), [5, 6, 7, 10, 8, 13, 6, 10, 8], "{target}");
         // The end of a loop's body goes on to the condition, and the call in it to the next step.
-        // The last is where the sum's panic is.
-        assert_eq!(lines("count"), [15, 16, 17, 18, 19, 21, 23, 21], "{target}");
+        // The sum's panic goes on with the sum's line, and the loop is after what follows it.
+        assert_eq!(lines("count"), [15, 17, 23, 18, 19, 21], "{target}");
 
         if target == WINDOWS {
             check_pdb(&file, &above.join("a.pdb"), target);

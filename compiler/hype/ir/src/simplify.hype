@@ -2,7 +2,7 @@
 //! A panic stays where the language has one, and each result is the interpreter's.
 
 use function.Function
-use inst.{Access, Class, Cond, Op, Test, ValueId}
+use inst.{Class, Cond, Op, Test, ValueId}
 use sema.value.bin_op.BinOp
 use sema.value.conversion.{Conversion, ConvertTy}
 use sema.value.int

@@ -1,9 +1,16 @@
+use allocate.Allocator
+use check_plan.check
 use code.Link
-use emitter.{Buffers, Emitter}
+use emit.{Buffers, Emitter}
 use error.CodegenError
 use frame.Frame
-use macro_assembler.{MacroAssembler, Parts, Start, Status}
-use names.{Item, Name, Names}
+use ir.name.Name
+use ir.program.Functions
+use machine.{Machine, Start, Status}
+use names.{Item, Names}
+use plan.Plan
+use registers.Registers
+use select.{Selected, Target}
 use sema.program.Program
 use sema.program.instance.{Instance, InstanceId}
 use sema.program.layouts.repr
@@ -11,6 +18,7 @@ use sema.program.names.instance_path
 use sema.value.scalar.{Repr, Scalar}
 use source.source_file.FileId
 use std.alloc.Heap
+use std.cmp.Eq
 use std.marker.Copy
 use std.panic.{assert, panic}
 use std.string.String
@@ -20,7 +28,11 @@ use system.System
 
 /// What one thread writes functions with, and the functions it wrote, one after another.
 pub struct Writer[M] {
+    heap: Heap,
     asm: M,
+    selected: Selected,
+    allocator: Allocator,
+    plan: Plan,
     frame: Frame,
     buffers: Buffers,
     pub names: Names,
@@ -63,17 +75,29 @@ pub struct Ends {
 @derive(Copy)
 pub struct Job {
     pub program: &Program,
+    /// Its functions.
+    pub functions: &Functions,
     /// The program's `main`.
     pub entry: InstanceId,
     /// What the program runs on, which the code that starts and ends it asks.
     pub system: System,
-    pub parts: &Parts,
+    pub registers: &Registers,
+    pub verify: Verify,
 }
 
-impl[M: MacroAssembler] Writer[M] {
+/// Whether what is read of each register is held to be what was put there, which only the compiler's
+/// own tests ask.
+@derive(Copy, Eq)
+pub enum Verify { Skip, Every }
+
+impl[M: Machine] Writer[M] {
     pub fn new(heap: Heap) -> Self {
         Writer(
+            heap:,
             asm: M.new(heap),
+            selected: Selected.new(heap),
+            allocator: Allocator.new(heap),
+            plan: Plan.new(heap),
             frame: Frame.new(heap),
             buffers: Buffers.new(heap),
             names: Names.new(heap),
@@ -147,7 +171,7 @@ impl[M: MacroAssembler] Writer[M] {
         match item {
             .Start => {
                 let main = self.names.function(Item.Instance(job.entry))
-                let words = self.names.name(Name.StartData)
+                let words = self.names.data(Name.StartData)
                 let ret = program.signature_types(job.entry).ret
                 let status = if repr(program, ret) == Repr.Scalar(Scalar.Unit) {
                     Status.Zero
@@ -172,29 +196,35 @@ impl[M: MacroAssembler] Writer[M] {
                 let run = self.names.function(Item.Instance(runtime))
                 self.asm.write_thread_entry(&mut self.names, system, run)
             },
-            .Heap(runtime) => {
-                let state = self.names.name(Name.HeapState(runtime))
-                let target = self.names.function(Item.Instance(runtime))
-                let arg_count = program.signature_types(runtime).params.len() - 1
-                self.asm.write_heap(state, target, arg_count)
-            },
             .Instance(instance) => {
-                let mir = program.mir(instance)
-                if !self.frame.lay_out(program, mir, &mut self.buffers.arguments, job.parts) {
+                let registers = job.registers
+                let function = job.functions.list.get(&instance) else {
+                    panic("a function that is named is built")
+                }
+                self.selected.select(&self.asm, Target(program:, registers:), function)
+                self.allocator.allocate(function, &self.selected, registers, &mut self.plan)
+                if job.verify == Verify.Every {
+                    let plan = &self.plan
+                    if check(self.heap, function, &self.selected, registers, plan) is Err(fault) {
+                        let path = instance_path(program, program.instances[instance])
+                        panic("the registers of `${path}` are wrong: ${fault}")
+                    }
+                }
+                if !self.frame.lay_out(function, &self.plan, self.selected.passed_size) {
                     fail CodegenError.FrameTooLarge(instance)
                 }
                 mut emitter = Emitter(
                     program:,
-                    instance:,
-                    mir:,
+                    function:,
+                    selected: &self.selected,
+                    registers:,
+                    plan: &self.plan,
                     frame: &self.frame,
-                    parts: job.parts,
                     asm: &mut self.asm,
                     names: &mut self.names,
                     buffers: &mut self.buffers,
-                    system:,
                 )
-                emitter.emit()?
+                emitter.emit()
             },
         }
         if !self.asm.finish() {
@@ -213,10 +243,6 @@ fn push_symbol(out: &mut String, program: &Program, item: Item) {
         .Start => out.append("_start"),
         .Panic => out.append("panic"),
         .ThreadEntry(..) => out.append("thread"),
-        .Heap(runtime) => {
-            out.append("heap.")
-            out.append(instance_path(program, program.instances[runtime]))
-        },
         .Instance(value) => out.append(instance_path(program, program.instances[value])),
     }
 }

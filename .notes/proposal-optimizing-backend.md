@@ -11,7 +11,7 @@ Inlining and registers are worth 2.5 times each there, and multiply. Neither alo
 ## The stages
 
 ```text
-Mir ─build→ Ir ─rewrite→ Ir ─inline, callees first→ Ir ─rewrite→ Ir ─select→ Ir ─spill, assign→ Ir + registers ─emit→ code
+Mir ─build→ Ir ─rewrite→ Ir ─inline, callees first→ Ir ─rewrite→ Ir ─select→ Ir ─allocate→ Ir + registers ─emit→ code
             └──────────────── package `ir`, for every target ──────┘  └────────────── package `codegen` ──────────────┘
 ```
 
@@ -127,10 +127,11 @@ pub trait Machine {
 
 ### Registers
 
-- **Values are spilled first and given registers after**, as QBE does. In SSA form [the two come
-  apart](https://compilers.cs.uni-saarland.de/projects/ssara/): once no point holds more values than there are registers,
-  one walk down the dominator tree places them all. Spilled is what is used farthest ahead, a loop counting as far. What
-  must be in one register, as a division's operands, is moved there first. Refused:
+- **One walk over the blocks gives registers**, and frees the one whose value is read farthest ahead, a loop counting as
+  far, as [Go's](https://go.dev/src/cmd/compile/internal/ssa/regalloc.go). A value that leaves its register is written to
+  memory once, where it is given, and the ways between blocks move what differs. Refused: spilling first and registers
+  after, as [SSA form lets](https://compilers.cs.uni-saarland.de/projects/ssara/), which gives a value loaded again a new
+  name, so the form is rewritten;
   [regalloc2](https://cfallin.org/blog/2022/06/09/cranelift-regalloc2/)'s search over ranges it splits and evicts, better
   where registers are short and far more to write; graph coloring, to which [QBE](https://c9x.me/compile/) calls its own
   way "simpler and faster".
@@ -166,12 +167,6 @@ pub trait Machine {
 
 Each batch leaves the gate green. The compiler in Rust changes in none.
 
-- [ ] **3. Registers.** `Machine` for both architectures over the present encoders; `select`, `spill`, `assign`, the moves
-  of a jump in parallel, `emit`; the convention, with the runtime's few functions; the checker of `--verify`. Cases: more
-  values than registers, of each class and across a call; a swap in a loop; a division and a shift with their registers
-  taken; a value of 4 leaves and of 5, as an argument past the last register; a frame over a page. Every case of
-  `tests/run/` and `tests/target/`, on all four systems. Then the one pass, `Parts` and `MacroAssembler` are deleted.
-  *Expected: 4 to 5 s.*
 - [ ] **4. Inlining.** The graph and its layers; the size limits, set by measurement; calls through known tables; `sema`
   keeps `@inline` and `@cold`. Cases: a ring; a function called once; a closure through `each`; a panic inside, whose line
   stays; two builds with different numbers of threads give the same bytes. *Expected: about 3 s.*
@@ -194,3 +189,7 @@ Each batch leaves the gate green. The compiler in Rust changes in none.
 
 - **2, the way to values.** Dominance frontiers in place of [Braun et al.](https://c9x.me/compile/bib/braun13cc.pdf): theirs
   gives a loop its parameters before its end is known and takes back those not needed, an edit of what is written.
+- **3, how registers are given.** One walk in place of a pass that spills and one that assigns, as decided above now.
+- **3, selection stands beside the form.** `Selected` says which instructions are left and what each asks of the
+  registers, and `Plan` where each value is. So the form knows no machine, and `ir` holds it to one set of rules.
+- **3, what it gained.** The compiler checks itself in 4.9 s, where it took 9.7, and is 5.7 MB, where it was 7.9.

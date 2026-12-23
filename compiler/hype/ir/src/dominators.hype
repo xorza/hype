@@ -2,7 +2,6 @@ use collections.id.{Id, NO_RUN}
 use function.{BlockId, ENTRY, End, Function, Origin}
 use inst.{Class, Cond, Inst, Op, Test}
 use std.alloc.Heap
-use std.iter.Iterator
 use std.panic.{assert, panic}
 use std.vec.Vec
 use syntax.node.NodeId

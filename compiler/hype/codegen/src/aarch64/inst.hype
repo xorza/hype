@@ -1,9 +1,10 @@
 use aarch64.reg.{LR, ZR, fp, or_sp, or_zr}
 use extension.Extension
+use ir.inst
 use reg.{FpReg, Reg}
 use std.cmp.Eq
 use std.marker.Copy
-use std.panic.assert
+use std.panic.{assert, panic}
 use syntax.number_type.FloatType
 use width.Width
 
@@ -14,6 +15,8 @@ pub enum Inst {
     /// `movz rd, #imm, lsl #(16 * word)`: the register is `imm` at one of its four 16-bit
     /// words and zero elsewhere.
     MovZ(rd: Reg, imm: u64, word: u64),
+    /// `movn`: as `MovZ`, with every bit of the register turned.
+    MovN(rd: Reg, imm: u64, word: u64),
     /// `movk`: one 16-bit word of the register is set and the others are kept.
     MovK(rd: Reg, imm: u64, word: u64),
     /// `add`, `adds`, `sub` or `subs` of a register and a number, which is below 4096 or a
@@ -22,10 +25,15 @@ pub enum Inst {
     Imm(op: ImmOp, rd: Reg, rn: Reg, imm: u64),
     /// `rd = rn op rm`.
     Binary(op: BinaryOp, rd: Reg, rn: Reg, rm: Reg),
+    /// `and`, `orr` or `eor` of a register and a number, one of those [`Mask`] is of. `rd` may be the
+    /// zero register, and with `Ands` it sets the flags, as `tst`.
+    Logical(op: LogicalOp, rd: Reg, rn: Reg, mask: Mask),
     /// `madd` and `msub`: `rd = ra + rn * rm` and `rd = ra - rn * rm`.
     MulAdd(op: MulAddOp, rd: Reg, rn: Reg, rm: Reg, ra: Reg),
     /// `sbfm` and `ubfm`, which `sbfx`, `ubfx` and `asr` by a number are written as.
     Bitfield(extension: Extension, rd: Reg, rn: Reg, immr: u64, imms: u64),
+    /// `cmp rn, rm` with `rm` extended from its low bytes, which are not all 8.
+    CmpExtended(width: Width, extension: Extension, rn: Reg, rm: Reg),
     /// `cset`: 1 where the condition holds and 0 where not.
     Cset(rd: Reg, cond: Cond),
     /// `ccmp rn, #imm, #nzcv, cond`: the flags of `rn - imm` where the condition holds, and
@@ -36,6 +44,14 @@ pub enum Inst {
     Load(width: Width, extension: Extension, rt: Reg, base: Reg, offset: u64),
     /// `str` and its narrower forms, addressed as a load.
     Store(width: Width, rt: Reg, base: Reg, offset: u64),
+    /// As `Load`, from `base + index`, the index multiplied by the bytes read where `is_scaled`.
+    LoadAt(width: Width, extension: Extension, rt: Reg, base: Reg, index: Reg, is_scaled: bool),
+    StoreAt(width: Width, rt: Reg, base: Reg, index: Reg, is_scaled: bool),
+    /// `ldr` of the low bytes of a floating-point register, the rest zero, addressed as `Load`.
+    LoadFp(width: FpWidth, rt: FpReg, base: Reg, offset: u64),
+    StoreFp(width: FpWidth, rt: FpReg, base: Reg, offset: u64),
+    LoadFpAt(width: FpWidth, rt: FpReg, base: Reg, index: Reg, is_scaled: bool),
+    StoreFpAt(width: FpWidth, rt: FpReg, base: Reg, index: Reg, is_scaled: bool),
     /// `ldar`: the 8 bytes at `base`, an address that is a multiple of 8, read before any that a
     /// later instruction reads or writes, and after every `stlr` and `stlxr` before it.
     Ldar(rt: Reg, base: Reg),
@@ -57,6 +73,9 @@ pub enum Inst {
     Bl(offset: i64),
     /// `b.cond`: 19 bits with a sign.
     BCond(cond: Cond, offset: i64),
+    /// `cbz`, and `cbnz` where not `is_zero`: to where a register is zero, or is not, as far as
+    /// `b.cond`.
+    Cbz(is_zero: bool, rt: Reg, offset: i64),
     /// `blr rn`: a call of the function whose address the register holds.
     Blr(rn: Reg),
     /// `ret`, to `x30`.
@@ -69,6 +88,8 @@ pub enum Inst {
     FmovToFp(size: FloatSize, rd: FpReg, rn: Reg),
     /// `fmov` of a floating-point register's bits to a general one, the rest of it zero.
     FmovFromFp(size: FloatSize, rd: Reg, rn: FpReg),
+    /// `fmov` between two floating-point registers.
+    Fmov(rd: FpReg, rn: FpReg),
     Float(op: FloatOp, size: FloatSize, rd: FpReg, rn: FpReg, rm: FpReg),
     Fneg(size: FloatSize, rd: FpReg, rn: FpReg),
     /// `fcmp`: the flags of comparing two floats.
@@ -85,6 +106,14 @@ pub enum Inst {
 
 @derive(Copy, Eq)
 pub enum ImmOp { Add, Adds, Sub, Subs }
+
+@derive(Copy, Eq)
+pub enum LogicalOp { And, Orr, Eor, Ands }
+
+/// A number that a logical instruction holds: a run of ones, turned round in an element of 2, 4, 8,
+/// 16, 32 or 64 bits that fills the register.
+@derive(Copy, Eq)
+pub struct Mask { immr: u64, imms: u64, is_whole: bool }
 
 @derive(Copy, Eq)
 pub enum BinaryOp {
@@ -122,8 +151,10 @@ pub enum Cond {
     Lo,
     /// Negative, and a float below.
     Mi,
-    /// A signed overflow.
+    Pl,
+    /// A signed overflow, and a comparison with a NaN.
     Vs,
+    Vc,
     /// Unsigned above.
     Hi,
     /// Unsigned at most, and a float at most.
@@ -141,6 +172,10 @@ pub enum FloatSize {
     /// An `f64`.
     D,
 }
+
+/// How many bytes of a floating-point register a load or a store moves: 1, 2, 4, 8 or 16.
+@derive(Copy, Eq)
+pub enum FpWidth { B, H, S, D, Q }
 
 @derive(Copy, Eq)
 pub enum FloatOp { Add, Sub, Mul, Div }
@@ -182,15 +217,15 @@ pub fn sign_of(rd: Reg, rn: Reg) -> Inst {
     Inst.Bitfield(extension: Extension.Sign, rd:, rn:, immr: 63, imms: 63)
 }
 
-/// Whether a load or a store of `width` reaches `offset` from its base by itself.
-pub fn is_scaled(offset: u64, width: Width) -> bool {
-    offset % width.bytes() == 0 && offset / width.bytes() < 1 << 12
+/// Whether a load or a store of `bytes` reaches `offset` from its base by itself.
+pub fn is_scaled(offset: u64, bytes: u64) -> bool {
+    offset % bytes == 0 && offset / bytes < 1 << 12
 }
 
 /// An offset as a load and a store hold it: counted in the bytes they move, in 12 bits.
-fn scaled(offset: u64, width: Width) -> u64 {
-    assert(is_scaled(offset, width))
-    offset / width.bytes()
+fn scaled(offset: u64, bytes: u64) -> u64 {
+    assert(is_scaled(offset, bytes))
+    offset / bytes << 10
 }
 
 /// The low `bits` bits of a number that fits them with a sign.
@@ -206,6 +241,11 @@ fn moved(rt: Reg, base: Reg) -> u64 {
     or_sp(base) << 5 | or_zr(rt)
 }
 
+/// The index of a load or a store, all 64 bits of it.
+fn indexed(index: Reg, is_scaled: bool) -> u64 {
+    or_zr(index) << 16 | 0x6800 | (if is_scaled { 1_u64 << 12 } else { 0 })
+}
+
 fn unsigned_bit(extension: Extension) -> u64 {
     match extension {
         .Sign => 0,
@@ -213,7 +253,98 @@ fn unsigned_bit(extension: Extension) -> u64 {
     }
 }
 
+impl ImmOp {
+    /// The one that adds where this takes away.
+    pub fn turned(self: Self) -> Self {
+        match self {
+            .Add => ImmOp.Sub,
+            .Adds => ImmOp.Subs,
+            .Sub => ImmOp.Add,
+            .Subs => ImmOp.Adds,
+        }
+    }
+}
+
+impl Mask {
+    /// The one of a number, or `None` where there is none: of all zeros, all ones and most others.
+    pub fn new(bits: u64) -> Option[Self] {
+        if bits == 0 || bits == 0xffff_ffff_ffff_ffff {
+            return None
+        }
+        // The smallest element whose repetition the number is.
+        mut size = 64_u64
+        while size > 2 {
+            let half = size / 2
+            let low = (1 << half) - 1
+            if bits & low != bits >> half & low {
+                break
+            }
+            size = half
+        }
+        let ones = if size == 64 { 0xffff_ffff_ffff_ffff } else { (1_u64 << size) - 1 }
+        let element = bits & ones
+        // Turned until the run starts at the lowest bit: one there, and none at the top.
+        mut turned = element
+        mut turns = 0_u64
+        while turned & 1 == 0 || turned >> (size - 1) & 1 == 1 {
+            turned = (turned >> 1 | (turned & 1) << (size - 1)) & ones
+            turns += 1
+        }
+        mut count = 0_u64
+        while turned & 1 == 1 {
+            turned >>= 1
+            count += 1
+        }
+        if turned != 0 {
+            return None
+        }
+        // The size is told by the ones above the zero bit of `imms`, and by the bit of a whole one.
+        let imms = (0_u64.wrapping_sub(2 * size) | (count - 1)) & 0x3f
+        Some(Mask(immr: (size - turns) % size, imms:, is_whole: size == 64))
+    }
+
+    fn fields(self: Self) -> u64 {
+        (if self.is_whole { 1_u64 << 22 } else { 0 }) | self.immr << 16 | self.imms << 10
+    }
+}
+
 impl Cond {
+    /// The one that holds of two words as this one of a function in the form does.
+    pub fn of(cond: inst.Cond) -> Self {
+        match cond {
+            .Eq => Cond.Eq,
+            .Ne => Cond.Ne,
+            .Lt => Cond.Lt,
+            .Le => Cond.Le,
+            .Gt => Cond.Gt,
+            .Ge => Cond.Ge,
+            .Below => Cond.Lo,
+            .BelowEq => Cond.Ls,
+            .Above => Cond.Hi,
+            .AboveEq => Cond.Hs,
+        }
+    }
+
+    /// The one that holds exactly where this does not.
+    pub fn negated(self: Self) -> Self {
+        match self {
+            .Eq => Cond.Ne,
+            .Ne => Cond.Eq,
+            .Hs => Cond.Lo,
+            .Lo => Cond.Hs,
+            .Mi => Cond.Pl,
+            .Pl => Cond.Mi,
+            .Vs => Cond.Vc,
+            .Vc => Cond.Vs,
+            .Hi => Cond.Ls,
+            .Ls => Cond.Hi,
+            .Ge => Cond.Lt,
+            .Lt => Cond.Ge,
+            .Gt => Cond.Le,
+            .Le => Cond.Gt,
+        }
+    }
+
     /// The number an instruction holds it as. The number with its lowest bit flipped is the
     /// condition that holds exactly where this one does not.
     fn number(self: Self) -> u64 {
@@ -223,7 +354,9 @@ impl Cond {
             .Hs => 2,
             .Lo => 3,
             .Mi => 4,
+            .Pl => 5,
             .Vs => 6,
+            .Vc => 7,
             .Hi => 8,
             .Ls => 9,
             .Ge => 10,
@@ -242,11 +375,42 @@ impl FloatSize {
         }
     }
 
+    /// How a load or a store moves one.
+    pub fn width(self: Self) -> FpWidth {
+        match self {
+            .S => FpWidth.S,
+            .D => FpWidth.D,
+        }
+    }
+
     /// The bit that tells an `f64` operation from an `f32` one.
     fn field(self: Self) -> u64 {
         match self {
             .S => 0,
             .D => 1 << 22,
+        }
+    }
+}
+
+impl FpWidth {
+    pub fn bytes(self: Self) -> u64 {
+        match self {
+            .B => 1,
+            .H => 2,
+            .S => 4,
+            .D => 8,
+            .Q => 16,
+        }
+    }
+
+    /// The bits that tell it in a load and in a store.
+    fn fields(self: Self) -> u64 {
+        match self {
+            .B => 0,
+            .H => 1 << 30,
+            .S => 2 << 30,
+            .D => 3 << 30,
+            .Q => 1 << 23,
         }
     }
 }
@@ -261,6 +425,7 @@ impl Inst {
         match self {
             .MovZ(rd:, imm:, word:) => 0xd280_0000 | word_of(imm, word) | or_zr(rd),
             .MovK(rd:, imm:, word:) => 0xf280_0000 | word_of(imm, word) | or_zr(rd),
+            .MovN(rd:, imm:, word:) => 0x9280_0000 | word_of(imm, word) | or_zr(rd),
             .Imm(op:, rd:, rn:, imm:) => {
                 let word = match op {
                     .Add => 0x9100_0000 | or_sp(rd),
@@ -298,6 +463,15 @@ impl Inst {
                 }
                 word | or_zr(rm) << 16 | or_zr(rn) << 5 | or_zr(rd)
             },
+            .Logical(op:, rd:, rn:, mask:) => {
+                let word = match op {
+                    .And => 0x9200_0000 | or_sp(rd),
+                    .Orr => 0xb200_0000 | or_sp(rd),
+                    .Eor => 0xd200_0000 | or_sp(rd),
+                    .Ands => 0xf200_0000 | or_zr(rd),
+                }
+                word | mask.fields() | or_zr(rn) << 5
+            },
             .MulAdd(op:, rd:, rn:, rm:, ra:) => {
                 let word: u64 = match op {
                     .Madd => 0x9b00_0000,
@@ -314,6 +488,19 @@ impl Inst {
                 }
                 word | immr << 16 | imms << 10 | or_zr(rn) << 5 | or_zr(rd)
             },
+            .CmpExtended(width:, extension:, rn:, rm:) => {
+                let low: u64 = match width {
+                    .B => 0,
+                    .H => 1,
+                    .W => 2,
+                    .X => panic("the whole register is compared as it is"),
+                }
+                let option = match extension {
+                    .Zero => low,
+                    .Sign => low | 4,
+                }
+                0xeb20_001f | or_zr(rm) << 16 | option << 13 | or_sp(rn) << 5
+            },
             // `csinc rd, xzr, xzr, cond` is 1 where its condition does not hold.
             .Cset(rd:, cond:) => 0x9a9f_07e0 | (cond.number() ^ 1) << 12 | or_zr(rd),
             .Ccmp(rn:, imm:, nzcv:, cond:) => {
@@ -329,7 +516,7 @@ impl Inst {
                     .W => if is_signed { 0xb980_0000 } else { 0xb940_0000 },
                     .X => 0xf940_0000,
                 }
-                word | scaled(offset, width) << 10 | moved(rt, base)
+                word | scaled(offset, width.bytes()) | moved(rt, base)
             },
             .Store(width:, rt:, base:, offset:) => {
                 let word: u64 = match width {
@@ -338,8 +525,47 @@ impl Inst {
                     .W => 0xb900_0000,
                     .X => 0xf900_0000,
                 }
-                word | scaled(offset, width) << 10 | moved(rt, base)
+                word | scaled(offset, width.bytes()) | moved(rt, base)
             },
+            .LoadAt(width:, extension:, rt:, base:, index:, is_scaled:) => {
+                let is_signed = extension == Extension.Sign
+                let word: u64 = match width {
+                    .B => if is_signed { 0x38a0_0000 } else { 0x3860_0000 },
+                    .H => if is_signed { 0x78a0_0000 } else { 0x7860_0000 },
+                    .W => if is_signed { 0xb8a0_0000 } else { 0xb860_0000 },
+                    .X => 0xf860_0000,
+                }
+                word | indexed(index, is_scaled) | moved(rt, base)
+            },
+            .StoreAt(width:, rt:, base:, index:, is_scaled:) => {
+                let word: u64 = match width {
+                    .B => 0x3820_0000,
+                    .H => 0x7820_0000,
+                    .W => 0xb820_0000,
+                    .X => 0xf820_0000,
+                }
+                word | indexed(index, is_scaled) | moved(rt, base)
+            },
+            .LoadFp(width:, rt:, base:, offset:) => 0x3d40_0000 |
+                width.fields() |
+                scaled(offset, width.bytes()) |
+                or_sp(base) << 5 |
+                fp(rt),
+            .StoreFp(width:, rt:, base:, offset:) => 0x3d00_0000 |
+                width.fields() |
+                scaled(offset, width.bytes()) |
+                or_sp(base) << 5 |
+                fp(rt),
+            .LoadFpAt(width:, rt:, base:, index:, is_scaled:) => 0x3c60_0000 |
+                width.fields() |
+                indexed(index, is_scaled) |
+                or_sp(base) << 5 |
+                fp(rt),
+            .StoreFpAt(width:, rt:, base:, index:, is_scaled:) => 0x3c20_0000 |
+                width.fields() |
+                indexed(index, is_scaled) |
+                or_sp(base) << 5 |
+                fp(rt),
             .Ldar(rt:, base:) => 0xc8df_fc00 | moved(rt, base),
             .Stlr(rt:, base:) => 0xc89f_fc00 | moved(rt, base),
             .Ldaxr(rt:, base:) => 0xc85f_fc00 | moved(rt, base),
@@ -357,6 +583,10 @@ impl Inst {
             .B(offset) => 0x1400_0000 | signed(offset, 26),
             .Bl(offset) => 0x9400_0000 | signed(offset, 26),
             .BCond(cond:, offset:) => 0x5400_0000 | signed(offset, 19) << 5 | cond.number(),
+            .Cbz(is_zero:, rt:, offset:) => {
+                let word: u64 = if is_zero { 0xb400_0000 } else { 0xb500_0000 }
+                word | signed(offset, 19) << 5 | or_zr(rt)
+            },
             .Blr(rn) => 0xd63f_0000 | or_zr(rn) << 5,
             .Ret => 0xd65f_0000 | or_zr(LR) << 5,
             .Adrp(rd) => 0x9000_0000 | or_zr(rd),
@@ -375,6 +605,7 @@ impl Inst {
                 }
                 word | fp(rn) << 5 | or_zr(rd)
             },
+            .Fmov(rd:, rn:) => 0x1e60_4000 | fp(rn) << 5 | fp(rd),
             .Float(op:, size:, rd:, rn:, rm:) => {
                 let word: u64 = match op {
                     .Mul => 0x1e20_0800,

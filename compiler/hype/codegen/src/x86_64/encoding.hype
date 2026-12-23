@@ -1,5 +1,7 @@
+use std.panic.{assert, panic}
 use std.vec.Vec
-use x86_64.inst.Address
+use x86_64.inst.{Address, Index}
+use x86_64.reg.RSP
 
 /// The bytes of instructions as they are written: the prefixes of each, its opcode, the byte that
 /// names its operands, and the numbers in it.
@@ -48,7 +50,20 @@ impl Encoding {
     /// writes the low byte of a register: without the prefix, the numbers from 4 on are the
     /// second bytes of the first four registers.
     pub fn rex(self: &mut Self, is_wide: bool, reg: u8, rm: u8, is_byte: bool) {
-        let high = (if is_wide { 8_u8 } else { 0 }) | reg >> 3 << 2 | rm >> 3
+        self.prefix(is_wide, reg, 0, rm, is_byte)
+    }
+
+    /// As [`rex`](Self::rex), of a register and a place in memory.
+    pub fn rex_at(self: &mut Self, is_wide: bool, reg: u8, at: Address, is_byte: bool) {
+        let index = match at.index {
+            Some(index) => index.reg.number,
+            None => 0,
+        }
+        self.prefix(is_wide, reg, index, at.base.number, is_byte)
+    }
+
+    fn prefix(self: &mut Self, is_wide: bool, reg: u8, index: u8, rm: u8, is_byte: bool) {
+        let high = (if is_wide { 8_u8 } else { 0 }) | reg >> 3 << 2 | index >> 3 << 1 | rm >> 3
         if high != 0 || is_byte && (reg >= 4 || rm >= 4) {
             self.byte(0x40 | high)
         }
@@ -70,8 +85,15 @@ impl Encoding {
 
     /// An instruction of a register and a place in memory.
     pub fn mem(self: &mut Self, is_wide: bool, opcode: u8, reg: u8, at: Address) {
-        self.rex(is_wide, reg, at.base.number, false)
+        self.rex_at(is_wide, reg, at, false)
         self.byte(opcode)
+        self.indirect(reg, at)
+    }
+
+    /// As [`mem`](Self::mem), of no 64 bits, with the opcode after the byte 0x0f.
+    pub fn mem2(self: &mut Self, opcode: u8, reg: u8, at: Address) {
+        self.rex_at(false, reg, at, false)
+        self.opcode2(opcode)
         self.indirect(reg, at)
     }
 
@@ -91,10 +113,24 @@ impl Encoding {
         } else {
             2
         }
-        self.byte(mode << 6 | (reg & 7) << 3 | low)
-        // `rsp`'s number and `r12`'s say that a byte follows: a base with no index.
-        if low == BASE_AND_INDEX {
-            self.byte(0x24)
+        // `rsp`'s number and `r12`'s say that a byte follows, of a base and an index.
+        if at.index is Some(Index(reg: index, by:)) {
+            // It is there the number of no index.
+            assert(index != RSP)
+            let scale: u8 = match by {
+                1 => 0,
+                2 => 1,
+                4 => 2,
+                8 => 3,
+                _ => panic("an index is multiplied by 1, 2, 4 or 8"),
+            }
+            self.byte(mode << 6 | (reg & 7) << 3 | BASE_AND_INDEX)
+            self.byte(scale << 6 | (index.number & 7) << 3 | low)
+        } else {
+            self.byte(mode << 6 | (reg & 7) << 3 | low)
+            if low == BASE_AND_INDEX {
+                self.byte(0x24)
+            }
         }
         match mode {
             0 => { },

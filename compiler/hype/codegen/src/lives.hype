@@ -1,0 +1,274 @@
+use collections.id.items_of
+use draft.Draft
+use ir.function.{BlockId, ENTRY, End, Function}
+use ir.inst.{Class, Cond, ValueId}
+use ir.preds.Preds
+use machine.Machine
+use registers.{Need, Needs}
+use select.{Selected, Target}
+use sema.program.Program
+use sema.value.bin_op.BinOp
+use std.alloc.Heap
+use std.cmp.max
+use std.marker.Copy
+use std.panic.{assert, panic}
+use std.vec.Vec
+use system.System
+use target.platform
+use x86_64.assembler.X64Assembler
+
+/// Where each value of a function is read, and where it is held for that. What is made again wherever
+/// it is read is held in a block alone.
+///
+/// A place in the function is a number: an instruction's index and its block's together, and a block's
+/// end is one past its last instruction's, so each has its own.
+pub struct Lives {
+    /// The places a value is read at, in runs by its index, in their order.
+    reads: Vec[Read],
+    starts: Vec[u32],
+    /// The values given in another block that each block holds as it begins, in runs by its index.
+    entering: Vec[ValueId],
+    entering_starts: Vec[u32],
+    /// The last place each value is held at in the blocks' order, by its index.
+    reach: Vec[u32],
+    /// The same as `entering`, by value.
+    found: Vec[(block: BlockId, value: ValueId)],
+    /// The last value found to be held as a block begins, by the block's index.
+    seen: Vec[Option[ValueId]],
+    waiting: Vec[BlockId],
+}
+
+@derive(Copy)
+pub struct Read { pub at: u32, block: BlockId }
+
+/// The place of the instruction of an index in a block, or of the block's end for the first index past
+/// it.
+pub fn place(block: BlockId, index: usize) -> u32 {
+    u32.from(index + block.index())
+}
+
+/// The place of a block's end.
+pub fn end_place(function: &Function, block: BlockId) -> u32 {
+    place(block, function.blocks[block].insts.end())
+}
+
+impl Lives {
+    pub fn new(heap: Heap) -> Self {
+        Lives(
+            reads: Vec.new(heap),
+            starts: Vec.new(heap),
+            entering: Vec.new(heap),
+            entering_starts: Vec.new(heap),
+            reach: Vec.new(heap),
+            found: Vec.new(heap),
+            seen: Vec.new(heap),
+            waiting: Vec.new(heap),
+        )
+    }
+
+    pub fn find(self: &mut Self, function: &Function, selected: &Selected, preds: &Preds) {
+        self.find_reads(function, selected)
+        self.found.clear()
+        self.seen.clear()
+        self.seen.resize(function.blocks.len(), None)
+        self.reach.clear()
+        self.reach.resize(function.insts.len(), 0)
+        for id in function.blocks.ids() {
+            let block = function.blocks[id]
+            for nth in block.params.start()..block.insts.end() {
+                let value = ValueId.new(nth)
+                if !function.insts[value].op.is_remade() {
+                    self.hold(function, preds, value, id)
+                }
+            }
+        }
+
+        // By block: how many each has, a place on, so that the sums are where they start.
+        let count = function.blocks.len()
+        self.entering_starts.clear()
+        self.entering_starts.resize(count + 2, 0)
+        for (block:, ..) in &self.found {
+            self.entering_starts[block.index() + 2] += 1
+        }
+        for nth in 2..count + 2 {
+            let before = self.entering_starts[nth - 1]
+            self.entering_starts[nth] += before
+        }
+        self.entering.clear()
+        self.entering.resize(self.found.len(), ValueId.new(0))
+        for (block:, value:) in &self.found {
+            let at = self.entering_starts[block.index() + 1]
+            self.entering[usize.from(at)] = *value
+            self.entering_starts[block.index() + 1] = at + 1
+        }
+    }
+
+    /// The values given in another block that a block holds as it begins.
+    pub fn entering(self: &Self, block: BlockId) -> &[ValueId] {
+        let start = usize.from(self.entering_starts[block.index()])
+        &self.entering[start..usize.from(self.entering_starts[block.index() + 1])]
+    }
+
+    /// Where a value is read, in the blocks' order.
+    pub fn reads(self: &Self, value: ValueId) -> &[Read] {
+        let start = usize.from(self.starts[value.index()])
+        &self.reads[start..usize.from(self.starts[value.index() + 1])]
+    }
+
+    /// The last place a value is held at.
+    pub fn reach(self: &Self, value: ValueId) -> u32 {
+        self.reach[value.index()]
+    }
+
+    fn find_reads(self: &mut Self, function: &Function, selected: &Selected) {
+        let count = function.insts.len()
+        self.starts.clear()
+        self.starts.resize(count + 2, 0)
+        each_read(function, selected, |value, _, _| self.starts[value.index() + 2] += 1)
+        for nth in 2..count + 2 {
+            let before = self.starts[nth - 1]
+            self.starts[nth] += before
+        }
+        self.reads.clear()
+        self.reads.resize(usize.from(self.starts[count + 1]), Read(at: 0, block: ENTRY))
+        each_read(function, selected, |value, at, block| {
+            let to = self.starts[value.index() + 1]
+            self.reads[usize.from(to)] = Read(at:, block:)
+            self.starts[value.index() + 1] = to + 1
+        })
+    }
+
+    /// Finds where a value that `given` gives is held: in each block between that and a block that
+    /// reads it.
+    fn hold(self: &mut Self, function: &Function, preds: &Preds, value: ValueId, given: BlockId) {
+        let start = usize.from(self.starts[value.index()])
+        let end = usize.from(self.starts[value.index() + 1])
+        mut reach = 0_u32
+        for nth in start..end {
+            let Read(at:, block:) = self.reads[nth]
+            reach = max(reach, at)
+            self.waiting.push(block)
+            // Each block holds the value as it begins once.
+            loop {
+                let block = self.waiting.pop() else { break }
+                if block == given || self.seen[block.index()] == Some(value) {
+                    continue
+                }
+                self.seen[block.index()] = Some(value)
+                self.found.push((block:, value:))
+                for pred in preds.of(block) {
+                    reach = max(reach, end_place(function, *pred))
+                    self.waiting.push(*pred)
+                }
+            }
+        }
+        self.reach[value.index()] = reach
+    }
+}
+
+/// Runs `read` with each value that is read from a register, where, and the block of that.
+fn each_read(function: &Function, selected: &Selected, read: &mut fn(ValueId, u32, BlockId)) {
+    for id in function.blocks.ids() {
+        let block = function.blocks[id]
+        for nth in block.insts {
+            let value = ValueId.new(nth)
+            if selected.is_needed(function, value) {
+                let operands = selected.ops[nth].operands()
+                each_of(selected, operands.own(), selected.needs[nth], |value| {
+                    read(value, place(id, nth), id)
+                })
+            }
+        }
+        let at = end_place(function, id)
+        match block.end {
+            .Jump(args:, ..) => for value in function.list(args) {
+                read(*value, at, id)
+            },
+            _ => {
+                let operands = block.end.operands()
+                each_of(selected, operands.own(), selected.ends[id.index()], |value| {
+                    read(value, at, id)
+                })
+            },
+        }
+    }
+}
+
+/// Runs `read` with each value that needs a register: of an instruction's own, and those it passes.
+fn each_of(selected: &Selected, own: &[ValueId], needs: Needs, read: &mut fn(ValueId)) {
+    for nth in 0..own.len() {
+        if needs.operands[nth] != Need.Inside {
+            read(own[nth])
+        }
+    }
+    for pass in items_of(selected.passes.as_slice(), needs.passed) {
+        read(pass.value)
+    }
+}
+
+fn v(nth: usize) -> ValueId {
+    ValueId.new(nth)
+}
+
+/// Holds the places a value is read at, and the last it is held at.
+fn lives(lives: &Lives, value: usize, reads: &[u32], reach: u32) {
+    let found = lives.reads(v(value))
+    assert(found.len() == reads.len())
+    for nth in 0..reads.len() {
+        assert(found[nth].at == reads[nth])
+    }
+    assert(lives.reach(v(value)) == reach)
+}
+
+/// ```text
+/// b0(v0, v1):  v2 = v0 + v1         at 2
+///              jump b1(v2)          at 3
+/// b1(v3):      v4 = v3 + v0         at 4 + 1
+///              branch v4 < v0       at 5 + 1
+/// b2:          jump b1(v4)          at 5 + 2
+/// b3:          return v1            at 5 + 3
+/// ```
+@test
+fn a_value_is_held_to_its_last_read_and_all_around_a_loop(heap: Heap) {
+    mut draft = Draft.new(heap)
+    draft.block(&[Class.Word, Class.Word]).drop()
+    let sum = draft.int(BinOp.Add, v(0), v(1))
+    draft.jump(1, &[sum])
+    draft.block(&[Class.Word]).drop()
+    let next = draft.int(BinOp.Add, v(3), v(0))
+    draft.branch(Cond.Lt, next, v(0), (yes: 2, no: 3))
+    draft.block(&[]).drop()
+    draft.jump(1, &[next])
+    draft.block(&[]).drop()
+    let values = draft.function.push_list(&[v(1)])
+    draft.end(End.Return(values))
+    let function = draft.function.move()
+
+    let target = platform.Target.from_name("x86_64-linux") else {
+        panic("the compiler names the target")
+    }
+    let program = Program.new(heap, target)
+    let registers = X64Assembler.registers(heap, System.Linux)
+    mut selected = Selected.new(heap)
+    let machine = X64Assembler.new(heap)
+    selected.select(&machine, Target(program: &program, registers: &registers), &function)
+    mut preds = Preds.new(heap)
+    preds.find(&function)
+    mut found = Lives.new(heap)
+    found.find(&function, &selected, &preds)
+
+    // The first parameter is read no later than at 6, but the loop goes round to it from 7.
+    lives(&found, 0, &[2, 5, 6], 7)
+    lives(&found, 1, &[2, 8], 8)
+    lives(&found, 2, &[3], 3)
+    lives(&found, 3, &[5], 5)
+    lives(&found, 4, &[6, 7], 7)
+    let entering: Array[&[usize], 4] = [&[], &[0, 1], &[0, 1, 4], &[1]]
+    for block in 0..4_usize {
+        let held = found.entering(BlockId.new(block))
+        assert(held.len() == entering[block].len())
+        for nth in 0..held.len() {
+            assert(held[nth].index() == entering[block][nth])
+        }
+    }
+}

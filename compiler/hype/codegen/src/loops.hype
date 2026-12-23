@@ -1,0 +1,135 @@
+use draft.graph
+use ir.function.{BlockId, Function}
+use ir.preds.Preds
+use std.alloc.Heap
+use std.cmp.{Eq, max}
+use std.marker.Copy
+use std.panic.assert
+use std.vec.Vec
+
+/// The loops of a function: the blocks from which a block before leads back to one, with nothing else
+/// that leads into their midst.
+pub struct Loops {
+    /// Which loop each block is in, by its index: the innermost one's place in the list.
+    of: Vec[Option[usize]],
+    /// Each after those it holds.
+    pub list: Vec[Loop],
+    /// The blocks still to visit of the loop being found.
+    waiting: Vec[BlockId],
+}
+
+@derive(Copy)
+pub struct Loop {
+    /// The block it begins with, which leads into it.
+    pub header: BlockId,
+    /// The last of its blocks in the function's order.
+    pub last: BlockId,
+    /// The place in the list of the loop around it.
+    above: Option[usize],
+}
+
+impl Loops {
+    pub fn new(heap: Heap) -> Self {
+        Loops(of: Vec.new(heap), list: Vec.new(heap), waiting: Vec.new(heap))
+    }
+
+    pub fn find(self: &mut Self, function: &Function, preds: &Preds) {
+        let count = function.blocks.len()
+        self.of.clear()
+        self.of.resize(count, None)
+        self.list.clear()
+        // An inner loop begins after the one around it.
+        for from_last in 1..count + 1 {
+            let header = BlockId.new(count - from_last)
+            for pred in preds.of(header) {
+                if pred.index() >= header.index() {
+                    self.waiting.push(*pred)
+                }
+            }
+            if self.waiting.is_empty() {
+                continue
+            }
+            let nth = self.list.len()
+            self.list.push(Loop(header:, last: header, above: None))
+            self.of[header.index()] = Some(nth)
+            // Each block, or each loop found before, is taken into this one once.
+            loop {
+                let block = self.waiting.pop() else { break }
+                let from = match self.outermost(block) {
+                    Some(inner) if inner == nth => continue,
+                    Some(inner) => {
+                        self.list[inner].above = Some(nth)
+                        let inner = self.list[inner]
+                        let last = self.list[nth].last
+                        self.list[nth].last = max(last, inner.last)
+                        inner.header
+                    },
+                    None => {
+                        self.of[block.index()] = Some(nth)
+                        let last = self.list[nth].last
+                        self.list[nth].last = max(last, block)
+                        block
+                    },
+                }
+                for pred in preds.of(from) {
+                    // What leads back into an inner loop is of it.
+                    self.waiting.push(*pred)
+                }
+            }
+        }
+    }
+
+    /// The innermost loop a block is in.
+    pub fn of(self: &Self, block: BlockId) -> Option[Loop] {
+        match self.of[block.index()] {
+            Some(nth) => Some(self.list[nth]),
+            None => None,
+        }
+    }
+
+    /// The outermost loop found so far that a block is in.
+    fn outermost(self: &Self, block: BlockId) -> Option[usize] {
+        mut nth = self.of[block.index()] else { return None }
+        loop {
+            nth = self.list[nth].above else { return Some(nth) }
+        }
+    }
+}
+
+/// The first block of a loop and its last.
+@derive(Copy, Eq)
+struct Ends { first: usize, last: usize }
+
+/// The loop a block is in.
+fn around(loops: &Loops, block: usize) -> Option[Ends] {
+    match loops.of(BlockId.new(block)) {
+        Some(found) => Some(Ends(first: found.header.index(), last: found.last.index())),
+        None => None,
+    }
+}
+
+@test
+fn a_block_is_in_the_innermost_loop_around_it(heap: Heap) {
+    // From 1 to 6 with 2 to 4 in it, which is left from its midst, and 7 around itself.
+    let function = graph(
+        heap,
+        &[&[1], &[2, 7], &[3, 5], &[4, 5], &[2], &[6, 7], &[1], &[7, 8], &[]],
+    )
+    mut preds = Preds.new(heap)
+    preds.find(&function)
+    mut loops = Loops.new(heap)
+    loops.find(&function, &preds)
+    let outer = Some(Ends(first: 1, last: 6))
+    let inner = Some(Ends(first: 2, last: 4))
+    let own = Some(Ends(first: 7, last: 7))
+    let expected = [None, outer, inner, inner, inner, outer, outer, own, None]
+    for block in 0..expected.len() {
+        assert(around(&loops, block) == expected[block])
+    }
+    // The next function forgets it.
+    let straight = graph(heap, &[&[1], &[]])
+    preds.find(&straight)
+    loops.find(&straight, &preds)
+    assert(loops.list.is_empty())
+    assert(around(&loops, 1) == None)
+}

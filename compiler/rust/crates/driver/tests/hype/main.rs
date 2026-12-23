@@ -860,9 +860,9 @@ fn main() uses Env, Out {
     }
 }
 
-/// The program starts itself, and checks what each child did.
-#[test]
-fn a_program_starts_others() {
+/// Runs the executable of `children` that was built in its folder `package`: the program starts
+/// itself, and checks what each child did.
+fn starts_others(package: &Path) {
     const SEEN: &str = "\
 both outputs
 19 arguments
@@ -877,8 +877,6 @@ no other file
 one
 three
 ";
-    let package = children_beside("children");
-    assert_eq!(bootstrap(&package, &["build"]), printed(""));
     let target = format!("{ARCH}-{OS}");
     let executable = Path::new("build")
         .join(&target)
@@ -900,8 +898,15 @@ three
     for shell in shells {
         let mut command = Command::new(shell[0]);
         command.args(&shell[1..]).arg(&executable);
-        assert_eq!(ended(&mut command, &package), seen, "{shell:?}");
+        assert_eq!(ended(&mut command, package), seen, "{shell:?}");
     }
+}
+
+#[test]
+fn a_program_starts_others() {
+    let package = children_beside("children");
+    assert_eq!(bootstrap(&package, &["build"]), printed(""));
+    starts_others(&package);
 
     let run = bootstrap(&package, &["interpret"]);
     // What it has none of is a system call on Linux, and a function elsewhere.

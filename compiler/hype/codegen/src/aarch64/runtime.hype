@@ -7,8 +7,8 @@ use aarch64.inst.{BinaryOp, Cond, Inst, cmp_imm, mov}
 use aarch64.reg.{SP, X0, X1, X19, X2, X20, X9}
 use aarch64.runtime.{linux, macos}
 use collections.id.Id
-use macro_assembler.{MacroAssembler, Mem, Start, Status}
-use names.{Name, Names}
+use machine.{Machine, Mem, Start, Status}
+use names.{Named, Names}
 use reg.Reg
 use std.panic.{assert, panic}
 use system.System
@@ -52,7 +52,7 @@ impl Runtime {
 
     /// Prints the `x1` bytes at `x0` to the standard error and ends the program, once `lock`
     /// returns.
-    pub fn panic(self: &mut Self, lock: Option[Id[Name]]) {
+    pub fn panic(self: &mut Self, lock: Option[Id[Named]]) {
         if lock is Some(lock) {
             self.asm.push(Inst.StpPre(rt: X0, rt2: X1, base: SP, offset: -16))
             self.asm.call(lock)
@@ -65,13 +65,13 @@ impl Runtime {
 
     /// Where macOS starts a thread, with a word in `x0`, as `run` takes it: returns 0 once `run` has,
     /// which ends the thread. A function of Hype keeps every register C's convention has kept.
-    pub fn thread_entry(self: &mut Self, run: Id[Name]) {
+    pub fn thread_entry(self: &mut Self, run: Id[Named]) {
         // Linux starts a thread itself.
         assert(self.system == System.Macos)
-        self.asm.enter(0)
+        self.asm.enter(&[], 0)
         self.asm.call(run)
         self.asm.mov_imm(X0, 0)
-        self.asm.leave()
+        self.asm.leave(&[])
     }
 
     /// Writes the `x1` bytes at `x0` to the standard error, in as many writes as the system

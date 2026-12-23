@@ -1,0 +1,308 @@
+//- package
+name = "corpus.registers"
+allow_unsafe = ["hype.std"]
+dependencies = (std: (path: "../library/std"))
+//- main
+// More values at once than an architecture has registers for, and values that ask for one alone.
+use std.marker.Copy
+use std.out.{Out, print}
+
+fn twice(n: i64) -> i64 {
+    2 * n
+}
+
+fn half(x: f64) -> f64 {
+    x / 2.0
+}
+
+// Every number is read again after a call that loses each register it may.
+fn words(of: &[i64]) -> i64 {
+    let a0 = of[0] * 1
+    let a1 = of[1] * 2
+    let a2 = of[2] * 3
+    let a3 = of[3] * 4
+    let a4 = of[4] * 5
+    let a5 = of[5] * 6
+    let a6 = of[6] * 7
+    let a7 = of[7] * 8
+    let a8 = of[8] * 9
+    let a9 = of[9] * 10
+    let a10 = of[10] * 11
+    let a11 = of[11] * 12
+    let a12 = of[12] * 13
+    let a13 = of[13] * 14
+    let a14 = of[14] * 15
+    let a15 = of[15] * 16
+    let a16 = of[16] * 17
+    let a17 = of[17] * 18
+    let a18 = of[18] * 19
+    let a19 = of[19] * 20
+    let a20 = of[20] * 21
+    let a21 = of[21] * 22
+    let a22 = of[22] * 23
+    let a23 = of[23] * 24
+    let called = twice(a0)
+    let first = a0 +
+        a1 +
+        a2 +
+        a3 +
+        a4 +
+        a5 +
+        a6 +
+        a7 +
+        a8 +
+        a9 +
+        a10 +
+        a11 +
+        a12 +
+        a13 +
+        a14 +
+        a15 +
+        a16 +
+        a17 +
+        a18 +
+        a19 +
+        a20 +
+        a21 +
+        a22 +
+        a23
+    let second = a23 -
+        a22 -
+        a21 -
+        a20 -
+        a19 -
+        a18 -
+        a17 -
+        a16 -
+        a15 -
+        a14 -
+        a13 -
+        a12 -
+        a11 -
+        a10 -
+        a9 -
+        a8 -
+        a7 -
+        a6 -
+        a5 -
+        a4 -
+        a3 -
+        a2 -
+        a1 -
+        a0
+    called + 1000 * first + second
+}
+
+fn floats(of: &[f64]) -> f64 {
+    let x0 = of[0] * 1.0
+    let x1 = of[1] * 2.0
+    let x2 = of[2] * 3.0
+    let x3 = of[3] * 4.0
+    let x4 = of[4] * 5.0
+    let x5 = of[5] * 6.0
+    let x6 = of[6] * 7.0
+    let x7 = of[7] * 8.0
+    let x8 = of[8] * 9.0
+    let x9 = of[9] * 10.0
+    let x10 = of[10] * 11.0
+    let x11 = of[11] * 12.0
+    let x12 = of[12] * 13.0
+    let x13 = of[13] * 14.0
+    let x14 = of[14] * 15.0
+    let x15 = of[15] * 16.0
+    let x16 = of[16] * 17.0
+    let x17 = of[17] * 18.0
+    let x18 = of[18] * 19.0
+    let x19 = of[19] * 20.0
+    let x20 = of[20] * 21.0
+    let x21 = of[21] * 22.0
+    let x22 = of[22] * 23.0
+    let x23 = of[23] * 24.0
+    let called = half(x1)
+    let first = x0 +
+        x1 +
+        x2 +
+        x3 +
+        x4 +
+        x5 +
+        x6 +
+        x7 +
+        x8 +
+        x9 +
+        x10 +
+        x11 +
+        x12 +
+        x13 +
+        x14 +
+        x15 +
+        x16 +
+        x17 +
+        x18 +
+        x19 +
+        x20 +
+        x21 +
+        x22 +
+        x23
+    let second = x23 -
+        x22 -
+        x21 -
+        x20 -
+        x19 -
+        x18 -
+        x17 -
+        x16 -
+        x15 -
+        x14 -
+        x13 -
+        x12 -
+        x11 -
+        x10 -
+        x9 -
+        x8 -
+        x7 -
+        x6 -
+        x5 -
+        x4 -
+        x3 -
+        x2 -
+        x1 -
+        x0
+    called + 1000.0 * first + second
+}
+
+// Two numbers trade places each time round, and three go round in a ring.
+fn traded(times: usize) -> (a: i64, b: f64) {
+    mut a = 1_i64
+    mut b = 2_i64
+    mut c = 3_i64
+    mut x = 1.5_f64
+    mut y = 2.5_f64
+    for _ in 0..times {
+        let was = a
+        a = b
+        b = c
+        c = was
+        let was = x
+        x = y
+        y = was
+    }
+    (a: 100 * a + 10 * b + c, b: 10.0 * x + y)
+}
+
+// The registers a division and a shift ask for are those of the arguments before.
+fn divided(a: i64, b: i64, c: i64, d: i64) -> i64 {
+    let quotient = c / d
+    let left = d % c
+    let shifted = b << a
+    a + 10 * b + 100 * c + 1000 * d + 10000 * quotient + 100000 * left + 1000000 * shifted
+}
+
+fn remainders(a: u64, b: u64, c: u64, d: u64) -> u64 {
+    d / c + c % d * 10 + (a << b) * 100 + (d >> b) * 1000
+}
+
+// A count that is the number shifted, and a divisor that is the number divided.
+fn by_itself(n: i64) -> i64 {
+    (n << n) + n / n * 1000 + n % n
+}
+
+@derive(Copy)
+struct Four { a: i64, b: f64, c: u8, d: i64 }
+
+@derive(Copy)
+struct Five { a: i64, b: f64, c: u8, d: i64, e: i32 }
+
+// The structs come after each register of an argument is taken.
+fn late(
+    a: i64,
+    b: i64,
+    c: i64,
+    d: i64,
+    e: i64,
+    f: i64,
+    g: i64,
+    h: i64,
+    x0: f64,
+    x1: f64,
+    x2: f64,
+    x3: f64,
+    x4: f64,
+    x5: f64,
+    x6: f64,
+    x7: f64,
+    four: Four,
+    five: Five,
+    last: i8,
+) -> (four: Four, five: Five, sum: f64) {
+    let words = a + b + c + d + e + f + g + h + i64.from(last)
+    let floats = x0 + x1 + x2 + x3 + x4 + x5 + x6 + x7
+    (
+        four: Four(a: four.a + words, b: four.b, c: four.c, d: five.d),
+        five: Five(a: five.a, b: five.b + floats, c: five.c, d: four.d, e: five.e),
+        sum: floats + four.b,
+    )
+}
+
+// Every page of a frame is touched on its way down, and its far end is reached.
+fn pages(n: usize) -> i64 {
+    let row = [
+        3_i64, 3, 3, 3, 3, 3, 3, 3, 3, 3, 3, 3, 3, 3, 3, 3, 3, 3, 3, 3, 3, 3, 3, 3, 3, 3, 3, 3, 3,
+        3,
+    ]
+    let rows = [row, row, row, row, row, row, row, row]
+    mut far = [rows, rows, rows, rows, rows, rows]
+    let words = [n, n + 1, n + 2]
+    far[0][0][n] = 7
+    far[5][7][29] = i64.from(words[2])
+    far[0][0][n] + far[5][7][29] + far[3][n][n + 1]
+}
+
+fn main()
+        uses Out {
+    mut of = [0_i64, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0]
+    mut of_floats = [
+        0.0_f64, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0,
+        0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0,
+    ]
+    for nth in 0..24_usize {
+        of[nth] = i64.from(nth * nth % 17) - 5
+        of_floats[nth] = f64.from(of[nth]) / 4.0
+    }
+    print(words(&of))
+    print(floats(&of_floats))
+    for times in 0..4_usize {
+        let (a:, b:) = traded(times)
+        print("${a} ${b}")
+    }
+    print(divided(3, 5, 7, 23))
+    print(divided(1, -5, -7, 23))
+    print(remainders(3, 2, 7, 1000))
+    print(by_itself(5))
+    let four = Four(a: 100, b: 0.5, c: 200, d: -4)
+    let five = Five(a: 7, b: 0.25, c: 100, d: -5, e: -2000000000)
+    let (four:, five:, sum:) = late(
+        1,
+        2,
+        3,
+        4,
+        5,
+        6,
+        7,
+        8,
+        1.0,
+        2.0,
+        3.0,
+        4.0,
+        5.0,
+        6.0,
+        7.0,
+        8.0,
+        four,
+        five,
+        -128,
+    )
+    print("${four.a} ${four.b} ${four.c} ${four.d}")
+    print("${five.a} ${five.b} ${five.c} ${five.d} ${five.e}")
+    print(sum)
+    print(pages(4))
+}

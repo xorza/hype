@@ -18,7 +18,8 @@ use syntax::Ast;
 
 use crate::{
     Run, SCRATCH, TARGETS, bootstrap, children_beside, copy_tree, ended, executable_name, fixture,
-    library_beside, package, printed, repository_beside, transcript, workspace,
+    library_beside, native, package, printed, repository_beside, starts_others, transcript,
+    workspace,
 };
 
 /// Where the compiler in Hype lies in the repository, and in a copy of it.
@@ -102,48 +103,42 @@ fn drop_system_words(run: &mut Run, expected: &mut Run) {
     }
 }
 
-/// A build of a package both compilers are asked for: the one in Hype to leave its debug info out,
-/// as the one in Rust writes none.
+/// A build of a package by the compiler in Hype, and what that and the program give.
 #[derive(Debug)]
 struct Build {
-    folder: PathBuf,
+    /// Where it is run from, and the package's path from there.
+    above: PathBuf,
     package: String,
     target: &'static str,
+    built: String,
+    /// What the executable gives, where it runs on this machine.
+    ran: Option<String>,
 }
 
 impl Build {
-    /// What is different in the two runs and in the executables they write, or nothing.
-    fn difference(&self, nth: usize) -> String {
+    /// What is different from what is expected, or nothing. The compiler holds each register it
+    /// reads to what was put there.
+    fn difference(&self) -> String {
         let Self {
-            folder,
+            above,
             package,
             target,
+            built,
+            ran,
         } = self;
-        let [given, expected] = ["hype", "bootstrap"].map(|by| {
-            let written = SCRATCH.folder(&format!("self/built/{nth}/{by}"), &[]);
-            let output = written.join("program.exe");
-            let output = output.to_str().unwrap();
-            let args = ["build", "--target", target, "--output", output, package];
-            let run = if by == "hype" {
-                hype(folder, &[&args[..], &["--strip"]].concat())
-            } else {
-                bootstrap(folder, &args)
-            };
-            let executable = fs::read(written.join("program.exe")).ok();
-            fs::remove_dir_all(written).unwrap();
-            (run, executable)
-        });
-        let place = folder.join(package);
-        let place = format!("{} for {target}", place.display());
-        if given.0 != expected.0 {
-            return format!("{place}:\n{}", first_difference(given.0, expected.0));
+        let args = ["build", "--verify", "--target", target, package];
+        let given = transcript(hype(above, &args));
+        if given != *built {
+            return format!("{package} for {target}:\n{given}expected:\n{built}");
         }
-        // A build that failed writes nothing, and one that did not writes a program.
-        assert_eq!(expected.0.status == Some(0), expected.1.is_some());
-        if given.1 == expected.1 {
+        let Some(ran) = ran else {
+            return String::new();
+        };
+        let given = transcript(ended(&mut native(above, package), above));
+        if given == *ran {
             String::new()
         } else {
-            format!("{place}: the executables differ\n")
+            format!("{package} on {target}:\n{given}expected:\n{ran}")
         }
     }
 }
@@ -178,6 +173,16 @@ struct Case {
     folder: PathBuf,
     /// Whether its manifest names the standard library.
     has_library: bool,
+}
+
+impl Case {
+    fn above(&self) -> PathBuf {
+        self.folder.parent().unwrap().to_path_buf()
+    }
+
+    fn name(&self) -> String {
+        String::from(self.folder.file_name().unwrap().to_str().unwrap())
+    }
 }
 
 /// The cases of a suite, each a package in a folder of its name, all beside the library in the
@@ -434,43 +439,93 @@ fn a_package_is_checked_as_the_one_in_rust_checks_it() {
     hold(&checks);
 }
 
-/// Machine code and the executable around it: of the compiler itself and of each case whose
-/// result is its target's, for every target, and of every other case for one target of each
-/// architecture. The four pairs of those come in turn. Cost: what differs in one case for one
-/// system alone is found only where the case has its turn.
+/// Machine code and the executable around it: of the compiler itself for every target, and of
+/// each case that is no error, whose program gives what its `.out` says. A case of `run/` is built
+/// for this machine and for one other target, which come in turn. Cost: a build that fails for one
+/// target alone is found only where the case has its turn, and what a program gives there is not
+/// known here: each target is a machine of CI's.
 #[test]
 #[ignore = "`cargo gate-self` runs it"]
-fn an_executable_is_the_bytes_the_one_in_rust_writes() {
+fn a_program_gives_what_its_case_says() {
+    const WELL: &str = "--- status 0\n";
+    let host = format!("{ARCH}-{OS}");
     let targets = TARGETS.map(|(target, _)| target);
-    let [arm_linux, arm_macos, intel_linux, intel_windows] = targets;
-    let pairs = [
-        [arm_linux, intel_linux],
-        [arm_macos, intel_windows],
-        [arm_linux, intel_windows],
-        [arm_macos, intel_linux],
-    ];
+    let is_host = |target: &str| target == host;
+    let (here, others): (Vec<_>, Vec<_>) = targets.into_iter().partition(|&it| is_host(it));
     // The longest first, so that none is left to run alone at the end.
     let root = COMPILER.ancestors().nth(6).unwrap();
-    let mut builds = Vec::new();
-    let mut add = |folder: &Path, package: &str, targets: &[&'static str]| {
-        builds.extend(targets.iter().map(|&target| Build {
-            folder: folder.to_path_buf(),
-            package: String::from(package),
+    let mut builds: Vec<Build> = targets
+        .into_iter()
+        .map(|target| Build {
+            above: root.to_path_buf(),
+            package: String::from(PACKAGE),
             target,
+            built: String::from(WELL),
+            ran: None,
+        })
+        .collect();
+    for (nth, (case, expected)) in expected("self/executables", Suite::Run).enumerate() {
+        let other = others[nth % others.len()];
+        builds.extend(here.iter().chain([&other]).map(|&target| Build {
+            above: case.above(),
+            package: case.name(),
+            target,
+            built: String::from(WELL),
+            ran: is_host(target).then(|| expected.clone()),
         }));
-    };
-    add(root, PACKAGE, &targets);
-    add(&children_beside("self/children"), ".", &targets);
-    for case in cases("self/executables", Suite::Target) {
-        add(&case.folder, ".", &targets);
     }
-    for suite in [Suite::Run, Suite::Build] {
-        for (nth, case) in cases("self/executables", suite).iter().enumerate() {
-            add(&case.folder, ".", &pairs[nth % pairs.len()]);
+    for (case, expected) in expected("self/executables", Suite::Build) {
+        builds.extend(targets.map(|target| Build {
+            above: case.above(),
+            package: case.name(),
+            target,
+            built: expected.clone(),
+            ran: None,
+        }));
+    }
+    for (case, expected) in expected("self/executables", Suite::Target) {
+        for target in targets {
+            let part = |command: &str| {
+                let start = format!("=== {target}: {command}\n");
+                let (_, from) = expected.split_once(&start)?;
+                Some(from.split_once("=== ").map_or(from, |(part, _)| part))
+            };
+            // The interpreter alone knows the types of what it answers, and refuses some.
+            let ran = part("interpret").filter(|ran| !ran.contains("error: the interpreter "));
+            builds.push(Build {
+                above: case.above(),
+                package: case.name(),
+                target,
+                built: String::from(part("build").unwrap()),
+                ran: ran.filter(|_| is_host(target)).map(String::from),
+            });
         }
     }
-    let wrong = side_by_side(&builds, |nth, build| build.difference(nth)).concat();
+    let wrong = side_by_side(&builds, |_, build| build.difference()).concat();
     assert!(wrong.is_empty(), "{wrong}");
+}
+
+#[test]
+#[ignore = "`cargo gate-self` runs it"]
+fn a_program_the_one_in_hype_builds_starts_others() {
+    let package = children_beside("self/children");
+    let targets = TARGETS.map(|(target, _)| target);
+    let built = side_by_side(&targets, |_, target| {
+        hype(&package, &["build", "--verify", "--target", target])
+    });
+    for (target, built) in targets.iter().zip(built) {
+        assert_eq!(built, printed(""), "{target}");
+    }
+    starts_others(&package);
+}
+
+/// The cases of a suite, each with what its `.out` says.
+fn expected(group: &str, suite: Suite) -> impl Iterator<Item = (Case, String)> {
+    let paths = suite.corpus().cases();
+    let expected = paths
+        .into_iter()
+        .map(|path| fs::read_to_string(path.with_extension("out")).unwrap());
+    cases(group, suite).into_iter().zip(expected)
 }
 
 /// The first line of what is told, as the usage below it names each compiler's own commands.
@@ -669,24 +724,19 @@ fn a_command_in_a_workspace_does_what_the_one_in_rust_does() {
         ["app", "tool"].map(|name| {
             let folder = root.join(name).join("build").join(&host);
             let program = folder.join(executable_name(name, &host));
-            let bytes = fs::read(&program).ok();
-            if bytes.is_some() {
-                fs::remove_file(program).unwrap();
-            }
-            bytes
+            fs::remove_file(program).is_ok()
         })
     };
     let same = |folder: &Path, args: &[&str]| {
         let mut expected = (bootstrap(folder, args), programs());
-        let is_build = args[0] == "build";
-        let strip: &[&str] = if is_build { &["--strip"] } else { &[] };
-        let run = hype(folder, &[args, strip].concat());
-        let mut given = (run, programs());
+        let mut given = (hype(folder, args), programs());
         drop_system_words(&mut given.0, &mut expected.0);
-        // The bytes are not printed: there are many.
-        assert_eq!(given.0, expected.0, "{args:?}");
-        assert!(given.1 == expected.1, "{args:?}: the executables differ");
-        expected.1.iter().flatten().count()
+        assert_eq!(given, expected, "{args:?}");
+        expected
+            .1
+            .into_iter()
+            .filter(|&is_written| is_written)
+            .count()
     };
     let above = root.parent().unwrap();
     assert_eq!(same(&root, &["build"]), 2);

@@ -4,7 +4,7 @@
 
 use aarch64.assembler.A64Assembler
 use aarch64.reg.X0
-use macro_assembler.MacroAssembler
+use machine.Machine
 use names.Names
 
 /// `write(fd, bytes, len)` gives -1 where it failed.

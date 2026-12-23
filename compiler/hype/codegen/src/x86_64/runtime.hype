@@ -3,8 +3,8 @@
 //! program, each system in its own way: a file here a system, with the same functions.
 
 use collections.id.Id
-use macro_assembler.{MacroAssembler, Mem, Start, Status}
-use names.{Name, Names}
+use machine.{Machine, Mem, Start, Status}
+use names.{Named, Names}
 use reg.Reg
 use std.panic.{assert, panic}
 use system.System
@@ -50,7 +50,7 @@ impl Runtime {
                 self.asm.store(Width.X, RDX, Mem(base: RBX, offset: 16))
             },
             .Macos => { panic("no code is written for macOS on x86-64") },
-            .Windows => self.asm.enter(windows.FRAME_SIZE),
+            .Windows => self.asm.enter(&[], windows.FRAME_SIZE),
         }
         if runtime is Some(runtime) {
             self.asm.call(runtime)
@@ -64,9 +64,9 @@ impl Runtime {
 
     /// Prints the `rsi` bytes at `rdi` to the standard error and ends the program, once `lock`
     /// returns.
-    pub fn panic(self: &mut Self, lock: Option[Id[Name]]) {
+    pub fn panic(self: &mut Self, lock: Option[Id[Named]]) {
         let frame_size = self.frame_size()
-        self.asm.enter(frame_size)
+        self.asm.enter(&[], frame_size)
         if lock is Some(lock) {
             self.asm.push(Inst.Push(RDI))
             self.asm.push(Inst.Push(RSI))
@@ -81,10 +81,10 @@ impl Runtime {
 
     /// Where Windows starts a thread, with a word: runs `run`, given the word, and ends the thread,
     /// so the registers Windows would have back are never missed.
-    pub fn thread_entry(self: &mut Self, run: Id[Name]) {
+    pub fn thread_entry(self: &mut Self, run: Id[Named]) {
         // Linux starts a thread itself.
         assert(self.system == System.Windows)
-        self.asm.enter(windows.FRAME_SIZE)
+        self.asm.enter(&[], windows.FRAME_SIZE)
         self.asm.mov(RDI, RCX)
         self.asm.call(run)
         windows.exit_thread(self.asm, self.names)

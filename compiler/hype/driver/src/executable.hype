@@ -2,6 +2,7 @@
 
 use codegen.compile.compile
 use codegen.error.CodegenError
+use codegen.writer.Verify
 use ir.error.Unbuilt
 use link.error.LinkError
 use package_files.folder_of
@@ -10,7 +11,6 @@ use sema.program.instance.InstanceId
 use sema.program.names.instance_name
 use std.alloc.Heap
 use std.cmp.Eq
-use std.fmt.{Show, Writer}
 use std.fs.{File, Fs, OpenMode, make_folders}
 use std.io_error.IoError
 use std.marker.Copy
@@ -24,6 +24,13 @@ use target.platform.{Os, Target}
 /// Whether an executable says where its code was written.
 @derive(Copy, Eq)
 pub enum DebugInfo { Keep, Strip }
+
+/// How an executable is written.
+@derive(Copy, Eq)
+pub struct Options { pub debug_info: DebugInfo, pub verify: Verify }
+
+/// How it is where nothing else is asked.
+pub comptime ORDINARY: Options = Options(debug_info: DebugInfo.Keep, verify: Verify.Skip)
 
 /// Why a program with nothing wrong is no executable.
 enum BuildError { Codegen(cause: CodegenError), Link(cause: LinkError), Output(cause: IoError) }
@@ -45,10 +52,10 @@ pub fn write(
     program: &Program,
     entry: InstanceId,
     output: &Str,
-    debug_info: DebugInfo,
+    options: Options,
 ) -> Result[(), String]
         uses Fs, Threads {
-    match written(heap, program, entry, output, debug_info) {
+    match written(heap, program, entry, output, options) {
         Ok(_) => Ok(()),
         Err(.Codegen(cause)) => fail described(heap, program, cause),
         Err(.Link(cause)) => fail String.from(heap, "error: ${cause}"),
@@ -61,14 +68,14 @@ fn written(
     program: &Program,
     entry: InstanceId,
     output: &Str,
-    debug_info: DebugInfo,
+    options: Options,
 ) -> Result[(), BuildError]
         uses Fs, Threads {
     let name = path.name(output) else ""
     let pdb_name = String.from(heap, "${name.strip_suffix(EXE) else name}.pdb")
-    let linked = match compile(heap, program, entry) {
+    let linked = match compile(heap, program, entry, options.verify) {
         Ok(mut object) => {
-            if debug_info == DebugInfo.Strip {
+            if options.debug_info == DebugInfo.Strip {
                 object.strip()
             }
             match object.link(heap, program.target, pdb_name.as_str()) {

@@ -3,9 +3,9 @@ use link.file.File
 use link.object.{Datum, DatumId, DatumKind, Function, FunctionId, Import, ImportId, Object}
 use link.relocation.{DataRelocation, DataTarget, SymbolRef}
 use link.row.{Row, Source, SourcePlace}
-use names.{Item, LineKey, Name, Names, SLOT_SIZE, TABLE_SLOTS}
+use names.{Item, LineKey, Named, Names, SLOT_SIZE, TABLE_SLOTS}
 use sema.program.Program
-use sema.program.comptime_value.{Global, GlobalId, LinkTarget}
+use sema.program.comptime_value.{Global, GlobalId}
 use sema.program.instance.{Instance, InstanceId}
 use sema.program.intrinsic.START_WORDS
 use sema.program.layouts.layout
@@ -14,8 +14,6 @@ use sema.program.package.Symbol
 use sema.program.vtable.{VTableId, vtable_instances, vtable_ty}
 use source.source_file.FileId
 use std.alloc.Heap
-use std.cmp.Eq
-use std.hash.Hash
 use std.map.Map
 use std.marker.Copy
 use std.panic.{assert, panic}
@@ -103,17 +101,20 @@ impl Symbols {
     }
 
     /// What a name of a function's code is in the object.
-    pub fn resolve(self: &mut Self, program: &Program, names: &Names, name: Name) -> SymbolRef {
-        match name {
-            .Function(item) => SymbolRef.Function(self.function(item)),
-            .Import(name) => SymbolRef.Import(self.import(names.text_of(name))),
-            .Line(key:, line:) => SymbolRef.Datum(self.line(key, names.text_of(line))),
-            .Text(id) => SymbolRef.Datum(self.text(program, id)),
-            .Global(id) => SymbolRef.Datum(self.global(program, id)),
-            .Table(id) => SymbolRef.Datum(self.table(program, id)),
-            .HeapState(runtime) => SymbolRef.Datum(self.heap_state(program, runtime)),
-            .StartData => SymbolRef.Datum(self.start_data()),
-        }
+    pub fn resolve(self: &mut Self, program: &Program, names: &Names, named: Named) -> SymbolRef {
+        SymbolRef.Datum(match named {
+            .Function(item) => return SymbolRef.Function(self.function(item)),
+            .Import(name) => return SymbolRef.Import(self.import(names.text_of(name))),
+            .Line(key:, line:) => self.line(key, names.text_of(line)),
+            .Data(name) => match name {
+                .Text(id) => self.text(program, id),
+                .Global(id) => self.global(program, id),
+                .Table(id) => self.table(program, id),
+                .HeapState(runtime) => self.heap_state(program, runtime),
+                .StartData => self.start_data(),
+                .Function(..) | .ThreadEntry(..) => panic("a function is no data"),
+            },
+        })
     }
 
     /// Adds the next function named: its code, under the name it has in the executable's symbols,

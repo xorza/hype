@@ -1,6 +1,5 @@
 use std.alloc.Heap
 use std.cmp.Eq
-use std.iter.Iterator
 use std.marker.Copy
 use std.panic.assert
 use std.vec.Vec

@@ -1,0 +1,147 @@
+use aarch64.assembler.A64Assembler
+use allocate.Allocator
+use check_plan.check
+use draft.Draft
+use ir.function.{End, Function}
+use ir.inst.{Class, Cond, Op, ValueId}
+use ir.verify.verify
+use machine.Machine
+use plan.{Action, Plan}
+use registers.AnyReg
+use select.{Selected, Target}
+use sema.program.Program
+use sema.value.bin_op.BinOp
+use std.alloc.Heap
+use std.mem.replace
+use std.panic.{assert, panic}
+use std.vec.Vec
+use syntax.number_type.IntType
+use system.System
+use target.platform
+use x86_64.assembler.X64Assembler
+
+/// How many of a kind the function below holds at once, more than an architecture has.
+comptime MANY: usize = 34
+
+/// The number of aarch64's register of zero, and none of x86-64's.
+comptime NEVER_WRITTEN: usize = 31
+
+/// A function that holds more values of each kind than there are registers, in a loop and across a
+/// call, whose parameters come on the stack too, and trade places as the loop goes round:
+///
+/// ```text
+/// f(words, floats):
+///     each word is a sum of two parameters, each float a product of two
+///     loop with a = words[0], b = words[1], x = floats[0], y = floats[1]:
+///         c = a / b % words[2] << words[3]
+///         f(words, floats, c)
+///         if c >= every sum of the words: break
+///         (a, b, x, y) = (b, a, y, x)
+///     return a, b, x, y
+/// ```
+fn crowded(heap: Heap) -> Function {
+    mut draft = Draft.new(heap)
+    mut params: Vec[Class] = Vec.filled(heap, 10, Class.Word)
+    params.push_all(&[Class.F64, Class.F64, Class.F64, Class.F64, Class.F64])
+    params.push_all(&[Class.F64, Class.F64, Class.F64, Class.F64, Class.F64])
+    draft.block(params.as_slice()).drop()
+    mut words: Vec[ValueId] = Vec.new(heap)
+    mut floats: Vec[ValueId] = Vec.new(heap)
+    for nth in 0..MANY {
+        let word = draft.int(BinOp.Add, ValueId.new(nth % 10), ValueId.new(nth * 3 % 10))
+        words.push(word)
+        let lhs = ValueId.new(10 + nth % 10)
+        floats.push(draft.float(BinOp.Mul, lhs, ValueId.new(10 + nth * 7 % 10)))
+    }
+    draft.jump(1, &[words[0], words[1], floats[0], floats[1]])
+
+    let first = draft.block(&[Class.Word, Class.Word, Class.F64, Class.F64])
+    let a = ValueId.new(first)
+    let b = ValueId.new(first + 1)
+    let x = ValueId.new(first + 2)
+    let y = ValueId.new(first + 3)
+    let divided = draft.int(BinOp.Div, a, b)
+    let left = draft.int(BinOp.Rem, divided, words[2])
+    let c = draft.int(BinOp.Shl, left, words[3])
+    mut args: Vec[ValueId] = Vec.new(heap)
+    args.push_all(words.as_slice())
+    args.push_all(floats.as_slice())
+    args.push(c)
+    let call = draft.call(args.as_slice())
+    let given = draft.give(Class.Word, Op.Given(call:, nth: 0))
+    let other = draft.give(Class.F64, Op.Given(call:, nth: 1))
+    mut sum = given
+    for word in &words {
+        sum = draft.int(BinOp.Add, sum, *word)
+    }
+    mut product = other
+    for float in &floats {
+        product = draft.float(BinOp.Mul, product, *float)
+    }
+    let two = draft.give(Class.F64, Op.Const(0x4000_0000_0000_0000))
+    let more = draft.float(BinOp.Add, product, two)
+    let whole = draft.give(Class.Word, Op.FloatToInt(ty: IntType.Isize, value: more))
+    draft.branch(Cond.Ge, sum, whole, (yes: 3, no: 2))
+
+    draft.block(&[]).drop()
+    draft.jump(1, &[b, a, y, x])
+
+    draft.block(&[]).drop()
+    let values = draft.function.push_list(&[a, b, x, y])
+    draft.end(End.Return(values))
+    draft.function.move()
+}
+
+/// Plans the function with the first `count` registers of each kind alone, or with all where there are
+/// fewer, and holds that each value is where it is read.
+fn is_planned[M: Machine](heap: Heap, function: &Function, system: System, count: usize) {
+    let program = Program.new(heap, platform.Target.from_name("x86_64-linux") else {
+        panic("the compiler names the target")
+    })
+    mut registers = M.registers(heap, system)
+    registers.general.truncate(count)
+    registers.floats.truncate(count)
+    mut selected = Selected.new(heap)
+    selected.select(&M.new(heap), Target(program: &program, registers: &registers), function)
+    mut plan = Plan.new(heap)
+    // One that is used again forgets the function before.
+    mut allocator = Allocator.new(heap)
+    allocator.allocate(function, &selected, &registers, &mut plan)
+    allocator.allocate(function, &selected, &registers, &mut plan)
+    if check(heap, function, &selected, &registers, &plan) is Err(fault) {
+        panic("with ${count} registers: ${fault}")
+    }
+    // The checker sees each step that brings something else: what a register nothing writes has.
+    let other = AnyReg.of(NEVER_WRITTEN)
+    for nth in 0..plan.actions.len() {
+        let action = plan.actions[nth]
+        plan.actions[nth] = match action {
+            .Inst(..) => continue,
+            .Move(to:, ..) | .Load(to:, ..) | .Remake(to:, ..) => Action.Move(to:, from: other),
+            .Store(value:, ..) => Action.Store(value:, from: other),
+            .Pass(offset:, bytes:, ..) => Action.Pass(offset:, bytes:, from: other),
+        }
+        if check(heap, function, &selected, &registers, &plan) is Ok(_) {
+            panic("with ${count} registers, step ${nth} may bring anything")
+        }
+        plan.actions[nth] = action
+    }
+    // And a register that is not given back.
+    if !plan.saved.is_empty() {
+        let saved = replace(&mut plan.saved, Vec.new(heap))
+        assert(check(heap, function, &selected, &registers, &plan) is Err(.NotSaved(..)))
+        plan.saved = saved.move()
+    }
+}
+
+@test
+fn a_plan_has_each_value_where_it_is_read(heap: Heap) {
+    let function = crowded(heap)
+    if verify(heap, &function) is Err(fault) {
+        panic("${fault}")
+    }
+    for count in 4_usize..40 {
+        is_planned[X64Assembler](heap, &function, System.Linux, count)
+        is_planned[A64Assembler](heap, &function, System.Linux, count)
+    }
+}

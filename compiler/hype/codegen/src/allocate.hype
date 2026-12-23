@@ -1,0 +1,832 @@
+//! Which register each value of a function is in, and when.
+//!
+//! One walk over the blocks in their order, an instruction at a time, that knows what each register
+//! holds, as [Go's](https://go.dev/src/cmd/compile/internal/ssa/regalloc.go). A value goes to a free
+//! register as it is given, or to that of the value that is read farthest ahead, which is in memory
+//! from then on: it is written there once, where it is given, so memory always has it. A constant and
+//! an address are never written, but made again.
+//!
+//! A block begins with what one before it leaves in the registers. Every other way there moves its
+//! own to where the block has them.
+
+use arguments.ArgLoc
+use collections.id.{NO_RUN, Run, items_of}
+use ir.function.{BlockId, ENTRY, End, Function}
+use ir.inst.{Class, Op, ValueId}
+use ir.preds.Preds
+use lives.{Lives, end_place, place}
+use loops.{Loop, Loops}
+use moves.{From, Moves, Scratch, To}
+use plan.{Action, Held, NO_READS, Plan, Reads}
+use registers.{AnyReg, NO_REGS, Need, Needs, REGS_MAX, RegSet, Registers}
+use select.{Pass, Selected}
+use std.alloc.Heap
+use std.cmp.max
+use std.iter.Iterator
+use std.marker.Copy
+use std.panic.{assert, panic}
+use std.vec.Vec
+
+comptime NO_VALUE: Option[ValueId] = None
+
+comptime NO_REG: Option[AnyReg] = None
+
+/// What a thread allocates registers with, for one function after another.
+pub struct Allocator {
+    preds: Preds,
+    loops: Loops,
+    lives: Lives,
+    moves: Moves,
+    /// The value in each register, by the register's index, and which of them hold one.
+    held: Vec[Option[ValueId]],
+    occupied: RegSet,
+    /// The register each value is in now, by its index.
+    homes: Vec[Option[AnyReg]],
+    /// How many of the reads of each value are behind, by its index.
+    passed: Vec[u32],
+    /// The last block found to hold each value as it ends, and as it begins, by the value's index.
+    leaving_at: Vec[Option[BlockId]],
+    entering_at: Vec[Option[BlockId]],
+    /// The register each value is best given in, by its index.
+    hints: Vec[Option[AnyReg]],
+    /// The places of the calls that lose registers, in their order, and how many are behind.
+    calls: Vec[u32],
+    calls_behind: usize,
+    /// What the registers hold as each block ends, in runs of the plan's list by its index.
+    at_ends: Vec[Run],
+    /// The values that an instruction takes the registers of.
+    displaced: Vec[ValueId],
+}
+
+/// One function whose registers are being allocated.
+struct Allocating {
+    function: &Function,
+    selected: &Selected,
+    registers: &Registers,
+    by: &mut Allocator,
+    plan: &mut Plan,
+    /// The registers used that a call keeps.
+    saved: RegSet,
+    block: BlockId,
+    /// The place of the block's end.
+    block_end: u32,
+    /// The place of the end of the innermost loop it is in.
+    loop_end: Option[u32],
+    /// The first place that is ahead.
+    now: u32,
+}
+
+/// How much farther a value counts that is next read after the loop: than any place in a function.
+comptime AFTER_LOOP: u64 = 1 << 32
+
+/// How many registers a loop is given for what it computes on its way.
+comptime LOOP_SPARE: usize = 2
+
+impl Allocator {
+    pub fn new(heap: Heap) -> Self {
+        Allocator(
+            preds: Preds.new(heap),
+            loops: Loops.new(heap),
+            lives: Lives.new(heap),
+            moves: Moves.new(heap),
+            held: Vec.filled(heap, REGS_MAX, NO_VALUE),
+            occupied: NO_REGS,
+            homes: Vec.new(heap),
+            passed: Vec.new(heap),
+            leaving_at: Vec.new(heap),
+            entering_at: Vec.new(heap),
+            hints: Vec.new(heap),
+            calls: Vec.new(heap),
+            calls_behind: 0,
+            at_ends: Vec.new(heap),
+            displaced: Vec.new(heap),
+        )
+    }
+
+    /// Plans the registers of a function whose instructions are selected.
+    pub fn allocate(
+        self: &mut Self,
+        function: &Function,
+        selected: &Selected,
+        registers: &Registers,
+        plan: &mut Plan,
+    ) {
+        self.start(function, selected)
+        plan.start(function)
+        mut allocating = Allocating(
+            function:,
+            selected:,
+            registers:,
+            by: self,
+            plan:,
+            saved: NO_REGS,
+            block: ENTRY,
+            block_end: 0,
+            loop_end: None,
+            now: 0,
+        )
+        for block in function.blocks.ids() {
+            allocating.block(block)
+        }
+        for block in function.blocks.ids() {
+            allocating.ways(block)
+        }
+        for reg in allocating.saved.iter() {
+            allocating.plan.saved.push(reg)
+        }
+    }
+
+    fn start(self: &mut Self, function: &Function, selected: &Selected) {
+        self.preds.find(function)
+        self.loops.find(function, &self.preds)
+        self.lives.find(function, selected, &self.preds)
+        let insts = function.insts.len()
+        let blocks = function.blocks.len()
+        self.homes.clear()
+        self.homes.resize(insts, None)
+        self.occupied = NO_REGS
+        self.passed.clear()
+        self.passed.resize(insts, 0)
+        self.leaving_at.clear()
+        self.leaving_at.resize(insts, None)
+        self.entering_at.clear()
+        self.entering_at.resize(insts, None)
+        self.hints.clear()
+        self.hints.push_all(selected.hints.as_slice())
+        self.at_ends.clear()
+        self.at_ends.resize(blocks, NO_RUN)
+        self.calls.clear()
+        self.calls_behind = 0
+        for id in function.blocks.ids() {
+            for nth in function.blocks[id].insts {
+                if function.insts[ValueId.new(nth)].op is .Call(..) &&
+                        selected.needs[nth].lost != NO_REGS {
+                    self.calls.push(place(id, nth))
+                }
+            }
+        }
+    }
+
+    fn hold(self: &mut Self, value: ValueId, reg: AnyReg) {
+        assert(!self.occupied.has(reg))
+        assert(self.homes[value.index()] is None)
+        self.occupied.add(reg)
+        self.held[reg.index()] = Some(value)
+        self.homes[value.index()] = Some(reg)
+    }
+
+    /// The register holds nothing any more: what it held, where that is a value.
+    fn release(self: &mut Self, reg: AnyReg) -> Option[ValueId] {
+        if !self.occupied.has(reg) {
+            return None
+        }
+        self.occupied.remove(reg)
+        let value = self.held[reg.index()] else { panic("a register that is occupied holds one") }
+        self.homes[value.index()] = NO_REG
+        Some(value)
+    }
+
+    fn release_all(self: &mut Self) {
+        for reg in self.occupied.iter() {
+            self.release(reg).drop()
+        }
+    }
+}
+
+impl Allocating {
+    fn block(self: &mut Self, id: BlockId) {
+        let block = self.function.blocks[id]
+        self.block = id
+        self.now = place(id, block.params.start())
+        self.block_end = end_place(self.function, id)
+        let around = self.by.loops.of(id)
+        self.loop_end = match around {
+            Some(around) => Some(end_place(self.function, around.last)),
+            None => None,
+        }
+        for to in block.end.targets() {
+            for value in self.by.lives.entering(to) {
+                self.by.leaving_at[value.index()] = Some(id)
+            }
+        }
+        self.by.release_all()
+        if id == ENTRY {
+            self.take_incoming()
+        } else {
+            self.enter(around)
+        }
+        let start = self.keep_held()
+        self.plan.starts[id.index()] = start
+
+        let start = self.plan.actions.len()
+        for nth in block.insts {
+            self.inst(ValueId.new(nth))
+        }
+        self.now = self.block_end + 1
+        let operands = block.end.operands()
+        let needs = self.selected.ends[id.index()]
+        match block.end {
+            .Branch(..) | .Return(..) => {
+                let reads = self.read(operands.own(), needs)
+                self.plan.ends[id.index()] = reads
+            },
+            .Jump(..) | .Stop => { },
+        }
+        self.plan.blocks[id.index()] = Run.new(start, self.plan.actions.len())
+        let end = self.keep_held()
+        self.by.at_ends[id.index()] = end
+    }
+
+    /// What the registers hold now, as a run of the plan's list.
+    fn keep_held(self: &mut Self) -> Run {
+        let start = self.plan.held.len()
+        for reg in self.by.occupied.iter() {
+            let value = self.by.held[reg.index()] else { panic("it is occupied") }
+            self.plan.held.push(Held(reg:, value:))
+        }
+        Run.new(start, self.plan.held.len())
+    }
+
+    /// The function's parameters where its caller left them.
+    fn take_incoming(self: &mut Self) {
+        for nth in self.function.blocks[ENTRY].params {
+            let value = ValueId.new(nth)
+            if !self.selected.is_read(value) {
+                continue
+            }
+            match self.selected.incoming[nth] {
+                .Reg(reg) => {
+                    self.by.hold(value, reg)
+                    self.plan.given[nth] = Some(reg)
+                },
+                .Stack(offset:, ..) => {
+                    self.plan.is_in_memory[nth] = true
+                    self.plan.came_on_stack.push((value:, offset:))
+                },
+            }
+        }
+    }
+
+    /// The registers as a block begins: those of the block before it that leaves most of what it holds
+    /// there, then its parameters.
+    fn enter(self: &mut Self, around: Option[Loop]) {
+        let id = self.block
+        for value in self.by.lives.entering(id) {
+            self.by.entering_at[value.index()] = Some(id)
+        }
+        mut from: Option[(block: BlockId, count: usize)] = None
+        for pred in self.by.preds.of(id) {
+            if pred.index() >= id.index() {
+                continue
+            }
+            mut count = 0_usize
+            for held in items_of(self.plan.held.as_slice(), self.by.at_ends[pred.index()]) {
+                if self.by.entering_at[held.value.index()] == Some(id) {
+                    count += 1
+                }
+            }
+            let is_better = match from {
+                Some(from) => count >= from.count,
+                None => true,
+            }
+            if is_better {
+                from = Some((block: *pred, count:))
+            }
+        }
+        let (block: from, ..) = from else { panic("a block is after one that leads to it") }
+        for nth in self.by.at_ends[from.index()] {
+            let Held(reg:, value:) = self.plan.held[nth]
+            if self.by.entering_at[value.index()] == Some(id) {
+                self.by.hold(value, reg)
+            }
+        }
+        if around is Some(around) && around.header == id {
+            self.enter_loop(around)
+        }
+        self.take_params(from)
+    }
+
+    /// What a loop reads is best in a register as it begins, one that its calls keep, and what it does
+    /// not is best in memory where registers are few: else each turn moves it.
+    fn enter_loop(self: &mut Self, around: Loop) {
+        let end = end_place(self.function, around.last)
+        let has_call = self.next_call() is Some(call) && call < end
+        for class in &[Class.Word, Class.F64] {
+            let is_word = *class == Class.Word
+            mut most = 0_usize
+            for block in around.header.index()..around.last.index() + 1 {
+                mut count = 0_usize
+                for value in self.by.lives.entering(BlockId.new(block)) {
+                    if (self.function.insts[*value].class == Class.Word) == is_word {
+                        count += 1
+                    }
+                }
+                most = max(most, count)
+            }
+            let is_full = most + LOOP_SPARE > self.registers.bank(*class).len()
+            for nth in 0..self.by.lives.entering(around.header).len() {
+                let value = self.by.lives.entering(around.header)[nth]
+                if (self.function.insts[value].class == Class.Word) != is_word {
+                    continue
+                }
+                let is_read = match self.next_read(value) {
+                    Some(at) => at <= end,
+                    None => false,
+                }
+                let is_lost = match self.by.homes[value.index()] {
+                    Some(reg) => {
+                        let is_lost = has_call && !self.registers.kept.has(reg)
+                        if !is_lost && (is_read || !is_full) {
+                            continue
+                        }
+                        is_lost
+                    },
+                    None => {
+                        if !is_read {
+                            continue
+                        }
+                        has_call
+                    },
+                }
+                let to = if is_read || !is_full {
+                    self.free(*class, NO_REGS, None, is_lost)
+                } else {
+                    None
+                }
+                let is_better = to is Some(to) && (!is_lost || self.registers.kept.has(to))
+                if self.by.homes[value.index()] is Some(reg) {
+                    if !is_better && is_read {
+                        // Until the first call at least.
+                        continue
+                    }
+                    self.by.release(reg).drop()
+                    if !is_better {
+                        self.plan.spill(value)
+                    }
+                }
+                if is_better && to is Some(to) {
+                    self.by.hold(value, to)
+                    self.mark(to)
+                }
+            }
+        }
+    }
+
+    /// Gives each parameter of the block a register, that of what the block before gives it where it is
+    /// free, or a place in memory.
+    fn take_params(self: &mut Self, from: BlockId) {
+        let function = self.function
+        let params = function.blocks[self.block].params
+        if params.is_empty() {
+            return
+        }
+        let args = args_of(function, from)
+        for nth in 0..params.len() {
+            let value = ValueId.new(params.start() + nth)
+            if !self.selected.is_read(value) {
+                continue
+            }
+            mut hint = self.by.hints[value.index()]
+            for held in items_of(self.plan.held.as_slice(), self.by.at_ends[from.index()]) {
+                if held.value == args[nth] && !self.by.occupied.has(held.reg) {
+                    hint = Some(held.reg)
+                }
+            }
+            let class = function.insts[value].class
+            let crosses = self.crosses(value)
+            let to = match self.free(class, NO_REGS, hint, crosses) {
+                Some(to) => to,
+                None => {
+                    let farthest = self.farthest(class, NO_REGS)
+                    let held = self.by.held[farthest.index()] else { panic("it is occupied") }
+                    if self.distance(held) <= self.distance(value) {
+                        self.plan.spill(value)
+                        continue
+                    }
+                    self.by.release(farthest).drop()
+                    self.plan.spill(held)
+                    farthest
+                },
+            }
+            self.by.hold(value, to)
+            self.mark(to)
+        }
+        // One that a later one took the register of is in memory alone.
+        for nth in params {
+            self.plan.given[nth] = self.by.homes[nth]
+        }
+        // What a jump back gives is best where the parameter is.
+        for pred in self.by.preds.of(self.block) {
+            if pred.index() >= self.block.index() {
+                let args = args_of(function, *pred)
+                for nth in 0..args.len() {
+                    if self.by.homes[params.start() + nth] is Some(reg) {
+                        self.by.hints[args[nth].index()] = Some(reg)
+                    }
+                }
+            }
+        }
+    }
+
+    fn inst(self: &mut Self, value: ValueId) {
+        let inst = self.function.insts[value]
+        if inst.op.is_remade() || !self.selected.is_needed(self.function, value) {
+            return
+        }
+        self.now = place(self.block, value.index()) + 1
+        let needs = self.selected.needs[value.index()]
+        let op = self.selected.ops[value.index()]
+        let is_given = op is .Given(..)
+        let reads = if is_given { NO_READS } else { self.read(op.operands().own(), needs) }
+        self.plan.reads[value.index()] = reads
+        self.plan.actions.push(Action.Inst(value))
+        if inst.class == Class.Nothing || is_given && !self.selected.is_read(value) {
+            return
+        }
+        let to = match needs.result {
+            Some(to) => to,
+            None => {
+                mut hint = self.by.hints[value.index()]
+                if !(hint is Some(hint) && !self.by.occupied.has(hint)) {
+                    hint = reads[0]
+                }
+                let crosses = self.crosses(value)
+                self.take(inst.class, NO_REGS, hint, crosses)
+            },
+        }
+        self.plan.given[value.index()] = Some(to)
+        self.mark(to)
+        if self.is_read_later(value) {
+            self.by.hold(value, to)
+        }
+    }
+
+    /// Brings what an instruction reads to where it asks for it, and moves what it takes the registers
+    /// of: the register of each value of its own.
+    fn read(self: &mut Self, own: &[ValueId], needs: Needs) -> Reads {
+        let selected = self.selected
+        let passes = items_of(selected.passes.as_slice(), needs.passed)
+        mut reads = NO_READS
+        // The registers that are written before all is read.
+        mut written = needs.lost
+        for nth in 0..own.len() {
+            if needs.operands[nth] is .In(reg) {
+                written.add(reg)
+                reads[nth] = Some(reg)
+                self.move_to(To.Reg(reg), own[nth])
+            }
+        }
+        for pass in passes {
+            let to = match pass.to {
+                .Reg(reg) => {
+                    written.add(reg)
+                    To.Reg(reg)
+                },
+                .Stack(offset:, bytes:) => To.Passed(offset:, bytes:),
+            }
+            self.move_to(to, pass.value)
+        }
+        // Those that nothing is moved to on the way.
+        mut taken = written
+        if needs.result is Some(reg) {
+            taken.add(reg)
+        }
+        for nth in 0..own.len() {
+            if needs.operands[nth] == Need.Any {
+                if self.by.homes[own[nth].index()] is Some(reg) && !written.has(reg) {
+                    reads[nth] = Some(reg)
+                    taken.add(reg)
+                }
+            }
+        }
+        for nth in 0..own.len() {
+            if needs.operands[nth] == Need.Any && reads[nth] is None {
+                let reg = self.bring(own[nth], written, taken)
+                reads[nth] = Some(reg)
+                taken.add(reg)
+            }
+        }
+        self.displace(own, passes, needs, written, taken)
+        self.by.moves.write(
+            Scratch(general: self.registers.scratch, float: self.registers.float_scratch),
+            &mut self.plan.actions,
+        )
+        for value in own {
+            self.end_read(*value)
+        }
+        for pass in passes {
+            self.end_read(pass.value)
+        }
+        reads
+    }
+
+    /// Moves a value to a place at the next steps.
+    fn move_to(self: &mut Self, to: To, value: ValueId) {
+        if self.source(value) is Some(from) {
+            self.by.moves.push(to, from)
+        }
+    }
+
+    /// Where a value is, or `None` for one of any bits.
+    fn source(self: &Self, value: ValueId) -> Option[From] {
+        if self.by.homes[value.index()] is Some(reg) {
+            return Some(From.Reg(reg))
+        }
+        let op = self.function.insts[value].op
+        if op == Op.Undefined {
+            return None
+        }
+        if op.is_remade() {
+            return Some(From.Nowhere(value))
+        }
+        assert(self.plan.is_in_memory[value.index()])
+        Some(From.Memory(value))
+    }
+
+    /// A value to a register that is none of `taken`, where it is in none, or in one of `written`.
+    fn bring(self: &mut Self, value: ValueId, written: RegSet, taken: RegSet) -> AnyReg {
+        // The instruction may read it twice.
+        if self.by.homes[value.index()] is Some(reg) && !written.has(reg) {
+            return reg
+        }
+        let from = self.source(value)
+        let class = self.function.insts[value].class
+        let crosses = self.crosses(value)
+        let to = self.take(class, taken, self.by.hints[value.index()], crosses)
+        if from is Some(from) {
+            self.by.moves.push(To.Reg(to), from)
+        }
+        if self.by.homes[value.index()] is Some(reg) {
+            self.by.release(reg).drop()
+        }
+        self.by.hold(value, to)
+        to
+    }
+
+    /// Moves each value that is read later out of a register the instruction writes, those read first
+    /// to the registers that are free, and the others to memory.
+    fn displace(
+        self: &mut Self,
+        own: &[ValueId],
+        passes: &[Pass],
+        needs: Needs,
+        written: RegSet,
+        taken: RegSet,
+    ) {
+        mut all = written
+        if needs.result is Some(reg) {
+            all.add(reg)
+        }
+        self.by.displaced.clear()
+        for reg in all.iter() {
+            if !self.by.occupied.has(reg) {
+                continue
+            }
+            let value = self.by.held[reg.index()] else { panic("it is occupied") }
+            if self.is_read_later(value) &&
+                    (needs.lost.has(reg) ||
+                        needs.result == Some(reg) ||
+                        !is_asked_in(own, passes, needs, value, reg)) {
+                self.by.displaced.push(value)
+            }
+        }
+        mut taken = taken
+        while !self.by.displaced.is_empty() {
+            mut first = 0_usize
+            for nth in 1..self.by.displaced.len() {
+                let is_before = self.distance(self.by.displaced[nth]) <
+                    self.distance(self.by.displaced[first])
+                if is_before {
+                    first = nth
+                }
+            }
+            let value = self.by.displaced[first]
+            let last = self.by.displaced.len() - 1
+            let moved = self.by.displaced[last]
+            self.by.displaced[first] = moved
+            self.by.displaced.truncate(last)
+            let from = self.by.homes[value.index()] else { panic("it is in a register") }
+            self.by.release(from).drop()
+            let inst = self.function.insts[value]
+            if inst.op.is_remade() {
+                continue
+            }
+            let crosses = self.crosses(value)
+            match self.free(inst.class, taken, None, crosses) {
+                Some(to) => {
+                    self.by.moves.push(To.Reg(to), From.Reg(from))
+                    self.by.hold(value, to)
+                    self.mark(to)
+                    taken.add(to)
+                },
+                None => self.plan.spill(value),
+            }
+        }
+    }
+
+    /// Frees the register of a value that nothing reads any more.
+    fn end_read(self: &mut Self, value: ValueId) {
+        if self.by.homes[value.index()] is Some(reg) && !self.is_read_later(value) {
+            self.by.release(reg).drop()
+        }
+    }
+
+    /// A register for a value of a class, but one of `avoid`: a free one, or that of the value read
+    /// farthest ahead.
+    fn take(
+        self: &mut Self,
+        class: Class,
+        avoid: RegSet,
+        hint: Option[AnyReg],
+        is_kept_best: bool,
+    ) -> AnyReg {
+        let to = self.free(class, avoid, hint, is_kept_best) else {
+            let to = self.farthest(class, avoid)
+            let value = self.by.release(to) else { panic("it is occupied") }
+            if !self.function.insts[value].op.is_remade() {
+                self.plan.spill(value)
+            }
+            to
+        }
+        self.mark(to)
+        to
+    }
+
+    /// A free register, but one of `avoid`: the one hinted at, unless a call loses it that the value
+    /// is read after, or one of the kind that suits, or any.
+    fn free(
+        self: &Self,
+        class: Class,
+        avoid: RegSet,
+        hint: Option[AnyReg],
+        is_kept_best: bool,
+    ) -> Option[AnyReg] {
+        let kept = self.registers.kept
+        let taken = self.by.occupied.with_all(avoid)
+        if hint is Some(hint) &&
+                !taken.has(hint) &&
+                hint.is_float() == (class != Class.Word) &&
+                (!is_kept_best || kept.has(hint)) {
+            return Some(hint)
+        }
+        mut other: Option[AnyReg] = None
+        for reg in self.registers.bank(class) {
+            if !taken.has(*reg) {
+                if kept.has(*reg) == is_kept_best {
+                    return Some(*reg)
+                }
+                if other is None {
+                    other = Some(*reg)
+                }
+            }
+        }
+        other
+    }
+
+    /// The register, none of `avoid`, whose value is read farthest ahead, where each other one of the
+    /// class holds one too.
+    fn farthest(self: &mut Self, class: Class, avoid: RegSet) -> AnyReg {
+        mut found: Option[(reg: AnyReg, distance: u64)] = None
+        for nth in 0..self.registers.bank(class).len() {
+            let reg = self.registers.bank(class)[nth]
+            if avoid.has(reg) {
+                continue
+            }
+            let value = self.by.held[reg.index()] else { panic("no register is free") }
+            let distance = self.distance(value)
+            let is_farther = match found {
+                Some(found) => distance > found.distance,
+                None => true,
+            }
+            if is_farther {
+                found = Some((reg:, distance:))
+            }
+        }
+        let found = found else { panic("an instruction leaves a register") }
+        found.reg
+    }
+
+    /// Where a value is next read, in the blocks' order: past a loop counts as farther than all in it.
+    fn distance(self: &mut Self, value: ValueId) -> u64 {
+        let end = match self.loop_end {
+            Some(end) => u64.from(end),
+            None => AFTER_LOOP,
+        }
+        match self.next_read(value) {
+            Some(at) if u64.from(at) <= end => u64.from(at),
+            Some(at) => AFTER_LOOP + u64.from(at),
+            // In the loop's next turn.
+            None => end + 1,
+        }
+    }
+
+    /// The next place in the blocks' order that reads a value.
+    fn next_read(self: &mut Self, value: ValueId) -> Option[u32] {
+        let reads = self.by.lives.reads(value)
+        let passed = &mut self.by.passed[value.index()]
+        // It passes each read of a value once.
+        while usize.from(*passed) < reads.len() {
+            let at = reads[usize.from(*passed)].at
+            if at >= self.now {
+                return Some(at)
+            }
+            *passed += 1
+        }
+        None
+    }
+
+    /// Whether a value is read after the instruction the walk is at.
+    fn is_read_later(self: &mut Self, value: ValueId) -> bool {
+        if self.next_read(value) is Some(at) && at <= self.block_end {
+            return true
+        }
+        self.by.leaving_at[value.index()] == Some(self.block)
+    }
+
+    /// The next place of a call that loses registers.
+    fn next_call(self: &mut Self) -> Option[u32] {
+        while self.by.calls_behind < self.by.calls.len() {
+            let at = self.by.calls[self.by.calls_behind]
+            if at >= self.now {
+                return Some(at)
+            }
+            self.by.calls_behind += 1
+        }
+        None
+    }
+
+    /// Whether a value is held at a call that loses registers.
+    fn crosses(self: &mut Self, value: ValueId) -> bool {
+        self.next_call() is Some(call) && call < self.by.lives.reach(value)
+    }
+
+    fn mark(self: &mut Self, reg: AnyReg) {
+        if self.registers.kept.has(reg) {
+            self.saved.add(reg)
+        }
+    }
+
+    /// What each way on from a block moves, so that the registers hold what the next one begins with.
+    fn ways(self: &mut Self, id: BlockId) {
+        let function = self.function
+        let end = function.blocks[id].end
+        self.by.release_all()
+        for nth in self.by.at_ends[id.index()] {
+            let Held(reg:, value:) = self.plan.held[nth]
+            self.by.hold(value, reg)
+        }
+        mut nth = 0_usize
+        for to in end.targets() {
+            let params = function.blocks[to].params
+            for held in self.plan.starts[to.index()] {
+                let Held(reg:, value:) = self.plan.held[held]
+                let value = if params.contains(value.index()) {
+                    args_of(function, id)[value.index() - params.start()]
+                } else {
+                    value
+                }
+                self.move_to(To.Reg(reg), value)
+            }
+            for param in params {
+                let is_in_register = self.plan.given[param] is Some(_)
+                if self.plan.is_in_memory[param] && !is_in_register {
+                    self.move_to(
+                        To.Memory(ValueId.new(param)),
+                        args_of(function, id)[param - params.start()],
+                    )
+                }
+            }
+            let start = self.plan.actions.len()
+            self.by.moves.write(
+                Scratch(general: self.registers.scratch, float: self.registers.float_scratch),
+                &mut self.plan.actions,
+            )
+            self.plan.ways[2 * id.index() + nth] = Run.new(start, self.plan.actions.len())
+            nth += 1
+        }
+    }
+}
+
+/// What a block that ends by a jump gives the next one.
+fn args_of(function: &Function, block: BlockId) -> &[ValueId] {
+    match function.blocks[block].end {
+        .Jump(args:, ..) => function.list(args),
+        _ => panic("a block with parameters is led to by jumps alone"),
+    }
+}
+
+/// Whether an instruction asks for a value in a register.
+fn is_asked_in(
+    own: &[ValueId],
+    passes: &[Pass],
+    needs: Needs,
+    value: ValueId,
+    reg: AnyReg,
+) -> bool {
+    for nth in 0..own.len() {
+        if own[nth] == value && needs.operands[nth] == Need.In(reg) {
+            return true
+        }
+    }
+    passes.iter().any(|pass| pass.value == value && pass.to == ArgLoc.Reg(reg))
+}

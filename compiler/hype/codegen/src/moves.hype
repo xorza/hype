@@ -1,0 +1,298 @@
+use ir.inst.ValueId
+use plan.Action
+use reg.{FpReg, Reg}
+use registers.AnyReg
+use std.alloc.Heap
+use std.cmp.Eq
+use std.iter.Iterator
+use std.marker.Copy
+use std.panic.assert
+use std.vec.Vec
+
+/// Moves that run at once: each reads what was there before any of them.
+pub struct Moves { list: Vec[Move] }
+
+@derive(Copy, Eq)
+struct Move { to: To, from: From }
+
+/// Where a move goes. No two go to one place.
+@derive(Copy, Eq)
+pub enum To {
+    Reg(reg: AnyReg),
+    /// The place in memory of a parameter of a block.
+    Memory(value: ValueId),
+    /// What a call passes on the stack.
+    Passed(offset: u64, bytes: u64),
+}
+
+/// Where a value is that is moved.
+@derive(Copy, Eq)
+pub enum From {
+    Reg(reg: AnyReg),
+    /// Its place in memory.
+    Memory(value: ValueId),
+    /// Nowhere: it is a constant or an address, made again.
+    Nowhere(value: ValueId),
+}
+
+/// A register of each kind that no value is in.
+@derive(Copy)
+pub struct Scratch { pub general: AnyReg, pub float: AnyReg }
+
+impl Moves {
+    pub fn new(heap: Heap) -> Self {
+        Moves(list: Vec.new(heap))
+    }
+
+    pub fn push(self: &mut Self, to: To, from: From) {
+        let is_there = match to, from {
+            .Reg(to), .Reg(from) => to == from,
+            .Memory(to), .Memory(from) => to == from,
+            _, _ => false,
+        }
+        if !is_there {
+            self.list.push(Move(to:, from:))
+        }
+    }
+
+    /// Adds steps that run one after another and do what the moves do at once, and forgets them.
+    ///
+    /// A move goes once nothing left reads the place it goes to. Where none can, those left go round
+    /// in rings, and one place of a ring is kept aside.
+    pub fn write(self: &mut Self, scratch: Scratch, out: &mut Vec[Action]) {
+        // What is passed on the stack is read by none, and goes while the scratch registers are free.
+        self.write_ready(scratch, out, |next| next.to is .Passed(..)).drop()
+        loop {
+            while self.write_ready(scratch, out, |next| !(next.from is .Nowhere(..))) { }
+            let kept = self.place_in_a_ring() else { break }
+            write_move(Move(to: To.Reg(scratch.general), from: kept), scratch, out)
+            for next in &mut self.list {
+                if next.from == kept {
+                    next.from = From.Reg(scratch.general)
+                }
+            }
+        }
+        // Last, as making a value may take the general register.
+        self.write_ready(scratch, out, |_| true).drop()
+        assert(self.list.is_empty())
+    }
+
+    /// Writes the moves that `may_go` lets and that go where nothing left reads: whether there was
+    /// one.
+    fn write_ready(
+        self: &mut Self,
+        scratch: Scratch,
+        out: &mut Vec[Action],
+        may_go: &fn(Move) -> bool,
+    ) -> bool {
+        mut is_any = false
+        mut nth = 0_usize
+        while nth < self.list.len() {
+            let next = self.list[nth]
+            if !may_go(next) || self.is_read(next.to) {
+                nth += 1
+                continue
+            }
+            let last = self.list.len() - 1
+            let moved = self.list[last]
+            self.list[nth] = moved
+            self.list.truncate(last)
+            write_move(next, scratch, out)
+            is_any = true
+        }
+        is_any
+    }
+
+    /// Where the first move goes that is not of a value made again: when none can go, what another
+    /// one reads.
+    fn place_in_a_ring(self: &Self) -> Option[From] {
+        for next in &self.list {
+            if next.from is .Nowhere(..) {
+                continue
+            }
+            return match next.to {
+                .Reg(reg) => Some(From.Reg(reg)),
+                .Memory(value) => Some(From.Memory(value)),
+                .Passed(..) => None,
+            }
+        }
+        None
+    }
+
+    fn is_read(self: &Self, to: To) -> bool {
+        self.list.iter().any(|next| match to, next.from {
+            .Reg(to), .Reg(from) => to == from,
+            .Memory(to), .Memory(from) => to == from,
+            _, _ => false,
+        })
+    }
+}
+
+/// One move, by itself.
+fn write_move(next: Move, scratch: Scratch, out: &mut Vec[Action]) {
+    let Move(to:, from:) = next
+    let reg = match to, from {
+        .Reg(to), .Reg(from) => return out.push(Action.Move(to:, from:)),
+        .Reg(to), .Memory(value) => return out.push(Action.Load(to:, value:)),
+        .Reg(to), .Nowhere(value) => return out.push(Action.Remake(to:, value:)),
+        _, .Reg(from) => from,
+        _, .Nowhere(value) => {
+            out.push(Action.Remake(to: scratch.general, value:))
+            scratch.general
+        },
+        // The general one may keep a place of a ring.
+        .Memory(_), .Memory(value) => {
+            out.push(Action.Load(to: scratch.float, value:))
+            scratch.float
+        },
+        .Passed(..), .Memory(value) => {
+            out.push(Action.Load(to: scratch.general, value:))
+            scratch.general
+        },
+    }
+    match to {
+        .Memory(value) => out.push(Action.Store(value:, from: reg)),
+        .Passed(offset:, bytes:) => out.push(Action.Pass(offset:, bytes:, from: reg)),
+        .Reg(..) => { },
+    }
+}
+
+fn r(number: u8) -> AnyReg {
+    AnyReg.general(Reg(number:))
+}
+
+fn f(number: u8) -> AnyReg {
+    AnyReg.float(FpReg(number:))
+}
+
+fn v(nth: usize) -> ValueId {
+    ValueId.new(nth)
+}
+
+/// What the registers, the memory of a value and the stack hold, each a number of its own as the
+/// moves begin.
+struct World { regs: Vec[usize], memory: Vec[usize], passed: Vec[usize] }
+
+comptime MADE: usize = 1000
+
+impl World {
+    fn new(heap: Heap) -> Self {
+        mut world = World(
+            regs: Vec.filled(heap, 64, 0_usize),
+            memory: Vec.filled(heap, 8, 0_usize),
+            passed: Vec.filled(heap, 4, 0_usize),
+        )
+        for nth in 0..64_usize {
+            world.regs[nth] = 100 + nth
+        }
+        for nth in 0..8_usize {
+            world.memory[nth] = 200 + nth
+        }
+        world
+    }
+
+    fn holds(self: &Self, from: From) -> usize {
+        match from {
+            .Reg(reg) => self.regs[reg.index()],
+            .Memory(value) => self.memory[value.index()],
+            .Nowhere(value) => MADE + value.index(),
+        }
+    }
+
+    fn step(self: &mut Self, action: Action) {
+        match action {
+            .Move(to:, from:) => {
+                let value = self.regs[from.index()]
+                self.regs[to.index()] = value
+            },
+            .Load(to:, value:) => self.regs[to.index()] = self.memory[value.index()],
+            .Store(value:, from:) => self.memory[value.index()] = self.regs[from.index()],
+            .Remake(to:, value:) => self.regs[to.index()] = MADE + value.index(),
+            .Pass(offset:, from:, ..) => {
+                self.passed[usize.from(offset / 8)] = self.regs[from.index()]
+            },
+            .Inst(..) => assert(false),
+        }
+    }
+}
+
+/// Holds that the steps of moves leave each value where its move goes, and how many they are.
+fn runs(heap: Heap, moves: &[(to: To, from: From)], count: usize) {
+    mut list = Moves.new(heap)
+    for (to:, from:) in moves {
+        list.push(*to, *from)
+    }
+    mut actions = Vec.new(heap)
+    list.write(Scratch(general: r(11), float: f(15)), &mut actions)
+    let before = World.new(heap)
+    mut after = World.new(heap)
+    for action in &actions {
+        after.step(*action)
+    }
+    for (to:, from:) in moves {
+        let there = match *to {
+            .Reg(reg) => after.regs[reg.index()],
+            .Memory(value) => after.memory[value.index()],
+            .Passed(offset:, ..) => after.passed[usize.from(offset / 8)],
+        }
+        assert(there == before.holds(*from))
+    }
+    assert(actions.len() == count)
+}
+
+fn reg(number: u8) -> To {
+    To.Reg(r(number))
+}
+
+fn of(number: u8) -> From {
+    From.Reg(r(number))
+}
+
+fn memory(nth: usize) -> To {
+    To.Memory(v(nth))
+}
+
+fn in_memory(nth: usize) -> From {
+    From.Memory(v(nth))
+}
+
+@test
+fn moves_that_run_at_once_each_read_what_was_there(heap: Heap) {
+    // One to its own place is none.
+    runs(heap, &[(to: reg(1), from: of(1)), (to: memory(2), from: in_memory(2))], 0)
+    // A row goes from its end, whichever way it is given.
+    runs(heap, &[(to: reg(2), from: of(1)), (to: reg(3), from: of(2))], 2)
+    runs(heap, &[(to: reg(3), from: of(2)), (to: reg(2), from: of(1))], 2)
+    // Two rings, one of two and one of three, and a row that leaves the second: a step more for each
+    // ring.
+    let rings = [
+        (to: reg(1), from: of(2)),
+        (to: reg(2), from: of(1)),
+        (to: reg(3), from: of(4)),
+        (to: reg(4), from: of(5)),
+        (to: reg(5), from: of(3)),
+        (to: reg(6), from: of(3)),
+    ]
+    runs(heap, &rings, 8)
+    // Of floats, and through both kinds.
+    let floats = [
+        (to: To.Reg(f(1)), from: From.Reg(f(2))),
+        (to: To.Reg(f(2)), from: From.Reg(f(1))),
+    ]
+    runs(heap, &floats, 3)
+    // A ring of memory: two loads and two stores, and one of each for the place that is kept.
+    runs(heap, &[(to: memory(1), from: in_memory(2)), (to: memory(2), from: in_memory(1))], 4)
+    // Through memory and a register.
+    runs(heap, &[(to: memory(1), from: of(1)), (to: reg(1), from: in_memory(1))], 3)
+    // What is made goes last, to a place that another reads, and through a register to memory and
+    // the stack. What is passed goes first.
+    let mixed = [
+        (to: reg(1), from: From.Nowhere(v(7))),
+        (to: reg(2), from: of(1)),
+        (to: To.Passed(offset: 8, bytes: 8), from: of(2)),
+        (to: To.Passed(offset: 16, bytes: 8), from: From.Nowhere(v(6))),
+        (to: To.Passed(offset: 0, bytes: 8), from: in_memory(3)),
+        (to: memory(3), from: From.Nowhere(v(5))),
+    ]
+    runs(heap, &mixed, 9)
+}

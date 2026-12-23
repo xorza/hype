@@ -1,0 +1,86 @@
+//! A function in the form as a test writes one, a value at a time.
+
+use collections.id.Id
+use ir.function.{BlockId, End, Function, Origin}
+use ir.inst.{Callee, Class, Cond, Inst, Op, Test, ValueId}
+use sema.value.bin_op.BinOp
+use std.alloc.Heap
+use std.panic.panic
+use syntax.node.NodeId
+use syntax.number_type.IntType
+
+/// A function as it is written, a value at a time.
+pub struct Draft { pub function: Function, origin: Id[Origin] }
+
+impl Draft {
+    pub fn new(heap: Heap) -> Self {
+        mut function = Function.new(heap)
+        let origin = function.origins.push(
+            Origin(def: Id.new(0), node: NodeId.new(0), inlined_at: None),
+        )
+        Draft(function: function.move(), origin:)
+    }
+
+    /// Begins a block: where its parameters start.
+    pub fn block(self: &mut Self, params: &[Class]) -> usize {
+        let block = self.function.start_block(params, self.origin)
+        self.function.blocks[block].params.start()
+    }
+
+    pub fn end(self: &mut Self, end: End) {
+        self.function.end_block(end, self.origin)
+    }
+
+    pub fn jump(self: &mut Self, to: usize, args: &[ValueId]) {
+        let args = self.function.push_list(args)
+        self.end(End.Jump(to: BlockId.new(to), args:))
+    }
+
+    pub fn branch(
+        self: &mut Self,
+        cond: Cond,
+        lhs: ValueId,
+        rhs: ValueId,
+        to: (yes: usize, no: usize),
+    ) {
+        let test = Test(cond:, lhs:, rhs:)
+        self.end(End.Branch(test:, yes: BlockId.new(to.yes), no: BlockId.new(to.no)))
+    }
+
+    pub fn give(self: &mut Self, class: Class, op: Op) -> ValueId {
+        self.function.insts.push(Inst(op:, class:, origin: self.origin))
+    }
+
+    pub fn int(self: &mut Self, op: BinOp, lhs: ValueId, rhs: ValueId) -> ValueId {
+        self.give(Class.Word, Op.Int(op:, ty: IntType.Isize, lhs:, rhs:))
+    }
+
+    pub fn float(self: &mut Self, op: BinOp, lhs: ValueId, rhs: ValueId) -> ValueId {
+        self.give(Class.F64, Op.Float(op:, lhs:, rhs:))
+    }
+
+    pub fn call(self: &mut Self, args: &[ValueId]) -> ValueId {
+        let args = self.function.push_list(args)
+        self.give(Class.Nothing, Op.Call(callee: Callee.Function(Id.new(0)), args:))
+    }
+}
+
+/// A function of blocks that each lead to those told, at most two.
+pub fn graph(heap: Heap, ways: &[&[usize]]) -> Function {
+    mut draft = Draft.new(heap)
+    draft.block(&[Class.Word]).drop()
+    let first = ValueId.new(0)
+    for nth in 0..ways.len() {
+        if nth > 0 {
+            draft.block(&[]).drop()
+        }
+        let ways = ways[nth]
+        match ways.len() {
+            0 => draft.end(End.Stop),
+            1 => draft.jump(ways[0], &[]),
+            2 => draft.branch(Cond.Eq, first, first, (yes: ways[0], no: ways[1])),
+            _ => panic("a block leads to two at most"),
+        }
+    }
+    draft.function.move()
+}

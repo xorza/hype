@@ -1,9 +1,10 @@
 use code.{Code, Label}
+use collections.id.Id
+use ir.function.Origin
 use sema.value.panic_kind.PanicKind
 use std.alloc.Heap
 use std.marker.Copy
 use std.vec.Vec
-use syntax.node.NodeId
 
 /// The checks of a function, each with the code past its last block that panics for it.
 pub struct Checks { pub list: Vec[Check] }
@@ -12,21 +13,21 @@ pub struct Checks { pub list: Vec[Check] }
 @derive(Copy)
 pub struct Check {
     pub kind: PanicKind,
-    /// The operation that is checked.
-    pub node: NodeId,
+    /// Where the operation that is checked was written.
+    pub origin: Id[Origin],
     pub label: Label,
 }
 
 /// The checks as one operation adds to them.
-pub struct Site { checks: &mut Checks, node: NodeId }
+pub struct Site { checks: &mut Checks, origin: Id[Origin] }
 
 impl Checks {
     pub fn new(heap: Heap) -> Self {
         Checks(list: Vec.new(heap))
     }
 
-    pub fn at(self: &mut Self, node: NodeId) -> Site {
-        Site(checks: self, node:)
+    pub fn at(self: &mut Self, origin: Id[Origin]) -> Site {
+        Site(checks: self, origin:)
     }
 }
 
@@ -34,11 +35,13 @@ impl Site {
     /// Where the operation branches to panic. An operation with two checks of one kind, as a
     /// product has, takes one label after the other, and they share the code.
     pub fn label(self: &mut Self, code: &mut Code, kind: PanicKind) -> Label {
-        if self.checks.list.last() is Some(check) && check.kind == kind && check.node == self.node {
+        if self.checks.list.last() is Some(check) &&
+                check.kind == kind &&
+                check.origin == self.origin {
             return check.label
         }
         let label = code.label()
-        self.checks.list.push(Check(kind:, node: self.node, label:))
+        self.checks.list.push(Check(kind:, origin: self.origin, label:))
         label
     }
 }

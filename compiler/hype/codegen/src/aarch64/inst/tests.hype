@@ -1,11 +1,11 @@
 use aarch64.inst.{
-    BRANCH_REACH, BinaryOp, COND_REACH, Cond, FloatOp, FloatSize, ImmOp, Inst, MulAddOp, cmp,
-    cmp_imm, extend, is_scaled, mov, sign_of,
+    BRANCH_REACH, BinaryOp, COND_REACH, Cond, FloatOp, FloatSize, FpWidth, ImmOp, Inst, LogicalOp,
+    Mask, MulAddOp, cmp, cmp_imm, extend, is_scaled, mov, sign_of,
 }
 use aarch64.reg.{FP, LR, SP, V0, X0, X1, X10, X11, X14, X16, X2, X9, ZR}
 use extension.Extension
 use reg.{FpReg, Reg}
-use std.panic.assert
+use std.panic.{assert, panic}
 use width.Width
 
 comptime V31: FpReg = FpReg(number: 31)
@@ -218,12 +218,12 @@ fn a_value_is_loaded_and_stored_at_each_end_of_its_reach() {
     encodes(store(Width.X, ZR, SP, 32760), 0xf900_0000 | (0xfff << 10) | (31 << 5) | 31)
 
     // Past the last, or between two of them, a load takes an address in a register.
-    assert(is_scaled(32760, Width.X))
-    assert(!is_scaled(32768, Width.X))
-    assert(!is_scaled(32764, Width.X))
-    assert(is_scaled(4095, Width.B))
-    assert(!is_scaled(4096, Width.B))
-    assert(!is_scaled(2, Width.W))
+    assert(is_scaled(32760, 8))
+    assert(!is_scaled(32768, 8))
+    assert(!is_scaled(32764, 8))
+    assert(is_scaled(4095, 1))
+    assert(!is_scaled(4096, 1))
+    assert(!is_scaled(2, 4))
 }
 
 @test
@@ -327,4 +327,193 @@ fn a_word_changes_at_once() {
     encodes(stlxr(X0, X1, X2), 0xc800_fc41)
     encodes(stlxr(X14, X10, X16), 0xc80e_fe0a)
     encodes(stlxr(LR, ZR, SP), 0xc81e_ffff)
+}
+
+fn logical(op: LogicalOp, rd: Reg, rn: Reg, bits: u64) -> Inst {
+    let mask = Mask.new(bits) else { panic("no instruction holds the number") }
+    Inst.Logical(op:, rd:, rn:, mask:)
+}
+
+fn load_at(width: Width, extension: Extension, rt: Reg, is_scaled: bool) -> Inst {
+    Inst.LoadAt(width:, extension:, rt:, base: X2, index: X9, is_scaled:)
+}
+
+fn store_at(width: Width, rt: Reg, is_scaled: bool) -> Inst {
+    Inst.StoreAt(width:, rt:, base: X2, index: X9, is_scaled:)
+}
+
+@test
+fn a_number_with_more_ones_is_moved_turned() {
+    // The words `llvm-mc` gives.
+    // `movn x9, #0`.
+    encodes(Inst.MovN(rd: X9, imm: 0, word: 0), 0x9280_0009)
+    // `movn x1, #0xfffe, lsl #48`.
+    encodes(Inst.MovN(rd: X1, imm: 0xfffe, word: 3), 0x92ff_ffc1)
+}
+
+@test
+fn a_register_is_compared_with_the_low_bytes_of_another() {
+    // The words `llvm-mc` gives.
+    // `cmp x1, w2, uxtb`.
+    encodes(
+        Inst.CmpExtended(width: Width.B, extension: Extension.Zero, rn: X1, rm: X2),
+        0xeb22_003f,
+    )
+    // `cmp sp, w30, sxth`.
+    encodes(
+        Inst.CmpExtended(width: Width.H, extension: Extension.Sign, rn: SP, rm: LR),
+        0xeb3e_a3ff,
+    )
+    // `cmp x9, w9, sxtw`.
+    encodes(
+        Inst.CmpExtended(width: Width.W, extension: Extension.Sign, rn: X9, rm: X9),
+        0xeb29_c13f,
+    )
+}
+
+@test
+fn a_run_of_ones_in_any_element_is_held() {
+    // The words `llvm-mc` gives.
+    // `and x0, x1, #0xff`.
+    encodes(logical(LogicalOp.And, X0, X1, 0xff), 0x9240_1c20)
+    // `orr x9, xzr, #0x5555555555555555`.
+    encodes(logical(LogicalOp.Orr, X9, ZR, 0x5555_5555_5555_5555), 0xb200_f3e9)
+    // `eor sp, x2, #0xffff0000ffff0000`.
+    encodes(logical(LogicalOp.Eor, SP, X2, 0xffff_0000_ffff_0000), 0xd210_3c5f)
+    // `ands xzr, x30, #0xffffffffffffff80`.
+    encodes(logical(LogicalOp.Ands, ZR, LR, 0xffff_ffff_ffff_ff80), 0xf279_e3df)
+    // `and x1, x2, #0x8000000000000001`.
+    encodes(logical(LogicalOp.And, X1, X2, 0x8000_0000_0000_0001), 0x9241_0441)
+    // `orr x1, x2, #0xe0e0e0e0e0e0e0e0`.
+    encodes(logical(LogicalOp.Orr, X1, X2, 0xe0e0_e0e0_e0e0_e0e0), 0xb203_c841)
+    // `and x1, x2, #0x0ff0000000000000`.
+    encodes(logical(LogicalOp.And, X1, X2, 0x0ff0_0000_0000_0000), 0x924c_1c41)
+    // `eor x1, x2, #0x7fffffffffffffff`.
+    encodes(logical(LogicalOp.Eor, X1, X2, 0x7fff_ffff_ffff_ffff), 0xd240_f841)
+    // None is of zeros or of ones alone, nor of two runs.
+    assert(Mask.new(0) is None)
+    assert(Mask.new(0xffff_ffff_ffff_ffff) is None)
+    assert(Mask.new(0b101) is None)
+    assert(Mask.new(0x1234) is None)
+}
+
+@test
+fn an_index_is_added_to_a_base() {
+    // The words `llvm-mc` gives.
+    // `ldrb w1, [x2, x9]`.
+    encodes(load_at(Width.B, Extension.Zero, X1, false), 0x3869_6841)
+    // `ldrsb x1, [x2, x9]`.
+    encodes(load_at(Width.B, Extension.Sign, X1, false), 0x38a9_6841)
+    // `ldrh w1, [x2, x9, lsl #1]`.
+    encodes(load_at(Width.H, Extension.Zero, X1, true), 0x7869_7841)
+    // `ldrsh x1, [x2, x9]`.
+    encodes(load_at(Width.H, Extension.Sign, X1, false), 0x78a9_6841)
+    // `ldr w1, [x2, x9, lsl #2]`.
+    encodes(load_at(Width.W, Extension.Zero, X1, true), 0xb869_7841)
+    // `ldrsw x1, [x2, x9]`.
+    encodes(load_at(Width.W, Extension.Sign, X1, false), 0xb8a9_6841)
+    // `ldr x1, [x2, x9, lsl #3]`.
+    encodes(load_at(Width.X, Extension.Zero, X1, true), 0xf869_7841)
+    // `strb wzr, [x2, x9]`.
+    encodes(store_at(Width.B, ZR, false), 0x3829_685f)
+    // `strh w1, [x2, x9]`.
+    encodes(store_at(Width.H, X1, false), 0x7829_6841)
+    // `str w1, [x2, x9, lsl #2]`.
+    encodes(store_at(Width.W, X1, true), 0xb829_7841)
+    // `str x1, [x2, x9]`.
+    encodes(store_at(Width.X, X1, false), 0xf829_6841)
+    // `ldr b31, [x16, x30]`.
+    encodes(
+        Inst.LoadFpAt(width: FpWidth.B, rt: V31, base: X16, index: LR, is_scaled: false),
+        0x3c7e_6a1f,
+    )
+    // `ldr h31, [x16, x30]`.
+    encodes(
+        Inst.LoadFpAt(width: FpWidth.H, rt: V31, base: X16, index: LR, is_scaled: false),
+        0x7c7e_6a1f,
+    )
+    // `ldr s31, [x16, x30, lsl #2]`.
+    encodes(
+        Inst.LoadFpAt(width: FpWidth.S, rt: V31, base: X16, index: LR, is_scaled: true),
+        0xbc7e_7a1f,
+    )
+    // `ldr d31, [x16, x30]`.
+    encodes(
+        Inst.LoadFpAt(width: FpWidth.D, rt: V31, base: X16, index: LR, is_scaled: false),
+        0xfc7e_6a1f,
+    )
+    // `ldr q31, [x16, x30]`.
+    encodes(
+        Inst.LoadFpAt(width: FpWidth.Q, rt: V31, base: X16, index: LR, is_scaled: false),
+        0x3cfe_6a1f,
+    )
+    // `str b30, [sp, x9]`.
+    encodes(
+        Inst.StoreFpAt(width: FpWidth.B, rt: V30, base: SP, index: X9, is_scaled: false),
+        0x3c29_6bfe,
+    )
+    // `str h30, [sp, x9]`.
+    encodes(
+        Inst.StoreFpAt(width: FpWidth.H, rt: V30, base: SP, index: X9, is_scaled: false),
+        0x7c29_6bfe,
+    )
+    // `str s30, [sp, x9]`.
+    encodes(
+        Inst.StoreFpAt(width: FpWidth.S, rt: V30, base: SP, index: X9, is_scaled: false),
+        0xbc29_6bfe,
+    )
+    // `str d30, [sp, x9, lsl #3]`.
+    encodes(
+        Inst.StoreFpAt(width: FpWidth.D, rt: V30, base: SP, index: X9, is_scaled: true),
+        0xfc29_7bfe,
+    )
+    // `str q30, [sp, x9]`.
+    encodes(
+        Inst.StoreFpAt(width: FpWidth.Q, rt: V30, base: SP, index: X9, is_scaled: false),
+        0x3ca9_6bfe,
+    )
+}
+
+@test
+fn a_float_register_moves_as_many_bytes_as_asked() {
+    // The words `llvm-mc` gives.
+    // `ldr b31, [x1, #4095]`.
+    encodes(Inst.LoadFp(width: FpWidth.B, rt: V31, base: X1, offset: 4095), 0x3d7f_fc3f)
+    // `ldr h31, [x1, #8190]`.
+    encodes(Inst.LoadFp(width: FpWidth.H, rt: V31, base: X1, offset: 8190), 0x7d7f_fc3f)
+    // `ldr s31, [x1, #16380]`.
+    encodes(Inst.LoadFp(width: FpWidth.S, rt: V31, base: X1, offset: 16380), 0xbd7f_fc3f)
+    // `ldr d31, [x1, #32760]`.
+    encodes(Inst.LoadFp(width: FpWidth.D, rt: V31, base: X1, offset: 32760), 0xfd7f_fc3f)
+    // `ldr q31, [x1, #65520]`.
+    encodes(Inst.LoadFp(width: FpWidth.Q, rt: V31, base: X1, offset: 65520), 0x3dff_fc3f)
+    // `str b30, [sp, #0]`.
+    encodes(Inst.StoreFp(width: FpWidth.B, rt: V30, base: SP, offset: 0), 0x3d00_03fe)
+    // `str h30, [sp, #2]`.
+    encodes(Inst.StoreFp(width: FpWidth.H, rt: V30, base: SP, offset: 2), 0x7d00_07fe)
+    // `str s30, [sp, #4]`.
+    encodes(Inst.StoreFp(width: FpWidth.S, rt: V30, base: SP, offset: 4), 0xbd00_07fe)
+    // `str d30, [sp, #8]`.
+    encodes(Inst.StoreFp(width: FpWidth.D, rt: V30, base: SP, offset: 8), 0xfd00_07fe)
+    // `str q30, [sp, #16]`.
+    encodes(Inst.StoreFp(width: FpWidth.Q, rt: V30, base: SP, offset: 16), 0x3d80_07fe)
+    // `fmov d31, d0`.
+    encodes(Inst.Fmov(rd: V31, rn: V0), 0x1e60_401f)
+    // `fmov d0, d31`.
+    encodes(Inst.Fmov(rd: V0, rn: V31), 0x1e60_43e0)
+}
+
+@test
+fn a_branch_is_by_a_register_that_is_zero() {
+    // The words `llvm-mc` gives.
+    // `cbz x0, #4`.
+    encodes(Inst.Cbz(is_zero: true, rt: X0, offset: 1), 0xb400_0020)
+    // `cbnz x30, #-1048576`.
+    encodes(Inst.Cbz(is_zero: false, rt: LR, offset: -COND_REACH), 0xb580_001e)
+    // `cbz xzr, #1048572`.
+    encodes(Inst.Cbz(is_zero: true, rt: ZR, offset: COND_REACH - 1), 0xb47f_ffff)
+    // `b.pl #4`.
+    encodes(Inst.BCond(cond: Cond.Pl, offset: 1), 0x5400_0025)
+    // `b.vc #4`.
+    encodes(Inst.BCond(cond: Cond.Vc, offset: 1), 0x5400_0027)
 }

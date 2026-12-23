@@ -6,7 +6,7 @@ use collections.table.Table
 use command
 use command.{Dump, USAGE}
 use executable
-use executable.DebugInfo
+use executable.{ORDINARY, Options}
 use format_run.{format_input, format_packages}
 use host.host
 use ir.program.Functions
@@ -19,7 +19,6 @@ use session.Session
 use source.source_file.SourceFile
 use std.alloc.Heap
 use std.clock.Clock
-use std.cmp.Eq
 use std.env.Env
 use std.fs.Fs
 use std.input.In
@@ -53,8 +52,8 @@ fn main(heap: Heap) -> u8
         Ok(.Check(package:, target:, dump:)) => {
             check(heap, package, target else host(heap), dump)
         },
-        Ok(.Build(package:, target:, output:, debug_info:)) => {
-            build(heap, package, target else host(heap), output, debug_info)
+        Ok(.Build(package:, target:, output:, options:)) => {
+            build(heap, package, target else host(heap), output, options)
         },
         Ok(.Run(package:, args:)) => run(heap, package, args),
         Ok(.Test(package:, only:, jobs:)) => test(heap, package, only, jobs),
@@ -154,13 +153,7 @@ fn checked(
 
 /// Compiles the program of each package of `folder` that has one to an executable, or the one
 /// program of `folder` to `output`, where that is given.
-fn build(
-    heap: Heap,
-    folder: &Str,
-    target: Target,
-    output: Option[&Str],
-    debug_info: DebugInfo,
-) -> u8
+fn build(heap: Heap, folder: &Str, target: Target, output: Option[&Str], options: Options) -> u8
         uses Fs, Out, Threads {
     mut packages = Vec.new(heap)
     if output is Some(_) {
@@ -177,7 +170,7 @@ fn build(
     // Each is a program of its own, so an executable is the same bytes whether its package is built
     // alone or with the others.
     for package in packages.move() {
-        if build_package(heap, package.move(), target, output, debug_info) is None {
+        if build_package(heap, package.move(), target, output, options) is None {
             return FAILURE
         }
     }
@@ -191,7 +184,7 @@ fn build_package(
     folder: String,
     target: Target,
     output: Option[&Str],
-    debug_info: DebugInfo,
+    options: Options,
 ) -> Option[String]
         uses Fs, Out, Threads {
     mut packages = Vec.new(heap)
@@ -209,7 +202,7 @@ fn build_package(
         Some(output) => String.from(heap, output),
         None => { executable.default_output(heap, package, session.executable_name(root), target) },
     }
-    write_executable(heap, &session, entry, output.move(), debug_info)
+    write_executable(heap, &session, entry, output.move(), options)
 }
 
 /// Compiles the program from `entry` to an executable at `output`, which is returned. `None` with
@@ -219,10 +212,10 @@ fn write_executable(
     session: &Session,
     entry: InstanceId,
     output: String,
-    debug_info: DebugInfo,
+    options: Options,
 ) -> Option[String]
         uses Fs, Out, Threads {
-    match executable.write(heap, &session.program, entry, output.as_str(), debug_info) {
+    match executable.write(heap, &session.program, entry, output.as_str(), options) {
         Ok(_) => Some(output.move()),
         Err(error) => {
             tell(String.from(heap, "${error}\n").as_str())
@@ -239,7 +232,7 @@ fn run(heap: Heap, folder: &Str, args: &[&Str]) -> u8
         Ok(package) => package.move(),
         Err(error) => return not_read(heap, &error),
     }
-    let output = build_package(heap, package.move(), host(heap), None, DebugInfo.Keep) else {
+    let output = build_package(heap, package.move(), host(heap), None, ORDINARY) else {
         return FAILURE
     }
     match executable.run(heap, output.as_str(), args) {
@@ -282,7 +275,7 @@ fn test(heap: Heap, folder: &Str, only: Option[&Str], jobs: Option[usize]) -> u8
         // No package's name holds a `.`, so no program is written over.
         let name = String.from(heap, "${session.package_name(root)}.test")
         let output = executable.default_output(heap, folder, name.as_str(), target)
-        let written = write_executable(heap, &session, tests.entry, output.move(), DebugInfo.Keep)
+        let written = write_executable(heap, &session, tests.entry, output.move(), ORDINARY)
         let executable = written.move() else { return FAILURE }
         packages.push(
             PackageTests(
