@@ -1,0 +1,78 @@
+use program.Program
+use program.tests.{empty_program, file, rendered}
+use source.source_file.SourceFile
+use std.alloc.Heap
+use std.cmp.Eq
+use std.iter.{IntoIterator, Iterator}
+use std.map.Map
+use std.mem.replace
+use std.panic.{assert, panic}
+use std.string.String
+use syntax.ast.Ast
+
+/// The trees of a program that is read again, for the modules whose texts are the same: a tree is made of
+/// the text alone, and to make them all takes longer than the rest of what an editor waits for.
+pub struct Trees { files: Map[String, (file: SourceFile, ast: Ast)] }
+
+impl Trees {
+    pub fn new(heap: Heap) -> Trees {
+        Trees(files: Map.new(heap))
+    }
+
+    /// Those of a program that ends here.
+    pub fn of(heap: Heap, program: Program) -> Trees {
+        mut trees = Trees.new(heap)
+        let (files:, asts:, modules:) = program.into_sources()
+        mut asts = asts.into_values().into_iter()
+        mut modules = modules.into_values().into_iter()
+        for file in files.into_rows() {
+            let ast = asts.next() else { panic("a file has a tree") }
+            let module = modules.next() else { panic("a file is a module's or not") }
+            // A manifest's is of another grammar.
+            if module is Some(_) {
+                let name = String.from(heap, file.name())
+                trees.files.insert(name.move(), (file: file.move(), ast: ast.move())).drop()
+            }
+        }
+        trees
+    }
+
+    /// The tree of the module `file`, which is taken from here where the text is the same.
+    pub fn take(self: &mut Self, heap: Heap, file: &SourceFile) -> Ast {
+        if self.files.remove(file.name()) is Some((file: known, ast:)) {
+            if known.text() == file.text() {
+                return ast.move()
+            }
+        }
+        Ast.parse(heap, file.text())
+    }
+}
+
+@test
+fn a_program_read_again_has_the_errors_of_the_new_texts(heap: Heap) {
+    let wrong = """
+        src/main.hype:2:13: error: expected 0 arguments, found 1
+        fn main() { b(1) }
+                    ^^^^
+
+        """
+    let texts = [
+        (main: "use b.b\nfn main() { b() }", errors: ""),
+        (main: "use b.b\nfn main() { b(1) }", errors: wrong),
+        (main: "fn main() { }", errors: ""),
+    ]
+    mut before: Option[Program] = None
+    for one in &texts {
+        let (program: mut program, package:) = empty_program(heap)
+        if replace(&mut before, None) is Some(before) {
+            program.trees = Trees.of(heap, before.move())
+            // The manifest's is not among them.
+            assert(program.trees.files.len() == 2)
+        }
+        program.add_module(package, &["main"], file(heap, "src/main.hype", one.main)).drop()
+        program.add_module(package, &["b"], file(heap, "src/b.hype", "pub fn b() { }")).drop()
+        program.check()
+        assert(rendered(&program).as_str() == one.errors)
+        before = Some(program.move())
+    }
+}

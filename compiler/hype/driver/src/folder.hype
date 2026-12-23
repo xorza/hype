@@ -1,5 +1,6 @@
 use load_error.LoadError
 use package_files.{folder_of, of_path}
+use reader.Reader
 use std.alloc.Heap
 use std.fs.Fs
 use std.io_error.IoError
@@ -37,17 +38,23 @@ impl Folder {
     }
 
     /// The folder a command names. A path that starts at the current folder is shown without the `./`.
-    pub fn asked(heap: Heap, folder: &Str) -> Result[Folder, LoadError]
+    pub fn asked(heap: Heap, folder: &Str, reader: Reader) -> Result[Folder, LoadError]
             uses Fs {
         let real = of_path(heap, folder, Fs.real_path(heap, folder))?
+        if reader is .Editor(_) {
+            return Ok(Folder.of_real(heap, real.move()))
+        }
         Ok(Folder.local(heap, folder_of(folder), real.move()))
     }
 
     /// The folder at `at`, shown by the shortest path that a reader can tell from it: `a/../b` is `b`,
     /// but where a link makes that another folder.
-    pub fn at(heap: Heap, at: &Str) -> Result[Folder, LoadError]
+    pub fn at(heap: Heap, at: &Str, reader: Reader) -> Result[Folder, LoadError]
             uses Fs {
         let real = of_path(heap, at, real_path(heap, at))?
+        if reader is .Editor(_) {
+            return Ok(Folder.of_real(heap, real.move()))
+        }
         let short = folded(heap, at)
         let is_same = match real_path(heap, short.as_str()) {
             Ok(other) => other == real,
@@ -60,6 +67,11 @@ impl Folder {
     /// What stands for the folder of a path that leads to nothing.
     pub fn nowhere(heap: Heap, path: String) -> Folder {
         Folder(shown: String.from(heap, path.as_str()), at: path.move(), real: String.new(heap))
+    }
+
+    /// The folder of a real path, which is shown by it too.
+    pub fn of_real(heap: Heap, real: String) -> Folder {
+        Folder.local(heap, String.from(heap, real.as_str()).as_str(), real.move())
     }
 
     fn local(heap: Heap, shown: &Str, real: String) -> Folder {

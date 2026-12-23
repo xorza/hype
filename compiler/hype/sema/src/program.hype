@@ -37,6 +37,7 @@ use program.solve.{Goal, Source, Step, Unmet}
 use program.specialize.InstanceErrors
 use program.subst.fill
 use program.trait_ref.Bound
+use program.trees.Trees
 use program.ty.{Arg, ArgsId, AssocTy, DynTy, FnTy, PositionsId, TupleField, TyId, TyKind, TysId}
 use program.unsafe_packages.hold_to_unsafe_lists
 use program.used_effect.{EffectsId, UsedEffect}
@@ -267,6 +268,8 @@ pub struct Program {
     /// The errors of each instance that has any, one inside another before it.
     pub instance_errors: Vec[InstanceErrors],
     pub progress: Progress,
+    /// Those of the program this one is read after, less those that are taken.
+    pub trees: Trees,
 }
 
 /// How far the check goes before it stops with an error: what a test lowers to reach it.
@@ -416,7 +419,27 @@ impl Program {
             defaults_taken: Vec.new(heap),
             instance_errors: Vec.new(heap),
             progress: Progress.Unread,
+            trees: Trees.new(heap),
         )
+    }
+
+    /// A program that is read in the place of `before`, whose files may have other texts now.
+    pub fn after(heap: Heap, before: Program) -> Program {
+        mut program = Program.new(heap, before.target)
+        program.trees = Trees.of(heap, before.move())
+        program
+    }
+
+    /// Its files, the tree of each, and the module it is of.
+    pub fn into_sources(
+        self: Self,
+    ) -> (
+        files: Table[SourceFile],
+        asts: SideTable[SourceFile, Ast],
+        modules: SideTable[SourceFile, Option[ModuleId]],
+    ) {
+        let Program(files:, asts:, file_modules:, ..) = self.move()
+        (files: files.move(), asts: asts.move(), modules: file_modules.move())
     }
 
     /// What the program is compiled for.
@@ -531,7 +554,7 @@ impl Program {
     ) -> ModuleId {
         assert(self.progress is .Unread)
         assert(!path.is_empty())
-        let ast = Ast.parse(self.heap, file.text())
+        let ast = self.trees.take(self.heap, &file)
         let file = self.files.push(file.move())
         let names = path
         mut symbols: Vec[Symbol] = Vec.new(self.heap)
@@ -593,6 +616,8 @@ impl Program {
     pub fn read_program(self: &mut Self, limits: Limits) {
         assert(self.progress is .Unread)
         self.progress = Progress.Done
+        // Those of files that are gone.
+        self.trees = Trees.new(self.heap)
         self.limits = limits
         let no_args = self.args.intern(&[])
         assert(no_args == NO_ARGS)

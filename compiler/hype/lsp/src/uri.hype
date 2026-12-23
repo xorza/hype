@@ -1,0 +1,102 @@
+//! The names an editor has for files, `file:///a/b%20c.hype`.
+
+use std.alloc.Heap
+use std.iter.Iterator
+use std.panic.{assert, panic}
+use std.string.String
+use std.target.{Os, target}
+use std.vec.Vec
+
+/// The URI of the file at `path`, a path from the root: one for each path, whichever way an editor
+/// would escape it.
+pub fn of_path(heap: Heap, path: &Str) -> String {
+    of_path_on(&target().os, heap, path)
+}
+
+/// The path of the file that `uri` names, or `None` for what is on no disk.
+pub fn path_of(heap: Heap, uri: &Str) -> Option[String] {
+    path_on(&target().os, heap, uri)
+}
+
+comptime SCHEME: &Str = "file://"
+
+fn of_path_on(os: &Os, heap: Heap, path: &Str) -> String {
+    mut uri = String.from(heap, SCHEME)
+    if !path.starts_with('/') {
+        // One of Windows, from a drive.
+        uri.append("/")
+    }
+    let bytes = path.as_bytes()
+    mut start = 0_usize
+    for at in 0..bytes.len() {
+        let c = char.from(bytes[at])
+        if c.is_ascii_letter() || c.is_ascii_digit() || c is '-' | '.' | '_' | '~' | '/' | ':' {
+            continue
+        }
+        // One inside a character ends no run.
+        if start < at {
+            uri.append(&path[start..at])
+        }
+        start = at + 1
+        if c == '\\' && *os == Os.Windows {
+            uri.append("/")
+        } else {
+            uri.append("%${bytes[at] >> 4:x}${bytes[at] & 0xf:x}")
+        }
+    }
+    uri.append(&path[start..])
+    uri
+}
+
+fn path_on(os: &Os, heap: Heap, uri: &Str) -> Option[String] {
+    let path = uri.strip_prefix(SCHEME)?
+    // What is before it is a machine's name.
+    if !path.starts_with('/') {
+        return None
+    }
+    let bytes = path.as_bytes()
+    mut decoded: Vec[u8] = Vec.new(heap)
+    mut at = 0_usize
+    while at < bytes.len() {
+        if char.from(bytes[at]) != '%' {
+            decoded.push(bytes[at])
+            at += 1
+            continue
+        }
+        let high = char.from(*bytes.get(at + 1)?).digit(16)?
+        let low = char.from(*bytes.get(at + 2)?).digit(16)?
+        decoded.push(u8.from(high << 4 | low))
+        at += 3
+    }
+    let path = String.from_utf8(decoded.move())?
+    let path = path.as_str()
+    let has_drive = path.as_bytes().get(2) == Some(&0x3a_u8)
+    Some(String.from(heap, if has_drive && *os == Os.Windows { &path[1..] } else { path }))
+}
+
+@test
+fn a_path_has_one_uri_and_comes_back_from_any(heap: Heap) {
+    let cases = [
+        (os: Os.Linux, path: "/a/b-c_d.hype", uri: "file:///a/b-c_d.hype"),
+        (os: Os.Linux, path: "/a b/é%\\", uri: "file:///a%20b/%c3%a9%25%5c"),
+        (os: Os.Linux, path: "/c:/a", uri: "file:///c:/a"),
+        (os: Os.Windows, path: "C:/a/b.hype", uri: "file:///C:/a/b.hype"),
+    ]
+    for one in &cases {
+        assert(of_path_on(&one.os, heap, one.path).as_str() == one.uri)
+        let path = path_on(&one.os, heap, one.uri) else { panic("a file's") }
+        assert(path.as_str() == one.path)
+    }
+    assert(of_path_on(&Os.Windows, heap, "C:\\a\\b").as_str() == "file:///C:/a/b")
+    let path = path_on(&Os.Windows, heap, "file:///c%3a/a") else { panic("a file's") }
+    assert(path.as_str() == "c:/a")
+    for uri in &[
+        "untitled:a.hype",
+        "file://machine/a",
+        "file:///a%2",
+        "file:///%zz",
+        "file:///%ff",
+    ] {
+        assert(path_on(&Os.Linux, heap, *uri) is None)
+    }
+}

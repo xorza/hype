@@ -5,6 +5,7 @@ use collections.table.Table
 use fmt.format_tree.format
 use load_error.LoadError
 use package_files.{exists, folder_of, manifest, modules, of_path, read, source, workspace}
+use reader.Reader
 use std.alloc.Heap
 use std.cmp.Eq
 use std.fs.{File, Fs, OpenMode}
@@ -34,18 +35,18 @@ pub fn format_packages(heap: Heap, folder: &Str, mode: FormatMode) -> Result[boo
     mut files = Table.new(heap)
     // Whether each is a manifest: a row a file.
     mut is_manifest: Vec[bool] = Vec.new(heap)
-    let packages = asked.packages(heap, folder)?
+    let packages = asked.packages(heap, folder, Reader.Command)?
     let workspace = workspace(heap, folder)
     if exists(heap, workspace.as_str())? {
-        files.push(read(heap, workspace.move())?).drop()
+        files.push(read(heap, workspace.move(), Reader.Command)?).drop()
         is_manifest.push(true)
     }
     for package in &packages {
         let package = folder_of(package.as_str())
-        files.push(read(heap, manifest(heap, package))?).drop()
+        files.push(read(heap, manifest(heap, package), Reader.Command)?).drop()
         is_manifest.push(true)
         for module in modules(heap, package)? {
-            files.push(read(heap, module.path.move())?).drop()
+            files.push(read(heap, module.path.move(), Reader.Command)?).drop()
             is_manifest.push(false)
         }
     }

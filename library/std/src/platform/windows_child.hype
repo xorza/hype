@@ -39,6 +39,7 @@ comptime NAMES_MAX = 100_i64
 comptime ERROR_FILENAME_EXCED_RANGE = 206_i32
 comptime ERROR_DIRECTORY = 267_u32
 comptime ERROR_IO_PENDING = 997_u32
+comptime FILE_TYPE_PIPE = 3_u32
 comptime WAIT_OBJECT_0 = 0_u32
 comptime WAIT_FAILED = 0xffffffff_u32
 
@@ -465,6 +466,15 @@ fn is_readable(pipe: i32) -> Result[bool, IoError] {
         Some(count) => Ok(count > 0),
         None => Ok(true),
     }
+}
+
+/// False of a console, which tells of a key that is pressed and not of a line that is written.
+pub unsafe fn is_ready(file: i32) -> Result[bool, IoError] {
+    if unsafe { kernel32.GetFileType(handle(file)) } == FILE_TYPE_PIPE {
+        return is_readable(file)
+    }
+    // A file, and what is as `NUL`.
+    Ok(unsafe { windows.console(file) } is None)
 }
 
 /// How many bytes a pipe holds, or `None` where it is at its end.

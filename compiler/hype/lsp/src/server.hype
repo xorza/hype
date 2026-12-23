@@ -1,6 +1,8 @@
 //! What the server knows and what it answers, a message at a time.
 
-use document.Document
+use document.{Document, Home, Place}
+use documents.Documents
+use error_list.Style
 use framing.write_message
 use ide.file_kind.FileKind
 use ide.folding.folds
@@ -8,27 +10,43 @@ use ide.outline.{Symbol, outline}
 use ide.text_edit.format
 use json.{Json, Value}
 use json_writer.JsonWriter
-use position.{Encoding, position}
-use protocol.{Failure, SEVERITY_ERROR, fold_kind, symbol_kind}
+use position.{Encoding, write_range}
+use protocol.{Failure, fold_kind, symbol_kind}
+use sema.program.Program
 use source.source_file.SourceFile
-use source.span.Span
 use std.alloc.Heap
 use std.cmp.Eq
 use std.iter.Iterator
 use std.map.Map
 use std.marker.Copy
-use std.panic.{assert, panic}
 use std.string.String
-use std.vec.Vec
-use syntax.ast.Ast
-use syntax.syntax_errors.in_order
+use told.Told
+use uri
+use workspaces.{Listener, Unread, Workspaces}
 
 pub struct Server {
     heap: Heap,
     stage: Stage,
-    encoding: Encoding,
-    /// The open files, by the names the editor has for them.
-    documents: Map[String, Document],
+    style: Style,
+    /// Whether the editor tells which files change on the disk.
+    tells_files: bool,
+    documents: Documents,
+    workspaces: Workspaces,
+    told: Told,
+}
+
+/// What the server needs done beside the messages, by whoever has the disk.
+pub enum Work {
+    /// Say where the document `name` lies: the one path from the root of what is at `path`, given to
+    /// [`placed`](Server::placed).
+    Place(name: String, path: String),
+    /// Say which folder the file at `path` is checked with, given to [`housed`](Server::housed).
+    House(name: String, path: String),
+    /// Read the packages of a folder, given to [`read`](Server::read): in the place of `before`, where
+    /// they were read once.
+    Read(folder: String, before: Option[Program]),
+    /// Call [`check`](Server::check).
+    Check,
 }
 
 @derive(Copy, Eq)
@@ -44,7 +62,125 @@ pub enum Next {
 
 impl Server {
     pub fn new(heap: Heap) -> Server {
-        Server(heap:, stage: Stage.New, encoding: Encoding.Utf16, documents: Map.new(heap))
+        Server(
+            heap:,
+            stage: Stage.New,
+            style: Style(encoding: Encoding.Utf16, has_related: false),
+            tells_files: false,
+            documents: Documents.new(heap),
+            workspaces: Workspaces.new(heap),
+            told: Told.new(heap),
+        )
+    }
+
+    /// The texts of the open files that lie on the disk, by the URIs of their paths.
+    pub fn texts(self: &Self) -> Map[String, String] {
+        self.documents.texts()
+    }
+
+    /// What is to be done next, where no message waits.
+    pub fn work(self: &mut Self) -> Option[Work] {
+        let heap = self.heap
+        for (key: name, value: document) in self.documents.iter() {
+            if &document.place is .Asked(path) {
+                let name = String.from(heap, name.as_str())
+                return Some(Work.Place(name: name.move(), path: String.from(heap, path.as_str())))
+            }
+        }
+        // Each knows the texts of all.
+        for (key: name, value: document) in self.documents.iter() {
+            if document.home is .Unasked {
+                if &document.place is .Known(path:, ..) {
+                    let name = String.from(heap, name.as_str())
+                    let path = String.from(heap, path.as_str())
+                    return Some(Work.House(name: name.move(), path: path.move()))
+                }
+            }
+        }
+        if self.workspaces.to_read() is Some((folder:, before:)) {
+            return Some(Work.Read(folder: folder.move(), before: before.move()))
+        }
+        self.workspaces.is_to_check().then(|| Work.Check)
+    }
+
+    /// Takes the one path of a document, or that it has none.
+    pub fn placed(self: &mut Self, name: &Str, path: Option[String], out: &mut String) {
+        let heap = self.heap
+        let document = self.documents.get_mut(name) else { return }
+        if path.move() is Some(path) {
+            let uri = uri.of_path(heap, path.as_str())
+            document.place = Place.Known(uri: uri.move(), path: path.move())
+        } else {
+            document.place = Place.Nowhere
+            self.housed(name, None, out)
+        }
+    }
+
+    /// Takes the folder that a document is checked with, or that there is none.
+    pub fn housed(self: &mut Self, name: &Str, folder: Option[String], out: &mut String) {
+        let document = self.documents.get_mut(name) else { return }
+        document.home = match folder.move() {
+            Some(folder) => Home.Folder(folder.move()),
+            None => Home.Alone,
+        }
+        self.tell_alone(name, out)
+        self.follow(out)
+    }
+
+    /// Takes the program of a folder, or why there is none.
+    pub fn read(self: &mut Self, folder: &Str, given: Result[Program, Unread], out: &mut String) {
+        mut listener = Listener(
+            documents: &self.documents,
+            style: self.style,
+            told: &mut self.told,
+            out:,
+        )
+        self.workspaces.read(folder, given.move(), &mut listener)
+    }
+
+    /// Goes on with the check until there is something to tell, which is to be sent before the next step,
+    /// or `pause` says to stop, asked before each piece.
+    pub fn check(self: &mut Self, pause: &mut fn() -> bool, out: &mut String) {
+        mut listener = Listener(
+            documents: &self.documents,
+            style: self.style,
+            told: &mut self.told,
+            out:,
+        )
+        self.workspaces.check(&mut listener, pause)
+    }
+
+    /// Has the programs be those of the open files, once the folder of each is known.
+    fn follow(self: &mut Self, out: &mut String) {
+        if self.documents.iter().all(|one| !(one.value.home is .Unasked)) {
+            mut listener = Listener(
+                documents: &self.documents,
+                style: self.style,
+                told: &mut self.told,
+                out:,
+            )
+            self.workspaces.follow(&mut listener)
+        }
+    }
+
+    /// Tells the errors of a document that is in no program.
+    fn tell_alone(self: &mut Self, name: &Str, out: &mut String) {
+        let document = self.documents.get(name) else { return }
+        if document.home is .Alone {
+            mut listener = Listener(
+                documents: &self.documents,
+                style: self.style,
+                told: &mut self.told,
+                out:,
+            )
+            listener.tell_syntax(self.heap, name, document, None)
+        }
+    }
+
+    /// Has everything read again, as files changed that say what is read.
+    fn ask_again(self: &mut Self) {
+        self.documents.ask_homes()
+        self.workspaces.change()
     }
 
     /// Takes the message `text`, and appends what the server says to it to `out`.
@@ -72,6 +208,9 @@ impl Server {
         }
         if method == "exit" {
             return Next.Exit(if self.stage == Stage.Ended { 0 } else { 1 })
+        }
+        if self.stage == Stage.Started && method == "initialized" && self.tells_files {
+            self.ask_for_files(out)
         }
         if self.stage == Stage.Started && params is Some(params) {
             // One that is not well formed has nobody to tell.
@@ -152,13 +291,15 @@ impl Server {
     fn start(self: &mut Self, params: Option[Value], json: &mut JsonWriter) -> Result[(), Failure] {
         self.stage = Stage.Started
         if offers_utf8(params) {
-            self.encoding = Encoding.Utf8
+            self.style.encoding = Encoding.Utf8
         }
+        self.style.has_related = takes_related(params) is Some(_)
+        self.tells_files = tells_files(params) is Some(_)
         json.open_object()
         json.name("capabilities")
         json.open_object()
         json.name("positionEncoding")
-        json.text(match self.encoding {
+        json.text(match self.style.encoding {
             .Utf8 => "utf-8",
             .Utf16 => "utf-16",
         })
@@ -169,6 +310,8 @@ impl Server {
         json.plain(true)
         json.name("change")
         json.plain(1_u8)
+        json.name("save")
+        json.plain(true)
         json.close_object()
         for name in &[
             "documentFormattingProvider",
@@ -188,14 +331,59 @@ impl Server {
         Ok(())
     }
 
+    /// Asks the editor to tell of the files that change on the disk, which it does only where it is asked.
+    fn ask_for_files(self: &Self, out: &mut String) {
+        mut json = JsonWriter.new(self.heap)
+        json.open_object()
+        json.name("jsonrpc")
+        json.text("2.0")
+        json.name("id")
+        json.text("files")
+        json.name("method")
+        json.text("client/registerCapability")
+        json.name("params")
+        json.open_object()
+        json.name("registrations")
+        json.open_list()
+        json.open_object()
+        json.name("id")
+        json.text("files")
+        json.name("method")
+        json.text("workspace/didChangeWatchedFiles")
+        json.name("registerOptions")
+        json.open_object()
+        json.name("watchers")
+        json.open_list()
+        json.open_object()
+        json.name("globPattern")
+        json.text("**/*.hype")
+        json.close_object()
+        json.close_list()
+        json.close_object()
+        json.close_object()
+        json.close_list()
+        json.close_object()
+        json.close_object()
+        write_message(json.out.as_str(), out)
+    }
+
     /// Takes a message that asks for no answer; one that is not known says nothing to the server.
     fn notice(self: &mut Self, method: &Str, params: Value, out: &mut String) -> Option[()] {
+        if method == "workspace/didChangeWatchedFiles" {
+            if params.get("changes")?.items().any(|change| self.is_news(change)) {
+                self.ask_again()
+            }
+            return Some(())
+        }
         let document = params.get("textDocument")?
-        let uri = document.get("uri")?.text()?
+        let name = document.get("uri")?.text()?
         match method {
             "textDocument/didOpen" => {
                 let version = document.get("version")?.number()?
-                self.change(uri, version, document.get("text")?.text()?, out)
+                let text = document.get("text")?.text()?
+                self.documents.insert(name, Document.new(self.heap, name, version, text)?)
+                self.workspaces.change()
+                self.tell_alone(name, out)
             },
             "textDocument/didChange" => {
                 let version = document.get("version")?.number()?
@@ -204,82 +392,38 @@ impl Server {
                 for change in params.get("contentChanges")?.items() {
                     text = change.get("text")?.text()
                 }
-                self.change(uri, version, text?, out)
+                let document = self.documents.get_mut(name)?
+                document.change(self.heap, version, text?)?
+                if document.kind == FileKind.Manifest {
+                    self.ask_again()
+                } else {
+                    self.workspaces.change()
+                }
+                self.tell_alone(name, out)
             },
+            // The text is known, but a file that is new on the disk is in a program now.
+            "textDocument/didSave" => if !self.tells_files { self.ask_again() },
             "textDocument/didClose" => {
-                self.documents.remove(uri)?.drop()
-                self.publish(uri, None, out)
+                self.documents.remove(name)?.drop()
+                self.told.take_back(name, out)
+                self.workspaces.change()
+                self.follow(out)
             },
             _ => { },
         }
         Some(())
     }
 
-    /// Keeps the text of an open file, and tells what is wrong with it.
-    fn change(self: &mut Self, uri: &Str, version: &Str, text: &Str, out: &mut String) {
-        let heap = self.heap
-        let document = Document.new(heap, uri, version, text) else { return }
-        self.publish(uri, Some(&document), out)
-        self.documents.insert(String.from(heap, uri), document.move()).drop()
-    }
-
-    /// Tells the errors of a file, all of them in the place of those told before: none where it is
-    /// closed.
-    fn publish(self: &Self, uri: &Str, document: Option[&Document], out: &mut String) {
-        let heap = self.heap
-        mut json = JsonWriter.new(heap)
-        json.open_object()
-        json.name("jsonrpc")
-        json.text("2.0")
-        json.name("method")
-        json.text("textDocument/publishDiagnostics")
-        json.name("params")
-        json.open_object()
-        json.name("uri")
-        json.text(uri)
-        if document is Some(document) {
-            json.name("version")
-            json.plain(document.version.as_str())
+    /// Whether a change of a file on the disk is of more than the text of an open one, whose text is the
+    /// editor's.
+    fn is_news(self: &Self, change: Value) -> bool {
+        let is_text = match change.get("type") {
+            Some(kind) => kind.number() == Some(FILE_CHANGED),
+            None => false,
         }
-        json.name("diagnostics")
-        json.open_list()
-        if document is Some(document) {
-            let ast = document.kind.parse(heap, document.source.text())
-            for error in &in_order(heap, ast.errors()) {
-                json.open_object()
-                json.name("range")
-                self.range(&document.source, error.at, &mut json)
-                json.name("severity")
-                json.plain(SEVERITY_ERROR)
-                json.name("source")
-                json.text("hype")
-                json.name("message")
-                json.text(error.kind.message(heap).as_str())
-                json.close_object()
-            }
-        }
-        json.close_list()
-        json.close_object()
-        json.close_object()
-        write_message(json.out.as_str(), out)
-    }
-
-    fn range(self: &Self, file: &SourceFile, at: Span, json: &mut JsonWriter) {
-        json.open_object()
-        for (name:, offset:) in &[
-            (name: "start", offset: at.start),
-            (name: "end", offset: at.end),
-        ] {
-            let place = position(file, *offset, self.encoding)
-            json.name(*name)
-            json.open_object()
-            json.name("line")
-            json.plain(place.line)
-            json.name("character")
-            json.plain(place.character)
-            json.close_object()
-        }
-        json.close_object()
+        let uri = change.get("uri") else { return false }
+        let uri = uri.text() else { return false }
+        !(is_text && self.documents.get(uri) is Some(_))
     }
 
     /// The open file that the parameters of a request name.
@@ -308,7 +452,7 @@ impl Server {
         if format(self.heap, &ast, text) is Some(edit) {
             json.open_object()
             json.name("range")
-            self.range(&document.source, edit.at, json)
+            write_range(&document.source, edit.at, self.style.encoding, json)
             json.name("newText")
             json.text(edit.text.as_str())
             json.close_object()
@@ -344,9 +488,9 @@ impl Server {
             json.name("kind")
             json.plain(symbol_kind(symbol.kind))
             json.name("range")
-            self.range(file, symbol.at, json)
+            write_range(file, symbol.at, self.style.encoding, json)
             json.name("selectionRange")
-            self.range(file, symbol.name_at, json)
+            write_range(file, symbol.name_at, self.style.encoding, json)
             if symbol.end > at + 1 {
                 json.name("children")
                 self.write_symbols(file, symbols, at + 1, symbol.end, json)
@@ -390,4 +534,17 @@ fn offers_utf8(params: Option[Value]) -> bool {
 
 fn encodings(params: Option[Value]) -> Option[Value] {
     params?.get("capabilities")?.get("general")?.get("positionEncodings")
+}
+
+/// `FileChangeType.Changed`: neither made nor taken away.
+comptime FILE_CHANGED: &Str = "2"
+
+fn takes_related(params: Option[Value]) -> Option[()] {
+    let document = params?.get("capabilities")?.get("textDocument")?
+    document.get("publishDiagnostics")?.get("relatedInformation")?.is_true().then(|| ())
+}
+
+fn tells_files(params: Option[Value]) -> Option[()] {
+    let workspace = params?.get("capabilities")?.get("workspace")?
+    workspace.get("didChangeWatchedFiles")?.get("dynamicRegistration")?.is_true().then(|| ())
 }

@@ -5,6 +5,7 @@ use load_error.LoadError
 use manifest.package.MANIFEST_FILE
 use package_files
 use package_graph.PackageGraph
+use reader.Reader
 use sema.program.Program
 use sema.program.package.{Package, PackageId, PackagePlace, Role, Symbol}
 use source.source_file.FileId
@@ -40,9 +41,10 @@ pub fn load(
     heap: Heap,
     program: &mut Program,
     built: &[String],
+    reader: Reader,
 ) -> Result[Vec[PackageId], LoadError]
         uses Clock, Env, Fs, Out, Processes {
-    let graph = PackageGraph.resolve(heap, built)?
+    let graph = PackageGraph.resolve(heap, built, reader)?
     let ids = Vec.filled(heap, graph.nodes.len(), None)
     let workspaces = Vec.filled(heap, graph.workspaces.len(), None)
     let roots = Vec.from_slice(heap, graph.roots.as_slice())
@@ -134,7 +136,12 @@ impl PackageLoader {
         for module in package_files.modules(heap, folder.at.as_str())? {
             let inner = &module.path.as_str()[folder.at.len()..]
             let shown = String.from(heap, "${folder.shown}${inner}")
-            let file = package_files.read_as(heap, module.path.as_str(), shown.move())?
+            let file = package_files.read_as(
+                heap,
+                module.path.as_str(),
+                shown.move(),
+                self.graph.reader,
+            )?
             mut names: Vec[&Str] = Vec.new(heap)
             for name in &module.names {
                 names.push(name.as_str())

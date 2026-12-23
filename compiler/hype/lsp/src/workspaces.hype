@@ -1,0 +1,299 @@
+//! The programs behind the open files, and the errors told of them.
+
+use document.Document
+use documents.Documents
+use error_list.{ErrorList, Related, Style}
+use sema.program.{Program, RUN}
+use sema.program.progress.{check_file, check_more}
+use source.diagnostic.{Diagnostic, Place, Severity}
+use source.source_file.{FileId, SourceFile}
+use source.span.Span
+use std.alloc.Heap
+use std.cmp.Eq
+use std.iter.Iterator
+use std.map.Map
+use std.marker.Copy
+use std.mem.replace
+use std.panic.panic
+use std.string.String
+use std.vec.Vec
+use told.Told
+use uri
+
+/// Those that have an open file, a workspace of packages or a package that stands alone.
+pub struct Workspaces { heap: Heap, all: Vec[Workspace] }
+
+struct Workspace { folder: String, state: State }
+
+enum State {
+    /// Its texts are others than those that were read, of which this is the program.
+    Changed(before: Option[Program]),
+    /// Its packages cannot be read.
+    Unread,
+    Read(program: Program, stage: Stage),
+}
+
+/// How much of a program is checked.
+@derive(Copy, Eq)
+enum Stage {
+    /// What it declares.
+    Declared,
+    /// The bodies of the open files too.
+    Open,
+    All,
+}
+
+/// Why the packages of a workspace cannot be read, and the file at `path` that is told so.
+pub struct Unread { pub path: String, pub message: String }
+
+/// What telling takes beside a program.
+pub struct Listener {
+    pub documents: &Documents,
+    pub style: Style,
+    pub told: &mut Told,
+    pub out: &mut String,
+}
+
+impl Listener {
+    /// Tells what is wrong with the syntax of a document, and nothing else.
+    pub fn tell_syntax(
+        self: &mut Self,
+        heap: Heap,
+        name: &Str,
+        document: &Document,
+        by: Option[&Str],
+    ) {
+        let text = document.source.text()
+        mut errors = ErrorList.new(heap, self.style)
+        errors.add_syntax(&document.source, &document.kind.parse(heap, text))
+        let version = Some(document.version.as_str())
+        self.told.tell(name, by, version, errors.finish(), self.out)
+    }
+}
+
+impl Workspaces {
+    pub fn new(heap: Heap) -> Workspaces {
+        Workspaces(heap:, all: Vec.new(heap))
+    }
+
+    /// Has every program read again, as one may hold the files of another.
+    pub fn change(self: &mut Self) {
+        for workspace in &mut self.all {
+            workspace.state = match replace(&mut workspace.state, State.Unread) {
+                .Changed(before) => State.Changed(before.move()),
+                .Unread => State.Changed(None),
+                .Read(program:, ..) => State.Changed(Some(program.move())),
+            }
+        }
+    }
+
+    /// Goes without those that no open file is in, and with those it is new to.
+    pub fn follow(self: &mut Self, listener: &mut Listener) {
+        mut kept: Vec[Workspace] = Vec.new(self.heap)
+        for workspace in replace(&mut self.all, Vec.new(self.heap)) {
+            if listener.documents.have_home(workspace.folder.as_str()) {
+                kept.push(workspace.move())
+            } else {
+                let none = Map.new(self.heap)
+                listener.told.take_back_others(workspace.folder.as_str(), &none, listener.out)
+            }
+        }
+        self.all = kept.move()
+        for (value: document, ..) in listener.documents.iter() {
+            if &document.home is .Folder(folder) {
+                if self.all.iter().all(|one| one.folder != *folder) {
+                    let folder = String.from(self.heap, folder.as_str())
+                    self.all.push(Workspace(folder: folder.move(), state: State.Changed(None)))
+                }
+            }
+        }
+    }
+
+    /// The folder of one whose program is to be read, and the program it had, which is given away.
+    pub fn to_read(self: &mut Self) -> Option[(folder: String, before: Option[Program])] {
+        for workspace in &mut self.all {
+            if &mut workspace.state is .Changed(before) {
+                let folder = String.from(self.heap, workspace.folder.as_str())
+                return Some((folder: folder.move(), before: replace(before, None)))
+            }
+        }
+        None
+    }
+
+    /// Takes what [`to_read`](Self::to_read) asked for: a program that is not checked.
+    pub fn read(
+        self: &mut Self,
+        folder: &Str,
+        given: Result[Program, Unread],
+        listener: &mut Listener,
+    ) {
+        for workspace in &mut self.all {
+            if workspace.folder.as_str() != folder {
+                continue
+            }
+            match given.move() {
+                Ok(mut program) => {
+                    program.read_program(RUN)
+                    workspace.state = State.Read(program: program.move(), stage: Stage.Declared)
+                },
+                Err(unread) => {
+                    workspace.state = State.Unread
+                    tell_unread(self.heap, folder, &unread, listener)
+                },
+            }
+            return
+        }
+    }
+
+    /// Whether [`check`](Self::check) has something to do.
+    pub fn is_to_check(self: &Self) -> bool {
+        self.all.iter().any(|one| one.state is .Read(stage: .Declared | .Open, ..))
+    }
+
+    /// Goes on with the check of what is read, the open files first, until there is something to tell or
+    /// `pause` says to stop.
+    pub fn check(self: &mut Self, listener: &mut Listener, pause: &mut fn() -> bool) {
+        let heap = self.heap
+        for workspace in &mut self.all {
+            if &mut workspace.state is .Read(program:, stage:) {
+                if *stage != Stage.Declared {
+                    continue
+                }
+                for file in program.files().ids() {
+                    let uri = uri.of_path(heap, program.files()[file].name())
+                    if listener.documents.at(uri.as_str()) is Some(_) {
+                        if !check_file(program, file, pause) {
+                            return
+                        }
+                    }
+                }
+                *stage = Stage.Open
+                tell(heap, workspace.folder.as_str(), program, *stage, listener)
+                return
+            }
+        }
+        for workspace in &mut self.all {
+            if &mut workspace.state is .Read(program:, stage:) {
+                if *stage == Stage.All {
+                    continue
+                }
+                if !check_more(program, pause) {
+                    return
+                }
+                *stage = Stage.All
+                tell(heap, workspace.folder.as_str(), program, *stage, listener)
+                return
+            }
+        }
+    }
+}
+
+/// Tells the errors a check found so far: of the open files, and once all is checked of every file.
+fn tell(heap: Heap, folder: &Str, program: &Program, stage: Stage, listener: &mut Listener) {
+    let documents = listener.documents
+    let files = program.files()
+    let diagnostics = program.diagnostics()
+    mut still: Map[String, ()] = Map.new(heap)
+    // They are in the order of the files.
+    mut next = 0_usize
+    for file in files.ids() {
+        let start = next
+        while next < diagnostics.len() && file_of(&diagnostics[next]) == file {
+            next += 1
+        }
+        let name = name_of(heap, documents, &files[file])
+        let document = documents.get(name.as_str())
+        let is_told = match document {
+            Some(document) => document.is_in(folder),
+            None => stage == Stage.All && !listener.told.is_of_another(name.as_str(), folder),
+        }
+        if !is_told {
+            continue
+        }
+        mut errors = ErrorList.new(heap, listener.style)
+        for diagnostic in &diagnostics[start..next] {
+            mut notes: Vec[Related] = Vec.new(heap)
+            for note in &diagnostic.notes {
+                if note.location is Some(at) {
+                    let source = &files[at.file]
+                    notes.push(
+                        Related(
+                            uri: name_of(heap, documents, source),
+                            source:,
+                            at: at.span,
+                            message: note.message.as_str(),
+                        ),
+                    )
+                }
+            }
+            let at = match diagnostic.place {
+                .File(_) => Span(start: 0, end: 0),
+                .Span(at) => at.span,
+            }
+            errors.add_checked(&files[file], at, diagnostic, notes.as_slice())
+        }
+        let version = match document {
+            Some(document) => Some(document.version.as_str()),
+            None => None,
+        }
+        let errors = errors.finish()
+        listener.told.tell(name.as_str(), Some(folder), version, errors.move(), listener.out)
+        still.insert(name.move(), ()).drop()
+    }
+    tell_others(heap, folder, &mut still, listener)
+    if stage == Stage.All {
+        listener.told.take_back_others(folder, &still, listener.out)
+    }
+}
+
+/// Tells the syntax errors of the open files of a folder that its program has not, as one that is no
+/// module, and puts them among `still`.
+fn tell_others(heap: Heap, folder: &Str, still: &mut Map[String, ()], listener: &mut Listener) {
+    for (key: name, value: document) in listener.documents.iter() {
+        if document.is_in(folder) && !still.contains(name.as_str()) {
+            listener.tell_syntax(heap, name.as_str(), document, Some(folder))
+            still.insert(String.from(heap, name.as_str()), ()).drop()
+        }
+    }
+}
+
+/// Tells why a workspace has no program, at the start of a file.
+fn tell_unread(heap: Heap, folder: &Str, unread: &Unread, listener: &mut Listener) {
+    let uri = uri.of_path(heap, unread.path.as_str())
+    let open = listener.documents.at(uri.as_str())
+    mut errors = ErrorList.new(heap, listener.style)
+    let message = unread.message.as_str()
+    mut still: Map[String, ()] = Map.new(heap)
+    let nothing = SourceFile.new(heap, String.new(heap), String.new(heap)) catch _ {
+        panic("it is empty")
+    }
+    errors.add(&nothing, Span(start: 0, end: 0), Severity.Error, message, &[])
+    let (name:, version:) = match open {
+        Some((name:, document:)) => {
+            let ast = document.kind.parse(heap, document.source.text())
+            errors.add_syntax(&document.source, &ast)
+            (name:, version: Some(document.version.as_str()))
+        },
+        None => (name: uri.as_str(), version: None),
+    }
+    listener.told.tell(name, Some(folder), version, errors.finish(), listener.out)
+    still.insert(String.from(heap, name), ()).drop()
+    tell_others(heap, folder, &mut still, listener)
+    listener.told.take_back_others(folder, &still, listener.out)
+}
+
+/// The editor's name for a file of a program.
+fn name_of(heap: Heap, documents: &Documents, file: &SourceFile) -> String {
+    let uri = uri.of_path(heap, file.name())
+    match documents.at(uri.as_str()) {
+        Some((name:, ..)) => String.from(heap, name),
+        None => uri,
+    }
+}
+
+fn file_of(diagnostic: &Diagnostic) -> FileId {
+    match diagnostic.place {
+        .File(file) => file,
+        .Span(at) => at.file,
+    }
+}

@@ -12,6 +12,7 @@ use manifest.dependency.StatedBy
 use manifest.manifest_edit.{Moved, with_releases}
 use manifest.release.{At, Origin}
 use manifest.version.Version
+use reader.Reader
 use releases.Releases
 use source.span.Span
 use std.alloc.Heap
@@ -50,7 +51,7 @@ pub fn update(heap: Heap, labels: &[&Str]) -> Result[(), LoadError]
         }
     }
     let cache = Cache.open(heap)?
-    mut releases = Releases.new(heap, &cache)
+    mut releases = Releases.new(heap, &cache, Reader.Command)
     mut newest: Map[String, Option[Version]] = Map.new(heap)
     mut hashes: Map[String, ContentHash] = Map.new(heap)
     mut edited: Vec[Edited] = Vec.new(heap)

@@ -8,6 +8,7 @@ use manifest.release.{At, Origin}
 use manifest.workspace.WORKSPACE_FILE
 use package_files.exists
 use package_graph.PackageGraph
+use reader.Reader
 use releases.Releases
 use std.alloc.Heap
 use std.clock.Clock
@@ -40,8 +41,8 @@ impl Listing {
     /// Reads those of the package or the workspace in `folder`.
     pub fn read(heap: Heap, folder: &Str) -> Result[Listing, LoadError]
             uses Fs {
-        mut graph = PackageGraph.new(heap)
-        let folder = Folder.asked(heap, folder)?
+        mut graph = PackageGraph.new(heap, Reader.Command)
+        let folder = Folder.asked(heap, folder, Reader.Command)?
         let workspace_file = folder.file(heap, WORKSPACE_FILE)
         let package_file = folder.file(heap, MANIFEST_FILE)
         let (here:, workspace:) = if exists(heap, workspace_file.at.as_str())? {

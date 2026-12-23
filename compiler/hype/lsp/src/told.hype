@@ -1,0 +1,119 @@
+use framing.write_message
+use json_writer.JsonWriter
+use std.alloc.Heap
+use std.cmp.Eq
+use std.iter.Iterator
+use std.map.Map
+use std.string.String
+use std.vec.Vec
+
+/// What the editor was told is wrong with each file, by its names for them. A file with nothing wrong is
+/// here while it is open.
+pub struct Told { heap: Heap, files: Map[String, Telling] }
+
+struct Telling {
+    /// The folder of the workspace whose check it is of: none of a file by itself.
+    by: Option[String],
+    version: Option[String],
+    /// The errors as JSON.
+    errors: String,
+}
+
+comptime NO_ERRORS: &Str = "[]"
+
+impl Told {
+    pub fn new(heap: Heap) -> Told {
+        Told(heap:, files: Map.new(heap))
+    }
+
+    /// Tells the errors of the file `name`, a JSON list, in the place of those told before. Of what the
+    /// editor knows already nothing is said.
+    pub fn tell(
+        self: &mut Self,
+        name: &Str,
+        by: Option[&Str],
+        version: Option[&Str],
+        errors: String,
+        out: &mut String,
+    ) {
+        let heap = self.heap
+        let is_known = match self.files.get(name) {
+            Some(known) => text_of(&known.version) == version && known.errors == errors,
+            None => version is None && errors.as_str() == NO_ERRORS,
+        }
+        if !is_known {
+            write(heap, name, version, errors.as_str(), out)
+        }
+        if version is None && errors.as_str() == NO_ERRORS {
+            self.files.remove(name).drop()
+            return
+        }
+        let telling = Telling(
+            by: kept(heap, by),
+            version: kept(heap, version),
+            errors: errors.move(),
+        )
+        self.files.insert(String.from(heap, name), telling.move()).drop()
+    }
+
+    /// Takes back what was told of the file `name`.
+    pub fn take_back(self: &mut Self, name: &Str, out: &mut String) {
+        if self.files.remove(name) is Some(_) {
+            write(self.heap, name, None, NO_ERRORS, out)
+        }
+    }
+
+    /// Takes back what the check of `by` told of the files that are not among `still`.
+    pub fn take_back_others(self: &mut Self, by: &Str, still: &Map[String, ()], out: &mut String) {
+        mut gone: Vec[String] = Vec.new(self.heap)
+        for (key: name, value: telling) in &self.files {
+            if text_of(&telling.by) == Some(by) && !still.contains(name.as_str()) {
+                gone.push(String.from(self.heap, name.as_str()))
+            }
+        }
+        for name in &gone {
+            self.take_back(name.as_str(), out)
+        }
+    }
+
+    /// Whether the errors of the file `name` are those that another check than that of `by` told.
+    pub fn is_of_another(self: &Self, name: &Str, by: &Str) -> bool {
+        match self.files.get(name) {
+            Some(telling) => {
+                let teller = text_of(&telling.by)
+                teller is Some(_) && teller != Some(by)
+            },
+            None => false,
+        }
+    }
+}
+
+fn text_of(text: &Option[String]) -> Option[&Str] {
+    Some(text.as_ref()?.as_str())
+}
+
+fn kept(heap: Heap, text: Option[&Str]) -> Option[String] {
+    Some(String.from(heap, text?))
+}
+
+fn write(heap: Heap, name: &Str, version: Option[&Str], errors: &Str, out: &mut String) {
+    mut json = JsonWriter.new(heap)
+    json.open_object()
+    json.name("jsonrpc")
+    json.text("2.0")
+    json.name("method")
+    json.text("textDocument/publishDiagnostics")
+    json.name("params")
+    json.open_object()
+    json.name("uri")
+    json.text(name)
+    if version is Some(version) {
+        json.name("version")
+        json.plain(version)
+    }
+    json.name("diagnostics")
+    json.plain(errors)
+    json.close_object()
+    json.close_object()
+    write_message(json.out.as_str(), out)
+}

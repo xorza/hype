@@ -13,6 +13,8 @@ pub enum ReleaseError {
     /// A file whose name some system does not hold, or takes for that of another.
     FileName(path: String),
     TooLarge,
+    /// It is not in the cache, and is wanted at once.
+    NotKept,
 }
 
 /// What stands after the release's own name.
@@ -39,6 +41,7 @@ impl Show for ReleaseError {
                 )
             },
             .TooLarge => out.write("holds more than 64 MiB of `.hype` files"),
+            .NotKept => out.write("is not fetched: `hype check` fetches it"),
         }
     }
 }

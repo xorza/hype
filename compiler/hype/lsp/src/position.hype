@@ -1,6 +1,7 @@
 //! Places as the protocol counts them: a line, and what is before the place in it, both from 0. Lines end
 //! as Hype's do, at a line feed: editors keep a lone carriage return in no text.
 
+use json_writer.JsonWriter
 use source.source_file.{SourceFile, file_of}
 use source.span.Span
 use std.alloc.Heap
@@ -52,6 +53,22 @@ pub fn offset(file: &SourceFile, at: Position, encoding: Encoding) -> usize {
         offset += bytes_of(c)
     }
     offset
+}
+
+/// Writes a `Range` of the protocol.
+pub fn write_range(file: &SourceFile, at: Span, encoding: Encoding, json: &mut JsonWriter) {
+    json.open_object()
+    for (name:, offset:) in &[(name: "start", offset: at.start), (name: "end", offset: at.end)] {
+        let place = position(file, *offset, encoding)
+        json.name(*name)
+        json.open_object()
+        json.name("line")
+        json.plain(place.line)
+        json.name("character")
+        json.plain(place.character)
+        json.close_object()
+    }
+    json.close_object()
 }
 
 fn bytes_of(c: char) -> usize {

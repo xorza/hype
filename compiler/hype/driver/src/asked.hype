@@ -6,6 +6,7 @@ use manifest.error.ManifestError
 use manifest.workspace.{Member, ROOT, Workspace}
 use package_files
 use package_files.{exists, folder_of, of_path}
+use reader.Reader
 use sema.program.module.{EXTENSION, FOLDER}
 use std.alloc.Heap
 use std.fs.Fs
@@ -18,10 +19,10 @@ use syntax.ast.Ast
 
 /// The folders of the packages that a command over `folder` takes: those of its members, in the
 /// order its workspace lists them, or itself.
-pub fn packages(heap: Heap, folder: &Str) -> Result[Vec[String], LoadError]
+pub fn packages(heap: Heap, folder: &Str, reader: Reader) -> Result[Vec[String], LoadError]
         uses Fs {
     mut folders: Vec[String] = Vec.new(heap)
-    match workspace(heap, folder)? {
+    match workspace(heap, folder, reader)? {
         Some(workspace) => {
             for member in workspace.members() {
                 folders.push(member_folder(heap, folder, member)?)
@@ -35,7 +36,7 @@ pub fn packages(heap: Heap, folder: &Str) -> Result[Vec[String], LoadError]
 /// The folders of the packages of `folder` that have a program.
 pub fn programs(heap: Heap, folder: &Str) -> Result[Vec[String], LoadError]
         uses Fs {
-    let packages = packages(heap, folder)?
+    let packages = packages(heap, folder, Reader.Command)?
     // One package that has none is told so where it is checked.
     if packages.len() == 1 && packages[0].as_str() == folder {
         return Ok(packages.move())
@@ -73,13 +74,13 @@ pub fn program(heap: Heap, folder: &Str) -> Result[String, LoadError]
 }
 
 /// What the workspace in `folder` states, where one lies there.
-fn workspace(heap: Heap, folder: &Str) -> Result[Option[Workspace], LoadError]
+fn workspace(heap: Heap, folder: &Str, reader: Reader) -> Result[Option[Workspace], LoadError]
         uses Fs {
     let path = package_files.workspace(heap, folder)
     if !exists(heap, path.as_str())? {
         return Ok(None)
     }
-    let source = package_files.read(heap, path.move())?
+    let source = package_files.read(heap, path.move(), reader)?
     let ast = Ast.parse_manifest(heap, source.text())
     mut symbols = StrInterner.new(heap)
     mut errors: Vec[ManifestError] = Vec.new(heap)

@@ -6,6 +6,7 @@ use load_error.LoadError
 use manifest.content_hash.ContentHash
 use manifest.release.{At, Origin}
 use manifest.version.Version
+use reader.Reader
 use release_error.ReleaseError
 use std.alloc.Heap
 use std.clock.Clock
@@ -24,6 +25,7 @@ use streams.tell
 pub struct Releases {
     heap: Heap,
     cache: &Cache,
+    reader: Reader,
     /// `None` until one is fetched.
     git: Option[Git],
     /// The folders of those that were asked for, by their hash.
@@ -31,8 +33,8 @@ pub struct Releases {
 }
 
 impl Releases {
-    pub fn new(heap: Heap, cache: &Cache) -> Releases {
-        Releases(heap:, cache:, git: None, folders: Map.new(heap))
+    pub fn new(heap: Heap, cache: &Cache, reader: Reader) -> Releases from (cache, reader) {
+        Releases(heap:, cache:, reader:, git: None, folders: Map.new(heap))
     }
 
     /// The folder of the repository that holds `origin`, at its commit. `by` is the manifest that asks.
@@ -44,6 +46,7 @@ impl Releases {
         }
         let (folder:, is_kept:) = self.cache.files(origin.hash)?
         if !is_kept {
+            self.may_fetch(origin, by)?
             let stated = Some(origin.hash)
             self.fetch(origin.repository.as_str(), origin.at, stated, by)?.drop()
         }
@@ -126,6 +129,7 @@ impl Releases {
         if cache.history(repository, origin.at, other) is Some(holds) {
             return Ok(holds)
         }
+        self.may_fetch(origin, by)?
         self.find_git()?
         let git = self.git.as_ref() else { panic("it is found") }
         cache.with_scratch(|scratch| {
@@ -138,6 +142,21 @@ impl Releases {
                 Err(cause) => fail unusable(heap, by, repository, Some(origin.at), cause.move()),
             }
         })
+    }
+
+    /// Holds that what is not in the cache may be asked of the repository: an editor would wait for it, and
+    /// ask again at each change where it is not there.
+    fn may_fetch(self: &Self, origin: &Origin, by: &Str) -> Result[(), LoadError] {
+        match self.reader {
+            .Command => Ok(()),
+            .Editor(_) => fail unusable(
+                self.heap,
+                by,
+                origin.repository.as_str(),
+                Some(origin.at),
+                ReleaseError.NotKept,
+            ),
+        }
     }
 
     fn find_git(self: &mut Self) -> Result[(), LoadError]

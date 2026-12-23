@@ -1,10 +1,15 @@
 //! `lsp`: an editor's messages from the standard input, and the server's to the standard output.
 
+use editor
 use lsp.framing.Frames
-use lsp.server.{Next, Server}
+use lsp.server.{Next, Server, Work}
 use std.alloc.Heap
+use std.clock.Clock
+use std.env.Env
+use std.fs.Fs
 use std.input.In
 use std.out.Out
+use std.process.Processes
 use std.string.String
 use std.vec.Vec
 use streams.tell
@@ -12,12 +17,16 @@ use streams.tell
 /// Answers an editor until it ends, and gives the status of the process. An input that ends, or that no
 /// message can be read from, is an editor that is gone.
 pub fn serve(heap: Heap) -> u8
-        uses In, Out {
+        uses Clock, Env, Fs, In, Out, Processes {
     mut server = Server.new(heap)
     mut frames = Frames.new(heap)
     mut out = String.new(heap)
     mut piece: Vec[u8] = Vec.filled(heap, PIECE_BYTES, 0)
     loop {
+        if Out.write(out.as_str()) is Err(_) {
+            return GONE
+        }
+        out.clear()
         let message = match frames.next() {
             Ok(message) => message.move(),
             Err(error) => {
@@ -25,22 +34,51 @@ pub fn serve(heap: Heap) -> u8
                 return GONE
             },
         }
-        let message = message.move() else {
-            let count = In.read(piece.as_mut_slice()) catch _ { return GONE }
-            if count == 0 {
-                return GONE
+        if message.move() is Some(message) {
+            if server.receive(message.as_str(), &mut out) is .Exit(status) {
+                return status
             }
-            frames.push(&piece.as_slice()[..count])
             continue
         }
-        let next = server.receive(message.as_str(), &mut out)
-        if Out.write(out.as_str()) is Err(_) {
+        // What waits may change what there is to do.
+        if !is_waited_for() {
+            if server.work() is Some(work) {
+                do_work(heap, &mut server, work.move(), &mut out)
+                continue
+            }
+        }
+        let count = In.read(piece.as_mut_slice()) catch _ { return GONE }
+        if count == 0 {
             return GONE
         }
-        out.clear()
-        if next is .Exit(status) {
-            return status
-        }
+        frames.push(&piece.as_slice()[..count])
+    }
+}
+
+/// Whether the editor sent something that is not read yet. An input that cannot say so has it read, which
+/// says why.
+fn is_waited_for() -> bool
+        uses In {
+    In.is_ready() catch _ { true }
+}
+
+fn do_work(heap: Heap, server: &mut Server, work: Work, out: &mut String)
+        uses Clock, Env, Fs, In, Out, Processes {
+    match work.move() {
+        .Place(name:, path:) => {
+            server.placed(name.as_str(), editor.real_path(heap, path.as_str()), out)
+        },
+        .House(name:, path:) => {
+            let texts = server.texts()
+            let home = editor.home(heap, path.as_str(), &texts)
+            server.housed(name.as_str(), home.move(), out)
+        },
+        .Read(folder:, before:) => {
+            let texts = server.texts()
+            let given = editor.program(heap, folder.as_str(), before.move(), &texts)
+            server.read(folder.as_str(), given.move(), out)
+        },
+        .Check => server.check(|| is_waited_for(), out),
     }
 }
 

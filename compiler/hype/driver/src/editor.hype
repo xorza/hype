@@ -1,0 +1,91 @@
+//! What the server of an editor asks of the disk. `texts` are those of its open files, as `Reader` has them.
+
+use asked
+use folder.Folder
+use host.host
+use lsp.workspaces.Unread
+use manifest.package.MANIFEST_FILE
+use manifest.workspace.WORKSPACE_FILE
+use package_files
+use package_files.exists
+use package_graph.PackageGraph
+use reader.Reader
+use sema.program.Program
+use session.Session
+use std.alloc.Heap
+use std.clock.Clock
+use std.env.Env
+use std.fs.Fs
+use std.map.Map
+use std.out.Out
+use std.path.{join, name, parent}
+use std.process.Processes
+use std.string.String
+use std.vec.Vec
+
+/// The one path from the root of what is at `path`, or what it will be of a file that is not written yet.
+/// `None` where its folder is not there either.
+pub fn real_path(heap: Heap, path: &Str) -> Option[String]
+        uses Fs {
+    if Fs.real_path(heap, path) is Ok(real) {
+        return Some(real.move())
+    }
+    let folder = Fs.real_path(heap, parent(path)?) catch _ { return None }
+    Some(join(heap, folder.as_str(), name(path)?))
+}
+
+/// The folder that the file at the real path `path` is checked with: the workspace's that lists its package,
+/// or that package's. `None` of one in no package.
+pub fn home(heap: Heap, path: &Str, texts: &Map[String, String]) -> Option[String]
+        uses Fs {
+    mut above = parent(path)?
+    if name(path)? == WORKSPACE_FILE {
+        return Some(String.from(heap, above))
+    }
+    // One that cannot be asked about is none.
+    while !(exists(heap, package_files.manifest(heap, above).as_str()) catch _ { false }) {
+        above = parent(above)?
+    }
+    mut graph = PackageGraph.new(heap, Reader.Editor(texts))
+    let node = graph.reach(Folder.of_real(heap, String.from(heap, above)))
+    let folder = match graph.nodes[node].workspace {
+        Some(workspace) => graph.workspaces[workspace].folder.real.as_str(),
+        None => above,
+    }
+    Some(String.from(heap, folder))
+}
+
+/// The program of the packages of `folder`, for this machine, and not checked yet. `before` is the one
+/// it was, where there is one.
+pub fn program(
+    heap: Heap,
+    folder: &Str,
+    before: Option[Program],
+    texts: &Map[String, String],
+) -> Result[Program, Unread]
+        uses Clock, Env, Fs, Out, Processes {
+    let reader = Reader.Editor(texts)
+    mut session = match before.move() {
+        Some(before) => Session.after(heap, before.move()),
+        None => Session.new(heap, host(heap)),
+    }
+    let read = match asked.packages(heap, folder, reader) {
+        Ok(packages) => session.load(packages.as_slice(), reader),
+        Err(error) => Err(error.move()),
+    }
+    match read.move() {
+        Ok(_) => Ok(session.into_program()),
+        Err(error) => {
+            let workspace = package_files.workspace(heap, folder)
+            let has_workspace = exists(heap, workspace.as_str()) catch _ { false }
+            fail Unread(
+                path: if has_workspace {
+                    workspace.move()
+                } else {
+                    package_files.manifest(heap, folder)
+                },
+                message: String.from(heap, "${error}"),
+            )
+        },
+    }
+}

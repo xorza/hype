@@ -1,27 +1,102 @@
 //! Conversations with the server, as the messages alone.
 
-use server.{Next, Server}
+use json.{Json, Value}
+use sema.program.Program
+use sema.program.package.{Chooser, PackageId, PackagePlace, Role}
+use server.{Next, Server, Work}
+use source.source_file.SourceFile
 use std.alloc.Heap
 use std.cmp.Eq
 use std.iter.Iterator
+use std.map.Map
+use std.number.Parse
 use std.panic.{assert, panic}
 use std.string.String
+use std.vec.Vec
+use target.platform.Target
+use uri
+use workspaces.Unread
 
 comptime START: &Str = "{\"id\":0,\"method\":\"initialize\",\"params\":{\"capabilities\":{}}}"
 comptime START_UTF8: &Str =
     "{\"id\":0,\"method\":\"initialize\",\"params\":{\"capabilities\":{\"general\":{\"positionEncodings\":[\"utf-16\",\"utf-8\"]}}}}"
 
-/// Sends a message, and gives what the server says to it, with no header.
+/// The files of a disk with one package, in `/w`, whose manifest is the first.
+struct Disk { files: Vec[(path: &Str, text: &Str)] }
+
+/// A program of what is on the disk, an open file's text in the place of what is there.
+fn program(heap: Heap, disk: &Disk, texts: &Map[String, String]) -> Program {
+    let target = Target.from_name("aarch64-linux") else { panic("it is a target") }
+    mut program = Program.new(heap, target)
+    mut package: Option[PackageId] = None
+    for (path:, text:) in &disk.files {
+        let text = match texts.get(uri.of_path(heap, *path).as_str()) {
+            Some(open) => open.as_str(),
+            None => *text,
+        }
+        let source = SourceFile.new(heap, String.from(heap, *path), String.from(heap, text))
+        let source = source.move() catch _ { panic("a short text") }
+        let package = package else {
+            let place = PackagePlace(
+                workspace: None,
+                role: Role.Built,
+                chooser: Chooser.Root,
+                release: None,
+            )
+            package = Some(program.add_package(source.move(), place))
+            continue
+        }
+        let name = path.strip_prefix("/w/src/") else { panic("a module's") }
+        let name = name.strip_suffix(".hype") else { panic("a module's") }
+        program.add_module(package, &[name], source.move()).drop()
+    }
+    program
+}
+
+/// Does what the server needs done. What is under `/w` is checked with the package there.
+fn done(heap: Heap, server: &mut Server, disk: &Disk, work: Work, out: &mut String) {
+    match work.move() {
+        .Place(name:, path:) => server.placed(name.as_str(), Some(path.move()), out),
+        .House(name:, path:) => {
+            let is_here = path.as_str().starts_with("/w/") && !disk.files.is_empty()
+            let home = if is_here { Some(String.from(heap, "/w")) } else { None }
+            server.housed(name.as_str(), home.move(), out)
+        },
+        .Read(folder:, ..) => {
+            let program = program(heap, disk, &server.texts())
+            server.read(folder.as_str(), Ok(program.move()), out)
+        },
+        .Check => server.check(|| false, out),
+    }
+}
+
+/// Sends a message where no file is on the disk, and gives what the server says to it, with no header.
 fn said(heap: Heap, server: &mut Server, message: &Str) -> String {
+    said_of(heap, server, &Disk(files: Vec.new(heap)), message)
+}
+
+/// Sends a message, and gives what the server says to it, with no header.
+fn said_of(heap: Heap, server: &mut Server, disk: &Disk, message: &Str) -> String {
     mut out = String.new(heap)
     assert(server.receive(message, &mut out) == Next.Message)
+    while server.work() is Some(work) {
+        done(heap, server, disk, work.move(), &mut out)
+    }
+    messages(heap, out.as_str())
+}
+
+/// The messages of a stream with no header, a line each.
+fn messages(heap: Heap, out: &Str) -> String {
     mut said = String.new(heap)
-    mut rest = out.as_str()
+    mut rest = out
     while rest.split_once("\r\n\r\n") is Some((before:, after:)) {
         let len = before.strip_prefix("Content-Length: ") else { panic("a header") }
-        assert(len == String.from(heap, after.len()).as_str())
-        said.append(after)
-        rest = ""
+        let len = usize.parse(len) catch _ { panic("a length") }
+        if !said.is_empty() {
+            said.append("\n")
+        }
+        said.append(&after[..len])
+        rest = &after[len..]
     }
     said
 }
@@ -156,4 +231,243 @@ fn symbols_and_folds_are_written_inside_each_other(heap: Heap) {
     )
     let folds = asked(heap, &mut server, "foldingRange", "a")
     assert(folds.as_str() == "\"result\":[{\"startLine\":0,\"endLine\":2}]")
+}
+
+/// What `publishDiagnostics` tells, with the parts each has alike left out: `name version: errors`, an
+/// error as its first line, its last and its message, and a line for each file.
+fn told(heap: Heap, said: &Str) -> String {
+    mut told = String.new(heap)
+    for line in said.lines() {
+        let json = Json.parse(heap, line) else { panic("JSON") }
+        let params = json.root().get("params") else { panic("a notice") }
+        let errors = params.get("diagnostics") else { panic("errors") }
+        told.append(text_at(params, "uri"))
+        let version = params.get("version")
+        if version is Some(version) {
+            told.append(" ${version.number() else ""}")
+        }
+        told.append(":")
+        for error in errors.items() {
+            let range = error.get("range") else { panic("a range") }
+            told.append(" ${line_at(range, "start")}-${line_at(range, "end")}")
+            told.append(" ${text_at(error, "message")};")
+            let related = error.get("relatedInformation") else { continue }
+            for one in related.items() {
+                let location = one.get("location") else { panic("a location") }
+                told.append(" ${text_at(location, "uri")}: ${text_at(one, "message")};")
+            }
+        }
+        told.append("\n")
+    }
+    told
+}
+
+fn text_at(value: Value, name: &Str) -> &Str from value {
+    let value = value.get(name) else { panic("it is there") }
+    value.text() else { panic("a text") }
+}
+
+fn line_at(range: Value, name: &Str) -> &Str from range {
+    let place = range.get(name) else { panic("a place") }
+    let line = place.get("line") else { panic("a line") }
+    line.number() else { panic("a number") }
+}
+
+fn disk_of(heap: Heap, files: &[(path: &Str, text: &Str)]) -> Disk {
+    Disk(files: Vec.from_slice(heap, files))
+}
+
+comptime MANIFEST: &Str = "name = \"a.w\"\n"
+
+/// Opens, or changes, the file `path` of the disk, and gives what is told.
+fn told_of(
+    heap: Heap,
+    server: &mut Server,
+    disk: &Disk,
+    method: &Str,
+    path: &Str,
+    version: usize,
+    text: &Str,
+) -> String {
+    let message = String.from(
+        heap,
+        "{\"method\":\"textDocument/${method}\",\"params\":{\"textDocument\":{\"uri\":\"file://${path}\",\"version\":${version},\"text\":\"${text}\"},\"contentChanges\":[{\"text\":\"${text}\"}]}}",
+    )
+    told(heap, said_of(heap, server, disk, message.as_str()).as_str())
+}
+
+@test
+fn a_program_is_checked_from_its_open_files_on(heap: Heap) {
+    let disk = disk_of(
+        heap,
+        &[
+            (path: "/w/package.hype", text: MANIFEST),
+            (path: "/w/src/a.hype", text: "fn a() { }\n"),
+            (path: "/w/src/b.hype", text: "pub fn b() -> u8 { true }\n"),
+        ],
+    )
+    mut server = started(heap, START)
+    // The open file is told of first, and by its own text; then what is closed.
+    let open = told_of(
+        heap,
+        &mut server,
+        &disk,
+        "didOpen",
+        "/w/src/a.hype",
+        1,
+        "fn a() -> u8 { true }",
+    )
+    assert(
+        open.as_str() ==
+            "file:///w/src/a.hype 1: 0-0 expected `u8`, found `bool`;\nfile:///w/src/b.hype: 0-0 expected `u8`, found `bool`;\n",
+    )
+    // What the editor knows of `b` stays so, and is not told again.
+    let right = told_of(
+        heap,
+        &mut server,
+        &disk,
+        "didChange",
+        "/w/src/a.hype",
+        2,
+        "\\n\\nfn a() { }",
+    )
+    assert(right.as_str() == "file:///w/src/a.hype 2:\n")
+    let open = told_of(heap, &mut server, &disk, "didOpen", "/w/src/b.hype", 1, "pub fn b() { }")
+    assert(open.as_str() == "file:///w/src/b.hype 1:\n")
+    // A file that is in no program has the errors of its syntax.
+    let other = told_of(heap, &mut server, &disk, "didOpen", "/w/build/c.hype", 1, "fn")
+    assert(other.as_str().starts_with("file:///w/build/c.hype 1: 0-0 expected"))
+
+    // Closed, `b` is again what is on the disk, and with the last file the program is gone.
+    let closes = [
+        (
+            path: "/w/src/b.hype",
+            told: "file:///w/src/b.hype:\nfile:///w/src/b.hype: 0-0 expected `u8`, found `bool`;\n",
+        ),
+        (path: "/w/src/a.hype", told: "file:///w/src/a.hype:\n"),
+        (path: "/w/build/c.hype", told: "file:///w/build/c.hype:\nfile:///w/src/b.hype:\n"),
+    ]
+    for one in &closes {
+        let close = told_of(heap, &mut server, &disk, "didClose", one.path, 1, "")
+        assert(close.as_str() == one.told)
+    }
+    assert(server.work() is None)
+}
+
+@test
+fn a_check_stops_where_a_message_waits(heap: Heap) {
+    let disk = disk_of(
+        heap,
+        &[
+            (path: "/w/package.hype", text: MANIFEST),
+            (path: "/w/src/a.hype", text: "fn a() -> u8 { true }\n"),
+        ],
+    )
+    mut server = started(heap, START)
+    let open =
+        "{\"method\":\"textDocument/didOpen\",\"params\":{\"textDocument\":{\"uri\":\"file:///w/src/a.hype\",\"version\":1,\"text\":\"fn a() -> u8 { true }\"}}}"
+    mut out = String.new(heap)
+    assert(server.receive(open, &mut out) == Next.Message)
+    loop {
+        let work = server.work() else { panic("the check is not done") }
+        if work is .Check {
+            break
+        }
+        done(heap, &mut server, &disk, work.move(), &mut out)
+    }
+    server.check(|| true, &mut out)
+    assert(out.is_empty())
+    assert(server.work() is Some(.Check))
+    // Once for the open file and once for all.
+    server.check(|| false, &mut out)
+    assert(!out.is_empty())
+    out.clear()
+    assert(server.work() is Some(.Check))
+    server.check(|| false, &mut out)
+    assert(out.is_empty())
+    assert(server.work() is None)
+}
+
+@test
+fn a_place_beside_an_error_is_told_as_the_editor_takes_it(heap: Heap) {
+    let text = "fn a() { }\\nfn a() { }"
+    let disk = disk_of(
+        heap,
+        &[(path: "/w/package.hype", text: MANIFEST), (path: "/w/src/a.hype", text: "")],
+    )
+    let related =
+        "{\"id\":0,\"method\":\"initialize\",\"params\":{\"capabilities\":{\"textDocument\":{\"publishDiagnostics\":{\"relatedInformation\":true}}}}}"
+    let cases = [
+        (start: START, note: "\nnote: declared here;"),
+        (start: related, note: "; file:///w/src/a.hype: declared here;"),
+    ]
+    for one in &cases {
+        mut server = started(heap, one.start)
+        let said = told_of(heap, &mut server, &disk, "didOpen", "/w/src/a.hype", 1, text)
+        assert(
+            said ==
+                String.from(
+                    heap,
+                    "file:///w/src/a.hype 1: 1-1 `a` is already declared${one.note}\n",
+                ),
+        )
+    }
+}
+
+@test
+fn a_workspace_that_cannot_be_read_says_why_at_its_manifest(heap: Heap) {
+    mut server = started(heap, START)
+    mut out = String.new(heap)
+    let open =
+        "{\"method\":\"textDocument/didOpen\",\"params\":{\"textDocument\":{\"uri\":\"file:///w/src/a.hype\",\"version\":1,\"text\":\"fn\"}}}"
+    assert(server.receive(open, &mut out) == Next.Message)
+    server.placed("file:///w/src/a.hype", Some(String.from(heap, "/w/src/a.hype")), &mut out)
+    server.housed("file:///w/src/a.hype", Some(String.from(heap, "/w")), &mut out)
+    assert(server.work() is Some(.Read(..)))
+    let why = Unread(
+        path: String.from(heap, "/w/package.hype"),
+        message: String.from(heap, "no such folder"),
+    )
+    server.read("/w", Err(why.move()), &mut out)
+    let said = told(heap, messages(heap, out.as_str()).as_str())
+    // The syntax of an open file is told still.
+    assert(
+        said
+            .as_str()
+            .starts_with(
+                "file:///w/package.hype: 0-0 no such folder;\nfile:///w/src/a.hype 1: 0-0 expected",
+            ),
+    )
+    assert(server.work() is None)
+}
+
+@test
+fn a_change_on_the_disk_is_read(heap: Heap) {
+    let start =
+        "{\"id\":0,\"method\":\"initialize\",\"params\":{\"capabilities\":{\"workspace\":{\"didChangeWatchedFiles\":{\"dynamicRegistration\":true}}}}}"
+    mut server = started(heap, start)
+    let asked = said(heap, &mut server, "{\"method\":\"initialized\",\"params\":{}}")
+    assert(asked.as_str().contains("\"client/registerCapability\""))
+    assert(asked.as_str().contains("{\"globPattern\":\"**/*.hype\"}"))
+    mut disk = disk_of(
+        heap,
+        &[
+            (path: "/w/package.hype", text: MANIFEST),
+            (path: "/w/src/a.hype", text: "fn a() { }"),
+            (path: "/w/src/b.hype", text: "fn b() { }"),
+        ],
+    )
+    let open = told_of(heap, &mut server, &disk, "didOpen", "/w/src/a.hype", 1, "fn a() { }")
+    assert(open.as_str() == "file:///w/src/a.hype 1:\n")
+    disk.files[2] = (path: "/w/src/b.hype", text: "fn b() -> u8 { true }")
+    // The text of an open file is the editor's, whatever is on the disk.
+    let mine =
+        "{\"method\":\"workspace/didChangeWatchedFiles\",\"params\":{\"changes\":[{\"uri\":\"file:///w/src/a.hype\",\"type\":2}]}}"
+    assert(said_of(heap, &mut server, &disk, mine).is_empty())
+    let other =
+        "{\"method\":\"workspace/didChangeWatchedFiles\",\"params\":{\"changes\":[{\"uri\":\"file:///w/src/b.hype\",\"type\":2}]}}"
+    assert(
+        told(heap, said_of(heap, &mut server, &disk, other).as_str()).as_str() ==
+            "file:///w/src/b.hype: 0-0 expected `u8`, found `bool`;\n",
+    )
 }

@@ -14,6 +14,7 @@ use ir.program.Functions
 use load_error.LoadError
 use lsp_run.serve
 use package_files
+use reader.Reader
 use sema.program.instance.InstanceId
 use sema.program.names.def_path
 use sema.program.package.PackageId
@@ -94,7 +95,7 @@ fn check(heap: Heap, package: &Str, target: Target, dump: Option[Dump]) -> u8
         uses Clock, Env, Fs, Out, Processes, Threads {
     mut form = String.new(heap)
     let hir = (dump == Some(Dump.Hir)).then(|| &mut form)
-    let packages = match asked.packages(heap, package) {
+    let packages = match asked.packages(heap, package, Reader.Command) {
         Ok(packages) => packages.move(),
         Err(error) => return not_read(heap, &error),
     }
@@ -149,7 +150,7 @@ fn checked(
 ) -> Option[(session: Session, roots: Vec[PackageId])]
         uses Clock, Env, Fs, Out, Processes {
     mut session = Session.new(heap, target)
-    let roots = match session.load(packages) {
+    let roots = match session.load(packages, Reader.Command) {
         Ok(roots) => roots.move(),
         Err(error) => {
             not_read(heap, &error).drop()
@@ -263,7 +264,7 @@ fn run(heap: Heap, folder: &Str, args: &[&Str]) -> u8
 /// status is a failure where one fails, or where none has such a name.
 fn test(heap: Heap, folder: &Str, only: Option[&Str], jobs: Option[usize]) -> u8
         uses Clock, Env, Fs, Out, Processes, Threads {
-    let folders = match asked.packages(heap, folder) {
+    let folders = match asked.packages(heap, folder, Reader.Command) {
         Ok(folders) => folders.move(),
         Err(error) => return not_read(heap, &error),
     }
@@ -312,7 +313,7 @@ fn test(heap: Heap, folder: &Str, only: Option[&Str], jobs: Option[usize]) -> u8
 fn syntax(heap: Heap, files: &[&Str], is_manifest: bool) -> u8
         uses Fs, Out {
     for path in files {
-        let source = match package_files.read(heap, String.from(heap, *path)) {
+        let source = match package_files.read(heap, String.from(heap, *path), Reader.Command) {
             Ok(source) => source.move(),
             Err(error) => {
                 tell(String.from(heap, "${error}\n").as_str())

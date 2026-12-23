@@ -22,6 +22,12 @@ impl[T] Table[T] {
         id
     }
 
+    /// The rows, in the order of their ids.
+    pub fn into_rows(self: Self) -> Vec[T] {
+        let Table(rows:) = self.move()
+        rows.move()
+    }
+
     /// Ends every row, and keeps the memory for others.
     pub fn clear(self: &mut Self) {
         self.rows.clear()
@@ -108,6 +114,12 @@ impl[T, V] SideTable[T, V] {
 }
 
 impl[T, V] SideTable[T, V] {
+    /// The values, in the order of their ids.
+    pub fn into_values(self: Self) -> Vec[V] {
+        let SideTable(values:) = self.move()
+        values.move()
+    }
+
     /// The values, a row's after the one before it.
     pub fn iter(self: &Self) -> Iter[V] {
         self.values.iter()

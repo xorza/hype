@@ -63,14 +63,27 @@ Taken while the batches were done:
   most fields of a message are not read, and a tree of values, an allocation each.
 - **The check can stop before each body, each reflecting default and each instance**, and goes on from there. The three
   are asked one closure, `pause`, which is what the server looks for a message with.
+- **`In.is_ready` says whether a read would wait**, in `DESIGN.md`. Refused: a thread that reads.
+- **The server asks, and the driver answers**: `Server.work()` names what is to be done with the disk, and the driver
+  gives it back, so the packages of the server have no I/O, as a [sans-I/O](https://sans-io.readthedocs.io/) protocol
+  library. Refused: an `Fs` that lays the open texts over the disk, as an implementation of an effect reaches no other;
+  a trait of the server's that the driver implements, whose methods would declare every effect of a load.
+- **Trees are kept from one program to the next where the text is the same**, which the limit called for: of 92 ms from a
+  change to the file's errors, 40 were parsing. It is 51 ms, on a high-end x86-64 laptop at 65,000 lines. Files are read
+  from the disk again each time, 6 ms, so nothing on it is missed where an editor does not tell of it.
+- **Every file is named by its one path from the root**, so one opened through a link is the program's own.
+- **Nothing is fetched**: a release that is not in the cache is an error that names `hype check`, as
+  [Deno's](https://docs.deno.com/runtime/reference/lsp_integration/) server says that a module is not cached. Refused:
+  fetching, by which a mistyped address is asked again at each letter.
+- **A server that panics ends, and the editor starts it again**, as gopls and clangd do. VS Code does so by itself, and Zed
+  by its command. Refused: a small process before the server, which has to read every message and keep every text, and
+  a way to write to a child that the library has not.
 
 ## Plan
 
 Each batch works in Zed when it ends. Tests are texts with a mark at the cursor and the answer beside them, and a few whole
 conversations through the executable.
 
-- [ ] **3. Errors**: the program per change, open files first, the rest after. The time from a change is measured, against
-  the limit of 100 ms.
 - [ ] **4. Files with a syntax error**: a tree with parts missing goes through every stage. Held to every case of the
   suites with a piece cut out: no panic, and no error but the syntax's within the item.
 - [ ] **5. The record**: hover with the type and the doc comment, definition, type definition, uses in the file.
@@ -79,13 +92,12 @@ conversations through the executable.
 - [ ] **7. References and renaming**, over the workspace.
 - [ ] **8. Colors and hints**: semantic tokens, and the types of bindings that state none.
 
-Batches 1 to 3 are useful by themselves. Done when all of it works in Zed on this repository within the limit.
+Done when all of it works in Zed on this repository within the limit.
 
 ## Risks
 
 - **Batch 4 is the hard one**: the checker has never met a missing part, and a panic ends the server, as no program in
-  Hype catches one. To settle in batch 3: a small process before the server, which starts it again with the open texts,
-  or the editor's own restart.
+  Hype catches one.
 - **The reflecting defaults take 483 ms of the whole check**, in one pass. It must stop between instances as between bodies.
 - **Trying the extension takes Rust's `wasm32-wasip2` target**, which Zed builds it for. Whoever runs batch 1 needs it
   installed: `rustup target add wasm32-wasip2`. CI does not build the extension.

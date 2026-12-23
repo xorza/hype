@@ -169,7 +169,20 @@ impl Task {
 
 pub unsafe fn wait_ready(child: &ChildFiles, ns: Option[i64]) -> Result[Ready, IoError] {
     mut asked = posix.asked(child)
-    let asked_at: *mut Array[u64, 3] = &mut asked
+    unsafe { poll(asked.as_mut_slice(), ns) }?
+    Ok(posix.ready(&asked))
+}
+
+pub unsafe fn is_ready(file: i32) -> Result[bool, IoError] {
+    mut asked = [posix.pollfd(file)]
+    unsafe { poll(asked.as_mut_slice(), Some(0)) }?
+    Ok(posix.is_said(asked[0]))
+}
+
+/// Waits until one of the files has something to say, or `ns` have passed.
+unsafe fn poll(asked: &mut [u64], ns: Option[i64]) -> Result[(), IoError] {
+    let count = asked.len()
+    let asked_at = asked.as_mut_ptr()
     // A `timespec`: the seconds, then the nanoseconds past them.
     mut time = [0_i64, 0]
     mut time_at = 0_usize
@@ -178,8 +191,8 @@ pub unsafe fn wait_ready(child: &ChildFiles, ns: Option[i64]) -> Result[Ready, I
         let at: *mut Array[i64, 2] = &mut time
         time_at = at.address()
     }
-    result(unsafe { syscall(PPOLL, asked_at.address(), 3, time_at, 0, 0, 0) })?.drop()
-    Ok(posix.ready(&asked))
+    result(unsafe { syscall(PPOLL, asked_at.address(), count, time_at, 0, 0, 0) })?.drop()
+    Ok(())
 }
 
 pub unsafe fn unread(pipe: i32) -> Result[usize, IoError] {

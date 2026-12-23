@@ -1,0 +1,73 @@
+use document.{Document, Home, Place}
+use std.alloc.Heap
+use std.cmp.Eq
+use std.iter.Iterator
+use std.map.{Iter, Map}
+use std.string.String
+
+/// The open files, by the names the editor has for them.
+pub struct Documents { heap: Heap, files: Map[String, Document] }
+
+impl Documents {
+    pub fn new(heap: Heap) -> Documents {
+        Documents(heap:, files: Map.new(heap))
+    }
+
+    pub fn get(self: &Self, name: &Str) -> Option[&Document] {
+        self.files.get(name)
+    }
+
+    pub fn get_mut(self: &mut Self, name: &Str) -> Option[&mut Document] {
+        self.files.get_mut(name)
+    }
+
+    pub fn insert(self: &mut Self, name: &Str, document: Document) {
+        self.files.insert(String.from(self.heap, name), document.move()).drop()
+    }
+
+    pub fn remove(self: &mut Self, name: &Str) -> Option[Document] {
+        self.files.remove(name)
+    }
+
+    pub fn iter(self: &Self) -> Iter[String, Document] {
+        self.files.iter()
+    }
+
+    /// The open file whose real path has the URI `uri`, and the editor's name for it.
+    pub fn at(self: &Self, uri: &Str) -> Option[(name: &Str, document: &Document)] {
+        for (key: name, value: document) in &self.files {
+            if &document.place is .Known(uri: known, ..) {
+                if known.as_str() == uri {
+                    return Some((name: name.as_str(), document:))
+                }
+            }
+        }
+        None
+    }
+
+    /// Whether a document is checked in `folder`.
+    pub fn have_home(self: &Self, folder: &Str) -> bool {
+        self.files.iter().any(|one| one.value.is_in(folder))
+    }
+
+    /// Has the home of each asked again, as what a folder belongs to may be another.
+    pub fn ask_homes(self: &mut Self) {
+        for (value: document, ..) in self.files.iter_mut() {
+            if !(document.place is .Nowhere) {
+                document.home = Home.Unasked
+            }
+        }
+    }
+
+    /// The texts of those that lie on the disk, by the URIs of their real paths.
+    pub fn texts(self: &Self) -> Map[String, String] {
+        mut texts = Map.new(self.heap)
+        for (value: document, ..) in &self.files {
+            if &document.place is .Known(uri:, ..) {
+                let text = String.from(self.heap, document.source.text())
+                texts.insert(String.from(self.heap, uri.as_str()), text.move()).drop()
+            }
+        }
+        texts
+    }
+}

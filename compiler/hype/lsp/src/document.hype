@@ -1,7 +1,9 @@
 use ide.file_kind.FileKind
 use source.source_file.SourceFile
 use std.alloc.Heap
+use std.cmp.Eq
 use std.string.String
+use uri
 
 /// A file that is open in the editor, as it is there.
 pub struct Document {
@@ -9,22 +11,66 @@ pub struct Document {
     /// The editor's number for the text, as it is written.
     pub version: String,
     pub kind: FileKind,
+    pub place: Place,
+    pub home: Home,
+}
+
+/// Where a document lies on the disk.
+pub enum Place {
+    /// At a path that may lead through links, which nobody has followed yet.
+    Asked(path: String),
+    /// At its one path from the root, whose URI is `uri`.
+    Known(uri: String, path: String),
+    Nowhere,
+}
+
+/// What a document is checked in.
+pub enum Home {
+    Unasked,
+    /// The workspace, or the package in none, in this folder.
+    Folder(folder: String),
+    /// By itself, for its syntax alone.
+    Alone,
 }
 
 impl Document {
-    /// The file that `uri` names, with the text `text`. `None` for one of 4 GiB or more.
-    pub fn new(heap: Heap, uri: &Str, version: &Str, text: &Str) -> Option[Document] {
-        let name = match uri.rfind('/') {
-            Some(at) => &uri[at + 1..],
-            None => uri,
+    /// The file that the editor calls `named`, with the text `text`. `None` for one of 4 GiB or more.
+    pub fn new(heap: Heap, named: &Str, version: &Str, text: &Str) -> Option[Document] {
+        let name = match named.rfind('/') {
+            Some(at) => &named[at + 1..],
+            None => named,
         }
-        let source = SourceFile.new(heap, String.from(heap, uri), String.from(heap, text))
+        let path = uri.path_of(heap, named)
+        let home = if path is None { Home.Alone } else { Home.Unasked }
         Some(
             Document(
-                source: source.move() catch _ { return None },
+                source: source(heap, named, text)?,
                 version: String.from(heap, version),
                 kind: FileKind.of_name(name),
+                place: match path.move() {
+                    Some(path) => Place.Asked(path.move()),
+                    None => Place.Nowhere,
+                },
+                home: home.move(),
             ),
         )
+    }
+
+    /// Gives it another text, or says that it is too long.
+    pub fn change(self: &mut Self, heap: Heap, version: &Str, text: &Str) -> Option[()] {
+        self.source = source(heap, self.source.name(), text)?
+        self.version = String.from(heap, version)
+        Some(())
+    }
+
+    pub fn is_in(self: &Self, folder: &Str) -> bool {
+        if &self.home is .Folder(home) { home.as_str() == folder } else { false }
+    }
+}
+
+fn source(heap: Heap, uri: &Str, text: &Str) -> Option[SourceFile] {
+    match SourceFile.new(heap, String.from(heap, uri), String.from(heap, text)) {
+        Ok(source) => Some(source.move()),
+        Err(_) => None,
     }
 }

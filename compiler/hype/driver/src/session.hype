@@ -3,6 +3,7 @@
 use load_error.LoadError
 use manifest.package.Manifest
 use package_loader
+use reader.Reader
 use sema.program.Program
 use sema.program.package.PackageId
 use source.diagnostic.Severity
@@ -25,10 +26,24 @@ impl Session {
         Session(heap:, program: Program.new(heap, target))
     }
 
+    /// A session of a program that is read in the place of `before`.
+    pub fn after(heap: Heap, before: Program) -> Session {
+        Session(heap:, program: Program.after(heap, before.move()))
+    }
+
     /// Reads the packages in the folders `built`, and every package they depend on.
-    pub fn load(self: &mut Self, built: &[String]) -> Result[Vec[PackageId], LoadError]
+    pub fn load(
+        self: &mut Self,
+        built: &[String],
+        reader: Reader,
+    ) -> Result[Vec[PackageId], LoadError]
             uses Clock, Env, Fs, Out, Processes {
-        package_loader.load(self.heap, &mut self.program, built)
+        package_loader.load(self.heap, &mut self.program, built, reader)
+    }
+
+    pub fn into_program(self: Self) -> Program {
+        let Session(program:, ..) = self.move()
+        program.move()
     }
 
     /// The package's part of the name its manifest declares. For a program with no error, as the

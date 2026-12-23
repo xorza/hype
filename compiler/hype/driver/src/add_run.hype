@@ -14,6 +14,7 @@ use manifest.release.{At, Origin}
 use manifest.workspace.WORKSPACE_FILE
 use package_files.{exists, of_path}
 use package_graph.PackageGraph
+use reader.Reader
 use releases.Releases
 use std.alloc.Heap
 use std.clock.Clock
@@ -52,7 +53,7 @@ pub fn add(heap: Heap, wanted: Wanted) -> Result[(), LoadError]
     let path = listing.path(heap, listing.here)
     let by = path.as_str()
     let cache = Cache.open(heap)?
-    mut releases = Releases.new(heap, &cache)
+    mut releases = Releases.new(heap, &cache, Reader.Command)
     let at = match wanted.at {
         Some(at) => at,
         None => match releases.newest(wanted.repository, by)? {

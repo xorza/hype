@@ -1,0 +1,112 @@
+use json_writer.JsonWriter
+use position.{Encoding, write_range}
+use protocol.{SEVERITY_ERROR, SEVERITY_WARNING}
+use source.diagnostic.{Diagnostic, Severity}
+use source.source_file.SourceFile
+use source.span.Span
+use std.alloc.Heap
+use std.cmp.Eq
+use std.marker.Copy
+use std.string.String
+use syntax.ast.Ast
+use syntax.syntax_errors.in_order
+
+/// How an editor is told of an error.
+@derive(Copy)
+pub struct Style {
+    pub encoding: Encoding,
+    /// Whether it takes the places an error is related to beside it, and not in its text.
+    pub has_related: bool,
+}
+
+/// The errors of one file as a JSON list, that is being written.
+pub struct ErrorList { heap: Heap, style: Style, json: JsonWriter }
+
+/// A place that an error is related to.
+pub struct Related { pub uri: String, pub source: &SourceFile, pub at: Span, pub message: &Str }
+
+impl ErrorList {
+    pub fn new(heap: Heap, style: Style) -> ErrorList {
+        mut json = JsonWriter.new(heap)
+        json.open_list()
+        ErrorList(heap:, style:, json: json.move())
+    }
+
+    /// Adds what is wrong at `at` in `source`.
+    pub fn add(
+        self: &mut Self,
+        source: &SourceFile,
+        at: Span,
+        severity: Severity,
+        message: &Str,
+        related: &[Related],
+    ) {
+        let json = &mut self.json
+        json.open_object()
+        json.name("range")
+        write_range(source, at, self.style.encoding, json)
+        json.name("severity")
+        json.plain(match severity {
+            .Error => SEVERITY_ERROR,
+            .Warning => SEVERITY_WARNING,
+        })
+        json.name("source")
+        json.text("hype")
+        json.name("message")
+        json.text(message)
+        if !related.is_empty() {
+            json.name("relatedInformation")
+            json.open_list()
+            for one in related {
+                json.open_object()
+                json.name("location")
+                json.open_object()
+                json.name("uri")
+                json.text(one.uri.as_str())
+                json.name("range")
+                write_range(one.source, one.at, self.style.encoding, json)
+                json.close_object()
+                json.name("message")
+                json.text(one.message)
+                json.close_object()
+            }
+            json.close_list()
+        }
+        json.close_object()
+    }
+
+    /// Adds the errors of a file's syntax.
+    pub fn add_syntax(self: &mut Self, source: &SourceFile, ast: &Ast) {
+        for error in &in_order(self.heap, ast.errors()) {
+            let message = error.kind.message(self.heap)
+            self.add(source, error.at, Severity.Error, message.as_str(), &[])
+        }
+    }
+
+    /// Adds an error that a check found. A note with no place of its own is a line of the message, and so
+    /// is every one where the editor takes none beside it. `uri_of` names the file of a note.
+    pub fn add_checked(
+        self: &mut Self,
+        source: &SourceFile,
+        at: Span,
+        diagnostic: &Diagnostic,
+        notes: &[Related],
+    ) {
+        mut message = String.from(self.heap, diagnostic.message.as_str())
+        for note in &diagnostic.notes {
+            if note.location is None || !self.style.has_related {
+                message.append("\nnote: ")
+                message.append(note.message.as_str())
+            }
+        }
+        let count = if self.style.has_related { notes.len() } else { 0 }
+        self.add(source, at, diagnostic.severity, message.as_str(), &notes[..count])
+    }
+
+    pub fn finish(mut self: Self) -> String {
+        self.json.close_list()
+        let ErrorList(json:, ..) = self.move()
+        let JsonWriter(out:) = json.move()
+        out.move()
+    }
+}

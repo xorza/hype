@@ -75,6 +75,7 @@ pub unsafe extern fn GetEnvironmentStringsW() -> *u16
 pub unsafe extern fn GetExitCodeProcess(process: isize, status: *mut u32) -> i32
 pub unsafe extern fn GetFileAttributesW(path: *u16) -> u32
 pub unsafe extern fn GetFileInformationByHandle(file: isize, into: *mut u8) -> i32
+pub unsafe extern fn GetFileType(file: isize) -> u32
 pub unsafe extern fn GetFinalPathNameByHandleW(
     file: isize,
     into: *mut u16,

@@ -484,6 +484,18 @@ pub unsafe fn wait_ready(child: &ChildFiles, ns: Option[i64]) -> Result[Ready, I
     }
 }
 
+/// Whether `read` of a file, of `new_pipe` or of a stream, is known to give something or the end without a
+/// wait.
+pub unsafe fn is_ready(file: i32) -> Result[bool, IoError] {
+    unsafe {
+        comptime match target().os {
+            .Linux => linux_child.is_ready(file),
+            .Macos => macos_child.is_ready(file),
+            .Windows => windows_child.is_ready(file),
+        }
+    }
+}
+
 /// How many bytes a pipe holds that are not read.
 pub unsafe fn unread(pipe: i32) -> Result[usize, IoError] {
     unsafe {
@@ -541,5 +553,29 @@ fn pages_start_where_they_are_asked_to() {
         unmap(first, 65536)
         unmap(between, 4096)
         unmap(second, 65536)
+    }
+}
+
+/// Whether a file that is open is ready.
+unsafe fn ready(file: i32) -> bool {
+    unsafe { is_ready(file) } catch _ { panic("it is open") }
+}
+
+@test
+fn a_file_is_ready_where_it_holds_something_or_is_at_its_end() {
+    unsafe {
+        let pipe = new_pipe() catch _ { panic("a pipe") }
+        assert(!ready(pipe.from))
+        write(pipe.to, "ab".as_bytes()) catch _ { panic("it is read") }
+        assert(ready(pipe.from))
+        mut room = [0_u8, 0]
+        assert(read_pipe(pipe.from, &mut room) == Ok(2))
+        assert(!ready(pipe.from))
+        close(pipe.to)
+        assert(ready(pipe.from))
+        close(pipe.from)
+        let empty = empty_input() catch _ { panic("the system has one") }
+        assert(ready(empty))
+        close(empty)
     }
 }

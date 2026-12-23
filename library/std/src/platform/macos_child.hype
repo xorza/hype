@@ -167,6 +167,14 @@ pub unsafe fn wait_ready(child: &ChildFiles, ns: Option[i64]) -> Result[Ready, I
     Ok(posix.ready(&asked))
 }
 
+pub unsafe fn is_ready(file: i32) -> Result[bool, IoError] {
+    mut asked = [posix.pollfd(file)]
+    if unsafe { c.poll(asked.as_mut_slice().as_mut_ptr(), 1, 0) } < 0 {
+        fail unsafe { macos.error() }
+    }
+    Ok(posix.is_said(asked[0]))
+}
+
 pub unsafe fn unread(pipe: i32) -> Result[usize, IoError] {
     mut count = 0_i32
     let at: *mut i32 = &mut count

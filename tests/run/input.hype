@@ -23,6 +23,10 @@ impl In for Given {
         into[1] = self.bytes[at + 1]
         Ok(2)
     }
+
+    fn is_ready(self: &Self) -> Result[bool, IoError] {
+        Ok(true)
+    }
 }
 
 fn say(heap: Heap)

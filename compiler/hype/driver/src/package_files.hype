@@ -3,6 +3,7 @@
 use load_error.LoadError
 use manifest.package.MANIFEST_FILE
 use manifest.workspace.{ROOT, WORKSPACE_FILE}
+use reader.Reader
 use sema.program.module.{EXTENSION, FOLDER}
 use source.source_file.SourceFile
 use std.alloc.Heap
@@ -127,15 +128,23 @@ pub fn modules(heap: Heap, package: &Str) -> Result[Vec[ModuleFile], LoadError]
 }
 
 /// Reads one file.
-pub fn read(heap: Heap, path: String) -> Result[SourceFile, LoadError]
+pub fn read(heap: Heap, path: String, reader: Reader) -> Result[SourceFile, LoadError]
         uses Fs {
-    read_as(heap, path.as_str(), String.from(heap, path.as_str()))
+    read_as(heap, path.as_str(), String.from(heap, path.as_str()), reader)
 }
 
 /// Reads one file, which is named `shown`.
-pub fn read_as(heap: Heap, path: &Str, shown: String) -> Result[SourceFile, LoadError]
+pub fn read_as(
+    heap: Heap,
+    path: &Str,
+    shown: String,
+    reader: Reader,
+) -> Result[SourceFile, LoadError]
         uses Fs {
-    let text = of_path(heap, path, read_text(heap, path))?
+    let text = match reader.text(heap, path) {
+        Some(text) => String.from(heap, text),
+        None => of_path(heap, path, read_text(heap, path))?,
+    }
     source(heap, shown.move(), text.move())
 }
 

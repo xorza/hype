@@ -13,6 +13,7 @@ use manifest.release.{At, Origin}
 use manifest.workspace.{ROOT, WORKSPACE_FILE, Workspace}
 use package_files
 use package_files.{exists, nearest_workspace, read, read_as}
+use reader.Reader
 use release_error.ReleaseError
 use releases.{Releases, unusable}
 use sema.program.package.Chooser
@@ -35,6 +36,7 @@ use syntax.ast.Ast
 
 pub struct PackageGraph {
     heap: Heap,
+    pub reader: Reader,
     /// The packages asked for, in their order.
     pub roots: Vec[usize],
     pub nodes: Vec[PackageNode],
@@ -93,9 +95,10 @@ struct Taken {
 comptime UNKNOWN: usize = 0xffff_ffff
 
 impl PackageGraph {
-    pub fn new(heap: Heap) -> PackageGraph {
+    pub fn new(heap: Heap, reader: Reader) -> PackageGraph {
         PackageGraph(
             heap:,
+            reader:,
             roots: Vec.new(heap),
             nodes: Vec.new(heap),
             workspaces: Vec.new(heap),
@@ -108,11 +111,15 @@ impl PackageGraph {
     }
 
     /// The packages in the folders `built`, and every one they depend on.
-    pub fn resolve(heap: Heap, built: &[String]) -> Result[PackageGraph, LoadError]
+    pub fn resolve(
+        heap: Heap,
+        built: &[String],
+        reader: Reader,
+    ) -> Result[PackageGraph, LoadError] from reader
             uses Clock, Env, Fs, Out, Processes {
-        mut graph = PackageGraph.new(heap)
+        mut graph = PackageGraph.new(heap, reader)
         for folder in built {
-            let root = graph.reach(Folder.asked(heap, folder.as_str())?)
+            let root = graph.reach(Folder.asked(heap, folder.as_str(), reader)?)
             graph.roots.push(root)
         }
         graph.follow_folders()
@@ -143,7 +150,7 @@ impl PackageGraph {
         self.places.insert(String.from(self.heap, folder.real.as_str()), place).drop()
         let (at:, shown:) = folder.file(self.heap, MANIFEST_FILE)
         // The manifest first: a folder that is no package has none.
-        let source = read_as(self.heap, at.as_str(), shown.move())
+        let source = read_as(self.heap, at.as_str(), shown.move(), self.reader)
         let node = match source.move() {
             Ok(source) => match self.local_workspace(&folder) {
                 Ok(workspace) => {
@@ -212,7 +219,7 @@ impl PackageGraph {
     /// The node of the package at `path`, which is one with an error where nothing is there.
     pub fn reach_path(self: &mut Self, path: String) -> usize
             uses Fs {
-        match Folder.at(self.heap, path.as_str()) {
+        match Folder.at(self.heap, path.as_str(), self.reader) {
             Ok(folder) => self.reach(folder.move()),
             Err(error) => {
                 self.nodes.push(
@@ -258,7 +265,7 @@ impl PackageGraph {
                     up = join(heap, up.as_str(), "..")
                 }
             }
-            self.add_workspace(Folder.at(heap, up.as_str())?)?
+            self.add_workspace(Folder.at(heap, up.as_str(), self.reader)?)?
         }
         Ok(self.lists(workspace, nearest.inner.as_str()).then(|| workspace))
     }
@@ -276,7 +283,7 @@ impl PackageGraph {
             uses Fs {
         let heap = self.heap
         let (at:, shown:) = folder.file(heap, WORKSPACE_FILE)
-        let source = read_as(heap, at.as_str(), shown.move())?
+        let source = read_as(heap, at.as_str(), shown.move(), self.reader)?
         mut errors: Vec[ManifestError] = Vec.new(heap)
         let ast = Ast.parse_manifest(heap, source.text())
         let stated = Workspace.read(heap, &ast, source.text(), &mut self.symbols, &mut errors)
@@ -361,8 +368,8 @@ impl PackageGraph {
             }
         }
         let cache = Cache.open(heap)?
-        mut releases = Releases.new(heap, &cache)
-        mut histories = Releases.new(heap, &cache)
+        mut releases = Releases.new(heap, &cache, self.reader)
+        mut histories = Releases.new(heap, &cache, self.reader)
         mut nodes: Map[Origin, usize] = Map.new(heap)
         let settled: Result[(), Unchosen[LoadError]] = taken.choice.settle(
             |origin, by| {
@@ -503,17 +510,20 @@ impl PackageGraph {
                 ReleaseError.NoPackage(folder.move()),
             )
         }
-        let source = read(heap, path.move())?
+        let source = read(heap, path.move(), self.reader)?
         let manifest = self.manifest(&source, workspace)
         let shown = match &manifest {
             Some(manifest) => String.from(heap, "${manifest.name().text}@${at}"),
             None => join(heap, address.as_str(), origin.folder.as_str()),
         }
-        let folder = Folder(
-            shown: shown.move(),
-            at: String.from(heap, real.as_str()),
-            real: real.move(),
-        )
+        let folder = match self.reader {
+            .Command => Folder(
+                shown: shown.move(),
+                at: String.from(heap, real.as_str()),
+                real: real.move(),
+            ),
+            .Editor(_) => Folder.of_real(heap, real.move()),
+        }
         let (shown:, ..) = folder.file(heap, MANIFEST_FILE)
         let fetched = Fetched(
             manifest: manifest.move(),
