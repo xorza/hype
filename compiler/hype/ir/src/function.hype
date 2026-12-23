@@ -70,6 +70,15 @@ impl End {
         }
     }
 
+    /// The same way on, to the block that stands now for each.
+    pub fn to(self: Self, now: &fn(BlockId) -> BlockId) -> Self {
+        match self {
+            .Jump(to:, args:) => End.Jump(to: now(to), args:),
+            .Branch(test:, yes:, no:) => End.Branch(test:, yes: now(yes), no: now(no)),
+            .Return(..) | .Stop => self,
+        }
+    }
+
     /// The blocks it leads to.
     pub fn targets(self: Self) -> Targets {
         match self {
@@ -104,6 +113,15 @@ impl Function {
             slots: Table.new(heap),
             origins: Table.new(heap),
         )
+    }
+
+    /// Ends it, and keeps the memory for another.
+    pub fn clear(self: &mut Self) {
+        self.blocks.clear()
+        self.insts.clear()
+        self.values.clear()
+        self.slots.clear()
+        self.origins.clear()
     }
 
     /// The values of a run of the list.

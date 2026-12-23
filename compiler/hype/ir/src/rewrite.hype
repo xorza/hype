@@ -1,0 +1,594 @@
+//! A function written again with less to do. One walk does it all: what is in memory that only the
+//! function sees becomes values, and each instruction goes through [`Writer.push`].
+
+use collections.id.{Id, NO_RUN, Run, items_of}
+use collections.table.Table
+use dominators.Dominators
+use function.{BlockId, ENTRY, End, Function, Slot}
+use inst.{Access, Class, Op, Test, ValueId}
+use joins.Joins
+use live.Live
+use pieces.{Piece, Pieces}
+use preds.Preds
+use std.alloc.Heap
+use std.cmp.Eq
+use std.iter.Iterator
+use std.marker.Copy
+use std.mem.replace
+use std.panic.{assert, panic}
+use std.vec.Vec
+use syntax.number_type.{IntType, Signedness}
+use writer.{Taken, Writer}
+
+/// What a thread writes functions again with, one after another.
+pub struct Rewriter {
+    heap: Heap,
+    writer: Writer,
+    preds: Preds,
+    live: Live,
+    dominators: Dominators,
+    pieces: Pieces,
+    joins: Joins,
+    /// The blocks, each before those it dominates and after those that lead to it but from a loop's
+    /// end: a walk down the tree they make.
+    order: Vec[BlockId],
+    /// The value of each instruction as it is written now, by its index.
+    now: Vec[Option[ValueId]],
+    /// The slot of each as it is now, by its index: only one that is still used has one.
+    slots: Vec[Option[Id[Slot]]],
+    /// The value in each piece where the walk is, or `None` where nothing was written to it.
+    held: Vec[Option[ValueId]],
+    /// What each piece held before it was written, for the walk to leave a block by.
+    before: Vec[(piece: Id[Piece], held: Option[ValueId])],
+    /// The blocks the walk is under.
+    scopes: Vec[Scope],
+    /// What each block takes, in runs by the block's index.
+    takes: Vec[Take],
+    takes_of: Vec[Run],
+    /// The block that each is now, by its index.
+    blocks: Vec[Option[BlockId]],
+    /// The ways to each block that were written before it, in lists by their next one.
+    ways: Vec[Way],
+    ways_of: Vec[Option[usize]],
+    /// The values of a list being made.
+    values: Vec[ValueId],
+    classes: Vec[Class],
+    /// What each parameter of a block is in place of one.
+    stands: Vec[Option[ValueId]],
+}
+
+/// A block that the walk is under, and what was known before it.
+@derive(Copy)
+struct Scope { end: usize, known: usize, before: usize }
+
+/// What a block takes as a parameter, and whether it is one still.
+@derive(Copy)
+struct Take { what: What, is_param: bool }
+
+@derive(Copy)
+enum What { Param(value: ValueId), Piece(id: Id[Piece]) }
+
+/// A way to a block.
+@derive(Copy)
+struct Way {
+    /// Where in the list what it gives starts.
+    args: usize,
+    /// A test that holds on it.
+    test: Option[Test],
+    /// The block it is from goes on as the one it leads to.
+    is_open: bool,
+    next: Option[usize],
+}
+
+impl Rewriter {
+    pub fn new(heap: Heap) -> Self {
+        Rewriter(
+            heap:,
+            writer: Writer.new(heap),
+            preds: Preds.new(heap),
+            live: Live.new(heap),
+            dominators: Dominators.new(heap),
+            pieces: Pieces.new(heap),
+            joins: Joins.new(heap),
+            order: Vec.new(heap),
+            now: Vec.new(heap),
+            slots: Vec.new(heap),
+            held: Vec.new(heap),
+            before: Vec.new(heap),
+            scopes: Vec.new(heap),
+            takes: Vec.new(heap),
+            takes_of: Vec.new(heap),
+            blocks: Vec.new(heap),
+            ways: Vec.new(heap),
+            ways_of: Vec.new(heap),
+            values: Vec.new(heap),
+            classes: Vec.new(heap),
+            stands: Vec.new(heap),
+        )
+    }
+
+    /// Writes a function again, and says whether memory of it became values: then what those are
+    /// may be the address of other memory, for the next time.
+    pub fn rewrite(self: &mut Self, function: &mut Function) -> bool {
+        self.start(function)
+        for nth in 0..self.order.len() {
+            self.block(function, self.order[nth])
+        }
+        self.leave(usize.from(0xffff_ffff_u32))
+        self.finish()
+        let origins = replace(&mut function.origins, Table.new(self.heap))
+        self.writer.out.origins = origins.move()
+        let old = replace(function, replace(&mut self.writer.out, Function.new(self.heap)))
+        self.writer.out = old.move()
+        self.pieces.list.ids().any(|piece| self.pieces.is_value(piece))
+    }
+
+    /// Finds what the walk needs to know of the function.
+    fn start(self: &mut Self, old: &Function) {
+        let count = old.blocks.len()
+        self.writer.clear(old.insts.len())
+        self.preds.find(old)
+        self.live.find(old, &self.preds)
+        let is_ordered = self.dominators.find(old)
+        assert(is_ordered)
+        self.pieces.find(old, &self.live)
+        self.joins.find(old, &self.preds, &self.dominators, &self.pieces)
+
+        self.order.clear()
+        self.order.resize(count, ENTRY)
+        for block in old.blocks.ids() {
+            self.order[self.dominators.places(block).start] = block
+        }
+        self.now.clear()
+        self.now.resize(old.insts.len(), None)
+        self.slots.clear()
+        self.slots.resize(old.slots.len(), None)
+        self.held.clear()
+        self.held.resize(self.pieces.list.len(), None)
+        self.blocks.clear()
+        self.blocks.resize(count, None)
+        self.ways.clear()
+        self.ways_of.clear()
+        self.ways_of.resize(count, None)
+
+        self.takes.clear()
+        self.takes_of.clear()
+        for block in old.blocks.ids() {
+            let start = self.takes.len()
+            for nth in old.blocks[block].params {
+                let value = ValueId.new(nth)
+                self.takes.push(Take(what: What.Param(value), is_param: self.live.has(value)))
+            }
+            for piece in self.joins.of(block) {
+                self.takes.push(Take(what: What.Piece(piece), is_param: true))
+            }
+            self.takes_of.push(Run.new(start, self.takes.len()))
+        }
+    }
+
+    /// Forgets what is known only of the blocks before a place that are not on the way to it.
+    fn leave(self: &mut Self, place: usize) {
+        loop {
+            let scope = match self.scopes.last() {
+                Some(scope) if scope.end <= place => *scope,
+                _ => return,
+            }
+            self.scopes.pop().drop()
+            self.writer.forget(scope.known)
+            while self.before.len() > scope.before {
+                let (piece:, held:) = self.before.pop() else { return }
+                self.held[piece.index()] = held
+            }
+        }
+    }
+
+    fn hold(self: &mut Self, piece: Id[Piece], value: ValueId) {
+        self.before.push((piece:, held: self.held[piece.index()]))
+        self.held[piece.index()] = Some(value)
+    }
+
+    fn block(self: &mut Self, old: &Function, id: BlockId) {
+        // Nothing that is left leads to it.
+        if id != ENTRY && self.ways_of[id.index()] is None {
+            return
+        }
+        let (start:, end:) = self.dominators.places(id)
+        self.leave(start)
+        self.scopes.push(Scope(end:, known: self.writer.known(), before: self.before.len()))
+        self.writer.origin = old.blocks[id].origin
+        self.enter(old, id, start)
+        for nth in old.blocks[id].insts {
+            let value = ValueId.new(nth)
+            if self.live.has(value) && !self.pieces.is_gone(value) {
+                self.inst(old, value)
+            }
+        }
+        self.writer.origin = old.blocks[id].origin
+        self.end(old, id)
+    }
+
+    /// Begins a block, and what it takes: where each way to it gives one value, that is it.
+    fn enter(self: &mut Self, old: &Function, id: BlockId, place: usize) {
+        let takes = self.takes_of[id.index()]
+        self.stands.clear()
+        let first = match self.ways_of[id.index()] {
+            Some(first) => self.ways[first],
+            None => {
+                for _ in takes {
+                    self.stands.push(None)
+                }
+                self.params(old, id)
+                return
+            },
+        }
+        // The end of a loop is written after it.
+        let is_loop = self.preds
+            .of(id)
+            .iter()
+            .any(|way| self.dominators.places(*way).start >= place)
+        mut nth = 0_usize
+        for at in takes {
+            let taken = self.takes[at]
+            if !taken.is_param {
+                continue
+            }
+            let stand = if is_loop {
+                match taken.what {
+                    .Param(value) => self.same_around(old, id, value),
+                    .Piece(..) => None,
+                }
+            } else {
+                self.same(id, nth)
+            }
+            self.stands.push(stand)
+            nth += 1
+        }
+        if first.is_open {
+            self.blocks[id.index()] = Some(BlockId.new(self.writer.block()))
+            self.assign(id, 0)
+        } else {
+            self.params(old, id)
+        }
+        if first.next is None && !is_loop {
+            if first.test is Some(test) {
+                self.writer.learn(test)
+            }
+        }
+    }
+
+    /// The value that every way to a block gives as its `nth`.
+    fn same(self: &Self, id: BlockId, nth: usize) -> Option[ValueId] {
+        let insts = &self.writer.out.insts
+        mut same: Option[ValueId] = None
+        mut next = self.ways_of[id.index()]
+        // The ways written before.
+        while next is Some(at) {
+            let way = self.ways[at]
+            let value = self.writer.out.values[way.args + nth]
+            match same {
+                None => same = Some(value),
+                Some(same) => {
+                    let is_same = value == same ||
+                        insts[value].op.is_remade() &&
+                            insts[value].op == insts[same].op &&
+                            insts[value].class == insts[same].class
+                    if !is_same {
+                        return None
+                    }
+                },
+            }
+            next = way.next
+        }
+        same
+    }
+
+    /// The value that a parameter of a loop has each time around.
+    fn same_around(self: &Self, old: &Function, id: BlockId, param: ValueId) -> Option[ValueId] {
+        let nth = param.index() - old.blocks[id].params.start()
+        mut same: Option[ValueId] = None
+        for way in self.preds.of(id) {
+            let value = match old.blocks[*way].end {
+                .Jump(args:, ..) => old.list(args)[nth],
+                _ => panic("a block with parameters is jumped to"),
+            }
+            if value == param || same == Some(value) {
+                continue
+            }
+            if same is Some(_) {
+                return None
+            }
+            same = Some(value)
+        }
+        let same = same else { return None }
+        self.now[same.index()]
+    }
+
+    /// Begins the block with a parameter for each value that nothing stands for.
+    fn params(self: &mut Self, old: &Function, id: BlockId) {
+        self.classes.clear()
+        mut nth = 0_usize
+        for at in self.takes_of[id.index()] {
+            let taken = self.takes[at]
+            if !taken.is_param {
+                continue
+            }
+            if self.stands[nth] is None {
+                let class = self.class(old, taken.what)
+                self.classes.push(class)
+            }
+            nth += 1
+        }
+        let start = self.writer.start(self.classes.as_slice())
+        self.blocks[id.index()] = Some(BlockId.new(self.writer.block()))
+        self.assign(id, start)
+    }
+
+    /// Sets each thing a block takes to what stands for it, or to the next parameter from `param` on,
+    /// and takes what is no parameter now out of what each way gives.
+    fn assign(self: &mut Self, id: BlockId, param: usize) {
+        mut param = param
+        mut nth = 0_usize
+        for at in self.takes_of[id.index()] {
+            let taken = self.takes[at]
+            if !taken.is_param {
+                continue
+            }
+            let value = match self.stands[nth] {
+                Some(value) => {
+                    self.takes[at].is_param = false
+                    let inst = self.writer.out.insts[value]
+                    // One that is made again is not given on every way.
+                    if inst.op.is_remade() { self.writer.push(inst.op, inst.class) } else { value }
+                },
+                None => {
+                    param += 1
+                    ValueId.new(param - 1)
+                },
+            }
+            match taken.what {
+                .Param(old) => self.now[old.index()] = Some(value),
+                .Piece(piece) => self.hold(piece, value),
+            }
+            nth += 1
+        }
+        mut next = self.ways_of[id.index()]
+        // The ways written before.
+        while next is Some(way) {
+            let way = self.ways[way]
+            next = way.next
+            mut to = way.args
+            for nth in 0..self.stands.len() {
+                if self.stands[nth] is None {
+                    let value = self.writer.out.values[way.args + nth]
+                    self.writer.out.values[to] = value
+                    to += 1
+                }
+            }
+        }
+    }
+
+    fn class(self: &Self, old: &Function, what: What) -> Class {
+        match what {
+            .Param(value) => old.insts[value].class,
+            .Piece(piece) => self.pieces.list[piece].access.class(),
+        }
+    }
+
+    /// What stands for a value now.
+    fn value(self: &Self, old: ValueId) -> ValueId {
+        self.now[old.index()] else { panic("a value is given before it is read") }
+    }
+
+    fn inst(self: &mut Self, old: &Function, id: ValueId) {
+        let inst = old.insts[id]
+        self.writer.origin = inst.origin
+        let value = match inst.op {
+            .Slot(slot) => {
+                let slot = match self.slots[slot.index()] {
+                    Some(slot) => slot,
+                    None => {
+                        let now = self.writer.out.slots.push(old.slots[slot])
+                        self.slots[slot.index()] = Some(now)
+                        now
+                    },
+                }
+                self.writer.push(Op.Slot(slot), Class.Word)
+            },
+            .Load(access:, ..) if self.pieces.taken(id) is Some(piece) => {
+                let held = self.pieces.list[piece].access
+                match self.held[piece.index()] {
+                    Some(value) => self.converted(value, held, access),
+                    None => self.writer.push(Op.Undefined, access.class()),
+                }
+            },
+            .Store(access:, value:, ..) if self.pieces.taken(id) is Some(piece) => {
+                let held = self.pieces.list[piece].access
+                let value = self.converted(self.value(value), access, held)
+                self.hold(piece, value)
+                return
+            },
+            .Check(test:, kind:) => {
+                self.writer.check(test.by(|value| self.value(value)), kind)
+                return
+            },
+            .Call(callee:, args:) => {
+                let args = self.list(old, args)
+                self.writer.append(
+                    Op.Call(callee:, args:).by(|value| self.value(value)),
+                    inst.class,
+                )
+            },
+            .Syscall(args:, run:) => {
+                let args = self.list(old, args)
+                self.writer.append(Op.Syscall(args:, run:), inst.class)
+            },
+            op => {
+                let op = op.by(|value| self.value(value))
+                self.writer.push(op, inst.class)
+            },
+        }
+        self.now[id.index()] = Some(value)
+    }
+
+    /// The values of a list as they are now.
+    fn list(self: &mut Self, old: &Function, run: Run) -> Run {
+        self.values.clear()
+        for value in old.list(run) {
+            let value = self.value(*value)
+            self.values.push(value)
+        }
+        self.writer.out.push_list(self.values.as_slice())
+    }
+
+    /// What is held as one access gives it, as another of as many bytes does.
+    fn converted(self: &mut Self, value: ValueId, from: Access, to: Access) -> ValueId {
+        if from == to {
+            return value
+        }
+        mut value = value
+        if from.class() != to.class() {
+            let raw = if from.class() == Class.Word { to } else { Access.raw(from.bytes()) }
+            value = self.writer.push(Op.Bits(value), raw.class())
+            if from.class() != Class.Word {
+                return self.converted(value, raw, to)
+            }
+            return value
+        }
+        match to.int() {
+            Some(ty) => self.writer.push(Op.Extend(ty:, value:), Class.Word),
+            None => value,
+        }
+    }
+
+    /// Ends a block as the one it was ended.
+    fn end(self: &mut Self, old: &Function, id: BlockId) {
+        match old.blocks[id].end {
+            .Jump(to:, args:) => self.jump(old, to, args),
+            .Branch(test:, yes:, no:) => {
+                let test = test.by(|value| self.value(value))
+                if yes == no {
+                    self.jump(old, yes, NO_RUN)
+                    return
+                }
+                match self.writer.taken(test) {
+                    .Always(holds) => self.jump(old, if holds { yes } else { no }, NO_RUN),
+                    .Test(test:, is_turned:) => {
+                        let (yes:, no:) = if is_turned { (yes: no, no: yes) } else { (yes:, no:) }
+                        self.branch(old, test, yes, no)
+                    },
+                }
+            },
+            .Return(values) => {
+                let values = self.list(old, values)
+                self.writer.end(End.Return(values))
+            },
+            .Stop => self.writer.end(End.Stop),
+        }
+    }
+
+    /// Goes on to a block, in this one where nothing else leads to it.
+    fn jump(self: &mut Self, old: &Function, to: BlockId, args: Run) {
+        let given = self.given(old, to, args)
+        let is_open = self.preds.of(to).len() == 1
+        self.way(to, given.start(), None, is_open)
+        if !is_open {
+            self.writer.end(End.Jump(to:, args: given))
+        }
+    }
+
+    fn branch(self: &mut Self, old: &Function, test: Test, yes: BlockId, no: BlockId) {
+        // A block that takes something is led to by a jump, from a block of its own.
+        let is_yes_split = self.is_taking(yes)
+        let is_no_split = self.is_taking(no)
+        // Those come next, by their place past every old one.
+        let next = old.blocks.len() + self.writer.block() + 1
+        let to_yes = if is_yes_split { BlockId.new(next) } else { yes }
+        let next = if is_yes_split { next + 1 } else { next }
+        let to_no = if is_no_split { BlockId.new(next) } else { no }
+        self.writer.end(End.Branch(test:, yes: to_yes, no: to_no))
+        let is_word = self.writer.out.insts[test.lhs].class == Class.Word
+        let turned = is_word.then(|| test.negated())
+        for (to:, is_split:, test:) in &[
+            (to: yes, is_split: is_yes_split, test: Some(test)),
+            (to: no, is_split: is_no_split, test: turned),
+        ] {
+            if *is_split {
+                self.writer.start(&[]).drop()
+                self.jump(old, *to, NO_RUN)
+            } else {
+                self.way(*to, 0, *test, false)
+            }
+        }
+    }
+
+    /// Whether a block has a parameter still.
+    fn is_taking(self: &Self, block: BlockId) -> bool {
+        items_of(self.takes.as_slice(), self.takes_of[block.index()])
+            .iter()
+            .any(|taken| taken.is_param)
+    }
+
+    /// What a way to a block gives it, of the values a jump gave it.
+    fn given(self: &mut Self, old: &Function, to: BlockId, args: Run) -> Run {
+        self.values.clear()
+        let args = old.list(args)
+        let takes = self.takes_of[to.index()]
+        for nth in 0..takes.len() {
+            let taken = self.takes[takes.start() + nth]
+            if !taken.is_param {
+                continue
+            }
+            let value = match taken.what {
+                // Those are its first.
+                .Param(_) => self.value(args[nth]),
+                .Piece(piece) => match self.held[piece.index()] {
+                    Some(value) => value,
+                    None => {
+                        let class = self.pieces.list[piece].access.class()
+                        self.writer.push(Op.Undefined, class)
+                    },
+                },
+            }
+            self.values.push(value)
+        }
+        self.writer.out.push_list(self.values.as_slice())
+    }
+
+    /// Notes a way to a block, where that is not written yet.
+    fn way(self: &mut Self, to: BlockId, args: usize, test: Option[Test], is_open: bool) {
+        if self.blocks[to.index()] is Some(_) {
+            return
+        }
+        self.ways.push(Way(args:, test:, is_open:, next: self.ways_of[to.index()]))
+        self.ways_of[to.index()] = Some(self.ways.len() - 1)
+    }
+
+    /// Gives each way on the block that is written for the one it leads to.
+    fn finish(self: &mut Self) {
+        let count = self.blocks.len()
+        let blocks = &self.blocks
+        let takes = &self.takes
+        let takes_of = &self.takes_of
+        self.writer.finish(|end| {
+            let end = match end {
+                .Jump(to:, args:) => {
+                    // What is no parameter was taken out of the values.
+                    mut left = 0_usize
+                    for taken in items_of(takes.as_slice(), takes_of[to.index()]) {
+                        if taken.is_param {
+                            left += 1
+                        }
+                    }
+                    End.Jump(to:, args: Run.new(args.start(), args.start() + left))
+                },
+                _ => end,
+            }
+            end.to(|to| {
+                if to.index() >= count {
+                    return BlockId.new(to.index() - count)
+                }
+                blocks[to.index()] else { panic("a block that is led to is written") }
+            })
+        })
+    }
+}

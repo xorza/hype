@@ -1,0 +1,273 @@
+use collections.id.{Id, items_of}
+use collections.table.Table
+use function.{BlockId, Function, Slot}
+use inst.{Access, Address, Op, ValueId}
+use live.Live
+use sema.value.bin_op.BinOp
+use std.alloc.Heap
+use std.cmp.Eq
+use std.iter.Iterator
+use std.marker.Copy
+use std.panic.panic
+use std.vec.Vec
+
+/// The parts of a function's slots that its loads and stores take whole: one whose address goes
+/// nowhere else is a value, and needs no memory.
+pub struct Pieces {
+    pub list: Table[Piece],
+    /// The one each load and store takes, by the instruction's index.
+    taken: Vec[Option[Id[Piece]]],
+    /// The address in a slot that each instruction gives, by its index.
+    addresses: Vec[Option[Within]],
+    /// What is known of each slot, by its index.
+    slots: Vec[Lent],
+    /// The blocks that write or read a piece, in lists by their next one.
+    blocks: Vec[(block: BlockId, next: Option[usize])],
+}
+
+/// The most pieces of one slot. One of more is memory, as an array of many values is.
+comptime PIECES_MAX: usize = 64
+
+@derive(Copy)
+pub struct Piece {
+    slot: Id[Slot],
+    offset: u64,
+    /// How the value is held: as each load and store of it does, or else as its bytes.
+    pub access: Access,
+    /// It and another lie in part on each other.
+    is_shared: bool,
+    /// The next one of the slot.
+    next: Option[Id[Piece]],
+    /// The blocks that write it, and those that read what was in it before they did.
+    writes: Option[usize],
+    reads: Option[usize],
+}
+
+@derive(Copy)
+struct Within { slot: Id[Slot], offset: u64 }
+
+@derive(Copy)
+struct Lent {
+    /// Its address goes somewhere.
+    is_lent: bool,
+    /// Two of its pieces lie in part on each other.
+    is_shared: bool,
+    first: Option[Id[Piece]],
+    count: usize,
+}
+
+impl Pieces {
+    pub fn new(heap: Heap) -> Self {
+        Pieces(
+            list: Table.new(heap),
+            taken: Vec.new(heap),
+            addresses: Vec.new(heap),
+            slots: Vec.new(heap),
+            blocks: Vec.new(heap),
+        )
+    }
+
+    /// Finds those that the live instructions take.
+    pub fn find(self: &mut Self, function: &Function, live: &Live) {
+        self.list.clear()
+        self.blocks.clear()
+        self.taken.clear()
+        self.taken.resize(function.insts.len(), None)
+        self.addresses.clear()
+        self.addresses.resize(function.insts.len(), None)
+        self.slots.clear()
+        let unused = Lent(is_lent: false, is_shared: false, first: None, count: 0)
+        self.slots.resize(function.slots.len(), unused)
+        if function.slots.len() == 0 {
+            return
+        }
+        for id in function.blocks.ids() {
+            for nth in function.blocks[id].insts {
+                let value = ValueId.new(nth)
+                if live.has(value) {
+                    self.inst(function, id, value)
+                }
+            }
+            let operands = function.blocks[id].end.operands()
+            self.lend(operands.own())
+            self.lend(function.list(operands.listed))
+        }
+    }
+
+    fn inst(self: &mut Self, function: &Function, block: BlockId, id: ValueId) {
+        let op = function.insts[id].op
+        match op {
+            .Slot(slot) => {
+                self.addresses[id.index()] = Some(Within(slot:, offset: 0))
+                return
+            },
+            .Int(op: .AddWrapping, lhs:, rhs:, ..) => {
+                if self.addresses[lhs.index()] is Some(at) {
+                    if function.insts[rhs].op is .Const(bits) {
+                        let offset = at.offset.wrapping_add(bits)
+                        self.addresses[id.index()] = Some(Within(slot: at.slot, offset:))
+                        return
+                    }
+                }
+            },
+            .Load(access:, from:) => if self.within(from) is Some(at) {
+                self.take(function, block, id, at, access, false)
+                return
+            },
+            .Store(access:, to:, value:) => if self.within(to) is Some(at) {
+                self.lend(&[value])
+                self.take(function, block, id, at, access, true)
+                return
+            },
+            _ => { },
+        }
+        let operands = op.operands()
+        self.lend(operands.own())
+        self.lend(function.list(operands.listed))
+    }
+
+    /// The part of a slot an address is of, where that is known here.
+    fn within(self: &Self, address: Address) -> Option[Within] {
+        let at = self.addresses[address.base.index()] else { return None }
+        if address.index is Some(_) {
+            return None
+        }
+        let offset = u64.wrapping_from(i64.from(address.offset))
+        Some(Within(slot: at.slot, offset: at.offset.wrapping_add(offset)))
+    }
+
+    /// What reads these may keep them.
+    fn lend(self: &mut Self, values: &[ValueId]) {
+        for value in values {
+            if self.addresses[value.index()] is Some(at) {
+                self.slots[at.slot.index()].is_lent = true
+            }
+        }
+    }
+
+    /// An instruction that reads or writes a part of a slot.
+    fn take(
+        self: &mut Self,
+        function: &Function,
+        block: BlockId,
+        id: ValueId,
+        at: Within,
+        access: Access,
+        is_write: bool,
+    ) {
+        let slot = self.slots[at.slot.index()]
+        let bytes = access.bytes()
+        let size = function.slots[at.slot].size
+        if slot.is_lent || bytes > size || at.offset > size - bytes {
+            self.slots[at.slot.index()].is_lent = true
+            return
+        }
+        mut found: Option[Id[Piece]] = None
+        mut is_shared = false
+        mut next = slot.first
+        // At most `PIECES_MAX`.
+        while next is Some(id) {
+            let piece = self.list[id]
+            let end = piece.offset + piece.access.bytes()
+            if piece.offset == at.offset && piece.access.bytes() == bytes {
+                found = Some(id)
+                break
+            }
+            if piece.offset < at.offset + bytes && at.offset < end {
+                is_shared = true
+                self.list[id].is_shared = true
+            }
+            next = piece.next
+        }
+        let piece = match found {
+            Some(piece) => piece,
+            None => {
+                if slot.count == PIECES_MAX {
+                    self.slots[at.slot.index()].is_lent = true
+                    return
+                }
+                let piece = self.list.push(
+                    Piece(
+                        slot: at.slot,
+                        offset: at.offset,
+                        access:,
+                        is_shared:,
+                        next: slot.first,
+                        writes: None,
+                        reads: None,
+                    ),
+                )
+                let slot = &mut self.slots[at.slot.index()]
+                slot.first = Some(piece)
+                slot.count += 1
+                if is_shared {
+                    slot.is_shared = true
+                }
+                piece
+            },
+        }
+        self.taken[id.index()] = Some(piece)
+        if self.list[piece].access != access {
+            self.list[piece].access = Access.raw(bytes)
+        }
+        // The last one of a list is the block that is walked, where that is in it.
+        let is_written = self.last(self.list[piece].writes) == Some(block)
+        if is_write && !is_written {
+            self.blocks.push((block:, next: self.list[piece].writes))
+            self.list[piece].writes = Some(self.blocks.len() - 1)
+        } else if !is_write && !is_written && self.last(self.list[piece].reads) != Some(block) {
+            self.blocks.push((block:, next: self.list[piece].reads))
+            self.list[piece].reads = Some(self.blocks.len() - 1)
+        }
+    }
+
+    fn last(self: &Self, list: Option[usize]) -> Option[BlockId] {
+        match list {
+            Some(nth) => Some(self.blocks[nth].block),
+            None => None,
+        }
+    }
+
+    /// Whether a piece is a value.
+    pub fn is_value(self: &Self, id: Id[Piece]) -> bool {
+        let piece = self.list[id]
+        !piece.is_shared && !self.slots[piece.slot.index()].is_lent
+    }
+
+    /// The piece a load or a store takes, where that is a value.
+    pub fn taken(self: &Self, inst: ValueId) -> Option[Id[Piece]] {
+        let piece = self.taken[inst.index()] else { return None }
+        self.is_value(piece).then(|| piece)
+    }
+
+    /// Whether an instruction gives an address in a slot of which no memory is left.
+    pub fn is_gone(self: &Self, inst: ValueId) -> bool {
+        let at = self.addresses[inst.index()] else { return false }
+        let slot = self.slots[at.slot.index()]
+        !slot.is_lent && !slot.is_shared
+    }
+
+    /// The blocks that write a piece.
+    pub fn writes(self: &Self, id: Id[Piece]) -> Listed {
+        Listed(blocks: self.blocks.as_slice(), next: self.list[id].writes)
+    }
+
+    /// The blocks that read what is in a piece before they write it.
+    pub fn reads(self: &Self, id: Id[Piece]) -> Listed {
+        Listed(blocks: self.blocks.as_slice(), next: self.list[id].reads)
+    }
+}
+
+/// The blocks of a list, in turn.
+pub struct Listed { blocks: &[(block: BlockId, next: Option[usize])], next: Option[usize] }
+
+impl Iterator for Listed {
+    type Item = BlockId
+
+    fn next(self: &mut Self) -> Option[BlockId] {
+        let nth = self.next else { return None }
+        let (block:, next:) = self.blocks[nth]
+        self.next = next
+        Some(block)
+    }
+}

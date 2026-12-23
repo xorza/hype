@@ -1,0 +1,85 @@
+use inst.{Class, Op, ValueId}
+use std.alloc.Heap
+use std.cmp.Eq
+use std.hash.{Hash, Hasher}
+use std.marker.Copy
+use std.vec.Vec
+
+/// The values of instructions, by what they do, which hold where a walk down the tree of dominators
+/// is: an equal one needs none of its own.
+pub struct Known {
+    /// The last entry of each bucket. Their number is a power of two.
+    buckets: Vec[Option[usize]],
+    entries: Vec[Entry],
+}
+
+@derive(Copy)
+struct Entry {
+    op: Op,
+    class: Class,
+    value: ValueId,
+    bucket: usize,
+    /// The one before it of its bucket.
+    next: Option[usize],
+}
+
+/// The fewest buckets.
+comptime BUCKETS_MIN: usize = 64
+
+impl Known {
+    pub fn new(heap: Heap) -> Self {
+        Known(buckets: Vec.new(heap), entries: Vec.new(heap))
+    }
+
+    /// Forgets all, for a function of so many instructions.
+    pub fn clear(self: &mut Self, insts: usize) {
+        mut count = BUCKETS_MIN
+        while count < insts {
+            count *= 2
+        }
+        self.buckets.clear()
+        self.buckets.resize(count, None)
+        self.entries.clear()
+    }
+
+    fn bucket(self: &Self, op: Op, class: Class) -> usize {
+        mut hasher = Hasher.new()
+        op.hash(&mut hasher)
+        class.hash(&mut hasher)
+        // The high bits are the best mixed.
+        usize.from(hasher.finish() >> 32) & (self.buckets.len() - 1)
+    }
+
+    /// The value of an equal instruction.
+    pub fn get(self: &Self, op: Op, class: Class) -> Option[ValueId] {
+        mut next = self.buckets[self.bucket(op, class)]
+        // The entries of one bucket.
+        while next is Some(nth) {
+            let entry = self.entries[nth]
+            if entry.op == op && entry.class == class {
+                return Some(entry.value)
+            }
+            next = entry.next
+        }
+        None
+    }
+
+    /// Adds a value, which hides an equal instruction's until it is taken away.
+    pub fn add(self: &mut Self, op: Op, class: Class, value: ValueId) {
+        let bucket = self.bucket(op, class)
+        self.entries.push(Entry(op:, class:, value:, bucket:, next: self.buckets[bucket]))
+        self.buckets[bucket] = Some(self.entries.len() - 1)
+    }
+
+    pub fn len(self: &Self) -> usize {
+        self.entries.len()
+    }
+
+    /// Takes away what was added since there were `len`.
+    pub fn truncate(self: &mut Self, len: usize) {
+        while self.entries.len() > len {
+            let entry = self.entries.pop() else { return }
+            self.buckets[entry.bucket] = entry.next
+        }
+    }
+}

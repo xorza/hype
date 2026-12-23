@@ -3,6 +3,7 @@ use dump.dump
 use error.Unbuilt
 use function.Function
 use name.Name
+use rewrite.Rewriter
 use sema.program.Program
 use sema.program.instance.InstanceId
 use sema.program.names.instance_path
@@ -24,6 +25,10 @@ comptime BUILDERS_MAX: usize = 64
 /// How many functions a thread is started for: building them takes longer than starting it.
 comptime FUNCTIONS_PER_BUILDER: usize = 8
 
+/// The most times a function is written again. Each turns into values what the time before gave the
+/// address of, so it is how many references deep one is seen through.
+comptime REWRITES_MAX: u32 = 8
+
 /// Every function of an executable that a source file holds.
 pub struct Functions {
     /// In the order they were first reached: what the program starts at, then what each of those
@@ -34,6 +39,7 @@ pub struct Functions {
 /// What one thread builds functions with, and those it built, each with its place in the round.
 struct Worker {
     builder: Builder,
+    rewriter: Rewriter,
     built: Vec[(nth: usize, function: Function)],
     error: Option[(nth: usize, error: Unbuilt)],
 }
@@ -48,7 +54,14 @@ impl Functions {
             uses Threads {
         mut workers: Vec[Worker] = Vec.new(heap)
         for _ in 0..BUILDERS_MAX {
-            workers.push(Worker(builder: Builder.new(heap), built: Vec.new(heap), error: None))
+            workers.push(
+                Worker(
+                    builder: Builder.new(heap),
+                    rewriter: Rewriter.new(heap),
+                    built: Vec.new(heap),
+                    error: None,
+                ),
+            )
         }
         mut functions = Functions(list: Map.new(heap))
         mut reached = Reached(program:, met: Map.new(heap), waiting: Vec.new(heap))
@@ -89,7 +102,15 @@ impl Functions {
                     break
                 }
                 match worker.builder.build(program, round[nth]) {
-                    Ok(function) => worker.built.push((nth:, function: function.move())),
+                    Ok(function) => {
+                        mut function = function.move()
+                        for _ in 0..REWRITES_MAX {
+                            if !worker.rewriter.rewrite(&mut function) {
+                                break
+                            }
+                        }
+                        worker.built.push((nth:, function: function.move()))
+                    },
                     Err(error) => if worker.error is None { worker.error = Some((nth:, error:)) },
                 }
             }

@@ -1,0 +1,380 @@
+//! What an instruction is with less to do: constants computed, and operators that change nothing gone.
+//! A panic stays where the language has one, and each result is the interpreter's.
+
+use function.Function
+use inst.{Access, Class, Cond, Op, Test, ValueId}
+use sema.value.bin_op.BinOp
+use sema.value.conversion.{Conversion, ConvertTy}
+use sema.value.int
+use std.cmp.{Eq, min}
+use std.marker.Copy
+use std.panic.panic
+use syntax.number_type.{FloatType, IntType, NumberType, Signedness}
+
+/// What an instruction may be in place of itself.
+@derive(Copy, Eq)
+pub enum Simpler {
+    /// Nothing simpler is known.
+    Same,
+    /// A value given before it.
+    Value(value: ValueId),
+    /// A constant of the instruction's class.
+    Const(bits: u64),
+    Op(op: Op),
+    /// An operator whose right side is a constant.
+    Int(op: BinOp, ty: IntType, lhs: ValueId, rhs: u64),
+}
+
+/// What a test may be in place of itself.
+@derive(Copy, Eq)
+pub enum SimplerTest {
+    Same,
+    Always(holds: bool),
+    Test(test: Test),
+    /// A test of a word and a constant.
+    Of(cond: Cond, lhs: ValueId, rhs: u64),
+}
+
+comptime ONES = 0xffff_ffff_ffff_ffff_u64
+
+/// The bits of a value that is a constant.
+pub fn constant(function: &Function, value: ValueId) -> Option[u64] {
+    match function.insts[value].op {
+        .Const(bits) => Some(bits),
+        _ => None,
+    }
+}
+
+/// The largest number without a sign that a word may hold, by the instruction that gives it.
+fn bound(function: &Function, value: ValueId) -> u64 {
+    match function.insts[value].op {
+        .Const(bits) => bits,
+        .Compare(..) => 1,
+        .Load(access:, ..) => match access {
+            .U8 => 0xff,
+            .U16 => 0xffff,
+            .U32 => 0xffff_ffff,
+            _ => ONES,
+        },
+        .Extend(ty:, ..) | .FloatToInt(ty:, ..) => largest(ty),
+        .Int(op:, ty:, rhs:, ..) => {
+            let most = largest(ty)
+            let rhs = constant(function, rhs) else { return most }
+            match op, ty.signedness() {
+                .BitAnd, _ => min(rhs, most),
+                .Rem, .Unsigned if rhs > 0 => rhs - 1,
+                .Div, .Unsigned if rhs > 0 => most / rhs,
+                .Shr, .Unsigned if rhs < 64 => most >> rhs,
+                _, _ => most,
+            }
+        },
+        _ => ONES,
+    }
+}
+
+/// The largest word a number of the type is held as.
+fn largest(ty: IntType) -> u64 {
+    match ty.signedness() {
+        // Those below zero are.
+        .Signed => ONES,
+        .Unsigned => int.extend(ty, ONES),
+    }
+}
+
+/// The width that a word is extended from by its sign, by the instruction that gives it.
+fn signed_bits(function: &Function, value: ValueId) -> Option[u64] {
+    let ty = match function.insts[value].op {
+        .Load(access: .I8, ..) => return Some(8),
+        .Load(access: .I16, ..) => return Some(16),
+        .Load(access: .I32, ..) => return Some(32),
+        .Extend(ty:, ..) | .FloatToInt(ty:, ..) | .Int(ty:, ..) => ty,
+        _ => return None,
+    }
+    (ty.signedness() == Signedness.Signed).then(|| ty.bits())
+}
+
+/// Whether a word is a number of the type already, extended as it is.
+fn is_extended(function: &Function, ty: IntType, value: ValueId) -> bool {
+    let most = int.extend(ty, ONES)
+    let positive = if ty.signedness() == Signedness.Signed {
+        (1_u64 << (ty.bits() - 1)) - 1
+    } else {
+        most
+    }
+    if bound(function, value) <= positive {
+        return true
+    }
+    if ty.signedness() == Signedness.Unsigned {
+        return false
+    }
+    match constant(function, value) {
+        Some(bits) => int.extend(ty, bits) == bits,
+        None => match signed_bits(function, value) {
+            Some(bits) => bits <= ty.bits(),
+            None => false,
+        },
+    }
+}
+
+/// Whether a test gives the word it reads: that of a `bool` with zero.
+pub fn is_itself(function: &Function, test: Test) -> bool {
+    test.cond == Cond.Ne &&
+        constant(function, test.rhs) == Some(0) &&
+        bound(function, test.lhs) <= 1
+}
+
+/// Whether the order of its operands changes nothing.
+fn is_symmetric(op: BinOp) -> bool {
+    match op {
+        .Add | .Mul | .BitAnd | .BitXor | .BitOr | .AddWrapping | .MulWrapping => true,
+        _ => false,
+    }
+}
+
+/// Whether an operator of two integers may panic.
+pub fn may_panic(function: &Function, op: BinOp, ty: IntType, rhs: ValueId) -> bool {
+    let rhs = constant(function, rhs)
+    match op {
+        .Add | .Sub | .Mul => true,
+        .Rem => rhs is None | Some(0),
+        // The least number by -1 has no quotient.
+        .Div => match rhs {
+            None | Some(0) => true,
+            Some(rhs) => rhs == ONES && ty.signedness() == Signedness.Signed,
+        },
+        .Shl | .Shr => match rhs {
+            None => true,
+            Some(rhs) => rhs >= ty.bits(),
+        },
+        _ => false,
+    }
+}
+
+/// The exponent of a power of two.
+fn power_of_two(value: u64) -> Option[u64] {
+    if value == 0 || value & (value - 1) != 0 {
+        return None
+    }
+    mut power = 0_u64
+    while value >> power != 1 {
+        power += 1
+    }
+    Some(power)
+}
+
+fn float_ty(class: Class) -> FloatType {
+    match class {
+        .F32 => FloatType.F32,
+        .F64 => FloatType.F64,
+        .Nothing | .Word => panic("a float is of a float's class"),
+    }
+}
+
+/// A float that is computed here. Machines give a NaN of different bits, so one stays theirs.
+fn float(class: Class, bits: u64) -> Simpler {
+    let is_nan = match float_ty(class) {
+        .F32 => bits & 0x7fff_ffff > 0x7f80_0000,
+        .F64 => bits & 0x7fff_ffff_ffff_ffff > 0x7ff0_0000_0000_0000,
+    }
+    if is_nan { Simpler.Same } else { Simpler.Const(bits) }
+}
+
+/// A constant that is converted, where it fits.
+fn converted(class: Class, from: NumberType, to: NumberType, bits: u64) -> Simpler {
+    match Conversion.Exact.eval(ConvertTy.Number(from), ConvertTy.Number(to), bits) {
+        Ok(bits) => if class == Class.Word { Simpler.Const(bits) } else { float(class, bits) },
+        Err(_) => Simpler.Same,
+    }
+}
+
+/// An instruction with less to do, which gives the same and panics where it does. It is asked again
+/// of what it answers. A test of its own is `test`'s.
+pub fn simpler(function: &Function, op: Op, class: Class) -> Simpler {
+    match op {
+        .Int(op:, ty:, lhs:, rhs:) => operator(function, op, ty, lhs, rhs),
+        .Float(op:, lhs:, rhs:) => match constant(function, lhs), constant(function, rhs) {
+            Some(lhs), Some(rhs) => float(class, op.eval_float(float_ty(class), lhs, rhs)),
+            _, _ => Simpler.Same,
+        },
+        .FloatNeg(value) => match function.insts[value].op {
+            // Of a NaN too, it is the bit of the sign.
+            .Const(bits) => Simpler.Const(bits ^ match float_ty(class) {
+                .F32 => 0x8000_0000,
+                .F64 => 0x8000_0000_0000_0000,
+            }),
+            .FloatNeg(value) => Simpler.Value(value),
+            _ => Simpler.Same,
+        },
+        .Extend(ty:, value:) => {
+            if is_extended(function, ty, value) {
+                return Simpler.Value(value)
+            }
+            match function.insts[value].op {
+                .Const(bits) => Simpler.Const(int.extend(ty, bits)),
+                .Extend(ty: inner, value:) if inner.bits() >= ty.bits() => {
+                    Simpler.Op(Op.Extend(ty:, value:))
+                },
+                _ => Simpler.Same,
+            }
+        },
+        .IntToFloat(ty:, value:) => match constant(function, value) {
+            Some(bits) => {
+                let to = NumberType.Float(float_ty(class))
+                converted(class, NumberType.Int(ty), to, bits)
+            },
+            None => Simpler.Same,
+        },
+        .FloatToInt(ty:, value:) => match constant(function, value) {
+            Some(bits) => {
+                let from = NumberType.Float(float_ty(function.insts[value].class))
+                converted(class, from, NumberType.Int(ty), bits)
+            },
+            None => Simpler.Same,
+        },
+        .FloatToFloat(value) => match constant(function, value) {
+            Some(bits) => {
+                let from = NumberType.Float(float_ty(function.insts[value].class))
+                converted(class, from, NumberType.Float(float_ty(class)), bits)
+            },
+            None => Simpler.Same,
+        },
+        .Bits(value) => match function.insts[value].op {
+            .Const(bits) => Simpler.Const(bits),
+            .Bits(value) if function.insts[value].class == class => Simpler.Value(value),
+            _ => Simpler.Same,
+        },
+        _ => Simpler.Same,
+    }
+}
+
+fn operator(function: &Function, op: BinOp, ty: IntType, lhs: ValueId, rhs: ValueId) -> Simpler {
+    let same = Simpler.Same
+    if lhs == rhs && constant(function, lhs) is None {
+        return match op {
+            .Sub | .SubWrapping | .BitXor => Simpler.Const(0),
+            .BitAnd | .BitOr => Simpler.Value(lhs),
+            _ => same,
+        }
+    }
+    let number = match constant(function, lhs), constant(function, rhs) {
+        Some(lhs), Some(rhs) => return match op.eval_int(ty, lhs, rhs) {
+            Ok(bits) => Simpler.Const(bits),
+            Err(_) => same,
+        },
+        Some(_), None if is_symmetric(op) => {
+            return Simpler.Op(Op.Int(op:, ty:, lhs: rhs, rhs: lhs))
+        },
+        _, None => return match op, function.insts[lhs].op {
+            // What was added is what the sum is past the rest of it.
+            .SubWrapping, .Int(op: .AddWrapping, ty: inner, lhs: a, rhs: b) if inner == ty => {
+                if a == rhs { Simpler.Value(b) } else if b == rhs { Simpler.Value(a) } else { same }
+            },
+            _, _ => same,
+        },
+        None, Some(number) => number,
+    }
+    let ones = int.extend(ty, ONES)
+    let is_unsigned = ty.signedness() == Signedness.Unsigned
+    match op {
+        .Add | .Sub | .AddWrapping | .SubWrapping | .BitOr | .BitXor | .Shl | .Shr if number == 0 =>
+            { return Simpler.Value(lhs) },
+        .Mul | .MulWrapping | .Div if number == 1 => return Simpler.Value(lhs),
+        .Mul | .MulWrapping | .BitAnd if number == 0 => return Simpler.Const(0),
+        .Rem if number == 1 => return Simpler.Const(0),
+        .BitAnd if number == ones => return Simpler.Value(lhs),
+        .BitOr if number == ones => return Simpler.Const(ones),
+        .SubWrapping => {
+            let rhs = int.extend(ty, 0_u64.wrapping_sub(number))
+            return Simpler.Int(op: BinOp.AddWrapping, ty:, lhs:, rhs:)
+        },
+        // Of the bits of the product that the type has, a shift's are the same.
+        .MulWrapping => if power_of_two(number) is Some(power) {
+            return Simpler.Int(op: BinOp.Shl, ty:, lhs:, rhs: power)
+        },
+        .Div if is_unsigned => if power_of_two(number) is Some(power) {
+            return Simpler.Int(op: BinOp.Shr, ty:, lhs:, rhs: power)
+        },
+        .Rem if is_unsigned => if power_of_two(number) is Some(_) {
+            return Simpler.Int(op: BinOp.BitAnd, ty:, lhs:, rhs: number - 1)
+        },
+        _ => { },
+    }
+    // Two of one operator, each with a constant, are one.
+    let (inner:, inner_ty:, first:, second:) = match function.insts[lhs].op {
+        .Int(op: inner, ty: inner_ty, lhs: first, rhs: second) => {
+            (inner:, inner_ty:, first:, second:)
+        },
+        _ => return same,
+    }
+    let second = constant(function, second) else { return same }
+    if inner != op || inner_ty != ty {
+        return same
+    }
+    let rhs = match op {
+        .AddWrapping => int.extend(ty, second.wrapping_add(number)),
+        .BitAnd => second & number,
+        .BitOr => second | number,
+        .BitXor => second ^ number,
+        _ => return same,
+    }
+    Simpler.Int(op:, ty:, lhs: first, rhs:)
+}
+
+/// A test with less to do, which holds where the one given does. It is asked again of what it
+/// answers.
+pub fn test(function: &Function, test: Test) -> SimplerTest {
+    let Test(cond:, lhs:, rhs:) = test
+    let same = SimplerTest.Same
+    let class = function.insts[lhs].class
+    if class != Class.Word {
+        return match constant(function, lhs), constant(function, rhs) {
+            Some(lhs), Some(rhs) => {
+                let op = cond.op() else { panic("floats are compared by their sign") }
+                SimplerTest.Always(op.eval_float(float_ty(class), lhs, rhs) == 1)
+            },
+            _, _ => same,
+        }
+    }
+    if lhs == rhs {
+        return SimplerTest.Always(cond is .Eq | .Le | .Ge | .BelowEq | .AboveEq)
+    }
+    let number = match constant(function, lhs), constant(function, rhs) {
+        Some(lhs), Some(rhs) => return SimplerTest.Always(cond.holds(lhs, rhs)),
+        // A constant is to the right, and of two others the later one.
+        None, None if lhs.index() < rhs.index() => return same,
+        None, Some(number) => number,
+        _, _ => return SimplerTest.Test(Test(cond: cond.swapped(), lhs: rhs, rhs: lhs)),
+    }
+    if function.insts[lhs].op is .Compare(inner) {
+        let holds = match cond, number {
+            .Ne, 0 => Some(true),
+            .Eq, 1 => Some(true),
+            .Eq, 0 => Some(false),
+            .Ne, 1 => Some(false),
+            _, _ => None,
+        }
+        if holds == Some(true) {
+            return SimplerTest.Test(inner)
+        }
+        // One of floats that does not hold is no test of them, for a NaN.
+        if holds == Some(false) && function.insts[inner.lhs].class == Class.Word {
+            return SimplerTest.Test(inner.negated())
+        }
+    }
+    let most = bound(function, lhs)
+    match cond, number {
+        .Below, 0 => SimplerTest.Always(false),
+        .AboveEq, 0 => SimplerTest.Always(true),
+        .Below, 1 => SimplerTest.Of(cond: Cond.Eq, lhs:, rhs: 0),
+        .BelowEq, 0 => SimplerTest.Of(cond: Cond.Eq, lhs:, rhs: 0),
+        .AboveEq, 1 => SimplerTest.Of(cond: Cond.Ne, lhs:, rhs: 0),
+        .Above, 0 => SimplerTest.Of(cond: Cond.Ne, lhs:, rhs: 0),
+        .Below, _ if most < number => SimplerTest.Always(true),
+        .AboveEq, _ if most < number => SimplerTest.Always(false),
+        .BelowEq, _ if most <= number => SimplerTest.Always(true),
+        .Above, _ if most <= number => SimplerTest.Always(false),
+        .Eq, _ if most < number => SimplerTest.Always(false),
+        .Ne, _ if most < number => SimplerTest.Always(true),
+        _, _ => same,
+    }
+}

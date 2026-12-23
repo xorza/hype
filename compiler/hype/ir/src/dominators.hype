@@ -93,6 +93,12 @@ impl Dominators {
         self.above[block.index()] else { panic("a block is after one that leads to it") }
     }
 
+    /// The place of a block in the walk, and of the first after those it dominates.
+    pub fn places(self: &Self, block: BlockId) -> (start: usize, end: usize) {
+        let start = self.places[block.index()]
+        (start:, end: start + self.counts[block.index()])
+    }
+
     /// Whether every way to `block` goes through `by`, which may be the block itself.
     pub fn is_dominated(self: &Self, block: BlockId, by: BlockId) -> bool {
         let first = self.places[by.index()]

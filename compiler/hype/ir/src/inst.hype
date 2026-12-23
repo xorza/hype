@@ -11,7 +11,8 @@ use sema.value.scalar.Scalar
 use std.cmp.Eq
 use std.hash.Hash
 use std.marker.Copy
-use syntax.number_type.{FloatType, IntType, Signedness}
+use std.panic.panic
+use syntax.number_type.{BitWidth, FloatType, IntType, Signedness}
 
 /// What an instruction gives, by the instruction that gives it.
 pub comptime ValueId = Id[Inst]
@@ -127,12 +128,36 @@ impl Access {
         })
     }
 
+    /// The one that takes as many bytes as they are, for what is held as two others.
+    pub fn raw(bytes: u64) -> Self {
+        match bytes {
+            1 => Access.U8,
+            2 => Access.U16,
+            4 => Access.U32,
+            8 => Access.Word,
+            _ => panic("a scalar is of 1, 2, 4 or 8 bytes"),
+        }
+    }
+
     pub fn bytes(self: Self) -> u64 {
         match self {
             .I8 | .U8 => 1,
             .I16 | .U16 => 2,
             .I32 | .U32 | .F32 => 4,
             .Word | .F64 => 8,
+        }
+    }
+
+    /// The integer it takes, or `None` for a whole word and a float.
+    pub fn int(self: Self) -> Option[IntType] {
+        let signedness = match self {
+            .I8 | .I16 | .I32 => Signedness.Signed,
+            .U8 | .U16 | .U32 => Signedness.Unsigned,
+            .Word | .F32 | .F64 => return None,
+        }
+        match BitWidth.new(self.bytes() * 8) {
+            Some(width) => Some(IntType.Bits(signedness:, width:)),
+            None => panic("an access takes up to 64 bits"),
         }
     }
 
@@ -181,6 +206,16 @@ impl Class {
 @derive(Copy, Eq, Hash)
 pub struct Address { pub base: ValueId, pub index: Option[Scaled], pub offset: i32 }
 
+impl Address {
+    fn by(self: Self, now: &fn(ValueId) -> ValueId) -> Self {
+        let index = match self.index {
+            Some(index) => Some(Scaled(value: now(index.value), by: index.by)),
+            None => None,
+        }
+        Address(base: now(self.base), index:, offset: self.offset)
+    }
+}
+
 /// A word and what it is multiplied by: 1, 2, 4 or 8.
 @derive(Copy, Eq, Hash)
 pub struct Scaled { pub value: ValueId, pub by: u8 }
@@ -188,6 +223,18 @@ pub struct Scaled { pub value: ValueId, pub by: u8 }
 /// Two values of one class compared.
 @derive(Copy, Eq, Hash)
 pub struct Test { pub cond: Cond, pub lhs: ValueId, pub rhs: ValueId }
+
+impl Test {
+    /// The test of two words that holds where this one does not.
+    pub fn negated(self: Self) -> Self {
+        Test(cond: self.cond.negated(), lhs: self.lhs, rhs: self.rhs)
+    }
+
+    /// The test of what stands now for each value.
+    pub fn by(self: Self, now: &fn(ValueId) -> ValueId) -> Self {
+        Test(cond: self.cond, lhs: now(self.lhs), rhs: now(self.rhs))
+    }
+}
 
 /// How two values compare. Floats by the first six, all false of a NaN but `Ne`.
 @derive(Copy, Eq, Hash)
@@ -221,6 +268,69 @@ impl Cond {
             .Ge, .Unsigned => Cond.AboveEq,
             _, _ => return None,
         })
+    }
+
+    /// The operator of the language it is, of numbers with a sign and of floats.
+    pub fn op(self: Self) -> Option[BinOp] {
+        Some(match self {
+            .Eq => BinOp.Eq,
+            .Ne => BinOp.Ne,
+            .Lt => BinOp.Lt,
+            .Le => BinOp.Le,
+            .Gt => BinOp.Gt,
+            .Ge => BinOp.Ge,
+            .Below | .BelowEq | .Above | .AboveEq => return None,
+        })
+    }
+
+    /// Whether it holds of two words.
+    pub fn holds(self: Self, lhs: u64, rhs: u64) -> bool {
+        let a = i64.wrapping_from(lhs)
+        let b = i64.wrapping_from(rhs)
+        match self {
+            .Eq => a == b,
+            .Ne => a != b,
+            .Lt => a < b,
+            .Le => a <= b,
+            .Gt => a > b,
+            .Ge => a >= b,
+            .Below => lhs < rhs,
+            .BelowEq => lhs <= rhs,
+            .Above => lhs > rhs,
+            .AboveEq => lhs >= rhs,
+        }
+    }
+
+    /// The one that holds of `b` and `a` where this does of `a` and `b`.
+    pub fn swapped(self: Self) -> Self {
+        match self {
+            .Eq => Cond.Eq,
+            .Ne => Cond.Ne,
+            .Lt => Cond.Gt,
+            .Le => Cond.Ge,
+            .Gt => Cond.Lt,
+            .Ge => Cond.Le,
+            .Below => Cond.Above,
+            .BelowEq => Cond.AboveEq,
+            .Above => Cond.Below,
+            .AboveEq => Cond.BelowEq,
+        }
+    }
+
+    /// The one that holds of two words where this does not. Of a NaN neither does.
+    pub fn negated(self: Self) -> Self {
+        match self {
+            .Eq => Cond.Ne,
+            .Ne => Cond.Eq,
+            .Lt => Cond.Ge,
+            .Le => Cond.Gt,
+            .Gt => Cond.Le,
+            .Ge => Cond.Lt,
+            .Below => Cond.AboveEq,
+            .BelowEq => Cond.Above,
+            .Above => Cond.BelowEq,
+            .AboveEq => Cond.Below,
+        }
     }
 
     /// Whether it compares numbers without a sign.
@@ -333,6 +443,41 @@ impl Op {
             },
             .Given(call:, ..) => Operands.one(call),
             .Syscall(args:, ..) => Operands.list(args),
+        }
+    }
+
+    /// The instruction of what stands now for each value it reads, but those of its list.
+    pub fn by(self: Self, now: &fn(ValueId) -> ValueId) -> Self {
+        match self {
+            .Param | .Const(..) | .Undefined | .Name(..) | .Slot(..) | .Syscall(..) => self,
+            .Int(op:, ty:, lhs:, rhs:) => Op.Int(op:, ty:, lhs: now(lhs), rhs: now(rhs)),
+            .Float(op:, lhs:, rhs:) => Op.Float(op:, lhs: now(lhs), rhs: now(rhs)),
+            .FloatNeg(value) => Op.FloatNeg(now(value)),
+            .Compare(test) => Op.Compare(test.by(now)),
+            .Extend(ty:, value:) => Op.Extend(ty:, value: now(value)),
+            .IntToFloat(ty:, value:) => Op.IntToFloat(ty:, value: now(value)),
+            .FloatToInt(ty:, value:) => Op.FloatToInt(ty:, value: now(value)),
+            .FloatToFloat(value) => Op.FloatToFloat(now(value)),
+            .Bits(value) => Op.Bits(now(value)),
+            .Load(access:, from:) => Op.Load(access:, from: from.by(now)),
+            .Store(access:, to:, value:) => {
+                Op.Store(access:, to: to.by(now), value: now(value))
+            },
+            .Copy(to:, from:, size:) => Op.Copy(to: now(to), from: now(from), size:),
+            .AtomicLoad(at) => Op.AtomicLoad(now(at)),
+            .AtomicStore(at:, value:) => Op.AtomicStore(at: now(at), value: now(value)),
+            .AtomicCompareSwap(at:, old:, new:) => {
+                Op.AtomicCompareSwap(at: now(at), old: now(old), new: now(new))
+            },
+            .Check(test:, kind:) => Op.Check(test: test.by(now), kind:),
+            .Call(callee:, args:) => {
+                let callee = match callee {
+                    .Slot(table:, slot:) => Callee.Slot(table: now(table), slot:),
+                    .Function(..) | .Extern(..) => callee,
+                }
+                Op.Call(callee:, args:)
+            },
+            .Given(call:, nth:) => Op.Given(call: now(call), nth:),
         }
     }
 

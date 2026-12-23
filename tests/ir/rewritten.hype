@@ -1,0 +1,113 @@
+//- main
+// What memory only the function sees becomes, and what is done once or not at all.
+// A loop's variables come back as values.
+fn sum(to: i32) -> i32 {
+    mut i = 0_i32
+    mut total = 0_i32
+    while i < to {
+        total += i
+        i += 1
+    }
+    total
+}
+
+// Each way writes a half of it, and reads the other's nowhere.
+fn halves(is_first: bool, at: i64) -> i64 {
+    mut both = (a: 0_i64, b: 0_i64)
+    if is_first { both.a = at } else { both.b = at }
+    both.a - both.b
+}
+
+// Written before every use, on two ways of three.
+fn late(at: i64) -> i64 {
+    let value = if at < 0 { 1_i64 } else if at > 9 { 2 } else { return 0 }
+    value * at
+}
+
+// Its address is in another variable, which goes nowhere: seen through, and so is that of it.
+fn lent(mut a: i64) -> i64 {
+    let at = &mut a
+    let of = &at
+    **of + 1
+}
+
+fn kept(at: &i64) -> &i64 { at }
+
+// A call may keep this one's.
+fn escapes(a: i64) -> i64 { *kept(&a) }
+
+// Nobody reads the sum, and it still panics.
+fn unread(a: i32, b: i32) { (a + b).drop() }
+
+// The second index is inside where the first is, and where a test says so.
+fn twice(values: &[i64], at: usize) -> i64 { values[at] + values[at] }
+
+fn asked(values: &Array[i64, 4], at: usize) -> i64 { if at < 4 { values[at] } else { 0 } }
+
+// What is always so of the type is not asked.
+fn inside(values: &Array[i64, 256], at: &u8) -> i64 { values[usize.from(*at)] }
+
+fn never() -> &Array[i64, 256] { loop { } }
+
+enum Found { At(place: i64, of: u8), Nowhere }
+
+// An enum in pieces: the tag is known on each way.
+fn found(at: i64) -> i64 {
+    let found = if at > 0 { Found.At(place: at, of: 3) } else { Found.Nowhere }
+    match found {
+        .At(place:, of:) => place + i64.from(of),
+        .Nowhere => -1,
+    }
+}
+
+// One is of two kinds in the same bytes, held as the bits.
+enum Either { Float(of: f64), Int(of: i64) }
+
+fn either(at: i64) -> f64 {
+    let either = if at > 0 { Either.Int(at) } else { Either.Float(1.5) }
+    match either {
+        .Int(of) => f64.from(of),
+        .Float(of) => of,
+    }
+}
+
+// A way that is never taken, and what is after it.
+fn known() -> i64 {
+    let is_wide = 8_i64 * 8 == 64
+    if is_wide { 1 } else {
+        sum(3).drop()
+        2
+    }
+}
+
+// A loop in a loop: the outer variable is a parameter of the inner one's start only if that writes it.
+fn nested(to: i64) -> i64 {
+    mut total = 0_i64
+    mut i = 0_i64
+    while i < to {
+        mut j = 0_i64
+        while j < i {
+            total += j
+            j += 1
+        }
+        i += 1
+    }
+    total
+}
+
+fn main() {
+    sum(3).drop()
+    halves(true, 1).drop()
+    late(3).drop()
+    lent(1).drop()
+    escapes(1).drop()
+    unread(1, 2)
+    let values = [1_i64, 2, 3, 4]
+    twice(&values, 1).drop()
+    asked(&values, 1).drop()
+    inside(never(), &1).drop()
+    found(1).drop()
+    either(1).drop()
+    known().drop()
+    nested(3).drop()
+}

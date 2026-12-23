@@ -1,367 +1,82 @@
 main.main
-    s0: 0 align 1
-    s1: 1 align 1
-    s2: 16 align 8
-    s3: 16 align 8
-    s4: 8 align 2
-    s5: 8 align 8
-    s6: 8 align 8
-    s7: 8 align 8
-    s8: 8 align 8
-    s9: 1 align 1
-    s10: 0 align 1
-    s11: 16 align 8
-    s12: 8 align 8
-    s13: 2 align 2
-    s14: 16 align 8
-    s15: 16 align 8
-    s16: 8 align 8
-    s17: 8 align 8
-    s18: 8 align 8
-    s19: 8 align 8
-    s20: 8 align 8
-    s21: 8 align 8
-    s22: 1 align 1
-    s23: 1 align 1
-    s24: 8 align 8
-    s25: 12 align 1
-    s26: 12 align 1
-    s27: 8 align 8
-    s28: 8 align 8
-    s29: 8 align 8
-    s30: 8 align 8
-    s31: 8 align 8
-    s32: 8 align 8
-    s33: 8 align 8
-    s34: 8 align 8
-    s35: 8 align 8
-    s36: 8 align 8
-    s37: 8 align 8
+    s0: 1 align 1
+    s1: 16 align 8
+    s2: 8 align 8
+    s3: 12 align 1
+    s4: 12 align 1
 b0:
-    jump b1
-b1:
-    Store[u8](s1, 7)
-    Store[u16](s4, 1)
-    Store[u16](s4 + 2, 2)
-    Store[u16](s4 + 4, 3)
-    Store[u16](s4 + 6, 4)
-    Store[word](s5, s1)
-    v49: word = Load[u16](s4)
-    v50: word = Load[u16](s4 + 2)
-    v51: word = Load[u16](s4 + 4)
-    v52: word = Load[u16](s4 + 6)
-    Store[u16](s3, v49)
-    Store[u16](s3 + 2, v50)
-    Store[u16](s3 + 4, v51)
-    Store[u16](s3 + 6, v52)
-    v57: word = Load[word](s5)
-    Store[word](s3 + 8, v57)
-    v59: word = Load[u16](s3)
-    v60: word = Load[u16](s3 + 2)
-    v61: word = Load[u16](s3 + 4)
-    v62: word = Load[u16](s3 + 6)
-    v63: word = Load[word](s3 + 8)
-    Store[u16](s2, v59)
-    Store[u16](s2 + 2, v60)
-    Store[u16](s2 + 4, v61)
-    Store[u16](s2 + 6, v62)
-    Store[word](s2 + 8, v63)
-    Store[word](s7, 0)
-    Store[word](s8, 1)
-    v73: word = Load[word](s7)
-    v74: word = Load[word](s8)
-    v75: word = v73 <u v74
-    Store[u8](s9, v75)
-    v77: word = Load[u8](s9)
-    Check(v77 != 0, "index out of bounds")
-    jump b2
-b2:
-    v80: word = Load[word](s7)
-    v82: word = MulWrapping[usize](v80, 16)
-    v83: word = AddWrapping[usize](s2, v82)
-    Store[word](s6, v83)
-    v85: word = Load[word](s6)
-    Call main.set(v85, 1)
-    jump b3
-b3:
-    Store[word](s12, s2)
-    v89: word = Load[word](s12)
-    Store[word](s11, v89)
-    Store[word](s11 + 8, 1)
-    v93: word = Load[word](s11)
-    v94: word = Load[word](s11 + 8)
-    v98: word = Call main.cell(v93, v94, 0, 1)
-    Store[u16](s13, v98)
-    jump b4
-b4:
-    Store[word](s16, s2)
-    v101: word = Load[word](s16)
-    Store[word](s15, v101)
-    Store[word](s15 + 8, 1)
-    v105: word = Load[word](s15)
-    v106: word = Load[word](s15 + 8)
-    v109: word, v110: word = Call main.part(v105, v106, 0)
-    Store[word](s14, v109)
-    Store[word](s14 + 8, v110)
-    jump b5
-b5:
-    v113: word = Load[word](s14 + 8)
-    v114: word = Load[word](s14)
-    Store[word](s17, v113)
-    Store[word](s20, 0)
-    Store[word](s21, 1)
-    v120: word = Load[word](s20)
-    v121: word = Load[word](s21)
-    v122: word = v120 <u v121
-    Store[u8](s22, v122)
-    v124: word = Load[u8](s22)
-    Check(v124 != 0, "index out of bounds")
-    jump b6
-b6:
-    v127: word = Load[word](s20)
-    v129: word = MulWrapping[usize](v127, 16)
-    v130: word = AddWrapping[usize](s2, v129)
-    Store[word](s19, v130)
-    Store[word](s18, s19)
-    v133: word = Load[word](s18)
-    v135: word = Call main.next(v133)
-    Store[u8](s23, v135)
-    jump b7
-b7:
-    Store[word](s24, 16)
-    Store[u8](s26, 0)
-    Store[u8](s26 + 1, 1)
-    Store[u8](s26 + 2, 2)
-    Store[u8](s26 + 3, 3)
-    Store[u8](s26 + 4, 4)
-    Store[u8](s26 + 5, 5)
-    Store[u8](s26 + 6, 6)
-    Store[u8](s26 + 7, 7)
-    Store[u8](s26 + 8, 8)
-    Store[u8](s26 + 9, 9)
-    Store[u8](s26 + 10, 10)
-    Store[u8](s26 + 11, 11)
-    Copy[12](s25, s26)
-    Store[word](s29, s25)
-    v165: word = Load[word](s29)
-    Store[word](s28, v165)
-    v167: word = Load[word](s28)
-    v170: word = Call main.past(v167, 1)
-    Store[word](s27, v170)
-    jump b8
-b8:
-    Store[word](s31, s25)
-    v173: word = Load[word](s31)
-    Store[word](s30, v173)
-    v175: word = Load[word](s27)
-    v176: word = Load[word](s30)
-    v178: word = Call main.between(v175, v176)
-    Store[word](s32, v178)
-    jump b9
-b9:
-    Store[word](s34, s1)
-    v181: word = Load[word](s34)
-    Store[word](s33, v181)
-    Store[word](s36, s1)
-    v184: word = Load[word](s36)
-    Store[word](s35, v184)
-    v186: word = Load[word](s33)
-    v187: word = Load[word](s35)
-    v189: word = Call main.bytes_between(v186, v187)
-    Store[word](s37, v189)
-    jump b10
-b10:
-    jump b11
-b11:
-    jump b12
-b12:
+    Store[u8](s0, 7)
+    Store[u16](s1, 1)
+    Store[u16](s1 + 2, 2)
+    Store[u16](s1 + 4, 3)
+    Store[u16](s1 + 6, 4)
+    Store[word](s1 + 8, s0)
+    Call main.set(s1, 1)
+    v19: word = Call main.cell(s1, 1, 0, 1)
+    v21: word, v22: word = Call main.part(s1, 1, 0)
+    Store[word](s2, s1)
+    v25: word = Call main.next(s2)
+    Store[u8](s4, 0)
+    Store[u8](s4 + 1, 1)
+    Store[u8](s4 + 2, 2)
+    Store[u8](s4 + 3, 3)
+    Store[u8](s4 + 4, 4)
+    Store[u8](s4 + 5, 5)
+    Store[u8](s4 + 6, 6)
+    Store[u8](s4 + 7, 7)
+    Store[u8](s4 + 8, 8)
+    Store[u8](s4 + 9, 9)
+    Store[u8](s4 + 10, 10)
+    Store[u8](s4 + 11, 11)
+    Copy[12](s3, s4)
+    v46: word = Call main.past(s3, 1)
+    v48: word = Call main.between(v46, s3)
+    v50: word = Call main.bytes_between(s0, s0)
     return
 main.set
-    s0: 0 align 1
-    s1: 8 align 8
-    s2: 8 align 8
-    s3: 8 align 8
-    s4: 8 align 8
-    s5: 1 align 1
 b0(v0: word, v1: word):
-    Store[word](s1, v0)
-    Store[word](s2, v1)
-    jump b1
-b1:
-    v10: word = Load[word](s2)
-    Store[word](s3, v10)
-    Store[word](s4, 4)
-    v14: word = Load[word](s3)
-    v15: word = Load[word](s4)
-    v16: word = v14 <u v15
-    Store[u8](s5, v16)
-    v18: word = Load[u8](s5)
-    Check(v18 != 0, "index out of bounds")
-    jump b2
-b2:
-    v21: word = Load[word](s1)
-    v22: word = Load[word](s3)
-    v24: word = MulWrapping[usize](v22, 2)
-    v25: word = AddWrapping[usize](v21, v24)
-    v26: word = Load[u16](v25)
-    v28: word = Add[u16](v26, 1)
-    v29: word = Load[word](s1)
-    v30: word = Load[word](s3)
-    v32: word = MulWrapping[usize](v30, 2)
-    v33: word = AddWrapping[usize](v29, v32)
-    Store[u16](v33, v28)
+    Check(v1 <u 4, "index out of bounds")
+    v6: word = Shl[usize](v1, 1)
+    v7: word = AddWrapping[usize](v0, v6)
+    v8: word = Load[u16](v7)
+    v9: word = Add[u16](v8, 1)
+    Store[u16](v7, v9)
     return
 main.cell
-    s0: 2 align 2
-    s1: 16 align 8
-    s2: 8 align 8
-    s3: 8 align 8
-    s4: 8 align 8
-    s5: 8 align 8
-    s6: 1 align 1
-    s7: 8 align 8
-    s8: 8 align 8
-    s9: 1 align 1
 b0(v0: word, v1: word, v2: word, v3: word):
-    Store[word](s1, v0)
-    Store[word](s1 + 8, v1)
-    Store[word](s2, v2)
-    Store[word](s3, v3)
-    jump b1
-b1:
-    v18: word = Load[word](s2)
-    Store[word](s4, v18)
-    v20: word = Load[word](s1 + 8)
-    v21: word = Load[word](s1)
-    Store[word](s5, v20)
-    v23: word = Load[word](s4)
-    v24: word = Load[word](s5)
-    v25: word = v23 <u v24
-    Store[u8](s6, v25)
-    v27: word = Load[u8](s6)
-    Check(v27 != 0, "index out of bounds")
-    jump b2
-b2:
-    v30: word = Load[word](s3)
-    Store[word](s7, v30)
-    Store[word](s8, 4)
-    v34: word = Load[word](s7)
-    v35: word = Load[word](s8)
-    v36: word = v34 <u v35
-    Store[u8](s9, v36)
-    v38: word = Load[u8](s9)
-    Check(v38 != 0, "index out of bounds")
-    jump b3
-b3:
-    v41: word = Load[word](s1 + 8)
-    v42: word = Load[word](s1)
-    v43: word = Load[word](s4)
-    v45: word = MulWrapping[usize](v43, 16)
-    v46: word = AddWrapping[usize](v42, v45)
-    v47: word = Load[word](s7)
-    v49: word = MulWrapping[usize](v47, 2)
-    v50: word = AddWrapping[usize](v46, v49)
-    v51: word = Load[u16](v50)
-    Store[u16](s0, v51)
-    v53: word = Load[u16](s0)
-    return v53
-main.part
-    s0: 16 align 8
-    s1: 16 align 8
-    s2: 8 align 8
-    s3: 8 align 8
-    s4: 8 align 8
-    s5: 1 align 1
-b0(v0: word, v1: word, v2: word):
-    Store[word](s1, v0)
-    Store[word](s1 + 8, v1)
-    Store[word](s2, v2)
-    jump b1
-b1:
-    v12: word = Load[word](s2)
-    Store[word](s3, v12)
-    v14: word = Load[word](s1 + 8)
-    v15: word = Load[word](s1)
-    Store[word](s4, v14)
-    v17: word = Load[word](s3)
-    v18: word = Load[word](s4)
-    v19: word = v17 <=u v18
-    Store[u8](s5, v19)
-    v21: word = Load[u8](s5)
-    Check(v21 != 0, "slice bounds out of range")
-    jump b2
-b2:
-    v24: word = Load[word](s1 + 8)
-    v25: word = Load[word](s1)
-    v26: word = Load[word](s3)
-    v27: word = Load[word](s4)
-    v28: word = SubWrapping[usize](v27, v26)
-    v30: word = MulWrapping[usize](v26, 16)
-    v31: word = AddWrapping[usize](v25, v30)
-    Store[word](s0, v31)
-    Store[word](s0 + 8, v28)
-    v34: word = Load[word](s0)
-    v35: word = Load[word](s0 + 8)
-    return v34, v35
-main.next
-    s0: 1 align 1
-    s1: 8 align 8
-b0(v0: word):
-    Store[word](s1, v0)
-    jump b1
-b1:
-    v4: word = Load[word](s1)
-    v5: word = Load[word](v4)
-    v6: word = Load[word](v5 + 8)
-    v7: word = Load[u8](v6)
-    Store[u8](s0, v7)
-    v9: word = Load[u8](s0)
-    return v9
-main.past
-    s0: 8 align 8
-    s1: 8 align 8
-    s2: 8 align 8
-b0(v0: word, v1: word):
-    Store[word](s1, v0)
-    Store[word](s2, v1)
-    jump b1
-b1:
-    v7: word = Load[word](s1)
-    v8: word = Load[word](s2)
-    v10: word = MulWrapping[usize](v8, 12)
-    v11: word = AddWrapping[usize](v7, v10)
-    Store[word](s0, v11)
-    v13: word = Load[word](s0)
+    Check(v1 >u v2, "index out of bounds")
+    Check(v3 <u 4, "index out of bounds")
+    v9: word = Shl[usize](v2, 4)
+    v10: word = AddWrapping[usize](v0, v9)
+    v11: word = Shl[usize](v3, 1)
+    v12: word = AddWrapping[usize](v10, v11)
+    v13: word = Load[u16](v12)
     return v13
+main.part
+b0(v0: word, v1: word, v2: word):
+    Check(v1 >=u v2, "slice bounds out of range")
+    v6: word = SubWrapping[usize](v1, v2)
+    v8: word = Shl[usize](v2, 4)
+    v9: word = AddWrapping[usize](v0, v8)
+    return v9, v6
+main.next
+b0(v0: word):
+    v1: word = Load[word](v0)
+    v2: word = Load[word](v1 + 8)
+    v3: word = Load[u8](v2)
+    return v3
+main.past
+b0(v0: word, v1: word):
+    v3: word = MulWrapping[usize](v1, 12)
+    v4: word = AddWrapping[usize](v0, v3)
+    return v4
 main.between
-    s0: 8 align 8
-    s1: 8 align 8
-    s2: 8 align 8
 b0(v0: word, v1: word):
-    Store[word](s1, v0)
-    Store[word](s2, v1)
-    jump b1
-b1:
-    v7: word = Load[word](s1)
-    v8: word = Load[word](s2)
-    v9: word = SubWrapping[usize](v7, v8)
-    v11: word = Shr[isize](v9, 2)
-    v13: word = MulWrapping[usize](v11, -6148914691236517205)
-    Store[word](s0, v13)
-    v15: word = Load[word](s0)
-    return v15
+    v2: word = SubWrapping[usize](v0, v1)
+    v4: word = Shr[isize](v2, 2)
+    v6: word = MulWrapping[usize](v4, -6148914691236517205)
+    return v6
 main.bytes_between
-    s0: 8 align 8
-    s1: 8 align 8
-    s2: 8 align 8
 b0(v0: word, v1: word):
-    Store[word](s1, v0)
-    Store[word](s2, v1)
-    jump b1
-b1:
-    v7: word = Load[word](s1)
-    v8: word = Load[word](s2)
-    v9: word = SubWrapping[usize](v7, v8)
-    Store[word](s0, v9)
-    v11: word = Load[word](s0)
-    return v11
+    v2: word = SubWrapping[usize](v0, v1)
+    return v2

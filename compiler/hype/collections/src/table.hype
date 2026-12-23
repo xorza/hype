@@ -7,7 +7,8 @@ use std.ops.{Index, IndexMut}
 use std.slice.Iter
 use std.vec.Vec
 
-/// Rows of `T`, in the order pushed. A row is never removed, so an id is never stale.
+/// Rows of `T`, in the order pushed. A row is never removed by itself, so an id is of its row as long
+/// as the table is not cleared.
 pub struct Table[T] { rows: Vec[T] }
 
 impl[T] Table[T] {
@@ -19,6 +20,11 @@ impl[T] Table[T] {
         let id = Id.new(self.rows.len())
         self.rows.push(row.move())
         id
+    }
+
+    /// Ends every row, and keeps the memory for others.
+    pub fn clear(self: &mut Self) {
+        self.rows.clear()
     }
 
     pub fn len(self: &Self) -> usize {

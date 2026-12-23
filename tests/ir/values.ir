@@ -1,148 +1,59 @@
 main.main
-    s0: 0 align 1
-    s1: 16 align 8
-    s2: 16 align 8
-    s3: 48 align 8
-    s4: 48 align 8
-    s5: 16 align 1
-    s6: 16 align 1
-    s7: 16 align 1
-    s8: 8 align 8
-    s9: 32 align 8
-    s10: 8 align 8
-    s11: 8 align 8
-    s12: 32 align 8
-    s13: 8 align 8
-    s14: 8 align 8
-    s15: 32 align 8
-    s16: 8 align 8
-    s17: 48 align 8
+    s0: 48 align 8
+    s1: 16 align 1
+    s2: 16 align 1
+    s3: 16 align 1
+    s4: 32 align 8
+    s5: 32 align 8
+    s6: 32 align 8
+    s7: 48 align 8
 b0:
-    jump b1
-b1:
-    Store[word](s2, 1)
-    Store[word](s2 + 8, 2)
-    v21: word = Load[word](s2)
-    v22: word = Load[word](s2 + 8)
-    v24: word, v25: word = Call main.moved(v21, v22)
-    Store[word](s1, v24)
-    Store[word](s1 + 8, v25)
-    jump b2
-b2:
-    jump b3
-b3:
-    v28: word = Load[word](s1)
-    v29: word = Load[word](s1 + 8)
-    Store[word](s3, v28)
-    Store[word](s3 + 8, v29)
-    v32: word = Load[word](s1)
-    v33: word = Load[word](s1 + 8)
-    Store[word](s3 + 16, v32)
-    Store[word](s3 + 24, v33)
-    Store[word](s3 + 32, "a")
-    Store[word](s3 + 40, 1)
-    v41: word = Load[word](s3)
-    v42: word = Load[word](s3 + 8)
-    v43: word = Load[word](s3 + 16)
-    v44: word = Load[word](s3 + 24)
-    v45: word = Load[word](s3 + 32)
-    v46: word = Load[word](s3 + 40)
-    Store[word](s17, v41)
-    Store[word](s17 + 8, v42)
-    Store[word](s17 + 16, v43)
-    Store[word](s17 + 24, v44)
-    Store[word](s17 + 32, v45)
-    Store[word](s17 + 40, v46)
-    Call main.given(s4, s17)
-    jump b4
-b4:
-    jump b5
-b5:
-    jump b6
-b6:
+    v10: word, v11: word = Call main.moved(1, 2)
+    Store[word](s7, v10)
+    Store[word](s7 + 8, v11)
+    Store[word](s7 + 16, v10)
+    Store[word](s7 + 24, v11)
+    Store[word](s7 + 32, "a")
+    Store[word](s7 + 40, 1)
+    Call main.given(s0, s7)
+    Store[u8](s2, 0)
+    Store[u8](s2 + 1, 1)
+    Store[u8](s2 + 2, 2)
+    Store[u8](s2 + 3, 3)
+    Store[u8](s2 + 4, 4)
+    Store[u8](s2 + 5, 5)
+    Store[u8](s2 + 6, 6)
+    Store[u8](s2 + 7, 7)
+    Store[u8](s2 + 8, 8)
+    Store[u8](s2 + 9, 9)
+    Store[u8](s2 + 10, 10)
+    Store[u8](s2 + 11, 11)
+    Store[u8](s2 + 12, 12)
+    Store[u8](s2 + 13, 13)
+    Store[u8](s2 + 14, 14)
+    Store[u8](s2 + 15, 15)
+    Copy[16](s1, s2)
+    Call main.cleared(s3, s1)
+    Store[u8](s4, 2)
+    Store[u8](s4 + 8, 3)
+    Store[word](s4 + 16, "b")
+    Store[word](s4 + 24, 1)
+    v59: word = Call main.area(s4)
+    Store[u8](s5, 1)
+    Store[word](s5 + 8, v10)
+    Store[word](s5 + 16, v11)
+    v64: word = Call main.area(s5)
     Store[u8](s6, 0)
-    Store[u8](s6 + 1, 1)
-    Store[u8](s6 + 2, 2)
-    Store[u8](s6 + 3, 3)
-    Store[u8](s6 + 4, 4)
-    Store[u8](s6 + 5, 5)
-    Store[u8](s6 + 6, 6)
-    Store[u8](s6 + 7, 7)
-    Store[u8](s6 + 8, 8)
-    Store[u8](s6 + 9, 9)
-    Store[u8](s6 + 10, 10)
-    Store[u8](s6 + 11, 11)
-    Store[u8](s6 + 12, 12)
-    Store[u8](s6 + 13, 13)
-    Store[u8](s6 + 14, 14)
-    Store[u8](s6 + 15, 15)
-    Copy[16](s5, s6)
-    Call main.cleared(s7, s5)
-    jump b7
-b7:
-    jump b8
-b8:
-    Store[u8](s9, 2)
-    Store[u8](s9 + 8, 3)
-    Store[word](s9 + 16, "b")
-    Store[word](s9 + 24, 1)
-    Store[word](s8, s9)
-    v97: word = Load[word](s8)
-    v99: word = Call main.area(v97)
-    Store[word](s10, v99)
-    jump b9
-b9:
-    jump b10
-b10:
-    Store[u8](s12, 1)
-    v103: word = Load[word](s1)
-    v104: word = Load[word](s1 + 8)
-    Store[word](s12 + 8, v103)
-    Store[word](s12 + 16, v104)
-    Store[word](s11, s12)
-    v108: word = Load[word](s11)
-    v110: word = Call main.area(v108)
-    Store[word](s13, v110)
-    jump b11
-b11:
-    jump b12
-b12:
-    Store[u8](s15, 0)
-    Store[word](s14, s15)
-    v115: word = Load[word](s14)
-    v117: word = Call main.area(v115)
-    Store[word](s16, v117)
-    jump b13
-b13:
-    jump b14
-b14:
-    jump b15
-b15:
+    v67: word = Call main.area(s6)
     return
 main.moved
-    s0: 16 align 8
-    s1: 16 align 8
 b0(v0: word, v1: word):
-    Store[word](s1, v0)
-    Store[word](s1 + 8, v1)
-    jump b1
-b1:
-    v6: word = Load[word](s1 + 8)
-    Store[word](s0, v6)
-    v8: word = Load[word](s1)
-    Store[word](s0 + 8, v8)
-    jump b2
-b2:
-    v10: word = Load[word](s0)
-    v11: word = Load[word](s0 + 8)
-    return v10, v11
+    return v1, v0
 main.given
     s0: 48 align 8
     s1: 48 align 8
     s2: 48 align 8
 b0(v0: word, v1: word):
-    jump b1
-b1:
     v5: word = Load[word](v1)
     v6: word = Load[word](v1 + 8)
     v7: word = Load[word](v1 + 16)
@@ -156,13 +67,7 @@ b1:
     Store[word](s2 + 32, v9)
     Store[word](s2 + 40, v10)
     Call main.renamed(s1, s2)
-    jump b2
-b2:
-    jump b3
-b3:
     Call main.renamed(s0, v1)
-    jump b4
-b4:
     v19: word = Load[word](s0)
     v20: word = Load[word](s0 + 8)
     v21: word = Load[word](s0 + 16)
@@ -178,127 +83,38 @@ b4:
     return
 main.cleared
     s0: 16 align 1
-    s1: 8 align 8
-    s2: 8 align 8
-    s3: 1 align 1
 b0(v0: word, v1: word):
-    jump b1
-b1:
-    Store[word](s1, 3)
-    Store[word](s2, 16)
-    v10: word = Load[word](s1)
-    v11: word = Load[word](s2)
-    v12: word = v10 <u v11
-    Store[u8](s3, v12)
-    v14: word = Load[u8](s3)
-    Check(v14 != 0, "index out of bounds")
-    jump b2
-b2:
-    v18: word = Load[word](s1)
-    v20: word = MulWrapping[usize](v18, 1)
-    v21: word = AddWrapping[usize](v1, v20)
-    Store[u8](v21, 0)
+    Store[u8](v1 + 3, 0)
     Copy[16](s0, v1)
     Copy[16](v0, s0)
     return
 main.area
-    s0: 8 align 8
-    s1: 8 align 8
-    s2: 1 align 1
-    s3: 16 align 8
-    s4: 1 align 1
-    s5: 1 align 1
 b0(v0: word):
-    Store[word](s1, v0)
-    jump b1
+    v1: word = Load[u8](v0)
+    branch v1 == 0, b1, b2
 b1:
-    v8: word = Load[word](s1)
-    v9: word = Load[u8](v8)
-    Store[u8](s2, v9)
-    v11: word = Load[u8](s2)
-    branch v11 == 0, b2, b4
+    jump b5(0)
 b2:
-    jump b3
+    v5: word = Load[u8](v0)
+    branch v5 == 1, b3, b4
 b3:
-    Store[word](s0, 0)
-    jump b10
+    v6: word = Load[word](v0 + 8)
+    jump b5(v6)
 b4:
-    v15: word = Load[word](s1)
-    v16: word = Load[u8](v15)
-    Store[u8](s4, v16)
-    v18: word = Load[u8](s4)
-    branch v18 == 1, b5, b8
-b5:
-    v20: word = Load[word](s1)
-    v21: word = Load[word](v20 + 8)
-    v22: word = Load[word](v20 + 16)
-    Store[word](s3, v21)
-    Store[word](s3 + 8, v22)
-    jump b6
-b6:
-    v25: word = Load[word](s3)
-    Store[word](s0, v25)
-    jump b7
-b7:
-    jump b10
-b8:
-    v27: word = Load[word](s1)
-    v28: word = Load[u8](v27 + 8)
-    Store[u8](s5, v28)
-    jump b9
-b9:
-    v30: word = Load[u8](s5)
-    Store[word](s0, v30)
-    jump b10
-b10:
-    v32: word = Load[word](s0)
-    return v32
+    v7: word = Load[u8](v0 + 8)
+    jump b5(v7)
+b5(v8: word):
+    return v8
 main.renamed
-    s0: 48 align 8
-    s1: 48 align 8
 b0(v0: word, v1: word):
-    jump b1
-b1:
-    v4: word = Load[word](v1)
-    v5: word = Load[word](v1 + 8)
-    v6: word = Load[word](v1 + 16)
-    v7: word = Load[word](v1 + 24)
-    v8: word = Load[word](v1 + 32)
-    v9: word = Load[word](v1 + 40)
-    Store[word](s1, v4)
-    Store[word](s1 + 8, v5)
-    Store[word](s1 + 16, v6)
-    Store[word](s1 + 24, v7)
-    Store[word](s1 + 32, v8)
-    Store[word](s1 + 40, v9)
-    Store[word](s1 + 32, "line")
-    Store[word](s1 + 40, 4)
-    v20: word = Load[word](s1)
-    v21: word = Load[word](s1 + 8)
-    v22: word = Load[word](s1 + 16)
-    v23: word = Load[word](s1 + 24)
-    v24: word = Load[word](s1 + 32)
-    v25: word = Load[word](s1 + 40)
-    Store[word](s0, v20)
-    Store[word](s0 + 8, v21)
-    Store[word](s0 + 16, v22)
-    Store[word](s0 + 24, v23)
-    Store[word](s0 + 32, v24)
-    Store[word](s0 + 40, v25)
-    jump b2
-b2:
-    jump b3
-b3:
-    v32: word = Load[word](s0)
-    v33: word = Load[word](s0 + 8)
-    v34: word = Load[word](s0 + 16)
-    v35: word = Load[word](s0 + 24)
-    v36: word = Load[word](s0 + 32)
-    v37: word = Load[word](s0 + 40)
-    Store[word](v0, v32)
-    Store[word](v0 + 8, v33)
-    Store[word](v0 + 16, v34)
-    Store[word](v0 + 24, v35)
-    Store[word](v0 + 32, v36)
-    Store[word](v0 + 40, v37)
+    v2: word = Load[word](v1)
+    v3: word = Load[word](v1 + 8)
+    v4: word = Load[word](v1 + 16)
+    v5: word = Load[word](v1 + 24)
+    Store[word](v0, v2)
+    Store[word](v0 + 8, v3)
+    Store[word](v0 + 16, v4)
+    Store[word](v0 + 24, v5)
+    Store[word](v0 + 32, "line")
+    Store[word](v0 + 40, 4)
     return

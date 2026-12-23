@@ -137,7 +137,7 @@ impl Leaves {
                 return false
             }
             if found.access != access {
-                self.list[nth].access = raw(access.bytes())
+                self.list[nth].access = Access.raw(access.bytes())
             }
             return true
         }
@@ -146,18 +146,6 @@ impl Leaves {
         }
         self.list.push(Leaf(offset:, access:))
         true
-    }
-}
-
-/// The access that takes as many bytes as they are, for two variants that hold different scalars
-/// there.
-fn raw(bytes: u64) -> Access {
-    match bytes {
-        1 => Access.U8,
-        2 => Access.U16,
-        4 => Access.U32,
-        8 => Access.Word,
-        _ => panic("a scalar is of 1, 2, 4 or 8 bytes"),
     }
 }
 

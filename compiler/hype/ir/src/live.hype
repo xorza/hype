@@ -1,0 +1,107 @@
+use collections.id.Id
+use function.{BlockId, ENTRY, End, Function}
+use inst.{Op, ValueId}
+use preds.Preds
+use simplify.may_panic
+use std.alloc.Heap
+use std.vec.Vec
+
+/// Which instructions of a function do something, or give what one that does needs.
+pub struct Live {
+    /// By the instruction's index.
+    are: Vec[bool],
+    /// The block of each parameter, by its index.
+    blocks: Vec[BlockId],
+    /// Those marked whose operands are still to mark.
+    waiting: Vec[ValueId],
+}
+
+impl Live {
+    pub fn new(heap: Heap) -> Self {
+        Live(are: Vec.new(heap), blocks: Vec.new(heap), waiting: Vec.new(heap))
+    }
+
+    pub fn find(self: &mut Self, function: &Function, preds: &Preds) {
+        let count = function.insts.len()
+        self.are.clear()
+        self.are.resize(count, false)
+        self.blocks.clear()
+        self.blocks.resize(count, ENTRY)
+        for id in function.blocks.ids() {
+            let block = function.blocks[id]
+            for nth in block.params {
+                self.blocks[nth] = id
+                // What the function takes is its callers' to say.
+                if id == ENTRY {
+                    self.are[nth] = true
+                }
+            }
+            for nth in block.insts {
+                let value = ValueId.new(nth)
+                if has_effect(function, function.insts[value].op) {
+                    self.mark(value)
+                }
+            }
+            // What a jump gives a block is needed where its parameter is.
+            if !(block.end is .Jump(..)) {
+                let operands = block.end.operands()
+                self.mark_all(operands.own())
+                self.mark_all(function.list(operands.listed))
+            }
+        }
+        // An instruction is marked once.
+        loop {
+            let value = self.waiting.pop() else { break }
+            let op = function.insts[value].op
+            if op != Op.Param {
+                let operands = op.operands()
+                self.mark_all(operands.own())
+                self.mark_all(function.list(operands.listed))
+                continue
+            }
+            let block = self.blocks[value.index()]
+            let nth = value.index() - function.blocks[block].params.start()
+            for pred in preds.of(block) {
+                if function.blocks[*pred].end is .Jump(args:, ..) {
+                    self.mark(function.list(args)[nth])
+                }
+            }
+        }
+    }
+
+    pub fn has(self: &Self, value: ValueId) -> bool {
+        self.are[value.index()]
+    }
+
+    fn mark(self: &mut Self, value: ValueId) {
+        if !self.are[value.index()] {
+            self.are[value.index()] = true
+            self.waiting.push(value)
+        }
+    }
+
+    fn mark_all(self: &mut Self, values: &[ValueId]) {
+        for value in values {
+            self.mark(*value)
+        }
+    }
+}
+
+/// Whether an instruction does more than give a value.
+fn has_effect(function: &Function, op: Op) -> bool {
+    match op {
+        .Int(op:, ty:, rhs:, ..) => may_panic(function, op, ty, rhs),
+        .Store(..) |
+        .Copy(..) |
+        // It is ordered with what other threads do.
+        .AtomicLoad(..) |
+        .AtomicStore(..) |
+        .AtomicCompareSwap(..) |
+        .Check(..) |
+        .Call(..) |
+        // A row after its call.
+        .Given(..) |
+        .Syscall(..) => true,
+        _ => false,
+    }
+}

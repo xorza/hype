@@ -1,0 +1,185 @@
+use collections.id.Id
+use dominators.Dominators
+use function.{BlockId, Function}
+use pieces.{Piece, Pieces}
+use preds.Preds
+use std.alloc.Heap
+use std.cmp.Eq
+use std.iter.Iterator
+use std.vec.Vec
+
+/// The blocks where different values of a piece come together, and something reads it after: each
+/// takes it as a parameter. They are those of the
+/// [dominance frontiers](https://www.cs.utexas.edu/~pingali/CS380C/2010/papers/ssaCytron.pdf) of
+/// the blocks that write it, and of these in turn.
+pub struct Joins {
+    /// The pieces of each block, in lists by their next one.
+    list: Vec[(piece: Id[Piece], next: Option[usize])],
+    /// The first of each block's, by its index.
+    firsts: Vec[Option[usize]],
+    /// The blocks where what each block dominates ends, in lists as the pieces are.
+    frontier: Vec[(block: BlockId, next: Option[usize])],
+    frontiers: Vec[Option[usize]],
+    /// The last piece that each block needs the value of, writes and takes.
+    needs: Vec[Option[Id[Piece]]],
+    writes: Vec[Option[Id[Piece]]],
+    takes: Vec[Option[Id[Piece]]],
+    waiting: Vec[BlockId],
+}
+
+impl Joins {
+    pub fn new(heap: Heap) -> Self {
+        Joins(
+            list: Vec.new(heap),
+            firsts: Vec.new(heap),
+            frontier: Vec.new(heap),
+            frontiers: Vec.new(heap),
+            needs: Vec.new(heap),
+            writes: Vec.new(heap),
+            takes: Vec.new(heap),
+            waiting: Vec.new(heap),
+        )
+    }
+
+    /// Finds those of the pieces that are values.
+    pub fn find(
+        self: &mut Self,
+        function: &Function,
+        preds: &Preds,
+        dominators: &Dominators,
+        pieces: &Pieces,
+    ) {
+        let count = function.blocks.len()
+        self.list.clear()
+        self.firsts.clear()
+        self.firsts.resize(count, None)
+        mut is_ready = false
+        for piece in pieces.list.ids() {
+            if !pieces.is_value(piece) || !is_joined(dominators, pieces, piece) {
+                continue
+            }
+            if !is_ready {
+                self.start(function, preds, dominators)
+                is_ready = true
+            }
+            self.piece(preds, pieces, piece)
+        }
+    }
+
+    /// Finds the frontier of every block, by
+    /// [Cooper, Harvey and Kennedy](https://www.cs.tufts.edu/comp/150FP/archive/keith-cooper/dom14.pdf):
+    /// a block with two ways to it ends what each block dominates that is on one of them, up to the
+    /// one that dominates it.
+    fn start(self: &mut Self, function: &Function, preds: &Preds, dominators: &Dominators) {
+        let count = function.blocks.len()
+        self.needs.clear()
+        self.needs.resize(count, None)
+        self.writes.clear()
+        self.writes.resize(count, None)
+        self.takes.clear()
+        self.takes.resize(count, None)
+        self.frontier.clear()
+        self.frontiers.clear()
+        self.frontiers.resize(count, None)
+        for block in function.blocks.ids() {
+            let ways = preds.of(block)
+            if ways.len() < 2 {
+                continue
+            }
+            for way in ways {
+                mut at = *way
+                while at != dominators.above(block) {
+                    let first = self.frontiers[at.index()]
+                    let is_listed = match first {
+                        Some(first) => self.frontier[first].block == block,
+                        None => false,
+                    }
+                    // Then those above it have it too.
+                    if is_listed {
+                        break
+                    }
+                    self.frontier.push((block:, next: first))
+                    self.frontiers[at.index()] = Some(self.frontier.len() - 1)
+                    at = dominators.above(at)
+                }
+            }
+        }
+    }
+
+    fn piece(self: &mut Self, preds: &Preds, pieces: &Pieces, piece: Id[Piece]) {
+        let mark = Some(piece)
+        for block in pieces.writes(piece) {
+            self.writes[block.index()] = mark
+        }
+        // Back from each read, up to the writes.
+        for block in pieces.reads(piece) {
+            self.needs[block.index()] = mark
+            self.waiting.push(block)
+        }
+        loop {
+            let block = self.waiting.pop() else { break }
+            for way in preds.of(block) {
+                let at = way.index()
+                if self.writes[at] != mark && self.needs[at] != mark {
+                    self.needs[at] = mark
+                    self.waiting.push(*way)
+                }
+            }
+        }
+        for block in pieces.writes(piece) {
+            self.waiting.push(block)
+        }
+        loop {
+            let block = self.waiting.pop() else { break }
+            mut next = self.frontiers[block.index()]
+            // The list of one block.
+            while next is Some(nth) {
+                let (block:, next: after) = self.frontier[nth]
+                next = after
+                let at = block.index()
+                if self.needs[at] != mark || self.takes[at] == mark {
+                    continue
+                }
+                self.takes[at] = mark
+                self.list.push((piece:, next: self.firsts[at]))
+                self.firsts[at] = Some(self.list.len() - 1)
+                if self.writes[at] != mark {
+                    self.waiting.push(block)
+                }
+            }
+        }
+    }
+
+    /// The pieces a block takes.
+    pub fn of(self: &Self, block: BlockId) -> Joined {
+        Joined(list: self.list.as_slice(), next: self.firsts[block.index()])
+    }
+}
+
+/// Whether a value of a piece may come together with another before it is read. One of a single
+/// block does not, where that dominates all that read it.
+fn is_joined(dominators: &Dominators, pieces: &Pieces, piece: Id[Piece]) -> bool {
+    mut writes = pieces.writes(piece)
+    let first = writes.next() else { return false }
+    let is_only = writes.next() is None
+    pieces
+        .reads(piece)
+        .any(
+            // A block that reads before it writes does so again after.
+            |block| !is_only || block == first || !dominators.is_dominated(block, first),
+        )
+}
+
+/// The pieces of a block, in turn.
+pub struct Joined { list: &[(piece: Id[Piece], next: Option[usize])], next: Option[usize] }
+
+impl Iterator for Joined {
+    type Item = Id[Piece]
+
+    fn next(self: &mut Self) -> Option[Id[Piece]] {
+        let nth = self.next else { return None }
+        let (piece:, next:) = self.list[nth]
+        self.next = next
+        Some(piece)
+    }
+}

@@ -83,10 +83,18 @@ pub trait Machine {
   putting a callee in is the same walk, and there is no edit of a list in place. Two buffers a thread, no allocation once
   they are large. My own choice, for flat tables. Refused: edits in place, which need links between instructions and leave
   holes. Cost: a copy a pass.
-- **Every local starts in a slot, and one pass, `promote`, makes values of the slots whose address goes nowhere**, piece
-  by piece. It runs as the function is built and again after inlining, when the `&self` of a method is gone. By [Braun et
-  al.](https://c9x.me/compile/bib/braun13cc.pdf), with no dominance frontiers. Refused: values made straight from the
-  `Mir`, a second way to the same end, as most slots come free only by inlining.
+- **Every local starts in a slot, and a walk makes values of the slots whose address goes nowhere**, piece by piece. It
+  runs until the address of none is in another, and again after inlining, when the `&self` of a method is gone. A block
+  takes a piece as a parameter where the
+  [dominance frontiers](https://www.cs.utexas.edu/~pingali/CS380C/2010/papers/ssaCytron.pdf) say so and something reads
+  it after. Refused: values made straight from the `Mir`, a second way to the same end, as most slots come free only by
+  inlining.
+- **One walk down the tree of dominators does it all**: the pieces, the constants, an equal value found before, and what a
+  branch or a check says of the blocks under it, in a table that forgets as the walk leaves a block. As LLVM's
+  [EarlyCSE](https://github.com/llvm/llvm-project/blob/main/llvm/lib/Transforms/Scalar/EarlyCSE.cpp). Refused: a pass for
+  each, each a copy of the function.
+- **A NaN is computed where the program runs**, as machines give it different bits, and a build is the same on all.
+
 - **What a value is made of is said once, by `leaves`**: up to 8 scalars, at their offsets. A struct has its fields', an
   enum its tag and its variants', where no two overlap in part. It decides which copies become loads and stores, and how a
   value is passed. A larger value is copied as memory.
@@ -158,10 +166,6 @@ pub trait Machine {
 
 Each batch leaves the gate green. The compiler in Rust changes in none.
 
-- [ ] **2. The rewriter.** `push` with folding, simplifying and equal values by dominance; `promote`; code nothing reads.
-  Folding is held to the interpreter's arithmetic, on the edges of every type. Cases: a loop's variable, a value half
-  assigned in each branch, a slot whose address is stored, a check nobody reads, the same check twice, `Option` and a
-  tuple in pieces.
 - [ ] **3. Registers.** `Machine` for both architectures over the present encoders; `select`, `spill`, `assign`, the moves
   of a jump in parallel, `emit`; the convention, with the runtime's few functions; the checker of `--verify`. Cases: more
   values than registers, of each class and across a call; a swap in a loop; a division and a shift with their registers
@@ -185,3 +189,8 @@ Each batch leaves the gate green. The compiler in Rust changes in none.
   memory two threads reach. A new `compiler/hype/ir/AGENTS.md` and `codegen/AGENTS.md` take the decisions that last.
   `unbuilt.md` keeps the rule for memory behind a `&`, with its worth of 2%, and what changes layouts. Then this proposal
   is deleted.
+
+## Changed
+
+- **2, the way to values.** Dominance frontiers in place of [Braun et al.](https://c9x.me/compile/bib/braun13cc.pdf): theirs
+  gives a loop its parameters before its end is known and takes back those not needed, an edit of what is written.

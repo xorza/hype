@@ -1,0 +1,541 @@
+use collections.id.{Id, NO_RUN, Run}
+use function.{Block, BlockId, ENTRY, End, Function, Origin}
+use inst.{Address, Class, Cond, Inst, Op, Test, ValueId}
+use known.Known
+use sema.value.bin_op.{BinOp, bit}
+use sema.value.int
+use sema.value.panic_kind.PanicKind
+use simplify
+use simplify.{Simpler, SimplerTest}
+use std.alloc.Heap
+use std.cmp.Eq
+use std.float.{f32_bits, f64_bits}
+use std.iter.Iterator
+use std.marker.Copy
+use std.panic.{assert, panic}
+use std.vec.Vec
+use syntax.node.NodeId
+use syntax.number_type.{FloatType, IntType, U8}
+
+/// Writes a function an instruction at a time, each as simple as it is known to be, and none whose
+/// value is known already.
+pub struct Writer {
+    /// The function, but its blocks, which are here until the last is written.
+    pub out: Function,
+    /// What each leads to is as `finish` is told.
+    blocks: Vec[Block],
+    known: Known,
+    /// Where what is written now was in the program.
+    pub origin: Id[Origin],
+    /// The block that stands for each once those that do nothing are gone.
+    stands: Vec[BlockId],
+    /// The place of each among those that are left.
+    numbers: Vec[usize],
+}
+
+/// What a test is known to be.
+@derive(Copy)
+enum Decided { Always(holds: bool), Test(test: Test) }
+
+/// Which way a branch goes.
+@derive(Copy, Eq)
+pub enum Taken {
+    Always(holds: bool),
+    /// As the test says, or as it does not.
+    Test(test: Test, is_turned: bool),
+}
+
+/// The most steps by which an instruction is made simpler.
+comptime STEPS_MAX: u32 = 16
+
+impl Writer {
+    pub fn new(heap: Heap) -> Self {
+        Writer(
+            out: Function.new(heap),
+            blocks: Vec.new(heap),
+            known: Known.new(heap),
+            origin: Id.new(0),
+            stands: Vec.new(heap),
+            numbers: Vec.new(heap),
+        )
+    }
+
+    /// Begins a function of about as many instructions.
+    pub fn clear(self: &mut Self, insts: usize) {
+        self.out.clear()
+        self.blocks.clear()
+        self.known.clear(insts)
+    }
+
+    /// How much is known now.
+    pub fn known(self: &Self) -> usize {
+        self.known.len()
+    }
+
+    /// Forgets what is known since.
+    pub fn forget(self: &mut Self, known: usize) {
+        self.known.truncate(known)
+    }
+
+    /// The block written now.
+    pub fn block(self: &Self) -> usize {
+        self.blocks.len() - 1
+    }
+
+    /// Begins the next block, with a parameter for each class, and gives the first.
+    pub fn start(self: &mut Self, params: &[Class]) -> usize {
+        let start = self.out.insts.len()
+        for class in params {
+            self.append(Op.Param, *class).drop()
+        }
+        let end = self.out.insts.len()
+        self.blocks.push(
+            Block(
+                params: Run.new(start, end),
+                insts: Run.new(end, end),
+                end: End.Stop,
+                origin: self.origin,
+            ),
+        )
+        start
+    }
+
+    /// Ends the block begun last.
+    pub fn end(self: &mut Self, end: End) {
+        let block = self.block()
+        let block = &mut self.blocks[block]
+        block.insts = Run.new(block.insts.start(), self.out.insts.len())
+        block.end = end
+        block.origin = self.origin
+    }
+
+    /// Ends the function: `resolve` is told how each block goes on and says what that is by the
+    /// blocks written. A block that only leads on to another has that one in its place.
+    pub fn finish(self: &mut Self, resolve: &fn(End) -> End) {
+        let count = self.blocks.len()
+        for block in &mut self.blocks {
+            block.end = resolve(block.end)
+        }
+        self.stands.clear()
+        self.stands.resize(count, ENTRY)
+        for nth in 0..count {
+            let nth = count - 1 - nth
+            let on = self.leads_on(nth)
+            let stand = match on {
+                // A block after it has its own already.
+                Some(to) if to.index() > nth => self.stands[to.index()],
+                // One before is where a loop starts, and is there where it does something.
+                Some(to) if self.leads_on(to.index()) is None => to,
+                _ => BlockId.new(nth),
+            }
+            self.stands[nth] = stand
+        }
+        // How many are left before each.
+        self.numbers.clear()
+        mut left = 0_usize
+        for nth in 0..count {
+            self.numbers.push(left)
+            if self.stands[nth].index() == nth {
+                left += 1
+            }
+        }
+        for nth in 0..count {
+            if self.stands[nth].index() != nth {
+                continue
+            }
+            mut block = self.blocks[nth]
+            block.end = block.end.to(
+                |to| BlockId.new(self.numbers[self.stands[to.index()].index()]),
+            )
+            self.out.blocks.push(block).drop()
+        }
+    }
+
+    /// The block that one goes on to which does nothing else.
+    fn leads_on(self: &Self, nth: usize) -> Option[BlockId] {
+        let block = self.blocks[nth]
+        if nth == ENTRY.index() || !block.params.is_empty() || !block.insts.is_empty() {
+            return None
+        }
+        match block.end {
+            .Jump(to:, args:) if args.is_empty() && to.index() != nth => Some(to),
+            _ => None,
+        }
+    }
+
+    /// Adds an instruction as it is.
+    pub fn append(self: &mut Self, op: Op, class: Class) -> ValueId {
+        self.out.insts.push(Inst(op:, class:, origin: self.origin))
+    }
+
+    pub fn constant(self: &mut Self, bits: u64, class: Class) -> ValueId {
+        let op = Op.Const(bits)
+        if self.known.get(op, class) is Some(value) {
+            return value
+        }
+        let value = self.append(op, class)
+        self.known.add(op, class, value)
+        value
+    }
+
+    /// The value of an instruction, which is added where none before gives it.
+    pub fn push(self: &mut Self, op: Op, class: Class) -> ValueId {
+        mut op = op
+        for _ in 0..STEPS_MAX {
+            let simpler = match op {
+                .Compare(test) => match self.decided(test) {
+                    .Always(holds) => return self.constant(bit(holds), class),
+                    .Test(test) => {
+                        if simplify.is_itself(&self.out, test) {
+                            return test.lhs
+                        }
+                        op = Op.Compare(test)
+                        break
+                    },
+                },
+                _ => simplify.simpler(&self.out, op, class),
+            }
+            match simpler {
+                .Same => break,
+                .Value(value) => return value,
+                .Const(bits) => return self.constant(bits, class),
+                .Op(simpler) => op = simpler,
+                .Int(op: operator, ty:, lhs:, rhs:) => {
+                    let rhs = self.constant(rhs, Class.Word)
+                    op = Op.Int(op: operator, ty:, lhs:, rhs:)
+                },
+            }
+        }
+        match op {
+            .Const(..) |
+            .Undefined |
+            .Name(..) |
+            .Slot(..) |
+            // One that panics did so before.
+            .Int(..) |
+            .Float(..) |
+            .FloatNeg(..) |
+            .Compare(..) |
+            .Extend(..) |
+            .IntToFloat(..) |
+            .FloatToInt(..) |
+            .FloatToFloat(..) |
+            .Bits(..) => { },
+            .Load(access:, from:) => {
+                return self.append(Op.Load(access:, from: self.address(from)), class)
+            },
+            .Store(access:, to:, value:) => {
+                return self.append(Op.Store(access:, to: self.address(to), value:), class)
+            },
+            _ => return self.append(op, class),
+        }
+        if self.known.get(op, class) is Some(value) {
+            return value
+        }
+        let value = self.append(op, class)
+        self.known.add(op, class, value)
+        value
+    }
+
+    /// An address with what was added to its base as its own offset.
+    fn address(self: &Self, address: Address) -> Address {
+        mut address = address
+        for _ in 0..STEPS_MAX {
+            let (lhs:, rhs:) = match self.out.insts[address.base].op {
+                .Int(op: .AddWrapping, ty: .Usize, lhs:, rhs:) => (lhs:, rhs:),
+                _ => break,
+            }
+            let bits = simplify.constant(&self.out, rhs) else { break }
+            let offset = i64.wrapping_from(bits).wrapping_add(i64.from(address.offset))
+            let offset = i32.checked_from(offset) else { break }
+            address.base = lhs
+            address.offset = offset
+        }
+        address
+    }
+
+    /// Whether a test holds, or a simpler one.
+    fn decided(self: &mut Self, test: Test) -> Decided {
+        mut test = test
+        for _ in 0..STEPS_MAX {
+            match simplify.test(&self.out, test) {
+                .Same => break,
+                .Always(holds) => return Decided.Always(holds),
+                .Test(simpler) => test = simpler,
+                .Of(cond:, lhs:, rhs:) => {
+                    let rhs = self.constant(rhs, Class.Word)
+                    test = Test(cond:, lhs:, rhs:)
+                },
+            }
+        }
+        if self.known.get(Op.Compare(test), Class.Word) is Some(value) {
+            if simplify.constant(&self.out, value) is Some(bits) {
+                return Decided.Always(bits != 0)
+            }
+        }
+        Decided.Test(test)
+    }
+
+    /// Which way a branch on a test goes. Where that asks whether another held, it is on the other,
+    /// also of floats, which have no test for one that does not hold.
+    pub fn taken(self: &mut Self, test: Test) -> Taken {
+        mut test = test
+        mut is_turned = false
+        for _ in 0..STEPS_MAX {
+            test = match self.decided(test) {
+                .Always(holds) => return Taken.Always(holds != is_turned),
+                .Test(test) => test,
+            }
+            let inner = match self.out.insts[test.lhs].op {
+                .Compare(inner) if simplify.constant(&self.out, test.rhs) == Some(0) => inner,
+                _ => break,
+            }
+            match test.cond {
+                .Eq => is_turned = !is_turned,
+                .Ne => { },
+                _ => break,
+            }
+            test = inner
+        }
+        Taken.Test(test:, is_turned:)
+    }
+
+    /// What is known where a test held.
+    pub fn learn(self: &mut Self, test: Test) {
+        let one = self.constant(1, Class.Word)
+        self.known.add(Op.Compare(test), Class.Word, one)
+        if self.out.insts[test.lhs].class == Class.Word {
+            let zero = self.constant(0, Class.Word)
+            self.known.add(Op.Compare(test.negated()), Class.Word, zero)
+        }
+    }
+
+    /// A panic where the test does not hold, unless it is known to.
+    pub fn check(self: &mut Self, test: Test, kind: PanicKind) {
+        let test = match self.decided(test) {
+            .Always(true) => return,
+            // It panics whenever it runs.
+            .Always(false) => {
+                let zero = self.constant(0, Class.Word)
+                Test(cond: Cond.Ne, lhs: zero, rhs: zero)
+            },
+            .Test(test) => test,
+        }
+        self.append(Op.Check(test:, kind:), Class.Nothing).drop()
+        self.learn(test)
+    }
+}
+
+/// What an instruction gives where the function is given `word`.
+fn eval(function: &Function, value: ValueId, word: u64) -> Result[u64, PanicKind] {
+    let inst = function.insts[value]
+    Ok(match inst.op {
+        .Param => word,
+        .Const(bits) => bits,
+        .Extend(ty:, value:) => int.extend(ty, eval(function, value, word)?),
+        .Int(op:, ty:, lhs:, rhs:) => {
+            op.eval_int(ty, eval(function, lhs, word)?, eval(function, rhs, word)?)?
+        },
+        .Compare(test) => {
+            let lhs = eval(function, test.lhs, word)?
+            let rhs = eval(function, test.rhs, word)?
+            if function.insts[test.lhs].class == Class.F64 {
+                let op = test.cond.op() else { panic("a float is compared by its sign") }
+                op.eval_float(FloatType.F64, lhs, rhs)
+            } else if test.cond.holds(lhs, rhs) {
+                1
+            } else {
+                0
+            }
+        },
+        .Bits(value) => eval(function, value, word)?,
+        _ => panic("the tests write no other"),
+    })
+}
+
+/// Starts a function that takes a word, and gives that.
+fn started(writer: &mut Writer) -> ValueId {
+    writer.clear(0)
+    writer.out.origins.push(Origin(def: Id.new(0), node: NodeId.new(0), inlined_at: None)).drop()
+    ValueId.new(writer.start(&[Class.Word]))
+}
+
+comptime TYPES = ["i1", "u1", "i7", "u7", "u8", "i32", "u32", "i64", "u64", "isize", "usize"]
+
+comptime CONDS = [
+    Cond.Eq,
+    Cond.Ne,
+    Cond.Lt,
+    Cond.Le,
+    Cond.Gt,
+    Cond.Ge,
+    Cond.Below,
+    Cond.BelowEq,
+    Cond.Above,
+    Cond.AboveEq,
+]
+
+/// Numbers of a type at its ends and at each change of what an operator is made to.
+fn edges(ty: IntType) -> Array[u64, 10] {
+    let ends = int.range(ty)
+    let least = int.bits(ty, ends.min) else { panic("a type holds its least number") }
+    let most = int.bits(ty, ends.max) else { panic("a type holds its largest number") }
+    let near = [0_u64, 1, 2, 3, 6, 64, 0xffff_ffff_ffff_ffff, 0xffff_ffff_ffff_fffe, least, most]
+    mut edges = near
+    for edge in &mut edges {
+        *edge = int.extend(ty, *edge)
+    }
+    edges
+}
+
+@test
+fn an_operator_gives_what_the_interpreter_says(heap: Heap) {
+    let ops = [
+        BinOp.Mul,
+        BinOp.Div,
+        BinOp.Rem,
+        BinOp.Add,
+        BinOp.Sub,
+        BinOp.Shl,
+        BinOp.Shr,
+        BinOp.BitAnd,
+        BinOp.BitXor,
+        BinOp.BitOr,
+        BinOp.AddWrapping,
+        BinOp.SubWrapping,
+        BinOp.MulWrapping,
+    ]
+    mut writer = Writer.new(heap)
+    for name in &TYPES {
+        let ty = int.named(*name)
+        for op in &ops {
+            for number in &edges(ty) {
+                let word = started(&mut writer)
+                let word = writer.push(Op.Extend(ty:, value: word), Class.Word)
+                let number_value = writer.constant(*number, Class.Word)
+                let left = Op.Int(op: *op, ty:, lhs: number_value, rhs: word)
+                let left = writer.push(left, Class.Word)
+                let right = Op.Int(op: *op, ty:, lhs: word, rhs: number_value)
+                let right = writer.push(right, Class.Word)
+                let twice = Op.Int(op: *op, ty:, lhs: right, rhs: number_value)
+                let twice = writer.push(twice, Class.Word)
+                let itself = Op.Int(op: *op, ty:, lhs: word, rhs: word)
+                let itself = writer.push(itself, Class.Word)
+                let known = Op.Int(op: *op, ty:, lhs: number_value, rhs: number_value)
+                let known = writer.push(known, Class.Word)
+                let is_known = writer.out.insts[known].op is .Const(_)
+                assert(is_known == (op.eval_int(ty, *number, *number) is Ok(_)))
+                let back = Op.Int(op: BinOp.SubWrapping, ty:, lhs: right, rhs: word)
+                let back = writer.push(back, Class.Word)
+                for given in &edges(ty) {
+                    let once = op.eval_int(ty, *given, *number)
+                    let expected = [
+                        (value: left, bits: op.eval_int(ty, *number, *given)),
+                        (value: right, bits: once),
+                        (value: twice, bits: match once {
+                            Ok(once) => op.eval_int(ty, once, *number),
+                            Err(kind) => Err(kind),
+                        }),
+                        (value: itself, bits: op.eval_int(ty, *given, *given)),
+                        (value: known, bits: op.eval_int(ty, *number, *number)),
+                        (value: back, bits: match once {
+                            Ok(once) => BinOp.SubWrapping.eval_int(ty, once, *given),
+                            Err(kind) => Err(kind),
+                        }),
+                    ]
+                    for (value:, bits:) in &expected {
+                        assert(eval(&writer.out, *value, *given) == *bits)
+                    }
+                }
+            }
+        }
+    }
+}
+
+@test
+fn a_test_holds_where_it_did(heap: Heap) {
+    mut writer = Writer.new(heap)
+    for name in &TYPES {
+        let ty = int.named(*name)
+        for cond in &CONDS {
+            for number in &edges(ty) {
+                let word = started(&mut writer)
+                let word = writer.push(Op.Extend(ty:, value: word), Class.Word)
+                let of = writer.constant(*number, Class.Word)
+                let right = Op.Compare(Test(cond: *cond, lhs: word, rhs: of))
+                let right = writer.push(right, Class.Word)
+                let left = Op.Compare(Test(cond: *cond, lhs: of, rhs: word))
+                let left = writer.push(left, Class.Word)
+                // A test of the test, with each `bool`.
+                let zero = writer.constant(0, Class.Word)
+                let one = writer.constant(1, Class.Word)
+                let is_not = Op.Compare(Test(cond: Cond.Eq, lhs: right, rhs: zero))
+                let is_not = writer.push(is_not, Class.Word)
+                let is_so = Op.Compare(Test(cond: Cond.Eq, lhs: one, rhs: right))
+                let is_so = writer.push(is_so, Class.Word)
+                for given in &edges(ty) {
+                    let holds = cond.holds(*given, *number)
+                    assert(eval(&writer.out, right, *given) == Ok(bit(holds)))
+                    assert(eval(&writer.out, is_so, *given) == Ok(bit(holds)))
+                    assert(eval(&writer.out, is_not, *given) == Ok(bit(!holds)))
+                    let holds = cond.holds(*number, *given)
+                    assert(eval(&writer.out, left, *given) == Ok(bit(holds)))
+                }
+            }
+        }
+    }
+}
+
+@test
+fn a_float_is_computed_where_no_machine_gives_another(heap: Heap) {
+    mut writer = Writer.new(heap)
+    started(&mut writer).drop()
+    let half = writer.constant(f64_bits(2.5), Class.F64)
+    let zero = writer.constant(f64_bits(0.0), Class.F64)
+    let nan = writer.constant(0x7ff8_0000_0000_0000, Class.F64)
+    let sum = writer.push(Op.Float(op: BinOp.Add, lhs: half, rhs: half), Class.F64)
+    assert(writer.out.insts[sum].op == Op.Const(f64_bits(5.0)))
+    let none = Op.Float(op: BinOp.Div, lhs: zero, rhs: zero)
+    let given = writer.push(none, Class.F64)
+    assert(writer.out.insts[given].op == none)
+    let turned = writer.push(Op.FloatNeg(nan), Class.F64)
+    assert(writer.out.insts[turned].op == Op.Const(0xfff8_0000_0000_0000))
+
+    let whole = writer.push(Op.FloatToInt(ty: U8, value: half), Class.Word)
+    assert(writer.out.insts[whole].op == Op.Const(2))
+    let three = writer.constant(3, Class.Word)
+    let float = writer.push(Op.IntToFloat(ty: U8, value: three), Class.F32)
+    assert(writer.out.insts[float].op == Op.Const(u64.from(f32_bits(3.0))))
+    let narrow = writer.push(Op.FloatToFloat(half), Class.F32)
+    assert(writer.out.insts[narrow].op == Op.Const(u64.from(f32_bits(2.5))))
+    let large = writer.constant(f64_bits(300.0), Class.F64)
+    let past = Op.FloatToInt(ty: U8, value: large)
+    let given = writer.push(past, Class.Word)
+    assert(writer.out.insts[given].op == past)
+}
+
+@test
+fn a_branch_on_a_test_of_floats_that_does_not_hold_is_turned(heap: Heap) {
+    mut writer = Writer.new(heap)
+    let word = started(&mut writer)
+    let float = writer.push(Op.Bits(word), Class.F64)
+    let one = writer.constant(f64_bits(1.0), Class.F64)
+    let zero = writer.constant(0, Class.Word)
+    let below = Test(cond: Cond.Lt, lhs: float, rhs: one)
+    let is_below = writer.push(Op.Compare(below), Class.Word)
+    let is_not = Test(cond: Cond.Eq, lhs: is_below, rhs: zero)
+    assert(writer.taken(is_not) == Taken.Test(test: below, is_turned: true))
+    // Not so of not so.
+    let is_so = writer.push(Op.Compare(is_not), Class.Word)
+    let is_so = Test(cond: Cond.Eq, lhs: is_so, rhs: zero)
+    assert(writer.taken(is_so) == Taken.Test(test: below, is_turned: false))
+    // Of words the test is another.
+    let below = Test(cond: Cond.Lt, lhs: word, rhs: zero)
+    let is_below = writer.push(Op.Compare(below), Class.Word)
+    let is_not = Test(cond: Cond.Eq, lhs: is_below, rhs: zero)
+    assert(writer.taken(is_not) == Taken.Test(test: below.negated(), is_turned: false))
+    // Where it held once, it does.
+    writer.learn(below)
+    assert(writer.taken(is_not) == Taken.Always(false))
+    assert(writer.taken(below) == Taken.Always(true))
+}
