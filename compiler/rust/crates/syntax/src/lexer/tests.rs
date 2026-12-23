@@ -1016,9 +1016,7 @@ fn characters_that_start_no_token_are_one_invalid_token() {
     );
     assert_eq!(errors, [error(InvalidCharacter, 4, 11)]);
 
-    for text in [
-        "#", "$", ";", "\\", "`", "~", "\u{0}", "\u{c}", "é", "\u{feff}", "\u{a0}",
-    ] {
+    for text in ["#", "$", ";", "\\", "`", "~", "é", "\u{a0}"] {
         let (tokens, errors) = lex(text);
         assert_eq!(tokens, [(K::Invalid, text)], "{text:?}");
         let len = u32::try_from(text.len()).unwrap();
@@ -1026,4 +1024,64 @@ fn characters_that_start_no_token_are_one_invalid_token() {
     }
     // It is no token that ends a statement.
     assert_eq!(lex("#\na").0, [(K::Invalid, "#"), (K::Ident, "a")]);
+}
+
+#[test]
+fn what_nobody_sees_is_told_of_and_passed_over() {
+    use SyntaxErrorKind::{ByteOrderMark, Hidden};
+    let letters = [(K::Ident, "a"), (K::Ident, "b")];
+    for (text, tokens, errors) in [
+        // A mark is three bytes, and what is after it on its line is the first there.
+        (
+            "\u{feff}a b",
+            &letters[..],
+            &[error(ByteOrderMark, 0, 3)][..],
+        ),
+        (
+            "\u{feff}//! a",
+            &[(K::ModuleDoc, "//! a")],
+            &[error(ByteOrderMark, 0, 3)],
+        ),
+        ("a\u{feff}b", &letters, &[error(Hidden('\u{feff}'), 1, 4)]),
+        ("a\u{0}b", &letters, &[error(Hidden('\0'), 1, 2)]),
+        ("a\u{7f}b", &letters, &[error(Hidden('\u{7f}'), 1, 2)]),
+        ("a\u{85}b", &letters, &[error(Hidden('\u{85}'), 1, 3)]),
+        ("a\rb", &letters, &[error(Hidden('\r'), 1, 2)]),
+        ("a\tb", &letters, &[]),
+        (
+            "// \u{202a}\u{202e}",
+            &[],
+            &[
+                error(Hidden('\u{202a}'), 3, 6),
+                error(Hidden('\u{202e}'), 6, 9),
+            ],
+        ),
+        (
+            "// \u{2066}\u{2069}",
+            &[],
+            &[
+                error(Hidden('\u{2066}'), 3, 6),
+                error(Hidden('\u{2069}'), 6, 9),
+            ],
+        ),
+        // Their neighbours are seen, or turn nothing.
+        ("// \u{2029}\u{202f}\u{2065}\u{206a}\u{a0}", &[], &[]),
+        (
+            "\"\u{202e}\"",
+            &[
+                (K::StrStart, "\""),
+                (K::StrText, "\u{202e}"),
+                (K::StrEnd, "\""),
+            ],
+            &[error(Hidden('\u{202e}'), 1, 4)],
+        ),
+        (
+            "'\u{1}'",
+            &[(K::Char, "'\u{1}'")],
+            &[error(Hidden('\u{1}'), 1, 2)],
+        ),
+        ("'\\u{202e}'", &[(K::Char, "'\\u{202e}'")], &[]),
+    ] {
+        assert_eq!(lex(text), (tokens.to_vec(), errors.to_vec()), "{text:?}");
+    }
 }

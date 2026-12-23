@@ -6,6 +6,8 @@ use fmt.format_tree.format
 use load_error.LoadError
 use package_files.{exists, folder_of, manifest, modules, of_path, read, source, workspace}
 use reader.Reader
+use source.hidden_char.BYTE_ORDER_MARK
+use source.source_file.SourceFile
 use std.alloc.Heap
 use std.cmp.Eq
 use std.fs.{File, Fs, OpenMode}
@@ -27,43 +29,71 @@ pub enum FormatMode { Write, Check }
 /// A file that is not in the one style, and its text in it.
 struct Changed { path: String, text: String }
 
+/// What is known of a file beside its text.
+@derive(Copy)
+struct Row {
+    is_manifest: bool,
+    /// Whether it starts with a byte order mark, which its text here is without.
+    is_marked: bool,
+}
+
+/// Adds a file and its row.
+fn push(
+    heap: Heap,
+    file: SourceFile,
+    is_manifest: bool,
+    files: &mut Table[SourceFile],
+    rows: &mut Vec[Row],
+) -> Result[(), LoadError] {
+    let bare = file.text().strip_prefix(BYTE_ORDER_MARK)
+    rows.push(Row(is_manifest:, is_marked: bare is Some(_)))
+    let file = match bare {
+        Some(text) => source(heap, String.from(heap, file.name()), String.from(heap, text))?,
+        None => file.move(),
+    }
+    files.push(file.move()).drop()
+}
+
 /// Formats the files of the packages of `folder`, and gives whether all is well: no file has an
 /// error, and none is to be changed that is not. A file with an error stays as it is, and the
 /// others are formatted. Every file is read before one is written.
 pub fn format_packages(heap: Heap, folder: &Str, mode: FormatMode) -> Result[bool, LoadError]
         uses Fs, Out {
     mut files = Table.new(heap)
-    // Whether each is a manifest: a row a file.
-    mut is_manifest: Vec[bool] = Vec.new(heap)
-    let packages = asked.packages(heap, folder, Reader.Command)?
+    // A row a file.
+    mut rows: Vec[Row] = Vec.new(heap)
+    let packages = asked.packages(heap, folder, Reader.Formatter)?
     let workspace = workspace(heap, folder)
     if exists(heap, workspace.as_str())? {
-        files.push(read(heap, workspace.move(), Reader.Command)?).drop()
-        is_manifest.push(true)
+        let file = read(heap, workspace.move(), Reader.Command)?
+        push(heap, file.move(), true, &mut files, &mut rows)?
     }
     for package in &packages {
         let package = folder_of(package.as_str())
-        files.push(read(heap, manifest(heap, package), Reader.Command)?).drop()
-        is_manifest.push(true)
+        let file = read(heap, manifest(heap, package), Reader.Command)?
+        push(heap, file.move(), true, &mut files, &mut rows)?
         for module in modules(heap, package)? {
-            files.push(read(heap, module.path.move(), Reader.Command)?).drop()
-            is_manifest.push(false)
+            let file = read(heap, module.path.move(), Reader.Command)?
+            push(heap, file.move(), false, &mut files, &mut rows)?
         }
     }
 
     mut report = String.new(heap)
     mut changed: Vec[Changed] = Vec.new(heap)
-    mut kinds = is_manifest.iter()
     for id in files.ids() {
-        let is_manifest = kinds.next() else { break }
+        let row = rows[id.index()]
         let text = files[id].text()
-        let ast = if *is_manifest { Ast.parse_manifest(heap, text) } else { Ast.parse(heap, text) }
+        let ast = if row.is_manifest {
+            Ast.parse_manifest(heap, text)
+        } else {
+            Ast.parse(heap, text)
+        }
         if !ast.errors().is_empty() {
             render_errors(heap, &ast, &files, id, &mut report)
             continue
         }
         let formatted = format(heap, &ast, text)
-        if formatted.as_str() != text {
+        if row.is_marked || formatted.as_str() != text {
             let path = String.from(heap, files[id].name())
             changed.push(Changed(path: path.move(), text: formatted.move()))
         }
@@ -108,7 +138,9 @@ pub fn format_input(heap: Heap) -> Result[bool, LoadError]
         uses In, Out {
     let text = of_path(heap, INPUT, In.read_text(heap))?
     mut files = Table.new(heap)
-    let file = files.push(source(heap, String.from(heap, INPUT), text.move())?)
+    let bare = text.as_str().strip_prefix(BYTE_ORDER_MARK) else text.as_str()
+    let bare = String.from(heap, bare)
+    let file = files.push(source(heap, String.from(heap, INPUT), bare.move())?)
     let text = files[file].text()
     let module = Ast.parse(heap, text)
     let manifest = Ast.parse_manifest(heap, text)

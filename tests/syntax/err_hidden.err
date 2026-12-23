@@ -1,0 +1,42 @@
+err_hidden.hype:1:46: error: U+202E is invisible and turns the text after it around
+// The end of this comment is turned around: \u{202E} tnemmoc a si siht
+                                             ^^^^^^^^
+err_hidden.hype:3:15: error: U+2066 is invisible and turns the text after it around
+    let a = "a\u{2066}b\u{2069}"
+              ^^^^^^^^
+err_hidden.hype:3:17: error: U+2069 is invisible and turns the text after it around
+    let a = "a\u{2066}b\u{2069}"
+                       ^^^^^^^^
+err_hidden.hype:4:14: error: U+0001 is a control character
+    let b = 1\u{0001} + 2
+             ^^^^^^^^
+err_hidden.hype:7:28: error: U+000D is a carriage return with no line end after it
+// A carriage return alone:\u{000D}fn g() { }
+                           ^^^^^^^^
+err_hidden.hype:8:1: error: `//!` stands at the top of a file, above everything else
+//! Below\u{FEFF}
+^^^^^^^^^^^^^^^^^
+err_hidden.hype:8:10: error: U+FEFF is invisible
+//! Below\u{FEFF}
+         ^^^^^^^^
+
+File
+  items:
+    Fn visibility=Private asyncness=Plain safety=Safe linkage=Own name=f
+      body: Block
+        statements:
+          Let
+            pattern: Name a
+            value: Str
+              pieces:
+                StrText a⁦b⁩
+          Let
+            pattern: Name b
+            value: Binary op=Add
+              lhs: Int 1
+              rhs: Int 2
+          Let
+            pattern: Name c
+            value: Str
+              pieces:
+                StrText \u{202e} is written so

@@ -1,7 +1,7 @@
 # The processor's floor, a library in two, and what a source file may hold (2026-12-23)
 
 Facts for [`proposal-processor-floor.md`](../proposal-processor-floor.md), [`proposal-core.md`](../proposal-core.md) and
-[`proposal-source-text.md`](../proposal-source-text.md).
+what [`DESIGN.md`](../DESIGN.md) says a source file holds.
 
 ## x86-64-v3
 

@@ -1,0 +1,8 @@
+// The end of this comment is turned around: ‮ tnemmoc a si siht
+fn f() {
+    let a = "a⁦b⁩"
+    let b = 1 + 2
+    let c = "\u{202e} is written so"
+}
+// A carriage return alone:fn g() { }
+//! Below﻿

@@ -3,6 +3,7 @@ use alloc::vec::Vec;
 
 use source::{Diagnostic, FileId, Location, Place, Severity, Span};
 
+use crate::hidden;
 use crate::parser::Parser;
 use crate::token::TokenKind;
 
@@ -15,6 +16,10 @@ pub struct SyntaxError {
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum SyntaxErrorKind {
+    /// `U+FEFF` at the start of a file.
+    ByteOrderMark,
+    /// A character nobody sees, but a mark at the start.
+    Hidden(char),
     /// Characters that start no token.
     InvalidCharacter,
     /// A string still open where its line ends.
@@ -139,6 +144,10 @@ impl SyntaxError {
 impl SyntaxErrorKind {
     fn message(self) -> String {
         let text = match self {
+            Self::ByteOrderMark => {
+                "this file starts with a byte order mark: run `hype fmt` to remove it"
+            }
+            Self::Hidden(c) => return hidden::message(c),
             Self::InvalidCharacter => "no token starts with this character",
             Self::UnterminatedString => "the string is not closed on its line",
             Self::UnterminatedBlock => {

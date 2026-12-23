@@ -6,6 +6,7 @@ use core::iter;
 
 use collections::{Table, index};
 
+use crate::hidden_char::{self, CODE_DIGITS};
 use crate::source_file::{FileId, SourceFile};
 use crate::span::Location;
 use crate::width::Width;
@@ -70,18 +71,17 @@ pub struct Note {
 
 impl Diagnostic {
     const TAB: &'static str = "    ";
-    const REPLACEMENT: &'static str = "\u{fffd}";
 
     /// Appends `path:line:col: error: message`, or `warning` by its severity, the source line and
     /// a line of carets under the span, then each note the same way under `note`. Lines and
     /// columns print from 1. What is about a file itself is `path: error: message` alone.
     ///
     /// Of a span that runs past its first line, that line's part is marked; an empty span gets one
-    /// caret. A tab prints as four spaces, and another control character or one that sets the
-    /// direction of the text after it as U+FFFD, in a message too, which may quote one, so a file's bytes can neither drive the terminal
-    /// nor show a line in another order than it is read in. Carets are counted in the cells a
-    /// terminal gives each character, so they stay under East Asian wide characters; a character
-    /// with no cell, as a combining mark, is marked with the one it follows.
+    /// caret. A tab prints as four spaces, and a character nobody would see as its escape, in a
+    /// message too, which may quote one, so a file's bytes can neither drive the terminal nor show a line
+    /// in another order than it is read in. Carets are counted in the cells a terminal gives each
+    /// character, so they stay under East Asian wide characters; a character with no cell, as a
+    /// combining mark, is marked with the one it follows.
     pub fn render(&self, files: &Table<SourceFile>, out: &mut String) {
         let label = self.severity.label();
         match self.place {
@@ -159,31 +159,24 @@ impl Diagnostic {
     /// Appends `text` as it prints, and a line end.
     fn push_line(text: &str, out: &mut String) {
         for c in text.chars() {
-            match Self::replacement(c) {
-                Some(text) => out.push_str(text),
-                None => out.push(c),
+            match c {
+                '\t' => out.push_str(Self::TAB),
+                _ if hidden_char::is_hidden(c) => {
+                    write!(out, "\\u{{{:0width$X}}}", u32::from(c), width = CODE_DIGITS)
+                        .expect("a String takes every write");
+                }
+                _ => out.push(c),
             }
         }
         out.push('\n');
     }
 
-    /// What prints in place of a character a terminal would act on: a control character, or one
-    /// of the nine that embed, override or isolate the direction of the text after them
-    /// ([UAX #9](https://www.unicode.org/reports/tr9/#Explicit_Directional_Formatting_Characters)).
-    const fn replacement(c: char) -> Option<&'static str> {
-        match c {
-            '\t' => Some(Self::TAB),
-            '\u{202a}'..='\u{202e}' | '\u{2066}'..='\u{2069}' => Some(Self::REPLACEMENT),
-            c if c.is_control() => Some(Self::REPLACEMENT),
-            _ => None,
-        }
-    }
-
     /// The cells of what `c` prints as.
     fn cells(c: char) -> usize {
-        match Self::replacement(c) {
-            Some(text) => text.chars().map(|c| Width::of(c).cells()).sum(),
-            None => Width::of(c).cells(),
+        match c {
+            '\t' => Self::TAB.len(),
+            _ if hidden_char::is_hidden(c) => "\\u{}".len() + CODE_DIGITS,
+            _ => Width::of(c).cells(),
         }
     }
 }
@@ -311,7 +304,7 @@ mod tests {
         );
         assert_eq!(
             rendered(&error(ids[2], 2, 3), &files),
-            "c.hype:1:3: error: wrong\na\u{fffd}b\n  ^\n"
+            "c.hype:1:3: error: wrong\na\\u{001B}b\n         ^\n"
         );
     }
 
@@ -379,19 +372,23 @@ mod tests {
     }
 
     #[test]
-    fn a_character_that_sets_the_direction_prints_as_a_replacement() {
-        // Each of the nine is three bytes and prints as one cell: `b` is byte 4.
-        for c in "\u{202a}\u{202b}\u{202c}\u{202d}\u{202e}\u{2066}\u{2067}\u{2068}\u{2069}".chars()
+    fn a_character_nobody_sees_prints_as_its_escape() {
+        // Each is three bytes and prints as eight cells: `b` is byte 4.
+        for c in "\u{202a}\u{202b}\u{202c}\u{202d}\u{202e}\u{2066}\u{2067}\u{2068}\u{2069}\u{feff}"
+            .chars()
         {
             let (files, ids) = files(&[("a.hype", &alloc::format!("a{c}b"))]);
             assert_eq!(
                 rendered(&error(ids[0], 4, 5), &files),
-                "a.hype:1:3: error: wrong\na\u{fffd}b\n  ^\n"
+                alloc::format!(
+                    "a.hype:1:3: error: wrong\na\\u{{{:X}}}b\n         ^\n",
+                    u32::from(c)
+                )
             );
         }
         // Each side of the two runs is a character like any other: these four have no cell.
         for c in "\u{2029}\u{202f}\u{2065}\u{206a}".chars() {
-            assert_eq!(Diagnostic::replacement(c), None);
+            assert!(!hidden_char::is_hidden(c));
         }
     }
 
@@ -465,7 +462,7 @@ mod tests {
         diagnostic.message = "a\u{1b}b\nc\u{202e}".to_owned();
         assert_eq!(
             rendered(&diagnostic, &files),
-            "a.hype:1:3: error: a\u{fffd}b\u{fffd}c\u{fffd}\nf(x)\n  ^\n"
+            "a.hype:1:3: error: a\\u{001B}b\\u{000A}c\\u{202E}\nf(x)\n  ^\n"
         );
     }
 

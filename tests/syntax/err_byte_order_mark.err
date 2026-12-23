@@ -1,0 +1,10 @@
+err_byte_order_mark.hype:1:1: error: this file starts with a byte order mark: run `hype fmt` to remove it
+\u{FEFF}//! A module.
+^^^^^^^^
+
+File
+  docs:
+    Doc //! A module.
+  items:
+    Fn visibility=Private asyncness=Plain safety=Safe linkage=Own name=f
+      body: Block

@@ -1,0 +1,41 @@
+//! The characters nobody sees, where a source text holds one.
+
+use source.hidden_char.{BYTE_ORDER_MARK, is_hidden, put_code, turns_direction}
+use std.fmt.Writer
+use std.iter.Iterator
+use std.marker.Copy
+
+/// A character, and where in the text the next one is.
+@derive(Copy)
+pub struct Hidden { pub c: char, pub end: usize }
+
+/// The character at `at` where no source text holds it as it is: a hidden one, but a tab and a line
+/// end.
+pub fn hidden_at(text: &Str, at: usize) -> Option[Hidden] {
+    mut chars = text[at..].chars()
+    let c = chars.next()?
+    let end = text.len() - chars.as_str().len()
+    let is_wrong = match c {
+        '\t' | '\n' => false,
+        '\r' => chars.next() != Some('\n'),
+        _ => is_hidden(c),
+    }
+    is_wrong.then(|| Hidden(c:, end:))
+}
+
+/// Writes what is wrong with the hidden character `c`.
+pub fn describe(c: char, out: &mut Writer) {
+    out.put("U+")
+    put_code(c, out)
+    out.put(
+        if c == '\r' {
+            " is a carriage return with no line end after it"
+        } else if c == BYTE_ORDER_MARK {
+            " is invisible"
+        } else if turns_direction(c) {
+            " is invisible and turns the text after it around"
+        } else {
+            " is a control character"
+        },
+    )
+}

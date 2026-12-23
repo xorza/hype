@@ -9,6 +9,7 @@ extern crate std;
 
 mod diagnostic;
 mod error;
+pub mod hidden_char;
 mod source_file;
 mod span;
 mod width;

@@ -10,6 +10,8 @@ pub enum Reader {
     /// A command: a file is named by the shortest path from the current folder, and a release that is not
     /// in the cache is fetched.
     Command,
+    /// The formatter: a command whose files are read without a byte order mark at their start.
+    Formatter,
     /// An editor: every file is named by its one path from the root, and nothing is fetched. `texts` are
     /// those of its open files, by the URIs of these paths, and stand for what is on the disk.
     Editor(texts: &Map[String, String]),
@@ -19,7 +21,7 @@ impl Reader {
     /// The text of the file at `path`, where the reader has it.
     pub fn text(self: Self, heap: Heap, path: &Str) -> Option[&Str] {
         match self {
-            .Command => None,
+            .Command | .Formatter => None,
             .Editor(texts) => Some(texts.get(uri.of_path(heap, path).as_str())?.as_str()),
         }
     }

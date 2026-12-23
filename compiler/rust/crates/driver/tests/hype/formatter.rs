@@ -320,16 +320,18 @@ fn fmt_writes_the_files_of_a_package_that_change() {
     const UGLY: &[u8] = b"fn  one(){}";
     const FORMATTED: &[u8] = b"fn one() { }\n";
     const WRONG: &[u8] = b"fn  one( { }";
+    const MARKED: &[u8] = b"\xef\xbb\xbffn one() { }\n";
     let folder = SCRATCH.folder(
         "formatter/package",
         &[
             (
                 "app/package.hype",
-                b"name=\"mona.app\"\ndependencies = (json: (path: \"../json\"))\n",
+                b"\xef\xbb\xbfname=\"mona.app\"\ndependencies = (json: (path: \"../json\"))\n",
             ),
             ("app/src/main.hype", UGLY),
             ("app/src/same.hype", FORMATTED),
             ("app/src/deep/one.hype", UGLY),
+            ("app/src/deep/two.hype", MARKED),
             ("json/package.hype", b"name=\"mona.json\"\n"),
             ("json/src/main.hype", UGLY),
             ("wrong/package.hype", b"name = \"mona.wrong\"\n"),
@@ -339,10 +341,10 @@ fn fmt_writes_the_files_of_a_package_that_change() {
     );
     let read = |path: &str| fs::read(folder.join(path)).unwrap();
     let app = folder.join("app");
-    let names = "package.hype\nsrc/main.hype\nsrc/deep/one.hype\n";
+    let names = "package.hype\nsrc/main.hype\nsrc/deep/one.hype\nsrc/deep/two.hype\n";
 
     let checked = hype(&app, &["fmt", "--check"]);
-    assert_eq!(checked, gave(1, names, "3 files are not formatted\n"));
+    assert_eq!(checked, gave(1, names, "4 files are not formatted\n"));
     assert_eq!(read("app/src/main.hype"), UGLY);
 
     // A file that does not change is not written: it could not be here.
@@ -363,6 +365,7 @@ fn fmt_writes_the_files_of_a_package_that_change() {
     );
     assert_eq!(read("app/src/main.hype"), FORMATTED);
     assert_eq!(read("app/src/deep/one.hype"), FORMATTED);
+    assert_eq!(read("app/src/deep/two.hype"), FORMATTED);
     // What it depends on is left alone.
     assert_eq!(read("json/src/main.hype"), UGLY);
     assert_eq!(hype(&app, &["fmt", "--check"]), printed(""));
@@ -383,7 +386,8 @@ fn fmt_writes_the_files_of_a_package_that_change() {
 #[test]
 #[ignore = "`cargo gate-self` runs it"]
 fn a_text_is_formatted_from_the_standard_input() {
-    let cases: [(&[u8], Run); 9] = [
+    let cases: [(&[u8], Run); 10] = [
+        (b"\xef\xbb\xbffn  one(){}", printed("fn one() { }\n")),
         (b"fn  one(){}", printed("fn one() { }\n")),
         (b"name=\"mona.app\"", printed("name = \"mona.app\"\n")),
         (
@@ -441,7 +445,11 @@ fn a_workspace_is_formatted_with_its_members() {
     assert_eq!(hype(&root, &["fmt", "--check"]), gave(0, "", ""));
     let write = |file: &str, text: &str| fs::write(root.join(file), text).unwrap();
     let file = fs::read_to_string(root.join("workspace.hype")).unwrap();
-    write("workspace.hype", &file.replace(" = ", "="));
+    // A mark at its start keeps no command that takes it away from its packages.
+    write(
+        "workspace.hype",
+        &format!("\u{feff}{}", file.replace(" = ", "=")),
+    );
     write("app/src/main.hype", "fn  main(){}");
     write("alone/src/main.hype", "fn  main(){}");
     // A package that is not listed is none of it.

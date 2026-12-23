@@ -1,5 +1,6 @@
 //! What is wrong with a text.
 
+use hidden.describe
 use source.diagnostic.{Diagnostic, Place, Severity}
 use source.source_file.FileId
 use source.span.{Location, Span}
@@ -33,6 +34,10 @@ impl SyntaxError {
 
 @derive(Copy, Eq, Show)
 export enum SyntaxErrorKind {
+    /// `U+FEFF` at the start of a file.
+    ByteOrderMark,
+    /// A character nobody sees, but a mark at the start.
+    Hidden(c: char),
     /// Characters that start no token.
     InvalidCharacter,
     /// A string still open where its line ends.
@@ -163,6 +168,10 @@ impl SyntaxErrorKind {
 
     fn write_message(self: Self, out: &mut Writer) {
         let text = match self {
+            .ByteOrderMark => {
+                "this file starts with a byte order mark: run `hype fmt` to remove it"
+            },
+            .Hidden(c) => return describe(c, out),
             .InvalidCharacter => "no token starts with this character",
             .UnterminatedString => "the string is not closed on its line",
             .UnterminatedBlock =>

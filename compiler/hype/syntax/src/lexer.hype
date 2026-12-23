@@ -2,10 +2,12 @@
 
 use error.{SyntaxError, SyntaxErrorKind}
 use escape.Escape
+use hidden.{Hidden, hidden_at}
 use lexer.block
 use lexer.block.Block
 use number.Number
 use scan
+use source.hidden_char.BYTE_ORDER_MARK
 use source.span.Span
 use std.alloc.Heap
 use std.cmp.Eq
@@ -62,6 +64,7 @@ impl Lexer {
             mode: Mode.Code,
             whole: Some(Whole(enclosing: Vec.new(heap), errors:)),
         )
+        lexer.report_hidden()
         mut tokens = Tokens.new(heap)
         // A string cut off at its line's end closes the statement it is in, whatever its last
         // token, so the next line is read as a new one.
@@ -106,6 +109,25 @@ impl Lexer {
             let kind = lexer.token()
             assert(lexer.pos > start)
             tokens.push(kind, start)
+        }
+    }
+
+    /// Reports every character of the text that nobody sees, in whatever it stands.
+    fn report_hidden(self: &mut Self) {
+        for at in 0..self.text.len() {
+            // The first byte of each, and of few others.
+            let byte = self.text.as_bytes()[at]
+            let is_seen = byte >= 0x20 || byte is 0x09 | 0x0a
+            if is_seen && !(byte is 0x7f | 0xc2 | 0xe2 | 0xef) {
+                continue
+            }
+            let Hidden(c:, end:) = hidden_at(self.text, at) else { continue }
+            let kind = if at == 0 && c == BYTE_ORDER_MARK {
+                SyntaxErrorKind.ByteOrderMark
+            } else {
+                SyntaxErrorKind.Hidden(c)
+            }
+            self.error(kind, at, end)
         }
     }
 
@@ -212,7 +234,7 @@ impl Lexer {
             Some(end) => end + 1,
             None => 0,
         }
-        let error = if !before[line..].trim_ascii().is_empty() {
+        let error = if !self.is_blank(line) {
             SyntaxErrorKind.DocAfterCode
         } else if kind == TokenKind.ModuleDoc && is_past_module_docs(tokens) {
             SyntaxErrorKind.ModuleDocBelow
@@ -220,6 +242,21 @@ impl Lexer {
             return false
         }
         self.error(error, self.pos, self.line_end(self.pos))
+        true
+    }
+
+    /// Whether what stands from `line` to `pos` is white space and what nobody sees.
+    fn is_blank(self: &Self, line: usize) -> bool {
+        mut at = line
+        while at < self.pos {
+            if hidden_at(self.text, at) is Some(hidden) {
+                at = hidden.end
+            } else if scan.byte_at(self.text, at) is Some(' ' | '\t' | '\r') {
+                at += 1
+            } else {
+                return false
+            }
+        }
         true
     }
 
@@ -242,7 +279,8 @@ impl Lexer {
         block.line_text_end(self.text, block.line_break(self.text, from))
     }
 
-    /// Skips blanks, line ends and comments, and returns the first line end passed.
+    /// Skips blanks, line ends, comments and what nobody sees, and returns the first line end
+    /// passed.
     fn skip_trivia(self: &mut Self) -> Option[usize] {
         mut line_end = None
         loop {
@@ -260,7 +298,10 @@ impl Lexer {
                     }
                     self.pos = self.line_end(self.pos)
                 },
-                _ => return line_end,
+                _ => match hidden_at(self.text, self.pos) {
+                    Some(hidden) => self.pos = hidden.end,
+                    None => return line_end,
+                },
             }
         }
     }

@@ -2,9 +2,11 @@ use alloc::vec::Vec;
 
 use collections::index;
 use source::Span;
+use source::hidden_char::BYTE_ORDER_MARK;
 
 use crate::error::{SyntaxError, SyntaxErrorKind};
 use crate::escape::Escape;
+use crate::hidden;
 use crate::lexer::block::Block;
 use crate::number::Number;
 use crate::token::TokenKind;
@@ -63,6 +65,7 @@ impl<'t, 'e> Lexer<'t, 'e> {
             enclosing: Vec::new(),
             errors,
         };
+        lexer.report_hidden();
         let mut tokens = Tokens::new();
         // A string cut off at its line's end closes the statement it is in, whatever its last
         // token, so the next line is read as a new one.
@@ -108,6 +111,22 @@ impl<'t, 'e> Lexer<'t, 'e> {
             let kind = lexer.token();
             debug_assert!(lexer.pos > start);
             tokens.push(kind, start);
+        }
+    }
+
+    /// Reports every character of the text that nobody sees, in whatever it stands.
+    fn report_hidden(&mut self) {
+        let text = self.text;
+        for (at, c) in text.char_indices() {
+            if hidden::hidden_at(text, at).is_none() {
+                continue;
+            }
+            let kind = if at == 0 && c == BYTE_ORDER_MARK {
+                SyntaxErrorKind::ByteOrderMark
+            } else {
+                SyntaxErrorKind::Hidden(c)
+            };
+            self.error(kind, at, at + c.len_utf8());
         }
     }
 
@@ -230,7 +249,9 @@ impl<'t, 'e> Lexer<'t, 'e> {
             return false;
         };
         let line = self.text[..self.pos].rfind('\n').map_or(0, |end| end + 1);
-        let is_first = self.text[line..self.pos].trim_ascii().is_empty();
+        let is_first = self.text[line..self.pos].char_indices().all(|(at, c)| {
+            c.is_ascii_whitespace() || hidden::hidden_at(self.text, line + at).is_some()
+        });
         let error = if !is_first {
             SyntaxErrorKind::DocAfterCode
         } else if kind == TokenKind::ModuleDoc
@@ -264,7 +285,8 @@ impl<'t, 'e> Lexer<'t, 'e> {
         Block::line_text_end(self.text, Block::line_break(self.text, from))
     }
 
-    /// Skips blanks, line ends and comments, and returns the first line end passed.
+    /// Skips blanks, line ends, comments and what nobody sees, and returns the first line end
+    /// passed.
     fn skip_trivia(&mut self) -> Option<usize> {
         let mut line_end = None;
         while let Some(byte) = self.byte() {
@@ -277,7 +299,10 @@ impl<'t, 'e> Lexer<'t, 'e> {
                 b'/' if self.byte_at(self.pos + 1) == Some(b'/') && self.doc_kind().is_none() => {
                     self.pos = self.line_end(self.pos);
                 }
-                _ => break,
+                _ => match hidden::hidden_at(self.text, self.pos) {
+                    Some(c) => self.pos += c.len_utf8(),
+                    None => break,
+                },
             }
         }
         line_end

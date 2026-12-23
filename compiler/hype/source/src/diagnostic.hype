@@ -1,16 +1,21 @@
 //! What is wrong with a text, as a reader sees it.
 
 use collections.table.Table
+use hidden_char.{CODE_DIGITS, is_hidden, put_code}
 use source_file.{FileId, SourceFile, file_of}
 use span.{Location, Span}
 use std.alloc.Heap
 use std.cmp.{Eq, Ord, Ordering}
+use std.fmt.Writer
 use std.iter.Iterator
 use std.marker.Copy
 use std.panic.assert
 use std.string.String
 use std.vec.Vec
 use width
+
+/// What a tab prints as.
+comptime TAB: &Str = "    "
 
 /// What a person or a tool reads about one error or one warning.
 export struct Diagnostic {
@@ -86,12 +91,11 @@ impl Diagnostic {
     /// columns print from 1. What is about a file itself is `path: error: message` alone.
     ///
     /// Of a span that runs past its first line, that line's part is marked; an empty span gets one
-    /// caret. A tab prints as four spaces, and another control character or one that sets the
-    /// direction of the text after it as U+FFFD, in a message too, which may quote one, so a file's
-    /// bytes can neither drive the terminal nor show a line in another order than it is read in.
-    /// Carets are counted in the cells a terminal gives each character, so they stay under East
-    /// Asian wide characters; a character with no cell, as a combining mark, is marked with the one
-    /// it follows.
+    /// caret. A tab prints as four spaces, and a character nobody would see as its escape, in a
+    /// message too, which may quote one, so a file's bytes can neither drive the terminal nor show a line
+    /// in another order than it is read in. Carets are counted in the cells a terminal gives each
+    /// character, so they stay under East Asian wide characters; a character with no cell, as a
+    /// combining mark, is marked with the one it follows.
     export fn render(self: &Self, files: &Table[SourceFile], out: &mut String) {
         let label = self.severity.label()
         match self.place {
@@ -173,41 +177,28 @@ fn push_carets(line: &Str, marked: Span, out: &mut String) {
 /// Appends `text` as it prints, and a line end.
 fn push_line(text: &Str, out: &mut String) {
     for c in text.chars() {
-        match replacement(c) {
-            Some(text) => out.append(text),
-            None => out.append(c),
+        if c == '\t' {
+            out.append(TAB)
+        } else if is_hidden(c) {
+            out.append("\\u{")
+            put_code(c, &mut Writer.new(|piece| out.append(piece)))
+            out.append("}")
+        } else {
+            out.append(c)
         }
     }
     out.append("\n")
 }
 
-/// What prints in place of a character a terminal would act on: a control character, or one
-/// of the nine that embed, override or isolate the direction of the text after them
-/// ([UAX #9](https://www.unicode.org/reports/tr9/#Explicit_Directional_Formatting_Characters)).
-fn replacement(c: char) -> Option[&Str] {
-    if c == '\t' {
-        return Some("    ")
-    }
-    let is_control = c < ' ' || c >= '\x7f' && c <= '\u{9f}'
-    let is_direction = c >= '\u{202a}' && c <= '\u{202e}' || c >= '\u{2066}' && c <= '\u{2069}'
-    if is_control || is_direction { Some("\u{fffd}") } else { None }
-}
-
 /// The cells of what `c` prints as.
 fn cells(c: char) -> usize {
-    match replacement(c) {
-        // Each is of characters of one cell.
-        Some(text) => count(text),
-        None => width.cells(c),
+    if c == '\t' {
+        TAB.len()
+    } else if is_hidden(c) {
+        "\\u{}".len() + CODE_DIGITS
+    } else {
+        width.cells(c)
     }
-}
-
-fn count(text: &Str) -> usize {
-    mut count = 0_usize
-    for _ in text.chars() {
-        count += 1
-    }
-    count
 }
 
 /// Holds what prints of the bytes `start..end` of `text` to `expected`.
@@ -257,10 +248,22 @@ test "a caret stands under its character" fn(heap: Heap) {
     // "日" is three bytes and two cells.
     renders(heap, "日x", 3, 4, "a.hype:1:2: error: the number has no digit\n日x\n  ^\n")
     renders(heap, "日x", 0, 3, "a.hype:1:1: error: the number has no digit\n日x\n^^\n")
-    // A tab is four, and a control character one.
+    // A tab is four, and the escape of a character nobody sees eight.
     renders(heap, "\tx", 1, 2, "a.hype:1:2: error: the number has no digit\n    x\n    ^\n")
-    renders(heap, "\x1bx", 1, 2, "a.hype:1:2: error: the number has no digit\n\u{fffd}x\n ^\n")
-    renders(heap, "\u{202e}x", 0, 3, "a.hype:1:1: error: the number has no digit\n\u{fffd}x\n^\n")
+    renders(
+        heap,
+        "\x1bx",
+        1,
+        2,
+        "a.hype:1:2: error: the number has no digit\n\\u{001B}x\n        ^\n",
+    )
+    renders(
+        heap,
+        "\u{202e}x",
+        0,
+        3,
+        "a.hype:1:1: error: the number has no digit\n\\u{202E}x\n^^^^^^^^\n",
+    )
     // A combining mark, bytes 1..3, is marked with the letter it is drawn over.
     renders(heap, "e\u{301}x", 1, 3, "a.hype:1:2: error: the number has no digit\ne\u{301}x\n^\n")
     renders(heap, "e\u{301}x", 3, 4, "a.hype:1:3: error: the number has no digit\ne\u{301}x\n ^\n")
@@ -286,6 +289,6 @@ test "a note follows with a place or without" fn(heap: Heap) {
     diagnostic.render(&files, &mut out)
     assert(
         out.as_str() ==
-            "a.hype: warning: one    two\u{fffd}\na.hype:2:1: note: here\ncd\n^^\nnote: a remark\n",
+            "a.hype: warning: one    two\\u{001B}\na.hype:2:1: note: here\ncd\n^^\nnote: a remark\n",
     )
 }

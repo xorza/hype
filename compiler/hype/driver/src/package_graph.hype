@@ -525,7 +525,7 @@ impl PackageGraph {
             None => join(heap, address.as_str(), origin.folder.as_str()),
         }
         let folder = match self.reader {
-            .Command => Folder(
+            .Command | .Formatter => Folder(
                 shown: shown.move(),
                 at: String.from(heap, real.as_str()),
                 real: real.move(),

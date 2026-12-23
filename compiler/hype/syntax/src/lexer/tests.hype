@@ -733,11 +733,45 @@ test "characters that start no token are one invalid token" fn(heap: Heap) {
         &["Ident x", "Eq =", "Invalid 日本;", "Ident y"],
         &[error(kind, 4, 11)],
     )
-    let texts = ["#", "$", ";", "\\", "`", "~", "\0", "\u{c}", "é", "\u{feff}", "\u{a0}"]
+    let texts = ["#", "$", ";", "\\", "`", "~", "é", "\u{a0}"]
     for text in &texts {
         let expected = String.from(heap, "Invalid ${text}")
         lexes_with(heap, *text, &[expected.as_str()], &[error(kind, 0, text.len())])
     }
     // It is no token that ends a statement.
     lexes_with(heap, "#\na", &["Invalid #", "Ident a"], &[error(kind, 0, 1)])
+}
+
+test "what nobody sees is told of and passed over" fn(heap: Heap) {
+    let mark = SyntaxErrorKind.ByteOrderMark
+    let letters = ["Ident a", "Ident b"]
+    // A mark is three bytes, and what is after it on its line is the first there.
+    lexes_with(heap, "\u{feff}a b", &letters, &[error(mark, 0, 3)])
+    lexes_with(heap, "\u{feff}//! a", &["ModuleDoc //! a"], &[error(mark, 0, 3)])
+    let between = [
+        (text: "a\u{feff}b", c: '\u{feff}', end: 4_usize),
+        (text: "a\0b", c: '\0', end: 2),
+        (text: "a\u{7f}b", c: '\u{7f}', end: 2),
+        (text: "a\u{85}b", c: '\u{85}', end: 3),
+        (text: "a\rb", c: '\r', end: 2),
+    ]
+    for case in &between {
+        let errors = [error(SyntaxErrorKind.Hidden(case.c), 1, case.end)]
+        lexes_with(heap, case.text, &letters, &errors)
+    }
+    lexes_with(heap, "a\tb", &letters, &[])
+    let ends = [
+        (text: "// \u{202a}\u{202e}", first: '\u{202a}', last: '\u{202e}'),
+        (text: "// \u{2066}\u{2069}", first: '\u{2066}', last: '\u{2069}'),
+    ]
+    for case in &ends {
+        let first = error(SyntaxErrorKind.Hidden(case.first), 3, 6)
+        let last = error(SyntaxErrorKind.Hidden(case.last), 6, 9)
+        lexes_with(heap, case.text, &[], &[first, last])
+    }
+    // Their neighbours are seen, or turn nothing.
+    lexes_with(heap, "// \u{2029}\u{202f}\u{2065}\u{206a}\u{a0}", &[], &[])
+    let text = error(SyntaxErrorKind.Hidden('\u{202e}'), 1, 4)
+    lexes_with(heap, "\"\u{202e}\"", &["StrStart \"", "StrText \u{202e}", "StrEnd \""], &[text])
+    lexes_with(heap, "'\\u{202e}'", &["Char '\\u{202e}'"], &[])
 }

@@ -11,6 +11,7 @@ mod ast;
 mod error;
 mod escape;
 mod function;
+mod hidden;
 mod lexer;
 mod name;
 mod node;

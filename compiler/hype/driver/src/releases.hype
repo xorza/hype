@@ -148,7 +148,7 @@ impl Releases {
     /// ask again at each change where it is not there.
     fn may_fetch(self: &Self, origin: &Origin, by: &Str) -> Result[(), LoadError] {
         match self.reader {
-            .Command => Ok(()),
+            .Command | .Formatter => Ok(()),
             .Editor(_) => fail unusable(
                 self.heap,
                 by,

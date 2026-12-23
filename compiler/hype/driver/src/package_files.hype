@@ -5,6 +5,7 @@ use manifest.package.MANIFEST_FILE
 use manifest.workspace.{ROOT, WORKSPACE_FILE}
 use reader.Reader
 use sema.program.module.{EXTENSION, FOLDER}
+use source.hidden_char.BYTE_ORDER_MARK
 use source.source_file.SourceFile
 use std.alloc.Heap
 use std.fs.{File, Fs, OpenMode}
@@ -151,6 +152,9 @@ pub fn read_as(
     let text = match reader.text(heap, path) {
         Some(text) => String.from(heap, text),
         None => of_path(heap, path, read_text(heap, path))?,
+    }
+    if reader is .Formatter && text.as_str().strip_prefix(BYTE_ORDER_MARK) is Some(bare) {
+        return source(heap, shown.move(), String.from(heap, bare))
     }
     source(heap, shown.move(), text.move())
 }
