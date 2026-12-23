@@ -37,7 +37,7 @@ comptime SHAPES: &Str = """
     """
 
 /// The text with no mark, and where it was.
-fn unmarked(heap: Heap, text: &Str) -> (text: String, cursor: usize) {
+pub fn unmarked(heap: Heap, text: &Str) -> (text: String, cursor: usize) {
     let (before:, after:) = text.split_once("|") else { panic("a cursor") }
     (text: String.from(heap, "${before}${after}"), cursor: before.len())
 }

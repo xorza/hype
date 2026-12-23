@@ -1,0 +1,286 @@
+//! A name is changed where it stands for one thing, and not where the program would be another.
+
+use references.references
+use rename.rename
+use sema.program.Program
+use sema.program.package.{Chooser, PackagePlace, Role}
+use source.source_file.{FileId, SourceFile}
+use std.alloc.Heap
+use std.cmp.Eq
+use std.iter.Iterator
+use std.panic.{assert, panic}
+use std.string.String
+use target.platform.Target
+use writing_tests.unmarked
+
+/// A checked program of a package in `/w` that depends on one in `/other`.
+fn program(heap: Heap, main: &Str, shapes: &Str) -> Program {
+    let target = Target.from_name("aarch64-linux") else { panic("it is a target") }
+    mut program = Program.for_editor(heap, target, None)
+    let place = PackagePlace(
+        workspace: None,
+        role: Role.Built,
+        chooser: Chooser.Root,
+        release: None,
+    )
+    let package = program.add_package(file(heap, "/w/package.hype", "name = \"a.b\""), place)
+    program.add_module(package, &["main"], file(heap, "/w/src/main.hype", main)).drop()
+    program.add_module(package, &["shapes"], file(heap, "/w/src/shapes.hype", shapes)).drop()
+    let place = PackagePlace(
+        workspace: None,
+        role: Role.Dependency,
+        chooser: Chooser.Root,
+        release: None,
+    )
+    let other = program.add_package(file(heap, "/other/package.hype", "name = \"a.other\""), place)
+    let text = "pub fn far(near: u8) { }\n"
+    program.add_module(other, &["far"], file(heap, "/other/src/far.hype", text)).drop()
+    let name = program.symbols.intern("other")
+    program.add_dependency(package, name, other)
+    program.check()
+    program
+}
+
+fn file(heap: Heap, name: &Str, text: &Str) -> SourceFile {
+    SourceFile.new(heap, String.from(heap, name), String.from(heap, text)) catch _ {
+        panic("a short text")
+    }
+}
+
+comptime MAIN: FileId = FileId.new(1)
+comptime SHAPES: FileId = FileId.new(2)
+
+/// Both texts with the name at the mark changed to `name`, or why it is not.
+fn renamed(heap: Heap, marked: &Str, shapes: &Str, name: &Str) -> String {
+    let (text: main, cursor:) = unmarked(heap, marked)
+    let before = program(heap, main.as_str(), shapes)
+    match rename(&before, "/w", MAIN, cursor, name) {
+        Ok(rename) => {
+            let main = rename.text_of(heap, MAIN, main.as_str()) else main.move()
+            let shapes = rename.text_of(heap, SHAPES, shapes) else String.from(heap, shapes)
+            let after = program(heap, main.as_str(), shapes.as_str())
+            rename.refusal(&after) else String.from(heap, "${main}--\n${shapes}")
+        },
+        Err(why) => why.move(),
+    }
+}
+
+@test
+fn a_name_is_changed_wherever_it_stands_for_the_same(heap: Heap) {
+    let point = "pub struct Point { pub x: u8 }\nimpl Point { fn new() -> Self { Point(x: 1) } }\n"
+    let cases = [
+        (
+            text: "use shapes.Point\nfn f(p: Po|int) -> Point { let Point(x:) = p\n Point(x:) }\n",
+            shapes: point,
+            name: "Spot",
+            // `Self` stays, as it stands for no name.
+            renamed:
+                "use shapes.Spot\nfn f(p: Spot) -> Spot { let Spot(x:) = p\n Spot(x:) }\n--\npub struct Spot { pub x: u8 }\nimpl Spot { fn new() -> Self { Spot(x: 1) } }\n",
+        ),
+        // One name is short for the field and the binding, and the binding is meant there.
+        (
+            text: "use shapes.Point\nfn f(p: Point) -> Point { let Point(x:) = p\n Point(x|:) }\n",
+            shapes: "pub struct Point { pub x: u8 }\n",
+            name: "across",
+            renamed:
+                "use shapes.Point\nfn f(p: Point) -> Point { let Point(x: across) = p\n Point(x: across) }\n--\npub struct Point { pub x: u8 }\n",
+        ),
+        (
+            text:
+                "use shapes.Point\nfn f(p: Point) -> u8 { let Point(x:) = p\n let q = Point(x:\n)\n q.|x + x }\n",
+            shapes: "pub struct Point { pub x: u8 }\n",
+            name: "across",
+            renamed:
+                "use shapes.Point\nfn f(p: Point) -> u8 { let Point(across: x) = p\n let q = Point(across: x\n)\n q.across + x }\n--\npub struct Point { pub across: u8 }\n",
+        ),
+        // The field of a tuple is another thing than what it holds.
+        (
+            text: "fn f() -> u8 { let a| = 1_u8\n let t = (a:, b: a)\n t.a }\n",
+            shapes: "",
+            name: "d",
+            renamed: "fn f() -> u8 { let d = 1_u8\n let t = (a: d, b: d)\n t.a }\n--\n",
+        ),
+        (
+            text:
+                "struct S { n: u8 }\nfn f[T](t: &T, na|me: u8) -> (name: u8) {\n comptime for one in T.fields { one.name.len().drop() }\n (name:) }\nfn main() { f(&S(n: 1), 2).drop() }\n",
+            shapes: "",
+            name: "other",
+            renamed:
+                "struct S { n: u8 }\nfn f[T](t: &T, other: u8) -> (name: u8) {\n comptime for one in T.fields { one.name.len().drop() }\n (name: other) }\nfn main() { f(&S(n: 1), 2).drop() }\n--\n",
+        ),
+        // An item of a trait has one name there and in each impl.
+        (
+            text:
+                "use shapes.Area\nstruct S { }\nimpl Area for S { fn ar|ea(self: &Self) { } }\nfn f(s: S) { s.area() }\nfn area() { }\n",
+            shapes: "pub trait Area { fn area(self: &Self) }\n",
+            name: "size",
+            renamed:
+                "use shapes.Area\nstruct S { }\nimpl Area for S { fn size(self: &Self) { } }\nfn f(s: S) { s.size() }\nfn area() { }\n--\npub trait Area { fn size(self: &Self) }\n",
+        ),
+        (
+            text:
+                "use shapes.Area\nstruct S { }\nimpl Area for S { type Unit = u8 }\nfn f[A: Area](a: A.Un|it) { a.drop() }\n",
+            shapes: "pub trait Area { type Unit }\n",
+            name: "Of",
+            renamed:
+                "use shapes.Area\nstruct S { }\nimpl Area for S { type Of = u8 }\nfn f[A: Area](a: A.Of) { a.drop() }\n--\npub trait Area { type Of }\n",
+        ),
+        (
+            text:
+                "effect Log { fn add(self: &mut Self) }\nstruct L { }\nimpl Log for L { fn add(self: &mut Self) { } }\nfn f() uses Log { Log.a|dd() }\n",
+            shapes: "",
+            name: "put",
+            renamed:
+                "effect Log { fn put(self: &mut Self) }\nstruct L { }\nimpl Log for L { fn put(self: &mut Self) { } }\nfn f() uses Log { Log.put() }\n--\n",
+        ),
+        // Another binding of the same name stays.
+        (
+            text: "fn f(a: &u8, b: &u8) -> &u8 from a| { let a = a\n a }\n",
+            shapes: "",
+            name: "c",
+            renamed: "fn f(c: &u8, b: &u8) -> &u8 from c { let a = c\n a }\n--\n",
+        ),
+        // Code that is not read is no place of a binding of another function, or of what is another module's.
+        (
+            text: "fn f(a|: u8) { }\nfn g() { comptime if false { a } }\n",
+            shapes: "",
+            name: "b",
+            renamed: "fn f(b: u8) { }\nfn g() { comptime if false { a } }\n--\n",
+        ),
+        (
+            text: "fn fr|ee() { }\n",
+            shapes: "fn g() { comptime if false { free() } }\n",
+            name: "loose",
+            renamed: "fn loose() { }\n--\nfn g() { comptime if false { free() } }\n",
+        ),
+        (
+            text: "fn f[T|](a: T) -> T { a }\n",
+            shapes: "",
+            name: "U",
+            renamed: "fn f[U](a: U) -> U { a }\n--\n",
+        ),
+        (
+            text:
+                "use shapes.Shape\nfn f(s: Shape) { match s { .Do|t => { }, Shape.Line => { }, } }\n",
+            shapes: "pub enum Shape { Dot, Line }\n",
+            name: "Point",
+            renamed:
+                "use shapes.Shape\nfn f(s: Shape) { match s { .Point => { }, Shape.Line => { }, } }\n--\npub enum Shape { Point, Line }\n",
+        ),
+    ]
+    for case in &cases {
+        let renamed = renamed(heap, case.text, case.shapes, case.name)
+        assert(renamed.as_str() == case.renamed)
+    }
+}
+
+@test
+fn a_name_stays_where_another_would_make_another_program(heap: Heap) {
+    let cases = [
+        // Taken, and the other way round: what was there would be hidden, or found.
+        (
+            text: "use shapes.free\nfn f() { fre|e() }\nfn g() { }\n",
+            name: "g",
+            why: "the program would be wrong: `g` is already declared",
+        ),
+        (
+            text: "fn f(a|: u8) -> u8 { let b = 2_u8\n a + b }\n",
+            name: "b",
+            why: "a name would stand for another thing, at /w/src/main.hype:2:2",
+        ),
+        (
+            text: "fn f() -> u8 { let a| = 1_u8\n { let b = 2_u8\n b + a } }\n",
+            name: "b",
+            why: "a name would stand for another thing, at /w/src/main.hype:3:6",
+        ),
+        (
+            text: "fn f() -> u8 { let a| = 1_u8\n missing }\n",
+            name: "missing",
+            why: "a name would stand for another thing, at /w/src/main.hype:2:2",
+        ),
+        (
+            text: "struct Sp|ot { }\n",
+            name: "Option",
+            why:
+                "the program would be wrong: `Option` is the language's name, and a program cannot declare it",
+        ),
+        (
+            text: "fn m|ain() { }\n",
+            name: "b",
+            why: "a system starts the function `main`, by its name",
+        ),
+        // No name.
+        (text: "fn f() { let a| = 1_u8 }\n", name: "1b", why: "`1b` is not a name"),
+        (text: "fn f() { let a| = 1_u8 }\n", name: "if", why: "`if` is not a name"),
+        // What is not a person's to name.
+        (
+            text: "use other.far.far\nfn f() { fa|r(1) }\n",
+            name: "b",
+            why: "`far` is declared outside of this folder, in /other/src/far.hype",
+        ),
+        (text: "use sha|pes\n", name: "b", why: "a module has the name of its file"),
+        (text: "fn f(a: u|8) { }\n", name: "b", why: "nothing here has a name to change"),
+        (
+            text: "struct S { }\nimpl S { fn f(self: &Se|lf) { } }\n",
+            name: "b",
+            why: "`Self` stands for `S`, whose name may be changed",
+        ),
+        (
+            text: "unsafe extern fn wri|te(a: u8)\n",
+            name: "b",
+            why: "`write` is the name of a function of another language",
+        ),
+        // Not all of the program is known.
+        (
+            text: "use shapes.free\nfn f() { comptime if false { free() } }\nfn g() { fr|ee() }\n",
+            name: "loose",
+            why: "it is not known what `free` stands for at /w/src/main.hype:2:30",
+        ),
+        (
+            text: "fn f() { let a| = 1_u8 }\nfn g( {",
+            name: "b",
+            why: "/w/src/main.hype has a syntax error, so not all its names are known",
+        ),
+        (
+            text:
+                "struct S|pot { }\nfn f[T](a: T) { comptime for x in T.fields { let s = Spot() } }\n",
+            name: "B",
+            why: "it is not known what `Spot` stands for at /w/src/main.hype:2:54",
+        ),
+        (
+            text: "fn f(a|: u8) { comptime if false { a } }\n",
+            name: "b",
+            why: "it is not known what `a` stands for at /w/src/main.hype:1:35",
+        ),
+    ]
+    for case in &cases {
+        let why = renamed(heap, case.text, "pub fn free() { }\n", case.name)
+        assert(why.as_str() == case.why)
+    }
+}
+
+@test
+fn references_are_of_every_file(heap: Heap) {
+    let text =
+        "use shapes.{Area, free}\nstruct S { }\nimpl Area for S { fn area(self: &Self) { free() } }\nfn f(s: S) { s.ar|ea() }\n"
+    let shapes =
+        "pub trait Area { fn area(self: &Self) }\npub fn free() { }\nfn g[T: Area](t: T) { t.area() }\n"
+    let (text:, cursor:) = unmarked(heap, text)
+    let program = program(heap, text.as_str(), shapes)
+    for (has_declaration:, expected:) in &[
+        (
+            has_declaration: true,
+            expected: " main.hype:3:22 main.hype:4:16 shapes.hype:1:21 shapes.hype:3:25",
+        ),
+        (has_declaration: false, expected: " main.hype:4:16 shapes.hype:3:25"),
+    ] {
+        mut places = String.new(heap)
+        for place in &references(&program, MAIN, cursor, *has_declaration) {
+            let source = &program.files()[place.file]
+            let at = source.line_col(place.span.start)
+            let name = source.name().strip_prefix("/w/src/") else source.name()
+            places.append(" ${name}:${at.line + 1}:${at.col + 1}")
+        }
+        assert(places.as_str() == *expected)
+    }
+}

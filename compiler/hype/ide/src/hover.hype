@@ -61,6 +61,7 @@ fn said_of(program: &Program, meaning: Meaning) -> Option[String] {
                 _ => return None,
             }
         },
+        .Undeclared => return None,
     }
     said.append("\n```")
     let docs = docs_text(program, file, docs)

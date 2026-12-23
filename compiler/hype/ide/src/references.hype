@@ -1,0 +1,111 @@
+//! What has one name over a whole program.
+
+use names.{declared_at, def_of, named, names_of}
+use sema.program.Program
+use sema.program.def.{DefId, Parent}
+use sema.program.impl_block.ImplOf
+use sema.program.member_key.NodeKey
+use sema.program.record.Meaning
+use source.source_file.FileId
+use source.span.Location
+use std.cmp.Eq
+use std.iter.Iterator
+use std.vec.Vec
+
+/// What must have the name that `meaning` has: a function of a trait and that of each impl of it are one, and
+/// so are the types.
+pub fn with_its_kin(program: &Program, meaning: Meaning) -> Vec[Meaning] {
+    mut kin: Vec[Meaning] = Vec.from(program.heap, [meaning])
+    let node = match meaning {
+        .Declared(node) => node,
+        _ => return kin,
+    }
+    let item = trait_item(program, node) else { return kin }
+    push_node(program, item, &mut kin)
+    for def in program.defs.ids() {
+        let of = program.defs[def]
+        if of.name == program.defs[item].name &&
+                trait_of(program, of.parent) == trait_of(program, program.defs[item].parent) {
+            push_node(program, def, &mut kin)
+        }
+    }
+    kin
+}
+
+/// Instances of one function are of one node.
+fn push_node(program: &Program, def: DefId, kin: &mut Vec[Meaning]) {
+    let node = NodeKey(file: program.def_file(def), node: program.defs[def].node)
+    if !kin.contains(&Meaning.Declared(node)) {
+        kin.push(Meaning.Declared(node))
+    }
+}
+
+/// The item of a trait that a node declares, there or in an impl.
+fn trait_item(program: &Program, node: NodeKey) -> Option[DefId] {
+    let def = def_of(program, node)?
+    let of = program.defs[def]
+    let trait_def = trait_of(program, of.parent)?
+    for item in program.defs.ids() {
+        if program.defs[item].name == of.name &&
+                program.defs[item].parent == Parent.Trait(trait_def) {
+            return Some(item)
+        }
+    }
+    None
+}
+
+/// The trait whose item is declared in `parent`.
+fn trait_of(program: &Program, parent: Parent) -> Option[DefId] {
+    match parent {
+        .Trait(def) => Some(def),
+        .Impl(block) => match program.impls[block].of {
+            .Trait(header: .Done(Ok(header)), ..) => Some(header.def),
+            _ => None,
+        },
+        .Module | .Body(..) => None,
+    }
+}
+
+/// The places in all files that mean one of what is meant at `offset`, in the order they are in. The program
+/// is checked to its end.
+pub fn references(
+    program: &Program,
+    file: FileId,
+    offset: usize,
+    has_declaration: bool,
+) -> Vec[Location] {
+    mut places: Vec[Location] = Vec.new(program.heap)
+    let named = named(program, file, offset) else { return places }
+    mut meant: Vec[Meaning] = Vec.new(program.heap)
+    for meaning in &named.meanings {
+        for one in &with_its_kin(program, *meaning) {
+            meant.push(*one)
+        }
+    }
+    mut declared: Vec[Location] = Vec.new(program.heap)
+    for meaning in &meant {
+        if declared_at(program, *meaning) is Some(place) {
+            declared.push(place)
+        }
+    }
+    mut starts: Vec[usize] = Vec.new(program.heap)
+    for in_file in program.files().ids() {
+        let names = names_of(program, in_file) else { continue }
+        starts.clear()
+        for (key: name, ..) in names {
+            if meant.contains(&name.meaning) {
+                starts.push(name.start)
+            }
+        }
+        starts.as_mut_slice().sort()
+        let tokens = program.ast(in_file).tokens()
+        for start in &starts {
+            let place = program.token_location(in_file, tokens.at(*start))
+            // Both of what a short name stands for may be meant.
+            if places.last() != Some(&place) && (has_declaration || !declared.contains(&place)) {
+                places.push(place)
+            }
+        }
+    }
+    places
+}

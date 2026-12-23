@@ -38,11 +38,6 @@ file it shows.
   one more state to keep; the type at each node, which nothing shows.
 - **Completion puts a name where the cursor is, and checks that body**, as IntelliJ and rust-analyzer do. So `x.` parses,
   and the type of `x` says what follows.
-- **References are found by text first**: an import cannot rename and nothing is exported again, so a file that uses a name
-  holds it. The files that hold it have their bodies checked, and the record says which are meant. Refused: an index kept
-  up to date.
-- **Renaming refuses what it cannot do right**: a name taken in some place it would reach, a declaration in a fetched
-  package, a program with a syntax error.
 - **Two packages, `ide` and `lsp`**, with no I/O. The first answers in places and names of Hype and knows no protocol;
   the second is messages in, messages out, with the JSON it needs, written here as nothing is depended on. The driver has the
   streams, the files and the clock. As rust-analyzer's
@@ -105,7 +100,8 @@ Taken while the batches were done:
   a value's type, a module or the names in scope. Refused: a search of the tree in `ide`, which would name each thing by a
   second set of rules.
 - **It takes a program of its own, read before the one of the text as it is**, which then takes its trees. So it costs one
-  more reading of the declarations, and none where the next letter only filters the list. Refused: the name put in the one
+  more reading of the declarations, 68 ms to the answer at 65,000 lines, and none where the next letter only filters the
+  list. Refused: the name put in the one
   program, whose errors would tell of it.
 - **A name of another module is offered once a letter is written**, 100 of them at most, after all others, with the `use` it
   takes as the formatter writes it. So is a method whose trait is not in scope.
@@ -113,13 +109,27 @@ Taken while the batches were done:
   would keep the program of a text that is gone.
 - **The parameters of a call are found by its tokens**, as a call that is being written has no tree yet. A field is the
   active one by its name.
+- **References and renaming wait for the whole check**, 1.3 s after the last change at 65,000 lines, and nothing where it is
+  done, as the record then has every use. Refused: the files that hold the name's text checked first, a second order of the
+  check for the one second after a change.
+- **A new name is tried**: the program is read again with it, and the rename is refused unless it has as many errors as before
+  and every name stands for what it did. So a name that is hidden, taken, or has a meaning to the compiler is found by the
+  rules of the language, not by a list of cases beside them. gopls
+  [checks each scope](https://github.com/golang/tools/blob/master/gopls/internal/golang/rename_check.go) in place of it, and
+  says where it does not. It costs one whole check, 1.4 s at 65,000 lines.
+- **A rename is refused where the check does not know a name**: one with the same text in a `comptime` branch that is not
+  taken, or in a function that reflects and has no instance, where it may stand for the thing. So is one of what is declared
+  outside of the workspace's folder, or in a program with a syntax error. Refused: a rename with a warning, as a
+  protocol without a place for it would hide one.
+- **An item of a trait and that of each impl of it are one name**, for references too.
+- **Of a field written short, the binding is renamed**: `Point(x:)` becomes `Point(x: y)`. The field is where it is declared
+  or read by `p.x`.
 
 ## Plan
 
 Each batch works in Zed when it ends. Tests are texts with a mark at the cursor and the answer beside them, and a few whole
 conversations through the executable.
 
-- [ ] **7. References and renaming**, over the workspace.
 - [ ] **8. Colors and hints**: semantic tokens, and the types of bindings that state none.
 
 Done when all of it works in Zed on this repository within the limit.

@@ -33,7 +33,7 @@ impl Failure {
             .BadParams => -32602,
             .NotStarted => -32002,
             .Changed => -32801,
-            .TooMany => -32803,
+            .TooMany => REQUEST_FAILED,
         }
     }
 
@@ -49,6 +49,9 @@ impl Failure {
         }
     }
 }
+
+/// Of a request that is right, and that the server says no to.
+pub comptime REQUEST_FAILED = -32803_i32
 
 /// `DiagnosticSeverity`
 pub comptime SEVERITY_ERROR = 1_u8

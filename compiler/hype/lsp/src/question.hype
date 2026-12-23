@@ -6,10 +6,13 @@ use ide.completion.AskedText
 use ide.hover.hover
 use ide.names.{definitions, type_definitions, uses_in_file}
 use ide.parameters.parameters
+use ide.references.references
+use ide.rename.renamable
 use json.Value
 use json_writer.JsonWriter
 use offers.{write_markdown, write_parameters}
 use position.{Encoding, Position, offset, write_range}
+use protocol.Failure
 use sema.program.Program
 use source.source_file.FileId
 use source.span.Location
@@ -31,32 +34,86 @@ pub struct Question {
     pub at: Position,
 }
 
-@derive(Copy, Eq)
+@derive(Eq)
 pub enum QuestionKind {
     Hover,
     Definition,
     TypeDefinition,
     Uses,
     Parameters,
+    /// Whether the name may be changed.
+    Renamable,
+    References(has_declaration: bool),
     /// Of what may be written, which takes a program of its own: the text with a name at the place.
     Completion,
+    /// Of another name, which is tried in a program of its own.
+    Rename(name: String),
+}
+
+/// How much is known before a question is answered.
+@derive(Copy, Eq)
+pub enum Reach {
+    /// The bodies of the question's file are checked.
+    File,
+    /// All is.
+    Program,
 }
 
 /// The file a question is about, whose bodies are checked.
 @derive(Copy)
-pub struct Checked { pub program: &Program, pub file: FileId }
+pub struct Checked {
+    pub program: &Program,
+    pub file: FileId,
+    /// The folder of the workspace.
+    pub folder: &Str,
+}
 
 impl QuestionKind {
-    pub fn of_method(method: &Str) -> Option[QuestionKind] {
-        Some(match method {
-            "textDocument/hover" => QuestionKind.Hover,
-            "textDocument/definition" => QuestionKind.Definition,
-            "textDocument/typeDefinition" => QuestionKind.TypeDefinition,
-            "textDocument/documentHighlight" => QuestionKind.Uses,
-            "textDocument/signatureHelp" => QuestionKind.Parameters,
-            "textDocument/completion" => QuestionKind.Completion,
-            _ => return None,
-        })
+    /// What `method` asks with `params`. `None` where it is no method of these, and an error where the
+    /// parameters lack what it takes.
+    pub fn of_method(
+        heap: Heap,
+        method: &Str,
+        params: Option[Value],
+    ) -> Option[Result[QuestionKind, Failure]] {
+        match method {
+            "textDocument/references" => {
+                return Some(match wants_declaration(params) {
+                    Some(has_declaration) => Ok(QuestionKind.References(has_declaration)),
+                    None => Err(Failure.BadParams),
+                })
+            },
+            "textDocument/rename" => {
+                return Some(match new_name(params) {
+                    Some(name) => Ok(QuestionKind.Rename(String.from(heap, name))),
+                    None => Err(Failure.BadParams),
+                })
+            },
+            _ => { },
+        }
+        Some(
+            Ok(match method {
+                "textDocument/hover" => QuestionKind.Hover,
+                "textDocument/definition" => QuestionKind.Definition,
+                "textDocument/typeDefinition" => QuestionKind.TypeDefinition,
+                "textDocument/documentHighlight" => QuestionKind.Uses,
+                "textDocument/signatureHelp" => QuestionKind.Parameters,
+                "textDocument/prepareRename" => QuestionKind.Renamable,
+                "textDocument/completion" => QuestionKind.Completion,
+                _ => return None,
+            }),
+        )
+    }
+
+    /// What it is answered from. `None` of one that has a program of its own.
+    pub fn reach(self: &Self) -> Option[Reach] {
+        match self {
+            .Hover | .Definition | .TypeDefinition | .Uses | .Parameters | .Renamable => {
+                Some(Reach.File)
+            },
+            .References(_) => Some(Reach.Program),
+            .Completion | .Rename(_) => None,
+        }
     }
 }
 
@@ -72,22 +129,28 @@ impl Question {
         AskedText.new(heap, document.source.text(), at)
     }
 
-    /// Writes the answer of a kind that reads what is written, `null` where there is nothing to say.
+    /// The document it is of.
+    pub fn document(self: &Self, documents: &Documents) -> &Document from documents {
+        documents.get(self.name.as_str()) else { panic("the questions of a document end with it") }
+    }
+
+    /// Writes the answer of a kind that has a reach, `null` where there is nothing to say, or gives why there is
+    /// none.
     pub fn write_answer(
         self: &Self,
         checked: Checked,
         documents: &Documents,
         encoding: Encoding,
         json: &mut JsonWriter,
-    ) {
-        let Checked(program:, file:) = checked
+    ) -> Result[(), String] {
+        let Checked(program:, file:, folder:) = checked
         let source = &program.files()[file]
         let at = offset(source, self.at, encoding)
-        match self.kind {
+        match &self.kind {
             .Hover => {
                 let hover = hover(program, file, at) else {
                     json.plain("null")
-                    return
+                    return Ok(())
                 }
                 json.open_object()
                 json.name("contents")
@@ -121,8 +184,22 @@ impl Question {
                     json.plain("null")
                 }
             },
-            .Completion => panic("it is answered of a program of its own"),
+            .Renamable => {
+                let of = renamable(program, folder, file, at)?
+                json.open_object()
+                json.name("range")
+                write_range(source, of.at, encoding, json)
+                json.name("placeholder")
+                json.text(of.name.as_str())
+                json.close_object()
+            },
+            .References(has_declaration) => {
+                let places = references(program, file, at, *has_declaration)
+                write_locations(program, places.as_slice(), documents, encoding, json)
+            },
+            .Completion | .Rename(_) => panic("it is answered of a program of its own"),
         }
+        Ok(())
     }
 }
 
@@ -144,6 +221,14 @@ fn write_locations(
         json.close_object()
     }
     json.close_list()
+}
+
+fn wants_declaration(params: Option[Value]) -> Option[bool] {
+    Some(params?.get("context")?.get("includeDeclaration")?.is_true())
+}
+
+fn new_name(params: Option[Value]) -> Option[&Str] {
+    params?.get("newName")?.text()
 }
 
 /// The place that the parameters of a request name.

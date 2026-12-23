@@ -3,7 +3,7 @@
 use document.Document
 use documents.Documents
 use error_list.{ErrorList, Related, Style}
-use question.Checked
+use question.{Checked, Reach}
 use sema.program.{Program, RUN}
 use sema.program.progress.{check_file, check_more}
 use source.diagnostic.{Diagnostic, Place, Severity}
@@ -179,8 +179,9 @@ impl Workspaces {
         }
     }
 
-    /// Checks the bodies of a document's file, whatever waits, as the editor waits for the answer.
-    pub fn checked(self: &mut Self, document: &Document) -> Standing {
+    /// The program of a document, where as much of it is checked as `reach` says. The bodies of the document's file
+    /// are checked at once, whatever waits, as the editor waits for the answer.
+    pub fn checked(self: &mut Self, document: &Document, reach: Reach) -> Standing {
         let folder = match &document.home {
             .Unasked => return Standing.Waits,
             .Alone => return Standing.Alone,
@@ -197,10 +198,12 @@ impl Workspaces {
             return match &mut workspace.state {
                 .Changed(..) => Standing.Waits,
                 .Unread => Standing.Alone,
+                .Read(stage:, ..) if reach == Reach.Program && *stage != Stage.All =>
+                    Standing.Waits,
                 .Read(program:, ..) => {
                     let file = file_at(program, path) else { return Standing.Alone }
                     check_file(program, file, || false).drop()
-                    Standing.Checked(Checked(program:, file:))
+                    Standing.Checked(Checked(program:, file:, folder: workspace.folder.as_str()))
                 },
             }
         }

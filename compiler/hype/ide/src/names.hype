@@ -29,14 +29,14 @@ pub fn named(program: &Program, file: FileId, offset: usize) -> Option[Named] {
     }
     mut meanings: Vec[Meaning] = Vec.new(program.heap)
     for (key: name, ..) in names_of(program, file)? {
-        if name.start == at.start {
+        if name.start == at.start && name.meaning != Meaning.Undeclared {
             meanings.push(name.meaning)
         }
     }
     if meanings.is_empty() { None } else { Some(Named(at:, meanings: meanings.move())) }
 }
 
-fn names_of(program: &Program, file: FileId) -> Option[&Map[NameUse, ()]] {
+pub fn names_of(program: &Program, file: FileId) -> Option[&Map[NameUse, ()]] {
     program.record.as_ref()?.names_of(file)
 }
 
@@ -59,13 +59,15 @@ pub fn definitions(program: &Program, file: FileId, offset: usize) -> Vec[Locati
     mut places: Vec[Location] = Vec.new(program.heap)
     let named = named(program, file, offset) else { return places }
     for meaning in &named.meanings {
-        places.push(declared_at(program, *meaning))
+        if declared_at(program, *meaning) is Some(place) {
+            places.push(place)
+        }
     }
     places
 }
 
-fn declared_at(program: &Program, meaning: Meaning) -> Location {
-    match meaning {
+pub fn declared_at(program: &Program, meaning: Meaning) -> Option[Location] {
+    Some(match meaning {
         .Declared(node) => {
             program.token_location(node.file, declared_name(program.ast(node.file), node.node))
         },
@@ -73,7 +75,8 @@ fn declared_at(program: &Program, meaning: Meaning) -> Location {
         .Module(module) => {
             Location(file: program.module(module).file(), span: Span(start: 0, end: 0))
         },
-    }
+        .Undeclared => return None,
+    })
 }
 
 /// The name that a node which declares something has.
@@ -112,7 +115,7 @@ fn ty_of(program: &Program, meaning: Meaning) -> Option[TyId] {
     let node = match meaning {
         .Declared(node) => node,
         .Binding(place) => return Some(program.record.as_ref()?.holds_of(place)?.ty),
-        .Module(..) => return None,
+        .Module(..) | .Undeclared => return None,
     }
     let field = program.record.as_ref()?.field_ty(node)
     if field is Some(_) {

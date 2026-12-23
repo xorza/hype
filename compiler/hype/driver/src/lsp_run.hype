@@ -42,8 +42,11 @@ pub fn serve(heap: Heap) -> u8
         }
         // What waits may change what there is to do.
         if !is_waited_for() {
-            if server.work() is Some(work) {
+            if server.work(&mut out) is Some(work) {
                 do_work(heap, &mut server, work.move(), &mut out)
+                continue
+            }
+            if !out.is_empty() {
                 continue
             }
         }

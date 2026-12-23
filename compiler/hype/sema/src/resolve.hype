@@ -674,6 +674,11 @@ impl Resolver {
         }
     }
 
+    /// [`note`](Self::note) of a name that is declared nowhere.
+    pub fn note_undeclared(self: &mut Self, token: TokenId) {
+        self.note(token, Meaning.Undeclared)
+    }
+
     /// [`note`](Self::note) of a name for what `node` of this file declares.
     pub fn note_node(self: &mut Self, token: TokenId, node: NodeId) {
         self.note(token, Meaning.Declared(NodeKey(file: self.file, node:)))

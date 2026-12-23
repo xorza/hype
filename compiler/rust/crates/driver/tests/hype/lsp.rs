@@ -79,7 +79,7 @@ fn quoted(text: &str) -> String {
 /// The request `kind` about a place in the file `uri`.
 fn asked(kind: &str, uri: &str, line: usize, character: usize) -> String {
     format!(
-        r#"{{"id":1,"method":"textDocument/{kind}","params":{{"textDocument":{{"uri":"{uri}"}},"position":{{"line":{line},"character":{character}}}}}}}"#
+        r#"{{"id":1,"method":"textDocument/{kind}","params":{{"textDocument":{{"uri":"{uri}"}},"position":{{"line":{line},"character":{character}}},"context":{{"includeDeclaration":true}},"newName":"other"}}}}"#
     )
 }
 
@@ -301,13 +301,16 @@ fn a_module_named_as_a_manifest_is_a_module() {
 fn no_text_of_a_file_ends_the_server() {
     const MUTANTS_PER_CASE: usize = 2;
     const QUESTIONS_PER_MUTANT: usize = 40;
-    const KINDS: [&str; 6] = [
+    const KINDS: [&str; 9] = [
         "hover",
         "definition",
         "typeDefinition",
         "documentHighlight",
         "completion",
         "signatureHelp",
+        "references",
+        "prepareRename",
+        "rename",
     ];
     const SEED: u64 = 0x9e37_79b9_7f4a_7c15;
 

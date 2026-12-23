@@ -49,7 +49,7 @@ pub fn parameters(program: &Program, file: FileId, offset: usize) -> Option[Para
     let at = tokens.get(written.name).start
     let node = match named(program, file, at)?.meanings.as_slice()[0] {
         .Declared(node) => node,
-        .Binding(_) | .Module(_) => return None,
+        .Binding(_) | .Module(_) | .Undeclared => return None,
     }
     // Where it is declared, nothing calls it.
     let place = definitions(program, file, at)[0]
@@ -192,7 +192,7 @@ fn is_named_through_type(program: &Program, file: FileId, name: TokenId) -> bool
         return Builtin.from_name(text) is Some(_)
     }
     match named.meanings.as_slice()[0] {
-        .Binding(_) | .Module(_) => false,
+        .Binding(_) | .Module(_) | .Undeclared => false,
         .Declared(node) => match program.ast(node.file).node(node.node) {
             .TypeParam(..) => true,
             _ => match def_of(program, node) {

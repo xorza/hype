@@ -22,6 +22,8 @@ pub enum Meaning {
     /// A parameter, or what a pattern binds, by the token that names it first.
     Binding(place: TokenKey),
     Module(module: ModuleId),
+    /// The field of a tuple, or what is read of a type, as `T.fields`: no place declares it.
+    Undeclared,
 }
 
 /// A token of one file.

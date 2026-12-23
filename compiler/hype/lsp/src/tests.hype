@@ -86,7 +86,7 @@ fn said(heap: Heap, server: &mut Server, message: &Str) -> String {
 fn said_of(heap: Heap, server: &mut Server, disk: &Disk, message: &Str) -> String {
     mut out = String.new(heap)
     assert(server.receive(message, &mut out) == Next.Message)
-    while server.work() is Some(work) {
+    while server.work(&mut out) is Some(work) {
         done(heap, server, disk, work.move(), &mut out)
     }
     messages(heap, out.as_str())
@@ -358,7 +358,9 @@ fn a_program_is_checked_from_its_open_files_on(heap: Heap) {
         let close = told_of(heap, &mut server, &disk, "didClose", one.path, 1, "")
         assert(close.as_str() == one.told)
     }
-    assert(server.work() is None)
+    mut out = String.new(heap)
+    assert(server.work(&mut out) is None)
+    assert(out.is_empty())
 }
 
 @test
@@ -376,7 +378,7 @@ fn a_check_stops_where_a_message_waits(heap: Heap) {
     mut out = String.new(heap)
     assert(server.receive(open, &mut out) == Next.Message)
     loop {
-        let work = server.work() else { panic("the check is not done") }
+        let work = server.work(&mut out) else { panic("the check is not done") }
         if work is .Check {
             break
         }
@@ -384,15 +386,15 @@ fn a_check_stops_where_a_message_waits(heap: Heap) {
     }
     server.check(|| true, &mut out)
     assert(out.is_empty())
-    assert(server.work() is Some(.Check))
+    assert(server.work(&mut out) is Some(.Check))
     // Once for the open file and once for all.
     server.check(|| false, &mut out)
     assert(!out.is_empty())
     out.clear()
-    assert(server.work() is Some(.Check))
+    assert(server.work(&mut out) is Some(.Check))
     server.check(|| false, &mut out)
     assert(out.is_empty())
-    assert(server.work() is None)
+    assert(server.work(&mut out) is None)
 }
 
 @test
@@ -431,7 +433,7 @@ fn a_workspace_that_cannot_be_read_says_why_at_its_manifest(heap: Heap) {
     server.placed("file:///w/src/a.hype", Some(String.from(heap, "/w/src/a.hype")), &mut out)
     let homed = Homed(folder: String.from(heap, "/w"), kind: FileKind.Module)
     server.housed("file:///w/src/a.hype", Some(homed.move()), &mut out)
-    assert(server.work() is Some(.Read(..)))
+    assert(server.work(&mut out) is Some(.Read(..)))
     let why = Unread(
         path: String.from(heap, "/w/package.hype"),
         message: String.from(heap, "no such folder"),
@@ -446,7 +448,7 @@ fn a_workspace_that_cannot_be_read_says_why_at_its_manifest(heap: Heap) {
                 "file:///w/package.hype: 0-0 no such folder;\nfile:///w/src/a.hype 1: 0-0 expected",
             ),
     )
-    assert(server.work() is None)
+    assert(server.work(&mut out) is None)
 }
 
 @test
@@ -601,6 +603,162 @@ fn what_may_be_written_is_answered_of_another_text(heap: Heap) {
     }
 }
 
+/// The message that asks `method` of a place in `/w/src/a.hype`, with one more parameter.
+fn question_with(heap: Heap, method: &Str, line: usize, character: usize, more: &Str) -> String {
+    String.from(
+        heap,
+        "{\"id\":7,\"method\":\"textDocument/${method}\",\"params\":{\"textDocument\":{\"uri\":\"file:///w/src/a.hype\"},\"position\":{\"line\":${line},\"character\":${character}},${more}}}",
+    )
+}
+
+@test
+fn a_name_is_changed_in_every_file(heap: Heap) {
+    let disk = disk_of(
+        heap,
+        &[
+            (path: "/w/package.hype", text: MANIFEST),
+            (path: "/w/src/a.hype", text: ""),
+            (path: "/w/src/b.hype", text: "pub struct S { pub n: u8 }\npub fn t() { }\n"),
+        ],
+    )
+    mut server = started(heap, START)
+    // The text of an open file is the editor's.
+    let text = "use b.{S, t}\\nfn a(s: S) -> u8 { t()\\n s.n }"
+    told_of(heap, &mut server, &disk, "didOpen", "/w/src/a.hype", 1, text).drop()
+    let of_a =
+        "{\"uri\":\"file:///w/src/a.hype\",\"range\":{\"start\":{\"line\":0,\"character\":7},\"end\":{\"line\":0,\"character\":8}}},{\"uri\":\"file:///w/src/a.hype\",\"range\":{\"start\":{\"line\":1,\"character\":8},\"end\":{\"line\":1,\"character\":9}}}"
+    let of_b =
+        ",{\"uri\":\"file:///w/src/b.hype\",\"range\":{\"start\":{\"line\":0,\"character\":11},\"end\":{\"line\":0,\"character\":12}}}"
+    let cases = [
+        (
+            method: "references",
+            character: 8_usize,
+            more: "\"context\":{\"includeDeclaration\":false}",
+            said: String.from(heap, "\"result\":[${of_a}]"),
+        ),
+        (
+            method: "references",
+            character: 8,
+            more: "\"context\":{\"includeDeclaration\":true}",
+            said: String.from(heap, "\"result\":[${of_a}${of_b}]"),
+        ),
+        (
+            method: "references",
+            character: 8,
+            more: "\"context\":{}",
+            said: String.from(
+                heap,
+                "\"error\":{\"code\":-32602,\"message\":\"the parameters are not the method's, or their document is not open\"}",
+            ),
+        ),
+        (
+            method: "prepareRename",
+            character: 8,
+            more: "\"a\":0",
+            said: String.from(
+                heap,
+                "\"result\":{\"range\":{\"start\":{\"line\":1,\"character\":8},\"end\":{\"line\":1,\"character\":9}},\"placeholder\":\"S\"}",
+            ),
+        ),
+        (
+            method: "prepareRename",
+            character: 1,
+            more: "\"a\":0",
+            said: String.from(
+                heap,
+                "\"error\":{\"code\":-32803,\"message\":\"nothing here has a name to change\"}",
+            ),
+        ),
+        (
+            method: "rename",
+            character: 8,
+            more: "\"newName\":\"Spot\"",
+            said: String.from(
+                heap,
+                "\"result\":{\"changes\":{\"file:///w/src/a.hype\":[{\"range\":{\"start\":{\"line\":0,\"character\":7},\"end\":{\"line\":0,\"character\":8}},\"newText\":\"Spot\"},{\"range\":{\"start\":{\"line\":1,\"character\":8},\"end\":{\"line\":1,\"character\":9}},\"newText\":\"Spot\"}],\"file:///w/src/b.hype\":[{\"range\":{\"start\":{\"line\":0,\"character\":11},\"end\":{\"line\":0,\"character\":12}},\"newText\":\"Spot\"}]}}",
+            ),
+        ),
+        // Refused as it is asked, and as it is tried.
+        (
+            method: "rename",
+            character: 8,
+            more: "\"newName\":\"if\"",
+            said: String.from(
+                heap,
+                "\"error\":{\"code\":-32803,\"message\":\"`if` is not a name\"}",
+            ),
+        ),
+        (
+            method: "rename",
+            character: 3,
+            more: "\"newName\":\"t\"",
+            said: String.from(
+                heap,
+                "\"error\":{\"code\":-32803,\"message\":\"the program would be wrong: `t` is already declared\"}",
+            ),
+        ),
+        (
+            method: "rename",
+            character: 8,
+            more: "\"newName\":1",
+            said: String.from(
+                heap,
+                "\"error\":{\"code\":-32602,\"message\":\"the parameters are not the method's, or their document is not open\"}",
+            ),
+        ),
+    ]
+    for one in &cases {
+        let asked = question_with(heap, one.method, 1, one.character, one.more)
+        let said = said_of(heap, &mut server, &disk, asked.as_str())
+        assert(said == String.from(heap, "{\"jsonrpc\":\"2.0\",\"id\":7,${one.said}}"))
+    }
+    // The program is of the texts as they are again.
+    let after = question(heap, 7, "hover", "/w/src/a.hype", 1, 8)
+    let said = said_of(heap, &mut server, &disk, after.as_str())
+    assert(said.as_str().contains("pub struct S "))
+}
+
+@test
+fn what_is_asked_of_all_waits_for_all(heap: Heap) {
+    let disk = disk_of(
+        heap,
+        &[(path: "/w/package.hype", text: MANIFEST), (path: "/w/src/a.hype", text: "")],
+    )
+    let more = "\"newName\":\"b\",\"context\":{\"includeDeclaration\":true}"
+    for method in &["references", "rename"] {
+        mut server = started(heap, START)
+        mut out = String.new(heap)
+        let open =
+            "{\"method\":\"textDocument/didOpen\",\"params\":{\"textDocument\":{\"uri\":\"file:///w/src/a.hype\",\"version\":1,\"text\":\"fn a() { }\"}}}"
+        server.receive(open, &mut out).drop()
+        server.receive(question_with(heap, *method, 0, 3, more).as_str(), &mut out).drop()
+        // The place, the home, the program and the open file's bodies come first.
+        for nth in 0..4_usize {
+            let work = server.work(&mut out) else { panic("the check is not done") }
+            assert((work is .Check) == (nth == 3))
+            done(heap, &mut server, &disk, work.move(), &mut out)
+            assert(!out.as_str().contains("\"id\":7"))
+        }
+        while server.work(&mut out) is Some(work) {
+            done(heap, &mut server, &disk, work.move(), &mut out)
+        }
+        assert(out.as_str().contains("\"id\":7,\"result\":"))
+    }
+    // A change ends it, as its place was in the text before.
+    mut server = started(heap, START)
+    told_of(heap, &mut server, &disk, "didOpen", "/w/src/a.hype", 1, "fn a() { }").drop()
+    mut out = String.new(heap)
+    server.receive(question_with(heap, "rename", 0, 3, more).as_str(), &mut out).drop()
+    let change =
+        "{\"method\":\"textDocument/didChange\",\"params\":{\"textDocument\":{\"uri\":\"file:///w/src/a.hype\",\"version\":2},\"contentChanges\":[{\"text\":\"\"}]}}"
+    server.receive(change, &mut out).drop()
+    assert(
+        messages(heap, out.as_str())
+            .as_str()
+            .starts_with("{\"jsonrpc\":\"2.0\",\"id\":7,\"error\":{\"code\":-32801"),
+    )
+}
+
 @test
 fn a_question_waits_for_its_program(heap: Heap) {
     let disk = disk_of(
@@ -638,7 +796,7 @@ fn a_question_waits_for_its_program(heap: Heap) {
     assert(changed.as_str().starts_with("{\"jsonrpc\":\"2.0\",\"id\":2,\"error\":{\"code\":-32801"))
     assert(changed.as_str().lines().count() == 1)
     out.clear()
-    while server.work() is Some(work) {
+    while server.work(&mut out) is Some(work) {
         done(heap, &mut server, &disk, work.move(), &mut out)
     }
     mut answers = String.new(heap)

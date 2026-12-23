@@ -15,6 +15,7 @@ use program.deprecated.note_use
 use program.error.{ArgOf, FieldsOwner, SemaError}
 use program.member_key.MemberKey
 use program.package.Symbol
+use program.record.Meaning
 use program.reported.Reported
 use program.shape.{is_derived, is_shape_of, shape}
 use program.subst.is_concrete
@@ -142,6 +143,7 @@ pub fn tuple_value(
                 continue
             },
         }
+        checker.names.note_undeclared(name)
         let symbol = checker.names.symbol(name)
         let hint = match stated {
             Some(stated) => {
@@ -331,7 +333,12 @@ pub fn field_position(
             }
             (owner: def, node: variant_fields(program, ty, variant)[nth].node)
         },
-        .Tuple(..) => return position,
+        .Tuple(..) => {
+            if name.is_written {
+                program.note(name.at.file, name.at.span.start, Meaning.Undeclared)
+            }
+            return position
+        },
     }
     note_use(program, owner, node, name.symbol, name.at)
     Ok(position)

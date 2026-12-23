@@ -149,7 +149,10 @@ fn read_of(resolver: &mut Resolver, of: Reflected, name: TokenId) -> Result[Refl
         .Text(..) | .Bool(..) | .Index(..) => { fail resolver.error(SemaError.Unsupported(at)) },
     }
     match found {
-        Some(found) => Ok(found),
+        Some(found) => {
+            resolver.note_undeclared(name)
+            Ok(found)
+        },
         None => fail resolver.error(SemaError.NoReflection(what:, at:)),
     }
 }

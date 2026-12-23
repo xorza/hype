@@ -809,6 +809,7 @@ fn tuple_ty(resolver: &mut Resolver, fields: NodeList, visibility: Visibility) -
                 continue
             },
         }
+        resolver.note_undeclared(name)
         let ty = ty(resolver, value, visibility)
         let name_symbol = resolver.symbol(name)
         let is_twice = resolver.tuple_fields[mark..resolver.tuple_fields.len()]

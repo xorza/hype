@@ -8,13 +8,14 @@ use ide.completion.{AskedText, CURSOR_NAME, Completion, completion}
 use ide.file_kind.FileKind
 use ide.folding.folds
 use ide.outline.{Symbol, outline}
+use ide.rename.{Rename, rename}
 use ide.text_edit.format
 use json.{Json, Value}
 use json_writer.JsonWriter
-use offers.{write_completion, write_edit}
-use position.{Encoding, write_range}
-use protocol.{Failure, fold_kind, symbol_kind}
-use question.{Question, QuestionKind, position_of}
+use offers.{write_changes, write_completion, write_edit}
+use position.{Encoding, offset, write_range}
+use protocol.{Failure, REQUEST_FAILED, fold_kind, symbol_kind}
+use question.{Checked, Question, QuestionKind, Reach, position_of}
 use sema.program.{Program, RUN}
 use sema.program.progress.check_cursor
 use source.source_file.SourceFile
@@ -29,7 +30,7 @@ use std.string.String
 use std.vec.Vec
 use told.Told
 use uri
-use workspaces.{Listener, Standing, Unread, Workspaces, file_at}
+use workspaces.{Listener, Unread, Workspaces, file_at}
 
 pub struct Server {
     heap: Heap,
@@ -66,6 +67,9 @@ pub enum Reason {
     Check,
     /// To answer `question`: the text of its document is `asked`'s.
     Completion(question: Question, asked: AskedText),
+    /// To see that `rename`, which the request `id` asks for, makes no other program. `changes` is the answer
+    /// then.
+    Rename(id: String, rename: Rename, changes: String),
 }
 
 @derive(Copy, Eq)
@@ -98,8 +102,8 @@ impl Server {
         self.documents.texts()
     }
 
-    /// What is to be done next, where no message waits.
-    pub fn work(self: &mut Self) -> Option[Work] {
+    /// What is to be done next, where no message waits. What is said on the way is appended to `out`.
+    pub fn work(self: &mut Self, out: &mut String) -> Option[Work] {
         let heap = self.heap
         for (key: name, value: document) in self.documents.iter() {
             if &document.place is .Asked(path) {
@@ -117,10 +121,10 @@ impl Server {
                 }
             }
         }
-        // One is waited for as a person writes, and the program after it takes its trees.
-        let completion = self.completion_to_read()
-        if completion is Some(_) {
-            return completion
+        // An editor waits for it, and the program after it takes its trees.
+        let trial = self.trial(out)
+        if trial is Some(_) {
+            return trial
         }
         if self.workspaces.to_read() is Some((folder:, before:)) {
             return Some(
@@ -135,33 +139,108 @@ impl Server {
         self.workspaces.is_to_check().then(|| Work.Check)
     }
 
-    /// What the first question of what may be written takes.
-    fn completion_to_read(self: &mut Self) -> Option[Work] {
-        let heap = self.heap
-        mut first: Option[Question] = None
-        for question in replace(&mut self.questions, Vec.new(heap)) {
-            if first is None && question.kind == QuestionKind.Completion {
-                first = Some(question.move())
-            } else {
+    /// The program that the first question takes which has one of its own. What needs none is answered.
+    fn trial(self: &mut Self, out: &mut String) -> Option[Work] {
+        mut trial: Option[Work] = None
+        for question in replace(&mut self.questions, Vec.new(self.heap)) {
+            if trial is Some(_) {
                 self.questions.push(question.move())
+                continue
+            }
+            trial = match &question.kind {
+                .Completion => self.completion_trial(question.move(), out),
+                .Rename(_) => self.rename_trial(question.move(), out),
+                _ => {
+                    self.questions.push(question.move())
+                    None
+                },
             }
         }
-        let question = first.move()?
-        let document = self.documents.get(question.name.as_str())?
-        let asked = question.asked_text(heap, document, self.style.encoding)?
-        let (uri:, folder:) = match &document.place, &document.home {
-            .Known(uri:, ..), .Folder(folder) => (uri: uri.as_str(), folder: folder.as_str()),
-            _, _ => return None,
+        trial
+    }
+
+    fn completion_trial(self: &mut Self, question: Question, out: &mut String) -> Option[Work] {
+        let heap = self.heap
+        let document = question.document(&self.documents)
+        let asked = question.asked_text(heap, document, self.style.encoding)
+        match &document.place, &document.home, asked.move() {
+            .Known(uri:, ..), .Folder(folder), Some(asked) if document.kind == FileKind.Module => {
+                mut texts = self.documents.texts()
+                let text = String.from(heap, asked.text.as_str())
+                texts.insert(String.from(heap, uri.as_str()), text.move()).drop()
+                Some(
+                    Work.Read(
+                        folder: String.from(heap, folder.as_str()),
+                        before: self.workspaces.lend(folder.as_str()),
+                        texts: texts.move(),
+                        reason: Reason.Completion(question: question.move(), asked: asked.move()),
+                    ),
+                )
+            },
+            _, _, _ => {
+                self.answer_null(question.id.as_str(), out)
+                None
+            },
         }
+    }
+
+    /// One whose program is not checked to its end goes on to wait.
+    fn rename_trial(self: &mut Self, question: Question, out: &mut String) -> Option[Work] {
+        let heap = self.heap
+        let id = question.id.as_str()
+        let new = match &question.kind {
+            .Rename(name) => name.as_str(),
+            _ => { panic("a question of another name") },
+        }
+        let Checked(program:, file:, folder:) = match self.workspaces.checked(
+            question.document(&self.documents),
+            Reach.Program,
+        ) {
+            .Waits => {
+                self.questions.push(question.move())
+                return None
+            },
+            .Alone => {
+                self.refuse(id, "the file is in no package that can be read", out)
+                return None
+            },
+            .Checked(checked) => checked,
+        }
+        let at = offset(&program.files()[file], question.at, self.style.encoding)
+        let rename = match rename(program, folder, file, at, new) {
+            Ok(rename) => rename.move(),
+            Err(why) => {
+                self.refuse(id, why.as_str(), out)
+                return None
+            },
+        }
+        // The places are in the texts as they are, which go with their program.
+        mut changes = JsonWriter.new(heap)
+        write_changes(
+            program,
+            rename.changes.as_slice(),
+            &self.documents,
+            self.style.encoding,
+            &mut changes,
+        )
         mut texts = self.documents.texts()
-        let text = String.from(heap, asked.text.as_str())
-        texts.insert(String.from(heap, uri), text.move()).drop()
+        for one in program.files().ids() {
+            let source = &program.files()[one]
+            if rename.text_of(heap, one, source.text()) is Some(text) {
+                texts.insert(uri.of_path(heap, source.name()), text.move()).drop()
+            }
+        }
+        let folder = String.from(heap, folder)
         Some(
             Work.Read(
-                folder: String.from(heap, folder),
-                before: self.workspaces.lend(folder),
+                before: self.workspaces.lend(folder.as_str()),
+                folder: folder.move(),
                 texts: texts.move(),
-                reason: Reason.Completion(question: question.move(), asked: asked.move()),
+                reason: Reason.Rename(
+                    id: String.from(heap, id),
+                    rename: rename.move(),
+                    changes: changes.out.move(),
+                ),
             ),
         )
     }
@@ -196,8 +275,21 @@ impl Server {
         given: Result[Program, Unread],
         out: &mut String,
     ) {
-        if reason.move() is .Completion(question:, asked:) {
-            return self.complete(folder, &question, &asked, given.move(), out)
+        match reason.move() {
+            .Check => { },
+            .Completion(question:, asked:) => {
+                return self.complete(folder, &question, &asked, given.move(), out)
+            },
+            .Rename(id:, rename:, changes:) => {
+                return self.finish_rename(
+                    folder,
+                    id.as_str(),
+                    &rename,
+                    changes.as_str(),
+                    given.move(),
+                    out,
+                )
+            },
         }
         mut listener = Listener(
             documents: &self.documents,
@@ -218,23 +310,42 @@ impl Server {
         given: Result[Program, Unread],
         out: &mut String,
     ) {
-        mut json = self.answer(question.id.as_str())
-        json.name("result")
-        let document = self.documents.get(question.name.as_str())
-        mut is_answered = false
-        if (document:, program: given.move()) is
-                (document: Some(document), program: Ok(mut program)) {
-            if completion_in(&mut program, document, asked) is Some(completion) {
-                write_completion(self.heap, &document.source, &completion, self.style, &mut json)
-                is_answered = true
-            }
-            self.workspaces.take_back(folder, program.move())
+        mut program = given.move() catch _ { return self.answer_null(question.id.as_str(), out) }
+        let document = question.document(&self.documents)
+        if completion_in(&mut program, document, asked) is Some(completion) {
+            mut json = self.answer(question.id.as_str())
+            write_completion(self.heap, &document.source, &completion, self.style, &mut json)
+            json.close_object()
+            write_message(json.out.as_str(), out)
+        } else {
+            self.answer_null(question.id.as_str(), out)
         }
-        if !is_answered {
-            json.plain("null")
+        self.workspaces.take_back(folder, program.move())
+    }
+
+    /// Answers with the changes, where the program that has them is the one it was.
+    fn finish_rename(
+        self: &mut Self,
+        folder: &Str,
+        id: &Str,
+        rename: &Rename,
+        changes: &Str,
+        given: Result[Program, Unread],
+        out: &mut String,
+    ) {
+        mut program = given.move() catch _ {
+            return self.refuse(id, "the files of the program changed", out)
         }
-        json.close_object()
-        write_message(json.out.as_str(), out)
+        program.check()
+        if rename.refusal(&program) is Some(why) {
+            self.refuse(id, why.as_str(), out)
+        } else {
+            mut json = self.answer(id)
+            json.plain(changes)
+            json.close_object()
+            write_message(json.out.as_str(), out)
+        }
+        self.workspaces.take_back(folder, program.move())
     }
 
     /// Goes on with the check until there is something to tell, which is to be sent before the next step,
@@ -247,6 +358,7 @@ impl Server {
             out:,
         )
         self.workspaces.check(&mut listener, pause)
+        self.answer_questions(out)
     }
 
     /// Has the programs be those of the open files, once the folder of each is known.
@@ -326,11 +438,13 @@ impl Server {
             .Started, "initialize" => return self.fail_request(id, Failure.BadRequest, out),
             .Started, _ => { },
         }
-        if QuestionKind.of_method(method) is Some(kind) {
-            return self.ask(id, kind, params, out)
+        if QuestionKind.of_method(self.heap, method, params) is Some(kind) {
+            return match kind.move() {
+                Ok(kind) => self.ask(id, kind.move(), params, out),
+                Err(failure) => self.fail_request(id, failure, out),
+            }
         }
         mut json = self.answer(id)
-        json.name("result")
         let done = match method {
             "initialize" => self.start(params, &mut json),
             "shutdown" => {
@@ -369,7 +483,9 @@ impl Server {
                 }
                 let id = String.from(self.heap, id)
                 let name = String.from(self.heap, name)
-                self.questions.push(Question(id: id.move(), kind:, name: name.move(), at:))
+                self.questions.push(
+                    Question(id: id.move(), kind: kind.move(), name: name.move(), at:),
+                )
                 self.answer_questions(out)
             },
             _, _ => self.fail_request(id, Failure.BadParams, out),
@@ -379,38 +495,28 @@ impl Server {
     /// Answers the questions whose program is read.
     fn answer_questions(self: &mut Self, out: &mut String) {
         for question in replace(&mut self.questions, Vec.new(self.heap)) {
+            let reach = question.kind.reach() else {
+                self.questions.push(question.move())
+                continue
+            }
             mut json = self.answer(question.id.as_str())
-            json.name("result")
-            let document = self.documents.get(question.name.as_str()) else {
-                panic("the questions of a document end with it")
-            }
-            let standing = if question.kind == QuestionKind.Completion {
-                self.standing_of_text(&question, document)
-            } else {
-                self.workspaces.checked(document)
-            }
-            match standing {
+            match self.workspaces.checked(question.document(&self.documents), reach) {
                 .Waits => {
                     self.questions.push(question.move())
                     continue
                 },
                 .Alone => json.plain("null"),
                 .Checked(checked) => {
-                    question.write_answer(checked, &self.documents, self.style.encoding, &mut json)
+                    let encoding = self.style.encoding
+                    let said = question.write_answer(checked, &self.documents, encoding, &mut json)
+                    if said.move() is Err(why) {
+                        self.refuse(question.id.as_str(), why.as_str(), out)
+                        continue
+                    }
                 },
             }
             json.close_object()
             write_message(json.out.as_str(), out)
-        }
-    }
-
-    /// Whether a question of what may be written has a program to be read for it.
-    fn standing_of_text(self: &Self, question: &Question, document: &Document) -> Standing {
-        let asked = question.asked_text(self.heap, document, self.style.encoding)
-        if document.home is .Alone || document.kind == FileKind.Manifest || asked is None {
-            Standing.Alone
-        } else {
-            Standing.Waits
         }
     }
 
@@ -425,8 +531,14 @@ impl Server {
         }
     }
 
-    /// The start of an answer to the request `id`.
+    /// An answer to the request `id` up to its result, whose object is open.
     fn answer(self: &Self, id: &Str) -> JsonWriter {
+        mut json = self.said_to(id)
+        json.name("result")
+        json
+    }
+
+    fn said_to(self: &Self, id: &Str) -> JsonWriter {
         mut json = JsonWriter.new(self.heap)
         json.open_object()
         json.name("jsonrpc")
@@ -436,14 +548,30 @@ impl Server {
         json
     }
 
-    fn fail_request(self: &Self, id: &Str, failure: Failure, out: &mut String) {
+    fn answer_null(self: &Self, id: &Str, out: &mut String) {
         mut json = self.answer(id)
+        json.plain("null")
+        json.close_object()
+        write_message(json.out.as_str(), out)
+    }
+
+    fn fail_request(self: &Self, id: &Str, failure: Failure, out: &mut String) {
+        self.write_error(id, failure.code(), failure.message(), out)
+    }
+
+    /// Says to a person why what they ask for is not done.
+    fn refuse(self: &Self, id: &Str, why: &Str, out: &mut String) {
+        self.write_error(id, REQUEST_FAILED, why, out)
+    }
+
+    fn write_error(self: &Self, id: &Str, code: i32, message: &Str, out: &mut String) {
+        mut json = self.said_to(id)
         json.name("error")
         json.open_object()
         json.name("code")
-        json.plain(failure.code())
+        json.plain(code)
         json.name("message")
-        json.text(failure.message())
+        json.text(message)
         json.close_object()
         json.close_object()
         write_message(json.out.as_str(), out)
@@ -483,10 +611,16 @@ impl Server {
             "definitionProvider",
             "typeDefinitionProvider",
             "documentHighlightProvider",
+            "referencesProvider",
         ] {
             json.name(*name)
             json.plain(true)
         }
+        json.name("renameProvider")
+        json.open_object()
+        json.name("prepareProvider")
+        json.plain(true)
+        json.close_object()
         json.name("completionProvider")
         json.open_object()
         json.name("triggerCharacters")

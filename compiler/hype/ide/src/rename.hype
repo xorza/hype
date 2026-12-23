@@ -1,0 +1,468 @@
+//! Another name for one thing, over a whole program.
+//!
+//! A new name may be taken where it stands, or take the place of another in some scope. So the program is read
+//! again with it, and refused unless each name stands for what it did. What a program says of its own names, by
+//! reflection, changes with them.
+
+use names.{declared_at, def_of, named, names_of}
+use references.with_its_kin
+use sema.program.Program
+use sema.program.member_key.NodeKey
+use sema.program.package.PackageId
+use sema.program.record.{Meaning, NameUse}
+use source.source_file.FileId
+use source.span.Span
+use std.alloc.Heap
+use std.cmp.{Eq, Ord, Ordering}
+use std.iter.Iterator
+use std.marker.Copy
+use std.panic.panic
+use std.string.String
+use std.vec.Vec
+use syntax.ast.Ast
+use syntax.name.is_name
+use syntax.node.{Linkage, Node, Visibility}
+use syntax.token.{Token, TokenId, TokenKind}
+use syntax.tokens.{Tokens, token_text}
+
+/// A name that may be changed.
+pub struct Renamable { pub at: Span, pub name: String, meaning: Meaning }
+
+/// A name in the place of what is at `at`.
+pub struct Change { pub file: FileId, pub at: Span, pub text: String }
+
+pub struct Rename {
+    /// In the order of the files and of the places in each.
+    pub changes: Vec[Change],
+    /// Where each name is once these are made, and where what it stands for is declared.
+    expected: Vec[Link],
+    /// What is wrong with the program now.
+    errors: Vec[String],
+    entry_count: usize,
+}
+
+/// A name, and where what it stands for is declared.
+@derive(Copy, Eq)
+struct Link { file: usize, start: usize, to_file: usize, to_start: usize }
+
+/// The name at `offset`, or why it is not changed. `folder` is what a person works in: what is declared outside
+/// of it is another's, whose users are not all here.
+pub fn renamable(
+    program: &Program,
+    folder: &Str,
+    file: FileId,
+    offset: usize,
+) -> Result[Renamable, String] {
+    let heap = program.heap
+    let named = named(program, file, offset) else {
+        fail String.from(heap, "nothing here has a name to change")
+    }
+    // Of a field written short the value's: `Point(x:)` becomes `Point(x: y)`.
+    mut meaning = named.meanings[0]
+    for one in &named.meanings {
+        if !is_field(program, *one) {
+            meaning = *one
+        }
+    }
+    let name = program.files()[file].slice(named.at)
+    for one in &with_its_kin(program, meaning) {
+        let node = match *one {
+            .Declared(node) => node,
+            .Binding(_) => break,
+            .Module(_) => fail String.from(heap, "a module has the name of its file"),
+            .Undeclared => panic("what a name stands for is declared"),
+        }
+        let source = program.files()[node.file].name()
+        if !is_inside(folder, source) {
+            fail String.from(heap, "`${name}` is declared outside of this folder, in ${source}")
+        }
+        if program.ast(node.file).node(node.node) is .Fn(linkage: .Extern, ..) {
+            fail String.from(heap, "`${name}` is the name of a function of another language")
+        }
+    }
+    let place = declared_at(program, meaning) else { panic("what a name stands for is declared") }
+    let own_name = program.files()[place.file].slice(place.span)
+    if own_name != name {
+        fail String.from(heap, "`${name}` stands for `${own_name}`, whose name may be changed")
+    }
+    Ok(Renamable(at: named.at, name: String.from(heap, name), meaning:))
+}
+
+fn is_inside(folder: &Str, path: &Str) -> bool {
+    path.strip_prefix(folder) is Some(rest) && rest.starts_with('/')
+}
+
+fn is_field(program: &Program, meaning: Meaning) -> bool {
+    match meaning {
+        .Declared(node) => program.ast(node.file).node(node.node) is .FieldDecl(..),
+        _ => false,
+    }
+}
+
+/// What gives the name at `offset` the text `name`. The program is checked to its end.
+pub fn rename(
+    program: &Program,
+    folder: &Str,
+    file: FileId,
+    offset: usize,
+    name: &Str,
+) -> Result[Rename, String] {
+    let heap = program.heap
+    if !is_name(heap, name) {
+        fail String.from(heap, "`${name}` is not a name")
+    }
+    let of = renamable(program, folder, file, offset)?
+    for one in program.files().ids() {
+        if !program.ast(one).errors().is_empty() {
+            let source = program.files()[one].name()
+            fail String.from(heap, "${source} has a syntax error, so not all its names are known")
+        }
+    }
+    let meant = with_its_kin(program, of.meaning)
+    let is_field = is_field(program, of.meaning)
+    let old = of.name.as_str()
+    mut changes: Vec[Change] = Vec.new(heap)
+    // Where a value starts in what a short name becomes.
+    let value_at = (if is_field { name.len() } else { old.len() }) + 2
+    mut starts: Vec[usize] = Vec.new(heap)
+    for in_file in program.files().ids() {
+        let source = &program.files()[in_file]
+        let tokens = program.ast(in_file).tokens()
+        starts.clear()
+        if names_of(program, in_file) is Some(names) {
+            for (key: one, ..) in names {
+                if meant.contains(&one.meaning) {
+                    starts.push(one.start)
+                }
+            }
+        }
+        starts.as_mut_slice().sort()
+        for start in &starts {
+            let token = tokens.at(*start)
+            let at = tokens.span(source.text(), token)
+            // `Self` stands for a type by no name of it.
+            if source.slice(at) != old {
+                continue
+            }
+            let change = if colon_of_short(tokens, token) is Some(colon) {
+                let (field:, value:) = if is_field {
+                    (field: name, value: old)
+                } else {
+                    (field: old, value: name)
+                }
+                Change(
+                    file: in_file,
+                    at: Span(start: at.start, end: tokens.span(source.text(), colon).end),
+                    text: String.from(heap, "${field}: ${value}"),
+                )
+            } else {
+                Change(file: in_file, at:, text: String.from(heap, name))
+            }
+            changes.push(change.move())
+        }
+        if reach_in(program, meant.as_slice(), in_file) is Some(reach) {
+            if unread_name(program, in_file, reach, old) is Some(start) {
+                let at = place_text(program, in_file, start)
+                fail String.from(heap, "it is not known what `${old}` stands for at ${at}")
+            }
+        }
+    }
+    let moves = Moves.new(heap, changes.as_slice(), value_at)
+    let expected = links(program, &moves)
+    let errors = errors_of(program)
+    Ok(
+        Rename(
+            changes: changes.move(),
+            expected: expected.move(),
+            errors: errors.move(),
+            entry_count: entry_count(program),
+        ),
+    )
+}
+
+/// The colon after a name that is short for a field and what it holds, or is taken apart to: `Point(x:)`.
+fn colon_of_short(tokens: &Tokens, name: TokenId) -> Option[TokenId] {
+    let colon = name.index() + 1
+    if tokens.kind_at(colon) != TokenKind.Colon {
+        return None
+    }
+    mut after = colon + 1
+    while tokens.kind_at(after) == TokenKind.Newline {
+        after += 1
+    }
+    (tokens.kind_at(after) is .Comma | .RParen).then(|| TokenId.new(colon))
+}
+
+/// The part of a file in which a name may stand for one of `meant`. `None` where none may.
+fn reach_in(program: &Program, meant: &[Meaning], file: FileId) -> Option[Span] {
+    let text = program.files()[file].text()
+    let package = program.module(program.file_modules[file]?).package
+    for one in meant {
+        let node = match *one {
+            // Of a body, or of what is before one.
+            .Binding(token) => {
+                if token.file == file {
+                    return Some(item_around(program.ast(file), text, token.token))
+                }
+                continue
+            },
+            .Declared(node) => node,
+            .Module(_) | .Undeclared => continue,
+        }
+        let is_reached = if is_private(program, node) {
+            node.file == file
+        } else {
+            program.file_modules[node.file] is Some(owner) &&
+                depends_on(program, package, program.module(owner).package)
+        }
+        if is_reached {
+            return Some(Span(start: 0, end: text.len()))
+        }
+    }
+    None
+}
+
+fn item_around(ast: &Ast, text: &Str, token: TokenId) -> Span {
+    let items = match ast.node(ast.root()) {
+        .File(items:, ..) => items,
+        _ => panic("a module's tree is of a file"),
+    }
+    for item in ast.list(items) {
+        if ast.first_token(*item).index() <= token.index() &&
+                token.index() <= ast.last_token(*item).index() {
+            return ast.span(text, *item)
+        }
+    }
+    panic("a binding is in an item")
+}
+
+/// Whether only its module names it. What is inside an item that others name is named with it.
+fn is_private(program: &Program, node: NodeKey) -> bool {
+    let def = def_of(program, node) else { return false }
+    let def = &program.defs[def]
+    let is_apart = match def.parent {
+        .Module => true,
+        .Impl(block) => program.impls[block].of is .Ty(..),
+        .Trait(_) | .Body(..) => false,
+    }
+    is_apart && def.visibility == Visibility.Private
+}
+
+/// Whether what `to` declares may be met in `from`: what is met of a package need not be one that is named.
+fn depends_on(program: &Program, from: PackageId, to: PackageId) -> bool {
+    if from == to {
+        return true
+    }
+    for (value: next, ..) in program.package(from).dependencies.iter() {
+        if depends_on(program, *next, to) {
+            return true
+        }
+    }
+    false
+}
+
+/// Where a file has a name written `name` that the check says nothing of: in code for another machine, in a
+/// function that reflects and that nothing calls, or where something is wrong.
+fn unread_name(program: &Program, file: FileId, reach: Span, name: &Str) -> Option[usize] {
+    let text = program.files()[file].text()
+    if !text.contains(name) {
+        return None
+    }
+    mut known: Vec[usize] = Vec.new(program.heap)
+    if names_of(program, file) is Some(names) {
+        for (key: one, ..) in names {
+            known.push(one.start)
+        }
+    }
+    known.as_mut_slice().sort()
+    let tokens = program.ast(file).tokens()
+    mut before = TokenKind.Newline
+    mut next = 0_usize
+    for token in tokens.ids() {
+        let Token(kind:, start:) = tokens.get(token)
+        while next < known.len() && known[next] < start {
+            next += 1
+        }
+        if start < reach.start || start >= reach.end {
+            continue
+        }
+        let is_known = next < known.len() && known[next] == start
+        // The language's word for a marker, and the name of a package.
+        let is_apart = before is .At | .KwUse
+        before = kind
+        if kind == TokenKind.Ident &&
+                !is_known &&
+                !is_apart &&
+                token_text(tokens, text, token) == name {
+            return Some(start)
+        }
+    }
+    None
+}
+
+fn place_text(program: &Program, file: FileId, offset: usize) -> String {
+    let source = &program.files()[file]
+    let at = source.line_col(offset)
+    String.from(program.heap, "${source.name()}:${at.line + 1}:${at.col + 1}")
+}
+
+/// How many packages have a `main` that a system starts.
+fn entry_count(program: &Program) -> usize {
+    mut count = 0_usize
+    for package in &program.packages {
+        if package.entry is Some(_) {
+            count += 1
+        }
+    }
+    count
+}
+
+fn errors_of(program: &Program) -> Vec[String] {
+    mut errors: Vec[String] = Vec.new(program.heap)
+    for diagnostic in program.diagnostics() {
+        errors.push(String.from(program.heap, diagnostic.message.as_str()))
+    }
+    errors
+}
+
+/// Where places of the texts are once changes are made.
+struct Moves { all: Vec[Move], value_at: usize }
+
+/// What was from `start` to `end` in a file is from `new_start` to `new_end`.
+@derive(Copy)
+struct Move {
+    file: usize,
+    start: usize,
+    end: usize,
+    new_start: usize,
+    new_end: usize,
+    is_short: bool,
+}
+
+impl Moves {
+    fn none(heap: Heap) -> Moves {
+        Moves(all: Vec.new(heap), value_at: 0)
+    }
+
+    fn new(heap: Heap, changes: &[Change], value_at: usize) -> Moves {
+        mut moves = Moves(all: Vec.new(heap), value_at:)
+        for change in changes {
+            let file = change.file.index()
+            let new_start = moves.moved(file, change.at.start, false)
+            moves.all.push(
+                Move(
+                    file:,
+                    start: change.at.start,
+                    end: change.at.end,
+                    new_start:,
+                    new_end: new_start + change.text.len(),
+                    is_short: change.text.as_str().contains(':'),
+                ),
+            )
+        }
+        moves
+    }
+
+    /// Where `offset` is, which a name starts at: of a value where the name is short for a field too, after the
+    /// field's.
+    fn moved(self: &Self, file: usize, offset: usize, is_value: bool) -> usize {
+        let after = self.all
+            .as_slice()
+            .count_before(|one| one.file < file || one.file == file && one.start <= offset)
+        if after == 0 || self.all[after - 1].file != file {
+            return offset
+        }
+        let last = self.all[after - 1]
+        if last.start < offset {
+            return last.new_end + (offset - last.end)
+        }
+        last.new_start + if last.is_short && is_value { self.value_at } else { 0 }
+    }
+}
+
+/// Every name of the program that stands for what is declared, in order.
+fn links(program: &Program, moves: &Moves) -> Vec[Link] {
+    mut links: Vec[Link] = Vec.new(program.heap)
+    for file in program.files().ids() {
+        let names = names_of(program, file) else { continue }
+        for (key: NameUse(start:, meaning:), ..) in names {
+            let place = declared_at(program, *meaning) else { continue }
+            links.push(
+                Link(
+                    file: file.index(),
+                    start: moves.moved(file.index(), *start, !is_field(program, *meaning)),
+                    to_file: place.file.index(),
+                    to_start: moves.moved(
+                        place.file.index(),
+                        place.span.start,
+                        *meaning is .Binding(_),
+                    ),
+                ),
+            )
+        }
+    }
+    links.as_mut_slice().sort_by(|a, b| a.compared_to(b))
+    links
+}
+
+impl Link {
+    fn compared_to(self: &Self, other: &Self) -> Ordering {
+        if self.file != other.file {
+            self.file.cmp(&other.file)
+        } else if self.start != other.start {
+            self.start.cmp(&other.start)
+        } else if self.to_file != other.to_file {
+            self.to_file.cmp(&other.to_file)
+        } else {
+            self.to_start.cmp(&other.to_start)
+        }
+    }
+}
+
+impl Rename {
+    /// The text of a file with the changes. `None` of one that has none.
+    pub fn text_of(self: &Self, heap: Heap, file: FileId, text: &Str) -> Option[String] {
+        mut changed: Option[String] = None
+        mut done = 0_usize
+        for change in &self.changes {
+            if change.file == file {
+                mut out = changed.move() else String.new(heap)
+                out.append(&text[done..change.at.start])
+                out.append(change.text.as_str())
+                done = change.at.end
+                changed = Some(out.move())
+            }
+        }
+        mut out = changed.move()?
+        out.append(&text[done..])
+        Some(out.move())
+    }
+
+    /// Why the changes are not to be made, where they are not: `after` is the program with them, checked to its
+    /// end.
+    pub fn refusal(self: &Self, after: &Program) -> Option[String] {
+        let heap = after.heap
+        let errors = errors_of(after)
+        if errors.len() > self.errors.len() {
+            mut nth = 0_usize
+            while nth < self.errors.len() && self.errors[nth] == errors[nth] {
+                nth += 1
+            }
+            return Some(String.from(heap, "the program would be wrong: ${errors[nth]}"))
+        }
+        if entry_count(after) != self.entry_count {
+            return Some(String.from(heap, "a system starts the function `main`, by its name"))
+        }
+        let links = links(after, &Moves.none(heap))
+        mut nth = 0_usize
+        while nth < links.len() && nth < self.expected.len() && links[nth] == self.expected[nth] {
+            nth += 1
+        }
+        if nth == links.len() && nth == self.expected.len() {
+            return None
+        }
+        let link = if nth < links.len() { links[nth] } else { self.expected[nth] }
+        let at = place_text(after, FileId.new(link.file), link.start)
+        Some(String.from(heap, "a name would stand for another thing, at ${at}"))
+    }
+}
