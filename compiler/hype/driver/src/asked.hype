@@ -1,15 +1,13 @@
 //! The packages a command is asked for: it names one folder, a package's or a workspace's.
 
 use collections.interner.StrInterner
-use collections.table.Table
-use load_error.LoadError
+use load_error.{LoadError, broken}
 use manifest.error.ManifestError
 use manifest.workspace.{Member, ROOT, Workspace}
 use package_files
 use package_files.{exists, folder_of, of_path}
 use sema.program.module.{EXTENSION, FOLDER}
 use std.alloc.Heap
-use std.cmp.Ord
 use std.fs.Fs
 use std.iter.Iterator
 use std.panic.panic
@@ -89,21 +87,7 @@ fn workspace(heap: Heap, folder: &Str) -> Result[Option[Workspace], LoadError]
     if workspace is Some(_) {
         return Ok(workspace.move())
     }
-    mut files = Table.new(heap)
-    let file = files.push(source.move())
-    mut report = String.new(heap)
-    mut diagnostics = Vec.new(heap)
-    for error in ast.errors() {
-        diagnostics.push(error.diagnostic(heap, file))
-    }
-    for error in &errors {
-        diagnostics.push(error.diagnostic(heap, file))
-    }
-    diagnostics.as_mut_slice().sort_by(|a, b| a.place.cmp(&b.place))
-    for diagnostic in &diagnostics {
-        diagnostic.render(&files, &mut report)
-    }
-    fail LoadError.Workspace(report.move())
+    fail broken(heap, source.move(), &ast, errors.as_slice())
 }
 
 /// The folder of a member of the workspace in `folder`: in it, and in no workspace nearer to the
@@ -116,7 +100,7 @@ fn member_folder(heap: Heap, folder: &Str, member: &Member) -> Result[String, Lo
     let shown = join(heap, folder_of(folder), member.path.as_str())
     let root = of_path(heap, folder, Fs.real_path(heap, folder))?
     let real = of_path(heap, shown.as_str(), Fs.real_path(heap, shown.as_str()))?
-    let is_here = match package_files.nearest_workspace(heap, real.as_str())? {
+    let is_here = match package_files.nearest_workspace(heap, real.as_str(), None)? {
         Some(nearest) => nearest.folder == root.as_str() && nearest.inner == member.path,
         None => false,
     }

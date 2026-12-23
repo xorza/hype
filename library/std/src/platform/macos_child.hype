@@ -2,9 +2,9 @@
 
 use fs.OpenMode
 use io_error.IoError
-use platform.arg_list.ArgList
 use platform.buffer.{Buffer, SIZE, new_buffer}
 use platform.{c, macos, posix, system}
+use platform.text_list.TextList
 use process.{ChildFiles, Command, Ended, Pipe, Ready, Started, whole_ms}
 
 /// The child has the files the actions name and no other.
@@ -22,7 +22,8 @@ comptime ESRCH = 3_i32
 /// Starts a child with three files as its streams, or with this program's.
 pub unsafe fn start(command: &Command, streams: Option[Array[i32, 3]]) -> Result[Started, IoError] {
     let program = posix.program_path(command, current_folder)?
-    let args = ArgList.new(command)
+    let args = TextList.args(command)
+    let vars = TextList.vars(command)
     let folder = match command.folder {
         Some(folder) => Some(posix.zero_ended(folder)),
         None => None,
@@ -60,7 +61,7 @@ pub unsafe fn start(command: &Command, streams: Option[Array[i32, 3]]) -> Result
                 &mut actions,
                 &mut attributes,
                 args.start,
-                system.start_words().add(system.VARS).read(),
+                vars.start.address(),
             ),
         )?
     }

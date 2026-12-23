@@ -2,6 +2,7 @@ use collections.interner.StrInterner
 use dependency.Dependency
 use entries.{Reader, find, string}
 use error.{Form, ManifestError, ManifestFile}
+use folder_path.is_inward
 use source.span.Span
 use std.alloc.Heap
 use std.cmp.Eq
@@ -25,6 +26,7 @@ pub struct Workspace {
     members: Vec[Member],
     allow_unsafe: Option[UnsafeList],
     dependencies: Vec[Dependency],
+    pins: Vec[Dependency],
 }
 
 /// A package of a workspace.
@@ -86,8 +88,9 @@ impl Workspace {
             Some(entry) => Dependency.read_all(&mut reader, entry.value, None),
             None => Vec.new(heap),
         }
-        if find(entries, Key.Pins) is Some(entry) {
-            reader.error(ManifestError.Unsupported(entry.key_at))
+        let pins = match find(entries, Key.Pins) {
+            Some(entry) => Dependency.read_all(&mut reader, entry.value, None),
+            None => Vec.new(heap),
         }
         if reader.is_wrong {
             return None
@@ -97,6 +100,7 @@ impl Workspace {
                 members: members.move(),
                 allow_unsafe: allow_unsafe.move(),
                 dependencies: dependencies.move(),
+                pins: pins.move(),
             ),
         )
     }
@@ -114,6 +118,11 @@ impl Workspace {
     /// What its members may take by `workspace`, in the order written.
     pub fn dependencies(self: &Self) -> &[Dependency] {
         self.dependencies.as_slice()
+    }
+
+    /// The packages that take the place of any other of their names, whichever member is built.
+    pub fn pins(self: &Self) -> &[Dependency] {
+        self.pins.as_slice()
     }
 }
 
@@ -147,18 +156,8 @@ impl Member {
         members
     }
 
-    /// Whether `path` is written as a member is: names with a `/` between them, or `ROOT`. So a
-    /// folder is written one way, and the same on every system.
+    /// Whether `path` is written as a member is: a folder in the workspace's, or `ROOT`.
     fn is_path(path: &Str) -> bool {
-        path == ROOT ||
-            path
-                .split('/')
-                .all(
-                    |name| name != "" &&
-                        name != "." &&
-                        name != ".." &&
-                        !name.contains('\\') &&
-                        !name.contains(':'),
-                )
+        path == ROOT || is_inward(path)
     }
 }

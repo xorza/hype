@@ -1,0 +1,68 @@
+//! Folders named from one above them: the members of a workspace, and a package in its repository.
+
+use std.alloc.Heap
+use std.iter.Iterator
+use std.panic.assert
+use std.path.join
+use std.string.String
+use std.vec.Vec
+
+/// Whether `path` is names with a `/` between them: it stays in the folder it is read from, is written
+/// one way, and is the same on every system.
+pub fn is_inward(path: &Str) -> bool {
+    path
+        .split('/')
+        .all(
+            |name| name != "" &&
+                name != "." &&
+                name != ".." &&
+                !name.contains('\\') &&
+                !name.contains(':'),
+        )
+}
+
+/// The folder that `path` leads to from `folder`, each of a tree whose root is the empty path. `None`
+/// where it leaves the tree.
+pub fn within(heap: Heap, folder: &Str, path: &Str) -> Option[String] {
+    if path.starts_with('/') || path.contains('\\') || path.contains(':') {
+        return None
+    }
+    mut names: Vec[&Str] = Vec.new(heap)
+    for part in &[folder, path] {
+        for name in part.split('/') {
+            match name {
+                "" | "." => { },
+                ".." => names.pop()?.drop(),
+                _ => names.push(name),
+            }
+        }
+    }
+    mut whole = String.new(heap)
+    for name in &names {
+        whole = join(heap, whole.as_str(), *name)
+    }
+    Some(whole.move())
+}
+
+@test
+fn a_path_leads_to_a_folder_of_its_tree(heap: Heap) {
+    let paths = [
+        (folder: "", path: "a", to: Some("a")),
+        (folder: "a/b", path: "../c", to: Some("a/c")),
+        (folder: "a/b", path: "../..", to: Some("")),
+        (folder: "a/b", path: "./c//d/", to: Some("a/b/c/d")),
+        (folder: "a/b", path: "../../..", to: None),
+        (folder: "a/b", path: "../../../a", to: None),
+        (folder: "", path: "..", to: None),
+        (folder: "a", path: "/a", to: None),
+        (folder: "a", path: "C:/a", to: None),
+        (folder: "a", path: "..\\b", to: None),
+    ]
+    for one in &paths {
+        let given = within(heap, one.folder, one.path)
+        assert((given is Some(_)) == (one.to is Some(_)))
+        if &given is Some(folder) {
+            assert(Some(folder.as_str()) == one.to)
+        }
+    }
+}

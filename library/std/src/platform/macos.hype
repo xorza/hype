@@ -109,6 +109,21 @@ pub unsafe fn remove(path: &Str) -> Result[(), IoError] {
     removed.move()
 }
 
+pub unsafe fn remove_folder(path: &Str) -> Result[(), IoError] {
+    let path = posix.zero_ended(path)
+    match unsafe { done(c.rmdir(path.as_slice().as_ptr())) } {
+        Ok(_) => Ok(()),
+        Err(.Other(66)) => fail IoError.NotEmpty,
+        Err(why) => fail why,
+    }
+}
+
+pub unsafe fn rename(from: &Str, to: &Str) -> Result[(), IoError] {
+    let from = posix.zero_ended(from)
+    let to = posix.zero_ended(to)
+    unsafe { done(c.rename(from.as_slice().as_ptr(), to.as_slice().as_ptr())) }
+}
+
 pub unsafe fn real_path(path: &Str, give: &mut fn(&[u8])) -> Result[(), IoError] {
     let path = posix.zero_ended(path)
     // At most 1024 bytes, the zero at the end among them.

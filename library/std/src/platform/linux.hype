@@ -11,6 +11,7 @@ use target.target
 
 comptime MKDIRAT = number(34, 258)
 comptime UNLINKAT = number(35, 263)
+comptime RENAMEAT2 = number(276, 316)
 comptime OPENAT = number(56, 257)
 comptime CLOSE = number(57, 3)
 comptime GETDENTS64 = number(61, 217)
@@ -38,6 +39,7 @@ pub fn number(aarch64: usize, x86_64: usize) -> usize {
 
 /// The folder a path with no `/` first starts at: the program's own.
 comptime AT_FDCWD = -100_i32
+comptime AT_REMOVEDIR = 0x200_usize
 comptime O_WRONLY = 0x1_usize
 comptime O_CREAT = 0x40_usize
 comptime O_TRUNC = 0x200_usize
@@ -161,6 +163,20 @@ pub unsafe fn make_folder(path: &Str) -> Result[(), IoError] {
 
 pub unsafe fn remove(path: &Str) -> Result[(), IoError] {
     at_path(UNLINKAT, path, 0, 0, 0)?.drop()
+}
+
+pub unsafe fn remove_folder(path: &Str) -> Result[(), IoError] {
+    match at_path(UNLINKAT, path, AT_REMOVEDIR, 0, 0) {
+        Ok(_) => Ok(()),
+        Err(.Other(39)) => fail IoError.NotEmpty,
+        Err(why) => fail why,
+    }
+}
+
+pub unsafe fn rename(from: &Str, to: &Str) -> Result[(), IoError] {
+    let to = posix.zero_ended(to)
+    let to = to.as_slice().as_ptr().address()
+    at_path(RENAMEAT2, from, usize.wrapping_from(AT_FDCWD), to, 0)?.drop()
 }
 
 /// The kernel says where an open file is by a link in `/proc`.

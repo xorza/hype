@@ -19,6 +19,7 @@ use corpus::{
 mod debug_info;
 mod debugger;
 mod formatter;
+mod releases;
 mod run_and_test;
 mod self_hosted;
 
@@ -866,6 +867,7 @@ fn starts_others(package: &Path) {
     const SEEN: &str = "\
 both outputs
 19 arguments
+variables
 each end
 more than a pipe holds
 late, and stopped
@@ -930,7 +932,7 @@ use std.io_error.IoError
 use std.process.{Child, Command, Processes, Streams}
 
 fn main() -> Result[(), IoError] uses Processes {
-    let child = Child.start(&Command(program: "a", args: &[], folder: None, streams: Streams.Read))?
+    let child = Child.start(&Command(program: "a", args: &[], vars: &[], folder: None, streams: Streams.Read))?
 }
 "#;
     const ERROR: &str = "\

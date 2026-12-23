@@ -1,0 +1,245 @@
+use content_hash.ContentHash
+use entries.{Reader, string}
+use error.{Form, ManifestError}
+use folder_path.is_inward
+use hex
+use package_name.PackageName
+use std.alloc.Heap
+use std.cmp.Eq
+use std.fmt.{Show, Writer}
+use std.hash.Hash
+use std.iter.Iterator
+use std.marker.Copy
+use std.string.String
+use syntax.node.NodeId
+use syntax.tokens.token_text
+use version.Version
+
+/// A package as a repository holds it at one commit:
+/// `(git: "https://example.org/mona/json", name: "mona.json", tag: "v1.4.0", hash: "h1:…")`.
+@derive(Eq)
+pub struct Release {
+    /// The name the package declares, so one that another package takes the place of is not fetched.
+    pub name: PackageName,
+    pub origin: Origin,
+}
+
+/// Where a package is fetched from.
+@derive(Eq, Hash)
+pub struct Origin {
+    pub repository: String,
+    /// The package's folder from the repository's root, which is the empty path.
+    pub folder: String,
+    pub at: At,
+    /// That of the whole repository.
+    pub hash: ContentHash,
+}
+
+/// Which commit of a repository.
+@derive(Copy, Eq, Hash)
+pub enum At {
+    /// The one a version's tag names, `v1.4.0`.
+    Tag(version: Version),
+    Commit(commit: CommitId),
+}
+
+/// A commit by its full name, which is a SHA-1.
+@derive(Copy, Eq, Hash)
+pub struct CommitId { digest: Array[u8, 20] }
+
+comptime ZEROS: Array[u8, 20] = [0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0]
+
+/// How many digits name a commit to a reader.
+comptime SHORT_LEN: usize = 12
+
+impl CommitId {
+    pub fn new(text: &Str) -> Option[Self] {
+        mut commit = CommitId(digest: ZEROS)
+        hex.read(text, commit.digest.as_mut_slice()).then(|| commit)
+    }
+}
+
+impl At {
+    /// As the name of a file has it: a tag, or the first digits of a commit.
+    pub fn shown(self: &Self, heap: Heap) -> String {
+        let whole = String.from(heap, *self)
+        match self {
+            .Tag(_) => whole.move(),
+            .Commit(_) => String.from(heap, &whole.as_str()[..SHORT_LEN]),
+        }
+    }
+}
+
+impl Show for CommitId {
+    fn show(self: &Self, out: &mut Writer) {
+        hex.write(self.digest.as_slice(), out)
+    }
+}
+
+/// As a reader is told of it.
+impl Show for At {
+    fn show(self: &Self, out: &mut Writer) {
+        match self {
+            .Tag(version) => out.write("v${*version}"),
+            .Commit(commit) => out.write("${*commit}"),
+        }
+    }
+}
+
+/// The fields of an entry, each where its value is written.
+struct Fields {
+    git: Option[NodeId],
+    name: Option[NodeId],
+    path: Option[NodeId],
+    tag: Option[NodeId],
+    commit: Option[NodeId],
+    hash: Option[NodeId],
+}
+
+impl Release {
+    /// Reads `value`, the named tuple `fields` of which one is `git`. Each field that is wrong is
+    /// reported.
+    pub fn read(reader: &mut Reader, value: NodeId, fields: &[NodeId]) -> Option[Release] {
+        let heap = reader.heap
+        let fields = Fields.read(reader, value, fields)?
+        let repository = read_field(reader, fields.git, Form.Repository, |text| {
+            is_repository(text).then(|| String.from(heap, text))
+        })
+        let name = read_field(reader, fields.name, Form.Name, |text| PackageName.new(heap, text))
+        let folder = match fields.path {
+            Some(_) => read_field(reader, fields.path, Form.Inward, |text| {
+                is_inward(text).then(|| String.from(heap, text))
+            }),
+            None => Some(String.new(heap)),
+        }
+        let tag = read_field(reader, fields.tag, Form.Tag, |text| Version.of_tag(text))
+        let commit = read_field(reader, fields.commit, Form.Commit, |text| CommitId.new(text))
+        let hash = read_field(reader, fields.hash, Form.Hash, |text| ContentHash.new(text))
+        let is_whole = fields.name is Some(_) &&
+            fields.hash is Some(_) &&
+            (fields.tag is Some(_)) != (fields.commit is Some(_))
+        if !is_whole {
+            let at = reader.ast.span(reader.text, value)
+            reader.error(ManifestError.ReleaseFields(at))
+            return None
+        }
+        Some(
+            Release(
+                name: name.move()?,
+                origin: Origin(
+                    repository: repository.move()?,
+                    folder: folder.move()?,
+                    at: match tag {
+                        Some(version) => At.Tag(version),
+                        None => At.Commit(commit?),
+                    },
+                    hash: hash?,
+                ),
+            ),
+        )
+    }
+
+    pub fn copy(self: &Self, heap: Heap) -> Release {
+        Release(name: self.name.copy(heap), origin: self.origin.copy(heap))
+    }
+}
+
+impl Origin {
+    pub fn copy(self: &Self, heap: Heap) -> Origin {
+        self.neighbour(heap, String.from(heap, self.folder.as_str()))
+    }
+
+    /// The package in another folder of the same repository, at the same commit.
+    pub fn neighbour(self: &Self, heap: Heap, folder: String) -> Origin {
+        Origin(
+            repository: String.from(heap, self.repository.as_str()),
+            folder: folder.move(),
+            at: self.at,
+            hash: self.hash,
+        )
+    }
+
+    /// Whether both are one package, at whatever commits.
+    pub fn is_same_package(self: &Self, other: &Origin) -> bool {
+        self.repository == other.repository && self.folder == other.folder
+    }
+}
+
+/// As a reader is told of it, less the commit.
+impl Show for Origin {
+    fn show(self: &Self, out: &mut Writer) {
+        out.write("`${self.repository}`")
+        if !self.folder.is_empty() {
+            out.write(", folder `${self.folder}`")
+        }
+    }
+}
+
+impl Fields {
+    /// Reads which field is where. One that an entry has none of, or that is written twice, is
+    /// reported.
+    fn read(reader: &mut Reader, value: NodeId, nodes: &[NodeId]) -> Option[Fields] {
+        let ast = reader.ast
+        mut fields = Fields(git: None, name: None, path: None, tag: None, commit: None, hash: None)
+        for node in nodes {
+            let is_new = match ast.node(*node) {
+                .Labeled(name:, value:) => {
+                    match token_text(ast.tokens(), reader.text, name) {
+                        "git" => set(&mut fields.git, value),
+                        "name" => set(&mut fields.name, value),
+                        "path" => set(&mut fields.path, value),
+                        "tag" => set(&mut fields.tag, value),
+                        "commit" => set(&mut fields.commit, value),
+                        "hash" => set(&mut fields.hash, value),
+                        _ => false,
+                    }
+                },
+                _ => false,
+            }
+            if !is_new {
+                let at = ast.span(reader.text, value)
+                reader.error(ManifestError.ReleaseFields(at))
+                return None
+            }
+        }
+        Some(fields.move())
+    }
+}
+
+/// Whether `field` had no value before this one.
+fn set(field: &mut Option[NodeId], value: NodeId) -> bool {
+    let is_new = *field is None
+    *field = Some(value)
+    is_new
+}
+
+/// Reads a field that is a text of the form `form`, where the entry has it. One that is not is
+/// reported.
+fn read_field[T](
+    reader: &mut Reader,
+    field: Option[NodeId],
+    form: Form,
+    read: &fn(&Str) -> Option[T],
+) -> Option[T] {
+    let value = field?
+    let written = string(reader.ast, reader.text, value) else {
+        reader.expected(Form.Text, value)
+        return None
+    }
+    let given = read(written)
+    if given is None {
+        reader.expected(form, value)
+    }
+    given.move()
+}
+
+/// Whether `text` is an address by a transport that no one between can change what is read by. So none
+/// starts with a `-`, which `git` would take for an option.
+fn is_repository(text: &Str) -> bool {
+    let rest = text.strip_prefix("https://") else {
+        text.strip_prefix("ssh://") else { return false }
+    }
+    !rest.is_empty() &&
+        !rest.starts_with('/') &&
+        rest.as_bytes().iter().all(|byte| *byte > 0x20 && *byte < 0x7f)
+}

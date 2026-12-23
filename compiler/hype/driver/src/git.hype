@@ -1,0 +1,395 @@
+//! The machine's `git`, which reads repositories: nothing it asks a person for is waited for, and
+//! nothing a repository holds is run or written out as a file.
+
+use load_error.LoadError
+use manifest.content_hash.ContentFile
+use manifest.release.At
+use portable_name.PortableNames
+use release_error.ReleaseError
+use std.alloc.Heap
+use std.cmp.Eq
+use std.env.Env
+use std.fs.Fs
+use std.io_error.IoError
+use std.iter.Iterator
+use std.marker.Copy
+use std.number.Parse
+use std.panic.panic
+use std.path.join
+use std.process.{Child, Command, Ended, Processes, Streams, Variable, find_program}
+use std.string.String
+use std.vec.Vec
+
+/// The most bytes of files that are taken from a repository, and of what `git` lists of one.
+comptime BYTES_MAX: usize = 0x400_0000
+
+/// How many objects one command names: 41 bytes each, and Windows gives a command 32,767 in all.
+comptime OBJECTS_MAX: usize = 500
+
+/// The options every command starts with: no work after it, paths of any length on Windows, and an end to
+/// a connection that gives less than a kilobyte a second for a minute.
+comptime OPTIONS: &[&Str] = &[
+    "-c",
+    "gc.auto=0",
+    "-c",
+    "maintenance.auto=false",
+    "-c",
+    "core.longpaths=true",
+    "-c",
+    "http.lowSpeedLimit=1000",
+    "-c",
+    "http.lowSpeedTime=60",
+]
+
+/// What the name of a file that is kept ends with.
+comptime ENDING: &Str = ".hype"
+
+/// Every branch and every tag.
+comptime ALL: &[&Str] = &["+refs/heads/*:refs/heads/*", "+refs/tags/*:refs/tags/*"]
+
+/// Of a history the commits alone, where the server can.
+comptime COMMITS_ALONE: &Str = "--filter=tree:0"
+
+/// The bytes past which no more of what a command says is wrong are kept.
+comptime ERROR_MAX: usize = 0x1000
+
+pub struct Git {
+    heap: Heap,
+    program: String,
+    /// Whether the variables that say so leave the transports, and `ssh`, to hype.
+    is_protocol_free: bool,
+    is_ssh_free: bool,
+}
+
+/// What a command gave.
+struct Given { ended: Ended, output: Vec[u8], error: String }
+
+/// How much of a repository is fetched beside the commits asked for.
+@derive(Copy, Eq)
+enum Extent {
+    /// What each holds.
+    Files,
+    /// All the commits before each.
+    History,
+}
+
+/// A file as `git` lists it.
+struct Listed { object: String, len: usize, path: String }
+
+impl Git {
+    pub fn find(heap: Heap) -> Result[Git, LoadError]
+            uses Env, Fs {
+        let program = match find_program(heap, "git") {
+            Ok(program) => program.move(),
+            Err(_) => fail LoadError.Variable(String.from(heap, "PATH")),
+        }
+        let program = program.move() else { fail LoadError.NoGit }
+        Ok(
+            Git(
+                heap:,
+                program: program.move(),
+                is_protocol_free: !is_set("GIT_ALLOW_PROTOCOL"),
+                is_ssh_free: !is_set("GIT_SSH_COMMAND") && !is_set("GIT_SSH"),
+            ),
+        )
+    }
+
+    /// The `.hype` files of a repository at a commit, by way of a new repository at `scratch`. The
+    /// bytes are those of the commit: a checkout's, and an archive's, depend on the machine. A link and a
+    /// submodule are no files.
+    pub fn files(
+        self: &Self,
+        scratch: &Str,
+        repository: &Str,
+        at: At,
+    ) -> Result[Vec[ContentFile], ReleaseError]
+            uses Processes {
+        self.make(scratch)?
+        let revision = self.fetch(scratch, repository, &[at], Extent.Files)?
+        let listed = self.asked(
+            scratch,
+            &["ls-tree", "-r", "-l", "-z", "--full-tree", revision[0].as_str()],
+        )?
+        let listed = self.listed(listed.as_slice())?
+        mut files: Vec[ContentFile] = Vec.new(self.heap)
+        mut start = 0_usize
+        while start < listed.len() {
+            let left = listed.len() - start
+            let end = start + (if left < OBJECTS_MAX { left } else { OBJECTS_MAX })
+            self.read(scratch, &listed[start..end], &mut files)?
+            start = end
+        }
+        Ok(files.move())
+    }
+
+    /// Whether the commit `at` of a repository has `other` in its history, by way of a new repository at
+    /// `scratch`.
+    pub fn holds(
+        self: &Self,
+        scratch: &Str,
+        repository: &Str,
+        at: At,
+        other: At,
+    ) -> Result[bool, ReleaseError]
+            uses Processes {
+        self.make(scratch)?
+        let revisions = self.fetch(scratch, repository, &[other, at], Extent.History)?
+        let given = self.run(
+            scratch,
+            &["merge-base", "--is-ancestor", revisions[0].as_str(), revisions[1].as_str()],
+        )?
+        match given.ended {
+            .Exited(0) => Ok(true),
+            .Exited(1) => Ok(false),
+            _ => fail ReleaseError.Git(given.error.move()),
+        }
+    }
+
+    fn make(self: &Self, scratch: &Str) -> Result[(), ReleaseError]
+            uses Processes {
+        self.asked(scratch, &["init", "--quiet", "--bare", "--template=", scratch])?.drop()
+    }
+
+    /// Fetches commits, and gives what each is called in `scratch`.
+    fn fetch(
+        self: &Self,
+        scratch: &Str,
+        repository: &Str,
+        commits: &[At],
+        extent: Extent,
+    ) -> Result[Vec[String], ReleaseError]
+            uses Processes {
+        let heap = self.heap
+        mut wanted: Vec[String] = Vec.new(heap)
+        mut revisions: Vec[String] = Vec.new(heap)
+        mut is_by_id = false
+        for at in commits {
+            match *at {
+                .Tag(_) => {
+                    wanted.push(String.from(heap, "+refs/tags/${*at}:refs/tags/${*at}"))
+                    revisions.push(String.from(heap, "refs/tags/${*at}^{commit}"))
+                },
+                .Commit(commit) => {
+                    is_by_id = true
+                    wanted.push(String.from(heap, commit))
+                    revisions.push(String.from(heap, "${commit}^{commit}"))
+                },
+            }
+        }
+        // `ssh` asks for a password by itself, unless who set it up says how it is run.
+        let is_ssh_free = repository.starts_with("ssh://") &&
+            self.is_ssh_free &&
+            !self.run(scratch, &["config", "--get", "core.sshCommand"])?.is_well()
+        mut args: Vec[&Str] = Vec.new(heap)
+        if is_ssh_free {
+            args.push_all(&["-c", "core.sshCommand=ssh -o BatchMode=yes -o ConnectTimeout=30"])
+        }
+        args.push_all(&["fetch", "--quiet", "--no-tags", "--no-recurse-submodules"])
+        let common = args.len()
+        args.push(match extent {
+            .Files => "--depth=1",
+            .History => COMMITS_ALONE,
+        })
+        args.push(repository)
+        for one in &wanted {
+            args.push(one.as_str())
+        }
+        let given = self.run(scratch, args.as_slice())?
+        if given.is_well() {
+            return Ok(revisions.move())
+        }
+        if !is_by_id {
+            fail ReleaseError.Git(given.error.move())
+        }
+        // A server may give no commit by its name, and then it is looked for in all there is.
+        args.truncate(common)
+        if extent == Extent.History {
+            args.push(COMMITS_ALONE)
+        }
+        args.push(repository)
+        args.push_all(ALL)
+        self.asked(scratch, args.as_slice())?.drop()
+        Ok(revisions.move())
+    }
+
+    /// The `.hype` files of what `ls-tree` prints: `100644 blob 0a1b…     12\tsrc/a.hype` and a zero
+    /// byte, for each.
+    fn listed(self: &Self, output: &[u8]) -> Result[Vec[Listed], ReleaseError] {
+        let heap = self.heap
+        mut files: Vec[Listed] = Vec.new(heap)
+        mut names = PortableNames.new(heap)
+        mut len = 0_usize
+        mut start = 0_usize
+        for end in 0..output.len() {
+            if output[end] != 0 {
+                continue
+            }
+            let line = &output[start..end]
+            start = end + 1
+            let ending = ENDING.as_bytes()
+            if line.len() < ending.len() || &line[line.len() - ending.len()..] != ending {
+                continue
+            }
+            let line = Str.from_bytes(line) else {
+                fail ReleaseError.FileName(String.from(heap, "a name that is not UTF-8"))
+            }
+            let (before: about, after: path) = line.split_once('\t') else { continue }
+            mut words = about.split_whitespace()
+            let mode = words.next() else ""
+            if !mode.starts_with("100") {
+                continue
+            }
+            if !names.add(path) {
+                fail ReleaseError.FileName(String.from(heap, path))
+            }
+            words.next().drop()
+            let object = words.next() else ""
+            let size = usize.parse(words.next() else "") catch _ { BYTES_MAX }
+            // Each is less than the bound before it is added, so none overflows.
+            if size >= BYTES_MAX - len {
+                fail ReleaseError.TooLarge
+            }
+            len += size
+            files.push(
+                Listed(object: String.from(heap, object), len: size, path: String.from(heap, path)),
+            )
+        }
+        Ok(files.move())
+    }
+
+    /// Reads the files `listed`, whose bytes `show` prints one after another.
+    fn read(
+        self: &Self,
+        scratch: &Str,
+        listed: &[Listed],
+        files: &mut Vec[ContentFile],
+    ) -> Result[(), ReleaseError]
+            uses Processes {
+        mut args: Vec[&Str] = Vec.new(self.heap)
+        args.push("show")
+        mut len = 0_usize
+        for file in listed {
+            args.push(file.object.as_str())
+            len += file.len
+        }
+        let output = self.asked(scratch, args.as_slice())?
+        if output.len() != len {
+            fail ReleaseError.Git(String.from(self.heap, "`git show` prints more than the files"))
+        }
+        mut start = 0_usize
+        for file in listed {
+            let end = start + file.len
+            files.push(
+                ContentFile(
+                    path: String.from(self.heap, file.path.as_str()),
+                    bytes: Vec.from_slice(self.heap, &output[start..end]),
+                ),
+            )
+            start = end
+        }
+        Ok(())
+    }
+
+    /// What a command prints. One that fails is an error.
+    fn asked(self: &Self, scratch: &Str, args: &[&Str]) -> Result[Vec[u8], ReleaseError]
+            uses Processes {
+        let given = self.run(scratch, args)?
+        if !given.is_well() {
+            fail ReleaseError.Git(given.error.move())
+        }
+        Ok(given.output.move())
+    }
+
+    fn run(self: &Self, scratch: &Str, args: &[&Str]) -> Result[Given, ReleaseError]
+            uses Processes {
+        match self.output_of(scratch, args) {
+            Ok(given) => given.move(),
+            Err(cause) => fail ReleaseError.Git(
+                String.from(self.heap, "${self.program}: ${cause}"),
+            ),
+        }
+    }
+
+    /// Runs a command over the repository at `scratch` to its end.
+    fn output_of(
+        self: &Self,
+        scratch: &Str,
+        args: &[&Str],
+    ) -> Result[Result[Given, ReleaseError], IoError]
+            uses Processes {
+        let heap = self.heap
+        let git_dir = String.from(heap, "--git-dir=${scratch}")
+        let objects = join(heap, scratch, "objects")
+        mut all: Vec[&Str] = Vec.new(heap)
+        all.push(git_dir.as_str())
+        all.push_all(OPTIONS)
+        all.push_all(args)
+        mut vars: Vec[Variable] = Vec.new(heap)
+        vars.push_all(
+            &[
+                Variable(name: "GIT_TERMINAL_PROMPT", value: "0"),
+                Variable(name: "GCM_INTERACTIVE", value: "never"),
+                // A hook of `git` that runs hype sets this one to its own repository's.
+                Variable(name: "GIT_OBJECT_DIRECTORY", value: objects.as_str()),
+                Variable(name: "GIT_DEFAULT_HASH", value: "sha1"),
+            ],
+        )
+        if self.is_protocol_free {
+            vars.push(Variable(name: "GIT_ALLOW_PROTOCOL", value: "https:ssh"))
+        }
+        let command = Command(
+            program: self.program.as_str(),
+            args: all.as_slice(),
+            vars: vars.as_slice(),
+            folder: None,
+            streams: Streams.Read,
+        )
+        mut child = Child.start(&command)?
+        mut output: Vec[u8] = Vec.new(heap)
+        mut error: Vec[u8] = Vec.new(heap)
+        mut room = Vec.filled(heap, 0x1_0000, 0_u8)
+        loop {
+            match child.read(room.as_mut_slice(), None) {
+                Ok(.Output(count)) => {
+                    if count > BYTES_MAX - output.len() {
+                        child.stop().drop()
+                        return Ok(Err(ReleaseError.TooLarge))
+                    }
+                    output.push_all(&room[..count])
+                },
+                Ok(.Error(count)) => if error.len() < ERROR_MAX { error.push_all(&room[..count]) },
+                Ok(.Late) => panic("late with no time given"),
+                Ok(.Ended) => break,
+                Err(cause) => {
+                    child.stop().drop()
+                    fail cause
+                },
+            }
+        }
+        let ended = child.wait()?
+        Ok(Ok(Given(ended:, output: output.move(), error: said(heap, error.as_slice()))))
+    }
+}
+
+impl Given {
+    fn is_well(self: &Self) -> bool {
+        self.ended == Ended.Exited(0)
+    }
+}
+
+/// What a command wrote as its errors. A server's words are among them, so what would move a terminal's
+/// cursor or color it is left out.
+fn said(heap: Heap, bytes: &[u8]) -> String {
+    mut kept: Vec[u8] = Vec.new(heap)
+    for byte in bytes {
+        if *byte == 0x0a || (*byte >= 0x20 && *byte < 0x7f) {
+            kept.push(*byte)
+        }
+    }
+    String.from_utf8(kept.move()) else { panic("each is ASCII") }
+}
+
+fn is_set(name: &Str) -> bool
+        uses Env {
+    !(Env.var(name) is Ok(None))
+}

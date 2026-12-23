@@ -17,6 +17,7 @@ use source.diagnostic.Note
 use source.source_file.{FileId, LineCol}
 use source.span.Location
 use std.alloc.Heap
+use std.cmp.Eq
 use std.fmt.{Show, Writer}
 use std.iter.Iterator
 use std.marker.Copy
@@ -186,6 +187,10 @@ impl RunPlace {
     }
 }
 
+/// What a path that starts with its package's name is of.
+@derive(Copy, Eq)
+pub enum PathKind { File, Definition }
+
 /// The file of a function that ran, shown as `hype.std/src/vec.hype`.
 @derive(Copy)
 pub struct RunFile { pub program: &Program, pub module: ModuleId }
@@ -197,7 +202,7 @@ pub struct RunPlace { pub file: RunFile, pub at: LineCol }
 impl Show for RunFile {
     fn show(self: &Self, out: &mut Writer) {
         let RunFile(program:, module:) = *self
-        program.package_prefix(program.modules[module].package, out)
+        program.package_prefix(program.modules[module].package, PathKind.File, out)
         out.put(FOLDER)
         for part in program.paths.get(program.modules[module].path) {
             out.write("/${program.symbols.text(*part)}")
@@ -226,7 +231,7 @@ impl Show for DefPath {
     fn show(self: &Self, out: &mut Writer) {
         let module = self.program.defs[self.def].module
         let package = self.program.modules[module].package
-        self.program.package_prefix(package, out)
+        self.program.package_prefix(package, PathKind.Definition, out)
         for part in self.program.paths.get(self.program.modules[module].path) {
             out.write("${self.program.symbols.text(*part)}.")
         }

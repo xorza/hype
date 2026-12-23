@@ -85,7 +85,7 @@ fn main(heap: Heap) -> u8
 /// Reads a package, checks it for `target` and prints what there is to tell, then the form of it
 /// asked for where nothing is wrong.
 fn check(heap: Heap, package: &Str, target: Target, dump: Option[Dump]) -> u8
-        uses Fs, Out, Threads {
+        uses Clock, Env, Fs, Out, Processes, Threads {
     mut form = String.new(heap)
     let hir = (dump == Some(Dump.Hir)).then(|| &mut form)
     let packages = match asked.packages(heap, package) {
@@ -132,7 +132,7 @@ fn checked(
     target: Target,
     hir: Option[&mut String],
 ) -> Option[(session: Session, roots: Vec[PackageId])]
-        uses Fs, Out {
+        uses Clock, Env, Fs, Out, Processes {
     mut session = Session.new(heap, target)
     let roots = match session.load(packages) {
         Ok(roots) => roots.move(),
@@ -154,7 +154,7 @@ fn checked(
 /// Compiles the program of each package of `folder` that has one to an executable, or the one
 /// program of `folder` to `output`, where that is given.
 fn build(heap: Heap, folder: &Str, target: Target, output: Option[&Str], options: Options) -> u8
-        uses Fs, Out, Threads {
+        uses Clock, Env, Fs, Out, Processes, Threads {
     mut packages = Vec.new(heap)
     if output is Some(_) {
         match asked.program(heap, folder) {
@@ -186,7 +186,7 @@ fn build_package(
     output: Option[&Str],
     options: Options,
 ) -> Option[String]
-        uses Fs, Out, Threads {
+        uses Clock, Env, Fs, Out, Processes, Threads {
     mut packages = Vec.new(heap)
     packages.push(folder.move())
     let (session:, roots:) = checked(heap, packages.as_slice(), target, None)?
@@ -227,7 +227,7 @@ fn write_executable(
 /// Builds a package's program where `build` writes it, runs it with `args` and this program's
 /// streams, and gives its status.
 fn run(heap: Heap, folder: &Str, args: &[&Str]) -> u8
-        uses Fs, Out, Processes, Threads {
+        uses Clock, Env, Fs, Out, Processes, Threads {
     let package = match asked.program(heap, folder) {
         Ok(package) => package.move(),
         Err(error) => return not_read(heap, &error),
@@ -247,7 +247,7 @@ fn run(heap: Heap, folder: &Str, args: &[&Str]) -> u8
 /// Runs the tests of the packages of `folder` whose name holds `only`, `jobs` at once at most. The
 /// status is a failure where one fails, or where none has such a name.
 fn test(heap: Heap, folder: &Str, only: Option[&Str], jobs: Option[usize]) -> u8
-        uses Clock, Fs, Out, Processes, Threads {
+        uses Clock, Env, Fs, Out, Processes, Threads {
     let folders = match asked.packages(heap, folder) {
         Ok(folders) => folders.move(),
         Err(error) => return not_read(heap, &error),

@@ -6,7 +6,7 @@ use manifest.package.UnsafeCode
 use manifest.unsafe_list.UnsafeList
 use program.Program
 use program.error.SemaError
-use program.package.{PackageId, Role, Symbol}
+use program.package.{Chooser, PackageId, Role, Symbol}
 use program.reported.Reported
 use source.source_file.FileId
 use source.span.Location
@@ -91,11 +91,16 @@ fn hold_to_unsafe_list(
                 Ok(manifest) => manifest,
                 Err(_) => continue,
             }
+            if manifest.unsafe_code() == UnsafeCode.Refused {
+                continue
+            }
             let is_listed = match allowed {
                 Some(allowed) => allowed.contains(manifest.name()),
                 None => false,
             }
-            if is_own || is_listed || manifest.unsafe_code() == UnsafeCode.Refused {
+            // A name says nothing of who wrote the package: others alone chose where this one is from.
+            let is_foreign = program.packages[*package].place.chooser == Chooser.Others
+            if is_own || is_listed && !is_foreign {
                 continue
             }
             let list = match allowed {
@@ -103,7 +108,15 @@ fn hold_to_unsafe_list(
                 None => None,
             }
             let taken = dependency_location(program, from, *name)
-            errors.push(SemaError.UnsafeNotAllowed(package: *package, file:, list:, taken:))
+            errors.push(match list {
+                Some(span) => if is_listed {
+                    let list = Location(file:, span:)
+                    SemaError.UnsafeOfOthers(package: *package, list:, taken:)
+                } else {
+                    SemaError.UnsafeNotAllowed(package: *package, file:, list:, taken:)
+                },
+                None => SemaError.UnsafeNotAllowed(package: *package, file:, list:, taken:),
+            })
         }
     }
 }

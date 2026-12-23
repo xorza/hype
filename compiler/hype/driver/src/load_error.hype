@@ -1,10 +1,18 @@
 //! Why a package cannot be read.
 
-use source.source_file.SourceError
+use collections.table.Table
+use manifest.choice.Conflict
+use manifest.error.ManifestError
+use manifest.release.At
+use release_error.ReleaseError
+use source.source_file.{SourceError, SourceFile}
+use std.alloc.Heap
+use std.cmp.Ord
 use std.fmt.{Show, Writer}
 use std.io_error.IoError
 use std.string.String
 use std.vec.Vec
+use syntax.ast.Ast
 
 pub enum LoadError {
     Io(path: String, cause: IoError),
@@ -16,14 +24,24 @@ pub enum LoadError {
     /// Packages that depend on each other: each folder depends on the next, and the last is
     /// the first again. `manifest` is the first one's.
     Cycle(manifest: String, folders: Vec[String]),
-    /// A workspace whose file has errors: `report` is them, as they print.
-    Workspace(report: String),
+    /// A manifest, or a workspace's file, that has errors: `report` is them, as they print.
+    Manifest(report: String),
     /// A member that a link leads to, or that lies in a workspace nearer to it.
     StrayMember(workspace: String, member: String),
     /// A workspace with no program to build.
     NoProgram(workspace: String),
     /// A workspace with more than one, where one is asked for.
     SeveralPrograms(workspace: String, programs: Vec[String]),
+    /// What the manifests ask for cannot be given together. `root` is the file whose pins count.
+    Conflict(root: String, conflict: Conflict),
+    /// A repository at a commit, which the manifest `by` asks for.
+    Release(by: String, repository: String, at: At, cause: ReleaseError),
+    /// No folder in `PATH` has a `git`.
+    NoGit,
+    /// The variable that says where the cache lies is not set.
+    NoCache(variable: String),
+    /// A variable that is not UTF-8.
+    Variable(name: String),
 }
 
 impl Show for LoadError {
@@ -44,7 +62,7 @@ impl Show for LoadError {
                     out.put(if folder.is_empty() { "." } else { folder.as_str() })
                 }
             },
-            .Workspace(report) => out.put(report.as_str().trim_end()),
+            .Manifest(report) => out.put(report.as_str().trim_end()),
             .StrayMember(workspace:, member:) => {
                 out.write(
                     "${*workspace}: error: the member `${*member}` is behind a link, or in a workspace of its own",
@@ -61,6 +79,38 @@ impl Show for LoadError {
                 }
                 out.put(": the command takes the folder of one")
             },
+            .Conflict(root:, conflict:) => out.write("${*root}: error: ${*conflict}"),
+            .Release(by:, repository:, at:, cause:) => {
+                out.write("${*by}: error: `${*repository}` at ${*at} ${*cause}")
+            },
+            .NoGit => {
+                out.put(
+                    "error: no `git` in the folders of `PATH`: a package of a repository is fetched by it",
+                )
+            },
+            .NoCache(variable) => out.write(
+                "error: neither `HYPE_CACHE` nor `${*variable}` is set, so there is no place for what is fetched",
+            ),
+            .Variable(name) => out.write("error: the variable `${*name}` is not UTF-8"),
         }
     }
+}
+
+/// Everything wrong in a manifest or a workspace's file.
+pub fn broken(heap: Heap, source: SourceFile, ast: &Ast, errors: &[ManifestError]) -> LoadError {
+    mut files = Table.new(heap)
+    let file = files.push(source.move())
+    mut report = String.new(heap)
+    mut diagnostics = Vec.new(heap)
+    for error in ast.errors() {
+        diagnostics.push(error.diagnostic(heap, file))
+    }
+    for error in errors {
+        diagnostics.push(error.diagnostic(heap, file))
+    }
+    diagnostics.as_mut_slice().sort_by(|a, b| a.place.cmp(&b.place))
+    for diagnostic in &diagnostics {
+        diagnostic.render(&files, &mut report)
+    }
+    LoadError.Manifest(report.move())
 }

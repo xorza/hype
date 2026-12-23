@@ -1,0 +1,94 @@
+use std.alloc.Heap
+use std.cmp.{Eq, Ord, Ordering}
+use std.fmt.{Show, Writer}
+use std.hash.Hash
+use std.iter.Iterator
+use std.marker.Copy
+use std.number.parse_digits
+use std.panic.{assert, panic}
+use std.string.String
+
+/// A package's version, `1.4.0`: three numbers, each of 32 bits. A later one only adds, so no part
+/// says more than its place in the order.
+@derive(Copy, Eq, Hash)
+pub struct Version { major: u32, minor: u32, patch: u32 }
+
+impl Version {
+    /// The version written as `text`: digits alone, with no zero before a number, so each version is
+    /// written one way.
+    pub fn new(text: &Str) -> Option[Self] {
+        let (before: major, after: rest) = text.split_once('.')?
+        let (before: minor, after: patch) = rest.split_once('.')?
+        Some(Version(major: part(major)?, minor: part(minor)?, patch: part(patch)?))
+    }
+
+    /// The version a tag names, `v1.4.0`.
+    pub fn of_tag(tag: &Str) -> Option[Self] {
+        Version.new(tag.strip_prefix('v')?)
+    }
+}
+
+fn part(text: &Str) -> Option[u32] {
+    if text.len() > 1 && text.starts_with('0') || !text.chars().all(|c| c.is_ascii_digit()) {
+        return None
+    }
+    let value = parse_digits(text, 10) catch _ { return None }
+    (value <= 0xffff_ffff).then(|| u32.wrapping_from(value))
+}
+
+impl Ord for Version {
+    fn cmp(self: &Self, other: &Self) -> Ordering {
+        if self.major != other.major {
+            return self.major.cmp(&other.major)
+        }
+        if self.minor != other.minor {
+            return self.minor.cmp(&other.minor)
+        }
+        self.patch.cmp(&other.patch)
+    }
+}
+
+impl Show for Version {
+    fn show(self: &Self, out: &mut Writer) {
+        out.write("${self.major}.${self.minor}.${self.patch}")
+    }
+}
+
+@test
+fn a_version_is_three_numbers_in_one_order(heap: Heap) {
+    // From the lowest to the highest: a number and not its text is compared.
+    let ordered = ["0.0.0", "0.0.1", "0.1.0", "0.2.0", "0.10.0", "1.0.0", "1.0.4294967295", "2.0.0"]
+    for nth in 0..ordered.len() {
+        let version = Version.new(ordered[nth]) else { panic("a version") }
+        assert(String.from(heap, version).as_str() == ordered[nth])
+        assert(Version.of_tag(String.from(heap, "v${ordered[nth]}").as_str()) == Some(version))
+        for other in 0..ordered.len() {
+            let other_version = Version.new(ordered[other]) else { panic("a version") }
+            assert((version < other_version) == (nth < other))
+        }
+    }
+    let wrong = [
+        "",
+        "1",
+        "1.2",
+        "1.2.3.4",
+        "1.2.",
+        ".1.2",
+        "01.2.3",
+        "1.02.3",
+        "1.2.00",
+        "1.2.4294967296",
+        "1.2.18446744073709551616",
+        "1.2.3-beta",
+        "1.2.3+1",
+        "+1.2.3",
+        " 1.2.3",
+        "v1.2.3",
+        "1.2.x",
+    ]
+    for text in &wrong {
+        assert(Version.new(*text) is None)
+    }
+    assert(Version.of_tag("1.2.3") is None)
+    assert(Version.of_tag("vv1.2.3") is None)
+}

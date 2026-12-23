@@ -69,6 +69,8 @@ pub unsafe extern fn pthread_threadid_np(thread: usize, id: *mut u64) -> i32
 pub unsafe extern fn read(file: i32, into: *mut u8, len: usize) -> isize
 pub unsafe extern fn readdir_r(folder: usize, entry: *mut u8, found: *mut usize) -> i32
 pub unsafe extern fn realpath(path: *u8, into: *mut u8) -> usize
+pub unsafe extern fn rename(from: *u8, to: *u8) -> i32
+pub unsafe extern fn rmdir(path: *u8) -> i32
 pub unsafe extern fn signal(signal: i32, action: usize) -> usize
 pub unsafe extern fn stat(path: *u8, into: *mut u8) -> i32
 pub unsafe extern fn sysconf(name: i32) -> isize

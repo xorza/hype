@@ -1,0 +1,44 @@
+use manifest.content_hash.ContentHash
+use std.fmt.{Show, Writer}
+use std.string.String
+
+/// Why a release cannot be used.
+pub enum ReleaseError {
+    /// `git` did not do what was asked: `output` is what it said.
+    Git(output: String),
+    /// The commit holds something else than the hash that is stated is of.
+    OtherContent(stated: ContentHash, found: ContentHash),
+    /// There is no manifest in the folder.
+    NoPackage(folder: String),
+    /// A file whose name some system does not hold, or takes for that of another.
+    FileName(path: String),
+    TooLarge,
+}
+
+/// What stands after the release's own name.
+impl Show for ReleaseError {
+    fn show(self: &Self, out: &mut Writer) {
+        match self {
+            .Git(output) => {
+                out.write("is not fetched")
+                for line in output.as_str().lines() {
+                    out.write("\n    ${line}")
+                }
+            },
+            .OtherContent(stated:, found:) => out.write(
+                "holds something else than is stated: its hash is\n    ${*found}, and not\n    ${*stated}",
+            ),
+            .NoPackage(folder) => if folder.is_empty() {
+                out.write("is no package: it has no `package.hype`")
+            } else {
+                out.write("has no package in the folder `${*folder}`")
+            },
+            .FileName(path) => {
+                out.write(
+                    "holds the file `${*path}`, a name that not every system can have beside the others",
+                )
+            },
+            .TooLarge => out.write("holds more than 64 MiB of `.hype` files"),
+        }
+    }
+}

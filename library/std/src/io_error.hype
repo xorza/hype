@@ -14,6 +14,8 @@ pub enum IoError {
     /// A folder's name in a path is a file's.
     NotAFolder,
     IsAFolder,
+    /// A folder that is to be taken away holds something.
+    NotEmpty,
     NoSpace,
     /// The other end of a pipe is closed.
     BrokenPipe,
@@ -40,6 +42,7 @@ impl Show for IoError {
             .AlreadyExists => out.put("the file exists already"),
             .NotAFolder => out.put("not a folder"),
             .IsAFolder => out.put("is a folder"),
+            .NotEmpty => out.put("the folder is not empty"),
             .NoSpace => out.put("no space left"),
             .BrokenPipe => out.put("the pipe is closed"),
             .InvalidPath => out.put("not a valid path"),

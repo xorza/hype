@@ -69,6 +69,14 @@ impl Fs for Disk {
         Ok(())
     }
 
+    fn remove_folder(self: &Self, path: &Str) -> Result[(), IoError] {
+        fail IoError.NoPermission
+    }
+
+    fn rename(self: &Self, from: &Str, to: &Str) -> Result[(), IoError] {
+        fail IoError.NoPermission
+    }
+
     fn real_path(self: &Self, heap: Heap, path: &Str) -> Result[String, IoError] {
         fail IoError.NotFound
     }
@@ -170,7 +178,7 @@ impl Processes for Scripted {
 fn started() -> Child from Processes
         uses Processes {
     let args: Array[&Str, 0] = []
-    let command = Command(program: "a", args: &args, folder: None, streams: Streams.Read)
+    let command = Command(program: "a", args: &args, vars: &[], folder: None, streams: Streams.Read)
     Child.start(&command) catch why { panic("${why}") }
 }
 

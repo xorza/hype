@@ -10,7 +10,8 @@ use std.input.In
 use std.io_error.IoError
 use std.out.{Out, print}
 use std.panic.{assert, panic}
-use std.process.{Child, ChildRead, Command, Ended, Processes, Streams}
+use std.path.{is_absolute, stem}
+use std.process.{Child, ChildRead, Command, Ended, Processes, Streams, Variable, find_program}
 use std.string.String
 use std.sync.Atomic
 use std.target.{Os, target}
@@ -35,6 +36,7 @@ fn main(heap: Heap) -> Result[u8, IoError]
     print("both outputs")
 
     arguments(heap, this)?
+    variables(heap, this)?
     ends(heap, this)?
     much(heap, this)?
     late(this)?
@@ -66,7 +68,7 @@ fn start(
     streams: Streams,
 ) -> Result[Child, IoError] from Processes
         uses Processes {
-    Child.start(&Command(program:, args:, folder:, streams:))
+    Child.start(&Command(program:, args:, vars: &[], folder:, streams:))
 }
 
 /// Runs a child to its end.
@@ -130,6 +132,68 @@ fn arguments(heap: Heap, this: &Str) -> Result[(), IoError]
     let given = run(heap, this, &args, None)?
     assert(given.output.as_str() == expected.as_str())
     print("${args.len() - 1} arguments")
+}
+
+/// A child has the variables of this program, but for those that are given for it.
+fn variables(heap: Heap, this: &Str) -> Result[(), IoError]
+        uses Env, Fs, Out, Processes {
+    let path = Env.var("PATH") catch _ { panic("not UTF-8") }
+    let path = path else { panic("each system sets it") }
+    let args = ["vars", "PATH", "HYPE_A", "HYPE_B", "HYPE_C"]
+    let vars = [Variable(name: "HYPE_A", value: "a = é"), Variable(name: "HYPE_B", value: "")]
+    let command = Command(
+        program: this,
+        args: &args,
+        vars: &vars,
+        folder: None,
+        streams: Streams.Read,
+    )
+    let given = read(heap, Child.start(&command)?, 4096)?
+    let expected = String.from(heap, "PATH: ${path}\nHYPE_A: a = é\nHYPE_B: \nHYPE_C: none\n")
+    assert(given.output == expected)
+    // One that is set takes the place of the one there is, whose name Windows writes `Path`.
+    let vars = [Variable(name: "PATH", value: "x"), Variable(name: "HYPE_B", value: "b")]
+    let command = Command(
+        program: this,
+        args: &args,
+        vars: &vars,
+        folder: None,
+        streams: Streams.Read,
+    )
+    let given = read(heap, Child.start(&command)?, 4096)?
+    assert(given.output.as_str() == "PATH: x\nHYPE_A: none\nHYPE_B: b\nHYPE_C: none\n")
+    let wrong = [
+        Variable(name: "", value: "a"),
+        Variable(name: "a=b", value: "a"),
+        Variable(name: "a\0b", value: "a"),
+        Variable(name: "a", value: "a\0b"),
+        Variable(name: "PATH", value: "x"),
+    ]
+    for nth in 0..wrong.len() {
+        let one = Variable(name: wrong[nth].name, value: wrong[nth].value)
+        let vars = [Variable(name: "PATH", value: "x"), one.move()]
+        let command = Command(
+            program: this,
+            args: &[],
+            vars: &vars,
+            folder: None,
+            streams: Streams.Read,
+        )
+        match Child.start(&command) {
+            Ok(child) => {
+                child.stop().drop()
+                panic("no such variable")
+            },
+            Err(why) => assert(why == IoError.InvalidArgument),
+        }
+    }
+    let name = if target().os == Os.Windows { "cmd" } else { "sh" }
+    let found = find_program(heap, name) catch _ { panic("not UTF-8") }
+    let found = found.move() else { panic("each system has it") }
+    assert(is_absolute(found.as_str()))
+    assert((stem(found.as_str()) else "") == name)
+    assert(find_program(heap, "no such program") == Ok(None))
+    print("variables")
 }
 
 fn ends(heap: Heap, this: &Str) -> Result[(), IoError]

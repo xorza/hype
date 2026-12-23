@@ -1,0 +1,196 @@
+//! What a manifest and a workspace's file state of packages that are fetched.
+
+use collections.interner.StrInterner
+use content_hash.ContentHash
+use dependency.{Dependency, PathBase, Source}
+use error.{Form, ManifestError}
+use package.{Manifest, Standing}
+use package_name.PackageName
+use release.{At, CommitId, Origin, Release}
+use source.span.Span
+use std.alloc.Heap
+use std.panic.{assert, panic}
+use std.string.String
+use std.vec.Vec
+use syntax.ast.Ast
+use version.Version
+use workspace.Workspace
+
+comptime HASH: &Str = "h1:e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855"
+comptime COMMIT: &Str = "da39a3ee5e6b4b0d3255bfef95601890afd80709"
+
+/// The manifest `lines`, less its name, of a package that stands alone.
+fn read(heap: Heap, lines: &Str) -> (manifest: Option[Manifest], errors: Vec[ManifestError]) {
+    let text = String.from(heap, "${lines}\nname = \"mona.game\"\n")
+    let ast = Ast.parse_manifest(heap, text.as_str())
+    assert(ast.errors().is_empty())
+    mut symbols = StrInterner.new(heap)
+    mut errors = Vec.new(heap)
+    let standing = Standing.Alone
+    let manifest = Manifest.read(heap, &ast, text.as_str(), standing, &mut symbols, &mut errors)
+    assert((manifest is Some(_)) == errors.is_empty())
+    (manifest: manifest.move(), errors: errors.move())
+}
+
+fn release(heap: Heap, folder: &Str, at: At) -> Source {
+    Source.Repository(
+        Release(
+            name: PackageName.new(heap, "mona.json") else { panic("a name") },
+            origin: Origin(
+                repository: String.from(heap, "https://x.org/json"),
+                folder: String.from(heap, folder),
+                at:,
+                hash: ContentHash.new(HASH) else { panic("a hash") },
+            ),
+        ),
+    )
+}
+
+@test
+fn an_entry_names_a_release_of_a_repository(heap: Heap) {
+    let version = Version.new("1.4.0") else { panic("a version") }
+    let commit = CommitId.new(COMMIT) else { panic("a commit") }
+    let entry = String.from(
+        heap,
+        "git: \"https://x.org/json\", name: \"mona.json\", hash: \"${HASH}\"",
+    )
+    let lines = String.from(
+        heap,
+        "dependencies = (a: (${entry}, tag: \"v1.4.0\"), b: (commit: \"${COMMIT}\", path: \"library/json\", ${entry}), c: (path: \"../c\"))\npins = (a: (${entry}, commit: \"${COMMIT}\"))\nversion = \"0.10.2\"",
+    )
+    let (manifest:, errors:) = read(heap, lines.as_str())
+    assert(errors.is_empty())
+    let manifest = manifest.move() else { panic("a manifest") }
+    assert(manifest.version() == Version.new("0.10.2"))
+    let dependencies = manifest.dependencies()
+    assert(dependencies.len() == 3)
+    assert(dependencies[0].source == release(heap, "", At.Tag(version)))
+    assert(dependencies[1].source == release(heap, "library/json", At.Commit(commit)))
+    let folder = Source.Folder(path: String.from(heap, "../c"), base: PathBase.Package)
+    assert(dependencies[2].source == folder)
+    let pins = manifest.pins()
+    assert(pins.len() == 1)
+    assert(pins[0].source == release(heap, "", At.Commit(commit)))
+    assert(String.from(heap, At.Tag(version)).as_str() == "v1.4.0")
+    assert(String.from(heap, At.Commit(commit)).as_str() == COMMIT)
+    assert(At.Commit(commit).shown(heap).as_str() == "da39a3ee5e6b")
+}
+
+@test
+fn each_wrong_field_of_a_release_is_an_error(heap: Heap) {
+    let tag = "tag: \"v1.4.0\""
+    let git = "git: \"https://x.org/json\""
+    let name = "name: \"mona.json\""
+    let hash = String.from(heap, "hash: \"${HASH}\"")
+    let hash = hash.as_str()
+    // What is written of the four, and the value with the error in it, or the entry where that is empty.
+    let cases = [
+        (
+            git: "git: \"http://x.org\"",
+            name:,
+            at: tag,
+            hash:,
+            form: Form.Repository,
+            value: "\"http://x.org\"",
+        ),
+        (git: "git: \"-u\"", name:, at: tag, hash:, form: Form.Repository, value: "\"-u\""),
+        (
+            git: "git: \"ext::sh\"",
+            name:,
+            at: tag,
+            hash:,
+            form: Form.Repository,
+            value: "\"ext::sh\"",
+        ),
+        (
+            git: "git: \"https://\"",
+            name:,
+            at: tag,
+            hash:,
+            form: Form.Repository,
+            value: "\"https://\"",
+        ),
+        (
+            git: "git: \"ssh:///x\"",
+            name:,
+            at: tag,
+            hash:,
+            form: Form.Repository,
+            value: "\"ssh:///x\"",
+        ),
+        (
+            git: "git: \"https://x.org/a b\"",
+            name:,
+            at: tag,
+            hash:,
+            form: Form.Repository,
+            value: "\"https://x.org/a b\"",
+        ),
+        (git: "git: 1", name:, at: tag, hash:, form: Form.Text, value: "1"),
+        (git:, name: "name: \"json\"", at: tag, hash:, form: Form.Name, value: "\"json\""),
+        (git:, name:, at: "tag: \"1.4.0\"", hash:, form: Form.Tag, value: "\"1.4.0\""),
+        (git:, name:, at: "tag: \"v1.4\"", hash:, form: Form.Tag, value: "\"v1.4\""),
+        (git:, name:, at: "commit: \"da39a3e\"", hash:, form: Form.Commit, value: "\"da39a3e\""),
+        (git:, name:, at: tag, hash: "hash: \"h2:00\"", form: Form.Hash, value: "\"h2:00\""),
+        (
+            git:,
+            name:,
+            at: "tag: \"v1.4.0\", path: \"../x\"",
+            hash:,
+            form: Form.Inward,
+            value: "\"../x\"",
+        ),
+        (git:, name:, at: "tag: \"v1.4.0\", path: \".\"", hash:, form: Form.Inward, value: "\".\""),
+    ]
+    for case in &cases {
+        let entry = String.from(heap, "(${case.git}, ${case.name}, ${case.at}, ${case.hash})")
+        let lines = String.from(heap, "dependencies = (a: ${entry})")
+        let (errors:, ..) = read(heap, lines.as_str())
+        let start = lines.as_str().find(case.value) else { panic("the value") }
+        let at = Span(start:, end: start + case.value.len())
+        assert(errors.as_slice() == &[ManifestError.Expected(form: case.form, at:)])
+    }
+    // One missing, one twice, one of no meaning, a tag and a commit.
+    let wrong = [
+        String.from(heap, "(${git}, ${name}, ${tag})"),
+        String.from(heap, "(${git}, ${name}, ${hash})"),
+        String.from(heap, "(${git}, ${tag}, ${hash})"),
+        String.from(heap, "(${git}, ${git}, ${name}, ${tag}, ${hash})"),
+        String.from(heap, "(${git}, ${name}, ${tag}, ${hash}, branch: \"main\")"),
+        String.from(heap, "(${git}, ${name}, ${tag}, commit: \"${COMMIT}\", ${hash})"),
+    ]
+    for entry in &wrong {
+        let lines = String.from(heap, "dependencies = (a: ${entry})")
+        let (errors:, ..) = read(heap, lines.as_str())
+        // The entry is from byte 19 on.
+        let at = Span(start: 19, end: 19 + entry.len())
+        assert(errors.as_slice() == &[ManifestError.ReleaseFields(at)])
+    }
+}
+
+@test
+fn a_version_is_three_numbers(heap: Heap) {
+    for value in &["\"\"", "\"1\"", "\"v1.0.0\"", "\"1.0.0-beta\""] {
+        let lines = String.from(heap, "version = ${*value}")
+        let (errors:, ..) = read(heap, lines.as_str())
+        let at = Span(start: 10, end: 10 + value.len())
+        assert(errors.as_slice() == &[ManifestError.Expected(form: Form.Version, at:)])
+    }
+}
+
+@test
+fn a_workspace_has_the_pins_of_its_members(heap: Heap) {
+    let text = "members = [\"a\"]\npins = (std: (path: \"../std\"))"
+    let ast = Ast.parse_manifest(heap, text)
+    mut symbols = StrInterner.new(heap)
+    mut errors = Vec.new(heap)
+    let workspace = Workspace.read(heap, &ast, text, &mut symbols, &mut errors)
+    let workspace = workspace.move() else { panic("a workspace") }
+    let path = Source.Folder(path: String.from(heap, "../std"), base: PathBase.Package)
+    assert(workspace.pins().len() == 1)
+    assert(workspace.pins()[0].source == path)
+    // A pin is of a package, never the word for one of the workspace's own.
+    let (errors:, ..) = read(heap, "pins = (std: workspace)")
+    let at = Span(start: 13, end: 22)
+    assert(errors.as_slice() == &[ManifestError.Expected(form: Form.Source, at:)])
+}

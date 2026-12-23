@@ -35,6 +35,10 @@ impl PackageName {
             text.chars().all(|c| is_lowercase(c) || c.is_ascii_digit() || c == '_')
     }
 
+    pub fn copy(self: &Self, heap: Heap) -> Self {
+        PackageName(text: String.from(heap, self.text.as_str()), package_start: self.package_start)
+    }
+
     /// The package's part, which names its executable.
     pub fn package(self: &Self) -> &Str {
         let text = self.text.as_str()

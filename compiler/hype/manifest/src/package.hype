@@ -15,6 +15,7 @@ use std.vec.Vec
 use syntax.ast.Ast
 use syntax.node.Node
 use unsafe_list.UnsafeList
+use version.Version
 use workspace.Workspace
 
 /// The name of a package's manifest.
@@ -26,10 +27,12 @@ pub struct Manifest {
     name: PackageName,
     /// Where the name is written.
     name_at: Span,
+    version: Option[Version],
     executable: Option[Executable],
     unsafe_code: UnsafeCode,
     allow_unsafe: Option[UnsafeList],
     dependencies: Vec[Dependency],
+    pins: Vec[Dependency],
 }
 
 /// The name a package gives its executable.
@@ -112,10 +115,18 @@ impl Manifest {
             // With a syntax error, a line that is no entry may be the one that names the package.
             None => if ast.errors().is_empty() { reader.error(ManifestError.NoName) },
         }
-        // What a version is is read where a package is fetched at one.
-        if find(entries, Key.Version) is Some(entry) && string(ast, text, entry.value) is None {
-                reader.expected(Form.Text, entry.value)
+        mut version = None
+        if find(entries, Key.Version) is Some(entry) {
+            match string(ast, text, entry.value) {
+                Some(written) => {
+                    version = Version.new(written)
+                    if version is None {
+                        reader.expected(Form.Version, entry.value)
+                    }
+                },
+                None => reader.expected(Form.Text, entry.value),
             }
+        }
         mut executable = None
         if find(entries, Key.Executable) is Some(entry) {
             let at = ast.span(text, entry.value)
@@ -144,9 +155,10 @@ impl Manifest {
             Some(entry) => Dependency.read_all(&mut reader, entry.value, Some(standing)),
             None => Vec.new(heap),
         }
+        mut pins = Vec.new(heap)
         match standing {
             .Alone => if find(entries, Key.Pins) is Some(entry) {
-                reader.error(ManifestError.Unsupported(entry.key_at))
+                pins = Dependency.read_all(&mut reader, entry.value, None)
             },
             .Member(..) => {
                 let of_workspace = [Key.AllowUnsafe, Key.Pins]
@@ -165,10 +177,12 @@ impl Manifest {
             Manifest(
                 name: name.move(),
                 name_at:,
+                version:,
                 executable: executable.move(),
                 unsafe_code:,
                 allow_unsafe: allow_unsafe.move(),
                 dependencies: dependencies.move(),
+                pins: pins.move(),
             ),
         )
     }
@@ -180,6 +194,10 @@ impl Manifest {
     /// Where the name is written.
     pub fn name_at(self: &Self) -> Span {
         self.name_at
+    }
+
+    pub fn version(self: &Self) -> Option[Version] {
+        self.version
     }
 
     /// The name of the package's executable: the package's part of its own where none is written.
@@ -210,5 +228,11 @@ impl Manifest {
     /// The packages it depends on, in the order written.
     pub fn dependencies(self: &Self) -> &[Dependency] {
         self.dependencies.as_slice()
+    }
+
+    /// The packages that take the place of any other of their names where this one is built: a
+    /// member's are its workspace's.
+    pub fn pins(self: &Self) -> &[Dependency] {
+        self.pins.as_slice()
     }
 }

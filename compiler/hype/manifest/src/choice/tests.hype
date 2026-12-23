@@ -1,0 +1,363 @@
+//! Graphs written by hand. A package is `b@1.2.0`: `mona.b` of the repository `https://x.org/b`, at the
+//! tag of that version. `b!y` is one of the repository `y`, `b!y/lib` in its folder `lib`, `b#2` at the
+//! commit whose every digit is 2, and `b@1.2.0*` one whose hash is another.
+
+use choice.{Choice, Conflict, Fetched, Naming, Unchosen}
+use collections.interner.StrInterner
+use error.ManifestError
+use package.{Manifest, Standing}
+use release.{At, Origin}
+use std.alloc.Heap
+use std.iter.Iterator
+use std.marker.Copy
+use std.panic.{assert, panic}
+use std.string.String
+use std.vec.Vec
+use syntax.ast.Ast
+
+/// A package of a repository, and what it depends on: `b`s and paths, a space between.
+@derive(Copy)
+struct Stated { package: &Str, needs: &Str }
+
+/// The parts of a package as the graphs write it.
+struct Written {
+    name: &Str,
+    repository: &Str,
+    folder: &Str,
+    version: &Str,
+    commit: &Str,
+    hash: &Str,
+}
+
+fn written(package: &Str) -> Written {
+    let hash = if package.ends_with('*') { "1" } else { "0" }
+    let package = package.strip_suffix('*') else package
+    let (before: at, after: version) = package.split_once('@') else (before: package, after: "")
+    let (before: at, after: commit) = at.split_once('#') else (before: at, after: "")
+    let (before: name, after: place) = at.split_once('!') else (before: at, after: at)
+    let (before: repository, after: folder) = place.split_once('/') else (before: place, after: "")
+    Written(name:, repository:, folder:, version:, commit:, hash:)
+}
+
+fn digits(heap: Heap, digit: &Str, count: usize) -> String {
+    mut text = String.new(heap)
+    for _ in 0..count {
+        text.append(digit)
+    }
+    text.move()
+}
+
+/// The manifest of the package `name` that depends on `needs`.
+fn manifest(heap: Heap, name: &Str, version: &Str, needs: &Str) -> Manifest {
+    mut text = String.from(heap, "name = \"mona.${name}\"\n")
+    if version != "" {
+        text.append("version = \"${version}\"\n")
+    }
+    text.append("dependencies = (")
+    mut nth = 0_usize
+    for need in needs.split_whitespace() {
+        nth += 1
+        text.append("d${nth}: (")
+        if need.starts_with('.') {
+            text.append("path: \"${need}\"), ")
+            continue
+        }
+        let one = written(need)
+        text.append("git: \"https://x.org/${one.repository}\", name: \"mona.${one.name}\"")
+        if one.folder != "" {
+            text.append(", path: \"${one.folder}\"")
+        }
+        if one.version != "" {
+            text.append(", tag: \"v${one.version}\"")
+        } else {
+            text.append(", commit: \"${digits(heap, one.commit, 40)}\"")
+        }
+        text.append(", hash: \"h1:${digits(heap, one.hash, 64)}\"), ")
+    }
+    text.append(")")
+    let ast = Ast.parse_manifest(heap, text.as_str())
+    mut symbols = StrInterner.new(heap)
+    mut errors: Vec[ManifestError] = Vec.new(heap)
+    let standing = Standing.Alone
+    let read = Manifest.read(heap, &ast, text.as_str(), standing, &mut symbols, &mut errors)
+    read.move() else { panic("`${text}` is a manifest") }
+}
+
+/// Whether `package` is at `origin`.
+fn is_at(heap: Heap, package: &Str, origin: &Origin) -> bool {
+    let one = written(package)
+    let at = match origin.at {
+        .Tag(version) => String.from(heap, version),
+        .Commit(commit) => String.from(heap, &At.Commit(commit).shown(heap).as_str()[..1]),
+    }
+    origin.repository.as_str() == String.from(heap, "https://x.org/${one.repository}").as_str() &&
+        origin.folder.as_str() == one.folder &&
+        at.as_str() == (if one.version != "" { one.version } else { one.commit })
+}
+
+/// The root of a build: what it needs, the packages in folders, each `b 1.2.0` or `b`, and its pins,
+/// a folder's written `b` too.
+@derive(Copy)
+struct Root { needs: &Str, folders: &Str, pins: &Str }
+
+fn needs(needs: &Str) -> Root {
+    Root(needs:, folders: "", pins: "")
+}
+
+/// What is taken of each package of `asked`, in that order, or why nothing is. Commit 3 has 1 and 2 in
+/// its history, 4 has 1, and 2 the version 1.0.0.
+fn choose(heap: Heap, root: Root, packages: &[Stated], asked: &Str) -> String {
+    mut choice = Choice.new(heap)
+    if settle(heap, &mut choice, root, packages) is Err(conflict) {
+        return String.from(heap, &conflict)
+    }
+    mut text = String.new(heap)
+    for name in asked.split_whitespace() {
+        let name = String.from(heap, "mona.${name}")
+        text.append(match choice.chosen(name.as_str()) {
+            Some(origin) => String.from(heap, "${origin.at}"),
+            None => String.from(heap, "none"),
+        })
+        text.append(" ")
+    }
+    String.from(heap, text.as_str().trim_end())
+}
+
+fn settle(
+    heap: Heap,
+    choice: &mut Choice,
+    root: Root,
+    packages: &[Stated],
+) -> Result[(), Conflict] {
+    for folder in root.folders.split_whitespace() {
+        let one = written(folder)
+        let stated = manifest(heap, one.name, one.version, "")
+        let path = String.from(heap, "../${one.name}")
+        choice.add_folder(&stated, path.as_str(), Naming.Dependency)?
+    }
+    for pin in root.pins.split_whitespace() {
+        let one = written(pin)
+        if one.version == "" && one.commit == "" {
+            let stated = manifest(heap, one.name, "", "")
+            choice.add_folder(&stated, one.name, Naming.Pin)?
+            continue
+        }
+        let stated = manifest(heap, "root", "", pin)
+        if &stated.dependencies()[0].source is .Repository(release) {
+            choice.add_pin(release, "package.hype")?
+        }
+    }
+    let stated = manifest(heap, "root", "", root.needs)
+    for dependency in stated.dependencies() {
+        if &dependency.source is .Repository(release) {
+            choice.ask(release, "package.hype")?
+        }
+    }
+    let settled: Result[(), Unchosen[&Str]] = choice.settle(
+        |origin, _| {
+            for package in packages {
+                if is_at(heap, package.package, origin) {
+                    let one = written(package.package)
+                    return Ok(
+                        Fetched(
+                            manifest: Some(manifest(heap, one.name, one.version, package.needs)),
+                            workspace: String.new(heap),
+                            path: String.from(heap, "${one.name}@${origin.at}/package.hype"),
+                        ),
+                    )
+                }
+            }
+            fail "no such package"
+        },
+        |later, earlier, _| Ok(match first_char(heap, later.at), first_char(heap, earlier) {
+            '3', '1' | '2' | 'v' => true,
+            '4', '1' => true,
+            '2', 'v' => true,
+            _, _ => false,
+        }),
+    )
+    match settled.move() {
+        Ok(_) => Ok(()),
+        Err(.Conflict(conflict)) => fail conflict.move(),
+        Err(.Unread(error)) => { panic("${error}") },
+    }
+}
+
+/// The digit that a commit is written by, and `v` for a tag.
+fn first_char(heap: Heap, at: At) -> char {
+    String.from(heap, at).as_str().chars().next() else { panic("it has a text") }
+}
+
+@test
+fn the_highest_version_asked_for_is_taken(heap: Heap) {
+    // The example of https://go.dev/ref/mod#minimal-version-selection: C 1.4 is taken, and D 1.3 is not,
+    // as nobody asks for it.
+    let go = [
+        Stated(package: "a@1.2.0", needs: "c@1.3.0"),
+        Stated(package: "b@1.2.0", needs: "c@1.4.0"),
+        Stated(package: "c@1.3.0", needs: "d@1.2.0"),
+        Stated(package: "c@1.4.0", needs: "d@1.2.0"),
+        Stated(package: "d@1.2.0", needs: ""),
+        Stated(package: "d@1.3.0", needs: ""),
+    ]
+    let chosen = choose(heap, needs("a@1.2.0 b@1.2.0"), &go, "a b c d")
+    assert(chosen.as_str() == "v1.2.0 v1.2.0 v1.4.0 v1.2.0")
+    // What a version that is not taken asks for counts too, and packages may need each other.
+    let ring = [
+        Stated(package: "a@1.0.0", needs: "b@1.9.0"),
+        Stated(package: "a@1.1.0", needs: "b@1.10.0"),
+        Stated(package: "b@1.9.0", needs: "c@2.0.0"),
+        Stated(package: "b@1.10.0", needs: "a@1.1.0 c@1.0.0"),
+        Stated(package: "c@1.0.0", needs: ""),
+        Stated(package: "c@2.0.0", needs: ""),
+    ]
+    assert(
+        choose(heap, needs("a@1.0.0 b@1.10.0"), &ring, "a b c").as_str() == "v1.1.0 v1.10.0 v2.0.0",
+    )
+}
+
+@test
+fn a_name_is_of_one_package(heap: Heap) {
+    let packages = [
+        Stated(package: "a@1.0.0", needs: "b!y@3.0.0"),
+        Stated(package: "b@1.0.0", needs: ""),
+        Stated(package: "b!y@3.0.0", needs: ""),
+        Stated(package: "b!b/lib@2.0.0", needs: ""),
+        Stated(package: "c!d@1.0.0", needs: ""),
+        Stated(package: "e@1.0.0", needs: "b@1.0.0*"),
+    ]
+    assert(
+        choose(heap, needs("b@1.0.0 a@1.0.0"), &packages, "").as_str() ==
+            "`mona.b` comes from two places, and a pin chooses one: `https://x.org/b`, which `package.hype` names, and `https://x.org/y`, which `a@v1.0.0/package.hype` does",
+    )
+    // A package that moved to another folder of its repository is another place.
+    assert(
+        choose(heap, needs("b@1.0.0 b!b/lib@2.0.0"), &packages, "").as_str() ==
+            "`mona.b` comes from two places, and a pin chooses one: `https://x.org/b`, which `package.hype` names, and `https://x.org/b`, folder `lib`, which `package.hype` does",
+    )
+    assert(
+        choose(heap, needs("b@1.0.0 e@1.0.0"), &packages, "").as_str() ==
+            "`mona.b` at v1.0.0 has another hash in `package.hype` than in `e@v1.0.0/package.hype`",
+    )
+    // A pin says which, and what it does not name is not read: there is no `y` here.
+    let without = [packages[0], packages[1], Stated(package: "b@0.5.0", needs: "")]
+    let root = Root(needs: "b@1.0.0 a@1.0.0", folders: "", pins: "b@0.5.0")
+    assert(choose(heap, root, &without, "a b").as_str() == "v1.0.0 v0.5.0")
+    let root = Root(needs: "b@1.0.0 a@1.0.0", folders: "", pins: "b")
+    assert(choose(heap, root, &without[..1], "a b").as_str() == "v1.0.0 none")
+    let root = Root(needs: "", folders: "", pins: "b b@1.0.0")
+    assert(choose(heap, root, &without, "").as_str() == "`mona.b` is pinned twice")
+}
+
+@test
+fn a_folder_takes_the_place_of_what_is_fetched(heap: Heap) {
+    let packages = [Stated(package: "a@1.0.0", needs: "b@1.5.0")]
+    for folder in &["b", "b@1.5.0", "b@2.0.0"] {
+        let root = Root(needs: "a@1.0.0", folders: *folder, pins: "")
+        assert(choose(heap, root, &packages, "a b").as_str() == "v1.0.0 none")
+    }
+    let root = Root(needs: "a@1.0.0", folders: "b@1.4.9", pins: "")
+    assert(
+        choose(heap, root, &packages, "").as_str() ==
+            "`mona.b` in `../b` is of the version 1.4.9, and `a@v1.0.0/package.hype` asks for 1.5.0",
+    )
+    // A pin is what the root wants, whatever its version.
+    let root = Root(needs: "a@1.0.0", folders: "b@1.4.9", pins: "b")
+    assert(choose(heap, root, &packages, "a b").as_str() == "v1.0.0 none")
+}
+
+@test
+fn a_package_reaches_its_neighbours(heap: Heap) {
+    let packages = [
+        Stated(package: "a!r/a@1.0.0", needs: "../b"),
+        // They may need each other, which the check reports.
+        Stated(package: "b!r/b@1.0.0", needs: "../a ../b/../a"),
+        Stated(package: "b!r/b@1.1.0", needs: ""),
+        Stated(package: "c@1.0.0", needs: "b!r/b@1.1.0"),
+        Stated(package: "d@1.0.0", needs: "../d"),
+        Stated(package: "e!r/e@1.0.0", needs: "../b b!s@1.0.0"),
+        Stated(package: "b!s@1.0.0", needs: ""),
+    ]
+    // One of the same repository is at the same commit, unless another asks for a later one.
+    assert(choose(heap, needs("a!r/a@1.0.0"), &packages, "a b").as_str() == "v1.0.0 v1.0.0")
+    assert(
+        choose(heap, needs("a!r/a@1.0.0 c@1.0.0"), &packages, "a b c").as_str() ==
+            "v1.0.0 v1.1.0 v1.0.0",
+    )
+    assert(
+        choose(heap, needs("d@1.0.0"), &packages, "").as_str() ==
+            "`../d` in `d@v1.0.0/package.hype` leads out of its repository",
+    )
+    assert(
+        choose(heap, needs("e!r/e@1.0.0"), &packages, "").as_str() ==
+            "`mona.b` comes from two places, and a pin chooses one: `https://x.org/s`, which `e@v1.0.0/package.hype` names, and `https://x.org/r`, folder `b`, which `e@v1.0.0/package.hype` does",
+    )
+    let root = Root(needs: "a!r/a@1.0.0", folders: "b", pins: "")
+    assert(choose(heap, root, &packages, "a b").as_str() == "v1.0.0 none")
+}
+
+@test
+fn a_commit_is_a_minimum_by_its_history(heap: Heap) {
+    let packages = [
+        Stated(package: "a@1.0.0", needs: ""),
+        Stated(package: "a#1", needs: ""),
+        Stated(package: "a#2", needs: ""),
+        Stated(package: "a#3", needs: ""),
+        Stated(package: "a#4", needs: ""),
+    ]
+    let cases = [
+        (needs: "a#1", taken: "1"),
+        (needs: "a#1 a#3 a#2", taken: "3"),
+        (needs: "a#2 a#1 a#3", taken: "3"),
+        (needs: "a#3 a@1.0.0", taken: "3"),
+        (needs: "a@1.0.0 a#2", taken: "2"),
+    ]
+    for case in &cases {
+        let expected = digits(heap, case.taken, 40)
+        assert(choose(heap, needs(case.needs), &packages, "a") == expected)
+    }
+    let two = digits(heap, "2", 40)
+    let four = digits(heap, "4", 40)
+    for case in &["a#4 a#2", "a#4 a#1 a#2"] {
+        let expected = String.from(
+            heap,
+            "`mona.a` is asked for at ${four} and at ${two}, and neither has the other in its history",
+        )
+        assert(choose(heap, needs(*case), &packages, "") == expected)
+    }
+}
+
+@test
+fn a_package_is_held_to_its_name_and_its_tag(heap: Heap) {
+    let root = manifest(heap, "root", "", "a@1.0.0")
+    let wrong = [
+        (
+            name: "b",
+            version: "1.0.0",
+            text: "`package.hype` names a package `mona.a`, which declares the name `mona.b`",
+        ),
+        (name: "a", version: "1.0.1", text: "`mona.a` at v1.0.0 states the version 1.0.1"),
+        (name: "a", version: "", text: "`mona.a` at v1.0.0 states no version"),
+    ]
+    for one in &wrong {
+        mut choice = Choice.new(heap)
+        if &root.dependencies()[0].source is .Repository(release) {
+            choice.ask(release, "package.hype").drop()
+        }
+        let settled: Result[(), Unchosen[&Str]] = choice.settle(
+            |_, _| Ok(
+                Fetched(
+                    manifest: Some(manifest(heap, one.name, one.version, "")),
+                    workspace: String.new(heap),
+                    path: String.new(heap),
+                ),
+            ),
+            |_, _, _| Ok(false),
+        )
+        let conflict = match settled.move() {
+            Err(.Conflict(conflict)) => conflict.move(),
+            _ => { panic("it is refused") },
+        }
+        assert(String.from(heap, &conflict).as_str() == one.text)
+    }
+}

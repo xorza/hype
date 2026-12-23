@@ -38,7 +38,7 @@ pub unsafe extern fn CreateProcessW(
     thread_security: usize,
     inherits: i32,
     flags: u32,
-    environment: usize,
+    environment: *mut u16,
     folder: *u16,
     startup: *mut u64,
     created: *mut u64,
@@ -95,6 +95,7 @@ pub unsafe extern fn InitializeProcThreadAttributeList(
     flags: u32,
     size: *mut usize,
 ) -> i32
+pub unsafe extern fn MoveFileExW(from: *u16, to: *u16, flags: u32) -> i32
 pub unsafe extern fn PeekNamedPipe(
     pipe: isize,
     into: usize,
@@ -120,6 +121,8 @@ pub unsafe extern fn ReadFile(
     overlapped: usize,
 ) -> i32
 pub unsafe extern fn ReleaseSRWLockExclusive(lock: *mut u64)
+pub unsafe extern fn RemoveDirectoryW(path: *u16) -> i32
+pub unsafe extern fn SetFileAttributesW(path: *u16, attributes: u32) -> i32
 pub unsafe extern fn Sleep(ms: u32)
 pub unsafe extern fn TerminateProcess(process: isize, status: u32) -> i32
 pub unsafe extern fn UpdateProcThreadAttribute(

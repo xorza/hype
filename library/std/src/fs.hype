@@ -3,6 +3,7 @@
 use alloc.{Alloc, Heap}
 use io_error.IoError
 use marker.Copy
+use panic.assert
 use path
 use platform.system
 use reading.{all_bytes, all_text}
@@ -46,6 +47,14 @@ pub effect Fs {
 
     /// Takes a file away, or a link and not what it leads to.
     pub fn remove(self: &Self, path: &Str) -> Result[(), IoError]
+
+    /// Takes a folder away that holds nothing.
+    pub fn remove_folder(self: &Self, path: &Str) -> Result[(), IoError]
+
+    /// Gives a file or a folder another path of the same disk. A file takes the place of one that is
+    /// there, at once: whoever opens the path meanwhile has the one or the other. A folder is
+    /// `AlreadyExists` where there is anything, and so is a file where there is a folder.
+    pub fn rename(self: &Self, from: &Str, to: &Str) -> Result[(), IoError]
 
     /// The one path of what is at `path`, from the root, with no link in it.
     pub fn real_path(self: &Self, heap: Heap, path: &Str) -> Result[String, IoError]
@@ -107,6 +116,14 @@ impl Fs for SystemFs {
         unsafe { system.remove(path) }
     }
 
+    fn remove_folder(self: &Self, path: &Str) -> Result[(), IoError] {
+        unsafe { system.remove_folder(path) }
+    }
+
+    fn rename(self: &Self, from: &Str, to: &Str) -> Result[(), IoError] {
+        unsafe { system.rename(from, to) }
+    }
+
     fn real_path(self: &Self, heap: Heap, path: &Str) -> Result[String, IoError] {
         mut real: Option[String] = None
         unsafe { system.real_path(path, |path| real = text_of(heap, path)) }?
@@ -136,6 +153,27 @@ pub fn make_folders(folder: &Str) -> Result[(), IoError]
     }
     // Another program may have made it since.
     if made == Err(IoError.AlreadyExists) && Fs.is_folder(folder)? { Ok(()) } else { made.move() }
+}
+
+/// Takes away a file, or a folder with all it holds. A link goes, and what it leads to stays.
+pub fn remove_all(heap: Heap, whole: &Str) -> Result[(), IoError]
+        uses Fs {
+    if Fs.remove(whole) is Err(why) {
+        if why != IoError.IsAFolder {
+            fail why
+        }
+        // Before it is listed, as a link to a folder is itself taken away by this on Windows.
+        if Fs.remove_folder(whole) is Err(why) {
+            if why != IoError.NotEmpty {
+                fail why
+            }
+            for name in &Fs.list(heap, whole)? {
+                remove_all(heap, path.join(heap, whole, name.as_str()).as_str())?
+            }
+            Fs.remove_folder(whole)?
+        }
+    }
+    Ok(())
 }
 
 /// An open file, which is closed by `close` alone. It asks the `Fs` that opened it, whichever is in
@@ -179,4 +217,55 @@ impl File {
         let File(number:, fs:) = self
         fs.close(number)
     }
+}
+
+@test
+fn a_file_and_a_folder_are_moved_and_taken_away(heap: Heap) -> Result[(), IoError]
+        uses Fs {
+    make_folders("build/fs-test/a/inner")?
+    Fs.make_folder("build/fs-test/b")?
+    write_text("build/fs-test/a/one", "1")?
+    write_text("build/fs-test/a/two", "2")?
+    write_text("build/fs-test/b/one", "")?
+
+    // A file takes the place of a file, and nothing that of a folder.
+    Fs.rename("build/fs-test/a/one", "build/fs-test/b/one")?
+    assert(read_whole(heap, "build/fs-test/b/one")?.as_str() == "1")
+    let there = Err(IoError.AlreadyExists)
+    assert(Fs.rename("build/fs-test/b/one", "build/fs-test/a") == there)
+    assert(Fs.rename("build/fs-test/a", "build/fs-test/b/one") == there)
+    assert(Fs.rename("build/fs-test/a/inner", "build/fs-test/b") == there)
+    let none = Err(IoError.NotFound)
+    assert(Fs.rename("build/fs-test/a/one", "build/fs-test/b/two") == none)
+    assert(Fs.rename("build/fs-test/a", "build/fs-test/none/a") == none)
+    Fs.rename("build/fs-test/a", "build/fs-test/c")?
+    assert(Fs.is_folder("build/fs-test/a") == Err(IoError.NotFound))
+    assert(read_whole(heap, "build/fs-test/c/two")?.as_str() == "2")
+
+    assert(Fs.remove_folder("build/fs-test/c") == Err(IoError.NotEmpty))
+    assert(Fs.remove_folder("build/fs-test/c/two") == Err(IoError.NotAFolder))
+    Fs.remove("build/fs-test/c/two")?
+    Fs.remove_folder("build/fs-test/c/inner")?
+    Fs.remove_folder("build/fs-test/c")?
+    assert(Fs.remove_folder("build/fs-test/c") == none)
+    make_folders("build/fs-test/b/inner/most")?
+    write_text("build/fs-test/b/inner/file", "")?
+    remove_all(heap, "build/fs-test/b/one")?
+    remove_all(heap, "build/fs-test")?
+    assert(Fs.is_folder("build/fs-test") == Err(IoError.NotFound))
+    assert(remove_all(heap, "build/fs-test") == none)
+}
+
+fn write_text(path: &Str, text: &Str) -> Result[(), IoError]
+        uses Fs {
+    let file = File.open(path, OpenMode.Write)?
+    defer file.close()
+    file.write(text.as_bytes())
+}
+
+fn read_whole(heap: Heap, path: &Str) -> Result[String, IoError]
+        uses Fs {
+    let file = File.open(path, OpenMode.Read)?
+    defer file.close()
+    file.read_text(heap)
 }

@@ -38,6 +38,8 @@ From the text of a package to every error in it, to its executable and to its te
   reference's does not.
 - **The interpreter is comptime's alone here**: a call of an external function ends the run. The one in Rust
   answers those calls for `bootstrap interpret`, which tests a backend, as the reference does.
+- **[Fetching](driver/AGENTS.md) is here alone**: the reference builds what lies in folders, and says of a `git` entry and of
+  `pins` that it does not check them. So the packages of this repository name each other, and `std`, by `path`.
 - **[The formatter](fmt/AGENTS.md) and [the debug info](link/AGENTS.md) are here alone**, so no second one says
   what they give: `cargo gate-self` holds them to the cases and to what reads them.
 - **`run` and `test` are here alone, and `interpret` the reference's**, as it tests a backend. The tests of a package

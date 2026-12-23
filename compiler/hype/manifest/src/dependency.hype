@@ -2,6 +2,7 @@ use collections.id.Id
 use entries.{Reader, string}
 use error.{Form, ManifestError}
 use package.Standing
+use release.Release
 use source.span.Span
 use std.cmp.Eq
 use std.iter.Iterator
@@ -12,16 +13,24 @@ use syntax.name.is_name
 use syntax.node.{Node, NodeId}
 use syntax.tokens.token_text
 
-/// A package another depends on, as `dependencies` names it: `std: (path: "../std")`.
+/// A package another depends on, as `dependencies` names it, `std: (path: "../std")`, or a pin, which
+/// is written as one.
 @derive(Eq)
 pub struct Dependency {
     /// What `use` paths into it start with.
     pub name: Id[Str],
-    /// Its folder, as written: from `base`, where it is not absolute. The driver finds it.
-    pub path: String,
-    pub base: PathBase,
+    pub source: Source,
     /// Where its name is written.
     pub at: Span,
+}
+
+/// Where a package is.
+@derive(Eq)
+pub enum Source {
+    /// In a folder, as written: from `base`, where it is not absolute. The driver finds it.
+    Folder(path: String, base: PathBase),
+    /// In a repository, which is fetched.
+    Repository(release: Release),
 }
 
 /// The folder a dependency's path starts at.
@@ -116,44 +125,49 @@ impl Dependency {
                     reader.error(ManifestError.Restated(value_at))
                     return None
                 }
-                let path = Dependency.source(reader, value)?
-                return Some(Dependency(name:, path: path.move(), base: PathBase.Package, at:))
+                let source = Source.read(reader, value)?
+                return Some(Dependency(name:, source: source.move(), at:))
             },
         }
-        let shared = shared?
-        let path = String.from(reader.heap, shared.path.as_str())
-        Some(Dependency(name:, path: path.move(), base: PathBase.Workspace, at:))
+        let source = match &shared?.source {
+            .Folder(path:, ..) => Source.Folder(
+                path: String.from(reader.heap, path.as_str()),
+                base: PathBase.Workspace,
+            ),
+            .Repository(release) => Source.Repository(release.copy(reader.heap)),
+        }
+        Some(Dependency(name:, source: source.move(), at:))
     }
+}
 
-    /// Where a dependency is, `value`: `(path: "…")`, the one source read yet. What is wrong with
-    /// it is reported.
-    fn source(reader: &mut Reader, value: NodeId) -> Option[String] {
+impl Source {
+    /// Reads where a package is, `value`: `(path: "…")`, or a `Release`. What is wrong with it is
+    /// reported.
+    fn read(reader: &mut Reader, value: NodeId) -> Option[Source] {
         let ast = reader.ast
         let text = reader.text
-        mut source = Node.Unit
-        match ast.node(value) {
-            .Tuple(fields) => {
-                let fields = ast.list(fields)
-                if fields.len() == 1 {
-                    source = ast.node(fields[0])
-                }
-            },
-            _ => { },
+        let fields = match ast.node(value) {
+            .Tuple(fields) => ast.list(fields),
+            _ => &[],
         }
-        match source {
-            .Labeled(name:, value: path) => match token_text(ast.tokens(), text, name) {
-                "path" => match string(ast, text, path) {
-                    Some(written) => { return Some(String.from(reader.heap, written)) },
-                    None => reader.expected(Form.Text, path),
-                },
-                // A package fetched comes with fetching.
-                "git" => {
-                    let at = ast.span(text, value)
-                    reader.error(ManifestError.Unsupported(at))
-                },
-                _ => reader.expected(Form.Source, value),
-            },
-            _ => reader.expected(Form.Source, value),
+        for field in fields {
+            if ast.node(*field) is .Labeled(name:, ..) &&
+                    token_text(ast.tokens(), text, name) == "git" {
+                let release = Release.read(reader, value, fields)?
+                return Some(Source.Repository(release.move()))
+            }
+        }
+        if fields.len() == 1 &&
+                ast.node(fields[0]) is .Labeled(name:, value: path) &&
+                token_text(ast.tokens(), text, name) == "path" {
+            match string(ast, text, path) {
+                Some(written) => return Some(
+                    Source.Folder(path: String.from(reader.heap, written), base: PathBase.Package),
+                ),
+                None => reader.expected(Form.Text, path),
+            }
+        } else {
+            reader.expected(Form.Source, value)
         }
         None
     }

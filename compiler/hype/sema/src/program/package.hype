@@ -37,6 +37,19 @@ pub struct PackagePlace {
     /// The file of the workspace that lists it, where one does.
     pub workspace: Option[FileId],
     pub role: Role,
+    pub chooser: Chooser,
+    /// Which release it is, `v1.4.0`, where it is one.
+    pub release: Option[Symbol],
+}
+
+/// Who says where a package is from.
+@derive(Copy, Eq)
+pub enum Chooser {
+    /// What is built: it lies in a folder, or in a repository that a member, the workspace or a pin
+    /// names.
+    Root,
+    /// Other packages alone, which name a repository that the root does not.
+    Others,
 }
 
 /// Why a package is in the program.

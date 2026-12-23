@@ -65,6 +65,14 @@ impl SourceFile {
         self.name.as_str()
     }
 
+    pub fn copy(self: &Self, heap: Heap) -> SourceFile {
+        SourceFile(
+            name: String.from(heap, self.name.as_str()),
+            text: String.from(heap, self.text.as_str()),
+            line_starts: Vec.from_slice(heap, self.line_starts.as_slice()),
+        )
+    }
+
     pub fn text(self: &Self) -> &Str {
         self.text.as_str()
     }

@@ -42,8 +42,8 @@ pub enum ManifestError {
     OfWorkspace(at: Span),
     /// A package listed a second time. `at` is the second.
     DuplicatePackage(at: Span),
-    /// What the compiler does not read yet.
-    Unsupported(at: Span),
+    /// An entry of a repository with a field too many, one twice, or one missing. `at` is the entry.
+    ReleaseFields(at: Span),
 }
 
 /// The file an error is in.
@@ -64,6 +64,20 @@ pub enum Form {
     Members,
     /// An array of packages' names.
     Packages,
+    /// Three numbers, `1.4.0`.
+    Version,
+    /// The address of a repository.
+    Repository,
+    /// The name a package declares.
+    Name,
+    /// A folder of the repository, `library/std`.
+    Inward,
+    /// The tag of a version, `v1.4.0`.
+    Tag,
+    /// A commit's name, 40 digits.
+    Commit,
+    /// A `ContentHash`.
+    Hash,
 }
 
 impl ManifestError {
@@ -130,7 +144,11 @@ impl ManifestError {
                 span: Some(at),
             ),
             .DuplicatePackage(at) => (message: "this package is listed twice", span: Some(at)),
-            .Unsupported(at) => (message: "the compiler does not check this yet", span: Some(at)),
+            .ReleaseFields(at) => (
+                message:
+                    "a package of a repository is written as `(git: \"https://example.org/mona/json\", name: \"mona.json\", tag: \"v1.4.0\", hash: \"h1:…\")`, with a `path` where it is not at the root, or a `commit` in place of the `tag`: `hype add` writes one",
+                span: Some(at),
+            ),
         }
         Diagnostic(
             severity: Severity.Error,
@@ -155,6 +173,17 @@ impl Form {
             .Source => "expected where the package is, as `(path: \"../std\")`",
             .Members => "expected an array of folders, as `[\"game\", \"library/std\"]`",
             .Packages => "expected an array of packages' names, as `[\"hype.std\"]`",
+            .Version => "expected a version of three numbers, as `\"1.4.0\"`",
+            .Repository => {
+                "expected a repository's address, by `https` or `ssh`, as `\"https://example.org/mona/json\"`"
+            },
+            .Name => "expected the name the package declares, as `\"mona.json\"`",
+            .Inward => "expected the package's folder in its repository, as `\"library/std\"`",
+            .Tag => "expected the tag of a version, as `\"v1.4.0\"`",
+            .Commit => "expected a commit by its whole name, 40 digits of base 16 in lower case",
+            .Hash => {
+                "expected the hash of a repository's content, `h1:` and 64 digits of base 16 in lower case"
+            },
         }
     }
 }

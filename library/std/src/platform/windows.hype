@@ -22,9 +22,11 @@ comptime CREATE_ALWAYS = 2_u32
 pub comptime OPEN_EXISTING = 3_u32
 comptime OPEN_ALWAYS = 4_u32
 comptime FILE_ATTRIBUTE_NORMAL = 0x80_u32
+comptime FILE_ATTRIBUTE_READONLY = 1_u32
 comptime FILE_ATTRIBUTE_DIRECTORY = 0x10_u32
 /// What a folder is opened with.
 comptime FILE_FLAG_BACKUP_SEMANTICS = 0x2000000_u32
+comptime MOVEFILE_REPLACE_EXISTING = 1_u32
 comptime INVALID_ATTRIBUTES = 0xffffffff_u32
 
 comptime MEM_COMMIT_RESERVE = 0x3000_u32
@@ -258,8 +260,41 @@ pub unsafe fn make_folder(path: &Str) -> Result[(), IoError] {
 
 pub unsafe fn remove(path: &Str) -> Result[(), IoError] {
     mut path = new_wide_path(path)
-    let removed = unsafe { kernel32.DeleteFileW(path.start()) }
+    unsafe {
+        if kernel32.DeleteFileW(path.start()) != 0 {
+            return Ok(())
+        }
+        let why = path.error()
+        // One that is only to be read is removed on the other systems, as it is its folder that
+        // changes.
+        let attributes = kernel32.GetFileAttributesW(path.start())
+        let is_locked = attributes != INVALID_ATTRIBUTES &&
+            attributes & FILE_ATTRIBUTE_READONLY != 0 &&
+            attributes & FILE_ATTRIBUTE_DIRECTORY == 0
+        if !is_locked || kernel32.SetFileAttributesW(path.start(), FILE_ATTRIBUTE_NORMAL) == 0 {
+            fail why
+        }
+        if kernel32.DeleteFileW(path.start()) == 0 {
+            let why = path.error()
+            kernel32.SetFileAttributesW(path.start(), attributes).drop()
+            fail why
+        }
+    }
+    Ok(())
+}
+
+pub unsafe fn remove_folder(path: &Str) -> Result[(), IoError] {
+    mut path = new_wide_path(path)
+    let removed = unsafe { kernel32.RemoveDirectoryW(path.start()) }
     if removed == 0 { fail path.error() } else { Ok(()) }
+}
+
+pub unsafe fn rename(from: &Str, to: &Str) -> Result[(), IoError] {
+    mut from = new_wide_path(from)
+    mut to = new_wide_path(to)
+    let flags = MOVEFILE_REPLACE_EXISTING
+    let is_moved = unsafe { kernel32.MoveFileExW(from.start(), to.start(), flags) }
+    if is_moved == 0 { fail to.error() } else { Ok(()) }
 }
 
 pub unsafe fn real_path(path: &Str, give: &mut fn(&[u8])) -> Result[(), IoError] {
@@ -519,6 +554,7 @@ pub fn error(code: u32) -> IoError {
         112 => IoError.NoSpace,
         // A name with a character no name has, a path of no form, and one too long.
         123 => IoError.InvalidPath,
+        145 => IoError.NotEmpty,
         161 => IoError.InvalidPath,
         183 => IoError.AlreadyExists,
         206 => IoError.InvalidPath,

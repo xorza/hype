@@ -1,13 +1,19 @@
 //! Other programs, each started as a child of this one.
 
+use alloc.Heap
 use clock.Instant
 use cmp.Eq
+use env.{Env, VarError}
 use fmt.{Show, Writer}
+use fs.Fs
 use io_error.IoError
 use marker.Copy
 use panic.assert
+use path
 use platform.buffer.new_buffer
 use platform.system
+use string.String
+use target.{Os, target}
 
 /// A program to start.
 pub struct Command {
@@ -17,10 +23,17 @@ pub struct Command {
     pub program: &Str,
     /// What follows its name. One that holds a zero byte is an error.
     pub args: &[&Str],
+    /// What its environment has besides this program's, or in place of what that has of the name.
+    pub vars: &[Variable],
     /// The folder it runs in: this program's where there is none.
     pub folder: Option[&Str],
     pub streams: Streams,
 }
+
+/// A variable of a child's environment. A name that is empty, holds a `=` or a zero byte, or stands
+/// twice is an error, and so is a zero byte in the value.
+@derive(Copy)
+pub struct Variable { pub name: &Str, pub value: &Str }
 
 /// What a child reads and prints to. It has no other open file of this program.
 @derive(Copy, Eq)
@@ -149,6 +162,25 @@ impl Child {
         let Child(files:, processes:) = self.move()
         processes.stop(files.move())
     }
+}
+
+/// The file of the program `name`, as a shell finds it: in the first of the folders that `PATH` lists
+/// that has it, with an `.exe` after it on Windows. A folder that is not named from the root is passed
+/// over, or a file of the current one would be taken for a program.
+pub fn find_program(heap: Heap, name: &Str) -> Result[Option[String], VarError]
+        uses Env, Fs {
+    let is_windows = target().os == Os.Windows
+    let file = String.from(heap, "${name}${if is_windows { ".exe" } else { "" }}")
+    let folders = Env.var("PATH")? else { return Ok(None) }
+    for folder in folders.split(if is_windows { ';' } else { ':' }) {
+        if path.is_absolute(folder) {
+            let whole = path.join(heap, folder, file.as_str())
+            if Fs.is_folder(whole.as_str()) == Ok(false) {
+                return Ok(Some(whole.move()))
+            }
+        }
+    }
+    Ok(None)
 }
 
 /// A child as the system starts it: its number, and the file that says that it ended, or -1.

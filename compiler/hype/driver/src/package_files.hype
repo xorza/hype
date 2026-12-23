@@ -41,8 +41,13 @@ pub fn workspace(heap: Heap, workspace: &Str) -> String {
 /// with a `/` between them, or a workspace's `ROOT` where they are the same.
 pub struct Nearest { pub folder: &Str, pub inner: String }
 
-/// The nearest folder with a workspace's file: `folder`, a path with no link in it, or one above.
-pub fn nearest_workspace(heap: Heap, folder: &Str) -> Result[Option[Nearest], LoadError]
+/// The nearest folder with a workspace's file: `folder`, a path with no link in it, or one above, `top`
+/// the last of them where there is one.
+pub fn nearest_workspace(
+    heap: Heap,
+    folder: &Str,
+    top: Option[&Str],
+) -> Result[Option[Nearest], LoadError] from folder
         uses Fs {
     mut above = folder
     mut inner = String.new(heap)
@@ -52,6 +57,9 @@ pub fn nearest_workspace(heap: Heap, folder: &Str) -> Result[Option[Nearest], Lo
                 inner.append(ROOT)
             }
             return Ok(Some(Nearest(folder: above, inner: inner.move())))
+        }
+        if Some(above) == top {
+            return Ok(None)
         }
         let last = name(above) else { return Ok(None) }
         inner = if inner.is_empty() {
@@ -121,8 +129,14 @@ pub fn modules(heap: Heap, package: &Str) -> Result[Vec[ModuleFile], LoadError]
 /// Reads one file.
 pub fn read(heap: Heap, path: String) -> Result[SourceFile, LoadError]
         uses Fs {
-    let text = of_path(heap, path.as_str(), read_text(heap, path.as_str()))?
-    source(heap, path.move(), text.move())
+    read_as(heap, path.as_str(), String.from(heap, path.as_str()))
+}
+
+/// Reads one file, which is named `shown`.
+pub fn read_as(heap: Heap, path: &Str, shown: String) -> Result[SourceFile, LoadError]
+        uses Fs {
+    let text = of_path(heap, path, read_text(heap, path))?
+    source(heap, shown.move(), text.move())
 }
 
 /// The source file `text`, named `path`.

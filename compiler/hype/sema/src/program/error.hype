@@ -45,6 +45,9 @@ pub enum SemaError {
         /// Where a manifest names it as a dependency.
         taken: Location,
     ),
+    /// A package that has `unsafe` code, and is in the list, from a repository that only other packages
+    /// name.
+    UnsafeOfOthers(package: PackageId, list: Location, taken: Location),
     /// A part of the language the compiler does not check yet.
     Unsupported(at: Location),
     /// A `let` or a `mut` outside a function.
@@ -994,6 +997,17 @@ impl SemaError {
                         None => Place.File(file),
                     },
                     notes: note(program, "it is taken here", taken),
+                )
+            },
+            .UnsafeOfOthers(package:, list:, taken:) => {
+                notes = note(program, "it is taken here", taken)
+                let name = named(program, package).name
+                (
+                    message: String.from(
+                        program.heap,
+                        "`${name}` may have `unsafe` code, and only other packages say where it comes from: a dependency or a pin of what is built has to name its repository",
+                    ),
+                    location: list,
                 )
             },
             .Unsupported(at) => (

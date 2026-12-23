@@ -1,0 +1,131 @@
+//! The arguments and the environment of a program as C has them.
+
+use env.value_of
+use mem.{align_of, size_of}
+use ops.Destroy
+use panic.assert
+use platform.system
+use process.Command
+use ptr.from_address
+
+/// A list of pointers, a null after them, each to a text that a zero ends.
+pub struct TextList {
+    pub start: *mut *mut u8,
+    count: usize,
+    /// How many pointers there is room for, less the null.
+    room: usize,
+    /// Where the next text goes that is the list's own.
+    next: *mut u8,
+    size: usize,
+}
+
+impl TextList {
+    /// Room for `room` pointers and for `bytes` of texts, their zeros among them.
+    fn new(room: usize, bytes: usize) -> TextList {
+        let pointers = (room + 1) * size_of[*mut u8]()
+        let size = pointers + bytes
+        let block = match unsafe { heap_alloc(size, align_of[*mut u8]()) } {
+            Some(block) => block,
+            None => out_of_memory(),
+        }
+        let next = unsafe { block.add(pointers) }
+        TextList(start: block.cast(), count: 0, room:, next:, size:)
+    }
+
+    /// The arguments of a command, the program's name the first.
+    pub fn args(command: &Command) -> TextList {
+        mut bytes = command.program.len() + 1
+        for arg in command.args {
+            bytes += arg.len() + 1
+        }
+        mut list = TextList.new(command.args.len() + 1, bytes)
+        list.push(&[command.program])
+        for arg in command.args {
+            list.push(&[*arg])
+        }
+        list.end()
+        list.move()
+    }
+
+    /// The environment a command's child gets: this program's, less what the command has a variable of
+    /// the name of, and the command's.
+    pub fn vars(command: &Command) -> TextList {
+        mut bytes = 0_usize
+        for one in command.vars {
+            bytes += one.name.len() + one.value.len() + 2
+        }
+        mut kept = 0_usize
+        each_kept(command, |_| kept += 1)
+        mut list = TextList.new(kept + command.vars.len(), bytes)
+        each_kept(command, |text| list.push_pointer(text))
+        for one in command.vars {
+            list.push(&[one.name, "=", one.value])
+        }
+        list.end()
+        list.move()
+    }
+
+    /// Adds a text, by its pieces.
+    fn push(self: &mut Self, pieces: &[&Str]) {
+        self.push_pointer(self.next)
+        for piece in pieces {
+            for byte in piece.as_bytes() {
+                self.push_byte(*byte)
+            }
+        }
+        self.push_byte(0)
+    }
+
+    fn push_byte(self: &mut Self, byte: u8) {
+        unsafe {
+            self.next.write(byte)
+            self.next = self.next.add(1)
+        }
+    }
+
+    fn push_pointer(self: &mut Self, text: *mut u8) {
+        assert(self.count < self.room)
+        unsafe { self.start.add(self.count).write(text) }
+        self.count += 1
+    }
+
+    fn end(self: &mut Self) {
+        unsafe { self.start.add(self.count).write(from_address(0)) }
+    }
+}
+
+/// Gives each variable of this program that a command's child gets too.
+pub fn each_kept(command: &Command, give: &mut fn(*mut u8)) {
+    unsafe {
+        let texts: *mut *mut *mut u8 = system.start_words().add(system.VARS).cast()
+        mut next = texts.read()
+        while next.read().address() != 0 {
+            let text = next.read()
+            mut is_kept = true
+            for one in command.vars {
+                if value_of(system.bytes_at(text), one.name.as_bytes()) is Some(_) {
+                    is_kept = false
+                }
+            }
+            if is_kept {
+                give(text)
+            }
+            next = next.add(1)
+        }
+    }
+}
+
+impl Destroy for TextList {
+    fn destroy(self: &mut Self) {
+        unsafe { heap_free(self.start.cast(), self.size, align_of[*mut u8]()) }
+    }
+}
+
+@intrinsic
+unsafe fn heap_alloc(size: usize, align: usize) -> Option[*mut u8]
+
+@intrinsic
+unsafe fn heap_free(pointer: *mut u8, size: usize, align: usize)
+
+@intrinsic
+fn out_of_memory() -> Never

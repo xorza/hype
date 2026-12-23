@@ -1,0 +1,699 @@
+//! Which packages a build has, and which depends on which, by their manifests alone.
+
+use cache.Cache
+use collections.interner.StrInterner
+use folder.Folder
+use load_error.{LoadError, broken}
+use manifest.choice.{Choice, Conflict, Fetched, Naming, Unchosen}
+use manifest.dependency.{Dependency, PathBase, Source}
+use manifest.error.ManifestError
+use manifest.folder_path.within
+use manifest.package.{MANIFEST_FILE, Manifest, Standing}
+use manifest.release.{At, Origin}
+use manifest.workspace.{ROOT, WORKSPACE_FILE, Workspace}
+use package_files
+use package_files.{exists, nearest_workspace, read, read_as}
+use release_error.ReleaseError
+use releases.{Releases, unusable}
+use sema.program.package.Chooser
+use source.source_file.SourceFile
+use std.alloc.Heap
+use std.clock.Clock
+use std.env.Env
+use std.fs.Fs
+use std.io_error.IoError
+use std.iter.Iterator
+use std.map.Map
+use std.mem.replace
+use std.out.Out
+use std.panic.panic
+use std.path.join
+use std.process.Processes
+use std.string.String
+use std.vec.Vec
+use syntax.ast.Ast
+
+pub struct PackageGraph {
+    heap: Heap,
+    /// The packages asked for, in their order.
+    pub roots: Vec[usize],
+    pub nodes: Vec[PackageNode],
+    pub workspaces: Vec[WorkspaceNode],
+    /// How many of the nodes have their needs, which are the first.
+    followed_count: usize,
+    /// Whether one of these depends on a package of a repository.
+    has_release: bool,
+    /// By the real paths of their folders.
+    places: Map[String, usize],
+    workspace_places: Map[String, usize],
+    /// Of the names in the manifests, which nothing here asks for.
+    symbols: StrInterner,
+}
+
+/// A package of a build.
+pub struct PackageNode {
+    pub folder: Folder,
+    /// Its manifest's text, or why it is not read: `None` once it is given away.
+    source: Option[Result[SourceFile, LoadError]],
+    /// Where it is fetched from, where it is.
+    pub origin: Option[Origin],
+    /// That of a package in a folder: `None` where it has errors, which the check reports.
+    manifest: Option[Manifest],
+    /// The workspace that lists it.
+    pub workspace: Option[usize],
+    pub chooser: Chooser,
+    /// The node of each dependency, in the order the manifest names them.
+    pub needs: Vec[usize],
+}
+
+pub struct WorkspaceNode {
+    pub folder: Folder,
+    pub source: SourceFile,
+    /// `None` where the file has errors.
+    stated: Option[Workspace],
+}
+
+/// Where a package in a folder says another is.
+enum Need { Folder(path: String), Release }
+
+/// What the packages of a build are taken from, where some are of repositories.
+struct Taken {
+    choice: Choice,
+    /// The nodes of the packages in folders, by their names: of two of one name the first.
+    folders: Map[String, usize],
+    /// Those of the releases that were read, the ones that are not taken among them.
+    releases: Map[Origin, usize],
+    /// The workspace of what is built, where it has one.
+    workspace: Option[usize],
+    /// The file whose pins count, for a reader.
+    root: String,
+}
+
+/// The node of what a repository holds, until it is known which release of it is taken.
+comptime UNKNOWN: usize = 0xffff_ffff
+
+impl PackageGraph {
+    /// The packages in the folders `built`, and every one they depend on.
+    pub fn resolve(heap: Heap, built: &[String]) -> Result[PackageGraph, LoadError]
+            uses Clock, Env, Fs, Out, Processes {
+        mut graph = PackageGraph(
+            heap:,
+            roots: Vec.new(heap),
+            nodes: Vec.new(heap),
+            workspaces: Vec.new(heap),
+            followed_count: 0,
+            has_release: false,
+            places: Map.new(heap),
+            workspace_places: Map.new(heap),
+            symbols: StrInterner.new(heap),
+        )
+        for folder in built {
+            let root = graph.reach(Folder.asked(heap, folder.as_str())?)
+            graph.roots.push(root)
+        }
+        graph.follow_folders()
+        let has_pins = graph.pins() is Some(pins) && !pins.is_empty()
+        if graph.has_release || has_pins {
+            graph.choose()?
+        }
+        Ok(graph.move())
+    }
+
+    /// The node of the package in `folder`, which is read where it is new.
+    fn reach(self: &mut Self, folder: Folder) -> usize
+            uses Fs {
+        if self.places.get(&folder.real) is Some(place) {
+            return *place
+        }
+        let place = self.nodes.len()
+        self.places.insert(String.from(self.heap, folder.real.as_str()), place).drop()
+        let (at:, shown:) = folder.file(self.heap, MANIFEST_FILE)
+        // The manifest first: a folder that is no package has none.
+        let source = read_as(self.heap, at.as_str(), shown.move())
+        let node = match source.move() {
+            Ok(source) => match self.local_workspace(&folder) {
+                Ok(workspace) => {
+                    let manifest = self.manifest(&source, workspace)
+                    (source: Ok(source.move()), manifest: manifest.move(), workspace:)
+                },
+                Err(error) => (source: Err(error.move()), manifest: None, workspace: None),
+            },
+            Err(error) => (source: Err(error.move()), manifest: None, workspace: None),
+        }
+        let (source:, manifest:, workspace:) = node.move()
+        self.nodes.push(
+            PackageNode(
+                folder: folder.move(),
+                source: Some(source.move()),
+                origin: None,
+                manifest: manifest.move(),
+                workspace:,
+                chooser: Chooser.Root,
+                needs: Vec.new(self.heap),
+            ),
+        )
+        place
+    }
+
+    /// Finds what every package that lies in a folder needs, those it adds among them.
+    fn follow_folders(self: &mut Self)
+            uses Fs {
+        while self.followed_count < self.nodes.len() {
+            let node = self.followed_count
+            self.followed_count += 1
+            mut nth = 0_usize
+            while self.need(node, nth) is Some(need) {
+                nth += 1
+                let to = match need.move() {
+                    .Folder(path) => self.reach_path(path.move()),
+                    .Release => {
+                        self.has_release = true
+                        UNKNOWN
+                    },
+                }
+                self.nodes[node].needs.push(to)
+            }
+        }
+    }
+
+    /// The `nth` dependency of a package that lies in a folder.
+    fn need(self: &Self, node: usize, nth: usize) -> Option[Need] {
+        let node = &self.nodes[node]
+        let dependency = node.manifest.as_ref()?.dependencies().get(nth)?
+        Some(match &dependency.source {
+            .Folder(path:, base:) => {
+                let from = match *base {
+                    .Package => &node.folder,
+                    .Workspace => match node.workspace {
+                        Some(workspace) => &self.workspaces[workspace].folder,
+                        None => { panic("a member's manifest alone is read with a workspace") },
+                    },
+                }
+                Need.Folder(join(self.heap, from.shown.as_str(), path.as_str()))
+            },
+            .Repository(_) => Need.Release,
+        })
+    }
+
+    /// The node of the package at `path`, which is one with an error where nothing is there.
+    fn reach_path(self: &mut Self, path: String) -> usize
+            uses Fs {
+        match Folder.at(self.heap, path.as_str()) {
+            Ok(folder) => self.reach(folder.move()),
+            Err(error) => {
+                self.nodes.push(
+                    PackageNode(
+                        folder: Folder.nowhere(self.heap, path.move()),
+                        source: Some(Err(error.move())),
+                        origin: None,
+                        manifest: None,
+                        workspace: None,
+                        chooser: Chooser.Root,
+                        needs: Vec.new(self.heap),
+                    ),
+                )
+                self.nodes.len() - 1
+            },
+        }
+    }
+
+    /// Reads a manifest, `None` where it has errors.
+    fn manifest(
+        self: &mut Self,
+        source: &SourceFile,
+        workspace: Option[usize],
+    ) -> Option[Manifest] {
+        mut errors: Vec[ManifestError] = Vec.new(self.heap)
+        let ast = Ast.parse_manifest(self.heap, source.text())
+        let standing = standing(&self.workspaces, workspace)
+        Manifest.read(self.heap, &ast, source.text(), standing, &mut self.symbols, &mut errors)
+    }
+
+    /// The workspace that lists a package: the nearest one, where that one does.
+    fn local_workspace(self: &mut Self, package: &Folder) -> Result[Option[usize], LoadError]
+            uses Fs {
+        let heap = self.heap
+        let nearest = nearest_workspace(heap, package.real.as_str(), None)? else { return Ok(None) }
+        let known = self.workspace_places.get(nearest.folder)
+        let workspace = if known is Some(known) {
+            *known
+        } else {
+            mut up = String.from(heap, package.shown.as_str())
+            if nearest.inner.as_str() != ROOT {
+                for _ in nearest.inner.as_str().split('/') {
+                    up = join(heap, up.as_str(), "..")
+                }
+            }
+            self.add_workspace(Folder.at(heap, up.as_str())?)?
+        }
+        Ok(self.lists(workspace, nearest.inner.as_str()).then(|| workspace))
+    }
+
+    /// Whether a workspace has the member `inner`.
+    fn lists(self: &Self, workspace: usize, inner: &Str) -> bool {
+        match &self.workspaces[workspace].stated {
+            Some(stated) => stated.members().iter().any(|member| member.path.as_str() == inner),
+            // Nobody knows, and the check reports why.
+            None => true,
+        }
+    }
+
+    fn add_workspace(self: &mut Self, folder: Folder) -> Result[usize, LoadError]
+            uses Fs {
+        let heap = self.heap
+        let (at:, shown:) = folder.file(heap, WORKSPACE_FILE)
+        let source = read_as(heap, at.as_str(), shown.move())?
+        mut errors: Vec[ManifestError] = Vec.new(heap)
+        let ast = Ast.parse_manifest(heap, source.text())
+        let stated = Workspace.read(heap, &ast, source.text(), &mut self.symbols, &mut errors)
+        let place = self.workspaces.len()
+        self.workspace_places.insert(String.from(heap, folder.real.as_str()), place).drop()
+        self.workspaces.push(
+            WorkspaceNode(folder: folder.move(), source: source.move(), stated: stated.move()),
+        )
+        Ok(place)
+    }
+
+    /// The pins of what is built: those of its workspace, or of the one package.
+    /// `None` where that file has errors, or nothing is built.
+    fn pins(self: &Self) -> Option[&[Dependency]] {
+        let root = &self.nodes[*self.roots.as_slice().get(0)?]
+        Some(match root.workspace {
+            Some(workspace) => self.workspaces[workspace].stated.as_ref()?.pins(),
+            None => root.manifest.as_ref()?.pins(),
+        })
+    }
+
+    /// Chooses a release of each package that is asked of a repository, and gives each package what it
+    /// takes. The choice is over all members of a workspace, so a member is built the same alone and with
+    /// the others.
+    fn choose(self: &mut Self) -> Result[(), LoadError]
+            uses Clock, Env, Fs, Out, Processes {
+        let heap = self.heap
+        let workspace = self.nodes[self.roots[0]].workspace
+        let members = self.members(workspace)?
+        mut taken = Taken(
+            choice: Choice.new(heap),
+            folders: Map.new(heap),
+            releases: Map.new(heap),
+            workspace:,
+            root: match workspace {
+                Some(workspace) => {
+                    self.workspaces[workspace].folder.file(heap, WORKSPACE_FILE).shown.move()
+                },
+                None => self.nodes[members[0]].folder.file(heap, MANIFEST_FILE).shown.move(),
+            },
+        )
+        mut used = self.add_pins(&mut taken, members[0])?
+        let pinned_count = used.len()
+        self.follow_folders()
+        for member in &members {
+            if !used.contains(member) {
+                used.push(*member)
+            }
+        }
+        mut next = 0_usize
+        while next < used.len() {
+            let node = used[next]
+            self.require(node)?
+            let manifest = self.whole_manifest(node)
+            if next >= pinned_count {
+                let shown = self.nodes[node].folder.shown.as_str()
+                held(
+                    heap,
+                    taken.root.as_str(),
+                    taken.choice.add_folder(manifest, shown, Naming.Dependency),
+                )?
+                let name = manifest.name().text.as_str()
+                if !taken.folders.contains(name) {
+                    taken.folders.insert(String.from(heap, name), node).drop()
+                }
+            }
+            next += 1
+            for need in &self.nodes[node].needs {
+                if *need != UNKNOWN &&
+                        !used.contains(need) &&
+                        self.pinned_name(&taken, *need) is None {
+                    used.push(*need)
+                }
+            }
+        }
+        for node in &used {
+            let by = self.nodes[*node].folder.file(heap, MANIFEST_FILE).shown.move()
+            for dependency in self.whole_manifest(*node).dependencies() {
+                if &dependency.source is .Repository(release) {
+                    held(heap, taken.root.as_str(), taken.choice.ask(release, by.as_str()))?
+                }
+            }
+        }
+        let cache = Cache.open(heap)?
+        mut releases = Releases.new(heap, &cache)
+        mut histories = Releases.new(heap, &cache)
+        mut nodes: Map[Origin, usize] = Map.new(heap)
+        let settled: Result[(), Unchosen[LoadError]] = taken.choice.settle(
+            |origin, by| {
+                let folder = releases.repository(origin, by)?
+                let (node:, fetched:) = self.read_release(folder.as_str(), origin, by)?
+                nodes.insert(origin.copy(heap), node).drop()
+                Ok(fetched.move())
+            },
+            |origin, other, by| histories.holds(origin, other, by),
+        )
+        match settled.move() {
+            Ok(_) => { },
+            Err(.Conflict(conflict)) => held(heap, taken.root.as_str(), Err(conflict.move()))?,
+            Err(.Unread(error)) => fail error.move(),
+        }
+        taken.releases = nodes.move()
+        let named = self.named_repositories(&taken, members.as_slice())
+        self.take(&taken, used.move(), named.as_slice())
+        Ok(())
+    }
+
+    /// The nodes of every member of what is built, or that of the one package.
+    fn members(self: &mut Self, workspace: Option[usize]) -> Result[Vec[usize], LoadError]
+            uses Fs {
+        let heap = self.heap
+        let place = workspace else { return Ok(Vec.from_slice(heap, self.roots.as_slice())) }
+        let workspace = &self.workspaces[place]
+        let stated = workspace.stated.as_ref() else {
+            let text = workspace.source.text()
+            let ast = Ast.parse_manifest(heap, text)
+            mut errors: Vec[ManifestError] = Vec.new(heap)
+            Workspace.read(heap, &ast, text, &mut self.symbols, &mut errors).drop()
+            fail broken(heap, workspace.source.copy(heap), &ast, errors.as_slice())
+        }
+        mut paths: Vec[String] = Vec.new(heap)
+        for member in stated.members() {
+            paths.push(String.from(heap, member.path.as_str()))
+        }
+        mut members: Vec[usize] = Vec.new(heap)
+        for path in paths.move() {
+            let above = self.workspaces[place].folder.shown.as_str()
+            let node = self.reach_path(join(heap, above, path.as_str()))
+            if self.nodes[node].source is Some(Ok(_)) && self.nodes[node].workspace != Some(place) {
+                let (shown:, ..) = self.workspaces[place].folder.file(heap, WORKSPACE_FILE)
+                fail LoadError.StrayMember(workspace: shown.move(), member: path.move())
+            }
+            members.push(node)
+        }
+        Ok(members.move())
+    }
+
+    /// Adds the pins of what is built, and gives the nodes of those that lie in folders.
+    fn add_pins(self: &mut Self, taken: &mut Taken, root: usize) -> Result[Vec[usize], LoadError]
+            uses Fs {
+        let heap = self.heap
+        mut paths: Vec[String] = Vec.new(heap)
+        let above = match taken.workspace {
+            Some(workspace) => &self.workspaces[workspace].folder,
+            None => &self.nodes[root].folder,
+        }
+        let pins = self.pins() else { return Ok(Vec.new(heap)) }
+        for pin in pins {
+            match &pin.source {
+                .Folder(path:, ..) => paths.push(join(heap, above.shown.as_str(), path.as_str())),
+                .Repository(release) => {
+                    let by = taken.root.as_str()
+                    held(heap, by, taken.choice.add_pin(release, by))?
+                },
+            }
+        }
+        mut nodes: Vec[usize] = Vec.new(heap)
+        for path in paths.move() {
+            let node = self.reach_path(path.move())
+            self.require(node)?
+            let manifest = self.whole_manifest(node)
+            let shown = self.nodes[node].folder.shown.as_str()
+            held(heap, taken.root.as_str(), taken.choice.add_folder(manifest, shown, Naming.Pin))?
+            let name = String.from(heap, manifest.name().text.as_str())
+            taken.folders.insert(name.move(), node).drop()
+            nodes.push(node)
+        }
+        Ok(nodes.move())
+    }
+
+    /// Holds that a package in a folder has a manifest with no error, as a choice needs each.
+    fn require(self: &mut Self, node: usize) -> Result[(), LoadError] {
+        let heap = self.heap
+        if self.nodes[node].manifest is None {
+            let source = self.nodes[node].take_source()?
+            let standing = standing(&self.workspaces, self.nodes[node].workspace)
+            let ast = Ast.parse_manifest(heap, source.text())
+            mut errors: Vec[ManifestError] = Vec.new(heap)
+            Manifest.read(heap, &ast, source.text(), standing, &mut self.symbols, &mut errors)
+                .drop()
+            fail broken(heap, source.move(), &ast, errors.as_slice())
+        }
+        Ok(())
+    }
+
+    /// The manifest of a package in a folder, which has no error.
+    fn whole_manifest(self: &Self, node: usize) -> &Manifest {
+        self.nodes[node].manifest.as_ref() else { panic("it is required") }
+    }
+
+    /// The name of a package in a folder, where another takes its place.
+    fn pinned_name(self: &Self, taken: &Taken, node: usize) -> Option[&Str] {
+        let name = self.nodes[node].manifest.as_ref()?.name().text.as_str()
+        let is_replaced = taken.choice.is_pinned(name) && taken.folders.get(name) != Some(&node)
+        if is_replaced { Some(name) } else { None }
+    }
+
+    /// Reads the package at `origin`, which the manifest `by` asks for: `repository` is the folder of its
+    /// repository.
+    fn read_release(
+        self: &mut Self,
+        repository: &Str,
+        origin: &Origin,
+        by: &Str,
+    ) -> Result[(node: usize, fetched: Fetched), LoadError]
+            uses Fs {
+        let heap = self.heap
+        let real = if origin.folder.is_empty() {
+            String.from(heap, repository)
+        } else {
+            join(heap, repository, origin.folder.as_str())
+        }
+        let at = origin.at.shown(heap)
+        let address = String.from(heap, "${origin.repository}@${at}")
+        let workspace = self.release_workspace(repository, real.as_str(), address.as_str())?
+        let path = join(heap, real.as_str(), MANIFEST_FILE)
+        if !exists(heap, path.as_str())? {
+            let folder = String.from(heap, origin.folder.as_str())
+            fail unusable(heap, origin, by, ReleaseError.NoPackage(folder.move()))
+        }
+        let source = read(heap, path.move())?
+        let manifest = self.manifest(&source, workspace)
+        let shown = match &manifest {
+            Some(manifest) => String.from(heap, "${manifest.name().text}@${at}"),
+            None => join(heap, address.as_str(), origin.folder.as_str()),
+        }
+        let folder = Folder(
+            shown: shown.move(),
+            at: String.from(heap, real.as_str()),
+            real: real.move(),
+        )
+        let (shown:, ..) = folder.file(heap, MANIFEST_FILE)
+        let fetched = Fetched(
+            manifest: manifest.move(),
+            workspace: match workspace {
+                Some(workspace) => {
+                    let above = self.workspaces[workspace].folder.real.as_str()
+                    let inner = (&above[repository.len()..]).strip_prefix('/') else ""
+                    String.from(heap, inner)
+                },
+                None => String.new(heap),
+            },
+            path: String.from(heap, shown.as_str()),
+        )
+        let node = self.nodes.len()
+        self.nodes.push(
+            PackageNode(
+                folder: folder.move(),
+                source: Some(
+                    package_files.source(heap, shown.move(), String.from(heap, source.text())),
+                ),
+                origin: Some(origin.copy(heap)),
+                manifest: None,
+                workspace:,
+                chooser: Chooser.Others,
+                needs: Vec.new(heap),
+            ),
+        )
+        Ok((node:, fetched: fetched.move()))
+    }
+
+    /// The workspace that lists the package in the folder `real` of a repository, whose files are named
+    /// from `address`.
+    fn release_workspace(
+        self: &mut Self,
+        repository: &Str,
+        real: &Str,
+        address: &Str,
+    ) -> Result[Option[usize], LoadError]
+            uses Fs {
+        let heap = self.heap
+        let nearest = nearest_workspace(heap, real, Some(repository))? else { return Ok(None) }
+        let known = self.workspace_places.get(nearest.folder)
+        let workspace = if known is Some(known) {
+            *known
+        } else {
+            let shown = String.from(heap, "${address}${&nearest.folder[repository.len()..]}")
+            self.add_workspace(
+                Folder(
+                    shown: shown.move(),
+                    at: String.from(heap, nearest.folder),
+                    real: String.from(heap, nearest.folder),
+                ),
+            )?
+        }
+        Ok(self.lists(workspace, nearest.inner.as_str()).then(|| workspace))
+    }
+
+    /// The repositories that the root names itself: in a member's manifest, in the workspace's file, or
+    /// by a pin.
+    fn named_repositories(self: &Self, taken: &Taken, members: &[usize]) -> Vec[String] {
+        mut named: Vec[String] = Vec.new(self.heap)
+        mut lists: Vec[&[Dependency]] = Vec.new(self.heap)
+        if self.pins() is Some(pins) {
+            lists.push(pins)
+        }
+        if taken.workspace is Some(workspace) {
+            if &self.workspaces[workspace].stated is Some(stated) {
+                lists.push(stated.dependencies())
+            }
+        }
+        for member in members {
+            if &self.nodes[*member].manifest is Some(manifest) {
+                lists.push(manifest.dependencies())
+            }
+        }
+        for list in &lists {
+            for dependency in *list {
+                if &dependency.source is .Repository(release) {
+                    named.push(String.from(self.heap, release.origin.repository.as_str()))
+                }
+            }
+        }
+        named.move()
+    }
+
+    /// Gives the packages `used` what they take, and every package that brings in.
+    fn take(self: &mut Self, taken: &Taken, used: Vec[usize], named: &[String]) {
+        mut used = used.move()
+        mut next = 0_usize
+        while next < used.len() {
+            let node = used[next]
+            next += 1
+            let needs = self.taken_needs(taken, node)
+            for need in &needs {
+                if !used.contains(need) {
+                    used.push(*need)
+                }
+            }
+            self.nodes[node].needs = needs.move()
+            if &self.nodes[node].origin is Some(origin) {
+                if named.contains(&origin.repository) {
+                    self.nodes[node].chooser = Chooser.Root
+                }
+            }
+        }
+    }
+
+    /// The nodes that take the places of what a package names.
+    fn taken_needs(self: &Self, taken: &Taken, node: usize) -> Vec[usize] {
+        let heap = self.heap
+        mut needs: Vec[usize] = Vec.new(heap)
+        let package = &self.nodes[node]
+        let origin = package.origin.as_ref() else {
+            for nth in 0..package.needs.len() {
+                needs.push(
+                    if package.needs[nth] != UNKNOWN {
+                        let need = package.needs[nth]
+                        match self.pinned_name(taken, need) {
+                            Some(name) => taken.node(name),
+                            None => need,
+                        }
+                    } else {
+                        let manifest = self.whole_manifest(node)
+                        match &manifest.dependencies()[nth].source {
+                            .Repository(release) => taken.node(release.name.text.as_str()),
+                            .Folder(..) => { panic("the node of a folder is known") },
+                        }
+                    },
+                )
+            }
+            return needs
+        }
+        let fetched = taken.choice.fetched(origin) else { panic("each release was read") }
+        // Of a manifest with errors, which the check reports, there is none.
+        let manifest = fetched.manifest.as_ref() else { return needs }
+        for dependency in manifest.dependencies() {
+            needs.push(match &dependency.source {
+                .Repository(release) => taken.node(release.name.text.as_str()),
+                .Folder(path:, base:) => {
+                    let from = match *base {
+                        .Package => origin.folder.as_str(),
+                        .Workspace => fetched.workspace.as_str(),
+                    }
+                    let folder = within(heap, from, path.as_str()) else {
+                        panic("the choice holds a path to its repository")
+                    }
+                    let neighbour = origin.neighbour(heap, folder.move())
+                    match taken.choice.name(&neighbour) {
+                        Some(name) => taken.node(name),
+                        None => taken.release(&neighbour),
+                    }
+                },
+            })
+        }
+        needs
+    }
+}
+
+impl PackageNode {
+    /// The text of its manifest, which is asked for once.
+    pub fn take_source(self: &mut Self) -> Result[SourceFile, LoadError] {
+        let source = replace(&mut self.source, None) else { panic("it is taken once") }
+        source.move()
+    }
+}
+
+impl Taken {
+    /// The node of the package that a build has by the name `name`.
+    fn node(self: &Self, name: &Str) -> usize {
+        match self.choice.chosen(name) {
+            Some(origin) => self.release(origin),
+            None => match self.folders.get(name) {
+                Some(node) => *node,
+                None => { panic("each name asked for has a package") },
+            },
+        }
+    }
+
+    fn release(self: &Self, origin: &Origin) -> usize {
+        match self.releases.get(origin) {
+            Some(node) => *node,
+            None => { panic("each release asked for was read") },
+        }
+    }
+}
+
+fn standing(workspaces: &Vec[WorkspaceNode], workspace: Option[usize]) -> Standing {
+    match workspace {
+        Some(workspace) => Standing.Member(workspaces[workspace].stated.as_ref()),
+        None => Standing.Alone,
+    }
+}
+
+/// What the choice says, whose error names `root`, the file whose pins count.
+fn held(heap: Heap, root: &Str, said: Result[(), Conflict]) -> Result[(), LoadError] {
+    match said.move() {
+        Ok(_) => Ok(()),
+        Err(conflict) => fail LoadError.Conflict(
+            root: String.from(heap, root),
+            conflict: conflict.move(),
+        ),
+    }
+}

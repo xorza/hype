@@ -1,0 +1,120 @@
+use load_error.LoadError
+use package_files.{folder_of, of_path}
+use std.alloc.Heap
+use std.fs.Fs
+use std.io_error.IoError
+use std.iter.Iterator
+use std.panic.assert
+use std.path
+use std.string.String
+use std.vec.Vec
+
+/// A folder of a package or of a workspace, by its paths.
+pub struct Folder {
+    /// The one its files are named by.
+    pub shown: String,
+    /// The one it is read by: `shown`, but for a folder that was fetched.
+    pub at: String,
+    /// The one from the root, with no link in it.
+    pub real: String,
+}
+
+impl Folder {
+    /// The path of `name` in it, as its file is read, and as that is named.
+    pub fn file(self: &Self, heap: Heap, name: &Str) -> (at: String, shown: String) {
+        (
+            at: path.join(heap, self.at.as_str(), name),
+            shown: path.join(heap, self.shown.as_str(), name),
+        )
+    }
+
+    pub fn copy(self: &Self, heap: Heap) -> Folder {
+        Folder(
+            shown: String.from(heap, self.shown.as_str()),
+            at: String.from(heap, self.at.as_str()),
+            real: String.from(heap, self.real.as_str()),
+        )
+    }
+
+    /// The folder a command names. A path that starts at the current folder is shown without the `./`.
+    pub fn asked(heap: Heap, folder: &Str) -> Result[Folder, LoadError]
+            uses Fs {
+        let real = of_path(heap, folder, Fs.real_path(heap, folder))?
+        Ok(Folder.local(heap, folder_of(folder), real.move()))
+    }
+
+    /// The folder at `at`, shown by the shortest path that a reader can tell from it: `a/../b` is `b`,
+    /// but where a link makes that another folder.
+    pub fn at(heap: Heap, at: &Str) -> Result[Folder, LoadError]
+            uses Fs {
+        let real = of_path(heap, at, real_path(heap, at))?
+        let short = folded(heap, at)
+        let is_same = match real_path(heap, short.as_str()) {
+            Ok(other) => other == real,
+            Err(_) => false,
+        }
+        let shown = if is_same { short.move() } else { String.from(heap, at) }
+        Ok(Folder.local(heap, shown.as_str(), real.move()))
+    }
+
+    /// What stands for the folder of a path that leads to nothing.
+    pub fn nowhere(heap: Heap, path: String) -> Folder {
+        Folder(shown: String.from(heap, path.as_str()), at: path.move(), real: String.new(heap))
+    }
+
+    fn local(heap: Heap, shown: &Str, real: String) -> Folder {
+        Folder(shown: String.from(heap, shown), at: String.from(heap, shown), real: real.move())
+    }
+}
+
+/// The real path of what is at `at`, where the current folder is the empty path.
+fn real_path(heap: Heap, at: &Str) -> Result[String, IoError]
+        uses Fs {
+    Fs.real_path(heap, path.join(heap, ".", at).as_str())
+}
+
+/// A path without its `.` parts, nor a name and the `..` after it.
+fn folded(heap: Heap, whole: &Str) -> String {
+    // From the last part to the first: a `..` takes away the next name.
+    mut rest = whole
+    mut up_count = 0_usize
+    mut names: Vec[&Str] = Vec.new(heap)
+    loop {
+        let above = path.parent(rest) else { break }
+        match path.name(rest) {
+            Some(name) => if up_count > 0 { up_count -= 1 } else { names.push(name) },
+            // What ends the path is a `.` or a `..`.
+            None => if (&rest[above.len()..]).contains("..") { up_count += 1 },
+        }
+        rest = above
+    }
+    mut short = String.from(heap, rest)
+    for _ in 0..up_count {
+        short = path.join(heap, short.as_str(), "..")
+    }
+    names.as_mut_slice().reverse()
+    for name in &names {
+        short = path.join(heap, short.as_str(), *name)
+    }
+    short
+}
+
+@test
+fn a_path_is_folded_to_its_shortest(heap: Heap) {
+    let paths = [
+        (path: "", short: ""),
+        (path: ".", short: ""),
+        (path: "a/b", short: "a/b"),
+        (path: "./a//b/.", short: "a/b"),
+        (path: "a/..", short: ""),
+        (path: "a/../b/c/../d/", short: "b/d"),
+        (path: "../a/../../b", short: "../../b"),
+        (path: "/a/../b", short: "/b"),
+        (path: "/a", short: "/a"),
+        // A name may hold two dots.
+        (path: "a..b/..c", short: "a..b/..c"),
+    ]
+    for one in &paths {
+        assert(folded(heap, one.path).as_str() == one.short)
+    }
+}

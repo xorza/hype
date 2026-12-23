@@ -1,0 +1,61 @@
+//! Bytes as their digits in base 16, lower case: how a commit and a hash are written.
+
+use std.alloc.Heap
+use std.fmt.{Show, Writer}
+use std.panic.assert
+use std.string.String
+
+/// Fills `into` with the bytes `text` writes, two digits each. Whether it is all of them and no more.
+pub fn read(text: &Str, into: &mut [u8]) -> bool {
+    let digits = text.as_bytes()
+    if digits.len() != into.len() * 2 {
+        return false
+    }
+    for at in 0..into.len() {
+        let high = digit(digits[at * 2]) else { return false }
+        let low = digit(digits[at * 2 + 1]) else { return false }
+        into[at] = high << 4 | low
+    }
+    true
+}
+
+fn digit(byte: u8) -> Option[u8] {
+    if byte >= 0x30 && byte <= 0x39 {
+        Some(byte - 0x30)
+    } else if byte >= 0x61 && byte <= 0x66 {
+        Some(byte - 0x57)
+    } else {
+        None
+    }
+}
+
+pub fn write(bytes: &[u8], out: &mut Writer) {
+    for byte in bytes {
+        for half in &[*byte >> 4, *byte & 0xf] {
+            out.write("${char_of(*half)}")
+        }
+    }
+}
+
+fn char_of(digit: u8) -> char {
+    char.from(if digit < 10 { 0x30 + digit } else { 0x57 + digit })
+}
+
+struct Written { bytes: &[u8] }
+
+impl Show for Written {
+    fn show(self: &Self, out: &mut Writer) {
+        write(self.bytes, out)
+    }
+}
+
+@test
+fn two_digits_are_a_byte(heap: Heap) {
+    mut bytes = [0_u8, 0, 0]
+    assert(read("00a9ff", bytes.as_mut_slice()))
+    assert(bytes == [0x00_u8, 0xa9, 0xff])
+    assert(String.from(heap, Written(bytes: &bytes)).as_str() == "00a9ff")
+    for wrong in &["00a9f", "00a9fff", "00a9ff00", "00A9ff", "00g9ff", "", "00a9f "] {
+        assert(!read(*wrong, bytes.as_mut_slice()))
+    }
+}

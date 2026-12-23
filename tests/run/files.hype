@@ -98,6 +98,14 @@ impl Fs for Memory {
         fail IoError.NoPermission
     }
 
+    fn remove_folder(self: &Self, path: &Str) -> Result[(), IoError] {
+        fail IoError.NoPermission
+    }
+
+    fn rename(self: &Self, from: &Str, to: &Str) -> Result[(), IoError] {
+        fail IoError.NoPermission
+    }
+
     fn real_path(self: &Self, heap: Heap, path: &Str) -> Result[String, IoError] {
         fail IoError.NotFound
     }

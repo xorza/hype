@@ -203,6 +203,39 @@ pub unsafe fn remove(path: &Str) -> Result[(), IoError] {
     }
 }
 
+/// Moves a file or a folder. A file takes the place of another, and nothing that of a folder, or a
+/// folder that of anything: so each system does the same.
+pub unsafe fn rename(from: &Str, to: &Str) -> Result[(), IoError] {
+    check_path(from)?
+    check_path(to)?
+    unsafe {
+        let is_folder_moved = is_folder(from)?
+        match is_folder(to) {
+            Ok(is_folder_there) => if is_folder_there || is_folder_moved {
+                fail IoError.AlreadyExists
+            },
+            Err(.NotFound) => (),
+            Err(why) => fail why,
+        }
+        comptime match target().os {
+            .Linux => linux.rename(from, to),
+            .Macos => macos.rename(from, to),
+            .Windows => windows.rename(from, to),
+        }
+    }
+}
+
+pub unsafe fn remove_folder(path: &Str) -> Result[(), IoError] {
+    check_path(path)?
+    unsafe {
+        comptime match target().os {
+            .Linux => linux.remove_folder(path),
+            .Macos => macos.remove_folder(path),
+            .Windows => windows.remove_folder(path),
+        }
+    }
+}
+
 /// Gives the path from the root of what is at `path`, with no link in it.
 pub unsafe fn real_path(path: &Str, give: &mut fn(&[u8])) -> Result[(), IoError] {
     check_path(path)?
@@ -383,6 +416,18 @@ pub unsafe fn start_child(
     for arg in command.args {
         if arg.contains('\0') {
             fail IoError.InvalidArgument
+        }
+    }
+    for nth in 0..command.vars.len() {
+        let one = &command.vars[nth]
+        let is_no_name = one.name.is_empty() || one.name.contains('=') || one.name.contains('\0')
+        if is_no_name || one.value.contains('\0') {
+            fail IoError.InvalidArgument
+        }
+        for before in &command.vars[..nth] {
+            if is_same_variable(before.name.as_bytes(), one.name.as_bytes()) {
+                fail IoError.InvalidArgument
+            }
         }
     }
     unsafe {

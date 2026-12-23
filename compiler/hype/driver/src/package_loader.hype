@@ -2,47 +2,37 @@
 //! one copy of each.
 
 use load_error.LoadError
-use manifest.workspace.ROOT
+use manifest.package.MANIFEST_FILE
 use package_files
-use package_files.{folder_of, nearest_workspace, of_path}
+use package_graph.PackageGraph
 use sema.program.Program
 use sema.program.package.{Package, PackageId, PackagePlace, Role, Symbol}
 use source.source_file.FileId
 use std.alloc.Heap
-use std.cmp.Eq
+use std.clock.Clock
+use std.env.Env
 use std.fs.Fs
-use std.io_error.IoError
 use std.iter.Iterator
-use std.map.Map
+use std.marker.Copy
+use std.out.Out
 use std.panic.{assert, panic}
-use std.path
+use std.process.Processes
 use std.string.String
 use std.vec.Vec
 
-/// Reads packages into a program.
+/// Reads the packages of a graph into a program.
 struct PackageLoader {
     heap: Heap,
     program: &mut Program,
-    /// The packages asked for, in their order.
-    built: Vec[Folder],
-    /// By the real path of their folders.
-    loaded: Map[String, PackageId],
-    /// By the real path of their folders.
-    workspaces: Map[String, WorkspaceFolder],
+    graph: PackageGraph,
+    /// What the program has of each node and of each workspace, once it has it.
+    ids: Vec[Option[PackageId]],
+    workspaces: Vec[Option[FileId]],
 }
 
-/// A folder by its two paths: the one its files are named by, and the one from the root, with no
-/// link in it.
-struct Folder { shown: String, real: String }
-
-struct WorkspaceFolder { shown: String, file: FileId }
-
-/// A package whose dependencies are being loaded: the folder its files are named by, that of the
-/// workspace that lists it, and the dependency to load next.
-struct Open { id: PackageId, shown: String, workspace: Option[String], next: usize }
-
-/// A dependency of a package: its name, and its folder's path.
-struct Wanted { name: Symbol, path: String }
+/// A package whose dependencies are being loaded, and the one to load next.
+@derive(Copy)
+struct Open { node: usize, id: PackageId, next: usize }
 
 /// Reads the packages in the folders `built`, and every package they depend on, depth first in the
 /// order a manifest names them.
@@ -51,262 +41,132 @@ pub fn load(
     program: &mut Program,
     built: &[String],
 ) -> Result[Vec[PackageId], LoadError]
-        uses Fs {
-    mut folders: Vec[Folder] = Vec.new(heap)
-    for folder in built {
-        let folder = folder.as_str()
-        folders.push(
-            Folder(
-                // A path that starts at the current folder is shown without the `./`.
-                shown: String.from(heap, folder_of(folder)),
-                real: of_path(heap, folder, Fs.real_path(heap, folder))?,
-            ),
-        )
-    }
+        uses Clock, Env, Fs, Out, Processes {
+    let graph = PackageGraph.resolve(heap, built)?
+    let ids = Vec.filled(heap, graph.nodes.len(), None)
+    let workspaces = Vec.filled(heap, graph.workspaces.len(), None)
+    let roots = Vec.from_slice(heap, graph.roots.as_slice())
     mut loader = PackageLoader(
         heap:,
         program:,
-        built: folders.move(),
-        loaded: Map.new(heap),
-        workspaces: Map.new(heap),
+        graph: graph.move(),
+        ids: ids.move(),
+        workspaces: workspaces.move(),
     )
-    mut ids = Vec.new(heap)
-    for nth in 0..loader.built.len() {
-        let folder = loader.built[nth].copy(heap)
-        let known = loader.known(&folder.real)
+    mut ids: Vec[PackageId] = Vec.new(heap)
+    for root in &roots {
         // One before it may depend on it.
-        ids.push(match known {
+        ids.push(match loader.ids[*root] {
             Some(id) => id,
-            None => loader.load_with_dependencies(folder.move())?,
+            None => loader.load_with_dependencies(*root)?,
         })
     }
     Ok(ids.move())
 }
 
 impl PackageLoader {
-    fn known(self: &Self, real: &String) -> Option[PackageId] {
-        match self.loaded.get(real) {
-            Some(id) => Some(*id),
-            None => None,
-        }
-    }
-
     /// Reads a package that is not loaded, and what it depends on. A package that depends on
     /// itself, through others or not, is an error.
-    fn load_with_dependencies(self: &mut Self, folder: Folder) -> Result[PackageId, LoadError]
+    fn load_with_dependencies(self: &mut Self, node: usize) -> Result[PackageId, LoadError]
             uses Fs {
-        let heap = self.heap
-        let first = self.load_package(folder.move())?
-        let id = first.id
-        // The one asked for first: at most one a folder, each loaded once.
-        mut open: Vec[Open] = Vec.new(heap)
-        open.push(first.move())
+        let id = self.load_package(node)?
+        // The one asked for first: at most one a package, each loaded once.
+        mut open: Vec[Open] = Vec.new(self.heap)
+        open.push(Open(node:, id:, next: 0))
         while !open.is_empty() {
             let innermost = open.len() - 1
-            let from = open[innermost].id
-            let wanted = self.wanted(&open[innermost]) else {
+            let Open(id: from, next:, ..) = open[innermost]
+            let name = self.dependency(from, next) else {
                 open.pop().drop()
                 continue
             }
             open[innermost].next += 1
-            let folder = folder_at(heap, wanted.path.as_str())?
-            let to = match self.known(&folder.real) {
+            let wanted = self.graph.nodes[open[innermost].node].needs[next]
+            let to = match self.ids[wanted] {
                 Some(to) => {
                     if open.iter().position(|one| one.id == to) is Some(first) {
-                        fail cycle(heap, &open[first..])
+                        fail self.cycle(&open[first..])
                     }
                     to
                 },
                 None => {
-                    let package = self.load_package(folder.move())?
-                    let to = package.id
-                    open.push(package.move())
+                    let to = self.load_package(wanted)?
+                    open.push(Open(node: wanted, id: to, next: 0))
                     to
                 },
             }
-            self.program.add_dependency(from, wanted.name, to)
+            self.program.add_dependency(from, name, to)
         }
         Ok(id)
     }
 
-    /// The next dependency of a package. Of a manifest with something wrong, which the check
-    /// reports, there is none.
-    fn wanted(self: &Self, open: &Open) -> Option[Wanted] {
-        let manifest = match self.program.package(open.id).manifest() {
-            Ok(manifest) => manifest,
-            Err(_) => return None,
+    /// The name of the `nth` dependency of a package. Of a manifest with something wrong, which the
+    /// check reports, there is none.
+    fn dependency(self: &Self, package: PackageId, nth: usize) -> Option[Symbol] {
+        match self.program.package(package).manifest() {
+            Ok(manifest) => Some(manifest.dependencies().get(nth)?.name),
+            Err(_) => None,
         }
-        let dependency = manifest.dependencies().get(open.next)?
-        let base = match dependency.base {
-            .Package => open.shown.as_str(),
-            .Workspace => match &open.workspace {
-                Some(workspace) => workspace.as_str(),
-                None => { panic("a member's manifest alone is read with a workspace") },
-            },
-        }
-        let path = path.join(self.heap, base, dependency.path.as_str())
-        Some(Wanted(name: dependency.name, path: path.move()))
     }
 
     /// Reads one package.
-    fn load_package(self: &mut Self, folder: Folder) -> Result[Open, LoadError]
+    fn load_package(self: &mut Self, place: usize) -> Result[PackageId, LoadError]
             uses Fs {
         let heap = self.heap
-        let shown = folder.shown.as_str()
-        // The manifest first: a folder that is no package has none.
-        let manifest = package_files.read(heap, package_files.manifest(heap, shown))?
-        let workspace = self.workspace_of(&folder)?
-        let is_built = self.built.iter().any(|built| built.real == folder.real)
-        let (workspace:, file:) = match workspace.move() {
-            Some(workspace) => (
-                workspace: Some(workspace.shown.move()),
-                file: Some(workspace.file),
-            ),
-            None => (workspace: None, file: None),
+        let node = &mut self.graph.nodes[place]
+        let manifest = node.take_source()?
+        let chooser = node.chooser
+        let workspace = match node.workspace {
+            Some(workspace) => Some(self.workspace(workspace)),
+            None => None,
         }
-        let place = PackagePlace(workspace: file, role: if is_built {
-            Role.Built
-        } else {
-            Role.Dependency
-        })
-        let id = self.program.add_package(manifest.move(), place)
-        for module in package_files.modules(heap, shown)? {
-            let file = package_files.read(heap, module.path.move())?
+        let role = if self.graph.roots.contains(&place) { Role.Built } else { Role.Dependency }
+        let release = match &self.graph.nodes[place].origin {
+            Some(origin) => Some(self.program.symbols.intern(origin.at.shown(heap).as_str())),
+            None => None,
+        }
+        let id = self.program.add_package(
+            manifest.move(),
+            PackagePlace(workspace:, role:, chooser:, release:),
+        )
+        self.ids[place] = Some(id)
+        let folder = &self.graph.nodes[place].folder
+        for module in package_files.modules(heap, folder.at.as_str())? {
+            let inner = &module.path.as_str()[folder.at.len()..]
+            let shown = String.from(heap, "${folder.shown}${inner}")
+            let file = package_files.read_as(heap, module.path.as_str(), shown.move())?
             mut names: Vec[&Str] = Vec.new(heap)
             for name in &module.names {
                 names.push(name.as_str())
             }
             self.program.add_module(id, names.as_slice(), file.move()).drop()
         }
-        self.loaded.insert(String.from(heap, folder.real.as_str()), id).drop()
-        Ok(Open(id:, shown: folder.shown.move(), workspace: workspace.move(), next: 0))
+        Ok(id)
     }
 
-    /// The workspace that lists `package`: the nearest one, where that one does.
-    fn workspace_of(self: &mut Self, package: &Folder) -> Result[Option[WorkspaceFolder], LoadError]
-            uses Fs {
-        let heap = self.heap
-        let nearest = nearest_workspace(heap, package.real.as_str())? else { return Ok(None) }
-        let real = String.from(heap, nearest.folder)
-        let known = match self.workspaces.get(&real) {
-            Some(known) => Some(known.copy(heap)),
-            None => None,
-        }
-        let workspace = match known.move() {
-            Some(known) => known.move(),
+    /// The file of a workspace, which the program gets with the first package it lists.
+    fn workspace(self: &mut Self, place: usize) -> FileId {
+        match self.workspaces[place] {
+            Some(file) => file,
             None => {
-                mut up = String.from(heap, package.shown.as_str())
-                if nearest.inner.as_str() != ROOT {
-                    for _ in nearest.inner.as_str().split('/') {
-                        up = path.join(heap, up.as_str(), "..")
-                    }
-                }
-                let folder = folder_at(heap, up.as_str())?
-                let path = package_files.workspace(heap, folder.shown.as_str())
-                let file = self.program.add_workspace(package_files.read(heap, path.move())?)
-                let read = WorkspaceFolder(shown: folder.shown.move(), file:)
-                self.workspaces.insert(real.move(), read.copy(heap)).drop()
-                read.move()
+                let source = self.graph.workspaces[place].source.copy(self.heap)
+                let file = self.program.add_workspace(source.move())
+                self.workspaces[place] = Some(file)
+                file
             },
         }
-        let is_listed = match self.program.workspace(workspace.file) {
-            Ok(stated) => stated.members().iter().any(|member| member.path == nearest.inner),
-            // Nobody knows, and the check reports why.
-            Err(_) => true,
+    }
+
+    /// The error of packages that depend on each other, `open`, the last of which on the first.
+    fn cycle(self: &Self, open: &[Open]) -> LoadError {
+        let heap = self.heap
+        mut folders = Vec.new(heap)
+        for one in open {
+            folders.push(String.from(heap, self.graph.nodes[one.node].folder.shown.as_str()))
         }
-        Ok(if is_listed { Some(workspace.move()) } else { None })
+        let first = &self.graph.nodes[open[0].node].folder
+        folders.push(String.from(heap, first.shown.as_str()))
+        let (shown:, ..) = first.file(heap, MANIFEST_FILE)
+        LoadError.Cycle(manifest: shown.move(), folders: folders.move())
     }
-}
-
-impl Folder {
-    fn copy(self: &Self, heap: Heap) -> Folder {
-        Folder(
-            shown: String.from(heap, self.shown.as_str()),
-            real: String.from(heap, self.real.as_str()),
-        )
-    }
-}
-
-impl WorkspaceFolder {
-    fn copy(self: &Self, heap: Heap) -> WorkspaceFolder {
-        WorkspaceFolder(shown: String.from(heap, self.shown.as_str()), file: self.file)
-    }
-}
-
-/// The folder at `at`, shown by the shortest path that a reader can tell from it: `a/../b` is `b`,
-/// but where a link makes that another folder.
-fn folder_at(heap: Heap, at: &Str) -> Result[Folder, LoadError]
-        uses Fs {
-    let real = of_path(heap, at, real_path(heap, at))?
-    let short = folded(heap, at)
-    let is_same = match real_path(heap, short.as_str()) {
-        Ok(other) => other == real,
-        Err(_) => false,
-    }
-    Ok(Folder(shown: if is_same { short.move() } else { String.from(heap, at) }, real: real.move()))
-}
-
-/// The real path of what is at `at`, where the current folder is the empty path.
-fn real_path(heap: Heap, at: &Str) -> Result[String, IoError]
-        uses Fs {
-    Fs.real_path(heap, path.join(heap, ".", at).as_str())
-}
-
-/// A path without its `.` parts, nor a name and the `..` after it.
-fn folded(heap: Heap, whole: &Str) -> String {
-    // From the last part to the first: a `..` takes away the next name.
-    mut rest = whole
-    mut up_count = 0_usize
-    mut names: Vec[&Str] = Vec.new(heap)
-    loop {
-        let above = path.parent(rest) else { break }
-        match path.name(rest) {
-            Some(name) => if up_count > 0 { up_count -= 1 } else { names.push(name) },
-            // What ends the path is a `.` or a `..`.
-            None => if (&rest[above.len()..]).contains("..") { up_count += 1 },
-        }
-        rest = above
-    }
-    mut short = String.from(heap, rest)
-    for _ in 0..up_count {
-        short = path.join(heap, short.as_str(), "..")
-    }
-    names.as_mut_slice().reverse()
-    for name in &names {
-        short = path.join(heap, short.as_str(), *name)
-    }
-    short
-}
-
-@test
-fn a_path_is_folded_to_its_shortest(heap: Heap) {
-    let paths = [
-        (path: "", short: ""),
-        (path: ".", short: ""),
-        (path: "a/b", short: "a/b"),
-        (path: "./a//b/.", short: "a/b"),
-        (path: "a/..", short: ""),
-        (path: "a/../b/c/../d/", short: "b/d"),
-        (path: "../a/../../b", short: "../../b"),
-        (path: "/a/../b", short: "/b"),
-        (path: "/a", short: "/a"),
-        // A name may hold two dots.
-        (path: "a..b/..c", short: "a..b/..c"),
-    ]
-    for one in &paths {
-        assert(folded(heap, one.path).as_str() == one.short)
-    }
-}
-
-/// The error of packages that depend on each other, `open`, the last of which on the first.
-fn cycle(heap: Heap, open: &[Open]) -> LoadError {
-    mut folders = Vec.new(heap)
-    for one in open {
-        folders.push(String.from(heap, one.shown.as_str()))
-    }
-    folders.push(String.from(heap, open[0].shown.as_str()))
-    LoadError.Cycle(
-        manifest: package_files.manifest(heap, open[0].shown.as_str()),
-        folders: folders.move(),
-    )
 }

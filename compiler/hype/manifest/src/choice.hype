@@ -1,0 +1,454 @@
+//! Which release of each package a build takes: of those its manifests ask for the highest, as
+//! [Go chooses](https://go.dev/ref/mod#minimal-version-selection). What it asks to be read is given by
+//! closures, so nothing here does I/O.
+
+use dependency.{PathBase, Source}
+use folder_path.within
+use package.Manifest
+use package_name.PackageName
+use release.{At, Origin, Release}
+use std.alloc.Heap
+use std.cmp.{Eq, Ord}
+use std.fmt.{Show, Writer}
+use std.map.Map
+use std.marker.Copy
+use std.panic.{assert, panic}
+use std.string.String
+use std.vec.Vec
+use version.Version
+
+/// The most packages of repositories a build reads, each at each commit it is asked for at.
+pub comptime NODES_MAX: usize = 1024
+
+pub struct Choice {
+    heap: Heap,
+    /// The packages that lie in folders the root names, and those it pins, by their names. Each takes
+    /// the place of any other of its name.
+    fixed: Map[String, Fixed],
+    /// Each package asked for, at each commit it is, in the order they were.
+    nodes: Vec[Node],
+    places: Map[Origin, usize],
+    /// What `nodes` has of each name.
+    names: Map[String, Candidates],
+}
+
+/// A package that is not chosen among several.
+enum Fixed {
+    /// It lies in `folder`, which the root names.
+    Folder(folder: String, version: Option[Version]),
+    /// The root pins it: to a folder, or to the node at this place.
+    Pinned(node: Option[usize]),
+}
+
+/// How the root names a folder.
+@derive(Copy, Eq)
+pub enum Naming { Dependency, Pin }
+
+/// A package of a repository at one commit.
+struct Node {
+    origin: Origin,
+    /// The name it declares, once its manifest is read, or that it is asked for by.
+    name: Option[PackageName],
+    /// The manifest that asks for it first, for a reader.
+    by: String,
+    /// `None` until it is read.
+    fetched: Option[Fetched],
+}
+
+/// The places of one package's nodes, and that of the one the build takes, once it is chosen.
+struct Candidates { nodes: Vec[usize], chosen: Option[usize] }
+
+/// What a package of a repository states.
+pub struct Fetched {
+    /// `None` where it has errors, which the check reports.
+    pub manifest: Option[Manifest],
+    /// The folder of the workspace that lists it, from the repository's root.
+    pub workspace: String,
+    /// The path of its manifest, for a reader.
+    pub path: String,
+}
+
+/// Why no choice is made: by what is asked, or as `E` says of what was not read.
+pub enum Unchosen[E] { Conflict(conflict: Conflict), Unread(error: E) }
+
+/// Manifests that ask for what cannot be given together.
+@derive(Eq)
+pub enum Conflict {
+    /// One name, from two places.
+    TwoOrigins(name: String, first: String, first_by: String, second: String, second_by: String),
+    /// One package at one commit, with two hashes.
+    TwoHashes(name: String, at: At, first_by: String, second_by: String),
+    /// A package that declares another name than it is asked for by.
+    OtherName(name: String, found: String, by: String),
+    /// A package that states another version than its tag.
+    OtherVersion(name: String, at: At, found: Option[Version]),
+    /// A path that leads out of the repository its manifest is in.
+    OutsideRepository(path: String, by: String),
+    /// A folder's package of a version below one asked for.
+    OldFolder(name: String, folder: String, version: Version, asked: Version, by: String),
+    /// A package pinned twice.
+    TwoPins(name: String),
+    /// A package asked for at commits of which none has all the others in its history.
+    NoLatest(name: String, first: At, second: At),
+    TooMany,
+}
+
+impl Choice {
+    pub fn new(heap: Heap) -> Choice {
+        Choice(
+            heap:,
+            fixed: Map.new(heap),
+            nodes: Vec.new(heap),
+            places: Map.new(heap),
+            names: Map.new(heap),
+        )
+    }
+
+    /// States that the package `manifest` lies in `folder`, which the root names, itself or through
+    /// other folders. All of these come before the first `ask`.
+    pub fn add_folder(
+        self: &mut Self,
+        manifest: &Manifest,
+        folder: &Str,
+        naming: Naming,
+    ) -> Result[(), Conflict] {
+        assert(self.names.is_empty())
+        let heap = self.heap
+        let name = String.from(heap, manifest.name().text.as_str())
+        let known = self.fixed.get(&name)
+        if naming == Naming.Pin {
+            if known is Some(.Pinned(..)) {
+                fail Conflict.TwoPins(name.move())
+            }
+            self.fixed.insert(name.move(), Fixed.Pinned(None)).drop()
+        } else if known is None {
+            // A second folder of the name is loaded too, and the check reports it.
+            let folder = Fixed.Folder(
+                folder: String.from(heap, folder),
+                version: manifest.version(),
+            )
+            self.fixed.insert(name.move(), folder.move()).drop()
+        }
+        Ok(())
+    }
+
+    /// Pins a package to a release, which `by` states. All pins come before the first `ask`.
+    pub fn add_pin(self: &mut Self, release: &Release, by: &Str) -> Result[(), Conflict] {
+        let heap = self.heap
+        let name = String.from(heap, release.name.text.as_str())
+        if self.fixed.get(&name) is Some(.Pinned(..)) {
+            fail Conflict.TwoPins(name.move())
+        }
+        let node = self.node(Some(&release.name), release.origin.copy(heap), by)?
+        self.fixed.insert(name.move(), Fixed.Pinned(Some(node))).drop()
+        Ok(())
+    }
+
+    /// Asks for a release, which the manifest at `by` depends on.
+    pub fn ask(self: &mut Self, release: &Release, by: &Str) -> Result[(), Conflict] {
+        let heap = self.heap
+        if self.is_fixed(&release.name, release.origin.at, by)? {
+            return Ok(())
+        }
+        let node = self.node(Some(&release.name), release.origin.copy(heap), by)?
+        self.add_candidate(&release.name, node, by)
+    }
+
+    /// Whether the package `name` is none to choose, where `by` asks for it at `at`.
+    fn is_fixed(self: &Self, name: &PackageName, at: At, by: &Str) -> Result[bool, Conflict] {
+        match self.fixed.get(&name.text) {
+            Some(.Folder(folder:, version: Some(version))) => {
+                if at is .Tag(asked) && *version < asked {
+                    fail Conflict.OldFolder(
+                        name: String.from(self.heap, name.text.as_str()),
+                        folder: String.from(self.heap, folder.as_str()),
+                        version: *version,
+                        asked:,
+                        by: String.from(self.heap, by),
+                    )
+                }
+                Ok(true)
+            },
+            Some(_) => Ok(true),
+            None => Ok(false),
+        }
+    }
+
+    /// The place of a package at a commit, which is added where it is new.
+    fn node(
+        self: &mut Self,
+        name: Option[&PackageName],
+        origin: Origin,
+        by: &Str,
+    ) -> Result[usize, Conflict] {
+        let heap = self.heap
+        if self.places.get(&origin) is Some(place) {
+            let place = *place
+            if name is Some(name) {
+                match &self.nodes[place].name {
+                    Some(known) => if *known != *name { fail other_name(heap, name, known, by) },
+                    None => self.nodes[place].name = Some(name.copy(heap)),
+                }
+            }
+            return Ok(place)
+        }
+        let place = self.nodes.len()
+        if place == NODES_MAX {
+            fail Conflict.TooMany
+        }
+        self.nodes.push(
+            Node(
+                origin: origin.copy(heap),
+                name: match name {
+                    Some(name) => Some(name.copy(heap)),
+                    None => None,
+                },
+                by: String.from(heap, by),
+                fetched: None,
+            ),
+        )
+        self.places.insert(origin.move(), place).drop()
+        Ok(place)
+    }
+
+    /// Adds `node` to those of the package `name`, all of which are from one folder of one repository.
+    fn add_candidate(
+        self: &mut Self,
+        name: &PackageName,
+        node: usize,
+        by: &Str,
+    ) -> Result[(), Conflict] {
+        let heap = self.heap
+        let candidates = self.names.get_mut(&name.text) else {
+            mut nodes = Vec.new(heap)
+            nodes.push(node)
+            let name = String.from(heap, name.text.as_str())
+            self.names.insert(name.move(), Candidates(nodes: nodes.move(), chosen: None)).drop()
+            return Ok(())
+        }
+        if candidates.nodes.contains(&node) {
+            return Ok(())
+        }
+        let origin = &self.nodes[node].origin
+        for known in &candidates.nodes {
+            let known = &self.nodes[*known]
+            if !known.origin.is_same_package(origin) {
+                fail Conflict.TwoOrigins(
+                    name: String.from(heap, name.text.as_str()),
+                    first: String.from(heap, &known.origin),
+                    first_by: String.from(heap, known.by.as_str()),
+                    second: String.from(heap, origin),
+                    second_by: String.from(heap, by),
+                )
+            }
+            if known.origin.at == origin.at {
+                fail Conflict.TwoHashes(
+                    name: String.from(heap, name.text.as_str()),
+                    at: origin.at,
+                    first_by: String.from(heap, known.by.as_str()),
+                    second_by: String.from(heap, by),
+                )
+            }
+        }
+        candidates.nodes.push(node)
+        Ok(())
+    }
+
+    /// Reads each package asked for, and what those ask for, and chooses among them. `read` gives a
+    /// package, which the manifest at its second argument asks for, and `holds` whether the commit of a package has another in its history, which
+    /// that manifest asks for as well.
+    pub fn settle[E](
+        self: &mut Self,
+        read: &mut fn(&Origin, &Str) -> Result[Fetched, E],
+        holds: &mut fn(&Origin, At, &Str) -> Result[bool, E],
+    ) -> Result[(), Unchosen[E]] {
+        mut next = 0_usize
+        while next < self.nodes.len() {
+            let node = &self.nodes[next]
+            let fetched = match read(&node.origin, node.by.as_str()) {
+                Ok(fetched) => fetched.move(),
+                Err(error) => fail Unchosen.Unread(error.move()),
+            }
+            if self.follow(next, &fetched) is Err(conflict) {
+                fail Unchosen.Conflict(conflict.move())
+            }
+            self.nodes[next].fetched = Some(fetched.move())
+            next += 1
+        }
+        mut chosen: Vec[usize] = Vec.new(self.heap)
+        for (key: name, value: candidates) in &self.names {
+            chosen.push(self.latest(name, candidates.nodes.as_slice(), holds)?)
+        }
+        mut nth = 0_usize
+        for (key: _, value: candidates) in &mut self.names {
+            candidates.chosen = Some(chosen[nth])
+            nth += 1
+        }
+        Ok(())
+    }
+
+    /// Asks for what the package at `node` depends on.
+    fn follow(self: &mut Self, node: usize, fetched: &Fetched) -> Result[(), Conflict] {
+        let heap = self.heap
+        let manifest = fetched.manifest.as_ref() else { return Ok(()) }
+        let name = manifest.name()
+        let origin = self.nodes[node].origin.copy(heap)
+        let path = fetched.path.as_str()
+        match &self.nodes[node].name {
+            Some(asked) => if *asked != *name {
+                fail other_name(heap, asked, name, self.nodes[node].by.as_str())
+            },
+            // It was reached by a path, from another package of its repository.
+            None => {
+                let by = String.from(heap, self.nodes[node].by.as_str())
+                self.nodes[node].name = Some(name.copy(heap))
+                if self.is_fixed(name, origin.at, by.as_str())? {
+                    return Ok(())
+                }
+                self.add_candidate(name, node, by.as_str())?
+            },
+        }
+        if origin.at is .Tag(version) && manifest.version() != Some(version) {
+            fail Conflict.OtherVersion(
+                name: String.from(heap, name.text.as_str()),
+                at: origin.at,
+                found: manifest.version(),
+            )
+        }
+        for dependency in manifest.dependencies() {
+            match &dependency.source {
+                .Repository(release) => self.ask(release, path)?,
+                .Folder(path: written, base:) => {
+                    let from = match *base {
+                        .Package => origin.folder.as_str(),
+                        .Workspace => fetched.workspace.as_str(),
+                    }
+                    let folder = within(heap, from, written.as_str()) else {
+                        fail Conflict.OutsideRepository(
+                            path: String.from(heap, written.as_str()),
+                            by: String.from(heap, path),
+                        )
+                    }
+                    let neighbour = origin.neighbour(heap, folder.move())
+                    self.node(None, neighbour.move(), path)?.drop()
+                },
+            }
+        }
+        Ok(())
+    }
+
+    /// The one of `nodes`, those of the package `name`, that has all the others in its history: of
+    /// versions the highest.
+    fn latest[E](
+        self: &Self,
+        name: &String,
+        nodes: &[usize],
+        holds: &mut fn(&Origin, At, &Str) -> Result[bool, E],
+    ) -> Result[usize, Unchosen[E]] {
+        mut best = nodes[0]
+        for node in &nodes[1..] {
+            if !self.is_later(best, *node, holds)? {
+                best = *node
+            }
+        }
+        // One before it may be of another branch.
+        for node in nodes {
+            if *node != best && !self.is_later(best, *node, holds)? {
+                fail Unchosen.Conflict(
+                    Conflict.NoLatest(
+                        name: String.from(self.heap, name.as_str()),
+                        first: self.nodes[*node].origin.at,
+                        second: self.nodes[best].origin.at,
+                    ),
+                )
+            }
+        }
+        Ok(best)
+    }
+
+    fn is_later[E](
+        self: &Self,
+        node: usize,
+        other: usize,
+        holds: &mut fn(&Origin, At, &Str) -> Result[bool, E],
+    ) -> Result[bool, Unchosen[E]] {
+        let Node(origin:, by:, ..) = &self.nodes[node]
+        match origin.at, self.nodes[other].origin.at {
+            .Tag(version), .Tag(other) => Ok(version > other),
+            _, other => match holds(origin, other, by.as_str()) {
+                Ok(is_later) => Ok(is_later),
+                Err(error) => fail Unchosen.Unread(error.move()),
+            },
+        }
+    }
+
+    /// Whether the root pins the package `name`.
+    pub fn is_pinned(self: &Self, name: &Str) -> bool {
+        self.fixed.get(name) is Some(.Pinned(..))
+    }
+
+    /// The name of the package at `origin`, which was asked for or reached: `None` where it was
+    /// reached, and its manifest has errors.
+    pub fn name(self: &Self, origin: &Origin) -> Option[&Str] {
+        Some(self.nodes[*self.places.get(origin)?].name.as_ref()?.text.as_str())
+    }
+
+    /// What the package at `origin` states, once the choice is settled.
+    pub fn fetched(self: &Self, origin: &Origin) -> Option[&Fetched] {
+        self.nodes[*self.places.get(origin)?].fetched.as_ref()
+    }
+
+    /// The release that the build takes of the package `name`, where it takes one: of a package in a
+    /// folder it takes none. For a choice that is settled.
+    pub fn chosen(self: &Self, name: &Str) -> Option[&Origin] {
+        if self.fixed.get(name) is Some(fixed) {
+            return match fixed {
+                .Pinned(Some(node)) => Some(&self.nodes[*node].origin),
+                _ => None,
+            }
+        }
+        let node = self.names.get(name)?.chosen else { panic("the choice is settled") }
+        Some(&self.nodes[node].origin)
+    }
+}
+
+fn other_name(heap: Heap, name: &PackageName, found: &PackageName, by: &Str) -> Conflict {
+    Conflict.OtherName(
+        name: String.from(heap, name.text.as_str()),
+        found: String.from(heap, found.text.as_str()),
+        by: String.from(heap, by),
+    )
+}
+
+impl Show for Conflict {
+    fn show(self: &Self, out: &mut Writer) {
+        match self {
+            .TwoOrigins(name:, first:, first_by:, second:, second_by:) => out.write(
+                "`${name}` comes from two places, and a pin chooses one: ${first}, which `${first_by}` names, and ${second}, which `${second_by}` does",
+            ),
+            .TwoHashes(name:, at:, first_by:, second_by:) => out.write(
+                "`${name}` at ${at} has another hash in `${first_by}` than in `${second_by}`",
+            ),
+            .OtherName(name:, found:, by:) => out.write(
+                "`${by}` names a package `${name}`, which declares the name `${found}`",
+            ),
+            .OtherVersion(name:, at:, found: Some(found)) => {
+                out.write("`${name}` at ${at} states the version ${found}")
+            },
+            .OtherVersion(name:, at:, found: None) => {
+                out.write("`${name}` at ${at} states no version")
+            },
+            .OutsideRepository(path:, by:) => {
+                out.write("`${path}` in `${by}` leads out of its repository")
+            },
+            .OldFolder(name:, folder:, version:, asked:, by:) => out.write(
+                "`${name}` in `${folder}` is of the version ${version}, and `${by}` asks for ${asked}",
+            ),
+            .TwoPins(name) => out.write("`${name}` is pinned twice"),
+            .NoLatest(name:, first:, second:) => out.write(
+                "`${name}` is asked for at ${first} and at ${second}, and neither has the other in its history",
+            ),
+            .TooMany => { out.write("the build needs more than ${NODES_MAX} packages") },
+        }
+    }
+}

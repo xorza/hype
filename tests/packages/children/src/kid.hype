@@ -2,6 +2,7 @@
 
 use std.alloc.Heap
 use std.clock.{Clock, Duration}
+use std.env.Env
 use std.fs.Fs
 use std.input.In
 use std.io_error.IoError
@@ -15,7 +16,7 @@ use std.target.{Os, target}
 
 /// Does what `args[0]` says, and gives its status.
 pub fn kid(heap: Heap, this: &Str, args: &[&Str]) -> Result[u8, IoError]
-        uses Clock, Fs, In, Out, Processes {
+        uses Clock, Env, Fs, In, Out, Processes {
     match args[0] {
         "say" => {
             print("one")
@@ -24,6 +25,10 @@ pub fn kid(heap: Heap, this: &Str, args: &[&Str]) -> Result[u8, IoError]
         },
         "args" => for arg in &args[1..] {
             print("[${*arg}]")
+        },
+        "vars" => for name in &args[1..] {
+            let value = Env.var(*name) catch _ { panic("not UTF-8") }
+            print("${*name}: ${value else "none"}")
         },
         "status" => return Ok(status_of(args[1])),
         "panic" => panic("it was asked to"),
@@ -53,7 +58,7 @@ pub fn kid(heap: Heap, this: &Str, args: &[&Str]) -> Result[u8, IoError]
             let args = ["chatter"]
             let shared = Streams.Shared
             let child = Child.start(
-                &Command(program: this, args: &args, folder: None, streams: shared),
+                &Command(program: this, args: &args, vars: &[], folder: None, streams: shared),
             )?
             // What follows is not reached, and the check wants it.
             panic("the other is left")

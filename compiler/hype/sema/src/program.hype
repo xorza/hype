@@ -28,7 +28,7 @@ use program.lazy.Lazy
 use program.member_key.{ImplItemKey, MemberKey, NodeKey, OwnedName}
 use program.module.{Module, ModuleId}
 use program.must_close.MustClose
-use program.names.{args_text, def_path, instance_path, item_name}
+use program.names.{PathKind, args_text, def_path, instance_path, item_name}
 use program.package.{Package, PackageId, PackagePlace, Role, Symbol}
 use program.reported.Reported
 use program.result_source.{NO_SOURCES, ResultSource}
@@ -800,8 +800,9 @@ impl Program {
     }
 
     /// Writes what a path in `package` starts with: the name it declares, as `hype.std/`, and
-    /// nothing where it is the one package being built.
-    pub fn package_prefix(self: &Self, package: PackageId, out: &mut Writer) {
+    /// nothing where it is the one package being built. A file's path has the release too, which tells
+    /// where it is to be found.
+    pub fn package_prefix(self: &Self, package: PackageId, path: PathKind, out: &mut Writer) {
         let is_the_one = self.packages
             .ids()
             .all(|id| (id == package) == (self.packages[id].place.role == Role.Built))
@@ -809,7 +810,13 @@ impl Program {
             return
         }
         match self.packages[package].manifest() {
-            Ok(manifest) => out.write("${manifest.name().text}/"),
+            Ok(manifest) => {
+                out.write("${manifest.name().text}")
+                if path == PathKind.File && self.packages[package].place.release is Some(release) {
+                    out.write("@${self.symbols.text(release)}")
+                }
+                out.put("/")
+            },
             // Such a program does not run: an error alone names what is in it.
             Err(_) => out.put("{error}/"),
         }
