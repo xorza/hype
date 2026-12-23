@@ -1144,8 +1144,17 @@ impl<'p> Checker<'p> {
             },
             // What its arguments are known as may name the impl that states it.
             TyKind::Assoc(AssocTy { item, args }) => match self.resolved_args(args) {
-                Ok(resolved) if resolved == args => ty,
-                Ok(args) => self.names.program.normalize(AssocTy { item, args }),
+                Ok(args) => {
+                    let env = self.names.env();
+                    let assoc = AssocTy { item, args };
+                    let normal = self.names.program.normalize_in(assoc, &env);
+                    // What an impl states may hold another.
+                    if normal == ty {
+                        ty
+                    } else {
+                        self.resolved(normal)
+                    }
+                }
                 Err(Reported(())) => self.error,
             },
             _ => ty,

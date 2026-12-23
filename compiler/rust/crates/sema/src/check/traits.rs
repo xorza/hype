@@ -177,7 +177,8 @@ impl Checker<'_> {
 
     /// The bounds the function being checked states of `ty`, as a generic function sees them,
     /// and those of its trait where `ty` is an associated type: in the body of one instance, those
-    /// of each parameter, and of each associated type of one, that stands for `ty`.
+    /// of each parameter, and of each associated type of one, that stands for `ty`. An iterator by
+    /// them is bounded by `IntoIterator` too.
     fn bounds_on(&mut self, ty: TyId) -> Vec<TraitRef> {
         let env = self.names.env();
         let mut bounds = Vec::new();
@@ -195,6 +196,8 @@ impl Checker<'_> {
                 bounds.push(bound);
             }
         }
+        let into = self.names.program.iterator_bound(ty, &bounds);
+        bounds.extend(into);
         bounds
     }
 

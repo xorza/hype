@@ -580,6 +580,11 @@ impl Program {
         if let TyKind::Assoc(assoc) = self.types[self.self_arg(goal)] {
             self.assoc_bounds(assoc, &mut open);
         }
+        self.bounds_hold(open, goal)
+    }
+
+    /// Whether one of the bounds `open`, or a trait one of them is bounded by in turn, is `goal`.
+    fn bounds_hold(&mut self, mut open: Vec<TraitRef>, goal: TraitRef) -> bool {
         let mut seen = 0;
         while let Some(held) = open.pop() {
             if held == goal {
@@ -1088,6 +1093,32 @@ impl Program {
         parts
             .into_iter()
             .any(|part| self.holds_hole((part, arg.1), hole, holes, depth + 1))
+    }
+
+    /// `IntoIterator` of the type `ty`, which `bounds` make an iterator and so one by itself.
+    pub(crate) fn iterator_bound(&mut self, ty: TyId, bounds: &[TraitRef]) -> Option<TraitRef> {
+        let def = self.lang.get(LangItem::Iterator)?;
+        let into = self.lang.get(LangItem::IntoIterator)?;
+        let args = self.args.intern(&[Arg::Ty(ty)]);
+        self.bounds_hold(bounds.to_vec(), TraitRef { def, args })
+            .then_some(TraitRef { def: into, args })
+    }
+
+    /// What [`normalize`](Self::normalize) gives where the bounds `env` hold as well: a type they
+    /// make an iterator is its own `IntoIter`, as one with an impl is.
+    pub(crate) fn normalize_in(&mut self, assoc: AssocTy, env: &Range<u32>) -> TyId {
+        let ty = self.normalize(assoc);
+        let TyKind::Assoc(AssocTy { item, args }) = self.types[ty] else {
+            return ty;
+        };
+        let into = self.lang.get(LangItem::IntoIterator).map(Parent::Trait);
+        if into == Some(self.defs[item].parent)
+            && let Some(def) = self.lang.get(LangItem::Iterator)
+            && self.env_holds(TraitRef { def, args }, env)
+        {
+            return self.self_arg(TraitRef { def, args });
+        }
+        ty
     }
 
     /// The type an associated type is where its arguments name an impl: the impl's, with its

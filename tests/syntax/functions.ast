@@ -216,6 +216,36 @@ File
         Param mutability=Shared name=fd
           ty: Name i32
       ret: Name i32
+    Fn visibility=Public asyncness=Async safety=Unsafe linkage=Extern name=whole variadic=...
+      docs:
+        Doc /// Each part a function may have.
+      attributes:
+        Attribute
+          value: Name inline
+      generics:
+        TypeParam name=T
+          bound: Name Shape
+        ValueParam name=N
+          ty: Name usize
+      params:
+        Param mutability=Shared name=a
+          ty: Unary op=Ref
+            operand: Name T
+        Param mutability=Mutable name=b
+          ty: Name i32
+      ret: Unary op=Ref
+        operand: Name T
+      from:
+        Name a
+        Name b
+      uses:
+        UsedEffect form=Plain
+          effect: Name Net
+        UsedEffect form=Dyn
+          effect: Name Out
+      body: Block
+        statements:
+          Name a
     Fn visibility=Private asyncness=Async safety=Safe linkage=Own name=crawl
       params:
         Param mutability=Shared name=heap

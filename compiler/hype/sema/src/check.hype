@@ -41,7 +41,7 @@ use program.module.{Module, ModuleId}
 use program.package.Symbol
 use program.reported.Reported
 use program.signature.Signature
-use program.solve.normalize
+use program.solve.normalize_in
 use program.specialize.reflects
 use program.subst.fill
 use program.ty.{Arg, ArgsId, AssocTy, DynTy, FnTy, ThreadMarks, TupleField, TyId, TyKind}
@@ -1109,10 +1109,12 @@ impl Checker {
             },
             // What its arguments are known as may name the impl that states it.
             .Assoc(AssocTy(item:, args:)) => match self.resolved_args(args) {
-                Ok(resolved) => if resolved == args {
-                    ty
-                } else {
-                    normalize(self.names.program, AssocTy(item:, args: resolved))
+                Ok(resolved) => {
+                    let env = self.names.env()
+                    let assoc = AssocTy(item:, args: resolved)
+                    let normal = normalize_in(self.names.program, assoc, &env)
+                    // What an impl states may hold another.
+                    if normal == ty { ty } else { self.resolved(normal) }
                 },
                 Err(_) => self.error,
             },

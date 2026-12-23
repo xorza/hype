@@ -42,6 +42,13 @@ fn named(self: &Self, inner: &Str) -> &Str from (inner, inner(self),) { inner }
 
 pub async unsafe extern fn wait(fd: i32) -> i32
 
+/// Each part a function may have.
+@inline
+pub async unsafe extern fn whole[T: Shape, comptime N: usize](a: &T, mut b: i32, ...) -> &T from (a, b)
+        uses Net, dyn Out {
+    a
+}
+
 async fn crawl(heap: Heap, url: &Str) uses Net {
     let page = await fetch(url)
     let n = await Net.read(s, &mut buf)?

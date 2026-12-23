@@ -62,6 +62,39 @@ fn counted[I: IntoIterator](from: I) {
 
 fn passed[I: Iterator](from: I) { counted(from.move()) }
 
+fn begin[I: IntoIterator](from: I) -> I.IntoIter { from.move().into_iter() }
+
+// By its bound alone, or by a trait that asks for it, a parameter is what `into_iter` makes of it.
+fn direct[I: Iterator](from: I) -> I { from.move().into_iter() }
+
+fn same[I: Iterator](from: I) -> I { begin(from.move()) }
+
+trait Steps: Iterator { }
+
+fn stepped[I: Steps](from: I) -> Option[I.Item] {
+    mut iter = begin(from.move())
+    iter.next()
+}
+
+// So is the associated type that a trait bounds by it, and one that an impl's holds.
+fn twice[I: IntoIterator](from: I) -> I.IntoIter { begin(begin(from.move())) }
+
+struct Pair[I] { held: I }
+
+struct Walk[W] { held: W }
+
+impl[W: Iterator] Iterator for Walk[W] {
+    type Item = W.Item
+    fn next(self: &mut Self) -> Option[W.Item] { self.held.next() }
+}
+
+impl[I: IntoIterator] IntoIterator for Pair[I] {
+    type IntoIter = Walk[I.IntoIter]
+    fn into_iter(self: Self) -> Walk[I.IntoIter] { Walk(held: self.held.move().into_iter()) }
+}
+
+fn held[I: Iterator](from: I) -> I { begin(Pair(held: from.move())).held.move() }
+
 fn both(bag: Bag, down: Down) {
     let a = first(bag.move())
     let b = first(down.move())

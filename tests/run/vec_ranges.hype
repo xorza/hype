@@ -58,6 +58,26 @@ fn converted[I: IntoIterator](from: I) -> Option[I.IntoIter.Item] {
     iter.next()
 }
 
+fn begin[I: IntoIterator](from: I) -> I.IntoIter {
+    from.move().into_iter()
+}
+
+/// The first two of an iterator that a bound alone says is one.
+fn firsts[I: Iterator](from: I) -> (one: Option[I.Item], two: Option[I.Item]) {
+    mut iter = begin(from.move().into_iter())
+    (one: iter.next(), two: iter.next())
+}
+
+/// The same in a body that is checked for each type of its own.
+fn reflected[I: Iterator](from: I) -> Option[I.Item] {
+    mut own = from.move()
+    comptime for f in I.fields {
+        own.next().drop()
+    }
+    mut iter = begin(own.move().into_iter())
+    iter.next()
+}
+
 fn main(heap: Heap)
         uses Out {
     mut v: Vec[i64] = Vec.new(heap)
@@ -97,4 +117,6 @@ fn main(heap: Heap)
     print("${in_loop} ${by_hand}")
     print("${looped(Down(left: 3))} ${looped(&v)}")
     print(converted(Down(left: 3)) else -1)
+    let (one:, two:) = firsts(Down(left: 3))
+    print("${one else -1} ${two else -1} ${reflected(Down(left: 3)) else -1}")
 }

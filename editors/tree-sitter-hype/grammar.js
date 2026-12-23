@@ -200,13 +200,27 @@ module.exports = grammar({
     fn: ($) =>
       seq(
         optional($._above),
+        $._fn_start,
+        field("name", $.name),
+        optional($._generics),
+        $._params,
+        optional(seq("->", field("ret", $._operand), optional($._from))),
+        optional($._uses),
+        optional(field("body", $.block)),
+      ),
+
+    // Rules of their own, as `_above` is one.
+    _fn_start: ($) =>
+      seq(
         optional(field("visibility", "pub")),
         optional(field("asyncness", "async")),
         optional(field("safety", "unsafe")),
         optional(field("linkage", "extern")),
         "fn",
-        field("name", $.name),
-        optional($._generics),
+      ),
+
+    _params: ($) =>
+      seq(
         "(",
         optional(
           choice(
@@ -220,9 +234,6 @@ module.exports = grammar({
           ),
         ),
         ")",
-        optional(seq("->", field("ret", $._operand), optional($._from))),
-        optional($._uses),
-        optional(field("body", $.block)),
       ),
 
     // More arguments after the last parameter, of an external function.

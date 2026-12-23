@@ -67,9 +67,12 @@ src/main.hype:96:24: error: `Row` does not implement `IndexMut[Range[usize]]`
 src/main.hype:101:27: error: this is behind a reference, and what is not copyable is not moved out of one
     let value: C.Output = from[0_usize]
                           ^^^^^^^^^^^^^
-src/main.hype:105:30: error: `I.IntoIter` has no associated type `Missing` of its bounds
+src/main.hype:104:49: error: expected `I`, found `I.IntoIter`
+fn no_iterator[I: IntoIterator](from: I) -> I { from.move().into_iter() }
+                                                ^^^^^^^^^^^^^^^^^^^^^^^
+src/main.hype:107:30: error: `I.IntoIter` has no associated type `Missing` of its bounds
     let a: Option[I.IntoIter.Missing] = Option.None
                              ^^^^^^^
-src/main.hype:105:41: error: nothing here states the argument of `T`: write it in `[]`
+src/main.hype:107:41: error: nothing here states the argument of `T`: write it in `[]`
     let a: Option[I.IntoIter.Missing] = Option.None
                                         ^^^^^^^^^^^

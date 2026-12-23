@@ -14,8 +14,8 @@ use program.module.ModuleId
 use program.package.Symbol
 use program.reported.Reported
 use program.solve.{
-    SOLVE_DEPTH_MAX, assoc_bounds, fits_impl_self, is_builtin, self_arg, solve, supertraits,
-    thread_goal,
+    SOLVE_DEPTH_MAX, assoc_bounds, fits_impl_self, is_builtin, iterator_bound, self_arg, solve,
+    supertraits, thread_goal,
 }
 use program.subst.subst_args
 use program.trait_ref.TraitRef
@@ -157,7 +157,8 @@ pub fn has_bound_method(checker: &mut Checker, ty: TyId, name: Symbol) -> bool {
 
 /// The bounds the function being checked states of `ty`, as a generic function sees them, and those
 /// of its trait where `ty` is an associated type: in the body of one instance, those of each
-/// parameter, and of each associated type of one, that stands for `ty`.
+/// parameter, and of each associated type of one, that stands for `ty`. An iterator by them is
+/// bounded by `IntoIterator` too.
 fn bounds_on(checker: &mut Checker, ty: TyId) -> Vec[TraitRef] {
     let env = checker.names.env()
     mut bounds = Vec.new(checker.heap)
@@ -174,6 +175,9 @@ fn bounds_on(checker: &mut Checker, ty: TyId) -> Vec[TraitRef] {
         if self_arg(checker.names.program, bound) == ty {
             bounds.push(bound)
         }
+    }
+    if iterator_bound(checker.names.program, ty, bounds.as_slice()) is Some(into) {
+        bounds.push(into)
     }
     bounds
 }

@@ -2,6 +2,7 @@
 
 - Each generated parser is what `tree-sitter generate` writes from its `grammar.js` today, as Zed
   compiles the committed one.
+- No index of a parser's field map is past what its C type holds.
 - The word lists that copy the compiler's are its lists: the keywords of `token.rs` in
   `grammar.js`, the kinds of `node.rs` with no field in the tree grammar, and the operators of
   `sema` in the HIR queries.
@@ -173,6 +174,23 @@ def parse(config: Path, *args: str) -> str:
     broken = "ERROR" in run.stdout or "MISSING" in run.stdout
     assert run.returncode == (1 if broken else 0), f"{command} exited with {run.returncode}"
     return run.stdout
+
+
+# What `TSMapSlice` of `parser.h` holds.
+FIELD_MAP_INDEX_MAX = 2**16 - 1
+
+
+def check_field_map(grammar: Path) -> int:
+    """`tree-sitter generate` writes a field map of any length, and says nothing of an index past
+    what the parser's C type holds, by which a node gets the fields of another."""
+    parser = (grammar / "src/parser.c").read_text()
+    table = re.search(r"ts_field_map_slices\[[^=]*= \{(.*?)\n\};", parser, re.S)
+    assert table, f"{grammar.name} has no field map"
+    greatest = max(int(index) for index in re.findall(r"\.index = (\d+)", table[1]))
+    if greatest > FIELD_MAP_INDEX_MAX:
+        print(f"FAIL  {grammar.name}: a field map index of {greatest} is over {FIELD_MAP_INDEX_MAX}")
+        return 1
+    return 0
 
 
 def check_generated(grammar: Path) -> int:
@@ -688,6 +706,7 @@ def main():
     ]
     failed = check_word_lists(editors, corpus, table)
     failed += check_icons(editors, corpus.root)
+    failed += sum(check_field_map(editors / f"tree-sitter-hype{name}") for name in grammars)
     # The CLI finds a grammar in the folders its configuration names, and warns where there is none.
     with tempfile.TemporaryDirectory() as folder:
         config = Path(folder) / "config.json"

@@ -40,6 +40,58 @@ main.passed(from: I) -> ()
     value: Call counted[I]: ()
       Move: I
         Binding from: I
+main.begin(from: I) -> I.IntoIter
+  Block: I.IntoIter
+    value: Call IntoIterator.into_iter[I]: I.IntoIter
+      Move: I
+        Binding from: I
+main.direct(from: I) -> I
+  Block: I
+    value: Call IntoIterator.into_iter[I]: I
+      Move: I
+        Binding from: I
+main.same(from: I) -> I
+  Block: I
+    value: Call begin[I]: I
+      Move: I
+        Binding from: I
+main.stepped(from: I) -> Option[I.Item]
+  Block: Option[I.Item]
+    Let mut iter: I
+      Call begin[I]: I
+        Move: I
+          Binding from: I
+    value: Call Iterator.next[I]: Option[I.Item]
+      Ref mut: &mut I
+        Binding iter: I
+main.twice(from: I) -> I.IntoIter
+  Block: I.IntoIter
+    value: Call begin[I.IntoIter]: I.IntoIter
+      Call begin[I]: I.IntoIter
+        Move: I
+          Binding from: I
+main.<Walk[W] as Iterator>.next(self: &mut Walk[W]) -> Option[W.Item]
+  Block: Option[W.Item]
+    value: Call Iterator.next[W]: Option[W.Item]
+      Ref mut: &mut W
+        Field held: W
+          Deref: Walk[W]
+            Binding self: &mut Walk[W]
+main.<Pair[I] as IntoIterator>.into_iter(self: Pair[I]) -> Walk[I.IntoIter]
+  Block: Walk[I.IntoIter]
+    value: Struct: Walk[I.IntoIter]
+      held: Call IntoIterator.into_iter[I]: I.IntoIter
+        Move: I
+          Field held: I
+            Binding self: Pair[I]
+main.held(from: I) -> I
+  Block: I
+    value: Move: I
+      Field held: I
+        Call begin[Pair[I]]: Walk[I]
+          Struct: Pair[I]
+            held: Move: I
+              Binding from: I
 main.both(bag: Bag, down: Down) -> ()
   Block: ()
     Let a: Option[i32]

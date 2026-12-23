@@ -589,6 +589,12 @@ fn env_holds(program: &mut Program, goal: TraitRef, env: &Run) -> bool {
     if program.types[self_arg(program, goal)] is .Assoc(assoc) {
         assoc_bounds(program, assoc, &mut open)
     }
+    bounds_hold(program, open.move(), goal)
+}
+
+/// Whether one of the bounds `held`, or a trait one of them is bounded by in turn, is `goal`.
+fn bounds_hold(program: &mut Program, held: Vec[TraitRef], goal: TraitRef) -> bool {
+    mut open = held.move()
     mut seen = 0_usize
     loop {
         let held = open.pop() else { break }
@@ -1070,6 +1076,35 @@ fn holds_hole(
         }
     }
     false
+}
+
+/// `IntoIterator` of the type `ty`, which `bounds` make an iterator and so one by itself.
+pub fn iterator_bound(program: &mut Program, ty: TyId, bounds: &[TraitRef]) -> Option[TraitRef] {
+    let def = program.lang.get(LangItem.Iterator)?
+    let into = program.lang.get(LangItem.IntoIterator)?
+    let args = program.args.intern(&[Arg.Ty(ty)])
+    let held = Vec.from_slice(program.heap, bounds)
+    bounds_hold(program, held.move(), TraitRef(def:, args:)).then(|| TraitRef(def: into, args:))
+}
+
+/// What [`normalize`] gives where the bounds `env` hold as well: a type they make an iterator is
+/// its own `IntoIter`, as one with an impl is.
+pub fn normalize_in(program: &mut Program, assoc: AssocTy, env: &Run) -> TyId {
+    let ty = normalize(program, assoc)
+    let open = match program.types[ty] {
+        .Assoc(open) => open,
+        _ => return ty,
+    }
+    let trait_def = match program.defs[open.item].parent {
+        .Trait(trait_def) => trait_def,
+        _ => { panic("an associated type is a trait's") },
+    }
+    if program.lang.get(LangItem.IntoIterator) != Some(trait_def) {
+        return ty
+    }
+    let def = program.lang.get(LangItem.Iterator) else { return ty }
+    let goal = TraitRef(def:, args: open.args)
+    if env_holds(program, goal, env) { self_arg(program, goal) } else { ty }
 }
 
 /// The type an associated type is where its arguments name an impl: the impl's, with its
