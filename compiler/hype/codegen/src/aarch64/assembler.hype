@@ -15,8 +15,9 @@ use frame.RECORD_SIZE
 use ir.function.Function
 use ir.inst
 use ir.inst.{Access, Class, Op, Test, ValueId}
-use ir.simplify.constant
+use ir.simplify.{constant, may_panic}
 use link.file.put_u32_at
+use link.object.FUNCTION_ALIGN
 use link.relocation.RelocationKind
 use machine.{BranchStep, Machine, Mem, Place, Places, Start, Step}
 use names.{Named, Names}
@@ -230,7 +231,14 @@ impl Machine for A64Assembler {
         self.branches.clear()
     }
 
+    /// No loop was measured on a processor of this kind, so it begins where it does.
+    fn align_loop(self: &mut Self) { }
+
+    /// The next function starts at a multiple of [`FUNCTION_ALIGN`](link.object.FUNCTION_ALIGN).
     fn finish(self: &mut Self) -> bool {
+        while self.code.here() % FUNCTION_ALIGN != 0 {
+            self.push(Inst.Udf)
+        }
         self.write_branches()
     }
 
@@ -275,6 +283,11 @@ impl Machine for A64Assembler {
         let Step(function:, op:, class:, result:, places:) = step
         match op {
             .Int(op:, ty:, rhs:, ..) => {
+                if op is .Shl | .Shr && may_panic(function, op, ty, rhs) {
+                    // A count below zero is, read without its sign, past every width.
+                    self.push(cmp_imm(word(places[1]), ty.bits()))
+                    self.check_if(Cond.Hs, PanicKind.Overflow, &mut site)
+                }
                 let known = constant(function, rhs)
                 self.int(op, ty, given(result), places, known, &mut site)
             },
@@ -895,7 +908,7 @@ impl A64Assembler {
             },
             .Mul => self.multiply(ty, rd, lhs, word(rhs), site),
             .Div | .Rem => self.divide(op, ty, rd, lhs, word(rhs), known, site),
-            .Shl | .Shr => self.shift(op, ty, rd, lhs, rhs, site),
+            .Shl | .Shr => self.shift(op, ty, rd, lhs, rhs),
             // The low 64 bits of the result are the 64 bits' own, then the type's.
             .AddWrapping => {
                 self.sum(ImmOp.Add, rd, lhs, rhs)
@@ -977,15 +990,7 @@ impl A64Assembler {
         }
     }
 
-    fn shift(
-        self: &mut Self,
-        op: BinOp,
-        ty: IntType,
-        rd: Reg,
-        lhs: Reg,
-        rhs: Place,
-        site: &mut Site,
-    ) {
+    fn shift(self: &mut Self, op: BinOp, ty: IntType, rd: Reg, lhs: Reg, rhs: Place) {
         let extension = Extension.of(ty)
         if rhs is .Const(by) {
             // To the left, the low bits that stay in the type go up by `by`, and it fills the rest. To
@@ -997,9 +1002,6 @@ impl A64Assembler {
             }
             return self.push(Inst.Bitfield(extension:, rd:, rn: lhs, immr:, imms:))
         }
-        // A count below zero is, read without its sign, past every width.
-        self.push(cmp_imm(word(rhs), ty.bits()))
-        self.check_if(Cond.Hs, PanicKind.Overflow, site)
         if op == BinOp.Shl {
             self.arith(BinaryOp.Lsl, rd, lhs, word(rhs))
             // The bits shifted out of the type are dropped.

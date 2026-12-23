@@ -257,6 +257,7 @@ fn a_branch_reaches_each_end_of_its_field() {
     encodes(Inst.BCond(cond: Cond.Vs, offset: 1), 0x5400_0000 | (1 << 5) | 6)
     encodes(Inst.Blr(X16), 0xd63f_0200)
     encodes(Inst.Ret, 0xd65f_03c0)
+    encodes(Inst.Udf, 0)
     encodes(Inst.Adrp(X0), 0x9000_0000)
     encodes(Inst.Adrp(LR), 0x9000_001e)
     encodes(Inst.Svc, 0xd400_0001)

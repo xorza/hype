@@ -1,0 +1,77 @@
+use collections.table.Table
+use function.{Block, BlockId, ENTRY, Function}
+use std.alloc.Heap
+use std.mem.replace
+use std.vec.Vec
+
+/// Puts the blocks of a function in order again, after its ends were changed.
+pub struct Order {
+    heap: Heap,
+    blocks: Table[Block],
+    /// The blocks a walk is in, each with how many of its ways on are left.
+    waiting: Vec[(block: BlockId, left: usize)],
+    is_met: Vec[bool],
+    /// The blocks that a walk is done with.
+    done: Vec[BlockId],
+    /// What each block is now, by its index.
+    numbers: Vec[BlockId],
+}
+
+impl Order {
+    pub fn new(heap: Heap) -> Self {
+        Order(
+            heap:,
+            blocks: Table.new(heap),
+            waiting: Vec.new(heap),
+            is_met: Vec.new(heap),
+            done: Vec.new(heap),
+            numbers: Vec.new(heap),
+        )
+    }
+
+    /// Puts each block after one that leads to it, and leaves out those that nothing leads to.
+    pub fn arrange(self: &mut Self, function: &mut Function) {
+        let count = function.blocks.len()
+        self.is_met.clear()
+        self.is_met.resize(count, false)
+        self.done.clear()
+        self.waiting.push((block: ENTRY, left: 2))
+        self.is_met[ENTRY.index()] = true
+        // A block is met once.
+        loop {
+            let (block:, left:) = self.waiting.pop() else { break }
+            if left == 0 {
+                self.done.push(block)
+                continue
+            }
+            self.waiting.push((block:, left: left - 1))
+            // The one that is met last comes first after it.
+            let to = match function.blocks[block].end {
+                .Jump(to:, ..) if left == 2 => to,
+                .Branch(yes:, no:, ..) => {
+                    if (left == 2) == (yes.index() > no.index()) { yes } else { no }
+                },
+                _ => continue,
+            }
+            if !self.is_met[to.index()] {
+                self.is_met[to.index()] = true
+                self.waiting.push((block: to, left: 2))
+            }
+        }
+        self.numbers.clear()
+        self.numbers.resize(count, ENTRY)
+        let left = self.done.len()
+        for nth in 0..left {
+            self.numbers[self.done[left - 1 - nth].index()] = BlockId.new(nth)
+        }
+        self.blocks.clear()
+        let numbers = &self.numbers
+        for nth in 0..left {
+            mut block = function.blocks[self.done[left - 1 - nth]]
+            block.end = block.end.to(|to| numbers[to.index()])
+            self.blocks.push(block).drop()
+        }
+        let old = replace(&mut function.blocks, replace(&mut self.blocks, Table.new(self.heap)))
+        self.blocks = old.move()
+    }
+}

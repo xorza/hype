@@ -97,7 +97,7 @@ impl Iterator for Indexes {
     type Item = usize
 
     fn next(self: &mut Self) -> Option[usize] {
-        if self.next == self.end {
+        if self.next >= self.end {
             return None
         }
         self.next += 1

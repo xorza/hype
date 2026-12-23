@@ -1,4 +1,5 @@
-use function.{BlockId, ENTRY, Function}
+use collections.id.Id
+use function.{BlockId, ENTRY, Function, Slot}
 use inst.{Op, ValueId}
 use preds.Preds
 use simplify.may_panic
@@ -11,13 +12,22 @@ pub struct Live {
     are: Vec[bool],
     /// The block of each parameter, by its index.
     blocks: Vec[BlockId],
+    /// The writes to each slot, in lists by their next one: they do something where it is read.
+    writes: Vec[(inst: ValueId, next: Option[usize])],
+    writes_of: Vec[Option[usize]],
     /// Those marked whose operands are still to mark.
     waiting: Vec[ValueId],
 }
 
 impl Live {
     pub fn new(heap: Heap) -> Self {
-        Live(are: Vec.new(heap), blocks: Vec.new(heap), waiting: Vec.new(heap))
+        Live(
+            are: Vec.new(heap),
+            blocks: Vec.new(heap),
+            writes: Vec.new(heap),
+            writes_of: Vec.new(heap),
+            waiting: Vec.new(heap),
+        )
     }
 
     pub fn find(self: &mut Self, function: &Function, preds: &Preds) {
@@ -26,6 +36,9 @@ impl Live {
         self.are.resize(count, false)
         self.blocks.clear()
         self.blocks.resize(count, ENTRY)
+        self.writes.clear()
+        self.writes_of.clear()
+        self.writes_of.resize(function.slots.len(), None)
         for id in function.blocks.ids() {
             let block = function.blocks[id]
             for nth in block.params {
@@ -37,7 +50,11 @@ impl Live {
             }
             for nth in block.insts {
                 let value = ValueId.new(nth)
-                if has_effect(function, function.insts[value].op) {
+                let op = function.insts[value].op
+                if written_slot(function, op) is Some(slot) {
+                    self.writes.push((inst: value, next: self.writes_of[slot.index()]))
+                    self.writes_of[slot.index()] = Some(self.writes.len() - 1)
+                } else if has_effect(function, op) {
                     self.mark(value)
                 }
             }
@@ -52,6 +69,17 @@ impl Live {
         loop {
             let value = self.waiting.pop() else { break }
             let op = function.insts[value].op
+            if op is .Slot(slot) {
+                mut next = self.writes_of[slot.index()]
+                self.writes_of[slot.index()] = None
+                // Each is in one list.
+                while next is Some(nth) {
+                    let (inst:, next: after) = self.writes[nth]
+                    self.mark(inst)
+                    next = after
+                }
+                continue
+            }
             if op != Op.Param {
                 let operands = op.operands()
                 self.mark_all(operands.own())
@@ -82,6 +110,23 @@ impl Live {
     fn mark_all(self: &mut Self, values: &[ValueId]) {
         for value in values {
             self.mark(*value)
+        }
+    }
+}
+
+/// The slot that an instruction does nothing but write to.
+fn written_slot(function: &Function, op: Op) -> Option[Id[Slot]] {
+    mut base = match op {
+        .Store(to:, ..) => to.base,
+        .Copy(to:, ..) => to,
+        _ => return None,
+    }
+    // An address is of values given before it.
+    loop {
+        base = match function.insts[base].op {
+            .Slot(slot) => return Some(slot),
+            .Int(op: .AddWrapping, lhs:, ..) => lhs,
+            _ => return None,
         }
     }
 }

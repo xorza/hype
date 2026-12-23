@@ -56,11 +56,19 @@ unsafe fn locked[P: Pages + Copy](pools: *mut Pools[P], nth: usize, pages: P) ->
         let slot: *mut Slot[P] = &mut (*pools).slots[nth]
         system.lock(&mut (*slot).lock)
         if !(*slot).is_started {
-            let pool: *mut Pool[P] = &mut (*slot).pool
-            pool.write(Pool.new(pages, nth))
-            (*slot).is_started = true
+            start(slot, nth, pages)
         }
         slot
+    }
+}
+
+/// Makes the pool of a slot, once: its table has no place in the frame of every call.
+@cold
+unsafe fn start[P: Pages](slot: *mut Slot[P], nth: usize, pages: P) {
+    unsafe {
+        let pool: *mut Pool[P] = &mut (*slot).pool
+        pool.write(Pool.new(pages.move(), nth))
+        (*slot).is_started = true
     }
 }
 

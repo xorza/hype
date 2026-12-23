@@ -106,7 +106,7 @@ impl Dominators {
     }
 
     /// The nearest block that dominates both of two that have their own found.
-    fn common(self: &Self, mut a: BlockId, mut b: BlockId) -> BlockId {
+    pub fn common(self: &Self, mut a: BlockId, mut b: BlockId) -> BlockId {
         while a != b {
             if a.index() > b.index() { a = self.above(a) } else { b = self.above(b) }
         }

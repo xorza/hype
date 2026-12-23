@@ -21,16 +21,15 @@ b0(v0: word, v1: word):
 main.narrow
 b0(v0: word, v1: word):
     v3: word = Sub[i7](0, v0)
-    v5: word = v3 < 3
     branch v3 >= 3, b1, b2
 b1:
-    jump b3(v5)
+    jump b3(0)
 b2:
-    v9: word = BitXor[u8](v1, 255)
-    v11: word = v9 >u 4
-    jump b3(v11)
-b3(v12: word):
-    return v12
+    v8: word = BitXor[u8](v1, 255)
+    v10: word = v8 >u 4
+    jump b3(v10)
+b3(v11: word):
+    return v11
 main.shifts
 b0(v0: word, v1: word):
     v2: word = Shl[u64](v0, v1)
@@ -65,31 +64,25 @@ b0(v0: word):
     return v1
 main.characters
 b0(v0: word):
-    v3: word = AddWrapping[usize](v0, -55296)
+    v2: word = AddWrapping[usize](v0, -55296)
     Check(v0 <=u 1114111, "number is not a character")
-    Check(v3 >=u 2048, "number is not a character")
+    Check(v2 >=u 2048, "number is not a character")
     return v0
 main.fits
 b0(v0: word):
-    v3: word = AddWrapping[usize](v0, -55296)
-    v5: word = v0 <=u 1114111
-    v6: word = v3 >=u 2048
-    v7: word = BitAnd[usize](v5, v6)
+    v2: word = AddWrapping[usize](v0, -55296)
+    v4: word = v0 <=u 1114111
+    v6: word = v2 >=u 2048
+    v7: word = BitAnd[usize](v4, v6)
     branch v7 == 0, b1, b2
 b1:
-    jump b3(1)
+    jump b3(0)
 b2:
     Check(v0 <=u 1114111, "number is not a character")
-    Check(v3 >=u 2048, "number is not a character")
-    jump b3(0)
+    Check(v2 >=u 2048, "number is not a character")
+    jump b3(1)
 b3(v13: word):
-    branch v13 == 0, b4, b5
-b4:
-    jump b6(1)
-b5:
-    jump b6(0)
-b6(v16: word):
-    return v16
+    return v13
 main.from_floats
 b0(v0: f64):
     Check(v0 < 9.223372036854776e18, "integer overflow")

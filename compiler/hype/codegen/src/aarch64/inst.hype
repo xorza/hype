@@ -80,6 +80,8 @@ pub enum Inst {
     Blr(rn: Reg),
     /// `ret`, to `x30`.
     Ret,
+    /// `udf #0`: no instruction, which is not run.
+    Udf,
     /// `adrp rd`, with no address yet: a linker's relocation fills it.
     Adrp(rd: Reg),
     /// `svc #0`: a system call.
@@ -589,6 +591,7 @@ impl Inst {
             },
             .Blr(rn) => 0xd63f_0000 | or_zr(rn) << 5,
             .Ret => 0xd65f_0000 | or_zr(LR) << 5,
+            .Udf => 0,
             .Adrp(rd) => 0x9000_0000 | or_zr(rd),
             .Svc => 0xd400_0001,
             .FmovToFp(size:, rd:, rn:) => {

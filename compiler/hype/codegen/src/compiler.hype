@@ -1,6 +1,6 @@
 use error.CodegenError
 use ir.program.Functions
-use link.object.Object
+use link.object.{FUNCTION_ALIGN, Object}
 use link.relocation.{Relocation, SymbolRef}
 use machine.Machine
 use names.Item
@@ -10,6 +10,7 @@ use sema.program.instance.InstanceId
 use std.alloc.Heap
 use std.cmp.min
 use std.marker.{Copy, Send}
+use std.panic.assert
 use std.sync.Atomic
 use std.threads.{Threads, each}
 use std.vec.Vec
@@ -135,6 +136,7 @@ impl[M: Machine + Send] Compiler[M] {
             self.resolved.push(self.symbols.resolve(program, &writer.names, name))
         }
         let start = self.symbols.object.code_len()
+        assert(start % FUNCTION_ALIGN == 0)
         self.symbols.add(
             program,
             &writer.symbols.as_str()[from.symbols..to.symbols],

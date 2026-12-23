@@ -6,10 +6,15 @@ it, as Rust and Zig keep theirs. It moves out when packages are fetched.
 - **A private part is tested beside its code**, by a `@test`; what a program sees of the library is a case
   of `tests/run/`, which every compiler is held to and the interpreter runs too. What computes for
   long is a `@test` all the same, as the interpreter would take a second over it.
-- **The allocator is a pool of size classes over runs of 64 KiB**, a free list threaded through each, and
-  pages of its own for what is larger, as [mimalloc](https://github.com/microsoft/mimalloc) keeps small
-  sizes. Its pages come from a trait, so it is tested in the interpreter as any code. Refused: one that
-  joins freed neighbours, until a program measures a need.
+- **The allocator is a pool of size classes over runs of 64 KiB**, a free list threaded through each, as
+  [mimalloc](https://github.com/microsoft/mimalloc) keeps small sizes. Its pages come from a trait, so it is tested in
+  the interpreter as any code. Refused: one that joins freed neighbours, until a program measures a need.
+- **A block from 4 KiB to 1 MiB is pages of its own, and a pool keeps up to 4 MiB of them once they are free**, so a list
+  that grows and goes asks the system for nothing. Refused: pages mapped and unmapped each time, as threads then wait for
+  the system's one lock over the program's memory: a build of the compiler took 2.27 s and takes 1.79
+  ([measured](../.notes/research/2026-12-23-optimizing-backend.md)). Cost: up to 4 MiB a pool that nothing uses.
+- **A `Map` fills three in four of its places.** Refused: seven in eight, as a search for a key that is not there goes
+  through 32 of them then and not 8, a tenth of the compiler's check.
 - **The heap is 64 such pools, each with a lock**, and a thread takes the one its stack's address says, so two
   seldom meet. A block goes back to the pool it came from, which the start of its run names, so a thread that frees what
   another asked for leaves nothing behind. Refused: one lock over one pool, where every thread waits; a pool a

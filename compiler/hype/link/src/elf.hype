@@ -10,7 +10,7 @@
 use dwarf
 use error.LinkError
 use file.{File, count_of, next_multiple}
-use object.{Addresses, DatumKind, FunctionId, Object}
+use object.{Addresses, DatumKind, FUNCTION_ALIGN, FunctionId, Object}
 use std.alloc.Heap
 use std.marker.Copy
 use std.panic.assert
@@ -173,12 +173,12 @@ pub fn link(heap: Heap, object: &Object, arch: Arch) -> Result[Vec[u8], LinkErro
     let segment_count = 2 + data_count
 
     let headers_len = HEADER_LEN + PROGRAM_HEADER_LEN * segment_count
-    // The headers' length is a multiple of 8, so an aarch64 instruction starts on one of 4.
+    let text_offset = next_multiple(headers_len, FUNCTION_ALIGN)
     let text = Part(
-        offset: headers_len,
-        addr: BASE + headers_len,
+        offset: text_offset,
+        addr: BASE + text_offset,
         size: object.code_len(),
-        align: 4,
+        align: FUNCTION_ALIGN,
     )
     mut last = text
     mut datas = Vec.new(heap)
@@ -318,8 +318,7 @@ pub fn link(heap: Heap, object: &Object, arch: Arch) -> Result[Vec[u8], LinkErro
     }
     // A stack that is not executable.
     segment(&mut file, PT_GNU_STACK, PF_R | PF_W, 0, 0, 0)
-    assert(file.len() == text.offset)
-
+    file.pad_to(text.offset)
     file.put_bytes(code.as_slice())
     for data in &datas {
         file.pad_to(data.part.offset)

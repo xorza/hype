@@ -1,0 +1,58 @@
+use checks.Checks
+use collections.id.Id
+use ir.function.Function
+use ir.inst.{Class, Cond, Inst, Op, Test}
+use machine.{BranchStep, Machine, Place, Step}
+use reg.Reg
+use registers.AnyReg
+use sema.value.bin_op.BinOp
+use sema.value.int
+use std.alloc.Heap
+use std.panic.assert
+use x86_64.assembler.X64Assembler
+use x86_64.reg.{RAX, RBX}
+
+/// How many bytes a branch takes that compares `of` with 0 by `cond`, right after `rax &= 3`, where
+/// a label is between the two or not.
+fn compared(heap: Heap, cond: Cond, of: Reg, is_led_to: bool) -> usize {
+    mut function = Function.new(heap)
+    let origin = Id.new(0)
+    let word = function.insts.push(Inst(op: Op.Param, class: Class.Word, origin:))
+    let three = function.insts.push(Inst(op: Op.Const(3), class: Class.Word, origin:))
+    let zero = function.insts.push(Inst(op: Op.Const(0), class: Class.Word, origin:))
+    mut asm = X64Assembler.new(heap)
+    mut checks = Checks.new(heap)
+    let rax = AnyReg.general(RAX)
+    let step = Step(
+        function: &function,
+        op: Op.Int(op: BinOp.BitAnd, ty: int.named("u64"), lhs: word, rhs: three),
+        class: Class.Word,
+        result: Some(rax),
+        places: [Place.Reg(rax), Place.Const(3), Place.Const(0)],
+    )
+    asm.write(step, checks.at(origin))
+    let yes = asm.code.label()
+    if is_led_to {
+        asm.code.bind(yes)
+    }
+    let no = asm.code.label()
+    let start = asm.code.here()
+    let step = BranchStep(
+        function: &function,
+        test: Test(cond:, lhs: word, rhs: zero),
+        places: [Place.Reg(AnyReg.general(of)), Place.Const(0), Place.Const(0)],
+    )
+    asm.branch_by(step, yes, no, false)
+    asm.code.here() - start
+}
+
+@test
+fn an_and_says_by_itself_whether_it_gives_zero(heap: Heap) {
+    // A branch is 6 bytes, and `test` is 3.
+    assert(compared(heap, Cond.Eq, RAX, false) == 6)
+    assert(compared(heap, Cond.Ne, RAX, false) == 6)
+    // Of another register, by another test, and where another way comes in.
+    assert(compared(heap, Cond.Eq, RBX, false) == 9)
+    assert(compared(heap, Cond.Lt, RAX, false) == 9)
+    assert(compared(heap, Cond.Eq, RAX, true) == 9)
+}

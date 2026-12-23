@@ -207,6 +207,10 @@ impl Class {
 pub struct Address { pub base: ValueId, pub index: Option[Scaled], pub offset: i32 }
 
 impl Address {
+    pub fn of(base: ValueId) -> Self {
+        Address(base:, index: None, offset: 0)
+    }
+
     fn by(self: Self, now: &fn(ValueId) -> ValueId) -> Self {
         let index = match self.index {
             Some(index) => Some(Scaled(value: now(index.value), by: index.by)),

@@ -78,7 +78,7 @@ impl[T] Iterator for Ids[T] {
     type Item = Id[T]
 
     fn next(self: &mut Self) -> Option[Id[T]] {
-        if self.next == self.end {
+        if self.next >= self.end {
             return None
         }
         self.next += 1

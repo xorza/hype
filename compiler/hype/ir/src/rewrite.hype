@@ -7,6 +7,7 @@ use function.{BlockId, ENTRY, End, Function, OWN, Origin, Slot}
 use inst.{Access, Class, Op, Test, ValueId}
 use joins.Joins
 use live.Live
+use memory.{Known, NOTHING}
 use pieces.{Piece, Pieces}
 use preds.Preds
 use std.alloc.Heap
@@ -16,7 +17,7 @@ use std.marker.Copy
 use std.mem.replace
 use std.panic.{assert, panic}
 use std.vec.Vec
-use writer.Writer
+use writer.{Mark, Writer}
 
 /// What a thread writes functions again with, one after another.
 pub struct Rewriter {
@@ -59,7 +60,7 @@ pub struct Rewriter {
 
 /// A block that the walk is under, and what was known before it.
 @derive(Copy)
-struct Scope { end: usize, known: usize, before: usize }
+struct Scope { end: usize, known: Mark, before: usize }
 
 /// What a block takes as a parameter, and whether it is one still.
 @derive(Copy)
@@ -77,6 +78,8 @@ struct Way {
     test: Option[Test],
     /// The block it is from goes on as the one it leads to.
     is_open: bool,
+    /// What is known to be in memory as it is taken.
+    memory: Known,
     next: Option[usize],
 }
 
@@ -202,7 +205,9 @@ impl Rewriter {
         self.enter(old, id, start)
         for nth in old.blocks[id].insts {
             let value = ValueId.new(nth)
-            if self.live.has(value) && !self.pieces.is_gone(value) {
+            // One that is made again is where it is read.
+            let is_remade = old.insts[value].op.is_remade()
+            if !is_remade && self.live.has(value) && !self.pieces.is_gone(value) {
                 self.inst(old, value)
             }
         }
@@ -228,6 +233,12 @@ impl Rewriter {
     /// Begins a block, and what it takes: where each way to it gives one value, that is it.
     fn enter(self: &mut Self, old: &Function, id: BlockId, place: usize) {
         let takes = self.takes_of[id.index()]
+        // The end of a loop is written after it.
+        let is_loop = self.preds
+            .of(id)
+            .iter()
+            .any(|way| self.dominators.places(*way).start >= place)
+        self.remember(id, is_loop)
         self.stands.clear()
         let first = match self.ways_of[id.index()] {
             Some(first) => self.ways[first],
@@ -239,11 +250,6 @@ impl Rewriter {
                 return
             },
         }
-        // The end of a loop is written after it.
-        let is_loop = self.preds
-            .of(id)
-            .iter()
-            .any(|way| self.dominators.places(*way).start >= place)
         mut nth = 0_usize
         for at in takes {
             let taken = self.takes[at]
@@ -271,6 +277,25 @@ impl Rewriter {
             if first.test is Some(test) {
                 self.writer.learn(test)
             }
+        }
+    }
+
+    /// Knows of memory as a block begins what every way to it does. What a loop writes is not known yet
+    /// where it begins.
+    fn remember(self: &mut Self, id: BlockId, is_loop: bool) {
+        let memory = &mut self.writer.memory
+        memory.now = NOTHING
+        let first = self.ways_of[id.index()] else { return }
+        if is_loop {
+            return
+        }
+        memory.now = self.ways[first].memory
+        mut next = self.ways[first].next
+        // The ways written before.
+        while next is Some(at) {
+            let way = self.ways[at]
+            memory.meet(memory.now, way.memory)
+            next = way.next
         }
     }
 
@@ -397,22 +422,39 @@ impl Rewriter {
         self.now[old.index()] else { panic("a value is given before it is read") }
     }
 
-    fn inst(self: &mut Self, old: &Function, id: ValueId) {
-        let inst = old.insts[id]
-        let origin = self.origin(old, inst.origin)
-        self.writer.origin = origin
-        let value = match inst.op {
-            .Slot(slot) => {
-                let slot = match self.slots[slot.index()] {
+    /// Makes those again that are, of the values something reads here.
+    fn make(self: &mut Self, old: &Function, values: &[ValueId]) {
+        for value in values {
+            let inst = old.insts[*value]
+            if !inst.op.is_remade() {
+                continue
+            }
+            let op = match inst.op {
+                .Slot(slot) => Op.Slot(match self.slots[slot.index()] {
                     Some(slot) => slot,
                     None => {
                         let now = self.writer.out.slots.push(old.slots[slot])
                         self.slots[slot.index()] = Some(now)
                         now
                     },
-                }
-                self.writer.push(Op.Slot(slot), Class.Word)
-            },
+                }),
+                op => op,
+            }
+            self.now[value.index()] = Some(self.writer.push(op, inst.class))
+        }
+    }
+
+    fn inst(self: &mut Self, old: &Function, id: ValueId) {
+        let inst = old.insts[id]
+        let origin = self.origin(old, inst.origin)
+        self.writer.origin = origin
+        if self.pieces.taken(id) is None {
+            let operands = inst.op.operands()
+            self.make(old, operands.own())
+        } else if inst.op is .Store(value:, ..) {
+            self.make(old, &[value])
+        }
+        let value = match inst.op {
             .Load(access:, ..) if self.pieces.taken(id) is Some(piece) => {
                 let held = self.pieces.list[piece].access
                 match self.held[piece.index()] {
@@ -451,6 +493,7 @@ impl Rewriter {
 
     /// The values of a list as they are now.
     fn list(self: &mut Self, old: &Function, run: Run) -> Run {
+        self.make(old, old.list(run))
         self.values.clear()
         for value in old.list(run) {
             let value = self.value(*value)
@@ -484,6 +527,7 @@ impl Rewriter {
         match old.blocks[id].end {
             .Jump(to:, args:) => self.jump(old, to, args),
             .Branch(test:, yes:, no:) => {
+                self.make(old, &[test.lhs, test.rhs])
                 let test = test.by(|value| self.value(value))
                 if yes == no {
                     self.jump(old, yes, NO_RUN)
@@ -535,6 +579,9 @@ impl Rewriter {
                 self.writer.start(&[]).drop()
                 // What it gives is in that block alone.
                 let known = self.writer.known()
+                if *test is Some(test) {
+                    self.writer.learn(test)
+                }
                 self.jump(old, *to, NO_RUN)
                 self.writer.forget(known)
             } else {
@@ -562,7 +609,10 @@ impl Rewriter {
             }
             let value = match taken.what {
                 // Those are its first.
-                .Param(_) => self.value(args[nth]),
+                .Param(_) => {
+                    self.make(old, &args[nth..nth + 1])
+                    self.value(args[nth])
+                },
                 .Piece(piece) => match self.held[piece.index()] {
                     Some(value) => value,
                     None => {
@@ -571,7 +621,7 @@ impl Rewriter {
                     },
                 },
             }
-            self.values.push(value)
+            self.values.push(self.writer.settled(value))
         }
         self.writer.out.push_list(self.values.as_slice())
     }
@@ -581,7 +631,8 @@ impl Rewriter {
         if self.blocks[to.index()] is Some(_) {
             return
         }
-        self.ways.push(Way(args:, test:, is_open:, next: self.ways_of[to.index()]))
+        let next = self.ways_of[to.index()]
+        self.ways.push(Way(args:, test:, is_open:, memory: self.writer.memory.now, next:))
         self.ways_of[to.index()] = Some(self.ways.len() - 1)
     }
 

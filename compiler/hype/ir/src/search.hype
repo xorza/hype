@@ -1,0 +1,363 @@
+//! Chains of tests of one value with constants, which every `match` is: each becomes a binary search,
+//! so that what is found last takes a few tests and not as many as there are.
+
+use collections.id.{Id, NO_RUN, Run}
+use function.{Block, BlockId, End, Function, Origin}
+use inst.{Class, Cond, Inst, Op, Test, ValueId}
+use order.Order
+use preds.Preds
+use simplify.constant
+use std.alloc.Heap
+use std.cmp.{Eq, Ord}
+use std.iter.Iterator
+use std.marker.Copy
+use std.panic.panic
+use std.vec.Vec
+
+pub struct Searcher {
+    preds: Preds,
+    order: Order,
+    /// Where each value of a chain leads.
+    cases: Vec[Case],
+    /// The different things that cases do.
+    kinds: Vec[Kind],
+    /// Where all words lead, each part of them from the least one it has to the next part.
+    parts: Vec[Case],
+}
+
+@derive(Copy)
+struct Case { word: u64, to: BlockId }
+
+/// A case that others do the same as, and how many do.
+@derive(Copy)
+struct Kind { case: Case, count: usize }
+
+/// One test of a chain: where it leads if the value is the word, and if not.
+@derive(Copy)
+struct Link { value: ValueId, case: Case, other: BlockId }
+
+comptime LAST: u64 = 0xffff_ffff_ffff_ffff
+
+/// The fewest tests that are searched: by measurement, as 3 and 8 are both slower.
+comptime TESTS_MIN: usize = 6
+
+/// The fewest that are joined: two tests are as many as those of the joined ones.
+comptime JOINED_MIN: usize = 3
+
+/// The most different things that the cases of one chain are held to do.
+comptime KINDS_MAX: usize = 4
+
+impl Searcher {
+    pub fn new(heap: Heap) -> Self {
+        Searcher(
+            preds: Preds.new(heap),
+            order: Order.new(heap),
+            cases: Vec.new(heap),
+            kinds: Vec.new(heap),
+            parts: Vec.new(heap),
+        )
+    }
+
+    /// Does so in a function, which is to be written again after it, and says whether it had one.
+    pub fn search(self: &mut Self, function: &mut Function) -> bool {
+        self.run(function, Some(TESTS_MIN))
+    }
+
+    /// Has a chain end where several of its cases are told from each other by nothing: those that go on
+    /// alike, and those that test another value with their own word, which is a test of the two values.
+    /// So is every derived `Eq` of an enum.
+    pub fn join(self: &mut Self, function: &mut Function) -> bool {
+        self.run(function, None)
+    }
+
+    /// Changes the chains of so many cases at least, and those of which some are joined.
+    fn run(self: &mut Self, function: &mut Function, tests_min: Option[usize]) -> bool {
+        self.preds.find(function)
+        mut is_any = false
+        for id in function.blocks.ids() {
+            let head = link(function, id) else { continue }
+            // It is a part of the one before.
+            if self.is_inside(function, id) &&
+                    link(function, self.preds.of(id)[0]) is Some(before) &&
+                    before.value == head.value &&
+                    before.other == id {
+                continue
+            }
+            let other = self.chain(function, head)
+            let count = self.cases.len()
+            let is_joined = count >= JOINED_MIN && self.join_cases(function, head.value)
+            let is_searched = match tests_min {
+                Some(tests_min) => count >= tests_min,
+                None => false,
+            }
+            if !is_searched && !is_joined {
+                continue
+            }
+            self.divide(other)
+            let origin = function.blocks[id].origin
+            let end = self.test(function, head.value, origin, 0, self.parts.len())
+            function.blocks[id].end = end
+            is_any = true
+        }
+        if is_any {
+            self.order.arrange(function)
+        }
+        is_any
+    }
+
+    /// Whether a block does nothing but test.
+    fn is_inside(self: &Self, function: &Function, id: BlockId) -> bool {
+        is_empty(function, id) && self.preds.of(id).len() == 1
+    }
+
+    /// Lists the cases of a chain by their words, and gives where the others lead.
+    fn chain(self: &mut Self, function: &Function, head: Link) -> BlockId {
+        self.cases.clear()
+        self.cases.push(head.case)
+        mut other = head.other
+        // Each block of the chain is met once, as one before it alone leads to it.
+        while self.is_inside(function, other) {
+            let next = link(function, other) else { break }
+            if next.value != head.value {
+                break
+            }
+            self.cases.push(next.case)
+            other = next.other
+        }
+        self.cases.as_mut_slice().sort_by(|a, b| a.word.cmp(&b.word))
+        other
+    }
+
+    /// Gives the cases that do the same one block to lead to, and says whether there were some that
+    /// tested another value.
+    fn join_cases(self: &mut Self, function: &mut Function, value: ValueId) -> bool {
+        self.kinds.clear()
+        mut is_any = false
+        for nth in 0..self.cases.len() {
+            let case = self.cases[nth]
+            mut found: Option[usize] = None
+            for kind in 0..self.kinds.len() {
+                if found is None && is_alike(function, &self.preds, self.kinds[kind].case, case) {
+                    found = Some(kind)
+                }
+            }
+            match found {
+                Some(kind) => {
+                    self.kinds[kind].count += 1
+                    self.cases[nth].to = self.kinds[kind].case.to
+                },
+                None if self.kinds.len() < KINDS_MAX => self.kinds.push(Kind(case:, count: 1)),
+                None => { },
+            }
+        }
+        for kind in &self.kinds {
+            let to = kind.case.to
+            if kind.count > 1 && own_test(function, &self.preds, kind.case) is Some(own) {
+                let test = Test(cond: own.cond, lhs: own.lhs, rhs: value)
+                let end = match function.blocks[to].end {
+                    .Branch(yes:, no:, ..) => End.Branch(test:, yes:, no:),
+                    _ => panic("it ends by a test"),
+                }
+                function.blocks[to].end = end
+                is_any = true
+            }
+        }
+        is_any
+    }
+
+    /// Divides all words by where they lead.
+    fn divide(self: &mut Self, other: BlockId) {
+        self.parts.clear()
+        // The least word of no case yet.
+        mut next: Option[u64] = Some(0)
+        for case in &self.cases {
+            // The first test of a word is the one that holds.
+            let from = next else { break }
+            if case.word < from {
+                continue
+            }
+            if case.word > from {
+                add(&mut self.parts, Case(word: from, to: other))
+            }
+            add(&mut self.parts, *case)
+            next = (case.word != LAST).then(|| case.word + 1)
+        }
+        if next is Some(from) {
+            add(&mut self.parts, Case(word: from, to: other))
+        }
+    }
+
+    /// The test that finds which of some parts a value is of. It calls itself for each half of them.
+    fn test(
+        self: &Self,
+        function: &mut Function,
+        value: ValueId,
+        origin: Id[Origin],
+        start: usize,
+        end: usize,
+    ) -> End {
+        let count = end - start
+        let parts = &self.parts
+        if count == 1 {
+            return End.Jump(to: parts[start].to, args: NO_RUN)
+        }
+        if count == 3 &&
+                parts[start].to == parts[start + 2].to &&
+                parts[start + 1].word + 1 == parts[start + 2].word {
+            let rhs = self.word(function, parts[start + 1].word, origin)
+            let test = Test(cond: Cond.Eq, lhs: value, rhs:)
+            return End.Branch(test:, yes: parts[start + 1].to, no: parts[start].to)
+        }
+        let middle = start + count / 2
+        let rhs = self.word(function, parts[middle].word, origin)
+        let yes = self.half(function, value, origin, start, middle)
+        let no = self.half(function, value, origin, middle, end)
+        End.Branch(test: Test(cond: Cond.Below, lhs: value, rhs:), yes:, no:)
+    }
+
+    /// Where some parts are told from each other, or the one there is leads.
+    fn half(
+        self: &Self,
+        function: &mut Function,
+        value: ValueId,
+        origin: Id[Origin],
+        start: usize,
+        end: usize,
+    ) -> BlockId {
+        match self.test(function, value, origin, start, end) {
+            .Jump(to:, ..) => to,
+            end => function.blocks.push(Block(params: NO_RUN, insts: NO_RUN, end:, origin:)),
+        }
+    }
+
+    /// A constant, which is made again where it is read, so it stands in no block.
+    fn word(self: &Self, function: &mut Function, bits: u64, origin: Id[Origin]) -> ValueId {
+        function.insts.push(Inst(op: Op.Const(bits), class: Class.Word, origin:))
+    }
+}
+
+/// The test that a case ends with where it leads, where that is of another value and its own word, and
+/// nothing else leads there.
+fn own_test(function: &Function, preds: &Preds, case: Case) -> Option[Test] {
+    if preds.of(case.to).len() != 1 || !function.blocks[case.to].params.is_empty() {
+        return None
+    }
+    match function.blocks[case.to].end {
+        .Branch(test:, ..) if test.cond is .Eq | .Ne &&
+                function.insts[test.lhs].class == Class.Word &&
+                constant(function, test.rhs) == Some(case.word) => Some(test),
+        _ => None,
+    }
+}
+
+/// Whether two cases do the same, each with its own word.
+fn is_alike(function: &Function, preds: &Preds, a: Case, b: Case) -> bool {
+    if goes_alike(function, a.to, b.to) {
+        return true
+    }
+    let own = own_test(function, preds, a) else { return false }
+    let other = own_test(function, preds, b) else { return false }
+    let (yes:, no:) = match function.blocks[a.to].end {
+        .Branch(yes:, no:, ..) => (yes:, no:),
+        _ => return false,
+    }
+    let is_same_way = match function.blocks[b.to].end {
+        .Branch(yes: other_yes, no: other_no, ..) => {
+            goes_alike(function, yes, other_yes) && goes_alike(function, no, other_no)
+        },
+        _ => false,
+    }
+    // Before the test there is nothing, or the load of what it is of.
+    let is_same_value = own.lhs == other.lhs ||
+        loaded(function, a.to) == Some(own.lhs) &&
+            loaded(function, b.to) == Some(other.lhs) &&
+            function.insts[own.lhs].op == function.insts[other.lhs].op
+    is_same_way &&
+        is_same_value &&
+        own.cond == other.cond &&
+        is_short(function, a.to) &&
+        is_short(function, b.to)
+}
+
+/// Whether a block does nothing but make values again, and load one.
+fn is_short(function: &Function, id: BlockId) -> bool {
+    mut count = 0_usize
+    for nth in function.blocks[id].insts {
+        if !function.insts[ValueId.new(nth)].op.is_remade() {
+            count += 1
+        }
+    }
+    count == 0 || count == 1 && loaded(function, id) is Some(_)
+}
+
+/// The value a block loads first.
+fn loaded(function: &Function, id: BlockId) -> Option[ValueId] {
+    for nth in function.blocks[id].insts {
+        let value = ValueId.new(nth)
+        let op = function.insts[value].op
+        if !op.is_remade() {
+            return (op is .Load(..)).then(|| value)
+        }
+    }
+    None
+}
+
+/// Whether two blocks are one, or both only jump on to one with the same values.
+fn goes_alike(function: &Function, a: BlockId, b: BlockId) -> bool {
+    if a == b {
+        return true
+    }
+    match function.blocks[a].end, function.blocks[b].end {
+        .Jump(to:, args:), .Jump(to: other, args: others) if to == other => {
+            is_empty(function, a) && is_empty(function, b) && is_given_alike(function, args, others)
+        },
+        _, _ => false,
+    }
+}
+
+fn is_given_alike(function: &Function, args: Run, others: Run) -> bool {
+    for nth in 0..args.len() {
+        let value = function.list(args)[nth]
+        let other = function.list(others)[nth]
+        let op = function.insts[value].op
+        if value != other && !(op.is_remade() && op == function.insts[other].op) {
+            return false
+        }
+    }
+    true
+}
+
+fn is_empty(function: &Function, id: BlockId) -> bool {
+    let block = function.blocks[id]
+    for nth in block.insts {
+        if !function.insts[ValueId.new(nth)].op.is_remade() {
+            return false
+        }
+    }
+    block.params.is_empty()
+}
+
+/// Adds a part, or makes the last one larger where both lead to one block.
+fn add(parts: &mut Vec[Case], part: Case) {
+    if parts.last() is Some(last) && last.to == part.to {
+        return
+    }
+    parts.push(part)
+}
+
+/// The test a block ends with, where it is of a word and a constant alone.
+fn link(function: &Function, id: BlockId) -> Option[Link] {
+    let (test:, yes:, no:) = match function.blocks[id].end {
+        .Branch(test:, yes:, no:) => (test:, yes:, no:),
+        _ => return None,
+    }
+    if function.insts[test.lhs].class != Class.Word {
+        return None
+    }
+    let word = constant(function, test.rhs) else { return None }
+    match test.cond {
+        .Eq => Some(Link(value: test.lhs, case: Case(word:, to: yes), other: no)),
+        .Ne => Some(Link(value: test.lhs, case: Case(word:, to: no), other: yes)),
+        _ => None,
+    }
+}

@@ -132,6 +132,10 @@ impl Addresses {
 /// The bytes the loader fills with the address of one import.
 pub comptime SLOT_LEN: usize = 8
 
+/// What a function starts at a multiple of: processors read code in blocks of 16 bytes or more, and the
+/// loops of one that starts inside a block are now quick and now slow by what stands before it.
+pub comptime FUNCTION_ALIGN: usize = 16
+
 /// The largest alignment of a datum: what every format keeps as it loads a program.
 /// A Mach-O one is placed by pages of 16 KiB.
 pub comptime ALIGN_MAX: usize = macho.PAGE_SIZE

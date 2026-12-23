@@ -119,14 +119,33 @@ pub trait Machine {
   as rustc does before LLVM, whose sizes say little: a method of one line is mostly storage and copies.
 - **The call graph is taken a layer at a time, each layer by all threads.** A function depends on its callees alone, so
   the bytes do not depend on how the threads ran. Functions that call each other in a ring stay calls.
-- **By size: 40 instructions of `Ir`, 120 with `@inline`, any size where it is the only call**, and none into a function
-  past 10,000. [Measured](research/2026-12-23-optimizing-backend.md#inlining): 20 and 80 are both slower.
+- **By size: 30 instructions of `Ir`, 120 with `@inline`, any size where it is the only call**, and none into a function
+  past 10,000. [Measured](research/2026-12-23-optimizing-backend.md#what-was-left-after-inlining): 20 is slower, and 50 gives
+  an executable of twice the size for nothing.
 - **One of a frame over 1 KiB stays a call**, as its callers would keep that memory while they call others, and one that
   calls itself would go less deep. My own number.
 - **`@cold` keeps a function out of its callers**, and the cases of `tests/ir` see one function at a time by it.
 - **A call through a table that is known is a call of the function**, and then goes in as any other. So `xs.each(|x| …)`
   and `lock(|c| …)` end with no call, once `each` is in its caller. A table counts as a call in the graph, so the closure
   is ready.
+
+### What tests and memory say
+
+- **A load gives what is known to be there**: by a load or a write before it, up to a write that may change it. Two addresses
+  are apart where they are of two slots, of a slot and what the function is given, or of one base with other offsets; no type
+  says so. A copy is known as one, so a load from it reads where it came from. Refused: a graph of memory's versions, as
+  LLVM's `MemorySSA`, for what a list of 24 does.
+- **A jump that knows how the next block goes on goes there itself**, by a copy of that block of up to 6 instructions, as
+  LLVM's [`JumpThreading`](https://github.com/llvm/llvm-project/blob/main/llvm/lib/Transforms/Scalar/JumpThreading.cpp),
+  whose limit is 6 too. A block that a loop begins with is not copied, or the loop is entered in two places.
+- **A chain of 6 tests or more of one value is a binary search**, made last, as a chain says more to the other steps. Go's
+  [switches](https://github.com/golang/go/blob/master/src/cmd/compile/internal/walk/switch.go) are searches too. Refused: a
+  table of jumps, a jump whose way a processor guesses worse and a kind of data more, until a program measures a need.
+- **Cases that differ by their own word alone become one test of two values**, so a derived `Eq` of an enum is one comparison.
+- **A number's least and most, by the tests that held, take away checks**: `i < n` that of `xs[i]` and of `i + 1`. Of numbers
+  without a sign alone. Refused: how two numbers are related, but for `a >= b` before `a - b`.
+- **Functions and loops begin at multiples of 16 bytes on x86-64**, as LLVM has them, or a change here makes a loop there
+  slower by a third. On aarch64 functions alone, as no such processor was measured.
 
 ### Registers
 
@@ -161,7 +180,7 @@ pub trait Machine {
   between passes.
 - **The compiler builds itself twice, and the two are the same bytes**, as [GCC](https://gcc.gnu.org/install/build.html)
   compares its stages. The rest of the gate runs with the second, the fast one, and what a user is given is that one.
-- **Limits.** The backend takes at most a quarter of the time a build of the compiler takes. A pass that is not needed for
+- **Limits.** The backend takes at most half of the time a build of the compiler takes. A pass that is not needed for
   another stays only where it gains 1% on the compiler's check.
 - **Refused as measured**: vectorizing and unrolling, worth nothing on this program. **Not here**: a tag hidden in a
   value's unused bits, and fields moved in a struct. They change `size_of`, so they are of both compilers.
@@ -170,10 +189,6 @@ pub trait Machine {
 
 Each batch leaves the gate green. The compiler in Rust changes in none.
 
-- [ ] **7. What is left, by measurement.** Each alone, kept by the limit above: a chain of tests of one value as a search
-  or a table of jumps, as every `match` is such a chain; a load whose value is known; what a loop computes anew each time;
-  a bounds check the loop's own test covers; blocks in the order they are likely run. The compiler is profiled first, and
-  so are the programs of `examples/`.
 - [ ] **8. The text.** `DESIGN.md`: that every build is optimized, the line on debug and release builds, and the rule on
   memory two threads reach. A new `compiler/hype/ir/AGENTS.md` and `codegen/AGENTS.md` take the decisions that last.
   `unbuilt.md` keeps the rule for memory behind a `&`, with its worth of 2%, and what changes layouts. Then this proposal
@@ -181,6 +196,12 @@ Each batch leaves the gate green. The compiler in Rust changes in none.
 
 ## Changed
 
+- **7, the limit on the backend's time.** It takes 35% of a build and not a quarter: 0.6 s of 1.7. A build took 3 s as the
+  limit was set, and the check that is the rest of it is twice as fast since. Held from now on: no more than half.
+- **7, the library gained most at the end.** The allocator keeps free blocks up to 1 MiB, and a `Map` is three in four full,
+  as the profile named them once the code was quick.
+- **7, what it gained.** The compiler checks itself in 1.20 s, where it took 2.25, builds itself in 1.70 s, where it took 2.94,
+  and is 8.8 MB, where it was 11.5.
 - **2, the way to values.** Dominance frontiers in place of [Braun et al.](https://c9x.me/compile/bib/braun13cc.pdf): theirs
   gives a loop its parameters before its end is known and takes back those not needed, an edit of what is written.
 - **3, how registers are given.** One walk in place of a pass that spills and one that assigns, as decided above now.
@@ -193,3 +214,9 @@ Each batch leaves the gate green. The compiler in Rust changes in none.
   it would have had to keep two functions' state at once.
 - **4, what it gained.** The compiler checks itself in 2.3 s, where it took 4.9, and is 6.7 MB, where it was 5.7.
 - **3, what it gained.** The compiler checks itself in 4.9 s, where it took 9.7, and is 5.7 MB, where it was 7.9.
+
+## Declined
+
+- **7, blocks in the order they are likely run.** Panicking blocks after all others: no gain. A loop's test after its body:
+  0.5%, under the limit of 1%.
+- **7, what a loop computes anew each time.** 2% of the instructions of inner loops could move, before any pass is written.

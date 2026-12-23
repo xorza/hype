@@ -1,0 +1,533 @@
+//! Jumps that know which way the block they lead to goes on: each goes there itself, by a copy of what
+//! that block does. It is what is left of a value that is made to be tested, such as the `bool` a
+//! function gives where it now stands in the place of a call.
+
+use collections.id.{NO_RUN, Run}
+use dominators.Dominators
+use function.{Block, BlockId, ENTRY, End, Function}
+use inst.{Class, Cond, Inst, Op, Test, ValueId}
+use order.Order
+use preds.Preds
+use simplify
+use std.alloc.Heap
+use std.iter.Iterator
+use std.panic.panic
+use std.vec.Vec
+
+pub struct Threader {
+    preds: Preds,
+    dominators: Dominators,
+    /// How each block went on as the walk began, by its index.
+    ends: Vec[End],
+    /// The block of each instruction, by its index.
+    homes: Vec[BlockId],
+    /// The nearest block that dominates all those that read a value, but the one that gives it.
+    readers: Vec[Option[BlockId]],
+    /// What reads a value in another block now, where that is not the value.
+    stands: Vec[Option[ValueId]],
+    /// What each instruction of the block is in a copy of it, by its place there.
+    copies: Vec[ValueId],
+    /// The values of the block that those after it read, first those of one way on.
+    read: Vec[ValueId],
+    values: Vec[ValueId],
+    /// The new blocks that give what the block before them does, in their order.
+    between: Vec[BlockId],
+    order: Order,
+}
+
+/// The most instructions a block has that is copied, its parameters not among them.
+comptime COPIED_MAX: usize = 6
+
+/// The most blocks that a way is led past at once, and the most tests that lead to it which are
+/// asked.
+comptime PASSED_MAX: u32 = 32
+
+comptime ABOVE_MAX: u32 = 16
+
+/// The most steps by which a test is made simpler.
+comptime STEPS_MAX: u32 = 4
+
+impl Threader {
+    pub fn new(heap: Heap) -> Self {
+        Threader(
+            preds: Preds.new(heap),
+            dominators: Dominators.new(heap),
+            ends: Vec.new(heap),
+            homes: Vec.new(heap),
+            readers: Vec.new(heap),
+            stands: Vec.new(heap),
+            copies: Vec.new(heap),
+            read: Vec.new(heap),
+            values: Vec.new(heap),
+            between: Vec.new(heap),
+            order: Order.new(heap),
+        )
+    }
+
+    /// Does so in a function, which is to be written again after it, and says whether a jump was one.
+    pub fn thread(self: &mut Self, function: &mut Function) -> bool {
+        let count = function.blocks.len()
+        mut is_ready = false
+        mut is_led = false
+        for nth in 1..count {
+            let id = BlockId.new(nth)
+            if tested(function, id) is Some(_) {
+                if !is_ready {
+                    self.start(function)
+                    is_ready = true
+                }
+                if self.preds.of(id).len() > 1 && self.lead_past(function, id) {
+                    is_led = true
+                }
+                continue
+            }
+            let block = function.blocks[id]
+            if block.params.is_empty() || block.insts.len() > COPIED_MAX {
+                continue
+            }
+            if !is_ready {
+                self.start(function)
+                is_ready = true
+            }
+            // One that takes its parameters since now is for the next time.
+            let is_new = block.params.start() >= self.homes.len()
+            if !is_new && self.is_copied(function, id) {
+                self.block(function, id)
+            }
+        }
+        if function.blocks.len() == count && !is_led {
+            return false
+        }
+        self.replace(function)
+        self.order.arrange(function)
+        true
+    }
+
+    fn start(self: &mut Self, function: &Function) {
+        self.preds.find(function)
+        self.dominators.find(function).drop()
+        self.ends.clear()
+        for block in &function.blocks {
+            self.ends.push(block.end)
+        }
+        let count = function.insts.len()
+        self.homes.clear()
+        self.homes.resize(count, ENTRY)
+        for id in function.blocks.ids() {
+            let block = function.blocks[id]
+            for nth in block.params.start()..block.insts.end() {
+                self.homes[nth] = id
+            }
+        }
+        self.readers.clear()
+        self.readers.resize(count, None)
+        for id in function.blocks.ids() {
+            let block = function.blocks[id]
+            for nth in block.insts {
+                let operands = function.insts[ValueId.new(nth)].op.operands()
+                self.reads(id, operands.own())
+                self.reads(id, function.list(operands.listed))
+            }
+            let operands = block.end.operands()
+            self.reads(id, operands.own())
+            self.reads(id, function.list(operands.listed))
+        }
+        self.stands.clear()
+        self.stands.resize(count, None)
+        self.between.clear()
+    }
+
+    fn reads(self: &mut Self, block: BlockId, values: &[ValueId]) {
+        for value in values {
+            let nth = value.index()
+            if self.homes[nth] != block {
+                let above = match self.readers[nth] {
+                    Some(above) => self.dominators.common(above, block),
+                    None => block,
+                }
+                self.readers[nth] = Some(above)
+            }
+        }
+    }
+
+    /// Whether a loop starts at a block.
+    fn is_header(self: &Self, id: BlockId) -> bool {
+        self.preds.of(id).iter().any(|way| self.dominators.is_dominated(*way, id))
+    }
+
+    /// Whether a block can be copied. One that a loop starts at is not: the loop would be entered in
+    /// two places.
+    fn is_copied(self: &Self, function: &Function, id: BlockId) -> bool {
+        if self.is_header(id) {
+            return false
+        }
+        for nth in function.blocks[id].insts {
+            let is_plain = match function.insts[ValueId.new(nth)].op {
+                .Call(..) | .Given(..) | .Syscall(..) => false,
+                _ => true,
+            }
+            if !is_plain {
+                return false
+            }
+        }
+        true
+    }
+
+    /// Leads each jump to a block that knows where it goes on there.
+    fn block(self: &mut Self, function: &mut Function, id: BlockId) {
+        let block = function.blocks[id]
+        let (test:, yes:, no:) = match block.end {
+            .Branch(test:, yes:, no:) => (test:, yes:, no:),
+            .Jump(to:, args:) => return self.pass_by(function, block, id, to, args),
+            _ => return,
+        }
+        let is_known = self.preds
+            .of(id)
+            .iter()
+            .any(|way| self.known(function, block, id, *way, test) is Some(_))
+        if !is_known {
+            return
+        }
+        // What is read after it is read where one way on leads alone, which takes it from now on.
+        self.read.clear()
+        let of_yes = self.reads_of(function, block, yes, no) else { return }
+        self.take(function, id, yes, Run.new(0, of_yes))
+        self.take(function, id, no, Run.new(of_yes, self.read.len()))
+        for nth in 0..self.preds.of(id).len() {
+            let way = self.preds.of(id)[nth]
+            let holds = self.known(function, block, id, way, test) else { continue }
+            let args = args_of(function, way)
+            let (to:, of:) = if holds {
+                (to: yes, of: Run.new(0, of_yes))
+            } else {
+                (to: no, of: Run.new(of_yes, self.read.len()))
+            }
+            let copy = self.copy(function, block, args, to, of)
+            function.blocks[way].end = End.Jump(to: copy, args: NO_RUN)
+        }
+    }
+
+    /// Leads each way to a block that does nothing but test past it, where a test on that way says
+    /// which way it goes on.
+    fn lead_past(self: &mut Self, function: &mut Function, id: BlockId) -> bool {
+        mut is_any = false
+        for nth in 0..self.preds.of(id).len() {
+            let way = self.preds.of(id)[nth]
+            mut to = id
+            for _ in 0..PASSED_MAX {
+                let test = tested(function, to) else { break }
+                // A loop would be entered in two places.
+                if to.index() >= self.ends.len() || self.is_header(to) {
+                    break
+                }
+                let holds = self.decided(function, way, id, test) else { break }
+                let (yes:, no:) = match function.blocks[to].end {
+                    .Branch(yes:, no:, ..) => (yes:, no:),
+                    _ => break,
+                }
+                to = if holds { yes } else { no }
+            }
+            if to != id {
+                let end = function.blocks[way].end
+                function.blocks[way].end = end.to(|now| if now == id { to } else { now })
+                is_any = true
+            }
+        }
+        is_any
+    }
+
+    /// Whether a test holds on the way from one block to another, by the tests that lead there.
+    fn decided(
+        self: &Self,
+        function: &Function,
+        from: BlockId,
+        to: BlockId,
+        test: Test,
+    ) -> Option[bool] {
+        mut from = from
+        mut to = to
+        for _ in 0..ABOVE_MAX {
+            // As it was before any way was led past another.
+            if self.ends[from.index()] is .Branch(test: known, yes:, no:) && yes != no {
+                // One of floats that does not hold says nothing of another.
+                if function.insts[known.lhs].class == Class.Word {
+                    let known = if to == yes { known } else { known.negated() }
+                    if implied(function, known, test) is Some(holds) {
+                        return Some(holds)
+                    }
+                }
+            }
+            // Up to one that a single way leads to: on that way its test is known too.
+            mut at = from
+            while self.preds.of(at).len() != 1 {
+                if at == ENTRY {
+                    return None
+                }
+                at = self.dominators.above(at)
+            }
+            to = at
+            from = self.preds.of(at)[0]
+        }
+        None
+    }
+
+    /// Leads each jump to a block that only jumps on where that does.
+    fn pass_by(
+        self: &mut Self,
+        function: &mut Function,
+        block: Block,
+        id: BlockId,
+        to: BlockId,
+        given: Run,
+    ) {
+        for nth in block.params.start()..block.insts.end() {
+            let is_remade = function.insts[ValueId.new(nth)].op.is_remade()
+            if !is_remade && (nth >= block.insts.start() || self.readers[nth] is Some(_)) {
+                return
+            }
+        }
+        self.read.clear()
+        for nth in given {
+            self.read.push(function.values[nth])
+        }
+        for nth in 0..self.preds.of(id).len() {
+            let way = self.preds.of(id)[nth]
+            let args = args_of(function, way)
+            let copy = self.copy(function, block, args, to, Run.new(0, self.read.len()))
+            function.blocks[way].end = End.Jump(to: copy, args: NO_RUN)
+        }
+    }
+
+    /// Whether the test a block ends with holds where a way leads to it, or `None` where that is not
+    /// known.
+    fn known(
+        self: &Self,
+        function: &Function,
+        block: Block,
+        id: BlockId,
+        way: BlockId,
+        test: Test,
+    ) -> Option[bool] {
+        let args = args_of(function, way)
+        let start = block.params.start()
+        mut test = test.by(|value| {
+            let nth = value.index()
+            if start <= nth && nth < block.params.end() {
+                function.list(args)[nth - start]
+            } else {
+                value
+            }
+        })
+        for _ in 0..STEPS_MAX {
+            match simplify.test(function, test) {
+                .Always(holds) => return Some(holds),
+                .Test(simpler) => test = simpler,
+                .Same | .Of(..) => break,
+            }
+        }
+        self.decided(function, way, id, test)
+    }
+
+    /// Lists the values of a block that others read, first those that `yes` leads to, and says how
+    /// many those are, or `None` where one is read after both.
+    fn reads_of(
+        self: &mut Self,
+        function: &Function,
+        block: Block,
+        yes: BlockId,
+        no: BlockId,
+    ) -> Option[usize] {
+        mut of_yes = 0_usize
+        for to in &[yes, no] {
+            let to = *to
+            let is_alone = self.preds.of(to).len() == 1
+            for nth in block.params.start()..block.insts.end() {
+                let reader = self.readers[nth] else { continue }
+                // It is made again where it is read.
+                if function.insts[ValueId.new(nth)].op.is_remade() {
+                    continue
+                }
+                if self.dominators.is_dominated(reader, to) {
+                    if !is_alone {
+                        return None
+                    }
+                    self.read.push(ValueId.new(nth))
+                } else if to == yes && !self.dominators.is_dominated(reader, no) {
+                    return None
+                }
+            }
+            if to == yes {
+                of_yes = self.read.len()
+            }
+        }
+        Some(of_yes)
+    }
+
+    /// Has a block take some of what is read as parameters, from a block before it now.
+    fn take(self: &mut Self, function: &mut Function, id: BlockId, to: BlockId, of: Run) {
+        if of.is_empty() {
+            return
+        }
+        let origin = function.blocks[to].origin
+        let start = function.insts.len()
+        for nth in of {
+            let value = self.read[nth]
+            let class = function.insts[value].class
+            let param = function.insts.push(Inst(op: Op.Param, class:, origin:))
+            self.stands[value.index()] = Some(param)
+        }
+        function.blocks[to].params = Run.new(start, function.insts.len())
+        let args = function.push_list(&self.read[of.start()..of.end()])
+        let between = function.blocks.push(
+            Block(params: NO_RUN, insts: NO_RUN, end: End.Jump(to:, args:), origin:),
+        )
+        self.between.push(between)
+        let end = function.blocks[id].end
+        function.blocks[id].end = end.to(|now| if now == to { between } else { now })
+    }
+
+    /// Adds what a block does for one way to it, which goes on to `to`.
+    fn copy(
+        self: &mut Self,
+        function: &mut Function,
+        block: Block,
+        args: Run,
+        to: BlockId,
+        of: Run,
+    ) -> BlockId {
+        let first = block.params.start()
+        self.copies.clear()
+        for nth in args {
+            self.copies.push(function.values[nth])
+        }
+        let start = function.insts.len()
+        for nth in block.insts {
+            mut inst = function.insts[ValueId.new(nth)]
+            if inst.op.is_remade() {
+                self.copies.push(ValueId.new(nth))
+                continue
+            }
+            let copies = &self.copies
+            inst.op = inst.op.by(|value| copy_of(copies.as_slice(), first, value))
+            self.copies.push(function.insts.push(inst))
+        }
+        let end = function.insts.len()
+        self.values.clear()
+        for nth in of {
+            let value = copy_of(self.copies.as_slice(), first, self.read[nth])
+            self.values.push(value)
+        }
+        let args = function.push_list(self.values.as_slice())
+        function.blocks.push(
+            Block(
+                params: NO_RUN,
+                insts: Run.new(start, end),
+                end: End.Jump(to:, args:),
+                origin: block.origin,
+            ),
+        )
+    }
+
+    /// Gives what reads a value in another block than its own the one that stands for it.
+    fn replace(self: &Self, function: &mut Function) {
+        if self.between.is_empty() {
+            return
+        }
+        mut between = 0_usize
+        for id in function.blocks.ids() {
+            if between < self.between.len() && self.between[between] == id {
+                between += 1
+                continue
+            }
+            let block = function.blocks[id]
+            for nth in block.insts {
+                let op = function.insts[ValueId.new(nth)].op
+                let op = op.by(|value| self.now(id, value))
+                function.insts[ValueId.new(nth)].op = op
+                for nth in op.operands().listed {
+                    let value = self.now(id, function.values[nth])
+                    function.values[nth] = value
+                }
+            }
+            match block.end {
+                .Branch(test:, yes:, no:) => {
+                    function.blocks[id].end = End.Branch(
+                        test: test.by(|value| self.now(id, value)),
+                        yes:,
+                        no:,
+                    )
+                },
+                .Jump(args:, ..) | .Return(args) => for nth in args {
+                    let value = self.now(id, function.values[nth])
+                    function.values[nth] = value
+                },
+                .Stop => { },
+            }
+        }
+    }
+
+    /// What a block reads where it read a value.
+    fn now(self: &Self, block: BlockId, value: ValueId) -> ValueId {
+        let nth = value.index()
+        // One made since is read as it is.
+        if nth >= self.stands.len() || self.homes[nth] == block {
+            return value
+        }
+        match self.stands[nth] {
+            Some(stand) => stand,
+            None => value,
+        }
+    }
+}
+
+/// The test of a block that does nothing else and takes nothing: of a word and a constant.
+fn tested(function: &Function, id: BlockId) -> Option[Test] {
+    let block = function.blocks[id]
+    let test = match block.end {
+        .Branch(test:, ..) => test,
+        _ => return None,
+    }
+    let is_plain = block.params.is_empty() &&
+        function.insts[test.lhs].class == Class.Word &&
+        simplify.constant(function, test.rhs) is Some(_)
+    if !is_plain {
+        return None
+    }
+    for nth in block.insts {
+        if !function.insts[ValueId.new(nth)].op.is_remade() {
+            return None
+        }
+    }
+    Some(test)
+}
+
+/// Whether a test of words holds where another one does.
+fn implied(function: &Function, known: Test, test: Test) -> Option[bool] {
+    if known.lhs != test.lhs {
+        return None
+    }
+    let there = simplify.constant(function, known.rhs)
+    let here = simplify.constant(function, test.rhs)
+    if known.rhs == test.rhs || there is Some(_) && there == here {
+        if known.cond == test.cond {
+            return Some(true)
+        }
+        if known.cond == test.cond.negated() {
+            return Some(false)
+        }
+    }
+    if known.cond == Cond.Eq { Some(test.cond.holds(there?, here?)) } else { None }
+}
+
+/// What the block before one with parameters gives it.
+fn args_of(function: &Function, way: BlockId) -> Run {
+    match function.blocks[way].end {
+        .Jump(args:, ..) => args,
+        _ => panic("a block with parameters is jumped to"),
+    }
+}
+
+fn copy_of(copies: &[ValueId], first: usize, value: ValueId) -> ValueId {
+    let nth = value.index()
+    if first <= nth && nth < first + copies.len() { copies[nth - first] } else { value }
+}

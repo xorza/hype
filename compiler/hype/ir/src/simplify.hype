@@ -46,7 +46,7 @@ pub fn constant(function: &Function, value: ValueId) -> Option[u64] {
 }
 
 /// The largest number without a sign that a word may hold, by the instruction that gives it.
-fn bound(function: &Function, value: ValueId) -> u64 {
+pub fn bound(function: &Function, value: ValueId) -> u64 {
     match function.insts[value].op {
         .Const(bits) => bits,
         .Compare(..) => 1,
@@ -73,7 +73,7 @@ fn bound(function: &Function, value: ValueId) -> u64 {
 }
 
 /// The largest word a number of the type is held as.
-fn largest(ty: IntType) -> u64 {
+pub fn largest(ty: IntType) -> u64 {
     match ty.signedness() {
         // Those below zero are.
         .Signed => ONES,
@@ -133,6 +133,7 @@ fn is_symmetric(op: BinOp) -> bool {
 
 /// Whether an operator of two integers may panic.
 pub fn may_panic(function: &Function, op: BinOp, ty: IntType, rhs: ValueId) -> bool {
+    let count = bound(function, rhs)
     let rhs = constant(function, rhs)
     match op {
         .Add | .Sub | .Mul => true,
@@ -142,10 +143,7 @@ pub fn may_panic(function: &Function, op: BinOp, ty: IntType, rhs: ValueId) -> b
             None | Some(0) => true,
             Some(rhs) => rhs == ONES && ty.signedness() == Signedness.Signed,
         },
-        .Shl | .Shr => match rhs {
-            None => true,
-            Some(rhs) => rhs >= ty.bits(),
-        },
+        .Shl | .Shr => count >= ty.bits(),
         _ => false,
     }
 }
@@ -307,6 +305,17 @@ fn operator(function: &Function, op: BinOp, ty: IntType, lhs: ValueId, rhs: Valu
         _ => return same,
     }
     let second = constant(function, second) else { return same }
+    if inner_ty == ty && second == number {
+        // One takes back what the other did, which did not panic.
+        let is_undone = match inner {
+            .Add => op == BinOp.Sub,
+            .Sub => op == BinOp.Add,
+            _ => false,
+        }
+        if is_undone {
+            return Simpler.Value(first)
+        }
+    }
     if inner != op || inner_ty != ty {
         return same
     }

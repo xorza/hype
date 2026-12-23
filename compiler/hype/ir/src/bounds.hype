@@ -1,0 +1,366 @@
+//! How large the words of a function may be where a walk down the tree of dominators is, by the tests
+//! that held on the way there.
+
+use collections.id.Id
+use function.Function
+use inst.{Access, Address, Class, Cond, Inst, Op, Test, ValueId}
+use sema.value.bin_op.BinOp
+use sema.value.int
+use simplify.{bound, largest}
+use std.alloc.Heap
+use std.cmp.{Eq, max, min}
+use std.marker.Copy
+use std.panic.assert
+use std.vec.Vec
+use syntax.number_type.IntType
+
+/// Numbers without a sign, both ends among them.
+@derive(Copy, Eq)
+pub struct Bounds { pub least: u64, pub most: u64 }
+
+comptime ALL: Bounds = Bounds(least: 0, most: 0xffff_ffff_ffff_ffff)
+
+/// What is known of each value, but what the instruction that gives it says.
+pub struct Known {
+    /// By the value's index, as far as any was learned.
+    list: Vec[Bounds],
+    /// What was known before each that was learned.
+    before: Vec[(value: ValueId, bounds: Bounds)],
+}
+
+impl Known {
+    pub fn new(heap: Heap) -> Self {
+        Known(list: Vec.new(heap), before: Vec.new(heap))
+    }
+
+    pub fn clear(self: &mut Self) {
+        self.list.clear()
+        self.before.clear()
+    }
+
+    pub fn len(self: &Self) -> usize {
+        self.before.len()
+    }
+
+    /// Takes away what was learned since there were `len`.
+    pub fn truncate(self: &mut Self, len: usize) {
+        while self.before.len() > len {
+            let (value:, bounds:) = self.before.pop() else { return }
+            self.list[value.index()] = bounds
+        }
+    }
+
+    pub fn of(self: &Self, function: &Function, value: ValueId) -> Bounds {
+        if function.insts[value].op is .Const(bits) {
+            return Bounds(least: bits, most: bits)
+        }
+        let nth = value.index()
+        let known = if nth < self.list.len() { self.list[nth] } else { ALL }
+        Bounds(least: known.least, most: min(known.most, bound(function, value)))
+    }
+
+    fn narrow(self: &mut Self, function: &Function, value: ValueId, to: Bounds) {
+        let now = self.of(function, value)
+        let least = max(now.least, to.least)
+        let most = min(now.most, to.most)
+        // None are left where no run comes.
+        if least > most || (least == now.least && most == now.most) || now.least == now.most {
+            return
+        }
+        if self.list.len() <= value.index() {
+            self.list.resize(value.index() + 1, ALL)
+        }
+        self.before.push((value:, bounds: self.list[value.index()]))
+        self.list[value.index()] = Bounds(least:, most:)
+    }
+
+    /// Learns what a test of two words says where it holds.
+    pub fn learn(self: &mut Self, function: &Function, test: Test) {
+        let Test(cond:, lhs:, rhs:) = test
+        let a = self.of(function, lhs)
+        let b = self.of(function, rhs)
+        match cond {
+            .Eq => {
+                self.narrow(function, lhs, b)
+                self.narrow(function, rhs, a)
+            },
+            .Ne => {
+                if b.least == b.most {
+                    self.leave_out(function, lhs, b.least)
+                }
+            },
+            .Below if b.most > 0 && a.least < ALL.most => {
+                self.narrow(function, lhs, Bounds(least: 0, most: b.most - 1))
+                self.narrow(function, rhs, Bounds(least: a.least + 1, most: ALL.most))
+            },
+            .BelowEq => {
+                self.narrow(function, lhs, Bounds(least: 0, most: b.most))
+                self.narrow(function, rhs, Bounds(least: a.least, most: ALL.most))
+            },
+            .Above | .AboveEq => {
+                self.learn(function, Test(cond: cond.swapped(), lhs: rhs, rhs: lhs))
+            },
+            _ => { },
+        }
+    }
+
+    /// Learns that a value is not a number, which says something of one at an end.
+    fn leave_out(self: &mut Self, function: &Function, value: ValueId, number: u64) {
+        let now = self.of(function, value)
+        if now.least == number && number < now.most {
+            self.narrow(function, value, Bounds(least: number + 1, most: now.most))
+        } else if now.most == number && number > now.least {
+            self.narrow(function, value, Bounds(least: now.least, most: number - 1))
+        }
+    }
+
+    /// Learns what an operator says of what it gives, and of what it is given, where it did not panic.
+    pub fn learn_int(self: &mut Self, function: &Function, value: ValueId) {
+        let (op:, ty:, lhs:, rhs:) = match function.insts[value].op {
+            .Int(op:, ty:, lhs:, rhs:) => (op:, ty:, lhs:, rhs:),
+            _ => return,
+        }
+        if ty.signedness() is .Signed {
+            return
+        }
+        let a = self.of(function, lhs)
+        let b = self.of(function, rhs)
+        let most = largest(ty)
+        match op {
+            .Add | .AddWrapping if op == BinOp.Add || fits(a.most, b.most, most) => {
+                // Where no run comes, a word may be known to be more than its type holds.
+                if b.least <= most && a.least <= most - b.least {
+                    let least = a.least + b.least
+                    self.narrow(
+                        function,
+                        value,
+                        Bounds(least:, most: sum_up_to(a.most, b.most, most)),
+                    )
+                    self.narrow(function, lhs, Bounds(least: 0, most: most - b.least))
+                }
+            },
+            // What is added goes round to less where the number is as far below zero.
+            .AddWrapping if b.least == b.most &&
+                    0 < b.most &&
+                    b.most <= most &&
+                    a.least > most - b.most => {
+                let less = most - b.most + 1
+                let bounds = Bounds(least: a.least - less, most: a.most - less)
+                self.narrow(function, value, bounds)
+            },
+            .Sub | .SubWrapping if op == BinOp.Sub || a.least >= b.most => {
+                if a.most >= b.least {
+                    let least = if a.least > b.most { a.least - b.most } else { 0 }
+                    self.narrow(function, value, Bounds(least:, most: a.most - b.least))
+                    self.narrow(function, lhs, Bounds(least: b.least, most: ALL.most))
+                }
+            },
+            .Shr if b.least == b.most && b.most < 64 => {
+                self.narrow(
+                    function,
+                    value,
+                    Bounds(least: a.least >> b.most, most: a.most >> b.most),
+                )
+            },
+            .BitAnd => self.narrow(function, value, Bounds(least: 0, most: min(a.most, b.most))),
+            _ => { },
+        }
+    }
+
+    /// Whether a test of two words holds, where what is known says so.
+    pub fn holds(self: &Self, function: &Function, test: Test) -> Option[bool] {
+        let a = self.of(function, test.lhs)
+        let b = self.of(function, test.rhs)
+        match test.cond {
+            .Eq | .Ne => (a.most < b.least || b.most < a.least).then(|| test.cond == Cond.Ne),
+            .Below => decided(a, b),
+            .AboveEq => not(decided(a, b)),
+            .Above => decided(b, a),
+            .BelowEq => not(decided(b, a)),
+            _ => None,
+        }
+    }
+
+    /// The operator without the check for an overflow that does not happen.
+    pub fn unchecked(
+        self: &Self,
+        function: &Function,
+        op: BinOp,
+        ty: IntType,
+        lhs: ValueId,
+        rhs: ValueId,
+    ) -> Option[BinOp] {
+        if ty.signedness() is .Signed {
+            return None
+        }
+        let a = self.of(function, lhs)
+        let b = self.of(function, rhs)
+        match op {
+            .Add if fits(a.most, b.most, largest(ty)) => Some(BinOp.AddWrapping),
+            .Sub if a.least >= b.most => Some(BinOp.SubWrapping),
+            _ => None,
+        }
+    }
+}
+
+/// Whether what `a` bounds is below what `b` does, where it always or never is.
+fn decided(a: Bounds, b: Bounds) -> Option[bool] {
+    if a.most < b.least { Some(true) } else if a.least >= b.most { Some(false) } else { None }
+}
+
+fn not(holds: Option[bool]) -> Option[bool] {
+    match holds {
+        Some(holds) => Some(!holds),
+        None => None,
+    }
+}
+
+/// Whether a sum is no more than `most`.
+fn fits(a: u64, b: u64, most: u64) -> bool {
+    a <= most && b <= most - a
+}
+
+fn sum_up_to(a: u64, b: u64, most: u64) -> u64 {
+    if fits(a, b, most) { a + b } else { most }
+}
+
+/// A function that loads a byte, and what a test of it with each of two numbers says.
+struct Tried { function: Function, known: Known, byte: ValueId }
+
+impl Tried {
+    fn new(heap: Heap) -> Self {
+        mut function = Function.new(heap)
+        let origin = Id.new(0)
+        let base = function.insts.push(Inst(op: Op.Param, class: Class.Word, origin:))
+        let load = Op.Load(access: Access.U8, from: Address.of(base))
+        let byte = function.insts.push(Inst(op: load, class: Class.Word, origin:))
+        Tried(function: function.move(), known: Known.new(heap), byte:)
+    }
+
+    fn push(self: &mut Self, op: Op) -> ValueId {
+        self.function.insts.push(Inst(op:, class: Class.Word, origin: Id.new(0)))
+    }
+
+    fn learn(self: &mut Self, cond: Cond, number: u64) {
+        let rhs = self.push(Op.Const(number))
+        self.known.learn(&self.function, Test(cond:, lhs: self.byte, rhs:))
+    }
+
+    fn of(self: &Self, value: ValueId) -> Bounds {
+        self.known.of(&self.function, value)
+    }
+}
+
+comptime BYTES: Bounds = Bounds(least: 0, most: 255)
+
+/// The least and the most of what `gives` makes of each byte in some bounds that it takes.
+fn all_of(bytes: Bounds, gives: &fn(u64) -> Option[u64]) -> Option[Bounds] {
+    mut found: Option[Bounds] = None
+    for byte in bytes.least..bytes.most + 1 {
+        let word = gives(byte) else { continue }
+        found = match found {
+            Some(now) => Some(Bounds(least: min(now.least, word), most: max(now.most, word))),
+            None => Some(Bounds(least: word, most: word)),
+        }
+    }
+    found
+}
+
+@test
+fn a_test_bounds_a_byte_as_far_as_it_says(heap: Heap) {
+    let conds = [Cond.Eq, Cond.Ne, Cond.Below, Cond.BelowEq, Cond.Above, Cond.AboveEq]
+    mut tried = Tried.new(heap)
+    let byte = tried.byte
+    assert(tried.of(byte) == BYTES)
+    for cond in &conds {
+        for number in &[0_u64, 1, 7, 254, 255, 256] {
+            let start = tried.known.len()
+            tried.learn(*cond, *number)
+            // Where it never holds, nothing more is known.
+            let expected = all_of(BYTES, |byte| cond.holds(byte, *number).then(|| byte))
+            let now = tried.of(byte)
+            assert(now == match expected {
+                Some(expected) => expected,
+                None => BYTES,
+            })
+            // A test is known where every byte that is left says the same.
+            for other in &[0_u64, 1, 6, 7, 8, 254, 255] {
+                let rhs = tried.push(Op.Const(*other))
+                let test = Test(cond: Cond.Below, lhs: byte, rhs:)
+                let expected = if now.most < *other {
+                    Some(true)
+                } else if now.least >= *other {
+                    Some(false)
+                } else {
+                    None
+                }
+                assert(tried.known.holds(&tried.function, test) == expected)
+            }
+            tried.known.truncate(start)
+            assert(tried.of(byte) == BYTES)
+        }
+    }
+    // Of signed numbers nothing is learned, as those below zero are the largest words.
+    tried.learn(Cond.Lt, 7)
+    assert(tried.of(byte) == BYTES)
+}
+
+@test
+fn what_an_operator_gives_is_bounded_by_what_it_is_given(heap: Heap) {
+    mut tried = Tried.new(heap)
+    let byte = tried.byte
+    let ty = int.named("u8")
+    let ops = [BinOp.Add, BinOp.AddWrapping, BinOp.Sub, BinOp.SubWrapping, BinOp.Shr, BinOp.BitAnd]
+    let given = [
+        BYTES,
+        Bounds(least: 0, most: 9),
+        Bounds(least: 10, most: 20),
+        Bounds(least: 200, most: 255),
+        Bounds(least: 255, most: 255),
+    ]
+    for given in &given {
+        for op in &ops {
+            for number in &[0_u64, 1, 7, 10, 55, 250, 255] {
+                let is_shift = *op == BinOp.Shr
+                if is_shift && *number > 7 {
+                    continue
+                }
+                let start = tried.known.len()
+                tried.learn(Cond.AboveEq, given.least)
+                tried.learn(Cond.BelowEq, given.most)
+                let rhs = tried.push(Op.Const(*number))
+                let unchecked = tried.known.unchecked(&tried.function, *op, ty, byte, rhs)
+                let value = tried.push(Op.Int(op: *op, ty:, lhs: byte, rhs:))
+                tried.known.learn_int(&tried.function, value)
+                let words = all_of(*given, |byte| match op.eval_int(ty, byte, *number) {
+                    Ok(word) => Some(word),
+                    Err(_) => None,
+                })
+                let passed = all_of(*given, |byte| {
+                    (op.eval_int(ty, byte, *number) is Ok(_)).then(|| byte)
+                })
+                let found = tried.of(value)
+                let is_checked = *op is .Add | .Sub
+                if words is Some(words) {
+                    assert(found.least <= words.least)
+                    assert(words.most <= found.most)
+                    if is_checked {
+                        assert(found == words)
+                    }
+                }
+                if passed is Some(passed) {
+                    assert(tried.of(byte) == if is_checked { passed } else { *given })
+                }
+                // The check goes where every byte passes it.
+                assert((unchecked is Some(_)) == (is_checked && passed == Some(*given)))
+                tried.known.truncate(start)
+            }
+        }
+    }
+    // No byte is as large, so no run comes here, and nothing more is known whatever is added.
+    tried.learn(Cond.Above, 300)
+    let rhs = tried.push(Op.Const(300))
+    let value = tried.push(Op.Int(op: BinOp.Add, ty:, lhs: byte, rhs:))
+    tried.known.learn_int(&tried.function, value)
+    assert(tried.of(byte) == BYTES)
+}

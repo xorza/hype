@@ -27,7 +27,7 @@ pub struct Map[K, V, A = Heap] {
     entries: Vec[Option[Entry[K, V]], A],
     /// How many of the entries are there.
     len: usize,
-    /// A power of two of places, or none, at most seven in eight of them taken. A place holds 0 where
+    /// A power of two of places, or none, at most three in four of them taken. A place holds 0 where
     /// it is free, or an entry's number and 1 more in its low half and the high half of the key's
     /// hash in its own. An entry is at the place its hash says or after it, with none free between.
     places: Vec[u64, A],
@@ -62,7 +62,7 @@ impl[K: Hash + Eq, V, A: Alloc + Copy] Map[K, V, A] {
             return Some(replace(&mut entry.value, value.move()))
         }
         // Seven in eight, so a search ends soon.
-        if (self.entries.len() + 1) * 8 > self.places.len() * 7 {
+        if !has_room(self.entries.len(), self.places.len()) {
             self.grow()
         }
         let nth = self.entries.len()
@@ -180,7 +180,7 @@ impl[K, V, A: Alloc + Copy] Map[K, V, A] {
     fn grow(self: &mut Self) {
         if self.entries.len() > self.len {
             self.close_gaps()
-            if (self.len + 1) * 8 <= self.places.len() * 7 {
+            if has_room(self.len, self.places.len()) {
                 return
             }
         }
@@ -225,6 +225,13 @@ fn hash_of[@unsized T: Hash](key: &T) -> u64 {
     mut hasher = Hasher.new()
     key.hash(&mut hasher)
     hasher.finish()
+}
+
+/// Whether one more than `taken` places may be. A search for a key that is not there
+/// goes through some 8 of them [then](https://en.wikipedia.org/wiki/Linear_probing#Analysis), and
+/// through 32 where seven in eight are.
+fn has_room(taken: usize, count: usize) -> bool {
+    (taken + 1) * 4 <= count * 3
 }
 
 /// Where the search for a hash starts among `count` places: its high bits, the best mixed.

@@ -26,7 +26,7 @@ use collections.sha256.{DIGEST_LEN, digest}
 use dwarf.{DebugSection, sections}
 use error.LinkError
 use file.{File, count_of, next_multiple, put_u32_at, put_u64_at, u64_at}
-use object.{Addresses, DataLayout, Object, SLOT_LEN}
+use object.{Addresses, DataLayout, FUNCTION_ALIGN, Object, SLOT_LEN}
 use std.alloc.Heap
 use std.cmp.min
 use std.marker.Copy
@@ -616,7 +616,12 @@ impl Layout {
         )
 
         let sections = [
-            Section(name: "__text", part: self.text, align_bits: 2, flags: S_TEXT),
+            Section(
+                name: "__text",
+                part: self.text,
+                align_bits: bits_of(FUNCTION_ALIGN),
+                flags: S_TEXT,
+            ),
             Section(
                 name: "__const",
                 part: self.read_only,
@@ -766,8 +771,10 @@ pub fn link(heap: Heap, object: &Object) -> Result[Vec[u8], LinkError] {
     let data_const_segment = 2_usize
 
     let commands_len = Layout.empty().commands(heap, object, &data, sizes.as_slice()).file.len()
-    // A multiple of 8, so an instruction starts on one of 4.
-    let text = Part(offset: HEADER_LEN + commands_len, size: object.code_len())
+    let text = Part(
+        offset: next_multiple(HEADER_LEN + commands_len, FUNCTION_ALIGN),
+        size: object.code_len(),
+    )
     let read_only = Part(
         offset: next_multiple(text.end(), data.read_only.align),
         size: data.read_only.bytes.len(),
@@ -843,7 +850,7 @@ pub fn link(heap: Heap, object: &Object) -> Result[Vec[u8], LinkError] {
     file.put_u32(0)
     assert(file.len() == HEADER_LEN)
     file.put_bytes(commands.file.bytes.as_slice())
-    assert(file.len() == text.offset)
+    file.pad_to(text.offset)
     file.put_bytes(code.as_slice())
     file.pad_to(read_only.offset)
     file.put_bytes(data.read_only.bytes.as_slice())

@@ -57,7 +57,7 @@ fn main(heap: Heap)
 }
 
 // Each size by the block it takes: 16 bytes at least, then each power of two to 2048, and
-// larger its own pages, as each alignment to 4096.
+// larger pages of its own, as each alignment to 4096.
 fn pool(heap: &Heap)
         uses Out {
     mut pool = Pool.new(Counted(alloc: heap, mapped: 0), 0)
@@ -70,7 +70,7 @@ fn pool(heap: &Heap)
     let block = given(&mut pool, 24, 8)
     unsafe { pool.free(block, 24, 8) }
     say(i64.from(unsafe { given(&mut pool, 32, 1).offset_from(block) }))
-    // Larger is its own pages, mapped and unmapped.
+    // Larger is pages of its own, which the pool keeps.
     let large = given(&mut pool, 2049, 1)
     say(i64.from(pool.pages().mapped))
     unsafe { pool.free(large, 2049, 1) }

@@ -16,6 +16,8 @@ pub struct Code {
     pub bytes: Vec[u8],
     /// Where each label is, in bytes from the function's start, once it is bound.
     labels: Vec[Option[usize]],
+    /// Where the label bound last is.
+    last_label: usize,
     pub links: Vec[Link],
     pub rows: Rows,
 }
@@ -38,6 +40,7 @@ impl Code {
         Code(
             bytes: Vec.new(heap),
             labels: Vec.new(heap),
+            last_label: 0,
             links: Vec.new(heap),
             rows: Rows.new(heap),
         )
@@ -46,6 +49,7 @@ impl Code {
     pub fn clear(self: &mut Self) {
         self.bytes.clear()
         self.labels.clear()
+        self.last_label = 0
         self.links.clear()
         self.rows.clear()
     }
@@ -71,6 +75,12 @@ impl Code {
     pub fn bind(self: &mut Self, label: Label) {
         assert(self.labels[label.index] is None)
         self.labels[label.index] = Some(self.bytes.len())
+        self.last_label = self.bytes.len()
+    }
+
+    /// Whether a branch may lead to the next instruction.
+    pub fn is_led_to(self: &Self) -> bool {
+        self.last_label == self.bytes.len()
     }
 
     /// Where a label is, which is bound.

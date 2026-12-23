@@ -36,6 +36,10 @@ pub trait Machine {
     /// Forgets the function written, for the next one.
     fn clear(self: &mut Self)
 
+    /// Writes instructions that do nothing, where the next one begins a loop and is best where the
+    /// processor begins to read.
+    fn align_loop(self: &mut Self)
+
     /// Writes what waited for each label to have its place: whether every branch reaches it.
     fn finish(self: &mut Self) -> bool
 

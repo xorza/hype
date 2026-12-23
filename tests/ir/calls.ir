@@ -6,9 +6,9 @@ main.main
 b0:
     Store[word](s0, 5)
     Store[word](s1, 3)
-    v10: word, v11: word = Call main.told(s1, table Cat as dyn Named)
+    v8: word, v9: word = Call main.told(s1, table Cat as dyn Named)
     Store[word](s2, s0)
-    v15: word = Call main.twice(s2, table main.main.{closure#0} as fn(i64) -> i64)
+    v14: word = Call main.twice(s2, table main.main.{closure#0} as fn(i64) -> i64)
     Store[word](s3, s0)
     v19: word = Call main.once(s3, table main.main.{closure#1} as fn(i64) -> i64)
     v20: word = Load[word](s0)

@@ -6,14 +6,17 @@ dependencies = (std: (path: "../library/std"))
 //- main
 struct Words { of: Array[u64, 2097152] }
 
+// It is given the address, so the caller's local is memory.
+@cold fn word(words: &Words, at: usize) -> u64 { words.of[at] }
+
 unsafe fn first(at: *Words) -> u64 {
     let words = unsafe { at.read() }
-    words.of[0]
+    word(&words, 0)
 }
 
 unsafe fn second(at: *Words) -> u64 {
     let words = unsafe { at.read() }
-    words.of[1]
+    word(&words, 1)
 }
 
 // Both hold too much, and the error is of the one named first, whichever is compiled first.

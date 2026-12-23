@@ -155,7 +155,7 @@ impl[T] Iterator for Iter[T] {
     type Item = &T
 
     fn next(self: &mut Self) -> Option[&T] {
-        if self.next == self.items.len() {
+        if self.next >= self.items.len() {
             return None
         }
         self.next += 1
@@ -170,7 +170,7 @@ impl[T] Iterator for IterMut[T] {
     type Item = &mut T
 
     fn next(self: &mut Self) -> Option[&mut T] {
-        if self.next == self.items.len() {
+        if self.next >= self.items.len() {
             return None
         }
         self.next += 1

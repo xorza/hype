@@ -1,0 +1,177 @@
+//- main
+// What is known of memory, of the size of a number and of the way a branch goes, and what that saves.
+@intrinsic
+fn size_of[T]() -> usize
+
+@lang
+impl[T] [T] {
+    @intrinsic
+    pub fn len(self: &Self) -> usize
+}
+
+struct Row { a: i64, b: i64, c: i64, d: i64 }
+
+@cold fn changed(row: &mut Row) { row.a = 5 }
+
+// Read once: nothing is written between.
+@cold fn twice(row: &Row) -> i64 { row.a ^ row.a ^ row.b }
+
+// What a write put there, and what one beside it leaves.
+@cold fn written(row: &mut Row, to: i64) -> i64 {
+    row.a = to
+    row.b = 7
+    row.a ^ row.b
+}
+
+// Both may be of one row, so the first is read again.
+@cold fn other(row: &mut Row, from: &mut i64) -> i64 {
+    let before = row.a
+    *from = 1
+    before ^ row.a
+}
+
+// A call may write it.
+@cold fn called(row: &mut Row) -> i64 {
+    let before = row.a
+    changed(row)
+    before ^ row.a
+}
+
+// Both ways here leave `a`, and one writes `b`.
+@cold fn met(row: &mut Row, is_first: bool) -> i64 {
+    let before = row.a ^ row.b
+    if is_first { row.b = 1 }
+    before ^ row.a ^ row.b
+}
+
+// What a loop writes is not known as it begins.
+@cold fn turned(row: &mut Row, to: i64) -> i64 {
+    mut last = row.a
+    mut i = 0_i64
+    while i < to {
+        last ^= row.a
+        row.a = i
+        i += 1
+    }
+    last
+}
+
+// Copied twice, of which one field is read where the row was, and neither copy is made.
+@cold fn copied(rows: &Array[Array[i64, 10], 2], at: usize) -> i64 {
+    let one = rows[at]
+    let two = one
+    two[7]
+}
+
+// The test of the `bool` is the test it was made by, on each way.
+fn is_inside(at: i64, from: i64, to: i64) -> bool { from <= at && at < to }
+
+@cold fn threaded(at: i64) -> i64 { if is_inside(at, 3, 9) { 1 } else { 2 } }
+
+// The second match asks nothing.
+@cold fn asked(kind: u8) -> u8 {
+    let first = match kind {
+        1 => 10_u8,
+        2 => 20,
+        _ => 30,
+    }
+    match kind {
+        1 => first ^ 1,
+        2 => first ^ 2,
+        _ => first,
+    }
+}
+
+// Of two values, the first of which is tested by each arm.
+@cold fn pair(a: u8, b: u8) -> u8 {
+    match a, b {
+        0, 3 => 1,
+        0, 4 => 2,
+        1, 3 => 3,
+        1, 5 => 4,
+        _, _ => 0,
+    }
+}
+
+// Six are found by a search, both ends of the numbers and a run of three among them.
+@cold fn searched(of: u8) -> u8 {
+    match of {
+        0 => 9,
+        7 => 8,
+        8 | 9 | 10 => 7,
+        255 => 6,
+        _ => 5,
+    }
+}
+
+// Five are tested in turn.
+@cold fn in_turn(of: u8) -> u8 {
+    match of {
+        1 => 9,
+        3 => 8,
+        5 => 7,
+        7 => 6,
+        9 => 5,
+        _ => 4,
+    }
+}
+
+enum Kind { A, B, C, D }
+
+fn is_same(a: &Kind, b: &Kind) -> bool {
+    match a {
+        .A => b is .A,
+        .B => b is .B,
+        .C => b is .C,
+        .D => b is .D,
+    }
+}
+
+// One test of the two.
+@cold fn alike(a: Kind, b: Kind) -> bool { is_same(&a, &b) }
+
+// The loop's test covers the index, and the sum with 1.
+@cold fn summed(values: &[i64]) -> i64 {
+    mut i = 0_usize
+    mut total = 0_i64
+    while i < values.len() {
+        total ^= values[i]
+        i += 1
+    }
+    total
+}
+
+// No more is taken away than there is.
+@cold fn left(a: u32, b: u32) -> u32 { if a >= b { a - b } else { 0 } }
+
+// A count of 3 bits at most is less than the width, which one of 6 is not.
+@cold fn shifted(a: u32, by: u32) -> u32 { (a >> (by & 7)) ^ (a >> (by & 63)) }
+
+// One takes back the other, which still panics.
+@cold fn undone(a: u32, b: u32) -> u32 { ((a + 1) - 1) ^ ((b - 4) + 4) }
+
+// No `u8` is as large, so nothing that is learned there holds.
+@cold fn never(a: u8) -> u8 { if u64.from(a) > 300 { a + 1 } else { a } }
+
+fn main() {
+    mut row = Row(a: 1, b: 2, c: 3, d: 4)
+    mut number = 1_i64
+    twice(&row).drop()
+    written(&mut row, 4).drop()
+    other(&mut row, &mut number).drop()
+    called(&mut row).drop()
+    met(&mut row, true).drop()
+    turned(&mut row, 3).drop()
+    copied(&[[0, 1, 2, 3, 4, 5, 6, 7, 8, 9], [9, 8, 7, 6, 5, 4, 3, 2, 1, 0]], 1).drop()
+    threaded(4).drop()
+    asked(1).drop()
+    pair(0, 3).drop()
+    searched(8).drop()
+    in_turn(3).drop()
+    alike(Kind.A, Kind.B).drop()
+    summed(&[1, 2]).drop()
+    left(3, 2).drop()
+    shifted(9, 1).drop()
+    undone(3, 4).drop()
+    never(3).drop()
+}

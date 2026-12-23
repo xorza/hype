@@ -115,3 +115,45 @@ laptop, one fast core for the check, the best of five.
 | 40, a frame of 16 KiB | 31.5 G | 2.26 s | 2.97 s | 6.6 MB |
 
 A closure's limit, 40 or 300, changes nothing here.
+
+## What was left after inlining
+
+The compiler checks its own package and builds it, by itself with each step added. A high-end x86-64 laptop, one fast core
+for the check, the best of five.
+
+| Step | Instructions | Cycles | Check | Build |
+|---|---|---|---|---|
+| before | 32.1 G | 10.7 G | 2.25 s | 2.94 s |
+| loads whose value is known | | 10.5 G | | |
+| jumps that know where the next block goes on | 27.5 G | 9.9 G | 2.14 s | |
+| a chain of 6 tests or more is a search | 26.9 G | 9.0 G | 1.94 s | |
+| what tests say of a number's size | 25.0 G | 8.5 G | 1.84 s | 2.66 s |
+| equal cases joined, as in each derived `Eq` | 24.2 G | 8.1 G | 1.77 s | 2.59 s |
+| copies seen through, writes nobody reads left out | 23.5 G | 7.6 G | 1.67 s | 2.47 s |
+| ways led past a test that one before answers | 23.5 G | 7.4 G | 1.63 s | 2.43 s |
+| `next >= end` in two iterators, in place of `==` | 22.2 G | 7.0 G | 1.57 s | 2.37 s |
+| a `Map` three in four full, in place of seven in eight | 19.3 G | 6.4 G | 1.44 s | 2.27 s |
+| the allocator keeps blocks from 4 KiB to 1 MiB | 19.4 G | 6.1 G | 1.20 s | 1.79 s |
+| the largest functions of a layer first, and more threads | 19.4 G | 6.1 G | 1.20 s | 1.74 s |
+| 30 instructions as the inliner's limit | 19.4 G | 6.1 G | 1.20 s | 1.70 s |
+
+- **By a chain's length**: a search from 3, 4, 5 or 8 tests on is slower than from 6.
+- **The same function took 754 M or 1,004 M cycles by where it stood**, `Map.find` with not a byte changed. With functions at
+  multiples of 16 bytes that is gone, and 32 or 64 gain no more; nor does 32 for loops. LLVM has
+  [16 for both](https://github.com/llvm/llvm-project/blob/main/llvm/lib/Target/X86/X86ISelLowering.cpp), and Go
+  [32 for functions](https://github.com/golang/go/blob/master/src/cmd/link/internal/amd64/l.go).
+- **A `Map` half full or five in eight full is no faster** than one three in four full.
+- **A build mapped memory 125,000 times and took 541,000 page faults**, 96% of the blocks under 64 KiB. With 4 MiB of free
+  blocks a pool that is 206,000 faults, and a third of the system's time. 1 MiB gives 1.84 s, and 16 MiB no less than 4.
+  The most memory in use at once goes from 440 MiB to 517.
+- **The inliner's limit again**: 20 instructions 1.29 s, 25 1.26 s, 30 1.20 s, 35 1.19 s, 40 1.22 s, 50 1.23 s, 60 1.21 s. At 30
+  the executable is 8.8 MB, at 40 9.6 and at 50 15.9.
+- **Not worth it**: panicking blocks after all others, 8.6 G cycles for 8.5. A loop's test after its body, 4% fewer branches
+  and 0.5% fewer cycles.
+- **Not built**: values a loop computes anew. Of the 66,726 instructions of the innermost loops, 636 values and 862 loads
+  could stand before them, and at most 4 of 131 in the function that takes longest. Go has none for
+  [the same reason](https://github.com/golang/go/issues/63670). Jumps of 2 bytes, 5% of the code's size.
+- **The backend takes 0.6 s of a build of 1.7**, and 1.5 s on one core. The late layers of the call graph hold a few large
+  functions, for which the other threads wait.
+- **Three loops against `gcc -O1`**, a sieve, a product of matrices and a heap sort: 1.5 times the cycles, with every index and
+  sum checked.

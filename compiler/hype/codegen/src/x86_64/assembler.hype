@@ -8,8 +8,9 @@ use extension.Extension
 use frame.RECORD_SIZE
 use ir.function.Function
 use ir.inst.{Access, Address, Class, Op, Test, ValueId}
-use ir.simplify.constant
+use ir.simplify.{constant, may_panic}
 use link.file.put_u32_at
+use link.object.FUNCTION_ALIGN
 use link.relocation.RelocationKind
 use machine.{BranchStep, Machine, Mem, Place, Places, Start, Step}
 use names.{Named, Names}
@@ -33,7 +34,12 @@ use x86_64.reg.{R10, R11, R12, R13, R14, R15, R8, R9, RAX, RBP, RBX, RCX, RDI, R
 use x86_64.runtime.{Runtime, linux}
 
 /// The instructions of one function, and the branches in them that wait for their labels.
-pub struct X64Assembler { pub code: Code, branches: Vec[Branch] }
+pub struct X64Assembler {
+    pub code: Code,
+    branches: Vec[Branch],
+    /// The result of the last `and`, and where it ends: the flags after it say whether that is zero.
+    masked: Option[(reg: Reg, at: usize)],
+}
 
 /// A branch whose distance is not written yet.
 @derive(Copy)
@@ -45,6 +51,9 @@ struct Branch {
 
 /// The bytes a distance to a place takes, the last ones of an instruction that holds one.
 comptime DISTANCE_LEN: usize = 4
+
+/// What a loop begins at a multiple of: by measurement, as 32 is no quicker.
+comptime LOOP_ALIGN: usize = 16
 
 /// What an instruction needs on its way, which no value is in.
 comptime TEMP: Reg = R11
@@ -119,7 +128,7 @@ fn is_wide(ty: IntType) -> bool {
 
 impl Machine for X64Assembler {
     fn new(heap: Heap) -> Self {
-        X64Assembler(code: Code.new(heap), branches: Vec.new(heap))
+        X64Assembler(code: Code.new(heap), branches: Vec.new(heap), masked: None)
     }
 
     fn registers(heap: Heap, system: System) -> Registers {
@@ -260,12 +269,27 @@ impl Machine for X64Assembler {
     fn clear(self: &mut Self) {
         self.code.clear()
         self.branches.clear()
+        self.masked = None
+    }
+
+    fn align_loop(self: &mut Self) {
+        let left = (0_usize.wrapping_sub(self.code.here())) % LOOP_ALIGN
+        for _ in 0..left / 9 {
+            self.push(Inst.Nop(9))
+        }
+        if left % 9 > 0 {
+            self.push(Inst.Nop(left % 9))
+        }
     }
 
     /// A function ends in an instruction that is not run, so that where a call at its end returns to is
-    /// still in it: Windows finds by that address how a function is unwound.
+    /// still in it: Windows finds by that address how a function is unwound. The next one starts at a
+    /// multiple of [`FUNCTION_ALIGN`](link.object.FUNCTION_ALIGN).
     fn finish(self: &mut Self) -> bool {
         self.push(Inst.Int3)
+        while self.code.here() % FUNCTION_ALIGN != 0 {
+            self.push(Inst.Int3)
+        }
         self.write_branches()
     }
 
@@ -295,6 +319,11 @@ impl Machine for X64Assembler {
         match op {
             .Int(op:, ty:, rhs:, ..) => {
                 let rd = given(result)
+                if op is .Shl | .Shr && may_panic(function, op, ty, rhs) {
+                    // A count below zero is, read without its sign, past every width.
+                    self.arith_imm(BinaryOp.Cmp, RCX, i64.from(ty.bits()))
+                    self.check(Cond.Ae, PanicKind.Overflow, &mut site)
+                }
                 let rhs = constant(function, rhs)
                 self.int(op, ty, rd, places, rhs, &mut site)
             },
@@ -875,13 +904,16 @@ impl X64Assembler {
                 } else {
                     ShiftOp.Shr
                 }
-                self.shift(shift, ty, rd, word(lhs), rhs, site)
+                self.shift(shift, rd, word(lhs), rhs)
                 // The bits shifted out of the type are dropped.
                 if op == BinOp.Shl && ty.bits() < 64 {
                     self.extend(rd, rd, ty)
                 }
             },
-            .BitAnd => self.binary(BinaryOp.And, true, rd, word(lhs), rhs),
+            .BitAnd => {
+                self.binary(BinaryOp.And, true, rd, word(lhs), rhs)
+                self.masked = Some((reg: rd, at: self.code.here()))
+            },
             .BitXor => self.binary(BinaryOp.Xor, true, rd, word(lhs), rhs),
             .BitOr => self.binary(BinaryOp.Or, true, rd, word(lhs), rhs),
             .Eq | .Ne | .Lt | .Le | .Gt | .Ge => panic("a comparison is a test"),
@@ -966,22 +998,11 @@ impl X64Assembler {
     }
 
     /// `rd = lhs op rhs`, a count in `rcx` or a constant inside the type's width.
-    fn shift(
-        self: &mut Self,
-        op: ShiftOp,
-        ty: IntType,
-        rd: Reg,
-        lhs: Reg,
-        rhs: Place,
-        site: &mut Site,
-    ) {
+    fn shift(self: &mut Self, op: ShiftOp, rd: Reg, lhs: Reg, rhs: Place) {
         if rhs is .Const(by) {
             self.mov(rd, lhs)
             return self.push(Inst.ShiftImm(op:, rd:, by:))
         }
-        // A count below zero is, read without its sign, past every width.
-        self.arith_imm(BinaryOp.Cmp, RCX, i64.from(ty.bits()))
-        self.check(Cond.Ae, PanicKind.Overflow, site)
         // The result may take the count's register.
         let to = if rd == RCX { TEMP } else { rd }
         self.mov(to, lhs)
@@ -994,7 +1015,14 @@ impl X64Assembler {
         let class = function.insts[test.lhs].class
         if class == Class.Word {
             let lhs = word(places[0])
+            let is_masked = match self.masked {
+                Some((reg:, at:)) => {
+                    reg == lhs && at == self.code.here() && !self.code.is_led_to()
+                },
+                None => false,
+            }
             match places[1] {
+                .Const(0) if is_masked && test.cond is .Eq | .Ne => { },
                 .Const(0) => self.push(Inst.Test(rd: lhs, rn: lhs)),
                 .Const(bits) => self.arith_imm(BinaryOp.Cmp, lhs, i64.wrapping_from(bits)),
                 rhs => self.arith(BinaryOp.Cmp, lhs, word(rhs)),
@@ -1167,4 +1195,14 @@ impl X64Assembler {
 /// The address `offset` bytes past another.
 fn further(address: inst.Address, offset: i64) -> inst.Address {
     inst.Address(base: address.base, index: address.index, offset: address.offset + offset)
+}
+
+@test
+fn a_loop_begins_at_a_multiple_of_16(heap: Heap) {
+    for before in 0_usize..33 {
+        mut asm = X64Assembler.new(heap)
+        asm.code.bytes.resize(before, 0)
+        asm.align_loop()
+        assert(asm.code.here() == (before + LOOP_ALIGN - 1) / LOOP_ALIGN * LOOP_ALIGN)
+    }
 }

@@ -1,0 +1,271 @@
+//! What is known to be in memory: the values that loads gave and stores wrote, up to a write that may
+//! change them. A program that reads what another thread writes does so by the atomic operations, which
+//! end all that is known, so a read may be done once for several.
+
+use collections.id.Id
+use function.{Function, Slot}
+use inst.{Access, Address, ValueId}
+use std.alloc.Heap
+use std.cmp.Eq
+use std.marker.Copy
+use std.vec.Vec
+
+pub struct Memory {
+    /// Every one known somewhere, in lists that go on from the last to the first, which places share.
+    cells: Vec[Cell],
+    /// What is known where the walk is.
+    pub now: Known,
+    /// Those of a list that are kept, from the last on.
+    kept: Vec[Cell],
+}
+
+/// What is known at a place: a list of cells.
+@derive(Copy, Eq)
+pub struct Known { last: Option[usize], count: usize }
+
+/// What is known at a place that is come to by a way not seen yet.
+pub comptime NOTHING: Known = Known(last: None, count: 0)
+
+@derive(Copy)
+struct Cell { at: Address, has: Has, next: Option[usize] }
+
+/// What is at an address.
+@derive(Copy, Eq)
+enum Has {
+    /// What a load by the access gives.
+    Value(access: Access, value: ValueId),
+    /// The bytes that are at another, up to a write to either.
+    Copied(from: Address, size: u64),
+}
+
+/// What is known of a load.
+@derive(Copy, Eq)
+pub enum Found {
+    Value(value: ValueId),
+    /// It gives what one at this address does: that asked for, or where it was copied from.
+    At(address: Address),
+}
+
+/// How many copies, one of another, a load is seen through.
+comptime COPIES_MAX: u32 = 8
+
+/// The most known at a place, each of which every load and every write looks at.
+comptime CELLS_MAX: usize = 24
+
+/// A run of bytes that is written.
+@derive(Copy)
+pub struct Written { pub to: Address, pub size: u64 }
+
+/// What an address is of, as far as that says what it is apart from.
+@derive(Copy, Eq)
+enum Of {
+    Slot(slot: Id[Slot]),
+    /// Data that nothing writes.
+    Constant,
+    /// The caller's, which is no slot of this function.
+    Given,
+    Unknown,
+}
+
+impl Memory {
+    pub fn new(heap: Heap) -> Self {
+        Memory(cells: Vec.new(heap), now: NOTHING, kept: Vec.new(heap))
+    }
+
+    pub fn clear(self: &mut Self) {
+        self.cells.clear()
+        self.now = NOTHING
+    }
+
+    /// The value a load gives, or where it is best from.
+    pub fn load(self: &Self, access: Access, at: Address) -> Found {
+        mut at = at
+        for _ in 0..COPIES_MAX {
+            mut next = self.now.last
+            // The cells of one list.
+            while next is Some(nth) {
+                let cell = self.cells[nth]
+                next = cell.next
+                if cell.at == at && cell.has is .Value(access: held, value:) && held == access {
+                    return Found.Value(value)
+                }
+            }
+            at = self.source(at, access.bytes()) else { break }
+        }
+        Found.At(at)
+    }
+
+    /// Where bytes were copied from, seen through each copy before.
+    pub fn origin(self: &Self, at: Address, size: u64) -> Address {
+        mut at = at
+        for _ in 0..COPIES_MAX {
+            at = self.source(at, size) else { break }
+        }
+        at
+    }
+
+    /// Where bytes were copied from last.
+    fn source(self: &Self, at: Address, size: u64) -> Option[Address] {
+        mut next = self.now.last
+        // The cells of one list.
+        while next is Some(nth) {
+            let cell = self.cells[nth]
+            next = cell.next
+            let (from:, whole:) = match cell.has {
+                .Copied(from:, size: whole) => (from:, whole:),
+                .Value(..) => continue,
+            }
+            if cell.at.base != at.base || cell.at.index != at.index || at.offset < cell.at.offset {
+                continue
+            }
+            let past = i64.from(at.offset) - i64.from(cell.at.offset)
+            if u64.from(past) + size > whole {
+                continue
+            }
+            let offset = i32.checked_from(i64.from(from.offset) + past) else { continue }
+            return Some(Address(base: from.base, index: from.index, offset:))
+        }
+        None
+    }
+
+    /// Says what a load gives from now on.
+    pub fn learn(self: &mut Self, access: Access, at: Address, value: ValueId) {
+        self.add(at, Has.Value(access:, value:))
+    }
+
+    /// Says that bytes are those at another address from now on, once they were written.
+    pub fn learn_copy(self: &mut Self, to: Address, from: Address, size: u64) {
+        if to != from {
+            self.add(to, Has.Copied(from:, size:))
+        }
+    }
+
+    fn add(self: &mut Self, at: Address, has: Has) {
+        if self.now.count == CELLS_MAX {
+            // The older half is left out.
+            self.keep(|nth, _| nth < CELLS_MAX / 2)
+        }
+        self.push(Cell(at:, has:, next: None))
+    }
+
+    /// Forgets what a write may change: of one that is not known, all but what nothing writes. The
+    /// first `params` instructions are what the function is given.
+    pub fn write(self: &mut Self, function: &Function, params: usize, written: Option[Written]) {
+        self.keep(|_, cell| match cell.has {
+            .Value(access:, ..) => {
+                is_kept(function, params, written, Written(to: cell.at, size: access.bytes()))
+            },
+            .Copied(from:, size:) => {
+                is_kept(function, params, written, Written(to: cell.at, size:)) &&
+                    is_kept(function, params, written, Written(to: from, size:))
+            },
+        })
+    }
+
+    /// Knows what is known at two places, by both of which the walk comes here.
+    pub fn meet(self: &mut Self, a: Known, b: Known) {
+        self.now = a
+        if a != b {
+            // What is given before both is given before here.
+            self.kept.clear()
+            mut next = a.last
+            // The cells of one list.
+            while next is Some(nth) {
+                let cell = self.cells[nth]
+                if self.has(b, cell) {
+                    self.kept.push(cell)
+                }
+                next = cell.next
+            }
+            self.rebuild()
+        }
+    }
+
+    fn has(self: &Self, known: Known, cell: Cell) -> bool {
+        mut next = known.last
+        // The cells of one list.
+        while next is Some(nth) {
+            let other = self.cells[nth]
+            if other.at == cell.at && other.has == cell.has {
+                return true
+            }
+            next = other.next
+        }
+        false
+    }
+
+    /// Keeps the cells that `is_kept` says, by how many are after each.
+    fn keep(self: &mut Self, is_kept: &fn(usize, Cell) -> bool) {
+        self.kept.clear()
+        mut next = self.now.last
+        mut count = 0_usize
+        // The cells of one list.
+        while next is Some(nth) {
+            let cell = self.cells[nth]
+            if is_kept(count, cell) {
+                self.kept.push(cell)
+            }
+            count += 1
+            next = cell.next
+        }
+        self.rebuild()
+    }
+
+    fn rebuild(self: &mut Self) {
+        if self.kept.len() == self.now.count {
+            return
+        }
+        self.now = NOTHING
+        loop {
+            let cell = self.kept.pop() else { break }
+            self.push(cell)
+        }
+    }
+
+    fn push(self: &mut Self, cell: Cell) {
+        mut cell = cell
+        cell.next = self.now.last
+        self.cells.push(cell)
+        self.now = Known(last: Some(self.cells.len() - 1), count: self.now.count + 1)
+    }
+}
+
+fn of(function: &Function, params: usize, at: Address) -> Of {
+    match function.insts[at.base].op {
+        .Slot(slot) => Of.Slot(slot),
+        .Name(name) => match name {
+            .Text(..) | .Global(..) | .Table(..) => Of.Constant,
+            _ => Of.Unknown,
+        },
+        .Param if at.base.index() < params => Of.Given,
+        _ => Of.Unknown,
+    }
+}
+
+/// Whether a write leaves bytes as they are.
+fn is_kept(function: &Function, params: usize, written: Option[Written], bytes: Written) -> bool {
+    if of(function, params, bytes.to) == Of.Constant {
+        return true
+    }
+    let written = written else { return false }
+    is_apart(function, params, written, bytes)
+}
+
+/// Whether no byte is in both of two runs, whatever the function is given.
+fn is_apart(function: &Function, params: usize, a: Written, b: Written) -> bool {
+    if a.to.base == b.to.base && a.to.index == b.to.index {
+        let (first:, second:) = if a.to.offset <= b.to.offset {
+            (first: a, second: b)
+        } else {
+            (first: b, second: a)
+        }
+        let past = i64.from(second.to.offset) - i64.from(first.to.offset)
+        return first.size <= u64.from(past)
+    }
+    match of(function, params, a.to), of(function, params, b.to) {
+        .Slot(a), .Slot(b) => a != b,
+        .Slot(_), .Given | .Constant => true,
+        .Given | .Constant, .Slot(_) => true,
+        _, _ => false,
+    }
+}

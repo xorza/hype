@@ -16,7 +16,7 @@ use std.panic.{assert, panic}
 use std.vec.Vec
 
 /// The largest function that goes into each of its callers, by its [`size`](Facts.size).
-comptime SIZE_MAX: usize = 40
+comptime SIZE_MAX: usize = 30
 
 /// The largest with `@inline`.
 comptime SIZE_MAX_HINTED: usize = 120

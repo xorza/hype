@@ -6,12 +6,13 @@ use inline.{Facts, Finished, Going, Inliner}
 use inst.Op
 use layers.{Calls, Layers}
 use rewrite.Rewriter
+use search.Searcher
 use sema.program.Program
 use sema.program.instance.InstanceId
 use sema.program.names.instance_path
 use sema.program.vtable.vtable_instances
 use std.alloc.Heap
-use std.cmp.min
+use std.cmp.{Ord, min}
 use std.map.Map
 use std.marker.Sync
 use std.mem.replace
@@ -20,13 +21,14 @@ use std.string.String
 use std.sync.Atomic
 use std.threads.{Threads, each}
 use std.vec.Vec
+use thread.Threader
 use verify.verify
 
 /// How many threads make functions at most, where the machine runs as many.
 comptime WORKERS_MAX: usize = 64
 
 /// How many functions a thread is started for: making them takes longer than starting it.
-comptime FUNCTIONS_PER_WORKER: usize = 8
+comptime FUNCTIONS_PER_WORKER: usize = 2
 
 /// The most times a function is written again. Each turns into values what the time before gave the
 /// address of, so it is how many references deep one is seen through.
@@ -47,6 +49,8 @@ pub struct Functions {
 struct Worker {
     builder: Builder,
     rewriter: Rewriter,
+    threader: Threader,
+    searcher: Searcher,
     inliner: Inliner,
     made: Vec[(nth: usize, function: Function)],
     error: Option[(nth: usize, error: Unbuilt)],
@@ -62,6 +66,8 @@ impl Functions {
                 Worker(
                     builder: Builder.new(heap),
                     rewriter: Rewriter.new(heap),
+                    threader: Threader.new(heap),
+                    searcher: Searcher.new(heap),
                     inliner: Inliner.new(heap),
                     made: Vec.new(heap),
                     error: None,
@@ -86,7 +92,7 @@ impl Functions {
         for function in finished.functions.move() {
             functions.push(Some(function.move()))
         }
-        mut left = Functions(list: Map.new(heap))
+        let running = workers_for(functions.len())
         mut reached = Reached.new(heap, program, entry)
         // An instance is met once, so this ends after the program's.
         mut next = 0_usize
@@ -96,7 +102,22 @@ impl Functions {
             let place = finished.places.get(&instance) else { panic("it was reached before") }
             let function = replace(&mut functions[*place], None) else { panic("it is met once") }
             reached.function(&function)
-            left.list.insert(instance, function.move()).drop()
+            workers[next % running].made.push((nth: next - 1, function: function.move()))
+        }
+        // Last, as a chain of tests says more of what is known than a search does.
+        each(&mut workers[..running], |worker| {
+            for (function:, ..) in &mut worker.made {
+                if worker.searcher.search(function) {
+                    worker.rewriter.rewrite(function).drop()
+                }
+            }
+        })
+        mut left = Functions(list: Map.new(heap))
+        mut nth = 0_usize
+        for function in gather(heap, workers.as_mut_slice(), next) {
+            let function = function.move() else { panic("each is made") }
+            left.list.insert(reached.list[nth], function.move()).drop()
+            nth += 1
         }
         Ok(left.move())
     }
@@ -134,7 +155,7 @@ fn build_all(
             match worker.builder.build(program, round[nth]) {
                 Ok(function) => {
                     mut function = function.move()
-                    simplify(&mut worker.rewriter, &mut function)
+                    simplify(worker, &mut function)
                     Some(function.move())
                 },
                 Err(error) => {
@@ -179,7 +200,7 @@ fn by_all(
     make: &fn(&mut Worker, usize) -> Option[Function] + Sync,
 ) -> Vec[Option[Function]]
         uses Threads {
-    let running = min(1 + count / FUNCTIONS_PER_WORKER, workers.len())
+    let running = workers_for(count)
     let next = Atomic.new(0_usize)
     each(&mut workers[..running], |worker| {
         loop {
@@ -192,11 +213,20 @@ fn by_all(
             }
         }
     })
+    gather(heap, workers, count)
+}
+
+fn workers_for(count: usize) -> usize {
+    min(1 + count / FUNCTIONS_PER_WORKER, WORKERS_MAX)
+}
+
+/// Takes what the threads made, each by its number.
+fn gather(heap: Heap, workers: &mut [Worker], count: usize) -> Vec[Option[Function]] {
     mut functions: Vec[Option[Function]] = Vec.new(heap)
     for _ in 0..count {
         functions.push(None)
     }
-    for worker in &mut workers[..running] {
+    for worker in &mut *workers {
         loop {
             let (nth:, function:) = worker.made.pop() else { break }
             functions[nth] = Some(function.move())
@@ -205,12 +235,15 @@ fn by_all(
     functions
 }
 
-fn simplify(rewriter: &mut Rewriter, function: &mut Function) {
+fn simplify(worker: &mut Worker, function: &mut Function) {
     for _ in 0..REWRITES_MAX {
-        if !rewriter.rewrite(function) {
-            break
+        let has_more = worker.rewriter.rewrite(function)
+        let is_threaded = worker.threader.thread(function)
+        if !is_threaded && !has_more && !worker.searcher.join(function) {
+            return
         }
     }
+    worker.rewriter.rewrite(function).drop()
 }
 
 /// Puts into the functions of a layer what they call, which is of the layers before. Those of a ring
@@ -224,6 +257,11 @@ fn inline_layer(
 )
         uses Threads {
     let ready = &*finished
+    // The largest first, so that the threads do not end by waiting for one.
+    mut layer = Vec.from_slice(heap, layer)
+    layer.as_mut_slice().sort_by(|a, b| {
+        ready.functions[*b].insts.len().cmp(&ready.functions[*a].insts.len())
+    })
     let made = by_all(heap, workers, layer.len(), |worker, nth| {
         mut now: Option[Function] = None
         for _ in 0..ROUNDS_MAX {
@@ -233,7 +271,7 @@ fn inline_layer(
             }
             let expanded = worker.inliner.expand(heap, program, ready, from) else { break }
             mut function = expanded.move()
-            simplify(&mut worker.rewriter, &mut function)
+            simplify(worker, &mut function)
             now = Some(function.move())
         }
         now

@@ -1,0 +1,270 @@
+main.main
+    s0: 32 align 8
+    s1: 8 align 8
+b0:
+    Store[word](s0, 1)
+    Store[word](s0 + 8, 2)
+    Store[word](s0 + 16, 3)
+    Store[word](s0 + 24, 4)
+    Store[word](s1, 1)
+    v12: word = Call main.twice(s0)
+    v14: word = Call main.written(s0, 4)
+    v16: word = Call main.other(s0, s1)
+    v18: word = Call main.called(s0)
+    v20: word = Call main.met(s0, 1)
+    v22: word = Call main.turned(s0, 3)
+    v25: word = Call main.copied(const Array[Array[i64, 10], 2] "00000000000000000100000000000000020000000000000003000000000000000400000000000000050000000000000006000000000000000700000000000000080000000000000009000000000000000900000000000000080000000000000007000000000000000600000000000000050000000000000004000000000000000300000000000000020000000000000001000000000000000000000000000000", 1)
+    v27: word = Call main.threaded(4)
+    v29: word = Call main.asked(1)
+    v32: word = Call main.pair(0, 3)
+    v35: word = Call main.searched(8)
+    v37: word = Call main.in_turn(3)
+    v39: word = Call main.alike(0, 1)
+    v42: word = Call main.summed(const Array[i64, 2] "01000000000000000200000000000000", 2)
+    v44: word = Call main.left(3, 2)
+    v47: word = Call main.shifted(9, 1)
+    v49: word = Call main.undone(3, 4)
+    v51: word = Call main.never(3)
+    return
+main.twice
+b0(v0: word):
+    v1: word = Load[word](v0 + 8)
+    return v1
+main.written
+b0(v0: word, v1: word):
+    Store[word](v0, v1)
+    Store[word](v0 + 8, 7)
+    v5: word = BitXor[i64](v1, 7)
+    return v5
+main.other
+b0(v0: word, v1: word):
+    v2: word = Load[word](v0)
+    Store[word](v1, 1)
+    v5: word = Load[word](v0)
+    v6: word = BitXor[i64](v2, v5)
+    return v6
+main.called
+b0(v0: word):
+    v1: word = Load[word](v0)
+    Call main.changed(v0)
+    v3: word = Load[word](v0)
+    v4: word = BitXor[i64](v1, v3)
+    return v4
+main.met
+b0(v0: word, v1: word):
+    v2: word = Load[word](v0)
+    v3: word = Load[word](v0 + 8)
+    v4: word = BitXor[i64](v2, v3)
+    branch v1 == 0, b2, b1
+b1:
+    Store[word](v0 + 8, 1)
+    jump b2
+b2:
+    v8: word = BitXor[i64](v4, v2)
+    v9: word = Load[word](v0 + 8)
+    v10: word = BitXor[i64](v8, v9)
+    return v10
+main.turned
+b0(v0: word, v1: word):
+    v2: word = Load[word](v0)
+    jump b1(0, v2)
+b1(v4: word, v5: word):
+    branch v1 <= v4, b2, b3
+b2:
+    return v5
+b3:
+    v8: word = Load[word](v0)
+    v9: word = BitXor[i64](v5, v8)
+    Store[word](v0, v4)
+    v11: word = Add[i64](v4, 1)
+    jump b1(v11, v9)
+main.copied
+b0(v0: word, v1: word):
+    Check(v1 <u 2, "index out of bounds")
+    v7: word = MulWrapping[usize](v1, 80)
+    v8: word = AddWrapping[usize](v0, v7)
+    v9: word = Load[word](v8 + 56)
+    return v9
+main.threaded
+b0(v0: word):
+    branch v0 < 3, b1, b2
+b1:
+    jump b4
+b2:
+    v7: word = v0 < 9
+    branch v0 >= 9, b4, b3
+b3:
+    jump b5(1)
+b4:
+    jump b5(2)
+b5(v9: word):
+    return v9
+main.asked
+b0(v0: word):
+    branch v0 == 1, b1, b2
+b1:
+    jump b5(10)
+b2:
+    branch v0 == 2, b3, b4
+b3:
+    jump b5(20)
+b4:
+    jump b5(30)
+b5(v8: word):
+    branch v0 == 1, b6, b7
+b6:
+    v10: word = BitXor[u8](v8, 1)
+    jump b10(v10)
+b7:
+    branch v0 == 2, b8, b9
+b8:
+    v13: word = BitXor[u8](v8, 2)
+    jump b10(v13)
+b9:
+    jump b10(v8)
+b10(v14: word):
+    return v14
+main.pair
+b0(v0: word, v1: word):
+    branch v0 == 0, b1, b5
+b1:
+    branch v1 == 3, b2, b3
+b2:
+    jump b11(1)
+b3:
+    branch v1 == 4, b4, b10
+b4:
+    jump b11(2)
+b5:
+    branch v0 == 1, b6, b10
+b6:
+    branch v1 == 3, b7, b8
+b7:
+    jump b11(3)
+b8:
+    branch v1 == 5, b9, b10
+b9:
+    jump b11(4)
+b10:
+    jump b11(0)
+b11(v11: word):
+    return v11
+main.searched
+b0(v0: word):
+    branch v0 <u 8, b1, b5
+b1:
+    branch v0 == 0, b2, b3
+b2:
+    jump b11(9)
+b3:
+    branch v0 <u 7, b10, b4
+b4:
+    jump b11(8)
+b5:
+    branch v0 <u 255, b6, b8
+b6:
+    branch v0 <u 11, b7, b10
+b7:
+    jump b11(7)
+b8:
+    branch v0 <u 256, b9, b10
+b9:
+    jump b11(6)
+b10:
+    jump b11(5)
+b11(v14: word):
+    return v14
+main.in_turn
+b0(v0: word):
+    branch v0 == 1, b1, b2
+b1:
+    jump b11(9)
+b2:
+    branch v0 == 3, b3, b4
+b3:
+    jump b11(8)
+b4:
+    branch v0 == 5, b5, b6
+b5:
+    jump b11(7)
+b6:
+    branch v0 == 7, b7, b8
+b7:
+    jump b11(6)
+b8:
+    branch v0 == 9, b9, b10
+b9:
+    jump b11(5)
+b10:
+    jump b11(4)
+b11(v13: word):
+    return v13
+main.alike
+b0(v0: word, v1: word):
+    branch v0 <u 3, b1, b4
+b1:
+    branch v0 == v1, b2, b3
+b2:
+    jump b7(1)
+b3:
+    jump b7(0)
+b4:
+    branch v1 == 3, b5, b6
+b5:
+    jump b7(1)
+b6:
+    jump b7(0)
+b7(v7: word):
+    return v7
+main.summed
+b0(v0: word, v1: word):
+    jump b1(0, 0)
+b1(v3: word, v4: word):
+    branch v1 <=u v4, b2, b3
+b2:
+    return v3
+b3:
+    v8: word = Shl[usize](v4, 3)
+    v9: word = AddWrapping[usize](v0, v8)
+    v10: word = Load[word](v9)
+    v11: word = BitXor[i64](v3, v10)
+    v12: word = AddWrapping[usize](v4, 1)
+    jump b1(v11, v12)
+main.left
+b0(v0: word, v1: word):
+    branch v0 <u v1, b1, b2
+b1:
+    jump b3(0)
+b2:
+    v6: word = SubWrapping[u32](v0, v1)
+    jump b3(v6)
+b3(v7: word):
+    return v7
+main.shifted
+b0(v0: word, v1: word):
+    v3: word = BitAnd[u32](v1, 7)
+    v4: word = Shr[u32](v0, v3)
+    v6: word = BitAnd[u32](v1, 63)
+    v7: word = Shr[u32](v0, v6)
+    v8: word = BitXor[u32](v4, v7)
+    return v8
+main.undone
+b0(v0: word, v1: word):
+    v3: word = Add[u32](v0, 1)
+    v5: word = Sub[u32](v1, 4)
+    v6: word = BitXor[u32](v0, v1)
+    return v6
+main.never
+b0(v0: word):
+    branch v0 <=u 300, b1, b2
+b1:
+    jump b3(v0)
+b2:
+    v6: word = Add[u8](v0, 1)
+    jump b3(v6)
+b3(v7: word):
+    return v7
+main.changed
+b0(v0: word):
+    Store[word](v0, 5)
+    return

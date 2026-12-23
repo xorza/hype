@@ -8,38 +8,34 @@ b0:
     return
 main.small
 b0(v0: word):
-    v3: word = Add[i64](v0, 3)
-    v4: word = Mul[i64](v3, 2)
+    v2: word = Add[i64](v0, 3)
+    v4: word = Mul[i64](v2, 2)
     return v4
 main.signs
 b0(v0: word, v1: word):
-    branch v0 >= 0, b1, b5
+    branch v0 >= 0, b1, b4
 b1:
     branch v0 != 0, b2, b3
 b2:
-    jump b4(1)
+    jump b5(1)
 b3:
-    jump b4(0)
-b4(v4: word):
-    jump b6(v4)
-b5:
-    jump b6(-1)
-b6(v7: word):
-    v9: word = Mul[i64](v7, 10)
-    branch v1 >= 0, b7, b11
+    jump b5(0)
+b4:
+    jump b5(-1)
+b5(v6: word):
+    v8: word = Mul[i64](v6, 10)
+    branch v1 >= 0, b6, b9
+b6:
+    branch v1 != 0, b7, b8
 b7:
-    branch v1 != 0, b8, b9
-b8:
     jump b10(1)
-b9:
+b8:
     jump b10(0)
-b10(v11: word):
-    jump b12(v11)
-b11:
-    jump b12(-1)
-b12(v14: word):
-    v15: word = Add[i64](v9, v14)
-    return v15
+b9:
+    jump b10(-1)
+b10(v12: word):
+    v13: word = Add[i64](v8, v12)
+    return v13
 main.rings
 b0(v0: word):
     v2: word = Call main.is_even(v0)
@@ -63,7 +59,7 @@ b3:
     v8: word = AddWrapping[usize](v0, v7)
     v9: word = Load[word](v8)
     v10: word = Add[i64](v3, v9)
-    v11: word = Add[usize](v2, 1)
+    v11: word = AddWrapping[usize](v2, 1)
     jump b1(v11, v10)
 main.checked
 b0(v0: word):
@@ -77,13 +73,13 @@ main.is_even
 b0(v0: word):
     branch v0 != 0, b1, b2
 b1:
-    v3: word = Sub[u32](v0, 1)
-    v5: word = Call main.is_odd(v3)
-    jump b3(v5)
+    v4: word = AddWrapping[u32](v0, 4294967295)
+    v6: word = Call main.is_odd(v4)
+    jump b3(v6)
 b2:
     jump b3(1)
-b3(v7: word):
-    return v7
+b3(v8: word):
+    return v8
 main.depth
 b0(v0: word):
     branch v0 != 0, b1, b2
@@ -105,10 +101,10 @@ main.is_odd
 b0(v0: word):
     branch v0 != 0, b1, b2
 b1:
-    v3: word = Sub[u32](v0, 1)
-    v5: word = Call main.is_even(v3)
-    jump b3(v5)
+    v4: word = AddWrapping[u32](v0, 4294967295)
+    v6: word = Call main.is_even(v4)
+    jump b3(v6)
 b2:
     jump b3(0)
-b3(v7: word):
-    return v7
+b3(v8: word):
+    return v8

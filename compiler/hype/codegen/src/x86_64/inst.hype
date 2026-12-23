@@ -74,6 +74,8 @@ pub enum Inst {
     Ret,
     /// Stops the program: what stands where nothing is run.
     Int3,
+    /// `nop`, of 1 to 9 bytes.
+    Nop(len: usize),
     Syscall,
     /// `movd` and `movq`: a general register's bits to a floating-point one.
     MovToFp(size: FloatSize, rd: FpReg, rn: Reg),
@@ -118,6 +120,19 @@ impl Address {
         Address(base:, index: None, offset:)
     }
 }
+
+/// The instructions that do nothing which Intel's manual recommends, by how long they are less one.
+comptime NOPS: Array[Array[u8, 9], 9] = [
+    [0x90, 0, 0, 0, 0, 0, 0, 0, 0],
+    [0x66, 0x90, 0, 0, 0, 0, 0, 0, 0],
+    [0x0f, 0x1f, 0, 0, 0, 0, 0, 0, 0],
+    [0x0f, 0x1f, 0x40, 0, 0, 0, 0, 0, 0],
+    [0x0f, 0x1f, 0x44, 0, 0, 0, 0, 0, 0],
+    [0x66, 0x0f, 0x1f, 0x44, 0, 0, 0, 0, 0],
+    [0x0f, 0x1f, 0x80, 0, 0, 0, 0, 0, 0],
+    [0x0f, 0x1f, 0x84, 0, 0, 0, 0, 0, 0],
+    [0x66, 0x0f, 0x1f, 0x84, 0, 0, 0, 0, 0],
+]
 
 /// An operation of two operands.
 @derive(Copy, Eq)
@@ -471,6 +486,9 @@ impl Inst {
                 out.indirect(rn.number, at)
             },
             .Ret => out.byte(0xc3),
+            .Nop(len) => for byte in &NOPS[len - 1][..len] {
+                out.byte(*byte)
+            },
             .Int3 => out.byte(0xcc),
             .Syscall => out.opcode2(0x05),
             .MovToFp(size:, rd:, rn:) => {

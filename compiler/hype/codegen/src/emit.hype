@@ -25,6 +25,8 @@ pub struct Buffers {
     pub checks: Checks,
     /// The label of each block, by its index.
     labels: Vec[Label],
+    /// Whether a loop begins with each block, by its index: one that a block from it on leads to.
+    is_header: Vec[bool],
     /// The ways on whose moves stand after the blocks.
     aside: Vec[Aside],
     /// The calls of the function's rows.
@@ -58,6 +60,7 @@ impl Buffers {
         Buffers(
             checks: Checks.new(heap),
             labels: Vec.new(heap),
+            is_header: Vec.new(heap),
             aside: Vec.new(heap),
             calls: Map.new(heap),
         )
@@ -74,6 +77,15 @@ impl[M: Machine] Emitter[M] {
         for _ in function.blocks.ids() {
             let label = self.asm.code_mut().label()
             self.buffers.labels.push(label)
+        }
+        self.buffers.is_header.clear()
+        self.buffers.is_header.resize(function.blocks.len(), false)
+        for id in function.blocks.ids() {
+            for to in function.blocks[id].end.targets() {
+                if to.index() <= id.index() {
+                    self.buffers.is_header[to.index()] = true
+                }
+            }
         }
         let own = self.program.instances[function.origins[OWN].instance].def
         let source = self.program.def_location(own).span.start
@@ -98,6 +110,9 @@ impl[M: Machine] Emitter[M] {
     fn block(self: &mut Self, id: BlockId) {
         let block = self.function.blocks[id]
         let label = self.label(id)
+        if self.buffers.is_header[id.index()] {
+            self.asm.align_loop()
+        }
         self.asm.code_mut().bind(label)
         for nth in block.params {
             self.keep(ValueId.new(nth))
