@@ -359,7 +359,7 @@ fn is_unmarked_to(checker: &mut Checker, found: TyId, expected: TyId) -> bool {
                     threads: to.threads,
                     params: from.params,
                     ret: from.ret,
-                    from: from.from,
+                    result_from: from.result_from,
                     given: from.given,
                 ),
             )
@@ -500,8 +500,8 @@ pub fn is_same(checker: &mut Checker, found: TyId, expected: TyId) -> bool {
         },
         .Fn(found), .Fn(expected) => {
             found.threads == expected.threads &&
-                found.from == expected.from &&
                 takes_and_returns(checker, found, expected) &&
+                found.result_from == expected.result_from &&
                 settled_given(checker, found.ret, found.given) ==
                     settled_given(checker, expected.ret, expected.given)
         },

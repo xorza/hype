@@ -1,0 +1,66 @@
+src/main.hype:5:46: error: the result refers to `p`, and a result with a `from` depends on what that names alone
+fn at_of(p: &Parser) -> &i64 from inner(p) { &p.at }
+                                             ^^^^^
+src/main.hype:6:50: error: the result refers to `p`, and a result with a `from` depends on what that names alone
+fn own_text(p: &Parser) -> &&Str from inner(p) { &p.text }
+                                                 ^^^^^^^
+src/main.hype:7:46: error: `p` is given by value, and lends what it refers to with no `inner`
+fn by_value(n: &i64, p: Parser) -> &Str from inner(p) { p.text }
+                                             ^^^^^^^^
+src/main.hype:8:48: error: `i64` holds no reference for the result to borrow from
+fn no_reference(a: &i64, n: &i64) -> &i64 from inner(n) { n }
+                                               ^^^^^^^^
+src/main.hype:9:47: error: `inner(p)` is written twice
+fn both(p: &Parser, n: &i64) -> &Str from (p, inner(p)) { p.text }
+                                              ^^^^^^^^
+src/main.hype:9:44: note: the first is here
+fn both(p: &Parser, n: &i64) -> &Str from (p, inner(p)) { p.text }
+                                           ^
+src/main.hype:10:61: error: `p` is written twice
+fn both_turned(p: &Parser, n: &i64) -> &Str from (inner(p), p) { p.text }
+                                                            ^
+src/main.hype:10:51: note: the first is here
+fn both_turned(p: &Parser, n: &i64) -> &Str from (inner(p), p) { p.text }
+                                                  ^^^^^^^^
+src/main.hype:11:37: error: the function has no parameter `q`
+fn unknown(p: &Parser) -> &Str from inner(q) { p.text }
+                                    ^^^^^^^^
+src/main.hype:12:56: error: the result refers to `of`, and a result with a `from` depends on what that names alone
+fn of_value[T](a: &i64, of: &T) -> &T from inner(of) { of }
+                                                       ^^
+src/main.hype:18:57: error: `i64` holds no reference for the result to borrow from
+trait Read { fn read(self: &Self, n: &i64) -> &i64 from inner(n) }
+                                                        ^^^^^^^^
+src/main.hype:24:43: error: `inner` names what a parameter refers to, and `Shared` is an effect
+fn of_effect(n: &i64) -> &dyn Shared from inner(Shared) uses dyn Shared { Shared }
+                                          ^^^^^^^^^^^^^
+src/main.hype:27:55: error: an operation's result borrows nothing from the implementation, which the next operation may change
+    fn next(self: &mut Self, p: &Parser) -> &Str from inner(self)
+                                                      ^^^^^^^^^^^
+src/main.hype:28:54: error: `i64` holds no reference for the result to borrow from
+    fn number(self: &mut Self, n: &i64) -> &i64 from inner(n)
+                                                     ^^^^^^^^
+src/main.hype:35:46: error: `i64` holds no reference for the result to borrow from
+fn takes_number(f: &fn(p: &i64) -> &i64 from inner(p)) { }
+                                             ^^^^^^^^
+src/main.hype:36:47: error: `p` is given by value, and lends what it refers to with no `inner`
+fn takes_value(f: &fn(p: Parser) -> &Str from inner(p)) { }
+                                              ^^^^^^^^
+src/main.hype:39:11: error: expected `fn(p0: &mut Parser) -> &Str from inner(p0)`, found `fn(&mut Parser) -> &Str`
+    takes(whole)
+          ^^^^^
+src/main.hype:40:11: error: expected `&fn(p0: &mut Parser) -> &Str from inner(p0)`, found `&fn(&mut Parser) -> &Str`
+    takes(f)
+          ^
+src/main.hype:45:19: error: a parameter of a `fn` type has a name only for `from` to name it
+fn kept_at(f: &fn(p: &Parser) -> &i64) { }
+                  ^
+src/main.hype:49:35: error: the result refers to `p`, and a closure's result depends on what its `fn` type says alone
+fn passed_closure() { closure(|p| &p.text) }
+                                  ^^^^^^^
+src/main.hype:57:23: error: `p` is lent as `&mut`, and the loan is still used: this lends it as `&mut`
+    let b = skip(&mut p)
+                      ^
+src/main.hype:56:19: note: lent here
+    let a = whole(&mut p)
+                  ^^^^^^

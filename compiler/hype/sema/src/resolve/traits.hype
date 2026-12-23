@@ -12,8 +12,10 @@ use program.lang.LangItem
 use program.lazy.Lazy
 use program.member_key.{ImplItemKey, MemberKey}
 use program.ownership.{find_destroys, has_destructor, is_copy, is_must_close, is_unsized}
+use program.regions.region_count
 use program.reported.Reported
-use program.signature.{ImplResult, ResultSource, Signature}
+use program.result_source.{ResultSource, result_of, rule_sources}
+use program.signature.{ImplResult, Signature}
 use program.solve.{
     SOLVE_DEPTH_MAX, Step, Unmet, assoc_bounds, impls_of, is_self, is_written_alike, normalize,
     overlaps, overlaps_builtin, own_assoc_bounds, self_arg, solve, supertraits, thread_goal,
@@ -23,7 +25,7 @@ use program.trait_ref.{Bound, TraitRef}
 use program.ty.{
     Arg, ArgsId, AssocTy, Closing, ClosureTy, DynTy, FnTy, Marks, Sizing, ThreadTrait, TyId, TyKind,
 }
-use program.used_effect.{is_effect, is_shared_effect}
+use program.used_effect.{is_effect, is_shared_effect, written_count}
 use resolve.{Behind, Named, Resolver, Wanted, traits, types}
 use resolve.effect_uses.{effect_bounds, effect_default, read_uses}
 use resolve.signatures.signature
@@ -779,7 +781,7 @@ fn impl_fn(resolver: &mut Resolver, def: DefId, declared: DefId, block: ImplId, 
         let receiver = resolver.program.ty_lists.get(expected.params)[0]
         sources.push(match resolver.program.types[receiver] {
             .Ref(..) => ResultSource.Inner(0),
-            _ => ResultSource.Whole(0),
+            _ => ResultSource.Param(0),
         })
     }
     let found = ImplResult(
@@ -825,8 +827,6 @@ fn impl_fn(resolver: &mut Resolver, def: DefId, declared: DefId, block: ImplId, 
                     safety: signature.safety,
                     arity: signature.arity,
                     effects: signature.effects,
-                    from: signature.from,
-                    is_from_inner: signature.is_from_inner,
                     result_from: signature.result_from,
                     given: signature.given,
                 ),
@@ -853,9 +853,20 @@ fn impl_fn(resolver: &mut Resolver, def: DefId, declared: DefId, block: ImplId, 
             is_same = false
         }
     }
-    if !(signature.effects == expected.effects) ||
-            signature.from != expected.from ||
-            signature.is_from_inner != expected.is_from_inner {
+    if !(signature.effects == expected.effects) {
+        is_same = false
+    }
+    // Where the trait's result writes no reference, the impl's names none of its own either.
+    let is_from_alike = if region_count(resolver.program, expected.ret) == 0 {
+        let of = result_of(resolver.program, def, signature.has_receiver)
+        let written = written_count(resolver.program, signature)
+        let written = &resolver.program.ty_lists.get(signature.params)[..written]
+        let by_rule = rule_sources(resolver.program, written, signature.ret, of)
+        resolver.program.result_sources.get(signature.result_from) == by_rule.as_slice()
+    } else {
+        signature.result_from == expected.result_from
+    }
+    if !is_from_alike {
         is_same = false
     }
     if !is_same {

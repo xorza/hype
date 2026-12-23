@@ -6,6 +6,8 @@ use program.def.DefId
 use program.impl_block.Owner
 use program.instance.Instance
 use program.module.{EXTENSION, FOLDER, Module, ModuleId}
+use program.regions.region_count
+use program.result_source.{ResultOf, rule_sources}
 use program.solve.{Step, self_arg}
 use program.specialize.specialized
 use program.trait_ref.TraitRef
@@ -16,6 +18,7 @@ use source.source_file.{FileId, LineCol}
 use source.span.Location
 use std.alloc.Heap
 use std.fmt.{Show, Writer}
+use std.iter.Iterator
 use std.marker.Copy
 use std.panic.panic
 use std.string.String
@@ -374,21 +377,30 @@ impl Show for TyName {
                     threads.show(out)
                 }
             },
-            .Fn(FnTy(params:, ret:, from:, threads:, ..)) => {
+            .Fn(FnTy(params:, ret:, result_from:, given:, threads:)) => {
                 let program = self.program
                 let written = fn_written_count(program, params)
                 let all = program.ty_lists.get(params)
                 let params = &all[..written]
                 let passed = &all[written..]
                 // A type has no names for its parameters: they are told by their positions.
-                let from = program.positions.get(from)
+                let sources = program.result_sources.get(result_from)
+                // What is written so with no `from`, and one of nothing but what is given, which
+                // none says.
+                let is_given = region_count(program, ret) == program.positions.get(given).len()
+                let by_rule = rule_sources(program, params, ret, ResultOf.Function)
+                let from = if is_given || by_rule.as_slice() == sources {
+                    &sources[..0]
+                } else {
+                    sources
+                }
                 out.put("fn(")
                 for nth in 0..params.len() {
                     let param = params[nth]
                     if nth > 0 {
                         out.put(", ")
                     }
-                    if from.contains(&nth) {
+                    if from.iter().any(|source| source.param() == nth) {
                         out.write("p${nth}: ")
                     }
                     self.part(param).show(out)
@@ -407,9 +419,12 @@ impl Show for TyName {
                             " from ("
                         },
                     )
-                    let nth = from[place]
+                    let nth = from[place].param()
                     if nth < written {
-                        out.write("p${nth}")
+                        match from[place] {
+                            .Param(..) => out.write("p${nth}"),
+                            .Inner(..) => out.write("inner(p${nth})"),
+                        }
                     } else {
                         let effect_def = effect_of_pair(program, all[nth])
                         self.def(effect_def else { panic("counted as one") }, out)

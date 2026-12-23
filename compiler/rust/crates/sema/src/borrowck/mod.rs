@@ -17,7 +17,7 @@ use syntax::{Mutability, NodeId};
 use crate::borrowck::assoc_regions::{ArgRegions, OfRegion};
 use crate::borrowck::regions::{PlaceRegions, Points, Region, RegionId, Regions};
 use crate::hir::Borrow;
-use crate::mir::lower::Lowered;
+use crate::mir::lower::{Lowered, Root};
 use crate::mir::{
     Block, BlockId, Callee, LocalId, Mir, Operand, OperandsId, Place, Point, Projection, Rvalue,
     Statement, Terminator,
@@ -28,7 +28,8 @@ use crate::program::def::DefId;
 use crate::program::error::{Access, Ended, Lent, Outlived, ResultRule, SemaError};
 use crate::program::generic_param::ParamOrigin;
 use crate::program::package::Symbol;
-use crate::program::signature::{ImplResult, ResultSource, Signature};
+use crate::program::result_source::{ResultOf, ResultSource};
+use crate::program::signature::{ImplResult, Signature};
 use crate::program::ty::{Arg, ArgsId, FnTy, TyId, TyKind};
 
 mod assoc_regions;
@@ -100,8 +101,9 @@ struct LoanState {
 /// The check of one body's borrows.
 pub(crate) struct Borrowck<'a> {
     program: &'a Program,
-    /// The function the body is of, or the one the closure is written in.
+    /// The function the body is of, or the one the closure is written in, as `root` says.
     def: DefId,
+    root: Root,
     lowered: &'a Lowered,
     mir: &'a Mir,
     signature: Signature,
@@ -163,25 +165,26 @@ impl LoanState {
 }
 
 impl<'a> Borrowck<'a> {
-    /// Checks the body of a function of the signature, written in `file`, and adds what is
-    /// wrong to `errors`.
+    /// Checks the body `root` of the function `def`, of the signature, and adds what is wrong to
+    /// `errors`.
     pub(crate) fn run(
         program: &'a Program,
         def: DefId,
+        root: Root,
         lowered: &'a Lowered,
         destroying: &BitSet<Block>,
         signature: Signature,
-        file: FileId,
         errors: &mut Vec<SemaError>,
     ) {
         let mir = &lowered.mir;
         let mut check = Self {
             program,
             def,
+            root,
             lowered,
             mir,
             signature,
-            file,
+            file: program.def_file(def),
             points: Points::new(mir),
             regions: Regions::new(program, mir),
             loans: Table::new(),
@@ -545,7 +548,7 @@ impl<'a> Borrowck<'a> {
                         .filter(|(position, _)| !given.contains(position))
                         .map(|(_, region)| region),
                 );
-                sources.extend(program.result_borrows(fn_ty, 1));
+                sources.extend(program.closure_sources(fn_ty.result_from));
                 self.relate_given(fn_ty, args, results, at);
             }
             Callee::Instance(_) | Callee::Virtual { .. } => {
@@ -565,7 +568,9 @@ impl<'a> Borrowck<'a> {
                 }
             }
             // A borrow of the value lasts no longer than what the value refers to.
-            if !matches!(source, ResultSource::Borrow(_)) {
+            let is_borrow = matches!(source, ResultSource::Param(_))
+                && matches!(program.types[ty], TyKind::Ref { .. });
+            if !is_borrow {
                 for long in self.param_regions(&self.taken, ty) {
                     for &short in &written {
                         self.regions.outlives(long, short, at);
@@ -720,12 +725,10 @@ impl<'a> Borrowck<'a> {
         ty: TyId,
         regions: PlaceRegions,
     ) -> PlaceRegions {
-        match source {
-            ResultSource::Borrow(_) => regions.first(),
-            ResultSource::Inner(_) if matches!(program.types[ty], TyKind::Ref { .. }) => {
-                regions.inner()
-            }
-            ResultSource::Inner(_) | ResultSource::Whole(_) => regions,
+        match (source, program.types[ty]) {
+            (ResultSource::Param(_), TyKind::Ref { .. }) => regions.first(),
+            (ResultSource::Inner(_), TyKind::Ref { .. }) => regions.inner(),
+            _ => regions,
         }
     }
 
@@ -939,11 +942,10 @@ impl<'a> Borrowck<'a> {
     /// impl whose trait's own signature does not write it: it is of what the impl gives for an
     /// associated type or a parameter.
     fn hidden_sources(&self, position: u32) -> Option<&'a [ResultSource]> {
-        let def = self
-            .program
-            .specialized(self.def)
-            .map_or(self.def, |instance| instance.def);
-        let &ImplResult { declared, from } = self.program.impl_results.get(&def)?;
+        if let Root::Closure(_) = self.root {
+            return None;
+        }
+        let &ImplResult { declared, from } = self.program.impl_results.get(&self.declared_def())?;
         let mut next = 0;
         let mut is_hidden = false;
         let ret = self.signature.ret;
@@ -955,6 +957,12 @@ impl<'a> Borrowck<'a> {
                 next += count;
             });
         is_hidden.then(|| &self.program.result_sources[from])
+    }
+
+    /// The function as it is declared, of an instance the one it is of.
+    fn declared_def(&self) -> DefId {
+        let instance = self.program.specialized(self.def);
+        instance.map_or(self.def, |instance| instance.def)
     }
 
     /// The rule of `DESIGN.md` that gives the function's result the sources of its region
@@ -972,14 +980,27 @@ impl<'a> Borrowck<'a> {
         if self.hidden_sources(position).is_some() {
             return ResultRule::Assoc;
         }
-        let sources = &self.program.result_sources[self.signature.result_from];
-        match sources {
-            _ if self.signature.from != Program::NO_POSITIONS => ResultRule::From,
-            _ if self.program.operation_of(self.def).is_some() => ResultRule::Operation,
-            [] => ResultRule::Constant,
-            [ResultSource::Borrow(0)] if self.signature.has_receiver => ResultRule::SelfBorrow,
-            [ResultSource::Whole(0)] if self.signature.has_receiver => ResultRule::SelfInner,
-            _ => ResultRule::Params,
+        let program = self.program;
+        if let Root::Closure(_) = self.root {
+            return ResultRule::Closure;
+        }
+        // The rule goes by the types as they are declared, which an instance has others for.
+        let signature = program.signature(self.declared_def());
+        let written = index::to_usize(program.written_count(signature));
+        let params = &program.ty_lists[signature.params][..written];
+        let of = program.result_of(self.declared_def(), signature.has_receiver);
+        let by_rule = program.rule_sources(params, signature.ret, of);
+        if program.result_sources[signature.result_from] != *by_rule {
+            return ResultRule::From;
+        }
+        match of {
+            ResultOf::Operation => ResultRule::Operation,
+            _ if by_rule.is_empty() => ResultRule::Constant,
+            ResultOf::Function => ResultRule::Params,
+            ResultOf::Method => match program.types[params[0]] {
+                TyKind::Ref { .. } => ResultRule::SelfBorrow,
+                _ => ResultRule::SelfInner,
+            },
         }
     }
 

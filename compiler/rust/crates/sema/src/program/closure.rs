@@ -1,13 +1,10 @@
 //! What the program keeps of closures and `fn` types: the captures of each closure type, and
-//! what a call through a `fn` depends on.
+//! which regions of a `fn`'s result are given.
 
 use alloc::vec::Vec;
 
-use collections::{Id, index};
-
 use crate::program::Program;
 use crate::program::adt_region::DeclaredRegion;
-use crate::program::signature::ResultSource;
 use crate::program::ty::{ArgsId, ClosureTy, FnTy, PositionsId, TyId, TyKind, TysId};
 
 impl Program {
@@ -51,7 +48,7 @@ impl Program {
         FnTy {
             params: self.subst_tys(fn_ty.params, args),
             ret,
-            from: fn_ty.from,
+            result_from: fn_ty.result_from,
             given: self.given_through(fn_ty.ret, fn_ty.given, ret),
             threads: fn_ty.threads,
         }
@@ -89,40 +86,5 @@ impl Program {
             next += count;
         });
         given
-    }
-
-    /// The parameters of a function or a `fn`, of the type `fn_ty`, that its result depends on
-    /// where the result holds a reference of the call's: those `from` names, and by `DESIGN.md`'s
-    /// rule each reference parameter. They are counted from `first`, where the first of them
-    /// stands among what the call is given.
-    pub(crate) fn function_result_from(&mut self, fn_ty: FnTy, first: u32) -> Id<[ResultSource]> {
-        let sources: Vec<ResultSource> = self.result_borrows(fn_ty, first).collect();
-        self.result_sources.intern(&sources)
-    }
-
-    /// What [`Self::function_result_from`] finds, before it is kept.
-    pub(crate) fn result_borrows(
-        &self,
-        fn_ty: FnTy,
-        first: u32,
-    ) -> impl Iterator<Item = ResultSource> + '_ {
-        let given = self.positions[fn_ty.given].len();
-        let holds = index::to_usize(self.region_count(fn_ty.ret)) > given;
-        let named = &self.positions[fn_ty.from];
-        (0..)
-            .zip(&self.ty_lists[fn_ty.params])
-            .filter(move |&(nth, &ty)| {
-                holds
-                    && if named.is_empty() {
-                        matches!(self.types[ty], TyKind::Ref { .. })
-                            && self.effect_of_pair(ty).is_none()
-                    } else {
-                        named.contains(&nth)
-                    }
-            })
-            .map(move |(nth, &ty)| match self.types[ty] {
-                TyKind::Ref { .. } => ResultSource::Borrow(first + nth),
-                _ => ResultSource::Whole(first + nth),
-            })
     }
 }

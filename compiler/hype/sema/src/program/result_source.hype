@@ -1,0 +1,106 @@
+//! What the result of a function or a `fn` type lives no longer than, and the rule of `DESIGN.md`
+//! that says it where no `from` does.
+
+use collections.id.Id
+use program.Program
+use program.def.DefId
+use program.regions.region_count
+use program.ty.TyId
+use program.used_effect.operation_of
+use std.cmp.Eq
+use std.hash.Hash
+use std.marker.Copy
+use std.vec.Vec
+
+/// A parameter a result depends on, by its position.
+@derive(Copy, Eq, Hash)
+pub enum ResultSource {
+    /// The result lives no longer than the parameter: than the borrow a reference is, and than
+    /// anything a value of another type refers to.
+    Param(param: usize),
+    /// The result lives no longer than what the value behind the parameter, a reference, refers
+    /// to, and may outlive the reference: what `inner(self)` names.
+    Inner(param: usize),
+}
+
+/// Whose result it is, by which the rule goes.
+@derive(Copy, Eq)
+pub enum ResultOf {
+    /// A function's with no `self`, or a `fn` type's: each reference parameter.
+    Function,
+    /// A method's: its `self`, whatever else it takes.
+    Method,
+    /// An operation's of an effect: each reference parameter but its `self`, the implementation,
+    /// which the next operation may change.
+    Operation,
+}
+
+/// The sources of a result that refers to nothing lent: the first list, as
+/// [`check_into`](Program::check_into) interns it first.
+pub comptime NO_SOURCES: Id[[ResultSource]] = Id.new(0)
+
+impl ResultSource {
+    pub fn param(self: Self) -> usize {
+        match self {
+            .Param(nth) | .Inner(nth) => nth,
+        }
+    }
+
+    /// The same of the parameter at `nth`.
+    pub fn at(self: Self, nth: usize) -> Self {
+        match self {
+            .Param(..) => ResultSource.Param(nth),
+            .Inner(..) => ResultSource.Inner(nth),
+        }
+    }
+}
+
+/// Whose result that of the function `def` is, with a `self` or not.
+pub fn result_of(program: &Program, def: DefId, has_receiver: bool) -> ResultOf {
+    if !has_receiver {
+        ResultOf.Function
+    } else if operation_of(program, def) is Some(_) {
+        ResultOf.Operation
+    } else {
+        ResultOf.Method
+    }
+}
+
+/// What a result of the type `ret` depends on by the rule, of a declaration that writes the
+/// parameters `params`: nothing where it holds no reference. It is asked of the types as they
+/// are declared, so a type parameter counts for nothing, whatever is put in for it.
+pub fn rule_sources(
+    program: &Program,
+    params: &[TyId],
+    ret: TyId,
+    of: ResultOf,
+) -> Vec[ResultSource] {
+    mut sources = Vec.new(program.heap)
+    if region_count(program, ret) == 0 {
+        return sources
+    }
+    let first = match of {
+        .Method => {
+            sources.push(ResultSource.Param(0))
+            return sources
+        },
+        .Function => 0_usize,
+        .Operation => 1,
+    }
+    for nth in first..params.len() {
+        if program.types[params[nth]] is .Ref(..) {
+            sources.push(ResultSource.Param(nth))
+        }
+    }
+    sources
+}
+
+/// The parameters a closure's function depends on by `sources`, those of its `fn` type: one
+/// further each, after its captures.
+pub fn past_captures(program: &Program, sources: Id[[ResultSource]]) -> Vec[ResultSource] {
+    mut past = Vec.new(program.heap)
+    for source in program.result_sources.get(sources) {
+        past.push(source.at(source.param() + 1))
+    }
+    past
+}

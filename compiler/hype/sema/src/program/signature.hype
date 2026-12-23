@@ -1,8 +1,8 @@
 use collections.id.Id
+use program.result_source.ResultSource
 use program.ty.{PositionsId, TyId, TysId}
 use program.used_effect.EffectsId
 use std.cmp.Eq
-use std.hash.Hash
 use std.marker.Copy
 use syntax.node.Safety
 
@@ -19,13 +19,9 @@ pub struct Signature {
     pub safety: Safety,
     pub arity: Arity,
     pub effects: EffectsId,
-    /// The parameters `from` names, by which `result_from` is not the rule's: none where nothing
-    /// is written.
-    pub from: PositionsId,
-    /// Whether `from` names `inner(self)`: what `self` refers to, and not its borrow.
-    pub is_from_inner: bool,
     /// The parameters the result lives no longer than, in their order: none where it holds
-    /// no reference, or where it refers to the program's constant data.
+    /// no reference, or where it refers to the program's constant data. They are settled by the
+    /// types the declaration writes, and stay as arguments are put in for its parameters.
     pub result_from: Id[[ResultSource]],
     /// The regions of the result of a closure that are of no parameter of its own, but of what
     /// it captures by reference, as its `fn` type says: none of any other function's.
@@ -39,26 +35,6 @@ pub enum Arity {
     /// `...` after the last parameter, of an external function: each argument past the
     /// parameters is a number or a raw pointer, of its own type.
     Variadic,
-}
-
-/// A parameter a function's result depends on, by its position.
-@derive(Copy, Eq, Hash)
-pub enum ResultSource {
-    /// The result lives no longer than the borrow the parameter, a reference, is.
-    Borrow(param: usize),
-    /// The result lives no longer than what the value behind the parameter, a reference, refers
-    /// to, and may outlive the reference: what `inner(self)` names.
-    Inner(param: usize),
-    /// The result lives no longer than anything the parameter, given by value, refers to.
-    Whole(param: usize),
-}
-
-impl ResultSource {
-    pub fn param(self: Self) -> usize {
-        match self {
-            .Borrow(nth) | .Inner(nth) | .Whole(nth) => nth,
-        }
-    }
 }
 
 /// What the trait's own signature states of the result of an impl's function.

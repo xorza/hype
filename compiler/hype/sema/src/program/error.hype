@@ -696,6 +696,8 @@ pub enum ResultRule {
     Param,
     /// An operation's of an effect: its other reference parameters.
     Operation,
+    /// A closure's: what the `fn` type it is given as says.
+    Closure,
     /// A closure's, where its `fn` type gives a type parameter: what it captures by reference.
     Given,
     /// What `from` after its type names.
@@ -724,10 +726,10 @@ pub enum FromWhy {
     Implementation,
     /// It names an effect whose implementation the next operation may change.
     Effect(def: DefId),
-    /// `inner` names a parameter that is not the `self` of a method.
-    InnerOther,
-    /// `inner` names a `self` given by value, whose name alone says what it refers to.
-    InnerByValue,
+    /// `inner` names an effect, which is no parameter.
+    InnerEffect(def: DefId),
+    /// `inner` names a parameter given by value, whose name alone says what it refers to.
+    InnerByValue(name: Symbol),
     /// The rule of `DESIGN.md` says the same.
     Known,
     /// It does not name a parameter of a `fn` type that has a name.
@@ -2379,6 +2381,7 @@ impl SemaError {
                     .Params => "a function's result depends on its reference parameters",
                     .SelfBorrow => "a method's result depends on `self`",
                     .From => "a result with a `from` depends on what that names",
+                    .Closure => "a closure's result depends on what its `fn` type says",
                     .SelfInner => {
                         "the result of a method that takes `self` by value depends on what that refers to"
                     },
@@ -2426,13 +2429,13 @@ impl SemaError {
                         program.heap,
                         "nothing refers to the implementation of `${program.name(effect_def)}`, which its next operation may change",
                     ),
-                    .InnerOther => String.from(
+                    .InnerEffect(effect_def) => String.from(
                         program.heap,
-                        "`inner` names what the `self` of a method refers to",
+                        "`inner` names what a parameter refers to, and `${program.name(effect_def)}` is an effect",
                     ),
-                    .InnerByValue => String.from(
+                    .InnerByValue(name) => String.from(
                         program.heap,
-                        "this `self` is given by value, and lends what it refers to with no `inner`",
+                        "`${program.symbols.text(name)}` is given by value, and lends what it refers to with no `inner`",
                     ),
                     .Known => String.from(
                         program.heap,

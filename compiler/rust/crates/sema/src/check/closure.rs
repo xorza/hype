@@ -19,6 +19,7 @@ use crate::program::def::{Def, DefId, DefKind, Parent};
 use crate::program::error::{CaptureWhy, EffectCallee, Expected, SemaError};
 use crate::program::lazy::Lazy;
 use crate::program::reported::Reported;
+use crate::program::result_source::ResultSource;
 use crate::program::signature::{Arity, Signature};
 use crate::program::ty::{ArgsId, ClosureTy, FnTy, ThreadMarks, TupleField, TyId, TyKind};
 use crate::program::used_effect::{Passing, UsedEffect};
@@ -229,18 +230,19 @@ impl Checker<'_> {
         effects.sort_unstable();
         let mut params = program.ty_lists[signature.params][..index::to_usize(count)].to_vec();
         params.extend(effects.iter().map(|&effect| program.effect_pair(effect)));
-        let mut from = program.positions[signature.from].to_vec();
-        for nth in &mut from {
-            if let Some(passed) = program.passed_effect(signature, *nth) {
-                let nth_of = effects.iter().position(|&effect| effect == passed);
-                *nth = count + index::from_usize(nth_of.expect("one of those passed"));
+        let mut sources = program.result_sources[signature.result_from].to_vec();
+        for source in &mut sources {
+            if let Some(passed) = program.passed_effect(signature, source.param()) {
+                let nth = effects.iter().position(|&effect| effect == passed);
+                let nth = index::from_usize(nth.expect("one of those passed"));
+                *source = source.at(count + nth);
             }
         }
-        from.sort_unstable();
+        sources.sort_unstable_by_key(|source| source.param());
         FnTy {
             params: program.ty_lists.intern(&params),
             ret: signature.ret,
-            from: program.positions.intern(&from),
+            result_from: program.result_sources.intern(&sources),
             given: signature.given,
             threads,
         }
@@ -258,11 +260,12 @@ impl Checker<'_> {
         self.error_expr(node)
     }
 
-    /// Whether the result of a function of `signature` borrows from no parameter but those the
-    /// type `fn_ty` it is taken as says.
+    /// Whether the result of a function of `signature` depends on no more than the type `fn_ty`
+    /// it is taken as says: what a parameter refers to outlives the parameter.
     fn borrows_within(&self, signature: Signature, fn_ty: FnTy) -> bool {
         let program = &*self.names.program;
         let mut sources = program.result_sources[signature.result_from].iter();
+        let said = &program.result_sources[fn_ty.result_from];
         let params = &program.ty_lists[fn_ty.params];
         sources.all(|source| {
             // What each is passed for an effect stands where its own list has it.
@@ -274,9 +277,7 @@ impl Checker<'_> {
                 }
             };
             param.is_some_and(|param| {
-                program
-                    .result_borrows(fn_ty, 0)
-                    .any(|said| said.param() == param)
+                said.contains(&ResultSource::Param(param)) || said.contains(&source.at(param))
             })
         })
     }
@@ -476,7 +477,7 @@ impl Checker<'_> {
             captures,
             env: taken.env,
             ret: taken.fn_ty.ret,
-            from: taken.fn_ty.from,
+            result_from: taken.fn_ty.result_from,
             given: taken.fn_ty.given,
         });
         value
@@ -515,7 +516,7 @@ impl Checker<'_> {
             return false;
         };
         let (params, ret) = (closure.params.clone(), closure.ret);
-        let (from, given) = (closure.from, closure.given);
+        let (result_from, given) = (closure.result_from, closure.given);
         let count = index::to_usize(params.end - params.start);
         self.names.program.ty_lists[fn_ty.params].len() == count
             && params.zip(0..count).all(|(binding, nth)| {
@@ -524,7 +525,7 @@ impl Checker<'_> {
                 self.is_same(found, expected)
             })
             && self.is_same(ret, fn_ty.ret)
-            && from == fn_ty.from
+            && result_from == fn_ty.result_from
             && self.settled_given(ret, given) == self.settled_given(fn_ty.ret, fn_ty.given)
     }
 
@@ -724,7 +725,7 @@ impl Checker<'_> {
                     },
                 env,
                 ret,
-                from,
+                result_from,
                 given,
                 ..
             } = self.closures[nth];
@@ -772,15 +773,7 @@ impl Checker<'_> {
             };
             program.closure_captures.insert(def, captures);
             program.closure_effects.insert(def, held);
-            let own = program.ty_lists.intern(&tys);
-            let fn_ty = FnTy {
-                params: own,
-                ret,
-                from,
-                given,
-                threads: ThreadMarks::NONE,
-            };
-            let result_from = program.function_result_from(fn_ty, 1);
+            let result_from = program.past_captures(result_from);
             tys.insert(0, env_ty);
             let params = program.ty_lists.intern(&tys);
             program.signatures[def] = Lazy::Done(Ok(Signature {
@@ -790,8 +783,6 @@ impl Checker<'_> {
                 safety: Safety::Safe,
                 arity: Arity::Fixed,
                 effects,
-                from,
-                is_from_inner: false,
                 result_from,
                 given,
             }));

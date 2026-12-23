@@ -1,9 +1,7 @@
 //! What the declaration of a function states.
 
-use collections.id.Id
 use program.{NO_EFFECTS, NO_POSITIONS, Program}
 use program.adt.is_option_of
-use program.closure.function_result_from
 use program.def.{DefId, DefKind, Parent}
 use program.deprecated.is_deprecated
 use program.error.{OperationWhy, SemaError}
@@ -16,11 +14,12 @@ use program.layouts.elem
 use program.lazy.Lazy
 use program.regions.region_count
 use program.reported.Reported
-use program.signature.{Arity, ResultSource, Signature}
-use program.ty.{FnTy, NO_THREADS, ParamTy, PositionsId, TyId, TyKind, TysId}
+use program.result_source.result_of
+use program.signature.{Arity, Signature}
+use program.ty.{ParamTy, TyId, TyKind}
 use program.used_effect.{operation_of, passed_effects, written_generic_count}
 use resolve.{Resolver, SelfOf}
-use resolve.borrowed_from.{FromNamed, FromOf, FromParams, beside_the_rule, named_sources}
+use resolve.borrowed_from.{FromOf, FromParams, declared_sources, named_sources}
 use resolve.effect_uses.{effect_params_of, operation_form}
 use resolve.lang.{bytes_ptr, is_lang, is_lang_target, word_ptr}
 use resolve.markers.{own_marker, refuse_marker}
@@ -175,37 +174,12 @@ fn read_signature(resolver: &mut Resolver, def: DefId) -> Result[Signature, Repo
         }
     }
     mut tys = Vec.from_slice(resolver.program.heap, resolver.tys.as_slice())
-    let params = resolver.program.ty_lists.intern(tys.as_slice())
     let ret = match ret {
         Some(ret) => ty(resolver, ret, visibility),
         None => resolver.intern(TyKind.Unit),
     }
     let has_receiver = receiver?
-    // An operation's result refers to what its other parameters do, and to nothing of the
-    // implementation, which the next operation may change.
-    let by_rule = if operation_of is Some(_) && has_receiver {
-        let others = resolver.program.ty_lists.intern(&tys[1..])
-        let others = FnTy(
-            params: others,
-            ret:,
-            from: NO_POSITIONS,
-            given: NO_POSITIONS,
-            threads: NO_THREADS,
-        )
-        function_result_from(resolver.program, others, 1)
-    } else {
-        result_from(resolver, params, ret, has_receiver)
-    }
-    let of = if !has_receiver {
-        FromOf.Function
-    } else if operation_of is Some(_) {
-        FromOf.Operation
-    } else {
-        match self_of {
-            Some(.Trait | .Impl(..)) => FromOf.Trait,
-            _ => FromOf.Function,
-        }
-    }
+    let of = result_of(resolver.program, def, has_receiver)
     let effects = effects?
     effect_params_of(resolver, def, effects, &mut tys)
     let passed = passed_effects(resolver.program, effects)
@@ -213,15 +187,15 @@ fn read_signature(resolver: &mut Resolver, def: DefId) -> Result[Signature, Repo
         names: names.as_slice(),
         effects: passed.as_slice(),
         tys: tys.as_slice(),
-        of:,
+        of: match of, self_of {
+            .Operation, _ => FromOf.Operation,
+            .Method, Some(.Trait | .Impl(..)) => FromOf.Trait,
+            _, _ => FromOf.Function,
+        },
     )
     let named = named_sources(resolver, from, params_named, ret)?
-    let result_from = if from.is_empty() {
-        by_rule
-    } else {
-        let sources = sources_of(resolver, named, tys.as_slice())
-        beside_the_rule(resolver, from, sources, by_rule)?
-    }
+    let written = &tys[..names.len()]
+    let result_from = declared_sources(resolver, from, named, written, ret, of)?
     let params = resolver.program.ty_lists.intern(tys.as_slice())
     let signature = Signature(
         params:,
@@ -233,8 +207,6 @@ fn read_signature(resolver: &mut Resolver, def: DefId) -> Result[Signature, Repo
             None => Arity.Fixed,
         },
         effects:,
-        from: named.params,
-        is_from_inner: named.is_inner,
         result_from:,
         given: NO_POSITIONS,
     )
@@ -546,58 +518,6 @@ pub fn intrinsic(
 pub fn is_marker(resolver: &Resolver, attribute: NodeId, name: &Str) -> bool {
     let file = resolver.program.modules[resolver.module].file
     bare_marker(resolver.program, file, attribute) == Some(name)
-}
-
-/// The parameters a function's result depends on, by `DESIGN.md`'s rules: a method's on `self`,
-/// or on what that refers to where it is given by value; a function's on every reference
-/// parameter. A result that holds no reference depends on nothing, and one with nothing to
-/// depend on refers to the program's constant data.
-fn result_from(
-    resolver: &mut Resolver,
-    params: TysId,
-    ret: TyId,
-    has_receiver: bool,
-) -> Id[[ResultSource]] {
-    if !has_receiver {
-        let fn_ty = FnTy(
-            params:,
-            ret:,
-            from: NO_POSITIONS,
-            given: NO_POSITIONS,
-            threads: NO_THREADS,
-        )
-        return function_result_from(resolver.program, fn_ty, 0)
-    }
-    if region_count(resolver.program, ret) == 0 {
-        return resolver.program.result_sources.intern(&[])
-    }
-    let receiver = resolver.program.ty_lists.get(params)[0]
-    let source = if resolver.program.types[receiver] is .Ref(..) {
-        ResultSource.Borrow(0)
-    } else {
-        ResultSource.Whole(0)
-    }
-    resolver.program.result_sources.intern(&[source])
-}
-
-/// What a result borrows from by the parameters `named`, of the types `tys`: a reference's
-/// borrow, or what it refers to where `inner` names it, and of any other all it refers to.
-fn sources_of(resolver: &mut Resolver, named: FromNamed, tys: &[TyId]) -> Id[[ResultSource]] {
-    let program = &mut *resolver.program
-    mut sources = Vec.new(program.heap)
-    for nth in program.positions.get(named.params) {
-        let nth = *nth
-        sources.push(
-            if !(program.types[tys[nth]] is .Ref(..)) {
-                ResultSource.Whole(nth)
-            } else if named.is_inner && nth == 0 {
-                ResultSource.Inner(nth)
-            } else {
-                ResultSource.Borrow(nth)
-            },
-        )
-    }
-    program.result_sources.intern(sources.as_slice())
 }
 
 /// Whether a type is one a method's `self` has: `Self`, `self_ty`, or a reference to it.

@@ -791,11 +791,11 @@ fn match_ty(program: &Program, pattern: TyId, target: TyId, bindings: &mut [Opti
                     bindings,
                 )
         },
-        .Fn(FnTy(params:, ret:, from:, given: declared, threads:)),
-        .Fn(FnTy(params: to, ret: to_ret, from: to_from, given:, threads: to_threads)) => {
+        .Fn(FnTy(params:, ret:, result_from:, given: declared, threads:)),
+        .Fn(FnTy(params: to, ret: to_ret, result_from: to_from, given:, threads: to_threads)) => {
             let count = program.ty_lists.get(params).len()
             threads == to_threads &&
-                from == to_from &&
+                result_from == to_from &&
                 count == program.ty_lists.get(to).len() &&
                 {
                     mut is_every = true
@@ -959,7 +959,7 @@ impl Sides {
                 let params = program.ty_lists.get(fn_ty.params)
                 let other_params = program.ty_lists.get(other.params)
                 if (fn_ty.threads != other.threads ||
-                    fn_ty.from != other.from ||
+                    fn_ty.result_from != other.result_from ||
                     params.len() != other_params.len()) {
                     return false
                 }

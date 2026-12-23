@@ -761,7 +761,7 @@ fn fn_ty(
         None => resolver.intern(TyKind.Unit),
     }
     let effects = effect_uses.used_effects(resolver, used_effects, UsesOf.FnTy, visibility)
-    let from = match effects.move() {
+    let result_from = match effects.move() {
         Ok(effects) => {
             mut defs: Vec[DefId] = Vec.new(resolver.program.heap)
             for used in &effects {
@@ -777,14 +777,14 @@ fn fn_ty(
         Err(reported) => Err(reported),
     }
     let threads = thread_marks(resolver, marks, visibility)
-    let (threads:, from:) = match threads,
-            from,
+    let (threads:, result_from:) = match threads,
+            result_from,
             is_known && resolver.program.types[ret] != TyKind.Error {
-        Ok(threads), Ok(from), true => (threads:, from:),
+        Ok(threads), Ok(result_from), true => (threads:, result_from:),
         _, _, _ => { return resolver.intern(TyKind.Error) },
     }
     let params = resolver.program.ty_lists.intern(tys.as_slice())
-    resolver.intern(TyKind.Fn(FnTy(params:, ret:, from:, given: NO_POSITIONS, threads:)))
+    resolver.intern(TyKind.Fn(FnTy(params:, ret:, result_from:, given: NO_POSITIONS, threads:)))
 }
 
 /// A tuple type, `(w: i32, h: i32)`: a field each name once, in any order.

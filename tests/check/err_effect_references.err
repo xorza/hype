@@ -73,6 +73,6 @@ fn made(disk: &Disk) { takes(disk) }
 src/main.hype:83:17: error: expected `fn(i64) -> &dyn Fs uses dyn Fs`, found `fn(i64) -> &dyn Fs from Fs uses dyn Fs`
     takes_other(lent)
                 ^^^^
-src/main.hype:88:22: error: the result refers to `Fs`, and a result with no reference parameter to depend on refers to the program's constant data alone, unless `from` after its type names others
+src/main.hype:88:22: error: the result refers to `Fs`, and a closure's result depends on what its `fn` type says alone
     takes_other(|at| Fs)
                      ^^

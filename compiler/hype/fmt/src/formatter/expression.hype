@@ -166,6 +166,10 @@ pub fn expression(f: &mut Formatter, id: NodeId, place: Place) -> Option[Mark] {
             }
             f.take_any()
             if end is Some(end) {
+                // `a...B` would read as the `...` of a variadic function.
+                if f.kind() == TokenKind.Dot {
+                    f.space()
+                }
                 return expression(f, end, Place.Value)
             }
         },

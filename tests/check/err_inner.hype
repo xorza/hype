@@ -1,0 +1,63 @@
+//- package
+name = "corpus.err_inner"
+//- main
+// `inner` where it names nothing that a parameter refers to, and a body or a caller that does not
+// keep to it.
+struct Parser { text: &Str, at: i64 }
+
+fn at_of(p: &Parser) -> &i64 from inner(p) { &p.at }
+fn own_text(p: &Parser) -> &&Str from inner(p) { &p.text }
+fn by_value(n: &i64, p: Parser) -> &Str from inner(p) { p.text }
+fn no_reference(a: &i64, n: &i64) -> &i64 from inner(n) { n }
+fn both(p: &Parser, n: &i64) -> &Str from (p, inner(p)) { p.text }
+fn both_turned(p: &Parser, n: &i64) -> &Str from (inner(p), p) { p.text }
+fn unknown(p: &Parser) -> &Str from inner(q) { p.text }
+fn of_value[T](a: &i64, of: &T) -> &T from inner(of) { of }
+
+trait Named { fn name(self: &Self) -> &Str from inner(self) }
+
+struct Fixed { count: i64 }
+
+trait Read { fn read(self: &Self, n: &i64) -> &i64 from inner(n) }
+
+effect Shared {
+    fn at(self: &Self) -> i64
+}
+
+fn of_effect(n: &i64) -> &dyn Shared from inner(Shared) uses dyn Shared { Shared }
+
+effect Words {
+    fn next(self: &mut Self, p: &Parser) -> &Str from inner(self)
+    fn number(self: &mut Self, n: &i64) -> &i64 from inner(n)
+}
+
+fn whole(p: &mut Parser) -> &Str { p.text }
+fn skip(p: &mut Parser) -> &Str from inner(p) { p.text }
+fn takes(f: &fn(p: &mut Parser) -> &Str from inner(p)) { }
+fn takes_whole(f: &fn(&mut Parser) -> &Str) { }
+fn takes_number(f: &fn(p: &i64) -> &i64 from inner(p)) { }
+fn takes_value(f: &fn(p: Parser) -> &Str from inner(p)) { }
+
+fn passed(f: &fn(&mut Parser) -> &Str) {
+    takes(whole)
+    takes(f)
+    takes(|p| skip(p))
+    takes_whole(skip)
+}
+
+fn kept_at(f: &fn(p: &Parser) -> &i64) { }
+
+fn closure(f: &fn(p: &Parser) -> &&Str from inner(p)) { }
+
+fn passed_closure() { closure(|p| &p.text) }
+
+fn both_texts(a: &Str, b: &Str) { }
+
+fn text_ends() -> i64 {
+    let text = "a"
+    mut p = Parser(text:, at: 0)
+    let a = whole(&mut p)
+    let b = skip(&mut p)
+    both_texts(a, b)
+    1
+}

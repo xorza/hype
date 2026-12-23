@@ -1,0 +1,84 @@
+//- package
+name = "corpus.result_sources"
+//- main
+// What a result refers to is settled where it is declared: a type parameter counts for nothing,
+// whatever type is put in for it.
+fn apply[T](f: &fn(&i64, T) -> &i64, a: &i64, t: T) -> &i64 from a { f(a, t.move()) }
+
+struct Held[T] { f: &fn(&i64, T) -> &i64 }
+
+fn first(a: &i64, b: &i64) -> &i64 from a { a }
+
+fn only(f: &fn(a: &i64, &i64) -> &i64 from a) { }
+
+fn free_after(held: Held[&i64]) {
+    let kept = 1_i64
+    mut other = 2_i64
+    let by_closure = apply(|a, t| a, &kept, &other)
+    let by_function = apply(first, &kept, &other)
+    let by_field = (held.f)(&kept, &other)
+    only(held.f)
+    other = *by_closure + *by_function + *by_field
+}
+
+// `from` names a parameter whatever its type becomes.
+fn from_value[T](f: &fn(a: T, &i64) -> &i64 from a, a: T, b: &i64) -> &i64 from a { f(a.move(), b) }
+
+fn from_value_of_references() {
+    let kept = 1_i64
+    mut other = 2_i64
+    let got = from_value(first, &kept, &other)
+    other = *got
+}
+
+// What the type parameter's own value gives is the same at each call.
+enum Maybe[T] { Full(value: T), Empty }
+
+fn by_itself[T](f: &fn(&i64, T) -> T, a: &i64, t: T) -> T { f(a, t.move()) }
+fn in_enum[T](f: &fn(&i64, T) -> Maybe[T], a: &i64, t: T) -> Maybe[T] { f(a, t.move()) }
+fn in_tuple[T](f: &fn(&i64, T) -> (a: &i64, t: T), a: &i64, t: T) -> (a: &i64, t: T) from a {
+    f(a, t.move())
+}
+
+fn given_back(captured: &i64) {
+    let kept = 1_i64
+    mut other = 2_i64
+    let itself = by_itself(|a, t| captured, &other, &kept)
+    let held = in_enum(|a, t| Maybe.Full(captured), &other, &kept)
+    other = *itself
+    if held is .Full(value) { other = *value }
+}
+
+fn given_beside(captured: &i64) {
+    let kept = 1_i64
+    mut other = 2_i64
+    let both = in_tuple(|a, t| (a:, t: captured), &kept, &other).a
+    other = *both
+}
+
+trait Make[T] {
+    fn make(a: &i64, t: T) -> &i64
+    fn made(self: &Self, a: T, b: &i64) -> &i64 from a
+}
+
+struct Maker { count: i64 }
+
+// The impl says by `from a` what the trait has by the rule, as its `t` is a reference.
+impl Make[&i64] for Maker {
+    fn make(a: &i64, t: &i64) -> &i64 from a { a }
+    fn made(self: &Self, a: &i64, b: &i64) -> &i64 from a { a }
+}
+
+// A closure is held to its `fn` type alone, wherever it is written.
+trait Give {
+    type Item
+    fn give(self: &Self, a: &i64) -> Self.Item
+}
+
+impl Give for &Maker {
+    type Item = &i64
+    fn give(self: &Self, a: &i64) -> &i64 {
+        let f: &fn(a: &i64, &i64) -> &i64 from a = |a, t| a
+        &self.count
+    }
+}

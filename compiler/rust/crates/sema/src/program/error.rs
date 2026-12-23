@@ -1344,6 +1344,8 @@ pub(crate) enum ResultRule {
     Given,
     /// What `from` after its type names.
     From,
+    /// A closure's: what the `fn` type it is given as says.
+    Closure,
     /// One with nothing to depend on: the program's constant data.
     Constant,
 }
@@ -1371,10 +1373,10 @@ pub(crate) enum FromWhy {
     Implementation,
     /// It names an effect whose implementation the next operation may change.
     Effect(DefId),
-    /// `inner` names a parameter that is not the `self` of a method.
-    InnerOther,
-    /// `inner` names a `self` given by value, whose name alone says what it refers to.
-    InnerByValue,
+    /// `inner` names an effect, which is no parameter.
+    InnerEffect(DefId),
+    /// `inner` names a parameter given by value, whose name alone says what it refers to.
+    InnerByValue(Symbol),
     /// The rule of `DESIGN.md` says the same.
     Known,
     /// It does not name a parameter of a `fn` type that has a name.
@@ -2998,6 +3000,7 @@ impl SemaError {
                     ResultRule::Params => "a function's result depends on its reference parameters",
                     ResultRule::SelfBorrow => "a method's result depends on `self`",
                     ResultRule::From => "a result with a `from` depends on what that names",
+                    ResultRule::Closure => "a closure's result depends on what its `fn` type says",
                     ResultRule::SelfInner => {
                         "the result of a method that takes `self` by value depends on what that \
                          refers to"
@@ -3056,11 +3059,13 @@ impl SemaError {
                          change",
                         program.name(effect)
                     ),
-                    FromWhy::InnerOther => {
-                        String::from("`inner` names what the `self` of a method refers to")
-                    }
-                    FromWhy::InnerByValue => String::from(
-                        "this `self` is given by value, and lends what it refers to with no `inner`",
+                    FromWhy::InnerEffect(effect) => format!(
+                        "`inner` names what a parameter refers to, and `{}` is an effect",
+                        program.name(effect)
+                    ),
+                    FromWhy::InnerByValue(name) => format!(
+                        "`{}` is given by value, and lends what it refers to with no `inner`",
+                        symbol(name)
                     ),
                     FromWhy::Known => String::from(
                         "a result with no `from` borrows from the same, so none is written",

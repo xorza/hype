@@ -1,0 +1,57 @@
+src/main.hype:9:48: error: the result refers to `t`, and a closure's result depends on what its `fn` type says alone
+fn by_closure(a: &i64, b: &i64) { apply(|a, t| t, a, b).drop() }
+                                               ^
+src/main.hype:10:42: error: expected `fn(&i64, _) -> &i64`, found `fn(&i64, p1: &i64) -> &i64 from p1`
+fn by_function(a: &i64, b: &i64) { apply(second, a, b).drop() }
+                                         ^^^^^^
+src/main.hype:11:40: error: expected `fn(&i64, _) -> &i64`, found `fn(&i64, &i64) -> &i64`
+fn by_either(a: &i64, b: &i64) { apply(either, a, b).drop() }
+                                       ^^^^^^
+src/main.hype:12:71: error: expected `&fn(p0: &i64, &i64) -> &i64 from p0`, found `&fn(&i64, &i64) -> &i64`
+fn by_field(f: &fn(&i64, &i64) -> &i64) { let held: Held[&i64] = Held(f:) }
+                                                                      ^
+src/main.hype:23:22: error: the result refers to `t`, and what a closure gives for a type parameter depends on what it captures by reference alone
+    by_itself(|a, t| t, a, b).drop()
+                     ^
+src/main.hype:24:20: error: the result refers to `t`, and what a closure gives for a type parameter depends on what it captures by reference alone
+    in_enum(|a, t| Maybe.Full(t), a, b).drop()
+                   ^^^^^^^^^^^^^
+src/main.hype:25:21: error: the result refers to `t`, and a closure's result depends on what its `fn` type says alone
+    in_tuple(|a, t| (a: t, t: b), a, b).drop()
+                    ^^^^^^^^^^^^
+src/main.hype:26:21: error: the result refers to `t`, and what a closure gives for a type parameter depends on what it captures by reference alone
+    in_tuple(|a, t| (a:, t:), a, b).drop()
+                    ^^^^^^^^
+src/main.hype:29:52: error: the result of `second` refers to what it is given, and what a `fn` gives for a type parameter holds none of its own arguments
+fn given_by_function(a: &i64, b: &i64) { by_itself(second, a, b).drop() }
+                                                   ^^^^^^
+src/main.hype:38:21: error: expected `&fn(&i64, &i64) -> &i64`, found `&fn(&i64, &i64) -> i64`
+    by_itself[&i64](itself, a, a).drop()
+                    ^^^^^^
+src/main.hype:39:19: error: expected `&fn(&i64, &i64) -> Maybe[&i64]`, found `&fn(&i64, &i64) -> i64`
+    in_enum[&i64](option, a, a).drop()
+                  ^^^^^^
+src/main.hype:40:20: error: expected `&fn(p0: &i64, &i64) -> (a: &i64, t: &i64) from p0`, found `&fn(&i64, &i64) -> i64`
+    in_tuple[&i64](tuple, a, a).drop()
+                   ^^^^^
+src/main.hype:41:17: error: expected `&fn(p0: &i64, &i64) -> &i64 from p0`, found `&fn(&i64, &i64) -> i64`
+    apply[&i64](value, a, a).drop()
+                ^^^^^
+src/main.hype:50:33: error: `make` is not of the shape its trait declares, with the impl's arguments put in
+impl Make[&i64] for ByRule { fn make(a: &i64, t: &i64) -> &i64 { t } }
+                                ^^^^
+src/main.hype:44:20: note: declared here
+trait Make[T] { fn make(a: &i64, t: T) -> &i64 }
+                   ^^^^
+src/main.hype:51:73: error: the result refers to `t`, and a result with a `from` depends on what that names alone
+impl Make[&i64] for ByFrom { fn make(a: &i64, t: &i64) -> &i64 from a { t } }
+                                                                        ^
+src/main.hype:52:32: error: `make` is not of the shape its trait declares, with the impl's arguments put in
+impl Make[&i64] for Other { fn make(a: &i64, t: &i64) -> &i64 from t { t } }
+                               ^^^^
+src/main.hype:44:20: note: declared here
+trait Make[T] { fn make(a: &i64, t: T) -> &i64 }
+                   ^^^^
+src/main.hype:63:59: error: the result refers to `captures`, and a closure's result depends on what its `fn` type says alone
+        let f: &fn(a: &i64, &i64) -> &i64 from a = |a, t| &own
+                                                          ^^^^

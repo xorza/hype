@@ -781,21 +781,21 @@ impl Program {
                 TyKind::Fn(FnTy {
                     params,
                     ret,
-                    from,
+                    result_from,
                     given: declared,
                     threads,
                 }),
                 TyKind::Fn(FnTy {
                     params: to,
                     ret: to_ret,
-                    from: to_from,
+                    result_from: to_from,
                     given,
                     threads: to_threads,
                 }),
             ) => {
                 let count = self.ty_lists[params].len();
                 threads == to_threads
-                    && from == to_from
+                    && result_from == to_from
                     && count == self.ty_lists[to].len()
                     && (0..count).all(|nth| {
                         let (param, to) = (self.ty_lists[params][nth], self.ty_lists[to][nth]);
@@ -986,21 +986,21 @@ impl Program {
                 TyKind::Fn(FnTy {
                     params,
                     ret,
-                    from,
+                    result_from,
                     threads,
                     ..
                 }),
                 TyKind::Fn(FnTy {
                     params: other,
                     ret: other_ret,
-                    from: other_from,
+                    result_from: other_from,
                     threads: other_threads,
                     ..
                 }),
             ) => {
                 let count = self.ty_lists[params].len();
                 threads == other_threads
-                    && from == other_from
+                    && result_from == other_from
                     && count == self.ty_lists[other].len()
                     && (0..count).all(|nth| {
                         let (param, other) =

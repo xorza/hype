@@ -2,7 +2,7 @@
 
 use alloc::vec::Vec;
 
-use collections::{Id, index};
+use collections::index;
 use syntax::{IntType, Mutability, Node, NodeId, Safety};
 
 use crate::program::Program;
@@ -15,9 +15,10 @@ use crate::program::intrinsic::Intrinsic;
 use crate::program::lang::{LangItem, LangTy};
 use crate::program::lazy::Lazy;
 use crate::program::reported::Reported;
-use crate::program::signature::{Arity, ResultSource, Signature};
-use crate::program::ty::{FnTy, ParamTy, ThreadMarks, TyId, TyKind, TysId};
-use crate::resolve::borrowed_from::{FromNamed, FromOf, FromParams};
+use crate::program::result_source::ResultOf;
+use crate::program::signature::{Arity, Signature};
+use crate::program::ty::{ParamTy, TyId, TyKind};
+use crate::resolve::borrowed_from::{FromOf, FromParams};
 use crate::resolve::{Resolver, SelfOf};
 
 impl Resolver<'_> {
@@ -152,48 +153,28 @@ impl Resolver<'_> {
             };
         }
         let mut tys = self.tys.clone();
-        let params = self.program.ty_lists.intern(&tys);
         let ret = match ret {
             Some(ret) => self.ty(ret, visibility),
             None => self.intern(TyKind::Unit),
         };
         let has_receiver = receiver?;
-        // An operation's result refers to what its other parameters do, and to nothing of the
-        // implementation, which the next operation may change.
-        let by_rule = if operation_of.is_some() && has_receiver {
-            let others = self.program.ty_lists.intern(&tys[1..]);
-            let others = FnTy {
-                params: others,
-                ret,
-                from: Program::NO_POSITIONS,
-                given: Program::NO_POSITIONS,
-                threads: ThreadMarks::NONE,
-            };
-            self.program.function_result_from(others, 1)
-        } else {
-            self.result_from(params, ret, has_receiver)
-        };
         let effects = effects?;
         self.effect_params_of(def, effects, &mut tys);
         let passed: Vec<DefId> = self.program.passed_effects(effects).collect();
+        let of = self.program.result_of(def, has_receiver);
         let named = FromParams {
             names: &names,
             effects: &passed,
             tys: &tys,
-            of: match self_of {
-                _ if !has_receiver => FromOf::Function,
-                _ if operation_of.is_some() => FromOf::Operation,
-                Some(SelfOf::Trait | SelfOf::Impl(_)) => FromOf::Trait,
+            of: match (of, self_of) {
+                (ResultOf::Operation, _) => FromOf::Operation,
+                (ResultOf::Method, Some(SelfOf::Trait | SelfOf::Impl(_))) => FromOf::Trait,
                 _ => FromOf::Function,
             },
         };
         let named = self.named_sources(from, named, ret)?;
-        let result_from = if from.is_empty() {
-            by_rule
-        } else {
-            let sources = self.sources_of(named, &tys);
-            self.beside_the_rule(from, sources, by_rule)?
-        };
+        let written = &tys[..names.len()];
+        let result_from = self.declared_sources(from, named, written, ret, of)?;
         let params = self.program.ty_lists.intern(&tys);
         let signature = Signature {
             params,
@@ -205,8 +186,6 @@ impl Resolver<'_> {
                 None => Arity::Fixed,
             },
             effects,
-            from: named.params,
-            is_from_inner: named.is_inner,
             result_from,
             given: Program::NO_POSITIONS,
         };
@@ -565,46 +544,6 @@ impl Resolver<'_> {
     pub(super) fn is_marker(&self, attribute: NodeId, name: &str) -> bool {
         let file = self.program.modules[self.module].file;
         self.program.bare_marker(file, attribute) == Some(name)
-    }
-
-    /// The parameters a function's result depends on, by `DESIGN.md`'s rules: a method's on
-    /// `self`, or on what that refers to where it is given by value; a function's on every
-    /// reference parameter. A result that holds no reference depends on nothing, and one with
-    /// nothing to depend on refers to the program's constant data.
-    fn result_from(&mut self, params: TysId, ret: TyId, has_receiver: bool) -> Id<[ResultSource]> {
-        if !has_receiver {
-            let fn_ty = FnTy {
-                params,
-                ret,
-                from: Program::NO_POSITIONS,
-                given: Program::NO_POSITIONS,
-                threads: ThreadMarks::NONE,
-            };
-            return self.program.function_result_from(fn_ty, 0);
-        }
-        if self.program.region_count(ret) == 0 {
-            return self.program.result_sources.intern(&[]);
-        }
-        let receiver = self.program.ty_lists[params][0];
-        let source = match self.program.types[receiver] {
-            TyKind::Ref { .. } => ResultSource::Borrow(0),
-            _ => ResultSource::Whole(0),
-        };
-        self.program.result_sources.intern(&[source])
-    }
-
-    /// What a result borrows from by the parameters `named`, of the types `tys`: a reference's
-    /// borrow, or what it refers to where `inner` names it, and of any other all it refers to.
-    fn sources_of(&mut self, named: FromNamed, tys: &[TyId]) -> Id<[ResultSource]> {
-        let program = &mut *self.program;
-        let source = |&nth: &u32| match program.types[tys[index::to_usize(nth)]] {
-            TyKind::Ref { .. } if named.is_inner && nth == 0 => ResultSource::Inner(nth),
-            TyKind::Ref { .. } => ResultSource::Borrow(nth),
-            _ => ResultSource::Whole(nth),
-        };
-        let params = &program.positions[named.params];
-        let sources: Vec<ResultSource> = params.iter().map(source).collect();
-        program.result_sources.intern(&sources)
     }
 
     /// Whether a type is one a method's `self` has: `Self`, `self_ty`, or a reference to it.

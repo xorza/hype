@@ -375,8 +375,6 @@ fn push_start(program: &mut Program, name: Symbol, at: DefId, mir: Mir) -> Insta
                 has_receiver: signature.has_receiver,
                 safety: signature.safety,
                 arity: signature.arity,
-                from: signature.from,
-                is_from_inner: signature.is_from_inner,
                 result_from: signature.result_from,
                 given: signature.given,
             ),

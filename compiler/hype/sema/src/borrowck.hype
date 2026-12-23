@@ -19,10 +19,10 @@ use mir.{
     Block, BlockId, Callee, ENTRY, LocalId, Mir, Operand, OperandsId, Place, Point, Projection,
     RESULT, Statement,
 }
-use mir.lower.Lowered
-use program.{NO_POSITIONS, Program}
+use mir.lower.{Lowered, Root}
+use program.Program
 use program.adt_region.{DeclaredRegion, Variance}
-use program.closure.{captures, result_borrows}
+use program.closure.captures
 use program.def.DefId
 use program.error.{Access, Ended, Lent, Outlived, ResultRule, SemaError}
 use program.generic_param.ParamOrigin
@@ -31,10 +31,11 @@ use program.regions.{
     declared_regions, given_variances, handed_params, nested_regions, params_in, region_count,
     region_variances,
 }
-use program.signature.{ResultSource, Signature}
+use program.result_source.{ResultOf, ResultSource, past_captures, result_of, rule_sources}
+use program.signature.Signature
 use program.specialize.specialized
 use program.ty.{ArgsId, FnTy, TyId}
-use program.used_effect.{is_shared_effect, operation_of, passed_effect}
+use program.used_effect.{is_shared_effect, passed_effect, written_count}
 use source.source_file.FileId
 use source.span.Location
 use std.alloc.Heap
@@ -103,8 +104,9 @@ struct LoanState {
 /// The check of one body's borrows.
 pub struct Borrowck {
     pub program: &Program,
-    /// The function the body is of, or the one the closure is written in.
+    /// The function the body is of, or the one the closure is written in, as `root` says.
     pub def: DefId,
+    root: Root,
     pub lowered: &Lowered,
     pub mir: &Mir,
     pub signature: Signature,
@@ -168,20 +170,21 @@ impl Borrowck {
     pub fn run(
         program: &Program,
         def: DefId,
+        root: Root,
         lowered: &Lowered,
         destroying: &BitSet[Block],
         signature: Signature,
-        file: FileId,
         errors: &mut Vec[SemaError],
     ) {
         let mir = &lowered.mir
         mut check = Borrowck(
             program:,
             def:,
+            root:,
             lowered:,
             mir:,
             signature:,
-            file:,
+            file: program.def_file(def),
             points: Points.new(program.heap, mir),
             regions: Regions.new(program, mir),
             loans: Table.new(program.heap),
@@ -515,7 +518,7 @@ impl Borrowck {
                         written.push(self.regions.nth(results, nth))
                     }
                 }
-                result_borrows(program, fn_ty, 1, &mut sources)
+                sources.push_all(past_captures(program, fn_ty.result_from).as_slice())
                 self.relate_given(fn_ty, args, results, at)
             },
             .Instance(..) | .Virtual(..) => { panic("a body is checked as it is lowered") },
@@ -531,7 +534,7 @@ impl Borrowck {
                 }
             }
             // A borrow of the value lasts no longer than what the value refers to.
-            if !(*source is .Borrow(..)) {
+            if !(*source is .Param(..) && program.types[ty] is .Ref(..)) {
                 for long in &self.param_regions(program.heap, self.taken.as_slice(), ty) {
                     for short in &written {
                         self.regions.outlives(*long, *short, at)
@@ -718,11 +721,10 @@ impl Borrowck {
         ty: TyId,
         regions: PlaceRegions,
     ) -> PlaceRegions {
-        let is_reference = program.types[ty] is .Ref(..)
-        match source {
-            .Borrow(..) => regions.first(),
-            .Inner(..) => if is_reference { regions.inner() } else { regions },
-            .Whole(..) => regions,
+        match source, program.types[ty] {
+            .Param(..), .Ref(..) => regions.first(),
+            .Inner(..), .Ref(..) => regions.inner(),
+            _, _ => regions,
         }
     }
 
@@ -952,11 +954,10 @@ impl Borrowck {
     /// impl whose trait's own signature does not write it: it is of what the impl gives for an
     /// associated type or a parameter.
     fn hidden_sources(self: &Self, position: usize) -> Option[Id[[ResultSource]]] {
-        let def = match specialized(self.program, self.def) {
-            Some(instance) => instance.def,
-            None => self.def,
+        if self.root is .Closure(..) {
+            return None
         }
-        let hidden = self.program.impl_results.get(&def)?
+        let hidden = self.program.impl_results.get(&self.declared_def())?
         mut next = 0_usize
         mut is_hidden = false
         declared_regions(self.program, hidden.declared, self.signature.ret, |region, count| {
@@ -966,6 +967,14 @@ impl Borrowck {
             next += count
         })
         is_hidden.then(|| hidden.from)
+    }
+
+    /// The function as it is declared, of an instance the one it is of.
+    fn declared_def(self: &Self) -> DefId {
+        match specialized(self.program, self.def) {
+            Some(instance) => instance.def,
+            None => self.def,
+        }
     }
 
     /// The rule of `DESIGN.md` that gives the function's result the sources of its region
@@ -984,23 +993,28 @@ impl Borrowck {
         if self.hidden_sources(position) is Some(_) {
             return ResultRule.Assoc
         }
-        if self.signature.from != NO_POSITIONS {
+        if self.root is .Closure(..) {
+            return ResultRule.Closure
+        }
+        // The rule goes by the types as they are declared, which an instance has others for.
+        let program = self.program
+        let def = self.declared_def()
+        let signature = program.signature(def)
+        let params = &program.ty_lists.get(signature.params)[..written_count(program, signature)]
+        let of = result_of(program, def, signature.has_receiver)
+        let by_rule = rule_sources(program, params, signature.ret, of)
+        if program.result_sources.get(signature.result_from) != by_rule.as_slice() {
             return ResultRule.From
         }
-        if operation_of(self.program, self.def) is Some(_) {
-            return ResultRule.Operation
-        }
-        let sources = self.program.result_sources.get(self.signature.result_from)
-        if sources.is_empty() {
-            return ResultRule.Constant
-        }
-        if sources.len() > 1 || !self.signature.has_receiver {
-            return ResultRule.Params
-        }
-        match sources[0] {
-            .Borrow(0) => ResultRule.SelfBorrow,
-            .Whole(0) => ResultRule.SelfInner,
-            _ => ResultRule.Params,
+        match of {
+            .Operation => ResultRule.Operation,
+            _ if by_rule.is_empty() => ResultRule.Constant,
+            .Function => ResultRule.Params,
+            .Method => if program.types[params[0]] is .Ref(..) {
+                ResultRule.SelfBorrow
+            } else {
+                ResultRule.SelfInner
+            },
         }
     }
 

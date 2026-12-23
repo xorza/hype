@@ -10,6 +10,7 @@ use crate::program::Program;
 use crate::program::comptime_value::GlobalId;
 use crate::program::def::DefId;
 use crate::program::package::Symbol;
+use crate::program::result_source::ResultSource;
 use crate::program::ty::{ArgsId, PositionsId, TyId, TyKind};
 use crate::value::ValueId;
 use crate::value::bin_op::BinOp;
@@ -60,8 +61,8 @@ pub(crate) struct ClosureBody {
     pub(crate) captures: Range<u32>,
     pub(crate) env: Env,
     pub(crate) ret: TyId,
-    /// The parameters of its own that its `fn` type says `ret` borrows from.
-    pub(crate) from: PositionsId,
+    /// The parameters of its own that its `fn` type says `ret` depends on.
+    pub(crate) result_from: Id<[ResultSource]>,
     /// The regions of `ret` that its `fn` type says are given.
     pub(crate) given: PositionsId,
 }

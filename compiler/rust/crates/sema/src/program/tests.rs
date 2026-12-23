@@ -129,7 +129,7 @@ struct Of { columns: Columns[Player], networked: Networked[Player], none: Column
 /// The layout of the struct `name` of a program checked, and where each field starts.
 #[test]
 fn a_result_depends_on_what_design_md_s_rules_say() {
-    use ResultSource::{Borrow, Inner, Whole};
+    use ResultSource::{Inner, Param};
 
     let (mut program, package) = package(&named(""));
     // `DESIGN.md`'s Lifetimes example, `Buf` standing in for a `Vec`: it owns what it
@@ -215,31 +215,31 @@ impl Shown {
     // A function's result depends on every reference parameter, and on nothing where
     // it holds no reference or no parameter is one: a struct of references by value is
     // none.
-    assert_eq!(sources("pick"), [Borrow(0), Borrow(1)]);
-    assert_eq!(sources("with_input"), [Borrow(0)]);
+    assert_eq!(sources("pick"), [Param(0), Param(1)]);
+    assert_eq!(sources("with_input"), [Param(0)]);
     assert_eq!(sources("count"), []);
     assert_eq!(sources("constant"), []);
-    assert_eq!(sources("unowned"), [Borrow(1)]);
-    assert_eq!(sources("mixed"), [Borrow(1), Borrow(3)]);
+    assert_eq!(sources("unowned"), [Param(1)]);
+    assert_eq!(sources("mixed"), [Param(1), Param(3)]);
     // `from` says it otherwise, and of a parameter by value names all that it refers to.
-    assert_eq!(sources("named"), [Borrow(1)]);
-    assert_eq!(sources("out_of"), [Whole(0), Borrow(2)]);
+    assert_eq!(sources("named"), [Param(1)]);
+    assert_eq!(sources("out_of"), [Param(0), Param(2)]);
     // A method's depends on `self`, whatever its struct holds.
-    assert_eq!(sources("name"), [Borrow(0)]);
+    assert_eq!(sources("name"), [Param(0)]);
     assert_eq!(sources("heal"), []);
-    assert_eq!(sources("first"), [Borrow(0)]);
-    assert_eq!(sources("rest"), [Borrow(0)]);
-    assert_eq!(sources("bytes"), [Borrow(0)]);
-    assert_eq!(sources("deep"), [Borrow(0)]);
-    assert_eq!(sources("pos"), [Borrow(0)]);
-    assert_eq!(sources("lexed"), [Borrow(0)]);
-    assert_eq!(sources("shown"), [Borrow(0)]);
+    assert_eq!(sources("first"), [Param(0)]);
+    assert_eq!(sources("rest"), [Param(0)]);
+    assert_eq!(sources("bytes"), [Param(0)]);
+    assert_eq!(sources("deep"), [Param(0)]);
+    assert_eq!(sources("pos"), [Param(0)]);
+    assert_eq!(sources("lexed"), [Param(0)]);
+    assert_eq!(sources("shown"), [Param(0)]);
     // `inner(self)` names what that refers to, as a `self` given by value does alone.
     assert_eq!(sources("next"), [Inner(0)]);
-    assert_eq!(sources("into_input"), [Whole(0)]);
+    assert_eq!(sources("into_input"), [Param(0)]);
     assert_eq!(sources("set_input"), []);
-    assert_eq!(sources("either"), [Whole(0), Borrow(1)]);
-    assert_eq!(sources("into_rest"), [Whole(0)]);
+    assert_eq!(sources("either"), [Param(0), Param(1)]);
+    assert_eq!(sources("into_rest"), [Param(0)]);
 }
 
 fn struct_layout(program: &mut Program, name: &str) -> (Option<Layout>, Vec<u64>) {

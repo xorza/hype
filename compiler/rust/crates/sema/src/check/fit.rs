@@ -519,8 +519,8 @@ impl Checker<'_> {
             }
             (TyKind::Fn(found), TyKind::Fn(expected)) => {
                 found.threads == expected.threads
-                    && found.from == expected.from
                     && self.takes_and_returns(found, expected)
+                    && found.result_from == expected.result_from
                     && self.settled_given(found.ret, found.given)
                         == self.settled_given(expected.ret, expected.given)
             }

@@ -13,6 +13,7 @@ use crate::program::impl_block::{ImplOf, Owner};
 use crate::program::instance::Instance;
 use crate::program::lazy::Lazy;
 use crate::program::module::{Module, ModuleId};
+use crate::program::result_source::{ResultOf, ResultSource};
 use crate::program::solve::Step;
 use crate::program::trait_ref::TraitRef;
 use crate::program::ty::{Arg, ArgsId, ClosureTy, DynTy, FnTy, ThreadMarks, TyId, TyKind, VarKind};
@@ -512,21 +513,28 @@ impl fmt::Display for TyName<'_> {
             TyKind::Fn(FnTy {
                 params,
                 ret,
-                from,
+                result_from,
+                given,
                 threads,
-                ..
             }) => {
                 let program = self.program;
                 let written = index::to_usize(program.fn_written_count(params));
                 let (params, passed) = program.ty_lists[params].split_at(written);
                 f.write_str("fn(")?;
                 // A type has no names for its parameters: they are told by their positions.
-                let from = &program.positions[from];
+                let sources = &program.result_sources[result_from];
+                // What is written so with no `from`, and one of nothing but what is given, which
+                // none says.
+                let is_given =
+                    index::to_usize(program.region_count(ret)) == program.positions[given].len();
+                let is_by_rule =
+                    is_given || program.rule_sources(params, ret, ResultOf::Function) == *sources;
+                let from = if is_by_rule { &[] } else { sources };
                 for (nth, &param) in (0..).zip(params) {
                     if nth > 0 {
                         f.write_str(", ")?;
                     }
-                    if from.contains(&nth) {
+                    if from.iter().any(|source| source.param() == nth) {
                         write!(f, "p{nth}: ")?;
                     }
                     self.part(param).fmt(f)?;
@@ -535,14 +543,17 @@ impl fmt::Display for TyName<'_> {
                 if program.types[ret] != TyKind::Unit {
                     write!(f, " -> {}", self.part(ret))?;
                 }
-                for (place, &nth) in from.iter().enumerate() {
+                for (place, &source) in from.iter().enumerate() {
                     f.write_str(match (place, from.len()) {
                         (0, 1) => " from ",
                         (0, _) => " from (",
                         _ => ", ",
                     })?;
-                    match nth.checked_sub(index::from_usize(written)) {
-                        None => write!(f, "p{nth}")?,
+                    match source.param().checked_sub(index::from_usize(written)) {
+                        None => match source {
+                            ResultSource::Param(nth) => write!(f, "p{nth}")?,
+                            ResultSource::Inner(nth) => write!(f, "inner(p{nth})")?,
+                        },
                         Some(nth) => {
                             let effect = program.effect_of_pair(passed[index::to_usize(nth)]);
                             self.def(effect.expect("counted as one"), f)?;

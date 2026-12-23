@@ -20,7 +20,6 @@ impl View {
     fn known(self: &Self) -> &Str from self { self.text }
     fn known_value(self: Self) -> &Str from self { self.text }
     fn by_value(self: Self) -> &Str from inner(self) { self.text }
-    fn inner_other(self: &Self, view: &View) -> &Str from inner(view) { view.text }
     fn both(self: &Self) -> &Str from (self, inner(self)) { self.text }
     fn other(self: &Self, text: &Str) -> &Str { text }
     fn from_other(self: &Self, text: &Str) -> &Str from text { self.text }

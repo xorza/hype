@@ -7,6 +7,7 @@ use program.comptime_value.{Global, GlobalId}
 use program.def.DefId
 use program.names.{args_text, def_path, item_name, ty_name, value_text}
 use program.package.Symbol
+use program.result_source.ResultSource
 use program.subst.is_broken
 use program.ty.{ArgsId, PositionsId, TyId, TyKind}
 use std.cmp.Eq
@@ -66,8 +67,8 @@ pub struct ClosureBody {
     pub captures: Run,
     pub env: Env,
     pub ret: TyId,
-    /// The parameters of its own that its `fn` type says `ret` borrows from.
-    pub from: PositionsId,
+    /// The parameters of its own that its `fn` type says `ret` depends on.
+    pub result_from: Id[[ResultSource]],
     /// The regions of `ret` that its `fn` type says are given.
     pub given: PositionsId,
 }

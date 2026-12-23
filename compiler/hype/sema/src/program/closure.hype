@@ -1,13 +1,10 @@
 //! What the program keeps of closures and `fn` types: the captures of each closure type, and
-//! what a call through a `fn` depends on.
+//! which regions of a `fn`'s result are given.
 
-use collections.id.Id
 use program.Program
-use program.regions.{declared_regions, region_count}
-use program.signature.ResultSource
+use program.regions.declared_regions
 use program.subst.subst
 use program.ty.{ArgsId, ClosureTy, FnTy, PositionsId, TyId, TysId}
-use program.used_effect.effect_of_pair
 use std.iter.Iterator
 use std.panic.panic
 use std.vec.Vec
@@ -51,7 +48,7 @@ pub fn subst_fn(program: &mut Program, fn_ty: FnTy, args: ArgsId) -> FnTy {
     FnTy(
         params: subst_tys(program, fn_ty.params, args),
         ret:,
-        from: fn_ty.from,
+        result_from: fn_ty.result_from,
         given: given_through(program, fn_ty.ret, fn_ty.given, ret),
         threads: fn_ty.threads,
     )
@@ -98,42 +95,4 @@ pub fn given_in(program: &Program, declared: TyId, given: PositionsId, ret: TyId
         next += count
     })
     given
-}
-
-/// The parameters of a function or a `fn`, of the type `fn_ty`, that its result depends on
-/// where the result holds a reference of the call's: those `from` names, and by `DESIGN.md`'s
-/// rule each reference parameter. They are counted from `first`, where the first of them stands
-/// among what the call is given.
-pub fn function_result_from(
-    program: &mut Program,
-    fn_ty: FnTy,
-    first: usize,
-) -> Id[[ResultSource]] {
-    mut sources: Vec[ResultSource] = Vec.new(program.heap)
-    result_borrows(program, fn_ty, first, &mut sources)
-    program.result_sources.intern(sources.as_slice())
-}
-
-/// What [`Self::function_result_from`] finds, before it is kept.
-pub fn result_borrows(program: &Program, fn_ty: FnTy, first: usize, out: &mut Vec[ResultSource]) {
-    let given = program.positions.get(fn_ty.given).len()
-    let holds = region_count(program, fn_ty.ret) > given
-    if !holds {
-        return
-    }
-    let params = program.ty_lists.get(fn_ty.params)
-    let named = program.positions.get(fn_ty.from)
-    for nth in 0..params.len() {
-        let is_reference = program.types[params[nth]] is .Ref(..)
-        let is_source = if named.is_empty() {
-            is_reference && effect_of_pair(program, params[nth]) is None
-        } else {
-            named.contains(&nth)
-        }
-        if is_source && is_reference {
-            out.push(ResultSource.Borrow(first + nth))
-        } else if is_source {
-            out.push(ResultSource.Whole(first + nth))
-        }
-    }
 }

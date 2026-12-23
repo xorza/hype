@@ -3,6 +3,7 @@ use syntax::{FloatType, IntType, Mutability};
 
 use crate::program::def::DefId;
 use crate::program::package::Symbol;
+use crate::program::result_source::ResultSource;
 use crate::value::ValueId;
 
 pub type TyId = Id<TyKind>;
@@ -113,9 +114,8 @@ pub struct DynTy {
 pub struct FnTy {
     pub(crate) params: TysId,
     pub(crate) ret: TyId,
-    /// The parameters `from` names, which the result borrows from: none where the rule of
-    /// `DESIGN.md` says which.
-    pub(crate) from: PositionsId,
+    /// The parameters the result lives no longer than, as a `Signature` has them.
+    pub(crate) result_from: Id<[ResultSource]>,
     /// The regions of the result that an argument put in for a type parameter brought: they are
     /// the same at each call, and none is of what the call is given. Each other one the type's
     /// declaration writes, so it is of the call's arguments, as Rust's

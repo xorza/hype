@@ -1,0 +1,70 @@
+//- package
+name = "corpus.inner"
+//- main
+// `inner` names what any parameter given as a reference refers to, which may be held as that
+// changes.
+struct Parser { text: &Str, at: i64 }
+
+fn skip_word(p: &mut Parser) -> &Str from inner(p) {
+    p.at += 1
+    p.text
+}
+
+fn both(a: &Str, b: &Str) { }
+
+fn two_words(p: &mut Parser) {
+    let a = skip_word(p)
+    let b = skip_word(p)
+    both(a, b)
+}
+
+fn beyond(mut p: Parser) -> &Str from p { skip_word(&mut p) }
+
+fn or_other(n: &i64, p: &Parser, other: &Str) -> &Str from (inner(p), other) {
+    if *n > 0 { p.text } else { other }
+}
+
+// What a value of a type parameter refers to is what it may name.
+trait Named { fn name(self: &Self) -> &Str from inner(self) }
+
+impl Named for Parser { fn name(self: &Self) -> &Str from inner(self) { self.text } }
+
+fn name_of[T: Named](other: &i64, of: &T) -> &Str from inner(of) { of.name() }
+fn behind(n: &i64, of: &&i64) -> &i64 from inner(of) { *of }
+
+trait Read { fn read(self: &Self, p: &mut Parser) -> &Str from inner(p) }
+
+struct Reader { count: i64 }
+
+impl Read for Reader {
+    fn read(self: &Self, p: &mut Parser) -> &Str from inner(p) { skip_word(p) }
+}
+
+fn read_twice(reader: &dyn Read, p: &mut Parser) {
+    let a = reader.read(p)
+    let b = reader.read(p)
+    both(a, b)
+}
+
+effect Words { fn next(self: &mut Self, p: &mut Parser) -> &Str from inner(p) }
+
+fn next_two(p: &mut Parser) uses Words {
+    let a = Words.next(p)
+    let b = Words.next(p)
+    both(a, b)
+}
+
+// A `fn` type says it too, and takes what depends on no more than it says.
+fn call_twice(f: &fn(p: &mut Parser) -> &Str from inner(p), p: &mut Parser) {
+    let a = f(p)
+    let b = f(p)
+    both(a, b)
+}
+
+fn call_once(f: &fn(&mut Parser) -> &Str, p: &mut Parser) { f(p).drop() }
+
+fn passed(p: &mut Parser) {
+    call_twice(skip_word, p)
+    call_twice(|p| p.text, p)
+    call_once(skip_word, p)
+}

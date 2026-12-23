@@ -6,12 +6,11 @@ use alloc::vec::Vec;
 use collections::{Id, index};
 use syntax::{Node, NodeId, NodeList, TokenId};
 
-use crate::program::Program;
 use crate::program::def::DefId;
 use crate::program::error::{FromWhy, SemaError};
 use crate::program::reported::Reported;
-use crate::program::signature::ResultSource;
-use crate::program::ty::{FnTy, PositionsId, ThreadMarks, TyId, TyKind};
+use crate::program::result_source::{ResultOf, ResultSource};
+use crate::program::ty::{TyId, TyKind};
 use crate::resolve::Resolver;
 
 /// What is written after the parameters of a `fn` type: its result, `()` where it has none, and
@@ -20,15 +19,6 @@ use crate::resolve::Resolver;
 pub(super) struct Returned {
     pub(super) ret: Option<NodeId>,
     pub(super) from: NodeList,
-}
-
-/// What `from` names.
-#[derive(Debug, Clone, Copy, PartialEq, Eq)]
-pub(super) struct FromNamed {
-    /// The positions of the parameters: none where nothing is written.
-    pub(super) params: PositionsId,
-    /// Whether the first is named by `inner(self)`.
-    pub(super) is_inner: bool,
 }
 
 /// The parameters `from` may name.
@@ -55,88 +45,106 @@ pub(super) enum FromOf {
 }
 
 impl Resolver<'_> {
-    /// The parameters that `from` names for a result of the type `ret`.
+    /// What `from` names for a result of the type `ret`, in the order of the parameters: `None`
+    /// where nothing is written.
     pub(super) fn named_sources(
         &mut self,
         from: NodeList,
         params: FromParams<'_>,
         ret: TyId,
-    ) -> Result<FromNamed, Reported> {
-        let mut is_inner = false;
+    ) -> Result<Option<Id<[ResultSource]>>, Reported> {
         if from.is_empty() {
-            return Ok(FromNamed {
-                params: Program::NO_POSITIONS,
-                is_inner,
-            });
+            return Ok(None);
         }
         if self.program.types[ret] != TyKind::Error && self.program.region_count(ret) == 0 {
             let at = self.at_run(self.nth(from, 0), self.nth(from, from.len() - 1));
             let why = FromWhy::NoResult;
             return Err(self.error(SemaError::From { why, at }));
         }
-        let mut positions: Vec<(u32, NodeId)> = Vec::with_capacity(index::to_usize(from.len()));
+        let mut sources: Vec<(ResultSource, NodeId)> =
+            Vec::with_capacity(index::to_usize(from.len()));
         for nth in 0..from.len() {
-            let node = self.nth(from, nth);
-            let at = self.at(node);
-            let (node, names_inner) = match self.node(node) {
+            let written = self.nth(from, nth);
+            let at = self.at(written);
+            let (node, names_inner) = match self.node(written) {
                 Node::Inner { param } => (param, true),
-                _ => (node, false),
+                _ => (written, false),
             };
-            let name = self.token_text(self.first_token(node));
-            let written = |&token: &Option<TokenId>| {
-                token.is_some_and(|token| self.token_text(token) == name)
-            };
-            let position = params.names.iter().position(written).or_else(|| {
-                let is_named = |&effect: &DefId| self.program.name(effect) == name;
-                let mut effects = params.effects.iter().copied();
-                let nth = effects.position(|effect| is_named(&effect))?;
-                // Two of one name, of two modules, are told apart by no word here.
-                (!effects.any(|effect| is_named(&effect))).then_some(params.names.len() + nth)
-            });
-            let Some(position) = position else {
+            let Some(position) = self.position_named(params, node) else {
                 let name = self.symbol(self.first_token(node));
                 let why = FromWhy::NoParam(name);
                 return Err(self.error(SemaError::From { why, at }));
             };
-            if let Some(nth) = position.checked_sub(params.names.len())
-                && !self.program.is_shared_effect(params.effects[nth])
-            {
-                let why = FromWhy::Effect(params.effects[nth]);
-                return Err(self.error(SemaError::From { why, at }));
-            }
-            let is_self = position == 0 && name == "self";
-            let ty = params.tys[position];
-            let position = index::from_usize(position);
-            if let Some(&(_, first)) = positions.iter().find(|&&(other, _)| other == position) {
+            let param = index::from_usize(position);
+            let is_param = |(source, _): &&(ResultSource, NodeId)| source.param() == param;
+            if let Some(&(_, first)) = sources.iter().find(is_param) {
                 let first = self.at(first);
                 return Err(self.error(SemaError::WrittenTwice { at, first }));
             }
-            let why = match params.of {
-                FromOf::Operation if is_self => Some(FromWhy::Implementation),
-                _ if names_inner && !is_self => Some(FromWhy::InnerOther),
-                of => match self.program.types[ty] {
-                    TyKind::Ref { pointee, .. } if names_inner => {
-                        let is_known = of != FromOf::Trait && !self.may_refer(pointee);
-                        is_known.then_some(FromWhy::NoReference(pointee))
-                    }
-                    TyKind::Ref { .. } | TyKind::Error => None,
-                    _ if names_inner => Some(FromWhy::InnerByValue),
-                    _ if of == FromOf::Trait && is_self || self.may_refer(ty) => None,
-                    _ => Some(FromWhy::NoReference(ty)),
-                },
-            };
-            if let Some(why) = why {
+            if let Some(why) = self.refused(params, node, names_inner, position) {
                 return Err(self.error(SemaError::From { why, at }));
             }
-            is_inner |= names_inner;
-            positions.push((position, node));
+            let source = if names_inner {
+                ResultSource::Inner(param)
+            } else {
+                ResultSource::Param(param)
+            };
+            sources.push((source, written));
         }
-        positions.sort_unstable_by_key(|&(position, _)| position);
-        let positions: Vec<u32> = positions.iter().map(|&(position, _)| position).collect();
-        Ok(FromNamed {
-            params: self.program.positions.intern(&positions),
-            is_inner,
+        sources.sort_unstable_by_key(|(source, _)| source.param());
+        let sources: Vec<ResultSource> = sources.iter().map(|&(source, _)| source).collect();
+        Ok(Some(self.program.result_sources.intern(&sources)))
+    }
+
+    /// The parameter or the effect of the name at `node`, by its position.
+    fn position_named(&self, params: FromParams<'_>, node: NodeId) -> Option<usize> {
+        let name = self.token_text(self.first_token(node));
+        let written =
+            |&token: &Option<TokenId>| token.is_some_and(|token| self.token_text(token) == name);
+        params.names.iter().position(written).or_else(|| {
+            let is_named = |&effect: &DefId| self.program.name(effect) == name;
+            let mut effects = params.effects.iter().copied();
+            let nth = effects.position(|effect| is_named(&effect))?;
+            // Two of one name, of two modules, are told apart by no word here.
+            (!effects.any(|effect| is_named(&effect))).then_some(params.names.len() + nth)
         })
+    }
+
+    /// Why no result borrows from the parameter at `position`, named at `node`, by `inner` where
+    /// `names_inner`, where one does not.
+    fn refused(
+        &mut self,
+        params: FromParams<'_>,
+        node: NodeId,
+        names_inner: bool,
+        position: usize,
+    ) -> Option<FromWhy> {
+        if let Some(nth) = position.checked_sub(params.names.len()) {
+            let effect = params.effects[nth];
+            return if names_inner {
+                Some(FromWhy::InnerEffect(effect))
+            } else {
+                (!self.program.is_shared_effect(effect)).then_some(FromWhy::Effect(effect))
+            };
+        }
+        let is_self = position == 0 && self.token_text(self.first_token(node)) == "self";
+        if is_self && params.of == FromOf::Operation {
+            return Some(FromWhy::Implementation);
+        }
+        let is_of_trait = is_self && params.of == FromOf::Trait;
+        let ty = params.tys[position];
+        match self.program.types[ty] {
+            TyKind::Error => None,
+            TyKind::Ref { .. } if !names_inner => None,
+            TyKind::Ref { pointee, .. } => {
+                (!is_of_trait && !self.may_refer(pointee)).then_some(FromWhy::NoReference(pointee))
+            }
+            _ if names_inner => {
+                let name = self.symbol(self.first_token(node));
+                Some(FromWhy::InnerByValue(name))
+            }
+            _ => (!is_of_trait && !self.may_refer(ty)).then_some(FromWhy::NoReference(ty)),
+        }
     }
 
     /// Whether a value of the type may refer to anything: it holds a reference, or a value of a
@@ -147,24 +155,33 @@ impl Resolver<'_> {
         may
     }
 
-    /// What `sources`, a function's by what `from` names, is, where the rule of `DESIGN.md` says
-    /// `by_rule`: an error where that is the same.
-    pub(super) fn beside_the_rule(
+    /// What the result of the type `ret` of a declaration depends on, which writes parameters of
+    /// the types `written`: `named`, what `from` names, and by the rule of `DESIGN.md` for `of`
+    /// where none is written. One that says what the rule does is an error.
+    pub(super) fn declared_sources(
         &mut self,
         from: NodeList,
-        sources: Id<[ResultSource]>,
-        by_rule: Id<[ResultSource]>,
+        named: Option<Id<[ResultSource]>>,
+        written: &[TyId],
+        ret: TyId,
+        of: ResultOf,
     ) -> Result<Id<[ResultSource]>, Reported> {
-        if sources != by_rule {
-            return Ok(sources);
+        let by_rule = self.program.rule_sources(written, ret, of);
+        let by_rule = self.program.result_sources.intern(&by_rule);
+        match named {
+            None => Ok(by_rule),
+            Some(named) if named != by_rule => Ok(named),
+            Some(_) => {
+                let at = self.at_run(self.nth(from, 0), self.nth(from, from.len() - 1));
+                let why = FromWhy::Known;
+                Err(self.error(SemaError::From { why, at }))
+            }
         }
-        let at = self.at_run(self.nth(from, 0), self.nth(from, from.len() - 1));
-        let why = FromWhy::Known;
-        Err(self.error(SemaError::From { why, at }))
     }
 
-    /// What `from` names in a `fn` type of the parameters `names`, the effects `effects`, the types
-    /// `tys` of both and the result `ret`: each parameter that has a name is one it names.
+    /// What the result of a `fn` type depends on, of the parameters `names`,
+    /// the effects `effects`, the types `tys` of both and the result `ret`: each parameter that
+    /// has a name is one `from` names.
     pub(super) fn fn_from(
         &mut self,
         from: NodeList,
@@ -172,39 +189,23 @@ impl Resolver<'_> {
         effects: &[DefId],
         tys: &[TyId],
         ret: TyId,
-    ) -> Result<PositionsId, Reported> {
+    ) -> Result<Id<[ResultSource]>, Reported> {
         let params = FromParams {
             names,
             effects,
             tys,
             of: FromOf::Function,
         };
-        let positions = self.named_sources(from, params, ret)?.params;
-        for (nth, name) in (0..).zip(names) {
-            if let &Some(name) = name
-                && !self.program.positions[positions].contains(&nth)
-            {
-                let at = self.at_token(name);
-                let why = FromWhy::Unnamed;
-                return Err(self.error(SemaError::From { why, at }));
-            }
+        let named = self.named_sources(from, params, ret)?;
+        let sources = named.map_or(&[][..], |named| &self.program.result_sources[named]);
+        let is_named = |nth: u32| sources.iter().any(|source| source.param() == nth);
+        let mut unnamed = (0..).zip(names).filter(|&(nth, _)| !is_named(nth));
+        if let Some(name) = unnamed.find_map(|(_, &name)| name) {
+            let at = self.at_token(name);
+            let why = FromWhy::Unnamed;
+            return Err(self.error(SemaError::From { why, at }));
         }
-        if !from.is_empty() {
-            let fn_ty = FnTy {
-                params: self.program.ty_lists.intern(tys),
-                ret,
-                from: positions,
-                given: Program::NO_POSITIONS,
-                threads: ThreadMarks::NONE,
-            };
-            let sources = self.program.function_result_from(fn_ty, 0);
-            let from_rule = FnTy {
-                from: Program::NO_POSITIONS,
-                ..fn_ty
-            };
-            let by_rule = self.program.function_result_from(from_rule, 0);
-            self.beside_the_rule(from, sources, by_rule)?;
-        }
-        Ok(positions)
+        let written = &tys[..names.len()];
+        self.declared_sources(from, named, written, ret, ResultOf::Function)
     }
 }

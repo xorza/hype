@@ -1,6 +1,7 @@
 use collections.id.Id
 use program.def.DefId
 use program.package.Symbol
+use program.result_source.ResultSource
 use std.cmp.Eq
 use std.fmt.{Show, Writer}
 use std.hash.Hash
@@ -101,9 +102,8 @@ pub struct DynTy { pub def: DefId, pub args: ArgsId, pub threads: ThreadMarks }
 pub struct FnTy {
     pub params: TysId,
     pub ret: TyId,
-    /// The parameters `from` names, which the result borrows from: none where the rule of
-    /// `DESIGN.md` says which.
-    pub from: PositionsId,
+    /// The parameters the result lives no longer than, as a `Signature` has them.
+    pub result_from: Id[[ResultSource]],
     /// The regions of the result that an argument put in for a type parameter brought: they are
     /// the same at each call, and none is of what the call is given. Each other one the type's
     /// declaration writes, so it is of the call's arguments.

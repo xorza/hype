@@ -19,7 +19,8 @@ use crate::program::instance::DefaultTaken;
 use crate::program::lang::LangItem;
 use crate::program::lazy::Lazy;
 use crate::program::reported::Reported;
-use crate::program::signature::{ImplResult, ResultSource, Signature};
+use crate::program::result_source::ResultSource;
+use crate::program::signature::{ImplResult, Signature};
 use crate::program::solve::{Step, Unmet};
 use crate::program::trait_ref::{Bound, TraitRef};
 use crate::program::ty::{
@@ -819,7 +820,7 @@ impl Resolver<'_> {
             let receiver = self.program.ty_lists[expected.params][0];
             &[match self.program.types[receiver] {
                 TyKind::Ref { .. } => ResultSource::Inner(0),
-                _ => ResultSource::Whole(0),
+                _ => ResultSource::Param(0),
             }][..]
         } else {
             &[]
@@ -869,8 +870,16 @@ impl Resolver<'_> {
             is_same &= bound == expected;
         }
         is_same &= signature.effects == expected.effects;
-        is_same &= signature.from == expected.from;
-        is_same &= signature.is_from_inner == expected.is_from_inner;
+        // Where the trait's result writes no reference, the impl's names none of its own either.
+        is_same &= if self.program.region_count(expected.ret) == 0 {
+            let of = self.program.result_of(def, signature.has_receiver);
+            let written = index::to_usize(self.program.written_count(signature));
+            let written = &self.program.ty_lists[signature.params][..written];
+            let by_rule = self.program.rule_sources(written, signature.ret, of);
+            self.program.result_sources[signature.result_from] == *by_rule
+        } else {
+            signature.result_from == expected.result_from
+        };
         if !is_same {
             self.error(SemaError::ImplSignature { at, declared });
         }

@@ -1,0 +1,158 @@
+main.skip_word(p: &mut Parser) -> &Str
+  Block: &Str
+    Assign Add: ()
+      Field at: i64
+        Deref: Parser
+          Binding p: &mut Parser
+      Literal 1: i64
+    value: Field text: &Str
+      Deref: Parser
+        Binding p: &mut Parser
+main.both(a: &Str, b: &Str) -> ()
+  Block: ()
+main.two_words(p: &mut Parser) -> ()
+  Block: ()
+    Let a: &Str
+      Call skip_word: &Str
+        Ref mut: &mut Parser
+          Deref: Parser
+            Binding p: &mut Parser
+    Let b: &Str
+      Call skip_word: &Str
+        Ref mut: &mut Parser
+          Deref: Parser
+            Binding p: &mut Parser
+    value: Call both: ()
+      Binding a: &Str
+      Binding b: &Str
+main.beyond(mut p: Parser) -> &Str
+  Block: &Str
+    value: Call skip_word: &Str
+      Ref mut: &mut Parser
+        Binding p: Parser
+main.or_other(n: &i64, p: &Parser, other: &Str) -> &Str
+  Block: &Str
+    value: If: &Str
+      cond: Gt: bool
+        Deref: i64
+          Binding n: &i64
+        Literal 0: i64
+      then: Block: &Str
+        value: Field text: &Str
+          Deref: Parser
+            Binding p: &Parser
+      else: Block: &Str
+        value: Binding other: &Str
+main.<Parser as Named>.name(self: &Parser) -> &Str
+  Block: &Str
+    value: Field text: &Str
+      Deref: Parser
+        Binding self: &Parser
+main.name_of(other: &i64, of: &T) -> &Str
+  Block: &Str
+    value: Call Named.name[T]: &Str
+      Binding of: &T
+main.behind(n: &i64, of: &&i64) -> &i64
+  Block: &i64
+    value: Deref: &i64
+      Binding of: &&i64
+main.<Reader as Read>.read(self: &Reader, p: &mut Parser) -> &Str
+  Block: &Str
+    value: Call skip_word: &Str
+      Ref mut: &mut Parser
+        Deref: Parser
+          Binding p: &mut Parser
+main.read_twice(reader: &dyn Read, p: &mut Parser) -> ()
+  Block: ()
+    Let a: &Str
+      Call Read.read[dyn Read]: &Str
+        Binding reader: &dyn Read
+        Ref mut: &mut Parser
+          Deref: Parser
+            Binding p: &mut Parser
+    Let b: &Str
+      Call Read.read[dyn Read]: &Str
+        Binding reader: &dyn Read
+        Ref mut: &mut Parser
+          Deref: Parser
+            Binding p: &mut Parser
+    value: Call both: ()
+      Binding a: &Str
+      Binding b: &Str
+main.next_two(p: &mut Parser, Words: &impl Words) -> ()
+  Block: ()
+    Let a: &Str
+      Call Words.next[impl Words]: &Str
+        Implementation: &mut impl Words
+          Binding Words: &impl Words
+        Ref mut: &mut Parser
+          Deref: Parser
+            Binding p: &mut Parser
+    Let b: &Str
+      Call Words.next[impl Words]: &Str
+        Implementation: &mut impl Words
+          Binding Words: &impl Words
+        Ref mut: &mut Parser
+          Deref: Parser
+            Binding p: &mut Parser
+    value: Call both: ()
+      Binding a: &Str
+      Binding b: &Str
+main.call_twice(f: &fn(p0: &mut Parser) -> &Str from inner(p0), p: &mut Parser) -> ()
+  Block: ()
+    Let a: &Str
+      CallFn: &Str
+        Ref mut: &mut Parser
+          Deref: Parser
+            Binding p: &mut Parser
+        Binding f: &fn(p0: &mut Parser) -> &Str from inner(p0)
+    Let b: &Str
+      CallFn: &Str
+        Ref mut: &mut Parser
+          Deref: Parser
+            Binding p: &mut Parser
+        Binding f: &fn(p0: &mut Parser) -> &Str from inner(p0)
+    value: Call both: ()
+      Binding a: &Str
+      Binding b: &Str
+main.call_once(f: &fn(&mut Parser) -> &Str, p: &mut Parser) -> ()
+  Block: ()
+    value: Drop: ()
+      CallFn: &Str
+        Ref mut: &mut Parser
+          Deref: Parser
+            Binding p: &mut Parser
+        Binding f: &fn(&mut Parser) -> &Str
+main.passed(p: &mut Parser) -> ()
+  Block: ()
+    Call call_twice: ()
+      Unsize: &fn(p0: &mut Parser) -> &Str from inner(p0)
+        Ref: &main.passed.{closure#0}
+          Closure: main.passed.{closure#0}
+      Ref mut: &mut Parser
+        Deref: Parser
+          Binding p: &mut Parser
+    Call call_twice: ()
+      Unsize: &fn(p0: &mut Parser) -> &Str from inner(p0)
+        Ref: &main.passed.{closure#1}
+          Closure: main.passed.{closure#1}
+      Ref mut: &mut Parser
+        Deref: Parser
+          Binding p: &mut Parser
+    value: Call call_once: ()
+      Unsize: &fn(&mut Parser) -> &Str
+        Ref: &main.passed.{closure#2}
+          Closure: main.passed.{closure#2}
+      Ref mut: &mut Parser
+        Deref: Parser
+          Binding p: &mut Parser
+main.passed.{closure#0}(arg0: &mut Parser) -> &Str
+  Call skip_word: &Str
+    Binding arg0: &mut Parser
+main.passed.{closure#1}(p#1: &mut Parser) -> &Str
+  Field text: &Str
+    Deref: Parser
+      Binding p#1: &mut Parser
+main.passed.{closure#2}(arg0#1: &mut Parser) -> &Str
+  Call skip_word: &Str
+    Binding arg0#1: &mut Parser

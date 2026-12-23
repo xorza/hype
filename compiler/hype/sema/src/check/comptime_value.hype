@@ -16,6 +16,7 @@ use program.names.run_place
 use program.package.Symbol
 use program.reflected.Reflected
 use program.reported.Reported
+use program.result_source.NO_SOURCES
 use program.signature.{Arity, Signature}
 use program.ty.{TyId, TyKind}
 use resolve.{Local, types}
@@ -172,9 +173,7 @@ fn comptime_body(checker: &mut Checker, def: DefId) -> Result[(mir: Mir, ty: TyI
         safety: Safety.Safe,
         arity: Arity.Fixed,
         effects: NO_EFFECTS,
-        from: NO_POSITIONS,
-        is_from_inner: false,
-        result_from: program.result_sources.intern(&[]),
+        result_from: NO_SOURCES,
         given: NO_POSITIONS,
     )
     let mir = checker.lower_body(def, root, signature, 0, error_count) else { fail Reported() }

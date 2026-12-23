@@ -788,7 +788,7 @@ impl Checker {
         // elaborates drops: a drop that may run a destructor reads what it ends, which
         // elaboration leaves as it is.
         let errors = &mut self.borrow_errors
-        Borrowck.run(program, def, &lowered, &destroying, signature, file, errors)
+        Borrowck.run(program, def, root, &lowered, &destroying, signature, errors)
         // A body with something wrong is not run.
         if self.moved_uses.is_empty() &&
                 self.unclosed.is_empty() &&
@@ -1069,7 +1069,7 @@ impl Checker {
                 },
                 Err(_) => self.error,
             },
-            .Fn(FnTy(params:, ret:, from:, given:, threads:)) => {
+            .Fn(FnTy(params:, ret:, result_from:, given:, threads:)) => {
                 let count = self.names.program.ty_lists.get(params).len()
                 mut resolved = Vec.new(self.heap)
                 for nth in 0..count {
@@ -1082,7 +1082,7 @@ impl Checker {
                     return self.error
                 }
                 let params = self.names.program.ty_lists.intern(resolved.as_slice())
-                self.names.intern(TyKind.Fn(FnTy(params:, ret:, from:, given:, threads:)))
+                self.names.intern(TyKind.Fn(FnTy(params:, ret:, result_from:, given:, threads:)))
             },
             .ArrayTy(elem:, len:) => {
                 let resolved = self.resolved(elem)

@@ -802,7 +802,7 @@ impl<'p> Checker<'p> {
         // elaborates drops: a drop that may run a destructor reads what it ends, which
         // elaboration leaves as it is.
         let errors = &mut self.borrow_errors;
-        Borrowck::run(program, def, &lowered, &destroying, signature, file, errors);
+        Borrowck::run(program, def, root, &lowered, &destroying, signature, errors);
         // A body with something wrong is not run.
         if self.moved_uses.is_empty()
             && self.unclosed.is_empty()
@@ -1100,7 +1100,7 @@ impl<'p> Checker<'p> {
             TyKind::Fn(FnTy {
                 params,
                 ret,
-                from,
+                result_from,
                 given,
                 threads,
             }) => {
@@ -1119,7 +1119,7 @@ impl<'p> Checker<'p> {
                 self.names.intern(TyKind::Fn(FnTy {
                     params,
                     ret,
-                    from,
+                    result_from,
                     given,
                     threads,
                 }))

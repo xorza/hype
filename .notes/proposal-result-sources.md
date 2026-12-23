@@ -103,7 +103,7 @@ One list says it all, in both, and nothing says "by the rule":
 ```rust
 struct Signature { result_from: Id<[ResultSource]>, .. }   // `from` and `is_from_inner` go
 struct FnTy { result_from: Id<[ResultSource]>, .. }        // in place of `from`, counted from its first parameter
-enum ResultSource { Borrow(u32), Inner(u32), Whole(u32) }  // as it is: `Inner` is of any position now
+enum ResultSource { Param(u32), Inner(u32) }               // whether a `Param` is a borrow, its type says
 ```
 
 - **An empty list is `from static`**, and a result that refers to nothing by the rule: the two are one contract.
@@ -120,14 +120,6 @@ enum ResultSource { Borrow(u32), Inner(u32), Whole(u32) }  // as it is: `Inner` 
 
 Both compilers change together, with their diagnostics and the [shared cases](../tests/AGENTS.md).
 
-- [ ] **1. Settled at the declaration.** `Signature` and `FnTy` as above, in both compilers, with the rule as it is now. Cases:
-  `apply` with a closure, with a function and with a struct that holds the `fn`; the impl of `Make` for `&i64`, with no word
-  and by `from a`; `T` by itself, in an `Option` and in a tuple; the printed type of each. Done when each that gives back `t` is an
-  error, and the hole leaves the issue log.
-- [ ] **2. `inner` of any parameter.** The error that `inner` names `self` alone goes, for one that it names a parameter where
-  an effect is named. Cases: two words held from `skip_word`; one that gives back what the parser owns; a parameter by value,
-  one with no reference, `(p, inner(p))`; a `&T`; an operation; a `fn` type, given a function of `inner(p)`, of `p` and a
-  closure.
 - [ ] **3. `from static`.** The keyword in both lexers, `hype fmt` and the grammars of `editors/`, those of the dumps too,
   whose types print it. `Env.var`, `difference`, `trait_word`, `sections`, `Node.name` and the trait's `Field.shown` take it,
   the six whose bodies give back constants alone. Cases: each place it may stand; `shape.grow()` with the name in use; a body
@@ -143,3 +135,11 @@ Both compilers change together, with their diagnostics and the [shared cases](..
   depends on all reference parameters", with `pick` of its example; `inner`, which "names `self` alone"; the operation's
   rule under [Side effects](../DESIGN.md#side-effects); what `from Fs` is refused as. The errors that say "its reference
   parameters alone". Then this proposal is deleted.
+
+## Changed
+
+- **1. Settled at the declaration**: `Borrow` and `Whole` became one `Param`, as which of the two a parameter is follows from
+  its type, and changes as a reference is put in for a `T`: two spellings of one contract would have made one type two.
+- **1, beside it**: a closure written in an impl whose trait gives an associated type was held to the impl's result and not to
+  its own `fn` type, so it could give back a reference to what it captured. It is held to its `fn` type now, and an error says so.
+- **2, beside it**: `hype fmt` wrote `a.. .Last` as `a...Last`, which does not parse. It leaves the space.

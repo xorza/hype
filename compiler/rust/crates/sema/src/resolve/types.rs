@@ -793,16 +793,16 @@ impl Resolver<'_> {
             None => self.intern(TyKind::Unit),
         };
         let effects = self.used_effects(uses, UsesOf::FnTy, visibility);
-        let from = effects.and_then(|effects| {
+        let result_from = effects.and_then(|effects| {
             let mut effects: Vec<DefId> = effects.iter().map(|used| used.def).collect();
             effects.sort_unstable();
             tys.extend(effects.iter().map(|&def| self.program.effect_pair(def)));
             self.fn_from(returned.from, &names, &effects, &tys, ret)
         });
         let threads = self.thread_marks(marks, visibility);
-        let (Ok(threads), Ok(from), true) = (
+        let (Ok(threads), Ok(result_from), true) = (
             threads,
-            from,
+            result_from,
             is_known && self.program.types[ret] != TyKind::Error,
         ) else {
             return self.intern(TyKind::Error);
@@ -811,7 +811,7 @@ impl Resolver<'_> {
         self.intern(TyKind::Fn(FnTy {
             params,
             ret,
-            from,
+            result_from,
             given: Program::NO_POSITIONS,
             threads,
         }))

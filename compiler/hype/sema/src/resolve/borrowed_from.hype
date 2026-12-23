@@ -2,17 +2,15 @@
 //! whose implementations it refers to.
 
 use collections.id.Id
-use program.NO_POSITIONS
-use program.closure.function_result_from
 use program.def.DefId
 use program.error.{FromWhy, SemaError}
 use program.regions.{params_in, region_count}
 use program.reported.Reported
-use program.signature.ResultSource
-use program.ty.{FnTy, NO_THREADS, PositionsId, TyId, TyKind}
+use program.result_source.{NO_SOURCES, ResultOf, ResultSource, rule_sources}
+use program.ty.{TyId, TyKind}
 use program.used_effect.is_shared_effect
 use resolve.Resolver
-use std.cmp.Eq
+use std.cmp.{Eq, Ord}
 use std.iter.Iterator
 use std.marker.Copy
 use std.vec.Vec
@@ -23,15 +21,6 @@ use syntax.token.TokenId
 /// the names after `from`.
 @derive(Copy)
 pub struct Returned { pub ret: Option[NodeId], pub from: NodeList }
-
-/// What `from` names.
-@derive(Copy)
-pub struct FromNamed {
-    /// The positions of the parameters: none where nothing is written.
-    pub params: PositionsId,
-    /// Whether the first is named by `inner(self)`.
-    pub is_inner: bool,
-}
 
 /// The parameters `from` may name.
 @derive(Copy)
@@ -56,23 +45,23 @@ pub enum FromOf {
     Operation,
 }
 
-/// The parameters that `from` names for a result of the type `ret`.
+/// What `from` names for a result of the type `ret`, in the order of the parameters: `None` where
+/// nothing is written.
 pub fn named_sources(
     resolver: &mut Resolver,
     from: NodeList,
     params: FromParams,
     ret: TyId,
-) -> Result[FromNamed, Reported] {
+) -> Result[Option[Id[[ResultSource]]], Reported] {
     if from.is_empty() {
-        return Ok(FromNamed(params: NO_POSITIONS, is_inner: false))
+        return Ok(None)
     }
     if (resolver.program.types[ret] != TyKind.Error && region_count(resolver.program, ret) == 0) {
         let at = resolver.at_run(resolver.nth(from, 0), resolver.nth(from, from.len() - 1))
         fail resolver.error(SemaError.From(why: FromWhy.NoResult, at:))
     }
-    mut positions: Vec[usize] = Vec.new(resolver.program.heap)
+    mut sources: Vec[ResultSource] = Vec.new(resolver.program.heap)
     mut nodes: Vec[NodeId] = Vec.new(resolver.program.heap)
-    mut is_inner = false
     for nth in 0..from.len() {
         let written = resolver.nth(from, nth)
         let at = resolver.at(written)
@@ -84,25 +73,20 @@ pub fn named_sources(
             let name = resolver.symbol(resolver.first_token(node))
             fail resolver.error(SemaError.From(why: FromWhy.NoParam(name), at:))
         }
-        if position >= params.names.len() {
-            let effect_def = params.effects[position - params.names.len()]
-            if !is_shared_effect(resolver.program, effect_def) {
-                fail resolver.error(SemaError.From(why: FromWhy.Effect(effect_def), at:))
-            }
-        }
-        if positions.iter().position(|other| *other == position) is Some(first) {
+        if sources.iter().position(|source| source.param() == position) is Some(first) {
             let first = resolver.at(nodes[first])
             fail resolver.error(SemaError.WrittenTwice(at:, first:))
         }
         if refused(resolver, params, node, names_inner, position) is Some(why) {
             fail resolver.error(SemaError.From(why:, at:))
         }
-        is_inner = is_inner || names_inner
-        positions.push(position)
-        nodes.push(node)
+        sources.push(
+            if names_inner { ResultSource.Inner(position) } else { ResultSource.Param(position) },
+        )
+        nodes.push(written)
     }
-    positions.as_mut_slice().sort()
-    Ok(FromNamed(params: resolver.program.positions.intern(positions.as_slice()), is_inner:))
+    sources.as_mut_slice().sort_by(|a, b| a.param().cmp(&b.param()))
+    Ok(Some(resolver.program.result_sources.intern(sources.as_slice())))
 }
 
 /// The parameter or the effect of the name at `node`, by its position.
@@ -131,38 +115,45 @@ fn position_of(resolver: &Resolver, params: FromParams, node: NodeId) -> Option[
 /// Why no result borrows from the parameter at `position`, named at `node`, by `inner` where
 /// `names_inner`, where one does not.
 fn refused(
-    resolver: &Resolver,
+    resolver: &mut Resolver,
     params: FromParams,
     node: NodeId,
     names_inner: bool,
     position: usize,
 ) -> Option[FromWhy] {
+    if position >= params.names.len() {
+        let effect_def = params.effects[position - params.names.len()]
+        return if names_inner {
+            Some(FromWhy.InnerEffect(effect_def))
+        } else if is_shared_effect(resolver.program, effect_def) {
+            None
+        } else {
+            Some(FromWhy.Effect(effect_def))
+        }
+    }
     let is_self = position == 0 && resolver.token_text(resolver.first_token(node)) == "self"
     if is_self && params.of == FromOf.Operation {
         return Some(FromWhy.Implementation)
     }
-    if names_inner && !is_self {
-        return Some(FromWhy.InnerOther)
-    }
     let is_of_trait = is_self && params.of == FromOf.Trait
     let ty = params.tys[position]
     match resolver.program.types[ty] {
-        .Ref(pointee:, ..) => {
-            if !names_inner || is_of_trait || may_refer(resolver, pointee) {
-                return None
-            }
-            Some(FromWhy.NoReference(pointee))
-        },
         .Error => None,
-        _ => {
-            if names_inner {
-                return Some(FromWhy.InnerByValue)
-            }
-            if is_of_trait || may_refer(resolver, ty) {
+        .Ref(..) if !names_inner => None,
+        .Ref(pointee:, ..) => {
+            if is_of_trait || may_refer(resolver, pointee) {
                 None
             } else {
-                Some(FromWhy.NoReference(ty))
+                Some(FromWhy.NoReference(pointee))
             }
+        },
+        _ if names_inner => {
+            Some(FromWhy.InnerByValue(resolver.symbol(resolver.first_token(node))))
+        },
+        _ => if is_of_trait || may_refer(resolver, ty) {
+            None
+        } else {
+            Some(FromWhy.NoReference(ty))
         },
     }
 }
@@ -175,23 +166,30 @@ fn may_refer(resolver: &Resolver, ty: TyId) -> bool {
     may
 }
 
-/// What `sources`, a function's by what `from` names, is, where the rule of `DESIGN.md` says
-/// `by_rule`: an error where that is the same.
-pub fn beside_the_rule(
+/// What the result of the type `ret` of a declaration depends on, which writes parameters of the
+/// types `written`: `named`, what `from` names, and by the rule of `DESIGN.md` for `of` where none
+/// is written. One that says what the rule does is an error.
+pub fn declared_sources(
     resolver: &mut Resolver,
     from: NodeList,
-    sources: Id[[ResultSource]],
-    by_rule: Id[[ResultSource]],
+    named: Option[Id[[ResultSource]]],
+    written: &[TyId],
+    ret: TyId,
+    of: ResultOf,
 ) -> Result[Id[[ResultSource]], Reported] {
-    if sources != by_rule {
-        return Ok(sources)
+    let by_rule = rule_sources(resolver.program, written, ret, of)
+    let by_rule = resolver.program.result_sources.intern(by_rule.as_slice())
+    let named = named else { return Ok(by_rule) }
+    if named != by_rule {
+        return Ok(named)
     }
     let at = resolver.at_run(resolver.nth(from, 0), resolver.nth(from, from.len() - 1))
     fail resolver.error(SemaError.From(why: FromWhy.Known, at:))
 }
 
-/// What `from` names in a `fn` type of the parameters `names`, the effects `effects`, the types
-/// `tys` of both and the result `ret`: each parameter that has a name is one it names.
+/// What the result of a `fn` type depends on, of the parameters `names`, the effects `effects`,
+/// the types `tys` of both and the result `ret`: each parameter that has a name is one `from`
+/// names.
 pub fn fn_from(
     resolver: &mut Resolver,
     from: NodeList,
@@ -199,28 +197,16 @@ pub fn fn_from(
     effects: &[DefId],
     tys: &[TyId],
     ret: TyId,
-) -> Result[PositionsId, Reported] {
+) -> Result[Id[[ResultSource]], Reported] {
     let params = FromParams(names:, effects:, tys:, of: FromOf.Function)
-    let positions = named_sources(resolver, from, params, ret)?.params
+    let named = named_sources(resolver, from, params, ret)?
     for nth in 0..names.len() {
-        if (names[nth] is Some(name) && !resolver.program.positions.get(positions).contains(&nth)) {
+        let name = names[nth] else { continue }
+        let sources = resolver.program.result_sources.get(named else { NO_SOURCES })
+        if !sources.iter().any(|source| source.param() == nth) {
             let at = resolver.at_token(name)
             fail resolver.error(SemaError.From(why: FromWhy.Unnamed, at:))
         }
     }
-    if !from.is_empty() {
-        let params = resolver.program.ty_lists.intern(tys)
-        let named = FnTy(params:, ret:, from: positions, given: NO_POSITIONS, threads: NO_THREADS)
-        let sources = function_result_from(resolver.program, named, 0)
-        let ruled = FnTy(
-            params:,
-            ret:,
-            from: NO_POSITIONS,
-            given: NO_POSITIONS,
-            threads: NO_THREADS,
-        )
-        let by_rule = function_result_from(resolver.program, ruled, 0)
-        beside_the_rule(resolver, from, sources, by_rule)?.drop()
-    }
-    Ok(positions)
+    declared_sources(resolver, from, named, &tys[..names.len()], ret, ResultOf.Function)
 }

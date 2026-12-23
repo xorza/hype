@@ -212,8 +212,6 @@ pub fn signature_with(
             safety: signature.safety,
             arity: signature.arity,
             effects: signature.effects,
-            from: signature.from,
-            is_from_inner: signature.is_from_inner,
             result_from: signature.result_from,
             given: signature.given,
         ),

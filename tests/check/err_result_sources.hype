@@ -1,0 +1,69 @@
+//- package
+name = "corpus.err_result_sources"
+//- main
+// A type parameter for which a reference is put in is no source of a result it was none of.
+fn apply[T](f: &fn(&i64, T) -> &i64, a: &i64, t: T) -> &i64 { f(a, t.move()) }
+
+struct Held[T] { f: &fn(&i64, T) -> &i64 }
+
+fn second(a: &i64, b: &i64) -> &i64 from b { b }
+fn either(a: &i64, b: &i64) -> &i64 { if *a > *b { a } else { b } }
+
+fn by_closure(a: &i64, b: &i64) { apply(|a, t| t, a, b).drop() }
+fn by_function(a: &i64, b: &i64) { apply(second, a, b).drop() }
+fn by_either(a: &i64, b: &i64) { apply(either, a, b).drop() }
+fn by_field(f: &fn(&i64, &i64) -> &i64) { let held: Held[&i64] = Held(f:) }
+
+enum Maybe[T] { Full(value: T), Empty }
+
+fn by_itself[T](f: &fn(&i64, T) -> T, a: &i64, t: T) -> T { f(a, t.move()) }
+fn in_enum[T](f: &fn(&i64, T) -> Maybe[T], a: &i64, t: T) -> Maybe[T] { f(a, t.move()) }
+fn in_tuple[T](f: &fn(&i64, T) -> (a: &i64, t: T), a: &i64, t: T) -> (a: &i64, t: T) {
+    f(a, t.move())
+}
+
+fn given(a: &i64, b: &i64) {
+    by_itself(|a, t| t, a, b).drop()
+    in_enum(|a, t| Maybe.Full(t), a, b).drop()
+    in_tuple(|a, t| (a: t, t: b), a, b).drop()
+    in_tuple(|a, t| (a:, t:), a, b).drop()
+}
+
+fn given_by_function(a: &i64, b: &i64) { by_itself(second, a, b).drop() }
+
+fn printed(
+    itself: &fn(&i64, &i64) -> i64,
+    option: &fn(&i64, &i64) -> i64,
+    tuple: &fn(&i64, &i64) -> i64,
+    value: &fn(&i64, &i64) -> i64,
+    a: &i64,
+) {
+    by_itself[&i64](itself, a, a).drop()
+    in_enum[&i64](option, a, a).drop()
+    in_tuple[&i64](tuple, a, a).drop()
+    apply[&i64](value, a, a).drop()
+}
+
+trait Make[T] { fn make(a: &i64, t: T) -> &i64 }
+
+struct ByRule { count: i64 }
+struct ByFrom { count: i64 }
+struct Other { count: i64 }
+
+impl Make[&i64] for ByRule { fn make(a: &i64, t: &i64) -> &i64 { t } }
+impl Make[&i64] for ByFrom { fn make(a: &i64, t: &i64) -> &i64 from a { t } }
+impl Make[&i64] for Other { fn make(a: &i64, t: &i64) -> &i64 from t { t } }
+
+trait Give {
+    type Item
+    fn give(self: &Self) -> Self.Item
+}
+
+impl Give for &Other {
+    type Item = &i64
+    fn give(self: &Self) -> &i64 {
+        let own = 1_i64
+        let f: &fn(a: &i64, &i64) -> &i64 from a = |a, t| &own
+        &self.count
+    }
+}

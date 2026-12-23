@@ -31,8 +31,9 @@ use program.must_close.MustClose
 use program.names.{args_text, def_path, instance_path, item_name}
 use program.package.{Package, PackageId, PackagePlace, Role, Symbol}
 use program.reported.Reported
+use program.result_source.{NO_SOURCES, ResultSource}
 use program.shape.Shape
-use program.signature.{Arity, ImplResult, ResultSource, Signature}
+use program.signature.{Arity, ImplResult, Signature}
 use program.solve.{Goal, Source, Step, Unmet}
 use program.specialize.InstanceErrors
 use program.subst.fill
@@ -590,6 +591,8 @@ impl Program {
         assert(no_effects == NO_EFFECTS)
         let no_positions = self.positions.intern(&[])
         assert(no_positions == NO_POSITIONS)
+        let no_sources = self.result_sources.intern(&[])
+        assert(no_sources == NO_SOURCES)
         // The type of each tag an enum may have, which a body that reads one names.
         let listed = [8_u64, 16, 32]
         for bits in &listed {

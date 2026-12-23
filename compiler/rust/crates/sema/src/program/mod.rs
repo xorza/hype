@@ -37,8 +37,9 @@ use crate::program::module::{Module, ModuleId};
 use crate::program::must_close::MustClose;
 use crate::program::package::{Package, PackageId, PackagePlace, Role, Symbol};
 use crate::program::reported::Reported;
+use crate::program::result_source::ResultSource;
 use crate::program::shape::Shape;
-use crate::program::signature::{Arity, ImplResult, ResultSource, Signature};
+use crate::program::signature::{Arity, ImplResult, Signature};
 use crate::program::solve::{Source, Step, Unmet};
 use crate::program::specialize::InstanceErrors;
 use crate::program::trait_ref::{Bound, TraitRef};
@@ -84,6 +85,7 @@ pub(crate) mod package;
 pub(crate) mod reflected;
 mod regions;
 pub(crate) mod reported;
+pub(crate) mod result_source;
 pub(crate) mod second_word;
 pub(crate) mod shape;
 pub(crate) mod signature;
@@ -587,6 +589,12 @@ impl Program {
         assert_eq!(
             no_given,
             Self::NO_POSITIONS,
+            "the first list interned is the empty one"
+        );
+        let no_sources = self.result_sources.intern(&[]);
+        assert_eq!(
+            no_sources,
+            Self::NO_SOURCES,
             "the first list interned is the empty one"
         );
         // The type of each tag an enum may have, which a body that reads one names.

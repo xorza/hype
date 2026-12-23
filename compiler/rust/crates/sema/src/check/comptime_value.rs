@@ -168,9 +168,7 @@ impl Checker<'_> {
             safety: Safety::Safe,
             arity: Arity::Fixed,
             effects: Program::NO_EFFECTS,
-            from: Program::NO_POSITIONS,
-            is_from_inner: false,
-            result_from: program.result_sources.intern(&[]),
+            result_from: Program::NO_SOURCES,
             given: Program::NO_POSITIONS,
         };
         let mir = self.lower_body(def, root, signature, 0, error_count);

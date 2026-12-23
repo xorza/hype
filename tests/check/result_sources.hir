@@ -1,0 +1,209 @@
+main.apply(f: &fn(&i64, T) -> &i64, a: &i64, t: T) -> &i64
+  Block: &i64
+    value: CallFn: &i64
+      Binding a: &i64
+      Move: T
+        Binding t: T
+      Binding f: &fn(&i64, T) -> &i64
+main.first(a: &i64, b: &i64) -> &i64
+  Block: &i64
+    value: Binding a: &i64
+main.only(f: &fn(p0: &i64, &i64) -> &i64 from p0) -> ()
+  Block: ()
+main.free_after(held: Held[&i64]) -> ()
+  Block: ()
+    Let kept: i64
+      Literal 1: i64
+    Let mut other: i64
+      Literal 2: i64
+    Let by_closure: &i64
+      Call apply[&i64]: &i64
+        Unsize: &fn(p0: &i64, &i64) -> &i64 from p0
+          Ref: &main.free_after.{closure#0}
+            Closure: main.free_after.{closure#0}
+        Ref: &i64
+          Binding kept: i64
+        Ref: &i64
+          Binding other: i64
+    Let by_function: &i64
+      Call apply[&i64]: &i64
+        Unsize: &fn(p0: &i64, &i64) -> &i64 from p0
+          Ref: &main.free_after.{closure#1}
+            Closure: main.free_after.{closure#1}
+        Ref: &i64
+          Binding kept: i64
+        Ref: &i64
+          Binding other: i64
+    Let by_field: &i64
+      CallFn: &i64
+        Ref: &i64
+          Binding kept: i64
+        Ref: &i64
+          Binding other: i64
+        Field f: &fn(p0: &i64, &i64) -> &i64 from p0
+          Binding held: Held[&i64]
+    Call only: ()
+      Field f: &fn(p0: &i64, &i64) -> &i64 from p0
+        Binding held: Held[&i64]
+    value: Assign: ()
+      Binding other: i64
+      Add: i64
+        Add: i64
+          Deref: i64
+            Binding by_closure: &i64
+          Deref: i64
+            Binding by_function: &i64
+        Deref: i64
+          Binding by_field: &i64
+main.free_after.{closure#0}(a: &i64, t: &i64) -> &i64
+  Binding a: &i64
+main.free_after.{closure#1}(arg0: &i64, arg1: &i64) -> &i64
+  Call first: &i64
+    Binding arg0: &i64
+    Binding arg1: &i64
+main.from_value(f: &fn(p0: T, &i64) -> &i64 from p0, a: T, b: &i64) -> &i64
+  Block: &i64
+    value: CallFn: &i64
+      Move: T
+        Binding a: T
+      Binding b: &i64
+      Binding f: &fn(p0: T, &i64) -> &i64 from p0
+main.from_value_of_references() -> ()
+  Block: ()
+    Let kept: i64
+      Literal 1: i64
+    Let mut other: i64
+      Literal 2: i64
+    Let got: &i64
+      Call from_value[&i64]: &i64
+        Unsize: &fn(p0: &i64, &i64) -> &i64 from p0
+          Ref: &main.from_value_of_references.{closure#0}
+            Closure: main.from_value_of_references.{closure#0}
+        Ref: &i64
+          Binding kept: i64
+        Ref: &i64
+          Binding other: i64
+    value: Assign: ()
+      Binding other: i64
+      Deref: i64
+        Binding got: &i64
+main.from_value_of_references.{closure#0}(arg0: &i64, arg1: &i64) -> &i64
+  Call first: &i64
+    Binding arg0: &i64
+    Binding arg1: &i64
+main.by_itself(f: &fn(&i64, T) -> T, a: &i64, t: T) -> T
+  Block: T
+    value: CallFn: T
+      Binding a: &i64
+      Move: T
+        Binding t: T
+      Binding f: &fn(&i64, T) -> T
+main.in_enum(f: &fn(&i64, T) -> Maybe[T], a: &i64, t: T) -> Maybe[T]
+  Block: Maybe[T]
+    value: CallFn: Maybe[T]
+      Binding a: &i64
+      Move: T
+        Binding t: T
+      Binding f: &fn(&i64, T) -> Maybe[T]
+main.in_tuple(f: &fn(&i64, T) -> (a: &i64, t: T), a: &i64, t: T) -> (a: &i64, t: T)
+  Block: (a: &i64, t: T)
+    value: CallFn: (a: &i64, t: T)
+      Binding a: &i64
+      Move: T
+        Binding t: T
+      Binding f: &fn(&i64, T) -> (a: &i64, t: T)
+main.given_back(captured: &i64) -> ()
+  Block: ()
+    Let kept: i64
+      Literal 1: i64
+    Let mut other: i64
+      Literal 2: i64
+    Let itself: &i64
+      Call by_itself[&i64]: &i64
+        Unsize: &fn(&i64, &i64) -> &i64
+          Ref: &main.given_back.{closure#0}
+            Closure: main.given_back.{closure#0}
+              captured: Ref: &&i64
+                Binding captured: &i64
+        Ref: &i64
+          Binding other: i64
+        Ref: &i64
+          Binding kept: i64
+    Let held: Maybe[&i64]
+      Call in_enum[&i64]: Maybe[&i64]
+        Unsize: &fn(&i64, &i64) -> Maybe[&i64]
+          Ref: &main.given_back.{closure#1}
+            Closure: main.given_back.{closure#1}
+              captured: Ref: &&i64
+                Binding captured: &i64
+        Ref: &i64
+          Binding other: i64
+        Ref: &i64
+          Binding kept: i64
+    Assign: ()
+      Binding other: i64
+      Deref: i64
+        Binding itself: &i64
+    value: If: ()
+      cond: Is: bool
+        Variant Full: Maybe[&i64]
+          value: Binding value: &i64
+        Binding held: Maybe[&i64]
+      then: Block: ()
+        value: Assign: ()
+          Binding other: i64
+          Deref: i64
+            Binding value: &i64
+main.given_back.{closure#0}(a: &i64, t: &i64) -> &i64
+  captures &captured
+  Binding captured: &i64
+main.given_back.{closure#1}(a#1: &i64, t#1: &i64) -> Maybe[&i64]
+  captures &captured
+  Variant Full: Maybe[&i64]
+    value: Binding captured: &i64
+main.given_beside(captured: &i64) -> ()
+  Block: ()
+    Let kept: i64
+      Literal 1: i64
+    Let mut other: i64
+      Literal 2: i64
+    Let both: &i64
+      Field a: &i64
+        Call in_tuple[&i64]: (a: &i64, t: &i64)
+          Unsize: &fn(p0: &i64, &i64) -> (a: &i64, t: &i64) from p0
+            Ref: &main.given_beside.{closure#0}
+              Closure: main.given_beside.{closure#0}
+                captured: Ref: &&i64
+                  Binding captured: &i64
+          Ref: &i64
+            Binding kept: i64
+          Ref: &i64
+            Binding other: i64
+    value: Assign: ()
+      Binding other: i64
+      Deref: i64
+        Binding both: &i64
+main.given_beside.{closure#0}(a: &i64, t: &i64) -> (a: &i64, t: &i64)
+  captures &captured
+  Tuple: (a: &i64, t: &i64)
+    a: Binding a: &i64
+    t: Binding captured: &i64
+main.<Maker as Make[&i64]>.make(a: &i64, t: &i64) -> &i64
+  Block: &i64
+    value: Binding a: &i64
+main.<Maker as Make[&i64]>.made(self: &Maker, a: &i64, b: &i64) -> &i64
+  Block: &i64
+    value: Binding a: &i64
+main.<&Maker as Give>.give(self: &&Maker, a: &i64) -> &i64
+  Block: &i64
+    Let f: &fn(p0: &i64, &i64) -> &i64 from p0
+      Unsize: &fn(p0: &i64, &i64) -> &i64 from p0
+        Ref: &main.<&Maker as Give>.give.{closure#0}
+          Closure: main.<&Maker as Give>.give.{closure#0}
+    value: Ref: &i64
+      Field count: i64
+        Deref: Maker
+          Deref: &Maker
+            Binding self: &&Maker
+main.<&Maker as Give>.give.{closure#0}(a#1: &i64, t: &i64) -> &i64
+  Binding a#1: &i64
