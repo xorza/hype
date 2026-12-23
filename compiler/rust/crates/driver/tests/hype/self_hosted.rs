@@ -24,10 +24,14 @@ use crate::{
 /// Where the compiler in Hype lies in the repository, and in a copy of it.
 pub(crate) const PACKAGE: &str = "compiler/hype/driver";
 
-/// The compiler in Hype, built once a process.
+/// The compiler in Hype, built once a process: by itself, as the one a user runs is, so what these
+/// tests run is optimized.
 pub(crate) static COMPILER: LazyLock<PathBuf> = LazyLock::new(|| {
     let above = repository_beside("self/repository");
-    let built = bootstrap(&above, &["build", PACKAGE]);
+    let first = above.join("first.exe");
+    let built = bootstrap(&above, &["build", "--output", "first.exe", PACKAGE]);
+    assert_eq!(transcript(built), "--- status 0\n");
+    let built = ended(Command::new(first).args(["build", PACKAGE]), &above);
     assert_eq!(transcript(built), "--- status 0\n");
     let host = format!("{ARCH}-{OS}");
     above
@@ -458,6 +462,12 @@ fn a_program_gives_what_its_case_says() {
     // The longest first, so that none is left to run alone at the end.
     let root = COMPILER.ancestors().nth(6).unwrap();
     let compilers = SCRATCH.folder("self/compilers", &[]);
+    // Under the name of the second, as an executable for Windows states that of its PDB.
+    let third = |target: &str| {
+        let folder = compilers.join(target);
+        fs::create_dir_all(&folder).unwrap();
+        folder.join(executable_name("hype", target))
+    };
     let output =
         |above: &Path, name: &str, target: &str| above.join(format!("{name}-{target}.exe"));
     let mut builds: Vec<Build> = targets
@@ -466,7 +476,7 @@ fn a_program_gives_what_its_case_says() {
             above: root.to_path_buf(),
             package: String::from(PACKAGE),
             target,
-            output: output(&compilers, "hype", target),
+            output: third(target),
             built: String::from(WELL),
             ran: None,
         })
@@ -513,6 +523,10 @@ fn a_program_gives_what_its_case_says() {
     }
     let wrong = side_by_side(&builds, |_, build| build.difference()).concat();
     assert!(wrong.is_empty(), "{wrong}");
+
+    // The one built by itself builds itself again, and they are the same.
+    let [second, third] = [COMPILER.clone(), third(&host)].map(|path| fs::read(path).unwrap());
+    assert!(second == third, "the second and the third compiler differ");
 }
 
 #[test]

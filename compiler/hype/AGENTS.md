@@ -56,7 +56,10 @@ From the text of a package to every error in it, to its executable and to its te
   order they were first named, so the bytes do not depend on how the threads ran. Refused: threads in the check, where each body adds
   types and instances the next one reads. The gain and the cost of each stage are
   [measured](../../.notes/research/2026-12-22-compiler-in-hype-measured.md).
-- **The reference builds it, always**, so no binary is kept in the repository, where Zig keeps one. It may use any
+- **It builds itself, and the gate holds what it gives to be the same bytes again**, as
+  [GCC](https://gcc.gnu.org/install/build.html) compares its stages. The one the reference builds is run once, for that:
+  its code is not optimized, and takes four times as long.
+- **The reference builds the first one, always**, so no binary is kept in the repository, where Zig keeps one. It may use any
   feature the reference has, and no other.
 - **What the language refuses is written another way here**, and what it lacks goes to the user: no rule is
   added for the compiler's own sake.

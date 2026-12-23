@@ -170,9 +170,6 @@ pub trait Machine {
 
 Each batch leaves the gate green. The compiler in Rust changes in none.
 
-- [ ] **6. The compiler by itself.** The gate builds the second and the third and compares them, and runs the rest with
-  the second. The entry on the suite's 40 s in the issue log is measured again. The manual says how a user builds the one
-  to keep.
 - [ ] **7. What is left, by measurement.** Each alone, kept by the limit above: a chain of tests of one value as a search
   or a table of jumps, as every `match` is such a chain; a load whose value is known; what a loop computes anew each time;
   a bounds check the loop's own test covers; blocks in the order they are likely run. The compiler is profiled first, and
@@ -189,6 +186,7 @@ Each batch leaves the gate green. The compiler in Rust changes in none.
 - **3, how registers are given.** One walk in place of a pass that spills and one that assigns, as decided above now.
 - **3, selection stands beside the form.** `Selected` says which instructions are left and what each asks of the
   registers, and `Plan` where each value is. So the form knows no machine, and `ir` holds it to one set of rules.
+- **6, what it gained.** `gate-self` takes 25 s, where it took 41, and a quarter of the processor's time.
 - **5, what it costs.** The compiler builds itself in 3.1 s in place of 2.9, and is 11.5 MB in place of 6.7. `--strip` leaves
   that out.
 - **4, a pass of its own.** Callees go in by a plain copy, which the one walk then simplifies, in place of that walk itself:

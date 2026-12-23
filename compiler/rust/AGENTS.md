@@ -124,7 +124,7 @@ it fast.
   `--doc` runs nothing else.
 - **`gate-self` holds the compiler in Hype to this one**, and what that one alone has, its formatter and its
   debug info, to the suites and to readers of `corpus`. It is a lane of its own, as it builds that
-  compiler. Its tests are ignored ones, so a
+  compiler, twice: what it runs is the one that compiler built. Its tests are ignored ones, so a
   filter goes after its name too: `HYPE_BLESS=1 cargo gate-self formatter` writes `tests/fmt/` and the
   repository's own code anew.
 - **What `gate-self` asks of a case is what the case alone can answer**, as the library is checked again in every

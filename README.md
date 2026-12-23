@@ -9,11 +9,13 @@ state and comptime metaprogramming. Its compiler, `hype`, is one executable with
 
 ## Build
 
-The compiler is written in Hype. The one in Rust, `bootstrap`, builds it:
+The compiler is written in Hype. The one in Rust, `bootstrap`, builds a first one, whose code is slow,
+and that builds the one to keep:
 
 ```
 cd compiler/rust
-cargo run --bin bootstrap -- build ../hype/driver
+cargo run --bin bootstrap -- build ../hype/driver --output ../hype/driver/build/first.exe
+../hype/driver/build/first.exe build ../hype/driver
 ```
 
 writes `hype` to `compiler/hype/driver/build/<arch>-<os>/`. `rust-toolchain.toml` pins the Rust
