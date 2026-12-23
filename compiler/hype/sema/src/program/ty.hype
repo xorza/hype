@@ -188,6 +188,14 @@ pub struct Marks { pub closing: Closing, pub sizing: Sizing }
 /// Those of a parameter with no mark.
 pub comptime NO_MARKS: Marks = Marks(closing: Closing.Dropped, sizing: Sizing.Sized)
 
+impl Marks {
+    /// Whether these take every type that `other` do.
+    pub(parent) fn takes_all_of(self: Self, other: Self) -> bool {
+        (self.closing == Closing.MustClose || other.closing == Closing.Dropped) &&
+            (self.sizing == Sizing.Unsized || other.sizing == Sizing.Sized)
+    }
+}
+
 /// Whether a type parameter takes a type whose values have no size it states, `Str`, `[T]`,
 /// `dyn Trait` or `fn(…)`: one marked `@unsized` does, and the generic body reaches its values
 /// through a reference or a pointer alone.

@@ -22,6 +22,7 @@ mod debugger;
 mod formatter;
 mod lsp;
 mod processor;
+mod random_program;
 mod releases;
 mod run_and_test;
 mod self_hosted;
@@ -623,10 +624,14 @@ fn main() -> u8 { u8.wrapping_from(text(&TABLE, 1).len()) }
             assert_eq!(word(&read.at(place)[8..]), 4, "{target}");
         }
         assert_eq!(texts, [5 * 9 * 8 * 3, 5 * 9 * 8], "{target}");
-        assert_eq!(others.len(), 1, "{target}");
         let held: HashMap<u64, u64> = addresses.iter().copied().collect();
         assert_eq!(held.len(), addresses.len(), "{target}");
-        assert_eq!(&read.at(held[&others[0]])[..4], b"many", "{target}");
+        // The library's data has some of its own, as the table of what a panic prints.
+        let is_first = |at: &&u64| {
+            held.get(at)
+                .is_some_and(|&to| read.at(to).starts_with(b"many"))
+        };
+        assert_eq!(others.iter().filter(is_first).count(), 1, "{target}");
     }
 }
 
@@ -899,13 +904,15 @@ three
         ..printed(SEEN)
     };
     // By a shell, as its path is from the package, where the shell runs. On Unix it is started again
-    // with a file more, which no child has, and without an input.
+    // with a file more, which no child has, and without an input, and once more where the end of a child
+    // would be lost.
     let shells: &[&[&str]] = if cfg!(windows) {
         &[&["cmd", "/c"]]
     } else {
         &[
             &["sh", "-c", "exec \"$0\""],
             &["sh", "-c", "exec \"$0\" 0<&- 7</dev/null"],
+            &["sh", "-c", "trap '' CHLD; exec \"$0\""],
         ]
     };
     for shell in shells {
@@ -1007,6 +1014,55 @@ fn main(heap: Heap) -> Result[(), IoError] uses In, Out {
             let given = fed(command, &above, input);
             assert_eq!(given, *expected, "{command:?}, {} bytes", input.len());
         }
+    }
+}
+
+/// The next file opened would have the number of the stream.
+#[cfg(unix)]
+#[test]
+fn a_stream_that_is_closed_is_no_other_file() {
+    let (name, above) = package(
+        "closed",
+        "closed.hype",
+        "//- package
+name = \"corpus.closed\"
+allow_unsafe = [\"hype.std\"]
+dependencies = (std: (path: \"../library/std\"))
+//- main
+use core.io_error.IoError
+use std.fs.{File, Fs, OpenMode}
+use std.input.In
+use std.out.Out
+
+fn main() -> Result[(), IoError] uses Fs, In, Out {
+    let first = File.open(\"first\", OpenMode.Write)?
+    defer first.close()
+    let second = File.open(\"second\", OpenMode.Write)?
+    defer second.close()
+    first.write(\"1\".as_bytes())?
+    second.write(\"2\".as_bytes())?
+    Out.print(\"out\")
+    Out.write_error(\"error\\n\")?
+    mut room = [0_u8, 0, 0, 0]
+    first.write(if In.read(&mut room)? == 0 { \"none\" } else { \"some\" }.as_bytes())
+}
+",
+    );
+    library_beside("closed");
+    assert_eq!(bootstrap(&above, &["build", &name]), printed(""));
+    let program = native(&above, &name);
+    for (closed, expected) in [
+        ("", gave(0, "out\n", "error\n")),
+        ("0<&-", gave(0, "out\n", "error\n")),
+        ("1>&-", gave(0, "", "error\n")),
+        ("0<&- 1>&- 2>&-", gave(0, "", "")),
+    ] {
+        let mut command = Command::new("sh");
+        command.args(["-c", &format!("exec \"$0\" {closed}")]);
+        command.arg(program.get_program());
+        assert_eq!(ended(&mut command, &above), expected, "{closed}");
+        assert_eq!(fs::read_to_string(above.join("first")).unwrap(), "1none");
+        assert_eq!(fs::read_to_string(above.join("second")).unwrap(), "2");
     }
 }
 

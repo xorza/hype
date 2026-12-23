@@ -214,6 +214,12 @@ impl Marks {
         closing: Closing::Dropped,
         sizing: Sizing::Sized,
     };
+
+    /// Whether these take every type that `other` do.
+    pub(crate) fn takes_all_of(self, other: Self) -> bool {
+        (self.closing == Closing::MustClose || other.closing == Closing::Dropped)
+            && (self.sizing == Sizing::Unsized || other.sizing == Sizing::Sized)
+    }
 }
 
 /// Whether a type parameter takes a type whose values have no size it states, `Str`, `[T]`,

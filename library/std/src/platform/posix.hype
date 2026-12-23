@@ -3,6 +3,7 @@
 @when(target.os != Os.Windows) module
 
 use core.io_error.IoError
+use core.panic.panic
 use core.target
 use core.target.Os
 use platform.buffer.{Buffer, SIZE, new_buffer}
@@ -27,6 +28,14 @@ pub(parent) fn error(code: i32) -> IoError {
         32 => IoError.BrokenPipe,
         _ => IoError.Other(code),
     }
+}
+
+/// The file that has nothing and keeps nothing, with a zero after it.
+pub(parent) comptime NOTHING = "/dev/null\0"
+
+/// Ends the program, as the next file opened would take the number of a standard stream.
+pub(parent) fn no_stream() -> Never {
+    panic("a standard stream is closed, and `/dev/null` does not open")
 }
 
 /// What the status says that a wait for a child gives.

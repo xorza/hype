@@ -17,6 +17,7 @@ use corpus::{
 use source::SourceFile;
 use syntax::{Ast, Tokens};
 
+use crate::random_program::RandomProgram;
 use crate::{
     OF_BOTH, OF_HYPE, Run, SCRATCH, TARGETS, bootstrap, children_beside, copy_tree, ended,
     executable_name, fixture, leave_out, library_beside, native, package, printed,
@@ -594,6 +595,50 @@ fn a_program_gives_what_its_case_says() {
     // The one built by itself builds itself again, and they are the same.
     let [second, third] = [COMPILER.clone(), third(&host)].map(|path| fs::read(path).unwrap());
     assert!(second == third, "the second and the third compiler differ");
+}
+
+/// Programs made at random do the same whichever of the two builds them, and whether their functions
+/// wait or not, which the one in Hype alone builds.
+#[test]
+#[ignore = "`cargo gate-self` runs it"]
+fn programs_made_at_random_do_the_same() {
+    const SEEDS: u64 = 64;
+    library_beside("self/random");
+    let seeds: Vec<u64> = (0..SEEDS).collect();
+    let wrong = side_by_side(&seeds, |_, seed| {
+        let program = RandomProgram::of(*seed);
+        let run = |kind: &str, text: String, args: &[&str], build: fn(&Path, &[&str]) -> Run| {
+            let case = format!("{kind}{seed}.hype");
+            let text = format!(
+                "//- package\nname = \"mona.random\"\nallow_unsafe = [\"hype.std\"]\n\
+                 dependencies = (std: (path: \"../library/std\"))\n//- main\n{text}"
+            );
+            let (name, above) = package("self/random", &case, &text);
+            let output = above.join(&name).join("built.exe");
+            let output = output.to_str().unwrap();
+            let args = [&["build", "--output", output], args, &[&name]].concat();
+            let built = build(&above, &args);
+            if built.status != Some(0) {
+                return transcript(built);
+            }
+            transcript(ended(&mut Command::new(output), &above))
+        };
+        let expected = run("reference", program.plain(), &[], bootstrap);
+        let lines = expected.lines().count();
+        assert!(expected.ends_with("--- status 0\n"), "{seed}: {expected}");
+        assert_eq!(lines, 25, "{seed}: {expected}");
+        let given = [
+            run("plain", program.plain(), &["--verify"], hype),
+            run("waiting", program.waiting(), &["--verify"], hype),
+        ];
+        let wrong = given.iter().filter(|given| **given != expected);
+        let told: Vec<_> = wrong
+            .map(|given| format!("seed {seed}:\n{given}expected:\n{expected}"))
+            .collect();
+        told.concat()
+    });
+    let wrong = wrong.concat();
+    assert!(wrong.is_empty(), "{wrong}");
 }
 
 #[test]

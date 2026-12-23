@@ -1,7 +1,6 @@
 //! The command line, parsed once.
 
 use add_run.Wanted
-use codegen.writer.Verify
 use core.alloc.Heap
 use core.cmp.Eq
 use core.fmt.{Show, Writer}
@@ -12,6 +11,7 @@ use core.panic.{assert, panic}
 use core.string.String
 use executable.{DebugInfo, ORDINARY, Options}
 use format_run.FormatMode
+use ir.verify.Verify
 use manifest.folder_path.is_inward
 use manifest.release.{At, CommitId, is_repository}
 use manifest.version.Version

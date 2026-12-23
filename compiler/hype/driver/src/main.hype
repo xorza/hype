@@ -16,6 +16,7 @@ use executable.{ORDINARY, Options}
 use format_run.{format_input, format_packages}
 use host.host
 use ir.program.Functions
+use ir.verify.Verify
 use load_error.LoadError
 use lsp_run.serve
 use package_files
@@ -114,8 +115,8 @@ fn check(heap: Heap, package: &Str, target: Target, dump: Option[Dump]) -> u8
         // Those of each package with a program.
         for nth in 0..roots.len() {
             let entry = session.program.entry(roots[nth]) else { continue }
-            match Functions.build(heap, &session.program, entry) {
-                Ok(functions) => functions.dump(heap, &session.program, &mut form),
+            match Functions.build(heap, &session.program, entry, Verify.Every) {
+                Ok(functions) => functions.dump(&session.program, &mut form),
                 Err(error) => {
                     let error = executable.unbuilt(heap, &session.program, error)
                     tell(String.from(heap, "${error}\n").as_str())

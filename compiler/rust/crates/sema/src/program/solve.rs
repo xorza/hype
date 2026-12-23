@@ -4,6 +4,7 @@ use core::ops::Range;
 
 use crate::program::Program;
 use crate::program::def::{DefId, Parent};
+use crate::program::generic_param::GenericKind;
 use crate::program::impl_block::ImplId;
 use crate::program::instance::Instance;
 use crate::program::lang::LangItem;
@@ -13,7 +14,7 @@ use crate::program::package::Symbol;
 use crate::program::reported::Reported;
 use crate::program::trait_ref::TraitRef;
 use crate::program::ty::{
-    Arg, ArgsId, AssocTy, ClosureTy, DynTy, FnTy, Sizing, ThreadTrait, TyId, TyKind,
+    Arg, ArgsId, AssocTy, Closing, ClosureTy, DynTy, FnTy, Sizing, ThreadTrait, TyId, TyKind,
 };
 use crate::value::{Value, ValueId};
 use collections::{IndexMap, index};
@@ -77,6 +78,9 @@ pub(crate) enum UnmetWhy {
     Narrow,
     /// The type is a derived struct whose fields are not known, as an argument is a parameter still.
     Open,
+    /// The impl's header is the type, but a parameter of the impl is given a must-close type and is
+    /// not marked to take one.
+    MustClose,
 }
 
 /// One search for what gives a type a trait.
@@ -301,6 +305,15 @@ impl Program {
         };
         let bounds = self.impl_bounds[block].clone();
         search.chain.push(Step::Impl(block));
+        for (nth, param) in self.impl_generics[block].clone().enumerate() {
+            let kind = self.generic_params[index::to_usize(param)].kind;
+            if let (GenericKind::Ty { marks, .. }, Arg::Ty(ty)) = (kind, self.args[args][nth])
+                && marks.closing == Closing::Dropped
+                && self.is_must_close(ty)
+            {
+                return Err(search.unmet(goal, UnmetWhy::MustClose));
+            }
+        }
         for nth in bounds {
             let bound = self.predicates[index::to_usize(nth)].trait_ref;
             let sub = TraitRef {

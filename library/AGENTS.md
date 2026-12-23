@@ -148,6 +148,12 @@ in [`DESIGN.md`](../docs/DESIGN.md), "Packages".
   compiler's `panic_text` calls. The line of a failed check, in a program that may have no library, is
   written by the backend, as bytes.
 - **An error's text is short, in lower case, with no full stop**, as it follows `error: `.
+- **`runtime_start` opens `/dev/null` for each standard stream that is closed**, as [Go's
+  `checkfds`](https://go.dev/src/runtime/fds_unix.go) and Rust do: the next file opened would have its number, and be printed into.
+  It ends the program where that does not open.
+- **It takes back an ignored `SIGCHLD`**, by which [the system forgets how a child
+  ended](https://pubs.opengroup.org/onlinepubs/9799919799/functions/wait.html) and a wait has nothing to give. My own choice. Refused: to
+  pass it on to the children, which would lose the ends of theirs.
 - **`runtime_start` ignores `SIGPIPE`, and a child is given the system's own way back**, as in Rust. An ignored signal stays so
   in the program a child becomes, which would then write on where nobody reads. The backend calls the function
   before `main`, so no write asks for it. Refused: a handler that does nothing, as

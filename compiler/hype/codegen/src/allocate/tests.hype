@@ -10,7 +10,7 @@ use core.vec.Vec
 use draft.Draft
 use ir.function.{End, Function}
 use ir.inst.{Class, Cond, Op, ValueId}
-use ir.verify.verify
+use ir.verify.{Stage, verify}
 use machine.Machine
 use plan.{Action, Plan}
 use registers.AnyReg
@@ -138,7 +138,7 @@ fn is_planned[M: Machine](heap: Heap, function: &Function, system: System, count
 
 test "a plan has each value where it is read" fn(heap: Heap) {
     let function = crowded(heap)
-    if verify(heap, &function) is Err(fault) {
+    if verify(heap, &function, Stage.Finished) is Err(fault) {
         panic("${fault}")
     }
     for count in 4_usize..40 {

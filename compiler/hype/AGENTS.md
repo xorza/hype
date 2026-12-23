@@ -35,6 +35,10 @@ The compiler a user runs, with every tool of the language. What a program may wr
 - **An executable is held to what its case prints**, the `.out` the reference's gives, and to a check of its
   own registers, `build --verify`, which no help names. Refused: the same bytes, as this backend optimizes and the
   reference's does not.
+- **Programs made at random do the same built by both**, of fixed seeds, each also with functions that wait, as
+  [Csmith](https://github.com/csmith-project/csmith) finds wrong code by comparing compilers: a function that is well formed may still have
+  lost a store, which `--verify` does not see. Refused: seeds that change with each run, by which a gate fails for what the
+  change did not do.
 - **The interpreter is comptime's alone here**: a call of an external function ends the run. The one in Rust
   answers those calls for `bootstrap interpret`, which tests a backend, as the reference does.
 - **[Fetching](driver/AGENTS.md) is here alone**: the reference builds what lies in folders, and says of a `git` entry and of

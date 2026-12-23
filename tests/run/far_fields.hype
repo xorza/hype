@@ -1,0 +1,41 @@
+//- package
+name = "corpus.far_fields"
+unsafe = true
+allow_unsafe = ["hype.std"]
+dependencies = (std: (path: "../library/std"))
+//- main
+// A field that lies past what one instruction reaches from the address of its struct.
+use core.alloc.Heap
+use core.vec.Vec
+use std.out.Out
+
+struct Far { before: Array[Array[u64, 64], 80], text: &Str, count: i64 }
+
+@cold
+fn set(far: &mut Far, count: i64) {
+    far.text = if count < 0 { "below" } else { "above" }
+    far.count = count
+}
+
+@cold
+fn show(far: &Far)
+        uses Out {
+    Out.print("${far.text} ${far.count} ${far.before[79][63]}")
+}
+
+fn main(heap: Heap)
+        uses Out {
+    // 80 * 64 * 8 = 40960 bytes, 5120 of the words, stand before the text.
+    mut words = Vec.filled(heap, 12_000_usize, 3_u64)
+    let far: *mut Far = words.as_mut_slice().as_mut_ptr().cast()
+    unsafe {
+        set(&mut *far, -5)
+        show(&*far)
+    }
+    Out.print(words[5119])
+    // Where twice the offset is.
+    Out.print(words[10_241])
+    // An address is no number, which the end of the list reads.
+    words[5120] = 0
+    words[5121] = 0
+}

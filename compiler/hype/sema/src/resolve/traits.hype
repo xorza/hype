@@ -785,6 +785,15 @@ fn is_fn_of_trait(
         resolver.error(SemaError.ImplSignature(at:, declared:)).drop()
         return false
     }
+    for nth in 0..own {
+        let params = &resolver.program.generic_params
+        let given = params[resolver.program.generics[def].start() + block_row + nth].kind
+        let asked = params[resolver.program.generics[declared].start() + trait_row + nth].kind
+        if !given.takes_all_of(asked) {
+            resolver.error(SemaError.ImplSignature(at:, declared:)).drop()
+            return false
+        }
+    }
     mut args = Vec.from_slice(resolver.program.heap, resolver.program.args.get(header.args))
     resolver.generic_scope = resolver.program.generics[def]
     for nth in 0..own {

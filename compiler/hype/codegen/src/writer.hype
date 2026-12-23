@@ -14,7 +14,7 @@ use error.CodegenError
 use frame.Frame
 use ir.name.Name
 use ir.program.Functions
-use ir.verify.verify
+use ir.verify.{Stage, Verify, verify}
 use machine.{Machine, Start, Status}
 use names.{Item, Names}
 use plan.Plan
@@ -100,11 +100,6 @@ pub struct Job {
     pub registers: &Registers,
     pub verify: Verify,
 }
-
-/// Whether each function is held to be well formed, and what is read of each register to be what was
-/// put there, which only the compiler's own tests ask.
-@derive(Copy, Eq)
-export enum Verify { Skip, Every }
 
 impl[M: Machine] Writer[M] {
     pub fn new(heap: Heap) -> Self {
@@ -219,7 +214,7 @@ impl[M: Machine] Writer[M] {
                 self.selected.select(&self.asm, Target(program:, registers:), function)
                 self.allocator.allocate(function, &self.selected, registers, &mut self.plan)
                 if job.verify == Verify.Every {
-                    if verify(self.heap, function) is Err(fault) {
+                    if verify(self.heap, function, Stage.Finished) is Err(fault) {
                         let path = instance_path(program, program.instances[instance])
                         panic("`${path}` is not well formed: ${fault}")
                     }

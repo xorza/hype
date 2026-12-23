@@ -121,18 +121,33 @@ fn stated(resolver: &mut Resolver, node: NodeId, of: Under) -> ConditionId {
     let module = resolver.module
     let known = resolver.known
     resolver.program.conditions.stated.push(Stated(module:, node:, known:, of:))
-    implied(resolver, condition, true, 0)
+    implied(resolver, condition, true, TestIs.Word, 0)
+}
+
+/// What `test` is where something is asked.
+@derive(Copy, Eq)
+enum TestIs {
+    /// Whether the tests are built, in a condition.
+    Word,
+    /// A name like any other, in what a binding holds and what a `comptime match` is of.
+    Name,
 }
 
 /// What is known where the condition at `node` is `holds`, where `depth` bindings lead to it. A
 /// part that names what a body declares says nothing.
-fn implied(resolver: &mut Resolver, node: NodeId, holds: bool, depth: u32) -> ConditionId {
+fn implied(
+    resolver: &mut Resolver,
+    node: NodeId,
+    holds: bool,
+    test: TestIs,
+    depth: u32,
+) -> ConditionId {
     let fact = match resolver.node(node) {
-        .Paren(inner) => return implied(resolver, inner, holds, depth),
-        .Unary(op: .Not, operand:) => return implied(resolver, operand, !holds, depth),
+        .Paren(inner) => return implied(resolver, inner, holds, test, depth),
+        .Unary(op: .Not, operand:) => return implied(resolver, operand, !holds, test, depth),
         .Binary(op:, lhs:, rhs:) if op is .And | .Or => {
-            let lhs = implied(resolver, lhs, holds, depth)
-            let rhs = implied(resolver, rhs, holds, depth)
+            let lhs = implied(resolver, lhs, holds, test, depth)
+            let rhs = implied(resolver, rhs, holds, test, depth)
             let conditions = &mut resolver.program.conditions
             return if (op == BinaryOp.And) == holds {
                 conditions.both(lhs, rhs)
@@ -140,13 +155,12 @@ fn implied(resolver: &mut Resolver, node: NodeId, holds: bool, depth: u32) -> Co
                 conditions.either(lhs, rhs)
             }
         },
-        // Of a condition alone: a binding has no such word.
-        .Name if depth == 0 && is_test(resolver, node) => Some(Fact.Test),
+        .Name if test == TestIs.Word && is_test(resolver, node) => Some(Fact.Test),
         .Name | .Field(..) => {
             if depth < BINDING_DEPTH_MAX && binding_at(resolver, node) is Some((def:, value:)) {
                 return resolver.away(|resolver| {
                     resolver.enter(resolver.program.defs[def].module)
-                    implied(resolver, value, holds, depth + 1)
+                    implied(resolver, value, holds, TestIs.Name, depth + 1)
                 })
             }
             expression_asked(resolver, node)
@@ -252,7 +266,7 @@ fn symbol_at(resolver: &Resolver, token: TokenId) -> Option[Symbol] {
 
 /// What is known where the condition at `node`, of a `comptime if` here, is `holds`.
 pub fn known_where(resolver: &mut Resolver, node: NodeId, holds: bool) -> ConditionId {
-    let implied = implied(resolver, node, holds, 0)
+    let implied = implied(resolver, node, holds, TestIs.Word, 0)
     resolver.program.conditions.both(resolver.known, implied)
 }
 
@@ -315,8 +329,8 @@ fn implied_by_pattern(
                 resolver.program.conditions.both(lhs, rhs)
             }
         },
-        .True => implied(resolver, asked, holds, 0),
-        .False => implied(resolver, asked, !holds, 0),
+        .True => implied(resolver, asked, holds, TestIs.Name, 0),
+        .False => implied(resolver, asked, !holds, TestIs.Name, 0),
         _ => match variant_equal(resolver, asked, pattern, 0) {
             Some(fact) => resolver.program.conditions.fact(fact, holds),
             None => ALWAYS,

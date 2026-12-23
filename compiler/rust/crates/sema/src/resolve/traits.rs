@@ -816,6 +816,16 @@ impl Resolver<'_> {
             self.error(SemaError::ImplSignature { at, declared });
             return false;
         }
+        for nth in 0..own {
+            let kind = |of: DefId, row: usize| {
+                let params = &self.program.generics[of];
+                self.program.generic_params[index::to_usize(params.start) + row + nth].kind
+            };
+            if !kind(def, block_row).takes_all_of(kind(declared, trait_row)) {
+                self.error(SemaError::ImplSignature { at, declared });
+                return false;
+            }
+        }
         let mut args = self.program.args[header.args].to_vec();
         self.generic_scope = self.program.generics[def].clone();
         for nth in 0..own {

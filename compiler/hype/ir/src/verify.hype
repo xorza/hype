@@ -36,8 +36,23 @@ export enum Fault {
     WrongResult(value: ValueId),
 }
 
+/// Whether each function is held to be well formed, and what is read of each register to be what was
+/// put there, which only the compiler's own tests ask.
+@derive(Copy, Eq)
+export enum Verify { Skip, Every }
+
+/// What a function that is verified comes from.
+@derive(Copy, Eq)
+export enum Stage {
+    /// A step of the optimizer that another follows: what is made again where it is read may stand
+    /// after that, or in no block.
+    Between,
+    /// The last one.
+    Finished,
+}
+
 /// What is wrong with a function first, or nothing.
-export fn verify(heap: Heap, function: &Function) -> Result[(), Fault] {
+export fn verify(heap: Heap, function: &Function, stage: Stage) -> Result[(), Fault] {
     mut dominators = Dominators.new(heap)
     if !dominators.find(function) {
         for block in function.blocks.ids() {
@@ -47,33 +62,50 @@ export fn verify(heap: Heap, function: &Function) -> Result[(), Fault] {
         }
         panic("one block is not reached")
     }
-    let checked = Checked(function:, blocks_of: blocks_of(heap, function)?, dominators: &dominators)
+    let blocks_of = blocks_of(heap, function, stage)?
+    let checked = Checked(function:, stage:, blocks_of: blocks_of.move(), dominators: &dominators)
     for block in function.blocks.ids() {
         checked.block(block)?
     }
     Ok(())
 }
 
-/// The block of each instruction, by its index.
-fn blocks_of(heap: Heap, function: &Function) -> Result[Vec[BlockId], Fault] {
-    mut blocks: Vec[BlockId] = Vec.new(heap)
+/// The block of each instruction, by its index: each has one at the end, and there each block's stand
+/// after the last one's.
+fn blocks_of(heap: Heap, function: &Function, stage: Stage) -> Result[Vec[Option[BlockId]], Fault] {
+    let count = function.insts.len()
+    mut blocks: Vec[Option[BlockId]] = Vec.filled(heap, count, None)
+    mut end = 0_usize
     for id in function.blocks.ids() {
         let block = function.blocks[id]
-        if block.params.start() != blocks.len() || block.insts.start() != block.params.end() {
+        let is_next = block.params.start() == end && block.insts.start() == block.params.end()
+        if stage == Stage.Finished && !is_next {
             fail Fault.WrongRow(id)
         }
-        for nth in block.params.start()..block.insts.end() {
-            let is_param = function.insts[ValueId.new(nth)].op == Op.Param
-            if is_param != block.params.contains(nth) {
-                fail Fault.WrongRow(id)
+        end = block.insts.end()
+        for (row:, is_param:) in &[
+            (row: block.params, is_param: true),
+            (row: block.insts, is_param: false),
+        ] {
+            for nth in *row {
+                if (nth >= count ||
+                    blocks[nth] is Some(_) ||
+                    *is_param != (function.insts[ValueId.new(nth)].op == Op.Param)) {
+                    fail Fault.WrongRow(id)
+                }
+                blocks[nth] = Some(id)
             }
-            blocks.push(id)
         }
     }
     Ok(blocks.move())
 }
 
-struct Checked { function: &Function, blocks_of: Vec[BlockId], dominators: &Dominators }
+struct Checked {
+    function: &Function,
+    stage: Stage,
+    blocks_of: Vec[Option[BlockId]],
+    dominators: &Dominators,
+}
 
 impl Checked {
     fn block(self: &Self, id: BlockId) -> Result[(), Fault] {
@@ -125,14 +157,15 @@ impl Checked {
     /// Each value is given on every way to the instruction at `at` of a block.
     fn are_given(self: &Self, block: BlockId, at: usize, values: &[ValueId]) -> Result[(), Fault] {
         for value in values {
-            let is_given = value.index() < self.blocks_of.len() && {
-                let of = self.blocks_of[value.index()]
-                if of == block {
-                    value.index() < at
-                } else {
-                    self.dominators.is_dominated(block, of)
-                }
-            }
+            let is_given = value.index() < self.blocks_of.len() &&
+                (self.stage == Stage.Between && self.function.insts[*value].op.is_remade() ||
+                    match self.blocks_of[value.index()] {
+                        None => false,
+                        // A step may have given it parameters since.
+                        Some(of) if of == block => value.index() < at ||
+                            self.function.insts[*value].op == Op.Param,
+                        Some(of) => self.dominators.is_dominated(block, of),
+                    })
             if !is_given {
                 fail Fault.UseBeforeValue(block:, value: *value)
             }
@@ -309,14 +342,14 @@ fn jump(to: usize, args: Run) -> End {
 
 @when(test)
 fn refused(heap: Heap, function: &Function, fault: Fault) {
-    match verify(heap, function) {
+    match verify(heap, function, Stage.Finished) {
         Ok(_) => panic("it is well formed"),
         Err(found) => assert(found == fault),
     }
 }
 
 test "a function that is not well formed is refused" fn(heap: Heap) {
-    assert(verify(heap, &a_loop(heap)) is Ok(_))
+    assert(verify(heap, &a_loop(heap), Stage.Finished) is Ok(_))
 
     let below = Test(cond: Cond.Below, lhs: v(2), rhs: v(2))
     let ops = [
@@ -353,6 +386,20 @@ test "a function that is not well formed is refused" fn(heap: Heap) {
         function.blocks[b(*at)].end = *end
         refused(heap, &function, *fault)
     }
+
+    // What is made again where it is read may stand anywhere, but at the end.
+    mut function = a_loop(heap)
+    let origin = function.insts[v(1)].origin
+    function.blocks[b(3)].insts = Run.new(6, 7)
+    function.insts.push(Inst(op: Op.Const(7), class: Class.Word, origin:)).drop()
+    function.insts.push(Inst(op: Op.Const(8), class: Class.Word, origin:)).drop()
+    function.values[2] = v(7)
+    let fault = Fault.UseBeforeValue(block: b(3), value: v(7))
+    refused(heap, &function, fault)
+    assert(verify(heap, &function, Stage.Between) is Ok(_))
+    // Another may not.
+    function.insts[v(7)].op = add(0, 0)
+    assert(verify(heap, &function, Stage.Between) == Err(fault))
 
     // The last block returns a value that no way to it has.
     mut function = a_loop(heap)

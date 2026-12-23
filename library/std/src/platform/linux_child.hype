@@ -10,7 +10,7 @@ use core.target.Os
 use fs.OpenMode
 use intrinsics.{clone_child, syscall}
 use platform.buffer.{Buffer, SIZE, new_buffer}
-use platform.linux.{CLONE, SIG_DFL, close, map, number, on_broken_pipe, open, result, unmap}
+use platform.linux.{CLONE, SIGPIPE, SIG_DFL, close, map, number, on_signal, open, result, unmap}
 use platform.{posix, system}
 use platform.text_list.TextList
 use process.{ChildFiles, Command, Ended, Pipe, Ready, Started}
@@ -161,7 +161,7 @@ impl Task {
                 return given
             }
             // A signal that is ignored stays so in another program, which would not expect it.
-            on_broken_pipe(SIG_DFL)
+            on_signal(SIGPIPE, SIG_DFL)
             if self.folder != 0 {
                 let given = syscall(CHDIR, self.folder, 0, 0, 0, 0, 0)
                 if given < 0 {

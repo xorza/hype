@@ -126,17 +126,29 @@ pub(parent) fn copy_rule(program: &Program, ty: TyId) -> CopyRule {
 
 /// Whether the end of a value of the type is written as a drop: a struct's and an
 /// enum's, which is where what they hold ends, a tuple's and a closure's that holds one,
-/// and a `fn` held by value, which owns what its closure captured.
+/// a `fn` held by value, which owns what its closure captured, and one that may be any type.
 pub fn needs_drop(program: &Program, ty: TyId) -> bool {
     match program.types[ty] {
-        .Adt(..) | .Param(..) | .Fn(..) => true,
+        .Adt(..) | .Param(..) | .Assoc(..) | .Fn(..) => true,
         .Closure(..) => needs_drop(program, captures(program, ty)),
         .Tuple(fields) => program.tuples
             .get(fields)
             .iter()
             .any(|field| needs_drop(program, field.ty)),
         .ArrayTy(elem:, ..) => needs_drop(program, elem),
-        _ => false,
+        .Bool |
+        .Char |
+        .Int(..) |
+        .Float(..) |
+        .Unit |
+        .NeverTy |
+        .StrTy |
+        .Slice(..) |
+        .Dyn(..) |
+        .Ref(..) |
+        .Ptr(..) |
+        .Infer(..) |
+        .Error => false,
     }
 }
 

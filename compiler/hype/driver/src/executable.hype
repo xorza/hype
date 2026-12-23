@@ -2,7 +2,6 @@
 
 use codegen.compile.compile
 use codegen.error.CodegenError
-use codegen.writer.Verify
 use core.alloc.Heap
 use core.cmp.Eq
 use core.io_error.IoError
@@ -11,6 +10,7 @@ use core.panic.{assert, panic}
 use core.path
 use core.string.String
 use ir.error.Unbuilt
+use ir.verify.Verify
 use link.error.LinkError
 use sema.program.Program
 use sema.program.instance.InstanceId

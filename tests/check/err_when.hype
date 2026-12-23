@@ -28,6 +28,14 @@ fn unasked(fake: Fake) {
     comptime if test { shipped() } else { shipped() }
     comptime match target.os { .Macos => of_linux(), .Linux if ROWS_MAX > 1 => of_linux(), _ => of_linux() }
 }
+// A `test` that is matched on is a name like any other, and one in an arm's `comptime if` the word.
+fn matched() {
+    comptime test = false
+    comptime match test { false => of_tests(), true => { comptime if test { of_tests() } } }
+    comptime match !test { false => { }, true => of_tests() }
+}
+@when(test)
+fn of_tests() { }
 fn counted[comptime N: usize]() {
     let size = N
     // What the body declares is no other place's.

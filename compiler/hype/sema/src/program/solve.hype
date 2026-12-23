@@ -16,13 +16,15 @@ use program.instance.Instance
 use program.lang.LangItem
 use program.lang_operator.LangOperator
 use program.member_key.ImplItemKey
-use program.ownership.{copy_rule, is_unsized}
+use program.ownership.{copy_rule, is_must_close, is_unsized}
 use program.package.Symbol
 use program.reported.Reported
 use program.shape.{held_fields, is_derived}
 use program.subst.{is_concrete, subst, subst_args}
 use program.trait_ref.TraitRef
-use program.ty.{Arg, ArgsId, AssocTy, ClosureTy, DynTy, FnTy, Sizing, ThreadTrait, TyId, TyKind}
+use program.ty.{
+    Arg, ArgsId, AssocTy, Closing, ClosureTy, DynTy, FnTy, Sizing, ThreadTrait, TyId, TyKind,
+}
 use program.used_effect.is_shared_effect
 use program.vtable.{dyn_slot, dyn_traits}
 use syntax.number_type.IntType
@@ -75,6 +77,9 @@ pub enum UnmetWhy {
     Narrow,
     /// The type is a derived struct whose fields are not known, as an argument is a parameter still.
     Open,
+    /// The impl's header is the type, but a parameter of the impl is given a must-close type and is
+    /// not marked to take one.
+    MustClose,
 }
 
 /// What a search answers: a trait, and the bounds that hold where it is asked for.
@@ -299,6 +304,17 @@ fn solve_impl(
     }
     let bounds = program.impl_bounds[block]
     search.chain.push(Step.Impl(block))
+    let params = program.impl_generics[block]
+    for nth in 0..params.len() {
+        match program.generic_params[params.start() + nth].kind, program.args.get(args)[nth] {
+            .Ty(marks:, ..), .Ty(ty) => {
+                if marks.closing == Closing.Dropped && is_must_close(program, ty) {
+                    fail search.unmet(program.heap, goal, UnmetWhy.MustClose)
+                }
+            },
+            _, _ => { },
+        }
+    }
     for nth in bounds {
         let bound = program.predicates[nth].trait_ref
         let sub = TraitRef(def: bound.def, args: subst_args(program, bound.args, args))

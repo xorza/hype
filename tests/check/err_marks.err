@@ -1,0 +1,57 @@
+src/main.hype:29:8: error: `keep` is not of the shape its trait declares, with the impl's arguments put in
+    fn keep[T](self: &Self, value: T, f: fn(T)) { }
+       ^^^^
+src/main.hype:9:8: note: declared here
+    fn keep[@must_close T](self: &Self, value: T, f: fn(T))
+       ^^^^
+src/main.hype:30:8: error: `read` is not of the shape its trait declares, with the impl's arguments put in
+    fn read[T](self: &Self, value: &T) { }
+       ^^^^
+src/main.hype:10:8: note: declared here
+    fn read[@unsized T](self: &Self, value: &T)
+       ^^^^
+src/main.hype:31:8: error: `plain` is not of the shape its trait declares, with the impl's arguments put in
+    fn plain[comptime N: usize](self: &Self, value: usize) { }
+       ^^^^^
+src/main.hype:11:8: note: declared here
+    fn plain[T](self: &Self, value: T)
+       ^^^^^
+src/main.hype:32:8: error: `sized` is not of the shape its trait declares, with the impl's arguments put in
+    fn sized[comptime N: u8](self: &Self) { }
+       ^^^^^
+src/main.hype:12:8: note: declared here
+    fn sized[comptime N: usize](self: &Self)
+       ^^^^^
+src/main.hype:41:8: error: `sized` is not of the shape its trait declares, with the impl's arguments put in
+    fn sized[T](self: &Self) { }
+       ^^^^^
+src/main.hype:12:8: note: declared here
+    fn sized[comptime N: usize](self: &Self)
+       ^^^^^
+src/main.hype:71:5: error: `&Str` does not implement `Look`
+    looks(text)
+    ^^^^^^^^^^^
+src/main.hype:67:13: note: required by this bound
+fn looks[T: Look](value: T) { value.look() }
+            ^^^^
+src/main.hype:73:5: error: `File` does not implement `Lose`: a parameter of the impl is given a must-close type, and is not marked `@must_close`
+    File(fd: 1).lose()
+    ^^^^^^^^^^^^^^^^^^
+src/main.hype:47:9: note: required by this impl
+impl[T] Lose for T { fn lose(self: Self) { } }
+        ^^^^
+src/main.hype:75:5: error: `Marked[File]` does not implement `Lose`: a parameter of the impl is given a must-close type, and is not marked `@must_close`
+    Marked(value: File(fd: 3)).lose()
+    ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+src/main.hype:47:9: note: required by this impl
+impl[T] Lose for T { fn lose(self: Self) { } }
+        ^^^^
+src/main.hype:80:14: error: `File` does not implement `Lose`: a parameter of the impl is given a must-close type, and is not marked `@must_close`
+fn asked() { asks(File(fd: 4)) }
+             ^^^^^^^^^^^^^^^^^
+src/main.hype:78:24: note: required by this bound
+fn asks[@must_close T: Lose](value: T) { value.lose() }
+                       ^^^^
+src/main.hype:47:9: note: required by this impl
+impl[T] Lose for T { fn lose(self: Self) { } }
+        ^^^^

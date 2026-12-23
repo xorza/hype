@@ -70,14 +70,16 @@ pub unsafe fn unmap(pointer: *mut u8, size: usize) {
     }
 }
 
-/// Has a write to a pipe nobody reads give its error, where Linux and macOS would end the program by
-/// `SIGPIPE`.
+/// Makes the program's start the same whatever started it. A standard stream that is closed reads
+/// and writes nothing, where the next file the program opens would take its number. A write to a pipe
+/// nobody reads gives its error, where `SIGPIPE` would end the program. The end of a child is kept
+/// until it is waited for, where an ignored `SIGCHLD` would lose it.
 pub unsafe fn start() {
     unsafe {
         comptime match target.os {
-            .Linux => linux.on_broken_pipe(linux.SIG_IGN),
-            .Macos => macos.ignore_broken_pipe(),
-            // No signal is sent there.
+            .Linux => linux.start(),
+            .Macos => macos.start(),
+            // No signal is sent there, and no file has a stream's number.
             .Windows => { },
         }
     }

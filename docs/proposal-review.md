@@ -498,25 +498,20 @@ hype fmt / add / update -> whole_file.replace(path, before, text)               
 - **Not taken**: `Program`'s 103 fields in groups, and where a `Resolver` stands in a struct of its own: every file of `sema` changes for them, and no
   bug came of it. States of a node of the package graph as an enum: seven panics nobody met; the one bug under it is mended alone.
 
+- **What a program starts with is asked by `fcntl`, a call for each stream**, as [Go](https://go.dev/src/runtime/fds_unix.go) does on every
+  system. Refused: one `poll`, as Rust has where it may, which fails where few files are allowed and then asks by `fcntl` all the same.
+- **A block that only a later one leads to is written by the walk, and the function put in order and walked again.** Refused: the ways of every
+  block found before the walk, a second copy of what folds a branch; no constant tests in a function that waits.
+
+## Changed
+
+- **A must-close type at an impl's parameter**: no `mark_missing`, as a type of no size is told by the match of the header already.
+  `UnmetWhy.MustClose` alone.
+- **`RandomProgram`** holds its text with marks and gives it `plain()` or `waiting()`, as the two are one program.
+
 ## Plan
 
 Each batch leaves the gate green, has the case that shows each bug, and is the same in both compilers where both have the code.
-
-### 2. Programs that quietly do something else
-
-- [ ] `ir/pieces.hype:97`, `:137`: an optimized program reads a local that was never written, where a threaded block held the one place its address is
-      made (*shown*). `Pieces.at`.
-- [ ] `ir/verify.hype`: after each step, under `--verify`, and the suite of random programs, with `async` among them.
-- [ ] `sema/program/ownership.hype:130`: a value of an associated type is never ended in a generic body: a list given to a generic `for` leaks,
-      and no destructor runs (*shown*). Each kind written out.
-- [ ] `sema/resolve/traits.hype:757`, `program/solve.hype:779`: `@must_close` is lost through an impl's function and through an impl's parameter
-      (*shown*). `takes_all_of`, `mark_missing`.
-- [ ] `sema/resolve/conditions.hype:318`: `comptime match test` over a binding named `test` lets a build without tests call what is for tests
-      (*shown*). The word stands in a condition and in `comptime if` alone.
-- [ ] `compiler/rust/crates/codegen/src/emitter.rs:352`: on aarch64 the second word of a pair stored 32 KiB or more behind a reference goes to about twice
-      the offset, as the first store wrote the register its address is in. The address is made once, before both.
-- [ ] `library/std/src/platform/system.hype:73`: a program started with a stream closed prints into the next file it opens (*shown*), and one started
-      with `SIGCHLD` ignored loses the end of its children (*shown*). `start()`.
 
 ### 3. The compiler crashes, hangs, or refuses what is right
 
@@ -527,7 +522,6 @@ Each batch leaves the gate green, has the case that shows each bug, and is the s
       in a field and a signature. `DynWritten`.
 - [ ] `sema/program/subst.hype:174`: a recursion whose type doubles hangs (*shown*). `Types`, and `solve.hype:929`, where two impls that name their
       parameters alike are told to overlap (*shown*).
-- [ ] `sema/resolve/traits.hype:784`: a value parameter in an impl where the trait has a type stops the compiler (*shown*). `takes_all_of`.
 - [ ] `sema/check/closure.hype:413`: a `move` closure in another takes a value whose type is stated later, and lowering stops (*shown*). `allowed`.
 - [ ] `sema/check/overload.hype:212`, `check/place.hype:300`: a written `r.index(0)` stops the compiler (*shown*), and `index_mut` is lent what is no
       `mut`. `lendings`.

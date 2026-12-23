@@ -42,6 +42,20 @@ pub(crate) enum GenericKind {
     Value(Result<IntType, Reported>),
 }
 
+impl GenericKind {
+    /// Whether a parameter of this kind takes every argument that one of `other` does, as an
+    /// impl's function has to of its trait's.
+    pub(crate) fn takes_all_of(self, other: Self) -> bool {
+        match (self, other) {
+            (Self::Ty { marks, .. }, Self::Ty { marks: of, .. }) => marks.takes_all_of(of),
+            (Self::Value(Ok(own)), Self::Value(Ok(of))) => own == of,
+            // What is wrong with it is reported.
+            (Self::Value(_), Self::Value(_)) => true,
+            (Self::Ty { .. }, Self::Value(_)) | (Self::Value(_), Self::Ty { .. }) => false,
+        }
+    }
+}
+
 /// The type a parameter takes where a type is written without its argument: written at
 /// `node`, read when first taken, in the scope of the parameters before it.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]

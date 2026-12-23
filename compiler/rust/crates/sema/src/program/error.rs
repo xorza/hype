@@ -2268,6 +2268,10 @@ impl SemaError {
                         "whether {ty} implements {of} is not known here: which fields it has, its \
                          arguments say"
                     ),
+                    UnmetWhy::MustClose => format!(
+                        "{ty} does not implement {of}: a parameter of the impl is given a \
+                         must-close type, and is not marked `@must_close`"
+                    ),
                     UnmetWhy::Absent => {
                         let is_thread = program.lang.item_of(goal.def);
                         let is_thread = is_thread.and_then(LangItem::thread_trait).is_some();

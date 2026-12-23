@@ -120,16 +120,28 @@ impl Program {
 
     /// Whether the end of a value of the type is written as a drop: a struct's and an
     /// enum's, which is where what they hold ends, a tuple's and a closure's that holds one,
-    /// and a `fn` held by value, which owns what its closure captured.
+    /// a `fn` held by value, which owns what its closure captured, and one that may be any type.
     pub(crate) fn needs_drop(&self, ty: TyId) -> bool {
         match self.types[ty] {
-            TyKind::Adt { .. } | TyKind::Param(_) | TyKind::Fn(_) => true,
+            TyKind::Adt { .. } | TyKind::Param(_) | TyKind::Assoc(_) | TyKind::Fn(_) => true,
             TyKind::Closure(_) => self.needs_drop(self.captures(ty)),
             TyKind::Tuple(fields) => self.tuples[fields]
                 .iter()
                 .any(|field| self.needs_drop(field.ty)),
             TyKind::Array { elem, .. } => self.needs_drop(elem),
-            _ => false,
+            TyKind::Bool
+            | TyKind::Char
+            | TyKind::Int(_)
+            | TyKind::Float(_)
+            | TyKind::Unit
+            | TyKind::Never
+            | TyKind::Str
+            | TyKind::Slice(_)
+            | TyKind::Dyn(_)
+            | TyKind::Ref { .. }
+            | TyKind::Ptr { .. }
+            | TyKind::Infer(_)
+            | TyKind::Error => false,
         }
     }
 

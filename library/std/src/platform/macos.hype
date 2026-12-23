@@ -16,6 +16,7 @@ use platform.system.Moved
 /// Of `renamex_np`.
 comptime RENAME_EXCL = 4_u32
 comptime O_WRONLY = 0x1_i32
+comptime O_RDWR = 0x2_i32
 comptime O_APPEND = 0x8_i32
 comptime O_CREAT = 0x200_i32
 comptime O_TRUNC = 0x400_i32
@@ -30,7 +31,10 @@ comptime DISPATCH_TIME_FOREVER = 0xffff_ffff_ffff_ffff_u64
 comptime SC_NPROCESSORS_ONLN = 58_i32
 
 comptime SIGPIPE = 13_i32
+comptime SIGCHLD = 20_i32
+comptime SIG_DFL = 0_usize
 comptime SIG_IGN = 1_usize
+comptime F_GETFD = 1_i32
 
 /// A thread's stack, as large as the first thread's is by default.
 comptime STACK = 0x800000_usize
@@ -166,9 +170,18 @@ pub(parent) unsafe fn write(file: i32, bytes: &[u8]) -> Result[usize, IoError] {
     result(unsafe { c.write(file, bytes.as_ptr(), bytes.len()) })
 }
 
-/// Has a write to a pipe nobody reads give its error alone.
-pub(parent) unsafe fn ignore_broken_pipe() {
-    unsafe { c.signal(SIGPIPE, SIG_IGN) }.drop()
+pub(parent) unsafe fn start() {
+    unsafe {
+        for stream in 0..3_i32 {
+            // A new file has the lowest number that is free.
+            if c.fcntl(stream, F_GETFD) < 0 &&
+                    c.open(posix.NOTHING.as_bytes().as_ptr(), O_RDWR) < 0 {
+                posix.no_stream()
+            }
+        }
+        c.signal(SIGPIPE, SIG_IGN).drop()
+        c.signal(SIGCHLD, SIG_DFL).drop()
+    }
 }
 
 pub(parent) unsafe fn close(file: i32) {
