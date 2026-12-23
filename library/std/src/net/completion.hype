@@ -34,11 +34,7 @@ pub(parent) async unsafe fn accept(
                 Err(failure) => fail failure.error(),
             }
             match accept_as(source, socket, from).await() {
-                Ok(_) => {
-                    let stream = open_stream(socket, family)?
-                    spend(this_task().await()).await()
-                    return Ok(stream)
-                },
+                Ok(_) => return open_stream(socket, family),
                 Err(why) => {
                     calls.close_socket(socket)
                     // One that was gone before it was accepted: the next may be there.
@@ -135,9 +131,7 @@ pub(parent) async unsafe fn read(source: *mut Source, into: &mut [u8]) -> Result
         }
         mut operation = Operation.new(source, this_task().await())
         let at: *mut Operation = &mut operation
-        let count = end(at, windows.ask_read((*source).number, into, at.cast())).await()?
-        spend(this_task().await()).await()
-        Ok(count)
+        end(at, windows.ask_read((*source).number, into, at.cast())).await()
     }
 }
 
@@ -170,7 +164,6 @@ pub(parent) async unsafe fn receive(
         let at: *mut Operation = &mut operation
         let asked = windows.ask_receive((*source).number, into, &mut from, at.cast())
         let count = end(at, asked).await()?
-        spend(this_task().await()).await()
         Ok(Received(count:, from: from.address()))
     }
 }
@@ -187,7 +180,6 @@ pub(parent) async unsafe fn send(
         mut operation = Operation.new(source, this_task().await())
         let at: *mut Operation = &mut operation
         end(at, windows.ask_send((*source).number, bytes, &mut raw, at.cast())).await()?.drop()
-        spend(this_task().await()).await()
         Ok(())
     }
 }

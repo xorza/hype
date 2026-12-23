@@ -4,13 +4,14 @@ use core.marker.Copy
 use core.ptr.from_address
 use core.sync.{Atomic, AtomicValue}
 use erased.Erased
+use tasks.Stopped
 use tasks.group.Group
 use tasks.run.{current_task, end_turn, start_run}
 use tasks.scheduler.Scheduler
 use tasks.scope.Scope
 use tasks.worker.Worker
 
-/// How many operations in a row a task may have the result of with no wait, until one ends its turn, so
+/// How many operations in a row a task may start with no wait, until one ends its turn, so
 /// that what is always ready does not keep the others from theirs.
 pub comptime BUDGET = 128_u32
 
@@ -59,7 +60,7 @@ pub struct Task {
     /// Whether the first thread alone runs it: the task of `main`, whose closure may hold what is not
     /// `Send`.
     pub is_of_main: bool,
-    /// How many operations it may still have the result of in this turn.
+    /// How many operations it may still start in this turn.
     pub budget: u32,
     /// The innermost of the scopes it is in, the first of which is `whole`.
     pub scope: *mut Scope,
@@ -86,7 +87,14 @@ pub async fn this_task() -> *mut Task {
     current_task().await().cast()
 }
 
-/// Has an operation that need not wait end the turn once in `BUDGET`.
+/// Starts what may wait, or may not and so would never end the turn: it ends it once in `BUDGET`. In a task that
+/// is stopped it gives an error at once.
+pub async fn begin(task: *mut Task) -> Result[(), Stopped] {
+    spend(task).await()
+    if unsafe { Task.is_stopped(task) } { fail Stopped() } else { Ok(()) }
+}
+
+/// Counts one more thing done in this turn, and ends the turn once in `BUDGET`.
 pub async fn spend(task: *mut Task) {
     unsafe {
         (*task).budget -= 1

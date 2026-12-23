@@ -80,7 +80,14 @@ pub unsafe fn accept_from(socket: usize, from: &mut RawAddress) -> Result[usize,
         if given < 0 && *c.__error() == ECONNABORTED {
             fail Failure.Again
         }
-        prepared(result(isize.from(given))?)
+        let socket = prepared(result(isize.from(given))?)?
+        // It gives such a one too, with no address, as
+        // [Go](https://github.com/golang/go/blob/go1.24.0/src/internal/poll/sock_cloexec.go) has it.
+        if from.len == 0 {
+            close_socket(socket)
+            fail Failure.Again
+        }
+        Ok(socket)
     }
 }
 

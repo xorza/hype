@@ -11,7 +11,10 @@ use fs.OpenMode
 use intrinsics.thread_entry
 use platform.buffer.new_buffer
 use platform.{c, posix}
+use platform.system.Moved
 
+/// Of `renamex_np`.
+comptime RENAME_EXCL = 4_u32
 comptime O_WRONLY = 0x1_i32
 comptime O_APPEND = 0x8_i32
 comptime O_CREAT = 0x200_i32
@@ -121,10 +124,21 @@ pub(parent) unsafe fn remove_folder(path: &Str) -> Result[(), IoError] {
     unsafe { done(c.rmdir(path.as_slice().as_ptr())) }
 }
 
-pub(parent) unsafe fn rename(from: &Str, to: &Str) -> Result[(), IoError] {
+pub(parent) unsafe fn rename(from: &Str, to: &Str, what: Moved) -> Result[(), IoError] {
     let from = posix.zero_ended(from)
     let to = posix.zero_ended(to)
-    unsafe { done(c.rename(from.as_slice().as_ptr(), to.as_slice().as_ptr())) }
+    let from = from.as_slice().as_ptr()
+    let to = to.as_slice().as_ptr()
+    unsafe {
+        if what == Moved.Folder {
+            match done(c.renamex_np(from, to, RENAME_EXCL)) {
+                // `ENOTSUP`, of a file system that has no such move.
+                Err(.Other(45)) => { },
+                moved => return moved,
+            }
+        }
+        done(c.renamex_np(from, to, 0))
+    }
 }
 
 pub(parent) unsafe fn real_path(path: &Str, give: &mut fn(&[u8])) -> Result[(), IoError] {

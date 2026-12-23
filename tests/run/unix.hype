@@ -91,6 +91,18 @@ async fn failure(path: &Str) -> Option[NetError]
     }
 }
 
+// Asks until somebody listens: each time fails at once, and waits for nothing.
+async fn until_there(path: &Str) -> Result[(), NetError]
+        uses Net {
+    loop {
+        match failure(path).await() {
+            None => return Ok(()),
+            Some(.Stopped) => fail NetError.Stopped,
+            Some(_) => { },
+        }
+    }
+}
+
 fn listen_failure(path: &Str) -> Option[NetError]
         uses Net {
     match Net.listen_at(path) {
@@ -132,6 +144,8 @@ async fn all(heap: Heap) -> Result[(), NetError]
     tell("removed: ${Fs.remove(PATH) is Ok(_)}")
     tell("anew: ${listen_failure(PATH)}")
     tell("no folder: ${failure("no-folder/a").await()} ${listen_failure("no-folder/a")}")
+    let never = Tasks.timeout(SHORT, async || until_there("no-folder/a").await()).await()
+    tell("again and again: ${never is Err(.TimedOut)}")
     tell("empty: ${failure("").await()} ${listen_failure("a\0b")}")
     Ok(())
 }

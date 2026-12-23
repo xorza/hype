@@ -11,10 +11,12 @@ use fs.OpenMode
 use intrinsics.{atomic_compare_swap, atomic_load, atomic_store, atomic_swap, clone, syscall}
 use platform.buffer.{SIZE, new_buffer}
 use platform.posix
+use platform.system.Moved
 
 comptime MKDIRAT = number(34, 258)
 comptime UNLINKAT = number(35, 263)
 comptime RENAMEAT2 = number(276, 316)
+comptime RENAME_NOREPLACE = 1_usize
 comptime OPENAT = number(56, 257)
 comptime CLOSE = number(57, 3)
 comptime GETDENTS64 = number(61, 217)
@@ -172,10 +174,18 @@ pub(parent) unsafe fn remove_folder(path: &Str) -> Result[(), IoError] {
     at_path(UNLINKAT, path, AT_REMOVEDIR, 0, 0)?.drop()
 }
 
-pub(parent) unsafe fn rename(from: &Str, to: &Str) -> Result[(), IoError] {
+pub(parent) unsafe fn rename(from: &Str, to: &Str, what: Moved) -> Result[(), IoError] {
     let to = posix.zero_ended(to)
     let to = to.as_slice().as_ptr().address()
-    at_path(RENAMEAT2, from, usize.wrapping_from(AT_FDCWD), to, 0)?.drop()
+    let folder = usize.wrapping_from(AT_FDCWD)
+    if what == Moved.Folder {
+        match at_path(RENAMEAT2, from, folder, to, RENAME_NOREPLACE) {
+            // `EINVAL`, of a file system that has no such move.
+            Err(.Other(22)) => { },
+            moved => return moved?.drop(),
+        }
+    }
+    at_path(RENAMEAT2, from, folder, to, 0)?.drop()
 }
 
 /// The kernel says where an open file is by a link in `/proc`.

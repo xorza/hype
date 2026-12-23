@@ -97,9 +97,6 @@ unsafe impl Sync for Lookup { }
 pub(parent) async unsafe fn resolve(heap: Heap, name: &Str) -> Result[Vec[Ip], NetError] {
     let task = this_task().await()
     unsafe {
-        if Task.is_stopped(task) {
-            fail NetError.Stopped
-        }
         let size = size_of[Lookup]()
         let align = align_of[Lookup]()
         let block = Block(

@@ -13,7 +13,7 @@ use net.net_error.NetError
 use net.raw_address.{RawAddress, family_number}
 use net.socket.{Received, close, enter, open_stream}
 use tasks.source.{Side, Source}
-use tasks.task.{Task, spend, this_task}
+use tasks.task.{spend, this_task}
 
 /// The next connection, and who made it to `from`.
 pub(parent) async unsafe fn accept(
@@ -26,11 +26,7 @@ pub(parent) async unsafe fn accept(
         loop {
             *from = RawAddress.new()
             match calls.accept_from((*source).number, from) {
-                Ok(socket) => {
-                    let stream = open_stream(socket, (*source).family)?
-                    spend(this_task().await()).await()
-                    return Ok(stream)
-                },
+                Ok(socket) => { return open_stream(socket, (*source).family) },
                 Err(failure) => wait(source, Side.Read, failure).await()?,
             }
         }
@@ -39,9 +35,6 @@ pub(parent) async unsafe fn accept(
 
 pub(parent) async unsafe fn connect(to: Address) -> Result[*mut Source, NetError] {
     unsafe {
-        if Task.is_stopped(this_task().await()) {
-            fail NetError.Stopped
-        }
         let socket = match calls.new_socket(family_number(to.ip.family()), Kind.Stream) {
             Ok(socket) => socket,
             Err(failure) => fail failure.error(),
@@ -87,10 +80,7 @@ pub(parent) async unsafe fn read(source: *mut Source, into: &mut [u8]) -> Result
         defer Source.leave(source, Side.Read)
         loop {
             match calls.read_from((*source).number, into) {
-                Ok(count) => {
-                    spend(this_task().await()).await()
-                    return Ok(count)
-                },
+                Ok(count) => return Ok(count),
                 Err(failure) => wait(source, Side.Read, failure).await()?,
             }
         }
@@ -127,7 +117,6 @@ pub(parent) async unsafe fn receive(
             mut from = RawAddress.new()
             match calls.receive_from((*source).number, into, &mut from) {
                 Ok(message) => {
-                    spend(this_task().await()).await()
                     if message.is_cut {
                         fail NetError.TooLong
                     }
@@ -150,10 +139,7 @@ pub(parent) async unsafe fn send(
         mut raw = RawAddress.of(to, (*source).family)
         loop {
             match calls.send_to((*source).number, bytes, &mut raw) {
-                Ok(_) => {
-                    spend(this_task().await()).await()
-                    return Ok(())
-                },
+                Ok(_) => return Ok(()),
                 Err(failure) => wait(source, Side.Write, failure).await()?,
             }
         }

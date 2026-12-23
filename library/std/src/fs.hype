@@ -226,18 +226,20 @@ impl File {
     }
 }
 
-// Many rounds, as the two seldom move at once.
+// Many rounds, as the two seldom move at once. An empty folder is one a system may put another in the place of.
 test "of two that move a folder to one place, one is told that it is taken" fn(
     heap: Heap,
 ) -> Result[(), IoError]
         uses Fs, Threads {
     // What a run that failed left.
     Fs.remove_all(heap, "build/fs-race").drop()
-    for _ in 0..200_u64 {
+    for nth in 0..400_u64 {
         Fs.make_folders("build/fs-race/a")?
         Fs.make_folders("build/fs-race/b")?
-        write_text("build/fs-race/a/file", "")?
-        write_text("build/fs-race/b/file", "")?
+        if nth % 2 == 0 {
+            write_text("build/fs-race/a/file", "")?
+            write_text("build/fs-race/b/file", "")?
+        }
         let (left:, right:) = Threads.join(
             || Fs.rename("build/fs-race/a", "build/fs-race/one"),
             || Fs.rename("build/fs-race/b", "build/fs-race/one"),

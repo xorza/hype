@@ -38,6 +38,10 @@ pub struct Scheduler {
     /// How much the pool has to do and how many tasks wait for a socket: what a task may wait for, beside a
     /// timer, that no task does.
     pub outside: Atomic[usize],
+    /// The time until which the keeper waits in the poller, `NEVER` where it waits for no timer, and 0 while
+    /// nobody waits there. As the `pollUntil` of
+    /// [Go](https://github.com/golang/go/blob/go1.24.0/src/runtime/proc.go).
+    kept_until_ns: Atomic[i64],
 }
 
 /// How many bytes of records are made at once.
@@ -137,6 +141,7 @@ impl Scheduler {
                     poller: Poller.new(),
                     sources: Mutex.new(None),
                     outside: Atomic.new(0),
+                    kept_until_ns: Atomic.new(0),
                 ),
             )
             for nth in 0..count {
@@ -351,24 +356,27 @@ impl Scheduler {
         first
     }
 
-    /// The nanoseconds until the first timer.
-    pub fn time_left(self: &Self) -> Option[i64] {
-        let first = self.first_ns()
+    /// Notes that the keeper is to wait until the first timer, and gives the nanoseconds until then.
+    pub fn start_wait(self: &Self) -> Option[i64] {
+        let until = self.first_ns()
+        self.kept_until_ns.store(until)
+        // Of a timer set meanwhile either this sees the time, or who set it sees that the keeper waits longer.
+        let first = min(until, self.first_ns())
         if first == NEVER { None } else { Some(first - unsafe { system.now_ns() }) }
+    }
+
+    pub fn end_wait(self: &Self) {
+        self.kept_until_ns.store(0)
     }
 
     /// Sets a timer, among those of the worker that runs its task.
     pub unsafe fn set(self: &Self, timer: *mut Timer, worker: *mut Worker) {
         unsafe {
             (*timer).worker = worker
-            let is_first = Worker.with_timers(worker, |timers| unsafe {
-                timers.insert(timer)
-                is_at(timers.first(), timer)
-            })
-            // The keeper looks at the first after it is the keeper, so one of the two sees the other.
-            if is_first &&
-                    self.first_ns() == (*timer).at_ns &&
-                    self.idle.lock(|idle| idle.keeper) is Some(_) {
+            // From when it is set, its time may be up and its frame gone.
+            let at_ns = (*timer).at_ns
+            Worker.with_timers(worker, |timers| unsafe { timers.insert(timer) })
+            if at_ns < self.kept_until_ns.load() {
                 self.poller.wake()
             }
         }

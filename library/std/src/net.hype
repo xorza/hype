@@ -384,6 +384,7 @@ impl Net for SystemNet {
     }
 
     async fn connect_unix(self: &Self, path: &Str) -> Result[usize, NetError] {
+        socket.begin().await()?
         comptime if target.os == Os.Windows {
             with Tasks = SystemTasks() { Tasks.blocking(|| connect_at(path)).await() }
         } else {
@@ -392,6 +393,7 @@ impl Net for SystemNet {
     }
 
     async fn connect_tcp(self: &Self, to: Address) -> Result[usize, NetError] {
+        socket.begin().await()?
         unsafe {
             let source = comptime if target.os == Os.Windows {
                 completion.connect(to).await()?
@@ -403,6 +405,7 @@ impl Net for SystemNet {
     }
 
     async fn resolve(self: &Self, heap: Heap, name: &Str) -> Result[Vec[Ip], NetError] {
+        socket.begin().await()?
         unsafe { names.resolve(heap, name).await() }
     }
 

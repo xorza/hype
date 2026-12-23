@@ -195,12 +195,14 @@ impl Worker {
                         system.wait_signal(&mut (*worker).signal)
                         continue
                     }
-                    let ns = scheduler.time_left()
+                    let ns = scheduler.start_wait()
                     if ns is Some(ns) && ns <= 0 {
+                        scheduler.end_wait()
                         scheduler.leave_idle(worker)
                         break
                     }
                     let count = scheduler.poller.wait((*worker).events, ns)
+                    scheduler.end_wait()
                     if count > 0 {
                         // Before it tells, so that no other is called for what it runs itself.
                         scheduler.leave_idle(worker)

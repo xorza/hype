@@ -31,6 +31,7 @@ comptime RDHUP = 0x2000_u32
 /// It is told once, and again after a call found nothing left.
 comptime ET = 0x8000_0000_u32
 
+comptime EINTR = 4_isize
 comptime ENOSYS = 38_isize
 
 /// How many words of 4 bytes an `epoll_event` has: what is told of, and a number of 8 bytes, which x86-64
@@ -84,7 +85,13 @@ pub unsafe fn wait(queue: usize, events: *mut u64, most: usize, ns: Option[i64])
         panic("a task waits by `epoll_pwait2`, which Linux has since 5.11")
     }
     // A signal ends a wait too.
-    if count < 0 { 0 } else { usize.from(count) }
+    if count == -EINTR {
+        return 0
+    }
+    if count < 0 {
+        panic("the system does not let a task wait: error ${-count} of `epoll_pwait2`")
+    }
+    usize.from(count)
 }
 
 pub unsafe fn tell(events: *mut u64, nth: usize, worker: *mut Worker) {

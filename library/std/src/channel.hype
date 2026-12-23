@@ -8,7 +8,7 @@ use core.mem.replace
 use core.sync.Mutex
 use core.vec.Vec
 use tasks.run.end_turn
-use tasks.task.{Task, spend, this_task}
+use tasks.task.{Task, begin, this_task}
 use tasks.waiters.{Waiter, Waiters}
 
 /// A queue of values, of a length that does not change, that tasks wait at: to put one in where it is
@@ -73,19 +73,17 @@ impl[T, A: Alloc] Channel[T, A] {
     /// Puts `value` in, once there is room. Where it gives an error the value is dropped.
     export async fn send(self: &Self, value: T) -> Result[(), ChannelError] {
         let task = this_task().await()
+        if begin(task).await() is Err(_) {
+            fail ChannelError.Stopped
+        }
         mut waiter = Waiter.new(task, Some(value.move()))
         let at: *mut Waiter[T] = &mut waiter
         unsafe {
-            if Task.is_stopped(task) {
-                fail ChannelError.Stopped
-            }
             let is_done = self.state.lock(|state| unsafe {
                 state.send(at)
                 (*at).is_done
             })
-            if is_done {
-                spend(task).await()
-            } else {
+            if !is_done {
                 self.finish(at, Side.Sender).await()?
             }
             if (*at).value is Some(_) {
@@ -98,19 +96,17 @@ impl[T, A: Alloc] Channel[T, A] {
     /// The next value, once there is one. After `close` it gives those that are left, then `Closed`.
     export async fn receive(self: &Self) -> Result[T, ChannelError] {
         let task = this_task().await()
+        if begin(task).await() is Err(_) {
+            fail ChannelError.Stopped
+        }
         mut waiter: Waiter[T] = Waiter.new(task, None)
         let at: *mut Waiter[T] = &mut waiter
         unsafe {
-            if Task.is_stopped(task) {
-                fail ChannelError.Stopped
-            }
             let is_done = self.state.lock(|state| unsafe {
                 state.receive(at)
                 (*at).is_done
             })
-            if is_done {
-                spend(task).await()
-            } else {
+            if !is_done {
                 self.finish(at, Side.Receiver).await()?
             }
             match replace(&mut (*at).value, None) {

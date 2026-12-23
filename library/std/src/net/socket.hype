@@ -13,6 +13,8 @@ use net.net_error.NetError
 use net.raw_address.{RawAddress, family_number}
 use tasks.scheduler.Scheduler
 use tasks.source.{Family, Side, Source}
+use tasks.task
+use tasks.task.this_task
 
 /// A socket at an address of this machine, and that address.
 @derive(Copy)
@@ -154,6 +156,8 @@ pub(parent) unsafe fn open_messages(to: Address) -> Result[*mut Source, NetError
     unsafe {
         match messages(to) {
             Ok(source) => Ok(source),
+            // Linux says so where no port is free for it.
+            Err(.NotYet) => fail NetError.AddressInUse,
             Err(failure) => fail failure.error(),
         }
     }
@@ -183,6 +187,14 @@ pub(parent) unsafe fn open_stream(socket: usize, family: Family) -> Result[*mut 
             Ok(source) => Ok(source),
             Err(failure) => fail failure.error(),
         }
+    }
+}
+
+/// Starts what may wait, where it enters no socket first.
+pub(parent) async fn begin() -> Result[(), NetError] {
+    match task.begin(this_task().await()).await() {
+        Ok(_) => Ok(()),
+        Err(_) => fail NetError.Stopped,
     }
 }
 

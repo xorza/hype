@@ -2,7 +2,9 @@
 //! tells them apart. What asks it something is an `unsafe fn`, here and in each system's modules, as
 //! no signature tells of it: the implementation of an effect that calls one answers for that.
 
+use core.cmp.Eq
 use core.io_error.IoError
+use core.marker.Copy
 use core.panic.{assert, panic}
 use core.{slice, target}
 use core.sync.Atomic
@@ -206,33 +208,38 @@ pub unsafe fn remove(path: &Str) -> Result[(), IoError] {
     }
 }
 
+/// What is moved: a file may take the place of another, and a folder that of nothing, not of one that was put
+/// there a moment ago either.
+@derive(Copy, Eq)
+pub(parent) enum Moved { File, Folder }
+
 /// Moves a file or a folder. A file takes the place of another, and nothing that of a folder, or a
 /// folder that of anything: so each system does the same.
 pub unsafe fn rename(from: &Str, to: &Str) -> Result[(), IoError] {
     check_path(from)?
     check_path(to)?
     unsafe {
-        let is_folder_moved = is_folder(from)?
-        if is_taken(to, is_folder_moved)? {
+        let what = if is_folder(from)? { Moved.Folder } else { Moved.File }
+        if is_taken(to, what)? {
             fail IoError.AlreadyExists
         }
         let moved = comptime match target.os {
-            .Linux => linux.rename(from, to),
-            .Macos => macos.rename(from, to),
-            .Windows => windows.rename(from, to),
+            .Linux => linux.rename(from, to, what),
+            .Macos => macos.rename(from, to, what),
+            .Windows => windows.rename(from, to, what),
         }
         // Another may have put something there since, which each system has an error of its own for.
         if moved is Err(why) {
-            fail if is_taken(to, is_folder_moved) == Ok(true) { IoError.AlreadyExists } else { why }
+            fail if is_taken(to, what) == Ok(true) { IoError.AlreadyExists } else { why }
         }
         Ok(())
     }
 }
 
-/// Whether what is at a path keeps a file, or a folder, from being moved there.
-unsafe fn is_taken(path: &Str, by_folder: bool) -> Result[bool, IoError] {
+/// Whether what is at a path keeps `what` from being moved there.
+unsafe fn is_taken(path: &Str, what: Moved) -> Result[bool, IoError] {
     match unsafe { is_folder(path) } {
-        Ok(is_folder_there) => Ok(is_folder_there || by_folder),
+        Ok(is_folder_there) => Ok(is_folder_there || what == Moved.Folder),
         Err(.NotFound) => Ok(false),
         Err(why) => fail why,
     }

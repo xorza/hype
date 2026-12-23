@@ -14,6 +14,7 @@ use fs.OpenMode
 use intrinsics.{heap_alloc, heap_free, out_of_memory, thread_entry}
 use platform.buffer.{Buffer, SIZE, new_buffer}
 use platform.{kernel32, windows_start}
+use platform.system.Moved
 use platform.utf16.{Units, Utf8Writer}
 
 pub(parent) comptime GENERIC_READ = 0x80000000_u32
@@ -293,10 +294,10 @@ pub(parent) unsafe fn remove_folder(path: &Str) -> Result[(), IoError] {
     if removed == 0 { fail path.error() } else { Ok(()) }
 }
 
-pub(parent) unsafe fn rename(from: &Str, to: &Str) -> Result[(), IoError] {
+pub(parent) unsafe fn rename(from: &Str, to: &Str, what: Moved) -> Result[(), IoError] {
     mut from = new_wide_path(from)
     mut to = new_wide_path(to)
-    let flags = MOVEFILE_REPLACE_EXISTING
+    let flags = if what == Moved.File { MOVEFILE_REPLACE_EXISTING } else { 0 }
     let is_moved = unsafe { kernel32.MoveFileExW(from.start(), to.start(), flags) }
     if is_moved == 0 { fail to.error() } else { Ok(()) }
 }

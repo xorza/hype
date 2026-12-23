@@ -33,7 +33,7 @@ pub(parent) async unsafe fn resolve(heap: Heap, name: &Str) -> Result[Vec[Ip], N
     unsafe {
         let known = read_file(heap, "/etc/hosts")
         mut ips: Vec[Ip] = Vec.new(heap)
-        hosts.find(text_of(&known), name, &mut ips)
+        hosts.find(text_of(heap, &known).as_str(), name, &mut ips)
         if ips.is_empty() && is_local(name) {
             ips.push(LOCAL_V6)
             ips.push(LOCAL_V4)
@@ -42,7 +42,7 @@ pub(parent) async unsafe fn resolve(heap: Heap, name: &Str) -> Result[Vec[Ip], N
             return Ok(ips.move())
         }
         let told = read_file(heap, "/etc/resolv.conf")
-        let servers = servers.parse(heap, text_of(&told))
+        let servers = servers.parse(heap, text_of(heap, &told).as_str())
         look_up(heap, &servers, name).await()
     }
 }
@@ -66,8 +66,32 @@ unsafe fn read_file(heap: Heap, path: &Str) -> Vec[u8] {
     bytes.move()
 }
 
-fn text_of(bytes: &Vec[u8]) -> &Str {
-    Str.from_bytes(bytes.as_slice()) else { "" }
+/// The lines of a file that are text: one that is not, as a comment in an old encoding, takes no other with it.
+fn text_of(heap: Heap, bytes: &Vec[u8]) -> String {
+    let bytes = bytes.as_slice()
+    mut text = String.new(heap)
+    mut start = 0_usize
+    for at in 0..bytes.len() + 1 {
+        if at == bytes.len() || bytes[at] == 0x0a {
+            if Str.from_bytes(&bytes[start..at]) is Some(line) {
+                text.append(line)
+            }
+            text.append("\n")
+            start = at + 1
+        }
+    }
+    text.move()
+}
+
+test "a line that is no text is left out alone" fn(heap: Heap) {
+    let cases = [
+        (bytes: Vec.from(heap, [0x61_u8, 0x0a, 0xe9, 0x62, 0x0a, 0x63]), text: "a\n\nc\n"),
+        (bytes: Vec.from(heap, [0xc3_u8, 0xa9]), text: "\u{e9}\n"),
+        (bytes: Vec.new(heap), text: "\n"),
+    ]
+    for (bytes:, text:) in &cases {
+        assert(text_of(heap, bytes).as_str() == *text)
+    }
 }
 
 /// Whether a name is this machine's on every network, by
@@ -205,7 +229,7 @@ async unsafe fn exchange_whole(
     unsafe {
         let source = readiness.connect(server).await()?
         defer socket.close(source)
-        mut sent: Vec[u8] = Vec.from(heap, [0, u8.from(question.len())])
+        mut sent: Vec[u8] = Vec.from(heap, length_of(question))
         sent.push_all(question)
         readiness.write(source, sent.as_slice()).await()?
         mut len = [0_u8, 0]
@@ -219,6 +243,11 @@ async unsafe fn exchange_whole(
             reply => Ok(reply),
         }
     }
+}
+
+/// The two bytes before a message that is sent over TCP.
+fn length_of(message: &[u8]) -> Array[u8, 2] {
+    [u8.from(message.len() >> 8), u8.from(message.len() & 0xff)]
 }
 
 async unsafe fn read_whole(source: *mut Source, into: &mut [u8]) -> Result[(), NetError] {
@@ -312,7 +341,8 @@ async fn answer_whole(heap: Heap, stream: &TcpStream) -> Result[(), NetError]
     let len = stream.read(room.as_mut_slice()).await()?
     let reply = reply_to(heap, &room.as_slice()[2..len], true) else { return Ok(()) }
     // In two parts, as a network may cut it.
-    stream.write(&[0, u8.from(reply.len()), reply[0]]).await()?
+    let length = length_of(reply.as_slice())
+    stream.write(&[length[0], length[1], reply[0]]).await()?
     stream.write(&reply.as_slice()[1..]).await()
 }
 
@@ -354,6 +384,13 @@ test "a name is asked for until a server answers" async fn(heap: Heap) -> Result
                 assert(ips[0] == v6)
                 assert(ips[1] == v4)
             }
+            // The longest there is, 253 characters: how long what is asked is takes two bytes.
+            mut long = String.new(heap)
+            for nth in 1..254_usize {
+                long.append(if nth % 64 == 0 { "." } else { "c" })
+            }
+            let ips = asked_of(heap, server, long.as_str()).await() catch e { panic("${e}") }
+            assert(ips.len() == 2)
             let ips = asked_of(heap, server, "b.").await() catch e { panic("${e}") }
             assert(ips.len() == 1)
             assert(ips[0] == v4)

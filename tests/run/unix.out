@@ -8,5 +8,6 @@ in the way: Some(the address is in use)
 removed: true
 anew: None
 no folder: Some(nobody listens there) Some(no socket can be at the path)
+again and again: true
 empty: Some(no socket can be at the path) Some(no socket can be at the path)
 --- status 0

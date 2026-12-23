@@ -186,7 +186,7 @@ and all that waits goes on by `Task.call`.
 - **A `Channel` declares no effect, as a `Mutex` does not**, and hands a value from task to task where one waits, so each is served
   in the order it came. A value in it is not must-close, as one that nobody received is dropped with the channel. Refused: one with no
   bound, which hides that the receiver is slower; a value given back where it could not be sent, more for each caller to take apart.
-- **An operation that has not waited 128 times in a row ends the turn**, as
+- **The 128th operation in a row that has not waited ends the turn as it starts, however the others ended**, as
   [Tokio's budget](https://docs.rs/tokio/latest/tokio/task/coop/index.html), so what is always ready does not starve the others.
 - **`join` stops neither where one fails**, as `Threads.join` does not. Refused, until a program needs it: one that stops the
   rest at the first error, as Swift's and Trio's groups.

@@ -3,7 +3,7 @@
 
 @when(target.os == Os.Macos) module
 
-use core.panic.assert
+use core.panic.{assert, panic}
 use core.ptr.from_address
 use core.target
 use core.target.Os
@@ -11,6 +11,7 @@ use platform.c
 use tasks.source.Source
 use tasks.worker.Worker
 
+comptime EINTR = 4_i32
 comptime EVFILT_READ = 0xffff_u64
 comptime EVFILT_WRITE = 0xfffe_u64
 comptime EVFILT_USER = 0xfff6_u64
@@ -61,8 +62,15 @@ pub unsafe fn wait(queue: usize, events: *mut u64, most: usize, ns: Option[i64])
     let at = if ns is Some(_) { time.as_slice().as_ptr().address() } else { 0 }
     let none: *u64 = from_address[u64](0)
     let count = unsafe { c.kevent(i32.from(queue), none, 0, events.address(), i32.from(most), at) }
-    // A signal ends a wait too.
-    if count < 0 { 0 } else { usize.from(count) }
+    if count < 0 {
+        let error = unsafe { *c.__error() }
+        // A signal ends a wait too.
+        if error == EINTR {
+            return 0
+        }
+        panic("the system does not let a task wait: error ${error} of `kevent`")
+    }
+    usize.from(count)
 }
 
 pub unsafe fn tell(events: *mut u64, nth: usize, worker: *mut Worker) {

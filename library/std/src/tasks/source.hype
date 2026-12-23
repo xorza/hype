@@ -3,9 +3,10 @@
 use core.cmp.Eq
 use core.marker.{Copy, Sync}
 use core.sync.Mutex
+use tasks.Stopped
 use tasks.run.end_turn
 use tasks.scheduler.Scheduler
-use tasks.task.{Task, this_task}
+use tasks.task.{Task, begin, this_task}
 use tasks.waiters.{Waiter, Waiters}
 use tasks.worker.Worker
 
@@ -48,9 +49,6 @@ struct Line {
     task: Option[*mut Task],
 }
 
-/// Why a wait ended before what it was for.
-pub struct IsStopped { }
-
 // What threads share of it is behind a lock.
 unsafe impl Sync for Source { }
 
@@ -79,14 +77,12 @@ impl Source {
 
     /// Has the task be the one that reads or writes, once each that asked before it is done. `leave` ends
     /// that.
-    pub async unsafe fn enter(source: *mut Source, side: Side) -> Result[(), IsStopped] {
+    pub async unsafe fn enter(source: *mut Source, side: Side) -> Result[(), Stopped] {
         let task = this_task().await()
+        begin(task).await()?
         mut waiter: Waiter[()] = Waiter.new(task, None)
         let at: *mut Waiter[()] = &mut waiter
         unsafe {
-            if Task.is_stopped(task) {
-                fail IsStopped()
-            }
             let is_taken = (*source).state.lock(|state| unsafe {
                 let line = state.line(side)
                 let is_taken = line.is_taken
@@ -110,7 +106,7 @@ impl Source {
                     (is_done:, is_stopped:)
                 })
                 if is_stopped {
-                    fail IsStopped()
+                    fail Stopped()
                 }
                 if is_done {
                     return Ok(())
@@ -135,7 +131,7 @@ impl Source {
     /// Waits until the system tells of the side the task has, or has told since the last wait: after that
     /// the task asks again. The system tells once that there is something, after it was asked for more than
     /// there was.
-    pub async unsafe fn ready(source: *mut Source, side: Side) -> Result[(), IsStopped] {
+    pub async unsafe fn ready(source: *mut Source, side: Side) -> Result[(), Stopped] {
         let task = this_task().await()
         unsafe {
             Task.outside(&*task).add(1).drop()
@@ -150,7 +146,7 @@ impl Source {
                     (is_ready:, is_stopped:)
                 })
                 if is_stopped {
-                    fail IsStopped()
+                    fail Stopped()
                 }
                 if is_ready {
                     return Ok(())
