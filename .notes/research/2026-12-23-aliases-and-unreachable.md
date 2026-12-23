@@ -8,6 +8,10 @@
   form `pub type DefId = Id<Def>`.
 - `DESIGN.md` has `comptime F = f.type` name a type in a body. A type written out is refused there and in a module today:
   `comptime F = Function` by "expected a value", `comptime F = Id[Function]` by "the compiler does not check this yet".
+- Every form of a type is parsed after `comptime NAME =` already: `&T`, `*mut T`, `[u8]`, `fn(i32) -> T`, `&mut dyn Trait`, a
+  tuple's, `Array[u8, 4]`.
+- In a body, with `comptime F = f.type`: `F(x: 1)` is "expected a value", `F.new()` "has no method `new`", and `F.B`, a variant,
+  is not found. A name there is known by its traits and by reflection.
 - `type Output = Tile` stands in an impl of a trait alone.
 - **The same type, another name**, in [Rust](https://doc.rust-lang.org/reference/items/type-aliases.html),
   [Kotlin](https://kotlinlang.org/docs/type-aliases.html), [Go](https://go.dev/ref/spec#Type_declarations) with `=`, and
