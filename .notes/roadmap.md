@@ -9,8 +9,8 @@ an item gets a proposal when it is next, and leaves this list when it lands.
    parts of the executable and its PDB. `windows-11-arm` joins CI with it. In both compilers, so that system builds from
    source.
 3. **What a result refers to**: a `from` where several parameters could be meant, and `from static`
-   ([proposal](proposal-result-sources.md)). After batch 7 of the [audit's](proposal-language-audit.md), and before packages, as
-   it changes what a published signature means.
+   ([proposal](proposal-result-sources.md)). Before packages, as it changes what a published
+   signature means.
 4. **Packages**: fetching, `hype add`, `hype update` ([proposal](proposal-packages.md)).
 5. **`hype lsp`** ([proposal](proposal-lsp.md)).
 6. **`async`**, and `Net` with it.

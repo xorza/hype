@@ -15,7 +15,7 @@ trait Shape {
 ```
 
 What a method's result borrows with no `from`, and `from inner(self)`, are of
-[another proposal](proposal-language-audit.md#contracts-that-survive-a-library-change). Nothing here changes them.
+[`DESIGN.md`](../DESIGN.md#lifetimes). Nothing here changes them.
 
 ## Decisions
 
@@ -52,8 +52,7 @@ What a method's result borrows with no `from`, and `from inner(self)`, are of
 
 ## Plan
 
-It comes after batch 7 of the audit's proposal, which changes the default of methods in the same code and the same
-signatures. Both compilers change together, with their diagnostics and the [shared cases](../tests/AGENTS.md).
+Both compilers change together, with their diagnostics and the [shared cases](../tests/AGENTS.md).
 
 - [ ] **1. `from static`.** The keyword in both lexers, `hype fmt` and the grammars of `editors/`. `Env.var`, `difference`,
   `trait_word`, `sections` and `Node.name` take it. Cases: each place it may stand; `shape.grow()` with the name in use; a

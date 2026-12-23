@@ -74,7 +74,7 @@ trait Shape { fn area(self: &Self) -> f32 }    // no implementation can use the 
 
 async fn main()
         uses Fs, Net {
-    let cfg = load("a.toml") else default_config()
+    let cfg = load("a.toml") catch _ { default_config() }
 }
 
 with Fs = mem_fs(files) {
@@ -103,7 +103,7 @@ with Clock = FakeClock(t: start) {
 
 - An implementation declares no effects of its own: it touches the world in its `unsafe` code. Every function that asks the system something is an `unsafe fn`, the library's own that read a clock or the words threads share among them, so none is called with no word of it. What calls one answers for the effect by which a signature tells of it. Refused: a function private to its package, which leaves the same way around the effect to the rest of the package.
 - An operation's result does not refer into the implementation: it depends on the operation's other reference parameters alone. A closure passed to an operation of an effect cannot use that effect, and an implementation holds no closure that uses any and no reference to another. Where a function cannot tell, as of a `&fn` its caller gave it, it passes neither on so. So an implementation is reached by one operation at a time, and a closure and the function it is passed to may use the same effect. An effect made for sharing between threads is the exception, as its operations change nothing alone: see Threads and async. Refused: the implementation checked as any `&mut`, an error wherever a closure and the function it is passed to use one effect; operations over `&Self` with the state in `unsafe` code, which every fake in a test would need.
-- `main` may list an effect only where one implementation is marked `@default`, on a struct with no fields and no generic parameters. The program starts with that one, so `main` writes the effect `impl`. The library marks the ones that reach the system.
+- `main` may list an effect only where one implementation is marked `@default`, on a struct with no fields and no generic parameters. The program starts with that one, so `main` names the effect alone, `uses Out`, and never `dyn Out`. The library marks the ones that reach the system.
 
 ### Allocators
 
@@ -139,7 +139,8 @@ Memory is freed automatically at the end of a block. Everything else is closed e
 - A type with no size of its own, a `Str`, a slice `[T]`, a `dyn` or the closure behind a `fn`, is held behind a reference or a pointer, which carries its length or its table. A type parameter takes such a type only where it is marked: `struct Box[@unsized T, A = Heap]`. A trait is implemented for such a type only where it is marked too, `@unsized trait Show`, and its default bodies then hold no `Self` by value.
 - The library's `Box[T, A]` owns one value in memory of the allocator `A`. The value is reached as through a reference, with nothing written: `b.name`, `b.area()`, `b[i]`, and `*b` for the whole. No other type is reached through so, and what a `Box` holds is not moved out of it. A `Box` of a type that implements a trait, of a closure or function, or of an array is taken where a `Box` of the `dyn`, of the `fn` or of the slice is expected, with the same allocator: `let s: Box[dyn Shape] = Box.new(heap, circle)`. Refused: a trait that any type may be reached through, as Rust's [`Deref`](https://doc.rust-lang.org/std/ops/trait.Deref.html), whose calls no line shows.
 - A must-close value ends by being taken apart with a pattern, `let File(fd:) = self`. Only code where every field is visible can write that, with `..` too, the type's own module unless its fields are `pub`, so the type's author writes the function that closes it. A pattern takes apart a must-close value the function owns with no `.move()`. As [Austral](https://austral.github.io/spec/spec.html) consumes a linear value. Refused: a `.forget()` in the type's module, a third operation beside `.move()` and `.drop()`.
-- `defer` postpones a call until the block exits, including exits through `?` and `fail`. The whole call runs there, its arguments too, the last `defer` first and before the block's variables end. A deferred call cannot leave its block: a `break`, `continue` or `return` in it is an error.
+- A value handed on where a function succeeds is closed by hand where it fails: `check(&file) catch e { file.close(); fail e }`, on lines of its own, as a `defer` would close it on both ways. Refused, until such code recurs: [Zig's `errdefer`](https://ziglang.org/documentation/0.17.1/#errdefer), a second rule of what a block's end runs.
+- `defer` postpones a call until the block exits, including exits through `?` and `fail`. The whole call runs there, its arguments too, the last `defer` first and before the block's variables end. A deferred call cannot leave its block: a `break`, `continue` or `return` in it is an error, and so is a `?` or a `fail` in what it is given.
 
 ```
 fn read(heap: Heap, path: &Str) -> Result[Config, Error]
@@ -192,6 +193,7 @@ impl File {
 ```
 async fn crawl(heap: Heap, url: &Str, depth: u32)
         uses Net {
+    if depth == 0 { return }
     let page = await fetch(url)
     for link in page.links() {
         let next = Box.new(heap, async || await crawl(heap, link, depth - 1))
@@ -508,9 +510,10 @@ big_table.drop()           // free memory before the end of the block
 ```
 
 - `.drop()` destroys a value immediately. The variable is unavailable afterwards, whatever its type: a number's too.
-- `.move()` gives a place away, a variable, a field or an element, and the place is unavailable afterwards, a copyable one's too. A bare name is the way to copy a value and keep it. Refused: a copyable variable left usable after `.move()`, as in Rust, by which a word means two things and `@derive(Copy)` changes what it does.
+- `.move()` gives a place away, a variable or a field, and the place is unavailable afterwards, a copyable one's too. A bare name is the way to copy a value and keep it. Refused: a copyable variable left usable after `.move()`, as in Rust, by which a word means two things and `@derive(Copy)` changes what it does.
+- An element of an array or of a list is never moved out, so each holds a value always: `replace(&mut slots[i], other)` of the library gives it for another in its place, and a container's own method, as `pop`, closes the gap. A copyable element is copied by its bare place, `let n = xs[0]`. Refused: an element moved out as a field is, where which one is gone is known only as the program runs.
 - `.move()` and `.drop()` are language operations and cannot be overridden. `.clone()` is an ordinary method the type implements itself.
-- Copied automatically: numbers, `bool`, characters, `&T` references, raw pointers, and tuples and arrays of those. A struct is copied only with `@derive(Copy)`. `&mut T` is never copied.
+- Copied automatically: numbers, `bool`, characters, `&T` references, raw pointers, and tuples and arrays of those. A struct or an enum is copied where it implements `Copy`, which each of its fields has to: `@derive(Copy)` is short for `impl Copy for Vec2 { }`. `&mut T` is never copied.
 - A bare name of a `&mut T` lends it: `normalize(v)` passes `v` on, and `v` is usable again once what it was lent to is done with it. Where a `&T` is expected it is lent as shared, and so is a `&mut T` that is no name, as a call's result. `v.move()` gives it away. Refused: `&mut *w` at each pass, noise on the commonest call of code that works through a `&mut`.
 - `.move()` is not needed when returning from a function, and on a value in no place, as a call's result, it is an error: `store(make())`. A field of a temporary is a place: `make().name.move()`.
 - A temporary value lives to the end of the statement it is written in, one in the head of a `for`, a `match` or a `with` as long as what follows it, what `is` tests as long as what it binds, and those of a block's last expression end before the block's `defer` calls and its variables. `let r = &make()` is an error: the value is bound first. Refused: Rust's [extension](https://doc.rust-lang.org/reference/destructors.html#temporary-lifetime-extension) to the block, a list of cases by syntax, none of which can be taken back.
@@ -666,6 +669,7 @@ for (key:, value:) in &scores { ... }
 - There are no unnamed tuples and no access by index (`.0`).
 - Methods and traits cannot be added to a tuple: use a struct for that.
 - Two tuples are the same type if their names and types match, in any order: `(h: 600, w: 800)` is a `(w: i32, h: i32)`.
+- What its fields do in turn goes by their names, as two tuples of one type may be written in two orders: `(z: 1, a: 2)` evaluates `1` first, as it is written, and `a` is destroyed and reflected before `z`. The fields of a struct go in the order declared. Refused: the order written, by which one type does two things.
 - The empty `()` means "no value".
 
 ### Traits
@@ -680,10 +684,11 @@ As in Rust, without the complex parts.
 - An impl of a trait is written in the module that declares the trait, or the type it is for, or a type given to the trait: `impl Mul[Vec2] for f32` stands in `Vec2`'s module. Such a type is written itself, with no bare type parameter before it, and a `&T` stands for its `T`. An effect's impl is placed the same way. No two impls of one trait fit one type. Refused: anywhere in either package, [Rust's own width](https://doc.rust-lang.org/reference/items/implementations.html#orphan-rules), where an impl is found by a search of two packages.
 - An operator on a type of the program is the method of a trait. A comparison borrows both operands, so `a == b` leaves them. Any other operator takes its operands as arguments: `a.move() + b.move()`, or `&a + &b` where the operator is implemented for `&Matrix`. `a += b` is a trait of its own, whose method takes `a` by `&mut`: a type with `+` alone has no `+=`. Refused: every operator borrowing, where none can hand its buffer to the result; `a += b` made of `+`, which takes `a` out of a place behind a `&mut`, a move no program can write.
 - A number and a `bool` have the trait of each operator they take, given by the language and not by an impl, so `largest[T: Ord]` takes any integer: `Eq` for a number and a `bool`, `Ord` for an integer, `Neg` for a float and an integer with a sign, `Rem` for an integer, and the other arithmetic traits and their assign forms for every number, of two operands of one type. It gives `Show` and `Parse` the same way. An impl that fits one of these is an error. A float has no `Ord`, as in Rust: a NaN stands nowhere in an order, and a sort that took one would be wrong with no error.
+- `Eq` is the operator alone: a value is not promised to equal itself, as a NaN does not, so generic code takes no `x == x` for true. A type that is the key of a `Map` promises more, by its `Hash`: its values equal themselves, two equal to a third are equal, and equal ones hash alike. A float has no `Hash`. As [Rust parts the two](https://doc.rust-lang.org/std/cmp/trait.Eq.html). Refused: a trait beside `Eq` for the promise, which only a key needs.
 - A type gives `a[i]` by two traits: `Index`, whose method takes `&Self` and returns a `&`, where the place is read or borrowed, and `IndexMut`, over `&mut`, where it is assigned or borrowed to change. A type that is only read implements the first. Refused: one trait with both, where a view that is only read has no `a[i]`; values through `get` and `set`, which leave `&v[0]` nothing to borrow.
 - A parameter takes several traits joined by `+`, `T: Eq + Show`, and a trait bounds `Self` the same way: `trait Ord: Eq` is implemented only for a type that implements `Eq`, and may use what `Eq` declares.
 - A `&dyn Shape` or a `&mut dyn Shape` is taken from a reference to any type that implements `Shape`, of the same mutability, and calls `Shape`'s methods, and those of the traits it builds on, through a table of them. As in Rust, a trait has a `dyn` only if each of its functions takes `self` and has no parameters of its own, and names `Self` nowhere past its `self`; one that takes `self` by value is no obstacle, and is not called through the `dyn`.
-- A method is looked for in its type's own `impl` blocks first, then in the traits the file declares or names with `use` that the type implements, or for a type parameter in its bounds. Two traits that give one name are an error: `Eq.eq(&a, &b)` names the trait, and `T.eq(&a, &b)` or `Point.eq(&a, &b)` the type.
+- A method is looked for in its type's own `impl` blocks and in the traits the file declares or names with `use` that the type implements, or for a type parameter in its bounds. Two traits that give one name are an error: `Eq.eq(&a, &b)` names the trait, and `T.eq(&a, &b)` or `Point.eq(&a, &b)` the type.
 
 ```
 trait Shape { fn area(self: &Self) -> f32 }
@@ -692,7 +697,7 @@ fn total[T: Shape](xs: &[T]) -> f32
 
 ### Numbers
 
-Overflow is always a panic, the same in debug and release builds. There are no implicit conversions: the two operands of an operator have one type.
+An integer that overflows is always a panic, the same in debug and release builds. There are no implicit conversions: the two operands of an operator have one type.
 
 ```
 let a: u8 = x + 10              // panic if the result does not fit
@@ -707,10 +712,10 @@ let c = i64.from(n)             // conversion only explicitly
 - A literal's type is settled inside its own statement, never from a later one: `mut n = 0` is an error whatever is assigned to `n` below it.
 - A `-` written before a number is part of the literal, so `-128_i8` fits its type.
 - `T.from(x)` converts between any two number types and panics if the value does not fit, as an operator does. `T.wrapping_from(x)` keeps the low bits of an integer as an integer's, and `T.checked_from(x)` gives an `Option[T]`. These are the numbers' own and no impl of the `From` trait, which holds the conversions that cannot fail, so `?` never narrows a number. A float to an integer drops its fraction, toward zero, and panics on a NaN; a number to a float rounds to the nearest. As Swift's [integers](https://developer.apple.com/documentation/swift/binaryinteger). Refused: `from` only where every value fits, as Rust, an `else` at each narrowing in a program whose `+` panics with none.
-- `i32.parse(text)` reads a number, of the library's trait `Parse`, which every number has and a type of a program implements with an `Error` of its own. The whole text is the number, with no white space and no `_`: for an integer a sign, `+` too, and digits, and an unsigned type takes no `-`. A float takes a point with a digit on both its sides and an exponent, or neither, and `inf` and `NaN`, as `Show` writes them. It is the nearest float there is, of two as near the even one, so what `Show` writes reads back as itself; one past the largest is `OutOfRange`, and one nearer to zero than the smallest is zero. The error is `Empty`, `NotANumber` with the byte that cannot stand where it does, or `OutOfRange`. Refused: a function with no trait, which generic code cannot call; one that gives an `i64`, which each caller narrows; `5.` and `.5`, which no literal is.
-- `/` rounds toward zero, and `%` has the sign of its left side. Dividing by zero is a panic, with either. The smallest number of a signed type divided by `-1` does not fit and is a panic; its remainder is `0`. Refused: Rust's panic on that remainder, an overflow of a division nobody wrote.
+- `i32.parse(text)` reads a number, of the library's trait `Parse`, which every number has and a type of a program implements with an `Error` of its own. The whole text is the number, with no white space and no `_`: for an integer a sign, `+` too, and digits, and an unsigned type takes no `-`. A float takes digits, then a point with digits after it, an exponent, both or neither, `1`, `1.5`, `1e2` and `1.5e2`, and `inf` and `NaN`, as `Show` writes them. It is the nearest float there is, of two as near the even one, so what `Show` writes reads back as itself; one past the largest is `OutOfRange`, and one nearer to zero than the smallest is zero. The error is `Empty`, `NotANumber` with the byte that cannot stand where it does, or `OutOfRange`. Refused: a function with no trait, which generic code cannot call; one that gives an `i64`, which each caller narrows; `5.` and `.5`, which no literal is.
+- `/` rounds toward zero, and `%` has the sign of its left side. Dividing an integer by zero is a panic, with either. The smallest number of a signed type divided by `-1` does not fit and is a panic; its remainder is `0`. Refused: Rust's panic on that remainder, an overflow of a division nobody wrote.
 - A shift by a count below zero, or not below the width of its type, is a panic. `<<` drops the bits it moves out, and `>>` keeps the sign.
-- A float follows IEEE 754: no operation on one panics, and a comparison with a NaN is false, `!=` aside.
+- A float follows IEEE 754: no operator on one panics, `1.0 / 0.0` is `inf`, and a comparison with a NaN is false, `!=` aside. A conversion of one is checked, as any is.
 - `+ - * /` and `< <= > >=` take numbers. `%` and `& | ^ << >>` take integers: a float's remainder is a function of the library. A shift takes integers, a shift's two operands of one type like any other's. `==` and `!=` take numbers, `bool` and `char`, and `< <= > >=` take `char` too. `&&` and `||` take `bool`, and `!` a `bool` or an integer, whose bits it flips. `-x` takes a float or an integer with a sign.
 
 ```
@@ -725,7 +730,7 @@ let flags: u3 = 0b101
 
 ### Strings
 
-`Str` is built into the language: non-owning UTF-8, the type of a string literal. The owning `String` lives in the library and needs an allocator.
+`Str` is built into the language: UTF-8 of no size of its own, held behind a reference. A string literal is a `&Str`, which owns nothing. The owning `String` lives in the library and needs an allocator.
 
 A literal with `${...}` is not a string but a recipe of the built-in type `Fmt`. It allocates nothing: the function it is passed to decides what to do with the text. Refused: `{x}`, by which every brace of a text is doubled.
 
@@ -813,7 +818,7 @@ fn press(b: &Button)
 ```
 
 - A `fn` type or a `dyn Trait` ends with `+ Send`, `+ Sync` or both where its value crosses to another thread: `&fn(&mut T) + Sync`, `Box[dyn Shape + Send]`. See Threads and async.
-- In a list, the effects after `uses` of a `fn` type go on past a comma only where `dyn` follows. So `fn run(f: fn() uses dyn Out, n: i32)` has two parameters, in `Box[fn() uses dyn Out, dyn Net]` both names are effects, and `Pair[fn() uses dyn Out, i32]` has two types.
+- In a list, the effects after `uses` of a `fn` type go on past a comma only where `dyn` follows. So `fn run(f: fn() uses dyn Out, n: i32)` has two parameters, in `Box[fn() uses dyn Out, dyn Net]` both names are effects, and `Pair[fn() uses dyn Out, i32]` has two types. Parentheses end the list before another `dyn`: `Pair[(fn() uses dyn Out), dyn Show]`.
 
 ## Errors
 
@@ -834,7 +839,7 @@ fn parse(s: &Str) -> Result[i32, Error] {
 let dmg = world.find(id)?.weapon()?.damage
 
 impl From[ParseError] for Error {
-    fn from(e: ParseError) -> Error { Error.Parse(cause: e.move()) }
+    fn from(e: ParseError) -> Error { Error.Parse(e.move()) }
 }
 let n = i32.parse(text)?         // ParseError becomes Error
 ```
@@ -885,6 +890,8 @@ mut t = table                      // a mutable variable with a compile-time ini
 impl[T, comptime N: usize] Array[T, N] { ... }                // N is a comptime value inside
 struct Matrix[T, comptime R: usize, comptime C: usize] { ... }
 ```
+
+One function runs as the program is compiled or as it runs, by where it is called, as in [Zig](https://ziglang.org/documentation/0.17.1/#Compile-Time-Expressions). Refused: a mark on each function that may be called so, as Rust's `const fn`, which repeats what the call says.
 
 Comptime code has no effects and no `Heap`: calling a function that `uses` anything is a compile error, inside a `with` too. The same source gives the same program, and compiling a package touches nothing on the machine but the cache a missing package is fetched into. Refused: effects that run as the program is compiled, where every dependency's build must be audited.
 
@@ -1043,7 +1050,7 @@ struct Player {
 - A marker's value is a `comptime` value of the module it is written in, computed whether it is read or not. What it is attached to has one of a type at most.
 - `f.has(X)` is a `bool` known as the program is compiled, and `f.attr(X)` is an error where there is no `X`. `v.has(X)` and `v.attr(X)` read those of a variant, and its fields' are read as any field's. `T.has(X)` and `T.attr(X)` read the markers of a type, unless a bound gives `T` a function of the name.
 
-A marker the compiler knows is written in lower case, any other with a capital, and what it takes is a name, not fields: `@layout(c)`, `@derive(Eq)`. `@deprecated` alone takes a text. Some markers are understood by the compiler and tools: `@test`; `@must_close`; `@default`, on the implementation of an effect that `main` starts with; `@lang(name)`, which names a library item the compiler must find, such as `Option` or `Destroy`; `@unsized`, on a type parameter or a trait; `@layout(c)`, on a struct whose layout `unsafe` code relies on; `@intrinsic`, on a function with no body, which the compiler supplies; `@inline` and `@cold`, hints of speed on a function with a body, once each, that change nothing it does; and `@deprecated("use `push`")`, on what a program should leave. The compiler knows no other, so a misspelled one is an error, and one it gains later has the name of no program's. The two spellings say who defines a marker: a word of the language, or a struct, which has a capital as every type, as in [Swift](https://github.com/swiftlang/swift-book/blob/main/TSPL.docc/ReferenceManual/Attributes.md) `@inlinable` stands beside an attribute with the name of its type. Refused: a capital for all, as [Kotlin](https://kotlinlang.org/docs/annotations.html) and [C#](https://learn.microsoft.com/en-us/dotnet/csharp/advanced-topics/reflection-and-attributes/) have, where each is a class: here `@Derive(Eq)` would look like a struct's value and be none; lower case for all, where what `f.attr(range)` gives is of a type in lower case, or of a second kind of declaration beside `struct`. Any package may hold `@lang` items, so a smaller library can stand in for the standard one. Refused: the compiler finding library items by their path, as Zig finds `std.builtin`, which ties it to the library's files. Behaviour is added around a function not by an attribute but by an ordinary function that takes a closure, so the effects stay visible.
+A marker the compiler knows is written in lower case, any other with a capital, and what it takes is a name, not fields: `@layout(c)`, `@derive(Eq)`. `@deprecated` alone takes a text. Some markers are understood by the compiler and tools: `@test`; `@must_close`; `@non_exhaustive`, on a `pub enum` that may gain variants; `@default`, on the implementation of an effect that `main` starts with; `@lang(name)`, which names a library item the compiler must find, such as `Option` or `Destroy`; `@unsized`, on a type parameter or a trait; `@layout(c)`, on a struct whose layout `unsafe` code relies on; `@intrinsic`, on a function with no body, which the compiler supplies; `@inline` and `@cold`, hints of speed on a function with a body, once each, that change nothing it does; and `@deprecated("use `push`")`, on what a program should leave. The compiler knows no other, so a misspelled one is an error, and one it gains later has the name of no program's. The two spellings say who defines a marker: a word of the language, or a struct, which has a capital as every type, as in [Swift](https://github.com/swiftlang/swift-book/blob/main/TSPL.docc/ReferenceManual/Attributes.md) `@inlinable` stands beside an attribute with the name of its type. Refused: a capital for all, as [Kotlin](https://kotlinlang.org/docs/annotations.html) and [C#](https://learn.microsoft.com/en-us/dotnet/csharp/advanced-topics/reflection-and-attributes/) have, where each is a class: here `@Derive(Eq)` would look like a struct's value and be none; lower case for all, where what `f.attr(range)` gives is of a type in lower case, or of a second kind of declaration beside `struct`. Any package may hold `@lang` items, so a smaller library can stand in for the standard one. Refused: the compiler finding library items by their path, as Zig finds `std.builtin`, which ties it to the library's files. Behaviour is added around a function not by an attribute but by an ordinary function that takes a closure, so the effects stay visible.
 
 `@deprecated` stands on whatever has a name of its own: a function, a type, a trait, an effect, a module's `comptime` binding, a field, a variant. A function in an impl of a trait has the trait's name, and is deprecated there. Its text is a literal with no `${}` and not empty, so a reader is told what to use.
 

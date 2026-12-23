@@ -12,6 +12,8 @@ module.exports = grammar({
   // Every blank and line end is part of the format.
   extras: (_) => [],
 
+  conflicts: ($) => [[$._fn_effects]],
+
   rules: {
     file: ($) => repeat($.function),
 

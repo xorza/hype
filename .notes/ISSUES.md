@@ -6,16 +6,5 @@
   the repository's packages. It is bound by the processor: the compiler in Hype, whose code is not optimized, compiles
   itself for each target and checks the library again for every executable.
 
-
-- `editors/check_grammars.py` fails 8 files: the grammars of a `.hir` and a `.mir` do not read a function's full name,
-  `corpus.lib/main.f` or `main.<main.Loud as main.Destroy>.destroy`, as in `tests/check/tests.hir` and `tests/mir/effects.mir`.
 - In a function generic over `I: Iterator`, `I.IntoIter` is not taken for `I`: what a call of a function generic over
   `J: IntoIterator` gives of `J.IntoIter` stays a type of its own there.
-- `proposal-packages.md` says both that two repositories declaring the same package name fail the build and that
-  the higher version wins silently. The unsafe grant identifies a dependency by that name alone.
-- The [ownership rules](../DESIGN.md#ownership) allow moving an element and require `@derive(Copy)` for a struct.
-  Both compilers reject moving an array element and accept a handwritten `Copy` impl.
-- The [language examples](../DESIGN.md) use `else` on a `Result`, name the sole field of `Error.Parse` at construction
-  and decrement the unsigned depth of `crawl` at zero. The list of known attributes omits `@non_exhaustive`.
-- `DESIGN.md` states the overflow and division panic rules without limiting them to integers, and describes a float
-  as taking both a point and an exponent or neither. The parser accepts either alone.

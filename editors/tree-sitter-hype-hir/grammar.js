@@ -32,6 +32,7 @@ module.exports = grammar({
 
   // `Block: ()` is a kind and its type, `value: Block: ()` a label first: the line end tells.
   conflicts: ($) => [
+    [$._fn_effects],
     [$.label, $.kind],
     [$.label, $.expr],
   ],
