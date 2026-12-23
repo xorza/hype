@@ -176,8 +176,8 @@ fn hold(checks: &[Check]) {
 
 /// A case of a suite, written as a package.
 #[derive(Debug)]
-struct Case {
-    folder: PathBuf,
+pub(crate) struct Case {
+    pub(crate) folder: PathBuf,
     /// Whether its manifest names the standard library.
     has_library: bool,
 }
@@ -194,7 +194,7 @@ impl Case {
 
 /// The cases of a suite, each a package in a folder of its name, all beside the library in the
 /// folder of the suite in `group`.
-fn cases(group: &str, suite: Suite) -> Vec<Case> {
+pub(crate) fn cases(group: &str, suite: Suite) -> Vec<Case> {
     let group = format!("{group}/{}", suite.name());
     library_beside(&group);
     let cases = suite.corpus().cases();

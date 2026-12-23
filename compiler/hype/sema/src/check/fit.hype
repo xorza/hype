@@ -1,6 +1,7 @@
 //! Whether a value fits the place it is given to, and what makes it fit.
 
 use check.{Asked, Change, Checker, Expect, Question, Reach}
+use check.call.forget_ty
 use check.closure.{is_closure_of, out_of_capture}
 use check.fallible.{is_err_returned, wrapped}
 use check.pattern.not_bound
@@ -416,16 +417,15 @@ pub fn dyn_made(checker: &mut Checker, dyn_ty: DynTy, at: Location) {
 /// literal's type that is not stated yet becomes the other.
 pub fn fits(checker: &mut Checker, found: TyId, expected: TyId) -> bool {
     match checker.kind(found), checker.kind(expected) {
-        .Infer(var), .Error => {
-            checker.infer.bind(var, checker.error)
+        .Error, _ => {
+            forget_ty(checker, expected)
             true
         },
-        .Error, .Infer(var) => {
-            checker.infer.bind(var, checker.error)
+        _, .Error => {
+            forget_ty(checker, found)
             true
         },
-        .Error | .NeverTy, _ => true,
-        _, .Error => true,
+        .NeverTy, _ => true,
         _, _ => is_same(checker, found, expected),
     }
 }

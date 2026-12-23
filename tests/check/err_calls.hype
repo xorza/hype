@@ -21,3 +21,20 @@ fn main() {
     x.move().drop()
     Point(x: 1).x(2)
 }
+
+struct Pair[A, B] { a: A, b: B }
+
+impl[A, B] Pair[A, B] {
+    fn new() -> Pair[A, B] { Pair.new() }
+    fn sized[comptime N: Missing](self: &Self) { }
+}
+
+fn list[comptime N: usize]() -> Array[i32, N] { list() }
+
+// What an error takes, or gives, says nothing of the arguments in its type.
+fn takes(p: Pair[u8, bool], a: Array[u8, 2]) {
+    lacking(Pair.new(), (p: Pair.new(), n: 1), &list())
+    let of: Lacking = Pair.new()
+    p.sized()
+    p.sized()
+}

@@ -1,6 +1,6 @@
 //! What the server knows and what it answers, a message at a time.
 
-use document.{Document, Home, Place}
+use document.{Document, Home, Homed, Place}
 use documents.Documents
 use error_list.Style
 use framing.write_message
@@ -116,13 +116,10 @@ impl Server {
         }
     }
 
-    /// Takes the folder that a document is checked with, or that there is none.
-    pub fn housed(self: &mut Self, name: &Str, folder: Option[String], out: &mut String) {
+    /// Takes what a document is checked with, or that there is nothing.
+    pub fn housed(self: &mut Self, name: &Str, homed: Option[Homed], out: &mut String) {
         let document = self.documents.get_mut(name) else { return }
-        document.home = match folder.move() {
-            Some(folder) => Home.Folder(folder.move()),
-            None => Home.Alone,
-        }
+        document.house(homed.move())
         self.tell_alone(name, out)
         self.follow(out)
     }

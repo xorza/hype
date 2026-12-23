@@ -6,3 +6,5 @@
   where a reference is put in for it: with `trait Pick[T] { fn pick(a: T, b: T) -> T }`, the body `{ a }` of
   `impl Pick[&Str] for First { fn pick(a: &Str, b: &Str) -> &Str { a } }` is refused with "a trait's associated type depends
   on what `self` refers to alone".
+- A `{` that nothing closes has an error at each item below it, "an item cannot stand inside a body", and one more at each of
+  their docs: 125 where one is missing in the middle of `compiler/hype/sema/src/program.hype`.

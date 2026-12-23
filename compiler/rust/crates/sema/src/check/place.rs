@@ -7,7 +7,7 @@ use syntax::{IntType, Mutability, Node, NodeId, NodeList, TokenId};
 use crate::check::{Change, Checker, Expect, FieldName, FieldsOf, Reach};
 use crate::hir::{Binding, BindingId, Borrow, Expr, ExprId};
 use crate::program::def::DefKind;
-use crate::program::error::{FieldsOwner, SemaError, Through};
+use crate::program::error::{Expected, FieldsOwner, SemaError, Through};
 use crate::program::lang::LangItem;
 use crate::program::reported::Reported;
 use crate::program::ty::{Arg, TyId, TyKind};
@@ -357,6 +357,11 @@ impl Checker<'_> {
             return match named {
                 Ok(Named::Def(def)) if self.names.program.defs[def].kind == DefKind::Enum => {
                     self.variant_without_fields(def, written, name, node)
+                }
+                // An operation is called, and is no value, where the effect alone is one.
+                Ok(Named::Def(def)) if self.names.program.defs[def].kind == DefKind::Effect => {
+                    self.expected(Expected::Value, base);
+                    self.error_expr(node)
                 }
                 Ok(named) => {
                     self.named_value(named, base, Expect::None);

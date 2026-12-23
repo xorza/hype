@@ -1,12 +1,16 @@
 //! Whole conversations of an editor with `hype lsp`, which the compiler in Hype alone has. What each answer
 //! is made of is tested in its packages, `ide` and `lsp`.
 
+use std::fmt::Write as _;
 use std::fs;
 use std::io::{BufRead, BufReader, Read, Write};
 use std::path::{Path, PathBuf};
 use std::process::{Child, ChildStdin, ChildStdout, Command, Stdio};
+use std::sync::LazyLock;
 
-use crate::self_hosted::COMPILER;
+use corpus::{Mutator, Suite, side_by_side};
+
+use crate::self_hosted::{COMPILER, cases};
 use crate::{SCRATCH, fed, repository};
 
 fn frame(message: &str) -> String {
@@ -58,12 +62,33 @@ fn an_editor_opens_a_file_formats_it_and_leaves() {
     assert_eq!(talk(&repository(), &[start]).1, Some(1));
 }
 
+/// `text` as a string of JSON has it.
+fn quoted(text: &str) -> String {
+    let mut quoted = String::from("\"");
+    for c in text.chars() {
+        match c {
+            '"' | '\\' => quoted.extend(['\\', c]),
+            c if c.is_control() => write!(quoted, "\\u{:04x}", u32::from(c)).unwrap(),
+            c => quoted.push(c),
+        }
+    }
+    quoted.push('"');
+    quoted
+}
+
 /// A notice of the file `path` of `folder`, which is told of by its text.
 fn opened(folder: &Path, path: &str, text: &str) -> String {
-    let uri = uri(&folder.join(path));
-    let text = text.replace('\n', "\\n").replace('"', "\\\"");
+    let (uri, text) = (uri(&folder.join(path)), quoted(text));
     format!(
-        r#"{{"jsonrpc":"2.0","method":"textDocument/didOpen","params":{{"textDocument":{{"uri":"{uri}","languageId":"hype","version":1,"text":"{text}"}}}}}}"#
+        r#"{{"jsonrpc":"2.0","method":"textDocument/didOpen","params":{{"textDocument":{{"uri":"{uri}","languageId":"hype","version":1,"text":{text}}}}}}}"#
+    )
+}
+
+/// A notice that the open file `uri` has another text.
+fn changed(uri: &str, version: usize, text: &str) -> String {
+    let text = quoted(text);
+    format!(
+        r#"{{"jsonrpc":"2.0","method":"textDocument/didChange","params":{{"textDocument":{{"uri":"{uri}","version":{version}}},"contentChanges":[{{"text":{text}}}]}}}}"#
     )
 }
 
@@ -94,6 +119,9 @@ fn told(uri: &str, version: Option<u32>, errors: &[(u32, u32, u32, &str)]) -> St
     )
 }
 
+/// A cache with nothing in it, which no server writes to.
+static CACHE: LazyLock<PathBuf> = LazyLock::new(|| SCRATCH.folder("lsp/cache", &[]));
+
 /// A server that has started, with its input open.
 struct Server {
     child: Child,
@@ -102,12 +130,10 @@ struct Server {
 }
 
 impl Server {
-    /// Starts it with nothing in its cache.
     fn start() -> Self {
-        let cache = SCRATCH.folder("lsp/cache", &[]);
         let mut child = Command::new(&*COMPILER)
             .arg("lsp")
-            .env("HYPE_CACHE", cache)
+            .env("HYPE_CACHE", &*CACHE)
             .stdin(Stdio::piped())
             .stdout(Stdio::piped())
             .spawn()
@@ -129,13 +155,20 @@ impl Server {
 
     /// The next message, once it comes.
     fn next(&mut self) -> String {
+        self.next_or_end().unwrap()
+    }
+
+    /// The next message, or `None` where the server ends before it.
+    fn next_or_end(&mut self) -> Option<String> {
         let mut header = String::new();
-        self.output.read_line(&mut header).unwrap();
+        if self.output.read_line(&mut header).unwrap() == 0 {
+            return None;
+        }
         let len = header.trim().strip_prefix("Content-Length: ").unwrap();
         let mut message = vec![0; len.parse().unwrap()];
         self.output.read_line(&mut header).unwrap();
         self.output.read_exact(&mut message).unwrap();
-        String::from_utf8(message).unwrap()
+        Some(String::from_utf8(message).unwrap())
     }
 
     /// Ends its input, with nothing more said.
@@ -226,4 +259,82 @@ fn a_release_that_is_not_kept_is_an_error_of_the_manifest() {
         told(&uri(&root.join("src/main.hype")), Some(1), &[])
     );
     server.end();
+}
+
+/// A module may have the name of a manifest, and is told of with its package.
+#[test]
+#[ignore = "`cargo gate-self` runs it"]
+fn a_module_named_as_a_manifest_is_a_module() {
+    let text = "pub fn one() -> u8 { true }\n";
+    let files: [(&str, &[u8]); 3] = [
+        ("package.hype", b"name = \"t.app\"\n"),
+        ("src/main.hype", b"fn main() { }\n"),
+        ("src/deep/package.hype", text.as_bytes()),
+    ];
+    let root = real(&SCRATCH.folder("lsp/module", &files));
+    let path = "src/deep/package.hype";
+    let mut server = Server::start();
+    server.send(&opened(&root, path, text));
+    assert_eq!(
+        server.next(),
+        told(
+            &uri(&root.join(path)),
+            Some(1),
+            &[(0, 21, 25, "expected `u8`, found `bool`")]
+        )
+    );
+    server.end();
+}
+
+/// An editor has a file that is half written most of the time, so no text ends the server: each changed
+/// copy of a case is checked to its end, which the error of a file beside it is told at. It is one of the
+/// syntax, which is told whatever stops the check.
+#[test]
+#[ignore = "`cargo gate-self` runs it"]
+fn no_text_of_a_file_ends_the_server() {
+    const MUTANTS_PER_CASE: usize = 2;
+    const SEED: u64 = 0x9e37_79b9_7f4a_7c15;
+
+    let folders: Vec<PathBuf> = [Suite::Check, Suite::Mir, Suite::Run]
+        .into_iter()
+        .flat_map(|suite| cases("lsp", suite))
+        .map(|case| real(&case.folder))
+        .filter(|folder| folder.join("src/main.hype").exists())
+        // Its manifest names a folder that is not there, so none of its files is read.
+        .filter(|folder| !folder.ends_with("err_dependencies"))
+        .collect();
+    assert!(!folders.is_empty());
+    side_by_side(&folders, |nth, folder| {
+        let main = folder.join("src/main.hype");
+        let text = fs::read_to_string(&main).unwrap();
+        let beside = folder.join("src/beside_it.hype");
+        let mut mutator = Mutator::new(SEED ^ u64::try_from(nth).unwrap());
+        let mut server = Server::start();
+        for version in 1..=MUTANTS_PER_CASE {
+            let mut mutant = text.clone();
+            mutator.mutate(&mut mutant);
+            // Told each time, as each has it on another line.
+            let line = version - 1;
+            fs::write(&beside, format!("{}fn f() {{ ) }}\n", "\n".repeat(line))).unwrap();
+            server.send(&if version == 1 {
+                opened(folder, "src/main.hype", &mutant)
+            } else {
+                changed(&uri(&main), version, &mutant)
+            });
+            let line = format!(
+                r#"{{"uri":"{}","diagnostics":[{{"range":{{"start":{{"line":{line},"#,
+                uri(&beside)
+            );
+            loop {
+                let said = server.next_or_end();
+                let said = said.unwrap_or_else(|| panic!("{}:\n{mutant}", main.display()));
+                if said.contains(&line) {
+                    break;
+                }
+            }
+        }
+        // An error of another file may be told after it.
+        server.child.kill().unwrap();
+        server.child.wait().unwrap();
+    });
 }

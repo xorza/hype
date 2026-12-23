@@ -633,7 +633,7 @@ pub fn value_arg(resolver: &mut Resolver, node: NodeId, ty: IntType) -> Result[V
         _ => fail value_arg_error(resolver, node, ty),
     }
     let text = resolver.token_text(resolver.first_token(literal))
-    let number = NumberLiteral.read(text) else { panic("a tree with no error holds numbers") }
+    let number = NumberLiteral.read(text) else { fail resolver.unsupported(node) }
     let is_typed = match number.suffix {
         None => !number.has_point_or_exponent,
         Some(suffix) => suffix == NumberType.Int(ty),

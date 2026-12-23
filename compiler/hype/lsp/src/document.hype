@@ -24,6 +24,14 @@ pub enum Place {
     Nowhere,
 }
 
+/// What the disk says of a file that is in a package.
+pub struct Homed {
+    /// The folder of the workspace, or of the package in none.
+    pub folder: String,
+    /// A module may have the name of a manifest.
+    pub kind: FileKind,
+}
+
 /// What a document is checked in.
 pub enum Home {
     Unasked,
@@ -36,17 +44,13 @@ pub enum Home {
 impl Document {
     /// The file that the editor calls `named`, with the text `text`. `None` for one of 4 GiB or more.
     pub fn new(heap: Heap, named: &Str, version: &Str, text: &Str) -> Option[Document] {
-        let name = match named.rfind('/') {
-            Some(at) => &named[at + 1..],
-            None => named,
-        }
         let path = uri.path_of(heap, named)
         let home = if path is None { Home.Alone } else { Home.Unasked }
         Some(
             Document(
                 source: source(heap, named, text)?,
                 version: String.from(heap, version),
-                kind: FileKind.of_name(name),
+                kind: kind_by_name(named),
                 place: match path.move() {
                     Some(path) => Place.Asked(path.move()),
                     None => Place.Nowhere,
@@ -63,9 +67,30 @@ impl Document {
         Some(())
     }
 
+    /// Takes what the disk says of it, which is nothing where it is in no package.
+    pub fn house(self: &mut Self, homed: Option[Homed]) {
+        match homed.move() {
+            Some(Homed(folder:, kind:)) => {
+                self.kind = kind
+                self.home = Home.Folder(folder.move())
+            },
+            None => {
+                self.kind = kind_by_name(self.source.name())
+                self.home = Home.Alone
+            },
+        }
+    }
+
     pub fn is_in(self: &Self, folder: &Str) -> bool {
         if &self.home is .Folder(home) { home.as_str() == folder } else { false }
     }
+}
+
+fn kind_by_name(uri: &Str) -> FileKind {
+    FileKind.of_name(match uri.rfind('/') {
+        Some(at) => &uri[at + 1..],
+        None => uri,
+    })
 }
 
 fn source(heap: Heap, uri: &Str, text: &Str) -> Option[SourceFile] {

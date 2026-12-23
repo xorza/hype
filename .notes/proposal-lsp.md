@@ -79,13 +79,22 @@ Taken while the batches were done:
   by its command. Refused: a small process before the server, which has to read every message and keep every text, and
   a way to write to a child that the library has not.
 
+- **An item that cannot be read is left out of its list, for an editor alone**, so a stage meets an `Error` node only where a
+  node has to be. Refused: an `Error` in every list, which each walk of one would skip.
+- **What a syntax error may be the reason of is not told**: anything else in the innermost item that holds it, a name nothing
+  is found under where such an item has it, and what a function with a wrong head takes. Where the braces of a file do not
+  pair up, the whole file is such an item. rustc keeps
+  [`ErrorGuaranteed`](https://rustc-dev-guide.rust-lang.org/diagnostics/error-guaranteed.html) for the same end. Refused: every
+  error, of which one cut brace gave 48 that were none; none at all while a file has a syntax error, by which the
+  errors of all others go and come at each word.
+- **The server is held to two changed copies of each case in the gate**, by a fixed sequence, and was to 90,000 texts while it
+  was written. Refused: more in the gate, at a second for each two.
+
 ## Plan
 
 Each batch works in Zed when it ends. Tests are texts with a mark at the cursor and the answer beside them, and a few whole
 conversations through the executable.
 
-- [ ] **4. Files with a syntax error**: a tree with parts missing goes through every stage. Held to every case of the
-  suites with a piece cut out: no panic, and no error but the syntax's within the item.
 - [ ] **5. The record**: hover with the type and the doc comment, definition, type definition, uses in the file.
 - [ ] **6. Completion**: fields and methods, items of a module, names in scope, `use` paths, with the `use` line added for a
   name of another module; the parameters while a call is written.
@@ -96,8 +105,8 @@ Done when all of it works in Zed on this repository within the limit.
 
 ## Risks
 
-- **Batch 4 is the hard one**: the checker has never met a missing part, and a panic ends the server, as no program in
-  Hype catches one.
+- **A panic ends the server**, as no program in Hype catches one, so a stage that is new to a missing part is tried on changed
+  copies of the suites' cases first.
 - **The reflecting defaults take 483 ms of the whole check**, in one pass. It must stop between instances as between bodies.
 - **Trying the extension takes Rust's `wasm32-wasip2` target**, which Zed builds it for. Whoever runs batch 1 needs it
   installed: `rustup target add wasm32-wasip2`. CI does not build the extension.

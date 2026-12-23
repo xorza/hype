@@ -167,3 +167,14 @@ impl Clock for Full {
 
 @default
 impl Trait for Quiet {}
+
+// An argument that is missing is told, and not what the effect's stands for.
+fn miscounted() -> i64 uses Fs {
+    load() + load("a.toml", 1_i32)
+}
+
+// An operation is no value.
+fn uncalled() uses Fs {
+    let read = Fs.read
+    Fs.read
+}

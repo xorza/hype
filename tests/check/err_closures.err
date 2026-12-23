@@ -70,9 +70,6 @@ src/main.hype:82:37: error: the closure moves `other` out, so it is called once:
 src/main.hype:91:14: error: a number needs a type here: a suffix, as `5_i32`, or a place that states one
     mut v = [1, 2, 3]
              ^
-src/main.hype:92:29: error: nothing before this states its type: write it where the value is made
-    change_each(&mut v, |n| *n *= 2)
-                            ^^
 src/main.hype:96:15: error: the compiler does not check this yet
     each_unit(&f)
               ^^

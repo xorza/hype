@@ -160,3 +160,15 @@ src/main.hype:163:1: error: `@default` marks an impl of an effect for a struct w
 src/main.hype:168:1: error: `@default` marks an impl of an effect for a struct with no fields and no generic parameters, which a program starts with
 @default
 ^^^^^^^^
+src/main.hype:173:5: error: expected 1 argument, found 0
+    load() + load("a.toml", 1_i32)
+    ^^^^^^
+src/main.hype:173:14: error: expected 1 argument, found 2
+    load() + load("a.toml", 1_i32)
+             ^^^^^^^^^^^^^^^^^^^^^
+src/main.hype:178:16: error: expected a value
+    let read = Fs.read
+               ^^
+src/main.hype:179:5: error: expected a value
+    Fs.read
+    ^^

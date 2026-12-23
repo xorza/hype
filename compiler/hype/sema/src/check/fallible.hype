@@ -280,8 +280,7 @@ fn exit_result(
 
 /// `value else otherwise`: what `Some` holds, or `otherwise`.
 pub fn else_(checker: &mut Checker, value: NodeId, otherwise: NodeId, node: NodeId) -> ExprId {
-    let last = checker.names.last_token(value)
-    let token = checker.names.token_after(last, TokenKind.KwElse)
+    let token = checker.names.token_after(value, TokenKind.KwElse)
     let (expr: scrutinee, fallible:) = taken_apart(checker, value, FallibleForm.Else) else {
         checker.expr(otherwise, Expect.Ty(checker.error)).drop()
         return checker.error_expr(node)
@@ -298,8 +297,7 @@ pub fn catch_(
     handler: NodeId,
     node: NodeId,
 ) -> ExprId {
-    let last = checker.names.last_token(value)
-    let token = checker.names.token_after(last, TokenKind.KwCatch)
+    let token = checker.names.token_after(value, TokenKind.KwCatch)
     let (expr: scrutinee, fallible:) = taken_apart(checker, value, FallibleForm.Catch) else {
         checker.expr(handler, Expect.Ty(checker.error)).drop()
         return checker.error_expr(node)

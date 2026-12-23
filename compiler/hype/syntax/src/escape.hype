@@ -91,7 +91,7 @@ impl Digits {
 }
 
 /// Appends the text a `StrText` token stands for to `out`, each escape as its character. `text` is
-/// the token's whole text, in a tree with no error, so every escape in it is whole.
+/// the token's whole text. One that is wrong, as the tree's errors tell, stands for nothing.
 pub fn unescape(text: &Str, out: &mut String) {
     mut rest = 0_usize
     loop {
@@ -101,7 +101,9 @@ pub fn unescape(text: &Str, out: &mut String) {
             return
         }
         let escape = Escape.scan(text, start)
-        out.append(escape.value catch _ { panic("a tree with no error holds whole escapes") })
+        if escape.value is Ok(value) {
+            out.append(value)
+        }
         rest = escape.end
     }
 }

@@ -1,5 +1,7 @@
 //! Conversations with the server, as the messages alone.
 
+use document.Homed
+use ide.file_kind.FileKind
 use json.{Json, Value}
 use sema.program.Program
 use sema.program.package.{Chooser, PackageId, PackagePlace, Role}
@@ -59,8 +61,13 @@ fn done(heap: Heap, server: &mut Server, disk: &Disk, work: Work, out: &mut Stri
         .Place(name:, path:) => server.placed(name.as_str(), Some(path.move()), out),
         .House(name:, path:) => {
             let is_here = path.as_str().starts_with("/w/") && !disk.files.is_empty()
-            let home = if is_here { Some(String.from(heap, "/w")) } else { None }
-            server.housed(name.as_str(), home.move(), out)
+            let homed = is_here.then(
+                || Homed(
+                    folder: String.from(heap, "/w"),
+                    kind: FileKind.of_name(&path.as_str()[3..]),
+                ),
+            )
+            server.housed(name.as_str(), homed.move(), out)
         },
         .Read(folder:, ..) => {
             let program = program(heap, disk, &server.texts())
@@ -422,7 +429,8 @@ fn a_workspace_that_cannot_be_read_says_why_at_its_manifest(heap: Heap) {
         "{\"method\":\"textDocument/didOpen\",\"params\":{\"textDocument\":{\"uri\":\"file:///w/src/a.hype\",\"version\":1,\"text\":\"fn\"}}}"
     assert(server.receive(open, &mut out) == Next.Message)
     server.placed("file:///w/src/a.hype", Some(String.from(heap, "/w/src/a.hype")), &mut out)
-    server.housed("file:///w/src/a.hype", Some(String.from(heap, "/w")), &mut out)
+    let homed = Homed(folder: String.from(heap, "/w"), kind: FileKind.Module)
+    server.housed("file:///w/src/a.hype", Some(homed.move()), &mut out)
     assert(server.work() is Some(.Read(..)))
     let why = Unread(
         path: String.from(heap, "/w/package.hype"),

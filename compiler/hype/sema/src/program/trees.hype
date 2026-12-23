@@ -8,20 +8,24 @@ use std.map.Map
 use std.mem.replace
 use std.panic.{assert, panic}
 use std.string.String
-use syntax.ast.Ast
+use syntax.ast.{Ast, Unreadable}
 
 /// The trees of a program that is read again, for the modules whose texts are the same: a tree is made of
 /// the text alone, and to make them all takes longer than the rest of what an editor waits for.
-pub struct Trees { files: Map[String, (file: SourceFile, ast: Ast)] }
+pub struct Trees {
+    files: Map[String, (file: SourceFile, ast: Ast)],
+    /// What the lists of a tree have where a text cannot be read.
+    pub unreadable: Unreadable,
+}
 
 impl Trees {
-    pub fn new(heap: Heap) -> Trees {
-        Trees(files: Map.new(heap))
+    pub fn new(heap: Heap, unreadable: Unreadable) -> Trees {
+        Trees(files: Map.new(heap), unreadable:)
     }
 
     /// Those of a program that ends here.
     pub fn of(heap: Heap, program: Program) -> Trees {
-        mut trees = Trees.new(heap)
+        mut trees = Trees.new(heap, program.trees.unreadable)
         let (files:, asts:, modules:) = program.into_sources()
         mut asts = asts.into_values().into_iter()
         mut modules = modules.into_values().into_iter()
@@ -44,7 +48,7 @@ impl Trees {
                 return ast.move()
             }
         }
-        Ast.parse(heap, file.text())
+        Ast.parse_as(heap, file.text(), self.unreadable)
     }
 }
 

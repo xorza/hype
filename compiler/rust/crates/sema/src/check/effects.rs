@@ -201,8 +201,10 @@ impl Checker<'_> {
                     let declared = self.names.program.ty_lists[signature.params][param];
                     let declared = self.declared(declared, instance);
                     let found = self.ty(passed);
-                    let is_same = self.is_same(found, declared);
-                    debug_assert!(is_same, "an argument for an effect is inferred here alone");
+                    // It is inferred here alone, or forgotten for what is told of another.
+                    if !self.is_same(found, declared) {
+                        self.names.program.assert_reported();
+                    }
                     self.stack.push(passed);
                 }),
             };

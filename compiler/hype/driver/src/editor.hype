@@ -3,6 +3,8 @@
 use asked
 use folder.Folder
 use host.host
+use ide.file_kind.FileKind
+use lsp.document.Homed
 use lsp.workspaces.Unread
 use manifest.package.MANIFEST_FILE
 use manifest.workspace.WORKSPACE_FILE
@@ -11,9 +13,11 @@ use package_files.exists
 use package_graph.PackageGraph
 use reader.Reader
 use sema.program.Program
+use sema.program.module.FOLDER
 use session.Session
 use std.alloc.Heap
 use std.clock.Clock
+use std.cmp.Eq
 use std.env.Env
 use std.fs.Fs
 use std.map.Map
@@ -34,17 +38,19 @@ pub fn real_path(heap: Heap, path: &Str) -> Option[String]
     Some(join(heap, folder.as_str(), name(path)?))
 }
 
-/// The folder that the file at the real path `path` is checked with: the workspace's that lists its package,
-/// or that package's. `None` of one in no package.
-pub fn home(heap: Heap, path: &Str, texts: &Map[String, String]) -> Option[String]
+/// What the file at the real path `path` is, and the folder it is checked with: the workspace's that lists
+/// its package, or that package's. `None` of one in no package.
+pub fn home(heap: Heap, path: &Str, texts: &Map[String, String]) -> Option[Homed]
         uses Fs {
-    mut above = parent(path)?
-    if name(path)? == WORKSPACE_FILE {
-        return Some(String.from(heap, above))
+    let of_module = package_of_module(heap, path)
+    let kind = if of_module is Some(_) { FileKind.Module } else { FileKind.of_name(name(path)?) }
+    let above = match of_module, kind {
+        Some(package), _ => package,
+        None, .Manifest => parent(path)?,
+        None, .Module => return None,
     }
-    // One that cannot be asked about is none.
-    while !(exists(heap, package_files.manifest(heap, above).as_str()) catch _ { false }) {
-        above = parent(above)?
+    if kind == FileKind.Manifest && name(path)? == WORKSPACE_FILE {
+        return Some(Homed(folder: String.from(heap, above), kind:))
     }
     mut graph = PackageGraph.new(heap, Reader.Editor(texts))
     let node = graph.reach(Folder.of_real(heap, String.from(heap, above)))
@@ -52,7 +58,22 @@ pub fn home(heap: Heap, path: &Str, texts: &Map[String, String]) -> Option[Strin
         Some(workspace) => graph.workspaces[workspace].folder.real.as_str(),
         None => above,
     }
-    Some(String.from(heap, folder))
+    Some(Homed(folder: String.from(heap, folder), kind:))
+}
+
+/// The folder of the package that the file at `path` is a module of, whatever its name.
+fn package_of_module(heap: Heap, path: &Str) -> Option[&Str]
+        uses Fs {
+    mut below = parent(path)?
+    loop {
+        let above = parent(below)?
+        // One that cannot be asked about is none.
+        if name(below) == Some(FOLDER) &&
+                (exists(heap, package_files.manifest(heap, above).as_str()) catch _ { false }) {
+            return Some(above)
+        }
+        below = above
+    }
 }
 
 /// The program of the packages of `folder`, for this machine, and not checked yet. `before` is the one
@@ -65,10 +86,7 @@ pub fn program(
 ) -> Result[Program, Unread]
         uses Clock, Env, Fs, Out, Processes {
     let reader = Reader.Editor(texts)
-    mut session = match before.move() {
-        Some(before) => Session.after(heap, before.move()),
-        None => Session.new(heap, host(heap)),
-    }
+    mut session = Session.for_editor(heap, host(heap), before.move())
     let read = match asked.packages(heap, folder, reader) {
         Ok(packages) => session.load(packages.as_slice(), reader),
         Err(error) => Err(error.move()),

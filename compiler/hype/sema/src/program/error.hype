@@ -967,6 +967,30 @@ fn named(program: &Program, package: PackageId) -> (name: &Str, at: Location) {
 }
 
 impl SemaError {
+    /// The name that nothing is found under, of an error that says so.
+    pub fn missing_name(self: &Self, program: &Program) -> Option[&Str] from program {
+        match *self {
+            .Unresolved(at) |
+            .UnresolvedPath(at) |
+            .ImplItemNotInTrait(at:, ..) |
+            .NoAssocType(at:, ..) |
+            .NoMethod(at:, ..) |
+            .NoVariant(at:, ..) => {
+                let path = text_at(program, at)
+                Some(match path.rfind('.') {
+                    Some(dot) => &path[dot + 1..],
+                    None => path,
+                })
+            },
+            .ExecutableOfNothing(_) => Some("main"),
+            .NoField(name:, ..) => Some(program.symbols.text(name)),
+            .ImplItemMissing(declared:, ..) => {
+                Some(program.symbols.text(program.defs[declared].name))
+            },
+            _ => None,
+        }
+    }
+
     /// The error as a reader sees it, in the program it was found in.
     pub fn diagnostic(self: &Self, program: &Program) -> Diagnostic {
         mut notes = Vec.new(program.heap)

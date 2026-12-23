@@ -1,12 +1,13 @@
 //! Tokens to a tree.
 
-use ast.Ast
+use ast.{Ast, Unreadable}
 use error.{DEPTH_MAX, Expected, SyntaxError, SyntaxErrorKind}
 use node.{
     Asyncness, EffectForm, Linkage, Mutability, NO_NODES, Node, NodeId, NodeList, Safety,
     Visibility,
 }
 use parser.expression
+use source.span.Span
 use std.alloc.Heap
 use std.cmp.Eq
 use std.marker.Copy
@@ -33,6 +34,12 @@ pub struct Parser {
     /// Set once the nesting bound is passed: the rest of the text is not read, so what is
     /// missing from it is not reported either.
     is_abandoned: bool,
+    unreadable: Unreadable,
+    /// How many errors are of an item that is built, those the lexer found left out: each is of the
+    /// innermost it is in.
+    claimed_count: usize,
+    /// The items built, one inside another before it.
+    items: Vec[NodeId],
 }
 
 /// The words before a function's `fn`.
@@ -67,7 +74,12 @@ pub enum Body {
 }
 
 impl Parser {
-    pub fn new(heap: Heap, ast: &mut Ast, text: &Str) -> Parser from (ast, text) {
+    pub fn new(
+        heap: Heap,
+        ast: &mut Ast,
+        text: &Str,
+        unreadable: Unreadable,
+    ) -> Parser from (ast, text) {
         Parser(
             ast:,
             text:,
@@ -77,10 +89,14 @@ impl Parser {
             scratch: Vec.new(heap),
             last_error: None,
             is_abandoned: false,
+            unreadable:,
+            claimed_count: 0,
+            items: Vec.new(heap),
         )
     }
 
     pub fn file(self: &mut Self) {
+        let lexed_count = self.ast.errors().len()
         let docs = self.docs(TokenKind.ModuleDoc)
         let mark = self.scratch.len()
         loop {
@@ -94,6 +110,7 @@ impl Parser {
         }
         let items = self.list_finish(mark)
         self.finish_root(&Node.File(docs:, items:))
+        self.claim_lexed(lexed_count)
     }
 
     pub fn manifest(self: &mut Self) {
@@ -301,6 +318,22 @@ impl Parser {
 
     /// The list of the nodes kept since `mark`.
     pub fn list_finish(self: &mut Self, mark: usize) -> NodeList {
+        if self.unreadable == Unreadable.LeftOut {
+            mut kept = mark
+            for at in mark..self.scratch.len() {
+                let node = self.scratch[at]
+                if self.ast.node(node) != Node.Error {
+                    self.scratch[kept] = node
+                    kept += 1
+                }
+            }
+            self.scratch.truncate(kept)
+        }
+        self.list_finish_whole(mark)
+    }
+
+    /// As [`list_finish`](Self::list_finish), with what cannot be read in its place.
+    pub fn list_finish_whole(self: &mut Self, mark: usize) -> NodeList {
         let list = self.ast.push_list(&self.scratch[mark..])
         self.scratch.truncate(mark)
         list
@@ -415,11 +448,59 @@ impl Parser {
     fn item_run(self: &mut Self) {
         while self.at_entry() {
             let before = self.pos
+            let error_count = self.ast.errors().len()
+            let claimed_count = self.claimed_count
             let item = self.item()
             self.scratch.push(item)
             self.end_line()
             self.ensure_progress(before)
+            let found_count = self.ast.errors().len() - error_count
+            if found_count > self.claimed_count - claimed_count {
+                self.claimed_count = claimed_count + found_count
+                self.ast.push_broken(self.ast.span(self.text, item))
+            }
+            self.items.push(item)
         }
+    }
+
+    /// Has the first `count` errors, which the lexer found, be of the items they are in. Where the braces
+    /// do not pair up, the whole file is one such item, as what stands in what is not known.
+    fn claim_lexed(self: &mut Self, count: usize) {
+        if self.ast.errors().is_empty() {
+            return
+        }
+        if !self.has_pairs() {
+            self.ast.push_broken(Span(start: 0, end: self.text.len()))
+            return
+        }
+        for nth in 0..count {
+            let at = self.ast.errors()[nth].at
+            for item in &self.items {
+                let span = self.ast.span(self.text, *item)
+                if span.start <= at.start && at.end <= span.end {
+                    self.ast.push_broken(span)
+                    break
+                }
+            }
+        }
+    }
+
+    /// Whether each brace of the text closes one or is closed.
+    fn has_pairs(self: &Self) -> bool {
+        mut open = 0_usize
+        for id in self.ast.tokens().ids() {
+            match self.ast.tokens().get(id).kind {
+                .LBrace => open += 1,
+                .RBrace => {
+                    if open == 0 {
+                        return false
+                    }
+                    open -= 1
+                },
+                _ => { },
+            }
+        }
+        open == 0
     }
 
     /// Whether the braces around what is read end at `kind`.

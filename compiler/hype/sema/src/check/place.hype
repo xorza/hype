@@ -10,7 +10,7 @@ use hir.{Binding, BindingId, Borrow, Expr, ExprId}
 use program.adt
 use program.adt.adt_fields
 use program.def.DefKind
-use program.error.{FieldsOwner, SemaError, Through}
+use program.error.{Expected, FieldsOwner, SemaError, Through}
 use program.lang.LangItem
 use program.member_key.MemberKey
 use program.shape.is_derived
@@ -390,11 +390,17 @@ pub fn field(
     // `Shape.Empty`, a variant with no fields.
     if checker.named_before_dot(base) is Some((named:, stated: written)) {
         return match named {
-            Ok(.Def(def)) => if checker.names.program.defs[def].kind == DefKind.Enum {
-                variant_without_fields(checker, def, written, name, node)
-            } else {
-                checker.named_value(Named.Def(def), base, Expect.Anything).drop()
-                checker.error_expr(node)
+            Ok(.Def(def)) => match checker.names.program.defs[def].kind {
+                .Enum => variant_without_fields(checker, def, written, name, node),
+                // An operation is called, and is no value, where the effect alone is one.
+                .Effect => {
+                    checker.expected(Expected.Value, base)
+                    checker.error_expr(node)
+                },
+                _ => {
+                    checker.named_value(Named.Def(def), base, Expect.Anything).drop()
+                    checker.error_expr(node)
+                },
             },
             Ok(named) => {
                 checker.named_value(named, base, Expect.Anything).drop()

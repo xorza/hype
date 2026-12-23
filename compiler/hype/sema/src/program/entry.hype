@@ -96,7 +96,7 @@ pub fn entries(program: &mut Program) {
         program.packages[package].entry = Some(instance)
         match ends {
             Some(.Fallible(error)) => {
-                if program.errors.is_empty() {
+                if !program.has_error() {
                     let started = start(program, Entry.Main, instance, Some(error))
                     program.packages[package].entry = Some(started)
                 }
@@ -113,7 +113,7 @@ pub fn entries(program: &mut Program) {
         let made = entry_instance(program, Entry.Test, def)
         match made {
             Some((instance:, result: Some(ends))) => {
-                if program.errors.is_empty() && program.packages[package].place.role == Role.Built {
+                if !program.has_error() && program.packages[package].place.role == Role.Built {
                     let error = match ends {
                         .Status => None,
                         .Fallible(error) => Some(error),

@@ -278,7 +278,7 @@ fn arm_node(checker: &mut Checker, run: &mut Arms, node: NodeId) -> Result[(), R
             run.loop_ends(checker.stack.len())
             result
         },
-        _ => panic("no arm of a `match`"),
+        _ => fail checker.names.unsupported(node),
     }
 }
 

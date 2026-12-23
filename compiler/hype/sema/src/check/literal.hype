@@ -43,9 +43,7 @@ pub fn character(checker: &mut Checker, node: NodeId) -> ExprId {
     checker.text.clear()
     let token = checker.names.first_token(node)
     checker.names.push_text(token, &mut checker.text)
-    let read = checker.text.as_str().chars().next() else {
-        panic("a tree with no error holds whole literals")
-    }
+    let read = checker.text.as_str().chars().next() else { return checker.unsupported(node) }
     let value = Value.Char(read)
     let ty = checker.names.intern(TyKind.Char)
     constant(checker, value, ty, node)
@@ -60,7 +58,8 @@ pub fn literal(
     is_negative: bool,
     expect: Expect,
 ) -> ExprId {
-    let number = number(checker, literal)
+    // The text has an error, which is told.
+    let number = number(checker, literal) else { return checker.unsupported(node) }
     let ty = match number.suffix {
         Some(.Int(ty)) => checker.names.intern(TyKind.Int(ty)),
         Some(.Float(ty)) => checker.names.intern(TyKind.Float(ty)),
@@ -83,9 +82,13 @@ pub fn literal(
     expr
 }
 
-fn number(checker: &Checker, literal: NodeId) -> NumberLiteral {
-    let text = checker.names.token_text(checker.names.first_token(literal))
-    NumberLiteral.read(text) else { panic("a tree with no error holds well-formed numbers") }
+fn number(checker: &Checker, literal: NodeId) -> Option[NumberLiteral] {
+    NumberLiteral.read(checker.names.token_text(checker.names.first_token(literal)))
+}
+
+/// As `number`, of one that was read before.
+fn known(checker: &Checker, literal: NodeId) -> NumberLiteral {
+    number(checker, literal) else { panic("it was read where it was met") }
 }
 
 pub fn marks(checker: &Checker) -> Marks {
@@ -99,7 +102,7 @@ pub fn settle(checker: &mut Checker, marks: Marks) {
         let Literal(expr:, node:, is_negative:) = checker.literals[nth]
         let ty = checker.ty(expr)
         let value = match checker.kind(ty) {
-            .Int(ty) => match match number(checker, node).int_value() {
+            .Int(ty) => match match known(checker, node).int_value() {
                 Some(magnitude) => int_value(ty, magnitude, is_negative),
                 None => None,
             } {
@@ -107,7 +110,7 @@ pub fn settle(checker: &mut Checker, marks: Marks) {
                 None => Err(NumberType.Int(ty)),
             },
             .Float(ty) => {
-                let decimal = number(checker, node).decimal(checker.heap)
+                let decimal = known(checker, node).decimal(checker.heap)
                 match float_value(ty, decimal.as_str(), is_negative) {
                     Some(found) => Ok(found),
                     None => Err(NumberType.Float(ty)),

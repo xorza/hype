@@ -54,12 +54,15 @@ impl Tokens {
     }
 
     /// Appends the text the token of a `StrText`, a `LineEnd` or a `Char` node stands for to `out`.
-    /// The tree has no error, so every escape is whole.
     pub fn push_text(self: &Self, text: &Str, id: TokenId, out: &mut String) {
         let written = token_text(self, text, id)
         match self.get(id).kind {
             .StrText => unescape(written, out),
-            .Char => unescape(&written[1..written.len() - 1], out),
+            .Char => {
+                let inner = written.strip_prefix('\'') else written
+                // One that is cut short, as the tree's errors tell, has no quote at its end.
+                unescape(inner.strip_suffix('\'') else inner, out)
+            },
             .BlockText => out.append(written),
             .BlockLine => out.append('\n'),
             kind => panic("${kind} is no text of a string"),

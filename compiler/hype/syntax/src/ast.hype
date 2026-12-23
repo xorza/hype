@@ -6,10 +6,12 @@ use parser.Parser
 use source.span.Span
 use std.alloc.Heap
 use std.cmp.Eq
+use std.iter.Iterator
+use std.marker.Copy
 use std.panic.{assert, panic}
 use std.string.String
 use std.vec.Vec
-use token.TokenId
+use token.{TokenId, TokenKind}
 use tokens.{Tokens, token_text}
 
 /// The tree of one text, a column a field, with its tokens and everything wrong with it. The
@@ -25,20 +27,37 @@ pub struct Ast {
     last_tokens: Vec[TokenId],
     list_nodes: Vec[NodeId],
     errors: Vec[SyntaxError],
+    /// The items that hold an error themselves, and not in an item inside: from the first token of each to
+    /// the end of its last.
+    broken: Vec[Span],
+}
+
+/// What a list of a tree has where no node could be built.
+@derive(Copy, Eq)
+pub enum Unreadable {
+    /// An `Error` node.
+    Kept,
+    /// Nothing, so what walks the tree meets an `Error` only where a node has to be.
+    LeftOut,
 }
 
 impl Ast {
     /// The tree of a source file. Total: any text under 4 GiB gives a tree and its errors.
     pub fn parse(heap: Heap, text: &Str) -> Ast {
+        Ast.parse_as(heap, text, Unreadable.Kept)
+    }
+
+    /// As [`parse`](Self::parse), with a list as `unreadable` says.
+    pub fn parse_as(heap: Heap, text: &Str, unreadable: Unreadable) -> Ast {
         mut ast = Ast.lexed(heap, text)
-        Parser.new(heap, &mut ast, text).file()
+        Parser.new(heap, &mut ast, text, unreadable).file()
         ast
     }
 
     /// The tree of a manifest: lines of `key = value`, each value an expression.
     pub fn parse_manifest(heap: Heap, text: &Str) -> Ast {
         mut ast = Ast.lexed(heap, text)
-        Parser.new(heap, &mut ast, text).manifest()
+        Parser.new(heap, &mut ast, text, Unreadable.Kept).manifest()
         ast
     }
 
@@ -54,6 +73,7 @@ impl Ast {
             last_tokens: Vec.new(heap),
             list_nodes: Vec.new(heap),
             errors: errors.move(),
+            broken: Vec.new(heap),
         )
     }
 
@@ -74,6 +94,45 @@ impl Ast {
             self.list_nodes.push(*node)
         }
         NodeList.new(start, nodes.len())
+    }
+
+    pub fn push_broken(self: &mut Self, item: Span) {
+        self.broken.push(item)
+    }
+
+    /// Each name written in an item that holds an error itself, `text` being the one this tree was parsed
+    /// from.
+    pub fn broken_names(self: &Self, heap: Heap, text: &Str) -> Vec[&Str] from text {
+        mut names = Vec.new(heap)
+        for item in &self.broken {
+            for id in self.tokens.ids() {
+                let token = self.tokens.get(id)
+                if token.start >= item.end {
+                    break
+                }
+                if token.start >= item.start && token.kind == TokenKind.Ident {
+                    names.push(token_text(&self.tokens, text, id))
+                }
+            }
+        }
+        names
+    }
+
+    /// Whether what `node` holds before its `body` has an error, as the head of a function may.
+    pub fn is_head_broken(self: &Self, text: &Str, node: NodeId, body: Option[NodeId]) -> bool {
+        let start = self.span(text, node).start
+        // What is missing at the end of the head is told at the token after it.
+        let after = match body {
+            Some(body) => self.first_token(body),
+            None => TokenId.new(self.last_token(node).index() + 1),
+        }
+        let end = self.tokens.get(after).start
+        self.errors.iter().any(|error| start <= error.at.start && error.at.start <= end)
+    }
+
+    /// Whether `at` is in an item that holds an error itself, so what is wrong there may be so by that.
+    pub fn is_broken(self: &Self, at: Span) -> bool {
+        self.broken.iter().any(|item| item.start <= at.start && at.end <= item.end)
     }
 
     pub fn push_error(self: &mut Self, error: SyntaxError) {
@@ -200,5 +259,85 @@ impl Ast {
 fn push_indent(indent: usize, out: &mut String) {
     for _ in 0..indent {
         out.append("  ")
+    }
+}
+
+@test
+fn an_item_with_an_error_is_told_apart_from_the_rest(heap: Heap) {
+    let cases = [
+        // The method alone, and not the block it is in.
+        (
+            text: "impl A {\n    fn a() { 1 + }\n    fn b() { }\n}",
+            broken: "fn a() { 1 + }",
+            names: "a ",
+        ),
+        // What the lexer finds is of the item it is in.
+        (text: "fn a() { `x }\nfn b() { }", broken: "fn a() { `x }", names: "a x "),
+        (text: "fn a() { }\nfn { b }\nfn c() { }", broken: "fn { b }", names: "b "),
+        // What is in what is not known.
+        (text: "fn a() {\nfn b() { }", broken: "fn a() {\nfn b() { }", names: "a b a b "),
+        (text: "fn a() { } }\nfn b() { }", broken: "fn a() { } }\nfn b() { }", names: "a b "),
+        (text: "fn a() { }", broken: "", names: ""),
+    ]
+    for (text:, broken:, names:) in &cases {
+        let ast = Ast.parse_as(heap, *text, Unreadable.LeftOut)
+        assert(ast.errors().is_empty() == broken.is_empty())
+        mut found = String.new(heap)
+        for name in ast.broken_names(heap, *text) {
+            found.append(name)
+            found.append(' ')
+        }
+        assert(found.as_str() == *names)
+        let start = text.find(*broken) else { panic("it is a part of the text") }
+        for at in 0..text.len() {
+            let is_in = start <= at && at < start + broken.len()
+            assert(ast.is_broken(Span(start: at, end: at + 1)) == is_in)
+        }
+    }
+}
+
+@test
+fn a_list_leaves_out_what_cannot_be_read(heap: Heap) {
+    let text = "fn a() { }\n1\nfn b(x: u8, 1) { }"
+    for (unreadable:, items:, params:) in &[
+        (unreadable: Unreadable.Kept, items: 3_usize, params: 2_usize),
+        (unreadable: Unreadable.LeftOut, items: 2, params: 1),
+    ] {
+        let ast = Ast.parse_as(heap, text, *unreadable)
+        let found = match ast.node(ast.root()) {
+            .File(items:, ..) => ast.list(items),
+            _ => panic("the root is a file"),
+        }
+        assert(found.len() == *items)
+        let last = found[found.len() - 1]
+        let (params: written, body:) = match ast.node(last) {
+            .Fn(params:, body:, ..) => (params:, body:),
+            _ => panic("it is a function"),
+        }
+        assert(written.len() == *params)
+        assert(ast.is_head_broken(text, last, body))
+        let first = found[0]
+        assert(!ast.is_head_broken(text, first, None))
+    }
+}
+
+@test
+fn a_head_ends_at_the_body(heap: Heap) {
+    for (text:, is_broken:) in &[
+        (text: "fn a() { 1 + }", is_broken: false),
+        (text: "fn a(x: u8 { }", is_broken: true),
+        (text: "fn a x: u8) { }", is_broken: true),
+        (text: "fn a(x: ) { }", is_broken: true),
+    ] {
+        let ast = Ast.parse_as(heap, *text, Unreadable.LeftOut)
+        let item = match ast.node(ast.root()) {
+            .File(items:, ..) => ast.list(items)[0],
+            _ => panic("the root is a file"),
+        }
+        let body = match ast.node(item) {
+            .Fn(body:, ..) => body,
+            _ => panic("it is a function"),
+        }
+        assert(ast.is_head_broken(*text, item, body) == *is_broken)
     }
 }

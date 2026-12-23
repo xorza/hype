@@ -73,6 +73,3 @@ fn no_iterator[I: IntoIterator](from: I) -> I { from.move().into_iter() }
 src/main.hype:107:30: error: `I.IntoIter` has no associated type `Missing` of its bounds
     let a: Option[I.IntoIter.Missing] = Option.None
                              ^^^^^^^
-src/main.hype:107:41: error: nothing here states the argument of `T`: write it in `[]`
-    let a: Option[I.IntoIter.Missing] = Option.None
-                                        ^^^^^^^^^^^

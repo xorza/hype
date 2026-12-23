@@ -23,10 +23,10 @@ use crate::program::intrinsic::Intrinsic;
 use crate::program::package::Symbol;
 use crate::program::reported::Reported;
 use crate::program::signature::{Arity, Signature};
-use crate::program::ty::{Arg, ArgsId, Closing, FnTy, Marks, Sizing, TyId, TyKind, VarKind};
+use crate::program::ty::{Arg, ArgsId, Closing, DynTy, FnTy, Marks, Sizing, TyId, TyKind, VarKind};
 use crate::program::warning::{Warning, WarningKind};
 use crate::resolve::{MarkedArg, Named};
-use crate::value::Value;
+use crate::value::{Value, ValueId};
 
 impl Checker<'_> {
     /// Whether an `extern` function takes a value of the type, called as C calls a function:
@@ -177,8 +177,11 @@ impl Checker<'_> {
             let arg = self.names.program.args[owner_args][nth];
             self.arg_stack.push(arg);
         }
-        let pushed = self.push_args(def, params.start + owned..params.end, None, node);
-        Ok(self.take_args(def, mark, pushed?, node))
+        let own = params.start + owned..params.end;
+        let inference = self.push_args(def, own, None, node).inspect_err(|_| {
+            self.arg_stack.truncate(mark);
+        })?;
+        Ok(self.take_args(def, mark, inference, node))
     }
 
     /// Pushes the arguments of the generic parameters `params` of `def`, a part of its run,
@@ -275,23 +278,55 @@ impl Checker<'_> {
     pub(super) fn forget_args(&mut self, args: ArgsId) {
         for nth in 0..self.names.program.args[args].len() {
             match self.names.program.args[args][nth] {
-                Arg::Ty(ty) => {
-                    let ty = self.infer.resolve(&self.names.program.types, ty);
-                    if let TyKind::Infer(var) = self.kind(ty) {
-                        self.infer.bind(var, self.error);
-                    }
-                }
-                Arg::Value(value) => {
-                    let values = &self.names.program.values;
-                    if let Ok(Value::Infer { index, .. }) = self
-                        .infer
-                        .resolve_value(values, value)
-                        .map(|value| values[value])
-                    {
-                        self.infer.bind_value(index, Err(Reported(())));
-                    }
+                Arg::Ty(ty) => self.forget_ty(ty),
+                Arg::Value(value) => self.forget_value(value),
+            }
+        }
+    }
+
+    /// As [`forget_args`](Self::forget_args), of each variable in `ty`.
+    pub(super) fn forget_ty(&mut self, ty: TyId) {
+        let ty = self.infer.resolve(&self.names.program.types, ty);
+        match self.kind(ty) {
+            TyKind::Infer(var) => self.infer.bind(var, self.error),
+            TyKind::Ref { pointee: inner, .. }
+            | TyKind::Ptr { pointee: inner, .. }
+            | TyKind::Slice(inner) => self.forget_ty(inner),
+            TyKind::Array { elem, len } => {
+                self.forget_ty(elem);
+                self.forget_value(len);
+            }
+            TyKind::Tuple(fields) => {
+                for nth in 0..self.names.program.tuples[fields].len() {
+                    self.forget_ty(self.names.program.tuples[fields][nth].ty);
                 }
             }
+            TyKind::Adt { args, .. } | TyKind::Dyn(DynTy { args, .. }) => self.forget_args(args),
+            TyKind::Fn(FnTy { params, ret, .. }) => {
+                for nth in 0..self.names.program.ty_lists[params].len() {
+                    self.forget_ty(self.names.program.ty_lists[params][nth]);
+                }
+                self.forget_ty(ret);
+            }
+            TyKind::Bool
+            | TyKind::Char
+            | TyKind::Int(_)
+            | TyKind::Float(_)
+            | TyKind::Unit
+            | TyKind::Never
+            | TyKind::Str
+            | TyKind::Closure(_)
+            | TyKind::Param(_)
+            | TyKind::Assoc(_)
+            | TyKind::Error => {}
+        }
+    }
+
+    fn forget_value(&mut self, value: ValueId) {
+        let values = &self.names.program.values;
+        let resolved = self.infer.resolve_value(values, value);
+        if let Ok(Value::Infer { index, .. }) = resolved.map(|value| values[value]) {
+            self.infer.bind_value(index, Err(Reported(())));
         }
     }
 

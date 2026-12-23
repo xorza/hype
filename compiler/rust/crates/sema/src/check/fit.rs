@@ -427,11 +427,15 @@ impl Checker<'_> {
     /// literal's type that is not stated yet becomes the other.
     pub(super) fn fits(&mut self, found: TyId, expected: TyId) -> bool {
         match (self.kind(found), self.kind(expected)) {
-            (TyKind::Infer(var), TyKind::Error) | (TyKind::Error, TyKind::Infer(var)) => {
-                self.infer.bind(var, self.error);
+            (TyKind::Error, _) => {
+                self.forget_ty(expected);
                 true
             }
-            (TyKind::Error | TyKind::Never, _) | (_, TyKind::Error) => true,
+            (_, TyKind::Error) => {
+                self.forget_ty(found);
+                true
+            }
+            (TyKind::Never, _) => true,
             _ => self.is_same(found, expected),
         }
     }

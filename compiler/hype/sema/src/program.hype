@@ -52,7 +52,7 @@ use resolve.imports.imports
 use resolve.lang.{drop_in_place, lang_shapes}
 use resolve.traits.{assoc_values, bounds, coherence, trait_impls}
 use resolve.type_names.{find_type_names, type_names}
-use source.diagnostic.{Diagnostic, Note}
+use source.diagnostic.{Diagnostic, Note, Place}
 use source.source_file.{FileId, SourceFile}
 use source.span.Location
 use std.alloc.Heap
@@ -65,7 +65,7 @@ use std.mem.replace
 use std.panic.{assert, panic, unreachable}
 use std.string.String
 use std.vec.Vec
-use syntax.ast.Ast
+use syntax.ast.{Ast, Unreadable}
 use syntax.name.is_name
 use syntax.node.{NodeId, Safety, Visibility}
 use syntax.number_type.{BitWidth, IntType, Signedness}
@@ -419,14 +419,19 @@ impl Program {
             defaults_taken: Vec.new(heap),
             instance_errors: Vec.new(heap),
             progress: Progress.Unread,
-            trees: Trees.new(heap),
+            trees: Trees.new(heap, Unreadable.Kept),
         )
     }
 
-    /// A program that is read in the place of `before`, whose files may have other texts now.
-    pub fn after(heap: Heap, before: Program) -> Program {
-        mut program = Program.new(heap, before.target)
-        program.trees = Trees.of(heap, before.move())
+    /// A program for an editor: a module with a syntax error is checked but for the items the errors are
+    /// in, of which their own errors alone are told. It is read in the place of `before`, where there is
+    /// one, whose files may have other texts now.
+    pub fn for_editor(heap: Heap, target: Target, before: Option[Program]) -> Program {
+        mut program = Program.new(heap, target)
+        program.trees = match before.move() {
+            Some(before) => Trees.of(heap, before.move()),
+            None => Trees.new(heap, Unreadable.LeftOut),
+        }
         program
     }
 
@@ -617,7 +622,7 @@ impl Program {
         assert(self.progress is .Unread)
         self.progress = Progress.Done
         // Those of files that are gone.
-        self.trees = Trees.new(self.heap)
+        self.trees = Trees.new(self.heap, self.trees.unreadable)
         self.limits = limits
         let no_args = self.args.intern(&[])
         assert(no_args == NO_ARGS)
@@ -636,8 +641,13 @@ impl Program {
                 .drop()
         }
         hold_to_unsafe_lists(self)
-        if self.asts.iter().any(|ast| !ast.errors().is_empty()) {
-            return
+        for file in self.asts.ids() {
+            // What a manifest means says what every module of its package does.
+            let is_whole = self.trees.unreadable == Unreadable.Kept ||
+                self.file_modules[file] is None
+            if is_whole && !self.asts[file].errors().is_empty() {
+                return
+            }
         }
         // Each pass starts at the first module, and a program with none has nothing in it.
         let first = self.modules.ids().next() else { return }
@@ -717,7 +727,12 @@ impl Program {
     /// [`delayed_bug`](https://doc.rust-lang.org/nightly/nightly-rustc/rustc_errors/struct.DiagCtxtHandle.html#method.delayed_bug)
     /// does.
     pub fn assert_reported(self: &Self) {
-        assert(!self.errors.is_empty())
+        assert(self.has_error())
+    }
+
+    /// Whether something is wrong with the program, as far as it is checked.
+    pub fn has_error(self: &Self) -> bool {
+        !self.errors.is_empty() || self.asts.iter().any(|ast| !ast.errors().is_empty())
     }
 
     /// What the `comptime` binding or condition `def` computes, named at `at`: computed the
@@ -773,9 +788,7 @@ impl Program {
     /// Whether the program is checked and nothing is wrong with it, so every function has
     /// its body, and the program runs.
     pub fn is_sound(self: &Self) -> bool {
-        self.progress is .Done &&
-            self.errors.is_empty() &&
-            self.asts.iter().all(|ast| ast.errors().is_empty())
+        self.progress is .Done && !self.has_error()
     }
 
     /// The function a package's run starts at: the `fn main` of `src/main.hype`, where the
@@ -859,8 +872,18 @@ impl Program {
                 diagnostics.push(item.move())
             }
         }
+        // What an item with a syntax error has the name of may be what it declares.
+        mut declared = Map.new(self.heap)
+        for file in self.files.ids() {
+            for name in self.asts[file].broken_names(self.heap, self.files[file].text()) {
+                declared.insert(name, ()).drop()
+            }
+        }
         for nth in 0..self.errors.len() {
             let error = &self.errors[nth]
+            if error.missing_name(self) is Some(name) && declared.contains(&name) {
+                continue
+            }
             let item = {
                 mut diagnostic = error.diagnostic(self)
                 for of in &self.instance_errors {
@@ -870,10 +893,14 @@ impl Program {
                 }
                 diagnostic.move()
             }
-            diagnostics.push(item.move())
+            if !self.is_broken(item.place) {
+                diagnostics.push(item.move())
+            }
         }
         for warning in warning_diagnostics(self) {
-            diagnostics.push(warning.move())
+            if !self.is_broken(warning.place) {
+                diagnostics.push(warning.move())
+            }
         }
         // Stable, so what is equal stays in the order above.
         // What is about a file itself comes before what is in it.
@@ -887,6 +914,14 @@ impl Program {
             }
         }
         shown
+    }
+
+    /// Whether a place is in an item with a syntax error, where what else is wrong may be so by that.
+    fn is_broken(self: &Self, place: Place) -> bool {
+        match place {
+            .File(_) => false,
+            .Span(at) => self.asts[at.file].is_broken(at.span),
+        }
     }
 
     /// Says that what is wrong is so in `instance` alone, and how the program comes to it.

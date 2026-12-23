@@ -37,3 +37,12 @@ src/main.hype:19:5: error: expected 0 arguments, found 1
 src/main.hype:22:17: error: `Point` has no method `x`
     Point(x: 1).x(2)
                 ^
+src/main.hype:29:26: error: a value parameter is of an integer type
+    fn sized[comptime N: Missing](self: &Self) { }
+                         ^^^^^^^
+src/main.hype:36:5: error: `lacking` is not declared
+    lacking(Pair.new(), (p: Pair.new(), n: 1), &list())
+    ^^^^^^^
+src/main.hype:37:13: error: `Lacking` is not declared
+    let of: Lacking = Pair.new()
+            ^^^^^^^

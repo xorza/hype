@@ -470,6 +470,15 @@ impl Resolver {
         self.program.asts[self.file].node(node)
     }
 
+    /// Whether what `node` holds before its `body` has a syntax error.
+    pub fn is_head_broken(self: &Self, node: NodeId, body: Option[NodeId]) -> bool {
+        self.program.asts[self.file].is_head_broken(
+            self.program.files[self.file].text(),
+            node,
+            body,
+        )
+    }
+
     /// Pushes to `out` the nodes right under `node`.
     pub fn children(self: &Self, node: NodeId, out: &mut Vec[NodeId]) {
         self.program.asts[self.file].children(node, out)
@@ -489,12 +498,16 @@ impl Resolver {
         self.program.asts[self.file].last_token(node)
     }
 
-    /// The token after `token`, which is of `kind`: the word after an expression, as `else`,
+    /// The token after the node `node`, which is of `kind`: the word after an expression, as `else`,
     /// which the parser takes on its line alone.
-    pub fn token_after(self: &Self, token: TokenId, kind: TokenKind) -> TokenId {
-        let next = TokenId.new(token.index() + 1)
-        assert(self.program.asts[self.file].tokens().get(next).kind == kind)
-        next
+    pub fn token_after(self: &Self, node: NodeId, kind: TokenKind) -> TokenId {
+        let ast = &self.program.asts[self.file]
+        // Where the expression is missing or cut short, the word is its last token or some after it.
+        mut token = ast.last_token(node)
+        while ast.tokens().get(token).kind != kind {
+            token = TokenId.new(token.index() + 1)
+        }
+        token
     }
 
     /// The first token of `kind` in `node`, which holds one: a word before a function's `fn`.

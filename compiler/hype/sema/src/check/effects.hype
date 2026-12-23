@@ -22,7 +22,7 @@ use resolve.effect_uses.effect_named
 use resolve.signatures.signature
 use resolve.types.reference
 use std.marker.Copy
-use std.panic.{assert, panic}
+use std.panic.panic
 use std.string.String
 use syntax.node.{Mutability, NodeId, NodeList, Visibility}
 use syntax.token.TokenId
@@ -231,8 +231,10 @@ pub fn pass_effects(
                     let declared = checker.names.program.ty_lists.get(signature.params)[param]
                     let declared = call.declared(checker, declared, instance)
                     let found = checker.ty(passed)
-                    let is_same = is_same(checker, found, declared)
-                    assert(is_same)
+                    // It is inferred here alone, or forgotten for what is told of another.
+                    if !is_same(checker, found, declared) {
+                        checker.names.program.assert_reported()
+                    }
                     checker.stack.push(passed)
                 }),
                 Err(reported) => Err(reported),

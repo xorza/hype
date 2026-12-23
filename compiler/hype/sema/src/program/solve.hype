@@ -694,7 +694,7 @@ pub fn instance_of(program: &mut Program, def: DefId, args: ArgsId) -> Result[Ca
         _ => {
             // A call is checked to have its bounds: only an impl reported, as one whose supertrait is unmet, is not
             // there.
-            assert(!program.errors.is_empty())
+            program.assert_reported()
             fail Reported()
         },
     }

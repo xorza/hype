@@ -26,9 +26,9 @@ impl Session {
         Session(heap:, program: Program.new(heap, target))
     }
 
-    /// A session of a program that is read in the place of `before`.
-    pub fn after(heap: Heap, before: Program) -> Session {
-        Session(heap:, program: Program.after(heap, before.move()))
+    /// A session of a program for an editor, which is read in the place of `before` where there is one.
+    pub fn for_editor(heap: Heap, target: Target, before: Option[Program]) -> Session {
+        Session(heap:, program: Program.for_editor(heap, target, before.move()))
     }
 
     /// Reads the packages in the folders `built`, and every package they depend on.

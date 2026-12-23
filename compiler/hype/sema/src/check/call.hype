@@ -29,7 +29,7 @@ use program.package.Symbol
 use program.reported.Reported
 use program.signature.{Arity, Signature}
 use program.subst.subst
-use program.ty.{Arg, ArgsId, Closing, FnTy, Marks, Sizing, TyId, TyKind, VarKind}
+use program.ty.{Arg, ArgsId, Closing, DynTy, FnTy, Marks, Sizing, TyId, TyKind, VarKind}
 use program.used_effect.{operation_of, written_count, written_generic_count}
 use program.warning.{Warning, WarningKind, warn}
 use resolve.{MarkedArg, Named, types}
@@ -43,6 +43,7 @@ use std.panic.{assert, panic, unreachable}
 use syntax.node.{Mutability, Node, NodeId, NodeList, Visibility}
 use syntax.number_type.FloatType
 use syntax.token.TokenId
+use value.ValueId
 
 /// Whether an `extern` function takes a value of the type, called as C calls a function:
 /// with what a register holds. A type that is an error passes, as its error is reported.
@@ -181,8 +182,12 @@ fn method_args(
         let arg = checker.names.program.args.get(owner_args)[nth]
         checker.arg_stack.push(arg)
     }
-    let pushed = push_args(checker, def, Run.new(params.start() + owned, params.end()), None, node)
-    Ok(take_args(checker, def, mark, pushed?, node))
+    let own = Run.new(params.start() + owned, params.end())
+    let inference = push_args(checker, def, own, None, node) catch reported {
+        checker.arg_stack.truncate(mark)
+        fail reported
+    }
+    Ok(take_args(checker, def, mark, inference, node))
 }
 
 /// Pushes the arguments of the generic parameters `params` of `def`, a part of its run,
@@ -275,24 +280,56 @@ pub fn take_args(
 pub fn forget_args(checker: &mut Checker, args: ArgsId) {
     for nth in 0..checker.names.program.args.get(args).len() {
         match checker.names.program.args.get(args)[nth] {
-            .Ty(ty) => {
-                let ty = checker.infer.resolve(&checker.names.program.types, ty)
-                match checker.kind(ty) {
-                    .Infer(var) => { checker.infer.bind(var, checker.error) },
-                    _ => { },
-                }
-            },
-            .Value(value) => {
-                let values = &checker.names.program.values
-                match match checker.infer.resolve_value(values, value) {
-                    Ok(value) => Ok(values[value]),
-                    Err(reported) => Err(reported),
-                } {
-                    Ok(.Infer(index:, ..)) => { checker.infer.bind_value(index, Err(Reported())) },
-                    _ => { },
-                }
-            },
+            .Ty(ty) => forget_ty(checker, ty),
+            .Value(value) => forget_value(checker, value),
         }
+    }
+}
+
+/// As [`forget_args`](forget_args), of each variable in `ty`.
+pub fn forget_ty(checker: &mut Checker, ty: TyId) {
+    let ty = checker.infer.resolve(&checker.names.program.types, ty)
+    match checker.kind(ty) {
+        .Infer(var) => checker.infer.bind(var, checker.error),
+        .Ref(pointee: inner, ..) | .Ptr(pointee: inner, ..) | .Slice(inner) => {
+            forget_ty(checker, inner)
+        },
+        .ArrayTy(elem:, len:) => {
+            forget_ty(checker, elem)
+            forget_value(checker, len)
+        },
+        .Tuple(fields) => for nth in 0..checker.names.program.tuples.get(fields).len() {
+            forget_ty(checker, checker.names.program.tuples.get(fields)[nth].ty)
+        },
+        .Adt(args:, ..) | .Dyn(DynTy(args:, ..)) => forget_args(checker, args),
+        .Fn(FnTy(params:, ret:, ..)) => {
+            for nth in 0..checker.names.program.ty_lists.get(params).len() {
+                forget_ty(checker, checker.names.program.ty_lists.get(params)[nth])
+            }
+            forget_ty(checker, ret)
+        },
+        .Bool |
+        .Char |
+        .Int(..) |
+        .Float(..) |
+        .Unit |
+        .NeverTy |
+        .StrTy |
+        .Closure(..) |
+        .Param(..) |
+        .Assoc(..) |
+        .Error => { },
+    }
+}
+
+fn forget_value(checker: &mut Checker, value: ValueId) {
+    let values = &checker.names.program.values
+    match match checker.infer.resolve_value(values, value) {
+        Ok(value) => Ok(values[value]),
+        Err(reported) => Err(reported),
+    } {
+        Ok(.Infer(index:, ..)) => checker.infer.bind_value(index, Err(Reported())),
+        _ => { },
     }
 }
 

@@ -93,6 +93,10 @@ fn read_signature(resolver: &mut Resolver, def: DefId) -> Result[Signature, Repo
             ),
             _ => { panic("a function's node is its declaration") },
         }
+    // What it takes and gives is not known by the rest of its head.
+    if resolver.is_head_broken(function.node, body) {
+        fail Reported()
+    }
     mut unsupported = Ok(())
     // `@lang` and `@deprecated` are the collector's, and `@intrinsic` marks a function of the program's
     // own once.

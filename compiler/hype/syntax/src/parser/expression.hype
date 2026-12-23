@@ -547,6 +547,9 @@ fn parenthesized(parser: &mut Parser) -> NodeId {
     let fields = parser.comma_list(TokenKind.RParen, argument)
     let node = if only_plain(parser, fields) is Some(inner) {
         Node.Paren(inner)
+    } else if fields.is_empty() {
+        // None of them can be read.
+        Node.Error
     } else {
         Node.Tuple(fields)
     }
@@ -691,14 +694,14 @@ fn picked_arm(parser: &mut Parser) -> NodeId {
     arm(parser)
 }
 
-/// One item or more, a comma between them.
+/// One item or more, a comma between them, each of which its place tells apart.
 fn commas(parser: &mut Parser, item: &fn(&mut Parser) -> NodeId) -> NodeList {
     let mark = parser.list_start()
     loop {
         let node = item(parser)
         parser.keep(node)
         if !parser.eat(TokenKind.Comma) {
-            return parser.list_finish(mark)
+            return parser.list_finish_whole(mark)
         }
     }
 }

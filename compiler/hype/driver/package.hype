@@ -13,5 +13,6 @@ dependencies = (
     sema: workspace,
     ir: workspace,
     codegen: workspace,
+    ide: workspace,
     lsp: workspace,
 )

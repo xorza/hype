@@ -19,15 +19,18 @@ pub fn file(heap: Heap, name: &Str, text: &Str) -> SourceFile {
 pub fn empty_program(heap: Heap) -> (program: Program, package: PackageId) {
     let target = Target.from_name("aarch64-linux") else { panic("it is a target") }
     mut program = Program.new(heap, target)
-    let manifest = file(heap, "package.hype", "name = \"test.program\"")
+    let package = add_package(&mut program, "name = \"test.program\"")
+    (program: program.move(), package:)
+}
+
+fn add_package(program: &mut Program, manifest: &Str) -> PackageId {
     let place = PackagePlace(
         workspace: None,
         role: Role.Built,
         chooser: Chooser.Root,
         release: None,
     )
-    let package = program.add_package(manifest.move(), place)
-    (program: program.move(), package:)
+    program.add_package(file(program.heap, "package.hype", manifest), place)
 }
 
 /// Every error of a program, as a reader sees them.
@@ -121,4 +124,99 @@ fn instances_past_the_bound_are_reported_at_the_call_that_makes_the_next(heap: H
 
         """
     checks_within(heap, main, limits, error)
+}
+
+/// The first line of each error of a program of an editor's, of the modules `main` and `b`.
+fn told_in_an_editor(heap: Heap, manifest: &Str, main: &Str, b: &Str) -> String {
+    let target = Target.from_name("aarch64-linux") else { panic("it is a target") }
+    mut program = Program.for_editor(heap, target, None)
+    let package = add_package(&mut program, manifest)
+    program.add_module(package, &["main"], file(heap, "main", main)).drop()
+    program.add_module(package, &["b"], file(heap, "b", b)).drop()
+    program.check()
+    mut told = String.new(heap)
+    for line in rendered(&program).as_str().lines() {
+        if line.contains(": error: ") {
+            told.append(line)
+            told.append('\n')
+        }
+    }
+    told
+}
+
+@test
+fn an_item_with_a_syntax_error_has_no_other_and_the_rest_has_its_own(heap: Heap) {
+    let named = "name = \"test.program\""
+    let cases = [
+        // `true` is no `u8` in both.
+        (
+            manifest: named,
+            main: "fn a() -> u8 { 1 +\n true + }\nfn c() -> u8 { true }",
+            b: "",
+            told: """
+                main:2:9: error: expected an expression, found `}`
+                main:3:16: error: expected `u8`, found `bool`
+
+                """,
+        ),
+        // What a function takes is not known where its head is wrong, and is where its body is.
+        (
+            manifest: named,
+            main:
+                "use b.{one, two}\nfn a() { one(1, 2, 3) }\nfn c() { one(1, 2) }\nfn d() { two(1, 2) }",
+            b: "pub fn one(x: u8, 1) { }\npub fn two(x: u8) { 1 + }",
+            told: """
+                main:4:10: error: expected 1 argument, found 2
+                b:1:19: error: expected a name, found a number
+                b:2:25: error: expected an expression, found `}`
+
+                """,
+        ),
+        // A name in an item that is wrong may be what the item declares, and another is not.
+        (
+            manifest: named,
+            main: "use b.{S, gone, lost}\nfn a(s: &S) { let n = s.x }\nfn c(s: &S) { let n = s.y }",
+            b: "pub struct S { pub x u8 }\npub fn { gone }",
+            told: """
+                main:1:17: error: `lost` is not declared
+                main:3:25: error: `S` has no field `y`
+                b:1:22: error: expected `:`, found a name
+                b:2:8: error: expected a name, found `{`
+
+                """,
+        ),
+        // `two` is there, and `three` is not.
+        (
+            manifest: named,
+            main:
+                "trait T { fn one(self: &Self)\n fn two(self: &Self)\n fn three(self: &Self) }\nstruct A {}\nimpl T for A { fn one(self: &Self) { 1 + }\n fn two { } }",
+            b: "",
+            told: """
+                main:5:6: error: the impl lacks `three`, which the trait declares with no default
+                main:5:42: error: expected an expression, found `}`
+                main:6:9: error: expected `(`, found `{`
+
+                """,
+        ),
+        // Nothing is known of what is where, and of the other file it is.
+        (
+            manifest: named,
+            main: "use b.one\nfn a() -> u8 { one() }\nfn c() -> u8 { true }",
+            b: "fn z() {\npub fn one() -> bool { 1 }",
+            told: """
+                main:3:16: error: expected `u8`, found `bool`
+                b:2:1: error: an item cannot stand inside a body
+                b:2:27: error: expected `}`, found the end of the file
+
+                """,
+        ),
+        (manifest: "name = ", main: "fn c() -> u8 { true }", b: "", told: """
+            package.hype:1:8: error: expected an expression, found the end of the file
+
+            """),
+    ]
+    for (manifest:, main:, b:, told:) in &cases {
+        let found = told_in_an_editor(heap, *manifest, *main, *b)
+        assert(found.as_str() == *told)
+    }
 }
