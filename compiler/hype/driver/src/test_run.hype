@@ -152,8 +152,7 @@ impl Out for &Printed {
     }
 }
 
-@test
-fn a_test_that_takes_long_is_named_once(heap: Heap)
+test "a test that takes long is named once" fn(heap: Heap)
         uses Clock, Threads {
     mut names = Vec.new(heap)
     for name in &["a", "b", "c"] {

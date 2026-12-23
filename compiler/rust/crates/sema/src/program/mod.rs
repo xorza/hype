@@ -282,8 +282,6 @@ pub struct Program {
     pub(crate) shapes: IndexMap<TyId, Shape>,
     /// The program's own markers, a comptime value each, those of one item together.
     pub(crate) markers: Vec<DefId>,
-    /// The functions marked `@test`, as their signatures are read.
-    pub(crate) tests: Vec<DefId>,
     /// The run of `markers` each field, variant, type and function that has any has, by its node.
     pub(crate) marker_runs: IndexMap<(FileId, NodeId), Range<u32>>,
     /// What `@deprecated` says of each function, type, trait, effect, `comptime` binding, field
@@ -411,7 +409,6 @@ impl Program {
             derived: BitSet::new(0),
             shapes: IndexMap::default(),
             markers: Vec::new(),
-            tests: Vec::new(),
             marker_runs: IndexMap::default(),
             deprecated: IndexMap::default(),
             warnings: Vec::new(),
@@ -513,6 +510,7 @@ impl Program {
             parent,
             file,
             items: IndexMap::new(),
+            tests: IndexMap::new(),
             imports: IndexMap::new(),
         });
         self.add_ast(file, ast, Some(module));

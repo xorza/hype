@@ -18,7 +18,7 @@ pub(parent) fn load_row(...) { ... }                // the module `world` and th
 pub fn load(...) { ... }                            // this package
 export struct Map { export name: String, pub seed: u64, rows: Vec[Row] }    // every package
 
-test "a row is as wide as the map"(heap: Heap) { assert(sample(heap).width() == 8) }
+test "a row is as wide as the map" fn(heap: Heap) { assert(sample(heap).width() == 8) }
 
 test fn sample(heap: Heap) -> Map { ... }           // there for tests alone
 test impl Map {
@@ -53,15 +53,8 @@ fn enter(map: &Map) {
 
 ## 2. Tests
 
-- **`test "a row is as wide as the map" { }` is a test**, in place of `@test fn`. The names are sentences already, no code calls
-  one, and none takes a name of the module's. It has what `main` has, as now: `(heap: Heap)`, a `Result` of nothing, and `uses`,
-  each left out where there is none. The name is a literal with no `${}`, not empty, on one line, and one of a kind in its
-  module. Refused: `@test fn`; `@test("…") fn name`, as Swift Testing, two names for one test; no parameters, as Zig, by which a
-  heap comes from nowhere.
-- **A test is named `world.map: a row is as wide as the map`** in what `hype test` prints, in `--only` and in the argument of
-  the executable.
-- **`test` is a word of the language only at the start of an item**, before a text or an item, and in a condition, so `use
-  std.test` stays.
+In `DESIGN.md`, under Attributes.
+
 - To come: `bench "name" { }`, with its first user, and `bench` in a condition with it.
 
 ## 3. Code under a condition
@@ -131,8 +124,6 @@ fn enter(map: &Map) {
 Each part is in both compilers, as the library and the compiler in Hype use it, but for what `hype test`, `hype add` and `hype
 lsp` do.
 
-3. **`test "…"`** (2): both parsers, `hype test`, `--only`, the outline of `hype lsp`; 273 tests and the cases by a script, each
-   `_` of a name a space, read by hand after; `@test` goes.
 4. **Conditions** (3): `@when` over `target()` and `test`, `test` before an item, what a branch makes known, and the first line
    of a file. Then the library's files of one system stand under theirs, and the helpers of the tests are the tests'.
 5. **Options** (4): the manifest, the module, `@when` over them, and who sets them.
@@ -148,3 +139,8 @@ lsp` do.
 - **What reached into the library from a case of `tests/run/` is a test of the library**: the pool's blocks, and how Windows'
   command line is split. Refused: `export` on them, which programs then use; a word that lets the tests of another package past
   the levels. Cost: the interpreter no longer runs them.
+- **A test's head is a function's, after its name**: `test "a row is read" fn(heap: Heap) { }`, asked for while it was built, in
+  place of `test "a row is read"(heap: Heap)`, which reads as a call of a text and left an `async` test no place. Refused: `test
+  fn a_row_is_read(heap: Heap)`, a sentence written as a name, and the spelling of what is there for tests alone (3).
+- **A test's name has no `\`**, so what is printed, what `--only` takes and what is written are one text.
+- **Among paths a test is `world.map."a row is read"`**, as in the names a debugger shows: a path with blanks has no end.

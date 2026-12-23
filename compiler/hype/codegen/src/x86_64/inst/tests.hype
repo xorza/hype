@@ -64,8 +64,7 @@ fn cmpxchg(rn: Reg, base: Reg, offset: i64) -> Inst {
     Inst.LockCmpxchg(rn:, at: Address.past(base, offset))
 }
 
-@test
-fn a_number_is_moved_in_the_shortest_form(heap: Heap) {
+test "a number is moved in the shortest form" fn(heap: Heap) {
     encodes(heap, mov_imm(RAX, 0), "mov eax, 0", "b8 00 00 00 00")
     encodes(heap, mov_imm(R15, 0xffff_ffff), "mov r15d, 0xffffffff", "41 bf ff ff ff ff")
     encodes(heap, mov_imm(RDI, 0x8000_0000), "mov edi, 0x80000000", "bf 00 00 00 80")
@@ -90,16 +89,14 @@ fn a_number_is_moved_in_the_shortest_form(heap: Heap) {
     )
 }
 
-@test
-fn a_register_is_copied(heap: Heap) {
+test "a register is copied" fn(heap: Heap) {
     encodes(heap, Inst.Mov(rd: RAX, rn: R15), "mov rax, r15", "4c 89 f8")
     encodes(heap, Inst.Mov(rd: R15, rn: RAX), "mov r15, rax", "49 89 c7")
     encodes(heap, Inst.Mov(rd: RBP, rn: RSP), "mov rbp, rsp", "48 89 e5")
 }
 
 /// `rsp` and `r12` take a byte more, and `rbp` and `r13` an offset of zero.
-@test
-fn an_address_is_a_base_and_an_offset_in_as_few_bytes_as_hold_it(heap: Heap) {
+test "an address is a base and an offset in as few bytes as hold it" fn(heap: Heap) {
     encodes(
         heap,
         load(Width.X, Extension.Zero, RAX, RAX, 0),
@@ -183,8 +180,7 @@ fn an_address_is_a_base_and_an_offset_in_as_few_bytes_as_hold_it(heap: Heap) {
 }
 
 /// The low bytes of `rsi` and `rdi` are named with a prefix.
-@test
-fn a_narrow_value_is_loaded_extended_and_stored_alone(heap: Heap) {
+test "a narrow value is loaded extended and stored alone" fn(heap: Heap) {
     encodes(
         heap,
         load(Width.B, Extension.Zero, RAX, RCX, 0),
@@ -352,8 +348,7 @@ fn a_narrow_value_is_loaded_extended_and_stored_alone(heap: Heap) {
     encodes(heap, store(Width.X, RDI, RSP, 0), "mov qword ptr [rsp], rdi", "48 89 3c 24")
 }
 
-@test
-fn an_operation_is_of_64_bits(heap: Heap) {
+test "an operation is of 64 bits" fn(heap: Heap) {
     encodes(heap, binary(BinaryOp.Add, RAX, R15), "add rax, r15", "4c 01 f8")
     encodes(heap, binary(BinaryOp.Add, R15, RAX), "add r15, rax", "49 01 c7")
     encodes(heap, imm(BinaryOp.Add, RCX, 127), "add rcx, 127", "48 83 c1 7f")
@@ -447,8 +442,7 @@ fn an_operation_is_of_64_bits(heap: Heap) {
     encodes(heap, Inst.ShiftImm(op: ShiftOp.Sar, rd: R15, by: 63), "sar r15, 63", "49 c1 ff 3f")
 }
 
-@test
-fn a_condition_is_a_byte(heap: Heap) {
+test "a condition is a byte" fn(heap: Heap) {
     encodes(heap, Inst.Set(cond: Cond.O, rd: RAX), "seto al", "0f 90 c0")
     encodes(heap, Inst.Set(cond: Cond.B, rd: RAX), "setb al", "0f 92 c0")
     encodes(heap, Inst.Set(cond: Cond.Ae, rd: RAX), "setae al", "0f 93 c0")
@@ -467,8 +461,7 @@ fn a_condition_is_a_byte(heap: Heap) {
 }
 
 /// A distance is from the next instruction.
-@test
-fn a_function_is_called_and_left(heap: Heap) {
+test "a function is called and left" fn(heap: Heap) {
     encodes(heap, Inst.Push(RBP), "push rbp", "55")
     encodes(heap, Inst.Push(R15), "push r15", "41 57")
     encodes(heap, Inst.Pop(RBP), "pop rbp", "5d")
@@ -494,8 +487,7 @@ fn a_function_is_called_and_left(heap: Heap) {
     encodes(heap, Inst.Jcc(Cond.G), "jg 0", "0f 8f 00 00 00 00")
 }
 
-@test
-fn a_float_is_computed_with_in_its_own_registers(heap: Heap) {
+test "a float is computed with in its own registers" fn(heap: Heap) {
     encodes(
         heap,
         Inst.Float(op: FloatOp.Add, size: FloatSize.S, rd: XMM0, rn: XMM1),
@@ -786,8 +778,7 @@ fn a_float_is_computed_with_in_its_own_registers(heap: Heap) {
     )
 }
 
-@test
-fn a_word_changes_at_once(heap: Heap) {
+test "a word changes at once" fn(heap: Heap) {
     encodes(heap, xchg(RCX, RAX, 0), "xchg qword ptr [rax], rcx", "48 87 08")
     encodes(heap, xchg(RAX, RBX, 0), "xchg qword ptr [rbx], rax", "48 87 03")
     encodes(heap, xchg(R15, R12, 0), "xchg qword ptr [r12], r15", "4d 87 3c 24")
@@ -807,8 +798,7 @@ fn at(base: Reg, index: Reg, by: u8, offset: i64) -> Address {
     Address(base:, index: Some(Index(reg: index, by:)), offset:)
 }
 
-@test
-fn a_place_is_a_base_and_a_multiple_of_an_index(heap: Heap) {
+test "a place is a base and a multiple of an index" fn(heap: Heap) {
     encodes(
         heap,
         Inst.Load(width: Width.X, extension: Extension.Zero, rd: RAX, from: at(RBX, RCX, 8, 16)),
@@ -835,8 +825,7 @@ fn a_place_is_a_base_and_a_multiple_of_an_index(heap: Heap) {
     )
 }
 
-@test
-fn a_number_is_stored_as_wide_as_its_place(heap: Heap) {
+test "a number is stored as wide as its place" fn(heap: Heap) {
     encodes(
         heap,
         Inst.StoreImm(width: Width.B, imm: 127, to: Address.past(RAX, 0)),
@@ -863,8 +852,7 @@ fn a_number_is_stored_as_wide_as_its_place(heap: Heap) {
     )
 }
 
-@test
-fn a_register_is_tested_and_multiplied_by_a_number(heap: Heap) {
+test "a register is tested and multiplied by a number" fn(heap: Heap) {
     encodes(heap, Inst.Test(rd: RAX, rn: R9), "test rax, r9", "4c 85 c8")
     encodes(heap, Inst.Test(rd: R12, rn: RBX), "test r12, rbx", "49 85 dc")
     encodes(heap, Inst.ImulImm(rd: RAX, rn: R9, imm: -128), "imul rax, r9, -0x80", "49 6b c1 80")
@@ -876,8 +864,7 @@ fn a_register_is_tested_and_multiplied_by_a_number(heap: Heap) {
     )
 }
 
-@test
-fn a_float_and_16_bytes_move_between_a_register_and_a_place(heap: Heap) {
+test "a float and 16 bytes move between a register and a place" fn(heap: Heap) {
     encodes(heap, Inst.MovFp(rd: XMM1, rn: XMM15), "movaps xmm1, xmm15", "41 0f 28 cf")
     encodes(heap, Inst.MovFp(rd: XMM15, rn: XMM1), "movaps xmm15, xmm1", "44 0f 28 f9")
     encodes(

@@ -1,0 +1,66 @@
+//! What a function and a test both are.
+
+use ast.Ast
+use node.{Linkage, NodeId, NodeList, Safety}
+use std.marker.Copy
+use std.panic.panic
+use token.TokenId
+
+/// A function or a test: a test takes no generic parameters, has a body, and is neither `unsafe` nor
+/// `extern`.
+@derive(Copy)
+export struct Function {
+    export attributes: NodeList,
+    export safety: Safety,
+    export linkage: Linkage,
+    export name: TokenId,
+    export params: NodeList,
+    export variadic: Option[TokenId],
+    export ret: Option[NodeId],
+    export from: NodeList,
+    export used_effects: NodeList,
+    export body: Option[NodeId],
+}
+
+/// The function or the test `node` declares.
+export fn function(ast: &Ast, node: NodeId) -> Function {
+    match ast.node(node) {
+        .Fn(
+            attributes:,
+            safety:,
+            linkage:,
+            name:,
+            params:,
+            variadic:,
+            ret:,
+            from:,
+            used_effects:,
+            body:,
+            ..,
+        ) => Function(
+            attributes:,
+            safety:,
+            linkage:,
+            name:,
+            params:,
+            variadic:,
+            ret:,
+            from:,
+            used_effects:,
+            body:,
+        ),
+        .Test(attributes:, name:, params:, ret:, used_effects:, body:, ..) => Function(
+            attributes:,
+            safety: Safety.Safe,
+            linkage: Linkage.Own,
+            name:,
+            params:,
+            variadic: None,
+            ret:,
+            from: NodeList.new(0, 0),
+            used_effects:,
+            body: Some(body),
+        ),
+        node => panic("${node.name()} is no function"),
+    }
+}

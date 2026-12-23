@@ -698,8 +698,7 @@ fn place_in(memory: &Memory, allocation: AllocationId, offset: u64) -> Pointer {
     at
 }
 
-@test
-fn a_value_is_read_as_written_low_byte_first(heap: Heap) {
+test "a value is read as written low byte first" fn(heap: Heap) {
     mut memory = Memory.new(heap)
     let a = pushed(&mut memory, 16)
     let end = place_in(&memory, a, 8)
@@ -720,8 +719,7 @@ fn a_value_is_read_as_written_low_byte_first(heap: Heap) {
     }
 }
 
-@test
-fn a_byte_never_written_or_past_the_end_is_not_read(heap: Heap) {
+test "a byte never written or past the end is not read" fn(heap: Heap) {
     mut memory = Memory.new(heap)
     let a = pushed(&mut memory, 8)
     let b = pushed(&mut memory, 4)
@@ -745,8 +743,7 @@ fn a_byte_never_written_or_past_the_end_is_not_read(heap: Heap) {
     assert(memory.read(other, 4) == Ok(9))
 }
 
-@test
-fn a_copy_keeps_which_bytes_are_set(heap: Heap) {
+test "a copy keeps which bytes are set" fn(heap: Heap) {
     mut memory = Memory.new(heap)
     let a = pushed(&mut memory, 8)
     let b = pushed(&mut memory, 8)
@@ -768,8 +765,7 @@ fn a_copy_keeps_which_bytes_are_set(heap: Heap) {
     assert(memory.read(from, 1) == Ok(0x11))
 }
 
-@test
-fn a_pointer_is_copied_with_its_bytes_and_reaches_nothing_past_its_life(heap: Heap) {
+test "a pointer is copied with its bytes and reaches nothing past its life" fn(heap: Heap) {
     mut memory = Memory.new(heap)
     let a = pushed(&mut memory, 8)
     let b = pushed(&mut memory, 24)
@@ -816,8 +812,7 @@ fn a_pointer_is_copied_with_its_bytes_and_reaches_nothing_past_its_life(heap: He
     assert(memory.moved(target, Some(1), Step.Forward) == Err(Undefined.Dead))
 }
 
-@test
-fn a_number_is_no_pointer_and_a_pointer_no_number(heap: Heap) {
+test "a number is no pointer and a pointer no number" fn(heap: Heap) {
     mut memory = Memory.new(heap)
     let a = pushed(&mut memory, 16)
     let start = place_in(&memory, a, 0)
@@ -838,8 +833,7 @@ fn a_number_is_no_pointer_and_a_pointer_no_number(heap: Heap) {
     assert(memory.read(place_in(&memory, a, 12), 4) == Err(Undefined.PointerRead))
 }
 
-@test
-fn a_place_is_aligned_by_its_allocation_and_its_offset(heap: Heap) {
+test "a place is aligned by its allocation and its offset" fn(heap: Heap) {
     mut memory = Memory.new(heap)
     let wide = memory.push(Layout(size: 16, align: 8)) catch _ { panic("it fits") }
     let narrow = memory.push(Layout(size: 16, align: 2)) catch _ { panic("it fits") }
@@ -855,8 +849,7 @@ fn a_place_is_aligned_by_its_allocation_and_its_offset(heap: Heap) {
     assert(memory.aligned(place_in(&memory, narrow, 8), 4) == Err(Undefined.Misaligned))
 }
 
-@test
-fn a_pointer_moves_inside_its_allocation_and_to_its_end(heap: Heap) {
+test "a pointer moves inside its allocation and to its end" fn(heap: Heap) {
     mut memory = Memory.new(heap)
     let a = pushed(&mut memory, 16)
     let past = Err(Undefined.OutOfBounds)
@@ -879,8 +872,7 @@ fn a_pointer_moves_inside_its_allocation_and_to_its_end(heap: Heap) {
     }
 }
 
-@test
-fn an_allocation_begins_unset_and_within_the_bound(heap: Heap) {
+test "an allocation begins unset and within the bound" fn(heap: Heap) {
     mut memory = Memory.new(heap)
     let a = pushed(&mut memory, 4)
     memory.write(place_in(&memory, a, 0), 4, 9).drop()
@@ -899,8 +891,7 @@ fn at_offset(at: Pointer, offset: u64) -> Pointer {
     moved
 }
 
-@test
-fn data_is_read_and_never_written_outside_the_bound_of_the_calls(heap: Heap) {
+test "data is read and never written outside the bound of the calls" fn(heap: Heap) {
     mut memory = Memory.new(heap)
     assert(memory.is_empty())
     let text = memory.data("hi!".as_bytes(), 1, Vec.new(heap))

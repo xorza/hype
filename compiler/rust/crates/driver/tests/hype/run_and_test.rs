@@ -20,18 +20,15 @@ dependencies = (std: (path: "../library/std"), lib: (path: "../lib"))
 use lib.number.one
 use std.panic.assert
 
-@test
-fn counts() {
+test "counts" {
     mut n = 0_u64
     while n < 20000000 { n += 1 }
     assert(n == 20000000)
 }
 
-@test
-fn is_not_equal() { assert(one() + 1 == 3) }
+test "is not equal" { assert(one() + 1 == 3) }
 
-@test
-fn overflows() {
+test "overflows" {
     mut n = 255_u8
     n += u8.from(one())
 }
@@ -43,20 +40,16 @@ use std.io_error.IoError
 use std.out.Out
 use std.out.print
 
-@test
-fn fails() -> Result[(), i64] { fail 7 }
+test "fails" fn() -> Result[(), i64] { fail 7 }
 
-@test
-fn finds_the_file_of_its_package() -> Result[(), IoError] uses Fs {
+test "finds the file of its package" fn() -> Result[(), IoError] uses Fs {
     let mark = File.open("mark", OpenMode.Read)?
     mark.close()
 }
 
-@test
-fn prints() uses Out { print("a line\nand the start of one") }
+test "prints" fn() uses Out { print("a line\nand the start of one") }
 
-@test
-fn prints_and_fails() -> Result[(), &Str] uses Out {
+test "prints and fails" fn() -> Result[(), &Str] uses Out {
     print("a line\nand the start of one")
     fail "no more"
 }
@@ -72,7 +65,7 @@ fn tested(group: &str, case: &str) -> PathBuf {
             ("package.hype", b"name = \"mona.lib\""),
             (
                 "src/number.hype",
-                b"export fn one() -> i32 { 1 }\n@test\nfn is_not_run() { let _x = 1_i32 / (one() - 1) }\n",
+                b"export fn one() -> i32 { 1 }\ntest \"is not run\" { let _x = 1_i32 / (one() - 1) }\n",
             ),
         ],
     );
@@ -86,18 +79,18 @@ fn tested(group: &str, case: &str) -> PathBuf {
 fn the_tests_of_a_package_are_run_and_reported_in_their_order() {
     let folder = tested("tests-all", "tested");
     let expected = "\
-test main.counts ... ok
-test main.is_not_equal ... failed
-    src/main.hype:12:21: panic: assertion `left == right` failed
+test main: counts ... ok
+test main: is not equal ... failed
+    src/main.hype:10:23: panic: assertion `left == right` failed
       left:  2
       right: 3
-test main.overflows ... failed
-    src/main.hype:17:5: panic: integer overflow
-test world.map.fails ... failed
+test main: overflows ... failed
+    src/main.hype:14:5: panic: integer overflow
+test world.map: fails ... failed
     error: 7
-test world.map.finds_the_file_of_its_package ... ok
-test world.map.prints ... ok
-test world.map.prints_and_fails ... failed
+test world.map: finds the file of its package ... ok
+test world.map: prints ... ok
+test world.map: prints and fails ... failed
     a line
     and the start of one
     error: no more
@@ -119,22 +112,22 @@ test world.map.prints_and_fails ... failed
         std::env::consts::EXE_SUFFIX
     );
     let program = folder.join(program);
-    let one = ended(Command::new(&program).arg("main.is_not_equal"), &folder);
+    let one = ended(Command::new(&program).arg("main: is not equal"), &folder);
     assert_eq!(
         one,
         Run {
             status: Some(101),
             stdout: String::new(),
             stderr: String::from(
-                "src/main.hype:12:21: panic: assertion `left == right` failed\n  left:  2\n  right: 3\n"
+                "src/main.hype:10:23: panic: assertion `left == right` failed\n  left:  2\n  right: 3\n"
             ),
         }
     );
     let several = "error: an executable of tests takes one argument, the name of a test\n";
     for (args, error) in [
-        (&["main.is_not"][..], "error: no test `main.is_not`\n"),
+        (&["main: is not"][..], "error: no test `main: is not`\n"),
         (&[], several),
-        (&["main.counts", "main.counts"], several),
+        (&["main: counts", "main: counts"], several),
     ] {
         assert_eq!(
             ended(Command::new(&program).args(args), &folder),
@@ -158,10 +151,10 @@ fn the_tests_whose_name_holds_a_text_are_run() {
         stderr: String::from(stderr),
     };
     assert_eq!(
-        hype(&folder, &["test", "--only", "map.prints"]),
+        hype(&folder, &["test", "--only", "map: prints"]),
         run(
             1,
-            "test world.map.prints ... ok\ntest world.map.prints_and_fails ... failed\n    \
+            "test world.map: prints ... ok\ntest world.map: prints and fails ... failed\n    \
              a line\n    and the start of one\n    error: no more\n\n1 of 2 tests failed, 5 not run\n",
             ""
         )
@@ -170,14 +163,14 @@ fn the_tests_whose_name_holds_a_text_are_run() {
         hype(&folder, &["test", "--only", "counts"]),
         run(
             0,
-            "test main.counts ... ok\n\n1 test passed, 6 not run\n",
+            "test main: counts ... ok\n\n1 test passed, 6 not run\n",
             ""
         )
     );
     // A dependency's is none of them.
     assert_eq!(
-        hype(&folder, &["test", "--only", "is_not_run"]),
-        run(1, "", "error: no test's name holds `is_not_run`\n")
+        hype(&folder, &["test", "--only", "is not run"]),
+        run(1, "", "error: no test's name holds `is not run`\n")
     );
 }
 
@@ -208,18 +201,18 @@ fn a_workspace_runs_its_program_and_the_tests_of_its_members() {
     // The tests of one package are named as they are alone; of several, by its name too.
     assert_eq!(
         hype(&root, &["test", "app"]),
-        printed("test main.runs ... ok\n\n1 test passed\n")
+        printed("test main: runs ... ok\n\n1 test passed\n")
     );
     assert_eq!(
         hype(&root, &["test"]),
         printed(
-            "test mona.app/main.runs ... ok\ntest mona.lib/number.counts ... ok\n\n\
+            "test mona.app/main: runs ... ok\ntest mona.lib/number: counts ... ok\n\n\
              2 tests passed\n"
         )
     );
     assert_eq!(
         hype(&root, &["test", "--only", "mona.lib/"]),
-        printed("test mona.lib/number.counts ... ok\n\n1 test passed, 1 not run\n")
+        printed("test mona.lib/number: counts ... ok\n\n1 test passed, 1 not run\n")
     );
 
     // Two programs: `run` is told which.
@@ -267,8 +260,7 @@ fn main(heap: Heap) -> u8 uses Env, In, Out {
     3
 }
 
-@test
-fn passes() { }
+test "passes" { }
 "#;
     let (name, above) = package("run/program", "program.hype", PROGRAM);
     library_beside("run/program");

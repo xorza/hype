@@ -135,3 +135,8 @@ pub(
 parent) fn near(){}
 pub( parent )async unsafe fn all(){}
 pub (parent) comptime NEAR=1
+
+/// Of a test.
+test   "a row is read"{ }
+test "a  file is moved" async   fn(heap:Heap,)->Result[(), IoError] uses Fs,dyn Net {go()  }
+test "a head longer than a line has room for, which breaks between its parameters" fn(heap: Heap) -> Result[(), IoError] { }

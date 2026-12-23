@@ -140,8 +140,7 @@ fn patches(
     }
 }
 
-@test
-fn a_call_reaches_128_mib_each_way() {
+test "a call reaches 128 MiB each way" {
     let place = 0x1000_0000_usize
     let cases = [
         (target: place, patched: Some(BL)),
@@ -157,8 +156,7 @@ fn a_call_reaches_128_mib_each_way() {
     patches(RelocationKind.Call26, BL, place, cases.as_slice())
 }
 
-@test
-fn a_page_address_reaches_4_gib_each_way() {
+test "a page address reaches 4 GiB each way" {
     let cases = [
         // Inside the page of the instruction the distance is no page.
         (target: 0x2_0000_0000_usize, patched: Some(ADRP)),
@@ -177,8 +175,7 @@ fn a_page_address_reaches_4_gib_each_way() {
     patches(RelocationKind.AdrPage21, ADRP, 0x2_0000_0abc, cases.as_slice())
 }
 
-@test
-fn the_place_in_a_page_always_fits() {
+test "the place in a page always fits" {
     let cases = [
         (target: 0x41_0000_usize, patched: Some(ADD)),
         (target: 0x41_0001, patched: Some(ADD | 1 << 10)),
@@ -187,8 +184,7 @@ fn the_place_in_a_page_always_fits() {
     patches(RelocationKind.AddLo12, ADD, 0x40_0000, cases.as_slice())
 }
 
-@test
-fn a_distance_from_the_next_instruction_reaches_2_gib_each_way() {
+test "a distance from the next instruction reaches 2 GiB each way" {
     // At an odd place, as an instruction of x86-64 may be.
     let place = 0x1_0000_0001_usize
     let next = place + 4

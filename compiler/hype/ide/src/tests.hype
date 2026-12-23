@@ -89,8 +89,7 @@ fn declared(program: &Program) -> String {
     out
 }
 
-@test
-fn each_name_is_declared_at_one_place(heap: Heap) {
+test "each name is declared at one place" fn(heap: Heap) {
     let shapes = """
         pub struct Point { pub x: u8, pub y: u8 }
         impl Point {
@@ -183,8 +182,7 @@ fn offset_of(text: &Str, part: &Str, after: usize) -> usize {
     (text.find(part) else { panic("it is there") }) + after
 }
 
-@test
-fn a_hover_shows_what_is_declared(heap: Heap) {
+test "a hover shows what is declared" fn(heap: Heap) {
     let shapes = """
         //! Shapes.
         /// A place.
@@ -279,8 +277,7 @@ fn a_hover_shows_what_is_declared(heap: Heap) {
     }
 }
 
-@test
-fn a_type_is_found_behind_a_value(heap: Heap) {
+test "a type is found behind a value" fn(heap: Heap) {
     let shapes = "pub struct Point { pub x: u8, pub next: &[Point] }\npub enum Dot { A }\n"
     let main = """
         use shapes.{Dot, Point}
@@ -309,8 +306,7 @@ fn a_type_is_found_behind_a_value(heap: Heap) {
     }
 }
 
-@test
-fn the_uses_in_a_file_are_those_of_one_thing(heap: Heap) {
+test "the uses in a file are those of one thing" fn(heap: Heap) {
     let shapes = "pub struct Point { pub x: u8, pub y: u8 }\n"
     let main = """
         use shapes.Point
@@ -345,8 +341,7 @@ fn the_uses_in_a_file_are_those_of_one_thing(heap: Heap) {
     }
 }
 
-@test
-fn each_name_is_shown_as_what_it_is(heap: Heap) {
+test "each name is shown as what it is" fn(heap: Heap) {
     let shapes = """
         pub struct Point { pub x: u8, @deprecated("no") pub y: u8 }
         pub enum Shape { Dot, Line(to: u8) }
@@ -423,8 +418,7 @@ fn each_name_is_shown_as_what_it_is(heap: Heap) {
     assert(lines.as_str() == expected)
 }
 
-@test
-fn a_binding_with_no_type_has_a_hint(heap: Heap) {
+test "a binding with no type has a hint" fn(heap: Heap) {
     let shapes = """
         @derive(Copy)
         pub struct Point { pub x: u8 }

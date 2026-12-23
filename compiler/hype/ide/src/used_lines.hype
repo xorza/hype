@@ -100,8 +100,7 @@ pub fn path_before(program: &Program, from: ModuleId, module: ModuleId) -> Optio
     Some(path.move())
 }
 
-@test
-fn a_name_is_brought_in_where_it_stands(heap: Heap) {
+test "a name is brought in where it stands" fn(heap: Heap) {
     let cases = [
         (
             text: "//! A file.\n\nuse a\nuse c.D\n\nfn f() { }\n",

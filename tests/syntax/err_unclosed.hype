@@ -12,7 +12,7 @@ impl Shape {
     fn whole(self: &Self) { f( }
 
     /// It has documentation.
-    @test
+    @inline
     fn middle(self: &Self) {
         match self.kind {
             .Round => { 1

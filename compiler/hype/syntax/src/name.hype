@@ -18,8 +18,7 @@ export fn is_name(heap: Heap, text: &Str) -> bool {
     tokens.get(first).kind == TokenKind.Ident && token_text(&tokens, text, first) == text
 }
 
-@test
-fn a_name_is_one_word_and_no_keyword(heap: Heap) {
+test "a name is one word and no keyword" fn(heap: Heap) {
     let names = ["a", "_private", "__", "Map", "world2", "a_b9", "Self"]
     for name in &names {
         assert(is_name(heap, *name))

@@ -371,10 +371,11 @@ pub enum SemaError {
     MarkerUnknown(at: Location),
     /// `@inline` or `@cold` on anything but a function with a body.
     HintPlace(at: Location),
-    /// `@test` on anything but a function of a module that a run can call: one with a body,
-    /// no generic parameters and no `unsafe`.
+    /// A marker on a test.
+    TestMarker(at: Location),
+    /// A test in an item of its module.
     TestPlace(at: Location),
-    /// `@inline`, `@cold`, `@deprecated` or `@test` written twice on one item.
+    /// `@inline`, `@cold` or `@deprecated` written twice on one item.
     WrittenTwice(at: Location, first: Location),
     /// `@deprecated` without one text that says what to use.
     DeprecatedForm(at: Location),
@@ -2198,10 +2199,14 @@ impl SemaError {
                 ),
                 location: at,
             ),
+            .TestMarker(at) => (
+                message: String.from(program.heap, "a test takes no marker"),
+                location: at,
+            ),
             .TestPlace(at) => (
                 message: String.from(
                     program.heap,
-                    "`@test` stands on a function of a module that has a body, no generic parameters and no `unsafe`",
+                    "a test stands in a module, and in no other item",
                 ),
                 location: at,
             ),

@@ -1235,8 +1235,7 @@ fn inverse(odd: u64) -> u64 {
     inverse
 }
 
-@test
-fn a_product_with_the_inverse_is_one() {
+test "a product with the inverse is one" {
     for odd in &[1_u64, 3, 5, 24_681, 0xffff_ffff_ffff_ffff] {
         assert(inverse(*odd).wrapping_mul(*odd) == 1)
     }

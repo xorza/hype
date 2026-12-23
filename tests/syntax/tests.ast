@@ -1,0 +1,76 @@
+File
+  items:
+    Test asyncness=Plain name=a row is as wide as the map
+      body: Block
+        statements:
+          Call
+            callee: Name assert
+            args:
+              Binary op=Eq
+                lhs: Call
+                  callee: Name add
+                  args:
+                    Int 2
+                    Int 2
+                rhs: Int 4
+    Test asyncness=Plain name=it has what `main` has: é
+      docs:
+        Doc /// Of a test.
+      attributes:
+        Attribute
+          value: Call
+            callee: Name Range
+            args:
+              Labeled name=max
+                value: Int 1
+      params:
+        Param mutability=Shared name=heap
+          ty: Name Heap
+      ret: Bracket
+        base: Name Result
+        args:
+          Unit
+          Name IoError
+      uses:
+        UsedEffect form=Plain
+          effect: Name Fs
+        UsedEffect form=Dyn
+          effect: Name Out
+      body: Block
+        statements:
+          Try
+            value: Call
+              callee: Name read
+              args:
+                Name heap
+    Test asyncness=Async name=a page is fetched
+      ret: Bracket
+        base: Name Result
+        args:
+          Unit
+          Name NetError
+      uses:
+        UsedEffect form=Plain
+          effect: Name Net
+      body: Block
+    Test asyncness=Plain name=an effect alone
+      uses:
+        UsedEffect form=Plain
+          effect: Name Clock
+      body: Block
+    Use
+      path: Field name=test
+        base: Name std
+    Fn visibility=Private asyncness=Plain safety=Safe linkage=Own name=test
+      params:
+        Param mutability=Shared name=test
+          ty: Field name=Test
+            base: Name test
+      body: Block
+        statements:
+          Call
+            callee: Name test
+            args:
+              Str
+                pieces:
+                  StrText a

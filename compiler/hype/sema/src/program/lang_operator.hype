@@ -153,8 +153,7 @@ impl LangOperator {
     }
 }
 
-@test
-fn an_operator_is_found_by_its_method() {
+test "an operator is found by its method" {
     for operator in &LANG_OPERATORS {
         let method = operator.method() else { continue }
         assert(LangOperator.find(method.item, method.name) == Some(*operator))
@@ -163,8 +162,7 @@ fn an_operator_is_found_by_its_method() {
     assert(LangOperator.find(LangItem.OptionTy, "add") is None)
 }
 
-@test
-fn a_type_has_the_traits_of_its_operators() {
+test "a type has the traits of its operators" {
     let float = TyKind.Float(FloatType.F64)
     let signed = TyKind.Int(IntType.Isize)
     let unsigned = TyKind.Int(IntType.Usize)

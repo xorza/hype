@@ -162,8 +162,7 @@ pub unsafe fn run_helper(argument: *mut u8) {
 }
 
 // Many rounds, as an order missing between two threads shows seldom.
-@test
-fn no_change_is_lost_between_threads()
+test "no change is lost between threads" fn()
         uses Threads {
     let calls = Atomic.new(0_u64)
     let total = Mutex.new(0_u64)
@@ -183,8 +182,7 @@ fn no_change_is_lost_between_threads()
     assert(total.into_value() == 18000)
 }
 
-@test
-fn a_block_is_freed_by_another_thread_than_asked_for_it(heap: Heap)
+test "a block is freed by another thread than asked for it" fn(heap: Heap)
         uses Threads {
     for _ in 0..4_u64 {
         let made = join(|| blocks(heap, 0), || blocks(heap, BLOCKS))

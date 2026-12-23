@@ -19,6 +19,8 @@ export struct Module {
     pub file: FileId,
     /// What the file declares, each under its name.
     export items: Map[Symbol, DefId],
+    /// Its tests, each under its name, which no code writes.
+    pub tests: Map[Symbol, DefId],
     /// What its `use` lines bring in, each under the last name of its path. No name is in
     /// both maps.
     export imports: Map[Symbol, Import],

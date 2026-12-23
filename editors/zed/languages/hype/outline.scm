@@ -8,6 +8,11 @@
   "fn" @context
   name: (name) @name) @item
 
+(test
+  "async"? @context
+  "test" @context
+  name: (str_text) @name) @item
+
 (struct
   ["export" "pub"]? @context
   "struct" @context

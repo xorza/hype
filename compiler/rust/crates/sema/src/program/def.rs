@@ -77,6 +77,7 @@ impl Def {
         match ast.node(self.node) {
             Node::Comptime { .. } | Node::If { .. } => ast.token_range(self.node).0,
             Node::Fn { name, .. }
+            | Node::Test { name, .. }
             | Node::Struct { name, .. }
             | Node::Enum { name, .. }
             | Node::Trait { name, .. }

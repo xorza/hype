@@ -12,7 +12,7 @@ use program.instances.instantiate
 use program.lang.LangItem
 use program.layouts.prepare
 use program.lazy.Lazy
-use program.names.{args_ty, def_path}
+use program.names.{args_ty, item_name, test_name}
 use program.ownership.is_must_close
 use program.package.{PackageId, PathId, Role, Symbol}
 use program.signature.Signature
@@ -37,7 +37,7 @@ use value.Value
 pub enum Entry {
     /// The `fn main` of the module `main`.
     Main,
-    /// A function marked `@test`.
+    /// A `test "…"`.
     Test,
 }
 
@@ -104,11 +104,15 @@ pub(parent) fn entries(program: &mut Program) {
             _ => { },
         }
     }
-    // The signatures were read in the order they were asked for.
-    program.tests.as_mut_slice().sort()
+    mut tests: Vec[DefId] = Vec.new(program.heap)
+    for module in program.modules.ids() {
+        for (value: def, ..) in &program.modules[module].tests {
+            tests.push(*def)
+        }
+    }
     mut runs = Vec.new(program.heap)
-    for nth in 0..program.tests.len() {
-        let def = program.tests[nth]
+    for def in &tests {
+        let def = *def
         let package = program.modules[program.defs[def].module].package
         let made = entry_instance(program, Entry.Test, def)
         match made {
@@ -302,7 +306,7 @@ pub(parent) fn start(
     let name = match entry {
         .Main => program.symbols.intern("start"),
         .Test => {
-            let name = String.from(program.heap, "${program.name(at)}.start")
+            let name = String.from(program.heap, "${item_name(program, at)}.start")
             program.symbols.intern(name.as_str())
         },
     }
@@ -331,7 +335,7 @@ fn start_tests(program: &mut Program, runs: &[TestRun]) -> Option[Tests] {
     mut tests = Vec.new(program.heap)
     for TestRun(def:, start:) in runs {
         tests.push({
-            let name = String.from(program.heap, def_path(program, *def))
+            let name = String.from(program.heap, test_name(program, *def))
             let name = Value.Text(program.symbols.intern(name.as_str()))
             (name: program.values.intern(name), instance: *start)
         })

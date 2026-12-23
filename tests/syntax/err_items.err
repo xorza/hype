@@ -44,11 +44,11 @@ err_items.hype:19:5: error: an item cannot stand inside a body
     pub unsafe fn other() { }
     ^^^
 err_items.hype:20:5: error: an item cannot stand inside a body
-    @test use a.b
+    @inline use a.b
     ^
-err_items.hype:20:11: error: an attribute, `pub` or `export` cannot stand before this
-    @test use a.b
-          ^^^
+err_items.hype:20:13: error: an attribute, `pub` or `export` cannot stand before this
+    @inline use a.b
+            ^^^
 err_items.hype:25:25: error: expected a name, found a number
 fn marks(a: dyn Shape + 1, b: fn() + , c: i32)
                         ^

@@ -49,8 +49,7 @@ impl Show for Written {
     }
 }
 
-@test
-fn two_digits_are_a_byte(heap: Heap) {
+test "two digits are a byte" fn(heap: Heap) {
     mut bytes = [0_u8, 0, 0]
     assert(read("00a9ff", bytes.as_mut_slice()))
     assert(bytes == [0x00_u8, 0xa9, 0xff])

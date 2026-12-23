@@ -1,0 +1,70 @@
+err_tests.hype:1:6: error: a test is named by a text of one line, which is not empty and has no `${}` and no `\`
+test "" { }
+     ^
+err_tests.hype:2:6: error: a test is named by a text of one line, which is not empty and has no `${}` and no `\`
+test "a ${name}" { }
+     ^
+err_tests.hype:3:6: error: a test is named by a text of one line, which is not empty and has no `${}` and no `\`
+test "a tab\tin it" { }
+     ^
+err_tests.hype:4:6: error: a test is named by a text of one line, which is not empty and has no `${}` and no `\`
+test """
+     ^^^
+err_tests.hype:8:5: error: an attribute, `pub` or `export` cannot stand before this
+pub test "seen" { }
+    ^^^^
+err_tests.hype:9:18: error: expected `(`, found `[`
+test "generic" fn[T]() { }
+                 ^
+err_tests.hype:10:15: error: expected `{`, found the end of the line
+test "no body"
+              ^
+err_tests.hype:11:15: error: expected `{`, found `(`
+test "no `fn`"(heap: Heap) { }
+              ^
+err_tests.hype:12:36: error: expected `fn`, found `(`
+test "no `fn` after `async`" async (heap: Heap) { }
+                                   ^
+err_tests.hype:13:26: error: expected `(`, found `{`
+test "no parentheses" fn { }
+                         ^
+err_tests.hype:14:51: error: expected `{`, found the end of the line
+test "a result with no body" fn() -> Result[(), A]
+                                                  ^
+err_tests.hype:15:1: error: expected an item, found `unsafe`
+unsafe test "unsafe" { }
+^^^^^^
+err_tests.hype:17:5: error: an item cannot stand inside a body
+    test "in a body" { }
+    ^^^^
+
+File
+  items:
+    Test asyncness=Plain name="
+      body: Block
+    Test asyncness=Plain name="
+      body: Block
+    Test asyncness=Plain name="
+      body: Block
+    Test asyncness=Plain name="""
+      body: Block
+    Test asyncness=Plain name=seen
+      body: Block
+    Error
+    Error
+    Error
+    Test asyncness=Async name=no `fn` after `async`
+      params:
+        Param mutability=Shared name=heap
+          ty: Name Heap
+      body: Block
+    Test asyncness=Plain name=no parentheses
+      body: Block
+    Error
+    Error
+    Fn visibility=Private asyncness=Plain safety=Safe linkage=Own name=f
+      body: Block
+        statements:
+          Test asyncness=Plain name=in a body
+            body: Block
+    Struct visibility=Private name=A

@@ -52,8 +52,7 @@ impl Show for Target {
     }
 }
 
-@test
-fn a_target_is_read_back_from_its_name(heap: Heap) {
+test "a target is read back from its name" fn(heap: Heap) {
     let names = ["aarch64-linux", "aarch64-macos", "x86_64-linux", "x86_64-windows"]
     for name in &names {
         let target = Target.from_name(*name) else { panic("a target") }

@@ -129,8 +129,7 @@ export fn extend(ty: IntType, raw: u64) -> u64 {
     }
 }
 
-@test
-fn bits_and_value_are_each_other_at_the_ends_of_a_type() {
+test "bits and value are each other at the ends of a type" {
     // Below zero, how far the smallest is from it, and the largest.
     let cases = [
         (name: "i1", least: 1_u64, max: 0_u64),
@@ -172,8 +171,7 @@ fn bits_and_value_are_each_other_at_the_ends_of_a_type() {
     assert(bits(named("u7"), Number.new(false, 127)) == Some(127))
 }
 
-@test
-fn extending_keeps_the_bits_a_type_has() {
+test "extending keeps the bits a type has" {
     // 0b1100_0000: bit 6 is the sign of an `i7`, and bit 7 is past it.
     assert(extend(named("i7"), 0xc0) == U64_MAX - 63)
     assert(extend(named("u7"), 0xc0) == 0x40)
@@ -184,8 +182,7 @@ fn extending_keeps_the_bits_a_type_has() {
     assert(extend(named("u64"), U64_MAX) == U64_MAX)
 }
 
-@test
-fn a_number_past_every_type_is_none() {
+test "a number past every type is none" {
     let max = Number.new(false, U64_MAX)
     let two = Number.new(false, 2)
     assert(max.plus(Number.new(false, 1)) is None)

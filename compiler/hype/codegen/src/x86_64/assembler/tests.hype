@@ -46,8 +46,7 @@ fn compared(heap: Heap, cond: Cond, of: Reg, is_led_to: bool) -> usize {
     asm.code.here() - start
 }
 
-@test
-fn an_and_says_by_itself_whether_it_gives_zero(heap: Heap) {
+test "an `and` says by itself whether it gives zero" fn(heap: Heap) {
     // A branch is 6 bytes, and `test` is 3.
     assert(compared(heap, Cond.Eq, RAX, false) == 6)
     assert(compared(heap, Cond.Ne, RAX, false) == 6)

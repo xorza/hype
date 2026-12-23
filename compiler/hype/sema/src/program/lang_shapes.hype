@@ -768,8 +768,7 @@ impl LangTraitItem {
     }
 }
 
-@test
-fn each_lang_item_is_named_by_its_marker(heap: Heap) {
+test "each lang item is named by its marker" fn(heap: Heap) {
     let shapes = LangShapes.new(heap)
     for item in &LANG_ITEMS {
         assert(shapes.from_marker(shapes.marker(*item)) == Some(*item))
@@ -784,8 +783,7 @@ fn each_lang_item_is_named_by_its_marker(heap: Heap) {
     assert(shapes.variant_position(LangItem.ResultTy, "Err") == 1)
 }
 
-@test
-fn a_shape_is_told_from_its_parts(heap: Heap) {
+test "a shape is told from its parts" fn(heap: Heap) {
     let shapes = LangShapes.new(heap)
     let cases = [
         (

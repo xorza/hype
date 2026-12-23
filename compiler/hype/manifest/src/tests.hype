@@ -46,8 +46,7 @@ fn release(heap: Heap, folder: &Str, at: At) -> Source {
     )
 }
 
-@test
-fn an_entry_names_a_release_of_a_repository(heap: Heap) {
+test "an entry names a release of a repository" fn(heap: Heap) {
     let version = Version.new("1.4.0") else { panic("a version") }
     let commit = CommitId.new(COMMIT) else { panic("a commit") }
     let entry = String.from(
@@ -76,8 +75,7 @@ fn an_entry_names_a_release_of_a_repository(heap: Heap) {
     assert(At.Commit(commit).shown(heap).as_str() == "da39a3ee5e6b")
 }
 
-@test
-fn each_wrong_field_of_a_release_is_an_error(heap: Heap) {
+test "each wrong field of a release is an error" fn(heap: Heap) {
     let tag = "tag: \"v1.4.0\""
     let git = "git: \"https://x.org/json\""
     let name = "name: \"mona.json\""
@@ -168,8 +166,7 @@ fn each_wrong_field_of_a_release_is_an_error(heap: Heap) {
     }
 }
 
-@test
-fn a_version_is_three_numbers(heap: Heap) {
+test "a version is three numbers" fn(heap: Heap) {
     for value in &["\"\"", "\"1\"", "\"v1.0.0\"", "\"1.0.0-beta\""] {
         let lines = String.from(heap, "version = ${*value}")
         let (errors:, ..) = read(heap, lines.as_str())
@@ -178,8 +175,7 @@ fn a_version_is_three_numbers(heap: Heap) {
     }
 }
 
-@test
-fn a_workspace_has_the_pins_of_its_members(heap: Heap) {
+test "a workspace has the pins of its members" fn(heap: Heap) {
     let text = "members = [\"a\"]\npins = (std: (path: \"../std\"))"
     let ast = Ast.parse_manifest(heap, text)
     mut symbols = StrInterner.new(heap)

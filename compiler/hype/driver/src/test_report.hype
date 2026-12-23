@@ -205,8 +205,7 @@ fn report_of(heap: Heap, names: &[&Str], left_out: usize) -> TestReport {
     TestReport.new(heap, owned.move(), left_out)
 }
 
-@test
-fn a_test_is_printed_once_those_before_it_are(heap: Heap) {
+test "a test is printed once those before it are" fn(heap: Heap) {
     mut report = report_of(heap, &["a", "b", "c", "d"], 0)
     assert(report.ended(1, passed(heap)).as_str() == "")
     assert(report.ended(2, TestEnd.NotRun(IoError.NotFound)).as_str() == "")
@@ -219,8 +218,7 @@ fn a_test_is_printed_once_those_before_it_are(heap: Heap) {
     assert(!report.is_passed())
 }
 
-@test
-fn a_status_no_text_tells_of_is_told(heap: Heap) {
+test "a status no text tells of is told" fn(heap: Heap) {
     let cases = [
         (ended: Ended.Exited(1), told: ""),
         (ended: Ended.Exited(101), told: ""),
@@ -241,8 +239,7 @@ fn a_status_no_text_tells_of_is_told(heap: Heap) {
     }
 }
 
-@test
-fn a_summary_counts_the_tests(heap: Heap) {
+test "a summary counts the tests" fn(heap: Heap) {
     let cases = [
         (count: 0_usize, left_out: 0_usize, summary: "0 tests passed\n"),
         (count: 1, left_out: 0, summary: "\n1 test passed\n"),
@@ -264,8 +261,7 @@ fn shown(heap: Heap, tail: &Tail) -> String {
     text.move()
 }
 
-@test
-fn the_end_of_what_a_test_wrote_is_kept(heap: Heap) {
+test "the end of what a test wrote is kept" fn(heap: Heap) {
     assert(shown(heap, &Tail.new(heap)).as_str() == "")
     mut tail = Tail.new(heap)
     tail.push("one\ntw".as_bytes())

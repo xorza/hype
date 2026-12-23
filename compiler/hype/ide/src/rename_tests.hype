@@ -65,8 +65,7 @@ fn renamed(heap: Heap, marked: &Str, shapes: &Str, name: &Str) -> String {
     }
 }
 
-@test
-fn a_name_is_changed_wherever_it_stands_for_the_same(heap: Heap) {
+test "a name is changed wherever it stands for the same" fn(heap: Heap) {
     let point = "pub struct Point { pub x: u8 }\nimpl Point { fn new() -> Self { Point(x: 1) } }\n"
     let cases = [
         (
@@ -181,8 +180,7 @@ fn a_name_is_changed_wherever_it_stands_for_the_same(heap: Heap) {
     }
 }
 
-@test
-fn a_name_stays_where_another_would_make_another_program(heap: Heap) {
+test "a name stays where another would make another program" fn(heap: Heap) {
     let cases = [
         // Taken, and the other way round: what was there would be hidden, or found.
         (
@@ -267,8 +265,7 @@ fn a_name_stays_where_another_would_make_another_program(heap: Heap) {
     }
 }
 
-@test
-fn references_are_of_every_file(heap: Heap) {
+test "references are of every file" fn(heap: Heap) {
     let text =
         "use shapes.{Area, free}\nstruct S { }\nimpl Area for S { fn area(self: &Self) { free() } }\nfn f(s: S) { s.ar|ea() }\n"
     let shapes =

@@ -53,8 +53,7 @@ pub fn difference(heap: Heap, old: &Str, new: &Str) -> Option[TextEdit] {
 
 comptime LINE_END: u8 = 0x0a
 
-@test
-fn a_change_is_of_the_lines_that_differ(heap: Heap) {
+test "a change is of the lines that differ" fn(heap: Heap) {
     let cases = [
         // `b` alone, the second line.
         (old: "a\nb\nc\n", new: "a\nd\nc\n", start: 2_usize, end: 4_usize, text: "d\n"),
@@ -77,8 +76,7 @@ fn a_change_is_of_the_lines_that_differ(heap: Heap) {
     assert(difference(heap, "a\n", "a\n") is None)
 }
 
-@test
-fn a_text_is_brought_into_the_one_style(heap: Heap) {
+test "a text is brought into the one style" fn(heap: Heap) {
     let text = "fn a() { }\nfn b( ) { }\nfn c() { }\n"
     let edit = format(heap, &Ast.parse(heap, text), text) else { panic("it changes") }
     // The second line alone.

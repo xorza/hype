@@ -131,8 +131,7 @@ impl Utf8Writer {
 }
 
 /// The units of a text are its characters', and written they are the text again.
-@test
-fn a_text_goes_to_units_and_back() {
+test "a text goes to units and back" {
     // One byte, two, three, and four, which are two units.
     let text = "aé€😀"
     let expected = [0x61_u16, 0xe9, 0x20ac, 0xd83d, 0xde00]
@@ -149,8 +148,7 @@ fn a_text_goes_to_units_and_back() {
     assert(&bytes[..10] == text.as_bytes())
 }
 
-@test
-fn half_a_pair_is_three_bytes() {
+test "half a pair is three bytes" {
     mut bytes = [0_u8, 0, 0, 0, 0, 0]
     mut writer = unsafe { Utf8Writer.new(bytes.as_mut_slice().as_mut_ptr()) }
     // A second with no first, then a first with no second.

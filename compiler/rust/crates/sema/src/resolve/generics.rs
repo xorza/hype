@@ -116,7 +116,8 @@ impl Resolver<'_> {
                 uses,
                 linkage: Linkage::Own,
                 ..
-            } = self.node(node)
+            }
+            | Node::Test { uses, .. } = self.node(node)
             {
                 self.effect_params(uses);
             }

@@ -741,12 +741,15 @@ pub(crate) enum SemaError {
     HintPlace {
         at: Location,
     },
-    /// `@test` on anything but a function of a module that a run can call: one with a body,
-    /// no generic parameters and no `unsafe`.
+    /// A marker on a test.
+    TestMarker {
+        at: Location,
+    },
+    /// A test in an item of its module.
     TestPlace {
         at: Location,
     },
-    /// `@inline`, `@cold`, `@deprecated` or `@test` written twice on one item.
+    /// `@inline`, `@cold` or `@deprecated` written twice on one item.
     WrittenTwice {
         at: Location,
         first: Location,
@@ -2824,11 +2827,9 @@ impl SemaError {
                 ),
                 at,
             ),
+            Self::TestMarker { at } => (String::from("a test takes no marker"), at),
             Self::TestPlace { at } => (
-                String::from(
-                    "`@test` stands on a function of a module that has a body, no generic \
-                     parameters and no `unsafe`",
-                ),
+                String::from("a test stands in a module, and in no other item"),
                 at,
             ),
             Self::WrittenTwice { at, first } => {

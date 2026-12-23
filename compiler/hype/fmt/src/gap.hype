@@ -92,8 +92,7 @@ impl Gap {
     }
 }
 
-@test
-fn a_gap_is_its_comments_and_its_line_ends(heap: Heap) {
+test "a gap is its comments and its line ends" fn(heap: Heap) {
     // `a` is byte 0 and `b` the last.
     let text = "a, // one \r\n\n  // two\n// three\n\nb"
     mut gap = Gap.new(heap)

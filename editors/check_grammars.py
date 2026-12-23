@@ -346,6 +346,7 @@ SOURCE_EXPECTATIONS = r"""
 (enum name: (name) @p03.entity.name.type)
 (trait name: (name) @p03.entity.name.type)
 (effect name: (name) @p03.entity.name.type)
+(test "test" @p03.storage.type.function)
 (assoc_type "type" @p03.storage.type)
 (assoc_type name: (name) @p03.entity.name.type)
 (comptime_let name: (name) @p03.variable.other.constant)

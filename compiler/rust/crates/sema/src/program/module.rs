@@ -18,6 +18,8 @@ pub struct Module {
     pub(crate) file: FileId,
     /// What the file declares, each under its name.
     pub(crate) items: IndexMap<Symbol, DefId>,
+    /// Its tests, each under its name, which no code writes.
+    pub(crate) tests: IndexMap<Symbol, DefId>,
     /// What its `use` lines bring in, each under the last name of its path. No name is in
     /// both maps.
     pub(crate) imports: IndexMap<Symbol, Import>,

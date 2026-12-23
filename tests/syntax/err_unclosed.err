@@ -87,7 +87,7 @@ File
             Doc /// It has documentation.
           attributes:
             Attribute
-              value: Name test
+              value: Name inline
           params:
             Param mutability=Shared name=self
               ty: Unary op=Ref

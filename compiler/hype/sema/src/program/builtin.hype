@@ -54,8 +54,7 @@ export comptime NAMES: Array[&Str, 25] = [
     "usize",
 ]
 
-@test
-fn each_listed_name_is_the_languages() {
+test "each listed name is the language's" {
     for name in &NAMES {
         assert(Builtin.from_name(*name) is Some(_))
     }

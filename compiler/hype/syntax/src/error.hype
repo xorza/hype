@@ -89,6 +89,9 @@ export enum SyntaxErrorKind {
     PubOfOther,
     /// An item where a statement stands, in a body.
     ItemInBody,
+    /// The name of a test that is empty, has a `${}` or a `\`, or takes more than a line, at its
+    /// start.
+    TestName,
     /// `a < b < c`: comparisons do not chain.
     ChainedComparison,
     /// A `let` where a condition starts.
@@ -188,6 +191,9 @@ impl SyntaxErrorKind {
                 "`pub` takes `parent` alone, as `pub(parent)`: `pub` is seen in its package, and `export` in every one"
             },
             .Unclosed => "nothing closes this `{`",
+            .TestName => {
+                "a test is named by a text of one line, which is not empty and has no `\${}` and no `\\`"
+            },
             .ItemInBody => "an item cannot stand inside a body",
             .VariantInBraces => "the fields of a variant stand in parentheses, as `Circle(r: f32)`",
             .LetCondition => "a condition tests a pattern by `is`, as `if find(id) is Some(p)`",

@@ -39,7 +39,7 @@ main.calls.{closure#0}() -> i32
 main.read() -> i32
   Block: Never
     value: Call not_implemented: Never
-main.loads() -> ()
+main."loads"() -> ()
   Block: Never
     value: Call not_implemented: Never
 fmt.is_test(name: &Str) -> bool

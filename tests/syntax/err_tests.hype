@@ -1,0 +1,19 @@
+test "" { }
+test "a ${name}" { }
+test "a tab\tin it" { }
+test """
+    of two
+    lines
+    """ { }
+pub test "seen" { }
+test "generic" fn[T]() { }
+test "no body"
+test "no `fn`"(heap: Heap) { }
+test "no `fn` after `async`" async (heap: Heap) { }
+test "no parentheses" fn { }
+test "a result with no body" fn() -> Result[(), A]
+unsafe test "unsafe" { }
+fn f() {
+    test "in a body" { }
+}
+struct A { }

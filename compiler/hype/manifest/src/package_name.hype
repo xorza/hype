@@ -50,8 +50,7 @@ fn is_lowercase(c: char) -> bool {
     c.is_ascii_letter() && !(c >= 'A' && c <= 'Z')
 }
 
-@test
-fn a_name_is_an_owner_and_a_package(heap: Heap) {
+test "a name is an owner and a package" fn(heap: Heap) {
     // 32 bytes a part, and no more.
     let longest = "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa"
     let whole = String.from(heap, "${longest}.${longest}")

@@ -99,8 +99,7 @@ fn lowercase(heap: Heap, text: &Str) -> String {
     String.from_utf8(folded.move()) else { panic("a letter for a letter") }
 }
 
-@test
-fn a_path_is_one_file_on_every_system(heap: Heap) {
+test "a path is one file on every system" fn(heap: Heap) {
     let paths = [
         (path: "src/main.hype", is_well: true),
         (path: "src/parse.hype", is_well: true),

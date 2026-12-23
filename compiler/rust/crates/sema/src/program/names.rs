@@ -8,7 +8,7 @@ use source::{FileId, LineCol, Location, Note};
 use syntax::Mutability;
 
 use crate::program::Program;
-use crate::program::def::{DefId, DefKind, Parent};
+use crate::program::def::{Def, DefId, DefKind, Parent};
 use crate::program::impl_block::{ImplOf, Owner};
 use crate::program::instance::Instance;
 use crate::program::lazy::Lazy;
@@ -58,6 +58,16 @@ impl Program {
             def,
             naming: Naming::Name,
         }
+    }
+
+    /// A test as a run names it: `world.map: a row is read`.
+    pub(crate) const fn test_name(&self, def: DefId) -> TestName<'_> {
+        TestName { program: self, def }
+    }
+
+    fn is_test(&self, def: DefId) -> bool {
+        let Def { module, name, .. } = self.defs[def];
+        self.modules[module].tests.get(&name) == Some(&def)
     }
 
     /// An instance by its definition's path and its arguments, every type and trait among them
@@ -286,6 +296,27 @@ impl fmt::Display for DefPath<'_> {
     }
 }
 
+/// A test, shown by its module's path and its text.
+#[derive(Debug, Clone, Copy)]
+pub(crate) struct TestName<'p> {
+    program: &'p Program,
+    def: DefId,
+}
+
+impl fmt::Display for TestName<'_> {
+    fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
+        let program = self.program;
+        let Def { module, name, .. } = program.defs[self.def];
+        let module = &program.modules[module];
+        program.package_prefix(module.package, f)?;
+        for (nth, &part) in program.paths[module.path].iter().enumerate() {
+            f.write_str(if nth == 0 { "" } else { "." })?;
+            f.write_str(&program.symbols[part])?;
+        }
+        write!(f, ": {}", &program.symbols[name])
+    }
+}
+
 /// A definition, shown by its name in its module.
 #[derive(Debug, Clone, Copy)]
 pub(crate) struct ItemName<'p> {
@@ -331,7 +362,12 @@ impl fmt::Display for ItemName<'_> {
                 (None, None) => unreachable!("a block's function has its type"),
             },
         }
-        f.write_str(&symbols[program.defs[self.def].name])?;
+        let name = &symbols[program.defs[self.def].name];
+        // A test's name is a text, and holds no `"`.
+        if program.is_test(self.def) {
+            return write!(f, "\"{name}\"");
+        }
+        f.write_str(name)?;
         // The body of one instance alone, and the fields of one type.
         if matches!(program.defs[self.def].kind, DefKind::Fn | DefKind::Struct)
             && let Some(Instance { args, .. }) = program.specialized(self.def)

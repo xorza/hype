@@ -156,8 +156,7 @@ fn at(source: Id[Source], line: usize) -> SourcePlace {
     SourcePlace(source:, line:, col: 1)
 }
 
-@test
-fn a_call_has_the_code_of_those_inside_it(heap: Heap) {
+test "a call has the code of those inside it" fn(heap: Heap) {
     mut object = Object.new(heap)
     let source = object.add_source("src/main.hype")
     // A function before it, with a call of its own.

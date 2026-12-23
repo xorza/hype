@@ -207,6 +207,7 @@
   "pub"
   (static)
   "struct"
+  "test"
   "trait"
   "type"
   "unsafe"

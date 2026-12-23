@@ -425,8 +425,7 @@ fn put_zeros(count: usize, out: &mut Writer) {
     }
 }
 
-@test
-fn a_float_is_taken_apart() {
+test "a float is taken apart" {
     // 1.5 is 1.1 in twos: its 23 and its 52 bits after the point.
     let single = of_f32(1.5)
     assert(single.mantissa == 0xc00000)
@@ -446,8 +445,7 @@ fn a_float_is_taken_apart() {
     assert(least.exponent == -1074)
 }
 
-@test
-fn an_estimate_is_the_power_of_ten_or_the_one_below() {
+test "an estimate is the power of ten or the one below" {
     // 10^2 is past 99 and 10^3 past 100. 100 is taken for 2^7 = 128, whose power is 2.1.
     assert(estimate(1, 0) == 0)
     assert(estimate(99, 0) == 2)

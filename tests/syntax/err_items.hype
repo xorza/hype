@@ -17,7 +17,7 @@ fn outer() {
         a
     }
     pub unsafe fn other() { }
-    @test use a.b
+    @inline use a.b
     let f = fn(i32) -> i32
     unsafe { inner(1) }
 }

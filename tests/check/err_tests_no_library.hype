@@ -1,6 +1,4 @@
 // A test with no library that says which test is run.
-@test
-fn works() { }
+test "works" { }
 
-@test
-fn works_too() { }
+test "works too" { }

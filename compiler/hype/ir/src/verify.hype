@@ -305,8 +305,7 @@ fn refused(heap: Heap, function: &Function, fault: Fault) {
     }
 }
 
-@test
-fn a_function_that_is_not_well_formed_is_refused(heap: Heap) {
+test "a function that is not well formed is refused" fn(heap: Heap) {
     assert(verify(heap, &a_loop(heap)) is Ok(_))
 
     let below = Test(cond: Cond.Below, lhs: v(2), rhs: v(2))

@@ -428,8 +428,7 @@ fn selects[M: Machine](heap: Heap, shift: u64, offset: u64, is_shared: bool, exp
     assert(selected.is_needed(&draft.function, sum) == (expected.base != base || is_shared))
 }
 
-@test
-fn an_address_takes_in_the_sums_it_is_of(heap: Heap) {
+test "an address takes in the sums it is of" fn(heap: Heap) {
     let (base:, index:, sum:) = (base: ValueId.new(0), index: ValueId.new(1), sum: ValueId.new(4))
     let whole = Address(base:, index: Some(Scaled(value: index, by: 8)), offset: 16)
     selects[X64Assembler](heap, 3, 16, false, whole)
@@ -466,8 +465,7 @@ fn calls_lose[M: Machine](heap: Heap, is_stopped: bool) {
     assert(selected.needs[last.index()].lost == lost)
 }
 
-@test
-fn a_call_loses_registers_unless_it_does_not_return(heap: Heap) {
+test "a call loses registers unless it does not return" fn(heap: Heap) {
     calls_lose[X64Assembler](heap, true)
     calls_lose[X64Assembler](heap, false)
     calls_lose[A64Assembler](heap, true)

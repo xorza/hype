@@ -30,8 +30,7 @@ export fn cells(c: char) -> usize {
     if low < RUNS.len() && RUNS[low].first <= c { usize.from(RUNS[low].cells) } else { 1 }
 }
 
-@test
-fn a_width_is_the_first_rule_that_holds() {
+test "a width is the first rule that holds" {
     let cases = [
         (c: 'a', cells: 1_usize),
         (c: '~', cells: 1),
@@ -78,8 +77,7 @@ fn a_width_is_the_first_rule_that_holds() {
     }
 }
 
-@test
-fn the_table_is_in_order() {
+test "the table is in order" {
     assert(RUNS[0].first == '\u{300}')
     for at in 0..RUNS.len() {
         assert(RUNS[at].first <= RUNS[at].last)

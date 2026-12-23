@@ -134,8 +134,7 @@ fn is_planned[M: Machine](heap: Heap, function: &Function, system: System, count
     }
 }
 
-@test
-fn a_plan_has_each_value_where_it_is_read(heap: Heap) {
+test "a plan has each value where it is read" fn(heap: Heap) {
     let function = crowded(heap)
     if verify(heap, &function) is Err(fault) {
         panic("${fault}")

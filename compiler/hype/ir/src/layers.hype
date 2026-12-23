@@ -170,8 +170,7 @@ impl Layers {
     }
 }
 
-@test
-fn a_function_is_after_all_it_calls_but_those_of_its_ring(heap: Heap) {
+test "a function is after all it calls but those of its ring" fn(heap: Heap) {
     // 0 starts the program. 1, 2 and 3 are a ring that calls 5; 4 calls itself; 6 calls nothing and
     // nothing calls it; 7 calls both 0 and 4, one of them twice.
     let callees: Array[&[usize], 8] = [&[1, 5], &[2], &[3, 5], &[1], &[4], &[], &[], &[0, 4, 0]]

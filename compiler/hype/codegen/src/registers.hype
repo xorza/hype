@@ -183,8 +183,7 @@ impl Needs {
     }
 }
 
-@test
-fn a_set_gives_its_registers_in_turn() {
+test "a set gives its registers in turn" {
     let first = AnyReg.general(Reg(number: 3))
     let last = AnyReg.float(FpReg(number: 31))
     mut set = RegSet.of(&[last, first])

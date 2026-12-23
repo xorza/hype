@@ -15,12 +15,15 @@ module.exports = (word) => ({
       seq(
         optional($.package),
         $._type_part,
-        repeat(seq(".", choice($._type_part, $.impl))),
+        repeat(seq(".", choice($._type_part, $.impl, alias($._quoted, $.type)))),
       ),
     ),
 
   _type_part: ($) =>
     prec.right(seq(choice(alias(word($), $.type), alias($._braced, $.type)), optional($.args))),
+
+  // A test's name.
+  _quoted: (_) => /"[^"\n]+"/,
 
   _braced: (_) => /\{[a-z]+(#[0-9]+)?\}/,
 
@@ -86,8 +89,17 @@ module.exports = (word) => ({
 
   _item: ($) =>
     seq(
-      repeat(seq(choice(field("module", alias(word($), $.name)), $.impl, $.pointer_owner), ".")),
-      field("name", choice(alias(word($), $.name), alias($._braced, $.name))),
+      repeat(
+        seq(
+          choice(
+            field("module", alias(choice(word($), $._quoted), $.name)),
+            $.impl,
+            $.pointer_owner,
+          ),
+          ".",
+        ),
+      ),
+      field("name", choice(alias(word($), $.name), alias($._braced, $.name), alias($._quoted, $.name))),
     ),
 
   // `<Vec2 as Add[Vec2]>`, before a function of an impl of a trait.

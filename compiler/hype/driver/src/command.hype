@@ -157,7 +157,7 @@ pub comptime USAGE: &Str = """
       --strip                 Leave out the debug info, by which a debugger finds a source line
 
     Options of test:
-      --only <text>           The tests to run: those whose name, as world.map.reads_a_row, holds
+      --only <text>           The tests to run: those whose name, as "world.map: a row is read", holds
                               the text
       --jobs <count>          How many run at once at most: no more run than this machine has
                               processors
@@ -421,8 +421,7 @@ fn checks(args: &[&Str], expected: (package: &Str, target: Option[&Str], dump: O
     }
 }
 
-@test
-fn a_check_is_of_a_package_for_a_target() {
+test "a check is of a package for a target" {
     checks(&["check"], (package: ".", target: None, dump: None))
     checks(&["check", "games/pong"], (package: "games/pong", target: None, dump: None))
     checks(
@@ -453,8 +452,7 @@ fn builds(
     }
 }
 
-@test
-fn a_build_is_written_where_it_is_told() {
+test "a build is written where it is told" {
     builds(&["build"], (package: ".", target: None, output: None, options: ORDINARY))
     builds(
         &["build", "--strip", "pong", "--output", "out/p", "--target", "x86_64-linux"],
@@ -469,8 +467,7 @@ fn a_build_is_written_where_it_is_told() {
     builds(&["build", "--verify"], (package: ".", target: None, output: None, options:))
 }
 
-@test
-fn a_command_line_that_is_no_command_says_why(heap: Heap) {
+test "a command line that is no command says why" fn(heap: Heap) {
     refused(heap, &[], "no command")
     refused(heap, &["chek"], "no command `chek`")
     refused(heap, &["check", "a", "b"], "one argument too many: `b`")
@@ -532,8 +529,7 @@ fn runs(args: &[&Str], expected: (package: &Str, args: &[&Str])) {
     }
 }
 
-@test
-fn what_follows_two_dashes_is_the_programs() {
+test "what follows two dashes is the program's" {
     runs(&["run"], (package: ".", args: &[]))
     runs(&["run", "games/pong"], (package: "games/pong", args: &[]))
     runs(&["run", "--"], (package: ".", args: &[]))
@@ -553,8 +549,7 @@ fn tests(args: &[&Str], expected: (package: &Str, only: Option[&Str], jobs: Opti
     }
 }
 
-@test
-fn a_run_of_tests_names_them_and_how_many_at_once() {
+test "a run of tests names them and how many at once" {
     tests(&["test"], (package: ".", only: None, jobs: None))
     tests(
         &["test", "--only", "map.", "pong", "--jobs", "1"],
@@ -563,8 +558,7 @@ fn a_run_of_tests_names_them_and_how_many_at_once() {
     tests(&["test", "--only", ""], (package: ".", only: Some(""), jobs: None))
 }
 
-@test
-fn a_package_is_formatted_or_held_to_be() {
+test "a package is formatted or held to be" {
     match parse(&["fmt"]) {
         Ok(.Format(package:, mode:)) => {
             assert(package == ".")
@@ -581,8 +575,7 @@ fn a_package_is_formatted_or_held_to_be() {
     }
 }
 
-@test
-fn a_text_is_formatted_from_the_input() {
+test "a text is formatted from the input" {
     match parse(&["fmt", "--stdin"]) {
         Ok(.FormatInput) => { },
         _ => panic("a format of the input is asked for"),
@@ -604,8 +597,7 @@ fn adds(args: &[&Str], expected: Wanted) {
     }
 }
 
-@test
-fn a_package_is_added_from_an_address() {
+test "a package is added from an address" {
     adds(&["add", ADDRESS], Wanted(repository: ADDRESS, folder: None, label: None, at: None))
     let version = Version.new("1.4.0") else { panic("a version") }
     adds(
@@ -625,8 +617,7 @@ fn a_package_is_added_from_an_address() {
     )
 }
 
-@test
-fn an_update_names_what_moves() {
+test "an update names what moves" {
     for expected in &[(count: 0_usize), (count: 2)] {
         let args = ["update", "json", "std"]
         match parse(&args[..expected.count + 1]) {
@@ -636,8 +627,7 @@ fn an_update_names_what_moves() {
     }
 }
 
-@test
-fn help_is_asked_for_by_three_names() {
+test "help is asked for by three names" {
     for name in &["help", "--help", "-h"] {
         match parse(&[*name]) {
             Ok(.Help) => { },

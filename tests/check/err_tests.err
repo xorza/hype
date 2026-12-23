@@ -1,63 +1,57 @@
-src/main.hype:6:1: error: `@test` stands on a function of a module that has a body, no generic parameters and no `unsafe`
+src/main.hype:6:20: error: a test stands in a module, and in no other item
+trait Seen { test "in a trait" { } }
+                   ^^^^^^^^^^
+src/main.hype:8:21: error: a test stands in a module, and in no other item
+impl Hidden { test "in an impl" { } }
+                    ^^^^^^^^^^
+src/main.hype:12:7: error: `twice` is already declared
+test "twice" { }
+      ^^^^^
+src/main.hype:10:7: note: declared here
+test "twice" { }
+      ^^^^^
+src/main.hype:14:1: error: a test takes no marker
+@inline
+^^^^^^^
+src/main.hype:17:1: error: a test takes no marker
+@deprecated("use `other`")
+^^^^^^^^^^^^^^^^^^^^^^^^^^
+src/main.hype:20:1: error: a test takes no marker
 @test
 ^^^^^
-src/main.hype:9:1: error: `@test` stands on a function of a module that has a body, no generic parameters and no `unsafe`
+src/main.hype:20:1: error: the compiler has no marker `@test` here, and one of the program's own is a struct, named with a capital
 @test
 ^^^^^
-src/main.hype:12:1: error: `@test` stands on a function of a module that has a body, no generic parameters and no `unsafe`
+src/main.hype:23:1: error: the compiler has no marker `@test` here, and one of the program's own is a struct, named with a capital
 @test
 ^^^^^
-src/main.hype:13:14: error: `@test` stands on a function of a module that has a body, no generic parameters and no `unsafe`
-trait Seen { @test fn see(self: &Self) }
-             ^^^^^
-src/main.hype:15:1: error: `@test` stands on a function of a module that has a body, no generic parameters and no `unsafe`
-@test
-^^^^^
-src/main.hype:18:15: error: `@test` stands on a function of a module that has a body, no generic parameters and no `unsafe`
-impl Marked { @test fn method(self: &Self) { } }
-              ^^^^^
-src/main.hype:20:24: error: `@test` stands on a function of a module that has a body, no generic parameters and no `unsafe`
-impl Seen for Marked { @test fn see(self: &Self) { } }
-                       ^^^^^
-src/main.hype:22:1: error: `@test` stands on a function of a module that has a body, no generic parameters and no `unsafe`
-@test
-^^^^^
-src/main.hype:25:1: error: `@test` stands on a function of a module that has a body, no generic parameters and no `unsafe`
-@test
-^^^^^
-src/main.hype:28:1: error: `@test` stands on a function of a module that has a body, no generic parameters and no `unsafe`
-@test
-^^^^^
-src/main.hype:32:1: error: `@test` is written twice
-@test
-^^^^^
-src/main.hype:31:1: note: the first is here
-@test
-^^^^^
-src/main.hype:35:1: error: the compiler has no marker `@test(1)` here, and one of the program's own is a struct, named with a capital
-@test(1)
-^^^^^^^^
-src/main.hype:39:4: error: a test takes the heap, `heap: Heap`, or nothing, and returns nothing or a `Result` of nothing
-fn takes(count: i32) { }
-   ^^^^^
-src/main.hype:42:4: error: a test takes the heap, `heap: Heap`, or nothing, and returns nothing or a `Result` of nothing
-fn returns_a_status() -> u8 { 0 }
-   ^^^^^^^^^^^^^^^^
-src/main.hype:45:4: error: a test takes the heap, `heap: Heap`, or nothing, and returns nothing or a `Result` of nothing
-fn returns_a_number() -> i32 { 0 }
-   ^^^^^^^^^^^^^^^^
-src/main.hype:48:4: error: a test takes the heap, `heap: Heap`, or nothing, and returns nothing or a `Result` of nothing
-fn returns_a_status_or_an_error() -> Result[u8, Hidden] { 0 }
-   ^^^^^^^^^^^^^^^^^^^^^^^^^^^^
-src/main.hype:51:4: error: a test uses `Clock`, and no impl of `Clock` is marked `@default`, which the program would start with
-fn has_no_default() uses Clock { }
-   ^^^^^^^^^^^^^^
-src/main.hype:54:4: error: a test starts with one implementation of `Clock`, and uses it as `impl Clock`
-fn has_a_dyn() uses dyn Clock { }
-   ^^^^^^^^^
-src/main.hype:57:4: error: the error a test returns is printed by the item marked `@lang(show)`, which no package of the program declares
-fn hides_its_error() -> Result[(), Hidden] { }
-   ^^^^^^^^^^^^^^^
-lib/src/main.hype:2:4: error: a test takes the heap, `heap: Heap`, or nothing, and returns nothing or a `Result` of nothing
-fn of_a_dependency(count: i32) { }
-   ^^^^^^^^^^^^^^^
+src/main.hype:26:32: error: `twice` is not declared
+test "no name of the module" { twice() }
+                               ^^^^^
+src/main.hype:28:7: error: the compiler does not check this yet
+test "waits" async fn() { }
+      ^^^^^
+src/main.hype:30:7: error: a test takes the heap, `heap: Heap`, or nothing, and returns nothing or a `Result` of nothing
+test "takes a number" fn(count: i32) { }
+      ^^^^^^^^^^^^^^
+src/main.hype:32:7: error: a test takes the heap, `heap: Heap`, or nothing, and returns nothing or a `Result` of nothing
+test "returns a status" fn() -> u8 { 0 }
+      ^^^^^^^^^^^^^^^^
+src/main.hype:34:7: error: a test takes the heap, `heap: Heap`, or nothing, and returns nothing or a `Result` of nothing
+test "returns a number" fn() -> i32 { 0 }
+      ^^^^^^^^^^^^^^^^
+src/main.hype:36:7: error: a test takes the heap, `heap: Heap`, or nothing, and returns nothing or a `Result` of nothing
+test "returns a status or an error" fn() -> Result[u8, Hidden] { 0 }
+      ^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+src/main.hype:38:7: error: a test uses `Clock`, and no impl of `Clock` is marked `@default`, which the program would start with
+test "has no default" fn() uses Clock { }
+      ^^^^^^^^^^^^^^
+src/main.hype:40:7: error: a test starts with one implementation of `Clock`, and uses it as `impl Clock`
+test "has a dyn" fn() uses dyn Clock { }
+      ^^^^^^^^^
+src/main.hype:42:7: error: the error a test returns is printed by the item marked `@lang(show)`, which no package of the program declares
+test "hides its error" fn() -> Result[(), Hidden] { }
+      ^^^^^^^^^^^^^^^
+lib/src/main.hype:1:7: error: a test takes the heap, `heap: Heap`, or nothing, and returns nothing or a `Result` of nothing
+test "of a dependency" fn(count: i32) { }
+      ^^^^^^^^^^^^^^^

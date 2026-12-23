@@ -205,7 +205,7 @@ File
     Impl safety=Unsafe
       attributes:
         Attribute
-          value: Name test
+          value: Name inline
       generics:
         TypeParam name=T
       implemented: Name Sync

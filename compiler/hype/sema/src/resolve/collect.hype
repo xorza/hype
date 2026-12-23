@@ -136,6 +136,10 @@ impl Collector {
                         .AssocType(..), .Trait(..) => {
                             self.declare(module, member, Parent.Impl(block))
                         },
+                        .Test(name:, ..), _ => {
+                            let at = self.program.token_location(file, name)
+                            self.program.errors.push(SemaError.TestPlace(at))
+                        },
                         _, _ => self.unsupported(module, member),
                     }
                 }
@@ -146,9 +150,50 @@ impl Collector {
             },
             // Resolved once every module's items are known.
             .Use(..) => { },
+            .Test(attributes:, asyncness:, name:, ..) => {
+                // One that waits is not checked yet, as a function.
+                if asyncness == Asyncness.Async {
+                    let at = self.program.token_location(file, name)
+                    self.program.errors.push(SemaError.Unsupported(at))
+                }
+                for attribute in self.program.asts[file].list(attributes) {
+                    let at = self.program.node_location(file, *attribute)
+                    self.program.errors.push(SemaError.TestMarker(at))
+                }
+                self.test(module, item, name)
+            },
             // An associated type stands in a trait or in an impl of one.
             .AssocType(..) => self.unsupported(module, item),
             _ => self.declare(module, item, Parent.Module),
+        }
+    }
+
+    /// Declares a test, whose name is that of no other test of its module.
+    fn test(self: &mut Self, module: ModuleId, item: NodeId, name: TokenId) {
+        let file = self.program.modules[module].file
+        let tokens = self.program.asts[file].tokens()
+        let text = self.program.files[file].text()
+        let symbol = self.program.symbols.intern(token_text(tokens, text, name))
+        // One whose name is wrong is reported, and has a body all the same.
+        let is_named = tokens.get(name).kind == TokenKind.StrText
+        if is_named && self.program.modules[module].tests.get(&symbol) is Some(first) {
+            let at = self.program.token_location(file, name)
+            let first = self.program.def_location(*first)
+            self.program.errors.push(SemaError.Redeclared(at:, first:))
+            return
+        }
+        let def = self.program.push_def(
+            Def(
+                kind: DefKind.Fn,
+                name: symbol,
+                module:,
+                node: item,
+                visibility: Visibility.Private,
+                parent: Parent.Module,
+            ),
+        )
+        if is_named {
+            self.program.modules[module].tests.insert(symbol, def).drop()
         }
     }
 
@@ -291,6 +336,10 @@ impl Collector {
                     match self.program.asts[file].node(member), kind {
                         .Fn(..), _ => self.declare(module, member, Parent.Trait(def)),
                         .AssocType(..), .Trait => self.declare(module, member, Parent.Trait(def)),
+                        .Test(name:, ..), _ => {
+                            let at = self.program.token_location(file, name)
+                            self.program.errors.push(SemaError.TestPlace(at))
+                        },
                         _, _ => self.unsupported(module, member),
                     }
                 }

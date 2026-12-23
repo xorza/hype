@@ -10,6 +10,7 @@ extern crate std;
 mod ast;
 mod error;
 mod escape;
+mod function;
 mod lexer;
 mod name;
 mod node;
@@ -22,6 +23,7 @@ mod tokens;
 
 pub use crate::ast::Ast;
 pub use crate::error::{Expected, SyntaxError, SyntaxErrorKind};
+pub use crate::function::Function;
 pub use crate::name::is_name;
 pub use crate::node::{
     Asyncness, BinaryOp, Capture, EffectForm, Linkage, Mutability, Node, NodeId, NodeList,

@@ -52,8 +52,7 @@ impl Trees {
     }
 }
 
-@test
-fn a_program_read_again_has_the_errors_of_the_new_texts(heap: Heap) {
+test "a program read again has the errors of the new texts" fn(heap: Heap) {
     let wrong = """
         src/main.hype:2:13: error: expected 0 arguments, found 1
         fn main() { b(1) }

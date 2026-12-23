@@ -486,8 +486,7 @@ fn edges(ty: IntType) -> Array[u64, 10] {
     edges
 }
 
-@test
-fn an_operator_gives_what_the_interpreter_says(heap: Heap) {
+test "an operator gives what the interpreter says" fn(heap: Heap) {
     let ops = [
         BinOp.Mul,
         BinOp.Div,
@@ -554,8 +553,7 @@ fn an_operator_gives_what_the_interpreter_says(heap: Heap) {
     }
 }
 
-@test
-fn a_test_holds_where_it_did(heap: Heap) {
+test "a test holds where it did" fn(heap: Heap) {
     mut writer = Writer.new(heap)
     for name in &TYPES {
         let ty = int.named(*name)
@@ -588,8 +586,7 @@ fn a_test_holds_where_it_did(heap: Heap) {
     }
 }
 
-@test
-fn a_float_is_computed_where_no_machine_gives_another(heap: Heap) {
+test "a float is computed where no machine gives another" fn(heap: Heap) {
     mut writer = Writer.new(heap)
     started(&mut writer).drop()
     let half = writer.constant(f64_bits(2.5), Class.F64)
@@ -616,8 +613,7 @@ fn a_float_is_computed_where_no_machine_gives_another(heap: Heap) {
     assert(writer.out.insts[given].op == past)
 }
 
-@test
-fn a_branch_on_a_test_of_floats_that_does_not_hold_is_turned(heap: Heap) {
+test "a branch on a test of floats that does not hold is turned" fn(heap: Heap) {
     mut writer = Writer.new(heap)
     let word = started(&mut writer)
     let float = writer.push(Op.Bits(word), Class.F64)

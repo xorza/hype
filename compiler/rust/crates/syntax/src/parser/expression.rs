@@ -535,7 +535,7 @@ impl Parser<'_> {
         )
     }
 
-    fn string(&mut self) -> NodeId {
+    pub(super) fn string(&mut self) -> NodeId {
         let start = self.pos;
         let is_block = self.at(T::BlockStart);
         self.bump();

@@ -241,6 +241,15 @@
       "comment": "A dependency's folder, the modules, then the definition, with the arguments of an instance.",
       "patterns": [
         {
+          "comment": "A test, by its text.",
+          "match": "\"[^\"]+\"(?=\\.)",
+          "name": "entity.name.namespace.hype-hir"
+        },
+        {
+          "match": "\"[^\"]+\"",
+          "name": "entity.name.function.hype-hir"
+        },
+        {
           "include": "#impl"
         },
         {

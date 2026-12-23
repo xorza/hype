@@ -101,8 +101,7 @@ fn dot_of(name: &Str) -> Option[usize] {
     if at == 0 { None } else { Some(at) }
 }
 
-@test
-fn a_drive_is_a_root_on_windows() {
+test "a drive is a root on Windows" {
     let is_windows = target().os == Os.Windows
     assert(is_absolute("c:/a") == is_windows)
     assert(!is_absolute("c:a"))

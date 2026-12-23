@@ -178,8 +178,7 @@ fn shows(heap: Heap, value: Value, is_typed: bool, expected: &Str) {
     assert(shown.as_str() == expected)
 }
 
-@test
-fn an_integer_fits_its_width_exactly(heap: Heap) {
+test "an integer fits its width exactly" fn(heap: Heap) {
     // 2^0 - 1 = 0 and -2^0 = -1.
     int_shows(heap, "i1", 0, false, Some("0"))
     int_shows(heap, "i1", 1, false, None)
@@ -203,8 +202,7 @@ fn an_integer_fits_its_width_exactly(heap: Heap) {
     assert(int_value(named("i8"), 0, true) == int_value(named("i8"), 0, false))
 }
 
-@test
-fn a_float_is_the_nearest_its_type_holds(heap: Heap) {
+test "a float is the nearest its type holds" fn(heap: Heap) {
     float_shows(heap, FloatType.F64, "0.5", false, "0.5")
     float_shows(heap, FloatType.F64, "2.5e-3", true, "-0.0025")
     float_shows(heap, FloatType.F32, "5", false, "5.0")
@@ -222,8 +220,7 @@ fn a_float_is_the_nearest_its_type_holds(heap: Heap) {
     assert(float_value(FloatType.F64, "0.1", false) == wide)
 }
 
-@test
-fn the_other_values_print_as_written(heap: Heap) {
+test "the other values print as written" fn(heap: Heap) {
     shows(heap, Value.Bool(true), false, "true")
     shows(heap, Value.Unit, true, "()")
     let cases = [
@@ -244,8 +241,7 @@ fn the_other_values_print_as_written(heap: Heap) {
     assert(shown.as_str() == "\"a\\\"b\\\\ \\n\\t\\0é' $5 \\\${x}\\u{7f}\"")
 }
 
-@test
-fn a_number_prints_with_its_type_when_asked(heap: Heap) {
+test "a number prints with its type when asked" fn(heap: Heap) {
     let minus_three = int_value(named("i7"), 3, true) else { panic("the type holds it") }
     shows(heap, minus_three, true, "-3_i7")
     let narrow = Value.Float(ty: FloatType.F32, bits: u64.from(f32_bits(1.5)))

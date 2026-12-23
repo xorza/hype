@@ -175,8 +175,7 @@ pub fn pages_of(wanted: usize) -> usize {
     (wanted + PAGE - 1) / PAGE * PAGE
 }
 
-@test
-fn a_size_takes_the_smallest_block_that_holds_it() {
+test "a size takes the smallest block that holds it" {
     assert(class_of(0) == 0)
     assert(class_of(16) == 0)
     assert(class_of(17) == 1)
@@ -191,8 +190,7 @@ fn a_size_takes_the_smallest_block_that_holds_it() {
     assert(block_of(16) == BLOCK_MAX)
 }
 
-@test
-fn pages_are_whole() {
+test "pages are whole" {
     assert(pages_of(1) == 4096)
     assert(pages_of(4096) == 4096)
     assert(pages_of(4097) == 8192)
@@ -213,8 +211,7 @@ impl Pages for Counted {
     }
 }
 
-@test
-fn a_block_of_its_own_pages_is_kept_up_to_a_bound() {
+test "a block of its own pages is kept up to a bound" {
     mut pool = Pool.new(Counted(mapped: 0), 0)
     unsafe {
         let first = pool.alloc(CUT_MAX + 1, 8) else panic("no memory")
@@ -266,8 +263,7 @@ fn apart(pool: &mut Pool[Counted], size: usize, align: usize) -> isize {
     }
 }
 
-@test
-fn blocks_lie_one_after_the_other_by_size_and_alignment() {
+test "blocks lie one after the other by size and alignment" {
     mut pool = Pool.new(Counted(mapped: 0), 0)
     assert(apart(&mut pool, 0, 1) == 16)
     assert(apart(&mut pool, 16, 1) == 16)

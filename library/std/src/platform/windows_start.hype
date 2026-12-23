@@ -183,8 +183,7 @@ fn are(starts: *mut *mut u8, wanted: &[Option[&Str]]) -> bool {
     true
 }
 
-@test
-fn a_command_line_is_split_by_the_rules_of_c() {
+test "a command line is split by the rules of C" {
     let cases: Array[(line: &Str, args: &[&Str]), 11] = [
         // The name: quotes hold spaces, and a backslash before one is itself.
         (line: "a b", args: &["a", "b"]),
@@ -223,8 +222,7 @@ fn a_command_line_is_split_by_the_rules_of_c() {
     }
 }
 
-@test
-fn half_a_pair_is_no_text() {
+test "half a pair is no text" {
     // A first with no second, a second alone, the two in the wrong order, the two, and the last at
     // the end.
     let line = [
@@ -236,8 +234,7 @@ fn half_a_pair_is_no_text() {
     assert(are(args.starts, &[Some("p"), None, None, None, Some("😀"), None]))
 }
 
-@test
-fn the_environment_ends_at_an_empty_text() {
+test "the environment ends at an empty text" {
     // `A=1`, `=`, and `Z`, then the end; and none.
     let block = [0x41_u16, 0x3d, 0x31, 0, 0x3d, 0, 0x5a, 0, 0]
     let vars = unsafe { vars_of(block.as_slice().as_ptr()) }

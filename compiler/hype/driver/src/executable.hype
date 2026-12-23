@@ -194,8 +194,7 @@ fn goes_to(heap: Heap, package: &Str, target: &Str, expected: &Str) {
     assert(default_output(heap, package, "pong", target).as_str() == expected)
 }
 
-@test
-fn an_executable_goes_to_the_folder_of_its_target(heap: Heap) {
+test "an executable goes to the folder of its target" fn(heap: Heap) {
     goes_to(heap, ".", "x86_64-linux", "build/x86_64-linux/pong")
     goes_to(heap, "games/pong", "x86_64-linux", "games/pong/build/x86_64-linux/pong")
     goes_to(heap, "./games", "x86_64-windows", "games/build/x86_64-windows/pong.exe")

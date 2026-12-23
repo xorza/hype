@@ -6,7 +6,7 @@ use core::slice;
 
 use collections::{BitSet, IdList, ListPool, SideTable, Table, index};
 use source::Location;
-use syntax::{Mutability, Node, NodeId, NodeList, Safety, TokenId, TokenKind};
+use syntax::{Function, Mutability, Node, NodeId, NodeList, Safety, TokenId, TokenKind};
 
 use crate::borrowck::{Body, Borrowck, SameRegions};
 use crate::check::closure::ClosureFrame;
@@ -541,7 +541,7 @@ impl<'p> Checker<'p> {
     }
 
     fn body(&mut self, def: DefId, kind: DefKind, node: NodeId, error_count: usize) {
-        let Node::Fn {
+        let Function {
             safety,
             name,
             params,
@@ -549,10 +549,7 @@ impl<'p> Checker<'p> {
             ret,
             body,
             ..
-        } = self.names.node(node)
-        else {
-            unreachable!("a function's node is its declaration");
-        };
+        } = self.names.function(node);
         if kind == DefKind::ExternFn && safety == Safety::Safe {
             let word = self.names.token_of(node, TokenKind::KwExtern);
             let at = self.names.at_token(word);

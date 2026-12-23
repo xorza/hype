@@ -163,8 +163,7 @@ fn check(
     Some(SyntaxError(kind: wrong, at: rest))
 }
 
-@test
-fn every_well_formed_number() {
+test "every well formed number" {
     let ints = [
         "0",
         "5",
@@ -202,8 +201,7 @@ fn scans(text: &Str, kind: TokenKind, end: usize) {
     assert(number.error is None)
 }
 
-@test
-fn a_number_ends_before_what_is_not_its_own() {
+test "a number ends before what is not its own" {
     // A method call and a range, not a fraction.
     scans("5.drop()", TokenKind.Int, 1)
     scans("1..2", TokenKind.Int, 1)
@@ -217,8 +215,7 @@ fn a_number_ends_before_what_is_not_its_own() {
     scans("0x1.5", TokenKind.Int, 3)
 }
 
-@test
-fn the_first_thing_wrong_with_a_number() {
+test "the first thing wrong with a number" {
     let cases = [
         (
             text: "5u8",
@@ -409,8 +406,7 @@ fn the_first_thing_wrong_with_a_number() {
     }
 }
 
-@test
-fn a_number_is_scanned_from_its_own_start() {
+test "a number is scanned from its own start" {
     // "a + 5_u8;": the number is bytes 4..8.
     let number = Number.scan("a + 5_u8;", 4)
     assert(number.kind == TokenKind.Int)

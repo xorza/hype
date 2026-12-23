@@ -80,8 +80,7 @@ fn file(heap: Heap, path: &Str, text: &Str) -> ContentFile {
     ContentFile(path: String.from(heap, path), bytes: Vec.from_slice(heap, text.as_bytes()))
 }
 
-@test
-fn a_hash_is_of_each_path_and_what_the_file_holds(heap: Heap) {
+test "a hash is of each path and what the file holds" fn(heap: Heap) {
     // `printf '%s  %s\n' $(printf A | sha256sum | cut -c-64) a.hype … | sha256sum`
     let both = [file(heap, "src/b.hype", "B"), file(heap, "a.hype", "A")]
     assert(

@@ -266,8 +266,7 @@ fn all_of(bytes: Bounds, gives: &fn(u64) -> Option[u64]) -> Option[Bounds] {
     found
 }
 
-@test
-fn a_test_bounds_a_byte_as_far_as_it_says(heap: Heap) {
+test "a test bounds a byte as far as it says" fn(heap: Heap) {
     let conds = [Cond.Eq, Cond.Ne, Cond.Below, Cond.BelowEq, Cond.Above, Cond.AboveEq]
     mut tried = Tried.new(heap)
     let byte = tried.byte
@@ -305,8 +304,7 @@ fn a_test_bounds_a_byte_as_far_as_it_says(heap: Heap) {
     assert(tried.of(byte) == BYTES)
 }
 
-@test
-fn what_an_operator_gives_is_bounded_by_what_it_is_given(heap: Heap) {
+test "what an operator gives is bounded by what it is given" fn(heap: Heap) {
     mut tried = Tried.new(heap)
     let byte = tried.byte
     let ty = int.named("u8")

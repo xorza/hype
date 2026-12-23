@@ -102,8 +102,7 @@ fn parse_number[T](text: &Str) -> Result[T, ParseError] {
     }
 }
 
-@test
-fn a_digit_past_the_middle_of_two_floats_decides(heap: Heap) {
+test "a digit past the middle of two floats decides" fn(heap: Heap) {
     // More digits than decide: the middle of 1 and the next float, and zeros, then a one.
     let middle = "1.00000000000000011102230246251565404236316680908203125"
     assert(f64.parse(middle) == Ok(1.0_f64))
@@ -117,8 +116,7 @@ fn a_digit_past_the_middle_of_two_floats_decides(heap: Heap) {
     assert(f64.parse(scaled.as_str()) == Ok(0.001_f64))
 }
 
-@test
-fn the_largest_float_and_the_smallest_end_half_way_to_the_next(heap: Heap) {
+test "the largest float and the smallest end half way to the next" fn(heap: Heap) {
     assert(f64.parse("1.7976931348623157e308") == Ok(1.7976931348623157e308_f64))
     // 2^1024 - 2^970, half way to 2^1024, and one less.
     let middle =
@@ -164,8 +162,7 @@ fn the_largest_float_and_the_smallest_end_half_way_to_the_next(heap: Heap) {
     assert(f64.parse(above.as_str()) == Ok(float.f64_of(1)))
 }
 
-@test
-fn what_a_float_is_written_as_reads_back_as_it(heap: Heap) {
+test "what a float is written as reads back as it" fn(heap: Heap) {
     mut text = String.new(heap)
     // Bits of every exponent, stepped through by an odd number.
     mut bits = 0x0123_4567_89ab_cdef_u64

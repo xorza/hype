@@ -160,8 +160,7 @@ impl[comptime N: usize] Big[N] {
     }
 }
 
-@test
-fn a_big_number_carries_and_borrows() {
+test "a big number carries and borrows" {
     // 2^64 - 1 plus 1 is the third word's 1.
     mut big = wide(0xffffffffffffffff)
     big.add(&wide(1))
@@ -175,8 +174,7 @@ fn a_big_number_carries_and_borrows() {
     assert(big.compare(&wide(0xfffffffffffffffe)) == 1)
 }
 
-@test
-fn a_big_number_is_multiplied_and_divided() {
+test "a big number is multiplied and divided" {
     // 7 * 10^11 * 2^33 by words, then back.
     mut big = wide(7)
     big.multiply_pow10(11)
@@ -200,8 +198,7 @@ fn a_big_number_is_multiplied_and_divided() {
     assert(zero.is_zero())
 }
 
-@test
-fn a_big_number_s_bits_are_counted() {
+test "a big number's bits are counted" {
     assert(wide(0).bit_len() == 0)
     assert(wide(1).bit_len() == 1)
     assert(wide(0xffffffff).bit_len() == 32)

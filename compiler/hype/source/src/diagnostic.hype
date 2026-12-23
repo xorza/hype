@@ -225,8 +225,7 @@ fn renders(heap: Heap, text: &Str, start: usize, end: usize, expected: &Str) {
     assert(out.as_str() == expected)
 }
 
-@test
-fn a_span_is_marked_in_its_first_line(heap: Heap) {
+test "a span is marked in its first line" fn(heap: Heap) {
     // Line 2 starts at byte 10 and is "  let b = x": `x` is bytes 20..21, column 11.
     let text = "let a = 1\n  let b = x\n"
     renders(
@@ -253,8 +252,7 @@ fn a_span_is_marked_in_its_first_line(heap: Heap) {
     renders(heap, "", 0, 0, "a.hype:1:1: error: the number has no digit\n\n^\n")
 }
 
-@test
-fn a_caret_stands_under_its_character(heap: Heap) {
+test "a caret stands under its character" fn(heap: Heap) {
     // "日" is three bytes and two cells.
     renders(heap, "日x", 3, 4, "a.hype:1:2: error: the number has no digit\n日x\n  ^\n")
     renders(heap, "日x", 0, 3, "a.hype:1:1: error: the number has no digit\n日x\n^^\n")
@@ -267,8 +265,7 @@ fn a_caret_stands_under_its_character(heap: Heap) {
     renders(heap, "e\u{301}x", 3, 4, "a.hype:1:3: error: the number has no digit\ne\u{301}x\n ^\n")
 }
 
-@test
-fn a_note_follows_with_a_place_or_without(heap: Heap) {
+test "a note follows with a place or without" fn(heap: Heap) {
     mut files = Table.new(heap)
     let file = files.push(file_of(heap, "ab\ncd\n"))
     let at = Location(file:, span: Span(start: 3, end: 5))

@@ -99,8 +99,7 @@ fn bit(index: usize) -> u64 {
     1 << u64.from(index % 64)
 }
 
-@test
-fn a_set_holds_what_was_put_in_it(heap: Heap) {
+test "a set holds what was put in it" fn(heap: Heap) {
     // Either side of a word's edge, and the last row there is.
     let rows = [0_usize, 63, 64, 129]
     mut set: BitSet[u8] = BitSet.new(heap, 130)

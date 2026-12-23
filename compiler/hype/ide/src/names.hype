@@ -84,6 +84,7 @@ pub fn declared_at(program: &Program, meaning: Meaning) -> Option[Location] {
 fn declared_name(ast: &Ast, node: NodeId) -> TokenId {
     match ast.node(node) {
         .Fn(name:, ..) |
+        .Test(name:, ..) |
         .Struct(name:, ..) |
         .Enum(name:, ..) |
         .Variant(name:, ..) |

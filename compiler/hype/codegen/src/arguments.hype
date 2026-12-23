@@ -162,8 +162,7 @@ fn travel(
     assert(arguments.stack_size == size)
 }
 
-@test
-fn each_kind_fills_its_registers_then_the_stack(heap: Heap) {
+test "each kind fills its registers then the stack" fn(heap: Heap) {
     let words = convention(heap, 2, RegisterOrder.ByKind, StackSlots.Words, 0)
     let packed = convention(heap, 2, RegisterOrder.ByKind, StackSlots.Packed, 0)
     let positions = convention(heap, 4, RegisterOrder.ByPosition, StackSlots.Words, 32)
@@ -200,8 +199,7 @@ fn each_kind_fills_its_registers_then_the_stack(heap: Heap) {
     travel(&positions, &[], &[], 32)
 }
 
-@test
-fn an_argument_past_the_parameters_has_its_own_rule(heap: Heap) {
+test "an argument past the parameters has its own rule" fn(heap: Heap) {
     // On the stack from the next multiple of 8, whatever registers are left.
     let packed = convention(heap, 1, RegisterOrder.ByKind, StackSlots.Packed, 0)
     mut arguments = Arguments.of(&packed)

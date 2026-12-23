@@ -259,8 +259,6 @@ export struct Program {
     pub shapes: Map[TyId, Shape],
     /// The program's own markers, a comptime value each, those of one item together.
     pub markers: Vec[DefId],
-    /// The functions marked `@test`, as their signatures are read.
-    pub tests: Vec[DefId],
     /// The run of `markers` each field, variant, type and function that has any has, by its node.
     pub marker_runs: Map[NodeKey, Run],
     /// What `@deprecated` says of each function, type, trait, effect, `comptime` binding, field
@@ -419,7 +417,6 @@ impl Program {
             derived: BitSet.new(heap, 0),
             shapes: Map.new(heap),
             markers: Vec.new(heap),
-            tests: Vec.new(heap),
             marker_runs: Map.new(heap),
             deprecated: Map.new(heap),
             warnings: Vec.new(heap),
@@ -585,6 +582,7 @@ impl Program {
                 parent:,
                 file:,
                 items: Map.new(self.heap),
+                tests: Map.new(self.heap),
                 imports: Map.new(self.heap),
             ),
         )

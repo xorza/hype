@@ -3,7 +3,7 @@
 use alloc::vec::Vec;
 
 use collections::index;
-use syntax::{IntType, Linkage, Mutability, Node, NodeId, Safety};
+use syntax::{Function, IntType, Linkage, Mutability, Node, NodeId, Safety};
 
 use crate::program::Program;
 use crate::program::def::{DefId, DefKind, Parent};
@@ -57,7 +57,7 @@ impl Resolver<'_> {
             | None => declared,
         };
         let self_ty = self_of.map(|of| self.self_of_ty(of));
-        let Node::Fn {
+        let Function {
             attributes,
             safety,
             linkage,
@@ -68,16 +68,12 @@ impl Resolver<'_> {
             uses,
             body,
             ..
-        } = self.node(function.node)
-        else {
-            unreachable!("a function's node is its declaration");
-        };
+        } = self.function(function.node);
         let returned = Returned { ret, from };
         let mut unsupported = Ok(());
         // `@lang` and `@deprecated` are the collector's, and `@intrinsic` marks a function of the program's
         // own once.
         let mut is_intrinsic = false;
-        let mut test = None;
         let mut hints: Vec<(Hint, NodeId)> = Vec::new();
         let file = self.program.modules[self.module].file;
         for nth in 0..attributes.len() {
@@ -98,22 +94,6 @@ impl Resolver<'_> {
                     self.error(SemaError::WrittenTwice { at, first });
                 }
                 hints.push((hint, marker));
-                continue;
-            }
-            if self.is_marker(marker, "test") {
-                let is_plain = function.parent == Parent::Module
-                    && body.is_some()
-                    && safety == Safety::Safe
-                    && self.program.written_generic_count(def) == 0;
-                if !is_plain {
-                    self.refuse_marker(marker);
-                } else if let Some(first) = test {
-                    let (at, first) = (self.at(marker), self.at(first));
-                    self.error(SemaError::WrittenTwice { at, first });
-                } else {
-                    test = Some(marker);
-                    self.program.tests.push(def);
-                }
                 continue;
             }
             unsupported = self.own_marker(def, function.node, marker);

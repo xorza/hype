@@ -28,7 +28,7 @@ use crate::value::Value;
 pub(crate) enum Entry {
     /// The `fn main` of the module `main`.
     Main,
-    /// A function marked `@test`.
+    /// A `test "…"`.
     Test,
 }
 
@@ -95,11 +95,13 @@ impl Program {
                 self.packages[package].entry = Some(started);
             }
         }
-        // The signatures were read in the order they were asked for.
-        self.tests.sort_unstable();
+        let tests: Vec<DefId> = self
+            .modules
+            .iter()
+            .flat_map(|module| module.tests.values().copied())
+            .collect();
         let mut runs = Vec::new();
-        for nth in 0..self.tests.len() {
-            let def = self.tests[nth];
+        for def in tests {
             let package = self.modules[self.defs[def].module].package;
             let made = self.entry_instance(Entry::Test, def);
             if let Some((instance, Some(ends))) = made
@@ -270,7 +272,7 @@ impl Program {
         let name = match entry {
             Entry::Main => self.symbols.intern("start"),
             Entry::Test => {
-                let name = alloc::format!("{}.start", self.name(at));
+                let name = alloc::format!("{}.start", self.item_name(at));
                 self.symbols.intern(&name)
             }
         };
@@ -291,7 +293,7 @@ impl Program {
         let tests: Vec<_> = runs
             .iter()
             .map(|&TestRun { def, start }| {
-                let name = self.def_path(def).to_string();
+                let name = self.test_name(def).to_string();
                 let name = Value::Str(self.symbols.intern(&name));
                 (self.values.intern(name), start)
             })

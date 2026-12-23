@@ -5,7 +5,7 @@ use core::ops::Range;
 
 use collections::index;
 use source::{FileId, Location, Span};
-use syntax::{Node, NodeId, NodeList, TokenId, TokenKind, Visibility};
+use syntax::{Function, Node, NodeId, NodeList, TokenId, TokenKind, Visibility};
 
 use crate::hir::BindingId;
 use crate::program::Program;
@@ -468,6 +468,10 @@ impl<'p> Resolver<'p> {
 
     pub(crate) fn node(&self, node: NodeId) -> Node {
         self.program.asts[self.file].node(node)
+    }
+
+    pub(crate) fn function(&self, node: NodeId) -> Function {
+        self.program.asts[self.file].function(node)
     }
 
     /// Pushes to `out` the nodes right under `node`.

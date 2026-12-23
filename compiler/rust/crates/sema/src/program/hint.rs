@@ -42,7 +42,6 @@ impl Program {
             return Some(SemaError::DeprecatedPlace { at });
         }
         match self.bare_marker(file, attribute)? {
-            "test" => Some(SemaError::TestPlace { at }),
             "inline" | "cold" => Some(SemaError::HintPlace { at }),
             _ => None,
         }

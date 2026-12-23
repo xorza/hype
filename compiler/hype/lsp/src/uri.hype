@@ -74,8 +74,7 @@ fn path_on(os: &Os, heap: Heap, uri: &Str) -> Option[String] {
     Some(String.from(heap, if has_drive && *os == Os.Windows { &path[1..] } else { path }))
 }
 
-@test
-fn a_path_has_one_uri_and_comes_back_from_any(heap: Heap) {
+test "a path has one URI and comes back from any" fn(heap: Heap) {
     let cases = [
         (os: Os.Linux, path: "/a/b-c_d.hype", uri: "file:///a/b-c_d.hype"),
         (os: Os.Linux, path: "/a b/é%\\", uri: "file:///a%20b/%c3%a9%25%5c"),

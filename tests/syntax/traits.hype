@@ -50,7 +50,7 @@ pub unsafe trait Alloc: Copy {
     unsafe fn free(self: &Self)
 }
 
-@test
+@inline
 unsafe impl[T] Sync for Shared[T] {
     fn get(self: &Self) -> &T { self.value }
 }

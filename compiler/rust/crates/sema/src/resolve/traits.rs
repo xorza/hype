@@ -318,6 +318,7 @@ impl Resolver<'_> {
         };
         let before = index::from_usize(before);
         match self.node(node) {
+            Node::Test { uses, .. } => self.read_uses(def, uses, before, audience),
             Node::Fn { generics, uses, .. } => {
                 self.param_bounds(generics, before, audience);
                 self.read_uses(def, uses, before + generics.len(), audience);

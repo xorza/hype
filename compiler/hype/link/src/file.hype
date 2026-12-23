@@ -139,8 +139,7 @@ impl File {
     }
 }
 
-@test
-fn a_number_is_written_in_its_bytes(heap: Heap) {
+test "a number is written in its bytes" fn(heap: Heap) {
     mut file = File.new(heap)
     file.put_u16(0x0102)
     file.put_u32(0x0304_0506)
@@ -163,8 +162,7 @@ fn a_number_is_written_in_its_bytes(heap: Heap) {
 }
 
 /// The examples of the DWARF 5 standard, its tables 7.7 and 7.8, and the ends of 64 bits.
-@test
-fn a_leb128_number_is_as_long_as_it_needs(heap: Heap) {
+test "a LEB128 number is as long as it needs" fn(heap: Heap) {
     let unsigned = [
         (value: 2_usize, bytes: Vec.from(heap, [2_u8])),
         (value: 127, bytes: Vec.from(heap, [0x7f])),

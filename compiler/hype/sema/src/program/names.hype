@@ -2,7 +2,7 @@
 
 use collections.id.Id
 use program.Program
-use program.def.DefId
+use program.def.{Def, DefId}
 use program.impl_block.Owner
 use program.instance.Instance
 use program.module.{EXTENSION, FOLDER, Module, ModuleId}
@@ -52,6 +52,11 @@ export fn panic_line(program: &Program, kind: PanicKind, at: Location) -> PanicL
 /// type with the type's name between them, as `world.map.Tile.new`.
 export fn def_path(program: &Program, def: DefId) -> DefPath {
     DefPath(program:, def:, naming: Naming.Name)
+}
+
+/// A test as a run names it: `world.map: a row is read`.
+export fn test_name(program: &Program, def: DefId) -> TestName {
+    TestName(program:, def:)
 }
 
 /// An instance by its definition's path and its arguments, every type and trait among them
@@ -239,6 +244,30 @@ impl Show for DefPath {
     }
 }
 
+fn is_test(program: &Program, def: DefId) -> bool {
+    let Def(module:, name:, ..) = program.defs[def]
+    program.modules[module].tests.get(&name) == Some(&def)
+}
+
+/// A test, shown by its module's path and its text.
+@derive(Copy)
+export struct TestName { program: &Program, def: DefId }
+
+impl Show for TestName {
+    fn show(self: &Self, out: &mut Writer) {
+        let program = self.program
+        let Def(module:, name:, ..) = program.defs[self.def]
+        let module = &program.modules[module]
+        program.package_prefix(module.package, PathKind.Definition, out)
+        let path = program.paths.get(module.path)
+        for nth in 0..path.len() {
+            out.put(if nth == 0 { "" } else { "." })
+            out.put(program.symbols.text(path[nth]))
+        }
+        out.write(": ${program.symbols.text(name)}")
+    }
+}
+
 /// A definition, shown by its name in its module.
 @derive(Copy)
 pub struct ItemName { pub(parent) program: &Program, pub(parent) def: DefId, naming: Naming }
@@ -271,7 +300,12 @@ impl Show for ItemName {
                 None, None => panic("a block's function has its type"),
             },
         }
-        out.put(symbols.text(program.defs[self.def].name))
+        let name = symbols.text(program.defs[self.def].name)
+        // A test's name is a text, and holds no `"`.
+        if is_test(program, self.def) {
+            return out.write("\"${name}\"")
+        }
+        out.put(name)
         // The body of one instance alone, and the fields of one type.
         if program.defs[self.def].kind is .Fn | .Struct {
             if specialized(program, self.def) is Some(Instance(args:, ..)) {

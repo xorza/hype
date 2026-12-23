@@ -111,8 +111,7 @@ fn kind_of(file: &SourceFile, tokens: &Tokens, line: usize, next: &mut usize) ->
     is_comment.then(|| FoldKind.Comment)
 }
 
-@test
-fn brackets_comments_and_uses_fold(heap: Heap) {
+test "brackets, comments and uses fold" fn(heap: Heap) {
     let file = file_of(heap, """"
         // One.
         // Two.
@@ -147,8 +146,7 @@ fn brackets_comments_and_uses_fold(heap: Heap) {
     assert(folds(heap, &file, &tokens).as_slice() == &expected)
 }
 
-@test
-fn a_bracket_left_open_folds_nothing(heap: Heap) {
+test "a bracket left open folds nothing" fn(heap: Heap) {
     let file = file_of(heap, "a {\n(\n1\n}\n]\n")
     let tokens = Tokens.lex(heap, file.text(), &mut Vec.new(heap))
     let expected = [Fold(first: 0, last: 2, kind: FoldKind.Brackets)]

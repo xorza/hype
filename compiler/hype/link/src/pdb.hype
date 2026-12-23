@@ -828,8 +828,7 @@ pub fn fits(object: &Object) -> bool {
     functions + sources + rows + calls + rows_of_calls + 6 * object.names.len() < 1 << 31
 }
 
-@test
-fn a_line_past_what_the_format_counts_is_of_no_source() {
+test "a line past what the format counts is of no source" {
     for (line:, expected:) in &[
         (line: 1_usize, expected: 1_usize),
         (line: LINE_SPECIAL_MIN - 1, expected: 0xf0_0eff),
@@ -841,8 +840,7 @@ fn a_line_past_what_the_format_counts_is_of_no_source() {
     assert(line_of(None) == LINE_HIDDEN)
 }
 
-@test
-fn a_name_is_cut_to_what_a_record_holds(heap: Heap) {
+test "a name is cut to what a record holds" fn(heap: Heap) {
     let name = Vec.filled(heap, RECORD_LEN_MAX, 120_u8)
     // Its length, its kind and its end are beside what stands before the name.
     assert(name_of_record(name.as_slice(), 37).len() == RECORD_LEN_MAX - 37 - 8)

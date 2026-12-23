@@ -65,6 +65,7 @@ use std.mem.replace
 use std.panic.{assert, panic, unreachable}
 use std.string.String
 use std.vec.Vec
+use syntax.function.Function
 use syntax.node.{Mutability, NodeId, NodeList, Safety}
 use syntax.token.{TokenId, TokenKind}
 use value.Value
@@ -524,17 +525,9 @@ impl Checker {
     }
 
     fn body(self: &mut Self, def: DefId, kind: DefKind, node: NodeId, error_count: usize) {
-        let (safety:, name:, params:, variadic:, ret:, body:) = match self.names.node(node) {
-            .Fn(safety:, name:, params:, variadic:, ret:, body:, ..) => (
-                safety:,
-                name:,
-                params:,
-                variadic:,
-                ret:,
-                body:,
-            ),
-            _ => { panic("a function's node is its declaration") },
-        }
+        let Function(safety:, name:, params:, variadic:, ret:, body:, ..) = self.names.function(
+            node,
+        )
         if kind == DefKind.ExternFn && safety == Safety.Safe {
             let word = self.names.token_of(node, TokenKind.KwExtern)
             let at = self.names.at_token(word)

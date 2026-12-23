@@ -45,8 +45,7 @@ export fn within(heap: Heap, folder: &Str, path: &Str) -> Option[String] {
     Some(whole.move())
 }
 
-@test
-fn a_path_leads_to_a_folder_of_its_tree(heap: Heap) {
+test "a path leads to a folder of its tree" fn(heap: Heap) {
     let paths = [
         (folder: "", path: "a", to: Some("a")),
         (folder: "a/b", path: "../c", to: Some("a/c")),

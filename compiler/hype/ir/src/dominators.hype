@@ -137,8 +137,7 @@ export fn graph(heap: Heap, ways: &[&[usize]]) -> Function {
     function
 }
 
-@test
-fn a_block_is_dominated_by_those_on_every_way(heap: Heap) {
+test "a block is dominated by those on every way" fn(heap: Heap) {
     // The first parts into 1 and 2, which meet in 3. From there 4 and 5 are a loop with two ways
     // out, 6 from its start and 7 from its middle, which 6 leads to as well.
     let function = graph(heap, &[&[1, 2], &[3], &[3], &[4], &[5, 6], &[4, 7], &[7], &[]])

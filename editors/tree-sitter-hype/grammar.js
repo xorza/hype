@@ -190,6 +190,7 @@ module.exports = grammar({
     _item: ($) =>
       choice(
         $.fn,
+        $.test,
         $.struct,
         $.enum,
         $.trait,
@@ -215,6 +216,27 @@ module.exports = grammar({
         optional(seq("->", field("ret", $._operand), optional($._from))),
         optional($._uses),
         optional(field("body", $.block)),
+      ),
+
+    // `test` is no keyword: a name wherever no item starts.
+    test: ($) =>
+      seq(
+        optional($._above),
+        "test",
+        '"',
+        field("name", $.str_text),
+        '"',
+        optional($._test_head),
+        field("body", $.block),
+      ),
+
+    _test_head: ($) =>
+      seq(
+        optional(field("asyncness", "async")),
+        "fn",
+        $._params,
+        optional(seq("->", field("ret", $._operand))),
+        optional($._uses),
       ),
 
     // Rules of their own, as `_above` is one.

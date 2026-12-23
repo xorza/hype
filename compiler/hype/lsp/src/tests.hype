@@ -136,8 +136,7 @@ fn asked(heap: Heap, server: &mut Server, method: &Str, uri: &Str) -> String {
     String.from(heap, result.strip_suffix('}') else "")
 }
 
-@test
-fn a_request_out_of_its_time_is_an_error(heap: Heap) {
+test "a request out of its time is an error" fn(heap: Heap) {
     mut server = Server.new(heap)
     let cases = [
         (message: "{", error: "null,\"error\":{\"code\":-32700"),
@@ -163,8 +162,7 @@ fn a_request_out_of_its_time_is_an_error(heap: Heap) {
     }
 }
 
-@test
-fn an_end_with_no_shutdown_is_a_failure(heap: Heap) {
+test "an end with no shutdown is a failure" fn(heap: Heap) {
     let exit = "{\"method\":\"exit\"}"
     mut server = started(heap, START)
     assert(server.receive(exit, &mut String.new(heap)) == Next.Exit(1))
@@ -172,8 +170,7 @@ fn an_end_with_no_shutdown_is_a_failure(heap: Heap) {
     assert(server.receive(exit, &mut String.new(heap)) == Next.Exit(0))
 }
 
-@test
-fn the_errors_of_a_text_are_told_until_it_is_right(heap: Heap) {
+test "the errors of a text are told until it is right" fn(heap: Heap) {
     // The `'é'` that is wrong starts at 3 and is 3 units of UTF-16, or 4 bytes.
     for (start:, at:) in &[(start: START, at: 6_usize), (start: START_UTF8, at: 7)] {
         mut server = started(heap, *start)
@@ -203,8 +200,7 @@ fn the_errors_of_a_text_are_told_until_it_is_right(heap: Heap) {
     }
 }
 
-@test
-fn a_file_is_what_its_name_says(heap: Heap) {
+test "a file is what its name says" fn(heap: Heap) {
     mut server = started(heap, START)
     let cases = [
         // A manifest's line, which no module has.
@@ -222,8 +218,7 @@ fn a_file_is_what_its_name_says(heap: Heap) {
     }
 }
 
-@test
-fn symbols_and_folds_are_written_inside_each_other(heap: Heap) {
+test "symbols and folds are written inside each other" fn(heap: Heap) {
     mut server = started(heap, START)
     opened(
         heap,
@@ -303,8 +298,7 @@ fn told_of(
     told(heap, said_of(heap, server, disk, message.as_str()).as_str())
 }
 
-@test
-fn a_program_is_checked_from_its_open_files_on(heap: Heap) {
+test "a program is checked from its open files on" fn(heap: Heap) {
     let disk = disk_of(
         heap,
         &[
@@ -363,8 +357,7 @@ fn a_program_is_checked_from_its_open_files_on(heap: Heap) {
     assert(out.is_empty())
 }
 
-@test
-fn a_check_stops_where_a_message_waits(heap: Heap) {
+test "a check stops where a message waits" fn(heap: Heap) {
     let disk = disk_of(
         heap,
         &[
@@ -397,8 +390,7 @@ fn a_check_stops_where_a_message_waits(heap: Heap) {
     assert(server.work(&mut out) is None)
 }
 
-@test
-fn a_place_beside_an_error_is_told_as_the_editor_takes_it(heap: Heap) {
+test "a place beside an error is told as the editor takes it" fn(heap: Heap) {
     let text = "fn a() { }\\nfn a() { }"
     let disk = disk_of(
         heap,
@@ -423,8 +415,7 @@ fn a_place_beside_an_error_is_told_as_the_editor_takes_it(heap: Heap) {
     }
 }
 
-@test
-fn a_workspace_that_cannot_be_read_says_why_at_its_manifest(heap: Heap) {
+test "a workspace that cannot be read says why at its manifest" fn(heap: Heap) {
     mut server = started(heap, START)
     mut out = String.new(heap)
     let open =
@@ -451,8 +442,7 @@ fn a_workspace_that_cannot_be_read_says_why_at_its_manifest(heap: Heap) {
     assert(server.work(&mut out) is None)
 }
 
-@test
-fn a_change_on_the_disk_is_read(heap: Heap) {
+test "a change on the disk is read" fn(heap: Heap) {
     let start =
         "{\"id\":0,\"method\":\"initialize\",\"params\":{\"capabilities\":{\"workspace\":{\"didChangeWatchedFiles\":{\"dynamicRegistration\":true}}}}}"
     mut server = started(heap, start)
@@ -497,8 +487,7 @@ fn question(
     )
 }
 
-@test
-fn a_question_is_answered_of_the_checked_file(heap: Heap) {
+test "a question is answered of the checked file" fn(heap: Heap) {
     let a = "use b.S\\nfn a(s: S) { s.drop() }\\nfn b(n: u8) { b(n) }"
     let disk = disk_of(
         heap,
@@ -552,8 +541,7 @@ fn a_question_is_answered_of_the_checked_file(heap: Heap) {
 comptime START_SNIPPETS: &Str =
     "{\"id\":0,\"method\":\"initialize\",\"params\":{\"capabilities\":{\"textDocument\":{\"completion\":{\"completionItem\":{\"snippetSupport\":true}}}}}}"
 
-@test
-fn what_may_be_written_is_answered_of_another_text(heap: Heap) {
+test "what may be written is answered of another text" fn(heap: Heap) {
     let disk = disk_of(
         heap,
         &[
@@ -603,8 +591,7 @@ fn what_may_be_written_is_answered_of_another_text(heap: Heap) {
     }
 }
 
-@test
-fn the_colors_and_the_hints_are_drawn(heap: Heap) {
+test "the colors and the hints are drawn" fn(heap: Heap) {
     let disk = disk_of(
         heap,
         &[
@@ -666,8 +653,7 @@ fn question_with(heap: Heap, method: &Str, line: usize, character: usize, more: 
     )
 }
 
-@test
-fn a_name_is_changed_in_every_file(heap: Heap) {
+test "a name is changed in every file" fn(heap: Heap) {
     let disk = disk_of(
         heap,
         &[
@@ -773,8 +759,7 @@ fn a_name_is_changed_in_every_file(heap: Heap) {
     assert(said.as_str().contains("pub struct S "))
 }
 
-@test
-fn what_is_asked_of_all_waits_for_all(heap: Heap) {
+test "what is asked of all waits for all" fn(heap: Heap) {
     let disk = disk_of(
         heap,
         &[(path: "/w/package.hype", text: MANIFEST), (path: "/w/src/a.hype", text: "")],
@@ -814,8 +799,7 @@ fn what_is_asked_of_all_waits_for_all(heap: Heap) {
     )
 }
 
-@test
-fn a_question_waits_for_its_program(heap: Heap) {
+test "a question waits for its program" fn(heap: Heap) {
     let disk = disk_of(
         heap,
         &[
@@ -867,8 +851,7 @@ fn a_question_waits_for_its_program(heap: Heap) {
     assert(answers.as_str() == "3: false; 1: true; 4: true; ")
 }
 
-@test
-fn no_more_questions_wait_than_are_kept(heap: Heap) {
+test "no more questions wait than are kept" fn(heap: Heap) {
     mut server = started(heap, START)
     mut out = String.new(heap)
     let open =

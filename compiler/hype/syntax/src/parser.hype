@@ -11,6 +11,7 @@ use parser.unclosed.Unclosed
 use source.span.Span
 use std.alloc.Heap
 use std.cmp.{Eq, max, min}
+use std.iter.Iterator
 use std.marker.Copy
 use std.panic.panic
 use std.vec.Vec
@@ -605,8 +606,14 @@ impl Parser {
             .KwFn | .KwAsync | .KwExtern => self.at_function(),
             .KwStruct | .KwEnum | .KwTrait | .KwEffect => true,
             .KwImpl | .KwUse | .KwPub | .KwExport | .At => true,
-            _ => self.at_type_item(),
+            _ => self.at_type_item() || self.at_test(),
         }
+    }
+
+    /// Whether `test "name"` starts here: `test` is a word only there, as a module may have the
+    /// name.
+    fn at_test(self: &Self) -> bool {
+        self.at_word("test") && self.nth(1) is .StrStart | .BlockStart
     }
 
     /// Whether `type Name` starts here: `type` is a word only there, as a field may be named
@@ -732,7 +739,7 @@ impl Parser {
             self.at(TokenKind.KwLet) ||
             self.at(TokenKind.KwMut)
         // An item that takes no attribute, and one that takes no `pub` or `export` either.
-        let is_unmarkable = if self.at(TokenKind.KwImpl) || is_type_item {
+        let is_unmarkable = if self.at(TokenKind.KwImpl) || is_type_item || self.at_test() {
             visibility != Visibility.Private
         } else {
             is_statement && self.pos > start
@@ -754,6 +761,9 @@ impl Parser {
         }
         if is_type_item {
             return self.assoc_type(start, marks)
+        }
+        if self.at_test() {
+            return self.test(start, marks)
         }
         match self.kind() {
             .KwStruct | .KwEnum | .KwTrait | .KwEffect => {
@@ -875,6 +885,63 @@ impl Parser {
                 body:,
             ),
         )
+    }
+
+    fn test(self: &mut Self, start: usize, marks: Marks) -> NodeId {
+        self.skip()
+        let is_name = self.nth(1) == TokenKind.StrText &&
+            self.nth(2) == TokenKind.StrEnd &&
+            self.is_plain(self.pos + 1)
+        let name = if is_name {
+            let name = TokenId.new(self.pos + 1)
+            self.pos += 3
+            name
+        } else {
+            self.error(SyntaxErrorKind.TestName)
+            let name = TokenId.new(self.pos)
+            expression.string(self).drop()
+            name
+        }
+        mut asyncness = Asyncness.Plain
+        mut params = NO_NODES
+        mut ret: Option[NodeId] = None
+        mut used_effects = NO_NODES
+        if self.kind() is .KwFn | .KwAsync {
+            if self.eat(TokenKind.KwAsync) {
+                asyncness = Asyncness.Async
+            }
+            self.expect(TokenKind.KwFn).drop()
+            if self.expect(TokenKind.LParen) {
+                params = self.comma_list(TokenKind.RParen, |parser| parser.param())
+            }
+            ret = self.ty_after(TokenKind.Arrow)
+            used_effects = self.used_effects(UsesOf.Function)
+        }
+        if !self.at(TokenKind.LBrace) {
+            self.expected(Expected.Token(TokenKind.LBrace))
+            return self.error_line(start)
+        }
+        let body = expression.block(self)
+        self.finish(
+            start,
+            Node.Test(
+                docs: marks.docs,
+                attributes: marks.attributes,
+                asyncness:,
+                name:,
+                params:,
+                ret:,
+                used_effects:,
+                body:,
+            ),
+        )
+    }
+
+    /// Whether the token at `at`, of a string's text, is printed as it is written, on one line.
+    fn is_plain(self: &Self, at: usize) -> bool {
+        token_text(self.ast.tokens(), self.text, TokenId.new(at))
+            .chars()
+            .all(|c| c != '\\' && c >= ' ' && !(c >= '\x7f' && c <= '\u{9f}'))
     }
 
     /// Whether the token here is the last of the parameters.

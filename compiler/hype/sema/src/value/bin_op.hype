@@ -209,8 +209,7 @@ fn gives(op: BinOp, name: &Str, lhs: i64, rhs: i64, expected: Option[i64]) {
     }
 }
 
-@test
-fn an_integer_operation_panics_past_the_ends_of_its_type() {
+test "an integer operation panics past the ends of its type" {
     // `i1` holds -1 and 0.
     gives(BinOp.Add, "i1", -1, -1, None)
     gives(BinOp.Add, "i1", -1, 0, Some(-1))
@@ -284,8 +283,7 @@ fn narrow(op: BinOp, lhs: f32, rhs: f32) -> f32 {
     f32_of(bits)
 }
 
-@test
-fn a_float_operation_follows_ieee() {
+test "a float operation follows IEEE 754" {
     assert(wide(BinOp.Add, 0.1, 0.2) == f64_bits(0.300_000_000_000_000_04))
     assert(wide(BinOp.Sub, 1.5, 2.25) == f64_bits(-0.75))
     assert(wide(BinOp.Mul, 1.5, -2.0) == f64_bits(-3.0))

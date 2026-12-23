@@ -352,8 +352,7 @@ impl Parser {
     }
 }
 
-@test
-fn a_message_is_read(heap: Heap) {
+test "a message is read" fn(heap: Heap) {
     let text =
         " {\"id\": 7, \"a\": [1, {\"b\": \"x\"}, []], \"t\": true, \"id\": -1.5e3, \"n\": null } "
     let json = Json.parse(heap, text) else { panic("it is JSON") }
@@ -380,8 +379,7 @@ fn a_message_is_read(heap: Heap) {
     assert(a.get("x") is None)
 }
 
-@test
-fn an_escape_is_its_character(heap: Heap) {
+test "an escape is its character" fn(heap: Heap) {
     let texts = [
         (json: "\"a\\n\\\"\\\\\\/\\t\"", text: "a\n\"\\/\t"),
         (json: "\"\\u00e9é\\b\\f\\r\"", text: "éé\u{8}\u{c}\r"),
@@ -397,8 +395,7 @@ fn an_escape_is_its_character(heap: Heap) {
     }
 }
 
-@test
-fn what_is_no_json_is_refused(heap: Heap) {
+test "what is no JSON is refused" fn(heap: Heap) {
     let texts = [
         "",
         "{",

@@ -100,7 +100,9 @@ pub fn generics(resolver: &mut Resolver) {
         }
         generic_list(resolver, list, start, defaults)
         match resolver.node(node) {
-            .Fn(used_effects:, linkage: .Own, ..) => { effect_params(resolver, used_effects) },
+            .Fn(used_effects:, linkage: .Own, ..) | .Test(used_effects:, ..) => {
+                effect_params(resolver, used_effects)
+            },
             _ => { },
         }
         let run = Run.new(start, resolver.program.generic_params.len())

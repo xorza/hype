@@ -83,6 +83,7 @@ impl Def {
         match ast.node(self.node) {
             .Comptime(..) | .If(..) => ast.first_token(self.node),
             .Fn(name:, ..) |
+            .Test(name:, ..) |
             .Struct(name:, ..) |
             .Enum(name:, ..) |
             .Trait(name:, ..) |

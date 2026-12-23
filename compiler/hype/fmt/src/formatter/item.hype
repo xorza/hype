@@ -75,6 +75,23 @@ pub(parent) fn attribute(f: &mut Formatter, attribute: NodeId) {
     }
 }
 
+/// The effects of a function on a line of their own, and its body.
+fn uses_and_body(f: &mut Formatter, used_effects: NodeList, body: Option[NodeId]) {
+    if !used_effects.is_empty() {
+        f.trailing()
+        let mark = f.layout.open(GroupKind.Whole)
+        f.layout.push(Op.Indent(2))
+        f.layout.push(Op.Hard(false))
+        uses_of(f, used_effects)
+        f.layout.push(Op.Dedent(2))
+        f.close(mark, None)
+    }
+    if body is Some(body) {
+        f.space()
+        block(f, body, Place.Statement).drop()
+    }
+}
+
 /// An item. A statement that is none, which the checker refuses, is one here too.
 pub(parent) fn item(f: &mut Formatter, id: NodeId) {
     match f.node(id) {
@@ -104,19 +121,25 @@ pub(parent) fn item(f: &mut Formatter, id: NodeId) {
             write_params(f, params, variadic is Some(_))
             returned(f, ret, from)
             f.close(mark, None)
-            if !used_effects.is_empty() {
-                f.trailing()
-                let mark = f.layout.open(GroupKind.Whole)
-                f.layout.push(Op.Indent(2))
-                f.layout.push(Op.Hard(false))
-                uses_of(f, used_effects)
-                f.layout.push(Op.Dedent(2))
-                f.close(mark, None)
-            }
-            if body is Some(body) {
+            uses_and_body(f, used_effects, body)
+        },
+        .Test(docs:, attributes:, params:, ret:, used_effects:, body:, ..) => {
+            write_docs(f, docs)
+            write_attributes(f, attributes)
+            let mark = f.open()
+            f.word(TokenKind.Ident)
+            f.take(TokenKind.StrStart)
+            f.take(TokenKind.StrText)
+            f.take(TokenKind.StrEnd)
+            if f.kind() is .KwAsync | .KwFn {
                 f.space()
-                block(f, body, Place.Statement).drop()
+                f.eat_word(TokenKind.KwAsync)
+                f.take(TokenKind.KwFn)
+                write_params(f, params, false)
             }
+            returned(f, ret, NO_NODES)
+            f.close(mark, None)
+            uses_and_body(f, used_effects, Some(body))
         },
         .Struct(docs:, attributes:, generics:, members:, ..) => {
             type_head(f, docs, attributes, TokenKind.KwStruct, generics)
@@ -420,6 +443,7 @@ pub(parent) fn assigned(f: &mut Formatter, op: TokenKind, value: NodeId) -> Opti
 pub(parent) fn is_item(node: Node) -> bool {
     node is
         .Fn(..) |
+            .Test(..) |
             .Struct(..) |
             .Enum(..) |
             .Trait(..) |

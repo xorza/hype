@@ -1197,8 +1197,7 @@ fn further(address: inst.Address, offset: i64) -> inst.Address {
     inst.Address(base: address.base, index: address.index, offset: address.offset + offset)
 }
 
-@test
-fn a_loop_begins_at_a_multiple_of_16(heap: Heap) {
+test "a loop begins at a multiple of 16" fn(heap: Heap) {
     for before in 0_usize..33 {
         mut asm = X64Assembler.new(heap)
         asm.code.bytes.resize(before, 0)

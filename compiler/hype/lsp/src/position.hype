@@ -97,8 +97,7 @@ fn units_of(c: char, encoding: Encoding) -> usize {
     }
 }
 
-@test
-fn a_place_is_counted_in_both_encodings(heap: Heap) {
+test "a place is counted in both encodings" fn(heap: Heap) {
     // "é" is bytes 1..3, "😀" bytes 3..7, and the second line starts at 10.
     let file = file_of(heap, "aé😀b\r\nc")
     let places = [

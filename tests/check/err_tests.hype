@@ -1,70 +1,53 @@
 //- package
 name = "corpus.err_tests"
-unsafe = true
 dependencies = (lib: (path: "lib"))
 //- main
-// What is no test: a marker where none can stand, and a function no run could call.
+// What is no test: one in another item, one with a marker, and one no run could start.
 effect Clock { fn now(self: &mut Self) -> i64 }
 
 struct Hidden {}
 
-@test
-struct Marked { }
+trait Seen { test "in a trait" { } }
+
+impl Hidden { test "in an impl" { } }
+
+test "twice" { }
+
+test "twice" { }
+
+@inline
+test "with a hint" { }
+
+@deprecated("use `other`")
+test "deprecated" { }
 
 @test
-enum Choice { A }
+test "with the marker it had" { }
 
 @test
-trait Seen { @test fn see(self: &Self) }
+fn with_the_marker() { }
 
-@test
-comptime LIMIT = 1_i32
+test "no name of the module" { twice() }
 
-impl Marked { @test fn method(self: &Self) { } }
+test "waits" async fn() { }
 
-impl Seen for Marked { @test fn see(self: &Self) { } }
+test "takes a number" fn(count: i32) { }
 
-@test
-fn generic[T]() { }
+test "returns a status" fn() -> u8 { 0 }
 
-@test
-unsafe fn trusts() { }
+test "returns a number" fn() -> i32 { 0 }
 
-@test
-unsafe extern fn outside()
+test "returns a status or an error" fn() -> Result[u8, Hidden] { 0 }
 
-@test
-@test
-fn twice() { }
+test "has no default" fn() uses Clock { }
 
-@test(1)
-fn with_an_argument() { }
+test "has a dyn" fn() uses dyn Clock { }
 
-@test
-fn takes(count: i32) { }
-
-@test
-fn returns_a_status() -> u8 { 0 }
-
-@test
-fn returns_a_number() -> i32 { 0 }
-
-@test
-fn returns_a_status_or_an_error() -> Result[u8, Hidden] { 0 }
-
-@test
-fn has_no_default() uses Clock { }
-
-@test
-fn has_a_dyn() uses dyn Clock { }
-
-@test
-fn hides_its_error() -> Result[(), Hidden] { }
+test "hides its error" fn() -> Result[(), Hidden] { }
 //- fmt
 @lang(result)
 pub enum Result[T, E] { Ok(value: T), Err(error: E) }
 //- lib/package
 name = "corpus.lib"
 //- lib/main
-@test
-fn of_a_dependency(count: i32) { }
+test "of a dependency" fn(count: i32) { }

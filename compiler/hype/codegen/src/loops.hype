@@ -108,8 +108,7 @@ fn around(loops: &Loops, block: usize) -> Option[Ends] {
     }
 }
 
-@test
-fn a_block_is_in_the_innermost_loop_around_it(heap: Heap) {
+test "a block is in the innermost loop around it" fn(heap: Heap) {
     // From 1 to 6 with 2 to 4 in it, which is left from its midst, and 7 around itself.
     let function = graph(
         heap,

@@ -359,8 +359,7 @@ impl TokenId {
     }
 }
 
-@test
-fn a_word_is_its_keyword_or_a_name() {
+test "a word is its keyword or a name" {
     assert(TokenKind.of_word("fn") == TokenKind.KwFn)
     assert(TokenKind.of_word("uses") == TokenKind.KwUses)
     assert(TokenKind.of_word("use") == TokenKind.KwUse)
@@ -371,8 +370,7 @@ fn a_word_is_its_keyword_or_a_name() {
     }
 }
 
-@test
-fn a_word_is_a_name_or_a_keyword() {
+test "a word is a name or a keyword" {
     assert(TokenKind.Ident.is_word())
     assert(TokenKind.KwAsync.is_word())
     assert(TokenKind.KwWith.is_word())

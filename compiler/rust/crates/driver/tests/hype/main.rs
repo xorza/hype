@@ -1284,7 +1284,7 @@ fn workspace(group: &str) -> PathBuf {
             ),
             (
                 "app/src/main.hype",
-                b"use lib.number.one\n\nfn main() -> u8 {\n    one()\n}\n\n@test\nfn runs() { }\n",
+                b"use lib.number.one\n\nfn main() -> u8 {\n    one()\n}\n\ntest \"runs\" { }\n",
             ),
             (
                 "libs/lib/package.hype",
@@ -1292,7 +1292,7 @@ fn workspace(group: &str) -> PathBuf {
             ),
             (
                 "libs/lib/src/number.hype",
-                b"export fn one() -> u8 {\n    1\n}\n\n@test\nfn counts() { }\n",
+                b"export fn one() -> u8 {\n    1\n}\n\ntest \"counts\" { }\n",
             ),
             (
                 "tool/package.hype",
@@ -1525,7 +1525,7 @@ fn a_program_is_the_same_with_a_test_and_without() {
     let head = "//- package\nname = \"corpus.CASE\"\nunsafe = true\n\
                 allow_unsafe = [\"hype.std\"]\n\
                 dependencies = (std: (path: \"../library/std\"))\n//- main\nuse std.panic.assert\nfn main() { assert(1_i32 == 1) }\n";
-    let test = "@test\nfn a_test() { assert(\"one\" == \"two\") }\n";
+    let test = "test \"a test\" { assert(\"one\" == \"two\") }\n";
     let without = build("none.hype", &head.replace("CASE", "none"));
     let with = build("some.hype", &(head.replace("CASE", "some") + test));
     assert_eq!(without, with);

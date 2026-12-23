@@ -274,8 +274,7 @@ fn push_indent(indent: usize, out: &mut String) {
     }
 }
 
-@test
-fn an_item_with_an_error_is_told_apart_from_the_rest(heap: Heap) {
+test "an item with an error is told apart from the rest" fn(heap: Heap) {
     let cases = [
         // The method alone, and not the block it is in.
         (
@@ -314,8 +313,7 @@ fn an_item_with_an_error_is_told_apart_from_the_rest(heap: Heap) {
     }
 }
 
-@test
-fn a_list_leaves_out_what_cannot_be_read(heap: Heap) {
+test "a list leaves out what cannot be read" fn(heap: Heap) {
     let text = "fn a() { }\n1\nfn b(x: u8, 1) { }"
     for (unreadable:, items:, params:) in &[
         (unreadable: Unreadable.Kept, items: 3_usize, params: 2_usize),
@@ -339,8 +337,7 @@ fn a_list_leaves_out_what_cannot_be_read(heap: Heap) {
     }
 }
 
-@test
-fn a_head_ends_at_the_body(heap: Heap) {
+test "a head ends at the body" fn(heap: Heap) {
     for (text:, is_broken:) in &[
         (text: "fn a() { 1 + }", is_broken: false),
         (text: "fn a() {", is_broken: false),

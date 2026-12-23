@@ -26,8 +26,7 @@ fn calls(n: i32) -> i32 {
 @deprecated("use `load`")
 fn read() -> i32 { not_implemented() }
 
-@test
-fn loads() { not_implemented() }
+test "loads" { not_implemented() }
 //- panic
 @intrinsic
 pub fn unreachable() -> Never

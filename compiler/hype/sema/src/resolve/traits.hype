@@ -293,6 +293,7 @@ fn def_bounds(resolver: &mut Resolver, def: DefId) {
         .Body(..) => panic("a closure has the bounds of its body"),
     }
     match resolver.node(node) {
+        .Test(used_effects:, ..) => read_uses(resolver, def, used_effects, before, audience),
         .Fn(generics:, used_effects:, ..) => {
             param_bounds(resolver, generics, before, audience)
             read_uses(resolver, def, used_effects, before + generics.len(), audience)

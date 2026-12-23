@@ -524,8 +524,14 @@ impl<'a> Parser<'a> {
             | T::KwPub
             | T::KwExport
             | T::At => true,
-            _ => self.at_type_item(),
+            _ => self.at_type_item() || self.at_test(),
         }
+    }
+
+    /// Whether `test "name"` starts here: `test` is a word only there, as a module may have the
+    /// name.
+    fn at_test(&self) -> bool {
+        self.at_word("test") && matches!(self.nth(1), T::StrStart | T::BlockStart)
     }
 
     /// Whether `type Name` starts here: `type` is a word only there, as a field may be named
@@ -658,7 +664,7 @@ impl<'a> Parser<'a> {
         let unmarkable = match kind {
             T::KwImpl => visibility != Visibility::Private,
             T::KwUse | T::KwLet | T::KwMut => self.pos > start,
-            _ if self.at_type_item() => visibility != Visibility::Private,
+            _ if self.at_type_item() || self.at_test() => visibility != Visibility::Private,
             _ => false,
         };
         if unmarkable {
@@ -678,6 +684,7 @@ impl<'a> Parser<'a> {
                 self.type_item(start, marks, visibility, safety)
             }
             T::KwImpl => self.implementation(start, marks, safety),
+            _ if self.at_test() => self.test(start, marks),
             _ if self.at_type_item() => {
                 self.bump();
                 let Some(name) = self.name() else {
@@ -804,6 +811,60 @@ impl<'a> Parser<'a> {
             body,
         };
         self.finish(start, function)
+    }
+
+    fn test(&mut self, start: u32, marks: Marks) -> NodeId {
+        self.bump();
+        let is_name =
+            self.nth(1) == T::StrText && self.nth(2) == T::StrEnd && self.is_plain(self.pos + 1);
+        let name = if is_name {
+            let name = Id::new(self.pos + 1);
+            self.pos += 3;
+            name
+        } else {
+            self.error(SyntaxErrorKind::TestName);
+            let name = Id::new(self.pos);
+            self.string();
+            name
+        };
+        let mut asyncness = Asyncness::Plain;
+        let mut params = NodeList::EMPTY;
+        let mut ret = None;
+        let uses = if matches!(self.kind(), T::KwFn | T::KwAsync) {
+            if self.eat(T::KwAsync) {
+                asyncness = Asyncness::Async;
+            }
+            self.expect(T::KwFn);
+            if self.expect(T::LParen) {
+                params = self.comma_list(T::RParen, Self::param);
+            }
+            ret = self.eat(T::Arrow).then(|| self.ty());
+            self.uses(UsesOf::Function)
+        } else {
+            NodeList::EMPTY
+        };
+        if !self.at(T::LBrace) {
+            self.expected(Expected::Token(T::LBrace));
+            return self.error_line(start);
+        }
+        let body = self.block();
+        let test = Node::Test {
+            docs: marks.docs,
+            attributes: marks.attributes,
+            asyncness,
+            name,
+            params,
+            ret,
+            uses,
+            body,
+        };
+        self.finish(start, test)
+    }
+
+    /// Whether the token `token` of a string's text is printed as it is written, on one line.
+    fn is_plain(&self, token: u32) -> bool {
+        let text = self.ast.tokens().text(self.text, Id::new(token));
+        !text.contains(|c: char| c == '\\' || c.is_control())
     }
 
     fn param(&mut self) -> NodeId {

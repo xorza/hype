@@ -354,6 +354,18 @@ export enum Node {
         used_effects: NodeList,
         body: Option[NodeId],
     ),
+    /// `test "a row is read" fn(heap: Heap) { }`, or `test "a row is read" { }`. `name` is the
+    /// text between the quotes.
+    Test(
+        docs: NodeList,
+        attributes: NodeList,
+        asyncness: Asyncness,
+        name: TokenId,
+        params: NodeList,
+        ret: Option[NodeId],
+        used_effects: NodeList,
+        body: NodeId,
+    ),
     /// `inner(self)` after `from`: what the parameter named `param` refers to, and not the
     /// parameter itself.
     Inner(param: NodeId),
@@ -617,8 +629,7 @@ impl Node {
     }
 }
 
-@test
-fn a_node_is_read_back_as_it_was_written(heap: Heap) {
+test "a node is read back as it was written" fn(heap: Heap) {
     let token = TokenId.new(4)
     let list = NodeList.new(7, 2)
     let cases = [

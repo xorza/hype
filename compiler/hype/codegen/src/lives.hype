@@ -228,8 +228,7 @@ fn lives(lives: &Lives, value: usize, reads: &[u32], reach: u32) {
 /// b2:          jump b1(v4)          at 5 + 2
 /// b3:          return v1            at 5 + 3
 /// ```
-@test
-fn a_value_is_held_to_its_last_read_and_all_around_a_loop(heap: Heap) {
+test "a value is held to its last read and all around a loop" fn(heap: Heap) {
     mut draft = Draft.new(heap)
     draft.block(&[Class.Word, Class.Word]).drop()
     let sum = draft.int(BinOp.Add, v(0), v(1))

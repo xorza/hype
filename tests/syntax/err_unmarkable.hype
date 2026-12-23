@@ -1,5 +1,5 @@
 pub use a.b
-@test use c
+@inline use c
 pub impl A { }
 pub unsafe impl B { }
 pub let y = 2

@@ -91,6 +91,7 @@ pub fn docs_text(program: &Program, file: FileId, docs: NodeList) -> String {
 pub fn docs_of(node: Node) -> NodeList {
     match node {
         .Fn(docs:, ..) |
+        .Test(docs:, ..) |
         .Struct(docs:, ..) |
         .Enum(docs:, ..) |
         .Variant(docs:, ..) |
@@ -112,6 +113,7 @@ pub fn declaration(heap: Heap, ast: &Ast, text: &Str, node: NodeId, out: &mut St
             Some(body) => Some(ast.first_token(body)),
             None => None,
         }),
+        .Test(attributes:, body:, ..) => (attributes:, body: Some(ast.first_token(body))),
         .Trait(attributes:, name:, ..) | .Effect(attributes:, name:, ..) => {
             // Nothing in its head has braces.
             mut brace = name.index()

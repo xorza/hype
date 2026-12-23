@@ -96,6 +96,14 @@ module.exports = grammar({
             field("kind", alias(choice(...LEAF_KINDS), $.kind)),
             optional(seq(" ", field("text", $.text))),
           ),
+          // Its name is a text with blanks, to the end of the line.
+          seq(
+            field("kind", alias("Test", $.kind)),
+            " ",
+            $.attribute,
+            " ",
+            alias($._named, $.attribute),
+          ),
           seq(field("kind", $.kind), repeat(seq(" ", $.attribute))),
         ),
       ),
@@ -106,6 +114,9 @@ module.exports = grammar({
         seq(field("name", $.field), "=", field("value", $.value)),
         seq(field("name", alias("spec", $.field)), "=", field("value", alias(/[^\n]+/, $.value))),
       ),
+
+    _named: ($) =>
+      seq(field("name", alias("name", $.field)), "=", field("value", alias(/[^\n]+/, $.value))),
 
     field: (_) => /[a-z_]+/,
 

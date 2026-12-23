@@ -101,8 +101,7 @@ pub fn write_message(message: &Str, out: &mut String) {
     out.append("Content-Length: ${message.len()}\r\n\r\n${message}")
 }
 
-@test
-fn messages_come_in_pieces(heap: Heap) {
+test "messages come in pieces" fn(heap: Heap) {
     let stream = "content-length: 2\r\nX: y\r\n\r\n{}Content-Length: 3\r\n\r\n\"é"
     // However it is cut, the first is there once all its 32 bytes are.
     for cut in 0..=stream.len() {
@@ -124,8 +123,7 @@ fn messages_come_in_pieces(heap: Heap) {
     }
 }
 
-@test
-fn a_stream_that_says_no_length_ends(heap: Heap) {
+test "a stream that says no length ends" fn(heap: Heap) {
     let streams = [
         (text: "X: y\r\n\r\n{}", error: FrameError.NoLength),
         (text: "Content-Length: x\r\n\r\n{}", error: FrameError.NoLength),
@@ -145,8 +143,7 @@ fn a_stream_that_says_no_length_ends(heap: Heap) {
     assert(frames.next() is Err(.NotUtf8))
 }
 
-@test
-fn a_message_is_written_with_its_bytes_counted(heap: Heap) {
+test "a message is written with its bytes counted" fn(heap: Heap) {
     mut out = String.new(heap)
     write_message("é", &mut out)
     write_message("{}", &mut out)

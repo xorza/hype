@@ -72,6 +72,9 @@ pub enum SyntaxErrorKind {
     WordOrder,
     /// Anything but `parent` in the parentheses after `pub`.
     PubOfOther,
+    /// The name of a test that is empty, has a `${}` or a `\`, or takes more than a line, at
+    /// its start.
+    TestName,
     /// An item where a statement stands, in a body.
     ItemInBody,
     /// The fields of a variant in braces, at the `{`.
@@ -172,6 +175,10 @@ impl SyntaxErrorKind {
             Self::PubOfOther => {
                 "`pub` takes `parent` alone, as `pub(parent)`: `pub` is seen in its package, and \
                  `export` in every one"
+            }
+            Self::TestName => {
+                "a test is named by a text of one line, which is not empty and has no \
+                 `${}` and no `\\`"
             }
             Self::Unclosed => "nothing closes this `{`",
             Self::ItemInBody => "an item cannot stand inside a body",

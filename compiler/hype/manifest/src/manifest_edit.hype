@@ -123,8 +123,7 @@ export fn with_releases(heap: Heap, text: &Str, moved: &[Moved]) -> String {
     edited
 }
 
-@test
-fn a_dependency_is_added_after_the_others(heap: Heap) {
+test "a dependency is added after the others" fn(heap: Heap) {
     let texts = [
         (text: "name = \"a.b\"", edited: "name = \"a.b\"\ndependencies = (x: 1)\n"),
         (text: "a = 1\n", edited: "a = 1\ndependencies = (x: 1)\n"),
@@ -148,8 +147,7 @@ fn name_at(text: &Str, start: &Str) -> Span {
     Span(start:, end: start + 1)
 }
 
-@test
-fn a_release_is_written_over_the_one_before(heap: Heap) {
+test "a release is written over the one before" fn(heap: Heap) {
     let text = """
         // The game.
         dependencies = (

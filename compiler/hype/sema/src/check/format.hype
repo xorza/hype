@@ -317,8 +317,7 @@ fn count_of(text: &Str) -> Option[u16] {
     Some(value)
 }
 
-@test
-fn a_format_is_a_width_a_precision_and_a_base() {
+test "a format is a width, a precision and a base" {
     let cases = [
         (text: "5", width: Some(5_u16), precision: None, is_hex: false),
         (text: ".2", width: None, precision: Some(2_u16), is_hex: false),

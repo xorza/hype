@@ -540,8 +540,7 @@ pub(parent) unsafe fn kill(process: i64) -> Result[(), IoError] {
 }
 
 /// What a command line is written of is what the library reads from it.
-@test
-fn a_line_is_split_into_the_arguments_it_is_of() {
+test "a line is split into the arguments it is of" {
     let args = [
         "",
         " ",
@@ -570,8 +569,7 @@ fn a_line_is_split_into_the_arguments_it_is_of() {
     }
 }
 
-@test
-fn a_line_is_quoted_by_the_rules_of_c() {
+test "a line is quoted by the rules of C" {
     // The name's backslash is itself, and of an argument those before a quote are doubled.
     let args = ["a\\\"b\\", "c\\d"]
     let line = WideText.line(
@@ -586,8 +584,7 @@ fn a_line_is_quoted_by_the_rules_of_c() {
     }
 }
 
-@test
-fn a_batch_file_is_told_by_the_end_of_its_name() {
+test "a batch file is told by the end of its name" {
     for name in &[".bat", "a.bat", "a\\b.CmD", "a.BAT. ."] {
         assert(is_batch(*name))
     }

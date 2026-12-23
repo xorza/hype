@@ -69,8 +69,7 @@ fn row(at: usize, source: usize) -> CodeRow {
     CodeRow(at:, place: CodePlace(call: None, source:))
 }
 
-@test
-fn a_row_begins_where_the_place_changes(heap: Heap) {
+test "a row begins where the place changes" fn(heap: Heap) {
     mut rows = Rows.new(heap)
     // The function at 5, its body at 5 too; a step at 9 with no code before one at 7; one
     // at 7 again; a step at 9 with no code before another at 7; and one at 7 of a call's file.

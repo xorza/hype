@@ -89,8 +89,7 @@ fn rounded_up(size: u64, align: u64) -> Option[u64] {
     (rounded <= SIZE_MAX).then(|| rounded)
 }
 
-@test
-fn an_integer_is_held_in_the_bytes_that_hold_its_bits() {
+test "an integer is held in the bytes that hold its bits" {
     let cases = [
         (name: "i1", size: 1_u64),
         (name: "u8", size: 1),
@@ -109,8 +108,7 @@ fn an_integer_is_held_in_the_bytes_that_hold_its_bits() {
     }
 }
 
-@test
-fn a_struct_and_an_array_are_laid_out_as_in_c() {
+test "a struct and an array are laid out as in C" {
     // A byte, four bytes at the next multiple of four, and a byte: 9, padded to 12.
     let first = EMPTY.extend(BOOL) else { panic("it fits") }
     assert(first.offset == 0)

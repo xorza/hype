@@ -93,8 +93,7 @@ fn holds(from: FloatType, to: IntType, least: Least, end: f64) {
     assert(bounds.end == bits(from, end))
 }
 
-@test
-fn a_bound_is_a_float_of_the_type_converted_from() {
+test "a bound is a float of the type converted from" {
     let (narrow:, wide:) = (narrow: FloatType.F32, wide: FloatType.F64)
     // An `i24` has 24 bits, which an `f32` holds all of; of an `i25`'s 25 it holds -2^24
     // and not -2^24 - 1.

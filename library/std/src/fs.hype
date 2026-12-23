@@ -219,8 +219,7 @@ impl File {
     }
 }
 
-@test
-fn a_file_and_a_folder_are_moved_and_taken_away(heap: Heap) -> Result[(), IoError]
+test "a file and a folder are moved and taken away" fn(heap: Heap) -> Result[(), IoError]
         uses Fs {
     make_folders("build/fs-test/a/inner")?
     Fs.make_folder("build/fs-test/b")?

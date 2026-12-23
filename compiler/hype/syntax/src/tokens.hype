@@ -108,8 +108,7 @@ impl Iterator for Ids {
     }
 }
 
-@test
-fn a_token_is_found_by_any_offset_in_it(heap: Heap) {
+test "a token is found by any offset in it" fn(heap: Heap) {
     let text = "  ab(c"
     let tokens = Tokens.lex(heap, text, &mut Vec.new(heap))
     // `ab` starts at 2, `(` at 4, `c` at 5 and the end at 6.

@@ -111,8 +111,7 @@ fn folded(heap: Heap, whole: &Str) -> String {
     short
 }
 
-@test
-fn a_path_is_folded_to_its_shortest(heap: Heap) {
+test "a path is folded to its shortest" fn(heap: Heap) {
     let paths = [
         (path: "", short: ""),
         (path: ".", short: ""),

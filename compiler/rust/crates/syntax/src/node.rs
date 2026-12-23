@@ -327,6 +327,18 @@ nodes! {
         uses: NodeList,
         body: Option<NodeId>,
     },
+    /// `test "a row is read" fn(heap: Heap) { }`, or `test "a row is read" { }`. `name` is the
+    /// text between the quotes.
+    Test {
+        docs: NodeList,
+        attributes: NodeList,
+        asyncness: Asyncness,
+        name: TokenId,
+        params: NodeList,
+        ret: Option<NodeId>,
+        uses: NodeList,
+        body: NodeId,
+    },
     /// `inner(self)` after `from`: what the parameter named `param` refers to, and not the
     /// parameter itself.
     Inner { param: NodeId },

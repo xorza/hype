@@ -9,9 +9,9 @@ it, as Rust and Zig keep theirs. A program elsewhere names it by this repository
 
 - **`export` is what a program names, and `pub` what the library's own files share**: `platform`, the pools, `big` and
   `decimal` export nothing, so a version may change them.
-- **A private part is tested beside its code**, by a `@test`; what a program sees of the library is a case
+- **A private part is tested beside its code**, by a `test`; what a program sees of the library is a case
   of `tests/run/`, which every compiler is held to and the interpreter runs too. What computes for
-  long is a `@test` all the same, as the interpreter would take a second over it.
+  long is a `test` all the same, as the interpreter would take a second over it.
 - **The allocator is a pool of size classes over runs of 64 KiB**, a free list threaded through each, as
   [mimalloc](https://github.com/microsoft/mimalloc) keeps small sizes. Its pages come from a trait, so a
   test counts them. Refused: one that joins freed neighbours, until a program measures a need.
@@ -163,4 +163,4 @@ it, as Rust and Zig keep theirs. A program elsewhere names it by this repository
 - **What is left of a child's outputs is counted as it ends**, and no more is read, so a program it left behind that never
   stops writing holds nobody. Refused: reading until the pipes are empty for a moment.
 - **The interpreter starts no child**, and says so. Refused: answers for three systems' calls, in a compiler that is to
-  stay small. What holds the code is `tests/packages/children`, a program that starts itself, and the `@test`s here.
+  stay small. What holds the code is `tests/packages/children`, a program that starts itself, and the tests here.

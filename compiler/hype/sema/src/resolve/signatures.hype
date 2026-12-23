@@ -31,6 +31,7 @@ use resolve.types.{reference, ty}
 use std.iter.Iterator
 use std.panic.panic
 use std.vec.Vec
+use syntax.function.Function
 use syntax.node.{Linkage, Mutability, NodeId, Safety}
 use syntax.number_type.IntType
 
@@ -69,32 +70,18 @@ fn read_signature(resolver: &mut Resolver, def: DefId) -> Result[Signature, Repo
         Some(of) => Some(resolver.self_of_ty(of)),
         None => None,
     }
-    let (attributes:, safety:, linkage:, params:, variadic:, ret:, from:, used_effects:, body:) =
-        match resolver.node(function.node) {
-            .Fn(
-                attributes:,
-                safety:,
-                linkage:,
-                params:,
-                variadic:,
-                ret:,
-                from:,
-                used_effects:,
-                body:,
-                ..,
-            ) => (
-                attributes:,
-                safety:,
-                linkage:,
-                params:,
-                variadic:,
-                ret:,
-                from:,
-                used_effects:,
-                body:,
-            ),
-            _ => { panic("a function's node is its declaration") },
-        }
+    let Function(
+        attributes:,
+        safety:,
+        linkage:,
+        params:,
+        variadic:,
+        ret:,
+        from:,
+        used_effects:,
+        body:,
+        ..,
+    ) = resolver.function(function.node)
     // What it takes and gives is not known by the rest of its head.
     if resolver.is_head_broken(function.node, body) {
         fail Reported()
@@ -103,7 +90,6 @@ fn read_signature(resolver: &mut Resolver, def: DefId) -> Result[Signature, Repo
     // `@lang` and `@deprecated` are the collector's, and `@intrinsic` marks a function of the program's
     // own once.
     mut is_intrinsic = false
-    mut test = None
     mut hints: Vec[(hint: Hint, node: NodeId)] = Vec.new(resolver.program.heap)
     let file = resolver.program.modules[resolver.module].file
     for nth in 0..attributes.len() {
@@ -137,23 +123,6 @@ fn read_signature(resolver: &mut Resolver, def: DefId) -> Result[Signature, Repo
                 resolver.error(SemaError.WrittenTwice(at:, first:)).drop()
             }
             hints.push((hint:, node: marker))
-            continue
-        }
-        if is_marker(resolver, marker, "test") {
-            let is_plain = function.parent == Parent.Module &&
-                body is Some(_) &&
-                safety == Safety.Safe &&
-                written_generic_count(resolver.program, def) == 0
-            if !is_plain {
-                refuse_marker(resolver, marker)
-            } else if test is Some(first) {
-                let at = resolver.at(marker)
-                let first = resolver.at(first)
-                resolver.error(SemaError.WrittenTwice(at:, first:)).drop()
-            } else {
-                test = Some(marker)
-                resolver.program.tests.push(def)
-            }
             continue
         }
         unsupported = own_marker(resolver, def, function.node, marker)

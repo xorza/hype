@@ -1,0 +1,16 @@
+test "a row is as wide as the map" { assert(add(2, 2) == 4) }
+
+/// Of a test.
+@Range(max: 1)
+test "it has what `main` has: é" fn(heap: Heap,) -> Result[(), IoError]
+        uses Fs, dyn Out {
+    read(heap)?
+}
+
+test "a page is fetched" async fn() -> Result[(), NetError] uses Net { }
+
+test "an effect alone" fn() uses Clock { }
+
+// A name anywhere else.
+use std.test
+fn test(test: test.Test) { test("a") }

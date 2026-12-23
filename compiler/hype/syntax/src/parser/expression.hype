@@ -491,7 +491,7 @@ fn starts_expression(kind: TokenKind) -> bool {
             .AmpAmp
 }
 
-fn string(parser: &mut Parser) -> NodeId {
+pub(parent) fn string(parser: &mut Parser) -> NodeId {
     let start = parser.pos()
     let is_block = parser.at(TokenKind.BlockStart)
     parser.skip()

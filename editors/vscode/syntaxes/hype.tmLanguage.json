@@ -293,6 +293,11 @@
           }
         },
         {
+          "comment": "`test` is no keyword: it is one before a text.",
+          "match": "(?<![A-Za-z0-9_.])test(?=\\s*\")",
+          "name": "storage.type.function.hype"
+        },
+        {
           "comment": "`type` is no keyword: it is one before a name alone.",
           "match": "(?<![A-Za-z0-9_.])(type)\\s+(?!(?:in|else|catch)\\b)([A-Za-z_][A-Za-z0-9_]*)",
           "captures": {

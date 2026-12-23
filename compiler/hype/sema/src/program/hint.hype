@@ -66,7 +66,6 @@ pub fn misplaced_marker(program: &Program, file: FileId, attribute: NodeId) -> O
         return Some(SemaError.DeprecatedPlace(at))
     }
     match bare_marker(program, file, attribute)? {
-        "test" => Some(SemaError.TestPlace(at)),
         "inline" | "cold" => Some(SemaError.HintPlace(at)),
         _ => None,
     }

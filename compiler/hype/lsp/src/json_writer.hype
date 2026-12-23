@@ -76,8 +76,7 @@ impl JsonWriter {
     }
 }
 
-@test
-fn values_are_written_with_commas_between(heap: Heap) {
+test "values are written with commas between" fn(heap: Heap) {
     mut json = JsonWriter.new(heap)
     json.open_object()
     json.name("a")

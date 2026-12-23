@@ -1,14 +1,11 @@
 // What an executable of tests starts at: it asks for each by its name, and starts the one there is.
 use fmt.Show
 
-@test
-fn first() { }
+test "first" { }
 
-@test
-fn second() -> Result[(), i64] { }
+test "second" fn() -> Result[(), i64] { }
 //- world.map
-@test
-fn third() { }
+test "third" { }
 //- fmt
 @lang(result)
 pub enum Result[T, E] { Ok(value: T), Err(error: E) }

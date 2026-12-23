@@ -417,8 +417,7 @@ fn appended(buffer: &mut Vec[u8], bytes: &[u8]) -> Run {
     Run.new(start, buffer.len())
 }
 
-@test
-fn an_executable_is_of_the_format_of_its_target(heap: Heap) {
+test "an executable is of the format of its target" fn(heap: Heap) {
     mut object = Object.new(heap)
     // What a function of a PE file starts with.
     object.add_function("start", &[0x55, 0x48, 0x89, 0xe5]).drop()

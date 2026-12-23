@@ -136,8 +136,7 @@ fn ends_before(heap: Heap, count: usize, expected: usize) {
     assert(file.len() == expected * BLOCK_SIZE)
 }
 
-@test
-fn the_maps_of_the_free_blocks_are_stepped_over(heap: Heap) {
+test "the maps of the free blocks are stepped over" fn(heap: Heap) {
     // The header, two maps, the directory's list, and the directory of 4 words.
     ends_before(heap, 1, 6)
     // A directory of 4095 words takes four blocks, so 4088 blocks more end at 4096.

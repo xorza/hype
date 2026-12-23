@@ -108,8 +108,7 @@ pub fn unescape(text: &Str, out: &mut String) {
     }
 }
 
-@test
-fn a_text_is_its_characters_with_each_escape_read(heap: Heap) {
+test "a text is its characters with each escape read" fn(heap: Heap) {
     let cases = [
         // What `out` held stays before it.
         (text: "", read: ">"),
@@ -125,8 +124,7 @@ fn a_text_is_its_characters_with_each_escape_read(heap: Heap) {
     }
 }
 
-@test
-fn every_escape_gives_its_character() {
+test "every escape gives its character" {
     let cases = [
         (text: "\\n", c: '\n'),
         (text: "\\r", c: '\r'),
@@ -154,8 +152,7 @@ fn every_escape_gives_its_character() {
     }
 }
 
-@test
-fn a_wrong_escape_ends_where_its_form_does() {
+test "a wrong escape ends where its form does" {
     let unknown = [
         // No such escape: it takes the character, whole.
         (text: "\\q", end: 2_usize),
@@ -197,8 +194,7 @@ fn a_wrong_escape_ends_where_its_form_does() {
     }
 }
 
-@test
-fn an_escape_is_scanned_from_its_own_backslash() {
+test "an escape is scanned from its own backslash" {
     // "ab\tc": the backslash is byte 2.
     let escape = Escape.scan("ab\\tc", 2)
     assert(escape.value == Ok('\t'))

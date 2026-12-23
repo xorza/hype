@@ -188,8 +188,7 @@ fn first_char(heap: Heap, at: At) -> char {
     String.from(heap, at).as_str().chars().next() else { panic("it has a text") }
 }
 
-@test
-fn the_highest_version_asked_for_is_taken(heap: Heap) {
+test "the highest version asked for is taken" fn(heap: Heap) {
     // The example of https://go.dev/ref/mod#minimal-version-selection: C 1.4 is taken, and D 1.3 is not,
     // as nobody asks for it.
     let go = [
@@ -216,8 +215,7 @@ fn the_highest_version_asked_for_is_taken(heap: Heap) {
     )
 }
 
-@test
-fn a_name_is_of_one_package(heap: Heap) {
+test "a name is of one package" fn(heap: Heap) {
     let packages = [
         Stated(package: "a@1.0.0", needs: "b!y@3.0.0"),
         Stated(package: "b@1.0.0", needs: ""),
@@ -249,8 +247,7 @@ fn a_name_is_of_one_package(heap: Heap) {
     assert(choose(heap, root, &without, "").as_str() == "`mona.b` is pinned twice")
 }
 
-@test
-fn a_folder_takes_the_place_of_what_is_fetched(heap: Heap) {
+test "a folder takes the place of what is fetched" fn(heap: Heap) {
     let packages = [Stated(package: "a@1.0.0", needs: "b@1.5.0")]
     for folder in &["b", "b@1.5.0", "b@2.0.0"] {
         let root = Root(needs: "a@1.0.0", folders: *folder, pins: "")
@@ -266,8 +263,7 @@ fn a_folder_takes_the_place_of_what_is_fetched(heap: Heap) {
     assert(choose(heap, root, &packages, "a b").as_str() == "v1.0.0 none")
 }
 
-@test
-fn a_package_reaches_its_neighbours(heap: Heap) {
+test "a package reaches its neighbours" fn(heap: Heap) {
     let packages = [
         Stated(package: "a!r/a@1.0.0", needs: "../b"),
         // They may need each other, which the check reports.
@@ -296,8 +292,7 @@ fn a_package_reaches_its_neighbours(heap: Heap) {
     assert(choose(heap, root, &packages, "a b").as_str() == "v1.0.0 none")
 }
 
-@test
-fn a_commit_is_a_minimum_by_its_history(heap: Heap) {
+test "a commit is a minimum by its history" fn(heap: Heap) {
     let packages = [
         Stated(package: "a@1.0.0", needs: ""),
         Stated(package: "a#1", needs: ""),
@@ -327,8 +322,7 @@ fn a_commit_is_a_minimum_by_its_history(heap: Heap) {
     }
 }
 
-@test
-fn a_package_is_held_to_its_name_and_its_tag(heap: Heap) {
+test "a package is held to its name and its tag" fn(heap: Heap) {
     let root = manifest(heap, "root", "", "a@1.0.0")
     let wrong = [
         (

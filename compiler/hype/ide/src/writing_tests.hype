@@ -111,8 +111,7 @@ fn listed(heap: Heap, completion: &Completion) -> String {
     out
 }
 
-@test
-fn what_may_be_written_is_offered(heap: Heap) {
+test "what may be written is offered" fn(heap: Heap) {
     let of_point = "x 'sum() 'go(|) <area()"
     let cases = [
         // Of a value, through a reference: nothing that is private to its module, and `area` with its trait.
@@ -194,8 +193,7 @@ fn what_may_be_written_is_offered(heap: Heap) {
     }
 }
 
-@test
-fn what_is_not_seen_here_is_not_offered(heap: Heap) {
+test "what is not seen here is not offered" fn(heap: Heap) {
     let cases = [
         (text: "use lib.api.|\n", items: "Api make"),
         (text: "use lib.api.Api\nfn f() { Api.| }\n", items: "'new() 'sum(|)"),
@@ -209,8 +207,7 @@ fn what_is_not_seen_here_is_not_offered(heap: Heap) {
     }
 }
 
-@test
-fn an_item_tells_what_it_is(heap: Heap) {
+test "an item tells what it is" fn(heap: Heap) {
     let text = "use shapes.Point\nfn f(p: &Point) {\n    p.ar|e\n}\n"
     let completion = completed(heap, text) else { panic("a value's") }
     assert(completion.at == Span(start: 41, end: 44))
@@ -243,8 +240,7 @@ fn an_item_tells_what_it_is(heap: Heap) {
     assert(word.name.as_str() == "with")
 }
 
-@test
-fn a_call_tells_what_it_takes(heap: Heap) {
+test "a call tells what it takes" fn(heap: Heap) {
     let cases = [
         (text: "free(|)", head: "free([a: u8])"),
         // `self` is before the dot, or written.

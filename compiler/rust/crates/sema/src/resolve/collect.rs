@@ -154,6 +154,10 @@ impl Collector<'_> {
                         (Node::Fn { .. }, _) | (Node::AssocType { .. }, ImplOf::Trait { .. }) => {
                             self.declare(module, member, Parent::Impl(block));
                         }
+                        (Node::Test { name, .. }, _) => {
+                            let at = self.program.token_location(file, name);
+                            self.program.errors.push(SemaError::TestPlace { at });
+                        }
                         _ => self.unsupported(module, member),
                     }
                 }
@@ -164,10 +168,52 @@ impl Collector<'_> {
             }
             // Resolved once every module's items are known.
             Node::Use { .. } => {}
+            Node::Test {
+                attributes,
+                asyncness,
+                name,
+                ..
+            } => {
+                // One that waits is not checked yet, as a function.
+                if asyncness == Asyncness::Async {
+                    let at = self.program.token_location(file, name);
+                    self.program.errors.push(SemaError::Unsupported { at });
+                }
+                for nth in 0..attributes.len() {
+                    let attribute = self.nth(module, attributes, nth);
+                    let at = self.program.node_location(file, attribute);
+                    self.program.errors.push(SemaError::TestMarker { at });
+                }
+                self.test(module, item, name);
+            }
             // An associated type stands in a trait or in an impl of one.
             Node::AssocType { .. } => self.unsupported(module, item),
             _ => self.declare(module, item, Parent::Module),
         }
+    }
+
+    /// Declares a test, whose name is that of no other test of its module.
+    fn test(&mut self, module: ModuleId, item: NodeId, name: TokenId) {
+        let file = self.program.modules[module].file;
+        let text = self.program.files[file].text();
+        let name_text = self.program.asts[file].tokens().text(text, name);
+        let symbol = self.program.symbols.intern(name_text);
+        if let Some(&first) = self.program.modules[module].tests.get(&symbol) {
+            let at = self.program.token_location(file, name);
+            let first = self.program.def_location(first);
+            let error = SemaError::Redeclared { at, first };
+            self.program.errors.push(error);
+            return;
+        }
+        let def = self.program.push_def(Def {
+            kind: DefKind::Fn,
+            name: symbol,
+            module,
+            node: item,
+            visibility: Visibility::Private,
+            parent: Parent::Module,
+        });
+        self.program.modules[module].tests.insert(symbol, def);
     }
 
     /// Declares an item that has a name: one of a module, under the name; a function of a
@@ -322,6 +368,10 @@ impl Collector<'_> {
                     match (self.program.asts[file].node(member), kind) {
                         (Node::Fn { .. }, _) | (Node::AssocType { .. }, DefKind::Trait) => {
                             self.declare(module, member, Parent::Trait(def));
+                        }
+                        (Node::Test { name, .. }, _) => {
+                            let at = self.program.token_location(file, name);
+                            self.program.errors.push(SemaError::TestPlace { at });
                         }
                         _ => self.unsupported(module, member),
                     }

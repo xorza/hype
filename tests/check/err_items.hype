@@ -11,8 +11,7 @@ effect Clock { fn now(self: &mut Self) -> u64 }
 
 impl Shape { }
 
-@test
-fn marked() { }
+test "marked" { }
 
 fn effects() uses Clock { }
 async fn waits() { }

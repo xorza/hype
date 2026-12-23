@@ -384,6 +384,21 @@
       "end": "$",
       "patterns": [
         {
+          "comment": "The name of a test holds blanks, and ends the line.",
+          "match": "(?<=Test asyncness=Plain |Test asyncness=Async )(name)(=)(.*)$",
+          "captures": {
+            "1": {
+              "name": "entity.other.attribute-name.hype-ast"
+            },
+            "2": {
+              "name": "punctuation.separator.hype-ast"
+            },
+            "3": {
+              "name": "constant.other.hype-ast"
+            }
+          }
+        },
+        {
           "match": "(spec)(=)(.*)$",
           "captures": {
             "1": {

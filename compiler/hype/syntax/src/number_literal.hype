@@ -86,8 +86,7 @@ fn holds(text: &Str, value: Option[u64], suffix: Option[NumberType]) {
     assert(literal.suffix == suffix)
 }
 
-@test
-fn an_integer_has_its_value_and_its_suffix() {
+test "an integer has its value and its suffix" {
     let byte = NumberType.Int(U8)
     holds("0", Some(0), None)
     holds("007", Some(7), None)
@@ -107,8 +106,7 @@ fn an_integer_has_its_value_and_its_suffix() {
     holds("99999999999999999999_u8", None, Some(byte))
 }
 
-@test
-fn a_float_keeps_its_digits_without_underscores(heap: Heap) {
+test "a float keeps its digits without underscores" fn(heap: Heap) {
     assert(read("1.5").decimal(heap).as_str() == "1.5")
     assert(read("1_0.2_5e1_0").decimal(heap).as_str() == "10.25e10")
     assert(read("1E+9").decimal(heap).as_str() == "1E+9")
@@ -122,8 +120,7 @@ fn a_float_keeps_its_digits_without_underscores(heap: Heap) {
     assert(!whole.has_point_or_exponent)
 }
 
-@test
-fn a_literal_the_lexer_reported_has_no_value() {
+test "a literal the lexer reported has no value" {
     let texts = ["5u8", "0x", "1__0", "5_", "1.5_i32", "0b1_f32", "5_q", "09a"]
     for text in &texts {
         assert(NumberLiteral.read(*text) is None)

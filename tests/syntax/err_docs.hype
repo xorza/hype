@@ -20,7 +20,7 @@ fn f(
     /// Of a parameter.
     a: i32) { }
 
-@test
+@inline
 /// Below an attribute.
 fn below() { }
 

@@ -10,19 +10,15 @@ struct SystemClock {}
 @default
 impl Clock for SystemClock { fn now(self: &mut Self) -> i64 { 1 } }
 
-@test
-fn returns_nothing() { }
+test "returns nothing" { }
 
-@inline
-@test
-@cold
-pub fn has_other_markers() { }
+/// It is no item of the module's, and takes no name of one.
+test "same" fn() uses Clock { let _now = same() }
 
-@test
-fn uses_an_effect() uses Clock { let _now = Clock.now() }
-
-// It is a function as any other.
-fn calls_one() { returns_nothing() }
+fn same() -> i64 uses Clock { Clock.now() }
+//- other
+// One of a kind in its module.
+test "same" { }
 //- fmt
 @lang(is_test)
 fn is_test(name: &Str) -> bool { true }
@@ -32,5 +28,4 @@ fn no_test() { }
 //- lib/package
 name = "corpus.lib"
 //- lib/main
-@test
-fn of_a_dependency() { }
+test "of a dependency" { }

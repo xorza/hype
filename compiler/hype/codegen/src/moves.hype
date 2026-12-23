@@ -256,8 +256,7 @@ fn in_memory(nth: usize) -> From {
     From.Memory(v(nth))
 }
 
-@test
-fn moves_that_run_at_once_each_read_what_was_there(heap: Heap) {
+test "moves that run at once each read what was there" fn(heap: Heap) {
     // One to its own place is none.
     runs(heap, &[(to: reg(1), from: of(1)), (to: memory(2), from: in_memory(2))], 0)
     // A row goes from its end, whichever way it is given.

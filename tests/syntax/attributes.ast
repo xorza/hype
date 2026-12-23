@@ -1,21 +1,5 @@
 File
   items:
-    Fn visibility=Private asyncness=Plain safety=Safe linkage=Own name=adds_numbers
-      attributes:
-        Attribute
-          value: Name test
-      body: Block
-        statements:
-          Call
-            callee: Name assert
-            args:
-              Binary op=Eq
-                lhs: Call
-                  callee: Name add
-                  args:
-                    Int 2
-                    Int 2
-                rhs: Int 4
     Struct visibility=Private name=File
       attributes:
         Attribute

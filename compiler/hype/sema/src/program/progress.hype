@@ -137,8 +137,7 @@ fn two_modules(heap: Heap) -> (program: Program, b: FileId) {
     (program: program.move(), b:)
 }
 
-@test
-fn a_check_in_steps_finds_what_one_at_once_does(heap: Heap) {
+test "a check in steps finds what one at once does" fn(heap: Heap) {
     let (program: mut whole, ..) = two_modules(heap)
     whole.check()
 

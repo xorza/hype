@@ -215,8 +215,7 @@ fn taken_apart(of: &Checked, name: &Str, held: Held, expected: &[Leaf]) {
     panic("the program has `${name}`")
 }
 
-@test
-fn a_type_is_taken_apart_into_its_scalars(heap: Heap) {
+test "a type is taken apart into its scalars" fn(heap: Heap) {
     let of = Checked.new(heap, TYPES)
     let tag = leaf(0, Access.U8)
     // An `i9` lies in two bytes.

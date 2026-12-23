@@ -537,8 +537,7 @@ pub unsafe fn kill_child(process: i64) -> Result[(), IoError] {
 @intrinsic
 unsafe fn start_data() -> *mut usize
 
-@test
-fn pages_start_where_they_are_asked_to() {
+test "pages start where they are asked to" {
     unsafe {
         // Two in a row with a page between, so one of them has to be moved.
         let first = map(65536, 65536) else panic("no memory")
@@ -561,8 +560,7 @@ unsafe fn ready(file: i32) -> bool {
     unsafe { is_ready(file) } catch _ { panic("it is open") }
 }
 
-@test
-fn a_file_is_ready_where_it_holds_something_or_is_at_its_end() {
+test "a file is ready where it holds something or is at its end" {
     unsafe {
         let pipe = new_pipe() catch _ { panic("a pipe") }
         assert(!ready(pipe.from))

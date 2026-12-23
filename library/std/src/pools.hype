@@ -97,8 +97,7 @@ unsafe fn given(pools: *mut Pools[Mapped], nth: usize, size: usize, align: usize
     unsafe { alloc(pools, nth, Mapped(), size, align) } else panic("no memory")
 }
 
-@test
-fn a_block_goes_back_to_the_pool_it_came_from() {
+test "a block goes back to the pool it came from" {
     unsafe {
         let pages = system.map(65536, PAGE) else panic("no memory")
         let pools: *mut Pools[Mapped] = pages.cast()

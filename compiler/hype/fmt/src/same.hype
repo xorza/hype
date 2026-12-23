@@ -177,8 +177,7 @@ fn comments(heap: Heap, ast: &Ast, text: &Str) -> Vec[&Str] from text {
     comments
 }
 
-@test
-fn only_the_layout_and_the_order_of_uses_may_differ(heap: Heap) {
+test "only the layout and the order of uses may differ" fn(heap: Heap) {
     let before = "use b // b\nuse a\nfn f() { g(1, 2) } // f"
     let ast = Ast.parse(heap, before)
     for after in &[before, "use a\nuse b // b\n\nfn f() {\n    g(\n1, 2,)\n} // f\n"] {

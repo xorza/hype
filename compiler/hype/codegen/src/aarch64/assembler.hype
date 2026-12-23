@@ -1132,8 +1132,7 @@ fn holds(asm: &A64Assembler, expected: &[Inst]) {
     }
 }
 
-@test
-fn a_number_takes_an_instruction_for_each_word_that_is_not_zero(heap: Heap) {
+test "a number takes an instruction for each word that is not zero" fn(heap: Heap) {
     mut asm = A64Assembler.new(heap)
     asm.mov_imm(X9, 0)
     asm.mov_imm(X9, 0x1_0000)
@@ -1158,8 +1157,7 @@ fn a_number_takes_an_instruction_for_each_word_that_is_not_zero(heap: Heap) {
     holds(&asm, &expected)
 }
 
-@test
-fn an_offset_takes_an_instruction_for_each_half(heap: Heap) {
+test "an offset takes an instruction for each half" fn(heap: Heap) {
     mut asm = A64Assembler.new(heap)
     for offset in &[0_u64, 4095, 4096, 4097, 0xff_ffff] {
         asm.offset(ImmOp.Add, X16, SP, *offset)
@@ -1194,8 +1192,7 @@ fn conditional(heap: Heap, gap: usize, is_ahead: bool) -> bool {
     asm.finish()
 }
 
-@test
-fn a_conditional_branch_reaches_1_mib_each_way(heap: Heap) {
+test "a conditional branch reaches 1 MiB each way" fn(heap: Heap) {
     // 19 bits with a sign: 2^18 - 1 instructions ahead, with the branch itself one of
     // them, and 2^18 back.
     assert(conditional(heap, (1 << 18) - 2, true))

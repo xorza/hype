@@ -134,8 +134,7 @@ export fn file_of(heap: Heap, text: &Str) -> SourceFile {
     }
 }
 
-@test
-fn an_offset_is_a_line_and_a_column_of_characters(heap: Heap) {
+test "an offset is a line and a column of characters" fn(heap: Heap) {
     // "é" is bytes 1..3, the second line starts at 5 and the third, which is empty, at 8.
     let file = file_of(heap, "aéb\nc\r\n")
     let cases = [
@@ -156,8 +155,7 @@ fn an_offset_is_a_line_and_a_column_of_characters(heap: Heap) {
     }
 }
 
-@test
-fn a_line_ends_before_its_line_end(heap: Heap) {
+test "a line ends before its line end" fn(heap: Heap) {
     let file = file_of(heap, "ab\nc\r\n\nd")
     let ends = [
         (start: 0_usize, end: 2_usize),
@@ -172,8 +170,7 @@ fn a_line_ends_before_its_line_end(heap: Heap) {
     }
 }
 
-@test
-fn a_place_prints_from_1(heap: Heap) {
+test "a place prints from 1" fn(heap: Heap) {
     let file = file_of(heap, "ab\nc")
     assert(String.from(heap, file.position(0)).as_str() == "a.hype:1:1")
     assert(String.from(heap, file.position(4)).as_str() == "a.hype:2:2")

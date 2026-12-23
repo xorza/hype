@@ -1638,6 +1638,15 @@
                     {
                       "type": "SYMBOL",
                       "name": "impl"
+                    },
+                    {
+                      "type": "ALIAS",
+                      "content": {
+                        "type": "SYMBOL",
+                        "name": "_quoted"
+                      },
+                      "named": true,
+                      "value": "type"
                     }
                   ]
                 }
@@ -1690,6 +1699,10 @@
           }
         ]
       }
+    },
+    "_quoted": {
+      "type": "PATTERN",
+      "value": "\"[^\"\\n]+\""
     },
     "_braced": {
       "type": "PATTERN",
@@ -2339,8 +2352,17 @@
                     "content": {
                       "type": "ALIAS",
                       "content": {
-                        "type": "SYMBOL",
-                        "name": "_name"
+                        "type": "CHOICE",
+                        "members": [
+                          {
+                            "type": "SYMBOL",
+                            "name": "_name"
+                          },
+                          {
+                            "type": "SYMBOL",
+                            "name": "_quoted"
+                          }
+                        ]
                       },
                       "named": true,
                       "value": "name"
@@ -2383,6 +2405,15 @@
                 "content": {
                   "type": "SYMBOL",
                   "name": "_braced"
+                },
+                "named": true,
+                "value": "name"
+              },
+              {
+                "type": "ALIAS",
+                "content": {
+                  "type": "SYMBOL",
+                  "name": "_quoted"
                 },
                 "named": true,
                 "value": "name"

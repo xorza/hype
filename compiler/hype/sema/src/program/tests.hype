@@ -50,8 +50,7 @@ fn checks_within(heap: Heap, main: &Str, limits: Limits, expected: &Str) {
     assert(rendered(&program).as_str() == expected)
 }
 
-@test
-fn a_comptime_value_is_computed_within_its_fuel(heap: Heap) {
+test "a `comptime` value is computed within its fuel" fn(heap: Heap) {
     // `_0 = 1_i32`, then `return`: two steps.
     let main = "comptime ONE = 1_i32"
     mut limits = RUN
@@ -67,8 +66,7 @@ fn a_comptime_value_is_computed_within_its_fuel(heap: Heap) {
     checks_within(heap, main, limits, error)
 }
 
-@test
-fn a_comptime_for_is_unrolled_within_its_turns(heap: Heap) {
+test "a `comptime for` is unrolled within its turns" fn(heap: Heap) {
     // Two fields, and inside each turn the two again: 2 + 2 * 2 turns.
     let main = """
         struct Pair { a: i32, b: i32 }
@@ -95,8 +93,7 @@ fn a_comptime_for_is_unrolled_within_its_turns(heap: Heap) {
     checks_within(heap, main, limits, error)
 }
 
-@test
-fn instances_past_the_bound_are_reported_at_the_call_that_makes_the_next(heap: Heap) {
+test "instances past the bound are reported at the call that makes the next" fn(heap: Heap) {
     // `main` and the three instances it makes are four: `both[i64]` makes the fifth, and one
     // more is the whole program.
     let main = """
@@ -144,8 +141,7 @@ fn told_in_an_editor(heap: Heap, manifest: &Str, main: &Str, b: &Str) -> String 
     told
 }
 
-@test
-fn an_item_with_a_syntax_error_has_no_other_and_the_rest_has_its_own(heap: Heap) {
+test "an item with a syntax error has no other and the rest has its own" fn(heap: Heap) {
     let named = "name = \"test.program\""
     let cases = [
         // `true` is no `u8` in both.
