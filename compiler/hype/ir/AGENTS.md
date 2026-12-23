@@ -1,0 +1,98 @@
+# ir
+
+Decisions of the form an executable's code goes through, and of the steps that make it do less. The compiler in Hype alone
+has them. What an architecture makes of the form is [`codegen`](../codegen/AGENTS.md)'s. The numbers are
+[measured](../../../.notes/research/2026-12-23-optimizing-backend.md).
+
+```text
+Mir ─build→ form ─rewrite, thread, join→ form ─inline, callees first, and again→ form ─search→ form → codegen
+```
+
+## What it takes for true
+
+- **What a program does stays the same, its panics too.** The first check that fails is the one that panics, at the line
+  written, and one whose result nobody reads still panics. A check goes only where it cannot fail or the same one passed
+  before. Floats are computed as written, with nothing reordered or fused.
+- **Only what holds of every program.** A local whose address goes nowhere is changed by nothing else, and data known at
+  compile time is never written. A store through a pointer, a call and an atomic operation end what was known of all other
+  memory.
+- **Nothing is taken from a `&` or a `&mut`**, as nothing tells the compiler yet what is changed behind a `&`, as in a
+  `Mutex`. All that references promise is worth 2% to the compiler in Rust.
+- **A NaN is computed where the program runs**, as machines give it different bits, and a build is the same on all.
+
+## The form
+
+- **One form from the `Mir` to the machine code, in SSA, in blocks.** Refused: a second form for the machine, as [B3's
+  Air](https://webkit.org/blog/5852/introducing-the-b3-jit-compiler/), a second set of tables, printer and verifier; a
+  graph with no blocks, which [V8 left](https://v8.dev/blog/leaving-the-sea-of-nodes) and compiled twice as fast.
+- **A block has parameters, and a jump gives them**, as Swift's SIL and Cranelift's form. Refused: phis, whose order at a
+  block's start and whose place per edge are rules to remember.
+- **A check is an instruction, `Check`, and arithmetic that may overflow is one too.** So a block goes on through a panic,
+  as nothing runs after one. As Cranelift's
+  [`trapz`](https://docs.rs/cranelift-codegen/latest/cranelift_codegen/ir/trait.InstBuilder.html#method.trapz). Refused: a
+  branch to a block that panics, two more blocks for each `a + b`, which every step walks.
+- **An instruction gives one value, and what a call gives are `Given` instructions right after it**, as QBE's and Go's
+  form have one result each. Refused: a run of results for each instruction, an index more to every use.
+- **A constant and an address are made again wherever they are read**, so where they stand in the form says nothing.
+- **Where an instruction was written is a node of the tree, and no offset**, as the line a panic prints and the one a
+  debugger steps to differ, and both come from the node.
+- **What a value is made of is said once, by `leaves`**: its scalars, at their offsets, where no two overlap in part. It
+  decides which copies become loads and stores, and how a value is passed. A value of many is copied as memory.
+- **A value of few leaves is passed and returned in registers, a leaf each**, so an `Option[&T]` is two. Refused: the address
+  of a copy, a store and a load for each `next()`; System V's classes, which are for C.
+- **A closure is passed by its address however small**, as a function called through a table is given it where it is.
+- **An argument that leaves a local is lent where it lies**, and the callee owns that memory. Refused: a copy for each, as
+  C's conventions ask.
+- **`--dump ir` prints it, and `--verify` holds each step's result to be well formed**: `tests/ir/` keeps what small
+  functions become, each `@cold`, so that it is seen by itself.
+
+## Doing less
+
+- **A step writes a new function and changes none.** Each instruction goes through one `push` that folds constants,
+  simplifies, and finds an equal one computed before it, so every step simplifies what it makes. Two buffers a thread, no
+  allocation once they are large. My own choice, for flat tables. Refused: edits in place, which need links between
+  instructions and leave holes. Cost: a copy a step.
+- **One walk down the tree of dominators does it all**: the pieces, the constants, an equal value found before, and what a
+  branch or a check says of the blocks under it, in a table that forgets as the walk leaves a block. As LLVM's
+  [EarlyCSE](https://github.com/llvm/llvm-project/blob/main/llvm/lib/Transforms/Scalar/EarlyCSE.cpp). Refused: a step for
+  each, each a copy of the function.
+- **Every local starts in a slot, and the walk makes values of the slots whose address goes nowhere**, piece by piece, until
+  the address of none is in another, and again after inlining, when the `&self` of a method is gone. A block takes a piece
+  as a parameter where the [dominance frontiers](https://www.cs.utexas.edu/~pingali/CS380C/2010/papers/ssaCytron.pdf) say so
+  and something reads it after. Refused: values made straight from the `Mir`, a second way to the same end; [Braun et
+  al.](https://c9x.me/compile/bib/braun13cc.pdf), who give a loop its parameters before its end is known and take back those
+  not needed, an edit of what is written.
+- **A load gives what is known to be there**, by a load or a write before it, up to a write that may change it. Two addresses
+  are apart where they are of two slots, of a slot and what the function is given, or of one base with other offsets; no type
+  says so. A copy is known as one, so a load from it reads where it came from. Refused: a graph of memory's versions, as
+  LLVM's `MemorySSA`, for what a list of 24 does.
+- **A jump that knows how the next block goes on goes there itself**, by a copy of that block of up to 6 instructions, as
+  LLVM's [`JumpThreading`](https://github.com/llvm/llvm-project/blob/main/llvm/lib/Transforms/Scalar/JumpThreading.cpp),
+  whose limit is 6 too. A block that a loop begins with is not copied, or the loop is entered in two places.
+- **A chain of 6 tests or more of one value is a binary search**, made last, as a chain says more to the other steps. Go's
+  [switches](https://github.com/golang/go/blob/master/src/cmd/compile/internal/walk/switch.go) are searches too. Refused: a
+  table of jumps, a jump whose way a processor guesses worse and a kind of data more, until a program measures a need.
+- **Cases that differ by their own word alone become one test of two values**, so a derived `Eq` of an enum is one comparison.
+- **A number's least and most, by the tests that held, take away checks**: `i < n` that of `xs[i]` and of `i + 1`. Of numbers
+  without a sign alone. Refused: how two numbers are related, but for `a >= b` before `a - b`.
+- **A step that no other needs stays only where the compiler checks itself 1% faster by it.** Refused so: values a loop
+  computes anew taken before it, as 2% of the instructions of inner loops could go; vectorizing and unrolling, worth nothing
+  to this program.
+- **The backend takes at most half of the time a build of the compiler takes**, both packages of it: 35% now.
+
+## Inlining
+
+- **On the form, callees before callers.** A callee is finished first, so its real size is known and it is not simplified
+  again for each caller. As LLVM and [Cranelift](https://fitzgen.com/2025/11/19/inliner.html) do. Refused: on the `Mir`,
+  as rustc does before LLVM, whose sizes say little: a method of one line is mostly storage and copies.
+- **A step of its own, which copies and no more**, and the walk simplifies after it. Refused: that walk itself, which would
+  keep two functions' state at once.
+- **The call graph is taken a layer at a time, each layer by all threads**, its largest function first. A function depends on
+  its callees alone, so the bytes do not depend on how the threads ran. Functions that call each other in a ring stay calls.
+- **By size: 30 instructions, 120 with `@inline`, any size where it is the only call**, and none into a function past 10,000.
+  At 20 the compiler is slower, and at 50 its executable is twice the size for nothing.
+- **One of a frame over 1 KiB stays a call**, as its callers would keep that memory while they call others, and one that
+  calls itself would go less deep. My own number.
+- **A call through a table that is known is a call of the function**, and then goes in as any other. So `xs.each(|x| …)`
+  and `lock(|c| …)` end with no call, once `each` is in its caller. A table counts as a call in the graph, so the closure
+  is ready.

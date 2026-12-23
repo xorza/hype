@@ -16,7 +16,7 @@ file it shows.
 
 - **A command of the one executable**, as [Gleam's](https://gleam.run/documentation/language-server-reference/) and
   [Deno's](https://docs.deno.com/runtime/reference/lsp_integration/). Refused: written in Rust first, by which the
-  server is written twice. Cost: it waits for the optimizing backend.
+  server is written twice.
 - **A new program at each change, never a changed one**: the texts are kept in memory, and declarations are read again.
   Refused: queries that remember what they read, as rust-analyzer's, which pay for a language whose names are found
   through macros and globs ([matklad](https://matklad.github.io/2026/02/25/against-query-based-compilers.html)); trees kept

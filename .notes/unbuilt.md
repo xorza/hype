@@ -59,7 +59,7 @@ what is never written there.
   package is checked, used or not, so one `async fn` in `std` ends the compiler's own build. A pin on an older `std`
   is a folder here, as the compiler in Rust fetches nothing. A package of their own is the other way.
 
-## After the optimizing backend
+## What the optimizer may learn
 
 - **A tag hidden in a value the payload cannot take, and fields moved within a struct not marked `@layout(c)`**, change
   `size_of`, so both compilers change with them.
@@ -67,7 +67,7 @@ what is never written there.
   it of such storage today: `Mutex` casts a pointer to an ordinary field. As Rust's
   [`UnsafeCell`](https://doc.rust-lang.org/std/cell/struct.UnsafeCell.html). All that references promise is worth
   [2%](research/2026-12-23-optimizing-backend.md#what-each-optimization-is-worth), so the
-  [backend](proposal-optimizing-backend.md) does without.
+  [backend](../compiler/hype/ir/AGENTS.md) does without.
 
 ## More targets
 

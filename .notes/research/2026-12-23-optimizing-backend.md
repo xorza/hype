@@ -1,7 +1,7 @@
 # What an optimizing backend is worth, and what small ones do (2026-12-23)
 
 Measured on a high-end x86-64 laptop CPU, the least of three runs, of `check` over the compiler in Hype: 12,454 functions
-with a body, of which an executable holds 9,677. Facts for [the proposal](../proposal-optimizing-backend.md).
+with a body, of which an executable holds 9,677. Facts for [`ir`](../../compiler/hype/ir/AGENTS.md).
 
 ## The gap is the code, not the port
 

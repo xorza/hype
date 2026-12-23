@@ -22,7 +22,8 @@ From the text of a package to every error in it, to its executable and to its te
 - **The edges need no test here**: each manifest states them, and a package that names another without it does not
   check. Cost: an edge added to a manifest is seen by review alone, where Rust's is stated twice.
 - **It parts from that design at the optimizing backend**, which it alone has, as `DESIGN.md` makes the one in
-  Rust the reference. An optimized program is held to the output the reference's gives.
+  Rust the reference: [`ir`](ir/AGENTS.md) and [`codegen`](codegen/AGENTS.md) have their own decisions. An optimized
+  program is held to the output the reference's gives.
 - **What Rust writes with macros is written with reflection**: `node.hype`'s `Field` goes through
   `Self.variants` and `v.fields` to store a node, read it back and print it. Refused: a generated file, a
   second source of the node list.
@@ -32,12 +33,6 @@ From the text of a package to every error in it, to its executable and to its te
   repository, this one among them, and changed copies of the cases. Refused: the expected files alone, which say
   nothing of a program with no case. A change of a stage is made in both, but for a new feature of the language, which
   is made here alone, as `DESIGN.md` has it: its cases hold it.
-- **A small function goes into its callers, on the `Ir`, callees first**, so what is counted of each is the code it ends
-  as. One of 40 instructions does, or of 120 with `@inline`, or any that is called once, and none that calls itself, is
-  `@cold`, or has a frame of over 1 KiB, which its caller would keep. The numbers are
-  [measured](../../.notes/research/2026-12-23-optimizing-backend.md#inlining). Functions are taken a layer of the call
-  graph at a time by all threads, so the bytes do not depend on how those ran. Refused: on the `Mir`, as rustc does before
-  LLVM, where a method of one line is mostly storage and copies.
 - **An executable is held to what its case prints**, the `.out` the reference's gives, and to a check of its
   own registers, `build --verify`, which no help names. Refused: the same bytes, as this backend optimizes and the
   reference's does not.
