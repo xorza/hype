@@ -1,6 +1,6 @@
 # Parameters no field names, and a heap in comptime: facts (2026-12-23)
 
-What [the proposal](../proposal-phantom-and-comptime-heap.md) rests on. Each names its source; nothing here is a decision.
+What `@exact` and a `comptime` binding that is given the heap rest on, in [`DESIGN.md`](../DESIGN.md). Each names its source; nothing here is a decision.
 
 ## A type parameter that no field names
 

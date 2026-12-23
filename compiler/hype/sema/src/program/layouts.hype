@@ -23,6 +23,11 @@ use syntax.number_type.{BitWidth, IntType, Signedness, U8}
 use value.layout.{BOOL, CHAR, EMPTY, Layout, POINTER, WIDE_POINTER}
 use value.scalar.{Repr, Scalar}
 
+/// The layout of a type in a checked body, which has one.
+pub fn known_layout(program: &Program, ty: TyId) -> Layout {
+    layout(program, ty) else { panic("a type in a checked body has a layout") }
+}
+
 /// How a value of a type in a checked body is held.
 export fn repr(program: &Program, ty: TyId) -> Repr {
     match program.types[ty] {

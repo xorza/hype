@@ -7,7 +7,7 @@ use syntax::{Asyncness, BinaryOp, IntType, Node, NodeId, NodeList, Safety, Unary
 use crate::check::statement::ArmValues;
 use crate::check::{Checker, Expect, LoopFrame, Marks};
 use crate::hir::{Expr, ExprId};
-use crate::machine::{ExternCall, Machine, Outcome, Returned};
+use crate::machine::{BlockData, ExternCall, Machine, Outcome, Returned, Unkept};
 use crate::mir::Mir;
 use crate::program::Program;
 use crate::program::audience::Audience;
@@ -70,15 +70,28 @@ impl Checker<'_> {
                     let value = ComptimeValue::Value(program.values.intern(value));
                     return Ok(Comptime { ty, value });
                 }
-                Ok(Returned::Constant(value)) => {
-                    let global = program.push_global(Some(def), ty, &value);
-                    let value = ComptimeValue::Global(global);
-                    return Ok(Comptime { ty, value });
+                Ok(Returned::Constant { value, blocks }) => {
+                    let kept = if blocks.is_empty() {
+                        None
+                    } else {
+                        program.moved_behind(ty)
+                    };
+                    if let Some(kept) = kept {
+                        SemaError::ComptimeMoved { def, ty: kept }
+                    } else {
+                        for BlockData { align, data } in &blocks {
+                            program.push_block(*align, data);
+                        }
+                        let global = program.push_global(Some(def), ty, &value);
+                        let value = ComptimeValue::Global(global);
+                        return Ok(Comptime { ty, value });
+                    }
                 }
-                Ok(Returned::Reference) => SemaError::Unsupported {
+                Err(Unkept::Reference) => SemaError::Unsupported {
                     at: program.def_location(def),
                 },
-                Err(what) => SemaError::ComptimeUndefined {
+                Err(Unkept::Held) => SemaError::ComptimeHeld { def },
+                Err(Unkept::Undefined(what)) => SemaError::ComptimeUndefined {
                     def,
                     what,
                     inside: program.def_location(def),

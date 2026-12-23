@@ -1,6 +1,7 @@
 //! A text that owns its bytes and grows.
 
 use alloc.{Alloc, Heap}
+use box.Box
 use cmp.{Eq, Ord, Ordering}
 use fmt.{Show, Writer}
 use hash.{Hash, Hasher}
@@ -33,6 +34,15 @@ impl[A: Alloc] String[A] {
     export fn as_str(self: &Self) -> &Str {
         // The bytes are of a `Str`, or were read as one.
         unsafe { Str.from_bytes_unchecked(self.bytes.as_slice()) }
+    }
+
+    /// The text in memory that has room for no more.
+    export fn into_box(self: Self) -> Box[Str, A] {
+        let String(bytes:) = self.move()
+        let (pointer:, alloc:) = bytes.into_box().into_parts()
+        // The bytes are of a `Str`, or were read as one.
+        let text: *Str = unsafe { Str.from_bytes_unchecked(&*pointer) }
+        unsafe { Box.from_parts(text.cast_mut(), alloc.move()) }
     }
 
     /// How many bytes it has.

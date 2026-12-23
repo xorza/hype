@@ -7,6 +7,7 @@ use core.map.Map
 use core.marker.Copy
 use core.panic.{assert, panic, unreachable}
 use core.vec.Vec
+use machine.kept.Kept
 use machine.memory.{AllocationId, BYTES_MAX, Full, Memory, Pointer, Written}
 use mir.{Block, BlockId, ENTRY, LocalId, Mir, Operand, Place, RESULT, Rvalue}
 use program.Program
@@ -18,8 +19,8 @@ use program.instances.instance
 use program.intrinsic.Intrinsic
 use program.lang.PLACED
 use program.layouts.{
-    array_len, elem, field_slot, holds_table, layout, range_ty, repr, second_word, stride, tag,
-    variant_field_slot,
+    array_len, elem, field_slot, holds_table, known_layout, layout, range_ty, repr, second_word,
+    stride, tag, variant_field_slot,
 }
 use program.ownership.is_unsized
 use program.package.Symbol
@@ -69,11 +70,30 @@ pub struct Machine {
 pub enum Returned {
     /// A number, a `bool`, `()`, or a `&Str` that is a string literal's text whole.
     Value(value: Value),
-    /// A value whose references are all to data of the program.
-    Constant(value: Constant),
-    /// A value that refers to a block of the heap or to a function, which no data stands for.
-    Reference,
+    /// A value whose references are all to data of the program, or to blocks of the heap that were
+    /// not freed. `blocks` are the program's next globals, in their order: each refers to those
+    /// before it alone.
+    Constant(value: Constant, blocks: Vec[BlockData]),
 }
+
+/// Why comptime keeps nothing of what the function called first returned.
+@derive(Copy, Eq)
+pub enum Unkept {
+    Undefined(value: Undefined),
+    /// It refers to a function or to a table of them, which no data stands for.
+    Reference,
+    /// It refers to a block of the heap by a pointer or by a `&mut`, as what frees one does.
+    Held,
+}
+
+impl From[Undefined] for Unkept {
+    fn from(what: Undefined) -> Self {
+        Unkept.Undefined(what)
+    }
+}
+
+/// What the result refers to of a block of the heap, from the block's start on, as data.
+pub struct BlockData { pub align: u64, pub data: Constant }
 
 @derive(Copy)
 struct Frame {
@@ -617,22 +637,41 @@ impl Machine {
         if self.globals.get(&global) is Some(at) {
             return *at
         }
-        let (ty:, bytes:, links:) = program.global(global)
-        let layout = layout(program, ty) else { panic("a constant's type is no error") }
-        // Data refers only to what was made before it, so this ends.
-        mut pointers = Vec.new(program.heap)
-        for link in links {
-            mut to = match link.target {
-                .Text(text) => self.literal(program, text).pointer,
-                .Global(global) => self.global(program, global),
+        // Each waits for what it refers to, which was made before it, so this ends.
+        mut open = Vec.from(program.heap, [global])
+        while open.last() is Some(next) {
+            let next = *next
+            let waiting = open.len()
+            let (ty:, bytes:, links:) = program.global(next)
+            mut pointers = Vec.new(program.heap)
+            for link in links {
+                mut to = match link.target {
+                    .Text(text) => self.literal(program, text).pointer,
+                    .Global(target) => match self.globals.get(&target) {
+                        Some(at) => *at,
+                        None => {
+                            open.push(target)
+                            continue
+                        },
+                    },
+                }
+                to.offset = link.offset
+                pointers.push(Written(at: link.at, to:))
             }
-            to.offset = link.offset
-            pointers.push(Written(at: link.at, to:))
+            if open.len() > waiting {
+                continue
+            }
+            open.pop().drop()
+            if self.globals.contains(&next) {
+                continue
+            }
+            let layout = layout(program, ty) else { panic("a constant's type is no error") }
+            let at = self.memory.data(bytes, layout.align, pointers.move())
+            self.held.push(Some(LinkTarget.Global(next)))
+            self.globals.insert(next, at).drop()
         }
-        let at = self.memory.data(bytes, layout.align, pointers.move())
-        self.held.push(Some(LinkTarget.Global(global)))
-        self.globals.insert(global, at).drop()
-        at
+        let at = self.globals.get(&global) else { panic("it was made last") }
+        *at
     }
 
     /// Reads each operand of an external call as the call would: what has no such value is
@@ -742,9 +781,9 @@ impl Machine {
     }
 
     /// What the function called first returned, of the type `ty`.
-    pub fn result(self: &Self, program: &Program, ty: TyId) -> Result[Returned, Undefined] {
+    pub fn result(self: &Self, program: &Program, ty: TyId) -> Result[Returned, Unkept] {
         if holds_table(program, ty) {
-            return Ok(Returned.Reference)
+            fail Unkept.Reference
         }
         let at = self.result else { panic("the function called first returned") }
         let size = Machine.size(program, ty)
@@ -753,7 +792,7 @@ impl Machine {
             .Scalar(scalar) => {
                 // The address of a pointer, which no number is known for.
                 if self.memory.has_pointers(at, size) {
-                    return Ok(Returned.Reference)
+                    fail Unkept.Reference
                 }
                 let bits = self.memory.read(at, scalar.size())?
                 let bits = match scalar {
@@ -763,21 +802,12 @@ impl Machine {
                 return Ok(Returned.Value(scalar.value(bits)))
             },
         }
-        mut links = Vec.new(program.heap)
-        for pointer in &self.memory.pointers(at, size) {
-            let held = match self.memory.data_at(pointer.to)? {
-                Some(nth) => self.held[nth],
-                None => None,
-            }
-            let target = held else { return Ok(Returned.Reference) }
-            links.push(GlobalLink(at: pointer.at, target:, offset: pointer.to.offset))
-        }
-        links.as_mut_slice().sort_by(|a, b| a.at.cmp(&b.at))
-        if self.whole_text(program, ty, links.as_slice())? is Some(text) {
+        let kept = Kept.new(&self.memory, self.held.as_slice(), program, at, ty)?
+        let value = kept.value()?
+        if self.whole_text(program, ty, value.links.as_slice())? is Some(text) {
             return Ok(Returned.Value(Value.Text(text)))
         }
-        let bytes = self.memory.copied_out(at, size)?
-        Ok(Returned.Constant(Constant(bytes: bytes.move(), links: links.move())))
+        Ok(Returned.Constant(value: value.move(), blocks: kept.blocks()?))
     }
 
     /// The text the result of the type `ty` refers to, whose references are `links`, where it is
@@ -1212,11 +1242,6 @@ impl Machine {
         second.offset += PAIR_SECOND
         self.memory.write(second, USIZE.size(), len)
     }
-}
-
-/// The layout of a type in a checked body, which has one.
-fn known_layout(program: &Program, ty: TyId) -> Layout {
-    layout(program, ty) else { panic("a type in a checked body has a layout") }
 }
 
 /// The allocation of a local of the call whose locals start at `locals`.

@@ -1164,6 +1164,15 @@ pub(crate) enum SemaError {
     ComptimeSyscall {
         def: DefId,
     },
+    /// A comptime value, `def`, that has a pointer or a `&mut` to a block of the heap.
+    ComptimeHeld {
+        def: DefId,
+    },
+    /// A comptime value, `def`, that refers to a block of the heap and to a `ty`, which is not `Copy`.
+    ComptimeMoved {
+        def: DefId,
+        ty: TyId,
+    },
     /// What the function of a `comptime` value has beside its heap and its result, or the function,
     /// where it takes no heap.
     ComptimeFnShape {
@@ -3891,6 +3900,23 @@ impl SemaError {
                 );
                 (message, program.def_location(def))
             }
+            Self::ComptimeHeld { def } => (
+                format!(
+                    "{} holds memory of the heap, which ends with its computing: `Box.leak` \
+                     gives what lives on",
+                    comptime(def)
+                ),
+                program.def_location(def),
+            ),
+            Self::ComptimeMoved { def, ty } => (
+                format!(
+                    "{} refers to {} that comptime code made, which is no data of the program, as it \
+                     is not `Copy`",
+                    comptime(def),
+                    program.ty_phrase(ty)
+                ),
+                program.def_location(def),
+            ),
             Self::ComptimeFnShape { at } => (
                 String::from(
                     "the function of a `comptime` value is `fn(heap: Heap) -> T { }`, with nothing else",

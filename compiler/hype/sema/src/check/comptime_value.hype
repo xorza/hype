@@ -24,6 +24,7 @@ use program.instances.{RunBy, reach_instances}
 use program.lang.LangItem
 use program.names.run_place
 use program.options.SetOption
+use program.ownership.moved_behind
 use program.package.Symbol
 use program.reflected.Reflected
 use program.reported.Reported
@@ -67,13 +68,22 @@ pub fn evaluate(
                     let value = ComptimeValue.Value(program.values.intern(value))
                     return Comptime(ty:, value:)
                 },
-                Ok(.Constant(value)) => {
-                    let global = program.push_global(Some(def), ty, &value)
-                    let value = ComptimeValue.Global(global)
-                    return Comptime(ty:, value:)
+                Ok(.Constant(value:, blocks:)) => {
+                    let kept = if blocks.is_empty() { None } else { moved_behind(program, ty) }
+                    if kept is Some(kept) {
+                        SemaError.ComptimeMoved(def:, ty: kept)
+                    } else {
+                        for block in &blocks {
+                            program.push_block(block.align, &block.data)
+                        }
+                        let global = program.push_global(Some(def), ty, &value)
+                        let value = ComptimeValue.Global(global)
+                        return Comptime(ty:, value:)
+                    }
                 },
-                Ok(.Reference) => SemaError.Unsupported(program.def_location(def)),
-                Err(what) => SemaError.ComptimeUndefined(
+                Err(.Reference) => SemaError.Unsupported(program.def_location(def)),
+                Err(.Held) => SemaError.ComptimeHeld(def),
+                Err(.Undefined(what)) => SemaError.ComptimeUndefined(
                     def:,
                     what:,
                     inside: program.def_location(def),

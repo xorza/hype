@@ -256,6 +256,12 @@ Each step ends with the gate green, and the rules it builds go to `DESIGN.md`, `
    10,000 of them, beside Go's and Tokio's on the same machine.
 10. **The documents**, and this deleted.
 
+## Decisions
+
+- **The parser of the editors' grammar is generated once, with the last change of the syntax**, as each is 14 MB in the history. The
+  machine that did this work has the CLI of tree-sitter 0.26.9 and `check_grammars.py` names 0.27.3, which this work may not install:
+  the older one's parser is committed, and `tree-sitter generate --js-runtime native` by 0.27.3 in the four grammars is left to do.
+
 ## To test
 
 - A `race` where both have ended, each with a stream; a task stopped before, during and after a wait.

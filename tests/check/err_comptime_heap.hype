@@ -4,6 +4,8 @@ unsafe = true
 //- main
 // The function of a `comptime` value takes the heap and nothing else, in a module and in a body.
 use core.alloc.{Alloc, Heap}
+use core.box.Box
+use core.sync.Atomic
 use core.vec.Vec
 use core.marker.Send
 
@@ -34,6 +36,15 @@ comptime HELD = fn(heap: Heap) -> Vec[i32] {
     mut list = Vec.new(heap)
     list.push(1_i32)
     list.move()
+}
+
+comptime BOXED = fn(heap: Heap) -> Box[i32] { Box.new(heap, 1) }
+// Nor is what it leaks and could be changed, or would end: an `Atomic`, a list.
+comptime ATOMIC = fn(heap: Heap) -> &Atomic[i32] { Box.new(heap, Atomic.new(1_i32)).leak() }
+comptime LISTS = fn(heap: Heap) -> &[Vec[i32]] {
+    mut lists: Vec[Vec[i32]] = Vec.new(heap)
+    lists.push(Vec.new(heap))
+    lists.into_box().leak()
 }
 
 comptime FREED = fn(heap: Heap) -> u8 {

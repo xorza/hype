@@ -65,7 +65,7 @@ pub(crate) struct Allocation {
 }
 
 /// A place in memory: in an allocation, during one of its lives.
-#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Hash)]
 pub(crate) struct Pointer {
     base: Base,
     life: u64,
@@ -73,7 +73,7 @@ pub(crate) struct Pointer {
 }
 
 /// The allocation a pointer points into.
-#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Hash)]
 enum Base {
     /// The program's data, which is not written to.
     Data(AllocationId),
@@ -85,6 +85,26 @@ enum Base {
     /// byte alone, as Rust's
     /// [`without_provenance`](https://doc.rust-lang.org/std/ptr/fn.without_provenance.html).
     Number,
+}
+
+impl Pointer {
+    /// Where the allocation it points into starts, in the same life.
+    pub(crate) const fn start(self) -> Self {
+        Self { offset: 0, ..self }
+    }
+
+    /// The place `size` bytes further on, inside the same value.
+    pub(crate) const fn moved(self, size: u64) -> Self {
+        Self {
+            offset: self.offset + size,
+            ..self
+        }
+    }
+
+    /// Whether it is made of a number, and so points into nothing.
+    pub(crate) const fn is_number(self) -> bool {
+        matches!(self.base, Base::Number)
+    }
 }
 
 /// More bytes than the memory holds: [`Memory::BYTES_MAX`].
@@ -361,6 +381,16 @@ impl Memory {
         let end = end.ok_or(Undefined::OutOfBounds)?;
         // Both are inside a buffer, whose length is a `usize`.
         Ok(at.offset as usize..end as usize)
+    }
+
+    /// Whether the `size` bytes from `at` on are there, or what is wrong with them.
+    pub(crate) fn check(&self, at: Pointer, size: u64) -> Result<(), Undefined> {
+        self.range(at, size).map(|_| ())
+    }
+
+    /// What the start of the allocation `at` points into is aligned to.
+    pub(crate) fn align(&self, at: Pointer) -> u64 {
+        self.allocation(at.base).align
     }
 
     /// [`range`](Self::range) of the bytes that are to be written: none of the program's data.

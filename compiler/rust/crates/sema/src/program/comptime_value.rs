@@ -5,7 +5,7 @@ use core::fmt::Write as _;
 use core::ops::Range;
 
 use collections::{Id, index};
-use syntax::IntType;
+use syntax::{BitWidth, IntType, Signedness};
 
 use crate::program::Program;
 use crate::program::def::DefId;
@@ -97,6 +97,29 @@ impl Program {
         })
     }
 
+    /// What a block of the heap held, as data: an array of numbers of the size it is aligned to.
+    pub(crate) fn push_block(&mut self, align: u64, data: &Constant) {
+        let width = u8::try_from(align * 8).ok().and_then(BitWidth::new);
+        let int = IntType::Bits {
+            signedness: Signedness::Unsigned,
+            width: width.expect("a value is aligned to 8 bytes at most"),
+        };
+        let elem = self.types.intern(TyKind::Int(int));
+        let size = u64::from(index::from_usize(data.bytes.len()));
+        self.push_list(elem, size / align, data);
+    }
+
+    /// `len` values of the type `elem` as data, one after another.
+    fn push_list(&mut self, elem: TyId, len: u64, values: &Constant) -> GlobalId {
+        let len = self.values.intern(Value::Int {
+            ty: IntType::Usize,
+            bits: len,
+        });
+        let array = self.types.intern(TyKind::Array { elem, len });
+        self.fill(array);
+        self.push_global(None, array, values)
+    }
+
     /// A slice of `texts` as data, of the type `ty`, a `&[&Str]`.
     pub(crate) fn push_texts(&mut self, ty: TyId, texts: &[String]) -> GlobalId {
         /// The bytes of a reference to a text or a slice: where it is, and its length.
@@ -118,13 +141,7 @@ impl Program {
                 .extend(u64::from(index::from_usize(text.len())).to_le_bytes());
         }
         let count = u64::from(index::from_usize(texts.len()));
-        let len = self.values.intern(Value::Int {
-            ty: IntType::Usize,
-            bits: count,
-        });
-        let array = self.types.intern(TyKind::Array { elem: text, len });
-        self.fill(array);
-        let array = self.push_global(None, array, &value);
+        let array = self.push_list(text, count, &value);
         let mut bytes = vec![0; REFERENCE / 2];
         bytes.extend(count.to_le_bytes());
         let links = vec![GlobalLink {

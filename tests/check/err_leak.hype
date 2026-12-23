@@ -1,0 +1,37 @@
+//- package
+name = "corpus.err_leak"
+//- main
+// What a leaked value refers to ends as it does without, and `forget` takes nothing that is closed by hand.
+use core.alloc.Heap
+use core.arena.Arena
+use core.box.Box
+use core.mem.forget
+use core.vec.Vec
+
+fn of_arena(heap: Heap) -> &[i64] {
+    let arena = Arena.new(heap)
+    let list = Vec.from(&arena, [1_i64])
+    list.into_box().leak()
+}
+
+fn of_local(heap: Heap) -> &[&i64] {
+    let near = 1_i64
+    let list = Vec.from(heap, [&near])
+    list.into_box().leak()
+}
+
+fn as_static(number: Box[i64, &Arena]) -> &i64 from static { number.leak() }
+
+@must_close
+struct File { fd: i32 }
+
+fn unclosed(file: File) {
+    forget(file.move())
+}
+
+fn used_after(number: Box[i64]) -> i64 {
+    forget(number.move())
+    *number
+}
+
+fn main() { }

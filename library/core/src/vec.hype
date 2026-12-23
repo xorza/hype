@@ -1,10 +1,11 @@
 //! A growing run of values of one type.
 
 use alloc.{Alloc, Heap}
+use box.Box
 use cmp.Eq
 use iter.{IntoIterator, Iterator}
 use marker.{Copy, Send, Sync}
-use mem.{align_of, size_of}
+use mem.{align_of, forget, size_of}
 use ops.{Destroy, Index, IndexMut}
 use ptr
 use range.{Range, RangeFrom, RangeInclusive}
@@ -112,6 +113,11 @@ impl[T, A: Alloc] Vec[T, A] {
         if room < wanted {
             room = wanted
         }
+        self.set_room(room)
+    }
+
+    /// Moves the values to memory of `room` values, no fewer than there are.
+    fn set_room(self: &mut Self, room: usize) {
         let size = size_of[T]()
         let align = align_of[T]()
         let start: *mut T = self.alloc.alloc(room * size, align).cast()
@@ -123,6 +129,20 @@ impl[T, A: Alloc] Vec[T, A] {
         }
         self.start = start
         self.room = room
+    }
+
+    /// The values in memory that has room for no more.
+    export fn into_box(self: Self) -> Box[[T], A] {
+        mut list = self.move()
+        if list.room == 0 || list.len < list.room {
+            list.set_room(list.len)
+        }
+        let values: *mut [T] = list.as_mut_slice()
+        let alloc: *A = &list.alloc
+        // Its memory and its allocator are the box's from here.
+        let values = unsafe { Box.from_parts(values, alloc.read()) }
+        forget(list.move())
+        values.move()
     }
 
     /// The values in turn, each lent: `for x in v.iter()`, or `for x in &v`.

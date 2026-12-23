@@ -1262,6 +1262,22 @@ impl Program {
         self.globals.push(Global(def:, ty:, bytes:, links:))
     }
 
+    /// What a block of the heap held, as data: an array of numbers of the size it is aligned to.
+    pub fn push_block(self: &mut Self, align: u64, data: &Constant) {
+        let width = BitWidth.new(align * 8) else { panic("a value is aligned to 8 bytes at most") }
+        let elem = IntType.Bits(signedness: Signedness.Unsigned, width:)
+        let elem = self.types.intern(TyKind.Int(elem))
+        self.push_list(elem, u64.from(data.bytes.len()) / align, data).drop()
+    }
+
+    /// `len` values of the type `elem` as data, one after another.
+    fn push_list(self: &mut Self, elem: TyId, len: u64, values: &Constant) -> GlobalId {
+        let len = self.values.intern(Value.Int(ty: IntType.Usize, bits: len))
+        let array = self.types.intern(TyKind.ArrayTy(elem:, len:))
+        fill(self, array)
+        self.push_global(None, array, values)
+    }
+
     /// A slice of `texts` as data, of the type `ty`, a `&[&Str]`.
     pub fn push_texts(self: &mut Self, ty: TyId, texts: &[String]) -> GlobalId {
         let text = match self.types[self.pointee(ty)] {
@@ -1273,10 +1289,7 @@ impl Program {
             let target = LinkTarget.Text(self.symbols.intern(one.as_str()))
             push_wide(&mut value, target, one.len())
         }
-        let len = self.values.intern(Value.Int(ty: IntType.Usize, bits: u64.from(texts.len())))
-        let array = self.types.intern(TyKind.ArrayTy(elem: text, len:))
-        fill(self, array)
-        let array = self.push_global(None, array, &value)
+        let array = self.push_list(text, u64.from(texts.len()), &value)
         mut value = Constant(bytes: Vec.new(self.heap), links: Vec.new(self.heap))
         push_wide(&mut value, LinkTarget.Global(array), texts.len())
         fill(self, ty)

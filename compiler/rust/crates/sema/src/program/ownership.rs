@@ -4,7 +4,7 @@ use alloc::vec;
 use alloc::vec::Vec;
 use core::ops::Range;
 
-use collections::index;
+use collections::{IndexMap, index};
 use syntax::Mutability;
 
 use crate::program::def::{DefId, Parent};
@@ -32,6 +32,47 @@ impl Program {
                 self.solve(TraitRef { def: copy, args }, env).is_ok()
             }),
         }
+    }
+
+    /// A type that is neither `Copy` nor a text and that a value of `ty` refers to, through however
+    /// many references, where there is one.
+    pub(crate) fn moved_behind(&mut self, ty: TyId) -> Option<TyId> {
+        let mut seen = IndexMap::new();
+        let mut open = vec![ty];
+        while let Some(ty) = open.pop() {
+            if seen.insert(ty, ()).is_some() {
+                continue;
+            }
+            self.fill(ty);
+            match self.types[ty] {
+                TyKind::Ref { pointee, .. } | TyKind::Ptr { pointee, .. } => {
+                    let lent = match self.types[pointee] {
+                        TyKind::Str => continue,
+                        TyKind::Slice(elem) => elem,
+                        _ => pointee,
+                    };
+                    if !self.is_copy(ty, 0..0) {
+                        return Some(ty);
+                    }
+                    if !self.is_copy(lent, 0..0) {
+                        return Some(lent);
+                    }
+                    open.push(lent);
+                }
+                TyKind::Adt { .. } => {
+                    let fields = self.field_tys.get(&ty).expect("filled in above");
+                    let fields = index::to_usize(fields.start)..index::to_usize(fields.end);
+                    open.extend_from_slice(&self.substituted[fields]);
+                }
+                TyKind::Tuple(fields) => {
+                    open.extend(self.tuples[fields].iter().map(|field| field.ty));
+                }
+                TyKind::Array { elem, .. } => open.push(elem),
+                TyKind::Closure(_) => open.push(self.captures(ty)),
+                _ => {}
+            }
+        }
+        None
     }
 
     /// Whether a value of the type has no size the type states: a `Str`, a slice, a `dyn`, a

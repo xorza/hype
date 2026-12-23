@@ -215,6 +215,30 @@ impl Symbols {
 
     /// The program's data `global`: one datum, however many places name it.
     fn global(self: &mut Self, program: &Program, global: GlobalId) -> DatumId {
+        mut open = Vec.new(self.heap)
+        let made = self.datum_of(program, global, &mut open)
+        while open.pop() is Some((datum:, global:)) {
+            for link in program.global(global).links {
+                let target = match link.target {
+                    .Text(text) => self.text(program, text),
+                    .Global(global) => self.datum_of(program, global, &mut open),
+                }
+                let target = DataTarget.Address(datum: target, offset: usize.from(link.offset))
+                self.object.add_data_relocation(
+                    DataRelocation(datum:, offset: usize.from(link.at), target:),
+                )
+            }
+        }
+        made
+    }
+
+    /// The datum of `global`. One made here is put in `open` where it refers to others.
+    fn datum_of(
+        self: &mut Self,
+        program: &Program,
+        global: GlobalId,
+        open: &mut Vec[(datum: DatumId, global: GlobalId)],
+    ) -> DatumId {
         if self.globals.get(&global) is Some(datum) {
             return *datum
         }
@@ -224,16 +248,8 @@ impl Symbols {
         let kind = if links.is_empty() { DatumKind.ReadOnly } else { DatumKind.Addresses }
         let datum = self.object.add_datum(bytes, align, kind)
         self.globals.insert(global, datum).drop()
-        for link in links {
-            // Data refers only to what was made before it, so this ends.
-            let target = match link.target {
-                .Text(text) => self.text(program, text),
-                .Global(global) => self.global(program, global),
-            }
-            let target = DataTarget.Address(datum: target, offset: usize.from(link.offset))
-            self.object.add_data_relocation(
-                DataRelocation(datum:, offset: usize.from(link.at), target:),
-            )
+        if !links.is_empty() {
+            open.push((datum:, global:))
         }
         datum
     }

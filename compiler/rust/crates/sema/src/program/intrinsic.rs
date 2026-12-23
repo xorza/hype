@@ -109,6 +109,8 @@ pub enum Intrinsic {
     /// `unsafe fn heap_free(pointer: *mut u8, size: usize, align: usize)`: gives back what
     /// `heap_alloc` gave, of the size and alignment it was asked.
     HeapFree,
+    /// `fn forget[T](value: T)`: takes `value`, whose destructor does not run.
+    Forget,
     /// `unsafe fn start_data() -> *mut usize`: the words a program starts with, each zero but
     /// those the system gave: how many arguments, where their pointers are, and where the
     /// environment's are. As many as [`Intrinsic::START_WORDS`], the rest the library's own.
@@ -160,6 +162,7 @@ impl Intrinsic {
             (None, "thread_entry") => Self::ThreadEntry,
             (None, "heap_alloc") => Self::HeapAlloc,
             (None, "heap_free") => Self::HeapFree,
+            (None, "forget") => Self::Forget,
             (None, "start_data") => Self::StartData,
             (None, "out_of_memory") => Self::OutOfMemory,
             (None, "unreachable") => Self::Unreachable,
@@ -247,6 +250,7 @@ impl Intrinsic {
             Self::ThreadEntry => "fn thread_entry() -> usize",
             Self::HeapAlloc => "unsafe fn heap_alloc(size: usize, align: usize) -> Option[*mut u8]",
             Self::HeapFree => "unsafe fn heap_free(pointer: *mut u8, size: usize, align: usize)",
+            Self::Forget => "fn forget[T](value: T)",
             Self::StartData => "unsafe fn start_data() -> *mut usize",
             Self::OutOfMemory => "fn out_of_memory() -> Never",
             Self::Unreachable => "fn unreachable() -> Never",
@@ -370,6 +374,7 @@ mod tests {
             Intrinsic::find(None, "heap_free"),
             Some(Intrinsic::HeapFree)
         );
+        assert_eq!(Intrinsic::find(None, "forget"), Some(Intrinsic::Forget));
         assert_eq!(
             Intrinsic::find(None, "out_of_memory"),
             Some(Intrinsic::OutOfMemory)

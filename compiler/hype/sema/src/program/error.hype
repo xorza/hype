@@ -578,6 +578,10 @@ pub enum SemaError {
     ComptimeExtern(def: DefId, callee: DefId),
     /// A comptime value, `def`, whose computing makes a system call.
     ComptimeSyscall(def: DefId),
+    /// A comptime value, `def`, that has a pointer or a `&mut` to a block of the heap.
+    ComptimeHeld(def: DefId),
+    /// A comptime value, `def`, that refers to a block of the heap and to a `ty`, which is not `Copy`.
+    ComptimeMoved(def: DefId, ty: TyId),
     /// What the function of a `comptime` value has beside its heap and its result, or the function,
     /// where it takes no heap.
     ComptimeFnShape(at: Location),
@@ -3258,6 +3262,20 @@ impl SemaError {
                 )
                 (message: message.move(), location: program.def_location(def))
             },
+            .ComptimeHeld(def) => (
+                message: String.from(
+                    program.heap,
+                    "${computed_name(program, def)} holds memory of the heap, which ends with its computing: `Box.leak` gives what lives on",
+                ),
+                location: program.def_location(def),
+            ),
+            .ComptimeMoved(def:, ty:) => (
+                message: String.from(
+                    program.heap,
+                    "${computed_name(program, def)} refers to ${ty_phrase(program, ty)} that comptime code made, which is no data of the program, as it is not `Copy`",
+                ),
+                location: program.def_location(def),
+            ),
             .ComptimeFnShape(at) => (
                 message: String.from(
                     program.heap,

@@ -8,6 +8,11 @@ export fn size_of[T]() -> usize
 @intrinsic
 export fn align_of[T]() -> usize
 
+/// Takes `value`, whose destructor does not run: what it holds, its memory among it, is never given
+/// back. Any code may call it, so `unsafe` code never counts on a destructor of a value it handed out.
+@intrinsic
+export fn forget[T](value: T)
+
 /// Puts `value` at `at` and gives what was there.
 export fn replace[T](at: &mut T, value: T) -> T {
     let at: *mut T = at

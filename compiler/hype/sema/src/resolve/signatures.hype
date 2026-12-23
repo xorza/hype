@@ -481,6 +481,14 @@ pub(parent) fn intrinsic(
                 program.types[ret] == TyKind.Unit &&
                 safety == Safety.Unsafe
         },
+        .Forget, None => {
+            generics.len() == 1 &&
+                is_plain_ty(generics, 0) &&
+                params.len() == 1 &&
+                program.types[params[0]] is .Param(ParamTy(index: 0, ..)) &&
+                program.types[ret] == TyKind.Unit &&
+                safety == Safety.Safe
+        },
         .StartData, None => {
             generics.is_empty() &&
                 params.is_empty() &&

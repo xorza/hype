@@ -530,6 +530,16 @@ impl Lowerer {
         self.live.push(local)
     }
 
+    /// Moves `value`, of the type `ty`, to a local whose storage ends and whose value does not.
+    fn forget(self: &mut Self, ty: TyId, value: Operand, node: NodeId) {
+        let local = self.locals.push(Local(ty:, name: None))
+        self.statements.push(Statement.StorageLive(local))
+        self.nodes.push(node)
+        self.push(Place.whole(local), Rvalue.Use(value), node)
+        self.statements.push(Statement.StorageDead(local))
+        self.nodes.push(node)
+    }
+
     /// A local ends: the value it holds, then its storage. `node` is what ends it.
     fn end_local(self: &mut Self, local: LocalId, node: NodeId) {
         assert(self.pending.is_empty())
@@ -862,6 +872,14 @@ impl Lowerer {
                         self.operand_stack.truncate(mark)
                         let to = self.behind(pointer, node)
                         self.push(to, Rvalue.Use(value), node)
+                    } else if intrinsic == Some(Intrinsic.Forget) {
+                        let value = self.operand_stack[mark]
+                        self.operand_stack.truncate(mark)
+                        let ty = match self.program.args.get(generics)[0] {
+                            .Ty(ty) => ty,
+                            _ => { panic("what is forgotten is of a type") },
+                        }
+                        self.forget(ty, value, node)
                     } else if intrinsic == Some(Intrinsic.DropInPlace) {
                         let pointer = self.operand_stack[mark]
                         self.operand_stack.truncate(mark)
@@ -1581,7 +1599,7 @@ impl Lowerer {
             .OffsetFrom => Rvalue.Distance(pointer: args[0], origin: args[1]),
             .Address => Rvalue.Address(args[0]),
             .FromAddress => Rvalue.FromAddress(args[0]),
-            .TargetOs | .TargetArch | .Read | .Write | .Len | .CoreFiles => unreachable(),
+            .TargetOs | .TargetArch | .Read | .Write | .Forget | .Len | .CoreFiles => unreachable(),
             .OutOfMemory | .Unreachable | .NotImplemented | .Panic | .Assert | .PanicEnd => {
                 panic("what may panic ends its block")
             },

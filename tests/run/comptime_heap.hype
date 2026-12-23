@@ -3,9 +3,12 @@ name = "corpus.comptime_heap"
 allow_unsafe = ["hype.std"]
 dependencies = (std: (path: "../library/std"))
 //- main
-// Comptime values that a function given the heap computes: what it allocates ends with it.
+// Comptime values that a function given the heap computes: what it allocates ends with it, but for what it leaks,
+// which is the program's data.
 use core.alloc.Heap
+use core.box.Box
 use core.map.Map
+use core.marker.Copy
 use core.mem.size_of
 use core.string.String
 use core.vec.Vec
@@ -66,8 +69,89 @@ fn longest(heap: Heap, words: &[&Str]) -> Result[usize, &Str] {
     Ok(longest)
 }
 
-fn main()
+comptime SQUARES = fn(heap: Heap) -> &[i64] { squares(heap, 5) }
+comptime NO_SQUARES = fn(heap: Heap) -> &[i64] { squares(heap, 0) }
+
+fn squares(heap: Heap, count: i64) -> &[i64] {
+    mut list = Vec.new(heap)
+    for n in 0..count {
+        list.push(n * n)
+    }
+    // No value past the end is kept.
+    list.push(-1)
+    list.pop().drop()
+    list.into_box().leak()
+}
+
+// A list of texts, of the heap and of the program, and one of lists.
+comptime NAMES = fn(heap: Heap) -> &[&Str] {
+    mut names = Vec.new(heap)
+    for n in 0_u32..2 {
+        names.push(String.from(heap, "né ${n}").into_box().leak())
+    }
+    names.push("literal")
+    names.push("")
+    names.into_box().leak()
+}
+comptime TRIANGLE = fn(heap: Heap) -> &[&[i64]] {
+    mut rows = Vec.new(heap)
+    for n in 0_i64..4 {
+        rows.push(squares(heap, n))
+    }
+    rows.into_box().leak()
+}
+
+// Two references to one block, one to its middle, and a block that only a reference to its middle keeps.
+struct Views { whole: &[u16], tail: &[u16], last: &u16, other: Option[&[u16]], none: Option[&u16] }
+
+comptime VIEWS = fn(heap: Heap) -> Views {
+    let whole = Vec.from(heap, [1_u16, 2, 3]).into_box().leak()
+    let other = Vec.from(heap, [4_u16, 5, 6]).into_box().leak()
+    Views(whole:, tail: &whole[1..3], last: &whole[2], other: Some(&other[1..2]), none: None)
+}
+
+// As many blocks as no recursion over them holds.
+@derive(Copy)
+struct Node { value: i64, next: Option[&Node] }
+
+comptime CHAIN = fn(heap: Heap) -> &Node {
+    mut last = Box.new(heap, Node(value: 0, next: None)).leak()
+    for value in 1_i64..20000 {
+        last = Box.new(heap, Node(value:, next: Some(last))).leak()
+    }
+    last
+}
+
+fn print_leaked(heap: Heap)
         uses Out {
+    Out.print("${SQUARES.len()} ${SQUARES[4]} ${NO_SQUARES.len()} ${squares(heap, 7)[6]}")
+    for name in NAMES {
+        Out.print("[${name}] ${name.len()}")
+    }
+    for row in TRIANGLE {
+        mut sum = 0_i64
+        for square in *row {
+            sum += *square
+        }
+        Out.print("${row.len()} ${sum}")
+    }
+    let Views(whole:, tail:, last:, other:, none:) = VIEWS
+    let other = other else { &[] }
+    Out.print(
+        "${whole.len()} ${whole[0]} ${tail.len()} ${tail[0]} ${last} ${other.len()} ${other[0]} ${none is None}",
+    )
+    mut node = CHAIN
+    mut sum = node.value
+    while node.next is Some(next) {
+        node = next
+        sum += node.value
+    }
+    Out.print(sum)
+}
+
+fn main(heap: Heap)
+        uses Out {
+    print_leaked(heap)
     comptime DISTINCT = fn(heap: Heap) -> usize {
         mut seen = Map.new(heap)
         for word in &["a", "b", "a"] {
