@@ -2,11 +2,11 @@
 
 /// The bytes a value of `T` takes, and how far apart two of them lie in an array.
 @intrinsic
-export fn size_of[T]() -> usize
+export fn size_of[@must_close T]() -> usize
 
 /// What the address of a value of `T` is a multiple of.
 @intrinsic
-export fn align_of[T]() -> usize
+export fn align_of[@must_close T]() -> usize
 
 /// Takes `value`, whose destructor does not run: what it holds, its memory among it, is never given
 /// back. Any code may call it, so `unsafe` code never counts on a destructor of a value it handed out.

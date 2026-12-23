@@ -173,6 +173,20 @@ and all that waits goes on by `Task.call`.
   was cut short. Refused: a late success dropped, as [Tokio's](https://docs.rs/tokio/latest/tokio/time/fn.timeout.html), by which
   no deadline stands around what opens a socket. Cost: an error with a place for it, and no closure that gives anything but a
   `Result`.
+- **`Tasks.each` runs a number of tasks that changes, with a bound**, and an item is an argument of its closure, so it may be
+  must-close. Refused, until a program has tasks that differ: a group to start tasks in, as
+  [Trio's](https://trio.readthedocs.io/en/stable/reference-core.html#nurseries-and-spawning) and Swift's, an allocation a task and
+  [no bound](https://github.com/swiftlang/swift-evolution/blob/main/proposals/0381-task-group-discard-results.md).
+- **Each place of `each` has a copy of the closure, byte for byte**, as a closure runs one call at a time, in the room it has for its
+  run. What it captures is `Sync` and only read, and the copy ends nothing. The next item takes the place of one whose run has ended, so
+  a server asks for memory only as more connections are open at once than ever before.
+- **A group of tasks belongs to the scope it was opened in**, so a `timeout` around the `accept` of a server that `each` runs stops that
+  alone, and one around the `each` stops every connection.
+- **A `Channel` declares no effect, as a `Mutex` does not**, and hands a value from task to task where one waits, so each is served
+  in the order it came. A value in it is not must-close, as one that nobody received is dropped with the channel. Refused: one with no
+  bound, which hides that the receiver is slower; a value given back where it could not be sent, more for each caller to take apart.
+- **An operation that has not waited 128 times in a row ends the turn**, as
+  [Tokio's budget](https://docs.rs/tokio/latest/tokio/task/coop/index.html), so what is always ready does not starve the others.
 - **`join` stops neither where one fails**, as `Threads.join` does not. Refused, until a program needs it: one that stops the
   rest at the first error, as Swift's and Trio's groups.
 - **`sleep` is an operation of `Tasks`.** Refused: of `Clock`, whose file the compiler in Rust needs, so it can hold nothing

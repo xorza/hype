@@ -1,0 +1,101 @@
+//! What is stopped as one.
+
+use core.sync.Atomic
+use tasks.group.Group
+use tasks.task.{Task, is_at}
+use tasks.timers.{Calls, Timer}
+
+/// A whole task, or a part of its run, as a `timeout` has. It is stopped with each one around it. The lock
+/// of `Scheduler.waits` is held where any of this changes.
+pub struct Scope {
+    pub task: *mut Task,
+    /// The one around it in the same task.
+    pub outer: Option[*mut Scope],
+    /// The last of the groups its part of the run waits for.
+    pub group: Option[*mut Group],
+    pub is_stopped: Atomic[bool],
+    /// Whether its own time was up first.
+    pub is_late: bool,
+    pub timer: Timer,
+}
+
+impl Scope {
+    pub fn new(task: *mut Task, outer: Option[*mut Scope], at_ns: i64) -> Scope {
+        Scope(
+            task:,
+            outer:,
+            group: None,
+            is_stopped: Atomic.new(false),
+            is_late: false,
+            timer: Timer.new(at_ns, Calls.Task(task)),
+        )
+    }
+
+    /// Stops what `scope` holds: its part of its task, and the tasks that part waits for, and theirs. No
+    /// task among them ends meanwhile, as that takes the lock.
+    pub unsafe fn stop(scope: *mut Scope) {
+        unsafe {
+            let root = (*scope).task
+            Scope.mark(root, Some(scope))
+            mut task = root
+            mut next = Scope.below((*(*task).scope).group, (*task).scope, Some(scope))
+            // Down to a task's first, then beside it, then back up, so it takes no memory.
+            loop {
+                if next is Some(below) {
+                    task = below
+                    Scope.mark(task, None)
+                    next = Scope.below((*(*task).scope).group, (*task).scope, None)
+                    continue
+                }
+                if is_at(Some(task), root) {
+                    return
+                }
+                let group = (*task).group else { return }
+                next = (*task).after
+                task = (*group).parent
+                if next is None {
+                    let last = if is_at(Some(task), root) { Some(scope) } else { None }
+                    next = Scope.below((*group).outer, (*group).scope, last)
+                }
+            }
+        }
+    }
+
+    /// The first task of `group` and those before it in `scope`, or else in the scopes around it out to
+    /// `last`.
+    unsafe fn below(
+        group: Option[*mut Group],
+        scope: *mut Scope,
+        last: Option[*mut Scope],
+    ) -> Option[*mut Task] {
+        mut group = group
+        mut scope = scope
+        unsafe {
+            loop {
+                while group is Some(at) {
+                    if (*at).first is Some(task) {
+                        return Some(task)
+                    }
+                    group = (*at).outer
+                }
+                if is_at(last, scope) {
+                    return None
+                }
+                scope = (*scope).outer?
+                group = (*scope).group
+            }
+        }
+    }
+
+    /// Marks those of a task from its innermost out to `last`, and calls it.
+    unsafe fn mark(task: *mut Task, last: Option[*mut Scope]) {
+        unsafe {
+            mut scope = Some((*task).scope)
+            while scope is Some(at) {
+                (*at).is_stopped.store(true)
+                scope = if is_at(last, at) { None } else { (*at).outer }
+            }
+            Task.call(task)
+        }
+    }
+}

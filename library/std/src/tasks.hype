@@ -2,17 +2,23 @@
 //! it waits.
 
 use clock.Duration
+use core.alloc.Heap
+use core.box.Box
 use core.cmp.Eq
 use core.convert.From
 use core.fmt.{Show, Writer}
-use core.marker.{Copy, Send}
-use core.panic.panic
+use core.marker.{Copy, Send, Sync}
+use core.panic.{assert, panic}
+use core.vec.Vec
 use erased.Erased
 use platform.system
+use tasks.group.Group
+use tasks.place.Place
 use tasks.pool.Request
 use tasks.run.end_turn
 use tasks.scheduler.Scheduler
-use tasks.task.{Pair, Scope, Task, this_task}
+use tasks.scope.Scope
+use tasks.task.{Task, this_task}
 use tasks.timers.{Calls, Timer}
 
 /// What runs several closures that wait at once, and has what waits return early.
@@ -26,6 +32,16 @@ export effect Tasks {
         until: Until,
     )
 
+    /// Runs what `next` gives, each a task of its own and `at_most` at once, until
+    /// that is `None` and each has ended. `next` runs in this task, and is given the number of a place,
+    /// below `at_most`, whose last task has ended.
+    async fn repeat(
+        self: &Self,
+        heap: Heap,
+        at_most: usize,
+        next: &mut async fn(usize) -> Option[Job],
+    )
+
     /// Runs `job` in this task, and stops what it waits for once `time` has passed. Gives whether it did
     /// so.
     async fn stop_after(self: &Self, time: Duration, job: &mut async fn()) -> bool
@@ -36,6 +52,10 @@ export effect Tasks {
     /// Waits until `time` has passed.
     export async fn sleep(self: &Self, time: Duration) -> Result[(), Stopped]
 }
+
+/// What a task of `repeat` runs.
+@derive(Copy)
+export struct Job { closure: Erased }
 
 /// When `both` is to end.
 @derive(Copy, Eq)
@@ -87,6 +107,27 @@ impl Tasks {
     ) -> (left: A, right: B)
             uses Tasks {
         run_both(left, right, Until.OneEnds).await()
+    }
+
+    /// Runs `job` with each item that `next` gives, each run a task of its own, until that is `None` and
+    /// every run has ended. `next` waits in this task, and is not asked while `at_most` runs have not
+    /// ended. What a run needs is asked of `heap` as more run at once than before, and kept until all end.
+    export async fn each[@must_close T: Send](
+        heap: Heap,
+        at_most: usize,
+        next: &mut async fn() -> Option[T],
+        job: &async fn(T) + Sync,
+    )
+            uses Tasks {
+        let job = unsafe { Erased.new(job) }
+        mut places: Vec[Place[T]] = Vec.new(heap)
+        Tasks.repeat(heap, at_most, async |nth| {
+            let item = next().await()?
+            if nth == places.len() {
+                places.push(unsafe { Place.new(heap, job) })
+            }
+            Some(Job(closure: unsafe { places[nth].start(item.move()) }))
+        }).await()
     }
 
     /// What `job` gives, whose waits are stopped once `time` has passed. An error it gives after that is
@@ -146,34 +187,63 @@ impl Tasks for SystemTasks {
         let parent = this_task().await()
         unsafe {
             let scheduler = &*(*parent).scheduler
-            mut pair = Pair(parent:, first: None, second: None, is_race: until == Until.OneEnds)
-            let at: *mut Pair = &mut pair
-            mut a = Task.new((*parent).scheduler, (*parent).worker, Erased.new(left), Some(at))
-            mut b = Task.new((*parent).scheduler, (*parent).worker, Erased.new(right), Some(at))
+            mut group = Group.new(parent, Some(0), until == Until.OneEnds)
+            let at: *mut Group = &mut group
+            let worker = (*parent).worker
+            mut a = Task.new((*parent).scheduler, worker, Erased.new(left), Some(at), 0)
+            mut b = Task.new((*parent).scheduler, worker, Erased.new(right), Some(at), 1)
             let first: *mut Task = &mut a
             let second: *mut Task = &mut b
             scheduler.waits.lock(|_| unsafe {
-                Task.settle(first, Some((*parent).scope))
-                Task.settle(second, Some((*parent).scope))
-                (*at).first = Some(first)
-                (*at).second = Some(second)
-                (*parent).children = Some(at)
+                Group.open(at)
+                Task.settle(first)
+                Task.settle(second)
             })
             scheduler.put(first)
             scheduler.put(second)
+            end_group(at).await()
+        }
+    }
+
+    async fn repeat(
+        self: &Self,
+        heap: Heap,
+        at_most: usize,
+        next: &mut async fn(usize) -> Option[Job],
+    ) {
+        assert(at_most > 0)
+        let parent = this_task().await()
+        unsafe {
+            let scheduler = &*(*parent).scheduler
+            mut group = Group.new(parent, None, false)
+            let at: *mut Group = &mut group
+            scheduler.waits.lock(|_| unsafe { Group.open(at) })
+            // Each in memory of its own, so none moves as the list grows.
+            mut tasks: Vec[Box[Task]] = Vec.new(heap)
             loop {
-                let is_over = scheduler.waits.lock(|_| unsafe {
-                    let is_over = (*at).any() is None
-                    if is_over {
-                        (*parent).children = None
-                    }
-                    is_over
-                })
-                if is_over {
-                    break
+                let ended = ended_of(at, at_most, tasks.len()).await()
+                let nth = match ended {
+                    Some(task) => (*task).nth,
+                    None => tasks.len(),
                 }
-                end_turn().await()
+                let job = next(nth).await() else { break }
+                let made = Task.new(
+                    (*parent).scheduler,
+                    (*parent).worker,
+                    job.closure,
+                    Some(at),
+                    nth,
+                )
+                if nth < tasks.len() {
+                    *tasks[nth] = made.move()
+                } else {
+                    tasks.push(Box.new(heap, made.move()))
+                }
+                let task: *mut Task = &mut *tasks[nth]
+                scheduler.waits.lock(|_| unsafe { Task.settle(task) })
+                scheduler.put(task)
             }
+            end_group(at).await()
         }
     }
 
@@ -237,6 +307,52 @@ impl Tasks for SystemTasks {
                 }
                 end_turn().await()
             }
+        }
+    }
+}
+
+/// Waits until each task of a group has ended, and closes it.
+async unsafe fn end_group(group: *mut Group) {
+    unsafe {
+        let scheduler = &*(*(*group).parent).scheduler
+        loop {
+            let is_over = scheduler.waits.lock(|_| unsafe {
+                (*group).calls_at = Some(0)
+                let is_over = (*group).count == 0
+                if is_over {
+                    Group.close(group)
+                }
+                is_over
+            })
+            if is_over {
+                return
+            }
+            end_turn().await()
+        }
+    }
+}
+
+/// A task of a group that has ended, whose place another takes, or `None` where the group has had
+/// `count` places and may have more. At `at_most` it waits for one.
+async unsafe fn ended_of(group: *mut Group, at_most: usize, count: usize) -> Option[*mut Task] {
+    unsafe {
+        let scheduler = &*(*(*group).parent).scheduler
+        loop {
+            let ended = scheduler.waits.lock(|_| unsafe {
+                let ended = (*group).ended
+                match ended {
+                    Some(task) => {
+                        (*group).ended = (*task).after
+                        (*group).calls_at = None
+                    },
+                    None => (*group).calls_at = Some(at_most - 1),
+                }
+                ended
+            })
+            if ended is Some(_) || count < at_most {
+                return ended
+            }
+            end_turn().await()
         }
     }
 }

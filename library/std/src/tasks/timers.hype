@@ -8,7 +8,8 @@ use core.marker.Copy
 use core.panic.assert
 use core.ptr.from_address
 use core.vec.Vec
-use tasks.task.{Scope, Task, is_at}
+use tasks.scope.Scope
+use tasks.task.{Task, is_at}
 
 /// It stays where it is while it is set.
 pub struct Timer {

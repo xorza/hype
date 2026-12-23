@@ -1,7 +1,7 @@
 # `async`, and `Net` with it
 
 How a function that waits is checked and compiled, what runs it, and the first effects that wait: `Tasks` and `Net`. The
-rules a program sees are in [`DESIGN.md`](DESIGN.md#threads-and-async) already, but for those in "What `DESIGN.md` changes".
+rules a program sees are in [`DESIGN.md`](DESIGN.md#threads-and-async) already.
 Facts are in [the research](research/2026-12-23-async.md).
 
 ```
@@ -31,23 +31,6 @@ async fn serve(heap: Heap, stream: &TcpStream) -> Result[(), Error]
     Ok(())
 }
 ```
-
-## 3. `each` and `Channel`
-
-- **`Tasks.each(heap, at_most, next, job)` runs a changing number of tasks.** `next` waits for an item in the caller's own task, `job` is
-  run with it,
-  and at `at_most` runs `next` is not asked until one ends. It returns once `next` gave `None` and every run has ended. The room
-  of a run is asked for when it is first needed and kept for the next. An item is an argument, so it may be must-close. It is a
-  function over an operation, `repeat`, as `join` is over `both`. Refused,
-  until a program has tasks that differ: a group to start tasks in, as [Trio's](https://trio.readthedocs.io/en/stable/reference-core.html#nurseries-and-spawning)
-  and Swift's, an allocation a task and
-  [no bound](https://github.com/swiftlang/swift-evolution/blob/main/proposals/0381-task-group-discard-results.md).
-- **`Channel[T]` is a queue of a fixed length that tasks wait on**: `send`, `receive` and `close`, each through a `&`. It declares
-  no effect, as a `Mutex` does not. `send` waits where it is full. `receive` gives what is left after `close`, then `Closed`. A
-  `T` is not must-close, as a value nobody received is dropped with the channel. Refused: one with no bound.
-- **An operation that has not waited 128 times in a row ends the turn**, as
-  [Tokio's budget](https://docs.rs/tokio/latest/tokio/task/coop/index.html), so what is always ready does not starve the
-  others. `tasks.task.spend` counts, for a `Channel` and then for a socket.
 
 ## 5. `Net`
 
@@ -83,16 +66,11 @@ async fn serve(heap: Heap, stream: &TcpStream) -> Result[(), Error]
   so.
 - Refused, until a program needs one: TLS, HTTP, options of a socket, a signal such as Ctrl-C as something to wait for.
 
-## What `DESIGN.md` changes
-
-- `Tasks.each` and `Channel`, beside `join` (3).
-
 ## Plan
 
 Each step ends with the gate green, and the rules it builds go to `DESIGN.md`, `library/AGENTS.md`, or the `AGENTS.md` of `sema`,
 `ir` or `codegen` as it lands.
 
-5. **`each` and `Channel`** (3).
 6. **TCP** (5) on Linux, macOS and Windows, by addresses.
 7. **UDP, then names** (5), as the resolver on Linux asks over it.
 8. **Unix sockets** (5).
@@ -124,8 +102,6 @@ Each step ends with the gate green, and the rules it builds go to `DESIGN.md`, `
 ## To test
 
 - A `race` where both have ended, each with a stream.
-- What is not `Send`, refused as an item of `each` and in a `Channel` and a `Mutex` that is shared.
-- Tasks that wake each other, many rounds, beside one that must not starve; the panic where none can wake another.
-- `each` that takes no more by a message, and lets its runs end; at its bound, with a must-close item, and stopped while runs are
-  left: every item is closed.
+- A socket that is always ready, beside a task that must not starve: `tasks.task.spend` ends the turn.
+- `each` over a listener that is raced with a message, and stopped while streams are open: every stream is closed.
 - On Windows, a read that is stopped, and its buffer written over at once after.

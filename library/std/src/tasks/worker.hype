@@ -83,7 +83,7 @@ impl Worker {
             (*task).budget = BUDGET
             (*task).state.store(TaskState.Running)
             if resume((*task).job.get(), task.cast()) {
-                let is_of_main = (*task).pair is None
+                let is_of_main = (*task).is_of_main
                 if !is_of_main {
                     (*(*worker).scheduler).end(task)
                 }

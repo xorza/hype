@@ -10,9 +10,11 @@ use core.sync.{Atomic, Mutex}
 use erased.Erased
 use platform.system
 use runtime
+use tasks.group.Group
 use tasks.pool.Pool
 use tasks.queue.Queue
-use tasks.task.{Scope, Task, is_at}
+use tasks.scope.Scope
+use tasks.task.{Task, is_at}
 use tasks.timers.{Timer, Timers}
 use tasks.worker.Worker
 use threads.ThreadStart
@@ -22,7 +24,7 @@ pub struct Scheduler {
     workers: *mut Worker,
     worker_count: usize,
     idle: Mutex[Idle],
-    /// The timers. What links the tasks to each other is under this lock too: their scopes and pairs.
+    /// The timers. What links the tasks to each other is under this lock too: their scopes and groups.
     pub waits: Mutex[Timers],
     pub pool: Pool,
     /// How many timers are set and how much the pool has to do: what a task may wait for that no task does.
@@ -93,8 +95,8 @@ fn runtime_run(job: &mut async fn()) {
             worker.write(Worker.new(scheduler, nth, worker))
             system.new_signal(&mut (*worker).signal)
         }
-        mut task = Task.new(scheduler, workers, Erased.new(job), None)
-        Task.settle(&mut task, None)
+        mut task = Task.new(scheduler, workers, Erased.new(job), None, 0)
+        Task.settle(&mut task)
         (*scheduler).put(&mut task)
         Worker.run(workers)
     }
@@ -282,20 +284,11 @@ impl Scheduler {
         })
     }
 
-    /// Ends a task of a pair: the other is stopped where they race, and who waits for both is called after
-    /// the last.
+    /// Ends a task that is not `main`'s.
     pub unsafe fn end(self: &Self, task: *mut Task) {
         self.waits.lock(|_| unsafe {
-            let pair = (*task).pair else { panic("the task of `main` ends the program") }
-            if is_at((*pair).first, task) {
-                (*pair).first = None
-            } else {
-                (*pair).second = None
-            }
-            match (*pair).any() {
-                Some(other) => if (*pair).is_race { Scope.stop(&mut (*other).whole) },
-                None => Task.call((*pair).parent),
-            }
+            let group = (*task).group else { panic("the task of `main` ends the program") }
+            Group.end(group, task)
         })
     }
 }

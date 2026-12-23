@@ -7,6 +7,8 @@ dependencies = (std: (path: "../library/std"))
 use core.alloc.Heap
 use core.arena.Arena
 use core.box.Box
+use core.sync.Mutex
+use std.channel.Channel
 use std.clock.Duration
 use std.tasks.{Tasks, TimedOut}
 
@@ -65,6 +67,21 @@ async fn within(arena: &Arena, named: &dyn Named) -> Result[usize, TimedOut]
     let length = Box.new(arena, named.name().len())
     wait().await()
     Ok(*length)
+}
+
+async fn no_item() -> Option[*u8] { None }
+
+async fn items(heap: Heap, arena: &Arena)
+        uses Tasks {
+    Tasks.each(heap, 1, async || no_item().await(), async |_| { }).await()
+    Tasks.each(heap, 1, async || Some(1_u8), async |n| Box.new(arena, n).drop()).await()
+}
+
+// What tasks share is `Sync`, which these are where what they hold is `Send`.
+async fn shared(channel: &Channel[*u8], locked: &Mutex[*u8], well: &Channel[u8])
+        uses Tasks {
+    Tasks.join(async || channel.close(), async || locked.lock(|_| 1_u8)).await().drop()
+    Tasks.join(async || well.close(), async || well.receive().await()).await().drop()
 }
 
 // In one task all of these stay with it.

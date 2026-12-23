@@ -16,6 +16,16 @@ impl Erased {
         unsafe { words.read() }
     }
 
+    /// One to a copy at `at` of what it refers to.
+    pub fn moved(self: Self, at: *mut u8) -> Erased {
+        Erased(words: [at, self.words[1]])
+    }
+
+    /// Where what it refers to is.
+    pub fn at(self: Self) -> *mut u8 {
+        self.words[0]
+    }
+
     /// The reference it was made of, or another to the same of a type that says less.
     pub unsafe fn get[T](self: Self) -> T {
         assert(size_of[T]() == size_of[Erased]())
