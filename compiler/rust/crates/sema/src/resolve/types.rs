@@ -12,7 +12,7 @@ use crate::program::Program;
 use crate::program::builtin::Builtin;
 use crate::program::comptime_value::ComptimeValue;
 use crate::program::def::{DefId, DefKind};
-use crate::program::error::{ArgOf, Expected, SemaError};
+use crate::program::error::{ArgOf, EffectDynWhy, Expected, SemaError};
 use crate::program::generic_param::{GenericKind, GenericParam, TyDefault};
 use crate::program::impl_block::Owner;
 use crate::program::lang::LangItem;
@@ -52,11 +52,11 @@ impl Resolver<'_> {
                 op: op @ (UnaryOp::Ref | UnaryOp::RefMut),
                 operand,
             } => {
-                let mutability = match op {
-                    UnaryOp::Ref => Mutability::Shared,
-                    _ => Mutability::Mutable,
+                let (mutability, behind) = match op {
+                    UnaryOp::Ref => (Mutability::Shared, Behind::Shared),
+                    _ => (Mutability::Mutable, Behind::Address),
                 };
-                let pointee = self.ty_behind(operand, visibility, Behind::Address);
+                let pointee = self.ty_behind(operand, visibility, behind);
                 return self.reference(mutability, pointee);
             }
             Node::Unary {
@@ -234,7 +234,8 @@ impl Resolver<'_> {
 
     /// `dyn Trait` written at `node`, of the trait written at `trait_node` and the marks
     /// `marks` after it, whose value stands as `behind` says. Whether the trait
-    /// and its arguments are ones a `dyn` takes is asked where a body makes one.
+    /// and its arguments are ones a `dyn` takes is asked where a body makes one. One of an effect
+    /// is the reference its name gives.
     fn dyn_ty(
         &mut self,
         trait_node: NodeId,
@@ -245,15 +246,35 @@ impl Resolver<'_> {
     ) -> TyId {
         let threads = self.thread_marks(marks, visibility);
         let mut args = Vec::new();
-        let Ok(def) = self.trait_written(trait_node, visibility, Wanted::Trait, &mut args) else {
+        let Ok(def) = self.trait_written(trait_node, visibility, Wanted::Either, &mut args) else {
             return self.intern(TyKind::Error);
         };
         let Ok(threads) = threads else {
             return self.intern(TyKind::Error);
         };
+        if self.program.is_effect(def) {
+            return self.effect_dyn(def, marks, behind, node);
+        }
         let args = self.program.args.intern(&args);
         let ty = self.intern(TyKind::Dyn(DynTy { def, args, threads }));
         self.stands(ty, behind, node)
+    }
+
+    /// `dyn Fs` written at `node`, of an effect made for sharing, behind a `&` and with no marks.
+    fn effect_dyn(&mut self, effect: DefId, marks: NodeList, behind: Behind, node: NodeId) -> TyId {
+        let why = if !self.program.is_shared_effect(effect) {
+            EffectDynWhy::Changed
+        } else if behind != Behind::Shared {
+            EffectDynWhy::Behind
+        } else if !marks.is_empty() {
+            EffectDynWhy::Marked
+        } else {
+            let reference = self.program.effect_reference(effect);
+            return self.program.pointee(reference);
+        };
+        let at = self.at(node);
+        self.error(SemaError::EffectDyn { effect, why, at });
+        self.intern(TyKind::Error)
     }
 
     /// `+ Send + Sync`: the names `marks` at the end of a `fn` or a `dyn` type.
@@ -767,20 +788,21 @@ impl Resolver<'_> {
             Some(ret) => self.ty(ret, visibility),
             None => self.intern(TyKind::Unit),
         };
-        let from = self.fn_from(returned.from, &names, &tys, ret);
         let effects = self.used_effects(uses, UsesOf::FnTy, visibility);
+        let from = effects.and_then(|effects| {
+            let mut effects: Vec<DefId> = effects.iter().map(|used| used.def).collect();
+            effects.sort_unstable();
+            tys.extend(effects.iter().map(|&def| self.program.effect_pair(def)));
+            self.fn_from(returned.from, &names, &effects, &tys, ret)
+        });
         let threads = self.thread_marks(marks, visibility);
-        let (Ok(effects), Ok(threads), Ok(from), true) = (
-            effects,
+        let (Ok(threads), Ok(from), true) = (
             threads,
             from,
             is_known && self.program.types[ret] != TyKind::Error,
         ) else {
             return self.intern(TyKind::Error);
         };
-        let mut effects: Vec<DefId> = effects.iter().map(|used| used.def).collect();
-        effects.sort_unstable();
-        tys.extend(effects.iter().map(|&def| self.program.effect_pair(def)));
         let params = self.program.ty_lists.intern(&tys);
         self.intern(TyKind::Fn(FnTy {
             params,

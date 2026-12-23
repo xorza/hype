@@ -173,8 +173,12 @@ impl Resolver<'_> {
         } else {
             self.result_from(params, ret, self_of.filter(|_| has_receiver))
         };
+        let effects = effects?;
+        self.effect_params_of(def, effects, &mut tys);
+        let passed: Vec<DefId> = self.program.passed_effects(effects).collect();
         let named = FromParams {
             names: &names,
+            effects: &passed,
             tys: &tys,
             of: match self_of {
                 _ if !has_receiver => FromOf::Function,
@@ -190,8 +194,6 @@ impl Resolver<'_> {
             let sources = self.sources_of(named, &tys, has_receiver);
             self.beside_the_rule(from, sources, by_rule)?
         };
-        let effects = effects?;
-        self.effect_params_of(def, effects, &mut tys);
         let params = self.program.ty_lists.intern(&tys);
         let signature = Signature {
             params,

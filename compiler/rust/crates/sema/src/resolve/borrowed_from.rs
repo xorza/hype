@@ -1,4 +1,5 @@
-//! What `from` after the type of a result names: the parameters it borrows from.
+//! What `from` after the type of a result names: the parameters it borrows from, and the effects
+//! whose implementations it refers to.
 
 use alloc::vec::Vec;
 
@@ -6,6 +7,7 @@ use collections::{Id, index};
 use syntax::{NodeId, NodeList, TokenId};
 
 use crate::program::Program;
+use crate::program::def::DefId;
 use crate::program::error::{FromWhy, SemaError};
 use crate::program::reported::Reported;
 use crate::program::signature::ResultSource;
@@ -25,6 +27,9 @@ pub(super) struct Returned {
 pub(super) struct FromParams<'a> {
     /// The name of each, `None` where a `fn` type has none.
     pub(super) names: &'a [Option<TokenId>],
+    /// The effects whose implementations the caller passes, after them.
+    pub(super) effects: &'a [DefId],
+    /// The type of each parameter, and of what is passed for each effect.
     pub(super) tys: &'a [TyId],
     pub(super) of: FromOf,
 }
@@ -65,11 +70,24 @@ impl Resolver<'_> {
             let written = |&token: &Option<TokenId>| {
                 token.is_some_and(|token| self.token_text(token) == name)
             };
-            let Some(position) = params.names.iter().position(written) else {
+            let position = params.names.iter().position(written).or_else(|| {
+                let is_named = |&effect: &DefId| self.program.name(effect) == name;
+                let mut effects = params.effects.iter().copied();
+                let nth = effects.position(|effect| is_named(&effect))?;
+                // Two of one name, of two modules, are told apart by no word here.
+                (!effects.any(|effect| is_named(&effect))).then_some(params.names.len() + nth)
+            });
+            let Some(position) = position else {
                 let name = self.symbol(self.first_token(node));
                 let why = FromWhy::NoParam(name);
                 return Err(self.error(SemaError::From { why, at }));
             };
+            if let Some(nth) = position.checked_sub(params.names.len())
+                && !self.program.is_shared_effect(params.effects[nth])
+            {
+                let why = FromWhy::Effect(params.effects[nth]);
+                return Err(self.error(SemaError::From { why, at }));
+            }
             let is_self = position == 0 && name == "self";
             let ty = params.tys[position];
             let position = index::from_usize(position);
@@ -113,17 +131,23 @@ impl Resolver<'_> {
         Err(self.error(SemaError::From { why, at }))
     }
 
-    /// What `from` names in a `fn` type of the parameters `names` and `tys` and the result `ret`:
-    /// each parameter that has a name is one it names.
+    /// What `from` names in a `fn` type of the parameters `names`, the effects `effects`, the types
+    /// `tys` of both and the result `ret`: each parameter that has a name is one it names.
     pub(super) fn fn_from(
         &mut self,
         from: NodeList,
         names: &[Option<TokenId>],
+        effects: &[DefId],
         tys: &[TyId],
         ret: TyId,
     ) -> Result<PositionsId, Reported> {
-        let of = FromOf::Function;
-        let positions = self.named_sources(from, FromParams { names, tys, of }, ret)?;
+        let params = FromParams {
+            names,
+            effects,
+            tys,
+            of: FromOf::Function,
+        };
+        let positions = self.named_sources(from, params, ret)?;
         for (nth, name) in (0..).zip(names) {
             if let &Some(name) = name
                 && !self.program.positions[positions].contains(&nth)

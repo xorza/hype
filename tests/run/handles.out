@@ -1,0 +1,11 @@
+read 7 5
+the first is in force: false
+closed 7 5
+dyn 7 0
+kept 14 0
+deferred 21 5
+threads 28 5
+no such file or folder
+status 3, signal 9
+waited 3, stopped 3
+--- status 0

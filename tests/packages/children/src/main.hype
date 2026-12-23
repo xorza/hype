@@ -64,7 +64,7 @@ fn start(
     args: &[&Str],
     folder: Option[&Str],
     streams: Streams,
-) -> Result[Child, IoError]
+) -> Result[Child, IoError] from Processes
         uses Processes {
     Child.start(&Command(program:, args:, folder:, streams:))
 }

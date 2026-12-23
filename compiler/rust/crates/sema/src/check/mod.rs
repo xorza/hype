@@ -1390,7 +1390,8 @@ impl<'p> Checker<'p> {
                         return self.error_expr(node);
                     }
                 }
-                DefKind::Struct | DefKind::Enum | DefKind::Trait | DefKind::Effect => {}
+                DefKind::Effect => return self.effect_reference(def, node),
+                DefKind::Struct | DefKind::Enum | DefKind::Trait => {}
                 DefKind::Comptime => return self.comptime_value(def, node),
                 DefKind::AssocType => unreachable!("an associated type is named after its type"),
                 DefKind::Closure => unreachable!("a closure has no name a program writes"),

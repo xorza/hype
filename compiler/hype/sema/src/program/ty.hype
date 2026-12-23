@@ -118,6 +118,8 @@ pub struct ThreadMarks { pub is_send: bool, pub is_sync: bool }
 
 pub comptime NO_THREADS: ThreadMarks = ThreadMarks(is_send: false, is_sync: false)
 
+pub comptime BOTH_THREADS: ThreadMarks = ThreadMarks(is_send: true, is_sync: true)
+
 impl Show for ThreadMarks {
     fn show(self: &Self, out: &mut Writer) {
         if self.is_send {

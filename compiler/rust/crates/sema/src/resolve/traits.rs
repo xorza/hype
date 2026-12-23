@@ -69,8 +69,8 @@ impl Resolver<'_> {
         let kind = |def: DefId| {
             matches!(
                 (self.program.defs[def].kind, wanted),
-                (DefKind::Trait, Wanted::Trait | Wanted::Implemented)
-                    | (DefKind::Effect, Wanted::Effect | Wanted::Implemented)
+                (DefKind::Trait, Wanted::Trait | Wanted::Either)
+                    | (DefKind::Effect, Wanted::Effect | Wanted::Either)
             )
         };
         let def = match named {
@@ -79,7 +79,7 @@ impl Resolver<'_> {
                 let what = match wanted {
                     Wanted::Trait => Expected::Trait,
                     Wanted::Effect => Expected::Effect,
-                    Wanted::Implemented => Expected::TraitOrEffect,
+                    Wanted::Either => Expected::TraitOrEffect,
                 };
                 let at = self.at(path);
                 return Err(self.error(SemaError::Expected { what, at }));
@@ -161,12 +161,7 @@ impl Resolver<'_> {
             if self.program.types[self_ty] == TyKind::Error {
                 Err(Reported(()))
             } else {
-                self.trait_ref(
-                    implemented,
-                    self_ty,
-                    Visibility::Private,
-                    Wanted::Implemented,
-                )
+                self.trait_ref(implemented, self_ty, Visibility::Private, Wanted::Either)
             }
         };
         self.program.impls[block].of = ImplOf::Trait {
@@ -893,16 +888,6 @@ impl Resolver<'_> {
         let effect = header.def;
         if !self.program.is_effect(effect) {
             return;
-        }
-        let operations = self.program.trait_items.iter();
-        let operations: Vec<DefId> = operations
-            .filter(|&(&(owner, _), _)| owner == effect)
-            .map(|(_, &def)| def)
-            .collect();
-        for def in operations {
-            if self.signature(def).is_err() {
-                return;
-            }
         }
         let ty = self.program.self_arg(header);
         let env = self.program.impl_bounds[block].clone();

@@ -1,0 +1,90 @@
+// A reference to an implementation: the name of an effect made for sharing gives it, a field keeps
+// it, and `from` says that a result refers to it.
+use files.{Disk, File, Fs}
+
+fn direct() -> i64 uses Fs {
+    let fs = Fs
+    let file = File.open(1)
+    let again: &dyn Fs = fs
+    file.close() + again.size()
+}
+
+fn as_dyn() -> i64 uses dyn Fs {
+    let file = File.open(2)
+    let fs = Fs
+    file.close() + fs.size()
+}
+
+// The one that opened it is asked, whichever is in force.
+fn under_another() -> i64 uses Fs {
+    let file = File.open(3)
+    with Fs = Disk(base: 100) { file.close() }
+}
+
+fn lent(at: &i64) -> &dyn Fs from Fs uses Fs { Fs }
+
+fn both(a: &i64) -> (a: &i64, fs: &dyn Fs) from (a, Fs) uses Fs { (a:, fs: Fs) }
+
+fn generic[T](x: T) -> (x: T, file: File) from Fs uses Fs { (x: x.move(), file: File.open(4)) }
+
+trait Opens { fn opened(self: &Self) -> File from Fs uses dyn Fs }
+
+struct Opener { number: i64 }
+
+impl Opens for Opener {
+    fn opened(self: &Self) -> File from Fs uses dyn Fs { File.open(self.number) }
+}
+
+fn through(opens: &dyn Opens) -> i64 uses Fs {
+    let file = opens.opened()
+    file.close()
+}
+
+fn held(open: &fn(i64) -> File from Fs uses dyn Fs) -> i64 uses Fs {
+    let file = open(5)
+    file.close()
+}
+
+fn open(number: i64) -> File from Fs uses Fs { File.open(number) }
+
+fn values() -> i64 uses Fs { held(open) + held(|number| File.open(number)) }
+
+fn deferred() uses Fs {
+    let file = File.open(6)
+    defer file.shut()
+}
+
+// A type in parentheses is the type.
+effect Count { fn next(self: (&Self)) -> i64 }
+
+fn counted(count: &dyn Count) -> i64 uses Count { count.next() }
+
+fn call(f: &fn() -> i64) -> i64 { f() }
+
+// A closure holds it as it holds any reference, and what is in force beside it.
+fn captured() -> i64 uses Fs {
+    let fs = Fs
+    call(|| fs.size())
+}
+//- files
+pub effect Fs {
+    fn close(self: &Self, number: i64) -> i64
+    pub fn size(self: &Self) -> i64
+}
+
+pub struct Disk { pub base: i64 }
+
+impl Fs for Disk {
+    fn close(self: &Self, number: i64) -> i64 { self.base + number }
+    fn size(self: &Self) -> i64 { self.base }
+}
+
+pub struct File { number: i64, fs: &dyn Fs }
+
+impl File {
+    pub fn open(number: i64) -> File from Fs uses Fs { File(number:, fs: Fs) }
+
+    pub fn close(self: Self) -> i64 uses Fs { self.fs.close(self.number) }
+
+    pub fn shut(self: &Self) uses Fs { let n = self.fs.close(self.number) }
+}

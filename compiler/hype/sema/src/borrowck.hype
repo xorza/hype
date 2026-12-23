@@ -34,7 +34,7 @@ use program.regions.{
 use program.signature.{ResultSource, Signature}
 use program.specialize.specialized
 use program.ty.{ArgsId, FnTy, TyId}
-use program.used_effect.{operation_of, written_count}
+use program.used_effect.{is_shared_effect, operation_of, passed_effect}
 use source.source_file.FileId
 use source.span.Location
 use std.alloc.Heap
@@ -773,12 +773,17 @@ impl Borrowck {
                     reported.push((local:, lent: owner))
                     let at = self.location(self.node(self.blame(heap, *long, short)))
                     let stored = self.name(local)
-                    // An effect is passed after the parameters written, which have the names.
-                    let is_written = local.index() <= written_count(self.program, self.signature)
+                    // An effect is passed after the parameters written, and named by `from`
+                    // where nothing changes its implementation.
+                    let passed = passed_effect(self.program, self.signature, local.index() - 1)
+                    let is_named = match passed {
+                        Some(effect_def) => is_shared_effect(self.program, effect_def),
+                        None => true,
+                    }
                     errors.push(
                         if owner == RESULT {
                             let rule = self.result_rule(short)
-                            let can_name = is_written && rule.gives_way()
+                            let can_name = is_named && rule.gives_way()
                             SemaError.ResultSource(at:, from: stored, rule:, can_name:)
                         } else {
                             SemaError.OutlivesOwner(at:, stored:, owner: self.name(owner))

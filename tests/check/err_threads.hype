@@ -108,6 +108,16 @@ effect Clock { fn now(self: &mut Self) -> i64 }
 
 effect Log { fn put(self: &Self, x: i64) }
 
+// A reference to an implementation is both with no mark.
+struct Logged { log: &dyn Log }
+
+fn of_reference() {
+    send[Logged]()
+    sync[Logged]()
+}
+
+fn marked_effect(log: &dyn Log + Send) { }
+
 fn lend(f: &fn() + Sync) { f() }
 
 fn change(f: &mut fn() + Send) { f() }

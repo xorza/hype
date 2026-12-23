@@ -61,8 +61,8 @@ pub enum ChildRead {
     Ended,
 }
 
-/// The children of the system: what `Child` asks for. An implementation names one by numbers of its
-/// own. Its operations are `&Self`, so threads share it.
+/// The children of the system. An implementation names one by numbers of its own, which `Child` alone
+/// passes to it. Its operations are `&Self`, so threads share it.
 pub effect Processes {
     fn start(self: &Self, command: &Command) -> Result[ChildFiles, IoError]
 
@@ -104,15 +104,15 @@ impl ChildFiles {
 pub struct Rest { pub output: usize, pub error: usize }
 
 /// A program that was started, which `wait` or `stop` ends. A program that panics leaves its
-/// children running.
+/// children running. It asks the `Processes` that started it, whichever is in force.
 @must_close
-pub struct Child { files: ChildFiles }
+pub struct Child { files: ChildFiles, processes: &dyn Processes }
 
 impl Child {
     /// Starts a program: an error where nothing of it ran.
-    pub fn start(command: &Command) -> Result[Child, IoError]
+    pub fn start(command: &Command) -> Result[Child, IoError] from Processes
             uses Processes {
-        Ok(Child(files: Processes.start(command)?))
+        Ok(Child(files: Processes.start(command)?, processes: Processes))
     }
 
     /// Waits for the next piece of either output, and fills `into`, of 1 byte or more, from its
@@ -124,30 +124,30 @@ impl Child {
         until: Option[Instant],
     ) -> Result[ChildRead, IoError]
             uses Processes {
-        Processes.read(&mut self.files, into, until)
+        self.processes.read(&mut self.files, into, until)
     }
 
     /// Waits for its end, and drops what is left to read.
     pub fn wait(self: Self) -> Result[Ended, IoError]
             uses Processes {
-        let Child(files:) = self.move()
+        let Child(files:, processes:) = self.move()
         mut files = files.move()
         mut piece = new_buffer()
         loop {
-            match Processes.read(&mut files, piece.as_mut_slice(), None) {
+            match processes.read(&mut files, piece.as_mut_slice(), None) {
                 // What cannot be read is closed next, so the child does not wait for a reader.
                 Ok(.Ended) | Err(_) => break,
                 Ok(_) => (),
             }
         }
-        Processes.wait(files.move())
+        processes.wait(files.move())
     }
 
     /// Kills it at once, and waits for its end. What is left to read is lost.
     pub fn stop(self: Self) -> Result[Ended, IoError]
             uses Processes {
-        let Child(files:) = self.move()
-        Processes.stop(files.move())
+        let Child(files:, processes:) = self.move()
+        processes.stop(files.move())
     }
 }
 

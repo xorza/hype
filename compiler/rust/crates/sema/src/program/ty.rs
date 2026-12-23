@@ -138,6 +138,11 @@ impl ThreadMarks {
         is_sync: false,
     };
 
+    pub(crate) const BOTH: Self = Self {
+        is_send: true,
+        is_sync: true,
+    };
+
     pub(crate) const fn has(self, which: ThreadTrait) -> bool {
         match which {
             ThreadTrait::Send => self.is_send,

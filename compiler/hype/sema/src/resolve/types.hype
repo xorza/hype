@@ -5,7 +5,7 @@ use collections.id.Run
 use program.NO_POSITIONS
 use program.builtin.Builtin
 use program.def.{Def, DefId, DefKind}
-use program.error.{ArgOf, Expected, SemaError}
+use program.error.{ArgOf, EffectDynWhy, Expected, SemaError}
 use program.generic_param.{GenericKind, GenericParam, TyDefault}
 use program.impl_block.Owner
 use program.lang.LangItem
@@ -17,7 +17,7 @@ use program.subst.subst
 use program.ty.{
     Arg, DynTy, FnTy, NO_MARKS, NO_THREADS, ParamTy, ThreadMarks, TupleField, TyId, TyKind,
 }
-use program.used_effect.effect_pair
+use program.used_effect.{effect_pair, effect_reference, is_effect, is_shared_effect}
 use resolve.{Behind, MarkedArg, Named, Resolver, SelfOf, Wanted, effect_uses, types}
 use resolve.borrowed_from.{Returned, fn_from}
 use resolve.effect_uses.{UsesOf, used_effects}
@@ -53,7 +53,7 @@ pub fn ty_behind(
         .Paren(inner) => return ty_behind(resolver, inner, visibility, behind),
         .Tuple(fields) => return tuple_ty(resolver, fields, visibility),
         .Unary(op: .Ref, operand:) => {
-            let pointee = ty_behind(resolver, operand, visibility, Behind.Address)
+            let pointee = ty_behind(resolver, operand, visibility, Behind.Shared)
             return reference(resolver, Mutability.Shared, pointee)
         },
         .Unary(op: .RefMut, operand:) => {
@@ -221,13 +221,39 @@ fn dyn_ty(
 ) -> TyId {
     let threads = thread_marks(resolver, marks, visibility)
     mut args = Vec.new(resolver.program.heap)
-    let def = trait_written(resolver, trait_node, visibility, Wanted.Trait, &mut args) catch _ {
+    let def = trait_written(resolver, trait_node, visibility, Wanted.Either, &mut args) catch _ {
         return resolver.intern(TyKind.Error)
     }
     let threads = threads catch _ { return resolver.intern(TyKind.Error) }
+    if is_effect(resolver.program, def) {
+        return effect_dyn(resolver, def, marks, behind, node)
+    }
     let args = resolver.program.args.intern(args.as_slice())
     let ty = resolver.intern(TyKind.Dyn(DynTy(def:, args:, threads:)))
     stands(resolver, ty, behind, node)
+}
+
+/// `dyn Fs` written at `node`, of an effect made for sharing, behind a `&` and with no marks.
+fn effect_dyn(
+    resolver: &mut Resolver,
+    effect_def: DefId,
+    marks: NodeList,
+    behind: Behind,
+    node: NodeId,
+) -> TyId {
+    let why = if !is_shared_effect(resolver.program, effect_def) {
+        EffectDynWhy.Changed
+    } else if behind != Behind.Shared {
+        EffectDynWhy.Behind
+    } else if !marks.is_empty() {
+        EffectDynWhy.Marked
+    } else {
+        let reference = effect_reference(resolver.program, effect_def)
+        return resolver.program.pointee(reference)
+    }
+    let at = resolver.at(node)
+    resolver.error(SemaError.EffectDyn(effect_def:, why:, at:)).drop()
+    resolver.intern(TyKind.Error)
 }
 
 /// `+ Send + Sync`: the names `marks` at the end of a `fn` or a `dyn` type.
@@ -730,24 +756,28 @@ fn fn_ty(
         Some(ret) => ty(resolver, ret, visibility),
         None => resolver.intern(TyKind.Unit),
     }
-    let from = fn_from(resolver, returned.from, names.as_slice(), tys.as_slice(), ret)
     let effects = effect_uses.used_effects(resolver, used_effects, UsesOf.FnTy, visibility)
+    let from = match effects.move() {
+        Ok(effects) => {
+            mut defs: Vec[DefId] = Vec.new(resolver.program.heap)
+            for used in &effects {
+                defs.push(used.def)
+            }
+            defs.as_mut_slice().sort()
+            for def in &defs {
+                let item = effect_pair(resolver.program, *def)
+                tys.push(item)
+            }
+            fn_from(resolver, returned.from, names.as_slice(), defs.as_slice(), tys.as_slice(), ret)
+        },
+        Err(reported) => Err(reported),
+    }
     let threads = thread_marks(resolver, marks, visibility)
-    let (effects:, threads:, from:) = match effects.move(),
-            threads,
+    let (threads:, from:) = match threads,
             from,
             is_known && resolver.program.types[ret] != TyKind.Error {
-        Ok(effects), Ok(threads), Ok(from), true => (effects: effects.move(), threads:, from:),
-        _, _, _, _ => { return resolver.intern(TyKind.Error) },
-    }
-    mut defs: Vec[DefId] = Vec.new(resolver.program.heap)
-    for used in &effects {
-        defs.push(used.def)
-    }
-    defs.as_mut_slice().sort()
-    for def in &defs {
-        let item = effect_pair(resolver.program, *def)
-        tys.push(item)
+        Ok(threads), Ok(from), true => (threads:, from:),
+        _, _, _ => { return resolver.intern(TyKind.Error) },
     }
     let params = resolver.program.ty_lists.intern(tys.as_slice())
     resolver.intern(TyKind.Fn(FnTy(params:, ret:, from:, given: NO_POSITIONS, threads:)))

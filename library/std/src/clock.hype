@@ -7,7 +7,7 @@ use platform.system
 
 /// A clock that never goes back. Its operation is `&Self`, so threads share it.
 pub effect Clock {
-    fn now(self: &Self) -> Instant
+    pub fn now(self: &Self) -> Instant
 }
 
 struct SystemClock { }

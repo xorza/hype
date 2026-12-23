@@ -80,7 +80,7 @@ pub fn trait_written(
             let what = match wanted {
                 .Trait => Expected.Trait,
                 .Effect => Expected.Effect,
-                .Implemented => Expected.TraitOrEffect,
+                .Either => Expected.TraitOrEffect,
             }
             let at = resolver.at(path)
             fail resolver.error(SemaError.Expected(what:, at:))
@@ -155,7 +155,7 @@ pub fn trait_header(resolver: &mut Resolver, block: ImplId) {
         if resolver.program.types[self_ty] == TyKind.Error {
             Err(Reported())
         } else {
-            trait_ref(resolver, implemented, self_ty, Visibility.Private, Wanted.Implemented)
+            trait_ref(resolver, implemented, self_ty, Visibility.Private, Wanted.Either)
         }
     }
     resolver.program.impls[block].of = ImplOf.Trait(derived:, safety:, header: Lazy.Done(header))
@@ -872,17 +872,6 @@ fn shared_effect_impl(resolver: &mut Resolver, block: ImplId, header: TraitRef) 
     if !is_effect(resolver.program, effect_def) {
         return
     }
-    mut operations: Vec[DefId] = Vec.new(resolver.program.heap)
-    for (key:, value: def) in &resolver.program.trait_items {
-        if key.def == effect_def {
-            operations.push(*def)
-        }
-    }
-    for def in operations.move() {
-        if signature(resolver, def).is_err() {
-            return
-        }
-    }
     let ty = self_arg(resolver.program, header)
     let env = resolver.program.impl_bounds[block]
     if is_shared_effect(resolver.program, effect_def) {
@@ -1062,6 +1051,5 @@ pub fn assoc_ty(resolver: &mut Resolver, base: TyId, name: TokenId, node: NodeId
 
 fn is_wanted(resolver: &Resolver, def: DefId, wanted: Wanted) -> bool {
     (kind: resolver.program.defs[def].kind, wanted:) is
-        (kind: .Trait, wanted: .Trait | .Implemented) |
-            (kind: .Effect, wanted: .Effect | .Implemented)
+        (kind: .Trait, wanted: .Trait | .Either) | (kind: .Effect, wanted: .Effect | .Either)
 }

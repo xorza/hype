@@ -9,7 +9,7 @@ use syntax::{Mutability, NodeId, NodeList, TokenId, Visibility};
 use crate::check::{Checker, Expect, Obligation};
 use crate::hir::{Binding, BindingId, Borrow, Expr, ExprId, Pat, Role};
 use crate::program::def::{DefId, DefKind};
-use crate::program::error::{EffectCallee, EffectUser, FieldsOwner, SemaError};
+use crate::program::error::{EffectCallee, EffectDynWhy, EffectUser, FieldsOwner, SemaError};
 use crate::program::package::Symbol;
 use crate::program::reported::Reported;
 use crate::program::ty::{Arg, ArgsId, TyId, TyKind};
@@ -101,6 +101,22 @@ impl Checker<'_> {
         Ok(self.push(Expr::Binding(binding), self.bindings[binding].ty, node))
     }
 
+    /// What the code being checked passes for `effect` as a pair, at `node`.
+    fn effect_pair(
+        &mut self,
+        effect: DefId,
+        callee: EffectCallee,
+        node: NodeId,
+    ) -> Result<ExprId, Reported> {
+        let passed = self.effect_value(effect, callee, node)?;
+        let pair = self.names.program.effect_pair(effect);
+        Ok(if self.ty(passed) == pair {
+            passed
+        } else {
+            self.push(Expr::Unsize(passed), pair, node)
+        })
+    }
+
     /// Pushes to the arguments of a call at `node` what it is passed for `effect` as a pair.
     pub(super) fn pass_pair(
         &mut self,
@@ -108,14 +124,50 @@ impl Checker<'_> {
         callee: EffectCallee,
         node: NodeId,
     ) -> Result<(), Reported> {
-        let passed = self.effect_value(effect, callee, node)?;
-        let pair = self.names.program.effect_pair(effect);
-        let passed = if self.ty(passed) == pair {
-            passed
-        } else {
-            self.push(Expr::Unsize(passed), pair, node)
-        };
+        let passed = self.effect_pair(effect, callee, node)?;
         self.stack.push(passed);
+        Ok(())
+    }
+
+    /// `Fs`, the name of an effect at `node` where a value is: a reference to what is in force for
+    /// it, which lives as long as that.
+    pub(super) fn effect_reference(&mut self, effect: DefId, node: NodeId) -> ExprId {
+        if !self.names.program.is_shared_effect(effect) {
+            let (why, at) = (EffectDynWhy::Changed, self.names.at(node));
+            self.names.error(SemaError::EffectDyn { effect, why, at });
+            return self.error_expr(node);
+        }
+        match self.effect_pair(effect, EffectCallee::Reference, node) {
+            Ok(pair) => {
+                let ty = self.names.program.effect_reference(effect);
+                self.push(Expr::Unmark(pair), ty, node)
+            }
+            Err(Reported(())) => self.error_expr(node),
+        }
+    }
+
+    /// Holds a call at `node` of the operation `def` of `effect`, named at `name`, to be one the
+    /// module being checked may make: of one marked `pub` or of its own.
+    fn sees_operation(&mut self, def: DefId, name: TokenId) -> Result<(), Reported> {
+        if self.names.program.calls_operation(def, self.names.module()) {
+            return Ok(());
+        }
+        let at = self.names.at_token(name);
+        let declared = self.names.program.def_location(def);
+        Err(self.names.error(SemaError::Private { at, declared }))
+    }
+
+    /// Holds a call at `node` of the operation `def` of `effect`, named at `name`, on a reference to
+    /// an implementation: the code uses the effect, whoever's the implementation is.
+    pub(super) fn operation_on_reference(
+        &mut self,
+        def: DefId,
+        effect: DefId,
+        name: TokenId,
+        node: NodeId,
+    ) -> Result<(), Reported> {
+        self.sees_operation(def, name)?;
+        self.in_force(effect, EffectCallee::Function(def), node)?;
         Ok(())
     }
 
@@ -196,6 +248,7 @@ impl Checker<'_> {
             let of = FieldsOwner::Def(effect);
             return Err(self.names.error(SemaError::NoMethod { of, at }));
         };
+        self.sees_operation(def, name)?;
         self.names.used(def, at);
         let signature = self.names.signature(def)?;
         let passed = self.effect_value(effect, EffectCallee::Function(def), node)?;

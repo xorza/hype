@@ -181,8 +181,8 @@ enum Defaults {
 pub(crate) enum Wanted {
     Trait,
     Effect,
-    /// What an `impl` gives a type: either.
-    Implemented,
+    /// What an `impl` gives a type, or a `dyn` is of.
+    Either,
 }
 
 /// What a written type stands behind.
@@ -190,7 +190,9 @@ pub(crate) enum Wanted {
 enum Behind {
     /// Nothing: the value is held where the type is written.
     Nothing,
-    /// A `&`, a `&mut` or a pointer: the type is what it refers to.
+    /// A `&`: the type is what it refers to.
+    Shared,
+    /// A `&mut` or a pointer.
     Address,
     /// The parameter it is an argument of, or the block it is the type of, whose mark says
     /// what it may be.

@@ -902,6 +902,12 @@ pub(crate) enum SemaError {
         at: Location,
         first: Location,
     },
+    /// `dyn` of an effect that is no type of a value, or its name written as a reference to one.
+    EffectDyn {
+        effect: DefId,
+        why: EffectDynWhy,
+        at: Location,
+    },
     /// A call at `at` of `callee`, which uses `effect`, in code of `user` that does not.
     EffectUndeclared {
         effect: DefId,
@@ -1323,6 +1329,8 @@ pub(crate) enum FromWhy {
     NoReference(TyId),
     /// It names the `self` of an operation, whose implementation the next operation may change.
     Implementation,
+    /// It names an effect whose implementation the next operation may change.
+    Effect(DefId),
     /// The rule of `DESIGN.md` says the same.
     Known,
     /// It does not name a parameter of a `fn` type that has a name.
@@ -1351,6 +1359,17 @@ pub(crate) enum EffectFormWhy {
     Extern,
     /// A `fn` type's is no `dyn`.
     FnTy,
+}
+
+/// Why `dyn` of an effect is no type.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub(crate) enum EffectDynWhy {
+    /// An operation of the effect changes its implementation.
+    Changed,
+    /// It stands behind no `&`.
+    Behind,
+    /// It has a mark, `+ Send`, which it is without one.
+    Marked,
 }
 
 /// Why a function of an effect is no operation.
@@ -1384,6 +1403,8 @@ pub(crate) enum EffectCallee {
     Function(DefId),
     /// A `fn`, whose type names the effect.
     Fn,
+    /// The effect's name where a value is: a reference to what is in force.
+    Reference,
 }
 
 /// What an operation, or an implementation, holds of an effect's implementation.
@@ -2901,6 +2922,11 @@ impl SemaError {
                         "an operation's result borrows nothing from the implementation, which the \
                          next operation may change",
                     ),
+                    FromWhy::Effect(effect) => format!(
+                        "nothing refers to the implementation of `{}`, which its next operation may \
+                         change",
+                        program.name(effect)
+                    ),
                     FromWhy::Known => String::from(
                         "a result with no `from` borrows from the same, so none is written",
                     ),
@@ -3125,6 +3151,23 @@ impl SemaError {
                 }),
                 at,
             ),
+            Self::EffectDyn { effect, why, at } => {
+                let effect = program.name(effect);
+                let message = match why {
+                    EffectDynWhy::Changed => format!(
+                        "an operation of `{effect}` changes its implementation, so nothing refers \
+                         to one beside the effect"
+                    ),
+                    EffectDynWhy::Behind => format!(
+                        "`dyn {effect}` stands behind a `&`, as what is in force for an effect is \
+                         lent"
+                    ),
+                    EffectDynWhy::Marked => {
+                        format!("`dyn {effect}` is `Send` and `Sync` with no mark")
+                    }
+                };
+                (message, at)
+            }
             Self::DefaultForm { at } => (
                 String::from(
                     "`@default` marks an impl of an effect for a struct with no fields and no \
@@ -3148,6 +3191,7 @@ impl SemaError {
                 let callee = match callee {
                     EffectCallee::Function(callee) => format!("`{}`", program.item_name(callee)),
                     EffectCallee::Fn => String::from("this `fn`"),
+                    EffectCallee::Reference => String::from("a reference to its implementation"),
                 };
                 let effect = program.name(effect);
                 let message = match user {
@@ -3201,14 +3245,13 @@ impl SemaError {
             Self::ImplementationReaches { effect, held, at } => {
                 let effect = program.name(effect);
                 let what = match held {
-                    EffectHeld::Used => String::from("this holds a closure that uses an effect"),
-                    EffectHeld::Unknown(name) => format!(
-                        "what `{}` holds may be a closure that uses an effect",
-                        symbol(name)
-                    ),
-                    EffectHeld::Param => String::from(
-                        "a value of a type parameter may be a closure that uses an effect",
-                    ),
+                    EffectHeld::Used => String::from("this holds what uses an effect"),
+                    EffectHeld::Unknown(name) => {
+                        format!("what `{}` holds may use an effect", symbol(name))
+                    }
+                    EffectHeld::Param => {
+                        String::from("a value of a type parameter may use an effect")
+                    }
                 };
                 (
                     format!("{what}, and an implementation of `{effect}` uses none"),

@@ -15,9 +15,10 @@ use program.lazy.Lazy
 use program.ownership.{is_copy, is_must_close}
 use program.reported.Reported
 use program.signature.{Arity, Signature}
-use program.ty.{ArgsId, ClosureTy, FnTy, NO_THREADS, TupleField, TyId, TyKind}
+use program.ty.{ArgsId, ClosureTy, FnTy, NO_THREADS, ThreadMarks, TupleField, TyId, TyKind}
 use program.used_effect.{
-    Passing, UsedEffect, effect_of_pair, fn_written_count, written_count, written_generic_count,
+    Passing, UsedEffect, effect_of_pair, effect_pair, fn_written_count, passed_effect,
+    passed_effects, written_count, written_generic_count,
 }
 use resolve.signatures.signature
 use resolve.types
@@ -142,18 +143,12 @@ pub fn function_value(checker: &mut Checker, def: DefId, node: NodeId, expect: E
     // What each uses is not held to the other's here: the closure passes the function what
     // its type is given and what is in force, and says where it has neither.
     let count = written_count(checker.names.program, signature)
-    let found = FnTy(
-        params: signature.params,
-        ret: signature.ret,
-        from: signature.from,
-        given: signature.given,
-        threads: taken.fn_ty.threads,
-    )
-    let found = written_fn(checker, found, count)
+    let found = fn_of(checker, signature, taken.fn_ty.threads)
     let expected_count = fn_written_count(checker.names.program, taken.fn_ty.params)
     let expected = written_fn(checker, taken.fn_ty, expected_count)
-    if !takes_and_returns(checker, found, expected) {
-        return other_fn(checker, found, expected, node)
+    let written = written_fn(checker, found, count)
+    if !takes_and_returns(checker, written, expected) {
+        return other_fn(checker, found, taken.fn_ty, node)
     }
     // What the function gives back of what it is lent, the type taken says is none of it.
     let given = settled_given(checker, taken.fn_ty.ret, taken.fn_ty.given)
@@ -165,7 +160,7 @@ pub fn function_value(checker: &mut Checker, def: DefId, node: NodeId, expect: E
         return checker.error_expr(node)
     }
     if !borrows_within(checker, signature, taken.fn_ty) {
-        return other_fn(checker, found, expected, node)
+        return other_fn(checker, found, taken.fn_ty, node)
     }
     let first = checker.bindings.len()
     let frame = ClosureFrame(
@@ -206,6 +201,33 @@ pub fn function_value(checker: &mut Checker, def: DefId, node: NodeId, expect: E
     closure_value(checker, node, taken, frame.move(), params, root)
 }
 
+/// The `fn` type of a function of `signature`, each effect it is passed a `dyn` in the order a
+/// `fn` type has them.
+fn fn_of(checker: &mut Checker, signature: Signature, threads: ThreadMarks) -> FnTy {
+    let program = &mut *checker.names.program
+    let count = written_count(program, signature)
+    mut effects = passed_effects(program, signature.effects)
+    effects.as_mut_slice().sort()
+    mut params = Vec.from_slice(checker.heap, &program.ty_lists.get(signature.params)[..count])
+    for effect_def in &effects {
+        params.push(effect_pair(program, *effect_def))
+    }
+    mut from: Vec[usize] = Vec.new(checker.heap)
+    for nth in program.positions.get(signature.from) {
+        from.push(match passed_effect(program, signature, *nth) {
+            None => *nth,
+            Some(passed) => {
+                let nth = effects.iter().position(|effect_def| *effect_def == passed)
+                count + (nth else { panic("one of those passed") })
+            },
+        })
+    }
+    from.as_mut_slice().sort()
+    let params = program.ty_lists.intern(params.as_slice())
+    let from = program.positions.intern(from.as_slice())
+    FnTy(params:, ret: signature.ret, from:, given: signature.given, threads:)
+}
+
 /// Reports the function named at `node`, of the type `found`, where `expected` is taken.
 fn other_fn(checker: &mut Checker, found: FnTy, expected: FnTy, node: NodeId) -> ExprId {
     let at = checker.names.at(node)
@@ -225,7 +247,15 @@ fn borrows_within(checker: &Checker, signature: Signature, fn_ty: FnTy) -> bool 
     mut said = Vec.new(checker.heap)
     result_borrows(program, fn_ty, 0, &mut said)
     for source in program.result_sources.get(signature.result_from) {
-        if !said.iter().any(|one| one.param() == source.param()) {
+        // What each is passed for an effect stands where its own list has it.
+        let param = match passed_effect(program, signature, source.param()) {
+            None => Some(source.param()),
+            Some(passed) => program.ty_lists.get(fn_ty.params).iter().position(|ty| {
+                effect_of_pair(program, *ty) == Some(passed)
+            }),
+        }
+        let param = param else { return false }
+        if !said.iter().any(|one| one.param() == param) {
             return false
         }
     }

@@ -22,7 +22,7 @@ enum Other { A(of: Ok), B(of: &None) }
 src/main.hype:10:31: error: expected a `usize`: an integer literal, a value parameter of the type, or a comptime value of it
 struct Count { of: Array[i32, None] }
                               ^^^^
-src/main.hype:11:25: error: expected a trait
+src/main.hype:11:25: error: expected a trait or an effect
 struct Shown { of: &dyn Some }
                         ^^^^
 src/main.hype:12:21: error: the compiler does not check this yet

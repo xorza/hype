@@ -9,13 +9,15 @@ use check.pattern.push_pat
 use check.statement.held
 use hir.{Binding, BindingId, Borrow, Expr, ExprId, Pat, Role}
 use program.def.{Def, DefId}
-use program.error.{EffectCallee, EffectUser, FieldsOwner, SemaError}
+use program.error.{EffectCallee, EffectDynWhy, EffectUser, FieldsOwner, SemaError}
 use program.member_key.MemberKey
 use program.names.def_path
 use program.package.Symbol
 use program.reported.Reported
 use program.ty.{Arg, ArgsId, TyId}
-use program.used_effect.{EffectsId, Passing, effect_pair}
+use program.used_effect.{
+    EffectsId, Passing, calls_operation, effect_pair, effect_reference, is_shared_effect,
+}
 use resolve.effect_uses.effect_named
 use resolve.signatures.signature
 use resolve.types.reference
@@ -122,6 +124,24 @@ fn effect_value(
     Ok(checker.push(Expr.Binding(binding), checker.bindings[binding].ty, node))
 }
 
+/// What the code being checked passes for `effect` as a pair, at `node`.
+fn effect_as_pair(
+    checker: &mut Checker,
+    effect_def: DefId,
+    callee: EffectCallee,
+    node: NodeId,
+) -> Result[ExprId, Reported] {
+    let passed = effect_value(checker, effect_def, callee, node)?
+    let pair = effect_pair(checker.names.program, effect_def)
+    Ok(
+        if checker.ty(passed) == pair {
+            passed
+        } else {
+            checker.push(Expr.Unsize(passed), pair, node)
+        },
+    )
+}
+
 /// Pushes to the arguments of a call at `node` what it is passed for `effect` as a pair.
 pub fn pass_pair(
     checker: &mut Checker,
@@ -129,14 +149,51 @@ pub fn pass_pair(
     callee: EffectCallee,
     node: NodeId,
 ) -> Result[(), Reported] {
-    let passed = effect_value(checker, effect_def, callee, node)?
-    let pair = effect_pair(checker.names.program, effect_def)
-    let passed = if checker.ty(passed) == pair {
-        passed
-    } else {
-        checker.push(Expr.Unsize(passed), pair, node)
-    }
+    let passed = effect_as_pair(checker, effect_def, callee, node)?
     checker.stack.push(passed)
+    Ok(())
+}
+
+/// `Fs`, the name of an effect at `node` where a value is: a reference to what is in force for
+/// it, which lives as long as that.
+pub fn reference_to_effect(checker: &mut Checker, effect_def: DefId, node: NodeId) -> ExprId {
+    if !is_shared_effect(checker.names.program, effect_def) {
+        let at = checker.names.at(node)
+        let why = EffectDynWhy.Changed
+        checker.names.error(SemaError.EffectDyn(effect_def:, why:, at:)).drop()
+        return checker.error_expr(node)
+    }
+    match effect_as_pair(checker, effect_def, EffectCallee.Reference, node) {
+        Ok(pair) => {
+            let ty = effect_reference(checker.names.program, effect_def)
+            checker.push(Expr.Unmark(pair), ty, node)
+        },
+        Err(_) => checker.error_expr(node),
+    }
+}
+
+/// Holds a call at `node` of the operation `def` of `effect`, named at `name`, to be one the
+/// module being checked may make: of one marked `pub` or of its own.
+fn sees_operation(checker: &mut Checker, def: DefId, name: TokenId) -> Result[(), Reported] {
+    if calls_operation(checker.names.program, def, checker.names.module()) {
+        return Ok(())
+    }
+    let at = checker.names.at_token(name)
+    let declared = checker.names.program.def_location(def)
+    fail checker.names.error(SemaError.Private(at:, declared:))
+}
+
+/// Holds a call at `node` of the operation `def` of `effect`, named at `name`, on a reference to
+/// an implementation: the code uses the effect, whoever's the implementation is.
+pub fn operation_on_reference(
+    checker: &mut Checker,
+    def: DefId,
+    effect_def: DefId,
+    name: TokenId,
+    node: NodeId,
+) -> Result[(), Reported] {
+    sees_operation(checker, def, name)?
+    in_force(checker, effect_def, EffectCallee.Function(def), node)?.drop()
     Ok(())
 }
 
@@ -234,6 +291,7 @@ fn operation_receiver(
         let of = FieldsOwner.Def(effect_def)
         fail checker.names.error(SemaError.NoMethod(of:, at:))
     }
+    sees_operation(checker, def, name)?
     checker.names.used(def, at)
     let signature = signature(&mut checker.names, def)?
     let passed = effect_value(checker, effect_def, EffectCallee.Function(def), node)?

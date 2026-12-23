@@ -4,18 +4,10 @@ Protect what a signature promises about borrowing, effects and ownership. Then s
 callers work around the type system. The [audit](research/2026-12-23-language-audit.md) gives the evidence
 and comparisons. The [small programs](research/2026-12-23-language-cases.md) give the cases to keep.
 
-[DESIGN.md](../DESIGN.md) stays authoritative until a batch lands, and holds what has. Decided are handles,
+[DESIGN.md](../DESIGN.md) stays authoritative until a batch lands, and holds what has. Decided are
 constants in patterns, the presence tests, slices of a list, exits of a closure, `fail`, what a method's result borrows from, methods of one name, unsafe traits and the folders of the root. The rest is proposed.
 
 An optimization that relies on a guarantee must wait for its proof.
-
-## What a caller should be able to rely on
-
-| Program | Proposed answer |
-| --- | --- |
-| Open a file under A, then close it under B of the same type | The close reaches A |
-| Return an open file to a caller that supplied A | Allowed, `from Fs` in the signature |
-| Keep an open file past the `with` that supplied A | An error, as for any reference to what has ended |
 
 ## Before loads are optimized
 
@@ -25,63 +17,6 @@ An optimization that relies on a guarantee must wait for its proof.
   [Rust's interior mutability rules](https://doc.rust-lang.org/std/cell/struct.UnsafeCell.html). Nothing tells the
   compiler of such storage today: `Mutex` casts a pointer to an ordinary field. A type of the library that the compiler
   knows comes with the optimizing backend, the first to need it, and no batch here builds it.
-
-## Which implementation owns a resource
-
-**A handle keeps a reference to the implementation that made it.** In the
-[two filesystem cases](research/2026-12-23-language-cases.md#file-ownership) a file is closed by whichever `Fs` is in
-force. With its own at hand there is no other to reach, and the borrow check holds the file to the implementation's life.
-
-```hype
-@must_close
-pub struct File { number: i32, fs: &dyn Fs }
-
-impl File {
-    pub fn open(path: &Str, mode: OpenMode) -> Result[File, IoError] from Fs
-            uses Fs {
-        File(number: Fs.open(path, mode)?, fs: Fs)
-    }
-
-    pub fn close(self: Self)
-            uses Fs {
-        let File(number:, fs:) = self.move()
-        fs.close(number)
-    }
-}
-```
-
-- **`&dyn E` is a type where `E` is made for sharing**, all its operations over `&Self`, as `Fs` and `Processes` are. It
-  goes where any reference goes, and is `Send` and `Sync`, as what a closure holds for such an effect is. This replaces
-  the rule that no field stores an effect. For any other effect the rule stays: a second way to its implementation
-  would let one operation run inside another.
-- **The effect's name alone is that reference**, `fs: Fs`, to the implementation in force, in a function that `uses Fs`
-  or `uses dyn Fs`. Refused: a method for it, a name every effect would have to leave free.
-- **A call through it still needs the effect.** `fs.close(number)` is an error in a function with no `uses Fs`, so a
-  handle hides nothing from a signature, and a destructor, which has no effects, cannot use one. That was the reason to
-  refuse an effect that is stored. What `uses Fs` then says is that files are used, and the handle says whose.
-- **`from Fs` names the implementation the caller passes**, beside the parameters `from` may name. A function that
-  returns a handle writes it, and a `fn` type that gives one does too. Refused: an effect counted among the reference
-  parameters without a word, by which a `&Str` returned by a function that prints is held to its `Out`.
-- **An implementation still holds no effect**, a `&dyn E` among them, as the rule on closures has it.
-- **The raw operations are called in the effect's module alone.** In a public effect, those callable elsewhere are marked
-  `pub fn`. Every implementation supplies the full interface. `Fs.open`, `read`, `write` and `close`, which pass file
-  numbers, and the operations of `Processes` stay private, and `Fs.list` and its like are public. The fields of a handle
-  are private to its module, so no other code makes one or takes one apart. A fake elsewhere implements the operations
-  with numbers of its own, as the [driver's process tests](../compiler/hype/driver/src/test_run.hype) do.
-
-**Precedents.** Java's [`Path`](https://docs.oracle.com/en/java/javase/21/docs/api/java.base/java/nio/file/Path.html)
-gives the file system that created it. In Go, [`FS.Open`](https://pkg.go.dev/io/fs) returns a file with a `Close` of its own.
-
-**Refused.**
-
-- `@must_close(Fs)`, a [static identity](https://docs.rs/generativity/latest/generativity/) for each `with`: a second
-  relation in the borrow check, blind to a handle behind a type parameter or in a trait's method. A program that makes a
-  handle under one implementation, and uses it in a generic function under another, shows it to no signature.
-- The implementation in force at each call, stated in the text. In
-  [Zig](https://ziglang.org/download/0.16.0/release-notes.html#IO-as-an-Interface) the caller passes it, `file.close(io)`,
-  and a wrong one goes unseen.
-
-**Cost.** Two words in each handle, a call through a table for each operation on it, and `from Fs` on what returns one.
 
 ## Smaller rules for common code
 
@@ -243,6 +178,14 @@ These decisions belong with their existing work. They need no support for fetchi
   stop and waits for cleanup. Provide synchronous release even when flushing can suspend and fail. A task
   that never cooperates can delay return past the deadline. See [the cancellation cases](research/2026-12-23-language-audit.md#before-async).
 
+## Decisions
+
+- **The name of an effect alone gives a reference to an implementation**, never a `&` to a value whose type implements
+  it, as a `with` is where an implementation is seen to hold no effect. Refused: `&disk` taken as a `&dyn Fs`, a second way
+  to one, past that check.
+- **`&dyn Fs` is `Send` and `Sync` with no mark**, as each implementation of a shared effect is `Sync`. Refused: `+ Send`
+  written there, a second spelling of one type.
+
 ## Plan
 
 Each batch includes its callers, diagnostics and [shared cases](../tests/AGENTS.md). Keep the two compilers
@@ -250,13 +193,6 @@ in agreement for the language used to build Hype and its library. Update the for
 with each syntax change. Run the [repository gate](../compiler/rust/AGENTS.md#verification) once at the end
 of each implementation batch.
 
-- [ ] **2. Handles.** `&dyn E` of a shared effect, its name as a value, `from E` and the visibility of operations.
-  Migrate the file and child APIs, fakes and the [child inheritance test](../tests/packages/children/src/kid.hype),
-  whose raw descriptor check goes to the test's `unsafe` code. The case that closes under a second provider, nested in
-  the first, records `7 0`, as the one with a single provider does. The one whose first provider has ended is an error.
-  Reject a stored reference to an effect that is not shared, a call through one with no `uses`, a result with no `from
-  Fs`, and raw operations from clients. Repeat for `dyn`, a generic function, a trait's method, a captured handle, a
-  deferred close, `wait` and `stop`.
 - [ ] **3. Unsafe contracts.** Check `unsafe trait`, for `Alloc`, `Send` and `Sync`. Require the allocator's
   implementation promise, reject an impl of one without `unsafe`, and retain the caller check on `free`.
 - [ ] **4. Reflection and patterns.** Migrate the variant searches, formatting and predicate calls in one

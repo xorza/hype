@@ -61,7 +61,7 @@ fn total(items: &[Item]) -> i32 {
 - A function may call only functions whose effects are included in its own.
 - Under `uses Net` the function is compiled for each implementation that reaches it and calls its operations directly, as a generic function is compiled for each type. Under `uses dyn Net` it is compiled once and reaches the implementation through a table, as a `dyn` reference does. A function of either kind calls one of the other. Refused: `uses impl Net` for the first, a word at each effect for the form nearly every function has, where `T: Trait` is the plain form of a bound; a table for every effect, as Zig's [`Io`](https://ziglang.org/download/0.16.0/release-notes.html#IO-as-an-Interface), an indirect call an operation. Cost: that a function is compiled for each implementation is not said.
 - A function type's effect is always `dyn`, `fn() uses dyn Out`, as its code is reached through a table. One without the word is an error. A trait's method that `uses E`, with no `dyn`, is not called through `dyn Trait`. An external function is passed no implementation, and its effect takes no `dyn`.
-- An effect is not a value: no name is bound to one and no field stores one.
+- The name of an effect made for sharing is a value where the effect is used: `Fs` is a reference to the implementation in force, a `&dyn Fs`, which a field keeps as any reference. So a handle asks the implementation that made it, whichever is in force as it is used: a `File` closes through the `Fs` that opened it. A call through one needs the effect as any other does, so a handle hides nothing from a signature, and a destructor cannot use one. The name alone gives one, never a `&` to an implementation. It is `Send` and `Sync`. For any other effect no name is bound to an implementation and no field stores one: a second way to it would let one operation run inside another. As Java's [`Path`](https://docs.oracle.com/en/java/javase/21/docs/api/java.base/java/nio/file/Path.html) gives the file system that created it, and a file of Go's [`fs.FS`](https://pkg.go.dev/io/fs) closes itself. Refused: the implementation in force at each call, by which a file is closed by one that never opened it, as in [Zig](https://ziglang.org/download/0.16.0/release-notes.html#IO-as-an-Interface), where `file.close(io)` takes any; a [type for each `with`](https://docs.rs/generativity/latest/generativity/), a second relation beside borrowing and blind behind a type parameter; a method that gives the reference, a name each effect would leave free. Cost: two words in each handle, and a call through a table for each of its operations.
 - Trait methods can do only what the trait declares: an impl's method declares the same effects, passed the same way.
 - A closure's effects are inferred from its body, and are among those of the function it is written in. The closure uses the implementation in force where it is written, not where it is called, and holds it as it holds a capture by reference: it does not outlive the function that wrote it. Refused: the innermost `with` where the closure is called, as Koka's handlers, by which a function changes what a closure does and declares nothing.
 - `main` declares the effects the program needs.
@@ -82,7 +82,7 @@ with Fs = mem_fs(files) {
 }
 ```
 
-An effect is declared with `effect`, in the shape of a trait, and implemented like one. An operation takes `self` by reference and names `Self` nowhere else, and has no body, no generic parameters and no effects of its own: every implementation is called the same way, by its type or through a table. A function that `uses` the effect calls its operations through the effect's name, and in no other way. `with` takes a value whose type implements the effect and keeps it for the block. Refused: any trait after `uses`, whose name is a `dyn` type too, so an effect could be stored; an operation with a body, which would call the others while one runs.
+An effect is declared with `effect`, in the shape of a trait, and implemented like one. An operation takes `self` by reference and names `Self` nowhere else, and has no body, no generic parameters and no effects of its own: every implementation is called the same way, by its type or through a table. A function that `uses` the effect calls its operations, through the effect's name or a reference to an implementation. Code outside the effect's module calls those marked `pub` alone, and an implementation anywhere gives them all, with no `pub`: `Fs.open`, which gives a bare number, is called by `File` and by nothing else. `with` takes a value whose type implements the effect and keeps it for the block. Refused: any trait after `uses`, whose methods code with no `uses` calls too; every operation seen as far as its effect, by which any code closes a file by its number; an operation with a body, which would call the others while one runs.
 
 ```
 effect Clock { fn now(self: &Self) -> Instant }
@@ -102,7 +102,7 @@ with Clock = FakeClock(t: start) {
 ```
 
 - An implementation declares no effects of its own: it touches the world in its `unsafe` code. Every function that asks the system something is an `unsafe fn`, the library's own that read a clock or the words threads share among them, so none is called with no word of it. What calls one answers for the effect by which a signature tells of it. Refused: a function private to its package, which leaves the same way around the effect to the rest of the package.
-- An operation's result does not refer into the implementation: it depends on the operation's other reference parameters alone. A closure passed to an operation of an effect cannot use that effect, and an implementation holds no closure that uses any. Where a function cannot tell, as of a `&fn` its caller gave it, it passes neither on so. So an implementation is reached by one operation at a time, and a closure and the function it is passed to may use the same effect. An effect made for sharing between threads is the exception, as its operations change nothing alone: see Threads and async. Refused: the implementation checked as any `&mut`, an error wherever a closure and the function it is passed to use one effect; operations over `&Self` with the state in `unsafe` code, which every fake in a test would need.
+- An operation's result does not refer into the implementation: it depends on the operation's other reference parameters alone. A closure passed to an operation of an effect cannot use that effect, and an implementation holds no closure that uses any and no reference to another. Where a function cannot tell, as of a `&fn` its caller gave it, it passes neither on so. So an implementation is reached by one operation at a time, and a closure and the function it is passed to may use the same effect. An effect made for sharing between threads is the exception, as its operations change nothing alone: see Threads and async. Refused: the implementation checked as any `&mut`, an error wherever a closure and the function it is passed to use one effect; operations over `&Self` with the state in `unsafe` code, which every fake in a test would need.
 - `main` may list an effect only where one implementation is marked `@default`, on a struct with no fields and no generic parameters. The program starts with that one, so `main` writes the effect `impl`. The library marks the ones that reach the system.
 
 ### Allocators
@@ -144,24 +144,29 @@ Memory is freed automatically at the end of a block. Everything else is closed e
 ```
 fn read(heap: Heap, path: &Str) -> Result[Config, Error]
         uses Fs {
-    let f = open(path)?
+    let f = File.open(path)?
     defer f.close()
     parse(&f.read_text(heap)?)
 }
 
 fn bad() -> Result[(), Error]
         uses Fs {
-    let f = open("a.txt")?
+    let f = File.open("a.txt")?
 }                                // error: f is neither closed nor passed on
 
 @must_close
-struct File { fd: i32 }
+struct File { fd: i32, fs: &dyn Fs }
 
 impl File {
+    fn open(path: &Str) -> Result[File, IoError] from Fs
+            uses Fs {
+        Ok(File(fd: Fs.open(path)?, fs: Fs))
+    }
+
     fn close(self: Self)
             uses Fs {
-        let File(fd:) = self         // takes the value apart: nothing is left to close
-        close_fd(fd)
+        let File(fd:, fs:) = self    // takes the value apart: nothing is left to close
+        fs.close(fd)                 // the one that opened it
     }
 }
 ```
@@ -526,6 +531,7 @@ A lifetime has no name. The compiler infers what a result depends on by these ru
 
 - `-> &V from map` names the parameters the result depends on, and no other does: `map.get(key)` leaves `key` free. One name stands alone and several in parentheses, `from (a, b)`, as [Mojo](https://mojolang.org/docs/manual/values/lifetimes) lists them in `ref[a, b]`. A reference it names is borrowed itself, `self` of a view among them, and a parameter by value gives what it refers to. A body that gives back anything else is an error, and so is a `from` that says what the rules below do, as a second way to write one thing. `from` is a word there alone, so `i32.from(x)` stays a call. Refused: lifetime names, as Rust's, where the parameter has a name already; `from a, b`, as a comma ends a parameter where the type is a `fn`; `a | b`, which a `|` ends in a closure's parameters.
 - A method of a trait has its `from` in the impl too, and an operation of an effect names any parameter but `self`. A `fn` type gives a name to each parameter `from` names and to no other, `&fn(map: &Map, &Str) -> &V from map`: a function or a closure whose result depends on less is taken as one. Refused: names on every parameter, which say nothing of the type; positions, `from 0`, which a parameter put before them changes.
+- `from Fs` names the implementation the caller passes for an effect made for sharing, among the parameters or alone, in a function that uses it and in a `fn` type: `fn open(path: &Str) -> File from Fs uses Fs`. What it returns lives no longer than the `with` that put the implementation in force. Refused: an effect counted among the reference parameters with no word, by which a `&Str` returned by a function that prints is held to its `Out`.
 - `from` speaks of the result alone. Refused: a clause by which a function stores one reference parameter in another, which returns a new value instead.
 - Function: the result depends on all reference parameters.
 - Method of a struct that owns memory, or that holds a `&mut`: the result depends on `self`. A `&mut` reached through `self` lives no longer than the borrow of `self`, so such a struct is no view.

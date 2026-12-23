@@ -632,6 +632,9 @@ impl Checker<'_> {
             break Err(self.names.error(SemaError::NoMethod { of, at }));
         };
         let method = found.and_then(|(def, instance)| {
+            if let Some(effect) = self.names.program.operation_of(def) {
+                self.operation_on_reference(def, effect, name, node)?;
+            }
             let signature = self.names.signature(def);
             let signature = match signature {
                 Ok(signature) if signature.has_receiver => signature,

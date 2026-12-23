@@ -1,13 +1,16 @@
-//! What `from` after the type of a result names: the parameters it borrows from.
+//! What `from` after the type of a result names: the parameters it borrows from, and the effects
+//! whose implementations it refers to.
 
 use collections.id.Id
 use program.NO_POSITIONS
 use program.closure.function_result_from
+use program.def.DefId
 use program.error.{FromWhy, SemaError}
 use program.regions.region_count
 use program.reported.Reported
 use program.signature.ResultSource
 use program.ty.{FnTy, NO_THREADS, PositionsId, TyId, TyKind}
+use program.used_effect.is_shared_effect
 use resolve.Resolver
 use std.cmp.Eq
 use std.iter.Iterator
@@ -26,6 +29,9 @@ pub struct Returned { pub ret: Option[NodeId], pub from: NodeList }
 pub struct FromParams {
     /// The name of each, `None` where a `fn` type has none.
     pub names: &[Option[TokenId]],
+    /// The effects whose implementations the caller passes, after them.
+    pub effects: &[DefId],
+    /// The type of each parameter, and of what is passed for each effect.
     pub tys: &[TyId],
     pub of: FromOf,
 }
@@ -65,6 +71,12 @@ pub fn named_sources(
             let name = resolver.symbol(resolver.first_token(node))
             fail resolver.error(SemaError.From(why: FromWhy.NoParam(name), at:))
         }
+        if position >= params.names.len() {
+            let effect_def = params.effects[position - params.names.len()]
+            if !is_shared_effect(resolver.program, effect_def) {
+                fail resolver.error(SemaError.From(why: FromWhy.Effect(effect_def), at:))
+            }
+        }
         if positions.iter().position(|other| *other == position) is Some(first) {
             let first = resolver.at(nodes[first])
             fail resolver.error(SemaError.WrittenTwice(at:, first:))
@@ -79,13 +91,27 @@ pub fn named_sources(
     Ok(resolver.program.positions.intern(positions.as_slice()))
 }
 
-/// The parameter of the name at `node`, by its position.
+/// The parameter or the effect of the name at `node`, by its position.
 fn position_of(resolver: &Resolver, params: FromParams, node: NodeId) -> Option[usize] {
     let name = resolver.token_text(resolver.first_token(node))
-    params.names.iter().position(|token| match *token {
+    let param = params.names.iter().position(|token| match *token {
         Some(token) => resolver.token_text(token) == name,
         None => false,
     })
+    if param.is_some() {
+        return param
+    }
+    mut found: Option[usize] = None
+    for nth in 0..params.effects.len() {
+        if resolver.program.name(params.effects[nth]) == name {
+            // Two of one name, of two modules, are told apart by no word here.
+            if found.is_some() {
+                return None
+            }
+            found = Some(params.names.len() + nth)
+        }
+    }
+    found
 }
 
 /// Why no result borrows from the parameter at `position`, named at `node`, where one does not.
@@ -123,16 +149,17 @@ pub fn beside_the_rule(
     fail resolver.error(SemaError.From(why: FromWhy.Known, at:))
 }
 
-/// What `from` names in a `fn` type of the parameters `names` and `tys` and the result `ret`:
-/// each parameter that has a name is one it names.
+/// What `from` names in a `fn` type of the parameters `names`, the effects `effects`, the types
+/// `tys` of both and the result `ret`: each parameter that has a name is one it names.
 pub fn fn_from(
     resolver: &mut Resolver,
     from: NodeList,
     names: &[Option[TokenId]],
+    effects: &[DefId],
     tys: &[TyId],
     ret: TyId,
 ) -> Result[PositionsId, Reported] {
-    let params = FromParams(names:, tys:, of: FromOf.Function)
+    let params = FromParams(names:, effects:, tys:, of: FromOf.Function)
     let positions = named_sources(resolver, from, params, ret)?
     for nth in 0..names.len() {
         if (names[nth] is Some(name) && !resolver.program.positions.get(positions).contains(&nth)) {

@@ -783,13 +783,15 @@ impl<'a> Borrowck<'a> {
                     };
                     errors.push(if owner == Mir::RESULT {
                         let rule = self.result_rule(short);
-                        // An effect is passed after the parameters written, which have the names.
-                        let is_written = local.index() <= program.written_count(self.signature);
+                        // An effect is passed after the parameters written, and named by `from`
+                        // where nothing changes its implementation.
+                        let passed = program.passed_effect(self.signature, local.index() - 1);
+                        let is_named = passed.is_none_or(|effect| program.is_shared_effect(effect));
                         SemaError::ResultSource {
                             at,
                             from: name(local),
                             rule,
-                            can_name: is_written && rule.gives_way(),
+                            can_name: is_named && rule.gives_way(),
                         }
                     } else {
                         SemaError::OutlivesOwner {

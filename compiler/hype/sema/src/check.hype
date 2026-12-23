@@ -3,7 +3,7 @@ use check.call.{call, check_variadic, is_passed_in_a_register}
 use check.closure.{ClosureFrame, capture, closure, function_value, settle_closures}
 use check.comptime_value.{comptime_if, comptime_match, comptime_value}
 use check.construct.{array_value, tuple_value, unit_variant}
-use check.effects.{InForce, enter_effect, with_}
+use check.effects.{InForce, enter_effect, reference_to_effect, with_}
 use check.fallible.{catch_, else_, fail_, try_}
 use check.fit.{given, held_to, settle_asked, settled_given}
 use check.infer.InferTable
@@ -1366,7 +1366,8 @@ impl Checker {
                         return self.error_expr(node)
                     }
                 },
-                .Struct | .Enum | .Trait | .Effect => { },
+                .Effect => return reference_to_effect(self, def, node),
+                .Struct | .Enum | .Trait => { },
                 .Comptime => return comptime_value(self, def, node),
                 .AssocType => panic("an associated type is named after its type"),
                 .Closure => panic("a closure has no name a program writes"),

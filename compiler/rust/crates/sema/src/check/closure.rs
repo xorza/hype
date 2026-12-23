@@ -152,18 +152,12 @@ impl Checker<'_> {
         // What each uses is not held to the other's here: the closure passes the function what
         // its type is given and what is in force, and says where it has neither.
         let count = index::to_usize(self.names.program.written_count(signature));
-        let found = FnTy {
-            params: signature.params,
-            ret: signature.ret,
-            from: signature.from,
-            given: signature.given,
-            threads: taken.fn_ty.threads,
-        };
-        let found = self.written_fn(found, count);
+        let found = self.fn_of(signature, taken.fn_ty.threads);
         let expected_count = self.names.program.fn_written_count(taken.fn_ty.params);
         let expected = self.written_fn(taken.fn_ty, index::to_usize(expected_count));
-        if !self.takes_and_returns(found, expected) {
-            return self.other_fn(found, expected, node);
+        let written = self.written_fn(found, count);
+        if !self.takes_and_returns(written, expected) {
+            return self.other_fn(found, taken.fn_ty, node);
         }
         // What the function gives back of what it is lent, the type taken says is none of it.
         let given = self.settled_given(taken.fn_ty.ret, taken.fn_ty.given);
@@ -177,7 +171,7 @@ impl Checker<'_> {
             return self.error_expr(node);
         }
         if !self.borrows_within(signature, taken.fn_ty) {
-            return self.other_fn(found, expected, node);
+            return self.other_fn(found, taken.fn_ty, node);
         }
         let first = self.bindings.len();
         let frame = ClosureFrame {
@@ -223,6 +217,32 @@ impl Checker<'_> {
         self.closure_value(node, taken, frame, params, root)
     }
 
+    /// The `fn` type of a function of `signature`, each effect it is passed a `dyn` in the order a
+    /// `fn` type has them.
+    fn fn_of(&mut self, signature: Signature, threads: ThreadMarks) -> FnTy {
+        let program = &mut *self.names.program;
+        let count = program.written_count(signature);
+        let mut effects: Vec<DefId> = program.passed_effects(signature.effects).collect();
+        effects.sort_unstable();
+        let mut params = program.ty_lists[signature.params][..index::to_usize(count)].to_vec();
+        params.extend(effects.iter().map(|&effect| program.effect_pair(effect)));
+        let mut from = program.positions[signature.from].to_vec();
+        for nth in &mut from {
+            if let Some(passed) = program.passed_effect(signature, *nth) {
+                let nth_of = effects.iter().position(|&effect| effect == passed);
+                *nth = count + index::from_usize(nth_of.expect("one of those passed"));
+            }
+        }
+        from.sort_unstable();
+        FnTy {
+            params: program.ty_lists.intern(&params),
+            ret: signature.ret,
+            from: program.positions.intern(&from),
+            given: signature.given,
+            threads,
+        }
+    }
+
     /// Reports the function named at `node`, of the type `found`, where `expected` is taken.
     fn other_fn(&mut self, found: FnTy, expected: FnTy, node: NodeId) -> ExprId {
         let at = self.names.at(node);
@@ -240,10 +260,21 @@ impl Checker<'_> {
     fn borrows_within(&self, signature: Signature, fn_ty: FnTy) -> bool {
         let program = &*self.names.program;
         let mut sources = program.result_sources[signature.result_from].iter();
+        let params = &program.ty_lists[fn_ty.params];
         sources.all(|source| {
-            program
-                .result_borrows(fn_ty, 0)
-                .any(|said| said.param() == source.param())
+            // What each is passed for an effect stands where its own list has it.
+            let param = match program.passed_effect(signature, source.param()) {
+                None => Some(source.param()),
+                Some(effect) => {
+                    let is_passed = |&ty: &TyId| program.effect_of_pair(ty) == Some(effect);
+                    params.iter().position(is_passed).map(index::from_usize)
+                }
+            };
+            param.is_some_and(|param| {
+                program
+                    .result_borrows(fn_ty, 0)
+                    .any(|said| said.param() == param)
+            })
         })
     }
 

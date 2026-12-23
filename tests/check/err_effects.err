@@ -31,9 +31,9 @@ effect Fs { fn read(self: &mut Self) -> i64 }
 src/main.hype:52:21: error: expected a type
 struct Field { out: Out }
                     ^^^
-src/main.hype:54:20: error: expected a trait
+src/main.hype:54:16: error: an operation of `Out` changes its implementation, so nothing refers to one beside the effect
 fn value(out: &dyn Out) {}
-                   ^^^
+               ^^^^^^^
 src/main.hype:56:13: error: expected a trait
 fn bound[T: Out](x: &T) {}
             ^^^
@@ -106,10 +106,10 @@ src/main.hype:96:5: error: expected 1 argument, found 0
 src/main.hype:97:5: error: expected a function
     Out()
     ^^^
-src/main.hype:98:15: error: expected a value
+src/main.hype:98:15: error: an operation of `Out` changes its implementation, so nothing refers to one beside the effect
     let out = Out
               ^^^
-src/main.hype:99:5: error: expected a value
+src/main.hype:99:5: error: an operation of `Out` changes its implementation, so nothing refers to one beside the effect
     Out = 1_i32
     ^^^
 src/main.hype:104:5: error: `closure` does not declare `Out`, which this `fn` uses

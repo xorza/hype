@@ -13,8 +13,8 @@ use program.{Program, adt}
 use program.adt.adt_fields
 use program.def.DefId
 use program.error.{EffectHeld, SemaError}
-use program.ty.{TyId, TyKind}
-use program.used_effect.{is_shared_effect, operation_of, written_generic_count}
+use program.ty.{DynTy, TyId, TyKind}
+use program.used_effect.{is_effect, is_shared_effect, operation_of, written_generic_count}
 use std.alloc.Heap
 use std.iter.Iterator
 use std.marker.Copy
@@ -55,7 +55,7 @@ pub fn check_effects(borrowck: &mut Borrowck, heap: Heap, errors: &mut Vec[SemaE
                     for arg in &mir.operands(args)[1..] {
                         match *arg {
                             .Copy(place) | .Move(place) => {
-                                if may_hold_closure(program, mir.place_ty(program, place)) &&
+                                if may_reach(program, mir.place_ty(program, place)) &&
                                         !is_shared_effect(program, effect_def) {
                                     operations.push((effect_def:, place:, at:))
                                 }
@@ -70,7 +70,7 @@ pub fn check_effects(borrowck: &mut Borrowck, heap: Heap, errors: &mut Vec[SemaE
     }
     mut implementations: Vec[Implementation] = Vec.new(heap)
     for item in &borrowck.lowered.implementations {
-        if may_hold_closure(program, mir.locals[item.local].ty) {
+        if may_hold_effect(program, mir.locals[item.local].ty) {
             implementations.push(*item)
         }
     }
@@ -115,7 +115,7 @@ fn origins(borrowck: &mut Borrowck, heap: Heap) -> Vec[Origin] {
         let held = match *given {
             .Effect(effect_def) => OriginOf.Effect(effect_def),
             .Value(name) => {
-                if !may_hold_closure(program, ty) {
+                if !may_hold_effect(program, ty) {
                     continue
                 }
                 OriginOf.Unknown(EffectHeld.Unknown(name))
@@ -203,12 +203,27 @@ fn reaches(borrowck: &Borrowck, heap: Heap, from: PlaceRegions, to: PlaceRegions
     borrowck.regions.listed(to).iter().any(|region| is_seen.contains(*region))
 }
 
-/// Whether a value of the type may hold a closure: a `fn`, a `dyn` and a type parameter hide
-/// what they are.
-fn may_hold_closure(program: &Program, ty: TyId) -> bool {
+/// Whether a value of the type may use an effect: it holds a reference to an implementation, or
+/// may hold a closure.
+fn may_hold_effect(program: &Program, ty: TyId) -> bool {
     any_held(program, ty, true, &mut Vec.new(program.heap), |kind| {
-        kind is .Fn(..) | .Dyn(..) | .Closure(..) | .Param(..) | .Assoc(..)
+        kind is .Dyn(..) || may_be_closure(kind)
     })
+}
+
+/// Whether a value of the type may reach an effect whose operations change its
+/// implementation: it may hold a closure. An effect made for sharing reaches no other.
+fn may_reach(program: &Program, ty: TyId) -> bool {
+    any_held(program, ty, true, &mut Vec.new(program.heap), |kind| match kind {
+        .Dyn(DynTy(def:, ..)) => !is_effect(program, def),
+        _ => may_be_closure(kind),
+    })
+}
+
+/// Whether a type, no `dyn`, may be a closure's: a `fn` and a type parameter hide what they
+/// are.
+fn may_be_closure(kind: TyKind) -> bool {
+    kind is .Fn(..) | .Closure(..) | .Param(..) | .Assoc(..)
 }
 
 /// Whether a value of the type, in the body of `def`, holds one of a type parameter's

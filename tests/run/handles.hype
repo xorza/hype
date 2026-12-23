@@ -1,0 +1,223 @@
+//- package
+name = "corpus.handles"
+allow_unsafe = ["hype.std"]
+dependencies = (std: (path: "../library/std"))
+//- main
+// A file and a child ask the implementation that made them, whichever is in force when they are
+// used.
+use std.alloc.Heap
+use std.clock.Instant
+use std.fs.{File, Fs, OpenMode}
+use std.io_error.IoError
+use std.out.{Out, print}
+use std.panic.{assert, panic}
+use std.process.{Child, ChildFiles, ChildRead, Command, Ended, Processes, Streams}
+use std.string.String
+use std.sync.Atomic
+use std.threads.{Threads, join}
+use std.vec.Vec
+
+/// It names each file `number`, and keeps the sum of what was read, written and closed.
+struct Disk { number: i32, read: Atomic[i32], written: Atomic[i32], closed: &Atomic[i32] }
+
+impl Disk {
+    fn new(number: i32, closed: &Atomic[i32]) -> Disk {
+        Disk(number:, read: Atomic.new(0), written: Atomic.new(0), closed:)
+    }
+}
+
+impl Fs for Disk {
+    fn open(self: &Self, path: &Str, mode: OpenMode) -> Result[i32, IoError] {
+        if path.is_empty() {
+            fail IoError.NotFound
+        }
+        Ok(self.number)
+    }
+
+    fn read(self: &Self, file: i32, into: &mut [u8]) -> Result[usize, IoError] {
+        assert(file == self.number)
+        if self.read.add(1) > 0 {
+            return Ok(0)
+        }
+        into[0] = if file == 7 { 0x37 } else { 0x35 }
+        Ok(1)
+    }
+
+    fn write(self: &Self, file: i32, bytes: &[u8]) -> Result[(), IoError] {
+        assert(file == self.number)
+        self.written.add(1).drop()
+        Ok(())
+    }
+
+    fn close(self: &Self, file: i32) {
+        self.closed.add(file).drop()
+    }
+
+    fn is_folder(self: &Self, path: &Str) -> Result[bool, IoError] {
+        Ok(self.number == 7)
+    }
+
+    fn list(self: &Self, heap: Heap, path: &Str) -> Result[Vec[String], IoError] {
+        Ok(Vec.new(heap))
+    }
+
+    fn make_folder(self: &Self, path: &Str) -> Result[(), IoError] {
+        Ok(())
+    }
+
+    fn remove(self: &Self, path: &Str) -> Result[(), IoError] {
+        Ok(())
+    }
+
+    fn real_path(self: &Self, heap: Heap, path: &Str) -> Result[String, IoError] {
+        fail IoError.NotFound
+    }
+}
+
+/// Two files of one type of `Fs`, each closed by the implementation that opened it.
+fn nested(heap: Heap) -> Result[(), IoError]
+        uses Out {
+    let first = Atomic.new(0_i32)
+    let second = Atomic.new(0_i32)
+    with Fs = Disk.new(7, &first) {
+        let file = File.open("a", OpenMode.Read)?
+        let used = beside_another(heap, &file, &second)
+        with Fs = Disk.new(5, &second) {
+            file.close()
+        }
+        used?
+    }
+    print("closed ${first.load()} ${second.load()}")
+    Ok(())
+}
+
+fn beside_another(heap: Heap, file: &File, closed: &Atomic[i32]) -> Result[(), IoError]
+        uses Out {
+    with Fs = Disk.new(5, closed) {
+        let other = File.open("b", OpenMode.Write)?
+        defer other.close()
+        file.write("text".as_bytes())?
+        print("read ${file.read_text(heap)?} ${other.read_text(heap)?}")
+        print("the first is in force: ${Fs.is_folder("")?}")
+    }
+    Ok(())
+}
+
+/// As `nested`, where the effect is a `dyn`.
+fn nested_dyn(inner: &Atomic[i32]) -> Result[(), IoError]
+        uses dyn Fs {
+    let file = File.open("a", OpenMode.Read)?
+    with Fs = Disk.new(5, inner) {
+        file.close()
+    }
+    Ok(())
+}
+
+/// The caller's implementation, through a function that knows of no other.
+fn opened(path: &Str) -> Result[File, IoError] from Fs
+        uses Fs {
+    let file = File.open(path, OpenMode.Append)?
+    Ok(file.move())
+}
+
+fn with_value[T](value: T, file: File, inner: &Atomic[i32]) -> T {
+    with Fs = Disk.new(5, inner) {
+        file.close()
+    }
+    value.move()
+}
+
+/// A close that is deferred, past a second implementation.
+fn deferred(inner: &Atomic[i32]) -> Result[(), IoError]
+        uses Fs {
+    let file = opened("a")?
+    defer file.close()
+    with Fs = Disk.new(5, inner) {
+        let other = opened("b")?
+        defer other.close()
+    }
+    Ok(())
+}
+
+/// Each child is `status`, and says what is asked of it.
+struct Scripted { status: u32, waited: &Atomic[u32], stopped: &Atomic[u32] }
+
+impl Processes for Scripted {
+    fn start(self: &Self, command: &Command) -> Result[ChildFiles, IoError] {
+        Ok(ChildFiles(process: i64.from(self.status), end: -1, output: -1, error: -1, rest: None))
+    }
+
+    fn read(
+        self: &Self,
+        child: &mut ChildFiles,
+        into: &mut [u8],
+        until: Option[Instant],
+    ) -> Result[ChildRead, IoError] {
+        Ok(ChildRead.Ended)
+    }
+
+    fn wait(self: &Self, child: ChildFiles) -> Result[Ended, IoError] {
+        self.waited.add(self.status).drop()
+        Ok(Ended.Exited(self.status))
+    }
+
+    fn stop(self: &Self, child: ChildFiles) -> Result[Ended, IoError] {
+        self.stopped.add(self.status).drop()
+        Ok(Ended.Killed(9))
+    }
+}
+
+fn started() -> Child from Processes
+        uses Processes {
+    let args: Array[&Str, 0] = []
+    let command = Command(program: "a", args: &args, folder: None, streams: Streams.Read)
+    Child.start(&command) catch why { panic("${why}") }
+}
+
+fn children() -> Result[(), IoError]
+        uses Out {
+    let waited = Atomic.new(0_u32)
+    let stopped = Atomic.new(0_u32)
+    with Processes = Scripted(status: 3, waited: &waited, stopped: &stopped) {
+        let one = started()
+        let two = started()
+        with Processes = Scripted(status: 4, waited: &waited, stopped: &stopped) {
+            let ended = one.wait()
+            let stopped = two.stop()
+            print("${ended?}, ${stopped?}")
+        }
+    }
+    print("waited ${waited.load()}, stopped ${stopped.load()}")
+    Ok(())
+}
+
+fn main(heap: Heap) -> Result[(), IoError]
+        uses Out, Threads {
+    nested(heap)?
+
+    let first = Atomic.new(0_i32)
+    let second = Atomic.new(0_i32)
+    with Fs = Disk.new(7, &first) {
+        nested_dyn(&second)?
+        print("dyn ${first.load()} ${second.load()}")
+
+        let value = with_value("kept", opened("a")?, &second)
+        print("${value} ${first.load()} ${second.load()}")
+
+        deferred(&second)?
+        print("deferred ${first.load()} ${second.load()}")
+
+        // Threads share what a handle refers to.
+        let file = opened("a")?
+        let counts = join(|| file.write("x".as_bytes()), || file.write("y".as_bytes()))
+        file.close()
+        counts.left?
+        counts.right?
+        print("threads ${first.load()} ${second.load()}")
+        match opened("") {
+            Ok(file) => file.close(),
+            Err(why) => print("${why}"),
+        }
+    }
+    children()
+}

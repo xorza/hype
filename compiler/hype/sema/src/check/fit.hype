@@ -14,6 +14,7 @@ use program.regions.region_count
 use program.solve.solve
 use program.subst.is_concrete
 use program.ty.{ArgsId, ClosureTy, DynTy, FnTy, InferVar, PositionsId, TyId, TyKind, VarKind}
+use program.used_effect.is_effect
 use program.vtable.{dyn_refusal, dyn_trait_ref}
 use resolve.traits
 use resolve.types.reference
@@ -290,6 +291,9 @@ fn is_unsized_to(checker: &mut Checker, found: TyId, expected: TyId, at: NodeId)
             crosses(checker, pointee, fn_ty.threads, at)
             is_closure_of(checker, def, fn_ty)
         },
+        // The effect's name alone gives a reference to an implementation: one in force, whose
+        // `with` has seen that it holds no effect.
+        _, .Dyn(DynTy(def:, ..)) if is_effect(checker.names.program, def) => false,
         // A value of no size the type states has no table of it; one being inferred is
         // not known to implement the trait.
         .StrTy | .Slice(..) | .Infer(..), .Dyn(..) => false,

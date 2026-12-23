@@ -445,6 +445,8 @@ pub enum SemaError {
     DefaultForm(at: Location),
     /// A second impl of an effect marked `@default`.
     DefaultTwice(at: Location, first: Location),
+    /// `dyn` of an effect that is no type of a value, or its name written as a reference to one.
+    EffectDyn(effect_def: DefId, why: EffectDynWhy, at: Location),
     /// A call at `at` of `callee`, which uses `effect`, in code of `user` that does not.
     EffectUndeclared(effect_def: DefId, callee: EffectCallee, user: EffectUser, at: Location),
     /// A `main` or a test uses an effect no impl of which is marked `@default`. `at` is its
@@ -701,6 +703,8 @@ pub enum FromWhy {
     NoReference(ty: TyId),
     /// It names the `self` of an operation, whose implementation the next operation may change.
     Implementation,
+    /// It names an effect whose implementation the next operation may change.
+    Effect(def: DefId),
     /// The rule of `DESIGN.md` says the same.
     Known,
     /// It does not name a parameter of a `fn` type that has a name.
@@ -729,6 +733,17 @@ pub enum EffectFormWhy {
     Extern,
     /// A `fn` type's is no `dyn`.
     FnTy,
+}
+
+/// Why `dyn` of an effect is no type.
+@derive(Copy, Eq)
+pub enum EffectDynWhy {
+    /// An operation of the effect changes its implementation.
+    Changed,
+    /// It stands behind no `&`.
+    Behind,
+    /// It has a mark, `+ Send`, which it is without one.
+    Marked,
 }
 
 /// Why a function of an effect is no operation.
@@ -762,6 +777,8 @@ pub enum EffectCallee {
     Function(def: DefId),
     /// A `fn`, whose type names the effect.
     Fn,
+    /// The effect's name where a value is: a reference to what is in force.
+    Reference,
 }
 
 /// What an operation, or an implementation, holds of an effect's implementation.
@@ -2296,6 +2313,10 @@ impl SemaError {
                         program.heap,
                         "an operation's result borrows nothing from the implementation, which the next operation may change",
                     ),
+                    .Effect(effect_def) => String.from(
+                        program.heap,
+                        "nothing refers to the implementation of `${program.name(effect_def)}`, which its next operation may change",
+                    ),
                     .Known => String.from(
                         program.heap,
                         "a result with no `from` borrows from the same, so none is written",
@@ -2541,6 +2562,24 @@ impl SemaError {
                     location: at,
                 )
             },
+            .EffectDyn(effect_def:, why:, at:) => {
+                let effect_def = program.name(effect_def)
+                let message = match why {
+                    .Changed => String.from(
+                        program.heap,
+                        "an operation of `${effect_def}` changes its implementation, so nothing refers to one beside the effect",
+                    ),
+                    .Behind => String.from(
+                        program.heap,
+                        "`dyn ${effect_def}` stands behind a `&`, as what is in force for an effect is lent",
+                    ),
+                    .Marked => String.from(
+                        program.heap,
+                        "`dyn ${effect_def}` is `Send` and `Sync` with no mark",
+                    ),
+                }
+                (message: message.move(), location: at)
+            },
             .DefaultForm(at) => (
                 message: String.from(
                     program.heap,
@@ -2565,6 +2604,7 @@ impl SemaError {
                         "`${item_name(program, callee)}`",
                     ),
                     .Fn => String.from(program.heap, "this `fn`"),
+                    .Reference => String.from(program.heap, "a reference to its implementation"),
                 }
                 let effect_def = program.name(effect_def)
                 let message = match user {
@@ -2619,14 +2659,14 @@ impl SemaError {
             .ImplementationReaches(effect_def:, held:, at:) => {
                 let effect_def = program.name(effect_def)
                 let what = match held {
-                    .Used => String.from(program.heap, "this holds a closure that uses an effect"),
+                    .Used => String.from(program.heap, "this holds what uses an effect"),
                     .Unknown(name) => String.from(
                         program.heap,
-                        "what `${program.symbols.text(name)}` holds may be a closure that uses an effect",
+                        "what `${program.symbols.text(name)}` holds may use an effect",
                     ),
                     .Param => String.from(
                         program.heap,
-                        "a value of a type parameter may be a closure that uses an effect",
+                        "a value of a type parameter may use an effect",
                     ),
                 }
                 (

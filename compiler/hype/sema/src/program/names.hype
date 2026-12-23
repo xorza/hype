@@ -10,7 +10,7 @@ use program.solve.{Step, self_arg}
 use program.specialize.specialized
 use program.trait_ref.TraitRef
 use program.ty.{Arg, ArgsId, ClosureTy, DynTy, FnTy, TyId, TyKind}
-use program.used_effect.fn_written_count
+use program.used_effect.{effect_of_pair, fn_written_count, is_effect}
 use source.diagnostic.Note
 use source.source_file.{FileId, LineCol}
 use source.span.Location
@@ -368,7 +368,11 @@ impl Show for TyName {
             .Dyn(DynTy(def:, args:, threads:)) => {
                 out.put("dyn ")
                 self.def(def, out)
-                out.write("${self.args(args)}${threads}")
+                self.args(args).show(out)
+                // One of an effect is both with no mark.
+                if !is_effect(self.program, def) {
+                    threads.show(out)
+                }
             },
             .Fn(FnTy(params:, ret:, from:, threads:, ..)) => {
                 let program = self.program
@@ -393,13 +397,25 @@ impl Show for TyName {
                 if program.types[ret] != TyKind.Unit {
                     out.write(" -> ${self.part(ret)}")
                 }
-                if from.len() == 1 {
-                    out.write(" from p${from[0]}")
-                } else if !from.is_empty() {
-                    out.write(" from (p${from[0]}")
-                    for nth in &from[1..] {
-                        out.write(", p${nth}")
+                for place in 0..from.len() {
+                    out.put(
+                        if place > 0 {
+                            ", "
+                        } else if from.len() == 1 {
+                            " from "
+                        } else {
+                            " from ("
+                        },
+                    )
+                    let nth = from[place]
+                    if nth < written {
+                        out.write("p${nth}")
+                    } else {
+                        let effect_def = effect_of_pair(program, all[nth])
+                        self.def(effect_def else { panic("counted as one") }, out)
                     }
+                }
+                if from.len() > 1 {
                     out.put(")")
                 }
                 for nth in 0..passed.len() {

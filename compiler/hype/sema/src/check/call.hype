@@ -3,7 +3,7 @@
 use check.{BeforeDot, Change, Checker, Expect, Inference, Inferred, Question, Reach, StatedArgs}
 use check.closure.{call_fn, out_of_capture}
 use check.construct.{reflected_variant_value, struct_value, variant_value}
-use check.effects.{operation, pass_effects}
+use check.effects.{operation, operation_on_reference, pass_effects}
 use check.fit.{ask, known, taken}
 use check.literal.marks
 use check.marker.marker_read
@@ -25,7 +25,7 @@ use program.reported.Reported
 use program.signature.{Arity, Signature}
 use program.subst.subst
 use program.ty.{Arg, ArgsId, Closing, FnTy, Marks, Sizing, TyId, TyKind, VarKind}
-use program.used_effect.{written_count, written_generic_count}
+use program.used_effect.{operation_of, written_count, written_generic_count}
 use program.warning.{Warning, WarningKind, warn}
 use resolve.{MarkedArg, Named, types}
 use resolve.adts.enum_variants
@@ -683,7 +683,14 @@ fn method_call(
         arguments_alone(checker, args)
         return checker.error_expr(node)
     }
-    let signature = signature_with_receiver(checker, def, name) catch _ {
+    let seen = match operation_of(checker.names.program, def) {
+        Some(effect_def) => operation_on_reference(checker, def, effect_def, name, node),
+        None => Ok(()),
+    }
+    let signature = (match seen {
+        Ok(_) => signature_with_receiver(checker, def, name),
+        Err(reported) => Err(reported),
+    }) catch _ {
         forget_args(checker, instance)
         arguments_alone(checker, args)
         return checker.error_expr(node)

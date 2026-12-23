@@ -18,7 +18,7 @@ use program.regions.region_count
 use program.reported.Reported
 use program.signature.{Arity, ResultSource, Signature}
 use program.ty.{FnTy, NO_THREADS, ParamTy, PositionsId, TyId, TyKind, TysId}
-use program.used_effect.{operation_of, written_generic_count}
+use program.used_effect.{operation_of, passed_effects, written_generic_count}
 use resolve.{Resolver, SelfOf}
 use resolve.borrowed_from.{FromOf, FromParams, beside_the_rule, named_sources}
 use resolve.effect_uses.{effect_params_of, operation_form}
@@ -209,7 +209,15 @@ fn read_signature(resolver: &mut Resolver, def: DefId) -> Result[Signature, Repo
             _ => FromOf.Function,
         }
     }
-    let params_named = FromParams(names: names.as_slice(), tys: tys.as_slice(), of:)
+    let effects = effects?
+    effect_params_of(resolver, def, effects, &mut tys)
+    let passed = passed_effects(resolver.program, effects)
+    let params_named = FromParams(
+        names: names.as_slice(),
+        effects: passed.as_slice(),
+        tys: tys.as_slice(),
+        of:,
+    )
     let named = named_sources(resolver, from, params_named, ret)?
     let result_from = if from.is_empty() {
         by_rule
@@ -217,8 +225,6 @@ fn read_signature(resolver: &mut Resolver, def: DefId) -> Result[Signature, Repo
         let sources = sources_of(resolver, named, tys.as_slice(), has_receiver)
         beside_the_rule(resolver, from, sources, by_rule)?
     }
-    let effects = effects?
-    effect_params_of(resolver, def, effects, &mut tys)
     let params = resolver.program.ty_lists.intern(tys.as_slice())
     let signature = Signature(
         params:,

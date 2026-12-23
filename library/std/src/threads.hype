@@ -13,7 +13,7 @@ use vec.Vec
 pub effect Threads {
     /// Calls `job` with each number below `count`, and returns once every call has. The calls may
     /// run one after another, in any order, so none may wait for another.
-    fn run(self: &Self, count: usize, job: &fn(usize) + Sync)
+    pub fn run(self: &Self, count: usize, job: &fn(usize) + Sync)
 }
 
 /// What the two closures give, called at once where a processor is free, and else one after the
