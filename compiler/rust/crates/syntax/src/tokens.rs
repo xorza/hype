@@ -23,6 +23,16 @@ impl Tokens {
         Lexer::run(text, errors)
     }
 
+    /// Whether a file of the text `text` holds what the compiler in Hype alone checks, the word
+    /// `async` or the library of an `extern`: this one leaves it out of its package.
+    pub fn leaves_out(text: &str) -> bool {
+        let kinds = Self::lex(text, &mut Vec::new()).kinds;
+        kinds.contains(&TokenKind::KwAsync)
+            || kinds
+                .windows(2)
+                .any(|pair| pair == [TokenKind::KwExtern, TokenKind::StrStart])
+    }
+
     pub(crate) const fn new() -> Self {
         Self {
             kinds: Vec::new(),

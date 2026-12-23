@@ -29,7 +29,6 @@ fn with_the_marker() { }
 
 test "no name of the module" { twice() }
 
-test "waits" async fn() { }
 
 test "takes a number" fn(count: i32) { }
 

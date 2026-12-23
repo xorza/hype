@@ -217,7 +217,8 @@ impl[M: Machine] Emitter[M] {
                     self.asm.call(name)
                 },
                 .Extern(callee) => {
-                    let name = self.names.import(program.name(program.instances[callee].def))
+                    let def = program.instances[callee].def
+                    let name = self.names.import(program.name(def), program.library_of(def))
                     self.asm.call_import(name)
                 },
                 .Slot(slot:, ..) => {

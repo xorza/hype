@@ -4,30 +4,27 @@ let table = 1_i32
 src/main.hype:2:1: error: a binding outside a function is `comptime`: a program has no global state
 mut counter = 0_i32
 ^^^^^^^^^^^^^^^^^^^
-src/main.hype:17:10: error: the compiler does not check this yet
-async fn waits() { }
-         ^^^^^
-src/main.hype:19:9: error: `Copy` is not declared
+src/main.hype:18:9: error: `Copy` is not declared
 @derive(Copy)
         ^^^^
-src/main.hype:22:18: error: `Skip` is not declared
+src/main.hype:21:18: error: `Skip` is not declared
 struct Fields { @Skip a: i32, b: i32 }
                  ^^^^
-src/main.hype:24:31: error: expected a type
+src/main.hype:23:31: error: expected a type
 fn usage(shape: Shape, limit: Area) -> Shape {
                               ^^^^
-src/main.hype:26:13: error: expected a function
+src/main.hype:25:13: error: expected a function
     let b = Shape(r: 1)
             ^^^^^
-src/main.hype:28:13: error: the field `b` is missing
+src/main.hype:27:13: error: the field `b` is missing
     let e = Fields(a: 1)
             ^^^^^^^^^^^^
-src/main.hype:29:7: error: `Fields` has no field `c`
+src/main.hype:28:7: error: `Fields` has no field `c`
     e.c.drop()
       ^
-src/main.hype:30:5: error: `usage` does not declare `Clock`, which `effects` uses
+src/main.hype:29:5: error: `usage` does not declare `Clock`, which `effects` uses
     effects()
     ^^^^^^^^^
-src/main.hype:31:5: error: `marked` is not declared
+src/main.hype:30:5: error: `marked` is not declared
     marked()
     ^^^^^^

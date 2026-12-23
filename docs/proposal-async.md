@@ -206,23 +206,6 @@ export effect Tasks {
   so.
 - Refused, until a program needs one: TLS, HTTP, options of a socket, a signal such as Ctrl-C as something to wait for.
 
-## 6. A library named by an external function
-
-- **`unsafe extern "ws2_32.dll" fn WSASend(…) -> i32` names the library**, as Zig's `extern "ws2_32" fn`. One without a name is of
-  the system's own, `libSystem` or `kernel32.dll`. The name is the file's, whole. Refused: a marker, `@library("…")`, as a marker
-  does not change the code it is on; one name for a file's functions, where a declaration no longer says whose it is.
-- **A program loads a library only where it reaches a function of it**, so one without `Net` still loads `kernel32.dll` alone.
-
-## 7. The compiler in Rust
-
-- **It leaves out every file that holds the word `async` or an `extern` with a library's name**, told from the tokens. So `std` is
-  one package, and the files with either are the other compiler's alone, as rustc's library hid what the last compiler lacked
-  behind [`cfg(not(bootstrap))`](https://rustc-dev-guide.rust-lang.org/building/bootstrapping/what-bootstrapping-does.html).
-  Refused: a package `hype.net`, to which `std` would export how it asks the system; an older `std` kept beside, each fix made
-  twice. Cost: no other file of `std` names what one of these declares, and a mistake there gives an unknown name in the gate.
-- **A case of `tests/` that holds either is run by the compiler in Hype alone**, by the same rule, in the suites there are. Where
-  the two are held to the same `Hir` and `Mir` over `std`, those files are left out of both.
-
 ## What `DESIGN.md` changes
 
 - "Never through `&`" of an `async` closure: but by the library, which gives each run its room (1).
@@ -233,15 +216,12 @@ export effect Tasks {
 - `timeout` takes what gives a `Result` and gives the same, and `race` gives both results (3).
 - "A timer's `sleep`" is `Tasks.sleep` (3).
 - No `.await()` in a `defer` (1).
-- The way to name a library, which it left to `Net` (6).
 
 ## Plan
 
 Each step ends with the gate green, and the rules it builds go to `DESIGN.md`, `library/AGENTS.md`, or the `AGENTS.md` of `sema`,
 `ir` or `codegen` as it lands.
 
-1. **What the reference leaves out** (7), and `extern "…" fn` (6): the parser, the formatter, the editors' grammars, and imports
-   of several libraries in `link`'s PE file.
 2. **The check** (1): `async` functions, operations, methods, closures and types; where `.await()` stands; what is
    `Send`; the ring. Until the next step a program that awaits is refused at `hype build`.
 3. **The split** (2): frames, closures' tables, the room under `dyn`. `--dump ir` shows both halves, and `--verify` holds them.
@@ -258,6 +238,10 @@ Each step ends with the gate green, and the rules it builds go to `DESIGN.md`, `
 
 ## Decisions
 
+- **The compiler in Rust parses `async` and `extern "…"`, and leaves the file out after that**, so the cases of `tests/syntax/` hold
+  both parsers to one tree. Refused: a file left out before it is parsed, by a second list of what each parser takes.
+- **A library named on macOS is an error at `hype build`**, as every external function is on Linux. Refused: a load command for each,
+  which no program here needs and nothing would test.
 - **The parser of the editors' grammar is generated once, with the last change of the syntax**, as each is 14 MB in the history. The
   machine that did this work has the CLI of tree-sitter 0.26.9 and `check_grammars.py` names 0.27.3, which this work may not install:
   the older one's parser is committed, and `tree-sitter generate --js-runtime native` by 0.27.3 in the four grammars is left to do.

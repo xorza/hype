@@ -25,7 +25,7 @@ comptime STDERR: u64 = 0xffff_fff4
 /// where it failed. A call keeps `bytes` and `len`, and `len` is below 4 GiB.
 pub(parent) fn write_error(asm: &mut X64Assembler, names: &mut Names, bytes: Reg, len: Reg) {
     asm.mov_imm(RCX, STDERR)
-    asm.call_system(names.import("GetStdHandle"))
+    asm.call_system(names.import("GetStdHandle", None))
     asm.mov(RCX, RAX)
     asm.mov(RDX, bytes)
     asm.mov(R8, len)
@@ -34,18 +34,18 @@ pub(parent) fn write_error(asm: &mut X64Assembler, names: &mut Names, bytes: Reg
     asm.mov_imm(RAX, 0)
     asm.store(Width.X, RAX, OVERLAPPED)
     asm.store(Width.X, RAX, WRITTEN)
-    asm.call_system(names.import("WriteFile"))
+    asm.call_system(names.import("WriteFile", None))
     asm.load(Width.W, Extension.Zero, RAX, WRITTEN)
 }
 
 /// The status is in `rax`, whose low half the system takes.
 pub(parent) fn exit(asm: &mut X64Assembler, names: &mut Names) {
     asm.mov(RCX, RAX)
-    asm.call_system(names.import("ExitProcess"))
+    asm.call_system(names.import("ExitProcess", None))
 }
 
 /// Ends this thread alone.
 pub(parent) fn exit_thread(asm: &mut X64Assembler, names: &mut Names) {
     asm.mov_imm(RCX, 0)
-    asm.call_system(names.import("ExitThread"))
+    asm.call_system(names.import("ExitThread", None))
 }

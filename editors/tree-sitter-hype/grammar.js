@@ -255,7 +255,12 @@ module.exports = grammar({
         visibility(),
         optional(field("asyncness", "async")),
         optional(field("safety", "unsafe")),
-        optional(field("linkage", "extern")),
+        optional(
+          seq(
+            field("linkage", "extern"),
+            optional(seq('"', field("library", $.str_text), '"')),
+          ),
+        ),
         "fn",
       ),
 

@@ -227,7 +227,7 @@ pub fn link(heap: Heap, object: &Object, arch: Arch) -> Result[Vec[u8], LinkErro
         read_only: read_only_addr,
         addresses: addresses_addr,
         writable: writable_addr,
-        slots: 0,
+        slots: &[],
     )
     object.patch_data(&mut layout, addrs)?
     let code = object.patched_code(heap, &layout, addrs)?

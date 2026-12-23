@@ -2,7 +2,7 @@ use alloc::string::{String, ToString};
 use alloc::vec::Vec;
 
 use collections::index;
-use syntax::{Asyncness, BinaryOp, IntType, Node, NodeId, NodeList, Safety, UnaryOp};
+use syntax::{BinaryOp, IntType, Node, NodeId, NodeList, Safety, UnaryOp};
 
 use crate::check::statement::ArmValues;
 use crate::check::{Checker, Expect, LoopFrame, Marks};
@@ -223,12 +223,12 @@ impl Checker<'_> {
         audience: Audience,
     ) -> Result<(TyId, TyId), Reported> {
         let Node::FnType {
-            asyncness,
             params,
             ret,
             from,
             uses,
             marks,
+            ..
         } = self.names.node(signature)
         else {
             unreachable!("a function's type is before its body");
@@ -240,7 +240,7 @@ impl Checker<'_> {
                 .find(|list| !list.is_empty())
                 .map(|list| self.names.nth(list, 0)),
             stated,
-            (asyncness == Asyncness::Async || params.is_empty()).then_some(signature),
+            params.is_empty().then_some(signature),
         ];
         if let Some(more) = more.into_iter().flatten().next() {
             let at = self.names.at(more);

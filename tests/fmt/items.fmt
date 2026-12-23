@@ -228,6 +228,7 @@ pub comptime A = 1_i32
 export struct Seen { pub(parent) a: i32, export b: i32 }
 pub(parent) fn near() { }
 pub(parent) async unsafe fn all() { }
+unsafe extern "ws2_32.dll" fn closesocket(socket: usize) -> i32
 pub(parent) comptime NEAR = 1
 
 /// Of a test.

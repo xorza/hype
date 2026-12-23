@@ -12,9 +12,10 @@ use std::process::{Command, Output, Stdio};
 use std::sync::{LazyLock, Mutex};
 
 use corpus::{
-    Executable, Fixture, Mode, Outcome, Scratch, Suite, hype_files, repository, side_by_side,
+    Executable, Fixture, Half, Mode, Outcome, Scratch, Suite, hype_files, repository, side_by_side,
     tests_folder,
 };
+use syntax::Tokens;
 
 mod debug_info;
 mod debugger;
@@ -28,6 +29,11 @@ mod self_hosted;
 /// A test function is handed nothing, so what they share is a static.
 static SCRATCH: LazyLock<Scratch> =
     LazyLock::new(|| Scratch::lock(Path::new(env!("CARGO_TARGET_TMPDIR"))));
+
+/// The cases the compiler in Rust leaves no file of out.
+const OF_BOTH: Half = Half::OfBoth(Tokens::leaves_out);
+/// The others, which the compiler in Hype alone is held to.
+const OF_HYPE: Half = Half::OfHype(Tokens::leaves_out);
 
 /// What one run of a program gave. Paths in `stderr` are written with `/` on every system.
 #[derive(Debug, PartialEq, Eq)]
@@ -427,14 +433,17 @@ fn check_programs(suite: Suite, args: &[&str]) {
     // A folder a command, as two tests may run a case at one time.
     let folder = format!("{}_{}", suite.name(), args[0]);
     library_beside(&folder);
-    suite.corpus().check(Mode::from_env(), |case, text| {
-        let (name, above) = package(&folder, case, text);
-        let args: Vec<&str> = args.iter().copied().chain([name.as_str()]).collect();
-        vec![Outcome {
-            extension: "out",
-            text: transcript(bootstrap(&above, &args)),
-        }]
-    });
+    suite
+        .corpus()
+        .of(OF_BOTH)
+        .check(Mode::from_env(), |case, text| {
+            let (name, above) = package(&folder, case, text);
+            let args: Vec<&str> = args.iter().copied().chain([name.as_str()]).collect();
+            vec![Outcome {
+                extension: "out",
+                text: transcript(bootstrap(&above, &args)),
+            }]
+        });
 }
 
 /// The programs both the interpreter and an executable run, to one result: here in the
@@ -464,7 +473,7 @@ fn target() {
     let host = format!("{ARCH}-{OS}");
     library_beside("target");
     let wrong = Mutex::new(String::new());
-    let corpus = Suite::Target.corpus();
+    let corpus = Suite::Target.corpus().of(OF_BOTH);
     corpus.check(Mode::from_env(), |case, text| {
         let (name, above) = package("target", case, text);
         let mut out = String::new();
@@ -515,7 +524,7 @@ fn build() {
 fn run_native() {
     let (target, mark) = here();
     library_beside("run_native");
-    let wrong = side_by_side(&Suite::Run.corpus().cases(), |_, case| {
+    let wrong = side_by_side(&Suite::Run.corpus().of(OF_BOTH).cases(), |_, case| {
         let text = fs::read_to_string(case).unwrap();
         let expected = fs::read_to_string(case.with_extension("out")).unwrap();
         let file_name = case.file_name().unwrap().to_str().unwrap();

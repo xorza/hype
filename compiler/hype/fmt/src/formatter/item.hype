@@ -129,6 +129,12 @@ pub(parent) fn item(f: &mut Formatter, id: NodeId) {
             while f.kind() != TokenKind.KwFn {
                 f.take_any()
                 f.space()
+                if f.kind() == TokenKind.StrStart {
+                    f.take(TokenKind.StrStart)
+                    f.take(TokenKind.StrText)
+                    f.take(TokenKind.StrEnd)
+                    f.space()
+                }
             }
             f.word(TokenKind.KwFn)
             f.take(TokenKind.Ident)

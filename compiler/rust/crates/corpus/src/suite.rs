@@ -1,6 +1,6 @@
 use std::path::PathBuf;
 
-use crate::corpus::Corpus;
+use crate::corpus::{Corpus, Half};
 use crate::repository::repository;
 
 /// A folder of the repository's `tests` that holds cases, each named after the folder. They
@@ -52,6 +52,7 @@ impl Suite {
         Corpus {
             folder: tests_folder().join(self.name()),
             case_extension: "hype",
+            half: Half::Whole,
             expectation_extensions: match self {
                 Self::Syntax | Self::Manifest => &["ast", "err"],
                 Self::Fmt => &["fmt"],

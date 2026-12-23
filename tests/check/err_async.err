@@ -1,0 +1,12 @@
+src/main.hype:2:10: error: the compiler does not check this yet
+async fn waits() { }
+         ^^^^^
+src/main.hype:4:7: error: the compiler does not check this yet
+test "waits" async fn() { }
+      ^^^^^
+src/main.hype:7:9: error: the compiler does not check this yet
+    run(async || { })
+        ^^^^^^^^^^^^
+src/main.hype:12:14: error: the compiler does not check this yet
+fn typed(f: &async fn()) { }
+             ^^^^^^^^^^

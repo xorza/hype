@@ -50,77 +50,74 @@ src/main.hype:69:13: error: the compiler does not check this yet
     let f = |x| x
             ^^^^^
 src/main.hype:70:9: error: the compiler does not check this yet
-    run(async || { })
-        ^^^^^^^^^^^^
-src/main.hype:71:9: error: the compiler does not check this yet
     run(tell)
         ^^^^
-src/main.hype:72:11: error: the compiler does not check this yet
+src/main.hype:71:11: error: the compiler does not check this yet
     each(&|p| { })
           ^^^^^^^
-src/main.hype:78:27: error: the closure changes `total`, and is taken as `&fn`, which changes nothing: `&mut fn` does
+src/main.hype:77:27: error: the closure changes `total`, and is taken as `&fn`, which changes nothing: `&mut fn` does
     each(|p| for_each(|q| total += q.hp))
                           ^^^^^
-src/main.hype:80:30: error: the closure captures `name` by reference, and what is not copyable is not moved out of one: `move` captures it by value
+src/main.hype:79:30: error: the closure captures `name` by reference, and what is not copyable is not moved out of one: `move` captures it by value
     run(|| run(move || store(name.move())))
                              ^^^^
-src/main.hype:82:37: error: the closure moves `other` out, so it is called once: it is taken as `fn`, not `&fn` or `&mut fn`
+src/main.hype:81:37: error: the closure moves `other` out, so it is called once: it is taken as `fn`, not `&fn` or `&mut fn`
     each(move |p| run(move || store(other.move())))
                                     ^^^^^
-src/main.hype:91:14: error: a number needs a type here: a suffix, as `5_i32`, or a place that states one
+src/main.hype:90:14: error: a number needs a type here: a suffix, as `5_i32`, or a place that states one
     mut v = [1, 2, 3]
              ^
-src/main.hype:96:15: error: the compiler does not check this yet
+src/main.hype:95:15: error: the compiler does not check this yet
     each_unit(&f)
               ^^
-src/main.hype:125:26: error: expected `&fn(&i32) -> &i32`, found one that reads the same, of another `fn`: a reference that a `fn` type writes is of each call alone, and one that a type parameter stands for is the same at every call
+src/main.hype:124:26: error: expected `&fn(&i32) -> &i32`, found one that reads the same, of another `fn`: a reference that a `fn` type writes is of each call alone, and one that a type parameter stands for is the same at every call
     let a = apply(5_i32, f)
                          ^
-src/main.hype:126:26: error: the result of `same` refers to what it is given, and what a `fn` gives for a type parameter holds none of its own arguments
+src/main.hype:125:26: error: the result of `same` refers to what it is given, and what a `fn` gives for a type parameter holds none of its own arguments
     let b = apply(5_i32, same)
                          ^^^^
-src/main.hype:127:22: error: expected `&fn() -> &i32`, found one that reads the same, of another `fn`: a reference that a `fn` type writes is of each call alone, and one that a type parameter stands for is the same at every call
+src/main.hype:126:22: error: expected `&fn() -> &i32`, found one that reads the same, of another `fn`: a reference that a `fn` type writes is of each call alone, and one that a type parameter stands for is the same at every call
     let c = Later(f: g)
                      ^
-src/main.hype:130:52: error: `Later` has no method `name`
+src/main.hype:129:52: error: `Later` has no method `name`
 fn of_written(l: &Later[&fn() -> &i32]) -> i32 { l.name() }
                                                    ^^^^
-src/main.hype:133:30: error: the result refers to `x`, and what a closure gives for a type parameter depends on what it captures by reference alone
+src/main.hype:132:30: error: the result refers to `x`, and what a closure gives for a type parameter depends on what it captures by reference alone
     let a = apply(5_i32, |x| x)
                              ^
-src/main.hype:134:29: error: the result refers to `x`, and what a closure gives for a type parameter depends on what it captures by reference alone
+src/main.hype:133:29: error: the result refers to `x`, and what a closure gives for a type parameter depends on what it captures by reference alone
     let b = hold(5_i32, |x| Held(value: x))
                             ^^^^^^^^^^^^^^
-src/main.hype:136:26: error: the result refers to `n`, and what a closure gives for a type parameter depends on what it captures by reference alone
+src/main.hype:135:26: error: the result refers to `n`, and what a closure gives for a type parameter depends on what it captures by reference alone
     let c = call(move || &n)
                          ^^
-src/main.hype:138:25: error: the result refers to `m`, and what a closure gives for a type parameter depends on what it captures by reference alone
+src/main.hype:137:25: error: the result refers to `m`, and what a closure gives for a type parameter depends on what it captures by reference alone
     let d = call_mut(|| &mut m)
                         ^^^^^^
-src/main.hype:144:18: error: `x` ends while a reference to it is still used
+src/main.hype:143:18: error: `x` ends while a reference to it is still used
         call(|| &x)
                  ^
-src/main.hype:145:5: note: it ends here
+src/main.hype:144:5: note: it ends here
     }
     ^
-src/main.hype:148:23: error: `x` ends while a reference to it is still used
+src/main.hype:147:23: error: `x` ends while a reference to it is still used
         call_once(|| &x)
                       ^
-src/main.hype:149:5: note: it ends here
+src/main.hype:148:5: note: it ends here
     }
     ^
-src/main.hype:152:37: error: `|| &x` ends while a reference to it is still used
+src/main.hype:151:37: error: `|| &x` ends while a reference to it is still used
         let give = Later(f: pass_on(|| &x))
                                     ^^^^^
-src/main.hype:152:9: note: a value in no place ends with its statement
+src/main.hype:151:9: note: a value in no place ends with its statement
         let give = Later(f: pass_on(|| &x))
         ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
-src/main.hype:152:41: error: `x` ends while a reference to it is still used
+src/main.hype:151:41: error: `x` ends while a reference to it is still used
         let give = Later(f: pass_on(|| &x))
                                         ^
-src/main.hype:154:5: note: it ends here
+src/main.hype:153:5: note: it ends here
     }
     ^
-src/main.hype:168:14: error: expected `&fn(&i32)`, found one that reads the same, of another `fn`: a reference that a `fn` type writes is of each call alone, and one that a type parameter stands for is the same at every call
+src/main.hype:167:14: error: expected `&fn(&i32)`, found one that reads the same, of another `fn`: a reference that a `fn` type writes is of each call alone, and one that a type parameter stands for is the same at every call
     take_any(g)
              ^

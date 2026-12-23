@@ -5,6 +5,7 @@ use std::path::{Component, Path, PathBuf};
 use manifest::{Manifest, PathBase};
 use sema::{PackageId, PackagePlace, Program, Role};
 use source::{FileId, SourceFile};
+use syntax::Tokens;
 
 use crate::error::LoadError;
 use crate::package_files::{self, io_at};
@@ -235,6 +236,9 @@ impl<'p> PackageLoader<'p> {
         let id = self.program.add_package(manifest, place);
         for module in package_files::modules(&folder.shown)? {
             let file = package_files::read(module.path)?;
+            if Tokens::leaves_out(file.text()) {
+                continue;
+            }
             let names: Vec<&str> = module.names.iter().map(String::as_str).collect();
             self.program.add_module(id, &names, file);
         }

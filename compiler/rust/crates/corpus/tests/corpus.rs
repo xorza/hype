@@ -5,8 +5,8 @@ use std::path::{Path, PathBuf};
 use std::sync::{LazyLock, Mutex};
 
 use corpus::{
-    Corpus, Fixture, FixtureModule, FixturePackage, Mismatch, MismatchKind, Mode, Outcome, Scratch,
-    Suite, tests_folder,
+    Corpus, Fixture, FixtureModule, FixturePackage, Half, Mismatch, MismatchKind, Mode, Outcome,
+    Scratch, Suite, tests_folder,
 };
 
 /// A test function is handed nothing, so what they share is a static.
@@ -27,6 +27,7 @@ fn corpus(folder: &Path) -> Corpus {
         folder: folder.to_path_buf(),
         case_extension: "hype",
         expectation_extensions: &["out", "err"],
+        half: Half::Whole,
     }
 }
 
@@ -342,4 +343,33 @@ fn every_folder_of_the_tests_is_a_suite() {
     named.push("packages");
     named.sort_unstable();
     assert_eq!(folders, named);
+}
+
+/// A case is of the half its files put it in, one that is left out by any of them, and what stands
+/// beside a case of the other half is not judged.
+#[test]
+fn a_half_has_its_cases_alone() {
+    fn is_left_out(file: &str) -> bool {
+        file.contains("late")
+    }
+    let folder = folder(
+        "halves",
+        &[
+            ("a.hype", "both"),
+            ("a.out", "BOTH"),
+            ("b.hype", "both\n//- other\nlate"),
+            ("c.hype", "late"),
+            ("c.err", "of the other half"),
+        ],
+    );
+    let names = |half: Half| -> Vec<String> {
+        let cases = corpus(&folder).of(half).cases().into_iter();
+        let names = cases.map(|case| case.file_name().unwrap().to_str().unwrap().to_owned());
+        names.collect()
+    };
+    assert_eq!(names(Half::Whole), ["a.hype", "b.hype", "c.hype"]);
+    assert_eq!(names(Half::OfBoth(is_left_out)), ["a.hype"]);
+    assert_eq!(names(Half::OfHype(is_left_out)), ["b.hype", "c.hype"]);
+    let both = corpus(&folder).of(Half::OfBoth(is_left_out));
+    assert_eq!(both.run(Mode::Compare, shout), []);
 }

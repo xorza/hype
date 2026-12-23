@@ -66,11 +66,12 @@ export enum DatumKind {
     Writable,
 }
 
-/// A function of the system's library, `libSystem` on macOS and `kernel32.dll` on Windows,
-/// which the loader finds by its name and whose address it writes to eight bytes of the
-/// executable: a [`SymbolRef::Import`] is the address of those.
+/// A function of a library, which the loader finds by its name and whose address it writes to eight
+/// bytes of the executable: a [`SymbolRef::Import`] is the address of those. `library` is the name of
+/// the library's file, and `None` the system's own, `libSystem` on macOS and `kernel32.dll` on
+/// Windows.
 @derive(Copy, Eq)
-export struct Import { pub name: Run }
+export struct Import { pub name: Run, pub library: Option[Run] }
 
 /// The datums of one kind, one after another, each at its alignment.
 pub struct Data {
@@ -115,8 +116,8 @@ pub struct Addresses {
     pub read_only: usize,
     pub addresses: usize,
     pub writable: usize,
-    /// The eight bytes of each import, one after another.
-    pub slots: usize,
+    /// Where the eight bytes of each import are.
+    pub slots: &[usize],
 }
 
 impl Addresses {
@@ -194,12 +195,25 @@ impl Object {
         self.functions.push(Function(code:, name:, calls:))
     }
 
-    /// Adds a function of the system's library, by the name C has it under: one no import
-    /// added before has.
-    export fn add_import(self: &mut Self, name: &Str) -> ImportId {
-        assert(self.imports.iter().all(|import| self.text(import.name) != name))
+    /// Adds a function of a library, or of the system's where that is `None`, by the name C has it
+    /// under: one no import of that library added before has.
+    export fn add_import(self: &mut Self, name: &Str, library: Option[&Str]) -> ImportId {
+        assert(
+            self.imports.iter().all(|import| {
+                self.text(import.name) != name || self.library(*import) != library
+            }),
+        )
         let name = self.add_name(name)
-        self.imports.push(Import(name:))
+        let library = match library {
+            Some(library) => Some(self.add_name(library)),
+            None => None,
+        }
+        self.imports.push(Import(name:, library:))
+    }
+
+    /// The library an import names.
+    pub fn library(self: &Self, import: Import) -> Option[&Str] {
+        self.text(import.library?)
     }
 
     /// Adds a source file, by a path no source added before has.
@@ -400,7 +414,7 @@ impl Object {
             let target = match relocation.target {
                 .Function(id) => addrs.text + self.functions[id].code.start(),
                 .Datum(id) => addrs.data(self.datums[id].kind) + layout.offsets[id.index()],
-                .Import(id) => addrs.slots + SLOT_LEN * id.index(),
+                .Import(id) => addrs.slots[id.index()],
             }
             let at = relocation.offset
             let instruction = u32_at(code.as_slice(), at)

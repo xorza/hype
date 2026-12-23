@@ -320,6 +320,8 @@ nodes! {
         asyncness: Asyncness,
         safety: Safety,
         linkage: Linkage,
+        /// The text between the quotes after `extern`: the library that holds the function.
+        library: Option<TokenId>,
         name: TokenId,
         generics: NodeList,
         params: NodeList,

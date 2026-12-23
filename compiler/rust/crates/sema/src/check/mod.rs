@@ -1295,11 +1295,11 @@ impl<'p> Checker<'p> {
             Node::Str { pieces } => self.string(pieces, node, expect),
             Node::Name => self.name(node, expect),
             Node::Closure {
-                asyncness,
                 capture,
                 params,
                 body,
-            } => self.closure(node, asyncness, capture, params, body, expect),
+                ..
+            } => self.closure(node, capture, params, body, expect),
             Node::Block { statements } => self.block(statements, node, expect),
             Node::Unsafe { body } => self.unsafe_block(body, node, expect),
             Node::With {

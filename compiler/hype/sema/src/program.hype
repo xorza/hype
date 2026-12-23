@@ -72,6 +72,7 @@ use source.diagnostic.{Diagnostic, Note, Place}
 use source.source_file.{FileId, SourceFile}
 use source.span.Location
 use syntax.ast.{Ast, Unreadable}
+use syntax.function.function
 use syntax.name.is_name
 use syntax.node.{NodeId, Safety, Visibility}
 use syntax.number_type.{BitWidth, IntType, Signedness}
@@ -1211,6 +1212,16 @@ impl Program {
     /// Whether an instance is of an external function, which has no body.
     export fn is_extern(self: &Self, instance: InstanceId) -> bool {
         self.defs[self.instances[instance].def].kind == DefKind.ExternFn
+    }
+
+    /// The library an external function's declaration names, or `None` for one of the system's.
+    export fn library_of(self: &Self, def: DefId) -> Option[&Str] {
+        let def = &self.defs[def]
+        let file = self.modules[def.module].file
+        let ast = &self.asts[file]
+        let library = function(ast, def.node).library?
+        let source = &self.files[file]
+        source.slice(ast.tokens().span(source.text(), library))
     }
 
     /// The types of a list a call through a table names.

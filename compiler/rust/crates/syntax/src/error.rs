@@ -84,6 +84,8 @@ pub enum SyntaxErrorKind {
     /// The name of a test that is empty, has a `${}` or a `\`, or takes more than a line, at
     /// its start.
     TestName,
+    /// The string after `extern` that names no library, at its quote.
+    LibraryName,
     /// An item where a statement stands, in a body.
     ItemInBody,
     /// The fields of a variant in braces, at the `{`.
@@ -197,6 +199,10 @@ impl SyntaxErrorKind {
             }
             Self::TestName => {
                 "a test is named by a text of one line, which is not empty and has no \
+                 `${}` and no `\\`"
+            }
+            Self::LibraryName => {
+                "a library is named by a text of one line, which is not empty and has no \
                  `${}` and no `\\`"
             }
             Self::Unclosed => "nothing closes this `{`",

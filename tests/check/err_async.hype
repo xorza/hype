@@ -1,0 +1,14 @@
+// What waits is not checked yet: a function, a test, a closure and a type.
+async fn waits() { }
+
+test "waits" async fn() { }
+
+fn closure() {
+    run(async || { })
+}
+
+fn run(f: &fn()) { }
+
+fn typed(f: &async fn()) { }
+
+fn main() { }

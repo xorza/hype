@@ -28,28 +28,25 @@ src/main.hype:23:1: error: the compiler has no marker `@test` here, and one of t
 src/main.hype:26:32: error: `twice` is not declared
 test "no name of the module" { twice() }
                                ^^^^^
-src/main.hype:28:7: error: the compiler does not check this yet
-test "waits" async fn() { }
-      ^^^^^
-src/main.hype:30:7: error: a test takes the heap, `heap: Heap`, or nothing, and returns nothing or a `Result` of nothing
+src/main.hype:29:7: error: a test takes the heap, `heap: Heap`, or nothing, and returns nothing or a `Result` of nothing
 test "takes a number" fn(count: i32) { }
       ^^^^^^^^^^^^^^
-src/main.hype:32:7: error: a test takes the heap, `heap: Heap`, or nothing, and returns nothing or a `Result` of nothing
+src/main.hype:31:7: error: a test takes the heap, `heap: Heap`, or nothing, and returns nothing or a `Result` of nothing
 test "returns a status" fn() -> u8 { 0 }
       ^^^^^^^^^^^^^^^^
-src/main.hype:34:7: error: a test takes the heap, `heap: Heap`, or nothing, and returns nothing or a `Result` of nothing
+src/main.hype:33:7: error: a test takes the heap, `heap: Heap`, or nothing, and returns nothing or a `Result` of nothing
 test "returns a number" fn() -> i32 { 0 }
       ^^^^^^^^^^^^^^^^
-src/main.hype:36:7: error: a test takes the heap, `heap: Heap`, or nothing, and returns nothing or a `Result` of nothing
+src/main.hype:35:7: error: a test takes the heap, `heap: Heap`, or nothing, and returns nothing or a `Result` of nothing
 test "returns a status or an error" fn() -> Result[u8, Hidden] { 0 }
       ^^^^^^^^^^^^^^^^^^^^^^^^^^^^
-src/main.hype:38:7: error: a test uses `Clock`, and no impl of `Clock` is marked `@default`, which the program would start with
+src/main.hype:37:7: error: a test uses `Clock`, and no impl of `Clock` is marked `@default`, which the program would start with
 test "has no default" fn() uses Clock { }
       ^^^^^^^^^^^^^^
-src/main.hype:40:7: error: a test starts with one implementation of `Clock`, and uses it as `impl Clock`
+src/main.hype:39:7: error: a test starts with one implementation of `Clock`, and uses it as `impl Clock`
 test "has a dyn" fn() uses dyn Clock { }
       ^^^^^^^^^
-src/main.hype:42:7: error: the error a test returns is printed by the item marked `@lang(show)`, which no package of the program declares
+src/main.hype:41:7: error: the error a test returns is printed by the item marked `@lang(show)`, which no package of the program declares
 test "hides its error" fn() -> Result[(), Hidden] { }
       ^^^^^^^^^^^^^^^
 lib/src/main.hype:1:7: error: a test takes the heap, `heap: Heap`, or nothing, and returns nothing or a `Result` of nothing

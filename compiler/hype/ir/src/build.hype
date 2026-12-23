@@ -1076,6 +1076,10 @@ impl Building {
                     if program.target.os == Os.Linux {
                         fail Unbuilt.NoExtern(program.instances[called].def)
                     }
+                    if program.target.os == Os.Macos &&
+                            program.library_of(program.instances[called].def) is Some(_) {
+                        fail Unbuilt.NoLibrary(program.instances[called].def)
+                    }
                     (callee: Callee.Extern(called), state: None)
                 } else {
                     (callee: Callee.Function(called), state: None)

@@ -1085,3 +1085,20 @@ fn what_nobody_sees_is_told_of_and_passed_over() {
         assert_eq!(lex(text), (tokens.to_vec(), errors.to_vec()), "{text:?}");
     }
 }
+
+#[test]
+fn a_file_is_left_out_by_a_word_or_a_library() {
+    let left_out = [
+        ("async fn f() { }", true),
+        ("fn f() { g(async || { }) }", true),
+        ("unsafe extern \"a.dll\" fn f()", true),
+        ("unsafe extern fn f()", false),
+        // No word of the code.
+        ("// async\nfn f() -> &Str { \"async extern\" }", false),
+        ("fn asyncs(extern_: &Str) { }", false),
+        ("", false),
+    ];
+    for (text, is_left_out) in left_out {
+        assert_eq!(Tokens::leaves_out(text), is_left_out, "{text:?}");
+    }
+}

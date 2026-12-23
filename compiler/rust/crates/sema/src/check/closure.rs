@@ -7,9 +7,7 @@ use core::ops::Range;
 
 use collections::index;
 use source::Location;
-use syntax::{
-    Asyncness, Capture as Written, Mutability, Node, NodeId, NodeList, Safety, Visibility,
-};
+use syntax::{Capture as Written, Mutability, Node, NodeId, NodeList, Safety, Visibility};
 
 use crate::check::{Called, Checker, Expect, LoopFrame, Question, Reach, StatedArgs};
 use crate::hir::{
@@ -59,7 +57,6 @@ impl Checker<'_> {
     pub(super) fn closure(
         &mut self,
         node: NodeId,
-        asyncness: Asyncness,
         written: Written,
         params: NodeList,
         body: NodeId,
@@ -68,8 +65,7 @@ impl Checker<'_> {
         let Some(taken) = self.fn_taken(expect) else {
             return self.not_taken(expect, node);
         };
-        // An `async` closure is not checked yet.
-        if asyncness == Asyncness::Async || !self.closures_allowed() {
+        if !self.closures_allowed() {
             return self.unsupported(node);
         }
         let declared = self.names.program.fn_written_count(taken.fn_ty.params);

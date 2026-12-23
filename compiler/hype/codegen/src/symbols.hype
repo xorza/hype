@@ -86,14 +86,16 @@ impl Symbols {
         id
     }
 
-    /// The function of the system's library of the name C has it under: imported once,
-    /// however many calls name it.
-    fn import(self: &mut Self, name: &Str) -> ImportId {
-        if self.imports.get(name) is Some(id) {
+    /// The function of a library, or of the system's where that is `None`, of the name C has it
+    /// under: imported once, however many calls name it.
+    fn import(self: &mut Self, name: &Str, library: Option[&Str]) -> ImportId {
+        // No name of a function has a space in it.
+        let key = String.from(self.heap, "${name} ${library else { "" }}")
+        if self.imports.get(key.as_str()) is Some(id) {
             return *id
         }
-        let id = self.object.add_import(name)
-        self.imports.insert(String.from(self.heap, name), id).drop()
+        let id = self.object.add_import(name, library)
+        self.imports.insert(key.move(), id).drop()
         id
     }
 
@@ -106,7 +108,13 @@ impl Symbols {
     pub fn resolve(self: &mut Self, program: &Program, names: &Names, named: Named) -> SymbolRef {
         SymbolRef.Datum(match named {
             .Function(item) => return SymbolRef.Function(self.function(item)),
-            .Import(name) => return SymbolRef.Import(self.import(names.text_of(name))),
+            .Import(name:, library:) => {
+                let library = match library {
+                    Some(library) => Some(names.text_of(library)),
+                    None => None,
+                }
+                return SymbolRef.Import(self.import(names.text_of(name), library))
+            },
             .Line(key:, line:) => self.line(key, names.text_of(line)),
             .Text(text) => {
                 self.object.add_datum(names.text_of(text).as_bytes(), 1, DatumKind.ReadOnly)

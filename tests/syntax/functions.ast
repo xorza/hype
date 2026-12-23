@@ -377,3 +377,14 @@ File
       body: Block
         statements:
           Name parent
+    Fn visibility=Private asyncness=Plain safety=Unsafe linkage=Extern library=ws2_32.dll name=closesocket
+      params:
+        Param mutability=Shared name=socket
+          ty: Name usize
+      ret: Name i32
+    Fn visibility=Package asyncness=Plain safety=Unsafe linkage=Extern library=my lib.dll name=printf variadic=...
+      params:
+        Param mutability=Shared name=format
+          ty: Unary op=Deref
+            operand: Name u8
+      ret: Name i32
