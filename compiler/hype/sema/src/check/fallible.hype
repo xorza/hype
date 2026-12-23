@@ -5,7 +5,6 @@
 //! so no later stage knows them.
 
 use check.{Checker, Expect, FieldsOf, Question, pattern}
-use check.closure.exit_in_closure
 use check.construct.{has_fields, positional_field}
 use check.fit.{ask, fits, given, is_same, known}
 use check.overload.{lang_call, lang_method}
@@ -14,11 +13,12 @@ use check.place.place
 use check.statement.{EVERY_LOOP, arm_of, jump_from_defer, match_of}
 use collections.list_pool.no_ids
 use hir.{Binding, BindingId, Borrow, Expr, ExprId, Pat, PatId}
-use program.error.{ClosureExit, FallibleForm, LangUse, SemaError}
+use program.error.{FallibleForm, LangUse, SemaError}
 use program.lang.LangItem
 use program.ownership.is_must_close
 use program.ty.{Arg, ArgsId, DynTy, TyId, TyKind, VarKind}
 use resolve.adts.enum_variants
+use source.span.Location
 use std.marker.Copy
 use std.panic.panic
 use syntax.node.{Mutability, NodeId}
@@ -156,7 +156,7 @@ fn args_could_be(checker: &mut Checker, args: ArgsId, others: ArgsId) -> bool {
 /// Whether a value of `found` could be one of `expected` once every type not known yet
 /// is: what binds no variable to answer, as [`wrapped`](Self::wrapped) asks it before
 /// [`fits`](Self::fits) binds them.
-fn could_be(checker: &mut Checker, found: TyId, expected: TyId) -> bool {
+pub fn could_be(checker: &mut Checker, found: TyId, expected: TyId) -> bool {
     let found = checker.resolved(found)
     let expected = checker.resolved(expected)
     if found == expected {
@@ -231,19 +231,10 @@ pub fn variant_of(
 
 /// `fail value`: the function returns the `Err` of its `Result` that holds `value`.
 pub fn fail_(checker: &mut Checker, value: NodeId, node: NodeId) -> ExprId {
-    if exit_in_closure(checker, ClosureExit.Fail, node) {
-        checker.expr(value, Expect.Ty(checker.error)).drop()
-        return checker.error_expr(node)
-    }
     jump_from_defer(checker, EVERY_LOOP, node)
-    let ret = match fallible(checker, checker.ret) {
-        Some(ret) => (ret.item == LangItem.ResultTy).then(|| ret),
-        None => None,
-    }
-    let ret = ret else {
+    let at = checker.names.at_token(checker.names.first_token(node))
+    let ret = exit_result(checker, LangItem.ResultTy, SemaError.FailOutsideResult(at), at) else {
         checker.expr(value, Expect.Ty(checker.error)).drop()
-        let at = checker.names.at_token(checker.names.first_token(node))
-        checker.names.error(SemaError.FailOutsideResult(at)).drop()
         return checker.error_expr(node)
     }
     let error = ret.error else { panic("a `Result` holds an error") }
@@ -255,25 +246,36 @@ pub fn fail_(checker: &mut Checker, value: NodeId, node: NodeId) -> ExprId {
 /// `value?`: what `Some` or `Ok` holds, where the function returns the `None` or the
 /// error, an error of another type converted through `From`, as `DESIGN.md` says.
 pub fn try_(checker: &mut Checker, value: NodeId, node: NodeId) -> ExprId {
-    if exit_in_closure(checker, ClosureExit.Try, node) {
-        checker.expr(value, Expect.Ty(checker.error)).drop()
-        return checker.error_expr(node)
-    }
     let token = checker.names.last_token(node)
     let (expr: scrutinee, fallible: held) = taken_apart(checker, value, FallibleForm.Try) else {
         return checker.error_expr(node)
     }
-    let ret = match fallible(checker, checker.ret) {
-        Some(ret) => (ret.item == held.item).then(|| ret),
-        None => None,
-    }
-    let ret = ret else {
-        let at = checker.names.at_token(token)
-        checker.names.error(SemaError.TryReturn(item: held.item, at:)).drop()
-        return checker.error_expr(node)
-    }
+    let at = checker.names.at_token(token)
+    let other = SemaError.TryReturn(item: held.item, at:)
+    let ret = exit_result(checker, held.item, other, at) else { return checker.error_expr(node) }
     jump_from_defer(checker, EVERY_LOOP, node)
     split(checker, scrutinee, held, token, Absent.Returned(ret), node)
+}
+
+/// What the function or the closure being checked returns, where it is one of the library's `item`,
+/// which an exit at `at` leaves it with. Else that is reported, as `other` where it is another type.
+fn exit_result(
+    checker: &mut Checker,
+    item: LangItem,
+    other: SemaError,
+    at: Location,
+) -> Option[Fallible] {
+    if fallible(checker, checker.ret) is Some(ret) && ret.item == item {
+        return ret
+    }
+    let ty = checker.resolved(checker.ret)
+    let error = if checker.kind(ty) is .Infer(..) {
+        SemaError.ClosureResult(at)
+    } else {
+        other.move()
+    }
+    checker.names.error(error.move()).drop()
+    None
 }
 
 /// `value else otherwise`: what `Some` holds, or `otherwise`.

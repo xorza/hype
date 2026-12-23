@@ -262,8 +262,11 @@ pub enum SemaError {
     ClosureChanges(name: Symbol, at: Location),
     /// A closure of `found` parameters where its `fn` takes `expected`.
     ClosureParams(expected: usize, found: usize, at: Location),
-    /// `return`, `?` or `fail` in a closure, which runs to its last expression.
-    ExitInClosure(exit: ClosureExit, at: Location),
+    /// `?` or `fail` in a closure whose result nothing states yet.
+    ClosureResult(at: Location),
+    /// A must-close value, of the type `ty`, that a closure takes for its own at `at`, which it
+    /// would leave open where it is never called.
+    CaptureMustClose(ty: TyId, at: Location),
     /// A `dyn` of the trait `dyn_def`, whose function `function`, or one of a trait it
     /// builds on, a table cannot hold, as `why` says.
     NotDynCompatible(dyn_def: DefId, function: DefId, why: DynWhy, at: Location),
@@ -308,13 +311,13 @@ pub enum SemaError {
     WrappingFloat(ty: TyId, at: Location),
     /// The value a `for` loop is given, of `ty`, which it goes through no way.
     NotIterable(ty: TyId, at: Location),
-    /// `fail` in a function that returns no `Result`.
+    /// `fail` in a function or a closure that returns no `Result`.
     FailOutsideResult(at: Location),
-    /// `?` on a value of the library's `item`, in a function that returns none.
+    /// `?` on a value of the library's `item`, in a function or a closure that returns none.
     TryReturn(item: LangItem, at: Location),
     /// `catch _` on a `Result` whose error type, `ty`, is must-close.
     ErrorDropped(ty: TyId, at: Location),
-    /// An `Err(…)` written as what a function returns.
+    /// An `Err(…)` written as what a function or a closure returns.
     ErrReturned(at: Location),
     /// A named value of `Some`, `Ok` or `Err`, whose one value has no name.
     LabeledVariant(at: Location),
@@ -827,10 +830,6 @@ pub enum CaptureWhy {
     /// It holds the value, but is taken as `&fn` or `&mut fn`, so it may be called again.
     CalledAgain,
 }
-
-/// A way out of a function that a closure's body has not.
-@derive(Copy, Eq)
-pub enum ClosureExit { Return, Try, Fail }
 
 /// How what is written takes a lang item.
 @derive(Copy, Eq)
@@ -1640,20 +1639,20 @@ impl SemaError {
                     location: at,
                 )
             },
-            .ExitInClosure(exit:, at:) => {
-                let exit = match exit {
-                    .Return => "`return`",
-                    .Try => "`?`",
-                    .Fail => "`fail`",
-                }
-                (
-                    message: String.from(
-                        program.heap,
-                        "${exit} would leave the function the closure is written in: a closure runs to its last expression",
-                    ),
-                    location: at,
-                )
-            },
+            .ClosureResult(at) => (
+                message: String.from(
+                    program.heap,
+                    "this leaves the closure with an error or a `None`, and nothing states yet what the closure returns: the place that takes what its call gives does, as `let x: Result[i32, Error] = ...`",
+                ),
+                location: at,
+            ),
+            .CaptureMustClose(ty:, at:) => (
+                message: String.from(
+                    program.heap,
+                    "${ty_phrase(program, ty)} is must-close, and a closure that takes it may never be called: it is lent to the closure, or given as an argument of its call",
+                ),
+                location: at,
+            ),
             .NotDynCompatible(dyn_def:, function:, why:, at:) => {
                 notes = note(program, "declared here", program.def_location(function))
                 let does = match why {
@@ -1856,17 +1855,17 @@ impl SemaError {
             .FailOutsideResult(at) => (
                 message: String.from(
                     program.heap,
-                    "`fail` returns an error, and this function returns no `Result`",
+                    "`fail` returns an error, and what it leaves returns no `Result`",
                 ),
                 location: at,
             ),
             .TryReturn(item:, at:) => {
                 let message = match item {
                     .ResultTy => {
-                        "`?` on a `Result` returns its error, and this function returns no `Result`"
+                        "`?` on a `Result` returns its error, and what it leaves returns no `Result`"
                     },
                     _ => {
-                        "`?` on an `Option` returns its `None`, and this function returns no `Option`"
+                        "`?` on an `Option` returns its `None`, and what it leaves returns no `Option`"
                     },
                 }
                 (message: String.from(program.heap, message), location: at)

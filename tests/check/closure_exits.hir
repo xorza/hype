@@ -1,0 +1,108 @@
+main.run(f: fn() -> Result[i32, u8]) -> i32
+  Block: i32
+    value: Literal 0: i32
+main.made(f: fn() -> T) -> T
+  Block: T
+    value: CallFn: T
+      Move: fn() -> T
+        Binding f: fn() -> T
+main.step() -> Result[i32, u8]
+  Block: Result[i32, u8]
+    value: Variant Ok: Result[i32, u8]
+      value: Literal 1: i32
+main.main() -> ()
+  Block: ()
+    Let a: i32
+      Call run: i32
+        Own: fn() -> Result[i32, u8]
+          Closure: main.main.{closure#0}
+    Let b: Option[i32]
+      Call made[Option[i32]]: Option[i32]
+        Own: fn() -> Option[i32]
+          Closure: main.main.{closure#1}
+    Let c: i64
+      Call made[i64]: i64
+        Own: fn() -> i64
+          Closure: main.main.{closure#2}
+            a: Ref: &i32
+              Binding a: i32
+    Defer: ()
+      Drop: ()
+        Call run: i32
+          Own: fn() -> Result[i32, u8]
+            Closure: main.main.{closure#3}
+main.main.{closure#0}() -> Result[i32, u8]
+  Block: Result[i32, u8]
+    Let n: i32
+      Match: i32
+        Arm: i32
+          Variant Ok: Result[i32, u8]
+            value: Binding ?: i32
+          Binding ?: i32
+        Arm: Never
+          Variant Err: Result[i32, u8]
+            error: Binding ?#1: u8
+          Return: Never
+            Variant Err: Result[i32, u8]
+              error: Binding ?#1: u8
+        Call step: Result[i32, u8]
+    If: ()
+      cond: Gt: bool
+        Binding n: i32
+        Literal 1: i32
+      then: Block: Never
+        value: Return: Never
+          Variant Ok: Result[i32, u8]
+            value: Literal 2: i32
+    If: ()
+      cond: Gt: bool
+        Binding n: i32
+        Literal 2: i32
+      then: Block: Never
+        value: Return: Never
+          Variant Err: Result[i32, u8]
+            error: Literal 3: u8
+    value: Variant Ok: Result[i32, u8]
+      value: Binding n: i32
+main.main.{closure#1}() -> Option[i32]
+  Block: Option[i32]
+    Let n#1: Option[i32]
+      Variant None: Option[i32]
+    value: Variant Some: Option[i32]
+      value: Match: i32
+        Arm: i32
+          Variant Some: Option[i32]
+            value: Binding ?#2: i32
+          Binding ?#2: i32
+        Arm: Never
+          Variant None: Option[i32]
+          Return: Never
+            Variant None: Option[i32]
+        Binding n#1: Option[i32]
+main.main.{closure#2}() -> i64
+  captures &a
+  Block: i64
+    If: ()
+      cond: Gt: bool
+        Binding a: i32
+        Literal 1: i32
+      then: Block: Never
+        value: Return: Never
+          Literal 2: i64
+    value: Literal 3: i64
+main.main.{closure#3}() -> Result[i32, u8]
+  Variant Ok: Result[i32, u8]
+    value: Add: i32
+      Match: i32
+        Arm: i32
+          Variant Ok: Result[i32, u8]
+            value: Binding ?#3: i32
+          Binding ?#3: i32
+        Arm: Never
+          Variant Err: Result[i32, u8]
+            error: Binding ?#4: u8
+          Return: Never
+            Variant Err: Result[i32, u8]
+              error: Binding ?#4: u8
+        Call step: Result[i32, u8]
+      Literal 1: i32

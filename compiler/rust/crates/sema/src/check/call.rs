@@ -1,5 +1,6 @@
 //! Calls: what is named, its generic arguments, and the arguments it takes.
 
+use core::mem;
 use core::ops::Range;
 
 use collections::index;
@@ -8,7 +9,8 @@ use syntax::{
 };
 
 use crate::check::{
-    BeforeDot, Change, Checker, Expect, Inference, Inferred, Question, Reach, StatedArgs, number,
+    BeforeDot, Called, Change, Checker, Expect, Inference, Inferred, Question, Reach, StatedArgs,
+    number,
 };
 use crate::hir::{Borrow, Expr, ExprId};
 use crate::program::Program;
@@ -322,7 +324,7 @@ impl Checker<'_> {
                 } else if let Some(owner) = self.type_before_dot(base, callee) {
                     return self.call_on_type(owner, base, name, args, node, expect);
                 } else {
-                    return self.method_call(base, name, args, node);
+                    return self.method_call(base, name, args, node, expect);
                 }
             }
             Node::Name | Node::Bracket { .. } => match self.named_before_dot(callee) {
@@ -589,7 +591,14 @@ impl Checker<'_> {
 
     /// `base.name(args)` where `base` is a value: a call of a method of its type, through
     /// every reference, which lends the value or takes it as the method's `self` says.
-    fn method_call(&mut self, base: NodeId, name: TokenId, args: NodeList, node: NodeId) -> ExprId {
+    fn method_call(
+        &mut self,
+        base: NodeId,
+        name: TokenId,
+        args: NodeList,
+        node: NodeId,
+        expect: Expect,
+    ) -> ExprId {
         if let Some(read) = self.get(base, name, args, node) {
             return read;
         }
@@ -683,7 +692,7 @@ impl Checker<'_> {
                 self.taken(value)
             }
         };
-        self.call_function(def, Some(receiver), instance, args, node, Expect::None)
+        self.call_function(def, Some(receiver), instance, args, node, expect)
     }
 
     /// The function `name` a value of the type `ty` has, the type's own first, then a
@@ -792,6 +801,14 @@ impl Checker<'_> {
             Ok(signature) => self.boxed_fn(signature.ret, instance, expect),
             Err(Reported(())) => None,
         };
+        let called = match (signature, expect.ty()) {
+            (Ok(signature), Some(expected)) => {
+                let ty = self.declared(signature.ret, instance);
+                Some(Called { ty, expected })
+            }
+            _ => None,
+        };
+        let around = mem::replace(&mut self.called, called);
         let mark = self.stack.len();
         self.stack.extend(receiver);
         for nth in 0..args.len() {
@@ -822,6 +839,7 @@ impl Checker<'_> {
             let arg = self.argument(arg, expect);
             self.stack.push(arg);
         }
+        self.called = around;
         if let Ok(signature) = signature
             && signature.effects != Program::NO_EFFECTS
         {

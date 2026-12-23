@@ -509,9 +509,14 @@ pub(crate) enum SemaError {
         found: u32,
         at: Location,
     },
-    /// `return`, `?` or `fail` in a closure, which runs to its last expression.
-    ExitInClosure {
-        exit: ClosureExit,
+    /// `?` or `fail` in a closure whose result nothing states yet.
+    ClosureResult {
+        at: Location,
+    },
+    /// A must-close value, of the type `ty`, that a closure takes for its own at `at`, which it
+    /// would leave open where it is never called.
+    CaptureMustClose {
+        ty: TyId,
         at: Location,
     },
     /// A `dyn` of the trait `dyn_def`, whose function `function`, or one of a trait it
@@ -614,11 +619,11 @@ pub(crate) enum SemaError {
         ty: TyId,
         at: Location,
     },
-    /// `fail` in a function that returns no `Result`.
+    /// `fail` in a function or a closure that returns no `Result`.
     FailOutsideResult {
         at: Location,
     },
-    /// `?` on a value of the library's `item`, in a function that returns none.
+    /// `?` on a value of the library's `item`, in a function or a closure that returns none.
     TryReturn {
         item: LangItem,
         at: Location,
@@ -628,7 +633,7 @@ pub(crate) enum SemaError {
         ty: TyId,
         at: Location,
     },
-    /// An `Err(…)` written as what a function returns.
+    /// An `Err(…)` written as what a function or a closure returns.
     ErrReturned {
         at: Location,
     },
@@ -1471,14 +1476,6 @@ pub(crate) enum CaptureWhy {
     CalledAgain,
 }
 
-/// A way out of a function that a closure's body has not.
-#[derive(Debug, Clone, Copy, PartialEq, Eq)]
-pub(crate) enum ClosureExit {
-    Return,
-    Try,
-    Fail,
-}
-
 /// How what is written takes a lang item.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub(crate) enum LangUse {
@@ -2315,20 +2312,22 @@ impl SemaError {
                     at,
                 )
             }
-            Self::ExitInClosure { exit, at } => {
-                let exit = match exit {
-                    ClosureExit::Return => "`return`",
-                    ClosureExit::Try => "`?`",
-                    ClosureExit::Fail => "`fail`",
-                };
-                (
-                    format!(
-                        "{exit} would leave the function the closure is written in: a closure \
-                         runs to its last expression"
-                    ),
-                    at,
-                )
-            }
+            Self::ClosureResult { at } => (
+                String::from(
+                    "this leaves the closure with an error or a `None`, and nothing states yet what \
+                     the closure returns: the place that takes what its call gives does, as \
+                     `let x: Result[i32, Error] = ...`",
+                ),
+                at,
+            ),
+            Self::CaptureMustClose { ty, at } => (
+                format!(
+                    "{} is must-close, and a closure that takes it may never be called: it is \
+                         lent to the closure, or given as an argument of its call",
+                    program.ty_phrase(ty)
+                ),
+                at,
+            ),
             Self::NotDynCompatible {
                 dyn_def,
                 function,
@@ -2514,16 +2513,16 @@ impl SemaError {
                 at,
             ),
             Self::FailOutsideResult { at } => (
-                String::from("`fail` returns an error, and this function returns no `Result`"),
+                String::from("`fail` returns an error, and what it leaves returns no `Result`"),
                 at,
             ),
             Self::TryReturn { item, at } => {
                 let message = match item {
                     LangItem::Result => {
-                        "`?` on a `Result` returns its error, and this function returns no `Result`"
+                        "`?` on a `Result` returns its error, and what it leaves returns no `Result`"
                     }
                     _ => {
-                        "`?` on an `Option` returns its `None`, and this function returns no `Option`"
+                        "`?` on an `Option` returns its `None`, and what it leaves returns no `Option`"
                     }
                 };
                 (String::from(message), at)

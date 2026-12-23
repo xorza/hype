@@ -5,7 +5,7 @@ callers work around the type system. The [audit](research/2026-12-23-language-au
 and comparisons. The [small programs](research/2026-12-23-language-cases.md) give the cases to keep.
 
 [DESIGN.md](../DESIGN.md) stays authoritative until a batch lands, and holds what has. Decided are
-exits of a closure, `fail`, what a method's result borrows from, methods of one name and the folders of the root. The rest is proposed.
+what a method's result borrows from, methods of one name and the folders of the root. The rest is proposed.
 
 An optimization that relies on a guarantee must wait for its proof.
 
@@ -17,43 +17,6 @@ An optimization that relies on a guarantee must wait for its proof.
   [Rust's interior mutability rules](https://doc.rust-lang.org/std/cell/struct.UnsafeCell.html). Nothing tells the
   compiler of such storage today: `Mutex` casts a pointer to an ordinary field. A type of the library that the compiler
   knows comes with the optimizing backend, the first to need it, and no batch here builds it.
-
-## Smaller rules for common code
-
-### Results and closures
-
-- **`return`, `?` and `fail` leave the innermost function or closure**, as in
-  [Rust](https://doc.rust-lang.org/reference/expressions/block-expr.html#control-flow-operators). Type each against that
-  result, and check deferred calls and open resources on every exit. Keep the ban on jumps out of deferred calls, and on
-  jumps to loops outside the closure. A closure whose result stays ambiguous needs an expected function type. This
-  replaces the rule that a closure runs to its last expression, whose reason, that `?` and `return` would leave two
-  things, does not hold where all three leave one. Refused: that rule, by which the closure of a task or a thread calls
-  a function for each `?`; `return` that leaves the function around it, as in [Kotlin's inline
-  functions](https://kotlinlang.org/docs/inline-functions.html), which a stored closure cannot do. Cost: a `return` in
-  `players.each(|p| ...)` ends one call, not the function a reader sees around it.
-- **`fail e` alone returns an error, in a closure too**, which has it from the rule above: an `Err(e)` written as what
-  a closure returns becomes the error it is in a function. A `Result` held in a binding is handed on as it is. Refused:
-  `Err(e)` accepted as what a body returns, as in Rust, two ways to leave with an error. Cost: a binding still decides
-  whether `Err(e)` may be written, and a closure that ends in one is changed.
-- **Success is wrapped once, as now**, in a closure as in a function. In a nested `Result`, `Ok(Err(e))` succeeds with an
-  error inside. `else` stays for absence and `catch` for errors.
-- **A by-value callback can be called at most once.** A callee can ignore it. Reject taking ownership of a
-  must-close capture while that remains true. A closure can borrow the resource, or take it as an explicit
-  argument at the call, when the transfer really happens.
-
-```hype
-fn apply(f: fn() -> Result[i32, Error]) -> Result[i32, Error] {
-    f()
-}
-
-let n = apply(|| {
-    let x = parse(text)?
-    if x < 0 { fail Error.Negative }
-    x
-}) catch _ { 0 }
-```
-
-The catch runs in the caller for either failure. The caller itself can return an ordinary integer.
 
 ## Contracts that survive a library change
 
@@ -159,6 +122,14 @@ These decisions belong with their existing work. They need no support for fetchi
   bounds of the function. It is in the issue log. Refused: `.into_iter()` offered on such an `I`, whose result would
   then be a type the function knows nothing of.
 
+- **A closure with an exit takes its result's type from the place of the call around it**, where the function called has
+  a type parameter there: `let n: Result[i32, Error] = made(|| parse(text)? + 1)`. A closure with none is typed by its
+  body, as before. [Rust](https://doc.rust-lang.org/reference/expressions/closure-expr.html) states it on the closure,
+  `|| -> Result<i32, Error> { ... }`, or in the turbofish. Refused: a result written on a closure, a second place for
+  what the place of the call says; the type of the first exit, which the order of two lines would decide.
+- **A must-close value moved into a closure is an error for good**, as the closure may never be called. It was "not
+  checked yet" before.
+
 ## Plan
 
 Each batch includes its callers, diagnostics and [shared cases](../tests/AGENTS.md). Keep the two compilers
@@ -166,10 +137,6 @@ in agreement for the language used to build Hype and its library. Update the for
 with each syntax change. Run the [repository gate](../compiler/rust/AGENTS.md#verification) once at the end
 of each implementation batch.
 
-- [ ] **6. Closure exits and results.** Check local returns, both forms of propagation, conversion of an error,
-  nested results and deferred cleanup on success and failure. The caller's next statement must run after a
-  handled closure failure. Reject an unclosed resource on any new exit, and an `Err(e)` written as what a closure
-  returns, whose uses become `fail e`.
 - [ ] **7. Method contracts.** Migrate view signatures and qualify ambiguous calls. Hold the reader's two
   borrows to their distinct origins after a private storage change. Check both versions of the method example,
   including the exact results of the qualified calls.

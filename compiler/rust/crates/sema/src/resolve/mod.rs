@@ -469,6 +469,11 @@ impl<'p> Resolver<'p> {
         self.program.asts[self.file].node(node)
     }
 
+    /// Pushes to `out` the nodes right under `node`.
+    pub(crate) fn children(&self, node: NodeId, out: &mut Vec<NodeId>) {
+        self.program.asts[self.file].children(node, out);
+    }
+
     /// The `nth` node of a list, which has one: a list is read by position, as holding it
     /// would hold the program.
     pub(crate) fn nth(&self, list: NodeList, nth: u32) -> NodeId {

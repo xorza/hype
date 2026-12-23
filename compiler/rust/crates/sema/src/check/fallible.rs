@@ -5,11 +5,12 @@
 //! so no later stage knows them.
 
 use collections::IdList;
+use source::Location;
 use syntax::{Mutability, NodeId, TokenId, TokenKind};
 
 use crate::check::{Checker, Expect, FieldsOf, Question};
 use crate::hir::{BindingId, Borrow, Expr, ExprId, Pat, PatId};
-use crate::program::error::{ClosureExit, FallibleForm, LangUse, SemaError};
+use crate::program::error::{FallibleForm, LangUse, SemaError};
 use crate::program::lang::LangItem;
 use crate::program::ty::{Arg, DynTy, TyId, TyKind, VarKind};
 use crate::value::{Value, ValueId};
@@ -138,7 +139,7 @@ impl Checker<'_> {
     /// Whether a value of `found` could be one of `expected` once every type not known yet
     /// is: what binds no variable to answer, as [`wrapped`](Self::wrapped) asks it before
     /// [`fits`](Self::fits) binds them.
-    fn could_be(&mut self, found: TyId, expected: TyId) -> bool {
+    pub(super) fn could_be(&mut self, found: TyId, expected: TyId) -> bool {
         let found = self.resolved(found);
         let expected = self.resolved(expected);
         if found == expected {
@@ -244,18 +245,12 @@ impl Checker<'_> {
 
     /// `fail value`: the function returns the `Err` of its `Result` that holds `value`.
     pub(super) fn fail(&mut self, value: NodeId, node: NodeId) -> ExprId {
-        if self.exit_in_closure(ClosureExit::Fail, node) {
-            self.expr(value, Expect::Type(self.error));
-            return self.error_expr(node);
-        }
         self.jump_from_defer(usize::MAX, node);
-        let ret = self
-            .fallible(self.ret)
-            .filter(|ret| ret.item == LangItem::Result);
-        let Some(ret) = ret else {
+        let token = self.names.first_token(node);
+        let Some(ret) = self.exit_result(LangItem::Result, token, |at| {
+            SemaError::FailOutsideResult { at }
+        }) else {
             self.expr(value, Expect::Type(self.error));
-            let at = self.names.at_token(self.names.first_token(node));
-            self.names.error(SemaError::FailOutsideResult { at });
             return self.error_expr(node);
         };
         let error = ret.error.expect("a `Result` holds an error");
@@ -267,25 +262,38 @@ impl Checker<'_> {
     /// `value?`: what `Some` or `Ok` holds, where the function returns the `None` or the
     /// error, an error of another type converted through `From`, as `DESIGN.md` says.
     pub(super) fn try_(&mut self, value: NodeId, node: NodeId) -> ExprId {
-        if self.exit_in_closure(ClosureExit::Try, node) {
-            self.expr(value, Expect::Type(self.error));
-            return self.error_expr(node);
-        }
         let token = self.names.last_token(node);
         let Some((scrutinee, fallible)) = self.taken_apart(value, FallibleForm::Try) else {
             return self.error_expr(node);
         };
-        let ret = self
-            .fallible(self.ret)
-            .filter(|ret| ret.item == fallible.item);
-        let Some(ret) = ret else {
-            let at = self.names.at_token(token);
-            let item = fallible.item;
-            self.names.error(SemaError::TryReturn { item, at });
+        let item = fallible.item;
+        let Some(ret) = self.exit_result(item, token, |at| SemaError::TryReturn { item, at })
+        else {
             return self.error_expr(node);
         };
         self.jump_from_defer(usize::MAX, node);
         self.split(scrutinee, fallible, token, Absent::Returned(ret), node)
+    }
+
+    /// What the function or the closure being checked returns, where it is one of the library's
+    /// `item`, which an exit at `token` leaves it with. Else that is reported: `other` makes the
+    /// error where it is another type.
+    fn exit_result(
+        &mut self,
+        item: LangItem,
+        token: TokenId,
+        other: impl FnOnce(Location) -> SemaError,
+    ) -> Option<Fallible> {
+        let ret = self.fallible(self.ret).filter(|ret| ret.item == item);
+        if ret.is_none() {
+            let at = self.names.at_token(token);
+            let ty = self.resolved(self.ret);
+            self.names.error(match self.kind(ty) {
+                TyKind::Infer(_) => SemaError::ClosureResult { at },
+                _ => other(at),
+            });
+        }
+        ret
     }
 
     /// `value else otherwise`: what `Some` holds, or `otherwise`.

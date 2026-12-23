@@ -11,12 +11,12 @@ use syntax::{
     Asyncness, Capture as Written, Mutability, Node, NodeId, NodeList, Safety, Visibility,
 };
 
-use crate::check::{Checker, Expect, LoopFrame, Question, Reach, StatedArgs};
+use crate::check::{Called, Checker, Expect, LoopFrame, Question, Reach, StatedArgs};
 use crate::hir::{
     Binding, BindingId, Borrow, Capture, CaptureBy, ClosureBody, Env, Expr, ExprId, Role,
 };
 use crate::program::def::{Def, DefId, DefKind, Parent};
-use crate::program::error::{CaptureWhy, ClosureExit, EffectCallee, Expected, SemaError};
+use crate::program::error::{CaptureWhy, EffectCallee, Expected, SemaError};
 use crate::program::lazy::Lazy;
 use crate::program::reported::Reported;
 use crate::program::signature::{Arity, Signature};
@@ -79,13 +79,17 @@ impl Checker<'_> {
             });
             return self.error_expr(node);
         }
+        let ret = self.stated_result(taken.fn_ty.ret, body);
         let first = self.bindings.len();
-        let outer = self.enter_closure(ClosureFrame {
-            first,
-            env: taken.env,
-            written,
-            captures: Vec::new(),
-        });
+        let outer = self.enter_closure(
+            ClosureFrame {
+                first,
+                env: taken.env,
+                written,
+                captures: Vec::new(),
+            },
+            ret,
+        );
         let scope = self.names.locals_mark();
         for nth in 0..params.len() {
             let Node::ClosureParam { pattern, ty } = self.names.node(self.names.nth(params, nth))
@@ -114,11 +118,10 @@ impl Checker<'_> {
         let in_force = self.in_force.len();
         self.enter_fn_effects(taken.fn_ty, node);
         let params = first..self.bindings.len();
-        let ret = self.resolved(taken.fn_ty.ret);
         let expect = if ret == self.unit {
             Expect::Discard
         } else {
-            Expect::Type(ret)
+            Expect::Returned(ret)
         };
         let root = self.expr(body, expect);
         self.names.leave(scope);
@@ -348,11 +351,14 @@ impl Checker<'_> {
         })
     }
 
-    fn enter_closure(&mut self, frame: ClosureFrame) -> Saved {
+    /// Starts the body of the closure `frame`, which `return`, `?` and `fail` in it leave with a
+    /// `ret`.
+    fn enter_closure(&mut self, frame: ClosureFrame, ret: TyId) -> Saved {
         self.closure_frames.push(frame);
         Saved {
             loops: mem::take(&mut self.loops),
             defer_loops: self.defer_loops.take(),
+            ret: mem::replace(&mut self.ret, ret),
         }
     }
 
@@ -361,6 +367,7 @@ impl Checker<'_> {
         debug_assert_eq!(self.defer_loops, None);
         self.loops = saved.loops;
         self.defer_loops = saved.defer_loops;
+        self.ret = saved.ret;
         self.closure_frames
             .pop()
             .expect("a closure is being checked")
@@ -399,8 +406,11 @@ impl Checker<'_> {
                     let ty = self.names.reference(mutability, ty);
                     self.push(Expr::Ref { borrow, place }, ty, node)
                 }
-                // What must be closed is not held by a closure yet.
-                CaptureBy::Value if self.names.program.is_must_close(ty) => self.unsupported(node),
+                CaptureBy::Value if self.names.program.is_must_close(ty) => {
+                    let at = self.names.at(node);
+                    self.names.error(SemaError::CaptureMustClose { ty, at });
+                    self.error_expr(node)
+                }
                 CaptureBy::Value => {
                     let at = self.names.at(node);
                     self.ask(ty, at, Question::Captured);
@@ -563,6 +573,34 @@ impl Checker<'_> {
         }
     }
 
+    /// What a closure of the body `body` returns, which its `fn` says is `ret`. Where nothing states
+    /// that yet and the body has a `return`, a `?` or a `fail`, what takes the result of the call the
+    /// closure is an argument of does, as the type of `let x: Option[i32] = made(|| find()? + 1)`.
+    fn stated_result(&mut self, ret: TyId, body: NodeId) -> TyId {
+        let ret = self.resolved(ret);
+        if let TyKind::Infer(_) = self.kind(ret)
+            && let Some(Called { ty, expected }) = self.called
+            && self.has_exit(body)
+            && self.could_be(ty, expected)
+        {
+            self.fits(ty, expected);
+        }
+        self.resolved(ret)
+    }
+
+    /// Whether the code at `body` has a `return`, a `?` or a `fail`, in no closure inside it.
+    fn has_exit(&self, body: NodeId) -> bool {
+        let mut open = Vec::from([body]);
+        while let Some(node) = open.pop() {
+            match self.names.node(node) {
+                Node::Return { .. } | Node::Fail { .. } | Node::Try { .. } => return true,
+                Node::Closure { .. } => {}
+                _ => self.names.children(node, &mut open),
+            }
+        }
+        false
+    }
+
     /// How a place whose binding is `binding` is reached in the closure being checked, where
     /// the closure captures it and does not own it.
     pub(super) fn captured_reach(&self, binding: BindingId) -> Option<Reach> {
@@ -600,16 +638,6 @@ impl Checker<'_> {
                 CaptureBy::Value => return,
             }
         }
-    }
-
-    /// Reports `exit` written at `node` in a closure, which has none: whether it is.
-    pub(super) fn exit_in_closure(&mut self, exit: ClosureExit, node: NodeId) -> bool {
-        if self.closure_frames.is_empty() {
-            return false;
-        }
-        let at = self.names.at(node);
-        self.names.error(SemaError::ExitInClosure { exit, at });
-        true
     }
 
     /// `f(a, b)`, of `place`, a binding, a field or a value in parentheses, written at
@@ -775,4 +803,5 @@ impl Checker<'_> {
 pub(super) struct Saved {
     loops: Vec<LoopFrame>,
     defer_loops: Option<usize>,
+    ret: TyId,
 }

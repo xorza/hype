@@ -1,8 +1,8 @@
 //! Blocks, what they hold and what leaves them.
 
 use check.{Checker, Expect, LoopFrame, Matched, Names, pattern}
-use check.closure.exit_in_closure
 use check.comptime_value.{comptime_let, picked}
+use check.fit.fits
 use check.literal.{constant, marks, settle}
 use check.pattern.{Bound, Part, bound_by, pattern_beside, pattern_top, push_pat, rest_of, scrutinee}
 use check.place.place
@@ -10,7 +10,7 @@ use check.reflection.each_turn
 use collections.id.Run
 use collections.list_pool.IdList
 use hir.{Binding, BindingId, Expr, ExprId, LogicOp, Pat, PatId}
-use program.error.{ClosureExit, SemaError}
+use program.error.SemaError
 use program.reported.Reported
 use program.ty.{TyId, TyKind}
 use resolve.types
@@ -546,18 +546,12 @@ pub fn jump(checker: &mut Checker, jump: Expr, node: NodeId) -> ExprId {
 }
 
 pub fn return_(checker: &mut Checker, value: Option[NodeId], node: NodeId) -> ExprId {
-    if exit_in_closure(checker, ClosureExit.Return, node) {
-        if value is Some(value) {
-            checker.expr(value, Expect.Ty(checker.error)).drop()
-        }
-        return checker.error_expr(node)
-    }
     jump_from_defer(checker, EVERY_LOOP, node)
     let value = match value {
         Some(value) => Some(checker.expr(value, Expect.Returned(checker.ret))),
         None => None,
     }
-    if value is None && !(checker.kind(checker.ret) is .Unit | .Error) {
+    if value is None && !fits(checker, checker.unit, checker.ret) {
         let at = checker.names.at(node)
         checker.names
             .error(SemaError.Mismatch(expected: checker.ret, found: checker.unit, at:))

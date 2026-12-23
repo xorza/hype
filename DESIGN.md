@@ -370,7 +370,7 @@ loop {
 ```
 
 - No parentheses around the condition; braces are required.
-- A choice between two values is an `if`, and `bool` has no method for it. Refused: `b.select(x, y)`, which computes both, so `(at < len).select(xs[at], 0)` panics; one that takes two closures, longer than the `if`, where `?` and `return` cannot stand. Clippy asks for the `if` too, over Rust's [`then_some(x).unwrap_or(y)`](https://rust.googlesource.com/rust-clippy/+/refs/heads/beta/clippy_lints/src/methods/obfuscated_if_else.rs).
+- A choice between two values is an `if`, and `bool` has no method for it. Refused: `b.select(x, y)`, which computes both, so `(at < len).select(xs[at], 0)` panics; one that takes two closures, longer than the `if`, where `?` and `return` leave the closure alone. Clippy asks for the `if` too, over Rust's [`then_some(x).unwrap_or(y)`](https://rust.googlesource.com/rust-clippy/+/refs/heads/beta/clippy_lints/src/methods/obfuscated_if_else.rs).
 - `loop` does not return a value, nor do `while` and an `if` without `else`: each has the type `()`, and a `loop` with no `break` the type `Never`. The branches of an `if` with `else` have one type, which is the `if`'s.
 - `break` leaves the innermost loop and `continue` goes to its next turn.
 - **`a..b` is the library's `Range`, from `a` and before `b`, and `a..=b` its `RangeInclusive`, whose end is in it**, a type of its own with a start and an end, as Rust is [moving to](https://rust-lang.github.io/rfcs/3550-new-range.html): `0..=255_u8` counts to its end, as a `for` asks whether a value is the end before it adds one. In an index an end may be left out, `xs[1..]`, `xs[..n]` or `xs[..=n]`, as in Rust: a type of the program is asked for an `Index` of a `RangeFrom` where the end is, and of a range from the `usize` 0 where the start is. Refused: `a..b + 1` for a range with its end, which overflows at the last value of a type; one type with a mark for both, which each reader of its end has to ask; `xs[..]`, as `&xs` is the whole; an open range outside an index, until somebody needs one.
@@ -768,14 +768,14 @@ impl Show for Player {
 
 ### Closures
 
-Rust syntax. Capture is by reference; `move` captures by value. `return` is not allowed in a closure: it always exits the function it is written in. Nor are `?` and `fail`: a closure runs to its last expression. Refused: `?` that ends the closure, as in Rust, where it and `return` would leave two different things.
+Rust syntax. Capture is by reference; `move` captures by value.
 
 A closure type is written like a function signature. How the closure is passed says what the callee may do with it, as for any value.
 
 ```
 fn each(self: &Vec[T], f: &fn(&T))             // called many times; captures are only read
 fn for_each(self: &Vec[T], f: &mut fn(&T))     // called many times; captures may be changed
-fn run(f: fn())                                // takes the closure and calls it once
+fn run(f: fn())                                // takes the closure and calls it at most once
 
 let bonus = 10_i32
 players.each(|p| print(p.hp + bonus))
@@ -789,6 +789,10 @@ players.each(print_player)                     // a plain function fits too
 ```
 
 A closure literal is written directly in the argument, without `&`.
+
+- **`return`, `?` and `fail` leave the innermost function or closure**, as in [Rust](https://doc.rust-lang.org/reference/expressions/return-expr.html), and what a closure ends in is wrapped, and is no `Err(e)`, as what a function does: `apply(|| parse(text)? + 1) catch _ { 0 }` handles the error in the function around it. Refused: a closure that runs to its last expression, by which each `?` of a task or a thread needs a function; a `return` that leaves the function around it, as in [Kotlin's inline functions](https://kotlinlang.org/docs/inline-functions.html#returns), which a stored closure cannot do. Cost: the `return` in `players.each(|p| ...)` ends one call, not the function a reader sees around it.
+- Where the function called states no type for what a closure returns, as `fn lock[T](f: fn(&mut S) -> T) -> T`, a closure with one of the three takes it from the place of the call: `let n: Result[i32, Error] = state.lock(|s| parse(s)?)`. With no such place it is an error. Refused: the type of the first exit, by which the order of two lines decides it.
+- **A closure takes no must-close value for its own**, as a `fn` is called at most once and may never be, which would leave the value open. It borrows the value, or has it as an argument of the call, where it is really handed over.
 
 A closure is stored in a field or returned in one of two ways: borrowed as `&fn`, or owned as `Box[fn]`, which needs an allocator and is called as a `&fn` is. `button.on_click()` calls what the field holds, where the type has no method of that name. A `fn` type with no `uses` holds a closure whatever effects it uses, in a field as in a parameter: such a closure carries its effects and stays inside the function that wrote it. One that outlives its writer names its effects in its type, and whoever calls it supplies them. Refused: a `fn` type that is pure beside a longer one that takes effects, as Scala's `->` and `=>`, the longer written by nearly every function that takes a closure.
 
@@ -850,7 +854,7 @@ if world.find(id) is Some(p) { print(p.hp) }
 
 - `else` takes no `Result` and `catch` no `Option`, as [Zig](https://ziglang.org/documentation/master/#catch) has `orelse` and `catch`, so an error is dropped only where `catch _` says so. Refused: `else` for both, where a file with a mistake in it reads as a file that is not there; `catch e` for each, where nothing tells an error that is dropped from one forgotten. An error that is must-close is not dropped so. Cost: a default for a `Result` is longer.
 - `Option` and `Result` have no `unwrap_or`, as `else` and `catch` do it and make the default only where it is needed. Cost: in a chain of calls it takes parentheses, `(name.strip_suffix(end) else name).len()`, and a reference to a value written in the default, `else &0`, ends with it.
-- An error is returned by `fail e` alone: an `Err(e)` written as what the function returns is an error. A whole `Result` is handed on as it is, an `Err(e)` is a value anywhere else, and a closure, which has no `fail`, returns one. Refused: both, two ways to leave with an error.
+- An error is returned by `fail e` alone: an `Err(e)` written as what the function or the closure returns is an error. A whole `Result` is handed on as it is, and an `Err(e)` is a value anywhere else. Refused: both, two ways to leave with an error.
 
 A panic ends the program immediately, in whichever thread it is, without stack unwinding; this simplifies the backend. Where several threads panic, the first alone prints. It is the only thing a function can do without showing it in its signature. At compile time a panic becomes a compile error.
 

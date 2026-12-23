@@ -1,8 +1,9 @@
 //! Closures, plain functions given where a `fn` is taken, and calls through a `fn`.
 
-use check.{Checker, Expect, LoopFrame, Question, Reach, StatedArgs}
+use check.{Called, Checker, Expect, LoopFrame, Question, Reach, StatedArgs}
 use check.call.{arguments_alone, item_args}
 use check.effects.{capture_name, enter_effect, pass_effects, pass_pair}
+use check.fallible.could_be
 use check.fit.{ask, fits, given, is_same, known, settled_given, taken, takes_and_returns}
 use check.place.{box_get, reach, taken_in_guard}
 use check.traits.crosses
@@ -10,7 +11,7 @@ use collections.id.Run
 use hir.{Binding, BindingId, Borrow, CaptureBy, Captured, ClosureBody, Env, Expr, ExprId, Role}
 use program.closure.{function_result_from, result_borrows}
 use program.def.{Def, DefId, DefKind, Parent}
-use program.error.{CaptureWhy, ClosureExit, EffectCallee, Expected, SemaError}
+use program.error.{CaptureWhy, EffectCallee, Expected, SemaError}
 use program.lazy.Lazy
 use program.ownership.{is_copy, is_must_close}
 use program.reported.Reported
@@ -83,10 +84,12 @@ pub fn closure(
             .drop()
         return checker.error_expr(node)
     }
+    let ret = stated_result(checker, taken.fn_ty.ret, body)
     let first = checker.bindings.len()
     let outer = enter_closure(
         checker,
         ClosureFrame(first:, env: taken.env, written:, captures: Vec.new(checker.heap)),
+        ret,
     )
     let scope = checker.names.locals_mark()
     for nth in 0..params.len() {
@@ -114,8 +117,7 @@ pub fn closure(
     let in_force = checker.in_force.len()
     enter_fn_effects(checker, taken.fn_ty, node)
     let params = Run.new(first, checker.bindings.len())
-    let ret = checker.resolved(taken.fn_ty.ret)
-    let expect = if ret == checker.unit { Expect.Discard } else { Expect.Ty(ret) }
+    let expect = if ret == checker.unit { Expect.Discard } else { Expect.Returned(ret) }
     let root = checker.expr(body, expect)
     checker.names.leave(scope)
     checker.in_force.truncate(in_force)
@@ -329,11 +331,13 @@ fn fn_taken(checker: &mut Checker, expect: Expect) -> Option[Taken] {
     Some(Taken(env:, fn_ty:, ty: Some(ty)))
 }
 
-fn enter_closure(checker: &mut Checker, frame: ClosureFrame) -> Saved {
+/// Starts the body of the closure `frame`, which `return`, `?` and `fail` in it leave with a `ret`.
+fn enter_closure(checker: &mut Checker, frame: ClosureFrame, ret: TyId) -> Saved {
     checker.closure_frames.push(frame.move())
     Saved(
         loops: replace(&mut checker.loops, Vec.new(checker.heap)),
         defer_loops: replace(&mut checker.defer_loops, None),
+        ret: replace(&mut checker.ret, ret),
     )
 }
 
@@ -342,6 +346,7 @@ fn leave_closure(checker: &mut Checker, saved: Saved) -> ClosureFrame {
     assert(checker.defer_loops == None)
     checker.loops = saved.loops.move()
     checker.defer_loops = saved.defer_loops
+    checker.ret = saved.ret
     checker.closure_frames.pop() else { panic("a closure is being checked") }
 }
 
@@ -377,9 +382,10 @@ fn closure_value(
                 let ty = reference(&mut checker.names, mutability, ty)
                 checker.push(Expr.Ref(borrow:, place:), ty, *node)
             },
-            // What must be closed is not held by a closure yet.
             .Value => if is_must_close(checker.names.program, ty) {
-                checker.unsupported(*node)
+                let at = checker.names.at(*node)
+                checker.names.error(SemaError.CaptureMustClose(ty:, at:)).drop()
+                checker.error_expr(*node)
             } else {
                 let at = checker.names.at(*node)
                 ask(checker, ty, at, Question.Captured)
@@ -537,6 +543,35 @@ pub fn capture(checker: &mut Checker, binding: BindingId, node: NodeId) {
     }
 }
 
+/// What a closure of the body `body` returns, which its `fn` says is `ret`. Where nothing states
+/// that yet and the body has a `return`, a `?` or a `fail`, what takes the result of the call the
+/// closure is an argument of does, as the type of `let x: Option[i32] = made(|| find()? + 1)`.
+fn stated_result(checker: &mut Checker, ret: TyId, body: NodeId) -> TyId {
+    let ret = checker.resolved(ret)
+    if !(checker.kind(ret) is .Infer(..)) {
+        return ret
+    }
+    let Called(ty:, expected:) = checker.called else { return ret }
+    if has_exit(checker, body) && could_be(checker, ty, expected) {
+        fits(checker, ty, expected).drop()
+    }
+    checker.resolved(ret)
+}
+
+/// Whether the code at `body` has a `return`, a `?` or a `fail`, in no closure inside it.
+fn has_exit(checker: &Checker, body: NodeId) -> bool {
+    mut open = Vec.new(checker.heap)
+    open.push(body)
+    loop {
+        let node = open.pop() else { return false }
+        match checker.names.node(node) {
+            .Return(..) | .Fail(..) | .Try(..) => return true,
+            .Closure(..) => { },
+            _ => checker.names.children(node, &mut open),
+        }
+    }
+}
+
 /// How a place whose binding is `binding` is reached in the closure being checked, where
 /// the closure captures it and does not own it.
 pub fn captured_reach(checker: &Checker, binding: BindingId) -> Option[Reach] {
@@ -567,16 +602,6 @@ pub fn capture_changed(checker: &mut Checker, binding: BindingId, at: Location) 
             .Value => return,
         }
     }
-}
-
-/// Reports `exit` written at `node` in a closure, which has none: whether it is.
-pub fn exit_in_closure(checker: &mut Checker, exit: ClosureExit, node: NodeId) -> bool {
-    if checker.closure_frames.is_empty() {
-        return false
-    }
-    let at = checker.names.at(node)
-    checker.names.error(SemaError.ExitInClosure(exit:, at:)).drop()
-    true
 }
 
 /// `f(a, b)`, of `place`, a binding, a field or a value in parentheses, written at
@@ -730,4 +755,4 @@ pub fn settle_closures(checker: &mut Checker) {
 }
 
 /// What the body around a closure holds that its own body starts over.
-pub struct Saved { pub loops: Vec[LoopFrame], pub defer_loops: Option[usize] }
+pub struct Saved { pub loops: Vec[LoopFrame], pub defer_loops: Option[usize], pub ret: TyId }

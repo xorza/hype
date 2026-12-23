@@ -138,8 +138,10 @@ pub(crate) struct Checker<'p> {
     /// The names a comptime value of the body sees, as [`Resolver::outer_scope`] gives
     /// them.
     scope: Vec<(Symbol, Local)>,
-    /// What the function returns.
+    /// What the function, or the closure of it being checked, returns.
     ret: TyId,
+    /// The call whose arguments are being checked, the innermost.
+    called: Option<Called>,
     /// The expressions of the lists being built, the innermost last.
     stack: Vec<ExprId>,
     /// Which fields the struct values being built have set, the innermost last.
@@ -200,6 +202,14 @@ enum Names {
     /// What stands after it in an `&&`, or what its condition guards.
     Read,
     Unread,
+}
+
+/// A call whose arguments are being checked: the type `ty` of its result, as the function declares
+/// it with its parameters inferred, and what the place it is written in takes, `expected`.
+#[derive(Debug, Clone, Copy)]
+struct Called {
+    ty: TyId,
+    expected: TyId,
 }
 
 /// What the place an expression is written in takes.
@@ -451,6 +461,7 @@ impl<'p> Checker<'p> {
             function: None,
             scope: Vec::new(),
             ret: unit,
+            called: None,
             stack: Vec::new(),
             set_fields: Vec::new(),
             text: String::new(),
