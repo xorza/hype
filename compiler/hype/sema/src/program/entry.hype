@@ -29,7 +29,7 @@ use program.trait_ref.TraitRef
 use program.ty.{Arg, ArgsId, DynTy, NO_THREADS, TyId, TyKind}
 use program.used_effect.{Passing, UsedEffect, written_count, written_generic_count}
 use source.span.Location
-use syntax.node.{Mutability, Visibility}
+use syntax.node.{Asyncness, Mutability, Visibility}
 use syntax.number_type.U8
 use value.Value
 
@@ -389,6 +389,7 @@ fn push_start(program: &mut Program, name: Symbol, at: DefId, mir: Mir) -> Insta
                 effects: NO_EFFECTS,
                 has_receiver: signature.has_receiver,
                 safety: signature.safety,
+                asyncness: Asyncness.Plain,
                 arity: signature.arity,
                 result_from: signature.result_from,
                 given: signature.given,

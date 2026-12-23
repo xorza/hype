@@ -200,6 +200,7 @@ fn comptime_body(checker: &mut Checker, def: DefId) -> Result[(mir: Mir, ty: TyI
         ret: ty,
         has_receiver: false,
         safety: Safety.Safe,
+        asyncness: Asyncness.Plain,
         arity: Arity.Fixed,
         effects: NO_EFFECTS,
         result_from: NO_SOURCES,

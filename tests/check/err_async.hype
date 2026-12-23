@@ -1,14 +1,72 @@
-// What waits is not checked yet: a function, a test, a closure and a type.
-async fn waits() { }
+//- package
+name = "corpus.err_async"
+unsafe = true
+//- main
+// Where a call waits, and what takes a function or a closure that does.
+use core.alloc.Heap
+use core.box.Box
 
-test "waits" async fn() { }
+async fn one(n: i32) -> i32 { n + 1 }
 
-fn closure() {
-    run(async || { })
+fn two() { }
+
+fn plain() -> i32 { one(1) }
+
+fn plain_awaits() -> i32 { one(1).await() }
+
+async fn calls() {
+    let _n = one(1)
+    two().await()
+    defer one(3).await()
+    defer one(3)
+    Some(1_i32).await()
 }
 
-fn run(f: &fn()) { }
+async fn through_references(shared: &async fn(), boxed: &Box[async fn()]) {
+    shared().await()
+    boxed().await()
+}
 
-fn typed(f: &async fn()) { }
+struct Button { on_click: Box[async fn()] }
+
+async fn through_fields(button: &Button) {
+    button.on_click().await()
+}
+
+fn run(f: &mut async fn(i32) -> i32) { }
+
+fn call(f: &mut fn(i32) -> i32) { }
+
+async fn closures() {
+    run(|n| n)
+    call(async |n| n)
+    call(|n| one(n).await())
+    call(one)
+    run(same)
+}
+
+fn same(n: i32) -> i32 { n }
+
+comptime COMPUTED = one(1).await()
+
+comptime BY_HEAP = async fn(heap: Heap) -> i32 { 1 }
+
+trait Waits { async fn wait(self: &Self) }
+
+trait Works { fn work(self: &Self) }
+
+impl Waits for i32 { fn wait(self: &Self) { } }
+
+impl Works for i32 { async fn work(self: &Self) { } }
+
+impl Waits for u32 { async fn wait(self: &Self) { } }
+
+fn take(_waits: &dyn Waits) { }
+
+fn hides(n: u32) { take(&n) }
+
+async unsafe extern fn poll()
+
+test "waits" { one(1).await().drop() }
 
 fn main() { }

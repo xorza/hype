@@ -44,8 +44,9 @@ Decisions:
   where `target` would be the folder cargo builds in; a `packages/` in `compiler/hype`, a level that parts nothing.
 - **A module has the name of its twin in Hype**, so `comptime_value`, `used_effect` and `effect_uses`, as `comptime`, `effect`
   and `uses` are keywords there.
-- **It leaves out of its package each file that holds what the compiler in Hype alone checks**, the word `async` or an
-  `extern` with a library's name, told from the tokens, as rustc's library hid what the last compiler lacked behind
+- **It leaves out of its package each file that holds what the compiler in Hype alone checks**, one of the words `async`
+  and `await` or an `extern` with a library's name, told from the tokens, as rustc's library hid what the last compiler
+  lacked behind
   [`cfg(not(bootstrap))`](https://rustc-dev-guide.rust-lang.org/building/bootstrapping/what-bootstrapping-does.html). So
   `std` is one package. Refused: a package of such files, to which `std` would export how it asks the system; an older
   `std` kept beside, each fix made twice. Cost: what one of them declares is an unknown name to every other file. The

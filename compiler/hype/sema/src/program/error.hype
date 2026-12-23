@@ -27,7 +27,7 @@ use program.used_effect.{is_effect, operation_of, written_generic_count}
 use source.diagnostic.{Diagnostic, Note, Place, Severity}
 use source.source_file.FileId
 use source.span.{Location, Span}
-use syntax.node.{Mutability, NodeId, NodeList, Safety}
+use syntax.node.{Asyncness, Mutability, NodeId, NodeList, Safety}
 use syntax.number_type.NumberType
 use value.undefined.Undefined
 
@@ -228,6 +228,8 @@ pub enum SemaError {
     ImplBuiltin(ty: TyId, at: Location),
     /// An external function in an `impl` block. `at` is its name.
     ExternInImpl(at: Location),
+    /// An external function that is `async`. `at` is its name.
+    ExternAsync(at: Location),
     /// A name, or what is written in its place, that is of another kind.
     Expected(what: Expected, at: Location),
     Mismatch(expected: TyId, found: TyId, at: Location),
@@ -295,6 +297,18 @@ pub enum SemaError {
     ClosureChanges(name: Symbol, at: Location),
     /// A closure of `found` parameters where its `fn` takes `expected`.
     ClosureParams(expected: usize, found: usize, at: Location),
+    /// A closure that waits where its `fn` does not, or the other way: the `fn` is `expected`.
+    ClosureAsyncness(expected: Asyncness, at: Location),
+    /// A call at `at` of `callee`, which may wait, with no `.await()` after it.
+    NotAwaited(callee: AwaitCallee, at: Location),
+    /// `.await()` after a call at `at` of `callee`, which does not wait.
+    AwaitOfPlain(callee: AwaitCallee, at: Location),
+    /// `.await()` at `at` after what is no call of a function.
+    AwaitOfValue(at: Location),
+    /// A call at `at` of `callee`, which may wait, where none may.
+    AwaitPlace(callee: AwaitCallee, why: AwaitWhy, at: Location),
+    /// A call at `at` of an `async` closure that a `&` leads to.
+    RunBehindShared(at: Location),
     /// `?` or `fail` in a closure whose result nothing states yet.
     ClosureResult(at: Location),
     /// A must-close value, of the type `ty`, that a closure takes for its own at `at`, which it
@@ -432,6 +446,9 @@ pub enum SemaError {
     /// A function of an impl of a trait written `fn` where the trait's is an `unsafe fn`, or
     /// the other way. `at` is its name.
     ImplSafety(declared: Safety, at: Location, declared_at: Location),
+    /// A function of an impl of a trait written `fn` where the trait's is an `async fn`, or the
+    /// other way. `at` is its name.
+    ImplAsyncness(declared: Asyncness, at: Location, declared_at: Location),
     /// `@intrinsic` on a function the compiler does not supply. `at` is its name.
     UnknownIntrinsic(at: Location),
     /// `@intrinsic` on a function the compiler supplies, of another shape than the one it
@@ -814,6 +831,29 @@ pub enum DynWhy {
     SelfType,
     /// It uses an effect as no `dyn`, compiled for each implementation.
     Effect,
+    /// It may wait, and the room of its run is of a size that every implementation adds to.
+    Async,
+}
+
+/// What a call that may wait, or is awaited, calls.
+@derive(Copy, Eq)
+pub enum AwaitCallee {
+    Function(def: DefId),
+    /// What a `fn` holds or refers to.
+    Fn,
+}
+
+/// Why a call may not wait where it is.
+@derive(Copy, Eq)
+pub enum AwaitWhy {
+    /// The body is of the function `user`, or of a test, which does not wait itself.
+    Function(user: DefId),
+    /// The body is a closure's, which does not wait itself.
+    Closure,
+    /// It is computed as the program is compiled.
+    Comptime,
+    /// It is deferred.
+    Defer,
 }
 
 /// Why an effect is not written as a `uses` list of its kind has it.
@@ -1732,6 +1772,13 @@ impl SemaError {
                 ),
                 location: at,
             ),
+            .ExternAsync(at) => (
+                message: String.from(
+                    program.heap,
+                    "an external function is no `async` one: it is called as C calls a function, and holds its thread until it returns",
+                ),
+                location: at,
+            ),
             .Expected(what:, at:) => {
                 let what = match what {
                     .Ty => "a type",
@@ -1886,6 +1933,62 @@ impl SemaError {
                 ),
                 location: at,
             ),
+            .ClosureAsyncness(expected:, at:) => (
+                message: String.from(program.heap, match expected {
+                    .Async => "an `async fn` is taken here, whose closure is written `async ||`",
+                    .Plain =>
+                        "a `fn` that is not `async` is taken here, and nothing awaits this closure",
+                }),
+                location: at,
+            ),
+            .NotAwaited(callee:, at:) => (
+                message: String.from(
+                    program.heap,
+                    "${await_callee(program, callee)} is `async`, and is called with `.await()` after the call",
+                ),
+                location: at,
+            ),
+            .AwaitOfPlain(callee:, at:) => (
+                message: String.from(
+                    program.heap,
+                    "${await_callee(program, callee)} is not `async`, and is called with no `.await()`",
+                ),
+                location: at,
+            ),
+            .AwaitOfValue(at) => (
+                message: String.from(
+                    program.heap,
+                    "`.await()` stands after a call of an `async` function, and this makes a value",
+                ),
+                location: at,
+            ),
+            .AwaitPlace(callee:, why:, at:) => {
+                let callee = await_callee(program, callee)
+                let why = match why {
+                    .Function(user) => {
+                        let user = item_name(program, user)
+                        String.from(program.heap, "`${user}`, which calls it, is not")
+                    },
+                    .Closure => String.from(
+                        program.heap,
+                        "the closure that calls it is not: one is written `async ||`",
+                    ),
+                    .Comptime => String.from(
+                        program.heap,
+                        "nothing waits as the program is compiled",
+                    ),
+                    .Defer => String.from(program.heap, "what is deferred does not wait"),
+                }
+                let message = String.from(program.heap, "${callee} is `async`, and ${why}")
+                (message: message.move(), location: at)
+            },
+            .RunBehindShared(at) => (
+                message: String.from(
+                    program.heap,
+                    "an `async` closure runs one call at a time, so it is called by value, through a `&mut` or in a `Box`, and never through a `&`",
+                ),
+                location: at,
+            ),
             .ClosureParams(expected:, found:, at:) => {
                 let parameters = if found == 1 { "parameter" } else { "parameters" }
                 (
@@ -1917,6 +2020,8 @@ impl SemaError {
                     .NoSelf => "takes no `self`",
                     .SelfType => "names `Self` past its `self`",
                     .Effect => "uses an effect with no `dyn`, compiled for each",
+                    .Async =>
+                        "is `async`, and each implementation needs room of its own size to run",
                 }
                 let message = String.from(
                     program.heap,
@@ -2482,6 +2587,14 @@ impl SemaError {
                     .Safe => {
                         "the trait declares this a `fn`, and the impl writes it `unsafe fn`"
                     },
+                }
+                (message: String.from(program.heap, message), location: at)
+            },
+            .ImplAsyncness(declared:, at:, declared_at:) => {
+                notes = note(program, "declared here", declared_at)
+                let message = match declared {
+                    .Async => "the trait declares this an `async fn`, and the impl writes it `fn`",
+                    .Plain => "the trait declares this a `fn`, and the impl writes it `async fn`",
                 }
                 (message: String.from(program.heap, message), location: at)
             },
@@ -3380,6 +3493,14 @@ fn text_at(program: &Program, at: Location) -> &Str {
 /// What a message calls the trait or the effect `def`.
 fn trait_word(program: &Program, def: DefId) -> &Str from static {
     if is_effect(program, def) { "effect" } else { "trait" }
+}
+
+/// What an error of a call that may wait names it.
+fn await_callee(program: &Program, callee: AwaitCallee) -> String {
+    match callee {
+        .Function(def) => String.from(program.heap, "`${item_name(program, def)}`"),
+        .Fn => String.from(program.heap, "this `fn`"),
+    }
 }
 
 fn note(program: &Program, message: &Str, location: Location) -> Vec[Note] {

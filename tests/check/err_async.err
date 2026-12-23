@@ -1,12 +1,75 @@
-src/main.hype:2:10: error: the compiler does not check this yet
-async fn waits() { }
-         ^^^^^
-src/main.hype:4:7: error: the compiler does not check this yet
-test "waits" async fn() { }
-      ^^^^^
-src/main.hype:7:9: error: the compiler does not check this yet
-    run(async || { })
-        ^^^^^^^^^^^^
-src/main.hype:12:14: error: the compiler does not check this yet
-fn typed(f: &async fn()) { }
-             ^^^^^^^^^^
+src/main.hype:9:21: error: `one` is `async`, and `plain`, which calls it, is not
+fn plain() -> i32 { one(1) }
+                    ^^^^^^
+src/main.hype:11:28: error: `one` is `async`, and `plain_awaits`, which calls it, is not
+fn plain_awaits() -> i32 { one(1).await() }
+                           ^^^^^^^^^^^^^^
+src/main.hype:14:14: error: `one` is `async`, and is called with `.await()` after the call
+    let _n = one(1)
+             ^^^^^^
+src/main.hype:15:5: error: `two` is not `async`, and is called with no `.await()`
+    two().await()
+    ^^^^^^^^^^^^^
+src/main.hype:16:11: error: `one` is `async`, and what is deferred does not wait
+    defer one(3).await()
+          ^^^^^^^^^^^^^^
+src/main.hype:17:11: error: `one` is `async`, and what is deferred does not wait
+    defer one(3)
+          ^^^^^^
+src/main.hype:18:5: error: `.await()` stands after a call of an `async` function, and this makes a value
+    Some(1_i32).await()
+    ^^^^^^^^^^^^^^^^^^^
+src/main.hype:22:5: error: an `async` closure runs one call at a time, so it is called by value, through a `&mut` or in a `Box`, and never through a `&`
+    shared().await()
+    ^^^^^^
+src/main.hype:23:5: error: an `async` closure runs one call at a time, so it is called by value, through a `&mut` or in a `Box`, and never through a `&`
+    boxed().await()
+    ^^^^^
+src/main.hype:29:5: error: an `async` closure runs one call at a time, so it is called by value, through a `&mut` or in a `Box`, and never through a `&`
+    button.on_click().await()
+    ^^^^^^
+src/main.hype:37:9: error: an `async fn` is taken here, whose closure is written `async ||`
+    run(|n| n)
+        ^^^^^
+src/main.hype:38:10: error: a `fn` that is not `async` is taken here, and nothing awaits this closure
+    call(async |n| n)
+         ^^^^^^^^^^^
+src/main.hype:39:14: error: `one` is `async`, and the closure that calls it is not: one is written `async ||`
+    call(|n| one(n).await())
+             ^^^^^^^^^^^^^^
+src/main.hype:40:10: error: expected `fn(i32) -> i32`, found `async fn(i32) -> i32`
+    call(one)
+         ^^^
+src/main.hype:41:9: error: expected `async fn(i32) -> i32`, found `fn(i32) -> i32`
+    run(same)
+        ^^^^
+src/main.hype:46:21: error: `one` is `async`, and nothing waits as the program is compiled
+comptime COMPUTED = one(1).await()
+                    ^^^^^^^^^^^^^^
+src/main.hype:48:20: error: the function of a `comptime` value is `fn(heap: Heap) -> T { }`, with nothing else
+comptime BY_HEAP = async fn(heap: Heap) -> i32 { 1 }
+                   ^^^^^^^^^^^^^^^^^^^^^^^^^^^
+src/main.hype:54:25: error: the trait declares this an `async fn`, and the impl writes it `fn`
+impl Waits for i32 { fn wait(self: &Self) { } }
+                        ^^^^
+src/main.hype:50:24: note: declared here
+trait Waits { async fn wait(self: &Self) }
+                       ^^^^
+src/main.hype:56:31: error: the trait declares this a `fn`, and the impl writes it `async fn`
+impl Works for i32 { async fn work(self: &Self) { } }
+                              ^^^^
+src/main.hype:52:18: note: declared here
+trait Works { fn work(self: &Self) }
+                 ^^^^
+src/main.hype:62:25: error: `dyn Waits` calls its trait's functions through a table, and `main.Waits.wait` is `async`, and each implementation needs room of its own size to run
+fn hides(n: u32) { take(&n) }
+                        ^^
+src/main.hype:50:24: note: declared here
+trait Waits { async fn wait(self: &Self) }
+                       ^^^^
+src/main.hype:64:24: error: an external function is no `async` one: it is called as C calls a function, and holds its thread until it returns
+async unsafe extern fn poll()
+                       ^^^^
+src/main.hype:66:16: error: `one` is `async`, and `"waits"`, which calls it, is not
+test "waits" { one(1).await().drop() }
+               ^^^^^^^^^^^^^^

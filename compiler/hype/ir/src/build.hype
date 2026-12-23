@@ -236,6 +236,9 @@ fn runtime(
 
 impl Building {
     fn function(self: &mut Self) -> Result[(), Unbuilt] {
+        if self.program.is_async(self.program.instances[self.instance].def) {
+            fail Unbuilt.Async(self.instance)
+        }
         self.start()
         for nth in 0..self.by.order.len() {
             let block = self.by.order[self.by.order.len() - 1 - nth]

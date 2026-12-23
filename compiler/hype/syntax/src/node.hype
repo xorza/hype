@@ -2,6 +2,7 @@
 
 use core.alloc.Heap
 use core.cmp.Eq
+use core.fmt.Show
 use core.hash.Hash
 use core.marker.Copy
 use core.panic.{assert, panic}
@@ -215,7 +216,7 @@ export enum Visibility {
 }
 
 /// Whether a function may wait, and is called with `.await()`.
-@derive(Copy, Eq, Field)
+@derive(Copy, Eq, Field, Hash, Show)
 export enum Asyncness {
     Plain,
     /// `async fn`

@@ -286,27 +286,33 @@ fn ir() {
 #[test]
 #[ignore = "`cargo gate-self` runs it"]
 fn a_case_of_this_compiler_alone_is_checked() {
-    let checked = |name: &str, text: &str| {
-        let (name, above) = package("alone", name, text);
-        let args = ["check", "--dump", "hir", "--target", TARGETS[0].0, "."];
-        let run = hype(&above.join(name), &args);
-        let mut outcomes = Vec::new();
-        if run.status == Some(0) {
-            outcomes.push(Outcome {
-                extension: "hir",
-                text: run.stdout,
-            });
-        }
-        if !run.stderr.is_empty() {
-            outcomes.push(Outcome {
-                extension: "err",
-                text: run.stderr,
-            });
-        }
-        outcomes
-    };
-    let corpus = Suite::Check.corpus().of(OF_HYPE);
-    corpus.check(Mode::from_env(), checked);
+    for (suite, form) in [(Suite::Check, "hir"), (Suite::Mir, "mir")] {
+        let corpus = suite.corpus().of(OF_HYPE);
+        corpus.check(Mode::from_env(), |name, text| {
+            checked_alone(name, text, form)
+        });
+    }
+}
+
+/// What a check gives of a case, its bodies in `form`.
+fn checked_alone(name: &str, text: &str, form: &'static str) -> Vec<Outcome> {
+    let (name, above) = package("alone", name, text);
+    let args = ["check", "--dump", form, "--target", TARGETS[0].0, "."];
+    let run = hype(&above.join(name), &args);
+    let mut outcomes = Vec::new();
+    if run.status == Some(0) {
+        outcomes.push(Outcome {
+            extension: form,
+            text: run.stdout,
+        });
+    }
+    if !run.stderr.is_empty() {
+        outcomes.push(Outcome {
+            extension: "err",
+            text: run.stderr,
+        });
+    }
+    outcomes
 }
 
 /// Those of the library, of the compiler in Hype and of the examples.

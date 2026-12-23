@@ -14,7 +14,8 @@ use program.signature.Signature
 use program.solve.{SOLVE_DEPTH_MAX, is_self, supertraits}
 use program.trait_ref.TraitRef
 use program.ty.{Arg, ArgsId, AssocTy, ClosureTy, DynTy, FnTy, TyId, TyKind}
-use program.used_effect.written_generic_count
+use program.used_effect.{is_effect, written_generic_count}
+use syntax.node.Asyncness
 
 export comptime VTableId = Id[VTable]
 
@@ -139,6 +140,10 @@ fn find_dyn_refusal(program: &mut Program, dyn_ty: DynTy) -> Option[(def: DefId,
             let signature = match program.signatures[*item] {
                 .Done(Ok(signature)) => signature,
                 _ => { continue },
+            }
+            // An effect's is called with the room of the largest implementation, which are known.
+            if signature.asyncness == Asyncness.Async && !is_effect(program, held.def) {
+                return Some((def: *item, why: DynWhy.Async))
             }
             if dyn_why(program, key.def, *item, signature) is Some(why) {
                 return Some((def: *item, why:))

@@ -300,7 +300,9 @@ fn changeable_from(
             .Deref(reference) => {
                 if lent_mut(checker, reference) is Some(base) {
                     // What is indexed, or the `Box`, is lent, and needs to be no place of its own.
-                    change = Change.Borrow
+                    if change == Change.Assign {
+                        change = Change.Borrow
+                    }
                     expr = base
                     continue
                 }
@@ -314,7 +316,12 @@ fn changeable_from(
                     _ => panic("only a reference and a pointer are read through"),
                 }
                 if mutability == Mutability.Shared {
-                    checker.names.error(SemaError.BehindShared(through:, at:)).drop()
+                    checker.names
+                        .error(match change {
+                            .Run => SemaError.RunBehindShared(at),
+                            .Assign | .Borrow => SemaError.BehindShared(through:, at:),
+                        })
+                        .drop()
                     return
                 }
                 // A `*mut` is copied out of whatever holds it, a `&` too.
@@ -353,7 +360,7 @@ fn changeable_from(
     let binding = changed else { panic("the loop ends at a binding") }
     capture_changed(checker, binding, at)
     let Binding(name:, mutability:, ..) = checker.bindings[binding]
-    if mutability == Mutability.Shared {
+    if mutability == Mutability.Shared && change != Change.Run {
         let declared = checker.binding_tokens[binding.index()]
         let declared = checker.names.at_token(declared)
         checker.names.error(SemaError.NotMutable(name:, at:, declared:)).drop()

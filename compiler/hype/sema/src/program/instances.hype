@@ -26,7 +26,7 @@ use program.subst.{fill, is_broken, subst}
 use program.ty.{Arg, ClosureTy, FnTy, TyId, TyKind, TysId}
 use program.used_effect.written_count
 use program.vtable.{VTable, drop_in_place, dyn_slots, first_slot}
-use syntax.node.{Mutability, NodeId}
+use syntax.node.{Asyncness, Mutability, NodeId}
 
 /// Who runs what is reached.
 @derive(Copy, Eq)
@@ -166,14 +166,15 @@ impl Reach {
                                 let params = program.ty_lists.intern(params.as_slice())
                                 let params = subst_tys(program, params, *args)
                                 let ret = subst(program, signature.ret, *args)
-                                virtual_callee(program, params, ret, slot)
+                                let asyncness = signature.asyncness
+                                virtual_callee(program, asyncness, params, ret, slot)
                             },
                         }
                         rewrite_callee(program, caller, *block, written)
                     },
-                    .Fn(FnTy(params:, ret:, ..)) => {
+                    .Fn(FnTy(asyncness:, params:, ret:, ..)) => {
                         let slot = first_slot(program)
-                        let written = virtual_callee(program, *params, *ret, slot)
+                        let written = virtual_callee(program, *asyncness, *params, *ret, slot)
                         rewrite_callee(program, caller, *block, written)
                     },
                     .Instance(instance) => self.reaches.push((instance: *instance, node: *node)),
@@ -444,13 +445,19 @@ fn reached_by(
 /// The call of the function in the slot `slot` of a table, which takes `params` after
 /// what it is called on and returns `ret`: it is given the first word of the reference to
 /// the `dyn`, or of the `fn`, as each function a table holds takes where its value is.
-pub fn virtual_callee(program: &mut Program, params: TysId, ret: TyId, slot: usize) -> Callee {
+pub fn virtual_callee(
+    program: &mut Program,
+    asyncness: Asyncness,
+    params: TysId,
+    ret: TyId,
+    slot: usize,
+) -> Callee {
     let unit = program.types.intern(TyKind.Unit)
     let first = program.types.intern(TyKind.Ref(mutability: Mutability.Shared, pointee: unit))
     mut all = Vec.new(program.heap)
     all.push(first)
     all.push_all(program.ty_lists.get(params))
-    Callee.Virtual(params: program.ty_lists.intern(all.as_slice()), ret:, slot:)
+    Callee.Virtual(asyncness:, params: program.ty_lists.intern(all.as_slice()), ret:, slot:)
 }
 
 /// Writes what the call that ends `block` of the body of `caller` runs.

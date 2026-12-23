@@ -6,7 +6,7 @@
 @lang(copy)
 export trait Copy { }
 
-/// A type whose value may go to another thread. Every type is that holds no pointer, no closure
+/// A type whose value may go to another thread or task. Every type is that holds no pointer, no closure
 /// and no `dyn` that does not say so, and nothing that is not: a struct that holds a pointer
 /// states it, `unsafe impl Send for Buffer { }`.
 @lang(send)

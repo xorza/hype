@@ -362,6 +362,7 @@ fn is_unmarked_to(checker: &mut Checker, found: TyId, expected: TyId) -> bool {
             let takes_more = positions.get(from.given_params).iter().all(|at| given.contains(at))
             TyKind.Fn(
                 FnTy(
+                    asyncness: from.asyncness,
                     threads: to.threads,
                     params: from.params,
                     ret: from.ret,
@@ -519,11 +520,12 @@ pub(parent) fn is_same(checker: &mut Checker, found: TyId, expected: TyId) -> bo
     }
 }
 
-/// Whether two `fn` types take the same types and return the same, whatever each says of their
-/// regions.
+/// Whether two `fn` types take the same types and return the same, and both wait or neither,
+/// whatever each says of their regions.
 pub(parent) fn takes_and_returns(checker: &mut Checker, found: FnTy, expected: FnTy) -> bool {
     let count = checker.names.program.ty_lists.get(found.params).len()
-    count == checker.names.program.ty_lists.get(expected.params).len() &&
+    found.asyncness == expected.asyncness &&
+        count == checker.names.program.ty_lists.get(expected.params).len() &&
         {
             mut is_every = true
             for nth in 0..count {

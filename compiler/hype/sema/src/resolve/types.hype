@@ -69,12 +69,8 @@ pub(parent) fn ty_behind(
         },
         .Dyn(ty:, marks:) => return dyn_ty(resolver, ty, marks, audience, behind, node),
         .FnType(asyncness:, params:, ret:, from:, used_effects:, marks:) => {
-            // An `async fn` is not checked yet.
-            if asyncness == Asyncness.Async {
-                resolver.unsupported(node).drop()
-                return resolver.intern(TyKind.Error)
-            }
-            return fn_ty(resolver, params, Returned(ret:, from:), used_effects, marks, audience)
+            let returned = Returned(ret:, from:)
+            return fn_ty(resolver, asyncness, params, returned, used_effects, marks, audience)
         },
         .Bracket(base:, args:) => (base:, written: Some(args)),
         // `[u8]`: a slice.
@@ -747,6 +743,7 @@ pub(parent) fn default_ty(resolver: &mut Resolver, def: DefId, nth: usize) -> Ty
 /// marks `marks` at its end.
 fn fn_ty(
     resolver: &mut Resolver,
+    asyncness: Asyncness,
     params: NodeList,
     returned: Returned,
     used_effects: NodeList,
@@ -801,6 +798,7 @@ fn fn_ty(
     resolver.intern(
         TyKind.Fn(
             FnTy(
+                asyncness:,
                 params:,
                 ret:,
                 result_from:,

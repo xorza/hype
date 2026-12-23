@@ -74,7 +74,7 @@ use source.span.Location
 use syntax.ast.{Ast, Unreadable}
 use syntax.function.function
 use syntax.name.is_name
-use syntax.node.{NodeId, Safety, Visibility}
+use syntax.node.{Asyncness, NodeId, Safety, Visibility}
 use syntax.number_type.{BitWidth, IntType, Signedness}
 use syntax.token.TokenId
 use target.platform.Target
@@ -1212,6 +1212,14 @@ impl Program {
     /// Whether an instance is of an external function, which has no body.
     export fn is_extern(self: &Self, instance: InstanceId) -> bool {
         self.defs[self.instances[instance].def].kind == DefKind.ExternFn
+    }
+
+    /// Whether the function `def`, whose declaration is read, may wait.
+    export fn is_async(self: &Self, def: DefId) -> bool {
+        match self.signatures[def] {
+            .Done(Ok(signature)) => signature.asyncness == Asyncness.Async,
+            _ => false,
+        }
     }
 
     /// The library an external function's declaration names, or `None` for one of the system's.

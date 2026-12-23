@@ -4,7 +4,7 @@ use core.marker.Copy
 use program.result_source.ResultSource
 use program.ty.{PositionsId, TyId, TysId}
 use program.used_effect.EffectsId
-use syntax.node.Safety
+use syntax.node.{Asyncness, Safety}
 
 /// What a function's declaration states of its types.
 @derive(Copy, Eq)
@@ -17,6 +17,8 @@ export struct Signature {
     pub has_receiver: bool,
     /// Whether it is called only in an `unsafe` block.
     pub safety: Safety,
+    /// Whether it may wait, so each call of it is awaited.
+    pub asyncness: Asyncness,
     pub arity: Arity,
     pub effects: EffectsId,
     /// The parameters the result lives no longer than, in their order: none where it holds

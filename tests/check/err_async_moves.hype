@@ -1,0 +1,33 @@
+// An awaited call is a call to the check of moves and of borrows.
+use core.box.Box
+
+async fn grow(n: &mut i32) { *n += 1 }
+
+async fn once(f: async fn()) {
+    f().await()
+    f().await()
+}
+
+async fn both(f: &mut async fn(), g: &mut async fn()) { }
+
+async fn runs_twice(boxed: Box[async fn()]) {
+    both(async || boxed().await(), async || boxed().await()).await()
+}
+
+async fn holds() {
+    mut n = 1_i32
+    let held = &n
+    grow(&mut n).await()
+    two(held)
+}
+
+fn two(n: &i32) { }
+
+async fn gone() -> &i32 {
+    let n = 1_i32
+    lent(&n).await()
+}
+
+async fn lent(n: &i32) -> &i32 { n }
+
+fn main() { }

@@ -416,7 +416,7 @@ impl Show for TyName {
                     threads.show(out)
                 }
             },
-            .Fn(FnTy(params:, ret:, result_from:, given:, threads:, ..)) => {
+            .Fn(FnTy(asyncness:, params:, ret:, result_from:, given:, threads:, ..)) => {
                 let program = self.program
                 let written = fn_written_count(program, params)
                 let all = program.ty_lists.get(params)
@@ -430,7 +430,10 @@ impl Show for TyName {
                 let is_unsaid = is_given ||
                     is_by_rule(program, sources, params, ret, ResultOf.Function)
                 let from = if is_unsaid { &sources[..0] } else { sources }
-                out.put("fn(")
+                out.put(match asyncness {
+                    .Plain => "fn(",
+                    .Async => "async fn(",
+                })
                 for nth in 0..params.len() {
                     let param = params[nth]
                     if nth > 0 {

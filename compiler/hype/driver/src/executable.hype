@@ -151,6 +151,13 @@ fn described(heap: Heap, program: &Program, error: CodegenError) -> String {
 /// Why a function has no code for the target, as it prints, with no line end.
 pub fn unbuilt(heap: Heap, program: &Program, error: Unbuilt) -> String {
     match error {
+        .Async(instance) => {
+            let waits = instance_name(program, program.instances[instance])
+            String.from(
+                heap,
+                "error: `${waits}` may wait, and the compiler builds none that does yet",
+            )
+        },
         .NoSyscall(caller) => {
             let system = if program.target.os == Os.Macos { "macOS" } else { "Windows" }
             let caller = instance_name(program, program.instances[caller])

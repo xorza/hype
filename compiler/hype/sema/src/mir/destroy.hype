@@ -18,7 +18,7 @@ use program.solve.solve
 use program.trait_ref.TraitRef
 use program.ty.{Arg, TyId, TyKind}
 use program.vtable.DROP_SLOT
-use syntax.node.{Mutability, NodeId}
+use syntax.node.{Asyncness, Mutability, NodeId}
 use syntax.number_type.IntType
 use value.Value
 use value.bin_op.BinOp
@@ -167,7 +167,7 @@ impl Destroyer {
         let unit = self.program.types.intern(TyKind.Unit)
         let no_params = self.program.ty_lists.intern(&[])
         let call = Terminator.Call(
-            callee: virtual_callee(self.program, no_params, unit, DROP_SLOT),
+            callee: virtual_callee(self.program, Asyncness.Plain, no_params, unit, DROP_SLOT),
             args:,
             dest: self.mir.push_local(unit),
             next:,

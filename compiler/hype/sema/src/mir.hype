@@ -23,7 +23,7 @@ use program.ownership.is_unsized
 use program.package.Symbol
 use program.subst.{subst, subst_args, subst_value}
 use program.ty.{ArgsId, FnTy, TyId, TysId}
-use syntax.node.NodeId
+use syntax.node.{Asyncness, NodeId}
 use value.{ValueId, int}
 use value.bin_op.BinOp
 use value.conversion.{Conversion, ConvertTy}
@@ -118,7 +118,7 @@ export enum Callee {
     /// argument's first word, where the closure's captures or the value of the `dyn` are.
     /// What the call gives and gets is `params`, the first a reference of one word, and
     /// `ret`.
-    Virtual(params: TysId, ret: TyId, slot: usize),
+    Virtual(asyncness: Asyncness, params: TysId, ret: TyId, slot: usize),
 }
 
 @derive(Copy, Eq, Hash)
@@ -702,10 +702,12 @@ impl Mir {
                     // holds the table it is found in, and where the closure or the value is.
                     match instance, callee {
                         Some(instance), _ => {
-                            out.append(" = call ${instance_path(program, instance)}(")
+                            let word = if program.is_async(instance.def) { "await" } else { "call" }
+                            out.append(" = ${word} ${instance_path(program, instance)}(")
                         },
-                        None, .Virtual(slot:, ..) => {
-                            out.append(" = call slot ${slot} of ")
+                        None, .Virtual(asyncness:, slot:, ..) => {
+                            let word = if asyncness == Asyncness.Async { "await" } else { "call" }
+                            out.append(" = ${word} slot ${slot} of ")
                             self.dump_operand(program, args[0], out)
                             out.append('(')
                             args = &args[1..]

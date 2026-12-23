@@ -34,39 +34,6 @@ async fn serve(heap: Heap, stream: &TcpStream) -> Result[(), Error]
 
 ## 1. The language
 
-- **`async fn` is a kind of function, awaited where it is called**, as
-  [Swift's](https://github.com/swiftlang/swift-evolution/blob/main/proposals/0296-async-await.md). Refused: one kind over
-  effects that wait, as Go and Zig's `Io`, which needs stacks switched in the runtime; a future as a value, as Rust, which
-  needs `Pin` in a language with no lifetime to write; no mark at the call, as Kotlin.
-- **What goes into a task is `Send`, and what is made in it is not asked.** A task's closure holds what is `Send`, and so is what
-  one task gives another: an item of `each`, a value of a `Channel`, a result of `join`. All else a task holds was made in it and
-  goes with it to the next thread, so an arena, a raw pointer or an unmarked `dyn` is held across an `await` with no word.
-  Refused: each value held across an `await`, as Rust, by which safe code is an error, and
-  [an edit of a body fails a caller](https://rust-lang.github.io/rfcs/3654-return-type-notation.html).
-- **It is sound as a task is a thread to the rules, and the system's threads are what runs it.** The proof of Rust's rules names a
-  thread by an identifier that stands for who owns a value, and `Send` is that owning it does not depend on which
-  ([RustBelt](https://plv.mpi-sws.org/rustbelt/popl18/paper.pdf), 1.2 and 4.1). A task runs one step after another and hands its
-  steps on under a lock, so it is such a thread, as long as nothing tells the two apart. [Four
-  things](research/2026-12-23-async.md#a-value-that-is-not-send-in-a-task) would, and each has its rule:
-  - Safe code asks nothing of the thread it is on: there are no thread-locals and no globals, and none come.
-  - What the library does that has to stay on one thread, a lock given back or the last error read, is in a plain function, which no
-    wait parts.
-  - What another library binds to a thread is reached through an effect not made for sharing, whose implementation its own module
-    alone makes. So the task of `main` alone uses it, and that one stays on its thread. Cost: no check asks this of who writes
-    such an effect, whose `unsafe` code answers for it.
-  - The loop's threads live until the program ends, as Windows cancels what a thread asked for when it ends.
-- **`Send` then says that a value may go to another task or thread**, in `marker.hype` too, and no longer that one without it stays on
-  the system's thread that made it.
-- **An `async` method is not called through `dyn Trait`.** Refused: a size that grows with implementations far from the call.
-- **To the borrow check an awaited call is a call.** Nothing is pinned and no rule is added: a loan of a local holds across a
-  wait, as the frame it is in stays where it is.
-- **`.await()` is an error in a plain closure and in a `defer`.** So no lock is held across a wait, and what a block's end runs
-  does not wait. Refused: a `defer` that waits, as Swift has
-  [since 6.4](https://github.com/swiftlang/swift-evolution/blob/main/proposals/0493-defer-async.md), as in a stopped task it returns
-  at once with its work not done. It can be allowed later, and breaks nothing.
-- **An `&async fn` is taken by the library alone**, which gives each call the room of its run from the heap. It lets one closure
-  run several times at once. Anyone else calls an `async` closure by value, through `&mut` or in a `Box`. Refused: a call of one
-  in any body, whose frame would need room of a size nobody knows there.
 - **An `async fn` that reaches itself is an error that names the ring**, told once every instance is known. A boxed closure is
   not followed, as its state is on the heap.
 - **A `comptime` value does not measure an `async` closure**, as its size is known after all bodies are.
@@ -164,6 +131,7 @@ export effect Tasks {
   queue is a list through the tasks themselves, so nothing is allocated for a wait or a wake.
 - **A thread is started when a task is ready and none is idle**, up to the number of processors, in one count with `Threads`. One
   that waits gives its place back, so `Threads.join` in a task finds it. A program that never waits starts none.
+- **The loop's threads live until the program ends**, as Windows cancels what a thread asked for when it ends.
 - **One idle thread waits for the system, and the others for it**, so an event wakes one.
 - **A task that is woken while its turn has not ended is run again after it**: its word says so, and no lock is held for a turn.
 - **An operation that has not waited 128 times in a row ends the turn**, as
@@ -208,23 +176,16 @@ export effect Tasks {
 
 ## What `DESIGN.md` changes
 
-- "Never through `&`" of an `async` closure: but by the library, which gives each run its room (1).
-- "It is `Send` with all it holds across an `await`": its captures alone are, and what tasks give each other (1). What "not
-  `Send`" promises changes with it: that two threads never reach a value at once, not that it stays on one.
-- No thread-local and no way for safe code to ask which thread it is on, stated as a rule, since `Send` rests on it (1).
 - `Tasks.each` and `Channel`, beside `join` (3).
 - `timeout` takes what gives a `Result` and gives the same, and `race` gives both results (3).
 - "A timer's `sleep`" is `Tasks.sleep` (3).
-- No `.await()` in a `defer` (1).
 
 ## Plan
 
 Each step ends with the gate green, and the rules it builds go to `DESIGN.md`, `library/AGENTS.md`, or the `AGENTS.md` of `sema`,
 `ir` or `codegen` as it lands.
 
-2. **The check** (1): `async` functions, operations, methods, closures and types; where `.await()` stands; what is
-   `Send`; the ring. Until the next step a program that awaits is refused at `hype build`.
-3. **The split** (2): frames, closures' tables, the room under `dyn`. `--dump ir` shows both halves, and `--verify` holds them.
+3. **The split** (1, 2): the ring, frames, closures' tables, the room under `dyn`. `--dump ir` shows both halves, and `--verify` holds them.
    Tested by a loop of a few lines that runs one task.
 4. **The loop and `Tasks`** (3, 4): `main` and tests, `run`, `sleep`, `block`, `stop_after`, then `join`, `race`, `timeout`,
    `blocking`.
@@ -238,6 +199,10 @@ Each step ends with the gate green, and the rules it builds go to `DESIGN.md`, `
 
 ## Decisions
 
+- **An `async` closure in a `Box` is called with no `mut`**, as the run it changes is no part of what a program sees, and one call at a
+  time is held by the borrow check alone. Refused: `let mut` for each, which says that something changes and not what.
+- **A trait with an `async` method is no `dyn`**, as one with a generic method is not. Refused: such a method left out of the table,
+  as one that takes `self` by value is, by which the error stands at a call and not at the type.
 - **The compiler in Rust parses `async` and `extern "…"`, and leaves the file out after that**, so the cases of `tests/syntax/` hold
   both parsers to one tree. Refused: a file left out before it is parsed, by a second list of what each parser takes.
 - **A library named on macOS is an error at `hype build`**, as every external function is on Linux. Refused: a load command for each,

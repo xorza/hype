@@ -1,11 +1,11 @@
 //! Closures, plain functions given where a `fn` is taken, and calls through a `fn`.
 
-use check.{Called, Checker, Expect, LoopFrame, Question, Reach, StatedArgs}
+use check.{Called, Change, Checker, Expect, LoopFrame, Question, Reach, StatedArgs}
 use check.call.{arguments_alone, item_args}
 use check.effects.{capture_name, enter_effect, pass_effects, pass_pair}
 use check.fallible.could_be
 use check.fit.{ask, fits, given, is_same, known, settled_given, taken, takes_and_returns}
-use check.place.{box_get, reach, taken_in_guard}
+use check.place.{box_get, changeable, reach, taken_in_guard}
 use check.traits.crosses
 use collections.id.Run
 use core.cmp.Ord
@@ -40,6 +40,7 @@ use syntax.node.{Asyncness, Capture, Mutability, NodeId, NodeList, Safety, Visib
 pub struct ClosureFrame {
     /// Its first binding: one declared before it is of the code around it, and is captured.
     pub(parent) first: usize,
+    pub(parent) asyncness: Asyncness,
     pub(parent) env: Env,
     written: Capture,
     /// What it captures so far, which joins the body's `captures` once it is whole.
@@ -74,9 +75,13 @@ pub(parent) fn closure(
     expect: Expect,
 ) -> ExprId {
     let taken = fn_taken(checker, expect) else { return not_taken(checker, expect, node) }
-    // An `async` closure is not checked yet.
-    if (asyncness == Asyncness.Async || !closures_allowed(checker)) {
+    if !closures_allowed(checker) {
         return checker.unsupported(node)
+    }
+    if asyncness != taken.fn_ty.asyncness {
+        let at = checker.names.at(node)
+        checker.names.error(SemaError.ClosureAsyncness(expected: taken.fn_ty.asyncness, at:)).drop()
+        return checker.error_expr(node)
     }
     let declared = fn_written_count(checker.names.program, taken.fn_ty.params)
     if declared != params.len() {
@@ -90,7 +95,7 @@ pub(parent) fn closure(
     let first = checker.bindings.len()
     let outer = enter_closure(
         checker,
-        ClosureFrame(first:, env: taken.env, written:, captures: Vec.new(checker.heap)),
+        ClosureFrame(first:, asyncness:, env: taken.env, written:, captures: Vec.new(checker.heap)),
         ret,
     )
     let scope = checker.names.locals_mark()
@@ -174,6 +179,7 @@ pub(parent) fn function_value(
     let first = checker.bindings.len()
     let frame = ClosureFrame(
         first:,
+        asyncness: signature.asyncness,
         env: taken.env,
         written: Capture.ByRef,
         captures: Vec.new(checker.heap),
@@ -235,6 +241,7 @@ fn fn_of(checker: &mut Checker, signature: Signature, threads: ThreadMarks) -> F
     let params = program.ty_lists.intern(params.as_slice())
     let result_from = program.result_sources.intern(sources.as_slice())
     FnTy(
+        asyncness: signature.asyncness,
         params:,
         ret: signature.ret,
         result_from:,
@@ -297,6 +304,7 @@ fn written_fn(checker: &mut Checker, fn_ty: FnTy, count: usize) -> FnTy {
     )
     let params = checker.names.program.ty_lists.intern(written.as_slice())
     FnTy(
+        asyncness: fn_ty.asyncness,
         params:,
         ret: fn_ty.ret,
         result_from: fn_ty.result_from,
@@ -463,6 +471,7 @@ fn closure_value(
             root:,
             params:,
             captures:,
+            asyncness: taken.fn_ty.asyncness,
             env: taken.env,
             ret: taken.fn_ty.ret,
             result_from: taken.fn_ty.result_from,
@@ -516,7 +525,8 @@ pub(parent) fn is_closure_of(checker: &mut Checker, def: DefId, fn_ty: FnTy) -> 
             return false
         }
     }
-    is_same(checker, closure.ret, fn_ty.ret) &&
+    closure.asyncness == fn_ty.asyncness &&
+        is_same(checker, closure.ret, fn_ty.ret) &&
         closure.result_from == fn_ty.result_from &&
         settled_given(checker, closure.ret, closure.given) ==
             settled_given(checker, fn_ty.ret, fn_ty.given)
@@ -634,9 +644,11 @@ pub(parent) fn call_fn(
     args: NodeList,
     node: NodeId,
 ) -> ExprId {
+    mut is_boxed = false
     loop {
         let value = box_get(checker, place) else { break }
         place = value
+        is_boxed = true
     }
     let ty = known(checker, checker.tys[place], callee)
     let fn_ty = match checker.kind(ty) {
@@ -654,9 +666,22 @@ pub(parent) fn call_fn(
         arguments_alone(checker, args)
         return checker.error_expr(node)
     }
+    let is_async = fn_ty.asyncness == Asyncness.Async
     // A `&fn` is copied and a `&mut fn` lent on; a `fn` is called once, and given away.
     let callee = match checker.kind(ty) {
         .Fn(..) => taken(checker, place),
+        // Its run lies in the closure, so there is one at a time.
+        .Ref(mutability: .Shared, pointee:) if is_async => if is_boxed {
+            let value = checker.push(Expr.Deref(place), pointee, callee)
+            changeable(checker, value, Change.Run)
+            let ty = reference(&mut checker.names, Mutability.Mutable, pointee)
+            checker.push(Expr.Ref(borrow: Borrow.TwoPhase, place: value), ty, callee)
+        } else {
+            let at = checker.names.at(callee)
+            checker.names.error(SemaError.RunBehindShared(at)).drop()
+            arguments_alone(checker, args)
+            return checker.error_expr(node)
+        },
         _ => given(checker, place, Expect.Ty(ty), Borrow.TwoPhase),
     }
     let count = fn_written_count(checker.names.program, fn_ty.params)
@@ -703,8 +728,18 @@ pub(parent) fn settle_closures(checker: &mut Checker) {
     mut fields = Vec.new(checker.heap)
     mut tys = Vec.new(checker.heap)
     for nth in 0..checker.closures.len() {
-        let ClosureBody(def:, ty:, params: own, captures:, env:, ret:, result_from:, given:, ..) =
-            checker.closures[nth]
+        let ClosureBody(
+            def:,
+            ty:,
+            params: own,
+            captures:,
+            asyncness:,
+            env:,
+            ret:,
+            result_from:,
+            given:,
+            ..,
+        ) = checker.closures[nth]
         let given = settled_given(checker, ret, given)
         let ret = checker.resolved(ret)
         checker.closures[nth].ret = ret
@@ -762,6 +797,7 @@ pub(parent) fn settle_closures(checker: &mut Checker) {
                     ret:,
                     has_receiver: false,
                     safety: Safety.Safe,
+                    asyncness:,
                     arity: Arity.Fixed,
                     effects:,
                     result_from:,

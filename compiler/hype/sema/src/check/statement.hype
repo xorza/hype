@@ -139,7 +139,7 @@ fn let_(
 
 /// `defer call`: the call is checked as a statement, and no jump leaves it.
 fn defer_(checker: &mut Checker, value: NodeId, node: NodeId) -> ExprId {
-    let expect = if checker.names.node(value) is .Call(..) {
+    let expect = if checker.names.node(value) is .Call(..) | .Await(..) {
         Expect.Discard
     } else {
         let at = checker.names.at(value)

@@ -3,7 +3,7 @@
 use ast.Ast
 use core.marker.Copy
 use core.panic.panic
-use node.{Linkage, NodeId, NodeList, Safety}
+use node.{Asyncness, Linkage, NodeId, NodeList, Safety}
 use token.TokenId
 
 /// A function or a test: a test takes no generic parameters, has a body, and is neither `unsafe` nor
@@ -11,6 +11,7 @@ use token.TokenId
 @derive(Copy)
 export struct Function {
     export attributes: NodeList,
+    export asyncness: Asyncness,
     export safety: Safety,
     export linkage: Linkage,
     export library: Option[TokenId],
@@ -28,6 +29,7 @@ export fn function(ast: &Ast, node: NodeId) -> Function {
     match ast.node(node) {
         .Fn(
             attributes:,
+            asyncness:,
             safety:,
             linkage:,
             library:,
@@ -41,6 +43,7 @@ export fn function(ast: &Ast, node: NodeId) -> Function {
             ..,
         ) => Function(
             attributes:,
+            asyncness:,
             safety:,
             linkage:,
             library:,
@@ -52,8 +55,9 @@ export fn function(ast: &Ast, node: NodeId) -> Function {
             used_effects:,
             body:,
         ),
-        .Test(attributes:, name:, params:, ret:, used_effects:, body:, ..) => Function(
+        .Test(attributes:, asyncness:, name:, params:, ret:, used_effects:, body:, ..) => Function(
             attributes:,
+            asyncness:,
             safety: Safety.Safe,
             linkage: Linkage.Own,
             library: None,

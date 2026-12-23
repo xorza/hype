@@ -33,7 +33,7 @@ use resolve.markers.{own_marker, refuse_marker}
 use resolve.reflection.holds
 use resolve.types.{reference, ty}
 use syntax.function.Function
-use syntax.node.{Linkage, Mutability, NodeId, Safety}
+use syntax.node.{Asyncness, Linkage, Mutability, NodeId, Safety}
 use syntax.number_type.IntType
 
 /// What the declaration of a function states, read once.
@@ -71,6 +71,7 @@ fn read_signature(resolver: &mut Resolver, def: DefId) -> Result[Signature, Repo
     }
     let Function(
         attributes:,
+        asyncness:,
         safety:,
         linkage:,
         params:,
@@ -205,6 +206,7 @@ fn read_signature(resolver: &mut Resolver, def: DefId) -> Result[Signature, Repo
         ret:,
         has_receiver:,
         safety:,
+        asyncness:,
         arity: match variadic {
             Some(_) => Arity.Variadic,
             None => Arity.Fixed,
@@ -265,6 +267,7 @@ pub(parent) fn intrinsic(
         let is_os = intrinsic == Intrinsic.TargetOs
         let item = if is_os { LangItem.Os } else { LangItem.Arch }
         let is_shape = self_ty is None &&
+            signature.asyncness == Asyncness.Plain &&
             resolver.program.generics[def].is_empty() &&
             resolver.program.ty_lists.get(signature.params).is_empty() &&
             signature.safety == Safety.Safe &&
@@ -280,7 +283,7 @@ pub(parent) fn intrinsic(
     let generics = &program.generic_params[generics.start()..generics.end()]
     let params = program.ty_lists.get(signature.params)
     let Signature(ret:, has_receiver:, safety:, ..) = signature
-    let is_shape = match intrinsic, self_ty {
+    let is_shape = signature.asyncness == Asyncness.Plain && match intrinsic, self_ty {
         .SizeOf | .AlignOf, None => {
             generics.len() == 1 &&
                 is_plain_ty(generics, 0) &&

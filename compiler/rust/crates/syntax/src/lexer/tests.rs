@@ -1091,6 +1091,7 @@ fn a_file_is_left_out_by_a_word_or_a_library() {
     let left_out = [
         ("async fn f() { }", true),
         ("fn f() { g(async || { }) }", true),
+        ("fn f() { g().await() }", true),
         ("unsafe extern \"a.dll\" fn f()", true),
         ("unsafe extern fn f()", false),
         // No word of the code.

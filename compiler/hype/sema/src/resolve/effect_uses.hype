@@ -210,8 +210,8 @@ pub(parent) fn operation_form(resolver: &mut Resolver, def: DefId, signature: Si
             Some(.Generic) => Some(OperationWhy.Generic),
             Some(.NoSelf) => Some(OperationWhy.NoSelf),
             Some(.SelfType) => Some(OperationWhy.SelfType),
-            // One that declares an effect is reported for that.
-            Some(.Effect) | None => None,
+            // One that declares an effect is reported for that, and one that waits is held.
+            Some(.Effect | .Async) | None => None,
         }
     }
     if why is Some(why) {
