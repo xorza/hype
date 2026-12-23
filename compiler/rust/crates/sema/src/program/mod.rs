@@ -39,7 +39,7 @@ use crate::program::package::{Package, PackageId, PackagePlace, Role, Symbol};
 use crate::program::reported::Reported;
 use crate::program::result_source::ResultSource;
 use crate::program::shape::Shape;
-use crate::program::signature::{Arity, ImplResult, Signature};
+use crate::program::signature::{Arity, Signature};
 use crate::program::solve::{Source, Step, Unmet};
 use crate::program::specialize::InstanceErrors;
 use crate::program::trait_ref::{Bound, TraitRef};
@@ -237,8 +237,9 @@ pub struct Program {
     /// Whether each trait a `dyn` is made of is one a table holds every function of, and
     /// where not, the first function it cannot hold and why: asked once a body makes one.
     pub(crate) dyn_refusals: IndexMap<DefId, Option<(DefId, DynWhy)>>,
-    /// What a trait states of the result of each function of an impl of it.
-    pub(crate) impl_results: IndexMap<DefId, ImplResult>,
+    /// The trait's function that each function of an impl gives, for what the impl has the trait's
+    /// parameters stand for: what a caller knows it by.
+    pub(crate) trait_fns: IndexMap<DefId, Instance>,
     /// What each closure captures, as a tuple of a field for each, by the name it has in
     /// the body: `&T`, `&mut T` or `T`, in the types of the body's own parameters. `()`
     /// where it captures nothing.
@@ -390,7 +391,7 @@ impl Program {
             vtable_runs: Vec::new(),
             vtable_slots: Vec::new(),
             dyn_refusals: IndexMap::default(),
-            impl_results: IndexMap::default(),
+            trait_fns: IndexMap::default(),
             closure_captures: IndexMap::default(),
             closure_effects: IndexMap::default(),
             intrinsics: IndexMap::default(),

@@ -40,15 +40,9 @@ use player.{Player}.spawn
 err_use.hype:15:5: error: expected a name, found `{`
 use {player, world}
     ^
-err_use.hype:16:26: error: expected `,` or `}`, found the end of the line
+err_use.hype:16:12: error: nothing closes this `{`
 use player.{Player, spawn
-                         ^
-err_use.hype:17:1: error: expected a name, found `fn`
-fn after() { }
-^^
-err_use.hype:18:1: error: expected `}`, found the end of the file
-
-^
+           ^
 
 File
   items:
@@ -98,4 +92,5 @@ File
       names:
         Name Player
         Name spawn
-        Error fn
+    Fn visibility=Private asyncness=Plain safety=Safe linkage=Own name=after
+      body: Block

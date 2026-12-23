@@ -187,6 +187,10 @@ impl Program {
         self.signatures[specialized] = Lazy::Done(Ok(signature));
         self.specialized.insert(specialized, instance);
         self.specializations.insert(instance, specialized);
+        if let Some(&Instance { def, args: given }) = self.trait_fns.get(&def) {
+            let args = self.subst_args(given, args);
+            self.trait_fns.insert(specialized, Instance { def, args });
+        }
         Checker::check_body(self, specialized);
         if self.errors.len() > start {
             self.instance_errors.push(InstanceErrors {

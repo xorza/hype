@@ -1,0 +1,209 @@
+err_unclosed.hype:4:14: error: nothing closes this `{`
+    if a > 0 {
+             ^
+err_unclosed.hype:12:32: error: expected an expression, found `}`
+    fn whole(self: &Self) { f( }
+                               ^
+err_unclosed.hype:18:23: error: nothing closes this `{`
+            .Round => { 1
+                      ^
+err_unclosed.hype:24:22: error: nothing closes this `{`
+            uses Out {
+                     ^
+err_unclosed.hype:32:15: error: nothing closes this `{`
+pub enum Kind {
+              ^
+err_unclosed.hype:39:14: error: nothing closes this `{`
+struct Point { x: i32, y: i32
+             ^
+err_unclosed.hype:41:14: error: nothing closes this `{`
+fn doubled() { {
+             ^
+err_unclosed.hype:45:13: error: nothing closes this `{`
+trait Named {
+            ^
+err_unclosed.hype:46:34: error: nothing closes this `{`
+    fn name(self: &Self) -> &Str { "a"
+                                 ^
+err_unclosed.hype:47:22: error: expected an expression, found `}`
+    fn wrong() { 1 + }
+                     ^
+err_unclosed.hype:50:12: error: nothing closes this `{`
+fn outer() {
+           ^
+err_unclosed.hype:52:13: error: nothing closes this `{`
+    if true {
+            ^
+err_unclosed.hype:56:10: error: nothing closes this `{`
+fn end() {
+         ^
+err_unclosed.hype:57:16: error: nothing closes this `{`
+    while true {
+               ^
+
+File
+  docs:
+    Doc //! A `{` that nothing closes is one error, at the `{`, and what stands below its item is read.
+  items:
+    Fn visibility=Private asyncness=Plain safety=Safe linkage=Own name=first
+      params:
+        Param mutability=Shared name=a
+          ty: Name i32
+      ret: Name i32
+      body: Block
+        statements:
+          If
+            condition: Binary op=Gt
+              lhs: Name a
+              rhs: Int 0
+            then: Block
+              statements:
+                Return
+                  value: Int 1
+                Let
+                  pattern: Name b
+                  value: Binary op=Assign
+                    lhs: Error =
+                    rhs: Name a
+                Name b
+    Impl safety=Safe
+      docs:
+        Doc /// The last of its block.
+      ty: Name Shape
+      items:
+        Fn visibility=Private asyncness=Plain safety=Safe linkage=Own name=whole
+          params:
+            Param mutability=Shared name=self
+              ty: Unary op=Ref
+                operand: Name Self
+          body: Block
+            statements:
+              Call
+                callee: Name f
+                args:
+                  Error }
+        Fn visibility=Private asyncness=Plain safety=Safe linkage=Own name=middle
+          docs:
+            Doc /// It has documentation.
+          attributes:
+            Attribute
+              value: Name test
+          params:
+            Param mutability=Shared name=self
+              ty: Unary op=Ref
+                operand: Name Self
+          body: Block
+            statements:
+              Match
+                scrutinees:
+                  Field name=kind
+                    base: Name self
+                arms:
+                  Arm
+                    patterns:
+                      VariantName name=Round
+                    value: Block
+                      statements:
+                        Field name=Flat
+                          base: Int 1
+        Fn visibility=Private asyncness=Plain safety=Safe linkage=Own name=last
+          params:
+            Param mutability=Shared name=self
+              ty: Unary op=Ref
+                operand: Name Self
+          uses:
+            UsedEffect form=Plain
+              effect: Name Out
+          body: Block
+            statements:
+              For
+                pattern: Name x
+                iterable: Range limits=HalfOpen
+                  start: Int 0
+                  end: Int 3
+                body: Block
+                  statements:
+                    Call
+                      callee: Name print
+                      args:
+                        Name x
+    Enum visibility=Public name=Kind
+      attributes:
+        Attribute
+          value: Call
+            callee: Name derive
+            args:
+              Name Eq
+        Attribute
+          value: Name non_exhaustive
+      variants:
+        Variant name=Round
+        Variant name=Flat
+          attributes:
+            Attribute
+              value: Name Skip
+          fields:
+            FieldDecl visibility=Private
+              name: Name depth
+              ty: Name i32
+    ComptimeLet visibility=Private name=TABLE
+      value: Array
+        items:
+          Int 1
+          Int 2
+    Struct visibility=Private name=Point
+      members:
+        FieldDecl visibility=Private
+          name: Name x
+          ty: Name i32
+        FieldDecl visibility=Private
+          name: Name y
+          ty: Name i32
+    Fn visibility=Private asyncness=Plain safety=Safe linkage=Own name=doubled
+      body: Block
+        statements:
+          Block
+            statements:
+              Int 1
+    Trait visibility=Private safety=Safe name=Named
+      items:
+        Fn visibility=Private asyncness=Plain safety=Safe linkage=Own name=name
+          params:
+            Param mutability=Shared name=self
+              ty: Unary op=Ref
+                operand: Name Self
+          ret: Unary op=Ref
+            operand: Name Str
+          body: Block
+            statements:
+              Str
+                pieces:
+                  StrText a
+        Fn visibility=Private asyncness=Plain safety=Safe linkage=Own name=wrong
+          body: Block
+            statements:
+              Binary op=Add
+                lhs: Int 1
+                rhs: Error }
+        Fn visibility=Private asyncness=Plain safety=Safe linkage=Own name=other
+          params:
+            Param mutability=Shared name=self
+              ty: Unary op=Ref
+                operand: Name Self
+    Fn visibility=Private asyncness=Plain safety=Safe linkage=Own name=outer
+      body: Block
+        statements:
+          Fn visibility=Private asyncness=Plain safety=Safe linkage=Own name=inner
+            body: Block
+              statements:
+                Int 1
+    AssocType name=Id
+      ty: Name i32
+    Fn visibility=Private asyncness=Plain safety=Safe linkage=Own name=end
+      body: Block
+        statements:
+          While
+            condition: True true
+            body: Block
+              statements:
+                Int 1

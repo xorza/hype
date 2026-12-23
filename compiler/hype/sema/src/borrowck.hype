@@ -9,7 +9,7 @@
 use borrowck.assoc_regions
 use borrowck.assoc_regions.{ArgRegions, OfRegion}
 use borrowck.effects.check_effects
-use borrowck.instance.{is_of_param, known_by_params}
+use borrowck.instance.{known_by_params, param_region}
 use borrowck.regions.{PlaceRegions, Points, Region, RegionId, Regions}
 use collections.bit_set.BitSet
 use collections.id.{Id, Run}
@@ -754,7 +754,7 @@ impl Borrowck {
         let results = self.regions.of_local(RESULT)
         for nth in 0..results.len() {
             let region = self.regions.nth(results, nth)
-            if is_of_param(self, nth) {
+            if param_region(self, nth) is Some(_) {
                 continue
             }
             for source in self.sources_at(nth) {
@@ -857,7 +857,10 @@ impl Borrowck {
                 let owner = self.regions.local_of(short)
                 errors.push(
                     if owner == RESULT {
-                        let rule = self.result_rule(short)
+                        let rule = match self.result_rule(short) {
+                            .Assoc | .Param => ResultRule.Unseen,
+                            rule => rule,
+                        }
                         SemaError.ResultSource(at:, from:, rule:, can_name: rule.gives_way())
                     } else {
                         SemaError.OutlivesOwner(at:, stored: from, owner: self.name(owner))
@@ -888,7 +891,10 @@ impl Borrowck {
         if local != RESULT {
             return may_hide && !self.lent.iter().any(|lent| lent.param == param)
         }
-        mut is_held = may_hide
+        if may_hide || param_region(self, position) is Some(_) {
+            return may_hide
+        }
+        mut is_held = false
         for source in self.sources_at(position) {
             let ty = self.mir.locals[Mir.param(source.param())].ty
             params_in(program, self.held(ty), |held| is_held = is_held || held == param)
@@ -896,13 +902,12 @@ impl Borrowck {
         is_held
     }
 
-    /// What the region at a position of the result's depends on.
+    /// What the region at a position of the result's, which the signature writes, depends on.
     fn sources_at(self: &Self, position: usize) -> &[ResultSource] from inner(self) {
         if self.is_given(position) {
             return &[ResultSource.Inner(0)]
         }
-        let from = self.hidden_sources(position) else self.signature.result_from
-        self.program.result_sources.get(from)
+        self.program.result_sources.get(self.signature.result_from)
     }
 
     /// Adds that what the result borrows from outlives `region`, one of the result's.
@@ -950,25 +955,6 @@ impl Borrowck {
         self.program.positions.get(self.signature.given).contains(&position)
     }
 
-    /// What the region at a position of the result's depends on where the function is of an
-    /// impl whose trait's own signature does not write it: it is of what the impl gives for an
-    /// associated type or a parameter.
-    fn hidden_sources(self: &Self, position: usize) -> Option[Id[[ResultSource]]] {
-        if self.root is .Closure(..) {
-            return None
-        }
-        let hidden = self.program.impl_results.get(&self.declared_def())?
-        mut next = 0_usize
-        mut is_hidden = false
-        declared_regions(self.program, hidden.declared, self.signature.ret, |region, count| {
-            if Run.new(next, next + count).contains(position) {
-                is_hidden = !(region is .Written(..))
-            }
-            next += count
-        })
-        is_hidden.then(|| hidden.from)
-    }
-
     /// The function as it is declared, of an instance the one it is of.
     fn declared_def(self: &Self) -> DefId {
         match specialized(self.program, self.def) {
@@ -984,14 +970,13 @@ impl Borrowck {
         let position = self.regions.listed(results).position(&short) else {
             panic("a region of the result")
         }
-        if is_of_param(self, position) {
-            return ResultRule.Param
+        match param_region(self, position) {
+            Some(.Assoc(..)) => return ResultRule.Assoc,
+            Some(_) => return ResultRule.Param,
+            None => { },
         }
         if self.is_given(position) {
             return ResultRule.Given
-        }
-        if self.hidden_sources(position) is Some(_) {
-            return ResultRule.Assoc
         }
         if self.root is .Closure(..) {
             return ResultRule.Closure

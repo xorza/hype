@@ -67,3 +67,87 @@ impl Give for &Other {
         &self.count
     }
 }
+
+// What an impl puts in for a type parameter of its trait comes from the values given of that
+// parameter alone, as the trait shows a caller no other.
+trait Pick[A, B] {
+    type Item
+    fn pick(self: &Self, a: A, b: B, c: &i64) -> A
+    fn keep(self: &Self, into: &mut A, b: B)
+    fn item(self: &Self, a: A, b: B, c: &i64) -> Self.Item
+}
+
+struct Holder { held: &i64, own: i64 }
+struct Loose { own: i64 }
+
+impl Pick[&i64, &i64] for Holder {
+    type Item = &i64
+    fn pick(self: &Self, a: &i64, b: &i64, c: &i64) -> &i64 {
+        match *c {
+            0 => a,
+            1 => b,
+            2 => c,
+            _ => self.held,
+        }
+    }
+    fn keep(self: &Self, into: &mut &i64, b: &i64) { *into = b }
+    fn item(self: &Self, a: &i64, b: &i64, c: &i64) -> &i64 {
+        match *c {
+            0 => a,
+            1 => self.held,
+            2 => c,
+            _ => &self.own,
+        }
+    }
+}
+
+// A caller is held to what the trait shows, and the body gives back.
+fn held(maker: Loose, far: &i64) {
+    mut picked = far
+    mut kept = far
+    mut item = far
+    {
+        let first = 1_i64
+        let second = 2_i64
+        let third = 3_i64
+        picked = maker.pick(&first, far, far)
+        maker.keep(&mut kept, &second)
+        item = maker.item(&third, far, far)
+    }
+    let sum = *picked + *kept + *item
+}
+
+impl Pick[&i64, &i64] for Loose {
+    type Item = &i64
+    fn pick(self: &Self, a: &i64, b: &i64, c: &i64) -> &i64 { a }
+    fn keep(self: &Self, into: &mut &i64, b: &i64) { }
+    fn item(self: &Self, a: &i64, b: &i64, c: &i64) -> &i64 { a }
+}
+
+// Nor does it show what a type parameter of the impl's own refers to.
+trait Word { fn word(self: &Self) -> &i64 from inner(self) }
+
+struct Words[X] { x: X }
+
+impl[X: Word] Pick[&i64, X] for Words[X] {
+    type Item = &i64
+    fn pick(self: &Self, a: &i64, b: X, c: &i64) -> &i64 { self.x.word() }
+    fn keep(self: &Self, into: &mut &i64, b: X) { }
+    fn item(self: &Self, a: &i64, b: X, c: &i64) -> &i64 { self.x.word() }
+}
+
+// So is each instance held, where the body reflects.
+impl[X] Pick[&X, i64] for Maybe[X] {
+    type Item = &i64
+    fn pick(self: &Self, a: &X, b: i64, c: &i64) -> &X { a }
+    fn keep(self: &Self, into: &mut &X, b: i64) { }
+    fn item(self: &Self, a: &X, b: i64, c: &i64) -> &i64 {
+        let name = X.name
+        c
+    }
+}
+
+fn reflected(a: &i64) -> i64 {
+    let empty: Maybe[i64] = Maybe.Empty
+    *empty.item(a, 1_i64, a)
+}

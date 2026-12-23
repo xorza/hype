@@ -1,6 +1,7 @@
-//! What the signature of a function that reflects states of the regions of one instance: each
-//! of a type parameter's is of the argument, as a call of the function holds it, though the body
-//! sees the argument's references.
+//! What the signature a caller knows a function by states of the regions of a body that sees more:
+//! one of an impl, whose trait has a parameter or an associated type where the body has a reference,
+//! and one instance of a function that reflects. Each region of a type parameter's is of the
+//! argument, as a call holds it.
 
 use borrowck.{Borrowck, assoc_regions}
 use borrowck.assoc_regions.{ArgRegions, OfRegion}
@@ -8,13 +9,11 @@ use borrowck.regions.{Region, RegionId}
 use collections.bit_set.BitSet
 use collections.id.Run
 use mir.{LocalId, RESULT}
-use program.adt_region.Variance
+use program.adt_region.{DeclaredRegion, Variance}
 use program.instance.Instance
 use program.lazy.Lazy
 use program.regions.{declared_regions, handed_params, region_count, region_variances}
-use program.signature.Signature
 use program.specialize.specialized
-use program.ty.ArgsId
 use std.alloc.Heap
 use std.cmp.{Eq, min}
 use std.iter.IntoIterator
@@ -27,37 +26,43 @@ use std.vec.Vec
 @derive(Copy, Eq)
 struct Held { region: RegionId, of: RegionId }
 
-/// The signature the body's function declares, and what its generic parameters stand for,
-/// where the body is of one instance alone. A closure's own signature, and a comptime
-/// value's, declares no parameter.
-fn declared(borrowck: &Borrowck) -> Option[(signature: Signature, args: ArgsId)] {
+/// What a caller knows the body's function by: the trait's where it is of an impl, or else the
+/// one it is an instance of. A closure's own signature, and a comptime value's, declares no
+/// parameter.
+fn declared(borrowck: &Borrowck) -> Option[Instance] {
     let program = borrowck.program
-    let Instance(def:, args:) = specialized(program, borrowck.def)?
-    let is_function = program.signatures[borrowck.def] == Lazy.Done(Ok(borrowck.signature))
-    is_function.then(|| (signature: program.signature(def), args:))
+    if program.signatures[borrowck.def] != Lazy.Done(Ok(borrowck.signature)) {
+        return None
+    }
+    match program.trait_fns.get(&borrowck.def) {
+        Some(of_trait) => Some(*of_trait),
+        None => specialized(program, borrowck.def),
+    }
 }
 
-/// Whether the region at a position of the result's is a parameter's argument's, which the
-/// signature states no parameter for.
-pub fn is_of_param(borrowck: &Borrowck, position: usize) -> bool {
-    let (signature:, ..) = declared(borrowck) else { return false }
+/// What the region at a position of the result's is by the signature a caller knows, where that
+/// states no parameter for it: of a type parameter's argument or of an associated type.
+pub fn param_region(borrowck: &Borrowck, position: usize) -> Option[DeclaredRegion] {
+    let Instance(def:, ..) = declared(borrowck)?
+    let ret = borrowck.program.signature(def).ret
     mut next = 0_usize
-    mut is_of_param = false
-    declared_regions(borrowck.program, signature.ret, borrowck.signature.ret, |region, count| {
-        if Run.new(next, next + count).contains(position) {
-            is_of_param = !(region is .Written(..))
+    mut found = None
+    declared_regions(borrowck.program, ret, borrowck.signature.ret, |region, count| {
+        if Run.new(next, next + count).contains(position) && !(region is .Written(..)) {
+            found = Some(region)
         }
         next += count
     })
-    is_of_param
+    found
 }
 
 /// Adds that each region of a parameter that is of a type parameter's argument outlives
 /// every other one of the same: a call holds the first to outlive the argument's, and the
 /// argument's to outlive the second, as [`relate_declared`](Self::relate_declared) does.
 pub fn known_by_params(borrowck: &Borrowck, heap: Heap, known: &mut [BitSet[Region]]) {
-    let (signature:, args:) = declared(borrowck) else { return }
+    let Instance(def:, args:) = declared(borrowck) else { return }
     let program = borrowck.program
+    let signature = program.signature(def)
     let mir = borrowck.mir
     mut next = 0_usize
     mut groups: Vec[ArgRegions] = Vec.new(heap)

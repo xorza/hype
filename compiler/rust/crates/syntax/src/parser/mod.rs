@@ -7,9 +7,11 @@ use crate::error::{Expected, SyntaxError, SyntaxErrorKind};
 use crate::node::{
     Asyncness, EffectForm, Linkage, Mutability, Node, NodeId, NodeList, Safety, Shown, Visibility,
 };
+use crate::parser::unclosed::Unclosed;
 use crate::token::{TokenId, TokenKind as T};
 
 mod expression;
+mod unclosed;
 
 /// One run over a text's tokens, which fills the tree it is given. Recursive descent, with a
 /// Pratt loop for operators. It never fails: where no tree fits, it reports, leaves an `Error`
@@ -29,6 +31,20 @@ pub(crate) struct Parser<'a> {
     /// Set once the nesting bound is passed: the rest of the text is not read, so what is
     /// missing from it is not reported either.
     is_abandoned: bool,
+    unclosed: Unclosed,
+    limit: Limit,
+    /// Where the last item with a `{` that nothing closes was left.
+    cut_at: Option<u32>,
+}
+
+/// Where what is read ends.
+#[derive(Clone, Copy)]
+struct Limit {
+    /// The token that reads as `Eof`.
+    at: u32,
+    /// The first token at which an error is not reported: past a `{` that nothing closes, what
+    /// stands in what is not known.
+    sure_end: u32,
 }
 
 /// The words before a function's `fn`.
@@ -79,7 +95,11 @@ impl<'a> Parser<'a> {
     /// Refused: growing the stack as rustc does, which takes unsafe code.
     pub(crate) const DEPTH_MAX: u16 = 256;
 
-    pub(crate) const fn new(ast: &'a mut Ast, text: &'a str) -> Self {
+    pub(crate) fn new(ast: &'a mut Ast, text: &'a str) -> Self {
+        let limit = Limit {
+            at: ast.tokens().count() - 1,
+            sure_end: u32::MAX,
+        };
         Self {
             ast,
             text,
@@ -89,10 +109,14 @@ impl<'a> Parser<'a> {
             scratch: Vec::new(),
             last_error: None,
             is_abandoned: false,
+            unclosed: Unclosed::default(),
+            limit,
+            cut_at: None,
         }
     }
 
     pub(crate) fn file(mut self) {
+        self.unclosed = Unclosed::find(&mut self);
         let docs = self.docs(T::ModuleDoc);
         let mark = self.scratch.len();
         loop {
@@ -169,13 +193,17 @@ impl<'a> Parser<'a> {
     }
 
     fn kind(&self) -> T {
-        self.ast.tokens().kind_at(self.pos)
+        self.nth(0)
     }
 
     /// The kind of the token `n` after the next one, `Eof` past the end.
     fn nth(&self, n: u32) -> T {
-        let tokens = self.ast.tokens();
-        tokens.kind_at((self.pos + n).min(tokens.count() - 1))
+        let at = self.pos + n;
+        if at < self.limit.at {
+            self.ast.tokens().kind_at(at)
+        } else {
+            T::Eof
+        }
     }
 
     fn at(&self, kind: T) -> bool {
@@ -244,7 +272,8 @@ impl<'a> Parser<'a> {
 
     /// Reports `kind` at `token`, unless the lexer reported that token as no token.
     fn error_at(&mut self, token: TokenId, kind: SyntaxErrorKind) {
-        let is_told = self.last_error == Some(token.index());
+        let is_told =
+            self.last_error == Some(token.index()) || token.index() >= self.limit.sure_end;
         if self.is_abandoned || is_told || self.ast.tokens().get(token).kind == T::Invalid {
             return;
         }
@@ -290,6 +319,7 @@ impl<'a> Parser<'a> {
     /// Reports that the text nests past the bound, and stops reading it: what is built so far
     /// is closed at the end of the file, with nothing more reported.
     fn abandon(&mut self) {
+        self.limit.sure_end = u32::MAX;
         self.error(SyntaxErrorKind::TooDeep);
         self.is_abandoned = true;
         self.pos = self.ast.tokens().count() - 1;
@@ -373,7 +403,8 @@ impl<'a> Parser<'a> {
     /// `Eof`. Anything else is reported and skipped, up to a keyword that starts nothing but a
     /// statement or an item, which is read as the next one.
     fn end_line(&mut self) {
-        if !matches!(self.kind(), T::Newline | T::RBrace | T::Eof) {
+        let is_cut = self.cut_at == Some(self.pos);
+        if !is_cut && !matches!(self.kind(), T::Newline | T::RBrace | T::Eof) {
             self.expected(Expected::LineEnd);
             self.skip_until(|kind| {
                 matches!(
@@ -562,6 +593,32 @@ impl<'a> Parser<'a> {
 
     fn item_unguarded(&mut self) -> NodeId {
         let docs = self.docs(T::Doc);
+        let outer = self.limit;
+        let Some(cut) = self.unclosed.cut_of(self.pos) else {
+            // What is wrong with an item inside another is its own.
+            self.limit.sure_end = outer.sure_end.max(outer.at);
+            let item = self.item_after(docs);
+            self.limit = outer;
+            return item;
+        };
+        for brace in self.unclosed.braces_of(self.pos) {
+            let at = self.ast.tokens().span(self.text, Id::new(brace));
+            let kind = SyntaxErrorKind::Unclosed;
+            self.ast.push_error(SyntaxError { kind, at });
+        }
+        self.limit = Limit {
+            at: cut.end.min(outer.at),
+            sure_end: cut.brace + 1,
+        };
+        let item = self.item_after(docs);
+        self.limit = outer;
+        self.pos = self.pos.max(cut.end);
+        self.cut_at = Some(self.pos);
+        item
+    }
+
+    /// An item, its documentation read.
+    fn item_after(&mut self, docs: NodeList) -> NodeId {
         let start = self.pos;
         let marks = Marks {
             docs,

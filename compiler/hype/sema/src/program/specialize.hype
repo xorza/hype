@@ -16,7 +16,7 @@ use program.reflected.{is_marker_read, is_of_type}
 use program.reported.Reported
 use program.signature.Signature
 use program.solve.match_impl
-use program.subst.subst
+use program.subst.{subst, subst_args}
 use program.ty.{ArgsId, TyId}
 use std.cmp.Eq
 use std.iter.Iterator
@@ -233,6 +233,11 @@ pub fn specialize(program: &mut Program, instance: InstanceId) -> Result[(), Rep
     program.signatures[specialized] = Lazy.Done(Ok(signature))
     program.specialized.insert(specialized, instance).drop()
     program.specializations.insert(instance, specialized).drop()
+    if program.trait_fns.get(&def) is Some(of_trait) {
+        let Instance(def:, args: given) = *of_trait
+        let args = subst_args(program, given, args)
+        program.trait_fns.insert(specialized, Instance(def:, args:)).drop()
+    }
     Checker.check_body(program, specialized)
     if program.errors.len() > start {
         program.instance_errors.push(

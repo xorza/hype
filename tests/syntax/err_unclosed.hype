@@ -1,0 +1,58 @@
+//! A `{` that nothing closes is one error, at the `{`, and what stands below its item is read.
+
+fn first(a: i32) -> i32 {
+    if a > 0 {
+        return 1
+    let b = = a
+    b
+}
+
+/// The last of its block.
+impl Shape {
+    fn whole(self: &Self) { f( }
+
+    /// It has documentation.
+    @test
+    fn middle(self: &Self) {
+        match self.kind {
+            .Round => { 1
+            .Flat => 2,
+        }
+    }
+
+    fn last(self: &Self)
+            uses Out {
+        for x in 0..3 {
+            print(x)
+        }
+}
+
+@derive(Eq)
+@non_exhaustive
+pub enum Kind {
+    Round,
+    @Skip
+    Flat(depth: i32),
+
+comptime TABLE = [1, 2]
+
+struct Point { x: i32, y: i32
+
+fn doubled() { {
+    1
+}
+
+trait Named {
+    fn name(self: &Self) -> &Str { "a"
+    fn wrong() { 1 + }
+    fn other(self: &Self)
+
+fn outer() {
+    fn inner() { 1 }
+    if true {
+
+type Id = i32
+
+fn end() {
+    while true {
+        1

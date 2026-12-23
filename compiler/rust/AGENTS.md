@@ -115,11 +115,10 @@ it fast.
   diff, as rustc's UI tests are blessed. The folders are the suites of [`tests/`](../../tests), whose
   [`AGENTS.md`](../../tests/AGENTS.md) says what each holds; `corpus`'s `Suite` names them.
 - **A `tests/run/` case runs twice, and the two must agree**: in the interpreter, and as the
-  executable `build` writes, started by the test itself. Every machine builds each case for every target,
-  `aarch64-linux`, `aarch64-macos`, `x86_64-linux` and `x86_64-windows`, and holds each file to
-  start as its format does; only a machine that is one of them runs it, and in CI every lane is.
-  So a change to one system's code is green on a machine of the other before that code has run
-  once: CI's answer is the one that counts.
+  executable `build` writes, started by the test itself. A machine does both for its own target, and in
+  CI each of the four has one. Refused: every case for every target on every machine, which took 12 s
+  for what 2.4 s find, as the library is checked again in every run. Cost: a mistake in the code for
+  another target is green here, even one that fails the build: CI's answer is the one that counts.
 - **`gate-doctest` is a lane of its own**: `cargo test --tests` leaves doc examples out, and
   `--doc` runs nothing else.
 - **`gate-self` holds the compiler in Hype to this one**, and what that one alone has, its formatter and its

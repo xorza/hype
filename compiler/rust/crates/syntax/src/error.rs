@@ -87,6 +87,8 @@ pub enum SyntaxErrorKind {
     ImplOfEffect,
     /// `a < b < c`: comparisons do not chain.
     ChainedComparison,
+    /// A `{` that no `}` closes, by how the lines are indented.
+    Unclosed,
     /// Brackets, blocks and operators nested past the parser's bound, or a chain of operators
     /// longer than it.
     TooDeep,
@@ -163,6 +165,7 @@ impl SyntaxErrorKind {
             Self::WordOrder => {
                 "the words before `fn` stand in one order: `pub async unsafe extern fn`"
             }
+            Self::Unclosed => "nothing closes this `{`",
             Self::ItemInBody => "an item cannot stand inside a body",
             Self::VariantInBraces => {
                 "the fields of a variant stand in parentheses, as `Circle(r: f32)`"

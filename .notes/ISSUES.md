@@ -1,10 +1,10 @@
 # Open issues
 
-- The `run` and `run_native` tests of the `driver` in Rust take about 1.5 seconds each, over the second a test may take: each
-  is 400 runs of the compiler, which checks the whole library in every one.
-- An impl of a trait's function whose result is the trait's own type parameter may not give back an argument of that type
-  where a reference is put in for it: with `trait Pick[T] { fn pick(a: T, b: T) -> T }`, the body `{ a }` of
-  `impl Pick[&Str] for First { fn pick(a: &Str, b: &Str) -> &Str { a } }` is refused with "a trait's associated type depends
-  on what `self` refers to alone".
-- A `{` that nothing closes has an error at each item below it, "an item cannot stand inside a body", and one more at each of
-  their docs: 125 where one is missing in the middle of `compiler/hype/sema/src/program.hype`.
+- The `run` test of the `driver` in Rust takes 1.4 seconds, over the second a test may take: it is 145 runs of the compiler,
+  which checks the whole library in every one.
+- A reference may outlive what it refers to where the header of an impl has one type parameter in two places: with
+  `trait Own[T] { fn own(self: &Self, a: T) -> T }` and an `impl[X] Own[X] for V[X]` whose body gives back a copy of its own
+  `X`, `held = V(x: &near).own(&far)` is accepted and `held` read after `near` has ended. It is so through a bound
+  `P: Own[T]` too.
+- An impl of an effect with a generic parameter, which is not checked yet, has a second error that contradicts itself: "`Choose`
+  takes 1 generic argument, and 1 is written".

@@ -15,12 +15,11 @@ use crate::program::destroys::Destroys;
 use crate::program::error::{Expected, SemaError};
 use crate::program::generic_param::GenericKind;
 use crate::program::impl_block::{ImplBlock, ImplId, ImplOf};
-use crate::program::instance::DefaultTaken;
+use crate::program::instance::{DefaultTaken, Instance};
 use crate::program::lang::LangItem;
 use crate::program::lazy::Lazy;
 use crate::program::reported::Reported;
-use crate::program::result_source::ResultSource;
-use crate::program::signature::{ImplResult, Signature};
+use crate::program::signature::Signature;
 use crate::program::solve::{Step, Unmet};
 use crate::program::trait_ref::{Bound, TraitRef};
 use crate::program::ty::{
@@ -817,20 +816,6 @@ impl Resolver<'_> {
                 Err(Reported(())) => return,
             }
         }
-        let sources = if expected.has_receiver {
-            let receiver = self.program.ty_lists[expected.params][0];
-            &[match self.program.types[receiver] {
-                TyKind::Ref { .. } => ResultSource::Inner(0),
-                _ => ResultSource::Param(0),
-            }][..]
-        } else {
-            &[]
-        };
-        let found = ImplResult {
-            declared: expected.ret,
-            from: self.program.result_sources.intern(sources),
-        };
-        self.program.impl_results.insert(def, found);
         let args = self.program.args.intern(&args);
         let params = self.program.ty_lists[expected.params].to_vec();
         let mut is_same = params.len() == self.program.ty_lists[signature.params].len()
@@ -848,12 +833,17 @@ impl Resolver<'_> {
         // What a `fn` gives of a parameter of the trait is so by the trait's own signature, which
         // is what a caller knows: the impl can only write the argument there.
         let params = self.program.ty_lists.intern(&stated);
-        if is_same && (params, ret) != (signature.params, signature.ret) {
+        if is_same {
             self.program.signatures[def] = Lazy::Done(Ok(Signature {
                 params,
                 ret,
                 ..signature
             }));
+            let given = Instance {
+                def: declared,
+                args,
+            };
+            self.program.trait_fns.insert(def, given);
         }
         let (own_bounds, expected_bounds) = (
             self.own_bounds(def, self.program.impl_bounds[block].len()),

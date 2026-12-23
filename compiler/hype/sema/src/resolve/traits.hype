@@ -7,15 +7,14 @@ use program.def.{Def, DefId, DefKind}
 use program.destroys.Destroys
 use program.error.{Expected, SemaError}
 use program.impl_block.{ImplBlock, ImplId, ImplOf}
-use program.instance.DefaultTaken
+use program.instance.{DefaultTaken, Instance}
 use program.lang.LangItem
 use program.lazy.Lazy
 use program.member_key.{ImplItemKey, MemberKey}
 use program.ownership.{find_destroys, has_destructor, is_copy, is_must_close, is_unsized}
 use program.regions.region_count
 use program.reported.Reported
-use program.result_source.ResultSource
-use program.signature.{ImplResult, Signature}
+use program.signature.Signature
 use program.solve.{
     SOLVE_DEPTH_MAX, Step, Unmet, assoc_bounds, impls_of, is_self, is_written_alike, normalize,
     overlaps, overlaps_builtin, own_assoc_bounds, self_arg, solve, supertraits, thread_goal,
@@ -777,19 +776,6 @@ fn impl_fn(resolver: &mut Resolver, def: DefId, declared: DefId, block: ImplId, 
             Err(_) => return,
         }
     }
-    mut sources = Vec.new(resolver.program.heap)
-    if expected.has_receiver {
-        let receiver = resolver.program.ty_lists.get(expected.params)[0]
-        sources.push(match resolver.program.types[receiver] {
-            .Ref(..) => ResultSource.Inner(0),
-            _ => ResultSource.Param(0),
-        })
-    }
-    let found = ImplResult(
-        declared: expected.ret,
-        from: resolver.program.result_sources.intern(sources.as_slice()),
-    )
-    resolver.program.impl_results.insert(def, found).drop()
     let args = resolver.program.args.intern(args.as_slice())
     let params = Vec.from_slice(
         resolver.program.heap,
@@ -818,7 +804,8 @@ fn impl_fn(resolver: &mut Resolver, def: DefId, declared: DefId, block: ImplId, 
     // What a `fn` gives of a parameter of the trait is so by the trait's own signature, which
     // is what a caller knows: the impl can only write the argument there.
     let params = resolver.program.ty_lists.intern(stated.as_slice())
-    if is_same && (params != signature.params || ret != signature.ret) {
+    if is_same {
+        resolver.program.trait_fns.insert(def, Instance(def: declared, args:)).drop()
         resolver.program.signatures[def] = Lazy.Done(
             Ok(
                 Signature(

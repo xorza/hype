@@ -1,6 +1,7 @@
-//! What the signature of a function that reflects states of the regions of one instance: each
-//! of a type parameter's is of the argument, as a call of the function holds it, though the body
-//! sees the argument's references.
+//! What the signature a caller knows a function by states of the regions of a body that sees more:
+//! one of an impl, whose trait has a parameter or an associated type where the body has a reference,
+//! and one instance of a function that reflects. Each region of a type parameter's is of the
+//! argument, as a call holds it.
 
 use alloc::vec::Vec;
 
@@ -13,8 +14,7 @@ use crate::mir::{LocalId, Mir};
 use crate::program::adt_region::{DeclaredRegion, Variance};
 use crate::program::instance::Instance;
 use crate::program::lazy::Lazy;
-use crate::program::signature::Signature;
-use crate::program::ty::{Arg, ArgsId};
+use crate::program::ty::Arg;
 
 /// A region of the signature, and the one of a parameter's argument it is held to: the
 /// argument's are counted from 0, one parameter's after another's.
@@ -25,43 +25,45 @@ struct Held {
 }
 
 impl Borrowck<'_> {
-    /// The signature the body's function declares, and what its generic parameters stand for,
-    /// where the body is of one instance alone. A closure's own signature, and a comptime
-    /// value's, declares no parameter.
-    fn declared(&self) -> Option<(Signature, ArgsId)> {
+    /// What a caller knows the body's function by: the trait's where it is of an impl, or else the
+    /// one it is an instance of. A closure's own signature, and a comptime value's, declares no
+    /// parameter.
+    fn declared(&self) -> Option<Instance> {
         let program = self.program;
-        let Instance { def, args } = program.specialized(self.def)?;
-        let is_function = program.signatures[self.def] == Lazy::Done(Ok(self.signature));
-        is_function.then(|| (program.signature(def), args))
+        if program.signatures[self.def] != Lazy::Done(Ok(self.signature)) {
+            return None;
+        }
+        let of_trait = program.trait_fns.get(&self.def).copied();
+        of_trait.or_else(|| program.specialized(self.def))
     }
 
-    /// Whether the region at a position of the result's is a parameter's argument's, which the
-    /// signature states no parameter for.
-    pub(super) fn is_of_param(&self, position: u32) -> bool {
-        let Some((signature, _)) = self.declared() else {
-            return false;
-        };
+    /// What the region at a position of the result's is by the signature a caller knows, where that
+    /// states no parameter for it: of a type parameter's argument or of an associated type.
+    pub(super) fn param_region(&self, position: u32) -> Option<DeclaredRegion> {
+        let Instance { def, .. } = self.declared()?;
+        let ret = self.program.signature(def).ret;
         let mut next = 0;
-        let mut is_of_param = false;
-        let each = &mut |region, count| {
-            if (next..next + count).contains(&position) {
-                is_of_param = !matches!(region, DeclaredRegion::Written { .. });
-            }
-            next += count;
-        };
+        let mut found = None;
         self.program
-            .declared_regions(signature.ret, self.signature.ret, each);
-        is_of_param
+            .declared_regions(ret, self.signature.ret, &mut |region, count| {
+                let is_of = (next..next + count).contains(&position);
+                if is_of && !matches!(region, DeclaredRegion::Written { .. }) {
+                    found = Some(region);
+                }
+                next += count;
+            });
+        found
     }
 
     /// Adds that each region of a parameter that is of a type parameter's argument outlives
     /// every other one of the same: a call holds the first to outlive the argument's, and the
     /// argument's to outlive the second, as [`relate_declared`](Self::relate_declared) does.
     pub(super) fn known_by_params(&self, known: &mut [BitSet<Region>]) {
-        let Some((signature, args)) = self.declared() else {
+        let Some(Instance { def, args }) = self.declared() else {
             return;
         };
         let (program, mir) = (self.program, self.mir);
+        let signature = program.signature(def);
         let mut next = 0;
         let groups: Vec<ArgRegions> = program.args[args]
             .iter()

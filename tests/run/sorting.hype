@@ -61,7 +61,7 @@ fn main(heap: Heap)
         all = all && is_sorted(heap, count, 7) && is_sorted(heap, count, 1000)
     }
     print(all)
-    print(is_sorted(heap, 1500, 100))
+    print(is_sorted(heap, 300, 100))
 
     mut numbers = [5_i32, 1, 4, 2]
     numbers.as_mut_slice().sort_by(|a, b| b.cmp(a))

@@ -68,7 +68,7 @@ containers/src/main.hype:87:21: error: the result refers to `n`, which ends with
 containers/src/main.hype:88:1: note: it ends here
 }
 ^
-containers/src/main.hype:94:48: error: the result refers to `self`, and a trait's associated type depends on what `self` refers to alone
+containers/src/main.hype:94:48: error: the result refers to `self`, and a trait's associated type depends on what `self` and the trait's arguments refer to alone
     fn next(self: &mut Self) -> Option[&i64] { Some(&self.n) }
                                                ^^^^^^^^^^^^^
 containers/src/main.hype:101:34: error: `n` ends while a reference to it is still used

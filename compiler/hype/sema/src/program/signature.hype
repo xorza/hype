@@ -36,14 +36,3 @@ pub enum Arity {
     /// parameters is a number or a raw pointer, of its own type.
     Variadic,
 }
-
-/// What the trait's own signature states of the result of an impl's function.
-@derive(Copy, Eq)
-pub struct ImplResult {
-    /// Its type by it, in the trait's own parameters.
-    pub declared: TyId,
-    /// What a region of what the impl gives for an associated type or a parameter there
-    /// depends on, as a caller that knows the trait alone holds it to: what the type that
-    /// implements it refers to, where the function takes a `self`.
-    pub from: Id[[ResultSource]],
-}

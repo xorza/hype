@@ -7,9 +7,10 @@ use node.{
     Visibility,
 }
 use parser.expression
+use parser.unclosed.Unclosed
 use source.span.Span
 use std.alloc.Heap
-use std.cmp.Eq
+use std.cmp.{Eq, max, min}
 use std.marker.Copy
 use std.panic.panic
 use std.vec.Vec
@@ -40,6 +41,20 @@ pub struct Parser {
     claimed_count: usize,
     /// The items built, one inside another before it.
     items: Vec[NodeId],
+    unclosed: Unclosed,
+    limit: Limit,
+    /// Where the last item with a `{` that nothing closes was left.
+    cut_at: Option[usize],
+}
+
+/// Where what is read ends.
+@derive(Copy)
+struct Limit {
+    /// The token that reads as `Eof`.
+    at: usize,
+    /// The first token at which an error is not reported: past a `{` that nothing closes, what
+    /// stands in what is not known. `None` where each is.
+    sure_end: Option[usize],
 }
 
 /// The words before a function's `fn`.
@@ -80,6 +95,7 @@ impl Parser {
         text: &Str,
         unreadable: Unreadable,
     ) -> Parser from (ast, text) {
+        let limit = Limit(at: ast.tokens().count() - 1, sure_end: None)
         Parser(
             ast:,
             text:,
@@ -92,10 +108,14 @@ impl Parser {
             unreadable:,
             claimed_count: 0,
             items: Vec.new(heap),
+            unclosed: Unclosed.new(heap),
+            limit:,
+            cut_at: None,
         )
     }
 
-    pub fn file(self: &mut Self) {
+    pub fn file(self: &mut Self, heap: Heap) {
+        self.unclosed = Unclosed.find(heap, self)
         let lexed_count = self.ast.errors().len()
         let docs = self.docs(TokenKind.ModuleDoc)
         let mark = self.scratch.len()
@@ -153,14 +173,32 @@ impl Parser {
     }
 
     pub fn kind(self: &Self) -> TokenKind {
-        self.ast.tokens().kind_at(self.pos)
+        self.nth(0)
     }
 
     /// The kind of the token `n` after the next one, `Eof` past the end.
     pub fn nth(self: &Self, n: usize) -> TokenKind {
-        let tokens = self.ast.tokens()
         let at = self.pos + n
-        if at < tokens.count() { tokens.kind_at(at) } else { TokenKind.Eof }
+        if at < self.limit.at { self.ast.tokens().kind_at(at) } else { TokenKind.Eof }
+    }
+
+    /// The count of tokens, the closing `Eof` among them.
+    pub fn token_count(self: &Self) -> usize {
+        self.ast.tokens().count()
+    }
+
+    /// Has the token at `pos` be the next.
+    pub fn seek(self: &mut Self, pos: usize) {
+        self.pos = pos
+    }
+
+    /// Where the token at `pos` starts in the text.
+    pub fn start_at(self: &Self, pos: usize) -> usize {
+        self.ast.tokens().get(TokenId.new(pos)).start
+    }
+
+    pub fn text_between(self: &Self, start: usize, end: usize) -> &Str {
+        &self.text[start..end]
     }
 
     pub fn at(self: &Self, kind: TokenKind) -> bool {
@@ -237,7 +275,11 @@ impl Parser {
 
     /// Reports `kind` at `token`, unless the lexer reported that token as no token.
     fn error_at(self: &mut Self, token: TokenId, kind: SyntaxErrorKind) {
-        let is_told = self.last_error == Some(token)
+        let is_sure = match self.limit.sure_end {
+            Some(sure_end) => token.index() < sure_end,
+            None => true,
+        }
+        let is_told = self.last_error == Some(token) || !is_sure
         let tokens = self.ast.tokens()
         if self.is_abandoned || is_told || tokens.get(token).kind == TokenKind.Invalid {
             return
@@ -288,6 +330,7 @@ impl Parser {
     /// Reports that the text nests past the bound, and stops reading it: what is built so far
     /// is closed at the end of the file, with nothing more reported.
     fn abandon(self: &mut Self) {
+        self.limit.sure_end = None
         self.error(SyntaxErrorKind.TooDeep)
         self.is_abandoned = true
         self.pos = self.ast.tokens().count() - 1
@@ -413,9 +456,8 @@ impl Parser {
     /// `Eof`. Anything else is reported and skipped, up to a keyword that starts nothing but a
     /// statement or an item, which is read as the next one.
     pub fn end_line(self: &mut Self) {
-        match self.kind() {
-            .Newline | .RBrace | .Eof => return,
-            _ => { },
+        if self.cut_at == Some(self.pos) || self.kind() is .Newline | .RBrace | .Eof {
+            return
         }
         self.expected(Expected.LineEnd)
         self.skip_until(
@@ -463,13 +505,13 @@ impl Parser {
         }
     }
 
-    /// Has the first `count` errors, which the lexer found, be of the items they are in. Where the braces
-    /// do not pair up, the whole file is one such item, as what stands in what is not known.
+    /// Has the first `count` errors, which the lexer found, be of the items they are in. Where it is not
+    /// known which braces pair up, the whole file is one such item, as what stands in what is not either.
     fn claim_lexed(self: &mut Self, count: usize) {
         if self.ast.errors().is_empty() {
             return
         }
-        if !self.has_pairs() {
+        if !self.unclosed.is_known {
             self.ast.push_broken(Span(start: 0, end: self.text.len()))
             return
         }
@@ -483,24 +525,6 @@ impl Parser {
                 }
             }
         }
-    }
-
-    /// Whether each brace of the text closes one or is closed.
-    fn has_pairs(self: &Self) -> bool {
-        mut open = 0_usize
-        for id in self.ast.tokens().ids() {
-            match self.ast.tokens().get(id).kind {
-                .LBrace => open += 1,
-                .RBrace => {
-                    if open == 0 {
-                        return false
-                    }
-                    open -= 1
-                },
-                _ => { },
-            }
-        }
-        open == 0
     }
 
     /// Whether the braces around what is read end at `kind`.
@@ -647,6 +671,32 @@ impl Parser {
 
     fn item_unguarded(self: &mut Self) -> NodeId {
         let docs = self.docs(TokenKind.Doc)
+        let outer = self.limit
+        let cut = self.unclosed.cut_of(self.pos) else {
+            // What is wrong with an item inside another is its own.
+            let sure_end = match outer.sure_end {
+                Some(sure_end) => Some(max(sure_end, outer.at)),
+                None => None,
+            }
+            self.limit = Limit(at: outer.at, sure_end:)
+            let item = self.item_after(docs)
+            self.limit = outer
+            return item
+        }
+        for lost in self.unclosed.braces_of(self.pos) {
+            let at = self.ast.tokens().span(self.text, TokenId.new(lost.brace))
+            self.ast.push_error(SyntaxError(kind: SyntaxErrorKind.Unclosed, at:))
+        }
+        self.limit = Limit(at: min(cut.end, outer.at), sure_end: Some(cut.brace + 1))
+        let item = self.item_after(docs)
+        self.limit = outer
+        self.pos = max(self.pos, cut.end)
+        self.cut_at = Some(self.pos)
+        item
+    }
+
+    /// An item, its documentation read.
+    fn item_after(self: &mut Self, docs: NodeList) -> NodeId {
         let start = self.pos
         let marks = Marks(docs:, attributes: self.attributes())
         let visibility = self.visibility()

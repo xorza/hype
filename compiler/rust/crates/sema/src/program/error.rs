@@ -1349,10 +1349,14 @@ pub(crate) enum ResultRule {
     /// A method's that takes `self` by value: what that refers to.
     SelfInner,
     /// What an impl gives for the associated type its trait's function gives, which a caller
-    /// that knows the trait alone sees no reference in: what `self` refers to.
+    /// that knows the trait alone sees no reference in: what `self` and the trait's arguments
+    /// refer to.
     Assoc,
-    /// A part of a type parameter's type, in one instance: the values given of the type.
+    /// A part of a type parameter's type, in one instance or in an impl of the parameter's trait:
+    /// the values given of the type.
     Param,
+    /// Either of the two, of what is taken out of a value of a type parameter: nothing.
+    Unseen,
     /// An operation's of an effect: the one other parameter that holds a reference.
     Operation,
     /// A closure's, where its `fn` type gives a type parameter: what it captures by reference.
@@ -3049,12 +3053,15 @@ impl SemaError {
                          refers to alone"
                     }
                     ResultRule::Assoc => {
-                        "a trait's associated type depends on what `self` \
-                         refers to alone"
+                        "a trait's associated type depends on what `self` and the trait's \
+                         arguments refer to alone"
                     }
                     ResultRule::Param => {
                         "what a result holds of a type parameter comes from the values given of \
                          that type alone"
+                    }
+                    ResultRule::Unseen => {
+                        "the trait's signature, which a caller goes by, does not show that"
                     }
                     ResultRule::Operation => {
                         "an operation's result depends on its one other parameter that holds a \

@@ -102,6 +102,8 @@ pub enum SyntaxErrorKind {
     ImplOfEffect,
     /// The fields of a variant in braces, at the `{`.
     VariantInBraces,
+    /// A `{` that no `}` closes, by how the lines are indented.
+    Unclosed,
     /// Brackets, blocks and operators nested past the parser's bound, or a chain of operators
     /// longer than it.
     TooDeep,
@@ -178,6 +180,7 @@ impl SyntaxErrorKind {
             .Unmarkable => "an attribute or `pub` cannot stand before this",
             .VariadicNotLast => "`...` is the last parameter",
             .WordOrder => "the words before `fn` stand in one order: `pub async unsafe extern fn`",
+            .Unclosed => "nothing closes this `{`",
             .ItemInBody => "an item cannot stand inside a body",
             .VariantInBraces => "the fields of a variant stand in parentheses, as `Circle(r: f32)`",
             .LetCondition => "a condition tests a pattern by `is`, as `if find(id) is Some(p)`",

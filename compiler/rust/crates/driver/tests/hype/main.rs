@@ -126,6 +126,14 @@ const TARGETS: [(&str, &[u8]); 4] = [
     ),
 ];
 
+/// The one of [`TARGETS`] this machine is, for which it runs the cases of `tests/run`: in CI each
+/// target has a machine.
+fn here() -> (&'static str, &'static [u8]) {
+    let host = format!("{ARCH}-{OS}");
+    let found = TARGETS.into_iter().find(|&(target, _)| target == host);
+    found.expect("the compiler is developed on a machine it builds for")
+}
+
 /// The file of an executable for `target` in its folder, where no other name is given.
 fn executable_name(name: &str, target: &str) -> String {
     if target.ends_with("windows") {
@@ -418,45 +426,11 @@ fn check_programs(suite: Suite, args: &[&str]) {
 }
 
 /// The programs both the interpreter and an executable run, to one result: here in the
-/// interpreter, which answers the calls of each target's system.
+/// interpreter, which answers the calls of this machine's system.
 #[test]
 fn run() {
-    // A folder a target, as a case may write a file in its own.
-    let group = |target: &str| format!("run_interpret/{target}");
-    for (target, _) in TARGETS {
-        library_beside(&group(target));
-    }
-    let corpus = Suite::Run.corpus();
-    // Every case for every target at once: target after target, the slowest case would hold
-    // each of them up.
-    let runs: Vec<(PathBuf, &str)> = corpus
-        .cases()
-        .into_iter()
-        .flat_map(|case| TARGETS.map(|(target, _)| (case.clone(), target)))
-        .collect();
-    let texts = side_by_side(&runs, |_, (case, target)| {
-        let text = fs::read_to_string(case).unwrap();
-        let file_name = case.file_name().unwrap().to_str().unwrap();
-        let (name, above) = package(&group(target), file_name, &text);
-        transcript(bootstrap(&above, &["interpret", "--target", target, &name]))
-    });
-
-    let mut given = HashMap::new();
-    let mut wrong = String::new();
-    for ((case, target), text) in runs.iter().zip(&texts) {
-        let name = case.file_name().unwrap().to_str().unwrap();
-        let first = *given.entry(name).or_insert(text);
-        if text != first {
-            writeln!(wrong, "{name} for {target}:\n{text}first:\n{first}").unwrap();
-        }
-    }
-    assert!(wrong.is_empty(), "{wrong}");
-    corpus.check(Mode::from_env(), |case, _| {
-        vec![Outcome {
-            extension: "out",
-            text: given[case].clone(),
-        }]
-    });
+    let (target, _) = here();
+    check_programs(Suite::Run, &["interpret", "--target", target]);
 }
 
 /// The programs that meet a bound or a function that the interpreter alone has, for one
@@ -523,34 +497,26 @@ fn build() {
     }
 }
 
-/// The programs of `tests/run` as executables: each is built for every target on every
-/// machine, and run where the machine is one of them, to the `.out` the interpreter gives.
+/// The programs of `tests/run` as executables: each is built for this machine and run, to the `.out`
+/// the interpreter gives.
 #[test]
 fn run_native() {
-    // The one place a test asks what machine it is on: an executable runs on one alone.
-    let host = format!("{ARCH}-{OS}");
-    let is_target = TARGETS.iter().any(|&(target, _)| target == host);
+    let (target, mark) = here();
     library_beside("run_native");
     let wrong = side_by_side(&Suite::Run.corpus().cases(), |_, case| {
         let text = fs::read_to_string(case).unwrap();
         let expected = fs::read_to_string(case.with_extension("out")).unwrap();
         let file_name = case.file_name().unwrap().to_str().unwrap();
         let (name, above) = package("run_native", file_name, &text);
-        for (target, mark) in TARGETS {
-            let built = bootstrap(&above, &["build", "--target", target, &name]);
-            assert_eq!(transcript(built), "--- status 0\n", "{name} for {target}");
-            let folder = above.join(&name).join("build").join(target);
-            let path = folder.join(executable_name(&name, target));
-            executable(&path, mark);
-        }
-        if !is_target {
-            return String::new();
-        }
+        let built = bootstrap(&above, &["build", "--target", target, &name]);
+        assert_eq!(transcript(built), "--- status 0\n", "{name}");
+        let folder = above.join(&name).join("build").join(target);
+        executable(&folder.join(executable_name(&name, target)), mark);
         let given = transcript(ended(&mut native(&above, &name), &above));
         if given == expected {
             return String::new();
         }
-        format!("{name} for {host}:\n{given}expected:\n{expected}\n")
+        format!("{name}:\n{given}expected:\n{expected}\n")
     });
     let wrong = wrong.concat();
     assert!(wrong.is_empty(), "{wrong}");

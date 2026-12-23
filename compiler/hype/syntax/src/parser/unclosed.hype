@@ -1,0 +1,277 @@
+//! Which `{` of a text nothing closes, and where the item it is in ends, by how the lines are
+//! indented: an item that starts no deeper than one still open is no part of it. As rustc finds
+//! [the brace to report](https://github.com/rust-lang/rust/blob/master/compiler/rustc_parse/src/lexer/diagnostics.rs),
+//! which reads no further. Refused: the end of the file, which has each item below read as a
+//! statement of the one open, and be an error.
+
+use error.DEPTH_MAX
+use parser.Parser
+use std.alloc.Heap
+use std.cmp.{Ord, min}
+use std.iter.Iterator
+use std.marker.Copy
+use std.panic.panic
+use std.vec.Vec
+use token.TokenKind
+
+/// A `{` that nothing closes.
+@derive(Copy)
+pub struct Lost {
+    /// The first token of the item it is in, past its documentation.
+    item: usize,
+    pub brace: usize,
+}
+
+/// An item with such a `{`.
+@derive(Copy)
+pub struct Cut {
+    item: usize,
+    /// The first such `{`.
+    pub brace: usize,
+    /// The first token past the item.
+    pub end: usize,
+}
+
+/// What a text's braces lack, each list by where the items start.
+pub struct Unclosed {
+    lost: Vec[Lost],
+    cuts: Vec[Cut],
+    /// Whether each brace of the text closes one, is closed, or is one of `lost`.
+    pub is_known: bool,
+}
+
+/// A `{` that is still open.
+@derive(Copy)
+struct Brace {
+    at: usize,
+    /// Where its line's text starts, or where its item does if it opens the item's body, which may
+    /// stand under a `uses` on a line of its own: a `}` first on its line stands there too.
+    column: usize,
+}
+
+/// An item that no other one has ended.
+@derive(Copy)
+struct Open {
+    column: usize,
+    start: usize,
+    /// How many braces were open before it.
+    outer_count: usize,
+    /// The token past the last `}` of its own, where none is open.
+    end: Option[usize],
+    /// The first `{` of its own that nothing closes.
+    lost: Option[usize],
+    /// Whether only its attributes have been met, each on a line that starts as an item does.
+    is_marks: bool,
+}
+
+struct Scan { braces: Vec[Brace], items: Vec[Open], found: Unclosed }
+
+impl Unclosed {
+    pub fn new(heap: Heap) -> Unclosed {
+        Unclosed(lost: Vec.new(heap), cuts: Vec.new(heap), is_known: true)
+    }
+
+    /// The item that starts at a token, where a `{` in it is not closed.
+    pub fn cut_of(self: &Self, item: usize) -> Option[Cut] {
+        let cuts = self.cuts.as_slice()
+        let cut = cuts.get(cuts.count_before(|cut| cut.item < item))?
+        (cut.item == item).then(|| *cut)
+    }
+
+    /// Each `{` in the item that starts at a token, and in no item inside, that nothing closes.
+    pub fn braces_of(self: &Self, item: usize) -> &[Lost] {
+        let lost = self.lost.as_slice()
+        &lost[
+            lost.count_before(|lost| lost.item < item)..lost.count_before(|lost| lost.item <= item),
+        ]
+    }
+
+    /// With none where each `{` is closed, the braces lack a `{` instead, or they nest past what is
+    /// read, which is one error and no `{`'s.
+    pub fn find(heap: Heap, parser: &mut Parser) -> Unclosed {
+        let count = parser.token_count()
+        mut found = Unclosed.new(heap)
+        mut open = 0_usize
+        mut stray_count = 0_usize
+        for at in 0..count {
+            parser.seek(at)
+            match parser.kind() {
+                .LBrace => open += 1,
+                .RBrace if open == 0 => stray_count += 1,
+                .RBrace => open -= 1,
+                _ => { },
+            }
+        }
+        parser.seek(0)
+        found.is_known = open == 0 && stray_count == 0
+        if open <= stray_count {
+            return found
+        }
+        found.is_known = stray_count == 0
+        mut scan = Scan(braces: Vec.new(heap), items: Vec.new(heap), found: found.move())
+        mut line_column = 0_usize
+        mut read = 0_usize
+        mut docs = None
+        for at in 0..count - 1 {
+            parser.seek(at)
+            let kind = parser.kind()
+            let start = parser.start_at(at)
+            let line_end = parser.text_between(read, start).rfind('\n')
+            let is_first = at == 0 || line_end is Some(_)
+            if is_first {
+                line_column = match line_end {
+                    Some(line_end) => start - (read + line_end + 1),
+                    None => start,
+                }
+            }
+            read = start
+            if is_first && is_item_line(parser, scan.items.last(), line_column) {
+                scan.start(at, docs else at, line_column, kind == TokenKind.At)
+            }
+            match kind {
+                .Doc => docs = Some(docs else at),
+                .Newline => { },
+                _ => docs = None,
+            }
+            match kind {
+                .LBrace if scan.braces.len() == DEPTH_MAX => {
+                    parser.seek(0)
+                    mut found = Unclosed.new(heap)
+                    found.is_known = false
+                    return found
+                },
+                .LBrace => scan.open(at, line_column),
+                .RBrace => scan.close(at, is_first.then(|| line_column)),
+                _ => { },
+            }
+        }
+        parser.seek(0)
+        loop {
+            let item = scan.items.pop() else { break }
+            scan.finish(item, count - 1)
+        }
+        mut found = scan.found.move()
+        found.lost.as_mut_slice().sort_by(|a, b| {
+            if a.item == b.item { a.brace.cmp(&b.brace) } else { a.item.cmp(&b.item) }
+        })
+        found.cuts.as_mut_slice().sort_by(|a, b| a.item.cmp(&b.item))
+        found
+    }
+}
+
+/// Whether the line that starts here, at `column`, starts an item. A `comptime` starts one where it
+/// stands no deeper than the item before, and else a statement of that.
+fn is_item_line(parser: &Parser, before: Option[&Open], column: usize) -> bool {
+    if parser.at(TokenKind.KwComptime) && !(parser.nth(1) is .KwIf | .KwFor | .KwMatch) {
+        return match before {
+            Some(item) => column <= item.column,
+            None => true,
+        }
+    }
+    parser.at_item()
+}
+
+impl Scan {
+    fn last_item(self: &mut Self) -> Option[&mut Open] {
+        let count = self.items.len()
+        if count == 0 { None } else { Some(&mut self.items[count - 1]) }
+    }
+
+    /// An item starts at `at`, first on its line, and its documentation at `docs`.
+    fn start(self: &mut Self, at: usize, docs: usize, column: usize, is_marks: bool) {
+        let outer_count = self.braces.len()
+        if self.last_item() is Some(last) &&
+                last.is_marks &&
+                last.column == column &&
+                last.outer_count == outer_count {
+            last.is_marks = is_marks
+            return
+        }
+        loop {
+            let item = *(self.items.last() else { break })
+            if item.column < column {
+                break
+            }
+            self.items.pop().drop()
+            self.finish(item, docs)
+        }
+        // What was open in an item that ended is not any more.
+        let outer_count = self.braces.len()
+        self.items.push(Open(column:, start: at, outer_count:, end: None, lost: None, is_marks:))
+    }
+
+    fn open(self: &mut Self, at: usize, line_column: usize) {
+        mut column = line_column
+        let count = self.braces.len()
+        if self.last_item() is Some(item) && item.outer_count == count {
+            column = item.column
+            item.end = None
+        }
+        self.braces.push(Brace(at:, column:))
+    }
+
+    /// Closes the `{` that a `}` at `column`, where that is first on its line, stands under, or else
+    /// the last one open.
+    fn close(self: &mut Self, at: usize, column: Option[usize]) {
+        let count = self.braces.len()
+        if count == 0 {
+            self.found.is_known = false
+            return
+        }
+        mut closed = count - 1
+        if column is Some(column) {
+            for back in 1..=count {
+                if self.braces[count - back].column == column {
+                    closed = count - back
+                    break
+                }
+            }
+        }
+        while self.braces.len() > closed + 1 {
+            self.lose(at)
+        }
+        self.end_inside(closed, at)
+        self.braces.pop().drop()
+        if self.last_item() is Some(item) && item.outer_count == closed {
+            item.end = Some(at + 1)
+        }
+    }
+
+    /// Ends each item that starts inside the `{` at a position, before the token `at`.
+    fn end_inside(self: &mut Self, brace: usize, at: usize) {
+        loop {
+            let item = *(self.items.last() else { break })
+            if item.outer_count <= brace {
+                break
+            }
+            self.items.pop().drop()
+            self.finish(item, at)
+        }
+    }
+
+    /// The last `{` open is one that nothing closes, as the token `at` is past it.
+    fn lose(self: &mut Self, at: usize) {
+        self.end_inside(self.braces.len() - 1, at)
+        let brace = (self.braces.pop() else { panic("a brace is open") }).at
+        let item = self.last_item() else {
+            self.found.is_known = false
+            return
+        }
+        item.lost = Some(min(item.lost else brace, brace))
+        let item = item.start
+        self.found.lost.push(Lost(item:, brace:))
+    }
+
+    /// `item`, whose last token is before `end`, is read.
+    fn finish(self: &mut Self, item: Open, end: usize) {
+        mut lost = item.lost
+        while self.braces.len() > item.outer_count {
+            let brace = (self.braces.pop() else { panic("a brace is open") }).at
+            lost = Some(min(lost else brace, brace))
+            self.found.lost.push(Lost(item: item.start, brace:))
+        }
+        if lost is Some(brace) {
+            self.found.cuts.push(Cut(item: item.start, brace:, end: item.end else end))
+        }
+    }
+}

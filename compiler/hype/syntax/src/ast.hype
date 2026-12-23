@@ -1,6 +1,6 @@
 //! The tree of a text.
 
-use error.SyntaxError
+use error.{SyntaxError, SyntaxErrorKind}
 use node.{Node, NodeId, NodeList}
 use parser.Parser
 use source.span.Span
@@ -50,7 +50,7 @@ impl Ast {
     /// As [`parse`](Self::parse), with a list as `unreadable` says.
     pub fn parse_as(heap: Heap, text: &Str, unreadable: Unreadable) -> Ast {
         mut ast = Ast.lexed(heap, text)
-        Parser.new(heap, &mut ast, text, unreadable).file()
+        Parser.new(heap, &mut ast, text, unreadable).file(heap)
         ast
     }
 
@@ -121,13 +121,20 @@ impl Ast {
     /// Whether what `node` holds before its `body` has an error, as the head of a function may.
     pub fn is_head_broken(self: &Self, text: &Str, node: NodeId, body: Option[NodeId]) -> bool {
         let start = self.span(text, node).start
-        // What is missing at the end of the head is told at the token after it.
+        // What is missing at the end of the head is told at the token after it, and that nothing closes
+        // the body at its `{`.
         let after = match body {
             Some(body) => self.first_token(body),
             None => TokenId.new(self.last_token(node).index() + 1),
         }
         let end = self.tokens.get(after).start
-        self.errors.iter().any(|error| start <= error.at.start && error.at.start <= end)
+        self.errors
+            .iter()
+            .any(
+                |error| start <= error.at.start &&
+                    (error.at.start < end ||
+                        error.at.start == end && error.kind != SyntaxErrorKind.Unclosed),
+            )
     }
 
     /// Whether `at` is in an item that holds an error itself, so what is wrong there may be so by that.
@@ -279,8 +286,14 @@ fn an_item_with_an_error_is_told_apart_from_the_rest(heap: Heap) {
         // What the lexer finds is of the item it is in.
         (text: "fn a() { `x }\nfn b() { }", broken: "fn a() { `x }", names: "a x "),
         (text: "fn a() { }\nfn { b }\nfn c() { }", broken: "fn { b }", names: "b "),
+        // It ends where the next starts.
+        (text: "fn a() {\nfn b() { }", broken: "fn a() {", names: "a "),
+        (
+            text: "impl A {\n    fn a() {\n        c {\n    }\n    fn b() { }\n}",
+            broken: "fn a() {\n        c {\n    }",
+            names: "a c ",
+        ),
         // What is in what is not known.
-        (text: "fn a() {\nfn b() { }", broken: "fn a() {\nfn b() { }", names: "a b a b "),
         (text: "fn a() { } }\nfn b() { }", broken: "fn a() { } }\nfn b() { }", names: "a b "),
         (text: "fn a() { }", broken: "", names: ""),
     ]
@@ -330,6 +343,9 @@ fn a_list_leaves_out_what_cannot_be_read(heap: Heap) {
 fn a_head_ends_at_the_body(heap: Heap) {
     for (text:, is_broken:) in &[
         (text: "fn a() { 1 + }", is_broken: false),
+        (text: "fn a() {", is_broken: false),
+        (text: "fn a(x: u8, ) {\n if x {\n }", is_broken: false),
+        (text: "fn a(x: ) {", is_broken: true),
         (text: "fn a(x: u8 { }", is_broken: true),
         (text: "fn a x: u8) { }", is_broken: true),
         (text: "fn a(x: ) { }", is_broken: true),

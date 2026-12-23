@@ -82,3 +82,68 @@ impl Give for &Maker {
         &self.count
     }
 }
+
+// What an impl puts in for a type parameter of its trait may come from any value given of the
+// parameter, be kept where the parameter is, and be given back as an associated type.
+trait Pick[T] {
+    type Item
+    fn pick(a: T, b: T) -> T
+    fn keep(into: &mut T, value: T)
+    fn item(self: &Self, value: T) -> Self.Item
+}
+
+impl Pick[&i64] for Maker {
+    type Item = &i64
+    fn pick(a: &i64, b: &i64) -> &i64 { if *a > *b { a } else { b } }
+    fn keep(into: &mut &i64, value: &i64) { *into = value }
+    fn item(self: &Self, value: &i64) -> &i64 { value }
+}
+
+impl[X] Pick[&X] for Held[X] {
+    type Item = &X
+    fn pick(a: &X, b: &X) -> &X { b }
+    fn keep(into: &mut &X, value: &X) { *into = value }
+    fn item(self: &Self, value: &X) -> &X { value }
+}
+
+// Each part of the argument comes from the same part.
+impl Pick[(left: &i64, right: &i64)] for ByPart {
+    type Item = &i64
+    fn pick(
+        a: (left: &i64, right: &i64),
+        b: (left: &i64, right: &i64),
+    ) -> (left: &i64, right: &i64) {
+        (left: a.left, right: b.right)
+    }
+    fn keep(into: &mut (left: &i64, right: &i64), value: (left: &i64, right: &i64)) {
+        into.left = value.left
+    }
+    fn item(self: &Self, value: (left: &i64, right: &i64)) -> &i64 { value.right }
+}
+
+struct ByPart { count: i64 }
+
+// An instance of its own, as the body reflects.
+struct ByName[X] { x: X }
+
+impl[X] Pick[&i64] for ByName[X] {
+    type Item = &i64
+    fn pick(a: &i64, b: &i64) -> &i64 {
+        let name = X.name
+        if *a > *b { a } else { b }
+    }
+    fn keep(into: &mut &i64, value: &i64) {
+        let name = X.name
+        *into = value
+    }
+    fn item(self: &Self, value: &i64) -> &i64 {
+        let name = X.name
+        value
+    }
+}
+
+fn by_name(a: &i64, b: &i64) -> i64 {
+    mut kept = a
+    ByName[i64].keep(&mut kept, b)
+    *ByName[i64].pick(a, kept) + *ByName(x: 1_i64).item(b)
+}

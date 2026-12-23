@@ -55,3 +55,45 @@ trait Make[T] { fn make(a: &i64, t: T) -> &i64 }
 src/main.hype:63:59: error: the result refers to `captures`, and a closure's result depends on what its `fn` type says alone
         let f: &fn(a: &i64, &i64) -> &i64 from a = |a, t| &own
                                                           ^^^^
+src/main.hype:85:18: error: the result refers to `b`, and what a result holds of a type parameter comes from the values given of that type alone
+            1 => b,
+                 ^
+src/main.hype:86:18: error: the result refers to `c`, and what a result holds of a type parameter comes from the values given of that type alone
+            2 => c,
+                 ^
+src/main.hype:87:18: error: the result refers to `self`, and what a result holds of a type parameter comes from the values given of that type alone
+            _ => self.held,
+                 ^^^^^^^^^
+src/main.hype:90:54: error: a reference from `b` is stored in what `into` reaches, which no signature can show: the function returns a new value instead
+    fn keep(self: &Self, into: &mut &i64, b: &i64) { *into = b }
+                                                     ^^^^^^^^^
+src/main.hype:95:18: error: the result refers to `c`, and a trait's associated type depends on what `self` and the trait's arguments refer to alone
+            2 => c,
+                 ^
+src/main.hype:96:18: error: the result refers to `self`, and a trait's associated type depends on what `self` and the trait's arguments refer to alone
+            _ => &self.own,
+                 ^^^^^^^^^
+src/main.hype:110:29: error: `first` ends while a reference to it is still used
+        picked = maker.pick(&first, far, far)
+                            ^^^^^^
+src/main.hype:113:5: note: it ends here
+    }
+    ^
+src/main.hype:112:27: error: `third` ends while a reference to it is still used
+        item = maker.item(&third, far, far)
+                          ^^^^^^
+src/main.hype:113:5: note: it ends here
+    }
+    ^
+src/main.hype:131:60: error: the result refers to `X`, and the trait's signature, which a caller goes by, does not show that
+    fn pick(self: &Self, a: &i64, b: X, c: &i64) -> &i64 { self.x.word() }
+                                                           ^^^^^^^^^^^^^
+src/main.hype:133:60: error: the result refers to `X`, and the trait's signature, which a caller goes by, does not show that
+    fn item(self: &Self, a: &i64, b: X, c: &i64) -> &i64 { self.x.word() }
+                                                           ^^^^^^^^^^^^^
+src/main.hype:143:9: error: the result refers to `c`, and a trait's associated type depends on what `self` and the trait's arguments refer to alone
+        c
+        ^
+src/main.hype:149:6: note: found in the instance `<Maybe[X] as Pick[&X, i64]>.item[i64]`
+    *empty.item(a, 1_i64, a)
+     ^^^^^^^^^^^^^^^^^^^^^^^

@@ -198,15 +198,28 @@ fn an_item_with_a_syntax_error_has_no_other_and_the_rest_has_its_own(heap: Heap)
 
                 """,
         ),
-        // Nothing is known of what is where, and of the other file it is.
+        // Which braces pair up is not known, so what is wrong in a body of that file is not told, and
+        // what the file declares is known.
         (
             manifest: named,
             main: "use b.one\nfn a() -> u8 { one() }\nfn c() -> u8 { true }",
-            b: "fn z() {\npub fn one() -> bool { 1 }",
+            b: "fn z() { } }\npub fn one() -> bool { 1 }",
             told: """
+                main:2:16: error: expected `u8`, found `bool`
                 main:3:16: error: expected `u8`, found `bool`
-                b:2:1: error: an item cannot stand inside a body
-                b:2:27: error: expected `}`, found the end of the file
+                b:1:12: error: expected an item, found `}`
+
+                """,
+        ),
+        // What stands below an item that lacks a `}` is known.
+        (
+            manifest: named,
+            main: "use b.one\nfn a() -> u8 { one() }",
+            b: "fn z() -> u8 {\n if true {\n true\n}\npub fn one() -> bool { 1 }",
+            told: """
+                main:2:16: error: expected `u8`, found `bool`
+                b:2:10: error: nothing closes this `{`
+                b:5:24: error: expected `bool`, found an integer
 
                 """,
         ),

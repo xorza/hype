@@ -344,6 +344,7 @@ fn nesting_past_the_bound_is_one_error() {
         std::format!("fn f() {{ a{} }}", " = a".repeat(5000)),
         std::format!("fn f() {{ {} }}", "if a { } else ".repeat(5000)),
         "trait A { ".repeat(5000),
+        std::format!("fn f() {{\n {}a", "-".repeat(5000)),
         std::format!("struct S {{ {} }}", "comptime for a in b { ".repeat(5000)),
         std::format!("fn f() {{ {} }}", "|a| ".repeat(5000)),
         std::format!("fn f() {{ {} }}", "|move ".repeat(5000)),

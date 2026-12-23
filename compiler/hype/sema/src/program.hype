@@ -34,7 +34,7 @@ use program.record.{Meaning, Record}
 use program.reported.Reported
 use program.result_source.{NO_SOURCES, ResultSource}
 use program.shape.Shape
-use program.signature.{Arity, ImplResult, Signature}
+use program.signature.{Arity, Signature}
 use program.solve.{Goal, Source, Step, Unmet}
 use program.specialize.InstanceErrors
 use program.subst.fill
@@ -215,8 +215,9 @@ pub struct Program {
     /// Whether each trait a `dyn` is made of is one a table holds every function of, and
     /// where not, the first function it cannot hold and why: asked once a body makes one.
     pub dyn_refusals: Map[DefId, Option[(def: DefId, why: DynWhy)]],
-    /// What a trait states of the result of each function of an impl of it.
-    pub impl_results: Map[DefId, ImplResult],
+    /// The trait's function that each function of an impl gives, for what the impl has the trait's
+    /// parameters stand for: what a caller knows it by.
+    pub trait_fns: Map[DefId, Instance],
     /// What each closure captures, as a tuple of a field for each, by the name it has in
     /// the body: `&T`, `&mut T` or `T`, in the types of the body's own parameters. `()`
     /// where it captures nothing.
@@ -399,7 +400,7 @@ impl Program {
             vtable_runs: Vec.new(heap),
             vtable_slots: Vec.new(heap),
             dyn_refusals: Map.new(heap),
-            impl_results: Map.new(heap),
+            trait_fns: Map.new(heap),
             closure_captures: Map.new(heap),
             closure_effects: Map.new(heap),
             intrinsics: Map.new(heap),

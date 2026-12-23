@@ -29,7 +29,7 @@ use crate::program::error::{Access, Ended, Lent, Outlived, ResultRule, SemaError
 use crate::program::generic_param::ParamOrigin;
 use crate::program::package::Symbol;
 use crate::program::result_source::{ResultOf, ResultSource};
-use crate::program::signature::{ImplResult, Signature};
+use crate::program::signature::Signature;
 use crate::program::ty::{Arg, ArgsId, FnTy, TyId, TyKind};
 
 mod assoc_regions;
@@ -754,7 +754,7 @@ impl<'a> Borrowck<'a> {
         }
         self.known_by_params(&mut known);
         for (nth, region) in (0..).zip(self.regions.iter(self.regions.of_local(Mir::RESULT))) {
-            if self.is_of_param(nth) {
+            if self.param_region(nth).is_some() {
                 continue;
             }
             for &source in self.sources_at(nth) {
@@ -871,7 +871,10 @@ impl<'a> Borrowck<'a> {
             let at = self.location(self.node(self.blame(long, short)));
             let (from, owner) = (self.param_name(param), self.regions.local_of(short));
             errors.push(if owner == Mir::RESULT {
-                let rule = self.result_rule(short);
+                let rule = match self.result_rule(short) {
+                    ResultRule::Assoc | ResultRule::Param => ResultRule::Unseen,
+                    rule => rule,
+                };
                 let can_name = rule.gives_way();
                 SemaError::ResultSource {
                     at,
@@ -909,7 +912,10 @@ impl<'a> Borrowck<'a> {
         if local != Mir::RESULT {
             return may_hide && self.lent.iter().all(|&(lent, _)| lent != param);
         }
-        let mut is_held = may_hide;
+        if may_hide || self.param_region(position).is_some() {
+            return may_hide;
+        }
+        let mut is_held = false;
         for source in self.sources_at(position) {
             let ty = mir.locals[Mir::param(source.param())].ty;
             self.params_held(ty, |held| is_held |= held == param);
@@ -917,13 +923,12 @@ impl<'a> Borrowck<'a> {
         is_held
     }
 
-    /// What the region at a position of the result's depends on.
+    /// What the region at a position of the result's, which the signature writes, depends on.
     fn sources_at(&self, position: u32) -> &'a [ResultSource] {
         if self.is_given(position) {
             return &[ResultSource::Inner(0)];
         }
-        let sources = &self.program.result_sources[self.signature.result_from];
-        self.hidden_sources(position).unwrap_or(sources)
+        &self.program.result_sources[self.signature.result_from]
     }
 
     /// The name of the type parameter at a position among those in scope.
@@ -939,27 +944,6 @@ impl<'a> Borrowck<'a> {
         self.program.positions[self.signature.given].contains(&position)
     }
 
-    /// What the region at a position of the result's depends on where the function is of an
-    /// impl whose trait's own signature does not write it: it is of what the impl gives for an
-    /// associated type or a parameter.
-    fn hidden_sources(&self, position: u32) -> Option<&'a [ResultSource]> {
-        if let Root::Closure(_) = self.root {
-            return None;
-        }
-        let &ImplResult { declared, from } = self.program.impl_results.get(&self.declared_def())?;
-        let mut next = 0;
-        let mut is_hidden = false;
-        let ret = self.signature.ret;
-        self.program
-            .declared_regions(declared, ret, &mut |region, count| {
-                if (next..next + count).contains(&position) {
-                    is_hidden = !matches!(region, DeclaredRegion::Written { .. });
-                }
-                next += count;
-            });
-        is_hidden.then(|| &self.program.result_sources[from])
-    }
-
     /// The function as it is declared, of an instance the one it is of.
     fn declared_def(&self) -> DefId {
         let instance = self.program.specialized(self.def);
@@ -972,14 +956,13 @@ impl<'a> Borrowck<'a> {
         let results = self.regions.of_local(Mir::RESULT);
         let position = (0..results.len()).find(|&nth| self.regions.nth(results, nth) == short);
         let position = position.expect("a region of the result");
-        if self.is_of_param(position) {
-            return ResultRule::Param;
+        match self.param_region(position) {
+            Some(DeclaredRegion::Assoc { .. }) => return ResultRule::Assoc,
+            Some(_) => return ResultRule::Param,
+            None => {}
         }
         if self.is_given(position) {
             return ResultRule::Given;
-        }
-        if self.hidden_sources(position).is_some() {
-            return ResultRule::Assoc;
         }
         let program = self.program;
         if let Root::Closure(_) = self.root {
