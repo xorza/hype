@@ -171,15 +171,27 @@ impl Memory {
 
     /// Holds `bytes`, every one set, aligned to `align`, for as long as the memory is, as an
     /// executable holds its data: outside the calls' bound, as that is outside its stack.
-    pub(crate) fn data(&mut self, bytes: &[u8], align: u64) -> Pointer {
+    /// `pointers` are those among the bytes, each at its offset.
+    pub(crate) fn data(
+        &mut self,
+        bytes: &[u8],
+        align: u64,
+        pointers: Vec<(u64, Pointer)>,
+    ) -> Pointer {
+        let mut bytes = bytes.to_vec();
+        for &(at, pointer) in &pointers {
+            let at = usize::try_from(at).expect("inside the bytes");
+            bytes[at..at + Self::POINTER_SIZE as usize]
+                .copy_from_slice(&pointer.offset.to_le_bytes());
+        }
         let id = AllocationId::new(index::from_usize(self.data.len()));
         let life = self.begin_life();
         self.data.push(Allocation {
-            bytes: bytes.to_vec(),
             align,
             is_set: vec![true; bytes.len()],
+            bytes,
             life,
-            pointers: Vec::new(),
+            pointers,
         });
         Pointer {
             base: Base::Data(id),
@@ -478,24 +490,42 @@ impl Memory {
         Ok(())
     }
 
-    /// Appends the `size` bytes from `at` on to `out`, one that is not set, as the padding of
-    /// a struct, as zero.
-    pub(crate) fn copy_out(
-        &self,
-        at: Pointer,
-        size: u64,
-        out: &mut Vec<u8>,
-    ) -> Result<(), Undefined> {
+    /// The `size` bytes from `at` on, one that is not set, as the padding of a struct, as zero,
+    /// and one of a pointer too.
+    pub(crate) fn copied_out(&self, at: Pointer, size: u64) -> Result<Vec<u8>, Undefined> {
         let range = self.range(at, size)?;
         let allocation = self.allocation(at.base);
         let bytes = allocation.bytes[range.clone()].iter();
         let set = allocation.is_set[range].iter();
-        out.extend(
-            bytes
-                .zip(set)
-                .map(|(&byte, &is_set)| if is_set { byte } else { 0 }),
-        );
-        Ok(())
+        let mut out: Vec<u8> = bytes
+            .zip(set)
+            .map(|(&byte, &is_set)| if is_set { byte } else { 0 })
+            .collect();
+        for (at, _) in self.pointers(at, size) {
+            let at = usize::try_from(at).expect("inside the bytes");
+            out[at..at + Self::POINTER_SIZE as usize].fill(0);
+        }
+        Ok(out)
+    }
+
+    /// The pointers whole among the `size` bytes from `at` on, each at its offset from there.
+    pub(crate) fn pointers(&self, at: Pointer, size: u64) -> impl Iterator<Item = (u64, Pointer)> {
+        let end = at.offset + size;
+        self.allocation(at.base)
+            .pointers
+            .iter()
+            .filter(move |&&(offset, _)| offset >= at.offset && offset + Self::POINTER_SIZE <= end)
+            .map(move |&(offset, pointer)| (offset - at.offset, pointer))
+    }
+
+    /// Which of the memory's data `at` points into, by the order it was held in, or `None` for
+    /// another place, whose life has not ended.
+    pub(crate) fn data_at(&self, at: Pointer) -> Result<Option<usize>, Undefined> {
+        self.range(at, 0)?;
+        Ok(match at.base {
+            Base::Data(id) => Some(index::to_usize(id.index())),
+            _ => None,
+        })
     }
 
     /// Whether a byte of a pointer is among the `size` bytes from `at` on.
@@ -922,12 +952,20 @@ mod tests {
         assert_eq!(memory.enter(sized([8, Memory::BYTES_MAX - 24])), Ok(0));
     }
 
+    /// `at`, moved on by `offset`.
+    fn at_offset(at: Pointer, offset: u64) -> Pointer {
+        Pointer {
+            offset: at.offset + offset,
+            ..at
+        }
+    }
+
     #[test]
     fn data_is_read_and_never_written_outside_the_bound_of_the_calls() {
         let mut memory = Memory::default();
         assert!(memory.is_empty());
-        let text = memory.data(b"hi!", 1);
-        let empty = memory.data(b"", 1);
+        let text = memory.data(b"hi!", 1, Vec::new());
+        let empty = memory.data(b"", 1, Vec::new());
         assert!(!memory.is_empty());
         assert_eq!(memory.bytes(text, 3), Ok(&b"hi!"[..]));
         let rest = Pointer { offset: 1, ..text };
@@ -937,7 +975,7 @@ mod tests {
         assert_eq!(memory.bytes(empty, 1), Err(Undefined::OutOfBounds));
         // The whole bound is a call's, and data is held while it runs too.
         assert_eq!(memory.enter(sized([Memory::BYTES_MAX - 16])), Ok(0));
-        let words = memory.data(&[1, 0, 0, 0, 2, 0, 0, 0], 4);
+        let words = memory.data(&[1, 0, 0, 0, 2, 0, 0, 0], 4, Vec::new());
         assert_eq!(memory.aligned(words, 4), Ok(()));
         assert_eq!(memory.aligned(words, 8), Err(Undefined::Misaligned));
         let local = at(&memory, AllocationId::new(0), 0);
@@ -952,10 +990,24 @@ mod tests {
         ] {
             assert_eq!(written, Err(Undefined::ReadOnly));
         }
+        // A pointer in it is read as any other, and taken out as zeros.
+        let table = memory.data(&[7; 12], 8, Vec::from([(4, rest)]));
+        assert_eq!(memory.read_pointer(at_offset(table, 4)), Ok(rest));
+        let taken = [7, 7, 7, 7, 0, 0, 0, 0, 0, 0, 0, 0];
+        assert_eq!(memory.copied_out(table, 12), Ok(Vec::from(taken)));
+        let found: Vec<_> = memory.pointers(at_offset(table, 2), 10).collect();
+        assert_eq!(found, [(2, rest)]);
+        assert_eq!(memory.pointers(table, 11).count(), 0);
+        assert_eq!(memory.pointers(at_offset(table, 5), 7).count(), 0);
+        // The text is the first held, and the table the fourth.
+        assert_eq!(memory.data_at(rest), Ok(Some(0)));
+        assert_eq!(memory.data_at(table), Ok(Some(3)));
+        assert_eq!(memory.data_at(local), Ok(None));
         // Past its end is said first, and no byte is none of it.
         assert_eq!(memory.write(rest, 4, 1), Err(Undefined::OutOfBounds));
         assert_eq!(memory.write_bytes(text, b""), Ok(()));
         memory.leave(0);
+        assert_eq!(memory.data_at(local), Err(Undefined::Dead));
         assert_eq!(memory.bytes(text, 3), Ok(&b"hi!"[..]));
     }
 

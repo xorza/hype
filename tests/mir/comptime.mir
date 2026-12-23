@@ -96,3 +96,37 @@ bb0:
     _0 = *_1
     StorageDead(_1)
     return
+main.NAMES
+    _0: Array[&Str, 2]
+bb0:
+    _0 = ["a", "b\n"]
+    return
+main.name
+    _0: &Str
+    _1: usize i
+    _2: &Array[&Str, 2]
+    _3: usize
+    _4: usize
+    _5: bool
+bb0:
+    StorageLive(_2)
+    _2 = &const main.NAMES
+    StorageLive(_3)
+    _3 = _1
+    StorageLive(_4)
+    _4 = Len(*_2)
+    StorageLive(_5)
+    _5 = Lt(_3, _4)
+    assert(_5, "index out of bounds") -> bb1
+bb1:
+    _0 = (*_2)[_3]
+    StorageDead(_5)
+    StorageDead(_4)
+    StorageDead(_3)
+    StorageDead(_2)
+    return
+main.table
+    _0: &(one: &[&Str], three: &[&Mixed], two: &u16)
+bb0:
+    _0 = &const (one: &[&Str], three: &[&Mixed], two: &u16) "00000000000000000200000000000000000000000000000001000000000000000000000000000000" (0: const Array[&Str, 2] "0000000000000000010000000000000000000000000000000200000000000000" (0: "x", 16: "yz"), 16: const Array[&Mixed, 1] "0000000000000000" (0: const main.MIXED), 32: const u16 "0201")
+    return

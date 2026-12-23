@@ -1,15 +1,15 @@
-use machine.memory.{AllocationId, BYTES_MAX, Full, Memory, Pointer}
+use machine.memory.{AllocationId, BYTES_MAX, Full, Memory, Pointer, Written}
 use mir.{Block, BlockId, ENTRY, LocalId, Mir, Operand, Place, RESULT, Rvalue}
 use program.Program
 use program.adt.{option_variants, variants_of}
-use program.comptime_value.GlobalId
+use program.comptime_value.{Constant, GlobalId, GlobalLink, LinkTarget}
 use program.def.DefId
 use program.instance.{Instance, InstanceId}
 use program.instances.instance
 use program.intrinsic.Intrinsic
 use program.lang.PLACED
 use program.layouts.{
-    array_len, elem, field_slot, layout, range_ty, repr, second_word, stride, tag,
+    array_len, elem, field_slot, holds_table, layout, range_ty, repr, second_word, stride, tag,
     variant_field_slot,
 }
 use program.ownership.is_unsized
@@ -18,7 +18,7 @@ use program.ty.{TyId, TyKind}
 use program.vtable.{VTableId, vtable, vtable_slot, vtable_ty}
 use source.span.Location
 use std.alloc.Heap
-use std.cmp.Eq
+use std.cmp.{Eq, Ord}
 use std.convert.From
 use std.fmt.Show
 use std.iter.Iterator
@@ -59,18 +59,19 @@ pub struct Machine {
     texts: Map[Symbol, Pointer],
     /// Where the program's data is that the run reached.
     globals: Map[GlobalId, Pointer],
+    /// What each of the memory's data is, in the order held: `None` for what is no program's.
+    held: Vec[Option[LinkTarget]],
     /// Where the result of the function called first is, once it returned.
     result: Option[Pointer],
 }
 
 /// What the function called first returned, as comptime keeps it.
-@derive(Copy, Eq)
 pub enum Returned {
     /// A number, a `bool`, `()`, or a `&Str` that is a string literal's text whole.
     Value(value: Value),
-    /// A value of no reference, whose bytes are written out.
-    Bytes,
-    /// A value that refers to memory, which no value or bytes stand for.
+    /// A value whose references are all to data of the program.
+    Constant(value: Constant),
+    /// A value that refers to a block of the heap or to a function, which no data stands for.
     Reference,
 }
 
@@ -155,6 +156,7 @@ impl Machine {
             panic_text: Vec.new(heap),
             texts: Map.new(heap),
             globals: Map.new(heap),
+            held: Vec.new(heap),
             result: None,
         )
     }
@@ -176,7 +178,8 @@ impl Machine {
             assert(Machine.size(program, given) == 0)
         }
         // Where the effects `main` uses are implemented, each of no bytes.
-        let implementation = self.memory.data(&[], 1)
+        let implementation = self.memory.data(&[], 1, Vec.new(program.heap))
+        self.held.push(None)
         if self.enter(program, entry) is Err(_) {
             let at = program.def_location(instance(program, entry).def)
             return Outcome.TooDeep(at)
@@ -599,17 +602,14 @@ impl Machine {
 
     /// Where the text of a string literal is, and its length.
     fn literal(self: &mut Self, program: &Program, text: Symbol) -> (pointer: Pointer, len: u64) {
-        let len = Machine.text_len(program, text)
+        let len = program.text_len(text)
         if self.texts.get(&text) is Some(at) {
             return (pointer: *at, len:)
         }
-        let at = self.memory.data(program.text(text).as_bytes(), 1)
+        let at = self.memory.data(program.text(text).as_bytes(), 1, Vec.new(program.heap))
+        self.held.push(Some(LinkTarget.Text(text)))
         self.texts.insert(text, at).drop()
         (pointer: at, len:)
-    }
-
-    fn text_len(program: &Program, text: Symbol) -> u64 {
-        u64.checked_from(program.text(text).len()) else { panic("a `usize` is 64 bits at most") }
     }
 
     /// Where the program's data `global` is.
@@ -617,9 +617,20 @@ impl Machine {
         if self.globals.get(&global) is Some(at) {
             return *at
         }
-        let (ty:, bytes:) = program.global(global)
+        let (ty:, bytes:, links:) = program.global(global)
         let layout = layout(program, ty) else { panic("a constant's type is no error") }
-        let at = self.memory.data(bytes, layout.align)
+        // Data refers only to what was made before it, so this ends.
+        mut pointers = Vec.new(program.heap)
+        for link in links {
+            mut to = match link.target {
+                .Text(text) => self.literal(program, text).pointer,
+                .Global(global) => self.global(program, global),
+            }
+            to.offset = link.offset
+            pointers.push(Written(at: link.at, to:))
+        }
+        let at = self.memory.data(bytes, layout.align, pointers.move())
+        self.held.push(Some(LinkTarget.Global(global)))
         self.globals.insert(global, at).drop()
         at
     }
@@ -730,60 +741,68 @@ impl Machine {
         }
     }
 
-    /// What the function called first returned, of the type `ty`: a value, or its bytes,
-    /// which are appended to `bytes`, padding as zeros.
-    pub fn result(
-        self: &Self,
-        program: &Program,
-        ty: TyId,
-        bytes: &mut Vec[u8],
-    ) -> Result[Returned, Undefined] {
+    /// What the function called first returned, of the type `ty`.
+    pub fn result(self: &Self, program: &Program, ty: TyId) -> Result[Returned, Undefined] {
+        if holds_table(program, ty) {
+            return Ok(Returned.Reference)
+        }
         let at = self.result else { panic("the function called first returned") }
         let size = Machine.size(program, ty)
         match repr(program, ty) {
-            .Pair(..) => {
-                let pointee = match program.types[ty] {
-                    .Ref(pointee:, ..) => pointee,
-                    // Where its closure is, in the run that made it.
-                    .Fn(..) => return Returned.Reference,
-                    _ => panic("a pair is a reference to a value of no size known, or a `fn`"),
-                }
-                // A slice is of an array the run made, which ends with it.
-                if program.types[pointee] != TyKind.StrTy {
+            .Scalar(.Pointer) | .Pair(..) | .Aggregate => { },
+            .Scalar(scalar) => {
+                // The address of a pointer, which no number is known for.
+                if self.memory.has_pointers(at, size) {
                     return Ok(Returned.Reference)
                 }
-                let pointer = self.memory.read_pointer(at)?
-                mut len = at
-                len.offset += PAIR_SECOND
-                let len = self.memory.read(len, USIZE.size())?
-                for (key: text, value: bytes) in &self.texts {
-                    if *bytes == pointer && Machine.text_len(program, *text) == len {
-                        return Ok(Returned.Value(Value.Text(*text)))
-                    }
-                }
-                return Ok(Returned.Reference)
-            },
-            _ => { },
-        }
-        if self.memory.has_pointers(at, size) {
-            return Ok(Returned.Reference)
-        }
-        match repr(program, ty) {
-            .Scalar(.Pointer) => Ok(Returned.Reference),
-            .Scalar(scalar) => {
                 let bits = self.memory.read(at, scalar.size())?
                 let bits = match scalar {
                     .Int(ty) => extend(ty, bits),
                     _ => bits,
                 }
-                Ok(Returned.Value(scalar.value(bits)))
+                return Ok(Returned.Value(scalar.value(bits)))
             },
-            .Aggregate => {
-                self.memory.copy_out(at, size, bytes)?
-                Ok(Returned.Bytes)
-            },
-            .Pair(..) => unreachable(),
         }
+        mut links = Vec.new(program.heap)
+        for pointer in &self.memory.pointers(at, size) {
+            let held = match self.memory.data_at(pointer.to)? {
+                Some(nth) => self.held[nth],
+                None => None,
+            }
+            let target = held else { return Ok(Returned.Reference) }
+            links.push(GlobalLink(at: pointer.at, target:, offset: pointer.to.offset))
+        }
+        links.as_mut_slice().sort_by(|a, b| a.at.cmp(&b.at))
+        if self.whole_text(program, ty, links.as_slice())? is Some(text) {
+            return Ok(Returned.Value(Value.Text(text)))
+        }
+        let bytes = self.memory.copied_out(at, size)?
+        Ok(Returned.Constant(Constant(bytes: bytes.move(), links: links.move())))
+    }
+
+    /// The text the result of the type `ty` refers to, whose references are `links`, where it is
+    /// the whole of one.
+    fn whole_text(
+        self: &Self,
+        program: &Program,
+        ty: TyId,
+        links: &[GlobalLink],
+    ) -> Result[Option[Symbol], Undefined] {
+        let is_text = match program.types[ty] {
+            .Ref(pointee:, ..) => program.types[pointee] == TyKind.StrTy,
+            _ => false,
+        }
+        if !is_text || links.len() != 1 || links[0].offset != 0 {
+            return Ok(None)
+        }
+        let text = match links[0].target {
+            .Text(text) => text,
+            .Global(..) => return Ok(None),
+        }
+        mut len = self.result else { panic("the function called first returned") }
+        len.offset += PAIR_SECOND
+        let len = self.memory.read(len, USIZE.size())?
+        Ok(if len == program.text_len(text) { Some(text) } else { None })
     }
 
     fn assign(

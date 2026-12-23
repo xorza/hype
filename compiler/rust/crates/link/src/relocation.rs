@@ -12,16 +12,37 @@ pub struct Relocation {
     pub addend: i64,
 }
 
-/// Four bytes of a datum that hold the distance from the datum's start to a function, with a
-/// sign: so a table of functions holds no address, and nothing is moved as it is loaded, as
-/// Swift's metadata holds relative pointers
-/// ([Swift ABI: type metadata](https://github.com/swiftlang/swift/blob/main/docs/ABI/TypeMetadata.rst)).
+/// A place in a datum that the linker fills in.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub struct DataRelocation {
     pub datum: DatumId,
-    /// Where the four bytes are in the datum.
+    /// Where the bytes are in the datum.
     pub offset: u32,
-    pub target: FunctionId,
+    pub target: DataTarget,
+}
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum DataTarget {
+    /// Four bytes: the distance from the datum's start to a function, with a sign. So a table of
+    /// functions holds no address, and nothing is moved as it is loaded, as Swift's metadata
+    /// holds relative pointers
+    /// ([Swift ABI: type metadata](https://github.com/swiftlang/swift/blob/main/docs/ABI/TypeMetadata.rst)).
+    Distance(FunctionId),
+    /// Eight bytes, at a multiple of 8 of a datum of [`DatumKind::Addresses`]: the address
+    /// `offset` bytes into a datum, which a program reads as a pointer of its own.
+    ///
+    /// [`DatumKind::Addresses`]: crate::DatumKind::Addresses
+    Address { datum: DatumId, offset: u32 },
+}
+
+impl DataTarget {
+    /// How many bytes are filled in.
+    pub(crate) const fn size(self) -> u32 {
+        match self {
+            Self::Distance(_) => 4,
+            Self::Address { .. } => 8,
+        }
+    }
 }
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]

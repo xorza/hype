@@ -55,19 +55,16 @@ pub fn evaluate(
     mut machine = Machine.new(program.heap, program.limits.fuel, COMPTIME_CALLS_MAX)
     let error = match machine.call(program, instance) {
         .Returned => {
-            mut bytes = Vec.new(program.heap)
-            match machine.result(program, ty, &mut bytes) {
+            match machine.result(program, ty) {
                 Ok(.Value(value)) => {
                     let value = ComptimeValue.Value(program.values.intern(value))
                     return Comptime(ty:, value:)
                 },
-                Ok(.Bytes) => {
-                    let global = program.push_global(Some(def), ty, bytes.as_slice())
+                Ok(.Constant(value)) => {
+                    let global = program.push_global(Some(def), ty, &value)
                     let value = ComptimeValue.Global(global)
                     return Comptime(ty:, value:)
                 },
-                // Data that refers to other data waits for the linker's relocations of
-                // it.
                 Ok(.Reference) => SemaError.Unsupported(program.def_location(def)),
                 Err(what) => SemaError.ComptimeUndefined(
                     def:,

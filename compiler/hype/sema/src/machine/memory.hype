@@ -68,8 +68,8 @@ pub struct Allocation {
 }
 
 /// A pointer written to an allocation, and the offset it is at.
-@derive(Copy)
-struct Written { at: u64, to: Pointer }
+@derive(Copy, Eq)
+pub struct Written { pub at: u64, pub to: Pointer }
 
 /// A place in memory: in an allocation, during one of its lives.
 @derive(Copy, Eq)
@@ -230,16 +230,26 @@ impl Memory {
 
     /// Holds `bytes`, every one set, aligned to `align`, for as long as the memory is, as an
     /// executable holds its data: outside the calls' bound, as that is outside its stack.
-    pub fn data(self: &mut Self, bytes: &[u8], align: u64) -> Pointer {
+    /// `pointers` are those among the bytes, each at its offset.
+    pub fn data(self: &mut Self, bytes: &[u8], align: u64, pointers: Vec[Written]) -> Pointer {
         let id = AllocationId.new(self.data.len())
         let life = self.begin_life()
+        mut bytes = Vec.from_slice(self.on, bytes)
+        for pointer in &pointers {
+            mut left = pointer.to.offset
+            for at in pointer.at..pointer.at + POINTER_SIZE {
+                bytes[usize.from(at)] = u8.from(left & 0xff)
+                left = left >> 8
+            }
+        }
+        let is_set = Vec.filled(self.on, bytes.len(), true)
         self.data.push(
             Allocation(
-                bytes: Vec.from_slice(self.on, bytes),
+                bytes: bytes.move(),
                 align:,
-                is_set: Vec.filled(self.on, bytes.len(), true),
+                is_set: is_set.move(),
                 life:,
-                pointers: Vec.new(self.on),
+                pointers: pointers.move(),
             ),
         )
         Pointer(base: Base.Data(id), life:, offset: 0)
@@ -526,20 +536,43 @@ impl Memory {
         Ok(())
     }
 
-    /// Appends the `size` bytes from `at` on to `out`, one that is not set, as the padding of
-    /// a struct, as zero.
-    pub fn copy_out(
-        self: &Self,
-        at: Pointer,
-        size: u64,
-        out: &mut Vec[u8],
-    ) -> Result[(), Undefined] {
+    /// The `size` bytes from `at` on, one that is not set, as the padding of a struct, as zero,
+    /// and one of a pointer too.
+    pub fn copied_out(self: &Self, at: Pointer, size: u64) -> Result[Vec[u8], Undefined] {
         let range = self.range(at, size)?
         let allocation = self.allocation(at.base)
+        mut out = Vec.new(self.on)
         for nth in range.start()..range.end() {
             out.push(if allocation.is_set[nth] { allocation.bytes[nth] } else { 0_u8 })
         }
-        Ok(())
+        for pointer in &self.pointers(at, size) {
+            for at in pointer.at..pointer.at + POINTER_SIZE {
+                out[usize.from(at)] = 0
+            }
+        }
+        Ok(out.move())
+    }
+
+    /// The pointers whole among the `size` bytes from `at` on, each at its offset from there.
+    pub fn pointers(self: &Self, at: Pointer, size: u64) -> Vec[Written] {
+        let end = at.offset + size
+        mut whole = Vec.new(self.on)
+        for pointer in &self.allocation(at.base).pointers {
+            if pointer.at >= at.offset && pointer.at + POINTER_SIZE <= end {
+                whole.push(Written(at: pointer.at - at.offset, to: pointer.to))
+            }
+        }
+        whole.move()
+    }
+
+    /// Which of the memory's data `at` points into, by the order it was held in, or `None` for
+    /// another place, whose life has not ended.
+    pub fn data_at(self: &Self, at: Pointer) -> Result[Option[usize], Undefined] {
+        self.range(at, 0)?.drop()
+        Ok(match at.base {
+            .Data(id) => Some(id.index()),
+            _ => None,
+        })
     }
 
     /// Whether a byte of a pointer is among the `size` bytes from `at` on.
@@ -824,12 +857,19 @@ fn an_allocation_begins_unset_and_within_the_bound(heap: Heap) {
     assert(memory.live_count == 3)
 }
 
+/// `at`, moved on by `offset`.
+fn at_offset(at: Pointer, offset: u64) -> Pointer {
+    mut moved = at
+    moved.offset += offset
+    moved
+}
+
 @test
 fn data_is_read_and_never_written_outside_the_bound_of_the_calls(heap: Heap) {
     mut memory = Memory.new(heap)
     assert(memory.is_empty())
-    let text = memory.data("hi!".as_bytes(), 1)
-    let empty = memory.data(&[], 1)
+    let text = memory.data("hi!".as_bytes(), 1, Vec.new(heap))
+    let empty = memory.data(&[], 1, Vec.new(heap))
     assert(!memory.is_empty())
     assert(memory.read(text, 3) == Ok(0x21_69_68))
     assert(memory.read(empty, 0) == Ok(0))
@@ -837,7 +877,7 @@ fn data_is_read_and_never_written_outside_the_bound_of_the_calls(heap: Heap) {
     assert(memory.read(empty, 1) == Err(Undefined.OutOfBounds))
     // The whole bound is a call's, and data is held while it runs too.
     let local = pushed(&mut memory, BYTES_MAX)
-    let words = memory.data(&[1, 0, 0, 0, 2, 0, 0, 0], 4)
+    let words = memory.data(&[1, 0, 0, 0, 2, 0, 0, 0], 4, Vec.new(heap))
     assert(memory.aligned(words, 4) == Ok(()))
     assert(memory.aligned(words, 8) == Err(Undefined.Misaligned))
     let local = place_in(&memory, local, 0)
@@ -848,6 +888,21 @@ fn data_is_read_and_never_written_outside_the_bound_of_the_calls(heap: Heap) {
     assert(memory.write_pointer(words, local) == Err(Undefined.ReadOnly))
     assert(memory.copy(local, words, 8) == Err(Undefined.ReadOnly))
     assert(memory.copy(words, words, 8) == Err(Undefined.ReadOnly))
+    // A pointer in it is read as any other, and taken out as zeros.
+    let rest = at_offset(text, 2)
+    let sevens = [7_u8, 7, 7, 7, 7, 7, 7, 7, 7, 7, 7, 7]
+    let table = memory.data(sevens.as_slice(), 8, Vec.from(heap, [Written(at: 4, to: rest)]))
+    assert(memory.read_pointer(at_offset(table, 4)) == Ok(rest))
+    let taken = memory.copied_out(table, 12) catch _ { panic("it is inside") }
+    assert(taken.as_slice() == &[7, 7, 7, 7, 0, 0, 0, 0, 0, 0, 0, 0])
+    let found = memory.pointers(at_offset(table, 2), 10)
+    assert(found.as_slice() == &[Written(at: 2, to: rest)])
+    assert(memory.pointers(table, 11).is_empty())
+    assert(memory.pointers(at_offset(table, 5), 7).is_empty())
+    // The text is the first held, and the table the fourth.
+    assert(memory.data_at(rest) == Ok(Some(0)))
+    assert(memory.data_at(table) == Ok(Some(3)))
+    assert(memory.data_at(local) == Ok(None))
     // Past its end is said first, and no byte is none of it.
     assert(memory.write(text, 4, 1) == Err(Undefined.OutOfBounds))
     assert(memory.write_bytes(text, &[]) == Ok(()))

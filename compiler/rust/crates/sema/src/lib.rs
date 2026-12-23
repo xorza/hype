@@ -30,7 +30,7 @@ pub use crate::mir::{
     Place, Projection, Rvalue, Slot, Statement, Step, Terminator,
 };
 pub use crate::program::Program;
-pub use crate::program::comptime_value::{Global, GlobalId};
+pub use crate::program::comptime_value::{Global, GlobalData, GlobalId, GlobalLink, LinkTarget};
 pub use crate::program::def::{Def, DefId};
 pub use crate::program::instance::{Instance, InstanceId};
 pub use crate::program::intrinsic::Intrinsic;

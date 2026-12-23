@@ -51,30 +51,25 @@ impl Checker<'_> {
         program.reach_instances(Vec::from([(instance, 0)]), RunBy::Compiler)?;
         let mut machine = Machine::new(program.limits.fuel, Program::COMPTIME_CALLS_MAX);
         let error = match machine.call(program, instance) {
-            Outcome::Returned => {
-                let mut bytes = Vec::new();
-                match machine.result(program, ty, &mut bytes) {
-                    Ok(Returned::Value(value)) => {
-                        let value = ComptimeValue::Value(program.values.intern(value));
-                        return Ok(Comptime { ty, value });
-                    }
-                    Ok(Returned::Bytes) => {
-                        let global = program.push_global(Some(def), ty, &bytes);
-                        let value = ComptimeValue::Global(global);
-                        return Ok(Comptime { ty, value });
-                    }
-                    // Data that refers to other data waits for the linker's relocations of
-                    // it.
-                    Ok(Returned::Reference) => SemaError::Unsupported {
-                        at: program.def_location(def),
-                    },
-                    Err(what) => SemaError::ComptimeUndefined {
-                        def,
-                        what,
-                        inside: program.def_location(def),
-                    },
+            Outcome::Returned => match machine.result(program, ty) {
+                Ok(Returned::Value(value)) => {
+                    let value = ComptimeValue::Value(program.values.intern(value));
+                    return Ok(Comptime { ty, value });
                 }
-            }
+                Ok(Returned::Constant(value)) => {
+                    let global = program.push_global(Some(def), ty, &value);
+                    let value = ComptimeValue::Global(global);
+                    return Ok(Comptime { ty, value });
+                }
+                Ok(Returned::Reference) => SemaError::Unsupported {
+                    at: program.def_location(def),
+                },
+                Err(what) => SemaError::ComptimeUndefined {
+                    def,
+                    what,
+                    inside: program.def_location(def),
+                },
+            },
             Outcome::Panicked { kind, at } => {
                 let written = String::from_utf8_lossy(machine.panic_text());
                 let place = program.run_place(at).panicked();

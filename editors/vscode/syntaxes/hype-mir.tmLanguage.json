@@ -162,7 +162,7 @@
         },
         {
           "comment": "`&const Array[u8, 2] \"0102\"`: a constant's data, by its type and its bytes.",
-          "begin": "\\b(const) (?=[^\"]* \")",
+          "begin": "\\b(const) (?![A-Za-z0-9_/.-]+(?:$|[),]| \\+))(?=[^\"]* \")",
           "beginCaptures": {
             "1": {
               "name": "keyword.other.hype-mir"
@@ -332,7 +332,8 @@
           "name": "constant.numeric.integer.hype-mir"
         },
         {
-          "match": "(?<![A-Za-z0-9_.])-?[0-9]+(?=: )",
+          "comment": "A case of a `switch`, and where a reference is in data, or points into it.",
+          "match": "(?<![A-Za-z0-9_.])-?[0-9]+(?=: )|(?<= \\+ )[0-9]+(?=[,)])",
           "name": "constant.numeric.integer.hype-mir"
         },
         {

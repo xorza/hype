@@ -2,7 +2,7 @@ use collections.id.{Id, Run, items_of}
 use collections.table.Table
 use elf
 use error.LinkError
-use file.{next_multiple, put_u32_at, u32_at}
+use file.{next_multiple, put_u32_at, put_u64_at, u32_at}
 use linked.Linked
 use macho
 use pe
@@ -50,7 +50,13 @@ pub struct Datum { pub bytes: Run, pub align: usize, pub kind: DatumKind }
 
 /// Whether the loader maps a datum so the program can write to it.
 @derive(Copy, Eq)
-pub enum DatumKind { ReadOnly, Writable }
+pub enum DatumKind {
+    ReadOnly,
+    /// Read-only as the program runs, and holding addresses, which the loader changes where it
+    /// places the image elsewhere than it was linked for.
+    Addresses,
+    Writable,
+}
 
 /// A function of the system's library, `libSystem` on macOS and `kernel32.dll` on Windows,
 /// which the loader finds by its name and whose address it writes to eight bytes of the
@@ -68,15 +74,19 @@ pub struct Data {
 /// An object's data as an executable holds it.
 pub struct DataLayout {
     pub read_only: Data,
+    pub addresses: Data,
     pub writable: Data,
     /// Where each datum starts in the data of its kind, by the datum's index.
     pub offsets: Vec[usize],
+    /// Where each address is in the data of [`DatumKind::Addresses`], in order.
+    pub address_places: Vec[usize],
 }
 
 impl DataLayout {
     pub fn data(self: &Self, kind: DatumKind) -> &Data {
         match kind {
             .ReadOnly => &self.read_only,
+            .Addresses => &self.addresses,
             .Writable => &self.writable,
         }
     }
@@ -84,16 +94,18 @@ impl DataLayout {
     fn data_mut(self: &mut Self, kind: DatumKind) -> &mut Data {
         match kind {
             .ReadOnly => &mut self.read_only,
+            .Addresses => &mut self.addresses,
             .Writable => &mut self.writable,
         }
     }
 }
 
-/// Where the parts of an executable that its code names are in memory.
+/// Where the parts of an executable that its code and its data name are in memory.
 @derive(Copy)
 pub struct Addresses {
     pub text: usize,
     pub read_only: usize,
+    pub addresses: usize,
     pub writable: usize,
     /// The eight bytes of each import, one after another.
     pub slots: usize,
@@ -103,6 +115,7 @@ impl Addresses {
     fn data(self: Self, kind: DatumKind) -> usize {
         match kind {
             .ReadOnly => self.read_only,
+            .Addresses => self.addresses,
             .Writable => self.writable,
         }
     }
@@ -224,9 +237,15 @@ impl Object {
         self.relocations.push(relocation)
     }
 
-    /// Adds four bytes of a datum the linker fills in: of one added before, inside it.
+    /// Adds bytes of a datum the linker fills in: of one added before, inside it.
     pub fn add_data_relocation(self: &mut Self, relocation: DataRelocation) {
-        assert(relocation.offset + 4 <= self.datums[relocation.datum].bytes.len())
+        let datum = &self.datums[relocation.datum]
+        if relocation.target is .Address(..) {
+            assert(datum.kind == DatumKind.Addresses)
+            assert(datum.align % 8 == 0)
+            assert(relocation.offset % 8 == 0)
+        }
+        assert(relocation.offset + relocation.target.size() <= datum.bytes.len())
         self.data_relocations.push(relocation)
     }
 
@@ -276,8 +295,10 @@ impl Object {
     pub fn lay_out_data(self: &Self, heap: Heap) -> DataLayout {
         mut layout = DataLayout(
             read_only: Data(bytes: Vec.new(heap), align: 1),
+            addresses: Data(bytes: Vec.new(heap), align: 1),
             writable: Data(bytes: Vec.new(heap), align: 1),
             offsets: Vec.new(heap),
+            address_places: Vec.new(heap),
         )
         for datum in &self.datums {
             let data = layout.data_mut(datum.kind)
@@ -287,10 +308,17 @@ impl Object {
             data.align = max(data.align, datum.align)
             layout.offsets.push(start)
         }
+        for relocation in &self.data_relocations {
+            if relocation.target is .Address(..) {
+                let start = layout.offsets[relocation.datum.index()]
+                layout.address_places.push(start + relocation.offset)
+            }
+        }
+        layout.address_places.as_mut_slice().sort()
         layout
     }
 
-    /// Fills in every place of the data that holds a distance to a function.
+    /// Fills in every place of the data.
     pub fn patch_data(
         self: &Self,
         layout: &mut DataLayout,
@@ -299,10 +327,19 @@ impl Object {
         for relocation in &self.data_relocations {
             let kind = self.datums[relocation.datum].kind
             let start = layout.offsets[relocation.datum.index()]
-            let target = addrs.text + self.functions[relocation.target].code.start()
-            let distance = distance(addrs.data(kind) + start, target, 32)?
             let at = start + relocation.offset
-            put_u32_at(layout.data_mut(kind).bytes.as_mut_slice(), at, distance)
+            match relocation.target {
+                .Distance(function) => {
+                    let target = addrs.text + self.functions[function].code.start()
+                    let distance = distance(addrs.data(kind) + start, target, 32)?
+                    put_u32_at(layout.data_mut(kind).bytes.as_mut_slice(), at, distance)
+                },
+                .Address(datum:, offset:) => {
+                    let start = layout.offsets[datum.index()]
+                    let target = addrs.data(self.datums[datum].kind) + start + offset
+                    put_u64_at(layout.data_mut(kind).bytes.as_mut_slice(), at, target)
+                },
+            }
         }
         Ok(())
     }

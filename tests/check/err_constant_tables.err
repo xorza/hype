@@ -1,0 +1,75 @@
+src/main.hype:14:5: error: the result refers to `n`, which ends with the call
+    &n
+    ^^
+src/main.hype:15:1: note: it ends here
+}
+^
+src/main.hype:19:5: error: the result refers to `list`, which ends with the call
+    &list
+    ^^^^^
+src/main.hype:20:1: note: it ends here
+}
+^
+src/main.hype:21:10: error: computing `POINTER`: a reference or a pointer is used after what it refers to ended
+comptime POINTER: *i32 = pointer()
+         ^^^^^^^
+src/main.hype:21:10: note: here
+comptime POINTER: *i32 = pointer()
+         ^^^^^^^
+src/main.hype:30:10: error: the compiler does not check this yet
+comptime BLOCK: Option[*mut u8] = unsafe { heap_alloc(8, 8) }
+         ^^^^^
+src/main.hype:33:38: error: the compiler does not check this yet
+comptime CLOSURE: &fn(i32) -> i32 = &|n| n
+                                     ^^^^^
+src/main.hype:34:10: error: the compiler does not check this yet
+comptime DYN: &dyn Named = &5_i32
+         ^^^
+src/main.hype:35:10: error: the compiler does not check this yet
+comptime DYNS: Array[&dyn Named, 1] = [&TABLE[0]]
+         ^^^^
+src/main.hype:38:26: error: the result refers to `Plain(x: 1)`, which ends with the call
+comptime PLAIN: &Plain = &Plain(x: 1)
+                         ^^^^^^^^^^^^
+src/main.hype:38:26: note: a value in no place ends with its statement
+comptime PLAIN: &Plain = &Plain(x: 1)
+                         ^^^^^^^^^^^^
+note: a constant lives as long as the program where its type is `Copy`, and `Plain` is not
+src/main.hype:39:25: error: the result refers to `Plain(x: 1)`, which ends with the call
+fn plain() -> &&Plain { &&Plain(x: 1) }
+                        ^^^^^^^^^^^^^
+src/main.hype:39:25: note: a value in no place ends with its statement
+fn plain() -> &&Plain { &&Plain(x: 1) }
+                        ^^^^^^^^^^^^^
+note: a constant lives as long as the program where its type is `Copy`, and `Plain` is not
+src/main.hype:39:25: error: the result refers to `&&Plain(x: 1)`, which ends with the call
+fn plain() -> &&Plain { &&Plain(x: 1) }
+                        ^^^^^^^^^^^^^
+src/main.hype:39:25: note: a value in no place ends with its statement
+fn plain() -> &&Plain { &&Plain(x: 1) }
+                        ^^^^^^^^^^^^^
+src/main.hype:41:27: error: the result refers to `&5_i32`, which ends with the call
+    let of: &&dyn Named = &(&5_i32)
+                          ^^^^^^^^^
+src/main.hype:41:5: note: a value in no place ends with its statement
+    let of: &&dyn Named = &(&5_i32)
+    ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+src/main.hype:44:26: error: the result refers to `[&Plain(x: 1)]`, which ends with the call
+fn list() -> &[&Plain] { &[&Plain(x: 1)] }
+                         ^^^^^^^^^^^^^^^
+src/main.hype:44:26: note: a value in no place ends with its statement
+fn list() -> &[&Plain] { &[&Plain(x: 1)] }
+                         ^^^^^^^^^^^^^^^
+src/main.hype:44:28: error: the result refers to `Plain(x: 1)`, which ends with the call
+fn list() -> &[&Plain] { &[&Plain(x: 1)] }
+                           ^^^^^^^^^^^^
+src/main.hype:44:26: note: a value in no place ends with its statement
+fn list() -> &[&Plain] { &[&Plain(x: 1)] }
+                         ^^^^^^^^^^^^^^^
+note: a constant lives as long as the program where its type is `Copy`, and `Plain` is not
+src/main.hype:47:24: error: the result refers to `[&TABLE[0]]`, which ends with the call
+fn part() -> &[&i32] { &[&TABLE[0]] }
+                       ^^^^^^^^^^^^
+src/main.hype:47:24: note: a value in no place ends with its statement
+fn part() -> &[&i32] { &[&TABLE[0]] }
+                       ^^^^^^^^^^^^

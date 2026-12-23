@@ -2,11 +2,13 @@ use collections.id.{Id, Run}
 use program.Program
 use program.def.DefId
 use program.names.{def_path, ty_name}
+use program.package.Symbol
 use program.ty.TyId
 use std.cmp.Eq
 use std.marker.Copy
 use std.string.String
-use value.{Value, ValueId}
+use std.vec.Vec
+use value.{Value, ValueId, ValueText}
 
 pub comptime GlobalId = Id[Global]
 
@@ -24,8 +26,7 @@ pub enum ComptimeValue {
 }
 
 /// A value the program holds as data for as long as it runs: what a `comptime` binding computed,
-/// or a constant a reference is taken to where it is written. It holds no reference, so its bytes
-/// are all there is of it.
+/// or a constant a reference is taken to where it is written.
 @derive(Eq)
 pub struct Global {
     /// The binding, where it is one's.
@@ -33,15 +34,37 @@ pub struct Global {
     pub ty: TyId,
     /// Its run of the program's `global_bytes`, padding as zeros.
     pub bytes: Run,
+    /// Its run of the program's `global_links`.
+    pub links: Run,
 }
 
-/// Appends a binding's data as its path, and a constant's as its type and its bytes.
+/// A reference in data, eight of its bytes, which are zeros there.
+@derive(Copy, Eq)
+pub struct GlobalLink {
+    /// Where the eight bytes are in the data.
+    pub at: u64,
+    pub target: LinkTarget,
+    /// How far into the target it points.
+    pub offset: u64,
+}
+
+/// What a reference in data refers to: data too.
+@derive(Copy, Eq)
+pub enum LinkTarget { Text(text: Symbol), Global(global: GlobalId) }
+
+/// The bytes of a value that is data, padding and references as zeros, and the references in
+/// the order of their places.
+pub struct Constant { pub bytes: Vec[u8], pub links: Vec[GlobalLink] }
+
+/// Appends a binding's data as its path, and a constant's as its type and its bytes, then what
+/// each reference in it refers to, by its place.
 pub fn dump_global(program: &Program, global: GlobalId, out: &mut String) {
+    out.append("const ")
     if program.globals[global].def is Some(def) {
         out.append("${def_path(program, def)}")
         return
     }
-    let (ty:, bytes:) = program.global(global)
+    let (ty:, bytes:, links:) = program.global(global)
     out.append("${ty_name(program, ty)} \"")
     let digits = "0123456789abcdef"
     for byte in bytes {
@@ -50,4 +73,22 @@ pub fn dump_global(program: &Program, global: GlobalId, out: &mut String) {
         }
     }
     out.append('"')
+    if links.is_empty() {
+        return
+    }
+    for nth in 0..links.len() {
+        let link = links[nth]
+        out.append(if nth == 0 { " (" } else { ", " })
+        out.append("${link.at}: ")
+        match link.target {
+            .Text(text) => out.append(
+                "${ValueText(value: Value.Text(text), texts: &program.symbols, is_typed: false)}",
+            ),
+            .Global(global) => dump_global(program, global, out),
+        }
+        if link.offset > 0 {
+            out.append(" + ${link.offset}")
+        }
+    }
+    out.append(')')
 }

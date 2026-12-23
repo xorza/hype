@@ -1,0 +1,128 @@
+//- package
+name = "corpus.constant_tables"
+allow_unsafe = ["hype.std"]
+dependencies = (std: (path: "../library/std"))
+//- main
+// Data that refers to data: texts, slices and other tables.
+use std.marker.Copy
+use std.out.{Out, print}
+
+@derive(Copy)
+struct Color { name: &Str, parts: &[u8], next: Option[&Color] }
+
+@derive(Copy)
+enum Token { End, Word(text: &Str), Pair(first: &Token, second: &Token) }
+
+comptime NAMES = ["red", "", "blue", "red"]
+comptime FIRST: &Str = NAMES[0]
+comptime ONE: &i32 = &1
+comptime SMALL: &[i32] = &[1, 2, 3]
+comptime LISTS: Array[&[i32], 3] = [SMALL, &[], &[7]]
+comptime INSIDE: &[i32] = &SMALL[1..]
+comptime WORD: &Str = &"a word"[2..5]
+comptime RED = Color(name: "red", parts: &[255, 0, 0], next: None)
+comptime GREEN = Color(next: Some(&RED), parts: &[0, 255, 0], name: "green")
+comptime PAIR = Token.Pair(
+    first: &Token.Word("left"),
+    second: &Token.Pair(first: &Token.End, second: &Token.Word("right")),
+)
+comptime LONGEST: &Str = longest(&NAMES)
+comptime DEEP: &&&u8 = &&&9
+// More than a page of the loader's.
+comptime LEFT: Where = left()
+comptime EIGHT = ["many", "many", "many", "many", "many", "many", "many", "last"]
+comptime SOME = [EIGHT, EIGHT, EIGHT, EIGHT, EIGHT, EIGHT, EIGHT, EIGHT, EIGHT, EIGHT, EIGHT, EIGHT]
+comptime MANY = [SOME, SOME, SOME, SOME, SOME, SOME, SOME, SOME, SOME, SOME, SOME, SOME]
+
+@derive(Copy)
+enum Where { Nowhere, At(at: *i32) }
+
+// What the place held before, which ended, is no part of what it holds.
+fn left() -> Where {
+    let n = 1_i32
+    mut place = Where.At(&n)
+    if place is .At(..) {
+        place = Where.Nowhere
+    }
+    place
+}
+
+fn longest(names: &[&Str]) -> &Str from inner(names) {
+    mut longest = names[0]
+    for name in names {
+        if name.len() > longest.len() {
+            longest = *name
+        }
+    }
+    longest
+}
+
+fn name(color: usize) -> &Str {
+    NAMES[color]
+}
+fn list(nth: usize) -> &[i32] {
+    LISTS[nth]
+}
+fn texts() -> &[&Str] {
+    &["in", "place"]
+}
+fn color() -> &Color {
+    &Color(name: "sea", parts: &[1, 2], next: Some(&GREEN))
+}
+
+fn sum(xs: &[i32]) -> i32 {
+    mut sum = 0_i32
+    for x in xs {
+        sum += *x
+    }
+    sum
+}
+
+fn show(token: &Token)
+        uses Out {
+    match token {
+        .End => print("end"),
+        .Word(text) => print(text),
+        .Pair(first:, second:) => {
+            show(*first)
+            show(*second)
+        },
+    }
+}
+
+fn show_colors(color: &Color)
+        uses Out {
+    mut color = color
+    loop {
+        print("${color.name} ${color.parts.len()} ${color.parts[1]}")
+        color = color.next else { return }
+    }
+}
+
+fn main()
+        uses Out {
+    for nth in 0..NAMES.len() {
+        print("[${name(nth)}]")
+    }
+    print("${FIRST} ${*ONE} ${LONGEST} ${***DEEP} ${WORD} ${WORD.len()}")
+    for nth in 0..LISTS.len() {
+        print("${list(nth).len()} ${sum(list(nth))}")
+    }
+    print("${INSIDE.len()} ${INSIDE[0]} ${INSIDE[1]}")
+    for text in texts() {
+        print(text)
+    }
+    show_colors(color())
+    mut len = 0_usize
+    for some in &MANY {
+        for eight in some {
+            for text in eight {
+                len += text.len()
+            }
+        }
+    }
+    print("${len} ${MANY[11][11][6]} ${MANY[11][11][7]}")
+    print(if LEFT is .At(..) { "at" } else { "nowhere" })
+    show(&PAIR)
+    show(&Token.Pair(first: &PAIR, second: &Token.End))
+}

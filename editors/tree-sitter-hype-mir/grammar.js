@@ -128,9 +128,26 @@ module.exports = grammar({
     ref: ($) =>
       seq("&", choice(seq(optional(seq("mut", " ")), field("place", $.place)), $.const)),
 
-    // A `comptime` binding's data by its path, and a constant's as its type and its bytes:
-    // `const Array[u8, 2] "0102"`.
-    const: ($) => seq("const", " ", choice($.path, seq($._type, " ", $.string))),
+    // A `comptime` binding's data by its path, and a constant's as its type and its bytes, then
+    // what each reference in it refers to: `const Array[&Str, 1] "0000…" (0: "red")`.
+    const: ($) =>
+      seq(
+        "const",
+        " ",
+        choice(
+          $.path,
+          seq($._type, " ", $.string, optional(seq(" (", commas($.link), ")"))),
+        ),
+      ),
+
+    // `8: const main.K + 4`: where the reference is, and how far into the data it points.
+    link: ($) =>
+      seq(
+        field("at", alias($._plain_int, $.int)),
+        ": ",
+        field("target", choice($.string, $.const)),
+        optional(seq(" + ", field("offset", alias($._plain_int, $.int)))),
+      ),
 
     // `Add(_1, 2_i64)`: an operator, by the name of its variant, over one operand or two. A
     // conversion and a step of a pointer write a word or a sign between: `Exact(_1 to u8)`,

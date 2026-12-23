@@ -54,6 +54,8 @@ bb0:
     _1 = &const *i32 ""
     _1 = &const Point "01000000"
     _1 = &const () ""
+    _1 = &const &Str "00000000000000000200000000000000" (0: "a)" + 3)
+    _1 = &const Pair "00" (0: const json/main.TABLE + 8, 8: const Array[&Str, 1] "00" (0: "b"), 16: const u8 "01")
     _1 = &((*_2)[_3] as Rect).w[_4.._5][_3]
     switch _1 [-3: bb1, else: bb2]
 bb1:

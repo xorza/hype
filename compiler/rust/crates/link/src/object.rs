@@ -10,7 +10,7 @@ use crate::error::LinkError;
 use crate::file;
 use crate::macho;
 use crate::pe;
-use crate::relocation::{DataRelocation, Relocation, SymbolRef};
+use crate::relocation::{DataRelocation, DataTarget, Relocation, SymbolRef};
 
 pub type FunctionId = Id<Function>;
 pub type DatumId = Id<Datum>;
@@ -52,6 +52,9 @@ pub struct Datum {
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum DatumKind {
     ReadOnly,
+    /// Read-only as the program runs, and holding addresses, which the loader changes where it
+    /// places the image elsewhere than it was linked for.
+    Addresses,
     Writable,
 }
 
@@ -75,15 +78,19 @@ pub(crate) struct Data {
 #[derive(Debug, Default)]
 pub(crate) struct DataLayout {
     pub(crate) read_only: Data,
+    pub(crate) addresses: Data,
     pub(crate) writable: Data,
     /// Where each datum starts in the data of its kind, by the datum's index.
     pub(crate) offsets: Vec<u64>,
+    /// Where each address is in the data of [`DatumKind::Addresses`], in order.
+    pub(crate) address_places: Vec<u64>,
 }
 
 impl DataLayout {
     pub(crate) const fn data(&self, kind: DatumKind) -> &Data {
         match kind {
             DatumKind::ReadOnly => &self.read_only,
+            DatumKind::Addresses => &self.addresses,
             DatumKind::Writable => &self.writable,
         }
     }
@@ -91,6 +98,7 @@ impl DataLayout {
     const fn data_mut(&mut self, kind: DatumKind) -> &mut Data {
         match kind {
             DatumKind::ReadOnly => &mut self.read_only,
+            DatumKind::Addresses => &mut self.addresses,
             DatumKind::Writable => &mut self.writable,
         }
     }
@@ -152,10 +160,15 @@ impl Object {
         self.relocations.push(relocation);
     }
 
-    /// Adds four bytes of a datum the linker fills in: of one added before, inside it.
+    /// Adds bytes of a datum the linker fills in: of one added before, inside it.
     pub fn add_data_relocation(&mut self, relocation: DataRelocation) {
-        let bytes = &self.datums[relocation.datum].bytes;
-        let end = u64::from(relocation.offset) + 4;
+        let Datum { bytes, align, kind } = &self.datums[relocation.datum];
+        if let DataTarget::Address { .. } = relocation.target {
+            assert_eq!(*kind, DatumKind::Addresses, "a datum says it holds one");
+            assert_eq!(align % 8, 0, "an address is at a multiple of 8");
+            assert_eq!(relocation.offset % 8, 0, "an address is at a multiple of 8");
+        }
+        let end = u64::from(relocation.offset) + u64::from(relocation.target.size());
         assert!(
             end <= u64::from(bytes.end - bytes.start),
             "a datum holds the bytes filled in"
@@ -209,6 +222,7 @@ impl Object {
         for datum in &self.datums {
             let data = match datum.kind {
                 DatumKind::ReadOnly => &mut layout.read_only,
+                DatumKind::Addresses => &mut layout.addresses,
                 DatumKind::Writable => &mut layout.writable,
             };
             let align = index::to_usize(datum.align);
@@ -219,11 +233,19 @@ impl Object {
             data.bytes.extend_from_slice(&self.data[bytes]);
             data.align = data.align.max(u64::from(datum.align));
         }
+        for relocation in &self.data_relocations {
+            if let DataTarget::Address { .. } = relocation.target {
+                let start = layout.offsets[index::to_usize(relocation.datum.index())];
+                let place = start + u64::from(relocation.offset);
+                layout.address_places.push(place);
+            }
+        }
+        layout.address_places.sort_unstable();
         layout
     }
 
-    /// Fills in every place of the data that holds a distance to a function. `text` is where
-    /// the code starts in memory, and `data` where the data of a kind does.
+    /// Fills in every place of the data. `text` is where the code starts in memory, and `data`
+    /// where the data of a kind does.
     pub(crate) fn patch_data(
         &self,
         layout: &mut DataLayout,
@@ -233,13 +255,25 @@ impl Object {
         for relocation in &self.data_relocations {
             let kind = self.datums[relocation.datum].kind;
             let start = layout.offsets[index::to_usize(relocation.datum.index())];
-            let target = text + u64::from(self.functions[relocation.target].code.start);
-            // Both are addresses of one executable, far below 2^63.
-            let distance = target.cast_signed() - (data(kind) + start).cast_signed();
-            let distance = i32::try_from(distance).map_err(|_| LinkError::TooLarge)?;
             let at = usize::try_from(start + u64::from(relocation.offset))
                 .expect("a datum's bytes are in memory");
-            layout.data_mut(kind).bytes[at..at + 4].copy_from_slice(&distance.to_le_bytes());
+            match relocation.target {
+                DataTarget::Distance(function) => {
+                    let target = text + u64::from(self.functions[function].code.start);
+                    // Both are addresses of one executable, far below 2^63.
+                    let distance = target.cast_signed() - (data(kind) + start).cast_signed();
+                    let distance = i32::try_from(distance).map_err(|_| LinkError::TooLarge)?;
+                    let bytes = &mut layout.data_mut(kind).bytes[at..at + 4];
+                    bytes.copy_from_slice(&distance.to_le_bytes());
+                }
+                DataTarget::Address { datum, offset } => {
+                    let target = data(self.datums[datum].kind)
+                        + layout.offsets[index::to_usize(datum.index())]
+                        + u64::from(offset);
+                    let bytes = &mut layout.data_mut(kind).bytes[at..at + 8];
+                    bytes.copy_from_slice(&target.to_le_bytes());
+                }
+            }
         }
         Ok(())
     }

@@ -73,10 +73,6 @@ Rvalue::Lend(GlobalId)          // a reference to the data: no loan, no end
 
 ## Plan
 
-- [ ] **4. References in data.** Links, from the interpreter to the three formats, in both. The reader of executables in
-  `corpus` checks each. Cases: a table of texts, of slices of different lengths, one inside another, the same text twice;
-  an array over a page, whose chain goes on; a local, a block of the heap and a `fn`, each refused. Run on all four
-  systems by CI.
 - [ ] **5. The code in Hype uses it.** The loops over `LANG_ITEMS` and `LANG_OPERATORS`, and `sources_at`, which gives
   each source to a closure, and gives back `&[.Inner(0)]` or a list of the program's. A `match` stays where it is clearer.
 - [ ] **6. The text.** In `DESIGN.md`: the rules under [Lifetimes](../DESIGN.md#lifetimes) and with `comptime`. In

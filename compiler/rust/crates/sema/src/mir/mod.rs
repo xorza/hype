@@ -1068,7 +1068,7 @@ impl Mir {
                 out.push(')');
             }
             Rvalue::Lend(global) => {
-                out.push_str("&const ");
+                out.push('&');
                 program.dump_global(global, out);
             }
             Rvalue::Measure { measure, ty } => {

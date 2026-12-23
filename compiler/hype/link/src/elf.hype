@@ -1,11 +1,11 @@
 //! A static ELF executable for Linux: no interpreter and nothing to relocate at load.
 //!
-//! The file is the headers, the code, the read-only data, the writable data, then what only a
-//! tool reads: the debug info, a symbol a function, the names, and the section headers. Each of the three
-//! parts a program uses is a segment of its own, none both writable and executable. A segment
-//! starts in the file where the one before ended, and in memory on the next 64 KiB page at
-//! the same place in it, as the loader asks: so the file has no padding between them, and
-//! every page size a kernel runs keeps them apart.
+//! The file is the headers, the code, the read-only data, that of it that holds addresses, the
+//! writable data, then what only a tool reads: the debug info, a symbol a function, the names,
+//! and the section headers. Each of the four parts a program uses is a segment of its own, none
+//! both writable and executable. A segment starts in the file where the one before ended, and in
+//! memory on the next 64 KiB page at the same place in it, as the loader asks: so the file has no
+//! padding between them, and every page size a kernel runs keeps them apart.
 
 use dwarf
 use error.LinkError
@@ -166,8 +166,9 @@ pub fn link(heap: Heap, object: &Object, arch: Arch) -> Result[Vec[u8], LinkErro
     mut layout = object.lay_out_data(heap)
     // The data there is. A kind with no datum has no segment and no section.
     let has_read_only = !layout.read_only.bytes.is_empty()
+    let has_addresses = !layout.addresses.bytes.is_empty()
     let has_writable = !layout.writable.bytes.is_empty()
-    let data_count = count_of(has_read_only) + count_of(has_writable)
+    let data_count = count_of(has_read_only) + count_of(has_addresses) + count_of(has_writable)
     // The code and the stack's, then the data.
     let segment_count = 2 + data_count
 
@@ -194,6 +195,19 @@ pub fn link(heap: Heap, object: &Object, arch: Arch) -> Result[Vec[u8], LinkErro
         )
     }
     let read_only_addr = last.addr
+    if has_addresses {
+        last = last.next(layout.addresses.bytes.len(), layout.addresses.align)
+        datas.push(
+            DataPart(
+                kind: DatumKind.Addresses,
+                part: last,
+                segment_flags: PF_R,
+                name: ".data.rel.ro",
+                flags: SHF_ALLOC,
+            ),
+        )
+    }
+    let addresses_addr = last.addr
     if has_writable {
         last = last.next(layout.writable.bytes.len(), layout.writable.align)
         datas.push(
@@ -211,6 +225,7 @@ pub fn link(heap: Heap, object: &Object, arch: Arch) -> Result[Vec[u8], LinkErro
     let addrs = Addresses(
         text: text.addr,
         read_only: read_only_addr,
+        addresses: addresses_addr,
         writable: writable_addr,
         slots: 0,
     )

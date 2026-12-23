@@ -1,15 +1,16 @@
 //! A PE executable for x86-64 Windows, which loads the system's `kernel32.dll` and nothing
 //! else.
 //!
-//! The file is the headers, then a section for each part of the program, on a page of its
-//! own in memory: `.text`, the code; `.rdata`, the read-only data, the imports and the one
-//! record of how a function is unwound; `.data`, the writable data; and `.pdata`, an entry a
-//! function, which a debugger walks the stack by. A symbol a function and the names end it,
-//! which only a tool reads.
+//! The file is the headers, then a section for each part of the program, on a page of its own in
+//! memory: `.text`, the code; `.rdata`, the read-only data, the imports and the one record of how
+//! a function is unwound; `.data`, the writable data; `.pdata`, an entry a function, which a
+//! debugger walks the stack by; and `.reloc`, where each address of the data is. A symbol a
+//! function and the names end it, which only a tool reads.
 //!
 //! The code names every address by its distance, so the loader places the image anywhere and
-//! changes nothing in it but the imports, and there is no relocation table: it is not needed
-//! for that, as long as the headers do not say it was removed.
+//! changes nothing in it but the imports and what `.reloc` lists. An image that holds no address
+//! has none: it is not needed to be placed anywhere, as long as the headers do not say it was
+//! removed.
 //!
 //! The layouts are those of Microsoft's
 //! [PE format](https://learn.microsoft.com/en-us/windows/win32/debug/pe-format) and
@@ -64,6 +65,7 @@ const HEAP_COMMIT: u64 = 0x1000;
 /// Which of the directories the optional header lists each table is.
 const IMPORT_DIRECTORY: usize = 1;
 const EXCEPTION_DIRECTORY: usize = 3;
+const RELOCATION_DIRECTORY: usize = 5;
 const IMPORT_ADDRESS_DIRECTORY: usize = 12;
 
 const CODE: u32 = 0x20 | EXECUTE | READ;
@@ -71,6 +73,13 @@ const INITIALIZED_DATA: u32 = 0x40;
 const EXECUTE: u32 = 0x2000_0000;
 const READ: u32 = 0x4000_0000;
 const WRITE: u32 = 0x8000_0000;
+/// Read as the image is loaded, and not after.
+const DISCARDABLE: u32 = 0x200_0000;
+
+/// What a block of the relocation table is of, whatever a section aligns to: a page.
+const RELOCATION_PAGE: u64 = 0x1000;
+/// `IMAGE_REL_BASED_DIR64`, in the high four bits of an entry: eight bytes that hold an address.
+const RELOCATION_DIR64: u16 = 10 << 12;
 
 /// The library every import is of.
 const LIBRARY: &[u8] = b"kernel32.dll\0";
@@ -169,6 +178,28 @@ impl Imports {
     }
 }
 
+/// The table of where the image holds an address, `places` in their order: a block a page that has
+/// any, of the page, how long the block is, and two bytes a place in it.
+fn relocation_table(places: impl Iterator<Item = u64>) -> Vec<u8> {
+    let mut file = File::default();
+    let mut places = places.peekable();
+    while let Some(&first) = places.peek() {
+        let page = first - first % RELOCATION_PAGE;
+        let start = file.bytes.len();
+        file.u32(u32_of(page));
+        file.u32(0);
+        while let Some(place) = places.next_if(|&place| place < page + RELOCATION_PAGE) {
+            let inside = u16::try_from(place - page).expect("a place inside a page");
+            file.u16(RELOCATION_DIR64 | inside);
+        }
+        // To a multiple of 4, by an entry that is of nothing.
+        file.pad_to(file.len().next_multiple_of(4));
+        let size = u32_of(len(&file.bytes[start..]));
+        file.bytes[start + 4..start + 8].copy_from_slice(&size.to_le_bytes());
+    }
+    file.bytes
+}
+
 /// An address or an offset, which [`link`] holds to 2 GiB.
 fn u32_of(value: u64) -> u32 {
     u32::try_from(value).expect("an image is 2 GiB at most")
@@ -187,7 +218,9 @@ pub(crate) fn link(object: &Object) -> Result<Vec<u8>, LinkError> {
     let mut data = object.lay_out_data();
     let text_addr = u64::from(SECTION_ALIGN);
     let read_only_addr = next_section(text_addr + len(&object.code));
-    let imports_addr = (read_only_addr + len(&data.read_only.bytes)).next_multiple_of(SLOT_LEN);
+    let addresses_addr =
+        (read_only_addr + len(&data.read_only.bytes)).next_multiple_of(data.addresses.align.max(1));
+    let imports_addr = (addresses_addr + len(&data.addresses.bytes)).next_multiple_of(SLOT_LEN);
     // The names an import table holds are found by 31 bits, so before one is written the
     // object is held to a size that keeps it in them: a function's name is there but once.
     let import_len = |name: u32| 2 * SLOT_LEN + u64::from(name) + 4;
@@ -197,9 +230,11 @@ pub(crate) fn link(object: &Object) -> Result<Vec<u8>, LinkError> {
         .map(|import| import_len(import.name.end - import.name.start))
         .sum();
     let pdata_len = RUNTIME_FUNCTION_LEN * u64::from(object.functions.len());
-    let rest = imports_len_max + len(&data.writable.bytes) + pdata_len;
-    // Four sections' ends, and the tables' fixed part, are less than a page each.
-    if imports_addr + rest + 5 * u64::from(SECTION_ALIGN) > IMAGE_SIZE_MAX {
+    // An address is in a block of its own at the most.
+    let relocations_len_max = 12 * u64::from(index::from_usize(data.address_places.len()));
+    let rest = imports_len_max + len(&data.writable.bytes) + pdata_len + relocations_len_max;
+    // Five sections' ends, and the tables' fixed part, are less than a page each.
+    if imports_addr + rest + 6 * u64::from(SECTION_ALIGN) > IMAGE_SIZE_MAX {
         return Err(LinkError::TooLarge);
     }
     let imports = Imports::new(object, imports_addr);
@@ -207,11 +242,16 @@ pub(crate) fn link(object: &Object) -> Result<Vec<u8>, LinkError> {
     let writable_addr = next_section(unwind_addr + len(&UNWIND));
     let pdata_addr = next_section(writable_addr + len(&data.writable.bytes));
 
+    let places = data.address_places.iter().map(|at| addresses_addr + at);
+    let relocations = relocation_table(places);
+    let relocations_addr = next_section(pdata_addr + pdata_len);
+
     let data_addr = |kind: DatumKind| match kind {
         DatumKind::ReadOnly => read_only_addr,
+        DatumKind::Addresses => addresses_addr,
         DatumKind::Writable => writable_addr,
     };
-    object.patch_data(&mut data, text_addr, data_addr)?;
+    object.patch_data(&mut data, BASE + text_addr, |kind| BASE + data_addr(kind))?;
     let datum =
         |id: DatumId| data_addr(object.datums[id].kind) + data.offsets[index::to_usize(id.index())];
     let import = |id: ImportId| imports.slots.addr + SLOT_LEN * u64::from(id.index());
@@ -219,6 +259,8 @@ pub(crate) fn link(object: &Object) -> Result<Vec<u8>, LinkError> {
 
     let mut read_only = File::default();
     read_only.bytes(&data.read_only.bytes);
+    read_only.pad_to(addresses_addr - read_only_addr);
+    read_only.bytes(&data.addresses.bytes);
     read_only.pad_to(imports_addr - read_only_addr);
     read_only.bytes(&imports.bytes.bytes);
     read_only.pad_to(unwind_addr - read_only_addr);
@@ -274,13 +316,20 @@ pub(crate) fn link(object: &Object) -> Result<Vec<u8>, LinkError> {
             addr: pdata_addr,
             bytes: &pdata.bytes,
         },
+        Section {
+            name: *b".reloc\0\0",
+            flags: INITIALIZED_DATA | READ | DISCARDABLE,
+            addr: relocations_addr,
+            bytes: &relocations,
+        },
     ];
     // The loader refuses a section of no bytes.
     let sections: Vec<_> = sections
         .into_iter()
         .filter(|section| !section.bytes.is_empty())
         .collect();
-    let image_end = next_section(pdata_addr + pdata.len());
+    let last = sections.last().expect("the code is a section");
+    let image_end = next_section(last.addr + len(last.bytes));
     let mut directories = [Directory::default(); DIRECTORY_COUNT as usize];
     directories[IMPORT_DIRECTORY] = imports.descriptors;
     directories[IMPORT_ADDRESS_DIRECTORY] = imports.slots;
@@ -288,7 +337,13 @@ pub(crate) fn link(object: &Object) -> Result<Vec<u8>, LinkError> {
         addr: pdata_addr,
         size: pdata.len(),
     };
-    let section_count = u16::try_from(sections.len()).expect("four sections at most");
+    if !relocations.is_empty() {
+        directories[RELOCATION_DIRECTORY] = Directory {
+            addr: relocations_addr,
+            size: len(&relocations),
+        };
+    }
+    let section_count = u16::try_from(sections.len()).expect("five sections at most");
     let headers_len = DOS_HEADER_LEN
         + COFF_HEADER_LEN
         + u32::from(OPTIONAL_HEADER_LEN)
@@ -378,7 +433,7 @@ pub(crate) fn link(object: &Object) -> Result<Vec<u8>, LinkError> {
 mod tests {
     use super::*;
     use crate::file::le;
-    use crate::relocation::{DataRelocation, Relocation, RelocationKind, SymbolRef};
+    use crate::relocation::{DataRelocation, DataTarget, Relocation, RelocationKind, SymbolRef};
     use target::{Arch, Os, Target};
 
     const WINDOWS: Target = Target {
@@ -415,7 +470,7 @@ mod tests {
         object.add_data_relocation(DataRelocation {
             datum: table,
             offset: 0,
-            target: start,
+            target: DataTarget::Distance(start),
         });
         let _ = exit;
         let file = object.link(WINDOWS).unwrap();
@@ -568,6 +623,57 @@ mod tests {
     }
 
     #[test]
+    fn an_address_in_data_is_listed_in_the_block_of_its_page() {
+        let mut object = Object::default();
+        object.add_function("start", &PROLOGUE);
+        let text = object.add_datum(b"abc", 1, DatumKind::ReadOnly);
+        let table = object.add_datum(&[0; 0x1008], 8, DatumKind::Addresses);
+        for (at, datum, offset) in [(0x1000, table, 0), (0, text, 1), (8, table, 16)] {
+            object.add_data_relocation(DataRelocation {
+                datum: table,
+                offset: at,
+                target: DataTarget::Address { datum, offset },
+            });
+        }
+        let file = object.link(WINDOWS).unwrap();
+        // `.rdata` is at 0x8000 in memory and 0x400 in the file: the text, the table at 0x8008,
+        // to 0x9010, and the unwind record. An address is for the image at 0x1_4000_0000.
+        assert_eq!(file[0x400..0x408], *b"abc\0\0\0\0\0");
+        let start = le(&[(0x1_4000_8001, 8), (0x1_4000_8018, 8)]);
+        assert_eq!(file[0x408..0x418], start);
+        assert_eq!(file[0x1408..0x1410], le(&[(0x1_4000_8008, 8)]));
+        assert_eq!(file[0x1410..0x1418], UNWIND);
+
+        // Its 0x1018 bytes take nine sectors, to 0x1600, and `.pdata` one. The page at 0x8000
+        // has two addresses, and the next one, whose block an entry of nothing pads.
+        let relocations = le(&[
+            (0x8000, 4),
+            (12, 4),
+            (0xa008, 2),
+            (0xa010, 2),
+            (0x9000, 4),
+            (12, 4),
+            (0xa008, 2),
+            (0, 2),
+        ]);
+        assert_eq!(file[0x1800..0x1818], relocations);
+        // With no writable data `.pdata` is at 0xc000, and the table at 0x1_0000 ends the image.
+        let mut section = Vec::from(*b".reloc\0\0");
+        section.extend_from_slice(&le(&[
+            (24, 4),
+            (0x1_0000, 4),
+            (0x200, 4),
+            (0x1800, 4),
+            (0, 12),
+            (0x4200_0040, 4),
+        ]));
+        assert_eq!(file[328 + 3 * 40..328 + 4 * 40], section);
+        assert_eq!(file[144..148], 0x1_4000_u32.to_le_bytes());
+        // The sixth directory.
+        assert_eq!(file[240..248], le(&[(0x1_0000, 4), (24, 4)]));
+    }
+
+    #[test]
     fn what_a_program_has_none_of_is_left_out() {
         let mut object = Object::default();
         object.add_function("start", &PROLOGUE);
@@ -577,7 +683,8 @@ mod tests {
         let names: Vec<_> = (0..3).map(|nth| &file[328 + 40 * nth..][..8]).collect();
         assert_eq!(names, [b".text\0\0\0", b".rdata\0\0", b".pdata\0\0"]);
         assert_eq!(file[0x400..0x408], UNWIND);
-        // No imports, neither their descriptors nor their slots.
+        // No address, and no imports, neither their descriptors nor their slots.
+        assert_eq!(file[240..248], [0; 8]);
         assert_eq!(file[208..216], [0; 8]);
         assert_eq!(file[296..304], [0; 8]);
     }

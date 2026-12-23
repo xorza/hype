@@ -21,7 +21,7 @@ use crate::mir::Mir;
 use crate::mir::destroy::Destroyer;
 use crate::mir::operators::Operators;
 use crate::program::adt_region::AdtRegion;
-use crate::program::comptime_value::{Comptime, Global};
+use crate::program::comptime_value::{Comptime, Global, GlobalLink};
 use crate::program::def::{Def, DefId, DefKind};
 use crate::program::destroys::Destroys;
 use crate::program::error::{DynWhy, SemaError};
@@ -262,6 +262,8 @@ pub struct Program {
     /// The values comptime computed that are bytes, each one's a run of `global_bytes`.
     pub(crate) globals: Table<Global>,
     pub(crate) global_bytes: Vec<u8>,
+    /// The references in them, each global's a run.
+    pub(crate) global_links: Vec<GlobalLink>,
     /// Whether every struct's and enum's fields are read, and what holds them is known, so a
     /// body is checked and a comptime value computed.
     pub(crate) are_structs_read: bool,
@@ -399,6 +401,7 @@ impl Program {
             comptime_chain: Vec::new(),
             globals: Table::default(),
             global_bytes: Vec::new(),
+            global_links: Vec::new(),
             are_structs_read: false,
             limits: Limits::default(),
             hir_dump: None,
@@ -1009,6 +1012,11 @@ impl Program {
     /// The text of a string literal.
     pub fn text(&self, text: Id<str>) -> &str {
         &self.symbols[text]
+    }
+
+    /// How many bytes the text has, as a reference to it holds beside where it is.
+    pub(crate) fn text_len(&self, text: Id<str>) -> u64 {
+        u64::try_from(self.text(text).len()).expect("a `usize` is 64 bits at most")
     }
 
     /// What a reference, of the type `ty`, refers to.

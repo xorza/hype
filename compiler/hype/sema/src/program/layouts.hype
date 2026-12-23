@@ -235,6 +235,34 @@ fn prepare_place(program: &mut Program, mir: &Mir, place: Place) {
     }
 }
 
+/// Whether a value of the type, whose fields' types are known, holds the table of a `dyn` or
+/// of a `fn`: itself, and not behind a reference.
+pub fn holds_table(program: &Program, ty: TyId) -> bool {
+    match program.types[ty] {
+        .Ref(pointee:, ..) | .Ptr(pointee:, ..) => match program.types[pointee] {
+            .Dyn(..) | .Fn(..) => true,
+            _ => false,
+        },
+        .Fn(..) => true,
+        .Adt(def:, ..) => {
+            let fields = adt_fields(program, def) else { return false }
+            for field in 0..fields.len() {
+                if holds_table(program, adt_field_ty(program, ty, field)) {
+                    return true
+                }
+            }
+            false
+        },
+        .Tuple(fields) => program.tuples
+            .get(fields)
+            .iter()
+            .any(|field| holds_table(program, field.ty)),
+        .ArrayTy(elem:, ..) => holds_table(program, elem),
+        .Closure(..) => holds_table(program, captures(program, ty)),
+        _ => false,
+    }
+}
+
 /// What the second word of a pointer to a value of `ty`, a type that states no size, is.
 pub fn second_word(program: &Program, ty: TyId) -> SecondWord {
     match program.types[ty] {

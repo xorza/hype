@@ -22,6 +22,13 @@ fn days() -> &Array[Day, 3] { &[Day.Mon, Day.Sat(258), Day.Sun(from: -2, open: t
 fn nested() -> &(one: Mixed, two: i16) { &(one: MIXED, two: -1) }
 fn part() -> &u32 { &MIXED.wide }
 fn copied() -> Mixed { MIXED }
+
+// A reference is zeros, and after the bytes stands what each refers to, by its place.
+comptime NAMES = ["a", "b\n"]
+fn name(i: usize) -> &Str { NAMES[i] }
+fn table() -> &(one: &[&Str], two: &u16, three: &[&Mixed]) {
+    &(three: &[&MIXED], one: &["x", "yz"], two: &258)
+}
 //- lang
 @lang(copy)
 pub trait Copy { }

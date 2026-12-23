@@ -706,7 +706,7 @@ impl<'a> Lowerer<'a> {
 
     /// The place of the program's data `global`.
     fn data(&mut self, global: GlobalId, node: NodeId) -> Place {
-        let ty = self.program.global(global).0;
+        let ty = self.program.global(global).ty;
         let ty = self.lent_ty(ty);
         let lent = self.temp(ty, node);
         self.push(lent, Rvalue::Lend(global), node);
@@ -1069,7 +1069,9 @@ impl<'a> Lowerer<'a> {
             }
             Expr::Ref { borrow, place: of } => {
                 let constant = match borrow {
-                    Borrow::Shared => ConstantWriter::write(self.program, hir, of),
+                    Borrow::Shared => {
+                        ConstantWriter::write(self.program, hir, self.env.clone(), of)
+                    }
                     _ => None,
                 };
                 let is_copy = constant.is_some() && self.is_copy(self.ty(of));

@@ -1034,7 +1034,7 @@ impl Lowerer {
             },
             .Ref(borrow:, place: of) => {
                 let constant = match borrow {
-                    .Shared => constant_data(self.program, hir, of),
+                    .Shared => constant_data(self.program, hir, self.env, of),
                     _ => None,
                 }
                 if constant is Some(global) && is_copy(self.program, self.ty(of), self.env) {

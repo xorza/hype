@@ -4,12 +4,13 @@
 //!
 //! The file is its segments, each a run of whole pages at the same place in the file and in
 //! memory: `__TEXT`, the header, the commands, the code and the read-only data; `__DATA_CONST`,
-//! the eight bytes of each import, which the loader fills and then maps read-only; `__DATA`,
-//! the writable data; `__DWARF`, the debug info, which LLDB finds here with no file beside the
-//! executable; and `__LINKEDIT`, what the loader and tools read. A segment with
-//! nothing in it is left out. The code names every address by its distance, so the loader
-//! places the image anywhere and changes nothing in it but the imports. An import is under
-//! its C name after an underscore, as the system's library has every C function.
+//! the eight bytes of each import and the read-only data that holds addresses, which the loader
+//! fills and then maps read-only; `__DATA`, the writable data; `__DWARF`, the debug info, which
+//! LLDB finds here with no file beside the executable; and `__LINKEDIT`, what the loader and
+//! tools read. A segment with nothing in it is left out. The code names every address by its
+//! distance, so the loader places the image anywhere and changes nothing in it but that segment.
+//! An import is under its C name after an underscore, as the system's library has every C
+//! function.
 //!
 //! The last of `__LINKEDIT` is the signature: the hash of every 4 KiB of the file before it.
 //! macOS on arm64 runs no code without one, and one that names no signer, as a linker makes,
@@ -24,7 +25,7 @@
 use collections.sha256.{DIGEST_LEN, digest}
 use dwarf.{DebugSection, sections}
 use error.LinkError
-use file.{File, count_of, next_multiple, put_u32_at}
+use file.{File, count_of, next_multiple, put_u32_at, put_u64_at, u64_at}
 use object.{Addresses, DataLayout, Object, SLOT_LEN}
 use std.alloc.Heap
 use std.cmp.min
@@ -110,11 +111,17 @@ comptime FIXUPS_HEADER_LEN: usize = 32
 /// image: `DYLD_CHAINED_PTR_64_OFFSET`.
 comptime FIXUP_POINTER_FORMAT: usize = 6
 
-/// The imports of a page are a chain: each holds the distance to the next in units of 4
-/// bytes, at bit 51, and bit 63 says it is an import.
-comptime FIXUP_NEXT: usize = (SLOT_LEN / 4) << 51
+/// What the loader fills in a page is a chain: each place holds the distance to the next in units
+/// of 4 bytes, at bit 51, and bit 63 says it is an import. One that is not holds how far from the
+/// image's start its address is, in the low 36 bits.
+comptime FIXUP_NEXT_BIT: usize = 51
+
+comptime FIXUP_NEXT_UNIT: usize = 4
 
 comptime FIXUP_BIND: usize = 1 << 63
+
+/// Where the chain of a page that has none starts: `DYLD_CHAINED_PTR_START_NONE`.
+comptime FIXUP_NO_START: usize = 0xffff
 
 /// An import says where its name is among the imports' names in 23 bits.
 comptime FIXUP_NAMES_LEN_MAX: usize = 1 << 23
@@ -152,8 +159,10 @@ struct Layout {
     read_only: Part,
     /// The pages of `__TEXT`, which starts at the file's first byte.
     text_segment_size: usize,
-    /// The eight bytes of each import.
+    /// `__DATA_CONST`: the eight bytes of each import, then the data that holds addresses.
+    data_const: Part,
     slots: Part,
+    addresses: Part,
     data: Part,
     debug: Part,
     /// Then, in `__LINKEDIT`: what the loader fills in, the symbols, which symbol each import
@@ -331,9 +340,16 @@ impl Commands {
 
 /// What the loader fills in, as `LC_DYLD_CHAINED_FIXUPS` names it: which pages of which
 /// segment hold a chain, and each import's library and name.
-/// `slots` is where the imports' bytes are, in the segment at the position `segment` of
-/// `segment_count`.
-fn fixups(heap: Heap, object: &Object, segment_count: usize, segment: usize, slots: Part) -> File {
+/// `filled` is the places the loader fills, from the start of `data_const`, the segment at the
+/// position `segment` of `segment_count`.
+fn fixups(
+    heap: Heap,
+    object: &Object,
+    segment_count: usize,
+    segment: usize,
+    data_const: Part,
+    filled: &[usize],
+) -> File {
     let import_count = object.imports.len()
     mut file = File.new(heap)
     // The version, where the starts are, then the imports and their names, which are
@@ -352,21 +368,26 @@ fn fixups(heap: Heap, object: &Object, segment_count: usize, segment: usize, slo
     file.put_u32(segment_count)
     let of_segments = file.len()
     file.pad_to(next_multiple(of_segments + 4 * segment_count, 8))
-    if import_count > 0 {
+    if !filled.is_empty() {
         let at = u32.from(file.len() - starts)
         put_u32_at(file.bytes.as_mut_slice(), of_segments + 4 * segment, at)
-        let page_count = slots.pages() / PAGE_SIZE
+        let page_count = data_const.pages() / PAGE_SIZE
         // This entry's length, the page, how an address is held, where the segment is in
         // the image, nothing for a 32-bit system, and for each page where its first address
-        // is: every page of imports starts with one.
+        // is.
         file.put_u32(22 + 2 * page_count)
         file.put_u16(PAGE_SIZE)
         file.put_u16(FIXUP_POINTER_FORMAT)
-        file.put_u64(slots.offset)
+        file.put_u64(data_const.offset)
         file.put_u32(0)
         file.put_u16(page_count)
-        for _ in 0..page_count {
-            file.put_u16(0)
+        mut nth = 0_usize
+        for page in 0..page_count {
+            let has_place = nth < filled.len() && filled[nth] / PAGE_SIZE == page
+            file.put_u16(if has_place { filled[nth] % PAGE_SIZE } else { FIXUP_NO_START })
+            while nth < filled.len() && filled[nth] / PAGE_SIZE == page {
+                nth += 1
+            }
         }
         let end = next_multiple(file.len(), 4)
         file.pad_to(end)
@@ -396,15 +417,50 @@ fn put_c_name(names: &mut File, name: &Str) {
     names.put_text(name)
 }
 
-/// Writes the bytes of the imports before the loader fills them: each names its import by its
-/// position, and the next of its page.
-fn put_slots(file: &mut File, import_count: usize) {
-    let per_page = PAGE_SIZE / SLOT_LEN
+/// The places the loader fills, from the start of `__DATA_CONST`, in order: each import's, then
+/// each address of the data that starts at `addresses`, where `places` are from its start.
+fn filled_places(
+    heap: Heap,
+    import_count: usize,
+    addresses: usize,
+    places: &[usize],
+) -> Vec[usize] {
+    mut filled = Vec.new(heap)
+    for nth in 0..import_count {
+        filled.push(SLOT_LEN * nth)
+    }
+    for place in places {
+        filled.push(addresses + *place)
+    }
+    filled
+}
+
+/// The bytes of `__DATA_CONST` before the loader fills them. An import is named by its position,
+/// and an address of `addresses`, which starts at `start`, is told by its distance from the
+/// image's first byte. Each holds how far the next of its page is.
+fn data_const_bytes(
+    heap: Heap,
+    import_count: usize,
+    addresses: &[u8],
+    start: usize,
+    filled: &[usize],
+) -> File {
+    mut file = File.new(heap)
     for nth in 0..import_count {
         assert(nth < 1 << 24)
-        let is_last = nth + 1 == import_count || (nth + 1) % per_page == 0
-        file.put_u64(FIXUP_BIND | if is_last { 0 } else { FIXUP_NEXT } | nth)
+        file.put_u64(FIXUP_BIND | nth)
     }
+    file.pad_to(start)
+    file.put_bytes(addresses)
+    for nth in 0..filled.len() {
+        let place = filled[nth]
+        let has_next = nth + 1 < filled.len() && filled[nth + 1] / PAGE_SIZE == place / PAGE_SIZE
+        let distance = if has_next { (filled[nth + 1] - place) / FIXUP_NEXT_UNIT } else { 0 }
+        let held = u64_at(file.bytes.as_slice(), place)
+        let held = if held & FIXUP_BIND == 0 { held - BASE } else { held }
+        put_u64_at(file.bytes.as_mut_slice(), place, held | distance << FIXUP_NEXT_BIT)
+    }
+    file
 }
 
 /// How many hashes the signature of `covered` bytes of a file holds.
@@ -520,7 +576,9 @@ impl Layout {
             text: none,
             read_only: none,
             text_segment_size: 0,
+            data_const: none,
             slots: none,
+            addresses: none,
             data: none,
             debug: none,
             fixups: none,
@@ -572,15 +630,26 @@ impl Layout {
         commands.segment(Segment.of("__TEXT", segment, executable, 0), &sections[..count])
 
         let writable = VM_PROT_READ | VM_PROT_WRITE
-        if import_count > 0 {
-            let section = Section(
-                name: "__got",
-                part: self.slots,
-                align_bits: 3,
-                flags: S_NON_LAZY_SYMBOL_POINTERS,
-            )
-            let segment = Segment.of("__DATA_CONST", self.slots, writable, SG_READ_ONLY)
-            commands.segment(segment, &[section])
+        let has_addresses = !data.addresses.bytes.is_empty()
+        if import_count > 0 || has_addresses {
+            let sections = [
+                Section(
+                    name: "__got",
+                    part: self.slots,
+                    align_bits: 3,
+                    flags: S_NON_LAZY_SYMBOL_POINTERS,
+                ),
+                Section(
+                    name: "__const",
+                    part: self.addresses,
+                    align_bits: bits_of(data.addresses.align),
+                    flags: 0,
+                ),
+            ]
+            let start = if import_count > 0 { 0_usize } else { 1 }
+            let end = if has_addresses { 2_usize } else { 1 }
+            let segment = Segment.of("__DATA_CONST", self.data_const, writable, SG_READ_ONLY)
+            commands.segment(segment, &sections[start..end])
         }
         if !data.writable.bytes.is_empty() {
             let section = Section(
@@ -664,7 +733,7 @@ impl Layout {
 pub fn link(heap: Heap, object: &Object) -> Result[Vec[u8], LinkError] {
     // An import's name is found by 23 bits among the names, each after an underscore and
     // before an end, and the first is at 1. So an import's position fits the 24 bits it
-    // has, and their pages 16.
+    // has.
     mut import_names_len = 1_usize
     for import in &object.imports {
         import_names_len += import.name.len() + 2
@@ -674,14 +743,27 @@ pub fn link(heap: Heap, object: &Object) -> Result[Vec[u8], LinkError] {
     }
     mut data = object.lay_out_data(heap)
     let import_count = object.imports.len()
-    let has_slots = import_count > 0
+    let slots_size = SLOT_LEN * import_count
+    let addresses_size = data.addresses.bytes.len()
+    let addresses_start = next_multiple(slots_size, data.addresses.align)
+    // With neither an import nor an address there is no segment, and no size.
+    let data_const_size = if addresses_size > 0 {
+        addresses_start + addresses_size
+    } else {
+        slots_size
+    }
+    // The pages of the segment are counted in 16 bits.
+    if next_multiple(data_const_size, PAGE_SIZE) / PAGE_SIZE > 0xffff {
+        fail LinkError.TooLarge
+    }
     let has_data = !data.writable.bytes.is_empty()
     // Neither how many sections there are nor how long each is depends on an address.
     let sizes = sections(heap, object, 0)?
     let has_debug = !sizes.is_empty()
     // `__PAGEZERO`, `__TEXT` and `__LINKEDIT`, and between the last two what there is.
-    let segment_count = 3 + count_of(has_slots) + count_of(has_data) + count_of(has_debug)
-    let slots_segment = 2_usize
+    let has_data_const = data_const_size > 0
+    let segment_count = 3 + count_of(has_data_const) + count_of(has_data) + count_of(has_debug)
+    let data_const_segment = 2_usize
 
     let commands_len = Layout.empty().commands(heap, object, &data, sizes.as_slice()).file.len()
     // A multiple of 8, so an instruction starts on one of 4.
@@ -691,10 +773,24 @@ pub fn link(heap: Heap, object: &Object) -> Result[Vec[u8], LinkError] {
         size: data.read_only.bytes.len(),
     )
     let text_segment_size = next_multiple(read_only.end(), PAGE_SIZE)
-    let slots = Part(offset: text_segment_size, size: SLOT_LEN * import_count)
-    let writable = Part(offset: slots.offset + slots.pages(), size: data.writable.bytes.len())
+    let data_const = Part(offset: text_segment_size, size: data_const_size)
+    let slots = Part(offset: data_const.offset, size: slots_size)
+    let addresses = Part(offset: data_const.offset + addresses_start, size: addresses_size)
+    let writable = Part(
+        offset: data_const.offset + data_const.pages(),
+        size: data.writable.bytes.len(),
+    )
     let debug = Part(offset: writable.offset + writable.pages(), size: len_of(sizes.as_slice()))
-    let fixups_file = fixups(heap, object, segment_count, slots_segment, slots)
+    let places = data.address_places.as_slice()
+    let filled = filled_places(heap, import_count, addresses_start, places)
+    let fixups_file = fixups(
+        heap,
+        object,
+        segment_count,
+        data_const_segment,
+        data_const,
+        filled.as_slice(),
+    )
     let fixups = Part(offset: debug.offset + debug.pages(), size: fixups_file.len())
     let symbols_files = Symbols.new(heap, object, BASE + text.offset)
     let symbols = Part(offset: fixups.end(), size: symbols_files.table.len())
@@ -711,7 +807,9 @@ pub fn link(heap: Heap, object: &Object) -> Result[Vec[u8], LinkError] {
         text:,
         read_only:,
         text_segment_size:,
+        data_const:,
         slots:,
+        addresses:,
         data: writable,
         debug:,
         fixups:,
@@ -724,6 +822,7 @@ pub fn link(heap: Heap, object: &Object) -> Result[Vec[u8], LinkError] {
     let addrs = Addresses(
         text: BASE + text.offset,
         read_only: BASE + read_only.offset,
+        addresses: BASE + addresses.offset,
         writable: BASE + writable.offset,
         slots: BASE + slots.offset,
     )
@@ -748,8 +847,17 @@ pub fn link(heap: Heap, object: &Object) -> Result[Vec[u8], LinkError] {
     file.put_bytes(code.as_slice())
     file.pad_to(read_only.offset)
     file.put_bytes(data.read_only.bytes.as_slice())
-    file.pad_to(slots.offset)
-    put_slots(&mut file, import_count)
+    file.pad_to(data_const.offset)
+    if data_const.size > 0 {
+        let bytes = data_const_bytes(
+            heap,
+            import_count,
+            data.addresses.bytes.as_slice(),
+            addresses_start,
+            filled.as_slice(),
+        )
+        file.put_bytes(bytes.bytes.as_slice())
+    }
     file.pad_to(writable.offset)
     file.put_bytes(data.writable.bytes.as_slice())
     file.pad_to(debug.offset)

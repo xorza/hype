@@ -544,6 +544,10 @@
           "named": true
         },
         {
+          "type": "link",
+          "named": true
+        },
+        {
           "type": "package",
           "named": true
         },
@@ -1081,6 +1085,46 @@
         "types": [
           {
             "type": "field",
+            "named": true
+          }
+        ]
+      }
+    }
+  },
+  {
+    "type": "link",
+    "named": true,
+    "fields": {
+      "at": {
+        "multiple": false,
+        "required": true,
+        "types": [
+          {
+            "type": "int",
+            "named": true
+          }
+        ]
+      },
+      "offset": {
+        "multiple": false,
+        "required": false,
+        "types": [
+          {
+            "type": "int",
+            "named": true
+          }
+        ]
+      },
+      "target": {
+        "multiple": false,
+        "required": true,
+        "types": [
+          {
+            "type": "const",
+            "named": true
+          },
+          {
+            "type": "string",
             "named": true
           }
         ]
@@ -1929,6 +1973,10 @@
   },
   {
     "type": "    ",
+    "named": false
+  },
+  {
+    "type": " (",
     "named": false
   },
   {

@@ -1,0 +1,57 @@
+//- package
+name = "corpus.err_constant_tables"
+unsafe = true
+//- main
+use lang.Copy
+
+struct Plain { x: i32 }
+struct Holds { f: fn(i32) -> i32, n: i32 }
+
+trait Named { fn id(self: &Self) -> i32 }
+impl Named for i32 { fn id(self: &Self) -> i32 { *self } }
+
+comptime TABLE = [1_i32, 2]
+
+// To a local of the run, which ended.
+comptime LOCAL: &i32 = {
+    let n = 1_i32
+    &n
+}
+comptime SLICE: &[i32] = {
+    mut list = [1_i32, 2]
+    list[0] = 3
+    &list
+}
+comptime POINTER: *i32 = pointer()
+fn pointer() -> *i32 {
+    let n = 1_i32
+    &n
+}
+
+// To a block of the heap.
+@intrinsic
+unsafe fn heap_alloc(size: usize, align: usize) -> Option[*mut u8]
+comptime BLOCK: Option[*mut u8] = unsafe { heap_alloc(8, 8) }
+
+// To a function.
+comptime CLOSURE: &fn(i32) -> i32 = &|n| n
+comptime DYN: &dyn Named = &5_i32
+comptime DYNS: Array[&dyn Named, 1] = [&TABLE[0]]
+
+// Not `Copy`.
+comptime PLAIN: &Plain = &Plain(x: 1)
+fn plain() -> &&Plain { &&Plain(x: 1) }
+fn dyn_in_place() -> &&dyn Named {
+    let of: &&dyn Named = &(&5_i32)
+    of
+}
+fn list() -> &[&Plain] { &[&Plain(x: 1)] }
+
+// A reference to a constant with no name is no constant itself where it is of a part.
+fn part() -> &[&i32] { &[&TABLE[0]] }
+//- lang
+@lang(option)
+pub enum Option[T] { Some(value: T), None }
+
+@lang(copy)
+pub trait Copy { }

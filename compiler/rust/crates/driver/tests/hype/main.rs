@@ -12,7 +12,8 @@ use std::process::{Command, Output, Stdio};
 use std::sync::{LazyLock, Mutex};
 
 use corpus::{
-    Fixture, Mode, Outcome, Scratch, Suite, hype_files, repository, side_by_side, tests_folder,
+    Executable, Fixture, Mode, Outcome, Scratch, Suite, hype_files, repository, side_by_side,
+    tests_folder,
 };
 
 mod debug_info;
@@ -551,6 +552,69 @@ fn run_native() {
     });
     let wrong = wrong.concat();
     assert!(wrong.is_empty(), "{wrong}");
+}
+
+/// Each address the data of an executable holds is listed for the loader, and is of what the
+/// program refers to: for every target, as the machine that runs this is one alone.
+#[test]
+fn an_executable_lists_each_address_its_data_holds() {
+    const PROGRAM: &str = "\
+//- package
+name = \"mona.tables\"
+allow_unsafe = [\"hype.std\"]
+dependencies = (std: (path: \"../library/std\"))
+//- main
+comptime LINE = [\"many\", \"last\", \"many\", \"many\"]
+comptime LINES = [LINE, LINE, LINE, LINE, LINE, LINE, LINE, LINE]
+comptime PAGES = [LINES, LINES, LINES, LINES, LINES, LINES, LINES, LINES, LINES]
+comptime TABLE = Table(first: &PAGES, copies: [PAGES, PAGES, PAGES, PAGES])
+comptime Pages = Array[Array[Array[&Str, 4], 8], 9]
+
+struct Table { first: &Pages, copies: Array[Pages, 4] }
+
+fn text(table: &Table, nth: usize) -> &Str { table.copies[nth][0][0][0] }
+
+fn main() -> u8 { u8.wrapping_from(text(&TABLE, 1).len()) }
+";
+    library_beside("tables");
+    let (name, above) = package("tables", "tables.hype", PROGRAM);
+    for (target, mark) in TARGETS {
+        let built = bootstrap(&above, &["build", "--target", target, &name]);
+        assert_eq!(transcript(built), "--- status 0\n", "{target}");
+        let folder = above.join(&name).join("build").join(target);
+        let file = executable(&folder.join(executable_name(&name, target)), mark);
+        let read = Executable::read(&file);
+        let word = |bytes: &[u8]| u64::from_le_bytes(bytes[..8].try_into().unwrap());
+        let addresses = Executable::addresses(&file).unwrap_or_else(|| {
+            // One that is not moved has them in a section of their own, and no other word of
+            // it is past the first page.
+            let data = read.section("data.rel.ro").unwrap();
+            let words = (data.addr..).step_by(8).zip(data.bytes.as_chunks::<8>().0);
+            let words = words.map(|(at, bytes)| (at, u64::from_le_bytes(*bytes)));
+            words.filter(|&(_, held)| held > 0x1000).collect()
+        });
+        // `PAGES` is there five times, of 9 * 8 * 4 texts, a quarter of them the last, and one
+        // more address is of the first.
+        let mut texts = [0; 2];
+        let mut others = Vec::new();
+        for &(place, held) in &addresses {
+            assert_eq!(place % 8, 0, "{target}");
+            match &read.at(held)[..4] {
+                b"many" => texts[0] += 1,
+                b"last" => texts[1] += 1,
+                _ => {
+                    others.push(held);
+                    continue;
+                }
+            }
+            assert_eq!(word(&read.at(place)[8..]), 4, "{target}");
+        }
+        assert_eq!(texts, [5 * 9 * 8 * 3, 5 * 9 * 8], "{target}");
+        assert_eq!(others.len(), 1, "{target}");
+        let held: HashMap<u64, u64> = addresses.iter().copied().collect();
+        assert_eq!(held.len(), addresses.len(), "{target}");
+        assert_eq!(&read.at(held[&others[0]])[..4], b"many", "{target}");
+    }
 }
 
 /// The bytes of an executable at a path: a file that starts with its format's mark.

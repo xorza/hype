@@ -1,18 +1,19 @@
 //! A PE executable for x86-64 Windows, which loads the system's `kernel32.dll` and nothing
 //! else.
 //!
-//! The file is the headers, then a section for each part of the program, on a page of its
-//! own in memory: `.text`, the code; `.rdata`, the read-only data, the imports and the one
-//! record of how a function is unwound; `.data`, the writable data; and `.pdata`, an entry a
-//! function, which a debugger walks the stack by. Then the debug info, whose sections' names
-//! are longer than the format has room for, and stand among the symbols' as the GNU and LLVM
-//! linkers write them: gdb reads them there. A symbol a function and the names end it, which
-//! only a tool reads. An executable with debug info has a PDB too, for the debuggers that read
-//! no DWARF, and in `.buildid` the record that names it.
+//! The file is the headers, then a section for each part of the program, on a page of its own in
+//! memory: `.text`, the code; `.rdata`, the read-only data, the imports and the one record of how
+//! a function is unwound; `.data`, the writable data; `.pdata`, an entry a function, which a
+//! debugger walks the stack by; and `.reloc`, where each address of the data is. Then the debug
+//! info, whose sections' names are longer than the format has room for, and stand among the
+//! symbols' as the GNU and LLVM linkers write them: gdb reads them there. A symbol a function and
+//! the names end it, which only a tool reads. An executable with debug info has a PDB too, for
+//! the debuggers that read no DWARF, and in `.buildid` the record that names it.
 //!
 //! The code names every address by its distance, so the loader places the image anywhere and
-//! changes nothing in it but the imports, and there is no relocation table: it is not needed
-//! for that, as long as the headers do not say it was removed.
+//! changes nothing in it but the imports and what `.reloc` lists. An image that holds no address
+//! has none: it is not needed to be placed anywhere, as long as the headers do not say it was
+//! removed.
 //!
 //! The layouts are those of Microsoft's
 //! [PE format](https://learn.microsoft.com/en-us/windows/win32/debug/pe-format) and
@@ -94,6 +95,8 @@ comptime IMPORT_DIRECTORY: usize = 1
 
 comptime EXCEPTION_DIRECTORY: usize = 3
 
+comptime RELOCATION_DIRECTORY: usize = 5
+
 comptime DEBUG_DIRECTORY: usize = 6
 
 comptime IMPORT_ADDRESS_DIRECTORY: usize = 12
@@ -110,6 +113,12 @@ comptime EXECUTE: usize = 0x2000_0000
 comptime READ: usize = 0x4000_0000
 
 comptime WRITE: usize = 0x8000_0000
+
+/// What a block of the relocation table is of, whatever a section aligns to: a page.
+comptime RELOCATION_PAGE: usize = 0x1000
+
+/// `IMAGE_REL_BASED_DIR64`, in the high four bits of an entry: eight bytes that hold an address.
+comptime RELOCATION_DIR64: usize = 10 << 12
 
 /// The library every import is of.
 comptime LIBRARY: &Str = "kernel32.dll\0"
@@ -210,12 +219,39 @@ impl Imports {
     }
 }
 
+/// The table of where the image holds an address, `places` in their order, from `start` on: a
+/// block a page that has any, of the page, how long the block is, and two bytes a place in it.
+fn relocation_table(heap: Heap, start: usize, places: &[usize]) -> File {
+    mut file = File.new(heap)
+    mut nth = 0_usize
+    while nth < places.len() {
+        let place = start + places[nth]
+        let page = place - place % RELOCATION_PAGE
+        let block = file.len()
+        file.put_u32(page)
+        file.put_u32(0)
+        while nth < places.len() && start + places[nth] < page + RELOCATION_PAGE {
+            file.put_u16(RELOCATION_DIR64 | start + places[nth] - page)
+            nth += 1
+        }
+        // To a multiple of 4, by an entry that is of nothing.
+        let end = next_multiple(file.len(), 4)
+        file.pad_to(end)
+        put_u32_at(file.bytes.as_mut_slice(), block + 4, u32.from(end - block))
+    }
+    file
+}
+
 /// Every address here is a distance from the image's first byte, as the format states them.
 pub fn link(heap: Heap, object: &Object, pdb_name: &Str) -> Result[Linked, LinkError] {
     mut data = object.lay_out_data(heap)
     let text_addr = SECTION_ALIGN
     let read_only_addr = next_multiple(text_addr + object.code_len(), SECTION_ALIGN)
-    let imports_addr = next_multiple(read_only_addr + data.read_only.bytes.len(), SLOT_LEN)
+    let addresses_addr = next_multiple(
+        read_only_addr + data.read_only.bytes.len(),
+        data.addresses.align,
+    )
+    let imports_addr = next_multiple(addresses_addr + data.addresses.bytes.len(), SLOT_LEN)
     // The names an import table holds are found by 31 bits, so before one is written the
     // object is held to a size that keeps it in them: a function's name is there but once.
     let debug = dwarf.sections(heap, object, BASE + text_addr)?
@@ -230,8 +266,10 @@ pub fn link(heap: Heap, object: &Object, pdb_name: &Str) -> Result[Linked, LinkE
     for section in &debug {
         rest += section.bytes.len()
     }
-    // Eight sections' ends, and the tables' fixed part, are less than a page each.
-    if imports_addr + rest + 9 * SECTION_ALIGN > IMAGE_SIZE_MAX {
+    // An address is in a block of its own at the most.
+    rest += 12 * data.address_places.len()
+    // Nine sections' ends, and the tables' fixed part, are less than a page each.
+    if imports_addr + rest + 10 * SECTION_ALIGN > IMAGE_SIZE_MAX {
         fail LinkError.TooLarge
     }
     let imports = Imports.new(heap, object, imports_addr)
@@ -241,16 +279,19 @@ pub fn link(heap: Heap, object: &Object, pdb_name: &Str) -> Result[Linked, LinkE
     let pdata_addr = next_multiple(writable_addr + data.writable.bytes.len(), SECTION_ALIGN)
 
     let addrs = Addresses(
-        text: text_addr,
-        read_only: read_only_addr,
-        writable: writable_addr,
-        slots: imports.slots.addr,
+        text: BASE + text_addr,
+        read_only: BASE + read_only_addr,
+        addresses: BASE + addresses_addr,
+        writable: BASE + writable_addr,
+        slots: BASE + imports.slots.addr,
     )
     object.patch_data(&mut data, addrs)?
     let code = object.patched_code(heap, &data, addrs)?
 
     mut read_only = File.new(heap)
     read_only.put_bytes(data.read_only.bytes.as_slice())
+    read_only.pad_to(addresses_addr - read_only_addr)
+    read_only.put_bytes(data.addresses.bytes.as_slice())
     read_only.pad_to(imports_addr - read_only_addr)
     read_only.put_bytes(imports.file.bytes.as_slice())
     read_only.pad_to(unwind_addr - read_only_addr)
@@ -278,6 +319,9 @@ pub fn link(heap: Heap, object: &Object, pdb_name: &Str) -> Result[Linked, LinkE
         names.put_text(object.text(function.name))
     }
     let exceptions = Directory(addr: pdata_addr, size: pdata.len())
+    let relocations = relocation_table(heap, addresses_addr, data.address_places.as_slice())
+    let relocations_addr = next_multiple(pdata_addr + pdata.len(), SECTION_ALIGN)
+    let relocations_size = relocations.len()
 
     mut sections = Vec.new(heap)
     let of_program = [
@@ -300,6 +344,12 @@ pub fn link(heap: Heap, object: &Object, pdb_name: &Str) -> Result[Linked, LinkE
             addr: pdata_addr,
             bytes: pdata.bytes.move(),
         ),
+        (
+            name: ".reloc",
+            flags: INITIALIZED_DATA | DISCARDABLE | READ,
+            addr: relocations_addr,
+            bytes: relocations.bytes.move(),
+        ),
     ]
     for (name:, flags:, addr:, bytes:) in &of_program {
         // The loader refuses a section of no bytes.
@@ -314,7 +364,7 @@ pub fn link(heap: Heap, object: &Object, pdb_name: &Str) -> Result[Linked, LinkE
             )
         }
     }
-    mut image_end = next_multiple(pdata_addr + exceptions.size, SECTION_ALIGN)
+    mut image_end = next_multiple(relocations_addr + relocations_size, SECTION_ALIGN)
     for section in debug.move() {
         // A slash and where the name is among the names, in decimal.
         let name = String.from(heap, "/${4 + names.len()}")
@@ -338,6 +388,12 @@ pub fn link(heap: Heap, object: &Object, pdb_name: &Str) -> Result[Linked, LinkE
     directories[IMPORT_DIRECTORY] = imports.descriptors
     directories[IMPORT_ADDRESS_DIRECTORY] = imports.slots
     directories[EXCEPTION_DIRECTORY] = exceptions
+    if relocations_size > 0 {
+        directories[RELOCATION_DIRECTORY] = Directory(
+            addr: relocations_addr,
+            size: relocations_size,
+        )
+    }
 
     // Where the record that names the PDB is in the file, in the last section.
     mut record_at = 0_usize

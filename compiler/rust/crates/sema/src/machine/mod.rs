@@ -11,7 +11,7 @@ use crate::mir::{
     Terminator,
 };
 use crate::program::Program;
-use crate::program::comptime_value::GlobalId;
+use crate::program::comptime_value::{Constant, GlobalData, GlobalId, GlobalLink, LinkTarget};
 use crate::program::def::DefId;
 use crate::program::instance::InstanceId;
 use crate::program::intrinsic::Intrinsic;
@@ -54,6 +54,8 @@ pub struct Machine {
     texts: IndexMap<Id<str>, Pointer>,
     /// Where the program's data is that the run reached.
     globals: IndexMap<GlobalId, Pointer>,
+    /// What each of the memory's data is, in the order held: `None` for what is no program's.
+    held: Vec<Option<LinkTarget>>,
     /// Whether the run stopped at an external call, whose result it waits for.
     is_waiting: bool,
     /// The words the program starts with, where the run was given them.
@@ -63,13 +65,13 @@ pub struct Machine {
 }
 
 /// What the function called first returned, as comptime keeps it.
-#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+#[derive(Debug, Clone, PartialEq, Eq)]
 pub(crate) enum Returned {
     /// A number, a `bool`, `()`, or a `&Str` that is a string literal's text whole.
     Value(Value),
-    /// A value of no reference, whose bytes are written out.
-    Bytes,
-    /// A value that refers to memory, which no value or bytes stand for.
+    /// A value whose references are all to data of the program.
+    Constant(Constant),
+    /// A value that refers to a block of the heap or to a function, which no data stands for.
     Reference,
 }
 
@@ -202,6 +204,7 @@ impl Machine {
             panic_text: Vec::new(),
             texts: IndexMap::new(),
             globals: IndexMap::new(),
+            held: Vec::new(),
             is_waiting: false,
             start: None,
             result: None,
@@ -286,7 +289,8 @@ impl Machine {
             );
         }
         // Where the effects `main` uses are implemented, each of no bytes.
-        let implementation = self.memory.data(&[], 1);
+        let implementation = self.memory.data(&[], 1, Vec::new());
+        self.held.push(None);
         if self.enter(program, entry).is_err() {
             let at = program.def_location(program.instance(entry).def);
             return Outcome::TooDeep { at };
@@ -308,7 +312,7 @@ impl Machine {
     /// where that is nothing.
     pub fn status(&self, program: &Program, entry: InstanceId) -> u8 {
         let (_, ret) = program.signature_types(entry);
-        let status = match self.result(program, ret, &mut Vec::new()) {
+        let status = match self.result(program, ret) {
             Ok(Returned::Value(Value::Unit)) => 0,
             Ok(Returned::Value(value)) => value.bits(),
             other => unreachable!("{other:?} is no status"),
@@ -814,27 +818,36 @@ impl Machine {
     fn literal(&mut self, program: &Program, text: Id<str>) -> (Pointer, u64) {
         let bytes = program.text(text).as_bytes();
         let at = self.texts.get(&text).copied().unwrap_or_else(|| {
-            let at = self.memory.data(bytes, 1);
+            let at = self.memory.data(bytes, 1, Vec::new());
+            self.held.push(Some(LinkTarget::Text(text)));
             self.texts.insert(text, at);
             at
         });
-        (at, Self::text_len(program, text))
-    }
-
-    fn text_len(program: &Program, text: Id<str>) -> u64 {
-        u64::try_from(program.text(text).len()).expect("a `usize` is 64 bits at most")
+        (at, program.text_len(text))
     }
 
     /// Where the program's data `global` is.
     fn global(&mut self, program: &Program, global: GlobalId) -> Pointer {
-        self.globals.get(&global).copied().unwrap_or_else(|| {
-            let (ty, bytes) = program.global(global);
-            let layout = program.layout(ty);
-            let align = layout.expect("a constant's type is no error").align;
-            let at = self.memory.data(bytes, align);
-            self.globals.insert(global, at);
-            at
-        })
+        if let Some(&at) = self.globals.get(&global) {
+            return at;
+        }
+        let GlobalData { ty, bytes, links } = program.global(global);
+        let layout = program.layout(ty);
+        let align = layout.expect("a constant's type is no error").align;
+        // Data refers only to what was made before it, so this ends.
+        let pointers = links.iter().map(|link| {
+            let mut to = match link.target {
+                LinkTarget::Text(text) => self.literal(program, text).0,
+                LinkTarget::Global(global) => self.global(program, global),
+            };
+            to.offset = link.offset;
+            (link.at, to)
+        });
+        let pointers = pointers.collect();
+        let at = self.memory.data(bytes, align, pointers);
+        self.held.push(Some(LinkTarget::Global(global)));
+        self.globals.insert(global, at);
+        at
     }
 
     /// An operand that fits a register, as an external call takes it: a pointer, or a number
@@ -938,58 +951,55 @@ impl Machine {
         }
     }
 
-    /// What the function called first returned, of the type `ty`: a value, or its bytes,
-    /// which are appended to `bytes`, padding as zeros.
-    pub(crate) fn result(
-        &self,
-        program: &Program,
-        ty: TyId,
-        bytes: &mut Vec<u8>,
-    ) -> Result<Returned, Undefined> {
-        let at = self.result.expect("the function called first returned");
-        let size = Self::size(program, ty);
-        if let Repr::Pair(..) = program.repr(ty) {
-            let pointee = match program.types[ty] {
-                TyKind::Ref { pointee, .. } => pointee,
-                // Where its closure is, in the run that made it.
-                TyKind::Fn(_) => return Ok(Returned::Reference),
-                _ => unreachable!("a pair is a reference to a value of no size known, or a `fn`"),
-            };
-            // A slice is of an array the run made, which ends with it.
-            if program.types[pointee] != TyKind::Str {
-                return Ok(Returned::Reference);
-            }
-            let pointer = self.memory.read_pointer(at)?;
-            let mut len = at;
-            len.offset += Repr::PAIR_SECOND;
-            let len = self.memory.read(len, Self::USIZE.size())?;
-            let text = self
-                .texts
-                .iter()
-                .find(|&(&text, &bytes)| bytes == pointer && Self::text_len(program, text) == len);
-            return Ok(text.map_or(Returned::Reference, |(&text, _)| {
-                Returned::Value(Value::Str(text))
-            }));
-        }
-        if self.memory.has_pointers(at, size) {
+    /// What the function called first returned, of the type `ty`.
+    pub(crate) fn result(&self, program: &Program, ty: TyId) -> Result<Returned, Undefined> {
+        if program.holds_table(ty) {
             return Ok(Returned::Reference);
         }
+        let at = self.result.expect("the function called first returned");
+        let size = Self::size(program, ty);
         match program.repr(ty) {
-            Repr::Scalar(Scalar::Pointer) => Ok(Returned::Reference),
+            Repr::Scalar(Scalar::Pointer) | Repr::Pair(..) | Repr::Aggregate => {}
+            // The address of a pointer, which no number is known for.
+            Repr::Scalar(_) if self.memory.has_pointers(at, size) => {
+                return Ok(Returned::Reference);
+            }
             Repr::Scalar(scalar) => {
                 let bits = self.memory.read(at, scalar.size())?;
                 let bits = match scalar {
                     Scalar::Int(ty) => int::extend(ty, bits),
                     _ => bits,
                 };
-                Ok(Returned::Value(scalar.value(bits)))
+                return Ok(Returned::Value(scalar.value(bits)));
             }
-            Repr::Aggregate => {
-                self.memory.copy_out(at, size, bytes)?;
-                Ok(Returned::Bytes)
-            }
-            Repr::Pair(..) => unreachable!("read above"),
         }
+        let mut links = Vec::new();
+        for (at, to) in self.memory.pointers(at, size) {
+            let Some(target) = self.memory.data_at(to)?.and_then(|nth| self.held[nth]) else {
+                return Ok(Returned::Reference);
+            };
+            links.push(GlobalLink {
+                at,
+                target,
+                offset: to.offset,
+            });
+        }
+        links.sort_unstable_by_key(|link| link.at);
+        let bytes = self.memory.copied_out(at, size)?;
+        if let TyKind::Ref { pointee, .. } = program.types[ty]
+            && program.types[pointee] == TyKind::Str
+            && let [
+                GlobalLink {
+                    target: LinkTarget::Text(text),
+                    offset: 0,
+                    ..
+                },
+            ] = links[..]
+            && bytes[Repr::PAIR_SECOND as usize..] == program.text_len(text).to_le_bytes()
+        {
+            return Ok(Returned::Value(Value::Str(text)));
+        }
+        Ok(Returned::Constant(Constant { bytes, links }))
     }
 
     fn assign(

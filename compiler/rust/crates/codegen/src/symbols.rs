@@ -4,8 +4,10 @@ use alloc::vec::Vec;
 use core::fmt::Write;
 
 use collections::{Id, IndexMap, index};
-use link::{DataRelocation, DatumId, DatumKind, FunctionId, ImportId, Object, SymbolRef};
-use sema::{GlobalId, InstanceId, Intrinsic, PanicKind, Program, VTableId};
+use link::{
+    DataRelocation, DataTarget, DatumId, DatumKind, FunctionId, ImportId, Object, SymbolRef,
+};
+use sema::{GlobalData, GlobalId, InstanceId, Intrinsic, LinkTarget, PanicKind, Program, VTableId};
 use source::{FileId, Location};
 
 use crate::error::CodegenError;
@@ -212,20 +214,41 @@ impl Symbols {
         datum
     }
 
-    /// The bytes a `comptime` binding computed: one datum, however many places name it.
+    /// The program's data `global`: one datum, however many places name it.
     pub(crate) fn global(&mut self, program: &Program, global: GlobalId) -> DatumId {
         if let Some(&datum) = self.globals.get(&global) {
             return datum;
         }
-        let (ty, bytes) = program.global(global);
+        let GlobalData { ty, bytes, links } = program.global(global);
         let align = program
             .layout(ty)
             .expect("a comptime value's type is no error")
             .align;
         // A power of two no larger than a value's size, which fits a `u32`.
         let align = u32::try_from(align).expect("an alignment fits a `u32`");
-        let datum = self.object.add_datum(bytes, align, DatumKind::ReadOnly);
+        let kind = if links.is_empty() {
+            DatumKind::ReadOnly
+        } else {
+            DatumKind::Addresses
+        };
+        let datum = self.object.add_datum(bytes, align, kind);
         self.globals.insert(global, datum);
+        for link in links {
+            // Data refers only to what was made before it, so this ends.
+            let target = match link.target {
+                LinkTarget::Text(text) => self.text(program, text).datum,
+                LinkTarget::Global(global) => self.global(program, global),
+            };
+            let in_32_bits = |offset: u64| u32::try_from(offset).expect("data is under 4 GiB");
+            self.object.add_data_relocation(DataRelocation {
+                datum,
+                offset: in_32_bits(link.at),
+                target: DataTarget::Address {
+                    datum: target,
+                    offset: in_32_bits(link.offset),
+                },
+            });
+        }
         datum
     }
 
@@ -251,7 +274,7 @@ impl Symbols {
             self.object.add_data_relocation(DataRelocation {
                 datum,
                 offset: Self::SLOTS + nth * Self::SLOT_SIZE,
-                target,
+                target: DataTarget::Distance(target),
             });
         }
         self.tables.insert(table, datum);

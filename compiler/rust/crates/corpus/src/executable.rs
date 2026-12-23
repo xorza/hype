@@ -58,6 +58,111 @@ impl Executable {
         Some((id, record.u32(), String::from(record.text())))
     }
 
+    /// The places of an image that the loader adds how far it moved it to, by their addresses, each
+    /// with the address it holds. `None` for an ELF file, which is not moved.
+    pub fn addresses(file: &[u8]) -> Option<Vec<(u64, u64)>> {
+        match file {
+            [0x7f, b'E', b'L', b'F', ..] => None,
+            [b'M', b'Z', ..] => Some(Self::pe_addresses(file)),
+            _ => Some(Self::macho_addresses(file)),
+        }
+    }
+
+    /// The bytes of the image from `addr` on, to the end of the section they are in.
+    pub fn at(&self, addr: u64) -> &[u8] {
+        let holds = |section: &&Section| {
+            let end = section.addr + section.bytes.len() as u64;
+            section.addr > 0 && (section.addr..end).contains(&addr)
+        };
+        let section = self.sections.iter().find(holds);
+        let section = section.unwrap_or_else(|| panic!("{addr:#x} is in no section"));
+        &section.bytes[usize::try_from(addr - section.addr).unwrap()..]
+    }
+
+    /// Each entry of the relocation table, which is of eight bytes.
+    fn pe_addresses(file: &[u8]) -> Vec<(u64, u64)> {
+        let optional = u64::from(ByteReader::at(file, 60).u32()) + 24;
+        let base = ByteReader::at(file, optional + 24).u64();
+        let mut directory = ByteReader::at(file, optional + 112 + 5 * 8);
+        let addr = u64::from(directory.u32());
+        let len = u64::from(directory.u32());
+        let executable = Self::read(file);
+        let mut addresses = Vec::new();
+        if len == 0 {
+            return addresses;
+        }
+        let mut table = ByteReader::at(executable.at(base + addr), 0).bytes(len);
+        while !table.is_empty() {
+            let mut block = ByteReader::at(table, 0);
+            let page = u64::from(block.u32());
+            let len = block.u32();
+            assert_eq!((page % 0x1000, len % 4), (0, 0));
+            for _ in 0..(len - 8) / 2 {
+                let entry = block.u16();
+                // One of nothing fills a block up.
+                if entry == 0 {
+                    continue;
+                }
+                assert_eq!(entry >> 12, 10, "eight bytes");
+                let place = base + page + u64::from(entry & 0xfff);
+                addresses.push((place, ByteReader::at(executable.at(place), 0).u64()));
+            }
+            table = &table[len as usize..];
+        }
+        addresses
+    }
+
+    /// Each place of the chains of a Mach-O file that no import is of.
+    fn macho_addresses(file: &[u8]) -> Vec<(u64, u64)> {
+        const LC_DYLD_CHAINED_FIXUPS: u32 = 0x8000_0034;
+        // Where the image starts in memory. It is at the same offsets as the file.
+        const BASE: u64 = 1 << 32;
+        let mut addresses = Vec::new();
+        let mut at = 32;
+        for _ in 0..ByteReader::at(file, 16).u32() {
+            let mut command = ByteReader::at(file, at);
+            let kind = command.u32();
+            at += u64::from(command.u32());
+            if kind != LC_DYLD_CHAINED_FIXUPS {
+                continue;
+            }
+            let fixups = u64::from(command.u32());
+            let starts = fixups + u64::from(ByteReader::at(file, fixups + 4).u32());
+            let mut segments = ByteReader::at(file, starts);
+            for _ in 0..segments.u32() {
+                let offset = u64::from(segments.u32());
+                if offset == 0 {
+                    continue;
+                }
+                let mut segment = ByteReader::at(file, starts + offset);
+                segment.skip(4);
+                let page_size = u64::from(segment.u16());
+                assert_eq!(segment.u16(), 6, "offsets of 64 bits");
+                let segment_offset = segment.u64();
+                segment.skip(4);
+                for page in 0..u64::from(segment.u16()) {
+                    let start = u64::from(segment.u16());
+                    if start == 0xffff {
+                        continue;
+                    }
+                    let mut place = segment_offset + page * page_size + start;
+                    loop {
+                        let held = ByteReader::at(file, place).u64();
+                        if held >> 63 == 0 {
+                            addresses.push((BASE + place, BASE + (held & 0xf_ffff_ffff)));
+                        }
+                        let next = (held >> 51) & 0xfff;
+                        if next == 0 {
+                            break;
+                        }
+                        place += 4 * next;
+                    }
+                }
+            }
+        }
+        addresses
+    }
+
     pub fn sections(&self) -> &[Section] {
         &self.sections
     }

@@ -1,7 +1,7 @@
 use check.Checker
 use check.comptime_value.evaluate
 use collections.bit_set.BitSet
-use collections.id.{Id, Run}
+use collections.id.{Id, Run, items_of}
 use collections.interner.{Interner, SliceInterner, StrInterner}
 use collections.table.{SideTable, Table}
 use manifest.error.ManifestError
@@ -11,7 +11,7 @@ use mir.Mir
 use mir.destroy.Destroyer
 use mir.operators.Operators
 use program.adt_region.AdtRegion
-use program.comptime_value.{Comptime, Global, GlobalId}
+use program.comptime_value.{Comptime, Constant, Global, GlobalId, GlobalLink}
 use program.def.{Def, DefId, DefKind}
 use program.destroys.Destroys
 use program.entry.{Tests, entries}
@@ -238,6 +238,8 @@ pub struct Program {
     /// The values comptime computed that are bytes, each one's a run of `global_bytes`.
     pub globals: Table[Global],
     pub global_bytes: Vec[u8],
+    /// The references in them, each global's a run.
+    pub global_links: Vec[GlobalLink],
     /// Whether every struct's and enum's fields are read, and what holds them is known, so a
     /// body is checked and a comptime value computed.
     pub are_structs_read: bool,
@@ -400,6 +402,7 @@ impl Program {
             comptime_chain: Vec.new(heap),
             globals: Table.new(heap),
             global_bytes: Vec.new(heap),
+            global_links: Vec.new(heap),
             are_structs_read: false,
             limits: RUN,
             hir_dump: None,
@@ -1016,23 +1019,40 @@ impl Program {
         self.values[value]
     }
 
-    pub fn push_global(self: &mut Self, def: Option[DefId], ty: TyId, bytes: &[u8]) -> GlobalId {
+    pub fn push_global(
+        self: &mut Self,
+        def: Option[DefId],
+        ty: TyId,
+        value: &Constant,
+    ) -> GlobalId {
         let start = self.global_bytes.len()
-        self.global_bytes.push_all(bytes)
-        let end = self.global_bytes.len()
-        self.globals.push(Global(def:, ty:, bytes: Run.new(start, end)))
+        self.global_bytes.push_all(value.bytes.as_slice())
+        let bytes = Run.new(start, self.global_bytes.len())
+        let start = self.global_links.len()
+        self.global_links.push_all(value.links.as_slice())
+        let links = Run.new(start, self.global_links.len())
+        self.globals.push(Global(def:, ty:, bytes:, links:))
     }
 
-    /// The type and the bytes of a value the program holds as data.
-    pub fn global(self: &Self, global: GlobalId) -> (ty: TyId, bytes: &[u8]) {
-        let Global(ty:, bytes:, ..) = self.globals[global]
-        let bytes = Run.new(bytes.start(), bytes.end())
-        (ty:, bytes: &self.global_bytes[bytes.start()..bytes.end()])
+    /// The type and the bytes of a value the program holds as data, and the references among
+    /// them, in the order of their places.
+    pub fn global(self: &Self, global: GlobalId) -> (ty: TyId, bytes: &[u8], links: &[GlobalLink]) {
+        let Global(ty:, bytes:, links:, ..) = self.globals[global]
+        (
+            ty:,
+            bytes: items_of(self.global_bytes.as_slice(), bytes),
+            links: items_of(self.global_links.as_slice(), links),
+        )
     }
 
     /// The text of a string literal.
     pub fn text(self: &Self, text: Symbol) -> &Str {
         self.symbols.text(text)
+    }
+
+    /// How many bytes the text has, as a reference to it holds beside where it is.
+    pub fn text_len(self: &Self, text: Symbol) -> u64 {
+        u64.checked_from(self.text(text).len()) else { panic("a `usize` is 64 bits at most") }
     }
 
     /// What a reference, of the type `ty`, refers to.

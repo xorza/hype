@@ -1,11 +1,11 @@
 //! A static ELF executable for Linux: no interpreter and nothing to relocate at load.
 //!
-//! The file is the headers, the code, the read-only data, the writable data, then what only a
-//! tool reads: a symbol a function, the names, and the section headers. Each of the three parts
-//! a program uses is a segment of its own, none both writable and executable. A segment
-//! starts in the file where the one before ended, and in memory on the next 64 KiB page at
-//! the same place in it, as the loader asks: so the file has no padding between them, and
-//! every page size a kernel runs keeps them apart.
+//! The file is the headers, the code, the read-only data, that of it that holds addresses, the
+//! writable data, then what only a tool reads: a symbol a function, the names, and the section
+//! headers. Each of the four parts a program uses is a segment of its own, none both writable and
+//! executable. A segment starts in the file where the one before ended, and in memory on the next
+//! 64 KiB page at the same place in it, as the loader asks: so the file has no padding between
+//! them, and every page size a kernel runs keeps them apart.
 
 use alloc::vec::Vec;
 
@@ -144,6 +144,7 @@ pub(crate) fn link(object: &Object, arch: Arch) -> Result<Vec<u8>, LinkError> {
     // kind with no datum has no segment and no section.
     let datas = [
         (DatumKind::ReadOnly, PF_R, ".rodata", SHF_ALLOC),
+        (DatumKind::Addresses, PF_R, ".data.rel.ro", SHF_ALLOC),
         (
             DatumKind::Writable,
             PF_R | PF_W,
@@ -155,7 +156,7 @@ pub(crate) fn link(object: &Object, arch: Arch) -> Result<Vec<u8>, LinkError> {
         .into_iter()
         .filter(|&(kind, ..)| !layout.data(kind).bytes.is_empty())
         .collect();
-    let data_count = u16::try_from(datas.len()).expect("two kinds at most");
+    let data_count = u16::try_from(datas.len()).expect("three kinds at most");
     // The code and the stack's, then the data.
     let segment_count = 2 + data_count;
 
@@ -309,7 +310,7 @@ pub(crate) fn link(object: &Object, arch: Arch) -> Result<Vec<u8>, LinkError> {
 mod tests {
     use super::*;
     use crate::file::le;
-    use crate::relocation::{DataRelocation, Relocation, RelocationKind, SymbolRef};
+    use crate::relocation::{DataRelocation, DataTarget, Relocation, RelocationKind, SymbolRef};
     use target::{Os, Target};
 
     const LINUX: Target = Target {
@@ -499,7 +500,7 @@ mod tests {
             object.add_data_relocation(DataRelocation {
                 datum,
                 offset,
-                target: start,
+                target: DataTarget::Distance(start),
             });
         }
         let _ = byte;
@@ -544,6 +545,37 @@ mod tests {
         // `adrp` holds 16, its low two bits zero and 4 at bit 5, and `add` holds 0x12c.
         assert_eq!(file[0x120..0x124], (4_u32 << 5).to_le_bytes());
         assert_eq!(file[0x124..0x128], (0x12c_u32 << 10).to_le_bytes());
+    }
+
+    #[test]
+    fn an_address_in_data_is_the_datums_and_the_offset() {
+        let mut object = Object::default();
+        object.add_function("start", &RET);
+        let text = object.add_datum(b"abc", 1, DatumKind::ReadOnly);
+        let table = object.add_datum(&[0; 24], 8, DatumKind::Addresses);
+        for (at, datum, offset) in [(8, text, 1), (16, table, 8)] {
+            object.add_data_relocation(DataRelocation {
+                datum: table,
+                offset: at,
+                target: DataTarget::Address { datum, offset },
+            });
+        }
+        let file = object.link(LINUX).unwrap();
+        // Four segments: 64 + 4 * 56 = 0x120 bytes of headers and the code to 0x124, where the
+        // text is, to 0x127. The table aligns to 8, at 0x128, on the page after the text's.
+        let segment = le(&[
+            (1, 4),
+            (4, 4),
+            (0x128, 8),
+            (0x42_0128, 8),
+            (0x42_0128, 8),
+            (24, 8),
+            (24, 8),
+            (0x1_0000, 8),
+        ]);
+        assert_eq!(file[64 + 2 * 56..64 + 3 * 56], segment);
+        let expected = le(&[(0, 8), (0x41_0125, 8), (0x42_0130, 8)]);
+        assert_eq!(file[0x128..0x140], expected);
     }
 
     #[test]

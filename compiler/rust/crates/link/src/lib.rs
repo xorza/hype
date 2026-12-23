@@ -20,4 +20,4 @@ pub use crate::error::LinkError;
 pub use crate::object::{
     Datum, DatumId, DatumKind, Function, FunctionId, Import, ImportId, Object,
 };
-pub use crate::relocation::{DataRelocation, Relocation, RelocationKind, SymbolRef};
+pub use crate::relocation::{DataRelocation, DataTarget, Relocation, RelocationKind, SymbolRef};

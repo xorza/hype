@@ -1,32 +1,38 @@
+use collections.id.Run
 use hir.{ExprId, Hir}
 use program.Program
-use program.comptime_value.GlobalId
-use program.layouts.{field_slot, layout, tag, variant_field_slot}
+use program.comptime_value.{Constant, GlobalId, GlobalLink, LinkTarget}
+use program.layouts.{array_len, field_slot, layout, tag, variant_field_slot}
+use program.ownership.is_copy
 use program.subst.{fill, is_concrete}
 use program.ty.TyKind
+use std.cmp.Ord
 use std.panic.panic
 use std.vec.Vec
-use value.scalar.{Scalar, bits_of, scalar_of}
+use value.layout.POINTER
+use value.scalar.{PAIR_SECOND, Scalar, bits_of, scalar_of}
 
 /// Writes an expression that is a constant in place: a literal, the name of a `comptime`
-/// binding, or a struct, a tuple, an array or a variant of constants. An operator and a call are
-/// none, so nothing is computed, and nothing can fail, where a reference is taken.
+/// binding, a struct, a tuple, an array or a variant of constants, or a `&` to one of a type that
+/// is `Copy`. An operator and a call are none, so nothing is computed, and nothing can fail,
+/// where a reference is taken.
 struct ConstantWriter {
-    program: &Program,
+    program: &mut Program,
     hir: &Hir,
-    /// The value's, padding as zeros.
-    bytes: Vec[u8],
+    /// The bounds the body holds to.
+    env: Run,
+    value: Constant,
 }
 
 /// An expression that is no constant.
 struct NotConstant { }
 
 /// The data `expr` is, where it is a constant of a type that names no type parameter: a
-/// binding's own, or new.
-pub fn constant_data(program: &mut Program, hir: &Hir, expr: ExprId) -> Option[GlobalId] {
+/// binding's own, or new. `env` is the bounds the body of `hir` holds to.
+pub fn constant_data(program: &mut Program, hir: &Hir, env: Run, expr: ExprId) -> Option[GlobalId] {
     match hir.exprs[expr] {
         .Global(global) => return Some(global),
-        .Literal(..) | .Struct(..) | .Variant(..) | .ArrayOf(..) => { },
+        .Literal(..) | .Struct(..) | .Variant(..) | .ArrayOf(..) | .Ref(..) | .Unsize(..) => { },
         _ => return None,
     }
     let ty = hir.tys[expr]
@@ -35,59 +41,112 @@ pub fn constant_data(program: &mut Program, hir: &Hir, expr: ExprId) -> Option[G
     }
     fill(program, ty)
     let size = usize.from(layout(program, ty)?.size)
-    let bytes = {
-        mut writer = ConstantWriter(program:, hir:, bytes: Vec.filled(program.heap, size, 0))
+    mut value = {
+        let heap = program.heap
+        let value = Constant(bytes: Vec.filled(heap, size, 0), links: Vec.new(heap))
+        mut writer = ConstantWriter(program:, hir:, env:, value: value.move())
         if writer.write(expr, 0) is Err(_) {
             return None
         }
-        writer.bytes.move()
+        writer.value.move()
     }
-    Some(program.push_global(None, ty, bytes.as_slice()))
+    // A struct's fields are written in the order they are set in.
+    value.links.as_mut_slice().sort_by(|a, b| a.at.cmp(&b.at))
+    Some(program.push_global(None, ty, &value))
 }
 
 impl ConstantWriter {
     /// Writes `expr` `at` bytes into the value.
     fn write(self: &mut Self, expr: ExprId, at: u64) -> Result[(), NotConstant] {
-        let program = self.program
         let hir = self.hir
         let ty = hir.tys[expr]
         match hir.exprs[expr] {
-            .Literal(value) => match program.values[value] {
-                .Text(..) | .Param(..) => { fail NotConstant() },
+            .Literal(value) => match self.program.values[value] {
+                .Param(..) => { fail NotConstant() },
+                .Text(text) => {
+                    let len = self.program.text_len(text)
+                    self.reference(at, LinkTarget.Text(text))
+                    self.len(at, len)
+                },
                 value => self.put(at, scalar_of(value).size(), bits_of(value)),
             },
             .Global(global) => {
-                let bytes = program.global(global).bytes
+                let (bytes:, links:, ..) = self.program.global(global)
                 for nth in 0..bytes.len() {
-                    self.bytes[usize.from(at) + nth] = bytes[nth]
+                    self.value.bytes[usize.from(at) + nth] = bytes[nth]
                 }
+                for link in links {
+                    let target = link.target
+                    let offset = link.offset
+                    self.value.links.push(GlobalLink(at: at + link.at, target:, offset:))
+                }
+            },
+            .Ref(borrow: .Shared, place:) => {
+                let global = self.referent(place)?
+                self.reference(at, LinkTarget.Global(global))
+            },
+            // An array as a slice of it: a `dyn` and a `fn` have a table, which is no data.
+            .Unsize(array) => {
+                let pointee = match self.program.types[hir.tys[array]] {
+                    .Ref(pointee:, ..) => pointee,
+                    _ => { fail NotConstant() },
+                }
+                if !(self.program.types[pointee] is .ArrayTy(..)) {
+                    fail NotConstant()
+                }
+                let len = array_len(self.program, pointee) else {
+                    panic("an array states its number of values")
+                }
+                self.write(array, at)?
+                self.len(at, len)
             },
             .Struct(inits) => {
                 // A closure is a struct of what it captures.
-                if program.types[ty] is .Closure(..) {
+                if self.program.types[ty] is .Closure(..) {
                     fail NotConstant()
                 }
                 for init in hir.lists.get(inits) {
                     let (field:, value:) = self.init(*init)
-                    self.write(value, at + field_slot(program, ty, field).offset)?
+                    self.write(value, at + field_slot(self.program, ty, field).offset)?
                 }
             },
             .Variant(variant:, inits:) => {
-                self.put(at, Scalar.Int(tag(program, ty)).size(), u64.from(variant))
+                self.put(at, Scalar.Int(tag(self.program, ty)).size(), u64.from(variant))
                 for init in hir.lists.get(inits) {
                     let (field:, value:) = self.init(*init)
-                    self.write(value, at + variant_field_slot(program, ty, variant, field).offset)?
+                    self.write(
+                        value,
+                        at + variant_field_slot(self.program, ty, variant, field).offset,
+                    )?
                 }
             },
             .ArrayOf(items) => {
                 let items = hir.lists.get(items)
                 for nth in 0..items.len() {
-                    self.write(items[nth], at + field_slot(program, ty, nth).offset)?
+                    self.write(items[nth], at + field_slot(self.program, ty, nth).offset)?
                 }
             },
             _ => { fail NotConstant() },
         }
         Ok(())
+    }
+
+    /// The data `place` is, which a reference to it refers to.
+    fn referent(self: &mut Self, place: ExprId) -> Result[GlobalId, NotConstant] {
+        if !is_copy(self.program, self.hir.tys[place], self.env) {
+            fail NotConstant()
+        }
+        Ok(constant_data(self.program, self.hir, self.env, place) else { fail NotConstant() })
+    }
+
+    /// Writes a reference to the start of `target`.
+    fn reference(self: &mut Self, at: u64, target: LinkTarget) {
+        self.value.links.push(GlobalLink(at:, target:, offset: 0))
+    }
+
+    /// Writes the second word of the reference `at`, the number of values it refers to.
+    fn len(self: &mut Self, at: u64, len: u64) {
+        self.put(at + PAIR_SECOND, POINTER.size, len)
     }
 
     fn init(self: &Self, init: ExprId) -> (field: usize, value: ExprId) {
@@ -101,7 +160,7 @@ impl ConstantWriter {
     fn put(self: &mut Self, at: u64, size: u64, bits: u64) {
         mut left = bits
         for at in at..at + size {
-            self.bytes[usize.from(at)] = u8.from(left & 0xff)
+            self.value.bytes[usize.from(at)] = u8.from(left & 0xff)
             left = left >> 8
         }
     }

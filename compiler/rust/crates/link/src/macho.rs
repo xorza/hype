@@ -4,11 +4,12 @@
 //!
 //! The file is its segments, each a run of whole pages at the same place in the file and in
 //! memory: `__TEXT`, the header, the commands, the code and the read-only data; `__DATA_CONST`,
-//! the eight bytes of each import, which the loader fills and then maps read-only; `__DATA`,
-//! the writable data; and `__LINKEDIT`, what the loader and tools read. A segment with
-//! nothing in it is left out. The code names every address by its distance, so the loader
-//! places the image anywhere and changes nothing in it but the imports. An import is under
-//! its C name after an underscore, as the system's library has every C function.
+//! the eight bytes of each import and the read-only data that holds addresses, which the loader
+//! fills and then maps read-only; `__DATA`, the writable data; and `__LINKEDIT`, what the loader
+//! and tools read. A segment with nothing in it is left out. The code names every address by its
+//! distance, so the loader places the image anywhere and changes nothing in it but that segment.
+//! An import is under its C name after an underscore, as the system's library has every C
+//! function.
 //!
 //! The last of `__LINKEDIT` is the signature: the hash of every 4 KiB of the file before it.
 //! macOS on arm64 runs no code without one, and one that names no signer, as a linker makes,
@@ -82,10 +83,14 @@ const FIXUPS_HEADER_LEN: u32 = 32;
 /// An address the loader fills is 64 bits, and one that needs no import an offset in the
 /// image: `DYLD_CHAINED_PTR_64_OFFSET`.
 const FIXUP_POINTER_FORMAT: u16 = 6;
-/// The imports of a page are a chain: each holds the distance to the next in units of 4
-/// bytes, at bit 51, and bit 63 says it is an import.
-const FIXUP_NEXT: u64 = (SLOT_LEN / 4) << 51;
+/// What the loader fills in a page is a chain: each place holds the distance to the next in units
+/// of 4 bytes, at bit 51, and bit 63 says it is an import. One that is not holds how far from the
+/// image's start its address is, in the low 36 bits.
+const FIXUP_NEXT_BIT: u32 = 51;
+const FIXUP_NEXT_UNIT: u64 = 4;
 const FIXUP_BIND: u64 = 1 << 63;
+/// Where the chain of a page that has none starts: `DYLD_CHAINED_PTR_START_NONE`.
+const FIXUP_NO_START: u16 = 0xffff;
 /// An import says where its name is among the imports' names in 23 bits.
 const FIXUP_NAMES_LEN_MAX: u64 = 1 << 23;
 
@@ -119,8 +124,10 @@ struct Layout {
     read_only: Part,
     /// The pages of `__TEXT`, which starts at the file's first byte.
     text_segment_size: u64,
-    /// The eight bytes of each import.
+    /// `__DATA_CONST`: the eight bytes of each import, then the data that holds addresses.
+    data_const: Part,
     slots: Part,
+    addresses: Part,
     data: Part,
     /// Then, in `__LINKEDIT`: what the loader fills in, the symbols, which symbol each import
     /// is, the names, and the signature, which ends the file.
@@ -272,9 +279,15 @@ impl Commands {
 
 /// What the loader fills in, as `LC_DYLD_CHAINED_FIXUPS` names it: which pages of which
 /// segment hold a chain, and each import's library and name.
-/// `slots` is where the imports' bytes are, in the segment at the position `segment` of
-/// `segment_count`.
-fn fixups(object: &Object, segment_count: u32, segment: u32, slots: Part) -> Vec<u8> {
+/// `filled` is the places the loader fills, from the start of `data_const`, the segment at the
+/// position `segment` of `segment_count`.
+fn fixups(
+    object: &Object,
+    segment_count: u32,
+    segment: u32,
+    data_const: Part,
+    filled: &[u64],
+) -> Vec<u8> {
     let import_count = object.imports.len();
     let mut file = File::default();
     // The version, where the starts are, then the imports and their names, which are
@@ -293,23 +306,34 @@ fn fixups(object: &Object, segment_count: u32, segment: u32, slots: Part) -> Vec
     file.u32(segment_count);
     let of_segments = file.bytes.len();
     file.pad_to((file.len() + 4 * u64::from(segment_count)).next_multiple_of(8));
-    if import_count > 0 {
+    if !filled.is_empty() {
         let at = u32_of(file.len() - starts);
         let entry = of_segments + 4 * index::to_usize(segment);
         file.bytes[entry..entry + 4].copy_from_slice(&at.to_le_bytes());
-        let page_count = u16::try_from(slots.pages() / u64::from(PAGE_SIZE));
-        let page_count = page_count.expect("`link` holds the imports to fewer pages");
+        let page_count = u16::try_from(data_const.pages() / u64::from(PAGE_SIZE));
+        let page_count = page_count.expect("`link` holds the segment to fewer pages");
         // This entry's length, the page, how an address is held, where the segment is in
         // the image, nothing for a 32-bit system, and for each page where its first address
-        // is: every page of imports starts with one.
+        // is.
         file.u32(22 + 2 * u32::from(page_count));
         file.u16(u16::try_from(PAGE_SIZE).expect("16 KiB"));
         file.u16(FIXUP_POINTER_FORMAT);
-        file.u64(slots.offset);
+        file.u64(data_const.offset);
         file.u32(0);
         file.u16(page_count);
-        for _ in 0..page_count {
-            file.u16(0);
+        let mut filled = filled.iter().peekable();
+        for page in 0..u64::from(page_count) {
+            let of_page = |place: &&u64| **place / u64::from(PAGE_SIZE) == page;
+            file.u16(
+                filled
+                    .peek()
+                    .copied()
+                    .filter(of_page)
+                    .map_or(FIXUP_NO_START, |place| {
+                        u16::try_from(place % u64::from(PAGE_SIZE)).expect("a page is 16 KiB")
+                    }),
+            );
+            while filled.next_if(|place| of_page(place)).is_some() {}
         }
         file.pad_to(file.len().next_multiple_of(4));
     }
@@ -333,16 +357,43 @@ fn fixups(object: &Object, segment_count: u32, segment: u32, slots: Part) -> Vec
     file.bytes
 }
 
-/// The bytes of the imports before the loader fills them: each names its import by its
-/// position, and the next of its page.
-fn slot_bytes(import_count: u32) -> Vec<u8> {
-    let per_page = u64::from(PAGE_SIZE) / SLOT_LEN;
+/// The places the loader fills, from the start of `__DATA_CONST`, in order: each import's, then
+/// each address of the data that starts at `addresses`, where `places` are from its start.
+fn filled_places(import_count: u32, addresses: u64, places: &[u64]) -> Vec<u64> {
+    (0..u64::from(import_count))
+        .map(|nth| SLOT_LEN * nth)
+        .chain(places.iter().map(|place| addresses + place))
+        .collect()
+}
+
+/// The bytes of `__DATA_CONST` before the loader fills them. An import is named by its position,
+/// and an address of `addresses`, which starts at `start`, is told by its distance from the image's
+/// first byte. Each holds how far the next of its page is.
+fn data_const_bytes(import_count: u32, addresses: &[u8], start: u64, filled: &[u64]) -> Vec<u8> {
     let mut file = File::default();
     for nth in 0..u64::from(import_count) {
         debug_assert!(nth < 1 << 24, "`link` holds the imports to fewer");
-        let is_last = nth + 1 == u64::from(import_count) || (nth + 1) % per_page == 0;
-        let next = if is_last { 0 } else { FIXUP_NEXT };
-        file.u64(FIXUP_BIND | next | nth);
+        file.u64(FIXUP_BIND | nth);
+    }
+    file.pad_to(start);
+    file.bytes(addresses);
+    let page = |place: u64| place / u64::from(PAGE_SIZE);
+    for (nth, &place) in filled.iter().enumerate() {
+        let next = filled
+            .get(nth + 1)
+            .filter(|&&next| page(next) == page(place));
+        let distance = next.map_or(0, |next| (next - place) / FIXUP_NEXT_UNIT);
+        let at = usize::try_from(place).expect("a file a host builds fits its memory");
+        let word: &mut [u8; 8] = (&mut file.bytes[at..at + 8])
+            .try_into()
+            .expect("eight bytes");
+        let held = u64::from_le_bytes(*word);
+        let held = if held & FIXUP_BIND == 0 {
+            held - BASE
+        } else {
+            held
+        };
+        *word = (held | (distance << FIXUP_NEXT_BIT)).to_le_bytes();
     }
     file.bytes
 }
@@ -489,15 +540,27 @@ impl Layout {
         commands.segment(Segment::of("__TEXT", segment, executable, 0), sections);
 
         let writable = VM_PROT_READ | VM_PROT_WRITE;
-        if import_count > 0 {
-            let section = Section {
+        if self.data_const.size > 0 {
+            let slots = Section {
                 name: "__got",
                 part: self.slots,
                 align_bits: 3,
                 flags: S_NON_LAZY_SYMBOL_POINTERS,
             };
-            let segment = Segment::of("__DATA_CONST", self.slots, writable, SG_READ_ONLY);
-            commands.segment(segment, &[section]);
+            let addresses = Section {
+                name: "__const",
+                part: self.addresses,
+                align_bits: data.addresses.align.max(1).trailing_zeros(),
+                flags: 0,
+            };
+            let sections = [slots, addresses];
+            let sections = match (import_count > 0, self.addresses.size > 0) {
+                (true, true) => &sections[..],
+                (true, false) => &sections[..1],
+                (false, _) => &sections[1..],
+            };
+            let segment = Segment::of("__DATA_CONST", self.data_const, writable, SG_READ_ONLY);
+            commands.segment(segment, sections);
         }
         if !data.writable.bytes.is_empty() {
             let section = Section {
@@ -584,7 +647,7 @@ impl Layout {
 pub(crate) fn link(object: &Object) -> Result<Vec<u8>, LinkError> {
     // An import's name is found by 23 bits among the names, each after an underscore and
     // before an end, and the first is at 1. So an import's position fits the 24 bits it
-    // has, and their pages 16.
+    // has.
     let name_len = |import: &Import| u64::from(import.name.end - import.name.start) + 2;
     let import_names_len = 1 + object.imports.iter().map(name_len).sum::<u64>();
     if import_names_len > FIXUP_NAMES_LEN_MAX {
@@ -593,13 +656,33 @@ pub(crate) fn link(object: &Object) -> Result<Vec<u8>, LinkError> {
     let page = u64::from(PAGE_SIZE);
     let mut data = object.lay_out_data();
     let import_count = object.imports.len();
-    let has_slots = import_count > 0;
+    let slots_size = SLOT_LEN * u64::from(import_count);
+    let addresses_start = slots_size.next_multiple_of(data.addresses.align.max(1));
+    let addresses_size = len(&data.addresses.bytes);
+    // With neither an import nor an address there is no segment, and no size.
+    let data_const_size = if addresses_size > 0 {
+        addresses_start + addresses_size
+    } else {
+        slots_size
+    };
+    // The pages of the segment are counted in 16 bits.
+    if data_const_size.div_ceil(page) > u64::from(u16::MAX) {
+        return Err(LinkError::TooLarge);
+    }
     let has_data = !data.writable.bytes.is_empty();
     // `__PAGEZERO`, `__TEXT` and `__LINKEDIT`, and between the last two what there is.
-    let segment_count = 3 + u32::from(has_slots) + u32::from(has_data);
-    let slots_segment = 2;
+    let segment_count = 3 + u32::from(data_const_size > 0) + u32::from(has_data);
+    let data_const_segment = 2;
 
-    let commands_len = Layout::default().commands(object, &data).file.len();
+    // Which sections there are is told by their sizes.
+    let sized = |size: u64| Part { offset: 0, size };
+    let unplaced = Layout {
+        data_const: sized(data_const_size),
+        slots: sized(slots_size),
+        addresses: sized(addresses_size),
+        ..Layout::default()
+    };
+    let commands_len = unplaced.commands(object, &data).file.len();
     let text = Part {
         // A multiple of 8, so an instruction starts on one of 4.
         offset: HEADER_LEN + commands_len,
@@ -610,15 +693,30 @@ pub(crate) fn link(object: &Object) -> Result<Vec<u8>, LinkError> {
         size: len(&data.read_only.bytes),
     };
     let text_segment_size = read_only.end().next_multiple_of(page);
-    let slots = Part {
+    let data_const = Part {
         offset: text_segment_size,
-        size: SLOT_LEN * u64::from(import_count),
+        size: data_const_size,
+    };
+    let slots = Part {
+        size: slots_size,
+        ..data_const
+    };
+    let addresses = Part {
+        offset: data_const.offset + addresses_start,
+        size: addresses_size,
     };
     let writable = Part {
-        offset: slots.offset + slots.pages(),
+        offset: data_const.offset + data_const.pages(),
         size: len(&data.writable.bytes),
     };
-    let fixups_bytes = fixups(object, segment_count, slots_segment, slots);
+    let filled = filled_places(import_count, addresses_start, &data.address_places);
+    let fixups_bytes = fixups(
+        object,
+        segment_count,
+        data_const_segment,
+        data_const,
+        &filled,
+    );
     let fixups = Part {
         offset: writable.offset + writable.pages(),
         size: len(&fixups_bytes),
@@ -650,7 +748,9 @@ pub(crate) fn link(object: &Object) -> Result<Vec<u8>, LinkError> {
         text,
         read_only,
         text_segment_size,
+        data_const,
         slots,
+        addresses,
         data: writable,
         fixups,
         symbols,
@@ -662,17 +762,14 @@ pub(crate) fn link(object: &Object) -> Result<Vec<u8>, LinkError> {
     let part_addr = |kind: DatumKind| {
         let part = match kind {
             DatumKind::ReadOnly => read_only,
+            DatumKind::Addresses => addresses,
             DatumKind::Writable => writable,
         };
         BASE + part.offset
     };
     object.patch_data(&mut data, BASE + text.offset, part_addr)?;
     let datum = |datum: DatumId| {
-        let part = match object.datums[datum].kind {
-            DatumKind::ReadOnly => read_only,
-            DatumKind::Writable => writable,
-        };
-        BASE + part.offset + data.offsets[index::to_usize(datum.index())]
+        part_addr(object.datums[datum].kind) + data.offsets[index::to_usize(datum.index())]
     };
     let import = |import: ImportId| BASE + slots.offset + SLOT_LEN * u64::from(import.index());
     let code = object.patched_code(BASE + text.offset, datum, import)?;
@@ -696,8 +793,12 @@ pub(crate) fn link(object: &Object) -> Result<Vec<u8>, LinkError> {
     file.bytes(&code);
     file.pad_to(read_only.offset);
     file.bytes(&data.read_only.bytes);
-    file.pad_to(slots.offset);
-    file.bytes(&slot_bytes(import_count));
+    file.pad_to(data_const.offset);
+    if data_const.size > 0 {
+        let bytes = &data.addresses.bytes;
+        let bytes = data_const_bytes(import_count, bytes, addresses_start, &filled);
+        file.bytes(&bytes);
+    }
     file.pad_to(writable.offset);
     file.bytes(&data.writable.bytes);
     file.pad_to(fixups.offset);
@@ -728,7 +829,8 @@ pub(crate) fn link(object: &Object) -> Result<Vec<u8>, LinkError> {
 mod tests {
     use super::*;
     use crate::file::le;
-    use crate::relocation::{DataRelocation, Relocation, RelocationKind, SymbolRef};
+    use crate::relocation::{DataRelocation, DataTarget, Relocation, RelocationKind, SymbolRef};
+    use alloc::vec;
     use target::{Arch, Os, Target};
 
     const MACOS: Target = Target {
@@ -758,7 +860,7 @@ mod tests {
         object.add_data_relocation(DataRelocation {
             datum: table,
             offset: 0,
-            target: f,
+            target: DataTarget::Distance(f),
         });
         let file = object.link(MACOS).unwrap();
         // The commands of one function and one datum: the code at 0x2c0, and the datum right
@@ -1085,6 +1187,92 @@ mod tests {
         assert_eq!(file[672..752], dysymtab.concat());
     }
 
+    fn address(datum: DatumId, at: u32, to: DatumId, offset: u32) -> DataRelocation {
+        DataRelocation {
+            datum,
+            offset: at,
+            target: DataTarget::Address { datum: to, offset },
+        }
+    }
+
+    #[test]
+    fn an_address_in_data_is_in_the_chain_of_its_page() {
+        let mut object = Object::default();
+        object.add_function("f", &RET);
+        object.add_import("exit");
+        let text = object.add_datum(b"abc", 1, DatumKind::ReadOnly);
+        let short = object.add_datum(&[0; 16], 8, DatumKind::Addresses);
+        let long = object.add_datum(&vec![0; 0x8000], 8, DatumKind::Addresses);
+        object.add_data_relocation(address(long, 0x7ff0, short, 8));
+        object.add_data_relocation(address(short, 0, text, 1));
+        object.add_data_relocation(address(short, 8, short, 0));
+        let file = object.link(MACOS).unwrap();
+
+        // Four segments, `__TEXT` and `__DATA_CONST` with two sections: 72 + 232 + 232 + 72 and
+        // 296 of the other commands are 904. So the code is at 0x3a8 and the text at 0x3ac.
+        assert_eq!(file[16..24], le(&[(13, 4), (904, 4)]));
+        assert_eq!(file[0x3ac..0x3af], *b"abc");
+        // The import's 8 bytes, 16 and 0x8000 are 0x8018, three pages from the second on.
+        let data_const = [
+            le(&[(0x19, 4), (232, 4)]),
+            name("__DATA_CONST", 16),
+            le(&[(0x1_0000_4000, 8), (0xc000, 8), (0x4000, 8), (0xc000, 8)]),
+            le(&[(3, 4), (3, 4), (2, 4), (0x10, 4)]),
+            name("__got", 16),
+            name("__DATA_CONST", 16),
+            le(&[(0x1_0000_4000, 8), (8, 8), (0x4000, 4), (3, 4), (0, 8)]),
+            le(&[(6, 4), (0, 12)]),
+            name("__const", 16),
+            name("__DATA_CONST", 16),
+            le(&[(0x1_0000_4008, 8), (0x8010, 8), (0x4008, 4), (3, 4), (0, 8)]),
+            le(&[(0, 4), (0, 12)]),
+        ];
+        assert_eq!(file[336..568], data_const.concat());
+
+        // The import, the text's second byte and the short datum itself, each 8 bytes before the
+        // next, 2 of 4 at bit 51, and the last of the page with none.
+        let first = le(&[
+            (0x8010_0000_0000_0000, 8),
+            (0x0010_0000_0000_03ad, 8),
+            (0x4008, 8),
+        ]);
+        assert_eq!(file[0x4000..0x4018], first);
+        // 24 + 0x7ff0 is 8 bytes into the third page, and it holds the second word of the short.
+        assert_eq!(file[0xc008..0xc010], le(&[(0x4010, 8)]));
+        // The third segment's entry is 24 bytes past the segments' starts at 0x20: three pages,
+        // whose first places are at 0, nowhere and 8.
+        assert_eq!(
+            file[0x1_0020..0x1_0038],
+            le(&[(4, 4), (0, 8), (0x18, 4), (0, 8)])
+        );
+        let starts = le(&[
+            (28, 4),
+            (0x4000, 2),
+            (6, 2),
+            (0x4000, 8),
+            (0, 4),
+            (3, 2),
+            (0, 2),
+            (0xffff, 2),
+            (8, 2),
+        ]);
+        assert_eq!(file[0x1_0038..0x1_0054], starts);
+    }
+
+    #[test]
+    fn addresses_with_no_import_are_a_segment_with_one_section() {
+        let mut object = Object::default();
+        object.add_function("f", &RET);
+        let datum = object.add_datum(&[0; 8], 8, DatumKind::Addresses);
+        object.add_data_relocation(address(datum, 0, datum, 0));
+        let file = object.link(MACOS).unwrap();
+        // 72 + 152 + 152 + 72 + 296 of commands.
+        assert_eq!(file[16..24], le(&[(13, 4), (744, 4)]));
+        assert_eq!(file[320..328], le(&[(1, 4), (0x10, 4)]));
+        assert_eq!(file[328..344], *name("__const", 16));
+        assert_eq!(file[0x4000..0x4008], le(&[(0x4000, 8)]));
+    }
+
     #[test]
     fn the_names_of_the_imports_are_found_by_23_bits() {
         // The names start with an empty one, and each is after an underscore and before
@@ -1107,8 +1295,8 @@ mod tests {
     #[test]
     fn the_imports_past_a_page_start_a_chain_of_their_own() {
         // 2048 of 8 bytes fill a page of 16 KiB.
-        assert_eq!(slot_bytes(0), []);
-        let bytes = slot_bytes(2049);
+        let filled = filled_places(2049, 8 * 2049, &[]);
+        let bytes = data_const_bytes(2049, &[], 8 * 2049, &filled);
         let slot = |nth: usize| u64::from_le_bytes(bytes[8 * nth..][..8].try_into().unwrap());
         assert_eq!(bytes.len(), 8 * 2049);
         assert_eq!(slot(2046), (1 << 63) + (2 << 51) + 2046);

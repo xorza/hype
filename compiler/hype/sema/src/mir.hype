@@ -811,7 +811,7 @@ impl Mir {
                 out.append(" to ${to})")
             },
             .Lend(global) => {
-                out.append("&const ")
+                out.append('&')
                 dump_global(program, global, out)
             },
             .Ref(borrow:, place:) => {
