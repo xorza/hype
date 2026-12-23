@@ -456,21 +456,31 @@ impl Checker {
         )
     }
 
-    /// Checks every function of the program that is not checked yet, and computes every
-    /// `comptime` binding of a module, named or not.
-    pub fn run(mut self: Self) {
-        for def in self.names.program.defs.ids() {
-            match self.names.program.defs[def].kind {
-                .Fn | .ExternFn => self.function(def),
-                .Comptime => {
-                    let at = self.names.program.def_location(def)
-                    // What is wrong with it is reported.
-                    let _value = self.names.program.comptime_value(def, at, &[])
-                },
-                .Struct | .Enum | .Trait | .Effect | .AssocType | .TypeName | .Closure => { },
+    /// Checks the definitions from the one at `next` to the one before `end`, and gives the one it stopped
+    /// before, as `pause` said, asked before each.
+    pub fn run(mut self: Self, next: usize, end: usize, pause: &mut fn() -> bool) -> Option[usize] {
+        for index in next..end {
+            if pause() {
+                return Some(index)
             }
+            self.definition(DefId.new(index))
         }
         markers(&mut self)
+        None
+    }
+
+    /// Checks a function that is not checked yet, or computes a `comptime` binding of a module, named or
+    /// not.
+    pub fn definition(self: &mut Self, def: DefId) {
+        match self.names.program.defs[def].kind {
+            .Fn | .ExternFn => self.function(def),
+            .Comptime => {
+                let at = self.names.program.def_location(def)
+                // What is wrong with it is reported.
+                let _value = self.names.program.comptime_value(def, at, &[])
+            },
+            .Struct | .Enum | .Trait | .Effect | .AssocType | .TypeName | .Closure => { },
+        }
     }
 
     /// Checks the body of the function `def` with a checker of its own, where a comptime

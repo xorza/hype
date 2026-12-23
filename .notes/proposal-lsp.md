@@ -61,14 +61,14 @@ Taken while the batches were done:
 - **Folds are made of the tokens**, by lines, so a text with an error has them too.
 - **A JSON text is read into a flat list, and written with no tree.** Refused: reflection from structs of the protocol, as
   most fields of a message are not read, and a tree of values, an allocation each.
+- **The check can stop before each body, each reflecting default and each instance**, and goes on from there. The three
+  are asked one closure, `pause`, which is what the server looks for a message with.
 
 ## Plan
 
 Each batch works in Zed when it ends. Tests are texts with a mark at the cursor and the answer beside them, and a few whole
 conversations through the executable.
 
-- [ ] **2. The check in steps**: `Program::check` split into declarations and bodies one at a time, with `hype check`
-  made of the same steps. Its output does not change, which `gate-self` holds.
 - [ ] **3. Errors**: the program per change, open files first, the rest after. The time from a change is measured, against
   the limit of 100 ms.
 - [ ] **4. Files with a syntax error**: a tree with parts missing goes through every stage. Held to every case of the

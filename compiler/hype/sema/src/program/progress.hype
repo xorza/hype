@@ -1,0 +1,153 @@
+//! The check of a program in steps, each short enough for an editor to wait for.
+
+use check.Checker
+use program.{Program, RUN}
+use program.def.DefId
+use program.entry.entries
+use program.instances.{Reach, RunBy, check_defaults}
+use program.tests.{empty_program, file, rendered}
+use source.source_file.FileId
+use std.alloc.Heap
+use std.cmp.Eq
+use std.iter.Iterator
+use std.mem.replace
+use std.panic.{assert, panic, unreachable}
+use std.vec.Vec
+
+/// How far the check of a program is.
+pub enum Progress {
+    /// No declaration is read.
+    Unread,
+    /// The bodies are checked, those before `next` of the first `end` definitions.
+    Bodies(next: usize, end: usize),
+    /// The defaults that reflect are checked for the impls that take them, those before `next`.
+    Defaults(next: usize),
+    /// The instances that the program runs are made.
+    Instances(reach: Reach),
+    Done,
+}
+
+/// Checks the bodies in a file of `program` that are not checked yet, once the declarations are read, until `pause`
+/// says to stop, asked before each. Gives whether it is through.
+pub fn check_file(program: &mut Program, file: FileId, pause: &mut fn() -> bool) -> bool {
+    let (next:, end:) = match program.progress {
+        .Bodies(next:, end:) => (next:, end:),
+        // They were checked with the rest.
+        _ => return true,
+    }
+    let module = program.file_modules[file] else { return true }
+    mut checker = Checker.new(program, module)
+    for index in next..end {
+        let def = DefId.new(index)
+        if checker.names.program.defs[def].module != module {
+            continue
+        }
+        if pause() {
+            return false
+        }
+        checker.definition(def)
+    }
+    true
+}
+
+/// Goes on with the check, in the order the program is written in, until all is checked or `pause` says
+/// to stop, asked before each body, each default, and each instance. Gives whether it is through.
+pub fn check_more(program: &mut Program, pause: &mut fn() -> bool) -> bool {
+    loop {
+        // It is set again by each stage that is left, so none is worked on twice.
+        match replace(&mut program.progress, Progress.Done) {
+            .Unread => { panic("the declarations are read first") },
+            .Bodies(next:, end:) => {
+                let first = program.modules.ids().next() else { unreachable() }
+                let next = Checker.new(program, first).run(next, end, pause)
+                if next is Some(next) {
+                    program.progress = Progress.Bodies(next:, end:)
+                    return false
+                }
+                program.progress = Progress.Defaults(0)
+            },
+            .Defaults(next) => {
+                if check_defaults(program, next, pause) is Some(next) {
+                    program.progress = Progress.Defaults(next)
+                    return false
+                }
+                entries(program)
+                mut roots = Vec.new(program.heap)
+                for (key: root, ..) in &program.mirs {
+                    roots.push((instance: *root, depth: 0_usize))
+                }
+                let reach = Reach.new(program, roots.move(), RunBy.Executable)
+                program.progress = Progress.Instances(reach.move())
+            },
+            .Instances(mut reach) => {
+                let reached = reach.run(program, pause) else {
+                    program.progress = Progress.Instances(reach.move())
+                    return false
+                }
+                // Every body is checked, and one with an error reported, so what is not reached is
+                // not asked for.
+                if reached is Err(_) {
+                    program.assert_reported()
+                }
+            },
+            .Done => return true,
+        }
+    }
+}
+
+/// A program of two modules, each with an error, an instance and a comptime value.
+fn two_modules(heap: Heap) -> (program: Program, b: FileId) {
+    let (program: mut program, package:) = empty_program(heap)
+    let main = """
+        use b.{same, SIZE}
+        comptime TWICE = SIZE + SIZE
+        fn main() {
+            let a = same(TWICE)
+            let b: bool = 1_u8
+        }
+        """
+    let b = """
+        pub comptime SIZE = 2_usize
+        pub fn same[T](x: T) -> T { x }
+        fn wrong() -> u8 { true }
+        """
+    program.add_module(package, &["main"], file(heap, "src/main.hype", main)).drop()
+    let b = program.add_module(package, &["b"], file(heap, "src/b.hype", b))
+    let b = program.module(b).file
+    (program: program.move(), b:)
+}
+
+@test
+fn a_check_in_steps_finds_what_one_at_once_does(heap: Heap) {
+    let (program: mut whole, ..) = two_modules(heap)
+    whole.check()
+
+    let (program: mut stepped, b:) = two_modules(heap)
+    stepped.read_program(RUN)
+    // One that is told to stop at once checks nothing.
+    assert(!check_file(&mut stepped, b, || true))
+    assert(rendered(&stepped).is_empty())
+    assert(check_file(&mut stepped, b, || false))
+    let error = """
+        src/b.hype:3:20: error: expected `u8`, found `bool`
+        fn wrong() -> u8 { true }
+                           ^^^^
+
+        """
+    assert(rendered(&stepped).as_str() == error)
+
+    // It is asked before each step: every other time it says to stop.
+    mut step_count = 0_usize
+    mut is_over = false
+    while !check_more(&mut stepped, || {
+        is_over = !is_over
+        is_over
+    }) {
+        step_count += 1
+    }
+    // One before the first of the five definitions and of the bodies of the two comptime values, which are
+    // walked last, as nothing else with a body has no error.
+    assert(step_count == 7)
+    assert(rendered(&stepped) == rendered(&whole))
+    assert(check_more(&mut stepped, || true))
+}
