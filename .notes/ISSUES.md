@@ -36,3 +36,6 @@
   as taking both a point and an exponent or neither. The parser accepts either alone.
 - The destructor of `Inherited` in `platform.windows_child` closes system handles. Destructors in the run cases,
   including `destroy.hype` and `main_error.hype`, write to standard output through `system.write`.
+- The generated parser of `editors/tree-sitter-hype` overflows a 16-bit index: since the grammar reads `from`,
+  `ts_field_map_slices` holds indices up to 67928 where `TSMapSlice` takes 65535, so 189 forms of a `fn` get the fields of
+  other nodes. Each is a function with eleven or more of its optional parts at once, and the C compiler only warns.
