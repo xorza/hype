@@ -3,7 +3,7 @@ name = "corpus.reference"
 allow_unsafe = ["hype.std"]
 dependencies = (std: (path: "../library/std"))
 //- main
-use std.out.{Out, print}
+use std.out.Out
 
 struct Pack { weight: i64, count: u8 }
 struct Player { hp: i64, pack: Pack }
@@ -58,32 +58,32 @@ fn main()
         uses Out {
     mut n = 1_i64
     bump(&mut n)
-    print(n)
+    Out.print(n)
 
     mut player = Player(hp: 10, pack: Pack(weight: 3, count: 1))
     load(&mut player, 4)
-    print(player.hp)
-    print(heaviest(&player))
-    print(lighter(Pack(weight: 5, count: 2)))
-    print(*hp_of(&player))
+    Out.print(player.hp)
+    Out.print(heaviest(&player))
+    Out.print(lighter(Pack(weight: 5, count: 2)))
+    Out.print(*hp_of(&player))
     // A `&mut` in no place, lent as shared.
     *hp_to_change(&mut player) += 1
-    print(read(hp_to_change(&mut player)))
+    Out.print(read(hp_to_change(&mut player)))
 
     mut best = 0_i64
     record(View(player: &player, best: &mut best))
-    print(best)
+    Out.print(best)
 
     mut r = &mut n
     twice(&mut r)
-    print(n)
+    Out.print(n)
     let shared = &player
     let rr = &shared
-    print(rr.pack.weight + (**rr).hp)
+    Out.print(rr.pack.weight + (**rr).hp)
 
     replace(&mut player)
     let pack = &player.pack
-    print(pack.weight * 10 + 7)
+    Out.print(pack.weight * 10 + 7)
 
     // A reference to a local of each turn of a loop.
     mut i = 0_i64
@@ -94,5 +94,5 @@ fn main()
         sum += *at
         i += 1
     }
-    print(sum)
+    Out.print(sum)
 }

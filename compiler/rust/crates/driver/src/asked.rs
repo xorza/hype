@@ -5,7 +5,6 @@ use std::path::{Path, PathBuf};
 
 use collections::{StrInterner, Table};
 use manifest::{Member, Workspace};
-use sema::Module;
 use source::SourceFile;
 use syntax::Ast;
 
@@ -33,9 +32,7 @@ pub(crate) fn programs(folder: &Path) -> Result<Vec<PathBuf>, LoadError> {
     }
     let mut programs = Vec::new();
     for package in packages {
-        let main = package.join(Module::FOLDER).join("main");
-        let main = main.with_extension(Module::EXTENSION);
-        if package_files::exists(&main)? {
+        if package_files::has_program(&package)? {
             programs.push(package);
         }
     }

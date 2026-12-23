@@ -41,7 +41,6 @@ pub(crate) enum LangItem {
     RangeFrom,
     Iterator,
     IntoIterator,
-    Target,
     Arch,
     Os,
     Heap,
@@ -433,21 +432,6 @@ const SPECS: [LangSpec; LangItem::ALL.len()] = [
         ],
     ),
     // The variants of `Arch` and `Os` are `target`'s, in its order.
-    LangSpec::structure(
-        "target",
-        "Target",
-        &[],
-        &[
-            LangField {
-                name: "arch",
-                ty: LangTy::Item(LangItem::Arch),
-            },
-            LangField {
-                name: "os",
-                ty: LangTy::Item(LangItem::Os),
-            },
-        ],
-    ),
     LangSpec::enumeration("arch", "Arch", &[], &[bare("Aarch64"), bare("X86_64")]),
     LangSpec::enumeration(
         "os",
@@ -700,7 +684,7 @@ const PIECES: [LangVariant; 10] = [
 ];
 
 impl LangItem {
-    pub(crate) const ALL: [Self; 58] = [
+    pub(crate) const ALL: [Self; 57] = [
         Self::Option,
         Self::Result,
         Self::Copy,
@@ -729,7 +713,6 @@ impl LangItem {
         Self::RangeFrom,
         Self::Iterator,
         Self::IntoIterator,
-        Self::Target,
         Self::Arch,
         Self::Os,
         Self::Heap,
@@ -1261,10 +1244,6 @@ mod tests {
         assert_eq!(
             LangItem::Range.shape().to_string(),
             "`Range[T]` is a struct with the fields `start: T` and `end: T`"
-        );
-        assert_eq!(
-            LangItem::Target.shape().to_string(),
-            "`Target` is a struct with the fields `arch: Arch` and `os: Os`"
         );
         assert_eq!(
             LangItem::Heap.shape().to_string(),

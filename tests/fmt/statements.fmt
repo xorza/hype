@@ -69,7 +69,7 @@ fn more() -> i32 {
     comptime for f in T.fields {
         show(f)
     }
-    comptime match target().os {
+    comptime match target.os {
         .Linux | .Macos => f(),
         .Windows => { g() },
     }

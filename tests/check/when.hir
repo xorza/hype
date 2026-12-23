@@ -1,11 +1,12 @@
+target.os() -> Os
+  Call target_os: Os
 windows.when() -> bool
   Call Eq.eq[Os]: bool
     Ref: &Os
-      Field os: Os
-        Call target: Target
+      Comptime target.os: Os
     Ref: &Os
       Variant Windows: Os
-system.<Os as Eq>.eq(self: &Os, other: &Os) -> bool
+target.<Os as Eq>.eq(self: &Os, other: &Os) -> bool
   Block: bool
     value: Match: bool
       Arm: bool
@@ -37,18 +38,16 @@ main.when() -> bool
 main.when() -> bool
   Call Eq.eq[Os]: bool
     Ref: &Os
-      Field os: Os
-        Call target: Target
+      Comptime target.os: Os
     Ref: &Os
       Variant Linux: Os
 main.IS_UNIX() -> bool
   Call Eq.ne[Os]: bool
     Ref: &Os
-      Field os: Os
-        Call target: Target
+      Comptime target.os: Os
     Ref: &Os
       Variant Windows: Os
-system.Eq.ne(self: &Self, other: &Self) -> bool
+target.Eq.ne(self: &Self, other: &Self) -> bool
   Block: bool
     value: Not: bool
       Call Eq.eq[Self]: bool
@@ -72,21 +71,21 @@ main.wide(columns: i32) -> bool
     value: Eq: bool
       Binding columns: i32
       Literal 8: i32
+target.arch() -> Arch
+  Call target_arch: Arch
 main.when() -> bool
   And: bool
     Call Eq.eq[Os]: bool
       Ref: &Os
-        Field os: Os
-          Call target: Target
+        Comptime target.os: Os
       Ref: &Os
         Variant Linux: Os
     Call Eq.eq[Arch]: bool
       Ref: &Arch
-        Field arch: Arch
-          Call target: Target
+        Comptime target.arch: Arch
       Ref: &Arch
         Variant Aarch64: Arch
-system.<Arch as Eq>.eq(self: &Arch, other: &Arch) -> bool
+target.<Arch as Eq>.eq(self: &Arch, other: &Arch) -> bool
   Block: bool
     value: Match: bool
       Arm: bool
@@ -111,14 +110,12 @@ main.when() -> bool
   Or: bool
     Call Eq.eq[Os]: bool
       Ref: &Os
-        Field os: Os
-          Call target: Target
+        Comptime target.os: Os
       Ref: &Os
         Variant Linux: Os
     Call Eq.eq[Os]: bool
       Ref: &Os
-        Field os: Os
-          Call target: Target
+        Comptime target.os: Os
       Ref: &Os
         Variant Macos: Os
 main.when() -> bool
@@ -128,10 +125,11 @@ main.when() -> bool
 main.when() -> bool
   Call Eq.eq[Os]: bool
     Ref: &Os
-      Field os: Os
-        Call target: Target
+      Comptime target.os: Os
     Ref: &Os
       Variant Linux: Os
+main.SYSTEM() -> Os
+  Comptime target.os: Os
 main.HAS_ROWS() -> bool
   Gt: bool
     Literal 16: i32
@@ -162,15 +160,13 @@ main.as_wide() -> i32
 main.comptime() -> bool
   Call Eq.eq[Os]: bool
     Ref: &Os
-      Field os: Os
-        Call target: Target
+      Comptime target.os: Os
     Ref: &Os
       Variant Windows: Os
 main.if() -> bool
   Call Eq.eq[Os]: bool
     Ref: &Os
-      Field os: Os
-        Call target: Target
+      Comptime target.os: Os
     Ref: &Os
       Variant Linux: Os
 main.comptime() -> bool
@@ -178,8 +174,7 @@ main.comptime() -> bool
     Or: bool
       Call Eq.ne[Os]: bool
         Ref: &Os
-          Field os: Os
-            Call target: Target
+          Comptime target.os: Os
         Ref: &Os
           Variant Windows: Os
       Literal false: bool
@@ -254,8 +249,7 @@ main.comptime() -> usize
     Arm: usize
       Wild: Os
       Literal 2: usize
-    Field os: Os
-      Call target: Target
+    Comptime target.os: Os
 main.arms() -> i32
   Block: i32
     value: Chosen 0: i32
@@ -264,6 +258,32 @@ main.arms() -> i32
         Call open: ()
         value: Literal 0: i32
       Call of_unix: i32
+main.comptime() -> bool
+  Call Eq.eq[Os]: bool
+    Ref: &Os
+      Comptime main.SYSTEM: Os
+    Ref: &Os
+      Variant Linux: Os
+main.comptime() -> usize
+  Match: usize
+    Arm: usize
+      Variant Linux: Os
+      Literal 0: usize
+    Arm: usize
+      Wild: Os
+      Literal 1: usize
+    Comptime main.SYSTEM: Os
+main.renamed() -> i32
+  Block: i32
+    Chosen 0: ()
+      Block: ()
+        Block: ()
+          Let _n: i32
+            Call of_linux: i32
+      Literal (): ()
+    value: Chosen 0: i32
+      Call of_linux: i32
+      Literal 0: i32
 main.comptime() -> usize
   Match: usize
     Arm: usize
@@ -280,8 +300,7 @@ main.comptime() -> usize
       Wild: Os
       Wild: bool
       Literal 2: usize
-    Field os: Os
-      Call target: Target
+    Comptime target.os: Os
     Gt: bool
       Literal 16: i32
       Literal 8: i32

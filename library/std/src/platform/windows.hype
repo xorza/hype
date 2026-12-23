@@ -2,7 +2,7 @@
 //! of its handle, which is the whole of it, and 0, 1 and 2 are the standard streams, as a handle is
 //! a multiple of 4 that is not 0.
 
-@when(target().os == Os.Windows) module
+@when(target.os == Os.Windows) module
 
 use fs.OpenMode
 use io_error.IoError
@@ -13,7 +13,8 @@ use platform.{kernel32, windows_start}
 use platform.utf16.{Units, Utf8Writer}
 use ptr.from_address
 use slice
-use target.{Os, target}
+use target
+use target.Os
 
 pub(parent) comptime GENERIC_READ = 0x80000000_u32
 pub(parent) comptime GENERIC_WRITE = 0x40000000_u32

@@ -1,0 +1,64 @@
+// What a function of an effect, its block and a call of one may not be.
+use other.{Far, Trait}
+
+effect Log {
+    fn write(self: &Self, text: &Str)
+    fn flush(self: &Self)
+}
+
+impl Log {
+    fn write(text: &Str) { }
+    fn once() uses Log { Log.flush() }
+    fn once() { }
+    fn method(self: &Self) { }
+    fn made() -> Self { }
+    fn silent() { Log.flush() }
+}
+
+impl[T] Log { fn generic(x: T) { } }
+
+impl Log[i32] { fn given() { } }
+
+@lang
+impl Log { fn marked() { } }
+
+unsafe impl Log { fn unsure() { } }
+
+// Its module alone declares them, and a trait has none.
+impl Far { fn near() { } }
+
+impl Trait { fn of_trait() { } }
+
+// An implementation replaces none.
+struct Quiet { }
+
+impl Log for Quiet {
+    fn write(self: &Self, text: &Str) { }
+    fn flush(self: &Self) { }
+    fn once(self: &Self) { }
+}
+
+// A call of one needs what it uses, and has the name of the effect before it.
+fn calls(log: &dyn Log) {
+    Log.once()
+}
+
+fn others() uses Log, Far {
+    let log = Log
+    log.once()
+    Log[i32].once()
+    Log.missing()
+    let value = Log.once
+    Far.hidden()
+    Far.seen(1)
+    Quiet.once(&Quiet())
+}
+//- other
+export effect Far { fn go(self: &Self) }
+
+export trait Trait { }
+
+impl Far {
+    fn hidden() { }
+    export fn seen() uses Far { Far.go() }
+}

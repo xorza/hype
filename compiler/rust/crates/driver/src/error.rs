@@ -94,6 +94,12 @@ pub(crate) enum LoadError {
         workspace: PathBuf,
         programs: Vec<PathBuf>,
     },
+    /// Two members, `packages`, whose executables would be one file.
+    SameExecutable {
+        workspace: PathBuf,
+        name: String,
+        packages: [String; 2],
+    },
 }
 
 impl fmt::Display for LoadError {
@@ -141,6 +147,18 @@ impl fmt::Display for LoadError {
                     write!(f, "{comma} `{}`", program.display())?;
                 }
                 return f.write_str(": the command takes the folder of one");
+            }
+            Self::SameExecutable {
+                workspace,
+                name,
+                packages: [first, second],
+            } => {
+                return write!(
+                    f,
+                    "{}: error: the executables of `{first}` and `{second}` are both `{name}`: an \
+                     `executable` in the manifest of one names it another way",
+                    workspace.display()
+                );
             }
             Self::Io { path, source } => (path, source),
             Self::NotUtf8 { path } => (path, &"the text is not UTF-8"),

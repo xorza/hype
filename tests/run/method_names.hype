@@ -7,7 +7,7 @@ dependencies = (std: (path: "../library/std"), before: (path: "before"), after: 
 // trait's name: the calls that name one of the two mean the same with both.
 use after.point.{NewPoint, new_point}
 use before.point.{Point, point}
-use std.out.{Out, print}
+use std.out.Out
 
 trait Count {
     fn score(self: &Self) -> i32
@@ -40,19 +40,19 @@ fn counted[T: Count](of: &T) -> i32 {
 fn main()
         uses Out {
     let old = point()
-    print(old.score())
-    print(Count.score(&old))
-    print(Point.score(&old))
-    print(counted(&old))
-    print(old.hidden())
+    Out.print(old.score())
+    Out.print(Count.score(&old))
+    Out.print(Point.score(&old))
+    Out.print(counted(&old))
+    Out.print(old.hidden())
     let new = new_point()
-    print(Count.score(&new))
-    print(NewPoint.score(&new))
-    print(counted(&new))
+    Out.print(Count.score(&new))
+    Out.print(NewPoint.score(&new))
+    Out.print(counted(&new))
     // One private to its module is not this module's to call.
-    print(new.hidden())
-    print(NewPoint.hidden(&new))
-    print(new.seen())
+    Out.print(new.hidden())
+    Out.print(NewPoint.hidden(&new))
+    Out.print(new.seen())
 }
 //- before/package
 name = "corpus.before"

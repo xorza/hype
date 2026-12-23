@@ -1,0 +1,36 @@
+// An item of an impl that is none of its trait's is reported, and a constant that would run it has no
+// value, with nothing more said.
+@lang(eq)
+trait Eq {
+    fn eq(self: &Self, other: &Self) -> bool
+    fn ne(self: &Self, other: &Self) -> bool { !self.eq(other) }
+}
+
+enum Os { A, B }
+
+impl Eq for Os {
+    fn eq(self: &Self) -> bool { true }
+}
+
+comptime SAME = Os.A == Os.B
+
+enum Arch { X, Y }
+
+// The trait's own is what a call takes.
+impl Eq for Arch {
+    fn eq(self: &Self, other: &Self) -> bool { true }
+    fn ne(self: &Self) -> bool { true }
+}
+
+comptime OTHER = Arch.X != Arch.Y
+
+trait Bound { fn of[T: Eq](self: &Self, x: &T) }
+
+// More bounds than the trait's, and fewer.
+impl Bound for Os { fn of[T: Eq + Bound](self: &Self, x: &T) { } }
+
+impl Bound for Arch { fn of[T](self: &Self, x: &T) { } }
+
+trait Typed { type Item }
+
+impl Typed for Os { fn Item() { } }

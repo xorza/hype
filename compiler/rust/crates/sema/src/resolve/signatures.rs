@@ -37,23 +37,16 @@ impl Resolver<'_> {
 
     fn read_signature(&mut self, def: DefId) -> Result<Signature, Reported> {
         let function = self.program.defs[def];
-        // A function of a type is seen where it and the type both are; one of a block for no struct
-        // states nothing.
         let self_of = self.self_of.transpose()?;
         let declared = self.program.audience_of(def);
-        let audience = match self_of {
-            Some(SelfOf::Type(Owner::Adt(owner))) => {
+        // A function of a type or of an effect is seen where it and its owner both are. A built-in type
+        // is seen everywhere, and a trait's items where it is.
+        let audience = match self.program.owner(def) {
+            Some(Owner::Adt(owner) | Owner::Effect(owner)) => {
                 let of = self.program.audience_of(owner);
                 self.program.both(declared, of)
             }
-            // A built-in type is seen everywhere, and a trait's items where it is.
-            Some(
-                SelfOf::Type(
-                    Owner::Builtin(_) | Owner::Str | Owner::Slice | Owner::Array | Owner::Ptr(_),
-                )
-                | SelfOf::Impl(_)
-                | SelfOf::Trait,
-            )
+            Some(Owner::Builtin(_) | Owner::Str | Owner::Slice | Owner::Array | Owner::Ptr(_))
             | None => declared,
         };
         let self_ty = self_of.map(|of| self.self_of_ty(of));
@@ -242,11 +235,16 @@ impl Resolver<'_> {
             ..
         } = signature;
         let is_shape = match (intrinsic, self_ty) {
-            (Intrinsic::Target, None) => {
+            (Intrinsic::TargetOs | Intrinsic::TargetArch, None) => {
+                let item = if intrinsic == Intrinsic::TargetOs {
+                    LangItem::Os
+                } else {
+                    LangItem::Arch
+                };
                 generics.is_empty()
                     && params.is_empty()
                     && safety == Safety::Safe
-                    && self.is_lang_target(ret)
+                    && self.is_read_enum(item, ret)
             }
             (Intrinsic::SizeOf | Intrinsic::AlignOf, None) => {
                 generics.len() == 1

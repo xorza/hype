@@ -664,7 +664,7 @@ impl Program {
     /// The function a call of `def` with the arguments `args`, which hold no parameter, runs:
     /// for a trait's function, the impl's that the arguments name, or the trait's default
     /// where the impl writes none, and for one of a `dyn`, the slot of its table. An error
-    /// where the impl is one reported.
+    /// where the impl or its function is one reported.
     pub(crate) fn instance_of(&mut self, def: DefId, args: ArgsId) -> Result<Called, Reported> {
         let Parent::Trait(trait_def) = self.defs[def].parent else {
             return Ok(Called::Instance(Instance { def, args }));
@@ -700,6 +700,9 @@ impl Program {
         let name = self.defs[def].name;
         Ok(Called::Instance(
             match self.impl_items.get(&(block, name)) {
+                Some(written) if self.misfits.contains_key(written) => {
+                    return Err(Reported(()));
+                }
                 Some(&written) => {
                     let mut all = self.args[impl_args].to_vec();
                     all.extend_from_slice(&self.args[args][count..]);

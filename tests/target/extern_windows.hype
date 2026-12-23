@@ -8,21 +8,20 @@ dependencies = (std: (path: "../library/std"))
 // arguments than registers, and a result whose upper half says nothing. Elsewhere its branch is
 // not compiled.
 use std.out.Out
-use std.out.print
-use std.target.target
+use std.target
 use std.target.Os
 
 unsafe extern fn CompareStringOrdinal(a: *u16, a_len: i32, b: *u16, b_len: i32, ignore_case: i32) -> i32
 
 fn main() uses Out {
-    comptime if target().os == Os.Windows {
+    comptime if target.os == Os.Windows {
         let a = [0x61_u16, 0x62]
         let b = [0x41_u16, 0x42]
         let a = a.as_slice().as_ptr()
         let b = b.as_slice().as_ptr()
         // Equal is 2, and greater 3: the last argument, on the stack, is read.
-        print(unsafe { CompareStringOrdinal(a, 2, b, 2, 1) })
-        print(unsafe { CompareStringOrdinal(a, 2, b, 2, 0) })
+        Out.print(unsafe { CompareStringOrdinal(a, 2, b, 2, 1) })
+        Out.print(unsafe { CompareStringOrdinal(a, 2, b, 2, 0) })
     }
-    print(2_i64)
+    Out.print(2_i64)
 }

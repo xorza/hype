@@ -2,7 +2,7 @@
 //! another program, as [musl](https://git.musl-libc.org/cgit/musl/tree/src/process/posix_spawn.c)
 //! does it: a copy takes the longer the more the program holds.
 
-@when(target().os == Os.Linux) module
+@when(target.os == Os.Linux) module
 
 use fs.OpenMode
 use io_error.IoError
@@ -13,7 +13,8 @@ use platform.linux.{
 use platform.{posix, system}
 use platform.text_list.TextList
 use process.{ChildFiles, Command, Ended, Pipe, Ready, Started}
-use target.{Os, target}
+use target
+use target.Os
 
 comptime GETCWD = number(17, 79)
 comptime DUP3 = number(24, 292)

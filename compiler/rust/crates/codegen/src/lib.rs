@@ -212,16 +212,12 @@ fn main() {
 
     #[test]
     fn an_external_function_reached_on_macos_is_imported_and_on_linux_refused() {
-        let source = "@lang(target)
-pub struct Target { pub arch: Arch, pub os: Os }
-@lang(arch)
-pub enum Arch { Aarch64, X86_64 }
-@lang(os)
+        let source = "@lang(os)
 pub enum Os { Linux, Macos, Windows }
 @intrinsic
-fn target() -> Target
+fn target_os() -> Os
 fn is_macos() -> bool {
-    match target().os {
+    match target_os() {
         Os.Macos => true,
         _ => false,
     }

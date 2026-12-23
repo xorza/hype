@@ -81,7 +81,7 @@ pub fn item_name(program: &Program, def: DefId) -> ItemName {
 }
 
 /// The type whose `impl` block of its functions declares a function, where one does.
-pub(parent) fn owner(program: &Program, def: DefId) -> Option[Owner] {
+pub fn owner(program: &Program, def: DefId) -> Option[Owner] {
     let block = program.defs[def].parent.block()?
     match program.impls[block].of {
         .Ty(target: .Done(Ok(owner)), ..) => Some(owner),
@@ -288,7 +288,7 @@ impl Show for ItemName {
                     let of = TraitName(program:, of: header, naming:)
                     out.write("<${ty} as ${of}>.")
                 },
-                None, Some(.Adt(owner)) => {
+                None, Some(.Adt(owner) | .Effect(owner)) => {
                     out.write("${symbols.text(program.defs[owner].name)}.")
                 },
                 None, Some(.Builtin(ty)) => out.write("${TyName(program:, ty:, naming:)}."),

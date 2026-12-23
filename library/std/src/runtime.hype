@@ -9,7 +9,8 @@ use pool.{PAGE, Pages, pages_of}
 use pools
 use pools.Pools
 use ptr.from_address
-use target.{Os, target}
+use target
+use target.Os
 use threads
 
 /// Where the pools are, 0 until a call maps their pages: the runtime's block, every byte zero as the
@@ -132,7 +133,7 @@ fn runtime_thread(argument: *mut u8) {
 /// What a child runs on Linux until it is another program.
 @lang(runtime_child)
 fn runtime_child(argument: *mut u8) {
-    comptime if target().os == Os.Linux {
+    comptime if target.os == Os.Linux {
         unsafe { linux_child.run(argument) }
     }
 }

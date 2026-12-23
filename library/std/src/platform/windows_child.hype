@@ -3,7 +3,7 @@
 //! each, which ends as there are some and takes none of them, as
 //! [libdispatch](https://github.com/swiftlang/swift-corelibs-libdispatch/pull/501) waits.
 
-@when(target().os == Os.Windows) module
+@when(target.os == Os.Windows) module
 
 use io_error.IoError
 use iter.Iterator
@@ -17,7 +17,8 @@ use platform.windows.{
 use platform.windows_command.{WideText, is_batch}
 use process.{ChildFiles, Command, Ended, Pipe, Ready, Started, whole_ms}
 use ptr.from_address
-use target.{Os, target}
+use target
+use target.Os
 
 comptime EXTENDED_STARTUPINFO_PRESENT = 0x80000_u32
 comptime CREATE_UNICODE_ENVIRONMENT = 0x400_u32

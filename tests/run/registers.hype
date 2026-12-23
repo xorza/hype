@@ -5,7 +5,7 @@ dependencies = (std: (path: "../library/std"))
 //- main
 // More values at once than an architecture has registers for, and values that ask for one alone.
 use std.marker.Copy
-use std.out.{Out, print}
+use std.out.Out
 
 fn twice(n: i64) -> i64 {
     2 * n
@@ -268,16 +268,16 @@ fn main()
         of[nth] = i64.from(nth * nth % 17) - 5
         of_floats[nth] = f64.from(of[nth]) / 4.0
     }
-    print(words(&of))
-    print(floats(&of_floats))
+    Out.print(words(&of))
+    Out.print(floats(&of_floats))
     for times in 0..4_usize {
         let (a:, b:) = traded(times)
-        print("${a} ${b}")
+        Out.print("${a} ${b}")
     }
-    print(divided(3, 5, 7, 23))
-    print(divided(1, -5, -7, 23))
-    print(remainders(3, 2, 7, 1000))
-    print(by_itself(5))
+    Out.print(divided(3, 5, 7, 23))
+    Out.print(divided(1, -5, -7, 23))
+    Out.print(remainders(3, 2, 7, 1000))
+    Out.print(by_itself(5))
     let four = Four(a: 100, b: 0.5, c: 200, d: -4)
     let five = Five(a: 7, b: 0.25, c: 100, d: -5, e: -2000000000)
     let (four:, five:, sum:) = late(
@@ -301,8 +301,8 @@ fn main()
         five,
         -128,
     )
-    print("${four.a} ${four.b} ${four.c} ${four.d}")
-    print("${five.a} ${five.b} ${five.c} ${five.d} ${five.e}")
-    print(sum)
-    print(pages(4))
+    Out.print("${four.a} ${four.b} ${four.c} ${four.d}")
+    Out.print("${five.a} ${five.b} ${five.c} ${five.d} ${five.e}")
+    Out.print(sum)
+    Out.print(pages(4))
 }

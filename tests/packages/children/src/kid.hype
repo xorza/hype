@@ -7,27 +7,28 @@ use std.fs.{File, Fs, OpenMode}
 use std.input.In
 use std.io_error.IoError
 use std.number.Parse
-use std.out.{Out, print}
+use std.out.Out
 use std.panic.panic
 use std.process.{Child, Command, Processes, Streams}
 use std.ptr.from_address
-use std.target.{Os, target}
+use std.target
+use std.target.Os
 
 /// Does what `args[0]` says, and gives its status.
 pub fn kid(heap: Heap, this: &Str, args: &[&Str]) -> Result[u8, IoError]
         uses Clock, Env, Fs, In, Out, Processes {
     match args[0] {
         "say" => {
-            print("one")
+            Out.print("one")
             Out.write_error("two\n")?
-            print("three")
+            Out.print("three")
         },
         "args" => for arg in &args[1..] {
-            print("[${*arg}]")
+            Out.print("[${*arg}]")
         },
         "vars" => for name in &args[1..] {
             let value = Env.var(*name) catch _ { panic("not UTF-8") }
-            print("${*name}: ${value else "none"}")
+            Out.print("${*name}: ${value else "none"}")
         },
         "status" => return Ok(status_of(args[1])),
         "panic" => panic("it was asked to"),
@@ -40,7 +41,7 @@ pub fn kid(heap: Heap, this: &Str, args: &[&Str]) -> Result[u8, IoError]
             }
         },
         "wait" => pass(Duration(ns: 5_000_000_000)),
-        "folder" => print(Fs.real_path(heap, ".")?.as_str()),
+        "folder" => Out.print(Fs.real_path(heap, ".")?.as_str()),
         "files" => {
             mut room = [0_u8, 0, 0, 0]
             let count = In.read(&mut room)?
@@ -52,11 +53,11 @@ pub fn kid(heap: Heap, this: &Str, args: &[&Str]) -> Result[u8, IoError]
                 },
                 Err(_) => "none",
             }
-            print("input ${count}, file 7 ${seven}")
+            Out.print("input ${count}, file 7 ${seven}")
         },
         "leave" => {
             // It ends by a panic, as a child that is started has to be waited for.
-            print("left")
+            Out.print("left")
             let args = ["chatter"]
             let shared = Streams.Shared
             let child = Child.start(
@@ -79,7 +80,7 @@ pub fn kid(heap: Heap, this: &Str, args: &[&Str]) -> Result[u8, IoError]
 }
 
 fn crash() {
-    comptime if target().os == Os.Windows {
+    comptime if target.os == Os.Windows {
         // As one that touches no page ends, less the report the system would write of it for seconds.
         unsafe { ExitProcess(0xc0000005) }
     } else {

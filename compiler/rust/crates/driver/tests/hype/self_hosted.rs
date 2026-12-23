@@ -35,7 +35,6 @@ pub(crate) static COMPILER: LazyLock<PathBuf> = LazyLock::new(|| {
     assert_eq!(transcript(built), "--- status 0\n");
     let host = format!("{ARCH}-{OS}");
     above
-        .join(PACKAGE)
         .join("build")
         .join(&host)
         .join(executable_name("hype", &host))
@@ -404,7 +403,7 @@ fn described(path: &str, text: &str, is_manifest: bool) -> String {
 #[ignore = "`cargo gate-self` runs it"]
 fn a_package_is_checked_as_the_one_in_rust_checks_it() {
     let mut checks = Vec::new();
-    let root = COMPILER.ancestors().nth(6).unwrap();
+    let root = COMPILER.ancestors().nth(3).unwrap();
     // The blocks alone: they are made of the typed bodies, which `Suite::Check` compares.
     checks.push(Check {
         folder: root.to_path_buf(),
@@ -460,7 +459,7 @@ fn a_program_gives_what_its_case_says() {
     let is_host = |target: &str| target == host;
     let (here, others): (Vec<_>, Vec<_>) = targets.into_iter().partition(|&it| is_host(it));
     // The longest first, so that none is left to run alone at the end.
-    let root = COMPILER.ancestors().nth(6).unwrap();
+    let root = COMPILER.ancestors().nth(3).unwrap();
     let compilers = SCRATCH.folder("self/compilers", &[]);
     // Under the name of the second, as an executable for Windows states that of its PDB.
     let third = |target: &str| {
@@ -779,7 +778,7 @@ fn a_command_in_a_workspace_does_what_the_one_in_rust_does() {
     let host = format!("{ARCH}-{OS}");
     let programs = || {
         ["app", "tool"].map(|name| {
-            let folder = root.join(name).join("build").join(&host);
+            let folder = root.join("build").join(&host);
             let program = folder.join(executable_name(name, &host));
             fs::remove_file(program).is_ok()
         })
@@ -823,6 +822,15 @@ fn a_command_in_a_workspace_does_what_the_one_in_rust_does() {
     }
     assert_eq!(hype(&root, &["build", "app"]).status, Some(1));
     write("libs/lib/package.hype", &manifest);
+    // Two members of one executable's name.
+    let manifest = fs::read_to_string(root.join("tool/package.hype")).unwrap();
+    write(
+        "tool/package.hype",
+        &format!("{manifest}executable = \"app\"\n"),
+    );
+    assert_eq!(same(&root, &["build"]), 0);
+    assert_eq!(same(&root.join("tool"), &["build"]), 0);
+    write("tool/package.hype", &manifest);
     write("app/src/main.hype", "fn main() { 1 }\n");
     write(
         "libs/lib/src/number.hype",

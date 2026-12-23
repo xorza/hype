@@ -18,10 +18,12 @@ export effect In {
     export fn is_ready(self: &Self) -> Result[bool, IoError]
 }
 
-/// The text that is left of the standard input. Bytes that are not UTF-8 are an error.
-export fn read_text[A: Alloc](alloc: A) -> Result[String[A], IoError]
-        uses In {
-    all_text(alloc.move(), |into| In.read(into))
+impl In {
+    /// The text that is left of the standard input. Bytes that are not UTF-8 are an error.
+    export fn read_text[A: Alloc](alloc: A) -> Result[String[A], IoError]
+            uses In {
+        all_text(alloc.move(), |into| In.read(into))
+    }
 }
 
 /// The system's stream, with no buffer.

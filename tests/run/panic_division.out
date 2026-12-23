@@ -1,5 +1,5 @@
 50
 100
 --- stderr
-src/main.hype:7:15: panic: division by zero
+src/main.hype:7:19: panic: division by zero
 --- status 101

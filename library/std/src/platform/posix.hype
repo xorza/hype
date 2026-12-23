@@ -1,11 +1,12 @@
 //! What Linux and macOS have alike.
 
-@when(target().os != Os.Windows) module
+@when(target.os != Os.Windows) module
 
 use io_error.IoError
 use platform.buffer.{Buffer, SIZE, new_buffer}
 use process.{ChildFiles, Command, Ended, Ready}
-use target.{Os, target}
+use target
+use target.Os
 
 /// The error an `errno` stands for: the numbers the two share.
 pub(parent) fn error(code: i32) -> IoError {

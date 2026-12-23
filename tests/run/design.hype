@@ -11,7 +11,7 @@ use std.marker.Copy
 use std.mem.replace
 use std.number.{Parse, ParseError}
 use std.ops.Destroy
-use std.out.{Out, print}
+use std.out.Out
 use std.string.String
 use std.sync.Atomic
 use std.vec.Vec
@@ -74,7 +74,7 @@ impl Destroy for Digit {
 
 fn digit(n: i32, state: &Atomic[i32]) -> Digit
         uses Out {
-    print(n)
+    Out.print(n)
     Digit(n:, state:)
 }
 
@@ -83,7 +83,7 @@ struct Pair { z: Digit, a: Digit }
 fn names[T](value: &T)
         uses Out {
     comptime for f in T.fields {
-        print(f.name)
+        Out.print(f.name)
     }
 }
 
@@ -93,7 +93,7 @@ struct Handle[@unsized A, @unsized B] { call: &A, shown: &B }
 fn use_handle(handle: Handle[(fn() uses dyn Out), dyn Show])
         uses Out {
     handle.call()
-    print(handle.shown)
+    Out.print(handle.shown)
 }
 
 fn held(call: &fn() uses dyn Out, shown: &dyn Show)
@@ -114,39 +114,39 @@ fn silent(value: Loud) { }
 
 fn main(heap: Heap)
         uses Out {
-    print(load("12") catch _ { 0 })
-    print(load("") catch _ { 7 })
-    print(match load("x") {
+    Out.print(load("12") catch _ { 0 })
+    Out.print(load("") catch _ { 7 })
+    Out.print(match load("x") {
         Ok(_) => "a number",
         Err(.Empty) => "empty",
         Err(.Parse(_)) => "no number",
     })
-    crawl(heap, 3, |depth| print(depth))
-    print(twice(Point(x: 4)))
-    print(opposite(Side.Left) is .Right)
+    crawl(heap, 3, |depth| Out.print(depth))
+    Out.print(twice(Point(x: 4)))
+    Out.print(opposite(Side.Left) is .Right)
 
     // A tuple's values are evaluated as they are written, and end by their names.
     let state = Atomic.new(0_i32)
     let tuple = (z: digit(1, &state), a: digit(2, &state))
     names(&tuple)
     tuple.drop()
-    print(state.load())
+    Out.print(state.load())
     let state = Atomic.new(0_i32)
     let pair = Pair(a: digit(2, &state), z: digit(1, &state))
     names(&pair)
     pair.drop()
-    print(state.load())
+    Out.print(state.load())
 
     mut slots = Vec.from(heap, [String.from(heap, "a"), String.from(heap, "b")])
     let first = replace(&mut slots[0], String.from(heap, "c"))
-    print("${first} ${slots[0]} ${slots.len()}")
+    Out.print("${first} ${slots[0]} ${slots.len()}")
 
-    held(|| print("called"), &5_i32)
-    silent(Loud(say: || print("destroyed")))
+    held(|| Out.print("called"), &5_i32)
+    silent(Loud(say: || Out.print("destroyed")))
 
     let zero = 0.0_f64
     let nan = zero / zero
-    print("${1.0 / zero} ${nan == nan} ${i32.checked_from(nan)}")
-    print("${f64.parse("1") catch _ { zero }} ${f64.parse("1.5") catch _ { zero }}")
-    print("${f64.parse("1e2") catch _ { zero }} ${f64.parse("1.5e2") catch _ { zero }}")
+    Out.print("${1.0 / zero} ${nan == nan} ${i32.checked_from(nan)}")
+    Out.print("${f64.parse("1") catch _ { zero }} ${f64.parse("1.5") catch _ { zero }}")
+    Out.print("${f64.parse("1e2") catch _ { zero }} ${f64.parse("1.5e2") catch _ { zero }}")
 }

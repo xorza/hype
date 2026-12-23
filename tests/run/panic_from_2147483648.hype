@@ -3,7 +3,7 @@ name = "corpus.panic_from_2147483648"
 allow_unsafe = ["hype.std"]
 dependencies = (std: (path: "../library/std"))
 //- main
-use std.out.{Out, print}
+use std.out.Out
 
 fn whole(x: f64) -> i32 {
     i32.from(x)
@@ -11,8 +11,8 @@ fn whole(x: f64) -> i32 {
 
 fn main()
         uses Out {
-    print(1_i64)
+    Out.print(1_i64)
     whole(-2147483648.9).drop()
     whole(2147483648.0).drop()
-    print(2_i64)
+    Out.print(2_i64)
 }

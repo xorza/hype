@@ -37,9 +37,10 @@ it, as Rust and Zig keep theirs. A program elsewhere names it by this repository
   `Atomic`. Refused: a pool of waiting threads, state for the program's life, with a wait of each system's, until a program
   measures a need, as a start takes little
   ([measured](../docs/research/2026-12-22-threads-and-self-hosting.md)).
-- **`join` and `each` take each closure and each item by a count of their own**, not by the number `Threads.run` calls
-  with, so an implementation that calls twice with one number breaks nothing `unsafe` code relies on. Refused: an
-  effect that is `unsafe` to implement. Cost: an atomic operation an item, and no say over which item a call has.
+- **`Threads.join` and `Threads.each` take each closure and each item by a count of their own**, not by the number
+  `Threads.run` calls with, so an implementation that calls twice with one number breaks nothing `unsafe` code relies
+  on. Refused: an effect that is `unsafe` to implement. Cost: an atomic operation an item, and no say over which item a
+  call has.
 - **A thread's stack is 8 MiB**, as the first one's, so recursion reaches as deep in each. On Linux the library maps it,
   with a page below it that no one may touch, and the system clears a word at the thread's end, as Zig does.
 - **A panic writes its thread's number into a word before it prints**, and a thread that finds another's there stops for
@@ -81,7 +82,7 @@ it, as Rust and Zig keep theirs. A program elsewhere names it by this repository
 - **Time is an `i64` of nanoseconds**, `Instant` and `Duration` alike, as Go's
   [`Duration`](https://pkg.go.dev/time#Duration): 292 years. Refused: Rust's unsigned pair, where `a - b`
   the wrong way round panics.
-- **`print` takes any value with `Show`, hands on 512 bytes at a time and keeps nothing after it
+- **`Out.print` takes any value with `Show`, hands on 512 bytes at a time and keeps nothing after it
   returns.** Refused: a buffer kept between calls, global state to flush at every way a program ends.
 - **A panic's message is written the same way, from the stack**: the heap may be what ran out.
 - **`panic` and `assert` are supplied by the compiler, so each is placed where it is called**: a call of

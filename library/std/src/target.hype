@@ -1,20 +1,23 @@
-//! What a program is compiled for.
+//! What a program is compiled for: `target.os` and `target.arch`, known as it is compiled.
 
 use cmp.Eq
+use marker.Copy
 
-/// An architecture and a system, known as the program is compiled:
-/// `comptime match target().os { .Linux => ..., .Macos => ..., .Windows => ... }`.
-@lang(target)
-export struct Target { export arch: Arch, export os: Os }
+/// `comptime match target.os { .Linux => ..., .Macos => ..., .Windows => ... }`.
+export comptime os: Os = target_os()
+
+export comptime arch: Arch = target_arch()
 
 @lang(arch)
-@derive(Eq)
+@derive(Copy, Eq)
 export enum Arch { Aarch64, X86_64 }
 
 @lang(os)
-@derive(Eq)
+@derive(Copy, Eq)
 export enum Os { Linux, Macos, Windows }
 
-/// What the program is compiled for.
 @intrinsic
-export fn target() -> Target
+fn target_os() -> Os
+
+@intrinsic
+fn target_arch() -> Arch

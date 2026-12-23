@@ -4,11 +4,11 @@ allow_unsafe = ["hype.std"]
 dependencies = (std: (path: "../library/std"))
 //- main
 use std.iter.{IntoIterator, Iterator}
-use std.out.{Out, print}
+use std.out.Out
 
 fn say(x: i64)
         uses Out {
-    print(x)
+    Out.print(x)
 }
 
 struct Countdown { left: i64 }

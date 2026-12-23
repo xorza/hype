@@ -21,6 +21,7 @@ use resolve.signatures.signature
 use std.cmp.Eq
 use std.iter.Iterator
 use std.marker.Copy
+use std.panic.panic
 use std.vec.Vec
 use syntax.node.{Node, NodeId, NodeList}
 use syntax.token.TokenId
@@ -54,7 +55,11 @@ pub(parent) fn after_dot(
             let ty = checker.names.in_instance(ty)
             trait_functions(checker, ty, On.Name, &mut functions)
         },
-        Some(Ok((before: .Trait(def) | .Effect(def), ..))) => {
+        Some(Ok((before: .Trait(def), ..))) => {
+            functions_of_trait(checker, def, true, On.Name, &mut functions)
+        },
+        Some(Ok((before: .Effect(def), ..))) => {
+            own_functions(checker, Owner.Effect(def), On.Name, &mut functions)
             functions_of_trait(checker, def, true, On.Name, &mut functions)
         },
         Some(Ok((before: .Ty(owner), ..))) => {
@@ -76,6 +81,7 @@ pub(parent) fn after_dot(
                     trait_functions(checker, ty, On.Name, &mut functions)
                 },
                 .ArrayTy | .Slice | .Ptr(..) => { },
+                .Effect(..) => panic("an effect is no type"),
             }
         },
         Some(Err(_)) => { },

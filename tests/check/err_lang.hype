@@ -90,16 +90,11 @@ struct Runtime { }
 // A destructor given the value, where the compiler lends it.
 @lang(destroy)
 pub trait Destroy { fn destroy(self: Self) }
-// A target of a field that is no lang item, an architecture of another, and what the compiler
-// supplies of them, which is refused: it is built of their shapes.
-@lang(target)
-pub struct Target { pub arch: i32, pub os: Os }
+// An architecture the compiler has not.
 @lang(arch)
 pub enum Arch { Aarch64, Riscv64 }
 @lang(os)
 pub enum Os { Linux, Macos, Windows }
-@intrinsic
-pub fn target() -> Target
 // A heap with a field to hold; the runtime's functions of a state of a type parameter, and of
 // another state than its first's.
 @lang(heap)

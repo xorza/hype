@@ -368,6 +368,7 @@ pub(parent) fn owner_ty(resolver: &mut Resolver, owner: Owner) -> TyId {
     match owner {
         .Adt(def) => self_ty(resolver, def),
         .Builtin(ty) => ty,
+        .Effect(..) => panic("an effect is no type"),
         .StrTy => resolver.intern(TyKind.StrTy),
         .Slice => {
             assert(!resolver.generic_scope.is_empty())

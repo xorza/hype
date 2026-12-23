@@ -3,7 +3,7 @@ name = "corpus.panic_overflow"
 allow_unsafe = ["hype.std"]
 dependencies = (std: (path: "../library/std"))
 //- main
-use std.out.{Out, print}
+use std.out.Out
 
 fn double(x: i8) -> i8 {
     x * 2
@@ -14,7 +14,7 @@ fn main()
     mut x = 1_i8
     mut steps = 0_i64
     loop {
-        print(steps)
+        Out.print(steps)
         x = double(x)
         steps += 1
     }

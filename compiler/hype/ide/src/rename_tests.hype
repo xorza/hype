@@ -141,6 +141,14 @@ test "a name is changed wherever it stands for the same" fn(heap: Heap) {
             renamed:
                 "effect Log { fn put(self: &mut Self) }\nstruct L { }\nimpl Log for L { fn put(self: &mut Self) { } }\nfn f() uses Log { Log.put() }\n--\n",
         ),
+        (
+            text:
+                "effect Log { fn add(self: &mut Self) }\nimpl Log { fn tw|ice() uses Log { Log.add() } }\nfn f() uses Log { Log.twice() }\n",
+            shapes: "",
+            name: "both",
+            renamed:
+                "effect Log { fn add(self: &mut Self) }\nimpl Log { fn both() uses Log { Log.add() } }\nfn f() uses Log { Log.both() }\n--\n",
+        ),
         // Another binding of the same name stays.
         (
             text: "fn f(a: &u8, b: &u8) -> &u8 from a| { let a = a\n a }\n",
@@ -196,6 +204,11 @@ test "a name stays where another would make another program" fn(heap: Heap) {
             text: "use shapes.free\nfn f() { fre|e() }\nfn g() { }\n",
             name: "g",
             why: "the program would be wrong: `g` is already declared",
+        ),
+        (
+            text: "effect Log { fn add(self: &mut Self) }\nimpl Log { fn tw|ice() { } }\n",
+            name: "add",
+            why: "the program would be wrong: `add` is already declared",
         ),
         (
             text: "fn f(a|: u8) -> u8 { let b = 2_u8\n a + b }\n",

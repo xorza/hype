@@ -1,0 +1,30 @@
+src/main.hype:12:8: error: `eq` is not of the shape its trait declares, with the impl's arguments put in
+    fn eq(self: &Self) -> bool { true }
+       ^^
+src/main.hype:5:8: note: declared here
+    fn eq(self: &Self, other: &Self) -> bool
+       ^^
+src/main.hype:22:8: error: `ne` is not of the shape its trait declares, with the impl's arguments put in
+    fn ne(self: &Self) -> bool { true }
+       ^^
+src/main.hype:6:8: note: declared here
+    fn ne(self: &Self, other: &Self) -> bool { !self.eq(other) }
+       ^^
+src/main.hype:30:24: error: `of` is not of the shape its trait declares, with the impl's arguments put in
+impl Bound for Os { fn of[T: Eq + Bound](self: &Self, x: &T) { } }
+                       ^^
+src/main.hype:27:18: note: declared here
+trait Bound { fn of[T: Eq](self: &Self, x: &T) }
+                 ^^
+src/main.hype:32:26: error: `of` is not of the shape its trait declares, with the impl's arguments put in
+impl Bound for Arch { fn of[T](self: &Self, x: &T) { } }
+                         ^^
+src/main.hype:27:18: note: declared here
+trait Bound { fn of[T: Eq](self: &Self, x: &T) }
+                 ^^
+src/main.hype:36:24: error: `Item` is no item of the trait
+impl Typed for Os { fn Item() { } }
+                       ^^^^
+src/main.hype:34:7: note: the trait is declared here
+trait Typed { type Item }
+      ^^^^^

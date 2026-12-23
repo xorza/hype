@@ -19,7 +19,7 @@ pub(crate) enum Command {
     /// Run a package's program in the compiler's interpreter.
     Interpret {
         package: PathBuf,
-        /// What the program is compiled for, as `target()` gives it: this machine where none
+        /// What the program is compiled for, as `target.os` and `target.arch` give it: this machine where none
         /// is named.
         target: Option<Target>,
         /// The program's own arguments, after its name.
@@ -73,8 +73,8 @@ Options of check, interpret and build:
                           where none is named
 
 Options of build:
-  --output <path>         Where the executable is written: build/<target>/<package> in the
-                          package where none is named
+  --output <path>         Where the executable is written: build/<target>/<name> in the
+                          package's folder, or its workspace's, where none is named
 
 What follows `--` goes to the program that interpret runs.
 

@@ -1,8 +1,9 @@
 //! The file for Windows.
 
-@when(target().os == Os.Windows) module
+@when(target.os == Os.Windows) module
 
-use std.target.{target, Os}
+use std.target
+use std.target.Os
 
 /// Plays it.
 @when(options.audio && (LEVEL > 2 || test))
@@ -17,7 +18,7 @@ pub fn play() { }
     @when(options.audio)
     fn play() { }
 }
-@when(target().arch == Arch.X86_64) test "on x86" { }
+@when(target.arch == Arch.X86_64) test "on x86" { }
 
 // Names elsewhere.
 fn when(module: i32) -> i32 { when(module) }

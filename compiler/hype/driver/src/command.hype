@@ -152,8 +152,8 @@ pub comptime USAGE: &Str = """
                               where none is named
 
     Options of build:
-      --output <path>         Where the executable is written: build/<target>/<package> in the
-                              package where none is named
+      --output <path>         Where the executable is written: build/<target>/<name> in the
+                              package's folder, or its workspace's, where none is named
       --strip                 Leave out the debug info, by which a debugger finds a source line
 
     Options of test:

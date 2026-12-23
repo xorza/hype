@@ -3,7 +3,7 @@
 0 bytes: 
 not UTF-8
 --- stderr
-hype.std/src/input.hype:33:9: panic: assertion `left >= right` failed
+hype.std/src/input.hype:35:9: panic: assertion `left >= right` failed
   left:  3
   right: 4
 --- status 101

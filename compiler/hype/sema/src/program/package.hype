@@ -19,7 +19,7 @@ export comptime PackageId = Id[Package]
 export struct Package {
     pub(parent) manifest: Result[Manifest, Reported],
     /// The file of its manifest.
-    pub manifest_file: FileId,
+    export manifest_file: FileId,
     export modules: Map[PathId, ModuleId],
     /// The packages its manifest depends on, by the names its `use` paths start with.
     export dependencies: Map[Symbol, PackageId],
@@ -62,6 +62,11 @@ export enum Role {
 }
 
 impl Package {
+    /// The file of the workspace that lists it, where one does.
+    export fn workspace(self: &Self) -> Option[FileId] {
+        self.place.workspace
+    }
+
     export fn manifest(self: &Self) -> Result[&Manifest, Reported] {
         match &self.manifest {
             Ok(manifest) => Ok(manifest),

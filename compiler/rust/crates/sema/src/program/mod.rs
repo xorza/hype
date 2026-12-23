@@ -109,7 +109,7 @@ pub(crate) mod warning;
 /// file: whoever does hands each one over as its text.
 #[derive(Debug)]
 pub struct Program {
-    /// What the program is compiled for, which `target()` gives it.
+    /// What the program is compiled for, which `target_os()` and `target_arch()` give it.
     pub(crate) target: Target,
     pub(crate) files: Table<SourceFile>,
     /// The tree of each file, parsed as the file is added.
@@ -131,6 +131,8 @@ pub struct Program {
     pub(crate) trait_items: IndexMap<(DefId, Symbol), DefId>,
     /// The function or associated type of each name an impl of a trait declares.
     pub(crate) impl_items: IndexMap<(ImplId, Symbol), DefId>,
+    /// Those of `impl_items` that are reported as none of their trait's, so no call runs one.
+    pub(crate) misfits: IndexMap<DefId, ()>,
     /// The associated types of traits marked `@unsized`, which an impl may give a type of no size of
     /// its own.
     pub(crate) unsized_assocs: IndexMap<DefId, ()>,
@@ -346,6 +348,7 @@ impl Program {
             methods: IndexMap::default(),
             trait_items: IndexMap::default(),
             impl_items: IndexMap::default(),
+            misfits: IndexMap::default(),
             unsized_assocs: IndexMap::default(),
             assoc_values: IndexMap::default(),
             trait_impls: Vec::new(),

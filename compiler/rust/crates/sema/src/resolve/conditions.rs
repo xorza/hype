@@ -17,7 +17,7 @@ use crate::program::module::Entity;
 use crate::program::reported::Reported;
 use crate::resolve::Resolver;
 
-/// What of `target()` is asked.
+/// What of the target is asked.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 enum Asked {
     Arch,
@@ -179,7 +179,7 @@ impl Resolver<'_> {
                 lhs,
                 rhs,
             } if let Some(fact) = self
-                .asked(lhs)
+                .asked(lhs, depth)
                 .and_then(|asked| self.variant_asked(asked, rhs)) =>
             {
                 let holds = (op == BinaryOp::Eq) == holds;
@@ -320,7 +320,7 @@ impl Resolver<'_> {
             Node::True => self.implied(asked, holds, 0),
             Node::False => self.implied(asked, !holds, 0),
             _ => {
-                let asked = self.asked(asked);
+                let asked = self.asked(asked, 0);
                 let fact = asked.and_then(|asked| self.variant_asked(asked, pattern));
                 fact.map_or(Conditions::ALWAYS, |fact| {
                     self.program.conditions.fact(fact, holds)
@@ -329,29 +329,32 @@ impl Resolver<'_> {
         }
     }
 
-    /// What of `target()` is asked at `node`: `target().os` or `target().arch`.
-    fn asked(&self, node: NodeId) -> Option<Asked> {
-        let Node::Field { base, name } = self.node(node) else {
-            return None;
-        };
-        let Node::Call { callee, args } = self.node(base) else {
-            return None;
-        };
-        let def = self.declared_at(callee)?;
-        let of = self.program.lang.get(LangItem::Target)?;
-        let Def {
-            module,
-            name: named,
-            ..
-        } = self.program.defs[def];
-        let is_target = module == self.program.defs[of].module
-            && self.program.symbols[named] == *"target"
-            && args.is_empty();
-        match self.token_text(name) {
-            "arch" if is_target => Some(Asked::Arch),
-            "os" if is_target => Some(Asked::Os),
-            _ => None,
+    /// What of the target is asked at `node`, where `depth` bindings lead to it: `target.os`, which
+    /// is a `comptime` binding of the library's, or a binding of that.
+    fn asked(&mut self, node: NodeId, depth: u32) -> Option<Asked> {
+        if let Node::Call { callee, .. } = self.node(node) {
+            let Def { module, name, .. } = self.program.defs[self.declared_at(callee)?];
+            let is_of = |item| {
+                let def = self.program.lang.get(item);
+                def.is_some_and(|def| self.program.defs[def].module == module)
+            };
+            return match &self.program.symbols[name] {
+                "target_os" if is_of(LangItem::Os) => Some(Asked::Os),
+                "target_arch" if is_of(LangItem::Arch) => Some(Asked::Arch),
+                _ => None,
+            };
         }
+        let def = self.declared_at(node)?;
+        let Node::ComptimeLet { value, .. } = self.def_node(def) else {
+            return None;
+        };
+        if depth == Self::BINDING_DEPTH_MAX {
+            return None;
+        }
+        self.away(|resolver| {
+            resolver.enter(resolver.program.defs[def].module);
+            resolver.asked(value, depth + 1)
+        })
     }
 
     /// The variant at `node` of what is asked: `Os.Linux`, or `.Linux` in a pattern.

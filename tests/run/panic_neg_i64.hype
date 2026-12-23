@@ -3,7 +3,7 @@ name = "corpus.panic_neg_i64"
 allow_unsafe = ["hype.std"]
 dependencies = (std: (path: "../library/std"))
 //- main
-use std.out.{Out, print}
+use std.out.Out
 
 fn sub(a: i64, b: i64) -> i64 {
     a - b
@@ -14,8 +14,8 @@ fn neg(a: i64) -> i64 {
 
 fn main()
         uses Out {
-    print(1_i64)
+    Out.print(1_i64)
     neg(-9223372036854775807).drop()
     neg(sub(-9223372036854775807, 1)).drop()
-    print(2_i64)
+    Out.print(2_i64)
 }

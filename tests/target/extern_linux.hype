@@ -7,17 +7,16 @@ dependencies = (std: (path: "../library/std"))
 // An external function reached on Linux, where an executable links no library: reached
 // though it never runs. On macOS its branch is not compiled.
 use std.out.Out
-use std.out.print
-use std.target.target
+use std.target
 use std.target.Os
 
 unsafe extern fn getpid() -> i32
 
 fn main() uses Out {
-    comptime if target().os == Os.Linux {
+    comptime if target.os == Os.Linux {
         if false {
             unsafe { getpid() }.drop()
         }
     }
-    print(1_i64)
+    Out.print(1_i64)
 }

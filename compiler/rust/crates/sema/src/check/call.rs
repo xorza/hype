@@ -147,7 +147,11 @@ impl Checker<'_> {
                         sizing: Sizing::Unsized,
                     },
                     // The values of an array and a slice are of a type with neither mark.
-                    Owner::Builtin(_) | Owner::Str | Owner::Array | Owner::Slice => break,
+                    Owner::Builtin(_)
+                    | Owner::Str
+                    | Owner::Array
+                    | Owner::Slice
+                    | Owner::Effect(_) => break,
                 },
                 self.names.program.generic_params[index::to_usize(params.start + nth)],
             );
@@ -452,7 +456,14 @@ impl Checker<'_> {
                 return self.error_expr(node);
             }
             Ok((BeforeDot::Effect(def), written)) => {
-                return self.operation(def, written.first(), name, args, node);
+                let Some(found) = self.function_of_effect(def, written, name, node) else {
+                    return self.operation(def, written.first(), name, args, node);
+                };
+                if let Ok((def, instance)) = found {
+                    return self.call_function(def, None, instance, args, node, expect);
+                }
+                self.arguments_alone(args);
+                return self.error_expr(node);
             }
             Ok((BeforeDot::Param(ty), _)) => {
                 let found = self.trait_method(ty, name, node).unwrap_or_else(|| {
@@ -497,6 +508,7 @@ impl Checker<'_> {
                 Owner::Array | Owner::Slice | Owner::Ptr(_) => {
                     unreachable!("an array, a slice and a pointer have no name before a dot")
                 }
+                Owner::Effect(_) => unreachable!("an effect is no type"),
             };
             let symbol = self.names.symbol(name);
             let found = if self.has_own_method(owner, ty, symbol) {
@@ -597,6 +609,31 @@ impl Checker<'_> {
                 BeforeDot::Type(Owner::Builtin(self.names.intern(builtin))),
                 StatedArgs::None,
             ))
+        }))
+    }
+
+    /// The function `name` that the blocks of `effect`, with the arguments `written`, hold, with its
+    /// generic arguments. `None` where none has the name.
+    fn function_of_effect(
+        &mut self,
+        effect: DefId,
+        written: StatedArgs,
+        name: TokenId,
+        node: NodeId,
+    ) -> Option<Result<(DefId, ArgsId), Reported>> {
+        let owner = Owner::Effect(effect);
+        let symbol = self.names.symbol(name);
+        if !self.names.program.methods.contains_key(&(owner, symbol)) {
+            return None;
+        }
+        if written.first().is_some() {
+            let at = self.names.at(node);
+            return Some(Err(self.names.error(SemaError::NotGeneric { at })));
+        }
+        let found = self.method_named(owner, FieldsOwner::Def(effect), name);
+        Some(found.and_then(|def| {
+            let args = self.method_args(def, owner, Program::NO_ARGS, node)?;
+            Ok((def, args))
         }))
     }
 

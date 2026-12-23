@@ -3,7 +3,7 @@ name = "corpus.panic_sub_u7"
 allow_unsafe = ["hype.std"]
 dependencies = (std: (path: "../library/std"))
 //- main
-use std.out.{Out, print}
+use std.out.Out
 
 fn sub(a: u7, b: u7) -> u7 {
     a - b
@@ -11,8 +11,8 @@ fn sub(a: u7, b: u7) -> u7 {
 
 fn main()
         uses Out {
-    print(1_i64)
+    Out.print(1_i64)
     sub(5, 5).drop()
     sub(5, 6).drop()
-    print(2_i64)
+    Out.print(2_i64)
 }

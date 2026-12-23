@@ -7,7 +7,7 @@ dependencies = (std: (path: "../library/std"))
 // The characters of a text from both ends, and what each is.
 use std.character.encode
 use std.iter.Iterator
-use std.out.{Out, print}
+use std.out.Out
 use std.panic.assert
 
 fn main()
@@ -71,7 +71,7 @@ fn classes()
         }
         if c.is_whitespace() {
             spaces += 1
-            print(number)
+            Out.print(number)
         }
         // What ASCII calls so is so.
         assert(!c.is_ascii_whitespace() || c.is_whitespace())

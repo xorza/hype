@@ -5,7 +5,7 @@ allow_unsafe = ["hype.std"]
 dependencies = (std: (path: "../library/std"))
 //- main
 use shapes.Rect
-use std.out.{Out, print}
+use std.out.Out
 
 struct Counter { n: i64 }
 
@@ -49,10 +49,10 @@ fn main()
     mut holder = Holder(first: Counter.new(100), second: Counter.new(200))
     holder.second.bump(counter.peek())
     unsafe {
-        print(total)
-        print(area)
-        print(counter.peek())
-        print(holder.first.peek() + holder.second.get())
+        Out.print(total)
+        Out.print(area)
+        Out.print(counter.peek())
+        Out.print(holder.first.peek() + holder.second.get())
     }
 }
 //- shapes

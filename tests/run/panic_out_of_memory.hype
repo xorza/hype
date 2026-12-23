@@ -5,11 +5,11 @@ dependencies = (std: (path: "../library/std"))
 //- main
 // More of the heap than any system gives: the allocator panics, where the library asks.
 use std.alloc.{Alloc, Heap}
-use std.out.{Out, print}
+use std.out.Out
 
 fn main(heap: Heap)
         uses Out {
-    print(1_i64)
+    Out.print(1_i64)
     let block = heap.alloc(1 << 62, 8)
-    print(2_i64)
+    Out.print(2_i64)
 }

@@ -3,7 +3,7 @@ name = "corpus.structs"
 allow_unsafe = ["hype.std"]
 dependencies = (std: (path: "../library/std"))
 //- main
-use std.out.{Out, print}
+use std.out.Out
 
 struct Pair { x: i64, y: i64 }
 // 3 bytes, then 9, 27 and 81 of them with no padding: a move of words, then of what is left.
@@ -81,46 +81,46 @@ fn main()
         uses Out {
     let pair = Pair(x: 3, y: 4)
     let bumped = bump(Pair(x: pair.x, y: pair.y))
-    print(pair.x * 10 + pair.y)
-    print(bumped.x * 10 + bumped.y)
+    Out.print(pair.x * 10 + pair.y)
+    Out.print(bumped.x * 10 + bumped.y)
     // The first is built of the parts before the second is given away.
-    print(both(Pair(x: pair.x, y: pair.y), pair.move()))
+    Out.print(both(Pair(x: pair.x, y: pair.y), pair.move()))
 
     mut all = odd27(1)
-    print(byte(all.a.a.a.a))
-    print(byte(all.b.b.b.b))
-    print(byte(all.c.c.c.c))
-    print(last(odd27(1)))
-    print(byte(all.c.c.c.c))
+    Out.print(byte(all.a.a.a.a))
+    Out.print(byte(all.b.b.b.b))
+    Out.print(byte(all.c.c.c.c))
+    Out.print(last(odd27(1)))
+    Out.print(byte(all.c.c.c.c))
     // A part is replaced whole, and its neighbours stay.
     all.b = odd9(100)
     all.b.b.b = odd(200)
-    print(byte(all.b.a.a.a))
-    print(byte(all.b.b.b.c))
-    print(byte(all.b.c.c.c))
-    print(byte(all.a.c.c.c) + byte(all.c.a.a.a))
+    Out.print(byte(all.b.a.a.a))
+    Out.print(byte(all.b.b.b.c))
+    Out.print(byte(all.b.c.c.c))
+    Out.print(byte(all.a.c.c.c) + byte(all.c.a.a.a))
     // A field of a temporary is a place, and is moved out of it.
-    print(byte(odd3(40).c.move().b))
+    Out.print(byte(odd3(40).c.move().b))
     let first = all.a.a.a.a
     mut moved = all.move()
     moved.a.a.a.a = 0
-    print(byte(first) + byte(moved.a.a.a.a))
+    Out.print(byte(first) + byte(moved.a.a.a.a))
     // A name that gave its value away takes another.
     all = odd27(1)
-    print(byte(all.a.a.a.a) - 1)
+    Out.print(byte(all.a.a.a.a) - 1)
 
-    print(ninth(1, 2, 3, 4, 5, 6, 7, 8, bumped.move(), 9, moved.c.c.c.move()))
+    Out.print(ninth(1, 2, 3, 4, 5, 6, 7, 8, bumped.move(), 9, moved.c.c.c.move()))
 
     // A struct built from its own parts reads them all before it writes any.
     mut turned = Pair(x: 1, y: 2)
     turned = Pair(x: turned.y, y: turned.x)
-    print(turned.x * 10 + turned.y)
+    Out.print(turned.x * 10 + turned.y)
     turned = Pair(x: turned.x + turned.y, y: turned.x)
-    print(turned.x * 10 + turned.y)
+    Out.print(turned.x * 10 + turned.y)
 
     let m = mixed(-7)
     if m.flag && m.wide == 4000000000 && m.narrow == 65535 && m.small == -5 && m.last == -7 {
-        print(1_i64)
+        Out.print(1_i64)
     }
     let empty = Empty()
     let again = empty.move()

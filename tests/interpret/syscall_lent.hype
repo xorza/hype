@@ -7,14 +7,13 @@ dependencies = (std: (path: "../library/std"))
 // A system call the interpreter answers, given a file that is not open, then one that lends it
 // memory past an array's end.
 use std.out.Out
-use std.out.print
 
 @intrinsic
 unsafe fn syscall(number: usize, a: usize, b: usize, c: usize, d: usize, e: usize, f: usize) -> isize
 
 fn write(file: usize, bytes: &Array[u8, 2], len: usize) uses Out {
     let start: *Array[u8, 2] = bytes
-    print(unsafe { syscall(64, file, start.address(), len, 0, 0, 0) })
+    Out.print(unsafe { syscall(64, file, start.address(), len, 0, 0, 0) })
 }
 
 fn main() uses Out {

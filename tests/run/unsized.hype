@@ -7,16 +7,16 @@ dependencies = (std: (path: "../library/std"))
 // The library's functions of a slice, an array, a text and a pointer, and a parameter marked
 // `@unsized`, whose argument may be a `Str` or a slice.
 use std.iter.Iterator
-use std.out.{Out, print}
+use std.out.Out
 use std.slice
 
 fn say(x: i64)
         uses Out {
-    print(x)
+    Out.print(x)
 }
 fn tell(x: &Str)
         uses Out {
-    print(x)
+    Out.print(x)
 }
 
 fn same[@unsized T](x: &T) -> &T {

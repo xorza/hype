@@ -10,7 +10,7 @@ use std.alloc.{Alloc, Heap}
 use std.arena.Arena
 use std.mem.size_of
 use std.ops.Destroy
-use std.out.{Out, print}
+use std.out.Out
 use std.string.String
 use std.vec.Vec
 
@@ -49,50 +49,50 @@ unsafe impl Alloc for Counted {
 
 fn values(heap: Heap)
         uses Out {
-    print("values")
+    Out.print("values")
     mut v = Vec.from(heap, [1_i64, 2, 3])
     v.push(4)
     v[1] = 20
-    print(i64.from(v.len()))
-    print(v[0] + v[1])
+    Out.print(i64.from(v.len()))
+    Out.print(v[0] + v[1])
     for x in &mut v {
         *x += 1
     }
     for x in &v {
-        print(*x)
+        Out.print(*x)
     }
     for x in &v[1..3] {
-        print(*x)
+        Out.print(*x)
     }
-    print(v.pop() else 0)
+    Out.print(v.pop() else 0)
     mut sum = 0_i64
     v.for_each(|x| sum += *x)
-    print(sum)
-    v.each(|x| print(*x))
+    Out.print(sum)
+    v.each(|x| Out.print(*x))
     v.clear()
-    print(if v.is_empty() && v.pop() is None { 1_i64 } else { 0 })
+    Out.print(if v.is_empty() && v.pop() is None { 1_i64 } else { 0 })
 }
 
 // Each value ends once: popped, cleared, given away one by one, or with its list.
 fn ends(heap: Heap, say_end: &fn(i64))
         uses Out {
-    print("ends")
+    Out.print("ends")
     mut v = Vec.new(heap)
     for n in 1_i64..8 {
         v.push(Loud(n:, say: say_end))
     }
     v.pop().drop()
-    print("first of a list given away")
+    Out.print("first of a list given away")
     for loud in v.move() {
         if loud.n == 3 {
             break
         }
     }
-    print("cleared")
+    Out.print("cleared")
     mut w = Vec.from(heap, [Loud(n: 10, say: say_end), Loud(n: 11, say: say_end)])
     w.clear()
     w.push(Loud(n: 12, say: say_end))
-    print("cut short")
+    Out.print("cut short")
     mut x = Vec.from(
         heap,
         [Loud(n: 20, say: say_end), Loud(n: 21, say: say_end), Loud(n: 22, say: say_end)],
@@ -100,49 +100,49 @@ fn ends(heap: Heap, say_end: &fn(i64))
     x.truncate(3)
     x.truncate(1)
     x.truncate(2)
-    print(i64.from(x.len()))
-    print("ended")
+    Out.print(i64.from(x.len()))
+    Out.print("ended")
 }
 
 fn strings(heap: Heap)
         uses Out {
-    print("strings")
+    Out.print("strings")
     mut log = String.from(heap, "hello")
     log.append(", ")
     log.append("wörld")
-    print(log.as_str())
-    print(i64.from(log.len()))
+    Out.print(log.as_str())
+    Out.print(i64.from(log.len()))
     mut names: Vec[String] = Vec.new(heap)
     names.push(String.from(heap, "ann"))
     names.push(log.move())
     for name in &names {
-        print(name.as_str())
+        Out.print(name.as_str())
     }
     names[0].clear()
-    print(if names[0].is_empty() { 1_i64 } else { 0 })
+    Out.print(if names[0].is_empty() { 1_i64 } else { 0 })
 }
 
 fn counted(heap: Heap)
         uses Out {
-    print("counted")
+    Out.print("counted")
     mut asked = 0_i64
     mut held = 0_i64
     {
         let alloc = Counted(asked: &mut asked, held: &mut held, heap:)
         mut v = Vec.new(&alloc)
         // None is asked for before the first value, and the room doubles: 4, 8, 16.
-        print(unsafe { *alloc.asked })
+        Out.print(unsafe { *alloc.asked })
         for n in 0_i64..9 {
             v.push(n)
         }
-        print(unsafe { *alloc.asked })
-        print(unsafe { *alloc.held })
+        Out.print(unsafe { *alloc.asked })
+        Out.print(unsafe { *alloc.held })
         v.reserve(7)
-        print(unsafe { *alloc.asked })
+        Out.print(unsafe { *alloc.asked })
         v.reserve(91)
-        print(unsafe { *alloc.held })
+        Out.print(unsafe { *alloc.held })
     }
-    print(held)
+    Out.print(held)
     asked = 0
     {
         let alloc = Counted(asked: &mut asked, held: &mut held, heap:)
@@ -153,29 +153,29 @@ fn counted(heap: Heap)
             a.push(n)
             b.push(n * 2)
         }
-        print(a[999] + b[999])
+        Out.print(a[999] + b[999])
         // A block larger than any run, and one of another alignment.
         let large = arena.alloc(100000, 1)
         let paged = arena.alloc(8, 1024)
         unsafe {
             large.add(99999).write(7)
             paged.write(8)
-            print(i64.from(large.add(99999).read()) + i64.from(paged.read()))
+            Out.print(i64.from(large.add(99999).read()) + i64.from(paged.read()))
         }
         // The list's bytes are given to the arena, which holds them until it ends.
-        print(if unsafe { *alloc.held } > 100000 { 1_i64 } else { 0 })
+        Out.print(if unsafe { *alloc.held } > 100000 { 1_i64 } else { 0 })
     }
-    print(held)
+    Out.print(held)
 }
 
 fn empties(heap: Heap)
         uses Out {
-    print("empties")
+    Out.print("empties")
     mut v = Vec.new(heap)
     for n in 0_i64..100 {
         v.push(Empty())
     }
-    print(i64.from(v.len()))
+    Out.print(i64.from(v.len()))
     mut count = 0_i64
     for x in &v {
         count += 1
@@ -183,7 +183,7 @@ fn empties(heap: Heap)
     for x in v.move() {
         count += 1
     }
-    print(count)
+    Out.print(count)
 }
 
 // A value taken out of a list, or read from it, outlives the list.
@@ -196,8 +196,8 @@ fn borrowed(heap: Heap)
         kept.push(short[0])
         kept.push(short.pop() else &n)
     }
-    print(*kept[0] + *kept[1])
-    print(total(&mut kept))
+    Out.print(*kept[0] + *kept[1])
+    Out.print(total(&mut kept))
 }
 
 // Each loop lends the list for itself alone, whatever its values refer to.
@@ -218,10 +218,10 @@ fn total(values: &mut Vec[&i64]) -> i64 {
 fn main(heap: Heap)
         uses Out {
     // On the heap a list holds no allocator.
-    print(i64.from(size_of[Vec[i64]]()))
-    print(i64.from(size_of[Vec[i64, &Arena]]()))
+    Out.print(i64.from(size_of[Vec[i64]]()))
+    Out.print(i64.from(size_of[Vec[i64, &Arena]]()))
     values(heap)
-    ends(heap, |x| print(x))
+    ends(heap, |x| Out.print(x))
     strings(heap)
     counted(heap)
     empties(heap)

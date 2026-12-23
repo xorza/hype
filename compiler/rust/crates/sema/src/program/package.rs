@@ -53,6 +53,16 @@ impl PackagePlace {
 }
 
 impl Package {
+    /// The file of its manifest.
+    pub const fn manifest_file(&self) -> FileId {
+        self.manifest_file
+    }
+
+    /// The file of the workspace that lists it, where one does.
+    pub const fn workspace(&self) -> Option<FileId> {
+        self.place.workspace
+    }
+
     pub const fn manifest(&self) -> Result<&Manifest, Reported> {
         match &self.manifest {
             Ok(manifest) => Ok(manifest),

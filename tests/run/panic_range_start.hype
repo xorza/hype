@@ -4,7 +4,7 @@ allow_unsafe = ["hype.std"]
 dependencies = (std: (path: "../library/std"))
 //- main
 // What is after the last value is an empty slice, and from past it there is none.
-use std.out.{Out, print}
+use std.out.Out
 
 fn sum(xs: &[i64]) -> i64 {
     mut sum = 0_i64
@@ -18,6 +18,6 @@ fn main()
         uses Out {
     let xs = [1_i64, 2, 3]
     for start in 3..=4_usize {
-        print(sum(&xs[start..]))
+        Out.print(sum(&xs[start..]))
     }
 }

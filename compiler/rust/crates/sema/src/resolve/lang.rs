@@ -388,26 +388,15 @@ impl Resolver<'_> {
                 })
     }
 
-    /// Whether `ty` is the lang item `Target`, of its shape, of fields of the shapes of
-    /// `Arch` and `Os`: what the compiler builds `target()`'s answer of.
-    pub(super) fn is_lang_target(&mut self, ty: TyId) -> bool {
-        let Some(target) = self.program.lang.get(LangItem::Target) else {
+    /// Whether `ty` is the library's enum `item`, of the shape the compiler builds it by.
+    pub(super) fn is_read_enum(&mut self, item: LangItem, ty: TyId) -> bool {
+        let Some(def) = self.program.lang.get(item) else {
             return false;
         };
-        let is_target = self.program.types[ty]
-            == TyKind::Adt {
-                def: target,
-                args: Program::NO_ARGS,
-            };
-        is_target
-            && self.struct_fields(target).is_ok()
-            && self.is_lang_struct(LangItem::Target, target)
-            && [LangItem::Arch, LangItem::Os].into_iter().all(|item| {
-                let def = self.program.lang.get(item);
-                def.is_some_and(|def| {
-                    self.enum_variants(def).is_ok() && self.is_lang_enum(item, def)
-                })
-            })
+        let args = Program::NO_ARGS;
+        self.program.types[ty] == TyKind::Adt { def, args }
+            && self.enum_variants(def).is_ok()
+            && self.is_lang_enum(item, def)
     }
 
     /// Whether a marker is `@deprecated`, which is read where what it stands on is declared.

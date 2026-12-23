@@ -5,7 +5,7 @@ dependencies = (std: (path: "../library/std"))
 //- main
 // `is` in a condition: which way is taken, what is bound, and when what is tested ends.
 use std.ops.Destroy
-use std.out.{Out, print}
+use std.out.Out
 
 // A destructor uses no effect. What its value holds may: a closure that prints, of the function
 // that wrote it.
@@ -49,36 +49,36 @@ fn early(n: i64, say: &fn(i64)) -> i64 {
 
 fn main()
         uses Out {
-    all(|n| print("end ${n}"))
+    all(|n| Out.print("end ${n}"))
 }
 
 fn all(say: &fn(i64))
         uses Out {
-    print(size(&Shape.Circle(11)))
-    print(size(&Shape.Circle(10)))
-    print(size(&Shape.Rect(w: 5, h: 1)))
-    print(size(&Shape.Rect(w: 1, h: 6)))
-    print(size(&Shape.Rect(w: 2, h: 2)))
-    print(size(&Shape.Empty))
+    Out.print(size(&Shape.Circle(11)))
+    Out.print(size(&Shape.Circle(10)))
+    Out.print(size(&Shape.Rect(w: 5, h: 1)))
+    Out.print(size(&Shape.Rect(w: 1, h: 6)))
+    Out.print(size(&Shape.Rect(w: 2, h: 2)))
+    Out.print(size(&Shape.Empty))
     // What is bound ends after what it guards, the last first, and before the `else`.
     if make(1, say) is Some(a) && make(2, say) is Some(b) {
-        print("both ${a.n} ${b.n}")
+        Out.print("both ${a.n} ${b.n}")
     }
     if make(3, say) is Some(a) && make(-1, say) is Some(b) {
-        print("both ${a.n} ${b.n}")
+        Out.print("both ${a.n} ${b.n}")
     } else {
-        print("one")
+        Out.print("one")
     }
     // What a name does not bind ends where the test holds.
     if Some(Pair(a: Loud(n: 4, say:), b: Loud(n: 5, say:))) is Some(Pair(a:, ..)) {
-        print("a ${a.n}")
+        Out.print("a ${a.n}")
     }
     // As a value: what is bound ends with the test.
     let is_six = make(6, say) is Some(a) && a.n == 6
-    print(is_six)
+    Out.print(is_six)
     let is_none = !(make(7, say) is Some(_))
-    print(is_none)
-    print(early(8, say))
+    Out.print(is_none)
+    Out.print(early(8, say))
     // Asked again each turn, and what is bound ends with the turn, however it ends.
     mut n = 10_i64
     while make(n, say) is Some(a) && n < 14 {
@@ -89,6 +89,6 @@ fn all(say: &fn(i64))
         if a.n == 12 {
             break
         }
-        print("turn ${a.n}")
+        Out.print("turn ${a.n}")
     }
 }

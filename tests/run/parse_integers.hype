@@ -9,7 +9,7 @@ use std.cmp.Eq
 use std.convert.From
 use std.fmt.Show
 use std.number.{Parse, ParseError, parse_digits}
-use std.out.{Out, print}
+use std.out.Out
 use std.panic.assert
 
 fn main()
@@ -70,14 +70,14 @@ fn main()
 
     assert(COMPUTED == 8080)
     assert((port("port=80") catch _ { 0 }) == 80)
-    print(port("port=x") catch e { fail_text(e.move()) })
+    Out.print(port("port=x") catch e { fail_text(e.move()) })
     // A number's error through a bound is the one its type has.
     assert(either[u8]("255") == Ok(255_u8))
     assert(either[u8]("256") == Err(ParseError.OutOfRange))
     assert((either[Side]("left") catch _ { Side.Right }) == Side.Left)
     match either[Side]("up") {
-        Ok(_) => print("a side"),
-        Err(NoSide) => print("no side"),
+        Ok(_) => Out.print("a side"),
+        Err(NoSide) => Out.print("no side"),
     }
 }
 
@@ -100,7 +100,7 @@ impl From[ParseError] for Wrong {
 
 fn fail_text(e: Wrong) -> u16
         uses Out {
-    print(&e)
+    Out.print(&e)
     0
 }
 

@@ -6,6 +6,7 @@ use asked
 use collections.table.Table
 use command
 use command.{Dump, USAGE}
+use destination
 use executable
 use executable.{ORDINARY, Options}
 use format_run.{format_input, format_packages}
@@ -221,7 +222,13 @@ fn build_package(
     }
     let output = match output {
         Some(output) => String.from(heap, output),
-        None => { executable.default_output(heap, package, session.executable_name(root), target) },
+        None => match destination.of_program(heap, &session.program, root) {
+            Ok(output) => output.move(),
+            Err(error) => {
+                not_read(heap, &error).drop()
+                return None
+            },
+        },
     }
     write_executable(heap, &session, entry, output.move(), options)
 }
@@ -295,9 +302,7 @@ fn test(heap: Heap, folder: &Str, only: Option[&Str], jobs: Option[usize]) -> u8
             continue
         }
         let folder = folders[nth].as_str()
-        // No package's name holds a `.`, so no program is written over.
-        let name = String.from(heap, "${session.package_name(root)}.test")
-        let output = executable.default_output(heap, folder, name.as_str(), target)
+        let output = destination.of_tests(heap, &session.program, root)
         let written = write_executable(heap, &session, tests.entry, output.move(), ORDINARY)
         let executable = written.move() else { return FAILURE }
         packages.push(

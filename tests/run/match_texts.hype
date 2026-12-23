@@ -5,7 +5,7 @@ allow_unsafe = ["hype.std"]
 dependencies = (std: (path: "../library/std"))
 //- main
 // A `match` on a text.
-use std.out.{Out, print}
+use std.out.Out
 use std.panic.assert
 
 // Texts of one length, one the start of another, the empty one, and one past ASCII.
@@ -49,7 +49,7 @@ fn main()
         uses Out {
     let words = ["if", "in", "int", "into", "", "żó\n", "i", "intoo", "IF"]
     for word in &words {
-        print(kind(*word))
+        Out.print(kind(*word))
     }
     let literal = match "in" {
         "in" => 1_i32,

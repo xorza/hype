@@ -4,7 +4,7 @@ allow_unsafe = ["hype.std"]
 dependencies = (std: (path: "../library/std"))
 //- main
 use std.alloc.Heap
-use std.out.{Out, print}
+use std.out.Out
 use std.string.String
 
 enum Shape { Circle(r: f64), Empty, Label(at: i32, text: Text) }
@@ -142,16 +142,16 @@ fn help[T]()
     comptime for v in T.variants {
         comptime if v.has(Help) {
             comptime help = v.attr(Help)
-            print("${v.name} ${v.has(Hidden)} ${help.order}")
+            Out.print("${v.name} ${v.has(Hidden)} ${help.order}")
         } else {
-            print("${v.name} ${v.has(Hidden)}")
+            Out.print("${v.name} ${v.has(Hidden)}")
         }
         comptime for f in v.fields {
             comptime if f.has(Range) {
                 comptime range = f.attr(Range)
-                print("  ${f.name} ${f.has(Hidden)} ${range.max}")
+                Out.print("  ${f.name} ${f.has(Hidden)} ${range.max}")
             } else {
-                print("  ${f.name} ${f.has(Hidden)} ${f.has(Help)}")
+                Out.print("  ${f.name} ${f.has(Hidden)} ${f.has(Help)}")
             }
         }
     }
@@ -165,40 +165,40 @@ fn main(heap: Heap)
         uses Out {
     let label = Shape.Label(at: 3, text: Text(s: String.from(heap, "hi"), heap:))
     match &label.clone() {
-        Shape.Label(at:, text:) => print("${at} ${text.s}"),
-        _ => print("other"),
+        Shape.Label(at:, text:) => Out.print("${at} ${text.s}"),
+        _ => Out.print("other"),
     }
     let two = Two(a: One.Only(4), b: Some(label.move())).clone()
     match &two.b {
-        Some(Shape.Label(at:, text:)) => print("${at} ${text.s}"),
-        _ => print("other"),
+        Some(Shape.Label(at:, text:)) => Out.print("${at} ${text.s}"),
+        _ => Out.print("other"),
     }
     match two.a {
-        One.Only(n) => print(n),
+        One.Only(n) => Out.print(n),
     }
-    print(name(&Shape.Empty.clone()))
-    print(One.Only(1).same(&One.Only(1)))
-    print(One.Only(1).same(&One.Only(2)))
-    print(Flat.B.same(&Flat.B))
-    print(Flat.A(n: 1, m: 2.0).same(&Flat.B))
-    print(Flat.A(n: 1, m: 2.0).same(&Flat.A(n: 1, m: 2.0)))
-    print(Flat.A(n: 1, m: 2.0).same(&Flat.A(n: 1, m: 2.5)))
-    print(Flat.A(n: 1, m: 2.0).paired(Flat.A(n: 9, m: 2.0)))
-    print(Flat.A(n: 1, m: 2.0).paired(Flat.B))
+    Out.print(name(&Shape.Empty.clone()))
+    Out.print(One.Only(1).same(&One.Only(1)))
+    Out.print(One.Only(1).same(&One.Only(2)))
+    Out.print(Flat.B.same(&Flat.B))
+    Out.print(Flat.A(n: 1, m: 2.0).same(&Flat.B))
+    Out.print(Flat.A(n: 1, m: 2.0).same(&Flat.A(n: 1, m: 2.0)))
+    Out.print(Flat.A(n: 1, m: 2.0).same(&Flat.A(n: 1, m: 2.5)))
+    Out.print(Flat.A(n: 1, m: 2.0).paired(Flat.A(n: 9, m: 2.0)))
+    Out.print(Flat.A(n: 1, m: 2.0).paired(Flat.B))
     mut circle = Shape.Circle(1.5)
     bump(&mut circle)
     match &circle {
-        Shape.Circle(r) => print(r),
-        _ => print("other"),
+        Shape.Circle(r) => Out.print(r),
+        _ => Out.print("other"),
     }
-    print(name(&circle))
-    print(sum(One.Only(41), 100))
+    Out.print(name(&circle))
+    Out.print(sum(One.Only(41), 100))
     let word = String.from(heap, "word")
     let held = Held[Lent](text: Some(word.as_str()), n: None)
     match held.text {
-        Some(text) => print(text),
-        None => print("none"),
+        Some(text) => Out.print(text),
+        None => Out.print("none"),
     }
     help[Command]()
-    print("${is_enum[One]()} ${is_enum[Two]()} ${is_enum[i32]()} ${is_enum[Option[i32]]()}")
+    Out.print("${is_enum[One]()} ${is_enum[Two]()} ${is_enum[i32]()} ${is_enum[Option[i32]]()}")
 }

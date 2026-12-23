@@ -461,11 +461,6 @@ impl LangShapes {
         let made = self.assoc_ty("IntoIter")
         self.method("into_iter", &params, made)
         // The variants of `Arch` and `Os` are `target`'s, in its order.
-        let fields = [
-            self.field("arch", LangTy.Item(LangItem.Arch)),
-            self.field("os", LangTy.Item(LangItem.Os)),
-        ]
-        self.structure(LangItem.Target, "target", "Target", &[], &fields)
         self.begin(LangItem.Arch, DefKind.Enum, "arch", "Arch")
         self.variant("Aarch64", &[])
         self.variant("X86_64", &[])
@@ -809,10 +804,6 @@ test "a shape is told from its parts" fn(heap: Heap) {
         (
             item: LangItem.Range,
             shape: "`Range[T]` is a struct with the fields `start: T` and `end: T`",
-        ),
-        (
-            item: LangItem.Target,
-            shape: "`Target` is a struct with the fields `arch: Arch` and `os: Os`",
         ),
         (item: LangItem.Heap, shape: "`Heap` is a struct with the fields `private: ()`"),
         (

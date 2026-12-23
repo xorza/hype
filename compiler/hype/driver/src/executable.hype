@@ -5,13 +5,12 @@ use codegen.error.CodegenError
 use codegen.writer.Verify
 use ir.error.Unbuilt
 use link.error.LinkError
-use package_files.folder_of
 use sema.program.Program
 use sema.program.instance.InstanceId
 use sema.program.names.instance_name
 use std.alloc.Heap
 use std.cmp.Eq
-use std.fs.{File, Fs, OpenMode, make_folders}
+use std.fs.{File, Fs, OpenMode}
 use std.io_error.IoError
 use std.marker.Copy
 use std.panic.{assert, panic}
@@ -34,16 +33,6 @@ pub comptime ORDINARY: Options = Options(debug_info: DebugInfo.Keep, verify: Ver
 
 /// Why a program with nothing wrong is no executable.
 enum BuildError { Codegen(cause: CodegenError), Link(cause: LinkError), Output(cause: IoError) }
-
-/// Where an executable goes when no path is named: `build/<target>/<name>` in the package's
-/// folder, `name` the package's part of the name its manifest declares. Windows runs no file whose
-/// name does not end in `.exe`.
-pub fn default_output(heap: Heap, package: &Str, name: &Str, target: Target) -> String {
-    let package = folder_of(package)
-    let folder = path.join(heap, package, String.from(heap, "build/${target}").as_str())
-    let ending = if target.os == Os.Windows { ".exe" } else { "" }
-    path.join(heap, folder.as_str(), String.from(heap, "${name}${ending}").as_str())
-}
 
 /// Compiles the program from `entry` and writes its executable to `output`, and what a debugger
 /// reads beside it. With anything in the way, that is the error, as it prints.
@@ -86,7 +75,7 @@ fn written(
         Err(cause) => fail BuildError.Codegen(cause),
     }
     let folder = path.parent(output) else ""
-    output_of(make_folders(folder))?
+    output_of(Fs.make_folders(folder))?
     if &linked.pdb is Some(pdb) {
         let beside = path.join(heap, folder, pdb_name.as_str())
         output_of(write_file(beside.as_str(), pdb.as_slice(), OpenMode.Write))?
@@ -186,17 +175,4 @@ pub fn unbuilt(heap: Heap, program: &Program, error: Unbuilt) -> String {
             "error: an executable for Linux links no library, so it has no external function `${program.name(callee)}`",
         ),
     }
-}
-
-/// Holds where a package `pong` in a folder is written to.
-@when(test)
-fn goes_to(heap: Heap, package: &Str, target: &Str, expected: &Str) {
-    let target = Target.from_name(target) else { panic("the compiler names the target") }
-    assert(default_output(heap, package, "pong", target).as_str() == expected)
-}
-
-test "an executable goes to the folder of its target" fn(heap: Heap) {
-    goes_to(heap, ".", "x86_64-linux", "build/x86_64-linux/pong")
-    goes_to(heap, "games/pong", "x86_64-linux", "games/pong/build/x86_64-linux/pong")
-    goes_to(heap, "./games", "x86_64-windows", "games/build/x86_64-windows/pong.exe")
 }

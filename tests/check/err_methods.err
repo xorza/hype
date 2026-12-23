@@ -43,7 +43,7 @@ impl i32 { fn big() { } }
 src/main.hype:28:6: error: `&Player` takes a method through a trait alone: an `impl` block with no trait is for a struct of its own module
 impl &Player { fn far() { } }
      ^^^^^^^
-src/main.hype:29:6: error: a type's methods are written in the module that declares it, and `Tile` is declared in another
+src/main.hype:29:6: error: the functions of a type or an effect are written in the module that declares it, and `Tile` is declared in another
 impl Tile { fn mine() { } }
      ^^^^
 src/world.hype:1:12: note: declared here
@@ -55,7 +55,7 @@ impl[T] Player { fn generic() { } }
 src/main.hype:31:6: error: `Shape` is not declared
 impl Shape for Player { fn area() { } }
      ^^^^^
-src/main.hype:32:12: error: `@lang` marks a block of a built-in type: a struct's or an enum's functions are in a block with no marker
+src/main.hype:32:12: error: `@lang` marks a block of a built-in type: the functions of a struct, an enum or an effect are in a block with no marker
 @lang impl Other { fn marked() { } }
            ^^^^^
 src/main.hype:35:7: error: `Player` has no method `missing`

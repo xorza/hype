@@ -48,6 +48,6 @@ line a test. What a test is, is [`DESIGN.md`](../../../docs/DESIGN.md#attributes
 - The status is 0 where every test passed and 1 where one failed.
 - No test is stopped for its time; one that runs for 60 s is named, once. Refused: a limit, which a slow machine passes
   with nothing wrong.
-- The executable is `build/<target>/<package>.test`, and its one argument is the name of the test to run, so a debugger
-  is given the same. No executable is named with a `.`, so no program is written over. Cost: a test that reads
-  `Env.args()` finds the name there.
+- The executable is `build/<target>/<name>.test`, in the folder where the package's program goes, by the whole name of the
+  package, `mona.app.test`, and its one argument is the name of the test to run, so a debugger is given the same. No
+  executable is named with a `.`, so no program is written over. Cost: a test that reads `Env.args()` finds the name there.

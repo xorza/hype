@@ -17,7 +17,7 @@ use syntax.node.{BinaryOp, Node, NodeId, NodeList, UnaryOp}
 use syntax.token.TokenId
 use target.platform.{Arch, Os}
 
-/// What of `target()` is asked.
+/// What of the target is asked.
 @derive(Copy, Eq)
 enum Asked { Arch, Os }
 
@@ -151,7 +151,12 @@ fn implied(resolver: &mut Resolver, node: NodeId, holds: bool, depth: u32) -> Co
             }
             expression_asked(resolver, node)
         },
-        .Binary(op:, lhs:, rhs:) if op is .Eq | .Ne => match variant_equal(resolver, lhs, rhs) {
+        .Binary(op:, lhs:, rhs:) if op is .Eq | .Ne => match variant_equal(
+            resolver,
+            lhs,
+            rhs,
+            depth,
+        ) {
             Some(fact) => {
                 let holds = (op == BinaryOp.Eq) == holds
                 return resolver.program.conditions.fact(fact, holds)
@@ -312,41 +317,46 @@ fn implied_by_pattern(
         },
         .True => implied(resolver, asked, holds, 0),
         .False => implied(resolver, asked, !holds, 0),
-        _ => match variant_equal(resolver, asked, pattern) {
+        _ => match variant_equal(resolver, asked, pattern, 0) {
             Some(fact) => resolver.program.conditions.fact(fact, holds),
             None => ALWAYS,
         },
     }
 }
 
-/// That `target()` is of the variant at `variant`, where `node` asks for its system or its
-/// architecture.
-fn variant_equal(resolver: &Resolver, node: NodeId, variant: NodeId) -> Option[Fact] {
-    variant_asked(resolver, asked(resolver, node)?, variant)
+/// That the target is of the variant at `variant`, where `node` asks for its system or its
+/// architecture and `depth` bindings lead to it.
+fn variant_equal(
+    resolver: &mut Resolver,
+    node: NodeId,
+    variant: NodeId,
+    depth: u32,
+) -> Option[Fact] {
+    let asked = asked(resolver, node, depth)?
+    variant_asked(resolver, asked, variant)
 }
 
-/// What of `target()` is asked at `node`: `target().os` or `target().arch`.
-fn asked(resolver: &Resolver, node: NodeId) -> Option[Asked] {
-    let (base:, name:) = match resolver.node(node) {
-        .Field(base:, name:) => (base:, name:),
-        _ => return None,
+/// What of the target is asked at `node`, where `depth` bindings lead to it: `target.os`, which is
+/// a `comptime` binding of the library's, or a binding of that.
+fn asked(resolver: &mut Resolver, node: NodeId, depth: u32) -> Option[Asked] {
+    if resolver.node(node) is .Call(callee:, ..) {
+        let def = resolver.program.defs[declared_at(resolver, callee)?]
+        let (asked:, item:) = match resolver.program.symbols.text(def.name) {
+            "target_os" => (asked: Asked.Os, item: LangItem.Os),
+            "target_arch" => (asked: Asked.Arch, item: LangItem.Arch),
+            _ => return None,
+        }
+        let of = resolver.program.defs[resolver.program.lang.get(item)?]
+        return (def.module == of.module).then(|| asked)
     }
-    let (callee:, args:) = match resolver.node(base) {
-        .Call(callee:, args:) => (callee:, args:),
-        _ => return None,
-    }
-    let def = resolver.program.defs[declared_at(resolver, callee)?]
-    let of = resolver.program.defs[resolver.program.lang.get(LangItem.Target)?]
-    if def.module != of.module ||
-            resolver.program.symbols.text(def.name) != "target" ||
-            !args.is_empty() {
+    let (def:, value:) = binding_at(resolver, node)?
+    if depth == BINDING_DEPTH_MAX {
         return None
     }
-    match resolver.token_text(name) {
-        "arch" => Some(Asked.Arch),
-        "os" => Some(Asked.Os),
-        _ => None,
-    }
+    resolver.away(|resolver| {
+        resolver.enter(resolver.program.defs[def].module)
+        asked(resolver, value, depth + 1)
+    })
 }
 
 /// The variant at `node` of what is asked: `Os.Linux`, or `.Linux` in a pattern.

@@ -3,7 +3,7 @@ name = "corpus.panic_from_256"
 allow_unsafe = ["hype.std"]
 dependencies = (std: (path: "../library/std"))
 //- main
-use std.out.{Out, print}
+use std.out.Out
 
 fn narrow(n: i32) -> u8 {
     u8.from(n)
@@ -11,8 +11,8 @@ fn narrow(n: i32) -> u8 {
 
 fn main()
         uses Out {
-    print(1_i64)
+    Out.print(1_i64)
     narrow(255).drop()
     narrow(256).drop()
-    print(2_i64)
+    Out.print(2_i64)
 }

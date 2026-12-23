@@ -46,7 +46,7 @@ fn more() -> i32 {
     defer file.close()
     comptime if T.is_number { f() } else { g() }
     comptime for f in T.fields { show(f) }
-    comptime   match target().os { .Linux|.Macos=>f(), .Windows => { g() } }
+    comptime   match target.os { .Linux|.Macos=>f(), .Windows => { g() } }
     let n = comptime match os { .Linux => 1, _ if SLOW => 2, _ => 3 }
     comptime N = 4_usize
     if (first && second) is Some(x) || b { a() }

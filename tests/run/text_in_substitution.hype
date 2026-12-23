@@ -6,7 +6,7 @@ dependencies = (std: (path: "../library/std"))
 // Texts inside a substitution, which hold substitutions of their own.
 use std.alloc.Heap
 use std.fmt.{Show, Writer}
-use std.out.{Out, print}
+use std.out.Out
 use std.string.String
 
 struct Point { x: i32, y: i32 }
@@ -25,12 +25,12 @@ fn main(heap: Heap)
         uses Out {
     let words = ["one", "two"]
     let count = 2_i32
-    print("${"one"} ${named("}")} ${named("{")}")
-    print("${if count == 1 { "word" } else { "words" }}: ${words[0]}${", "}${words[1]}")
-    print("${"in ${"in ${count + 1} deep"} here"}")
-    print("${"wide":8}|${""}|${"${count:4}"}|")
-    print("${String.from(heap, "${count} ${Point(x: 1, y: -2)}").as_str()}")
-    print("""
+    Out.print("${"one"} ${named("}")} ${named("{")}")
+    Out.print("${if count == 1 { "word" } else { "words" }}: ${words[0]}${", "}${words[1]}")
+    Out.print("${"in ${"in ${count + 1} deep"} here"}")
+    Out.print("${"wide":8}|${""}|${"${count:4}"}|")
+    Out.print("${String.from(heap, "${count} ${Point(x: 1, y: -2)}").as_str()}")
+    Out.print("""
         "quoted" ${"text"} ${named("a \t b")}
         ${words.len() == 2 && words[1] == "two"}
         """)

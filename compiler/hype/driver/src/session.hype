@@ -53,22 +53,6 @@ impl Session {
         program.move()
     }
 
-    /// The package's part of the name its manifest declares. For a program with no error, as the
-    /// next.
-    pub fn package_name(self: &Self, package: PackageId) -> &Str {
-        self.manifest(package).name().package()
-    }
-
-    /// The name of a package's executable.
-    pub fn executable_name(self: &Self, package: PackageId) -> &Str {
-        self.manifest(package).executable_name()
-    }
-
-    fn manifest(self: &Self, package: PackageId) -> &Manifest {
-        let manifest = self.program.package(package).manifest()
-        manifest catch _ { panic("a program with no error has its manifests") }
-    }
-
     /// Appends every error and warning of the program as it prints, in the program's order, and
     /// counts the errors.
     pub fn report(self: &Self, out: &mut String) -> usize {

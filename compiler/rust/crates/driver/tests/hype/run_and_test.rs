@@ -38,7 +38,6 @@ use std.fs.Fs
 use std.fs.OpenMode
 use std.io_error.IoError
 use std.out.Out
-use std.out.print
 
 test "fails" fn() -> Result[(), i64] { fail 7 }
 
@@ -47,10 +46,10 @@ test "finds the file of its package" fn() -> Result[(), IoError] uses Fs {
     mark.close()
 }
 
-test "prints" fn() uses Out { print("a line\nand the start of one") }
+test "prints" fn() uses Out { Out.print("a line\nand the start of one") }
 
 test "prints and fails" fn() -> Result[(), &Str] uses Out {
-    print("a line\nand the start of one")
+    Out.print("a line\nand the start of one")
     fail "no more"
 }
 "#;
@@ -108,7 +107,7 @@ test world.map: prints and fails ... failed
     assert_eq!(hype(&folder, &["test", "--jobs", "1"]), failed(expected));
 
     let program = format!(
-        "build/{ARCH}-{OS}/tested.test{}",
+        "build/{ARCH}-{OS}/mona.tested.test{}",
         std::env::consts::EXE_SUFFIX
     );
     let program = folder.join(program);
@@ -200,7 +199,7 @@ fn a_package_with_no_tests_passes() {
 #[ignore = "`cargo gate-self` runs it"]
 fn a_condition_knows_whether_the_tests_are_built() {
     const MAIN: &str = r#"use lib.kind.kind
-use std.out.{Out, print}
+use std.out.Out
 use std.panic.assert
 
 comptime ROWS: i32 = comptime if test { 7 } else { 1 }
@@ -208,7 +207,7 @@ comptime ROWS: i32 = comptime if test { 7 } else { 1 }
 @when(test)
 fn fixture() -> i32 { ROWS }
 
-fn main() uses Out { print("${kind()} ${ROWS}") }
+fn main() uses Out { Out.print("${kind()} ${ROWS}") }
 
 test "is built" {
     assert(fixture() == 7)
@@ -258,6 +257,16 @@ fn a_workspace_runs_its_program_and_the_tests_of_its_members() {
              2 tests passed\n"
         )
     );
+    // Each package's program of them is in the workspace's folder, under its whole name.
+    let target = format!("{ARCH}-{OS}");
+    for name in ["mona.app.test", "mona.lib.test"] {
+        let program = root
+            .join("build")
+            .join(&target)
+            .join(executable_name(name, &target));
+        fs::metadata(program).unwrap();
+    }
+    assert!(!root.join("app/build").exists());
     assert_eq!(
         hype(&root, &["test", "--only", "mona.lib/"]),
         printed("test mona.lib/number: counts ... ok\n\n1 test passed, 1 not run\n")
@@ -290,8 +299,8 @@ dependencies = (std: (path: "../library/std"))
 //- main
 use std.alloc.Heap
 use std.env.Env
-use std.input.{In, read_text}
-use std.out.{Out, print}
+use std.input.In
+use std.out.Out
 use std.panic.panic
 use std.ptr.from_address
 
@@ -301,9 +310,9 @@ fn main(heap: Heap) -> u8 uses Env, In, Out {
         if *arg == "crash" {
             unsafe { from_address[u64](8).write(1) }
         }
-        print("[${*arg}]")
+        Out.print("[${*arg}]")
     }
-    let input = read_text(heap) catch _ { panic("not read") }
+    let input = In.read_text(heap) catch _ { panic("not read") }
     Out.write_error(input.as_str()).drop()
     3
 }
@@ -333,7 +342,7 @@ test "passes" { }
         .map(|file| file.file_name().unwrap().to_str().unwrap().to_owned())
         .collect();
     built.sort_unstable();
-    let expected = ["greet", "program.test"].map(|name| executable_name(name, &target));
+    let expected = ["corpus.program.test", "greet"].map(|name| executable_name(name, &target));
     assert_eq!(built, expected);
 
     #[cfg(unix)]

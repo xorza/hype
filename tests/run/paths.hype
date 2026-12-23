@@ -5,7 +5,7 @@ dependencies = (std: (path: "../library/std"))
 //- main
 // The parts of a path, which ask no file, and a path read from a folder.
 use std.alloc.Heap
-use std.out.{Out, print}
+use std.out.Out
 use std.path
 
 fn show(p: &Str)
@@ -14,7 +14,7 @@ fn show(p: &Str)
     let name = path.name(p) else "none"
     let stem = path.stem(p) else "none"
     let extension = path.extension(p) else "none"
-    print("'${p}' ${path.is_absolute(p)} '${parent}' '${name}' '${stem}' '${extension}'")
+    Out.print("'${p}' ${path.is_absolute(p)} '${parent}' '${name}' '${stem}' '${extension}'")
 }
 
 fn main(heap: Heap)
@@ -36,9 +36,9 @@ fn main(heap: Heap)
     for p in &paths {
         show(*p)
     }
-    print(path.join(heap, "a", "b/c"))
-    print(path.join(heap, "a/", "b"))
-    print(path.join(heap, "", "b"))
-    print(path.join(heap, "a", "/b"))
-    print(path.join(heap, "a", ""))
+    Out.print(path.join(heap, "a", "b/c"))
+    Out.print(path.join(heap, "a/", "b"))
+    Out.print(path.join(heap, "", "b"))
+    Out.print(path.join(heap, "a", "/b"))
+    Out.print(path.join(heap, "a", ""))
 }

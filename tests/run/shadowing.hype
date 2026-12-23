@@ -3,7 +3,7 @@ name = "corpus.shadowing"
 allow_unsafe = ["hype.std"]
 dependencies = (std: (path: "../library/std"))
 //- main
-use std.out.{Out, print}
+use std.out.Out
 
 fn clamp(n: i64) -> i64 {
     if n > 10 { 10 } else { n }
@@ -40,7 +40,7 @@ fn hides_a_function() -> i64 {
 
 fn main()
         uses Out {
-    print(refined(25))
-    print(inner(3))
-    print(hides_a_function())
+    Out.print(refined(25))
+    Out.print(inner(3))
+    Out.print(hides_a_function())
 }

@@ -22,7 +22,7 @@ pub(crate) struct ImplBlock {
 /// What an `impl` block gives.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub(crate) enum ImplOf {
-    /// The functions of a type, with no trait.
+    /// The functions of a type or of an effect, with no trait.
     Type {
         mark: ImplMark,
         /// The type, read once every module's names are known.
@@ -65,6 +65,8 @@ pub(crate) enum Owner {
     Array,
     /// `*T` or `*mut T`, under `@lang`, for every type it points to.
     Ptr(Mutability),
+    /// An effect, which is no type: its functions are called by its name, and have no `Self`.
+    Effect(DefId),
 }
 
 impl ImplBlock {

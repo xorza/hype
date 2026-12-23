@@ -147,6 +147,11 @@ test "what may be written is offered" fn(heap: Heap) {
             text: "effect Log { fn add(self: &mut Self, n: u8) }\nfn f() uses Log { Log.| }\n",
             items: "'add(|)",
         ),
+        (
+            text:
+                "effect Log { fn add(self: &mut Self, n: u8) }\nimpl Log { fn none() { } }\nfn f() uses Log { Log.| }\n",
+            items: "'none() 'add(|)",
+        ),
         // Of a module.
         (text: "use shapes\nfn f() { shapes.| }\n", items: "'Point 'Shape 'Area 'free(|) 'SIDE"),
         (text: "use shapes\nfn f(a: shapes.|) { }\n", items: "'Point 'Shape 'Area 'free(|) 'SIDE"),

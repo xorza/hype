@@ -9,8 +9,10 @@ use crate::program::impl_block::Owner;
 /// is lowered to what it does.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum Intrinsic {
-    /// `fn target() -> Target`: what the program is compiled for, of the library's `Target`.
-    Target,
+    /// `fn target_os() -> Os`: the system the program is compiled for, of the library's `Os`.
+    TargetOs,
+    /// `fn target_arch() -> Arch`: the architecture likewise.
+    TargetArch,
     /// `fn size_of[T]() -> usize`
     SizeOf,
     /// `fn align_of[T]() -> usize`
@@ -136,7 +138,8 @@ impl Intrinsic {
     /// `@lang` block of `owner`.
     pub(crate) fn find(owner: Option<Owner>, name: &str) -> Option<Self> {
         Some(match (owner, name) {
-            (None, "target") => Self::Target,
+            (None, "target_os") => Self::TargetOs,
+            (None, "target_arch") => Self::TargetArch,
             (None, "size_of") => Self::SizeOf,
             (None, "align_of") => Self::AlignOf,
             (None, "syscall") => Self::Syscall,
@@ -186,7 +189,8 @@ impl Intrinsic {
     /// those of `*T`, which `*mut T` declares with `*mut` for `*`.
     pub(crate) const fn form(self) -> &'static str {
         match self {
-            Self::Target => "fn target() -> Target",
+            Self::TargetOs => "fn target_os() -> Os",
+            Self::TargetArch => "fn target_arch() -> Arch",
             Self::SizeOf => "fn size_of[T]() -> usize",
             Self::AlignOf => "fn align_of[T]() -> usize",
             Self::Add => "unsafe fn add(self: Self, count: usize) -> *T",
@@ -293,7 +297,14 @@ mod tests {
     fn an_intrinsic_is_found_by_its_name_where_it_is_declared() {
         let pointer = Some(Owner::Ptr(Mutability::Shared));
         let mutable = Some(Owner::Ptr(Mutability::Mutable));
-        assert_eq!(Intrinsic::find(None, "target"), Some(Intrinsic::Target));
+        assert_eq!(
+            Intrinsic::find(None, "target_os"),
+            Some(Intrinsic::TargetOs)
+        );
+        assert_eq!(
+            Intrinsic::find(None, "target_arch"),
+            Some(Intrinsic::TargetArch)
+        );
         assert_eq!(Intrinsic::find(None, "size_of"), Some(Intrinsic::SizeOf));
         assert_eq!(Intrinsic::find(None, "align_of"), Some(Intrinsic::AlignOf));
         assert_eq!(

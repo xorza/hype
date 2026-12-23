@@ -4,13 +4,12 @@ allow_unsafe = ["hype.std"]
 dependencies = (std: (path: "../library/std"))
 //- main
 use std.out.Out
-use std.out.print
 
 fn down(n: i64) -> i64 {
     down(n + 1) + 1
 }
 
 fn main() uses Out {
-    print(0_i64)
-    print(down(0))
+    Out.print(0_i64)
+    Out.print(down(0))
 }

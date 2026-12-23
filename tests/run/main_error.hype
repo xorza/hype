@@ -7,7 +7,7 @@ dependencies = (std: (path: "../library/std"))
 // One that `main` keeps ends as any value does.
 use std.fmt.{Show, Writer}
 use std.ops.Destroy
-use std.out.{Out, print}
+use std.out.Out
 
 struct Broken { part: i64, say: Option[&fn(i64)] }
 
@@ -36,14 +36,14 @@ fn load(part: i64, say: Option[&fn(i64)]) -> Result[i64, Broken] {
 
 fn main() -> Result[(), Broken]
         uses Out {
-    defer print(0_i64)
-    print(load(1, None)?)
-    kept(|x| print(x))
-    print(load(2, None)?)
+    defer Out.print(0_i64)
+    Out.print(load(1, None)?)
+    kept(|x| Out.print(x))
+    Out.print(load(2, None)?)
 }
 
 fn kept(say: &fn(i64))
         uses Out {
     let part = load(3, Some(say)) catch why { why.part * 10 }
-    print(part)
+    Out.print(part)
 }

@@ -4,11 +4,11 @@ allow_unsafe = ["hype.std"]
 dependencies = (std: (path: "../library/std"))
 //- main
 // Both numbers are known, and so is that the check fails, but the panic is still the program's.
-use std.out.{Out, print}
+use std.out.Out
 
 fn main()
         uses Out {
-    print("before")
+    Out.print("before")
     let zero = 0_u8
-    print(zero - 5)
+    Out.print(zero - 5)
 }

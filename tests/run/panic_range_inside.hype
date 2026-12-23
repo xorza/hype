@@ -4,11 +4,11 @@ allow_unsafe = ["hype.std"]
 dependencies = (std: (path: "../library/std"))
 //- main
 // A range of a text whose last position is the first byte of a character of two.
-use std.out.{Out, print}
+use std.out.Out
 
 fn main()
         uses Out {
     let text = "añb"
-    print(&text[..=0])
-    print(&text[..=1])
+    Out.print(&text[..=0])
+    Out.print(&text[..=1])
 }

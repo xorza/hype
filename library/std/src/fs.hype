@@ -60,6 +60,50 @@ export effect Fs {
     export fn real_path(self: &Self, heap: Heap, path: &Str) -> Result[String, IoError]
 }
 
+impl Fs {
+    /// Makes a folder, and first each above it that is not there. One already there is left as it is.
+    export fn make_folders(folder: &Str) -> Result[(), IoError]
+            uses Fs {
+        if folder.is_empty() {
+            return Ok(())
+        }
+        mut made = Fs.make_folder(folder)
+        if made == Err(IoError.NotFound) {
+            if path.parent(folder) is Some(above) {
+                Fs.make_folders(above)?
+                made = Fs.make_folder(folder)
+            }
+        }
+        // Another program may have made it since.
+        if made == Err(IoError.AlreadyExists) && Fs.is_folder(folder)? {
+            Ok(())
+        } else {
+            made.move()
+        }
+    }
+
+    /// Takes away a file, or a folder with all it holds. A link goes, and what it leads to stays.
+    export fn remove_all(heap: Heap, whole: &Str) -> Result[(), IoError]
+            uses Fs {
+        if Fs.remove(whole) is Err(why) {
+            if why != IoError.IsAFolder {
+                fail why
+            }
+            // Before it is listed, as a link to a folder is itself taken away by this on Windows.
+            if Fs.remove_folder(whole) is Err(why) {
+                if why != IoError.NotEmpty {
+                    fail why
+                }
+                for name in &Fs.list(heap, whole)? {
+                    Fs.remove_all(heap, path.join(heap, whole, name.as_str()).as_str())?
+                }
+                Fs.remove_folder(whole)?
+            }
+        }
+        Ok(())
+    }
+}
+
 struct SystemFs { }
 
 @default
@@ -138,44 +182,6 @@ fn text_of(heap: Heap, bytes: &[u8]) -> Option[String] {
     Some(String.from(heap, Str.from_bytes(bytes)?))
 }
 
-/// Makes a folder, and first each above it that is not there. One already there is left as it is.
-export fn make_folders(folder: &Str) -> Result[(), IoError]
-        uses Fs {
-    if folder.is_empty() {
-        return Ok(())
-    }
-    mut made = Fs.make_folder(folder)
-    if made == Err(IoError.NotFound) {
-        if path.parent(folder) is Some(above) {
-            make_folders(above)?
-            made = Fs.make_folder(folder)
-        }
-    }
-    // Another program may have made it since.
-    if made == Err(IoError.AlreadyExists) && Fs.is_folder(folder)? { Ok(()) } else { made.move() }
-}
-
-/// Takes away a file, or a folder with all it holds. A link goes, and what it leads to stays.
-export fn remove_all(heap: Heap, whole: &Str) -> Result[(), IoError]
-        uses Fs {
-    if Fs.remove(whole) is Err(why) {
-        if why != IoError.IsAFolder {
-            fail why
-        }
-        // Before it is listed, as a link to a folder is itself taken away by this on Windows.
-        if Fs.remove_folder(whole) is Err(why) {
-            if why != IoError.NotEmpty {
-                fail why
-            }
-            for name in &Fs.list(heap, whole)? {
-                remove_all(heap, path.join(heap, whole, name.as_str()).as_str())?
-            }
-            Fs.remove_folder(whole)?
-        }
-    }
-    Ok(())
-}
-
 /// An open file, which is closed by `close` alone. It asks the `Fs` that opened it, whichever is in
 /// force.
 @must_close
@@ -221,7 +227,7 @@ impl File {
 
 test "a file and a folder are moved and taken away" fn(heap: Heap) -> Result[(), IoError]
         uses Fs {
-    make_folders("build/fs-test/a/inner")?
+    Fs.make_folders("build/fs-test/a/inner")?
     Fs.make_folder("build/fs-test/b")?
     write_text("build/fs-test/a/one", "1")?
     write_text("build/fs-test/a/two", "2")?
@@ -247,12 +253,12 @@ test "a file and a folder are moved and taken away" fn(heap: Heap) -> Result[(),
     Fs.remove_folder("build/fs-test/c/inner")?
     Fs.remove_folder("build/fs-test/c")?
     assert(Fs.remove_folder("build/fs-test/c") == none)
-    make_folders("build/fs-test/b/inner/most")?
+    Fs.make_folders("build/fs-test/b/inner/most")?
     write_text("build/fs-test/b/inner/file", "")?
-    remove_all(heap, "build/fs-test/b/one")?
-    remove_all(heap, "build/fs-test")?
+    Fs.remove_all(heap, "build/fs-test/b/one")?
+    Fs.remove_all(heap, "build/fs-test")?
     assert(Fs.is_folder("build/fs-test") == Err(IoError.NotFound))
-    assert(remove_all(heap, "build/fs-test") == none)
+    assert(Fs.remove_all(heap, "build/fs-test") == none)
 }
 
 fn write_text(path: &Str, text: &Str) -> Result[(), IoError]

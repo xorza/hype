@@ -6,25 +6,25 @@ dependencies = (std: (path: "../library/std"))
 // Folders over the system, from the folder above the package: made, listed in order, told from files,
 // and where they really are. What is wrong is the same error on every system.
 use std.alloc.Heap
-use std.fs.{File, Fs, OpenMode, make_folders}
+use std.fs.{File, Fs, OpenMode}
 use std.io_error.IoError
-use std.out.{Out, print}
+use std.out.Out
 use std.path
 use std.string.String
 
 fn say(done: Result[(), IoError])
         uses Out {
     match done {
-        Ok(_) => print("done"),
-        Err(e) => print(e),
+        Ok(_) => Out.print("done"),
+        Err(e) => Out.print(e),
     }
 }
 
 fn say_folder(path: &Str)
         uses Fs, Out {
     match Fs.is_folder(path) {
-        Ok(is_folder) => print(is_folder),
-        Err(e) => print(e),
+        Ok(is_folder) => Out.print(is_folder),
+        Err(e) => Out.print(e),
     }
 }
 
@@ -38,7 +38,7 @@ fn say_list(heap: Heap, path: &Str)
         },
         Err(e) => line.append(e),
     }
-    print(line.move())
+    Out.print(line.move())
 }
 
 fn touch(path: &Str, mode: OpenMode) -> Result[(), IoError]
@@ -54,8 +54,8 @@ fn main(heap: Heap) -> Result[(), IoError]
     say(Fs.make_folder("folders/a"))
     // The one above is not there.
     say(Fs.make_folder("folders/b/c"))
-    say(make_folders("folders/b/c/d"))
-    say(make_folders("folders/b/c/d"))
+    say(Fs.make_folders("folders/b/c/d"))
+    say(Fs.make_folders("folders/b/c/d"))
     touch("folders/a/z.txt", OpenMode.Write)?
     touch("folders/a/B", OpenMode.WriteProgram)?
     Fs.make_folder("folders/a/м")?
@@ -69,7 +69,7 @@ fn main(heap: Heap) -> Result[(), IoError]
         touch(name.as_str(), OpenMode.Write)?
     }
     let many = Fs.list(heap, "folders/b")?
-    print("${many.len()}, ${many[0]}, ${many[199]}, ${many[200]}")
+    Out.print("${many.len()}, ${many[0]}, ${many[199]}, ${many[200]}")
 
     say_folder("folders/a")
     say_folder("folders/a/B")
@@ -77,22 +77,22 @@ fn main(heap: Heap) -> Result[(), IoError]
     say_folder("folders/a/B/c")
 
     say(Fs.make_folder("folders/a/B"))
-    say(make_folders("folders/a/B"))
-    say(make_folders("folders/a/B/c"))
+    say(Fs.make_folders("folders/a/B"))
+    say(Fs.make_folders("folders/a/B/c"))
     say(Fs.remove("folders/a/B"))
     say(Fs.remove("folders/a/B"))
     say(Fs.remove("folders/a"))
     say_list(heap, "folders/a")
 
     let real = Fs.real_path(heap, "folders/b/../a/./")?
-    print(path.is_absolute(real.as_str()))
-    print(path.name(real.as_str()) else "none")
-    print(real == Fs.real_path(heap, "folders/a")?)
+    Out.print(path.is_absolute(real.as_str()))
+    Out.print(path.name(real.as_str()) else "none")
+    Out.print(real == Fs.real_path(heap, "folders/a")?)
     let file = Fs.real_path(heap, "folders/a/z.txt")?
-    print((path.parent(file.as_str()) else "none") == real.as_str())
+    Out.print((path.parent(file.as_str()) else "none") == real.as_str())
     match Fs.real_path(heap, "folders/none") {
-        Ok(_) => print("there"),
-        Err(e) => print(e),
+        Ok(_) => Out.print("there"),
+        Err(e) => Out.print(e),
     }
     say(Fs.make_folder("folders/\0"))
 }

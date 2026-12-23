@@ -5,7 +5,7 @@ dependencies = (std: (path: "../library/std"))
 //- main
 use std.alloc.Heap
 use std.ops.Destroy
-use std.out.{Out, print}
+use std.out.Out
 use std.vec.Vec
 
 struct Vec2 { x: f32, y: f32 }
@@ -88,7 +88,7 @@ struct World { players: Columns[Player], n: Networked[Player] }
 
 fn main(heap: Heap)
         uses Out {
-    all(heap, |n| print("end ${n}"))
+    all(heap, |n| Out.print("end ${n}"))
 }
 
 fn all(heap: Heap, say: &fn(i32))
@@ -97,25 +97,25 @@ fn all(heap: Heap, say: &fn(i32))
     cols.push(Player(hp: 3, pos: Vec2(x: 1.0, y: 2.0), name: "ann"))
     cols.push(Player(hp: 4, pos: Vec2(x: 1.0, y: 2.0), name: "bob"))
     cols.hp.push(100)
-    print(cols.len())
-    print(cols.name[1])
-    print(cols.hp[2])
+    Out.print(cols.len())
+    Out.print(cols.name[1])
+    Out.print(cols.hp[2])
     let n = Networked[Player](net_id: 1, dirty: true, hp: 2, pos: Vec2(x: 0.0, y: 0.5), name: "eve")
-    print(n.pos.y)
+    Out.print(n.pos.y)
     let Networked[Player](net_id:, dirty:, hp:, pos:, name:) = n.move()
-    print(name)
+    Out.print(name)
     let p = Vec2(x: 0.0, y: 0.25)
     let m = Numbers[Player](hp: 7, x: &p, y: &p, name: true, count: 1)
-    print(m.x.y)
+    Out.print(m.x.y)
     let two = Networked[Two](net_id: 1, dirty: false, a: Loud(n: 1, say:), b: Loud(n: 2, say:))
     two.a.move().drop()
-    print("one left")
+    Out.print("one left")
     let made = Networked.new(5, Player(hp: 3, pos: Vec2(x: 1.0, y: 2.0), name: "ann"))
-    print("${made.net_id} ${made.dirty} ${made.hp} ${made.pos.y} ${made.name}")
+    Out.print("${made.net_id} ${made.dirty} ${made.hp} ${made.pos.y} ${made.name}")
     let shape = Shape.Box(w: 1.5, comptime if 1_i32 > 2 { h: 0.0 } else { h: 2.5 })
     match shape {
-        Shape.Box(w:, h:) => print("${w} ${h}"),
+        Shape.Box(w:, h:) => Out.print("${w} ${h}"),
         Shape.Dot => { },
     }
-    print(Vec2.zero().y)
+    Out.print(Vec2.zero().y)
 }

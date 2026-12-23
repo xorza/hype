@@ -13,7 +13,7 @@ use crate::program::audience::Audience;
 use crate::program::builtin::Builtin;
 use crate::program::condition::{ConditionId, Conditions};
 use crate::program::def::{Def, DefId, DefKind, Parent};
-use crate::program::error::{ArgOf, LangUse, SemaError};
+use crate::program::error::{ArgOf, EffectBlockWhy, LangUse, SemaError};
 use crate::program::field::Field;
 use crate::program::generic_param::{GenericKind, GenericParam};
 use crate::program::impl_block::{ImplBlock, ImplId, ImplMark, ImplOf, Owner};
@@ -313,7 +313,7 @@ impl<'p> Resolver<'p> {
         self.enter_item(def);
         self.self_of = match self.program.defs[def].parent {
             Parent::Module => None,
-            Parent::Impl(block) => Some(self.block_self(block)),
+            Parent::Impl(block) => self.block_self(block),
             Parent::Trait(_) => Some(Ok(SelfOf::Trait)),
             Parent::Body(_) => unreachable!("a closure is checked with its body"),
         };
@@ -363,17 +363,22 @@ impl<'p> Resolver<'p> {
         self.item.map(|def| self.program.defs[def].parent)
     }
 
-    /// What `Self` stands for in the `impl` block `block`, whose type is read.
-    fn block_self(&self, block: ImplId) -> Result<SelfOf, Reported> {
+    /// What `Self` stands for in the `impl` block `block`, whose type is read: nothing in one of an
+    /// effect.
+    fn block_self(&self, block: ImplId) -> Option<Result<SelfOf, Reported>> {
         match self.program.impls[block].of {
+            ImplOf::Type {
+                target: Lazy::Done(Ok(Owner::Effect(_))),
+                ..
+            } => None,
             ImplOf::Type {
                 target: Lazy::Done(target),
                 ..
-            } => target.map(SelfOf::Type),
+            } => Some(target.map(SelfOf::Type)),
             ImplOf::Trait {
                 header: Lazy::Done(header),
                 ..
-            } => header.map(|header| SelfOf::Impl(self.program.self_arg(header))),
+            } => Some(header.map(|header| SelfOf::Impl(self.program.self_arg(header)))),
             ImplOf::Type { .. } | ImplOf::Trait { .. } => {
                 unreachable!("an item is read after every block's type")
             }
@@ -598,6 +603,32 @@ impl<'p> Resolver<'p> {
         Some(self.at_token(import.name))
     }
 
+    /// The item that `name` stands for in the module, by an item or by a `use`.
+    fn item_known(&self, name: Symbol) -> Option<DefId> {
+        let module = &self.program.modules[self.module];
+        if let Some(&def) = module.items.get(&name) {
+            return Some(def);
+        }
+        match module.imports.get(&name)?.target {
+            Ok(Entity::Def(def)) => Some(def),
+            _ => None,
+        }
+    }
+
+    /// Whether what is written at `node` names an effect.
+    fn is_effect_named(&mut self, node: NodeId) -> bool {
+        let path = match self.node(node) {
+            Node::Bracket { base, .. } => base,
+            _ => node,
+        };
+        if self.node(path) != Node::Name {
+            return false;
+        }
+        let name = self.symbol(self.first_token(path));
+        self.item_known(name)
+            .is_some_and(|def| self.program.is_effect(def))
+    }
+
     /// Where the constant that the name `name` stands for here is declared: a `comptime` binding of
     /// a value, of a body or of a module, or a `comptime` parameter.
     fn constant(&self, name: Symbol) -> Option<Location> {
@@ -610,14 +641,7 @@ impl<'p> Resolver<'p> {
         if let Some((_, param)) = self.generic_named(name) {
             return matches!(param.kind, GenericKind::Value(_)).then(|| self.at(param.node));
         }
-        let module = &self.program.modules[self.module];
-        let def = match module.items.get(&name) {
-            Some(&def) => def,
-            None => match module.imports.get(&name)?.target {
-                Ok(Entity::Def(def)) => def,
-                _ => return None,
-            },
-        };
+        let def = self.item_known(name)?;
         let is_value = self.program.defs[def].kind == DefKind::Comptime;
         is_value.then(|| self.program.def_location(def))
     }
@@ -718,6 +742,10 @@ impl<'p> Resolver<'p> {
                     }
                 }
                 Some(Err(reported)) => Err(reported),
+                None if let Some(Parent::Impl(_)) = self.current_parent() => {
+                    let why = EffectBlockWhy::SelfName;
+                    Err(self.error(SemaError::EffectBlock { why, at }))
+                }
                 None => Err(self.error(SemaError::SelfOutsideImpl { at })),
             },
             Some(Builtin::Lang(item)) => self.lang_def(item, LangUse::Name, at).map(Named::Def),
@@ -802,6 +830,16 @@ impl<'p> Resolver<'p> {
             let Node::Impl { ty: written, .. } = self.node(node) else {
                 unreachable!("a block's node is its `impl`");
             };
+            if self.is_effect_named(written) {
+                let target = self.gathering(block, |resolver| {
+                    resolver.effect_target(written, mark, &scope, module)
+                });
+                self.program.impls[block].of = ImplOf::Type {
+                    mark,
+                    target: Lazy::Done(target),
+                };
+                continue;
+            }
             let ty = self.gathering(block, |resolver| {
                 resolver.ty_behind(written, Audience::Module, Behind::Mark)
             });
@@ -878,7 +916,11 @@ impl<'p> Resolver<'p> {
             else {
                 continue;
             };
-            if let Some(&first) = self.program.methods.get(&(owner, name)) {
+            let operation = match owner {
+                Owner::Effect(effect) => self.program.trait_items.get(&(effect, name)),
+                _ => None,
+            };
+            if let Some(&first) = operation.or_else(|| self.program.methods.get(&(owner, name))) {
                 let (at, first) = (
                     self.program.def_location(def),
                     self.program.def_location(first),
@@ -888,6 +930,31 @@ impl<'p> Resolver<'p> {
                 self.program.methods.insert((owner, name), def);
             }
         }
+    }
+
+    /// The effect a block marked `mark` with the parameters `scope` is for, written at `node` in
+    /// `module`: one of its own module.
+    fn effect_target(
+        &mut self,
+        node: NodeId,
+        mark: ImplMark,
+        scope: &Range<u32>,
+        module: ModuleId,
+    ) -> Result<Owner, Reported> {
+        let effect = self.effect_named(node, Audience::Module)?;
+        let at = self.at(node);
+        if self.program.defs[effect].module != module {
+            let declared = self.program.def_location(effect);
+            return Err(self.error(SemaError::ImplElsewhere { at, declared }));
+        }
+        if mark == ImplMark::Lang {
+            return Err(self.error(SemaError::LangImplOfType { at }));
+        }
+        if !scope.is_empty() {
+            let why = EffectBlockWhy::Generic;
+            return Err(self.error(SemaError::EffectBlock { why, at }));
+        }
+        Ok(Owner::Effect(effect))
     }
 
     /// The struct or enum a block with no marker is for, `ty`, written at `at` in `module`

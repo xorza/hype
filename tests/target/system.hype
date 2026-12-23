@@ -5,19 +5,18 @@ dependencies = (std: (path: "../library/std"))
 //- main
 // What it is compiled for, by an arm and a branch.
 use std.out.Out
-use std.out.print
-use std.target.target
+use std.target
 use std.target.Arch
 
-fn tell(text: &Str) uses Out { print(text) }
+fn tell(text: &Str) uses Out { Out.print(text) }
 
 fn main() uses Out {
-    comptime match target().os {
+    comptime match target.os {
         .Linux => tell("linux"),
         .Macos => tell("macos"),
         .Windows => tell("windows"),
     }
-    comptime if target().arch == Arch.Aarch64 {
+    comptime if target.arch == Arch.Aarch64 {
         tell("aarch64")
     } else {
         tell("x86_64")

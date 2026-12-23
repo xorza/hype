@@ -72,6 +72,13 @@ pub fn nearest_workspace(
     }
 }
 
+/// Whether the package in the folder `package` has a module `main`, so a command takes it for a program.
+pub fn has_program(heap: Heap, package: &Str) -> Result[bool, LoadError]
+        uses Fs {
+    let main = String.from(heap, "${FOLDER}/main.${EXTENSION}")
+    exists(heap, join(heap, package, main.as_str()).as_str())
+}
+
 /// Whether there is a file at `path`.
 pub fn exists(heap: Heap, path: &Str) -> Result[bool, LoadError]
         uses Fs {

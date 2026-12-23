@@ -15,11 +15,11 @@ and that builds the one to keep:
 
 ```
 cd compiler/rust
-cargo run --bin bootstrap -- build ../hype/driver --output ../hype/driver/build/first.exe
-../hype/driver/build/first.exe build ../hype/driver
+cargo run --bin bootstrap -- build ../hype/driver --output ../../build/first.exe
+../../build/first.exe build ../hype/driver
 ```
 
-writes `hype` to `compiler/hype/driver/build/<arch>-<os>/`. `rust-toolchain.toml` pins the Rust
+writes `hype` to `build/<arch>-<os>/`. `rust-toolchain.toml` pins the Rust
 compiler; rustup installs it on first use.
 
 ## Use

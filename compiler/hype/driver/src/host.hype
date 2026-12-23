@@ -3,17 +3,16 @@
 use std.alloc.Heap
 use std.panic.panic
 use std.string.String
-use std.target.target
+use std.target
 use target.platform.Target
 
 /// What the compiler was built for.
 pub fn host(heap: Heap) -> Target {
-    let built = target()
-    let arch = match built.arch {
+    let arch = match target.arch {
         .Aarch64 => "aarch64",
         .X86_64 => "x86_64",
     }
-    let os = match built.os {
+    let os = match target.os {
         .Linux => "linux",
         .Macos => "macos",
         .Windows => "windows",

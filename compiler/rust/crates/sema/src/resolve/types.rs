@@ -361,6 +361,7 @@ impl Resolver<'_> {
         match owner {
             Owner::Adt(def) => self.self_ty(def),
             Owner::Builtin(ty) => ty,
+            Owner::Effect(_) => unreachable!("an effect is no type"),
             Owner::Str => self.intern(TyKind::Str),
             Owner::Slice => {
                 debug_assert!(

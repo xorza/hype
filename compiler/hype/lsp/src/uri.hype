@@ -4,18 +4,19 @@ use std.alloc.Heap
 use std.iter.Iterator
 use std.panic.{assert, panic}
 use std.string.String
-use std.target.{Os, target}
+use std.target
+use std.target.Os
 use std.vec.Vec
 
 /// The URI of the file at `path`, a path from the root: one for each path, whichever way an editor
 /// would escape it.
 export fn of_path(heap: Heap, path: &Str) -> String {
-    of_path_on(&target().os, heap, path)
+    of_path_on(&target.os, heap, path)
 }
 
 /// The path of the file that `uri` names, or `None` for what is on no disk.
 pub fn path_of(heap: Heap, uri: &Str) -> Option[String] {
-    path_on(&target().os, heap, uri)
+    path_on(&target.os, heap, uri)
 }
 
 comptime SCHEME: &Str = "file://"

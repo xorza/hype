@@ -4,17 +4,17 @@ File
   when: When
     condition: Binary op=Eq
       lhs: Field name=os
-        base: Call
-          callee: Name target
+        base: Name target
       rhs: Field name=Windows
         base: Name Os
   items:
     Use
       path: Field name=target
         base: Name std
-      names:
-        Name target
-        Name Os
+    Use
+      path: Field name=Os
+        base: Field name=target
+          base: Name std
     Fn visibility=Package asyncness=Plain safety=Safe linkage=Own name=play
       docs:
         Doc /// Plays it.
@@ -77,8 +77,7 @@ File
       when: When
         condition: Binary op=Eq
           lhs: Field name=arch
-            base: Call
-              callee: Name target
+            base: Name target
           rhs: Field name=X86_64
             base: Name Arch
       body: Block

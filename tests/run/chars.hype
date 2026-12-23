@@ -3,11 +3,11 @@ name = "corpus.chars"
 allow_unsafe = ["hype.std"]
 dependencies = (std: (path: "../library/std"))
 //- main
-use std.out.{Out, print}
+use std.out.Out
 
 fn say(x: i64)
         uses Out {
-    print(x)
+    Out.print(x)
 }
 
 fn say_char(c: char)

@@ -1519,8 +1519,8 @@ impl Lowerer {
         mark: usize,
         call: ExprId,
     ) -> Rvalue {
-        if intrinsic == Intrinsic.Target {
-            return self.target(self.ty(call), self.hir.nodes[call])
+        if intrinsic is .TargetOs | .TargetArch {
+            return self.target(intrinsic, self.ty(call))
         }
         // The bytes at the place, whatever its type: `Operand::Copy`, as rustc lowers
         // `ptr::read`.
@@ -1567,7 +1567,7 @@ impl Lowerer {
             .OffsetFrom => Rvalue.Distance(pointer: args[0], origin: args[1]),
             .Address => Rvalue.Address(args[0]),
             .FromAddress => Rvalue.FromAddress(args[0]),
-            .Target | .Read | .Write | .Len => unreachable(),
+            .TargetOs | .TargetArch | .Read | .Write | .Len => unreachable(),
             .OutOfMemory | .Unreachable | .NotImplemented | .Panic | .Assert | .PanicEnd => {
                 panic("what may panic ends its block")
             },
@@ -1613,24 +1613,13 @@ impl Lowerer {
         self.part(reference, Projection.Deref)
     }
 
-    /// The library's `Target`, `ty`, of what the program is compiled for, at `node`: each
-    /// of its fields the variant of the position the compiler's has, as the shapes hold them
-    /// in one order.
-    fn target(self: &mut Self, ty: TyId, node: NodeId) -> Rvalue {
+    /// The system or the architecture the program is compiled for, of the library's `Os` or `Arch`,
+    /// `ty`: the variant of the position the compiler's has, as the shapes hold them in one order.
+    fn target(self: &mut Self, asked: Intrinsic, ty: TyId) -> Rvalue {
         let Target(arch:, os:) = self.program.target()
-        let mark = self.operand_stack.len()
-        for nth in 0..2_usize {
-            let variant = if nth == 0 { arch.variant_index() } else { os.variant_index() }
-            let ty = field(self.program, ty, nth).ty
-            let value = self.temp(ty, node)
-            let no_fields = self.operands.intern(&[])
-            self.push(value, Rvalue.Variant(ty:, variant:, fields: no_fields), node)
-            let read = self.read(value, ty)
-            self.operand_stack.push(read)
-        }
-        let fields = self.operands.intern(&self.operand_stack[mark..])
-        self.operand_stack.truncate(mark)
-        Rvalue.Aggregate(ty:, fields:)
+        let is_os = asked == Intrinsic.TargetOs
+        let variant = if is_os { os.variant_index() } else { arch.variant_index() }
+        Rvalue.Variant(ty:, variant:, fields: self.operands.intern(&[]))
     }
 
     /// A struct, tuple or variant value: its fields' values in the order written, then the

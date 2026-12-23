@@ -5,7 +5,7 @@ dependencies = (std: (path: "../library/std"))
 //- main
 // A call may be replaced by what it calls, and the program gives the same: each of these is small, or
 // is called once.
-use std.out.{Out, print}
+use std.out.Out
 
 @inline
 fn sign(of: i64) -> i64 {
@@ -68,18 +68,18 @@ fn least(a: u8) -> u8 {
 
 fn main()
         uses Out {
-    print("${sign(-7)} ${sign(0)} ${sign(7)}")
-    print("${is_even(10)} ${is_odd(10)} ${halvings(100)}")
+    Out.print("${sign(-7)} ${sign(0)} ${sign(7)}")
+    Out.print("${is_even(10)} ${is_odd(10)} ${halvings(100)}")
     let values = [4_i64, 5, 6]
     mut total = 0_i64
     for at in 0_usize..3 {
         total += first_of(&values, at)
     }
-    print(total)
+    Out.print(total)
     mut sum = 0_i64
     four_times(|by| sum += by)
-    print(sum)
-    print("${found(&values, 5)} ${found(&values, 7)}")
-    print(least(20))
-    print(least(3))
+    Out.print(sum)
+    Out.print("${found(&values, 5)} ${found(&values, 7)}")
+    Out.print(least(20))
+    Out.print(least(3))
 }

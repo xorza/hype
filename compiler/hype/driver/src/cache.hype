@@ -12,13 +12,13 @@ use std.alloc.Heap
 use std.clock.{Clock, Duration}
 use std.env.Env
 use std.fmt.{Show, Writer}
-use std.fs.{File, Fs, OpenMode, make_folders, remove_all}
+use std.fs.{File, Fs, OpenMode}
 use std.io_error.IoError
 use std.panic.panic
-use std.path
+use std.{path, target}
 use std.path.join
 use std.string.String
-use std.target.{Os, target}
+use std.target.Os
 use std.vec.Vec
 
 /// How many folders are written beside the kept ones at once, those of runs that were killed among them.
@@ -35,7 +35,7 @@ impl Cache {
     pub fn open(heap: Heap) -> Result[Cache, LoadError]
             uses Env, Fs {
         let root = root(heap)?
-        of_path(heap, root.as_str(), make_folders(root.as_str()))?
+        of_path(heap, root.as_str(), Fs.make_folders(root.as_str()))?
         let real = of_path(heap, root.as_str(), Fs.real_path(heap, root.as_str()))?
         Ok(Cache(heap:, root: real.move()))
     }
@@ -113,7 +113,7 @@ impl Cache {
         let scratch = self.scratch()?
         let done = work(scratch.as_str())
         // What stays is no more than room taken.
-        remove_all(self.heap, scratch.as_str()).drop()
+        Fs.remove_all(self.heap, scratch.as_str()).drop()
         done.move()
     }
 
@@ -121,7 +121,7 @@ impl Cache {
             uses Fs {
         let heap = self.heap
         let above = join(heap, self.root.as_str(), "scratch")
-        of_path(heap, above.as_str(), make_folders(above.as_str()))?
+        of_path(heap, above.as_str(), Fs.make_folders(above.as_str()))?
         for nth in 0..SCRATCH_MAX {
             let folder = String.from(heap, "${above}/${nth}")
             match Fs.make_folder(folder.as_str()) {
@@ -138,7 +138,7 @@ impl Cache {
             uses Clock, Fs {
         let heap = self.heap
         let folder = join(heap, self.root.as_str(), kind)
-        of_path(heap, folder.as_str(), make_folders(folder.as_str()))?
+        of_path(heap, folder.as_str(), Fs.make_folders(folder.as_str()))?
         let place = join(heap, folder.as_str(), name)
         let end = Clock.now() + MOVE_MAX
         loop {
@@ -178,7 +178,7 @@ impl Show for Digits {
 /// Writes a new file, and each folder above it that is not there.
 fn write_file(at: &Str, bytes: &[u8]) -> Result[(), IoError]
         uses Fs {
-    make_folders(path.parent(at) else "")?
+    Fs.make_folders(path.parent(at) else "")?
     let file = File.open(at, OpenMode.Write)?
     let written = file.write(bytes)
     file.close()
@@ -191,7 +191,7 @@ fn root(heap: Heap) -> Result[String, LoadError]
     if variable(heap, "HYPE_CACHE")? is Some(folder) {
         return Ok(String.from(heap, folder))
     }
-    let (name:, inner:) = match target().os {
+    let (name:, inner:) = match target.os {
         .Windows => (name: "LOCALAPPDATA", inner: "hype"),
         .Macos => (name: "HOME", inner: "Library/Caches/hype"),
         .Linux => {

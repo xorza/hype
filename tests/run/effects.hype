@@ -158,13 +158,13 @@ fn report(r: &dyn Report)
 
 fn main(heap: Heap)
         uses First, out.Out {
-    out.print(First.first())
+    out.Out.print(First.first())
     mut values: Vec[i64] = Vec.new(heap)
     with Out = Kept(values: &mut values) {
         all()
     }
     for value in &values {
-        out.print(*value)
+        out.Out.print(*value)
     }
 }
 

@@ -9,8 +9,10 @@ use std.marker.Copy
 /// is lowered to what it does.
 @derive(Copy, Eq)
 export enum Intrinsic {
-    /// `fn target() -> Target`: what the program is compiled for, of the library's `Target`.
-    Target,
+    /// `fn target_os() -> Os`: the system the program is compiled for, of the library's `Os`.
+    TargetOs,
+    /// `fn target_arch() -> Arch`: the architecture likewise.
+    TargetArch,
     /// `fn size_of[T]() -> usize`
     SizeOf,
     /// `fn align_of[T]() -> usize`
@@ -136,7 +138,8 @@ impl Intrinsic {
     /// `@lang` block of `owner`.
     pub fn find(owner: Option[Owner], name: &Str) -> Option[Self] {
         Some(match owner, name {
-            None, "target" => Intrinsic.Target,
+            None, "target_os" => Intrinsic.TargetOs,
+            None, "target_arch" => Intrinsic.TargetArch,
             None, "size_of" => Intrinsic.SizeOf,
             None, "align_of" => Intrinsic.AlignOf,
             None, "syscall" => Intrinsic.Syscall,
@@ -186,7 +189,8 @@ impl Intrinsic {
     /// those of `*T`, which `*mut T` declares with `*mut` for `*`.
     pub(parent) fn form(self: Self) -> &Str {
         match self {
-            .Target => "fn target() -> Target",
+            .TargetOs => "fn target_os() -> Os",
+            .TargetArch => "fn target_arch() -> Arch",
             .SizeOf => "fn size_of[T]() -> usize",
             .AlignOf => "fn align_of[T]() -> usize",
             .Add => "unsafe fn add(self: Self, count: usize) -> *T",

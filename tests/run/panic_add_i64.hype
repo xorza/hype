@@ -3,7 +3,7 @@ name = "corpus.panic_add_i64"
 allow_unsafe = ["hype.std"]
 dependencies = (std: (path: "../library/std"))
 //- main
-use std.out.{Out, print}
+use std.out.Out
 
 fn add(a: i64, b: i64) -> i64 {
     a + b
@@ -11,8 +11,8 @@ fn add(a: i64, b: i64) -> i64 {
 
 fn main()
         uses Out {
-    print(1_i64)
+    Out.print(1_i64)
     add(9223372036854775806, 1).drop()
     add(9223372036854775807, 1).drop()
-    print(2_i64)
+    Out.print(2_i64)
 }

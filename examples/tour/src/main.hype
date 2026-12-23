@@ -9,7 +9,7 @@
 // and one of a package `package.hype` depends on by that package's name first.
 use shapes.rect
 use shapes.rect.Rect
-use std.out.{Out, print}
+use std.out.Out
 
 fn fib(n: i64) -> i64 {
     if n < 2 { n } else { fib(n - 1) + fib(n - 2) }
@@ -50,7 +50,7 @@ fn main()
     // A literal says its type unless the place it stands in does.
     mut n = 0_i64
     while n <= 10 {
-        print(fib(n))
+        Out.print(fib(n))
         n += 1
     }
 
@@ -59,15 +59,15 @@ fn main()
     let room = Rect(width: 4, height: 3)
     let hall = rect.grow(Rect(width: room.width, height: room.height), 2)
     let is_room_square = room.width == room.height
-    print(rect.area(room.move()))
-    print(hall.width * hall.height)
-    print(largest_side(hall.move(), 100))
+    Out.print(rect.area(room.move()))
+    Out.print(hall.width * hall.height)
+    Out.print(largest_side(hall.move(), 100))
     if !is_room_square && rect.is_square(Rect(width: 5, height: 5)) {
-        print(1_i64)
+        Out.print(1_i64)
     }
 
-    print(steps_to_one(6))
+    Out.print(steps_to_one(6))
     // An operation past the ends of its type ends the program: a line on the standard error
     // that names this place, and the status 101.
-    print(steps_to_one(27))
+    Out.print(steps_to_one(27))
 }

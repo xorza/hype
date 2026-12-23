@@ -11,7 +11,7 @@ use std::process::ExitCode;
 use std::thread;
 
 use sema::{InstanceId, Module, PackageId};
-use target::{Os, Target};
+use target::Target;
 
 use crate::command::{Command, Dump};
 use crate::error::{BuildError, LoadError, NoTarget};
@@ -19,6 +19,7 @@ use crate::session::Session;
 
 mod asked;
 mod command;
+mod destination;
 mod error;
 mod host;
 mod package_files;
@@ -117,9 +118,10 @@ fn run(command: Command) -> Result<ExitCode, ExitCode> {
             // is built alone or with the others.
             for package in packages.map_err(|error| not_read(&error))? {
                 let (session, id, entry) = program(&package, target)?;
-                let output = output.clone().unwrap_or_else(|| {
-                    default_output(&package, session.executable_name(id), target)
-                });
+                let output = match &output {
+                    Some(output) => output.clone(),
+                    None => session.destination(id).map_err(|error| not_read(&error))?,
+                };
                 write_executable(&session, entry, &output)?;
             }
             Ok(ExitCode::SUCCESS)
@@ -195,48 +197,8 @@ fn write_executable(session: &Session, entry: InstanceId, path: &Path) -> Result
     })
 }
 
-/// Where an executable goes when no path is named: `build/<target>/<name>` in the package's
-/// folder, `name` the one its manifest gives. Windows runs no file whose name does not end in `.exe`.
-fn default_output(package: &Path, name: &str, target: Target) -> PathBuf {
-    let package = package.strip_prefix(".").unwrap_or(package);
-    let folder = package.join("build").join(target.to_string());
-    match target.os {
-        Os::Linux | Os::Macos => folder.join(name),
-        Os::Windows => folder.join(format!("{name}.exe")),
-    }
-}
-
 /// Writes `text` in one write. A stream that is closed, as a pipe whose reader left, has no
 /// one to tell, and the exit status says the rest.
 fn print(mut stream: impl Write, text: &str) {
     let _closed = stream.write_all(text.as_bytes());
-}
-
-#[cfg(test)]
-mod tests {
-    use super::*;
-
-    #[test]
-    fn an_executable_goes_to_the_build_folder_of_its_package() {
-        let linux = Target::from_name("aarch64-linux").unwrap();
-        let path = |package: &str| default_output(Path::new(package), "game", linux);
-        // Under the package's name, whatever its folder's is.
-        assert_eq!(
-            path("games/pong"),
-            Path::new("games/pong/build/aarch64-linux/game")
-        );
-        assert_eq!(path("./pong"), Path::new("pong/build/aarch64-linux/game"));
-        assert_eq!(path("."), Path::new("build/aarch64-linux/game"));
-        assert_eq!(path("src/.."), Path::new("src/../build/aarch64-linux/game"));
-        let macos = Target::from_name("aarch64-macos").unwrap();
-        assert_eq!(
-            default_output(Path::new("pong"), "std", macos),
-            Path::new("pong/build/aarch64-macos/std")
-        );
-        let windows = Target::from_name("x86_64-windows").unwrap();
-        assert_eq!(
-            default_output(Path::new("pong"), "game", windows),
-            Path::new("pong/build/x86_64-windows/game.exe")
-        );
-    }
 }

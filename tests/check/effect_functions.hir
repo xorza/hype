@@ -1,0 +1,76 @@
+main.Log.both(value: T, first: &Str, second: &Str, Log: &impl Log) -> T
+  Block: T
+    Call Log.write[impl Log]: ()
+      Binding Log: &impl Log
+      Binding first: &Str
+    Call Log.write[impl Log]: ()
+      Binding Log: &impl Log
+      Binding second: &Str
+    value: Move: T
+      Binding value: T
+main.Log.doubled(number: i32) -> i32
+  Block: i32
+    value: Add: i32
+      Binding number: i32
+      Binding number: i32
+main.Log.twice(text: &Str, Log: &impl Log) -> ()
+  Block: ()
+    value: Call Log.both[(), impl Log]: ()
+      Literal (): ()
+      Binding text: &Str
+      Binding text: &Str
+      Binding Log: &impl Log
+main.Log.thrice(text: &Str, Log: &impl Log) -> ()
+  Block: ()
+    Call Log.twice[impl Log]: ()
+      Binding text: &Str
+      Binding Log: &impl Log
+    value: Call Log.write[impl Log]: ()
+      Binding Log: &impl Log
+      Binding text: &Str
+main.<Quiet as Log>.write(self: &Quiet, text: &Str) -> ()
+  Block: ()
+main.logs(text: &Str, Log: &impl Log) -> i32
+  Block: i32
+    Call Log.thrice[impl Log]: ()
+      Binding text: &Str
+      Binding Log: &impl Log
+    value: Call Log.both[i32, impl Log]: i32
+      Call Log.doubled: i32
+        Literal 4: i32
+      Literal "a": &Str
+      Literal "b": &Str
+      Binding Log: &impl Log
+main.through(text: &Str, Log: &dyn Log) -> ()
+  Block: ()
+    value: Call Log.twice[dyn Log]: ()
+      Binding text: &Str
+      Binding Log: &dyn Log
+main.quiet() -> i32
+  Block: i32
+    value: Match: i32
+      Arm: i32
+        Binding Log: Quiet
+        Block: i32
+          Let Log#1: &Quiet
+            Ref: &Quiet
+              Binding Log: Quiet
+          value: Block: i32
+            value: Call logs[Quiet]: i32
+              Literal "four": &Str
+              Binding Log#1: &Quiet
+      Struct: Quiet
+main.counted(Count: &impl Count) -> i32
+  Block: i32
+    value: Call Count.next_from[impl Count]: i32
+      Struct: From
+        at: Literal 3: i32
+      Binding Count: &impl Count
+counter.Count.next_from(from: From, Count: &impl Count) -> i32
+  Block: i32
+    value: Add: i32
+      Call Count.next[impl Count]: i32
+        Implementation: &mut impl Count
+          Binding Count: &impl Count
+      Field at: i32
+        Binding from: From

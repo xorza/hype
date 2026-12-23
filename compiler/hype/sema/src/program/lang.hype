@@ -49,7 +49,6 @@ export enum LangItem {
     RangeFrom,
     Iterator,
     IntoIterator,
-    Target,
     Arch,
     Os,
     Heap,
@@ -82,7 +81,7 @@ export enum LangItem {
 }
 
 /// Each item, in the order declared.
-pub comptime LANG_ITEMS: Array[LangItem, 58] = [
+pub comptime LANG_ITEMS: Array[LangItem, 57] = [
     LangItem.OptionTy,
     LangItem.ResultTy,
     LangItem.Copy,
@@ -111,7 +110,6 @@ pub comptime LANG_ITEMS: Array[LangItem, 58] = [
     LangItem.RangeFrom,
     LangItem.Iterator,
     LangItem.IntoIterator,
-    LangItem.Target,
     LangItem.Arch,
     LangItem.Os,
     LangItem.Heap,

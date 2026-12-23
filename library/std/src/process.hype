@@ -13,7 +13,8 @@ use path
 use platform.buffer.new_buffer
 use platform.system
 use string.String
-use target.{Os, target}
+use target
+use target.Os
 
 /// A program to start.
 export struct Command {
@@ -169,7 +170,7 @@ impl Child {
 /// over, or a file of the current one would be taken for a program.
 export fn find_program(heap: Heap, name: &Str) -> Result[Option[String], VarError]
         uses Env, Fs {
-    let is_windows = target().os == Os.Windows
+    let is_windows = target.os == Os.Windows
     let file = String.from(heap, "${name}${if is_windows { ".exe" } else { "" }}")
     let folders = Env.var("PATH")? else { return Ok(None) }
     for folder in folders.split(if is_windows { ';' } else { ':' }) {

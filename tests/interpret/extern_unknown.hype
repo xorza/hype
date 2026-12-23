@@ -5,12 +5,11 @@ allow_unsafe = ["hype.std"]
 dependencies = (std: (path: "../library/std"))
 //- main
 use std.out.Out
-use std.out.print
 
 unsafe extern fn write(fd: i32, x: i64) -> isize
 
 fn main() uses Out {
-    print(1_i64)
+    Out.print(1_i64)
     unsafe { write(1, 2).drop() }
-    print(3_i64)
+    Out.print(3_i64)
 }

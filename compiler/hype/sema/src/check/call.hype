@@ -161,7 +161,7 @@ fn method_args(
             // A pointer points to a value of any type.
             .Ptr(..) => Marks(closing: Closing.MustClose, sizing: Sizing.Unsized),
             // The values of an array and a slice are of a type with neither mark.
-            .Builtin(..) | .StrTy | .ArrayTy | .Slice => break,
+            .Builtin(..) | .StrTy | .ArrayTy | .Slice | .Effect(..) => break,
         }
         let of_impl = checker.names.program.generic_params[params.start() + nth]
         match of_impl.kind, checker.names.program.args.get(owner_args)[nth] {
@@ -463,7 +463,14 @@ fn call_on_type(
             return checker.error_expr(node)
         },
         Ok((before: .Effect(def), stated: written)) => {
-            return operation(checker, def, written.first(), name, args, node)
+            let found = function_of_effect(checker, def, written, name, node) else {
+                return operation(checker, def, written.first(), name, args, node)
+            }
+            if found is Ok((def:, args: instance)) {
+                return call_function(checker, def, None, instance, args, node, expect)
+            }
+            arguments_alone(checker, args)
+            return checker.error_expr(node)
         },
         Ok((before: .Param(ty), ..)) => {
             let found = trait_method(checker, ty, name, node) else {
@@ -577,6 +584,7 @@ fn function_of_type(
         .ArrayTy | .Slice | .Ptr(..) => {
             panic("an array, a slice and a pointer have no name before a dot")
         },
+        .Effect(..) => panic("an effect is no type"),
     }
     let symbol = checker.names.symbol(name)
     let found = if has_own_method(checker, owner, ty, symbol) {
@@ -591,6 +599,27 @@ fn function_of_type(
         forget_args(checker, owner_args)
     }
     found
+}
+
+/// The function `name` that the blocks of `effect_def`, with the arguments `written`, hold, with its
+/// generic arguments. `None` where none has the name.
+fn function_of_effect(
+    checker: &mut Checker,
+    effect_def: DefId,
+    written: StatedArgs,
+    name: TokenId,
+    node: NodeId,
+) -> Option[Result[(def: DefId, args: ArgsId), Reported]] {
+    let owner = Owner.Effect(effect_def)
+    let symbol = checker.names.symbol(name)
+    if !checker.names.program.methods.contains(&OwnedName(owner:, name: symbol)) {
+        return None
+    }
+    if written.first() is Some(_) {
+        let at = checker.names.at(node)
+        return Some(Err(checker.names.error(SemaError.NotGeneric(at))))
+    }
+    Some(own_method(checker, owner, FieldsOwner.Def(effect_def), NO_ARGS, name, node))
 }
 
 /// Whether `symbol` is a function of the type `ty` itself, `owner`, for the module being checked:

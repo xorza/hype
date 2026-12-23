@@ -6,12 +6,11 @@ dependencies = (std: (path: "../library/std"))
 //- main
 // A system call the interpreter does not answer: Linux's `getpid` on aarch64.
 use std.out.Out
-use std.out.print
 
 @intrinsic
 unsafe fn syscall(number: usize, a: usize, b: usize, c: usize, d: usize, e: usize, f: usize) -> isize
 
 fn main() uses Out {
-    print(1_i64)
-    print(unsafe { syscall(172, 0, 0, 0, 0, 0, 0) })
+    Out.print(1_i64)
+    Out.print(unsafe { syscall(172, 0, 0, 0, 0, 0, 0) })
 }

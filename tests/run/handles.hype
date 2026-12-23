@@ -9,12 +9,12 @@ use std.alloc.Heap
 use std.clock.Instant
 use std.fs.{File, Fs, OpenMode}
 use std.io_error.IoError
-use std.out.{Out, print}
+use std.out.Out
 use std.panic.{assert, panic}
 use std.process.{Child, ChildFiles, ChildRead, Command, Ended, Processes, Streams}
 use std.string.String
 use std.sync.Atomic
-use std.threads.{Threads, join}
+use std.threads.Threads
 use std.vec.Vec
 
 /// It names each file `number`, and keeps the sum of what was read, written and closed.
@@ -95,7 +95,7 @@ fn nested(heap: Heap) -> Result[(), IoError]
         }
         used?
     }
-    print("closed ${first.load()} ${second.load()}")
+    Out.print("closed ${first.load()} ${second.load()}")
     Ok(())
 }
 
@@ -105,8 +105,8 @@ fn beside_another(heap: Heap, file: &File, closed: &Atomic[i32]) -> Result[(), I
         let other = File.open("b", OpenMode.Write)?
         defer other.close()
         file.write("text".as_bytes())?
-        print("read ${file.read_text(heap)?} ${other.read_text(heap)?}")
-        print("the first is in force: ${Fs.is_folder("")?}")
+        Out.print("read ${file.read_text(heap)?} ${other.read_text(heap)?}")
+        Out.print("the first is in force: ${Fs.is_folder("")?}")
     }
     Ok(())
 }
@@ -192,10 +192,10 @@ fn children() -> Result[(), IoError]
         with Processes = Scripted(status: 4, waited: &waited, stopped: &stopped) {
             let ended = one.wait()
             let stopped = two.stop()
-            print("${ended?}, ${stopped?}")
+            Out.print("${ended?}, ${stopped?}")
         }
     }
-    print("waited ${waited.load()}, stopped ${stopped.load()}")
+    Out.print("waited ${waited.load()}, stopped ${stopped.load()}")
     Ok(())
 }
 
@@ -207,24 +207,24 @@ fn main(heap: Heap) -> Result[(), IoError]
     let second = Atomic.new(0_i32)
     with Fs = Disk.new(7, &first) {
         nested_dyn(&second)?
-        print("dyn ${first.load()} ${second.load()}")
+        Out.print("dyn ${first.load()} ${second.load()}")
 
         let value = with_value("kept", opened("a")?, &second)
-        print("${value} ${first.load()} ${second.load()}")
+        Out.print("${value} ${first.load()} ${second.load()}")
 
         deferred(&second)?
-        print("deferred ${first.load()} ${second.load()}")
+        Out.print("deferred ${first.load()} ${second.load()}")
 
         // Threads share what a handle refers to.
         let file = opened("a")?
-        let counts = join(|| file.write("x".as_bytes()), || file.write("y".as_bytes()))
+        let counts = Threads.join(|| file.write("x".as_bytes()), || file.write("y".as_bytes()))
         file.close()
         counts.left?
         counts.right?
-        print("threads ${first.load()} ${second.load()}")
+        Out.print("threads ${first.load()} ${second.load()}")
         match opened("") {
             Ok(file) => file.close(),
-            Err(why) => print("${why}"),
+            Err(why) => Out.print("${why}"),
         }
     }
     children()

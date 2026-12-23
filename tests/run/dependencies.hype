@@ -27,9 +27,9 @@ export fn per(n: i64, d: i64) -> i64 {
 name = "corpus.say"
 dependencies = (std: (path: "../../library/std"))
 //- say/out
-use std.out.{Out, print}
+use std.out.Out
 
 export fn say(x: i64)
         uses Out {
-    print(x)
+    Out.print(x)
 }

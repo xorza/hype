@@ -4,10 +4,10 @@ allow_unsafe = ["hype.std"]
 dependencies = (std: (path: "../library/std"))
 //- main
 // As `threads_panic`, of a check that the compiler writes.
-use std.threads.{Threads, each}
+use std.threads.Threads
 
 fn main()
         uses Threads {
     mut items = [1_i64, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1]
-    each(&mut items, |item| *item /= *item - 1)
+    Threads.each(&mut items, |item| *item /= *item - 1)
 }

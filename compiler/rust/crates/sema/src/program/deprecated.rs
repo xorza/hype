@@ -109,7 +109,7 @@ impl Program {
         for block in &self.impls {
             let target = match block.of {
                 ImplOf::Type {
-                    target: Lazy::Done(Ok(Owner::Adt(def))),
+                    target: Lazy::Done(Ok(Owner::Adt(def) | Owner::Effect(def))),
                     ..
                 } => def,
                 ImplOf::Trait {

@@ -9,7 +9,7 @@ use reader.Reader
 use std.alloc.Heap
 use std.cmp.Eq
 use std.fs.{File, Fs, OpenMode}
-use std.input.{In, read_text}
+use std.input.In
 use std.io_error.IoError
 use std.iter.Iterator
 use std.marker.Copy
@@ -106,7 +106,7 @@ comptime INPUT: &Str = "<stdin>"
 /// written alike.
 pub fn format_input(heap: Heap) -> Result[bool, LoadError]
         uses In, Out {
-    let text = of_path(heap, INPUT, read_text(heap))?
+    let text = of_path(heap, INPUT, In.read_text(heap))?
     mut files = Table.new(heap)
     let file = files.push(source(heap, String.from(heap, INPUT), text.move())?)
     let text = files[file].text()

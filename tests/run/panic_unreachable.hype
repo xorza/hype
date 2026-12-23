@@ -5,7 +5,7 @@ dependencies = (std: (path: "../library/std"))
 //- main
 // The library's `unreachable` stands where a value of any type does, and prints its fixed text at
 // the line that calls it.
-use std.out.{Out, print}
+use std.out.Out
 use std.panic.unreachable
 
 struct Size { width: i64, height: i64 }
@@ -37,9 +37,9 @@ fn half(n: i64) -> Option[f64] {
 
 fn main()
         uses Out {
-    print(sign(-1))
-    print(name(0))
-    print(size(3).width)
-    print((half(2) else 0.0))
-    print(sign(2))
+    Out.print(sign(-1))
+    Out.print(name(0))
+    Out.print(size(3).width)
+    Out.print((half(2) else 0.0))
+    Out.print(sign(2))
 }

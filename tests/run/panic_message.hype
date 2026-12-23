@@ -6,7 +6,7 @@ dependencies = (std: (path: "../library/std"))
 // The library's `panic`, with a message of more than one write and of values shown, and its
 // `assert`, which goes on where it holds. A panic stands where any value does.
 use std.fmt.{Show, Writer}
-use std.out.{Out, print}
+use std.out.Out
 use std.panic.{assert, panic}
 
 struct Level { number: i32 }
@@ -41,8 +41,8 @@ fn half_or_panic(n: i64) -> i64 {
 
 fn main()
         uses Out {
-    print(half_or_panic(4))
+    Out.print(half_or_panic(4))
     assert(load(&Level(number: 2)) == 2)
-    print(load(&Level(number: 2)))
-    print(load(&Level(number: 200)))
+    Out.print(load(&Level(number: 2)))
+    Out.print(load(&Level(number: 200)))
 }

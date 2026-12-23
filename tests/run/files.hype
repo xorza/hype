@@ -10,7 +10,7 @@ use std.alloc.Heap
 use std.fs.{File, Fs, OpenMode}
 use std.io_error.IoError
 use std.marker.Sync
-use std.out.{Out, print}
+use std.out.Out
 use std.string.String
 use std.vec.Vec
 
@@ -43,8 +43,8 @@ fn name(e: IoError) -> &Str {
 fn show(heap: Heap, path: &Str)
         uses Fs, Out {
     match read(heap, path) {
-        Ok(text) => print(text.move()),
-        Err(e) => print(name(e)),
+        Ok(text) => Out.print(text.move()),
+        Err(e) => Out.print(name(e)),
     }
 }
 
@@ -115,7 +115,7 @@ fn main(heap: Heap)
         uses Fs, Out {
     // A file of the case's own.
     let manifest = read(heap, "files/package.hype") catch _ { return }
-    print(manifest.len())
+    Out.print(manifest.len())
 
     let path = "files/out.txt"
     show(heap, path)
@@ -132,15 +132,15 @@ fn main(heap: Heap)
     }
     save(path, OpenMode.Write, long.as_str()) catch _ { }
     let back = read(heap, path) catch _ { return }
-    print(back.len())
-    print(usize.from(back.as_str().as_bytes()[9_999]))
+    Out.print(back.len())
+    Out.print(usize.from(back.as_str().as_bytes()[9_999]))
 
     show(heap, "files/none/a.txt")
     show(heap, "files/out.txt/a")
     show(heap, "files")
     match save("files", OpenMode.Append, "") {
-        Ok(_) => print("saved"),
-        Err(e) => print(name(e)),
+        Ok(_) => Out.print("saved"),
+        Err(e) => Out.print(name(e)),
     }
     show(heap, "files/\0")
     show(heap, long.as_str())
@@ -157,10 +157,10 @@ fn main(heap: Heap)
         show(heap, "files/package.hype")
         let saved = save("a", OpenMode.Write, "x")
         match saved {
-            Ok(_) => print("saved"),
-            Err(e) => print(name(e)),
+            Ok(_) => Out.print("saved"),
+            Err(e) => Out.print(name(e)),
         }
     }
     // Both opens of the file 7.
-    print(closed)
+    Out.print(closed)
 }

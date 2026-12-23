@@ -9,7 +9,7 @@ use std.alloc.Heap
 use std.box.Box
 use std.marker.{Send, Sync}
 use std.ops.Destroy
-use std.out.{Out, print}
+use std.out.Out
 use std.vec.Vec
 
 trait Shape {
@@ -87,18 +87,18 @@ fn send[@unsized T: Send](value: &T) -> usize {
 fn main(heap: Heap)
         uses Out {
     let base = 5_i64
-    print(shared(|x| x + base))
-    print(shared(twice))
+    Out.print(shared(|x| x + base))
+    Out.print(shared(twice))
     mut total = 0_i64
     sent(|x| total += x)
-    print(total)
+    Out.print(total)
     mut ended = 0_i64
     let loud = Loud(id: 7, ended: &mut ended)
-    print(given(move || loud.id))
-    print(ended)
-    print(both(&Square(side: 3)))
-    print(boxed(Box.new(heap, Square(side: 4))))
-    print(kept(Box.new(heap, move |x| x * base)))
+    Out.print(given(move || loud.id))
+    Out.print(ended)
+    Out.print(both(&Square(side: 3)))
+    Out.print(boxed(Box.new(heap, Square(side: 4))))
+    Out.print(kept(Box.new(heap, move |x| x * base)))
     let list = Vec.from(heap, [Box.new(heap, 1_i64)])
-    print(send(&list) + send("text"))
+    Out.print(send(&list) + send("text"))
 }

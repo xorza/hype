@@ -5,9 +5,8 @@ use load_error.{LoadError, broken}
 use manifest.error.ManifestError
 use manifest.workspace.{Member, ROOT, Workspace}
 use package_files
-use package_files.{exists, folder_of, of_path}
+use package_files.{exists, folder_of, has_program, of_path}
 use reader.Reader
-use sema.program.module.{EXTENSION, FOLDER}
 use std.alloc.Heap
 use std.fs.Fs
 use std.iter.Iterator
@@ -41,11 +40,9 @@ pub fn programs(heap: Heap, folder: &Str) -> Result[Vec[String], LoadError]
     if packages.len() == 1 && packages[0].as_str() == folder {
         return Ok(packages.move())
     }
-    let main = String.from(heap, "${FOLDER}/main.${EXTENSION}")
     mut programs: Vec[String] = Vec.new(heap)
     for package in packages.move() {
-        let main = join(heap, package.as_str(), main.as_str())
-        if exists(heap, main.as_str())? {
+        if has_program(heap, package.as_str())? {
             programs.push(package.move())
         }
     }

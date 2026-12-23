@@ -29,7 +29,7 @@ File extension: `.hype`. Library type and function names in the examples are pla
 - The native targets are Linux on aarch64 and on x86-64, as a static executable that links nothing, and aarch64 macOS and x86-64 Windows, as an executable that loads the system's library: neither keeps a system call the same from one version to the next. Every target is 64-bit and little-endian.
 - An executable names its functions in its symbol table, and every function keeps a frame record, so a debugger names the functions on the stack, one that was put in the place of its call too. It holds the line table a debugger steps by source line with too, unless `hype build --strip` leaves it out, after which the names are those of the calls that are left, and for Windows a PDB is written beside it, as Visual Studio reads no other form: always there, so it is not missing on the day of the crash. To come: parameters, locals and their types, in plain DWARF, which a debugger prints with no script of its own.
 - An executable names a source file as a panic does, `src/main.hype` and `hype.std/src/vec.hype`, so two machines build the same bytes and none names its folders. One that was fetched has its release, `mona.json@v1.4.0/src/parse.hype`, in an error too. Refused: absolute paths. Cost: a debugger starts in the package's folder, and is told where a dependency lies.
-- `hype build` builds for the machine it runs on, or for the one `--target <arch>-<os>` names, as `aarch64-linux`; `hype check` takes the same option. The executable goes to `build/<target>/<name>` in the package's folder, with `.exe` after it for Windows, which runs no file without, or to the path `--output` names, as it is written. `hype run` builds for the machine it runs on, waits for the program and ends with its status. Refused: becoming the program, as Cargo does on Linux and macOS, which Windows has nothing for.
+- `hype build` builds for the machine it runs on, or for the one `--target <arch>-<os>` names, as `aarch64-linux`; `hype check` takes the same option. The executable goes to `build/<target>/<name>` in the folder of the package, or of the [workspace](#workspaces) that lists it, with `.exe` after it for Windows, which runs no file without, or to the path `--output` names, as it is written. `hype run` builds for the machine it runs on, waits for the program and ends with its status. Refused: becoming the program, as Cargo does on Linux and macOS, which Windows has nothing for.
 - An error prints as `path:line:col: error: message`, then the source line with carets under the place. A related place follows as `path:line:col: note: message`. Lines and columns count from 1.
 
 ## Effects and resources
@@ -98,6 +98,18 @@ fn elapsed(start: Instant) -> Duration
 
 with Clock = FakeClock(t: start) {
     let d = elapsed(start)
+}
+```
+
+- **What is built of an effect's operations is a function of the effect, in an `impl` block of it**, and is called by its name: `Out.print(x)`, `Fs.remove_all(heap, path)`. So a call that reaches the world says what it reaches, and one `use` of the effect brings all of it. The effect's module alone declares them, as a type's module does its methods. One is no operation: it takes no `self`, may be generic, says after `uses` what it uses, and no implementation gives another in its place, nor has it the name of an operation. What belongs to no one effect is called by its own name, as `load(path)` is, and its signature says the rest. Refused: a mark at each call of what uses an effect, `do load()`, which most lines of a program that does anything would have, where [Effekt](https://effekt-lang.org/tour/effects) has its `do` at an operation alone; the module before the name, `out.print`, by habit, which nothing holds a program to; `print(x)`, whose effect is read only in the library.
+
+```
+impl Log {
+    export fn line(text: &Str)
+            uses Log {
+        Log.write(text)
+        Log.write("\n")
+    }
 }
 ```
 
@@ -174,8 +186,8 @@ impl File {
 
 ### Threads and async
 
-- A thread lives no longer than the call that starts it. Threads run the closures handed to one function of `std.threads`, which returns when every one has ended: `join(|| left(&a), || right(&b))` gives what the two gave, as `left` and `right`, and `each(&mut chunks, |c| step(c))` calls its closure with each item. The closures borrow what they capture, as any closure passed to a function does. Refused: a detached thread beside it, a second kind that owns all it captures.
-- `join` and `each` use the library's effect `Threads`, of one operation: `Threads.run(count, job)` calls `job` with each number below `count`. Refused: `join` and `each` as operations, which are generic, so no table would hold them and there would be no `dyn Threads`.
+- A thread lives no longer than the call that starts it. Threads run the closures handed to one function of `std.threads`, which returns when every one has ended: `Threads.join(|| left(&a), || right(&b))` gives what the two gave, as `left` and `right`, and `Threads.each(&mut chunks, |c| step(c))` calls its closure with each item. The closures borrow what they capture, as any closure passed to a function does. Refused: a detached thread beside it, a second kind that owns all it captures.
+- `Threads.join` and `Threads.each` are [functions of the library's effect](#side-effects) `Threads`, which has one operation: `Threads.run(count, job)` calls `job` with each number below `count`. Refused: `join` and `each` as operations, which are generic, so no table would hold them and there would be no `dyn Threads`.
 - The closures of one call may run one after another, in any order, so none may wait for another. No more threads run than the machine has processors, and what finds none free runs on its caller, as in [rayon](https://docs.rs/rayon/latest/rayon/fn.join.html): `join` inside `join` stays bounded, and the interpreter, which has one thread, runs a program right. Refused: a thread for each closure, as Rust's [`thread::scope`](https://doc.rust-lang.org/std/thread/fn.scope.html), where a parallel sort starts thousands. Cost: a loop that serves for the program's life may keep its neighbour from running, and belongs to `Tasks`.
 - A value moves to another thread where its type is `Send`, and two threads share a `&` to it where it is `Sync`. The compiler derives both from a type's fields: a raw pointer is neither, and with `&` read-only every other type is both. A type built on raw pointers states them itself, `unsafe impl Send for Arena {}`, as both are an `unsafe trait`. Refused: one trait for both, where an arena a thread does not compile, as an arena moves and is not shared.
 - A type that hides what it holds, a `fn(...)` type or a `dyn Trait`, is neither unless it says so at its end: `f: &fn(&mut T) + Sync`, `Box[dyn Shape + Send]`, `Box[async fn(&Request) -> Response uses dyn Net + Send + Sync]`. Only these two traits follow a `+` there, and a value is given where such a type is expected only if it is so itself. `Threads` and `Tasks` declare their closures this way. Refused: a marker before the type; every such type both, which refuses a closure that pushes to an arena.
@@ -221,7 +233,7 @@ async fn crawl(heap: Heap, url: &Str, depth: u32)
 - An external function is one, and is written `unsafe extern fn`: a call needs an `unsafe` block exactly where the declaration says `unsafe`. Refused: `extern` that implies `unsafe`, two cases in the rule for which call needs a block.
 - The library reaches Linux through `syscall`, a function of its own that the compiler supplies, callable only in `unsafe` code. The executable holds no outside code.
 - An `unsafe extern fn` names a function of a C library. On macOS and on Windows it is one of the system's library, `libSystem` and `kernel32.dll`, which the loader binds, and this is how the library reaches both. On Linux a call of one is an error at `hype build`, until an executable links a library there. A `syscall` is such an error on macOS and on Windows. A way to name another library comes with its first user, `Net`, which needs `ws2_32.dll`. Refused: an attribute now, syntax settled before a program needs it; a list of libraries a name is looked up in, where a misspelled name is found only there.
-- `target()` of the standard library gives what the program is built for, as a value known at compile time: `comptime match target().os { .Linux => ..., .Macos => ..., .Windows => ... }`, where a system the language gains later is an error until it has an arm. Code for each system is a module like any other, checked on every machine. Refused: an attribute on an item, as Rust's `#[cfg]`, or a file's name, as Go's `_linux.go`: a machine then checks no system's code but its own.
+- `target.os` and `target.arch` of the standard library's module `target` are what the program is built for, two `comptime` bindings: `comptime match target.os { .Linux => ..., .Macos => ..., .Windows => ... }`, where a system the language gains later is an error until it has an arm. Code for each system is a module like any other, checked on every machine. Refused: an attribute on an item, as Rust's `#[cfg]`, or a file's name, as Go's `_linux.go`: a machine then checks no system's code but its own; `target()`, a call that gives a struct, as nothing is computed; `Target.os`, a constant that belongs to a type, a feature of the language for one use.
 - An external function takes and returns only what a register passes: numbers, `bool` and raw pointers. It may return nothing, or `Never`.
 - An external function whose last parameter is `...` takes more arguments, as C's `open(path, flags, ...)`: each an `i32`, `u32`, `i64`, `u64`, `isize`, `usize`, `f64` or a raw pointer.
 - `unsafe` code may rely on a struct's layout only where the struct is marked `@layout(c)`: its fields lie in the order written, as C lays them out, and are numbers, `bool`, raw pointers, arrays of them and structs so marked. The layout of any other type is the compiler's. Refused: the order promised for every struct, as Go does, after which the compiler can never move a field.
@@ -370,7 +382,7 @@ mut counter = 0_i32                // error outside a function
 - There are no glob imports (`use world.map.*`), no renaming on import and no re-exports. Every name has one place of declaration and one spelling, so a plain search for the name finds it.
 - A `use` names a module, or one item of a module, by its path from the package's `src/`. The last name of the path is the one it declares in the file.
 - `use tokens.{Tokens, token_text}` is a `use` of each name in the braces, as [Rust](https://doc.rust-lang.org/reference/items/use-declarations.html), Scala and Gleam write it. The braces stand last and hold names alone, so a path is read on one line, and a module itself has a `use` of its own: `use command` beside `use command.{Command, Dump}`. Refused: paths and braces inside the braces, and `self` for the module, as Rust's; `use tokens.(…)`, which reads as a call; `use tokens.[…]`, whose brackets are generic arguments; `use tokens: Tokens, token_text`, which no mark ends and whose colon is a type's.
-- Without `use`, a file sees only what the language names: the number types, `bool`, `char`, `Str`, `Fmt`, `Type`, `Never`, `Array`, `Option`, `Result`, `Some`, `None`, `Ok` and `Err`. Every other name takes a `use` line, `Vec` and `print` among them. Refused: a prelude the library marks, as Rust's, names from nowhere.
+- Without `use`, a file sees only what the language names: the number types, `bool`, `char`, `Str`, `Fmt`, `Type`, `Never`, `Array`, `Option`, `Result`, `Some`, `None`, `Ok` and `Err`. Every other name takes a `use` line, `Vec` and `Out` among them. Refused: a prelude the library marks, as Rust's, names from nowhere.
 - A name the language declares is declared by nothing else: no item, field, parameter, binding or `use` is named `bool`, `u2` or `Option`.
 - A file declares a name once: two items, or an item and a `use`, cannot share one. Nor can an item have the name of a module under its own: `world.map` is the item `map` of `src/world.hype` or the module `src/world/map.hype`, never both.
 - Everything is private to its module by default. `pub` lets its package see it, and `export` every package. An item, a field, a method, an operation of an effect and a `comptime` binding take the same words, a variant is seen as its enum is, and a struct is built only where each of its fields is seen. A version only adds, so what is exported by mistake stays for good, and a forgotten `export` is an error at the first use, where a forgotten `pub(package)` would be told to nobody. Refused: `pub(package)` beside a `pub` for everyone, as Rust, whose own [RFC](https://rust-lang.github.io/rfcs/2126-path-clarity.html) says that people leave the longer word out; the package as the default and a word for private, as [Swift](https://docs.swift.org/swift-book/documentation/the-swift-programming-language/accesscontrol/), by which nothing in a file says what others use; a folder `internal`, as [Go](https://go.dev/doc/go1.4#internalpackages). Cost: `pub` means less than it does in Rust and Zig.
@@ -423,7 +435,7 @@ dependencies = (std: workspace, audio: workspace, json: (path: "../../json"))
 - A folder may hold both files, as a library with its examples beside it: the package is then the member `"."`.
 - The pins of a member are its workspace's, and so is its list of `unsafe` packages: `pins` or `allow_unsafe` in its own manifest is an error. Versions are chosen over all members, whichever is built, as Go's [workspaces](https://go.dev/ref/mod#workspaces) do, so a member is the same alone and among the others.
 - A command given a workspace's folder takes every member: `check`, `fmt` and `test` all of them, `build` those with a `main`. `hype run` takes the one with a `main`, the package of the workspace's own folder before the others, and names them where there are several. In a folder with both files a command takes the workspace.
-- An executable goes to its own package's `build`, and is the same bytes whether its package is built alone or with the others. Refused: one folder for the workspace, as Cargo's `target`, until builds share something.
+- An executable goes to the workspace's `build`, whichever folder a command names, and is the same bytes whether its package is built alone or with the others: one place to look in and to ignore, as Cargo's [`target`](https://doc.rust-lang.org/cargo/reference/workspaces.html). The program of a package's tests has the package's whole name there, `mona.app.test`. Two members with a program whose executables have one name are an error, where one of them alone is built too, and `executable` in a manifest gives one another. Refused: each package's own `build`, a folder of outputs for each member; the owner in the path of every executable, for the two that meet.
 - An error names a file by its path from the folder the command was given, the shortest that leads there, however many manifests lie between. A test in a workspace is named with its package, as `mona.audio/mixer.adds_two`, and one summary counts all of them; a panic in such a run names its file so too, `mona.audio/src/mixer.hype`.
 
 ### Options
@@ -448,7 +460,7 @@ fn enter(map: &Map) {
 ```
 
 - **A package declares its options in its manifest, each with its default**: `true`, `false` or a number, whose type it has. Refused: texts and lists, until a package needs one.
-- **They are the package's module `options`, whose file is the manifest**: each is a `comptime` value that every package may read, `options.audio`, or `json.options.comments` of a dependency. A package that declares none has no such module, and one that does has no file `src/options.hype`. Refused: a word of the language, which takes a name from every program; `target()`'s form, a call that gives a struct of another shape in each package.
+- **They are the package's module `options`, whose file is the manifest**: each is a `comptime` value that every package may read, `options.audio`, or `json.options.comments` of a dependency. A package that declares none has no such module, and one that does has no file `src/options.hype`. Refused: a word of the language, which takes a name from every program; a call that gives a struct of another shape in each package.
 - **What is built sets the options of the others, and no one else does**: a package that no workspace lists by the entries of its own manifest, and a member by those of its workspace alone, for the whole build. In a dependency's manifest it is an error, and so are an option set twice and one that the package does not declare. Refused: the union of what each user asks for, as [Cargo's](https://doc.rust-lang.org/cargo/reference/features.html#feature-unification), by which an option may only add, and what a package is hangs on who else is in the build. Cost: a library cannot turn on what it needs of another: it says so to its users, or has that part under `@when(json.options.comments)`.
 - **A workspace's setting holds wherever its package is in the build**, whether or not a member takes the entry, so a member is the same alone and among the others. Cost: a workspace has one value of each, so tests with another are a package outside of it.
 - **A pin sets none**, as it says where a package is: the entry's options hold for what is pinned in its place.
@@ -476,7 +488,7 @@ for p in &mut players { p.hp = 100 }
 mut v = Vec.from(alloc, [1_i32, 2, 3])
 let first = &v[0]
 v.push(4)                  // error: v is borrowed by first
-print(first)
+Out.print(first)
 ```
 
 ### Ownership
@@ -654,7 +666,7 @@ A tuple is a struct without a name. Fields are always named. Destructuring goes 
 fn range(xs: &[i32]) -> (min: i32, max: i32)
 
 let r = range(&xs)
-print(r.min)
+Out.print(r.min)
 let size = (w: 800_i32, h: 600_i32)
 
 let (min:, max:) = range(&xs)
@@ -734,14 +746,14 @@ A literal with `${...}` is not a string but a recipe of the built-in type `Fmt`.
 let s: &Str = "hello"
 mut t = String.new(alloc)
 
-print("${p.name}: ${p.hp} hp")                          // straight to output, no memory needed
+Out.print("${p.name}: ${p.hp} hp")                      // straight to output, no memory needed
 let line = String.from(heap, "${p.name}: ${p.hp} hp")   // build a string on the heap
 log.append("${p.name} died at ${pos.x}, ${pos.y}")      // append to an existing string
 
-print("${items.len()} ${m.get("x")}")   // any expression on one line, with a text in it too
-print("${price:.2} ${id:x} ${n:5}")     // precision, hex, width
-print("{ and } cost $5")                // a brace and a dollar alone are text
-print("\${name}")                       // the text ${name}
+Out.print("${items.len()} ${m.get("x")}")   // any expression on one line, with a text in it too
+Out.print("${price:.2} ${id:x} ${n:5}")     // precision, hex, width
+Out.print("{ and } cost $5")                // a brace and a dollar alone are text
+Out.print("\${name}")                       // the text ${name}
 ```
 
 - Text of several lines is a block between two `"""`: the opening one ends its line, the closing one stands first on its own line, and the white space before the closing one is removed from every line. The text has the line ends between its lines, one byte each whichever the file has, and none at its end. A line that starts with other white space is an error, unless it holds nothing. A block is raw: it has no escapes. `${name}` substitutes, as in a string. A text that holds `"""` takes four quotes or more. As [C#'s](https://learn.microsoft.com/en-us/dotnet/csharp/language-reference/tokens/raw-string). Refused: a mark at the start of each line, as Zig's `\\`, by which no text is pasted as it is.
@@ -751,7 +763,7 @@ print("\${name}")                       // the text ${name}
 - Any expression stands in a substitution, one with a text in it too, whose own substitutions may hold more, as in [Python](https://peps.python.org/pep-0701/) since 3.12. It ends on its line, so it holds no block. Refused: no text inside, by which the value takes a `let` of its own; one across lines, as Python's, where a missing `}` takes the rest of the file. Cost: a quote that is missing is told less exactly.
 - Substitutions are checked at compile time. After a `:` stands how the value is written: the fewest characters it takes, `.` and the digits after a float's point, or `x` for an integer in base 16, as `${price:8.2}` and `${id:4x}`, each number at most 65535. A number stands at the right of its width, anything else at the left. A width is for the language's own types; a type of the program is written by its `Show` alone.
 - A value is turned into text by the `Show` trait, which can be derived. The numbers, `bool`, `char` and `Str` have it, and a reference shows what it refers to. A float is written by the fewest digits that read back as it, always with a point, `2.0`, or with an exponent where it is below `1e-5` or from `1e16` on; `.2` rounds what the float is exactly, and a half to the even digit. An integer in base 16 below zero is written by its bits.
-- `print`, `String.from` and `append` take any value with `Show`, a literal with substitutions among them. `print` ends the line, and panics where the standard output takes no more; `Out.write` gives that error back instead. A pipe nobody reads is no other case, on any system: the signal `SIGPIPE`, by which Linux and macOS end a program there, is ignored, as in [Rust](https://doc.rust-lang.org/beta/unstable-book/compiler-flags/on-broken-pipe.html) and [Python](https://docs.python.org/3/library/signal.html#note-on-sigpipe). Refused: to end by it where the pipe is a standard stream, as [Go](https://pkg.go.dev/os/signal#hdr-SIGPIPE), by which `Out.write` never gives its error. Cost: `program | head` ends with a panic's line.
+- `Out.print`, `String.from` and `append` take any value with `Show`, a literal with substitutions among them. `Out.print` ends the line, and panics where the standard output takes no more; `Out.write` gives that error back instead. A pipe nobody reads is no other case, on any system: the signal `SIGPIPE`, by which Linux and macOS end a program there, is ignored, as in [Rust](https://doc.rust-lang.org/beta/unstable-book/compiler-flags/on-broken-pipe.html) and [Python](https://docs.python.org/3/library/signal.html#note-on-sigpipe). Refused: to end by it where the pipe is a standard stream, as [Go](https://pkg.go.dev/os/signal#hdr-SIGPIPE), by which `Out.write` never gives its error. Cost: `program | head` ends with a panic's line.
 - Substitutions are evaluated at once, left to right. Their effects belong to the function the literal is written in.
 - `Fmt` holds references to the substituted values and lives as long as the statement it is written in: it is an argument, not a `let`, and is the type of no field. Build a `String` to keep the text. A literal with no substitution is a `Fmt` where one is expected.
 
@@ -781,7 +793,7 @@ fn for_each(self: &Vec[T], f: &mut fn(&T))     // called many times; captures ma
 fn run(f: fn())                                // takes the closure and calls it at most once
 
 let bonus = 10_i32
-players.each(|p| print(p.hp + bonus))
+players.each(|p| Out.print(p.hp + bonus))
 
 mut total = 0_i32
 players.for_each(|p| total += p.hp)
@@ -847,12 +859,12 @@ let w = player.weapon() else default_weapon()
 let p = world.find(id) else { fail Error.NotFound }
 
 let cfg = load(path) catch e {
-    print(&e)
+    Out.print(&e)
     return
 }
 let cfg = load(path) catch _ { default_config() }
 
-if world.find(id) is Some(p) { print(p.hp) }
+if world.find(id) is Some(p) { Out.print(p.hp) }
 ```
 
 - `else` takes no `Result` and `catch` no `Option`, as [Zig](https://ziglang.org/documentation/master/#catch) has `orelse` and `catch`, so an error is dropped only where `catch _` says so. Refused: `else` for both, where a file with a mistake in it reads as a file that is not there; `catch e` for each, where nothing tells an error that is dropped from one forgotten. An error that is must-close is not dropped so. Cost: a default for a `Result` is longer.
@@ -877,7 +889,7 @@ comptime table = build_table()
 
 comptime if MAX > 32 { ... }       // the branch is chosen at compile time
 comptime for f in fields { ... }   // the loop is unrolled at compile time
-comptime match target().os { ... } // the arm is chosen at compile time
+comptime match target.os { ... }   // the arm is chosen at compile time
 
 fn fill(buf: &mut Array[u8, MAX])
 
@@ -929,12 +941,12 @@ fn enter(map: &Map) {
 ```
 
 - **`@when(condition)` before an item says in which builds it is there, and all of it is checked in every build.** The condition is any `comptime` expression that is a `bool`. An item under one is named only where its condition is known to hold; anywhere else is an error, on every machine, as Swift has it of what a [system's version](https://docs.swift.org/swift-book/documentation/the-swift-programming-language/controlflow/#Checking-API-Availability) brings. So one check covers every combination, and none has to be tried. Refused: Rust's [`#[cfg]`](https://doc.rust-lang.org/reference/conditional-compilation.html), where what is off is not read, so an error in it waits for the build that turns it on.
-- **A condition is known in the item that states it, in the file that does, and in the branch of a `comptime if` or the arm of a `comptime match` that asks for it**, an `else` knowing that it does not hold. What follows is told through `!`, `&&`, `||`, a module's `comptime` binding, an [option](#options), `test`, and the system and the architecture of `target()`, of which there is one at a time. Any other expression holds where the same one is asked, name for name: `ROWS_MAX > 64` does not say `ROWS_MAX > 32`. Of two conditions at once 16 such expressions are told apart; past that, one is known under itself alone. Refused: a condition of flags alone, as Rust's, by which a number or a function of the program cannot ask; reasoning about numbers, whose limits nobody could tell from an error.
+- **A condition is known in the item that states it, in the file that does, and in the branch of a `comptime if` or the arm of a `comptime match` that asks for it**, an `else` knowing that it does not hold. What follows is told through `!`, `&&`, `||`, a module's `comptime` binding, an [option](#options), `test`, and `target.os` and `target.arch`, each of which is one at a time. Any other expression holds where the same one is asked, name for name: `ROWS_MAX > 64` does not say `ROWS_MAX > 32`. Of two conditions at once 16 such expressions are told apart; past that, one is known under itself alone. Refused: a condition of flags alone, as Rust's, by which a number or a function of the program cannot ask; reasoning about numbers, whose limits nobody could tell from an error.
 - **`test` in a condition is whether the tests are built**, true in the whole of what `hype test` builds, its dependencies among it, so an `export` item under `@when(test)` is for the tests of every package. A `comptime if test` may ask for it in a body too, as Rust's [`cfg!(test)`](https://doc.rust-lang.org/std/macro.cfg.html). Anywhere else it is a name like any other. Refused: `test fn` for what the tests share, which reads as a test. Cost: a test can pass on code that no user runs.
 - **An `impl` is there where all that its header names is**, and an inherent one may state more. An `impl` of a trait states none, nor does an item of a trait, so a bound never holds in one build and not in another. Refused: a condition there, by which code that is checked once calls a function that is not there. Cost: an `impl` for one build alone needs a type or a trait under that condition.
 - **What the language names, `main` among it, takes no condition**, and the `@default` of an effect is there wherever the effect is. A test may take one: where it does not hold, the test is not run.
 - **A name is still declared once.** Two items of one name are an error, whatever their conditions, and what differs from system to system is one function with a `comptime match`. Refused: a function for each system, as Kotlin's [`expect` and `actual`](https://kotlinlang.org/docs/multiplatform-expect-actual.html), by which a name has several places.
-- **A whole file is under the condition of its first line, `@when(target().os == Os.Windows) module`**, after its doc comment. Refused: a file's name, as Go's [`_windows.go`](https://pkg.go.dev/cmd/go#hdr-Build_constraints), a second way to say it; a list in the manifest, by which nothing in the file says so.
+- **A whole file is under the condition of its first line, `@when(target.os == Os.Windows) module`**, after its doc comment. Refused: a file's name, as Go's [`_windows.go`](https://pkg.go.dev/cmd/go#hdr-Build_constraints), a second way to say it; a list in the manifest, by which nothing in the file says so.
 - **No module stands inside a file.** Rust has `mod` in one to hold what a condition turns on, which here stands before each item. Refused, as a path in a `use` would no longer say which file.
 
 ### Names for types
@@ -964,9 +976,9 @@ A type parameter carries information available at compile time: `T.name`, `T.fie
 ```
 fn debug[T](x: &T)
         uses Out {
-    print(T.name)
+    Out.print(T.name)
     comptime for f in T.fields {
-        print(f.name)
+        Out.print(f.name)
         debug(&x.get(f))
     }
 }
@@ -1114,7 +1126,7 @@ fn timed[R](name: &Str, f: fn() -> R) -> R
         uses Clock, Out {
     let start = Clock.now()
     let result = f()
-    print("${name}: ${Clock.now() - start}")
+    Out.print("${name}: ${Clock.now() - start}")
     result
 }
 

@@ -8,13 +8,14 @@ use std.env.Env
 use std.fs.Fs
 use std.input.In
 use std.io_error.IoError
-use std.out.{Out, print}
+use std.out.Out
 use std.panic.{assert, panic}
 use std.path.{is_absolute, stem}
 use std.process.{Child, ChildRead, Command, Ended, Processes, Streams, Variable, find_program}
 use std.string.String
 use std.sync.Atomic
-use std.target.{Os, target}
+use std.target
+use std.target.Os
 use std.threads.Threads
 use std.vec.Vec
 
@@ -33,7 +34,7 @@ fn main(heap: Heap) -> Result[u8, IoError]
     assert(given.output.as_str() == "one\nthree\n")
     assert(given.error.as_str() == "two\n")
     assert(given.ended == Ended.Exited(0))
-    print("both outputs")
+    Out.print("both outputs")
 
     arguments(heap, this)?
     variables(heap, this)?
@@ -47,7 +48,7 @@ fn main(heap: Heap) -> Result[u8, IoError]
 
     let given = run(heap, this, &["files"], None)?
     assert(given.output.as_str() == "input 0, file 7 none\n")
-    print("no other file")
+    Out.print("no other file")
 
     let child = start(this, &["say"], None, Streams.Shared)?
     assert(child.wait()? == Ended.Exited(0))
@@ -131,7 +132,7 @@ fn arguments(heap: Heap, this: &Str) -> Result[(), IoError]
     }
     let given = run(heap, this, &args, None)?
     assert(given.output.as_str() == expected.as_str())
-    print("${args.len() - 1} arguments")
+    Out.print("${args.len() - 1} arguments")
 }
 
 /// A child has the variables of this program, but for those that are given for it.
@@ -187,13 +188,13 @@ fn variables(heap: Heap, this: &Str) -> Result[(), IoError]
             Err(why) => assert(why == IoError.InvalidArgument),
         }
     }
-    let name = if target().os == Os.Windows { "cmd" } else { "sh" }
+    let name = if target.os == Os.Windows { "cmd" } else { "sh" }
     let found = find_program(heap, name) catch _ { panic("not UTF-8") }
     let found = found.move() else { panic("each system has it") }
     assert(is_absolute(found.as_str()))
     assert((stem(found.as_str()) else "") == name)
     assert(find_program(heap, "no such program") == Ok(None))
-    print("variables")
+    Out.print("variables")
 }
 
 fn ends(heap: Heap, this: &Str) -> Result[(), IoError]
@@ -206,18 +207,14 @@ fn ends(heap: Heap, this: &Str) -> Result[(), IoError]
     assert(given.error.as_str().contains("panic: it was asked to"))
     let given = run(heap, this, &["crash"], None)?
     // 0xc0000005 is an access violation, and 11 is `SIGSEGV`.
-    let crashed = if target().os == Os.Windows {
-        Ended.Exited(0xc0000005)
-    } else {
-        Ended.Killed(11)
-    }
+    let crashed = if target.os == Os.Windows { Ended.Exited(0xc0000005) } else { Ended.Killed(11) }
     assert(given.ended == crashed)
-    if target().os != Os.Windows {
+    if target.os != Os.Windows {
         // This program ignores `SIGPIPE`, 13, and a child does not, or the shell would go on.
         let child = start("/bin/sh", &["-c", "kill -13 $$"], None, Streams.Shared)?
         assert(child.wait()? == Ended.Killed(13))
     }
-    print("each end")
+    Out.print("each end")
 }
 
 /// More than a pipe holds, on both outputs at once.
@@ -230,7 +227,7 @@ fn much(heap: Heap, this: &Str) -> Result[(), IoError]
     // Nobody reads it, and it ends.
     let child = start(this, &["much"], None, Streams.Read)?
     assert(child.wait()? == Ended.Exited(0))
-    print("more than a pipe holds")
+    Out.print("more than a pipe holds")
 }
 
 fn late(this: &Str) -> Result[(), IoError]
@@ -256,10 +253,10 @@ fn late(this: &Str) -> Result[(), IoError]
     let ended = child.stop()?
     assert(read == Ok(ChildRead.Ended))
     assert(ended == Ended.Exited(5))
-    print("late, and stopped")
+    Out.print("late, and stopped")
 }
 
-comptime KILLED = if target().os == Os.Windows { Ended.Exited(1) } else { Ended.Killed(9) }
+comptime KILLED = if target.os == Os.Windows { Ended.Exited(1) } else { Ended.Killed(9) }
 
 fn folders(heap: Heap, this: &Str) -> Result[(), IoError]
         uses Fs, Out, Processes {
@@ -273,7 +270,7 @@ fn folders(heap: Heap, this: &Str) -> Result[(), IoError]
     let whole = Fs.real_path(heap, this)?
     let given = run(heap, whole.as_str(), &["folder"], Some("inside"))?
     assert(given.output.as_str().trim() == real.as_str())
-    print("a folder of its own")
+    Out.print("a folder of its own")
 }
 
 /// A child that leaves one behind, which has its outputs and writes to them.
@@ -284,7 +281,7 @@ fn left_behind(heap: Heap, this: &Str) -> Result[(), IoError]
     assert(given.output.as_str().starts_with("left\n"))
     assert(given.ended == Ended.Exited(101))
     assert(Clock.now() - start_at < Duration(ns: 5_000_000_000))
-    print("one that leaves another behind")
+    Out.print("one that leaves another behind")
 }
 
 fn many(heap: Heap, this: &Str) -> Result[(), IoError]
@@ -298,7 +295,7 @@ fn many(heap: Heap, this: &Str) -> Result[(), IoError]
         count.add(1).drop()
     })
     assert(count.load() == 64)
-    print("64 at once")
+    Out.print("64 at once")
 }
 
 fn nest(heap: Heap, this: &Str, left: u64) -> Result[(), IoError]
@@ -328,10 +325,10 @@ fn not_started(this: &Str) -> Result[(), IoError]
     // `cmd.exe` would run it, whether or not it is there.
     for program in &["a.bat", "a.CMD", "a.bat. ."] {
         let why = why_not(*program, &[], None, Streams.Read)
-        let is_windows = target().os == Os.Windows
+        let is_windows = target.os == Os.Windows
         assert(why == (if is_windows { IoError.InvalidPath } else { IoError.NotFound }))
     }
-    print("each that does not start")
+    Out.print("each that does not start")
 }
 
 fn why_not(program: &Str, args: &[&Str], folder: Option[&Str], streams: Streams) -> IoError

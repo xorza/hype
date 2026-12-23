@@ -7,7 +7,7 @@ dependencies = (std: (path: "../library/std"))
 // A list of more nodes than one run of the program's pool holds, summed and freed, and a block
 // larger than any of its runs.
 use std.alloc.{Alloc, Heap}
-use std.out.{Out, print}
+use std.out.Out
 
 struct Node { value: i64, next: Option[*mut Node] }
 
@@ -32,9 +32,9 @@ fn main(heap: Heap)
             None => break,
         }
     }
-    print(sum)
+    Out.print(sum)
     let large: *mut i64 = heap.alloc(100_000, 8).cast()
     unsafe { *large.add(12_499) = 7 }
-    print(unsafe { *large.add(12_499) })
+    Out.print(unsafe { *large.add(12_499) })
     unsafe { heap.free(large.cast(), 100_000, 8) }
 }

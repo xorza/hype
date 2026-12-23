@@ -4,11 +4,11 @@ allow_unsafe = ["hype.std"]
 dependencies = (std: (path: "../library/std"))
 //- main
 // The status `main` returns, once what it deferred has run.
-use std.out.{Out, print}
+use std.out.Out
 
 fn told(n: i64)
         uses Out {
-    print(n)
+    Out.print(n)
 }
 
 fn main() -> u8

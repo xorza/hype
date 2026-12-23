@@ -3,7 +3,7 @@ name = "corpus.panic_shift_width"
 allow_unsafe = ["hype.std"]
 dependencies = (std: (path: "../library/std"))
 //- main
-use std.out.{Out, print}
+use std.out.Out
 
 fn shl(a: u8, b: u8) -> u8 {
     a << b
@@ -11,8 +11,8 @@ fn shl(a: u8, b: u8) -> u8 {
 
 fn main()
         uses Out {
-    print(1_i64)
+    Out.print(1_i64)
     shl(1, 7).drop()
     shl(1, 8).drop()
-    print(2_i64)
+    Out.print(2_i64)
 }

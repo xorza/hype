@@ -6,16 +6,16 @@ dependencies = (std: (path: "../library/std"), shapes: (path: "shapes"))
 // The library's `not_implemented` is a whole body of any type. A program that calls it builds, and
 // ends at the line it comes to. The calls are a dependency's, whose warnings are not told.
 use shapes.shape.{Shape, Square, load}
-use std.out.{Out, print}
+use std.out.Out
 
 fn main()
         uses Out {
     let square = Square(side: 3)
-    print(square.area())
+    Out.print(square.area())
     if square.area() == 8 {
         load("a").drop()
     }
-    print(square.name())
+    Out.print(square.name())
 }
 //- shapes/package
 name = "corpus.shapes"

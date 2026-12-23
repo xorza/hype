@@ -24,7 +24,7 @@ export struct ImplBlock {
 /// What an `impl` block gives.
 @derive(Copy, Eq)
 export enum ImplOf {
-    /// The functions of a type, with no trait.
+    /// The functions of a type or of an effect, with no trait.
     Ty(
         mark: ImplMark,
         /// The type, read once every module's names are known.
@@ -67,6 +67,8 @@ export enum Owner {
     ArrayTy,
     /// `*T` or `*mut T`, under `@lang`, for every type it points to.
     Ptr(value: Mutability),
+    /// An effect, which is no type: its functions are called by its name, and have no `Self`.
+    Effect(def: DefId),
 }
 
 impl ImplBlock {

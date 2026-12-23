@@ -2,7 +2,7 @@
 //! Two lines.
 // a comment before the first item
 
-@when( target().os==Os.Linux )  module
+@when( target.os==Os.Linux )  module
 use  std . vec . Vec
 use std.alloc.Heap // the heap
 use b.c

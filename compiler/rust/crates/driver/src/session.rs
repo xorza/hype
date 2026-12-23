@@ -6,11 +6,11 @@ use std::path::PathBuf;
 use std::process::ExitCode;
 
 use codegen::CodegenError;
-use manifest::Manifest;
 use sema::{ExternCall, InstanceId, Machine, Outcome, PackageId, Program};
 use source::Severity;
 use target::{Os, Target};
 
+use crate::destination;
 use crate::error::{BuildError, InterpretError, LoadError};
 use crate::package_loader::PackageLoader;
 use crate::system::System;
@@ -68,14 +68,10 @@ impl Session {
         errors.count()
     }
 
-    /// The name of a package's executable. For a program that is checked and has no error.
-    pub(crate) fn executable_name(&self, package: PackageId) -> &str {
-        self.manifest(package).executable_name()
-    }
-
-    fn manifest(&self, package: PackageId) -> &Manifest {
-        let manifest = self.program.package(package).manifest();
-        manifest.expect("a program with no error has its manifests")
+    /// Where a package's executable goes when no path is named. For a program that is checked and has
+    /// no error.
+    pub(crate) fn destination(&self, package: PackageId) -> Result<PathBuf, LoadError> {
+        destination::of_program(&self.program, package)
     }
 
     /// The function a package's program starts at, where it has one. For a program that is

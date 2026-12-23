@@ -49,6 +49,13 @@ pub(crate) fn is_member(member: &Member, inner: &Path) -> bool {
     member.path.split('/').eq(inner.iter())
 }
 
+/// Whether the package in the folder `package` has a module `main`, so a command takes it for a
+/// program.
+pub(crate) fn has_program(package: &Path) -> Result<bool, LoadError> {
+    let main = package.join(Module::FOLDER).join("main");
+    exists(&main.with_extension(Module::EXTENSION))
+}
+
 /// Whether there is a file at `path`.
 pub(crate) fn exists(path: &Path) -> Result<bool, LoadError> {
     match path.try_exists() {

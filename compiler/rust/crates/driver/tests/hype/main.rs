@@ -94,8 +94,8 @@ Options of check, interpret and build:
                           where none is named
 
 Options of build:
-  --output <path>         Where the executable is written: build/<target>/<package> in the
-                          package where none is named
+  --output <path>         Where the executable is written: build/<target>/<name> in the
+                          package's folder, or its workspace's, where none is named
 
 What follows `--` goes to the program that interpret runs.
 
@@ -782,13 +782,12 @@ fn a_variable_is_found_by_its_name() {
     const PROGRAM: &str = r#"
 use std.env.Env
 use std.out.Out
-use std.out.print
 
 fn show(name: &Str) uses Env, Out {
     match Env.var(name) {
-        Ok(Some(value)) => print(value),
-        Ok(None) => print("none"),
-        Err(_) => print("not UTF-8"),
+        Ok(Some(value)) => Out.print(value),
+        Ok(None) => Out.print("none"),
+        Err(_) => Out.print("not UTF-8"),
     }
 }
 
@@ -921,16 +920,16 @@ allow_unsafe = ["hype.std"]
 dependencies = (std: (path: "../library/std"))
 //- main
 use std.alloc.Heap
-use std.input.{In, read_text}
+use std.input.In
 use std.io_error.IoError
-use std.out.{Out, print}
+use std.out.Out
 
 fn main(heap: Heap) -> Result[(), IoError] uses In, Out {
     mut first = [0_u8, 0, 0, 0]
     let count = In.read(&mut first)?
-    print("${count}: ${first[0]}")
-    let rest = read_text(heap)?
-    print("${rest.len()}: ${rest}")
+    Out.print("${count}: ${first[0]}")
+    let rest = In.read_text(heap)?
+    Out.print("${rest.len()}: ${rest}")
 }
 "#;
     let (name, above) = package("input", "input.hype", PROGRAM);
@@ -978,13 +977,13 @@ allow_unsafe = [\"hype.std\"]
 dependencies = (std: (path: \"../library/std\"))
 //- main
 use std.io_error.IoError
-use std.out.{Out, print}
+use std.out.Out
 
 fn main() uses Out {
     if Out.write(\"1\") == Err(IoError.BrokenPipe) {
         Out.write_error(\"nobody reads\\n\").drop()
     }
-    print(1_i64)
+    Out.print(1_i64)
 }
 ",
     );
@@ -997,7 +996,7 @@ fn main() uses Out {
         drop(reader);
         let error = "\
 nobody reads
-hype.std/src/out.hype:24:23: panic: nothing more is printed: the pipe is closed
+hype.std/src/out.hype:25:27: panic: nothing more is printed: the pipe is closed
 ";
         let run = ended(command.stdout(writer), &above);
         assert_eq!(run, gave(101, "", error), "{command:?}");
@@ -1334,8 +1333,8 @@ fn a_command_in_a_workspace_takes_its_members() {
     }
 
     // Each program is what it is where its package is built alone.
+    let folder = root.join("build").join(&host);
     let program = |package: &str| {
-        let folder = root.join(package).join("build").join(&host);
         let program = folder.join(executable_name(package, &host));
         let bytes = fs::read(&program).unwrap();
         fs::remove_file(program).unwrap();
@@ -1343,10 +1342,46 @@ fn a_command_in_a_workspace_takes_its_members() {
     };
     assert_eq!(bootstrap(&root, &["build"]), gave(0, "", ""));
     let together = ["app", "tool"].map(program);
-    for package in ["app", "tool"] {
-        assert_eq!(bootstrap(&root, &["build", package]), gave(0, "", ""));
-    }
+    // They go to one folder, from wherever one is built.
+    assert_eq!(bootstrap(&root, &["build", "app"]), gave(0, "", ""));
+    assert_eq!(bootstrap(&root.join("tool"), &["build"]), gave(0, "", ""));
     assert_eq!(together, ["app", "tool"].map(program));
+    assert!(!root.join("app/build").exists());
+    // A package that is not listed keeps its own.
+    assert_eq!(bootstrap(&root, &["build", "alone"]), gave(0, "", ""));
+    fs::metadata(root.join("alone/build").join(&host)).unwrap();
+
+    // No two members write one file, whether one is built or all, unless a path is named.
+    let manifest = fs::read_to_string(root.join("tool/package.hype")).unwrap();
+    let executable = |name: &str| {
+        let text = format!("{manifest}executable = \"{name}\"\n");
+        fs::write(root.join("tool/package.hype"), text).unwrap();
+    };
+    executable("app");
+    let shared = |first: &str, second: &str, workspace: &str| {
+        let text = format!(
+            "{workspace}: error: the executables of `mona.{first}` and `mona.{second}` are both \
+             `app`: an `executable` in the manifest of one names it another way\n"
+        );
+        gave(1, "", &text)
+    };
+    let file = "workspace.hype";
+    assert_eq!(bootstrap(&root, &["build"]), shared("app", "tool", file));
+    assert_eq!(
+        bootstrap(&root, &["build", "tool"]),
+        shared("tool", "app", file)
+    );
+    let above_file = "../workspace.hype";
+    let from_tool = bootstrap(&root.join("tool"), &["build"]);
+    assert_eq!(from_tool, shared("tool", "app", above_file));
+    let named = ["build", "tool", "--output", "tool.exe"];
+    assert_eq!(bootstrap(&root, &named), gave(0, "", ""));
+    executable("lib");
+    // `lib` has no program, so its name is free.
+    assert_eq!(bootstrap(&root, &["build"]), gave(0, "", ""));
+    program("lib");
+    program("app");
+    fs::write(root.join("tool/package.hype"), manifest).unwrap();
 
     // Two programs: a command that takes one is told which.
     let several = "workspace.hype: error: several members have a program: `app`, `tool`: the \

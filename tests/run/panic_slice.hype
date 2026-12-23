@@ -3,7 +3,7 @@ name = "corpus.panic_slice"
 allow_unsafe = ["hype.std"]
 dependencies = (std: (path: "../library/std"))
 //- main
-use std.out.{Out, print}
+use std.out.Out
 
 fn total(xs: &[i64], count: usize) -> i64 {
     mut sum = 0_i64
@@ -21,7 +21,7 @@ fn main()
     let xs = [1_i64, 2, 3]
     mut end = 3_usize
     loop {
-        print(total(&xs[1..end], end - 1))
+        Out.print(total(&xs[1..end], end - 1))
         end += 1
     }
 }

@@ -3,7 +3,7 @@ name = "corpus.panic_mul_u32"
 allow_unsafe = ["hype.std"]
 dependencies = (std: (path: "../library/std"))
 //- main
-use std.out.{Out, print}
+use std.out.Out
 
 fn mul(a: u32, b: u32) -> u32 {
     a * b
@@ -11,8 +11,8 @@ fn mul(a: u32, b: u32) -> u32 {
 
 fn main()
         uses Out {
-    print(1_i64)
+    Out.print(1_i64)
     mul(65535, 65537).drop()
     mul(65536, 65536).drop()
-    print(2_i64)
+    Out.print(2_i64)
 }

@@ -1,0 +1,75 @@
+src/main.hype:10:8: error: `write` is already declared
+    fn write(text: &Str) { }
+       ^^^^^
+src/main.hype:5:8: note: declared here
+    fn write(self: &Self, text: &Str)
+       ^^^^^
+src/main.hype:12:8: error: `once` is already declared
+    fn once() { }
+       ^^^^
+src/main.hype:11:8: note: declared here
+    fn once() uses Log { Log.flush() }
+       ^^^^
+src/main.hype:13:22: error: an `impl` block of an effect has no `Self`: a function that takes one is an operation, which the effect declares
+    fn method(self: &Self) { }
+                     ^^^^
+src/main.hype:14:18: error: an `impl` block of an effect has no `Self`: a function that takes one is an operation, which the effect declares
+    fn made() -> Self { }
+                 ^^^^
+src/main.hype:15:19: error: `Log.silent` does not declare `Log`, which `Log.flush` uses
+    fn silent() { Log.flush() }
+                  ^^^^^^^^^^^
+src/main.hype:18:9: error: an `impl` block of an effect takes no generic parameters: each of its functions has its own
+impl[T] Log { fn generic(x: T) { } }
+        ^^^
+src/main.hype:20:6: error: `Log` takes 0 generic arguments, and 1 is written
+impl Log[i32] { fn given() { } }
+     ^^^^^^^^
+src/main.hype:23:6: error: `@lang` marks a block of a built-in type: the functions of a struct, an enum or an effect are in a block with no marker
+impl Log { fn marked() { } }
+     ^^^
+src/main.hype:25:1: error: an `unsafe impl` is of an `unsafe trait` alone
+unsafe impl Log { fn unsure() { } }
+^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+src/main.hype:28:6: error: the functions of a type or an effect are written in the module that declares it, and `Far` is declared in another
+impl Far { fn near() { } }
+     ^^^
+src/other.hype:1:15: note: declared here
+export effect Far { fn go(self: &Self) }
+              ^^^
+src/main.hype:30:6: error: expected a type
+impl Trait { fn of_trait() { } }
+     ^^^^^
+src/main.hype:38:8: error: `once` is no item of the effect
+    fn once(self: &Self) { }
+       ^^^^
+src/main.hype:4:8: note: the effect is declared here
+effect Log {
+       ^^^
+src/main.hype:43:5: error: `calls` does not declare `Log`, which `Log.once` uses
+    Log.once()
+    ^^^^^^^^^^
+src/main.hype:48:9: error: `dyn Log` has no method `once`
+    log.once()
+        ^^^^
+src/main.hype:49:5: error: this takes no generic arguments
+    Log[i32].once()
+    ^^^^^^^^^^^^^^^
+src/main.hype:50:9: error: `Log` has no method `missing`
+    Log.missing()
+        ^^^^^^^
+src/main.hype:51:17: error: expected a value
+    let value = Log.once
+                ^^^
+src/main.hype:52:9: error: `hidden` is private to its module
+    Far.hidden()
+        ^^^^^^
+src/other.hype:6:8: note: declared here
+    fn hidden() { }
+       ^^^^^^
+src/main.hype:53:5: error: expected 0 arguments, found 1
+    Far.seen(1)
+    ^^^^^^^^^^^
+src/main.hype:54:11: error: `Quiet` has no method `once`
+    Quiet.once(&Quiet())
+          ^^^^

@@ -1586,8 +1586,8 @@ impl<'a> Lowerer<'a> {
         mark: usize,
         call: ExprId,
     ) -> Rvalue {
-        if intrinsic == Intrinsic::Target {
-            return self.target(self.ty(call), self.hir.nodes[call]);
+        if let Intrinsic::TargetOs | Intrinsic::TargetArch = intrinsic {
+            return self.target(intrinsic, self.ty(call));
         }
         // The bytes at the place, whatever its type: `Operand::Copy`, as rustc lowers
         // `ptr::read`.
@@ -1652,9 +1652,11 @@ impl<'a> Lowerer<'a> {
             },
             Intrinsic::Address => Rvalue::Address(args[0]),
             Intrinsic::FromAddress => Rvalue::FromAddress(args[0]),
-            Intrinsic::Target | Intrinsic::Read | Intrinsic::Write | Intrinsic::Len => {
-                unreachable!("made above")
-            }
+            Intrinsic::TargetOs
+            | Intrinsic::TargetArch
+            | Intrinsic::Read
+            | Intrinsic::Write
+            | Intrinsic::Len => unreachable!("made above"),
             Intrinsic::OutOfMemory
             | Intrinsic::Unreachable
             | Intrinsic::NotImplemented
@@ -1706,38 +1708,20 @@ impl<'a> Lowerer<'a> {
         self.part(reference, Projection::Deref)
     }
 
-    /// The library's `Target`, `ty`, of what the program is compiled for, at `node`: each
-    /// of its fields the variant of the position the compiler's has, as the shapes hold them
-    /// in one order.
-    fn target(&mut self, ty: TyId, node: NodeId) -> Rvalue {
+    /// The system or the architecture the program is compiled for, of the library's `Os` or `Arch`,
+    /// `ty`: the variant of the position the compiler's has, as the shapes hold them in one order.
+    fn target(&mut self, asked: Intrinsic, ty: TyId) -> Rvalue {
         let Target { arch, os } = self.program.target();
-        let position = |found: Option<usize>| {
-            index::from_usize(found.expect("each arch and system is among them"))
+        let position = if asked == Intrinsic::TargetOs {
+            Os::ALL.iter().position(|&it| it == os)
+        } else {
+            Arch::ALL.iter().position(|&it| it == arch)
         };
-        let variants = [
-            position(Arch::ALL.iter().position(|&it| it == arch)),
-            position(Os::ALL.iter().position(|&it| it == os)),
-        ];
-        let mark = self.operand_stack.len();
-        for (nth, variant) in (0..).zip(variants) {
-            let ty = self.program.field(ty, nth).ty;
-            let value = self.temp(ty, node);
-            let no_fields = self.operands.intern(&[]);
-            self.push(
-                value,
-                Rvalue::Variant {
-                    ty,
-                    variant,
-                    fields: no_fields,
-                },
-                node,
-            );
-            let read = self.read(value, ty);
-            self.operand_stack.push(read);
+        Rvalue::Variant {
+            ty,
+            variant: index::from_usize(position.expect("each arch and system is among them")),
+            fields: self.operands.intern(&[]),
         }
-        let fields = self.operands.intern(&self.operand_stack[mark..]);
-        self.operand_stack.truncate(mark);
-        Rvalue::Aggregate { ty, fields }
     }
 
     /// A struct, tuple or variant value: its fields' values in the order written, then the

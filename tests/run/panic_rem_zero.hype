@@ -3,7 +3,7 @@ name = "corpus.panic_rem_zero"
 allow_unsafe = ["hype.std"]
 dependencies = (std: (path: "../library/std"))
 //- main
-use std.out.{Out, print}
+use std.out.Out
 
 fn rem(a: u16, b: u16) -> u16 {
     a % b
@@ -11,8 +11,8 @@ fn rem(a: u16, b: u16) -> u16 {
 
 fn main()
         uses Out {
-    print(1_i64)
+    Out.print(1_i64)
     rem(7, 2).drop()
     rem(7, 0).drop()
-    print(2_i64)
+    Out.print(2_i64)
 }

@@ -5,7 +5,7 @@ dependencies = (std: (path: "../library/std"))
 //- main
 // Ranges with their end, counted through and taken of a slice and of a text, and an index that
 // leaves out where one starts or ends.
-use std.out.{Out, print}
+use std.out.Out
 use std.panic.assert
 use std.range.RangeInclusive
 
@@ -42,7 +42,7 @@ fn main()
     }
     assert(total == -128)
     for bit in -1_i1..=0 {
-        print(bit)
+        Out.print(bit)
     }
 
     assert(count(3..=3) == 1)
@@ -57,7 +57,7 @@ fn main()
         if n == 4 {
             break
         }
-        print(n)
+        Out.print(n)
     }
 
     mut xs = [1_i32, 2, 4, 8]
@@ -73,8 +73,8 @@ fn main()
     assert(sum(&xs) == 16)
 
     let text = "añb"
-    print(&text[1..])
-    print(&text[..3])
-    print(&text[1..=2])
-    print(&text[..=2])
+    Out.print(&text[1..])
+    Out.print(&text[..3])
+    Out.print(&text[1..=2])
+    Out.print(&text[..=2])
 }

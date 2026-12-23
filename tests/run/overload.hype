@@ -5,11 +5,11 @@ dependencies = (std: (path: "../library/std"))
 //- main
 use std.cmp.{Eq, Ord, Ordering}
 use std.ops.{Add, AddAssign, Index, IndexMut, Mul, MulAssign, Neg}
-use std.out.{Out, print}
+use std.out.Out
 
 fn say(x: i64)
         uses Out {
-    print(x)
+    Out.print(x)
 }
 
 fn say_bool(x: bool)

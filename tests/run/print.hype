@@ -9,7 +9,7 @@ dependencies = (std: (path: "../library/std"))
 use std.alloc.Heap
 use std.io_error.IoError
 use std.marker.Sync
-use std.out.{Out, print}
+use std.out.Out
 use std.string.String
 
 struct Written { count: *mut usize, longest: *mut usize }
@@ -39,29 +39,29 @@ fn writes(text: &Str)
     mut count = 0_usize
     mut longest = 0_usize
     with Out = Written(count: &mut count, longest: &mut longest) {
-        print(text)
+        Out.print(text)
     }
-    print("${count} of ${longest} at most")
+    Out.print("${count} of ${longest} at most")
 }
 
 fn main(heap: Heap)
         uses Out {
-    print(true)
-    print('é')
-    print(-5_i8)
-    print(0.1_f64)
-    print("a text")
+    Out.print(true)
+    Out.print('é')
+    Out.print(-5_i8)
+    Out.print(0.1_f64)
+    Out.print("a text")
     let name = "Ann"
-    print("${name}: ${7_u8}")
+    Out.print("${name}: ${7_u8}")
 
     mut line = String.from(heap, 12_i64)
     line.append('é')
     line.append("; ${name}")
     line.append(false)
-    print(line.as_str())
-    print(line.len())
-    print(String.from(heap, "").is_empty())
-    print(line.move())
+    Out.print(line.as_str())
+    Out.print(line.len())
+    Out.print(String.from(heap, "").is_empty())
+    Out.print(line.move())
 
     // 511 bytes and the line end fill the buffer, and one more byte is a write of its own.
     mut long = String.new(heap)
@@ -74,6 +74,6 @@ fn main(heap: Heap)
     // A piece the buffer has no room for is written as it is, a character never in two.
     long.append('é')
     writes(long.as_str())
-    print(long.as_str())
-    print("${long}${long}")
+    Out.print(long.as_str())
+    Out.print("${long}${long}")
 }

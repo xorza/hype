@@ -4,7 +4,7 @@ allow_unsafe = ["hype.std"]
 dependencies = (std: (path: "../library/std"))
 //- main
 use std.alloc.Heap
-use std.out.{Out, print}
+use std.out.Out
 use std.string.String
 struct Vec2 { x: f32, y: f32 }
 enum Either { Is(n: &i32), In(n: &(n: i32)) }
@@ -15,7 +15,7 @@ fn describe(s: &Shape) -> f32
         uses Out {
     match s {
         Shape.Circle(r:, name:) => {
-            print("${name}")
+            Out.print("${name}")
             *r
         },
         Shape.Many(of: Vec2(x:, y:), n: 3) => *x + *y,
@@ -61,39 +61,39 @@ fn apply(f: &mut fn()) {
 fn main(heap: Heap)
         uses Out {
     mut c = Shape.Circle(r: 1.0, name: String.from(heap, "one"))
-    print(describe(&c))
+    Out.print(describe(&c))
     grow(&mut c, heap)
-    print(describe(&c))
-    print(name_of(&c).len())
+    Out.print(describe(&c))
+    Out.print(name_of(&c).len())
     mut m = Shape.Many(of: Vec2(x: 1.0, y: 2.0), n: 1)
     grow(&mut m, heap)
-    print(describe(&m))
+    Out.print(describe(&m))
     let pair = (a: 1_i32, b: String.from(heap, "bb"))
     let (a: c1, b: d) = &pair
-    print("${*c1} ${d}")
-    print(longest(&Some(String.from(heap, "four"))))
-    print(longest(&None))
+    Out.print("${*c1} ${d}")
+    Out.print(longest(&Some(String.from(heap, "four"))))
+    Out.print(longest(&None))
     mut v = Vec2(x: 0.5, y: 0.25)
-    print(part(&Some(&mut v)))
-    print(small(&1))
+    Out.print(part(&Some(&mut v)))
+    Out.print(small(&1))
     mut held = Some(&mut v)
     match held.move() {
         Some(Vec2(x:, y:)) => { *x = 4.0 },
         None => { },
     }
-    print(v.x)
+    Out.print(v.x)
     apply(|| {
         match &mut v {
             Vec2(x:, y:) => { *y = 8.0 },
         }
     })
-    print(v.y)
+    Out.print(v.y)
     mut pairs = [(k: 1_i32, name: "a"), (k: 2, name: "b")]
     for (k:, name:) in &mut pairs {
         *k += *k
     }
     for (k:, name:) in &pairs {
-        print("${*k} ${*name}")
+        Out.print("${*k} ${*name}")
     }
     // A side may bind a part behind a reference, or one that is a reference.
     let one = 1_i32
@@ -101,7 +101,7 @@ fn main(heap: Heap)
     let both = [Either.Is(&one), Either.In(&two)]
     for e in &both {
         match *e {
-            Either.Is(n) | Either.In((n:)) => print(*n),
+            Either.Is(n) | Either.In((n:)) => Out.print(*n),
         }
     }
 }

@@ -1,9 +1,10 @@
 //! The functions of `kernel32.dll` the library calls, by the names C has them under. A handle is
 //! an `isize`, a pointer that is always null a `usize`, and a `BOOL` an `i32`.
 
-@when(target().os == Os.Windows) module
+@when(target.os == Os.Windows) module
 
-use target.{Os, target}
+use target
+use target.Os
 
 pub(parent) unsafe extern fn AcquireSRWLockExclusive(lock: *mut u64)
 pub(parent) unsafe extern fn CancelIoEx(file: isize, overlapped: *mut u64) -> i32

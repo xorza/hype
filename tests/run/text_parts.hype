@@ -5,7 +5,7 @@ allow_unsafe = ["hype.std"]
 dependencies = (std: (path: "../library/std"))
 //- main
 // Parts of a text, by its bytes: from and to each place where a character starts, and the end.
-use std.out.{Out, print}
+use std.out.Out
 
 struct Token { text: &Str }
 
@@ -17,7 +17,7 @@ comptime NAME_LEN = middle("[name]").len()
 
 fn shown(text: &Str)
         uses Out {
-    print("[${text}] ${text.len()}")
+    Out.print("[${text}] ${text.len()}")
 }
 
 fn main()
@@ -36,5 +36,5 @@ fn main()
     shown(token.text)
     shown(&token.text[1..3])
     shown(&(&token.text[1..4])[1..3])
-    print(NAME_LEN)
+    Out.print(NAME_LEN)
 }

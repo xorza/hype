@@ -11,12 +11,12 @@ dependencies = (std: (path: "../library/std"))
 use std.alloc.Heap
 use std.box.Box
 use std.ops.Destroy
-use std.out.{Out, print}
+use std.out.Out
 use std.string.String
 
 fn say(x: i64)
         uses Out {
-    print(x)
+    Out.print(x)
 }
 
 struct Player { hp: i64 }

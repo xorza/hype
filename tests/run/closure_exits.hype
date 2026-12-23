@@ -6,7 +6,7 @@ dependencies = (std: (path: "../library/std"))
 // `return`, `?` and `fail` leave the closure they are written in, and the function around it goes on.
 use std.alloc.Heap
 use std.convert.From
-use std.out.{Out, print}
+use std.out.Out
 use std.string.String
 use std.vec.Vec
 
@@ -75,7 +75,7 @@ fn above(values: &[i64], least: i64) -> Option[i64] {
 
 fn say(text: &Str)
         uses Out {
-    print(text)
+    Out.print(text)
 }
 
 fn each(values: &[i64], f: &mut fn(i64)) {
@@ -104,21 +104,25 @@ fn nested(values: &[i64]) -> i64 {
 
 fn main(heap: Heap)
         uses Out {
-    print("${doubled(&[5])} ${doubled(&[7])} ${doubled(&[8])} ${doubled(&[])} ${doubled(&[-3])}")
+    Out.print(
+        "${doubled(&[5])} ${doubled(&[7])} ${doubled(&[8])} ${doubled(&[])} ${doubled(&[-3])}",
+    )
 
     // An error of another type is converted into the closure's.
     let wrapped: Result[i64, Wrapped] = made(|| read(&[-9])? + 1)
     match wrapped.move() {
-        Ok(value) => print(value),
-        Err(Wrapped(inner:)) => print(named(inner.move())),
+        Ok(value) => Out.print(value),
+        Err(Wrapped(inner:)) => Out.print(named(inner.move())),
     }
 
     // Success is wrapped once: the inner `Err` is a value.
     let inside: Result[Result[i64, ReadError], ReadError] = made(|| Ok(Err(ReadError.Empty)))
-    print(if inside is Ok(Err(_)) { "a value" } else { "an error" })
+    Out.print(if inside is Ok(Err(_)) { "a value" } else { "an error" })
 
-    print("${above(&[1, 5, 9], 4) else 0} ${above(&[1, 5, 9], 9) else 0} ${above(&[], 9) else 0}")
-    print(nested(&[1, 2, 3, 4, 5]))
+    Out.print(
+        "${above(&[1, 5, 9], 4) else 0} ${above(&[1, 5, 9], 9) else 0} ${above(&[], 9) else 0}",
+    )
+    Out.print(nested(&[1, 2, 3, 4, 5]))
 
     // What the closure defers and holds ends on each way out.
     for values in &[Vec.from_slice(heap, &[3_i64]), Vec.new(heap)] {
@@ -129,6 +133,6 @@ fn main(heap: Heap)
             say(held.as_str())
             n
         }) catch _ { 0 }
-        print(n)
+        Out.print(n)
     }
 }

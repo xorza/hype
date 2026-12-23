@@ -3,13 +3,13 @@ name = "corpus.panic_division"
 allow_unsafe = ["hype.std"]
 dependencies = (std: (path: "../library/std"))
 //- main
-use std.out.{Out, print}
+use std.out.Out
 
 fn main()
         uses Out {
     mut by = 2_i64
     loop {
-        print(100 / by)
+        Out.print(100 / by)
         by -= 1
     }
 }

@@ -7,11 +7,11 @@ dependencies = (std: (path: "../library/std"))
 // Pointers run: made of references, moved by values, read and written through, cast to the
 // bytes they point to, and a type's size and alignment.
 use std.mem.{align_of, size_of}
-use std.out.{Out, print}
+use std.out.Out
 
 fn say(x: i64)
         uses Out {
-    print(x)
+    Out.print(x)
 }
 
 struct Point { x: i32, y: i64 }

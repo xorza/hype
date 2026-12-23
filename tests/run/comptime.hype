@@ -5,11 +5,11 @@ dependencies = (std: (path: "../library/std"))
 //- main
 use std.mem.size_of
 use std.ops.Destroy
-use std.out.{Out, print}
+use std.out.Out
 
 fn say(x: i64)
         uses Out {
-    print(x)
+    Out.print(x)
 }
 
 comptime COUNT = 5_usize
@@ -45,7 +45,7 @@ fn sum(xs: &[i64]) -> i64 {
 
 fn main()
         uses Out {
-    all(|n| print("end ${n}"))
+    all(|n| Out.print("end ${n}"))
 }
 
 fn all(say_end: &fn(i64))
@@ -58,7 +58,7 @@ fn all(say_end: &fn(i64))
     say(TOTAL)
     let origin = ORIGIN
     say(origin.x * 10 + origin.y)
-    print(NAME)
+    Out.print(NAME)
     comptime HALF = COUNT / 2
     comptime THIRD = SQUARES[HALF + 1]
     say(SQUARES[HALF] * 100 + THIRD)
@@ -89,19 +89,19 @@ fn all(say_end: &fn(i64))
         _ => say(1),
     }
     say(9)
-    print(kind[f32]())
-    print(kind[i64]())
-    print(sized[u8]())
-    print(sized[i64]())
+    Out.print(kind[f32]())
+    Out.print(kind[i64]())
+    Out.print(sized[u8]())
+    Out.print(sized[i64]())
     comptime if match COUNT {
         5 => true,
         _ => false,
     } {
         say(10)
     }
-    print(guarded[u8]())
-    print(guarded[i64]())
-    print(place(COUNT))
+    Out.print(guarded[u8]())
+    Out.print(guarded[i64]())
+    Out.print(place(COUNT))
 }
 
 // A destructor uses no effect. What its value holds may: a closure that prints, of the function

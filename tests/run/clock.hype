@@ -6,12 +6,12 @@ dependencies = (std: (path: "../library/std"))
 // The library's `Clock`: the system's does not go back, and one in its place says what it is
 // told.
 use std.clock.{Clock, Duration, Instant}
-use std.out.{Out, print}
+use std.out.Out
 use std.sync.Atomic
 
 fn say(x: i64)
         uses Out {
-    print(x)
+    Out.print(x)
 }
 
 fn elapsed(start: Instant) -> Duration

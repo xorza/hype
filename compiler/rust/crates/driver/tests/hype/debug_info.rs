@@ -297,7 +297,7 @@ fn a_step_of_a_body_begins_a_row() {
 #[ignore = "`cargo gate-self` runs it"]
 fn a_program_has_the_debug_info_of_its_whole_code() {
     const TOUR: &str = "examples/tour";
-    let root = COMPILER.ancestors().nth(6).unwrap();
+    let root = COMPILER.ancestors().nth(3).unwrap();
     let builds = TARGETS.map(|(target, mark)| {
         let package = if target == WINDOWS { PACKAGE } else { TOUR };
         (package, target, mark)

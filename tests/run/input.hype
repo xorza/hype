@@ -5,9 +5,9 @@ dependencies = (std: (path: "../library/std"))
 //- main
 // The standard input, which is empty here, and one in its place.
 use std.alloc.Heap
-use std.input.{In, read_text}
+use std.input.In
 use std.io_error.IoError
-use std.out.{Out, print}
+use std.out.Out
 use std.sync.Atomic
 
 /// Gives `bytes` two at a time.
@@ -31,9 +31,9 @@ impl In for Given {
 
 fn say(heap: Heap)
         uses In, Out {
-    match read_text(heap) {
-        Ok(text) => print("${text.len()} bytes: ${text}"),
-        Err(error) => print("${error}"),
+    match In.read_text(heap) {
+        Ok(text) => Out.print("${text.len()} bytes: ${text}"),
+        Err(error) => Out.print("${error}"),
     }
 }
 

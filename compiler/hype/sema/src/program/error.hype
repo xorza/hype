@@ -498,6 +498,8 @@ pub enum SemaError {
     /// A function of an effect that every implementation cannot be called with, or one of an
     /// implementation that declares an effect.
     OperationForm(why: OperationWhy, at: Location),
+    /// What an `impl` block of an effect cannot have.
+    EffectBlock(why: EffectBlockWhy, at: Location),
     /// `@default` on something else than an impl of an effect for a struct with no fields.
     DefaultForm(at: Location),
     /// A second impl of an effect marked `@default`.
@@ -819,6 +821,15 @@ pub enum EffectDynWhy {
     Behind,
     /// It has a mark, `+ Send`, which it is without one.
     Marked,
+}
+
+/// What an `impl` block of an effect cannot have.
+@derive(Copy, Eq)
+pub enum EffectBlockWhy {
+    /// Generic parameters of its own.
+    Generic,
+    /// A `Self`.
+    SelfName,
 }
 
 /// Why a function of an effect is no operation.
@@ -1228,7 +1239,7 @@ impl SemaError {
             .LangImplOfType(at) => (
                 message: String.from(
                     program.heap,
-                    "`@lang` marks a block of a built-in type: a struct's or an enum's functions are in a block with no marker",
+                    "`@lang` marks a block of a built-in type: the functions of a struct, an enum or an effect are in a block with no marker",
                 ),
                 location: at,
             ),
@@ -1678,7 +1689,7 @@ impl SemaError {
                 notes = note(program, "declared here", declared)
                 let message = String.from(
                     program.heap,
-                    "a type's methods are written in the module that declares it, and `${text_at(program, at)}` is declared in another",
+                    "the functions of a type or an effect are written in the module that declares it, and `${text_at(program, at)}` is declared in another",
                 )
                 (message: message.move(), location: at)
             },
@@ -2892,6 +2903,17 @@ impl SemaError {
             },
             .EffectTwice(at) => (
                 message: String.from(program.heap, "this effect is already in the list"),
+                location: at,
+            ),
+            .EffectBlock(why:, at:) => (
+                message: String.from(program.heap, match why {
+                    .Generic => {
+                        "an `impl` block of an effect takes no generic parameters: each of its functions has its own"
+                    },
+                    .SelfName => {
+                        "an `impl` block of an effect has no `Self`: a function that takes one is an operation, which the effect declares"
+                    },
+                }),
                 location: at,
             ),
             .OperationForm(why:, at:) => {

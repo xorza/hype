@@ -11,7 +11,7 @@ use std.cmp.Eq
 use std.fmt.Show
 use std.marker.{Copy, Send, Sync}
 use std.ops.Destroy
-use std.out.{Out, print}
+use std.out.Out
 use std.string.String
 use std.sync.{Atomic, AtomicValue, Mutex}
 use std.vec.Vec
@@ -31,7 +31,7 @@ fn ends[T: AtomicValue + Copy + Eq + Show](low: T, high: T)
         Ok(_) => "taken",
         Err(_) => "refused",
     }
-    print("${first} ${second} ${swapped} ${refused} ${taken} ${a.load()}")
+    Out.print("${first} ${second} ${swapped} ${refused} ${taken} ${a.load()}")
 }
 
 // A type of the program's own.
@@ -76,7 +76,7 @@ fn main(heap: Heap)
     ends(Level.Low, Level.High)
 
     let n = Atomic.new(2147483640_i32)
-    print("${n.add(7)} ${n.load()} ${n.sub(2147483647)} ${n.sub(5)} ${n.add(-6)} ${n.load()}")
+    Out.print("${n.add(7)} ${n.load()} ${n.sub(2147483647)} ${n.sub(5)} ${n.add(-6)} ${n.load()}")
 
     let total = Mutex.new(100_i64)
     twice(|by| total.lock(|t| *t += by))
@@ -89,7 +89,7 @@ fn main(heap: Heap)
         v.len()
     })
     let names = names.into_value()
-    print("${total.lock(|t| *t)} ${count} ${names[1].as_str()}")
+    Out.print("${total.lock(|t| *t)} ${count} ${names[1].as_str()}")
 
     // What a `Mutex` holds ends as it is replaced, and with the `Mutex`.
     let ended = Atomic.new(0_i64)
@@ -97,9 +97,9 @@ fn main(heap: Heap)
         let first = Mutex.new(Some(Loud(id: 1, ended: &ended)))
         let _second = Mutex.new(Some(Loud(id: 10, ended: &ended)))
         first.lock(|loud| *loud = None)
-        print(ended.load())
+        Out.print(ended.load())
     }
-    print(ended.load())
+    Out.print(ended.load())
 
     // A sum that does not fit leaves the number as it was, and panics.
     n.store(2147483647)

@@ -4,7 +4,7 @@ allow_unsafe = ["hype.std"]
 dependencies = (std: (path: "../library/std"))
 //- main
 // Numbers an instruction may hold itself, beside those it does not reach.
-use std.out.{Out, print}
+use std.out.Out
 
 fn sums(n: i64) -> i64 {
     let near = n + 4095 - 4096 + 0x7f_f000 - 0x123_456
@@ -85,16 +85,16 @@ fn main()
         uses Out {
     for n in &[0_i64, 1, -1, 1000, -123456789, 0x3fff_ffff_ffff] {
         let n = *n
-        print("${sums(n)} ${compared(n, u64.wrapping_from(n))}")
-        print("${bits(u64.wrapping_from(n))} ${wrapping(u64.wrapping_from(n))}")
-        print("${shifted(n, 201, -7)} ${quotients(n, 4000000000, -128)}")
+        Out.print("${sums(n)} ${compared(n, u64.wrapping_from(n))}")
+        Out.print("${bits(u64.wrapping_from(n))} ${wrapping(u64.wrapping_from(n))}")
+        Out.print("${shifted(n, 201, -7)} ${quotients(n, 4000000000, -128)}")
     }
-    print("${narrow(-2000, 60000)} ${narrow(5, 65)}")
-    print("${signed_bits(0x1234_5678)} ${signed_bits(-3)}")
-    print("${products(5, -9, 2863311530)} ${products(0, 1 << 40, 0)}")
+    Out.print("${narrow(-2000, 60000)} ${narrow(5, 65)}")
+    Out.print("${signed_bits(0x1234_5678)} ${signed_bits(-3)}")
+    Out.print("${products(5, -9, 2863311530)} ${products(0, 1 << 40, 0)}")
     mut list = [7_u16, 7, 7, 7]
     mut wide = [7_i64, 7, 7, 7]
     placed(&mut list, &mut wide, 1)
-    print("${list[0]} ${list[1]} ${list[2]} ${list[3]}")
-    print("${wide[0]} ${wide[1]} ${wide[2]} ${wide[3]}")
+    Out.print("${list[0]} ${list[1]} ${list[2]} ${list[3]}")
+    Out.print("${wide[0]} ${wide[1]} ${wide[2]} ${wide[3]}")
 }

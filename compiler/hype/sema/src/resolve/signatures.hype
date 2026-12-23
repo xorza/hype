@@ -13,6 +13,7 @@ use program.lang.LangItem
 use program.lang_shapes.LangTy
 use program.layouts.elem
 use program.lazy.Lazy
+use program.names.owner
 use program.regions.region_count
 use program.reported.Reported
 use program.result_source.result_of
@@ -24,7 +25,7 @@ use resolve.borrowed_from.{
     FromOf, FromParams, Returned, declared_sources, named_sources, reports_several,
 }
 use resolve.effect_uses.{effect_params_of, operation_form}
-use resolve.lang.{bytes_ptr, is_lang, is_lang_target, word_ptr}
+use resolve.lang.{bytes_ptr, is_lang, is_read_enum, word_ptr}
 use resolve.markers.{own_marker, refuse_marker}
 use resolve.reflection.holds
 use resolve.types.{reference, ty}
@@ -51,20 +52,18 @@ pub fn signature(resolver: &mut Resolver, def: DefId) -> Result[Signature, Repor
 
 fn read_signature(resolver: &mut Resolver, def: DefId) -> Result[Signature, Reported] {
     let function = resolver.program.defs[def]
-    // A function of a type is seen where it and the type both are; one of a block for no struct
-    // states nothing.
     let self_of = match resolver.self_of {
         Some(of) => Some(of?),
         None => None,
     }
     let declared = audience_of(resolver.program, def)
-    let audience = match self_of {
-        Some(.Ty(.Adt(owner))) => {
+    // A function of a type or of an effect is seen where it and its owner both are. A built-in type is
+    // seen everywhere, and a trait's items where it is.
+    let audience = match owner(resolver.program, def) {
+        Some(.Adt(owner) | .Effect(owner)) => {
             both(resolver.program, declared, audience_of(resolver.program, owner))
         },
-        // A built-in type is seen everywhere, and a trait's items where it is.
-        Some(.Ty(.Builtin(..) | .StrTy | .Slice | .ArrayTy | .Ptr(..)) | .Impl(..) | .Trait) |
-        None => declared,
+        Some(.Builtin(..) | .StrTy | .Slice | .ArrayTy | .Ptr(..)) | None => declared,
     }
     let self_ty = match self_of {
         Some(of) => Some(resolver.self_of_ty(of)),
@@ -260,12 +259,14 @@ pub(parent) fn intrinsic(
     let of = self_ty else text
     let shared = reference(resolver, Mutability.Shared, of)
     let mutable = reference(resolver, Mutability.Mutable, of)
-    if intrinsic == Intrinsic.Target {
+    if intrinsic is .TargetOs | .TargetArch {
+        let is_os = intrinsic == Intrinsic.TargetOs
+        let item = if is_os { LangItem.Os } else { LangItem.Arch }
         let is_shape = self_ty is None &&
             resolver.program.generics[def].is_empty() &&
             resolver.program.ty_lists.get(signature.params).is_empty() &&
             signature.safety == Safety.Safe &&
-            is_lang_target(resolver, signature.ret)
+            is_read_enum(resolver, item, signature.ret)
         return if is_shape {
             Ok(())
         } else {

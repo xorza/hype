@@ -4,7 +4,8 @@
 use alloc.Alloc
 use panic.assert
 use string.String
-use target.{Os, target}
+use target
+use target.Os
 
 /// Whether a path is the same wherever it is read from.
 export fn is_absolute(path: &Str) -> bool {
@@ -63,12 +64,12 @@ export fn join[A: Alloc](alloc: A, folder: &Str, path: &Str) -> String[A] {
 }
 
 fn is_separator(byte: u8) -> bool {
-    comptime if target().os == Os.Windows { byte == 0x2f || byte == 0x5c } else { byte == 0x2f }
+    comptime if target.os == Os.Windows { byte == 0x2f || byte == 0x5c } else { byte == 0x2f }
 }
 
 /// The bytes of a path's root: a separator, and on Windows a drive, `C:`, with one or none.
 fn root_len(path: &[u8]) -> usize {
-    comptime if target().os == Os.Windows {
+    comptime if target.os == Os.Windows {
         if path.len() >= 2 && path[1] == 0x3a {
             return if path.len() > 2 && is_separator(path[2]) { 3 } else { 2 }
         }
@@ -102,7 +103,7 @@ fn dot_of(name: &Str) -> Option[usize] {
 }
 
 test "a drive is a root on Windows" {
-    let is_windows = target().os == Os.Windows
+    let is_windows = target.os == Os.Windows
     assert(is_absolute("c:/a") == is_windows)
     assert(!is_absolute("c:a"))
     assert((parent("c:/a") else "none") == (if is_windows { "c:/" } else { "c:" }))

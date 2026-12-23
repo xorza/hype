@@ -3,7 +3,7 @@ name = "corpus.fib"
 allow_unsafe = ["hype.std"]
 dependencies = (std: (path: "../library/std"))
 //- main
-use std.out.{Out, print}
+use std.out.Out
 
 fn fib(n: i64) -> i64 {
     if n < 2 { n } else { fib(n - 1) + fib(n - 2) }
@@ -13,7 +13,7 @@ fn main()
         uses Out {
     mut n = 0_i64
     while n <= 10 {
-        print(fib(n))
+        Out.print(fib(n))
         n += 1
     }
 }

@@ -112,7 +112,7 @@ fn deprecated_blocks(program: &Program) -> Vec[Location] {
     mut blocks = Vec.new(program.heap)
     for block in &program.impls {
         let target = match block.of {
-            .Ty(target: .Done(Ok(.Adt(def))), ..) => def,
+            .Ty(target: .Done(Ok(.Adt(def) | .Effect(def))), ..) => def,
             .Trait(header: .Done(Ok(header)), ..) => match program.types[
                 self_arg(program, header),
             ] {

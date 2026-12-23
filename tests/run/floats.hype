@@ -3,11 +3,11 @@ name = "corpus.floats"
 allow_unsafe = ["hype.std"]
 dependencies = (std: (path: "../library/std"))
 //- main
-use std.out.{Out, print}
+use std.out.Out
 
 fn expect(ok: bool, id: i64)
         uses Out {
-    if ok { print(id) } else { print(-id) }
+    if ok { Out.print(id) } else { Out.print(-id) }
 }
 
 fn add(a: f64, b: f64) -> f64 {

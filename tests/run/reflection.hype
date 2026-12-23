@@ -6,7 +6,7 @@ dependencies = (std: (path: "../library/std"))
 use kept.Kept
 use members
 use std.fmt.{Show, Writer}
-use std.out.{Out, print}
+use std.out.Out
 
 struct Vec2 { x: f32, y: f32 }
 struct Player { hp: i32, pos: Vec2, name: &Str }
@@ -14,15 +14,15 @@ struct Player { hp: i32, pos: Vec2, name: &Str }
 // `DESIGN.md`'s two.
 fn debug[T](x: &T)
         uses Out {
-    print(T.name)
+    Out.print(T.name)
     comptime for f in T.fields {
-        print(f.name)
+        Out.print(f.name)
         debug(&x.get(f))
     }
 }
 fn show[T](x: &T)
         uses Out {
-    comptime if T.is_number { print("a number") } else { debug(x) }
+    comptime if T.is_number { Out.print("a number") } else { debug(x) }
 }
 
 fn largest[T: Show](x: &T) -> i64 {
@@ -44,7 +44,7 @@ fn largest[T: Show](x: &T) -> i64 {
 // The bound's `show`, and not the type's own.
 fn text[T: Show](x: &T)
         uses Out {
-    print("${T.name} ${x}")
+    Out.print("${T.name} ${x}")
 }
 
 fn copy_same[A, B](to: &mut A, from: &B) {
@@ -76,7 +76,7 @@ impl Sums {
 }
 fn label_of[T: Label](x: &T)
         uses Out {
-    comptime if T.is_copy { print("copied") } else { print(x.label()) }
+    comptime if T.is_copy { Out.print("copied") } else { Out.print(x.label()) }
 }
 
 // A number's own functions through a parameter, but the one a bound names.
@@ -91,14 +91,14 @@ impl Made for u16 {
 fn made[T: Made](x: u8)
         uses Out {
     comptime if T.is_number {
-        print(T.from(x))
-        print(T.wrapping_from(65_537_i32))
+        Out.print(T.from(x))
+        Out.print(T.wrapping_from(65_537_i32))
     }
 }
 fn narrowed[T](x: i32)
         uses Out {
     comptime if T.is_number {
-        print(T.checked_from(x))
+        Out.print(T.checked_from(x))
     }
 }
 // Each `else if` is of the `comptime`, so the sum is compiled for a number alone. A condition
@@ -106,13 +106,13 @@ fn narrowed[T](x: i32)
 fn next[T](x: &T)
         uses Out {
     comptime if IS_I32 == false {
-        print(missing)
+        Out.print(missing)
     } else if T.is_number {
-        print(*x + 1)
+        Out.print(*x + 1)
     } else if T.is_copy {
-        print("copied")
+        Out.print("copied")
     } else {
-        print("no more")
+        Out.print("no more")
     }
 }
 
@@ -120,10 +120,10 @@ enum Shape { Dot, Circle(r: f32), Rect(w: f32, h: f32) }
 fn variants[E]()
         uses Out {
     comptime for v in E.variants {
-        print("${v.index} ${v.name} ${v.fields.len()}")
+        Out.print("${v.index} ${v.name} ${v.fields.len()}")
     }
     comptime COUNT = E.variants.len()
-    print(COUNT)
+    Out.print(COUNT)
 }
 
 fn is_named[T](name: &Str) -> bool {
@@ -138,16 +138,16 @@ fn main()
     show(&p)
     show(&5_i64)
     mut s = Sums(a: 4, mid: true, b: 5)
-    print(largest(&s))
+    Out.print(largest(&s))
     copy_same(&mut s, &(b: 101_i64, mid: false))
-    print(largest(&s))
-    print(s.mid)
+    Out.print(largest(&s))
+    Out.print(s.mid)
     text(&s)
-    print(Sums.label(&s))
+    Out.print(Sums.label(&s))
     label_of(&s)
     variants[Shape]()
-    print(IS_I32)
-    print(is_named[Vec2]("i32"))
+    Out.print(IS_I32)
+    Out.print(is_named[Vec2]("i32"))
     made[u16](3)
     narrowed[i8](127)
     narrowed[i8](128)
@@ -158,7 +158,7 @@ fn main()
     members.all()
     shown(&Kept.new(8))
     let listed = Listed[Kept](seen: Some(1), own: None)
-    print(listed.seen else 0)
+    Out.print(listed.seen else 0)
 }
 
 // Of a field another module keeps to itself the name and the type are read, and its value alone is
@@ -166,9 +166,9 @@ fn main()
 fn shown[T](x: &T)
         uses Out {
     comptime for f in T.fields {
-        print("${f.name}: ${f.type.name}")
+        Out.print("${f.name}: ${f.type.name}")
         comptime if f.name == "seen" {
-            print(x.get(f))
+            Out.print(x.get(f))
         }
     }
 }
@@ -183,7 +183,7 @@ impl Kept {
 //- members
 use std.box.Box
 use std.cmp.Eq
-use std.out.{Out, print}
+use std.out.Out
 
 trait Same {
     fn same(self: &Self, other: &Self) -> bool {
@@ -198,7 +198,7 @@ trait Same {
 trait Told {
     fn describe(self: &Self)
             uses dyn Out {
-        print(Self.name)
+        Out.print(Self.name)
     }
 }
 struct Vec2 { x: f32, y: f32 }
@@ -217,12 +217,12 @@ impl[A, B] Pair[A, B] {
     fn sizes(self: &Self)
             uses Out {
         comptime for f in Self.fields {
-            print("${f.name}: ${f.type.name}")
+            Out.print("${f.name}: ${f.type.name}")
         }
-        print(A.name)
+        Out.print(A.name)
         each(|n| {
-            print("${B.name} ${n}")
-            print(B.is_copy)
+            Out.print("${B.name} ${n}")
+            Out.print(B.is_copy)
         })
     }
     fn swap(self: Self) -> Pair[B, A] {
@@ -252,8 +252,8 @@ pub fn all()
         uses Out {
     let a = Tower(level: 1, pos: Vec2(x: 1.0, y: 2.0))
     let b = Tower(level: 1, pos: Vec2(x: 1.0, y: 3.0))
-    print(a.same(&a))
-    print(a.same(&b))
+    Out.print(a.same(&a))
+    Out.print(a.same(&b))
     a.describe()
     let d: &dyn Told = &a
     d.describe()
@@ -261,5 +261,5 @@ pub fn all()
     p.sizes()
     let q = p.move().swap()
     q.sizes()
-    print(level_of(&a))
+    Out.print(level_of(&a))
 }

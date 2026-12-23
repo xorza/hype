@@ -15,14 +15,16 @@ export effect Out {
     export fn write_error(self: &Self, text: &Str) -> Result[(), IoError]
 }
 
-/// Prints the text of `value` and a line end on the standard output: `print("${name}: ${hp}")`.
-/// It panics where that cannot be written.
-export fn print[T: Show](value: T)
-        uses Out {
-    show_buffered("${value}\n", |text| match Out.write(text) {
-        Ok(_) => (),
-        Err(error) => panic("nothing more is printed: ${error}"),
-    })
+impl Out {
+    /// Prints the text of `value` and a line end on the standard output: `Out.print("${name}: ${hp}")`.
+    /// It panics where that cannot be written.
+    export fn print[T: Show](value: T)
+            uses Out {
+        show_buffered("${value}\n", |text| match Out.write(text) {
+            Ok(_) => (),
+            Err(error) => panic("nothing more is printed: ${error}"),
+        })
+    }
 }
 
 /// The system's streams, with no buffer: each text is one write or more.

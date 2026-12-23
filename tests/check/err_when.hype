@@ -1,9 +1,10 @@
-use system.{Os, target}
+use target
+use target.Os
 use windows
 
 comptime ROWS_MAX = 16_i32
 
-@when(target().os == Os.Linux)
+@when(target.os == Os.Linux)
 fn of_linux() { }
 @when(!test)
 fn shipped() { }
@@ -16,20 +17,20 @@ fn of_rows() { }
 fn unasked(fake: Fake) {
     of_linux()
     windows.open()
-    if target().os == Os.Linux { of_linux() }
-    comptime if target().os == Os.Windows { of_linux() } else { of_linux() }
-    comptime if target().os == Os.Linux { of_linux() }
-    comptime if test || target().os == Os.Linux { of_linux() }
+    if target.os == Os.Linux { of_linux() }
+    comptime if target.os == Os.Windows { of_linux() } else { of_linux() }
+    comptime if target.os == Os.Linux { of_linux() }
+    comptime if test || target.os == Os.Linux { of_linux() }
     comptime if ROWS_MAX > 4 && test { of_rows() }
     comptime if test { shipped() } else { shipped() }
-    comptime match target().os { .Macos => of_linux(), .Linux if ROWS_MAX > 1 => of_linux(), _ => of_linux() }
+    comptime match target.os { .Macos => of_linux(), .Linux if ROWS_MAX > 1 => of_linux(), _ => of_linux() }
 }
 fn counted[comptime N: usize]() {
     let size = N
     // What the body declares is no other place's.
     comptime if size > 8 { of_rows() }
 }
-@when(target().os == Os.Macos)
+@when(target.os == Os.Macos)
 fn wrong_system() { of_linux() }
 @when(test)
 fn twice() { }
@@ -67,18 +68,21 @@ impl Clock for Other {
 @when(!test)
 fn main() { }
 //- windows
-@when(target().os == Os.Windows) module
-use system.{Os, target}
+@when(target.os == Os.Windows) module
+use target
+use target.Os
 pub fn open() { }
-//- system
-@lang(target)
-pub struct Target { pub arch: Arch, pub os: Os }
+//- target
+pub comptime os = target_os()
+pub comptime arch = target_arch()
 @lang(arch)
 pub enum Arch { Aarch64, X86_64 }
 @lang(os)
 pub enum Os { Linux, Macos, Windows }
 @intrinsic
-pub fn target() -> Target
+fn target_os() -> Os
+@intrinsic
+fn target_arch() -> Arch
 @lang(eq)
 trait Eq {
     fn eq(self: &Self, other: &Self) -> bool

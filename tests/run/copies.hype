@@ -6,7 +6,7 @@ dependencies = (std: (path: "../library/std"))
 // Values of each size an executable copies in another way, each copied out of a list and into one with
 // the bytes beside it left as they were.
 use std.marker.Copy
-use std.out.{Out, print}
+use std.out.Out
 
 @derive(Copy)
 struct Of[T] { before: u8, value: T, after: u8 }
@@ -43,8 +43,10 @@ fn copied[T: Copy](value: T, other: T, sum_of: &fn(&T) -> u64)
     let kept = list[2].value
     list[2].value = kept
     let (first:, second:, third:) = (first: list[0], second: list[1], third: list[2])
-    print("${sum_of(&first.value)} ${sum_of(&second.value)} ${sum_of(&third.value)}")
-    print(sum(&[first.before, first.after, second.before, second.after, third.before, third.after]))
+    Out.print("${sum_of(&first.value)} ${sum_of(&second.value)} ${sum_of(&third.value)}")
+    Out.print(
+        sum(&[first.before, first.after, second.before, second.after, third.before, third.after]),
+    )
 }
 
 fn of_1()

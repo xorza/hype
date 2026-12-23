@@ -16,29 +16,51 @@ export effect Threads {
     export fn run(self: &Self, count: usize, job: &fn(usize) + Sync)
 }
 
-/// What the two closures give, called at once where a processor is free, and else one after the
-/// other: neither may wait for the other.
-export fn join[A: Send, B: Send](
-    left: &mut fn() -> A + Send,
-    right: &mut fn() -> B + Send,
-) -> (left: A, right: B)
-        uses Threads {
-    mut a: Option[A] = None
-    mut b: Option[B] = None
-    let left = Half(run: left, result: &mut a)
-    let right = Half(run: right, result: &mut b)
-    // An implementation may call with one number twice, so each closure is taken once here.
-    let next = Atomic.new(0_usize)
-    Threads.run(2, |_| {
-        match next.add(1) {
-            0 => unsafe { left.work() },
-            1 => unsafe { right.work() },
-            _ => (),
+impl Threads {
+    /// What the two closures give, called at once where a processor is free, and else one after the
+    /// other: neither may wait for the other.
+    export fn join[A: Send, B: Send](
+        left: &mut fn() -> A + Send,
+        right: &mut fn() -> B + Send,
+    ) -> (left: A, right: B)
+            uses Threads {
+        mut a: Option[A] = None
+        mut b: Option[B] = None
+        let left = Half(run: left, result: &mut a)
+        let right = Half(run: right, result: &mut b)
+        // An implementation may call with one number twice, so each closure is taken once here.
+        let next = Atomic.new(0_usize)
+        Threads.run(2, |_| {
+            match next.add(1) {
+                0 => unsafe { left.work() },
+                1 => unsafe { right.work() },
+                _ => (),
+            }
+        })
+        match a.move(), b.move() {
+            Some(a), Some(b) => (left: a.move(), right: b.move()),
+            _, _ => panic("${MISSED}"),
         }
-    })
-    match a.move(), b.move() {
-        Some(a), Some(b) => (left: a.move(), right: b.move()),
-        _, _ => panic("${MISSED}"),
+    }
+
+    /// Calls `job` with each of `items`, several at once where processors are free, in any order: no
+    /// call may wait for another. A thread takes some 20 µs to start, so what takes less than 200 µs
+    /// in all is as quick in a loop.
+    export fn each[T: Send](items: &mut [T], job: &fn(&mut T) + Sync)
+            uses Threads {
+        let count = items.len()
+        let start = Start(at: items.as_mut_ptr())
+        // As in `join`, each item is taken once whatever numbers the calls have.
+        let next = Atomic.new(0_usize)
+        Threads.run(count, |_| {
+            let nth = next.add(1)
+            if nth < count {
+                job(unsafe { &mut *start.at.add(nth) })
+            }
+        })
+        if next.load() < count {
+            panic("${MISSED}")
+        }
     }
 }
 
@@ -53,26 +75,6 @@ impl[T] Half[T] {
             let run = &mut *self.run
             *self.result = Some(run())
         }
-    }
-}
-
-/// Calls `job` with each of `items`, several at once where processors are free, in any order: no
-/// call may wait for another. A thread takes some 20 µs to start, so what takes less than 200 µs
-/// in all is as quick in a loop.
-export fn each[T: Send](items: &mut [T], job: &fn(&mut T) + Sync)
-        uses Threads {
-    let count = items.len()
-    let start = Start(at: items.as_mut_ptr())
-    // As in `join`, each item is taken once whatever numbers the calls have.
-    let next = Atomic.new(0_usize)
-    Threads.run(count, |_| {
-        let nth = next.add(1)
-        if nth < count {
-            job(unsafe { &mut *start.at.add(nth) })
-        }
-    })
-    if next.load() < count {
-        panic("${MISSED}")
     }
 }
 
@@ -168,7 +170,7 @@ test "no change is lost between threads" fn()
     let total = Mutex.new(0_u64)
     for _ in 0..500_u64 {
         mut items = [1_u64, 2, 3, 4, 5, 6, 7, 8]
-        each(&mut items, |item| {
+        Threads.each(&mut items, |item| {
             calls.add(1).drop()
             total.lock(|t| *t += *item)
             *item = 0
@@ -185,11 +187,11 @@ test "no change is lost between threads" fn()
 test "a block is freed by another thread than asked for it" fn(heap: Heap)
         uses Threads {
     for _ in 0..4_u64 {
-        let made = join(|| blocks(heap, 0), || blocks(heap, BLOCKS))
+        let made = Threads.join(|| blocks(heap, 0), || blocks(heap, BLOCKS))
         let (left: a, right: b) = made.move()
         mut left = a.move()
         mut right = b.move()
-        let sums = join(|| emptied(&mut right), || emptied(&mut left))
+        let sums = Threads.join(|| emptied(&mut right), || emptied(&mut left))
         // 0 to 249,999.
         assert(sums.left + sums.right == 31249875000)
     }

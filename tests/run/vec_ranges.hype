@@ -7,7 +7,7 @@ dependencies = (std: (path: "../library/std"))
 // loop over its `into_iter()` does.
 use std.alloc.Heap
 use std.iter.{IntoIterator, Iterator}
-use std.out.{Out, print}
+use std.out.Out
 use std.vec.Vec
 
 fn sum(xs: &[i64]) -> i64 {
@@ -84,25 +84,25 @@ fn main(heap: Heap)
     for n in 0..6_i64 {
         v.push(n * 10)
     }
-    print("${sum(&v[1..3])} ${sum(&v[1..=3])} ${sum(&v[..2])} ${sum(&v[..=2])} ${sum(&v[4..])}")
+    Out.print("${sum(&v[1..3])} ${sum(&v[1..=3])} ${sum(&v[..2])} ${sum(&v[..=2])} ${sum(&v[4..])}")
     // The empty ones, at the start, inside and past the last.
-    print("${(&v[0..0]).len()} ${(&v[2..2]).len()} ${(&v[6..6]).len()} ${(&v[6..]).len()}")
+    Out.print("${(&v[0..0]).len()} ${(&v[2..2]).len()} ${(&v[6..6]).len()} ${(&v[6..]).len()}")
     let named = 0..2_usize
-    print(sum(&v[named.move()]))
-    print(v[2])
+    Out.print(sum(&v[named.move()]))
+    Out.print(v[2])
 
     for x in &mut v[3..] {
         *x += 1
     }
     (&mut v[..=1])[0] = 5
     v[1..3].reverse()
-    print("${v[0]} ${v[1]} ${v[2]} ${v[3]} ${v[4]} ${v[5]}")
+    Out.print("${v[0]} ${v[1]} ${v[2]} ${v[3]} ${v[4]} ${v[5]}")
 
     // The list and each end are evaluated once, the start before the end.
     mut lists = 0_usize
     mut count = 0_usize
-    print(sum(&list(&mut lists, &v)[next(&mut count)..next(&mut count)]))
-    print("${lists} ${count}")
+    Out.print(sum(&list(&mut lists, &v)[next(&mut count)..next(&mut count)]))
+    Out.print("${lists} ${count}")
 
     mut in_loop = 0_i64
     for n in Down(left: 5) {
@@ -114,9 +114,9 @@ fn main(heap: Heap)
         let n = iter.next() else { break }
         by_hand = by_hand * 10 + n
     }
-    print("${in_loop} ${by_hand}")
-    print("${looped(Down(left: 3))} ${looped(&v)}")
-    print(converted(Down(left: 3)) else -1)
+    Out.print("${in_loop} ${by_hand}")
+    Out.print("${looped(Down(left: 3))} ${looped(&v)}")
+    Out.print(converted(Down(left: 3)) else -1)
     let (one:, two:) = firsts(Down(left: 3))
-    print("${one else -1} ${two else -1} ${reflected(Down(left: 3)) else -1}")
+    Out.print("${one else -1} ${two else -1} ${reflected(Down(left: 3)) else -1}")
 }

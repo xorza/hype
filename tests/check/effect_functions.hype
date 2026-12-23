@@ -1,0 +1,55 @@
+// Functions of an effect, declared in its module beside its operations.
+use counter.{Count, From}
+
+export effect Log { export fn write(self: &Self, text: &Str) }
+
+impl Log {
+    // Its own effect, another's and a type of its caller's.
+    export fn both[T](value: T, first: &Str, second: &Str) -> T
+            uses Log {
+        Log.write(first)
+        Log.write(second)
+        value
+    }
+
+    export fn doubled(number: i32) -> i32 { number + number }
+
+    fn twice(text: &Str) uses Log { Log.both((), text, text) }
+}
+
+// A block more adds to them.
+impl Log {
+    fn thrice(text: &Str) uses Log {
+        Log.twice(text)
+        Log.write(text)
+    }
+}
+
+struct Quiet { }
+
+impl Log for Quiet {
+    fn write(self: &Self, text: &Str) { }
+}
+
+fn logs(text: &Str) -> i32
+        uses Log {
+    Log.thrice(text)
+    Log.both(Log.doubled(4), "a", "b")
+}
+
+fn through(text: &Str) uses dyn Log { Log.twice(text) }
+
+fn quiet() -> i32 {
+    with Log = Quiet() { logs("four") }
+}
+
+// One of another module, under the name a `use` gives.
+fn counted() -> i32 uses Count { Count.next_from(From(at: 3)) }
+//- counter
+export effect Count { export fn next(self: &mut Self) -> i32 }
+
+export struct From { export at: i32 }
+
+impl Count {
+    export fn next_from(from: From) -> i32 uses Count { Count.next() + from.at }
+}

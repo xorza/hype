@@ -671,7 +671,7 @@ pub fn fits_impl_self(program: &Program, block: ImplId, ty: TyId) -> bool {
 /// The function a call of `def` with the arguments `args`, which hold no parameter, runs:
 /// for a trait's function, the impl's that the arguments name, or the trait's default
 /// where the impl writes none, and for one of a `dyn`, the slot of its table. An error
-/// where the impl is one reported.
+/// where the impl or its function is one reported.
 pub(parent) fn instance_of(
     program: &mut Program,
     def: DefId,
@@ -708,6 +708,7 @@ pub(parent) fn instance_of(
     let name = program.defs[def].name
     Ok(
         Called.Instance(match program.impl_items.get(&ImplItemKey(block:, name:)) {
+            Some(written) if program.misfits.contains(written) => fail Reported(),
             Some(written) => {
                 mut all = Vec.from_slice(program.heap, program.args.get(impl_args))
                 all.push_all(&program.args.get(args)[count..])

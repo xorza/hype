@@ -33,6 +33,8 @@ pub enum LoadError {
     NoProgram(workspace: String),
     /// A workspace with more than one, where one is asked for.
     SeveralPrograms(workspace: String, programs: Vec[String]),
+    /// Two members, `first` and `second`, whose executables would be one file.
+    SameExecutable(workspace: String, name: String, first: String, second: String),
     /// What the manifests ask for cannot be given together. `root` is the file whose pins count.
     Conflict(root: String, conflict: Conflict),
     /// A repository, at a commit where one is asked for, which the manifest `by` names.
@@ -82,6 +84,9 @@ impl Show for LoadError {
                 }
                 out.put(": the command takes the folder of one")
             },
+            .SameExecutable(workspace:, name:, first:, second:) => out.write(
+                "${*workspace}: error: the executables of `${*first}` and `${*second}` are both `${*name}`: an `executable` in the manifest of one names it another way",
+            ),
             .Conflict(root:, conflict:) => out.write("${*root}: error: ${*conflict}"),
             .Release(by:, repository:, at:, cause:) => {
                 out.write("${*by}: error: `${*repository}` ")

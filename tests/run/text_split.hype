@@ -6,35 +6,35 @@ dependencies = (std: (path: "../library/std"))
 //- main
 // The parts of a text: a line for each, in brackets.
 use std.iter.Iterator
-use std.out.{Out, print}
+use std.out.Out
 use std.panic.assert
 use std.pattern.Pattern
 
 fn parts[P: Pattern](text: &Str, separator: P)
         uses Out {
-    print("split")
+    Out.print("split")
     for part in text.split(separator.move()) {
-        print("[${part}]")
+        Out.print("[${part}]")
     }
 }
 
 fn lines(text: &Str)
         uses Out {
-    print("lines")
+    Out.print("lines")
     for line in text.lines() {
         // A carriage return left in a line is shown as `r`.
         match line.find('\r') {
-            Some(at) => print("[${&line[..at]}r${&line[at + 1..]}]"),
-            None => print("[${line}]"),
+            Some(at) => Out.print("[${&line[..at]}r${&line[at + 1..]}]"),
+            None => Out.print("[${line}]"),
         }
     }
 }
 
 fn words(text: &Str)
         uses Out {
-    print("words")
+    Out.print("words")
     for word in text.split_whitespace() {
-        print("[${word}]")
+        Out.print("[${word}]")
     }
 }
 

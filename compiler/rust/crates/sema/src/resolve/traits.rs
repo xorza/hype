@@ -752,10 +752,9 @@ impl Resolver<'_> {
             if declared == def || self.program.defs[declared].kind != kind {
                 let trait_def = header.def;
                 self.error(SemaError::ImplItemNotInTrait { at, trait_def });
-                continue;
-            }
-            if kind == DefKind::Fn {
-                self.impl_fn(def, declared, block, header);
+                self.program.misfits.insert(def, ());
+            } else if kind == DefKind::Fn && !self.is_fn_of_trait(def, declared, block, header) {
+                self.program.misfits.insert(def, ());
             }
         }
         let declared: Vec<DefId> = self
@@ -786,14 +785,20 @@ impl Resolver<'_> {
 
     /// Holds the function `def` of an impl of a trait to the trait's `declared`: their
     /// parameters, their own generic parameters and bounds, and their result, the impl's
-    /// arguments put in for the trait's.
-    fn impl_fn(&mut self, def: DefId, declared: DefId, block: ImplId, header: TraitRef) {
+    /// arguments put in for the trait's. Gives whether it is one that a call of the trait's may run.
+    fn is_fn_of_trait(
+        &mut self,
+        def: DefId,
+        declared: DefId,
+        block: ImplId,
+        header: TraitRef,
+    ) -> bool {
         let (Ok(signature), Ok(expected)) = (self.signature(def), self.signature(declared)) else {
-            return;
+            return false;
         };
         // An operation that uses an effect is reported as one.
         if self.program.is_effect(header.def) && signature.effects != expected.effects {
-            return;
+            return false;
         }
         let block_row = self.program.impl_generics[block].len();
         let trait_row = self.program.generics[self.trait_of(declared)].len();
@@ -809,14 +814,14 @@ impl Resolver<'_> {
         }
         if self.program.generics[declared].len() - trait_row != own {
             self.error(SemaError::ImplSignature { at, declared });
-            return;
+            return false;
         }
         let mut args = self.program.args[header.args].to_vec();
         self.generic_scope = self.program.generics[def].clone();
         for nth in 0..own {
             match self.param_arg(index::from_usize(block_row + nth)) {
                 Ok(arg) => args.push(arg),
-                Err(Reported(())) => return,
+                Err(Reported(())) => return false,
             }
         }
         let args = self.program.args.intern(&args);
@@ -884,6 +889,7 @@ impl Resolver<'_> {
         if !is_same {
             self.error(SemaError::ImplSignature { at, declared });
         }
+        is_same
     }
 
     /// The trait an item is declared in.

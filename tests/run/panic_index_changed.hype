@@ -3,7 +3,7 @@ name = "corpus.panic_index_changed"
 allow_unsafe = ["hype.std"]
 dependencies = (std: (path: "../library/std"))
 //- main
-use std.out.{Out, print}
+use std.out.Out
 
 // The slice an index is of changes as the value is made: the index is checked again before
 // the value is written, and the shorter one has no value at 2.
@@ -13,9 +13,9 @@ fn main()
     mut short = [4_i64]
     mut xs: &mut [i64] = &mut long
     xs[2] = {
-        print(xs[2])
+        Out.print(xs[2])
         xs = &mut short
         5
     }
-    print(xs[0])
+    Out.print(xs[0])
 }

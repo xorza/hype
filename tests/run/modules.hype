@@ -22,11 +22,10 @@ fn main()
 }
 //- out
 use std.out
-use std.out.Out
 
 pub fn print(x: i64)
-        uses Out {
-    out.print(x)
+        uses out.Out {
+    out.Out.print(x)
 }
 //- world.map
 pub struct Tile { pub height: i64, pub solid: bool }

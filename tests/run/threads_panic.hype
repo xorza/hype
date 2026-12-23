@@ -5,14 +5,14 @@ dependencies = (std: (path: "../library/std"))
 //- main
 // Every thread panics, and one alone is told of. All are of one place, so
 // whichever is the first prints the same.
-use std.out.{Out, print}
+use std.out.Out
 use std.panic.panic
-use std.threads.{Threads, each}
+use std.threads.Threads
 
 fn main()
         uses Threads, Out {
     mut items = [5_i64, 5, 5, 5, 5, 5, 5, 5, 5, 5, 5, 5, 5, 5, 5, 5]
-    print("before")
-    each(&mut items, |item| panic("item ${*item}"))
-    print("after")
+    Out.print("before")
+    Threads.each(&mut items, |item| panic("item ${*item}"))
+    Out.print("after")
 }

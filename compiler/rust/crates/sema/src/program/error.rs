@@ -999,6 +999,11 @@ pub(crate) enum SemaError {
         why: OperationWhy,
         at: Location,
     },
+    /// What an `impl` block of an effect cannot have.
+    EffectBlock {
+        why: EffectBlockWhy,
+        at: Location,
+    },
     /// `@default` on something else than an impl of an effect for a struct with no fields.
     DefaultForm {
         at: Location,
@@ -1516,6 +1521,15 @@ pub(crate) enum OperationWhy {
     Uses,
 }
 
+/// What an `impl` block of an effect cannot have.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub(crate) enum EffectBlockWhy {
+    /// Generic parameters of its own.
+    Generic,
+    /// A `Self`.
+    SelfName,
+}
+
 /// What code that uses an effect it does not declare is of.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub(crate) enum EffectUser {
@@ -1916,8 +1930,8 @@ impl SemaError {
             ),
             Self::LangImplOfType { at } => (
                 String::from(
-                    "`@lang` marks a block of a built-in type: a struct's or an enum's functions \
-                     are in a block with no marker",
+                    "`@lang` marks a block of a built-in type: the functions of a struct, an enum \
+                     or an effect are in a block with no marker",
                 ),
                 at,
             ),
@@ -2366,8 +2380,8 @@ impl SemaError {
             Self::ImplElsewhere { at, declared } => {
                 notes = note("declared here", declared);
                 let message = format!(
-                    "a type's methods are written in the module that declares it, and `{}` is \
-                     declared in another",
+                    "the functions of a type or an effect are written in the module that declares \
+                     it, and `{}` is declared in another",
                     text(at)
                 );
                 (message, at)
@@ -3529,6 +3543,19 @@ impl SemaError {
                         "an operation of an effect has no body: each implementation gives its own"
                     }
                     OperationWhy::Uses => "an operation of an effect declares no effect",
+                }),
+                at,
+            ),
+            Self::EffectBlock { why, at } => (
+                String::from(match why {
+                    EffectBlockWhy::Generic => {
+                        "an `impl` block of an effect takes no generic parameters: each of its \
+                         functions has its own"
+                    }
+                    EffectBlockWhy::SelfName => {
+                        "an `impl` block of an effect has no `Self`: a function that takes one is \
+                         an operation, which the effect declares"
+                    }
                 }),
                 at,
             ),

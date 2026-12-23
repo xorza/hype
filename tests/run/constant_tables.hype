@@ -5,7 +5,7 @@ dependencies = (std: (path: "../library/std"))
 //- main
 // Data that refers to data: texts, slices and other tables.
 use std.marker.Copy
-use std.out.{Out, print}
+use std.out.Out
 
 @derive(Copy)
 struct Color { name: &Str, parts: &[u8], next: Option[&Color] }
@@ -81,8 +81,8 @@ fn sum(xs: &[i32]) -> i32 {
 fn show(token: &Token)
         uses Out {
     match token {
-        .End => print("end"),
-        .Word(text) => print(text),
+        .End => Out.print("end"),
+        .Word(text) => Out.print(text),
         .Pair(first:, second:) => {
             show(*first)
             show(*second)
@@ -94,7 +94,7 @@ fn show_colors(color: &Color)
         uses Out {
     mut color = color
     loop {
-        print("${color.name} ${color.parts.len()} ${color.parts[1]}")
+        Out.print("${color.name} ${color.parts.len()} ${color.parts[1]}")
         color = color.next else { return }
     }
 }
@@ -102,15 +102,15 @@ fn show_colors(color: &Color)
 fn main()
         uses Out {
     for nth in 0..NAMES.len() {
-        print("[${name(nth)}]")
+        Out.print("[${name(nth)}]")
     }
-    print("${FIRST} ${*ONE} ${LONGEST} ${***DEEP} ${WORD} ${WORD.len()}")
+    Out.print("${FIRST} ${*ONE} ${LONGEST} ${***DEEP} ${WORD} ${WORD.len()}")
     for nth in 0..LISTS.len() {
-        print("${list(nth).len()} ${sum(list(nth))}")
+        Out.print("${list(nth).len()} ${sum(list(nth))}")
     }
-    print("${INSIDE.len()} ${INSIDE[0]} ${INSIDE[1]}")
+    Out.print("${INSIDE.len()} ${INSIDE[0]} ${INSIDE[1]}")
     for text in texts() {
-        print(text)
+        Out.print(text)
     }
     show_colors(color())
     mut len = 0_usize
@@ -121,8 +121,8 @@ fn main()
             }
         }
     }
-    print("${len} ${MANY[11][11][6]} ${MANY[11][11][7]}")
-    print(if LEFT is .At(..) { "at" } else { "nowhere" })
+    Out.print("${len} ${MANY[11][11][6]} ${MANY[11][11][7]}")
+    Out.print(if LEFT is .At(..) { "at" } else { "nowhere" })
     show(&PAIR)
     show(&Token.Pair(first: &PAIR, second: &Token.End))
 }

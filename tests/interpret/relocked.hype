@@ -5,12 +5,11 @@ dependencies = (std: (path: "../library/std"))
 //- main
 // A `Mutex` locked by a closure it is locked for. An executable never returns from it.
 use std.out.Out
-use std.out.print
 use std.sync.Mutex
 
 fn main() uses Out {
     let n = Mutex.new(1_i64)
     n.lock(|a| *a += 1)
-    print(n.lock(|a| *a))
+    Out.print(n.lock(|a| *a))
     n.lock(|a| n.lock(|b| *b += *a))
 }

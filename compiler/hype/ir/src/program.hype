@@ -19,7 +19,7 @@ use std.mem.replace
 use std.panic.panic
 use std.string.String
 use std.sync.Atomic
-use std.threads.{Threads, each}
+use std.threads.Threads
 use std.vec.Vec
 use thread.Threader
 use verify.verify
@@ -105,7 +105,7 @@ impl Functions {
             workers[next % running].made.push((nth: next - 1, function: function.move()))
         }
         // Last, as a chain of tests says more of what is known than a search does.
-        each(&mut workers[..running], |worker| {
+        Threads.each(&mut workers[..running], |worker| {
             for (function:, ..) in &mut worker.made {
                 if worker.searcher.search(function) {
                     worker.rewriter.rewrite(function).drop()
@@ -202,7 +202,7 @@ fn by_all(
         uses Threads {
     let running = workers_for(count)
     let next = Atomic.new(0_usize)
-    each(&mut workers[..running], |worker| {
+    Threads.each(&mut workers[..running], |worker| {
         loop {
             let nth = next.add(1)
             if nth >= count {

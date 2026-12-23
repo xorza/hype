@@ -7,11 +7,11 @@ dependencies = (std: (path: "../library/std"))
 // A struct under `@layout(c)` lies as C lays it out: each field at the next multiple of its
 // alignment, in the order written, and the whole rounded up to the largest.
 use std.mem.size_of
-use std.out.{Out, print}
+use std.out.Out
 
 fn say(x: i64)
         uses Out {
-    print(x)
+    Out.print(x)
 }
 
 @layout(c)

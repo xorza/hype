@@ -350,7 +350,7 @@ impl fmt::Display for ItemName<'_> {
                         naming,
                     }
                 )?,
-                (None, Some(Owner::Adt(owner))) => {
+                (None, Some(Owner::Adt(owner) | Owner::Effect(owner))) => {
                     write!(f, "{}.", &symbols[program.defs[owner].name])?;
                 }
                 (None, Some(Owner::Builtin(ty))) => write!(f, "{}.", ty_name(ty))?,

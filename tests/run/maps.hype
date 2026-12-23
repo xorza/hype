@@ -11,7 +11,7 @@ use std.hash.{Hash, Hasher}
 use std.map.Map
 use std.marker.Copy
 use std.ops.Destroy
-use std.out.{Out, print}
+use std.out.Out
 use std.string.String
 use std.sync.Atomic
 use std.vec.Vec
@@ -103,10 +103,10 @@ fn agrees[K: Hash + Eq + Copy](heap: Heap, key_of: &fn(u32) -> K) -> bool {
 fn main(heap: Heap)
         uses Out {
     mut ages: Map[String, i64] = Map.new(heap)
-    print(ages.get("Ann") is None)
+    Out.print(ages.get("Ann") is None)
     ages.insert(String.from(heap, "Bob"), 40).drop()
     ages.insert(String.from(heap, "Ann"), 30).drop()
-    print(ages.insert(String.from(heap, "Bob"), 41))
+    Out.print(ages.insert(String.from(heap, "Bob"), 41))
     ages.insert(String.from(heap, "Cid"), 20).drop()
     if ages.get_mut("Ann") is Some(age) {
         *age += 1
@@ -115,21 +115,21 @@ fn main(heap: Heap)
         *value *= 2
     }
     for (key:, value:) in &ages {
-        print("${key} ${value}")
+        Out.print("${key} ${value}")
     }
-    print(ages.remove("Bob"))
-    print(ages.remove("Bob"))
+    Out.print(ages.remove("Bob"))
+    Out.print(ages.remove("Bob"))
     let has_bob = ages.contains("Bob")
     let has_cid = ages.contains("Cid")
-    print("${ages.len()} ${has_bob} ${has_cid}")
+    Out.print("${ages.len()} ${has_bob} ${has_cid}")
     ages.insert(String.from(heap, "Bob"), 1).drop()
     // It is the last now.
     for (key:, ..) in &ages {
-        print(key)
+        Out.print(key)
     }
     ages.clear()
     let has_cid = ages.contains("Cid")
-    print("${ages.is_empty()} ${has_cid}")
+    Out.print("${ages.is_empty()} ${has_cid}")
 
     let none = 0_i64
     mut keys: Map[Key, i64] = Map.new(heap)
@@ -137,17 +137,17 @@ fn main(heap: Heap)
     keys.insert(Key.At(Place(x: 1, y: 2)), 2).drop()
     keys.insert(Key.At(Place(x: 2, y: 1)), 3).drop()
     keys.insert(Key.Named(String.from(heap, "a")), 4).drop()
-    print(keys.get(&Key.At(Place(x: 2, y: 1))) else &none)
-    print(keys.get(&Key.Named(String.from(heap, "a"))) else &none)
-    print(keys.get(&Key.At(Place(x: 2, y: 2))) else &none)
+    Out.print(keys.get(&Key.At(Place(x: 2, y: 1))) else &none)
+    Out.print(keys.get(&Key.Named(String.from(heap, "a"))) else &none)
+    Out.print(keys.get(&Key.At(Place(x: 2, y: 2))) else &none)
 
     mut maybe: Map[Option[i64], i64] = Map.new(heap)
     maybe.insert(None, 5).drop()
     maybe.insert(Some(0), 6).drop()
     let absent: Option[i64] = None
-    print(maybe.get(&absent) else &none)
-    print(maybe.get(&Some(0_i64)) else &none)
-    print(maybe.get(&Some(1_i64)) else &none)
+    Out.print(maybe.get(&absent) else &none)
+    Out.print(maybe.get(&Some(0_i64)) else &none)
+    Out.print(maybe.get(&Some(1_i64)) else &none)
 
     // A text that lives shorter than the keys looks for one.
     mut counts: Map[&Str, i64] = Map.new(heap)
@@ -155,14 +155,14 @@ fn main(heap: Heap)
     counts.insert("b", 8).drop()
     {
         let word = String.from(heap, "a")
-        print(counts.get(word.as_str()) else &none)
-        print(counts.remove(word.as_str()))
-        print(counts.contains(word.as_str()))
+        Out.print(counts.get(word.as_str()) else &none)
+        Out.print(counts.remove(word.as_str()))
+        Out.print(counts.contains(word.as_str()))
     }
-    print(counts.len())
+    Out.print(counts.len())
 
-    print(agrees(heap, |n| n))
-    print(agrees(heap, |n| Same(n:)))
+    Out.print(agrees(heap, |n| n))
+    Out.print(agrees(heap, |n| Same(n:)))
 
     // Each value ends once: the one taken over, the one taken out, and with the map the last.
     let ended = Atomic.new(0_i64)
@@ -170,10 +170,10 @@ fn main(heap: Heap)
         mut counted: Map[i32, Counted] = Map.new(heap)
         counted.insert(1, Counted(ended: &ended, by: 1)).drop()
         counted.insert(1, Counted(ended: &ended, by: 10)).drop()
-        print(ended.load())
+        Out.print(ended.load())
         counted.insert(2, Counted(ended: &ended, by: 100)).drop()
         counted.remove(&2_i32).drop()
-        print(ended.load())
+        Out.print(ended.load())
     }
-    print(ended.load())
+    Out.print(ended.load())
 }

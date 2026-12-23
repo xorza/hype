@@ -723,10 +723,9 @@ fn impl_items(resolver: &mut Resolver, block: ImplId, header: TraitRef) {
         if (declared == def || resolver.program.defs[declared].kind != kind) {
             let trait_def = header.def
             resolver.error(SemaError.ImplItemNotInTrait(at:, trait_def:)).drop()
-            continue
-        }
-        if kind == DefKind.Fn {
-            impl_fn(resolver, def, declared, block, header)
+            resolver.program.misfits.insert(def, ()).drop()
+        } else if kind == DefKind.Fn && !is_fn_of_trait(resolver, def, declared, block, header) {
+            resolver.program.misfits.insert(def, ()).drop()
         }
     }
     mut declared: Vec[DefId] = Vec.new(resolver.program.heap)
@@ -754,15 +753,21 @@ fn impl_items(resolver: &mut Resolver, block: ImplId, header: TraitRef) {
 
 /// Holds the function `def` of an impl of a trait to the trait's `declared`: their
 /// parameters, their own generic parameters and bounds, and their result, the impl's
-/// arguments put in for the trait's.
-fn impl_fn(resolver: &mut Resolver, def: DefId, declared: DefId, block: ImplId, header: TraitRef) {
+/// arguments put in for the trait's. Gives whether it is one that a call of the trait's may run.
+fn is_fn_of_trait(
+    resolver: &mut Resolver,
+    def: DefId,
+    declared: DefId,
+    block: ImplId,
+    header: TraitRef,
+) -> bool {
     let (signature:, expected:) = match signature(resolver, def), signature(resolver, declared) {
         Ok(signature), Ok(expected) => (signature:, expected:),
-        _, _ => { return },
+        _, _ => { return false },
     }
     // An operation that uses an effect is reported as one.
     if is_effect(resolver.program, header.def) && signature.effects != expected.effects {
-        return
+        return false
     }
     let block_row = resolver.program.impl_generics[block].len()
     let trait_row = resolver.program.generics[trait_of(resolver, declared)].len()
@@ -774,14 +779,14 @@ fn impl_fn(resolver: &mut Resolver, def: DefId, declared: DefId, block: ImplId, 
     }
     if resolver.program.generics[declared].len() - trait_row != own {
         resolver.error(SemaError.ImplSignature(at:, declared:)).drop()
-        return
+        return false
     }
     mut args = Vec.from_slice(resolver.program.heap, resolver.program.args.get(header.args))
     resolver.generic_scope = resolver.program.generics[def]
     for nth in 0..own {
         match resolver.param_arg(block_row + nth) {
             Ok(arg) => args.push(arg),
-            Err(_) => return,
+            Err(_) => return false,
         }
     }
     let args = resolver.program.args.intern(args.as_slice())
@@ -835,19 +840,16 @@ fn impl_fn(resolver: &mut Resolver, def: DefId, declared: DefId, block: ImplId, 
         declared,
         resolver.program.bounds[trait_of(resolver, declared)].len() + 1,
     )
-    if !(own_bounds.len() == expected_bounds.len()) {
-        is_same = false
-    }
-    for nth in 0..own_bounds.len() {
-        let bound = &own_bounds[nth]
-        let expected = &expected_bounds[nth]
-        let expected = TraitRef(
-            def: expected.def,
-            args: subst_args(resolver.program, expected.args, args),
-        )
-        if !(bound == &expected) {
-            is_same = false
+    if own_bounds.len() == expected_bounds.len() {
+        for nth in 0..own_bounds.len() {
+            let expected = expected_bounds[nth]
+            let args = subst_args(resolver.program, expected.args, args)
+            if own_bounds[nth] != TraitRef(def: expected.def, args:) {
+                is_same = false
+            }
         }
+    } else {
+        is_same = false
     }
     if !(signature.effects == expected.effects) {
         is_same = false
@@ -869,6 +871,7 @@ fn impl_fn(resolver: &mut Resolver, def: DefId, declared: DefId, block: ImplId, 
     if !is_same {
         resolver.error(SemaError.ImplSignature(at:, declared:)).drop()
     }
+    is_same
 }
 
 /// The trait an item is declared in.

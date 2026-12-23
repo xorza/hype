@@ -13,7 +13,10 @@ enum Few { @cold A, B(@inline a: i32) }
 @cold effect Slow { @inline fn wait() }
 @inline impl Swift for Quick { fn go(self: &Self) { } }
 @inline impl Quick { @cold fn new() -> Quick { Quick(a: 1) } }
-@inline @intrinsic fn target()
+@inline @intrinsic fn target_os()
+// It gives the library's `Arch`.
+@intrinsic fn target_arch() -> Os
+@lang(os) enum Os { Linux, Macos, Windows }
 @cold unsafe extern fn outside() -> i32
 fn holds_a[@inline T](x: &T) { }
 

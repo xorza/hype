@@ -233,7 +233,7 @@ impl Conditions {
                     }
                 };
                 let operator = if holds { "==" } else { "!=" };
-                format!("target().{asked} {operator} {variant}")
+                format!("target.{asked} {operator} {variant}")
             }
             Condition::And(a, b) => {
                 let side = |of| match self.rows[of] {
@@ -434,7 +434,7 @@ mod tests {
         assert_eq!(all.text(is_mute), "!options.audio");
         assert_eq!(
             all.text(last),
-            "(!test || target().os == Os.Linux) && target().arch != Arch.Aarch64 || test"
+            "(!test || target.os == Os.Linux) && target.arch != Arch.Aarch64 || test"
         );
         // One that holds wherever the other does adds nothing, or is all there is.
         assert_eq!(all.and(linux, either), linux);

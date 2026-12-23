@@ -30,7 +30,7 @@ A proposal takes its section over and deletes it here. The facts and sources are
 - **A task may go on on another thread, and its frame stays where it is**, so a loan of a local holds across a wait, with no
   type for pinning that a program sees. `Send` checks who may use the frame. Refused: a task that stays on its loop's thread,
   which needs no `Send` and gives the network one core. Cost: what tasks share holds a `Mutex`.
-- **`join`, `race` and `timeout` are library functions over fixed operations of an effect**, as `join` and `each` are over
+- **`join`, `race` and `timeout` are functions of an effect over its fixed operations**, as `join` and `each` are of
   [`Threads`](../library/std/src/threads.hype): a generic operation has no place in the effect's table.
 - **What `race` or `timeout` may discard is no must-close value**, on either side of a result. `join` takes one, as it gives
   both results back.

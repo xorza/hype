@@ -3,7 +3,7 @@ name = "corpus.frames"
 allow_unsafe = ["hype.std"]
 dependencies = (std: (path: "../library/std"))
 //- main
-use std.out.{Out, print}
+use std.out.Out
 
 // 16 bytes, then four times as many at each step: 64, 256, 1 KiB, 4 KiB, 16 KiB, 64 KiB.
 struct Word2 { a: i64, b: i64 }
@@ -68,7 +68,7 @@ fn deep(n: i64) -> i64 {
 
 fn main()
         uses Out {
-    print(far(1))
-    print(sum(K64(a: k16(7), b: k16(7), c: k16(7), d: k16(7))))
-    print(deep(20))
+    Out.print(far(1))
+    Out.print(sum(K64(a: k16(7), b: k16(7), c: k16(7), d: k16(7))))
+    Out.print(deep(20))
 }

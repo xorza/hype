@@ -136,6 +136,8 @@ test "each name is declared at one place" fn(heap: Heap) {
         trait Whole { fn whole(self: &Self) }
         impl[T] Whole for T { fn whole(self: &Self) { } }
         enum Side { Left }
+        impl Log { fn twice(by: u8) uses Log { Log.add(by) } }
+        fn logged() uses Log { Log.twice(2) }
         """
     let program = program(heap, main, shapes)
     mut errors = String.new(heap)
@@ -175,6 +177,8 @@ test "each name is declared at one place" fn(heap: Heap) {
         30: Whole 30:7, whole 30:18, self 30:24, Self 30:7,
         31: T 31:6, Whole 30:7, T 31:6, whole 31:26, self 31:32, Self 31:6,
         32: Side 32:6, Left 32:13,
+        33: Log 5:8, twice 33:15, by 33:21, u8 -, Log 5:8, Log 5:8, add 5:17, by 33:21,
+        34: logged 34:4, Log 5:8, Log 5:8, twice 33:15,
         """
     assert(declared.as_str() == expected)
 }

@@ -5,8 +5,8 @@ dependencies = (std: (path: "../library/std"))
 //- main
 // An implementation of `Threads` that makes one call of the three it is asked for.
 use std.marker.Sync
-use std.out.{Out, print}
-use std.threads.{Threads, each}
+use std.out.Out
+use std.threads.Threads
 
 struct Once { }
 
@@ -19,5 +19,5 @@ impl Threads for Once {
 fn main()
         uses Out {
     mut items = [1_i64, 2, 3]
-    with Threads = Once() { each(&mut items, |item| print(*item)) }
+    with Threads = Once() { Threads.each(&mut items, |item| Out.print(*item)) }
 }

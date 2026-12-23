@@ -12,7 +12,7 @@ use std.cmp.min
 use std.marker.{Copy, Send}
 use std.panic.assert
 use std.sync.Atomic
-use std.threads.{Threads, each}
+use std.threads.Threads
 use std.vec.Vec
 use symbols.Symbols
 use system.System
@@ -103,7 +103,7 @@ impl[M: Machine + Send] Compiler[M] {
         let count = min(1 + items.len() / FUNCTIONS_PER_WRITER, WRITERS_MAX)
         let writers = &mut self.writers[..count]
         let next = Atomic.new(0_usize)
-        each(writers, |writer| {
+        Threads.each(writers, |writer| {
             writer.clear()
             writer.write_all(job, items, &next)
         })

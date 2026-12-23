@@ -3,7 +3,7 @@ name = "corpus.panic_shift_width_i64"
 allow_unsafe = ["hype.std"]
 dependencies = (std: (path: "../library/std"))
 //- main
-use std.out.{Out, print}
+use std.out.Out
 
 fn shr(a: i64, b: i64) -> i64 {
     a >> b
@@ -11,8 +11,8 @@ fn shr(a: i64, b: i64) -> i64 {
 
 fn main()
         uses Out {
-    print(1_i64)
+    Out.print(1_i64)
     shr(1, 63).drop()
     shr(1, 64).drop()
-    print(2_i64)
+    Out.print(2_i64)
 }

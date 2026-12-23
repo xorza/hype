@@ -4,7 +4,7 @@ allow_unsafe = ["hype.std"]
 dependencies = (std: (path: "../library/std"))
 //- main
 // The last position a `usize` holds, which has none after it.
-use std.out.{Out, print}
+use std.out.Out
 
 fn sum(xs: &[i64]) -> i64 {
     mut sum = 0_i64
@@ -18,5 +18,5 @@ fn main()
         uses Out {
     let xs = [1_i64, 2, 3]
     let last = usize.wrapping_from(-1_i64)
-    print(sum(&xs[..=last]))
+    Out.print(sum(&xs[..=last]))
 }
