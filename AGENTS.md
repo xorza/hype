@@ -11,7 +11,7 @@ into it: it is fetched like any other package.
 
 - **`compiler/rust/`** — the compiler in Rust, which builds the one in Hype and is the reference it is
   held to: `bootstrap`. A cargo workspace, with an [`AGENTS.md`](compiler/rust/AGENTS.md).
-- **`compiler/hype/`** — the compiler in Hype, `hype`, the one a user runs: ten packages that check, build,
+- **`compiler/hype/`** — the compiler in Hype, `hype`, the one a user runs: eleven packages that check, build,
   run, test and format packages, with an [`AGENTS.md`](compiler/hype/AGENTS.md).
 - **`library/`** — the standard library, `std`, an ordinary package a program names among its
   dependencies, with an [`AGENTS.md`](library/AGENTS.md).

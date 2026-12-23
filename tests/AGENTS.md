@@ -12,6 +12,8 @@ promised.
 - **`check/`** — a package checked: each body with its types, `.hir`, or its errors, `.err`; a
   package with warnings alone has both, the warnings in `.err`.
 - **`mir/`** — the blocks each body of a package runs in, `.mir`.
+- **`ir/`** — a program, and each function it runs as the backend of the compiler in Hype takes it,
+  `.ir`: that compiler's alone.
 - **`run/`** — a program that compiles, and what it gives however it runs, `.out`: what it prints,
   what is said of how it ended, and the status.
 - **`target/`** — a program whose result is its target's, a part of the `.out` for each.

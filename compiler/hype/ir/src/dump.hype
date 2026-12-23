@@ -1,0 +1,291 @@
+//! A function as text. A constant and an address stand where they are read, as each use makes its own.
+
+use collections.id.Run
+use function.{BlockId, Function}
+use inst.{Address, Class, Test, ValueId}
+use name.Name
+use sema.program.Program
+use sema.program.comptime_value.dump_global
+use sema.program.instance.InstanceId
+use sema.program.names.{instance_path, ty_name}
+use sema.program.vtable.VTable
+use sema.value.{Value, ValueText}
+use std.string.String
+use syntax.number_type.{FloatType, IntType}
+
+/// Appends a function under the name of its instance: its slots, then each block.
+pub fn dump(program: &Program, instance: InstanceId, function: &Function, out: &mut String) {
+    out.append("${instance_path(program, program.instances[instance])}\n")
+    for id in function.slots.ids() {
+        let slot = function.slots[id]
+        out.append("    s${id.index()}: ${slot.size} align ${slot.align}\n")
+    }
+    mut dump = Dump(program:, function:, out:)
+    for block in function.blocks.ids() {
+        dump.block(block)
+    }
+}
+
+struct Dump { program: &Program, function: &Function, out: &mut String }
+
+impl Dump {
+    fn block(self: &mut Self, id: BlockId) {
+        let function = self.function
+        let block = function.blocks[id]
+        self.out.append("b${id.index()}")
+        if !block.params.is_empty() {
+            self.out.append('(')
+            for nth in 0..block.params.len() {
+                let value = ValueId.new(block.params.start() + nth)
+                self.comma(nth)
+                self.typed(value)
+            }
+            self.out.append(')')
+        }
+        self.out.append(":\n")
+        for nth in block.insts {
+            self.inst(ValueId.new(nth))
+        }
+        self.out.append("    ")
+        match block.end {
+            .Jump(to:, args:) => {
+                self.out.append("jump b${to.index()}")
+                if !args.is_empty() {
+                    self.out.append('(')
+                    self.values(args)
+                    self.out.append(')')
+                }
+            },
+            .Branch(test:, yes:, no:) => {
+                self.out.append("branch ")
+                self.test(test)
+                self.out.append(", b${yes.index()}, b${no.index()}")
+            },
+            .Return(values) => {
+                self.out.append("return")
+                if !values.is_empty() {
+                    self.out.append(' ')
+                    self.values(values)
+                }
+            },
+            .Stop => self.out.append("stop"),
+        }
+        self.out.append('\n')
+    }
+
+    fn comma(self: &mut Self, nth: usize) {
+        if nth > 0 {
+            self.out.append(", ")
+        }
+    }
+
+    /// A value where it is given.
+    fn typed(self: &mut Self, value: ValueId) {
+        let class = self.function.insts[value].class
+        self.out.append("v${value.index()}: ${class.name()}")
+    }
+
+    fn inst(self: &mut Self, id: ValueId) {
+        let function = self.function
+        let inst = function.insts[id]
+        // What a call gives stands before it.
+        if inst.op.is_remade() || inst.op is .Given(..) {
+            return
+        }
+        self.out.append("    ")
+        if inst.op is .Call(..) {
+            mut next = id.index() + 1
+            loop {
+                if next == function.insts.len() {
+                    break
+                }
+                let given = ValueId.new(next)
+                if !(function.insts[given].op is .Given(..)) {
+                    break
+                }
+                self.comma(next - id.index() - 1)
+                self.typed(given)
+                next += 1
+            }
+            if next > id.index() + 1 {
+                self.out.append(" = ")
+            }
+        } else if inst.class != Class.Nothing {
+            self.typed(id)
+            self.out.append(" = ")
+        }
+        match inst.op {
+            .Param | .Const(..) | .Undefined | .Name(..) | .Slot(..) | .Given(..) => { },
+            .Int(op:, ty:, lhs:, rhs:) => {
+                self.out.append("${op}[${ty}](")
+                self.pair(lhs, rhs)
+            },
+            .Float(op:, lhs:, rhs:) => {
+                self.out.append("${op}(")
+                self.pair(lhs, rhs)
+            },
+            .FloatNeg(value) => self.unary("Neg", value),
+            .Compare(test) => self.test(test),
+            .Extend(ty:, value:) => {
+                self.out.append("Extend[${ty}]")
+                self.unary("", value)
+            },
+            .IntToFloat(ty:, value:) => {
+                self.out.append("IntToFloat[${ty}]")
+                self.unary("", value)
+            },
+            .FloatToInt(ty:, value:) => {
+                self.out.append("FloatToInt[${ty}]")
+                self.unary("", value)
+            },
+            .FloatToFloat(value) => self.unary("FloatToFloat", value),
+            .Bits(value) => self.unary("Bits", value),
+            .Load(access:, from:) => {
+                self.out.append("Load[${access.name()}](")
+                self.address(from)
+                self.out.append(')')
+            },
+            .Store(access:, to:, value:) => {
+                self.out.append("Store[${access.name()}](")
+                self.address(to)
+                self.out.append(", ")
+                self.value(value)
+                self.out.append(')')
+            },
+            .Copy(to:, from:, size:) => {
+                self.out.append("Copy[${size}](")
+                self.pair(to, from)
+            },
+            .AtomicLoad(at) => self.unary("AtomicLoad", at),
+            .AtomicStore(at:, value:) => {
+                self.out.append("AtomicStore(")
+                self.pair(at, value)
+            },
+            .AtomicCompareSwap(at:, old:, new:) => {
+                self.out.append("AtomicCompareSwap(")
+                self.value(at)
+                self.out.append(", ")
+                self.pair(old, new)
+            },
+            .Check(test:, kind:) => {
+                self.out.append("Check(")
+                self.test(test)
+                self.out.append(", \"${kind}\")")
+            },
+            .Call(callee:, args:) => {
+                self.out.append("Call ")
+                match callee {
+                    .Function(called) | .Extern(called) => self.path(called),
+                    .Slot(table:, slot:) => {
+                        self.out.append("slot ${slot} of ")
+                        self.value(table)
+                    },
+                }
+                self.out.append('(')
+                self.values(args)
+                self.out.append(')')
+            },
+            .Syscall(args:, run:) => {
+                self.out.append("Syscall")
+                if run is Some(run) {
+                    self.out.append(' ')
+                    self.path(run)
+                }
+                self.out.append('(')
+                self.values(args)
+                self.out.append(')')
+            },
+        }
+        self.out.append('\n')
+    }
+
+    fn path(self: &mut Self, instance: InstanceId) {
+        self.out.append("${instance_path(self.program, self.program.instances[instance])}")
+    }
+
+    fn unary(self: &mut Self, name: &Str, value: ValueId) {
+        self.out.append("${name}(")
+        self.value(value)
+        self.out.append(')')
+    }
+
+    /// The last two operands of an instruction, and the end of them.
+    fn pair(self: &mut Self, first: ValueId, second: ValueId) {
+        self.value(first)
+        self.out.append(", ")
+        self.value(second)
+        self.out.append(')')
+    }
+
+    fn values(self: &mut Self, run: Run) {
+        let values = self.function.list(run)
+        for nth in 0..values.len() {
+            self.comma(nth)
+            self.value(values[nth])
+        }
+    }
+
+    fn test(self: &mut Self, test: Test) {
+        self.value(test.lhs)
+        self.out.append(" ${test.cond.text()} ")
+        self.value(test.rhs)
+    }
+
+    fn address(self: &mut Self, address: Address) {
+        self.value(address.base)
+        if address.index is Some(index) {
+            self.out.append(" + ")
+            self.value(index.value)
+            self.out.append(" * ${index.by}")
+        }
+        let offset = i64.from(address.offset)
+        if offset < 0 {
+            self.out.append(" - ${-offset}")
+        } else if offset > 0 {
+            self.out.append(" + ${offset}")
+        }
+    }
+
+    /// A value where it is read.
+    fn value(self: &mut Self, id: ValueId) {
+        let inst = self.function.insts[id]
+        match inst.op {
+            .Const(bits) => {
+                let value = match inst.class {
+                    .F32 => Value.Float(ty: FloatType.F32, bits:),
+                    .F64 => Value.Float(ty: FloatType.F64, bits:),
+                    // The least of the two ways to write it.
+                    .Word | .Nothing => Value.Int(ty: IntType.Isize, bits:),
+                }
+                self.constant(value)
+            },
+            .Undefined => self.out.append("undefined"),
+            .Slot(slot) => self.out.append("s${slot.index()}"),
+            .Name(name) => self.name(name),
+            _ => self.out.append("v${id.index()}"),
+        }
+    }
+
+    fn constant(self: &mut Self, value: Value) {
+        self.out.append("${ValueText(value:, texts: &self.program.symbols, is_typed: false)}")
+    }
+
+    fn name(self: &mut Self, name: Name) {
+        let program = self.program
+        match name {
+            .Function(instance) => self.path(instance),
+            .ThreadEntry(runtime) => {
+                self.out.append("entry ")
+                self.path(runtime)
+            },
+            .Text(text) => self.constant(Value.Text(text)),
+            .Global(global) => dump_global(program, global, self.out),
+            .Table(table) => {
+                let VTable(ty:, of:) = program.vtables[table]
+                self.out.append("table ${ty_name(program, ty)} as ${ty_name(program, of)}")
+            },
+            .HeapState(..) => self.out.append("heap state"),
+            .StartData => self.out.append("start data"),
+        }
+    }
+}

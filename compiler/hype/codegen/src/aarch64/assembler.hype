@@ -12,8 +12,8 @@ use checks.Site
 use code.{Code, Label}
 use collections.id.Id
 use extension.Extension
-use float_bounds.FloatBounds
 use frame.RECORD_SIZE
+use ir.float_bounds.FloatBounds
 use link.file.put_u32_at
 use link.relocation.RelocationKind
 use macro_assembler.{MacroAssembler, Mem, Parts, Start}

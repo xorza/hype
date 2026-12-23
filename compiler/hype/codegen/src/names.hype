@@ -3,6 +3,7 @@
 
 use collections.id.Id
 use error.CodegenError
+use ir.error.Unbuilt
 use sema.program.Program
 use sema.program.comptime_value.{Global, GlobalId}
 use sema.program.instance.{Instance, InstanceId}
@@ -107,7 +108,7 @@ pub fn runtime(
 ) -> Result[InstanceId, CodegenError] {
     match program.runtime_function(intrinsic) {
         Some(runtime) => Ok(runtime),
-        None => fail CodegenError.NoRuntime(program.instances[callee].def),
+        None => fail CodegenError.Unbuilt(Unbuilt.NoRuntime(program.instances[callee].def)),
     }
 }
 
@@ -161,7 +162,7 @@ impl Names {
             .Macos | .Windows => Ok(
                 NamedCallee(name: self.import(program.name(callee)), is_import: true),
             ),
-            .Linux => fail CodegenError.NoExtern(callee),
+            .Linux => fail CodegenError.Unbuilt(Unbuilt.NoExtern(callee)),
         }
     }
 

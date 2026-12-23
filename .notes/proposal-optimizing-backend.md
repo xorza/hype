@@ -28,11 +28,7 @@ pub struct Block { params: Run, insts: Run, end: End }           // `params` in 
 pub struct Inst { op: Op, class: Class, origin: Id[Origin] }     // its id is its value
 pub enum Class { Nothing, Word, F32, F64 }                       // a `Word` is held extended to 64 bits, as now
 /// Where an instruction was written, and the call it was put in the place of.
-pub struct Origin { def: DefId, at: usize, inlined_at: Option[Id[Origin]] }
-
-/// The scalars a value is made of, each at its offset: whether it has any such form, or stays in memory.
-pub fn leaves(program: &Program, ty: TyId, out: &mut Vec[Leaf]) -> bool
-pub struct Leaf { offset: u64, scalar: Scalar }
+pub struct Origin { def: DefId, node: NodeId, inlined_at: Option[Id[Origin]] }
 
 /// What `codegen` asks of an architecture, in place of `MacroAssembler`.
 pub trait Machine {
@@ -95,6 +91,18 @@ pub trait Machine {
   enum its tag and its variants', where no two overlap in part. It decides which copies become loads and stores, and how a
   value is passed. A larger value is copied as memory.
 
+- **A check is an instruction, `Check`, and arithmetic that may overflow is one too.** So a block goes on through a panic,
+  as nothing runs after one. As Cranelift's
+  [`trapz`](https://docs.rs/cranelift-codegen/latest/cranelift_codegen/ir/trait.InstBuilder.html#method.trapz). Refused: a
+  branch to a block that panics, two more blocks for each `a + b`, which every pass walks.
+- **An instruction gives one value, and what a call gives are `Given` instructions right after it**, as QBE's and Go's
+  form have one result each. Refused: a run of results for each instruction, an index more to every use.
+- **Where an instruction was written is a node of the tree, and no offset**, as the line a panic prints and the one a
+  debugger steps to differ, and both come from the node.
+- **A closure is passed by its address however small**, as a function called through a table is given it where it is.
+- **An argument that leaves a local is lent where it lies**, and the callee owns that memory. Refused: a copy for each, as
+  C's conventions ask, and as the one pass makes.
+
 ### Inlining
 
 - **On the `Ir`, callees before callers.** A callee is optimized first, so its real size is known and it is not optimized
@@ -150,10 +158,6 @@ pub trait Machine {
 
 Each batch leaves the gate green. The compiler in Rust changes in none.
 
-- [ ] **1. The form.** Package `ir`: `Function`, its verifier and its text; `leaves`; `build` from the `Mir`; the walk
-  that finds every function reached, through tables too. `--dump ir`. A suite `tests/ir/` of small packages with the dump
-  beside each, blessed as the others are. Tests: `leaves` of each kind of type, with an enum whose variants overlap in
-  part; the verifier refuses a use before its value, a jump with too few arguments, a wrong class.
 - [ ] **2. The rewriter.** `push` with folding, simplifying and equal values by dominance; `promote`; code nothing reads.
   Folding is held to the interpreter's arithmetic, on the edges of every type. Cases: a loop's variable, a value half
   assigned in each branch, a slot whose address is stored, a check nobody reads, the same check twice, `Option` and a

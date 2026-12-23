@@ -1,0 +1,49 @@
+//- main
+// Each operator and each conversion as an instruction, with the check it needs.
+fn sums(a: i32, b: i32) -> i32 { a + b * 2 }
+
+fn narrow(a: i7, b: u8) -> bool { -a < 3 && !b > 4 }
+
+fn shifts(a: u64, by: u64) -> u64 { a << by | a >> 3 }
+
+fn floats(a: f32, b: f32) -> bool { -a / b >= 0.5 }
+
+fn both(a: bool, b: bool) -> bool { !a == b }
+
+// Every one fits.
+fn wider(a: u8) -> i64 { i64.from(a) }
+
+// By the sign bits, by a bound without a sign, and by zero.
+fn checked(a: i64, b: u64) -> (x: i8, y: u8, z: i8, w: u64) {
+    (x: i8.from(a), y: u8.from(a), z: i8.from(b), w: u64.from(a))
+}
+
+fn wrapped(a: i64) -> u8 { u8.wrapping_from(a) }
+
+fn characters(a: u32) -> char { char.from(a) }
+
+fn fits(a: u32) -> bool { char.checked_from(a) is Some(_) }
+
+fn from_floats(a: f64) -> (x: i64, y: u8, z: f32) {
+    (x: i64.from(a), y: u8.from(a), z: f32.from(a))
+}
+
+fn to_floats(a: u64) -> f64 { f64.from(a) }
+
+fn main() {
+    sums(1, 2).drop()
+    narrow(1, 2).drop()
+    shifts(1, 2).drop()
+    floats(1.0, 2.0).drop()
+    both(true, false).drop()
+    wider(1).drop()
+    checked(1, 2).drop()
+    wrapped(1).drop()
+    characters(1).drop()
+    fits(1).drop()
+    from_floats(1.0).drop()
+    to_floats(1).drop()
+}
+//- lang
+@lang(option)
+pub enum Option[T] { Some(value: T), None }

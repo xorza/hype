@@ -8,6 +8,7 @@ members = [
     "compiler/hype/fmt",
     "compiler/hype/link",
     "compiler/hype/sema",
+    "compiler/hype/ir",
     "compiler/hype/codegen",
     "compiler/hype/driver",
     "examples/tour",
@@ -22,5 +23,6 @@ dependencies = (
     fmt: (path: "compiler/hype/fmt"),
     link: (path: "compiler/hype/link"),
     sema: (path: "compiler/hype/sema"),
+    ir: (path: "compiler/hype/ir"),
     codegen: (path: "compiler/hype/codegen"),
 )

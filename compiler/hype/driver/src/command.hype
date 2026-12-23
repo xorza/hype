@@ -60,6 +60,8 @@ pub enum Dump {
     Hir,
     /// The blocks each function runs in.
     Mir,
+    /// Each function its program runs, as the backend takes it.
+    Ir,
 }
 
 /// A command line that is no command.
@@ -291,6 +293,7 @@ fn arguments(args: &[&Str], of: Kind) -> Result[Arguments, UsageError] {
                         let dump = match value {
                             "hir" => Dump.Hir,
                             "mir" => Dump.Mir,
+                            "ir" => Dump.Ir,
                             form => fail UsageError.UnknownDump(form),
                         }
                         replace(&mut given.dump, Some(dump)) is Some(_)
@@ -338,6 +341,7 @@ fn a_check_is_of_a_package_for_a_target() {
     )
     checks(&["check", "a", "--dump", "hir"], (package: "a", target: None, dump: Some(Dump.Hir)))
     checks(&["check", "--dump", "mir"], (package: ".", target: None, dump: Some(Dump.Mir)))
+    checks(&["check", "--dump", "ir"], (package: ".", target: None, dump: Some(Dump.Ir)))
 }
 
 /// Holds a build to the package, the target, the path and the debug info it is of.

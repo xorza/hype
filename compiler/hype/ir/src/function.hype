@@ -1,0 +1,142 @@
+use collections.id.{Id, NO_RUN, Run, items_of}
+use collections.table.Table
+use inst.{Class, Inst, Op, Operands, Test, ValueId}
+use sema.program.def.DefId
+use std.alloc.Heap
+use std.cmp.Eq
+use std.iter.Iterator
+use std.marker.Copy
+use std.vec.Vec
+use syntax.node.NodeId
+
+pub comptime BlockId = Id[Block]
+
+/// One function in SSA form: each value is given by one instruction, before every use of it.
+pub struct Function {
+    /// In the order they are written: each after one that leads to it. The first is where the
+    /// function starts, whose parameters are the function's, and nothing leads back to it.
+    pub blocks: Table[Block],
+    /// A block's stand in a row, its parameters first, and the blocks' in their order.
+    pub insts: Table[Inst],
+    /// The arguments of calls and of jumps, in runs.
+    pub values: Vec[ValueId],
+    pub slots: Table[Slot],
+    pub origins: Table[Origin],
+}
+
+/// Instructions that run one after another, then one way on. A panic ends the program, so no way on
+/// leaves an instruction that may panic.
+@derive(Copy, Eq)
+pub struct Block {
+    /// The instructions that are its parameters.
+    pub params: Run,
+    /// Those after them.
+    pub insts: Run,
+    pub end: End,
+    /// Where the end was written.
+    pub origin: Id[Origin],
+}
+
+/// How a block goes on.
+@derive(Copy, Eq)
+pub enum End {
+    /// With a value for each parameter of the block. It alone leads to a block with parameters.
+    Jump(to: BlockId, args: Run),
+    Branch(test: Test, yes: BlockId, no: BlockId),
+    /// With what the function gives.
+    Return(values: Run),
+    /// After a call that does not return.
+    Stop,
+}
+
+/// Memory of the frame, which holds nothing as the function starts.
+@derive(Copy, Eq)
+pub struct Slot { pub size: u64, pub align: u64 }
+
+/// Where an instruction was written, and the call it was put in the place of.
+@derive(Copy, Eq)
+pub struct Origin { pub def: DefId, pub node: NodeId, pub inlined_at: Option[Id[Origin]] }
+
+/// Where the function starts.
+pub comptime ENTRY: BlockId = BlockId.new(0)
+
+impl End {
+    pub fn operands(self: Self) -> Operands {
+        match self {
+            .Jump(args:, ..) => Operands.list(args),
+            .Return(values) => Operands.list(values),
+            .Branch(test:, ..) => Operands.two(test.lhs, test.rhs),
+            .Stop => Operands.list(NO_RUN),
+        }
+    }
+
+    /// The blocks it leads to.
+    pub fn targets(self: Self) -> Targets {
+        match self {
+            .Jump(to:, ..) => Targets(first: Some(to), second: None),
+            .Branch(yes:, no:, ..) => Targets(first: Some(yes), second: Some(no)),
+            .Return(..) | .Stop => Targets(first: None, second: None),
+        }
+    }
+}
+
+/// The blocks an end leads to, in turn.
+@derive(Copy)
+pub struct Targets { first: Option[BlockId], second: Option[BlockId] }
+
+impl Iterator for Targets {
+    type Item = BlockId
+
+    fn next(self: &mut Self) -> Option[BlockId] {
+        let next = self.first
+        self.first = self.second
+        self.second = None
+        next
+    }
+}
+
+impl Function {
+    pub fn new(heap: Heap) -> Self {
+        Function(
+            blocks: Table.new(heap),
+            insts: Table.new(heap),
+            values: Vec.new(heap),
+            slots: Table.new(heap),
+            origins: Table.new(heap),
+        )
+    }
+
+    /// The values of a run of the list.
+    pub fn list(self: &Self, run: Run) -> &[ValueId] {
+        items_of(self.values.as_slice(), run)
+    }
+
+    /// Adds values to the list.
+    pub fn push_list(self: &mut Self, values: &[ValueId]) -> Run {
+        let start = self.values.len()
+        self.values.push_all(values)
+        Run.new(start, self.values.len())
+    }
+
+    /// Begins the next block, with a parameter for each class.
+    pub fn start_block(self: &mut Self, params: &[Class], origin: Id[Origin]) -> BlockId {
+        let start = self.insts.len()
+        for class in params {
+            self.insts.push(Inst(op: Op.Param, class: *class, origin:)).drop()
+        }
+        let end = self.insts.len()
+        self.blocks.push(
+            Block(params: Run.new(start, end), insts: Run.new(end, end), end: End.Stop, origin:),
+        )
+    }
+
+    /// Ends the block begun last.
+    pub fn end_block(self: &mut Self, end: End, origin: Id[Origin]) {
+        let block = BlockId.new(self.blocks.len() - 1)
+        let start = self.blocks[block].insts.start()
+        let block = &mut self.blocks[block]
+        block.insts = Run.new(start, self.insts.len())
+        block.end = end
+        block.origin = origin
+    }
+}

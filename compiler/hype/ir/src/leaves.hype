@@ -1,0 +1,273 @@
+//! The scalars a value is made of.
+
+use collections.id.Run
+use inst.Access
+use sema.machine.tests.Checked
+use sema.program.Program
+use sema.program.adt.{field_count, is_enum, variant_fields, variants_of}
+use sema.program.layouts.{array_len, field_slot, repr, stride, tag, variant_field_slot}
+use sema.program.ty.TyId
+use sema.value.scalar.{PAIR_SECOND, Scalar}
+use std.alloc.Heap
+use std.cmp.Eq
+use std.map.Map
+use std.marker.Copy
+use std.panic.{assert, panic}
+use std.vec.Vec
+
+/// A scalar of a value, and where it is in it.
+@derive(Copy, Eq)
+pub struct Leaf { pub offset: u64, pub access: Access }
+
+/// The most scalars a value is taken apart into. A larger one is copied as memory.
+pub comptime LEAVES_MAX: usize = 8
+
+/// The most scalars a value is passed and returned as. A larger one is passed by its address.
+pub comptime PASSED_MAX: usize = 4
+
+/// The leaves of each type asked for, found once.
+pub struct Leaves {
+    pub list: Vec[Leaf],
+    /// Where in the list a type's are, or `None` for one that stays in memory.
+    found: Map[TyId, Option[Run]],
+}
+
+/// How a value of a type is passed and returned.
+@derive(Copy, Eq)
+pub enum Passed {
+    /// Each leaf by itself, these of the list. A value of no bytes is not passed.
+    Apart(leaves: Run),
+    /// Its address: of memory that is the callee's to write to.
+    ByAddress,
+}
+
+impl Leaves {
+    pub fn new(heap: Heap) -> Self {
+        Leaves(list: Vec.new(heap), found: Map.new(heap))
+    }
+
+    /// The scalars a value of the type is made of, a run of the list, or `None` for one that stays
+    /// in memory: of more of them, or an enum with two variants where one's scalar lies on a part
+    /// of another's.
+    pub fn of(self: &mut Self, program: &Program, ty: TyId) -> Option[Run] {
+        if self.found.get(&ty) is Some(found) {
+            return *found
+        }
+        let start = self.list.len()
+        let run = if self.add(program, ty, 0, start) {
+            Some(Run.new(start, self.list.len()))
+        } else {
+            self.list.truncate(start)
+            None
+        }
+        self.found.insert(ty, run).drop()
+        run
+    }
+
+    /// How a value of the type is passed. A closure's is by its address however small, as a
+    /// function called through a table is given it where it is.
+    pub fn passed(self: &mut Self, program: &Program, ty: TyId) -> Passed {
+        if program.types[ty] is .Closure(..) {
+            return Passed.ByAddress
+        }
+        match self.of(program, ty) {
+            Some(run) if run.len() <= PASSED_MAX => Passed.Apart(run),
+            _ => Passed.ByAddress,
+        }
+    }
+
+    /// Adds the leaves of a value of `ty` that is `offset` bytes into one whose leaves begin at
+    /// `start`: whether that one still has a form.
+    fn add(self: &mut Self, program: &Program, ty: TyId, offset: u64, start: usize) -> bool {
+        if is_enum(program, ty) {
+            if !self.add_scalar(Scalar.Int(tag(program, ty)), offset, start) {
+                return false
+            }
+            for variant in 0..variants_of(program, ty).len() {
+                for field in 0..variant_fields(program, ty, variant).len() {
+                    let slot = variant_field_slot(program, ty, variant, field)
+                    if !self.add(program, slot.ty, offset + slot.offset, start) {
+                        return false
+                    }
+                }
+            }
+            return true
+        }
+        let parts = match program.types[ty] {
+            // An array of values of no bytes has no leaf, however long it is.
+            .ArrayTy(elem:, ..) => match array_len(program, ty) {
+                Some(len) if stride(program, elem) > 0 => usize.from(len),
+                _ => 0,
+            },
+            .Adt(..) | .Tuple(..) | .Closure(..) => field_count(program, ty),
+            _ => return self.add_whole(program, ty, offset, start),
+        }
+        for part in 0..parts {
+            let slot = field_slot(program, ty, part)
+            if !self.add(program, slot.ty, offset + slot.offset, start) {
+                return false
+            }
+        }
+        true
+    }
+
+    /// Adds the leaves of a value that has no parts.
+    fn add_whole(self: &mut Self, program: &Program, ty: TyId, offset: u64, start: usize) -> bool {
+        match repr(program, ty) {
+            .Scalar(scalar) => self.add_scalar(scalar, offset, start),
+            .Pair(first:, second:) => {
+                self.add_scalar(first, offset, start) &&
+                    self.add_scalar(second, offset + PAIR_SECOND, start)
+            },
+            .Aggregate => { panic("a value with parts is taken apart") },
+        }
+    }
+
+    /// Adds a scalar at an offset, or joins it to the one another variant has there: whether there
+    /// is still a form.
+    fn add_scalar(self: &mut Self, scalar: Scalar, offset: u64, start: usize) -> bool {
+        let access = Access.of(scalar) else { return true }
+        for nth in start..self.list.len() {
+            let found = self.list[nth]
+            if found.offset + found.access.bytes() <= offset ||
+                    offset + access.bytes() <= found.offset {
+                continue
+            }
+            if found.offset != offset || found.access.bytes() != access.bytes() {
+                return false
+            }
+            if found.access != access {
+                self.list[nth].access = raw(access.bytes())
+            }
+            return true
+        }
+        if self.list.len() - start == LEAVES_MAX {
+            return false
+        }
+        self.list.push(Leaf(offset:, access:))
+        true
+    }
+}
+
+/// The access that takes as many bytes as they are, for two variants that hold different scalars
+/// there.
+fn raw(bytes: u64) -> Access {
+    match bytes {
+        1 => Access.U8,
+        2 => Access.U16,
+        4 => Access.U32,
+        8 => Access.Word,
+        _ => panic("a scalar is of 1, 2, 4 or 8 bytes"),
+    }
+}
+
+comptime TYPES: &Str = """
+    struct Pair { a: u8, b: i64 }
+    struct Nothing { }
+    struct Wide { a: Pair, b: (x: f32, y: char), c: &Str }
+    enum Bare { A, B }
+    enum Apart { A(a: i16), B(a: i16, b: bool), C }
+    enum Alike { A(a: i64), B(a: f64), C(a: &u8) }
+    enum Mixed { A(a: i8, b: f32), B(a: bool, b: i32) }
+    enum InPart { A(a: u32, b: u32), B(a: u64) }
+    struct Holds { a: InPart }
+
+    fn number(a: i9) { }
+    fn nothing(a: ()) { }
+    fn empty(a: Nothing) { }
+    fn text(a: &Str) { }
+    fn pair(a: Pair) { }
+    fn wide(a: Wide) { }
+    fn four(a: Array[u16, 4]) { }
+    fn eight(a: Array[u16, 8]) { }
+    fn nine(a: Array[u16, 9]) { }
+    fn many(a: Array[(), 100_000_000_000]) { }
+    fn bare(a: Bare) { }
+    fn apart(a: Apart) { }
+    fn alike(a: Alike) { }
+    fn mixed(a: Mixed) { }
+    fn in_part(a: InPart) { }
+    fn holds(a: Holds) { }
+
+    fn once(f: fn() -> i32) -> i32 { f() }
+
+    fn main() {
+        let n = 5_i32
+        once(|| n).drop()
+    }
+    """
+
+fn leaf(offset: u64, access: Access) -> Leaf {
+    Leaf(offset:, access:)
+}
+
+/// How the parameter of a function is held.
+@derive(Copy, Eq)
+enum Held { Apart, ByAddress, InMemory }
+
+/// Holds how the parameter of the function `name` is held, and its leaves.
+fn taken_apart(of: &Checked, name: &Str, held: Held, expected: &[Leaf]) {
+    let program = &of.program
+    mut leaves = Leaves.new(program.heap)
+    for (key: instance, ..) in program.bodies() {
+        if program.name(program.instances[*instance].def) != name {
+            continue
+        }
+        let ty = program.signature_types(*instance).params[0]
+        // Found once, and again.
+        for _ in 0..2_u32 {
+            match leaves.of(program, ty) {
+                Some(run) => assert(&leaves.list[run.start()..run.end()] == expected),
+                None => assert(held == Held.InMemory),
+            }
+        }
+        assert((leaves.passed(program, ty) is .Apart(..)) == (held == Held.Apart))
+        return
+    }
+    panic("the program has `${name}`")
+}
+
+@test
+fn a_type_is_taken_apart_into_its_scalars(heap: Heap) {
+    let of = Checked.new(heap, TYPES)
+    let tag = leaf(0, Access.U8)
+    // An `i9` lies in two bytes.
+    taken_apart(&of, "number", Held.Apart, &[leaf(0, Access.I16)])
+    taken_apart(&of, "nothing", Held.Apart, &[])
+    taken_apart(&of, "empty", Held.Apart, &[])
+    taken_apart(&of, "text", Held.Apart, &[leaf(0, Access.Word), leaf(8, Access.Word)])
+    let pair = [leaf(0, Access.U8), leaf(8, Access.Word)]
+    taken_apart(&of, "pair", Held.Apart, &pair)
+    // Six: more than are passed apart.
+    let wide = [
+        leaf(0, Access.U8),
+        leaf(8, Access.Word),
+        leaf(16, Access.F32),
+        leaf(20, Access.U32),
+        leaf(24, Access.Word),
+        leaf(32, Access.Word),
+    ]
+    taken_apart(&of, "wide", Held.ByAddress, &wide)
+    mut numbers = [tag, tag, tag, tag, tag, tag, tag, tag]
+    for nth in 0..numbers.len() {
+        numbers[nth] = leaf(2 * u64.from(nth), Access.U16)
+    }
+    taken_apart(&of, "four", Held.Apart, &numbers[..4])
+    taken_apart(&of, "eight", Held.ByAddress, &numbers)
+    taken_apart(&of, "nine", Held.InMemory, &[])
+    taken_apart(&of, "many", Held.Apart, &[])
+
+    taken_apart(&of, "bare", Held.Apart, &[tag])
+    // The variants' first fields are one leaf.
+    let apart = [tag, leaf(2, Access.I16), leaf(4, Access.U8)]
+    taken_apart(&of, "apart", Held.Apart, &apart)
+    // What is held there differs, so it is the bytes.
+    taken_apart(&of, "alike", Held.Apart, &[tag, leaf(8, Access.Word)])
+    let mixed = [tag, leaf(4, Access.U8), leaf(8, Access.U32)]
+    taken_apart(&of, "mixed", Held.Apart, &mixed)
+    // One variant's 8 bytes lie on two fields of 4 of the other.
+    taken_apart(&of, "in_part", Held.InMemory, &[])
+    taken_apart(&of, "holds", Held.InMemory, &[])
+    // However small, a closure is where it is.
+    taken_apart(&of, "{closure#0}", Held.ByAddress, &[leaf(0, Access.Word)])
+}

@@ -1,0 +1,167 @@
+use build.Builder
+use dump.dump
+use error.Unbuilt
+use function.Function
+use name.Name
+use sema.program.Program
+use sema.program.instance.InstanceId
+use sema.program.names.instance_path
+use sema.program.vtable.vtable_instances
+use std.alloc.Heap
+use std.cmp.min
+use std.map.Map
+use std.mem.replace
+use std.panic.panic
+use std.string.String
+use std.sync.Atomic
+use std.threads.{Threads, each}
+use std.vec.Vec
+use verify.verify
+
+/// How many threads build functions at most, where the machine runs as many.
+comptime BUILDERS_MAX: usize = 64
+
+/// How many functions a thread is started for: building them takes longer than starting it.
+comptime FUNCTIONS_PER_BUILDER: usize = 8
+
+/// Every function of an executable that a source file holds.
+pub struct Functions {
+    /// In the order they were first reached: what the program starts at, then what each of those
+    /// before names.
+    pub list: Map[InstanceId, Function],
+}
+
+/// What one thread builds functions with, and those it built, each with its place in the round.
+struct Worker {
+    builder: Builder,
+    built: Vec[(nth: usize, function: Function)],
+    error: Option[(nth: usize, error: Unbuilt)],
+}
+
+impl Functions {
+    /// Those of a program that starts at `entry`: what it reaches, by a call or by an address.
+    ///
+    /// It goes in rounds, each of the functions the round before it named first. Those of a round
+    /// are built by several threads and join the others in the order they were named, so the order is
+    /// the same however the threads ran.
+    pub fn build(heap: Heap, program: &Program, entry: InstanceId) -> Result[Self, Unbuilt]
+            uses Threads {
+        mut workers: Vec[Worker] = Vec.new(heap)
+        for _ in 0..BUILDERS_MAX {
+            workers.push(Worker(builder: Builder.new(heap), built: Vec.new(heap), error: None))
+        }
+        mut functions = Functions(list: Map.new(heap))
+        mut reached = Reached(program:, met: Map.new(heap), waiting: Vec.new(heap))
+        reached.meet(entry)
+        if program.runtime_start() is Some(runtime) {
+            reached.meet(runtime)
+        }
+        if program.panic_lock() is Some(lock) {
+            reached.meet(lock)
+        }
+        // An instance is met once, so this ends after the program's.
+        while !reached.waiting.is_empty() {
+            let round = replace(&mut reached.waiting, Vec.new(heap))
+            functions.build_round(heap, program, round.as_slice(), workers.as_mut_slice())?
+            for instance in &round {
+                let function = functions.list.get(instance) else { panic("it is built") }
+                reached.function(function)
+            }
+        }
+        Ok(functions.move())
+    }
+
+    /// Builds the functions of a round. An error is that of the first that has one.
+    fn build_round(
+        self: &mut Self,
+        heap: Heap,
+        program: &Program,
+        round: &[InstanceId],
+        workers: &mut [Worker],
+    ) -> Result[(), Unbuilt]
+            uses Threads {
+        let count = min(1 + round.len() / FUNCTIONS_PER_BUILDER, workers.len())
+        let next = Atomic.new(0_usize)
+        each(&mut workers[..count], |worker| {
+            loop {
+                let nth = next.add(1)
+                if nth >= round.len() {
+                    break
+                }
+                match worker.builder.build(program, round[nth]) {
+                    Ok(function) => worker.built.push((nth:, function: function.move())),
+                    Err(error) => if worker.error is None { worker.error = Some((nth:, error:)) },
+                }
+            }
+        })
+        mut functions: Vec[Option[Function]] = Vec.new(heap)
+        for _ in round {
+            functions.push(None)
+        }
+        mut first: Option[(nth: usize, error: Unbuilt)] = None
+        for worker in &mut workers[..count] {
+            loop {
+                let (nth:, function:) = worker.built.pop() else { break }
+                functions[nth] = Some(function.move())
+            }
+            if worker.error is Some(found) {
+                let is_first = match first {
+                    Some(first) => found.nth < first.nth,
+                    None => true,
+                }
+                if is_first {
+                    first = Some(found)
+                }
+            }
+        }
+        if first is Some(first) {
+            fail first.error
+        }
+        mut nth = 0_usize
+        for function in functions.move() {
+            let function = function.move() else { panic("each function of the round is built") }
+            self.list.insert(round[nth], function.move()).drop()
+            nth += 1
+        }
+        Ok(())
+    }
+
+    /// Appends every function as text, each held to be well formed.
+    pub fn dump(self: &Self, heap: Heap, program: &Program, out: &mut String) {
+        for (key: instance, value: function) in &self.list {
+            dump(program, *instance, function, out)
+            if verify(heap, function) is Err(fault) {
+                let path = instance_path(program, program.instances[*instance])
+                panic("`${path}` is not well formed: ${fault}\n${*out}")
+            }
+        }
+    }
+}
+
+/// The functions reached, and those of them that are still to build.
+struct Reached { program: &Program, met: Map[InstanceId, ()], waiting: Vec[InstanceId] }
+
+impl Reached {
+    fn meet(self: &mut Self, instance: InstanceId) {
+        if self.met.insert(instance, ()) is None {
+            self.waiting.push(instance)
+        }
+    }
+
+    /// Meets what a function names, in the order it does.
+    fn function(self: &mut Self, function: &Function) {
+        for inst in &function.insts {
+            match inst.op {
+                .Call(callee: .Function(instance), ..) |
+                .Name(.Function(instance)) |
+                .Name(.ThreadEntry(instance)) |
+                .Syscall(run: Some(instance), ..) => self.meet(instance),
+                // Those of a table are its slots', whichever of them are called.
+                .Name(.Table(table)) => for instance in vtable_instances(self.program, table) {
+                    self.meet(*instance)
+                },
+                _ => { },
+            }
+        }
+    }
+}

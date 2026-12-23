@@ -7,4 +7,5 @@ dependencies = (
     syntax: workspace,
     link: workspace,
     sema: workspace,
+    ir: workspace,
 )

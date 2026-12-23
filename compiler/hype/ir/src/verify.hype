@@ -1,0 +1,359 @@
+//! Whether a function is well formed, which every pass leaves it: held by the compiler's own gate.
+
+use collections.id.{Id, NO_RUN, Run}
+use dominators.Dominators
+use function.{BlockId, ENTRY, End, Function, Origin}
+use inst.{Address, Class, Cond, Inst, Op, Test, ValueId}
+use sema.value.bin_op.BinOp
+use std.alloc.Heap
+use std.cmp.Eq
+use std.fmt.Show
+use std.iter.Iterator
+use std.marker.Copy
+use std.panic.{assert, panic}
+use std.vec.Vec
+use syntax.node.NodeId
+use syntax.number_type.{IntType, U8}
+
+/// What is wrong with a function.
+@derive(Copy, Eq, Show)
+pub enum Fault {
+    /// A block that nothing before it leads to, but the first.
+    OutOfOrder(block: BlockId),
+    /// Something leads to the first block, or a branch to a block with parameters.
+    WrongWay(from: BlockId, to: BlockId),
+    /// The instructions of a block are no row after the last one's, or a parameter is among them.
+    WrongRow(block: BlockId),
+    /// A value is read where no instruction before gives it on every way there.
+    UseBeforeValue(block: BlockId, value: ValueId),
+    /// An instruction reads a value of another class than it takes.
+    WrongClass(block: BlockId, value: ValueId),
+    /// A jump gives a block another number of values than it has parameters.
+    WrongCount(from: BlockId, to: BlockId),
+    /// Something other than a call gives a result, or one that is not the next.
+    NoCall(value: ValueId),
+    /// The class an instruction is said to give is not what it does.
+    WrongResult(value: ValueId),
+}
+
+/// What is wrong with a function first, or nothing.
+pub fn verify(heap: Heap, function: &Function) -> Result[(), Fault] {
+    mut dominators = Dominators.new(heap)
+    if !dominators.find(function) {
+        for block in function.blocks.ids() {
+            if dominators.is_unreached(block) {
+                fail Fault.OutOfOrder(block)
+            }
+        }
+        panic("one block is not reached")
+    }
+    let checked = Checked(function:, blocks_of: blocks_of(heap, function)?, dominators: &dominators)
+    for block in function.blocks.ids() {
+        checked.block(block)?
+    }
+    Ok(())
+}
+
+/// The block of each instruction, by its index.
+fn blocks_of(heap: Heap, function: &Function) -> Result[Vec[BlockId], Fault] {
+    mut blocks: Vec[BlockId] = Vec.new(heap)
+    for id in function.blocks.ids() {
+        let block = function.blocks[id]
+        if block.params.start() != blocks.len() || block.insts.start() != block.params.end() {
+            fail Fault.WrongRow(id)
+        }
+        for nth in block.params.start()..block.insts.end() {
+            let is_param = function.insts[ValueId.new(nth)].op == Op.Param
+            if is_param != block.params.contains(nth) {
+                fail Fault.WrongRow(id)
+            }
+            blocks.push(id)
+        }
+    }
+    Ok(blocks.move())
+}
+
+struct Checked { function: &Function, blocks_of: Vec[BlockId], dominators: &Dominators }
+
+impl Checked {
+    fn block(self: &Self, id: BlockId) -> Result[(), Fault] {
+        let function = self.function
+        let block = function.blocks[id]
+        for nth in block.insts {
+            let value = ValueId.new(nth)
+            let inst = function.insts[value]
+            let operands = inst.op.operands()
+            self.are_given(id, nth, operands.own())?
+            self.are_given(id, nth, function.list(operands.listed))?
+            self.classes(id, inst)?
+            if class_of(inst) != inst.class {
+                fail Fault.WrongResult(value)
+            }
+            if inst.op is .Given(call:, nth: result) {
+                let is_call = function.insts[call].op is .Call(..)
+                if !is_call || call.index() + 1 + usize.from(result) != nth {
+                    fail Fault.NoCall(value)
+                }
+            }
+        }
+        let operands = block.end.operands()
+        self.are_given(id, block.insts.end(), operands.own())?
+        self.are_given(id, block.insts.end(), function.list(operands.listed))?
+        for to in block.end.targets() {
+            let is_branch = block.end is .Branch(..)
+            if to == ENTRY || is_branch && !function.blocks[to].params.is_empty() {
+                fail Fault.WrongWay(from: id, to:)
+            }
+        }
+        match block.end {
+            .Jump(to:, args:) => {
+                let params = function.blocks[to].params
+                if params.len() != args.len() {
+                    fail Fault.WrongCount(from: id, to:)
+                }
+                for nth in 0..args.len() {
+                    let class = function.insts[ValueId.new(params.start() + nth)].class
+                    self.reads(id, function.list(args)[nth], class)?
+                }
+            },
+            .Branch(test:, ..) => self.test(id, test)?,
+            .Return(..) | .Stop => { },
+        }
+        Ok(())
+    }
+
+    /// Each value is given on every way to the instruction at `at` of a block.
+    fn are_given(self: &Self, block: BlockId, at: usize, values: &[ValueId]) -> Result[(), Fault] {
+        for value in values {
+            let is_given = value.index() < self.blocks_of.len() && {
+                let of = self.blocks_of[value.index()]
+                if of == block {
+                    value.index() < at
+                } else {
+                    self.dominators.is_dominated(block, of)
+                }
+            }
+            if !is_given {
+                fail Fault.UseBeforeValue(block:, value: *value)
+            }
+        }
+        Ok(())
+    }
+
+    fn reads(self: &Self, block: BlockId, value: ValueId, class: Class) -> Result[(), Fault] {
+        if self.function.insts[value].class != class {
+            fail Fault.WrongClass(block:, value:)
+        }
+        Ok(())
+    }
+
+    /// Two values of one class, words where their signs are left out.
+    fn test(self: &Self, block: BlockId, test: Test) -> Result[(), Fault] {
+        let class = self.function.insts[test.lhs].class
+        if class == Class.Nothing || test.cond.is_unsigned() && class != Class.Word {
+            fail Fault.WrongClass(block:, value: test.lhs)
+        }
+        self.reads(block, test.rhs, class)
+    }
+
+    fn address(self: &Self, block: BlockId, address: Address) -> Result[(), Fault] {
+        if address.index is Some(index) {
+            self.reads(block, index.value, Class.Word)?
+        }
+        self.reads(block, address.base, Class.Word)
+    }
+
+    /// The class of each value an instruction reads.
+    fn classes(self: &Self, block: BlockId, inst: Inst) -> Result[(), Fault] {
+        match inst.op {
+            .Compare(test) | .Check(test:, ..) => return self.test(block, test),
+            .Load(from:, ..) => return self.address(block, from),
+            .Store(access:, to:, value:) => {
+                self.address(block, to)?
+                return self.reads(block, value, access.class())
+            },
+            .FloatToInt(value:, ..) | .FloatToFloat(value) => {
+                if !is_float(self.function.insts[value].class) {
+                    fail Fault.WrongClass(block:, value:)
+                }
+                return Ok(())
+            },
+            .Bits(value) => {
+                // One of the two is a float.
+                let class = self.function.insts[value].class
+                if is_float(class) == is_float(inst.class) || class == Class.Nothing {
+                    fail Fault.WrongClass(block:, value:)
+                }
+                return Ok(())
+            },
+            // A call is no value, and gives what comes after it. What a function takes is the
+            // program's to say.
+            .Given(..) => return Ok(()),
+            _ => { },
+        }
+        let class = match inst.op {
+            .Float(..) | .FloatNeg(..) => inst.class,
+            _ => Class.Word,
+        }
+        let operands = inst.op.operands()
+        for value in operands.own() {
+            self.reads(block, *value, class)?
+        }
+        for value in self.function.list(operands.listed) {
+            if self.function.insts[*value].class == Class.Nothing {
+                fail Fault.WrongClass(block:, value: *value)
+            }
+        }
+        Ok(())
+    }
+}
+
+fn is_float(class: Class) -> bool {
+    class == Class.F32 || class == Class.F64
+}
+
+/// What an instruction gives, or what it is said to where that is its own to say.
+fn class_of(inst: Inst) -> Class {
+    match inst.op {
+        .Param | .Const(..) | .Undefined | .Bits(..) | .Given(..) => {
+            if inst.class == Class.Nothing { Class.Word } else { inst.class }
+        },
+        .Float(..) | .FloatNeg(..) | .IntToFloat(..) | .FloatToFloat(..) => {
+            if is_float(inst.class) { inst.class } else { Class.F64 }
+        },
+        .Load(access:, ..) => access.class(),
+        .Name(..) |
+        .Slot(..) |
+        .Int(..) |
+        .Compare(..) |
+        .Extend(..) |
+        .FloatToInt(..) |
+        .AtomicLoad(..) |
+        .AtomicCompareSwap(..) |
+        .Syscall(..) => Class.Word,
+        .Store(..) | .Copy(..) | .AtomicStore(..) | .Check(..) | .Call(..) => Class.Nothing,
+    }
+}
+
+fn v(nth: usize) -> ValueId {
+    ValueId.new(nth)
+}
+
+fn b(nth: usize) -> BlockId {
+    BlockId.new(nth)
+}
+
+/// A loop that is well formed:
+///
+/// ```text
+/// b0(v0: word):
+///     jump b1(1)
+/// b1(v3: word):
+///     v4: word = Add[usize](v3, v0)
+///     branch v4 < v0, b2, b3
+/// b2:
+///     v5: word = Extend[u8](v4)
+///     jump b1(v5)
+/// b3:
+///     return v4
+/// ```
+fn a_loop(heap: Heap) -> Function {
+    mut function = Function.new(heap)
+    let origin = function.origins.push(
+        Origin(def: Id.new(0), node: NodeId.new(0), inlined_at: None),
+    )
+    function.start_block(&[Class.Word], origin).drop()
+    function.insts.push(Inst(op: Op.Const(1), class: Class.Word, origin:)).drop()
+    function.insts.push(Inst(op: Op.Const(0), class: Class.F64, origin:)).drop()
+    let args = function.push_list(&[v(1)])
+    function.end_block(End.Jump(to: b(1), args:), origin)
+
+    function.start_block(&[Class.Word], origin).drop()
+    let add = Op.Int(op: BinOp.Add, ty: IntType.Usize, lhs: v(3), rhs: v(0))
+    function.insts.push(Inst(op: add, class: Class.Word, origin:)).drop()
+    let test = Test(cond: Cond.Lt, lhs: v(4), rhs: v(0))
+    function.end_block(End.Branch(test:, yes: b(2), no: b(3)), origin)
+
+    function.start_block(&[], origin).drop()
+    let extend = Op.Extend(ty: U8, value: v(4))
+    function.insts.push(Inst(op: extend, class: Class.Word, origin:)).drop()
+    let args = function.push_list(&[v(5)])
+    function.end_block(End.Jump(to: b(1), args:), origin)
+
+    function.start_block(&[], origin).drop()
+    let values = function.push_list(&[v(4)])
+    function.end_block(End.Return(values), origin)
+    function
+}
+
+fn add(lhs: usize, rhs: usize) -> Op {
+    Op.Int(op: BinOp.Add, ty: IntType.Usize, lhs: v(lhs), rhs: v(rhs))
+}
+
+/// The end of the loop's second block, with other ways on.
+fn branch(yes: usize, no: usize) -> End {
+    End.Branch(test: Test(cond: Cond.Lt, lhs: v(4), rhs: v(0)), yes: b(yes), no: b(no))
+}
+
+fn jump(to: usize, args: Run) -> End {
+    End.Jump(to: b(to), args:)
+}
+
+fn refused(heap: Heap, function: &Function, fault: Fault) {
+    match verify(heap, function) {
+        Ok(_) => panic("it is well formed"),
+        Err(found) => assert(found == fault),
+    }
+}
+
+@test
+fn a_function_that_is_not_well_formed_is_refused(heap: Heap) {
+    assert(verify(heap, &a_loop(heap)) is Ok(_))
+
+    let below = Test(cond: Cond.Below, lhs: v(2), rhs: v(2))
+    let ops = [
+        // Its own value, one of a block after it, a float.
+        (op: add(4, 0), fault: Fault.UseBeforeValue(block: b(1), value: v(4))),
+        (op: add(3, 5), fault: Fault.UseBeforeValue(block: b(1), value: v(5))),
+        (op: add(3, 2), fault: Fault.WrongClass(block: b(1), value: v(2))),
+        // Floats have no order without a sign.
+        (op: Op.Compare(below), fault: Fault.WrongClass(block: b(1), value: v(2))),
+        // What a call gives, with no call before it.
+        (op: Op.Given(call: v(3), nth: 0), fault: Fault.NoCall(v(4))),
+        // A negation of floats, said to give a word.
+        (op: Op.FloatNeg(v(3)), fault: Fault.WrongResult(v(4))),
+        (op: Op.Param, fault: Fault.WrongRow(b(1))),
+    ]
+    for (op:, fault:) in &ops {
+        mut function = a_loop(heap)
+        function.insts[v(4)].op = *op
+        refused(heap, &function, *fault)
+    }
+
+    // The list holds what the first block, the third and the last give, a value each.
+    let given = Run.new(1, 2)
+    let ends = [
+        // Nothing leads to the third block, but itself.
+        (at: 1_usize, end: branch(3, 3), fault: Fault.OutOfOrder(b(2))),
+        // To a block with a parameter, by a branch and with too few values, and to the first.
+        (at: 2_usize, end: branch(1, 3), fault: Fault.WrongWay(from: b(2), to: b(1))),
+        (at: 2_usize, end: jump(1, NO_RUN), fault: Fault.WrongCount(from: b(2), to: b(1))),
+        (at: 2_usize, end: jump(0, given), fault: Fault.WrongWay(from: b(2), to: b(0))),
+    ]
+    for (at:, end:, fault:) in &ends {
+        mut function = a_loop(heap)
+        function.blocks[b(*at)].end = *end
+        refused(heap, &function, *fault)
+    }
+
+    // The last block returns a value that no way to it has.
+    mut function = a_loop(heap)
+    function.values[2] = v(5)
+    let fault = Fault.UseBeforeValue(block: b(3), value: v(5))
+    refused(heap, &function, fault)
+
+    // The instructions of a block are no row.
+    mut function = a_loop(heap)
+    function.blocks[b(2)].insts = Run.new(6, 6)
+    refused(heap, &function, Fault.WrongRow(b(2)))
+}

@@ -1,0 +1,32 @@
+//- main
+// What a function names is reached: by a call, as a closure, and by each slot of a table.
+trait Named {
+    fn name(self: &Self) -> &Str
+    fn number(self: &Self, by: (x: i64, y: i64)) -> i64
+}
+
+struct Cat { age: i64 }
+
+impl Named for Cat {
+    fn name(self: &Self) -> &Str { "cat" }
+    // No call of it is written.
+    fn number(self: &Self, by: (x: i64, y: i64)) -> i64 { by.x - self.age }
+}
+
+fn told(named: &dyn Named) -> &Str { named.name() }
+
+fn twice(f: &fn(i64) -> i64) -> i64 { f(1) + f(2) }
+
+fn once(f: fn(i64) -> i64) -> i64 { f(3) }
+
+fn halt() -> Never { loop { } }
+
+fn unreached() { }
+
+fn main() {
+    let by = 5_i64
+    told(&Cat(age: 3)).drop()
+    twice(|n| n + by).drop()
+    once(|n| n - by).drop()
+    if by == 6 { halt() }
+}

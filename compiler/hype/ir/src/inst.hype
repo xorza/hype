@@ -1,0 +1,347 @@
+//! What a function in the form does, an instruction at a time.
+
+use collections.id.{Id, NO_RUN, Run}
+use function.{Origin, Slot}
+use name.Name
+use sema.program.instance.InstanceId
+use sema.value.bin_op.BinOp
+use sema.value.layout.Layout
+use sema.value.panic_kind.PanicKind
+use sema.value.scalar.Scalar
+use std.cmp.Eq
+use std.hash.Hash
+use std.marker.Copy
+use syntax.number_type.{FloatType, IntType, Signedness}
+
+/// What an instruction gives, by the instruction that gives it.
+pub comptime ValueId = Id[Inst]
+
+@derive(Copy, Eq)
+pub struct Inst {
+    pub op: Op,
+    /// How what it gives is held.
+    pub class: Class,
+    /// Where it was written.
+    pub origin: Id[Origin],
+}
+
+/// What holds a value.
+@derive(Copy, Eq, Hash)
+pub enum Class {
+    /// There is none.
+    Nothing,
+    /// A register of 64 bits. A narrower number is extended to them as its type says.
+    Word,
+    F32,
+    F64,
+}
+
+@derive(Copy, Eq, Hash)
+pub enum Op {
+    /// What a jump to the block gives, or the caller where the block is the first.
+    Param,
+    /// A number of the class, as its bits.
+    Const(bits: u64),
+    /// Any bits: what was in memory nobody wrote. Each use may read others, so nothing depends on
+    /// them.
+    Undefined,
+    /// The address of something of the executable.
+    Name(name: Name),
+    /// The address of a slot.
+    Slot(slot: Id[Slot]),
+    /// An operator of two integers of the type, but a comparison. It panics as the language's does.
+    Int(op: BinOp, ty: IntType, lhs: ValueId, rhs: ValueId),
+    /// An operator of two floats of the class, but a comparison.
+    Float(op: BinOp, lhs: ValueId, rhs: ValueId),
+    FloatNeg(value: ValueId),
+    /// 1 where the test holds, else 0.
+    Compare(test: Test),
+    /// The low bits of a word as a number of the type.
+    Extend(ty: IntType, value: ValueId),
+    /// The float of the class nearest an integer of the type.
+    IntToFloat(ty: IntType, value: ValueId),
+    /// A float that the type holds, its fraction dropped.
+    FloatToInt(ty: IntType, value: ValueId),
+    /// The float of the class nearest one of the other size.
+    FloatToFloat(value: ValueId),
+    /// The bits of a float as a word, an `f32`'s in the low half with zeros above, or of a word as
+    /// the float of the class.
+    Bits(value: ValueId),
+    Load(access: Access, from: Address),
+    /// The value is held as a load by the same access gives it.
+    Store(access: Access, to: Address, value: ValueId),
+    /// Copies bytes between two addresses, which are equal or whose bytes are apart.
+    Copy(to: ValueId, from: ValueId, size: u64),
+    /// The word at an address, read at once. It and the two after it run in one order for every
+    /// thread.
+    AtomicLoad(at: ValueId),
+    AtomicStore(at: ValueId, value: ValueId),
+    /// The word at an address, and `new` in its place where it is `old`, with nothing between the
+    /// two.
+    AtomicCompareSwap(at: ValueId, old: ValueId, new: ValueId),
+    /// A panic of the kind where the test does not hold.
+    Check(test: Test, kind: PanicKind),
+    /// A call, whose results are the instructions after it.
+    Call(callee: Callee, args: Run),
+    /// What a call gives, by its position among its results.
+    Given(call: ValueId, nth: u32),
+    /// A system call of Linux: its number, then its words. Where there is a function to run, the
+    /// call starts a thread or a child, which runs it.
+    Syscall(args: Run, run: Option[InstanceId]),
+}
+
+/// The function a call runs.
+@derive(Copy, Eq, Hash)
+pub enum Callee {
+    /// One with a body.
+    Function(instance: InstanceId),
+    /// One of the system's library.
+    Extern(instance: InstanceId),
+    /// The one in a slot of the table at an address.
+    Slot(table: ValueId, slot: u32),
+}
+
+/// How a value lies in memory.
+@derive(Copy, Eq, Hash)
+pub enum Access { I8, U8, I16, U16, I32, U32, Word, F32, F64 }
+
+impl Access {
+    /// How a scalar lies, or `None` for one of no bytes.
+    pub fn of(scalar: Scalar) -> Option[Self] {
+        Some(match scalar {
+            .Unit => return None,
+            .Bool => Access.U8,
+            .Char => Access.U32,
+            .Pointer => Access.Word,
+            .Float(.F32) => Access.F32,
+            .Float(.F64) => Access.F64,
+            .Int(ty) => match Layout.int(ty).size, ty.signedness() {
+                1, .Signed => Access.I8,
+                1, .Unsigned => Access.U8,
+                2, .Signed => Access.I16,
+                2, .Unsigned => Access.U16,
+                4, .Signed => Access.I32,
+                4, .Unsigned => Access.U32,
+                _, _ => Access.Word,
+            },
+        })
+    }
+
+    pub fn bytes(self: Self) -> u64 {
+        match self {
+            .I8 | .U8 => 1,
+            .I16 | .U16 => 2,
+            .I32 | .U32 | .F32 => 4,
+            .Word | .F64 => 8,
+        }
+    }
+
+    pub fn class(self: Self) -> Class {
+        match self {
+            .F32 => Class.F32,
+            .F64 => Class.F64,
+            _ => Class.Word,
+        }
+    }
+
+    pub fn name(self: Self) -> &Str {
+        match self {
+            .I8 => "i8",
+            .U8 => "u8",
+            .I16 => "i16",
+            .U16 => "u16",
+            .I32 => "i32",
+            .U32 => "u32",
+            .Word => "word",
+            .F32 => "f32",
+            .F64 => "f64",
+        }
+    }
+}
+
+impl Class {
+    pub fn of_float(ty: FloatType) -> Self {
+        match ty {
+            .F32 => Class.F32,
+            .F64 => Class.F64,
+        }
+    }
+
+    pub fn name(self: Self) -> &Str {
+        match self {
+            .Nothing => "nothing",
+            .Word => "word",
+            .F32 => "f32",
+            .F64 => "f64",
+        }
+    }
+}
+
+/// `base + index * scale + offset`.
+@derive(Copy, Eq, Hash)
+pub struct Address { pub base: ValueId, pub index: Option[Scaled], pub offset: i32 }
+
+/// A word and what it is multiplied by: 1, 2, 4 or 8.
+@derive(Copy, Eq, Hash)
+pub struct Scaled { pub value: ValueId, pub by: u8 }
+
+/// Two values of one class compared.
+@derive(Copy, Eq, Hash)
+pub struct Test { pub cond: Cond, pub lhs: ValueId, pub rhs: ValueId }
+
+/// How two values compare. Floats by the first six, all false of a NaN but `Ne`.
+@derive(Copy, Eq, Hash)
+pub enum Cond {
+    Eq,
+    Ne,
+    Lt,
+    Le,
+    Gt,
+    Ge,
+    /// Of words as numbers without a sign.
+    Below,
+    BelowEq,
+    Above,
+    AboveEq,
+}
+
+impl Cond {
+    /// The condition of a comparison of the language, or `None` for another operator.
+    pub fn of(op: BinOp, signedness: Signedness) -> Option[Self] {
+        Some(match op, signedness {
+            .Eq, _ => Cond.Eq,
+            .Ne, _ => Cond.Ne,
+            .Lt, .Signed => Cond.Lt,
+            .Le, .Signed => Cond.Le,
+            .Gt, .Signed => Cond.Gt,
+            .Ge, .Signed => Cond.Ge,
+            .Lt, .Unsigned => Cond.Below,
+            .Le, .Unsigned => Cond.BelowEq,
+            .Gt, .Unsigned => Cond.Above,
+            .Ge, .Unsigned => Cond.AboveEq,
+            _, _ => return None,
+        })
+    }
+
+    /// Whether it compares numbers without a sign.
+    pub fn is_unsigned(self: Self) -> bool {
+        match self {
+            .Below | .BelowEq | .Above | .AboveEq => true,
+            _ => false,
+        }
+    }
+
+    pub fn text(self: Self) -> &Str {
+        match self {
+            .Eq => "==",
+            .Ne => "!=",
+            .Lt => "<",
+            .Le => "<=",
+            .Gt => ">",
+            .Ge => ">=",
+            .Below => "<u",
+            .BelowEq => "<=u",
+            .Above => ">u",
+            .AboveEq => ">=u",
+        }
+    }
+}
+
+/// The values an instruction or a block's end reads: a few of its own, then a run of the function's
+/// list.
+@derive(Copy)
+pub struct Operands { own: Array[ValueId, 3], own_count: usize, pub listed: Run }
+
+impl Operands {
+    fn none() -> Self {
+        Operands(own: [NO_VALUE, NO_VALUE, NO_VALUE], own_count: 0, listed: NO_RUN)
+    }
+
+    pub fn one(value: ValueId) -> Self {
+        mut operands = Operands.none()
+        operands.push(value)
+        operands
+    }
+
+    pub fn two(first: ValueId, second: ValueId) -> Self {
+        mut operands = Operands.one(first)
+        operands.push(second)
+        operands
+    }
+
+    pub fn list(listed: Run) -> Self {
+        mut operands = Operands.none()
+        operands.listed = listed
+        operands
+    }
+
+    fn address(address: Address) -> Self {
+        mut operands = Operands.one(address.base)
+        if address.index is Some(index) {
+            operands.push(index.value)
+        }
+        operands
+    }
+
+    fn push(self: &mut Self, value: ValueId) {
+        self.own[self.own_count] = value
+        self.own_count += 1
+    }
+
+    /// Those that are no part of the list.
+    pub fn own(self: &Self) -> &[ValueId] {
+        &self.own[..self.own_count]
+    }
+}
+
+/// Fills an operand's place that holds none.
+comptime NO_VALUE: ValueId = ValueId.new(0)
+
+impl Op {
+    pub fn operands(self: Self) -> Operands {
+        match self {
+            .Param | .Const(..) | .Undefined | .Name(..) | .Slot(..) => Operands.none(),
+            .Int(lhs:, rhs:, ..) | .Float(lhs:, rhs:, ..) => Operands.two(lhs, rhs),
+            .Compare(test) | .Check(test:, ..) => Operands.two(test.lhs, test.rhs),
+            .FloatNeg(value) |
+            .Extend(value:, ..) |
+            .IntToFloat(value:, ..) |
+            .FloatToInt(value:, ..) |
+            .FloatToFloat(value) |
+            .Bits(value) |
+            .AtomicLoad(value) => Operands.one(value),
+            .Load(from:, ..) => Operands.address(from),
+            .Store(to:, value:, ..) => {
+                mut operands = Operands.address(to)
+                operands.push(value)
+                operands
+            },
+            .Copy(to:, from:, ..) => Operands.two(to, from),
+            .AtomicStore(at:, value:) => Operands.two(at, value),
+            .AtomicCompareSwap(at:, old:, new:) => {
+                mut operands = Operands.two(at, old)
+                operands.push(new)
+                operands
+            },
+            .Call(callee:, args:) => {
+                mut operands = match callee {
+                    .Slot(table:, ..) => Operands.one(table),
+                    .Function(..) | .Extern(..) => Operands.none(),
+                }
+                operands.listed = args
+                operands
+            },
+            .Given(call:, ..) => Operands.one(call),
+            .Syscall(args:, ..) => Operands.list(args),
+        }
+    }
+
+    /// Whether it is made again wherever it is read, and is held nowhere: a constant or an address
+    /// of the frame or the executable.
+    pub fn is_remade(self: Self) -> bool {
+        match self {
+            .Const(..) | .Undefined | .Name(..) | .Slot(..) => true,
+            _ => false,
+        }
+    }
+}

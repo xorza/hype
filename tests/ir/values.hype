@@ -1,0 +1,57 @@
+//- main
+// Values of several parts: copied apart up to eight scalars, passed apart up to four, and a larger one
+// as memory.
+use lang.Copy
+
+struct Point { x: i64, y: i64 }
+
+impl Copy for Point { }
+
+struct Line { from: Point, to: Point, name: &Str }
+
+impl Copy for Line { }
+
+struct Grid { cells: Array[u8, 16] }
+
+enum Shape { Empty, Dot(at: Point), Square(side: u8, name: &Str) }
+
+fn moved(p: Point) -> Point { Point(x: p.y, y: p.x) }
+
+// Six scalars: passed by its address, copied apart.
+fn renamed(line: Line) -> Line {
+    mut line = line
+    line.name = "line"
+    line
+}
+
+// Sixteen: copied as memory. The caller's copy is this function's to change.
+fn cleared(mut grid: Grid) -> Grid {
+    grid.cells[3] = 0
+    grid
+}
+
+fn area(shape: &Shape) -> i64 {
+    match *shape {
+        .Empty => 0,
+        .Dot(at) => at.x,
+        .Square(side:, ..) => i64.from(side),
+    }
+}
+
+// A value that nothing reads later is lent where it is, and one that is read is copied.
+fn given(line: Line) -> Line {
+    renamed(line).drop()
+    renamed(line.move())
+}
+
+fn main() {
+    let p = moved(Point(x: 1, y: 2))
+    given(Line(from: p, to: p, name: "a")).drop()
+    cleared(Grid(cells: [0, 1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 13, 14, 15])).drop()
+    area(&Shape.Square(side: 3, name: "b")).drop()
+    area(&Shape.Dot(p)).drop()
+    area(&Shape.Empty).drop()
+}
+//- lang
+@lang(copy)
+pub trait Copy { }

@@ -1,0 +1,56 @@
+//- package
+name = "corpus.memory"
+unsafe = true
+//- main
+// Where a place is: a field, an index, a range, and what a reference and a pointer lead to.
+@intrinsic
+fn size_of[T]() -> usize
+
+@lang
+impl[T] *T {
+    @intrinsic
+    pub unsafe fn add(self: Self, count: usize) -> *T
+
+    @intrinsic
+    pub unsafe fn offset_from(self: Self, origin: Self) -> isize
+}
+
+@lang
+impl[T] [T] {
+    @intrinsic
+    pub fn len(self: &Self) -> usize
+}
+
+struct Row { cells: Array[u16, 4], next: &u8 }
+
+struct Odd { a: Array[u8, 12] }
+
+fn cell(rows: &[Row], y: usize, x: usize) -> u16 { rows[y].cells[x] }
+
+fn part(rows: &[Row], from: usize) -> &[Row] { &rows[from..] }
+
+fn next(row: &&Row) -> u8 { *(**row).next }
+
+fn set(row: &mut Row, x: usize) { row.cells[x] += 1 }
+
+unsafe fn past(at: *Odd, count: usize) -> *Odd { unsafe { at.add(count) } }
+
+// 12 bytes each: two twos, and 3, by whose inverse the rest is multiplied.
+unsafe fn between(a: *Odd, b: *Odd) -> isize { unsafe { a.offset_from(b) } }
+
+unsafe fn bytes_between(a: *u8, b: *u8) -> isize { unsafe { a.offset_from(b) } }
+
+fn main() {
+    let byte = 7_u8
+    mut rows = [Row(cells: [1, 2, 3, 4], next: &byte)]
+    set(&mut rows[0], 1)
+    cell(&rows, 0, 1).drop()
+    part(&rows, 0).len().drop()
+    next(&&rows[0]).drop()
+    size_of[Row]().drop()
+    let odd = Odd(a: [0, 1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11])
+    unsafe {
+        between(past(&odd, 1), &odd).drop()
+        bytes_between(&byte, &byte).drop()
+    }
+}

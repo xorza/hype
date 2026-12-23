@@ -141,6 +141,14 @@ fn main(heap: Heap)
     print(keys.get(&Key.Named(String.from(heap, "a"))) else &none)
     print(keys.get(&Key.At(Place(x: 2, y: 2))) else &none)
 
+    mut maybe: Map[Option[i64], i64] = Map.new(heap)
+    maybe.insert(None, 5).drop()
+    maybe.insert(Some(0), 6).drop()
+    let absent: Option[i64] = None
+    print(maybe.get(&absent) else &none)
+    print(maybe.get(&Some(0_i64)) else &none)
+    print(maybe.get(&Some(1_i64)) else &none)
+
     print(agrees(heap, |n| n))
     print(agrees(heap, |n| Same(n:)))
 

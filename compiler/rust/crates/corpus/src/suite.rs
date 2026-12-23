@@ -12,6 +12,7 @@ pub enum Suite {
     Fmt,
     Check,
     Mir,
+    Ir,
     Run,
     Target,
     Build,
@@ -19,12 +20,13 @@ pub enum Suite {
 }
 
 impl Suite {
-    pub const ALL: [Self; 9] = [
+    pub const ALL: [Self; 10] = [
         Self::Syntax,
         Self::Manifest,
         Self::Fmt,
         Self::Check,
         Self::Mir,
+        Self::Ir,
         Self::Run,
         Self::Target,
         Self::Build,
@@ -38,6 +40,7 @@ impl Suite {
             Self::Fmt => "fmt",
             Self::Check => "check",
             Self::Mir => "mir",
+            Self::Ir => "ir",
             Self::Run => "run",
             Self::Target => "target",
             Self::Build => "build",
@@ -54,6 +57,7 @@ impl Suite {
                 Self::Fmt => &["fmt"],
                 Self::Check => &["hir", "err"],
                 Self::Mir => &["mir"],
+                Self::Ir => &["ir"],
                 Self::Run | Self::Target | Self::Build | Self::Interpret => &["out"],
             },
         }

@@ -1,0 +1,1240 @@
+//! A function's `Mir` as the form: every local in a slot, each statement as loads, what it
+//! computes and stores.
+
+use collections.id.{Id, NO_RUN, Run}
+use error.Unbuilt
+use float_bounds.FloatBounds
+use function.{BlockId, ENTRY, End, Function, Origin, Slot}
+use inst.{Access, Address, Callee, Class, Cond, Inst, Op, Test, ValueId}
+use leaves.{Leaves, Passed}
+use name.{Name, TABLE_ALIGN, TABLE_SIZE}
+use sema.mir
+use sema.mir.{LocalId, Measure, Mir, Operand, Place, Projection, RESULT, Rvalue}
+use sema.program.Program
+use sema.program.instance.{Instance, InstanceId}
+use sema.program.intrinsic.Intrinsic
+use sema.program.layouts.{
+    array_len, elem, field_slot, layout, range_ty, repr, second_word, stride, tag,
+    variant_field_slot,
+}
+use sema.program.ty.TyId
+use sema.program.vtable.vtable
+use sema.value.bin_op.BinOp
+use sema.value.conversion.{Conversion, ConvertTy}
+use sema.value.int
+use sema.value.layout.Layout
+use sema.value.panic_kind.PanicKind
+use sema.value.scalar.{CHAR_NUMBER, PAIR_SECOND, Repr, Scalar, bits_of, scalar_of}
+use sema.value.un_op.UnOp
+use std.alloc.Heap
+use std.cmp.{Eq, max}
+use std.iter.Iterator
+use std.marker.Copy
+use std.panic.{assert, panic}
+use std.vec.Vec
+use syntax.node.NodeId
+use syntax.number_type.{IntType, Signedness, U8}
+use target.platform.Os
+
+/// Where the `Mir` starts.
+comptime FIRST: mir.BlockId = mir.ENTRY
+
+/// What a thread builds functions with, one after another.
+pub struct Builder {
+    heap: Heap,
+    leaves: Leaves,
+    /// The memory of each local, by its index.
+    homes: Vec[ValueId],
+    /// The first block of each of the `Mir`'s, by its index, and `None` for one nothing leads to.
+    blocks: Vec[Option[BlockId]],
+    /// The `Mir`'s blocks in the order they are written.
+    order: Vec[mir.BlockId],
+    /// The blocks on the way from the first to the one a walk is at, and how many of the ways on of
+    /// each it took.
+    walk: Vec[(block: mir.BlockId, taken: usize)],
+    /// The values of what is being read, and above them those of what that needs.
+    values: Vec[ValueId],
+    classes: Vec[Class],
+}
+
+/// One function being built.
+struct Building {
+    program: &Program,
+    instance: InstanceId,
+    mir: &Mir,
+    by: &mut Builder,
+    out: Function,
+    /// Where what is built was written.
+    origin: Id[Origin],
+    /// Where the caller has the result go, for one that is not passed apart.
+    result: Option[ValueId],
+}
+
+/// A place: its address, and how many values it has where it is a slice or a text.
+@derive(Copy)
+struct At { base: ValueId, offset: u64, len: Option[ValueId], ty: TyId }
+
+/// A scalar that is read.
+@derive(Copy)
+struct Read { value: ValueId, scalar: Scalar }
+
+impl Builder {
+    pub fn new(heap: Heap) -> Self {
+        Builder(
+            heap:,
+            leaves: Leaves.new(heap),
+            homes: Vec.new(heap),
+            blocks: Vec.new(heap),
+            order: Vec.new(heap),
+            walk: Vec.new(heap),
+            values: Vec.new(heap),
+            classes: Vec.new(heap),
+        )
+    }
+
+    /// The function an instance with a body is.
+    pub fn build(
+        self: &mut Self,
+        program: &Program,
+        instance: InstanceId,
+    ) -> Result[Function, Unbuilt] {
+        let mir = program.mir(instance)
+        self.homes.clear()
+        self.values.clear()
+        self.lay_out_blocks(program, mir)
+        mut out = Function.new(self.heap)
+        let def = program.instances[instance].def
+        let origin = out.origins.push(Origin(def:, node: mir.blocks[FIRST].node, inlined_at: None))
+        mut building = Building(
+            program:,
+            instance:,
+            mir:,
+            by: self,
+            out: out.move(),
+            origin:,
+            result: None,
+        )
+        building.function()?
+        Ok(building.out.move())
+    }
+
+    /// Finds the blocks something leads to and their order, each after one that leads to it: the
+    /// reverse of the order in which a walk of the ways on leaves them, the last way first.
+    fn lay_out_blocks(self: &mut Self, program: &Program, mir: &Mir) {
+        self.order.clear()
+        self.walk.clear()
+        self.blocks.clear()
+        self.blocks.resize(mir.blocks.len(), None)
+        // Any id marks a block as met.
+        self.blocks[FIRST.index()] = Some(ENTRY)
+        self.walk.push((block: FIRST, taken: 0))
+        loop {
+            let count = self.walk.len()
+            if count == 0 {
+                break
+            }
+            let (block:, taken:) = self.walk[count - 1]
+            let ways = way_count(program, mir, block)
+            if taken == ways {
+                self.order.push(block)
+                self.walk.pop().drop()
+                continue
+            }
+            self.walk[count - 1].taken += 1
+            let to = way_on(mir, block, ways - 1 - taken)
+            if self.blocks[to.index()] is None {
+                self.blocks[to.index()] = Some(ENTRY)
+                self.walk.push((block: to, taken: 0))
+            }
+        }
+        // The first block is the function's own, which takes its parameters.
+        mut next = 1_usize
+        for nth in 0..self.order.len() {
+            let block = self.order[self.order.len() - 1 - nth]
+            self.blocks[block.index()] = Some(BlockId.new(next))
+            next += match mir.blocks[block].terminator {
+                // A block for each case, but where there is none.
+                .Switch(cases:, ..) => max(mir.cases(cases).len(), 1),
+                _ => 1,
+            }
+        }
+    }
+}
+
+/// How many ways a block of the `Mir` goes on: none after a call that does not return.
+fn way_count(program: &Program, mir: &Mir, block: mir.BlockId) -> usize {
+    match mir.blocks[block].terminator {
+        .Goto(..) | .Drop(..) | .Assert(..) => 1,
+        .Switch(cases:, ..) => mir.cases(cases).len() + 1,
+        .Call(callee:, ..) => if program.is_never(signature_of(program, callee).ret) {
+            0
+        } else {
+            1
+        },
+        .Return => 0,
+    }
+}
+
+/// One of the ways a block goes on, by its position.
+fn way_on(mir: &Mir, block: mir.BlockId, nth: usize) -> mir.BlockId {
+    match mir.blocks[block].terminator {
+        .Goto(next) | .Drop(next:, ..) | .Assert(next:, ..) | .Call(next:, ..) => next,
+        .Switch(cases:, otherwise:, ..) => {
+            let cases = mir.cases(cases)
+            if nth < cases.len() { cases[nth].target } else { otherwise }
+        },
+        .Return => panic("nothing is after a return"),
+    }
+}
+
+/// What a call gives and gets.
+fn signature_of(program: &Program, callee: mir.Callee) -> (params: &[TyId], ret: TyId) {
+    match callee {
+        .Instance(callee) => program.signature_types(callee),
+        .Virtual(params:, ret:, ..) => (params: program.ty_list(params), ret:),
+        .Item(..) | .Fn(..) => panic("a call of a body that runs is of its instance"),
+    }
+}
+
+fn layout_of(program: &Program, ty: TyId) -> Layout {
+    layout(program, ty) else { panic("a type of a checked body has its layout") }
+}
+
+/// Whether a value of a type is held as two scalars.
+fn is_pair(program: &Program, ty: TyId) -> bool {
+    match repr(program, ty) {
+        .Pair(..) => true,
+        .Scalar(..) | .Aggregate => false,
+    }
+}
+
+/// Whether every number of `from` is one of `to`.
+fn holds(to: IntType, from: IntType) -> bool {
+    if from.signedness() == to.signedness() {
+        return to.bits() >= from.bits()
+    }
+    from.signedness() == Signedness.Unsigned && to.bits() > from.bits()
+}
+
+/// The bits of the largest number of a type.
+fn largest(ty: IntType) -> u64 {
+    int.bits(ty, int.range(ty).max) else { panic("a type holds its largest number") }
+}
+
+/// The library's function that `intrinsic`, which `callee` is, runs.
+fn runtime(
+    program: &Program,
+    callee: InstanceId,
+    intrinsic: Intrinsic,
+) -> Result[InstanceId, Unbuilt] {
+    match program.runtime_function(intrinsic) {
+        Some(runtime) => Ok(runtime),
+        None => fail Unbuilt.NoRuntime(program.instances[callee].def),
+    }
+}
+
+impl Building {
+    fn function(self: &mut Self) -> Result[(), Unbuilt] {
+        self.start()
+        for nth in 0..self.by.order.len() {
+            let block = self.by.order[self.by.order.len() - 1 - nth]
+            self.block(block)?
+        }
+        Ok(())
+    }
+
+    /// The block that takes the parameters and gives each local its memory.
+    fn start(self: &mut Self) {
+        let program = self.program
+        let mir = self.mir
+        let params = program.signature_types(self.instance).params
+        self.by.classes.clear()
+        let is_result_apart = self.by.leaves.passed(program, mir.locals[RESULT].ty) is .Apart(..)
+        if !is_result_apart {
+            self.by.classes.push(Class.Word)
+        }
+        for param in params {
+            match self.by.leaves.passed(program, *param) {
+                .Apart(leaves) => for leaf in leaves {
+                    self.by.classes.push(self.by.leaves.list[leaf].access.class())
+                },
+                .ByAddress => self.by.classes.push(Class.Word),
+            }
+        }
+        self.out.start_block(self.by.classes.as_slice(), self.origin).drop()
+
+        mut next = 0_usize
+        if !is_result_apart {
+            self.result = Some(ValueId.new(0))
+            next = 1
+        }
+        for local in mir.locals.ids() {
+            let ty = mir.locals[local].ty
+            // The result stands before the parameters.
+            if local == RESULT || local.index() > mir.param_count {
+                let home = self.slot(ty)
+                self.by.homes.push(home)
+                continue
+            }
+            let passed = params[local.index() - 1]
+            match self.by.leaves.passed(program, passed) {
+                .ByAddress => {
+                    self.by.homes.push(ValueId.new(next))
+                    next += 1
+                },
+                .Apart(leaves) => {
+                    let home = self.slot(ty)
+                    self.by.homes.push(home)
+                    for leaf in leaves {
+                        let leaf = self.by.leaves.list[leaf]
+                        self.store_at(home, leaf.offset, leaf.access, ValueId.new(next))
+                        next += 1
+                    }
+                    // An effect's implementation of no bytes is passed no address: the reference is
+                    // to where one could be.
+                    if leaves.is_empty() && repr(program, ty) == Repr.Scalar(Scalar.Pointer) {
+                        let align = self.word(layout_of(program, program.pointee(ty)).align)
+                        self.store_at(home, 0, Access.Word, align)
+                    }
+                },
+            }
+        }
+        self.end(End.Jump(to: self.target(FIRST), args: NO_RUN))
+    }
+
+    /// The statements of a block, and its end.
+    fn block(self: &mut Self, block: mir.BlockId) -> Result[(), Unbuilt] {
+        let mir = self.mir
+        let statements = mir.blocks[block].statements
+        let node = mir.blocks[block].node
+        self.written_at(if statements.is_empty() { node } else { mir.nodes[statements.start()] })
+        let started = self.out.start_block(&[], self.origin)
+        assert(started == self.target(block))
+        for nth in statements {
+            // A local has its memory for the whole call.
+            match mir.statements[nth] {
+                .Assign(place:, value:) => {
+                    self.written_at(mir.nodes[nth])
+                    self.assign(place, value)
+                },
+                _ => { },
+            }
+        }
+        self.written_at(node)
+        match mir.blocks[block].terminator {
+            // A drop that is left ends a value whose type has nothing to run.
+            .Goto(next) | .Drop(next:, ..) => self.goto(next),
+            .Switch(value:, cases:, otherwise:) => {
+                let value = self.scalar(value).value
+                let cases = mir.cases(cases)
+                if cases.is_empty() {
+                    self.goto(otherwise)
+                }
+                for nth in 0..cases.len() {
+                    let test = Test(cond: Cond.Eq, lhs: value, rhs: self.word(cases[nth].value))
+                    let is_last = nth + 1 == cases.len()
+                    // The next case's block is the one written next.
+                    let no = if is_last {
+                        self.target(otherwise)
+                    } else {
+                        BlockId.new(self.out.blocks.len())
+                    }
+                    self.end(End.Branch(test:, yes: self.target(cases[nth].target), no:))
+                    if !is_last {
+                        self.out.start_block(&[], self.origin).drop()
+                    }
+                }
+            },
+            .Call(callee:, args:, dest:, next:) => {
+                self.call_any(callee, mir.operands(args), dest)?
+                if way_count(self.program, mir, block) == 0 {
+                    self.end(End.Stop)
+                } else {
+                    self.goto(next)
+                }
+            },
+            .Assert(cond:, kind:, next:) => {
+                let cond = self.scalar(cond).value
+                let test = Test(cond: Cond.Ne, lhs: cond, rhs: self.word(0))
+                self.push(Op.Check(test:, kind:), Class.Nothing).drop()
+                self.goto(next)
+            },
+            .Return => self.returned(),
+        }
+        Ok(())
+    }
+
+    /// The first block a block of the `Mir` is.
+    fn target(self: &Self, block: mir.BlockId) -> BlockId {
+        self.by.blocks[block.index()] else { panic("a block on a way from the first is laid out") }
+    }
+
+    /// What is pushed next was written at `node`.
+    fn written_at(self: &mut Self, node: NodeId) {
+        let last = self.out.origins[self.origin]
+        if last.node != node {
+            self.origin = self.out.origins.push(Origin(def: last.def, node:, inlined_at: None))
+        }
+    }
+
+    fn push(self: &mut Self, op: Op, class: Class) -> ValueId {
+        self.out.insts.push(Inst(op:, class:, origin: self.origin))
+    }
+
+    fn end(self: &mut Self, end: End) {
+        self.out.end_block(end, self.origin)
+    }
+
+    fn goto(self: &mut Self, block: mir.BlockId) {
+        let to = self.target(block)
+        self.end(End.Jump(to:, args: NO_RUN))
+    }
+
+    fn word(self: &mut Self, bits: u64) -> ValueId {
+        self.push(Op.Const(bits), Class.Word)
+    }
+
+    /// An operator of two words that wraps.
+    fn int(self: &mut Self, op: BinOp, lhs: ValueId, rhs: ValueId) -> ValueId {
+        self.push(Op.Int(op:, ty: IntType.Usize, lhs:, rhs:), Class.Word)
+    }
+
+    fn compare(self: &mut Self, cond: Cond, lhs: ValueId, rhs: ValueId) -> ValueId {
+        self.push(Op.Compare(Test(cond:, lhs:, rhs:)), Class.Word)
+    }
+
+    /// `count` values of `stride` bytes, in bytes.
+    fn bytes_of(self: &mut Self, count: ValueId, stride: u64) -> ValueId {
+        let stride = self.word(stride)
+        self.int(BinOp.MulWrapping, count, stride)
+    }
+
+    /// The address of memory for a value of the type.
+    fn slot(self: &mut Self, ty: TyId) -> ValueId {
+        let layout = layout_of(self.program, ty)
+        let slot = self.out.slots.push(Slot(size: layout.size, align: layout.align))
+        self.push(Op.Slot(slot), Class.Word)
+    }
+
+    /// `offset` bytes past `base`, as a load or a store takes it.
+    fn address(self: &mut Self, base: ValueId, offset: u64) -> Address {
+        if offset < 0x8000_0000 {
+            return Address(base:, index: None, offset: i32.from(offset))
+        }
+        Address(base: self.past(base, offset), index: None, offset: 0)
+    }
+
+    /// The address `offset` bytes past `base`.
+    fn past(self: &mut Self, base: ValueId, offset: u64) -> ValueId {
+        if offset == 0 {
+            return base
+        }
+        let offset = self.word(offset)
+        self.int(BinOp.AddWrapping, base, offset)
+    }
+
+    fn load_at(self: &mut Self, base: ValueId, offset: u64, access: Access) -> ValueId {
+        let from = self.address(base, offset)
+        self.push(Op.Load(access:, from:), access.class())
+    }
+
+    fn store_at(self: &mut Self, base: ValueId, offset: u64, access: Access, value: ValueId) {
+        let to = self.address(base, offset)
+        self.push(Op.Store(access:, to:, value:), Class.Nothing).drop()
+    }
+
+    /// Where a place is. Each index is inside what it indexes, as the `Assert` before it holds.
+    fn place(self: &mut Self, place: Place) -> At {
+        let program = self.program
+        let mir = self.mir
+        mut at = At(
+            base: self.by.homes[place.local.index()],
+            offset: 0,
+            len: None,
+            ty: mir.locals[place.local].ty,
+        )
+        for projection in mir.projection(place) {
+            match *projection {
+                .Field(field) => {
+                    let field = field_slot(program, at.ty, field)
+                    // Inside a value, whose size is bounded.
+                    at.offset += field.offset
+                    at.ty = field.ty
+                },
+                .VariantField(variant:, field:) => {
+                    let field = variant_field_slot(program, at.ty, variant, field)
+                    at.offset += field.offset
+                    at.ty = field.ty
+                },
+                .Deref => {
+                    let len = is_pair(program, at.ty).then(
+                        || self.load_at(at.base, at.offset + PAIR_SECOND, Access.Word),
+                    )
+                    let base = self.load_at(at.base, at.offset, Access.Word)
+                    at = At(base:, offset: 0, len:, ty: program.pointee(at.ty))
+                },
+                .Index(index) => {
+                    let elem = elem(program, at.ty)
+                    let index = self.position(index)
+                    at = At(base: self.advance(at, index, elem), offset: 0, len: None, ty: elem)
+                },
+                .Range(start:, end:) => {
+                    let elem = elem(program, at.ty)
+                    let start = self.position(start)
+                    let end = self.position(end)
+                    let len = self.int(BinOp.SubWrapping, end, start)
+                    at = At(
+                        base: self.advance(at, start, elem),
+                        offset: 0,
+                        len: Some(len),
+                        ty: range_ty(program, at.ty),
+                    )
+                },
+            }
+        }
+        at
+    }
+
+    /// What the local of an index holds.
+    fn position(self: &mut Self, local: LocalId) -> ValueId {
+        self.load_at(self.by.homes[local.index()], 0, Access.Word)
+    }
+
+    /// The address `index` values of the type `elem` past a place.
+    fn advance(self: &mut Self, at: At, index: ValueId, elem: TyId) -> ValueId {
+        let base = self.pointer(at)
+        let bytes = self.bytes_of(index, stride(self.program, elem))
+        self.int(BinOp.AddWrapping, base, bytes)
+    }
+
+    /// The address of a place.
+    fn pointer(self: &mut Self, at: At) -> ValueId {
+        self.past(at.base, at.offset)
+    }
+
+    /// An operand that is a scalar.
+    fn scalar(self: &mut Self, operand: Operand) -> Read {
+        let program = self.program
+        match operand {
+            .Const(value) => {
+                let value = program.value(value)
+                let scalar = scalar_of(value)
+                let class = match Access.of(scalar) {
+                    Some(access) => access.class(),
+                    None => Class.Word,
+                }
+                Read(value: self.push(Op.Const(bits_of(value)), class), scalar:)
+            },
+            .Copy(place) | .Move(place) => {
+                let at = self.place(place)
+                let scalar = match repr(program, at.ty) {
+                    .Scalar(scalar) => scalar,
+                    .Pair(..) | .Aggregate => panic("an operand of an operation is a scalar"),
+                }
+                let value = match Access.of(scalar) {
+                    Some(access) => self.load_at(at.base, at.offset, access),
+                    None => self.word(0),
+                }
+                Read(value:, scalar:)
+            },
+        }
+    }
+
+    /// The first word of an operand that is a reference or a pointer.
+    fn first_word(self: &mut Self, operand: Operand) -> ValueId {
+        match operand {
+            .Const(..) => self.scalar(operand).value,
+            .Copy(place) | .Move(place) => {
+                let at = self.place(place)
+                self.load_at(at.base, at.offset, Access.Word)
+            },
+        }
+    }
+
+    /// Adds each leaf of an operand to the values.
+    fn read(self: &mut Self, operand: Operand, leaves: Run) {
+        match operand {
+            .Const(value) => match self.program.value(value) {
+                .Text(text) => {
+                    let value = self.push(Op.Name(Name.Text(text)), Class.Word)
+                    self.by.values.push(value)
+                    let value = self.word(self.program.text_len(text))
+                    self.by.values.push(value)
+                },
+                _ => if !leaves.is_empty() {
+                    let value = self.scalar(operand).value
+                    self.by.values.push(value)
+                },
+            },
+            .Copy(place) | .Move(place) => if !leaves.is_empty() {
+                let at = self.place(place)
+                self.read_values(at, leaves)
+            },
+        }
+    }
+
+    /// Adds the leaves of what is at a place to the values.
+    fn read_values(self: &mut Self, at: At, leaves: Run) {
+        for leaf in leaves {
+            let leaf = self.by.leaves.list[leaf]
+            let value = self.load_at(at.base, at.offset + leaf.offset, leaf.access)
+            self.by.values.push(value)
+        }
+    }
+
+    /// Writes the values from `start` on to the leaves of what is at a place, and takes them away.
+    fn write_values(self: &mut Self, at: At, leaves: Run, start: usize) {
+        for nth in 0..leaves.len() {
+            let leaf = self.by.leaves.list[leaves.start() + nth]
+            let value = self.by.values[start + nth]
+            self.store_at(at.base, at.offset + leaf.offset, leaf.access, value)
+        }
+        self.by.values.truncate(start)
+    }
+
+    /// The address of what an operand holds.
+    fn operand_place(self: &mut Self, operand: Operand) -> At {
+        match operand {
+            .Const(..) => panic("a value in memory is no constant"),
+            .Copy(place) | .Move(place) => self.place(place),
+        }
+    }
+
+    /// Writes an operand of the type `ty` to a place, `inside` bytes into it.
+    fn write(self: &mut Self, to: Place, inside: u64, ty: TyId, operand: Operand) {
+        if self.by.leaves.of(self.program, ty) is Some(leaves) {
+            if !leaves.is_empty() {
+                let start = self.by.values.len()
+                self.read(operand, leaves)
+                mut to = self.place(to)
+                to.offset += inside
+                self.write_values(to, leaves, start)
+            }
+            return
+        }
+        let from = self.operand_place(operand)
+        mut to = self.place(to)
+        to.offset += inside
+        self.copy(to, from, ty)
+    }
+
+    /// Copies a value of the type `ty` from one place to another: apart, or as memory.
+    fn copy(self: &mut Self, to: At, from: At, ty: TyId) {
+        if self.by.leaves.of(self.program, ty) is Some(leaves) {
+            let start = self.by.values.len()
+            self.read_values(from, leaves)
+            self.write_values(to, leaves, start)
+            return
+        }
+        let to = self.pointer(to)
+        let from = self.pointer(from)
+        let size = layout_of(self.program, ty).size
+        self.push(Op.Copy(to:, from:, size:), Class.Nothing).drop()
+    }
+
+    /// Writes a scalar to a place.
+    fn write_scalar(self: &mut Self, to: Place, scalar: Scalar, value: ValueId) {
+        if Access.of(scalar) is Some(access) {
+            let to = self.place(to)
+            self.store_at(to.base, to.offset, access, value)
+        }
+    }
+
+    /// Writes a reference of two words to a place.
+    fn write_pair(self: &mut Self, to: Place, first: ValueId, second: ValueId) {
+        let to = self.place(to)
+        self.store_at(to.base, to.offset, Access.Word, first)
+        self.store_at(to.base, to.offset + PAIR_SECOND, Access.Word, second)
+    }
+
+    fn table(self: &mut Self, ty: TyId, of: TyId) -> ValueId {
+        self.push(Op.Name(Name.Table(vtable(self.program, ty, of))), Class.Word)
+    }
+
+    /// What an operand that is a reference or a pointer points to.
+    fn pointee_of(self: &Self, operand: Operand) -> TyId {
+        match operand {
+            .Copy(place) | .Move(place) => self.program.pointee(
+                self.mir.place_ty(self.program, place),
+            ),
+            .Const(..) => panic("a reference that is read is no constant"),
+        }
+    }
+
+    fn assign(self: &mut Self, place: Place, value: Rvalue) {
+        let program = self.program
+        let mir = self.mir
+        let usize_scalar = Scalar.Int(IntType.Usize)
+        match value {
+            .Use(operand) => self.write(place, 0, mir.place_ty(program, place), operand),
+            .Aggregate(ty:, fields:) => {
+                let operands = mir.operands(fields)
+                for nth in 0..operands.len() {
+                    let field = field_slot(program, ty, nth)
+                    self.write(place, field.offset, field.ty, operands[nth])
+                }
+            },
+            // The tag, then the variant's fields: the bytes of the others stay as they were.
+            .Variant(ty:, variant:, fields:) => {
+                let number = self.word(u64.from(variant))
+                self.write_scalar(place, Scalar.Int(tag(program, ty)), number)
+                let operands = mir.operands(fields)
+                for nth in 0..operands.len() {
+                    let field = variant_field_slot(program, ty, variant, nth)
+                    self.write(place, field.offset, field.ty, operands[nth])
+                }
+            },
+            .Lend(global) => {
+                let value = self.push(Op.Name(Name.Global(global)), Class.Word)
+                self.write_scalar(place, Scalar.Pointer, value)
+            },
+            .Discriminant(of) => {
+                let at = self.place(of)
+                let tag = Scalar.Int(tag(program, at.ty))
+                let access = Access.of(tag) else { panic("a tag has bytes") }
+                let value = self.load_at(at.base, at.offset, access)
+                self.write_scalar(place, tag, value)
+            },
+            .Binary(op:, lhs:, rhs:) => {
+                let lhs = self.scalar(lhs)
+                let rhs = self.scalar(rhs)
+                let result = self.binary(op, lhs, rhs.value)
+                self.write_scalar(place, result.scalar, result.value)
+            },
+            .Unary(op:, operand:) => {
+                let operand = self.scalar(operand)
+                let value = self.unary(op, operand)
+                self.write_scalar(place, operand.scalar, value)
+            },
+            .Convert(conversion:, operand:, to:) => {
+                let operand = self.scalar(operand)
+                let result = self.convert(conversion, operand, to)
+                self.write_scalar(place, result.scalar, result.value)
+            },
+            .Ref(place: lent, ..) => {
+                let at = self.place(lent)
+                let pointer = self.pointer(at)
+                if is_pair(program, mir.place_ty(program, place)) {
+                    let second = at.len else {
+                        panic("a place of a slice has its number of values")
+                    }
+                    self.write_pair(place, pointer, second)
+                } else {
+                    self.write_scalar(place, Scalar.Pointer, pointer)
+                }
+            },
+            .Len(of) => {
+                let len = match array_len(program, mir.place_ty(program, of)) {
+                    Some(len) => self.word(len),
+                    None => self.place(of).len else { panic("a slice has its number of values") },
+                }
+                self.write_scalar(place, usize_scalar, len)
+            },
+            .Erase(operand:, ty:) => {
+                let pointee = self.pointee_of(operand)
+                let first = self.first_word(operand)
+                let table = self.table(pointee, ty)
+                self.write_pair(place, first, table)
+            },
+            // Where the closure is, and its table.
+            .Own(place: closure, ty:) => {
+                let at = self.place(closure)
+                let first = self.pointer(at)
+                let table = self.table(at.ty, ty)
+                self.write_pair(place, first, table)
+            },
+            .Pointer(operand) | .Cast(operand) | .FromAddress(operand) => {
+                let ty = mir.place_ty(program, place)
+                if is_pair(program, ty) {
+                    self.write(place, 0, ty, operand)
+                } else {
+                    let value = self.first_word(operand)
+                    self.write_scalar(place, Scalar.Pointer, value)
+                }
+            },
+            .Parts(pointer:, len:) => {
+                let pointer = self.scalar(pointer).value
+                let len = self.scalar(len).value
+                self.write_pair(place, pointer, len)
+            },
+            // A pointer is its address.
+            .Address(operand) => {
+                let value = self.scalar(operand).value
+                self.write_scalar(place, usize_scalar, value)
+            },
+            .Distance(pointer:, origin:) => {
+                let stride = stride(program, self.pointee_of(pointer))
+                let pointer = self.scalar(pointer).value
+                let origin = self.scalar(origin).value
+                let value = self.distance(pointer, origin, stride)
+                self.write_scalar(place, Scalar.Int(IntType.Isize), value)
+            },
+            .Offset(step:, pointer:, count:) => {
+                let stride = stride(program, self.pointee_of(pointer))
+                let pointer = self.scalar(pointer).value
+                let count = self.scalar(count).value
+                let bytes = self.bytes_of(count, stride)
+                let op = match step {
+                    .Forward => BinOp.AddWrapping,
+                    .Back => BinOp.SubWrapping,
+                }
+                let value = self.int(op, pointer, bytes)
+                self.write_scalar(place, Scalar.Pointer, value)
+            },
+            .MeasureOf(measure:, pointer:, ty:) => {
+                let at = self.operand_place(pointer)
+                let second = self.load_at(at.base, at.offset + PAIR_SECOND, Access.Word)
+                let value = match second_word(program, ty), measure {
+                    .Count(elem), .Size => self.bytes_of(second, elem.size),
+                    .Count(elem), .Align => self.word(elem.align),
+                    .Table, .Size => self.load_at(second, TABLE_SIZE, Access.Word),
+                    .Table, .Align => self.load_at(second, TABLE_ALIGN, Access.Word),
+                }
+                self.write_scalar(place, usize_scalar, value)
+            },
+            .Measure(measure:, ty:) => {
+                let layout = layout_of(program, ty)
+                let value = self.word(match measure {
+                    .Size => layout.size,
+                    .Align => layout.align,
+                })
+                self.write_scalar(place, usize_scalar, value)
+            },
+            .Unsize(reference) => {
+                let len = array_len(program, self.pointee_of(reference)) else {
+                    panic("an array states its number of values")
+                }
+                let first = self.scalar(reference).value
+                let len = self.word(len)
+                self.write_pair(place, first, len)
+            },
+        }
+    }
+
+    /// How many values of `stride` bytes `pointer` is past `origin`, a whole number of them: the
+    /// bytes between them, shifted by the twos in the stride, then by the number that times the rest
+    /// of it is 1 in 64 bits.
+    fn distance(self: &mut Self, pointer: ValueId, origin: ValueId, stride: u64) -> ValueId {
+        assert(stride > 0)
+        mut value = self.int(BinOp.SubWrapping, pointer, origin)
+        mut odd = stride
+        mut twos = 0_u64
+        while odd % 2 == 0 {
+            odd /= 2
+            twos += 1
+        }
+        if twos > 0 {
+            let twos = self.word(twos)
+            value = self.push(
+                Op.Int(op: BinOp.Shr, ty: IntType.Isize, lhs: value, rhs: twos),
+                Class.Word,
+            )
+        }
+        if odd > 1 {
+            let inverse = self.word(inverse(odd))
+            value = self.int(BinOp.MulWrapping, value, inverse)
+        }
+        value
+    }
+
+    /// `lhs op rhs`, both of the scalar `lhs` is.
+    fn binary(self: &mut Self, op: BinOp, lhs: Read, rhs: ValueId) -> Read {
+        let ty = match lhs.scalar {
+            .Int(ty) => ty,
+            .Char => CHAR_NUMBER,
+            .Bool | .Pointer => IntType.Usize,
+            .Float(ty) => {
+                if Cond.of(op, Signedness.Signed) is Some(cond) {
+                    return Read(value: self.compare(cond, lhs.value, rhs), scalar: Scalar.Bool)
+                }
+                let value = self.push(Op.Float(op:, lhs: lhs.value, rhs:), Class.of_float(ty))
+                return Read(value:, scalar: lhs.scalar)
+            },
+            .Unit => panic("no operator takes nothing"),
+        }
+        if Cond.of(op, ty.signedness()) is Some(cond) {
+            return Read(value: self.compare(cond, lhs.value, rhs), scalar: Scalar.Bool)
+        }
+        let value = self.push(Op.Int(op:, ty:, lhs: lhs.value, rhs:), Class.Word)
+        Read(value:, scalar: lhs.scalar)
+    }
+
+    fn unary(self: &mut Self, op: UnOp, operand: Read) -> ValueId {
+        match op, operand.scalar {
+            // As a difference from zero, which overflows where the negation does.
+            .Neg, .Int(ty) => {
+                let zero = self.word(0)
+                self.push(Op.Int(op: BinOp.Sub, ty:, lhs: zero, rhs: operand.value), Class.Word)
+            },
+            .Neg, .Float(ty) => self.push(Op.FloatNeg(operand.value), Class.of_float(ty)),
+            // Every bit of the type changes, and those above stay an extension.
+            .Not, .Int(ty) => {
+                let ones = self.word(int.extend(ty, 0xffff_ffff_ffff_ffff))
+                self.push(Op.Int(op: BinOp.BitXor, ty:, lhs: operand.value, rhs: ones), Class.Word)
+            },
+            .Not, .Bool => {
+                let zero = self.word(0)
+                self.compare(Cond.Eq, operand.value, zero)
+            },
+            _, _ => panic("the operator takes no such scalar"),
+        }
+    }
+
+    /// An operand as one of the type `to`, or whether it fits, as `conversion` says.
+    fn convert(self: &mut Self, conversion: Conversion, operand: Read, to: ConvertTy) -> Read {
+        let from = ConvertTy.of(operand.scalar) else {
+            panic("a conversion takes a number or a `char`, as it is checked")
+        }
+        match conversion {
+            .Fits => {
+                let (first:, second:) = self.fit(operand.value, from, to) else {
+                    return Read(value: self.word(1), scalar: Scalar.Bool)
+                }
+                mut value = self.push(Op.Compare(first), Class.Word)
+                if second is Some(second) {
+                    let also = self.push(Op.Compare(second), Class.Word)
+                    value = self.int(BinOp.BitAnd, value, also)
+                }
+                return Read(value:, scalar: Scalar.Bool)
+            },
+            .Exact => {
+                if self.fit(operand.value, from, to) is Some((first:, second:)) {
+                    let kind = match to {
+                        .Char => PanicKind.NotChar,
+                        .Number(..) => PanicKind.Overflow,
+                    }
+                    self.push(Op.Check(test: first, kind:), Class.Nothing).drop()
+                    if second is Some(second) {
+                        self.push(Op.Check(test: second, kind:), Class.Nothing).drop()
+                    }
+                }
+            },
+            .Wrapping => { },
+        }
+        let scalar = to.scalar()
+        let value = operand.value
+        let to = match to {
+            .Number(ty) => ty,
+            .Char => return Read(value:, scalar:),
+        }
+        let value = match from.number(), to {
+            // A number that fits is held as `to` holds it already; one that wraps keeps the low bits.
+            .Int(..), .Int(to) => if conversion == Conversion.Wrapping && to.bits() < 64 {
+                self.push(Op.Extend(ty: to, value:), Class.Word)
+            } else {
+                value
+            },
+            .Int(from), .Float(to) => {
+                self.push(Op.IntToFloat(ty: from, value:), Class.of_float(to))
+            },
+            .Float(..), .Int(to) => self.push(Op.FloatToInt(ty: to, value:), Class.Word),
+            .Float(from), .Float(to) => if from == to {
+                value
+            } else {
+                self.push(Op.FloatToFloat(value), Class.of_float(to))
+            },
+        }
+        Read(value:, scalar:)
+    }
+
+    /// The tests that a number of the type `from` is one of `to` once its fraction is dropped, or
+    /// `None` where each is.
+    fn fit(
+        self: &mut Self,
+        value: ValueId,
+        from: ConvertTy,
+        to: ConvertTy,
+    ) -> Option[(first: Test, second: Option[Test])] {
+        let to = match to {
+            .Number(.Int(to)) => to,
+            .Number(.Float(..)) => return None,
+            // Up to the last character, and past the surrogates: 0x800 numbers from 0xD800. A number
+            // below zero is past every character's as one without a sign.
+            .Char => {
+                let last = self.word(0x10_ffff)
+                let surrogates = self.word(0xd800)
+                let past = self.int(BinOp.SubWrapping, value, surrogates)
+                let count = self.word(0x800)
+                return Some(
+                    (
+                        first: Test(cond: Cond.BelowEq, lhs: value, rhs: last),
+                        second: Some(Test(cond: Cond.AboveEq, lhs: past, rhs: count)),
+                    ),
+                )
+            },
+        }
+        let from = match from.number() {
+            .Int(from) => from,
+            // Of a NaN neither holds.
+            .Float(from) => {
+                let class = Class.of_float(from)
+                let bounds = FloatBounds.new(from, to)
+                let end = self.push(Op.Const(bounds.end), class)
+                let (cond:, bits:) = match bounds.least {
+                    .Included(bits) => (cond: Cond.Ge, bits:),
+                    .Excluded(bits) => (cond: Cond.Gt, bits:),
+                }
+                let least = self.push(Op.Const(bits), class)
+                return Some(
+                    (
+                        first: Test(cond: Cond.Lt, lhs: value, rhs: end),
+                        second: Some(Test(cond:, lhs: value, rhs: least)),
+                    ),
+                )
+            },
+        }
+        if holds(to, from) {
+            return None
+        }
+        let first = match from.signedness(), to.signedness() {
+            .Signed, .Signed => {
+                let extended = self.push(Op.Extend(ty: to, value:), Class.Word)
+                Test(cond: Cond.Eq, lhs: extended, rhs: value)
+            },
+            .Signed, .Unsigned if to.bits() == 64 => {
+                Test(cond: Cond.Ge, lhs: value, rhs: self.word(0))
+            },
+            // One below zero is past every number of `to` as one without a sign.
+            _, _ => Test(cond: Cond.BelowEq, lhs: value, rhs: self.word(largest(to))),
+        }
+        Some((first:, second: None))
+    }
+
+    /// The result where the caller asked for it, and the caller goes on.
+    fn returned(self: &mut Self) {
+        let home = self.by.homes[RESULT.index()]
+        let ty = self.mir.locals[RESULT].ty
+        let values = match self.by.leaves.passed(self.program, ty) {
+            .Apart(leaves) => {
+                let start = self.by.values.len()
+                self.read(Operand.Copy(Place.whole(RESULT)), leaves)
+                self.listed(start)
+            },
+            // When nothing more reads what is there.
+            .ByAddress => {
+                let to = self.result else {
+                    panic("the caller gives where a result in memory goes")
+                }
+                self.copy(whole(to, ty), whole(home, ty), ty)
+                NO_RUN
+            },
+        }
+        self.end(End.Return(values))
+    }
+
+    /// The values from `start` on as a run of the function's list, taken away here.
+    fn listed(self: &mut Self, start: usize) -> Run {
+        let run = self.out.push_list(&self.by.values[start..])
+        self.by.values.truncate(start)
+        run
+    }
+
+    /// A call of a function, or of what the compiler supplies in place of one.
+    fn call_any(
+        self: &mut Self,
+        callee: mir.Callee,
+        args: &[Operand],
+        dest: Place,
+    ) -> Result[(), Unbuilt] {
+        let program = self.program
+        let (callee: target, state:) = match callee {
+            .Virtual(slot:, ..) => {
+                let table = self.operand_place(args[0])
+                let table = self.load_at(table.base, table.offset + PAIR_SECOND, Access.Word)
+                (callee: Callee.Slot(table:, slot: u32.from(slot)), state: None)
+            },
+            .Instance(called) => match program.intrinsic_of(called) {
+                None => if program.is_extern(called) {
+                    if program.target.os == Os.Linux {
+                        fail Unbuilt.NoExtern(program.instances[called].def)
+                    }
+                    (callee: Callee.Extern(called), state: None)
+                } else {
+                    (callee: Callee.Function(called), state: None)
+                },
+                Some(intrinsic) => {
+                    if self.instruction(called, intrinsic, args, dest)? {
+                        return Ok(())
+                    }
+                    let runtime = runtime(program, called, intrinsic)?
+                    let state = match intrinsic {
+                        .HeapAlloc | .HeapFree => Some(Name.HeapState(runtime)),
+                        _ => None,
+                    }
+                    (callee: Callee.Function(runtime), state:)
+                },
+            },
+            .Item(..) | .Fn(..) => panic("a call of a body that runs is of its instance"),
+        }
+        let (params:, ret:) = signature_of(program, callee)
+        self.call(target, state, params, ret, args, dest)
+        Ok(())
+    }
+
+    /// An intrinsic that is an instruction: whether `intrinsic`, which `called` is, is one.
+    fn instruction(
+        self: &mut Self,
+        called: InstanceId,
+        intrinsic: Intrinsic,
+        args: &[Operand],
+        dest: Place,
+    ) -> Result[bool, Unbuilt] {
+        let program = self.program
+        let is_linux = program.target.os == Os.Linux
+        let value = match intrinsic {
+            .Syscall | .Clone | .CloneChild => {
+                if !is_linux {
+                    fail Unbuilt.NoSyscall(self.instance)
+                }
+                let run = if intrinsic == Intrinsic.Syscall {
+                    None
+                } else {
+                    Some(runtime(program, called, intrinsic)?)
+                }
+                let start = self.by.values.len()
+                for arg in args {
+                    let value = self.scalar(*arg).value
+                    self.by.values.push(value)
+                }
+                let args = self.listed(start)
+                self.push(Op.Syscall(args:, run:), Class.Word)
+            },
+            .ThreadEntry => {
+                if is_linux {
+                    fail Unbuilt.NoThreadEntry(self.instance)
+                }
+                let run = runtime(program, called, intrinsic)?
+                self.push(Op.Name(Name.ThreadEntry(run)), Class.Word)
+            },
+            .StartData => self.push(Op.Name(Name.StartData), Class.Word),
+            .AtomicLoad => {
+                let at = self.scalar(args[0]).value
+                self.push(Op.AtomicLoad(at), Class.Word)
+            },
+            .AtomicStore => {
+                let at = self.scalar(args[0]).value
+                let value = self.scalar(args[1]).value
+                self.push(Op.AtomicStore(at:, value:), Class.Nothing).drop()
+                return Ok(true)
+            },
+            .AtomicCompareSwap => {
+                let at = self.scalar(args[0]).value
+                let old = self.scalar(args[1]).value
+                let new = self.scalar(args[2]).value
+                self.push(Op.AtomicCompareSwap(at:, old:, new:), Class.Word)
+            },
+            _ => return Ok(false),
+        }
+        self.write_scalar(dest, Scalar.Pointer, value)
+        Ok(true)
+    }
+
+    /// A call: each argument apart or by its address, and the result where `dest` is. The first
+    /// value passed is where a result in memory goes, or else the state of the heap.
+    fn call(
+        self: &mut Self,
+        callee: Callee,
+        state: Option[Name],
+        params: &[TyId],
+        ret: TyId,
+        args: &[Operand],
+        dest: Place,
+    ) {
+        let program = self.program
+        let start = self.by.values.len()
+        let result = self.by.leaves.passed(program, ret)
+        if result == Passed.ByAddress {
+            let to = self.place(dest)
+            let value = self.pointer(to)
+            self.by.values.push(value)
+        }
+        if state is Some(state) {
+            let value = self.push(Op.Name(state), Class.Word)
+            self.by.values.push(value)
+        }
+        for nth in 0..args.len() {
+            // A function of a table is given the first word of the reference to the `dyn`, or of the
+            // `fn`: where its closure is, which it takes by reference or as its own.
+            if nth == 0 && callee is .Slot(..) {
+                let value = self.first_word(args[0])
+                self.by.values.push(value)
+            } else if nth >= params.len() {
+                let value = self.scalar(args[nth]).value
+                self.by.values.push(value)
+            } else {
+                match self.by.leaves.passed(program, params[nth]) {
+                    .Apart(leaves) => self.read(args[nth], leaves),
+                    .ByAddress => {
+                        let value = self.lent(args[nth])
+                        self.by.values.push(value)
+                    },
+                }
+            }
+        }
+        let args = self.listed(start)
+        let call = self.push(Op.Call(callee:, args:), Class.Nothing)
+        let leaves = match result {
+            .Apart(leaves) if !leaves.is_empty() => leaves,
+            _ => return,
+        }
+        for nth in 0..leaves.len() {
+            let class = self.by.leaves.list[leaves.start() + nth].access.class()
+            let value = self.push(Op.Given(call:, nth: u32.from(nth)), class)
+            self.by.values.push(value)
+        }
+        if callee is .Extern(..) {
+            // Foreign code leaves the bits above a result's type unspecified.
+            let narrow = match repr(program, ret) {
+                .Scalar(.Int(ty)) if ty.bits() < 64 => Some(ty),
+                .Scalar(.Bool) => Some(U8),
+                _ => None,
+            }
+            if narrow is Some(ty) {
+                let value = self.by.values[start]
+                let extended = self.push(Op.Extend(ty:, value:), Class.Word)
+                self.by.values[start] = extended
+            }
+        }
+        let to = self.place(dest)
+        self.write_values(to, leaves, start)
+    }
+
+    /// The address of memory that holds an argument and is the callee's to write to: the place itself
+    /// where the value leaves a local, and else a copy.
+    fn lent(self: &mut Self, operand: Operand) -> ValueId {
+        let mir = self.mir
+        let at = self.operand_place(operand)
+        if operand is .Move(place) {
+            // What a pointer leads to may be read again, as `read` leaves it.
+            if !mir.projection(place).iter().any(|step| *step == Projection.Deref) {
+                return self.pointer(at)
+            }
+        }
+        let to = self.slot(at.ty)
+        self.copy(whole(to, at.ty), at, at.ty)
+        to
+    }
+}
+
+/// The place of a value of the type `ty` at an address.
+fn whole(base: ValueId, ty: TyId) -> At {
+    At(base:, offset: 0, len: None, ty:)
+}
+
+/// The number that times `odd` is 1 in 64 bits, by Newton's steps: each doubles the low bits that are
+/// right, from the 3 of `odd` itself, so 5 make 96.
+fn inverse(odd: u64) -> u64 {
+    assert(odd % 2 == 1)
+    mut inverse = odd
+    for _ in 0..5_u32 {
+        inverse = inverse.wrapping_mul(2_u64.wrapping_sub(odd.wrapping_mul(inverse)))
+    }
+    inverse
+}
+
+@test
+fn a_product_with_the_inverse_is_one() {
+    for odd in &[1_u64, 3, 5, 24_681, 0xffff_ffff_ffff_ffff] {
+        assert(inverse(*odd).wrapping_mul(*odd) == 1)
+    }
+}

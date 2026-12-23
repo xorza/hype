@@ -1,0 +1,369 @@
+main.main
+    s0: 0 align 1
+    s1: 4 align 4
+    s2: 1 align 1
+    s3: 8 align 8
+    s4: 1 align 1
+    s5: 1 align 1
+    s6: 8 align 8
+    s7: 16 align 8
+    s8: 1 align 1
+    s9: 4 align 4
+    s10: 1 align 1
+    s11: 16 align 8
+    s12: 8 align 8
+b0:
+    jump b1
+b1:
+    v16: word = Call main.sums(1, 2)
+    Store[i32](s1, v16)
+    jump b2
+b2:
+    v21: word = Call main.narrow(1, 2)
+    Store[u8](s2, v21)
+    jump b3
+b3:
+    v26: word = Call main.shifts(1, 2)
+    Store[word](s3, v26)
+    jump b4
+b4:
+    v31: word = Call main.floats(1.0, 2.0)
+    Store[u8](s4, v31)
+    jump b5
+b5:
+    v36: word = Call main.both(1, 0)
+    Store[u8](s5, v36)
+    jump b6
+b6:
+    v40: word = Call main.wider(1)
+    Store[word](s6, v40)
+    jump b7
+b7:
+    v45: word, v46: word, v47: word, v48: word = Call main.checked(1, 2)
+    Store[word](s7, v45)
+    Store[i8](s7 + 8, v46)
+    Store[u8](s7 + 9, v47)
+    Store[i8](s7 + 10, v48)
+    jump b8
+b8:
+    v55: word = Call main.wrapped(1)
+    Store[u8](s8, v55)
+    jump b9
+b9:
+    v59: word = Call main.characters(1)
+    Store[u32](s9, v59)
+    jump b10
+b10:
+    v63: word = Call main.fits(1)
+    Store[u8](s10, v63)
+    jump b11
+b11:
+    v67: word, v68: word, v69: f32 = Call main.from_floats(1.0)
+    Store[word](s11, v67)
+    Store[u8](s11 + 8, v68)
+    Store[f32](s11 + 12, v69)
+    jump b12
+b12:
+    v75: f64 = Call main.to_floats(1)
+    Store[f64](s12, v75)
+    jump b13
+b13:
+    return
+main.sums
+    s0: 4 align 4
+    s1: 4 align 4
+    s2: 4 align 4
+    s3: 4 align 4
+    s4: 4 align 4
+b0(v0: word, v1: word):
+    Store[i32](s1, v0)
+    Store[i32](s2, v1)
+    jump b1
+b1:
+    v9: word = Load[i32](s1)
+    Store[i32](s3, v9)
+    v11: word = Load[i32](s2)
+    v13: word = Mul[i32](v11, 2)
+    Store[i32](s4, v13)
+    v15: word = Load[i32](s3)
+    v16: word = Load[i32](s4)
+    v17: word = Add[i32](v15, v16)
+    Store[i32](s0, v17)
+    v19: word = Load[i32](s0)
+    return v19
+main.narrow
+    s0: 1 align 1
+    s1: 1 align 1
+    s2: 1 align 1
+    s3: 1 align 1
+    s4: 1 align 1
+b0(v0: word, v1: word):
+    Store[i8](s1, v0)
+    Store[u8](s2, v1)
+    jump b1
+b1:
+    v9: word = Load[i8](s1)
+    v11: word = Sub[i7](0, v9)
+    Store[i8](s3, v11)
+    v13: word = Load[i8](s3)
+    v15: word = v13 < 3
+    Store[u8](s0, v15)
+    v17: word = Load[u8](s0)
+    branch v17 == 0, b3, b2
+b2:
+    v19: word = Load[u8](s2)
+    v21: word = BitXor[u8](v19, 255)
+    Store[u8](s4, v21)
+    v23: word = Load[u8](s4)
+    v25: word = v23 >u 4
+    Store[u8](s0, v25)
+    jump b3
+b3:
+    v27: word = Load[u8](s0)
+    return v27
+main.shifts
+    s0: 8 align 8
+    s1: 8 align 8
+    s2: 8 align 8
+    s3: 8 align 8
+    s4: 8 align 8
+b0(v0: word, v1: word):
+    Store[word](s1, v0)
+    Store[word](s2, v1)
+    jump b1
+b1:
+    v9: word = Load[word](s1)
+    v10: word = Load[word](s2)
+    v11: word = Shl[u64](v9, v10)
+    Store[word](s3, v11)
+    v13: word = Load[word](s1)
+    v15: word = Shr[u64](v13, 3)
+    Store[word](s4, v15)
+    v17: word = Load[word](s3)
+    v18: word = Load[word](s4)
+    v19: word = BitOr[u64](v17, v18)
+    Store[word](s0, v19)
+    v21: word = Load[word](s0)
+    return v21
+main.floats
+    s0: 1 align 1
+    s1: 4 align 4
+    s2: 4 align 4
+    s3: 4 align 4
+    s4: 4 align 4
+b0(v0: f32, v1: f32):
+    Store[f32](s1, v0)
+    Store[f32](s2, v1)
+    jump b1
+b1:
+    v9: f32 = Load[f32](s1)
+    v10: f32 = Neg(v9)
+    Store[f32](s4, v10)
+    v12: f32 = Load[f32](s4)
+    v13: f32 = Load[f32](s2)
+    v14: f32 = Div(v12, v13)
+    Store[f32](s3, v14)
+    v16: f32 = Load[f32](s3)
+    v18: word = v16 >= 0.5
+    Store[u8](s0, v18)
+    v20: word = Load[u8](s0)
+    return v20
+main.both
+    s0: 1 align 1
+    s1: 1 align 1
+    s2: 1 align 1
+    s3: 1 align 1
+b0(v0: word, v1: word):
+    Store[u8](s1, v0)
+    Store[u8](s2, v1)
+    jump b1
+b1:
+    v8: word = Load[u8](s1)
+    v10: word = v8 == 0
+    Store[u8](s3, v10)
+    v12: word = Load[u8](s3)
+    v13: word = Load[u8](s2)
+    v14: word = v12 == v13
+    Store[u8](s0, v14)
+    v16: word = Load[u8](s0)
+    return v16
+main.wider
+    s0: 8 align 8
+    s1: 1 align 1
+b0(v0: word):
+    Store[u8](s1, v0)
+    jump b1
+b1:
+    v4: word = Load[u8](s1)
+    Store[word](s0, v4)
+    v6: word = Load[word](s0)
+    return v6
+main.checked
+    s0: 16 align 8
+    s1: 8 align 8
+    s2: 8 align 8
+    s3: 1 align 1
+    s4: 1 align 1
+    s5: 1 align 1
+    s6: 8 align 8
+b0(v0: word, v1: word):
+    Store[word](s1, v0)
+    Store[word](s2, v1)
+    jump b1
+b1:
+    v11: word = Load[word](s1)
+    v12: word = Extend[i8](v11)
+    Check(v12 == v11, "integer overflow")
+    Store[i8](s3, v11)
+    v15: word = Load[word](s1)
+    Check(v15 <=u 255, "integer overflow")
+    Store[u8](s4, v15)
+    v19: word = Load[word](s2)
+    Check(v19 <=u 127, "integer overflow")
+    Store[i8](s5, v19)
+    v23: word = Load[word](s1)
+    Check(v23 >= 0, "integer overflow")
+    Store[word](s6, v23)
+    v27: word = Load[word](s6)
+    Store[word](s0, v27)
+    v29: word = Load[i8](s3)
+    Store[i8](s0 + 8, v29)
+    v31: word = Load[u8](s4)
+    Store[u8](s0 + 9, v31)
+    v33: word = Load[i8](s5)
+    Store[i8](s0 + 10, v33)
+    v35: word = Load[word](s0)
+    v36: word = Load[i8](s0 + 8)
+    v37: word = Load[u8](s0 + 9)
+    v38: word = Load[i8](s0 + 10)
+    return v35, v36, v37, v38
+main.wrapped
+    s0: 1 align 1
+    s1: 8 align 8
+b0(v0: word):
+    Store[word](s1, v0)
+    jump b1
+b1:
+    v4: word = Load[word](s1)
+    v5: word = Extend[u8](v4)
+    Store[u8](s0, v5)
+    v7: word = Load[u8](s0)
+    return v7
+main.characters
+    s0: 4 align 4
+    s1: 4 align 4
+b0(v0: word):
+    Store[u32](s1, v0)
+    jump b1
+b1:
+    v4: word = Load[u32](s1)
+    v7: word = SubWrapping[usize](v4, 55296)
+    Check(v4 <=u 1114111, "number is not a character")
+    Check(v7 >=u 2048, "number is not a character")
+    Store[u32](s0, v4)
+    v12: word = Load[u32](s0)
+    return v12
+main.fits
+    s0: 1 align 1
+    s1: 4 align 4
+    s2: 8 align 4
+    s3: 4 align 4
+    s4: 1 align 1
+    s5: 4 align 4
+    s6: 1 align 1
+b0(v0: word):
+    Store[u32](s1, v0)
+    jump b1
+b1:
+    v9: word = Load[u32](s1)
+    Store[u32](s3, v9)
+    v11: word = Load[u32](s3)
+    v14: word = SubWrapping[usize](v11, 55296)
+    v16: word = v11 <=u 1114111
+    v17: word = v14 >=u 2048
+    v18: word = BitAnd[usize](v16, v17)
+    Store[u8](s4, v18)
+    v20: word = Load[u8](s4)
+    branch v20 == 0, b2, b4
+b2:
+    jump b3
+b3:
+    Store[u8](s2, 1)
+    jump b5
+b4:
+    v24: word = Load[u32](s3)
+    v27: word = SubWrapping[usize](v24, 55296)
+    Check(v24 <=u 1114111, "number is not a character")
+    Check(v27 >=u 2048, "number is not a character")
+    Store[u32](s5, v24)
+    Store[u8](s2, 0)
+    v34: word = Load[u32](s5)
+    Store[u32](s2 + 4, v34)
+    jump b5
+b5:
+    v36: word = Load[u8](s2)
+    Store[u8](s6, v36)
+    v38: word = Load[u8](s6)
+    branch v38 == 0, b6, b8
+b6:
+    jump b7
+b7:
+    Store[u8](s0, 1)
+    jump b12
+b8:
+    jump b9
+b9:
+    jump b10
+b10:
+    jump b11
+b11:
+    Store[u8](s0, 0)
+    jump b12
+b12:
+    v44: word = Load[u8](s0)
+    return v44
+main.from_floats
+    s0: 16 align 8
+    s1: 8 align 8
+    s2: 8 align 8
+    s3: 1 align 1
+    s4: 4 align 4
+b0(v0: f64):
+    Store[f64](s1, v0)
+    jump b1
+b1:
+    v7: f64 = Load[f64](s1)
+    Check(v7 < 9.223372036854776e18, "integer overflow")
+    Check(v7 >= -9.223372036854776e18, "integer overflow")
+    v12: word = FloatToInt[i64](v7)
+    Store[word](s2, v12)
+    v14: f64 = Load[f64](s1)
+    Check(v14 < 256.0, "integer overflow")
+    Check(v14 > -1.0, "integer overflow")
+    v19: word = FloatToInt[u8](v14)
+    Store[u8](s3, v19)
+    v21: f64 = Load[f64](s1)
+    v22: f32 = FloatToFloat(v21)
+    Store[f32](s4, v22)
+    v24: word = Load[word](s2)
+    Store[word](s0, v24)
+    v26: word = Load[u8](s3)
+    Store[u8](s0 + 8, v26)
+    v28: f32 = Load[f32](s4)
+    Store[f32](s0 + 12, v28)
+    v30: word = Load[word](s0)
+    v31: word = Load[u8](s0 + 8)
+    v32: f32 = Load[f32](s0 + 12)
+    return v30, v31, v32
+main.to_floats
+    s0: 8 align 8
+    s1: 8 align 8
+b0(v0: word):
+    Store[word](s1, v0)
+    jump b1
+b1:
+    v4: word = Load[word](s1)
+    v5: f64 = IntToFloat[u64](v4)
+    Store[f64](s0, v5)
+    v7: f64 = Load[f64](s0)
+    return v7

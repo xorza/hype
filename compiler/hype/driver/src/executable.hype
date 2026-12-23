@@ -2,6 +2,7 @@
 
 use codegen.compile.compile
 use codegen.error.CodegenError
+use ir.error.Unbuilt
 use link.error.LinkError
 use package_files.folder_of
 use sema.program.Program
@@ -139,6 +140,21 @@ fn described(heap: Heap, program: &Program, error: CodegenError) -> String {
             heap,
             "error: no code is generated for `${target}` yet",
         ),
+        .Unbuilt(cause) => unbuilt(heap, program, cause),
+        .FrameTooLarge(instance) => {
+            let instance = instance_name(program, program.instances[instance])
+            String.from(heap, "error: `${instance}` holds 16 MiB of locals or more")
+        },
+        .FunctionTooLarge(instance) => {
+            let instance = instance_name(program, program.instances[instance])
+            String.from(heap, "error: `${instance}` is more than 1 MiB of code")
+        },
+    }
+}
+
+/// Why a function has no code for the target, as it prints, with no line end.
+pub fn unbuilt(heap: Heap, program: &Program, error: Unbuilt) -> String {
+    match error {
         .NoSyscall(caller) => {
             let system = if program.target.os == Os.Macos { "macOS" } else { "Windows" }
             let caller = instance_name(program, program.instances[caller])
@@ -162,14 +178,6 @@ fn described(heap: Heap, program: &Program, error: CodegenError) -> String {
             heap,
             "error: an executable for Linux links no library, so it has no external function `${program.name(callee)}`",
         ),
-        .FrameTooLarge(instance) => {
-            let instance = instance_name(program, program.instances[instance])
-            String.from(heap, "error: `${instance}` holds 16 MiB of locals or more")
-        },
-        .FunctionTooLarge(instance) => {
-            let instance = instance_name(program, program.instances[instance])
-            String.from(heap, "error: `${instance}` is more than 1 MiB of code")
-        },
     }
 }
 

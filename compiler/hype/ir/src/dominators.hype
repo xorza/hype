@@ -1,0 +1,158 @@
+use collections.id.{Id, NO_RUN}
+use function.{BlockId, ENTRY, End, Function, Origin}
+use inst.{Class, Cond, Inst, Op, Test}
+use std.alloc.Heap
+use std.iter.Iterator
+use std.panic.{assert, panic}
+use std.vec.Vec
+use syntax.node.NodeId
+
+/// Which blocks every way from the first to a block goes through: those that dominate it. By
+/// [Cooper, Harvey and Kennedy](https://www.cs.tufts.edu/comp/150FP/archive/keith-cooper/dom14.pdf),
+/// whose order of the blocks a function's own is: each after one that leads to it, so after the one
+/// that dominates it.
+pub struct Dominators {
+    /// The nearest one of each block, by its index, but of the first, whose own is itself.
+    above: Vec[Option[BlockId]],
+    /// The place of each in a walk down the tree they make, and how many are under it, itself among
+    /// them: one dominates those whose places are its own and as many after it.
+    places: Vec[usize],
+    counts: Vec[usize],
+    /// The place the next block under each has.
+    next: Vec[usize],
+}
+
+impl Dominators {
+    pub fn new(heap: Heap) -> Self {
+        Dominators(
+            above: Vec.new(heap),
+            places: Vec.new(heap),
+            counts: Vec.new(heap),
+            next: Vec.new(heap),
+        )
+    }
+
+    /// Finds those of a function's blocks: whether each block is after one that leads to it, as
+    /// the order needs.
+    pub fn find(self: &mut Self, function: &Function) -> bool {
+        let count = function.blocks.len()
+        self.above.clear()
+        self.above.resize(count, None)
+        self.above[ENTRY.index()] = Some(ENTRY)
+        loop {
+            mut is_changed = false
+            for block in function.blocks.ids() {
+                if self.above[block.index()] is None {
+                    return false
+                }
+                for to in function.blocks[block].end.targets() {
+                    let above = match self.above[to.index()] {
+                        Some(found) => self.common(found, block),
+                        None => block,
+                    }
+                    if self.above[to.index()] != Some(above) {
+                        self.above[to.index()] = Some(above)
+                        is_changed = true
+                    }
+                }
+            }
+            if !is_changed {
+                break
+            }
+        }
+
+        self.counts.clear()
+        self.counts.resize(count, 1)
+        for nth in 1..count {
+            let block = count - nth
+            let above = self.above(BlockId.new(block)).index()
+            let under = self.counts[block]
+            self.counts[above] += under
+        }
+        self.places.clear()
+        self.places.resize(count, 0)
+        self.next.clear()
+        self.next.resize(count, 1)
+        for block in 1..count {
+            let above = self.above(BlockId.new(block)).index()
+            let place = self.next[above]
+            self.places[block] = place
+            self.next[above] = place + self.counts[block]
+            self.next[block] = place + 1
+        }
+        true
+    }
+
+    /// Whether nothing before a block leads to it, once `find` says that there is such a block.
+    pub fn is_unreached(self: &Self, block: BlockId) -> bool {
+        self.above[block.index()] is None
+    }
+
+    /// The nearest block that dominates another but itself, or the first for itself.
+    pub fn above(self: &Self, block: BlockId) -> BlockId {
+        self.above[block.index()] else { panic("a block is after one that leads to it") }
+    }
+
+    /// Whether every way to `block` goes through `by`, which may be the block itself.
+    pub fn is_dominated(self: &Self, block: BlockId, by: BlockId) -> bool {
+        let first = self.places[by.index()]
+        let place = self.places[block.index()]
+        first <= place && place < first + self.counts[by.index()]
+    }
+
+    /// The nearest block that dominates both of two that have their own found.
+    fn common(self: &Self, mut a: BlockId, mut b: BlockId) -> BlockId {
+        while a != b {
+            if a.index() > b.index() { a = self.above(a) } else { b = self.above(b) }
+        }
+        a
+    }
+}
+
+/// A function whose blocks go on to those listed for each: to none, to one or to either of two.
+pub fn graph(heap: Heap, ways: &[&[usize]]) -> Function {
+    mut function = Function.new(heap)
+    let origin = function.origins.push(
+        Origin(def: Id.new(0), node: NodeId.new(0), inlined_at: None),
+    )
+    for ways in ways {
+        function.start_block(&[], origin).drop()
+        let end = match ways.len() {
+            0 => End.Stop,
+            1 => End.Jump(to: BlockId.new(ways[0]), args: NO_RUN),
+            _ => {
+                let zero = Inst(op: Op.Const(0), class: Class.Word, origin:)
+                let zero = function.insts.push(zero)
+                let test = Test(cond: Cond.Eq, lhs: zero, rhs: zero)
+                End.Branch(test:, yes: BlockId.new(ways[0]), no: BlockId.new(ways[1]))
+            },
+        }
+        function.end_block(end, origin)
+    }
+    function
+}
+
+@test
+fn a_block_is_dominated_by_those_on_every_way(heap: Heap) {
+    // The first parts into 1 and 2, which meet in 3. From there 4 and 5 are a loop with two ways
+    // out, 6 from its start and 7 from its middle, which 6 leads to as well.
+    let function = graph(heap, &[&[1, 2], &[3], &[3], &[4], &[5, 6], &[4, 7], &[7], &[]])
+    mut dominators = Dominators.new(heap)
+    assert(dominators.find(&function))
+    let above = [0_usize, 0, 0, 0, 3, 4, 4, 4]
+    for block in 0..above.len() {
+        assert(dominators.above(BlockId.new(block)).index() == above[block])
+    }
+    // Those on the way up from each, itself among them, and no other.
+    for block in 0..above.len() {
+        for by in 0..above.len() {
+            mut at = block
+            while at != by && at != 0 {
+                at = above[at]
+            }
+            assert(dominators.is_dominated(BlockId.new(block), BlockId.new(by)) == (at == by))
+        }
+    }
+    // One that nothing before it leads to is out of order.
+    assert(!dominators.find(&graph(heap, &[&[2], &[], &[1]])))
+}

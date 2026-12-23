@@ -11,5 +11,6 @@ dependencies = (
     fmt: workspace,
     link: workspace,
     sema: workspace,
+    ir: workspace,
     codegen: workspace,
 )

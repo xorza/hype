@@ -1,0 +1,33 @@
+use sema.program.comptime_value.{Global, GlobalId}
+use sema.program.instance.InstanceId
+use sema.program.package.Symbol
+use sema.program.vtable.VTableId
+use std.cmp.Eq
+use std.hash.Hash
+use std.marker.Copy
+
+/// Something of the executable that code holds the address of.
+@derive(Copy, Eq, Hash)
+pub enum Name {
+    /// A function with a body.
+    Function(instance: InstanceId),
+    /// Where macOS and Windows start a thread: it calls the library's `runtime_thread`, this
+    /// instance.
+    ThreadEntry(runtime: InstanceId),
+    /// The text of a string literal.
+    Text(id: Symbol),
+    /// Data known at compile time.
+    Global(id: GlobalId),
+    /// The table of a `dyn` or a `fn`.
+    Table(id: VTableId),
+    /// The block of the library's heap, of the type that `runtime`, `runtime_alloc` or
+    /// `runtime_free`, takes a `*mut` to first.
+    HeapState(runtime: InstanceId),
+    /// The words the program's start writes.
+    StartData,
+}
+
+/// Where a table holds the size of its type, and where the alignment, eight bytes each.
+pub comptime TABLE_SIZE: u64 = 0
+
+pub comptime TABLE_ALIGN: u64 = 8

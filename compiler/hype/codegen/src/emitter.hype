@@ -4,6 +4,7 @@ use code.Label
 use error.CodegenError
 use extension.Extension
 use frame.{Frame, RECORD_SIZE}
+use ir.error.Unbuilt
 use macro_assembler.{MacroAssembler, Mem, Parts}
 use names.{Item, Name, NamedCallee, Names, SLOT_SIZE, TABLE_ALIGN, TABLE_SIZE, TABLE_SLOTS, runtime}
 use reg.Reg
@@ -843,7 +844,7 @@ impl[M: MacroAssembler] Emitter[M] {
     /// `thread_entry`: where a thread starts that runs `run`.
     fn thread_entry(self: &mut Self, dest: Place, run: InstanceId) -> Result[(), CodegenError] {
         if self.system == System.Linux {
-            fail CodegenError.NoThreadEntry(self.instance)
+            fail CodegenError.Unbuilt(Unbuilt.NoThreadEntry(self.instance))
         }
         let entry = self.names.function(Item.ThreadEntry(run))
         self.asm.address_of(self.parts.lhs, entry)
@@ -862,7 +863,7 @@ impl[M: MacroAssembler] Emitter[M] {
         run: Option[InstanceId],
     ) -> Result[(), CodegenError] {
         if self.system != System.Linux {
-            fail CodegenError.NoSyscall(self.instance)
+            fail CodegenError.Unbuilt(Unbuilt.NoSyscall(self.instance))
         }
         // The number, then the words.
         for nth in 1..args.len() {

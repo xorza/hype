@@ -10,7 +10,9 @@ use std::slice;
 use std::sync::LazyLock;
 
 use collections::Table;
-use corpus::{Fixture, Mutator, Suite, hype_files, is_manifest_path, repository, side_by_side};
+use corpus::{
+    Fixture, Mode, Mutator, Outcome, Suite, hype_files, is_manifest_path, repository, side_by_side,
+};
 use source::SourceFile;
 use syntax::Ast;
 
@@ -247,6 +249,23 @@ fn checks_together(suite: Suite) -> Vec<Check> {
         expects: Expects::Dump,
     });
     checks.collect()
+}
+
+/// What the backend is given of each program, which the compiler in Hype alone has.
+#[test]
+#[ignore = "`cargo gate-self` runs it"]
+fn ir() {
+    library_beside("ir");
+    Suite::Ir.corpus().check(Mode::from_env(), |case, text| {
+        let (name, above) = package("ir", case, text);
+        let args = ["check", "--dump", "ir", "--target", TARGETS[0].0, &name];
+        let run = hype(&above, &args);
+        assert_eq!(run.status, Some(0), "{}", run.stderr);
+        vec![Outcome {
+            extension: "ir",
+            text: run.stdout,
+        }]
+    });
 }
 
 /// Those of the library, of the compiler in Hype and of the examples.

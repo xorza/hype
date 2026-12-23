@@ -2,6 +2,7 @@
 
 use cmp.Eq
 use fmt.Show
+use hash.Hash
 use marker.Copy
 
 /// `Some(x)` or `None`, which a file names with no `use`. It holds a must-close value too.
@@ -16,6 +17,9 @@ impl[T: Eq] Eq for Option[T] { }
 
 /// `Some(3)` or `None`, as a derived `Show` writes an enum.
 impl[T: Show] Show for Option[T] { }
+
+/// Options that are equal add the same.
+impl[T: Hash] Hash for Option[T] { }
 
 impl[@must_close T] Option[T] {
     /// The value lent, where there is one.
