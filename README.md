@@ -68,10 +68,17 @@ hype update [name]...
 
 `add` makes a package of a git repository a dependency of the package or the workspace in the current
 folder, at its newest version, and `update` moves such dependencies to theirs. A program starts with the
-library:
+library, which has no version yet, so it is named by the commit the compiler was built from, as
+`git rev-parse HEAD` tells it in this repository:
 
 ```
-hype add https://github.com/xorza/hype library/std
+hype add https://github.com/xorza/hype library/std --at <commit>
+```
+
+The library has `unsafe` code, which the program's `package.hype` allows by a line of its own:
+
+```
+allow_unsafe = ["hype.std"]
 ```
 
 ```
