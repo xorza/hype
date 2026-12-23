@@ -603,6 +603,61 @@ fn what_may_be_written_is_answered_of_another_text(heap: Heap) {
     }
 }
 
+@test
+fn the_colors_and_the_hints_are_drawn(heap: Heap) {
+    let disk = disk_of(
+        heap,
+        &[
+            (path: "/w/package.hype", text: MANIFEST),
+            (path: "/w/src/a.hype", text: ""),
+            (path: "/w/src/b.hype", text: "@deprecated(\"no\")\npub comptime N = 2_u8\n"),
+        ],
+    )
+    let start =
+        "{\"id\":0,\"method\":\"initialize\",\"params\":{\"capabilities\":{\"workspace\":{\"semanticTokens\":{\"refreshSupport\":true},\"inlayHint\":{\"refreshSupport\":true}}}}}"
+    // `é` is one unit of UTF-16 and two bytes.
+    let open =
+        "{\"method\":\"textDocument/didOpen\",\"params\":{\"textDocument\":{\"uri\":\"file:///w/src/a.hype\",\"version\":1,\"text\":\"use b.N\\nfn a() -> u8 { f('é', N)\\n let n = 1_u8\\n n }\\nfn f(c: char, n: u8) { }\"}}}"
+    let refreshes =
+        "{\"jsonrpc\":\"2.0\",\"id\":1,\"method\":\"workspace/semanticTokens/refresh\"}\n{\"jsonrpc\":\"2.0\",\"id\":2,\"method\":\"workspace/inlayHint/refresh\"}"
+    // Asked for once all is checked, of an editor that knows it.
+    mut plain = started(heap, START)
+    let said = said_of(heap, &mut plain, &disk, open)
+    assert(!said.as_str().contains("refresh"))
+    mut server = started(heap, start)
+    let said = said_of(heap, &mut server, &disk, open)
+    assert(said.as_str().ends_with(refreshes))
+    let cases = [
+        // `b` and `N` of the first line, and so on: 2 is `readonly` and 4 `deprecated`.
+        (
+            method: "semanticTokens/full",
+            range: "",
+            result:
+                "{\"data\":[0,4,1,0,0,0,2,1,7,6,1,3,1,10,1,0,12,1,10,0,0,7,1,7,6,1,5,1,7,1,1,1,1,7,0,1,3,1,10,1,0,2,1,6,1,0,9,1,6,1]}",
+        ),
+        (
+            method: "inlayHint",
+            range:
+                ",\"range\":{\"start\":{\"line\":0,\"character\":0},\"end\":{\"line\":9,\"character\":0}}",
+            result: "[{\"position\":{\"line\":2,\"character\":6},\"label\":\": u8\",\"kind\":1}]",
+        ),
+        (
+            method: "inlayHint",
+            range:
+                ",\"range\":{\"start\":{\"line\":3,\"character\":0},\"end\":{\"line\":9,\"character\":0}}",
+            result: "[]",
+        ),
+    ]
+    for one in &cases {
+        let asked = String.from(
+            heap,
+            "{\"id\":7,\"method\":\"textDocument/${one.method}\",\"params\":{\"textDocument\":{\"uri\":\"file:///w/src/a.hype\"}${one.range}}}",
+        )
+        let expected = String.from(heap, "{\"jsonrpc\":\"2.0\",\"id\":7,\"result\":${one.result}}")
+        assert(said_of(heap, &mut server, &disk, asked.as_str()) == expected)
+    }
+}
+
 /// The message that asks `method` of a place in `/w/src/a.hype`, with one more parameter.
 fn question_with(heap: Heap, method: &Str, line: usize, character: usize, more: &Str) -> String {
     String.from(

@@ -4,7 +4,7 @@
 //! again with it, and refused unless each name stands for what it did. What a program says of its own names, by
 //! reflection, changes with them.
 
-use names.{declared_at, def_of, named, names_of}
+use names.{colon_of_short, declared_at, def_of, named, names_of}
 use references.with_its_kin
 use sema.program.Program
 use sema.program.member_key.NodeKey
@@ -23,7 +23,7 @@ use syntax.ast.Ast
 use syntax.name.is_name
 use syntax.node.{Linkage, Node, Visibility}
 use syntax.token.{Token, TokenId, TokenKind}
-use syntax.tokens.{Tokens, token_text}
+use syntax.tokens.token_text
 
 /// A name that may be changed.
 pub struct Renamable { pub at: Span, pub name: String, meaning: Meaning }
@@ -178,19 +178,6 @@ pub fn rename(
             entry_count: entry_count(program),
         ),
     )
-}
-
-/// The colon after a name that is short for a field and what it holds, or is taken apart to: `Point(x:)`.
-fn colon_of_short(tokens: &Tokens, name: TokenId) -> Option[TokenId] {
-    let colon = name.index() + 1
-    if tokens.kind_at(colon) != TokenKind.Colon {
-        return None
-    }
-    mut after = colon + 1
-    while tokens.kind_at(after) == TokenKind.Newline {
-        after += 1
-    }
-    (tokens.kind_at(after) is .Comma | .RParen).then(|| TokenId.new(colon))
 }
 
 /// The part of a file in which a name may stand for one of `meant`. `None` where none may.

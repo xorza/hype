@@ -12,8 +12,9 @@ From the text of a package to every error in it, to its executable and to its te
   possible causes.
 - **It is thirteen packages, the crates of the one in Rust by name and by edge, `ir`**, which the
   optimizing backend has here alone, **and `ide` and `lsp`**, which an editor asks, each a folder here, as `crates/` is
-  flat. `driver` keeps the name `hype.compiler`, and names its executable `hype`; the others are `hype.<folder>`.
-  Refused: the name `hype.hype`, which says little.
+  flat. [`ide`](ide/AGENTS.md) answers in names and places, and [`lsp`](lsp/AGENTS.md) speaks the protocol; what `sema` has for
+  them [the reference has not](sema/AGENTS.md). `driver` keeps the name `hype.compiler`, and names its executable `hype`; the
+  others are `hype.<folder>`. Refused: the name `hype.hype`, which says little.
   Refused: fewer, larger packages, which the crates would not match; `sema` in parts, as its modules use each
   other in a ring.
 - **A module's path does not repeat its package's name**: `link.macho` is `src/macho.hype` of `link`. What would have the

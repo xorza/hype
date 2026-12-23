@@ -15,6 +15,7 @@ use std.vec.Vec
 use syntax.ast.Ast
 use syntax.node.{Node, NodeId}
 use syntax.token.{TokenId, TokenKind}
+use syntax.tokens.Tokens
 
 /// The name that `offset` is in, or right after, and what it stands for: two things where it is short for
 /// two, as in `Point(x:)`, and never none.
@@ -177,4 +178,17 @@ pub fn uses_in_file(program: &Program, file: FileId, offset: usize) -> Vec[Span]
         }
     }
     places
+}
+
+/// The colon after a name that is short for a field and what it holds, or is taken apart to: `Point(x:)`.
+pub fn colon_of_short(tokens: &Tokens, name: TokenId) -> Option[TokenId] {
+    let colon = name.index() + 1
+    if tokens.kind_at(colon) != TokenKind.Colon {
+        return None
+    }
+    mut after = colon + 1
+    while tokens.kind_at(after) == TokenKind.Newline {
+        after += 1
+    }
+    (tokens.kind_at(after) is .Comma | .RParen).then(|| TokenId.new(colon))
 }

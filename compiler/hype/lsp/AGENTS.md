@@ -1,0 +1,50 @@
+# The language server
+
+`hype lsp`: messages in, messages out, with the JSON they need. What it answers is [`ide`](../ide/AGENTS.md)'s. The driver has
+the streams, the files and the clock. The times are
+[measured](../../../.notes/research/2026-12-23-language-server.md).
+
+- **A command of the one executable**, as [Gleam's](https://gleam.run/documentation/language-server-reference/) and
+  [Deno's](https://docs.deno.com/runtime/reference/lsp_integration/).
+- **The server asks, and the driver answers**: `Server.work()` names what is to be done with the disk, and the driver
+  gives it back, so the server has no I/O, as a [sans-I/O](https://sans-io.readthedocs.io/) protocol library. Refused: an
+  `Fs` that lays the open texts over the disk, as an implementation of an effect reaches no other; a trait of the
+  server's that the driver implements, whose methods would declare every effect of a load.
+- **A new program at each change, never a changed one**, which takes over the trees of the texts that are the same. Refused:
+  queries that remember what they read, as rust-analyzer's, which pay for a language whose names are found through macros
+  and globs ([matklad](https://matklad.github.io/2026/02/25/against-query-based-compilers.html)). **The limit is 100 ms from a
+  change to the errors of the file, at 65,000 lines.**
+- **One thread, and nothing to cancel**: the bodies of open files are checked first, then all others, a body at a time. After
+  each the server looks for a message, and a change drops the program. Refused: a check on a thread of its own, which must
+  be stopped from outside. Cost: a comptime value that runs long holds the answers up, to the limit `hype check` has.
+- **The errors are those of `hype check`**, all of them, once typing stops for the length of a check. Refused: fewer checks
+  in an editor, by which it says a program is right and the compiler does not.
+- **One program a workspace**, or a package that stands alone, made when a file of it opens and dropped with its last. A file
+  in no package gets syntax errors and formatting.
+- **Every file is named by its one path from the root**, so one opened through a link is the program's own. Files are read from
+  the disk again each time, so nothing on it is missed where an editor does not tell of it.
+- **Nothing is fetched**: a release that is not in the cache is an error that names `hype check`, as Deno's server says that
+  a module is not cached. Refused: fetching, by which a mistyped address is asked again at each letter.
+- **A question waits for its program, and ends with `ContentModified` where its text changes first**, as the
+  [protocol][modified] has it. Its file is then checked to the end before anything else. Refused: an answer from the program
+  before, whose places are others.
+- **References and renaming wait for the whole check**, as the record then has every use. Refused: the files that hold the
+  name's text checked first, a second order of the check for the one second after a change.
+- **Completion and renaming take a program of their own**, read before the one of the text as it is, which then takes its
+  trees. Refused: the name put in the one program, whose errors would tell of it.
+- **All of an item is in the one answer**, its documentation too. Refused: `completionItem/resolve`, for which the server
+  would keep the program of a text that is gone.
+- **Colors are of the types and modifiers of the protocol**, and all of a file at once: 3,000 names take 3 ms. Refused: types of
+  its own, as rust-analyzer's, which each editor has to be taught; the parts that changed alone.
+- **An editor is told to ask for its colors and hints again once all is checked**, as they may be from before a change of
+  another file, or before a body that reflects was checked.
+- **UTF-8 positions where the client offers them, UTF-16 where not**, as every client has the second. The whole text comes
+  at each change, not pieces.
+- **A JSON text is read into a flat list, and written with no tree.** Refused: reflection from structs of the protocol, as
+  most fields of a message are not read, and a tree of values, an allocation each.
+- **A server that panics ends, and the editor starts it again**, as gopls and clangd do. VS Code does so by itself, and Zed
+  by its command. Refused: a small process before the server, which has to read every message and keep every text.
+- **The server is held to two changed copies of each case in the gate**, by a fixed sequence, and was to 90,000 while it was
+  written. Refused: more in the gate, at a second for each two.
+
+[modified]: https://microsoft.github.io/language-server-protocol/specifications/lsp/3.17/specification/#implementationConsiderations

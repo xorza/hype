@@ -59,15 +59,20 @@ pub fn offset(file: &SourceFile, at: Position, encoding: Encoding) -> usize {
 pub fn write_range(file: &SourceFile, at: Span, encoding: Encoding, json: &mut JsonWriter) {
     json.open_object()
     for (name:, offset:) in &[(name: "start", offset: at.start), (name: "end", offset: at.end)] {
-        let place = position(file, *offset, encoding)
         json.name(*name)
-        json.open_object()
-        json.name("line")
-        json.plain(place.line)
-        json.name("character")
-        json.plain(place.character)
-        json.close_object()
+        write_position(file, *offset, encoding, json)
     }
+    json.close_object()
+}
+
+/// Writes a `Position` of the protocol.
+pub fn write_position(file: &SourceFile, offset: usize, encoding: Encoding, json: &mut JsonWriter) {
+    let place = position(file, offset, encoding)
+    json.open_object()
+    json.name("line")
+    json.plain(place.line)
+    json.name("character")
+    json.plain(place.character)
     json.close_object()
 }
 

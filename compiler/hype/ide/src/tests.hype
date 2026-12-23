@@ -1,11 +1,13 @@
 //! What is answered of the names of a program.
 
+use colors.colors
+use hints.hints
 use hover.hover
 use names.{definitions, type_definitions, uses_in_file}
 use sema.program.Program
 use sema.program.package.{Chooser, PackagePlace, Role}
 use source.source_file.{FileId, SourceFile}
-use source.span.Location
+use source.span.{Location, Span}
 use std.alloc.Heap
 use std.cmp.Eq
 use std.iter.Iterator
@@ -341,4 +343,154 @@ fn the_uses_in_a_file_are_those_of_one_thing(heap: Heap) {
         }
         assert(places.as_str() == one.places)
     }
+}
+
+@test
+fn each_name_is_shown_as_what_it_is(heap: Heap) {
+    let shapes = """
+        pub struct Point { pub x: u8, @deprecated("no") pub y: u8 }
+        pub enum Shape { Dot, Line(to: u8) }
+        pub trait Area { type Unit
+         fn area(self: &Self) }
+        pub effect Log { pub fn add(self: &mut Self) }
+        @deprecated("no")
+        pub fn free() { }
+        pub comptime Alias = Point
+        pub comptime COUNT = 2_u8
+        """
+    let main = """
+        use shapes
+        use shapes.{Alias, Area, COUNT, Log, Point, Shape, free}
+        fn f[T: Area, comptime N: u8](p: Point, t: T.Unit) uses Log {
+            let Point(x:, ..) = p
+            free(x + COUNT + N)
+            Log.add()
+            let q = (a: p.y)
+            q.a
+            Shape.Dot
+            g(|c| c)
+            t.drop()
+        }
+        impl Area for Point {
+            type Unit = u8
+            fn area(self: &Self) { shapes.free() }
+        }
+        fn g(h: &fn(u8) -> u8) { }
+        fn k() -> Alias { }
+        fn same(a: Num) { a == a }
+        struct Num { }
+        impl Equal for Num { fn eq(self: &Self, other: &Self) -> bool { true } }
+        @lang(eq)
+        trait Equal { fn eq(self: &Self, other: &Self) -> bool }
+        """
+    let program = program(heap, main, shapes)
+    let source = &program.files()[MAIN]
+    mut lines = String.new(heap)
+    mut line = 0_usize
+    for color in &colors(&program, MAIN) {
+        let at = source.line_col(color.at.start)
+        if at.line + 1 != line {
+            line = at.line + 1
+            lines.append("\n${line}:")
+        }
+        let is_declaration = if color.is_declaration { "+" } else { "" }
+        let is_deprecated = if color.is_deprecated { "-" } else { "" }
+        lines.append(" ${source.slice(color.at)}=${color.kind}${is_declaration}${is_deprecated}")
+    }
+    let expected = """
+
+        1: shapes=Module
+        2: shapes=Module Alias=TypeName Area=Interface COUNT=Constant Log=Interface Point=Struct Shape=Enum free=Function-
+        3: f=Function+ T=TypeParameter+ Area=Interface N=Constant+ p=Parameter+ Point=Struct t=Parameter+ T=TypeParameter Unit=TypeName Log=Interface
+        4: Point=Struct x=Field p=Parameter
+        5: free=Function- x=Variable COUNT=Constant N=Constant
+        6: Log=Interface add=Method
+        7: q=Variable+ a=Field p=Parameter y=Field-
+        8: q=Variable a=Field
+        9: Shape=Enum Dot=Variant
+        10: g=Function c=Parameter+ c=Parameter
+        11: t=Parameter
+        13: Area=Interface Point=Struct
+        14: Unit=TypeName+
+        15: area=Method+ shapes=Module free=Function-
+        17: g=Function+ h=Parameter+
+        18: k=Function+ Alias=TypeName
+        19: same=Function+ a=Parameter+ Num=Struct a=Parameter a=Parameter
+        20: Num=Struct+
+        21: Equal=Interface Num=Struct eq=Method+ other=Parameter+
+        23: Equal=Interface+ eq=Method+ other=Parameter+
+        """
+    assert(lines.as_str() == expected)
+}
+
+@test
+fn a_binding_with_no_type_has_a_hint(heap: Heap) {
+    let shapes = """
+        @derive(Copy)
+        pub struct Point { pub x: u8 }
+        @derive(Copy)
+        pub struct Pair[A, B] { pub a: A, pub b: B }
+        @lang(option)
+        pub enum Option[T] { Some(it: T), None }
+        pub trait Copy { }
+        """
+    let main = """
+        use shapes.{Pair, Point}
+        fn f(p: Point, maybe: Option[u8], pair: Pair[Point, Pair[Point, Point]]) {
+            let a = p.x
+            let b: u8 = p.x
+            mut c = &p
+            let Point(x:) = p
+            let Point(x: d) = p
+            let (left: e, right:) = (left: 1_u8, right: true)
+            if maybe is Some(g) { }
+            let h = &pair
+            let i = missing
+            let j = (first: h, second: 1_u8)
+            k(|l| l, |m: u8| m)
+            let n = maybe else { return }
+        }
+        fn k(a: &fn(u8) -> u8, b: &fn(u8) -> u8) { }
+        fn each[T](t: &T) { comptime for f in T.fields {
+            let v = t.get(f)
+            let w = 1_u8
+        } }
+        fn main() { each(&Pair(a: 1_u8, b: true)) }
+        """
+    let program = program(heap, main, shapes)
+    let whole = Span(start: 0, end: main.len())
+    // None of `right:`, which is short for a field, and of `v`, which is of another type at each turn.
+    let all = """
+        3     let a: u8
+        5     mut c: &Point
+        7     let Point(x: d: u8
+        8     let (left: e: u8
+        9     if maybe is Some(g: u8
+        10     let h: &Pair[…] = &Pair[Point, Pair[Point, Point]]
+        12     let j: (…) = (first: &Pair[Point, Pair[Point, Point]], second: u8)
+        13     k(|l: u8
+        14     let n: u8
+        19     let w: u8
+
+        """
+    assert(hinted(&program, whole).as_str() == all)
+    // From a name's first letter up to another's.
+    let part = Span(start: offset_of(main, "c = ", 0), end: offset_of(main, "e, right", 0))
+    assert(hinted(&program, part).as_str() == "5     mut c: &Point\n7     let Point(x: d: u8\n")
+}
+
+/// The lines of the module `main` that have a hint in `within`, each up to the hint.
+fn hinted(program: &Program, within: Span) -> String {
+    let source = &program.files()[MAIN]
+    mut lines = String.new(program.heap)
+    for hint in &hints(program, MAIN, within) {
+        let line = source.line_col(hint.at).line
+        let before = source.line_span(line).start
+        lines.append("${line + 1} ${&source.text()[before..hint.at]}${hint.text}")
+        if &hint.ty is Some(ty) {
+            lines.append(" = ${ty}")
+        }
+        lines.append("\n")
+    }
+    lines
 }

@@ -2,6 +2,7 @@
 
 use document.{Document, Home, Homed, Place}
 use documents.Documents
+use drawn.write_color_options
 use error_list.Style
 use framing.write_message
 use ide.completion.{AskedText, CURSOR_NAME, Completion, completion}
@@ -15,7 +16,7 @@ use json_writer.JsonWriter
 use offers.{write_changes, write_completion, write_edit}
 use position.{Encoding, offset, write_range}
 use protocol.{Failure, REQUEST_FAILED, fold_kind, symbol_kind}
-use question.{Checked, Question, QuestionKind, Reach, position_of}
+use question.{Checked, Question, QuestionKind, Reach}
 use sema.program.{Program, RUN}
 use sema.program.progress.check_cursor
 use source.source_file.SourceFile
@@ -38,6 +39,11 @@ pub struct Server {
     style: Style,
     /// Whether the editor tells which files change on the disk.
     tells_files: bool,
+    /// Whether the editor asks again for the colors, and for the hints, where it is asked to.
+    redraws_colors: bool,
+    redraws_hints: bool,
+    /// How many times it was asked to.
+    ask_count: usize,
     documents: Documents,
     workspaces: Workspaces,
     told: Told,
@@ -90,6 +96,9 @@ impl Server {
             stage: Stage.New,
             style: Style(encoding: Encoding.Utf16, has_related: false, has_snippets: false),
             tells_files: false,
+            redraws_colors: false,
+            redraws_hints: false,
+            ask_count: 0,
             documents: Documents.new(heap),
             workspaces: Workspaces.new(heap),
             told: Told.new(heap),
@@ -148,8 +157,8 @@ impl Server {
                 continue
             }
             trial = match &question.kind {
-                .Completion => self.completion_trial(question.move(), out),
-                .Rename(_) => self.rename_trial(question.move(), out),
+                .OfPlace(what: .Completion, ..) => self.completion_trial(question.move(), out),
+                .OfPlace(what: .Rename(_), ..) => self.rename_trial(question.move(), out),
                 _ => {
                     self.questions.push(question.move())
                     None
@@ -162,7 +171,11 @@ impl Server {
     fn completion_trial(self: &mut Self, question: Question, out: &mut String) -> Option[Work] {
         let heap = self.heap
         let document = question.document(&self.documents)
-        let asked = question.asked_text(heap, document, self.style.encoding)
+        let at = match &question.kind {
+            .OfPlace(at:, what: .Completion) => offset(&document.source, *at, self.style.encoding),
+            _ => { panic("a question of what may be written") },
+        }
+        let asked = AskedText.new(heap, document.source.text(), at)
         match &document.place, &document.home, asked.move() {
             .Known(uri:, ..), .Folder(folder), Some(asked) if document.kind == FileKind.Module => {
                 mut texts = self.documents.texts()
@@ -188,8 +201,8 @@ impl Server {
     fn rename_trial(self: &mut Self, question: Question, out: &mut String) -> Option[Work] {
         let heap = self.heap
         let id = question.id.as_str()
-        let new = match &question.kind {
-            .Rename(name) => name.as_str(),
+        let (at:, name:) = match &question.kind {
+            .OfPlace(at:, what: .Rename(name)) => (at: *at, name: name.as_str()),
             _ => { panic("a question of another name") },
         }
         let Checked(program:, file:, folder:) = match self.workspaces.checked(
@@ -206,8 +219,8 @@ impl Server {
             },
             .Checked(checked) => checked,
         }
-        let at = offset(&program.files()[file], question.at, self.style.encoding)
-        let rename = match rename(program, folder, file, at, new) {
+        let at = offset(&program.files()[file], at, self.style.encoding)
+        let rename = match rename(program, folder, file, at, name) {
             Ok(rename) => rename.move(),
             Err(why) => {
                 self.refuse(id, why.as_str(), out)
@@ -357,8 +370,34 @@ impl Server {
             told: &mut self.told,
             out:,
         )
-        self.workspaces.check(&mut listener, pause)
+        let is_all = self.workspaces.check(&mut listener, pause)
         self.answer_questions(out)
+        if is_all {
+            self.ask_to_draw(out)
+        }
+    }
+
+    /// Has the editor ask for the colors and the hints again: what it has may be from before a change of another
+    /// file, or before a body that reflects was checked.
+    fn ask_to_draw(self: &mut Self, out: &mut String) {
+        for (is_known:, method:) in &[
+            (is_known: self.redraws_colors, method: "workspace/semanticTokens/refresh"),
+            (is_known: self.redraws_hints, method: "workspace/inlayHint/refresh"),
+        ] {
+            if *is_known {
+                self.ask_count += 1
+                mut json = JsonWriter.new(self.heap)
+                json.open_object()
+                json.name("jsonrpc")
+                json.text("2.0")
+                json.name("id")
+                json.plain(self.ask_count)
+                json.name("method")
+                json.text(*method)
+                json.close_object()
+                write_message(json.out.as_str(), out)
+            }
+        }
     }
 
     /// Has the programs be those of the open files, once the folder of each is known.
@@ -468,27 +507,17 @@ impl Server {
 
     /// Answers a question, or keeps it until it can be.
     fn ask(self: &mut Self, id: &Str, kind: QuestionKind, params: Option[Value], out: &mut String) {
-        let at = match params {
-            Some(params) => position_of(params),
-            None => None,
-        }
-        let name = match uri_of(params) {
-            Some(name) if self.documents.get(name) is Some(_) => Some(name),
-            _ => None,
-        }
-        match at, name {
-            Some(at), Some(name) => {
+        match uri_of(params) {
+            Some(name) if self.documents.get(name) is Some(_) => {
                 if self.questions.len() == QUESTION_COUNT_MAX {
                     return self.fail_request(id, Failure.TooMany, out)
                 }
                 let id = String.from(self.heap, id)
                 let name = String.from(self.heap, name)
-                self.questions.push(
-                    Question(id: id.move(), kind: kind.move(), name: name.move(), at:),
-                )
+                self.questions.push(Question(id: id.move(), kind: kind.move(), name: name.move()))
                 self.answer_questions(out)
             },
-            _, _ => self.fail_request(id, Failure.BadParams, out),
+            _ => self.fail_request(id, Failure.BadParams, out),
         }
     }
 
@@ -585,6 +614,8 @@ impl Server {
         self.style.has_related = takes_related(params) is Some(_)
         self.style.has_snippets = takes_snippets(params) is Some(_)
         self.tells_files = tells_files(params) is Some(_)
+        self.redraws_colors = redraws(params, "semanticTokens") is Some(_)
+        self.redraws_hints = redraws(params, "inlayHint") is Some(_)
         json.open_object()
         json.name("capabilities")
         json.open_object()
@@ -612,10 +643,13 @@ impl Server {
             "typeDefinitionProvider",
             "documentHighlightProvider",
             "referencesProvider",
+            "inlayHintProvider",
         ] {
             json.name(*name)
             json.plain(true)
         }
+        json.name("semanticTokensProvider")
+        write_color_options(json)
         json.name("renameProvider")
         json.open_object()
         json.name("prepareProvider")
@@ -898,4 +932,10 @@ fn takes_snippets(params: Option[Value]) -> Option[()] {
 fn tells_files(params: Option[Value]) -> Option[()] {
     let workspace = params?.get("capabilities")?.get("workspace")?
     workspace.get("didChangeWatchedFiles")?.get("dynamicRegistration")?.is_true().then(|| ())
+}
+
+/// Whether the editor asks again for `what` where it is asked to.
+fn redraws(params: Option[Value], what: &Str) -> Option[()] {
+    let workspace = params?.get("capabilities")?.get("workspace")?
+    workspace.get(what)?.get("refreshSupport")?.is_true().then(|| ())
 }

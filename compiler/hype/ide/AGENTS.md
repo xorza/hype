@@ -1,0 +1,37 @@
+# What an editor asks of a program
+
+Answers in places and names of the language. It knows no protocol and does no I/O: [`lsp`](../lsp/AGENTS.md) speaks to the
+editor, as rust-analyzer's [layers](https://rust-analyzer.github.io/book/contributing/architecture.html) have it.
+
+- **A hover shows the declaration as it is written**, without its body, and the documentation, as gopls and rust-analyzer do;
+  of a binding its type. A field written short, `Point(x:)`, is shown as both things it is.
+- **The type of a function is that of its result**, and of a slice, an array or a reference that of what is in it. Refused:
+  what an `Option` holds, as the enum is a type to read too.
+- **Completion puts a name where the cursor is, and checks that body**, as IntelliJ and rust-analyzer do. So `x.` parses,
+  and the type of `x` says what follows.
+- **A name of another module is offered once a letter is written**, 100 of them at most, after all others, with the `use` it
+  takes as the formatter writes it. So is a method whose trait is not in scope.
+- **The body of a function that reflects is known once all is checked**, as it is checked for its instances alone. So
+  nothing is offered in one.
+- **The parameters of a call are found by its tokens**, as a call that is being written has no tree yet. A field is the
+  active one by its name.
+- **An item of a trait and that of each impl of it are one name**, for references and for renaming.
+- **A new name is tried**: the program is read again with it, and the rename is refused unless it has as many errors as before
+  and every name stands for what it did. So a name that is hidden, taken, or has a meaning to the compiler is found by the
+  rules of the language. gopls
+  [checks each scope](https://github.com/golang/tools/blob/master/gopls/internal/golang/rename_check.go) in place of it,
+  rules beside those of its compiler. It costs one whole check.
+- **A rename is refused where the check does not know a name**: one with the same text in a `comptime` branch that is not
+  taken, or in a function that reflects and has no instance, where it may stand for the thing. So is one of what is declared
+  outside of the workspace's folder, or in a program with a syntax error. Refused: a rename with a warning, which the
+  protocol has no place for.
+- **Of a field written short, the binding is renamed**: `Point(x:)` becomes `Point(x: y)`. The field is renamed where it is
+  declared, or read by `p.x`.
+- **Names alone are colored**, as the grammars get all else right from the text.
+- **A hint is the type of a binding that states none**, after its name. A type past 25 bytes is shown without what is in its
+  brackets, and a binding of another type at each turn of a `comptime for` has none. Refused: one after a short `x:`, which would
+  read as the field's type; an edit that writes the type, as its names need not be in scope.
+- **Folds are made of the tokens**, by lines, so a text with an error has them too.
+- **A format is one edit, of the lines that differ**: what is alike at both ends stays, so a cursor there does. Refused:
+  an edit for each difference, which Zed finds
+  [by itself](https://github.com/zed-industries/zed/blob/main/crates/project/src/lsp_store.rs) in an edit of several lines.

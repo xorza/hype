@@ -216,8 +216,8 @@ impl Workspaces {
     }
 
     /// Goes on with the check of what is read, the open files first, until there is something to tell or
-    /// `pause` says to stop.
-    pub fn check(self: &mut Self, listener: &mut Listener, pause: &mut fn() -> bool) {
+    /// `pause` says to stop. Whether a program is checked to its end now, and was not before.
+    pub fn check(self: &mut Self, listener: &mut Listener, pause: &mut fn() -> bool) -> bool {
         let heap = self.heap
         for workspace in &mut self.all {
             if &mut workspace.state is .Read(program:, stage:) {
@@ -228,13 +228,13 @@ impl Workspaces {
                     let uri = uri.of_path(heap, program.files()[file].name())
                     if listener.documents.at(uri.as_str()) is Some(_) {
                         if !check_file(program, file, pause) {
-                            return
+                            return false
                         }
                     }
                 }
                 *stage = Stage.Open
                 tell(heap, workspace.folder.as_str(), program, *stage, listener)
-                return
+                return false
             }
         }
         for workspace in &mut self.all {
@@ -243,13 +243,14 @@ impl Workspaces {
                     continue
                 }
                 if !check_more(program, pause) {
-                    return
+                    return false
                 }
                 *stage = Stage.All
                 tell(heap, workspace.folder.as_str(), program, *stage, listener)
-                return
+                return true
             }
         }
+        false
     }
 }
 

@@ -39,12 +39,13 @@ pub struct NameUse { pub start: usize, pub meaning: Meaning }
 pub struct Holds { pub ty: TyId, pub mutability: Mutability }
 
 /// A body may be checked more than once, as for each turn of a `comptime for`, and its names stand here
-/// once: a type is that of the first time.
+/// once.
 pub struct Record {
     heap: Heap,
     /// Those of each file, in the order they were met.
     names: Vec[Map[NameUse, ()]],
-    /// Of a binding. `None` for a name of all that a variant holds, which is no one value.
+    /// Of a binding. `None` for a name of all that a variant holds, which is no one value, and for one that is of
+    /// another type each time.
     holds: Map[TokenKey, Option[Holds]],
     /// Of a field.
     field_tys: Map[NodeKey, TyId],
@@ -63,8 +64,9 @@ impl Record {
     }
 
     pub fn hold(self: &mut Self, binding: TokenKey, holds: Option[Holds]) {
-        if !self.holds.contains(&binding) {
-            self.holds.insert(binding, holds).drop()
+        let before = self.holds.insert(binding, holds)
+        if before is Some(before) && before != holds {
+            self.holds.insert(binding, None).drop()
         }
     }
 

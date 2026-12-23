@@ -1,0 +1,15 @@
+[
+  {
+    "token_type": "variable",
+    "token_modifiers": ["readonly"],
+    "style": ["constant"]
+  },
+  {
+    "token_type": "enumMember",
+    "style": ["variant"]
+  },
+  {
+    "token_modifiers": ["deprecated"],
+    "strikethrough": true
+  }
+]

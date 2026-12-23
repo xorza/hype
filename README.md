@@ -79,7 +79,8 @@ hype lsp
 ```
 
 answers an editor by the [language server protocol](https://microsoft.github.io/language-server-protocol/).
-[`editors/zed`](editors/zed) is an extension for Zed that starts it.
+[`editors/zed`](editors/zed) is an extension for Zed that starts it. Zed shows exact colors and the types that are
+not written once its settings say `"semantic_tokens": "combined"` and `"inlay_hints": { "enabled": true }`.
 
 [`examples/tour`](examples/tour) is a package to try them on: a manifest, a `main`, a module,
 and a comment for each thing it shows.

@@ -1,0 +1,133 @@
+//! What an editor draws of a text: the color of each name, and the types that are not written.
+
+use ide.colors.{NameColor, NameKind}
+use ide.hints.Hint
+use json_writer.JsonWriter
+use position.{Encoding, position, units, write_position}
+use source.source_file.SourceFile
+use std.cmp.Eq
+use std.iter.Iterator
+use std.panic.panic
+
+/// The types of the protocol that the server gives, which an answer says by their places here.
+comptime TOKEN_TYPES: Array[&Str, 12] = [
+    "namespace",
+    "struct",
+    "enum",
+    "interface",
+    "type",
+    "typeParameter",
+    "parameter",
+    "variable",
+    "property",
+    "enumMember",
+    "function",
+    "method",
+]
+
+/// A bit of an answer each, the first the lowest.
+comptime TOKEN_MODIFIERS: Array[&Str, 3] = ["declaration", "readonly", "deprecated"]
+
+fn token_type(kind: NameKind) -> &Str {
+    match kind {
+        .Module => "namespace",
+        .Struct => "struct",
+        .Enum => "enum",
+        .Interface => "interface",
+        .TypeName => "type",
+        .TypeParameter => "typeParameter",
+        .Parameter => "parameter",
+        .Variable | .Constant => "variable",
+        .Field => "property",
+        .Variant => "enumMember",
+        .Function => "function",
+        .Method => "method",
+    }
+}
+
+/// Writes the `SemanticTokensOptions`.
+pub fn write_color_options(json: &mut JsonWriter) {
+    json.open_object()
+    json.name("legend")
+    json.open_object()
+    json.name("tokenTypes")
+    json.open_list()
+    for name in &TOKEN_TYPES {
+        json.text(*name)
+    }
+    json.close_list()
+    json.name("tokenModifiers")
+    json.open_list()
+    for name in &TOKEN_MODIFIERS {
+        json.text(*name)
+    }
+    json.close_list()
+    json.close_object()
+    json.name("full")
+    json.plain(true)
+    json.close_object()
+}
+
+/// Writes `SemanticTokens`: five numbers each, the first two from the place of the one before.
+pub fn write_colors(
+    source: &SourceFile,
+    colors: &[NameColor],
+    encoding: Encoding,
+    json: &mut JsonWriter,
+) {
+    json.open_object()
+    json.name("data")
+    json.open_list()
+    mut line = 0_usize
+    mut character = 0_usize
+    for color in colors {
+        let at = position(source, color.at.start, encoding)
+        if at.line != line {
+            character = 0
+        }
+        json.plain(at.line - line)
+        json.plain(at.character - character)
+        line = at.line
+        character = at.character
+        json.plain(units(source.slice(color.at), encoding))
+        let name = token_type(color.kind)
+        let token_type = TOKEN_TYPES.iter().position(|one| *one == name) else {
+            panic("a type the server gives is told of")
+        }
+        json.plain(token_type)
+        mut modifiers = 0_u8
+        if color.is_declaration {
+            modifiers += 1
+        }
+        if color.kind == NameKind.Constant {
+            modifiers += 2
+        }
+        if color.is_deprecated {
+            modifiers += 4
+        }
+        json.plain(modifiers)
+    }
+    json.close_list()
+    json.close_object()
+}
+
+/// Writes a list of `InlayHint`.
+pub fn write_hints(source: &SourceFile, hints: &[Hint], encoding: Encoding, json: &mut JsonWriter) {
+    json.open_list()
+    for hint in hints {
+        json.open_object()
+        json.name("position")
+        write_position(source, hint.at, encoding, json)
+        json.name("label")
+        json.text(hint.text.as_str())
+        // `InlayHintKind.Type`
+        json.name("kind")
+        json.plain(1_u8)
+        if &hint.ty is Some(ty) {
+            json.name("tooltip")
+            json.text(ty.as_str())
+        }
+        json.close_object()
+    }
+    json.close_list()
+}

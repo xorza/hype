@@ -1,0 +1,146 @@
+//! What each name of a file is, which the text around it does not always tell.
+
+use names.{declared_at, names_of}
+use sema.program.Program
+use sema.program.member_key.NodeKey
+use sema.program.record.Meaning
+use source.source_file.FileId
+use source.span.{Location, Span}
+use std.cmp.{Eq, Ord, Ordering}
+use std.fmt.Show
+use std.iter.Iterator
+use std.map.Map
+use std.marker.Copy
+use std.panic.panic
+use std.vec.Vec
+use syntax.node.{Node, NodeId}
+use syntax.token.{TokenId, TokenKind}
+
+@derive(Copy, Eq, Show)
+pub enum NameKind {
+    Module,
+    Struct,
+    Enum,
+    /// A trait or an effect.
+    Interface,
+    /// A name for another type: `type Item`, `comptime ItemId = Id[Item]`.
+    TypeName,
+    TypeParameter,
+    Parameter,
+    Variable,
+    /// Known before the program runs: `comptime`, a parameter among them.
+    Constant,
+    Field,
+    Variant,
+    Function,
+    /// A function in an `impl`, a trait or an effect.
+    Method,
+}
+
+@derive(Copy, Eq)
+pub struct NameColor {
+    pub at: Span,
+    pub kind: NameKind,
+    /// Whether it is declared here.
+    pub is_declaration: bool,
+    pub is_deprecated: bool,
+}
+
+/// The names of a file, in their order. `self` and `Self` are told by their text, and a name of the
+/// language is not declared. One that is short for a field and a binding is shown as the field.
+pub fn colors(program: &Program, file: FileId) -> Vec[NameColor] {
+    let heap = program.heap
+    mut colors: Vec[NameColor] = Vec.new(heap)
+    let names = names_of(program, file) else { return colors }
+    let tokens = program.ast(file).tokens()
+    let source = &program.files()[file]
+    let params = params_of(program, file)
+    let told = told_by_defs(program)
+    for (key: name, ..) in names {
+        let token = tokens.at(name.start)
+        let at = tokens.span(source.text(), token)
+        // An operator stands for the function it calls.
+        if tokens.get(token).kind != TokenKind.Ident || source.slice(at) is "self" | "Self" {
+            continue
+        }
+        let kind = match name.meaning {
+            .Module(_) => NameKind.Module,
+            .Undeclared => NameKind.Field,
+            .Binding(binding) if params.contains(&binding.token) => NameKind.Parameter,
+            .Binding(_) => NameKind.Variable,
+            .Declared(node) => match told.get(&node) {
+                Some(kind) => *kind,
+                None => kind_of(program.ast(node.file).node(node.node)),
+            },
+        }
+        let is_deprecated = name.meaning is .Declared(node) && program.deprecated.contains(&node)
+        let is_declaration = declared_at(program, name.meaning) == Some(Location(file:, span: at))
+        colors.push(NameColor(at:, kind:, is_declaration:, is_deprecated:))
+    }
+    colors.as_mut_slice().sort_by(|a, b| {
+        if a.at.start != b.at.start {
+            a.at.start.cmp(&b.at.start)
+        } else if a.kind == b.kind {
+            Ordering.Equal
+        } else if a.kind == NameKind.Field {
+            Ordering.Less
+        } else {
+            Ordering.Greater
+        }
+    })
+    mut kept: Vec[NameColor] = Vec.new(heap)
+    for color in &colors {
+        let is_again = kept.last() is Some(last) && last.at == color.at
+        if !is_again {
+            kept.push(*color)
+        }
+    }
+    kept
+}
+
+fn kind_of(node: Node) -> NameKind {
+    match node {
+        .Fn(..) => NameKind.Function,
+        .Struct(..) => NameKind.Struct,
+        .Enum(..) => NameKind.Enum,
+        .Variant(..) => NameKind.Variant,
+        .Trait(..) | .Effect(..) => NameKind.Interface,
+        .AssocType(..) => NameKind.TypeName,
+        .TypeParam(..) => NameKind.TypeParameter,
+        .ComptimeLet(..) | .ValueParam(..) => NameKind.Constant,
+        .FieldDecl(..) => NameKind.Field,
+        node => panic("${node.name()} declares no name"),
+    }
+}
+
+/// The names of the parameters of a file's functions and closures.
+fn params_of(program: &Program, file: FileId) -> Map[TokenId, ()] {
+    mut params: Map[TokenId, ()] = Map.new(program.heap)
+    let ast = program.ast(file)
+    for nth in 0..ast.node_count() {
+        match ast.node(NodeId.new(nth)) {
+            .Param(name:, ..) => params.insert(name, ()).drop(),
+            .ClosureParam(pattern:, ..) => if ast.node(pattern) is .Name | .MutBind(..) {
+                params.insert(ast.last_token(pattern), ()).drop()
+            },
+            _ => { },
+        }
+    }
+    params
+}
+
+/// The kinds that a node of its own does not tell: a function inside another item, and a `comptime` binding that
+/// names a type.
+fn told_by_defs(program: &Program) -> Map[NodeKey, NameKind] {
+    mut told: Map[NodeKey, NameKind] = Map.new(program.heap)
+    for def in program.defs.ids() {
+        let of = &program.defs[def]
+        let kind = match of.kind, of.parent {
+            .Fn, .Impl(..) | .Trait(..) => NameKind.Method,
+            .TypeName, _ => NameKind.TypeName,
+            _, _ => continue,
+        }
+        told.insert(NodeKey(file: program.def_file(def), node: of.node), kind).drop()
+    }
+    told
+}

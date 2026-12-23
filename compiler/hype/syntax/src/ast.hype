@@ -148,6 +148,11 @@ impl Ast {
         NodeId.new(self.kinds.len() - 1)
     }
 
+    /// How many nodes there are, one after another. Those of a text with an error need not all be in the tree.
+    pub fn node_count(self: &Self) -> usize {
+        self.kinds.len()
+    }
+
     pub fn node(self: &Self, id: NodeId) -> Node {
         let at = id.index()
         let start = usize.from(self.word_starts[at])
