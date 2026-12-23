@@ -1,0 +1,145 @@
+//! The sockets of macOS, through its system library. No call waits.
+
+@when(target.os == Os.Macos) module
+
+use core.target
+use core.target.Os
+use net.calls.libsystem
+use net.failure.Failure
+use net.net_error.NetError
+use net.raw_address.RawAddress
+use platform.{c, system}
+
+comptime ECONNABORTED = 53_i32
+
+comptime SOCK_STREAM = 1_i32
+comptime F_SETFD = 2_i32
+comptime F_SETFL = 4_i32
+/// A program this one starts does not get the file.
+comptime FD_CLOEXEC = 1_i32
+comptime O_NONBLOCK = 4_i32
+
+comptime SOL_SOCKET = 0xffff_i32
+comptime SO_ERROR = 0x1007_i32
+
+pub unsafe fn new_socket(family: i32) -> Result[usize, Failure] {
+    unsafe { prepared(result(isize.from(libsystem.socket(family, SOCK_STREAM, 0)))?) }
+}
+
+/// The socket, set up as each is. It is closed where that fails.
+unsafe fn prepared(socket: usize) -> Result[usize, Failure] {
+    unsafe {
+        let set = set_up(socket)
+        if set is Err(_) {
+            close_socket(socket)
+        }
+        set?
+        Ok(socket)
+    }
+}
+
+unsafe fn set_up(socket: usize) -> Result[(), Failure] {
+    unsafe {
+        done(c.fcntl(i32.from(socket), F_SETFD, FD_CLOEXEC))?
+        done(c.fcntl(i32.from(socket), F_SETFL, O_NONBLOCK))
+    }
+}
+
+pub unsafe fn set_option(
+    socket: usize,
+    level: i32,
+    option: i32,
+    value: i32,
+) -> Result[(), Failure] {
+    unsafe { done(libsystem.setsockopt(i32.from(socket), level, option, &value, 4)) }
+}
+
+pub unsafe fn bind_socket(socket: usize, to: &mut RawAddress) -> Result[(), Failure] {
+    let len = to.len
+    unsafe { done(libsystem.bind(i32.from(socket), to.pointer(), len)) }
+}
+
+pub unsafe fn listen_at(socket: usize, waiting_max: i32) -> Result[(), Failure] {
+    unsafe { done(libsystem.listen(i32.from(socket), waiting_max)) }
+}
+
+pub unsafe fn connect_to(socket: usize, to: &mut RawAddress) -> Result[(), Failure] {
+    let len = to.len
+    unsafe { done(libsystem.connect(i32.from(socket), to.pointer(), len)) }
+}
+
+pub unsafe fn accept_from(socket: usize, from: &mut RawAddress) -> Result[usize, Failure] {
+    let len: *mut u32 = &mut from.len
+    unsafe {
+        let given = libsystem.accept(i32.from(socket), from.pointer(), len)
+        // One that was gone before it was accepted: the next may be there.
+        if given < 0 && *c.__error() == ECONNABORTED {
+            fail Failure.Again
+        }
+        prepared(result(isize.from(given))?)
+    }
+}
+
+pub unsafe fn local_address(socket: usize, into: &mut RawAddress) -> Result[(), Failure] {
+    let len: *mut u32 = &mut into.len
+    unsafe { done(libsystem.getsockname(i32.from(socket), into.pointer(), len)) }
+}
+
+pub unsafe fn peer_address(socket: usize, into: &mut RawAddress) -> Result[(), Failure] {
+    let len: *mut u32 = &mut into.len
+    unsafe { done(libsystem.getpeername(i32.from(socket), into.pointer(), len)) }
+}
+
+pub unsafe fn error_of(socket: usize) -> Result[(), Failure] {
+    mut error = 0_i32
+    mut len = 4_u32
+    unsafe {
+        let socket = i32.from(socket)
+        done(libsystem.getsockopt(socket, SOL_SOCKET, SO_ERROR, &mut error, &mut len))?
+    }
+    if error != 0 { fail failure(error) } else { Ok(()) }
+}
+
+pub unsafe fn read_from(socket: usize, into: &mut [u8]) -> Result[usize, Failure] {
+    let len = into.len()
+    unsafe { result(libsystem.recv(i32.from(socket), into.as_mut_ptr(), len, 0)) }
+}
+
+pub unsafe fn write_to(socket: usize, bytes: &[u8]) -> Result[usize, Failure] {
+    unsafe { result(libsystem.send(i32.from(socket), bytes.as_ptr(), bytes.len(), 0)) }
+}
+
+pub unsafe fn end_writes(socket: usize) -> Result[(), Failure] {
+    unsafe { done(libsystem.shutdown(i32.from(socket), 1)) }
+}
+
+pub unsafe fn close_socket(socket: usize) {
+    unsafe { system.close(i32.from(socket)) }
+}
+
+unsafe fn done(given: i32) -> Result[(), Failure] {
+    if given < 0 { fail failure(unsafe { *c.__error() }) } else { Ok(()) }
+}
+
+unsafe fn result(given: isize) -> Result[usize, Failure] {
+    if given < 0 { fail failure(unsafe { *c.__error() }) } else { Ok(usize.from(given)) }
+}
+
+pub fn failure(code: i32) -> Failure {
+    let error = match code {
+        // `EAGAIN` and `EINPROGRESS`.
+        35 | 36 => return Failure.NotYet,
+        4 => return Failure.Again,
+        47 => return Failure.NoFamily,
+        1 | 13 => NetError.NoPermission,
+        23 | 24 => NetError.TooManyOpen,
+        32 | 53 | 54 | 57 => NetError.Reset,
+        48 => NetError.AddressInUse,
+        49 => NetError.NotLocal,
+        50 | 51 | 64 | 65 => NetError.Unreachable,
+        60 => NetError.TimedOut,
+        61 => NetError.Refused,
+        _ => NetError.Other(code),
+    }
+    Failure.Error(error)
+}

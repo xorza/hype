@@ -1,0 +1,162 @@
+//! Where a socket is on a network.
+
+use core.alloc.Heap
+use core.cmp.Eq
+use core.fmt.{Show, Writer}
+use core.marker.Copy
+use core.panic.assert
+use core.string.String
+
+/// The address of a machine, its bytes in the order they are written.
+@derive(Copy, Eq)
+export enum Ip { V4(bytes: Array[u8, 4]), V6(bytes: Array[u8, 16]) }
+
+/// A machine, and one of its ports.
+@derive(Copy, Eq)
+export struct Address { export ip: Ip, export port: u16 }
+
+comptime DIGITS = "0123456789abcdef"
+
+comptime ANY: Ip = Ip.V6([0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0])
+
+impl Ip {
+    /// Whether it is no machine's: a listener there takes what comes to any address of this one.
+    export fn is_any(self: Self) -> bool {
+        self == ANY || self == Ip.V4([0, 0, 0, 0])
+    }
+
+    /// An IPv4 address that a system wrote as an IPv6 one is that.
+    pub(parent) fn plain(self: Self) -> Ip {
+        let bytes = match self {
+            .V6(bytes) => bytes,
+            .V4(_) => return self,
+        }
+        for nth in 0..10_usize {
+            if bytes[nth] != 0 {
+                return self
+            }
+        }
+        if bytes[10] != 0xff || bytes[11] != 0xff {
+            return self
+        }
+        Ip.V4([bytes[12], bytes[13], bytes[14], bytes[15]])
+    }
+}
+
+impl Address {
+    /// The port at every address of this machine, of both kinds. A listener at port 0 is given a free one.
+    export fn any(port: u16) -> Address {
+        Address(ip: ANY, port:)
+    }
+
+    /// The port at this machine, which no other reaches.
+    export fn local(port: u16) -> Address {
+        Address(ip: Ip.V4([127, 0, 0, 1]), port:)
+    }
+}
+
+/// As [RFC 5952](https://www.rfc-editor.org/rfc/rfc5952) has it: `::` is for the longest run of zeros.
+impl Show for Ip {
+    fn show(self: &Self, out: &mut Writer) {
+        match *self {
+            .V4(bytes) => out.write("${bytes[0]}.${bytes[1]}.${bytes[2]}.${bytes[3]}"),
+            .V6(bytes) => show_v6(&bytes, out),
+        }
+    }
+}
+
+fn show_v6(bytes: &Array[u8, 16], out: &mut Writer) {
+    // The first of the longest runs, of two groups at least.
+    mut start = 8_usize
+    mut len = 1_usize
+    mut at = 0_usize
+    while at < 8 {
+        mut end = at
+        while end < 8 && group(bytes, end) == 0 {
+            end += 1
+        }
+        if end - at > len {
+            start = at
+            len = end - at
+        }
+        at = end + 1
+    }
+    mut nth = 0_usize
+    while nth < 8 {
+        if nth == start {
+            out.write("::")
+            nth += len
+            continue
+        }
+        if nth > 0 && nth != start + len {
+            out.write(":")
+        }
+        show_group(group(bytes, nth), out)
+        nth += 1
+    }
+}
+
+fn group(bytes: &Array[u8, 16], nth: usize) -> u16 {
+    u16.from(bytes[nth * 2]) << 8 | u16.from(bytes[nth * 2 + 1])
+}
+
+fn show_group(group: u16, out: &mut Writer) {
+    mut is_started = false
+    for nth in 0..4_u16 {
+        let digit = group >> (3 - nth) * 4 & 0xf
+        is_started = is_started || digit != 0 || nth == 3
+        if is_started {
+            let at = usize.from(digit)
+            out.write("${DIGITS[at..at + 1]}")
+        }
+    }
+}
+
+impl Show for Address {
+    fn show(self: &Self, out: &mut Writer) {
+        match self.ip {
+            .V4(_) => out.write("${self.ip}:${self.port}"),
+            .V6(_) => out.write("[${self.ip}]:${self.port}"),
+        }
+    }
+}
+
+test "an address is written as RFC 5952 has it" fn(heap: Heap) {
+    let cases = [
+        (groups: [0_u16, 0, 0, 0, 0, 0, 0, 0], text: "::"),
+        (groups: [0, 0, 0, 0, 0, 0, 0, 1], text: "::1"),
+        (groups: [0xfe80, 0, 0, 0, 0, 0, 0, 0], text: "fe80::"),
+        // The longest run of zeros, and the first of two that are as long.
+        (groups: [0x2001, 0xdb8, 0, 0, 1, 0, 0, 0], text: "2001:db8:0:0:1::"),
+        (groups: [0x2001, 0xdb8, 0, 0, 1, 0, 0, 1], text: "2001:db8::1:0:0:1"),
+        // One zero alone is written.
+        (groups: [0x2001, 0xdb8, 0, 1, 1, 1, 1, 0xa00], text: "2001:db8:0:1:1:1:1:a00"),
+    ]
+    for (groups:, text:) in &cases {
+        mut bytes = [0_u8, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0]
+        for nth in 0..8_usize {
+            bytes[nth * 2] = u8.from(groups[nth] >> 8)
+            bytes[nth * 2 + 1] = u8.from(groups[nth] & 0xff)
+        }
+        let ip = Ip.V6(bytes)
+        assert(String.from(heap, "${ip}").as_str() == *text)
+        assert(
+            String.from(heap, "${Address(ip:, port: 80)}").as_str() ==
+                String.from(heap, "[${*text}]:80").as_str(),
+        )
+    }
+    let port = Address(ip: Ip.V4([192, 0, 2, 255]), port: 65535)
+    assert(String.from(heap, "${port}").as_str() == "192.0.2.255:65535")
+}
+
+test "an address of both kinds is the plain one" {
+    let v4 = [0_u8, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0xff, 0xff, 10, 0, 0, 7]
+    assert(Ip.V6(v4).plain() == Ip.V4([10, 0, 0, 7]))
+    let other = [0_u8, 0, 0, 0, 0, 0, 0, 0, 0, 1, 0xff, 0xff, 10, 0, 0, 7]
+    assert(Ip.V6(other).plain() == Ip.V6(other))
+    let local = [0_u8, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 1]
+    assert(Ip.V6(local).plain() == Ip.V6(local))
+    assert(Address.any(1).ip.is_any())
+    assert(Ip.V4([0, 0, 0, 0]).is_any())
+    assert(!Address.local(1).ip.is_any())
+}

@@ -1,0 +1,122 @@
+//! What is one for the sockets of every system: how one is opened, listens and is closed. One is named by the
+//! address of its `Source`.
+
+use core.marker.Copy
+use core.ptr.from_address
+use net.address.{Address, Ip}
+use net.calls
+use net.failure.Failure
+use net.net_error.NetError
+use net.raw_address.{RawAddress, family}
+use tasks.scheduler.Scheduler
+use tasks.source.{Side, Source}
+
+/// A socket that takes connections, and where.
+@derive(Copy)
+export struct Listening { pub(parent) socket: usize, pub(parent) address: Address }
+
+/// A connection, and who made it.
+@derive(Copy)
+export struct Accepted { pub(parent) socket: usize, pub(parent) from: Address }
+
+/// How many connections wait to be accepted: a system takes its own bound where that is less.
+comptime WAITING_MAX = 4096_i32
+
+/// The record a number stands for, which `Listening`, `Accepted` or a connection has.
+pub(parent) unsafe fn source_of(socket: usize) -> *mut Source {
+    from_address(socket)
+}
+
+pub(parent) unsafe fn listen(at: Address) -> Result[Listening, NetError] {
+    unsafe {
+        let first = bound(at)
+        // A machine with no IPv6 has the addresses of the other kind alone.
+        let given = if first is Err(.NoFamily) && at.ip.is_any() {
+            bound(Address(ip: Ip.V4([0, 0, 0, 0]), port: at.port))
+        } else {
+            first
+        }
+        match given {
+            Ok(listening) => Ok(listening),
+            Err(failure) => fail failure.error(),
+        }
+    }
+}
+
+unsafe fn bound(at: Address) -> Result[Listening, Failure] {
+    unsafe {
+        let socket = calls.new_socket(family(at.ip))?
+        let address = match bind(socket, at) {
+            Ok(address) => address,
+            Err(failure) => {
+                calls.close_socket(socket)
+                fail failure
+            },
+        }
+        Ok(Listening(socket: open(socket)?.address(), address:))
+    }
+}
+
+/// Has a socket listen, and gives where.
+unsafe fn bind(socket: usize, at: Address) -> Result[Address, Failure] {
+    unsafe {
+        calls.reuse_port(socket)?
+        if at.ip is .V6(_) {
+            calls.take_both_kinds(socket)?
+        }
+        mut to = RawAddress.of(at)
+        calls.bind_socket(socket, &mut to)?
+        calls.listen_at(socket, WAITING_MAX)?
+        mut given = RawAddress.new()
+        calls.local_address(socket, &mut given)?
+        Ok(given.address())
+    }
+}
+
+/// The record of a socket, which is closed where the system cannot tell of it.
+unsafe fn open(socket: usize) -> Result[*mut Source, Failure] {
+    unsafe {
+        match (*Scheduler.of_program()).open(socket) {
+            Ok(source) => Ok(source),
+            Err(code) => {
+                calls.close_socket(socket)
+                fail calls.failure(code)
+            },
+        }
+    }
+}
+
+/// As `open`, of a connection.
+pub(parent) unsafe fn open_stream(socket: usize) -> Result[*mut Source, NetError] {
+    unsafe {
+        // Where it fails, small writes are slower.
+        calls.write_at_once(socket).drop()
+        match open(socket) {
+            Ok(source) => Ok(source),
+            Err(failure) => fail failure.error(),
+        }
+    }
+}
+
+/// Has the task be the one that reads or writes, until it leaves.
+pub(parent) async unsafe fn enter(source: *mut Source, side: Side) -> Result[(), NetError] {
+    match unsafe { Source.enter(source, side).await() } {
+        Ok(_) => Ok(()),
+        Err(_) => fail NetError.Stopped,
+    }
+}
+
+pub(parent) unsafe fn finish(source: *mut Source) -> Result[(), NetError] {
+    match unsafe { calls.end_writes((*source).number) } {
+        Ok(_) => Ok(()),
+        Err(failure) => fail failure.error(),
+    }
+}
+
+pub(parent) unsafe fn close(source: *mut Source) {
+    unsafe {
+        // The system tells of it no more. What it told before is of a record that is there still.
+        calls.close_socket((*source).number)
+        (*(*source).scheduler).close(source)
+    }
+}

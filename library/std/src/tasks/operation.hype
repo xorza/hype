@@ -1,0 +1,67 @@
+//! What a task asked of Windows, which ends later.
+
+@when(target.os == Os.Windows) module
+
+use core.marker.Sync
+use core.target
+use core.target.Os
+use platform.kernel32
+use tasks.run.end_turn
+use tasks.source.Source
+use tasks.task.Task
+use tasks.worker.Worker
+
+/// It starts with what the system knows it by, an `OVERLAPPED`, and lies in the frame of who asked until
+/// the system is done with it.
+@layout(c)
+pub struct Operation {
+    overlapped: Array[u64, 4],
+    source: *mut Source,
+    task: *mut Task,
+    is_done: bool,
+}
+
+// What threads share of it is behind the lock of its source.
+unsafe impl Sync for Operation { }
+
+impl Operation {
+    pub fn new(source: *mut Source, task: *mut Task) -> Operation {
+        Operation(overlapped: [0, 0, 0, 0], source:, task:, is_done: false)
+    }
+
+    /// Waits until the system is done with it. Where the task is stopped it is asked to end it, and has
+    /// done so by the end of this: from then on it writes to nothing the operation named. It gives the number of
+    /// the socket.
+    pub async unsafe fn wait(at: *mut Operation) -> usize {
+        unsafe {
+            let source = (*at).source
+            let task = (*at).task
+            Task.outside(&*task).add(1).drop()
+            defer Task.outside(&*task).sub(1).drop()
+            mut is_canceled = false
+            loop {
+                if Source.locked(source, || unsafe { (*at).is_done }) {
+                    return (*source).number
+                }
+                if !is_canceled && Task.is_stopped(task) {
+                    is_canceled = true
+                    // It finds none where the operation has just ended, which is told all the same.
+                    let socket = isize.wrapping_from((*source).number)
+                    kernel32.CancelIoEx(socket, at.cast()).drop()
+                }
+                end_turn().await()
+            }
+        }
+    }
+
+    /// Has the task go on, as the system told `worker`.
+    pub unsafe fn end(at: *mut Operation, worker: *mut Worker) {
+        unsafe {
+            let source = (*at).source
+            Source.locked(source, || unsafe {
+                (*at).is_done = true
+                Task.call_by((*at).task, worker)
+            })
+        }
+    }
+}

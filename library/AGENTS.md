@@ -205,7 +205,11 @@ and all that waits goes on by `Task.call`.
   that waits gives its place back, so `Threads.join` in a task finds it. While one that was called looks for work, no other
   is, as in Go and Tokio: the last to find some calls the next. A program that never waits starts none.
 - **The threads live until the program ends**, as Windows cancels what a thread asked for when it ends.
-- **One idle worker waits for the first timer, and the others until they are called**, so a time that is up wakes one.
+- **One idle worker waits in the `Poller`, for the sockets and the first timer, and the others until they are called**, so an event
+  or a time that is up wakes one. It runs what it wakes itself, and calls another only where that is more than one. Where every
+  worker is busy, each looks at both every 64 turns, as
+  [Tokio's `event_interval`](https://docs.rs/tokio/latest/tokio/runtime/struct.Builder.html#method.event_interval) has it. One has the
+  poller at a time, as what ends a wait there ends that of one, and with two it could be the wrong one.
 - **A task that is called while its turn has not ended is run again after it**: its state says so, and no lock is held for a
   turn. Who calls one holds the lock that the task takes before it leaves what it waits on, so none is called that has ended.
 - **What waits looks again each time it goes on**, at what it waits for and at whether it is stopped, so a call for no reason
@@ -217,6 +221,47 @@ and all that waits goes on by `Task.call`.
 - **A worker waits by a futex on Linux, a semaphore of `libdispatch` on macOS and an event on Windows**, as
   [Rust's `Parker`](https://github.com/rust-lang/rust/tree/1.84.0/library/std/src/sys/sync/thread_parking) does on macOS. Refused:
   a wait on an address there and on Windows, for the reasons a lock is none.
+- **The scheduler is made as it is first asked for**, by the entry of an `async` `main` or by `Net.listen`, and its place is one of the
+  words the program starts with, as those of `Env` are: a socket is opened and closed in plain code, where no task says whose it is.
+
+## The network
+
+`std.net` is the effect `Net`, whose sockets are records of the scheduler, `Source`. `net/calls.hype` has the calls of each system,
+none of which waits; `net/socket.hype` what is one for all; `net/readiness.hype` what waits on Linux and macOS, and
+`net/completion.hype` on Windows.
+
+- **What waits is `async`, with no plain twin, and files stay plain.** No file is waited on with
+  [epoll](https://man7.org/linux/man-pages/man2/epoll_ctl.2.html), so an `async` `Fs` is a pool of threads nobody named, and makes
+  every program that opens a file `async`. Refused: both forms of what waits, a library above them written twice.
+- **`TcpListener` and `TcpStream` are must-close structs over a number and the `&dyn Net` that made it**, as `File` is over `Fs`. `close`
+  neither waits nor fails, and `stream.finish()` says that no more is written. A stream a listener gave is closed before that is.
+- **`read` and `write` take `&self`, so one task reads while another writes.** Two that read one socket at once take turns, in the
+  order they came. `write` writes every byte, and one that was stopped has written some, so the stream is then only closed.
+- **Linux waits by epoll, macOS by kqueue, each told of a socket once, by its edges**, as
+  [Go](https://github.com/golang/go/blob/go1.24.0/src/runtime/netpoll.go). An operation asks the system first and waits only
+  where there is nothing yet. Refused: `io_uring`, which Docker's
+  [default profile blocks](https://docs.docker.com/engine/security/seccomp/), so a second path is needed beside it. Cost: a system
+  call for each read.
+- **The oldest Linux for a task that waits is 5.11, for
+  [`epoll_pwait2`](https://man7.org/linux/man-pages/man2/epoll_wait.2.html)**, which takes the time to the nanosecond, as a `sleep` has it.
+  Refused: `epoll_wait` as well, a second way that rounds a time up to the millisecond, or a `timerfd` set for each wait.
+- **Windows waits by a completion port, into the program's own buffer.** One that is stopped is canceled and
+  [waited for](https://devblogs.microsoft.com/oldnewthing/20110202-00/?p=11613), so the system never writes to a buffer that is
+  gone. A future that can be dropped has to copy.
+- **On Windows a thread of the pool waits for `connect`**, by an event for the connection and one for the stop. `ConnectEx`, which tells
+  the port, is given only as a pointer to call, which the language does not. Refused: a plain `connect` that is stopped by closing the
+  socket from another thread, as the number may be another socket's before the call begins. Cost: 512 are made at once at most.
+- **The record of a socket is used again and its memory never given back**, as an event the system gave before the socket was closed
+  may be looked at after. That calls the next one's task for no reason, which does no harm. Refused: a count of the uses beside the
+  pointer, as Go's `fdseq`, by which such an event is told apart.
+- **A listener at `Address.any(port)` takes IPv6 and IPv4**, as [Go's](https://pkg.go.dev/net#Listen), whatever the system's own default,
+  and shows one that came over IPv4 by its plain address. Where the machine has no IPv6 it takes the other alone.
+- **A connection to no machine's address is one to this machine**, as [Go's](https://pkg.go.dev/net#Dial): Linux and macOS take it so and
+  Windows refuses it.
+- **A small write goes at once, `TCP_NODELAY`**, as Go's, since `write` is given all there is to write. Refused, until a program needs
+  one: options of a socket.
+- **A listener takes a port whose last connections are not forgotten yet, `SO_REUSEADDR`**, on Linux and macOS as Go's, so a server starts
+  again at once. Windows does so unasked, and the option there gives one port to two programs.
 
 ## Child processes and the standard input
 

@@ -139,7 +139,7 @@ pub enum Intrinsic {
 
 impl Intrinsic {
     /// The words `start_data` gives.
-    pub const START_WORDS: u64 = 6;
+    pub const START_WORDS: u64 = 7;
 
     /// The intrinsic of the name `name` declared in a module, `owner` `None`, or in the
     /// `@lang` block of `owner`.

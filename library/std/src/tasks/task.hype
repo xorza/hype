@@ -151,18 +151,39 @@ impl Task {
     /// which it takes itself off a list before it goes on.
     pub unsafe fn call(task: *mut Task) {
         unsafe {
+            if Task.is_ready(task) {
+                (*(*task).scheduler).put(task)
+            }
+        }
+    }
+
+    /// As `call`, by a worker with nothing to do but to look what is ready: it runs the task itself, where
+    /// that is not `main`'s.
+    pub unsafe fn call_by(task: *mut Task, worker: *mut Worker) {
+        unsafe {
+            if Task.is_ready(task) {
+                if !(*task).is_of_main {
+                    (*task).worker = worker
+                    (*worker).queue.lock(|queue| unsafe { queue.push(task) })
+                } else {
+                    (*(*task).scheduler).put(task)
+                }
+            }
+        }
+    }
+
+    /// Notes that a task was called, and gives whether it is to be put in a queue.
+    unsafe fn is_ready(task: *mut Task) -> bool {
+        unsafe {
             loop {
                 let state = (*task).state.load()
                 let next = match state {
                     .Waiting => TaskState.Queued,
                     .Running => TaskState.Called,
-                    .Queued | .Called => return,
+                    .Queued | .Called => return false,
                 }
                 if (*task).state.compare_swap(state, next) is Ok(_) {
-                    if state is .Waiting {
-                        (*(*task).scheduler).put(task)
-                    }
-                    return
+                    return state is .Waiting
                 }
             }
         }

@@ -91,7 +91,7 @@ impl Show for TimedOut {
 impl Tasks {
     /// What the two closures give, run at once: one goes on while the other waits. An error of one does not
     /// stop the other.
-    export async fn join[A: Send, B: Send](
+    export async fn join[@must_close A: Send, @must_close B: Send](
         left: &mut async fn() -> A + Send,
         right: &mut async fn() -> B + Send,
     ) -> (left: A, right: B)
@@ -101,7 +101,7 @@ impl Tasks {
 
     /// As `join`, but the first to end has the other stopped: what that waits for gives an error at once, and
     /// both results are given once it has ended too.
-    export async fn race[A: Send, B: Send](
+    export async fn race[@must_close A: Send, @must_close B: Send](
         left: &mut async fn() -> A + Send,
         right: &mut async fn() -> B + Send,
     ) -> (left: A, right: B)
@@ -132,15 +132,15 @@ impl Tasks {
 
     /// What `job` gives, whose waits are stopped once `time` has passed. An error it gives after that is
     /// `TimedOut`, and what it gives without one is given however late.
-    export async fn timeout[T, E: From[TimedOut]](
+    export async fn timeout[@must_close T, E: From[TimedOut]](
         time: Duration,
         job: &mut async fn() -> Result[T, E],
     ) -> Result[T, E]
             uses Tasks {
         mut result: Option[Result[T, E]] = None
-        let is_late = Tasks.stop_after(time, async || result = Some(job().await())).await()
-        let result = result.move() else { panic("${MISSED}") }
-        match result.move() {
+        let given = Given.new(&mut result)
+        let is_late = Tasks.stop_after(time, async || given.put(job().await())).await()
+        match result_of(result.move()) {
             Ok(value) => Ok(value.move()),
             Err(error) => fail if is_late { E.from(TimedOut()) } else { error.move() },
         }
@@ -148,17 +148,38 @@ impl Tasks {
 
     /// What `job` gives, run on a thread of its own while this task waits: for what takes long and is not
     /// `async`, as a read of a large file. It is not stopped.
-    export async fn blocking[T: Send](job: &mut fn() -> T + Send) -> T
+    export async fn blocking[@must_close T: Send](job: &mut fn() -> T + Send) -> T
             uses Tasks {
         mut result: Option[T] = None
-        Tasks.block(|| result = Some(job())).await()
-        result.move() else { panic("${MISSED}") }
+        let given = Given.new(&mut result)
+        Tasks.block(|| given.put(job())).await()
+        result_of(result.move())
     }
 }
 
-comptime MISSED = "`Tasks` ran a closure less often than it was asked to"
+/// Where a closure that is run once puts what it gives: a closure holds no place of a must-close type, as it
+/// may never be called.
+struct Given[@must_close T] { at: *mut Option[T] }
 
-async fn run_both[A: Send, B: Send](
+unsafe impl[@must_close T: Send] Send for Given[T] { }
+unsafe impl[@must_close T: Send] Sync for Given[T] { }
+
+impl[@must_close T] Given[T] {
+    /// `at` is `None`, and outlives it.
+    fn new(at: &mut Option[T]) -> Given[T] {
+        Given(at:)
+    }
+
+    fn put(self: &Self, value: T) {
+        unsafe { self.at.write(Some(value.move())) }
+    }
+}
+
+fn result_of[@must_close T](given: Option[T]) -> T {
+    given.move() else { panic("`Tasks` ran a closure less often than it was asked to") }
+}
+
+async fn run_both[@must_close A: Send, @must_close B: Send](
     left: &mut async fn() -> A + Send,
     right: &mut async fn() -> B + Send,
     until: Until,
@@ -166,11 +187,10 @@ async fn run_both[A: Send, B: Send](
         uses Tasks {
     mut a: Option[A] = None
     mut b: Option[B] = None
-    Tasks.both(async || a = Some(left().await()), async || b = Some(right().await()), until).await()
-    match a.move(), b.move() {
-        Some(a), Some(b) => (left: a.move(), right: b.move()),
-        _, _ => panic("${MISSED}"),
-    }
+    let to_a = Given.new(&mut a)
+    let to_b = Given.new(&mut b)
+    Tasks.both(async || to_a.put(left().await()), async || to_b.put(right().await()), until).await()
+    (left: result_of(a.move()), right: result_of(b.move()))
 }
 
 /// The scheduler a program's `main` is run by.

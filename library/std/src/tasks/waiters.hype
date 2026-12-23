@@ -1,0 +1,75 @@
+//! Tasks that wait in a line, each served in the order it came.
+
+use tasks.task.Task
+
+/// One of them, which lies in the task's frame. What it waits at has a lock, held for each change.
+pub struct Waiter[T] {
+    pub task: *mut Task,
+    /// What it gives, or is given.
+    pub value: Option[T],
+    /// Whether it is out of the line, as it was served or there is nothing more to wait for.
+    pub is_done: bool,
+    before: Option[*mut Waiter[T]],
+    after: Option[*mut Waiter[T]],
+}
+
+pub struct Waiters[T] { first: Option[*mut Waiter[T]], last: Option[*mut Waiter[T]] }
+
+impl[T] Waiter[T] {
+    pub fn new(task: *mut Task, value: Option[T]) -> Waiter[T] {
+        Waiter(task:, value: value.move(), is_done: false, before: None, after: None)
+    }
+
+    /// Has one that is out of the line go on. It is gone once the lock is not held.
+    pub unsafe fn end(waiter: *mut Waiter[T]) {
+        unsafe {
+            (*waiter).is_done = true
+            Task.call((*waiter).task)
+        }
+    }
+}
+
+impl[T] Waiters[T] {
+    pub fn new() -> Waiters[T] {
+        Waiters(first: None, last: None)
+    }
+
+    pub unsafe fn push(self: &mut Self, waiter: *mut Waiter[T]) {
+        unsafe {
+            (*waiter).before = self.last
+            match self.last {
+                Some(last) => (*last).after = Some(waiter),
+                None => self.first = Some(waiter),
+            }
+            self.last = Some(waiter)
+        }
+    }
+
+    pub unsafe fn pop(self: &mut Self) -> Option[*mut Waiter[T]] {
+        let first = self.first?
+        unsafe { self.remove(first) }
+        Some(first)
+    }
+
+    pub unsafe fn end_all(self: &mut Self) {
+        unsafe {
+            loop {
+                let waiter = self.pop() else { return }
+                Waiter.end(waiter)
+            }
+        }
+    }
+
+    pub unsafe fn remove(self: &mut Self, waiter: *mut Waiter[T]) {
+        unsafe {
+            match (*waiter).before {
+                Some(before) => (*before).after = (*waiter).after,
+                None => self.first = (*waiter).after,
+            }
+            match (*waiter).after {
+                Some(after) => (*after).before = (*waiter).before,
+                None => self.last = (*waiter).before,
+            }
+        }
+    }
+}

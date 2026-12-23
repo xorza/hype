@@ -1,0 +1,104 @@
+//! The `epoll` of Linux, which tells of a socket once, as something comes. An `eventfd` in it ends a
+//! wait.
+
+@when(target.os == Os.Linux) module
+
+use core.panic.panic
+use core.ptr.from_address
+use core.target
+use core.target.{Arch, Os}
+use intrinsics.syscall
+use platform.linux.number
+use tasks.source.Source
+use tasks.worker.Worker
+
+comptime EPOLL_CREATE1 = number(20, 291)
+comptime EPOLL_CTL = number(21, 233)
+comptime EPOLL_PWAIT2 = 441_usize
+comptime EVENTFD2 = number(19, 290)
+comptime WRITE = number(64, 1)
+
+/// A program this one starts does not get the file.
+comptime CLOEXEC = 0x80000_usize
+comptime NONBLOCK = 0x800_usize
+comptime CTL_ADD = 1_usize
+
+comptime IN = 1_u32
+comptime OUT = 4_u32
+comptime ERR = 8_u32
+comptime HUP = 0x10_u32
+comptime RDHUP = 0x2000_u32
+/// It is told once, and again after a call found nothing left.
+comptime ET = 0x8000_0000_u32
+
+comptime ENOSYS = 38_isize
+
+/// How many words of 4 bytes an `epoll_event` has: what is told of, and a number of 8 bytes, which x86-64
+/// has right after it and others at a multiple of 8.
+comptime WORDS: usize = if target.arch == Arch.X86_64 { 3 } else { 4 }
+
+pub unsafe fn new() -> (queue: usize, alarm: usize) {
+    unsafe {
+        let queue = syscall(EPOLL_CREATE1, CLOEXEC, 0, 0, 0, 0, 0)
+        let alarm = syscall(EVENTFD2, 0, CLOEXEC | NONBLOCK, 0, 0, 0, 0)
+        if queue < 0 || alarm < 0 {
+            panic("the system has no more files to open, and a task needs two to wait by")
+        }
+        let queue = usize.from(queue)
+        let alarm = usize.from(alarm)
+        add(queue, alarm, IN | ET, 0).drop()
+        (queue:, alarm:)
+    }
+}
+
+pub unsafe fn attach(queue: usize, source: *mut Source) -> Result[(), i32] {
+    let what = IN | OUT | RDHUP | ET
+    let given = unsafe { add(queue, (*source).number, what, u64.from(source.address())) }
+    if given < 0 { fail i32.from(-given) } else { Ok(()) }
+}
+
+unsafe fn add(queue: usize, file: usize, what: u32, data: u64) -> isize {
+    mut event = [what, 0, 0, 0]
+    event[WORDS - 2] = u32.wrapping_from(data)
+    event[WORDS - 1] = u32.wrapping_from(data >> 32)
+    let at = event.as_slice().as_ptr().address()
+    unsafe { syscall(EPOLL_CTL, queue, CTL_ADD, file, at, 0, 0) }
+}
+
+pub unsafe fn wake(alarm: usize) {
+    // What it holds is never read: each write is something new to tell of.
+    let one = 1_u64
+    let at: *u64 = &one
+    unsafe { syscall(WRITE, alarm, at.address(), 8, 0, 0, 0) }.drop()
+}
+
+pub unsafe fn wait(queue: usize, events: *mut u64, most: usize, ns: Option[i64]) -> usize {
+    // A `timespec`: the seconds, then the nanoseconds past them.
+    let time = match ns {
+        Some(ns) => [ns / 1_000_000_000, ns % 1_000_000_000],
+        None => [0, 0],
+    }
+    let at = if ns is Some(_) { time.as_slice().as_ptr().address() } else { 0 }
+    let count = unsafe { syscall(EPOLL_PWAIT2, queue, events.address(), most, at, 0, 0) }
+    if count == -ENOSYS {
+        panic("a task waits by `epoll_pwait2`, which Linux has since 5.11")
+    }
+    // A signal ends a wait too.
+    if count < 0 { 0 } else { usize.from(count) }
+}
+
+pub unsafe fn tell(events: *mut u64, nth: usize, worker: *mut Worker) {
+    unsafe {
+        let words: *mut u32 = events.cast()
+        let event = words.add(nth * WORDS)
+        let what = event.read()
+        let low = u64.from(event.add(WORDS - 2).read())
+        let high = u64.from(event.add(WORDS - 1).read())
+        let source = usize.from(low | high << 32)
+        if source != 0 {
+            let is_readable = what & (IN | RDHUP | HUP | ERR) != 0
+            let is_writable = what & (OUT | HUP | ERR) != 0
+            Source.tell(from_address(source), is_readable, is_writable, worker)
+        }
+    }
+}

@@ -33,7 +33,7 @@ comptime MPROTECT = number(226, 10)
 
 /// The number of a call: aarch64's, of `asm-generic/unistd.h`, or x86-64's, of
 /// `asm/unistd_64.h`.
-pub(parent) fn number(aarch64: usize, x86_64: usize) -> usize {
+pub fn number(aarch64: usize, x86_64: usize) -> usize {
     match target.arch {
         .Aarch64 => aarch64,
         .X86_64 => x86_64,
@@ -279,18 +279,12 @@ pub(parent) unsafe fn signal(word: *mut u64) {
     }
 }
 
-pub(parent) unsafe fn wait_signal(word: *mut u64, ns: Option[i64]) {
+pub(parent) unsafe fn wait_signal(word: *mut u64) {
     unsafe {
         if atomic_swap(word, 0) == 1 {
             return
         }
-        // A `timespec`: the seconds, then the nanoseconds past them.
-        let time = match ns {
-            Some(ns) => [ns / 1_000_000_000, ns % 1_000_000_000],
-            None => [0, 0],
-        }
-        let at = if ns is Some(_) { time.as_slice().as_ptr().address() } else { 0 }
-        syscall(FUTEX, word.address(), FUTEX_WAIT, 0, at, 0, 0).drop()
+        syscall(FUTEX, word.address(), FUTEX_WAIT, 0, 0, 0, 0).drop()
         atomic_store(word, 0)
     }
 }

@@ -6,14 +6,17 @@
 use core.marker.Sync
 use core.mem.size_of
 use core.panic.panic
+use core.ptr.from_address
 use core.sync.{Atomic, Mutex}
 use erased.Erased
 use platform.system
 use runtime
 use tasks.group.Group
+use tasks.poller.{EVENTS_SIZE, Poller}
 use tasks.pool.Pool
 use tasks.queue.Queue
 use tasks.scope.Scope
+use tasks.source.Source
 use tasks.task.{Task, is_at}
 use tasks.timers.{Timer, Timers}
 use tasks.worker.Worker
@@ -27,9 +30,16 @@ pub struct Scheduler {
     /// The timers. What links the tasks to each other is under this lock too: their scopes and groups.
     pub waits: Mutex[Timers],
     pub pool: Pool,
-    /// How many timers are set and how much the pool has to do: what a task may wait for that no task does.
+    pub poller: Poller,
+    /// The records of sockets that are of none.
+    sources: Mutex[Option[*mut Source]],
+    /// How many timers are set, how much the pool has to do and how many tasks wait for a socket: what a task
+    /// may wait for that no task does.
     pub outside: Atomic[usize],
 }
+
+/// How many bytes of records are made at once.
+comptime SOURCES_SIZE = 65536_usize
 
 unsafe impl Sync for Scheduler { }
 
@@ -45,71 +55,138 @@ struct Idle {
     is_missed: bool,
     /// Whether the system gave no more threads.
     is_full: bool,
-    /// The one that waits no longer than the first timer. There is one where any waits.
+    /// Whether a worker has the poller, and no other goes there: what ends a wait ends that of one, so where
+    /// there were two it could be the wrong one.
+    is_polled: bool,
+    /// The one that waits there, no longer than until the first timer.
     keeper: Option[*mut Worker],
     /// The others.
     first: Option[*mut Worker],
 }
 
+/// The bytes of each of the parts that lie one after another, whole pages.
+fn sizes(count: usize) -> (scheduler: usize, workers: usize, events: usize) {
+    (
+        scheduler: whole_pages(size_of[Scheduler]()),
+        workers: whole_pages(count * size_of[Worker]()),
+        events: whole_pages(count * EVENTS_SIZE),
+    )
+}
+
+fn whole_pages(size: usize) -> usize {
+    (size + 4095) / 4096 * 4096
+}
+
+/// Pages of zeros for `size` bytes, a whole number of them.
+unsafe fn room(size: usize) -> *mut u8 {
+    unsafe { system.map(size, 4096) } else { panic("no memory is left to run a task") }
+}
+
 /// The workers to wake, once the lock is not held.
 struct Woken {
     called: Option[*mut Worker],
-    /// It is the keeper now.
-    keeper: Option[*mut Worker],
+    /// Whether the keeper was called, which waits in the poller.
+    is_keeper: bool,
     /// One that no thread runs yet.
     started: Option[*mut Worker],
 }
 
-comptime NOBODY: Woken = Woken(called: None, keeper: None, started: None)
+comptime NOBODY: Woken = Woken(called: None, is_keeper: false, started: None)
 
 /// Runs a `main` or a test that may wait.
 @lang(runtime_run)
 fn runtime_run(job: &mut async fn()) {
     unsafe {
-        let count = system.processors()
-        // Never given back: other threads use it until the program ends.
-        let scheduler: *mut Scheduler = room(size_of[Scheduler]()).cast()
-        let workers: *mut Worker = room(count * size_of[Worker]()).cast()
-        scheduler.write(
-            Scheduler(
-                workers:,
-                worker_count: count,
-                idle: Mutex.new(
-                    Idle(
-                        started: 1,
-                        settled: 0,
-                        searching: 0,
-                        is_missed: false,
-                        is_full: false,
-                        keeper: None,
-                        first: None,
-                    ),
-                ),
-                waits: Mutex.new(Timers.new()),
-                pool: Pool.new(),
-                outside: Atomic.new(0),
-            ),
-        )
-        for nth in 0..count {
-            let worker = workers.add(nth)
-            worker.write(Worker.new(scheduler, nth, worker))
-            system.new_signal(&mut (*worker).signal)
-        }
-        mut task = Task.new(scheduler, workers, Erased.new(job), None, 0)
+        let scheduler = Scheduler.of_program()
+        let worker = (*scheduler).workers
+        mut task = Task.new(scheduler, worker, Erased.new(job), None, 0)
         Task.settle(&mut task)
         (*scheduler).put(&mut task)
-        Worker.run(workers)
-    }
-}
-
-/// Pages of zeros for `size` bytes.
-unsafe fn room(size: usize) -> *mut u8 {
-    unsafe { system.map((size + 4095) / 4096 * 4096, 4096) } else {
-        panic("no memory is left to run a task")
+        Worker.run(worker)
     }
 }
 
 impl Scheduler {
+    /// The program's one, made as it is first asked for. It is never given back: threads use it until the
+    /// program ends.
+    pub unsafe fn of_program() -> *mut Scheduler {
+        unsafe {
+            let word = system.shared_word(system.SCHEDULER)
+            let found = word.load()
+            if found != 0 {
+                return from_address(usize.from(found))
+            }
+            let count = system.processors()
+            let (scheduler: scheduler_size, workers: workers_size, events: events_size) = sizes(
+                count,
+            )
+            let size = scheduler_size + workers_size + events_size
+            let pages = room(size)
+            let scheduler: *mut Scheduler = pages.cast()
+            let workers: *mut Worker = pages.add(scheduler_size).cast()
+            let events = pages.add(scheduler_size + workers_size)
+            scheduler.write(
+                Scheduler(
+                    workers:,
+                    worker_count: count,
+                    idle: Mutex.new(Idle.new()),
+                    waits: Mutex.new(Timers.new()),
+                    pool: Pool.new(),
+                    poller: Poller.new(),
+                    sources: Mutex.new(None),
+                    outside: Atomic.new(0),
+                ),
+            )
+            for nth in 0..count {
+                let worker = workers.add(nth)
+                let events: *mut u64 = events.add(nth * EVENTS_SIZE).cast()
+                worker.write(Worker.new(scheduler, nth, events, worker))
+                system.new_signal(&mut (*worker).signal)
+            }
+            // Where another thread was first, this one is of no use. It cost a few pages and files, once.
+            match word.compare_swap(0, u64.from(scheduler.address())) {
+                Ok(_) => scheduler,
+                Err(found) => from_address(usize.from(found)),
+            }
+        }
+    }
+
+    /// The record of an open socket, which the poller tells of from here on. It gives the system's error.
+    pub unsafe fn open(self: &Self, number: usize) -> Result[*mut Source, i32] {
+        unsafe {
+            let scheduler: *Scheduler = self
+            let scheduler = scheduler.cast_mut()
+            let source = self.sources.lock(|free| unsafe {
+                if *free is None {
+                    let count = SOURCES_SIZE / size_of[Source]()
+                    let made: *mut Source = room(SOURCES_SIZE).cast()
+                    for nth in 0..count {
+                        made.add(nth).write(Source.new(scheduler, 0))
+                        (*made.add(nth)).next = *free
+                        *free = Some(made.add(nth))
+                    }
+                }
+                let source = *free else { panic("some were made") }
+                *free = (*source).next
+                source
+            })
+            Source.start(source, number)
+            if self.poller.attach(source) is Err(code) {
+                self.close(source)
+                fail code
+            }
+            Ok(source)
+        }
+    }
+
+    /// Takes back the record of a socket that is closed.
+    pub unsafe fn close(self: &Self, source: *mut Source) {
+        self.sources.lock(|free| unsafe {
+            (*source).next = *free
+            *free = Some(source)
+        })
+    }
+
     /// Puts a task that is ready in the queue of the worker that ran it last, and calls one that waits.
     /// From there on another thread may run the task to its end.
     pub unsafe fn put(self: &Self, task: *mut Task) {
@@ -127,10 +204,11 @@ impl Scheduler {
     unsafe fn wake(self: &Self, mut woken: Woken) {
         unsafe {
             loop {
-                for worker in &[woken.called, woken.keeper] {
-                    if *worker is Some(worker) {
-                        system.signal(&mut (*worker).signal)
-                    }
+                if woken.is_keeper {
+                    self.poller.wake()
+                }
+                if woken.called is Some(worker) {
+                    system.signal(&mut (*worker).signal)
                 }
                 let worker = woken.started else { return }
                 let start: *mut ThreadStart = &mut (*worker).start
@@ -202,8 +280,7 @@ impl Scheduler {
 
     /// Has a worker go on by itself, as if it was called.
     pub unsafe fn leave_idle(self: &Self, worker: *mut Worker) {
-        let keeper = self.idle.lock(|idle| unsafe { idle.call(worker).keeper })
-        unsafe { self.wake(Woken(called: None, keeper:, started: None)) }
+        self.idle.lock(|idle| unsafe { idle.call(worker) }).drop()
     }
 
     /// Whether nobody called a worker that has looked everywhere. Where no thread runs a task, none can be
@@ -225,11 +302,44 @@ impl Scheduler {
         is_idle
     }
 
-    /// How long a worker waits at most, in nanoseconds: until the first timer where it is the keeper.
-    pub unsafe fn time_left(self: &Self, worker: *mut Worker) -> Option[i64] {
-        if !is_at(self.idle.lock(|idle| idle.keeper), worker) {
-            return None
+    /// Has a worker that is not idle have the poller, and gives whether it does: no other has it.
+    pub unsafe fn take_poller(self: &Self, worker: *mut Worker) -> bool {
+        self.idle.lock(|idle| unsafe {
+            let is_free = !idle.is_polled
+            if is_free {
+                idle.is_polled = true
+                (*worker).has_poller = true
+            }
+            is_free
+        })
+    }
+
+    /// Has the next of those that wait have the poller, where the worker does.
+    pub unsafe fn give_poller(self: &Self, worker: *mut Worker) {
+        unsafe {
+            if !(*worker).has_poller {
+                return
+            }
+            (*worker).has_poller = false
+            let next = self.idle.lock(|idle| unsafe {
+                let next = idle.first
+                if next is Some(next) {
+                    idle.first = (*next).next_idle
+                    (*next).next_idle = None
+                    (*next).has_poller = true
+                }
+                idle.keeper = next
+                idle.is_polled = next is Some(_)
+                next
+            })
+            if next is Some(next) {
+                system.signal(&mut (*next).signal)
+            }
         }
+    }
+
+    /// The nanoseconds until the first timer.
+    pub unsafe fn time_left(self: &Self) -> Option[i64] {
         let at_ns = self.waits.lock(|timers| unsafe {
             match timers.first() {
                 Some(first) => Some((*first).at_ns),
@@ -244,10 +354,17 @@ impl Scheduler {
         unsafe {
             self.outside.add(1).drop()
             timers.insert(timer)
-            if is_at(timers.first(), timer) {
-                if self.idle.lock(|idle| idle.keeper) is Some(keeper) {
-                    system.signal(&mut (*keeper).signal)
-                }
+            if is_at(timers.first(), timer) && self.idle.lock(|idle| idle.keeper) is Some(_) {
+                self.poller.wake()
+            }
+        }
+    }
+
+    /// Has another worker look for work, where one that is not searching found more than it runs next.
+    pub unsafe fn share(self: &Self, worker: *mut Worker) {
+        unsafe {
+            if !(*worker).is_searching && (*worker).queue.lock(|queue| queue.free_count) > 0 {
+                self.wake(self.idle.lock(|idle| unsafe { idle.call_any(self) }))
             }
         }
     }
@@ -258,8 +375,8 @@ impl Scheduler {
         self.outside.sub(1).drop()
     }
 
-    /// Calls what waits for each timer whose time is up.
-    pub unsafe fn call_due(self: &Self) {
+    /// Calls what waits for each timer whose time is up, for `worker` to run.
+    pub unsafe fn call_due(self: &Self, worker: *mut Worker) {
         self.waits.lock(|timers| unsafe {
             if timers.first() is None {
                 return
@@ -272,7 +389,7 @@ impl Scheduler {
                 }
                 timers.remove(timer)
                 match (*timer).calls {
-                    .Task(task) => Task.call(task),
+                    .Task(task) => Task.call_by(task, worker),
                     .Scope(scope) => if !(*scope).is_stopped.load() {
                         (*scope).is_late = true
                         Scope.stop(scope)
@@ -294,6 +411,20 @@ impl Scheduler {
 }
 
 impl Idle {
+    /// The first worker runs, and it alone.
+    fn new() -> Idle {
+        Idle(
+            started: 1,
+            settled: 0,
+            searching: 0,
+            is_missed: false,
+            is_full: false,
+            is_polled: false,
+            keeper: None,
+            first: None,
+        )
+    }
+
     /// Has one of those that wait look for the task that was made ready, or starts one where none waits.
     unsafe fn call_any(self: &mut Self, scheduler: &Scheduler) -> Woken {
         if self.searching > 0 {
@@ -312,7 +443,7 @@ impl Idle {
         self.started += 1
         self.searching += 1
         unsafe { (*worker).is_searching = true }
-        Woken(called: None, keeper: None, started: Some(worker))
+        Woken(called: None, is_keeper: false, started: Some(worker))
     }
 
     /// Calls a worker where it waits.
@@ -321,11 +452,11 @@ impl Idle {
             if !(*worker).is_idle {
                 return NOBODY
             }
-            mut woken = self.remove(worker)
+            let is_keeper = is_at(self.keeper, worker)
+            self.remove(worker)
             self.searching += 1
             (*worker).is_searching = true
-            woken.called = Some(worker)
-            woken
+            Woken(called: if is_keeper { None } else { Some(worker) }, is_keeper:, started: None)
         }
     }
 
@@ -355,7 +486,9 @@ impl Idle {
                 }
             }
             (*worker).is_idle = true
-            if self.keeper is None {
+            if !self.is_polled {
+                self.is_polled = true
+                (*worker).has_poller = true
                 self.keeper = Some(worker)
             } else {
                 (*worker).next_idle = self.first
@@ -364,24 +497,17 @@ impl Idle {
         }
     }
 
-    /// Takes a worker off those that wait, where it is one, and has another be the keeper for it.
-    unsafe fn remove(self: &mut Self, worker: *mut Worker) -> Woken {
+    /// Takes a worker off those that wait. The poller is its own until it gives it away.
+    unsafe fn remove(self: &mut Self, worker: *mut Worker) {
         unsafe {
-            if !(*worker).is_idle {
-                return NOBODY
-            }
             (*worker).is_idle = false
             if (*worker).is_settled {
                 (*worker).is_settled = false
                 self.settled -= 1
             }
             if is_at(self.keeper, worker) {
-                self.keeper = self.first
-                if self.first is Some(next) {
-                    self.first = (*next).next_idle
-                    (*next).next_idle = None
-                }
-                return Woken(called: None, keeper: self.keeper, started: None)
+                self.keeper = None
+                return
             }
             mut place: *mut Option[*mut Worker] = &mut self.first
             loop {
@@ -394,6 +520,5 @@ impl Idle {
             *place = (*worker).next_idle
             (*worker).next_idle = None
         }
-        NOBODY
     }
 }

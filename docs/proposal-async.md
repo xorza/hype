@@ -34,30 +34,15 @@ async fn serve(heap: Heap, stream: &TcpStream) -> Result[(), Error]
 
 ## 5. `Net`
 
-- **What waits is `async`, with no plain twin, and files stay plain.** No file is waited on with
-  [epoll](https://man7.org/linux/man-pages/man2/epoll_ctl.2.html), so an `async` `Fs` is a pool of threads nobody named, and
-  makes every program that opens a file `async`. Refused: both forms of what waits, a library above them written twice.
-- **`TcpListener`, `TcpStream`, `UdpSocket`, `UnixListener` and `UnixStream` are must-close structs over a number and the `&dyn
-  Net` that made it**, as `File` is over `Fs`. `close` neither waits nor fails, and `stream.finish()` says that no more is sent.
-- **`read` and `write` take `&self`, so one task reads while another writes.** Two that read one socket at once take turns, in the
-  order they came. `write` writes every byte, and one that was stopped has written some, so the stream is then only closed.
-- **Linux waits by epoll, macOS by kqueue, each told of a socket once, by its edges**, as
-  [Go](https://github.com/golang/go/blob/go1.24.0/src/runtime/netpoll.go). The one idle worker that looks after the timers waits
-  there. An operation asks the system first and waits only
-  where there is nothing yet. Refused: `io_uring`, which Docker's
-  [default profile blocks](https://docs.docker.com/engine/security/seccomp/), so a second path is needed beside it. Cost: a system
-  call for each read.
-- **Windows waits by a completion port, into the program's own buffer.** One that is stopped is canceled and
-  [waited for](https://devblogs.microsoft.com/oldnewthing/20110202-00/?p=11613), so the system never writes to a buffer that is
-  gone. A future that can be dropped has to copy.
+- **`UdpSocket`, `UnixListener` and `UnixStream` are must-close structs over a number and the `&dyn Net` that made it**, as `TcpStream`
+  is.
 - **`Net.connect(heap, "example.org", 443)` tries the addresses of a name one after another, the next after 250 ms or a failure**,
   as [RFC 8305](https://www.rfc-editor.org/rfc/rfc8305#section-5) has it, so a dead IPv6 route costs that much.
 - **Names are asked of the system on macOS and Windows, on a thread as `blocking`'s, and on Linux by a resolver of the library's**,
   as an executable there holds no outside code: `/etc/hosts`, then the servers of `/etc/resolv.conf` over UDP, over TCP where an
   answer is cut, as [Go's](https://pkg.go.dev/net#hdr-Name_Resolution). Cost: what only the C library knows, as a name by mDNS, is
   not found there. One that is stopped returns at once, and its thread throws the answer away.
-- **`NetError` is a type of its own**, with `Stopped`, `Refused`, `Reset`, `Unreachable`, `AddressInUse`, `NameNotFound` and the
-  others a caller tells apart, and `Other(code)`.
+- **A name that is no machine's is `NetError.NameNotFound`.**
 - **A Unix socket is a stream alone on every system**, as Windows has
   [no other](https://devblogs.microsoft.com/commandline/af_unix-comes-to-windows/). There `accept` goes by `AcceptEx`, as TCP's, and
   `connect` is the plain call on a thread as `blocking`'s, as `ConnectEx` does not take one:
@@ -71,7 +56,6 @@ async fn serve(heap: Heap, stream: &TcpStream) -> Result[(), Error]
 Each step ends with the gate green, and the rules it builds go to `DESIGN.md`, `library/AGENTS.md`, or the `AGENTS.md` of `sema`,
 `ir` or `codegen` as it lands.
 
-6. **TCP** (5) on Linux, macOS and Windows, by addresses.
 7. **UDP, then names** (5), as the resolver on Linux asks over it.
 8. **Unix sockets** (5).
 9. **An example, an echo server, and its measurements** in the research: requests a second and memory a connection, at 1, 100 and
@@ -99,9 +83,10 @@ Each step ends with the gate green, and the rules it builds go to `DESIGN.md`, `
   them: two need no memory, and a list of a length the program computes is what `each` is for. Three are a `join` of a `join`.
 - **What has no error of its own is given a time as it is**, by an `impl From[TimedOut] for TimedOut` in `std`.
 
-## To test
-
-- A `race` where both have ended, each with a stream.
-- A socket that is always ready, beside a task that must not starve: `tasks.task.spend` ends the turn.
-- `each` over a listener that is raced with a message, and stopped while streams are open: every stream is closed.
-- On Windows, a read that is stopped, and its buffer written over at once after.
+- **On Windows `connect` waits on a thread of the pool**, by an event for the connection and one for the stop, as the language calls no
+  pointer of another's, which `ConnectEx` [is given as](https://learn.microsoft.com/en-us/windows/win32/api/mswsock/nc-mswsock-lpfn_connectex).
+  Refused: closing the socket to end a plain `connect`, whose number may be another's by then.
+- **`join`, `race`, `timeout` and `blocking` give a must-close value too**, so what they run may open a stream.
+- **The oldest Linux for a task that waits is 5.11**, for [`epoll_pwait2`](https://man7.org/linux/man-pages/man2/epoll_wait.2.html), whose time
+  is to the nanosecond. Refused: `epoll_wait` as well, a second way that rounds a time up to the millisecond.
+- **A socket takes IPv6 without a scope**, so a link-local address of another machine is not reached. Refused, until a program needs it.

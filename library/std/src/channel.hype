@@ -9,6 +9,7 @@ use core.sync.Mutex
 use core.vec.Vec
 use tasks.run.end_turn
 use tasks.task.{Task, spend, this_task}
+use tasks.waiters.{Waiter, Waiters}
 
 /// A queue of values, of a length that does not change, that tasks wait at: to put one in where it is
 /// full, and to take one out where it is empty. Each is served in the order it came.
@@ -42,20 +43,6 @@ struct State[T, A] {
     receivers: Waiters[T],
 }
 
-/// A task that waits at it, which lies in the task's frame.
-struct Waiter[T] {
-    task: *mut Task,
-    /// What it puts in, or is given.
-    value: Option[T],
-    /// Whether it is off the list, as it was served or the channel closed. Its value says which: one that
-    /// was served has none left to put in, or has one.
-    is_done: bool,
-    before: Option[*mut Waiter[T]],
-    after: Option[*mut Waiter[T]],
-}
-
-struct Waiters[T] { first: Option[*mut Waiter[T]], last: Option[*mut Waiter[T]] }
-
 // One task at a time has the state, and a value goes from one to another.
 unsafe impl[T: Send, A: Send] Send for Channel[T, A] { }
 unsafe impl[T: Send, A: Send] Sync for Channel[T, A] { }
@@ -76,8 +63,8 @@ impl[T, A: Alloc] Channel[T, A] {
                     first: 0,
                     count: 0,
                     is_closed: false,
-                    senders: Waiters(first: None, last: None),
-                    receivers: Waiters(first: None, last: None),
+                    senders: Waiters.new(),
+                    receivers: Waiters.new(),
                 ),
             ),
         )
@@ -227,60 +214,5 @@ impl[T, A: Alloc] State[T, A] {
         let last = (self.first + self.count) % self.values.len()
         self.values[last] = unsafe { replace(&mut (*sender).value, None) }
         self.count += 1
-    }
-}
-
-impl[T] Waiter[T] {
-    fn new(task: *mut Task, value: Option[T]) -> Waiter[T] {
-        Waiter(task:, value: value.move(), is_done: false, before: None, after: None)
-    }
-
-    /// Has one that is off its list go on. It is gone once the lock of the channel is not held.
-    unsafe fn end(waiter: *mut Waiter[T]) {
-        unsafe {
-            (*waiter).is_done = true
-            Task.call((*waiter).task)
-        }
-    }
-}
-
-impl[T] Waiters[T] {
-    unsafe fn push(self: &mut Self, waiter: *mut Waiter[T]) {
-        unsafe {
-            (*waiter).before = self.last
-            match self.last {
-                Some(last) => (*last).after = Some(waiter),
-                None => self.first = Some(waiter),
-            }
-            self.last = Some(waiter)
-        }
-    }
-
-    unsafe fn pop(self: &mut Self) -> Option[*mut Waiter[T]] {
-        let first = self.first?
-        unsafe { self.remove(first) }
-        Some(first)
-    }
-
-    unsafe fn end_all(self: &mut Self) {
-        unsafe {
-            loop {
-                let waiter = self.pop() else { return }
-                Waiter.end(waiter)
-            }
-        }
-    }
-
-    unsafe fn remove(self: &mut Self, waiter: *mut Waiter[T]) {
-        unsafe {
-            match (*waiter).before {
-                Some(before) => (*before).after = (*waiter).after,
-                None => self.first = (*waiter).after,
-            }
-            match (*waiter).after {
-                Some(after) => (*after).before = (*waiter).before,
-                None => self.last = (*waiter).before,
-            }
-        }
     }
 }

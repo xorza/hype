@@ -175,7 +175,7 @@ impl ThreadWork for PoolThread {
                         request = pool.next(given, Some(thread))
                     },
                     None => {
-                        system.wait_signal(&mut (*thread).signal, None)
+                        system.wait_signal(&mut (*thread).signal)
                         request = pool.state.lock(|_| unsafe { (*thread).request })
                     },
                 }

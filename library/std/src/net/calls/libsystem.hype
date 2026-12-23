@@ -1,0 +1,31 @@
+//! The functions of macOS's system library for sockets, by the names C has them under.
+
+@when(target.os == Os.Macos) module
+
+use core.target
+use core.target.Os
+
+pub(parent) unsafe extern fn accept(socket: i32, from: *mut u8, len: *mut u32) -> i32
+pub(parent) unsafe extern fn bind(socket: i32, to: *mut u8, len: u32) -> i32
+pub(parent) unsafe extern fn connect(socket: i32, to: *mut u8, len: u32) -> i32
+pub(parent) unsafe extern fn getpeername(socket: i32, into: *mut u8, len: *mut u32) -> i32
+pub(parent) unsafe extern fn getsockname(socket: i32, into: *mut u8, len: *mut u32) -> i32
+pub(parent) unsafe extern fn getsockopt(
+    socket: i32,
+    level: i32,
+    option: i32,
+    into: *mut i32,
+    len: *mut u32,
+) -> i32
+pub(parent) unsafe extern fn listen(socket: i32, waiting_max: i32) -> i32
+pub(parent) unsafe extern fn recv(socket: i32, into: *mut u8, len: usize, flags: i32) -> isize
+pub(parent) unsafe extern fn send(socket: i32, from: *u8, len: usize, flags: i32) -> isize
+pub(parent) unsafe extern fn setsockopt(
+    socket: i32,
+    level: i32,
+    option: i32,
+    value: *i32,
+    len: u32,
+) -> i32
+pub(parent) unsafe extern fn shutdown(socket: i32, how: i32) -> i32
+pub(parent) unsafe extern fn socket(family: i32, kind: i32, protocol: i32) -> i32

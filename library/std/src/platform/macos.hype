@@ -194,14 +194,8 @@ pub(parent) unsafe fn signal(word: *mut u64) {
     unsafe { c.dispatch_semaphore_signal(usize.from(word.read())) }.drop()
 }
 
-pub(parent) unsafe fn wait_signal(word: *mut u64, ns: Option[i64]) {
-    unsafe {
-        let until = match ns {
-            Some(ns) => c.dispatch_time(0, ns),
-            None => DISPATCH_TIME_FOREVER,
-        }
-        c.dispatch_semaphore_wait(usize.from(word.read()), until).drop()
-    }
+pub(parent) unsafe fn wait_signal(word: *mut u64) {
+    unsafe { c.dispatch_semaphore_wait(usize.from(word.read()), DISPATCH_TIME_FOREVER).drop() }
 }
 
 /// How many processors the program may run on.

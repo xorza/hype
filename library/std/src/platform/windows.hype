@@ -4,7 +4,6 @@
 
 @when(target.os == Os.Windows) module
 
-use core.cmp.min
 use core.io_error.IoError
 use core.iter.Iterator
 use core.panic.assert
@@ -463,13 +462,8 @@ pub(parent) unsafe fn signal(word: *mut u64) {
     unsafe { kernel32.SetEvent(word.cast().read()) }.drop()
 }
 
-pub(parent) unsafe fn wait_signal(word: *mut u64, ns: Option[i64]) {
-    let ms = match ns {
-        // Not before the time is up. A longer wait than it takes ends for no reason.
-        Some(ns) => u32.from(min((ns - 1) / 1_000_000 + 1, 1_000_000_000)),
-        None => INFINITE,
-    }
-    unsafe { kernel32.WaitForSingleObject(word.cast().read(), ms) }.drop()
+pub(parent) unsafe fn wait_signal(word: *mut u64) {
+    unsafe { kernel32.WaitForSingleObject(word.cast().read(), INFINITE) }.drop()
 }
 
 /// How many processors the program may run on.

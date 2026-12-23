@@ -150,7 +150,7 @@ export enum Intrinsic {
 }
 
 /// The words `start_data` gives.
-export comptime START_WORDS: u64 = 6
+export comptime START_WORDS: u64 = 7
 
 impl Intrinsic {
     /// The intrinsic of the name `name` declared in a module, `owner` `None`, or in the
