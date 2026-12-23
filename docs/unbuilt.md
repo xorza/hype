@@ -66,6 +66,11 @@ what is never written there.
   [2%](research/2026-12-23-optimizing-backend.md#what-each-optimization-is-worth), so the
   [backend](../compiler/hype/ir/AGENTS.md) does without.
 
+## Benches
+
+- **A bench is `bench "name" fn(heap: Heap) { }`, as a test is written**, and `bench` in a condition is whether they are built.
+  It waits for the first who needs one. Refused: a function under a marker, a second form for what a test already has.
+
 ## More targets
 
 - **No target is planned past the four there are.** Refused: WebAssembly, where a raw pointer and `syscall` mean nothing.

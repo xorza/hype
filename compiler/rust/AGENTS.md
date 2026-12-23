@@ -72,8 +72,10 @@ Decisions:
   `#![no_std]` over `alloc`**, with `extern crate std` in its tests alone, so a file read, a
   clock or a thread in a stage fails to compile. The driver reads each file and hands over its text, as
   [sans-I/O](https://sans-io.readthedocs.io/) libraries are built, and a stage runs the same in a
-  test, in the compiler and wherever the compiler is ported. Refused: `std` with a rule against
-  using its I/O, which nothing holds.
+  test, in the compiler and wherever the compiler is ported. It leaves out `HashMap` as well, whose
+  order changes from run to run, in a compiler that has to write the same bytes. Refused: `std` with
+  a list of clippy's [`disallowed-types`](https://doc.rust-lang.org/clippy/lint_configuration.html#disallowed-types),
+  which names each and misses the next.
 - **No unsafe code**: `unsafe_code = "forbid"` in the workspace lints, which no `allow` inside a
   crate lifts. A table that would want it takes the bounds check.
 
