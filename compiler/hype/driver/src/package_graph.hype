@@ -5,7 +5,7 @@ use collections.interner.StrInterner
 use folder.Folder
 use load_error.{LoadError, broken}
 use manifest.choice.{Choice, Conflict, Fetched, Naming, Unchosen}
-use manifest.dependency.{Dependency, PathBase, Source}
+use manifest.dependency.{Dependency, Source, StatedBy}
 use manifest.error.ManifestError
 use manifest.folder_path.within
 use manifest.package.{MANIFEST_FILE, Manifest, Standing}
@@ -70,7 +70,7 @@ pub struct WorkspaceNode {
     pub folder: Folder,
     pub source: SourceFile,
     /// `None` where the file has errors.
-    stated: Option[Workspace],
+    pub stated: Option[Workspace],
 }
 
 /// Where a package in a folder says another is.
@@ -93,10 +93,8 @@ struct Taken {
 comptime UNKNOWN: usize = 0xffff_ffff
 
 impl PackageGraph {
-    /// The packages in the folders `built`, and every one they depend on.
-    pub fn resolve(heap: Heap, built: &[String]) -> Result[PackageGraph, LoadError]
-            uses Clock, Env, Fs, Out, Processes {
-        mut graph = PackageGraph(
+    pub fn new(heap: Heap) -> PackageGraph {
+        PackageGraph(
             heap:,
             roots: Vec.new(heap),
             nodes: Vec.new(heap),
@@ -107,6 +105,12 @@ impl PackageGraph {
             workspace_places: Map.new(heap),
             symbols: StrInterner.new(heap),
         )
+    }
+
+    /// The packages in the folders `built`, and every one they depend on.
+    pub fn resolve(heap: Heap, built: &[String]) -> Result[PackageGraph, LoadError]
+            uses Clock, Env, Fs, Out, Processes {
+        mut graph = PackageGraph.new(heap)
         for folder in built {
             let root = graph.reach(Folder.asked(heap, folder.as_str())?)
             graph.roots.push(root)
@@ -119,8 +123,18 @@ impl PackageGraph {
         Ok(graph.move())
     }
 
+    /// What the text of a dependency's name is.
+    pub fn label(self: &Self, dependency: &Dependency) -> &Str {
+        self.symbols.text(dependency.name)
+    }
+
+    /// What a workspace's file states, which has no error.
+    pub fn whole_workspace(self: &Self, workspace: usize) -> &Workspace {
+        self.workspaces[workspace].stated.as_ref() else { panic("it is required") }
+    }
+
     /// The node of the package in `folder`, which is read where it is new.
-    fn reach(self: &mut Self, folder: Folder) -> usize
+    pub fn reach(self: &mut Self, folder: Folder) -> usize
             uses Fs {
         if self.places.get(&folder.real) is Some(place) {
             return *place
@@ -181,9 +195,9 @@ impl PackageGraph {
         let node = &self.nodes[node]
         let dependency = node.manifest.as_ref()?.dependencies().get(nth)?
         Some(match &dependency.source {
-            .Folder(path:, base:) => {
-                let from = match *base {
-                    .Package => &node.folder,
+            .Folder(path) => {
+                let from = match dependency.stated_by {
+                    .Itself => &node.folder,
                     .Workspace => match node.workspace {
                         Some(workspace) => &self.workspaces[workspace].folder,
                         None => { panic("a member's manifest alone is read with a workspace") },
@@ -196,7 +210,7 @@ impl PackageGraph {
     }
 
     /// The node of the package at `path`, which is one with an error where nothing is there.
-    fn reach_path(self: &mut Self, path: String) -> usize
+    pub fn reach_path(self: &mut Self, path: String) -> usize
             uses Fs {
         match Folder.at(self.heap, path.as_str()) {
             Ok(folder) => self.reach(folder.move()),
@@ -258,7 +272,7 @@ impl PackageGraph {
         }
     }
 
-    fn add_workspace(self: &mut Self, folder: Folder) -> Result[usize, LoadError]
+    pub fn add_workspace(self: &mut Self, folder: Folder) -> Result[usize, LoadError]
             uses Fs {
         let heap = self.heap
         let (at:, shown:) = folder.file(heap, WORKSPACE_FILE)
@@ -371,7 +385,7 @@ impl PackageGraph {
     }
 
     /// The nodes of every member of what is built, or that of the one package.
-    fn members(self: &mut Self, workspace: Option[usize]) -> Result[Vec[usize], LoadError]
+    pub fn members(self: &mut Self, workspace: Option[usize]) -> Result[Vec[usize], LoadError]
             uses Fs {
         let heap = self.heap
         let place = workspace else { return Ok(Vec.from_slice(heap, self.roots.as_slice())) }
@@ -412,7 +426,7 @@ impl PackageGraph {
         let pins = self.pins() else { return Ok(Vec.new(heap)) }
         for pin in pins {
             match &pin.source {
-                .Folder(path:, ..) => paths.push(join(heap, above.shown.as_str(), path.as_str())),
+                .Folder(path) => paths.push(join(heap, above.shown.as_str(), path.as_str())),
                 .Repository(release) => {
                     let by = taken.root.as_str()
                     held(heap, by, taken.choice.add_pin(release, by))?
@@ -434,7 +448,7 @@ impl PackageGraph {
     }
 
     /// Holds that a package in a folder has a manifest with no error, as a choice needs each.
-    fn require(self: &mut Self, node: usize) -> Result[(), LoadError] {
+    pub fn require(self: &mut Self, node: usize) -> Result[(), LoadError] {
         let heap = self.heap
         if self.nodes[node].manifest is None {
             let source = self.nodes[node].take_source()?
@@ -449,7 +463,7 @@ impl PackageGraph {
     }
 
     /// The manifest of a package in a folder, which has no error.
-    fn whole_manifest(self: &Self, node: usize) -> &Manifest {
+    pub fn whole_manifest(self: &Self, node: usize) -> &Manifest {
         self.nodes[node].manifest.as_ref() else { panic("it is required") }
     }
 
@@ -462,7 +476,7 @@ impl PackageGraph {
 
     /// Reads the package at `origin`, which the manifest `by` asks for: `repository` is the folder of its
     /// repository.
-    fn read_release(
+    pub fn read_release(
         self: &mut Self,
         repository: &Str,
         origin: &Origin,
@@ -481,7 +495,13 @@ impl PackageGraph {
         let path = join(heap, real.as_str(), MANIFEST_FILE)
         if !exists(heap, path.as_str())? {
             let folder = String.from(heap, origin.folder.as_str())
-            fail unusable(heap, origin, by, ReleaseError.NoPackage(folder.move()))
+            fail unusable(
+                heap,
+                by,
+                origin.repository.as_str(),
+                Some(origin.at),
+                ReleaseError.NoPackage(folder.move()),
+            )
         }
         let source = read(heap, path.move())?
         let manifest = self.manifest(&source, workspace)
@@ -632,9 +652,9 @@ impl PackageGraph {
         for dependency in manifest.dependencies() {
             needs.push(match &dependency.source {
                 .Repository(release) => taken.node(release.name.text.as_str()),
-                .Folder(path:, base:) => {
-                    let from = match *base {
-                        .Package => origin.folder.as_str(),
+                .Folder(path) => {
+                    let from = match dependency.stated_by {
+                        .Itself => origin.folder.as_str(),
                         .Workspace => fetched.workspace.as_str(),
                     }
                     let folder = within(heap, from, path.as_str()) else {
@@ -653,6 +673,14 @@ impl PackageGraph {
 }
 
 impl PackageNode {
+    /// The text of its manifest, which has no error.
+    pub fn text(self: &Self) -> &Str {
+        match &self.source {
+            Some(Ok(source)) => source.text(),
+            _ => { panic("it is read") },
+        }
+    }
+
     /// The text of its manifest, which is asked for once.
     pub fn take_source(self: &mut Self) -> Result[SourceFile, LoadError] {
         let source = replace(&mut self.source, None) else { panic("it is taken once") }

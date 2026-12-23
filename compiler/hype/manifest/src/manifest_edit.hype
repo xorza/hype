@@ -1,0 +1,179 @@
+//! Changes to the text of a manifest or of a workspace's file, at the places its tree gives, so what a
+//! person wrote beside them stays. Each is of a file with no error, and gives a text that is still to
+//! be formatted.
+
+use content_hash.ContentHash
+use source.span.Span
+use std.alloc.Heap
+use std.panic.{assert, panic}
+use std.string.String
+use std.vec.Vec
+use syntax.ast.Ast
+use syntax.node.NodeId
+use syntax.token.TokenKind
+use syntax.tokens.token_text
+use version.Version
+
+/// The key that both files state what they depend on by.
+comptime DEPENDENCIES: &Str = "dependencies"
+
+/// A dependency that takes another release: the one whose name is written at `at`.
+pub struct Moved { pub at: Span, pub version: Version, pub hash: ContentHash }
+
+/// The text with one dependency more, the last: `entry` is all of it, `json: (path: "../json")`.
+pub fn with_dependency(heap: Heap, text: &Str, entry: &Str) -> String {
+    let ast = Ast.parse_manifest(heap, text)
+    let value = value_of(&ast, text, DEPENDENCIES) else {
+        let line = if text.is_empty() || text.ends_with('\n') { "" } else { "\n" }
+        return String.from(heap, "${text}${line}${DEPENDENCIES} = (${entry})\n")
+    }
+    let end = ast.span(text, value).end - 1
+    mut edited = String.new(heap)
+    let from = match ast.node(value) {
+        .Tuple(fields) => {
+            let fields = ast.list(fields)
+            let last = fields[fields.len() - 1]
+            let after = ast.span(text, last).end
+            edited.append(&text[..after])
+            // What follows it is a comma, a comment, or the end.
+            if !is_before_comma(&ast, last) {
+                edited.append(",")
+            }
+            after
+        },
+        _ => 0,
+    }
+    edited.append(&text[from..end])
+    edited.append("\n${entry}\n${&text[end..]}")
+    edited
+}
+
+fn is_before_comma(ast: &Ast, node: NodeId) -> bool {
+    mut is_next = false
+    for id in ast.tokens().ids() {
+        if is_next {
+            return ast.tokens().get(id).kind == TokenKind.Comma
+        }
+        is_next = id == ast.last_token(node)
+    }
+    false
+}
+
+/// The value of a key, where the file has it.
+fn value_of(ast: &Ast, text: &Str, wanted: &Str) -> Option[NodeId] {
+    let entries = match ast.node(ast.root()) {
+        .Manifest(entries) => entries,
+        _ => { panic("the tree is a manifest's") },
+    }
+    for entry in ast.list(entries) {
+        if ast.node(*entry) is .Entry(key:, value:) {
+            if token_text(ast.tokens(), text, key) == wanted {
+                return Some(value)
+            }
+        }
+    }
+    None
+}
+
+/// The text with other releases of some of its dependencies, `moved`, in the order they are written.
+pub fn with_releases(heap: Heap, text: &Str, moved: &[Moved]) -> String {
+    let ast = Ast.parse_manifest(heap, text)
+    let value = value_of(&ast, text, DEPENDENCIES) else { panic("it has dependencies") }
+    let dependencies = match ast.node(value) {
+        .Tuple(fields) => ast.list(fields),
+        _ => { panic("it has dependencies") },
+    }
+    mut edited = String.new(heap)
+    mut done = 0_usize
+    mut next = 0_usize
+    for dependency in dependencies {
+        if next == moved.len() {
+            break
+        }
+        let one = &moved[next]
+        let (name:, value:) = match ast.node(*dependency) {
+            .Labeled(name:, value:) => (name:, value:),
+            _ => { panic("the file has no error") },
+        }
+        if ast.tokens().span(text, name) != one.at {
+            continue
+        }
+        next += 1
+        let fields = match ast.node(value) {
+            .Tuple(fields) => ast.list(fields),
+            _ => { panic("it is of a repository") },
+        }
+        for field in fields {
+            let (name:, value:) = match ast.node(*field) {
+                .Labeled(name:, value:) => (name:, value:),
+                _ => { panic("the file has no error") },
+            }
+            let written = match token_text(ast.tokens(), text, name) {
+                "tag" => String.from(heap, "\"v${one.version}\""),
+                "hash" => String.from(heap, "\"${one.hash}\""),
+                _ => { continue },
+            }
+            let span = ast.span(text, value)
+            edited.append("${&text[done..span.start]}${written}")
+            done = span.end
+        }
+    }
+    assert(next == moved.len())
+    edited.append(&text[done..])
+    edited
+}
+
+@test
+fn a_dependency_is_added_after_the_others(heap: Heap) {
+    let texts = [
+        (text: "name = \"a.b\"", edited: "name = \"a.b\"\ndependencies = (x: 1)\n"),
+        (text: "a = 1\n", edited: "a = 1\ndependencies = (x: 1)\n"),
+        (text: "dependencies = ()\na = 1\n", edited: "dependencies = (\nx: 1\n)\na = 1\n"),
+        (text: "dependencies = (y: 2)\n", edited: "dependencies = (y: 2,\nx: 1\n)\n"),
+        (text: "dependencies = (y: 2,)\n", edited: "dependencies = (y: 2,\nx: 1\n)\n"),
+        // A comment stays with what it is beside.
+        (
+            text: "dependencies = (\n    y: (2, 3) // why\n    // more\n) // end\n",
+            edited: "dependencies = (\n    y: (2, 3), // why\n    // more\n\nx: 1\n) // end\n",
+        ),
+    ]
+    for one in &texts {
+        assert(with_dependency(heap, one.text, "x: 1").as_str() == one.edited)
+    }
+}
+
+/// Where the name of a dependency is, that `start` starts with.
+fn name_at(text: &Str, start: &Str) -> Span {
+    let start = text.find(start) else { panic("it is there") }
+    Span(start:, end: start + 1)
+}
+
+@test
+fn a_release_is_written_over_the_one_before(heap: Heap) {
+    let text = """
+        // The game.
+        dependencies = (
+            a: (git: "g", tag: "v1.0.0", hash: "h"), // kept
+            b: (hash: "h", git: "g", tag: "v1.0.0"),
+            c: (git: "g", tag: "v1.0.0", hash: "h"),
+        )
+
+        """
+    let hash = ContentHash.of(heap, &[])
+    let version = Version.new("1.10.0") else { panic("a version") }
+    let moved = [
+        Moved(at: name_at(text, "a: ("), version:, hash:),
+        Moved(at: name_at(text, "b: ("), version:, hash:),
+    ]
+    let expected = String.from(heap, """
+        // The game.
+        dependencies = (
+            a: (git: "g", tag: "v1.10.0", hash: "${hash}"), // kept
+            b: (hash: "${hash}", git: "g", tag: "v1.10.0"),
+            c: (git: "g", tag: "v1.0.0", hash: "h"),
+        )
+
+        """)
+    assert(with_releases(heap, text, &moved) == expected)
+    assert(with_releases(heap, text, &[]).as_str() == text)
+}

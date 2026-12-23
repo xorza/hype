@@ -60,6 +60,14 @@ impl CommitId {
 }
 
 impl At {
+    /// The one written as `text`: a version's tag, or a commit's full name.
+    pub fn of_text(text: &Str) -> Option[Self] {
+        if Version.of_tag(text) is Some(version) {
+            return Some(At.Tag(version))
+        }
+        Some(At.Commit(CommitId.new(text)?))
+    }
+
     /// As the name of a file has it: a tag, or the first digits of a commit.
     pub fn shown(self: &Self, heap: Heap) -> String {
         let whole = String.from(heap, *self)
@@ -233,13 +241,19 @@ fn read_field[T](
     given.move()
 }
 
+/// The characters of ASCII that
+/// [no address has](https://www.rfc-editor.org/rfc/rfc3986#appendix-A).
+comptime NO_ADDRESS: Array[char, 9] = ['"', '\\', '<', '>', '^', '`', '{', '|', '}']
+
 /// Whether `text` is an address by a transport that no one between can change what is read by. So none
 /// starts with a `-`, which `git` would take for an option.
-fn is_repository(text: &Str) -> bool {
+pub fn is_repository(text: &Str) -> bool {
     let rest = text.strip_prefix("https://") else {
         text.strip_prefix("ssh://") else { return false }
     }
     !rest.is_empty() &&
         !rest.starts_with('/') &&
-        rest.as_bytes().iter().all(|byte| *byte > 0x20 && *byte < 0x7f)
+        // What an address is written with, so it stands in a string as it is.
+        rest.as_bytes().iter().all(|byte| *byte > 0x20 && *byte < 0x7f) &&
+        !NO_ADDRESS.iter().any(|no| rest.contains(*no))
 }

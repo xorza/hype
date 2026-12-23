@@ -1,6 +1,7 @@
 //! The compiler, written in Hype. It reads the command line and the files, and runs the compiler's
 //! stages in order; no stage does I/O.
 
+use add_run.add
 use asked
 use collections.table.Table
 use command
@@ -34,6 +35,7 @@ use syntax.syntax_errors.render_errors
 use target.platform.Target
 use test_run
 use test_run.PackageTests
+use update_run.update
 
 /// The status of a command that failed, and that of a command line that is none.
 comptime FAILURE: u8 = 1
@@ -69,6 +71,8 @@ fn main(heap: Heap) -> u8
                 Err(error) => not_read(heap, &error),
             }
         },
+        Ok(.Add(wanted)) => ended(heap, add(heap, wanted)),
+        Ok(.Update(labels)) => ended(heap, update(heap, labels)),
         Ok(.Help) => {
             print_all(USAGE)
             0
@@ -114,6 +118,15 @@ fn check(heap: Heap, package: &Str, target: Target, dump: Option[Dump]) -> u8
     }
     print_all(form.as_str())
     0
+}
+
+/// Prints why a manifest was not changed, where it was not, and gives the status.
+fn ended(heap: Heap, done: Result[(), LoadError]) -> u8
+        uses Out {
+    match &done {
+        Ok(_) => 0,
+        Err(error) => not_read(heap, error),
+    }
 }
 
 /// Prints why a package was not read, and gives the status of that.

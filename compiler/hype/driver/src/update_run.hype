@@ -1,0 +1,168 @@
+//! `update`: the dependencies of the package or the workspace in the current folder, each at the newest
+//! version of its repository.
+
+use add_run.write_formatted
+use cache.Cache
+use edit_error.EditError
+use listing.{Listing, Stating}
+use load_error.LoadError
+use manifest.choice.Conflict
+use manifest.content_hash.ContentHash
+use manifest.dependency.StatedBy
+use manifest.manifest_edit.{Moved, with_releases}
+use manifest.release.{At, Origin}
+use manifest.version.Version
+use releases.Releases
+use source.span.Span
+use std.alloc.Heap
+use std.clock.Clock
+use std.cmp.{Eq, Ord}
+use std.env.Env
+use std.fs.Fs
+use std.iter.Iterator
+use std.map.Map
+use std.out.Out
+use std.panic.panic
+use std.process.Processes
+use std.string.String
+use std.vec.Vec
+use streams.{print_all, tell}
+
+/// A dependency that may move: one of a repository, at a tag.
+struct Candidate { label: String, name: String, at: Span, origin: Origin, version: Version }
+
+/// What a file's text becomes.
+struct Edited { path: String, text: String }
+
+/// Moves the dependencies named `labels`, or every one, to the newest versions, in each manifest of the
+/// workspace. One that names a commit, and a pin, stay, which is told. Every text is made before one is
+/// written.
+pub fn update(heap: Heap, labels: &[&Str]) -> Result[(), LoadError]
+        uses Clock, Env, Fs, Out, Processes {
+    mut listing = Listing.read(heap, ".")?
+    for label in labels {
+        let is_known = listing.files.iter().any(|file| listing.has_label(*file, *label))
+        if !is_known {
+            fail LoadError.Edit(
+                path: listing.path(heap, listing.here),
+                cause: EditError.NoDependency(String.from(heap, *label)),
+            )
+        }
+    }
+    let cache = Cache.open(heap)?
+    mut releases = Releases.new(heap, &cache)
+    mut newest: Map[String, Option[Version]] = Map.new(heap)
+    mut hashes: Map[String, ContentHash] = Map.new(heap)
+    mut edited: Vec[Edited] = Vec.new(heap)
+    mut moves = String.new(heap)
+    mut stays = String.new(heap)
+    for nth in 0..listing.files.len() {
+        let file = listing.files[nth]
+        let path = listing.path(heap, file)
+        mut moved: Vec[Moved] = Vec.new(heap)
+        for one in candidates(heap, &listing, file, labels, &mut stays) {
+            let Candidate(label:, name:, at:, origin:, version:) = one.move()
+            let repository = origin.repository.as_str()
+            if newest.get(&origin.repository) is None {
+                let latest = releases.newest(repository, path.as_str())?
+                newest.insert(String.from(heap, repository), latest).drop()
+            }
+            let latest = *(newest.get(&origin.repository) else { panic("it is kept") }) else {
+                continue
+            }
+            if latest <= version {
+                continue
+            }
+            if hashes.get(&origin.repository) is None {
+                let hash = releases.hash(repository, At.Tag(latest), path.as_str())?
+                hashes.insert(String.from(heap, repository), hash).drop()
+            }
+            let hash = *(hashes.get(&origin.repository) else { panic("it is kept") })
+            let origin = Origin(
+                repository: String.from(heap, repository),
+                folder: String.from(heap, origin.folder.as_str()),
+                at: At.Tag(latest),
+                hash:,
+            )
+            let manifest = listing.release(heap, &mut releases, &origin, path.as_str())?
+            let found = manifest.name().text.as_str()
+            if found != name.as_str() {
+                fail LoadError.Conflict(
+                    root: String.from(heap, path.as_str()),
+                    conflict: Conflict.OtherName(
+                        name: name.move(),
+                        found: String.from(heap, found),
+                        by: String.from(heap, path.as_str()),
+                    ),
+                )
+            }
+            moves.append("${path}: ${label} v${version} -> v${latest} of `${origin.repository}`\n")
+            moved.push(Moved(at:, version: latest, hash:))
+        }
+        if !moved.is_empty() {
+            let text = with_releases(heap, listing.text(file), moved.as_slice())
+            edited.push(Edited(path: path.move(), text: text.move()))
+        }
+    }
+    for one in &edited {
+        write_formatted(heap, one.path.as_str(), one.text.as_str())?
+    }
+    tell(stays.as_str())
+    if edited.is_empty() {
+        tell("no dependency has a newer version\n")
+    }
+    print_all(moves.as_str())
+    Ok(())
+}
+
+/// The dependencies that a file states and `labels` name, those that may move. What stays is told to
+/// `stays`.
+fn candidates(
+    heap: Heap,
+    listing: &Listing,
+    file: Stating,
+    labels: &[&Str],
+    stays: &mut String,
+) -> Vec[Candidate] {
+    let path = listing.path(heap, file)
+    mut candidates: Vec[Candidate] = Vec.new(heap)
+    for one in listing.dependencies(file) {
+        let label = listing.graph.label(one)
+        let is_named = labels.contains(&label)
+        // What the workspace states is moved in its own file.
+        if !is_named && !labels.is_empty() || one.stated_by == StatedBy.Workspace {
+            continue
+        }
+        match &one.source {
+            .Repository(release) => {
+                match release.origin.at {
+                    .Tag(version) => candidates.push(
+                        Candidate(
+                            label: String.from(heap, label),
+                            name: String.from(heap, release.name.text.as_str()),
+                            at: one.at,
+                            origin: release.origin.copy(heap),
+                            version:,
+                        ),
+                    ),
+                    .Commit(_) => {
+                        let at = release.origin.at.shown(heap)
+                        stays.append("${path}: ${label} stays at the commit ${at}\n")
+                    },
+                }
+            },
+            .Folder(folder) => {
+                if is_named {
+                    stays.append("${path}: ${label} stays, as it lies in `${*folder}`\n")
+                }
+            },
+        }
+    }
+    for pin in listing.pins(file) {
+        let label = listing.graph.label(pin)
+        if labels.is_empty() || labels.contains(&label) {
+            stays.append("${path}: the pin of ${label} stays\n")
+        }
+    }
+    candidates
+}

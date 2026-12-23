@@ -4,6 +4,7 @@
 use load_error.LoadError
 use manifest.content_hash.ContentFile
 use manifest.release.At
+use manifest.version.Version
 use portable_name.PortableNames
 use release_error.ReleaseError
 use std.alloc.Heap
@@ -150,6 +151,49 @@ impl Git {
         self.asked(scratch, &["init", "--quiet", "--bare", "--template=", scratch])?.drop()
     }
 
+    /// The versions that a repository has a tag of, in no order: any other tag is passed over.
+    pub fn versions(
+        self: &Self,
+        scratch: &Str,
+        repository: &Str,
+    ) -> Result[Vec[Version], ReleaseError]
+            uses Processes {
+        self.make(scratch)?
+        mut args = self.transport(scratch, repository)?
+        args.push_all(&["ls-remote", "--quiet", "--tags", "--refs", repository])
+        let output = self.asked(scratch, args.as_slice())?
+        mut versions: Vec[Version] = Vec.new(self.heap)
+        // `0a1b…\trefs/tags/v1.4.0`, a line for each. A name that is not UTF-8 is no version's.
+        mut start = 0_usize
+        for end in 0..output.len() {
+            if output[end] != 0x0a {
+                continue
+            }
+            let line = Str.from_bytes(&output[start..end])
+            start = end + 1
+            let (before: _, after: tag) = (line else "").split_once("\trefs/tags/") else {
+                continue
+            }
+            if Version.of_tag(tag) is Some(version) {
+                versions.push(version)
+            }
+        }
+        Ok(versions.move())
+    }
+
+    /// The options, before the command, by which a server is reached.
+    fn transport(self: &Self, scratch: &Str, repository: &Str) -> Result[Vec[&Str], ReleaseError]
+            uses Processes {
+        mut options: Vec[&Str] = Vec.new(self.heap)
+        // `ssh` asks for a password by itself, unless who set it up says how it is run.
+        if repository.starts_with("ssh://") &&
+                self.is_ssh_free &&
+                !self.run(scratch, &["config", "--get", "core.sshCommand"])?.is_well() {
+            options.push_all(&["-c", "core.sshCommand=ssh -o BatchMode=yes -o ConnectTimeout=30"])
+        }
+        Ok(options.move())
+    }
+
     /// Fetches commits, and gives what each is called in `scratch`.
     fn fetch(
         self: &Self,
@@ -176,14 +220,7 @@ impl Git {
                 },
             }
         }
-        // `ssh` asks for a password by itself, unless who set it up says how it is run.
-        let is_ssh_free = repository.starts_with("ssh://") &&
-            self.is_ssh_free &&
-            !self.run(scratch, &["config", "--get", "core.sshCommand"])?.is_well()
-        mut args: Vec[&Str] = Vec.new(heap)
-        if is_ssh_free {
-            args.push_all(&["-c", "core.sshCommand=ssh -o BatchMode=yes -o ConnectTimeout=30"])
-        }
+        mut args = self.transport(scratch, repository)?
         args.push_all(&["fetch", "--quiet", "--no-tags", "--no-recurse-submodules"])
         let common = args.len()
         args.push(match extent {

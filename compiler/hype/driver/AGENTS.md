@@ -23,4 +23,7 @@ of a package is taken is [`manifest`](../manifest/)'s, which does no I/O: it say
   [`GIT_ALLOW_PROTOCOL`](https://git-scm.com/docs/git#Documentation/git.txt-GITALLOWPROTOCOL) says otherwise; no
   prompt, no hook, no submodule, and an end to a connection that stands still. Its words are printed less what would move
   a terminal's cursor, as a server's are among them.
+- **A command changes a manifest as text**, at the places its tree gives, and `fmt` lays it out, so what a person wrote
+  beside an entry stays. Refused: a manifest printed anew from what it states, which has no comments. Every text of an
+  `update` is made, and each release read, before a file is written, so one that cannot be used changes nothing.
 - **Bounds**: 1,024 packages in a build, 64 MiB of `.hype` files in a repository.

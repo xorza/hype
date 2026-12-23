@@ -5,9 +5,11 @@ use git.Git
 use load_error.LoadError
 use manifest.content_hash.ContentHash
 use manifest.release.{At, Origin}
+use manifest.version.Version
 use release_error.ReleaseError
 use std.alloc.Heap
 use std.clock.Clock
+use std.cmp.Ord
 use std.env.Env
 use std.fs.Fs
 use std.map.Map
@@ -16,6 +18,7 @@ use std.panic.panic
 use std.path.join
 use std.process.Processes
 use std.string.String
+use std.vec.Vec
 use streams.tell
 
 pub struct Releases {
@@ -41,33 +44,75 @@ impl Releases {
         }
         let (folder:, is_kept:) = self.cache.files(origin.hash)?
         if !is_kept {
-            self.fetch(origin, by)?
+            let stated = Some(origin.hash)
+            self.fetch(origin.repository.as_str(), origin.at, stated, by)?.drop()
         }
         self.folders.insert(origin.hash, String.from(heap, folder.as_str())).drop()
         Ok(folder.move())
     }
 
-    fn fetch(self: &mut Self, origin: &Origin, by: &Str) -> Result[(), LoadError]
+    /// The hash of what a repository holds at a commit, which is in the cache after this.
+    pub fn hash(
+        self: &mut Self,
+        repository: &Str,
+        at: At,
+        by: &Str,
+    ) -> Result[ContentHash, LoadError]
+            uses Clock, Env, Fs, Out, Processes {
+        self.fetch(repository, at, None, by)
+    }
+
+    /// The highest version that a repository has a tag of. `by` is the manifest it is asked for.
+    pub fn newest(self: &mut Self, repository: &Str, by: &Str) -> Result[Option[Version], LoadError]
+            uses Env, Fs, Processes {
+        let heap = self.heap
+        self.find_git()?
+        let git = self.git.as_ref() else { panic("it is found") }
+        let versions: Vec[Version] = self.cache.with_scratch(|scratch| {
+            match git.versions(join(heap, scratch, "git").as_str(), repository) {
+                Ok(versions) => Ok(versions.move()),
+                Err(cause) => fail unusable(heap, by, repository, None, cause.move()),
+            }
+        })?
+        mut newest: Option[Version] = None
+        for version in &versions {
+            if newest is None || newest is Some(known) && *version > known {
+                newest = Some(*version)
+            }
+        }
+        Ok(newest)
+    }
+
+    /// Puts what a repository holds at a commit in the cache, and gives its hash, which is to be `stated`
+    /// where one is.
+    fn fetch(
+        self: &mut Self,
+        repository: &Str,
+        at: At,
+        stated: Option[ContentHash],
+        by: &Str,
+    ) -> Result[ContentHash, LoadError]
             uses Clock, Env, Fs, Out, Processes {
         let heap = self.heap
-        let repository = origin.repository.as_str()
         self.find_git()?
         let git = self.git.as_ref() else { panic("it is found") }
         let cache = self.cache
-        tell(String.from(heap, "fetching `${repository}` ${origin.at}\n").as_str())
+        tell(String.from(heap, "fetching `${repository}` ${at}\n").as_str())
         cache.with_scratch(|scratch| {
             let place = join(heap, scratch, "git")
-            let cause = match git.files(place.as_str(), repository, origin.at) {
+            let cause = match git.files(place.as_str(), repository, at) {
                 Ok(files) => {
                     let found = ContentHash.of(heap, files.as_slice())
-                    if found == origin.hash {
-                        return cache.keep_files(scratch, found, files.as_slice())
+                    let stated = stated else found
+                    if found == stated {
+                        cache.keep_files(scratch, found, files.as_slice())?
+                        return Ok(found)
                     }
-                    ReleaseError.OtherContent(stated: origin.hash, found:)
+                    ReleaseError.OtherContent(stated:, found:)
                 },
                 Err(cause) => cause.move(),
             }
-            fail unusable(heap, origin, by, cause.move())
+            fail unusable(heap, by, repository, Some(at), cause.move())
         })
     }
 
@@ -90,7 +135,7 @@ impl Releases {
                     cache.keep_history(scratch, repository, origin.at, other, holds)?
                     Ok(holds)
                 },
-                Err(cause) => fail unusable(heap, origin, by, cause.move()),
+                Err(cause) => fail unusable(heap, by, repository, Some(origin.at), cause.move()),
             }
         })
     }
@@ -104,12 +149,18 @@ impl Releases {
     }
 }
 
-/// The error of a release that cannot be used.
-pub fn unusable(heap: Heap, origin: &Origin, by: &Str, cause: ReleaseError) -> LoadError {
+/// The error of a repository that cannot be used, at a commit or whichever.
+pub fn unusable(
+    heap: Heap,
+    by: &Str,
+    repository: &Str,
+    at: Option[At],
+    cause: ReleaseError,
+) -> LoadError {
     LoadError.Release(
         by: String.from(heap, by),
-        repository: String.from(heap, origin.repository.as_str()),
-        at: origin.at,
+        repository: String.from(heap, repository),
+        at:,
         cause: cause.move(),
     )
 }

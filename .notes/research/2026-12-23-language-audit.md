@@ -172,8 +172,8 @@ addition is compatible. An ambiguity error is preferable to silent redirection. 
 `Type.method` on a collision and classify a new collision as breaking. The cost is that some additions require a
 new package name. [Cargo also treats inherent additions as potentially breaking](https://doc.rust-lang.org/cargo/reference/semver.html#possibly-breaking-change-adding-any-inherent-items).
 
-**A package name alone carries too much trust.** The [package proposal](../proposal-packages.md#decisions) says
-two repositories claiming one name fail. Its [risks section](../proposal-packages.md#risks) says the higher
+**A package name alone carries too much trust.** The package proposal says
+two repositories claiming one name fail. Its risks section says the higher
 version silently wins. [Unsafe permission](../../DESIGN.md#unsafe-code) follows the name. A hash verifies the
 selected content but cannot establish that a different source is entitled to that name. Reject conflicting
 origins before comparing versions, with an explicit root pin for a move or fork. For unsafe packages, bind the

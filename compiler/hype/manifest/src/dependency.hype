@@ -20,6 +20,7 @@ pub struct Dependency {
     /// What `use` paths into it start with.
     pub name: Id[Str],
     pub source: Source,
+    pub stated_by: StatedBy,
     /// Where its name is written.
     pub at: Span,
 }
@@ -27,18 +28,19 @@ pub struct Dependency {
 /// Where a package is.
 @derive(Eq)
 pub enum Source {
-    /// In a folder, as written: from `base`, where it is not absolute. The driver finds it.
-    Folder(path: String, base: PathBase),
+    /// In a folder, as written: from that of the file that states it, where it is not absolute. The driver
+    /// finds it.
+    Folder(path: String),
     /// In a repository, which is fetched.
     Repository(release: Release),
 }
 
-/// The folder a dependency's path starts at.
+/// Which file says where a dependency is.
 @derive(Copy, Eq)
-pub enum PathBase {
-    /// The package's own, whose manifest states the path.
-    Package,
-    /// That of the workspace the package is a member of, which states the path.
+pub enum StatedBy {
+    /// The one that names it.
+    Itself,
+    /// That of the workspace, for a member that writes `workspace`.
     Workspace,
 }
 
@@ -126,17 +128,15 @@ impl Dependency {
                     return None
                 }
                 let source = Source.read(reader, value)?
-                return Some(Dependency(name:, source: source.move(), at:))
+                let stated_by = StatedBy.Itself
+                return Some(Dependency(name:, source: source.move(), stated_by:, at:))
             },
         }
         let source = match &shared?.source {
-            .Folder(path:, ..) => Source.Folder(
-                path: String.from(reader.heap, path.as_str()),
-                base: PathBase.Workspace,
-            ),
+            .Folder(path) => Source.Folder(String.from(reader.heap, path.as_str())),
             .Repository(release) => Source.Repository(release.copy(reader.heap)),
         }
-        Some(Dependency(name:, source: source.move(), at:))
+        Some(Dependency(name:, source: source.move(), stated_by: StatedBy.Workspace, at:))
     }
 }
 
@@ -161,9 +161,7 @@ impl Source {
                 ast.node(fields[0]) is .Labeled(name:, value: path) &&
                 token_text(ast.tokens(), text, name) == "path" {
             match string(ast, text, path) {
-                Some(written) => return Some(
-                    Source.Folder(path: String.from(reader.heap, written), base: PathBase.Package),
-                ),
+                Some(written) => return Some(Source.Folder(String.from(reader.heap, written))),
                 None => reader.expected(Form.Text, path),
             }
         } else {

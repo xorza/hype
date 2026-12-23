@@ -1,0 +1,56 @@
+use std.fmt.{Show, Writer}
+use std.string.String
+use std.vec.Vec
+
+/// Why a manifest is not changed.
+pub enum EditError {
+    /// There is no file to change.
+    NoManifest,
+    /// The package `name` is a dependency already, by the name `label`.
+    Known(label: String, name: String),
+    /// Another package is a dependency by the name `label`, here or in the workspace.
+    Taken(label: String),
+    /// What the package's name gives is no name of a dependency.
+    NoName(label: String),
+    /// The repository has no tag of a version.
+    NoVersion(repository: String),
+    /// The repository has several packages, in these folders, and none in its own.
+    Several(repository: String, folders: Vec[String]),
+    /// No dependency has the name.
+    NoDependency(label: String),
+}
+
+impl Show for EditError {
+    fn show(self: &Self, out: &mut Writer) {
+        match self {
+            .NoManifest => {
+                out.put(
+                    "there is no such file: one that says `name = \"owner.package\"` makes a package",
+                )
+            },
+            .Known(label:, name:) => out.write(
+                "`${*name}` is a dependency already, `${*label}`: `hype update ${*label}` moves it to its newest version",
+            ),
+            .Taken(label) => {
+                out.write(
+                    "another dependency has the name `${*label}`: `--as` gives this one its own",
+                )
+            },
+            .NoName(label) => {
+                out.write("`${*label}` is no name of a dependency: `--as` gives it one")
+            },
+            .NoVersion(repository) => out.write(
+                "`${*repository}` has no tag of a version, as `v1.4.0`: `--at` takes a commit",
+            ),
+            .Several(repository:, folders:) => {
+                out.write(
+                    "`${*repository}` has several packages, and the command takes the folder of one:",
+                )
+                for folder in folders {
+                    out.write("\n    ${*folder}")
+                }
+            },
+            .NoDependency(label) => out.write("no dependency has the name `${*label}`"),
+        }
+    }
+}

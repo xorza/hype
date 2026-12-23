@@ -1,6 +1,7 @@
 //! Why a package cannot be read.
 
 use collections.table.Table
+use edit_error.EditError
 use manifest.choice.Conflict
 use manifest.error.ManifestError
 use manifest.release.At
@@ -34,8 +35,10 @@ pub enum LoadError {
     SeveralPrograms(workspace: String, programs: Vec[String]),
     /// What the manifests ask for cannot be given together. `root` is the file whose pins count.
     Conflict(root: String, conflict: Conflict),
-    /// A repository at a commit, which the manifest `by` asks for.
-    Release(by: String, repository: String, at: At, cause: ReleaseError),
+    /// A repository, at a commit where one is asked for, which the manifest `by` names.
+    Release(by: String, repository: String, at: Option[At], cause: ReleaseError),
+    /// A manifest that is not changed as it was asked.
+    Edit(path: String, cause: EditError),
     /// No folder in `PATH` has a `git`.
     NoGit,
     /// The variable that says where the cache lies is not set.
@@ -81,8 +84,13 @@ impl Show for LoadError {
             },
             .Conflict(root:, conflict:) => out.write("${*root}: error: ${*conflict}"),
             .Release(by:, repository:, at:, cause:) => {
-                out.write("${*by}: error: `${*repository}` at ${*at} ${*cause}")
+                out.write("${*by}: error: `${*repository}` ")
+                if *at is Some(at) {
+                    out.write("at ${at} ")
+                }
+                out.write("${*cause}")
             },
+            .Edit(path:, cause:) => out.write("${*path}: error: ${*cause}"),
             .NoGit => {
                 out.put(
                     "error: no `git` in the folders of `PATH`: a package of a repository is fetched by it",

@@ -1,8 +1,12 @@
 //! The command line, parsed once.
 
+use add_run.Wanted
 use codegen.writer.Verify
 use executable.{DebugInfo, ORDINARY, Options}
 use format_run.FormatMode
+use manifest.folder_path.is_inward
+use manifest.release.{At, CommitId, is_repository}
+use manifest.version.Version
 use std.alloc.Heap
 use std.cmp.Eq
 use std.fmt.{Show, Writer}
@@ -49,6 +53,13 @@ pub enum Command {
         /// How many run at once at most: as many as there are processors where no number is given.
         jobs: Option[usize],
     ),
+    /// Make a package of a repository a dependency of what lies in the current folder.
+    Add(wanted: Wanted),
+    /// Move what the current folder's package or workspace depends on to newer versions.
+    Update(
+        /// The dependencies to move: every one where none is named.
+        labels: &[&Str],
+    ),
     Help,
     /// Print the tree of each file named, a manifest's or a module's, after what is wrong with it.
     Syntax(files: &[&Str], is_manifest: bool),
@@ -82,6 +93,14 @@ pub enum UsageError {
     BesideInput(argument: &Str),
     /// What follows `--dump` and is no form of a program.
     UnknownDump(form: &Str),
+    /// An `add` that says nothing to add.
+    NoRepository,
+    /// What is to be added and is no address of a repository.
+    NoAddress(address: &Str),
+    /// What names a package in a repository and is no path to a folder of it.
+    NoFolder(folder: &Str),
+    /// What follows `--at` and is neither a version's tag nor a commit.
+    NoCommit(at: &Str),
     /// What follows `--jobs` and is no number from 1 on.
     NoCount(count: &Str),
 }
@@ -98,6 +117,14 @@ impl Show for UsageError {
             .UnknownTarget(target) => out.write("no target `${target}`"),
             .BesideInput(argument) => { out.write("`--stdin` goes without `${argument}`") },
             .UnknownDump(form) => out.write("no form `${form}`"),
+            .NoRepository => out.put("`add` takes the address of a repository"),
+            .NoAddress(address) => out.write(
+                "`${address}` is no address of a repository, as `https://example.org/mona/json`",
+            ),
+            .NoFolder(folder) => out.write("`${folder}` is no folder inside a repository"),
+            .NoCommit(at) => out.write(
+                "`--at` takes a tag, as `v1.4.0`, or the 40 digits of a commit, not `${at}`",
+            ),
             .NoCount(count) => { out.write("`--jobs` takes a number from 1 on, not `${count}`") },
         }
     }
@@ -113,6 +140,8 @@ pub comptime USAGE: &Str = """
       run          Build a package's program for this machine and run it
       test         Run a package's tests on this machine
       fmt          Write a package's files in the one style, and name those that change
+      add          Make a package of a repository a dependency: hype add <address> [folder]
+      update       Move dependencies to their newest versions: hype update [name]...
       help         Print this text
 
     Options of check and build:
@@ -135,11 +164,16 @@ pub comptime USAGE: &Str = """
       --stdin                 Format the text of the standard input to the standard output, with
                               no package
 
+    Options of add:
+      --as <name>             What the package's paths start with in `use`: the second part of
+                              its name where nothing is given
+      --at <tag or commit>    Which of its versions: the newest where nothing is given
+
     What follows `--` goes to the program that run starts.
 
     A package is a folder with a `package.hype` and a `src`: the current folder where none is named.
     In the folder of a `workspace.hype`, a command takes each package it lists; run takes the one that
-    has a program.
+    has a program. add and update are of the package or the workspace in the current folder.
 
     """
 
@@ -156,6 +190,9 @@ struct Arguments {
     is_input: bool,
     only: Option[&Str],
     jobs: Option[usize],
+    folder: Option[&Str],
+    label: Option[&Str],
+    at: Option[At],
     args: &[&Str],
 }
 
@@ -208,6 +245,26 @@ pub fn parse(args: &[&Str]) -> Result[Command, UsageError] {
             let package = given.package else "."
             Ok(Command.Test(package:, only: given.only, jobs: given.jobs))
         },
+        "add" => {
+            let given = arguments(rest, Kind.Add)?
+            let repository = given.package else { fail UsageError.NoRepository }
+            if !is_repository(repository) {
+                fail UsageError.NoAddress(repository)
+            }
+            Ok(
+                Command.Add(
+                    Wanted(repository:, folder: given.folder, label: given.label, at: given.at),
+                ),
+            )
+        },
+        "update" => {
+            for label in rest {
+                if label.starts_with('-') {
+                    fail UsageError.UnknownOption(*label)
+                }
+            }
+            Ok(Command.Update(rest))
+        },
         "help" | "--help" | "-h" => {
             match arguments(rest, Kind.Help)?.package {
                 Some(argument) => fail UsageError.UnexpectedArgument(argument),
@@ -225,7 +282,7 @@ pub fn parse(args: &[&Str]) -> Result[Command, UsageError] {
 
 /// The commands whose arguments are a package and options.
 @derive(Copy, Eq)
-enum Kind { Check, Build, Run, Test, Format, Help }
+enum Kind { Check, Build, Run, Test, Format, Add, Help }
 
 impl Kind {
     fn takes(self: Self, option: &Str) -> bool {
@@ -235,6 +292,7 @@ impl Kind {
             "--output" | "--strip" | "--verify" => self == Kind.Build,
             "--only" | "--jobs" => self == Kind.Test,
             "--check" | "--stdin" => self == Kind.Format,
+            "--as" | "--at" => self == Kind.Add,
             _ => false,
         }
     }
@@ -253,6 +311,9 @@ fn arguments(args: &[&Str], of: Kind) -> Result[Arguments, UsageError] {
         is_input: false,
         only: None,
         jobs: None,
+        folder: None,
+        label: None,
+        at: None,
         args: &args[args.len()..],
     )
     mut at = 0_usize
@@ -264,6 +325,13 @@ fn arguments(args: &[&Str], of: Kind) -> Result[Arguments, UsageError] {
             break
         }
         if !argument.starts_with('-') {
+            if of == Kind.Add && given.package is Some(_) && given.folder is None {
+                if !is_inward(argument) {
+                    fail UsageError.NoFolder(argument)
+                }
+                given.folder = Some(argument)
+                continue
+            }
             if given.package is Some(_) {
                 fail UsageError.UnexpectedArgument(argument)
             }
@@ -290,6 +358,11 @@ fn arguments(args: &[&Str], of: Kind) -> Result[Arguments, UsageError] {
                     },
                     "--output" => replace(&mut given.output, Some(value)) is Some(_),
                     "--only" => replace(&mut given.only, Some(value)) is Some(_),
+                    "--as" => replace(&mut given.label, Some(value)) is Some(_),
+                    "--at" => {
+                        let at = At.of_text(value) else { fail UsageError.NoCommit(value) }
+                        replace(&mut given.at, Some(at)) is Some(_)
+                    },
                     "--jobs" => {
                         let count = usize.parse(value) catch _ { 0 }
                         if count == 0 {
@@ -407,6 +480,24 @@ fn a_command_line_that_is_no_command_says_why(heap: Heap) {
     refused(heap, &["fmt", "pong", "--stdin"], "`--stdin` goes without `pong`")
     refused(heap, &["fmt", "--check", "--check"], "`--check` is given twice")
     refused(heap, &["help", "me"], "one argument too many: `me`")
+    refused(heap, &["add"], "`add` takes the address of a repository")
+    refused(
+        heap,
+        &["add", "../json"],
+        "`../json` is no address of a repository, as `https://example.org/mona/json`",
+    )
+    refused(heap, &["add", ADDRESS, "../a"], "`../a` is no folder inside a repository")
+    refused(heap, &["add", ADDRESS, "a", "b"], "one argument too many: `b`")
+    refused(heap, &["add", ADDRESS, "--as", "a", "--as", "b"], "`--as` is given twice")
+    for at in &["1.4.0", "v1.4", "main", "0a1b2c3"] {
+        let expected = String.from(
+            heap,
+            "`--at` takes a tag, as `v1.4.0`, or the 40 digits of a commit, not `${*at}`",
+        )
+        refused(heap, &["add", ADDRESS, "--at", *at], expected.as_str())
+    }
+    refused(heap, &["check", "--as", "a"], "no option `--as`")
+    refused(heap, &["update", "a", "--at"], "no option `--at`")
     refused(heap, &["run", "--target", "aarch64-linux"], "no option `--target`")
     refused(heap, &["run", "--jobs", "1"], "no option `--jobs`")
     refused(heap, &["check", "--", "a"], "no option `--`")
@@ -485,6 +576,53 @@ fn a_text_is_formatted_from_the_input() {
     match parse(&["fmt", "--stdin"]) {
         Ok(.FormatInput) => { },
         _ => panic("a format of the input is asked for"),
+    }
+}
+
+comptime ADDRESS: &Str = "https://example.org/mona/json"
+
+/// Holds an addition to what it is of.
+fn adds(args: &[&Str], expected: Wanted) {
+    match parse(args) {
+        Ok(.Add(wanted)) => {
+            assert(wanted.repository == expected.repository)
+            assert(wanted.folder == expected.folder)
+            assert(wanted.label == expected.label)
+            assert(wanted.at == expected.at)
+        },
+        _ => panic("an addition is asked for"),
+    }
+}
+
+@test
+fn a_package_is_added_from_an_address() {
+    adds(&["add", ADDRESS], Wanted(repository: ADDRESS, folder: None, label: None, at: None))
+    let version = Version.new("1.4.0") else { panic("a version") }
+    adds(
+        &["add", "--as", "j", ADDRESS, "--at", "v1.4.0", "library/json"],
+        Wanted(
+            repository: ADDRESS,
+            folder: Some("library/json"),
+            label: Some("j"),
+            at: Some(At.Tag(version)),
+        ),
+    )
+    let digits = "0123456789abcdef0123456789abcdef01234567"
+    let commit = CommitId.new(digits) else { panic("a commit") }
+    adds(
+        &["add", ADDRESS, "--at", digits],
+        Wanted(repository: ADDRESS, folder: None, label: None, at: Some(At.Commit(commit))),
+    )
+}
+
+@test
+fn an_update_names_what_moves() {
+    for expected in &[(count: 0_usize), (count: 2)] {
+        let args = ["update", "json", "std"]
+        match parse(&args[..expected.count + 1]) {
+            Ok(.Update(labels)) => assert(labels == &args[1..expected.count + 1]),
+            _ => panic("an update is asked for"),
+        }
     }
 }
 

@@ -2,7 +2,7 @@
 
 use collections.interner.StrInterner
 use content_hash.ContentHash
-use dependency.{Dependency, PathBase, Source}
+use dependency.{Dependency, Source, StatedBy}
 use error.{Form, ManifestError}
 use package.{Manifest, Standing}
 use package_name.PackageName
@@ -66,7 +66,7 @@ fn an_entry_names_a_release_of_a_repository(heap: Heap) {
     assert(dependencies.len() == 3)
     assert(dependencies[0].source == release(heap, "", At.Tag(version)))
     assert(dependencies[1].source == release(heap, "library/json", At.Commit(commit)))
-    let folder = Source.Folder(path: String.from(heap, "../c"), base: PathBase.Package)
+    let folder = Source.Folder(String.from(heap, "../c"))
     assert(dependencies[2].source == folder)
     let pins = manifest.pins()
     assert(pins.len() == 1)
@@ -186,7 +186,7 @@ fn a_workspace_has_the_pins_of_its_members(heap: Heap) {
     mut errors = Vec.new(heap)
     let workspace = Workspace.read(heap, &ast, text, &mut symbols, &mut errors)
     let workspace = workspace.move() else { panic("a workspace") }
-    let path = Source.Folder(path: String.from(heap, "../std"), base: PathBase.Package)
+    let path = Source.Folder(String.from(heap, "../std"))
     assert(workspace.pins().len() == 1)
     assert(workspace.pins()[0].source == path)
     // A pin is of a package, never the word for one of the workspace's own.

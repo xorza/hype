@@ -8,7 +8,7 @@ use std.string.String
 use std.vec.Vec
 
 /// Whether `path` is names with a `/` between them: it stays in the folder it is read from, is written
-/// one way, and is the same on every system.
+/// one way, and is the same on every system. With a `${` it is no text of a manifest.
 pub fn is_inward(path: &Str) -> bool {
     path
         .split('/')
@@ -17,7 +17,8 @@ pub fn is_inward(path: &Str) -> bool {
                 name != "." &&
                 name != ".." &&
                 !name.contains('\\') &&
-                !name.contains(':'),
+                !name.contains(':') &&
+                !name.contains("\${"),
         )
 }
 

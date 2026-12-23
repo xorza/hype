@@ -10,7 +10,7 @@ use std::process::Command;
 use collections::sha256;
 
 use crate::self_hosted::COMPILER;
-use crate::{Run, SCRATCH, ended, gave, library_beside, printed};
+use crate::{Run, SCRATCH, copy_tree, ended, gave, library_beside, printed, repository};
 
 /// What stands for a server: `https://example.org/<name>` is the repository `remotes/<name>`.
 struct Remotes {
@@ -55,7 +55,7 @@ impl Remotes {
         let slash = if address.starts_with('/') { "" } else { "/" };
         // A checkout here would change the ends of lines, which nothing fetched may show.
         let config = format!(
-            "[user]\n\tname = t\n\temail = t@example.org\n[core]\n\tautocrlf = true\n\tsafecrlf = false\n\
+            "[user]\n\tname = t\n\temail = t@example.org\n[core]\n\tautocrlf = true\n\tsafecrlf = false\n\tprotectNTFS = false\n\
              [url \"file://{slash}{address}/\"]\n\tinsteadOf = https://example.org/\n"
         );
         fs::write(root.join("gitconfig"), config).unwrap();
@@ -133,7 +133,16 @@ impl Remotes {
     }
 
     fn hype(&self, args: &[&str]) -> Run {
-        ended(self.command(&COMPILER).args(args), &self.root)
+        self.hype_in("", args)
+    }
+
+    /// Runs the compiler in a folder of the test's.
+    fn hype_in(&self, folder: &str, args: &[&str]) -> Run {
+        ended(self.command(&COMPILER).args(args), &self.root.join(folder))
+    }
+
+    fn read(&self, path: &str) -> String {
+        fs::read_to_string(self.root.join(path)).unwrap()
     }
 
     /// The names of the folders the cache holds of a kind.
@@ -605,4 +614,414 @@ fn builds_at_once_fetch_a_release_side_by_side() {
     assert_eq!(remotes.cached("packages").len(), 1);
     assert_eq!(remotes.cached("scratch"), [""; 0]);
     assert_eq!(remotes.hype(&["check", "app"]), printed(""));
+}
+
+#[test]
+#[ignore = "`cargo gate-self` runs it"]
+fn a_package_is_added_at_its_newest_version() {
+    let remotes = Remotes::new("add");
+    let package = |version: &str, value: &str| {
+        [
+            ("package.hype", manifest("a", version, "")),
+            ("src/number.hype", number(value)),
+        ]
+    };
+    let release = |tag: &str, version: &str, value: &str| {
+        let files = package(version, value);
+        remotes.release(
+            "a",
+            tag,
+            &files.each_ref().map(|(path, text)| (*path, &**text)),
+        )
+    };
+    let old = release("v1.4.0", "1.4.0", "4");
+    let hash = release("v1.10.0", "1.10.0", "10");
+    release("v2", "2.0.0", "2");
+    release("nightly", "3.0.0", "3");
+    remotes.write(&[
+        (
+            "app/package.hype",
+            "// The app.\nname = \"mona.app\" // mine\n",
+        ),
+        ("app/src/main.hype", MAIN),
+        ("empty/README.md", ""),
+    ]);
+    let address = "https://example.org/a";
+    let fetching = "fetching `https://example.org/a` v1.10.0\n";
+    assert_eq!(
+        remotes.hype_in("app", &["add", address]),
+        gave(
+            0,
+            "added a: mona.a v1.10.0 of `https://example.org/a`\n",
+            fetching
+        )
+    );
+    let added = format!(
+        "// The app.\nname = \"mona.app\" // mine\ndependencies = (\n    a: (\n        \
+         git: \"{address}\",\n        name: \"mona.a\",\n        tag: \"v1.10.0\",\n        \
+         hash: \"{hash}\",\n    ),\n)\n"
+    );
+    assert_eq!(remotes.read("app/package.hype"), added);
+    assert_eq!(remotes.hype_in("app", &["run"]), gave(10, "", ""));
+
+    let known = "package.hype: error: `mona.a` is a dependency already, `a`: `hype update a` moves it to its \
+                 newest version\n";
+    assert_eq!(
+        remotes.hype_in("app", &["add", address, "--as", "b"]),
+        gave(1, "", &format!("{fetching}{known}"))
+    );
+    assert_eq!(remotes.read("app/package.hype"), added);
+    assert_eq!(
+        remotes.hype_in("empty", &["add", address]),
+        gave(
+            1,
+            "",
+            "package.hype: error: there is no such file: one that says `name = \"owner.package\"` makes a package\n"
+        )
+    );
+
+    // An older one, by another name, where the file has a dependency with a comment.
+    remotes.write(&[(
+        "old/package.hype",
+        "name = \"mona.old\"\ndependencies = (\n    app: (path: \"../app\") // beside\n)\n",
+    )]);
+    let run = remotes.hype_in("old", &["add", "--as", "b", "--at", "v1.4.0", address]);
+    assert_eq!(
+        run.stdout,
+        "added b: mona.a v1.4.0 of `https://example.org/a`\n"
+    );
+    assert_eq!(
+        remotes.read("old/package.hype"),
+        format!(
+            "name = \"mona.old\"\ndependencies = (\n    app: (path: \"../app\"), // beside\n    b: (\n        \
+             git: \"{address}\",\n        name: \"mona.a\",\n        tag: \"v1.4.0\",\n        \
+             hash: \"{old}\",\n    ),\n)\n"
+        )
+    );
+}
+
+#[test]
+#[ignore = "`cargo gate-self` runs it"]
+fn a_package_that_cannot_be_added_changes_nothing() {
+    let remotes = Remotes::new("not_added");
+    let b = manifest("b", "1.0.0", "");
+    let several = [
+        ("lib/a/package.hype", &*manifest("a", "1.0.0", "")),
+        ("lib/a/src/number.hype", &*number("1")),
+        ("b/package.hype", &*b),
+        ("b/src/number.hype", &*number("2")),
+    ];
+    remotes.release("several", "v1.0.0", &several);
+    remotes.release(
+        "wrong",
+        "v1.5.0",
+        &[("package.hype", &b), ("src/b.hype", "")],
+    );
+    let commit = remotes.commit("untagged", &[("package.hype", &b), ("src/b.hype", "")]);
+    let alone = "name = \"mona.app\"\n";
+    remotes.write(&[("app/package.hype", alone), ("app/src/main.hype", "")]);
+    let refused = |args: &[&str], fetched: &str, message: &str| {
+        let fetching = if fetched.is_empty() {
+            String::new()
+        } else {
+            format!("fetching `https://example.org/{fetched}\n")
+        };
+        assert_eq!(
+            remotes.hype_in("app", &[&["add"], args].concat()),
+            gave(
+                1,
+                "",
+                &format!("{fetching}package.hype: error: {message}\n")
+            )
+        );
+        assert_eq!(remotes.read("app/package.hype"), alone);
+    };
+    refused(
+        &["https://example.org/several"],
+        "several` v1.0.0",
+        "`https://example.org/several` has several packages, and the command takes the folder of one:\n    \
+         b\n    lib/a",
+    );
+    refused(
+        &["https://example.org/several", "lib"],
+        "several` v1.0.0",
+        "`https://example.org/several` at v1.0.0 has no package in the folder `lib`",
+    );
+    refused(
+        &["https://example.org/several", "b", "--as", "fn"],
+        "several` v1.0.0",
+        "`fn` is no name of a dependency: `--as` gives it one",
+    );
+    refused(
+        &["https://example.org/untagged"],
+        "",
+        "`https://example.org/untagged` has no tag of a version, as `v1.4.0`: `--at` takes a commit",
+    );
+    refused(
+        &["https://example.org/wrong"],
+        "wrong` v1.5.0",
+        "`mona.b` at v1.5.0 states the version 1.0.0",
+    );
+
+    let run = remotes.hype_in(
+        "app",
+        &["add", "https://example.org/untagged", "--at", &commit.id],
+    );
+    let short = &commit.id[..12];
+    assert_eq!(
+        run.stdout,
+        format!("added b: mona.b {short} of `https://example.org/untagged`\n")
+    );
+    let with_b = remotes.read("app/package.hype");
+    assert_eq!(
+        with_b,
+        format!(
+            "{alone}dependencies = (\n    b: (\n        git: \"https://example.org/untagged\",\n        \
+             name: \"mona.b\",\n        commit: \"{}\",\n        hash: \"{}\",\n    ),\n)\n",
+            commit.id, commit.hash
+        )
+    );
+    let run = remotes.hype_in(
+        "app",
+        &["add", "https://example.org/several", "lib/a", "--as", "b"],
+    );
+    assert_eq!(
+        run.stderr,
+        "fetching `https://example.org/several` v1.0.0\npackage.hype: error: another dependency has the name `b`: \
+         `--as` gives this one its own\n"
+    );
+    assert_eq!(remotes.read("app/package.hype"), with_b);
+
+    // The packages a repository has for others are those of its workspace.
+    let listed = [
+        &several[..],
+        &[("workspace.hype", "members = [\"lib/a\"]\n")],
+    ]
+    .concat();
+    remotes.release("listed", "v1.0.0", &listed);
+    let run = remotes.hype_in("app", &["add", "https://example.org/listed"]);
+    assert_eq!(
+        run.stdout,
+        "added a: mona.a v1.0.0 of `https://example.org/listed`\n"
+    );
+    assert!(
+        remotes
+            .read("app/package.hype")
+            .contains("        path: \"lib/a\",\n")
+    );
+}
+
+#[test]
+#[ignore = "`cargo gate-self` runs it"]
+fn a_workspace_adds_and_updates_for_its_members() {
+    let remotes = Remotes::new("workspace");
+    let release = |name: &str, version: &str, value: &str| {
+        let manifest = manifest(name, version, "");
+        let files = [
+            ("package.hype", &*manifest),
+            ("src/number.hype", &*number(value)),
+        ];
+        remotes.release(name, &format!("v{version}"), &files)
+    };
+    let a_1 = release("a", "1.0.0", "1");
+    let b_1 = release("b", "1.0.0", "1");
+    let c_1 = release("c", "1.0.0", "1");
+    let commit = remotes.commit("d", &[("package.hype", &manifest("d", "1.0.0", ""))]);
+    let d = format!(
+        "(git: \"https://example.org/d\", name: \"mona.d\", commit: \"{}\", hash: \"{}\")",
+        commit.id, commit.hash
+    );
+    remotes.write(&[
+        ("workspace.hype", "members = [\"app\", \"tool\"]\n"),
+        ("app/package.hype", &app("", "")),
+        ("app/src/main.hype", MAIN),
+        ("tool/package.hype", "name = \"mona.tool\"\n"),
+        ("tool/src/tool.hype", ""),
+    ]);
+    let added = |folder: &str, args: &[&str], stdout: &str| {
+        let run = remotes.hype_in(folder, args);
+        assert_eq!(
+            (run.status, &*run.stdout),
+            (Some(0), stdout),
+            "{}",
+            run.stderr
+        );
+    };
+    added(
+        "",
+        &["add", "https://example.org/a"],
+        "added a: mona.a v1.0.0 of `https://example.org/a`\n",
+    );
+    // The workspace has it, by its own name for it.
+    added(
+        "app",
+        &["add", "https://example.org/a", "--as", "x"],
+        "added a: mona.a, as the workspace has it\n",
+    );
+    assert_eq!(
+        remotes.read("app/package.hype"),
+        "name = \"mona.app\"\ndependencies = (a: workspace)\n"
+    );
+    assert_eq!(remotes.hype_in("app", &["run"]).status, Some(1));
+
+    let list = |a: (&str, &str), b: (&str, &str)| {
+        format!(
+            "members = [\"app\", \"tool\"]\ndependencies = (\n    // First.\n    a: {},\n    b: {},\n    d: {d},\n)\n\
+             pins = (c: {})\n",
+            entry("a", a.0, a.1),
+            entry("b", b.0, b.1),
+            entry("c", "v1.0.0", &c_1),
+        )
+    };
+    let tool = |a: (&str, &str)| {
+        format!(
+            "name = \"mona.tool\"\ndependencies = (own: {})\n",
+            entry("a", a.0, a.1)
+        )
+    };
+    // As `fmt` has them.
+    let holds = |workspace: &str, tool: &str| {
+        remotes.write(&[
+            ("formatted/workspace.hype", workspace),
+            ("formatted/app/package.hype", &app("", "")),
+            ("formatted/app/src/a.hype", ""),
+            ("formatted/tool/package.hype", tool),
+            ("formatted/tool/src/a.hype", ""),
+        ]);
+        remotes.hype(&["fmt", "formatted"]);
+        for path in ["workspace.hype", "tool/package.hype"] {
+            assert_eq!(
+                remotes.read(path),
+                remotes.read(&format!("formatted/{path}"))
+            );
+        }
+    };
+    let (old_a, old_b) = (("v1.0.0", &*a_1), ("v1.0.0", &*b_1));
+    remotes.write(&[
+        ("workspace.hype", &list(old_a, old_b)),
+        ("tool/package.hype", &tool(old_a)),
+    ]);
+    assert_eq!(remotes.hype(&["fmt"]).status, Some(0));
+    let a_2 = release("a", "1.2.0", "2");
+    let b_2 = release("b", "2.0.0", "2");
+    release("c", "2.0.0", "2");
+    let (new_a, new_b) = (("v1.2.0", &*a_2), ("v2.0.0", &*b_2));
+
+    assert_eq!(
+        remotes.hype(&["update", "b"]),
+        gave(
+            0,
+            "workspace.hype: b v1.0.0 -> v2.0.0 of `https://example.org/b`\n",
+            "fetching `https://example.org/b` v2.0.0\n"
+        )
+    );
+    holds(&list(old_a, new_b), &tool(old_a));
+    let stays = format!(
+        "workspace.hype: d stays at the commit {}\nworkspace.hype: the pin of c stays\n",
+        &commit.id[..12]
+    );
+    // From a member's folder, every file of the workspace.
+    let run = remotes.hype_in("app", &["update"]);
+    let up = |line: &str| line.replace("workspace.hype", "../workspace.hype");
+    assert_eq!(
+        (run.status, run.stdout, run.stderr),
+        (
+            Some(0),
+            String::from(
+                "../workspace.hype: a v1.0.0 -> v1.2.0 of `https://example.org/a`\n\
+                 ../tool/package.hype: own v1.0.0 -> v1.2.0 of `https://example.org/a`\n"
+            ),
+            format!("fetching `https://example.org/a` v1.2.0\n{}", up(&stays)),
+        )
+    );
+    holds(&list(new_a, new_b), &tool(new_a));
+    assert_eq!(
+        remotes.hype(&["update"]),
+        gave(
+            0,
+            "",
+            &format!("{stays}no dependency has a newer version\n")
+        )
+    );
+    assert_eq!(
+        remotes.hype(&["update", "json"]),
+        gave(
+            1,
+            "",
+            "workspace.hype: error: no dependency has the name `json`\n"
+        )
+    );
+
+    // A name of the workspace is no member's own, nor the other way.
+    for (folder, label) in [("", "own"), ("app", "d")] {
+        let run = remotes.hype_in(folder, &["add", "https://example.org/c", "--as", label]);
+        let taken = format!(
+            "error: another dependency has the name `{label}`: `--as` gives this one its own\n"
+        );
+        assert!(run.stderr.ends_with(&taken), "{}", run.stderr);
+    }
+    holds(&list(new_a, new_b), &tool(new_a));
+
+    // A newest version that is none, or of another package: nothing is written.
+    remotes.release(
+        "b",
+        "v3.0.0",
+        &[("package.hype", &manifest("b", "2.9.0", ""))],
+    );
+    release("a", "1.3.0", "3");
+    let run = remotes.hype(&["update"]);
+    assert_eq!(run.status, Some(1));
+    assert!(
+        run.stderr
+            .ends_with("workspace.hype: error: `mona.b` at v3.0.0 states the version 2.9.0\n"),
+        "{}",
+        run.stderr
+    );
+    remotes.release(
+        "b",
+        "v3.0.0",
+        &[("package.hype", &manifest("e", "3.0.0", ""))],
+    );
+    let run = remotes.hype(&["update", "b"]);
+    assert_eq!(run.status, Some(1));
+    holds(&list(new_a, new_b), &tool(new_a));
+}
+
+/// How a program anywhere comes to the library: the repository as it is, at the tag its version says.
+#[test]
+#[ignore = "`cargo gate-self` runs it"]
+fn the_library_is_added_to_a_program_in_a_folder_of_its_own() {
+    let remotes = Remotes::new("library");
+    let folder = remotes.root.join("remotes/hype");
+    copy_tree(&repository().join("library"), &folder.join("library"), 0);
+    let manifest = remotes.read("remotes/hype/library/std/package.hype");
+    let (_, version) = manifest.split_once("\nversion = \"").unwrap();
+    let (version, _) = version.split_once('"').unwrap();
+    remotes.git(&folder, &["init", "--quiet", "--initial-branch=main"]);
+    remotes.git(&folder, &["add", "--all"]);
+    remotes.git(&folder, &["commit", "--quiet", "-m", "x"]);
+    remotes.git(&folder, &["tag", &format!("v{version}")]);
+
+    remotes.write(&[
+        ("app/package.hype", "name = \"mona.app\"\n"),
+        (
+            "app/src/main.hype",
+            "use std.out.Out\n\nfn main() -> u8\n        uses Out {\n    Out.write(\"hello\\n\").drop()\n    0\n}\n",
+        ),
+    ]);
+    assert_eq!(
+        remotes.hype_in("app", &["add", "https://example.org/hype"]),
+        gave(
+            0,
+            &format!("added std: hype.std v{version} of `https://example.org/hype`\n"),
+            &format!("fetching `https://example.org/hype` v{version}\n")
+        )
+    );
+    let refused = remotes.hype_in("app", &["run"]);
+    assert_eq!(refused.status, Some(1));
+    let grant = "allow_unsafe = [\"hype.std\"]";
+    assert!(refused.stderr.contains(grant), "{}", refused.stderr);
+    let added = remotes.read("app/package.hype");
+    remotes.write(&[("app/package.hype", &format!("{added}{grant}\n"))]);
+    assert_eq!(remotes.hype_in("app", &["run"]), gave(0, "hello\n", ""));
 }

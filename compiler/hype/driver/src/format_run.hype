@@ -136,7 +136,8 @@ fn first_error(ast: &Ast, text: &Str) -> usize {
     first
 }
 
-fn overwrite(path: &Str, text: &Str) -> Result[(), IoError]
+/// Writes a text over a file's.
+pub fn overwrite(path: &Str, text: &Str) -> Result[(), IoError]
         uses Fs {
     let file = File.open(path, OpenMode.Write)?
     let result = file.write(text.as_bytes())

@@ -2,7 +2,7 @@
 
 The compiler answers an editor: errors as one types, formatting, types, definitions, completion, references, renaming,
 exact colors. Facts are in [`research/`](research/2026-12-22-workspaces-packages-lsp.md). It does not wait for
-[fetching](proposal-packages.md), but for the optimizing backend, as it is written in the compiler in Hype alone.
+fetching, but for the optimizing backend, as it is written in the compiler in Hype alone.
 
 ## Why it can be simple
 

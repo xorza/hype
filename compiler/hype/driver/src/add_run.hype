@@ -1,0 +1,247 @@
+//! `add`: a package of a repository becomes a dependency of the package or the workspace in the current
+//! folder.
+
+use cache.Cache
+use edit_error.EditError
+use fmt.format_tree.format
+use folder.Folder
+use format_run.overwrite
+use listing.{Listing, Stating}
+use load_error.LoadError
+use manifest.manifest_edit.with_dependency
+use manifest.package.MANIFEST_FILE
+use manifest.release.{At, Origin}
+use manifest.workspace.WORKSPACE_FILE
+use package_files.{exists, of_path}
+use package_graph.PackageGraph
+use releases.Releases
+use std.alloc.Heap
+use std.clock.Clock
+use std.env.Env
+use std.fs.Fs
+use std.iter.Iterator
+use std.marker.Copy
+use std.out.Out
+use std.panic.assert
+use std.path.join
+use std.process.Processes
+use std.string.String
+use std.vec.Vec
+use streams.print_all
+use syntax.ast.Ast
+use syntax.name.is_name
+
+/// The package to add.
+@derive(Copy)
+pub struct Wanted {
+    pub repository: &Str,
+    /// Its folder from the repository's root.
+    pub folder: Option[&Str],
+    /// What the dependency is named: the package's part of its name where nothing is given.
+    pub label: Option[&Str],
+    /// The version or the commit: the highest version where none is given.
+    pub at: Option[At],
+}
+
+/// How deep the folders of a repository are looked into for packages.
+comptime DEPTH_MAX: usize = 32
+
+pub fn add(heap: Heap, wanted: Wanted) -> Result[(), LoadError]
+        uses Clock, Env, Fs, Out, Processes {
+    mut listing = Listing.read(heap, ".")?
+    let path = listing.path(heap, listing.here)
+    let by = path.as_str()
+    let cache = Cache.open(heap)?
+    mut releases = Releases.new(heap, &cache)
+    let at = match wanted.at {
+        Some(at) => at,
+        None => match releases.newest(wanted.repository, by)? {
+            Some(version) => At.Tag(version),
+            None => {
+                let repository = String.from(heap, wanted.repository)
+                fail refused(heap, by, EditError.NoVersion(repository.move()))
+            },
+        },
+    }
+    let hash = releases.hash(wanted.repository, at, by)?
+    mut origin = Origin(
+        repository: String.from(heap, wanted.repository),
+        folder: String.new(heap),
+        at:,
+        hash:,
+    )
+    let repository = releases.repository(&origin, by)?
+    origin.folder = match wanted.folder {
+        Some(folder) => String.from(heap, folder),
+        None => package_folder(
+            heap,
+            &mut listing.graph,
+            repository.as_str(),
+            wanted.repository,
+            by,
+        )?,
+    }
+    let manifest = listing.release(heap, &mut releases, &origin, by)?
+    let name = manifest.name().text.as_str()
+    let label = wanted.label else manifest.name().package()
+    let shared = shared_label(heap, &mut listing, label, name, by)?
+    let entry = match &shared {
+        Some(label) => String.from(heap, "${label}: workspace"),
+        None => {
+            let at = match at {
+                .Tag(_) => String.from(heap, "tag: \"${at}\""),
+                .Commit(_) => String.from(heap, "commit: \"${at}\""),
+            }
+            let folder = if origin.folder.is_empty() {
+                String.new(heap)
+            } else {
+                String.from(heap, "path: \"${origin.folder}\", ")
+            }
+            String.from(
+                heap,
+                "${label}: (git: \"${origin.repository}\", ${folder}name: \"${name}\", ${at}, hash: \"${hash}\")",
+            )
+        },
+    }
+    let edited = with_dependency(heap, listing.text(listing.here), entry.as_str())
+    write_formatted(heap, by, edited.as_str())?
+    let told = match &shared {
+        Some(label) => String.from(heap, "added ${label}: ${name}, as the workspace has it\n"),
+        None => String.from(
+            heap,
+            "added ${label}: ${name} ${at.shown(heap)} of `${origin.repository}`\n",
+        ),
+    }
+    print_all(told.as_str())
+    Ok(())
+}
+
+/// The folder of the package that is meant where none is named: the root, or the only one there is.
+fn package_folder(
+    heap: Heap,
+    graph: &mut PackageGraph,
+    repository: &Str,
+    address: &Str,
+    by: &Str,
+) -> Result[String, LoadError]
+        uses Fs {
+    if exists(heap, join(heap, repository, MANIFEST_FILE).as_str())? {
+        return Ok(String.new(heap))
+    }
+    mut folders: Vec[String] = Vec.new(heap)
+    // A repository says by its workspace which of its packages are for others to see.
+    if exists(heap, join(heap, repository, WORKSPACE_FILE).as_str())? {
+        let folder = Folder(
+            shown: String.from(heap, address),
+            at: String.from(heap, repository),
+            real: String.from(heap, repository),
+        )
+        let place = graph.add_workspace(folder.move())?
+        if &graph.workspaces[place].stated is Some(stated) {
+            for member in stated.members() {
+                folders.push(String.from(heap, member.path.as_str()))
+            }
+        }
+    } else {
+        find_packages(heap, repository, "", 0, &mut folders)?
+    }
+    if folders.len() > 1 {
+        let repository = String.from(heap, address)
+        fail refused(
+            heap,
+            by,
+            EditError.Several(repository: repository.move(), folders: folders.move()),
+        )
+    }
+    // With none, that is told of the root.
+    Ok(folders.pop() else String.new(heap))
+}
+
+/// Finds every folder with a manifest in the folder `inner` of a repository, in the order of the paths.
+fn find_packages(
+    heap: Heap,
+    repository: &Str,
+    inner: &Str,
+    depth: usize,
+    folders: &mut Vec[String],
+) -> Result[(), LoadError]
+        uses Fs {
+    let folder = join(heap, repository, inner)
+    for name in &of_path(heap, folder.as_str(), Fs.list(heap, folder.as_str()))? {
+        let path = join(heap, inner, name.as_str())
+        if name.as_str() == MANIFEST_FILE {
+            folders.push(String.from(heap, inner))
+        }
+        if depth < DEPTH_MAX &&
+                Fs.is_folder(join(heap, repository, path.as_str()).as_str()) == Ok(true) {
+            find_packages(heap, repository, path.as_str(), depth + 1, folders)?
+        }
+    }
+    Ok(())
+}
+
+/// Writes a manifest's text in the one style.
+pub fn write_formatted(heap: Heap, path: &Str, text: &Str) -> Result[(), LoadError]
+        uses Fs {
+    let ast = Ast.parse_manifest(heap, text)
+    assert(ast.errors().is_empty())
+    of_path(heap, path, overwrite(path, format(heap, &ast, text).as_str()))
+}
+
+fn refused(heap: Heap, path: &Str, cause: EditError) -> LoadError {
+    LoadError.Edit(path: String.from(heap, path), cause: cause.move())
+}
+
+/// The name by which the workspace has the package `name`, where a member of it takes the package from
+/// there. `None` where the entry is a new one named `label`, which nothing else is named.
+fn shared_label(
+    heap: Heap,
+    listing: &mut Listing,
+    label: &Str,
+    name: &Str,
+    by: &Str,
+) -> Result[Option[String], LoadError]
+        uses Fs {
+    let here = listing.here
+    if label_of(heap, listing, here, name)? is Some(label) {
+        let name = String.from(heap, name)
+        fail refused(heap, by, EditError.Known(label: label.move(), name: name.move()))
+    }
+    // The first of the files is the workspace's.
+    if listing.files[0] != here && listing.files[0] is .Workspace(_) {
+        let shared = listing.files[0]
+        let known = label_of(heap, listing, shared, name)?
+        if &known is Some(_) {
+            return Ok(known.move())
+        }
+    }
+    // A name of the workspace is one for all its members, so none of them may have it for another.
+    let is_taken = listing.files.iter().any(|file| {
+        let is_beside = *file is .Package(_) && here is .Package(_) && *file != here
+        !is_beside && listing.has_label(*file, label)
+    })
+    if is_taken {
+        fail refused(heap, by, EditError.Taken(String.from(heap, label)))
+    }
+    if !is_name(heap, label) {
+        fail refused(heap, by, EditError.NoName(String.from(heap, label)))
+    }
+    Ok(None)
+}
+
+/// The name by which a file has the package `name` among its dependencies.
+fn label_of(
+    heap: Heap,
+    listing: &mut Listing,
+    of: Stating,
+    name: &Str,
+) -> Result[Option[String], LoadError]
+        uses Fs {
+    for nth in 0..listing.dependencies(of).len() {
+        if listing.package_name(heap, of, nth)?.as_str() == name {
+            let label = listing.graph.label(&listing.dependencies(of)[nth])
+            return Ok(Some(String.from(heap, label)))
+        }
+    }
+    Ok(None)
+}

@@ -1,7 +1,11 @@
 # Library
 
 `std`, an ordinary package, kept beside the compiler as the items the compiler finds in it change with
-it, as Rust and Zig keep theirs. It moves out when packages are fetched.
+it, as Rust and Zig keep theirs. A program elsewhere names it by this repository and the folder `library/std`.
+
+- **A release is a tag `v<version>` of this repository**, on a commit where `std`'s manifest states that version, which
+  a test of the gate adds to a program in a folder of its own. Refused: a repository of the library alone, where a change to
+  an item the compiler finds is two commits that have to meet.
 
 - **A private part is tested beside its code**, by a `@test`; what a program sees of the library is a case
   of `tests/run/`, which every compiler is held to and the interpreter runs too. What computes for
@@ -58,6 +62,9 @@ it, as Rust and Zig keep theirs. It moves out when packages are fetched.
 - **A file is made one a program is run from as it is opened**, by `OpenMode.WriteProgram`, as Windows has no such mark.
 - **`Box` is reached through two functions the compiler finds**, so the pointer and its `unsafe` stay
   here.
+- **`Fs.rename` puts a file in the place of a file, and nothing in that of a folder**, on every system. Refused:
+  what each system does, as POSIX
+  [replaces an empty folder](https://pubs.opengroup.org/onlinepubs/9799919799/functions/rename.html) and Windows does not.
 - **`Fs` names an open file by a number, and `File` is a struct over it and the `Fs` that gave it.** The operations
   that take the number are private, so `File` alone calls them. Refused: an effect that gives a
   `File`, which only the library could implement, or whose `pub` field lets any code end a file unclosed.

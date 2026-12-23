@@ -61,6 +61,19 @@ hype fmt [package] [--check]
 writes a package's files in the one style. `hype fmt --stdin` formats a text from the standard input
 to the standard output, for an editor.
 
+```
+hype add <address> [folder] [--as <name>] [--at <tag or commit>]
+hype update [name]...
+```
+
+`add` makes a package of a git repository a dependency of the package or the workspace in the current
+folder, at its newest version, and `update` moves such dependencies to theirs. A program starts with the
+library:
+
+```
+hype add https://github.com/xorza/hype library/std
+```
+
 [`examples/tour`](examples/tour) is a package to try them on: a manifest, a `main`, a module,
 and a comment for each thing it shows.
 

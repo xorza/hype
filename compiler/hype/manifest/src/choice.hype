@@ -2,7 +2,7 @@
 //! [Go chooses](https://go.dev/ref/mod#minimal-version-selection). What it asks to be read is given by
 //! closures, so nothing here does I/O.
 
-use dependency.{PathBase, Source}
+use dependency.Source
 use folder_path.within
 use package.Manifest
 use package_name.PackageName
@@ -318,9 +318,9 @@ impl Choice {
         for dependency in manifest.dependencies() {
             match &dependency.source {
                 .Repository(release) => self.ask(release, path)?,
-                .Folder(path: written, base:) => {
-                    let from = match *base {
-                        .Package => origin.folder.as_str(),
+                .Folder(written) => {
+                    let from = match dependency.stated_by {
+                        .Itself => origin.folder.as_str(),
                         .Workspace => fetched.workspace.as_str(),
                     }
                     let folder = within(heap, from, written.as_str()) else {

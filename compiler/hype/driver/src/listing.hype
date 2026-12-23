@@ -1,0 +1,162 @@
+use edit_error.EditError
+use folder.Folder
+use load_error.LoadError
+use manifest.choice.Conflict
+use manifest.dependency.{Dependency, Source, StatedBy}
+use manifest.package.{MANIFEST_FILE, Manifest}
+use manifest.release.{At, Origin}
+use manifest.workspace.WORKSPACE_FILE
+use package_files.exists
+use package_graph.PackageGraph
+use releases.Releases
+use std.alloc.Heap
+use std.clock.Clock
+use std.cmp.Eq
+use std.env.Env
+use std.fs.Fs
+use std.iter.Iterator
+use std.marker.Copy
+use std.out.Out
+use std.panic.panic
+use std.path.join
+use std.process.Processes
+use std.string.String
+use std.vec.Vec
+
+/// The files that say what the packages kept together depend on, none with an error: a workspace's and
+/// its members', or that of one package.
+pub struct Listing {
+    pub graph: PackageGraph,
+    /// The one in the folder that is asked for: the workspace's where there are two.
+    pub here: Stating,
+    pub files: Vec[Stating],
+}
+
+/// A file that states dependencies, by its place in the graph.
+@derive(Copy, Eq)
+pub enum Stating { Package(node: usize), Workspace(place: usize) }
+
+impl Listing {
+    /// Reads those of the package or the workspace in `folder`.
+    pub fn read(heap: Heap, folder: &Str) -> Result[Listing, LoadError]
+            uses Fs {
+        mut graph = PackageGraph.new(heap)
+        let folder = Folder.asked(heap, folder)?
+        let workspace_file = folder.file(heap, WORKSPACE_FILE)
+        let package_file = folder.file(heap, MANIFEST_FILE)
+        let (here:, workspace:) = if exists(heap, workspace_file.at.as_str())? {
+            let place = graph.add_workspace(folder.move())?
+            (here: Stating.Workspace(place), workspace: Some(place))
+        } else if exists(heap, package_file.at.as_str())? {
+            let node = graph.reach(folder.move())
+            graph.roots.push(node)
+            graph.require(node)?
+            (here: Stating.Package(node), workspace: graph.nodes[node].workspace)
+        } else {
+            fail LoadError.Edit(path: package_file.shown.move(), cause: EditError.NoManifest)
+        }
+        mut files: Vec[Stating] = Vec.new(heap)
+        if workspace is Some(workspace) {
+            files.push(Stating.Workspace(workspace))
+        }
+        for member in &graph.members(workspace)? {
+            graph.require(*member)?
+            files.push(Stating.Package(*member))
+        }
+        Ok(Listing(graph: graph.move(), here:, files: files.move()))
+    }
+
+    /// The path of a file, as it is told to a reader and read from the current folder.
+    pub fn path(self: &Self, heap: Heap, of: Stating) -> String {
+        match of {
+            .Package(node) => self.graph.nodes[node].folder.file(heap, MANIFEST_FILE).shown.move(),
+            .Workspace(place) => {
+                self.graph.workspaces[place].folder.file(heap, WORKSPACE_FILE).shown.move()
+            },
+        }
+    }
+
+    pub fn text(self: &Self, of: Stating) -> &Str {
+        match of {
+            .Package(node) => self.graph.nodes[node].text(),
+            .Workspace(place) => self.graph.workspaces[place].source.text(),
+        }
+    }
+
+    pub fn dependencies(self: &Self, of: Stating) -> &[Dependency] {
+        match of {
+            .Package(node) => self.graph.whole_manifest(node).dependencies(),
+            .Workspace(place) => self.graph.whole_workspace(place).dependencies(),
+        }
+    }
+
+    pub fn pins(self: &Self, of: Stating) -> &[Dependency] {
+        match of {
+            .Package(node) => self.graph.whole_manifest(node).pins(),
+            .Workspace(place) => self.graph.whole_workspace(place).pins(),
+        }
+    }
+
+    pub fn has_label(self: &Self, of: Stating, label: &Str) -> bool {
+        self.dependencies(of).iter().any(|one| self.graph.label(one) == label)
+    }
+
+    /// The manifest of the package at `origin`, which the file `by` is to name.
+    pub fn release(
+        self: &mut Self,
+        heap: Heap,
+        releases: &mut Releases,
+        origin: &Origin,
+        by: &Str,
+    ) -> Result[Manifest, LoadError]
+            uses Clock, Env, Fs, Out, Processes {
+        let repository = releases.repository(origin, by)?
+        let (node:, fetched:) = self.graph.read_release(repository.as_str(), origin, by)?
+        let manifest = match fetched.manifest.move() {
+            Some(manifest) => manifest.move(),
+            None => {
+                self.graph.require(node)?
+                panic("it has errors")
+            },
+        }
+        if origin.at is .Tag(version) && manifest.version() != Some(version) {
+            let name = String.from(heap, manifest.name().text.as_str())
+            fail LoadError.Conflict(
+                root: String.from(heap, by),
+                conflict: Conflict.OtherVersion(
+                    name: name.move(),
+                    at: origin.at,
+                    found: manifest.version(),
+                ),
+            )
+        }
+        Ok(manifest.move())
+    }
+
+    /// The name that the package of the `nth` dependency of a file declares.
+    pub fn package_name(
+        self: &mut Self,
+        heap: Heap,
+        of: Stating,
+        nth: usize,
+    ) -> Result[String, LoadError]
+            uses Fs {
+        let dependency = &self.dependencies(of)[nth]
+        let path = match &dependency.source {
+            .Repository(release) => { return Ok(String.from(heap, release.name.text.as_str())) },
+            .Folder(path) => {
+                let above = match of {
+                    .Workspace(place) => &self.graph.workspaces[place].folder,
+                    .Package(node) => match dependency.stated_by, self.graph.nodes[node].workspace {
+                        .Workspace, Some(place) => &self.graph.workspaces[place].folder,
+                        _, _ => &self.graph.nodes[node].folder,
+                    },
+                }
+                join(heap, above.shown.as_str(), path.as_str())
+            },
+        }
+        let node = self.graph.reach_path(path.move())
+        self.graph.require(node)?
+        Ok(String.from(heap, self.graph.whole_manifest(node).name().text.as_str()))
+    }
+}
