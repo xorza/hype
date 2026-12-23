@@ -1,0 +1,9 @@
+async fn f() {
+    await g()
+    let a = g.await()
+    let b = (g()).await()
+    let c = g()?.await()
+    let d = g().await
+    let e = g().await(1)
+    let h = g().await().await()
+}

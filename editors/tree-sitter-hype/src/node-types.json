@@ -1230,10 +1230,6 @@
             "named": true
           },
           {
-            "type": "binary",
-            "named": true
-          },
-          {
             "type": "block",
             "named": true
           },
@@ -1250,10 +1246,6 @@
             "named": true
           },
           {
-            "type": "catch",
-            "named": true
-          },
-          {
             "type": "char",
             "named": true
           },
@@ -1267,14 +1259,6 @@
           },
           {
             "type": "continue",
-            "named": true
-          },
-          {
-            "type": "dyn",
-            "named": true
-          },
-          {
-            "type": "else",
             "named": true
           },
           {
@@ -1310,10 +1294,6 @@
             "named": true
           },
           {
-            "type": "is",
-            "named": true
-          },
-          {
             "type": "loop",
             "named": true
           },
@@ -1334,10 +1314,6 @@
             "named": true
           },
           {
-            "type": "range",
-            "named": true
-          },
-          {
             "type": "return",
             "named": true
           },
@@ -1355,10 +1331,6 @@
           },
           {
             "type": "tuple",
-            "named": true
-          },
-          {
-            "type": "unary",
             "named": true
           },
           {

@@ -1,0 +1,64 @@
+err_await.hype:2:5: error: expected an expression, found `await`
+    await g()
+    ^^^^^
+err_await.hype:3:15: error: `.await()` stands right after the call it waits for, as `fetch(url).await()`
+    let a = g.await()
+              ^^^^^
+err_await.hype:4:19: error: `.await()` stands right after the call it waits for, as `fetch(url).await()`
+    let b = (g()).await()
+                  ^^^^^
+err_await.hype:5:18: error: `.await()` stands right after the call it waits for, as `fetch(url).await()`
+    let c = g()?.await()
+                 ^^^^^
+err_await.hype:7:5: error: expected `(`, found `let`
+    let e = g().await(1)
+    ^^^
+err_await.hype:7:23: error: expected `)`, found a number
+    let e = g().await(1)
+                      ^
+err_await.hype:7:24: error: expected an expression, found `)`
+    let e = g().await(1)
+                       ^
+err_await.hype:8:25: error: `.await()` stands right after the call it waits for, as `fetch(url).await()`
+    let h = g().await().await()
+                        ^^^^^
+
+File
+  items:
+    Fn visibility=Private asyncness=Async safety=Safe linkage=Own name=f
+      body: Block
+        statements:
+          Error await
+          Let
+            pattern: Name a
+            value: Await
+              value: Name g
+          Let
+            pattern: Name b
+            value: Await
+              value: Paren
+                inner: Call
+                  callee: Name g
+          Let
+            pattern: Name c
+            value: Await
+              value: Try
+                value: Call
+                  callee: Name g
+          Let
+            pattern: Name d
+            value: Await
+              value: Call
+                callee: Name g
+          Let
+            pattern: Name e
+            value: Await
+              value: Call
+                callee: Name g
+          Error )
+          Let
+            pattern: Name h
+            value: Await
+              value: Await
+                value: Call
+                  callee: Name g

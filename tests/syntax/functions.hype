@@ -54,12 +54,13 @@ pub async unsafe extern fn whole[T: Shape, comptime N: usize](a: &T, mut b: i32,
 }
 
 async fn crawl(heap: Heap, url: &Str) uses Net {
-    let page = await fetch(url)
-    let n = await Net.read(s, &mut buf)?
-    await total += size(url) else 0
-    total = left() + await right() * 2
-    if await ready() { return await last() }
-    await next()
+    let page = fetch(url).await()
+    let n = Net.read(s, &mut buf).await()?
+    total = left() + right().await() * 2
+    if ready().await() { return last().await() }
+    let size = fetch(first(url).await()?).await()?.body[0].len()
+    next()
+        .await()
 }
 
 fn main() {

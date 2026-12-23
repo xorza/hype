@@ -140,10 +140,6 @@ pub(parent) fn expression(f: &mut Formatter, id: NodeId, place: Place) -> Option
             f.word(TokenKind.KwFail)
             value(f, given)
         },
-        .Await(given) => {
-            f.word(TokenKind.KwAwait)
-            value(f, given)
-        },
         .Unary(op:, operand:) => {
             // `&&` is the token of two operators, the one in the other.
             if f.ast.first_token(operand) != f.ast.first_token(id) {
@@ -186,7 +182,7 @@ pub(parent) fn expression(f: &mut Formatter, id: NodeId, place: Place) -> Option
             f.word(if name is Some(_) { TokenKind.Ident } else { TokenKind.Underscore })
             return Some(block(f, handler, Place.Value))
         },
-        .Try(..) | .Call(..) | .Bracket(..) | .Field(..) => postfix(f, id),
+        .Try(..) | .Await(..) | .Call(..) | .Bracket(..) | .Field(..) => postfix(f, id),
         .FnType(params:, ret:, from:, used_effects:, marks:, ..) => {
             f.eat_word(TokenKind.KwAsync)
             f.take(TokenKind.KwFn)
@@ -511,8 +507,9 @@ fn level_of(f: &Formatter, id: NodeId) -> Option[Level] {
     }
 }
 
-/// Calls, brackets, fields and `?` after what they are of. Where two calls or more follow
-/// a dot, each dot after the first name may start a line, and all of them do or none.
+/// Calls, brackets, fields, `.await()` and `?` after what they are of. Where two calls or more
+/// follow a dot, each dot after the first name may start a line, and all of them do or none;
+/// `.await()` stays with its call.
 fn postfix(f: &mut Formatter, id: NodeId) {
     let start = f.links.len()
     mut base = id
@@ -521,7 +518,7 @@ fn postfix(f: &mut Formatter, id: NodeId) {
             .Call(callee: inner, ..) => inner,
             .Bracket(base: inner, ..) => inner,
             .Field(base: inner, ..) => inner,
-            .Try(inner) => inner,
+            .Try(inner) | .Await(inner) => inner,
             _ => break,
         }
         f.links.push(base)
@@ -556,6 +553,12 @@ fn postfix(f: &mut Formatter, id: NodeId) {
                 tail = None
             },
             .Try(..) => f.take(TokenKind.Question),
+            .Await(..) => {
+                f.take(TokenKind.Dot)
+                f.take(TokenKind.KwAwait)
+                f.take(TokenKind.LParen)
+                f.take(TokenKind.RParen)
+            },
             _ => { panic("only what follows an expression is a link") },
         }
     }

@@ -330,7 +330,7 @@ impl Parser<'_> {
     }
 
     /// A primary expression and what follows it without a space of meaning: calls, brackets,
-    /// fields and `?`.
+    /// fields, `.await()` and `?`.
     pub(super) fn postfix(&mut self) -> NodeId {
         let start = self.pos;
         let mut node = self.primary();
@@ -348,6 +348,10 @@ impl Parser<'_> {
                 }
                 T::Dot => {
                     self.bump();
+                    if self.at(T::KwAwait) {
+                        node = self.awaited(start, node);
+                        continue;
+                    }
                     // `move` is a keyword, and the name of the operation after a dot.
                     if !matches!(self.kind(), T::Ident | T::KwMove) {
                         self.expected(Expected::Token(T::Ident));
@@ -365,6 +369,18 @@ impl Parser<'_> {
             node = self.finish(start, next);
         }
         node
+    }
+
+    /// `.await()` after `value`, which starts at `start`, from its `await` on.
+    fn awaited(&mut self, start: u32, value: NodeId) -> NodeId {
+        if !matches!(self.ast.node(value), Node::Call { .. }) {
+            self.error(SyntaxErrorKind::AwaitOfNoCall);
+        }
+        self.bump();
+        if self.expect(T::LParen) {
+            self.expect(T::RParen);
+        }
+        self.finish(start, Node::Await { value })
     }
 
     /// What stands in a call's parentheses: a `comptime` there is a block of the fields of a
@@ -470,12 +486,6 @@ impl Parser<'_> {
                 let value = self.binary(Power::Else);
                 return self.finish(start, Node::Fail { value });
             }
-            // It covers the expression it starts: everything to its right.
-            T::KwAwait => {
-                self.bump();
-                let value = self.expression();
-                return self.finish(start, Node::Await { value });
-            }
             T::KwMut => {
                 self.bump();
                 let Some(name) = self.name() else {
@@ -520,7 +530,6 @@ impl Parser<'_> {
                 | T::PipePipe
                 | T::KwMove
                 | T::KwAsync
-                | T::KwAwait
                 | T::KwFn
                 | T::KwReturn
                 | T::KwBreak

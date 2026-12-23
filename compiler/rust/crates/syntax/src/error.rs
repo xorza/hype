@@ -96,6 +96,8 @@ pub enum SyntaxErrorKind {
     ImplOfEffect,
     /// The parameters of an effect, at the `[`.
     GenericEffect,
+    /// `.await()` after what is no call, at the `await`.
+    AwaitOfNoCall,
     /// `a < b < c`: comparisons do not chain.
     ChainedComparison,
     /// A `{` that no `}` closes, by how the lines are indented.
@@ -210,6 +212,9 @@ impl SyntaxErrorKind {
                 "an effect takes no generic parameters, as its name alone stands for what implements it"
             }
             Self::ImplOfEffect => "an effect stands alone, as `uses Out`, or after `dyn`",
+            Self::AwaitOfNoCall => {
+                "`.await()` stands right after the call it waits for, as `fetch(url).await()`"
+            }
             Self::ChainedComparison => "comparisons do not chain: put one of them in parentheses",
             Self::TooDeep => {
                 return alloc::format!(

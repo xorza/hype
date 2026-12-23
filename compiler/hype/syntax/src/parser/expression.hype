@@ -286,7 +286,7 @@ fn unary(parser: &mut Parser) -> NodeId {
 }
 
 /// A primary expression and what follows it without a space of meaning: calls, brackets,
-/// fields and `?`.
+/// fields, `.await()` and `?`.
 pub(parent) fn postfix(parser: &mut Parser) -> NodeId {
     let start = parser.pos()
     mut node = primary(parser)
@@ -304,6 +304,10 @@ pub(parent) fn postfix(parser: &mut Parser) -> NodeId {
             },
             .Dot => {
                 parser.skip()
+                if parser.at(TokenKind.KwAwait) {
+                    node = awaited(parser, start, node)
+                    continue
+                }
                 // `move` is a keyword, and the name of the operation after a dot.
                 if !parser.at(TokenKind.Ident) && !parser.at(TokenKind.KwMove) {
                     parser.expected(Expected.Token(TokenKind.Ident))
@@ -320,6 +324,18 @@ pub(parent) fn postfix(parser: &mut Parser) -> NodeId {
         }
         node = parser.finish(start, next)
     }
+}
+
+/// `.await()` after `value`, which starts at `start`, from its `await` on.
+fn awaited(parser: &mut Parser, start: usize, value: NodeId) -> NodeId {
+    if !(parser.node(value) is .Call(..)) {
+        parser.error(SyntaxErrorKind.AwaitOfNoCall)
+    }
+    parser.skip()
+    if parser.expect(TokenKind.LParen) {
+        parser.expect(TokenKind.RParen).drop()
+    }
+    parser.finish(start, Node.Await(value))
 }
 
 /// What stands in a call's parentheses: a `comptime` there is a block of the fields of a
@@ -424,12 +440,6 @@ fn primary(parser: &mut Parser) -> NodeId {
             let value = binary(parser, ELSE)
             parser.finish(start, Node.Fail(value))
         },
-        // It covers the expression it starts: everything to its right.
-        .KwAwait => {
-            parser.skip()
-            let value = expression(parser)
-            parser.finish(start, Node.Await(value))
-        },
         .KwMut => {
             parser.skip()
             let name = parser.name() else { return parser.finish(start, Node.Error) }
@@ -476,7 +486,6 @@ fn starts_expression(kind: TokenKind) -> bool {
             .PipePipe |
             .KwMove |
             .KwAsync |
-            .KwAwait |
             .KwFn |
             .KwReturn |
             .KwBreak |

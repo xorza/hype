@@ -10,7 +10,7 @@ A proposal takes its section over and deletes it here. The facts and sources are
   [Swift's](https://github.com/swiftlang/swift-evolution/blob/main/proposals/0296-async-await.md). Refused:
   one kind over effects that wait, as Go and Zig's `Io`, which needs stacks switched in the runtime; a
   future as a value, as Rust, which needs `Pin` in a language with no lifetime to write; no mark at the
-  call, as Kotlin; a postfix `.await()`, a method on what is no value.
+  call, as Kotlin.
 - **A task is a state machine with no stack.** Refused: a stack a task, which references point into, so it
   cannot move or grow and each reserves a whole one. Cost: a pass over `Mir` every later feature goes
   through, and a recursive `async fn` that is boxed by hand.
@@ -39,8 +39,6 @@ A proposal takes its section over and deletes it here. The facts and sources are
   [the cancellation cases](research/2026-12-23-language-audit.md#before-async).
 - **To test**: a losing task that has already returned, a task stopped during a wait, and a loan of a buffer that is live as
   its task goes on on another thread.
-- **To settle**: whether an `await` written after an operator, which covers the rest of its expression, is
-  an error.
 
 ## The compiler in Rust, cut down
 

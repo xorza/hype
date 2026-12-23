@@ -151,7 +151,7 @@ tags! {
 }
 
 tags! {
-    /// Whether a function may wait, and is called under `await`.
+    /// Whether a function may wait, and is called with `.await()`.
     Asyncness {
         Plain,
         /// `async fn`
@@ -510,7 +510,7 @@ nodes! {
     Break,
     Continue,
     Fail { value: NodeId },
-    /// `await value`: a mark over every `async` call in `value`.
+    /// `value.await()`: a wait for the `async` call `value`.
     Await { value: NodeId },
     Unary { op: UnaryOp, operand: NodeId },
     /// `dyn Shape + Send`: a trait's object, and the names after each `+` at its end.

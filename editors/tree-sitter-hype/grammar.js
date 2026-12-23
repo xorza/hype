@@ -7,7 +7,7 @@
 // is any operand, and a line end closes a statement wherever one may end, whatever its last token.
 
 // `Power` of `parser/expression.rs`, loosest first. `TAIL` is below them all: a `return`, a
-// `fail`, an `await`, a closure and a function type take everything to their right that fits.
+// `fail`, a closure and a function type take everything to their right that fits.
 // `CLOSURE_PARAM` sits above `|`, so a parameter's type stops at the `|` that closes the list.
 const POWER = {
   TAIL: -1,
@@ -501,7 +501,7 @@ module.exports = grammar({
 
     _prefixed: ($) => choice($.unary, $.dyn, $._postfix),
 
-    _postfix: ($) => choice($._primary, $.call, $.bracket, $.field, $.try),
+    _postfix: ($) => choice($._primary, $.call, $.bracket, $.field, $.await, $.try),
 
     _primary: ($) =>
       choice(
@@ -532,7 +532,6 @@ module.exports = grammar({
         $.break,
         $.continue,
         $.fail,
-        $.await,
         $.fn_type,
         $.mut_bind,
       ),
@@ -635,6 +634,9 @@ module.exports = grammar({
         POWER.POSTFIX,
         seq(field("base", $._postfix), ".", field("name", choice($.name, alias("move", $.name)))),
       ),
+
+    await: ($) =>
+      prec(POWER.POSTFIX, seq(field("value", $._postfix), ".", "await", "(", ")")),
 
     try: ($) => prec(POWER.POSTFIX, seq(field("value", $._postfix), "?")),
 
@@ -803,8 +805,6 @@ module.exports = grammar({
     continue: (_) => "continue",
 
     fail: ($) => prec.right(POWER.TAIL, seq("fail", field("value", $._handled))),
-
-    await: ($) => prec.right(POWER.TAIL, seq("await", field("value", $._expression))),
 
     // A `param` in it is one that `from` names, with no `mut`.
     fn_type: ($) =>

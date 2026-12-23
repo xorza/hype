@@ -29,7 +29,17 @@ fn operators() {
     let t = (1)
     let u = (a: 1, b: ())
     let v = x?.y?[1](2)
-    let w = await a.b()?
+    let w = a.b().await()?
+    let y = Net.read(
+        the_socket_of_the_connection,
+        &mut the_buffer_that_is_filled,
+        the_deadline_,
+    ).await()?
+    let z = client
+        .get(the_address_of_the_page).await()?
+        .body(the_most_bytes_of_it).await()?
+        .lines()
+        .count()
 }
 fn calls() {
     f(a, b)

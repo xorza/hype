@@ -369,6 +369,17 @@
     "member": {
       "patterns": [
         {
+          "match": "(\\.)\\s*(await)\\b",
+          "captures": {
+            "1": {
+              "name": "punctuation.accessor.hype"
+            },
+            "2": {
+              "name": "keyword.control.hype"
+            }
+          }
+        },
+        {
           "match": "(\\.)\\s*([a-z_][A-Za-z0-9_]*)(?=\\s*\\()",
           "captures": {
             "1": {

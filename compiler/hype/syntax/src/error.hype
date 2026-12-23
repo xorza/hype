@@ -96,6 +96,8 @@ export enum SyntaxErrorKind {
     /// The name of a test that is empty, has a `${}` or a `\`, or takes more than a line, at its
     /// start.
     TestName,
+    /// `.await()` after what is no call, at the `await`.
+    AwaitOfNoCall,
     /// `a < b < c`: comparisons do not chain.
     ChainedComparison,
     /// A `let` where a condition starts.
@@ -216,6 +218,8 @@ impl SyntaxErrorKind {
                 "an effect takes no generic parameters, as its name alone stands for what implements it"
             },
             .ImplOfEffect => "an effect stands alone, as `uses Out`, or after `dyn`",
+            .AwaitOfNoCall =>
+                "`.await()` stands right after the call it waits for, as `fetch(url).await()`",
             .ChainedComparison => "comparisons do not chain: put one of them in parentheses",
             .TooDeep => {
                 return out.write(

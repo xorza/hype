@@ -307,8 +307,8 @@ File
                   Name url
           Let
             pattern: Name n
-            value: Await
-              value: Try
+            value: Try
+              value: Await
                 value: Call
                   callee: Field name=read
                     base: Name Net
@@ -316,25 +316,16 @@ File
                     Name s
                     Unary op=RefMut
                       operand: Name buf
-          Await
-            value: Binary op=AddAssign
-              lhs: Name total
-              rhs: Else
-                value: Call
-                  callee: Name size
-                  args:
-                    Name url
-                otherwise: Int 0
           Binary op=Assign
             lhs: Name total
             rhs: Binary op=Add
               lhs: Call
                 callee: Name left
-              rhs: Await
-                value: Binary op=Mul
-                  lhs: Call
+              rhs: Binary op=Mul
+                lhs: Await
+                  value: Call
                     callee: Name right
-                  rhs: Int 2
+                rhs: Int 2
           If
             condition: Await
               value: Call
@@ -345,6 +336,25 @@ File
                   value: Await
                     value: Call
                       callee: Name last
+          Let
+            pattern: Name size
+            value: Call
+              callee: Field name=len
+                base: Bracket
+                  base: Field name=body
+                    base: Try
+                      value: Await
+                        value: Call
+                          callee: Name fetch
+                          args:
+                            Try
+                              value: Await
+                                value: Call
+                                  callee: Name first
+                                  args:
+                                    Name url
+                  args:
+                    Int 0
           Await
             value: Call
               callee: Name next

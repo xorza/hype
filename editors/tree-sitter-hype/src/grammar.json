@@ -3163,6 +3163,10 @@
         },
         {
           "type": "SYMBOL",
+          "name": "await"
+        },
+        {
+          "type": "SYMBOL",
           "name": "try"
         }
       ]
@@ -3277,10 +3281,6 @@
         {
           "type": "SYMBOL",
           "name": "fail"
-        },
-        {
-          "type": "SYMBOL",
-          "name": "await"
         },
         {
           "type": "SYMBOL",
@@ -4549,6 +4549,39 @@
                 }
               ]
             }
+          }
+        ]
+      }
+    },
+    "await": {
+      "type": "PREC",
+      "value": 15,
+      "content": {
+        "type": "SEQ",
+        "members": [
+          {
+            "type": "FIELD",
+            "name": "value",
+            "content": {
+              "type": "SYMBOL",
+              "name": "_postfix"
+            }
+          },
+          {
+            "type": "STRING",
+            "value": "."
+          },
+          {
+            "type": "STRING",
+            "value": "await"
+          },
+          {
+            "type": "STRING",
+            "value": "("
+          },
+          {
+            "type": "STRING",
+            "value": ")"
           }
         ]
       }
@@ -6048,27 +6081,6 @@
             "content": {
               "type": "SYMBOL",
               "name": "_handled"
-            }
-          }
-        ]
-      }
-    },
-    "await": {
-      "type": "PREC_RIGHT",
-      "value": -1,
-      "content": {
-        "type": "SEQ",
-        "members": [
-          {
-            "type": "STRING",
-            "value": "await"
-          },
-          {
-            "type": "FIELD",
-            "name": "value",
-            "content": {
-              "type": "SYMBOL",
-              "name": "_expression"
             }
           }
         ]
