@@ -7,10 +7,11 @@ use core.target
 use core.target.Os
 use net.address.Address
 use net.calls
+use net.calls.Kind
 use net.failure.Failure
 use net.net_error.NetError
 use net.raw_address.{RawAddress, family}
-use net.socket.{Accepted, close, enter, open_stream}
+use net.socket.{Accepted, Received, close, enter, open_stream}
 use tasks.source.{Side, Source}
 use tasks.task.{Task, spend, this_task}
 
@@ -22,7 +23,7 @@ pub(parent) async unsafe fn accept(source: *mut Source) -> Result[Accepted, NetE
             mut from = RawAddress.new()
             match calls.accept_from((*source).number, &mut from) {
                 Ok(socket) => {
-                    let stream = open_stream(socket)?
+                    let stream = open_stream(socket, (*source).is_v6)?
                     spend(this_task().await()).await()
                     return Ok(Accepted(socket: stream.address(), from: from.address()))
                 },
@@ -37,11 +38,11 @@ pub(parent) async unsafe fn connect(to: Address) -> Result[*mut Source, NetError
         if Task.is_stopped(this_task().await()) {
             fail NetError.Stopped
         }
-        let socket = match calls.new_socket(family(to.ip)) {
+        let socket = match calls.new_socket(family(to.ip.is_v6()), Kind.Stream) {
             Ok(socket) => socket,
             Err(failure) => fail failure.error(),
         }
-        mut raw = RawAddress.of(to)
+        mut raw = RawAddress.of(to, to.ip.is_v6())
         let is_there = match calls.connect_to(socket, &mut raw) {
             Ok(_) => true,
             Err(.NotYet | .Again) => false,
@@ -50,7 +51,7 @@ pub(parent) async unsafe fn connect(to: Address) -> Result[*mut Source, NetError
                 fail failure.error()
             },
         }
-        let source = open_stream(socket)?
+        let source = open_stream(socket, to.ip.is_v6())?
         if !is_there && connected(source).await() is Err(why) {
             close(source)
             fail why
@@ -107,6 +108,51 @@ pub(parent) async unsafe fn write(source: *mut Source, bytes: &[u8]) -> Result[(
             }
         }
         Ok(())
+    }
+}
+
+/// The next message. One with no room for all of it is lost.
+pub(parent) async unsafe fn receive(
+    source: *mut Source,
+    into: &mut [u8],
+) -> Result[Received, NetError] {
+    unsafe {
+        enter(source, Side.Read).await()?
+        defer Source.leave(source, Side.Read)
+        loop {
+            mut from = RawAddress.new()
+            match calls.receive_from((*source).number, into, &mut from) {
+                Ok(message) => {
+                    spend(this_task().await()).await()
+                    if message.is_cut {
+                        fail NetError.TooLong
+                    }
+                    return Ok(Received(count: message.count, from: from.address()))
+                },
+                Err(failure) => wait(source, Side.Read, failure).await()?,
+            }
+        }
+    }
+}
+
+pub(parent) async unsafe fn send(
+    source: *mut Source,
+    bytes: &[u8],
+    to: Address,
+) -> Result[(), NetError] {
+    unsafe {
+        enter(source, Side.Write).await()?
+        defer Source.leave(source, Side.Write)
+        mut raw = RawAddress.of(to, (*source).is_v6)
+        loop {
+            match calls.send_to((*source).number, bytes, &mut raw) {
+                Ok(_) => {
+                    spend(this_task().await()).await()
+                    return Ok(())
+                },
+                Err(failure) => wait(source, Side.Write, failure).await()?,
+            }
+        }
     }
 }
 

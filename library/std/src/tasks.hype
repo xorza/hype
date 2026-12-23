@@ -14,7 +14,7 @@ use erased.Erased
 use platform.system
 use tasks.group.Group
 use tasks.place.Place
-use tasks.pool.Request
+use tasks.pool.{Call, Request}
 use tasks.run.end_turn
 use tasks.scheduler.Scheduler
 use tasks.scope.Scope
@@ -194,7 +194,7 @@ async fn run_both[@must_close A: Send, @must_close B: Send](
 }
 
 /// The scheduler a program's `main` is run by.
-struct SystemTasks { }
+pub struct SystemTasks { }
 
 @default
 impl Tasks for SystemTasks {
@@ -295,7 +295,8 @@ impl Tasks for SystemTasks {
         let task = this_task().await()
         unsafe {
             let pool = &(*(*task).scheduler).pool
-            mut request = Request.new(Erased.new(job), task)
+            let call = Call.new(job)
+            mut request = Request.new(&call, task, None)
             pool.run(&mut request)
             while !pool.is_done(&mut request) {
                 end_turn().await()

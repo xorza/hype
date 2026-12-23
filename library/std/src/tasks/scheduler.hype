@@ -152,7 +152,7 @@ impl Scheduler {
     }
 
     /// The record of an open socket, which the poller tells of from here on. It gives the system's error.
-    pub unsafe fn open(self: &Self, number: usize) -> Result[*mut Source, i32] {
+    pub unsafe fn open(self: &Self, number: usize, is_v6: bool) -> Result[*mut Source, i32] {
         unsafe {
             let scheduler: *Scheduler = self
             let scheduler = scheduler.cast_mut()
@@ -170,7 +170,7 @@ impl Scheduler {
                 *free = (*source).next
                 source
             })
-            Source.start(source, number)
+            Source.start(source, number, is_v6)
             if self.poller.attach(source) is Err(code) {
                 self.close(source)
                 fail code

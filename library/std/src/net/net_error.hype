@@ -22,6 +22,12 @@ export enum NetError {
     AddressInUse,
     /// The address is none of this machine's.
     NotLocal,
+    /// A message is longer than the room for it, or than the network takes.
+    TooLong,
+    /// No machine has the name.
+    NameNotFound,
+    /// Whoever knows the names did not say, and may later.
+    NoAnswer,
     /// The program may not do it.
     NoPermission,
     /// The program, or the system, has as many files open as it may.
@@ -52,6 +58,9 @@ impl Show for NetError {
             .Unreachable => out.write("no way to the address"),
             .AddressInUse => out.write("the address is in use"),
             .NotLocal => out.write("not an address of this machine"),
+            .TooLong => out.write("the message is too long"),
+            .NameNotFound => out.write("no machine has the name"),
+            .NoAnswer => out.write("no answer to what the name is of"),
             .NoPermission => out.write("permission denied"),
             .TooManyOpen => out.write("too many open files"),
             .Other(code) => out.write("system error ${code}"),

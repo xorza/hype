@@ -7,14 +7,18 @@ use core.cmp.min
 use core.panic.panic
 use core.target
 use core.target.Os
-use net.calls.ws2_32
+use net.calls.{Kind, ws2_32}
 use net.failure.Failure
 use net.net_error.NetError
 use net.raw_address.RawAddress
 use platform.kernel32
 
 comptime SOCK_STREAM = 1_i32
-comptime IPPROTO_TCP = 6_i32
+comptime SOCK_DGRAM = 2_i32
+/// Whether a socket is told that a message it sent reached no program, or no machine, by an error of the next it
+/// receives.
+comptime SIO_UDP_CONNRESET = 0x9800_000c_u32
+comptime SIO_UDP_NETRESET = 0x9800_000f_u32
 /// It can be asked with an `OVERLAPPED`, and a program this one starts does not get it.
 comptime FLAGS = 0x81_u32
 comptime INVALID_SOCKET = 0xffff_ffff_ffff_ffff_usize
@@ -42,19 +46,33 @@ impl AcceptRoom {
     }
 }
 
-pub unsafe fn new_socket(family: i32) -> Result[usize, Failure] {
+/// Has the system be ready for the calls here. It is counted, and all but the first do nothing else.
+pub unsafe fn start() -> Result[(), Failure] {
+    mut about = [
+        0_u64, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0,
+        0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0,
+    ]
+    let code = unsafe { ws2_32.WSAStartup(0x202, about.as_mut_slice().as_mut_ptr()) }
+    if code != 0 { fail failure(code) } else { Ok(()) }
+}
+
+pub unsafe fn new_socket(family: i32, kind: Kind) -> Result[usize, Failure] {
     unsafe {
-        // It is counted, and all but the first do nothing else.
-        mut about = [
-            0_u64, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0,
-            0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0,
-        ]
-        let code = ws2_32.WSAStartup(0x202, about.as_mut_slice().as_mut_ptr())
-        if code != 0 {
-            fail failure(code)
+        start()?
+        let number = if kind == Kind.Stream { SOCK_STREAM } else { SOCK_DGRAM }
+        let socket = ws2_32.WSASocketW(family, number, 0, 0, 0, FLAGS)
+        if socket == INVALID_SOCKET {
+            fail last()
         }
-        let socket = ws2_32.WSASocketW(family, SOCK_STREAM, IPPROTO_TCP, 0, 0, FLAGS)
-        if socket == INVALID_SOCKET { fail last() } else { Ok(socket) }
+        if kind == Kind.Datagram {
+            // No other system tells it, and whoever receives has nothing to do with it.
+            let no = 0_u32
+            mut count = 0_u32
+            for what in &[SIO_UDP_CONNRESET, SIO_UDP_NETRESET] {
+                ws2_32.WSAIoctl(socket, *what, &no, 4, 0, 0, &mut count, 0, 0).drop()
+            }
+        }
+        Ok(socket)
     }
 }
 
@@ -151,7 +169,7 @@ pub unsafe fn ask_accept(
     unsafe {
         let size = ACCEPTED_SIZE
         let given = ws2_32.AcceptEx(listener, socket, at, 0, size, size, &mut count, overlapped)
-        asked(given != 0)
+        asked(given != 0, overlapped)
     }
 }
 
@@ -168,7 +186,7 @@ pub unsafe fn ask_read(socket: usize, into: &mut [u8], overlapped: *mut u8) -> R
     let buffer = [u64.from(len), u64.from(into.as_mut_ptr().address())]
     mut flags = 0_u32
     let at = buffer.as_slice().as_ptr()
-    unsafe { asked(ws2_32.WSARecv(socket, at, 1, 0, &mut flags, overlapped, 0) == 0) }
+    unsafe { asked(ws2_32.WSARecv(socket, at, 1, 0, &mut flags, overlapped, 0) == 0, overlapped) }
 }
 
 /// Asks to write the bytes, or as many of the first as one call takes.
@@ -176,7 +194,45 @@ pub unsafe fn ask_write(socket: usize, bytes: &[u8], overlapped: *mut u8) -> Res
     let len = min(bytes.len(), PIECE_MAX)
     let buffer = [u64.from(len), u64.from(bytes.as_ptr().address())]
     unsafe {
-        asked(ws2_32.WSASend(socket, buffer.as_slice().as_ptr(), 1, 0, 0, overlapped, 0) == 0)
+        let at = buffer.as_slice().as_ptr()
+        asked(ws2_32.WSASend(socket, at, 1, 0, 0, overlapped, 0) == 0, overlapped)
+    }
+}
+
+/// Asks for the next message. `from` is written once that is done, as `into` is.
+pub unsafe fn ask_receive(
+    socket: usize,
+    into: &mut [u8],
+    from: *mut RawAddress,
+    overlapped: *mut u8,
+) -> Result[(), Failure] {
+    let len = min(into.len(), PIECE_MAX)
+    let buffer = [u64.from(len), u64.from(into.as_mut_ptr().address())]
+    let at = buffer.as_slice().as_ptr()
+    mut flags = 0_u32
+    unsafe {
+        let from_len: *mut u32 = &mut (*from).len
+        let from = (*from).pointer()
+        let given = ws2_32.WSARecvFrom(socket, at, 1, 0, &mut flags, from, from_len, overlapped, 0)
+        asked(given == 0, overlapped)
+    }
+}
+
+pub unsafe fn ask_send(
+    socket: usize,
+    bytes: &[u8],
+    to: &mut RawAddress,
+    overlapped: *mut u8,
+) -> Result[(), Failure] {
+    if bytes.len() > PIECE_MAX {
+        fail Failure.Error(NetError.TooLong)
+    }
+    let buffer = [u64.from(bytes.len()), u64.from(bytes.as_ptr().address())]
+    let at = buffer.as_slice().as_ptr()
+    let len = i32.from(to.len)
+    unsafe {
+        let given = ws2_32.WSASendTo(socket, at, 1, 0, 0, to.pointer(), len, overlapped, 0)
+        asked(given == 0, overlapped)
     }
 }
 
@@ -190,15 +246,19 @@ pub unsafe fn result_of(socket: usize, overlapped: *mut u8) -> Result[usize, Fai
     if given == 0 { fail unsafe { last() } } else { Ok(usize.from(count)) }
 }
 
-/// What ended at once is told of as what ends later is.
-unsafe fn asked(is_done: bool) -> Result[(), Failure] {
+/// What ended at once is told of as what ends later is, and so is what ended with a warning, though the call
+/// gives that as an error: `STATUS_BUFFER_OVERFLOW`, for a message with too little room. The system writes a
+/// status to the `OVERLAPPED` of all it tells of, and a warning is one whose first two bits are 10.
+unsafe fn asked(is_done: bool, overlapped: *mut u8) -> Result[(), Failure] {
     if is_done {
         return Ok(())
     }
-    match unsafe { last() } {
-        .NotYet => Ok(()),
-        failure => fail failure,
+    let failure = unsafe { last() }
+    let status: *mut u32 = overlapped.cast()
+    if failure is .NotYet || unsafe { status.read() } >> 30 == 2 {
+        return Ok(())
     }
+    fail failure
 }
 
 unsafe fn done(given: i32) -> Result[(), Failure] {
@@ -219,6 +279,7 @@ pub fn failure(code: i32) -> Failure {
         5 | 10013 => NetError.NoPermission,
         10024 => NetError.TooManyOpen,
         64 | 1236 | 10052 | 10053 | 10054 | 10057 | 10058 => NetError.Reset,
+        234 | 10040 => NetError.TooLong,
         10048 => NetError.AddressInUse,
         10049 => NetError.NotLocal,
         1231 | 1232 | 10050 | 10051 | 10064 | 10065 => NetError.Unreachable,

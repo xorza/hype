@@ -1,0 +1,76 @@
+//- package
+name = "corpus.names"
+allow_unsafe = ["hype.std"]
+dependencies = (std: (path: "../library/std"))
+//- main
+// Connections to a name, of those that every machine answers for itself.
+use core.alloc.Heap
+use core.fmt.Show
+use std.net.Net
+use std.net.address.{Address, Ip}
+use std.net.net_error.NetError
+use std.out.Out
+use std.tasks.Tasks
+
+fn tell[T: Show](line: T)
+        uses Out {
+    Out.print("${line}")
+}
+
+async fn show_all(heap: Heap, name: &Str)
+        uses Net, Out {
+    let ips = Net.resolve(heap, name).await() catch e { return tell("${name}: ${e}") }
+    for ip in &ips {
+        tell("${name}: ${*ip}")
+    }
+}
+
+// Which addresses this machine has, and in which order, is its own matter.
+async fn is_here(heap: Heap, name: &Str) -> Result[bool, NetError]
+        uses Net {
+    let ips = Net.resolve(heap, name).await()?
+    let v4 = Ip.parse("127.0.0.1")
+    let v6 = Ip.parse("::1")
+    mut has_v4 = false
+    for ip in &ips {
+        if Some(*ip) == v4 { has_v4 = true } else if Some(*ip) != v6 { return Ok(false) }
+    }
+    Ok(has_v4)
+}
+
+// The port is taken for IPv4 alone, so the other address of the name fails, and the next is tried.
+async fn met(heap: Heap, name: &Str) -> Result[bool, NetError]
+        uses Net, Tasks {
+    let listener = Net.listen(Address.local(0))?
+    defer listener.close()
+    let near = Net.connect(heap, name, listener.address().port).await()?
+    defer near.close()
+    let far = listener.accept().await()?
+    defer far.close()
+    near.write(&[7]).await()?
+    mut byte = [0_u8]
+    let count = far.read(&mut byte).await()?
+    Ok(count == 1 && byte[0] == 7 && near.peer() == listener.address())
+}
+
+// One that nobody waits for any more.
+async fn left(heap: Heap)
+        uses Net, Tasks {
+    for _ in 0..50_u32 {
+        Tasks.race(async || Net.resolve(heap, "localhost").await().drop(), async || ()).await()
+            .drop()
+    }
+}
+
+async fn main(heap: Heap)
+        uses Net, Tasks, Out {
+    for name in &["192.0.2.1", "2001:db8::1", "", "a..b", "127.1", "a b"] {
+        show_all(heap, *name).await()
+    }
+    tell("here: ${is_here(heap, "localhost").await()}")
+    tell("met: ${met(heap, "localhost").await()}")
+    tell("met by address: ${met(heap, "127.0.0.1").await()}")
+    left(heap).await()
+    let gone = Net.connect(heap, "a..b", 80).await() catch e { return tell("gone: ${e}") }
+    gone.close()
+}

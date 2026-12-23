@@ -5,27 +5,32 @@
 use core.target
 use core.target.Os
 
-pub(parent) unsafe extern fn accept(socket: i32, from: *mut u8, len: *mut u32) -> i32
-pub(parent) unsafe extern fn bind(socket: i32, to: *mut u8, len: u32) -> i32
-pub(parent) unsafe extern fn connect(socket: i32, to: *mut u8, len: u32) -> i32
-pub(parent) unsafe extern fn getpeername(socket: i32, into: *mut u8, len: *mut u32) -> i32
-pub(parent) unsafe extern fn getsockname(socket: i32, into: *mut u8, len: *mut u32) -> i32
-pub(parent) unsafe extern fn getsockopt(
+pub unsafe extern fn accept(socket: i32, from: *mut u8, len: *mut u32) -> i32
+pub unsafe extern fn bind(socket: i32, to: *mut u8, len: u32) -> i32
+pub unsafe extern fn connect(socket: i32, to: *mut u8, len: u32) -> i32
+pub unsafe extern fn freeaddrinfo(first: usize)
+pub unsafe extern fn getaddrinfo(name: *u8, service: usize, wanted: *u8, first: *mut usize) -> i32
+pub unsafe extern fn getpeername(socket: i32, into: *mut u8, len: *mut u32) -> i32
+pub unsafe extern fn getsockname(socket: i32, into: *mut u8, len: *mut u32) -> i32
+pub unsafe extern fn getsockopt(
     socket: i32,
     level: i32,
     option: i32,
     into: *mut i32,
     len: *mut u32,
 ) -> i32
-pub(parent) unsafe extern fn listen(socket: i32, waiting_max: i32) -> i32
-pub(parent) unsafe extern fn recv(socket: i32, into: *mut u8, len: usize, flags: i32) -> isize
-pub(parent) unsafe extern fn send(socket: i32, from: *u8, len: usize, flags: i32) -> isize
-pub(parent) unsafe extern fn setsockopt(
+pub unsafe extern fn listen(socket: i32, waiting_max: i32) -> i32
+pub unsafe extern fn recv(socket: i32, into: *mut u8, len: usize, flags: i32) -> isize
+pub unsafe extern fn recvmsg(socket: i32, message: *mut u64, flags: i32) -> isize
+pub unsafe extern fn sendto(
     socket: i32,
-    level: i32,
-    option: i32,
-    value: *i32,
-    len: u32,
-) -> i32
-pub(parent) unsafe extern fn shutdown(socket: i32, how: i32) -> i32
-pub(parent) unsafe extern fn socket(family: i32, kind: i32, protocol: i32) -> i32
+    from: *u8,
+    len: usize,
+    flags: i32,
+    to: *mut u8,
+    to_len: u32,
+) -> isize
+pub unsafe extern fn send(socket: i32, from: *u8, len: usize, flags: i32) -> isize
+pub unsafe extern fn setsockopt(socket: i32, level: i32, option: i32, value: *i32, len: u32) -> i32
+pub unsafe extern fn shutdown(socket: i32, how: i32) -> i32
+pub unsafe extern fn socket(family: i32, kind: i32, protocol: i32) -> i32

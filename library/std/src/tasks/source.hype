@@ -14,6 +14,8 @@ pub struct Source {
     pub scheduler: *mut Scheduler,
     /// The system's number of the socket.
     pub number: usize,
+    /// Whether its addresses are of IPv6, those of IPv4 too.
+    pub is_v6: bool,
     state: Mutex[State],
     /// The next of those that are free.
     pub next: Option[*mut Source],
@@ -47,15 +49,17 @@ impl Source {
         Source(
             scheduler:,
             number:,
+            is_v6: false,
             state: Mutex.new(State(read: Line.new(), write: Line.new())),
             next: None,
         )
     }
 
     /// Has it be of another socket.
-    pub unsafe fn start(source: *mut Source, number: usize) {
+    pub unsafe fn start(source: *mut Source, number: usize, is_v6: bool) {
         unsafe {
             (*source).number = number
+            (*source).is_v6 = is_v6
             (*source).state.lock(|state| {
                 state.read.is_ready = false
                 state.write.is_ready = false

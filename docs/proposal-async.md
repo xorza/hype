@@ -34,15 +34,7 @@ async fn serve(heap: Heap, stream: &TcpStream) -> Result[(), Error]
 
 ## 5. `Net`
 
-- **`UdpSocket`, `UnixListener` and `UnixStream` are must-close structs over a number and the `&dyn Net` that made it**, as `TcpStream`
-  is.
-- **`Net.connect(heap, "example.org", 443)` tries the addresses of a name one after another, the next after 250 ms or a failure**,
-  as [RFC 8305](https://www.rfc-editor.org/rfc/rfc8305#section-5) has it, so a dead IPv6 route costs that much.
-- **Names are asked of the system on macOS and Windows, on a thread as `blocking`'s, and on Linux by a resolver of the library's**,
-  as an executable there holds no outside code: `/etc/hosts`, then the servers of `/etc/resolv.conf` over UDP, over TCP where an
-  answer is cut, as [Go's](https://pkg.go.dev/net#hdr-Name_Resolution). Cost: what only the C library knows, as a name by mDNS, is
-  not found there. One that is stopped returns at once, and its thread throws the answer away.
-- **A name that is no machine's is `NetError.NameNotFound`.**
+- **`UnixListener` and `UnixStream` are must-close structs over a number and the `&dyn Net` that made it**, as `TcpStream` is.
 - **A Unix socket is a stream alone on every system**, as Windows has
   [no other](https://devblogs.microsoft.com/commandline/af_unix-comes-to-windows/). There `accept` goes by `AcceptEx`, as TCP's, and
   `connect` is the plain call on a thread as `blocking`'s, as `ConnectEx` does not take one:
@@ -56,7 +48,6 @@ async fn serve(heap: Heap, stream: &TcpStream) -> Result[(), Error]
 Each step ends with the gate green, and the rules it builds go to `DESIGN.md`, `library/AGENTS.md`, or the `AGENTS.md` of `sema`,
 `ir` or `codegen` as it lands.
 
-7. **UDP, then names** (5), as the resolver on Linux asks over it.
 8. **Unix sockets** (5).
 9. **An example, an echo server, and its measurements** in the research: requests a second and memory a connection, at 1, 100 and
    10,000 of them, beside Go's and Tokio's on the same machine.
@@ -90,3 +81,12 @@ Each step ends with the gate green, and the rules it builds go to `DESIGN.md`, `
 - **The oldest Linux for a task that waits is 5.11**, for [`epoll_pwait2`](https://man7.org/linux/man-pages/man2/epoll_wait.2.html), whose time
   is to the nanosecond. Refused: `epoll_wait` as well, a second way that rounds a time up to the millisecond.
 - **A socket takes IPv6 without a scope**, so a link-local address of another machine is not reached. Refused, until a program needs it.
+- **`Net.connect` takes a name and `Net.connect_to` an address**, as a function has one form. Refused: a parameter that is either,
+  which needs a trait for two callers.
+- **`Net.resolve` gives `Vec[Ip]`, and `Ip.parse` reads an address**, so a program that wants another order than `connect`'s has the parts.
+- **A name not answered for is `NetError.NoAnswer`, beside `NameNotFound`**, as trying again helps with the one and not with the other.
+- **An operation of Windows that ends with a warning is one that is still told of.** A message with no
+  room is an error of the call, and still
+  [comes through the port](https://lenholgate.com/blog/2010/01/file-skip-completion-port-on-success-and-datagram-socket-read-errors.html),
+  so the status the system wrote decides, and not the error. Microsoft's page of
+  [`WSARecvFrom`](https://learn.microsoft.com/en-us/windows/win32/api/winsock2/nf-winsock2-wsarecvfrom) tells of no such case.

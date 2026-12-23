@@ -2,9 +2,11 @@
 
 @when(target.os == Os.Linux) module
 
+use core.cmp.min
 use core.target
 use core.target.Os
 use intrinsics.syscall
+use net.calls.{Kind, Message}
 use net.failure.Failure
 use net.net_error.NetError
 use net.raw_address.RawAddress
@@ -14,6 +16,7 @@ comptime SHUTDOWN = number(210, 48)
 comptime CLOSE = number(57, 3)
 comptime READ = number(63, 0)
 comptime SENDTO = number(206, 44)
+comptime RECVFROM = number(207, 45)
 comptime SOCKET = number(198, 41)
 comptime BIND = number(200, 49)
 comptime LISTEN = number(201, 50)
@@ -27,6 +30,7 @@ comptime ACCEPT4 = number(242, 288)
 comptime ECONNABORTED = 103_isize
 
 comptime SOCK_STREAM = 1_usize
+comptime SOCK_DGRAM = 2_usize
 /// No call waits, and a program this one starts does not get the socket.
 comptime FLAGS = 0x80800_usize
 
@@ -35,10 +39,12 @@ comptime SO_ERROR = 4_usize
 
 /// A write to what the other end closed gives an error, and no signal.
 comptime MSG_NOSIGNAL = 0x4000_usize
+/// The length of a message is told whole, however much of it had room.
+comptime MSG_TRUNC = 0x20_usize
 
-pub unsafe fn new_socket(family: i32) -> Result[usize, Failure] {
-    let given = unsafe { syscall(SOCKET, usize.from(family), SOCK_STREAM | FLAGS, 0, 0, 0, 0) }
-    result(given)
+pub unsafe fn new_socket(family: i32, kind: Kind) -> Result[usize, Failure] {
+    let kind = if kind == Kind.Stream { SOCK_STREAM } else { SOCK_DGRAM }
+    result(unsafe { syscall(SOCKET, usize.from(family), kind | FLAGS, 0, 0, 0, 0) })
 }
 
 pub unsafe fn set_option(
@@ -111,6 +117,27 @@ pub unsafe fn end_writes(socket: usize) -> Result[(), Failure] {
     result(unsafe { syscall(SHUTDOWN, socket, 1, 0, 0, 0, 0) })?.drop()
 }
 
+pub unsafe fn receive_from(
+    socket: usize,
+    into: &mut [u8],
+    from: &mut RawAddress,
+) -> Result[Message, Failure] {
+    let room = into.len()
+    let at = into.as_mut_ptr().address()
+    let len: *mut u32 = &mut from.len
+    let len = len.address()
+    let from = from.pointer().address()
+    let count = result(unsafe { syscall(RECVFROM, socket, at, room, MSG_TRUNC, from, len) })?
+    Ok(Message(count: min(count, room), is_cut: count > room))
+}
+
+pub unsafe fn send_to(socket: usize, bytes: &[u8], to: &mut RawAddress) -> Result[usize, Failure] {
+    let at = bytes.as_ptr().address()
+    let len = usize.from(to.len)
+    let to = to.pointer().address()
+    result(unsafe { syscall(SENDTO, socket, at, bytes.len(), MSG_NOSIGNAL, to, len) })
+}
+
 pub unsafe fn close_socket(socket: usize) {
     unsafe { syscall(CLOSE, socket, 0, 0, 0, 0, 0) }.drop()
 }
@@ -139,6 +166,7 @@ pub fn failure(code: i32) -> Failure {
         1 | 13 => NetError.NoPermission,
         23 | 24 => NetError.TooManyOpen,
         32 | 103 | 104 | 107 => NetError.Reset,
+        90 => NetError.TooLong,
         98 => NetError.AddressInUse,
         99 => NetError.NotLocal,
         100 | 101 | 112 | 113 => NetError.Unreachable,

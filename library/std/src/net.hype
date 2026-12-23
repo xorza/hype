@@ -1,20 +1,33 @@
 //! The network. What waits is `async`, with no plain twin.
 
+use channel.Channel
+use clock.Duration
+use core.alloc.Heap
+use core.sync.Mutex
 use core.target
 use core.target.Os
-use net.address.Address
-use net.{completion, readiness, socket}
+use core.vec.Vec
+use net.address.{Address, Ip}
+use net.calls.Kind
+use net.{completion, names, readiness, socket}
 use net.net_error.NetError
-use net.socket.{Accepted, Listening, source_of}
+use net.socket.{Accepted, Bound, Received, source_of}
+use tasks.Tasks
 
 /// The sockets of the system. An implementation names an open one by a number of its own, which
 /// `TcpListener` and `TcpStream` alone pass to it. Its operations are `&Self`, so tasks share it.
 export effect Net {
-    fn listen_tcp(self: &Self, at: Address) -> Result[Listening, NetError]
+    fn listen_tcp(self: &Self, at: Address) -> Result[Bound, NetError]
+
+    fn bind_udp(self: &Self, at: Address) -> Result[Bound, NetError]
 
     async fn accept(self: &Self, listener: usize) -> Result[Accepted, NetError]
 
     async fn connect_tcp(self: &Self, to: Address) -> Result[usize, NetError]
+
+    /// The addresses of a name, `example.org`, or of an address as a text, in the order they are to be tried.
+    /// There is one at least.
+    export async fn resolve(self: &Self, heap: Heap, name: &Str) -> Result[Vec[Ip], NetError]
 
     /// Fills `into` from its start and gives how many bytes were read: 0 once the other end wrote its last.
     async fn read(self: &Self, stream: usize, into: &mut [u8]) -> Result[usize, NetError]
@@ -24,6 +37,12 @@ export effect Net {
 
     fn finish(self: &Self, stream: usize) -> Result[(), NetError]
 
+    /// The next message, written to `into` from its start. One that is longer is `TooLong`, and lost.
+    async fn receive(self: &Self, socket: usize, into: &mut [u8]) -> Result[Received, NetError]
+
+    /// Sends one message.
+    async fn send(self: &Self, socket: usize, bytes: &[u8], to: Address) -> Result[(), NetError]
+
     fn close(self: &Self, number: usize)
 }
 
@@ -31,18 +50,131 @@ impl Net {
     /// Takes the connections that are made to `at`, from here on.
     export fn listen(at: Address) -> Result[TcpListener, NetError] from Net
             uses Net {
-        let Listening(socket:, address:) = Net.listen_tcp(at)?
+        let Bound(socket:, address:) = Net.listen_tcp(at)?
         Ok(TcpListener(number: socket, address:, net: Net))
+    }
+
+    /// A socket that sends messages from `at` and receives those sent there, from here on.
+    export fn bind(at: Address) -> Result[UdpSocket, NetError] from Net
+            uses Net {
+        let Bound(socket:, address:) = Net.bind_udp(at)?
+        Ok(UdpSocket(number: socket, address:, net: Net))
+    }
+
+    /// A connection to the port of a name, or of an address as a text. The addresses of a name are tried one after
+    /// another, the next once one has failed or has not answered for 250 ms, and the first that does is taken. Its
+    /// error is that of the first that failed.
+    export async fn connect(
+        heap: Heap,
+        name: &Str,
+        port: u16,
+    ) -> Result[TcpStream, NetError] from Net
+            uses Net, Tasks {
+        let ips = Net.resolve(heap, name).await()?
+        let ips = in_turns(heap, ips.as_slice())
+        connect_first(heap, ips.as_slice(), port).await()
     }
 
     /// A connection to `to`, once it is there. To an address that is no machine's it is one to this machine,
     /// so what a listener at any address gives as its own can be connected to.
-    export async fn connect(to: Address) -> Result[TcpStream, NetError] from Net
+    export async fn connect_to(to: Address) -> Result[TcpStream, NetError] from Net
             uses Net {
-        let to = if to.ip.is_any() { Address.local(to.port) } else { to }
+        let to = to.reached()
         let number = Net.connect_tcp(to).await()?
         Ok(TcpStream(number:, peer: to, net: Net))
     }
+}
+
+/// How long an address is waited for before the next is tried beside it, by
+/// [RFC 8305](https://www.rfc-editor.org/rfc/rfc8305#section-5).
+comptime NEXT_AFTER: Duration = Duration(ns: 250_000_000)
+
+/// The addresses, of the two kinds in turn, so one that does not work here is not tried again and again.
+pub fn in_turns(heap: Heap, ips: &[Ip]) -> Vec[Ip] {
+    mut given: Vec[Ip] = Vec.new(heap)
+    let is_v6 = ips.len() > 0 && ips[0].is_v6()
+    mut first = 0_usize
+    mut other = 0_usize
+    while given.len() < ips.len() {
+        first = push_next(ips, first, is_v6, &mut given)
+        other = push_next(ips, other, !is_v6, &mut given)
+    }
+    given
+}
+
+/// Adds the first of a kind from `at` on, if any, and gives where the next is looked for.
+fn push_next(ips: &[Ip], at: usize, is_v6: bool, given: &mut Vec[Ip]) -> usize {
+    for nth in at..ips.len() {
+        if ips[nth].is_v6() == is_v6 {
+            given.push(ips[nth])
+            return nth + 1
+        }
+    }
+    ips.len()
+}
+
+/// How several tries for one connection stand.
+struct Tries { won: Option[(number: usize, peer: Address)], error: Option[NetError] }
+
+async fn connect_first(heap: Heap, ips: &[Ip], port: u16) -> Result[TcpStream, NetError] from Net
+        uses Net, Tasks {
+    let tries = Mutex.new(Tries(won: None, error: None))
+    // Told of each that failed, so the next does not wait, and closed by the first that is there.
+    let failed: Channel[()] = Channel.new(heap, ips.len())
+    let won: Channel[()] = Channel.new(heap, 0)
+    mut nth = 0_usize
+    Tasks.race(
+        async || Tasks.each(
+            heap,
+            ips.len(),
+            async || {
+                if nth > 0 {
+                    Tasks.timeout(NEXT_AFTER, async || told(&failed).await()).await().drop()
+                }
+                if nth == ips.len() || tries.lock(|tries| tries.won is Some(_)) {
+                    return None
+                }
+                nth += 1
+                Some(Address(ip: ips[nth - 1], port:).reached())
+            },
+            async |to| match Net.connect_tcp(to).await() {
+                Ok(number) => {
+                    let is_first = tries.lock(|tries| {
+                        let is_first = tries.won is None
+                        if is_first {
+                            tries.won = Some((number:, peer: to))
+                        }
+                        is_first
+                    })
+                    if !is_first {
+                        Net.close(number)
+                    }
+                    won.close()
+                },
+                Err(error) => {
+                    tries.lock(|tries| {
+                        // The task itself was stopped, unless there is a connection already.
+                        if tries.error is None || error == NetError.Stopped {
+                            tries.error = Some(error)
+                        }
+                    })
+                    failed.send(()).await() catch _ { }
+                },
+            },
+        ).await(),
+        async || told(&won).await().drop(),
+    ).await()
+        .drop()
+    let (won:, error:) = tries.lock(|tries| (won: tries.won, error: tries.error))
+    if won is Some(won) {
+        return Ok(TcpStream(number: won.number, peer: won.peer, net: Net))
+    }
+    fail error else { NetError.Stopped }
+}
+
+async fn told(channel: &Channel[()]) -> Result[(), NetError] {
+    channel.receive().await() catch _ { fail NetError.Stopped }
+    Ok(())
 }
 
 /// What takes connections, until `close`. It asks the `Net` that made it, whichever is in force.
@@ -108,12 +240,47 @@ impl TcpStream {
     }
 }
 
+/// Messages to and from any address, each whole. One may be lost, or come twice, or after a later one. One
+/// task may send while another receives.
+@must_close
+export struct UdpSocket { number: usize, address: Address, net: &dyn Net }
+
+impl UdpSocket {
+    /// Where it is, with the port the system chose where it was asked for any.
+    export fn address(self: &Self) -> Address {
+        self.address
+    }
+
+    /// The next message, written to `into` from its start, once one comes. One that `into` has no room for is
+    /// lost, and gives `TooLong`.
+    export async fn receive(self: &Self, into: &mut [u8]) -> Result[Received, NetError]
+            uses Net {
+        self.net.receive(self.number, into).await()
+    }
+
+    /// Sends one message. None is told of that does not come.
+    export async fn send(self: &Self, bytes: &[u8], to: Address) -> Result[(), NetError]
+            uses Net {
+        self.net.send(self.number, bytes, to.reached()).await()
+    }
+
+    export fn close(self: Self)
+            uses Net {
+        let UdpSocket(number:, address: _, net:) = self
+        net.close(number)
+    }
+}
+
 struct SystemNet { }
 
 @default
 impl Net for SystemNet {
-    fn listen_tcp(self: &Self, at: Address) -> Result[Listening, NetError] {
-        unsafe { socket.listen(at) }
+    fn listen_tcp(self: &Self, at: Address) -> Result[Bound, NetError] {
+        unsafe { socket.bind(at, Kind.Stream) }
+    }
+
+    fn bind_udp(self: &Self, at: Address) -> Result[Bound, NetError] {
+        unsafe { socket.bind(at, Kind.Datagram) }
     }
 
     async fn accept(self: &Self, listener: usize) -> Result[Accepted, NetError] {
@@ -138,6 +305,10 @@ impl Net for SystemNet {
         }
     }
 
+    async fn resolve(self: &Self, heap: Heap, name: &Str) -> Result[Vec[Ip], NetError] {
+        unsafe { names.resolve(heap, name).await() }
+    }
+
     async fn read(self: &Self, stream: usize, into: &mut [u8]) -> Result[usize, NetError] {
         unsafe {
             let source = source_of(stream)
@@ -156,6 +327,28 @@ impl Net for SystemNet {
                 completion.write(source, bytes).await()
             } else {
                 readiness.write(source, bytes).await()
+            }
+        }
+    }
+
+    async fn receive(self: &Self, socket: usize, into: &mut [u8]) -> Result[Received, NetError] {
+        unsafe {
+            let source = source_of(socket)
+            comptime if target.os == Os.Windows {
+                completion.receive(source, into).await()
+            } else {
+                readiness.receive(source, into).await()
+            }
+        }
+    }
+
+    async fn send(self: &Self, socket: usize, bytes: &[u8], to: Address) -> Result[(), NetError] {
+        unsafe {
+            let source = source_of(socket)
+            comptime if target.os == Os.Windows {
+                completion.send(source, bytes, to).await()
+            } else {
+                readiness.send(source, bytes, to).await()
             }
         }
     }

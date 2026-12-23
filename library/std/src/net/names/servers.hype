@@ -1,0 +1,107 @@
+//! Whom Linux says to ask for a name, in `/etc/resolv.conf`, as
+//! [`resolv.conf(5)`](https://man7.org/linux/man-pages/man5/resolv.conf.5.html) has it.
+
+use clock.Duration
+use core.alloc.Heap
+use core.cmp.{max, min}
+use core.iter.Iterator
+use core.number.Parse
+use core.panic.assert
+use core.string.String
+use core.vec.Vec
+use net.address.{Address, Ip}
+
+pub(parent) struct Servers {
+    pub(parent) addresses: Vec[Address],
+    /// The ends to try a short name with.
+    pub(parent) search: Vec[String],
+    /// How many dots a name has that is tried as it is first.
+    pub(parent) dots: usize,
+    /// How long an answer is waited for.
+    pub(parent) wait: Duration,
+    /// How often each is asked.
+    pub(parent) attempts: u32,
+}
+
+/// The most that are asked, as the C library's.
+comptime SERVERS_MAX = 3_usize
+
+comptime PORT = 53_u16
+
+fn seconds(count: i64) -> Duration {
+    Duration(ns: count * 1_000_000_000)
+}
+
+/// What the text of the file says. Without any it is this machine that is asked.
+pub(parent) fn parse(heap: Heap, text: &Str) -> Servers {
+    mut servers = Servers(
+        addresses: Vec.new(heap),
+        search: Vec.new(heap),
+        dots: 1,
+        wait: seconds(5),
+        attempts: 2,
+    )
+    for line in text.lines() {
+        if line.starts_with("#") || line.starts_with(";") {
+            continue
+        }
+        mut words = line.split_whitespace()
+        let first = words.next() else { continue }
+        match first {
+            "nameserver" => {
+                let word = words.next() else { continue }
+                let ip = Ip.parse(word) else { continue }
+                if servers.addresses.len() < SERVERS_MAX {
+                    servers.addresses.push(Address(ip:, port: PORT))
+                }
+            },
+            // The last of them holds.
+            "search" | "domain" => {
+                servers.search.clear()
+                for word in words.move() {
+                    servers.search.push(String.from(heap, word))
+                }
+            },
+            "options" => for word in words.move() {
+                let (before: name, after: value) = word.split_once(":") else { continue }
+                let value = u32.parse(value) catch _ { continue }
+                match name {
+                    "ndots" => servers.dots = usize.from(min(value, 15)),
+                    "timeout" => servers.wait = seconds(i64.from(max(min(value, 30), 1))),
+                    "attempts" => servers.attempts = max(min(value, 5), 1),
+                    _ => (),
+                }
+            },
+            _ => (),
+        }
+    }
+    if servers.addresses.is_empty() {
+        servers.addresses.push(Address.local(PORT))
+    }
+    servers
+}
+
+test "the file of servers is read" fn(heap: Heap) {
+    let none = parse(heap, "# nameserver 10.0.0.1\n;nameserver 10.0.0.1\nnameserver nobody\n")
+    assert(none.addresses.len() == 1)
+    assert(none.addresses[0] == Address(ip: Ip.V4([127, 0, 0, 1]), port: 53))
+    assert(none.search.is_empty())
+    assert(none.dots == 1)
+    assert(none.wait == seconds(5))
+    assert(none.attempts == 2)
+    let some = parse(
+        heap,
+        "domain a.b\nsearch lan  example.org\nnameserver 10.0.0.1\nnameserver ::1\nnameserver 10.0.0.3\nnameserver 10.0.0.4\noptions edns0 ndots:2 timeout:0 attempts:99 rotate\n",
+    )
+    assert(some.addresses.len() == 3)
+    assert(
+        some.addresses[1] ==
+            Address(ip: Ip.V6([0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 1]), port: 53),
+    )
+    assert(some.search.len() == 2)
+    assert(some.search[0].as_str() == "lan")
+    assert(some.search[1].as_str() == "example.org")
+    assert(some.dots == 2)
+    assert(some.wait == seconds(1))
+    assert(some.attempts == 5)
+}

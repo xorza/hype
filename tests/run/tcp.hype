@@ -57,7 +57,7 @@ async fn pair(
         uses Net, Tasks {
     let to = listener.address()
     let (left:, right:) = Tasks.join(
-        async move || Net.connect(to).await(),
+        async move || Net.connect_to(to).await(),
         async move || listener.accept().await(),
     ).await()
     match left.move(), right.move() {
@@ -132,7 +132,7 @@ async fn raced() -> Result[(), NetError]
     defer listener.close()
     let to = listener.address()
     let (left: near, right: far) = Tasks.race(
-        async || Net.connect(to).await(),
+        async || Net.connect_to(to).await(),
         async || listener.accept().await(),
     ).await()
     mut closed = 0_u32
@@ -169,7 +169,7 @@ async fn failures(listener: &TcpListener) -> Result[(), NetError]
     let gone = Net.listen(Address.local(0))?
     let address = gone.address()
     gone.close()
-    match Net.connect(address).await() {
+    match Net.connect_to(address).await() {
         Ok(stream) => {
             stream.close()
             tell("connected to nobody")
@@ -307,7 +307,7 @@ async fn serve(heap: Heap, listener: &TcpListener, counts: &Counts)
 // One client asks and is answered.
 async fn ask(to: Address, n: u64, counts: &Counts) -> Result[(), NetError]
         uses Net {
-    let stream = Net.connect(to).await()?
+    let stream = Net.connect_to(to).await()?
     let sent = [u8.from(n % 256), u8.from(n / 256)]
     mut back = [0_u8, 0, 0]
     let count = answer(&stream, &sent, &mut back).await() catch _ { 0 }
@@ -337,7 +337,7 @@ async fn served(heap: Heap, listener: &TcpListener) -> Result[(), NetError]
         uses Net, Tasks, Out {
     let counts = Counts(opened: Atomic.new(0), closed: Atomic.new(0), answers: Atomic.new(0))
     let to = listener.address()
-    let silent = Net.connect(to).await()?
+    let silent = Net.connect_to(to).await()?
     defer silent.close()
     mut n = 0_u64
     Tasks.race(

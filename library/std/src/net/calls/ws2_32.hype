@@ -15,6 +15,13 @@ pub unsafe extern "mswsock.dll" fn AcceptEx(
     count: *mut u32,
     overlapped: *mut u8,
 ) -> i32
+pub unsafe extern "ws2_32.dll" fn FreeAddrInfoW(first: usize)
+pub unsafe extern "ws2_32.dll" fn GetAddrInfoW(
+    name: *u16,
+    service: usize,
+    wanted: *u8,
+    first: *mut usize,
+) -> i32
 pub unsafe extern "ws2_32.dll" fn WSAEnumNetworkEvents(
     socket: usize,
     event: isize,
@@ -28,6 +35,39 @@ pub unsafe extern "ws2_32.dll" fn WSAGetOverlappedResult(
     count: *mut u32,
     wait: i32,
     flags: *mut u32,
+) -> i32
+pub unsafe extern "ws2_32.dll" fn WSAIoctl(
+    socket: usize,
+    what: u32,
+    from: *u32,
+    from_size: u32,
+    into: usize,
+    into_size: u32,
+    count: *mut u32,
+    overlapped: usize,
+    called: usize,
+) -> i32
+pub unsafe extern "ws2_32.dll" fn WSARecvFrom(
+    socket: usize,
+    buffers: *u64,
+    buffer_count: u32,
+    count: usize,
+    flags: *mut u32,
+    from: *mut u8,
+    from_len: *mut u32,
+    overlapped: *mut u8,
+    called: usize,
+) -> i32
+pub unsafe extern "ws2_32.dll" fn WSASendTo(
+    socket: usize,
+    buffers: *u64,
+    buffer_count: u32,
+    count: usize,
+    flags: u32,
+    to: *mut u8,
+    to_len: i32,
+    overlapped: *mut u8,
+    called: usize,
 ) -> i32
 pub unsafe extern "ws2_32.dll" fn WSARecv(
     socket: usize,

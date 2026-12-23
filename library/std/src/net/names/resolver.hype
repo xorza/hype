@@ -1,0 +1,375 @@
+//! Asks for the addresses of a name on Linux, where an executable holds no outside code that would.
+
+@when(target.os == Os.Linux) module
+
+use clock.Duration
+use core.alloc.Heap
+use core.panic.{assert, panic}
+use core.string.String
+use core.sync.Atomic
+use core.target
+use core.target.Os
+use core.vec.Vec
+use fs.OpenMode
+use intrinsics.syscall
+use net.{Net, TcpListener, TcpStream, UdpSocket, names, readiness, socket}
+use net.address.{Address, Ip, LOCAL_V4, LOCAL_V6}
+use net.names.{hosts, message, servers}
+use net.names.message.{Record, Reply}
+use net.names.servers.Servers
+use net.net_error.NetError
+use platform.linux.number
+use platform.system
+use tasks.Tasks
+use tasks.source.Source
+
+comptime GETRANDOM = number(278, 318)
+
+/// The most bytes of an answer over UDP. A server sends no more than 512 where it is not told of more.
+comptime MESSAGE_MAX = 1232_usize
+
+pub(parent) async unsafe fn resolve(heap: Heap, name: &Str) -> Result[Vec[Ip], NetError]
+        uses Tasks {
+    unsafe {
+        let known = read_file(heap, "/etc/hosts")
+        mut ips: Vec[Ip] = Vec.new(heap)
+        hosts.find(text_of(&known), name, &mut ips)
+        if ips.is_empty() && is_local(name) {
+            ips.push(LOCAL_V6)
+            ips.push(LOCAL_V4)
+        }
+        if !ips.is_empty() {
+            return Ok(ips.move())
+        }
+        let told = read_file(heap, "/etc/resolv.conf")
+        let servers = servers.parse(heap, text_of(&told))
+        look_up(heap, &servers, name).await()
+    }
+}
+
+/// What a file holds. One that cannot be read says nothing.
+unsafe fn read_file(heap: Heap, path: &Str) -> Vec[u8] {
+    mut bytes: Vec[u8] = Vec.new(heap)
+    unsafe {
+        let file = system.open(path, OpenMode.Read) catch _ { return bytes.move() }
+        loop {
+            let len = bytes.len()
+            bytes.resize(len + 4096, 0)
+            let count = system.read(file, &mut bytes.as_mut_slice()[len..]) catch _ { 0 }
+            bytes.truncate(len + count)
+            if count == 0 {
+                break
+            }
+        }
+        system.close(file)
+    }
+    bytes.move()
+}
+
+fn text_of(bytes: &Vec[u8]) -> &Str {
+    Str.from_bytes(bytes.as_slice()) else { "" }
+}
+
+/// Whether a name is this machine's on every network, by
+/// [RFC 6761](https://www.rfc-editor.org/rfc/rfc6761#section-6.3).
+fn is_local(name: &Str) -> bool {
+    let plain = name.strip_suffix(".") else { name }
+    plain == "localhost" || plain.ends_with(".localhost")
+}
+
+/// Asks for a name as it is and with each end of `search`, in the order the file says, until one has addresses.
+async unsafe fn look_up(heap: Heap, servers: &Servers, name: &Str) -> Result[Vec[Ip], NetError]
+        uses Tasks {
+    mut dots = 0_usize
+    for byte in name.as_bytes() {
+        if *byte == 46 {
+            dots += 1
+        }
+    }
+    let is_first = dots >= servers.dots
+    let is_whole = name.ends_with(".")
+    mut error = NetError.NameNotFound
+    let count = if is_whole { 0 } else { servers.search.len() }
+    for nth in 0..count + 1 {
+        // The name as it is stands before the others or after them.
+        let whole = if nth == if is_first { 0 } else { count } {
+            String.from(heap, name)
+        } else {
+            let end = servers.search[if is_first { nth - 1 } else { nth }].as_str()
+            String.from(heap, "${name}.${end}")
+        }
+        if !names.is_name(whole.as_str()) {
+            continue
+        }
+        match unsafe { ask_both(heap, servers, whole.as_str()).await() } {
+            Ok(ips) => if !ips.is_empty() { return Ok(ips.move()) },
+            Err(why) => {
+                if why == NetError.Stopped {
+                    fail why
+                }
+                // A name nobody could be asked about may be there.
+                error = why
+            },
+        }
+    }
+    fail error
+}
+
+/// The addresses of a name of both kinds, those of IPv6 first. A server that fails for one kind leaves what
+/// it said of the other.
+async unsafe fn ask_both(heap: Heap, servers: &Servers, name: &Str) -> Result[Vec[Ip], NetError]
+        uses Tasks {
+    let (left:, right:) = Tasks.join(
+        async || unsafe { ask(heap, servers, name, Record.V6).await() },
+        async || unsafe { ask(heap, servers, name, Record.V4).await() },
+    ).await()
+    match left.move(), right.move() {
+        Ok(v6), Ok(v4) => {
+            mut ips = v6.move()
+            ips.push_all(v4.as_slice())
+            Ok(ips.move())
+        },
+        Ok(ips), Err(error) => if ips.is_empty() { fail error } else { Ok(ips.move()) },
+        Err(error), Ok(ips) => if ips.is_empty() { fail error } else { Ok(ips.move()) },
+        Err(error), Err(_) => fail error,
+    }
+}
+
+/// Asks each server in turn, until one answers. A name that is not there has no addresses.
+async unsafe fn ask(
+    heap: Heap,
+    servers: &Servers,
+    name: &Str,
+    record: Record,
+) -> Result[Vec[Ip], NetError]
+        uses Tasks {
+    for _ in 0..servers.attempts {
+        for server in &servers.addresses {
+            let question = message.question(heap, unsafe { random() }, name, record)
+            let question = question.as_slice()
+            mut ips: Vec[Ip] = Vec.new(heap)
+            let given = Tasks.timeout(servers.wait, async || unsafe {
+                exchange(heap, *server, question, &mut ips).await()
+            }).await()
+            match given {
+                Ok(.Given | .NoName) => return Ok(ips.move()),
+                Ok(_) => (),
+                Err(.Stopped) => fail NetError.Stopped,
+                Err(_) => (),
+            }
+        }
+    }
+    fail NetError.NoAnswer
+}
+
+/// A number nobody can guess, so nobody else can answer.
+unsafe fn random() -> u16 {
+    mut bytes = [0_u8, 0]
+    let at = bytes.as_mut_slice().as_mut_ptr().address()
+    if unsafe { syscall(GETRANDOM, at, 2, 0, 0, 0, 0) } != 2 {
+        panic("the system gives no random numbers")
+    }
+    u16.from(bytes[0]) << 8 | u16.from(bytes[1])
+}
+
+async unsafe fn exchange(
+    heap: Heap,
+    server: Address,
+    question: &[u8],
+    into: &mut Vec[Ip],
+) -> Result[Reply, NetError] {
+    unsafe {
+        let source = socket.open_messages(server)?
+        defer socket.close(source)
+        readiness.write(source, question).await()?
+        mut room: Vec[u8] = Vec.filled(heap, MESSAGE_MAX, 0)
+        loop {
+            let len = readiness.read(source, room.as_mut_slice()).await()?
+            match message.read_answer(&room.as_slice()[..len], question, into) {
+                .Other => (),
+                .Cut => break,
+                reply => return Ok(reply),
+            }
+        }
+    }
+    unsafe { exchange_whole(heap, server, question, into).await() }
+}
+
+/// As `exchange`, over TCP, where a message has its length before it.
+async unsafe fn exchange_whole(
+    heap: Heap,
+    server: Address,
+    question: &[u8],
+    into: &mut Vec[Ip],
+) -> Result[Reply, NetError] {
+    unsafe {
+        let source = readiness.connect(server).await()?
+        defer socket.close(source)
+        mut sent: Vec[u8] = Vec.from(heap, [0, u8.from(question.len())])
+        sent.push_all(question)
+        readiness.write(source, sent.as_slice()).await()?
+        mut len = [0_u8, 0]
+        read_whole(source, &mut len).await()?
+        let len = usize.from(len[0]) << 8 | usize.from(len[1])
+        mut answer: Vec[u8] = Vec.filled(heap, len, 0)
+        read_whole(source, answer.as_mut_slice()).await()?
+        match message.read_answer(answer.as_slice(), question, into) {
+            // What it had no room for here is nowhere else.
+            .Other | .Cut => Ok(Reply.Failed),
+            reply => Ok(reply),
+        }
+    }
+}
+
+async unsafe fn read_whole(source: *mut Source, into: &mut [u8]) -> Result[(), NetError] {
+    mut at = 0_usize
+    while at < into.len() {
+        let len = unsafe { readiness.read(source, &mut into[at..]).await()? }
+        if len == 0 {
+            fail NetError.Reset
+        }
+        at += len
+    }
+    Ok(())
+}
+
+/// What the server of the tests says to a question: what it is of is told by the first letter of its name.
+@when(test)
+fn reply_to(heap: Heap, asked: &[u8], is_whole: bool) -> Option[Vec[u8]] {
+    let is_v6 = asked[asked.len() - 3] == 28
+    let v4 = [0xc0_u8, 12, 0, 1, 0, 1, 0, 0, 0, 9, 0, 4, 192, 0, 2, 1]
+    let v6 = [
+        0xc0_u8, 12, 0, 28, 0, 1, 0, 0, 0, 9, 0, 16, 32, 1, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0,
+        9,
+    ]
+    let v4: Array[&[u8], 1] = [&v4]
+    let v6: Array[&[u8], 1] = [&v6]
+    let both: &Array[&[u8], 1] = if is_v6 { &v6 } else { &v4 }
+    let none: &[&[u8]] = &[]
+    let is_short = asked.len() == 12 + 3 + 4
+    match char.from(asked[13]) {
+        'a' => Some(message.answer_of(heap, asked, (high: 0x81, low: 0x80), both)),
+        // It has an address of IPv4 alone.
+        'b' => Some(
+            message.answer_of(
+                heap,
+                asked,
+                (high: 0x81, low: 0x80),
+                if is_v6 { none } else { both },
+            ),
+        ),
+        // Its answer is whole over TCP alone.
+        'c' => {
+            let high = if is_whole { 0x81_u8 } else { 0x83 }
+            Some(
+                message.answer_of(
+                    heap,
+                    asked,
+                    (high:, low: 0x80),
+                    if is_whole { both } else { none },
+                ),
+            )
+        },
+        // It is found with another end alone.
+        'd' if !is_short => Some(message.answer_of(heap, asked, (high: 0x81, low: 0x80), both)),
+        'e' => Some(message.answer_of(heap, asked, (high: 0x81, low: 0x82), none)),
+        'f' => None,
+        _ => Some(message.answer_of(heap, asked, (high: 0x81, low: 0x83), none)),
+    }
+}
+
+@when(test)
+async fn serve_messages(heap: Heap, server: &UdpSocket, count: &Atomic[u32]) -> Result[(), NetError]
+        uses Net {
+    mut room: Vec[u8] = Vec.filled(heap, 512, 0)
+    loop {
+        let got = server.receive(room.as_mut_slice()).await()?
+        count.add(1).drop()
+        let reply = reply_to(heap, &room.as_slice()[..got.count], false) else { continue }
+        // One with another number is no answer.
+        mut other = Vec.from_slice(heap, reply.as_slice())
+        other[1] ^= 1
+        server.send(other.as_slice(), got.from).await()?
+        server.send(reply.as_slice(), got.from).await()?
+    }
+}
+
+@when(test)
+async fn serve_whole(heap: Heap, server: &TcpListener) -> Result[(), NetError]
+        uses Net {
+    loop {
+        let stream = server.accept().await()?
+        answer_whole(heap, &stream).await() catch _ { }
+        stream.close()
+    }
+}
+
+@when(test)
+async fn answer_whole(heap: Heap, stream: &TcpStream) -> Result[(), NetError]
+        uses Net {
+    mut room: Vec[u8] = Vec.filled(heap, 512, 0)
+    // What is asked is written at once, and is short.
+    let len = stream.read(room.as_mut_slice()).await()?
+    let reply = reply_to(heap, &room.as_slice()[2..len], true) else { return Ok(()) }
+    // In two parts, as a network may cut it.
+    stream.write(&[0, u8.from(reply.len()), reply[0]]).await()?
+    stream.write(&reply.as_slice()[1..]).await()
+}
+
+/// The addresses of a name, or the error, by a server of the test's.
+@when(test)
+async fn asked_of(heap: Heap, server: Address, name: &Str) -> Result[Vec[Ip], NetError]
+        uses Tasks {
+    let nobody = Address(ip: server.ip, port: 1)
+    let servers = Servers(
+        addresses: Vec.from(heap, [nobody, server]),
+        search: Vec.from(heap, [String.from(heap, "lan")]),
+        dots: 1,
+        wait: Duration(ns: 20_000_000),
+        attempts: 2,
+    )
+    unsafe { look_up(heap, &servers, name).await() }
+}
+
+test "a name is asked for until a server answers" async fn(heap: Heap) -> Result[(), NetError]
+        uses Net, Tasks {
+    let whole = Net.listen(Address.local(0))?
+    defer whole.close()
+    let messages = Net.bind(whole.address())?
+    defer messages.close()
+    let count: Atomic[u32] = Atomic.new(0)
+    let server = whole.address()
+    let v4 = Ip.V4([192, 0, 2, 1])
+    let v6 = Ip.parse("2001::9") else { panic("it is one") }
+    Tasks.race(
+        async || Tasks.join(
+            async || serve_messages(heap, &messages, &count).await() catch _ { },
+            async || serve_whole(heap, &whole).await() catch _ { },
+        ).await()
+            .drop(),
+        async || {
+            for name in &["a.", "aa", "c.", "d"] {
+                let ips = asked_of(heap, server, *name).await() catch e { panic("${*name}: ${e}") }
+                assert(ips.len() == 2)
+                assert(ips[0] == v6)
+                assert(ips[1] == v4)
+            }
+            let ips = asked_of(heap, server, "b.").await() catch e { panic("${e}") }
+            assert(ips.len() == 1)
+            assert(ips[0] == v4)
+            for (name:, error:) in &[
+                (name: "x.", error: NetError.NameNotFound),
+                (name: "x", error: NetError.NameNotFound),
+                (name: "e.", error: NetError.NoAnswer),
+            ] {
+                assert(asked_of(heap, server, *name).await() is Err(why) && why == *error)
+            }
+            // Of each kind, twice.
+            let before = count.load()
+            assert(asked_of(heap, server, "f.").await() is Err(.NoAnswer))
+            assert(count.load() - before == 4)
+        },
+    ).await()
+        .drop()
+    Ok(())
+}

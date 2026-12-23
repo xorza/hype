@@ -228,12 +228,12 @@ and all that waits goes on by `Task.call`.
 
 `std.net` is the effect `Net`, whose sockets are records of the scheduler, `Source`. `net/calls.hype` has the calls of each system,
 none of which waits; `net/socket.hype` what is one for all; `net/readiness.hype` what waits on Linux and macOS, and
-`net/completion.hype` on Windows.
+`net/completion.hype` on Windows; `net/names.hype` which addresses a name is of.
 
 - **What waits is `async`, with no plain twin, and files stay plain.** No file is waited on with
   [epoll](https://man7.org/linux/man-pages/man2/epoll_ctl.2.html), so an `async` `Fs` is a pool of threads nobody named, and makes
   every program that opens a file `async`. Refused: both forms of what waits, a library above them written twice.
-- **`TcpListener` and `TcpStream` are must-close structs over a number and the `&dyn Net` that made it**, as `File` is over `Fs`. `close`
+- **`TcpListener`, `TcpStream` and `UdpSocket` are must-close structs over a number and the `&dyn Net` that made it**, as `File` is over `Fs`. `close`
   neither waits nor fails, and `stream.finish()` says that no more is written. A stream a listener gave is closed before that is.
 - **`read` and `write` take `&self`, so one task reads while another writes.** Two that read one socket at once take turns, in the
   order they came. `write` writes every byte, and one that was stopped has written some, so the stream is then only closed.
@@ -261,7 +261,25 @@ none of which waits; `net/socket.hype` what is one for all; `net/readiness.hype`
 - **A small write goes at once, `TCP_NODELAY`**, as Go's, since `write` is given all there is to write. Refused, until a program needs
   one: options of a socket.
 - **A listener takes a port whose last connections are not forgotten yet, `SO_REUSEADDR`**, on Linux and macOS as Go's, so a server starts
-  again at once. Windows does so unasked, and the option there gives one port to two programs.
+  again at once. Windows does so unasked, and the option there gives one port to two programs. A `UdpSocket` does not, as
+  Linux gives one port to two that both ask for it.
+- **A message with too little room for it is `NetError.TooLong` on every system, and lost.** Refused: its start alone, as Linux and
+  macOS give unasked and [Go](https://pkg.go.dev/net#UDPConn.ReadFromUDP) passes on, which reads as a whole one.
+- **A `UdpSocket` is not told that what it sent reached nobody.** Windows tells it as an error of the next message received,
+  which it is [asked not to](https://learn.microsoft.com/en-us/windows/win32/winsock/winsock-ioctls#sio_udp_connreset-opcode-setting-i-t3),
+  as the socket has other senders to hear.
+- **`Net.connect(heap, name, port)` tries the addresses of a name one after another, of IPv6 and IPv4 in turn, the next after 250 ms or
+  a failure**, as [RFC 8305](https://www.rfc-editor.org/rfc/rfc8305#section-5) has it, so a dead IPv6 route costs that much.
+  `Net.connect_to` takes an address. Refused: the order of [RFC 6724](https://www.rfc-editor.org/rfc/rfc6724) computed here, whose use
+  is to put what cannot be reached last, and that fails at once.
+- **macOS and Windows are asked for a name, on a thread of the pool, and Linux has a resolver of the library's**, `net/names/`, as an
+  executable there holds no outside code: `/etc/hosts`, then the servers of `/etc/resolv.conf` over UDP, and over TCP where an answer
+  is cut, as [Go's](https://pkg.go.dev/net#hdr-Name_Resolution). Cost: what only the C library knows, as a name by mDNS, is not found
+  there. Both files are read for each name, as a network that changed writes them anew.
+- **A lookup that is stopped returns at once, and its thread throws the answer away**, as no system ends the call. So what is asked lies
+  in a block of its own, and not in the frame.
+- **A name is refused before it is asked for where systems would differ**: one that ends in a number, `127.1`, which some read as an
+  address, and one not in ASCII, whose `xn--` form is the caller's to give.
 
 ## Child processes and the standard input
 

@@ -1,10 +1,24 @@
 //! The socket calls of the systems, asked one way whichever it is.
 
+use core.cmp.Eq
+use core.marker.Copy
 use core.target
 use core.target.Os
 use net.calls.{linux, macos, windows}
 use net.failure.Failure
 use net.raw_address.RawAddress
+
+/// What a socket is for.
+@derive(Copy, Eq)
+pub enum Kind { Stream, Datagram }
+
+/// What `receive_from` gave.
+@derive(Copy)
+pub struct Message {
+    pub count: usize,
+    /// Whether the end of it had no room, and is lost.
+    pub is_cut: bool,
+}
 
 comptime SOL_SOCKET: i32 = if target.os == Os.Linux { 1 } else { 0xffff }
 comptime SO_REUSEADDR: i32 = if target.os == Os.Linux { 2 } else { 4 }
@@ -33,13 +47,13 @@ pub(parent) unsafe fn write_at_once(socket: usize) -> Result[(), Failure] {
     unsafe { set_option(socket, IPPROTO_TCP, TCP_NODELAY, 1) }
 }
 
-/// A socket for connections. A program this one starts does not get it.
-pub(parent) unsafe fn new_socket(family: i32) -> Result[usize, Failure] {
+/// A program this one starts does not get the socket.
+pub(parent) unsafe fn new_socket(family: i32, kind: Kind) -> Result[usize, Failure] {
     unsafe {
         comptime match target.os {
-            .Linux => linux.new_socket(family),
-            .Macos => macos.new_socket(family),
-            .Windows => windows.new_socket(family),
+            .Linux => linux.new_socket(family, kind),
+            .Macos => macos.new_socket(family, kind),
+            .Windows => windows.new_socket(family, kind),
         }
     }
 }
@@ -166,6 +180,37 @@ pub(parent) unsafe fn write_to(socket: usize, bytes: &[u8]) -> Result[usize, Fai
             linux.write_to(socket, bytes)
         } else {
             macos.write_to(socket, bytes)
+        }
+    }
+}
+
+/// The next message, and who sent it.
+@when(target.os != Os.Windows)
+pub(parent) unsafe fn receive_from(
+    socket: usize,
+    into: &mut [u8],
+    from: &mut RawAddress,
+) -> Result[Message, Failure] {
+    unsafe {
+        comptime if target.os == Os.Linux {
+            linux.receive_from(socket, into, from)
+        } else {
+            macos.receive_from(socket, into, from)
+        }
+    }
+}
+
+@when(target.os != Os.Windows)
+pub(parent) unsafe fn send_to(
+    socket: usize,
+    bytes: &[u8],
+    to: &mut RawAddress,
+) -> Result[usize, Failure] {
+    unsafe {
+        comptime if target.os == Os.Linux {
+            linux.send_to(socket, bytes, to)
+        } else {
+            macos.send_to(socket, bytes, to)
         }
     }
 }

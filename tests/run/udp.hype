@@ -1,0 +1,118 @@
+//- package
+name = "corpus.udp"
+allow_unsafe = ["hype.std"]
+dependencies = (std: (path: "../library/std"))
+//- main
+// Messages over UDP, between sockets of the program's own on one machine, where none is lost.
+use core.alloc.Heap
+use core.fmt.Show
+use core.vec.Vec
+use std.clock.Duration
+use std.net.{Net, UdpSocket}
+use std.net.address.Address
+use std.net.net_error.NetError
+use std.out.Out
+use std.tasks.Tasks
+
+comptime SHORT: Duration = Duration(ns: 5_000_000)
+
+fn tell[T: Show](line: T)
+        uses Out {
+    Out.print("${line}")
+}
+
+// The next message, as text, and whether it is of the socket it should be.
+async fn next(title: &Str, socket: &UdpSocket, of: Address)
+        uses Net, Out {
+    mut room = [0_u8, 0, 0, 0, 0, 0, 0, 0]
+    match socket.receive(&mut room).await() {
+        Ok(message) => {
+            let text = Str.from_bytes(&room[..message.count]) else { "no text" }
+            tell("${title}: ${message.count} `${text}` ${message.from == of}")
+        },
+        Err(error) => tell("${title}: ${error}"),
+    }
+}
+
+async fn all(heap: Heap) -> Result[(), NetError]
+        uses Net, Tasks, Out {
+    let one = Net.bind(Address.local(0))?
+    defer one.close()
+    let other = Net.bind(Address.local(0))?
+    defer other.close()
+    one.send("hello".as_bytes(), other.address()).await()?
+    next("first", &other, one.address()).await()
+    other.send("".as_bytes(), one.address()).await()?
+    next("empty", &one, other.address()).await()
+
+    one.send("nine long".as_bytes(), other.address()).await()?
+    one.send("eight ch".as_bytes(), other.address()).await()?
+    next("no room", &other, one.address()).await()
+    next("room", &other, one.address()).await()
+    let long: Vec[u8] = Vec.filled(heap, 70_000, 1)
+    tell("long: ${one.send(long.as_slice(), other.address()).await() is Err(.TooLong)}")
+
+    mut room = [1_u8, 1, 1, 1]
+    let received = Tasks.timeout(SHORT, async || other.receive(&mut room).await()).await()
+    tell("nothing: ${received is Err(.TimedOut)}")
+    room = [2, 2, 2, 2]
+    one.send("abc".as_bytes(), other.address()).await()?
+    next("after", &other, one.address()).await()
+    tell("left: ${room[0]} ${room[3]}")
+
+    // A message nobody is there for is no error of what comes next.
+    let gone = Net.bind(Address.local(0))?
+    let nobody = gone.address()
+    gone.close()
+    one.send("lost".as_bytes(), nobody).await()?
+    other.send("found".as_bytes(), one.address()).await()?
+    next("nobody", &one, other.address()).await()
+
+    // A socket at every address tells an IPv4 one from the other, and is reached at its own.
+    let any = Net.bind(Address.any(0))?
+    defer any.close()
+    one.send("to any".as_bytes(), any.address()).await()?
+    next("any", &any, one.address()).await()
+    any.send("back".as_bytes(), one.address()).await()?
+    next("back", &one, Address.local(any.address().port)).await()
+
+    let again = Net.bind(one.address())
+    match again.move() {
+        Ok(socket) => {
+            socket.close()
+            tell("two at one port")
+        },
+        Err(error) => tell("again: ${error}"),
+    }
+
+    // Two that wait at one socket have a message each.
+    let (left: readers, right: sent) = Tasks.join(
+        async || Tasks.join(
+            async || one_byte(&other).await(),
+            async || one_byte(&other).await(),
+        ).await(),
+        async || two(&one, other.address()).await(),
+    ).await()
+    sent?
+    let (a:, b:) = (a: readers.left?, b: readers.right?)
+    tell("two readers: ${a + b}")
+    Ok(())
+}
+
+async fn one_byte(socket: &UdpSocket) -> Result[u32, NetError]
+        uses Net {
+    mut byte = [0_u8]
+    socket.receive(&mut byte).await()?.drop()
+    Ok(u32.from(byte[0]))
+}
+
+async fn two(socket: &UdpSocket, to: Address) -> Result[(), NetError]
+        uses Net {
+    socket.send(&[30], to).await()?
+    socket.send(&[4], to).await()
+}
+
+async fn main(heap: Heap)
+        uses Net, Tasks, Out {
+    all(heap).await() catch e { tell("failed: ${e}") }
+}
