@@ -1,0 +1,339 @@
+//! What is answered of the names of a program.
+
+use hover.hover
+use names.{definitions, type_definitions, uses_in_file}
+use sema.program.Program
+use sema.program.package.{Chooser, PackagePlace, Role}
+use source.source_file.{FileId, SourceFile}
+use source.span.Location
+use std.alloc.Heap
+use std.cmp.Eq
+use std.iter.Iterator
+use std.panic.{assert, panic}
+use std.string.String
+use std.vec.Vec
+use syntax.token.TokenKind
+use target.platform.Target
+
+/// A program for an editor, checked, of the modules `main` and `shapes`.
+fn program(heap: Heap, main: &Str, shapes: &Str) -> Program {
+    let target = Target.from_name("aarch64-linux") else { panic("it is a target") }
+    mut program = Program.for_editor(heap, target, None)
+    let place = PackagePlace(
+        workspace: None,
+        role: Role.Built,
+        chooser: Chooser.Root,
+        release: None,
+    )
+    let package = program.add_package(file(heap, "package.hype", "name = \"a.b\""), place)
+    program.add_module(package, &["main"], file(heap, "main", main)).drop()
+    program.add_module(package, &["shapes"], file(heap, "shapes", shapes)).drop()
+    program.check()
+    program
+}
+
+fn file(heap: Heap, name: &Str, text: &Str) -> SourceFile {
+    SourceFile.new(heap, String.from(heap, name), String.from(heap, text)) catch _ {
+        panic("a short text")
+    }
+}
+
+/// The file of the module `main`: the manifest's is before it.
+comptime MAIN: FileId = FileId.new(1)
+
+fn append_places(program: &Program, places: &[Location], out: &mut String) {
+    for place in places {
+        let source = &program.files()[place.file]
+        let at = source.line_col(place.span.start)
+        out.append(" ")
+        if place.file != MAIN {
+            out.append("${source.name()} ")
+        }
+        out.append("${at.line + 1}:${at.col + 1}")
+    }
+}
+
+/// The names of `main`, a line for each line of the text that has one, each with where it is declared.
+fn declared(program: &Program) -> String {
+    let source = &program.files()[MAIN]
+    let tokens = program.ast(MAIN).tokens()
+    mut out = String.new(program.heap)
+    mut line = 0_usize
+    for token in tokens.ids() {
+        if tokens.get(token).kind != TokenKind.Ident {
+            continue
+        }
+        let at = tokens.span(source.text(), token)
+        if source.line_col(at.start).line + 1 != line {
+            line = source.line_col(at.start).line + 1
+            if !out.is_empty() {
+                out.append("\n")
+            }
+            out.append("${line}:")
+        }
+        out.append(" ${source.slice(at)}")
+        let places = definitions(program, MAIN, at.start)
+        if places.is_empty() {
+            out.append(" -")
+        }
+        append_places(program, places.as_slice(), &mut out)
+        out.append(",")
+    }
+    out
+}
+
+@test
+fn each_name_is_declared_at_one_place(heap: Heap) {
+    let shapes = """
+        pub struct Point { pub x: u8, pub y: u8 }
+        impl Point {
+            pub fn sum(self: &Self) -> u8 { self.x }
+        }
+        pub enum Shape { Dot, Line(from_x: u8, to_x: u8) }
+        pub trait Area {
+            type Unit
+            fn area(self: &Self) -> u8
+        }
+        """
+    let main = """
+        use shapes
+        use shapes.{Area, Point, Shape}
+        comptime SIZE = 2_u8
+        comptime Spot = Point
+        effect Log { fn add(self: &mut Self, n: u8) }
+        struct Tile[T] { at: Point, of: T }
+        impl[T] Area for Tile[T] {
+            type Unit = u8
+            fn area(self: &Self) -> u8 { self.at.sum() }
+        }
+        fn first[T](a: &T, b: &T) -> &T from a { a }
+        fn grown[comptime N: u8](by: u8) -> u8
+                uses Log {
+            Log.add(by)
+            N + SIZE
+        }
+        fn made(x: u8, y: u8) -> Spot { shapes.Point(x:, y: y) }
+        fn twice(of: &fn(u8) -> u8, n: u8) -> u8 { of(of(n)) }
+        fn unit[A: Area](unit: A.Unit) { unit.drop() }
+        fn used(shape: Shape, p: Tile[u8]) -> u8 {
+            mut x = p.area()
+            x = twice(|n| n + x, p.at.x)
+            let (a:, b: c) = (a: x, b: SIZE)
+            match shape {
+                .Line(from_x: v, to_x: 0) | .Line(from_x: 0, to_x: v) => v + a + c,
+                Shape.Dot => missing,
+                .Line(from_x:, ..) => from_x,
+            }
+        }
+        trait Whole { fn whole(self: &Self) }
+        impl[T] Whole for T { fn whole(self: &Self) { } }
+        enum Side { Left }
+        """
+    let program = program(heap, main, shapes)
+    mut errors = String.new(heap)
+    for diagnostic in &program.diagnostics() {
+        diagnostic.render(program.files(), &mut errors)
+    }
+    let missing = "main:26:22: error: `missing` is not declared"
+    assert(errors.as_str().lines().next() == Some(missing))
+    let declared = declared(&program)
+    // `x` of `Point(x:)` is the field and the parameter. A tuple's names and the language's declare nothing.
+    let expected = """
+        1: shapes shapes 1:1,
+        2: shapes shapes 1:1, Area shapes 6:11, Point shapes 1:12, Shape shapes 5:10,
+        3: SIZE 3:10,
+        4: Spot 4:10, Point shapes 1:12,
+        5: Log 5:8, add 5:17, self 5:21, Self 5:8, n 5:38, u8 -,
+        6: Tile 6:8, T 6:13, at 6:18, Point shapes 1:12, of 6:29, T 6:13,
+        7: T 7:6, Area shapes 6:11, Tile 6:8, T 7:6,
+        8: type -, Unit 8:10, u8 -,
+        9: area 9:8, self 9:13, Self 6:8, u8 -, self 9:13, at 6:18, sum shapes 3:12,
+        11: first 11:4, T 11:10, a 11:13, T 11:10, b 11:20, T 11:10, T 11:10, from -, a 11:13, a 11:13,
+        12: grown 12:4, N 12:19, u8 -, by 12:26, u8 -, u8 -,
+        13: Log 5:8,
+        14: Log 5:8, add 5:17, by 12:26,
+        15: N 12:19, SIZE 3:10,
+        17: made 17:4, x 17:9, u8 -, y 17:16, u8 -, Spot 4:10, shapes shapes 1:1, Point shapes 1:12, x shapes 1:24 17:9, y shapes 1:35, y 17:16,
+        18: twice 18:4, of 18:10, u8 -, u8 -, n 18:29, u8 -, u8 -, of 18:10, of 18:10, n 18:29,
+        19: unit 19:4, A 19:9, Area shapes 6:11, unit 19:18, A 19:9, Unit shapes 7:10, unit 19:18, drop -,
+        20: used 20:4, shape 20:9, Shape shapes 5:10, p 20:23, Tile 6:8, u8 -, u8 -,
+        21: x 21:9, p 20:23, area shapes 8:8,
+        22: x 21:9, twice 18:4, n 22:16, n 22:16, x 21:9, p 20:23, at 6:18, x shapes 1:24,
+        23: a 23:10, b -, c 23:17, a -, x 21:9, b -, SIZE 3:10,
+        24: shape 20:9,
+        25: Line shapes 5:23, from_x shapes 5:28, v 25:23, to_x shapes 5:40, Line shapes 5:23, from_x shapes 5:28, to_x shapes 5:40, v 25:23, v 25:23, a 23:10, c 23:17,
+        26: Shape shapes 5:10, Dot shapes 5:18, missing -,
+        27: Line shapes 5:23, from_x shapes 5:28 27:15, from_x 27:15,
+        30: Whole 30:7, whole 30:18, self 30:24, Self 30:7,
+        31: T 31:6, Whole 30:7, T 31:6, whole 31:26, self 31:32, Self 31:6,
+        32: Side 32:6, Left 32:13,
+        """
+    assert(declared.as_str() == expected)
+}
+
+/// The offset in `text` of `name`, `after` bytes past the start of `part`.
+fn offset_of(text: &Str, part: &Str, after: usize) -> usize {
+    (text.find(part) else { panic("it is there") }) + after
+}
+
+@test
+fn a_hover_shows_what_is_declared(heap: Heap) {
+    let shapes = """
+        //! Shapes.
+        /// A place.
+        ///
+        /// In the plane.
+        @deprecated("no")
+        pub struct Point {
+            /// Across.
+            pub x: u8,
+        }
+        impl Point {
+            /// Moves.
+            pub fn go(
+                self: &mut Self,
+                by: u8,
+            ) -> u8 { by }
+        }
+        pub trait Area[T]: Show { fn area(self: &Self) -> T }
+        pub trait Show { }
+        """
+    let main = """
+        use shapes.{Area, Point}
+        fn f[comptime N: u8](mut at: Point, on: &Point) {
+            let m = at.go(on.x) + N
+            Point(x: 1)
+            let x = 1_u8
+            Point(x:)
+        }
+        """
+    let program = program(heap, main, shapes)
+    let point = """
+        ```hype
+        pub struct Point {
+            /// Across.
+            pub x: u8,
+        }
+        ```
+
+        A place.
+
+        In the plane.
+        """
+    let cases = [
+        (part: "shapes.", after: 2_usize, shown: "```hype\nshapes\n```\n\nShapes."),
+        (part: "Point}", after: 0, shown: point),
+        // Right after its last letter.
+        (part: "Point)", after: 5, shown: point),
+        (part: "Area", after: 0, shown: "```hype\npub trait Area[T]: Show\n```"),
+        (part: "at:", after: 0, shown: "```hype\nmut at: Point\n```"),
+        (part: "on.x", after: 0, shown: "```hype\non: &Point\n```"),
+        (part: "on.x", after: 3, shown: "```hype\npub x: u8\n```\n\nAcross."),
+        (part: "m =", after: 0, shown: "```hype\nm: u8\n```"),
+        (part: "N\n", after: 0, shown: "```hype\ncomptime N: u8\n```"),
+        (part: "go", after: 0, shown: """
+            ```hype
+            pub fn go(
+                self: &mut Self,
+                by: u8,
+            ) -> u8
+            ```
+
+            Moves.
+            """),
+        (part: "x:)", after: 0, shown: """
+            ```hype
+            pub x: u8
+            ```
+
+            Across.
+
+            ---
+
+            ```hype
+            x: u8
+            ```
+            """),
+    ]
+    for one in &cases {
+        let hover = hover(&program, MAIN, offset_of(main, one.part, one.after)) else {
+            panic("${one.part} is a name")
+        }
+        assert(hover.text.as_str() == one.shown)
+    }
+    // A mark, a keyword, a number and a name of the language's.
+    for (part:, after:) in &[
+        (part: "= at", after: 0_usize),
+        (part: "let m", after: 1),
+        (part: "1)", after: 0),
+        (part: "u8]", after: 0),
+    ] {
+        assert(hover(&program, MAIN, offset_of(main, *part, *after)) is None)
+    }
+}
+
+@test
+fn a_type_is_found_behind_a_value(heap: Heap) {
+    let shapes = "pub struct Point { pub x: u8, pub next: &[Point] }\npub enum Dot { A }\n"
+    let main = """
+        use shapes.{Dot, Point}
+        fn dot(of: &Point) -> &Dot { unread() }
+        fn f(at: &mut Point, n: u8) {
+            let d = dot(at)
+            let m = at.next
+            let k = n
+        }
+        """
+    let program = program(heap, main, shapes)
+    let cases = [
+        (part: "at:", places: " shapes 1:12"),
+        (part: "dot(at)", places: " shapes 2:10"),
+        (part: "d =", places: " shapes 2:10"),
+        (part: "next", places: " shapes 1:12"),
+        (part: "m =", places: " shapes 1:12"),
+        (part: "k =", places: ""),
+        (part: "Dot,", places: ""),
+    ]
+    for one in &cases {
+        mut places = String.new(heap)
+        let found = type_definitions(&program, MAIN, offset_of(main, one.part, 0))
+        append_places(&program, found.as_slice(), &mut places)
+        assert(places.as_str() == one.places)
+    }
+}
+
+@test
+fn the_uses_in_a_file_are_those_of_one_thing(heap: Heap) {
+    let shapes = "pub struct Point { pub x: u8, pub y: u8 }\n"
+    let main = """
+        use shapes.Point
+        fn main() { let p = f[Point](1) }
+        fn f[T](x: u8) -> Point {
+            comptime for n in T.fields { let a = x }
+            let p = Point(x:, y: x)
+            let x = p.x
+            Point(x:, y: 1)
+        }
+        """
+    let program = program(heap, main, shapes)
+    let cases = [
+        (part: "Point", places: " 1:12 2:23 3:19 5:13 7:5"),
+        // A body checked for each instance and each turn has its names once.
+        (part: "T.", places: " 3:6 4:23"),
+        // The parameter, not the `let` below.
+        (part: "x: u8", places: " 3:9 4:42 5:19 5:26"),
+        (part: "x = p", places: " 6:9 7:11"),
+        // The field, and at a short name that and the binding.
+        (part: "x\n    P", places: " 5:19 6:15 7:11"),
+        (part: "x:, y: 1", places: " 5:19 6:9 6:15 7:11"),
+        (part: "u8", places: ""),
+    ]
+    for one in &cases {
+        mut places = String.new(heap)
+        for at in &uses_in_file(&program, MAIN, offset_of(main, one.part, 0)) {
+            let place = Location(file: MAIN, span: *at)
+            append_places(&program, &[place], &mut places)
+        }
+        assert(places.as_str() == one.places)
+    }
+}

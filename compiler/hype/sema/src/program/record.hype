@@ -1,0 +1,87 @@
+//! What the check of a program found of the names in its files, written down for an editor.
+
+use program.member_key.NodeKey
+use program.module.ModuleId
+use program.ty.TyId
+use source.source_file.FileId
+use std.alloc.Heap
+use std.cmp.Eq
+use std.hash.Hash
+use std.map.Map
+use std.marker.Copy
+use std.vec.Vec
+use syntax.node.Mutability
+use syntax.token.TokenId
+
+/// What a name in a file stands for.
+@derive(Copy, Eq, Hash)
+pub enum Meaning {
+    /// What a node declares: an item, a field, a variant or a generic parameter. The definitions made of
+    /// one node, as for each instance of a function that reflects, are one here.
+    Declared(node: NodeKey),
+    /// A parameter, or what a pattern binds, by the token that names it first.
+    Binding(place: TokenKey),
+    Module(module: ModuleId),
+}
+
+/// A token of one file.
+@derive(Copy, Eq, Hash)
+pub struct TokenKey { pub file: FileId, pub token: TokenId }
+
+/// The name that starts at `start` in its file. One that is short for two, as in `Point(x:)`, is here twice.
+@derive(Copy, Eq, Hash)
+pub struct NameUse { pub start: usize, pub meaning: Meaning }
+
+/// What a binding holds, and whether it changes.
+@derive(Copy, Eq)
+pub struct Holds { pub ty: TyId, pub mutability: Mutability }
+
+/// A body may be checked more than once, as for each turn of a `comptime for`, and its names stand here
+/// once: a type is that of the first time.
+pub struct Record {
+    heap: Heap,
+    /// Those of each file, in the order they were met.
+    names: Vec[Map[NameUse, ()]],
+    /// Of a binding. `None` for a name of all that a variant holds, which is no one value.
+    holds: Map[TokenKey, Option[Holds]],
+    /// Of a field.
+    field_tys: Map[NodeKey, TyId],
+}
+
+impl Record {
+    pub fn new(heap: Heap) -> Record {
+        Record(heap:, names: Vec.new(heap), holds: Map.new(heap), field_tys: Map.new(heap))
+    }
+
+    pub fn name(self: &mut Self, file: FileId, start: usize, meaning: Meaning) {
+        while self.names.len() <= file.index() {
+            self.names.push(Map.new(self.heap))
+        }
+        self.names[file.index()].insert(NameUse(start:, meaning:), ()).drop()
+    }
+
+    pub fn hold(self: &mut Self, binding: TokenKey, holds: Option[Holds]) {
+        if !self.holds.contains(&binding) {
+            self.holds.insert(binding, holds).drop()
+        }
+    }
+
+    pub fn field(self: &mut Self, field: NodeKey, ty: TyId) {
+        if !self.field_tys.contains(&field) {
+            self.field_tys.insert(field, ty).drop()
+        }
+    }
+
+    /// The names of a file, in no order of their places.
+    pub fn names_of(self: &Self, file: FileId) -> Option[&Map[NameUse, ()]] {
+        self.names.as_slice().get(file.index())
+    }
+
+    pub fn holds_of(self: &Self, binding: TokenKey) -> Option[Holds] {
+        *self.holds.get(&binding)?
+    }
+
+    pub fn field_ty(self: &Self, field: NodeKey) -> Option[TyId] {
+        Some(*self.field_tys.get(&field)?)
+    }
+}

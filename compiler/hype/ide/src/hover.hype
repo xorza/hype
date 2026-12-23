@@ -1,0 +1,153 @@
+//! What is shown of the name the pointer is on.
+
+use names.named
+use sema.program.Program
+use sema.program.names.ty_name
+use sema.program.record.{Holds, Meaning, TokenKey}
+use source.source_file.FileId
+use source.span.Span
+use std.alloc.Heap
+use std.cmp.Eq
+use std.iter.Iterator
+use std.string.String
+use std.vec.Vec
+use syntax.ast.Ast
+use syntax.node.{Mutability, Node, NodeId, NodeList}
+use syntax.token.{TokenId, TokenKind}
+use syntax.tokens.token_text
+
+/// `text` is Markdown, about the name at `at`.
+pub struct Hover { pub at: Span, pub text: String }
+
+/// What is said of the name at `offset` in a file: its declaration as it is written, or the type of a
+/// binding, and the documentation.
+pub fn hover(program: &Program, file: FileId, offset: usize) -> Option[Hover] {
+    let named = named(program, file, offset)?
+    mut text = String.new(program.heap)
+    for meaning in &named.meanings {
+        let said = said_of(program, *meaning) else { continue }
+        if !text.is_empty() {
+            text.append("\n\n---\n\n")
+        }
+        text.append(said.as_str())
+    }
+    if text.is_empty() { None } else { Some(Hover(at: named.at, text: text.move())) }
+}
+
+fn said_of(program: &Program, meaning: Meaning) -> Option[String] {
+    mut said = String.from(program.heap, "```hype\n")
+    let (file:, docs:) = match meaning {
+        .Binding(place) => {
+            let Holds(ty:, mutability:) = program.record.as_ref()?.holds_of(place)?
+            let TokenKey(file:, token:) = place
+            if mutability == Mutability.Mutable {
+                said.append("mut ")
+            }
+            let name = token_text(program.ast(file).tokens(), program.files()[file].text(), token)
+            said.append("${name}: ${ty_name(program, ty)}")
+            (file:, docs: NodeList.new(0, 0))
+        },
+        .Declared(node) => {
+            let ast = program.ast(node.file)
+            declaration(program.heap, ast, program.files()[node.file].text(), node.node, &mut said)
+            (file: node.file, docs: docs_of(ast.node(node.node)))
+        },
+        .Module(module) => {
+            let file = program.module(module).file()
+            said.append(program.files()[file].name())
+            let ast = program.ast(file)
+            match ast.node(ast.root()) {
+                .File(docs:, ..) => (file:, docs:),
+                _ => return None,
+            }
+        },
+    }
+    said.append("\n```")
+    let ast = program.ast(file)
+    let text = program.files()[file].text()
+    mut is_first = true
+    for line in ast.list(docs) {
+        let written = token_text(ast.tokens(), text, ast.first_token(*line))
+        let line = written.strip_prefix("///") else written.strip_prefix("//!") else written
+        said.append(if is_first { "\n\n" } else { "\n" })
+        said.append(line.strip_prefix(' ') else line)
+        is_first = false
+    }
+    Some(said.move())
+}
+
+fn docs_of(node: Node) -> NodeList {
+    match node {
+        .Fn(docs:, ..) |
+        .Struct(docs:, ..) |
+        .Enum(docs:, ..) |
+        .Variant(docs:, ..) |
+        .Trait(docs:, ..) |
+        .Effect(docs:, ..) |
+        .AssocType(docs:, ..) |
+        .ComptimeLet(docs:, ..) |
+        .FieldDecl(docs:, ..) => docs,
+        _ => NodeList.new(0, 0),
+    }
+}
+
+/// Appends a declaration as it is written, with no markers: a function, a trait and an effect up to their
+/// braces, and all of any other.
+fn declaration(heap: Heap, ast: &Ast, text: &Str, node: NodeId, out: &mut String) {
+    let tokens = ast.tokens()
+    let (attributes:, body:) = match ast.node(node) {
+        .Fn(attributes:, body:, ..) => (attributes:, body: match body {
+            Some(body) => Some(ast.first_token(body)),
+            None => None,
+        }),
+        .Trait(attributes:, name:, ..) | .Effect(attributes:, name:, ..) => {
+            // Nothing in its head has braces.
+            mut brace = name.index()
+            while !(tokens.kind_at(brace) is .LBrace | .Eof) {
+                brace += 1
+            }
+            (attributes:, body: Some(TokenId.new(brace)))
+        },
+        .Struct(attributes:, ..) |
+        .Enum(attributes:, ..) |
+        .Variant(attributes:, ..) |
+        .AssocType(attributes:, ..) |
+        .ComptimeLet(attributes:, ..) |
+        .FieldDecl(attributes:, ..) |
+        .TypeParam(attributes:, ..) => (attributes:, body: None),
+        _ => (attributes: NodeList.new(0, 0), body: None),
+    }
+    let whole = ast.span(text, node)
+    let start = match ast.list(attributes).last() {
+        Some(last) => {
+            mut after = ast.last_token(*last).index() + 1
+            while tokens.kind_at(after) == TokenKind.Newline {
+                after += 1
+            }
+            tokens.get(TokenId.new(after)).start
+        },
+        None => whole.start,
+    }
+    let end = match body {
+        Some(body) => tokens.get(body).start,
+        None => whole.end,
+    }
+    // Lines below stand as deep as the first is.
+    let line = match text[..start].rfind('\n') {
+        Some(before) => before + 1,
+        None => 0,
+    }
+    let indent = &text[line..start]
+    let depth = indent.len() - indent.trim_start().len()
+    mut is_first = true
+    for line in text[start..end].trim_end().lines() {
+        if is_first {
+            out.append(line)
+        } else {
+            let own = line.len() - line.trim_start().len()
+            out.append("\n")
+            out.append(&line[if own < depth { own } else { depth }..])
+        }
+        is_first = false
+    }
+}

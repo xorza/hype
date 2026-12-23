@@ -11,10 +11,11 @@ use program.generic_param.{GenericKind, GenericParam}
 use program.impl_block.{ImplBlock, ImplId, ImplOf, Owner}
 use program.instance.Instance
 use program.lazy.Lazy
-use program.member_key.{MemberKey, OwnedName}
+use program.member_key.{MemberKey, NodeKey, OwnedName}
 use program.module.{Entity, Module, ModuleId}
 use program.ownership.{is_must_close, is_unsized}
 use program.package.Symbol
+use program.record.{Meaning, TokenKey}
 use program.reflected.{FieldsIn, Reflected}
 use program.reported.Reported
 use program.solve.self_arg
@@ -101,8 +102,9 @@ pub enum Local {
     /// computed before the body runs.
     Outer,
     /// The `a` of the pattern `v(a)`: all that the variant `of` holds, no value of its own.
-    /// `first` and those after it are the bindings of its fields, in their order.
-    Payload(of: FieldsIn, first: BindingId),
+    /// `first` and those after it are the bindings of its fields, in their order, all declared at
+    /// `token`.
+    Payload(of: FieldsIn, first: BindingId, token: TokenId),
     /// The name of a `comptime for`, or a `comptime` binding of a type, a field or another
     /// thing a type is asked of.
     Reflected(value: Reflected),
@@ -624,6 +626,59 @@ impl Resolver {
         true
     }
 
+    /// Keeps what the name at `token` stands for, where the program is an editor's.
+    pub fn note(self: &mut Self, token: TokenId, meaning: Meaning) {
+        if self.program.record is Some(_) {
+            let start = self.program.asts[self.file].tokens().get(token).start
+            self.program.note(self.file, start, meaning)
+        }
+    }
+
+    /// [`note`](Self::note) of a name for what `node` of this file declares.
+    pub fn note_node(self: &mut Self, token: TokenId, node: NodeId) {
+        self.note(token, Meaning.Declared(NodeKey(file: self.file, node:)))
+    }
+
+    /// [`note`](Self::note) of the name that the field `node` of the type `ty` is declared by.
+    pub fn note_field(self: &mut Self, token: TokenId, node: NodeId, ty: TyId) {
+        self.note_node(token, node)
+        if &mut self.program.record is Some(record) {
+            record.field(NodeKey(file: self.file, node:), ty)
+        }
+    }
+
+    /// [`note`](Self::note) of a name for the binding that `declared` is the first name of.
+    pub fn note_binding(self: &mut Self, token: TokenId, declared: TokenId) {
+        self.note(token, Meaning.Binding(TokenKey(file: self.file, token: declared)))
+    }
+
+    /// [`note`](Self::note) of the name, declared at `token`, of all that a variant holds.
+    pub fn note_payload(self: &mut Self, token: TokenId) {
+        self.note_binding(token, token)
+        if &mut self.program.record is Some(record) {
+            record.hold(TokenKey(file: self.file, token:), None)
+        }
+    }
+
+    /// [`note`](Self::note) of a name for the item `def`.
+    pub fn note_def(self: &mut Self, token: TokenId, def: DefId) {
+        let node = NodeKey(file: self.program.def_file(def), node: self.program.defs[def].node)
+        self.note(token, Meaning.Declared(node))
+    }
+
+    /// [`note`](Self::note) of a `Self` for the type `ty`.
+    pub fn note_self(self: &mut Self, token: TokenId, ty: TyId) {
+        match self.program.types[ty] {
+            .Adt(def:, ..) => self.note_def(token, def),
+            // The parameter of `impl[T] Trait for T`, or a trait.
+            .Param(param) => {
+                let at = self.generic_scope.start() + param.index
+                self.note_node(token, self.program.generic_params[at].node)
+            },
+            _ => { },
+        }
+    }
+
     /// What the name at `token` stands for in the module, which uses it.
     pub fn name(self: &mut Self, token: TokenId) -> Result[Named, Reported] {
         let named = self.stands_for(token)?
@@ -631,12 +686,15 @@ impl Resolver {
         match named {
             .Def(def) => {
                 // `Self` is another name of what it is written in.
-                if Builtin.from_name(self.token_text(token)) != Some(Builtin.SelfType) {
+                if Builtin.from_name(self.token_text(token)) == Some(Builtin.SelfType) {
+                    self.note_def(token, def)
+                } else {
                     self.used(def, at)
                 }
             },
             .Variant(def:, variant:) => self.used_variant(def, variant, at),
-            .Module(..) | .Builtin(..) => { },
+            .Module(module) => self.note(token, Meaning.Module(module)),
+            .Builtin(..) => { },
         }
         Ok(named)
     }

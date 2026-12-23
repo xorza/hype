@@ -1102,6 +1102,9 @@ pub fn assoc_ty(resolver: &mut Resolver, base: TyId, name: TokenId, node: NodeId
                 Some(def) => (resolver.program.defs[def].kind == DefKind.AssocType).then(|| def),
                 None => None,
             }
+            if value is Some(def) {
+                resolver.note_def(name, def)
+            }
             return match match value {
                 Some(def) => Some(match resolver.program.assoc_values.get(&def) {
                     Some(found) => Some(*found),
@@ -1163,6 +1166,7 @@ pub fn assoc_ty(resolver: &mut Resolver, base: TyId, name: TokenId, node: NodeId
         }
     }
     if found is Some(assoc) {
+        resolver.note_def(name, assoc.item)
         return normalize(resolver.program, assoc)
     }
     let at = resolver.at_token(name)

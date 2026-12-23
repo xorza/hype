@@ -382,9 +382,11 @@ pub fn variant(
                 continue
             },
         }
+        resolver.note_field(token, member, ty)
         resolver.fields.push(Field(name: field_symbol, ty:, visibility:, node: member))
     }
     result?
+    resolver.note_node(name, node)
     resolver.program.variant_indices.insert(MemberKey(def: owner, name: symbol), position).drop()
     Ok(Variant(name: symbol, fields: Run.new(start, resolver.fields.len()), node:))
 }
@@ -424,6 +426,7 @@ pub fn field(resolver: &mut Resolver, owner: DefId, member: NodeId) -> Result[Fi
     let seen = Resolver.seen(resolver.program.defs[owner].visibility, visibility)
     let ty = stored_ty(resolver, ty, seen)?
     resolver.program.field_indices.insert(MemberKey(def: owner, name: symbol), position).drop()
+    resolver.note_field(token, member, ty)
     Ok(Field(name: symbol, ty:, visibility:, node: member))
 }
 

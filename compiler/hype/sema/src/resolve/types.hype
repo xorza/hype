@@ -111,6 +111,7 @@ pub fn ty_behind(
             let token = resolver.first_token(base)
             let symbol = resolver.symbol(token)
             if resolver.generic_named(symbol) is Some((nth:, param:)) {
+                resolver.note_node(token, param.node)
                 let ty = param_ty(resolver, nth, param, written, node)
                 return stands(resolver, ty, behind, node)
             }
@@ -119,6 +120,7 @@ pub fn ty_behind(
                 return match owner, written {
                     Ok(of), None => {
                         let ty = resolver.self_of_ty(of)
+                        resolver.note_self(token, ty)
                         stands(resolver, ty, behind, node)
                     },
                     Ok(_), Some(_) => not_generic(resolver, node),
@@ -445,6 +447,7 @@ pub fn param_before_dot(resolver: &mut Resolver, node: NodeId) -> Option[TyId] {
     if resolver.generic_named(symbol) is Some((nth:, param:)) {
         match param.kind {
             .Ty(..) => {
+                resolver.note_node(token, param.node)
                 return match resolver.param_arg(nth) {
                     Ok(.Ty(ty)) => Some(ty),
                     _ => panic("a type parameter's argument is a type"),
@@ -598,7 +601,10 @@ pub fn value_arg(resolver: &mut Resolver, node: NodeId, ty: IntType) -> Result[V
             let token = resolver.first_token(node)
             let symbol = resolver.symbol(token)
             match resolver.local(symbol) {
-                Some(.Comptime(def)) => return comptime_arg(resolver, def, node, ty),
+                Some(.Comptime(def)) => {
+                    resolver.note_def(token, def)
+                    return comptime_arg(resolver, def, node, ty)
+                },
                 Some(.Binding(..) | .Payload(..) | .Outer) => {
                     let at = resolver.at(node)
                     fail resolver.error(SemaError.NotComptime(at))
@@ -608,6 +614,7 @@ pub fn value_arg(resolver: &mut Resolver, node: NodeId, ty: IntType) -> Result[V
             }
             return match resolver.generic_named(symbol) {
                 Some((nth:, param:)) => if param.kind == GenericKind.Value(Ok(ty)) {
+                    resolver.note_node(token, param.node)
                     match resolver.param_arg(nth)? {
                         .Value(value) => Ok(value),
                         .Ty(..) => panic("a value parameter is a value"),

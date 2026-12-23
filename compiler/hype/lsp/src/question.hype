@@ -1,0 +1,125 @@
+//! The requests that take a checked file to answer.
+
+use documents.Documents
+use ide.hover.hover
+use ide.names.{definitions, type_definitions, uses_in_file}
+use json.Value
+use json_writer.JsonWriter
+use position.{Encoding, Position, offset, write_range}
+use sema.program.Program
+use source.source_file.FileId
+use source.span.Location
+use std.cmp.Eq
+use std.marker.Copy
+use std.number.Parse
+use std.string.String
+use workspaces.name_of
+
+/// A request about a place in a document, which waits where the document's program is not read yet.
+pub struct Question {
+    /// The editor's, as JSON has it.
+    pub id: String,
+    pub kind: QuestionKind,
+    /// The document's name.
+    pub name: String,
+    pub at: Position,
+}
+
+@derive(Copy, Eq)
+pub enum QuestionKind { Hover, Definition, TypeDefinition, Uses }
+
+/// The file a question is about, whose bodies are checked.
+@derive(Copy)
+pub struct Checked { pub program: &Program, pub file: FileId }
+
+impl QuestionKind {
+    pub fn of_method(method: &Str) -> Option[QuestionKind] {
+        Some(match method {
+            "textDocument/hover" => QuestionKind.Hover,
+            "textDocument/definition" => QuestionKind.Definition,
+            "textDocument/typeDefinition" => QuestionKind.TypeDefinition,
+            "textDocument/documentHighlight" => QuestionKind.Uses,
+            _ => return None,
+        })
+    }
+}
+
+impl Question {
+    /// Writes the answer, `null` where there is nothing to say.
+    pub fn write_answer(
+        self: &Self,
+        checked: Checked,
+        documents: &Documents,
+        encoding: Encoding,
+        json: &mut JsonWriter,
+    ) {
+        let Checked(program:, file:) = checked
+        let source = &program.files()[file]
+        let at = offset(source, self.at, encoding)
+        match self.kind {
+            .Hover => {
+                let hover = hover(program, file, at) else {
+                    json.plain("null")
+                    return
+                }
+                json.open_object()
+                json.name("contents")
+                json.open_object()
+                json.name("kind")
+                json.text("markdown")
+                json.name("value")
+                json.text(hover.text.as_str())
+                json.close_object()
+                json.name("range")
+                write_range(source, hover.at, encoding, json)
+                json.close_object()
+            },
+            .Definition => {
+                let places = definitions(program, file, at)
+                write_locations(program, places.as_slice(), documents, encoding, json)
+            },
+            .TypeDefinition => {
+                let places = type_definitions(program, file, at)
+                write_locations(program, places.as_slice(), documents, encoding, json)
+            },
+            .Uses => {
+                json.open_list()
+                for place in &uses_in_file(program, file, at) {
+                    json.open_object()
+                    json.name("range")
+                    write_range(source, *place, encoding, json)
+                    json.close_object()
+                }
+                json.close_list()
+            },
+        }
+    }
+}
+
+fn write_locations(
+    program: &Program,
+    places: &[Location],
+    documents: &Documents,
+    encoding: Encoding,
+    json: &mut JsonWriter,
+) {
+    json.open_list()
+    for place in places {
+        let source = &program.files()[place.file]
+        json.open_object()
+        json.name("uri")
+        json.text(name_of(program.heap, documents, source).as_str())
+        json.name("range")
+        write_range(source, place.span, encoding, json)
+        json.close_object()
+    }
+    json.close_list()
+}
+
+/// The place that the parameters of a request name.
+pub fn position_of(params: Value) -> Option[Position] {
+    let at = params.get("position")?
+    let line = usize.parse(at.get("line")?.number()?) catch _ { return None }
+    let character = usize.parse(at.get("character")?.number()?) catch _ { return None }
+    Some(Position(line:, character:))
+}

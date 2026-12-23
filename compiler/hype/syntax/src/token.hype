@@ -2,6 +2,7 @@
 
 use std.cmp.Eq
 use std.fmt.Show
+use std.hash.Hash
 use std.marker.Copy
 use std.panic.assert
 
@@ -328,7 +329,7 @@ impl TokenKind {
 pub struct Token { pub kind: TokenKind, pub start: usize }
 
 /// The place of a token among those of its text.
-@derive(Copy, Eq)
+@derive(Copy, Eq, Hash)
 pub struct TokenId { index: u32 }
 
 impl TokenId {

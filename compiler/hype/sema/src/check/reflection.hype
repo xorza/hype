@@ -193,7 +193,10 @@ pub fn variant_of_name(checker: &mut Checker, node: NodeId) -> Option[(ty: TyId,
 /// bindings.
 fn payload(checker: &mut Checker, node: NodeId) -> Option[(fields: FieldsIn, first: BindingId)] {
     match local_at(checker, node)? {
-        .Payload(of:, first:) => Some((fields: of, first:)),
+        .Payload(of:, first:, token:) => {
+            checker.names.note_binding(checker.names.first_token(node), token)
+            Some((fields: of, first:))
+        },
         _ => None,
     }
 }

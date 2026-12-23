@@ -12,6 +12,7 @@ use json.{Json, Value}
 use json_writer.JsonWriter
 use position.{Encoding, write_range}
 use protocol.{Failure, fold_kind, symbol_kind}
+use question.{Question, QuestionKind, position_of}
 use sema.program.Program
 use source.source_file.SourceFile
 use std.alloc.Heap
@@ -19,7 +20,10 @@ use std.cmp.Eq
 use std.iter.Iterator
 use std.map.Map
 use std.marker.Copy
+use std.mem.replace
+use std.panic.panic
 use std.string.String
+use std.vec.Vec
 use told.Told
 use uri
 use workspaces.{Listener, Unread, Workspaces}
@@ -33,7 +37,12 @@ pub struct Server {
     documents: Documents,
     workspaces: Workspaces,
     told: Told,
+    /// Those whose program is not read yet, in the order they came in.
+    questions: Vec[Question],
 }
+
+/// How many questions wait at most: more than an editor asks between two texts.
+pub comptime QUESTION_COUNT_MAX: usize = 256
 
 /// What the server needs done beside the messages, by whoever has the disk.
 pub enum Work {
@@ -70,6 +79,7 @@ impl Server {
             documents: Documents.new(heap),
             workspaces: Workspaces.new(heap),
             told: Told.new(heap),
+            questions: Vec.new(heap),
         )
     }
 
@@ -122,6 +132,7 @@ impl Server {
         document.house(homed.move())
         self.tell_alone(name, out)
         self.follow(out)
+        self.answer_questions(out)
     }
 
     /// Takes the program of a folder, or why there is none.
@@ -133,6 +144,7 @@ impl Server {
             out:,
         )
         self.workspaces.read(folder, given.move(), &mut listener)
+        self.answer_questions(out)
     }
 
     /// Goes on with the check until there is something to tell, which is to be sent before the next step,
@@ -184,7 +196,7 @@ impl Server {
     pub fn receive(self: &mut Self, text: &Str, out: &mut String) -> Next {
         let heap = self.heap
         let json = Json.parse(heap, text) else {
-            self.fail_request(None, Failure.NoJson, out)
+            self.fail_request("null", Failure.NoJson, out)
             return Next.Message
         }
         let message = json.root()
@@ -194,13 +206,13 @@ impl Server {
         let method = method else {
             // An answer to what the server asked, which is nothing.
             if message.get("result") is None && message.get("error") is None {
-                self.fail_request(id, Failure.BadRequest, out)
+                self.fail_request(id_text(heap, id).as_str(), Failure.BadRequest, out)
             }
             return Next.Message
         }
         let params = message.get("params")
         if id is Some(_) {
-            self.request(id, method, params, out)
+            self.request(id_text(heap, id).as_str(), method, params, out)
             return Next.Message
         }
         if method == "exit" {
@@ -216,19 +228,16 @@ impl Server {
         Next.Message
     }
 
-    fn request(
-        self: &mut Self,
-        id: Option[Value],
-        method: &Str,
-        params: Option[Value],
-        out: &mut String,
-    ) {
+    fn request(self: &mut Self, id: &Str, method: &Str, params: Option[Value], out: &mut String) {
         match self.stage, method {
             .New, "initialize" => { },
             .New, _ => return self.fail_request(id, Failure.NotStarted, out),
             .Ended, _ => return self.fail_request(id, Failure.BadRequest, out),
             .Started, "initialize" => return self.fail_request(id, Failure.BadRequest, out),
             .Started, _ => { },
+        }
+        if QuestionKind.of_method(method) is Some(kind) {
+            return self.ask(id, kind, params, out)
         }
         mut json = self.answer(id)
         json.name("result")
@@ -253,26 +262,76 @@ impl Server {
         }
     }
 
+    /// Answers a question, or keeps it until it can be.
+    fn ask(self: &mut Self, id: &Str, kind: QuestionKind, params: Option[Value], out: &mut String) {
+        let at = match params {
+            Some(params) => position_of(params),
+            None => None,
+        }
+        let name = match uri_of(params) {
+            Some(name) if self.documents.get(name) is Some(_) => Some(name),
+            _ => None,
+        }
+        match at, name {
+            Some(at), Some(name) => {
+                if self.questions.len() == QUESTION_COUNT_MAX {
+                    return self.fail_request(id, Failure.TooMany, out)
+                }
+                let id = String.from(self.heap, id)
+                let name = String.from(self.heap, name)
+                self.questions.push(Question(id: id.move(), kind:, name: name.move(), at:))
+                self.answer_questions(out)
+            },
+            _, _ => self.fail_request(id, Failure.BadParams, out),
+        }
+    }
+
+    /// Answers the questions whose program is read.
+    fn answer_questions(self: &mut Self, out: &mut String) {
+        for question in replace(&mut self.questions, Vec.new(self.heap)) {
+            mut json = self.answer(question.id.as_str())
+            json.name("result")
+            let document = self.documents.get(question.name.as_str()) else {
+                panic("the questions of a document end with it")
+            }
+            match self.workspaces.checked(document) {
+                .Waits => {
+                    self.questions.push(question.move())
+                    continue
+                },
+                .Alone => json.plain("null"),
+                .Checked(checked) => {
+                    question.write_answer(checked, &self.documents, self.style.encoding, &mut json)
+                },
+            }
+            json.close_object()
+            write_message(json.out.as_str(), out)
+        }
+    }
+
+    /// Ends the questions of a document whose text is another now: their places were in the one before.
+    fn end_questions(self: &mut Self, name: &Str, out: &mut String) {
+        for question in replace(&mut self.questions, Vec.new(self.heap)) {
+            if question.name.as_str() == name {
+                self.fail_request(question.id.as_str(), Failure.Changed, out)
+            } else {
+                self.questions.push(question.move())
+            }
+        }
+    }
+
     /// The start of an answer to the request `id`.
-    fn answer(self: &Self, id: Option[Value]) -> JsonWriter {
+    fn answer(self: &Self, id: &Str) -> JsonWriter {
         mut json = JsonWriter.new(self.heap)
         json.open_object()
         json.name("jsonrpc")
         json.text("2.0")
         json.name("id")
-        let id = id else {
-            json.plain("null")
-            return json
-        }
-        if id.text() is Some(text) {
-            json.text(text)
-        } else {
-            json.plain(id.number() else "null")
-        }
+        json.plain(id)
         json
     }
 
-    fn fail_request(self: &Self, id: Option[Value], failure: Failure, out: &mut String) {
+    fn fail_request(self: &Self, id: &Str, failure: Failure, out: &mut String) {
         mut json = self.answer(id)
         json.name("error")
         json.open_object()
@@ -314,6 +373,10 @@ impl Server {
             "documentFormattingProvider",
             "documentSymbolProvider",
             "foldingRangeProvider",
+            "hoverProvider",
+            "definitionProvider",
+            "typeDefinitionProvider",
+            "documentHighlightProvider",
         ] {
             json.name(*name)
             json.plain(true)
@@ -378,6 +441,7 @@ impl Server {
             "textDocument/didOpen" => {
                 let version = document.get("version")?.number()?
                 let text = document.get("text")?.text()?
+                self.end_questions(name, out)
                 self.documents.insert(name, Document.new(self.heap, name, version, text)?)
                 self.workspaces.change()
                 self.tell_alone(name, out)
@@ -391,7 +455,9 @@ impl Server {
                 }
                 let document = self.documents.get_mut(name)?
                 document.change(self.heap, version, text?)?
-                if document.kind == FileKind.Manifest {
+                let kind = document.kind
+                self.end_questions(name, out)
+                if kind == FileKind.Manifest {
                     self.ask_again()
                 } else {
                     self.workspaces.change()
@@ -402,6 +468,7 @@ impl Server {
             "textDocument/didSave" => if !self.tells_files { self.ask_again() },
             "textDocument/didClose" => {
                 self.documents.remove(name)?.drop()
+                self.end_questions(name, out)
                 self.told.take_back(name, out)
                 self.workspaces.change()
                 self.follow(out)
@@ -517,6 +584,21 @@ impl Server {
         json.close_list()
         Ok(())
     }
+}
+
+/// The number or the text of a request, as JSON has it.
+fn id_text(heap: Heap, id: Option[Value]) -> String {
+    mut json = JsonWriter.new(heap)
+    let id = id else {
+        json.plain("null")
+        return json.out
+    }
+    if id.text() is Some(text) {
+        json.text(text)
+    } else {
+        json.plain(id.number() else "null")
+    }
+    json.out
 }
 
 fn uri_of(params: Option[Value]) -> Option[&Str] {

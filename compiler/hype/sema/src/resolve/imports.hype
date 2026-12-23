@@ -3,6 +3,7 @@
 use program.error.SemaError
 use program.module.{Entity, Import, Module, ModuleId}
 use program.package.Symbol
+use program.record.Meaning
 use program.reported.Reported
 use resolve.Resolver
 use source.span.Location
@@ -116,6 +117,16 @@ fn import_one(resolver: &mut Resolver, at: Location) {
         Some(dependency) if resolver.path.len() > 1 => { (package: *dependency, start: 1_usize) },
         _ => (package:, start: 0),
     }
+    if resolver.program.record is Some(_) {
+        // The modules on the way.
+        for end in start + 1..resolver.path.len() {
+            let path = resolver.program.paths.intern(&resolver.path[start..end])
+            if resolver.program.packages[package].modules.get(&path) is Some(module) {
+                let meaning = Meaning.Module(*module)
+                resolver.note(resolver.path_tokens[end - 1], meaning)
+            }
+        }
+    }
     let modules = &resolver.program.packages[package].modules
     let whole = resolver.program.paths.intern(&resolver.path[start..])
     let parent = resolver.program.paths.intern(&resolver.path[start..resolver.path.len() - 1])
@@ -130,6 +141,11 @@ fn import_one(resolver: &mut Resolver, at: Location) {
         } else {
             Err(resolver.error(SemaError.UnresolvedPath(at)))
         }
+    }
+    match target {
+        Ok(.Module(module)) => resolver.note(last, Meaning.Module(module)),
+        Ok(.Def(def)) => resolver.note_def(last, def),
+        Err(_) => { },
     }
 
     if resolver.declarable(last) is Err(_) {

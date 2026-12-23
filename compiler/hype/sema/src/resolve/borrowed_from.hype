@@ -75,6 +75,13 @@ pub fn named_sources(
             let name = resolver.symbol(resolver.first_token(node))
             fail resolver.error(SemaError.From(why: FromWhy.NoParam(name), at:))
         }
+        let token = resolver.first_token(node)
+        if position >= params.names.len() {
+            resolver.note_def(token, params.effects[position - params.names.len()])
+        } else if params.names[position] is Some(declared) {
+            resolver.note_binding(declared, declared)
+            resolver.note_binding(token, declared)
+        }
         if sources.iter().position(|source| source.param() == position) is Some(first) {
             let first = resolver.at(nodes[first])
             fail resolver.error(SemaError.WrittenTwice(at:, first:))

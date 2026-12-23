@@ -3,6 +3,7 @@
 use document.Document
 use documents.Documents
 use error_list.{ErrorList, Related, Style}
+use question.Checked
 use sema.program.{Program, RUN}
 use sema.program.progress.{check_file, check_more}
 use source.diagnostic.{Diagnostic, Place, Severity}
@@ -45,6 +46,15 @@ enum Stage {
 
 /// Why the packages of a workspace cannot be read, and the file at `path` that is told so.
 pub struct Unread { pub path: String, pub message: String }
+
+/// What is known of the file that a question is about.
+pub enum Standing {
+    /// Its program is still to be read.
+    Waits,
+    /// It is in no program.
+    Alone,
+    Checked(checked: Checked),
+}
 
 /// What telling takes beside a program.
 pub struct Listener {
@@ -143,6 +153,34 @@ impl Workspaces {
             }
             return
         }
+    }
+
+    /// Checks the bodies of a document's file, whatever waits, as the editor waits for the answer.
+    pub fn checked(self: &mut Self, document: &Document) -> Standing {
+        let folder = match &document.home {
+            .Unasked => return Standing.Waits,
+            .Alone => return Standing.Alone,
+            .Folder(folder) => folder.as_str(),
+        }
+        let path = match &document.place {
+            .Known(path:, ..) => path.as_str(),
+            _ => return Standing.Alone,
+        }
+        for workspace in &mut self.all {
+            if workspace.folder.as_str() != folder {
+                continue
+            }
+            return match &mut workspace.state {
+                .Changed(..) => Standing.Waits,
+                .Unread => Standing.Alone,
+                .Read(program:, ..) => {
+                    let file = file_at(program, path) else { return Standing.Alone }
+                    check_file(program, file, || false).drop()
+                    Standing.Checked(Checked(program:, file:))
+                },
+            }
+        }
+        Standing.Waits
     }
 
     /// Whether [`check`](Self::check) has something to do.
@@ -283,12 +321,23 @@ fn tell_unread(heap: Heap, folder: &Str, unread: &Unread, listener: &mut Listene
 }
 
 /// The editor's name for a file of a program.
-fn name_of(heap: Heap, documents: &Documents, file: &SourceFile) -> String {
+pub fn name_of(heap: Heap, documents: &Documents, file: &SourceFile) -> String {
     let uri = uri.of_path(heap, file.name())
     match documents.at(uri.as_str()) {
         Some((name:, ..)) => String.from(heap, name),
         None => uri,
     }
+}
+
+/// The file at the real path `path`.
+fn file_at(program: &Program, path: &Str) -> Option[FileId] {
+    let files = program.files()
+    for file in files.ids() {
+        if files[file].name() == path {
+            return Some(file)
+        }
+    }
+    None
 }
 
 fn file_of(diagnostic: &Diagnostic) -> FileId {

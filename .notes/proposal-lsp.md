@@ -32,8 +32,10 @@ file it shows.
 - **A file with a syntax error is checked, here alone**: what holds the error reports the syntax error and no other, and still
   gives its types; every other item is checked in full. `hype check` goes on to stop there, as `sema` has it.
   Refused: the last text that parsed, whose places are no longer the file's.
-- **What a body found is written down as it is checked**, for open files: the type at each node, and what each name stands
-  for. `Hir` ends with its body, and stays so. Hover, definitions and colors read this record.
+- **What each name stands for is written down where it is resolved**, in every file of an editor's program, with the type of
+  each binding and field. `Hir` ends with its body, and stays so. Hover, definitions, references and colors read this
+  record. It is no slower: a check of the compiler takes 1.31 s with it and without. Refused: of open files alone, which is
+  one more state to keep; the type at each node, which nothing shows.
 - **Completion puts a name where the cursor is, and checks that body**, as IntelliJ and rust-analyzer do. So `x.` parses,
   and the type of `x` says what follows.
 - **References are found by text first**: an import cannot rename and nothing is exported again, so a file that uses a name
@@ -89,13 +91,21 @@ Taken while the batches were done:
   errors of all others go and come at each word.
 - **The server is held to two changed copies of each case in the gate**, by a fixed sequence, and was to 90,000 texts while it
   was written. Refused: more in the gate, at a second for each two.
+- **A question waits for its program, and ends with `ContentModified` where its text changes first**, as the
+  [protocol](https://microsoft.github.io/language-server-protocol/specifications/lsp/3.17/specification/#implementationConsiderations)
+  has it. Its file is then checked to the end before anything else. Refused: an answer from the program before, whose places
+  are others.
+- **A hover shows the declaration as it is written**, without its body, and the documentation, as gopls and rust-analyzer do;
+  of a binding its type. A field written short, `Point(x:)`, is shown as both things it is.
+- **The type of a function is that of its result**, and of a slice, an array or a reference that of what is in it. Refused:
+  what an `Option` holds, as the enum is a type to read too.
+- **The body of a function that reflects is known once all is checked**, as it is checked for its instances alone.
 
 ## Plan
 
 Each batch works in Zed when it ends. Tests are texts with a mark at the cursor and the answer beside them, and a few whole
 conversations through the executable.
 
-- [ ] **5. The record**: hover with the type and the doc comment, definition, type definition, uses in the file.
 - [ ] **6. Completion**: fields and methods, items of a module, names in scope, `use` paths, with the `use` line added for a
   name of another module; the parameters while a call is written.
 - [ ] **7. References and renaming**, over the workspace.

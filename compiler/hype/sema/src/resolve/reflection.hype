@@ -55,6 +55,7 @@ pub fn reflected(resolver: &mut Resolver, node: NodeId) -> Option[Result[Reflect
                     Ok(.Ty(ty)) => ty,
                     _ => { panic("a type parameter's argument is a type") },
                 }
+                resolver.note_node(token, param.node)
                 ty
             } else {
                 match resolver.self_of {

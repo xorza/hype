@@ -765,7 +765,8 @@ fn payload_pattern(
     if bound is Some((token:, ..)) && checker.names.declarable(token) is Ok(_) {
         let name = checker.names.symbol(token)
         let of = fields
-        checker.names.declare_local(name, Local.Payload(of:, first:))
+        checker.names.declare_local(name, Local.Payload(of:, first:, token:))
+        checker.names.note_payload(token)
     }
     let fields = checker.pat_lists.push(&checker.pat_stack[mark..])
     checker.pat_stack.truncate(mark)
@@ -937,6 +938,7 @@ fn bind(
             return push_pat(checker, Pat.Wild, checker.error, node)
         }
         checker.or_names[slot].seen = Some(token)
+        checker.names.note_binding(token, checker.binding_tokens[first.index()])
         if checker.bindings[first].mutability != mutability {
             checker.names
                 .error(SemaError.OrBinding(name:, differs: OrDiffers.Mutability, at:))

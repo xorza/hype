@@ -182,6 +182,7 @@ fn read_signature(resolver: &mut Resolver, def: DefId) -> Result[Signature, Repo
         let ty = ty(resolver, written, visibility)
         resolver.tys.push(ty)
         names.push(Some(name))
+        resolver.note_binding(name, name)
         let self_ty = (match self_ty {
             Some(found) => (resolver.token_text(name) == "self").then(|| found),
             None => None,

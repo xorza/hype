@@ -76,6 +76,13 @@ fn quoted(text: &str) -> String {
     quoted
 }
 
+/// The request `kind` about a place in the file `uri`.
+fn asked(kind: &str, uri: &str, line: usize, character: usize) -> String {
+    format!(
+        r#"{{"id":1,"method":"textDocument/{kind}","params":{{"textDocument":{{"uri":"{uri}"}},"position":{{"line":{line},"character":{character}}}}}}}"#
+    )
+}
+
 /// A notice of the file `path` of `folder`, which is told of by its text.
 fn opened(folder: &Path, path: &str, text: &str) -> String {
     let (uri, text) = (uri(&folder.join(path)), quoted(text));
@@ -293,6 +300,8 @@ fn a_module_named_as_a_manifest_is_a_module() {
 #[ignore = "`cargo gate-self` runs it"]
 fn no_text_of_a_file_ends_the_server() {
     const MUTANTS_PER_CASE: usize = 2;
+    const QUESTIONS_PER_MUTANT: usize = 40;
+    const KINDS: [&str; 4] = ["hover", "definition", "typeDefinition", "documentHighlight"];
     const SEED: u64 = 0x9e37_79b9_7f4a_7c15;
 
     let folders: Vec<PathBuf> = [Suite::Check, Suite::Mir, Suite::Run]
@@ -321,6 +330,15 @@ fn no_text_of_a_file_ends_the_server() {
             } else {
                 changed(&uri(&main), version, &mutant)
             });
+            for (nth, line) in mutant.lines().enumerate().take(QUESTIONS_PER_MUTANT) {
+                let character = nth * 7 % (line.len() + 1);
+                server.send(&asked(
+                    KINDS[nth % KINDS.len()],
+                    &uri(&main),
+                    nth,
+                    character,
+                ));
+            }
             let line = format!(
                 r#"{{"uri":"{}","diagnostics":[{{"range":{{"start":{{"line":{line},"#,
                 uri(&beside)

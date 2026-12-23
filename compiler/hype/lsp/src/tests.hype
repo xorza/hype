@@ -5,7 +5,7 @@ use ide.file_kind.FileKind
 use json.{Json, Value}
 use sema.program.Program
 use sema.program.package.{Chooser, PackageId, PackagePlace, Role}
-use server.{Next, Server, Work}
+use server.{Next, QUESTION_COUNT_MAX, Server, Work}
 use source.source_file.SourceFile
 use std.alloc.Heap
 use std.cmp.Eq
@@ -29,7 +29,7 @@ struct Disk { files: Vec[(path: &Str, text: &Str)] }
 /// A program of what is on the disk, an open file's text in the place of what is there.
 fn program(heap: Heap, disk: &Disk, texts: &Map[String, String]) -> Program {
     let target = Target.from_name("aarch64-linux") else { panic("it is a target") }
-    mut program = Program.new(heap, target)
+    mut program = Program.for_editor(heap, target, None)
     mut package: Option[PackageId] = None
     for (path:, text:) in &disk.files {
         let text = match texts.get(uri.of_path(heap, *path).as_str()) {
@@ -478,4 +478,134 @@ fn a_change_on_the_disk_is_read(heap: Heap) {
         told(heap, said_of(heap, &mut server, &disk, other).as_str()).as_str() ==
             "file:///w/src/b.hype: 0-0 expected `u8`, found `bool`;\n",
     )
+}
+
+/// The message that asks `method` of a place in a file of the disk.
+fn question(
+    heap: Heap,
+    id: usize,
+    method: &Str,
+    path: &Str,
+    line: usize,
+    character: usize,
+) -> String {
+    String.from(
+        heap,
+        "{\"id\":${id},\"method\":\"textDocument/${method}\",\"params\":{\"textDocument\":{\"uri\":\"file://${path}\"},\"position\":{\"line\":${line},\"character\":${character}}}}",
+    )
+}
+
+@test
+fn a_question_is_answered_of_the_checked_file(heap: Heap) {
+    let a = "use b.S\\nfn a(s: S) { s.drop() }"
+    let disk = disk_of(
+        heap,
+        &[
+            (path: "/w/package.hype", text: MANIFEST),
+            (path: "/w/src/a.hype", text: ""),
+            (path: "/w/src/b.hype", text: "/// \"One\".\npub struct S { }\n"),
+        ],
+    )
+    mut server = started(heap, START)
+    told_of(heap, &mut server, &disk, "didOpen", "/w/src/a.hype", 1, a).drop()
+    let of_struct =
+        "[{\"uri\":\"file:///w/src/b.hype\",\"range\":{\"start\":{\"line\":1,\"character\":11},\"end\":{\"line\":1,\"character\":12}}}]"
+    let cases = [
+        (method: "definition", line: 0_usize, character: 6_usize, result: of_struct),
+        (method: "typeDefinition", line: 1, character: 5, result: of_struct),
+        (method: "definition", line: 0, character: 1, result: "[]"),
+        (
+            method: "documentHighlight",
+            line: 1,
+            character: 5,
+            result:
+                "[{\"range\":{\"start\":{\"line\":1,\"character\":5},\"end\":{\"line\":1,\"character\":6}}},{\"range\":{\"start\":{\"line\":1,\"character\":13},\"end\":{\"line\":1,\"character\":14}}}]",
+        ),
+        (
+            method: "hover",
+            line: 1,
+            character: 8,
+            result:
+                "{\"contents\":{\"kind\":\"markdown\",\"value\":\"```hype\\npub struct S { }\\n```\\n\\n\\\"One\\\".\"},\"range\":{\"start\":{\"line\":1,\"character\":8},\"end\":{\"line\":1,\"character\":9}}}",
+        ),
+        (method: "hover", line: 1, character: 0, result: "null"),
+    ]
+    for one in &cases {
+        let asked = question(heap, 7, one.method, "/w/src/a.hype", one.line, one.character)
+        let said = said_of(heap, &mut server, &disk, asked.as_str())
+        let expected = String.from(heap, "{\"jsonrpc\":\"2.0\",\"id\":7,\"result\":${one.result}}")
+        assert(said == expected)
+    }
+}
+
+@test
+fn a_question_waits_for_its_program(heap: Heap) {
+    let disk = disk_of(
+        heap,
+        &[
+            (path: "/w/package.hype", text: MANIFEST),
+            (path: "/w/src/a.hype", text: ""),
+            (path: "/w/src/b.hype", text: ""),
+        ],
+    )
+    mut server = started(heap, START)
+    for path in &["/w/src/a.hype", "/w/src/b.hype", "/x/c.hype"] {
+        mut out = String.new(heap)
+        let open = String.from(
+            heap,
+            "{\"method\":\"textDocument/didOpen\",\"params\":{\"textDocument\":{\"uri\":\"file://${*path}\",\"version\":1,\"text\":\"fn a() { }\"}}}",
+        )
+        server.receive(open.as_str(), &mut out).drop()
+    }
+    // None is answered while nothing is read, but for one of a text that is there no more.
+    mut out = String.new(heap)
+    for (id:, path:) in &[
+        (id: 1_usize, path: "/w/src/a.hype"),
+        (id: 2, path: "/w/src/b.hype"),
+        (id: 3, path: "/x/c.hype"),
+        (id: 4, path: "/w/src/a.hype"),
+    ] {
+        server.receive(question(heap, *id, "hover", *path, 0, 3).as_str(), &mut out).drop()
+    }
+    assert(out.is_empty())
+    let change =
+        "{\"method\":\"textDocument/didChange\",\"params\":{\"textDocument\":{\"uri\":\"file:///w/src/b.hype\",\"version\":2},\"contentChanges\":[{\"text\":\"\"}]}}"
+    server.receive(change, &mut out).drop()
+    let changed = messages(heap, out.as_str())
+    assert(changed.as_str().starts_with("{\"jsonrpc\":\"2.0\",\"id\":2,\"error\":{\"code\":-32801"))
+    assert(changed.as_str().lines().count() == 1)
+    out.clear()
+    while server.work() is Some(work) {
+        done(heap, &mut server, &disk, work.move(), &mut out)
+    }
+    mut answers = String.new(heap)
+    for line in messages(heap, out.as_str()).as_str().lines() {
+        let json = Json.parse(heap, line) else { panic("JSON") }
+        if json.root().get("id") is Some(id) {
+            let result = json.root().get("result") else { panic("a result") }
+            let is_there = result.get("contents") is Some(_)
+            answers.append("${id.number() else ""}: ${is_there}; ")
+        }
+    }
+    // `c` is in no program, which is known first.
+    assert(answers.as_str() == "3: false; 1: true; 4: true; ")
+}
+
+@test
+fn no_more_questions_wait_than_are_kept(heap: Heap) {
+    mut server = started(heap, START)
+    mut out = String.new(heap)
+    let open =
+        "{\"method\":\"textDocument/didOpen\",\"params\":{\"textDocument\":{\"uri\":\"file:///w/a.hype\",\"version\":1,\"text\":\"\"}}}"
+    server.receive(open, &mut out).drop()
+    for id in 0..QUESTION_COUNT_MAX {
+        server.receive(question(heap, id, "hover", "/w/a.hype", 0, 0).as_str(), &mut out).drop()
+    }
+    assert(out.is_empty())
+    server.receive(question(heap, 999, "hover", "/w/a.hype", 0, 0).as_str(), &mut out).drop()
+    let said = messages(heap, out.as_str())
+    assert(said.as_str().starts_with("{\"jsonrpc\":\"2.0\",\"id\":999,\"error\":{\"code\":-32803"))
+    // One with no place is no question.
+    let bad = asked(heap, &mut server, "hover", "file:///w/a.hype")
+    assert(bad.as_str().contains("-32602"))
 }

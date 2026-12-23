@@ -3,6 +3,7 @@ use program.def.DefId
 use program.error.SemaError
 use program.member_key.NodeKey
 use program.package.Symbol
+use program.record.Meaning
 use program.solve.self_arg
 use program.warning.{Warning, WarningKind, warn}
 use source.source_file.FileId
@@ -86,12 +87,12 @@ fn deprecated_text(program: &Program, file: FileId, attribute: NodeId) -> Option
     if text.as_str().trim().is_empty() { None } else { Some(text.move()) }
 }
 
-/// Keeps that `of`, the item `owner` or a field or a variant of it, is named `name` at `at`,
-/// where it is deprecated.
+/// Keeps that `of`, the item `owner` or a field or a variant of it, is named `name` at `at`: for an
+/// editor, and where it is deprecated.
 pub fn note_use(program: &mut Program, owner: DefId, of: NodeId, name: Symbol, at: Location) {
-    let text = program.deprecated.get(&NodeKey(file: program.def_file(owner), node: of)) else {
-        return
-    }
+    let node = NodeKey(file: program.def_file(owner), node: of)
+    program.note(at.file, at.span.start, Meaning.Declared(node))
+    let text = program.deprecated.get(&node) else { return }
     let kind = WarningKind.Deprecated(name:, text: *text)
     warn(program, Warning(kind:, at:))
 }

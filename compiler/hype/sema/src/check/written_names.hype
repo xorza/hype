@@ -1,0 +1,40 @@
+//! What the names of a body stand for, as an editor asks it.
+
+use check.Checker
+use hir.{Binding, Expr, Role}
+use program.record.{Holds, TokenKey}
+use std.cmp.Eq
+use syntax.node.Node
+
+/// Writes down the bindings of the body and where each is named, once their types are known. One that no
+/// name in the text declares, as what is passed for an effect, is none here.
+pub fn note_bindings(checker: &mut Checker) {
+    if checker.names.program.record is None {
+        return
+    }
+    let file = checker.names.file
+    for binding in checker.bindings.ids() {
+        let Binding(name:, ty:, mutability:, role:) = checker.bindings[binding]
+        let token = checker.binding_tokens[binding.index()]
+        if role == Role.Named && checker.names.symbol(token) == name {
+            let place = TokenKey(file:, token:)
+            checker.names.note_binding(token, token)
+            if &mut checker.names.program.record is Some(record) {
+                record.hold(place, Some(Holds(ty:, mutability:)))
+            }
+        }
+    }
+    for expr in checker.exprs.ids() {
+        if checker.exprs[expr] is .Binding(binding) {
+            let node = checker.node(expr)
+            if checker.names.node(node) != Node.Name {
+                continue
+            }
+            let token = checker.names.first_token(node)
+            let Binding(name:, role:, ..) = checker.bindings[binding]
+            if role == Role.Named && checker.names.symbol(token) == name {
+                checker.names.note_binding(token, checker.binding_tokens[binding.index()])
+            }
+        }
+    }
+}

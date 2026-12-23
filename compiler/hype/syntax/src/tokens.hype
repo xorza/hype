@@ -7,7 +7,7 @@ use source.span.Span
 use std.alloc.Heap
 use std.cmp.Eq
 use std.iter.Iterator
-use std.panic.panic
+use std.panic.{assert, panic}
 use std.string.String
 use std.vec.Vec
 use token.{Token, TokenId, TokenKind}
@@ -47,6 +47,17 @@ impl Tokens {
     pub fn get(self: &Self, id: TokenId) -> Token {
         let at = id.index()
         Token(kind: self.kinds[at], start: usize.from(self.starts[at]))
+    }
+
+    /// The last token that starts at `offset` or before, the first where there is none.
+    pub fn at(self: &Self, offset: usize) -> TokenId {
+        mut low = 0_usize
+        mut high = self.count()
+        while high - low > 1 {
+            let middle = low + (high - low) / 2
+            if usize.from(self.starts[middle]) <= offset { low = middle } else { high = middle }
+        }
+        TokenId.new(low)
     }
 
     pub fn ids(self: &Self) -> Ids {
@@ -94,5 +105,16 @@ impl Iterator for Ids {
         }
         self.next += 1
         Some(TokenId.new(self.next - 1))
+    }
+}
+
+@test
+fn a_token_is_found_by_any_offset_in_it(heap: Heap) {
+    let text = "  ab(c"
+    let tokens = Tokens.lex(heap, text, &mut Vec.new(heap))
+    // `ab` starts at 2, `(` at 4, `c` at 5 and the end at 6.
+    let found = [0_usize, 0, 0, 0, 1, 2, 3, 3]
+    for offset in 0..found.len() {
+        assert(tokens.at(offset) == TokenId.new(found[offset]))
     }
 }

@@ -186,6 +186,7 @@ fn generic_list(resolver: &mut Resolver, list: NodeList, start: usize, defaults:
                 resolver.error(SemaError.Redeclared(at:, first:)).drop()
             }
         }
+        resolver.note_node(name, node)
         resolver.program.generic_params.push(
             GenericParam(name: symbol, kind:, node:, origin: ParamOrigin.Written, held: NOT_HELD),
         )

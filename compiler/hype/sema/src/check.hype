@@ -20,6 +20,7 @@ use check.statement.{
 }
 use check.traits.{settle_crossings, settle_obligations}
 use check.usefulness.{Arm, Finding, Side, Usefulness}
+use check.written_names.note_bindings
 use collections.bit_set.BitSet
 use collections.id.Run
 use collections.list_pool.{IdList, ListPool}
@@ -39,6 +40,7 @@ use program.layouts.prepare
 use program.lazy.Lazy
 use program.module.{Module, ModuleId}
 use program.package.Symbol
+use program.record.Meaning
 use program.reported.Reported
 use program.signature.Signature
 use program.solve.normalize_in
@@ -711,6 +713,7 @@ impl Checker {
         self.check_matched()
         settle_obligations(self)
         settle_crossings(self)
+        note_bindings(self)
     }
 
     /// The body checked, as its `Mir`, where nothing is wrong with it, nor with its moves and
@@ -1347,7 +1350,10 @@ impl Checker {
                 self.names.error(SemaError.PayloadAlone(at)).drop()
                 return self.error_expr(node)
             },
-            Some(.Comptime(def)) => return comptime_value(self, def, node),
+            Some(.Comptime(def)) => {
+                self.names.note_def(token, def)
+                return comptime_value(self, def, node)
+            },
             Some(.Outer) => {
                 let at = self.names.at(node)
                 self.names.error(SemaError.NotComptime(at)).drop()
@@ -1357,6 +1363,7 @@ impl Checker {
             None => { },
         }
         if self.names.generic_named(name) is Some((nth:, param:)) {
+            self.names.note_node(token, param.node)
             return match param.kind {
                 .Value(Ok(ty)) => {
                     let value = self.names.param_value(nth)
@@ -1422,11 +1429,14 @@ impl Checker {
             .Name => { },
             _ => { return None },
         }
-        let name = self.names.symbol(self.names.first_token(base))
+        let token = self.names.first_token(base)
+        let name = self.names.symbol(token)
         if self.names.local(name) is Some(_) {
             return None
         }
-        imported_module(&self.names, name)
+        let module = imported_module(&self.names, name)?
+        self.names.note(token, Meaning.Module(module))
+        Some(module)
     }
 
     /// What a name before a dot or a callee stands for, where no value is: an item that is

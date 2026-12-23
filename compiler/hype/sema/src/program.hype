@@ -29,6 +29,7 @@ use program.must_close.MustClose
 use program.names.{PathKind, args_text, def_path, instance_path, item_name}
 use program.package.{Package, PackageId, PackagePlace, Role, Symbol}
 use program.progress.{Progress, check_more}
+use program.record.{Meaning, Record}
 use program.reported.Reported
 use program.result_source.{NO_SOURCES, ResultSource}
 use program.shape.Shape
@@ -270,6 +271,8 @@ pub struct Program {
     pub progress: Progress,
     /// Those of the program this one is read after, less those that are taken.
     pub trees: Trees,
+    /// What each name of its files stands for, where an editor asks.
+    pub record: Option[Record],
 }
 
 /// How far the check goes before it stops with an error: what a test lowers to reach it.
@@ -420,6 +423,7 @@ impl Program {
             instance_errors: Vec.new(heap),
             progress: Progress.Unread,
             trees: Trees.new(heap, Unreadable.Kept),
+            record: None,
         )
     }
 
@@ -432,6 +436,7 @@ impl Program {
             Some(before) => Trees.of(heap, before.move()),
             None => Trees.new(heap, Unreadable.LeftOut),
         }
+        program.record = Some(Record.new(heap))
         program
     }
 
@@ -769,6 +774,7 @@ impl Program {
     /// Adds a definition, with a row of each table that holds one a definition and is not
     /// read by a pass of its own.
     pub fn push_def(self: &mut Self, def: Def) -> DefId {
+        self.note_def(&def)
         let id = self.defs.push(def)
         let signature = self.signatures.push(Lazy.Pending)
         assert(signature == id)
@@ -783,6 +789,28 @@ impl Program {
         let type_name = self.type_names.push(Lazy.Pending)
         assert(type_name == id)
         id
+    }
+
+    /// Keeps what the name that starts at `start` stands for, where the program is an editor's.
+    pub fn note(self: &mut Self, file: FileId, start: usize, meaning: Meaning) {
+        if &mut self.record is Some(record) {
+            record.name(file, start, meaning)
+        }
+    }
+
+    /// Keeps where a definition's name is written, of one that has a name.
+    fn note_def(self: &mut Self, def: &Def) {
+        if self.record is None || def.kind == DefKind.Closure {
+            return
+        }
+        let file = self.modules[def.module].file
+        let ast = &self.asts[file]
+        // The condition of a `comptime if`, and a marker's value.
+        if ast.node(def.node) is .Comptime(..) | .If(..) | .Attribute(..) {
+            return
+        }
+        let start = ast.tokens().get(def.name_token(ast)).start
+        self.note(file, start, Meaning.Declared(NodeKey(file:, node: def.node)))
     }
 
     /// Whether the program is checked and nothing is wrong with it, so every function has
