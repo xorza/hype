@@ -1,0 +1,6 @@
+src/main.hype:4:4: error: `@lang(runtime_run)` marks an item of another shape: `runtime_run` is the function `fn runtime_run(job: &mut async fn())`
+fn runtime_run(job: &mut fn()) { }
+   ^^^^^^^^^^^
+src/main.hype:7:10: error: `@lang(runtime_start)` marks an item of another shape: `runtime_start` is the function `fn runtime_start()`
+async fn runtime_start() { }
+         ^^^^^^^^^^^^^

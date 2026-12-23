@@ -505,6 +505,8 @@ impl LangShapes {
         self.function(LangItem.RuntimePanicLock, "runtime_panic_lock", "fn runtime_panic_lock()")
         // What an executable calls before its first function.
         self.function(LangItem.RuntimeStart, "runtime_start", "fn runtime_start()")
+        // What runs a `main` or a test that may wait.
+        self.function(LangItem.RuntimeRun, "runtime_run", "fn runtime_run(job: &mut async fn())")
         // What the compiler makes a `Box[dyn T]` and a `Box[fn(…)]` of.
         let held = self.tys.push(LangTy.Param(0))
         let fields = [

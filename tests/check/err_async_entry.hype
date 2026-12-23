@@ -1,0 +1,9 @@
+//- package
+name = "corpus.err_async_entry"
+//- main
+// No package it depends on has what runs these.
+async fn main() { }
+
+test "waits" async fn() { }
+
+test "does not" { }

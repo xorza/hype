@@ -19,8 +19,8 @@ use syntax::{Ast, Tokens};
 
 use crate::{
     OF_BOTH, OF_HYPE, Run, SCRATCH, TARGETS, bootstrap, children_beside, copy_tree, ended,
-    executable_name, fixture, library_beside, native, package, printed, repository_beside,
-    starts_others, transcript, workspace,
+    executable_name, fixture, leave_out, library_beside, native, package, printed,
+    repository_beside, starts_others, transcript, workspace,
 };
 
 /// Where the compiler in Hype lies in the repository, and in a copy of it.
@@ -214,9 +214,16 @@ pub(crate) fn cases(group: &str, corpus: &Corpus) -> Vec<Case> {
     written.collect()
 }
 
+/// The cases of a suite that both compilers check, beside what both have of the library.
+fn cases_of_both(suite: Suite) -> Vec<Case> {
+    let cases = cases("self", &suite.corpus().of(OF_BOTH));
+    leave_out(&cases[0].above().join("library"));
+    cases
+}
+
 /// The checks of a suite whose cases may be wrong, each alone, for the first target.
 fn checks_apart(suite: Suite, dump: &'static str) -> Vec<Check> {
-    let cases = cases("self", &suite.corpus().of(OF_BOTH)).into_iter();
+    let cases = cases_of_both(suite).into_iter();
     let checks = cases.map(|case| Check {
         folder: case.folder,
         package: String::from("."),
@@ -231,7 +238,7 @@ fn checks_apart(suite: Suite, dump: &'static str) -> Vec<Check> {
 /// with the library as one workspace, which has it checked once, and of every other case alone.
 /// What each lists as `allow_unsafe` is the workspace's to say.
 fn checks_together(suite: Suite) -> Vec<Check> {
-    let (together, alone): (Vec<_>, Vec<_>) = cases("self", &suite.corpus().of(OF_BOTH))
+    let (together, alone): (Vec<_>, Vec<_>) = cases_of_both(suite)
         .into_iter()
         .partition(|case| case.has_library);
     let root = together[0].folder.parent().unwrap();
@@ -454,12 +461,7 @@ fn described(path: &str, text: &str, is_manifest: bool) -> String {
 fn a_package_is_checked_as_the_one_in_rust_checks_it() {
     let mut checks = Vec::new();
     let root = repository_beside("self/of-both");
-    for path in hype_files() {
-        let path = root.join(path);
-        if path.exists() && Tokens::leaves_out(&fs::read_to_string(&path).unwrap()) {
-            fs::remove_file(path).unwrap();
-        }
-    }
+    leave_out(&root.join("library"));
     // The blocks alone: they are made of the typed bodies, which `Suite::Check` compares.
     checks.push(Check {
         folder: root.clone(),
@@ -920,6 +922,7 @@ fn a_workspace_is_read_as_the_one_in_rust_reads_it() {
 #[ignore = "`cargo gate-self` runs it"]
 fn a_command_in_a_workspace_does_what_the_one_in_rust_does() {
     let root = workspace("self/commands");
+    leave_out(&root.with_file_name("library"));
     let host = format!("{ARCH}-{OS}");
     let programs = || {
         ["app", "tool"].map(|name| {

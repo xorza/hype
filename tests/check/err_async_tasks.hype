@@ -1,0 +1,79 @@
+//- package
+name = "corpus.err_async_tasks"
+allow_unsafe = ["hype.std"]
+dependencies = (std: (path: "../library/std"))
+//- main
+// What goes into a task goes to another thread, and what is made in it is not asked.
+use core.alloc.Heap
+use core.arena.Arena
+use core.box.Box
+use std.clock.Duration
+use std.tasks.{Tasks, TimedOut}
+
+effect Count { fn next(self: &mut Self) -> u32 }
+
+trait Named { fn name(self: &Self) -> &Str }
+
+async fn wait()
+        uses Tasks {
+    Tasks.sleep(Duration(ns: 0)).await().drop()
+}
+
+// Lent to two threads.
+async fn arena(arena: &Arena)
+        uses Tasks {
+    Tasks.join(async || Box.new(arena, 1_u8).drop(), async || 1_u8).await().drop()
+}
+
+async fn hidden(named: &dyn Named)
+        uses Tasks {
+    Tasks.join(async || named.name().len(), async || 1_u8).await().drop()
+}
+
+fn read[T](_value: &T) { }
+
+async fn any[T](value: T)
+        uses Tasks {
+    Tasks.race(async || read(&value), async || 1_u8).await().drop()
+}
+
+// A task gives what it made to another.
+async fn given(byte: u8)
+        uses Tasks {
+    Tasks.join(
+        async || {
+            let at: *u8 = &byte
+            at
+        },
+        async || 1_u8,
+    ).await().drop()
+}
+
+async fn blocked(arena: &Arena)
+        uses Tasks {
+    Tasks.blocking(|| Box.new(arena, 1_u8).drop()).await()
+}
+
+// Its operation changes it.
+async fn counted()
+        uses Count, Tasks {
+    Tasks.join(async || Count.next(), async || Count.next()).await().drop()
+}
+
+async fn within(arena: &Arena, named: &dyn Named) -> Result[usize, TimedOut]
+        uses Tasks {
+    let length = Box.new(arena, named.name().len())
+    wait().await()
+    Ok(*length)
+}
+
+// In one task all of these stay with it.
+async fn well(heap: Heap, named: &dyn Named)
+        uses Count, Tasks {
+    let arena = Arena.new(heap)
+    wait().await()
+    Tasks.timeout(Duration(ns: 1), async || within(&arena, named).await()).await().drop()
+    Count.next().drop()
+}
+
+fn main() { }

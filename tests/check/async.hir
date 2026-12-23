@@ -181,7 +181,7 @@ async main.click(button: Button) -> i32
             Ref mut: &mut Box[async fn(i32) -> i32, Heap]
               Field on_click: Box[async fn(i32) -> i32, Heap]
                 Binding button: Button
-async main.main(heap: Heap) -> ()
+async main.all(heap: Heap) -> ()
   Block: ()
     Let mut total: i32
       Literal 0: i32
@@ -189,26 +189,26 @@ async main.main(heap: Heap) -> ()
       Binding total: i32
       Await twice: i32
         Unsize: &mut async fn(i32) -> i32
-          Ref mut: &mut main.main.{closure#0}
-            Closure: main.main.{closure#0}
+          Ref mut: &mut main.all.{closure#0}
+            Closure: main.all.{closure#0}
               total: Ref mut: &mut i32
                 Binding total: i32
     Assign Add: ()
       Binding total: i32
       Await twice: i32
         Unsize: &mut async fn(i32) -> i32
-          Ref mut: &mut main.main.{closure#1}
-            Closure: main.main.{closure#1}
+          Ref mut: &mut main.all.{closure#1}
+            Closure: main.all.{closure#1}
     Assign Add: ()
       Binding total: i32
       Await once: i32
         Own: async fn() -> i32
-          Closure: main.main.{closure#2}
+          Closure: main.all.{closure#2}
             total: Binding total: i32
     Await kept: ()
       Unsize: &async fn() -> i32
-        Ref: &main.main.{closure#3}
-          Closure: main.main.{closure#3}
+        Ref: &main.all.{closure#3}
+          Closure: main.all.{closure#3}
     Assign Add: ()
       Binding total: i32
       Await boxed: i32
@@ -219,9 +219,9 @@ async main.main(heap: Heap) -> ()
       Await click: i32
         Struct: Button
           on_click: Unsize: Box[async fn(i32) -> i32, Heap]
-            Call Box.new[main.main.{closure#4}, Heap]: Box[main.main.{closure#4}, Heap]
+            Call Box.new[main.all.{closure#4}, Heap]: Box[main.all.{closure#4}, Heap]
               Binding heap: Heap
-              Closure: main.main.{closure#4}
+              Closure: main.all.{closure#4}
     Assign Add: ()
       Binding total: i32
       Await Count.all: i32
@@ -238,7 +238,7 @@ async main.main(heap: Heap) -> ()
     value: Drop: ()
       Await double: i32
         Binding total: i32
-async main.main.{closure#0}(n: i32) -> i32
+async main.all.{closure#0}(n: i32) -> i32
   captures &mut total
   Block: i32
     Assign Add: ()
@@ -246,14 +246,14 @@ async main.main.{closure#0}(n: i32) -> i32
       Binding n: i32
     value: Await double: i32
       Binding n: i32
-async main.main.{closure#1}(arg0: i32) -> i32
+async main.all.{closure#1}(arg0: i32) -> i32
   Await double: i32
     Binding arg0: i32
-async main.main.{closure#2}() -> i32
+async main.all.{closure#2}() -> i32
   captures total
   Binding total: i32
-async main.main.{closure#3}() -> i32
+async main.all.{closure#3}() -> i32
   Await double: i32
     Literal 4: i32
-async main.main.{closure#4}(n#1: i32) -> i32
+async main.all.{closure#4}(n#1: i32) -> i32
   Binding n#1: i32

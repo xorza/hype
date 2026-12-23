@@ -1,0 +1,6 @@
+src/main.hype:2:10: error: a `main` that may wait is run by the item marked `@lang(runtime_run)`, which no package of the program declares
+async fn main() { }
+         ^^^^
+src/main.hype:4:7: error: a test that may wait is run by the item marked `@lang(runtime_run)`, which no package of the program declares
+test "waits" async fn() { }
+      ^^^^^

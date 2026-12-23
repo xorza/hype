@@ -9,6 +9,11 @@ pub(parent) unsafe extern fn __error() -> *mut i32
 pub(parent) unsafe extern fn clock_gettime_nsec_np(clock: i32) -> u64
 pub(parent) unsafe extern fn close(file: i32) -> i32
 pub(parent) unsafe extern fn closedir(folder: usize) -> i32
+pub(parent) unsafe extern fn dispatch_release(object: usize)
+pub(parent) unsafe extern fn dispatch_semaphore_create(value: isize) -> usize
+pub(parent) unsafe extern fn dispatch_semaphore_signal(semaphore: usize) -> isize
+pub(parent) unsafe extern fn dispatch_semaphore_wait(semaphore: usize, until: u64) -> isize
+pub(parent) unsafe extern fn dispatch_time(from: u64, ns: i64) -> u64
 pub(parent) unsafe extern fn fcntl(file: i32, command: i32, ...) -> i32
 pub(parent) unsafe extern fn getcwd(into: *mut u8, len: usize) -> usize
 pub(parent) unsafe extern fn ioctl(file: i32, request: u64, ...) -> i32

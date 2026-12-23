@@ -6,8 +6,6 @@ use sema.program.instance.InstanceId
 /// A program with nothing wrong that asks for what its target has none of.
 @derive(Copy, Eq)
 export enum Unbuilt {
-    /// A function that may wait, which no executable runs yet.
-    Async(instance: InstanceId),
     /// A call of an external function on Linux, where an executable links no library.
     NoExtern(callee: DefId),
     /// A call of a function of a library the program names, on macOS, where an executable links the

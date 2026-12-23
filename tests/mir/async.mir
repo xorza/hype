@@ -399,28 +399,28 @@ bb3:
 bb4:
     _5 = &mut _1.on_click
     _6 = call hype.core/box.<hype.core/box.Box[T, A] as hype.core/ops.Destroy>.destroy[async fn(i32) -> i32, hype.core/alloc.Heap](move _5) -> bb3
-main.main
+main.all
     _0: ()
     _1: Heap heap
     _2: i32 total
     _3: i32
     _4: i32
     _5: &mut async fn(i32) -> i32
-    _6: &mut main.main.{closure#0}
-    _7: main.main.{closure#0}
+    _6: &mut main.all.{closure#0}
+    _7: main.all.{closure#0}
     _8: &mut i32
     _9: i32
     _10: i32
     _11: &mut async fn(i32) -> i32
-    _12: &mut main.main.{closure#1}
-    _13: main.main.{closure#1}
+    _12: &mut main.all.{closure#1}
+    _13: main.all.{closure#1}
     _14: i32
     _15: i32
     _16: async fn() -> i32
-    _17: main.main.{closure#2}
+    _17: main.all.{closure#2}
     _18: &async fn() -> i32
-    _19: &main.main.{closure#3}
-    _20: main.main.{closure#3}
+    _19: &main.all.{closure#3}
+    _20: main.all.{closure#3}
     _21: ()
     _22: i32
     _23: i32
@@ -428,10 +428,10 @@ main.main
     _25: i32
     _26: Button
     _27: Box[async fn(i32) -> i32, Heap]
-    _28: Box[main.main.{closure#4}, Heap]
+    _28: Box[main.all.{closure#4}, Heap]
     _29: Heap
-    _30: main.main.{closure#4}
-    _31: Box[main.main.{closure#4}, Heap]
+    _30: main.all.{closure#4}
+    _31: Box[main.all.{closure#4}, Heap]
     _32: *mut async fn(i32) -> i32
     _33: Heap
     _34: i32
@@ -528,7 +528,7 @@ bb5:
     _29 = _1
     StorageLive(_30)
     _30 = ()
-    _28 = call hype.core/box.Box.new[main.main.{closure#4}, hype.core/alloc.Heap](_29, move _30) -> bb6
+    _28 = call hype.core/box.Box.new[main.all.{closure#4}, hype.core/alloc.Heap](_29, move _30) -> bb6
 bb6:
     StorageLive(_31)
     _31 = move _28
@@ -613,39 +613,39 @@ bb1:
 bb2:
     StorageDead(_2)
     return
-main.main.{closure#0}
+main.all.{closure#0}
     _0: i32
-    _1: &mut main.main.{closure#0} captures
+    _1: &mut main.all.{closure#0} captures
     _2: i32 n
 bb0:
     *(*_1).total = Add(*(*_1).total, _2)
     _0 = await main.double(_2) -> bb1
 bb1:
     return
-main.main.{closure#1}
+main.all.{closure#1}
     _0: i32
-    _1: &mut main.main.{closure#1} captures
+    _1: &mut main.all.{closure#1} captures
     _2: i32 arg0
 bb0:
     _0 = await main.double(_2) -> bb1
 bb1:
     return
-main.main.{closure#2}
+main.all.{closure#2}
     _0: i32
-    _1: main.main.{closure#2} captures
+    _1: main.all.{closure#2} captures
 bb0:
     _0 = _1.total
     return
-main.main.{closure#3}
+main.all.{closure#3}
     _0: i32
-    _1: &main.main.{closure#3} captures
+    _1: &main.all.{closure#3} captures
 bb0:
     _0 = await main.double(4_i32) -> bb1
 bb1:
     return
-main.main.{closure#4}
+main.all.{closure#4}
     _0: i32
-    _1: &main.main.{closure#4} captures
+    _1: &main.all.{closure#4} captures
     _2: i32 n
 bb0:
     _0 = _2

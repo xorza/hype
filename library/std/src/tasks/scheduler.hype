@@ -1,0 +1,406 @@
+//! What runs the tasks of a program. It has the first thread, and starts others as more tasks are ready
+//! than threads run. Each way for a task that waits to go on ends at `Task.call`.
+//!
+//! A lock is taken inside another in this order alone: `waits` or the `Pool`'s, a queue's, `idle`.
+
+use core.marker.Sync
+use core.mem.size_of
+use core.panic.panic
+use core.sync.{Atomic, Mutex}
+use erased.Erased
+use platform.system
+use runtime
+use tasks.pool.Pool
+use tasks.queue.Queue
+use tasks.task.{Scope, Task, is_at}
+use tasks.timers.{Timer, Timers}
+use tasks.worker.Worker
+use threads.ThreadStart
+
+pub struct Scheduler {
+    /// One for each processor. The first is `main`'s thread, and `Idle.started` says how many run.
+    workers: *mut Worker,
+    worker_count: usize,
+    idle: Mutex[Idle],
+    /// The timers. What links the tasks to each other is under this lock too: their scopes and pairs.
+    pub waits: Mutex[Timers],
+    pub pool: Pool,
+    /// How many timers are set and how much the pool has to do: what a task may wait for that no task does.
+    pub outside: Atomic[usize],
+}
+
+unsafe impl Sync for Scheduler { }
+
+/// The workers that wait.
+struct Idle {
+    started: usize,
+    /// How many of them wait and have looked everywhere.
+    settled: usize,
+    /// How many were called and have found nothing yet. While one is, no other is called: it looks
+    /// everywhere before it waits.
+    searching: usize,
+    /// Whether another was not called for that.
+    is_missed: bool,
+    /// Whether the system gave no more threads.
+    is_full: bool,
+    /// The one that waits no longer than the first timer. There is one where any waits.
+    keeper: Option[*mut Worker],
+    /// The others.
+    first: Option[*mut Worker],
+}
+
+/// The workers to wake, once the lock is not held.
+struct Woken {
+    called: Option[*mut Worker],
+    /// It is the keeper now.
+    keeper: Option[*mut Worker],
+    /// One that no thread runs yet.
+    started: Option[*mut Worker],
+}
+
+comptime NOBODY: Woken = Woken(called: None, keeper: None, started: None)
+
+/// Runs a `main` or a test that may wait.
+@lang(runtime_run)
+fn runtime_run(job: &mut async fn()) {
+    unsafe {
+        let count = system.processors()
+        // Never given back: other threads use it until the program ends.
+        let scheduler: *mut Scheduler = room(size_of[Scheduler]()).cast()
+        let workers: *mut Worker = room(count * size_of[Worker]()).cast()
+        scheduler.write(
+            Scheduler(
+                workers:,
+                worker_count: count,
+                idle: Mutex.new(
+                    Idle(
+                        started: 1,
+                        settled: 0,
+                        searching: 0,
+                        is_missed: false,
+                        is_full: false,
+                        keeper: None,
+                        first: None,
+                    ),
+                ),
+                waits: Mutex.new(Timers.new()),
+                pool: Pool.new(),
+                outside: Atomic.new(0),
+            ),
+        )
+        for nth in 0..count {
+            let worker = workers.add(nth)
+            worker.write(Worker.new(scheduler, nth, worker))
+            system.new_signal(&mut (*worker).signal)
+        }
+        mut task = Task.new(scheduler, workers, Erased.new(job), None)
+        Task.settle(&mut task, None)
+        (*scheduler).put(&mut task)
+        Worker.run(workers)
+    }
+}
+
+/// Pages of zeros for `size` bytes.
+unsafe fn room(size: usize) -> *mut u8 {
+    unsafe { system.map((size + 4095) / 4096 * 4096, 4096) } else {
+        panic("no memory is left to run a task")
+    }
+}
+
+impl Scheduler {
+    /// Puts a task that is ready in the queue of the worker that ran it last, and calls one that waits.
+    /// From there on another thread may run the task to its end.
+    pub unsafe fn put(self: &Self, task: *mut Task) {
+        unsafe {
+            let worker = (*task).worker
+            let is_of_main = (*task).is_of_main
+            (*worker).queue.lock(|queue| unsafe { queue.push(task) })
+            let woken = self.idle.lock(|idle| unsafe {
+                if is_of_main { idle.call(worker) } else { idle.call_any(self) }
+            })
+            self.wake(woken.move())
+        }
+    }
+
+    unsafe fn wake(self: &Self, mut woken: Woken) {
+        unsafe {
+            loop {
+                for worker in &[woken.called, woken.keeper] {
+                    if *worker is Some(worker) {
+                        system.signal(&mut (*worker).signal)
+                    }
+                }
+                let worker = woken.started else { return }
+                let start: *mut ThreadStart = &mut (*worker).start
+                if system.start_thread(&mut (*worker).thread[0], start.cast()) {
+                    return
+                }
+                runtime.give_place()
+                // Who made a task ready meanwhile called nobody.
+                woken = self.idle.lock(|idle| unsafe {
+                    idle.started -= 1
+                    idle.is_full = true
+                    idle.found(self, worker, false)
+                })
+            }
+        }
+    }
+
+    /// Takes half of the tasks of the first worker after `worker` that has some it may take, and gives
+    /// whether it left any.
+    pub unsafe fn steal(self: &Self, worker: *mut Worker) -> (taken: Queue, is_more: bool) {
+        let started = self.idle.lock(|idle| idle.started)
+        for by in 1..started {
+            let other = unsafe { self.workers.add(((*worker).nth + by) % started) }
+            let stolen = unsafe {
+                (*other).queue.lock(|queue| unsafe {
+                    let taken = queue.half()
+                    (taken: taken.move(), is_more: queue.free_count > 0)
+                })
+            }
+            if !stolen.taken.is_empty() {
+                return stolen.move()
+            }
+        }
+        (taken: Queue.new(), is_more: false)
+    }
+
+    /// Whether there is a task that `worker` may run.
+    pub unsafe fn has_ready(self: &Self, worker: *mut Worker) -> bool {
+        let started = self.idle.lock(|idle| idle.started)
+        for nth in 0..started {
+            let other = unsafe { self.workers.add(nth) }
+            let has_one = unsafe {
+                (*other).queue.lock(|queue| if is_at(Some(other), worker) {
+                    !queue.is_empty()
+                } else {
+                    queue.free_count > 0
+                })
+            }
+            if has_one {
+                return true
+            }
+        }
+        false
+    }
+
+    /// Notes that a worker has a task to run: another is called where there is more, or may be.
+    pub unsafe fn found(self: &Self, worker: *mut Worker, is_more: bool) {
+        unsafe {
+            // Its own alone from when it is called on.
+            if (*worker).is_searching {
+                self.wake(self.idle.lock(|idle| unsafe { idle.found(self, worker, is_more) }))
+            }
+        }
+    }
+
+    pub unsafe fn enter_idle(self: &Self, worker: *mut Worker) {
+        self.idle.lock(|idle| unsafe { idle.enter(worker) })
+    }
+
+    /// Has a worker go on by itself, as if it was called.
+    pub unsafe fn leave_idle(self: &Self, worker: *mut Worker) {
+        let keeper = self.idle.lock(|idle| unsafe { idle.call(worker).keeper })
+        unsafe { self.wake(Woken(called: None, keeper:, started: None)) }
+    }
+
+    /// Whether nobody called a worker that has looked everywhere. Where no thread runs a task, none can be
+    /// called and nothing else is waited for, the program panics.
+    pub unsafe fn is_still_idle(self: &Self, worker: *mut Worker) -> bool {
+        let (is_idle:, is_dead:) = self.idle.lock(|idle| unsafe {
+            if (*worker).is_idle && !(*worker).is_settled {
+                (*worker).is_settled = true
+                idle.settled += 1
+            }
+            (
+                is_idle: (*worker).is_idle,
+                is_dead: idle.settled == idle.started && self.outside.load() == 0,
+            )
+        })
+        if is_dead {
+            panic("every task waits, and nothing can wake one")
+        }
+        is_idle
+    }
+
+    /// How long a worker waits at most, in nanoseconds: until the first timer where it is the keeper.
+    pub unsafe fn time_left(self: &Self, worker: *mut Worker) -> Option[i64] {
+        if !is_at(self.idle.lock(|idle| idle.keeper), worker) {
+            return None
+        }
+        let at_ns = self.waits.lock(|timers| unsafe {
+            match timers.first() {
+                Some(first) => Some((*first).at_ns),
+                None => None,
+            }
+        })?
+        Some(at_ns - unsafe { system.now_ns() })
+    }
+
+    /// Sets a timer. The lock `waits` is held.
+    pub unsafe fn set(self: &Self, timers: &mut Timers, timer: *mut Timer) {
+        unsafe {
+            self.outside.add(1).drop()
+            timers.insert(timer)
+            if is_at(timers.first(), timer) {
+                if self.idle.lock(|idle| idle.keeper) is Some(keeper) {
+                    system.signal(&mut (*keeper).signal)
+                }
+            }
+        }
+    }
+
+    /// Takes away a timer that is set. The lock `waits` is held.
+    pub unsafe fn unset(self: &Self, timers: &mut Timers, timer: *mut Timer) {
+        unsafe { timers.remove(timer) }
+        self.outside.sub(1).drop()
+    }
+
+    /// Calls what waits for each timer whose time is up.
+    pub unsafe fn call_due(self: &Self) {
+        self.waits.lock(|timers| unsafe {
+            if timers.first() is None {
+                return
+            }
+            let now = system.now_ns()
+            loop {
+                let timer = timers.first() else { return }
+                if (*timer).at_ns > now {
+                    return
+                }
+                timers.remove(timer)
+                match (*timer).calls {
+                    .Task(task) => Task.call(task),
+                    .Scope(scope) => if !(*scope).is_stopped.load() {
+                        (*scope).is_late = true
+                        Scope.stop(scope)
+                    },
+                }
+                // What it called keeps the program going from here on.
+                self.outside.sub(1).drop()
+            }
+        })
+    }
+
+    /// Ends a task of a pair: the other is stopped where they race, and who waits for both is called after
+    /// the last.
+    pub unsafe fn end(self: &Self, task: *mut Task) {
+        self.waits.lock(|_| unsafe {
+            let pair = (*task).pair else { panic("the task of `main` ends the program") }
+            if is_at((*pair).first, task) {
+                (*pair).first = None
+            } else {
+                (*pair).second = None
+            }
+            match (*pair).any() {
+                Some(other) => if (*pair).is_race { Scope.stop(&mut (*other).whole) },
+                None => Task.call((*pair).parent),
+            }
+        })
+    }
+}
+
+impl Idle {
+    /// Has one of those that wait look for the task that was made ready, or starts one where none waits.
+    unsafe fn call_any(self: &mut Self, scheduler: &Scheduler) -> Woken {
+        if self.searching > 0 {
+            self.is_missed = true
+            return NOBODY
+        }
+        // The keeper last.
+        let worker = if self.first is Some(_) { self.first } else { self.keeper }
+        if worker is Some(worker) {
+            return unsafe { self.call(worker) }
+        }
+        if self.is_full || self.started == scheduler.worker_count || !runtime.take_place() {
+            return NOBODY
+        }
+        let worker = unsafe { scheduler.workers.add(self.started) }
+        self.started += 1
+        self.searching += 1
+        unsafe { (*worker).is_searching = true }
+        Woken(called: None, keeper: None, started: Some(worker))
+    }
+
+    /// Calls a worker where it waits.
+    unsafe fn call(self: &mut Self, worker: *mut Worker) -> Woken {
+        unsafe {
+            if !(*worker).is_idle {
+                return NOBODY
+            }
+            mut woken = self.remove(worker)
+            self.searching += 1
+            (*worker).is_searching = true
+            woken.called = Some(worker)
+            woken
+        }
+    }
+
+    unsafe fn found(
+        self: &mut Self,
+        scheduler: &Scheduler,
+        worker: *mut Worker,
+        is_more: bool,
+    ) -> Woken {
+        unsafe { (*worker).is_searching = false }
+        self.searching -= 1
+        if self.searching > 0 || !(self.is_missed || is_more) {
+            return NOBODY
+        }
+        self.is_missed = false
+        unsafe { self.call_any(scheduler) }
+    }
+
+    unsafe fn enter(self: &mut Self, worker: *mut Worker) {
+        unsafe {
+            if (*worker).is_searching {
+                (*worker).is_searching = false
+                self.searching -= 1
+                if self.searching == 0 {
+                    // It looks everywhere once more.
+                    self.is_missed = false
+                }
+            }
+            (*worker).is_idle = true
+            if self.keeper is None {
+                self.keeper = Some(worker)
+            } else {
+                (*worker).next_idle = self.first
+                self.first = Some(worker)
+            }
+        }
+    }
+
+    /// Takes a worker off those that wait, where it is one, and has another be the keeper for it.
+    unsafe fn remove(self: &mut Self, worker: *mut Worker) -> Woken {
+        unsafe {
+            if !(*worker).is_idle {
+                return NOBODY
+            }
+            (*worker).is_idle = false
+            if (*worker).is_settled {
+                (*worker).is_settled = false
+                self.settled -= 1
+            }
+            if is_at(self.keeper, worker) {
+                self.keeper = self.first
+                if self.first is Some(next) {
+                    self.first = (*next).next_idle
+                    (*next).next_idle = None
+                }
+                return Woken(called: None, keeper: self.keeper, started: None)
+            }
+            mut place: *mut Option[*mut Worker] = &mut self.first
+            loop {
+                let next = *place else { panic("a worker that waits is among those that do") }
+                if is_at(Some(next), worker) {
+                    break
+                }
+                place = &mut (*next).next_idle
+            }
+            *place = (*worker).next_idle
+            (*worker).next_idle = None
+        }
+        NOBODY
+    }
+}

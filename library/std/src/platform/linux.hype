@@ -269,6 +269,32 @@ pub(parent) unsafe fn unlock(word: *mut u64) {
     }
 }
 
+/// Has the thread that waits at `word`, or the next one to, go on. The word is 0, or 1 where a signal was
+/// given that nobody has had.
+pub(parent) unsafe fn signal(word: *mut u64) {
+    unsafe {
+        if atomic_swap(word, 1) == 0 {
+            syscall(FUTEX, word.address(), FUTEX_WAKE, 1, 0, 0, 0).drop()
+        }
+    }
+}
+
+pub(parent) unsafe fn wait_signal(word: *mut u64, ns: Option[i64]) {
+    unsafe {
+        if atomic_swap(word, 0) == 1 {
+            return
+        }
+        // A `timespec`: the seconds, then the nanoseconds past them.
+        let time = match ns {
+            Some(ns) => [ns / 1_000_000_000, ns % 1_000_000_000],
+            None => [0, 0],
+        }
+        let at = if ns is Some(_) { time.as_slice().as_ptr().address() } else { 0 }
+        syscall(FUTEX, word.address(), FUTEX_WAIT, 0, at, 0, 0).drop()
+        atomic_store(word, 0)
+    }
+}
+
 /// How many processors the program may run on.
 pub(parent) unsafe fn processors() -> usize {
     // A bit each, of 1024 at most, as the C library has them.

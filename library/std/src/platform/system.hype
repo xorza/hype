@@ -349,6 +349,51 @@ pub unsafe fn unlock(word: *mut u64) {
     }
 }
 
+/// Makes `word`, 8 bytes that are zero, what one thread waits by and others call it by.
+pub unsafe fn new_signal(word: *mut u64) {
+    unsafe {
+        comptime match target.os {
+            .Linux => { },
+            .Macos => macos.new_signal(word),
+            .Windows => windows.new_signal(word),
+        }
+    }
+}
+
+/// Gives back what `new_signal` made, which no thread waits by.
+pub unsafe fn end_signal(word: *mut u64) {
+    unsafe {
+        comptime match target.os {
+            .Linux => { },
+            .Macos => macos.end_signal(word),
+            .Windows => windows.end_signal(word),
+        }
+    }
+}
+
+/// Has the thread that waits by `word` go on, or the next wait by it not wait.
+pub unsafe fn signal(word: *mut u64) {
+    unsafe {
+        comptime match target.os {
+            .Linux => linux.signal(word),
+            .Macos => macos.signal(word),
+            .Windows => windows.signal(word),
+        }
+    }
+}
+
+/// Waits for a `signal` of `word`, for `ns` at most, which is more than 0. It may end for no reason too, so
+/// what is waited for is looked at after.
+pub unsafe fn wait_signal(word: *mut u64, ns: Option[i64]) {
+    unsafe {
+        comptime match target.os {
+            .Linux => linux.wait_signal(word, ns),
+            .Macos => macos.wait_signal(word, ns),
+            .Windows => windows.wait_signal(word, ns),
+        }
+    }
+}
+
 /// How many processors the program may run on, 1 at least.
 pub unsafe fn processors() -> usize {
     unsafe {

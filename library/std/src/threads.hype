@@ -7,8 +7,10 @@ use core.mem.{align_of, size_of}
 use core.panic.{assert, panic}
 use core.sync.{Atomic, Mutex}
 use core.vec.Vec
+use erased.Erased
 use intrinsics.{heap_alloc, heap_free, start_thread}
 use platform.system
+use runtime
 
 /// What calls one closure several times at once. Its operation is `&Self`, so threads start threads.
 export effect Threads {
@@ -89,26 +91,53 @@ unsafe impl[T: Send] Sync for Start[T] { }
 /// that asks does its part of the work, all of it where no other is to have.
 struct SystemThreads { }
 
+/// What a thread of the program does.
+pub trait ThreadWork {
+    fn work(self: &Self)
+}
+
+/// What a thread is started with. It and the work stay where they are until the thread has done it.
+pub struct ThreadStart { work: Erased }
+
+impl ThreadStart {
+    pub unsafe fn new(work: &dyn ThreadWork + Sync) -> ThreadStart {
+        ThreadStart(work: unsafe { Erased.new(work) })
+    }
+
+    pub unsafe fn run(self: &Self) {
+        let work: &dyn ThreadWork + Sync = unsafe { self.work.get() }
+        work.work()
+    }
+}
+
 /// The calls of one `run`: the number of the next is `next`.
 struct Run { job: &fn(usize) + Sync, count: usize, next: Atomic[usize] }
 
 /// A thread that does a part of a run: what `start_thread` fills, and the one started before it.
 struct Helper { thread: Array[u64, 2], before: Option[*mut Helper] }
 
+impl ThreadWork for Run {
+    fn work(self: &Self) {
+        self.call()
+        runtime.give_place()
+    }
+}
+
 @default
 impl Threads for SystemThreads {
     fn run(self: &Self, count: usize, job: &fn(usize) + Sync) {
         let run = Run(job:, count:, next: Atomic.new(0))
+        let start = unsafe { ThreadStart.new(&run) }
         mut last: Option[*mut Helper] = None
         mut threads = 1_usize
         while threads < count && run.next.load() < count {
-            match start_helper(&run, last) {
+            match start_helper(&start, last) {
                 Some(helper) => last = Some(helper),
                 None => break,
             }
             threads += 1
         }
-        run.work()
+        run.call()
         loop {
             match last {
                 Some(helper) => last = unsafe { end_helper(helper) },
@@ -119,7 +148,7 @@ impl Threads for SystemThreads {
 }
 
 impl Run {
-    fn work(self: &Self) {
+    fn call(self: &Self) {
         loop {
             let nth = self.next.add(1)
             if nth >= self.count {
@@ -130,9 +159,9 @@ impl Run {
     }
 }
 
-/// A thread that works on `run`, or `None` where there is none to have.
-fn start_helper(run: &Run, before: Option[*mut Helper]) -> Option[*mut Helper] {
-    let run: *Run = run
+/// A thread that does the work of `start`, or `None` where there is none to have.
+fn start_helper(start: &ThreadStart, before: Option[*mut Helper]) -> Option[*mut Helper] {
+    let start: *ThreadStart = start
     unsafe {
         let block = match heap_alloc(size_of[Helper](), align_of[Helper]()) {
             Some(block) => block,
@@ -140,7 +169,7 @@ fn start_helper(run: &Run, before: Option[*mut Helper]) -> Option[*mut Helper] {
         }
         let helper: *mut Helper = block.cast()
         helper.write(Helper(thread: [0, 0], before:))
-        if start_thread(block.cast(), run.cast_mut().cast()) {
+        if start_thread(block.cast(), start.cast_mut().cast()) {
             return Some(helper)
         }
         heap_free(block, size_of[Helper](), align_of[Helper]())
@@ -156,12 +185,6 @@ unsafe fn end_helper(helper: *mut Helper) -> Option[*mut Helper] {
         heap_free(helper.cast(), size_of[Helper](), align_of[Helper]())
         before
     }
-}
-
-/// What a thread does that was started with `argument`.
-pub unsafe fn run_helper(argument: *mut u8) {
-    let run: *mut Run = argument.cast()
-    unsafe { (*run).work() }
 }
 
 // Many rounds, as an order missing between two threads shows seldom.

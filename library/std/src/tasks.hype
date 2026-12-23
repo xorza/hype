@@ -1,0 +1,250 @@
+//! Work that goes on while other work waits: a task is run by a thread that is free, and holds none while
+//! it waits.
+
+use clock.Duration
+use core.cmp.Eq
+use core.convert.From
+use core.fmt.{Show, Writer}
+use core.marker.{Copy, Send}
+use core.panic.panic
+use erased.Erased
+use platform.system
+use tasks.pool.Request
+use tasks.run.end_turn
+use tasks.scheduler.Scheduler
+use tasks.task.{Pair, Scope, Task, this_task}
+use tasks.timers.{Calls, Timer}
+
+/// What runs several closures that wait at once, and has what waits return early.
+export effect Tasks {
+    /// Runs both closures, each as a task of its own, and returns once both have ended. In a race the
+    /// first to end has the other stopped.
+    async fn both(
+        self: &Self,
+        left: &mut async fn() + Send,
+        right: &mut async fn() + Send,
+        until: Until,
+    )
+
+    /// Runs `job` in this task, and stops what it waits for once `time` has passed. Gives whether it did
+    /// so.
+    async fn stop_after(self: &Self, time: Duration, job: &mut async fn()) -> bool
+
+    /// Runs `job` on a thread that runs no tasks.
+    async fn block(self: &Self, job: &mut fn() + Send)
+
+    /// Waits until `time` has passed.
+    export async fn sleep(self: &Self, time: Duration) -> Result[(), Stopped]
+}
+
+/// When `both` is to end.
+@derive(Copy, Eq)
+export enum Until { BothEnd, OneEnds }
+
+/// The error of what waited in a task that was stopped: by the end of a `race` or of a `timeout` around it.
+@derive(Copy, Eq)
+export struct Stopped { }
+
+impl Show for Stopped {
+    fn show(self: &Self, out: &mut Writer) {
+        out.write("stopped")
+    }
+}
+
+/// The error of what a `timeout` cut short.
+@derive(Copy, Eq)
+export struct TimedOut { }
+
+/// So what has no error of its own is given a time as it is.
+impl From[TimedOut] for TimedOut {
+    fn from(value: TimedOut) -> TimedOut {
+        value
+    }
+}
+
+impl Show for TimedOut {
+    fn show(self: &Self, out: &mut Writer) {
+        out.write("the time is up")
+    }
+}
+
+impl Tasks {
+    /// What the two closures give, run at once: one goes on while the other waits. An error of one does not
+    /// stop the other.
+    export async fn join[A: Send, B: Send](
+        left: &mut async fn() -> A + Send,
+        right: &mut async fn() -> B + Send,
+    ) -> (left: A, right: B)
+            uses Tasks {
+        run_both(left, right, Until.BothEnd).await()
+    }
+
+    /// As `join`, but the first to end has the other stopped: what that waits for gives an error at once, and
+    /// both results are given once it has ended too.
+    export async fn race[A: Send, B: Send](
+        left: &mut async fn() -> A + Send,
+        right: &mut async fn() -> B + Send,
+    ) -> (left: A, right: B)
+            uses Tasks {
+        run_both(left, right, Until.OneEnds).await()
+    }
+
+    /// What `job` gives, whose waits are stopped once `time` has passed. An error it gives after that is
+    /// `TimedOut`, and what it gives without one is given however late.
+    export async fn timeout[T, E: From[TimedOut]](
+        time: Duration,
+        job: &mut async fn() -> Result[T, E],
+    ) -> Result[T, E]
+            uses Tasks {
+        mut result: Option[Result[T, E]] = None
+        let is_late = Tasks.stop_after(time, async || result = Some(job().await())).await()
+        let result = result.move() else { panic("${MISSED}") }
+        match result.move() {
+            Ok(value) => Ok(value.move()),
+            Err(error) => fail if is_late { E.from(TimedOut()) } else { error.move() },
+        }
+    }
+
+    /// What `job` gives, run on a thread of its own while this task waits: for what takes long and is not
+    /// `async`, as a read of a large file. It is not stopped.
+    export async fn blocking[T: Send](job: &mut fn() -> T + Send) -> T
+            uses Tasks {
+        mut result: Option[T] = None
+        Tasks.block(|| result = Some(job())).await()
+        result.move() else { panic("${MISSED}") }
+    }
+}
+
+comptime MISSED = "`Tasks` ran a closure less often than it was asked to"
+
+async fn run_both[A: Send, B: Send](
+    left: &mut async fn() -> A + Send,
+    right: &mut async fn() -> B + Send,
+    until: Until,
+) -> (left: A, right: B)
+        uses Tasks {
+    mut a: Option[A] = None
+    mut b: Option[B] = None
+    Tasks.both(async || a = Some(left().await()), async || b = Some(right().await()), until).await()
+    match a.move(), b.move() {
+        Some(a), Some(b) => (left: a.move(), right: b.move()),
+        _, _ => panic("${MISSED}"),
+    }
+}
+
+/// The scheduler a program's `main` is run by.
+struct SystemTasks { }
+
+@default
+impl Tasks for SystemTasks {
+    async fn both(
+        self: &Self,
+        left: &mut async fn() + Send,
+        right: &mut async fn() + Send,
+        until: Until,
+    ) {
+        let parent = this_task().await()
+        unsafe {
+            let scheduler = &*(*parent).scheduler
+            mut pair = Pair(parent:, first: None, second: None, is_race: until == Until.OneEnds)
+            let at: *mut Pair = &mut pair
+            mut a = Task.new((*parent).scheduler, (*parent).worker, Erased.new(left), Some(at))
+            mut b = Task.new((*parent).scheduler, (*parent).worker, Erased.new(right), Some(at))
+            let first: *mut Task = &mut a
+            let second: *mut Task = &mut b
+            scheduler.waits.lock(|_| unsafe {
+                Task.settle(first, Some((*parent).scope))
+                Task.settle(second, Some((*parent).scope))
+                (*at).first = Some(first)
+                (*at).second = Some(second)
+                (*parent).children = Some(at)
+            })
+            scheduler.put(first)
+            scheduler.put(second)
+            loop {
+                let is_over = scheduler.waits.lock(|_| unsafe {
+                    let is_over = (*at).any() is None
+                    if is_over {
+                        (*parent).children = None
+                    }
+                    is_over
+                })
+                if is_over {
+                    break
+                }
+                end_turn().await()
+            }
+        }
+    }
+
+    async fn stop_after(self: &Self, time: Duration, job: &mut async fn()) -> bool {
+        let task = this_task().await()
+        unsafe {
+            let scheduler = &*(*task).scheduler
+            mut scope = Scope.new(task, Some((*task).scope), after(time))
+            let at: *mut Scope = &mut scope
+            scope.timer.calls = Calls.Scope(at)
+            scheduler.waits.lock(|timers| unsafe {
+                let outer = (*task).scope
+                (*at).is_stopped.store((*outer).is_stopped.load())
+                (*task).scope = at
+                scheduler.set(timers, &mut (*at).timer)
+            })
+            job().await()
+            scheduler.waits.lock(|timers| unsafe {
+                (*task).scope = (*at).outer else { panic("a part of a task is in the whole") }
+                if (*at).timer.is_set {
+                    scheduler.unset(timers, &mut (*at).timer)
+                }
+                (*at).is_late
+            })
+        }
+    }
+
+    async fn block(self: &Self, job: &mut fn() + Send) {
+        let task = this_task().await()
+        unsafe {
+            let pool = &(*(*task).scheduler).pool
+            mut request = Request.new(Erased.new(job), task)
+            pool.run(&mut request)
+            while !pool.is_done(&mut request) {
+                end_turn().await()
+            }
+        }
+    }
+
+    async fn sleep(self: &Self, time: Duration) -> Result[(), Stopped] {
+        let task = this_task().await()
+        unsafe {
+            let scheduler = &*(*task).scheduler
+            mut timer = Timer.new(after(time), Calls.Task(task))
+            let at: *mut Timer = &mut timer
+            scheduler.waits.lock(|timers| unsafe { scheduler.set(timers, at) })
+            loop {
+                let (is_over:, is_stopped:) = scheduler.waits.lock(|timers| unsafe {
+                    let is_over = !(*at).is_set
+                    let is_stopped = Task.is_stopped(task)
+                    if is_stopped && !is_over {
+                        scheduler.unset(timers, at)
+                    }
+                    (is_over:, is_stopped:)
+                })
+                if is_stopped {
+                    fail Stopped()
+                }
+                if is_over {
+                    return Ok(())
+                }
+                end_turn().await()
+            }
+        }
+    }
+}
+
+/// When `time` has passed, by `system.now_ns`.
+fn after(time: Duration) -> i64 {
+    let now = unsafe { system.now_ns() }
+    // Past 292 years it is never.
+    comptime NEVER = 0x7fff_ffff_ffff_ffff_i64
+    if time.ns > NEVER - now { NEVER } else { now + time.ns }
+}

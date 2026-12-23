@@ -1,0 +1,248 @@
+//! A closure that is run a turn at a time, by one thread and then another.
+
+use core.marker.Copy
+use core.panic.panic
+use core.ptr.from_address
+use core.sync.{Atomic, AtomicValue}
+use erased.Erased
+use tasks.run.{current_task, end_turn, start_run}
+use tasks.scheduler.Scheduler
+use tasks.timers.{Calls, Timer}
+use tasks.worker.Worker
+
+/// How many operations in a row a task may have the result of with no wait, until one ends its turn, so
+/// that what is always ready does not keep the others from theirs.
+pub comptime BUDGET = 128_u32
+
+/// Whose turn it is.
+@derive(Copy)
+pub enum TaskState {
+    /// Nothing has called it since it waits.
+    Waiting,
+    /// It is in the queue of a worker.
+    Queued,
+    Running,
+    /// It was called in its own turn, so it has another.
+    Called,
+}
+
+impl AtomicValue for TaskState {
+    fn to_word(self: Self) -> u64 {
+        match self {
+            .Waiting => 0,
+            .Queued => 1,
+            .Running => 2,
+            .Called => 3,
+        }
+    }
+
+    fn from_word(word: u64) -> TaskState {
+        match word {
+            0 => TaskState.Waiting,
+            1 => TaskState.Queued,
+            2 => TaskState.Running,
+            _ => TaskState.Called,
+        }
+    }
+}
+
+/// It lies in the frame of who waits for its end, and what points to it is gone by then.
+pub struct Task {
+    pub scheduler: *mut Scheduler,
+    /// The `&mut async fn()` that it runs.
+    pub job: Erased,
+    pub state: Atomic[TaskState],
+    /// The worker that ran it last, whose queue it goes to when it is called.
+    pub worker: *mut Worker,
+    /// The one after it in that queue.
+    pub next: Option[*mut Task],
+    /// Whether the first thread alone runs it: the task of `main`, whose closure may hold what is not
+    /// `Send`.
+    pub is_of_main: bool,
+    /// How many operations it may still have the result of in this turn.
+    pub budget: u32,
+    /// The innermost of the scopes it is in, the first of which is `whole`.
+    pub scope: *mut Scope,
+    pub whole: Scope,
+    /// The two it waits for in `both`.
+    pub children: Option[*mut Pair],
+    /// Those it is one of.
+    pub pair: Option[*mut Pair],
+}
+
+/// What is stopped as one: a whole task, or a part of its run, as a `timeout` has. It is stopped with
+/// each one around it.
+pub struct Scope {
+    pub task: *mut Task,
+    /// The one around it in the same task.
+    pub outer: Option[*mut Scope],
+    pub is_stopped: Atomic[bool],
+    /// Whether its own time was up first.
+    pub is_late: bool,
+    pub timer: Timer,
+}
+
+impl Scope {
+    pub fn new(task: *mut Task, outer: Option[*mut Scope], at_ns: i64) -> Scope {
+        Scope(
+            task:,
+            outer:,
+            is_stopped: Atomic.new(false),
+            is_late: false,
+            timer: Timer.new(at_ns, Calls.Task(task)),
+        )
+    }
+
+    /// Stops what `scope` holds: its task's part, and the tasks that one waits for, and theirs. Under the
+    /// lock of `Scheduler.waits`, so no task among them ends meanwhile.
+    pub unsafe fn stop(scope: *mut Scope) {
+        unsafe {
+            let root = (*scope).task
+            Scope.mark(root, scope)
+            mut task = root
+            // Down to the first child, and from the last back up, so it takes no memory.
+            loop {
+                if (*task).children is Some(pair) && (*pair).any() is Some(child) {
+                    task = child
+                    Scope.mark(task, &mut (*task).whole)
+                    continue
+                }
+                Task.call(task)
+                loop {
+                    if is_at(Some(task), root) {
+                        return
+                    }
+                    let pair = (*task).pair else { panic("each below another is one of a pair") }
+                    if is_at((*pair).first, task) && (*pair).second is Some(next) {
+                        task = next
+                        Scope.mark(task, &mut (*task).whole)
+                        break
+                    }
+                    task = (*pair).parent
+                }
+            }
+        }
+    }
+
+    /// Marks those of a task from its innermost out to `last`.
+    unsafe fn mark(task: *mut Task, last: *mut Scope) {
+        unsafe {
+            mut scope = (*task).scope
+            loop {
+                (*scope).is_stopped.store(true)
+                if is_at(Some(scope), last) {
+                    break
+                }
+                scope = (*scope).outer else { panic("a scope is inside the task's whole") }
+            }
+        }
+    }
+}
+
+/// Two tasks that a third waits for, and the end of both.
+pub struct Pair {
+    pub parent: *mut Task,
+    pub first: Option[*mut Task],
+    pub second: Option[*mut Task],
+    /// Whether the end of one stops the other.
+    pub is_race: bool,
+}
+
+impl Pair {
+    /// The first of those that have not ended.
+    pub fn any(self: &Self) -> Option[*mut Task] {
+        if self.first is Some(_) { self.first } else { self.second }
+    }
+}
+
+/// Whether a pointer is there, and is the other.
+pub fn is_at[T](pointer: Option[*mut T], other: *mut T) -> bool {
+    match pointer {
+        Some(pointer) => pointer.address() == other.address(),
+        None => false,
+    }
+}
+
+/// The task that asks.
+pub async fn this_task() -> *mut Task {
+    current_task().await().cast()
+}
+
+/// Has an operation that need not wait end the turn once in `BUDGET`.
+pub async fn spend(task: *mut Task) {
+    unsafe {
+        (*task).budget -= 1
+        if (*task).budget == 0 {
+            (*task).state.store(TaskState.Called)
+            end_turn().await()
+        }
+    }
+}
+
+impl Task {
+    /// One in the queue of `worker` as soon as it is put there. `settle` ends making it.
+    pub fn new(
+        scheduler: *mut Scheduler,
+        worker: *mut Worker,
+        job: Erased,
+        pair: Option[*mut Pair],
+    ) -> Task {
+        Task(
+            scheduler:,
+            job:,
+            state: Atomic.new(TaskState.Queued),
+            worker:,
+            next: None,
+            is_of_main: pair is None,
+            budget: 0,
+            // Both are `settle`'s to say.
+            scope: from_address(0),
+            whole: Scope.new(from_address(0), None, 0),
+            children: None,
+            pair:,
+        )
+    }
+
+    /// Has it know where it lies, which it stays at, and makes its run ready. It is stopped where `outer`
+    /// is, under the lock of `Scheduler.waits`.
+    pub unsafe fn settle(task: *mut Task, outer: Option[*mut Scope]) {
+        unsafe {
+            (*task).scope = &mut (*task).whole
+            (*task).whole.task = task
+            if outer is Some(outer) {
+                (*task).whole.is_stopped.store((*outer).is_stopped.load())
+            }
+            start_run((*task).job.get())
+        }
+    }
+
+    pub unsafe fn outside(self: &Self) -> &Atomic[usize] {
+        unsafe { &(*self.scheduler).outside }
+    }
+
+    /// Whether what it waits for is to give an error at once.
+    pub unsafe fn is_stopped(task: *mut Task) -> bool {
+        unsafe { (*(*task).scope).is_stopped.load() }
+    }
+
+    /// Has a task that waits go on. Whoever calls it knows that it has not ended: the lock is held under
+    /// which it takes itself off a list before it goes on.
+    pub unsafe fn call(task: *mut Task) {
+        unsafe {
+            loop {
+                let state = (*task).state.load()
+                let next = match state {
+                    .Waiting => TaskState.Queued,
+                    .Running => TaskState.Called,
+                    .Queued | .Called => return,
+                }
+                if (*task).state.compare_swap(state, next) is Ok(_) {
+                    if state is .Waiting {
+                        (*(*task).scheduler).put(task)
+                    }
+                    return
+                }
+            }
+        }
+    }
+}

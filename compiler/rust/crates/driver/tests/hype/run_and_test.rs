@@ -52,6 +52,18 @@ test "prints and fails" fn() -> Result[(), &Str] uses Out {
     Out.print("a line\nand the start of one")
     fail "no more"
 }
+//- world.wait
+use std.clock.Duration
+use std.tasks.{Stopped, Tasks}
+
+test "waits" async fn() -> Result[(), Stopped] uses Tasks {
+    Tasks.sleep(Duration(ns: 1000)).await()
+}
+
+test "waits and fails" async fn() -> Result[(), u8] uses Tasks {
+    Tasks.sleep(Duration(ns: 1000)).await().drop()
+    fail 9
+}
 "#;
 
 /// Writes the package of [`TESTED`] as `case` under `group`, beside the library.
@@ -93,8 +105,11 @@ test world.map: prints and fails ... failed
     a line
     and the start of one
     error: no more
+test world.wait: waits ... ok
+test world.wait: waits and fails ... failed
+    error: 9
 
-4 of 7 tests failed
+5 of 9 tests failed
 ";
     let failed = |stdout: &str| Run {
         status: Some(1),
@@ -154,7 +169,7 @@ fn the_tests_whose_name_holds_a_text_are_run() {
         run(
             1,
             "test world.map: prints ... ok\ntest world.map: prints and fails ... failed\n    \
-             a line\n    and the start of one\n    error: no more\n\n1 of 2 tests failed, 5 not run\n",
+             a line\n    and the start of one\n    error: no more\n\n1 of 2 tests failed, 7 not run\n",
             ""
         )
     );
@@ -162,7 +177,7 @@ fn the_tests_whose_name_holds_a_text_are_run() {
         hype(&folder, &["test", "--only", "counts"]),
         run(
             0,
-            "test main: counts ... ok\n\n1 test passed, 6 not run\n",
+            "test main: counts ... ok\n\n1 test passed, 8 not run\n",
             ""
         )
     );

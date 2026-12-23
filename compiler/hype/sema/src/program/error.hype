@@ -983,6 +983,8 @@ pub enum LangUse {
     Parse,
     /// The error a `main` or a test returns is printed by it.
     EntryError(entry: Entry),
+    /// A `main` or a test that may wait is run by it.
+    AsyncEntry(entry: Entry),
     /// A run of tests asks it which one to run.
     Test,
 }
@@ -1290,6 +1292,8 @@ impl SemaError {
                     .Parse => "a number is read by the item",
                     .EntryError(.Main) => { "the error `main` returns is printed by the item" },
                     .EntryError(.Test) => { "the error a test returns is printed by the item" },
+                    .AsyncEntry(.Main) => "a `main` that may wait is run by the item",
+                    .AsyncEntry(.Test) => "a test that may wait is run by the item",
                     .Test => "a run of the tests calls the item",
                 }
                 (

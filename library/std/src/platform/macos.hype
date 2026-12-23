@@ -3,6 +3,7 @@
 @when(target.os == Os.Macos) module
 
 use core.io_error.IoError
+use core.panic.assert
 use core.ptr.from_address
 use core.target
 use core.target.Os
@@ -22,6 +23,7 @@ comptime MODE = 0o666_i32
 /// The same, who may run it too.
 comptime MODE_RUN = 0o777_i32
 comptime CLOCK_UPTIME_RAW = 8_i32
+comptime DISPATCH_TIME_FOREVER = 0xffff_ffff_ffff_ffff_u64
 comptime SC_NPROCESSORS_ONLN = 58_i32
 
 comptime SIGPIPE = 13_i32
@@ -175,6 +177,31 @@ pub(parent) unsafe fn lock(word: *mut u64) {
 
 pub(parent) unsafe fn unlock(word: *mut u64) {
     unsafe { c.os_unfair_lock_unlock(word.cast()) }
+}
+
+/// Makes what a thread waits by, a semaphore of `libdispatch`, whose address the word holds.
+pub(parent) unsafe fn new_signal(word: *mut u64) {
+    let made = unsafe { c.dispatch_semaphore_create(0) }
+    assert(made != 0)
+    unsafe { word.write(u64.from(made)) }
+}
+
+pub(parent) unsafe fn end_signal(word: *mut u64) {
+    unsafe { c.dispatch_release(usize.from(word.read())) }
+}
+
+pub(parent) unsafe fn signal(word: *mut u64) {
+    unsafe { c.dispatch_semaphore_signal(usize.from(word.read())) }.drop()
+}
+
+pub(parent) unsafe fn wait_signal(word: *mut u64, ns: Option[i64]) {
+    unsafe {
+        let until = match ns {
+            Some(ns) => c.dispatch_time(0, ns),
+            None => DISPATCH_TIME_FOREVER,
+        }
+        c.dispatch_semaphore_wait(usize.from(word.read()), until).drop()
+    }
 }
 
 /// How many processors the program may run on.

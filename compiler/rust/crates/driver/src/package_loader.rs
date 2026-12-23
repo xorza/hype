@@ -234,9 +234,15 @@ impl<'p> PackageLoader<'p> {
             },
         };
         let id = self.program.add_package(manifest, place);
+        // A module comes before those in its folder, which go with it.
+        let mut left_out: Vec<Vec<String>> = Vec::new();
         for module in package_files::modules(&folder.shown)? {
+            if left_out.iter().any(|above| module.names.starts_with(above)) {
+                continue;
+            }
             let file = package_files::read(module.path)?;
             if Tokens::leaves_out(file.text()) {
+                left_out.push(module.names);
                 continue;
             }
             let names: Vec<&str> = module.names.iter().map(String::as_str).collect();

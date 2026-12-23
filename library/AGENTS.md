@@ -155,6 +155,55 @@ in [`DESIGN.md`](../docs/DESIGN.md), "Packages".
   code of its own for each system to return from; the signal held back around each write, several system calls more. Cost: a
   program its parent has ignore the signal does not pass that on.
 
+## Tasks
+
+`std.tasks` is what an `async` `main` runs on. A `Scheduler` has a `Worker` for each processor, each with a `Queue` of the
+tasks that are ready, the `Timers`, and a `Pool` of threads for what does not wait. A task lies in the frame of who waits for it,
+and all that waits goes on by `Task.call`.
+
+- **`join`, `race`, `timeout` and `blocking` are functions of the effect over its operations**, as `join` and `each` are of
+  `Threads`: a generic operation has no place in the effect's table. A closure an implementation did not run, or a result it
+  did not give, is a panic, so none is `unsafe` to write.
+- **`timeout` runs its closure in the task it is called in**, and a timer marks what waits in it as stopped. So the closure is
+  not asked to be `Send`, and may use the caller's arena. Refused: a task beside a `sleep`, as a `race`.
+- **`timeout` hands back an `Ok` however late, and an error that comes once the time is up is `TimedOut`**, by the error's
+  `From[TimedOut]`. So one `?` is enough, the value may be must-close, and its own end is told from a stop that came from
+  outside, which stays `Stopped`. As
+  [Trio's `fail_after`](https://trio.readthedocs.io/en/stable/reference-core.html#cancellation-and-timeouts) raises only where work
+  was cut short. Refused: a late success dropped, as [Tokio's](https://docs.rs/tokio/latest/tokio/time/fn.timeout.html), by which
+  no deadline stands around what opens a socket. Cost: an error with a place for it, and no closure that gives anything but a
+  `Result`.
+- **`join` stops neither where one fails**, as `Threads.join` does not. Refused, until a program needs it: one that stops the
+  rest at the first error, as Swift's and Trio's groups.
+- **`sleep` is an operation of `Tasks`.** Refused: of `Clock`, whose file the compiler in Rust needs, so it can hold nothing
+  `async`; an effect of its own, which a test gives another in the place of. Cost: a test of a timeout waits in real time.
+- **`Tasks.blocking` has 512 threads at most**, as
+  [Tokio](https://docs.rs/tokio/latest/tokio/runtime/struct.Builder.html#method.max_blocking_threads), and more wait their turn. They
+  are not counted among the processors' threads, as most wait for the system. A stop does not end one, so it gives no `Stopped`.
+- **A task goes on on whichever thread is free, and its frame stays where it is.** Refused: a task that stays on its worker,
+  which gives the network one core. Cost: what tasks share holds a `Mutex`.
+- **The task of `main` alone stays on one thread, the first**, which runs others while that one waits, as `main` may use an
+  effect that is not made for sharing. Cost: `main` may wait for a task that computes there.
+- **Each worker has a queue, and one with nothing to do takes half of another's**, as Go's and Tokio's. Refused: one queue for
+  all, which Go [rejects](https://github.com/golang/go/blob/go1.24.0/src/runtime/proc.go) as it "would inhibit scalability". A
+  queue is a list through the tasks themselves, so nothing is allocated for a wait or a wake.
+- **A worker is started when a task is ready and none is idle**, up to the number of processors, in one count with `Threads`. One
+  that waits gives its place back, so `Threads.join` in a task finds it. While one that was called looks for work, no other
+  is, as in Go and Tokio: the last to find some calls the next. A program that never waits starts none.
+- **The threads live until the program ends**, as Windows cancels what a thread asked for when it ends.
+- **One idle worker waits for the first timer, and the others until they are called**, so a time that is up wakes one.
+- **A task that is called while its turn has not ended is run again after it**: its state says so, and no lock is held for a
+  turn. Who calls one holds the lock that the task takes before it leaves what it waits on, so none is called that has ended.
+- **What waits looks again each time it goes on**, at what it waits for and at whether it is stopped, so a call for no reason
+  does no harm.
+- **Where every task waits for another, the program panics**, as Go's
+  [`checkdead`](https://github.com/golang/go/blob/go1.24.0/src/runtime/proc.go): no timer is set, and no other thread works.
+- **A timer lies in the frame of who waits for it**, in a heap through those frames, as
+  [libuv's](https://github.com/libuv/libuv/blob/v1.49.2/src/heap-inl.h).
+- **A worker waits by a futex on Linux, a semaphore of `libdispatch` on macOS and an event on Windows**, as
+  [Rust's `Parker`](https://github.com/rust-lang/rust/tree/1.84.0/library/std/src/sys/sync/thread_parking) does on macOS. Refused:
+  a wait on an address there and on Windows, for the reasons a lock is none.
+
 ## Child processes and the standard input
 
 - A program is started as a `Child`, as in [Rust](https://doc.rust-lang.org/std/process/struct.Child.html), Go and Zig,

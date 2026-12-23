@@ -32,80 +32,22 @@ async fn serve(heap: Heap, stream: &TcpStream) -> Result[(), Error]
 }
 ```
 
-## 3. `Tasks`
+## 3. `each` and `Channel`
 
-```
-export effect Tasks {
-    async fn run(self: &Self, tasks: &mut [&mut async fn() + Send], until: Until)
-    async fn repeat(self: &Self, heap: Heap, at_most: usize,
-        next: &mut async fn(usize) -> bool, job: &async fn(usize) + Sync)
-    async fn stop_after(self: &Self, time: Duration, job: &mut async fn()) -> bool
-    async fn block(self: &Self, job: &mut fn() + Send)
-    export async fn sleep(self: &Self, time: Duration) -> Result[(), Stopped]
-}
-```
-
-- **`join`, `race`, `timeout`, `each` and `blocking` are functions of the effect over these operations**, as `join` and `each`
-  are of [`Threads`](../library/std/src/threads.hype): a generic operation has no place in the effect's table. As there, each
-  closure and item is taken once whatever an implementation does, so none is `unsafe` to write.
 - **`Tasks.each(heap, at_most, next, job)` runs a changing number of tasks.** `next` waits for an item in the caller's own task, `job` is
   run with it,
   and at `at_most` runs `next` is not asked until one ends. It returns once `next` gave `None` and every run has ended. The room
-  of a run is asked for when it is first needed and kept for the next. An item is an argument, so it may be must-close. Refused,
+  of a run is asked for when it is first needed and kept for the next. An item is an argument, so it may be must-close. It is a
+  function over an operation, `repeat`, as `join` is over `both`. Refused,
   until a program has tasks that differ: a group to start tasks in, as [Trio's](https://trio.readthedocs.io/en/stable/reference-core.html#nurseries-and-spawning)
   and Swift's, an allocation a task and
   [no bound](https://github.com/swiftlang/swift-evolution/blob/main/proposals/0381-task-group-discard-results.md).
-- **`timeout` runs its closure in the task it is called in**, and a timer marks what waits in it as stopped. So the closure is not
-  asked to be `Send`, and may use the caller's arena. Refused: a task beside a `sleep`, as a `race`.
-- **It takes a closure that gives a `Result[T, E]` and gives the same**: an `Ok` is handed back however late, and an error that
-  comes once the time is up is `TimedOut`, by `E`'s `From[TimedOut]`. So one `?` is enough, `T` may be must-close, as the stream of
-  a `connect` is, and its own end is told from a stop that came from outside, which stays `Stopped`. As
-  [Trio's `fail_after`](https://trio.readthedocs.io/en/stable/reference-core.html#cancellation-and-timeouts) raises only where work
-  was cut short. Refused: a late success dropped, as [Tokio's](https://docs.rs/tokio/latest/tokio/time/fn.timeout.html), by which
-  no deadline stands around what opens a socket; a closure that ends the late one, an argument each call has. Cost: an `E` with a
-  place for it, and no closure that gives anything but a `Result`.
-- **`race` gives what both gave, as `join` does**, and the first to end has the other stopped, whose result is then most often its
-  `Err(Stopped)`. So nothing is discarded, either may be must-close, and the two may be of different types. A server races
-  `accept` with a `Channel` to take no more connections, and `each` lets those it has end. Refused: the first result alone, as
-  Tokio's `select!`, by which `accept` could not be raced. Cost: the caller looks at both, and is not told which was first.
-- **`join` stops neither where one fails**, as `Threads.join` does not, and gives both results. Refused, until a program needs it:
-  one that stops the rest at the first error, as Swift's and Trio's groups.
-- **A task is stopped by an error from its own waits**, `Stopped`, and so are the tasks it runs. Refused: the state dropped at
-  its `await`, as [Tokio](https://tokio.rs/tokio/tutorial/select), under which no must-close value is held across one; a deadline
-  passed by hand, as Go's `context`.
-- **A stop is asked for, and the cleanup waited for.** What a task holds is released with no wait, even where flushing it may
-  wait and fail. Cost: a task that never waits delays the return past the deadline.
-- **`sleep` is an operation of `Tasks`.** Refused: of `Clock`, whose file the compiler needs, so it can hold nothing `async`; an
-  effect of its own, which a test gives another in the place of. Cost: a test of a timeout waits in real time.
-- **`Tasks.blocking(|| load(path))` runs a plain closure on a thread that is not the loop's**, 512 at most, as
-  [Tokio](https://docs.rs/tokio/latest/tokio/runtime/struct.Builder.html#method.max_blocking_threads), and more wait their turn.
-  A stop does not end one, so it gives no `Stopped`.
 - **`Channel[T]` is a queue of a fixed length that tasks wait on**: `send`, `receive` and `close`, each through a `&`. It declares
   no effect, as a `Mutex` does not. `send` waits where it is full. `receive` gives what is left after `close`, then `Closed`. A
   `T` is not must-close, as a value nobody received is dropped with the channel. Refused: one with no bound.
-
-## 4. The loop
-
-- **`main` may be `async`, run by the library's `@lang` loop**, and so may a test. Refused: a plain `main` that calls a function
-  to run one, two ways to start.
-- **A task goes on on whichever thread is free, and its frame stays where it is.** Refused: a task that stays on its loop's
-  thread, which gives the network one core. Cost: what tasks share holds a `Mutex`.
-- **The task of `main` alone stays on one thread, the first**, which runs others while that one waits. Cost: `main` may wait for a
-  task that computes there.
-- **Each thread has a queue, and one with nothing to do takes half of another's**, as Go's and Tokio's. Refused: one queue for
-  all, which Go [rejects](https://github.com/golang/go/blob/go1.24.0/src/runtime/proc.go) as it "would inhibit scalability". A
-  queue is a list through the tasks themselves, so nothing is allocated for a wait or a wake.
-- **A thread is started when a task is ready and none is idle**, up to the number of processors, in one count with `Threads`. One
-  that waits gives its place back, so `Threads.join` in a task finds it. A program that never waits starts none.
-- **The loop's threads live until the program ends**, as Windows cancels what a thread asked for when it ends.
-- **One idle thread waits for the system, and the others for it**, so an event wakes one.
-- **A task that is woken while its turn has not ended is run again after it**: its word says so, and no lock is held for a turn.
 - **An operation that has not waited 128 times in a row ends the turn**, as
-  [Tokio's budget](https://docs.rs/tokio/latest/tokio/task/coop/index.html), so a socket that is always ready does not starve the
-  others.
-- **Where every task waits for another, the program panics**, `every task waits, and nothing can wake one`, as Go's
-  [`checkdead`](https://github.com/golang/go/blob/go1.24.0/src/runtime/proc.go): no socket, no timer and no other thread is left.
-- **A timer lies in the frame of who waits for it**, in a heap through those frames.
+  [Tokio's budget](https://docs.rs/tokio/latest/tokio/task/coop/index.html), so what is always ready does not starve the
+  others. `tasks.task.spend` counts, for a `Channel` and then for a socket.
 
 ## 5. `Net`
 
@@ -117,7 +59,8 @@ export effect Tasks {
 - **`read` and `write` take `&self`, so one task reads while another writes.** Two that read one socket at once take turns, in the
   order they came. `write` writes every byte, and one that was stopped has written some, so the stream is then only closed.
 - **Linux waits by epoll, macOS by kqueue, each told of a socket once, by its edges**, as
-  [Go](https://github.com/golang/go/blob/go1.24.0/src/runtime/netpoll.go). An operation asks the system first and waits only
+  [Go](https://github.com/golang/go/blob/go1.24.0/src/runtime/netpoll.go). The one idle worker that looks after the timers waits
+  there. An operation asks the system first and waits only
   where there is nothing yet. Refused: `io_uring`, which Docker's
   [default profile blocks](https://docs.docker.com/engine/security/seccomp/), so a second path is needed beside it. Cost: a system
   call for each read.
@@ -143,16 +86,12 @@ export effect Tasks {
 ## What `DESIGN.md` changes
 
 - `Tasks.each` and `Channel`, beside `join` (3).
-- `timeout` takes what gives a `Result` and gives the same, and `race` gives both results (3).
-- "A timer's `sleep`" is `Tasks.sleep` (3).
 
 ## Plan
 
 Each step ends with the gate green, and the rules it builds go to `DESIGN.md`, `library/AGENTS.md`, or the `AGENTS.md` of `sema`,
 `ir` or `codegen` as it lands.
 
-4. **The loop and `Tasks`** (3, 4): `main` and tests, `run`, `sleep`, `block`, `stop_after`, then `join`, `race`, `timeout`,
-   `blocking`.
 5. **`each` and `Channel`** (3).
 6. **TCP** (5) on Linux, macOS and Windows, by addresses.
 7. **UDP, then names** (5), as the resolver on Linux asks over it.
@@ -169,7 +108,7 @@ Each step ends with the gate green, and the rules it builds go to `DESIGN.md`, `
   as one that takes `self` by value is, by which the error stands at a call and not at the type.
 - **The compiler in Rust parses `async` and `extern "…"`, and leaves the file out after that**, so the cases of `tests/syntax/` hold
   both parsers to one tree. Refused: a file left out before it is parsed, by a second list of what each parser takes.
-- **A run starts in the room of its closure alone**, so `start_run`, `resume`, `current_task` and `end_turn` of `std.task` are all the
+- **A run starts in the room of its closure alone**, so `start_run`, `resume`, `current_task` and `end_turn` of `std.tasks.run` are all the
   compiler supplies. What runs one body several times at once, as `each`, makes a closure for each in memory of its own. Refused: an
   intrinsic that starts a run of an `&async fn` in other room, a second way to run one.
 - **A library named on macOS is an error at `hype build`**, as every external function is on Linux. Refused: a load command for each,
@@ -178,15 +117,15 @@ Each step ends with the gate green, and the rules it builds go to `DESIGN.md`, `
   machine that did this work has the CLI of tree-sitter 0.26.9 and `check_grammars.py` names 0.27.3, which this work may not install:
   the older one's parser is committed, and `tree-sitter generate --js-runtime native` by 0.27.3 in the four grammars is left to do.
 
+- **What runs two closures is an operation for two, `both`**, and `join` and `race` are its two ends. Changed from `run` of a slice of
+  them: two need no memory, and a list of a length the program computes is what `each` is for. Three are a `join` of a `join`.
+- **What has no error of its own is given a time as it is**, by an `impl From[TimedOut] for TimedOut` in `std`.
+
 ## To test
 
-- A `race` where both have ended, each with a stream; a task stopped before, during and after a wait.
-- A `timeout` whose `Ok` comes late, whose error comes late, and that is itself stopped from outside.
-- A loan of a local buffer that is live as its task goes on on another thread; an arena held over a wait,
-  and one used in a `timeout`.
-- What is not `Send`, refused on each way into a task: a capture, an item of `each`, a result of `join`, a `Channel` and a `Mutex`
-  that is shared, one behind a type parameter, an associated type or a `dyn`, and an effect not made for sharing.
-- A task woken before its turn ended, many rounds; tasks that wake each other, beside one that must not starve.
+- A `race` where both have ended, each with a stream.
+- What is not `Send`, refused as an item of `each` and in a `Channel` and a `Mutex` that is shared.
+- Tasks that wake each other, many rounds, beside one that must not starve; the panic where none can wake another.
 - `each` that takes no more by a message, and lets its runs end; at its bound, with a must-close item, and stopped while runs are
   left: every item is closed.
 - On Windows, a read that is stopped, and its buffer written over at once after.

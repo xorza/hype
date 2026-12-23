@@ -373,6 +373,30 @@ fn library_beside(group: &str) {
     copy_tree(&repository().join("library"), &library, 0);
 }
 
+/// Removes from the folder `package`, and what is in it, the files that the compiler in Rust leaves out
+/// of a package, each with the modules in its folder: what is left is the same to both compilers.
+fn leave_out(package: &Path) {
+    let mut folders = vec![package.to_path_buf()];
+    while let Some(folder) = folders.pop() {
+        for entry in fs::read_dir(folder).unwrap() {
+            let path = entry.unwrap().path();
+            // The folder of a file that is left out went with it.
+            if path.is_dir() {
+                folders.push(path);
+            } else if path.extension().is_some_and(|it| it == "hype")
+                && Tokens::leaves_out(&fs::read_to_string(&path).unwrap())
+            {
+                let below = path.with_extension("");
+                if below.exists() {
+                    fs::remove_dir_all(&below).unwrap();
+                    folders.retain(|folder| *folder != below);
+                }
+                fs::remove_file(path).unwrap();
+            }
+        }
+    }
+}
+
 /// Copies the package that starts itself, and the library, to where each lies in the repository, of
 /// which `group` stands for the root. Returns the package's folder.
 fn children_beside(group: &str) -> PathBuf {

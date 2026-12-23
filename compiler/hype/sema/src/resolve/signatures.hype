@@ -566,7 +566,7 @@ pub(parent) fn intrinsic(
 }
 
 /// Whether a type is `&mut async fn()`: what a task runs.
-fn is_job(program: &Program, ty: TyId) -> bool {
+pub(parent) fn is_job(program: &Program, ty: TyId) -> bool {
     match program.types[ty] {
         .Ref(mutability: .Mutable, pointee:) => match program.types[pointee] {
             .Fn(FnTy(asyncness: .Async, params:, ret:, ..)) => {

@@ -17,6 +17,12 @@ pub(parent) unsafe extern fn CompareStringOrdinal(
     ignore_case: i32,
 ) -> i32
 pub(parent) unsafe extern fn CreateDirectoryW(path: *u16, security: usize) -> i32
+pub(parent) unsafe extern fn CreateEventW(
+    security: usize,
+    is_manual: i32,
+    is_set: i32,
+    name: usize,
+) -> isize
 pub(parent) unsafe extern fn CreateFileW(
     path: *u16,
     access: u32,
@@ -128,6 +134,7 @@ pub(parent) unsafe extern fn ReadFile(
 ) -> i32
 pub(parent) unsafe extern fn ReleaseSRWLockExclusive(lock: *mut u64)
 pub(parent) unsafe extern fn RemoveDirectoryW(path: *u16) -> i32
+pub(parent) unsafe extern fn SetEvent(event: isize) -> i32
 pub(parent) unsafe extern fn SetFileAttributesW(path: *u16, attributes: u32) -> i32
 pub(parent) unsafe extern fn Sleep(ms: u32)
 pub(parent) unsafe extern fn TerminateProcess(process: isize, status: u32) -> i32

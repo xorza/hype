@@ -1110,12 +1110,6 @@ impl Building {
         dest: Place,
     ) -> Result[(), Unbuilt] {
         let program = self.program
-        // A run starts at none that may wait but `main` or a test.
-        if self.frame is None && callee is .Instance(called) {
-            if program.is_async(program.instances[called].def) {
-                fail Unbuilt.Async(called)
-            }
-        }
         let (callee: target, state:) = match callee {
             .Virtual(slot:, ..) => {
                 let table = self.operand_place(args[0])
