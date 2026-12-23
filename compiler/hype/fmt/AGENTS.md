@@ -1,6 +1,6 @@
 # fmt
 
-Decisions of the formatter, which this compiler alone has. The style itself is [`DESIGN.md`](../../../DESIGN.md)'s,
+Decisions of the formatter, which this compiler alone has. The style itself is [`DESIGN.md`](../../../docs/DESIGN.md)'s,
 under "Formatting".
 
 - **A package over `Ast`, `Tokens` and the text, which gives text back.** Refused: a part of `syntax`,

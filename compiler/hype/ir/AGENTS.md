@@ -2,7 +2,7 @@
 
 Decisions of the form an executable's code goes through, and of the steps that make it do less. The compiler in Hype alone
 has them. What an architecture makes of the form is [`codegen`](../codegen/AGENTS.md)'s. The numbers are
-[measured](../../../.notes/research/2026-12-23-optimizing-backend.md).
+[measured](../../../docs/research/2026-12-23-optimizing-backend.md).
 
 ```text
 Mir ─build→ form ─rewrite, thread, join→ form ─inline, callees first, and again→ form ─search→ form → codegen

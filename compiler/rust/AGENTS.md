@@ -1,8 +1,8 @@
 # The compiler in Rust
 
 The compiler that builds the one in Hype, and the reference that one is held to: `bootstrap`, which checks, builds and
-interprets a package. No tool is added here ([why](../../.notes/unbuilt.md#the-compiler-in-rust-cut-down)). The
-language is [`DESIGN.md`](../../DESIGN.md)'s. [`ARCHITECTURE.md`](ARCHITECTURE.md) is this compiler:
+interprets a package. No tool is added here ([why](../../docs/unbuilt.md#the-compiler-in-rust-cut-down)). The
+language is [`DESIGN.md`](../../docs/DESIGN.md)'s. [`ARCHITECTURE.md`](ARCHITECTURE.md) is this compiler:
 the forms a program goes through, who owns what, the order the work flows in, and the decisions
 behind that shape. Every `cargo` command runs from this folder.
 
@@ -136,7 +136,7 @@ it fast.
   past the 30 seconds one may take. Cost: a build that fails for one other target alone may go unseen on this machine.
 - **The tests of the repository's packages run by the compiler in Hype, as one workspace.** Refused: a member at a time,
   side by side, which takes as long, 11 s, as three of the members each check most of the compiler
-  ([measured](../../.notes/research/2026-12-22-child-processes.md#the-repositorys-tests-by-the-compiler-in-hype)).
+  ([measured](../../docs/research/2026-12-22-child-processes.md#the-repositorys-tests-by-the-compiler-in-hype)).
 - **`cargo gate-debug` runs the system's own debugger**, on Windows `dbghelp.dll`, over an executable the compiler
   in Hype writes, and CI alone runs it: a machine needs none to build the compiler.
 

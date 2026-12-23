@@ -4,7 +4,7 @@ Three accepted programs break promises a reader could reasonably rely on. A valu
 reference changes while borrowed, a file closes through a different filesystem, and leaving an empty function
 prints a line. **I would settle those three rules before optimizing code or building async on them.**
 
-This is a review of [the design](../../DESIGN.md), including its open questions, against the library, both
+This is a review of [the design](../DESIGN.md), including its open questions, against the library, both
 compilers and other languages. All recommendations are proposals. The [previous audit](2026-12-22-language-audit.md) covered
 much of the surface syntax.
 
@@ -18,13 +18,13 @@ reviews only. The comparisons with other languages use their published documents
 
 ### 1. Reflection can bypass a lock
 
-[Reflection](../../DESIGN.md#reflection) lets another module read a private field through a shared reference.
+[Reflection](../DESIGN.md#reflection) lets another module read a private field through a shared reference.
 [Mutex](../../library/std/src/sync.hype) promises access to a shared mutex's value only for the duration of `lock`.
 [The probe](2026-12-23-language-cases.md#reflection-and-the-lock) took an ordinary `&i32` to the private value,
 read `42`, ran `m.lock(|n| *n = 99)`, then read `99` through the same reference. A direct `m.value` failed.
 
 **Give reflection the same access as a named field.** Check access at the use of a descriptor, even if another
-module made it. Keep the [derive rule](../../DESIGN.md#attributes) that lets the defining module opt in through
+module made it. Keep the [derive rule](../DESIGN.md#attributes) that lets the defining module opt in through
 an impl. A generic visitor outside that module should fail if it requires inaccessible fields. Silently skipping
 them could make two different values compare equal. A debugger or printer can use the type's `Show`.
 
@@ -59,8 +59,8 @@ returning. That prevents returning an open handle to the caller.
 [This destructor](2026-12-23-language-cases.md#implicit-cleanup) calls a field of type `&fn()`. Passing the
 object to `fn quiet(e: Event) { }` prints `on drop`. The caller had `Out`, but neither the destructor nor
 `quiet` declared it. Even [a callback spelling `uses dyn Clock`](2026-12-23-language-cases.md#a-callback-with-an-effect-list)
-can carry `Out` as well. This follows the [closure rule](../../DESIGN.md#closures) and conflicts with
-[effect-free destruction](../../DESIGN.md#destructors).
+can carry `Out` as well. This follows the [closure rule](../DESIGN.md#closures) and conflicts with
+[effect-free destruction](../DESIGN.md#destructors).
 
 **Make two promises explicit.** Let `uses` say which implementations the caller must supply. Separately, track
 what calling a value can do through captures. Forward those requirements through higher-order calls, including
@@ -92,7 +92,7 @@ Hype already has the useful abstraction in `uses` and `with`. Enforce it at the 
 
 ### Let associated types declare constraints
 
-- **Slicing.** Say yes to [`&vec[a..b]`](../../DESIGN.md#not-decided-yet). Permit `@unsized type Output` in
+- **Slicing.** Say yes to [`&vec[a..b]`](../DESIGN.md#not-decided-yet). Permit `@unsized type Output` in
   [Index](../../library/std/src/ops.hype), with the existing restriction on by-value use. Implement range indexing
   with output `[T]` and use the slice bounds checks for shared and mutable ranges. Cover omitted endpoints and
   `..=` too. An unsized output alone leaves those expressions without a lowering. [Rust's Index](https://doc.rust-lang.org/std/ops/trait.Index.html)
@@ -153,7 +153,7 @@ The counts measure spelling. Each replacement needs a type check.
 
 ## Contracts to settle before publishing packages
 
-**Lifetimes of mixed structs.** [Lifetimes](../../DESIGN.md#lifetimes) divides receivers into owners and views.
+**Lifetimes of mixed structs.** [Lifetimes](../DESIGN.md#lifetimes) divides receivers into owners and views.
 A [reader with both `text: &Str` and `cache: Vec[u8]`](2026-12-23-language-cases.md#a-view-with-owned-storage)
 was treated as a view. Returning the cache required `from self`. Returning the input twice through `&mut self`
 worked. The two results have different origins. Adding or removing a private reference can change the default
@@ -167,14 +167,14 @@ from its signature alone.
 
 **Adding a method can silently redirect a call.** [An unchanged client](2026-12-23-language-cases.md#method-lookup)
 printed `1` from its trait, then `2` after the type acquired an inherent method of the same name.
-[Lookup](../../DESIGN.md#traits) gives the latter priority. [Packages](../../DESIGN.md#packages) assumes an
+[Lookup](../DESIGN.md#traits) gives the latter priority. [Packages](../DESIGN.md#packages) assumes an
 addition is compatible. An ambiguity error is preferable to silent redirection. Require `Trait.method` or
 `Type.method` on a collision and classify a new collision as breaking. The cost is that some additions require a
 new package name. [Cargo also treats inherent additions as potentially breaking](https://doc.rust-lang.org/cargo/reference/semver.html#possibly-breaking-change-adding-any-inherent-items).
 
 **A package name alone carries too much trust.** The package proposal says
 two repositories claiming one name fail. Its risks section says the higher
-version silently wins. [Unsafe permission](../../DESIGN.md#unsafe-code) follows the name. A hash verifies the
+version silently wins. [Unsafe permission](../DESIGN.md#unsafe-code) follows the name. A hash verifies the
 selected content but cannot establish that a different source is entitled to that name. Reject conflicting
 origins before comparing versions, with an explicit root pin for a move or fork. For unsafe packages, bind the
 grant to the approved source, including its package directory, even if just one source is present. This costs
@@ -192,7 +192,7 @@ kind of trait declaration and removes the two-name exception.
 
 ## Before async
 
-The [planned model](../../DESIGN.md#threads-and-async) is worth keeping. Structured tasks can borrow from their
+The [planned model](../DESIGN.md#threads-and-async) is worth keeping. Structured tasks can borrow from their
 parent and finish cleanup before it returns. Four questions affect whether the model can deliver that promise.
 
 - **What happens to the losing result?** Both children can finish with an open handle before cancellation is
@@ -209,7 +209,7 @@ parent and finish cleanup before it returns. Four questions affect whether the m
   address. This is the [self-reference problem behind Rust's pinning](https://doc.rust-lang.org/std/pin/index.html).
   Hype can solve it internally because a pending call cannot be taken as a value.
 - **What is an operation?** A generic `Tasks.join` returning two different types cannot itself be a
-  [nongeneric effect operation](../../DESIGN.md#side-effects). Follow [Threads](../../library/std/src/threads.hype)
+  [nongeneric effect operation](../DESIGN.md#side-effects). Follow [Threads](../../library/std/src/threads.hype)
   with a generic library function over a fixed operation. Define `async` as permission to suspend a task.
   Plain stdin and process calls can still block a worker. [Swift distinguishes potential suspension points](https://github.com/swiftlang/swift-evolution/blob/main/proposals/0296-async-await.md#suspension-points)
   from ordinary long-running work.
@@ -218,14 +218,14 @@ parent and finish cleanup before it returns. Four questions affect whether the m
 
 | Where | Observation and recommendation |
 | --- | --- |
-| [Ownership](../../DESIGN.md#ownership) | The rule includes moving an element. [Array cases](../../tests/check/err_arrays.err) and the vector probe reject it. Keep indexed places initialized. Use `replace` or a container operation that closes the gap, as [Blood recommends](https://raw.githubusercontent.com/anomalyco/blood/dev/docs/guide/traps.md). |
-| [Copy](../../DESIGN.md#ownership) | The text requires `@derive(Copy)` on a struct. `impl Copy for P { }` works, as it does for [Heap](../../library/std/src/alloc.hype). State the condition as implementing `Copy` and keep derive as the shorthand. |
-| [Tuples](../../DESIGN.md#tuples) | Equal field sets in any order form one type. [Dropping `(z: …, a: …)`](2026-12-23-language-cases.md#tuple-cleanup) destroyed `a` before `z`. Specify name order for tuple destruction and reflection, source order for evaluation, and declaration order for nominal types. |
-| [Function types](../../DESIGN.md#closures) | In `Handle[fn() uses dyn Out, dyn Named]`, the comma absorbs `dyn Named` as another effect. Parenthesizing the function type worked and the formatter kept the parentheses. Document the grouped form. If revisiting syntax, delimit multi-effect lists inside function types. |
-| [Equality](../../DESIGN.md#traits) | Floats implement `Eq` while NaN differs from itself. State exactly what `Eq` guarantees. If it means operator support alone, require equivalence separately for [map keys](../../library/std/src/map.hype) and forbid generic reasoning that `x == x`. [Rust separates these laws](https://doc.rust-lang.org/std/cmp/trait.Eq.html). |
-| [Numbers](../../DESIGN.md#numbers) | Scope overflow and zero-division panics to integers. The float parser accepts a fractional part and an exponent independently. Specify both as optional. Keep conversion failures separate from IEEE arithmetic. |
-| [Examples](../../DESIGN.md#side-effects) | `load` returns a `Result` but its example uses `else`, which is reserved for `Option`. The `From` example uses `Error.Parse(cause: e.move())` where the one-field form would be `Error.Parse(e.move())`. The async crawler subtracts from unsigned depth without a base case. |
-| [Attributes](../../DESIGN.md#attributes) | The exhaustive set of known markers omits [`@non_exhaustive`](../../library/std/src/io_error.hype). The text for `main` still mentions `impl` in its effect list. A string literal is shown as `&Str` and described as the unsized `Str`. |
+| [Ownership](../DESIGN.md#ownership) | The rule includes moving an element. [Array cases](../../tests/check/err_arrays.err) and the vector probe reject it. Keep indexed places initialized. Use `replace` or a container operation that closes the gap, as [Blood recommends](https://raw.githubusercontent.com/anomalyco/blood/dev/docs/guide/traps.md). |
+| [Copy](../DESIGN.md#ownership) | The text requires `@derive(Copy)` on a struct. `impl Copy for P { }` works, as it does for [Heap](../../library/std/src/alloc.hype). State the condition as implementing `Copy` and keep derive as the shorthand. |
+| [Tuples](../DESIGN.md#tuples) | Equal field sets in any order form one type. [Dropping `(z: …, a: …)`](2026-12-23-language-cases.md#tuple-cleanup) destroyed `a` before `z`. Specify name order for tuple destruction and reflection, source order for evaluation, and declaration order for nominal types. |
+| [Function types](../DESIGN.md#closures) | In `Handle[fn() uses dyn Out, dyn Named]`, the comma absorbs `dyn Named` as another effect. Parenthesizing the function type worked and the formatter kept the parentheses. Document the grouped form. If revisiting syntax, delimit multi-effect lists inside function types. |
+| [Equality](../DESIGN.md#traits) | Floats implement `Eq` while NaN differs from itself. State exactly what `Eq` guarantees. If it means operator support alone, require equivalence separately for [map keys](../../library/std/src/map.hype) and forbid generic reasoning that `x == x`. [Rust separates these laws](https://doc.rust-lang.org/std/cmp/trait.Eq.html). |
+| [Numbers](../DESIGN.md#numbers) | Scope overflow and zero-division panics to integers. The float parser accepts a fractional part and an exponent independently. Specify both as optional. Keep conversion failures separate from IEEE arithmetic. |
+| [Examples](../DESIGN.md#side-effects) | `load` returns a `Result` but its example uses `else`, which is reserved for `Option`. The `From` example uses `Error.Parse(cause: e.move())` where the one-field form would be `Error.Parse(e.move())`. The async crawler subtracts from unsigned depth without a base case. |
+| [Attributes](../DESIGN.md#attributes) | The exhaustive set of known markers omits [`@non_exhaustive`](../../library/std/src/io_error.hype). The text for `main` still mentions `impl` in its effect list. A string literal is shown as `&Str` and described as the unsized `Str`. |
 
 **Keep examples executable.** The most useful tooling idea from [Blood's guide](https://raw.githubusercontent.com/anomalyco/blood/dev/docs/guide/README.md)
 is checking the examples in CI. Use the existing [shared cases](../../tests/AGENTS.md) for complete positive and

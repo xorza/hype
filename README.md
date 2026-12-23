@@ -5,7 +5,7 @@
 A safe, strictly typed, compiled programming language with effects in every signature, no global
 state and comptime metaprogramming. Its compiler, `hype`, is one executable with its own backend.
 
-[`DESIGN.md`](DESIGN.md) describes the language, [`compiler/rust/ARCHITECTURE.md`](compiler/rust/ARCHITECTURE.md) the compiler.
+[`DESIGN.md`](docs/DESIGN.md) describes the language, [`compiler/rust/ARCHITECTURE.md`](compiler/rust/ARCHITECTURE.md) the compiler.
 
 ## Build
 

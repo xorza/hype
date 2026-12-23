@@ -432,7 +432,7 @@ fn a_manifest_is_lines_of_key_and_value() {
 
 #[test]
 fn design_md_examples_parse_clean() {
-    let design = include_str!("../../../../../../DESIGN.md");
+    let design = include_str!("../../../../../../docs/DESIGN.md");
     let mut blocks = 0;
     for (nth, block) in design.split("```").enumerate() {
         // The odd pieces are inside a fence, and one marked `text` is what a command prints.

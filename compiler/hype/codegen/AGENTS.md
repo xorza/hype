@@ -27,7 +27,7 @@ compilers share, the runtime, the data and the systems' conventions, is
   [LLVM has them](https://github.com/llvm/llvm-project/blob/main/llvm/lib/Target/X86/X86ISelLowering.cpp), or a change here
   makes a loop there slower by a third. On aarch64 functions alone, as no such processor was measured.
 - **The blocks are written in the form's order.** Refused, as
-  [measured](../../../.notes/research/2026-12-23-optimizing-backend.md#what-was-left-after-inlining): those that panic after
+  [measured](../../../docs/research/2026-12-23-optimizing-backend.md#what-was-left-after-inlining): those that panic after
   all others, for no gain, and a loop's test after its body, for 0.5%.
 - **On x86-64 every branch takes 32 bits here too.** Refused: short ones where they reach, a second pass over the bytes, the
   links and the rows of a function, for 5% of the code's size, until a program measures a need.

@@ -2,7 +2,7 @@
 
 `hype lsp`: messages in, messages out, with the JSON they need. What it answers is [`ide`](../ide/AGENTS.md)'s. The driver has
 the streams, the files and the clock. The times are
-[measured](../../../.notes/research/2026-12-23-language-server.md).
+[measured](../../../docs/research/2026-12-23-language-server.md).
 
 - **A command of the one executable**, as [Gleam's](https://gleam.run/documentation/language-server-reference/) and
   [Deno's](https://docs.deno.com/runtime/reference/lsp_integration/).

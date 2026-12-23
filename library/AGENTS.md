@@ -16,7 +16,7 @@ it, as Rust and Zig keep theirs. A program elsewhere names it by this repository
 - **A block from 4 KiB to 1 MiB is pages of its own, and a pool keeps up to 4 MiB of them once they are free**, so a list
   that grows and goes asks the system for nothing. Refused: pages mapped and unmapped each time, as threads then wait for
   the system's one lock over the program's memory: a build of the compiler took 2.27 s and takes 1.79
-  ([measured](../.notes/research/2026-12-23-optimizing-backend.md)). Cost: up to 4 MiB a pool that nothing uses.
+  ([measured](../docs/research/2026-12-23-optimizing-backend.md)). Cost: up to 4 MiB a pool that nothing uses.
 - **A `Map` fills three in four of its places.** Refused: seven in eight, as a search for a key that is not there goes
   through 32 of them then and not 8, a tenth of the compiler's check.
 - **The heap is 64 such pools, each with a lock**, and a thread takes the one its stack's address says, so two
@@ -32,7 +32,7 @@ it, as Rust and Zig keep theirs. A program elsewhere names it by this repository
   says how many more may start, and the thread that asks works too, each taking the number of the next call from an
   `Atomic`. Refused: a pool of waiting threads, state for the program's life, with a wait of each system's, until a program
   measures a need: a start takes 18 µs on Linux, and the parser reads this repository's files 7 times as fast on all
-  processors ([measured](../.notes/research/2026-12-22-threads-and-self-hosting.md)).
+  processors ([measured](../docs/research/2026-12-22-threads-and-self-hosting.md)).
 - **`join` and `each` take each closure and each item by a count of their own**, not by the number `Threads.run` calls
   with, so an implementation that calls twice with one number breaks nothing `unsafe` code relies on. Refused: an
   effect that is `unsafe` to implement. Cost: an atomic operation an item, and no say over which item a call has.
@@ -143,7 +143,7 @@ it, as Rust and Zig keep theirs. A program elsewhere names it by this repository
   implementation outside the library makes those numbers, so a wrong one is an error and nothing `unsafe`.
 - **Linux lends the child its memory until its program starts**, on a stack of its own, as musl does: 0.3 ms whatever the
   parent holds, where a copy takes 4.6 ms at 400 MB
-  ([measured](../.notes/research/2026-12-22-child-processes.md)). It takes an intrinsic, `clone_child`, beside `clone`.
+  ([measured](../docs/research/2026-12-22-child-processes.md)). It takes an intrinsic, `clone_child`, beside `clone`.
   Refused: `clone` with a stack shared by both, which an optimizing backend may break; the thread's entry, which then
   carries the child's code into every program with threads. Cost: the thread that starts a child stops until its
   program has begun.

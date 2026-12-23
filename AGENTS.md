@@ -1,6 +1,6 @@
 # Hype
 
-A programming language, its compilers and its standard library. [`DESIGN.md`](DESIGN.md) is the
+A programming language, its compilers and its standard library. [`DESIGN.md`](docs/DESIGN.md) is the
 language: what it states is decided, and its "Not decided yet" list waits for the user. A
 semantic question the document does not answer goes to the user, never into code as a guess.
 
@@ -18,6 +18,7 @@ into it: it is fetched like any other package.
 - **`tests/`** — the cases every compiler of the language is held to, with an
   [`AGENTS.md`](tests/AGENTS.md).
 - **`examples/`** — packages to try the language on.
+- **`docs/`** — the design of the language, and the notes: issues, roadmap, proposals and research.
 - **`workspace.hype`** — the packages above that are one workspace, so `hype check` and `hype test` from the root
   take all of them. A new one joins its `members`.
 - **`editors/`** — the tree-sitter grammars, the Zed extensions and the VS Code one, with an
@@ -49,8 +50,8 @@ Rust, so it is the whole repository's.
 ## Conventions
 
 - **A decision lives in the `AGENTS.md` of the folder it governs, or in a doc comment**, with its
-  reason and source. Language decisions live in `DESIGN.md`, a refused option beside its rule.
-- **`.notes/` holds what is not a lasting decision**: `ISSUES.md` the open issues, `research/` the
+  reason and source. Language decisions live in `docs/DESIGN.md`, a refused option beside its rule.
+- **The rest of `docs/` is no lasting decision**: `docs/ISSUES.md` is the issue log, `research/` the
   dated facts and measurements a decision cites, `unbuilt.md` the reasons for what is decided and has
   no proposal yet, `roadmap.md` the order the work is taken in, and a `proposal-*.md` one piece of work: its
   plan and the reasons for what it decides. As the work lands, a language rule goes to
