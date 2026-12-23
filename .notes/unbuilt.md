@@ -59,36 +59,19 @@ what is never written there.
   package is checked, used or not, so one `async fn` in `std` ends the compiler's own build. A pin on an older `std`
   is a folder here, as the compiler in Rust fetches nothing. A package of their own is the other way.
 
-## Tables known at compile time
+## After the optimizing backend
 
-- **`&PRIMES` of a `comptime` binding refers to the table in the executable, and lives as long as the program**, so
-  `fn primes() -> &[u32] from static { &PRIMES }` is a function. Now each use copies the table to the stack, and the copy ends
-  with its statement. Refused: the copy kept, by which a function gives a table through a closure or builds it on the heap.
-- **Only where its type is `Copy`.** A value with a destructor would end once for each use, and an `Atomic` would be one place
-  every use changes. Rust [does so](https://doc.rust-lang.org/reference/destructors.html#constant-promotion) of a value with
-  neither a destructor nor interior mutability.
-- **To settle**: a table of texts, `["a", "b"]`, which no compiler takes as a `comptime` value yet: its references are
-  addresses in the constant data. And whether `&[1, 2]`, written with no name, lives as long.
-
-## The optimizing backend
-
-- **It is written in Hype, in `compiler/hype/`**, as `DESIGN.md` has it.
-- **It brings the SSA form, the register allocator and inlining.** What waits for it: a tag hidden in a value
-  the payload cannot take, the indirect call of a closure, the copies the lowering makes for `a = f()` and
-  `a.x = f()`, a decision tree for `match`, fields moved within a struct not marked `@layout(c)`.
-
-- **Allow mutation behind a shared reference only where the type permits it.** A shared loan of a mutex
-  leaves its protected storage mutable. A shared loan of an ordinary field requires it to stay stable. Apply
-  the same distinction to atomic and allocator state before optimizing repeated loads, as in
-  [Rust's interior mutability rules](https://doc.rust-lang.org/std/cell/struct.UnsafeCell.html). Nothing tells the
-  compiler of such storage today: `Mutex` casts a pointer to an ordinary field. A type of the library that the compiler
-  knows comes with the optimizing backend, the first to need it.
+- **A tag hidden in a value the payload cannot take, and fields moved within a struct not marked `@layout(c)`**, change
+  `size_of`, so both compilers change with them.
+- **Memory changed behind a shared reference has a type the compiler knows, before the optimizer relies on a `&`.** Nothing tells
+  it of such storage today: `Mutex` casts a pointer to an ordinary field. As Rust's
+  [`UnsafeCell`](https://doc.rust-lang.org/std/cell/struct.UnsafeCell.html). All that references promise is worth
+  [2%](research/2026-12-23-optimizing-backend.md#what-each-optimization-is-worth), so the
+  [backend](proposal-optimizing-backend.md) does without.
 
 ## More targets
 
-- **Windows on aarch64 follows x86-64**, which brought both Windows and the second set of instructions.
-  Refused: Windows on aarch64 first, with the second set of instructions tried
-  last; WebAssembly, where a raw pointer and `syscall` mean nothing.
+- **No target is planned past the four there are.** Refused: WebAssembly, where a raw pointer and `syscall` mean nothing.
 - **A path of 260 characters or more fails on Windows** without a `\\?\` before it: an `IoError` until a program
   meets one.
 - **A 32-bit target brings the target to `layout`**, which takes none today.

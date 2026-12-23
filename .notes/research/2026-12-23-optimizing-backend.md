@@ -1,0 +1,96 @@
+# What an optimizing backend is worth, and what small ones do (2026-12-23)
+
+Measured on a high-end x86-64 laptop CPU, the least of three runs, of `check` over the compiler in Hype: 12,454 functions
+with a body, of which an executable holds 9,677. Facts for [the proposal](../proposal-optimizing-backend.md).
+
+## The gap is the code, not the port
+
+| Compiler | Time | Instructions |
+| --- | --- | --- |
+| In Hype | 10.7 s | 208 G |
+| In Rust, `opt-level=0` | 9.6 s | 125 G |
+| In Rust, `opt-level=1` | 2.5 s | |
+| In Rust, `opt-level=3`, as the gate builds it | 1.4 s | 21 G |
+
+- **A whole build takes 11.3 s**, so machine code and linking are 5% of it.
+- **62% of the instructions the one in Hype runs load or store**: 74.6 G and 54.2 G.
+
+## What each optimization is worth
+
+The compiler in Rust, by LLVM, with parts of the optimizer turned off:
+
+| Build | Time | Instructions |
+| --- | --- | --- |
+| Neither inlining nor registers | 9.6 s | 125 G |
+| Inlining alone, by rustc on its MIR, `opt-level=0` | 3.85 s | 65 G |
+| Everything but inlining | 3.83 s | 63 G |
+| Everything | 1.16 s | 20.4 G |
+| Everything but vectorizing and unrolling | 1.15 s | 20.7 G |
+
+- **Inlining and registers are worth 2.5 times each, and multiply.**
+- **Vectorizing and unrolling are worth nothing here.**
+- **What a reference promises is worth 2%**: with every `noalias`, `readonly` and alias scope taken out of the LLVM IR
+  before its optimizer ran, 1,052 ms against 1,032, and 17.1 G instructions against 16.5.
+
+## What the compiler in Hype calls
+
+5.3 G calls in one check, by a sample of the returns, against the size of what is called in today's code:
+
+| Up to | Of the calls | Functions |
+| --- | --- | --- |
+| 20 instructions | 37% | 2,327 |
+| 40 | 67% | 4,451 |
+| 80 | 85% | 6,859 |
+| 200 | 96% | 8,526 |
+
+- **Ten functions take 41% of the calls**, 100 take 83%: `Id.index` 13%, `Vec.index` 11%, `Vec.as_slice` 11%.
+- **A third of the calls are of functions that call nothing.**
+
+## What its `Mir` holds
+
+204,154 locals, 361,010 statements that do something, 45,886 calls. Half the functions have at most 7 statements.
+
+| Locals | Of all | Borrowed |
+| --- | --- | --- |
+| References and pointers | 37% | 1% |
+| Numbers, `bool`, `char` | 29% | 2% |
+| Structs and enums | 19% | 10% |
+| Tuples | 9% | 0.1% |
+| `Option` and `Result` | 3% | 8% |
+| `Vec` and `String` | 1.5% | 32% |
+| Arrays | 1% | 93% |
+
+- **A `match` is a chain of tests**: of 25,352 switches 12 have more than 4 cases, and none more than 10, while one function
+  matches 98 variants.
+
+## What others do
+
+- **[QBE](https://c9x.me/compile/) aims at "70% of the performance of industrial optimizing compilers in 10% of the code"**,
+  with copy elimination, constant propagation, dead code, slots made registers, a spiller apart from the allocator, and no
+  inlining. Its shared passes are about 3,100 lines of C, and an architecture 720 to 1,210.
+- **[The interference graph of an SSA program is chordal](https://compilers.cs.uni-saarland.de/projects/ssara/)**, which allows
+  "decoupling the tasks of coloring, spilling and coalescing completely".
+- **[Go](https://raw.githubusercontent.com/golang/go/master/src/cmd/compile/internal/ssa/regalloc.go) allocates by a greedy
+  scan**, and spills the value whose next use is farthest. It has
+  [no register a call keeps](https://go.googlesource.com/go/+/refs/heads/master/src/cmd/compile/abi-internal.md), "at some
+  performance cost", and passes a struct by its fields, each in a register.
+- **[Go optimizes by default](https://go.dev/doc/gdb)**, and `-N -l` turns it off. [Zig](https://ziglang.org/documentation/0.14.1/)
+  and [Cargo](https://doc.rust-lang.org/cargo/reference/profiles.html) build unoptimized by default.
+- **[Cranelift's inliner](https://fitzgen.com/2025/11/19/inliner.html) takes callees before callers**, a layer of the call
+  graph at a time, each in parallel, so its output does not depend on how the threads ran.
+- **[rustc's MIR inliner](https://github.com/rust-lang/rust/blob/main/compiler/rustc_mir_transform/src/inline.rs) takes a
+  function of a cost up to 50**, 100 with `#[inline]`, where an instruction costs 5 and a call 25.
+- **[Cranelift's checker](https://cfallin.org/blog/2021/03/15/cranelift-isel-3/) "uses abstract interpretation to prove
+  correctness for a specific register allocation result"**, and a fuzzer runs on it.
+- **[SSA is built without dominance frontiers](https://c9x.me/compile/bib/braun13cc.pdf)** by Braun et al. as fast as by Cytron
+  et al. Of the instructions LLVM's front end makes, 25% are locals in memory that this then removes.
+- **[V8 left its Sea of Nodes](https://v8.dev/blog/leaving-the-sea-of-nodes) for blocks**, and "compile time got divided by 2".
+- **[GCC compares its second stage with its third](https://gcc.gnu.org/install/build.html)**: a difference "normally indicates
+  that the stage2 compiler has compiled GCC incorrectly".
+
+## Tables known at compile time
+
+- **`TABLE[i]` copies the whole table to the stack first**, in both compilers, and so does `TABLE.len()`.
+- **`let r = &TABLE` is an error once `r` is used**, as the copy ends with its statement. `bump(&mut TABLE)` is taken, and
+  changes the copy. `TABLE[0] = 3` is an error.
+- **The repository has 13 tables**, and 8 functions whose `match` gives a text for each of 161 variants.

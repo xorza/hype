@@ -1,0 +1,183 @@
+# The optimizing backend
+
+The compiler in Hype writes fast code: functions put into their callers, and values in registers. It alone has this, as
+`DESIGN.md` has it. The compiler in Rust keeps its one pass and stays the reference. Facts are in
+[`research/`](research/2026-12-23-optimizing-backend.md).
+
+**The goal: the compiler in Hype checks itself in 3 s, where it takes 10.7 now.** The one in Rust, whose code does the
+same work, takes 9.6 s with no optimizer, 2.5 at `opt-level=1` and 1.4 at 3. So the gap is the code and not the port.
+Inlining and registers are worth 2.5 times each there, and multiply. Neither alone reaches the goal.
+
+## The stages
+
+```text
+Mir ─build→ Ir ─rewrite→ Ir ─inline, callees first→ Ir ─rewrite→ Ir ─select→ Ir ─spill, assign→ Ir + registers ─emit→ code
+            └──────────────── package `ir`, for every target ──────┘  └────────────── package `codegen` ──────────────┘
+```
+
+```hype
+/// One function in SSA form. Flat tables: a pass reads one and writes the next into a buffer kept by its thread.
+pub struct Function {
+    pub blocks: Table[Block],      // in the order they are written: each after one that leads to it
+    pub insts: Table[Inst],        // a block's stand in a row
+    pub values: Vec[ValueId],      // the arguments of calls and of jumps, in runs
+    pub slots: Table[Slot],        // memory of the frame: a size and an alignment
+    pub origins: Table[Origin],
+}
+pub struct Block { params: Run, insts: Run, end: End }           // `params` in place of phis
+pub struct Inst { op: Op, class: Class, origin: Id[Origin] }     // its id is its value
+pub enum Class { Nothing, Word, F32, F64 }                       // a `Word` is held extended to 64 bits, as now
+/// Where an instruction was written, and the call it was put in the place of.
+pub struct Origin { def: DefId, at: usize, inlined_at: Option[Id[Origin]] }
+
+/// The scalars a value is made of, each at its offset: whether it has any such form, or stays in memory.
+pub fn leaves(program: &Program, ty: TyId, out: &mut Vec[Leaf]) -> bool
+pub struct Leaf { offset: u64, scalar: Scalar }
+
+/// What `codegen` asks of an architecture, in place of `MacroAssembler`.
+pub trait Machine {
+    fn registers(system: System) -> Registers                    // of each class, which a call keeps, which pass arguments
+    fn fits(op: Op, immediate: u64) -> bool                      // as an operand of the instruction itself
+    fn reaches(address: Address, width: Width) -> bool           // base + index * scale + offset
+    fn fixed(op: Op) -> Fixed                                    // `rax` and `rdx` of a division, `rcx` of a shift
+    fn emit(self: &mut Self, inst: Inst, places: &Places)
+}
+```
+
+## Decisions
+
+### What a user sees
+
+- **Every build is optimized, with no option and no second mode**, so what is tested is what ships. As
+  [Go](https://go.dev/doc/gdb). Refused: a `--release`, as Cargo and Zig have, by which programs run several times slower
+  until someone asks; a `--debug`, a second backend to keep. A build is 95% the check now, so leaving the optimizer out
+  saves little. Cost: a debugger steps back and forth between lines.
+- **What a program does stays the same, its panics too.** The first check that fails is the one that panics, at the line
+  written, and one whose result nobody reads still panics. A check goes only where it cannot fail or the same one passed
+  before. Floats are computed as written, with nothing reordered or fused.
+- **A debugger still names every function on the stack**, one put into its caller too, as `DESIGN.md` promises. The debug
+  info says so: DWARF by `DW_TAG_inlined_subroutine`, as
+  [Go's](https://go.googlesource.com/proposal/+/master/design/22080-dwarf-inlining.md), and the PDB by `S_INLINESITE`.
+  With `--strip` the names are those of the calls that are left.
+- **`@inline` raises the limit a function is held to, and `@cold` keeps it out of its callers** and its calls out of the
+  way. Neither is an order.
+
+### What it takes for true
+
+- **Only what holds of every program now.** A local whose address goes nowhere is changed by nothing else, data known at
+  compile time is never written, and a `bool` or an enum holds one of its values. A store through a pointer, a call and an
+  atomic operation end what was known of all other memory.
+- **Nothing is taken from a `&` or a `&mut`.** So no rule for memory changed behind a `&`, as Rust's
+  [`UnsafeCell`](https://doc.rust-lang.org/std/cell/struct.UnsafeCell.html), comes with this backend, and `Mutex` and
+  `Atomic` stay as they are. All such promises are worth 2% to the compiler in Rust. Refused: the rule now, which every
+  `unsafe` block would be held to for that.
+- **Memory that two threads reach, and one writes, is read by the atomic operations or under a lock.** An ordinary read
+  may be done once for several. `DESIGN.md` says so under Unsafe code, as safe code cannot do it.
+
+### The form
+
+- **One form from the `Mir` to the machine code, in SSA, in blocks.** The steps for a machine rewrite it, as Go's and
+  QBE's do. Refused: a second form for the machine, as [B3's
+  Air](https://webkit.org/blog/5852/introducing-the-b3-jit-compiler/), a second set of tables, printer and verifier; a
+  graph with no blocks, which [V8 left](https://v8.dev/blog/leaving-the-sea-of-nodes) and compiled twice as fast.
+- **A block has parameters, and a jump gives them**, as Swift's SIL and Cranelift's form. Refused: phis, whose order at a
+  block's start and whose place per edge are rules to remember.
+- **A pass writes a new function and changes none.** It walks the old one, and each instruction goes through one `push`
+  that folds constants, simplifies, and finds an equal one computed before it. So every pass simplifies what it makes,
+  putting a callee in is the same walk, and there is no edit of a list in place. Two buffers a thread, no allocation once
+  they are large. My own choice, for flat tables. Refused: edits in place, which need links between instructions and leave
+  holes. Cost: a copy a pass.
+- **Every local starts in a slot, and one pass, `promote`, makes values of the slots whose address goes nowhere**, piece
+  by piece. It runs as the function is built and again after inlining, when the `&self` of a method is gone. By [Braun et
+  al.](https://c9x.me/compile/bib/braun13cc.pdf), with no dominance frontiers. Refused: values made straight from the
+  `Mir`, a second way to the same end, as most slots come free only by inlining.
+- **What a value is made of is said once, by `leaves`**: up to 8 scalars, at their offsets. A struct has its fields', an
+  enum its tag and its variants', where no two overlap in part. It decides which copies become loads and stores, and how a
+  value is passed. A larger value is copied as memory.
+
+### Inlining
+
+- **On the `Ir`, callees before callers.** A callee is optimized first, so its real size is known and it is not optimized
+  again for each caller. As LLVM and [Cranelift](https://fitzgen.com/2025/11/19/inliner.html) do. Refused: on the `Mir`,
+  as rustc does before LLVM, whose sizes say little: a method of one line is mostly storage and copies.
+- **The call graph is taken a layer at a time, each layer by all threads.** A function depends on its callees alone, so
+  the bytes do not depend on how the threads ran. Functions that call each other in a ring stay calls.
+- **By size: 40 instructions of `Ir`, 120 with `@inline`, any size where it is the only call**, and none into a function
+  past 10,000. 67% of the calls are of functions under 40 instructions of today's longer code. The numbers are first ones,
+  and batch 4 sets them by measurement.
+- **A call through a table that is known is a call of the function**, and then goes in as any other. So `xs.each(|x| …)`
+  and `lock(|c| …)` end with no call, once `each` is in its caller. A table counts as a call in the graph, so the closure
+  is ready.
+
+### Registers
+
+- **Values are spilled first and given registers after**, as QBE does. In SSA form [the two come
+  apart](https://compilers.cs.uni-saarland.de/projects/ssara/): once no point holds more values than there are registers,
+  one walk down the dominator tree places them all. Spilled is what is used farthest ahead, a loop counting as far. What
+  must be in one register, as a division's operands, is moved there first. Refused:
+  [regalloc2](https://cfallin.org/blog/2022/06/09/cranelift-regalloc2/)'s search over ranges it splits and evicts, better
+  where registers are short and far more to write; graph coloring, to which [QBE](https://c9x.me/compile/) calls its own
+  way "simpler and faster".
+- **A constant and an address are made again and never spilled.**
+- **A call keeps `rbx` and `r12` to `r15` on x86-64, and `x19` to `x28` on aarch64**, as each system's own rule. Refused:
+  none, as [Go](https://go.googlesource.com/go/+/refs/heads/master/src/cmd/compile/abi-internal.md), "at some performance
+  cost". What a system calls, a thread's start, saves all that its system asks.
+- **A value of at most 4 leaves is passed and returned in registers, a leaf each**, so an `Option[&T]` is two. Refused:
+  the address of a copy, as now, a store and a load for each `next()`; System V's classes, which are for C.
+- **Every function keeps its frame record**, and saves registers below it, so Windows goes on unwinding all by one record.
+  Cost: there a debugger shows a caller's saved registers wrong, which no local names yet.
+- **A float is in a float's register**, and no longer its bits in a general one.
+
+### In the repository
+
+- **An eleventh package, `ir`, between `sema` and `codegen`**: it knows types and no machine. `codegen` takes it and no
+  `Mir`.
+- **The one pass of the compiler in Hype is deleted, once every case passes without it.** Until then a hidden `--backend`
+  picks. The machine code of the two compilers is compared no more, and what the programs print is. Their errors, `Hir`
+  and `Mir` are compared as now. Refused: both kept, for a comparison of code that no user runs.
+- **`hype build --verify` checks the compiler's own work**, hidden, and the gate sets it: each pass's result is well
+  formed, and each use reads the value it is to, after registers are given, by running the code on names in place of
+  values, as [Cranelift's checker](https://cfallin.org/blog/2021/03/15/cranelift-isel-3/). `--dump ir` prints a function
+  between passes.
+- **The compiler builds itself twice, and the two are the same bytes**, as [GCC](https://gcc.gnu.org/install/build.html)
+  compares its stages. The rest of the gate runs with the second, the fast one, and what a user is given is that one.
+- **Limits.** The backend takes at most a quarter of the time a build of the compiler takes. A pass that is not needed for
+  another stays only where it gains 1% on the compiler's check.
+- **Refused as measured**: vectorizing and unrolling, worth nothing on this program. **Not here**: a tag hidden in a
+  value's unused bits, and fields moved in a struct. They change `size_of`, so they are of both compilers.
+
+## Plan
+
+Each batch leaves the gate green. The compiler in Rust changes in none.
+
+- [ ] **1. The form.** Package `ir`: `Function`, its verifier and its text; `leaves`; `build` from the `Mir`; the walk
+  that finds every function reached, through tables too. `--dump ir`. A suite `tests/ir/` of small packages with the dump
+  beside each, blessed as the others are. Tests: `leaves` of each kind of type, with an enum whose variants overlap in
+  part; the verifier refuses a use before its value, a jump with too few arguments, a wrong class.
+- [ ] **2. The rewriter.** `push` with folding, simplifying and equal values by dominance; `promote`; code nothing reads.
+  Folding is held to the interpreter's arithmetic, on the edges of every type. Cases: a loop's variable, a value half
+  assigned in each branch, a slot whose address is stored, a check nobody reads, the same check twice, `Option` and a
+  tuple in pieces.
+- [ ] **3. Registers.** `Machine` for both architectures over the present encoders; `select`, `spill`, `assign`, the moves
+  of a jump in parallel, `emit`; the convention, with the runtime's few functions; the checker of `--verify`. Cases: more
+  values than registers, of each class and across a call; a swap in a loop; a division and a shift with their registers
+  taken; a value of 4 leaves and of 5, as an argument past the last register; a frame over a page. Every case of
+  `tests/run/` and `tests/target/`, on all four systems. Then the one pass, `Parts` and `MacroAssembler` are deleted.
+  *Expected: 4 to 5 s.*
+- [ ] **4. Inlining.** The graph and its layers; the size limits, set by measurement; calls through known tables; `sema`
+  keeps `@inline` and `@cold`. Cases: a ring; a function called once; a closure through `each`; a panic inside, whose line
+  stays; two builds with different numbers of threads give the same bytes. *Expected: about 3 s.*
+- [ ] **5. Debug info of what was put in.** `Row` carries its origin; the DWARF and the PDB have the tree of calls. The
+  debuggers of `gate-debug` name each function of a stack that is one frame, and `debug_info.rs` reads the tree on every
+  target.
+- [ ] **6. The compiler by itself.** The gate builds the second and the third and compares them, and runs the rest with
+  the second. The entry on the suite's 40 s in the issue log is measured again. The manual says how a user builds the one
+  to keep.
+- [ ] **7. What is left, by measurement.** Each alone, kept by the limit above: a chain of tests of one value as a search
+  or a table of jumps, as every `match` is such a chain; a load whose value is known; what a loop computes anew each time;
+  a bounds check the loop's own test covers; blocks in the order they are likely run. The compiler is profiled first, and
+  so are the programs of `examples/`.
+- [ ] **8. The text.** `DESIGN.md`: that every build is optimized, the line on debug and release builds, and the rule on
+  memory two threads reach. A new `compiler/hype/ir/AGENTS.md` and `codegen/AGENTS.md` take the decisions that last.
+  `unbuilt.md` keeps the rule for memory behind a `&`, with its worth of 2%, and what changes layouts. Then this proposal
+  is deleted.

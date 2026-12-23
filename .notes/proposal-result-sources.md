@@ -94,7 +94,7 @@ What a method's result borrows with no `from`, and what `from inner(self)` means
   `Env.var`, whose text comes with the environment, and read as a function that runs then; `from ()`, near Blood's `from {}`,
   which leaves the reader to work out what the result does refer to.
 - **`from static` gives texts alone until a table can be lent for good.** `&PRIMES` of a `comptime` array is a copy that ends
-  with the call, which [a later item](unbuilt.md#tables-known-at-compile-time) changes. Nothing here waits for it.
+  with the call, which [another item](proposal-comptime-tables.md) changes. Nothing here waits for it.
 
 ## In the compilers
 
