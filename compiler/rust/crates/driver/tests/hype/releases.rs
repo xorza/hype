@@ -4,7 +4,7 @@
 use std::collections::BTreeMap;
 use std::fmt::Write as _;
 use std::fs;
-use std::path::{Path, PathBuf};
+use std::path::{MAIN_SEPARATOR_STR, Path, PathBuf};
 use std::process::Command;
 
 use collections::sha256;
@@ -272,6 +272,7 @@ fn a_kept_file_that_was_changed_is_an_error() {
             "{folder}/{path}: error: this is not what was fetched: without the folder `{folder}` it is \
              fetched again\n"
         );
+        let error = error.replace(MAIN_SEPARATOR_STR, "/");
         let text = fs::read(kept.join(path)).unwrap();
         // With one byte more, and gone.
         fs::write(kept.join(path), [&*text, b"\n"].concat()).unwrap();
@@ -463,6 +464,7 @@ fn a_release_that_cannot_be_used_says_why() {
         let run = remotes.hype(&["check", "app"]);
         let error = run.stderr.strip_prefix(&format!("fetching `{at}` {tag}\n"));
         let expected = format!("app/package.hype: error: `{at}` at {tag} {why}\n");
+        let expected = expected.replace(MAIN_SEPARATOR_STR, "/");
         assert_eq!(error.unwrap_or(&run.stderr), expected);
         assert_eq!((run.status, &*run.stdout), (Some(1), ""));
     }
