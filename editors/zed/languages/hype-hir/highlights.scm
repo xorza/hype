@@ -37,7 +37,9 @@
 ((kind) @operator
   (#any-of? @operator
     "Mul" "Div" "Rem" "Add" "Sub" "Shl" "Shr" "BitAnd" "BitXor" "BitOr"
-    "Eq" "Ne" "Lt" "Le" "Gt" "Ge" "AddWrapping" "SubWrapping" "MulWrapping" "Neg" "Not" "And" "Or"))
+    "Eq" "Ne" "Lt" "Le" "Gt" "Ge" "AddWrapping" "SubWrapping" "MulWrapping" "Neg" "Not"
+    "CountOnes" "LeadingZeros" "TrailingZeros" "Sqrt" "Floor" "Ceil" "Trunc"
+    "And" "Or"))
 
 (op) @operator
 
