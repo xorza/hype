@@ -91,7 +91,7 @@ fn read_signature(resolver: &mut Resolver, def: DefId) -> Result[Signature, Repo
             continue
         }
         if hint(resolver.program, file, marker) is Some(hint) {
-            if body.is_none() {
+            if body is None {
                 refuse_marker(resolver, marker)
             } else if {
                 mut found = None
@@ -114,7 +114,7 @@ fn read_signature(resolver: &mut Resolver, def: DefId) -> Result[Signature, Repo
         }
         if is_marker(resolver, marker, "test") {
             let is_plain = function.parent == Parent.Module &&
-                body.is_some() &&
+                body is Some(_) &&
                 safety == Safety.Safe &&
                 written_generic_count(resolver.program, def) == 0
             if !is_plain {
@@ -130,7 +130,7 @@ fn read_signature(resolver: &mut Resolver, def: DefId) -> Result[Signature, Repo
             continue
         }
         unsupported = own_marker(resolver, def, function.node, marker)
-        if unsupported.is_err() {
+        if unsupported is Err(_) {
             break
         }
     }
@@ -141,7 +141,7 @@ fn read_signature(resolver: &mut Resolver, def: DefId) -> Result[Signature, Repo
     }
     let effects = effects else Ok(NO_EFFECTS)
     let operation_of = operation_of(resolver.program, def)
-    if operation_of.is_some() && !used_effects.is_empty() {
+    if operation_of is Some(_) && !used_effects.is_empty() {
         let at = resolver.at(resolver.nth(used_effects, 0))
         let why = OperationWhy.Uses
         resolver.error(SemaError.OperationForm(why:, at:)).drop()
@@ -183,7 +183,7 @@ fn read_signature(resolver: &mut Resolver, def: DefId) -> Result[Signature, Repo
     let has_receiver = receiver?
     // An operation's result refers to what its other parameters do, and to nothing of the
     // implementation, which the next operation may change.
-    let by_rule = if operation_of.is_some() && has_receiver {
+    let by_rule = if operation_of is Some(_) && has_receiver {
         let others = resolver.program.ty_lists.intern(&tys.as_slice()[1..])
         let others = FnTy(
             params: others,
@@ -201,7 +201,7 @@ fn read_signature(resolver: &mut Resolver, def: DefId) -> Result[Signature, Repo
     }
     let of = if !has_receiver {
         FromOf.Function
-    } else if operation_of.is_some() {
+    } else if operation_of is Some(_) {
         FromOf.Operation
     } else {
         match self_of {
@@ -240,7 +240,7 @@ fn read_signature(resolver: &mut Resolver, def: DefId) -> Result[Signature, Repo
         result_from:,
         given: NO_POSITIONS,
     )
-    if operation_of.is_some() && function.parent is .Trait(..) {
+    if operation_of is Some(_) && function.parent is .Trait(..) {
         operation_form(resolver, def, signature)
     }
     if is_intrinsic {
@@ -287,7 +287,7 @@ pub fn intrinsic(
     let shared = reference(resolver, Mutability.Shared, of)
     let mutable = reference(resolver, Mutability.Mutable, of)
     if intrinsic == Intrinsic.Target {
-        let is_shape = self_ty.is_none() &&
+        let is_shape = self_ty is None &&
             resolver.program.generics[def].is_empty() &&
             resolver.program.ty_lists.get(signature.params).is_empty() &&
             signature.safety == Safety.Safe &&
@@ -508,7 +508,7 @@ pub fn intrinsic(
         .Panic, None => {
             let fmt = LangTy.Item(LangItem.FmtTy)
             // What writes the message is the library's too.
-            program.lang.get(LangItem.PanicAt).is_some() &&
+            program.lang.get(LangItem.PanicAt) is Some(_) &&
                 generics.is_empty() &&
                 params.len() == 1 &&
                 program.is_lang_ty(LangItem.PanicAt, params[0], fmt) &&
@@ -517,7 +517,7 @@ pub fn intrinsic(
         },
         .Assert, None => {
             // What prints the sides of a comparison is the library's too.
-            program.lang.get(LangItem.AssertFailedAt).is_some() &&
+            program.lang.get(LangItem.AssertFailedAt) is Some(_) &&
                 generics.is_empty() &&
                 params.len() == 1 &&
                 program.types[params[0]] == TyKind.Bool &&
@@ -593,7 +593,7 @@ fn result_from(
         }
         if is_reference && !is_view {
             sources.push(ResultSource.Borrow(0))
-        } else if region.is_some() {
+        } else if region is Some(_) {
             sources.push(ResultSource.Inner(0))
         }
     }

@@ -70,7 +70,7 @@ fn values(heap: Heap)
     print(sum)
     v.each(|x| print(*x))
     v.clear()
-    print(if v.is_empty() && v.pop().is_none() { 1_i64 } else { 0 })
+    print(if v.is_empty() && v.pop() is None { 1_i64 } else { 0 })
 }
 
 // Each value ends once: popped, cleared, given away one by one, or with its list.

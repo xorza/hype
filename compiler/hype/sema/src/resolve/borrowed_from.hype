@@ -98,14 +98,14 @@ fn position_of(resolver: &Resolver, params: FromParams, node: NodeId) -> Option[
         Some(token) => resolver.token_text(token) == name,
         None => false,
     })
-    if param.is_some() {
+    if param is Some(_) {
         return param
     }
     mut found: Option[usize] = None
     for nth in 0..params.effects.len() {
         if resolver.program.name(params.effects[nth]) == name {
             // Two of one name, of two modules, are told apart by no word here.
-            if found.is_some() {
+            if found is Some(_) {
                 return None
             }
             found = Some(params.names.len() + nth)

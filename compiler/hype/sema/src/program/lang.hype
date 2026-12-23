@@ -214,7 +214,7 @@ impl LangItems {
     /// States that `def` is `item`, which no item is yet.
     pub fn set(self: &mut Self, item: LangItem, def: DefId) {
         let slot = &mut self.defs[item.variant_index()]
-        assert(slot.is_none())
+        assert(slot is None)
         *slot = Some(def)
     }
 }
@@ -271,7 +271,7 @@ fn a_piece_stands_where_its_variant_does(heap: Heap) {
     assert(shapes.text(variants[PieceKind.Fixed.variant_index()].name) == "Fixed")
     assert(shapes.text(variants[PieceKind.Value.variant_index()].name) == "Value")
     assert(PieceKind.F32.number(&shapes) == Some(NumberType.Float(FloatType.F32)))
-    assert(PieceKind.Text.number(&shapes).is_none())
+    assert(PieceKind.Text.number(&shapes) is None)
 }
 
 @test
@@ -280,9 +280,9 @@ fn each_lang_item_is_declared_once(heap: Heap) {
         assert(LANG_ITEMS[nth].variant_index() == nth)
     }
     mut items = LangItems.new(heap)
-    assert(items.get(LangItem.Copy).is_none())
+    assert(items.get(LangItem.Copy) is None)
     items.set(LangItem.Copy, Id.new(7))
     assert(items.get(LangItem.Copy) == Some(Id.new(7)))
     assert(items.item_of(Id.new(7)) == Some(LangItem.Copy))
-    assert(items.item_of(Id.new(8)).is_none())
+    assert(items.item_of(Id.new(8)) is None)
 }

@@ -278,7 +278,7 @@ fn solve_thread(
     depth: usize,
     search: &mut Search,
 ) -> Result[Source, Unmet] {
-    if search.asked.insert(goal, ()).is_some() {
+    if search.asked.insert(goal, ()) is Some(_) {
         return Source.Builtin
     }
     let ty = self_arg(program, goal)
@@ -376,7 +376,7 @@ fn solve_thread(
             search.chain.push(step)
         }
         solve_at(program, sub, depth + 1, search)?.drop()
-        if step.is_some() {
+        if step is Some(_) {
             search.chain.pop().drop()
         }
     }
@@ -812,7 +812,7 @@ pub fn is_written_alike(program: &Program, a: TyId, b: TyId, count: usize) -> bo
             return false
         }
     }
-    holes.b.iter().all(|bound| bound.is_none())
+    holes.b.iter().all(|bound| bound is None)
 }
 
 /// The sides of two headers that are unified.

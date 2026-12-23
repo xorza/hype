@@ -3,8 +3,10 @@ name = "corpus.options"
 allow_unsafe = ["hype.std"]
 dependencies = (std: (path: "../library/std"))
 //- main
+use std.alloc.Heap
 use std.convert.From
 use std.out.{Out, print}
+use std.string.String
 
 fn say(x: i64)
         uses Out {
@@ -81,17 +83,27 @@ fn at(xs: &[i64], n: usize) -> Option[&i64] {
     (n < xs.len()).then(move || &xs[n])
 }
 
+// A must-close value is tested through a reference, which takes none of it.
+fn tested(file: Option[File]) -> i64 {
+    let is_there = (&file) is Some(_)
+    let fd = match file {
+        Some(file) => file.close(),
+        None => 0,
+    }
+    if is_there { fd } else { -1 }
+}
+
 // 1 and 0, whether halves are there; 3 and -1, each or a default; 1 and 0, whether a
 // number checks; 5 and 7, each or a default; 2 and 9, a quarter or none; 20, -1 and 101,
 // a value or the code of its error; 8 and 4, `else` and `is`.
-fn main()
+fn main(heap: Heap)
         uses Out {
-    say_bool(half(6).is_some())
-    say_bool(half(7).is_some())
+    say_bool(half(6) is Some(_))
+    say_bool(half(7) is Some(_))
     say(half(6) else -1)
     say(half(7) else -1)
-    say_bool(checked(5).is_ok())
-    say_bool(checked(0).is_ok())
+    say_bool(checked(5) is Ok(_))
+    say_bool(checked(0) is Ok(_))
     say(checked(5) catch _ { 7 })
     say(checked(-5) catch _ { 7 })
     say(quarter(8) else 9)
@@ -122,9 +134,19 @@ fn main()
     say(calls)
     let xs: Array[i64, 3] = [10, 20, 30]
     say_bool(at(&xs, 2) == Some(&30))
-    say_bool(at(&xs, 3).is_none())
+    say_bool(at(&xs, 3) is None)
     match (calls == 1).then(|| File(fd: 7)) {
         Some(file) => say(file.close()),
         None => say(0),
     }
+    // 1 and 5, a text that is not copied, whole after its test.
+    let name = Some(String.from(heap, "abcde"))
+    say_bool(name is Some(_))
+    say(match &name {
+        Some(name) => i64.from(name.len()),
+        None => 0,
+    })
+    // 8 and -1, a must-close value tested first, and none.
+    say(tested(Some(File(fd: 8))))
+    say(tested(None))
 }

@@ -3,11 +3,11 @@ use hir.{Binding, BindingId}
 use program.Program
 use program.adt.variants
 use program.builtin.Builtin
-use program.def.{Def, DefId, Parent}
+use program.def.{Def, DefId, DefKind, Parent}
 use program.deprecated.note_use
 use program.error.{ArgOf, LangUse, SemaError}
 use program.field.Field
-use program.generic_param.GenericParam
+use program.generic_param.{GenericKind, GenericParam}
 use program.impl_block.{ImplBlock, ImplId, ImplOf, Owner}
 use program.instance.Instance
 use program.lazy.Lazy
@@ -335,7 +335,7 @@ impl Resolver {
 
     /// Whether the body of one instance is being read.
     pub fn is_in_instance(self: &Self) -> bool {
-        self.instance_args.is_some()
+        self.instance_args is Some(_)
     }
 
     /// The bounds that hold where the item is being read, a run of the program's
@@ -552,7 +552,7 @@ impl Resolver {
 
     /// Reports a name the language declares, written at `token` to declare something.
     pub fn declarable(self: &mut Self, token: TokenId) -> Result[(), Reported] {
-        if Builtin.from_name(self.token_text(token)).is_none() {
+        if Builtin.from_name(self.token_text(token)) is None {
             return Ok(())
         }
         let at = self.at_token(token)
@@ -567,6 +567,43 @@ impl Resolver {
         }
         let import = module.imports.get(&name)?
         Some(self.at_token(import.name))
+    }
+
+    /// Where the constant that the name `name` stands for here is declared: a `comptime` binding of
+    /// a value, of a body or of a module, or a `comptime` parameter.
+    fn constant(self: &Self, name: Symbol) -> Option[Location] {
+        if self.local(name) is Some(local) {
+            return match local {
+                .Comptime(def) => Some(self.program.def_location(def)),
+                _ => None,
+            }
+        }
+        if self.generic_named(name) is Some((param:, ..)) {
+            return if param.kind is .Value(_) { Some(self.at(param.node)) } else { None }
+        }
+        let module = &self.program.modules[self.module]
+        let def = match module.items.get(&name) {
+            Some(def) => *def,
+            None => match module.imports.get(&name)?.target {
+                Ok(.Def(def)) => def,
+                _ => return None,
+            },
+        }
+        if self.program.defs[def].kind == DefKind.Comptime {
+            Some(self.program.def_location(def))
+        } else {
+            None
+        }
+    }
+
+    /// Whether the name at `token`, which a pattern would bind, is a constant's, which is reported: a
+    /// reader takes it for a test against the value, and it would match anything.
+    pub fn is_constant_refused(self: &mut Self, token: TokenId) -> bool {
+        let name = self.symbol(token)
+        let declared = self.constant(name) else { return false }
+        let at = self.at_token(token)
+        self.error(SemaError.ConstantInPattern(at:, declared:)).drop()
+        true
     }
 
     /// What the name at `token` stands for in the module, which uses it.

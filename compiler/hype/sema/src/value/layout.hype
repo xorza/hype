@@ -124,9 +124,9 @@ fn a_struct_and_an_array_are_laid_out_as_in_c() {
     assert(third.layout.repeat(0) == Some(Layout(size: 0, align: 4)))
     // The largest there is, and one past it.
     assert(BOOL.repeat(SIZE_MAX) == Some(Layout(size: SIZE_MAX, align: 1)))
-    assert(BOOL.repeat(SIZE_MAX + 1).is_none())
-    assert(POINTER.repeat(SIZE_MAX / 8 + 1).is_none())
+    assert(BOOL.repeat(SIZE_MAX + 1) is None)
+    assert(POINTER.repeat(SIZE_MAX / 8 + 1) is None)
     let largest = Layout(size: SIZE_MAX, align: 1)
-    assert(largest.extend(BOOL).is_none())
-    assert(Layout(size: SIZE_MAX, align: 8).pad_to_align().is_none())
+    assert(largest.extend(BOOL) is None)
+    assert(Layout(size: SIZE_MAX, align: 8).pad_to_align() is None)
 }

@@ -144,7 +144,7 @@ fn a_text_goes_to_units_and_back() {
         assert(units.is_inside_character() == (*unit == 0xd83d))
         writer.put(*unit)
     }
-    assert(units.next().is_none())
+    assert(units.next() is None)
     writer.end()
     assert(&bytes[..10] == text.as_bytes())
 }
@@ -163,5 +163,5 @@ fn half_a_pair_is_three_bytes() {
     mut units = Units.new(&bytes)
     assert(units.next() == Some(0xde00))
     assert(units.next() == Some(0xd83d))
-    assert(units.next().is_none())
+    assert(units.next() is None)
 }

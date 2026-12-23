@@ -139,7 +139,7 @@ impl Destroyer {
         // The impl may be for some arguments alone.
         let generics = self.program.args.intern(&[Arg.Ty(ty)])
         let goal = TraitRef(def: self.trait_def, args: generics)
-        if solve(self.program, goal, Run.new(0, 0)).is_err() {
+        if solve(self.program, goal, Run.new(0, 0)) is Err(_) {
             return next
         }
         let reference = self.program.types.intern(

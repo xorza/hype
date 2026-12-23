@@ -16,9 +16,10 @@ false
 Sums sums
 its own
 the bound's
-Dot false
-Circle true
-Rect false
+0 Dot 0
+1 Circle 1
+2 Rect 2
+3
 true
 false
 7

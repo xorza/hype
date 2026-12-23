@@ -205,7 +205,7 @@ pub fn trait_call(
                 written,
                 node,
             )
-            if rest.is_err() {
+            if rest is Err(_) {
                 checker.arg_stack.truncate(mark)
             }
             match rest {

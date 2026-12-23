@@ -56,7 +56,7 @@ impl InferTable {
     /// Binds a free value variable, at `index`, to a value that is not itself.
     pub fn bind_value(self: &mut Self, index: usize, to: Result[ValueId, Reported]) {
         let slot = &mut self.values[index]
-        assert(slot.is_none())
+        assert(slot is None)
         *slot = Some(to)
     }
 
@@ -94,7 +94,7 @@ impl InferTable {
     /// Binds a free variable to a type that does not lead back to it.
     pub fn bind(self: &mut Self, var: InferVar, to: TyId) {
         let slot = &mut self.vars[var.index]
-        assert(slot.is_none())
+        assert(slot is None)
         *slot = Some(to)
     }
 }

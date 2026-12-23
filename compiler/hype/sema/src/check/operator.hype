@@ -208,7 +208,7 @@ fn assign(
 ) -> ExprId {
     let place = place(checker, lhs, Expect.Anything)
     mut ty = checker.ty(place)
-    if op.is_some() {
+    if op is Some(_) {
         ty = known(checker, ty, lhs)
     }
     if op is Some(op) && !is_builtin_operand(checker, ty) {

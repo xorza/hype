@@ -86,7 +86,7 @@ fn workspace(heap: Heap, folder: &Str) -> Result[Option[Workspace], LoadError]
     mut symbols = StrInterner.new(heap)
     mut errors: Vec[ManifestError] = Vec.new(heap)
     let workspace = Workspace.read(heap, &ast, source.text(), &mut symbols, &mut errors)
-    if workspace.is_some() {
+    if workspace is Some(_) {
         return Ok(workspace.move())
     }
     mut files = Table.new(heap)

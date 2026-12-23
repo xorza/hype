@@ -67,7 +67,7 @@ fn main()
     }
     assert(key == "port ")
     assert(value == " 80 = 0")
-    assert("port".split_once("=").is_none())
+    assert("port".split_once("=") is None)
     let (before:, after:) = "=>".split_once("=>") else { (before: "x", after: "x") }
     assert(before == "")
     assert(after == "")

@@ -207,7 +207,7 @@ impl Checker<'_> {
         // A type, or a field of one, is no value: the name stands for it.
         if ty.is_none() {
             match self.names.reflected(value) {
-                Some(Ok(Reflected::Text(_) | Reflected::Bool(_))) | None => {}
+                Some(Ok(Reflected::Text(_) | Reflected::Bool(_) | Reflected::Index(_))) | None => {}
                 Some(reflected) => {
                     if let (Ok(()), Ok(reflected)) = (self.names.declarable(name), reflected) {
                         self.names

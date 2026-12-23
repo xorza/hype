@@ -216,7 +216,7 @@ pub fn pass_effects(
             .Nothing => {
                 // What is not passed is not captured either.
                 let found = in_force(checker, used.def, callee, node)
-                if found.is_ok() {
+                if found is Ok(_) {
                     continue
                 }
                 match found {
@@ -275,7 +275,7 @@ fn operation_receiver(
     name: TokenId,
     node: NodeId,
 ) -> Result[(def: DefId, args: ArgsId, value: ExprId), Reported] {
-    if written.is_some() {
+    if written is Some(_) {
         let at = checker.names.at(node)
         fail checker.names.error(SemaError.NotGeneric(at))
     }

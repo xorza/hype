@@ -421,7 +421,7 @@ pub fn constructor(checker: &mut Checker, callee: NodeId) -> Result[Constructor,
                     fail Reported()
                 }
                 // A variant takes no arguments of its own.
-                if written.is_some() {
+                if written is Some(_) {
                     fail checker.names.unsupported(callee)
                 }
                 return match owner? {
@@ -451,7 +451,7 @@ pub fn constructor(checker: &mut Checker, callee: NodeId) -> Result[Constructor,
             Ok(Constructor.Struct(def:, written:))
         },
         // A variant takes no arguments of its own.
-        .Variant(def:, variant:) => if written.is_some() {
+        .Variant(def:, variant:) => if written is Some(_) {
             fail checker.names.unsupported(callee)
         } else {
             Ok(Constructor.Variant(def:, variant:, written: StatedArgs.Unstated))
@@ -608,7 +608,7 @@ fn fields_pattern(
     let count = fields_len(checker, of)
     let slots = checker.pat_slots.len()
     checker.pat_slots.resize(slots + (count else 0), None)
-    mut is_whole = count.is_some()
+    mut is_whole = count is Some(_)
     // Whether every pattern says which field it is, so the fields left out are known.
     mut is_labeled = true
     mut rest: Option[NodeId] = None
@@ -641,13 +641,13 @@ fn fields_pattern(
         }
         // A field the module may not name is written, and reported.
         let field_ty = field_visible_ty(checker, of, position, name)
-        if field_ty.is_err() {
+        if field_ty is Err(_) {
             is_whole = false
         }
         let ty = field_ty catch _ { checker.error }
         let pat = pattern(checker, inner, Part(ty:, lent:))
         let slot = &mut checker.pat_slots[slots + position]
-        if replace(slot, Some(pat)).is_some() {
+        if replace(slot, Some(pat)) is Some(_) {
             checker.names.error(SemaError.SetTwice(name: name.symbol, at: name.at)).drop()
             is_whole = false
         }
@@ -657,7 +657,7 @@ fn fields_pattern(
     }
     if count is Some(count) && is_labeled {
         for position in 0..count {
-            if checker.pat_slots[slots + position].is_some() {
+            if checker.pat_slots[slots + position] is Some(_) {
                 continue
             }
             let symbol = field_symbol(checker, of, position)
@@ -741,7 +741,7 @@ fn payload_pattern(
             return push_pat(checker, Pat.Wild, checker.error, node)
         }
         let name = checker.names.symbol(token)
-        if is_redeclared(checker, name, token) {
+        if (checker.names.is_constant_refused(token) || is_redeclared(checker, name, token)) {
             return push_pat(checker, Pat.Wild, checker.error, node)
         }
         checker.pat_names.push(PatName(name:, token:))
@@ -762,7 +762,7 @@ fn payload_pattern(
         }
         checker.pat_stack.push(pat)
     }
-    if bound is Some((token:, ..)) && checker.names.declarable(token).is_ok() {
+    if bound is Some((token:, ..)) && checker.names.declarable(token) is Ok(_) {
         let name = checker.names.symbol(token)
         let of = fields
         checker.names.declare_local(name, Local.Payload(of:, first:))
@@ -868,7 +868,7 @@ fn or_pattern(checker: &mut Checker, node: NodeId, part: Part) -> PatId {
         let end = end else { panic("set after the first side") }
         for at in first..end {
             let OrName(name:, seen:, ..) = checker.or_names[at]
-            if seen.is_none() {
+            if seen is None {
                 let at = checker.names.at(side)
                 checker.names
                     .error(SemaError.OrBinding(name:, differs: OrDiffers.Missing, at:))
@@ -880,7 +880,7 @@ fn or_pattern(checker: &mut Checker, node: NodeId, part: Part) -> PatId {
     checker.or_frames.pop().drop()
     // The names stay for a side being bound that is the first of an `|` around this.
     let is_kept = match checker.or_frames.last() {
-        Some(frame) => frame.first_end.is_none(),
+        Some(frame) => frame.first_end is None,
         None => false,
     }
     if !is_kept {
@@ -906,6 +906,9 @@ fn bind(
     part: Part,
     node: NodeId,
 ) -> PatId {
+    if checker.names.is_constant_refused(token) {
+        return push_pat(checker, Pat.Wild, checker.error, node)
+    }
     let name = checker.names.symbol(token)
     let (lent:, ty:) = bound_ty(checker, token, mutability, part)
     // The innermost `|` past its first side decides what the name is.
@@ -958,7 +961,7 @@ fn bind(
     }
     // The first side of each `|` it is in binds it for the sides after.
     if (match checker.or_frames.last() {
-        Some(frame) => frame.first_end.is_none(),
+        Some(frame) => frame.first_end is None,
         None => false,
     }) {
         checker.or_names.push(OrName(name:, binding:, seen: None))
@@ -1097,7 +1100,7 @@ pub fn scrutinee(checker: &mut Checker, scrutinee: ExprId, pats: &[PatId]) -> Ex
         return checker.push(Expr.Move(scrutinee), ty, checker.node(scrutinee))
     }
     for Bound(binding:, lent:) in names.move() {
-        if lent.is_some() {
+        if lent is Some(_) {
             continue
         }
         let ty = checker.resolved(checker.bindings[binding].ty)

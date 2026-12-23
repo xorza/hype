@@ -130,7 +130,7 @@ fn member_head(resolver: &mut Resolver, base: NodeId, name: TokenId) -> Head {
         return Head.Value
     }
     let before = resolver.symbol(resolver.first_token(base))
-    if resolver.local(before).is_some() {
+    if resolver.local(before) is Some(_) {
         return Head.Value
     }
     let module = imported_module(resolver, before) else return Head.Value
@@ -206,7 +206,7 @@ pub fn name_with_args(
     let named = resolver.name(token)?
     let of_self = resolver.args_of_self(token)
     let (named:, own:) = through_type_name(resolver, named, node)?
-    Ok((named:, own: if of_self.is_some() { of_self } else { own }))
+    Ok((named:, own: if of_self is Some(_) { of_self } else { own }))
 }
 
 /// What the item of `module` named at `token`, of the path at `node`, stands for, as

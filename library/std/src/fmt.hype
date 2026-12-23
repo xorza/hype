@@ -21,7 +21,7 @@ pub trait Show {
                         comptime for f in v.fields {
                             out.put(if is_bare { "(" } else { ", " })
                             is_bare = false
-                            comptime if !v.has_one_field {
+                            comptime if v.fields.len() != 1 {
                                 out.write("${f.name}: ")
                             }
                             out.write("${a.get(f)}")

@@ -1,7 +1,7 @@
 //! What a body does with what is read of a type as it is compiled: loops over its fields, and
 //! values and fields read by them.
 
-use syntax::{Node, NodeId, NodeList, TokenId};
+use syntax::{IntType, Node, NodeId, NodeList, TokenId};
 
 use crate::check::{Checker, Expect, FieldName, FieldsOf, LoopFrame};
 use crate::hir::{BindingId, Expr, ExprId};
@@ -20,6 +20,7 @@ impl Checker<'_> {
         match reflected {
             Reflected::Text(text) => self.constant(Value::Str(text), self.text_ref, node),
             Reflected::Bool(holds) => self.constant(Value::Bool(holds), self.bool, node),
+            Reflected::Index(index) => self.counted(index, node),
             Reflected::Type(_)
             | Reflected::Fields(_)
             | Reflected::Field { .. }
@@ -29,6 +30,34 @@ impl Checker<'_> {
                 self.error_expr(node)
             }
         }
+    }
+
+    /// `count` as a `usize`, a constant written at `node`.
+    fn counted(&mut self, count: u32, node: NodeId) -> ExprId {
+        let ty = self.names.intern(TyKind::Int(IntType::Usize));
+        let value = Value::int(IntType::Usize, u64::from(count), false).expect("a `u32` fits");
+        self.constant(value, ty, node)
+    }
+
+    /// `base.len()`, where `base` is the fields or the variants of a type: how many there are.
+    pub(super) fn reflected_len(
+        &mut self,
+        base: NodeId,
+        name: TokenId,
+        args: NodeList,
+        node: NodeId,
+    ) -> Option<ExprId> {
+        if self.names.token_text(name) != "len" || !args.is_empty() {
+            return None;
+        }
+        let count = match self.names.reflected(base)? {
+            Ok(of) => self.names.reflected_len(of)?,
+            Err(reported) => Err(reported),
+        };
+        Some(match count {
+            Ok(count) => self.counted(count, node),
+            Err(Reported(())) => self.error_expr(node),
+        })
     }
 
     /// `comptime for name in iterable { … }`, at `node`: its body once for each field or

@@ -120,8 +120,10 @@ enum Shape { Dot, Circle(r: f32), Rect(w: f32, h: f32) }
 fn variants[E]()
         uses Out {
     comptime for v in E.variants {
-        print("${v.name} ${v.has_one_field}")
+        print("${v.index} ${v.name} ${v.fields.len()}")
     }
+    comptime COUNT = E.variants.len()
+    print(COUNT)
 }
 
 fn is_named[T](name: &Str) -> bool {

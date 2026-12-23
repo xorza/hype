@@ -49,7 +49,7 @@ pub fn given(checker: &mut Checker, expr: ExprId, expect: Expect, lend: Borrow) 
                 Some(.Ref(mutability:, ..)) => mutability,
                 _ => Mutability.Mutable,
             }
-            if reach.is_none() && mutability == Mutability.Mutable {
+            if reach is None && mutability == Mutability.Mutable {
                 return expr
             }
             let place = checker.push(Expr.Deref(expr), pointee, node)

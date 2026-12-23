@@ -52,7 +52,7 @@ struct Arms {
 impl Arms {
     /// Those from `at` on the stack on may leave the type no value, where none before do.
     fn loop_ends(self: &mut Self, at: usize) {
-        if self.looped.is_none() {
+        if self.looped is None {
             self.looped = Some(at)
         }
     }
@@ -187,7 +187,7 @@ pub fn match_(
         ty: None,
         looped: None,
     )
-    let is_known = arm_list(checker, &mut run, arms).is_ok()
+    let is_known = arm_list(checker, &mut run, arms) is Ok(_)
     let Arms(ty:, looped:, ..) = run.move()
     mut pats: Vec[PatId] = Vec.new(checker.heap)
     for nth in 0..values.len() {
@@ -355,7 +355,7 @@ fn arm(
     checker.names.leave(scope)
     let value_ty = checker.ty(value)
     if !(checker.kind(value_ty) is .NeverTy | .Error) {
-        if run.ty.is_none() {
+        if run.ty is None {
             run.ty = Some(value_ty)
         }
         if run.expect == Expect.Anything {
@@ -423,7 +423,7 @@ pub fn if_else(
     let scope = checker.names.locals_mark()
     let cond = condition_of(checker, condition, Names.Read)
     // With no `else` there is no value where the condition does not hold.
-    let then = checker.expr(then, if last.is_some() { expect } else { Expect.Discard })
+    let then = checker.expr(then, if last is Some(_) { expect } else { Expect.Discard })
     checker.names.leave(scope)
     let other = last else {
         let expr = Expr.If(cond:, then:, otherwise: None)
@@ -557,7 +557,7 @@ pub fn return_(checker: &mut Checker, value: Option[NodeId], node: NodeId) -> Ex
         Some(value) => Some(checker.expr(value, Expect.Returned(checker.ret))),
         None => None,
     }
-    if value.is_none() && !(checker.kind(checker.ret) is .Unit | .Error) {
+    if value is None && !(checker.kind(checker.ret) is .Unit | .Error) {
         let at = checker.names.at(node)
         checker.names
             .error(SemaError.Mismatch(expected: checker.ret, found: checker.unit, at:))

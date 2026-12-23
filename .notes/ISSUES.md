@@ -9,8 +9,6 @@
 
 - `editors/check_grammars.py` fails 8 files: the grammars of a `.hir` and a `.mir` do not read a function's full name,
   `corpus.lib/main.f` or `main.<main.Loud as main.Destroy>.destroy`, as in `tests/check/tests.hir` and `tests/mir/effects.mir`.
-- A pattern that names a `comptime` binding in scope, `x is .Variant(variant: ABSENT, ..)`, binds a new `ABSENT` that every
-  value matches, and nothing says so.
 - An `IntoIterator` impl with `IntoIter = i32` checks until used in a loop. A type that implements both iteration
   traits can give [different sequences](research/2026-12-23-language-cases.md#iteration) in a loop and through `into_iter()`.
 - Adding an inherent method can [change an existing call](research/2026-12-23-language-cases.md#method-lookup) to a

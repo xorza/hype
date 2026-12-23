@@ -100,7 +100,7 @@ pub fn item(f: &mut Formatter, id: NodeId) {
             f.word(TokenKind.KwFn)
             f.take(TokenKind.Ident)
             write_generics(f, generics)
-            write_params(f, params, variadic.is_some())
+            write_params(f, params, variadic is Some(_))
             returned(f, ret, from)
             f.close(mark, None)
             if !used_effects.is_empty() {

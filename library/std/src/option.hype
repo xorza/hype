@@ -18,17 +18,6 @@ impl[T: Eq] Eq for Option[T] { }
 impl[T: Show] Show for Option[T] { }
 
 impl[@must_close T] Option[T] {
-    pub fn is_some(self: &Self) -> bool {
-        match *self {
-            Some(_) => true,
-            None => false,
-        }
-    }
-
-    pub fn is_none(self: &Self) -> bool {
-        !self.is_some()
-    }
-
     /// The value lent, where there is one.
     pub fn as_ref(self: &Self) -> Option[&T] {
         match self {

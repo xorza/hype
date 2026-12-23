@@ -124,7 +124,7 @@ pub fn effect_of_pair(program: &Program, ty: TyId) -> Option[DefId] {
 pub fn fn_written_count(program: &Program, params: TysId) -> usize {
     let params = program.ty_lists.get(params)
     mut count = params.len()
-    while count > 0 && effect_of_pair(program, params[count - 1]).is_some() {
+    while count > 0 && effect_of_pair(program, params[count - 1]) is Some(_) {
         count -= 1
     }
     count

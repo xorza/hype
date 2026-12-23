@@ -411,7 +411,7 @@ fn closure_value(
     }
     let value = checker.push(Expr.Struct(inits), closure_ty, node)
     // One a `Box` is made of is held to what the `Box` is taken as.
-    if taken.ty.is_some() {
+    if taken.ty is Some(_) {
         crosses(checker, closure_ty, taken.fn_ty.threads, node)
     }
     let value = match taken.ty, taken.env {
@@ -524,7 +524,7 @@ pub fn capture(checker: &mut Checker, binding: BindingId, node: NodeId) {
     for back in 0..checker.closure_frames.len() {
         let nth = checker.closure_frames.len() - 1 - back
         let frame = &checker.closure_frames[nth]
-        if (binding.index() >= frame.first || frame.captured(binding).is_some()) {
+        if (binding.index() >= frame.first || frame.captured(binding) is Some(_)) {
             return
         }
         // What is passed for an effect is copied, whatever a `move` says.

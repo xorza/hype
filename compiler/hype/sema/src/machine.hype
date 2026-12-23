@@ -183,7 +183,7 @@ impl Machine {
         }
         // Where the effects `main` uses are implemented, each of no bytes.
         let implementation = self.memory.data(&[])
-        if self.enter(program, entry).is_err() {
+        if self.enter(program, entry) is Err(_) {
             let at = program.def_location(instance(program, entry).def)
             return Outcome.TooDeep(at)
         }
@@ -384,7 +384,7 @@ impl Machine {
                         let callee = instance(program, callee).def
                         return Some(Outcome.Extern(ExternCall.Function(callee)))
                     }
-                    if self.enter(program, callee).is_err() {
+                    if self.enter(program, callee) is Err(_) {
                         return Some(Outcome.TooDeep(node_at(program, frame, block.node)))
                     }
                     let callee_mir = program.mir(callee)
@@ -590,7 +590,7 @@ impl Machine {
         let raw = self.memory.read(at, scalar.size())?
         let is_valid = match scalar {
             .Bool => raw <= 1,
-            .Char => char_of(raw).is_some(),
+            .Char => char_of(raw) is Some(_),
             .Int(..) | .Float(..) | .Pointer | .Unit => true,
         }
         if !is_valid {

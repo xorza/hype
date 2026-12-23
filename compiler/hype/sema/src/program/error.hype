@@ -49,6 +49,9 @@ pub enum SemaError {
     GlobalBinding(at: Location),
     /// A declaration of a name the language declares. `at` is the name.
     ReservedName(at: Location),
+    /// A pattern that binds, at `at`, the name of a value known as the program is compiled, which
+    /// is declared at `declared`.
+    ConstantInPattern(at: Location, declared: Location),
     /// A second declaration of a name among those declared together: the items and the
     /// `use`s of a module, the fields of a struct, the parameters of a function. `at` is the
     /// name.
@@ -899,7 +902,13 @@ impl FallibleForm {
 
 /// What a program reads something of as it is compiled.
 @derive(Copy, Eq)
-pub enum Reflecting { Ty, Field, Variant }
+pub enum Reflecting {
+    Ty,
+    Field,
+    Variant,
+    /// The fields or the variants of a type.
+    List,
+}
 
 /// A kind of thing a place takes.
 @derive(Copy, Eq)
@@ -969,6 +978,17 @@ impl SemaError {
                 ),
                 location: at,
             ),
+            .ConstantInPattern(at:, declared:) => {
+                notes = note(program, "declared here", declared)
+                let name = text_at(program, at)
+                (
+                    message: String.from(
+                        program.heap,
+                        "`${name}` is a constant, and a name in a pattern is a new one: compare with it, as `n if n == ${name}` does, or give what is bound another name",
+                    ),
+                    location: at,
+                )
+            },
             .Redeclared(at:, first:) => {
                 notes = note(program, "declared here", first)
                 (
@@ -1277,7 +1297,8 @@ impl SemaError {
                         let is_thread = (match is_thread {
                             Some(each) => LangItem.thread_trait(each),
                             None => None,
-                        }).is_some()
+                        }) is
+                            Some(_)
                         // What such a type hides, it says itself.
                         let says = match program.types[self_ty] {
                             .Fn(..) | .Dyn(..) if is_thread => {
@@ -2070,13 +2091,15 @@ impl SemaError {
                     .Ty => "a type",
                     .Field => "a field of a type",
                     .Variant => "a variant of a type",
+                    .List => "a list of fields or of variants",
                 }
                 let has = match what {
                     .Ty => {
                         "`name`, `fields`, `variants`, `is_copy`, `is_enum` and `is_number` are read of one"
                     },
                     .Field => "`name` and `type` are read of one",
-                    .Variant => "`name`, `fields` and `has_one_field` are read of one",
+                    .Variant => "`name`, `index` and `fields` are read of one",
+                    .List => "`len()` counts one, and a `comptime for` goes through it",
                 }
                 (
                     message: String.from(

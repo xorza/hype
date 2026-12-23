@@ -179,7 +179,7 @@ pub fn expression(f: &mut Formatter, id: NodeId, place: Place) -> Option[Mark] {
             value(f, given)
             f.space()
             f.word(TokenKind.KwCatch)
-            f.word(if name.is_some() { TokenKind.Ident } else { TokenKind.Underscore })
+            f.word(if name is Some(_) { TokenKind.Ident } else { TokenKind.Underscore })
             return Some(block(f, handler, Place.Value))
         },
         .Try(..) | .Call(..) | .Bracket(..) | .Field(..) => postfix(f, id),
@@ -265,7 +265,7 @@ fn named_value(f: &mut Formatter, name: TokenId, value: NodeId) -> Option[Mark] 
     }
     let is_short = f.node(value) == Node.Name &&
         token_text(tokens, f.text, name) == token_text(tokens, f.text, written) &&
-        f.text[tokens.get(name).start..tokens.get(written).start].find('/').is_none()
+        f.text[tokens.get(name).start..tokens.get(written).start].find('/') is None
     if !is_short {
         return assigned(f, TokenKind.Colon, value)
     }
@@ -527,7 +527,7 @@ fn postfix(f: &mut Formatter, id: NodeId) {
     f.links.as_mut_slice()[start..end].reverse()
     let first_dot = first_dot(f, start, base)
 
-    let mark = first_dot.is_some().then(|| f.open())
+    let mark = (first_dot is Some(_)).then(|| f.open())
     value(f, base)
     mut tail: Option[Mark] = None
     for at in start..end {
@@ -570,9 +570,9 @@ fn first_dot(f: &Formatter, start: usize, base: NodeId) -> Option[usize] {
     mut first: Option[usize] = None
     mut count = 0_usize
     for at in start..end {
-        if dot_name(f, at).is_some() && is_call(f, at + 1) {
+        if dot_name(f, at) is Some(_) && is_call(f, at + 1) {
             count += 1
-            if first.is_none() {
+            if first is None {
                 first = Some(at)
             }
         }
@@ -588,12 +588,12 @@ fn first_dot(f: &Formatter, start: usize, base: NodeId) -> Option[usize] {
     } else {
         None
     }
-    if name.is_none() || !is_type_name(f, name?) {
+    if name is None || !is_type_name(f, name?) {
         return Some(first)
     }
     // The next dot after the function's call; there is one, the second method's.
     for at in first + 2..end {
-        if dot_name(f, at).is_some() {
+        if dot_name(f, at) is Some(_) {
             return Some(at)
         }
     }
@@ -658,7 +658,7 @@ fn piece(f: &mut Formatter, piece: NodeId) {
             f.is_in_subst = true
             value(f, given)
             f.is_in_subst = is_in_subst
-            if spec.is_some() {
+            if spec is Some(_) {
                 f.take(TokenKind.FmtSpec)
             }
             f.take(TokenKind.SubstClose)

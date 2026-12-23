@@ -131,18 +131,13 @@ impl Resolver<'_> {
                 let found = match read {
                     "name" => Some(Reflected::Text(self.program.variant_symbol(of, nth))),
                     "fields" => Some(Reflected::Fields(FieldsIn::Variant { of, nth })),
-                    "has_one_field" => {
-                        let fields = self.program.variant_fields(of, nth);
-                        Some(Reflected::Bool(fields.len() == 1))
-                    }
+                    "index" => Some(Reflected::Index(nth)),
                     _ => None,
                 };
                 (Reflecting::Variant, found)
             }
-            Reflected::Fields(_)
-            | Reflected::Variants(_)
-            | Reflected::Text(_)
-            | Reflected::Bool(_) => {
+            Reflected::Fields(_) | Reflected::Variants(_) => (Reflecting::List, None),
+            Reflected::Text(_) | Reflected::Bool(_) | Reflected::Index(_) => {
                 return Err(self.error(SemaError::Unsupported { at }));
             }
         };
@@ -203,6 +198,15 @@ impl Resolver<'_> {
         }
         let name = self.symbol(name);
         Ok(Turns { name, first, count })
+    }
+
+    /// How many the list `of` holds, the fields or the variants of a type.
+    pub(crate) fn reflected_len(&mut self, of: Reflected) -> Option<Result<u32, Reported>> {
+        match of {
+            Reflected::Fields(of) => Some(self.reflected_field_count(of)),
+            Reflected::Variants(of) => Some(self.reflected_variant_count(of)),
+            _ => None,
+        }
     }
 
     /// Whether the condition of a `comptime if`, declared as `def`, holds: computed where the

@@ -81,7 +81,7 @@ impl Collector {
                     if is_alone && LangMarker.read(ast, text, markers[0]) == LangMarker.Bare {
                         mark = ImplMark.Lang
                     } else if !is_alone ||
-                            implemented.is_none() ||
+                            implemented is None ||
                             !is_default(ast, text, markers[0]) {
                         // One `@default` is of an effect, which its header tells.
                         other = Some(markers[0])
@@ -211,7 +211,7 @@ impl Collector {
         // `value.drop()` is the language's on every type, so no type declares it; a lang item
         // alone declares the name it stands for, and one whose marker is wrong is reported.
         if lang == Ok(None) &&
-                ((Builtin.from_name(name_text).is_some() ||
+                ((Builtin.from_name(name_text) is Some(_) ||
                     (parent != Parent.Module && name_text == "drop"))) {
             self.program.errors.push(SemaError.ReservedName(at))
             return

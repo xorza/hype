@@ -361,7 +361,7 @@ pub unsafe fn print(console: isize, text: &Str) -> Result[(), IoError] {
             len += 1
         }
         // A character of two units is written whole.
-        if unit.is_some() && (len < room - 1 || left.is_inside_character()) {
+        if unit is Some(_) && (len < room - 1 || left.is_inside_character()) {
             continue
         }
         mut written = 0_usize
@@ -379,7 +379,7 @@ pub unsafe fn print(console: isize, text: &Str) -> Result[(), IoError] {
             }
             written += usize.from(count)
         }
-        if unit.is_none() {
+        if unit is None {
             return Ok(())
         }
         len = 0

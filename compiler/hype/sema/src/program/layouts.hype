@@ -194,7 +194,7 @@ pub fn prepare(program: &mut Program, mir: &Mir, def: DefId) {
 /// once, among the errors from `errors` on.
 fn prepare_ty(program: &mut Program, ty: TyId, def: DefId, errors: usize) {
     fill(program, ty)
-    if !is_concrete(program, ty) || layout(program, ty).is_some() || has_reported(program, ty) {
+    if !is_concrete(program, ty) || layout(program, ty) is Some(_) || has_reported(program, ty) {
         return
     }
     let said = &program.errors.as_slice()[errors..]
@@ -345,8 +345,8 @@ fn has_reported(program: &Program, ty: TyId) -> bool {
         .Tuple(fields) => program.tuples
             .get(fields)
             .iter()
-            .any(|field| layout(program, field.ty).is_none() && has_reported(program, field.ty)),
-        .ArrayTy(elem:, ..) => layout(program, elem).is_none() && has_reported(program, elem),
+            .any(|field| layout(program, field.ty) is None && has_reported(program, field.ty)),
+        .ArrayTy(elem:, ..) => layout(program, elem) is None && has_reported(program, elem),
         _ => false,
     }
 }

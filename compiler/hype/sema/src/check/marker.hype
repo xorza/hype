@@ -146,15 +146,13 @@ pub fn marker_read(
         let marker = checker.names.program.markers[nth]
         let at = checker.names.at(node)
         match checker.names.program.comptime_value(marker, at, &[]) {
-            Ok(computed) => if computed.ty == ty && found.is_none() {
-                found = Some(marker)
-            } else { },
+            Ok(computed) => if computed.ty == ty && found is None { found = Some(marker) } else { },
             Err(_) => return Some(checker.error_expr(node)),
         }
     }
     Some(match asked, found {
         .Whether, _ => {
-            let holds = Value.Bool(found.is_some())
+            let holds = Value.Bool(found is Some(_))
             constant(checker, holds, checker.bool_ty, node)
         },
         .Value, Some(marker) => comptime_value(checker, marker, node),

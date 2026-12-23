@@ -8,5 +8,5 @@ dependencies = (std: (path: "../library/std"))
 use std.iter.Iterator
 
 fn main() {
-    "abc".split("").next().is_some().drop()
+    ("abc".split("").next() is Some(_)).drop()
 }

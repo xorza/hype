@@ -126,7 +126,7 @@ pub fn result_borrows(program: &Program, fn_ty: FnTy, first: usize, out: &mut Ve
     for nth in 0..params.len() {
         let is_reference = program.types[params[nth]] is .Ref(..)
         let is_source = if named.is_empty() {
-            is_reference && effect_of_pair(program, params[nth]).is_none()
+            is_reference && effect_of_pair(program, params[nth]) is None
         } else {
             named.contains(&nth)
         }

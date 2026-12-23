@@ -734,7 +734,7 @@ impl Checker {
             return None
         }
         let program = &mut *self.names.program
-        if program.hir_dump.is_some() {
+        if program.hir_dump is Some(_) {
             mut text = replace(&mut program.hir_dump, None) else unreachable()
             hir.dump(program, def, signature.ret, &mut text)
             program.hir_dump = Some(text.move())
@@ -898,7 +898,7 @@ impl Checker {
                     }
                     for arm in self.lists.get(list) {
                         let (pats:, is_guarded:) = match self.exprs[*arm] {
-                            .Arm(pats:, guard:, ..) => (pats:, is_guarded: guard.is_some()),
+                            .Arm(pats:, guard:, ..) => (pats:, is_guarded: guard is Some(_)),
                             _ => panic("a match's arms are arms"),
                         }
                         arms.push(Arm(pats: self.pat_lists.get(pats), is_guarded:))
@@ -1167,7 +1167,7 @@ impl Checker {
     pub fn declare(self: &mut Self, token: TokenId, ty: TyId, mutability: Mutability) -> BindingId {
         let binding = self.push_binding(token, ty, mutability)
         // The language's name stays the language's.
-        if self.names.declarable(token).is_ok() {
+        if self.names.declarable(token) is Ok(_) {
             let name = self.bindings[binding].name
             self.names.declare_local(name, Local.Binding(binding))
         }
@@ -1403,7 +1403,7 @@ impl Checker {
             _ => { return None },
         }
         let name = self.names.symbol(self.names.first_token(base))
-        if self.names.local(name).is_some() {
+        if self.names.local(name) is Some(_) {
             return None
         }
         imported_module(&self.names, name)
@@ -1421,7 +1421,7 @@ impl Checker {
                 let token = self.names.first_token(node)
                 let name = self.names.symbol(token)
                 // `None` is a value, and `Some` a variant called.
-                if (self.names.local(name).is_some() || is_lang_variant(&self.names, token)) {
+                if (self.names.local(name) is Some(_) || is_lang_variant(&self.names, token)) {
                     return None
                 }
                 let named = name_with_args(&mut self.names, token, node)

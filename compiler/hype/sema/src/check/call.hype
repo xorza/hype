@@ -11,7 +11,9 @@ use check.number.{conversion, is_integer, wrapping, wrapping_op}
 use check.place.{
     box_get, boxed, changeable, fn_field, place, reach, taken_in_guard, through_references,
 }
-use check.reflection.{field_by_name, get, holds_fields, payload_field, variant_of_name}
+use check.reflection.{
+    field_by_name, get, holds_fields, payload_field, reflected_len, variant_of_name,
+}
 use check.traits.{has_bound_method, oblige, trait_call, trait_method}
 use collections.id.Run
 use hir.{Borrow, Expr, ExprId}
@@ -241,7 +243,7 @@ pub fn push_args(
             Err(reported) => result = Err(reported),
         }
     }
-    if result.is_err() {
+    if result is Err(_) {
         checker.arg_stack.truncate(mark)
     }
     result
@@ -305,6 +307,9 @@ pub fn call(
         .Field(base:, name:) => {
             if marker_read(checker, base, name, args, node) is Some(read) {
                 return read
+            }
+            if reflected_len(checker, base, name, args, node) is Some(len) {
+                return len
             }
             if checker.module_before_dot(base) is Some(module) {
                 match member_with_args(&mut checker.names, module, name, callee) {
@@ -431,7 +436,7 @@ fn call_on_type(
     match owner {
         Ok((owner: .Adt(owner), stated: written)) => {
             if checker.names.program.defs[owner].kind == DefKind.Enum &&
-                    enum_variants(&mut checker.names, owner).is_ok() {
+                    enum_variants(&mut checker.names, owner) is Ok(_) {
                 let symbol = checker.names.symbol(name)
                 let variant = match checker.names.program.variant_indices.get(
                     &MemberKey(def: owner, name: symbol),
@@ -535,7 +540,7 @@ fn function_of_type(
             Err(checker.names.error(SemaError.NoMethod(of:, at:)))
         }
     }
-    if found.is_err() {
+    if found is Err(_) {
         forget_args(checker, owner_args)
     }
     found
@@ -804,7 +809,7 @@ pub fn call_function(
         warn(checker.names.program, Warning(kind: WarningKind.NotImplemented, at:))
     }
     // A method's `self` is no argument that is written.
-    let first = if receiver.is_some() { 1_usize } else { 0 }
+    let first = if receiver is Some(_) { 1_usize } else { 0 }
     let param_count = match signature {
         Ok(signature) => { written_count(checker.names.program, signature) - first },
         Err(_) => args.len(),
@@ -831,7 +836,7 @@ pub fn call_function(
             .drop()
     }
     // What is reported says why nothing states an argument.
-    if (signature.is_err() || !is_counted) {
+    if (signature is Err(_) || !is_counted) {
         forget_args(checker, instance)
     }
     let boxed = match signature {

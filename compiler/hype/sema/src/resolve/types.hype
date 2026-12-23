@@ -98,7 +98,7 @@ pub fn ty_behind(
             return resolver.intern(TyKind.Param(ParamTy(index:, name:, marks:)))
         }
         return match reflected {
-            Ok(ty) => if written.is_some() {
+            Ok(ty) => if written is Some(_) {
                 not_generic(resolver, node)
             } else {
                 stands(resolver, ty, behind, node)
@@ -128,7 +128,7 @@ pub fn ty_behind(
             resolver.name_of_item(token)
         },
         .Field(base:, name:) => if is_type_name(resolver, base) {
-            if written.is_some() {
+            if written is Some(_) {
                 return not_generic(resolver, node)
             }
             let of = ty_behind(resolver, base, visibility, Behind.Mark)
@@ -152,7 +152,7 @@ pub fn ty_behind(
             }
             if resolver.program.defs[def].kind == DefKind.TypeName {
                 held_to(resolver, visibility, def, base)
-                if written.is_some() {
+                if written is Some(_) {
                     return not_generic(resolver, node)
                 }
                 let ty = named_ty(resolver, def)
@@ -164,7 +164,7 @@ pub fn ty_behind(
     if named == Ok(Named.Builtin(Builtin.ArrayTy)) {
         return array_ty(resolver, written, visibility, node)
     }
-    if written.is_some() && named.is_ok() {
+    if written is Some(_) && named is Ok(_) {
         return not_generic(resolver, node)
     }
     let ty = match named {
@@ -343,7 +343,7 @@ fn param_ty(
     written: Option[NodeList],
     node: NodeId,
 ) -> TyId {
-    if written.is_some() {
+    if written is Some(_) {
         return not_generic(resolver, node)
     }
     match param.kind {
@@ -419,8 +419,8 @@ fn is_type_name(resolver: &mut Resolver, node: NodeId) -> bool {
     }
     let token = resolver.first_token(node)
     let symbol = resolver.symbol(token)
-    resolver.generic_named(symbol).is_some() ||
-        resolver.self_of.is_some() &&
+    resolver.generic_named(symbol) is Some(_) ||
+        resolver.self_of is Some(_) &&
             Builtin.from_name(resolver.token_text(token)) == Some(Builtin.SelfType)
 }
 
@@ -486,7 +486,7 @@ fn adt_ty(
         Ok(())
     }
     for nth in 0..count {
-        if result.is_err() {
+        if result is Err(_) {
             break
         }
         let param = resolver.program.generic_params[params.start() + nth]

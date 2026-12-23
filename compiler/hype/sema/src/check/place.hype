@@ -135,7 +135,7 @@ pub fn reference(
 pub fn deref(checker: &mut Checker, operand: NodeId, node: NodeId) -> ExprId {
     mut reference = place(checker, operand, Expect.Anything)
     let ty = checker.ty(reference)
-    if boxed(checker, ty).is_some() {
+    if boxed(checker, ty) is Some(_) {
         if box_get(checker, reference) is Some(value) {
             reference = value
         }
@@ -293,7 +293,7 @@ fn changeable_from(
     at: Location,
 ) {
     mut changed: Option[BindingId] = None
-    while changed.is_none() {
+    while changed is None {
         match checker.exprs[expr] {
             .Field(base:, ..) | .Index(base:, ..) | .Slice(base:, ..) => { expr = base },
             .Deref(reference) => {
@@ -432,7 +432,7 @@ pub fn field_of(checker: &mut Checker, mut base: ExprId, name: FieldName, node: 
 /// its `Index` gives. Where `base` names an item, the brackets are its generic
 /// arguments, which only a call or a dot takes yet.
 pub fn index(checker: &mut Checker, base: NodeId, args: NodeList, node: NodeId) -> ExprId {
-    if checker.named_before_dot(base).is_some() {
+    if checker.named_before_dot(base) is Some(_) {
         return checker.unsupported(node)
     }
     mut base = place(checker, base, Expect.Anything)

@@ -6,5 +6,5 @@ dependencies = (std: (path: "../library/std"))
 //- main
 // A base with no digits for all its values.
 fn main() {
-    '1'.digit(37).is_some().drop()
+    ('1'.digit(37) is Some(_)).drop()
 }

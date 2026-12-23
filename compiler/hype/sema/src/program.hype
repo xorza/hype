@@ -509,7 +509,7 @@ impl Program {
         assert(!self.is_checked)
         assert(from != to)
         let previous = self.packages[from].dependencies.insert(name, to)
-        assert(previous.is_none())
+        assert(previous is None)
     }
 
     /// Adds a module to a package, parsing its file. `path` is the module's path in the
@@ -544,7 +544,7 @@ impl Program {
             }
         }
         let previous = self.packages[package].modules.insert(path, module)
-        assert(previous.is_none())
+        assert(previous is None)
         module
     }
 
@@ -619,7 +619,7 @@ impl Program {
         }
         // Every body is checked, and one with an error reported, so what is not reached is
         // not asked for.
-        if reach_instances(self, roots.move(), RunBy.Executable).is_err() {
+        if reach_instances(self, roots.move(), RunBy.Executable) is Err(_) {
             self.assert_reported()
         }
     }
@@ -637,7 +637,7 @@ impl Program {
         coherence(&mut resolver)
         drop_in_place(&mut resolver)
         let nested = structs(&mut resolver)
-        if lang_shapes(&mut resolver).is_err() {
+        if lang_shapes(&mut resolver) is Err(_) {
             return None
         }
         trait_impls(&mut resolver)

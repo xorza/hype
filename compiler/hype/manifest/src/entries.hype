@@ -52,7 +52,7 @@ impl Reader {
                 self.error(ManifestError.UnknownKey(of:, at: key_at))
                 continue
             }
-            if find(read.as_slice(), key).is_some() {
+            if find(read.as_slice(), key) is Some(_) {
                 self.error(ManifestError.DuplicateKey(key_at))
                 continue
             }

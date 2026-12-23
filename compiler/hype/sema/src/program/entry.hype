@@ -183,7 +183,7 @@ fn entry_instance(
             _ => false,
         })
     let ends = entry_result(program, entry, signature.ret)
-    if (!is_taken || ends.is_none()) {
+    if (!is_taken || ends is None) {
         program.errors.push(SemaError.EntrySignature(entry:, at:))
     }
     match ends {
@@ -250,7 +250,7 @@ fn entry_result(program: &mut Program, entry: Entry, ret: TyId) -> Option[EntryR
 fn entry_error(program: &mut Program, entry: Entry, ty: TyId, at: Location) {
     let listed = [LangItem.Show, LangItem.MainFailed]
     for item in &listed {
-        if program.lang.get(*item).is_none() {
+        if program.lang.get(*item) is None {
             let by = LangUse.EntryError(entry)
             program.errors.push(SemaError.LangMissing(item: *item, by:, at:))
             return
@@ -262,7 +262,7 @@ fn entry_error(program: &mut Program, entry: Entry, ty: TyId, at: Location) {
     }
     let def = program.lang.get(LangItem.Show) else unreachable()
     let args = program.args.intern(&[Arg.Ty(ty)])
-    if solve(program, TraitRef(def:, args:), Run.new(0, 0)).is_err() {
+    if solve(program, TraitRef(def:, args:), Run.new(0, 0)) is Err(_) {
         program.errors.push(SemaError.EntryErrorHidden(entry:, ty:, at:))
     }
 }
@@ -321,7 +321,7 @@ fn start_tests(program: &mut Program, runs: &[TestRun]) -> Option[Tests] {
     let at = runs[0].def
     let listed = [LangItem.IsTest, LangItem.NoTest]
     for item in &listed {
-        if program.lang.get(*item).is_none() {
+        if program.lang.get(*item) is None {
             let by = LangUse.Test
             let at = program.def_location(at)
             program.errors.push(SemaError.LangMissing(item: *item, by:, at:))

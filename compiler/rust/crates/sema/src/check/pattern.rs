@@ -723,7 +723,7 @@ impl Checker<'_> {
                 return self.push_pat(Pat::Wild, self.error, node);
             }
             let name = self.names.symbol(token);
-            if self.is_redeclared(name, token) {
+            if self.names.is_constant_refused(token) || self.is_redeclared(name, token) {
                 return self.push_pat(Pat::Wild, self.error, node);
             }
             self.pat_names.push(PatName { name, token });
@@ -879,6 +879,9 @@ impl Checker<'_> {
     /// the binding the first side gave the name.
     /// What is behind a reference is bound as a reference to it.
     fn bind(&mut self, token: TokenId, mutability: Mutability, part: Part, node: NodeId) -> PatId {
+        if self.names.is_constant_refused(token) {
+            return self.push_pat(Pat::Wild, self.error, node);
+        }
         let name = self.names.symbol(token);
         let (lent, ty) = self.bound_ty(token, mutability, part);
         // The innermost `|` past its first side decides what the name is.

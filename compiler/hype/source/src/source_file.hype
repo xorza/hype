@@ -93,7 +93,7 @@ impl SourceFile {
         let rest = &self.text()[start..self.text.len()]
         mut chars = rest.chars()
         mut col = 0_usize
-        while chars.next().is_some() && rest.len() - chars.as_str().len() <= offset - start {
+        while chars.next() is Some(_) && rest.len() - chars.as_str().len() <= offset - start {
             col += 1
         }
         LineCol(line: low, col:)

@@ -308,6 +308,9 @@ impl Checker<'_> {
                 if let Some(read) = self.marker_read(base, name, args, node) {
                     return read;
                 }
+                if let Some(len) = self.reflected_len(base, name, args, node) {
+                    return len;
+                }
                 if let Some(module) = self.module_before_dot(base) {
                     self.names
                         .member_with_args(module, name, callee)

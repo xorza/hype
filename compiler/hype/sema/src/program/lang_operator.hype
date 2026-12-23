@@ -130,7 +130,7 @@ impl LangOperator {
         let is_int = ty is .Int(..)
         let is_float = ty is .Float(..)
         match self {
-            .Show => PieceKind.of(ty).is_some(),
+            .Show => PieceKind.of(ty) is Some(_),
             .Cmp => is_int || ty == TyKind.Char,
             .Parse => is_int || is_float,
             .Neg => match ty {
@@ -154,8 +154,8 @@ fn an_operator_is_found_by_its_method() {
         let method = operator.method() else { continue }
         assert(LangOperator.find(method.item, method.name) == Some(*operator))
     }
-    assert(LangOperator.find(LangItem.Eq, "add").is_none())
-    assert(LangOperator.find(LangItem.OptionTy, "add").is_none())
+    assert(LangOperator.find(LangItem.Eq, "add") is None)
+    assert(LangOperator.find(LangItem.OptionTy, "add") is None)
 }
 
 @test

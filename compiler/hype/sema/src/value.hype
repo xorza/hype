@@ -163,7 +163,7 @@ fn escape(c: char, out: &mut Writer) {
 fn int_shows(heap: Heap, name: &Str, magnitude: u64, is_negative: bool, expected: Option[&Str]) {
     match int_value(named(name), magnitude, is_negative) {
         Some(value) => shows(heap, value, false, expected else { panic("the type holds it") }),
-        None => assert(expected.is_none()),
+        None => assert(expected is None),
     }
 }
 
@@ -210,9 +210,9 @@ fn a_float_is_the_nearest_its_type_holds(heap: Heap) {
     float_shows(heap, FloatType.F32, "5", false, "5.0")
     // The largest `f32` is 3.4028235e38, and the largest `f64` 1.7976931348623157e308.
     float_shows(heap, FloatType.F32, "3.4028235e38", false, "3.4028235e38")
-    assert(float_value(FloatType.F32, "3.5e38", false).is_none())
+    assert(float_value(FloatType.F32, "3.5e38", false) is None)
     float_shows(heap, FloatType.F64, "3.5e38", false, "3.5e38")
-    assert(float_value(FloatType.F64, "1.8e308", true).is_none())
+    assert(float_value(FloatType.F64, "1.8e308", true) is None)
     // Past the smallest is zero, which the type holds.
     float_shows(heap, FloatType.F64, "1e-999", true, "-0.0")
     // 0.1 is not exact, and each width rounds it for itself.

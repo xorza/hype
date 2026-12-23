@@ -200,7 +200,7 @@ impl Memory {
             let layout = layout(program, local.ty) else {
                 panic("a type in a checked body has a layout")
             }
-            if self.push(layout).is_err() {
+            if self.push(layout) is Err(_) {
                 self.leave(first)
                 fail Full()
             }
@@ -739,8 +739,8 @@ fn a_number_is_no_pointer_and_a_pointer_no_number(heap: Heap) {
     memory.write_pointer(second, start).drop()
     // Bytes that hold a number are a pointer to that address, which reaches no byte.
     let number = memory.read_pointer(start) catch _ { panic("a number is read as one") }
-    assert(memory.bytes(number, 1).is_err())
-    assert(memory.bytes(number, 0).is_ok())
+    assert(memory.bytes(number, 1) is Err(_))
+    assert(memory.bytes(number, 0) is Ok(_))
     // The start of a pointer past their own is none.
     assert(memory.read_pointer(place_in(&memory, a, 4)) == Err(Undefined.NoPointer))
     assert(memory.read_pointer(second) == Ok(start))

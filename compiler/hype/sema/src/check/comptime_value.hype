@@ -201,9 +201,9 @@ pub fn comptime_let(checker: &mut Checker, node: NodeId) -> ExprId {
     }
     let symbol = checker.names.symbol(name)
     // A type, or a field of one, is no value: the name stands for it.
-    if ty.is_none() {
+    if ty is None {
         match reflected(&mut checker.names, value) {
-            Some(Ok(.Text(..) | .Bool(..))) | None => { },
+            Some(Ok(.Text(..) | .Bool(..) | .Index(..))) | None => { },
             Some(reflected) => {
                 match checker.names.declarable(name), reflected {
                     Ok(()), Ok(reflected) => {
@@ -217,7 +217,7 @@ pub fn comptime_let(checker: &mut Checker, node: NodeId) -> ExprId {
         if head(&mut checker.names, value) is .Ty {
             let at = checker.names.at(value)
             checker.names.error(SemaError.TypeNameInBody(at)).drop()
-            if checker.names.declarable(name).is_ok() {
+            if checker.names.declarable(name) is Ok(_) {
                 let error = Local.Reflected(Reflected.Ty(checker.error))
                 checker.names.declare_local(symbol, error)
             }
@@ -230,7 +230,7 @@ pub fn comptime_let(checker: &mut Checker, node: NodeId) -> ExprId {
     checker.names.outer_scope(&mut checker.scope)
     // What is wrong with it is reported, and the name stands for it all the same.
     let _value = checker.names.program.comptime_value(def, at, checker.scope.as_slice())
-    if checker.names.declarable(name).is_ok() {
+    if checker.names.declarable(name) is Ok(_) {
         checker.names.declare_local(symbol, Local.Comptime(def))
     }
     constant(checker, Value.Unit, checker.unit, node)
@@ -336,7 +336,7 @@ fn readable(heap: Heap, bytes: &[u8]) -> String {
     mut at = 0_usize
     while at < bytes.len() {
         mut end = at + 1
-        while end < min(at + 4, bytes.len()) && Str.from_bytes(&bytes[at..end]).is_none() {
+        while end < min(at + 4, bytes.len()) && Str.from_bytes(&bytes[at..end]) is None {
             end += 1
         }
         match Str.from_bytes(&bytes[at..end]) {

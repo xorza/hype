@@ -134,7 +134,7 @@ fn import_one(resolver: &mut Resolver, at: Location) {
         }
     }
 
-    if resolver.declarable(last).is_err() {
+    if resolver.declarable(last) is Err(_) {
         return
     }
     if resolver.declared(name) is Some(first) {

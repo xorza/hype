@@ -40,7 +40,11 @@ pub fn kid(heap: Heap, this: &Str, args: &[&Str]) -> Result[u8, IoError]
         "files" => {
             mut room = [0_u8, 0, 0, 0]
             let count = In.read(&mut room)?
-            let seven = if unsafe { system.read(7, &mut room) }.is_err() { "none" } else { "there" }
+            let seven = if unsafe { system.read(7, &mut room) } is Err(_) {
+                "none"
+            } else {
+                "there"
+            }
             print("input ${count}, file 7 ${seven}")
         },
         "leave" => {

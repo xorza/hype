@@ -236,7 +236,9 @@ main.named[Shape](e: &Shape) -> bool
                 Variant Circle: Shape
                   r: Wild: f32
               Binding e: &Shape
-            Literal true: bool
+            Eq: bool
+              Literal 1: usize
+              Literal 1: usize
           then: Block: Never
             value: Return: Never
               Literal true: bool
@@ -249,7 +251,9 @@ main.named[Shape](e: &Shape) -> bool
                   w: Wild: f32
                   h: Wild: f32
               Binding e: &Shape
-            Literal false: bool
+            Eq: bool
+              Literal 2: usize
+              Literal 1: usize
           then: Block: Never
             value: Return: Never
               Literal true: bool
@@ -260,7 +264,9 @@ main.named[Shape](e: &Shape) -> bool
               Deref: &Shape
                 Variant Empty: Shape
               Binding e: &Shape
-            Literal false: bool
+            Eq: bool
+              Literal 0: usize
+              Literal 1: usize
           then: Block: Never
             value: Return: Never
               Literal true: bool
@@ -276,7 +282,9 @@ main.named[One](e: &One) -> bool
                 Variant Only: One
                   n: Wild: i32
               Binding e: &One
-            Literal true: bool
+            Eq: bool
+              Literal 1: usize
+              Literal 1: usize
           then: Block: Never
             value: Return: Never
               Literal true: bool

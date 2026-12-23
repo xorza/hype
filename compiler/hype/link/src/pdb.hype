@@ -159,7 +159,7 @@ fn info_stream(heap: Heap, id: &[u8]) -> File {
     for (name:, stream:) in &named {
         // The hash is cut to 16 bits, as Microsoft's own code has it.
         mut place = usize.from(hash(name.as_bytes())) & 0xffff & places.len() - 1
-        while places[place].is_some() {
+        while places[place] is Some(_) {
             place = (place + 1) % places.len()
         }
         places[place] = Some(NamedStream(name: names.len(), stream: *stream))
@@ -172,7 +172,7 @@ fn info_stream(heap: Heap, id: &[u8]) -> File {
     // Which places are taken, in one word, and which had a name that was removed, in none.
     mut taken = 0_usize
     for nth in 0..places.len() {
-        if places[nth].is_some() {
+        if places[nth] is Some(_) {
             taken |= 1 << nth
         }
     }
@@ -401,7 +401,7 @@ fn is_same_line(row: Row, other: Row) -> bool {
             Some(other) => place.line == other.line,
             None => false,
         },
-        None => other.place.is_none(),
+        None => other.place is None,
     }
 }
 

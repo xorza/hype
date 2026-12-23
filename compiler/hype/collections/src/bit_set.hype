@@ -126,5 +126,5 @@ fn a_set_holds_what_was_put_in_it(heap: Heap) {
     assert(other.contains(Id.new(129)))
     assert(!other.union(&set))
     other.clear()
-    assert(other.iter().next().is_none())
+    assert(other.iter().next() is None)
 }

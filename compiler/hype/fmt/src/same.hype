@@ -84,7 +84,7 @@ fn with_joined_derives(heap: Heap, dump: &Str) -> String {
     mut at = 0_usize
     while at < lines.len() {
         mut next = derive_at(lines, at)
-        let head_len = if next.is_some() { HEAD_LEN } else { 1_usize }
+        let head_len = if next is Some(_) { HEAD_LEN } else { 1_usize }
         for line in &lines[at..at + head_len] {
             append_line(&mut joined, *line)
         }
@@ -182,7 +182,7 @@ fn only_the_layout_and_the_order_of_uses_may_differ(heap: Heap) {
     let before = "use b // b\nuse a\nfn f() { g(1, 2) } // f"
     let ast = Ast.parse(heap, before)
     for after in &[before, "use a\nuse b // b\n\nfn f() {\n    g(\n1, 2,)\n} // f\n"] {
-        assert(difference(heap, &ast, before, *after).is_none())
+        assert(difference(heap, &ast, before, *after) is None)
     }
     // A value, a name, an argument, an item, a `use` moved past an item, a comment lost, one
     // written twice, and an error.

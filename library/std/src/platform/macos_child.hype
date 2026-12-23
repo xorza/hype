@@ -86,13 +86,13 @@ fn end_of(process: i32) -> Result[i32, IoError] {
     if queue < 0 {
         fail unsafe { macos.error() }
     }
-    if add(queue, kevent(u64.from(process), EVFILT_PROC, NOTE_EXIT)).is_ok() {
+    if add(queue, kevent(u64.from(process), EVFILT_PROC, NOTE_EXIT)) is Ok(_) {
         return Ok(queue)
     }
     // One that has ended is not found any more, so the queue is made readable by hand.
     let is_ended = unsafe { macos.error() } == IoError.Other(ESRCH)
     let added = add(queue, kevent(0, EVFILT_USER, NOTE_TRIGGER))
-    if is_ended && added.is_ok() {
+    if is_ended && added is Ok(_) {
         return Ok(queue)
     }
     let why = unsafe { macos.error() }

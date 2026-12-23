@@ -148,7 +148,7 @@ fn build(
 ) -> u8
         uses Fs, Out, Threads {
     mut packages = Vec.new(heap)
-    if output.is_some() {
+    if output is Some(_) {
         match asked.program(heap, folder) {
             Ok(package) => packages.push(package.move()),
             Err(error) => return not_read(heap, &error),
@@ -162,7 +162,7 @@ fn build(
     // Each is a program of its own, so an executable is the same bytes whether its package is built
     // alone or with the others.
     for package in packages.move() {
-        if build_package(heap, package.move(), target, output, debug_info).is_none() {
+        if build_package(heap, package.move(), target, output, debug_info) is None {
             return FAILURE
         }
     }

@@ -889,13 +889,13 @@ impl Borrowck {
         if self.is_given(position) {
             return ResultRule.Given
         }
-        if self.hidden_sources(position).is_some() {
+        if self.hidden_sources(position) is Some(_) {
             return ResultRule.Assoc
         }
         if self.signature.from != NO_POSITIONS {
             return ResultRule.From
         }
-        if operation_of(self.program, self.def).is_some() {
+        if operation_of(self.program, self.def) is Some(_) {
             return ResultRule.Operation
         }
         let sources = self.program.result_sources.get(self.signature.result_from)
@@ -1228,7 +1228,7 @@ impl Borrowck {
             Outlived.Use
         }
         let is_temporary = place.local.index() > self.mir.param_count &&
-            self.mir.locals[place.local].name.is_none()
+            self.mir.locals[place.local].name is None
         let ended = if is_temporary {
             Ended.Statement(self.location(self.node(at)))
         } else {

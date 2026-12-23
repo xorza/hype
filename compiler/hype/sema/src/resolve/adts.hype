@@ -163,7 +163,7 @@ fn read_fields(resolver: &mut Resolver, def: DefId) -> Result[Run, Reported] {
             let member = resolver.nth(members, nth)
             if resolver.node(member) is .Comptime(..) { Some(member) } else { None }
         }
-        if is_derived.is_some() {
+        if is_derived is Some(_) {
             break
         }
     }

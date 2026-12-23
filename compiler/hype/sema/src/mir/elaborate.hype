@@ -262,7 +262,7 @@ impl Elaborator {
             match block.terminator {
                 .Call(dest:, next:, ..) => {
                     let slot = &mut results[next.index()]
-                    assert(slot.is_none())
+                    assert(slot is None)
                     *slot = Some(dest)
                 },
                 _ => { },
@@ -378,12 +378,12 @@ impl Elaborator {
     ) -> Terminator {
         let has_flag = match path {
             Some(path) => {
-                self.flow.paths.with_inner(path).any(|inner| self.flag(inner).is_some())
+                self.flow.paths.with_inner(path).any(|inner| self.flag(inner) is Some(_))
             },
             None => false,
         }
         let cleared = if has_flag { path } else { None }
-        mut after = if cleared.is_some() {
+        mut after = if cleared is Some(_) {
             self.add(Added(cleared:, terminator: Terminator.Goto(next), node:))
         } else {
             next

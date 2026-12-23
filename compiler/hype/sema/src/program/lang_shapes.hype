@@ -777,7 +777,7 @@ fn each_lang_item_is_named_by_its_marker(heap: Heap) {
     assert(shapes.name(LangItem.OptionTy) == "Option")
     let wrong = ["Option", "options", ""]
     for name in &wrong {
-        assert(shapes.from_marker(*name).is_none())
+        assert(shapes.from_marker(*name) is None)
     }
     assert(shapes.variant_position(LangItem.ResultTy, "Ok") == 0)
     assert(shapes.variant_position(LangItem.ResultTy, "Err") == 1)

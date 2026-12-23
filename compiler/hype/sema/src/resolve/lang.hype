@@ -434,7 +434,7 @@ pub fn is_lang_target(resolver: &mut Resolver, ty: TyId) -> bool {
     let target = resolver.program.lang.get(LangItem.Target) else { return false }
     let is_target = resolver.program.types[ty] == TyKind.Adt(def: target, args: NO_ARGS)
     is_target &&
-        struct_fields(resolver, target).is_ok() &&
+        struct_fields(resolver, target) is Ok(_) &&
         is_lang_struct(resolver, LangItem.Target, target) &&
         is_read_enum(resolver, LangItem.Arch) &&
         is_read_enum(resolver, LangItem.Os)
@@ -443,7 +443,7 @@ pub fn is_lang_target(resolver: &mut Resolver, ty: TyId) -> bool {
 /// Whether the library has the enum `item`, of the shape the compiler builds it by.
 fn is_read_enum(resolver: &mut Resolver, item: LangItem) -> bool {
     let def = resolver.program.lang.get(item) else { return false }
-    enum_variants(resolver, def).is_ok() && is_lang_enum(resolver, item, def)
+    enum_variants(resolver, def) is Ok(_) && is_lang_enum(resolver, item, def)
 }
 
 /// Whether a marker is `@lang`, which the collector reads where items are declared.

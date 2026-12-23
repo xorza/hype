@@ -641,7 +641,7 @@ impl Parser {
     /// What follows `use`: names with dots between them, the last of which may be several in braces.
     fn use_path(self: &mut Self, start: usize) -> NodeId {
         let first = self.pos
-        if self.name().is_none() {
+        if self.name() is None {
             return self.error_line(start)
         }
         mut path = self.finish(first, Node.Name)
@@ -665,7 +665,7 @@ impl Parser {
 
     fn bare_name(self: &mut Self) -> NodeId {
         let start = self.pos
-        let node = if self.name().is_some() { Node.Name } else { Node.Error }
+        let node = if self.name() is Some(_) { Node.Name } else { Node.Error }
         self.finish(start, node)
     }
 
@@ -778,7 +778,7 @@ impl Parser {
     /// `from map` or `from (a, b)` after the type `ret` of a result, or nothing. `from` is a name
     /// anywhere else.
     pub fn from(self: &mut Self, ret: Option[NodeId]) -> NodeList {
-        if ret.is_none() || !self.at_word("from") {
+        if ret is None || !self.at_word("from") {
             return NO_NODES
         }
         self.skip()
@@ -823,7 +823,7 @@ impl Parser {
         let mark = self.scratch.len()
         while self.eat(TokenKind.Plus) {
             let start = self.pos
-            if self.name().is_none() {
+            if self.name() is None {
                 break
             }
             let name = self.finish(start, Node.Name)
@@ -915,7 +915,7 @@ impl Parser {
                 attributes: marks.attributes,
                 safety:,
                 generics:,
-                implemented: second.is_some().then(|| first),
+                implemented: (second is Some(_)).then(|| first),
                 ty: second else first,
                 items:,
             ),

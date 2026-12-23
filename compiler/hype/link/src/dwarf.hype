@@ -187,7 +187,7 @@ fn unit(heap: Heap, object: &Object, text: usize) -> File {
 
     for (function:, rows:) in object.functions_with_rows() {
         let place = rows[0].place
-        file.put_uleb(if place.is_some() { FUNCTION } else { RUNTIME_FUNCTION })
+        file.put_uleb(if place is Some(_) { FUNCTION } else { RUNTIME_FUNCTION })
         file.put_text(object.text(function.name))
         file.put_u64(text + function.code.start())
         file.put_u32(function.code.len())

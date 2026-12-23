@@ -14,24 +14,54 @@ use program.error.{Expected, SemaError}
 use program.reflected.{FieldsIn, Reflected}
 use program.reported.Reported
 use program.specialize.sees_as_impl
-use program.ty.TyId
-use resolve.Local
+use program.ty.{TyId, TyKind}
+use resolve.{Local, reflection}
 use resolve.reflection.{Turns, field_type, reflected, turns}
 use std.panic.panic
 use syntax.node.{NodeId, NodeList}
+use syntax.number_type.IntType
 use syntax.token.TokenId
-use value.Value
+use value.{Value, int_value}
 
 /// What is read of a type, written at `node` where a value is.
 pub fn reflected_value(checker: &mut Checker, reflected: Reflected, node: NodeId) -> ExprId {
     match reflected {
         .Text(text) => constant(checker, Value.Text(text), checker.text_ref, node),
         .Bool(holds) => constant(checker, Value.Bool(holds), checker.bool_ty, node),
+        .Index(index) => counted(checker, index, node),
         .Ty(..) | .Fields(..) | .Field(..) | .Variants(..) | .Variant(..) => {
             checker.expected(Expected.Value, node)
             checker.error_expr(node)
         },
     }
+}
+
+/// `count` as a `usize`, a constant written at `node`.
+fn counted(checker: &mut Checker, count: usize, node: NodeId) -> ExprId {
+    let ty = checker.names.intern(TyKind.Int(IntType.Usize))
+    let value = int_value(IntType.Usize, u64.from(count), false) else { panic("a count fits") }
+    constant(checker, value, ty, node)
+}
+
+/// `base.len()`, where `base` is the fields or the variants of a type: how many there are.
+pub fn reflected_len(
+    checker: &mut Checker,
+    base: NodeId,
+    name: TokenId,
+    args: NodeList,
+    node: NodeId,
+) -> Option[ExprId] {
+    if checker.names.token_text(name) != "len" || !args.is_empty() {
+        return None
+    }
+    let count = match reflected(&mut checker.names, base)? {
+        Ok(of) => reflection.reflected_len(&mut checker.names, of)?,
+        Err(reported) => Err(reported),
+    }
+    Some(match count {
+        Ok(count) => counted(checker, count, node),
+        Err(_) => checker.error_expr(node),
+    })
 }
 
 /// `comptime for name in iterable { … }`, at `node`: its body once for each field or
@@ -48,7 +78,7 @@ pub fn comptime_for(
         let turn = checker.expr(body, Expect.Discard)
         checker.stack.push(turn)
     })
-    if unrolled.is_err() {
+    if unrolled is Err(_) {
         return checker.error_expr(node)
     }
     let stmts = checker.take_list(mark)

@@ -549,7 +549,7 @@ fn named_inits(
     let set_mark = checker.set_fields.len()
     checker.set_fields.resize(set_mark + (field_count else 0), false)
     let mark = checker.stack.len()
-    let is_named = init_list(checker, of, set_mark, args).is_ok()
+    let is_named = init_list(checker, of, set_mark, args) is Ok(_)
     // A value that does not say which field it is leaves those left out unknown.
     if field_count is Some(field_count) && is_named {
         for field in 0..field_count {
@@ -561,7 +561,7 @@ fn named_inits(
         }
     }
     checker.set_fields.truncate(set_mark)
-    (inits: checker.take_list(mark), is_known: field_count.is_some())
+    (inits: checker.take_list(mark), is_known: field_count is Some(_))
 }
 
 /// Pushes the `Init` of each field written in `list`, fields of `of` whose flags start at

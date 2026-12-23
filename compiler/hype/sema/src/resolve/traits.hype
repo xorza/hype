@@ -168,7 +168,7 @@ pub fn assoc_values(resolver: &mut Resolver) {
             Def(kind: .AssocType, parent: .Impl(block), node:, ..) => (block:, node:),
             _ => { continue },
         }
-        if resolver.program.impls[block].header().is_none() {
+        if resolver.program.impls[block].header() is None {
             continue
         }
         resolver.enter_function(def)
@@ -557,7 +557,8 @@ pub fn trait_impls(resolver: &mut Resolver) {
             (match lang {
                 Some(each) => LangItem.thread_trait(each),
                 None => None,
-            }).is_some(),
+            }) is
+                Some(_),
         )
         match lang {
             Some(.Copy) => copy_impl(resolver, block, header, env),
@@ -956,7 +957,7 @@ pub fn is_derive(resolver: &Resolver, attribute: NodeId) -> bool {
     let file = resolver.program.modules[resolver.module].file
     let ast = &resolver.program.asts[file]
     let text = resolver.program.files[file].text()
-    ast.derive_list(text, attribute).is_some()
+    ast.derive_list(text, attribute) is Some(_)
 }
 
 /// The associated type `name` of the type `base`, written at `node`: a parameter's, of
@@ -1037,7 +1038,7 @@ pub fn assoc_ty(resolver: &mut Resolver, base: TyId, name: TokenId, node: NodeId
         if resolver.program.trait_items.get(&MemberKey(def: trait_ref.def, name: symbol)) is
             Some(item) &&
                 resolver.program.defs[*item].kind == DefKind.AssocType &&
-                found.is_none() {
+                found is None {
             found = Some(AssocTy(item: *item, args: trait_ref.args))
         }
     }

@@ -302,7 +302,7 @@ pub fn catch_(
         checker.expr(handler, Expect.Ty(checker.error)).drop()
         return checker.error_expr(node)
     }
-    if name.is_none() {
+    if name is None {
         let ty = fallible.error else { panic("`catch` takes a `Result`") }
         let at = checker.names.at(node)
         if is_must_close(checker.names.program, ty) {
@@ -333,7 +333,7 @@ fn taken_apart(
         _, _ => { },
     }
     if checker.kind(ty) != TyKind.Error {
-        let is_other = fallible.is_some()
+        let is_other = fallible is Some(_)
         let at = checker.names.at(value)
         checker.names.error(SemaError.NotFallible(form:, is_other:, ty:, at:)).drop()
     }

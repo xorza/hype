@@ -175,9 +175,9 @@ impl Usefulness {
             flats: Vec.new(heap),
             fields: Vec.new(heap),
             steps: 0,
-            is_growing: looped.is_none(),
+            is_growing: looped is None,
         )
-        if check.check(arms, looped else arms.len(), tys, findings).is_err() {
+        if check.check(arms, looped else arms.len(), tys, findings) is Err(_) {
             findings.clear()
             findings.push(Finding.TooComplex)
         }
@@ -209,7 +209,7 @@ impl Check {
             let before = rows.len()
             for case in cases.runs[nth] {
                 let flats = cases.alternatives[case].flats.as_slice()
-                is_useful.push(self.useful(rows.as_slice(), flats)?.is_some())
+                is_useful.push(self.useful(rows.as_slice(), flats)? is Some(_))
                 rows.push(Vec.from_slice(self.heap, flats))
             }
             // What its guard refuses is left to the arms after it.
@@ -310,7 +310,7 @@ impl Check {
                 }
                 let row = cases.alternatives[before].flats.as_slice()
                 rows.push(Vec.from_slice(self.heap, row))
-                if self.useful(rows.as_slice(), flats)?.is_none() {
+                if self.useful(rows.as_slice(), flats)? is None {
                     last = max(last, before)
                     break
                 }
@@ -553,7 +553,7 @@ impl Check {
             },
             .Adt(def:, ..) => {
                 // Its fields hold an error, so no pattern here takes it apart.
-                if adt_fields(program, def).is_none() {
+                if adt_fields(program, def) is None {
                     return Split.Incomplete(None)
                 }
                 if program.defs[def].kind == DefKind.Enum {
@@ -668,7 +668,7 @@ fn write_witness(
             return
         },
         .Later(def) => {
-            if grows.is_none() {
+            if grows is None {
                 *grows = Some(*def)
             }
             out.append('_')

@@ -105,7 +105,7 @@ impl Lowered {
                 .Move(place) => { self.moved_out(program, at, place, false, found) },
                 // One the body does not name is a `Box` made one of a `dyn`, whose parts
                 // the new one holds.
-                .Deinit(place) => if self.find_read(at, place).is_some() {
+                .Deinit(place) => if self.find_read(at, place) is Some(_) {
                     self.moved_out(program, at, place, true, found)
                 } else { },
                 .Read(..) | .Write(..) | .Drop(..) => { },
@@ -655,16 +655,16 @@ impl Lowerer {
             node:,
         )
         let block = &mut self.blocks[self.current.index()]
-        assert(block.end.is_none())
+        assert(block.end is None)
         block.end = Some(end)
     }
 
     /// Statements go to `block` from here: one that has none yet, after the last has ended.
     fn enter(self: &mut Self, block: BlockId) {
-        assert(self.blocks[self.current.index()].end.is_some())
+        assert(self.blocks[self.current.index()].end is Some(_))
         let start = self.statements.len()
         let entered = &mut self.blocks[block.index()]
-        assert(entered.end.is_none())
+        assert(entered.end is None)
         entered.start = start
         entered.reads_start = self.reads.len()
         self.current = block
@@ -749,7 +749,9 @@ impl Lowerer {
             // not read, and one that is moved out of holds none after.
             .Binding(..) | .Field(..) | .Deref(..) | .Index(..) | .Move(..) => {
                 let value = self.read_named(heap, expr)
-                assert(dest.place().is_some() || hir.exprs[expr] is .Move(..) || value is .Copy(..))
+                assert(
+                    dest.place() is Some(_) || hir.exprs[expr] is .Move(..) || value is .Copy(..),
+                )
                 let dest = self.place_of(dest, expr)
                 self.push(dest, Rvalue.Use(value), node)
             },
@@ -957,7 +959,7 @@ impl Lowerer {
                         self.is_inert(value) &&
                         self.local_of(value) != place.local
                     let made = (!is_apart).then(|| self.operand_in_temp(heap, value))
-                    if made.is_some() {
+                    if made is Some(_) {
                         self.check_again(place, node)
                     }
                     self.drop_place(place, node)
@@ -1033,10 +1035,10 @@ impl Lowerer {
             .If(cond:, then:, otherwise:) => {
                 let mark = self.live.len()
                 let join = self.block()
-                let else_block = otherwise.is_some().then(|| self.block())
+                let else_block = (otherwise is Some(_)).then(|| self.block())
                 self.condition(heap, cond, mark, else_block else join)
                 // With no `else` the block gives no value.
-                self.lower(heap, then, if otherwise.is_some() { dest } else { Dest.Discard })
+                self.lower(heap, then, if otherwise is Some(_) { dest } else { Dest.Discard })
                 self.exit(mark, node)
                 self.end(Terminator.Goto(join), node)
                 if else_block is Some(else_block) && otherwise is Some(otherwise) {
@@ -1369,7 +1371,7 @@ impl Lowerer {
             panic("the library's `assert_failed_at` takes it")
         }
         let goal = TraitRef(def: show, args: self.program.args.intern(&[Arg.Ty(of)]))
-        let reference = if solve(self.program, goal, self.env).is_ok() {
+        let reference = if solve(self.program, goal, self.env) is Ok(_) {
             reference
         } else {
             mut text = ty_phrase(self.program, compared)
@@ -1772,7 +1774,7 @@ impl Lowerer {
         }
         // With no arm but guarded ones a scrutinee is never made, and what comes here is reached
         // by nothing.
-        if last.is_none() {
+        if last is None {
             self.end(Terminator.Goto(join), node)
         }
         self.enter(join)

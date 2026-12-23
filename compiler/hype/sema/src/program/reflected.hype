@@ -35,6 +35,8 @@ pub enum Reflected {
     Text(name: Symbol),
     /// `T.is_copy` or `T.is_enum`: a value too.
     Bool(value: bool),
+    /// `v.index`: a value, a `usize`.
+    Index(value: usize),
 }
 
 impl FieldsIn {

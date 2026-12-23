@@ -1,30 +1,13 @@
 //! Where a value of an enum stands among the variants.
 
-use std.panic.panic
-
 /// An enum whose variants are counted, so that a table holds a row for each.
 pub trait VariantIndex {
     /// The place of the value's variant in the order they are declared.
     fn variant_index(self: &Self) -> usize {
         match self {
             comptime for v in Self.variants {
-                v(_) => {
-                    comptime at = index_of[Self](v.name)
-                    at
-                },
+                v(_) => v.index,
             }
         }
     }
-}
-
-/// The place of the variant `name` among those of the enum `T`.
-pub fn index_of[T](name: &Str) -> usize {
-    mut at = 0_usize
-    comptime for v in T.variants {
-        if v.name == name {
-            return at
-        }
-        at += 1
-    }
-    panic("no variant of the name")
 }

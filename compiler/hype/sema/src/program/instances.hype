@@ -76,7 +76,7 @@ pub fn reach_instances(
         reaches.clear()
         let mir = program.mirs.get(&caller) else { panic("walked as it has a body") }
         // One of a type that holds an error, which the body itself has not.
-        if mir.locals.iter().any(|it| layout(program, it.ty).is_none()) {
+        if mir.locals.iter().any(|it| layout(program, it.ty) is None) {
             reached = Err(Reported())
             continue
         }
@@ -143,7 +143,7 @@ pub fn reach_instances(
         }
         // A table calls each instance it holds wherever it is made.
         for (ty:, of:, node:) in &tables {
-            if program.vtables.get(&VTable(ty: *ty, of: *of)).is_some() {
+            if program.vtables.get(&VTable(ty: *ty, of: *of)) is Some(_) {
                 continue
             }
             let start = program.vtable_slots.len()
@@ -224,7 +224,7 @@ pub fn reach_instances(
                 continue
             }
             let called = Instance(def:, args:)
-            let is_supplied = builtin_operator(program, called).is_some() ||
+            let is_supplied = builtin_operator(program, called) is Some(_) ||
                 drop_in_place(program) == Some(def)
             if !is_supplied {
                 match body(program, def, node, caller) {
@@ -301,14 +301,14 @@ pub fn instantiate(program: &mut Program, instance: InstanceId) -> Result[(), Re
     let supplied = if drop_in_place(program) == Some(def) {
         let pointer = program.ty_lists.get(signature.params)[0]
         Some(of_drop(program.heap, pointer, signature.ret, at))
-    } else if builtin_operator(program, called).is_some() {
+    } else if builtin_operator(program, called) is Some(_) {
         let params = program.ty_lists.get(signature.params)
         Some(of_operator(program.heap, called, params, signature.ret, at))
     } else {
         None
     }
     // A body checked with nothing wrong and not kept is each instance's own.
-    let reflects = supplied.is_none() &&
+    let reflects = supplied is None &&
         program.bodies[def] == Lazy.Done(Ok(())) &&
         !program.generic_mirs.contains(&def)
     if reflects {
@@ -362,7 +362,7 @@ pub fn check_defaults(program: &mut Program) {
             continue
         }
         let instance = program.instances.intern(Instance(def: item, args:))
-        if program.callers.get(&instance).is_none() {
+        if program.callers.get(&instance) is None {
             program.callers.insert(instance, Caller(instance: None, at:)).drop()
         }
         if !program.specializations.contains(&instance) {
@@ -380,7 +380,7 @@ fn reached_by(
     caller: InstanceId,
     node: NodeId,
 ) -> InstanceId {
-    let is_new = program.instances.get(&called).is_none()
+    let is_new = program.instances.get(&called) is None
     let instance = program.instances.intern(called)
     if is_new && !program.args.get(called.args).is_empty() {
         let at = program.location(program.instances[caller].def, node)

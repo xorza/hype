@@ -60,12 +60,12 @@ fn main() {
     assert("é".strip_suffix("") == Some("é"))
 
     let bytes = "abc".as_bytes()
-    assert(bytes.get(0).is_some())
+    assert(bytes.get(0) is Some(_))
     match bytes.get(2) {
         Some(byte) => assert(*byte == 0x63),
         None => assert(false),
     }
-    assert(bytes.get(3).is_none())
+    assert(bytes.get(3) is None)
     let numbers = [1_i32, 2, 3]
     assert(numbers.as_slice().starts_with(&[1, 2]))
     assert(!numbers.as_slice().starts_with(&[2]))

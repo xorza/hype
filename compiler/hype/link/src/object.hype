@@ -359,7 +359,7 @@ fn an_executable_is_of_the_format_of_its_target(heap: Heap) {
                 })
             },
             Err(error) => {
-                assert(start.is_none())
+                assert(start is None)
                 assert(error == LinkError.Unsupported(target))
             },
         }

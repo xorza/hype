@@ -58,6 +58,12 @@ pub(crate) enum SemaError {
     ReservedName {
         at: Location,
     },
+    /// A pattern that binds, at `at`, the name of a value known as the program is compiled, which
+    /// is declared at `declared`.
+    ConstantInPattern {
+        at: Location,
+        declared: Location,
+    },
     /// A second declaration of a name among those declared together: the items and the
     /// `use`s of a module, the fields of a struct, the parameters of a function. `at` is the
     /// name.
@@ -1550,6 +1556,8 @@ pub(crate) enum Reflecting {
     Type,
     Field,
     Variant,
+    /// The fields or the variants of a type.
+    List,
 }
 
 /// A kind of thing a place takes.
@@ -1667,6 +1675,17 @@ impl SemaError {
                 ),
                 at,
             ),
+            Self::ConstantInPattern { at, declared } => {
+                notes = note("declared here", declared);
+                (
+                    format!(
+                        "`{0}` is a constant, and a name in a pattern is a new one: compare with \
+                         it, as `n if n == {0}` does, or give what is bound another name",
+                        text(at)
+                    ),
+                    at,
+                )
+            }
             Self::Redeclared { at, first } => {
                 notes = note("declared here", first);
                 (format!("`{}` is already declared", text(at)), at)
@@ -2680,6 +2699,7 @@ impl SemaError {
                         Reflecting::Type => "a type",
                         Reflecting::Field => "a field of a type",
                         Reflecting::Variant => "a variant of a type",
+                        Reflecting::List => "a list of fields or of variants",
                     },
                     text(at),
                     match what {
@@ -2688,8 +2708,9 @@ impl SemaError {
                              read of one"
                         }
                         Reflecting::Field => "`name` and `type` are read of one",
-                        Reflecting::Variant => {
-                            "`name`, `fields` and `has_one_field` are read of one"
+                        Reflecting::Variant => "`name`, `index` and `fields` are read of one",
+                        Reflecting::List => {
+                            "`len()` counts one, and a `comptime for` goes through it"
                         }
                     }
                 ),

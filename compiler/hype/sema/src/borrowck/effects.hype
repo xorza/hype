@@ -170,7 +170,7 @@ pub fn held(
             .Unknown(held) => held,
         }
         // The one that is known says the most.
-        if found.is_some() && held != EffectHeld.Used {
+        if found is Some(_) && held != EffectHeld.Used {
             continue
         }
         if reaches(borrowck, heap, origin.regions, regions) {

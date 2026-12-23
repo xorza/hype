@@ -89,7 +89,7 @@ pub fn mixed_operator(
     let args = program.args.intern(&[Arg.Ty(left), Arg.Ty(right)])
     let env = checker.names.env()
     let found = solve(checker.names.program, TraitRef(def:, args:), env)
-    found.is_ok().then(|| function)
+    (found is Ok(_)).then(|| function)
 }
 
 /// The call of `def`, a binary operator's function that is no comparison's, on two
@@ -235,7 +235,7 @@ fn rhs_hint(checker: &Checker, method: DefId, ty: TyId) -> Expect {
     mut stated: Option[TraitRef] = None
     for (block:, header:) in impls_of(program, trait_def) {
         if fits_impl_self(program, block, ty) {
-            if stated.is_some() {
+            if stated is Some(_) {
                 return Expect.Anything
             }
             stated = Some(header)
@@ -292,7 +292,7 @@ pub fn lang_method(
     by: LangUse,
     node: NodeId,
 ) -> Result[DefId, Reported] {
-    if checker.names.program.lang.get(item).is_none() {
+    if checker.names.program.lang.get(item) is None {
         let at = checker.names.at(node)
         fail checker.names.error(SemaError.LangMissing(item:, by:, at:))
     }

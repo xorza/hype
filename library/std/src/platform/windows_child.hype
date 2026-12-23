@@ -75,7 +75,7 @@ fn start_with(
 ) -> Result[Started, IoError] {
     mut program = new_wide_path(command.program)
     mut folder = new_wide_path(command.folder else "")
-    let folder_at = if command.folder.is_some() { folder.start() } else { from_address(0) }
+    let folder_at = if command.folder is Some(_) { folder.start() } else { from_address(0) }
     for stream in 0..3_usize {
         inherited[stream] = match &streams {
             Some(streams) => inheritable(handle(streams[stream]))?,
@@ -331,7 +331,7 @@ pub unsafe fn wait_ready(child: &ChildFiles, ns: Option[i64]) -> Result[Ready, I
     mut count = 1_usize
     mut failed: Option[IoError] = None
     for file in &[child.output, child.error] {
-        if *file >= 0 && failed.is_none() {
+        if *file >= 0 && failed is None {
             let wait = &mut waits[count - 1]
             wait.file = handle(*file)
             failed = wait.start()
@@ -343,7 +343,7 @@ pub unsafe fn wait_ready(child: &ChildFiles, ns: Option[i64]) -> Result[Ready, I
             }
         }
     }
-    if failed.is_none() {
+    if failed is None {
         let handles = handles.as_slice().as_ptr()
         let ended = unsafe { kernel32.WaitForMultipleObjects(u32.from(count), handles, 0, ms) }
         if ended == WAIT_FAILED {

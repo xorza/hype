@@ -20,23 +20,6 @@ An optimization that relies on a guarantee must wait for its proof.
 
 ## Smaller rules for common code
 
-### Reflection and patterns
-
-- **Expose `v.index` and `.len()` on reflected lists as `usize`.** Count variants from zero in declaration
-  order. Replace `v.has_one_field` by `v.fields.len() == 1`. This removes the searches by name in
-  [three implementations](research/2026-12-23-language-audit.md#expose-the-facts-the-compiler-already-has).
-  Reordering variants can change an index, so persistence needs a separately chosen tag.
-- **A pattern cannot bind the name of a visible value constant.** Reject
-  [`Some(LIMIT)`](research/2026-12-23-language-cases.md#constant-in-a-pattern) and point at the constant.
-  Write `Some(n) if n == LIMIT` in an arm, or `x is Some(n) && n == LIMIT` in a condition. Ordinary local shadowing
-  stays. Refused: the name as a test, as in [Rust](https://doc.rust-lang.org/reference/patterns.html#identifier-patterns),
-  where an import added changes what a pattern means. Cost: an arm that tests a constant has a guard, and counts toward
-  covering no case.
-- **Use the same tag test for every enum.** Remove `.is_some()`, `.is_none()`, `.is_ok()` and `.is_err()` for
-  `is Some(_)`, `is None`, `is Ok(_)` and `is Err(_)`. A method used as a value becomes a closure. A payload that is not
-  copied stays usable after the test. Refused: both, two spellings of one test for two enums alone, as Rust has. Cost: a
-  negation or a following call takes parentheses, `(found is Some(_)).then(...)`.
-
 ### Associated types and iteration
 
 - **Allow the same size and trait constraints on associated types that parameters carry.** Keep the sized
@@ -186,6 +169,12 @@ These decisions belong with their existing work. They need no support for fetchi
   [`unsafe_code`](https://doc.rust-lang.org/rustc/lints/listing/allowed-by-default.html#unsafe-code) lint covers both too.
   Refused: declared anywhere, where a package could state a contract none of its own code may meet.
 
+- **A `let` or a parameter that is a name alone may hide a constant**, and any other pattern may not bind its name.
+  The mistake the rule stops is a name read as a test, and a name alone in a `let` cannot be one. Refused: the error there
+  too, as Rust's [E0005](https://doc.rust-lang.org/error_codes/E0005.html) has it, where the name is a refutable pattern.
+- **`is` takes a must-close value, and `(&file) is None` looks at one.** `is_none()` borrowed it. The rule that a pattern
+  consumes a must-close value stays one rule for `match` and `is`, in `DESIGN.md`.
+
 ## Plan
 
 Each batch includes its callers, diagnostics and [shared cases](../tests/AGENTS.md). Keep the two compilers
@@ -193,9 +182,6 @@ in agreement for the language used to build Hype and its library. Update the for
 with each syntax change. Run the [repository gate](../compiler/rust/AGENTS.md#verification) once at the end
 of each implementation batch.
 
-- [ ] **4. Reflection and patterns.** Migrate the variant searches, formatting and predicate calls in one
-  change with their replacements. Check empty, single and multiple fields, the first and last variant,
-  constant shadowing in nested patterns, and borrowing through `is`. Preserve node round trips and displayed text.
 - [ ] **5. Slices and loops.** Check associated type constraints before use. Test shared and mutable ranges,
   empty and inclusive bounds, omitted ends, out-of-bounds panics and single evaluation. Reject the invalid
   iterator and the competing conversion. Compare the sequence from a loop with that of an explicit conversion.

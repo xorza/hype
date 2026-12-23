@@ -139,16 +139,13 @@ fn read_of(resolver: &mut Resolver, of: Reflected, name: TokenId) -> Result[Refl
             let found = match read {
                 "name" => Some(Reflected.Text(variant_symbol(resolver.program, of, nth))),
                 "fields" => Some(Reflected.Fields(FieldsIn.Variant(of:, nth:))),
-                "has_one_field" => {
-                    Some(Reflected.Bool(variant_fields(resolver.program, of, nth).len() == 1))
-                },
+                "index" => Some(Reflected.Index(nth)),
                 _ => None,
             }
             (what: Reflecting.Variant, found:)
         },
-        .Fields(..) | .Variants(..) | .Text(..) | .Bool(..) => {
-            fail resolver.error(SemaError.Unsupported(at))
-        },
+        .Fields(..) | .Variants(..) => (what: Reflecting.List, found: None),
+        .Text(..) | .Bool(..) | .Index(..) => { fail resolver.error(SemaError.Unsupported(at)) },
     }
     match found {
         Some(found) => Ok(found),
@@ -209,6 +206,15 @@ pub fn turns(
     }
     let name = resolver.symbol(name)
     Ok(Turns(name:, first:, count:))
+}
+
+/// How many the list `of` holds, the fields or the variants of a type.
+pub fn reflected_len(resolver: &mut Resolver, of: Reflected) -> Option[Result[usize, Reported]] {
+    match of {
+        .Fields(of) => Some(reflected_field_count(resolver, of)),
+        .Variants(of) => Some(reflected_variant_count(resolver, of)),
+        _ => None,
+    }
 }
 
 /// Whether the condition of a `comptime if`, declared as `def`, holds: computed where the

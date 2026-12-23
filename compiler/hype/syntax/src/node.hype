@@ -58,19 +58,15 @@ trait Field {
     fn write(self: &Self, words: &mut Vec[u32]) {
         words.push(match self {
             comptime for v in Self.variants {
-                v(_) => {
-                    comptime at = position[Self](v.name)
-                    at
-                },
+                v(_) => u32.from(v.index),
             }
         })
     }
 
     fn read(words: &mut Words) -> Self {
-        let place = words.next()
+        let place = usize.from(words.next())
         comptime for v in Self.variants {
-            comptime at = position[Self](v.name)
-            if place == at {
+            if place == v.index {
                 return v()
             }
         }
@@ -84,18 +80,6 @@ trait Field {
             }
         }
     }
-}
-
-/// The place of the variant `name` among those of the enum `T`.
-fn position[T](name: &Str) -> u32 {
-    mut at = 0_u32
-    comptime for v in T.variants {
-        if v.name == name {
-            return at
-        }
-        at += 1
-    }
-    panic("no variant of the name")
 }
 
 /// What the dump calls a node or a field: a name the language keeps for itself is no name of one
@@ -558,10 +542,7 @@ impl Node {
     pub fn kind(self: &Self) -> u8 {
         match self {
             comptime for v in Self.variants {
-                v(_) => {
-                    comptime kind = u8.from(position[Self](v.name))
-                    kind
-                },
+                v(_) => u8.from(v.index),
             }
         }
     }
@@ -592,8 +573,7 @@ impl Node {
     pub fn read(kind: u8, words: &[u32]) -> Node {
         mut rest = Words(rest: words, next: 0)
         comptime for v in Self.variants {
-            comptime at = u8.from(position[Self](v.name))
-            if kind == at {
+            if usize.from(kind) == v.index {
                 let node = v(comptime for f in v.fields { f.name: read_field(&mut rest) })
                 assert(rest.next == words.len())
                 return node

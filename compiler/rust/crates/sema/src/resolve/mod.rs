@@ -10,7 +10,7 @@ use syntax::{Node, NodeId, NodeList, TokenId, TokenKind, Visibility};
 use crate::hir::BindingId;
 use crate::program::Program;
 use crate::program::builtin::Builtin;
-use crate::program::def::{Def, DefId, Parent};
+use crate::program::def::{Def, DefId, DefKind, Parent};
 use crate::program::error::{ArgOf, LangUse, SemaError};
 use crate::program::field::Field;
 use crate::program::generic_param::{GenericKind, GenericParam};
@@ -567,6 +567,42 @@ impl<'p> Resolver<'p> {
         }
         let import = module.imports.get(&name)?;
         Some(self.at_token(import.name))
+    }
+
+    /// Where the constant that the name `name` stands for here is declared: a `comptime` binding of
+    /// a value, of a body or of a module, or a `comptime` parameter.
+    fn constant(&self, name: Symbol) -> Option<Location> {
+        if let Some(local) = self.local(name) {
+            return match local {
+                Local::Comptime(def) => Some(self.program.def_location(def)),
+                _ => None,
+            };
+        }
+        if let Some((_, param)) = self.generic_named(name) {
+            return matches!(param.kind, GenericKind::Value(_)).then(|| self.at(param.node));
+        }
+        let module = &self.program.modules[self.module];
+        let def = match module.items.get(&name) {
+            Some(&def) => def,
+            None => match module.imports.get(&name)?.target {
+                Ok(Entity::Def(def)) => def,
+                _ => return None,
+            },
+        };
+        let is_value = self.program.defs[def].kind == DefKind::Comptime;
+        is_value.then(|| self.program.def_location(def))
+    }
+
+    /// Whether the name at `token`, which a pattern would bind, is a constant's, which is reported: a
+    /// reader takes it for a test against the value, and it would match anything.
+    pub(crate) fn is_constant_refused(&mut self, token: TokenId) -> bool {
+        let name = self.symbol(token);
+        let Some(declared) = self.constant(name) else {
+            return false;
+        };
+        let at = self.at_token(token);
+        self.error(SemaError::ConstantInPattern { at, declared });
+        true
     }
 
     /// What the name at `token` stands for in the module, which uses it.

@@ -120,7 +120,7 @@ impl Processes for Scripted {
         into: &mut [u8],
         until: Option[Instant],
     ) -> Result[ChildRead, IoError] {
-        Ok(if until.is_some() { ChildRead.Late } else { ChildRead.Ended })
+        Ok(if until is Some(_) { ChildRead.Late } else { ChildRead.Ended })
     }
 
     fn wait(self: &Self, child: ChildFiles) -> Result[Ended, IoError] {

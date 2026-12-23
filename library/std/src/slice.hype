@@ -90,7 +90,7 @@ impl[T: Ord] [T] {
 @lang
 impl[T: Eq] [T] {
     pub fn contains(self: &Self, value: &T) -> bool {
-        self.position(value).is_some()
+        self.position(value) is Some(_)
     }
 
     /// Where the first value equal to `value` is.

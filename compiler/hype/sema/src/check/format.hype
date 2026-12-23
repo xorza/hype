@@ -167,9 +167,9 @@ fn substitution(
         .StrTy => PieceKind.Text,
         kind => PieceKind.of(kind) else PieceKind.Value,
     }
-    let unfit = if format.width.is_some() && kind == PieceKind.Value {
+    let unfit = if format.width is Some(_) && kind == PieceKind.Value {
         Some(FormatPart.Width)
-    } else if format.precision.is_some() && !(kind is .F32 | .F64) {
+    } else if format.precision is Some(_) && !(kind is .F32 | .F64) {
         Some(FormatPart.Precision)
     } else if format.is_hex && !(kind is .Signed | .Unsigned) {
         Some(FormatPart.Hex)
@@ -296,7 +296,7 @@ fn lang_ty(checker: &mut Checker, item: LangItem) -> TyId {
 
 /// How many digits `text` starts with.
 fn digit_count(text: &Str) -> usize {
-    text.find_where(|c| c.digit(10).is_none()) else text.len()
+    text.find_where(|c| c.digit(10) is None) else text.len()
 }
 
 /// The number of the digits `text` starts with, or `None` where there are none or it is past
@@ -334,6 +334,6 @@ fn a_format_is_a_width_a_precision_and_a_base() {
     }
     let wrong = ["65536", ".65536", "", ".", "X", "x8", "-5", " 5", "5 ", "8.3.1"]
     for text in &wrong {
-        assert(Format.read(*text).is_none())
+        assert(Format.read(*text) is None)
     }
 }
