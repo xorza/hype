@@ -60,6 +60,8 @@ pub enum Command {
         /// The dependencies to move: every one where none is named.
         labels: &[&Str],
     ),
+    /// Answer an editor, by the language server protocol.
+    Serve,
     Help,
     /// Print the tree of each file named, a manifest's or a module's, after what is wrong with it.
     Syntax(files: &[&Str], is_manifest: bool),
@@ -142,6 +144,7 @@ pub comptime USAGE: &Str = """
       fmt          Write a package's files in the one style, and name those that change
       add          Make a package of a repository a dependency: hype add <address> [folder]
       update       Move dependencies to their newest versions: hype update [name]...
+      lsp          Answer an editor, by the language server protocol
       help         Print this text
 
     Options of check and build:
@@ -264,6 +267,12 @@ pub fn parse(args: &[&Str]) -> Result[Command, UsageError] {
                 }
             }
             Ok(Command.Update(rest))
+        },
+        "lsp" => {
+            match rest.first() {
+                Some(argument) => fail UsageError.UnexpectedArgument(*argument),
+                None => Ok(Command.Serve),
+            }
         },
         "help" | "--help" | "-h" => {
             match arguments(rest, Kind.Help)?.package {
@@ -496,6 +505,7 @@ fn a_command_line_that_is_no_command_says_why(heap: Heap) {
         )
         refused(heap, &["add", ADDRESS, "--at", *at], expected.as_str())
     }
+    refused(heap, &["lsp", "a"], "one argument too many: `a`")
     refused(heap, &["check", "--as", "a"], "no option `--as`")
     refused(heap, &["update", "a", "--at"], "no option `--at`")
     refused(heap, &["run", "--target", "aarch64-linux"], "no option `--target`")

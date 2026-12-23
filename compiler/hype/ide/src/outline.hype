@@ -1,0 +1,231 @@
+//! What a file declares, and what is inside what.
+
+use source.span.Span
+use std.alloc.Heap
+use std.cmp.Eq
+use std.iter.Iterator
+use std.marker.Copy
+use std.panic.{assert, panic}
+use std.string.String
+use std.vec.Vec
+use syntax.ast.Ast
+use syntax.node.{NodeId, NodeList}
+use syntax.token.TokenId
+use syntax.tokens.token_text
+
+@derive(Copy, Eq)
+pub enum SymbolKind {
+    Function,
+    /// A function in an `impl`, a trait or an effect.
+    Method,
+    Struct,
+    Field,
+    Enum,
+    Variant,
+    Trait,
+    Effect,
+    AssocType,
+    Impl,
+    Constant,
+    /// A line of a manifest.
+    Entry,
+}
+
+pub struct Symbol {
+    pub name: String,
+    pub kind: SymbolKind,
+    /// All of it, with its documentation.
+    pub at: Span,
+    /// Its name, or what an `impl` is for.
+    pub name_at: Span,
+    /// The place after the last symbol inside this one: those inside come right after it.
+    pub end: usize,
+}
+
+/// The symbols of a file whose tree is `ast`, each before those inside it. A tree with errors gives
+/// those it has.
+pub fn outline(heap: Heap, ast: &Ast, text: &Str) -> Vec[Symbol] {
+    mut outline = Outline(heap:, ast:, text:, symbols: Vec.new(heap))
+    match ast.node(ast.root()) {
+        .File(items:, ..) => outline.add_all(items, SymbolKind.Function),
+        .Manifest(entries) => outline.add_all(entries, SymbolKind.Function),
+        _ => panic("a tree is of a file or a manifest"),
+    }
+    outline.symbols.move()
+}
+
+struct Outline { heap: Heap, ast: &Ast, text: &Str, symbols: Vec[Symbol] }
+
+impl Outline {
+    /// Adds what `nodes` declare. A function among them is a `function`.
+    fn add_all(self: &mut Self, nodes: NodeList, function: SymbolKind) {
+        for node in self.ast.list(nodes) {
+            self.add(*node, function)
+        }
+    }
+
+    fn add(self: &mut Self, id: NodeId, function: SymbolKind) {
+        let ast = self.ast
+        match ast.node(id) {
+            .Fn(docs:, name:, ..) => self.named(id, docs, name, function, None),
+            .Struct(docs:, name:, members:, ..) => {
+                self.named(id, docs, name, SymbolKind.Struct, Some(members))
+            },
+            .Enum(docs:, name:, variants:, ..) => {
+                self.named(id, docs, name, SymbolKind.Enum, Some(variants))
+            },
+            .Variant(docs:, name:, ..) => self.named(id, docs, name, SymbolKind.Variant, None),
+            .FieldDecl(docs:, name:, ..) => {
+                self.named(id, docs, ast.first_token(name), SymbolKind.Field, None)
+            },
+            .Trait(docs:, name:, items:, ..) => {
+                self.named(id, docs, name, SymbolKind.Trait, Some(items))
+            },
+            .Effect(docs:, name:, items:, ..) => {
+                self.named(id, docs, name, SymbolKind.Effect, Some(items))
+            },
+            .AssocType(docs:, name:, ..) => {
+                self.named(id, docs, name, SymbolKind.AssocType, None)
+            },
+            .ComptimeLet(docs:, name:, ..) => {
+                self.named(id, docs, name, SymbolKind.Constant, None)
+            },
+            .Entry(key:, ..) => self.named(id, NodeList.new(0, 0), key, SymbolKind.Entry, None),
+            .Impl(docs:, implemented:, ty:, items:, ..) => {
+                mut name = String.from(self.heap, "impl ")
+                if implemented is Some(implemented) {
+                    self.append(implemented, &mut name)
+                    name.append(" for ")
+                }
+                self.append(ty, &mut name)
+                let name_at = ast.span(self.text, ty)
+                self.push(id, docs, name.move(), name_at, SymbolKind.Impl, Some(items))
+            },
+            // A `use`, an error, and what is declared for one target alone.
+            _ => { },
+        }
+    }
+
+    fn named(
+        self: &mut Self,
+        id: NodeId,
+        docs: NodeList,
+        name: TokenId,
+        kind: SymbolKind,
+        inner: Option[NodeList],
+    ) {
+        let text = String.from(self.heap, token_text(self.ast.tokens(), self.text, name))
+        self.push(id, docs, text.move(), self.ast.tokens().span(self.text, name), kind, inner)
+    }
+
+    fn push(
+        self: &mut Self,
+        id: NodeId,
+        docs: NodeList,
+        name: String,
+        name_at: Span,
+        kind: SymbolKind,
+        inner: Option[NodeList],
+    ) {
+        mut at = self.ast.span(self.text, id)
+        if self.ast.list(docs).first() is Some(first) {
+            at.start = self.ast.span(self.text, *first).start
+        }
+        let place = self.symbols.len()
+        self.symbols.push(Symbol(name: name.move(), kind:, at:, name_at:, end: place + 1))
+        if inner is Some(inner) {
+            self.add_all(inner, SymbolKind.Method)
+        }
+        let end = self.symbols.len()
+        self.symbols[place].end = end
+    }
+
+    /// Appends a type as it is written, on one line.
+    fn append(self: &Self, node: NodeId, out: &mut String) {
+        let at = self.ast.span(self.text, node)
+        mut is_first = true
+        for word in self.text[at.start..at.end].split_whitespace() {
+            if !is_first {
+                out.append(" ")
+            }
+            is_first = false
+            out.append(word)
+        }
+    }
+}
+
+/// Holds the outline of `text` to `expected`: a line a symbol, what is inside another further in.
+fn outlines(heap: Heap, ast: &Ast, text: &Str, expected: &Str) {
+    let symbols = outline(heap, ast, text)
+    mut lines = String.new(heap)
+    mut ends: Vec[usize] = Vec.new(heap)
+    for nth in 0..symbols.len() {
+        while ends.last() is Some(end) && *end <= nth {
+            ends.pop().drop()
+        }
+        for _ in 0..ends.len() {
+            lines.append("  ")
+        }
+        let symbol = &symbols[nth]
+        let name = &text[symbol.name_at.start..symbol.name_at.end]
+        lines.append("${symbol.name} [${name}] ${symbol.at.start}..${symbol.at.end}\n")
+        ends.push(symbol.end)
+    }
+    assert(lines.as_str() == expected)
+}
+
+@test
+fn an_outline_has_what_is_inside_what(heap: Heap) {
+    let text = """
+        use std.a
+        /// Doc.
+        pub struct S[T] { a: T, pub b: u8 }
+        enum E { A, B(x: u8) }
+        impl[T] Eq for S[
+            T
+        ] {
+            type X = T
+            fn eq() { }
+        }
+        impl E { }
+        comptime N = 1
+        fn f() { let a = 1 }
+        """
+    // The lines start at 0, 10, 19, 55, 78, 96, 102, 106, 121, 137, 139, 150 and 165.
+    outlines(heap, &Ast.parse(heap, text), text, """
+        S [S] 10..54
+          a [a] 37..41
+          b [b] 43..52
+        E [E] 55..77
+          A [A] 64..65
+          B [B] 67..75
+        impl Eq for S[ T ] [S[
+            T
+        ]] 78..138
+          X [X] 110..120
+          eq [eq] 125..136
+        impl E [E] 139..149
+        N [N] 150..164
+        f [f] 165..185
+
+        """)
+}
+
+@test
+fn an_outline_of_a_broken_text_has_what_is_whole(heap: Heap) {
+    let text = "fn a( { }\nstruct B { x: }\nfn c() { }\n"
+    let symbols = outline(heap, &Ast.parse(heap, text), text)
+    let last = symbols.last() else { panic("it has some") }
+    assert(last.name.as_str() == "c")
+}
+
+@test
+fn a_manifest_is_outlined_by_its_keys(heap: Heap) {
+    let text = "name = \"a.b\"\nunsafe = true\n"
+    outlines(
+        heap,
+        &Ast.parse_manifest(heap, text),
+        text,
+        "name [name] 0..12\nunsafe [unsafe] 13..26\n",
+    )
+}

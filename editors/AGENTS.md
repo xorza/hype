@@ -14,7 +14,7 @@ Zed extension that colors with them, and a VS Code extension of TextMate grammar
   the forms no compiler test prints yet.
 - **`dump_rules.js`** — what the last two grammars share: a type and a path, which both dumps
   write alike.
-- **`zed`** — the extension: the four languages, and their queries.
+- **`zed`** — the extension: the four languages, their queries, and the crate that starts `hype lsp`.
 - **`zed-icons`** — a second Zed extension: an icon theme that adds the icon of `.hype` files to
   Zed's default icons.
 - **`vscode`** — the same four languages for VS Code: a manifest, a TextMate grammar each, and
@@ -44,6 +44,12 @@ Decisions:
   block, whose indentation its last line says.
 - **`extension.toml` pins the commit of the grammars' last change**, which Zed fetches from GitHub:
   a change to a grammar is pushed, then the pin moves to its commit.
+- **Zed starts the server, VS Code does not yet.** Zed asks an extension's Rust code for the command, so `zed` has a
+  crate on [`zed_extension_api`](https://docs.rs/zed_extension_api), the one dependency of the repository, in no
+  workspace of the compiler in Rust. It takes the `hype` of the settings, `lsp.hype.binary.path`, or of the project's path.
+  Refused: a `hype` that the extension fetches, until a release has one.
+- **CI does not build Zed's crate**, as it takes Rust's `wasm32-wasip2` target and nothing here depends on it:
+  `cargo clippy` in its folder checks it on any machine.
 - **VS Code colors from TextMate grammars**, the one way an extension adds a language's colors
   there ([syntax highlight guide](https://code.visualstudio.com/api/language-extensions/syntax-highlight-guide)),
   and what nearly every language extension ships. They read tokens alone: a name is told by its

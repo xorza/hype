@@ -1,0 +1,30 @@
+use ide.file_kind.FileKind
+use source.source_file.SourceFile
+use std.alloc.Heap
+use std.string.String
+
+/// A file that is open in the editor, as it is there.
+pub struct Document {
+    pub source: SourceFile,
+    /// The editor's number for the text, as it is written.
+    pub version: String,
+    pub kind: FileKind,
+}
+
+impl Document {
+    /// The file that `uri` names, with the text `text`. `None` for one of 4 GiB or more.
+    pub fn new(heap: Heap, uri: &Str, version: &Str, text: &Str) -> Option[Document] {
+        let name = match uri.rfind('/') {
+            Some(at) => &uri[at + 1..],
+            None => uri,
+        }
+        let source = SourceFile.new(heap, String.from(heap, uri), String.from(heap, text))
+        Some(
+            Document(
+                source: source.move() catch _ { return None },
+                version: String.from(heap, version),
+                kind: FileKind.of_name(name),
+            ),
+        )
+    }
+}

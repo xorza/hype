@@ -1,0 +1,9 @@
+// The language server protocol: the messages of an editor in, those of the server out.
+name = "hype.lsp"
+dependencies = (
+    std: workspace,
+    collections: workspace,
+    source: workspace,
+    syntax: workspace,
+    ide: workspace,
+)

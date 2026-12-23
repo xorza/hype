@@ -1,0 +1,100 @@
+use std.alloc.Heap
+use std.fmt.Show
+use std.iter.Iterator
+use std.panic.assert
+use std.string.String
+
+/// JSON that is written, a piece at a time. Where a comma goes is told by what is written last.
+pub struct JsonWriter { pub out: String }
+
+impl JsonWriter {
+    pub fn new(heap: Heap) -> JsonWriter {
+        JsonWriter(out: String.new(heap))
+    }
+
+    fn separate(self: &mut Self) {
+        let is_first = match self.out.as_str().as_bytes().last() {
+            Some(last) => char.from(*last) is '{' | '[' | ':',
+            None => true,
+        }
+        if !is_first {
+            self.out.append(",")
+        }
+    }
+
+    pub fn open_object(self: &mut Self) {
+        self.separate()
+        self.out.append("{")
+    }
+
+    pub fn close_object(self: &mut Self) {
+        self.out.append("}")
+    }
+
+    pub fn open_list(self: &mut Self) {
+        self.separate()
+        self.out.append("[")
+    }
+
+    pub fn close_list(self: &mut Self) {
+        self.out.append("]")
+    }
+
+    /// The name of the value that is written next.
+    pub fn name(self: &mut Self, name: &Str) {
+        self.text(name)
+        self.out.append(":")
+    }
+
+    pub fn text(self: &mut Self, value: &Str) {
+        self.separate()
+        self.out.append("\"")
+        mut start = 0_usize
+        let bytes = value.as_bytes()
+        for at in 0..bytes.len() {
+            let byte = bytes[at]
+            if byte >= 0x20 && byte != 0x22 && byte != 0x5c {
+                continue
+            }
+            self.out.append(&value[start..at])
+            start = at + 1
+            match char.from(byte) {
+                '"' => self.out.append("\\\""),
+                '\\' => self.out.append("\\\\"),
+                '\n' => self.out.append("\\n"),
+                _ => self.out.append("\\u00${byte >> 4:x}${byte & 0xf:x}"),
+            }
+        }
+        self.out.append(&value[start..])
+        self.out.append("\"")
+    }
+
+    /// A number, `true`, `false` or `null`: what `value` prints is the JSON of it.
+    pub fn plain[T: Show](self: &mut Self, value: T) {
+        self.separate()
+        self.out.append(value.move())
+    }
+}
+
+@test
+fn values_are_written_with_commas_between(heap: Heap) {
+    mut json = JsonWriter.new(heap)
+    json.open_object()
+    json.name("a")
+    json.open_list()
+    json.plain(1_usize)
+    json.open_object()
+    json.close_object()
+    json.text("x{")
+    json.open_list()
+    json.close_list()
+    json.plain(true)
+    json.close_list()
+    json.name("b\"")
+    json.text("é\"\\\n\u{1}\t")
+    json.close_object()
+    assert(
+        json.out.as_str() ==
+            "{\"a\":[1,{},\"x{\",[],true],\"b\\\"\":\"é\\\"\\\\\\n\\u0001\\u0009\"}",
+    )
+}

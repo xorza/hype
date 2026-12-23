@@ -1,0 +1,438 @@
+//! [JSON](https://www.rfc-editor.org/rfc/rfc8259) that is read: one text, as a flat list of its values.
+
+use std.alloc.Heap
+use std.iter.Iterator
+use std.marker.Copy
+use std.number.Parse
+use std.panic.{assert, panic}
+use std.string.String
+use std.vec.Vec
+
+/// How deep values lie in each other: more than any message has, and what bounds the reader's stack.
+comptime DEPTH_MAX: usize = 128
+
+/// What a character that is none is read as, as half a surrogate pair is.
+comptime REPLACEMENT = '\u{fffd}'
+
+/// The values of a text, each before those inside it.
+pub struct Json {
+    values: Vec[Slot],
+    /// The strings, with no escape, one after another; each number as it is written.
+    words: String,
+}
+
+@derive(Copy)
+struct Slot {
+    kind: Kind,
+    /// The place after the last value inside this one: those inside come right after it.
+    end: usize,
+}
+
+@derive(Copy)
+enum Kind {
+    Null,
+    Bool(is_true: bool),
+    /// A part of `words`.
+    Number(start: usize, end: usize),
+    Text(start: usize, end: usize),
+    List,
+    /// Its names and values in turn.
+    Object,
+}
+
+impl Json {
+    /// The value that `text` is, or `None` where it is not one.
+    pub fn parse(heap: Heap, text: &Str) -> Option[Json] {
+        mut parser = Parser(
+            text:,
+            at: 0,
+            json: Json(values: Vec.new(heap), words: String.new(heap)),
+        )
+        parser.value(0)?
+        parser.skip_space()
+        if parser.at < text.len() {
+            return None
+        }
+        Some(parser.json.move())
+    }
+
+    pub fn root(self: &Self) -> Value {
+        Value(json: self, place: 0)
+    }
+}
+
+/// One value of a text.
+@derive(Copy)
+pub struct Value { json: &Json, place: usize }
+
+impl Value {
+    fn slot(self: Self) -> Slot {
+        self.json.values[self.place]
+    }
+
+    /// The value of the name `name`, the last of them: `None` where it has none, or is no object.
+    pub fn get(self: Self, name: &Str) -> Option[Value] {
+        if !(self.slot().kind is .Object) {
+            return None
+        }
+        mut found: Option[Value] = None
+        mut place = self.place + 1
+        while place < self.slot().end {
+            let key = Value(json: self.json, place:)
+            if key.text() == Some(name) {
+                found = Some(Value(json: self.json, place: place + 1))
+            }
+            place = self.json.values[place + 1].end
+        }
+        found
+    }
+
+    /// What is inside a list, in order; nothing for another value.
+    pub fn items(self: Self) -> Items {
+        let slot = self.slot()
+        let next = if slot.kind is .List { self.place + 1 } else { slot.end }
+        Items(json: self.json, next:, end: slot.end)
+    }
+
+    pub fn text(self: Self) -> Option[&Str] {
+        match self.slot().kind {
+            .Text(start:, end:) => Some(&self.json.words.as_str()[start..end]),
+            _ => None,
+        }
+    }
+
+    /// The number, where it is one with no sign, no fraction and no exponent.
+    pub fn count(self: Self) -> Option[usize] {
+        match self.slot().kind {
+            .Number(start:, end:) => {
+                Some(usize.parse(&self.json.words.as_str()[start..end]) catch _ { return None })
+            },
+            _ => None,
+        }
+    }
+
+    pub fn is_true(self: Self) -> bool {
+        self.slot().kind is .Bool(true)
+    }
+
+    pub fn is_null(self: Self) -> bool {
+        self.slot().kind is .Null
+    }
+
+    /// A number as it is written.
+    pub fn number(self: Self) -> Option[&Str] {
+        match self.slot().kind {
+            .Number(start:, end:) => Some(&self.json.words.as_str()[start..end]),
+            _ => None,
+        }
+    }
+}
+
+pub struct Items { json: &Json, next: usize, end: usize }
+
+impl Iterator for Items {
+    type Item = Value
+
+    fn next(self: &mut Self) -> Option[Value] {
+        if self.next == self.end {
+            return None
+        }
+        let value = Value(json: self.json, place: self.next)
+        self.next = value.slot().end
+        Some(value)
+    }
+}
+
+struct Parser { text: &Str, at: usize, json: Json }
+
+impl Parser {
+    fn peek(self: &Self) -> Option[u8] {
+        let byte = self.text.as_bytes().get(self.at)?
+        Some(*byte)
+    }
+
+    fn eat(self: &mut Self, wanted: char) -> bool {
+        let is_there = self.peek() == Some(u8.from(u32.from(wanted)))
+        if is_there {
+            self.at += 1
+        }
+        is_there
+    }
+
+    fn skip_space(self: &mut Self) {
+        while self.eat(' ') || self.eat('\t') || self.eat('\n') || self.eat('\r') { }
+    }
+
+    /// Reads a value at `depth`, with the space before it.
+    fn value(self: &mut Self, depth: usize) -> Option[()] {
+        if depth > DEPTH_MAX {
+            return None
+        }
+        self.skip_space()
+        let place = self.json.values.len()
+        self.json.values.push(Slot(kind: Kind.Null, end: place + 1))
+        let rest = &self.text[self.at..]
+        let c = rest.chars().next()?
+        let kind = match c {
+            '{' => {
+                self.members(depth)?
+                Kind.Object
+            },
+            '[' => {
+                self.at += 1
+                self.skip_space()
+                if !self.eat(']') {
+                    loop {
+                        self.value(depth + 1)?
+                        self.skip_space()
+                        if self.eat(']') {
+                            break
+                        }
+                        if !self.eat(',') {
+                            return None
+                        }
+                    }
+                }
+                Kind.List
+            },
+            '"' => self.string()?,
+            _ => {
+                if rest.starts_with("true") {
+                    self.at += 4
+                    Kind.Bool(true)
+                } else if rest.starts_with("false") {
+                    self.at += 5
+                    Kind.Bool(false)
+                } else if rest.starts_with("null") {
+                    self.at += 4
+                    Kind.Null
+                } else {
+                    self.number()?
+                }
+            },
+        }
+        let end = self.json.values.len()
+        self.json.values[place] = Slot(kind:, end:)
+        Some(())
+    }
+
+    /// Reads what is inside an object, with its braces.
+    fn members(self: &mut Self, depth: usize) -> Option[()] {
+        self.at += 1
+        self.skip_space()
+        if self.eat('}') {
+            return Some(())
+        }
+        loop {
+            self.skip_space()
+            let kind = self.string()?
+            let end = self.json.values.len() + 1
+            self.json.values.push(Slot(kind:, end:))
+            self.skip_space()
+            if !self.eat(':') {
+                return None
+            }
+            self.value(depth + 1)?
+            self.skip_space()
+            if self.eat('}') {
+                return Some(())
+            }
+            if !self.eat(',') {
+                return None
+            }
+        }
+    }
+
+    fn number(self: &mut Self) -> Option[Kind] {
+        let start = self.at
+        self.eat('-').drop()
+        if !self.eat('0') {
+            self.digits()?
+        }
+        if self.eat('.') {
+            self.digits()?
+        }
+        if self.eat('e') || self.eat('E') {
+            if !self.eat('+') {
+                self.eat('-').drop()
+            }
+            self.digits()?
+        }
+        let from = self.json.words.len()
+        self.json.words.append(&self.text[start..self.at])
+        Some(Kind.Number(start: from, end: self.json.words.len()))
+    }
+
+    fn digits(self: &mut Self) -> Option[()] {
+        let start = self.at
+        loop {
+            let byte = self.peek() else { break }
+            if !char.from(byte).is_ascii_digit() {
+                break
+            }
+            self.at += 1
+        }
+        (self.at > start).then(|| ())
+    }
+
+    fn string(self: &mut Self) -> Option[Kind] {
+        if !self.eat('"') {
+            return None
+        }
+        let from = self.json.words.len()
+        loop {
+            // The run up to a quote or an escape, which are one byte each.
+            let start = self.at
+            loop {
+                let byte = self.peek()?
+                if byte < 0x20 {
+                    return None
+                }
+                if byte == 0x22 || byte == 0x5c {
+                    break
+                }
+                self.at += 1
+            }
+            self.json.words.append(&self.text[start..self.at])
+            if self.eat('"') {
+                return Some(Kind.Text(start: from, end: self.json.words.len()))
+            }
+            self.at += 1
+            let c = self.escape()?
+            self.json.words.append(c)
+        }
+    }
+
+    /// Reads an escape from after its backslash.
+    fn escape(self: &mut Self) -> Option[char] {
+        let c = self.text[self.at..].chars().next()?
+        let value = match c {
+            '"' | '\\' | '/' => c,
+            'b' => '\u{8}',
+            'f' => '\u{c}',
+            'n' => '\n',
+            'r' => '\r',
+            't' => '\t',
+            'u' => {
+                self.at += 1
+                return self.unicode()
+            },
+            _ => return None,
+        }
+        self.at += 1
+        Some(value)
+    }
+
+    /// Reads the digits after `\u`, and the second half of a pair where they are the first.
+    fn unicode(self: &mut Self) -> Option[char] {
+        let first = self.unit()?
+        if first < 0xd800 || first > 0xdfff {
+            return Some(char.from(first))
+        }
+        let after = self.at
+        if first < 0xdc00 && self.eat('\\') && self.eat('u') {
+            let second = self.unit()?
+            if second >= 0xdc00 && second <= 0xdfff {
+                return Some(char.from(0x10000 + (first - 0xd800) * 0x400 + second - 0xdc00))
+            }
+        }
+        // What follows stands for itself.
+        self.at = after
+        Some(REPLACEMENT)
+    }
+
+    /// Four hex digits.
+    fn unit(self: &mut Self) -> Option[u32] {
+        mut value = 0_u32
+        for _ in 0..4_usize {
+            value = value * 16 + char.from(self.peek()?).digit(16)?
+            self.at += 1
+        }
+        Some(value)
+    }
+}
+
+@test
+fn a_message_is_read(heap: Heap) {
+    let text =
+        " {\"id\": 7, \"a\": [1, {\"b\": \"x\"}, []], \"t\": true, \"id\": -1.5e3, \"n\": null } "
+    let json = Json.parse(heap, text) else { panic("it is JSON") }
+    let root = json.root()
+    let a = root.get("a") else { panic("it has `a`") }
+    mut items = a.items()
+    let one = items.next() else { panic("a first") }
+    assert(one.count() == Some(1_usize))
+    let two = items.next() else { panic("a second") }
+    let b = two.get("b") else { panic("it has `b`") }
+    assert(b.text() == Some("x"))
+    let three = items.next() else { panic("a third") }
+    assert(three.items().next() is None)
+    assert(items.next() is None)
+    // The last of two, as it is written.
+    let id = root.get("id") else { panic("it has `id`") }
+    assert(id.number() == Some("-1.5e3"))
+    assert(id.count() is None)
+    let t = root.get("t") else { panic("it has `t`") }
+    assert(t.is_true())
+    let n = root.get("n") else { panic("it has `n`") }
+    assert(n.is_null())
+    assert(root.get("x") is None)
+    assert(a.get("x") is None)
+}
+
+@test
+fn an_escape_is_its_character(heap: Heap) {
+    let texts = [
+        (json: "\"a\\n\\\"\\\\\\/\\t\"", text: "a\n\"\\/\t"),
+        (json: "\"\\u00e9é\\b\\f\\r\"", text: "éé\u{8}\u{c}\r"),
+        // A pair, half of one at the end, and before another escape or character.
+        (json: "\"\\ud83d\\ude00\"", text: "😀"),
+        (json: "\"\\ud83d\"", text: "\u{fffd}"),
+        (json: "\"\\ud83d\\u0041\"", text: "\u{fffd}A"),
+        (json: "\"\\ud83dx\\ude00\"", text: "\u{fffd}x\u{fffd}"),
+    ]
+    for one in &texts {
+        let json = Json.parse(heap, one.json) else { panic("it is JSON") }
+        assert(json.root().text() == Some(one.text))
+    }
+}
+
+@test
+fn what_is_no_json_is_refused(heap: Heap) {
+    let texts = [
+        "",
+        "{",
+        "[1,]",
+        "[1 2]",
+        "{\"a\"}",
+        "{\"a\":1,}",
+        "{a:1}",
+        "01",
+        "1.",
+        "-",
+        "1e",
+        "+1",
+        "\"a",
+        "\"a\nb\"",
+        "\"\\x\"",
+        "\"\\u12g4\"",
+        "nul",
+        "1 1",
+        "'a'",
+    ]
+    for text in &texts {
+        assert(Json.parse(heap, *text) is None)
+    }
+    // The bound: 128 lists around a value, and one more.
+    for more in 0_usize..2 {
+        mut text = String.new(heap)
+        for _ in 0..128 + more {
+            text.append("[")
+        }
+        text.append("1")
+        for _ in 0..128 + more {
+            text.append("]")
+        }
+        assert((Json.parse(heap, text.as_str()) is Some(_)) == (more == 0))
+    }
+}

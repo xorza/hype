@@ -1,0 +1,393 @@
+//! What the server knows and what it answers, a message at a time.
+
+use document.Document
+use framing.write_message
+use ide.file_kind.FileKind
+use ide.folding.folds
+use ide.outline.{Symbol, outline}
+use ide.text_edit.format
+use json.{Json, Value}
+use json_writer.JsonWriter
+use position.{Encoding, position}
+use protocol.{Failure, SEVERITY_ERROR, fold_kind, symbol_kind}
+use source.source_file.SourceFile
+use source.span.Span
+use std.alloc.Heap
+use std.cmp.Eq
+use std.iter.Iterator
+use std.map.Map
+use std.marker.Copy
+use std.panic.{assert, panic}
+use std.string.String
+use std.vec.Vec
+use syntax.ast.Ast
+use syntax.syntax_errors.in_order
+
+pub struct Server {
+    heap: Heap,
+    stage: Stage,
+    encoding: Encoding,
+    /// The open files, by the names the editor has for them.
+    documents: Map[String, Document],
+}
+
+@derive(Copy, Eq)
+enum Stage { New, Started, Ended }
+
+/// What comes after a message.
+@derive(Copy, Eq)
+pub enum Next {
+    Message,
+    /// The process ends with this status.
+    Exit(status: u8),
+}
+
+impl Server {
+    pub fn new(heap: Heap) -> Server {
+        Server(heap:, stage: Stage.New, encoding: Encoding.Utf16, documents: Map.new(heap))
+    }
+
+    /// Takes the message `text`, and appends what the server says to it to `out`.
+    pub fn receive(self: &mut Self, text: &Str, out: &mut String) -> Next {
+        let heap = self.heap
+        let json = Json.parse(heap, text) else {
+            self.fail_request(None, Failure.NoJson, out)
+            return Next.Message
+        }
+        let message = json.root()
+        let id = message.get("id")
+        let named = message.get("method")
+        let method = if named is Some(named) { named.text() } else { None }
+        let method = method else {
+            // An answer to what the server asked, which is nothing.
+            if message.get("result") is None && message.get("error") is None {
+                self.fail_request(id, Failure.BadRequest, out)
+            }
+            return Next.Message
+        }
+        let params = message.get("params")
+        if id is Some(_) {
+            self.request(id, method, params, out)
+            return Next.Message
+        }
+        if method == "exit" {
+            return Next.Exit(if self.stage == Stage.Ended { 0 } else { 1 })
+        }
+        if self.stage == Stage.Started && params is Some(params) {
+            // One that is not well formed has nobody to tell.
+            self.notice(method, params, out).drop()
+        }
+        Next.Message
+    }
+
+    fn request(
+        self: &mut Self,
+        id: Option[Value],
+        method: &Str,
+        params: Option[Value],
+        out: &mut String,
+    ) {
+        match self.stage, method {
+            .New, "initialize" => { },
+            .New, _ => return self.fail_request(id, Failure.NotStarted, out),
+            .Ended, _ => return self.fail_request(id, Failure.BadRequest, out),
+            .Started, "initialize" => return self.fail_request(id, Failure.BadRequest, out),
+            .Started, _ => { },
+        }
+        mut json = self.answer(id)
+        json.name("result")
+        let done = match method {
+            "initialize" => self.start(params, &mut json),
+            "shutdown" => {
+                self.stage = Stage.Ended
+                json.plain("null")
+                Ok(())
+            },
+            "textDocument/formatting" => self.formatting(params, &mut json),
+            "textDocument/documentSymbol" => self.symbols(params, &mut json),
+            "textDocument/foldingRange" => self.folding(params, &mut json),
+            _ => Err(Failure.UnknownMethod),
+        }
+        match done {
+            Ok(_) => {
+                json.close_object()
+                write_message(json.out.as_str(), out)
+            },
+            Err(failure) => self.fail_request(id, failure, out),
+        }
+    }
+
+    /// The start of an answer to the request `id`.
+    fn answer(self: &Self, id: Option[Value]) -> JsonWriter {
+        mut json = JsonWriter.new(self.heap)
+        json.open_object()
+        json.name("jsonrpc")
+        json.text("2.0")
+        json.name("id")
+        let id = id else {
+            json.plain("null")
+            return json
+        }
+        if id.text() is Some(text) {
+            json.text(text)
+        } else {
+            json.plain(id.number() else "null")
+        }
+        json
+    }
+
+    fn fail_request(self: &Self, id: Option[Value], failure: Failure, out: &mut String) {
+        mut json = self.answer(id)
+        json.name("error")
+        json.open_object()
+        json.name("code")
+        json.plain(failure.code())
+        json.name("message")
+        json.text(failure.message())
+        json.close_object()
+        json.close_object()
+        write_message(json.out.as_str(), out)
+    }
+
+    fn start(self: &mut Self, params: Option[Value], json: &mut JsonWriter) -> Result[(), Failure] {
+        self.stage = Stage.Started
+        if offers_utf8(params) {
+            self.encoding = Encoding.Utf8
+        }
+        json.open_object()
+        json.name("capabilities")
+        json.open_object()
+        json.name("positionEncoding")
+        json.text(match self.encoding {
+            .Utf8 => "utf-8",
+            .Utf16 => "utf-16",
+        })
+        // Files are told of as they open and close, and a change brings the whole text.
+        json.name("textDocumentSync")
+        json.open_object()
+        json.name("openClose")
+        json.plain(true)
+        json.name("change")
+        json.plain(1_u8)
+        json.close_object()
+        for name in &[
+            "documentFormattingProvider",
+            "documentSymbolProvider",
+            "foldingRangeProvider",
+        ] {
+            json.name(*name)
+            json.plain(true)
+        }
+        json.close_object()
+        json.name("serverInfo")
+        json.open_object()
+        json.name("name")
+        json.text("hype")
+        json.close_object()
+        json.close_object()
+        Ok(())
+    }
+
+    /// Takes a message that asks for no answer; one that is not known says nothing to the server.
+    fn notice(self: &mut Self, method: &Str, params: Value, out: &mut String) -> Option[()] {
+        let document = params.get("textDocument")?
+        let uri = document.get("uri")?.text()?
+        match method {
+            "textDocument/didOpen" => {
+                let version = document.get("version")?.number()?
+                self.change(uri, version, document.get("text")?.text()?, out)
+            },
+            "textDocument/didChange" => {
+                let version = document.get("version")?.number()?
+                // Each is the whole text, so the last is what counts.
+                mut text: Option[&Str] = None
+                for change in params.get("contentChanges")?.items() {
+                    text = change.get("text")?.text()
+                }
+                self.change(uri, version, text?, out)
+            },
+            "textDocument/didClose" => {
+                self.documents.remove(uri)?.drop()
+                self.publish(uri, None, out)
+            },
+            _ => { },
+        }
+        Some(())
+    }
+
+    /// Keeps the text of an open file, and tells what is wrong with it.
+    fn change(self: &mut Self, uri: &Str, version: &Str, text: &Str, out: &mut String) {
+        let heap = self.heap
+        let document = Document.new(heap, uri, version, text) else { return }
+        self.publish(uri, Some(&document), out)
+        self.documents.insert(String.from(heap, uri), document.move()).drop()
+    }
+
+    /// Tells the errors of a file, all of them in the place of those told before: none where it is
+    /// closed.
+    fn publish(self: &Self, uri: &Str, document: Option[&Document], out: &mut String) {
+        let heap = self.heap
+        mut json = JsonWriter.new(heap)
+        json.open_object()
+        json.name("jsonrpc")
+        json.text("2.0")
+        json.name("method")
+        json.text("textDocument/publishDiagnostics")
+        json.name("params")
+        json.open_object()
+        json.name("uri")
+        json.text(uri)
+        if document is Some(document) {
+            json.name("version")
+            json.plain(document.version.as_str())
+        }
+        json.name("diagnostics")
+        json.open_list()
+        if document is Some(document) {
+            let ast = document.kind.parse(heap, document.source.text())
+            for error in &in_order(heap, ast.errors()) {
+                json.open_object()
+                json.name("range")
+                self.range(&document.source, error.at, &mut json)
+                json.name("severity")
+                json.plain(SEVERITY_ERROR)
+                json.name("source")
+                json.text("hype")
+                json.name("message")
+                json.text(error.kind.message(heap).as_str())
+                json.close_object()
+            }
+        }
+        json.close_list()
+        json.close_object()
+        json.close_object()
+        write_message(json.out.as_str(), out)
+    }
+
+    fn range(self: &Self, file: &SourceFile, at: Span, json: &mut JsonWriter) {
+        json.open_object()
+        for (name:, offset:) in &[
+            (name: "start", offset: at.start),
+            (name: "end", offset: at.end),
+        ] {
+            let place = position(file, *offset, self.encoding)
+            json.name(*name)
+            json.open_object()
+            json.name("line")
+            json.plain(place.line)
+            json.name("character")
+            json.plain(place.character)
+            json.close_object()
+        }
+        json.close_object()
+    }
+
+    /// The open file that the parameters of a request name.
+    fn document(self: &Self, params: Option[Value]) -> Result[&Document, Failure] {
+        let uri = uri_of(params) else { fail Failure.BadParams }
+        match self.documents.get(uri) {
+            Some(document) => Ok(document),
+            None => fail Failure.BadParams,
+        }
+    }
+
+    fn formatting(
+        self: &Self,
+        params: Option[Value],
+        json: &mut JsonWriter,
+    ) -> Result[(), Failure] {
+        let document = self.document(params)?
+        let text = document.source.text()
+        let ast = document.kind.parse(self.heap, text)
+        // A text with an error has no style, and its errors are told already.
+        if !ast.errors().is_empty() {
+            json.plain("null")
+            return Ok(())
+        }
+        json.open_list()
+        if format(self.heap, &ast, text) is Some(edit) {
+            json.open_object()
+            json.name("range")
+            self.range(&document.source, edit.at, json)
+            json.name("newText")
+            json.text(edit.text.as_str())
+            json.close_object()
+        }
+        json.close_list()
+        Ok(())
+    }
+
+    fn symbols(self: &Self, params: Option[Value], json: &mut JsonWriter) -> Result[(), Failure] {
+        let document = self.document(params)?
+        let text = document.source.text()
+        let symbols = outline(self.heap, &document.kind.parse(self.heap, text), text)
+        self.write_symbols(&document.source, symbols.as_slice(), 0, symbols.len(), json)
+        Ok(())
+    }
+
+    /// Writes the symbols from `start` to `end`, those inside another within it.
+    fn write_symbols(
+        self: &Self,
+        file: &SourceFile,
+        symbols: &[Symbol],
+        start: usize,
+        end: usize,
+        json: &mut JsonWriter,
+    ) {
+        json.open_list()
+        mut at = start
+        while at < end {
+            let symbol = &symbols[at]
+            json.open_object()
+            json.name("name")
+            json.text(symbol.name.as_str())
+            json.name("kind")
+            json.plain(symbol_kind(symbol.kind))
+            json.name("range")
+            self.range(file, symbol.at, json)
+            json.name("selectionRange")
+            self.range(file, symbol.name_at, json)
+            if symbol.end > at + 1 {
+                json.name("children")
+                self.write_symbols(file, symbols, at + 1, symbol.end, json)
+            }
+            json.close_object()
+            at = symbol.end
+        }
+        json.close_list()
+    }
+
+    fn folding(self: &Self, params: Option[Value], json: &mut JsonWriter) -> Result[(), Failure] {
+        let document = self.document(params)?
+        let ast = document.kind.parse(self.heap, document.source.text())
+        json.open_list()
+        for fold in &folds(self.heap, &document.source, ast.tokens()) {
+            json.open_object()
+            json.name("startLine")
+            json.plain(fold.first)
+            json.name("endLine")
+            json.plain(fold.last)
+            if fold_kind(fold.kind) is Some(kind) {
+                json.name("kind")
+                json.text(kind)
+            }
+            json.close_object()
+        }
+        json.close_list()
+        Ok(())
+    }
+}
+
+fn uri_of(params: Option[Value]) -> Option[&Str] {
+    params?.get("textDocument")?.get("uri")?.text()
+}
+
+/// Whether the editor counts places in bytes too, which every one does in units of UTF-16.
+fn offers_utf8(params: Option[Value]) -> bool {
+    let encodings = encodings(params) else { return false }
+    encodings.items().any(|encoding| encoding.text() == Some("utf-8"))
+}
+
+fn encodings(params: Option[Value]) -> Option[Value] {
+    params?.get("capabilities")?.get("general")?.get("positionEncodings")
+}

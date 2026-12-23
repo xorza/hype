@@ -14,3 +14,5 @@ __pycache__/
 
 # What Zed builds in a dev extension: the grammars checked out at their pin, and their wasm.
 /editors/zed/grammars/
+/editors/zed/extension.wasm
+/editors/zed/target/

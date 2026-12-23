@@ -107,6 +107,11 @@ impl SourceFile {
         LineCol(line: low, col:)
     }
 
+    /// How many lines there are: one more than line ends.
+    pub fn line_count(self: &Self) -> usize {
+        self.line_starts.len()
+    }
+
     /// The span of a line, without its line end.
     pub fn line_span(self: &Self, line: usize) -> Span {
         let start = self.line_starts[line]

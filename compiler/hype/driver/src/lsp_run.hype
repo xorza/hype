@@ -1,0 +1,50 @@
+//! `lsp`: an editor's messages from the standard input, and the server's to the standard output.
+
+use lsp.framing.Frames
+use lsp.server.{Next, Server}
+use std.alloc.Heap
+use std.input.In
+use std.out.Out
+use std.string.String
+use std.vec.Vec
+use streams.tell
+
+/// Answers an editor until it ends, and gives the status of the process. An input that ends, or that no
+/// message can be read from, is an editor that is gone.
+pub fn serve(heap: Heap) -> u8
+        uses In, Out {
+    mut server = Server.new(heap)
+    mut frames = Frames.new(heap)
+    mut out = String.new(heap)
+    mut piece: Vec[u8] = Vec.filled(heap, PIECE_BYTES, 0)
+    loop {
+        let message = match frames.next() {
+            Ok(message) => message.move(),
+            Err(error) => {
+                tell(String.from(heap, "error: no message can be read: ${error}\n").as_str())
+                return GONE
+            },
+        }
+        let message = message.move() else {
+            let count = In.read(piece.as_mut_slice()) catch _ { return GONE }
+            if count == 0 {
+                return GONE
+            }
+            frames.push(&piece.as_slice()[..count])
+            continue
+        }
+        let next = server.receive(message.as_str(), &mut out)
+        if Out.write(out.as_str()) is Err(_) {
+            return GONE
+        }
+        out.clear()
+        if next is .Exit(status) {
+            return status
+        }
+    }
+}
+
+comptime PIECE_BYTES: usize = 0x10000
+
+/// The status where the editor went without a word.
+comptime GONE: u8 = 1

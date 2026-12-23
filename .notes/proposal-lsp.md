@@ -53,13 +53,20 @@ file it shows.
   `zed_extension_api`, which finds `hype` on the path or where the settings say. It is in no workspace of the compiler in
   Rust, whose own rule of no dependency stands. VS Code keeps its colors.
 
+Taken while the batches were done:
+
+- **A format is one edit, of the lines that differ**: what is alike at both ends stays, so a cursor there does. Refused:
+  an edit for each difference, which Zed finds
+  [by itself](https://github.com/zed-industries/zed/blob/main/crates/project/src/lsp_store.rs) in an edit of several lines.
+- **Folds are made of the tokens**, by lines, so a text with an error has them too.
+- **A JSON text is read into a flat list, and written with no tree.** Refused: reflection from structs of the protocol, as
+  most fields of a message are not read, and a tree of values, an allocation each.
+
 ## Plan
 
 Each batch works in Zed when it ends. Tests are texts with a mark at the cursor and the answer beside them, and a few whole
 conversations through the executable.
 
-- [ ] **1. The server and what needs no types**: JSON, framing, start and end, open files; syntax errors, formatting, the outline,
-  folding. Zed's extension. About 1,500 lines.
 - [ ] **2. The check in steps**: `Program::check` split into declarations and bodies one at a time, with `hype check`
   made of the same steps. Its output does not change, which `gate-self` holds.
 - [ ] **3. Errors**: the program per change, open files first, the rest after. The time from a change is measured, against

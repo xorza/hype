@@ -10,6 +10,8 @@ members = [
     "compiler/hype/sema",
     "compiler/hype/ir",
     "compiler/hype/codegen",
+    "compiler/hype/ide",
+    "compiler/hype/lsp",
     "compiler/hype/driver",
     "examples/tour",
 ]
@@ -25,4 +27,6 @@ dependencies = (
     sema: (path: "compiler/hype/sema"),
     ir: (path: "compiler/hype/ir"),
     codegen: (path: "compiler/hype/codegen"),
+    ide: (path: "compiler/hype/ide"),
+    lsp: (path: "compiler/hype/lsp"),
 )

@@ -32,7 +32,7 @@ pub fn render_errors(
 /// The errors by where they start and then where they end, those of one place as they were found.
 /// What the lexer found and what the parser did are each nearly so already, which an insertion sort
 /// is quick on.
-fn in_order(heap: Heap, errors: &[SyntaxError]) -> Vec[SyntaxError] {
+pub fn in_order(heap: Heap, errors: &[SyntaxError]) -> Vec[SyntaxError] {
     mut sorted = Vec.new(heap)
     for error in errors {
         sorted.push(*error)

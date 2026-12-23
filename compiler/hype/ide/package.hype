@@ -1,0 +1,9 @@
+// What an editor asks of a program, answered in places and names of Hype.
+name = "hype.ide"
+dependencies = (
+    std: workspace,
+    collections: workspace,
+    source: workspace,
+    syntax: workspace,
+    fmt: workspace,
+)

@@ -1,0 +1,72 @@
+//! The numbers and the words of the
+//! [protocol](https://microsoft.github.io/language-server-protocol/specifications/lsp/3.17/specification/).
+
+use ide.folding.FoldKind
+use ide.outline.SymbolKind
+use std.marker.Copy
+
+/// Why a request has no answer.
+@derive(Copy)
+pub enum Failure {
+    /// The message is no JSON.
+    NoJson,
+    /// It is no request, or comes after the end.
+    BadRequest,
+    UnknownMethod,
+    /// It names what is not there, or lacks what the method takes.
+    BadParams,
+    /// It comes before the start.
+    NotStarted,
+}
+
+impl Failure {
+    pub fn code(self: Self) -> i32 {
+        match self {
+            .NoJson => -32700,
+            .BadRequest => -32600,
+            .UnknownMethod => -32601,
+            .BadParams => -32602,
+            .NotStarted => -32002,
+        }
+    }
+
+    pub fn message(self: Self) -> &Str from static {
+        match self {
+            .NoJson => "the message is not JSON",
+            .BadRequest => "no request is expected",
+            .UnknownMethod => "the server has no such method",
+            .BadParams => "the parameters are not the method's, or their document is not open",
+            .NotStarted => "`initialize` comes first",
+        }
+    }
+}
+
+/// `DiagnosticSeverity`
+pub comptime SEVERITY_ERROR = 1_u8
+pub comptime SEVERITY_WARNING = 2_u8
+
+/// `SymbolKind`: Hype has no class and no property, and an effect is what an interface is.
+pub fn symbol_kind(kind: SymbolKind) -> u8 {
+    match kind {
+        .Method => 6,
+        .Entry => 7,
+        .Field => 8,
+        .Enum => 10,
+        .Trait | .Effect => 11,
+        .Function => 12,
+        .Constant => 14,
+        .Impl => 19,
+        .Variant => 22,
+        .Struct => 23,
+        .AssocType => 26,
+    }
+}
+
+/// `FoldingRangeKind`, which has no word for brackets.
+pub fn fold_kind(kind: FoldKind) -> Option[&Str] {
+    match kind {
+        .Brackets => None,
+        .Comment => Some("comment"),
+        .Uses => Some("imports"),
+    }
+}

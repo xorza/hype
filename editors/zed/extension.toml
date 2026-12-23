@@ -6,6 +6,10 @@ authors = ["xorza"]
 description = "The Hype programming language, and the tree, HIR and MIR dumps of its compiler's tests"
 repository = "https://github.com/xorza/hype"
 
+[language_servers.hype]
+name = "Hype"
+languages = ["Hype"]
+
 # `rev`: the commit of the grammars' last change (`editors/AGENTS.md`).
 [grammars.hype]
 repository = "https://github.com/xorza/hype"

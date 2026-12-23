@@ -10,8 +10,8 @@ From the text of a package to every error in it, to its executable and to its te
 - **The design is the Rust compiler's**: the same modules, the same flat columns, the same names, so a change
   is carried from one to the other by reading. Refused: a design of its own, where a different result has two
   possible causes.
-- **It is eleven packages, the crates of the one in Rust by name and by edge, and `ir`**, which the
-  optimizing backend has here alone, each a folder here, as `crates/` is
+- **It is thirteen packages, the crates of the one in Rust by name and by edge, `ir`**, which the
+  optimizing backend has here alone, **and `ide` and `lsp`**, which an editor asks, each a folder here, as `crates/` is
   flat. `driver` keeps the name `hype.compiler`, and names its executable `hype`; the others are `hype.<folder>`.
   Refused: the name `hype.hype`, which says little.
   Refused: fewer, larger packages, which the crates would not match; `sema` in parts, as its modules use each

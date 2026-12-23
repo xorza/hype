@@ -1,0 +1,156 @@
+//! The parts of a text that an editor can show as one line.
+
+use source.source_file.{SourceFile, file_of}
+use std.alloc.Heap
+use std.cmp.{Eq, Ord}
+use std.iter.Iterator
+use std.marker.Copy
+use std.panic.assert
+use std.vec.Vec
+use syntax.token.{TokenId, TokenKind}
+use syntax.tokens.Tokens
+
+@derive(Copy, Eq)
+pub enum FoldKind { Brackets, Comment, Uses }
+
+/// Lines, from 0: `first` stays in sight, and those after it up to `last` go.
+@derive(Copy, Eq)
+pub struct Fold { pub first: usize, pub last: usize, pub kind: FoldKind }
+
+/// The folds of `file`, whose tokens are `tokens`: what is between brackets, comments, and `use` lines
+/// one after another. They need no tree, so a text being typed has them too.
+pub fn folds(heap: Heap, file: &SourceFile, tokens: &Tokens) -> Vec[Fold] {
+    mut folds: Vec[Fold] = Vec.new(heap)
+    add_brackets(heap, file, tokens, &mut folds)
+    // The run of lines of one kind that ends above the line looked at.
+    mut run: Option[Fold] = None
+    mut next = 0_usize
+    for line in 0..file.line_count() {
+        let kind = kind_of(file, tokens, line, &mut next)
+        if kind is Some(kind) && run is Some(open) && open.kind == kind {
+            run = Some(Fold(first: open.first, last: line, kind:))
+            continue
+        }
+        add(run, &mut folds)
+        run = match kind {
+            Some(kind) => Some(Fold(first: line, last: line, kind:)),
+            None => None,
+        }
+    }
+    add(run, &mut folds)
+    folds.as_mut_slice().sort_by(|a, b| a.first.cmp(&b.first))
+    folds
+}
+
+fn add(run: Option[Fold], folds: &mut Vec[Fold]) {
+    if run is Some(run) && run.last > run.first {
+        folds.push(run)
+    }
+}
+
+/// Adds what is between each pair of brackets on more than one line. The line of the closing one stays
+/// in sight.
+fn add_brackets(heap: Heap, file: &SourceFile, tokens: &Tokens, folds: &mut Vec[Fold]) {
+    mut open: Vec[(kind: TokenKind, line: usize)] = Vec.new(heap)
+    for id in tokens.ids() {
+        let token = tokens.get(id)
+        let opening = match token.kind {
+            .LParen | .LBrace | .LBracket => {
+                open.push((kind: token.kind, line: file.line_col(token.start).line))
+                continue
+            },
+            .RParen => TokenKind.LParen,
+            .RBrace => TokenKind.LBrace,
+            .RBracket => TokenKind.LBracket,
+            _ => { continue },
+        }
+        // One that closes nothing is passed over, and one left open is by what closes around it.
+        if !open.iter().any(|one| one.kind == opening) {
+            continue
+        }
+        loop {
+            let one = open.pop() else { break }
+            if one.kind != opening {
+                continue
+            }
+            let last = file.line_col(token.start).line
+            if last > one.line + 1 {
+                let kind = FoldKind.Brackets
+                // Two that open on one line are one fold, the outer, which comes later.
+                if folds.last() is Some(inner) && inner.first == one.line {
+                    folds.pop().drop()
+                }
+                folds.push(Fold(first: one.line, last: last - 1, kind:))
+            }
+            break
+        }
+    }
+}
+
+/// What a line is, where it is nothing but that. `next` is the first token that starts after the lines
+/// before.
+fn kind_of(file: &SourceFile, tokens: &Tokens, line: usize, next: &mut usize) -> Option[FoldKind] {
+    let at = file.line_span(line)
+    let text = file.slice(at)
+    let start = at.start + text.len() - text.trim_start().len()
+    // The last token that starts at the line's first letter or before it.
+    while *next + 1 < tokens.count() && tokens.get(TokenId.new(*next + 1)).start <= start {
+        *next += 1
+    }
+    let id = TokenId.new(*next)
+    let token = tokens.get(id)
+    if token.start == start {
+        return match token.kind {
+            .Doc | .ModuleDoc => Some(FoldKind.Comment),
+            .KwUse => Some(FoldKind.Uses),
+            _ => None,
+        }
+    }
+    let is_comment = file.text()[start..at.end].starts_with("//") &&
+        (token.start > start || tokens.span(file.text(), id).end <= start)
+    is_comment.then(|| FoldKind.Comment)
+}
+
+@test
+fn brackets_comments_and_uses_fold(heap: Heap) {
+    let file = file_of(heap, """"
+        // One.
+        // Two.
+        use a.b
+        use a.c
+
+        /// Of f.
+        /// More.
+        fn f(
+            a: u8,
+        ) {
+            let t = """
+                // no comment
+                // nor this
+                """
+            g(|| {
+                1
+            })
+        }
+        fn g() { }
+        // Alone.
+        """")
+    let tokens = Tokens.lex(heap, file.text(), &mut Vec.new(heap))
+    let expected = [
+        Fold(first: 0, last: 1, kind: FoldKind.Comment),
+        Fold(first: 2, last: 3, kind: FoldKind.Uses),
+        Fold(first: 5, last: 6, kind: FoldKind.Comment),
+        Fold(first: 7, last: 8, kind: FoldKind.Brackets),
+        Fold(first: 9, last: 16, kind: FoldKind.Brackets),
+        Fold(first: 14, last: 15, kind: FoldKind.Brackets),
+    ]
+    assert(folds(heap, &file, &tokens).as_slice() == &expected)
+}
+
+@test
+fn a_bracket_left_open_folds_nothing(heap: Heap) {
+    let file = file_of(heap, "a {\n(\n1\n}\n]\n")
+    let tokens = Tokens.lex(heap, file.text(), &mut Vec.new(heap))
+    let expected = [Fold(first: 0, last: 2, kind: FoldKind.Brackets)]
+    assert(folds(heap, &file, &tokens).as_slice() == &expected)
+}

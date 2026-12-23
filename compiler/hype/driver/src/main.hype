@@ -12,6 +12,7 @@ use format_run.{format_input, format_packages}
 use host.host
 use ir.program.Functions
 use load_error.LoadError
+use lsp_run.serve
 use package_files
 use sema.program.instance.InstanceId
 use sema.program.names.def_path
@@ -73,6 +74,7 @@ fn main(heap: Heap) -> u8
         },
         Ok(.Add(wanted)) => ended(heap, add(heap, wanted)),
         Ok(.Update(labels)) => ended(heap, update(heap, labels)),
+        Ok(.Serve) => serve(heap),
         Ok(.Help) => {
             print_all(USAGE)
             0

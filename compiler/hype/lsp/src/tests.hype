@@ -1,0 +1,159 @@
+//! Conversations with the server, as the messages alone.
+
+use server.{Next, Server}
+use std.alloc.Heap
+use std.cmp.Eq
+use std.iter.Iterator
+use std.panic.{assert, panic}
+use std.string.String
+
+comptime START: &Str = "{\"id\":0,\"method\":\"initialize\",\"params\":{\"capabilities\":{}}}"
+comptime START_UTF8: &Str =
+    "{\"id\":0,\"method\":\"initialize\",\"params\":{\"capabilities\":{\"general\":{\"positionEncodings\":[\"utf-16\",\"utf-8\"]}}}}"
+
+/// Sends a message, and gives what the server says to it, with no header.
+fn said(heap: Heap, server: &mut Server, message: &Str) -> String {
+    mut out = String.new(heap)
+    assert(server.receive(message, &mut out) == Next.Message)
+    mut said = String.new(heap)
+    mut rest = out.as_str()
+    while rest.split_once("\r\n\r\n") is Some((before:, after:)) {
+        let len = before.strip_prefix("Content-Length: ") else { panic("a header") }
+        assert(len == String.from(heap, after.len()).as_str())
+        said.append(after)
+        rest = ""
+    }
+    said
+}
+
+/// A server that has started.
+fn started(heap: Heap, start: &Str) -> Server {
+    mut server = Server.new(heap)
+    assert(said(heap, &mut server, start).as_str().contains("\"result\":{\"capabilities\""))
+    server
+}
+
+fn opened(heap: Heap, server: &mut Server, uri: &Str, text: &Str) -> String {
+    let message = String.from(
+        heap,
+        "{\"method\":\"textDocument/didOpen\",\"params\":{\"textDocument\":{\"uri\":\"${uri}\",\"version\":3,\"text\":\"${text}\"}}}",
+    )
+    said(heap, server, message.as_str())
+}
+
+/// Asks `method` of the file `uri`, and gives the result, or the error's code.
+fn asked(heap: Heap, server: &mut Server, method: &Str, uri: &Str) -> String {
+    let message = String.from(
+        heap,
+        "{\"id\":7,\"method\":\"textDocument/${method}\",\"params\":{\"textDocument\":{\"uri\":\"${uri}\"}}}",
+    )
+    let answer = said(heap, server, message.as_str())
+    let result = answer.as_str().strip_prefix("{\"jsonrpc\":\"2.0\",\"id\":7,") else {
+        panic("an answer to 7")
+    }
+    String.from(heap, result.strip_suffix('}') else "")
+}
+
+@test
+fn a_request_out_of_its_time_is_an_error(heap: Heap) {
+    mut server = Server.new(heap)
+    let cases = [
+        (message: "{", error: "null,\"error\":{\"code\":-32700"),
+        (message: "{\"id\":1,\"method\":\"shutdown\"}", error: "1,\"error\":{\"code\":-32002"),
+        (message: "{\"id\":1}", error: "1,\"error\":{\"code\":-32600"),
+        (message: START, error: "0,\"result\""),
+        (message: START, error: "0,\"error\":{\"code\":-32600"),
+        (message: "{\"id\":\"a\",\"method\":\"x\"}", error: "\"a\",\"error\":{\"code\":-32601"),
+        (
+            message: "{\"id\":2,\"method\":\"textDocument/formatting\"}",
+            error: "2,\"error\":{\"code\":-32602",
+        ),
+        (message: "{\"id\":3,\"method\":\"shutdown\"}", error: "3,\"result\":null"),
+        (message: "{\"id\":4,\"method\":\"shutdown\"}", error: "4,\"error\":{\"code\":-32600"),
+    ]
+    for one in &cases {
+        let expected = String.from(heap, "{\"jsonrpc\":\"2.0\",\"id\":${one.error}")
+        assert(said(heap, &mut server, one.message).as_str().starts_with(expected.as_str()))
+    }
+    // What asks for no answer gets none, known or not.
+    for message in &["{\"method\":\"initialized\",\"params\":{}}", "{\"id\":1,\"result\":null}"] {
+        assert(said(heap, &mut server, *message).is_empty())
+    }
+}
+
+@test
+fn an_end_with_no_shutdown_is_a_failure(heap: Heap) {
+    let exit = "{\"method\":\"exit\"}"
+    mut server = started(heap, START)
+    assert(server.receive(exit, &mut String.new(heap)) == Next.Exit(1))
+    said(heap, &mut server, "{\"id\":3,\"method\":\"shutdown\"}").drop()
+    assert(server.receive(exit, &mut String.new(heap)) == Next.Exit(0))
+}
+
+@test
+fn the_errors_of_a_text_are_told_until_it_is_right(heap: Heap) {
+    // The `'é'` that is wrong starts at 3 and is 3 units of UTF-16, or 4 bytes.
+    for (start:, at:) in &[(start: START, at: 6_usize), (start: START_UTF8, at: 7)] {
+        mut server = started(heap, *start)
+        let told = opened(heap, &mut server, "file:///a.hype", "// é\\nfn 'é'() { }")
+        assert(
+            told
+                .as_str()
+                .contains("\"version\":3,\"diagnostics\":[{\"range\":{\"start\":{\"line\":1"),
+        )
+        let place = String.from(heap, "\"character\":${*at}}")
+        assert(told.as_str().contains(place.as_str()))
+        let change =
+            "{\"method\":\"textDocument/didChange\",\"params\":{\"textDocument\":{\"uri\":\"file:///a.hype\",\"version\":4},\"contentChanges\":[{\"text\":\"fn\"},{\"text\":\"\"}]}}"
+        assert(
+            said(heap, &mut server, change)
+                .as_str()
+                .ends_with("\"version\":4,\"diagnostics\":[]}}"),
+        )
+        let close =
+            "{\"method\":\"textDocument/didClose\",\"params\":{\"textDocument\":{\"uri\":\"file:///a.hype\"}}}"
+        assert(
+            said(heap, &mut server, close)
+                .as_str()
+                .ends_with("\"file:///a.hype\",\"diagnostics\":[]}}"),
+        )
+        assert(asked(heap, &mut server, "formatting", "file:///a.hype").as_str().contains("-32602"))
+    }
+}
+
+@test
+fn a_file_is_what_its_name_says(heap: Heap) {
+    mut server = started(heap, START)
+    let cases = [
+        // A manifest's line, which no module has.
+        (uri: "file:///p/package.hype", text: "name = \\\"a.b\\\"\\n", is_well: true),
+        (uri: "file:///p/workspace.hype", text: "members = []\\n", is_well: true),
+        (uri: "file:///p/src/a.hype", text: "name = \\\"a.b\\\"\\n", is_well: false),
+        (uri: "untitled:Untitled-1", text: "fn a() { }\\n", is_well: true),
+    ]
+    for one in &cases {
+        let told = opened(heap, &mut server, one.uri, one.text)
+        assert(told.as_str().ends_with("\"diagnostics\":[]}}") == one.is_well)
+        // One with an error is not formatted.
+        let result = if one.is_well { "\"result\":[]" } else { "\"result\":null" }
+        assert(asked(heap, &mut server, "formatting", one.uri).as_str() == result)
+    }
+}
+
+@test
+fn symbols_and_folds_are_written_inside_each_other(heap: Heap) {
+    mut server = started(heap, START)
+    opened(
+        heap,
+        &mut server,
+        "a",
+        "struct S {\\n    b: u8,\\n    c: u8,\\n}\\nfn f() { }\\n",
+    ).drop()
+    let symbols = asked(heap, &mut server, "documentSymbol", "a")
+    assert(
+        symbols.as_str() ==
+            "\"result\":[{\"name\":\"S\",\"kind\":23,\"range\":{\"start\":{\"line\":0,\"character\":0},\"end\":{\"line\":3,\"character\":1}},\"selectionRange\":{\"start\":{\"line\":0,\"character\":7},\"end\":{\"line\":0,\"character\":8}},\"children\":[{\"name\":\"b\",\"kind\":8,\"range\":{\"start\":{\"line\":1,\"character\":4},\"end\":{\"line\":1,\"character\":9}},\"selectionRange\":{\"start\":{\"line\":1,\"character\":4},\"end\":{\"line\":1,\"character\":5}}},{\"name\":\"c\",\"kind\":8,\"range\":{\"start\":{\"line\":2,\"character\":4},\"end\":{\"line\":2,\"character\":9}},\"selectionRange\":{\"start\":{\"line\":2,\"character\":4},\"end\":{\"line\":2,\"character\":5}}}]},{\"name\":\"f\",\"kind\":12,\"range\":{\"start\":{\"line\":4,\"character\":0},\"end\":{\"line\":4,\"character\":10}},\"selectionRange\":{\"start\":{\"line\":4,\"character\":3},\"end\":{\"line\":4,\"character\":4}}}]",
+    )
+    let folds = asked(heap, &mut server, "foldingRange", "a")
+    assert(folds.as_str() == "\"result\":[{\"startLine\":0,\"endLine\":2}]")
+}

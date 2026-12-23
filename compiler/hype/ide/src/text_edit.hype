@@ -1,0 +1,86 @@
+//! A change of a text to the one style, no larger than it has to be.
+
+use fmt.format_tree
+use source.span.Span
+use std.alloc.Heap
+use std.cmp.Eq
+use std.panic.{assert, panic}
+use std.string.String
+use syntax.ast.Ast
+
+/// A text in the place of what is at `at`.
+pub struct TextEdit { pub at: Span, pub text: String }
+
+/// What brings `text`, whose tree `ast` has no error, into the one style. `None` where it is.
+///
+/// The lines that stay before the first change and after the last are left out, so what an editor
+/// keeps for a line there, as its cursor, stays.
+pub fn format(heap: Heap, ast: &Ast, text: &Str) -> Option[TextEdit] {
+    let formatted = format_tree.format(heap, ast, text)
+    difference(heap, text, formatted.as_str())
+}
+
+fn difference(heap: Heap, old: &Str, new: &Str) -> Option[TextEdit] {
+    if old == new {
+        return None
+    }
+    let a = old.as_bytes()
+    let b = new.as_bytes()
+    let shorter = if a.len() < b.len() { a.len() } else { b.len() }
+    // Each part is whole lines, so no character is cut.
+    mut same = 0_usize
+    mut start = 0_usize
+    while same < shorter && a[same] == b[same] {
+        same += 1
+        if a[same - 1] == LINE_END {
+            start = same
+        }
+    }
+    same = 0
+    mut kept = 0_usize
+    while same < shorter - start && a[a.len() - same - 1] == b[b.len() - same - 1] {
+        same += 1
+        let is_line = same == a.len() || a[a.len() - same - 1] == LINE_END
+        let is_line_too = same == b.len() || b[b.len() - same - 1] == LINE_END
+        if is_line && is_line_too {
+            kept = same
+        }
+    }
+    let end = old.len() - kept
+    Some(TextEdit(at: Span(start:, end:), text: String.from(heap, &new[start..new.len() - kept])))
+}
+
+comptime LINE_END: u8 = 0x0a
+
+@test
+fn a_change_is_of_the_lines_that_differ(heap: Heap) {
+    let cases = [
+        // `b` alone, the second line.
+        (old: "a\nb\nc\n", new: "a\nd\nc\n", start: 2_usize, end: 4_usize, text: "d\n"),
+        // A line more, and one less.
+        (old: "a\nc\n", new: "a\nb\nc\n", start: 2, end: 2, text: "b\n"),
+        (old: "a\nb\nc\n", new: "a\nc\n", start: 2, end: 4, text: ""),
+        // One of two lines that are alike: neither counts for both sides.
+        (old: "a\na\n", new: "a\n", start: 2, end: 4, text: ""),
+        // Lines with one end in common, and the text's end with none.
+        (old: "xb\n", new: "yb\n", start: 0, end: 3, text: "yb\n"),
+        (old: "a\nb", new: "a\nb\n", start: 2, end: 3, text: "b\n"),
+        (old: "", new: "a\n", start: 0, end: 0, text: "a\n"),
+        (old: "é\n", new: "è\n", start: 0, end: 3, text: "è\n"),
+    ]
+    for case in &cases {
+        let edit = difference(heap, case.old, case.new) else { panic("they differ") }
+        assert(edit.at == Span(start: case.start, end: case.end))
+        assert(edit.text.as_str() == case.text)
+    }
+    assert(difference(heap, "a\n", "a\n") is None)
+}
+
+@test
+fn a_text_is_brought_into_the_one_style(heap: Heap) {
+    let text = "fn a() { }\nfn b( ) { }\nfn c() { }\n"
+    let edit = format(heap, &Ast.parse(heap, text), text) else { panic("it changes") }
+    // The second line alone.
+    assert(edit.at == Span(start: 11, end: 23))
+    assert(edit.text.as_str() == "fn b() { }\n")
+}
