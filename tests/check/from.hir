@@ -38,6 +38,106 @@ main.View.any(self: &View, text: &Str, n: &i64) -> &Str
             Binding self: &View
       else: Block: &Str
         value: Binding text: &Str
+main.Reader.last(self: &Reader) -> &i64
+  Block: &i64
+    value: Ref: &i64
+      Field last: i64
+        Deref: Reader
+          Binding self: &Reader
+main.Reader.word(self: &mut Reader) -> &Str
+  Block: &Str
+    Assign Add: ()
+      Field last: i64
+        Deref: Reader
+          Binding self: &mut Reader
+      Literal 1: i64
+    value: Field text: &Str
+      Deref: Reader
+        Binding self: &mut Reader
+main.Reader.either(self: &Reader, n: &i64, text: &Str) -> &Str
+  Block: &Str
+    value: If: &Str
+      cond: Gt: bool
+        Deref: i64
+          Binding n: &i64
+        Literal 0: i64
+      then: Block: &Str
+        value: Field text: &Str
+          Deref: Reader
+            Binding self: &Reader
+      else: Block: &Str
+        value: Binding text: &Str
+main.Reader.into_text(self: Reader) -> &Str
+  Block: &Str
+    value: Field text: &Str
+      Binding self: Reader
+main.both(a: &Str, b: &Str) -> ()
+  Block: ()
+main.words(reader: &mut Reader) -> ()
+  Block: ()
+    Let a: &Str
+      Call Reader.word: &Str
+        Ref mut: &mut Reader
+          Deref: Reader
+            Binding reader: &mut Reader
+    Let b: &Str
+      Call Reader.word: &Str
+        Ref mut: &mut Reader
+          Deref: Reader
+            Binding reader: &mut Reader
+    value: Call both: ()
+      Binding a: &Str
+      Binding b: &Str
+main.word_after(mut reader: Reader) -> &Str
+  Block: &Str
+    value: Call Reader.word: &Str
+      Ref mut: &mut Reader
+        Binding reader: Reader
+main.<View as Named>.name(self: &View) -> &Str
+  Block: &Str
+    value: Field text: &Str
+      Deref: View
+        Binding self: &View
+main.<View as Named>.into_name(self: View) -> &Str
+  Block: &Str
+    value: Field text: &Str
+      Binding self: View
+main.<Holder[T] as Named>.name(self: &Holder[T]) -> &Str
+  Block: &Str
+    value: Call Named.name[T]: &Str
+      Field item: &T
+        Deref: Holder[T]
+          Binding self: &Holder[T]
+main.<Holder[T] as Named>.into_name(self: Holder[T]) -> &Str
+  Block: &Str
+    value: Call Named.name[T]: &Str
+      Field item: &T
+        Binding self: Holder[T]
+main.named(of: T) -> &Str
+  Block: &Str
+    value: Call Named.into_name[T]: &Str
+      Move: T
+        Binding of: T
+main.lent(of: &T) -> &Str
+  Block: &Str
+    value: Call Named.name[T]: &Str
+      Binding of: &T
+main.all_named(of: Holder[T], other: &Str) -> &Str
+  Block: &Str
+    value: Call Named.name[Holder[T]]: &Str
+      Ref: &Holder[T]
+        Binding of: Holder[T]
+main.holds_no_holder(view: &View) -> &Str
+  Block: &Str
+    Let holder: Holder[View]
+      Struct: Holder[View]
+        item: Binding view: &View
+        count: Literal 1: i64
+    Let name: &Str
+      Call Named.name[Holder[View]]: &Str
+        Ref: &Holder[View]
+          Binding holder: Holder[View]
+    value: Binding name: &Str
 main.<First as Pick>.pick(self: &First, a: &i64) -> &i64
   Block: &i64
     value: Binding a: &i64

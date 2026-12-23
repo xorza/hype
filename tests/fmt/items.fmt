@@ -180,6 +180,8 @@ fn effects_() -> Result[(), IoError]
 fn borrows(a: &A, b: &B) -> &C from a { }
 fn borrows_two(a: &A, b: &B, c: &C) -> &D from (c, a)
         uses Out, Fs { }
+fn borrows_inner(self: &Self) -> &C from inner(self) { }
+fn borrows_both(self: &Self, b: &B) -> &C from (inner(self), b) { }
 fn borrows_in_a_type(
     f: &fn(a: &A, &B) -> &C from a uses dyn Out + Sync,
     g: Box[fn(a: &A, b: &B, &C) -> &D from (a, b)],

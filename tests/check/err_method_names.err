@@ -1,0 +1,36 @@
+src/main.hype:15:41: error: `Point` has its own `score`, and `Count` gives it one: name the one called, `Point.score(value)` or `Count.score(value)`
+    fn score(self: &Self) -> i32 { self.score() }
+                                        ^^^^^
+src/main.hype:11:8: note: the type's own
+    fn score(self: &Self) -> i32 { self.n }
+       ^^^^^
+src/main.hype:4:7: note: the trait that gives another
+trait Count {
+      ^^^^^
+src/main.hype:18:39: error: `Point` has its own `score`, and `Count` gives it one: name the one called, `Point.score(value)` or `Count.score(value)`
+fn both(point: &Point) -> i32 { point.score() + Point.score(point) + Count.score(point) }
+                                      ^^^^^
+src/main.hype:11:8: note: the type's own
+    fn score(self: &Self) -> i32 { self.n }
+       ^^^^^
+src/main.hype:4:7: note: the trait that gives another
+trait Count {
+      ^^^^^
+src/main.hype:20:42: error: `Point` has its own `score`, and `Count` gives it one: name the one called, `Point.score(value)` or `Count.score(value)`
+fn by_value(point: Point) -> i32 { point.score() }
+                                         ^^^^^
+src/main.hype:11:8: note: the type's own
+    fn score(self: &Self) -> i32 { self.n }
+       ^^^^^
+src/main.hype:4:7: note: the trait that gives another
+trait Count {
+      ^^^^^
+src/main.hype:23:46: error: `Square` has its own `area`, and `Area` gives it one: name the one called, `Square.area(value)` or `Area.area(value)`
+fn imported(square: &Square) -> i32 { square.area() + square.side() }
+                                             ^^^^
+src/shapes.hype:9:12: note: the type's own
+    pub fn area(self: &Self) -> i32 { self.n * self.n }
+           ^^^^
+src/shapes.hype:1:11: note: the trait that gives another
+pub trait Area {
+          ^^^^

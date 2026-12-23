@@ -801,15 +801,28 @@ impl<'a> Parser<'a> {
         let start = self.pos;
         if !self.eat(T::LParen) {
             let mark = self.scratch.len();
-            let name = self.bare_name();
+            let name = self.borrowed_name();
             self.scratch.push(name);
             return self.list_finish(mark);
         }
-        let names = self.comma_list(T::RParen, Self::bare_name);
+        let names = self.comma_list(T::RParen, Self::borrowed_name);
         if names.len() < 2 {
             self.error_at(Id::new(start), SyntaxErrorKind::FromInParens);
         }
         names
+    }
+
+    /// `map` or `inner(self)`, one of what `from` names. `inner` is a name anywhere else.
+    fn borrowed_name(&mut self) -> NodeId {
+        if !self.at_word("inner") || self.nth(1) != T::LParen {
+            return self.bare_name();
+        }
+        let start = self.pos;
+        self.bump();
+        self.bump();
+        let param = self.bare_name();
+        self.expect(T::RParen);
+        self.finish(start, Node::Inner { param })
     }
 
     /// `uses Fs, dyn Net`, or nothing.

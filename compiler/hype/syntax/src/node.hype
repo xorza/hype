@@ -345,6 +345,9 @@ pub enum Node {
         used_effects: NodeList,
         body: Option[NodeId],
     ),
+    /// `inner(self)` after `from`: what the parameter named `param` refers to, and not the
+    /// parameter itself.
+    Inner(param: NodeId),
     /// `Fs` or `dyn Out` after `uses`. `effect_path` is its path.
     UsedEffect(form: EffectForm, effect_path: NodeId),
     /// `mut n: i32`, a parameter of a function.

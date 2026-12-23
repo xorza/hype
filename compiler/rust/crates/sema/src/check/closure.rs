@@ -791,6 +791,7 @@ impl Checker<'_> {
                 arity: Arity::Fixed,
                 effects,
                 from,
+                is_from_inner: false,
                 result_from,
                 given,
             }));

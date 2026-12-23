@@ -31,3 +31,5 @@ fn one(a: &A) -> &B from (a) { a }
 fn empty(a: &A) -> &B from () { a }
 fn list(a: &A) -> &B from a, b { a }
 fn untyped(a: &A) from a { a }
+fn no_param(a: &A) -> &B from inner() { a }
+fn two(a: &A, b: &B) -> &B from inner(a, b) { a }

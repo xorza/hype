@@ -92,8 +92,7 @@ fn refs(s: &Square) -> i64 {
     b.r.side + c.r.side
 }
 
-// A trait's method depends on `self`, also of a view, whose own method's result depends on what
-// `self` refers to.
+// A trait's method depends on `self`, as a type's own does.
 trait Position {
     fn at(self: &Self) -> &usize
 }

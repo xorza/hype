@@ -28,57 +28,120 @@ fn body(a: &i64, b: &i64) -> &i64 from b { a }
 src/main.hype:14:34: error: the result refers to `view`, and a result with no reference parameter to depend on refers to the program's constant data alone, unless `from` after its type names others
 fn by_rule(view: View) -> &Str { view.text }
                                  ^^^^^^^^^
-src/main.hype:18:49: error: the result refers to `text`, and the result of a view's method depends on what `self` refers to alone, unless `from` after its type names others
+src/main.hype:17:40: error: a result with no `from` borrows from the same, so none is written
+    fn known(self: &Self) -> &Str from self { self.text }
+                                       ^^^^
+src/main.hype:18:45: error: a result with no `from` borrows from the same, so none is written
+    fn known_value(self: Self) -> &Str from self { self.text }
+                                            ^^^^
+src/main.hype:19:42: error: this `self` is given by value, and lends what it refers to with no `inner`
+    fn by_value(self: Self) -> &Str from inner(self) { self.text }
+                                         ^^^^^^^^^^^
+src/main.hype:20:59: error: `inner` names what the `self` of a method refers to
+    fn inner_other(self: &Self, view: &View) -> &Str from inner(view) { view.text }
+                                                          ^^^^^^^^^^^
+src/main.hype:21:46: error: `inner(self)` is written twice
+    fn both(self: &Self) -> &Str from (self, inner(self)) { self.text }
+                                             ^^^^^^^^^^^
+src/main.hype:21:40: note: the first is here
+    fn both(self: &Self) -> &Str from (self, inner(self)) { self.text }
+                                       ^^^^
+src/main.hype:22:49: error: the result refers to `text`, and a method's result depends on `self` alone, unless `from` after its type names others
     fn other(self: &Self, text: &Str) -> &Str { text }
                                                 ^^^^
-src/main.hype:19:64: error: the result refers to `self`, and a result with a `from` depends on what that names alone
+src/main.hype:23:64: error: the result refers to `self`, and a result with a `from` depends on what that names alone
     fn from_other(self: &Self, text: &Str) -> &Str from text { self.text }
                                                                ^^^^^^^^^
-src/main.hype:30:8: error: `pick` is not of the shape its trait declares, with the impl's arguments put in
+src/main.hype:30:53: error: the result refers to `self`, and a result with a `from` depends on what that names alone
+    fn last(self: &Self) -> &i64 from inner(self) { &self.last }
+                                                    ^^^^^^^^^^
+src/main.hype:31:54: error: the result refers to `self`, and a result with a `from` depends on what that names alone
+    fn text(self: &Self) -> &&Str from inner(self) { &self.text }
+                                                     ^^^^^^^^^^
+src/main.hype:38:60: error: the result refers to `self`, and a result with a `from` depends on what that names alone
+    fn out(self: &mut Self) -> &mut i64 from inner(self) { &mut *self.out }
+                                                           ^^^^^^^^^^^^^^
+src/main.hype:44:40: error: `Count` holds no reference for the result to borrow from
+    fn value(self: &Self) -> &i64 from inner(self) { &self.value }
+                                       ^^^^^^^^^^^
+src/main.hype:51:13: error: `reader` is lent as `&mut`, and the loan is still used: this lends it as `&mut`
+    let b = reader.word()
+            ^^^^^^
+src/main.hype:50:13: note: lent here
+    let a = reader.word()
+            ^^^^^^
+src/main.hype:61:8: error: `name` is not of the shape its trait declares, with the impl's arguments put in
+    fn name(self: &Self) -> &Str { self.text }
+       ^^^^
+src/main.hype:56:8: note: declared here
+    fn name(self: &Self) -> &Str from inner(self)
+       ^^^^
+src/main.hype:67:38: error: the result refers to `T`, and a result with no reference parameter to depend on refers to the program's constant data alone, unless `from` after its type names others
+fn unsaid[T: Named](of: T) -> &Str { of.into_name() }
+                                     ^^^^^^^^^^^^^^
+src/main.hype:68:60: error: the result refers to `T`, and a result with a `from` depends on what that names alone
+fn other[T: Named](of: &T, text: &Str) -> &Str from text { of.name() }
+                                                           ^^^^^^^^^
+src/main.hype:69:47: error: a reference from `T` is stored in what `out` reaches, which no signature can show: the function returns a new value instead
+fn stored[T: Named](of: &T, out: &mut &Str) { *out = of.name() }
+                                              ^^^^^^^^^^^^^^^^
+src/main.hype:70:52: error: a reference from `T` is stored in what `out` reaches, which no signature can show: the function returns a new value instead
+fn stored_value[T: Named](of: T, out: &mut &Str) { *out = of.into_name() }
+                                                   ^^^^^^^^^^^^^^^^^^^^^
+src/main.hype:80:8: error: `pick` is not of the shape its trait declares, with the impl's arguments put in
     fn pick(self: &Self, a: &i64) -> &i64 { &self.value }
        ^^^^
-src/main.hype:23:8: note: declared here
+src/main.hype:73:8: note: declared here
     fn pick(self: &Self, a: &i64) -> &i64 from a
        ^^^^
-src/main.hype:31:8: error: `plain` is not of the shape its trait declares, with the impl's arguments put in
+src/main.hype:81:8: error: `plain` is not of the shape its trait declares, with the impl's arguments put in
     fn plain(self: &Self, a: &i64) -> &i64 from a { a }
        ^^^^^
-src/main.hype:24:8: note: declared here
+src/main.hype:74:8: note: declared here
     fn plain(self: &Self, a: &i64) -> &i64
        ^^^^^
-src/main.hype:35:53: error: an operation's result borrows nothing from the implementation, which the next operation may change
+src/main.hype:85:53: error: an operation's result borrows nothing from the implementation, which the next operation may change
     fn name(self: &mut Self, of: &i64) -> &Str from self
                                                     ^^^^
-src/main.hype:41:28: error: a parameter of a `fn` type has a name only for `from` to name it
+src/main.hype:86:59: error: an operation's result borrows nothing from the implementation, which the next operation may change
+    fn inner_name(self: &mut Self, of: &i64) -> &Str from inner(self)
+                                                          ^^^^^^^^^^^
+src/main.hype:92:28: error: a parameter of a `fn` type has a name only for `from` to name it
 fn unnamed(f: &fn(a: &i64, b: &i64) -> &i64 from a) { }
                            ^
-src/main.hype:42:19: error: a parameter of a `fn` type has a name only for `from` to name it
+src/main.hype:93:19: error: a parameter of a `fn` type has a name only for `from` to name it
 fn no_from(f: &fn(a: &i64) -> &i64) { }
                   ^
-src/main.hype:43:49: error: a result with no `from` borrows from the same, so none is written
+src/main.hype:94:49: error: a result with no `from` borrows from the same, so none is written
 fn known_type(f: &fn(a: &i64, i64) -> &i64 from a) { }
                                                 ^
-src/main.hype:57:13: error: `other` is lent, and the loan is still used: this assigns to it
+src/main.hype:95:4: error: `both` is already declared
+fn both(a: &i64, b: &i64) -> &i64 { b }
+   ^^^^
+src/main.hype:47:4: note: declared here
+fn both(a: &Str, b: &Str) { }
+   ^^^^
+src/main.hype:108:13: error: `other` is lent, and the loan is still used: this assigns to it
     other = 3
             ^
-src/main.hype:56:24: note: lent here
+src/main.hype:107:24: note: lent here
     let value = longer(&other, &kept)
                        ^^^^^^
-src/main.hype:65:13: error: `other` is lent, and the loan is still used: this assigns to it
+src/main.hype:116:13: error: `other` is lent, and the loan is still used: this assigns to it
     other = 3
             ^
-src/main.hype:64:19: note: lent here
+src/main.hype:115:19: note: lent here
     let value = f(&other, &kept)
                   ^^^^^^
-src/main.hype:71:11: error: expected `fn(p0: &i64, &i64) -> &i64 from p0`, found `fn(&i64, &i64) -> &i64`
+src/main.hype:122:11: error: expected `fn(p0: &i64, &i64) -> &i64 from p0`, found `fn(&Str, &Str)`
     takes(both)
           ^^^^
-src/main.hype:73:17: error: expected `fn(&i64, p1: &i64) -> &i64 from p1`, found `fn(p0: &i64, &i64) -> &i64 from p0`
+src/main.hype:124:17: error: expected `fn(&i64, p1: &i64) -> &i64 from p1`, found `fn(p0: &i64, &i64) -> &i64 from p0`
     takes_other(longer)
                 ^^^^^^
-src/main.hype:76:35: error: the result refers to `b`, and a result with a `from` depends on what that names alone
+src/main.hype:127:35: error: the result refers to `b`, and a result with a `from` depends on what that names alone
 fn other_closure() { takes(|a, b| b) }
                                   ^
-src/main.hype:78:51: error: expected `&fn(p0: &i64, &i64) -> &i64 from p0`, found `&fn(&i64, &i64) -> &i64`
+src/main.hype:129:51: error: expected `&fn(p0: &i64, &i64) -> &i64 from p0`, found `&fn(&i64, &i64) -> &i64`
 fn other_type(f: &fn(&i64, &i64) -> &i64) { takes(f) }
                                                   ^

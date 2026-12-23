@@ -198,6 +198,7 @@
   "fn"
   "from"
   "impl"
+  "inner"
   "let"
   "move"
   "mut"

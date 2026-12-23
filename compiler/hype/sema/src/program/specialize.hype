@@ -213,6 +213,7 @@ pub fn signature_with(
             arity: signature.arity,
             effects: signature.effects,
             from: signature.from,
+            is_from_inner: signature.is_from_inner,
             result_from: signature.result_from,
             given: signature.given,
         ),

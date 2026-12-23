@@ -317,6 +317,9 @@ nodes! {
         uses: NodeList,
         body: Option<NodeId>,
     },
+    /// `inner(self)` after `from`: what the parameter named `param` refers to, and not the
+    /// parameter itself.
+    Inner { param: NodeId },
     /// `impl Fs` or `dyn Out` after `uses`, or `Out` alone. `effect` is its path.
     UsedEffect { form: EffectForm, effect: NodeId },
     /// `mut n: i32`, a parameter of a function.

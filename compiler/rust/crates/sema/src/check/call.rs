@@ -20,6 +20,7 @@ use crate::program::error::{ArgOf, Expected, FieldsOwner, NumberFunction, SemaEr
 use crate::program::generic_param::GenericKind;
 use crate::program::impl_block::Owner;
 use crate::program::intrinsic::Intrinsic;
+use crate::program::package::Symbol;
 use crate::program::reported::Reported;
 use crate::program::signature::{Arity, Signature};
 use crate::program::ty::{Arg, ArgsId, Closing, FnTy, Marks, Sizing, TyId, TyKind, VarKind};
@@ -464,7 +465,7 @@ impl Checker<'_> {
                 }
             };
             let symbol = self.names.symbol(name);
-            let found = if self.names.program.methods.contains_key(&(owner, symbol)) {
+            let found = if self.has_own_method(owner, ty, symbol) {
                 self.method_named(owner, of, name)
                     .and_then(|def| Ok((def, self.method_args(def, owner, owner_args, node)?)))
             } else {
@@ -565,6 +566,21 @@ impl Checker<'_> {
         }))
     }
 
+    /// Whether `symbol` is a function of the type `ty` itself, `owner`, for the module being
+    /// checked: one private to another module stands behind a trait's.
+    fn has_own_method(&mut self, owner: Owner, ty: TyId, symbol: Symbol) -> bool {
+        let own = self.names.program.methods.get(&(owner, symbol)).copied();
+        own.is_some_and(|own| self.may_call(own) || self.trait_candidates(ty, symbol).is_empty())
+    }
+
+    /// Whether the module being checked may name the function `def`.
+    fn may_call(&self, def: DefId) -> bool {
+        let Def {
+            visibility, module, ..
+        } = self.names.program.defs[def];
+        visibility != Visibility::Private || module == self.names.module()
+    }
+
     /// The function of the type `owner`, `of` as an error names it, that is named at `name`,
     /// which the module being checked may call.
     fn method_named(
@@ -578,10 +594,7 @@ impl Checker<'_> {
         let Some(&def) = self.names.program.methods.get(&(owner, symbol)) else {
             return Err(self.names.error(SemaError::NoMethod { of, at }));
         };
-        let Def {
-            visibility, module, ..
-        } = self.names.program.defs[def];
-        if visibility == Visibility::Private && module != self.names.module() {
+        if !self.may_call(def) {
             let declared = self.names.program.def_location(def);
             return Err(self.names.error(SemaError::Private { at, declared }));
         }
@@ -728,10 +741,20 @@ impl Checker<'_> {
             _ => return self.trait_method(ty, name, node),
         };
         let symbol = self.names.symbol(name);
-        if !self.names.program.methods.contains_key(&(owner, symbol))
-            || self.has_bound_method(ty, symbol)
-        {
+        if self.has_bound_method(ty, symbol) || !self.has_own_method(owner, ty, symbol) {
             return self.trait_method(ty, name, node);
+        }
+        let own = self.names.program.methods.get(&(owner, symbol)).copied();
+        if let Some(own) = own.filter(|&own| self.may_call(own))
+            && let Some(given) = self.trait_candidates(ty, symbol).first()
+        {
+            let error = SemaError::MethodOwnAndTrait {
+                at: self.names.at_token(name),
+                of,
+                own: self.names.program.def_location(own),
+                given_by: given.def,
+            };
+            return Some(Err(self.names.error(error)));
         }
         let found = self.method_named(owner, of, name);
         Some(found.and_then(|def| Ok((def, self.method_args(def, owner, args, node)?))))

@@ -16,7 +16,7 @@ use check.place.{
 use check.reflection.{
     field_by_name, get, holds_fields, payload_field, reflected_len, variant_of_name,
 }
-use check.traits.{has_bound_method, oblige, trait_call, trait_method}
+use check.traits.{has_bound_method, oblige, trait_call, trait_candidates, trait_method}
 use collections.id.Run
 use hir.{Borrow, Expr, ExprId}
 use program.{NO_ARGS, NO_EFFECTS}
@@ -25,6 +25,7 @@ use program.error.{ArgOf, Expected, FieldsOwner, NumberFunction, SemaError}
 use program.impl_block.Owner
 use program.member_key.{MemberKey, OwnedName}
 use program.ownership.{is_destructor, is_must_close, is_unsized}
+use program.package.Symbol
 use program.reported.Reported
 use program.signature.{Arity, Signature}
 use program.subst.subst
@@ -535,7 +536,7 @@ fn function_of_type(
         },
     }
     let symbol = checker.names.symbol(name)
-    let found = if checker.names.program.methods.contains(&OwnedName(owner:, name: symbol)) {
+    let found = if has_own_method(checker, owner, ty, symbol) {
         own_method(checker, owner, of, owner_args, name, node)
     } else {
         trait_method(checker, ty, name, node) else {
@@ -547,6 +548,22 @@ fn function_of_type(
         forget_args(checker, owner_args)
     }
     found
+}
+
+/// Whether `symbol` is a function of the type `ty` itself, `owner`, for the module being checked:
+/// one private to another module stands behind a trait's.
+fn has_own_method(checker: &mut Checker, owner: Owner, ty: TyId, symbol: Symbol) -> bool {
+    let own = match checker.names.program.methods.get(&OwnedName(owner:, name: symbol)) {
+        Some(own) => *own,
+        None => return false,
+    }
+    may_call(checker, own) || trait_candidates(checker, ty, symbol).is_empty()
+}
+
+/// Whether the module being checked may name the function `def`.
+fn may_call(checker: &Checker, def: DefId) -> bool {
+    let named = checker.names.program.defs[def]
+    named.visibility != Visibility.Private || named.module == checker.names.module()
 }
 
 /// The function `name` that the blocks of the type `owner` hold, with its generic arguments.
@@ -775,9 +792,20 @@ fn method_of(
         _ => return trait_method(checker, ty, name, node),
     }
     let symbol = checker.names.symbol(name)
-    if (!checker.names.program.methods.contains(&OwnedName(owner:, name: symbol)) ||
-        has_bound_method(checker, ty, symbol)) {
+    if has_bound_method(checker, ty, symbol) || !has_own_method(checker, owner, ty, symbol) {
         return trait_method(checker, ty, name, node)
+    }
+    let own = *(checker.names.program.methods.get(&OwnedName(owner:, name: symbol)) else {
+        panic("it has one of its own")
+    })
+    if may_call(checker, own) {
+        if trait_candidates(checker, ty, symbol).as_slice().first() is Some(given) {
+            let given_by = given.def
+            let at = checker.names.at_token(name)
+            let own = checker.names.program.def_location(own)
+            let error = SemaError.MethodOwnAndTrait(at:, of:, own:, given_by:)
+            return Some(Err(checker.names.error(error)))
+        }
     }
     Some(own_method(checker, owner, of, args, name, node))
 }

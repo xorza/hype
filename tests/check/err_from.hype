@@ -18,9 +18,59 @@ fn by_rule(view: View) -> &Str { view.text }
 
 impl View {
     fn known(self: &Self) -> &Str from self { self.text }
+    fn known_value(self: Self) -> &Str from self { self.text }
+    fn by_value(self: Self) -> &Str from inner(self) { self.text }
+    fn inner_other(self: &Self, view: &View) -> &Str from inner(view) { view.text }
+    fn both(self: &Self) -> &Str from (self, inner(self)) { self.text }
     fn other(self: &Self, text: &Str) -> &Str { text }
     fn from_other(self: &Self, text: &Str) -> &Str from text { self.text }
 }
+
+// A reader that owns what it read beside the text it refers to.
+struct Reader { text: &Str, last: i64 }
+
+impl Reader {
+    fn last(self: &Self) -> &i64 from inner(self) { &self.last }
+    fn text(self: &Self) -> &&Str from inner(self) { &self.text }
+    fn word(self: &mut Self) -> &Str { self.text }
+}
+
+struct Writer { out: &mut i64 }
+
+impl Writer {
+    fn out(self: &mut Self) -> &mut i64 from inner(self) { &mut *self.out }
+}
+
+struct Count { value: i64 }
+
+impl Count {
+    fn value(self: &Self) -> &i64 from inner(self) { &self.value }
+}
+
+fn both(a: &Str, b: &Str) { }
+
+fn two_words(reader: &mut Reader) {
+    let a = reader.word()
+    let b = reader.word()
+    both(a, b)
+}
+
+trait Named {
+    fn name(self: &Self) -> &Str from inner(self)
+    fn into_name(self: Self) -> &Str
+}
+
+impl Named for Reader {
+    fn name(self: &Self) -> &Str { self.text }
+    fn into_name(self: Self) -> &Str { self.text }
+}
+
+// What is taken out of a value of a type parameter lives no longer than what that refers to,
+// which only a parameter that holds such a value says.
+fn unsaid[T: Named](of: T) -> &Str { of.into_name() }
+fn other[T: Named](of: &T, text: &Str) -> &Str from text { of.name() }
+fn stored[T: Named](of: &T, out: &mut &Str) { *out = of.name() }
+fn stored_value[T: Named](of: T, out: &mut &Str) { *out = of.into_name() }
 
 trait Pick {
     fn pick(self: &Self, a: &i64) -> &i64 from a
@@ -36,6 +86,7 @@ impl Pick for First {
 
 effect Names {
     fn name(self: &mut Self, of: &i64) -> &Str from self
+    fn inner_name(self: &mut Self, of: &i64) -> &Str from inner(self)
 }
 
 fn longer(a: &i64, b: &i64) -> &i64 from a { a }

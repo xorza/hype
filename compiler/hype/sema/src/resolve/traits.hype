@@ -826,6 +826,7 @@ fn impl_fn(resolver: &mut Resolver, def: DefId, declared: DefId, block: ImplId, 
                     arity: signature.arity,
                     effects: signature.effects,
                     from: signature.from,
+                    is_from_inner: signature.is_from_inner,
                     result_from: signature.result_from,
                     given: signature.given,
                 ),
@@ -852,7 +853,9 @@ fn impl_fn(resolver: &mut Resolver, def: DefId, declared: DefId, block: ImplId, 
             is_same = false
         }
     }
-    if !(signature.effects == expected.effects) || signature.from != expected.from {
+    if !(signature.effects == expected.effects) ||
+            signature.from != expected.from ||
+            signature.is_from_inner != expected.is_from_inner {
         is_same = false
     }
     if !is_same {

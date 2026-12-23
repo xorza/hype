@@ -20,8 +20,8 @@ use crate::program::ty::{Arg, ArgsId, AssocTy, ThreadMarks, ThreadTrait, TyId, T
 /// A trait that gives a method of the name looked up, with its arguments where a bound
 /// states them.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
-struct Candidate {
-    def: DefId,
+pub(super) struct Candidate {
+    pub(super) def: DefId,
     args: Option<ArgsId>,
 }
 
@@ -38,6 +38,49 @@ impl Checker<'_> {
         node: NodeId,
     ) -> Option<Result<(DefId, ArgsId), Reported>> {
         let symbol = self.names.symbol(name);
+        let found = self.trait_candidates(ty, symbol);
+        let first = *found.first()?;
+        if let Some(second) = found.get(1) {
+            let at = self.names.at_token(name);
+            let (first, second) = (
+                self.names.program.def_location(first.def),
+                self.names.program.def_location(second.def),
+            );
+            return Some(Err(self.names.error(SemaError::MethodAmbiguous {
+                at,
+                first,
+                second,
+            })));
+        }
+        let def = *self
+            .names
+            .program
+            .trait_items
+            .get(&(first.def, symbol))
+            .expect("a candidate has the method");
+        let at = self.names.at_token(name);
+        self.names.used(def, at);
+        let trait_params = self.names.program.generics[first.def].clone();
+        let mark = self.arg_stack.len();
+        let inference = if let Some(args) = first.args {
+            let args = self.names.args_in_instance(args);
+            let args = self.names.program.args[args].to_vec();
+            self.arg_stack.extend(args);
+            Ok(Inference::None)
+        } else {
+            self.arg_stack.push(Arg::Ty(ty));
+            let rest = trait_params.start + 1..trait_params.end;
+            self.push_args(first.def, rest, None, node)
+        };
+        Some(
+            self.own_args(def, mark, inference, node)
+                .map(|args| (def, args)),
+        )
+    }
+
+    /// The traits that give the type `ty` a method `symbol`, as [`trait_method`](Self::trait_method)
+    /// looks it up.
+    pub(super) fn trait_candidates(&mut self, ty: TyId, symbol: Symbol) -> Vec<Candidate> {
         let module_id = self.names.module();
         let mut found: Vec<Candidate> = Vec::new();
         let is_bound = self.has_bound_method(ty, symbol);
@@ -107,43 +150,7 @@ impl Checker<'_> {
                 }
             }
         }
-        let first = *found.first()?;
-        if let Some(second) = found.get(1) {
-            let at = self.names.at_token(name);
-            let (first, second) = (
-                self.names.program.def_location(first.def),
-                self.names.program.def_location(second.def),
-            );
-            return Some(Err(self.names.error(SemaError::MethodAmbiguous {
-                at,
-                first,
-                second,
-            })));
-        }
-        let def = *self
-            .names
-            .program
-            .trait_items
-            .get(&(first.def, symbol))
-            .expect("a candidate has the method");
-        let at = self.names.at_token(name);
-        self.names.used(def, at);
-        let trait_params = self.names.program.generics[first.def].clone();
-        let mark = self.arg_stack.len();
-        let inference = if let Some(args) = first.args {
-            let args = self.names.args_in_instance(args);
-            let args = self.names.program.args[args].to_vec();
-            self.arg_stack.extend(args);
-            Ok(Inference::None)
-        } else {
-            self.arg_stack.push(Arg::Ty(ty));
-            let rest = trait_params.start + 1..trait_params.end;
-            self.push_args(first.def, rest, None, node)
-        };
-        Some(
-            self.own_args(def, mark, inference, node)
-                .map(|args| (def, args)),
-        )
+        found
     }
 
     /// Whether the body of one instance is being checked, and a bound its function states of `ty`

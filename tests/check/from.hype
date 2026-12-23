@@ -9,9 +9,63 @@ fn either(a: &i64, b: &i64, c: &i64) -> &i64 from (c, a) { if *b > 0 { a } else 
 fn text(view: View, n: &i64) -> &Str from view { view.text }
 
 impl View {
-    fn borrowed(self: &Self) -> &&Str from self { &self.text }
+    fn borrowed(self: &Self) -> &&Str { &self.text }
     fn or(self: &Self, text: &Str) -> &Str from text { text }
     fn any(self: &Self, text: &Str, n: &i64) -> &Str from (self, text) { if *n > 0 { self.text } else { text } }
+}
+
+// A reader that refers to its text and owns what it read: `inner(self)` is the text's, and may be
+// held as the reader changes.
+struct Reader { text: &Str, last: i64 }
+
+impl Reader {
+    fn last(self: &Self) -> &i64 { &self.last }
+    fn word(self: &mut Self) -> &Str from inner(self) {
+        self.last += 1
+        self.text
+    }
+    fn either(self: &Self, n: &i64, text: &Str) -> &Str from (inner(self), text) {
+        if *n > 0 { self.text } else { text }
+    }
+    fn into_text(self: Self) -> &Str { self.text }
+}
+
+fn both(a: &Str, b: &Str) { }
+
+fn words(reader: &mut Reader) {
+    let a = reader.word()
+    let b = reader.word()
+    both(a, b)
+}
+
+fn word_after(mut reader: Reader) -> &Str from reader { reader.word() }
+
+// A trait's contract is what a caller that knows the trait alone holds.
+trait Named {
+    fn name(self: &Self) -> &Str from inner(self)
+    fn into_name(self: Self) -> &Str
+}
+
+impl Named for View {
+    fn name(self: &Self) -> &Str from inner(self) { self.text }
+    fn into_name(self: Self) -> &Str { self.text }
+}
+
+struct Holder[T] { item: &T, count: i64 }
+
+impl[T: Named] Named for Holder[T] {
+    fn name(self: &Self) -> &Str from inner(self) { self.item.name() }
+    fn into_name(self: Self) -> &Str { self.item.name() }
+}
+
+fn named[T: Named](of: T) -> &Str from of { of.into_name() }
+fn lent[T: Named](of: &T) -> &Str { of.name() }
+fn all_named[T: Named](of: Holder[T], other: &Str) -> &Str from of { of.name() }
+
+fn holds_no_holder(view: &View) -> &Str {
+    let holder = Holder(item: view, count: 1)
+    let name = holder.name()
+    name
 }
 
 trait Pick {

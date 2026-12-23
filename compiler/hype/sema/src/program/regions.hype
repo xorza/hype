@@ -141,36 +141,8 @@ fn field_region(program: &Program, ty: TyId) -> Option[AdtRegion] {
         })
     })
     match variance {
-        Some(variance) => Some(
-            AdtRegion(holds_mut: holds_mut(program, ty), hides: hides(program, ty), variance:),
-        ),
+        Some(variance) => Some(AdtRegion(hides: hides(program, ty), variance:)),
         None => None,
-    }
-}
-
-/// Whether a value of the type holds a `&mut`, not behind a `&`.
-fn holds_mut(program: &Program, ty: TyId) -> bool {
-    match program.types[ty] {
-        .Ref(mutability:, ..) => mutability == Mutability.Mutable,
-        // It owns what its closure captured, or the value, and changes it as it is called.
-        .Fn(..) | .Dyn(..) => true,
-        .Closure(..) => holds_mut(program, captures(program, ty)),
-        .Adt(def:, args:) => {
-            (match program.adt_regions.get(&def) {
-                Some(region) => region.holds_mut,
-                None => false,
-            }) ||
-                program.args.get(args).iter().any(|arg| match *arg {
-                    .Ty(arg) => holds_mut(program, arg),
-                    _ => false,
-                })
-        },
-        .Tuple(fields) => program.tuples
-            .get(fields)
-            .iter()
-            .any(|field| holds_mut(program, field.ty)),
-        .ArrayTy(elem:, ..) | .Slice(elem) | .Ptr(pointee: elem, ..) => holds_mut(program, elem),
-        _ => false,
     }
 }
 

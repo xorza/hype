@@ -10,7 +10,7 @@ impl Buf {
 struct Parser { input: &Str, pos: usize }
 
 impl Parser {
-    fn next(self: &mut Self) -> &Str {
+    fn next(self: &mut Self) -> &Str from inner(self) {
         self.pos += 1
         self.input
     }

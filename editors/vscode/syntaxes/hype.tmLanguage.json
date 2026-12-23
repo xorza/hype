@@ -310,6 +310,28 @@
           "name": "keyword.other.hype"
         },
         {
+          "comment": "`inner(self)` after `from`, alone, or among the names in its parentheses.",
+          "match": "(?<=\\bfrom )inner(?=\\()",
+          "name": "keyword.other.hype"
+        },
+        {
+          "begin": "(?<=\\bfrom )\\(",
+          "end": "\\)",
+          "patterns": [
+            {
+              "match": "\\b(inner)\\((self)\\)",
+              "captures": {
+                "1": {
+                  "name": "keyword.other.hype"
+                },
+                "2": {
+                  "name": "variable.language.self.hype"
+                }
+              }
+            }
+          ]
+        },
+        {
           "match": "\\b(comptime)\\s+(?!(?:if|for|match)\\b)([A-Za-z_][A-Za-z0-9_]*)",
           "captures": {
             "1": {

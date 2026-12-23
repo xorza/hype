@@ -169,6 +169,7 @@ impl Checker<'_> {
             arity: Arity::Fixed,
             effects: Program::NO_EFFECTS,
             from: Program::NO_POSITIONS,
+            is_from_inner: false,
             result_from: program.result_sources.intern(&[]),
             given: Program::NO_POSITIONS,
         };

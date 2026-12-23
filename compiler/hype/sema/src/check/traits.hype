@@ -35,7 +35,7 @@ use syntax.token.TokenId
 /// A trait that gives a method of the name looked up, with its arguments where a bound
 /// states them.
 @derive(Copy, Eq)
-struct Candidate { pub def: DefId, pub args: Option[ArgsId] }
+pub struct Candidate { pub def: DefId, pub args: Option[ArgsId] }
 
 /// The method named at `name` that a trait gives the type `ty`, which has none of its
 /// own, with its generic arguments, `ty` its `Self`: for a parameter, a trait of its
@@ -49,6 +49,38 @@ pub fn trait_method(
     node: NodeId,
 ) -> Option[Result[(def: DefId, args: ArgsId), Reported]] {
     let symbol = checker.names.symbol(name)
+    let found = trait_candidates(checker, ty, symbol)
+    let first = *found.as_slice().first()?
+    if found.as_slice().get(1) is Some(second) {
+        let at = checker.names.at_token(name)
+        let first = checker.names.program.def_location(first.def)
+        let second = checker.names.program.def_location(second.def)
+        return Some(Err(checker.names.error(SemaError.MethodAmbiguous(at:, first:, second:))))
+    }
+    let def = *(checker.names.program.trait_items.get(&MemberKey(def: first.def, name: symbol)) else
+        { panic("a candidate has the method") })
+    let at = checker.names.at_token(name)
+    checker.names.used(def, at)
+    let trait_params = checker.names.program.generics[first.def]
+    let mark = checker.arg_stack.len()
+    let inference = if first.args is Some(args) {
+        let args = checker.names.args_in_instance(args)
+        let args = Vec.from_slice(checker.heap, checker.names.program.args.get(args))
+        checker.arg_stack.push_all(args.as_slice())
+        Ok(Inference.NothingLeft)
+    } else {
+        checker.arg_stack.push(Arg.Ty(ty))
+        let rest = Run.new(trait_params.start() + 1, trait_params.end())
+        push_args(checker, first.def, rest, None, node)
+    }
+    Some(match own_args(checker, def, mark, inference, node) {
+        Ok(args) => Ok((def:, args:)),
+        Err(reported) => Err(reported),
+    })
+}
+
+/// The traits that give the type `ty` a method `symbol`, as [`trait_method`] looks it up.
+pub fn trait_candidates(checker: &mut Checker, ty: TyId, symbol: Symbol) -> Vec[Candidate] {
     let module_id = checker.names.module()
     mut found: Vec[Candidate] = Vec.new(checker.heap)
     let is_bound = has_bound_method(checker, ty, symbol)
@@ -101,33 +133,7 @@ pub fn trait_method(
             }
         }
     }
-    let first = *found.as_slice().first()?
-    if found.as_slice().get(1) is Some(second) {
-        let at = checker.names.at_token(name)
-        let first = checker.names.program.def_location(first.def)
-        let second = checker.names.program.def_location(second.def)
-        return Some(Err(checker.names.error(SemaError.MethodAmbiguous(at:, first:, second:))))
-    }
-    let def = *(checker.names.program.trait_items.get(&MemberKey(def: first.def, name: symbol)) else
-        { panic("a candidate has the method") })
-    let at = checker.names.at_token(name)
-    checker.names.used(def, at)
-    let trait_params = checker.names.program.generics[first.def]
-    let mark = checker.arg_stack.len()
-    let inference = if first.args is Some(args) {
-        let args = checker.names.args_in_instance(args)
-        let args = Vec.from_slice(checker.heap, checker.names.program.args.get(args))
-        checker.arg_stack.push_all(args.as_slice())
-        Ok(Inference.NothingLeft)
-    } else {
-        checker.arg_stack.push(Arg.Ty(ty))
-        let rest = Run.new(trait_params.start() + 1, trait_params.end())
-        push_args(checker, first.def, rest, None, node)
-    }
-    Some(match own_args(checker, def, mark, inference, node) {
-        Ok(args) => Ok((def:, args:)),
-        Err(reported) => Err(reported),
-    })
+    found
 }
 
 /// Whether the body of one instance is being checked, and a bound its function states of `ty`

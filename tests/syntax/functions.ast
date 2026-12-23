@@ -178,6 +178,39 @@ File
       body: Block
         statements:
           Name from
+    Fn visibility=Private asyncness=Plain safety=Safe linkage=Own name=word
+      params:
+        Param mutability=Shared name=self
+          ty: Unary op=RefMut
+            operand: Name Self
+      ret: Unary op=Ref
+        operand: Name Str
+      from:
+        Inner
+          param: Name self
+      body: Block
+        statements:
+          Call
+            callee: Name inner
+            args:
+              Name self
+    Fn visibility=Private asyncness=Plain safety=Safe linkage=Own name=named
+      params:
+        Param mutability=Shared name=self
+          ty: Unary op=Ref
+            operand: Name Self
+        Param mutability=Shared name=inner
+          ty: Unary op=Ref
+            operand: Name Str
+      ret: Unary op=Ref
+        operand: Name Str
+      from:
+        Name inner
+        Inner
+          param: Name self
+      body: Block
+        statements:
+          Name inner
     Fn visibility=Public asyncness=Async safety=Unsafe linkage=Extern name=wait
       params:
         Param mutability=Shared name=fd

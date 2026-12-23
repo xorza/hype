@@ -870,6 +870,7 @@ impl Resolver<'_> {
         }
         is_same &= signature.effects == expected.effects;
         is_same &= signature.from == expected.from;
+        is_same &= signature.is_from_inner == expected.is_from_inner;
         if !is_same {
             self.error(SemaError::ImplSignature { at, declared });
         }

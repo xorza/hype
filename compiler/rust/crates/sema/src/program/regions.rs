@@ -143,35 +143,9 @@ impl Program {
             variance = Some(variance.map_or(each, |found: Variance| found.max(each)));
         });
         variance.map(|variance| AdtRegion {
-            holds_mut: self.holds_mut(ty),
             hides: self.hides(ty),
             variance,
         })
-    }
-
-    /// Whether a value of the type holds a `&mut`, not behind a `&`.
-    fn holds_mut(&self, ty: TyId) -> bool {
-        match self.types[ty] {
-            TyKind::Ref { mutability, .. } => mutability == Mutability::Mutable,
-            // It owns what its closure captured, or the value, and changes it as it is called.
-            TyKind::Fn(_) | TyKind::Dyn(_) => true,
-            TyKind::Closure(_) => self.holds_mut(self.captures(ty)),
-            TyKind::Adt { def, args } => {
-                self.adt_regions
-                    .get(&def)
-                    .is_some_and(|region| region.holds_mut)
-                    || self.args[args]
-                        .iter()
-                        .any(|&arg| matches!(arg, Arg::Ty(arg) if self.holds_mut(arg)))
-            }
-            TyKind::Tuple(fields) => self.tuples[fields]
-                .iter()
-                .any(|field| self.holds_mut(field.ty)),
-            TyKind::Array { elem, .. }
-            | TyKind::Slice(elem)
-            | TyKind::Ptr { pointee: elem, .. } => self.holds_mut(elem),
-            _ => false,
-        }
     }
 
     /// The type parameters a function of the parameters `params` may be handed a value of: those

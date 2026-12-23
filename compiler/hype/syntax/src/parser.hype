@@ -787,15 +787,28 @@ impl Parser {
         let start = self.pos
         if !self.eat(TokenKind.LParen) {
             let mark = self.scratch.len()
-            let name = self.bare_name()
+            let name = self.borrowed_name()
             self.scratch.push(name)
             return self.list_finish(mark)
         }
-        let names = self.comma_list(TokenKind.RParen, |parser| parser.bare_name())
+        let names = self.comma_list(TokenKind.RParen, |parser| parser.borrowed_name())
         if names.len() < 2 {
             self.error_at(TokenId.new(start), SyntaxErrorKind.FromInParens)
         }
         names
+    }
+
+    /// `map` or `inner(self)`, one of what `from` names. `inner` is a name anywhere else.
+    fn borrowed_name(self: &mut Self) -> NodeId {
+        if !self.at_word("inner") || self.nth(1) != TokenKind.LParen {
+            return self.bare_name()
+        }
+        let start = self.pos
+        self.skip()
+        self.skip()
+        let param = self.bare_name()
+        self.expect(TokenKind.RParen).drop()
+        self.finish(start, Node.Inner(param))
     }
 
     /// `uses Fs, dyn Net`, or nothing.

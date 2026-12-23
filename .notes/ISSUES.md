@@ -11,12 +11,8 @@
   `corpus.lib/main.f` or `main.<main.Loud as main.Destroy>.destroy`, as in `tests/check/tests.hir` and `tests/mir/effects.mir`.
 - In a function generic over `I: Iterator`, `I.IntoIter` is not taken for `I`: what a call of a function generic over
   `J: IntoIterator` gives of `J.IntoIter` stays a type of its own there.
-- Adding an inherent method can [change an existing call](research/2026-12-23-language-cases.md#method-lookup) to a
-  trait method into a call to the new method without a diagnostic.
 - `proposal-packages.md` says both that two repositories declaring the same package name fail the build and that
   the higher version wins silently. The unsafe grant identifies a dependency by that name alone.
-- `DESIGN.md` describes a receiver that owns storage as borrowing from `self`. Both compilers treat a struct
-  with a `Vec[u8]` and a `&Str` as a [view](research/2026-12-23-language-cases.md#a-view-with-owned-storage).
 - The [ownership rules](../DESIGN.md#ownership) allow moving an element and require `@derive(Copy)` for a struct.
   Both compilers reject moving an array element and accept a handwritten `Copy` impl.
 - The [language examples](../DESIGN.md) use `else` on a `Result`, name the sole field of `Error.Parse` at construction

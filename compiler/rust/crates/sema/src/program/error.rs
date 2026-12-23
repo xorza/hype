@@ -127,6 +127,14 @@ pub(crate) enum SemaError {
         first: Location,
         second: Location,
     },
+    /// A call that a method of the type itself, declared at `own`, fits as a trait's does, the
+    /// trait `given_by`'s.
+    MethodOwnAndTrait {
+        at: Location,
+        of: FieldsOwner,
+        own: Location,
+        given_by: DefId,
+    },
     /// An associated type of an impl of a trait that states no type. `at` is its name.
     AssocTypeUnset {
         at: Location,
@@ -1323,7 +1331,7 @@ pub(crate) enum ResultRule {
     Params,
     /// A method's: `self`.
     SelfBorrow,
-    /// A view's method's: what `self` refers to.
+    /// A method's that takes `self` by value: what that refers to.
     SelfInner,
     /// What an impl gives for the associated type its trait's function gives, which a caller
     /// that knows the trait alone sees no reference in: what `self` refers to.
@@ -1363,6 +1371,10 @@ pub(crate) enum FromWhy {
     Implementation,
     /// It names an effect whose implementation the next operation may change.
     Effect(DefId),
+    /// `inner` names a parameter that is not the `self` of a method.
+    InnerOther,
+    /// `inner` names a `self` given by value, whose name alone says what it refers to.
+    InnerByValue,
     /// The rule of `DESIGN.md` says the same.
     Known,
     /// It does not name a parameter of a `fn` type that has a name.
@@ -1814,6 +1826,46 @@ impl SemaError {
                     "two traits give `{}`: name the one called, `Trait.{}(value)`",
                     text(at),
                     text(at)
+                );
+                (message, at)
+            }
+            Self::MethodOwnAndTrait {
+                at,
+                of,
+                own,
+                given_by,
+            } => {
+                let name = text(at);
+                let of_trait = program.name(given_by);
+                // The type of a slice, an array or a pointer has no name before a dot.
+                let own_name = match of {
+                    FieldsOwner::Ty(ty)
+                        if matches!(
+                            program.types[ty],
+                            TyKind::Array { .. } | TyKind::Slice(_) | TyKind::Ptr { .. }
+                        ) =>
+                    {
+                        String::new()
+                    }
+                    FieldsOwner::Ty(ty) => format!("`{}.{name}(value)` or ", program.ty_name(ty)),
+                    FieldsOwner::Def(def) | FieldsOwner::Variant { def, .. } => {
+                        format!("`{}.{name}(value)` or ", program.name(def))
+                    }
+                };
+                notes = vec![
+                    Note {
+                        message: String::from("the type's own"),
+                        location: Some(own),
+                    },
+                    Note {
+                        message: String::from("the trait that gives another"),
+                        location: Some(program.def_location(given_by)),
+                    },
+                ];
+                let message = format!(
+                    "{} has its own `{name}`, and `{of_trait}` gives it one: name the one \
+                     called, {own_name}`{of_trait}.{name}(value)`",
+                    of.phrase(program)
                 );
                 (message, at)
             }
@@ -2947,7 +2999,8 @@ impl SemaError {
                     ResultRule::SelfBorrow => "a method's result depends on `self`",
                     ResultRule::From => "a result with a `from` depends on what that names",
                     ResultRule::SelfInner => {
-                        "the result of a view's method depends on what `self` refers to"
+                        "the result of a method that takes `self` by value depends on what that \
+                         refers to"
                     }
                     ResultRule::Assoc => {
                         "a trait's associated type depends on what `self` \
@@ -3002,6 +3055,12 @@ impl SemaError {
                         "nothing refers to the implementation of `{}`, which its next operation may \
                          change",
                         program.name(effect)
+                    ),
+                    FromWhy::InnerOther => {
+                        String::from("`inner` names what the `self` of a method refers to")
+                    }
+                    FromWhy::InnerByValue => String::from(
+                        "this `self` is given by value, and lends what it refers to with no `inner`",
                     ),
                     FromWhy::Known => String::from(
                         "a result with no `from` borrows from the same, so none is written",

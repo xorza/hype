@@ -4,8 +4,8 @@ Protect what a signature promises about borrowing, effects and ownership. Then s
 callers work around the type system. The [audit](research/2026-12-23-language-audit.md) gives the evidence
 and comparisons. The [small programs](research/2026-12-23-language-cases.md) give the cases to keep.
 
-[DESIGN.md](../DESIGN.md) stays authoritative until a batch lands, and holds what has. Decided are
-what a method's result borrows from, methods of one name and the folders of the root. The rest is proposed.
+[DESIGN.md](../DESIGN.md) stays authoritative until a batch lands, and holds what has. Decided is
+how the folders of the root are named. The rest is proposed.
 
 An optimization that relies on a guarantee must wait for its proof.
 
@@ -17,33 +17,6 @@ An optimization that relies on a guarantee must wait for its proof.
   [Rust's interior mutability rules](https://doc.rust-lang.org/std/cell/struct.UnsafeCell.html). Nothing tells the
   compiler of such storage today: `Mutex` casts a pointer to an ordinary field. A type of the library that the compiler
   knows comes with the optimizing backend, the first to need it, and no batch here builds it.
-
-## Contracts that survive a library change
-
-- **A method's result borrows from `self`**, a type's own method as a trait's does already, whatever the struct holds,
-  as in [Rust](https://doc.rust-lang.org/reference/lifetime-elision.html). `from inner(self)` borrows instead what
-  `self` refers to by its `&`s, whose one shared lifetime it names, never an owned field or a path through a `&mut`.
-  `inner` is a word there alone. A method that takes `self` by value gives what it refers to, as now. The lifetimes of
-  type arguments and associated types stay independent. This replaces the rule of view structs. Refused: that rule kept
-  as both compilers have it, where a struct with a `&` lends what it refers to and `from self` says otherwise: a
-  signature is read only with the struct's private fields, and a method moved into a trait changes what it borrows.
-  Cost: a word on a parser's methods. Of the library, the compiler in Hype and the examples a text search finds one,
-  `Chars.as_str`.
-- **Make the two origins visible in [the mixed reader](research/2026-12-23-language-cases.md#a-view-with-owned-storage).**
-  `fn cached(self: &Self) -> &[u8]` borrows the reader.
-  `fn word(self: &mut Self) -> &Str from inner(self)` permits a second call with the first word alive.
-  Accept this origin only where the shared input exists and the body proves it. An impl follows its trait's
-  declared contract. Recheck existing views and remove every newly redundant `from self`.
-- **A call that a type's own method and a visible trait's both fit is an error**, and `Point.score(&p)` names the first,
-  `Count.score(&p)` the second. A call on a type parameter goes by its bounds, as now. Refused: the type's own method
-  first, as now and as in Rust, [Kotlin](https://kotlinlang.org/docs/extensions.html) and
-  [C#](https://learn.microsoft.com/en-us/dotnet/csharp/programming-guide/classes-and-structs/extension-methods), by
-  which a method added to a dependency [redirects a call](research/2026-12-23-language-cases.md#method-lookup) without a
-  word. Cost: such an addition may stop a program that uses the package until its call is qualified.
-- **A method added takes no new package name for that**, as its author cannot know the traits of other packages.
-  [Cargo](https://doc.rust-lang.org/cargo/reference/semver.html#possibly-breaking-change-adding-any-inherent-items)
-  calls it possibly breaking, which some projects deem acceptable. Refused: a new name, by which no package could gain
-  a method.
 
 ## What stays and what the text must say
 
@@ -129,6 +102,14 @@ These decisions belong with their existing work. They need no support for fetchi
   what the place of the call says; the type of the first exit, which the order of two lines would decide.
 - **A must-close value moved into a closure is an error for good**, as the closure may never be called. It was "not
   checked yet" before.
+- **`inner(self)` names all that `self` refers to**, the values of its type arguments among it, and not the struct's own
+  references alone, so it says the same in a trait, whose `Self` hides them. Refused: the struct's one lifetime, by
+  which moving a method into a trait changes what a caller holds. Cost: `text` of a `Named[&T]` is held to the `&T` too.
+- **What a call takes out of a `T` is held to a parameter with a `T` in it**, else it is an error in the generic body.
+  Both compilers let a `&i64` out of a `self` given by value escape as constant data. `from of` may name such a `T`,
+  as [Rust's `T: 'a`](https://doc.rust-lang.org/reference/trait-bounds.html#lifetime-bounds) states it.
+- **A method private to another module does not fit a call**, so a trait's of that name is called, as Rust's
+  [method lookup](https://doc.rust-lang.org/reference/expressions/method-call-expr.html) passes over one it may not name.
 
 ## Plan
 
@@ -137,9 +118,6 @@ in agreement for the language used to build Hype and its library. Update the for
 with each syntax change. Run the [repository gate](../compiler/rust/AGENTS.md#verification) once at the end
 of each implementation batch.
 
-- [ ] **7. Method contracts.** Migrate view signatures and qualify ambiguous calls. Hold the reader's two
-  borrows to their distinct origins after a private storage change. Check both versions of the method example,
-  including the exact results of the qualified calls.
 - [ ] **8. Examples and remaining text.** Fold each accepted rule into the relevant section of
   [DESIGN.md](../DESIGN.md) as it lands. Match complete examples to executable cases, keeping schematic
   fragments separate. Check numeric boundaries, tuple ordering, grouped function types and the corrected examples. A

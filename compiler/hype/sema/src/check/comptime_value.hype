@@ -173,6 +173,7 @@ fn comptime_body(checker: &mut Checker, def: DefId) -> Result[(mir: Mir, ty: TyI
         arity: Arity.Fixed,
         effects: NO_EFFECTS,
         from: NO_POSITIONS,
+        is_from_inner: false,
         result_from: program.result_sources.intern(&[]),
         given: NO_POSITIONS,
     )

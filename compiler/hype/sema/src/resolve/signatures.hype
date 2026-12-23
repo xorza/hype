@@ -20,7 +20,7 @@ use program.signature.{Arity, ResultSource, Signature}
 use program.ty.{FnTy, NO_THREADS, ParamTy, PositionsId, TyId, TyKind, TysId}
 use program.used_effect.{operation_of, passed_effects, written_generic_count}
 use resolve.{Resolver, SelfOf}
-use resolve.borrowed_from.{FromOf, FromParams, beside_the_rule, named_sources}
+use resolve.borrowed_from.{FromNamed, FromOf, FromParams, beside_the_rule, named_sources}
 use resolve.effect_uses.{effect_params_of, operation_form}
 use resolve.lang.{bytes_ptr, is_lang, is_lang_target, word_ptr}
 use resolve.markers.{own_marker, refuse_marker}
@@ -194,10 +194,7 @@ fn read_signature(resolver: &mut Resolver, def: DefId) -> Result[Signature, Repo
         )
         function_result_from(resolver.program, others, 1)
     } else {
-        result_from(resolver, params, ret, match self_of {
-            Some(found) => has_receiver.then(|| found),
-            None => None,
-        })
+        result_from(resolver, params, ret, has_receiver)
     }
     let of = if !has_receiver {
         FromOf.Function
@@ -222,7 +219,7 @@ fn read_signature(resolver: &mut Resolver, def: DefId) -> Result[Signature, Repo
     let result_from = if from.is_empty() {
         by_rule
     } else {
-        let sources = sources_of(resolver, named, tys.as_slice(), has_receiver)
+        let sources = sources_of(resolver, named, tys.as_slice())
         beside_the_rule(resolver, from, sources, by_rule)?
     }
     let params = resolver.program.ty_lists.intern(tys.as_slice())
@@ -236,7 +233,8 @@ fn read_signature(resolver: &mut Resolver, def: DefId) -> Result[Signature, Repo
             None => Arity.Fixed,
         },
         effects:,
-        from: named,
+        from: named.params,
+        is_from_inner: named.is_inner,
         result_from:,
         given: NO_POSITIONS,
     )
@@ -550,19 +548,17 @@ pub fn is_marker(resolver: &Resolver, attribute: NodeId, name: &Str) -> bool {
     bare_marker(resolver.program, file, attribute) == Some(name)
 }
 
-/// The parameters a function's result depends on, by `DESIGN.md`'s rules: a method's on
-/// `self`, or on what `self` refers to where its struct is a view; a function's on every
-/// reference parameter. A result that holds no reference depends on nothing, and one with
-/// nothing to depend on refers to the program's constant data. `method_of` is what the
-/// `Self` of a method is, which `self` is or refers to: a trait's method, and an impl's of
-/// one, depends on `self` alone, whatever type implements it.
+/// The parameters a function's result depends on, by `DESIGN.md`'s rules: a method's on `self`,
+/// or on what that refers to where it is given by value; a function's on every reference
+/// parameter. A result that holds no reference depends on nothing, and one with nothing to
+/// depend on refers to the program's constant data.
 fn result_from(
     resolver: &mut Resolver,
     params: TysId,
     ret: TyId,
-    method_of: Option[SelfOf],
+    has_receiver: bool,
 ) -> Id[[ResultSource]] {
-    let owner = method_of else {
+    if !has_receiver {
         let fn_ty = FnTy(
             params:,
             ret:,
@@ -572,53 +568,32 @@ fn result_from(
         )
         return function_result_from(resolver.program, fn_ty, 0)
     }
-    let program = &*resolver.program
-    mut sources = Vec.new(resolver.program.heap)
-    if region_count(program, ret) > 0 {
-        let params = program.ty_lists.get(params)
-        let is_reference = program.types[params[0]] is .Ref(..)
-        let region = match owner {
-            .Ty(.Adt(def)) => program.adt_regions.get(&def),
-            .Ty(.Builtin(..) | .StrTy | .Slice | .ArrayTy | .Ptr(..)) => None,
-            .Impl(..) | .Trait => {
-                sources.push(
-                    if is_reference { ResultSource.Borrow(0) } else { ResultSource.Inner(0) },
-                )
-                return resolver.program.result_sources.intern(sources.as_slice())
-            },
-        }
-        let is_view = match region {
-            Some(region) => !region.holds_mut,
-            None => false,
-        }
-        if is_reference && !is_view {
-            sources.push(ResultSource.Borrow(0))
-        } else if region is Some(_) {
-            sources.push(ResultSource.Inner(0))
-        }
+    if region_count(resolver.program, ret) == 0 {
+        return resolver.program.result_sources.intern(&[])
     }
-    resolver.program.result_sources.intern(sources.as_slice())
+    let receiver = resolver.program.ty_lists.get(params)[0]
+    let source = if resolver.program.types[receiver] is .Ref(..) {
+        ResultSource.Borrow(0)
+    } else {
+        ResultSource.Whole(0)
+    }
+    resolver.program.result_sources.intern(&[source])
 }
 
 /// What a result borrows from by the parameters `named`, of the types `tys`: a reference's
-/// borrow, and of any other all it refers to.
-fn sources_of(
-    resolver: &mut Resolver,
-    named: PositionsId,
-    tys: &[TyId],
-    has_receiver: bool,
-) -> Id[[ResultSource]] {
+/// borrow, or what it refers to where `inner` names it, and of any other all it refers to.
+fn sources_of(resolver: &mut Resolver, named: FromNamed, tys: &[TyId]) -> Id[[ResultSource]] {
     let program = &mut *resolver.program
     mut sources = Vec.new(program.heap)
-    for nth in program.positions.get(named) {
+    for nth in program.positions.get(named.params) {
         let nth = *nth
         sources.push(
-            if program.types[tys[nth]] is .Ref(..) {
-                ResultSource.Borrow(nth)
-            } else if has_receiver && nth == 0 {
+            if !(program.types[tys[nth]] is .Ref(..)) {
+                ResultSource.Whole(nth)
+            } else if named.is_inner && nth == 0 {
                 ResultSource.Inner(nth)
             } else {
-                ResultSource.Whole(nth)
+                ResultSource.Borrow(nth)
             },
         )
     }

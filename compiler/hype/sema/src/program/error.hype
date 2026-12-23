@@ -82,6 +82,9 @@ pub enum SemaError {
     /// A method two traits give a type, `first` and `second`, neither its own. `at` is its
     /// name.
     MethodAmbiguous(at: Location, first: Location, second: Location),
+    /// A call that a method of the type itself, declared at `own`, fits as a trait's does, the
+    /// trait `given_by`'s.
+    MethodOwnAndTrait(at: Location, of: FieldsOwner, own: Location, given_by: DefId),
     /// An associated type of an impl of a trait that states no type. `at` is its name.
     AssocTypeUnset(at: Location),
     /// An associated type of an impl, at `at`, with a bound or a marker, which are the trait's to
@@ -684,7 +687,7 @@ pub enum ResultRule {
     Params,
     /// A method's: `self`.
     SelfBorrow,
-    /// A view's method's: what `self` refers to.
+    /// A method's that takes `self` by value: what that refers to.
     SelfInner,
     /// What an impl gives for the associated type its trait's function gives, which a caller
     /// that knows the trait alone sees no reference in: what `self` refers to.
@@ -721,6 +724,10 @@ pub enum FromWhy {
     Implementation,
     /// It names an effect whose implementation the next operation may change.
     Effect(def: DefId),
+    /// `inner` names a parameter that is not the `self` of a method.
+    InnerOther,
+    /// `inner` names a `self` given by value, whose name alone says what it refers to.
+    InnerByValue,
     /// The rule of `DESIGN.md` says the same.
     Known,
     /// It does not name a parameter of a `fn` type that has a name.
@@ -1116,6 +1123,43 @@ impl SemaError {
                 let message = String.from(
                     program.heap,
                     "two traits give `${text_at(program, at)}`: name the one called, `Trait.${text_at(program, at)}(value)`",
+                )
+                (message: message.move(), location: at)
+            },
+            .MethodOwnAndTrait(at:, of:, own:, given_by:) => {
+                let declared = program.def_location(given_by)
+                notes = Vec.from(
+                    program.heap,
+                    [
+                        Note(
+                            message: String.from(program.heap, "the type's own"),
+                            location: Some(own),
+                        ),
+                        Note(
+                            message: String.from(program.heap, "the trait that gives another"),
+                            location: Some(declared),
+                        ),
+                    ],
+                )
+                let name = text_at(program, at)
+                let of_trait = program.name(given_by)
+                // The type of a slice, an array or a pointer has no name before a dot.
+                let own_name = match of {
+                    .Ty(ty) if program.types[ty] is .ArrayTy(..) | .Slice(..) | .Ptr(..) => {
+                        String.new(program.heap)
+                    },
+                    .Ty(ty) => String.from(
+                        program.heap,
+                        "`${ty_name(program, ty)}.${name}(value)` or ",
+                    ),
+                    .Def(def) | .Variant(def:, ..) => String.from(
+                        program.heap,
+                        "`${program.name(def)}.${name}(value)` or ",
+                    ),
+                }
+                let message = String.from(
+                    program.heap,
+                    "${of.phrase(program)} has its own `${name}`, and `${of_trait}` gives it one: name the one called, ${own_name}`${of_trait}.${name}(value)`",
                 )
                 (message: message.move(), location: at)
             },
@@ -2336,7 +2380,7 @@ impl SemaError {
                     .SelfBorrow => "a method's result depends on `self`",
                     .From => "a result with a `from` depends on what that names",
                     .SelfInner => {
-                        "the result of a view's method depends on what `self` refers to"
+                        "the result of a method that takes `self` by value depends on what that refers to"
                     },
                     .Assoc => { "a trait's associated type depends on what `self` refers to" },
                     .Param => {
@@ -2381,6 +2425,14 @@ impl SemaError {
                     .Effect(effect_def) => String.from(
                         program.heap,
                         "nothing refers to the implementation of `${program.name(effect_def)}`, which its next operation may change",
+                    ),
+                    .InnerOther => String.from(
+                        program.heap,
+                        "`inner` names what the `self` of a method refers to",
+                    ),
+                    .InnerByValue => String.from(
+                        program.heap,
+                        "this `self` is given by value, and lends what it refers to with no `inner`",
                     ),
                     .Known => String.from(
                         program.heap,

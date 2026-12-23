@@ -6007,6 +6007,10 @@
         "required": false,
         "types": [
           {
+            "type": "inner",
+            "named": true
+          },
+          {
             "type": "name",
             "named": true
           }
@@ -6278,6 +6282,10 @@
         "multiple": true,
         "required": false,
         "types": [
+          {
+            "type": "inner",
+            "named": true
+          },
           {
             "type": "name",
             "named": true
@@ -7604,6 +7612,22 @@
           },
           {
             "type": "with",
+            "named": true
+          }
+        ]
+      }
+    }
+  },
+  {
+    "type": "inner",
+    "named": true,
+    "fields": {
+      "param": {
+        "multiple": false,
+        "required": true,
+        "types": [
+          {
+            "type": "name",
             "named": true
           }
         ]
@@ -12440,6 +12464,10 @@
   },
   {
     "type": "in",
+    "named": false
+  },
+  {
+    "type": "inner",
     "named": false
   },
   {

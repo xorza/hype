@@ -161,10 +161,10 @@ impl Buf {
     fn first(self: &Self) -> &i64 { &self.first }
 }
 impl Parser {
-    fn next(self: &mut Self) -> &Str { self.input }
+    fn next(self: &mut Self) -> &Str from inner(self) { self.input }
     fn into_input(self: Self) -> &Str { self.input }
     fn set_input(self: &mut Self, s: &Str) { }
-    fn pos(self: &Self) -> &usize from self { &self.pos }
+    fn pos(self: &Self) -> &usize { &self.pos }
     fn either(self: Self, s: &Str) -> &Str from (self, s) { s }
 }
 impl Cursor {
@@ -194,9 +194,8 @@ impl Shown {
     };
     let sources = |name| &program.result_sources[program.signature(def(name)).result_from];
     let region = |name| program.adt_regions.get(&def(name)).copied();
-    let region_of = |holds_mut, variance| {
+    let region_of = |variance| {
         Some(AdtRegion {
-            holds_mut,
             hides: false,
             variance,
         })
@@ -204,16 +203,14 @@ impl Shown {
 
     assert_eq!(region("Player"), None);
     assert_eq!(region("Buf"), None);
-    assert_eq!(region("Parser"), region_of(false, Variance::Covariant));
+    assert_eq!(region("Parser"), region_of(Variance::Covariant));
     // A `&mut` to what has no region leaves the struct's covariant.
-    assert_eq!(region("Cursor"), region_of(true, Variance::Covariant));
-    // A struct held by value gives what it holds; one behind a `&` has its `&mut` read
-    // through a `&`.
-    assert_eq!(region("Lexer"), region_of(false, Variance::Covariant));
-    assert_eq!(region("Deep"), region_of(true, Variance::Covariant));
-    assert_eq!(region("Shown"), region_of(false, Variance::Covariant));
+    assert_eq!(region("Cursor"), region_of(Variance::Covariant));
+    assert_eq!(region("Lexer"), region_of(Variance::Covariant));
+    assert_eq!(region("Deep"), region_of(Variance::Covariant));
+    assert_eq!(region("Shown"), region_of(Variance::Covariant));
     // A `&mut` to what has the struct's region could write a shorter one into it.
-    assert_eq!(region("Node"), region_of(true, Variance::Invariant));
+    assert_eq!(region("Node"), region_of(Variance::Invariant));
 
     // A function's result depends on every reference parameter, and on nothing where
     // it holds no reference or no parameter is one: a struct of references by value is
@@ -227,23 +224,22 @@ impl Shown {
     // `from` says it otherwise, and of a parameter by value names all that it refers to.
     assert_eq!(sources("named"), [Borrow(1)]);
     assert_eq!(sources("out_of"), [Whole(0), Borrow(2)]);
-    // A method of a struct that owns, or holds a `&mut`, depends on `self`.
+    // A method's depends on `self`, whatever its struct holds.
     assert_eq!(sources("name"), [Borrow(0)]);
     assert_eq!(sources("heal"), []);
     assert_eq!(sources("first"), [Borrow(0)]);
     assert_eq!(sources("rest"), [Borrow(0)]);
     assert_eq!(sources("bytes"), [Borrow(0)]);
     assert_eq!(sources("deep"), [Borrow(0)]);
-    // A view's, on what `self` refers to; and so a method that takes `self` by value,
-    // whose borrow there is none of.
-    assert_eq!(sources("next"), [Inner(0)]);
-    assert_eq!(sources("into_input"), [Inner(0)]);
-    assert_eq!(sources("set_input"), []);
     assert_eq!(sources("pos"), [Borrow(0)]);
-    assert_eq!(sources("either"), [Inner(0), Borrow(1)]);
-    assert_eq!(sources("into_rest"), [Inner(0)]);
-    assert_eq!(sources("lexed"), [Inner(0)]);
-    assert_eq!(sources("shown"), [Inner(0)]);
+    assert_eq!(sources("lexed"), [Borrow(0)]);
+    assert_eq!(sources("shown"), [Borrow(0)]);
+    // `inner(self)` names what that refers to, as a `self` given by value does alone.
+    assert_eq!(sources("next"), [Inner(0)]);
+    assert_eq!(sources("into_input"), [Whole(0)]);
+    assert_eq!(sources("set_input"), []);
+    assert_eq!(sources("either"), [Whole(0), Borrow(1)]);
+    assert_eq!(sources("into_rest"), [Whole(0)]);
 }
 
 fn struct_layout(program: &mut Program, name: &str) -> (Option<Layout>, Vec<u64>) {

@@ -1,129 +1,126 @@
 src/main.hype:13:46: error: a reference from `s` is stored in what `self` reaches, which no signature can show: the function returns a new value instead
     fn set_input(self: &mut Self, s: &Str) { self.input = s }
                                              ^^^^^^^^^^^^^^
-src/main.hype:14:36: error: the result refers to `self`, and the result of a view's method depends on what `self` refers to alone, unless `from` after its type names others
-    fn at(self: &Self) -> &usize { &self.pos }
-                                   ^^^^^^^^^
-src/main.hype:20:49: error: the result refers to `other`, and a method's result depends on `self` alone, unless `from` after its type names others
+src/main.hype:19:49: error: the result refers to `other`, and a method's result depends on `self` alone, unless `from` after its type names others
     fn pick(self: &Self, other: &i64) -> &i64 { other }
                                                 ^^^^^
-src/main.hype:30:5: error: `v` is lent, and the loan is still used: this lends it as `&mut`
+src/main.hype:29:5: error: `v` is lent, and the loan is still used: this lends it as `&mut`
     v.push(4)
     ^
-src/main.hype:29:17: note: lent here
+src/main.hype:28:17: note: lent here
     let first = v.first()
                 ^
-src/main.hype:36:18: error: `b` is lent, and the loan is still used: this lends it as `&mut`
+src/main.hype:35:18: error: `b` is lent, and the loan is still used: this lends it as `&mut`
     let w = &mut b
                  ^
-src/main.hype:35:13: note: lent here
+src/main.hype:34:13: note: lent here
     let r = &b
             ^^
-src/main.hype:43:13: error: `b` is lent as `&mut`, and the loan is still used: this reads it
+src/main.hype:42:13: error: `b` is lent as `&mut`, and the loan is still used: this reads it
     let n = b.len
             ^^^^^
-src/main.hype:42:13: note: lent here
+src/main.hype:41:13: note: lent here
     let w = &mut b
             ^^^^^^
-src/main.hype:44:14: error: `b` is lent as `&mut`, and the loan is still used: this lends it
+src/main.hype:43:14: error: `b` is lent as `&mut`, and the loan is still used: this lends it
     let r = &b.first
              ^^^^^^^
-src/main.hype:42:13: note: lent here
+src/main.hype:41:13: note: lent here
     let w = &mut b
             ^^^^^^
-src/main.hype:51:9: error: `n` is lent, and the loan is still used: this assigns to it
+src/main.hype:50:9: error: `n` is lent, and the loan is still used: this assigns to it
     n = 5
         ^
-src/main.hype:50:13: note: lent here
+src/main.hype:49:13: note: lent here
     let r = &n
             ^^
-src/main.hype:57:10: error: `b.first` is lent, and the loan is still used: this moves it
+src/main.hype:56:10: error: `b.first` is lent, and the loan is still used: this moves it
     keep(b.move())
          ^
-src/main.hype:56:13: note: lent here
+src/main.hype:55:13: note: lent here
     let r = &b.first
             ^^^^^^^^
-src/main.hype:62:22: error: `v` is lent as `&mut`, and the loan is still used: this lends it
+src/main.hype:61:22: error: `v` is lent as `&mut`, and the loan is still used: this lends it
     Buf.push(&mut v, v.len())
                      ^
-src/main.hype:62:14: note: lent here
+src/main.hype:61:14: note: lent here
     Buf.push(&mut v, v.len())
              ^^^^^^
-src/main.hype:67:5: error: `v` is lent as `&mut`, and the loan is still used: this lends it as `&mut`
+src/main.hype:66:5: error: `v` is lent as `&mut`, and the loan is still used: this lends it as `&mut`
     v.push(1)
     ^
-src/main.hype:66:13: note: lent here
+src/main.hype:65:13: note: lent here
     let w = &mut v
             ^^^^^^
-src/main.hype:73:5: error: the result refers to `n`, which ends with the call
+src/main.hype:72:5: error: the result refers to `n`, which ends with the call
     &n
     ^^
-src/main.hype:74:1: note: it ends here
+src/main.hype:73:1: note: it ends here
 }
 ^
-src/main.hype:76:28: error: the result refers to `x`, which ends with the call
+src/main.hype:75:28: error: the result refers to `x`, which ends with the call
 fn param(x: i64) -> &i64 { &x }
                            ^^
-src/main.hype:76:31: note: it ends here
+src/main.hype:75:31: note: it ends here
 fn param(x: i64) -> &i64 { &x }
                               ^
-src/main.hype:79:13: error: `make()` ends while a reference to it is still used
+src/main.hype:78:13: error: `make()` ends while a reference to it is still used
     let r = &make()
             ^^^^^^^
-src/main.hype:79:5: note: a value in no place ends with its statement
+src/main.hype:78:5: note: a value in no place ends with its statement
     let r = &make()
     ^^^^^^^^^^^^^^^
-src/main.hype:90:16: error: `n` ends while a reference to it is still used
+src/main.hype:89:16: error: `n` ends while a reference to it is still used
         kept = &n
                ^^
-src/main.hype:92:5: note: it ends here
+src/main.hype:91:5: note: it ends here
     }
     ^
-src/main.hype:95:34: error: a reference from `b` is stored in what `a` reaches, which no signature can show: the function returns a new value instead
+src/main.hype:94:34: error: a reference from `b` is stored in what `a` reaches, which no signature can show: the function returns a new value instead
 fn swap(a: &mut &i64, b: &i64) { *a = b }
                                  ^^^^^^
-src/main.hype:97:33: error: the result refers to `p`, and a result with no reference parameter to depend on refers to the program's constant data alone, unless `from` after its type names others
+src/main.hype:96:33: error: the result refers to `p`, and a result with no reference parameter to depend on refers to the program's constant data alone, unless `from` after its type names others
 fn unowned(p: Parser) -> &Str { p.input }
                                 ^^^^^^^
-src/main.hype:111:5: error: a reference from `shape` is stored in what `shelf` reaches, which no signature can show: the function returns a new value instead
+src/main.hype:110:5: error: a reference from `shape` is stored in what `shelf` reaches, which no signature can show: the function returns a new value instead
     shelf.last = last
     ^^^^^^^^^^^^^^^^^
-src/main.hype:117:9: error: a reference from `captures` is stored in what `captures` reaches, which no signature can show: the function returns a new value instead
+src/main.hype:116:9: error: a reference from `captures` is stored in what `captures` reaches, which no signature can show: the function returns a new value instead
         shelf.last = last
         ^^^^^^^^^^^^^^^^^
-src/main.hype:121:62: error: a reference from `T` is stored in what `shelf` reaches, which no signature can show: the function returns a new value instead
+src/main.hype:120:62: error: a reference from `T` is stored in what `shelf` reaches, which no signature can show: the function returns a new value instead
 fn keep_inner[T: Shape](shelf: &mut Shelf, shape: &T) { hand(shelf, twin(shape)) }
                                                              ^^^^^
-src/main.hype:130:25: error: `n` ends while a reference to it is still used
+src/main.hype:129:25: error: `n` ends while a reference to it is still used
     hand(shelf, View(n: &n))
                         ^^
-src/main.hype:131:1: note: it ends here
+src/main.hype:130:1: note: it ends here
 }
 ^
-src/main.hype:133:38: error: a `fn()` behind a reference is not replaced: how much it takes there is not known
+src/main.hype:132:38: error: a `fn()` behind a reference is not replaced: how much it takes there is not known
 fn replaced(f: &mut fn(), g: fn()) { *f = g.move() }
                                      ^^
-src/main.hype:137:16: error: `0_i64` ends while a reference to it is still used
+src/main.hype:136:16: error: `0_i64` ends while a reference to it is still used
     mut kept = &0_i64
                ^^^^^^
-src/main.hype:137:5: note: a value in no place ends with its statement
+src/main.hype:136:5: note: a value in no place ends with its statement
     mut kept = &0_i64
     ^^^^^^^^^^^^^^^^^
-src/main.hype:138:14: error: `[1_i64, 2]` ends while a reference to it is still used
+src/main.hype:137:14: error: `[1_i64, 2]` ends while a reference to it is still used
     for x in &[1_i64, 2] { kept = x }
              ^^^^^^^^^^^
-src/main.hype:138:5: note: a value in no place ends with its statement
+src/main.hype:137:5: note: a value in no place ends with its statement
     for x in &[1_i64, 2] { kept = x }
     ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
-src/main.hype:141:9: error: `xs` is lent as `&mut`, and the loan is still used: this reads it
+src/main.hype:140:9: error: `xs` is lent as `&mut`, and the loan is still used: this reads it
         xs[0] = 1
         ^^^^^
-src/main.hype:140:14: note: lent here
+src/main.hype:139:14: note: lent here
     for x in xs {
              ^^
-src/main.hype:141:9: error: `xs` is lent as `&mut`, and the loan is still used: this assigns to it
+src/main.hype:140:9: error: `xs` is lent as `&mut`, and the loan is still used: this assigns to it
         xs[0] = 1
         ^^^^^^^^^
-src/main.hype:140:14: note: lent here
+src/main.hype:139:14: note: lent here
     for x in xs {
              ^^

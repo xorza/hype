@@ -746,6 +746,7 @@ pub fn settle_closures(checker: &mut Checker) {
                     arity: Arity.Fixed,
                     effects:,
                     from:,
+                    is_from_inner: false,
                     result_from:,
                     given:,
                 ),
