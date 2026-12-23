@@ -43,6 +43,8 @@ pub enum Named {
     Import(name: Span),
     /// The line a panic prints, this part of the text.
     Line(key: LineKey, line: Span),
+    /// What the runtime prints, this part of the text.
+    Text(text: Span),
     /// The program's data.
     Data(name: Name),
 }
@@ -55,7 +57,7 @@ pub struct Names {
     text: String,
 }
 
-/// The line of a panic, which is named.
+/// A line to print, which is named.
 @derive(Copy)
 pub struct NamedLine {
     pub name: Id[Named],
@@ -107,6 +109,14 @@ impl Names {
         let start = self.text.len()
         self.text.append(name)
         self.name(Named.Import(Span(start:, end: self.text.len())))
+    }
+
+    /// A line that no panic prints.
+    pub fn text(self: &mut Self, line: &Str) -> NamedLine {
+        let start = self.text.len()
+        self.text.append(line)
+        let name = self.name(Named.Text(Span(start:, end: self.text.len())))
+        NamedLine(name:, len: u64.from(line.len()))
     }
 
     /// The line a panic of a kind at a place prints.

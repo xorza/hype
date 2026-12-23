@@ -1,0 +1,72 @@
+//! What a program asks the processor as it starts, before any instruction that an older one lacks: the parts
+//! of [x86-64-v2 and v3](https://gitlab.com/x86-psABIs/x86-64-ABI). One that lacks a part would end at some
+//! instruction with no word of why.
+
+use code.Label
+use core.marker.Copy
+use reg.Reg
+use x86_64.assembler.X64Assembler
+use x86_64.inst.{BinaryOp, Cond, Inst}
+use x86_64.reg.{RAX, RBX, RCX}
+
+pub(parent) comptime LACKING: &Str =
+    "this program needs an x86-64-v3 processor: Intel since Haswell, AMD since Excavator\n"
+
+/// What `cpuid` is asked, and the bits of one register that its answer has.
+@derive(Copy)
+struct Question { leaf: u64, answer: Reg, bits: i64 }
+
+comptime QUESTIONS: Array[Question, 3] = [
+    Question(leaf: 1, answer: RCX, bits: V2 | V3),
+    Question(leaf: LAST_LEAF, answer: RBX, bits: BMI1 | AVX2 | BMI2),
+    Question(leaf: 0x8000_0001, answer: RCX, bits: LAHF | LZCNT),
+]
+
+/// The last leaf asked of those from 0. A processor asked for one past its last gives another's answer.
+comptime LAST_LEAF: u64 = 7
+
+/// SSE3, SSSE3, CMPXCHG16B, SSE4.1, SSE4.2 and POPCNT.
+comptime V2: i64 = 1 | 1 << 9 | 1 << 13 | 1 << 19 | 1 << 20 | 1 << 23
+
+/// FMA, MOVBE, OSXSAVE, which is that `xgetbv` may be asked, AVX and F16C.
+comptime V3: i64 = 1 << 12 | 1 << 22 | 1 << 27 | 1 << 28 | 1 << 29
+
+comptime BMI1: i64 = 1 << 3
+
+comptime AVX2: i64 = 1 << 5
+
+comptime BMI2: i64 = 1 << 8
+
+comptime LAHF: i64 = 1
+
+comptime LZCNT: i64 = 1 << 5
+
+/// That the system keeps the registers of 16 bytes and the upper halves of those of 32.
+comptime WIDE_REGISTERS: i64 = 1 << 1 | 1 << 2
+
+/// Goes to `lacking` where the processor lacks a part, or the system does not keep the wide registers. What
+/// `cpuid` and `xgetbv` give is lost: `rax`, `rbx`, `rcx` and `rdx`.
+pub(parent) fn check(asm: &mut X64Assembler, lacking: Label) {
+    ask(asm, 0)
+    asm.arith_imm(BinaryOp.Cmp, RAX, i64.from(LAST_LEAF))
+    asm.branch_if(Cond.B, lacking)
+    for question in &QUESTIONS {
+        ask(asm, question.leaf)
+        has(asm, question.answer, question.bits, lacking)
+    }
+    asm.mov_imm(RCX, 0)
+    asm.push(Inst.Xgetbv)
+    has(asm, RAX, WIDE_REGISTERS, lacking)
+}
+
+fn ask(asm: &mut X64Assembler, leaf: u64) {
+    asm.mov_imm(RAX, leaf)
+    asm.mov_imm(RCX, 0)
+    asm.push(Inst.Cpuid)
+}
+
+fn has(asm: &mut X64Assembler, answer: Reg, bits: i64, lacking: Label) {
+    asm.arith_imm(BinaryOp.And, answer, bits)
+    asm.arith_imm(BinaryOp.Cmp, answer, bits)
+    asm.branch_if(Cond.Ne, lacking)
+}

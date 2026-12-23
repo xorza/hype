@@ -459,6 +459,11 @@ impl Regions {
                         | Rvalue::Erase { operand, .. } => {
                             read(state, operand);
                         }
+                        Rvalue::MulAdd(floats) => {
+                            for float in floats {
+                                read(state, float);
+                            }
+                        }
                         Rvalue::Binary { lhs, rhs, .. }
                         | Rvalue::Offset {
                             pointer: lhs,

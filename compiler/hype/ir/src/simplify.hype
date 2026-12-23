@@ -9,7 +9,8 @@ use inst.{Class, Cond, Op, Test, ValueId}
 use sema.value.bin_op.BinOp
 use sema.value.conversion.{Conversion, ConvertTy}
 use sema.value.int
-use syntax.number_type.{FloatType, IntType, NumberType, Signedness}
+use sema.value.un_op.{UnOp, mul_add}
+use syntax.number_type.{FloatType, IntType, NumberType, Signedness, U64}
 
 /// What an instruction may be in place of itself.
 @derive(Copy, Eq)
@@ -50,6 +51,7 @@ pub fn bound(function: &Function, value: ValueId) -> u64 {
     match function.insts[value].op {
         .Const(bits) => bits,
         .Compare(..) => 1,
+        .Count(..) => 64,
         .Load(access:, ..) => match access {
             .U8 => 0xff,
             .U16 => 0xffff,
@@ -194,14 +196,25 @@ pub fn simpler(function: &Function, op: Op, class: Class) -> Simpler {
             Some(lhs), Some(rhs) => float(class, op.eval_float(float_ty(class), lhs, rhs)),
             _, _ => Simpler.Same,
         },
-        .FloatNeg(value) => match function.insts[value].op {
+        .FloatUnary(op:, value:) => match op, function.insts[value].op {
             // Of a NaN too, it is the bit of the sign.
-            .Const(bits) => Simpler.Const(bits ^ match float_ty(class) {
-                .F32 => 0x8000_0000,
-                .F64 => 0x8000_0000_0000_0000,
-            }),
-            .FloatNeg(value) => Simpler.Value(value),
-            _ => Simpler.Same,
+            .Neg, .Const(bits) => Simpler.Const(op.eval_float(float_ty(class), bits)),
+            .Neg, .FloatUnary(op: .Neg, value:) => Simpler.Value(value),
+            _, .Const(bits) => float(class, op.eval_float(float_ty(class), bits)),
+            _, _ => Simpler.Same,
+        },
+        .MulAdd(a:, b:, c:) => {
+            let a = constant(function, a) else { return Simpler.Same }
+            let b = constant(function, b) else { return Simpler.Same }
+            let c = constant(function, c) else { return Simpler.Same }
+            float(class, mul_add(float_ty(class), a, b, c))
+        },
+        .Count(op:, value:) => match constant(function, value) {
+            Some(bits) => match op.eval_int(U64, bits) {
+                Ok(bits) => Simpler.Const(bits),
+                Err(_) => panic("a count panics of nothing"),
+            },
+            None => Simpler.Same,
         },
         .Extend(ty:, value:) => {
             if is_extended(function, ty, value) {

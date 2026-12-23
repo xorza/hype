@@ -10,7 +10,9 @@ use core.vec.Vec
 use extension.Extension
 use reg.Reg
 use width.Width
-use x86_64.inst.{Address, BinaryOp, Cond, FloatOp, FloatSize, Index, Inst, ShiftOp, UnaryOp}
+use x86_64.inst.{
+    Address, BinaryOp, Cond, CountOp, FloatOp, FloatSize, Index, Inst, RoundMode, ShiftOp, UnaryOp,
+}
 use x86_64.reg.{
     R10, R11, R12, R13, R14, R15, R8, R9, RAX, RBP, RBX, RCX, RDI, RSI, RSP, XMM0, XMM1, XMM15,
 }
@@ -483,6 +485,8 @@ test "a function is called and left" fn(heap: Heap) {
     encodes(heap, Inst.Nop(8), "nopl (%rax,%rax)", "0f 1f 84 00 00 00 00 00")
     encodes(heap, Inst.Nop(9), "nopw (%rax,%rax)", "66 0f 1f 84 00 00 00 00 00")
     encodes(heap, Inst.Syscall, "syscall", "0f 05")
+    encodes(heap, Inst.Cpuid, "cpuid", "0f a2")
+    encodes(heap, Inst.Xgetbv, "xgetbv", "0f 01 d0")
     encodes(heap, Inst.Jmp, "jmp 0", "e9 00 00 00 00")
     encodes(heap, Inst.Call, "call 0", "e8 00 00 00 00")
     encodes(heap, Inst.Jcc(Cond.O), "jo 0", "0f 80 00 00 00 00")
@@ -777,6 +781,82 @@ test "a float is computed with in its own registers" fn(heap: Heap) {
         Inst.FloatToFloat(to: FloatSize.D, rd: XMM15, rn: XMM0),
         "cvtss2sd xmm15, xmm0",
         "f3 44 0f 5a f8",
+    )
+}
+
+test "a number is counted, rounded and multiplied" fn(heap: Heap) {
+    encodes(
+        heap,
+        Inst.Count(op: CountOp.Ones, rd: RAX, rn: RAX),
+        "popcnt rax, rax",
+        "f3 48 0f b8 c0",
+    )
+    encodes(heap, Inst.Count(op: CountOp.Ones, rd: R15, rn: R8), "popcnt r15, r8", "f3 4d 0f b8 f8")
+    encodes(
+        heap,
+        Inst.Count(op: CountOp.LeadingZeros, rd: RAX, rn: R15),
+        "lzcnt rax, r15",
+        "f3 49 0f bd c7",
+    )
+    encodes(
+        heap,
+        Inst.Count(op: CountOp.TrailingZeros, rd: R15, rn: RAX),
+        "tzcnt r15, rax",
+        "f3 4c 0f bc f8",
+    )
+    encodes(
+        heap,
+        Inst.Sqrt(size: FloatSize.S, rd: XMM0, rn: XMM1),
+        "sqrtss xmm0, xmm1",
+        "f3 0f 51 c1",
+    )
+    encodes(
+        heap,
+        Inst.Sqrt(size: FloatSize.D, rd: XMM15, rn: XMM0),
+        "sqrtsd xmm15, xmm0",
+        "f2 44 0f 51 f8",
+    )
+    encodes(
+        heap,
+        Inst.Round(mode: RoundMode.Down, size: FloatSize.S, rd: XMM0, rn: XMM1),
+        "roundss xmm0, xmm1, 9",
+        "66 0f 3a 0a c1 09",
+    )
+    encodes(
+        heap,
+        Inst.Round(mode: RoundMode.Up, size: FloatSize.D, rd: XMM15, rn: XMM0),
+        "roundsd xmm15, xmm0, 10",
+        "66 44 0f 3a 0b f8 0a",
+    )
+    encodes(
+        heap,
+        Inst.Round(mode: RoundMode.TowardZero, size: FloatSize.D, rd: XMM0, rn: XMM15),
+        "roundsd xmm0, xmm15, 11",
+        "66 41 0f 3a 0b c7 0b",
+    )
+    encodes(
+        heap,
+        Inst.MulAdd(size: FloatSize.S, rd: XMM0, rn: XMM1, rm: XMM0),
+        "vfmadd213ss xmm0, xmm1, xmm0",
+        "c4 e2 71 a9 c0",
+    )
+    encodes(
+        heap,
+        Inst.MulAdd(size: FloatSize.D, rd: XMM15, rn: XMM0, rm: XMM1),
+        "vfmadd213sd xmm15, xmm0, xmm1",
+        "c4 62 f9 a9 f9",
+    )
+    encodes(
+        heap,
+        Inst.MulAdd(size: FloatSize.D, rd: XMM0, rn: XMM15, rm: XMM1),
+        "vfmadd213sd xmm0, xmm15, xmm1",
+        "c4 e2 81 a9 c1",
+    )
+    encodes(
+        heap,
+        Inst.AddMul(size: FloatSize.D, rd: XMM0, rn: XMM1, rm: XMM15),
+        "vfmadd231sd xmm0, xmm1, xmm15",
+        "c4 c2 f1 b9 c7",
     )
 }
 

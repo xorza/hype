@@ -455,6 +455,16 @@ impl<M: MacroAssembler> Emitter<'_, M> {
                 self.asm.unary(op, scalar, site);
                 scalar
             }
+            Rvalue::MulAdd([a, b, c]) => {
+                let scalar = self.operand(a, M::LHS);
+                self.operand(b, M::RHS);
+                self.operand(c, M::FROM);
+                let Scalar::Float(ty) = scalar else {
+                    unreachable!("it takes floats, and no {scalar:?}");
+                };
+                self.asm.mul_add(ty);
+                scalar
+            }
             Rvalue::Convert {
                 conversion,
                 operand,

@@ -59,6 +59,10 @@ impl IntType {
         signedness: Signedness::Unsigned,
         width: BitWidth::new(8).expect("8 bits is a width"),
     };
+    pub const U32: Self = Self::Bits {
+        signedness: Signedness::Unsigned,
+        width: BitWidth::new(32).expect("32 bits is a width"),
+    };
     pub const U64: Self = Self::Bits {
         signedness: Signedness::Unsigned,
         width: BitWidth::new(64).expect("64 bits is a width"),
@@ -69,6 +73,18 @@ impl IntType {
         match self {
             Self::Bits { width, .. } => width.bits(),
             Self::Isize | Self::Usize => BitWidth::MAX,
+        }
+    }
+
+    /// The type of as many bits with no sign.
+    #[must_use]
+    pub const fn unsigned(self) -> Self {
+        match self {
+            Self::Bits { width, .. } => Self::Bits {
+                signedness: Signedness::Unsigned,
+                width,
+            },
+            Self::Isize | Self::Usize => Self::Usize,
         }
     }
 

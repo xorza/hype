@@ -101,6 +101,8 @@ pub(crate) trait MacroAssembler: Debug + Default {
     fn binary(&mut self, op: BinOp, scalar: Scalar, site: Site<'_>);
     /// `LHS = op LHS`.
     fn unary(&mut self, op: UnOp, scalar: Scalar, site: Site<'_>);
+    /// `LHS = LHS * RHS + FROM`, three floats, rounded once.
+    fn mul_add(&mut self, ty: FloatType);
     /// Extends the low bits of a register as an integer of the type `ty` is, narrower than 64
     /// bits.
     fn extend(&mut self, ty: IntType, reg: Self::Reg);

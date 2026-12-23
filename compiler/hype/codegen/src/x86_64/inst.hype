@@ -24,6 +24,8 @@ pub(parent) enum Inst {
     Load(width: Width, extension: Extension, rd: Reg, from: Address),
     /// As `Load`, of the low bytes of a register.
     Extend(width: Width, extension: Extension, rd: Reg, rn: Reg),
+    /// `popcnt`, `lzcnt` and `tzcnt`: the last two give 64 of zero.
+    Count(op: CountOp, rd: Reg, rn: Reg),
     /// `mov` to a place, of the register's low bytes.
     Store(width: Width, rn: Reg, to: Address),
     /// `mov` to a place, of a number: its low bytes, or 32 bits extended with their sign to 8 bytes.
@@ -77,12 +79,26 @@ pub(parent) enum Inst {
     /// `nop`, of 1 to 9 bytes.
     Nop(len: usize),
     Syscall,
+    /// `cpuid`: what the processor says of itself in `rax`, `rbx`, `rcx` and `rdx`, asked by `rax` and
+    /// `rcx`.
+    Cpuid,
+    /// `xgetbv`: the low half of what the system switched on of what `rcx` says is in `rax`, and the
+    /// high one in `rdx`.
+    Xgetbv,
     /// `movd` and `movq`: a general register's bits to a floating-point one.
     MovToFp(size: FloatSize, rd: FpReg, rn: Reg),
     /// `movd` and `movq`: a floating-point register's bits to a general one, the rest zero.
     MovFromFp(size: FloatSize, rd: Reg, rn: FpReg),
     /// `op rd, rn`: `rd` is the first operand and the result.
     Float(op: FloatOp, size: FloatSize, rd: FpReg, rn: FpReg),
+    /// `sqrtss` and `sqrtsd`.
+    Sqrt(size: FloatSize, rd: FpReg, rn: FpReg),
+    /// `roundss` and `roundsd`: to a whole number, with no exception for one that is none.
+    Round(mode: RoundMode, size: FloatSize, rd: FpReg, rn: FpReg),
+    /// `vfmadd213ss` and `vfmadd213sd`: `rd = rd * rn + rm`, rounded once.
+    MulAdd(size: FloatSize, rd: FpReg, rn: FpReg, rm: FpReg),
+    /// `vfmadd231ss` and `vfmadd231sd`: `rd = rn * rm + rd`, rounded once.
+    AddMul(size: FloatSize, rd: FpReg, rn: FpReg, rm: FpReg),
     /// `ucomiss` and `ucomisd`: the flags of an unsigned comparison of two floats, all three
     /// of zero, parity and carry set where one is a NaN.
     Ucomi(size: FloatSize, rn: FpReg, rm: FpReg),
@@ -103,6 +119,34 @@ pub(parent) enum Inst {
     StoreBlock(rn: FpReg, to: Address),
     /// `xorps rd, rn`.
     XorFp(rd: FpReg, rn: FpReg),
+}
+
+/// A count of the bits of a register.
+@derive(Copy, Eq)
+pub(parent) enum CountOp { Ones, LeadingZeros, TrailingZeros }
+
+impl CountOp {
+    fn opcode(self: Self) -> u8 {
+        match self {
+            .Ones => 0xb8,
+            .LeadingZeros => 0xbd,
+            .TrailingZeros => 0xbc,
+        }
+    }
+}
+
+/// Which way a float goes to a whole number.
+@derive(Copy, Eq)
+pub(parent) enum RoundMode { Down, Up, TowardZero }
+
+impl RoundMode {
+    fn number(self: Self) -> u8 {
+        match self {
+            .Down => 9,
+            .Up => 10,
+            .TowardZero => 11,
+        }
+    }
 }
 
 /// A place in memory: a number of bytes, of 32 bits with a sign, past a register and a multiple of
@@ -485,12 +529,21 @@ impl Inst {
                 out.opcode2(0xb1)
                 out.indirect(rn.number, at)
             },
+            .Count(op:, rd:, rn:) => {
+                out.byte(0xf3)
+                out.reg2(true, op.opcode(), rd.number, rn.number)
+            },
             .Ret => out.byte(0xc3),
             .Nop(len) => for byte in &NOPS[len - 1][..len] {
                 out.byte(*byte)
             },
             .Int3 => out.byte(0xcc),
             .Syscall => out.opcode2(0x05),
+            .Cpuid => out.opcode2(0xa2),
+            .Xgetbv => {
+                out.opcode2(0x01)
+                out.byte(0xd0)
+            },
             .MovToFp(size:, rd:, rn:) => {
                 out.byte(0x66)
                 out.reg2(size == FloatSize.D, 0x6e, rd.number, rn.number)
@@ -502,6 +555,27 @@ impl Inst {
             .Float(op:, size:, rd:, rn:) => {
                 out.byte(size.prefix())
                 out.reg2(false, op.opcode(), rd.number, rn.number)
+            },
+            .Sqrt(size:, rd:, rn:) => {
+                out.byte(size.prefix())
+                out.reg2(false, 0x51, rd.number, rn.number)
+            },
+            .Round(mode:, size:, rd:, rn:) => {
+                out.byte(0x66)
+                out.rex(false, rd.number, rn.number, false)
+                out.opcode2(0x3a)
+                out.byte(match size {
+                    .S => 0x0a,
+                    .D => 0x0b,
+                })
+                out.direct(rd.number, rn.number)
+                out.byte(mode.number())
+            },
+            .MulAdd(size:, rd:, rn:, rm:) => {
+                out.fused(size == FloatSize.D, 0xa9, rd.number, rn.number, rm.number)
+            },
+            .AddMul(size:, rd:, rn:, rm:) => {
+                out.fused(size == FloatSize.D, 0xb9, rd.number, rn.number, rm.number)
             },
             .Ucomi(size:, rn:, rm:) => {
                 if size == FloatSize.D {

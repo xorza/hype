@@ -120,11 +120,29 @@ pub(crate) enum Inst {
         rn: FpReg,
         rm: FpReg,
     },
-    Fneg {
+    /// `fneg`, `fsqrt`, `frintm`, `frintp` and `frintz`.
+    FloatUnary {
+        op: FloatUnaryOp,
         size: FloatSize,
         rd: FpReg,
         rn: FpReg,
     },
+    /// `fmadd`: `rd = rn * rm + ra`, rounded once.
+    Fmadd {
+        size: FloatSize,
+        rd: FpReg,
+        rn: FpReg,
+        rm: FpReg,
+        ra: FpReg,
+    },
+    /// `clz`: the zeros above the first one, 64 of zero.
+    Clz { rd: Reg, rn: Reg },
+    /// `rbit`: the bits in the other order.
+    Rbit { rd: Reg, rn: Reg },
+    /// `cnt rd.8b, rn.8b`: the ones of each of the low eight bytes.
+    Cnt { rd: FpReg, rn: FpReg },
+    /// `addv rd, rn.8b`: the sum of the low eight bytes, the rest zero.
+    Addv { rd: FpReg, rn: FpReg },
     /// `fcmp`: the flags of comparing two floats.
     Fcmp {
         size: FloatSize,
@@ -238,6 +256,17 @@ pub(crate) enum FloatOp {
     Sub,
     Mul,
     Div,
+}
+
+/// An operation on one float, with its opcode.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub(crate) enum FloatUnaryOp {
+    Neg = 0x1e21_4000,
+    Sqrt = 0x1e21_c000,
+    /// To a whole number not above it.
+    Floor = 0x1e25_4000,
+    Ceil = 0x1e24_c000,
+    Trunc = 0x1e25_c000,
 }
 
 impl LoadKind {
@@ -515,9 +544,23 @@ impl Inst {
                 };
                 word | size.field() | (rm.number() << 16) | (rn.number() << 5) | rd.number()
             }
-            Self::Fneg { size, rd, rn } => {
-                0x1e21_4000 | size.field() | (rn.number() << 5) | rd.number()
+            Self::FloatUnary { op, size, rd, rn } => {
+                op as u32 | size.field() | (rn.number() << 5) | rd.number()
             }
+            Self::Fmadd {
+                size,
+                rd,
+                rn,
+                rm,
+                ra,
+            } => {
+                let factors = (rm.number() << 16) | (rn.number() << 5);
+                0x1f00_0000 | size.field() | factors | (ra.number() << 10) | rd.number()
+            }
+            Self::Clz { rd, rn } => 0xdac0_1000 | (rn.or_zr() << 5) | rd.or_zr(),
+            Self::Rbit { rd, rn } => 0xdac0_0000 | (rn.or_zr() << 5) | rd.or_zr(),
+            Self::Cnt { rd, rn } => 0x0e20_5800 | (rn.number() << 5) | rd.number(),
+            Self::Addv { rd, rn } => 0x0e31_b800 | (rn.number() << 5) | rd.number(),
             Self::Fcmp { size, rn, rm } => {
                 0x1e20_2000 | size.field() | (rm.number() << 16) | (rn.number() << 5)
             }

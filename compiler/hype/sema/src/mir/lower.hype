@@ -969,6 +969,15 @@ impl Lowerer {
                 let place = self.place_of(dest, expr)
                 self.push(place, Rvalue.Unary(op:, operand:), node)
             },
+            .MulAdd(floats) => {
+                let mark = self.operand_stack.len()
+                self.push_operands(heap, 3, |nth| floats[nth])
+                let taken = &self.operand_stack[mark..]
+                let floats = [taken[0], taken[1], taken[2]]
+                self.operand_stack.truncate(mark)
+                let place = self.place_of(dest, expr)
+                self.push(place, Rvalue.MulAdd(floats), node)
+            },
             .Convert(conversion:, value:, to:) => {
                 let operand = self.operand(heap, value)
                 let place = self.place_of(dest, expr)

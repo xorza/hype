@@ -37,6 +37,7 @@ impl Reg {
 impl FpReg {
     pub(crate) const XMM0: Self = Self(0);
     pub(crate) const XMM1: Self = Self(1);
+    pub(crate) const XMM2: Self = Self(2);
 
     /// `xmm0` to `xmm15`.
     pub(crate) const fn xmm(number: u8) -> Self {

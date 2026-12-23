@@ -1,6 +1,6 @@
 //! The functions of an executable that no source file holds, written as instructions: where
 //! the program starts, and what a panic runs. They ask the system to write and to end the program, each system in
-//! its own way: a file here a system, with the same two functions.
+//! its own way: a file here a system, with the same functions.
 
 use aarch64.assembler.A64Assembler
 use aarch64.inst.{BinaryOp, Cond, Inst, cmp_imm, mov}
@@ -40,6 +40,11 @@ impl Runtime {
         self.asm.store(Width.W, X0, Mem(base: X9, offset: 0))
         self.asm.store(Width.X, X1, Mem(base: X9, offset: 8))
         self.asm.store(Width.X, X2, Mem(base: X9, offset: 16))
+        // Every Mac has what a program needs.
+        let lacking = self.asm.code.label()
+        if self.system == System.Linux {
+            linux.check_floor(self.asm, lacking)
+        }
         if runtime is Some(runtime) {
             self.asm.call(runtime)
         }
@@ -48,6 +53,13 @@ impl Runtime {
             self.asm.mov_imm(X0, 0)
         }
         self.exit()
+        if self.system == System.Linux {
+            self.asm.code.bind(lacking)
+            let line = self.names.text(linux.LACKING)
+            self.asm.address_of(X0, line.name)
+            self.asm.mov_imm(X1, line.len)
+            self.end_panicked()
+        }
     }
 
     /// Prints the `x1` bytes at `x0` to the standard error and ends the program, once `lock`
@@ -58,6 +70,11 @@ impl Runtime {
             self.asm.call(lock)
             self.asm.push(Inst.LdpPost(rt: X0, rt2: X1, base: SP, offset: 16))
         }
+        self.end_panicked()
+    }
+
+    /// Prints the `x1` bytes at `x0` to the standard error and ends the program.
+    fn end_panicked(self: &mut Self) {
         self.write_panic()
         self.asm.mov_imm(X0, EXIT_PANIC)
         self.exit()

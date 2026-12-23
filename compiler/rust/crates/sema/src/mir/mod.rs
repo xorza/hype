@@ -229,6 +229,8 @@ pub enum Rvalue {
         op: UnOp,
         operand: Operand,
     },
+    /// `a * b + c` of three floats, rounded once.
+    MulAdd([Operand; 3]),
     /// The number `operand` as one of the type `to`, which may panic, or whether it fits it,
     /// a `bool`.
     Convert {
@@ -537,6 +539,11 @@ impl Mir {
                         | Rvalue::Erase { operand: value, .. } => {
                             operand(value, &mut each);
                         }
+                        Rvalue::MulAdd(floats) => {
+                            for float in floats {
+                                operand(float, &mut each);
+                            }
+                        }
                         Rvalue::Binary { lhs, rhs, .. }
                         | Rvalue::Offset {
                             pointer: lhs,
@@ -642,6 +649,9 @@ impl Mir {
                     op,
                     operand: constant(operand, program),
                 },
+                Rvalue::MulAdd(floats) => {
+                    Rvalue::MulAdd(floats.map(|float| constant(float, program)))
+                }
                 Rvalue::Convert {
                     conversion,
                     operand,
@@ -952,6 +962,15 @@ impl Mir {
             Rvalue::Unary { op, operand } => {
                 write!(out, "{op:?}(").expect(written);
                 self.dump_operand(program, operand, out);
+                out.push(')');
+            }
+            Rvalue::MulAdd([a, b, c]) => {
+                out.push_str("MulAdd(");
+                self.dump_operand(program, a, out);
+                out.push_str(", ");
+                self.dump_operand(program, b, out);
+                out.push_str(", ");
+                self.dump_operand(program, c, out);
                 out.push(')');
             }
             Rvalue::Convert {

@@ -22,6 +22,7 @@ use crate::program::vtable::VTableId;
 use crate::value::Value;
 use crate::value::bin_op::BinOp;
 use crate::value::conversion::{Conversion, ConvertTy};
+use crate::value::float_math;
 use crate::value::int;
 use crate::value::layout::Layout;
 use crate::value::panic_kind::PanicKind;
@@ -1053,6 +1054,15 @@ impl Machine {
                         unreachable!("no operator takes {scalar:?}")
                     }
                 };
+                self.memory.write(to, scalar.size(), bits)?;
+            }
+            Rvalue::MulAdd(floats) => {
+                let [a, b, c] = floats.map(|operand| self.scalar(program, mir, locals, operand));
+                let ((scalar, a), (_, b), (_, c)) = (a?, b?, c?);
+                let Scalar::Float(ty) = scalar else {
+                    unreachable!("it takes floats, and no {scalar:?}");
+                };
+                let bits = float_math::mul_add(ty, a, b, c);
                 self.memory.write(to, scalar.size(), bits)?;
             }
             Rvalue::Convert {

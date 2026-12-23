@@ -83,6 +83,16 @@ impl Encoding {
         self.direct(reg, rm)
     }
 
+    /// An instruction of three floating-point registers that multiplies and adds. Its prefix of three
+    /// bytes holds the high bits of the registers turned, and `second` as a whole.
+    pub(parent) fn fused(self: &mut Self, is_wide: bool, opcode: u8, reg: u8, second: u8, rm: u8) {
+        self.byte(0xc4)
+        self.byte((reg >> 3 ^ 1) << 7 | 1 << 6 | (rm >> 3 ^ 1) << 5 | 2)
+        self.byte((if is_wide { 0x80_u8 } else { 0 }) | (15 - second) << 3 | 1)
+        self.byte(opcode)
+        self.direct(reg, rm)
+    }
+
     /// An instruction of a register and a place in memory.
     pub(parent) fn mem(self: &mut Self, is_wide: bool, opcode: u8, reg: u8, at: Address) {
         self.rex_at(is_wide, reg, at, false)

@@ -12,6 +12,7 @@ use sema.value.bin_op.BinOp
 use sema.value.layout.Layout
 use sema.value.panic_kind.PanicKind
 use sema.value.scalar.Scalar
+use sema.value.un_op.UnOp
 use syntax.number_type.{BitWidth, FloatType, IntType, Signedness}
 
 /// What an instruction gives, by the instruction that gives it.
@@ -54,7 +55,13 @@ export enum Op {
     Int(op: BinOp, ty: IntType, lhs: ValueId, rhs: ValueId),
     /// An operator of two floats of the class, but a comparison.
     Float(op: BinOp, lhs: ValueId, rhs: ValueId),
-    FloatNeg(value: ValueId),
+    /// An operator of one float of the class.
+    FloatUnary(op: UnOp, value: ValueId),
+    /// `a * b + c` of three floats of the class, rounded once.
+    MulAdd(a: ValueId, b: ValueId, c: ValueId),
+    /// A count of the bits of a word: its ones, or its zeros above the first one or below the last,
+    /// 64 of zero.
+    Count(op: UnOp, value: ValueId),
     /// 1 where the test holds, else 0.
     Compare(test: Test),
     /// The low bits of a word as a number of the type.
@@ -417,7 +424,13 @@ impl Op {
             .Param | .Const(..) | .Undefined | .Name(..) | .Slot(..) => Operands.none(),
             .Int(lhs:, rhs:, ..) | .Float(lhs:, rhs:, ..) => Operands.two(lhs, rhs),
             .Compare(test) | .Check(test:, ..) => Operands.two(test.lhs, test.rhs),
-            .FloatNeg(value) |
+            .MulAdd(a:, b:, c:) => {
+                mut operands = Operands.two(a, b)
+                operands.push(c)
+                operands
+            },
+            .FloatUnary(value:, ..) |
+            .Count(value:, ..) |
             .Extend(value:, ..) |
             .IntToFloat(value:, ..) |
             .FloatToInt(value:, ..) |
@@ -456,7 +469,9 @@ impl Op {
             .Param | .Const(..) | .Undefined | .Name(..) | .Slot(..) | .Syscall(..) => self,
             .Int(op:, ty:, lhs:, rhs:) => Op.Int(op:, ty:, lhs: now(lhs), rhs: now(rhs)),
             .Float(op:, lhs:, rhs:) => Op.Float(op:, lhs: now(lhs), rhs: now(rhs)),
-            .FloatNeg(value) => Op.FloatNeg(now(value)),
+            .FloatUnary(op:, value:) => Op.FloatUnary(op:, value: now(value)),
+            .MulAdd(a:, b:, c:) => Op.MulAdd(a: now(a), b: now(b), c: now(c)),
+            .Count(op:, value:) => Op.Count(op:, value: now(value)),
             .Compare(test) => Op.Compare(test.by(now)),
             .Extend(ty:, value:) => Op.Extend(ty:, value: now(value)),
             .IntToFloat(ty:, value:) => Op.IntToFloat(ty:, value: now(value)),

@@ -20,6 +20,7 @@ mod debug_info;
 mod debugger;
 mod formatter;
 mod lsp;
+mod processor;
 mod releases;
 mod run_and_test;
 mod self_hosted;

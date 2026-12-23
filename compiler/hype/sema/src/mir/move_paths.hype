@@ -236,6 +236,11 @@ impl MovePaths {
             .FromAddress(operand) |
             .MeasureOf(pointer: operand, ..) |
             .Erase(operand:, ..) => read(mir, operand, each),
+            .MulAdd(floats) => {
+                for float in &floats {
+                    read(mir, *float, each)
+                }
+            },
             .Binary(lhs:, rhs:, ..) |
             .Offset(pointer: lhs, count: rhs, ..) |
             .Parts(pointer: lhs, len: rhs) |

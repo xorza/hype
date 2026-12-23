@@ -24,7 +24,7 @@ What a processor must have, how a program says that one lacks it, and what the b
   gives the same bits.
 - **`a.mul_add(b, c)` is one rounding, and `a * b + c` stays two.** Refused: the compiler joining them by itself, by which a sum
   changes with what stands around it.
-- **They are intrinsics in both compilers.** The interpreter computes them from integers, as `sema` in Rust has no `std` to ask.
+- **The interpreter of the compiler in Rust computes them from integers**, as `sema` there has no `std` to ask.
   A test holds it to the processor's on edges and on a fixed run of numbers.
 
 ## 3. Code
@@ -42,10 +42,23 @@ Each step is measured by `hype check` over the compiler in Hype, and one that gi
 
 ## Plan
 
-1. **The check at the start** (1), in the compiler in Hype. A test runs the check's own function on made-up answers of `cpuid`:
-   each part missing alone, and all there.
-2. **Number functions** (2): intrinsics, interpreter and backends of both compilers, the library, cases in `tests/run/`.
 3. **x86-64** (3): the encodings with their tests, then floats, shifts and copies, a measurement each.
 4. **aarch64** (3): the atomics.
 5. **The documents**: the rules to `codegen/AGENTS.md` and `library/AGENTS.md`, the measurements to the research, and this
    deleted.
+
+## Decisions
+
+- **The test of the check writes answers over the instructions that ask.** A program is built, and in its bytes each `cpuid`
+  and `xgetbv` becomes a load of a made-up answer, so the code that runs is the check's own. Refused: an emulator, a program to
+  install; a function in Hype that a test calls, which is no longer what a program starts with.
+- **The number functions are the numbers' own, given by the checker as `wrapping_add` is**, and no function of `core`: an `impl`
+  block names one type, and there are 130 integer types. Refused: a trait over the integers with an intrinsic behind each, two
+  ways to say what one operator does.
+- **The bits of a NaN are not promised**, as they are not for `+`: x86-64 and aarch64 give different ones, as
+  [Rust](https://doc.rust-lang.org/std/primitive.f64.html#nan-bit-patterns) and
+  [WebAssembly](https://webassembly.github.io/spec/core/exec/numerics.html#nan-propagation) say of theirs.
+
+## Changed
+
+- **Number functions** (2): the checker gives them instead of intrinsics in the library, by the decision above.

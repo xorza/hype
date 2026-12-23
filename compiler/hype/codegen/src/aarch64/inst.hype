@@ -93,7 +93,18 @@ pub(parent) enum Inst {
     /// `fmov` between two floating-point registers.
     Fmov(rd: FpReg, rn: FpReg),
     Float(op: FloatOp, size: FloatSize, rd: FpReg, rn: FpReg, rm: FpReg),
-    Fneg(size: FloatSize, rd: FpReg, rn: FpReg),
+    /// `fneg`, `fsqrt`, `frintm`, `frintp` and `frintz`.
+    FloatUnary(op: FloatUnaryOp, size: FloatSize, rd: FpReg, rn: FpReg),
+    /// `fmadd`: `rd = rn * rm + ra`, rounded once.
+    Fmadd(size: FloatSize, rd: FpReg, rn: FpReg, rm: FpReg, ra: FpReg),
+    /// `clz`: the zeros above the first one, 64 of zero.
+    Clz(rd: Reg, rn: Reg),
+    /// `rbit`: the bits in the other order.
+    Rbit(rd: Reg, rn: Reg),
+    /// `cnt rd.8b, rn.8b`: the ones of each of the low eight bytes.
+    Cnt(rd: FpReg, rn: FpReg),
+    /// `addv rd, rn.8b`: the sum of the low eight bytes, the rest zero.
+    Addv(rd: FpReg, rn: FpReg),
     /// `fcmp`: the flags of comparing two floats.
     Fcmp(size: FloatSize, rn: FpReg, rm: FpReg),
     /// `scvtf` and `ucvtf`: the float nearest the 64-bit integer, read with a sign or
@@ -105,6 +116,10 @@ pub(parent) enum Inst {
     /// `fcvt`: the float of the size `to` nearest the float of the other size.
     Fcvt(to: FloatSize, rd: FpReg, rn: FpReg),
 }
+
+/// An operation on one float, the last three to a whole number.
+@derive(Copy, Eq)
+pub(parent) enum FloatUnaryOp { Neg, Sqrt, Floor, Ceil, Trunc }
 
 @derive(Copy, Eq)
 pub(parent) enum ImmOp { Add, Adds, Sub, Subs }
@@ -618,7 +633,23 @@ impl Inst {
                 }
                 word | size.field() | fp(rm) << 16 | fp(rn) << 5 | fp(rd)
             },
-            .Fneg(size:, rd:, rn:) => 0x1e21_4000 | size.field() | fp(rn) << 5 | fp(rd),
+            .FloatUnary(op:, size:, rd:, rn:) => {
+                let word: u64 = match op {
+                    .Neg => 0x1e21_4000,
+                    .Sqrt => 0x1e21_c000,
+                    .Floor => 0x1e25_4000,
+                    .Ceil => 0x1e24_c000,
+                    .Trunc => 0x1e25_c000,
+                }
+                word | size.field() | fp(rn) << 5 | fp(rd)
+            },
+            .Fmadd(size:, rd:, rn:, rm:, ra:) => {
+                0x1f00_0000 | size.field() | fp(rm) << 16 | fp(ra) << 10 | fp(rn) << 5 | fp(rd)
+            },
+            .Clz(rd:, rn:) => 0xdac0_1000 | or_zr(rn) << 5 | or_zr(rd),
+            .Rbit(rd:, rn:) => 0xdac0_0000 | or_zr(rn) << 5 | or_zr(rd),
+            .Cnt(rd:, rn:) => 0x0e20_5800 | fp(rn) << 5 | fp(rd),
+            .Addv(rd:, rn:) => 0x0e31_b800 | fp(rn) << 5 | fp(rd),
             .Fcmp(size:, rn:, rm:) => 0x1e20_2000 | size.field() | fp(rm) << 16 | fp(rn) << 5,
             .IntToFloat(extension:, size:, rd:, rn:) => 0x9e22_0000 |
                 unsigned_bit(extension) |

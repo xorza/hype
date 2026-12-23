@@ -401,6 +401,7 @@ impl Borrowck {
                     },
                     .Binary(..) |
                     .Unary(..) |
+                    .MulAdd(..) |
                     .Convert(..) |
                     .Discriminant(..) |
                     .Len(..) |
@@ -1317,6 +1318,11 @@ impl Borrowck {
             .FromAddress(operand) |
             .MeasureOf(pointer: operand, ..) |
             .Erase(operand:, ..) => self.used(at, read(operand), state, each),
+            .MulAdd(floats) => {
+                for float in &floats {
+                    self.used(at, read(*float), state, each)
+                }
+            },
             .Binary(lhs:, rhs:, ..) |
             .Offset(pointer: lhs, count: rhs, ..) |
             .Parts(pointer: lhs, len: rhs) |

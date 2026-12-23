@@ -468,6 +468,11 @@ impl Regions {
             .FromAddress(operand) |
             .MeasureOf(pointer: operand, ..) |
             .Erase(operand:, ..) => read(mir, operand, state),
+            .MulAdd(floats) => {
+                for float in &floats {
+                    read(mir, *float, state)
+                }
+            },
             .Binary(lhs:, rhs:, ..) |
             .Offset(pointer: lhs, count: rhs, ..) |
             .Parts(pointer: lhs, len: rhs) |

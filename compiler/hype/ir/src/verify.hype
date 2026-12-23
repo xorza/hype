@@ -11,6 +11,7 @@ use dominators.Dominators
 use function.{BlockId, ENTRY, End, Function, Origin}
 use inst.{Address, Class, Cond, Inst, Op, Test, ValueId}
 use sema.value.bin_op.BinOp
+use sema.value.un_op.UnOp
 use syntax.node.NodeId
 use syntax.number_type.{IntType, U8}
 
@@ -191,7 +192,7 @@ impl Checked {
             _ => { },
         }
         let class = match inst.op {
-            .Float(..) | .FloatNeg(..) => inst.class,
+            .Float(..) | .FloatUnary(..) | .MulAdd(..) => inst.class,
             _ => Class.Word,
         }
         let operands = inst.op.operands()
@@ -217,13 +218,14 @@ fn class_of(inst: Inst) -> Class {
         .Param | .Const(..) | .Undefined | .Bits(..) | .Given(..) => {
             if inst.class == Class.Nothing { Class.Word } else { inst.class }
         },
-        .Float(..) | .FloatNeg(..) | .IntToFloat(..) | .FloatToFloat(..) => {
+        .Float(..) | .FloatUnary(..) | .MulAdd(..) | .IntToFloat(..) | .FloatToFloat(..) => {
             if is_float(inst.class) { inst.class } else { Class.F64 }
         },
         .Load(access:, ..) => access.class(),
         .Name(..) |
         .Slot(..) |
         .Int(..) |
+        .Count(..) |
         .Compare(..) |
         .Extend(..) |
         .FloatToInt(..) |
@@ -326,7 +328,7 @@ test "a function that is not well formed is refused" fn(heap: Heap) {
         // What a call gives, with no call before it.
         (op: Op.Given(call: v(3), nth: 0), fault: Fault.NoCall(v(4))),
         // A negation of floats, said to give a word.
-        (op: Op.FloatNeg(v(3)), fault: Fault.WrongResult(v(4))),
+        (op: Op.FloatUnary(op: UnOp.Neg, value: v(3)), fault: Fault.WrongResult(v(4))),
         (op: Op.Param, fault: Fault.WrongRow(b(1))),
     ]
     for (op:, fault:) in &ops {

@@ -31,3 +31,27 @@ src/main.hype:16:31: error: expected `u8`, found `i32`
 src/main.hype:17:13: error: expected 1 argument, found 0
     let d = 1_u8.wrapping_add()
             ^^^^^^^^^^^^^^^^^^^
+src/main.hype:22:15: error: `f64` has no method `count_ones`
+    let a = x.count_ones()
+              ^^^^^^^^^^
+src/main.hype:23:15: error: `u8` has no method `sqrt`
+    let b = n.sqrt()
+              ^^^^
+src/main.hype:24:13: error: expected 0 arguments, found 1
+    let c = n.leading_zeros(1)
+            ^^^^^^^^^^^^^^^^^^
+src/main.hype:25:13: error: expected 0 arguments, found 1
+    let d = x.floor(2.0)
+            ^^^^^^^^^^^^
+src/main.hype:26:13: error: expected 2 arguments, found 1
+    let e = x.mul_add(2.0)
+            ^^^^^^^^^^^^^^
+src/main.hype:27:28: error: expected `f64`, found `u8`
+    let f = x.mul_add(2.0, 1_u8)
+                           ^^^^
+src/main.hype:28:13: error: a number needs a type here: a suffix, as `5_i32`, or a place that states one
+    let g = 5.trailing_zeros()
+            ^
+src/main.hype:29:17: error: expected `u8`, found `u32`
+    let h: u8 = n.count_ones()
+                ^^^^^^^^^^^^^^

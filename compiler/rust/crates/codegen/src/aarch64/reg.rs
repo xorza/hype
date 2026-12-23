@@ -59,6 +59,7 @@ impl Reg {
 impl FpReg {
     pub(crate) const V0: Self = Self(0);
     pub(crate) const V1: Self = Self(1);
+    pub(crate) const V2: Self = Self(2);
 
     /// `v0` to `v31`.
     pub(crate) const fn v(number: u8) -> Self {

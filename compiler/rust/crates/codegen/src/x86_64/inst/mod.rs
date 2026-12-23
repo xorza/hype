@@ -68,6 +68,12 @@ pub(crate) enum Inst {
         op: UnaryOp,
         rd: Reg,
     },
+    /// `popcnt`, `lzcnt` and `tzcnt`: the last two give 64 of zero.
+    Count {
+        op: CountOp,
+        rd: Reg,
+        rn: Reg,
+    },
     /// `cqo`: `rdx` is the sign of `rax` in every bit.
     Cqo,
     /// A shift by the low six bits of `rcx`.
@@ -146,6 +152,26 @@ pub(crate) enum Inst {
         size: FloatSize,
         rd: FpReg,
         rn: FpReg,
+    },
+    /// `sqrtss` and `sqrtsd`.
+    Sqrt {
+        size: FloatSize,
+        rd: FpReg,
+        rn: FpReg,
+    },
+    /// `roundss` and `roundsd`: to a whole number, with no exception for one that is none.
+    Round {
+        mode: RoundMode,
+        size: FloatSize,
+        rd: FpReg,
+        rn: FpReg,
+    },
+    /// `vfmadd213ss` and `vfmadd213sd`: `rd = rd * rn + rm`, rounded once.
+    MulAdd {
+        size: FloatSize,
+        rd: FpReg,
+        rn: FpReg,
+        rm: FpReg,
     },
     /// `ucomiss` and `ucomisd`: the flags of an unsigned comparison of two floats, all three
     /// of zero, parity and carry set where one is a NaN.
@@ -252,6 +278,22 @@ pub(crate) enum FloatSize {
     S,
     /// An `f64`.
     D,
+}
+
+/// A count of the bits of a register, with its opcode.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub(crate) enum CountOp {
+    Ones = 0xb8,
+    LeadingZeros = 0xbd,
+    TrailingZeros = 0xbc,
+}
+
+/// Which way a float goes to a whole number, with the number that says so.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub(crate) enum RoundMode {
+    Down = 9,
+    Up = 10,
+    TowardZero = 11,
 }
 
 /// An operation on two floats, with its opcode.
@@ -361,6 +403,10 @@ impl Inst {
             }
             Self::Imul { rd, rn } => out.reg(true, &[0x0f, 0xaf], rd.number(), rn.number()),
             Self::Unary { op, rd } => out.reg(true, &[0xf7], op as u8, rd.number()),
+            Self::Count { op, rd, rn } => {
+                out.byte(0xf3);
+                out.reg(true, &[0x0f, op as u8], rd.number(), rn.number());
+            }
             Self::Cqo => out.bytes(&[0x48, 0x99]),
             Self::Shift { op, rd } => out.reg(true, &[0xd3], op as u8, rd.number()),
             Self::ShiftImm { op, rd, by } => {
@@ -416,6 +462,31 @@ impl Inst {
             Self::Float { op, size, rd, rn } => {
                 out.byte(size.prefix());
                 out.reg(false, &[0x0f, op as u8], rd.number(), rn.number());
+            }
+            Self::Sqrt { size, rd, rn } => {
+                out.byte(size.prefix());
+                out.reg(false, &[0x0f, 0x51], rd.number(), rn.number());
+            }
+            Self::Round { mode, size, rd, rn } => {
+                out.byte(0x66);
+                let opcode = match size {
+                    FloatSize::S => 0x0a,
+                    FloatSize::D => 0x0b,
+                };
+                let opcode = [0x0f, 0x3a, opcode];
+                out.reg(false, &opcode, rd.number(), rn.number());
+                out.byte(mode as u8);
+            }
+            Self::MulAdd { size, rd, rn, rm } => {
+                // The prefix of three bytes that takes a third register: the high bits of the
+                // registers in it are turned.
+                let high = |number: u8, at: u8| ((number >> 3) ^ 1) << at;
+                let is_wide = u8::from(size == FloatSize::D);
+                out.byte(0xc4);
+                out.byte(high(rd.number(), 7) | (1 << 6) | high(rm.number(), 5) | 2);
+                out.byte((is_wide << 7) | ((!rn.number() & 15) << 3) | 1);
+                out.byte(0xa9);
+                out.direct(rd.number(), rm.number());
             }
             Self::Ucomi { size, rn, rm } => {
                 if size == FloatSize::D {

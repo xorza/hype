@@ -29,7 +29,9 @@ use system.System
 use width.Width
 use x86_64.encoding.is_imm32
 use x86_64.inst
-use x86_64.inst.{BinaryOp, Cond, FloatOp, FloatSize, Index, Inst, ShiftOp, UnaryOp}
+use x86_64.inst.{
+    BinaryOp, Cond, CountOp, FloatOp, FloatSize, Index, Inst, RoundMode, ShiftOp, UnaryOp,
+}
 use x86_64.reg.{R10, R11, R12, R13, R14, R15, R8, R9, RAX, RBP, RBX, RCX, RDI, RDX, RSI, RSP, XMM15}
 use x86_64.runtime.{Runtime, linux}
 
@@ -337,13 +339,43 @@ impl Machine for X64Assembler {
                 }
                 self.float(op, size_of(class), given_fp(result), fp(places[0]), fp(places[1]))
             },
-            .FloatNeg(..) => {
+            .FloatUnary(op: .Neg, ..) => {
                 let sign: u64 = if class == Class.F32 { 1 << 31 } else { SIGN }
                 let rd = given_fp(result)
                 self.mov_imm(TEMP, sign)
                 self.push(Inst.MovToFp(size: FloatSize.D, rd: FP_TEMP, rn: TEMP))
                 self.mov_fp(rd, fp(places[0]))
                 self.push(Inst.XorFp(rd:, rn: FP_TEMP))
+            },
+            .FloatUnary(op:, ..) => {
+                let size = size_of(class)
+                let rd = given_fp(result)
+                let rn = fp(places[0])
+                self.push(match op {
+                    .Sqrt => Inst.Sqrt(size:, rd:, rn:),
+                    .Floor => Inst.Round(mode: RoundMode.Down, size:, rd:, rn:),
+                    .Ceil => Inst.Round(mode: RoundMode.Up, size:, rd:, rn:),
+                    .Trunc => Inst.Round(mode: RoundMode.TowardZero, size:, rd:, rn:),
+                    _ => panic("no other operator takes a float"),
+                })
+            },
+            .MulAdd(..) => {
+                self.mul_add(
+                    size_of(class),
+                    given_fp(result),
+                    fp(places[0]),
+                    fp(places[1]),
+                    fp(places[2]),
+                )
+            },
+            .Count(op:, ..) => {
+                let op = match op {
+                    .CountOnes => CountOp.Ones,
+                    .LeadingZeros => CountOp.LeadingZeros,
+                    .TrailingZeros => CountOp.TrailingZeros,
+                    _ => panic("no other operator counts"),
+                }
+                self.push(Inst.Count(op:, rd: given(result), rn: word(places[0])))
             },
             .Compare(test) => {
                 let holds = self.flags(function, test, places)
@@ -1071,6 +1103,18 @@ impl X64Assembler {
             self.mov_fp(FP_TEMP, rhs)
             self.mov_fp(rd, lhs)
             self.push(Inst.Float(op:, size:, rd:, rn: FP_TEMP))
+        }
+    }
+
+    /// `rd = a * b + c`, by the form that changes the register the result is in.
+    fn mul_add(self: &mut Self, size: FloatSize, rd: FpReg, a: FpReg, b: FpReg, c: FpReg) {
+        if rd == c {
+            self.push(Inst.AddMul(size:, rd:, rn: a, rm: b))
+        } else if rd == b {
+            self.push(Inst.MulAdd(size:, rd:, rn: a, rm: c))
+        } else {
+            self.mov_fp(rd, a)
+            self.push(Inst.MulAdd(size:, rd:, rn: b, rm: c))
         }
     }
 

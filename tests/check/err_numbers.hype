@@ -16,3 +16,15 @@ fn wrapping(x: f64, flag: bool) {
     let c = 1_u8.wrapping_add(1_i32)
     let d = 1_u8.wrapping_add()
 }
+
+// A count is of an integer whose type is known, and a root of a float.
+fn others(x: f64, n: u8) {
+    let a = x.count_ones()
+    let b = n.sqrt()
+    let c = n.leading_zeros(1)
+    let d = x.floor(2.0)
+    let e = x.mul_add(2.0)
+    let f = x.mul_add(2.0, 1_u8)
+    let g = 5.trailing_zeros()
+    let h: u8 = n.count_ones()
+}

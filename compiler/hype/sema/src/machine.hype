@@ -35,7 +35,7 @@ use value.int.extend
 use value.layout.Layout
 use value.panic_kind.PanicKind
 use value.scalar.{CHAR_NUMBER, PAIR_SECOND, Repr, Scalar, bits_of, char_of, scalar_of}
-use value.un_op.UnOp
+use value.un_op.{UnOp, mul_add}
 use value.undefined.Undefined
 
 /// One run of the interpreter: a function of a checked program, called once.
@@ -852,6 +852,16 @@ impl Machine {
                     .Char | .Pointer | .Unit => { panic("no operator takes one") },
                 }
                 self.memory.write(to, scalar.size(), bits)?
+            },
+            .MulAdd(floats) => {
+                let (scalar:, bits: a) = self.scalar(program, mir, locals, floats[0])?
+                let (bits: b, ..) = self.scalar(program, mir, locals, floats[1])?
+                let (bits: c, ..) = self.scalar(program, mir, locals, floats[2])?
+                let ty = match scalar {
+                    .Float(ty) => ty,
+                    _ => panic("it takes floats"),
+                }
+                self.memory.write(to, scalar.size(), mul_add(ty, a, b, c))?
             },
             .Convert(conversion:, operand:, to: target) => {
                 let (scalar:, bits: operand) = self.scalar(program, mir, locals, operand)?

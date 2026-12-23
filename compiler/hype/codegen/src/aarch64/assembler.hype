@@ -1,8 +1,8 @@
 //! aarch64: what its instructions ask of the registers, and the instructions of each step.
 
 use aarch64.inst.{
-    BRANCH_REACH, BinaryOp, COND_REACH, Cond, FloatOp, FloatSize, FpWidth, IMM_END, ImmOp, Inst,
-    LogicalOp, Mask, MulAddOp, cmp, cmp_imm, extend, is_scaled, mov, sign_of,
+    BRANCH_REACH, BinaryOp, COND_REACH, Cond, FloatOp, FloatSize, FloatUnaryOp, FpWidth, IMM_END,
+    ImmOp, Inst, LogicalOp, Mask, MulAddOp, cmp, cmp_imm, extend, is_scaled, mov, sign_of,
 }
 use aarch64.reg.{FP, LR, SP, X0, X16, X17, X9, ZR}
 use aarch64.runtime.{Runtime, linux}
@@ -30,6 +30,7 @@ use reg.{FpReg, Reg}
 use registers.{AnyReg, NO_REGS, Need, Needs, RegSet, Registers}
 use sema.value.bin_op.BinOp
 use sema.value.panic_kind.PanicKind
+use sema.value.un_op.UnOp
 use syntax.number_type.{IntType, Signedness}
 use system.System
 use width.Width
@@ -48,7 +49,7 @@ struct Branch {
 
 /// When a branch is taken.
 @derive(Copy)
-enum When {
+pub(parent) enum When {
     Always,
     /// Where a condition holds of the flags.
     If(cond: Cond),
@@ -310,9 +311,28 @@ impl Machine for A64Assembler {
                     ),
                 )
             },
-            .FloatNeg(..) => {
-                self.push(Inst.Fneg(size: size_of(class), rd: given_fp(result), rn: fp(places[0])))
+            .FloatUnary(op:, ..) => {
+                let op = match op {
+                    .Neg => FloatUnaryOp.Neg,
+                    .Sqrt => FloatUnaryOp.Sqrt,
+                    .Floor => FloatUnaryOp.Floor,
+                    .Ceil => FloatUnaryOp.Ceil,
+                    .Trunc => FloatUnaryOp.Trunc,
+                    _ => panic("no other operator takes a float"),
+                }
+                let rd = given_fp(result)
+                self.push(Inst.FloatUnary(op:, size: size_of(class), rd:, rn: fp(places[0])))
             },
+            .MulAdd(..) => self.push(
+                Inst.Fmadd(
+                    size: size_of(class),
+                    rd: given_fp(result),
+                    rn: fp(places[0]),
+                    rm: fp(places[1]),
+                    ra: fp(places[2]),
+                ),
+            ),
+            .Count(op:, ..) => self.count(op, given(result), word(places[0])),
             .Compare(test) => {
                 let cond = self.flags(function, test, places)
                 self.push(Inst.Cset(rd: given(result), cond:))
@@ -571,7 +591,7 @@ impl A64Assembler {
         self.branch_when(When.If(cond), to)
     }
 
-    fn branch_when(self: &mut Self, when: When, to: Label) {
+    pub(parent) fn branch_when(self: &mut Self, when: When, to: Label) {
         let at = self.code.here()
         self.branches.push(Branch(at:, when:, to:))
         // The instruction is written by `write_branches`, when every label has its place.
@@ -782,6 +802,27 @@ impl A64Assembler {
         if rest > 0 {
             self.offset(ImmOp.Sub, SP, SP, rest)
             self.push(touch)
+        }
+    }
+
+    /// A count of the bits of `rn`. No instruction counts the ones of a general register, or
+    /// the zeros below the last one.
+    fn count(self: &mut Self, op: UnOp, rd: Reg, rn: Reg) {
+        match op {
+            .CountOnes => {
+                let size = FloatSize.D
+                let float = FP_TEMP
+                self.push(Inst.FmovToFp(size:, rd: float, rn:))
+                self.push(Inst.Cnt(rd: float, rn: float))
+                self.push(Inst.Addv(rd: float, rn: float))
+                self.push(Inst.FmovFromFp(size:, rd:, rn: float))
+            },
+            .LeadingZeros => self.push(Inst.Clz(rd:, rn:)),
+            .TrailingZeros => {
+                self.push(Inst.Rbit(rd:, rn:))
+                self.push(Inst.Clz(rd:, rn: rd))
+            },
+            _ => panic("no other operator counts"),
         }
     }
 

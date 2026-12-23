@@ -8,7 +8,6 @@ use syntax::{FloatType, Mutability, Node, NodeId, NodeList, NumberType, Safety, 
 
 use crate::check::{
     BeforeDot, Called, Change, Checker, Expect, Inference, Inferred, Question, Reach, StatedArgs,
-    number,
 };
 use crate::hir::{Borrow, Expr, ExprId};
 use crate::program::Program;
@@ -698,11 +697,9 @@ impl Checker<'_> {
                 ty = pointee;
             }
             let ty = self.known(ty, base);
-            if self.is_integer(ty)
-                && let Some(op) = number::wrapping_op(self.names.token_text(name))
-            {
+            if let Some(function) = self.value_function(ty, self.names.token_text(name)) {
                 let value = self.through_references(receiver);
-                return self.wrapping(op, value, ty, args, node);
+                return self.value_call(function, value, ty, args, node);
             }
             if ty == self.error {
                 break Err(Reported(()));

@@ -1,12 +1,14 @@
 //! The numbers' own functions, which `DESIGN.md`'s Numbers section names and no library
 //! declares: `T.from(x)`, `T.wrapping_from(x)` and `T.checked_from(x)`, two of which `char` has
-//! as well, and `x.wrapping_add(y)`, `x.wrapping_sub(y)` and `x.wrapping_mul(y)`.
+//! as well, and what a value has: `x.wrapping_add(y)`, `x.count_ones()`, `x.sqrt()` and the others
+//! of `ValueFunction`.
 
 use check.{Checker, Expect}
 use check.call.arguments_alone
 use check.fallible.{ABSENT, PRESENT, fallible, variant_of}
 use check.fit.taken
 use check.pattern.push_pat
+use core.marker.Copy
 use core.panic.panic
 use hir.{Expr, ExprId, Pat}
 use program.error.{LangUse, NumberFunction, SemaError}
@@ -14,19 +16,46 @@ use program.lang.LangItem
 use program.ty.{Arg, TyId, TyKind, VarKind}
 use resolve.lang.lang_def
 use syntax.node.{Mutability, NodeId, NodeList}
-use syntax.number_type.NumberType
+use syntax.number_type.{IntType, NumberType, U32}
 use syntax.token.TokenId
 use value.bin_op.BinOp
 use value.conversion.{Conversion, ConvertTy}
+use value.un_op.UnOp
 
-/// The operator of `x.name(y)` that wraps, where `name` names one.
-pub(parent) fn wrapping_op(name: &Str) -> Option[BinOp] {
-    Some(match name {
-        "wrapping_add" => BinOp.AddWrapping,
-        "wrapping_sub" => BinOp.SubWrapping,
-        "wrapping_mul" => BinOp.MulWrapping,
+/// A function that a value of a number type has.
+@derive(Copy)
+pub(parent) enum ValueFunction {
+    /// `x.wrapping_add(y)` and the like of integers.
+    Wrapping(op: BinOp),
+    /// `x.count_ones()` and the like of an integer.
+    Count(op: UnOp),
+    /// `x.sqrt()` and the like of a float.
+    Float(op: UnOp),
+    /// `x.mul_add(y, z)` of floats.
+    MulAdd,
+}
+
+/// The function `name` that a value of `ty` has as a number.
+pub(parent) fn value_function(checker: &Checker, ty: TyId, name: &Str) -> Option[ValueFunction] {
+    let function = match name {
+        "wrapping_add" => ValueFunction.Wrapping(BinOp.AddWrapping),
+        "wrapping_sub" => ValueFunction.Wrapping(BinOp.SubWrapping),
+        "wrapping_mul" => ValueFunction.Wrapping(BinOp.MulWrapping),
+        "count_ones" => ValueFunction.Count(UnOp.CountOnes),
+        "leading_zeros" => ValueFunction.Count(UnOp.LeadingZeros),
+        "trailing_zeros" => ValueFunction.Count(UnOp.TrailingZeros),
+        "sqrt" => ValueFunction.Float(UnOp.Sqrt),
+        "floor" => ValueFunction.Float(UnOp.Floor),
+        "ceil" => ValueFunction.Float(UnOp.Ceil),
+        "trunc" => ValueFunction.Float(UnOp.Trunc),
+        "mul_add" => ValueFunction.MulAdd,
         _ => return None,
-    })
+    }
+    let is_of = match function {
+        .Wrapping(..) | .Count(..) => is_integer(checker, ty),
+        .Float(..) | .MulAdd => is_float(checker, ty),
+    }
+    is_of.then(|| function)
 }
 
 /// The type a conversion is to, whose function was named.
@@ -158,30 +187,95 @@ fn checked(
     checker.push(block, option.ty, node)
 }
 
-/// `receiver.name(args)` that wraps, `op`, of an integer `receiver` of the type `ty`.
-pub(parent) fn wrapping(
+/// `receiver.function(args)` of a number `receiver` of the type `ty`, which has the function.
+pub(parent) fn value_call(
     checker: &mut Checker,
-    op: BinOp,
+    function: ValueFunction,
     receiver: ExprId,
     ty: TyId,
     args: NodeList,
     node: NodeId,
 ) -> ExprId {
-    let lhs = taken(checker, receiver)
-    let rhs = one_arg(checker, args, Expect.Ty(ty), node) else { return checker.error_expr(node) }
-    checker.push(Expr.Binary(op:, lhs:, rhs:), ty, node)
+    let value = taken(checker, receiver)
+    let count = match function {
+        .Wrapping(..) => 1_usize,
+        .Count(..) | .Float(..) => 0,
+        .MulAdd => 2,
+    }
+    if !has_args(checker, args, count, node) {
+        return checker.error_expr(node)
+    }
+    let expr = match function {
+        .Wrapping(op) => {
+            Expr.Binary(op:, lhs: value, rhs: arg(checker, args, 0, Expect.Ty(ty)))
+        },
+        .Count(op) => return bit_count(checker, op, value, ty, node),
+        .Float(op) => Expr.Unary(op:, operand: value),
+        .MulAdd => {
+            let by = arg(checker, args, 0, Expect.Ty(ty))
+            Expr.MulAdd([value, by, arg(checker, args, 1, Expect.Ty(ty))])
+        },
+    }
+    checker.push(expr, ty, node)
 }
 
-/// The one argument of `args`, written with no name, checked as `expect` says; `None`
-/// where it is not one, which is reported.
-fn one_arg(checker: &mut Checker, args: NodeList, expect: Expect, node: NodeId) -> Option[ExprId] {
-    if args.len() != 1 {
-        let at = checker.names.at(node)
-        checker.names.error(SemaError.ArgumentCount(expected: 1, found: args.len(), at:)).drop()
-        arguments_alone(checker, args)
-        return None
+/// A count of the bits of an integer of the type `ty`, as a `u32`: of its bits as a number with
+/// no sign, in whose type each count is, as a type of `n` bits holds `n`.
+fn bit_count(checker: &mut Checker, op: UnOp, value: ExprId, ty: TyId, node: NodeId) -> ExprId {
+    let int = match checker.kind(ty) {
+        .Int(int) => int,
+        // A number whose type nothing states yet is reported here, and is the error from here on.
+        .Infer(var) => {
+            let at = checker.names.at(checker.node(value))
+            checker.names.error(SemaError.LiteralWithoutType(at)).drop()
+            checker.infer.bind(var, checker.error)
+            return checker.error_expr(node)
+        },
+        _ => panic("an integer has the function"),
     }
-    let arg = checker.names.nth(args, 0)
+    let unsigned = int.unsigned()
+    let bits = low_bits(checker, value, int, unsigned, node)
+    let ty = checker.names.intern(TyKind.Int(unsigned))
+    let count = checker.push(Expr.Unary(op:, operand: bits), ty, node)
+    low_bits(checker, count, unsigned, U32, node)
+}
+
+/// The low bits of `value`, of the type `from`, as one of the type `to`.
+fn low_bits(
+    checker: &mut Checker,
+    value: ExprId,
+    from: IntType,
+    to: IntType,
+    node: NodeId,
+) -> ExprId {
+    if from == to {
+        return value
+    }
+    let ty = checker.names.intern(TyKind.Int(to))
+    let target = ConvertTy.Number(NumberType.Int(to))
+    checker.push(Expr.Convert(conversion: Conversion.Wrapping, value:, to: target), ty, node)
+}
+
+/// The one argument of `args`, checked as `expect` says; `None` where it is not one, which is
+/// reported.
+fn one_arg(checker: &mut Checker, args: NodeList, expect: Expect, node: NodeId) -> Option[ExprId] {
+    if has_args(checker, args, 1, node) { Some(arg(checker, args, 0, expect)) } else { None }
+}
+
+/// Whether `args` are as many as `expected`. Other ones are reported, and checked alone.
+fn has_args(checker: &mut Checker, args: NodeList, expected: usize, node: NodeId) -> bool {
+    let is_right = args.len() == expected
+    if !is_right {
+        let at = checker.names.at(node)
+        checker.names.error(SemaError.ArgumentCount(expected:, found: args.len(), at:)).drop()
+        arguments_alone(checker, args)
+    }
+    is_right
+}
+
+/// An argument, written with no name, checked as `expect` says.
+fn arg(checker: &mut Checker, args: NodeList, nth: usize, expect: Expect) -> ExprId {
+    let arg = checker.names.nth(args, nth)
     let arg = match checker.names.node(arg) {
         .Labeled(value:, ..) => {
             let at = checker.names.at(arg)
@@ -190,9 +284,10 @@ fn one_arg(checker: &mut Checker, args: NodeList, expect: Expect, node: NodeId) 
         },
         _ => arg,
     }
-    Some(checker.expr(arg, expect))
+    checker.expr(arg, expect)
 }
 
+/// Whether a value of `ty` is a float, or a literal with a point whose type is not known yet.
 fn is_float(checker: &Checker, ty: TyId) -> bool {
     match checker.kind(ty) {
         .Float(..) => true,

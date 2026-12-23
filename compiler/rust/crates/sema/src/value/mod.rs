@@ -6,6 +6,7 @@ use syntax::{FloatType, IntType, Signedness};
 
 pub(crate) mod bin_op;
 pub(crate) mod conversion;
+pub(crate) mod float_math;
 mod float_text;
 pub(crate) mod int;
 pub(crate) mod layout;

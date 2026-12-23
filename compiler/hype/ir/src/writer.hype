@@ -13,6 +13,7 @@ use memory.{Memory, Written}
 use sema.value.bin_op.{BinOp, bit}
 use sema.value.int
 use sema.value.panic_kind.PanicKind
+use sema.value.un_op.UnOp
 use simplify
 use simplify.Simpler
 use syntax.node.NodeId
@@ -244,7 +245,9 @@ impl Writer {
             // One that panics did so before.
             .Int(..) |
             .Float(..) |
-            .FloatNeg(..) |
+            .FloatUnary(..) |
+            .MulAdd(..) |
+            .Count(..) |
             .Compare(..) |
             .Extend(..) |
             .IntToFloat(..) |
@@ -602,8 +605,18 @@ test "a float is computed where no machine gives another" fn(heap: Heap) {
     let none = Op.Float(op: BinOp.Div, lhs: zero, rhs: zero)
     let given = writer.push(none, Class.F64)
     assert(writer.out.insts[given].op == none)
-    let turned = writer.push(Op.FloatNeg(nan), Class.F64)
+    let turned = writer.push(Op.FloatUnary(op: UnOp.Neg, value: nan), Class.F64)
     assert(writer.out.insts[turned].op == Op.Const(0xfff8_0000_0000_0000))
+
+    let not = writer.push(Op.FloatUnary(op: UnOp.Neg, value: half), Class.F64)
+    let root = Op.FloatUnary(op: UnOp.Sqrt, value: not)
+    let given = writer.push(root, Class.F64)
+    assert(writer.out.insts[given].op == root)
+    let down = writer.push(Op.FloatUnary(op: UnOp.Floor, value: not), Class.F64)
+    assert(writer.out.insts[down].op == Op.Const(f64_bits(-3.0)))
+    // 2.5 * 2.5 - 2.5
+    let one = writer.push(Op.MulAdd(a: half, b: half, c: not), Class.F64)
+    assert(writer.out.insts[one].op == Op.Const(f64_bits(3.75)))
 
     let whole = writer.push(Op.FloatToInt(ty: U8, value: half), Class.Word)
     assert(writer.out.insts[whole].op == Op.Const(2))

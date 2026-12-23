@@ -56,6 +56,14 @@ impl IntType {
         }
     }
 
+    /// The type of as many bits with no sign.
+    export fn unsigned(self: Self) -> Self {
+        match self {
+            .Bits(width:, ..) => IntType.Bits(signedness: Signedness.Unsigned, width:),
+            .Isize | .Usize => IntType.Usize,
+        }
+    }
+
     export fn signedness(self: Self) -> Signedness {
         match self {
             .Bits(signedness:, ..) => signedness,

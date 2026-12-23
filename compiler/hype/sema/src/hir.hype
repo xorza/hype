@@ -233,6 +233,8 @@ pub enum Expr {
     /// the pointer.
     Pointer(value: ExprId),
     Unary(op: UnOp, operand: ExprId),
+    /// `a.mul_add(b, c)` of floats: `a * b + c`, rounded once.
+    MulAdd(floats: Array[ExprId, 3]),
     /// A number of one type as one of the type `to`, or whether it fits it.
     Convert(conversion: Conversion, value: ExprId, to: ConvertTy),
     Binary(op: BinOp, lhs: ExprId, rhs: ExprId),
@@ -517,6 +519,12 @@ impl Hir {
             .Unary(op:, operand:) => {
                 children[0] = (label: "", child: Some(operand))
                 out.append("${op}")
+            },
+            .MulAdd(floats) => {
+                for nth in 0..floats.len() {
+                    children[nth] = (label: "", child: Some(floats[nth]))
+                }
+                out.append("MulAdd")
             },
             .Convert(conversion:, value:, to:) => {
                 children[0] = (label: "", child: Some(value))

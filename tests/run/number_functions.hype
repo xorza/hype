@@ -1,0 +1,111 @@
+//- package
+name = "corpus.number_functions"
+allow_unsafe = ["hype.std"]
+dependencies = (std: (path: "../library/std"))
+//- main
+// What the values of numbers have beside the operators: computed as the program runs, and before.
+use core.float.{f32_bits, f64_bits, f64_of}
+use core.panic.assert
+use std.out.Out
+
+/// A number that is not known before the program runs.
+@cold
+fn run[T](x: T) -> T {
+    x
+}
+
+fn counts()
+        uses Out {
+    let wide = run(0x00f0_0000_0000_0300_u64)
+    Out.print("${wide.count_ones()} ${wide.leading_zeros()} ${wide.trailing_zeros()}")
+    let none = run(0_u64)
+    Out.print("${none.count_ones()} ${none.leading_zeros()} ${none.trailing_zeros()}")
+    let full = run(-1_i64)
+    Out.print("${full.count_ones()} ${full.leading_zeros()} ${full.trailing_zeros()}")
+    let byte = run(0x18_u8)
+    Out.print("${byte.count_ones()} ${byte.leading_zeros()} ${byte.trailing_zeros()}")
+    let empty = run(0_u8)
+    Out.print("${empty.count_ones()} ${empty.leading_zeros()} ${empty.trailing_zeros()}")
+    // A number below zero is counted by the bits its type has, and not by those that extend it.
+    let below = run(-8_i7)
+    Out.print("${below.count_ones()} ${below.leading_zeros()} ${below.trailing_zeros()}")
+    let nothing = run(0_i7)
+    Out.print("${nothing.count_ones()} ${nothing.leading_zeros()} ${nothing.trailing_zeros()}")
+    let bit = run(-1_i1)
+    Out.print("${bit.count_ones()} ${bit.leading_zeros()} ${bit.trailing_zeros()}")
+    let word = run(0x8000_0000_u32)
+    Out.print("${word.count_ones()} ${word.leading_zeros()} ${word.trailing_zeros()}")
+    let size = run(4096_usize)
+    Out.print("${size.count_ones()} ${size.leading_zeros()} ${size.trailing_zeros()}")
+    let through = &size
+    let zeros: u32 = through.trailing_zeros()
+    Out.print("${1_u32 << zeros}")
+}
+
+fn floats()
+        uses Out {
+    let two = run(2.0_f64)
+    Out.print(
+        "${two.sqrt()} ${run(2.0_f32).sqrt()} ${run(-1.0_f64).sqrt()} ${run(-0.0_f64).sqrt()}",
+    )
+    for x in &[2.5_f64, -2.5, 0.5, -0.5, -0.0, 4503599627370497.5, 1e300] {
+        Out.print("${x.floor()} ${x.ceil()} ${x.trunc()}")
+    }
+    for x in &[2.5_f32, -2.5, 0.99999994, 8388609.0] {
+        Out.print("${x.floor()} ${x.ceil()} ${x.trunc()}")
+    }
+    // (1 + 2^-52)^2 - (1 + 2^-51) is 2^-104, which a product that is rounded first loses.
+    let a = run(f64_of(f64_bits(1.0) + 1))
+    let c = run(-f64_of(f64_bits(1.0) + 2))
+    Out.print("${a.mul_add(a, c)} ${a * a + c}")
+    let b = run(0.1_f32)
+    Out.print("${b.mul_add(10.0, -1.0)} ${b * 10.0 - 1.0}")
+    Out.print("${run(3.0_f64).mul_add(run(4.0), run(5.0))} ${two.mul_add(-3.0, 1.0)}")
+}
+
+comptime ONES: u32 = (0xf0f0_u16).count_ones()
+comptime ROOT: f64 = (2.0_f64).sqrt()
+comptime SUM: f64 = (1.0000000000000002_f64).mul_add(1.0000000000000002, -1.0000000000000004)
+comptime LESS: f32 = (-0.5_f32).ceil()
+
+/// The next of a fixed run of numbers.
+fn next(state: &mut u64) -> u64 {
+    *state = *state ^ *state >> 12
+    *state = *state ^ *state << 25
+    *state = *state ^ *state >> 27
+    state.wrapping_mul(0x2545_f491_4f6c_dd1d)
+}
+
+/// One word of what many numbers give, so a compiler, an interpreter and a processor are held to the same.
+fn digest(count: usize) -> u64 {
+    mut state = 0x9e37_79b9_7f4a_7c15_u64
+    mut sum = 0_u64
+    for _ in 0..count {
+        let bits = next(&mut state)
+        // Near one, so that a root is a number and a sum is not one of its parts alone.
+        let x = f64_of(bits >> 12 | 0x3ff0_0000_0000_0000)
+        let y = f64_of(next(&mut state) >> 12 | 0x3ff0_0000_0000_0000)
+        let z = -(x * y)
+        let near = f64_bits(x.mul_add(y, z)) ^ f64_bits((x * 1024.0).sqrt())
+        let whole = f64_bits((x * 100.0).floor()) ^ f64_bits((z * 100.0).ceil())
+        let small = u64.from(f32_bits(f32.from(x).mul_add(f32.from(y), -0.5).sqrt()))
+        let zeros = u64.from(bits.leading_zeros() + bits.trailing_zeros() * 64)
+        sum = (sum ^ near ^ whole ^ small).wrapping_mul(0x0000_0100_0000_01b3)
+        sum = sum.wrapping_add(zeros + u64.from(bits.count_ones()))
+    }
+    sum
+}
+
+comptime DIGEST: u64 = digest(200)
+
+fn main()
+        uses Out {
+    counts()
+    floats()
+    assert(ONES == run(0xf0f0_u16).count_ones())
+    assert(f64_bits(ROOT) == f64_bits(run(2.0_f64).sqrt()))
+    assert(f64_bits(SUM) == f64_bits(4.930380657631324e-32))
+    assert(f32_bits(LESS) == f32_bits(-0.0))
+    assert(DIGEST == digest(run(200)))
+    Out.print("${DIGEST}")
+}

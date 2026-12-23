@@ -3,7 +3,9 @@ use sema::{BinOp, ConvertTy, PanicKind, Scalar, Step, UnOp};
 use syntax::{FloatType, IntType, NumberType, Signedness};
 
 use crate::aarch64::assembler::Assembler;
-use crate::aarch64::inst::{BinaryOp, Cond, FloatOp, FloatSize, ImmOp, Inst, LoadKind, MulAddOp};
+use crate::aarch64::inst::{
+    BinaryOp, Cond, FloatOp, FloatSize, FloatUnaryOp, ImmOp, Inst, LoadKind, MulAddOp,
+};
 use crate::aarch64::reg::{FpReg, Reg};
 use crate::aarch64::runtime::{Runtime, linux};
 use crate::arguments::{Convention, Registers, StackSlots};
@@ -363,21 +365,75 @@ impl MacroAssembler for Assembler {
                     cond: Cond::Eq,
                 });
             }
-            (UnOp::Neg, Scalar::Float(ty)) => {
+            (UnOp::CountOnes, Scalar::Int(_)) => {
+                let size = FloatSize::D;
+                let (rd, rn) = (FpReg::V0, value);
+                self.push(Inst::FmovToFp { size, rd, rn });
+                let rn = rd;
+                self.push(Inst::Cnt { rd, rn });
+                self.push(Inst::Addv { rd, rn });
+                let rd = value;
+                self.push(Inst::FmovFromFp { size, rd, rn });
+            }
+            (UnOp::LeadingZeros, Scalar::Int(ty)) => {
+                let (rd, rn) = (value, value);
+                self.push(Inst::Clz { rd, rn });
+                self.offset(ImmOp::Sub, rd, rn, 64 - u32::from(ty.bits()));
+            }
+            (UnOp::TrailingZeros, Scalar::Int(ty)) => {
+                // A one past the bits of the type ends the count of zero there.
+                if ty.bits() < 64 {
+                    self.mov_imm(Self::TEMP, 1 << ty.bits());
+                    self.arith(BinaryOp::Orr, value, value, Self::TEMP);
+                }
+                let (rd, rn) = (value, value);
+                self.push(Inst::Rbit { rd, rn });
+                self.push(Inst::Clz { rd, rn });
+            }
+            (
+                UnOp::Neg | UnOp::Sqrt | UnOp::Floor | UnOp::Ceil | UnOp::Trunc,
+                Scalar::Float(ty),
+            ) => {
+                let op = match op {
+                    UnOp::Sqrt => FloatUnaryOp::Sqrt,
+                    UnOp::Floor => FloatUnaryOp::Floor,
+                    UnOp::Ceil => FloatUnaryOp::Ceil,
+                    UnOp::Trunc => FloatUnaryOp::Trunc,
+                    _ => FloatUnaryOp::Neg,
+                };
                 let size = FloatSize::from(ty);
                 let (rd, rn) = (FpReg::V0, value);
                 self.push(Inst::FmovToFp { size, rd, rn });
                 let rn = rd;
-                self.push(Inst::Fneg { size, rd, rn });
+                self.push(Inst::FloatUnary { op, size, rd, rn });
                 let rd = value;
                 self.push(Inst::FmovFromFp { size, rd, rn });
             }
-            (UnOp::Neg, Scalar::Bool)
-            | (UnOp::Not, Scalar::Float(_))
-            | (_, Scalar::Char | Scalar::Pointer | Scalar::Unit) => {
+            _ => {
                 unreachable!("{op:?} takes no {scalar:?}")
             }
         }
+    }
+
+    fn mul_add(&mut self, ty: FloatType) {
+        let size = FloatSize::from(ty);
+        let (rn, rm, ra) = (FpReg::V0, FpReg::V1, FpReg::V2);
+        for (rd, rn) in [(rn, Self::LHS), (rm, Self::RHS), (ra, Self::FROM)] {
+            self.push(Inst::FmovToFp { size, rd, rn });
+        }
+        let rd = rn;
+        self.push(Inst::Fmadd {
+            size,
+            rd,
+            rn,
+            rm,
+            ra,
+        });
+        self.push(Inst::FmovFromFp {
+            size,
+            rd: Self::LHS,
+            rn: rd,
+        });
     }
 
     fn extend(&mut self, ty: IntType, reg: Reg) {

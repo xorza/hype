@@ -1,6 +1,7 @@
 use alloc::format;
 use alloc::vec;
 use alloc::vec::Vec;
+use core::array;
 use core::mem;
 use core::ops::Range;
 
@@ -981,6 +982,11 @@ impl<'a> Lowerer<'a> {
                 let place = self.place_of(dest, expr);
                 self.push(place, Rvalue::Unary { op, operand }, node);
             }
+            Expr::MulAdd(floats) => {
+                let floats = self.operands(floats);
+                let place = self.place_of(dest, expr);
+                self.push(place, Rvalue::MulAdd(floats), node);
+            }
             Expr::Convert {
                 conversion,
                 value,
@@ -996,7 +1002,7 @@ impl<'a> Lowerer<'a> {
                 self.push(place, value, node);
             }
             Expr::Binary { op, lhs, rhs } => {
-                let [lhs, rhs] = self.operand_pair(lhs, rhs);
+                let [lhs, rhs] = self.operands([lhs, rhs]);
                 let place = self.place_of(dest, expr);
                 self.push(place, Rvalue::Binary { op, lhs, rhs }, node);
             }
@@ -2554,12 +2560,12 @@ impl<'a> Lowerer<'a> {
         }
     }
 
-    fn operand_pair(&mut self, lhs: ExprId, rhs: ExprId) -> [Operand; 2] {
+    fn operands<const N: usize>(&mut self, exprs: [ExprId; N]) -> [Operand; N] {
         let mark = self.operand_stack.len();
-        self.push_operands(2, |nth| [lhs, rhs][nth]);
-        let pair = [self.operand_stack[mark], self.operand_stack[mark + 1]];
+        self.push_operands(N, |nth| exprs[nth]);
+        let operands = array::from_fn(|nth| self.operand_stack[mark + nth]);
         self.operand_stack.truncate(mark);
-        pair
+        operands
     }
 
     /// Where the value of an expression is: a binding's local, a field of a place, what a

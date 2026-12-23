@@ -1,6 +1,7 @@
 use syntax::{FloatType, IntType};
 
 use crate::value::Value;
+use crate::value::float_math::{self, Rounding};
 use crate::value::int;
 use crate::value::panic_kind::PanicKind;
 
@@ -9,6 +10,16 @@ pub enum UnOp {
     Neg,
     /// `!`: of a `bool`, or of every bit of an integer.
     Not,
+    /// `x.count_ones()`, `x.leading_zeros()` and `x.trailing_zeros()` of an integer with no sign,
+    /// whose type holds its own width.
+    CountOnes,
+    LeadingZeros,
+    TrailingZeros,
+    /// `x.sqrt()`, `x.floor()`, `x.ceil()` and `x.trunc()` of a float.
+    Sqrt,
+    Floor,
+    Ceil,
+    Trunc,
 }
 
 impl UnOp {
@@ -18,15 +29,30 @@ impl UnOp {
         match self {
             Self::Neg => int::bits(ty, -int::value(ty, operand)).ok_or(PanicKind::Overflow),
             Self::Not => Ok(int::extend(ty, !operand)),
+            Self::CountOnes => Ok(u64::from(operand.count_ones())),
+            Self::LeadingZeros => {
+                let above = u64::BITS - u32::from(ty.bits());
+                Ok(u64::from(operand.leading_zeros() - above))
+            }
+            Self::TrailingZeros => Ok(u64::from(operand.trailing_zeros().min(ty.bits().into()))),
+            Self::Sqrt | Self::Floor | Self::Ceil | Self::Trunc => {
+                unreachable!("{self:?} takes no integer")
+            }
         }
     }
 
-    /// `-` on a float of the type `ty`, as its bits.
+    /// The operator on a float of the type `ty`, as its bits.
     pub(crate) fn eval_float(self, ty: FloatType, operand: u64) -> u64 {
         match (self, ty) {
             (Self::Neg, FloatType::F32) => u64::from((-Value::f32_of(operand)).to_bits()),
             (Self::Neg, FloatType::F64) => (-f64::from_bits(operand)).to_bits(),
-            (Self::Not, _) => unreachable!("`!` takes no float"),
+            (Self::Sqrt, _) => float_math::sqrt(ty, operand),
+            (Self::Floor, _) => float_math::round(ty, Rounding::Down, operand),
+            (Self::Ceil, _) => float_math::round(ty, Rounding::Up, operand),
+            (Self::Trunc, _) => float_math::round(ty, Rounding::TowardZero, operand),
+            (Self::Not | Self::CountOnes | Self::LeadingZeros | Self::TrailingZeros, _) => {
+                unreachable!("{self:?} takes no float")
+            }
         }
     }
 }
@@ -80,6 +106,31 @@ mod tests {
             let result = op.eval_int(ty, int::bits(ty, operand).unwrap());
             let result = result.map(|bits| int::value(ty, bits));
             assert_eq!(result, expected, "{op:?} {operand} of {name}");
+        }
+    }
+
+    #[test]
+    fn a_count_is_of_the_bits_the_type_has() {
+        use UnOp::{CountOnes, LeadingZeros, TrailingZeros};
+        // The ones, and the zeros above the first and below the last: of zero, the width.
+        let cases = [
+            ("u1", 0, [0, 1, 1]),
+            ("u1", 1, [1, 0, 0]),
+            ("u7", 0, [0, 7, 7]),
+            ("u7", 0b10_1000, [2, 1, 3]),
+            ("u7", 127, [7, 0, 0]),
+            ("u32", 0, [0, 32, 32]),
+            ("u32", 1, [1, 31, 0]),
+            ("u32", 1 << 31, [1, 0, 31]),
+            ("u64", 0, [0, 64, 64]),
+            ("u64", 1 << 40, [1, 23, 40]),
+            ("u64", u64::MAX, [64, 0, 0]),
+        ];
+        for (name, operand, expected) in cases {
+            let ty = int::named(name);
+            let counts = [CountOnes, LeadingZeros, TrailingZeros];
+            let counts = counts.map(|op| op.eval_int(ty, operand));
+            assert_eq!(counts, expected.map(Ok), "{operand} of {name}");
         }
     }
 

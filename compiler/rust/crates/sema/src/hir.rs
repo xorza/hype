@@ -247,6 +247,8 @@ pub(crate) enum Expr {
         op: UnOp,
         operand: ExprId,
     },
+    /// `a.mul_add(b, c)` of floats: `a * b + c`, rounded once.
+    MulAdd([ExprId; 3]),
     /// A number of one type as one of the type `to`, or whether it fits it.
     Convert {
         conversion: Conversion,
@@ -592,6 +594,10 @@ impl Hir {
             Expr::Unary { op, operand } => {
                 children[0] = ("", Some(operand));
                 write!(out, "{op:?}")
+            }
+            Expr::MulAdd(floats) => {
+                children = floats.map(|float| ("", Some(float)));
+                out.write_str("MulAdd")
             }
             Expr::Convert {
                 conversion,

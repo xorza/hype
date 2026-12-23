@@ -2,9 +2,11 @@
 //! and the result in `x0`, a number below zero where it failed. Every other register is
 //! kept.
 
-use aarch64.assembler.A64Assembler
-use aarch64.inst.{ImmOp, Inst, MulAddOp}
-use aarch64.reg.{SP, X0, X1, X2, X8}
+use aarch64.assembler.{A64Assembler, When}
+use aarch64.inst.{Cond, ImmOp, Inst, LogicalOp, Mask, MulAddOp, cmp_imm}
+use aarch64.reg.{SP, X0, X1, X10, X11, X2, X8, ZR}
+use code.Label
+use core.panic.panic
 use extension.Extension
 use machine.Mem
 use width.Width
@@ -27,6 +29,37 @@ pub(parent) fn started(asm: &mut A64Assembler) {
     asm.mov_imm(X2, 8)
     asm.push(Inst.MulAdd(op: MulAddOp.Madd, rd: X2, rn: X0, rm: X2, ra: X1))
     asm.offset(ImmOp.Add, X2, X2, 8)
+}
+
+pub(parent) comptime LACKING: &Str = "this program needs an ARMv8.1 processor\n"
+
+/// The word of the kernel's that tells what the processor has, and the bit of it for the
+/// [atomics of ARMv8.1](https://www.kernel.org/doc/html/latest/arch/arm64/elf_hwcaps.html), which are
+/// all of it that the code here asks.
+comptime AT_HWCAP: u64 = 16
+
+comptime HWCAP_ATOMICS: u64 = 1 << 8
+
+/// Goes to `lacking` where the processor lacks what a program needs. `x2` is where the environment's
+/// pointers are: past the null after them the kernel left pairs of a word's number and the word, the last of
+/// number 0. `x2`, `x10` and `x11` are lost.
+pub(parent) fn check_floor(asm: &mut A64Assembler, lacking: Label) {
+    let variable = asm.code.label()
+    asm.code.bind(variable)
+    asm.load(Width.X, Extension.Zero, X10, Mem(base: X2, offset: 0))
+    asm.offset(ImmOp.Add, X2, X2, 8)
+    asm.branch_when(When.Zero(is_zero: false, reg: X10), variable)
+    let word = asm.code.label()
+    asm.code.bind(word)
+    asm.load(Width.X, Extension.Zero, X10, Mem(base: X2, offset: 0))
+    asm.load(Width.X, Extension.Zero, X11, Mem(base: X2, offset: 8))
+    asm.offset(ImmOp.Add, X2, X2, 16)
+    asm.branch_when(When.Zero(is_zero: true, reg: X10), lacking)
+    asm.push(cmp_imm(X10, AT_HWCAP))
+    asm.branch_if(Cond.Ne, word)
+    let mask = Mask.new(HWCAP_ATOMICS) else { panic("one bit is a run of ones") }
+    asm.push(Inst.Logical(op: LogicalOp.Ands, rd: ZR, rn: X11, mask:))
+    asm.branch_if(Cond.Eq, lacking)
 }
 
 /// `x0` is how many of the `x2` bytes at `x1` the system wrote.

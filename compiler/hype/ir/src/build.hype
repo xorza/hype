@@ -709,6 +709,17 @@ impl Building {
                 let value = self.unary(op, operand)
                 self.write_scalar(place, operand.scalar, value)
             },
+            .MulAdd(floats) => {
+                let a = self.scalar(floats[0])
+                let b = self.scalar(floats[1])
+                let c = self.scalar(floats[2])
+                let class = match a.scalar {
+                    .Float(ty) => Class.of_float(ty),
+                    _ => panic("it takes floats"),
+                }
+                let value = self.push(Op.MulAdd(a: a.value, b: b.value, c: c.value), class)
+                self.write_scalar(place, a.scalar, value)
+            },
             .Convert(conversion:, operand:, to:) => {
                 let operand = self.scalar(operand)
                 let result = self.convert(conversion, operand, to)
@@ -869,7 +880,21 @@ impl Building {
                 let zero = self.word(0)
                 self.push(Op.Int(op: BinOp.Sub, ty:, lhs: zero, rhs: operand.value), Class.Word)
             },
-            .Neg, .Float(ty) => self.push(Op.FloatNeg(operand.value), Class.of_float(ty)),
+            .Neg | .Sqrt | .Floor | .Ceil | .Trunc, .Float(ty) => {
+                self.push(Op.FloatUnary(op:, value: operand.value), Class.of_float(ty))
+            },
+            .CountOnes, .Int(_) => self.push(Op.Count(op:, value: operand.value), Class.Word),
+            .LeadingZeros, .Int(ty) => {
+                let count = self.push(Op.Count(op:, value: operand.value), Class.Word)
+                let above = self.word(64 - ty.bits())
+                self.int(BinOp.SubWrapping, count, above)
+            },
+            // A one past the bits of the type ends the count of zero there.
+            .TrailingZeros, .Int(ty) => {
+                let end = self.word(if ty.bits() < 64 { 1_u64 << ty.bits() } else { 0 })
+                let value = self.int(BinOp.BitOr, operand.value, end)
+                self.push(Op.Count(op:, value:), Class.Word)
+            },
             // Every bit of the type changes, and those above stay an extension.
             .Not, .Int(ty) => {
                 let ones = self.word(int.extend(ty, 0xffff_ffff_ffff_ffff))

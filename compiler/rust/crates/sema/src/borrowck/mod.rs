@@ -408,6 +408,7 @@ impl<'a> Borrowck<'a> {
                     }
                     Rvalue::Binary { .. }
                     | Rvalue::Unary { .. }
+                    | Rvalue::MulAdd(_)
                     | Rvalue::Convert { .. }
                     | Rvalue::Discriminant(_)
                     | Rvalue::Len(_)
@@ -1268,6 +1269,11 @@ impl<'a> Borrowck<'a> {
                             }
                             | Rvalue::Erase { operand, .. } => {
                                 if let Some((read, kind)) = read(operand) {
+                                    used(read, Depth::Deep, kind, state);
+                                }
+                            }
+                            Rvalue::MulAdd(floats) => {
+                                for (read, kind) in floats.into_iter().filter_map(read) {
                                     used(read, Depth::Deep, kind, state);
                                 }
                             }

@@ -32,6 +32,36 @@ main.conversions(n: i32, x: f64, big: u64) -> ()
     Let parsed: f64
       Convert Exact to f64: f64
         Literal 5: u8
+main.counts(a: u7, b: i32, r: &usize) -> u32
+  Block: u32
+    value: Add: u32
+      Add: u32
+        Add: u32
+          Convert Wrapping to u32: u32
+            CountOnes: u7
+              Binding a: u7
+          LeadingZeros: u32
+            Convert Wrapping to u32: u32
+              Binding b: i32
+        Convert Wrapping to u32: u32
+          TrailingZeros: usize
+            Deref: usize
+              Binding r: &usize
+      CountOnes: u32
+        Literal 1: u32
+main.floats(x: f64, r: &f32) -> f64
+  Block: f64
+    Let root: f32
+      Floor: f32
+        Sqrt: f32
+          Deref: f32
+            Binding r: &f32
+    value: MulAdd: f64
+      Binding x: f64
+      Ceil: f64
+        Binding x: f64
+      Trunc: f64
+        Literal 1.5: f64
 main.wrapping(a: u8, r: &i32) -> i32
   Block: i32
     Let sum: u8

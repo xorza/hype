@@ -108,6 +108,9 @@ impl Symbols {
             .Function(item) => return SymbolRef.Function(self.function(item)),
             .Import(name) => return SymbolRef.Import(self.import(names.text_of(name))),
             .Line(key:, line:) => self.line(key, names.text_of(line)),
+            .Text(text) => {
+                self.object.add_datum(names.text_of(text).as_bytes(), 1, DatumKind.ReadOnly)
+            },
             .Data(name) => match name {
                 .Text(id) => self.text(program, id),
                 .Global(id) => self.global(program, id),

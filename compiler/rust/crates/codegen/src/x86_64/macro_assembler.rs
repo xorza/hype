@@ -14,7 +14,8 @@ use crate::system::System;
 use crate::width::Width;
 use crate::x86_64::assembler::Assembler;
 use crate::x86_64::inst::{
-    Address, BinaryOp, Cond, FloatOp, FloatSize, Inst, Operand, ShiftOp, UnaryOp,
+    Address, BinaryOp, Cond, CountOp, FloatOp, FloatSize, Inst, Operand, RoundMode, ShiftOp,
+    UnaryOp,
 };
 use crate::x86_64::reg::{FpReg, Reg};
 use crate::x86_64::runtime::{Runtime, linux};
@@ -316,12 +317,75 @@ impl MacroAssembler for Assembler {
                 self.mov_imm(Self::TEMP, sign);
                 self.arith(BinaryOp::Xor, rd, Self::TEMP);
             }
-            (UnOp::Neg, Scalar::Bool)
-            | (UnOp::Not, Scalar::Float(_))
-            | (_, Scalar::Char | Scalar::Pointer | Scalar::Unit) => {
+            (UnOp::CountOnes, Scalar::Int(_)) => {
+                let op = CountOp::Ones;
+                self.push(Inst::Count { op, rd, rn: rd });
+            }
+            (UnOp::LeadingZeros, Scalar::Int(ty)) => {
+                let op = CountOp::LeadingZeros;
+                self.push(Inst::Count { op, rd, rn: rd });
+                self.arith_imm(BinaryOp::Sub, rd, 64 - i32::from(ty.bits()));
+            }
+            (UnOp::TrailingZeros, Scalar::Int(ty)) => {
+                // A one past the bits of the type ends the count of zero there.
+                if ty.bits() < 64 {
+                    self.mov_imm(Self::TEMP, 1 << ty.bits());
+                    self.arith(BinaryOp::Or, rd, Self::TEMP);
+                }
+                let op = CountOp::TrailingZeros;
+                self.push(Inst::Count { op, rd, rn: rd });
+            }
+            (UnOp::Sqrt | UnOp::Floor | UnOp::Ceil | UnOp::Trunc, Scalar::Float(ty)) => {
+                let size = FloatSize::from(ty);
+                let float = FpReg::XMM0;
+                self.push(Inst::MovToFp {
+                    size,
+                    rd: float,
+                    rn: rd,
+                });
+                let mode = match op {
+                    UnOp::Floor => Some(RoundMode::Down),
+                    UnOp::Ceil => Some(RoundMode::Up),
+                    UnOp::Trunc => Some(RoundMode::TowardZero),
+                    _ => None,
+                };
+                self.push(match mode {
+                    Some(mode) => Inst::Round {
+                        mode,
+                        size,
+                        rd: float,
+                        rn: float,
+                    },
+                    None => Inst::Sqrt {
+                        size,
+                        rd: float,
+                        rn: float,
+                    },
+                });
+                self.push(Inst::MovFromFp {
+                    size,
+                    rd,
+                    rn: float,
+                });
+            }
+            _ => {
                 unreachable!("{op:?} takes no {scalar:?}")
             }
         }
+    }
+
+    fn mul_add(&mut self, ty: FloatType) {
+        let size = FloatSize::from(ty);
+        let (rd, rn, rm) = (FpReg::XMM0, FpReg::XMM1, FpReg::XMM2);
+        for (rd, rn) in [(rd, Self::LHS), (rn, Self::RHS), (rm, Self::FROM)] {
+            self.push(Inst::MovToFp { size, rd, rn });
+        }
+        self.push(Inst::MulAdd { size, rd, rn, rm });
+        self.push(Inst::MovFromFp {
+            size,
+            rd: Self::LHS,
+            rn: rd,
+        });
     }
 
     fn extend(&mut self, ty: IntType, reg: Reg) {

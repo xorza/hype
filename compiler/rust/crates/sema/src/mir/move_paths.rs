@@ -230,6 +230,9 @@ impl MovePaths {
                 | Rvalue::Erase { operand, .. } => {
                     of(&operand).into_iter().for_each(&mut each);
                 }
+                Rvalue::MulAdd(floats) => {
+                    floats.iter().filter_map(of).for_each(&mut each);
+                }
                 Rvalue::Binary { lhs, rhs, .. }
                 | Rvalue::Offset {
                     pointer: lhs,

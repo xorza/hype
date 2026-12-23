@@ -12,6 +12,7 @@ const X30: Reg = Reg::LR;
 const SP: Reg = Reg::SP;
 const ZR: Reg = Reg::ZR;
 const V0: FpReg = FpReg::V0;
+const V1: FpReg = FpReg::V1;
 const V31: FpReg = FpReg::v(31);
 
 /// Every instruction with the word it is, the differences listed first.
@@ -401,6 +402,7 @@ fn a_branch_past_its_reach_is_no_instruction() {
 fn floats_move_and_compute_in_both_sizes() {
     let to_fp = |size, rd, rn| Inst::FmovToFp { size, rd, rn };
     let from_fp = |size, rd, rn| Inst::FmovFromFp { size, rd, rn };
+    let unary = |op, size, rd, rn| Inst::FloatUnary { op, size, rd, rn };
     let float = |op, size, rd, rn, rm| Inst::Float {
         op,
         size,
@@ -446,21 +448,56 @@ fn floats_move_and_compute_in_both_sizes() {
             float(FloatOp::Sub, d, V0, V31, V31),
             0x1e20_3800 | (1 << 22) | (31 << 16) | (31 << 5),
         ),
+        // `fneg`, `fsqrt`, `frintm`, `frintp` and `frintz`.
+        (unary(FloatUnaryOp::Neg, s, V0, V31), 0x1e21_43e0),
+        (unary(FloatUnaryOp::Neg, d, V31, V0), 0x1e61_401f),
+        (unary(FloatUnaryOp::Sqrt, s, V0, V31), 0x1e21_c3e0),
+        (unary(FloatUnaryOp::Sqrt, d, V31, V0), 0x1e61_c01f),
+        (unary(FloatUnaryOp::Floor, d, V0, V31), 0x1e65_43e0),
+        (unary(FloatUnaryOp::Ceil, d, V0, V31), 0x1e64_c3e0),
+        (unary(FloatUnaryOp::Trunc, s, V31, V0), 0x1e25_c01f),
         (
-            Inst::Fneg {
+            Inst::Fmadd {
                 size: s,
                 rd: V0,
                 rn: V31,
+                rm: V1,
+                ra: V0,
             },
-            0x1e21_4000 | (31 << 5),
+            0x1f01_03e0,
         ),
         (
-            Inst::Fneg {
+            Inst::Fmadd {
                 size: d,
                 rd: V31,
                 rn: V0,
+                rm: V31,
+                ra: V1,
             },
-            0x1e21_4000 | (1 << 22) | 31,
+            0x1f5f_041f,
+        ),
+        (Inst::Cnt { rd: V0, rn: V31 }, 0x0e20_5be0),
+        (Inst::Addv { rd: V31, rn: V0 }, 0x0e31_b81f),
+        (
+            Inst::Clz {
+                rd: Reg::X0,
+                rn: Reg::LR,
+            },
+            0xdac0_13c0,
+        ),
+        (
+            Inst::Clz {
+                rd: Reg::LR,
+                rn: Reg::X0,
+            },
+            0xdac0_101e,
+        ),
+        (
+            Inst::Rbit {
+                rd: Reg::X0,
+                rn: Reg::LR,
+            },
+            0xdac0_03c0,
         ),
         (
             Inst::Fcmp {

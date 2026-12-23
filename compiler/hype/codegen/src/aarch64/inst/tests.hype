@@ -1,10 +1,10 @@
 @when(test) module
 
 use aarch64.inst.{
-    BRANCH_REACH, BinaryOp, COND_REACH, Cond, FloatOp, FloatSize, FpWidth, ImmOp, Inst, LogicalOp,
-    Mask, MulAddOp, cmp, cmp_imm, extend, is_scaled, mov, sign_of,
+    BRANCH_REACH, BinaryOp, COND_REACH, Cond, FloatOp, FloatSize, FloatUnaryOp, FpWidth, ImmOp,
+    Inst, LogicalOp, Mask, MulAddOp, cmp, cmp_imm, extend, is_scaled, mov, sign_of,
 }
-use aarch64.reg.{FP, LR, SP, V0, X0, X1, X10, X11, X14, X16, X2, X9, ZR}
+use aarch64.reg.{FP, LR, SP, V0, V1, X0, X1, X10, X11, X14, X16, X2, X9, ZR}
 use core.panic.{assert, panic}
 use extension.Extension
 use reg.{FpReg, Reg}
@@ -33,6 +33,10 @@ fn imm(op: ImmOp, rd: Reg, rn: Reg, imm: u64) -> Inst {
 
 fn binary(op: BinaryOp, rd: Reg, rn: Reg, rm: Reg) -> Inst {
     Inst.Binary(op:, rd:, rn:, rm:)
+}
+
+fn float_unary(op: FloatUnaryOp, size: FloatSize, rd: FpReg, rn: FpReg) -> Inst {
+    Inst.FloatUnary(op:, size:, rd:, rn:)
 }
 
 fn mul_add(op: MulAddOp, rd: Reg, rn: Reg, rm: Reg, ra: Reg) -> Inst {
@@ -281,8 +285,20 @@ test "floats move and compute in both sizes" {
         float(FloatOp.Sub, FloatSize.D, V0, V31, V31),
         0x1e20_3800 | (1 << 22) | (31 << 16) | (31 << 5),
     )
-    encodes(Inst.Fneg(size: FloatSize.S, rd: V0, rn: V31), 0x1e21_4000 | (31 << 5))
-    encodes(Inst.Fneg(size: FloatSize.D, rd: V31, rn: V0), 0x1e21_4000 | (1 << 22) | 31)
+    encodes(float_unary(FloatUnaryOp.Neg, FloatSize.S, V0, V31), 0x1e21_43e0)
+    encodes(float_unary(FloatUnaryOp.Neg, FloatSize.D, V31, V0), 0x1e61_401f)
+    encodes(float_unary(FloatUnaryOp.Sqrt, FloatSize.S, V0, V31), 0x1e21_c3e0)
+    encodes(float_unary(FloatUnaryOp.Sqrt, FloatSize.D, V31, V0), 0x1e61_c01f)
+    encodes(float_unary(FloatUnaryOp.Floor, FloatSize.D, V0, V31), 0x1e65_43e0)
+    encodes(float_unary(FloatUnaryOp.Ceil, FloatSize.D, V0, V31), 0x1e64_c3e0)
+    encodes(float_unary(FloatUnaryOp.Trunc, FloatSize.S, V31, V0), 0x1e25_c01f)
+    encodes(Inst.Fmadd(size: FloatSize.S, rd: V0, rn: V31, rm: V1, ra: V0), 0x1f01_03e0)
+    encodes(Inst.Fmadd(size: FloatSize.D, rd: V31, rn: V0, rm: V31, ra: V1), 0x1f5f_041f)
+    encodes(Inst.Cnt(rd: V0, rn: V31), 0x0e20_5be0)
+    encodes(Inst.Addv(rd: V31, rn: V0), 0x0e31_b81f)
+    encodes(Inst.Clz(rd: X0, rn: LR), 0xdac0_13c0)
+    encodes(Inst.Clz(rd: LR, rn: X0), 0xdac0_101e)
+    encodes(Inst.Rbit(rd: X0, rn: LR), 0xdac0_03c0)
     encodes(Inst.Fcmp(size: FloatSize.S, rn: V0, rm: V31), 0x1e20_2000 | (31 << 16))
     encodes(Inst.Fcmp(size: FloatSize.D, rn: V31, rm: V0), 0x1e20_2000 | (1 << 22) | (31 << 5))
 }

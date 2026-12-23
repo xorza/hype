@@ -124,7 +124,16 @@ impl Dump {
                 self.out.append("${op}(")
                 self.pair(lhs, rhs)
             },
-            .FloatNeg(value) => self.unary("Neg", value),
+            .FloatUnary(op:, value:) | .Count(op:, value:) => {
+                self.out.append("${op}")
+                self.unary("", value)
+            },
+            .MulAdd(a:, b:, c:) => {
+                self.out.append("MulAdd(")
+                self.value(a)
+                self.out.append(", ")
+                self.pair(b, c)
+            },
             .Compare(test) => self.test(test),
             .Extend(ty:, value:) => {
                 self.out.append("Extend[${ty}]")

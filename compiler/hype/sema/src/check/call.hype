@@ -9,7 +9,7 @@ use check.effects.{operation, operation_on_reference, pass_effects}
 use check.fit.{ask, known, taken}
 use check.literal.marks
 use check.marker.marker_read
-use check.number.{conversion, is_integer, wrapping, wrapping_op}
+use check.number.{conversion, value_call, value_function}
 use check.offered.after_dot
 use check.place.{
     box_get, boxed, changeable, fn_field, place, reach, taken_in_guard, through_references,
@@ -743,11 +743,9 @@ fn method_call(
             }
         }
         let ty = known(checker, ty, base)
-        if is_integer(checker, ty) {
-            if wrapping_op(checker.names.token_text(name)) is Some(op) {
-                let value = through_references(checker, receiver)
-                return wrapping(checker, op, value, ty, args, node)
-            }
+        if value_function(checker, ty, checker.names.token_text(name)) is Some(function) {
+            let value = through_references(checker, receiver)
+            return value_call(checker, function, value, ty, args, node)
         }
         if ty == checker.error {
             break

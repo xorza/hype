@@ -199,6 +199,8 @@ export enum Rvalue {
     /// Both operands have one type.
     Binary(op: BinOp, lhs: Operand, rhs: Operand),
     Unary(op: UnOp, operand: Operand),
+    /// `a * b + c` of three floats, rounded once.
+    MulAdd(floats: Array[Operand, 3]),
     /// The number `operand` as one of the type `to`, which may panic, or whether it fits it,
     /// a `bool`.
     Convert(conversion: Conversion, operand: Operand, to: ConvertTy),
@@ -416,6 +418,11 @@ impl Mir {
                         .FromAddress(value) |
                         .MeasureOf(pointer: value, ..) |
                         .Erase(operand: value, ..) => { self.visit_operand(value, each) },
+                        .MulAdd(floats) => {
+                            for float in &floats {
+                                self.visit_operand(*float, each)
+                            }
+                        },
                         .Binary(lhs:, rhs:, ..) |
                         .Offset(pointer: lhs, count: rhs, ..) |
                         .Parts(pointer: lhs, len: rhs) |
@@ -544,6 +551,13 @@ impl Mir {
                 .Unary(op:, operand:) => Rvalue.Unary(
                     op:,
                     operand: constant(program, operand, args),
+                ),
+                .MulAdd(floats) => Rvalue.MulAdd(
+                    [
+                        constant(program, floats[0], args),
+                        constant(program, floats[1], args),
+                        constant(program, floats[2], args),
+                    ],
                 ),
                 .Convert(conversion:, operand:, to:) => Rvalue.Convert(
                     conversion:,
@@ -803,6 +817,15 @@ impl Mir {
             .Unary(op:, operand:) => {
                 out.append("${op}(")
                 self.dump_operand(program, operand, out)
+                out.append(')')
+            },
+            .MulAdd(floats) => {
+                out.append("MulAdd(")
+                self.dump_operand(program, floats[0], out)
+                out.append(", ")
+                self.dump_operand(program, floats[1], out)
+                out.append(", ")
+                self.dump_operand(program, floats[2], out)
                 out.append(')')
             },
             .Convert(conversion:, operand:, to:) => {

@@ -12,7 +12,7 @@ use width.Width
 use x86_64.assembler.X64Assembler
 use x86_64.inst.{BinaryOp, Cond, Inst}
 use x86_64.reg.{R12, RAX, RBX, RCX, RDI, RDX, RSI}
-use x86_64.runtime.{linux, windows}
+use x86_64.runtime.{floor, linux, windows}
 
 /// One function of the runtime as it is written.
 pub(parent) struct Runtime { pub asm: &mut X64Assembler, pub names: &mut Names, pub system: System }
@@ -41,8 +41,10 @@ impl Runtime {
     /// to keep in `words`.
     pub(parent) fn start(self: &mut Self, start: Start) {
         let Start(words:, runtime:, main:, status:) = start
+        let lacking = self.asm.code.label()
         match self.system {
             .Linux => {
+                floor.check(self.asm, lacking)
                 linux.started(self.asm)
                 self.asm.address_of(RBX, words)
                 self.asm.store(Width.X, RAX, Mem(base: RBX, offset: 0))
@@ -50,7 +52,10 @@ impl Runtime {
                 self.asm.store(Width.X, RDX, Mem(base: RBX, offset: 16))
             },
             .Macos => { panic("no code is written for macOS on x86-64") },
-            .Windows => self.asm.enter(&[], windows.FRAME_SIZE),
+            .Windows => {
+                self.asm.enter(&[], windows.FRAME_SIZE)
+                floor.check(self.asm, lacking)
+            },
         }
         if runtime is Some(runtime) {
             self.asm.call(runtime)
@@ -60,6 +65,11 @@ impl Runtime {
             self.asm.mov_imm(RAX, 0)
         }
         self.exit()
+        self.asm.code.bind(lacking)
+        let line = self.names.text(floor.LACKING)
+        self.asm.address_of(RDI, line.name)
+        self.asm.mov_imm(RSI, line.len)
+        self.end_panicked()
     }
 
     /// Prints the `rsi` bytes at `rdi` to the standard error and ends the program, once `lock`
@@ -74,6 +84,11 @@ impl Runtime {
             self.asm.push(Inst.Pop(RSI))
             self.asm.push(Inst.Pop(RDI))
         }
+        self.end_panicked()
+    }
+
+    /// Prints the `rsi` bytes at `rdi` to the standard error and ends the program.
+    fn end_panicked(self: &mut Self) {
         self.write_panic()
         self.asm.mov_imm(RAX, EXIT_PANIC)
         self.exit()
