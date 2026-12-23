@@ -34,3 +34,5 @@
   and decrement the unsigned depth of `crawl` at zero. The list of known attributes omits `@non_exhaustive`.
 - `DESIGN.md` states the overflow and division panic rules without limiting them to integers, and describes a float
   as taking both a point and an exponent or neither. The parser accepts either alone.
+- The destructor of `Inherited` in `platform.windows_child` closes system handles. Destructors in the run cases,
+  including `destroy.hype` and `main_error.hype`, write to standard output through `system.write`.
