@@ -557,8 +557,8 @@ fn a_number_converts_between_an_integer_and_a_float_and_between_floats() {
 fn a_word_changes_at_once() {
     let ldar = |rt, base| Inst::Ldar { rt, base };
     let stlr = |rt, base| Inst::Stlr { rt, base };
-    let ldaxr = |rt, base| Inst::Ldaxr { rt, base };
-    let stlxr = |status, rt, base| Inst::Stlxr { status, rt, base };
+    let swpal = |rs, rt, base| Inst::Swpal { rs, rt, base };
+    let casal = |rs, rt, base| Inst::Casal { rs, rt, base };
     // The words of GNU's assembler.
     assert_words(&[
         (ldar(X0, X0), 0xc8df_fc00),
@@ -567,12 +567,10 @@ fn a_word_changes_at_once() {
         (stlr(X0, X0), 0xc89f_fc00),
         (stlr(Reg::X9, Reg::X16), 0xc89f_fe09),
         (stlr(ZR, SP), 0xc89f_ffff),
-        (ldaxr(X0, X0), 0xc85f_fc00),
-        (ldaxr(Reg::X11, Reg::X16), 0xc85f_fe0b),
-        (ldaxr(X30, SP), 0xc85f_fffe),
-        (stlxr(X0, Reg::X1, Reg::X2), 0xc800_fc41),
-        (stlxr(Reg::X14, Reg::X10, Reg::X16), 0xc80e_fe0a),
-        (stlxr(X30, ZR, SP), 0xc81e_ffff),
+        (swpal(Reg::X1, Reg::X2, Reg::X16), 0xf8e1_8202),
+        (swpal(X30, ZR, SP), 0xf8fe_83ff),
+        (casal(Reg::X1, Reg::X2, Reg::X16), 0xc8e1_fe02),
+        (casal(X30, ZR, SP), 0xc8fe_ffff),
     ]);
 }
 

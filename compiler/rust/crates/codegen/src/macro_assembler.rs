@@ -136,10 +136,12 @@ pub(crate) trait MacroAssembler: Debug + Default {
     /// runs `run`, given the word at its stack pointer, and ends.
     fn run_thread(&mut self, run: SymbolRef);
 
-    /// `LHS` is the 8 bytes at `TO`, read at once. The three run in one order for every thread.
+    /// `LHS` is the 8 bytes at `TO`, read at once. The four run in one order for every thread.
     fn atomic_load(&mut self);
     /// The 8 bytes at `TO` are `LHS`, which is lost.
     fn atomic_store(&mut self);
+    /// The 8 bytes at `TO` are `LHS`, and `LHS` is what they were.
+    fn atomic_swap(&mut self);
     /// The 8 bytes at `TO` are `RHS` where they were `LHS`, and `LHS` is what they were.
     fn atomic_compare_swap(&mut self);
 

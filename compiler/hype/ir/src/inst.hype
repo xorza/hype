@@ -87,6 +87,8 @@ export enum Op {
     /// The word at an address, and `new` in its place where it is `old`, with nothing between the
     /// two.
     AtomicCompareSwap(at: ValueId, old: ValueId, new: ValueId),
+    /// The word there, and `new` in its place.
+    AtomicSwap(at: ValueId, new: ValueId),
     /// A panic of the kind where the test does not hold.
     Check(test: Test, kind: PanicKind),
     /// A call, whose results are the instructions after it.
@@ -444,7 +446,7 @@ impl Op {
                 operands
             },
             .Copy(to:, from:, ..) => Operands.two(to, from),
-            .AtomicStore(at:, value:) => Operands.two(at, value),
+            .AtomicStore(at:, value:) | .AtomicSwap(at:, new: value) => Operands.two(at, value),
             .AtomicCompareSwap(at:, old:, new:) => {
                 mut operands = Operands.two(at, old)
                 operands.push(new)
@@ -485,6 +487,7 @@ impl Op {
             .Copy(to:, from:, size:) => Op.Copy(to: now(to), from: now(from), size:),
             .AtomicLoad(at) => Op.AtomicLoad(now(at)),
             .AtomicStore(at:, value:) => Op.AtomicStore(at: now(at), value: now(value)),
+            .AtomicSwap(at:, new:) => Op.AtomicSwap(at: now(at), new: now(new)),
             .AtomicCompareSwap(at:, old:, new:) => {
                 Op.AtomicCompareSwap(at: now(at), old: now(old), new: now(new))
             },

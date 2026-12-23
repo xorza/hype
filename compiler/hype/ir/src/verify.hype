@@ -230,6 +230,7 @@ fn class_of(inst: Inst) -> Class {
         .Extend(..) |
         .FloatToInt(..) |
         .AtomicLoad(..) |
+        .AtomicSwap(..) |
         .AtomicCompareSwap(..) |
         .Syscall(..) => Class.Word,
         .Store(..) | .Copy(..) | .AtomicStore(..) | .Check(..) | .Call(..) => Class.Nothing,

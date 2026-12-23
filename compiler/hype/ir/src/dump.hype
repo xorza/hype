@@ -170,6 +170,10 @@ impl Dump {
                 self.out.append("AtomicStore(")
                 self.pair(at, value)
             },
+            .AtomicSwap(at:, new:) => {
+                self.out.append("AtomicSwap(")
+                self.pair(at, new)
+            },
             .AtomicCompareSwap(at:, old:, new:) => {
                 self.out.append("AtomicCompareSwap(")
                 self.value(at)

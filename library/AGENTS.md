@@ -11,7 +11,7 @@ in [`DESIGN.md`](../docs/DESIGN.md), "Packages".
   those of `core` exported for `std`, and so for every program.
 - **The tests of `core` run with the workspace's**, as what says which test to run is an item of `std`. Refused: a copy of
   it in `core`, which would have to ask the system for its argument.
-- **What `core` has for `std` alone is an `export`**, as they are two packages: `atomic.atomic_swap` and
+- **What `core` has for `std` alone is an `export`**, as they are two packages:
   `text_buffer.show_buffered`. Refused: a word by which one package shows an item to another it names.
 - **A release is a tag `v<version>` of this repository**, on a commit where `std`'s manifest states that version, which
   a test of the gate adds to a program in a folder of its own. Refused: a repository of the library alone, where a change to

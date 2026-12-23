@@ -1,3 +1,5 @@
+use core.cmp.Eq
+use core.marker.Copy
 use core.panic.{assert, panic}
 use core.vec.Vec
 use x86_64.inst.{Address, Index}
@@ -6,6 +8,44 @@ use x86_64.reg.RSP
 /// The bytes of instructions as they are written: the prefixes of each, its opcode, the byte that
 /// names its operands, and the numbers in it.
 pub(parent) struct Encoding { bytes: &mut Vec[u8] }
+
+/// An instruction whose prefix holds a third register: its table of opcodes, the prefix by which it is
+/// told from others of its opcode, and the opcode.
+@derive(Copy)
+pub(parent) struct Vex { pub table: Table, pub prefix: Prefix, pub opcode: u8 }
+
+/// The bytes that an opcode comes after where no such prefix stands for them.
+@derive(Copy, Eq)
+pub(parent) enum Table { X0f, X0f38, X0f3a }
+
+@derive(Copy)
+pub(parent) enum Prefix { Nothing, X66, XF3, XF2 }
+
+impl Table {
+    fn number(self: Self) -> u8 {
+        match self {
+            .X0f => 1,
+            .X0f38 => 2,
+            .X0f3a => 3,
+        }
+    }
+}
+
+impl Prefix {
+    fn number(self: Self) -> u8 {
+        match self {
+            .Nothing => 0,
+            .X66 => 1,
+            .XF3 => 2,
+            .XF2 => 3,
+        }
+    }
+}
+
+/// What such a prefix says of how much is read, beside the opcode: 64 bits of a general register or a
+/// float, or 32 bytes of a floating-point register.
+@derive(Copy, Eq)
+pub(parent) enum Size { Least, Wide, Long }
 
 /// `rbp`'s number, and `r13`'s without its high bit.
 comptime NO_BASE: u8 = 5
@@ -83,27 +123,44 @@ impl Encoding {
         self.direct(reg, rm)
     }
 
-    /// An instruction of three floating-point registers that multiplies and adds. Its prefix of three
-    /// bytes holds the high bits of the registers turned, and `second` as a whole.
-    pub(parent) fn fused(self: &mut Self, is_wide: bool, opcode: u8, reg: u8, second: u8, rm: u8) {
-        self.byte(0xc4)
-        self.byte((reg >> 3 ^ 1) << 7 | 1 << 6 | (rm >> 3 ^ 1) << 5 | 2)
-        self.byte((if is_wide { 0x80_u8 } else { 0 }) | (15 - second) << 3 | 1)
-        self.byte(opcode)
+    /// An instruction of three registers, `second` the one its prefix holds: 0 where it takes two.
+    pub(parent) fn vex(self: &mut Self, of: Vex, size: Size, reg: u8, second: u8, rm: u8) {
+        self.vex_prefix(of, size, reg, second, 0, rm)
+        self.byte(of.opcode)
         self.direct(reg, rm)
+    }
+
+    /// As [`vex`](Self::vex), of a register and a place in memory.
+    pub(parent) fn vex_at(self: &mut Self, of: Vex, size: Size, reg: u8, at: Address) {
+        let index = match at.index {
+            Some(index) => index.reg.number,
+            None => 0,
+        }
+        self.vex_prefix(of, size, reg, 0, index, at.base.number)
+        self.byte(of.opcode)
+        self.indirect(reg, at)
+    }
+
+    /// In two bytes where they hold it. The high bits of the registers are turned in it, and `second` is as a
+    /// whole.
+    fn vex_prefix(self: &mut Self, of: Vex, size: Size, reg: u8, second: u8, index: u8, rm: u8) {
+        let high = (reg >> 3 ^ 1) << 7
+        let long: u8 = if size == Size.Long { 1 } else { 0 }
+        let rest = (15 - second) << 3 | long << 2 | of.prefix.number()
+        if of.table == Table.X0f && size != Size.Wide && index < 8 && rm < 8 {
+            self.byte(0xc5)
+            self.byte(high | rest)
+            return
+        }
+        self.byte(0xc4)
+        self.byte(high | (index >> 3 ^ 1) << 6 | (rm >> 3 ^ 1) << 5 | of.table.number())
+        self.byte((if size == Size.Wide { 0x80_u8 } else { 0 }) | rest)
     }
 
     /// An instruction of a register and a place in memory.
     pub(parent) fn mem(self: &mut Self, is_wide: bool, opcode: u8, reg: u8, at: Address) {
         self.rex_at(is_wide, reg, at, false)
         self.byte(opcode)
-        self.indirect(reg, at)
-    }
-
-    /// As [`mem`](Self::mem), of no 64 bits, with the opcode after the byte 0x0f.
-    pub(parent) fn mem2(self: &mut Self, opcode: u8, reg: u8, at: Address) {
-        self.rex_at(false, reg, at, false)
-        self.opcode2(opcode)
         self.indirect(reg, at)
     }
 

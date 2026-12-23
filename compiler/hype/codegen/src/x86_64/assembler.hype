@@ -30,7 +30,7 @@ use width.Width
 use x86_64.encoding.is_imm32
 use x86_64.inst
 use x86_64.inst.{
-    BinaryOp, Cond, CountOp, FloatOp, FloatSize, Index, Inst, RoundMode, ShiftOp, UnaryOp,
+    BinaryOp, Block, Cond, CountOp, FloatOp, FloatSize, Index, Inst, RoundMode, ShiftOp, UnaryOp,
 }
 use x86_64.reg.{R10, R11, R12, R13, R14, R15, R8, R9, RAX, RBP, RBX, RCX, RDI, RDX, RSI, RSP, XMM15}
 use x86_64.runtime.{Runtime, linux}
@@ -66,7 +66,7 @@ comptime FP_TEMP: FpReg = XMM15
 /// that guard the stack's end.
 comptime PROBE_STEP: u64 = 4096
 
-/// The most bytes copied by an instruction for each 16 of them; more are copied by a loop.
+/// The most bytes copied by an instruction for each 32 of them; more are copied by a loop.
 comptime COPY_UNROLLED_MAX: u64 = 128
 
 /// The highest bit of a register: the sign of an integer and of an `f64`.
@@ -210,9 +210,8 @@ impl Machine for X64Assembler {
                         needs.lost.add(AnyReg.general(result))
                     },
                     .Shl | .Shr => {
-                        needs.operands[1] = match rhs {
-                            Some(rhs) if rhs >= 0 && rhs < i64.from(ty.bits()) => Need.Inside,
-                            _ => Need.In(AnyReg.general(RCX)),
+                        if rhs is Some(rhs) && rhs >= 0 && rhs < i64.from(ty.bits()) {
+                            needs.operands[1] = Need.Inside
                         }
                     },
                     _ => {
@@ -323,7 +322,7 @@ impl Machine for X64Assembler {
                 let rd = given(result)
                 if op is .Shl | .Shr && may_panic(function, op, ty, rhs) {
                     // A count below zero is, read without its sign, past every width.
-                    self.arith_imm(BinaryOp.Cmp, RCX, i64.from(ty.bits()))
+                    self.arith_imm(BinaryOp.Cmp, word(places[1]), i64.from(ty.bits()))
                     self.check(Cond.Ae, PanicKind.Overflow, &mut site)
                 }
                 let rhs = constant(function, rhs)
@@ -337,15 +336,15 @@ impl Machine for X64Assembler {
                     .Div => FloatOp.Div,
                     _ => panic("no other operator takes a float"),
                 }
-                self.float(op, size_of(class), given_fp(result), fp(places[0]), fp(places[1]))
+                let (rn:, rm:) = (rn: fp(places[0]), rm: fp(places[1]))
+                self.push(Inst.Float(op:, size: size_of(class), rd: given_fp(result), rn:, rm:))
             },
             .FloatUnary(op: .Neg, ..) => {
                 let sign: u64 = if class == Class.F32 { 1 << 31 } else { SIGN }
                 let rd = given_fp(result)
                 self.mov_imm(TEMP, sign)
                 self.push(Inst.MovToFp(size: FloatSize.D, rd: FP_TEMP, rn: TEMP))
-                self.mov_fp(rd, fp(places[0]))
-                self.push(Inst.XorFp(rd:, rn: FP_TEMP))
+                self.push(Inst.XorFp(rd:, rn: fp(places[0]), rm: FP_TEMP))
             },
             .FloatUnary(op:, ..) => {
                 let size = size_of(class)
@@ -460,10 +459,13 @@ impl Machine for X64Assembler {
                     Mem(base: word(places[0]), offset: 0),
                 )
             },
-            // It gives back what was there.
-            .AtomicStore(..) => {
-                self.mov(TEMP, word(places[1]))
-                self.push(Inst.Xchg(rn: TEMP, at: inst.Address.past(word(places[0]), 0)))
+            .AtomicStore(..) => self.swap(TEMP, word(places[0]), word(places[1])),
+            .AtomicSwap(..) => {
+                let rd = given(result)
+                let at = word(places[0])
+                let held = if rd == at { TEMP } else { rd }
+                self.swap(held, at, word(places[1]))
+                self.mov(rd, held)
             },
             .AtomicCompareSwap(..) => {
                 let at = inst.Address.past(word(places[0]), 0)
@@ -541,7 +543,7 @@ impl Machine for X64Assembler {
         if !to.is_float() {
             self.mov_imm(to.reg(), bits)
         } else if bits == 0 {
-            self.push(Inst.XorFp(rd: to.fp(), rn: to.fp()))
+            self.push(Inst.XorFp(rd: to.fp(), rn: to.fp(), rm: to.fp()))
         } else {
             self.mov_imm(TEMP, bits)
             self.push(Inst.MovToFp(size: FloatSize.D, rd: to.fp(), rn: TEMP))
@@ -560,8 +562,11 @@ impl Machine for X64Assembler {
         self.push_linked(Inst.Call, target)
     }
 
+    /// The function may have float instructions of the older form, which wait where the upper half of a
+    /// register is not zero. No code here has one.
     fn call_import(self: &mut Self, import: Id[Named]) {
-        self.push_linked(Inst.CallRip, import)
+        self.push(Inst.ZeroUpper)
+        self.call_system(import)
     }
 
     fn call_slot(self: &mut Self, table: Reg, offset: u64) {
@@ -650,6 +655,11 @@ fn size_of(class: Class) -> FloatSize {
 impl X64Assembler {
     pub(parent) fn push(self: &mut Self, inst: Inst) {
         inst.encode(&mut self.code.bytes)
+    }
+
+    /// As `call_import`, by the runtime, which also runs where the processor has no such registers.
+    pub(parent) fn call_system(self: &mut Self, import: Id[Named]) {
+        self.push_linked(Inst.CallRip, import)
     }
 
     /// Writes an instruction that ends with the distance to something of the program.
@@ -1035,11 +1045,7 @@ impl X64Assembler {
             self.mov(rd, lhs)
             return self.push(Inst.ShiftImm(op:, rd:, by:))
         }
-        // The result may take the count's register.
-        let to = if rd == RCX { TEMP } else { rd }
-        self.mov(to, lhs)
-        self.push(Inst.Shift(op:, rd: to))
-        self.mov(rd, to)
+        self.push(Inst.Shift(op:, rd:, rn: lhs, by: word(rhs)))
     }
 
     /// Compares what a test does: when it holds, by the flags.
@@ -1093,17 +1099,10 @@ impl X64Assembler {
         self.push(Inst.Extend(width: Width.B, extension: Extension.Zero, rd:, rn: rd))
     }
 
-    fn float(self: &mut Self, op: FloatOp, size: FloatSize, rd: FpReg, lhs: FpReg, rhs: FpReg) {
-        if rd != rhs || lhs == rhs {
-            self.mov_fp(rd, lhs)
-            self.push(Inst.Float(op:, size:, rd:, rn: rhs))
-        } else if op is .Add | .Mul {
-            self.push(Inst.Float(op:, size:, rd:, rn: lhs))
-        } else {
-            self.mov_fp(FP_TEMP, rhs)
-            self.mov_fp(rd, lhs)
-            self.push(Inst.Float(op:, size:, rd:, rn: FP_TEMP))
-        }
+    /// The word at `at` is `new`, and `rd`, another register than `at`, what it was.
+    fn swap(self: &mut Self, rd: Reg, at: Reg, new: Reg) {
+        self.mov(rd, new)
+        self.push(Inst.Xchg(rn: rd, at: inst.Address.past(at, 0)))
     }
 
     /// `rd = a * b + c`, by the form that changes the register the result is in.
@@ -1139,7 +1138,7 @@ impl X64Assembler {
         self.arith_imm(BinaryOp.Or, TEMP, 1)
         self.code.bind(is_even)
         self.push(Inst.IntToFloat(size:, rd:, rn: TEMP))
-        self.push(Inst.Float(op: FloatOp.Add, size:, rd:, rn: rd))
+        self.push(Inst.Float(op: FloatOp.Add, size:, rd:, rn: rd, rm: rd))
         self.code.bind(done)
     }
 
@@ -1159,7 +1158,7 @@ impl X64Assembler {
         }
         self.mov_imm(TEMP, least)
         self.push(Inst.MovToFp(size:, rd: FP_TEMP, rn: TEMP))
-        self.push(Inst.Float(op: FloatOp.Add, size:, rd: FP_TEMP, rn:))
+        self.push(Inst.Float(op: FloatOp.Add, size:, rd: FP_TEMP, rn: FP_TEMP, rm: rn))
         // The number less 2^63 is not below zero.
         self.push(Inst.MovFromFp(size: FloatSize.D, rd: TEMP, rn: FP_TEMP))
         if size == FloatSize.S {
@@ -1176,37 +1175,43 @@ impl X64Assembler {
         self.code.bind(done)
     }
 
-    /// Copies `size` bytes between two addresses, which are equal or whose bytes are apart: 16 at a
+    /// Copies `size` bytes between two addresses, which are equal or whose bytes are apart: 32 at a
     /// time, then the last ones by a chunk that may hold some of those before.
     fn copy(self: &mut Self, to: inst.Address, from: inst.Address, size: u64) {
-        let blocks = size / 16
-        mut offset = 0_i64
+        let step = Block.B32.bytes()
+        let whole = size / step * step
+        mut offset = 0_u64
         if size > COPY_UNROLLED_MAX {
-            let step = self.code.label()
+            let next = self.code.label()
             let index = Some(Index(reg: TEMP, by: 1))
             self.mov_imm(TEMP, 0)
-            self.code.bind(step)
+            self.code.bind(next)
             self.copy_block(
+                Block.B32,
                 inst.Address(base: to.base, index:, offset: to.offset),
                 inst.Address(base: from.base, index:, offset: from.offset),
             )
-            offset = i64.from(16 * blocks)
-            self.arith_imm(BinaryOp.Add, TEMP, 16)
-            self.arith_imm(BinaryOp.Cmp, TEMP, offset)
-            self.branch_if(Cond.Ne, step)
+            offset = whole
+            self.arith_imm(BinaryOp.Add, TEMP, i64.from(step))
+            self.arith_imm(BinaryOp.Cmp, TEMP, i64.from(whole))
+            self.branch_if(Cond.Ne, next)
         } else {
-            for _ in 0..blocks {
-                self.copy_block(further(to, offset), further(from, offset))
-                offset += 16
+            while offset < whole {
+                self.copy_block(Block.B32, further(to, offset), further(from, offset))
+                offset += step
             }
         }
-        let rest = size % 16
+        let rest = size - whole
         if rest == 0 {
             return
         }
         if size >= 16 {
-            let last = i64.from(size - 16)
-            return self.copy_block(further(to, last), further(from, last))
+            if rest > 16 && whole == 0 {
+                self.copy_block(Block.B16, to, from)
+            }
+            let block = if rest > 16 && whole > 0 { Block.B32 } else { Block.B16 }
+            let last = size - block.bytes()
+            return self.copy_block(block, further(to, last), further(from, last))
         }
         // The widest chunk that is no wider than the rest, once from its start, and once to its end.
         let width = if rest >= 8 {
@@ -1220,14 +1225,14 @@ impl X64Assembler {
         }
         self.copy_chunk(width, to, from)
         if rest > width.bytes() {
-            let last = i64.from(rest - width.bytes())
+            let last = rest - width.bytes()
             self.copy_chunk(width, further(to, last), further(from, last))
         }
     }
 
-    fn copy_block(self: &mut Self, to: inst.Address, from: inst.Address) {
-        self.push(Inst.LoadBlock(rd: FP_TEMP, from:))
-        self.push(Inst.StoreBlock(rn: FP_TEMP, to:))
+    fn copy_block(self: &mut Self, block: Block, to: inst.Address, from: inst.Address) {
+        self.push(Inst.LoadBlock(block:, rd: FP_TEMP, from:))
+        self.push(Inst.StoreBlock(block:, rn: FP_TEMP, to:))
     }
 
     fn copy_chunk(self: &mut Self, width: Width, to: inst.Address, from: inst.Address) {
@@ -1237,8 +1242,9 @@ impl X64Assembler {
 }
 
 /// The address `offset` bytes past another.
-fn further(address: inst.Address, offset: i64) -> inst.Address {
-    inst.Address(base: address.base, index: address.index, offset: address.offset + offset)
+fn further(address: inst.Address, offset: u64) -> inst.Address {
+    let offset = address.offset + i64.from(offset)
+    inst.Address(base: address.base, index: address.index, offset:)
 }
 
 test "a loop begins at a multiple of 16" fn(heap: Heap) {

@@ -614,6 +614,10 @@ impl MacroAssembler for Assembler {
     }
 
     fn atomic_store(&mut self) {
+        self.atomic_swap();
+    }
+
+    fn atomic_swap(&mut self) {
         self.push(Inst::Xchg {
             rn: Self::LHS,
             at: Address {

@@ -1681,6 +1681,7 @@ impl<'a> Lowerer<'a> {
             Intrinsic::Syscall
             | Intrinsic::AtomicLoad
             | Intrinsic::AtomicStore
+            | Intrinsic::AtomicSwap
             | Intrinsic::AtomicCompareSwap
             | Intrinsic::Lock
             | Intrinsic::Unlock

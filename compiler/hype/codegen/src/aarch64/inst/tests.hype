@@ -99,14 +99,6 @@ fn stlr(rt: Reg, base: Reg) -> Inst {
     Inst.Stlr(rt:, base:)
 }
 
-fn ldaxr(rt: Reg, base: Reg) -> Inst {
-    Inst.Ldaxr(rt:, base:)
-}
-
-fn stlxr(status: Reg, rt: Reg, base: Reg) -> Inst {
-    Inst.Stlxr(status:, rt:, base:)
-}
-
 test "a word of a number is moved at each end" {
     // The word number at bit 21, the number at bit 5, the register at bit 0.
     encodes(movz(X0, 0, 0), 0xd280_0000)
@@ -328,12 +320,10 @@ test "a word changes at once" {
     encodes(stlr(X0, X0), 0xc89f_fc00)
     encodes(stlr(X9, X16), 0xc89f_fe09)
     encodes(stlr(ZR, SP), 0xc89f_ffff)
-    encodes(ldaxr(X0, X0), 0xc85f_fc00)
-    encodes(ldaxr(X11, X16), 0xc85f_fe0b)
-    encodes(ldaxr(LR, SP), 0xc85f_fffe)
-    encodes(stlxr(X0, X1, X2), 0xc800_fc41)
-    encodes(stlxr(X14, X10, X16), 0xc80e_fe0a)
-    encodes(stlxr(LR, ZR, SP), 0xc81e_ffff)
+    encodes(Inst.Swpal(rs: X1, rt: X2, base: X16), 0xf8e1_8202)
+    encodes(Inst.Swpal(rs: LR, rt: ZR, base: SP), 0xf8fe_83ff)
+    encodes(Inst.Casal(rs: X1, rt: X2, base: X16), 0xc8e1_fe02)
+    encodes(Inst.Casal(rs: LR, rt: ZR, base: SP), 0xc8fe_ffff)
 }
 
 fn logical(op: LogicalOp, rd: Reg, rn: Reg, bits: u64) -> Inst {

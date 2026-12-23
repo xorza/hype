@@ -372,19 +372,21 @@ impl Machine for A64Assembler {
             .AtomicStore(..) => {
                 self.push(Inst.Stlr(rt: word(places[1]), base: word(places[0])))
             },
-            // A loop, as the write is refused where another one came between.
+            .AtomicSwap(..) => {
+                let rt = given(result)
+                self.push(Inst.Swpal(rs: word(places[1]), rt:, base: word(places[0])))
+            },
+            // What was there goes to the register that held what it is compared with.
             .AtomicCompareSwap(..) => {
+                let rd = given(result)
                 let base = word(places[0])
-                let again = self.code.label()
-                let done = self.code.label()
-                self.code.bind(again)
-                self.push(Inst.Ldaxr(rt: TEMP2, base:))
-                self.push(cmp(TEMP2, word(places[1])))
-                self.branch_if(Cond.Ne, done)
-                self.push(Inst.Stlxr(status: TEMP, rt: word(places[2]), base:))
-                self.branch_when(When.Zero(is_zero: false, reg: TEMP), again)
-                self.code.bind(done)
-                self.push(mov(given(result), TEMP2))
+                let new = word(places[2])
+                let held = if rd == base || rd == new { TEMP } else { rd }
+                self.push(mov(held, word(places[1])))
+                self.push(Inst.Casal(rs: held, rt: new, base:))
+                if held != rd {
+                    self.push(mov(rd, held))
+                }
             },
             .Param |
             .Const(..) |

@@ -11,5 +11,5 @@ Low High High refused taken High
 1
 11
 --- stderr
-hype.core/src/sync.hype:98:13: panic: integer overflow
+hype.core/src/sync.hype:97:13: panic: integer overflow
 --- status 101

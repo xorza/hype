@@ -11,10 +11,11 @@ use extension.Extension
 use reg.Reg
 use width.Width
 use x86_64.inst.{
-    Address, BinaryOp, Cond, CountOp, FloatOp, FloatSize, Index, Inst, RoundMode, ShiftOp, UnaryOp,
+    Address, BinaryOp, Block, Cond, CountOp, FloatOp, FloatSize, Index, Inst, RoundMode, ShiftOp,
+    UnaryOp,
 }
 use x86_64.reg.{
-    R10, R11, R12, R13, R14, R15, R8, R9, RAX, RBP, RBX, RCX, RDI, RSI, RSP, XMM0, XMM1, XMM15,
+    R10, R11, R12, R13, R14, R15, R8, R9, RAX, RBP, RBX, RCX, RDI, RDX, RSI, RSP, XMM0, XMM1, XMM15,
 }
 
 /// Holds an instruction to its bytes, in hexadecimal.
@@ -432,16 +433,34 @@ test "an operation is of 64 bits" fn(heap: Heap) {
     encodes(heap, Inst.Unary(op: UnaryOp.Idiv, rd: RAX), "idiv rax", "48 f7 f8")
     encodes(heap, Inst.Unary(op: UnaryOp.Idiv, rd: R15), "idiv r15", "49 f7 ff")
     encodes(heap, Inst.Cqo, "cqo", "48 99")
-    encodes(heap, Inst.Shift(op: ShiftOp.Shl, rd: RAX), "shl rax, cl", "48 d3 e0")
-    encodes(heap, Inst.Shift(op: ShiftOp.Shl, rd: R15), "shl r15, cl", "49 d3 e7")
+    encodes(
+        heap,
+        Inst.Shift(op: ShiftOp.Shl, rd: RAX, rn: RCX, by: RDX),
+        "shlx rax, rcx, rdx",
+        "c4 e2 e9 f7 c1",
+    )
+    encodes(
+        heap,
+        Inst.Shift(op: ShiftOp.Shl, rd: RAX, rn: RCX, by: R15),
+        "shlx rax, rcx, r15",
+        "c4 e2 81 f7 c1",
+    )
+    encodes(
+        heap,
+        Inst.Shift(op: ShiftOp.Shr, rd: R15, rn: RAX, by: RCX),
+        "shrx r15, rax, rcx",
+        "c4 62 f3 f7 f8",
+    )
+    encodes(
+        heap,
+        Inst.Shift(op: ShiftOp.Sar, rd: RCX, rn: R15, by: RAX),
+        "sarx rcx, r15, rax",
+        "c4 c2 fa f7 cf",
+    )
     encodes(heap, Inst.ShiftImm(op: ShiftOp.Shl, rd: RAX, by: 2), "shl rax, 2", "48 c1 e0 02")
     encodes(heap, Inst.ShiftImm(op: ShiftOp.Shl, rd: R15, by: 63), "shl r15, 63", "49 c1 e7 3f")
-    encodes(heap, Inst.Shift(op: ShiftOp.Shr, rd: RAX), "shr rax, cl", "48 d3 e8")
-    encodes(heap, Inst.Shift(op: ShiftOp.Shr, rd: R15), "shr r15, cl", "49 d3 ef")
     encodes(heap, Inst.ShiftImm(op: ShiftOp.Shr, rd: RAX, by: 2), "shr rax, 2", "48 c1 e8 02")
     encodes(heap, Inst.ShiftImm(op: ShiftOp.Shr, rd: R15, by: 63), "shr r15, 63", "49 c1 ef 3f")
-    encodes(heap, Inst.Shift(op: ShiftOp.Sar, rd: RAX), "sar rax, cl", "48 d3 f8")
-    encodes(heap, Inst.Shift(op: ShiftOp.Sar, rd: R15), "sar r15, cl", "49 d3 ff")
     encodes(heap, Inst.ShiftImm(op: ShiftOp.Sar, rd: RAX, by: 2), "sar rax, 2", "48 c1 f8 02")
     encodes(heap, Inst.ShiftImm(op: ShiftOp.Sar, rd: R15, by: 63), "sar r15, 63", "49 c1 ff 3f")
 }
@@ -496,291 +515,291 @@ test "a function is called and left" fn(heap: Heap) {
 test "a float is computed with in its own registers" fn(heap: Heap) {
     encodes(
         heap,
-        Inst.Float(op: FloatOp.Add, size: FloatSize.S, rd: XMM0, rn: XMM1),
-        "addss xmm0, xmm1",
-        "f3 0f 58 c1",
+        Inst.Float(op: FloatOp.Add, size: FloatSize.S, rd: XMM0, rn: XMM0, rm: XMM1),
+        "vaddss xmm0, xmm0, xmm1",
+        "c5 fa 58 c1",
     )
     encodes(
         heap,
-        Inst.Float(op: FloatOp.Add, size: FloatSize.S, rd: XMM1, rn: XMM15),
-        "addss xmm1, xmm15",
-        "f3 41 0f 58 cf",
+        Inst.Float(op: FloatOp.Add, size: FloatSize.S, rd: XMM1, rn: XMM1, rm: XMM15),
+        "vaddss xmm1, xmm1, xmm15",
+        "c4 c1 72 58 cf",
     )
     encodes(
         heap,
-        Inst.Float(op: FloatOp.Add, size: FloatSize.S, rd: XMM15, rn: XMM0),
-        "addss xmm15, xmm0",
-        "f3 44 0f 58 f8",
+        Inst.Float(op: FloatOp.Add, size: FloatSize.S, rd: XMM15, rn: XMM15, rm: XMM0),
+        "vaddss xmm15, xmm15, xmm0",
+        "c5 02 58 f8",
     )
     encodes(
         heap,
-        Inst.Float(op: FloatOp.Mul, size: FloatSize.S, rd: XMM0, rn: XMM1),
-        "mulss xmm0, xmm1",
-        "f3 0f 59 c1",
+        Inst.Float(op: FloatOp.Mul, size: FloatSize.S, rd: XMM0, rn: XMM0, rm: XMM1),
+        "vmulss xmm0, xmm0, xmm1",
+        "c5 fa 59 c1",
     )
     encodes(
         heap,
-        Inst.Float(op: FloatOp.Sub, size: FloatSize.S, rd: XMM0, rn: XMM1),
-        "subss xmm0, xmm1",
-        "f3 0f 5c c1",
+        Inst.Float(op: FloatOp.Sub, size: FloatSize.S, rd: XMM0, rn: XMM0, rm: XMM1),
+        "vsubss xmm0, xmm0, xmm1",
+        "c5 fa 5c c1",
     )
     encodes(
         heap,
-        Inst.Float(op: FloatOp.Div, size: FloatSize.S, rd: XMM0, rn: XMM1),
-        "divss xmm0, xmm1",
-        "f3 0f 5e c1",
+        Inst.Float(op: FloatOp.Div, size: FloatSize.S, rd: XMM0, rn: XMM0, rm: XMM1),
+        "vdivss xmm0, xmm0, xmm1",
+        "c5 fa 5e c1",
     )
     encodes(
         heap,
         Inst.Ucomi(size: FloatSize.S, rn: XMM0, rm: XMM1),
-        "ucomiss xmm0, xmm1",
-        "0f 2e c1",
+        "vucomiss xmm0, xmm1",
+        "c5 f8 2e c1",
     )
     encodes(
         heap,
         Inst.Ucomi(size: FloatSize.S, rn: XMM1, rm: XMM15),
-        "ucomiss xmm1, xmm15",
-        "41 0f 2e cf",
+        "vucomiss xmm1, xmm15",
+        "c4 c1 78 2e cf",
     )
     encodes(
         heap,
         Inst.Ucomi(size: FloatSize.S, rn: XMM15, rm: XMM0),
-        "ucomiss xmm15, xmm0",
-        "44 0f 2e f8",
+        "vucomiss xmm15, xmm0",
+        "c5 78 2e f8",
     )
     encodes(
         heap,
         Inst.MovToFp(size: FloatSize.S, rd: XMM0, rn: RAX),
-        "movd xmm0, eax",
-        "66 0f 6e c0",
+        "vmovd xmm0, eax",
+        "c5 f9 6e c0",
     )
     encodes(
         heap,
         Inst.MovFromFp(size: FloatSize.S, rd: RAX, rn: XMM0),
-        "movd eax, xmm0",
-        "66 0f 7e c0",
+        "vmovd eax, xmm0",
+        "c5 f9 7e c0",
     )
     encodes(
         heap,
         Inst.IntToFloat(size: FloatSize.S, rd: XMM0, rn: RAX),
-        "cvtsi2ss xmm0, rax",
-        "f3 48 0f 2a c0",
+        "vcvtsi2ss xmm0, xmm0, rax",
+        "c4 e1 fa 2a c0",
     )
     encodes(
         heap,
         Inst.FloatToInt(size: FloatSize.S, rd: RAX, rn: XMM0),
-        "cvttss2si rax, xmm0",
-        "f3 48 0f 2c c0",
+        "vcvttss2si rax, xmm0",
+        "c4 e1 fa 2c c0",
     )
     encodes(
         heap,
         Inst.MovToFp(size: FloatSize.S, rd: XMM15, rn: RAX),
-        "movd xmm15, eax",
-        "66 44 0f 6e f8",
+        "vmovd xmm15, eax",
+        "c5 79 6e f8",
     )
     encodes(
         heap,
         Inst.MovFromFp(size: FloatSize.S, rd: RAX, rn: XMM15),
-        "movd eax, xmm15",
-        "66 44 0f 7e f8",
+        "vmovd eax, xmm15",
+        "c5 79 7e f8",
     )
     encodes(
         heap,
         Inst.IntToFloat(size: FloatSize.S, rd: XMM15, rn: RAX),
-        "cvtsi2ss xmm15, rax",
-        "f3 4c 0f 2a f8",
+        "vcvtsi2ss xmm15, xmm15, rax",
+        "c4 61 82 2a f8",
     )
     encodes(
         heap,
         Inst.FloatToInt(size: FloatSize.S, rd: RAX, rn: XMM15),
-        "cvttss2si rax, xmm15",
-        "f3 49 0f 2c c7",
+        "vcvttss2si rax, xmm15",
+        "c4 c1 fa 2c c7",
     )
     encodes(
         heap,
         Inst.MovToFp(size: FloatSize.S, rd: XMM0, rn: R15),
-        "movd xmm0, r15d",
-        "66 41 0f 6e c7",
+        "vmovd xmm0, r15d",
+        "c4 c1 79 6e c7",
     )
     encodes(
         heap,
         Inst.MovFromFp(size: FloatSize.S, rd: R15, rn: XMM0),
-        "movd r15d, xmm0",
-        "66 41 0f 7e c7",
+        "vmovd r15d, xmm0",
+        "c4 c1 79 7e c7",
     )
     encodes(
         heap,
         Inst.IntToFloat(size: FloatSize.S, rd: XMM0, rn: R15),
-        "cvtsi2ss xmm0, r15",
-        "f3 49 0f 2a c7",
+        "vcvtsi2ss xmm0, xmm0, r15",
+        "c4 c1 fa 2a c7",
     )
     encodes(
         heap,
         Inst.FloatToInt(size: FloatSize.S, rd: R15, rn: XMM0),
-        "cvttss2si r15, xmm0",
-        "f3 4c 0f 2c f8",
+        "vcvttss2si r15, xmm0",
+        "c4 61 fa 2c f8",
     )
     encodes(
         heap,
         Inst.FloatToFloat(to: FloatSize.S, rd: XMM0, rn: XMM1),
-        "cvtsd2ss xmm0, xmm1",
-        "f2 0f 5a c1",
+        "vcvtsd2ss xmm0, xmm1, xmm1",
+        "c5 f3 5a c1",
     )
     encodes(
         heap,
         Inst.FloatToFloat(to: FloatSize.S, rd: XMM1, rn: XMM15),
-        "cvtsd2ss xmm1, xmm15",
-        "f2 41 0f 5a cf",
+        "vcvtsd2ss xmm1, xmm15, xmm15",
+        "c4 c1 03 5a cf",
     )
     encodes(
         heap,
         Inst.FloatToFloat(to: FloatSize.S, rd: XMM15, rn: XMM0),
-        "cvtsd2ss xmm15, xmm0",
-        "f2 44 0f 5a f8",
+        "vcvtsd2ss xmm15, xmm0, xmm0",
+        "c5 7b 5a f8",
     )
     encodes(
         heap,
-        Inst.Float(op: FloatOp.Add, size: FloatSize.D, rd: XMM0, rn: XMM1),
-        "addsd xmm0, xmm1",
-        "f2 0f 58 c1",
+        Inst.Float(op: FloatOp.Add, size: FloatSize.D, rd: XMM0, rn: XMM0, rm: XMM1),
+        "vaddsd xmm0, xmm0, xmm1",
+        "c5 fb 58 c1",
     )
     encodes(
         heap,
-        Inst.Float(op: FloatOp.Add, size: FloatSize.D, rd: XMM1, rn: XMM15),
-        "addsd xmm1, xmm15",
-        "f2 41 0f 58 cf",
+        Inst.Float(op: FloatOp.Add, size: FloatSize.D, rd: XMM1, rn: XMM1, rm: XMM15),
+        "vaddsd xmm1, xmm1, xmm15",
+        "c4 c1 73 58 cf",
     )
     encodes(
         heap,
-        Inst.Float(op: FloatOp.Add, size: FloatSize.D, rd: XMM15, rn: XMM0),
-        "addsd xmm15, xmm0",
-        "f2 44 0f 58 f8",
+        Inst.Float(op: FloatOp.Add, size: FloatSize.D, rd: XMM15, rn: XMM15, rm: XMM0),
+        "vaddsd xmm15, xmm15, xmm0",
+        "c5 03 58 f8",
     )
     encodes(
         heap,
-        Inst.Float(op: FloatOp.Mul, size: FloatSize.D, rd: XMM0, rn: XMM1),
-        "mulsd xmm0, xmm1",
-        "f2 0f 59 c1",
+        Inst.Float(op: FloatOp.Mul, size: FloatSize.D, rd: XMM0, rn: XMM0, rm: XMM1),
+        "vmulsd xmm0, xmm0, xmm1",
+        "c5 fb 59 c1",
     )
     encodes(
         heap,
-        Inst.Float(op: FloatOp.Sub, size: FloatSize.D, rd: XMM0, rn: XMM1),
-        "subsd xmm0, xmm1",
-        "f2 0f 5c c1",
+        Inst.Float(op: FloatOp.Sub, size: FloatSize.D, rd: XMM0, rn: XMM0, rm: XMM1),
+        "vsubsd xmm0, xmm0, xmm1",
+        "c5 fb 5c c1",
     )
     encodes(
         heap,
-        Inst.Float(op: FloatOp.Div, size: FloatSize.D, rd: XMM0, rn: XMM1),
-        "divsd xmm0, xmm1",
-        "f2 0f 5e c1",
+        Inst.Float(op: FloatOp.Div, size: FloatSize.D, rd: XMM0, rn: XMM0, rm: XMM1),
+        "vdivsd xmm0, xmm0, xmm1",
+        "c5 fb 5e c1",
     )
     encodes(
         heap,
         Inst.Ucomi(size: FloatSize.D, rn: XMM0, rm: XMM1),
-        "ucomisd xmm0, xmm1",
-        "66 0f 2e c1",
+        "vucomisd xmm0, xmm1",
+        "c5 f9 2e c1",
     )
     encodes(
         heap,
         Inst.Ucomi(size: FloatSize.D, rn: XMM1, rm: XMM15),
-        "ucomisd xmm1, xmm15",
-        "66 41 0f 2e cf",
+        "vucomisd xmm1, xmm15",
+        "c4 c1 79 2e cf",
     )
     encodes(
         heap,
         Inst.Ucomi(size: FloatSize.D, rn: XMM15, rm: XMM0),
-        "ucomisd xmm15, xmm0",
-        "66 44 0f 2e f8",
+        "vucomisd xmm15, xmm0",
+        "c5 79 2e f8",
     )
     encodes(
         heap,
         Inst.MovToFp(size: FloatSize.D, rd: XMM0, rn: RAX),
-        "movq xmm0, rax",
-        "66 48 0f 6e c0",
+        "vmovq xmm0, rax",
+        "c4 e1 f9 6e c0",
     )
     encodes(
         heap,
         Inst.MovFromFp(size: FloatSize.D, rd: RAX, rn: XMM0),
-        "movq rax, xmm0",
-        "66 48 0f 7e c0",
+        "vmovq rax, xmm0",
+        "c4 e1 f9 7e c0",
     )
     encodes(
         heap,
         Inst.IntToFloat(size: FloatSize.D, rd: XMM0, rn: RAX),
-        "cvtsi2sd xmm0, rax",
-        "f2 48 0f 2a c0",
+        "vcvtsi2sd xmm0, xmm0, rax",
+        "c4 e1 fb 2a c0",
     )
     encodes(
         heap,
         Inst.FloatToInt(size: FloatSize.D, rd: RAX, rn: XMM0),
-        "cvttsd2si rax, xmm0",
-        "f2 48 0f 2c c0",
+        "vcvttsd2si rax, xmm0",
+        "c4 e1 fb 2c c0",
     )
     encodes(
         heap,
         Inst.MovToFp(size: FloatSize.D, rd: XMM15, rn: RAX),
-        "movq xmm15, rax",
-        "66 4c 0f 6e f8",
+        "vmovq xmm15, rax",
+        "c4 61 f9 6e f8",
     )
     encodes(
         heap,
         Inst.MovFromFp(size: FloatSize.D, rd: RAX, rn: XMM15),
-        "movq rax, xmm15",
-        "66 4c 0f 7e f8",
+        "vmovq rax, xmm15",
+        "c4 61 f9 7e f8",
     )
     encodes(
         heap,
         Inst.IntToFloat(size: FloatSize.D, rd: XMM15, rn: RAX),
-        "cvtsi2sd xmm15, rax",
-        "f2 4c 0f 2a f8",
+        "vcvtsi2sd xmm15, xmm15, rax",
+        "c4 61 83 2a f8",
     )
     encodes(
         heap,
         Inst.FloatToInt(size: FloatSize.D, rd: RAX, rn: XMM15),
-        "cvttsd2si rax, xmm15",
-        "f2 49 0f 2c c7",
+        "vcvttsd2si rax, xmm15",
+        "c4 c1 fb 2c c7",
     )
     encodes(
         heap,
         Inst.MovToFp(size: FloatSize.D, rd: XMM0, rn: R15),
-        "movq xmm0, r15",
-        "66 49 0f 6e c7",
+        "vmovq xmm0, r15",
+        "c4 c1 f9 6e c7",
     )
     encodes(
         heap,
         Inst.MovFromFp(size: FloatSize.D, rd: R15, rn: XMM0),
-        "movq r15, xmm0",
-        "66 49 0f 7e c7",
+        "vmovq r15, xmm0",
+        "c4 c1 f9 7e c7",
     )
     encodes(
         heap,
         Inst.IntToFloat(size: FloatSize.D, rd: XMM0, rn: R15),
-        "cvtsi2sd xmm0, r15",
-        "f2 49 0f 2a c7",
+        "vcvtsi2sd xmm0, xmm0, r15",
+        "c4 c1 fb 2a c7",
     )
     encodes(
         heap,
         Inst.FloatToInt(size: FloatSize.D, rd: R15, rn: XMM0),
-        "cvttsd2si r15, xmm0",
-        "f2 4c 0f 2c f8",
+        "vcvttsd2si r15, xmm0",
+        "c4 61 fb 2c f8",
     )
     encodes(
         heap,
         Inst.FloatToFloat(to: FloatSize.D, rd: XMM0, rn: XMM1),
-        "cvtss2sd xmm0, xmm1",
-        "f3 0f 5a c1",
+        "vcvtss2sd xmm0, xmm1, xmm1",
+        "c5 f2 5a c1",
     )
     encodes(
         heap,
         Inst.FloatToFloat(to: FloatSize.D, rd: XMM1, rn: XMM15),
-        "cvtss2sd xmm1, xmm15",
-        "f3 41 0f 5a cf",
+        "vcvtss2sd xmm1, xmm15, xmm15",
+        "c4 c1 02 5a cf",
     )
     encodes(
         heap,
         Inst.FloatToFloat(to: FloatSize.D, rd: XMM15, rn: XMM0),
-        "cvtss2sd xmm15, xmm0",
-        "f3 44 0f 5a f8",
+        "vcvtss2sd xmm15, xmm0, xmm0",
+        "c5 7a 5a f8",
     )
 }
 
@@ -807,32 +826,32 @@ test "a number is counted, rounded and multiplied" fn(heap: Heap) {
     encodes(
         heap,
         Inst.Sqrt(size: FloatSize.S, rd: XMM0, rn: XMM1),
-        "sqrtss xmm0, xmm1",
-        "f3 0f 51 c1",
+        "vsqrtss xmm0, xmm1, xmm1",
+        "c5 f2 51 c1",
     )
     encodes(
         heap,
         Inst.Sqrt(size: FloatSize.D, rd: XMM15, rn: XMM0),
-        "sqrtsd xmm15, xmm0",
-        "f2 44 0f 51 f8",
+        "vsqrtsd xmm15, xmm0, xmm0",
+        "c5 7b 51 f8",
     )
     encodes(
         heap,
         Inst.Round(mode: RoundMode.Down, size: FloatSize.S, rd: XMM0, rn: XMM1),
-        "roundss xmm0, xmm1, 9",
-        "66 0f 3a 0a c1 09",
+        "vroundss xmm0, xmm1, xmm1, 9",
+        "c4 e3 71 0a c1 09",
     )
     encodes(
         heap,
         Inst.Round(mode: RoundMode.Up, size: FloatSize.D, rd: XMM15, rn: XMM0),
-        "roundsd xmm15, xmm0, 10",
-        "66 44 0f 3a 0b f8 0a",
+        "vroundsd xmm15, xmm0, xmm0, 10",
+        "c4 63 79 0b f8 0a",
     )
     encodes(
         heap,
         Inst.Round(mode: RoundMode.TowardZero, size: FloatSize.D, rd: XMM0, rn: XMM15),
-        "roundsd xmm0, xmm15, 11",
-        "66 41 0f 3a 0b c7 0b",
+        "vroundsd xmm0, xmm15, xmm15, 11",
+        "c4 c3 01 0b c7 0b",
     )
     encodes(
         heap,
@@ -947,44 +966,91 @@ test "a register is tested and multiplied by a number" fn(heap: Heap) {
 }
 
 test "a float and 16 bytes move between a register and a place" fn(heap: Heap) {
-    encodes(heap, Inst.MovFp(rd: XMM1, rn: XMM15), "movaps xmm1, xmm15", "41 0f 28 cf")
-    encodes(heap, Inst.MovFp(rd: XMM15, rn: XMM1), "movaps xmm15, xmm1", "44 0f 28 f9")
+    encodes(heap, Inst.MovFp(rd: XMM1, rn: XMM15), "vmovaps xmm1, xmm15", "c5 78 29 f9")
+    encodes(heap, Inst.MovFp(rd: XMM15, rn: XMM1), "vmovaps xmm15, xmm1", "c5 78 28 f9")
     encodes(
         heap,
         Inst.LoadFp(size: FloatSize.S, rd: XMM1, from: Address.past(RSP, 4)),
-        "movss xmm1, dword ptr [rsp + 4]",
-        "f3 0f 10 4c 24 04",
+        "vmovss xmm1, dword ptr [rsp + 4]",
+        "c5 fa 10 4c 24 04",
     )
     encodes(
         heap,
         Inst.LoadFp(size: FloatSize.D, rd: XMM15, from: at(R13, RAX, 8, 0)),
-        "movsd xmm15, qword ptr [r13 + 8*rax]",
-        "f2 45 0f 10 7c c5 00",
+        "vmovsd xmm15, qword ptr [r13 + 8*rax]",
+        "c4 41 7b 10 7c c5 00",
     )
     encodes(
         heap,
         Inst.StoreFp(size: FloatSize.S, rn: XMM15, to: Address.past(R12, 0)),
-        "movss dword ptr [r12], xmm15",
-        "f3 45 0f 11 3c 24",
+        "vmovss dword ptr [r12], xmm15",
+        "c4 41 7a 11 3c 24",
     )
     encodes(
         heap,
         Inst.StoreFp(size: FloatSize.D, rn: XMM0, to: Address.past(RDI, -8)),
-        "movsd qword ptr [rdi - 8], xmm0",
-        "f2 0f 11 47 f8",
+        "vmovsd qword ptr [rdi - 8], xmm0",
+        "c5 fb 11 47 f8",
     )
     encodes(
         heap,
-        Inst.LoadBlock(rd: XMM15, from: at(RSI, R11, 1, 0)),
-        "movups xmm15, xmmword ptr [rsi + r11]",
-        "46 0f 10 3c 1e",
+        Inst.LoadBlock(block: Block.B16, rd: XMM15, from: at(RSI, R11, 1, 0)),
+        "vmovups xmm15, xmmword ptr [rsi + r11]",
+        "c4 21 78 10 3c 1e",
     )
     encodes(
         heap,
-        Inst.StoreBlock(rn: XMM15, to: Address.past(R8, 256)),
-        "movups xmmword ptr [r8 + 0x100], xmm15",
-        "45 0f 11 b8 00 01 00 00",
+        Inst.StoreBlock(block: Block.B16, rn: XMM15, to: Address.past(R8, 256)),
+        "vmovups xmmword ptr [r8 + 0x100], xmm15",
+        "c4 41 78 11 b8 00 01 00 00",
     )
-    encodes(heap, Inst.XorFp(rd: XMM0, rn: XMM0), "xorps xmm0, xmm0", "0f 57 c0")
-    encodes(heap, Inst.XorFp(rd: XMM1, rn: XMM15), "xorps xmm1, xmm15", "41 0f 57 cf")
+    encodes(
+        heap,
+        Inst.XorFp(rd: XMM0, rn: XMM0, rm: XMM0),
+        "vxorps xmm0, xmm0, xmm0",
+        "c5 f8 57 c0",
+    )
+    encodes(
+        heap,
+        Inst.XorFp(rd: XMM1, rn: XMM15, rm: XMM15),
+        "vxorps xmm1, xmm15, xmm15",
+        "c4 c1 00 57 cf",
+    )
+    encodes(
+        heap,
+        Inst.Float(op: FloatOp.Sub, size: FloatSize.D, rd: XMM0, rn: XMM15, rm: XMM1),
+        "vsubsd xmm0, xmm15, xmm1",
+        "c5 83 5c c1",
+    )
+    encodes(
+        heap,
+        Inst.XorFp(rd: XMM15, rn: XMM1, rm: XMM0),
+        "vxorps xmm15, xmm1, xmm0",
+        "c5 70 57 f8",
+    )
+    encodes(
+        heap,
+        Inst.LoadBlock(block: Block.B32, rd: XMM15, from: Address.past(RAX, 32)),
+        "vmovups ymm15, ymmword ptr [rax + 32]",
+        "c5 7c 10 78 20",
+    )
+    encodes(
+        heap,
+        Inst.LoadBlock(block: Block.B32, rd: XMM0, from: at(R9, R10, 8, 64)),
+        "vmovups ymm0, ymmword ptr [r9 + 8*r10 + 64]",
+        "c4 81 7c 10 44 d1 40",
+    )
+    encodes(
+        heap,
+        Inst.StoreBlock(block: Block.B32, rn: XMM15, to: Address.past(R13, 0)),
+        "vmovups ymmword ptr [r13], ymm15",
+        "c4 41 7c 11 7d 00",
+    )
+    encodes(
+        heap,
+        Inst.StoreBlock(block: Block.B32, rn: XMM1, to: Address.past(RBX, 0)),
+        "vmovups ymmword ptr [rbx], ymm1",
+        "c5 fc 11 0b",
+    )
+    encodes(heap, Inst.ZeroUpper, "vzeroupper", "c5 f8 77")
 }

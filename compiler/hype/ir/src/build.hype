@@ -1145,6 +1145,11 @@ impl Building {
                 self.push(Op.AtomicStore(at:, value:), Class.Nothing).drop()
                 return Ok(true)
             },
+            .AtomicSwap => {
+                let at = self.scalar(args[0]).value
+                let new = self.scalar(args[1]).value
+                self.push(Op.AtomicSwap(at:, new:), Class.Word)
+            },
             .AtomicCompareSwap => {
                 let at = self.scalar(args[0]).value
                 let old = self.scalar(args[1]).value

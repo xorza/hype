@@ -7,7 +7,7 @@ use ir.inst
 use reg.{FpReg, Reg}
 use syntax.number_type.FloatType
 use width.Width
-use x86_64.encoding.{Encoding, is_imm32, is_short}
+use x86_64.encoding.{Encoding, Prefix, Size, Table, Vex, is_imm32, is_short}
 
 /// One x86-64 instruction, of the forms the backend writes. Every register is read as 64 bits
 /// unless a form says otherwise. The opcodes are those of Intel's
@@ -48,8 +48,8 @@ pub(parent) enum Inst {
     Unary(op: UnaryOp, rd: Reg),
     /// `cqo`: `rdx` is the sign of `rax` in every bit.
     Cqo,
-    /// A shift by the low six bits of `rcx`.
-    Shift(op: ShiftOp, rd: Reg),
+    /// `shlx`, `shrx` and `sarx`: `rn` shifted by the low six bits of `by`, with no flag changed.
+    Shift(op: ShiftOp, rd: Reg, rn: Reg, by: Reg),
     /// A shift by a number below 64.
     ShiftImm(op: ShiftOp, rd: Reg, by: u64),
     /// `setcc`: the low byte is 1 where the condition holds and 0 where not. The rest is kept.
@@ -85,40 +85,68 @@ pub(parent) enum Inst {
     /// `xgetbv`: the low half of what the system switched on of what `rcx` says is in `rax`, and the
     /// high one in `rdx`.
     Xgetbv,
-    /// `movd` and `movq`: a general register's bits to a floating-point one.
+    /// `vmovd` and `vmovq`: a general register's bits to a floating-point one.
     MovToFp(size: FloatSize, rd: FpReg, rn: Reg),
-    /// `movd` and `movq`: a floating-point register's bits to a general one, the rest zero.
+    /// `vmovd` and `vmovq`: a floating-point register's bits to a general one, the rest zero.
     MovFromFp(size: FloatSize, rd: Reg, rn: FpReg),
-    /// `op rd, rn`: `rd` is the first operand and the result.
-    Float(op: FloatOp, size: FloatSize, rd: FpReg, rn: FpReg),
-    /// `sqrtss` and `sqrtsd`.
+    /// `rd = rn op rm`, as of each one below the form with three registers: the older one with two
+    /// waits, on some processors, where the upper half of a register is not zero.
+    Float(op: FloatOp, size: FloatSize, rd: FpReg, rn: FpReg, rm: FpReg),
+    /// `vsqrtss` and `vsqrtsd`.
     Sqrt(size: FloatSize, rd: FpReg, rn: FpReg),
-    /// `roundss` and `roundsd`: to a whole number, with no exception for one that is none.
+    /// `vroundss` and `vroundsd`: to a whole number, with no exception for one that is none.
     Round(mode: RoundMode, size: FloatSize, rd: FpReg, rn: FpReg),
     /// `vfmadd213ss` and `vfmadd213sd`: `rd = rd * rn + rm`, rounded once.
     MulAdd(size: FloatSize, rd: FpReg, rn: FpReg, rm: FpReg),
     /// `vfmadd231ss` and `vfmadd231sd`: `rd = rn * rm + rd`, rounded once.
     AddMul(size: FloatSize, rd: FpReg, rn: FpReg, rm: FpReg),
-    /// `ucomiss` and `ucomisd`: the flags of an unsigned comparison of two floats, all three
+    /// `vucomiss` and `vucomisd`: the flags of an unsigned comparison of two floats, all three
     /// of zero, parity and carry set where one is a NaN.
     Ucomi(size: FloatSize, rn: FpReg, rm: FpReg),
-    /// `cvtsi2ss` and `cvtsi2sd`: the float nearest the signed 64-bit integer.
+    /// `vcvtsi2ss` and `vcvtsi2sd`: the float nearest the signed 64-bit integer.
     IntToFloat(size: FloatSize, rd: FpReg, rn: Reg),
-    /// `cvttss2si` and `cvttsd2si`: the signed 64-bit integer of a float with its fraction
+    /// `vcvttss2si` and `vcvttsd2si`: the signed 64-bit integer of a float with its fraction
     /// dropped.
     FloatToInt(size: FloatSize, rd: Reg, rn: FpReg),
-    /// `cvtsd2ss` and `cvtss2sd`: the float of the size `to` nearest that of the other size.
+    /// `vcvtsd2ss` and `vcvtss2sd`: the float of the size `to` nearest that of the other size.
     FloatToFloat(to: FloatSize, rd: FpReg, rn: FpReg),
-    /// `movaps`: the whole of a floating-point register.
+    /// `vmovaps`: the low 16 bytes of a floating-point register.
     MovFp(rd: FpReg, rn: FpReg),
-    /// `movss` and `movsd` from a place, the rest of the register zero, and to one.
+    /// `vmovss` and `vmovsd` from a place, the rest of the register zero, and to one.
     LoadFp(size: FloatSize, rd: FpReg, from: Address),
     StoreFp(size: FloatSize, rn: FpReg, to: Address),
-    /// `movups`: 16 bytes from a place, and to one.
-    LoadBlock(rd: FpReg, from: Address),
-    StoreBlock(rn: FpReg, to: Address),
-    /// `xorps rd, rn`.
-    XorFp(rd: FpReg, rn: FpReg),
+    /// `vmovups`: 16 bytes or 32 from a place, and to one.
+    LoadBlock(block: Block, rd: FpReg, from: Address),
+    StoreBlock(block: Block, rn: FpReg, to: Address),
+    /// `vzeroupper`: the upper half of every floating-point register is zero.
+    ZeroUpper,
+    /// `vxorps`: `rd = rn ^ rm`.
+    XorFp(rd: FpReg, rn: FpReg, rm: FpReg),
+}
+
+/// An instruction on the whole of a floating-point register.
+fn packed(opcode: u8) -> Vex {
+    Vex(table: Table.X0f, prefix: Prefix.Nothing, opcode:)
+}
+
+/// How much one instruction copies.
+@derive(Copy, Eq)
+pub(parent) enum Block { B16, B32 }
+
+impl Block {
+    pub(parent) fn bytes(self: Self) -> u64 {
+        match self {
+            .B16 => 16,
+            .B32 => 32,
+        }
+    }
+
+    fn size(self: Self) -> Size {
+        match self {
+            .B16 => Size.Least,
+            .B32 => Size.Long,
+        }
+    }
 }
 
 /// A count of the bits of a register.
@@ -358,11 +386,20 @@ impl FloatSize {
         }
     }
 
-    /// The prefix that tells the size of an instruction on one float.
-    fn prefix(self: Self) -> u8 {
+    /// An instruction on one float of this size.
+    fn scalar(self: Self, opcode: u8) -> Vex {
+        let prefix = match self {
+            .S => Prefix.XF3,
+            .D => Prefix.XF2,
+        }
+        Vex(table: Table.X0f, prefix:, opcode:)
+    }
+
+    /// The bit that tells the size where the prefix does not.
+    fn of_general(self: Self) -> Size {
         match self {
-            .S => 0xf3,
-            .D => 0xf2,
+            .S => Size.Least,
+            .D => Size.Wide,
         }
     }
 }
@@ -485,7 +522,15 @@ impl Inst {
                 out.byte(0x48)
                 out.byte(0x99)
             },
-            .Shift(op:, rd:) => out.reg(true, 0xd3, op.number(), rd.number),
+            .Shift(op:, rd:, rn:, by:) => {
+                let prefix = match op {
+                    .Shl => Prefix.X66,
+                    .Shr => Prefix.XF2,
+                    .Sar => Prefix.XF3,
+                }
+                let of = Vex(table: Table.X0f38, prefix:, opcode: 0xf7)
+                out.vex(of, Size.Wide, rd.number, by.number, rn.number)
+            },
             .ShiftImm(op:, rd:, by:) => {
                 assert(by < 64)
                 out.reg(true, 0xc1, op.number(), rd.number)
@@ -545,72 +590,84 @@ impl Inst {
                 out.byte(0xd0)
             },
             .MovToFp(size:, rd:, rn:) => {
-                out.byte(0x66)
-                out.reg2(size == FloatSize.D, 0x6e, rd.number, rn.number)
+                let of = Vex(table: Table.X0f, prefix: Prefix.X66, opcode: 0x6e)
+                out.vex(of, size.of_general(), rd.number, 0, rn.number)
             },
             .MovFromFp(size:, rd:, rn:) => {
-                out.byte(0x66)
-                out.reg2(size == FloatSize.D, 0x7e, rn.number, rd.number)
+                let of = Vex(table: Table.X0f, prefix: Prefix.X66, opcode: 0x7e)
+                out.vex(of, size.of_general(), rn.number, 0, rd.number)
             },
-            .Float(op:, size:, rd:, rn:) => {
-                out.byte(size.prefix())
-                out.reg2(false, op.opcode(), rd.number, rn.number)
+            .Float(op:, size:, rd:, rn:, rm:) => {
+                out.vex(size.scalar(op.opcode()), Size.Least, rd.number, rn.number, rm.number)
             },
             .Sqrt(size:, rd:, rn:) => {
-                out.byte(size.prefix())
-                out.reg2(false, 0x51, rd.number, rn.number)
+                out.vex(size.scalar(0x51), Size.Least, rd.number, rn.number, rn.number)
             },
             .Round(mode:, size:, rd:, rn:) => {
-                out.byte(0x66)
-                out.rex(false, rd.number, rn.number, false)
-                out.opcode2(0x3a)
-                out.byte(match size {
+                let opcode: u8 = match size {
                     .S => 0x0a,
                     .D => 0x0b,
-                })
-                out.direct(rd.number, rn.number)
+                }
+                let of = Vex(table: Table.X0f3a, prefix: Prefix.X66, opcode:)
+                out.vex(of, Size.Least, rd.number, rn.number, rn.number)
                 out.byte(mode.number())
             },
             .MulAdd(size:, rd:, rn:, rm:) => {
-                out.fused(size == FloatSize.D, 0xa9, rd.number, rn.number, rm.number)
+                let of = Vex(table: Table.X0f38, prefix: Prefix.X66, opcode: 0xa9)
+                out.vex(of, size.of_general(), rd.number, rn.number, rm.number)
             },
             .AddMul(size:, rd:, rn:, rm:) => {
-                out.fused(size == FloatSize.D, 0xb9, rd.number, rn.number, rm.number)
+                let of = Vex(table: Table.X0f38, prefix: Prefix.X66, opcode: 0xb9)
+                out.vex(of, size.of_general(), rd.number, rn.number, rm.number)
             },
             .Ucomi(size:, rn:, rm:) => {
-                if size == FloatSize.D {
-                    out.byte(0x66)
+                let prefix = match size {
+                    .S => Prefix.Nothing,
+                    .D => Prefix.X66,
                 }
-                out.reg2(false, 0x2e, rn.number, rm.number)
+                let of = Vex(table: Table.X0f, prefix:, opcode: 0x2e)
+                out.vex(of, Size.Least, rn.number, 0, rm.number)
             },
             .IntToFloat(size:, rd:, rn:) => {
-                out.byte(size.prefix())
-                out.reg2(true, 0x2a, rd.number, rn.number)
+                out.vex(size.scalar(0x2a), Size.Wide, rd.number, rd.number, rn.number)
             },
             .FloatToInt(size:, rd:, rn:) => {
-                out.byte(size.prefix())
-                out.reg2(true, 0x2c, rd.number, rn.number)
+                out.vex(size.scalar(0x2c), Size.Wide, rd.number, 0, rn.number)
             },
             .FloatToFloat(to:, rd:, rn:) => {
                 // The prefix is of the size it is converted from.
-                out.byte(match to {
-                    .S => FloatSize.D.prefix(),
-                    .D => FloatSize.S.prefix(),
-                })
-                out.reg2(false, 0x5a, rd.number, rn.number)
+                let from = match to {
+                    .S => FloatSize.D,
+                    .D => FloatSize.S,
+                }
+                out.vex(from.scalar(0x5a), Size.Least, rd.number, rn.number, rn.number)
             },
-            .MovFp(rd:, rn:) => out.reg2(false, 0x28, rd.number, rn.number),
+            // As a store, `rn` is where a prefix of two bytes holds its high bit.
+            .MovFp(rd:, rn:) => if rn.number >= 8 && rd.number < 8 {
+                out.vex(packed(0x29), Size.Least, rn.number, 0, rd.number)
+            } else {
+                out.vex(packed(0x28), Size.Least, rd.number, 0, rn.number)
+            },
             .LoadFp(size:, rd:, from:) => {
-                out.byte(size.prefix())
-                out.mem2(0x10, rd.number, from)
+                out.vex_at(size.scalar(0x10), Size.Least, rd.number, from)
             },
             .StoreFp(size:, rn:, to:) => {
-                out.byte(size.prefix())
-                out.mem2(0x11, rn.number, to)
+                out.vex_at(size.scalar(0x11), Size.Least, rn.number, to)
             },
-            .LoadBlock(rd:, from:) => out.mem2(0x10, rd.number, from),
-            .StoreBlock(rn:, to:) => out.mem2(0x11, rn.number, to),
-            .XorFp(rd:, rn:) => out.reg2(false, 0x57, rd.number, rn.number),
+            .LoadBlock(block:, rd:, from:) => {
+                out.vex_at(packed(0x10), block.size(), rd.number, from)
+            },
+            .StoreBlock(block:, rn:, to:) => {
+                out.vex_at(packed(0x11), block.size(), rn.number, to)
+            },
+            .ZeroUpper => {
+                out.byte(0xc5)
+                out.byte(0xf8)
+                out.byte(0x77)
+            },
+            .XorFp(rd:, rn:, rm:) => {
+                out.vex(packed(0x57), Size.Least, rd.number, rn.number, rm.number)
+            },
         }
     }
 }

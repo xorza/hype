@@ -1589,6 +1589,7 @@ impl Lowerer {
             .Syscall |
             .AtomicLoad |
             .AtomicStore |
+            .AtomicSwap |
             .AtomicCompareSwap |
             .Lock |
             .Unlock |

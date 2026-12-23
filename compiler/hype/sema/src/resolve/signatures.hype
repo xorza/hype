@@ -451,6 +451,12 @@ pub(parent) fn intrinsic(
                 program.types[ret] == TyKind.Unit &&
                 safety == Safety.Unsafe
         },
+        .AtomicSwap, None => {
+            generics.is_empty() &&
+                params == &[word_ptr, word] &&
+                ret == word &&
+                safety == Safety.Unsafe
+        },
         .AtomicCompareSwap, None => {
             generics.is_empty() &&
                 params == &[word_ptr, word, word] &&

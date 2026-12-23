@@ -57,11 +57,11 @@ pub(parent) enum Inst {
     Ldar(rt: Reg, base: Reg),
     /// `stlr`: written after all an earlier instruction read or wrote.
     Stlr(rt: Reg, base: Reg),
-    /// `ldaxr`: as `ldar`, and this processor watches the place.
-    Ldaxr(rt: Reg, base: Reg),
-    /// `stlxr`: as `stlr` where no other wrote to the place since the `ldaxr` of it, and `status`
-    /// is 0; else it writes nothing and `status` is 1. It is none of the other two.
-    Stlxr(status: Reg, rt: Reg, base: Reg),
+    /// `swpal`: the 64 bits at an address are `rs`, and `rt` what they were, ordered as `ldar` and `stlr`
+    /// are. ARMv8.1 has it and the one below.
+    Swpal(rs: Reg, rt: Reg, base: Reg),
+    /// `casal`: the 64 bits at an address are `rt` where they were `rs`, and `rs` is what they were.
+    Casal(rs: Reg, rt: Reg, base: Reg),
     /// `stp rt, rt2, [base, #offset]!`: the base moves by the offset, a multiple of 8 from
     /// -512 to 504, then holds the pair.
     StpPre(rt: Reg, rt2: Reg, base: Reg, offset: i64),
@@ -585,12 +585,8 @@ impl Inst {
                 fp(rt),
             .Ldar(rt:, base:) => 0xc8df_fc00 | moved(rt, base),
             .Stlr(rt:, base:) => 0xc89f_fc00 | moved(rt, base),
-            .Ldaxr(rt:, base:) => 0xc85f_fc00 | moved(rt, base),
-            .Stlxr(status:, rt:, base:) => {
-                assert(status != rt)
-                assert(status != base)
-                0xc800_fc00 | or_zr(status) << 16 | moved(rt, base)
-            },
+            .Swpal(rs:, rt:, base:) => 0xf8e0_8000 | or_zr(rs) << 16 | moved(rt, base),
+            .Casal(rs:, rt:, base:) => 0xc8e0_fc00 | or_zr(rs) << 16 | moved(rt, base),
             .StpPre(rt:, rt2:, base:, offset:) => 0xa980_0000 |
                 pair_of(rt2, offset) |
                 moved(rt, base),

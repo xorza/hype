@@ -791,6 +791,7 @@ impl<M: MacroAssembler> Emitter<'_, M> {
                     Some(
                         atomic @ (Intrinsic::AtomicLoad
                         | Intrinsic::AtomicStore
+                        | Intrinsic::AtomicSwap
                         | Intrinsic::AtomicCompareSwap),
                     ) => self.atomic(atomic, mir.operands(args), dest),
                     _ => self.call(callee, mir.operands(args), dest)?,
@@ -858,7 +859,7 @@ impl<M: MacroAssembler> Emitter<'_, M> {
         Ok(())
     }
 
-    /// `atomic_load`, `atomic_store` or `atomic_compare_swap`, of `args`, whose first is where.
+    /// `atomic_load`, or another of the four, of `args`, whose first is where.
     fn atomic(&mut self, atomic: Intrinsic, args: &[Operand], dest: Place) {
         self.operand(args[0], M::TO);
         match atomic {
@@ -867,6 +868,10 @@ impl<M: MacroAssembler> Emitter<'_, M> {
                 self.operand(args[1], M::LHS);
                 self.asm.atomic_store();
                 return;
+            }
+            Intrinsic::AtomicSwap => {
+                self.operand(args[1], M::LHS);
+                self.asm.atomic_swap();
             }
             _ => {
                 self.operand(args[1], M::LHS);

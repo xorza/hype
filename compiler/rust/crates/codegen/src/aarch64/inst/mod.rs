@@ -75,11 +75,11 @@ pub(crate) enum Inst {
     Ldar { rt: Reg, base: Reg },
     /// `stlr`: written after all an earlier instruction read or wrote.
     Stlr { rt: Reg, base: Reg },
-    /// `ldaxr`: as `ldar`, and this processor watches the place.
-    Ldaxr { rt: Reg, base: Reg },
-    /// `stlxr`: as `stlr` where no other wrote to the place since the `ldaxr` of it, and `status`
-    /// is 0; else it writes nothing and `status` is 1. It is none of the other two.
-    Stlxr { status: Reg, rt: Reg, base: Reg },
+    /// `swpal`: the 64 bits at an address are `rs`, and `rt` what they were, ordered as `ldar` and `stlr`
+    /// are. ARMv8.1 has it and the one below.
+    Swpal { rs: Reg, rt: Reg, base: Reg },
+    /// `casal`: the 64 bits at an address are `rt` where they were `rs`, and `rs` is what they were.
+    Casal { rs: Reg, rt: Reg, base: Reg },
     /// `stp rt, rt2, [base, #offset]!`: the base moves by the offset, a multiple of 8 from
     /// -512 to 504, then holds the pair.
     StpPre {
@@ -482,11 +482,11 @@ impl Inst {
             }
             Self::Ldar { rt, base } => 0xc8df_fc00 | (base.or_sp() << 5) | rt.or_zr(),
             Self::Stlr { rt, base } => 0xc89f_fc00 | (base.or_sp() << 5) | rt.or_zr(),
-            Self::Ldaxr { rt, base } => 0xc85f_fc00 | (base.or_sp() << 5) | rt.or_zr(),
-            Self::Stlxr { status, rt, base } => {
-                assert_ne!(status, rt, "the status is apart from what is written");
-                assert_ne!(status, base, "the status is apart from the address");
-                0xc800_fc00 | (status.or_zr() << 16) | (base.or_sp() << 5) | rt.or_zr()
+            Self::Swpal { rs, rt, base } => {
+                0xf8e0_8000 | (rs.or_zr() << 16) | (base.or_sp() << 5) | rt.or_zr()
+            }
+            Self::Casal { rs, rt, base } => {
+                0xc8e0_fc00 | (rs.or_zr() << 16) | (base.or_sp() << 5) | rt.or_zr()
             }
             Self::StpPre {
                 rt,

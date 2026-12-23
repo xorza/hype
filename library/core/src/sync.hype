@@ -1,7 +1,6 @@
 //! What several threads change through a `&`.
 
-use atomic.atomic_swap
-use intrinsics.{atomic_compare_swap, atomic_load, atomic_store, lock, unlock}
+use intrinsics.{atomic_compare_swap, atomic_load, atomic_store, atomic_swap, lock, unlock}
 use marker.{Copy, Send, Sync}
 use ops.{AddAssign, SubAssign}
 

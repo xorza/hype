@@ -140,6 +140,7 @@ export fn has_effect(function: &Function, op: Op) -> bool {
         // It is ordered with what other threads do.
         .AtomicLoad(..) |
         .AtomicStore(..) |
+        .AtomicSwap(..) |
         .AtomicCompareSwap(..) |
         .Check(..) |
         .Call(..) |

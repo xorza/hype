@@ -186,6 +186,7 @@ impl Writer {
             // What another thread did before is seen after it.
             .AtomicLoad(..) |
             .AtomicStore(..) |
+            .AtomicSwap(..) |
             .AtomicCompareSwap(..) |
             .Call(..) |
             .Syscall(..) => self.write(None),

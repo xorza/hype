@@ -26,6 +26,16 @@ compilers share, the runtime, the data and the systems' conventions, is
 - **Functions and loops begin at multiples of 16 bytes on x86-64**, as
   [LLVM has them](https://github.com/llvm/llvm-project/blob/main/llvm/lib/Target/X86/X86ISelLowering.cpp), or a change here
   makes a loop there slower by a third. On aarch64 functions alone, as no such processor was measured.
+- **A program asks the processor before all else**, `cpuid` for each part of x86-64-v3 or Linux for the atomics of ARMv8.1,
+  and says what is lacking, by instructions every processor of the kind has. macOS is asked nothing, as every Mac that runs
+  the program has them. The one in Rust asks nothing, as it builds this compiler alone.
+- **The rest is code for that floor**, each choice [measured](../../../docs/research/2026-12-23-processor-core-source-text.md):
+  a shift by a register takes any, by `shlx` and its like, and no longer `rcx`; a copy goes 32 bytes at a time; an atomic
+  operation on aarch64 is one instruction, `casal` or `swpal`. Refused: loops made into vectors, for nothing in a compiler.
+- **Every float instruction on x86-64 has the form with three registers**, so none waits for the upper half of a register
+  that a copy wrote, and only a call of the system's library clears those halves first. Refused: clearing them before every
+  call and return, as [LLVM](https://github.com/llvm/llvm-project/blob/main/llvm/lib/Target/X86/X86VZeroUpper.cpp) does for
+  callers that may have the older form, which no function here has.
 - **The blocks are written in the form's order.** Refused, as
   [measured](../../../docs/research/2026-12-23-optimizing-backend.md#what-was-left-after-inlining): those that panic after
   all others, for no gain, and a loop's test after its body, for 0.5%.

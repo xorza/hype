@@ -3,13 +3,12 @@
 
 @when(target.os == Os.Linux) module
 
-use core.atomic.atomic_swap
 use core.io_error.IoError
 use core.ptr.from_address
 use core.target
 use core.target.Os
 use fs.OpenMode
-use intrinsics.{atomic_compare_swap, atomic_load, atomic_store, clone, syscall}
+use intrinsics.{atomic_compare_swap, atomic_load, atomic_store, atomic_swap, clone, syscall}
 use platform.buffer.{SIZE, new_buffer}
 use platform.posix
 

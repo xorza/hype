@@ -23,6 +23,11 @@ is in `src/lib.rs`, the language in `DESIGN.md`.
   taking it unchecked, which turns into errors later in code that was called correct.
 - **`?`, `else`, `catch`, `fail` and `for` are made of other `Hir`**, so no later stage knows
   them. Refused: a node for each, which every later stage would learn.
+- **What a number has, `wrapping_add` or `sqrt`, the checker gives**, as an operator of the `Hir`. Refused: functions of
+  `core`, as an `impl` block names one type and there are 130 integer types; a trait of the integers with an intrinsic
+  behind each, two ways to say what one operator does.
+- **A float's functions are computed here from whole numbers**, as `core` in Rust has none of them, and a test holds them to
+  the standard library's on edges and on a fixed run of numbers. The compiler in Hype has the functions themselves.
 - **Whether a returned value is wrapped is asked before it is held to the return type**, by a check that
   binds nothing. Refused: holding it first, whose failure has already bound a literal to the wrong
   level.

@@ -71,10 +71,12 @@ pub enum Intrinsic {
     /// f: usize) -> isize`: Linux's system call `number`.
     Syscall,
     /// `unsafe fn atomic_load(from: *mut u64) -> u64`: the number there, read at once. It and the
-    /// two after it run in one order for every thread, C++'s sequentially consistent one.
+    /// three after it run in one order for every thread, C++'s sequentially consistent one.
     AtomicLoad,
     /// `unsafe fn atomic_store(to: *mut u64, value: u64)`: `value` goes there at once.
     AtomicStore,
+    /// `unsafe fn atomic_swap(at: *mut u64, new: u64) -> u64`: what is there, and `new` in its place.
+    AtomicSwap,
     /// `unsafe fn atomic_compare_swap(at: *mut u64, expected: u64, new: u64) -> u64`: what is
     /// there, and `new` in its place where that is `expected`, with nothing between the two.
     AtomicCompareSwap,
@@ -148,6 +150,7 @@ impl Intrinsic {
             (None, "syscall") => Self::Syscall,
             (None, "atomic_load") => Self::AtomicLoad,
             (None, "atomic_store") => Self::AtomicStore,
+            (None, "atomic_swap") => Self::AtomicSwap,
             (None, "atomic_compare_swap") => Self::AtomicCompareSwap,
             (None, "lock") => Self::Lock,
             (None, "unlock") => Self::Unlock,
@@ -224,6 +227,7 @@ impl Intrinsic {
             }
             Self::AtomicLoad => "unsafe fn atomic_load(from: *mut u64) -> u64",
             Self::AtomicStore => "unsafe fn atomic_store(to: *mut u64, value: u64)",
+            Self::AtomicSwap => "unsafe fn atomic_swap(at: *mut u64, new: u64) -> u64",
             Self::AtomicCompareSwap => {
                 "unsafe fn atomic_compare_swap(at: *mut u64, expected: u64, new: u64) -> u64"
             }
@@ -279,6 +283,7 @@ impl Intrinsic {
             Self::Syscall
                 | Self::AtomicLoad
                 | Self::AtomicStore
+                | Self::AtomicSwap
                 | Self::AtomicCompareSwap
                 | Self::Lock
                 | Self::Unlock
@@ -378,6 +383,7 @@ mod tests {
             ("panic_end", Intrinsic::PanicEnd),
             ("atomic_load", Intrinsic::AtomicLoad),
             ("atomic_store", Intrinsic::AtomicStore),
+            ("atomic_swap", Intrinsic::AtomicSwap),
             ("atomic_compare_swap", Intrinsic::AtomicCompareSwap),
             ("lock", Intrinsic::Lock),
             ("unlock", Intrinsic::Unlock),

@@ -449,6 +449,12 @@ impl Resolver<'_> {
                     && program.types[ret] == TyKind::Unit
                     && safety == Safety::Unsafe
             }
+            (Intrinsic::AtomicSwap, None) => {
+                generics.is_empty()
+                    && *params == [word_ptr, word]
+                    && ret == word
+                    && safety == Safety::Unsafe
+            }
             (Intrinsic::AtomicCompareSwap, None) => {
                 generics.is_empty()
                     && *params == [word_ptr, word, word]

@@ -1315,6 +1315,13 @@ impl Machine {
                 let at = self.word(program, mir, locals, args[0])?;
                 self.memory.write(at, 8, number(self, 1)?)
             }
+            Intrinsic::AtomicSwap => {
+                let at = self.word(program, mir, locals, args[0])?;
+                let found = self.memory.read(at, 8)?;
+                self.memory.write(at, 8, number(self, 1)?)?;
+                let to = self.place(program, mir, locals, dest)?;
+                self.memory.write(to.at, 8, found)
+            }
             Intrinsic::AtomicCompareSwap => {
                 let at = self.word(program, mir, locals, args[0])?;
                 let found = self.memory.read(at, 8)?;

@@ -1,7 +1,7 @@
 # The processor's floor, a library in two, and what a source file may hold (2026-12-23)
 
-Facts for [`proposal-processor-floor.md`](../proposal-processor-floor.md), and for what [`DESIGN.md`](../DESIGN.md) says of
-`core` and of what a source file holds.
+Facts for what [`DESIGN.md`](../DESIGN.md) says of the processor a program needs, of `core` and of what a source file holds,
+and for the code of [`codegen`](../../compiler/hype/codegen/AGENTS.md).
 
 ## x86-64-v3
 
@@ -17,6 +17,22 @@ Facts for [`proposal-processor-floor.md`](../proposal-processor-floor.md), and f
 - **Worth 4% of the time, by LLVM**: `bootstrap check` over the compiler in Hype, five runs each on a high-end x86-64 laptop
   CPU, takes 6.32 G cycles built for v1 and 6.08 G for v3, and 21.8 G instructions against 21.4 G.
 - **In `hype` itself**, of 1,176,565 lines of its disassembly 67,612 move 16 bytes, and 8,000 shift.
+
+## What each use of it is worth
+
+`check` of the compiler in Hype by itself, five to nine runs in turn on one performance core of a high-end x86-64 laptop CPU, the
+median, each step against the one before:
+
+| Step | Cycles | Instructions | Executable |
+|---|---|---|---|
+| A shift by any register | −1.2% | −1.5% | the same |
+| Floats by three registers | 0.0% | 0.0% | the same |
+| Copies of 32 bytes | −0.5% | −1.2% | −1.6% |
+| All of them | −1.7% | −2.6% | −1.5% |
+
+- **The compiler has next to no floats.** A program of nothing else, five bodies and a recurrence, takes 11% fewer
+  instructions and 0.9% fewer cycles by three registers.
+- **A copy past 128 bytes is a loop.** One for each 32 of up to 256 bytes gives nothing more: −0.3% where 128 gave −0.5%.
 
 ## ARMv8.1
 
