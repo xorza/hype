@@ -19,7 +19,9 @@ use program.signature.{Arity, Signature}
 use program.ty.{ParamTy, TyId, TyKind}
 use program.used_effect.{operation_of, passed_effects, written_generic_count}
 use resolve.{Resolver, SelfOf}
-use resolve.borrowed_from.{FromOf, FromParams, declared_sources, named_sources}
+use resolve.borrowed_from.{
+    FromOf, FromParams, Returned, declared_sources, named_sources, reports_several,
+}
 use resolve.effect_uses.{effect_params_of, operation_form}
 use resolve.lang.{bytes_ptr, is_lang, is_lang_target, word_ptr}
 use resolve.markers.{own_marker, refuse_marker}
@@ -28,7 +30,7 @@ use resolve.types.{reference, ty}
 use std.iter.Iterator
 use std.panic.panic
 use std.vec.Vec
-use syntax.node.{Mutability, NodeId, Safety}
+use syntax.node.{Linkage, Mutability, NodeId, Safety}
 use syntax.number_type.IntType
 
 /// What the declaration of a function states, read once.
@@ -65,10 +67,30 @@ fn read_signature(resolver: &mut Resolver, def: DefId) -> Result[Signature, Repo
         Some(of) => Some(resolver.self_of_ty(of)),
         None => None,
     }
-    let (attributes:, safety:, params:, variadic:, ret:, from:, used_effects:, body:) =
+    let (attributes:, safety:, linkage:, params:, variadic:, ret:, from:, used_effects:, body:) =
         match resolver.node(function.node) {
-            .Fn(attributes:, safety:, params:, variadic:, ret:, from:, used_effects:, body:, ..) =>
-                (attributes:, safety:, params:, variadic:, ret:, from:, used_effects:, body:),
+            .Fn(
+                attributes:,
+                safety:,
+                linkage:,
+                params:,
+                variadic:,
+                ret:,
+                from:,
+                used_effects:,
+                body:,
+                ..,
+            ) => (
+                attributes:,
+                safety:,
+                linkage:,
+                params:,
+                variadic:,
+                ret:,
+                from:,
+                used_effects:,
+                body:,
+            ),
             _ => { panic("a function's node is its declaration") },
         }
     mut unsupported = Ok(())
@@ -174,6 +196,7 @@ fn read_signature(resolver: &mut Resolver, def: DefId) -> Result[Signature, Repo
         }
     }
     mut tys = Vec.from_slice(resolver.program.heap, resolver.tys.as_slice())
+    let returned = Returned(ret:, from:)
     let ret = match ret {
         Some(ret) => ty(resolver, ret, visibility),
         None => resolver.intern(TyKind.Unit),
@@ -196,6 +219,11 @@ fn read_signature(resolver: &mut Resolver, def: DefId) -> Result[Signature, Repo
     let named = named_sources(resolver, from, params_named, ret)?
     let written = &tys[..names.len()]
     let result_from = declared_sources(resolver, from, named, written, ret, of)?
+    // An impl's function is held to its trait's, which says whether it needs a word, and an `extern`
+    // one takes no reference.
+    if linkage == Linkage.Own && !(self_of is Some(.Impl(..))) {
+        reports_several(resolver, params, returned, result_from).drop()
+    }
     let params = resolver.program.ty_lists.intern(tys.as_slice())
     let signature = Signature(
         params:,

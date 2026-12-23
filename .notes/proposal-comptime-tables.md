@@ -92,4 +92,4 @@ Rvalue::Lend(GlobalId)          // a reference to the data: no loan, no end
   each source to a closure, and gives back `&[.Inner(0)]` or a list of the program's. A `match` stays where it is clearer.
 - [ ] **6. The text.** In `DESIGN.md`: the rules under [Lifetimes](../DESIGN.md#lifetimes) and with `comptime`. In
   [`codegen`](../compiler/rust/crates/codegen/AGENTS.md): that the PE file has no relocation table, as nothing in it is an
-  address. If [`from static`](proposal-result-sources.md) has landed, its lines on tables. Then this proposal is deleted.
+  address. Then this proposal is deleted.

@@ -288,6 +288,23 @@
           }
         },
         {
+          "match": "^\\s*(?:([a-z_]+)(:) )?(Static)(?: (.*))?$",
+          "captures": {
+            "1": {
+              "name": "variable.other.property.hype-ast"
+            },
+            "2": {
+              "name": "punctuation.separator.hype-ast"
+            },
+            "3": {
+              "name": "entity.name.type.hype-ast"
+            },
+            "4": {
+              "name": "keyword.other.hype-ast"
+            }
+          }
+        },
+        {
           "match": "^\\s*(?:([a-z_]+)(:) )?(Wildcard)(?: (.*))?$",
           "captures": {
             "1": {

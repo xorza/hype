@@ -52,11 +52,15 @@ fn print_player(p: &Player)
     say(p.hp)
 }
 
-fn larger(a: &Pair, b: &Pair) -> &Pair {
+fn larger(a: &Pair, b: &Pair) -> &Pair from (a, b) {
     if a.a + a.b > b.a + b.b { a } else { b }
 }
 
-fn pick(a: &Pair, b: &Pair, choose: &fn(&Pair, &Pair) -> &Pair) -> &Pair {
+fn pick(
+    a: &Pair,
+    b: &Pair,
+    choose: &fn(a: &Pair, b: &Pair) -> &Pair from (a, b),
+) -> &Pair from (a, b, choose) {
     choose(a, b)
 }
 
@@ -115,7 +119,7 @@ fn call_once[T](f: fn() -> T) -> T {
     f()
 }
 
-fn part[A, B](a: &A, f: &fn(&A) -> &B) -> &B {
+fn part[A, B](a: &A, f: &fn(&A) -> &B) -> &B from (a, f) {
     f(a)
 }
 

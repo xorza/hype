@@ -1,0 +1,67 @@
+//- package
+name = "corpus.static"
+//- main
+// `from static` says that a result refers to nothing the caller lent, so what was is free while the
+// result is used.
+struct Circle { size: i64 }
+struct Named { name: &Str }
+
+comptime WORD: &Str = "word"
+
+fn word_of(size: &i64) -> &Str from static { if *size > 1 { "large" } else { WORD } }
+fn by_value(named: Named, size: &i64) -> &Str from static { "named" }
+fn made(name: &Str) -> Named from static { Named(name: "made") }
+
+impl Circle {
+    fn grow(self: &mut Self) { self.size += 1 }
+    fn kind(self: &Self) -> &Str from static { "circle" }
+    fn into_kind(self: Self) -> &Str from static { word_of(&self.size) }
+}
+
+trait Shape {
+    fn name(self: &Self) -> &Str from static
+}
+
+impl Shape for Circle { fn name(self: &Self) -> &Str from static { self.kind() } }
+
+effect Words { fn next(self: &mut Self, size: &i64) -> &Str from static }
+
+fn takes(a: &Str) { }
+
+fn in_use(shape: &mut Circle) uses Words {
+    let kind = shape.kind()
+    let name = shape.name()
+    let word = word_of(&shape.size)
+    let next = Words.next(&shape.size)
+    shape.grow()
+    takes(kind)
+    takes(name)
+    takes(word)
+    takes(next)
+}
+
+fn behind[T: Shape](shape: &mut T, other: T) -> &Str from static {
+    let name = shape.name()
+    *shape = other.move()
+    name
+}
+
+fn outlives() -> &Str { Circle(size: 1).name() }
+fn made_from_own() -> Named { made(Circle(size: 1).kind()) }
+
+// A `fn` type takes a function that depends on no more than it says.
+fn call(f: &fn(&i64) -> &Str from static) -> &Str from static {
+    let own = 5_i64
+    f(&own)
+}
+
+fn call_by_rule(f: &fn(&i64) -> &Str, n: &i64) { f(n).drop() }
+fn call_by_name(f: &fn(a: &i64, &i64) -> &Str from a, n: &i64) { f(n, n).drop() }
+fn first_word(a: &i64, b: &i64) -> &Str from static { "a" }
+
+fn passed(n: &i64) {
+    call(word_of).drop()
+    call(|n| "own").drop()
+    call_by_rule(word_of, n)
+    call_by_name(first_word, n)
+}

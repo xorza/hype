@@ -27,7 +27,7 @@ impl Show for Broken {
     }
 }
 
-fn load(part: i64, say: Option[&fn(i64)]) -> Result[i64, Broken] from say {
+fn load(part: i64, say: Option[&fn(i64)]) -> Result[i64, Broken] {
     if part > 1 {
         fail Broken(part:, say:)
     }

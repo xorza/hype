@@ -3,7 +3,7 @@
 use alloc::vec::Vec;
 
 use collections::index;
-use syntax::{IntType, Mutability, Node, NodeId, Safety};
+use syntax::{IntType, Linkage, Mutability, Node, NodeId, Safety};
 
 use crate::program::Program;
 use crate::program::def::{DefId, DefKind, Parent};
@@ -18,7 +18,7 @@ use crate::program::reported::Reported;
 use crate::program::result_source::ResultOf;
 use crate::program::signature::{Arity, Signature};
 use crate::program::ty::{ParamTy, TyId, TyKind};
-use crate::resolve::borrowed_from::{FromOf, FromParams};
+use crate::resolve::borrowed_from::{FromOf, FromParams, Returned};
 use crate::resolve::{Resolver, SelfOf};
 
 impl Resolver<'_> {
@@ -58,6 +58,7 @@ impl Resolver<'_> {
         let Node::Fn {
             attributes,
             safety,
+            linkage,
             params,
             variadic,
             ret,
@@ -69,6 +70,7 @@ impl Resolver<'_> {
         else {
             unreachable!("a function's node is its declaration");
         };
+        let returned = Returned { ret, from };
         let mut unsupported = Ok(());
         // `@lang` and `@deprecated` are the collector's, and `@intrinsic` marks a function of the program's
         // own once.
@@ -175,6 +177,11 @@ impl Resolver<'_> {
         let named = self.named_sources(from, named, ret)?;
         let written = &tys[..names.len()];
         let result_from = self.declared_sources(from, named, written, ret, of)?;
+        // An impl's function is held to its trait's, which says whether it needs a word, and an
+        // `extern` one takes no reference.
+        if linkage == Linkage::Own && !matches!(self_of, Some(SelfOf::Impl(_))) {
+            self.reports_several(params, returned, result_from);
+        }
         let params = self.program.ty_lists.intern(&tys);
         let signature = Signature {
             params,

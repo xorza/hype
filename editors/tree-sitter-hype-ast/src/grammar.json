@@ -392,6 +392,10 @@
                         },
                         {
                           "type": "STRING",
+                          "value": "Static"
+                        },
+                        {
+                          "type": "STRING",
                           "value": "Wildcard"
                         },
                         {

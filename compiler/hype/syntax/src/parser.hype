@@ -67,7 +67,7 @@ pub enum Body {
 }
 
 impl Parser {
-    pub fn new(heap: Heap, ast: &mut Ast, text: &Str) -> Parser {
+    pub fn new(heap: Heap, ast: &mut Ast, text: &Str) -> Parser from (ast, text) {
         Parser(
             ast:,
             text:,
@@ -798,8 +798,13 @@ impl Parser {
         names
     }
 
-    /// `map` or `inner(self)`, one of what `from` names. `inner` is a name anywhere else.
+    /// `map`, `inner(self)` or `static`, one of what `from` names. `inner` is a name anywhere else.
     fn borrowed_name(self: &mut Self) -> NodeId {
+        if self.at(TokenKind.KwStatic) {
+            let start = self.pos
+            self.skip()
+            return self.finish(start, Node.Static)
+        }
         if !self.at_word("inner") || self.nth(1) != TokenKind.LParen {
             return self.bare_name()
         }

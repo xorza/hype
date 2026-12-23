@@ -122,6 +122,8 @@ fn effects_() -> Result[(), IoError] uses std.fs.Fs, std.clock.Clock, std.random
 fn borrows( a : &A, b: &B )->&C from  a {}
 fn borrows_two(a: &A, b: &B, c: &C) -> &D from ( c,a, ) uses Out, Fs {}
 fn borrows_inner(self: &Self) -> &C from  inner( self ) {}
+fn borrows_nothing(self: &Self) -> &C from  static {}
+fn borrows_nothing_in_a_type(f: &fn( &A )->&C from   static uses  dyn Out) {}
 fn borrows_both(self: &Self, b: &B) -> &C from (inner( self),b) {}
 fn borrows_in_a_type(f: &fn( a : &A,&B )->&C from a uses  dyn Out + Sync, g: Box[fn(a: &A, b: &B, &C) -> &D from (a,b)]) {}
 fn borrows_one_a_line(first_parameter: &Parameter, second_parameter: &Parameter) -> &Parameter from first_parameter {}

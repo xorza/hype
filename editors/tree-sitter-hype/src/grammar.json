@@ -276,6 +276,10 @@
                     },
                     {
                       "type": "STRING",
+                      "value": "static"
+                    },
+                    {
+                      "type": "STRING",
                       "value": "struct"
                     },
                     {
@@ -1066,8 +1070,16 @@
         {
           "type": "SYMBOL",
           "name": "inner"
+        },
+        {
+          "type": "SYMBOL",
+          "name": "static"
         }
       ]
+    },
+    "static": {
+      "type": "STRING",
+      "value": "static"
     },
     "inner": {
       "type": "PREC",

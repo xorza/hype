@@ -1,5 +1,5 @@
 --- stderr
-effects/src/main.hype:16:5: error: the result refers to `Clock`, and a result with no reference parameter to depend on refers to the program's constant data alone
+effects/src/main.hype:16:5: error: the result refers to `Clock`, and a result with no parameter that holds a reference refers to the program's constant data alone
     Box.new(heap, || Clock.now())
     ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
 --- status 1

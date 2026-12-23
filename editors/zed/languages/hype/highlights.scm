@@ -203,6 +203,7 @@
   "move"
   "mut"
   "pub"
+  (static)
   "struct"
   "trait"
   "type"

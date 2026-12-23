@@ -82,9 +82,9 @@ src/main.hype:60:19: error: the result refers to `t.x`, which ends with the call
 src/main.hype:61:1: note: it ends here
 }
 ^
-src/main.hype:62:45: error: the result refers to `x`, and a result with no reference parameter to depend on refers to the program's constant data alone, unless `from` after its type names others
-fn first(x: Soa[Two[&Str, &i32]]) -> &Str { x.a.value }
-                                            ^^^^^^^^^
+src/main.hype:62:61: error: the result refers to `x`, and a result with a `from` depends on what that names alone
+fn first(x: Soa[Two[&Str, &i32]], n: &Str) -> &Str from n { x.a.value }
+                                                            ^^^^^^^^^
 src/main.hype:70:70: error: the result refers to `n`, which ends with the call
     let x = Soa[Two[&Str, &i32]](a: Slot(value: "a"), b: Slot(value: &n))
                                                                      ^^

@@ -18,7 +18,7 @@ fn two_words(p: &mut Parser) {
     both(a, b)
 }
 
-fn beyond(mut p: Parser) -> &Str from p { skip_word(&mut p) }
+fn beyond(mut p: Parser) -> &Str { skip_word(&mut p) }
 
 fn or_other(n: &i64, p: &Parser, other: &Str) -> &Str from (inner(p), other) {
     if *n > 0 { p.text } else { other }

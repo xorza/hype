@@ -19,7 +19,7 @@ use program.ty.{
 }
 use program.used_effect.{effect_pair, effect_reference, is_effect, is_shared_effect}
 use resolve.{Behind, MarkedArg, Named, Resolver, SelfOf, Wanted, effect_uses, types}
-use resolve.borrowed_from.{Returned, fn_from}
+use resolve.borrowed_from.{Returned, fn_from, reports_several}
 use resolve.effect_uses.{UsesOf, used_effects}
 use resolve.reflection.reflected_ty
 use resolve.traits.{assoc_ty, trait_written}
@@ -783,6 +783,7 @@ fn fn_ty(
         Ok(threads), Ok(result_from), true => (threads:, result_from:),
         _, _, _ => { return resolver.intern(TyKind.Error) },
     }
+    reports_several(resolver, params, returned, result_from).drop()
     let params = resolver.program.ty_lists.intern(tys.as_slice())
     resolver.intern(TyKind.Fn(FnTy(params:, ret:, result_from:, given: NO_POSITIONS, threads:)))
 }

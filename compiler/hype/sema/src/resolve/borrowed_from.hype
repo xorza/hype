@@ -6,7 +6,7 @@ use program.def.DefId
 use program.error.{FromWhy, SemaError}
 use program.regions.{params_in, region_count}
 use program.reported.Reported
-use program.result_source.{NO_SOURCES, ResultOf, ResultSource, rule_sources}
+use program.result_source.{NO_SOURCES, ResultOf, ResultSource, sources_meant}
 use program.ty.{TyId, TyKind}
 use program.used_effect.is_shared_effect
 use resolve.Resolver
@@ -45,8 +45,8 @@ pub enum FromOf {
     Operation,
 }
 
-/// What `from` names for a result of the type `ret`, in the order of the parameters: `None` where
-/// nothing is written.
+/// What `from` names for a result of the type `ret`, in the order of the parameters, none of them
+/// for `static`: `None` where nothing is written.
 pub fn named_sources(
     resolver: &mut Resolver,
     from: NodeList,
@@ -66,6 +66,8 @@ pub fn named_sources(
         let written = resolver.nth(from, nth)
         let at = resolver.at(written)
         let (node:, names_inner:) = match resolver.node(written) {
+            .Static if from.len() == 1 => { return Ok(Some(NO_SOURCES)) },
+            .Static => { fail resolver.error(SemaError.From(why: FromWhy.StaticBeside, at:)) },
             .Inner(param) => (node: param, names_inner: true),
             _ => (node: written, names_inner: false),
         }
@@ -167,8 +169,8 @@ fn may_refer(resolver: &Resolver, ty: TyId) -> bool {
 }
 
 /// What the result of the type `ret` of a declaration depends on, which writes parameters of the
-/// types `written`: `named`, what `from` names, and by the rule of `DESIGN.md` for `of` where none
-/// is written. One that says what the rule does is an error.
+/// types `written`: `named`, what `from` names, and the parameters that may be meant where none is
+/// written. One that says what the rule of `DESIGN.md` for `of` does is an error.
 pub fn declared_sources(
     resolver: &mut Resolver,
     from: NodeList,
@@ -177,14 +179,35 @@ pub fn declared_sources(
     ret: TyId,
     of: ResultOf,
 ) -> Result[Id[[ResultSource]], Reported] {
-    let by_rule = rule_sources(resolver.program, written, ret, of)
-    let by_rule = resolver.program.result_sources.intern(by_rule.as_slice())
-    let named = named else { return Ok(by_rule) }
-    if named != by_rule {
+    let meant = sources_meant(resolver.program, written, ret, of)
+    let is_known = meant.len() <= 1
+    let meant = resolver.program.result_sources.intern(meant.as_slice())
+    let named = named else { return Ok(meant) }
+    if !(is_known && named == meant) {
         return Ok(named)
     }
     let at = resolver.at_run(resolver.nth(from, 0), resolver.nth(from, from.len() - 1))
     fail resolver.error(SemaError.From(why: FromWhy.Known, at:))
+}
+
+/// Reports a declaration of the parameters `params` and the result `returned`, which writes no
+/// `from`, where `sources`, the parameters that may be meant, are several. Gives back whether it
+/// did: nothing else is wrong with its result then.
+pub fn reports_several(
+    resolver: &mut Resolver,
+    params: NodeList,
+    returned: Returned,
+    sources: Id[[ResultSource]],
+) -> bool {
+    let is_said = !returned.from.is_empty() ||
+        resolver.program.result_sources.get(sources).len() <= 1
+    let ret = returned.ret else { return false }
+    if is_said {
+        return false
+    }
+    let file = resolver.file
+    resolver.error(SemaError.SeveralSources(file:, params:, ret:, sources:)).drop()
+    true
 }
 
 /// What the result of a `fn` type depends on, of the parameters `names`, the effects `effects`,

@@ -10,11 +10,10 @@ fn no_result(a: &i64, b: i64) -> i64 from a { b }
 fn no_reference(a: &i64, b: i64) -> &i64 from b { a }
 fn twice(a: &i64, b: &i64, c: &i64) -> &i64 from (a, a) { a }
 fn known(a: &i64, b: i64) -> &i64 from a { a }
-fn known_all(a: &i64, b: &i64) -> &i64 from (b, a) { a }
 fn generic[T](a: T, b: &T) -> T from a { a }
 
 fn body(a: &i64, b: &i64) -> &i64 from b { a }
-fn by_rule(view: View) -> &Str { view.text }
+fn by_rule[T: Named](view: T, a: &Str) -> &Str { view.into_name() }
 
 impl View {
     fn known(self: &Self) -> &Str from self { self.text }
@@ -94,7 +93,7 @@ fn takes_other(f: &fn(&i64, b: &i64) -> &i64 from b) { }
 fn unnamed(f: &fn(a: &i64, b: &i64) -> &i64 from a) { }
 fn no_from(f: &fn(a: &i64) -> &i64) { }
 fn known_type(f: &fn(a: &i64, i64) -> &i64 from a) { }
-fn both(a: &i64, b: &i64) -> &i64 { b }
+fn both(a: &i64, b: &i64) -> &i64 from (a, b) { b }
 
 fn kept_free() {
     let kept = 1_i64
@@ -128,4 +127,4 @@ fn main() {
 
 fn other_closure() { takes(|a, b| b) }
 
-fn other_type(f: &fn(&i64, &i64) -> &i64) { takes(f) }
+fn other_type(f: &fn(a: &i64, b: &i64) -> &i64 from (a, b)) { takes(f) }

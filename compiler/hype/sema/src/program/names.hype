@@ -7,7 +7,7 @@ use program.impl_block.Owner
 use program.instance.Instance
 use program.module.{EXTENSION, FOLDER, Module, ModuleId}
 use program.regions.region_count
-use program.result_source.{ResultOf, rule_sources}
+use program.result_source.{ResultOf, is_by_rule}
 use program.solve.{Step, self_arg}
 use program.specialize.specialized
 use program.trait_ref.TraitRef
@@ -388,12 +388,9 @@ impl Show for TyName {
                 // What is written so with no `from`, and one of nothing but what is given, which
                 // none says.
                 let is_given = region_count(program, ret) == program.positions.get(given).len()
-                let by_rule = rule_sources(program, params, ret, ResultOf.Function)
-                let from = if is_given || by_rule.as_slice() == sources {
-                    &sources[..0]
-                } else {
-                    sources
-                }
+                let is_unsaid = is_given ||
+                    is_by_rule(program, sources, params, ret, ResultOf.Function)
+                let from = if is_unsaid { &sources[..0] } else { sources }
                 out.put("fn(")
                 for nth in 0..params.len() {
                     let param = params[nth]
@@ -408,6 +405,9 @@ impl Show for TyName {
                 out.put(")")
                 if program.types[ret] != TyKind.Unit {
                     out.write(" -> ${self.part(ret)}")
+                }
+                if !is_unsaid && from.is_empty() {
+                    out.put(" from static")
                 }
                 for place in 0..from.len() {
                     out.put(

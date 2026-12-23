@@ -144,12 +144,12 @@ struct Deep { cursor: Cursor }
 struct Shown { cursor: &Cursor }
 struct Node { next: &Node, back: &mut Node }
 
-fn pick(a: &Str, b: &Str) -> &Str { a }
+fn pick(a: &Str, b: &Str) -> &Str from (a, b) { a }
 fn with_input(s: &Str) -> Parser { Parser(input: s, pos: 0) }
 fn count(s: &Str, n: i64) -> i64 { n }
 fn constant() -> &Str { \"text\" }
-fn unowned(p: Parser, s: &Str) -> &Str { s }
-fn mixed(n: i64, a: &mut i64, p: Parser, b: &&Str) -> &i64 { a }
+fn by_value(n: i64, p: Parser) -> &Str { p.input }
+fn mixed(n: i64, a: &mut i64, p: Parser, b: &&Str) -> &i64 from (b, a) { a }
 fn named(a: &Str, b: &Str) -> &Str from b { b }
 fn out_of(p: Parser, a: &Str, b: &Str) -> &Str from (b, p) { b }
 
@@ -212,16 +212,15 @@ impl Shown {
     // A `&mut` to what has the struct's region could write a shorter one into it.
     assert_eq!(region("Node"), region_of(Variance::Invariant));
 
-    // A function's result depends on every reference parameter, and on nothing where
-    // it holds no reference or no parameter is one: a struct of references by value is
-    // none.
-    assert_eq!(sources("pick"), [Param(0), Param(1)]);
+    // A function's result depends on the one parameter that holds a reference, by value too, and
+    // on nothing where it holds none or no parameter does.
     assert_eq!(sources("with_input"), [Param(0)]);
     assert_eq!(sources("count"), []);
     assert_eq!(sources("constant"), []);
-    assert_eq!(sources("unowned"), [Param(1)]);
+    assert_eq!(sources("by_value"), [Param(1)]);
+    // `from` says which where several do, and of a parameter by value names all that it refers to.
+    assert_eq!(sources("pick"), [Param(0), Param(1)]);
     assert_eq!(sources("mixed"), [Param(1), Param(3)]);
-    // `from` says it otherwise, and of a parameter by value names all that it refers to.
     assert_eq!(sources("named"), [Param(1)]);
     assert_eq!(sources("out_of"), [Param(0), Param(2)]);
     // A method's depends on `self`, whatever its struct holds.

@@ -194,6 +194,46 @@ File
             callee: Name inner
             args:
               Name self
+    Fn visibility=Private asyncness=Plain safety=Safe linkage=Own name=kept
+      params:
+        Param mutability=Shared name=self
+          ty: Unary op=Ref
+            operand: Name Self
+      ret: Unary op=Ref
+        operand: Name Str
+      from:
+        Static static
+      body: Block
+        statements:
+          Str
+            pieces:
+              StrText kept
+    Fn visibility=Private asyncness=Plain safety=Safe linkage=Own name=chosen
+      params:
+        Param mutability=Shared name=f
+          ty: Unary op=Ref
+            operand: FnType asyncness=Plain
+              params:
+                Unary op=Ref
+                  operand: Name A
+              ret: Unary op=Ref
+                operand: Name Str
+              from:
+                Static static
+        Param mutability=Shared name=a
+          ty: Unary op=Ref
+            operand: Name A
+      ret: Unary op=Ref
+        operand: Name Str
+      from:
+        Static static
+        Name a
+      body: Block
+        statements:
+          Call
+            callee: Name f
+            args:
+              Name a
     Fn visibility=Private asyncness=Plain safety=Safe linkage=Own name=named
       params:
         Param mutability=Shared name=self

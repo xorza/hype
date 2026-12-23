@@ -6013,6 +6013,10 @@
           {
             "type": "name",
             "named": true
+          },
+          {
+            "type": "static",
+            "named": true
           }
         ]
       },
@@ -6288,6 +6292,10 @@
           },
           {
             "type": "name",
+            "named": true
+          },
+          {
+            "type": "static",
             "named": true
           }
         ]
@@ -9760,6 +9768,11 @@
     }
   },
   {
+    "type": "static",
+    "named": true,
+    "fields": {}
+  },
+  {
     "type": "str",
     "named": true,
     "fields": {
@@ -12512,6 +12525,10 @@
   },
   {
     "type": "return",
+    "named": false
+  },
+  {
+    "type": "static",
     "named": false
   },
   {

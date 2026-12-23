@@ -38,7 +38,7 @@ fn words(reader: &mut Reader) {
     both(a, b)
 }
 
-fn word_after(mut reader: Reader) -> &Str from reader { reader.word() }
+fn word_after(mut reader: Reader) -> &Str { reader.word() }
 
 // A trait's contract is what a caller that knows the trait alone holds.
 trait Named {

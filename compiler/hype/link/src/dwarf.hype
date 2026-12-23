@@ -94,7 +94,11 @@ comptime LINE_RANGE: i64 = 14
 
 /// The debug info of the object, whose code is at `text` in memory: nothing for one with no
 /// rows.
-pub fn sections(heap: Heap, object: &Object, text: usize) -> Result[Vec[DebugSection], LinkError] {
+pub fn sections(
+    heap: Heap,
+    object: &Object,
+    text: usize,
+) -> Result[Vec[DebugSection], LinkError] from static {
     mut sections = Vec.new(heap)
     if !object.rows.is_empty() {
         let info = with_len(heap, &unit(heap, object, text))?

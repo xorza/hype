@@ -25,7 +25,7 @@ impl Cursor {
 
 fn make() -> Buf { Buf(first: 1, len: 1) }
 fn show(n: &i64) {}
-fn pick(a: &Str, b: &Str, first: bool) -> &Str { if first { a } else { b } }
+fn pick(a: &Str, b: &Str, first: bool) -> &Str from (a, b) { if first { a } else { b } }
 fn with_input(s: &Str) -> Parser { Parser(input: s, pos: 0) }
 fn grow(v: &mut Buf) { Buf.push(v, v.len()) }
 

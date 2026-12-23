@@ -1,0 +1,147 @@
+src/main.hype:11:37: error: the result may borrow from `a` or `b`: `from` after its type says which
+fn two(a: &Str, n: i64, b: &Str) -> &Str { a }
+                                    ^^^^
+src/main.hype:11:8: note: one that it may borrow from
+fn two(a: &Str, n: i64, b: &Str) -> &Str { a }
+       ^
+src/main.hype:11:25: note: one that it may borrow from
+fn two(a: &Str, n: i64, b: &Str) -> &Str { a }
+                        ^
+src/main.hype:12:45: error: the result may borrow from `a`, `b` or `c`: `from` after its type says which
+fn three(a: &Str, b: &mut i64, c: &&Str) -> Maybe[&Str] { Maybe.Full(a) }
+                                            ^^^^^^^^^^^
+src/main.hype:12:10: note: one that it may borrow from
+fn three(a: &Str, b: &mut i64, c: &&Str) -> Maybe[&Str] { Maybe.Full(a) }
+         ^
+src/main.hype:12:19: note: one that it may borrow from
+fn three(a: &Str, b: &mut i64, c: &&Str) -> Maybe[&Str] { Maybe.Full(a) }
+                  ^
+src/main.hype:12:32: note: one that it may borrow from
+fn three(a: &Str, b: &mut i64, c: &&Str) -> Maybe[&Str] { Maybe.Full(a) }
+                               ^
+src/main.hype:13:37: error: the result may borrow from `view` or `a`: `from` after its type says which
+fn by_value(view: View, a: &Str) -> &Str { a }
+                                    ^^^^
+src/main.hype:13:13: note: one that it may borrow from
+fn by_value(view: View, a: &Str) -> &Str { a }
+            ^^^^
+src/main.hype:13:25: note: one that it may borrow from
+fn by_value(view: View, a: &Str) -> &Str { a }
+                        ^
+src/main.hype:14:32: error: the result may borrow from `a` or `b`: `from` after its type says which
+fn values(a: View, b: View) -> View { a }
+                               ^^^^
+src/main.hype:14:11: note: one that it may borrow from
+fn values(a: View, b: View) -> View { a }
+          ^
+src/main.hype:14:20: note: one that it may borrow from
+fn values(a: View, b: View) -> View { a }
+                   ^
+src/main.hype:15:47: error: the result may borrow from `f` or `a`: `from` after its type says which
+fn beside_fn(f: &fn(&Str) -> i64, a: &Str) -> &Str { a }
+                                              ^^^^
+src/main.hype:15:14: note: one that it may borrow from
+fn beside_fn(f: &fn(&Str) -> i64, a: &Str) -> &Str { a }
+             ^
+src/main.hype:15:35: note: one that it may borrow from
+fn beside_fn(f: &fn(&Str) -> i64, a: &Str) -> &Str { a }
+                                  ^
+src/main.hype:16:43: error: the result may borrow from `shelf` or `a`: `from` after its type says which
+fn beside_owned(shelf: Shelf, a: &Str) -> &Str { a }
+                                          ^^^^
+src/main.hype:16:17: note: one that it may borrow from
+fn beside_owned(shelf: Shelf, a: &Str) -> &Str { a }
+                ^^^^^
+src/main.hype:16:31: note: one that it may borrow from
+fn beside_owned(shelf: Shelf, a: &Str) -> &Str { a }
+                              ^
+src/main.hype:17:46: error: the result may borrow from `shape` or `a`: `from` after its type says which
+fn beside_dyn(shape: &dyn Shape, a: &Str) -> &Str { a }
+                                             ^^^^
+src/main.hype:17:15: note: one that it may borrow from
+fn beside_dyn(shape: &dyn Shape, a: &Str) -> &Str { a }
+              ^^^^^
+src/main.hype:17:34: note: one that it may borrow from
+fn beside_dyn(shape: &dyn Shape, a: &Str) -> &Str { a }
+                                 ^
+src/main.hype:20:32: error: the result may borrow from `a` or `b`: `from` after its type says which
+fn either(a: &i64, b: &i64) -> &i64 { if *a > 1 { a } else { b } }
+                               ^^^^
+src/main.hype:20:11: note: one that it may borrow from
+fn either(a: &i64, b: &i64) -> &i64 { if *a > 1 { a } else { b } }
+          ^
+src/main.hype:20:20: note: one that it may borrow from
+fn either(a: &i64, b: &i64) -> &i64 { if *a > 1 { a } else { b } }
+                   ^
+src/main.hype:25:15: error: the result refers to `own`, which ends with the call
+    either(a, &own)
+              ^^^^
+src/main.hype:26:1: note: it ends here
+}
+^
+src/main.hype:28:60: error: the result may borrow from `a` or `b`: `from` after its type says which
+effect Names { fn of(self: &mut Self, a: &Str, b: &Str) -> &Str }
+                                                           ^^^^
+src/main.hype:28:39: note: one that it may borrow from
+effect Names { fn of(self: &mut Self, a: &Str, b: &Str) -> &Str }
+                                      ^
+src/main.hype:28:48: note: one that it may borrow from
+effect Names { fn of(self: &mut Self, a: &Str, b: &Str) -> &Str }
+                                               ^
+src/main.hype:30:37: error: the result may borrow from `&Str` or `View`: `from` after its type says which
+fn typed(f: &fn(&Str, i64, View) -> &Str) { }
+                                    ^^^^
+src/main.hype:30:17: note: one that it may borrow from
+fn typed(f: &fn(&Str, i64, View) -> &Str) { }
+                ^^^^
+src/main.hype:30:28: note: one that it may borrow from
+fn typed(f: &fn(&Str, i64, View) -> &Str) { }
+                           ^^^^
+src/main.hype:33:34: error: the result may borrow from `a` or `b`: `from` after its type says which
+    fn made(a: &Str, b: &Str) -> View { View(text: a) }
+                                 ^^^^
+src/main.hype:33:13: note: one that it may borrow from
+    fn made(a: &Str, b: &Str) -> View { View(text: a) }
+            ^
+src/main.hype:33:22: note: one that it may borrow from
+    fn made(a: &Str, b: &Str) -> View { View(text: a) }
+                     ^
+src/main.hype:34:47: error: the result refers to `other`, and a method's result depends on `self` alone, unless `from` after its type names others
+    fn or(self: &Self, other: &Str) -> &Str { other }
+                                              ^^^^^
+src/main.hype:44:51: error: the result may borrow from `a` or `b`: `from` after its type says which
+impl Pick for Left { fn pick(a: &i64, b: &i64) -> &i64 { a } }
+                                                  ^^^^
+src/main.hype:44:30: note: one that it may borrow from
+impl Pick for Left { fn pick(a: &i64, b: &i64) -> &i64 { a } }
+                             ^
+src/main.hype:44:39: note: one that it may borrow from
+impl Pick for Left { fn pick(a: &i64, b: &i64) -> &i64 { a } }
+                                      ^
+src/main.hype:45:26: error: `pick` is not of the shape its trait declares, with the impl's arguments put in
+impl Pick for Right { fn pick(a: &i64, b: &i64) -> &i64 from b { b } }
+                         ^^^^
+src/main.hype:38:17: note: declared here
+trait Pick { fn pick(a: &i64, b: &i64) -> &i64 from a }
+                ^^^^
+src/main.hype:46:28: error: `pick` is not of the shape its trait declares, with the impl's arguments put in
+impl Pick for Neither { fn pick(a: &i64, b: &i64) -> &i64 from (a, b) { a } }
+                           ^^^^
+src/main.hype:38:17: note: declared here
+trait Pick { fn pick(a: &i64, b: &i64) -> &i64 from a }
+                ^^^^
+src/main.hype:52:56: error: the type of the result writes no reference, so it borrows from nothing
+impl Give for Left { fn give[T](a: T, b: T) -> T from (a, b) { a } }
+                                                       ^^^^
+src/main.hype:53:31: error: `turn` is not of the shape its trait declares, with the impl's arguments put in
+impl Turn[&i64] for Left { fn turn(a: &i64, b: &i64) -> &i64 from (a, b) { &1 } }
+                              ^^^^
+src/main.hype:49:20: note: declared here
+trait Turn[T] { fn turn(a: T, b: T) -> T }
+                   ^^^^
+src/main.hype:53:76: error: the result refers to `1`, which ends with the call
+impl Turn[&i64] for Left { fn turn(a: &i64, b: &i64) -> &i64 from (a, b) { &1 } }
+                                                                           ^^
+src/main.hype:53:76: note: a value in no place ends with its statement
+impl Turn[&i64] for Left { fn turn(a: &i64, b: &i64) -> &i64 from (a, b) { &1 } }
+                                                                           ^^

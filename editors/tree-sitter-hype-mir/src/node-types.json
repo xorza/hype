@@ -72,6 +72,10 @@
           "named": true
         },
         {
+          "type": "impl",
+          "named": true
+        },
+        {
           "type": "implementation",
           "named": true
         },
@@ -746,6 +750,10 @@
             "named": true
           },
           {
+            "type": "impl",
+            "named": true
+          },
+          {
             "type": "implementation",
             "named": true
           },
@@ -803,7 +811,15 @@
           "named": true
         },
         {
+          "type": "impl",
+          "named": true
+        },
+        {
           "type": "implementation",
+          "named": true
+        },
+        {
+          "type": "inner",
           "named": true
         },
         {
@@ -828,6 +844,10 @@
         },
         {
           "type": "slice",
+          "named": true
+        },
+        {
+          "type": "static",
           "named": true
         },
         {
@@ -932,6 +952,10 @@
             "named": true
           },
           {
+            "type": "impl",
+            "named": true
+          },
+          {
             "type": "implementation",
             "named": true
           },
@@ -1020,6 +1044,22 @@
     }
   },
   {
+    "type": "inner",
+    "named": true,
+    "fields": {
+      "source": {
+        "multiple": false,
+        "required": true,
+        "types": [
+          {
+            "type": "field",
+            "named": true
+          }
+        ]
+      }
+    }
+  },
+  {
     "type": "local",
     "named": true,
     "fields": {
@@ -1061,6 +1101,10 @@
           },
           {
             "type": "fn_type",
+            "named": true
+          },
+          {
+            "type": "impl",
             "named": true
           },
           {
@@ -1127,6 +1171,10 @@
           },
           {
             "type": "fn_type",
+            "named": true
+          },
+          {
+            "type": "impl",
             "named": true
           },
           {
@@ -1269,6 +1317,10 @@
           },
           {
             "type": "fn_type",
+            "named": true
+          },
+          {
+            "type": "impl",
             "named": true
           },
           {
@@ -1428,6 +1480,10 @@
             "named": true
           },
           {
+            "type": "impl",
+            "named": true
+          },
+          {
             "type": "implementation",
             "named": true
           },
@@ -1524,6 +1580,10 @@
             "named": true
           },
           {
+            "type": "impl",
+            "named": true
+          },
+          {
             "type": "implementation",
             "named": true
           },
@@ -1596,6 +1656,10 @@
             "named": true
           },
           {
+            "type": "impl",
+            "named": true
+          },
+          {
             "type": "implementation",
             "named": true
           },
@@ -1649,6 +1713,10 @@
           },
           {
             "type": "fn_type",
+            "named": true
+          },
+          {
+            "type": "impl",
             "named": true
           },
           {
@@ -1990,6 +2058,10 @@
     "named": false
   },
   {
+    "type": "inner(",
+    "named": false
+  },
+  {
     "type": "int",
     "named": true
   },
@@ -2020,6 +2092,10 @@
   {
     "type": "slot",
     "named": false
+  },
+  {
+    "type": "static",
+    "named": true
   },
   {
     "type": "string",

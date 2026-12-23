@@ -1,0 +1,52 @@
+//- package
+name = "corpus.sources"
+//- main
+// A result with no `from` refers to the one parameter that holds a reference, however it does.
+struct View { text: &Str }
+
+trait Shape { fn name(self: &Self) -> &Str }
+
+effect Names {
+    fn of(self: &mut Self, view: View, n: i64) -> &Str
+    fn count(self: &mut Self) -> i64
+}
+
+fn none(n: i64) -> &Str { "none" }
+fn one(n: i64, a: &Str) -> &Str { a }
+fn by_value(n: i64, view: View) -> &Str { view.text }
+fn in_tuple(pair: (a: &Str, n: i64)) -> &Str { pair.a }
+fn unsized(shape: &dyn Shape) -> &Str { shape.name() }
+
+// A type parameter counts for nothing, whatever is put in for it, and nor does an effect.
+fn beside_generic[T](a: &Str, t: T) -> &Str { a }
+fn beside_effect(a: &Str) -> &Str uses Names { if Names.count() > 0 { "many" } else { a } }
+
+// A method's is `self`'s whatever else it is given, and an operation's is not.
+impl View {
+    fn or(self: &Self, other: &Str) -> &Str { self.text }
+}
+
+fn in_use(view: View) uses Names {
+    let name = Names.of(View(text: view.text), 1)
+    let count = Names.count()
+    one(count, name).drop()
+}
+
+// What was not meant is free while the result is used.
+fn kept(a: &Str) -> &Str {
+    mut n = 1_i64
+    let first = beside_generic(a, &n)
+    n = 2
+    first
+}
+
+fn of_type(f: &fn(View, i64) -> &Str, view: View) -> &Str from view { f(view.move(), 1) }
+
+fn passed(view: View) -> &Str { of_type(|view, n| view.text, view.move()) }
+
+// An impl's function whose trait writes no reference needs no word for those of the types put in.
+trait Pick[T] { fn pick(a: T, b: T) -> T }
+
+struct First { }
+
+impl Pick[&Str] for First { fn pick(a: &Str, b: &Str) -> &Str { "first" } }

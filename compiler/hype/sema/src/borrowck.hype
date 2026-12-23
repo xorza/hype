@@ -31,7 +31,7 @@ use program.regions.{
     declared_regions, given_variances, handed_params, nested_regions, params_in, region_count,
     region_variances,
 }
-use program.result_source.{ResultOf, ResultSource, past_captures, result_of, rule_sources}
+use program.result_source.{NO_SOURCES, ResultOf, ResultSource, is_by_rule, past_captures, result_of}
 use program.signature.Signature
 use program.specialize.specialized
 use program.ty.{ArgsId, FnTy, TyId}
@@ -1002,13 +1002,13 @@ impl Borrowck {
         let signature = program.signature(def)
         let params = &program.ty_lists.get(signature.params)[..written_count(program, signature)]
         let of = result_of(program, def, signature.has_receiver)
-        let by_rule = rule_sources(program, params, signature.ret, of)
-        if program.result_sources.get(signature.result_from) != by_rule.as_slice() {
-            return ResultRule.From
+        let sources = program.result_sources.get(signature.result_from)
+        if !is_by_rule(program, sources, params, signature.ret, of) {
+            return if sources.is_empty() { ResultRule.Static } else { ResultRule.From }
         }
         match of {
             .Operation => ResultRule.Operation,
-            _ if by_rule.is_empty() => ResultRule.Constant,
+            _ if sources.is_empty() => ResultRule.Constant,
             .Function => ResultRule.Params,
             .Method => if program.types[params[0]] is .Ref(..) {
                 ResultRule.SelfBorrow

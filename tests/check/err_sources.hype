@@ -1,0 +1,56 @@
+//- package
+name = "corpus.err_sources"
+//- main
+// A result that may borrow from several parameters says which.
+struct View { text: &Str }
+
+trait Shape { fn name(self: &Self) -> &Str }
+
+enum Maybe[T] { Full(value: T), Empty }
+
+// It may own a shape that refers to anything.
+struct Shelf { last: *dyn Shape }
+
+fn two(a: &Str, n: i64, b: &Str) -> &Str { a }
+fn three(a: &Str, b: &mut i64, c: &&Str) -> Maybe[&Str] { Maybe.Full(a) }
+fn by_value(view: View, a: &Str) -> &Str { a }
+fn values(a: View, b: View) -> View { a }
+fn beside_fn(f: &fn(&Str) -> i64, a: &Str) -> &Str { a }
+fn beside_owned(shelf: Shelf, a: &Str) -> &Str { a }
+fn beside_dyn(shape: &dyn Shape, a: &Str) -> &Str { a }
+
+// The body and a call are held to all of them, so nothing else is wrong where they are meant.
+fn either(a: &i64, b: &i64) -> &i64 { if *a > 1 { a } else { b } }
+
+fn called(a: &i64) -> &i64 {
+    let own = 1_i64
+    either(a, a).drop()
+    either(a, &own)
+}
+
+effect Names { fn of(self: &mut Self, a: &Str, b: &Str) -> &Str }
+
+fn typed(f: &fn(&Str, i64, View) -> &Str) { }
+
+impl View {
+    fn made(a: &Str, b: &Str) -> View { View(text: a) }
+    fn or(self: &Self, other: &Str) -> &Str { other }
+}
+
+// An impl says what its trait does, and is asked for a word where its trait gives one.
+trait Pick { fn pick(a: &i64, b: &i64) -> &i64 from a }
+
+struct Left { }
+struct Right { }
+struct Neither { }
+
+impl Pick for Left { fn pick(a: &i64, b: &i64) -> &i64 { a } }
+impl Pick for Right { fn pick(a: &i64, b: &i64) -> &i64 from b { b } }
+impl Pick for Neither { fn pick(a: &i64, b: &i64) -> &i64 from (a, b) { a } }
+
+// The word is not written where the trait's result writes no reference.
+trait Turn[T] { fn turn(a: T, b: T) -> T }
+trait Give { fn give[T](a: T, b: T) -> T }
+
+impl Give for Left { fn give[T](a: T, b: T) -> T from (a, b) { a } }
+impl Turn[&i64] for Left { fn turn(a: &i64, b: &i64) -> &i64 from (a, b) { &1 } }

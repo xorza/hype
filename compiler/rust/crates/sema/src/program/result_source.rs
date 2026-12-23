@@ -8,7 +8,7 @@ use collections::Id;
 
 use crate::program::Program;
 use crate::program::def::DefId;
-use crate::program::ty::{TyId, TyKind};
+use crate::program::ty::TyId;
 
 /// A parameter a result depends on, by its position.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Hash)]
@@ -24,12 +24,12 @@ pub(crate) enum ResultSource {
 /// Whose result it is, by which the rule goes.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub(crate) enum ResultOf {
-    /// A function's with no `self`, or a `fn` type's: each reference parameter.
+    /// A function's with no `self`, or a `fn` type's: the one parameter that holds a reference.
     Function,
     /// A method's: its `self`, whatever else it takes.
     Method,
-    /// An operation's of an effect: each reference parameter but its `self`, the implementation,
-    /// which the next operation may change.
+    /// An operation's of an effect: the one that holds a reference but its `self`, the
+    /// implementation, which the next operation may change.
     Operation,
 }
 
@@ -63,10 +63,12 @@ impl Program {
         }
     }
 
-    /// What a result of the type `ret` depends on by the rule, of a declaration that writes the
-    /// parameters `params`: nothing where it holds no reference. It is asked of the types as they
-    /// are declared, so a type parameter counts for nothing, whatever is put in for it.
-    pub(crate) fn rule_sources(
+    /// The parameters that a result of the type `ret` may be meant to depend on, of a declaration
+    /// that writes the parameters `params`: none where it holds no reference, and else a method's
+    /// `self`, or each parameter that holds a reference by its type as it is written. A type
+    /// parameter counts for nothing, whatever is put in for it. Where they are several, the rule
+    /// says nothing, and `from` names them.
+    pub(crate) fn sources_meant(
         &self,
         params: &[TyId],
         ret: TyId,
@@ -80,11 +82,22 @@ impl Program {
             ResultOf::Function => 0,
             ResultOf::Operation => 1,
         };
-        let references = (0..).zip(params).skip(first);
-        references
-            .filter(|&(_, &ty)| matches!(self.types[ty], TyKind::Ref { .. }))
+        let params = (0..).zip(params).skip(first);
+        params
+            .filter(|&(_, &ty)| self.region_count(ty) > 0)
             .map(|(nth, _)| ResultSource::Param(nth))
             .collect()
+    }
+
+    /// Whether a declaration with no `from` says that its result depends on `sources`.
+    pub(crate) fn is_by_rule(
+        &self,
+        sources: &[ResultSource],
+        params: &[TyId],
+        ret: TyId,
+        of: ResultOf,
+    ) -> bool {
+        sources.len() <= 1 && self.sources_meant(params, ret, of) == sources
     }
 
     /// The parameters a closure's function depends on by `sources`, those of its `fn` type: one

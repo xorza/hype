@@ -6,6 +6,7 @@ use alloc::vec::Vec;
 use collections::{Id, index};
 use syntax::{Node, NodeId, NodeList, TokenId};
 
+use crate::program::Program;
 use crate::program::def::DefId;
 use crate::program::error::{FromWhy, SemaError};
 use crate::program::reported::Reported;
@@ -45,8 +46,8 @@ pub(super) enum FromOf {
 }
 
 impl Resolver<'_> {
-    /// What `from` names for a result of the type `ret`, in the order of the parameters: `None`
-    /// where nothing is written.
+    /// What `from` names for a result of the type `ret`, in the order of the parameters, none of
+    /// them for `static`: `None` where nothing is written.
     pub(super) fn named_sources(
         &mut self,
         from: NodeList,
@@ -67,6 +68,11 @@ impl Resolver<'_> {
             let written = self.nth(from, nth);
             let at = self.at(written);
             let (node, names_inner) = match self.node(written) {
+                Node::Static if from.len() == 1 => return Ok(Some(Program::NO_SOURCES)),
+                Node::Static => {
+                    let why = FromWhy::StaticBeside;
+                    return Err(self.error(SemaError::From { why, at }));
+                }
                 Node::Inner { param } => (param, true),
                 _ => (written, false),
             };
@@ -156,8 +162,8 @@ impl Resolver<'_> {
     }
 
     /// What the result of the type `ret` of a declaration depends on, which writes parameters of
-    /// the types `written`: `named`, what `from` names, and by the rule of `DESIGN.md` for `of`
-    /// where none is written. One that says what the rule does is an error.
+    /// the types `written`: `named`, what `from` names, and the parameters that may be meant where
+    /// none is written. One that says what the rule of `DESIGN.md` for `of` does is an error.
     pub(super) fn declared_sources(
         &mut self,
         from: NodeList,
@@ -166,17 +172,40 @@ impl Resolver<'_> {
         ret: TyId,
         of: ResultOf,
     ) -> Result<Id<[ResultSource]>, Reported> {
-        let by_rule = self.program.rule_sources(written, ret, of);
-        let by_rule = self.program.result_sources.intern(&by_rule);
+        let meant = self.program.sources_meant(written, ret, of);
+        let is_known = meant.len() <= 1;
+        let meant = self.program.result_sources.intern(&meant);
         match named {
-            None => Ok(by_rule),
-            Some(named) if named != by_rule => Ok(named),
-            Some(_) => {
+            None => Ok(meant),
+            Some(named) if is_known && named == meant => {
                 let at = self.at_run(self.nth(from, 0), self.nth(from, from.len() - 1));
                 let why = FromWhy::Known;
                 Err(self.error(SemaError::From { why, at }))
             }
+            Some(named) => Ok(named),
         }
+    }
+
+    /// Reports a declaration of the parameters `params` and the result `returned`, which writes no
+    /// `from`, where `sources`, the parameters that may be meant, are several. Gives back whether
+    /// it did: nothing else is wrong with its result then.
+    pub(super) fn reports_several(
+        &mut self,
+        params: NodeList,
+        returned: Returned,
+        sources: Id<[ResultSource]>,
+    ) -> bool {
+        let is_said = !returned.from.is_empty() || self.program.result_sources[sources].len() <= 1;
+        let Some(ret) = returned.ret.filter(|_| !is_said) else {
+            return false;
+        };
+        self.error(SemaError::SeveralSources {
+            file: self.file,
+            params,
+            ret,
+            sources,
+        });
+        true
     }
 
     /// What the result of a `fn` type depends on, of the parameters `names`,

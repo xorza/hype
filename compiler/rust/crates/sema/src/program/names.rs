@@ -528,7 +528,7 @@ impl fmt::Display for TyName<'_> {
                 let is_given =
                     index::to_usize(program.region_count(ret)) == program.positions[given].len();
                 let is_by_rule =
-                    is_given || program.rule_sources(params, ret, ResultOf::Function) == *sources;
+                    is_given || program.is_by_rule(sources, params, ret, ResultOf::Function);
                 let from = if is_by_rule { &[] } else { sources };
                 for (nth, &param) in (0..).zip(params) {
                     if nth > 0 {
@@ -542,6 +542,9 @@ impl fmt::Display for TyName<'_> {
                 f.write_str(")")?;
                 if program.types[ret] != TyKind::Unit {
                     write!(f, " -> {}", self.part(ret))?;
+                }
+                if !is_by_rule && from.is_empty() {
+                    f.write_str(" from static")?;
                 }
                 for (place, &source) in from.iter().enumerate() {
                     f.write_str(match (place, from.len()) {

@@ -1,0 +1,90 @@
+main.none(n: i64) -> &Str
+  Block: &Str
+    value: Literal "none": &Str
+main.one(n: i64, a: &Str) -> &Str
+  Block: &Str
+    value: Binding a: &Str
+main.by_value(n: i64, view: View) -> &Str
+  Block: &Str
+    value: Field text: &Str
+      Binding view: View
+main.in_tuple(pair: (a: &Str, n: i64)) -> &Str
+  Block: &Str
+    value: Field a: &Str
+      Binding pair: (a: &Str, n: i64)
+main.unsized(shape: &dyn Shape) -> &Str
+  Block: &Str
+    value: Call Shape.name[dyn Shape]: &Str
+      Binding shape: &dyn Shape
+main.beside_generic(a: &Str, t: T) -> &Str
+  Block: &Str
+    value: Binding a: &Str
+main.beside_effect(a: &Str, Names: &impl Names) -> &Str
+  Block: &Str
+    value: If: &Str
+      cond: Gt: bool
+        Call Names.count[impl Names]: i64
+          Implementation: &mut impl Names
+            Binding Names: &impl Names
+        Literal 0: i64
+      then: Block: &Str
+        value: Literal "many": &Str
+      else: Block: &Str
+        value: Binding a: &Str
+main.View.or(self: &View, other: &Str) -> &Str
+  Block: &Str
+    value: Field text: &Str
+      Deref: View
+        Binding self: &View
+main.in_use(view: View, Names: &impl Names) -> ()
+  Block: ()
+    Let name: &Str
+      Call Names.of[impl Names]: &Str
+        Implementation: &mut impl Names
+          Binding Names: &impl Names
+        Struct: View
+          text: Field text: &Str
+            Binding view: View
+        Literal 1: i64
+    Let count: i64
+      Call Names.count[impl Names]: i64
+        Implementation: &mut impl Names
+          Binding Names: &impl Names
+    value: Drop: ()
+      Call one: &Str
+        Binding count: i64
+        Binding name: &Str
+main.kept(a: &Str) -> &Str
+  Block: &Str
+    Let mut n: i64
+      Literal 1: i64
+    Let first: &Str
+      Call beside_generic[&i64]: &Str
+        Binding a: &Str
+        Ref: &i64
+          Binding n: i64
+    Assign: ()
+      Binding n: i64
+      Literal 2: i64
+    value: Binding first: &Str
+main.of_type(f: &fn(View, i64) -> &Str, view: View) -> &Str
+  Block: &Str
+    value: CallFn: &Str
+      Move: View
+        Binding view: View
+      Literal 1: i64
+      Binding f: &fn(View, i64) -> &Str
+main.passed(view: View) -> &Str
+  Block: &Str
+    value: Call of_type: &Str
+      Unsize: &fn(View, i64) -> &Str
+        Ref: &main.passed.{closure#0}
+          Closure: main.passed.{closure#0}
+      Move: View
+        Binding view: View
+main.passed.{closure#0}(view#1: View, n: i64) -> &Str
+  Field text: &Str
+    Binding view#1: View
+main.<First as Pick[&Str]>.pick(a: &Str, b: &Str) -> &Str
+  Block: &Str
+    value: Literal "first": &Str

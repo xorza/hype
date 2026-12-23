@@ -375,6 +375,7 @@ SOURCE_EXPECTATIONS = r"""
 (fn "from" @p08.keyword.other)
 (fn_type "from" @p08.keyword.other)
 (inner "inner" @p08.keyword.other)
+(static) @p08.keyword.other
 (binary op: _ @p09.keyword.operator)
 (unary op: _ @p09.keyword.operator)
 (try "?" @p09.keyword.operator)
@@ -394,6 +395,7 @@ TREE_EXPECTATIONS = r"""
 ((node kind: (kind) @_kind text: (text) @p01.constant.language.boolean)
   (#any-of? @_kind "True" "False"))
 ((node kind: (kind) @_kind text: (text) @p01.keyword.control) (#any-of? @_kind "Break" "Continue"))
+((node kind: (kind) @_kind text: (text) @p01.keyword.other) (#eq? @_kind "Static"))
 ((node kind: (kind) @_kind text: (text) @p01.variable.other) (#eq? @_kind "Name"))
 ((node kind: (kind) @_kind text: (text) @p01.variable.language.wildcard) (#eq? @_kind "Wildcard"))
 ((node kind: (kind) @_kind text: (text) @p01.keyword.operator) (#eq? @_kind "Rest"))

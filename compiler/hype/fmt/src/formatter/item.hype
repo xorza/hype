@@ -313,9 +313,9 @@ pub fn returned(f: &mut Formatter, ret: Option[NodeId], from: NodeList) {
     }
 }
 
-/// `map` or `inner(self)`, one of what `from` names.
+/// `map`, `inner(self)` or `static`, one of what `from` names.
 pub fn borrowed_name(f: &mut Formatter, id: NodeId) {
-    f.take(TokenKind.Ident)
+    f.take_any()
     if f.node(id) is .Inner(..) {
         f.take(TokenKind.LParen)
         f.take(TokenKind.Ident)

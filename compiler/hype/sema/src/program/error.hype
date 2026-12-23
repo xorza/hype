@@ -1,3 +1,4 @@
+use collections.id.Id
 use machine.STACK_BYTES_MAX
 use manifest.error.ManifestError
 use program.{COMPTIME_CALLS_MAX, INSTANCE_DEPTH_MAX, Program}
@@ -11,6 +12,7 @@ use program.module.{FOLDER, ModuleId}
 use program.names.{def_path, item_name, step_note, trait_name, ty_name, ty_path, ty_phrase}
 use program.package.{PackageId, Symbol}
 use program.reflected.FieldsIn
+use program.result_source.ResultSource
 use program.solve.{SOLVE_DEPTH_MAX, UnmetWhy, self_arg}
 use program.trait_ref.TraitRef
 use program.ty.{TyId, TyKind}
@@ -23,7 +25,7 @@ use std.marker.Copy
 use std.panic.panic
 use std.string.String
 use std.vec.Vec
-use syntax.node.{Mutability, Safety}
+use syntax.node.{Mutability, NodeId, NodeList, Safety}
 use syntax.number_type.NumberType
 use value.undefined.Undefined
 
@@ -432,6 +434,9 @@ pub enum SemaError {
     /// An assignment to what a reference or a pointer refers to, of `ty`, a type of no size of
     /// its own.
     UnsizedAssigned(ty: TyId, at: Location),
+    /// A result, of the type at `ret`, that may borrow from each of `sources`, several of the
+    /// parameters `params` written in `file`, with no `from` to say which.
+    SeveralSources(file: FileId, params: NodeList, ret: NodeId, sources: Id[[ResultSource]]),
     /// `from` after a result's type, or a parameter's name it leaves out of a `fn` type.
     From(why: FromWhy, at: Location),
     /// A result that refers to what the parameter `from` refers to, which the function's
@@ -694,7 +699,7 @@ pub enum ResultRule {
     Assoc,
     /// A part of a type parameter's type, in one instance: the values given of the type.
     Param,
-    /// An operation's of an effect: its other reference parameters.
+    /// An operation's of an effect: the one other parameter that holds a reference.
     Operation,
     /// A closure's: what the `fn` type it is given as says.
     Closure,
@@ -702,6 +707,8 @@ pub enum ResultRule {
     Given,
     /// What `from` after its type names.
     From,
+    /// One of `from static`: nothing lent.
+    Static,
     /// One with nothing to depend on: the program's constant data.
     Constant,
 }
@@ -734,6 +741,8 @@ pub enum FromWhy {
     Known,
     /// It does not name a parameter of a `fn` type that has a name.
     Unnamed,
+    /// `static` stands beside a name, which lets the program's constant data back already.
+    StaticBeside,
 }
 
 /// Why a table of a `dyn` cannot hold a function of its trait, as Rust's dyn compatibility
@@ -2378,33 +2387,68 @@ impl SemaError {
                     ""
                 }
                 let rule = match rule {
-                    .Params => "a function's result depends on its reference parameters",
-                    .SelfBorrow => "a method's result depends on `self`",
-                    .From => "a result with a `from` depends on what that names",
-                    .Closure => "a closure's result depends on what its `fn` type says",
-                    .SelfInner => {
-                        "the result of a method that takes `self` by value depends on what that refers to"
+                    .Params => {
+                        "a function's result depends on its one parameter that holds a reference"
                     },
-                    .Assoc => { "a trait's associated type depends on what `self` refers to" },
+                    .SelfBorrow => "a method's result depends on `self` alone",
+                    .From => "a result with a `from` depends on what that names alone",
+                    .Static => "`from static` says that it refers to nothing lent",
+                    .Closure => "a closure's result depends on what its `fn` type says alone",
+                    .SelfInner => {
+                        "the result of a method that takes `self` by value depends on what that refers to alone"
+                    },
+                    .Assoc => {
+                        "a trait's associated type depends on what `self` refers to alone"
+                    },
                     .Param => {
-                        "what a result holds of a type parameter comes from the values given of that type"
+                        "what a result holds of a type parameter comes from the values given of that type alone"
                     },
                     .Operation => {
-                        "an operation's result depends on its other reference parameters"
+                        "an operation's result depends on its one other parameter that holds a reference"
                     },
                     .Given => {
-                        "what a closure gives for a type parameter depends on what it captures by reference"
+                        "what a closure gives for a type parameter depends on what it captures by reference alone"
                     },
                     .Constant => {
-                        "a result with no reference parameter to depend on refers to the program's constant data"
+                        "a result with no parameter that holds a reference refers to the program's constant data alone"
                     },
                 }
                 (
                     message: String.from(
                         program.heap,
-                        "the result refers to `${program.symbols.text(from)}`, and ${rule} alone${unless}",
+                        "the result refers to `${program.symbols.text(from)}`, and ${rule}${unless}",
                     ),
                     location: at,
+                )
+            },
+            .SeveralSources(file:, params:, ret:, sources:) => {
+                let ast = &program.asts[file]
+                let written = ast.list(params)
+                let sources = program.result_sources.get(sources)
+                mut names = String.new(program.heap)
+                for place in 0..sources.len() {
+                    let param = written[sources[place].param()]
+                    let at = match ast.node(param) {
+                        .Param(name:, ..) => program.token_location(file, name),
+                        // One of a `fn` type, which has no name yet.
+                        _ => program.node_location(file, param),
+                    }
+                    names.append(match sources.len() - place {
+                        _ if place == 0 => "",
+                        1 => " or ",
+                        _ => ", ",
+                    })
+                    names.append("`${text_at(program, at)}`")
+                    for shown in note(program, "one that it may borrow from", at) {
+                        notes.push(shown.move())
+                    }
+                }
+                (
+                    message: String.from(
+                        program.heap,
+                        "the result may borrow from ${names}: `from` after its type says which",
+                    ),
+                    location: program.node_location(file, ret),
                 )
             },
             .From(why:, at:) => (
@@ -2436,6 +2480,10 @@ impl SemaError {
                     .InnerByValue(name) => String.from(
                         program.heap,
                         "`${program.symbols.text(name)}` is given by value, and lends what it refers to with no `inner`",
+                    ),
+                    .StaticBeside => String.from(
+                        program.heap,
+                        "`static` stands alone: a result that borrows from a parameter may refer to the program's constant data as well",
                     ),
                     .Known => String.from(
                         program.heap,
@@ -3062,7 +3110,7 @@ fn text_at(program: &Program, at: Location) -> &Str {
 }
 
 /// What a message calls the trait or the effect `def`.
-fn trait_word(program: &Program, def: DefId) -> &Str {
+fn trait_word(program: &Program, def: DefId) -> &Str from static {
     if is_effect(program, def) { "effect" } else { "trait" }
 }
 

@@ -989,13 +989,17 @@ impl<'a> Borrowck<'a> {
         let written = index::to_usize(program.written_count(signature));
         let params = &program.ty_lists[signature.params][..written];
         let of = program.result_of(self.declared_def(), signature.has_receiver);
-        let by_rule = program.rule_sources(params, signature.ret, of);
-        if program.result_sources[signature.result_from] != *by_rule {
-            return ResultRule::From;
+        let sources = &program.result_sources[signature.result_from];
+        if !program.is_by_rule(sources, params, signature.ret, of) {
+            return if sources.is_empty() {
+                ResultRule::Static
+            } else {
+                ResultRule::From
+            };
         }
         match of {
             ResultOf::Operation => ResultRule::Operation,
-            _ if by_rule.is_empty() => ResultRule::Constant,
+            _ if sources.is_empty() => ResultRule::Constant,
             ResultOf::Function => ResultRule::Params,
             ResultOf::Method => match program.types[params[0]] {
                 TyKind::Ref { .. } => ResultRule::SelfBorrow,

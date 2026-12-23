@@ -2,23 +2,23 @@
 name = "corpus.err_result_sources"
 //- main
 // A type parameter for which a reference is put in is no source of a result it was none of.
-fn apply[T](f: &fn(&i64, T) -> &i64, a: &i64, t: T) -> &i64 { f(a, t.move()) }
+fn apply[T](f: &fn(&i64, T) -> &i64, a: &i64, t: T) -> &i64 from (f, a) { f(a, t.move()) }
 
 struct Held[T] { f: &fn(&i64, T) -> &i64 }
 
 fn second(a: &i64, b: &i64) -> &i64 from b { b }
-fn either(a: &i64, b: &i64) -> &i64 { if *a > *b { a } else { b } }
+fn either(a: &i64, b: &i64) -> &i64 from (a, b) { if *a > *b { a } else { b } }
 
 fn by_closure(a: &i64, b: &i64) { apply(|a, t| t, a, b).drop() }
 fn by_function(a: &i64, b: &i64) { apply(second, a, b).drop() }
 fn by_either(a: &i64, b: &i64) { apply(either, a, b).drop() }
-fn by_field(f: &fn(&i64, &i64) -> &i64) { let held: Held[&i64] = Held(f:) }
+fn by_field(f: &fn(a: &i64, b: &i64) -> &i64 from (a, b)) { let held: Held[&i64] = Held(f:) }
 
 enum Maybe[T] { Full(value: T), Empty }
 
 fn by_itself[T](f: &fn(&i64, T) -> T, a: &i64, t: T) -> T { f(a, t.move()) }
 fn in_enum[T](f: &fn(&i64, T) -> Maybe[T], a: &i64, t: T) -> Maybe[T] { f(a, t.move()) }
-fn in_tuple[T](f: &fn(&i64, T) -> (a: &i64, t: T), a: &i64, t: T) -> (a: &i64, t: T) {
+fn in_tuple[T](f: &fn(&i64, T) -> (a: &i64, t: T), a: &i64, t: T) -> (a: &i64, t: T) from a {
     f(a, t.move())
 }
 
@@ -50,7 +50,7 @@ struct ByRule { count: i64 }
 struct ByFrom { count: i64 }
 struct Other { count: i64 }
 
-impl Make[&i64] for ByRule { fn make(a: &i64, t: &i64) -> &i64 { t } }
+impl Make[&i64] for ByRule { fn make(a: &i64, t: &i64) -> &i64 from (a, t) { t } }
 impl Make[&i64] for ByFrom { fn make(a: &i64, t: &i64) -> &i64 from a { t } }
 impl Make[&i64] for Other { fn make(a: &i64, t: &i64) -> &i64 from t { t } }
 

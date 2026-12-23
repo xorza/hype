@@ -4,12 +4,12 @@ fn by_closure(a: &i64, b: &i64) { apply(|a, t| t, a, b).drop() }
 src/main.hype:10:42: error: expected `fn(&i64, _) -> &i64`, found `fn(&i64, p1: &i64) -> &i64 from p1`
 fn by_function(a: &i64, b: &i64) { apply(second, a, b).drop() }
                                          ^^^^^^
-src/main.hype:11:40: error: expected `fn(&i64, _) -> &i64`, found `fn(&i64, &i64) -> &i64`
+src/main.hype:11:40: error: expected `fn(&i64, _) -> &i64`, found `fn(p0: &i64, p1: &i64) -> &i64 from (p0, p1)`
 fn by_either(a: &i64, b: &i64) { apply(either, a, b).drop() }
                                        ^^^^^^
-src/main.hype:12:71: error: expected `&fn(p0: &i64, &i64) -> &i64 from p0`, found `&fn(&i64, &i64) -> &i64`
-fn by_field(f: &fn(&i64, &i64) -> &i64) { let held: Held[&i64] = Held(f:) }
-                                                                      ^
+src/main.hype:12:89: error: expected `&fn(p0: &i64, &i64) -> &i64 from p0`, found `&fn(p0: &i64, p1: &i64) -> &i64 from (p0, p1)`
+fn by_field(f: &fn(a: &i64, b: &i64) -> &i64 from (a, b)) { let held: Held[&i64] = Held(f:) }
+                                                                                        ^
 src/main.hype:23:22: error: the result refers to `t`, and what a closure gives for a type parameter depends on what it captures by reference alone
     by_itself(|a, t| t, a, b).drop()
                      ^
@@ -38,7 +38,7 @@ src/main.hype:41:17: error: expected `&fn(p0: &i64, &i64) -> &i64 from p0`, foun
     apply[&i64](value, a, a).drop()
                 ^^^^^
 src/main.hype:50:33: error: `make` is not of the shape its trait declares, with the impl's arguments put in
-impl Make[&i64] for ByRule { fn make(a: &i64, t: &i64) -> &i64 { t } }
+impl Make[&i64] for ByRule { fn make(a: &i64, t: &i64) -> &i64 from (a, t) { t } }
                                 ^^^^
 src/main.hype:44:20: note: declared here
 trait Make[T] { fn make(a: &i64, t: T) -> &i64 }

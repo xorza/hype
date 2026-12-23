@@ -396,6 +396,10 @@
       "comment": "`&mut Array[u8, 3]`: a type, the ones it is made of, and the values among them.",
       "patterns": [
         {
+          "comment": "A closure's own type, in a function of an impl.",
+          "include": "#impl"
+        },
+        {
           "match": "\"(?:[^\"\\\\]|\\\\.)*\"",
           "name": "string.quoted.double.hype-mir"
         },
@@ -413,6 +417,11 @@
         },
         {
           "match": "\\b(?:mut|dyn|impl|uses|from)(?= )",
+          "name": "storage.modifier.hype-mir"
+        },
+        {
+          "comment": "`from inner(p0)` and `from static`, after the result of a `fn`.",
+          "match": "(?<=[ (])inner(?=\\(p[0-9])|(?<= from )static\\b",
           "name": "storage.modifier.hype-mir"
         },
         {

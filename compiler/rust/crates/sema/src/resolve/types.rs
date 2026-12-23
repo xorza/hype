@@ -807,6 +807,7 @@ impl Resolver<'_> {
         ) else {
             return self.intern(TyKind::Error);
         };
+        self.reports_several(params, returned, result_from);
         let params = self.program.ty_lists.intern(&tys);
         self.intern(TyKind::Fn(FnTy {
             params,

@@ -75,6 +75,7 @@ fn every_word_and_mark_is_one_token() {
         ("mut", K::KwMut),
         ("pub", K::KwPub),
         ("return", K::KwReturn),
+        ("static", K::KwStatic),
         ("struct", K::KwStruct),
         ("trait", K::KwTrait),
         ("true", K::KwTrue),

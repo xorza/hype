@@ -30,7 +30,7 @@ fn through(shared: &View, deep: &&mut i32, view: View) {
 
 fn result() -> &Missing { loop { } }
 
-fn exact(never: &Never, wide: &&i64) -> &i32 {
+fn exact(never: &Never, wide: &&i64) -> &i32 from wide {
     let m: &Missing = &5
     let n: &&i32 = wide
     let o: &i32 = &loop { }

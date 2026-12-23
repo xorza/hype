@@ -69,6 +69,7 @@ pub enum TokenKind {
     KwMut,
     KwPub,
     KwReturn,
+    KwStatic,
     KwStruct,
     KwTrait,
     KwTrue,
@@ -166,6 +167,7 @@ impl TokenKind {
             "mut" => Self::KwMut,
             "pub" => Self::KwPub,
             "return" => Self::KwReturn,
+            "static" => Self::KwStatic,
             "struct" => Self::KwStruct,
             "trait" => Self::KwTrait,
             "true" => Self::KwTrue,
@@ -231,6 +233,7 @@ impl TokenKind {
             Self::KwMut => "`mut`",
             Self::KwPub => "`pub`",
             Self::KwReturn => "`return`",
+            Self::KwStatic => "`static`",
             Self::KwStruct => "`struct`",
             Self::KwTrait => "`trait`",
             Self::KwTrue => "`true`",
@@ -309,6 +312,7 @@ impl TokenKind {
                 | Self::KwBreak
                 | Self::KwContinue
                 | Self::KwReturn
+                | Self::KwStatic
         )
     }
 }

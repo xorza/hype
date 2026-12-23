@@ -1,0 +1,69 @@
+src/main.hype:4:46: error: `static` stands alone: a result that borrows from a parameter may refer to the program's constant data as well
+fn beside(a: &i64, b: &i64) -> &i64 from (a, static) { a }
+                                             ^^^^^^
+src/main.hype:5:43: error: `static` stands alone: a result that borrows from a parameter may refer to the program's constant data as well
+fn before(a: &i64, b: &i64) -> &i64 from (static, a) { a }
+                                          ^^^^^^
+src/main.hype:6:33: error: `static` stands alone: a result that borrows from a parameter may refer to the program's constant data as well
+fn twice(a: &i64) -> &i64 from (static, static) { &a }
+                                ^^^^^^
+src/main.hype:7:38: error: the type of the result writes no reference, so it borrows from nothing
+fn no_reference(a: &i64) -> i64 from static { 1 }
+                                     ^^^^^^
+src/main.hype:8:39: error: a result with no `from` borrows from the same, so none is written
+fn nothing_meant(a: i64) -> &Str from static { "a" }
+                                      ^^^^^^
+src/main.hype:9:32: error: a result with no `from` borrows from the same, so none is written
+fn no_parameter() -> &Str from static { "a" }
+                               ^^^^^^
+src/main.hype:11:43: error: the result refers to `name`, and `from static` says that it refers to nothing lent
+fn lent(name: &Str) -> &Str from static { name }
+                                          ^^^^
+src/main.hype:12:46: error: the result refers to `named`, and `from static` says that it refers to nothing lent
+fn part(named: &Named) -> &Str from static { named.name }
+                                             ^^^^^^^^^^
+src/main.hype:13:55: error: the result refers to `named`, and `from static` says that it refers to nothing lent
+fn value(named: Named, n: &i64) -> &Str from static { named.name }
+                                                      ^^^^^^^^^^
+src/main.hype:21:48: error: the result refers to `self`, and `from static` says that it refers to nothing lent
+    fn name(self: &Self) -> &Str from static { self.name }
+                                               ^^^^^^^^^
+src/main.hype:22:49: error: the result refers to `self`, and `from static` says that it refers to nothing lent
+    fn count(self: &Self) -> &i64 from static { &self.count }
+                                                ^^^^^^^^^^^
+src/main.hype:29:73: error: the result refers to `Shared`, and `from static` says that it refers to nothing lent
+fn implementation(n: &i64) -> &dyn Shared from static uses dyn Shared { Shared }
+                                                                        ^^^^^^
+src/main.hype:38:8: error: `name` is not of the shape its trait declares, with the impl's arguments put in
+    fn name(self: &Self) -> &Str { "named" }
+       ^^^^
+src/main.hype:32:8: note: declared here
+    fn name(self: &Self) -> &Str from static
+       ^^^^
+src/main.hype:39:8: error: `plain` is not of the shape its trait declares, with the impl's arguments put in
+    fn plain(self: &Self) -> &Str from static { "named" }
+       ^^^^^
+src/main.hype:33:8: note: declared here
+    fn plain(self: &Self) -> &Str
+       ^^^^^
+src/main.hype:40:48: error: the result refers to `self`, and `from static` says that it refers to nothing lent
+    fn text(self: &Self) -> &Str from static { self.name }
+                                               ^^^^^^^^^
+src/main.hype:43:54: error: the result refers to `shape`, and `from static` says that it refers to nothing lent
+fn unkept[T: Shape](shape: &T) -> &Str from static { shape.plain() }
+                                                     ^^^^^^^^^^^^^
+src/main.hype:46:43: error: a result with no `from` borrows from the same, so none is written
+    fn next(self: &mut Self) -> &Str from static
+                                          ^^^^^^
+src/main.hype:51:23: error: a parameter of a `fn` type has a name only for `from` to name it
+fn takes_named(f: &fn(a: &i64) -> &i64 from static) { }
+                      ^
+src/main.hype:55:11: error: expected `fn(&i64) -> &i64 from static`, found `fn(&i64) -> &i64`
+    takes(by_rule)
+          ^^^^^^^
+src/main.hype:56:11: error: expected `&fn(&i64) -> &i64 from static`, found `&fn(&i64) -> &i64`
+    takes(f)
+          ^
+src/main.hype:59:33: error: the result refers to `a`, and a closure's result depends on what its `fn` type says alone
+fn passed_closure() { takes(|a| a) }
+                                ^

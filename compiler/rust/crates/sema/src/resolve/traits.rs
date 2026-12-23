@@ -26,6 +26,7 @@ use crate::program::trait_ref::{Bound, TraitRef};
 use crate::program::ty::{
     Arg, ArgsId, AssocTy, Closing, ClosureTy, DynTy, FnTy, Marks, Sizing, ThreadTrait, TyId, TyKind,
 };
+use crate::resolve::borrowed_from::Returned;
 use crate::resolve::{Behind, Named, Resolver, SelfOf, Wanted};
 use crate::value::Value;
 
@@ -870,16 +871,23 @@ impl Resolver<'_> {
             is_same &= bound == expected;
         }
         is_same &= signature.effects == expected.effects;
-        // Where the trait's result writes no reference, the impl's names none of its own either.
-        is_same &= if self.program.region_count(expected.ret) == 0 {
-            let of = self.program.result_of(def, signature.has_receiver);
-            let written = index::to_usize(self.program.written_count(signature));
-            let written = &self.program.ty_lists[signature.params][..written];
-            let by_rule = self.program.rule_sources(written, signature.ret, of);
-            self.program.result_sources[signature.result_from] == *by_rule
-        } else {
-            signature.result_from == expected.result_from
+        let Node::Fn {
+            params: written,
+            ret,
+            from,
+            ..
+        } = self.node(self.program.defs[def].node)
+        else {
+            unreachable!("a function's node is its declaration");
         };
+        // Where the trait's result writes no reference, the impl's needs no word for its own.
+        if self.program.region_count(expected.ret) == 0 {
+            is_same &= from.is_empty();
+        } else {
+            let returned = Returned { ret, from };
+            is_same &= self.reports_several(written, returned, signature.result_from)
+                || signature.result_from == expected.result_from;
+        }
         if !is_same {
             self.error(SemaError::ImplSignature { at, declared });
         }

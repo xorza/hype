@@ -35,6 +35,11 @@
   text: (text) @keyword.control)
   (#any-of? @_kind "Break" "Continue"))
 
+((node
+  kind: (kind) @_kind
+  text: (text) @keyword)
+  (#eq? @_kind "Static"))
+
 [
   ":"
   ": "

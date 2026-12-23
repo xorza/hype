@@ -80,6 +80,7 @@ const KEYWORDS = [
   "mut",
   "pub",
   "return",
+  "static",
   "struct",
   "trait",
   "true",
@@ -282,7 +283,9 @@ module.exports = grammar({
       ),
 
     // `inner` is a name where no parenthesis follows it.
-    _from_name: ($) => choice($.name, alias("inner", $.name), $.inner),
+    _from_name: ($) => choice($.name, alias("inner", $.name), $.inner, $.static),
+
+    static: (_) => "static",
 
     inner: ($) => prec(1, seq("inner", "(", field("param", $.name), ")")),
 

@@ -73,6 +73,7 @@ pub enum TokenKind {
     KwMut,
     KwPub,
     KwReturn,
+    KwStatic,
     KwStruct,
     KwTrait,
     KwTrue,
@@ -170,6 +171,7 @@ impl TokenKind {
             "mut" => TokenKind.KwMut,
             "pub" => TokenKind.KwPub,
             "return" => TokenKind.KwReturn,
+            "static" => TokenKind.KwStatic,
             "struct" => TokenKind.KwStruct,
             "trait" => TokenKind.KwTrait,
             "true" => TokenKind.KwTrue,
@@ -238,6 +240,7 @@ impl TokenKind {
             .KwMut => "`mut`",
             .KwPub => "`pub`",
             .KwReturn => "`return`",
+            .KwStatic => "`static`",
             .KwStruct => "`struct`",
             .KwTrait => "`trait`",
             .KwTrue => "`true`",
@@ -314,7 +317,8 @@ impl TokenKind {
                 .Question |
                 .KwBreak |
                 .KwContinue |
-                .KwReturn
+                .KwReturn |
+                .KwStatic
     }
 }
 

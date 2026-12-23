@@ -79,48 +79,45 @@ src/main.hype:91:5: note: it ends here
 src/main.hype:94:34: error: a reference from `b` is stored in what `a` reaches, which no signature can show: the function returns a new value instead
 fn swap(a: &mut &i64, b: &i64) { *a = b }
                                  ^^^^^^
-src/main.hype:96:33: error: the result refers to `p`, and a result with no reference parameter to depend on refers to the program's constant data alone, unless `from` after its type names others
-fn unowned(p: Parser) -> &Str { p.input }
-                                ^^^^^^^
-src/main.hype:110:5: error: a reference from `shape` is stored in what `shelf` reaches, which no signature can show: the function returns a new value instead
+src/main.hype:108:5: error: a reference from `shape` is stored in what `shelf` reaches, which no signature can show: the function returns a new value instead
     shelf.last = last
     ^^^^^^^^^^^^^^^^^
-src/main.hype:116:9: error: a reference from `captures` is stored in what `captures` reaches, which no signature can show: the function returns a new value instead
+src/main.hype:114:9: error: a reference from `captures` is stored in what `captures` reaches, which no signature can show: the function returns a new value instead
         shelf.last = last
         ^^^^^^^^^^^^^^^^^
-src/main.hype:120:62: error: a reference from `T` is stored in what `shelf` reaches, which no signature can show: the function returns a new value instead
+src/main.hype:118:62: error: a reference from `T` is stored in what `shelf` reaches, which no signature can show: the function returns a new value instead
 fn keep_inner[T: Shape](shelf: &mut Shelf, shape: &T) { hand(shelf, twin(shape)) }
                                                              ^^^^^
-src/main.hype:129:25: error: `n` ends while a reference to it is still used
+src/main.hype:127:25: error: `n` ends while a reference to it is still used
     hand(shelf, View(n: &n))
                         ^^
-src/main.hype:130:1: note: it ends here
+src/main.hype:128:1: note: it ends here
 }
 ^
-src/main.hype:132:38: error: a `fn()` behind a reference is not replaced: how much it takes there is not known
+src/main.hype:130:38: error: a `fn()` behind a reference is not replaced: how much it takes there is not known
 fn replaced(f: &mut fn(), g: fn()) { *f = g.move() }
                                      ^^
-src/main.hype:136:16: error: `0_i64` ends while a reference to it is still used
+src/main.hype:134:16: error: `0_i64` ends while a reference to it is still used
     mut kept = &0_i64
                ^^^^^^
-src/main.hype:136:5: note: a value in no place ends with its statement
+src/main.hype:134:5: note: a value in no place ends with its statement
     mut kept = &0_i64
     ^^^^^^^^^^^^^^^^^
-src/main.hype:137:14: error: `[1_i64, 2]` ends while a reference to it is still used
+src/main.hype:135:14: error: `[1_i64, 2]` ends while a reference to it is still used
     for x in &[1_i64, 2] { kept = x }
              ^^^^^^^^^^^
-src/main.hype:137:5: note: a value in no place ends with its statement
+src/main.hype:135:5: note: a value in no place ends with its statement
     for x in &[1_i64, 2] { kept = x }
     ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
-src/main.hype:140:9: error: `xs` is lent as `&mut`, and the loan is still used: this reads it
+src/main.hype:138:9: error: `xs` is lent as `&mut`, and the loan is still used: this reads it
         xs[0] = 1
         ^^^^^
-src/main.hype:139:14: note: lent here
+src/main.hype:137:14: note: lent here
     for x in xs {
              ^^
-src/main.hype:140:9: error: `xs` is lent as `&mut`, and the loan is still used: this assigns to it
+src/main.hype:138:9: error: `xs` is lent as `&mut`, and the loan is still used: this assigns to it
         xs[0] = 1
         ^^^^^^^^^
-src/main.hype:139:14: note: lent here
+src/main.hype:137:14: note: lent here
     for x in xs {
              ^^

@@ -24,7 +24,7 @@ impl Pattern for &Str {
 }
 
 /// The text to look for, a character's in `room`.
-pub fn text_of(wanted: &Wanted, room: &mut Array[u8, 4]) -> &Str {
+pub fn text_of(wanted: &Wanted, room: &mut Array[u8, 4]) -> &Str from (inner(wanted), room) {
     match *wanted {
         .Character(value) => encode(value, room),
         .Text(value) => value,

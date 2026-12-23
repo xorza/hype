@@ -24,7 +24,7 @@ fn next(count: &mut usize) -> usize {
     *count
 }
 
-fn list(calls: &mut usize, of: &Vec[i64]) -> &Vec[i64] {
+fn list(calls: &mut usize, of: &Vec[i64]) -> &Vec[i64] from of {
     *calls += 1
     of
 }

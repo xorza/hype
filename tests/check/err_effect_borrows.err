@@ -1,4 +1,4 @@
-src/main.hype:40:36: error: the result refers to `self`, and an operation's result depends on its other reference parameters alone
+src/main.hype:40:36: error: the result refers to `self`, and an operation's result depends on its one other parameter that holds a reference
     fn view(self: &Self) -> &i64 { &self.last }
                                    ^^^^^^^^^^
 src/main.hype:50:5: error: a reference from `Fs` is stored in what `rule` reaches, which no signature can show: the function returns a new value instead

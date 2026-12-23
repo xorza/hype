@@ -75,6 +75,9 @@
   "dyn"
   "impl"
   " uses "
+  " from "
+  "inner("
+  (static)
   "fn("
   " as "
   " to "

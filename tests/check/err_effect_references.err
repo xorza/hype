@@ -4,10 +4,10 @@ src/main.hype:7:26: error: `Disk(base: 1)` ends while a reference to it is still
 src/main.hype:7:55: note: it ends here
     let file = with Fs = Disk(base: 1) { File.open(1) }
                                                       ^
-src/main.hype:11:32: error: the result refers to `Fs`, and a result with no reference parameter to depend on refers to the program's constant data alone, unless `from` after its type names others
+src/main.hype:11:32: error: the result refers to `Fs`, and a result with no parameter that holds a reference refers to the program's constant data alone, unless `from` after its type names others
 fn no_from() -> File uses Fs { File.open(1) }
                                ^^^^^^^^^^^^
-src/main.hype:13:50: error: the result refers to `Fs`, and a function's result depends on its reference parameters alone, unless `from` after its type names others
+src/main.hype:13:50: error: the result refers to `Fs`, and a function's result depends on its one parameter that holds a reference, unless `from` after its type names others
 fn no_from_of_name(a: &i64) -> &dyn Fs uses Fs { Fs }
                                                  ^^
 src/main.hype:15:50: error: the result refers to `a`, and a result with a `from` depends on what that names alone

@@ -59,7 +59,7 @@ fn escape(v: &Vec2) -> Lent[Vec2] {
     if v.x > 1.0 { return Lent[Vec2](x: &v.x, y: &v.y) }
     Lent[Vec2](x: &t.x, y: &v.y)
 }
-fn first(x: Soa[Two[&Str, &i32]]) -> &Str { x.a.value }
+fn first(x: Soa[Two[&Str, &i32]], n: &Str) -> &Str from n { x.a.value }
 fn both(a: &Str) -> &Str {
     let n = 3_i32
     let x = Soa[Two[&Str, &i32]](a: Slot(value: a), b: Slot(value: &n))

@@ -1482,8 +1482,17 @@
                   "value": "."
                 },
                 {
-                  "type": "SYMBOL",
-                  "name": "_type_part"
+                  "type": "CHOICE",
+                  "members": [
+                    {
+                      "type": "SYMBOL",
+                      "name": "_type_part"
+                    },
+                    {
+                      "type": "SYMBOL",
+                      "name": "impl"
+                    }
+                  ]
                 }
               ]
             }
@@ -1970,23 +1979,66 @@
                   "value": ")"
                 }
               ]
+            },
+            {
+              "type": "SYMBOL",
+              "name": "static"
             }
           ]
         }
       ]
     },
     "_source": {
-      "type": "FIELD",
-      "name": "source",
-      "content": {
-        "type": "ALIAS",
-        "content": {
-          "type": "SYMBOL",
-          "name": "_name"
+      "type": "CHOICE",
+      "members": [
+        {
+          "type": "FIELD",
+          "name": "source",
+          "content": {
+            "type": "ALIAS",
+            "content": {
+              "type": "SYMBOL",
+              "name": "_name"
+            },
+            "named": true,
+            "value": "field"
+          }
         },
-        "named": true,
-        "value": "field"
-      }
+        {
+          "type": "SYMBOL",
+          "name": "inner"
+        }
+      ]
+    },
+    "inner": {
+      "type": "SEQ",
+      "members": [
+        {
+          "type": "STRING",
+          "value": "inner("
+        },
+        {
+          "type": "FIELD",
+          "name": "source",
+          "content": {
+            "type": "ALIAS",
+            "content": {
+              "type": "SYMBOL",
+              "name": "_name"
+            },
+            "named": true,
+            "value": "field"
+          }
+        },
+        {
+          "type": "STRING",
+          "value": ")"
+        }
+      ]
+    },
+    "static": {
+      "type": "STRING",
+      "value": "static"
     },
     "dyn": {
       "type": "PREC_RIGHT",

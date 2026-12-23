@@ -1,0 +1,62 @@
+//- package
+name = "corpus.err_static"
+//- main
+// `from static` where it says nothing, and a body, an impl or a `fn` that does not keep to it.
+struct Named { name: &Str, count: i64 }
+
+fn beside(a: &i64, b: &i64) -> &i64 from (a, static) { a }
+fn before(a: &i64, b: &i64) -> &i64 from (static, a) { a }
+fn twice(a: &i64) -> &i64 from (static, static) { &a }
+fn no_reference(a: &i64) -> i64 from static { 1 }
+fn nothing_meant(a: i64) -> &Str from static { "a" }
+fn no_parameter() -> &Str from static { "a" }
+
+fn lent(name: &Str) -> &Str from static { name }
+fn part(named: &Named) -> &Str from static { named.name }
+fn value(named: Named, n: &i64) -> &Str from static { named.name }
+fn own(named: &Named) -> &Str from static {
+    let text = "a"
+    let own = Named(name: text, count: 1)
+    own.name
+}
+
+impl Named {
+    fn name(self: &Self) -> &Str from static { self.name }
+    fn count(self: &Self) -> &i64 from static { &self.count }
+}
+
+effect Shared {
+    fn at(self: &Self) -> i64
+}
+
+fn implementation(n: &i64) -> &dyn Shared from static uses dyn Shared { Shared }
+
+trait Shape {
+    fn name(self: &Self) -> &Str from static
+    fn plain(self: &Self) -> &Str
+    fn text(self: &Self) -> &Str from static
+}
+
+impl Shape for Named {
+    fn name(self: &Self) -> &Str { "named" }
+    fn plain(self: &Self) -> &Str from static { "named" }
+    fn text(self: &Self) -> &Str from static { self.name }
+}
+
+fn unkept[T: Shape](shape: &T) -> &Str from static { shape.plain() }
+
+effect Words {
+    fn next(self: &mut Self) -> &Str from static
+    fn after(self: &mut Self, word: &Str) -> &Str from static
+}
+
+fn takes(f: &fn(&i64) -> &i64 from static) { }
+fn takes_named(f: &fn(a: &i64) -> &i64 from static) { }
+fn by_rule(a: &i64) -> &i64 { a }
+
+fn passed(f: &fn(&i64) -> &i64) {
+    takes(by_rule)
+    takes(f)
+}
+
+fn passed_closure() { takes(|a| a) }

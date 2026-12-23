@@ -76,7 +76,7 @@ fn make_adder(heap: Heap, n: i64) -> Box[fn(i64) -> i64] {
     Box.new(heap, move |x| x + n)
 }
 
-fn area_later(heap: Heap, square: Square) -> Box[fn() -> i64] from square {
+fn area_later(heap: Heap, square: Square) -> Box[fn() -> i64] {
     Box.new(heap, move || square.area())
 }
 

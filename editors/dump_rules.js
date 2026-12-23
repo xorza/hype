@@ -8,14 +8,14 @@ module.exports = (word) => ({
   _type: ($) =>
     choice($._named, alias("()", $.type), $.reference, $.pointer, $.slice, $.record, $.fn_type, $.dyn, $.implementation),
 
-  // `Player`, `Array[u8, 3]`, `S.Item`, an associated type of a parameter, `main.run.{closure#0}`,
-  // a closure's own, and `{integer}`.
+  // `Player`, `Array[u8, 3]`, `S.Item`, an associated type of a parameter, `main.run.{closure#0}`
+  // and `main.<Vec2 as Add>.add.{closure#0}`, a closure's own, and `{integer}`.
   _named: ($) =>
     prec.right(
       seq(
         optional($.package),
         $._type_part,
-        repeat(seq(".", $._type_part)),
+        repeat(seq(".", choice($._type_part, $.impl))),
       ),
     ),
 
@@ -55,11 +55,16 @@ module.exports = (word) => ({
   // A comma goes on to one more effect or ends the type, a parameter's: what follows it tells.
   _fn_effects: ($) => seq(" uses ", commas(field("effect", $.dyn))),
 
-  // `from p0`, `from (p0, p2)`: the parameters the result borrows from, by their positions.
+  // `from p0`, `from (inner(p0), p2)`, `from static`: the parameters the result borrows from, by
+  // their positions.
   _from: ($) =>
-    seq(" from ", choice($._source, seq("(", commas($._source), ")"))),
+    seq(" from ", choice($._source, seq("(", commas($._source), ")"), $.static)),
 
-  _source: ($) => field("source", alias(word($), $.field)),
+  _source: ($) => choice(field("source", alias(word($), $.field)), $.inner),
+
+  inner: ($) => seq("inner(", field("source", alias(word($), $.field)), ")"),
+
+  static: (_) => "static",
 
   dyn: ($) =>
     prec.right(seq("dyn", " ", $._trait, optional($.args))),

@@ -14,7 +14,7 @@ use program.member_key.{ImplItemKey, MemberKey}
 use program.ownership.{find_destroys, has_destructor, is_copy, is_must_close, is_unsized}
 use program.regions.region_count
 use program.reported.Reported
-use program.result_source.{ResultSource, result_of, rule_sources}
+use program.result_source.ResultSource
 use program.signature.{ImplResult, Signature}
 use program.solve.{
     SOLVE_DEPTH_MAX, Step, Unmet, assoc_bounds, impls_of, is_self, is_written_alike, normalize,
@@ -27,6 +27,7 @@ use program.ty.{
 }
 use program.used_effect.{is_effect, is_shared_effect, written_count}
 use resolve.{Behind, Named, Resolver, Wanted, traits, types}
+use resolve.borrowed_from.{Returned, reports_several}
 use resolve.effect_uses.{effect_bounds, effect_default, read_uses}
 use resolve.signatures.signature
 use resolve.types.{held_to, self_ty, ty, ty_behind, value_arg}
@@ -856,15 +857,16 @@ fn impl_fn(resolver: &mut Resolver, def: DefId, declared: DefId, block: ImplId, 
     if !(signature.effects == expected.effects) {
         is_same = false
     }
-    // Where the trait's result writes no reference, the impl's names none of its own either.
+    let (written:, returned:) = match resolver.node(resolver.program.defs[def].node) {
+        .Fn(params:, ret:, from:, ..) => (written: params, returned: Returned(ret:, from:)),
+        _ => { panic("a function's node is its declaration") },
+    }
+    // Where the trait's result writes no reference, the impl's needs no word for its own.
     let is_from_alike = if region_count(resolver.program, expected.ret) == 0 {
-        let of = result_of(resolver.program, def, signature.has_receiver)
-        let written = written_count(resolver.program, signature)
-        let written = &resolver.program.ty_lists.get(signature.params)[..written]
-        let by_rule = rule_sources(resolver.program, written, signature.ret, of)
-        resolver.program.result_sources.get(signature.result_from) == by_rule.as_slice()
+        returned.from.is_empty()
     } else {
-        signature.result_from == expected.result_from
+        reports_several(resolver, written, returned, signature.result_from) ||
+            signature.result_from == expected.result_from
     }
     if !is_from_alike {
         is_same = false

@@ -103,6 +103,7 @@ fn every_word_and_mark_is_one_token(heap: Heap) {
         "KwMut mut",
         "KwPub pub",
         "KwReturn return",
+        "KwStatic static",
         "KwStruct struct",
         "KwTrait trait",
         "KwTrue true",

@@ -312,7 +312,7 @@ nodes! {
         /// The `...` after the last parameter, which takes more arguments.
         variadic: Option<TokenId>,
         ret: Option<NodeId>,
-        /// The names after `from`: the parameters the result borrows from.
+        /// What `from` names: the parameters the result borrows from, or `static`.
         from: NodeList,
         uses: NodeList,
         body: Option<NodeId>,
@@ -320,6 +320,8 @@ nodes! {
     /// `inner(self)` after `from`: what the parameter named `param` refers to, and not the
     /// parameter itself.
     Inner { param: NodeId },
+    /// `static` after `from`: nothing the caller lent.
+    Static,
     /// `impl Fs` or `dyn Out` after `uses`, or `Out` alone. `effect` is its path.
     UsedEffect { form: EffectForm, effect: NodeId },
     /// `mut n: i32`, a parameter of a function.

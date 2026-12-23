@@ -40,7 +40,7 @@ fn weight(load: Load) -> u32 {
 
 // A place read is lent from where it is; what is given is held first.
 enum By { Lent(pack: &mut Pack), Alone }
-fn heavier(load: &mut Load, by: By) -> &mut u32 {
+fn heavier(load: &mut Load, by: By) -> &mut u32 from load {
     match by.move() { By.Lent(Pack(weight:)) => { *weight = 1 }, By.Alone => {} }
     match load {
         Load.Carry(pack: Pack(weight:), ..) => weight,

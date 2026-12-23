@@ -93,8 +93,6 @@ fn turns() {
 
 fn swap(a: &mut &i64, b: &i64) { *a = b }
 
-fn unowned(p: Parser) -> &Str { p.input }
-
 trait Shape { fn area(self: &Self) -> i64 }
 
 struct View { n: &i64 }

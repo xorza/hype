@@ -319,15 +319,12 @@
           "end": "\\)",
           "patterns": [
             {
-              "match": "\\b(inner)\\((self)\\)",
-              "captures": {
-                "1": {
-                  "name": "keyword.other.hype"
-                },
-                "2": {
-                  "name": "variable.language.self.hype"
-                }
-              }
+              "match": "\\b(?:inner(?=\\()|static\\b)",
+              "name": "keyword.other.hype"
+            },
+            {
+              "match": "\\bself\\b",
+              "name": "variable.language.self.hype"
             }
           ]
         },
@@ -389,7 +386,7 @@
           "name": "storage.modifier.hype"
         },
         {
-          "match": "\\b(?:use|uses|with|defer)\\b",
+          "match": "\\b(?:use|uses|with|defer|static)\\b",
           "name": "keyword.other.hype"
         },
         {

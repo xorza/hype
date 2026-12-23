@@ -17,7 +17,7 @@ pub fn assert_same(heap: Heap, ast: &Ast, text: &Str, formatted: &Str) {
 }
 
 /// What `formatted` has that `text`, whose tree is `ast`, has not.
-fn difference(heap: Heap, ast: &Ast, text: &Str, formatted: &Str) -> Option[&Str] {
+fn difference(heap: Heap, ast: &Ast, text: &Str, formatted: &Str) -> Option[&Str] from static {
     let again = match ast.node(ast.root()) {
         .Manifest(..) => Ast.parse_manifest(heap, formatted),
         _ => Ast.parse(heap, formatted),

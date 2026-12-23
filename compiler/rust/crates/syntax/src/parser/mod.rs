@@ -812,8 +812,13 @@ impl<'a> Parser<'a> {
         names
     }
 
-    /// `map` or `inner(self)`, one of what `from` names. `inner` is a name anywhere else.
+    /// `map`, `inner(self)` or `static`, one of what `from` names. `inner` is a name anywhere else.
     fn borrowed_name(&mut self) -> NodeId {
+        if self.at(T::KwStatic) {
+            let start = self.pos;
+            self.bump();
+            return self.finish(start, Node::Static);
+        }
         if !self.at_word("inner") || self.nth(1) != T::LParen {
             return self.bare_name();
         }

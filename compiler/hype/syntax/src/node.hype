@@ -73,7 +73,7 @@ trait Field {
         panic("no variant at the place")
     }
 
-    fn shown(self: &Self) -> Shown {
+    fn shown(self: &Self) -> Shown from static {
         match self {
             comptime for v in Self.variants {
                 v(_) => Shown.Tag(v.name),
@@ -127,7 +127,7 @@ impl Field for TokenId {
         TokenId.new(usize.from(words.next()))
     }
 
-    fn shown(self: &Self) -> Shown {
+    fn shown(self: &Self) -> Shown from static {
         Shown.Token(Some(*self))
     }
 }
@@ -141,7 +141,7 @@ impl Field for NodeId {
         NodeId(index: words.next())
     }
 
-    fn shown(self: &Self) -> Shown {
+    fn shown(self: &Self) -> Shown from static {
         Shown.Node(Some(*self))
     }
 }
@@ -161,7 +161,7 @@ impl Field for Option[TokenId] {
         }
     }
 
-    fn shown(self: &Self) -> Shown {
+    fn shown(self: &Self) -> Shown from static {
         Shown.Token(*self)
     }
 }
@@ -181,7 +181,7 @@ impl Field for Option[NodeId] {
         }
     }
 
-    fn shown(self: &Self) -> Shown {
+    fn shown(self: &Self) -> Shown from static {
         Shown.Node(*self)
     }
 }
@@ -197,7 +197,7 @@ impl Field for NodeList {
         NodeList(start:, len: words.next())
     }
 
-    fn shown(self: &Self) -> Shown {
+    fn shown(self: &Self) -> Shown from static {
         Shown.List(*self)
     }
 }
@@ -348,6 +348,8 @@ pub enum Node {
     /// `inner(self)` after `from`: what the parameter named `param` refers to, and not the
     /// parameter itself.
     Inner(param: NodeId),
+    /// `static` after `from`: nothing the caller lent.
+    Static,
     /// `Fs` or `dyn Out` after `uses`. `effect_path` is its path.
     UsedEffect(form: EffectForm, effect_path: NodeId),
     /// `mut n: i32`, a parameter of a function.
@@ -557,7 +559,7 @@ impl Node {
         }
     }
 
-    pub fn name(self: &Self) -> &Str {
+    pub fn name(self: &Self) -> &Str from static {
         match self {
             comptime for v in Self.variants {
                 v(_) => {

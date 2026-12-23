@@ -80,6 +80,9 @@
   "dyn"
   "impl"
   " uses "
+  " from "
+  "inner("
+  (static)
   "fn("
   "captures"
   " as "

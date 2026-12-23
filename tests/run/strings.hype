@@ -7,7 +7,7 @@ use std.out.{Out, print}
 
 struct Named { id: i64, name: &Str }
 
-fn pick(first: bool, a: &Str, b: &Str) -> &Str {
+fn pick(first: bool, a: &Str, b: &Str) -> &Str from (a, b) {
     if first { a } else { b }
 }
 

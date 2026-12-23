@@ -49,12 +49,12 @@ main.store(p: Player) -> ()
   Block: ()
 main.print_player(p: &Player) -> ()
   Block: ()
-main.pick(a: &T, b: &T, choose: &fn(&T, &T) -> &T) -> &T
+main.pick(a: &T, b: &T, choose: &fn(p0: &T, p1: &T) -> &T from (p0, p1)) -> &T
   Block: &T
     value: CallFn: &T
       Binding a: &T
       Binding b: &T
-      Binding choose: &fn(&T, &T) -> &T
+      Binding choose: &fn(p0: &T, p1: &T) -> &T from (p0, p1)
 main.main() -> ()
   Block: ()
     Let players: Players
@@ -110,7 +110,7 @@ main.main() -> ()
           Literal 1: i32
         Ref: &i32
           Literal 2: i32
-        Unsize: &fn(&i32, &i32) -> &i32
+        Unsize: &fn(p0: &i32, p1: &i32) -> &i32 from (p0, p1)
           Ref: &main.main.{closure#5}
             Closure: main.main.{closure#5}
 main.main.{closure#0}(p: &Player) -> ()
