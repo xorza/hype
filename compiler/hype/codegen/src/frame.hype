@@ -1,5 +1,6 @@
 use collections.id.Id
 use core.alloc.Heap
+use core.cmp.max
 use core.marker.Copy
 use core.panic.{assert, panic}
 use core.vec.Vec
@@ -23,7 +24,7 @@ pub struct Frame {
 pub comptime RECORD_SIZE: u64 = 16
 
 /// The most bytes a frame holds below the caller's frame pointer: what leaves every offset in a
-/// frame, and to an argument above it, below 2^24, which two `add`s of aarch64 reach. The whole
+/// frame, and to an argument above it, which the bound counts too, below 2^24, which two `add`s of aarch64 reach. The whole
 /// stack of a Linux program is half of it.
 pub comptime SIZE_MAX: u64 = (1 << 24) - 2 * RECORD_SIZE
 
@@ -47,10 +48,11 @@ pub fn multiple_from(size: u64, step: u64) -> u64 {
 }
 
 /// The bytes a frame takes whose last part ends at `end`, below the `saved` bytes of the registers it
-/// gives back, or `None` where they are past the bound together.
-fn bounded(end: u64, saved: u64) -> Option[u64] {
+/// gives back, or `None` where they are past the bound together with the `came` bytes of its caller's
+/// that it reads.
+fn bounded(end: u64, saved: u64, came: u64) -> Option[u64] {
     let size = multiple_from(saturating_add(end, saved), ALIGN)
-    (size <= SIZE_MAX).then(|| size - saved)
+    (saturating_add(size, came) <= SIZE_MAX).then(|| size - saved)
 }
 
 impl Frame {
@@ -78,7 +80,11 @@ impl Frame {
             end = saturating_add(at, slot.size)
         }
         let saved = WORD * u64.from(plan.saved.len())
-        let size = bounded(end, saved) else { return false }
+        mut came = 0_u64
+        for (offset:, ..) in &plan.came_on_stack {
+            came = max(came, *offset + WORD)
+        }
+        let size = bounded(end, saved, came) else { return false }
         self.size = size
         // Those the caller passed on the stack are read where they came.
         for (value:, offset:) in &plan.came_on_stack {
@@ -99,20 +105,23 @@ impl Frame {
 }
 
 test "a frame is a multiple of 16 bytes up to its bound" {
-    assert(bounded(0, 0) == Some(0))
-    assert(bounded(1, 0) == Some(16))
-    assert(bounded(16, 0) == Some(16))
-    assert(bounded(17, 0) == Some(32))
+    assert(bounded(0, 0, 0) == Some(0))
+    assert(bounded(1, 0, 0) == Some(16))
+    assert(bounded(16, 0, 0) == Some(16))
+    assert(bounded(17, 0, 0) == Some(32))
     // With one register above it, both are 16 bytes, then 32.
-    assert(bounded(0, 8) == Some(8))
-    assert(bounded(8, 8) == Some(8))
-    assert(bounded(9, 8) == Some(24))
+    assert(bounded(0, 8, 0) == Some(8))
+    assert(bounded(8, 8, 0) == Some(8))
+    assert(bounded(9, 8, 0) == Some(24))
     // 2^24 - 32, so 16 bytes above a frame are still below 2^24.
     assert(SIZE_MAX == 16_777_184)
-    assert(bounded(16_777_169, 0) == Some(16_777_184))
-    assert(bounded(16_777_184, 0) == Some(16_777_184))
-    assert(bounded(16_777_185, 0) == None)
-    assert(bounded(16_777_184, 8) == None)
+    assert(bounded(16_777_169, 0, 0) == Some(16_777_184))
+    assert(bounded(16_777_184, 0, 0) == Some(16_777_184))
+    assert(bounded(16_777_185, 0, 0) == None)
+    assert(bounded(16_777_184, 8, 0) == None)
+    // The caller's bytes are above the frame.
+    assert(bounded(16_777_168, 0, 16) == Some(16_777_168))
+    assert(bounded(16_777_168, 0, 17) == None)
     // A sum of sizes that saturated.
-    assert(bounded(SIZE_PAST_ALL, 8) == None)
+    assert(bounded(SIZE_PAST_ALL, 8, 0) == None)
 }

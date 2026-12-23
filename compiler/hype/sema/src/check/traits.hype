@@ -65,7 +65,7 @@ pub(parent) fn trait_method(
     let mark = checker.arg_stack.len()
     let inference = if first.args is Some(args) {
         let args = checker.names.args_in_instance(args)
-        let args = Vec.from_slice(checker.heap, checker.names.program.args.get(args))
+        let args = Vec.from_slice(checker.heap, checker.names.program.types.args.get(args))
         checker.arg_stack.push_all(args.as_slice())
         Ok(Inference.NothingLeft)
     } else {
@@ -235,7 +235,7 @@ fn assoc_bounds_on(checker: &mut Checker, ty: TyId, out: &mut Vec[TraitRef]) {
             assoc_bounds(checker.names.program, assoc, &mut bounds)
             for bound in bounds.move() {
                 let args = checker.names.args_in_instance(bound.args)
-                if checker.names.program.args.get(args)[0] == Arg.Ty(ty) {
+                if checker.names.program.types.args.get(args)[0] == Arg.Ty(ty) {
                     out.push(TraitRef(def: bound.def, args:))
                 }
                 open.push(bound)

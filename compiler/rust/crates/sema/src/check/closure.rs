@@ -95,7 +95,7 @@ impl Checker<'_> {
             else {
                 unreachable!("a closure's parameters are its own");
             };
-            let declared = self.names.program.ty_lists[taken.fn_ty.params][index::to_usize(nth)];
+            let declared = self.names.program.types.lists[taken.fn_ty.params][index::to_usize(nth)];
             if let Some(ty) = ty {
                 let written = self.names.ty(ty, Audience::Module);
                 if !self.fits(written, declared) {
@@ -185,7 +185,7 @@ impl Checker<'_> {
         let token = self.names.first_token(node);
         let mark = self.stack.len();
         for nth in 0..count {
-            let ty = self.names.program.ty_lists[signature.params][nth];
+            let ty = self.names.program.types.lists[signature.params][nth];
             let name = self.names.program.symbols.intern(&format!("arg{nth}"));
             let binding = self.bindings.push(Binding {
                 name,
@@ -226,7 +226,7 @@ impl Checker<'_> {
         let count = program.written_count(signature);
         let mut effects: Vec<DefId> = program.passed_effects(signature.effects).collect();
         effects.sort_unstable();
-        let mut params = program.ty_lists[signature.params][..index::to_usize(count)].to_vec();
+        let mut params = program.types.lists[signature.params][..index::to_usize(count)].to_vec();
         params.extend(effects.iter().map(|&effect| program.effect_pair(effect)));
         let mut sources = program.result_sources[signature.result_from].to_vec();
         for source in &mut sources {
@@ -242,7 +242,7 @@ impl Checker<'_> {
                 result_from: program.result_sources.intern(&sources),
                 threads,
             },
-            params: program.ty_lists.intern(&params),
+            params: program.types.lists.intern(&params),
             ret: signature.ret,
             given: signature.given,
             given_params: Program::NO_POSITIONS,
@@ -267,7 +267,7 @@ impl Checker<'_> {
         let program = &*self.names.program;
         let mut sources = program.result_sources[signature.result_from].iter();
         let said = &program.result_sources[fn_ty.head.result_from];
-        let params = &program.ty_lists[fn_ty.params];
+        let params = &program.types.lists[fn_ty.params];
         sources.all(|source| {
             // What each is passed for an effect stands where its own list has it.
             let param = match program.passed_effect(signature, source.param()) {
@@ -288,8 +288,8 @@ impl Checker<'_> {
     fn enter_fn_effects(&mut self, fn_ty: FnTy, node: NodeId) {
         let token = self.names.first_token(node);
         let first = index::to_usize(self.names.program.fn_written_count(fn_ty.params));
-        for nth in first..self.names.program.ty_lists[fn_ty.params].len() {
-            let ty = self.names.program.ty_lists[fn_ty.params][nth];
+        for nth in first..self.names.program.types.lists[fn_ty.params].len() {
+            let ty = self.names.program.types.lists[fn_ty.params][nth];
             let effect = self.names.program.effect_of_pair(ty);
             self.enter_effect(effect.expect("counted as one"), ty, token);
         }
@@ -297,8 +297,8 @@ impl Checker<'_> {
 
     /// `fn_ty` with the first `count` of its parameters alone.
     fn written_fn(&mut self, fn_ty: FnTy, count: usize) -> FnTy {
-        let written = self.names.program.ty_lists[fn_ty.params][..count].to_vec();
-        let params = self.names.program.ty_lists.intern(&written);
+        let written = self.names.program.types.lists[fn_ty.params][..count].to_vec();
+        let params = self.names.program.types.lists.intern(&written);
         FnTy { params, ..fn_ty }
     }
 
@@ -519,10 +519,10 @@ impl Checker<'_> {
         let (params, ret) = (closure.params.clone(), closure.ret);
         let (result_from, given) = (closure.result_from, closure.given);
         let count = index::to_usize(params.end - params.start);
-        self.names.program.ty_lists[fn_ty.params].len() == count
+        self.names.program.types.lists[fn_ty.params].len() == count
             && params.zip(0..count).all(|(binding, nth)| {
                 let found = self.bindings[BindingId::new(binding)].ty;
-                let expected = self.names.program.ty_lists[fn_ty.params][nth];
+                let expected = self.names.program.types.lists[fn_ty.params][nth];
                 self.is_same(found, expected)
             })
             && self.is_same(ret, fn_ty.ret)
@@ -537,7 +537,7 @@ impl Checker<'_> {
         for nth in 0..count {
             args.push(self.names.param_arg(index::from_usize(nth))?);
         }
-        Ok(self.names.program.args.intern(&args))
+        Ok(self.names.program.types.args.intern(&args))
     }
 
     /// The error of a value of what the closure being checked captures as `binding`, moved
@@ -690,7 +690,8 @@ impl Checker<'_> {
         let mark = self.stack.len();
         for nth in 0..args.len() {
             let mut arg = self.names.nth(args, nth);
-            let mut param = Some(self.names.program.ty_lists[fn_ty.params][index::to_usize(nth)]);
+            let mut param =
+                Some(self.names.program.types.lists[fn_ty.params][index::to_usize(nth)]);
             if let Node::Labeled { value, .. } = self.names.node(arg) {
                 let at = self.names.at(arg);
                 self.names.error(SemaError::LabeledArgument { at });
@@ -699,8 +700,8 @@ impl Checker<'_> {
             let arg = self.argument(arg, Expect::Type(param.unwrap_or(self.error)));
             self.stack.push(arg);
         }
-        for nth in index::to_usize(count)..self.names.program.ty_lists[fn_ty.params].len() {
-            let ty = self.names.program.ty_lists[fn_ty.params][nth];
+        for nth in index::to_usize(count)..self.names.program.types.lists[fn_ty.params].len() {
+            let ty = self.names.program.types.lists[fn_ty.params][nth];
             let effect = self.names.program.effect_of_pair(ty);
             // What is reported leaves the argument out of a body that is not lowered.
             let _passed = self.pass_pair(effect.expect("counted as one"), EffectCallee::Fn, node);
@@ -776,7 +777,7 @@ impl Checker<'_> {
             program.closure_effects.insert(def, held);
             let result_from = program.past_captures(result_from);
             tys.insert(0, env_ty);
-            let params = program.ty_lists.intern(&tys);
+            let params = program.types.lists.intern(&tys);
             program.signatures[def] = Lazy::Done(Ok(Signature {
                 params,
                 ret,

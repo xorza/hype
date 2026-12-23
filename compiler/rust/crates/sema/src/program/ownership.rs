@@ -28,7 +28,7 @@ impl Program {
                 .into_iter()
                 .all(|part| self.is_copy(part, env.clone())),
             CopyRule::Impl => self.lang.get(LangItem::Copy).is_some_and(|copy| {
-                let args = self.args.intern(&[Arg::Ty(ty)]);
+                let args = self.types.args.intern(&[Arg::Ty(ty)]);
                 self.solve(TraitRef { def: copy, args }, env).is_ok()
             }),
         }
@@ -65,7 +65,7 @@ impl Program {
                     open.extend_from_slice(&self.substituted[fields]);
                 }
                 TyKind::Tuple(fields) => {
-                    open.extend(self.tuples[fields].iter().map(|field| field.ty));
+                    open.extend(self.types.tuples[fields].iter().map(|field| field.ty));
                 }
                 TyKind::Array { elem, .. } => open.push(elem),
                 TyKind::Closure(_) => open.push(self.captures(ty)),
@@ -110,9 +110,12 @@ impl Program {
             | TyKind::Dyn(_)
             | TyKind::Fn(_)
             | TyKind::Closure(_) => CopyRule::Moved,
-            TyKind::Tuple(fields) => {
-                CopyRule::Parts(self.tuples[fields].iter().map(|field| field.ty).collect())
-            }
+            TyKind::Tuple(fields) => CopyRule::Parts(
+                self.types.tuples[fields]
+                    .iter()
+                    .map(|field| field.ty)
+                    .collect(),
+            ),
             TyKind::Array { elem, .. } => CopyRule::Parts(vec![elem]),
             TyKind::Adt { .. } | TyKind::Param(_) | TyKind::Assoc(_) => CopyRule::Impl,
         }
@@ -125,7 +128,7 @@ impl Program {
         match self.types[ty] {
             TyKind::Adt { .. } | TyKind::Param(_) | TyKind::Assoc(_) | TyKind::Fn(_) => true,
             TyKind::Closure(_) => self.needs_drop(self.captures(ty)),
-            TyKind::Tuple(fields) => self.tuples[fields]
+            TyKind::Tuple(fields) => self.types.tuples[fields]
                 .iter()
                 .any(|field| self.needs_drop(field.ty)),
             TyKind::Array { elem, .. } => self.needs_drop(elem),
@@ -165,12 +168,12 @@ impl Program {
             TyKind::Adt { def, args } => {
                 let start = index::to_usize(self.generics[def].start);
                 self.destroys.contains_key(&def)
-                    || self.args[args].iter().enumerate().any(|(nth, &arg)| {
+                    || self.types.args[args].iter().enumerate().any(|(nth, &arg)| {
                         matches!(arg, Arg::Ty(arg) if self.generic_params[start + nth].held.by_value
                             && self.destroys_with(arg, params))
                     })
             }
-            TyKind::Tuple(fields) => self.tuples[fields]
+            TyKind::Tuple(fields) => self.types.tuples[fields]
                 .iter()
                 .any(|field| self.destroys_with(field.ty, params)),
             TyKind::Array { elem, .. } | TyKind::Slice(elem) => self.destroys_with(elem, params),
@@ -207,12 +210,12 @@ impl Program {
             TyKind::Adt { def, args } => {
                 let start = index::to_usize(self.generics[def].start);
                 self.must_close.contains_key(&def)
-                    || self.args[args].iter().enumerate().any(|(nth, &arg)| {
+                    || self.types.args[args].iter().enumerate().any(|(nth, &arg)| {
                         matches!(arg, Arg::Ty(arg) if self.generic_params[start + nth].held.by_value
                             && self.closes(arg, params))
                     })
             }
-            TyKind::Tuple(fields) => self.tuples[fields]
+            TyKind::Tuple(fields) => self.types.tuples[fields]
                 .iter()
                 .any(|field| self.closes(field.ty, params)),
             TyKind::Array { elem, .. } => self.closes(elem, params),

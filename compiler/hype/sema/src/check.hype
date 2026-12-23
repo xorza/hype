@@ -59,6 +59,7 @@ use program.solve.normalize_in
 use program.specialize.reflects
 use program.subst.fill
 use program.ty.{Arg, ArgsId, AssocTy, DynTy, FnTy, ThreadMarks, TupleField, TyId, TyKind}
+use program.types.NODES_MAX
 use program.used_effect.{Passing, written_count}
 use resolve.{Local, MarkedArg, Named, Resolver}
 use resolve.imports.imported_module
@@ -591,7 +592,7 @@ impl Checker {
                 .Param(mutability:, name:, ty: written) => (mutability:, name:, written:),
                 _ => { panic("a tree with no error holds whole parameters") },
             }
-            let ty = self.names.program.ty_lists.get(signature.params)[nth]
+            let ty = self.names.program.types.lists.get(signature.params)[nth]
             // Parameters are declared together, so none hides another: only they are
             // visible here.
             let symbol = self.names.symbol(name)
@@ -642,13 +643,13 @@ impl Checker {
                     }
                     let nth = nth_next
                     nth_next += 1
-                    let ty = self.names.program.ty_lists.get(signature.params)[nth]
+                    let ty = self.names.program.types.lists.get(signature.params)[nth]
                     enter_effect(self, used.def, ty, token).drop()
                 }
                 let root = self.expr(body, expect)
                 self.in_force.clear()
                 self.settle_body()
-                let param_count = self.names.program.ty_lists.get(signature.params).len()
+                let param_count = self.names.program.types.lists.get(signature.params).len()
                 if self.lower_body(def, root, signature, param_count, error_count) is Some(mir) {
                     self.keep_mir(def, mir.move())
                 }
@@ -684,6 +685,7 @@ impl Checker {
         // past this.
         for expr in self.exprs.ids() {
             let ty = self.resolved(self.tys[expr])
+            let ty = self.bounded(ty, self.nodes[expr])
             self.tys[expr] = ty
             assert(!(self.kind(self.tys[expr]) is .Infer(..)))
             match self.exprs[expr] {
@@ -1013,7 +1015,19 @@ impl Checker {
         }
     }
 
+    /// The type `ty` of what is written at `node`: one past [`NODES_MAX`] is reported, and is the
+    /// error, so no walk of a type meets one.
+    fn bounded(self: &mut Self, ty: TyId, node: NodeId) -> TyId {
+        if self.names.program.types.facts(ty).node_count <= NODES_MAX {
+            return ty
+        }
+        let at = self.names.at(node)
+        self.names.error(SemaError.TypeTooLarge(at)).drop()
+        self.error
+    }
+
     pub fn push(self: &mut Self, expr: Expr, ty: TyId, node: NodeId) -> ExprId {
+        let ty = self.bounded(ty, node)
         let id = self.exprs.push(expr)
         let ty_row = self.tys.push(ty)
         assert(ty_row == id)
@@ -1047,6 +1061,10 @@ impl Checker {
     /// The type `ty` stands for now, what it refers to and the fields of a tuple with it.
     pub fn resolved(self: &mut Self, ty: TyId) -> TyId {
         let ty = self.infer.resolve(&self.names.program.types, ty)
+        let facts = self.names.program.types.facts(ty)
+        if !(facts.holds_infer || facts.holds_assoc || facts.holds_error) {
+            return ty
+        }
         match self.kind(ty) {
             .Ref(mutability:, pointee:) => {
                 let inner = self.resolved(pointee)
@@ -1066,8 +1084,8 @@ impl Checker {
             .Tuple(fields) => {
                 let mark = self.tuple_fields.len()
                 mut is_changed = false
-                for nth in 0..self.names.program.tuples.get(fields).len() {
-                    let field = self.names.program.tuples.get(fields)[nth]
+                for nth in 0..self.names.program.types.tuples.get(fields).len() {
+                    let field = self.names.program.types.tuples.get(fields)[nth]
                     let inner = self.resolved(field.ty)
                     if inner != field.ty {
                         is_changed = true
@@ -1103,10 +1121,10 @@ impl Checker {
                 Err(_) => self.error,
             },
             .Fn(FnTy(head:, params:, ret:, given:, given_params:)) => {
-                let count = self.names.program.ty_lists.get(params).len()
+                let count = self.names.program.types.lists.get(params).len()
                 mut resolved = Vec.new(self.heap)
                 for nth in 0..count {
-                    let param = self.names.program.ty_lists.get(params)[nth]
+                    let param = self.names.program.types.lists.get(params)[nth]
                     resolved.push(self.resolved(param))
                 }
                 let given = settled_given(self, ret, given)
@@ -1115,14 +1133,14 @@ impl Checker {
                     return self.error
                 }
                 let declared = params
-                let params = self.names.program.ty_lists.intern(resolved.as_slice())
+                let params = self.names.program.types.lists.intern(resolved.as_slice())
                 let program = &mut *self.names.program
                 let given_params = given_params_through(program, declared, given_params, params)
                 self.names.intern(TyKind.Fn(FnTy(head:, params:, ret:, given:, given_params:)))
             },
             .ArrayTy(elem:, len:) => {
                 let resolved = self.resolved(elem)
-                let values = &self.names.program.values
+                let values = &self.names.program.types.values
                 match self.infer.resolve_value(values, len) {
                     Ok(resolved_len) => if resolved == self.error {
                         self.error
@@ -1162,8 +1180,8 @@ impl Checker {
     pub fn resolved_args(self: &mut Self, args: ArgsId) -> Result[ArgsId, Reported] {
         let mark = self.arg_stack.len()
         mut result = Ok(())
-        for nth in 0..self.names.program.args.get(args).len() {
-            let arg = match self.names.program.args.get(args)[nth] {
+        for nth in 0..self.names.program.types.args.get(args).len() {
+            let arg = match self.names.program.types.args.get(args)[nth] {
                 .Ty(ty) => {
                     let ty = self.resolved(ty)
                     if ty == self.error {
@@ -1172,7 +1190,7 @@ impl Checker {
                     Arg.Ty(ty)
                 },
                 .Value(value) => {
-                    match self.infer.resolve_value(&self.names.program.values, value) {
+                    match self.infer.resolve_value(&self.names.program.types.values, value) {
                         Ok(value) => Arg.Value(value),
                         Err(reported) => {
                             result = Err(reported)
@@ -1184,7 +1202,7 @@ impl Checker {
             self.arg_stack.push(arg)
         }
         let resolved = match result {
-            Ok(()) => Ok(self.names.program.args.intern(&self.arg_stack[mark..])),
+            Ok(()) => Ok(self.names.program.types.args.intern(&self.arg_stack[mark..])),
             Err(reported) => Err(reported),
         }
         self.arg_stack.truncate(mark)

@@ -80,7 +80,7 @@ impl<'a> ConstantWriter<'a> {
         let hir = self.hir;
         let ty = hir.tys[expr];
         match hir.exprs[expr] {
-            Expr::Literal(value) => match program.values[value] {
+            Expr::Literal(value) => match program.types.values[value] {
                 Value::Param { .. } => return Err(NotConstant),
                 Value::Str(text) => {
                     let len = program.text_len(text);

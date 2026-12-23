@@ -4,8 +4,9 @@ unsafe = true
 allow_unsafe = ["hype.std"]
 dependencies = (std: (path: "../library/std"))
 //- main
-// A field that lies past what one instruction reaches from the address of its struct.
+// What lies past what one instruction reaches from an address: far behind it, and before it.
 use core.alloc.Heap
+use core.marker.Copy
 use core.vec.Vec
 use std.out.Out
 
@@ -23,6 +24,26 @@ fn show(far: &Far)
     Out.print("${far.text} ${far.count} ${far.before[79][63]}")
 }
 
+// More than an instruction holds the size of. Nothing here is as large, so it is never copied.
+@derive(Copy)
+struct Vast { bytes: Array[Array[Array[Array[u64, 64], 64], 64], 2048], last: u8 }
+
+@cold
+unsafe fn beyond(at: *mut u64, vast: *mut Vast, count: usize) -> u64 {
+    mut own = 1_u64
+    let own_at: *mut u64 = &mut own
+    unsafe {
+        if count > 8 {
+            // 2^24 and 2^31 - 8 bytes past it, and as many before.
+            *at.add(0x20_0000) = *at.sub(0x20_0000)
+            *at.add(0xfff_ffff) = *at.sub(0xfff_ffff)
+            *own_at.add(0xfff_ffff) = *own_at.sub(0x1000_0000)
+            *vast.add(1) = *vast
+        }
+        *at.sub(1) * 10 + *at.sub(5000) + *at.add(5000) + own
+    }
+}
+
 fn main(heap: Heap)
         uses Out {
     // 80 * 64 * 8 = 40960 bytes, 5120 of the words, stand before the text.
@@ -35,6 +56,15 @@ fn main(heap: Heap)
     Out.print(words[5119])
     // Where twice the offset is.
     Out.print(words[10_241])
+    words[6000] = 7
+    words[5999] = 5
+    words[1000] = 20
+    words[11_000] = 100
+    // 5 * 10 + 20 + 100 + 1
+    Out.print(unsafe {
+        let middle = words.as_mut_slice().as_mut_ptr().add(6000)
+        beyond(middle, middle.cast(), 1)
+    })
     // An address is no number, which the end of the list reads.
     words[5120] = 0
     words[5121] = 0

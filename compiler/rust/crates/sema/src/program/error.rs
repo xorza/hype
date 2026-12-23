@@ -25,6 +25,7 @@ use crate::program::result_source::ResultSource;
 use crate::program::solve::UnmetWhy;
 use crate::program::trait_ref::TraitRef;
 use crate::program::ty::{TyId, TyKind};
+use crate::program::types::NODES_MAX;
 use crate::value::undefined::Undefined;
 
 /// One thing wrong with the program that its syntax trees do not already say. `at` is the
@@ -1078,6 +1079,13 @@ pub(crate) enum SemaError {
     InstanceTooDeep {
         instance: InstanceId,
     },
+    /// An instance of a generic function whose arguments have more than [`NODES_MAX`] nodes, which
+    /// the body of `caller` makes at `at`.
+    InstanceTooLarge {
+        def: DefId,
+        caller: InstanceId,
+        at: Location,
+    },
     /// The call that makes one instance more than a program may have.
     TooManyInstances {
         at: Location,
@@ -1224,6 +1232,10 @@ pub(crate) enum SemaError {
     /// A value read by what its type is, a method called on it or a field named, before
     /// anything in the body states that type.
     TypeNotKnown {
+        at: Location,
+    },
+    /// An expression whose type has more than [`NODES_MAX`] nodes.
+    TypeTooLarge {
         at: Location,
     },
     /// A field of a variant written `pub`: a variant's fields are seen where its enum is.
@@ -2254,6 +2266,10 @@ impl SemaError {
                     UnmetWhy::TooDeep => format!(
                         "finding whether {ty} implements {of} follows more than {} impls",
                         Program::SOLVE_DEPTH_MAX
+                    ),
+                    UnmetWhy::TooLarge => format!(
+                        "finding whether {ty} implements {of} asks it of one written with more \
+                         than {NODES_MAX} types",
                     ),
                     UnmetWhy::Uses(effect) => format!(
                         "a closure that uses `{}` does not implement {of}: an operation of the \
@@ -3745,6 +3761,15 @@ impl SemaError {
                 );
                 (message, at)
             }
+            Self::InstanceTooLarge { def, caller, at } => {
+                program.note_callers(caller, &mut notes);
+                let message = format!(
+                    "this call makes an instance of `{}` whose arguments are written with more \
+                     than {NODES_MAX} types",
+                    program.item_name(def),
+                );
+                (message, at)
+            }
             Self::TooManyInstances { at, max } => (
                 format!(
                     "this call makes an instance of a generic function past the {max} a program \
@@ -3979,6 +4004,10 @@ impl SemaError {
                     "nothing here states the argument of `{}`: write it in `[]`",
                     symbol(name)
                 ),
+                at,
+            ),
+            Self::TypeTooLarge { at } => (
+                format!("the type of this is written with more than {NODES_MAX} types"),
                 at,
             ),
             Self::TypeNotKnown { at } => (

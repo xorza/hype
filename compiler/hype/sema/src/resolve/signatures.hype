@@ -6,7 +6,7 @@ use core.vec.Vec
 use program.{NO_EFFECTS, NO_POSITIONS, Program}
 use program.adt.is_option_of
 use program.audience.{audience_of, both}
-use program.def.{DefId, DefKind, Parent}
+use program.def.{DefId, DefKind}
 use program.deprecated.is_deprecated
 use program.error.{OperationWhy, SemaError}
 use program.generic_param.GenericParam
@@ -17,12 +17,11 @@ use program.lang_shapes.LangTy
 use program.layouts.elem
 use program.lazy.Lazy
 use program.names.owner
-use program.regions.region_count
 use program.reported.Reported
 use program.result_source.result_of
 use program.signature.{Arity, Signature}
 use program.ty.{FnHead, FnTy, ParamTy, TyId, TyKind}
-use program.used_effect.{operation_of, passed_effects, written_generic_count}
+use program.used_effect.{operation_of, passed_effects}
 use resolve.{Resolver, SelfOf}
 use resolve.borrowed_from.{
     FromOf, FromParams, Returned, declared_sources, named_sources, reports_several,
@@ -200,7 +199,7 @@ fn read_signature(resolver: &mut Resolver, def: DefId) -> Result[Signature, Repo
     if linkage == Linkage.Own && !(self_of is Some(.Impl(..))) {
         reports_several(resolver, params, returned, result_from).drop()
     }
-    let params = resolver.program.ty_lists.intern(tys.as_slice())
+    let params = resolver.program.types.lists.intern(tys.as_slice())
     let signature = Signature(
         params:,
         ret:,
@@ -269,7 +268,7 @@ pub(parent) fn intrinsic(
         let is_shape = self_ty is None &&
             signature.asyncness == Asyncness.Plain &&
             resolver.program.generics[def].is_empty() &&
-            resolver.program.ty_lists.get(signature.params).is_empty() &&
+            resolver.program.types.lists.get(signature.params).is_empty() &&
             signature.safety == Safety.Safe &&
             is_read_enum(resolver, item, signature.ret)
         return if is_shape {
@@ -281,7 +280,7 @@ pub(parent) fn intrinsic(
     let program = &*resolver.program
     let generics = program.generics[def]
     let generics = &program.generic_params[generics.start()..generics.end()]
-    let params = program.ty_lists.get(signature.params)
+    let params = program.types.lists.get(signature.params)
     let Signature(ret:, has_receiver:, safety:, ..) = signature
     let is_shape = signature.asyncness == intrinsic.asyncness() && match intrinsic, self_ty {
         .SizeOf | .AlignOf, None => {
@@ -570,7 +569,7 @@ pub(parent) fn is_job(program: &Program, ty: TyId) -> bool {
     match program.types[ty] {
         .Ref(mutability: .Mutable, pointee:) => match program.types[pointee] {
             .Fn(FnTy(head: FnHead(asyncness: .Async, ..), params:, ret:, ..)) => {
-                program.ty_lists.get(params).is_empty() && program.types[ret] == TyKind.Unit
+                program.types.lists.get(params).is_empty() && program.types[ret] == TyKind.Unit
             },
             _ => false,
         },

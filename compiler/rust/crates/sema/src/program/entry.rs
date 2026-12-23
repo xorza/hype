@@ -160,7 +160,7 @@ impl Program {
         let is_heap =
             |ty: TyId| matches!(self.types[ty], TyKind::Adt { def, .. } if Some(def) == heap);
         let written = index::to_usize(self.written_count(signature));
-        let params = &self.ty_lists[signature.params][..written];
+        let params = &self.types.lists[signature.params][..written];
         let is_taken = params.len() <= 1 && params.iter().all(|&param| is_heap(param));
         let ends = self.entry_result(entry, signature.ret);
         if !is_taken || ends.is_none() {
@@ -212,7 +212,7 @@ impl Program {
                 is_whole = false;
             }
         }
-        is_whole.then(|| self.args.intern(&args))
+        is_whole.then(|| self.types.args.intern(&args))
     }
 
     /// What `ret` is as the type `entry` returns: `None` where no run ends with one.
@@ -249,7 +249,7 @@ impl Program {
             return;
         }
         let def = self.lang.get(LangItem::Show).expect("found above");
-        let args = self.args.intern(&[Arg::Ty(ty)]);
+        let args = self.types.args.intern(&[Arg::Ty(ty)]);
         if self.solve(TraitRef { def, args }, 0..0).is_err() {
             self.errors
                 .push(SemaError::EntryErrorHidden { entry, ty, at });
@@ -306,7 +306,7 @@ impl Program {
             .map(|&TestRun { def, start }| {
                 let name = self.test_name(def).to_string();
                 let name = Value::Str(self.symbols.intern(&name));
-                (self.values.intern(name), start)
+                (self.types.values.intern(name), start)
             })
             .collect();
         let mir = Mir::of_tests(self, &tests, self.defs[at].node);
@@ -333,7 +333,7 @@ impl Program {
         let ret = self.types.intern(TyKind::Int(IntType::U8));
         let signature = self.signature(at);
         self.signatures[def] = Lazy::Done(Ok(Signature {
-            params: self.ty_lists.intern(&[]),
+            params: self.types.lists.intern(&[]),
             ret,
             effects: Self::NO_EFFECTS,
             ..signature

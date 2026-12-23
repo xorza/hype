@@ -73,7 +73,7 @@ export fn field_slot(program: &Program, ty: TyId, field: usize) -> Slot {
             return Slot(offset: field_offset(program, ty, field), ty: field_ty(program, ty, field))
         },
     }
-    let fields = program.tuples.get(fields)
+    let fields = program.types.tuples.get(fields)
     mut whole = EMPTY
     mut start = 0_u64
     for each in &fields[..=field] {
@@ -134,13 +134,13 @@ export fn layout(program: &Program, ty: TyId) -> Option[Layout] {
         .Param(..) | .Assoc(..) => None,
         .Tuple(fields) => {
             mut whole = EMPTY
-            for field in program.tuples.get(fields) {
+            for field in program.types.tuples.get(fields) {
                 let (layout: extended, ..) = whole.extend(layout(program, field.ty)?)?
                 whole = extended
             }
             whole.pad_to_align()
         },
-        .ArrayTy(elem:, len:) => match program.values[len] {
+        .ArrayTy(elem:, len:) => match program.types.values[len] {
             .Int(bits:, ..) => layout(program, elem)?.repeat(bits),
             _ => None,
         },
@@ -172,7 +172,7 @@ export fn stride(program: &Program, ty: TyId) -> u64 {
 export fn array_len(program: &Program, ty: TyId) -> Option[u64] {
     match program.types[ty] {
         .ArrayTy(len:, ..) => {
-            let bits = match program.values[len] {
+            let bits = match program.types.values[len] {
                 .Int(bits:, ..) => bits,
                 _ => { panic("an array of a body that runs has a number of values") },
             }
@@ -265,7 +265,7 @@ pub fn holds_table(program: &Program, ty: TyId) -> bool {
             }
             false
         },
-        .Tuple(fields) => program.tuples
+        .Tuple(fields) => program.types.tuples
             .get(fields)
             .iter()
             .any(|field| holds_table(program, field.ty)),
@@ -381,7 +381,7 @@ fn lay_out_fields(
 fn has_reported(program: &Program, ty: TyId) -> bool {
     match program.types[ty] {
         .Error | .Adt(..) | .StrTy | .Slice(..) | .Dyn(..) => true,
-        .Tuple(fields) => program.tuples
+        .Tuple(fields) => program.types.tuples
             .get(fields)
             .iter()
             .any(|field| layout(program, field.ty) is None && has_reported(program, field.ty)),

@@ -6,6 +6,7 @@ use syntax::IntType;
 
 use crate::program::reported::Reported;
 use crate::program::ty::{InferVar, TyId, TyKind, VarKind};
+use crate::program::types::Types;
 use crate::value::{Value, ValueId};
 
 /// The types of one body's number literals and generic arguments that nothing has stated
@@ -58,7 +59,7 @@ impl InferTable {
     }
 
     /// A new free variable, as a type.
-    pub(super) fn fresh(&mut self, kind: VarKind, types: &mut Interner<TyKind>) -> TyId {
+    pub(super) fn fresh(&mut self, kind: VarKind, types: &mut Types) -> TyId {
         let index = index::from_usize(self.vars.len());
         self.vars.push(None);
         types.intern(TyKind::Infer(InferVar { kind, index }))
@@ -67,7 +68,7 @@ impl InferTable {
     /// The type `ty` stands for now: itself, or what its variable is bound to, followed to
     /// the end. Every variable passed on the way is bound to that end, so the next walk is one
     /// step.
-    pub(super) fn resolve(&mut self, types: &Interner<TyKind>, ty: TyId) -> TyId {
+    pub(super) fn resolve(&mut self, types: &Types, ty: TyId) -> TyId {
         let mut end = ty;
         while let TyKind::Infer(var) = types[end]
             && let Some(next) = self.vars[index::to_usize(var.index)]
@@ -102,7 +103,7 @@ mod tests {
 
     #[test]
     fn a_variable_stands_for_what_it_is_bound_to() {
-        let mut types = Interner::new();
+        let mut types = Types::default();
         let mut table = InferTable::default();
         let usize = types.intern(TyKind::Int(IntType::Usize));
         let a = table.fresh(VarKind::Int, &mut types);
@@ -113,7 +114,7 @@ mod tests {
         assert_eq!(table.resolve(&types, a), a);
         assert_eq!(table.resolve(&types, usize), usize);
 
-        let var = |types: &Interner<TyKind>, ty: TyId| match types[ty] {
+        let var = |types: &Types, ty: TyId| match types[ty] {
             TyKind::Infer(var) => var,
             other => panic!("{other:?} is no variable"),
         };

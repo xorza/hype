@@ -501,6 +501,7 @@ fn main() {
     assert_eq!(program.name(callee), "tell");
     // No external function returns a text.
     let literal = program
+        .types
         .values
         .iter()
         .find(|value| matches!(value, Value::Str(_)));

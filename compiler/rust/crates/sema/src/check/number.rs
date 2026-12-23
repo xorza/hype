@@ -160,7 +160,7 @@ impl Checker<'_> {
         let at = self.names.at(node);
         let option = self.names.lang_def(LangItem::Option, LangUse::Checked, at);
         let option = option.ok().and_then(|def| {
-            let args = self.names.program.args.intern(&[Arg::Ty(to)]);
+            let args = self.names.program.types.args.intern(&[Arg::Ty(to)]);
             let ty = self.names.intern(TyKind::Adt { def, args });
             self.fallible(ty)
         });

@@ -166,7 +166,7 @@ impl Checker<'_> {
         let TyKind::Adt { def, args } = self.kind(ty) else {
             return None;
         };
-        match self.names.program.args[args] {
+        match self.names.program.types.args[args] {
             [Arg::Ty(value), _] if self.names.program.lang.get(LangItem::Box) == Some(def) => {
                 Some(value)
             }
@@ -187,7 +187,7 @@ impl Checker<'_> {
         let TyKind::Adt { args, .. } = self.kind(ty) else {
             unreachable!("a `Box` is a struct");
         };
-        let args = self.names.program.args[args].to_vec();
+        let args = self.names.program.types.args[args].to_vec();
         let place = self.through_references(expr);
         let lent = self.borrowed(place);
         Some(self.lang_call(def, &args, &[lent], self.node(expr)))

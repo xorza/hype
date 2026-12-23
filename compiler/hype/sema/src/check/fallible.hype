@@ -144,9 +144,9 @@ fn stands_for(var: VarKind, ty: TyKind) -> bool {
 
 /// Whether the arguments `args` could be `others`, as [`could_be`] asks it of types.
 fn args_could_be(checker: &mut Checker, args: ArgsId, others: ArgsId) -> bool {
-    for nth in 0..checker.names.program.args.get(args).len() {
+    for nth in 0..checker.names.program.types.args.get(args).len() {
         let program = &*checker.names.program
-        let is_one = match program.args.get(args)[nth], program.args.get(others)[nth] {
+        let is_one = match program.types.args.get(args)[nth], program.types.args.get(others)[nth] {
             .Ty(a), .Ty(b) => could_be(checker, a, b),
             .Value(a), .Value(b) => a == b || is_inferred(checker, a) || is_inferred(checker, b),
             _, _ => false,
@@ -186,14 +186,14 @@ pub(parent) fn could_be(checker: &mut Checker, found: TyId, expected: TyId) -> b
                 could_be(checker, elem, other)
         },
         .Tuple(fields), .Tuple(other) => {
-            let len = checker.names.program.tuples.get(fields).len()
-            len == checker.names.program.tuples.get(other).len() && {
+            let len = checker.names.program.types.tuples.get(fields).len()
+            len == checker.names.program.types.tuples.get(other).len() && {
                 mut is_every = true
                 for nth in 0..len {
                     if !({
                         let program = &*checker.names.program
-                        let a = program.tuples.get(fields)[nth]
-                        let b = program.tuples.get(other)[nth]
+                        let a = program.types.tuples.get(fields)[nth]
+                        let b = program.types.tuples.get(other)[nth]
                         a.name == b.name && could_be(checker, a.ty, b.ty)
                     }) {
                         is_every = false
@@ -209,7 +209,7 @@ pub(parent) fn could_be(checker: &mut Checker, found: TyId, expected: TyId) -> b
 
 /// Whether a value a type holds is not known yet.
 fn is_inferred(checker: &Checker, value: ValueId) -> bool {
-    checker.names.program.values[value] is .Infer(..)
+    checker.names.program.types.values[value] is .Infer(..)
 }
 
 /// A value of the variant at `variant` of `fallible`, holding `value` where the variant

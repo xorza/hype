@@ -13,7 +13,7 @@ use program.intrinsic.Intrinsic
 use program.signature.Signature
 use program.solve.{SOLVE_DEPTH_MAX, is_self, supertraits}
 use program.trait_ref.TraitRef
-use program.ty.{Arg, ArgsId, AssocTy, ClosureTy, DynTy, FnHead, FnTy, TyId, TyKind}
+use program.ty.{Arg, ArgsId, DynTy, FnHead, FnTy, TyId, TyKind}
 use program.used_effect.{is_effect, written_generic_count}
 use syntax.node.Asyncness
 
@@ -65,8 +65,8 @@ export fn first_slot(program: &Program) -> usize {
 pub fn dyn_trait_ref(program: &mut Program, self_ty: TyId, dyn_ty: DynTy) -> TraitRef {
     mut args = Vec.new(program.heap)
     args.push(Arg.Ty(self_ty))
-    args.push_all(program.args.get(dyn_ty.args))
-    TraitRef(def: dyn_ty.def, args: program.args.intern(args.as_slice()))
+    args.push_all(program.types.args.get(dyn_ty.args))
+    TraitRef(def: dyn_ty.def, args: program.types.args.intern(args.as_slice()))
 }
 
 /// The trait of `dyn_ty` and every trait it builds on, in turn, each once, the `dyn`
@@ -116,7 +116,7 @@ pub(parent) fn dyn_slots(program: &mut Program, dyn_ty: DynTy) -> Vec[(def: DefI
             let is_own_generic = program.generics[*item].len() != program.generics[held.def].len()
             let takes_reference = signature.has_receiver &&
                 !is_own_generic &&
-                program.types[program.ty_lists.get(signature.params)[0]] is .Ref(..)
+                program.types[program.types.lists.get(signature.params)[0]] is .Ref(..)
             if takes_reference {
                 slots.push((def: *item, args: held.args))
             }
@@ -168,7 +168,7 @@ pub fn dyn_why(
     item: DefId,
     signature: Signature,
 ) -> Option[DynWhy] {
-    let params = program.ty_lists.get(signature.params)
+    let params = program.types.lists.get(signature.params)
     let written = written_generic_count(program, item)
     if written != program.generics[owner].len() {
         Some(DynWhy.Generic)
@@ -188,30 +188,7 @@ pub fn dyn_why(
 
 /// Whether a type of a trait's declaration names its `Self`, the first parameter.
 fn names_self(program: &Program, ty: TyId) -> bool {
-    match program.types[ty] {
-        .Param(param) => param.index == 0,
-        .Adt(args:, ..) |
-        .Assoc(AssocTy(args:, ..)) |
-        .Dyn(DynTy(args:, ..)) |
-        .Closure(ClosureTy(args:, ..)) => {
-            program.args.get(args).iter().any(|arg| match *arg {
-                .Ty(ty) => names_self(program, ty),
-                _ => false,
-            })
-        },
-        .Fn(FnTy(params:, ret:, ..)) => {
-            program.ty_lists.get(params).iter().any(|param| names_self(program, *param)) ||
-                names_self(program, ret)
-        },
-        .Ref(pointee:, ..) | .Ptr(pointee:, ..) | .Slice(pointee) | .ArrayTy(elem: pointee, ..) =>
-            names_self(program, pointee),
-        .Tuple(fields) => program.tuples
-            .get(fields)
-            .iter()
-            .any(|field| names_self(program, field.ty)),
-        .Bool | .Char | .Int(..) | .Float(..) | .Unit | .NeverTy | .StrTy | .Infer(..) | .Error =>
-            false,
-    }
+    program.types.holds_param(Arg.Ty(ty), 0)
 }
 
 /// The position in a table of `dyn_ty` of the function `def` of the trait of `args`.

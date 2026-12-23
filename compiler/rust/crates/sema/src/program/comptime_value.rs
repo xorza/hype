@@ -111,7 +111,7 @@ impl Program {
 
     /// `len` values of the type `elem` as data, one after another.
     fn push_list(&mut self, elem: TyId, len: u64, values: &Constant) -> GlobalId {
-        let len = self.values.intern(Value::Int {
+        let len = self.types.values.intern(Value::Int {
             ty: IntType::Usize,
             bits: len,
         });

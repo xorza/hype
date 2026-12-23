@@ -474,7 +474,7 @@ impl<'p> Resolver<'p> {
                     name: param.name,
                     ty: ty?,
                 };
-                Arg::Value(self.program.values.intern(value))
+                Arg::Value(self.program.types.values.intern(value))
             }
         })
     }

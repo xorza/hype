@@ -184,7 +184,7 @@ pub(parent) fn boxed(checker: &Checker, ty: TyId) -> Option[TyId] {
         .Adt(def:, args:) => (def:, args:),
         _ => { return None },
     }
-    let args = checker.names.program.args.get(args)
+    let args = checker.names.program.types.args.get(args)
     if args.len() != 2 || checker.names.program.lang.get(LangItem.Box) != Some(def) {
         return None
     }
@@ -211,7 +211,7 @@ pub(parent) fn box_get(checker: &mut Checker, expr: ExprId) -> Option[ExprId] {
         .Adt(args:, ..) => args,
         _ => { panic("a `Box` is a struct") },
     }
-    let args = Vec.from_slice(checker.heap, checker.names.program.args.get(args))
+    let args = Vec.from_slice(checker.heap, checker.names.program.types.args.get(args))
     let place = through_references(checker, expr)
     let lent = borrowed(checker, place)
     Some(lang_call(checker, def, args.as_slice(), &[lent], checker.node(expr)))

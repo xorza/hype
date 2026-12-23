@@ -19,7 +19,7 @@ use program.reported.Reported
 use program.signature.Signature
 use program.ty.{Arg, TyId, TyKind}
 use resolve.{Resolver, signatures}
-use resolve.adts.{enum_variants, struct_fields}
+use resolve.adts.enum_variants
 use resolve.signatures.{is_job, signature}
 use source.span.Location
 use syntax.node.{Asyncness, Mutability, NodeId, Safety}
@@ -212,7 +212,7 @@ fn is_lang_trait(resolver: &mut Resolver, item: LangItem, def: DefId) -> Result[
         let signature = signature(resolver, found)?
         let program = &*resolver.program
         let shapes = &program.lang_shapes
-        let params = program.ty_lists.get(signature.params)
+        let params = program.types.lists.get(signature.params)
         let expected = shapes.fields_at(shape.params)
         if signature.asyncness != Asyncness.Plain ||
                 params.len() != expected.len() ||
@@ -253,7 +253,7 @@ fn is_runtime_typed(
     let usize_ty = resolver.intern(TyKind.Int(IntType.Usize))
     let bytes = bytes_ptr(resolver)
     let program = &*resolver.program
-    let params = program.ty_lists.get(signature.params)
+    let params = program.types.lists.get(signature.params)
     if params.is_empty() {
         return false
     }
@@ -280,7 +280,7 @@ fn is_runtime_typed(
     mut is_shared = true
     if item == LangItem.RuntimeFree {
         if alloc is Some(alloc) && signatures.signature(resolver, alloc) is Ok(alloc) {
-            let params = resolver.program.ty_lists.get(alloc.params)
+            let params = resolver.program.types.lists.get(alloc.params)
             is_shared = !params.is_empty() && params[0] == state
         }
     }
@@ -302,7 +302,7 @@ fn is_box_get(
 ) -> bool {
     let program = &*resolver.program
     let boxed = program.lang.get(LangItem.Box) else { return false }
-    let items = program.ty_lists.get(signature.params)
+    let items = program.types.lists.get(signature.params)
     if items.len() != 1 {
         return false
     }
@@ -310,7 +310,7 @@ fn is_box_get(
     let is_of_box = match lent_as(program, param, mutability) {
         Some(ty) => match program.types[ty] {
             .Adt(def:, args:) => {
-                let args = program.args.get(args)
+                let args = program.types.args.get(args)
                 def == boxed &&
                     args.len() == 2 &&
                     is_param_arg(program, args[0], 0) &&
@@ -354,7 +354,7 @@ fn is_parse_number(resolver: &Resolver, def: DefId, signature: Signature) -> boo
     let program = &*resolver.program
     let item = LangItem.ParseNumber
     let known = program.lang_shapes.known()
-    let params = program.ty_lists.get(signature.params)
+    let params = program.types.lists.get(signature.params)
     program.generics[def].len() == 1 &&
         signature.safety == Safety.Safe &&
         params.len() == 1 &&
@@ -374,7 +374,7 @@ fn is_plain_fn(
     let program = &*resolver.program
     // It has no parameter a shape could name.
     let item = LangItem.ShowPiece
-    let found = program.ty_lists.get(signature.params)
+    let found = program.types.lists.get(signature.params)
     if !program.generics[def].is_empty() ||
             signature.safety != Safety.Safe ||
             signature.asyncness != Asyncness.Plain ||
@@ -391,7 +391,7 @@ fn is_plain_fn(
 }
 
 fn is_runtime_run(program: &Program, signature: Signature) -> bool {
-    let params = program.ty_lists.get(signature.params)
+    let params = program.types.lists.get(signature.params)
     signature.asyncness == Asyncness.Plain &&
         signature.safety == Safety.Safe &&
         params.len() == 1 &&

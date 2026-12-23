@@ -387,7 +387,7 @@ impl Check {
                     .Literal(value) => value,
                     _ => { panic("a literal pattern's expression is a literal") },
                 }
-                let ctor = match of.program.values[value] {
+                let ctor = match of.program.types.values[value] {
                     .Int(bits:, ..) => Ctor.Int(bits),
                     .Float(ty:, bits:) => Ctor.Float(canonical(ty, bits)),
                     .Bool(value) => Ctor.Truth(value),

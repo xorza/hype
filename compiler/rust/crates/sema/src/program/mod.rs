@@ -49,6 +49,7 @@ use crate::program::trait_ref::{Bound, TraitRef};
 use crate::program::ty::{
     Arg, ArgsId, AssocTy, DynTy, FnTy, PositionsId, TupleField, TyId, TyKind, TysId,
 };
+use crate::program::types::Types;
 use crate::program::used_effect::{EffectsId, UsedEffect};
 use crate::program::variant::Variant;
 use crate::program::vtable::VTable;
@@ -100,6 +101,7 @@ mod specialize;
 mod subst;
 pub(crate) mod trait_ref;
 pub(crate) mod ty;
+pub(crate) mod types;
 mod unsafe_packages;
 pub(crate) mod used_effect;
 pub(crate) mod variant;
@@ -168,11 +170,7 @@ pub struct Program {
     /// starts with.
     pub(crate) effect_defaults: IndexMap<DefId, ImplId>,
     pub(crate) options: Options,
-    pub(crate) types: Interner<TyKind>,
-    pub(crate) ty_lists: SliceInterner<TyId>,
-    pub(crate) tuples: SliceInterner<TupleField>,
-    pub(crate) args: SliceInterner<Arg>,
-    pub(crate) values: Interner<Value>,
+    pub(crate) types: Types,
     /// The generic parameters of every definition and `impl` block, each one's a run.
     pub(crate) generic_params: Vec<GenericParam>,
     /// Each definition's run of `generic_params`: a function of an `impl` block has the
@@ -367,11 +365,7 @@ impl Program {
             effect_bounds: IndexMap::default(),
             effect_defaults: IndexMap::default(),
             options: Options::default(),
-            types: Interner::default(),
-            ty_lists: SliceInterner::default(),
-            tuples: SliceInterner::default(),
-            args: SliceInterner::default(),
-            values: Interner::default(),
+            types: Types::default(),
             generic_params: Vec::new(),
             generics: SideTable::default(),
             impl_generics: SideTable::default(),
@@ -671,7 +665,7 @@ impl Program {
         assert!(!self.is_checked, "a program is checked once");
         self.is_checked = true;
         self.limits = limits;
-        let no_args = self.args.intern(&[]);
+        let no_args = self.types.args.intern(&[]);
         assert_eq!(
             no_args,
             Self::NO_ARGS,
@@ -1032,7 +1026,7 @@ impl Program {
         // Then each instance of a generic function, in the order they are made.
         for (&instance, mir) in &self.mirs {
             let Instance { def, args } = self.instances[instance];
-            if !self.args[args].is_empty() && !self.is_brought(def) {
+            if !self.types.args[args].is_empty() && !self.is_brought(def) {
                 writeln!(out, "{}", self.instance_path(self.instance(instance))).expect(written);
                 mir.dump(self, out);
             }
@@ -1095,7 +1089,7 @@ impl Program {
 
     /// The types of a list a call through a table names.
     pub fn ty_list(&self, tys: TysId) -> &[TyId] {
-        &self.ty_lists[tys]
+        &self.types.lists[tys]
     }
 
     /// The types an instance of a program with nothing wrong takes, and the type it
@@ -1107,7 +1101,7 @@ impl Program {
 
     pub fn signature_types(&self, instance: InstanceId) -> (&[TyId], TyId) {
         let Instance { def, args } = self.instances[instance];
-        let signature = if self.args[args].is_empty() {
+        let signature = if self.types.args[args].is_empty() {
             self.signature(def)
         } else {
             *self
@@ -1115,7 +1109,7 @@ impl Program {
                 .get(&instance)
                 .expect("an instance with a body has its signature")
         };
-        (&self.ty_lists[signature.params], signature.ret)
+        (&self.types.lists[signature.params], signature.ret)
     }
 
     /// Whether a type is `Never`, which no value has.
@@ -1125,7 +1119,7 @@ impl Program {
 
     /// A value a body names.
     pub fn value(&self, value: ValueId) -> Value {
-        self.values[value]
+        self.types.values[value]
     }
 
     /// The text of a string literal.
@@ -1165,7 +1159,7 @@ impl Program {
         let symbols = &self.symbols;
         fields.sort_unstable_by(|a, b| symbols[a.name].cmp(&symbols[b.name]));
         debug_assert!(fields.windows(2).all(|pair| pair[0].name != pair[1].name));
-        let fields = self.tuples.intern(fields);
+        let fields = self.types.tuples.intern(fields);
         self.types.intern(TyKind::Tuple(fields))
     }
 
@@ -1209,7 +1203,7 @@ impl Program {
             (LangTy::Param(nth), _) => is_param(ty, nth + u32::from(item.kind() == DefKind::Trait)),
             (LangTy::Assoc(name), TyKind::Assoc(AssocTy { item, args })) => {
                 self.symbols[self.defs[item].name] == *name
-                    && matches!(self.args[args], [Arg::Ty(of), ..] if is_param(of, 0))
+                    && matches!(self.types.args[args], [Arg::Ty(of), ..] if is_param(of, 0))
             }
             (
                 LangTy::Ref(shared, inner),
@@ -1228,15 +1222,15 @@ impl Program {
             (LangTy::Slice(inner), TyKind::Slice(elem)) => self.is_lang_ty(item, elem, *inner),
             (LangTy::Fn(inner), TyKind::Fn(FnTy { params, ret, .. })) => {
                 self.types[ret] == TyKind::Unit
-                    && matches!(self.ty_lists[params], [param] if self.is_lang_ty(item, param, *inner))
+                    && matches!(self.types.lists[params], [param] if self.is_lang_ty(item, param, *inner))
             }
             (LangTy::Option(inner), TyKind::Adt { def, args }) => {
                 self.lang.get(LangItem::Option) == Some(def)
-                    && matches!(self.args[args], [Arg::Ty(value)] if self.is_lang_ty(item, value, *inner))
+                    && matches!(self.types.args[args], [Arg::Ty(value)] if self.is_lang_ty(item, value, *inner))
             }
             (LangTy::Result(value, error), TyKind::Adt { def, args }) => {
                 self.lang.get(LangItem::Result) == Some(def)
-                    && matches!(self.args[args], [Arg::Ty(of), Arg::Ty(or)]
+                    && matches!(self.types.args[args], [Arg::Ty(of), Arg::Ty(or)]
                         if self.is_lang_ty(item, of, *value) && self.is_lang_ty(item, or, *error))
             }
             (LangTy::Item(named), TyKind::Adt { def, args })

@@ -16,6 +16,7 @@ use crate::program::trait_ref::TraitRef;
 use crate::program::ty::{
     Arg, ArgsId, AssocTy, Closing, ClosureTy, DynTy, FnTy, Sizing, ThreadTrait, TyId, TyKind,
 };
+use crate::program::types::NODES_MAX;
 use crate::value::{Value, ValueId};
 use collections::{IndexMap, index};
 use syntax::{IntType, Mutability};
@@ -71,6 +72,8 @@ pub(crate) enum UnmetWhy {
     Absent,
     /// The search went past its depth bound.
     TooDeep,
+    /// The search came to types of more than [`NODES_MAX`] nodes.
+    TooLarge,
     /// The type is a closure that uses the effect, which is not made for sharing.
     Uses(DefId),
     /// A bound writes a reference, which stands for any, and the type's impl holds it to one that the
@@ -95,12 +98,12 @@ struct Search {
 }
 
 impl Search {
-    /// How many steps of a search past its depth bound are told: they go round.
+    /// How many steps of a search past one of its bounds are told: they go round.
     const TOLD_MAX: usize = 8;
 
     fn unmet(&self, goal: TraitRef, why: UnmetWhy) -> Unmet {
         let mut chain = self.chain.clone();
-        if why == UnmetWhy::TooDeep {
+        if matches!(why, UnmetWhy::TooDeep | UnmetWhy::TooLarge) {
             chain.truncate(Self::TOLD_MAX);
         }
         Unmet { goal, chain, why }
@@ -144,7 +147,7 @@ impl Program {
 
     /// The type `Self` of a trait's arguments.
     pub(crate) fn self_arg(&self, trait_ref: TraitRef) -> TyId {
-        match self.args[trait_ref.args][0] {
+        match self.types.args[trait_ref.args][0] {
             Arg::Ty(ty) => ty,
             Arg::Value(_) => unreachable!("a trait's first parameter is its type, `Self`"),
         }
@@ -164,52 +167,10 @@ impl Program {
         };
         let found = self.solve_at(goal, 0, &mut search);
         // What a variable stands for changes as its body is checked.
-        if !self.args_hold_infer(goal.args) {
+        if !self.types.args_facts(goal.args).holds_infer {
             self.solutions.insert(key, found.clone());
         }
         found
-    }
-
-    /// Whether arguments hold a type or a value being inferred, anywhere in them.
-    fn args_hold_infer(&self, args: ArgsId) -> bool {
-        self.args[args].iter().any(|&arg| match arg {
-            Arg::Ty(ty) => self.holds_infer(ty),
-            Arg::Value(value) => matches!(self.values[value], Value::Infer { .. }),
-        })
-    }
-
-    fn holds_infer(&self, ty: TyId) -> bool {
-        match self.types[ty] {
-            TyKind::Infer(_) => true,
-            TyKind::Adt { args, .. }
-            | TyKind::Assoc(AssocTy { args, .. })
-            | TyKind::Dyn(DynTy { args, .. })
-            | TyKind::Closure(ClosureTy { args, .. }) => self.args_hold_infer(args),
-            TyKind::Ref { pointee, .. } | TyKind::Ptr { pointee, .. } | TyKind::Slice(pointee) => {
-                self.holds_infer(pointee)
-            }
-            TyKind::Fn(FnTy { params, ret, .. }) => {
-                self.ty_lists[params]
-                    .iter()
-                    .any(|&param| self.holds_infer(param))
-                    || self.holds_infer(ret)
-            }
-            TyKind::Array { elem, len } => {
-                self.holds_infer(elem) || matches!(self.values[len], Value::Infer { .. })
-            }
-            TyKind::Tuple(fields) => self.tuples[fields]
-                .iter()
-                .any(|field| self.holds_infer(field.ty)),
-            TyKind::Bool
-            | TyKind::Char
-            | TyKind::Int(_)
-            | TyKind::Float(_)
-            | TyKind::Unit
-            | TyKind::Never
-            | TyKind::Str
-            | TyKind::Param(_)
-            | TyKind::Error => false,
-        }
     }
 
     fn solve_at(
@@ -220,6 +181,10 @@ impl Program {
     ) -> Result<Source, Unmet> {
         if depth > Self::SOLVE_DEPTH_MAX {
             return Err(search.unmet(goal, UnmetWhy::TooDeep));
+        }
+        // What a body asks itself is held to the bound where it is written.
+        if depth > 0 && self.types.args_facts(goal.args).node_count > NODES_MAX {
+            return Err(search.unmet(goal, UnmetWhy::TooLarge));
         }
         let item = self.lang.item_of(goal.def);
         if let Some(which) = item.and_then(LangItem::thread_trait) {
@@ -307,7 +272,7 @@ impl Program {
         search.chain.push(Step::Impl(block));
         for (nth, param) in self.impl_generics[block].clone().enumerate() {
             let kind = self.generic_params[index::to_usize(param)].kind;
-            if let (GenericKind::Ty { marks, .. }, Arg::Ty(ty)) = (kind, self.args[args][nth])
+            if let (GenericKind::Ty { marks, .. }, Arg::Ty(ty)) = (kind, self.types.args[args][nth])
                 && marks.closing == Closing::Dropped
                 && self.is_must_close(ty)
             {
@@ -369,7 +334,7 @@ impl Program {
             }
             | TyKind::Array { elem: held, .. }
             | TyKind::Slice(held) => vec![part(held)],
-            TyKind::Tuple(fields) => self.tuples[fields]
+            TyKind::Tuple(fields) => self.types.tuples[fields]
                 .iter()
                 .map(|field| part(field.ty))
                 .collect(),
@@ -379,7 +344,10 @@ impl Program {
                 }
                 // A type may say that it is so where its fields are not, and a struct derived from
                 // it has the fields alone.
-                if self.is_derived(def) && !self.is_concrete(ty) && !self.holds_infer(ty) {
+                if self.is_derived(def)
+                    && !self.is_concrete(ty)
+                    && !self.types.facts(ty).holds_infer
+                {
                     return Err(search.unmet(goal, UnmetWhy::Open));
                 }
                 // The fields of one with an error are reported.
@@ -404,7 +372,7 @@ impl Program {
                 }
                 // What is passed for an effect made for sharing is so, whatever its type.
                 match self.types[self.captures(ty)] {
-                    TyKind::Tuple(fields) => self.tuples[fields]
+                    TyKind::Tuple(fields) => self.types.tuples[fields]
                         .iter()
                         .filter(|field| effects.iter().all(|&(name, _)| name != field.name))
                         .map(|field| Part {
@@ -453,7 +421,7 @@ impl Program {
             ThreadTrait::Send => LangItem::Send,
             ThreadTrait::Sync => LangItem::Sync,
         })?;
-        let args = self.args.intern(&[Arg::Ty(ty)]);
+        let args = self.types.args.intern(&[Arg::Ty(ty)]);
         Some(TraitRef { def, args })
     }
 
@@ -482,8 +450,8 @@ impl Program {
     /// The impl whose header is `goal`, with the arguments of its parameters: one or none,
     /// as no two impls overlap. Whether its bounds hold is not asked.
     fn impl_of(&mut self, goal: TraitRef) -> Option<(ImplId, ArgsId)> {
-        let (block, args) = self.match_impl(goal.def, &self.args[goal.args])?;
-        Some((block, self.args.intern(&args)))
+        let (block, args) = self.match_impl(goal.def, &self.types.args[goal.args])?;
+        Some((block, self.types.args.intern(&args)))
     }
 
     /// The impl of the trait `trait_def` whose header is `target`, as
@@ -496,7 +464,7 @@ impl Program {
         for (block, header) in self.impls_of(trait_def) {
             let row = self.impl_generics[block].clone();
             let mut bindings = vec![None; index::to_usize(row.end - row.start)];
-            if self.match_args(&self.args[header.args], target, &mut bindings) {
+            if self.match_args(&self.types.args[header.args], target, &mut bindings) {
                 let args = bindings
                     .into_iter()
                     .map(|arg| arg.expect("an impl's every parameter is in its header"))
@@ -513,7 +481,7 @@ impl Program {
         let Some(item) = self.lang.item_of(goal.def) else {
             return false;
         };
-        let args = &self.args[goal.args];
+        let args = &self.types.args[goal.args];
         args.iter().all(|&arg| arg == args[0]) && self.is_builtin(item, self.self_arg(goal))
     }
 
@@ -551,14 +519,16 @@ impl Program {
     /// parameters.
     pub(crate) fn overlaps_builtin(&mut self, header: TraitRef, count: u32) -> bool {
         // Every operand is of one type: the first the header states, or any number.
-        let stated = self.args[header.args].iter().find_map(|&arg| match arg {
-            Arg::Ty(ty) if !matches!(self.types[ty], TyKind::Param(_)) => Some(ty),
-            Arg::Ty(_) | Arg::Value(_) => None,
-        });
+        let stated = self.types.args[header.args]
+            .iter()
+            .find_map(|&arg| match arg {
+                Arg::Ty(ty) if !matches!(self.types[ty], TyKind::Param(_)) => Some(ty),
+                Arg::Ty(_) | Arg::Value(_) => None,
+            });
         // `isize` has every operator an integer has.
         let ty = stated.unwrap_or_else(|| self.types.intern(TyKind::Int(IntType::Isize)));
-        let args = vec![Arg::Ty(ty); self.args[header.args].len()];
-        let args = self.args.intern(&args);
+        let args = vec![Arg::Ty(ty); self.types.args[header.args].len()];
+        let args = self.types.args.intern(&args);
         let goal = TraitRef {
             def: header.def,
             args,
@@ -581,7 +551,7 @@ impl Program {
             CopyRule::Impl => return None,
         };
         for part in parts {
-            let args = self.args.intern(&[Arg::Ty(part)]);
+            let args = self.types.args.intern(&[Arg::Ty(part)]);
             let sub = TraitRef {
                 def: goal.def,
                 args,
@@ -690,8 +660,8 @@ impl Program {
             return Ok(Called::Instance(Instance { def, args }));
         };
         let count = self.generics[trait_def].len();
-        let trait_args: Vec<Arg> = self.args[args][..count].to_vec();
-        let trait_args = self.args.intern(&trait_args);
+        let trait_args: Vec<Arg> = self.types.args[args][..count].to_vec();
+        let trait_args = self.types.args.intern(&trait_args);
         let goal = TraitRef {
             def: trait_def,
             args: trait_args,
@@ -724,11 +694,11 @@ impl Program {
                     return Err(Reported(()));
                 }
                 Some(&written) => {
-                    let mut all = self.args[impl_args].to_vec();
-                    all.extend_from_slice(&self.args[args][count..]);
+                    let mut all = self.types.args[impl_args].to_vec();
+                    all.extend_from_slice(&self.types.args[args][count..]);
                     Instance {
                         def: written,
-                        args: self.args.intern(&all),
+                        args: self.types.args.intern(&all),
                     }
                 }
                 None => Instance { def, args },
@@ -757,7 +727,7 @@ impl Program {
     }
 
     fn match_value(&self, pattern: ValueId, target: ValueId, bindings: &mut [Option<Arg>]) -> bool {
-        match self.values[pattern] {
+        match self.types.values[pattern] {
             Value::Param { index, .. } => {
                 let slot = &mut bindings[index::to_usize(index)];
                 if let Some(bound) = *slot {
@@ -797,19 +767,27 @@ impl Program {
                     def: to,
                     args: to_args,
                 }),
-            ) => def == to && self.match_args(&self.args[args], &self.args[to_args], bindings),
+            ) => {
+                def == to
+                    && self.match_args(&self.types.args[args], &self.types.args[to_args], bindings)
+            }
             (TyKind::Dyn(dyn_ty), TyKind::Dyn(to)) => {
                 dyn_ty.def == to.def
                     && dyn_ty.threads == to.threads
-                    && self.match_args(&self.args[dyn_ty.args], &self.args[to.args], bindings)
+                    && self.match_args(
+                        &self.types.args[dyn_ty.args],
+                        &self.types.args[to.args],
+                        bindings,
+                    )
             }
             (TyKind::Fn(declared), TyKind::Fn(fn_ty)) => {
                 let (params, to) = (declared.params, fn_ty.params);
-                let count = self.ty_lists[params].len();
+                let count = self.types.lists[params].len();
                 declared.head == fn_ty.head
-                    && count == self.ty_lists[to].len()
+                    && count == self.types.lists[to].len()
                     && (0..count).all(|nth| {
-                        let (param, to) = (self.ty_lists[params][nth], self.ty_lists[to][nth]);
+                        let (param, to) =
+                            (self.types.lists[params][nth], self.types.lists[to][nth]);
                         self.match_ty(param, to, bindings)
                     })
                     && self.match_ty(declared.ret, fn_ty.ret, bindings)
@@ -839,7 +817,7 @@ impl Program {
                 },
             ) => mutability == to && self.match_ty(pointee, to_pointee, bindings),
             (TyKind::Tuple(fields), TyKind::Tuple(to)) => {
-                let (fields, to) = (&self.tuples[fields], &self.tuples[to]);
+                let (fields, to) = (&self.types.tuples[fields], &self.types.tuples[to]);
                 fields.len() == to.len()
                     && fields.iter().zip(to).all(|(field, to)| {
                         field.name == to.name && self.match_ty(field.ty, to.ty, bindings)
@@ -864,7 +842,7 @@ impl Program {
             a: vec![None; index::to_usize(a_count)],
             b: vec![None; index::to_usize(b_count)],
         };
-        let (a, b) = (&self.args[a], &self.args[b]);
+        let (a, b) = (&self.types.args[a], &self.types.args[b]);
         a.len() == b.len()
             && a.iter()
                 .zip(b)
@@ -904,13 +882,13 @@ impl Program {
         if let Some(index) = self.hole(b.0) {
             return self.bind(index, b.1, a, holes);
         }
-        // Neither is a parameter: what is one interned value on both sides is equal.
-        if a.0 == b.0 {
+        let ((Arg::Ty(ta), side_a), (Arg::Ty(tb), side_b)) = (a, b) else {
+            return a.0 == b.0;
+        };
+        // A type that names a parameter is another type on the other side, whose own it names.
+        if ta == tb && !self.types.facts(ta).holds_param {
             return true;
         }
-        let ((Arg::Ty(ta), side_a), (Arg::Ty(tb), side_b)) = (a, b) else {
-            return false;
-        };
         let pair = |x: Arg, y: Arg| ((x, side_a), (y, side_b));
         match (self.types[ta], self.types[tb]) {
             (
@@ -928,9 +906,9 @@ impl Program {
                 }),
             ) => {
                 def == other
-                    && self.args[args]
+                    && self.types.args[args]
                         .iter()
-                        .zip(&self.args[other_args])
+                        .zip(&self.types.args[other_args])
                         .all(|(&x, &y)| {
                             let (x, y) = pair(x, y);
                             self.unify(x, y, holes, depth + 1)
@@ -939,9 +917,9 @@ impl Program {
             (TyKind::Dyn(dyn_ty), TyKind::Dyn(other)) => {
                 dyn_ty.def == other.def
                     && dyn_ty.threads == other.threads
-                    && self.args[dyn_ty.args]
+                    && self.types.args[dyn_ty.args]
                         .iter()
-                        .zip(&self.args[other.args])
+                        .zip(&self.types.args[other.args])
                         .all(|(&x, &y)| {
                             let (x, y) = pair(x, y);
                             self.unify(x, y, holes, depth + 1)
@@ -974,7 +952,7 @@ impl Program {
                 mutability == other && self.unify(x, y, holes, depth + 1)
             }
             (TyKind::Tuple(fields), TyKind::Tuple(other)) => {
-                let (fields, other) = (&self.tuples[fields], &self.tuples[other]);
+                let (fields, other) = (&self.types.tuples[fields], &self.types.tuples[other]);
                 fields.len() == other.len()
                     && fields.iter().zip(other).all(|(field, other)| {
                         let (x, y) = pair(Arg::Ty(field.ty), Arg::Ty(other.ty));
@@ -1007,12 +985,12 @@ impl Program {
                     ..
                 }),
             ) => {
-                let count = self.ty_lists[params].len();
+                let count = self.types.lists[params].len();
                 head == other_head
-                    && count == self.ty_lists[other].len()
+                    && count == self.types.lists[other].len()
                     && (0..count).all(|nth| {
                         let (param, other) =
-                            (self.ty_lists[params][nth], self.ty_lists[other][nth]);
+                            (self.types.lists[params][nth], self.types.lists[other][nth]);
                         let (x, y) = pair(Arg::Ty(param), Arg::Ty(other));
                         self.unify(x, y, holes, depth + 1)
                     })
@@ -1021,7 +999,7 @@ impl Program {
                         self.unify(x, y, holes, depth + 1)
                     }
             }
-            _ => false,
+            _ => ta == tb,
         }
     }
 
@@ -1032,7 +1010,7 @@ impl Program {
                 TyKind::Param(param) => Some(param.index),
                 _ => None,
             },
-            Arg::Value(value) => match self.values[value] {
+            Arg::Value(value) => match self.types.values[value] {
                 Value::Param { index, .. } => Some(index),
                 _ => None,
             },
@@ -1079,35 +1057,16 @@ impl Program {
         let Arg::Ty(ty) = arg.0 else {
             return false;
         };
-        let parts: Vec<Arg> = match self.types[ty] {
-            TyKind::Adt { args, .. }
-            | TyKind::Dyn(DynTy { args, .. })
-            | TyKind::Closure(ClosureTy { args, .. }) => self.args[args].to_vec(),
-            TyKind::Ref { pointee, .. } | TyKind::Ptr { pointee, .. } | TyKind::Slice(pointee) => {
-                vec![Arg::Ty(pointee)]
-            }
-            TyKind::Fn(FnTy { params, ret, .. }) => self.ty_lists[params]
-                .iter()
-                .chain([&ret])
-                .map(|&ty| Arg::Ty(ty))
-                .collect(),
-            TyKind::Tuple(fields) => self.tuples[fields]
-                .iter()
-                .map(|field| Arg::Ty(field.ty))
-                .collect(),
-            TyKind::Array { elem, len } => vec![Arg::Ty(elem), Arg::Value(len)],
-            _ => Vec::new(),
-        };
-        parts
-            .into_iter()
-            .any(|part| self.holds_hole((part, arg.1), hole, holes, depth + 1))
+        self.types.any_part(ty, |part| {
+            self.holds_hole((part, arg.1), hole, holes, depth + 1)
+        })
     }
 
     /// `IntoIterator` of the type `ty`, which `bounds` make an iterator and so one by itself.
     pub(crate) fn iterator_bound(&mut self, ty: TyId, bounds: &[TraitRef]) -> Option<TraitRef> {
         let def = self.lang.get(LangItem::Iterator)?;
         let into = self.lang.get(LangItem::IntoIterator)?;
-        let args = self.args.intern(&[Arg::Ty(ty)]);
+        let args = self.types.args.intern(&[Arg::Ty(ty)]);
         self.bounds_hold(bounds.to_vec(), TraitRef { def, args })
             .then_some(TraitRef { def: into, args })
     }

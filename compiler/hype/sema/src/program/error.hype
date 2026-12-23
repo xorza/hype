@@ -10,7 +10,7 @@ use program.{COMPTIME_CALLS_MAX, INSTANCE_DEPTH_MAX, Program}
 use program.adt.variants
 use program.audience.Audience
 use program.condition.ConditionId
-use program.def.{Def, DefId, DefKind}
+use program.def.{Def, DefId}
 use program.entry.Entry
 use program.instance.InstanceId
 use program.intrinsic.Intrinsic
@@ -23,6 +23,7 @@ use program.result_source.ResultSource
 use program.solve.{SOLVE_DEPTH_MAX, UnmetWhy, self_arg}
 use program.trait_ref.TraitRef
 use program.ty.{TyId, TyKind}
+use program.types.NODES_MAX
 use program.used_effect.{is_effect, operation_of, written_generic_count}
 use source.diagnostic.{Diagnostic, Note, Place, Severity}
 use source.source_file.FileId
@@ -549,6 +550,9 @@ pub enum SemaError {
     /// An instance of a generic function made `INSTANCE_DEPTH_MAX` deep inside others, at
     /// the call that makes it.
     InstanceTooDeep(instance: InstanceId),
+    /// An instance of a generic function whose arguments have more than [`NODES_MAX`] nodes, which
+    /// the body of `caller` makes at `at`.
+    InstanceTooLarge(def: DefId, caller: InstanceId, at: Location),
     /// The call that makes one instance more than a program may have.
     TooManyInstances(
         at: Location,
@@ -631,6 +635,8 @@ pub enum SemaError {
     /// A value read by what its type is, a method called on it or a field named, before
     /// anything in the body states that type.
     TypeNotKnown(at: Location),
+    /// An expression whose type has more than [`NODES_MAX`] nodes.
+    TypeTooLarge(at: Location),
     /// A field of a variant written `pub`: a variant's fields are seen where its enum is.
     PubInVariant(at: Location),
     /// A variant or a struct written as its form is not: a variant with fields or a struct
@@ -1580,6 +1586,10 @@ impl SemaError {
                     .TooDeep => String.from(
                         program.heap,
                         "finding whether ${ty} implements ${of} follows more than ${SOLVE_DEPTH_MAX} impls",
+                    ),
+                    .TooLarge => String.from(
+                        program.heap,
+                        "finding whether ${ty} implements ${of} asks it of one written with more than ${NODES_MAX} types",
                     ),
                     .Uses(effect_def) => String.from(
                         program.heap,
@@ -3245,6 +3255,14 @@ impl SemaError {
                 )
                 (message: message.move(), location: at)
             },
+            .InstanceTooLarge(def:, caller:, at:) => {
+                program.note_callers(caller, &mut notes)
+                let message = String.from(
+                    program.heap,
+                    "this call makes an instance of `${item_name(program, def)}` whose arguments are written with more than ${NODES_MAX} types",
+                )
+                (message: message.move(), location: at)
+            },
             .TooManyInstances(at:, max:) => (
                 message: String.from(
                     program.heap,
@@ -3513,6 +3531,13 @@ impl SemaError {
                 message: String.from(
                     program.heap,
                     "nothing here states the argument of `${program.symbols.text(name)}`: write it in `[]`",
+                ),
+                location: at,
+            ),
+            .TypeTooLarge(at) => (
+                message: String.from(
+                    program.heap,
+                    "the type of this is written with more than ${NODES_MAX} types",
                 ),
                 location: at,
             ),

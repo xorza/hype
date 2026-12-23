@@ -62,7 +62,7 @@ pub(parent) fn check_variadic(checker: &mut Checker) {
         if signature.arity == Arity.Fixed {
             continue
         }
-        let named = checker.names.program.ty_lists.get(signature.params).len()
+        let named = checker.names.program.types.lists.get(signature.params).len()
         for nth in named..checker.lists.get(args).len() {
             let arg = checker.lists.get(args)[nth]
             let ty = checker.tys[arg]
@@ -109,7 +109,7 @@ pub(parent) fn is_passed_in_a_register(checker: &Checker, ty: TyId) -> bool {
 /// A type as a definition declares it, `ty`, for the arguments `args` of its generic
 /// parameters.
 pub(parent) fn declared(checker: &mut Checker, ty: TyId, args: ArgsId) -> TyId {
-    if checker.names.program.args.get(args).is_empty() {
+    if checker.names.program.types.args.get(args).is_empty() {
         return ty
     }
     subst(checker.names.program, ty, args)
@@ -147,7 +147,7 @@ fn method_args(
     node: NodeId,
 ) -> Result[ArgsId, Reported] {
     let params = checker.names.program.generics[def]
-    let owned = checker.names.program.args.get(owner_args).len()
+    let owned = checker.names.program.types.args.get(owner_args).len()
     assert(owned <= params.end() - params.start())
     for nth in 0..owned {
         let type_marks = match owner {
@@ -164,7 +164,7 @@ fn method_args(
             .Builtin(..) | .StrTy | .ArrayTy | .Slice | .Effect(..) => break,
         }
         let of_impl = checker.names.program.generic_params[params.start() + nth]
-        match of_impl.kind, checker.names.program.args.get(owner_args)[nth] {
+        match of_impl.kind, checker.names.program.types.args.get(owner_args)[nth] {
             .Ty(marks:, ..), .Ty(ty) => {
                 if marks != type_marks {
                     let at = checker.names.at(node)
@@ -181,7 +181,7 @@ fn method_args(
     }
     let mark = checker.arg_stack.len()
     for nth in 0..owned {
-        let arg = checker.names.program.args.get(owner_args)[nth]
+        let arg = checker.names.program.types.args.get(owner_args)[nth]
         checker.arg_stack.push(arg)
     }
     let own = Run.new(params.start() + owned, params.end())
@@ -243,7 +243,7 @@ pub(parent) fn push_args(
             },
             None, .Value(ty) => match ty {
                 Ok(ty) => Ok({
-                    let values = &mut checker.names.program.values
+                    let values = &mut checker.names.program.types.values
                     Arg.Value(checker.infer.fresh_value(ty, values))
                 }),
                 Err(reported) => Err(reported),
@@ -269,7 +269,7 @@ pub(parent) fn take_args(
     inference: Inference,
     node: NodeId,
 ) -> ArgsId {
-    let args = checker.names.program.args.intern(&checker.arg_stack[mark..])
+    let args = checker.names.program.types.args.intern(&checker.arg_stack[mark..])
     checker.arg_stack.truncate(mark)
     if inference == Inference.SomeLeft {
         checker.inferred.push(Inferred(def:, args:, node:))
@@ -280,8 +280,8 @@ pub(parent) fn take_args(
 /// Binds each variable of `args` that is free to the error: what is reported says why
 /// nothing states it.
 pub(parent) fn forget_args(checker: &mut Checker, args: ArgsId) {
-    for nth in 0..checker.names.program.args.get(args).len() {
-        match checker.names.program.args.get(args)[nth] {
+    for nth in 0..checker.names.program.types.args.get(args).len() {
+        match checker.names.program.types.args.get(args)[nth] {
             .Ty(ty) => forget_ty(checker, ty),
             .Value(value) => forget_value(checker, value),
         }
@@ -300,13 +300,13 @@ pub(parent) fn forget_ty(checker: &mut Checker, ty: TyId) {
             forget_ty(checker, elem)
             forget_value(checker, len)
         },
-        .Tuple(fields) => for nth in 0..checker.names.program.tuples.get(fields).len() {
-            forget_ty(checker, checker.names.program.tuples.get(fields)[nth].ty)
+        .Tuple(fields) => for nth in 0..checker.names.program.types.tuples.get(fields).len() {
+            forget_ty(checker, checker.names.program.types.tuples.get(fields)[nth].ty)
         },
         .Adt(args:, ..) | .Dyn(DynTy(args:, ..)) => forget_args(checker, args),
         .Fn(FnTy(params:, ret:, ..)) => {
-            for nth in 0..checker.names.program.ty_lists.get(params).len() {
-                forget_ty(checker, checker.names.program.ty_lists.get(params)[nth])
+            for nth in 0..checker.names.program.types.lists.get(params).len() {
+                forget_ty(checker, checker.names.program.types.lists.get(params)[nth])
             }
             forget_ty(checker, ret)
         },
@@ -325,7 +325,7 @@ pub(parent) fn forget_ty(checker: &mut Checker, ty: TyId) {
 }
 
 fn forget_value(checker: &mut Checker, value: ValueId) {
-    let values = &checker.names.program.values
+    let values = &checker.names.program.types.values
     match match checker.infer.resolve_value(values, value) {
         Ok(value) => Ok(values[value]),
         Err(reported) => Err(reported),
@@ -789,7 +789,7 @@ fn method_call(
         arguments_alone(checker, args)
         return checker.error_expr(node)
     }
-    let this = checker.names.program.ty_lists.get(signature.params)[0]
+    let this = checker.names.program.types.lists.get(signature.params)[0]
     let this = declared(checker, this, instance)
     let receiver = match checker.kind(this) {
         // A `&` is copied to the method; a `&mut` is lent on, as anything else is lent.
@@ -838,14 +838,14 @@ pub(parent) fn owner_of(checker: &mut Checker, ty: TyId) -> Option[(owner: Owner
         .Bool | .Char | .Int(..) | .Float(..) => (owner: Owner.Builtin(ty), args: NO_ARGS),
         .ArrayTy(elem:, len:) => {
             let args = [Arg.Ty(elem), Arg.Value(len)]
-            (owner: Owner.ArrayTy, args: checker.names.program.args.intern(&args))
+            (owner: Owner.ArrayTy, args: checker.names.program.types.args.intern(&args))
         },
         .Slice(elem) => {
-            (owner: Owner.Slice, args: checker.names.program.args.intern(&[Arg.Ty(elem)]))
+            (owner: Owner.Slice, args: checker.names.program.types.args.intern(&[Arg.Ty(elem)]))
         },
         .StrTy => (owner: Owner.StrTy, args: NO_ARGS),
         .Ptr(mutability:, pointee:) => {
-            let args = checker.names.program.args.intern(&[Arg.Ty(pointee)])
+            let args = checker.names.program.types.args.intern(&[Arg.Ty(pointee)])
             (owner: Owner.Ptr(mutability), args:)
         },
         _ => return None,
@@ -973,7 +973,7 @@ pub(parent) fn call_function(
             Err(_) => None,
         } {
             Some(signature) => {
-                let params = checker.names.program.ty_lists.get(signature.params)
+                let params = checker.names.program.types.lists.get(signature.params)
                 let param = match params.get(nth + first) {
                     Some(found) => Some(*found),
                     None => None,

@@ -67,7 +67,7 @@ impl Checker<'_> {
         let error = match machine.call(program, instance) {
             Outcome::Returned => match machine.result(program, ty) {
                 Ok(Returned::Value(value)) => {
-                    let value = ComptimeValue::Value(program.values.intern(value));
+                    let value = ComptimeValue::Value(program.types.values.intern(value));
                     return Ok(Comptime { ty, value });
                 }
                 Ok(Returned::Constant { value, blocks }) => {
@@ -199,7 +199,7 @@ impl Checker<'_> {
         let ty = stated.unwrap_or(self.tys[root]);
         let program = &mut *self.names.program;
         let signature = Signature {
-            params: program.ty_lists.intern(&params),
+            params: program.types.lists.intern(&params),
             ret: ty,
             has_receiver: false,
             safety: Safety::Safe,
@@ -292,7 +292,7 @@ impl Checker<'_> {
         self.names.file = own;
         match self.exprs[root] {
             Expr::Literal(value) => {
-                let value = self.names.program.values[value];
+                let value = self.names.program.types.values[value];
                 self.constant(value, ty, node)
             }
             // What is wrong with it is reported.
@@ -440,7 +440,7 @@ impl Checker<'_> {
             return self.error_expr(node);
         };
         let nth = match picked.value {
-            ComptimeValue::Value(value) => match self.names.program.values[value] {
+            ComptimeValue::Value(value) => match self.names.program.types.values[value] {
                 Value::Int { bits, .. } => {
                     usize::try_from(bits).expect("an arm's place in a list of nodes")
                 }

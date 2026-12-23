@@ -23,12 +23,9 @@ use crate::program::reported::Reported;
 use crate::program::signature::Signature;
 use crate::program::solve::{Step, Unmet};
 use crate::program::trait_ref::{Bound, TraitRef};
-use crate::program::ty::{
-    Arg, ArgsId, AssocTy, Closing, ClosureTy, DynTy, FnTy, Marks, Sizing, ThreadTrait, TyId, TyKind,
-};
+use crate::program::ty::{Arg, ArgsId, AssocTy, Closing, Marks, Sizing, ThreadTrait, TyId, TyKind};
 use crate::resolve::borrowed_from::Returned;
 use crate::resolve::{Behind, Named, Resolver, SelfOf, Wanted};
-use crate::value::Value;
 
 impl Resolver<'_> {
     /// The trait written at `node`, `Eq`, `cmp.Ord` or `Mul[Vec2]`, with `self_ty` for its
@@ -43,7 +40,7 @@ impl Resolver<'_> {
     ) -> Result<TraitRef, Reported> {
         let mut args = vec![Arg::Ty(self_ty)];
         let def = self.trait_written(node, audience, wanted, &mut args)?;
-        let args = self.program.args.intern(&args);
+        let args = self.program.types.args.intern(&args);
         Ok(TraitRef { def, args })
     }
 
@@ -257,7 +254,7 @@ impl Resolver<'_> {
                 for nth in 0..self.generic_scope.len() {
                     let nth = index::from_usize(nth);
                     if let Ok(Arg::Ty(ty)) = self.param_arg(nth) {
-                        let args = self.program.args.intern(&[Arg::Ty(ty)]);
+                        let args = self.program.types.args.intern(&[Arg::Ty(ty)]);
                         self.program.predicates.push(Bound {
                             trait_ref: TraitRef {
                                 def: header.def,
@@ -282,7 +279,7 @@ impl Resolver<'_> {
     fn own_args(&mut self, owner: DefId) -> Option<ArgsId> {
         let row = index::from_usize(self.program.generics[owner].len());
         let args: Result<Vec<Arg>, Reported> = (0..row).map(|nth| self.param_arg(nth)).collect();
-        Some(self.program.args.intern(&args.ok()?))
+        Some(self.program.types.args.intern(&args.ok()?))
     }
 
     fn def_bounds(&mut self, def: DefId) {
@@ -454,7 +451,11 @@ impl Resolver<'_> {
             let row = self.program.impl_generics[block].clone();
             let mut is_whole = true;
             for nth in 0..row.end - row.start {
-                if !self.args_hold_param(header.args, nth) {
+                let types = &self.program.types;
+                if !types.args[header.args]
+                    .iter()
+                    .any(|&arg| types.holds_param(arg, nth))
+                {
                     let param = self.program.generic_params[index::to_usize(row.start + nth)];
                     let at = self.at(param.node);
                     self.error(SemaError::ImplParamUnused { at });
@@ -563,7 +564,7 @@ impl Resolver<'_> {
         if self.program.defs[header.def].module == module {
             return true;
         }
-        for &arg in &self.program.args[header.args] {
+        for &arg in &self.program.types.args[header.args] {
             let Arg::Ty(mut ty) = arg else {
                 continue;
             };
@@ -579,51 +580,6 @@ impl Resolver<'_> {
             }
         }
         false
-    }
-
-    /// Whether the arguments `args` name the parameter `nth` of the scope's run.
-    fn args_hold_param(&self, args: ArgsId, nth: u32) -> bool {
-        self.program.args[args].iter().any(|&arg| match arg {
-            Arg::Ty(ty) => self.ty_holds_param(ty, nth),
-            Arg::Value(value) => {
-                matches!(self.program.values[value], Value::Param { index, .. } if index == nth)
-            }
-        })
-    }
-
-    fn ty_holds_param(&self, ty: TyId, nth: u32) -> bool {
-        match self.program.types[ty] {
-            TyKind::Param(param) => param.index == nth,
-            TyKind::Adt { args, .. }
-            | TyKind::Assoc(AssocTy { args, .. })
-            | TyKind::Dyn(DynTy { args, .. })
-            | TyKind::Closure(ClosureTy { args, .. }) => self.args_hold_param(args, nth),
-            TyKind::Ref { pointee, .. } | TyKind::Ptr { pointee, .. } | TyKind::Slice(pointee) => {
-                self.ty_holds_param(pointee, nth)
-            }
-            TyKind::Fn(FnTy { params, ret, .. }) => {
-                self.program.ty_lists[params]
-                    .iter()
-                    .any(|&param| self.ty_holds_param(param, nth))
-                    || self.ty_holds_param(ret, nth)
-            }
-            TyKind::Array { elem, len } => {
-                self.ty_holds_param(elem, nth)
-                    || matches!(self.program.values[len], Value::Param { index, .. } if index == nth)
-            }
-            TyKind::Tuple(fields) => self.program.tuples[fields]
-                .iter()
-                .any(|field| self.ty_holds_param(field.ty, nth)),
-            TyKind::Bool
-            | TyKind::Char
-            | TyKind::Int(_)
-            | TyKind::Float(_)
-            | TyKind::Unit
-            | TyKind::Never
-            | TyKind::Str
-            | TyKind::Infer(_)
-            | TyKind::Error => false,
-        }
     }
 
     /// Holds every impl of a trait to its trait, once every struct's fields are read: each
@@ -826,7 +782,7 @@ impl Resolver<'_> {
                 return false;
             }
         }
-        let mut args = self.program.args[header.args].to_vec();
+        let mut args = self.program.types.args[header.args].to_vec();
         self.generic_scope = self.program.generics[def].clone();
         for nth in 0..own {
             match self.param_arg(index::from_usize(block_row + nth)) {
@@ -834,15 +790,15 @@ impl Resolver<'_> {
                 Err(Reported(())) => return false,
             }
         }
-        let args = self.program.args.intern(&args);
-        let params = self.program.ty_lists[expected.params].to_vec();
-        let mut is_same = params.len() == self.program.ty_lists[signature.params].len()
+        let args = self.program.types.args.intern(&args);
+        let params = self.program.types.lists[expected.params].to_vec();
+        let mut is_same = params.len() == self.program.types.lists[signature.params].len()
             && expected.has_receiver == signature.has_receiver;
         let count = index::from_usize(self.program.generics[def].len());
         let mut stated = Vec::with_capacity(params.len());
         for (nth, param) in params.into_iter().enumerate() {
             let param = self.program.subst(param, args);
-            let written = self.program.ty_lists[signature.params].get(nth);
+            let written = self.program.types.lists[signature.params].get(nth);
             is_same &= written.is_some_and(|&ty| self.program.is_written_alike(ty, param, count));
             stated.push(param);
         }
@@ -850,7 +806,7 @@ impl Resolver<'_> {
         is_same &= self.program.is_written_alike(signature.ret, ret, count);
         // What a `fn` gives of a parameter of the trait is so by the trait's own signature, which
         // is what a caller knows: the impl can only write the argument there.
-        let params = self.program.ty_lists.intern(&stated);
+        let params = self.program.types.lists.intern(&stated);
         if is_same {
             self.program.signatures[def] = Lazy::Done(Ok(Signature {
                 params,
@@ -963,11 +919,11 @@ impl Resolver<'_> {
                 let bound = self.program.predicates[index::to_usize(nth)];
                 let args = self.program.subst_args(bound.trait_ref.args, header.args);
                 // The first is the associated type, which is `ty` here.
-                let mut args = self.program.args[args].to_vec();
+                let mut args = self.program.types.args[args].to_vec();
                 args[0] = Arg::Ty(ty);
                 let goal = TraitRef {
                     def: bound.trait_ref.def,
-                    args: self.program.args.intern(&args),
+                    args: self.program.types.args.intern(&args),
                 };
                 if let Err(unmet) = self.program.solve(goal, env.clone()) {
                     let bound_at = self.program.location(header.def, bound.node);

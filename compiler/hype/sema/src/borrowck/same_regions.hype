@@ -116,7 +116,7 @@ impl SameRegions {
     }
 
     fn read_call(self: &mut Self, program: &mut Program, callee: Instance) {
-        if program.args.get(callee.args).is_empty() || self.calls.contains(&callee) {
+        if program.types.args.get(callee.args).is_empty() || self.calls.contains(&callee) {
             return
         }
         mut classes = Classes.new(program.heap)
@@ -184,7 +184,7 @@ impl Classes {
     /// Generic arguments, each region of theirs one of its own.
     fn args(self: &mut Self, program: &Program, args: ArgsId) -> Vec[ArgRegions] {
         mut found = Vec.new(program.heap)
-        for arg in program.args.get(args) {
+        for arg in program.types.args.get(args) {
             let count = match *arg {
                 .Ty(ty) => region_count(program, ty),
                 .Value(..) => 0,
@@ -212,9 +212,9 @@ impl Classes {
             let put = subst_args(program, declared.args, args)
             let trait_ref = TraitRef(def: declared.def, args: put)
             mut given = Vec.new(program.heap)
-            for nth in 0..program.args.get(put).len() {
-                let arg = program.args.get(put)[nth]
-                let regions = match program.args.get(declared.args)[nth], arg {
+            for nth in 0..program.types.args.get(put).len() {
+                let arg = program.types.args.get(put)[nth]
+                let regions = match program.types.args.get(declared.args)[nth], arg {
                     .Ty(declared), .Ty(ty) => self.of_bound(program, declared, ty, env, trait_ref),
                     _, _ => Vec.new(program.heap),
                 }
@@ -299,7 +299,7 @@ impl Classes {
             }
             for nth in 0..args.len() {
                 let given = &args[nth]
-                let (declared:, ty:) = match program.args.get(header.args)[nth], given.arg {
+                let (declared:, ty:) = match program.types.args.get(header.args)[nth], given.arg {
                     .Ty(declared), .Ty(ty) => (declared:, ty:),
                     _, _ => { continue },
                 }
@@ -325,7 +325,7 @@ impl Classes {
                 let regions = replace(&mut env[nth], None) else Vec.new(program.heap)
                 inner.push(ArgRegions.new(program.heap, bindings[nth], regions.move()))
             }
-            let bindings = program.args.intern(bindings.as_slice())
+            let bindings = program.types.args.intern(bindings.as_slice())
             let bounds = program.impl_bounds[block]
             self.goals(program, bounds, bindings, inner.as_slice(), goals)
         }

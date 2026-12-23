@@ -66,13 +66,13 @@ impl Borrowck<'_> {
         let Some(Instance { def, args }) = self.body.declared(program) else {
             return;
         };
-        if program.args[args].is_empty() {
+        if program.types.args[args].is_empty() {
             return;
         }
         let same = self.same.of_call(def, args);
         let signature = program.signature(def);
         let mut next = 0;
-        let groups: Vec<ArgRegions> = program.args[args]
+        let groups: Vec<ArgRegions> = program.types.args[args]
             .iter()
             .map(|&arg| {
                 let count = match arg {
@@ -87,7 +87,7 @@ impl Borrowck<'_> {
         let mut handed = Vec::new();
         program.handed_params(signature.params, &mut handed);
         let (mut longs, mut shorts) = (Vec::new(), Vec::new());
-        let params = program.ty_lists[signature.params].iter();
+        let params = program.types.lists[signature.params].iter();
         let locals = (0..=mir.param_count).map(LocalId::new);
         for (local, &declared) in locals.zip([&signature.ret].into_iter().chain(params)) {
             let is_result = local == Mir::RESULT;

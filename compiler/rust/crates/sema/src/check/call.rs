@@ -43,7 +43,7 @@ impl Checker<'_> {
             if signature.arity == Arity::Fixed {
                 continue;
             }
-            let named = self.names.program.ty_lists[signature.params].len();
+            let named = self.names.program.types.lists[signature.params].len();
             for nth in named..self.lists[args].len() {
                 let arg = self.lists[args][nth];
                 let ty = self.tys[arg];
@@ -90,7 +90,7 @@ impl Checker<'_> {
     /// A type as a definition declares it, `ty`, for the arguments `args` of its generic
     /// parameters.
     pub(super) fn declared(&mut self, ty: TyId, args: ArgsId) -> TyId {
-        if self.names.program.args[args].is_empty() {
+        if self.names.program.types.args[args].is_empty() {
             return ty;
         }
         self.names.program.subst(ty, args)
@@ -128,7 +128,7 @@ impl Checker<'_> {
         node: NodeId,
     ) -> Result<ArgsId, Reported> {
         let params = self.names.program.generics[def].clone();
-        let owned = index::from_usize(self.names.program.args[owner_args].len());
+        let owned = index::from_usize(self.names.program.types.args[owner_args].len());
         debug_assert!(owned <= params.end - params.start);
         for nth in 0..owned {
             let (type_marks, of_impl) = (
@@ -156,7 +156,7 @@ impl Checker<'_> {
             );
             if let (GenericKind::Ty { marks, .. }, Arg::Ty(ty)) = (
                 of_impl.kind,
-                self.names.program.args[owner_args][index::to_usize(nth)],
+                self.names.program.types.args[owner_args][index::to_usize(nth)],
             ) && marks != type_marks
             {
                 let at = self.names.at(node);
@@ -176,7 +176,7 @@ impl Checker<'_> {
         }
         let mark = self.arg_stack.len();
         for nth in 0..index::to_usize(owned) {
-            let arg = self.names.program.args[owner_args][nth];
+            let arg = self.names.program.types.args[owner_args][nth];
             self.arg_stack.push(arg);
         }
         let own = params.start + owned..params.end;
@@ -243,7 +243,7 @@ impl Checker<'_> {
                     Ok(Arg::Ty(ty))
                 }
                 (_, GenericKind::Value(ty)) => ty.map(|ty| {
-                    let values = &mut self.names.program.values;
+                    let values = &mut self.names.program.types.values;
                     Arg::Value(self.infer.fresh_value(ty, values))
                 }),
             };
@@ -267,7 +267,12 @@ impl Checker<'_> {
         inference: Inference,
         node: NodeId,
     ) -> ArgsId {
-        let args = self.names.program.args.intern(&self.arg_stack[mark..]);
+        let args = self
+            .names
+            .program
+            .types
+            .args
+            .intern(&self.arg_stack[mark..]);
         self.arg_stack.truncate(mark);
         if inference == Inference::Some {
             self.inferred.push(Inferred { def, args, node });
@@ -278,8 +283,8 @@ impl Checker<'_> {
     /// Binds each variable of `args` that is free to the error: what is reported says why
     /// nothing states it.
     pub(super) fn forget_args(&mut self, args: ArgsId) {
-        for nth in 0..self.names.program.args[args].len() {
-            match self.names.program.args[args][nth] {
+        for nth in 0..self.names.program.types.args[args].len() {
+            match self.names.program.types.args[args][nth] {
                 Arg::Ty(ty) => self.forget_ty(ty),
                 Arg::Value(value) => self.forget_value(value),
             }
@@ -299,14 +304,14 @@ impl Checker<'_> {
                 self.forget_value(len);
             }
             TyKind::Tuple(fields) => {
-                for nth in 0..self.names.program.tuples[fields].len() {
-                    self.forget_ty(self.names.program.tuples[fields][nth].ty);
+                for nth in 0..self.names.program.types.tuples[fields].len() {
+                    self.forget_ty(self.names.program.types.tuples[fields][nth].ty);
                 }
             }
             TyKind::Adt { args, .. } | TyKind::Dyn(DynTy { args, .. }) => self.forget_args(args),
             TyKind::Fn(FnTy { params, ret, .. }) => {
-                for nth in 0..self.names.program.ty_lists[params].len() {
-                    self.forget_ty(self.names.program.ty_lists[params][nth]);
+                for nth in 0..self.names.program.types.lists[params].len() {
+                    self.forget_ty(self.names.program.types.lists[params][nth]);
                 }
                 self.forget_ty(ret);
             }
@@ -325,7 +330,7 @@ impl Checker<'_> {
     }
 
     fn forget_value(&mut self, value: ValueId) {
-        let values = &self.names.program.values;
+        let values = &self.names.program.types.values;
         let resolved = self.infer.resolve_value(values, value);
         if let Ok(Value::Infer { index, .. }) = resolved.map(|value| values[value]) {
             self.infer.bind_value(index, Err(Reported(())));
@@ -750,7 +755,7 @@ impl Checker<'_> {
             self.arguments_alone(args);
             return self.error_expr(node);
         };
-        let this = self.names.program.ty_lists[signature.params][0];
+        let this = self.names.program.types.lists[signature.params][0];
         let this = self.declared(this, instance);
         let receiver = match self.kind(this) {
             // A `&` is copied to the method; a `&mut` is lent on, as anything else is lent.
@@ -792,11 +797,11 @@ impl Checker<'_> {
             }
             TyKind::Array { elem, len } => {
                 let args = [Arg::Ty(elem), Arg::Value(len)];
-                let args = self.names.program.args.intern(&args);
+                let args = self.names.program.types.args.intern(&args);
                 (Owner::Array, args, FieldsOwner::Ty(ty))
             }
             TyKind::Slice(elem) => {
-                let args = self.names.program.args.intern(&[Arg::Ty(elem)]);
+                let args = self.names.program.types.args.intern(&[Arg::Ty(elem)]);
                 (Owner::Slice, args, FieldsOwner::Ty(ty))
             }
             TyKind::Str => (Owner::Str, Program::NO_ARGS, FieldsOwner::Ty(ty)),
@@ -804,7 +809,7 @@ impl Checker<'_> {
                 mutability,
                 pointee,
             } => {
-                let args = self.names.program.args.intern(&[Arg::Ty(pointee)]);
+                let args = self.names.program.types.args.intern(&[Arg::Ty(pointee)]);
                 (Owner::Ptr(mutability), args, FieldsOwner::Ty(ty))
             }
             _ => return self.trait_method(ty, name, node),
@@ -906,7 +911,7 @@ impl Checker<'_> {
         for nth in 0..args.len() {
             let mut arg = self.names.nth(args, nth);
             let mut param = signature.ok().and_then(|signature| {
-                let params = &self.names.program.ty_lists[signature.params];
+                let params = &self.names.program.types.lists[signature.params];
                 let param = params.get(index::to_usize(nth + first)).copied();
                 param.filter(|_| nth < param_count)
             });

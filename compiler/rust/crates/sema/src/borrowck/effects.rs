@@ -262,7 +262,7 @@ impl Program {
             | TyKind::Ptr { pointee: inner, .. }
             | TyKind::Array { elem: inner, .. }
             | TyKind::Slice(inner) => self.any_held(inner, is_arg, seen, is_one),
-            TyKind::Tuple(fields) => self.tuples[fields]
+            TyKind::Tuple(fields) => self.types.tuples[fields]
                 .iter()
                 .any(|field| self.any_held(field.ty, is_arg, seen, is_one)),
             // In the types of its function's parameters, as the closure has them.
@@ -272,7 +272,7 @@ impl Program {
                 self.any_held(captures, is_arg, seen, is_one)
             }
             TyKind::Adt { def, args } => {
-                if self.args[args].iter().any(|&arg| match arg {
+                if self.types.args[args].iter().any(|&arg| match arg {
                     Arg::Ty(arg) => self.any_held(arg, is_arg, seen, is_one),
                     Arg::Value(_) => false,
                 }) {

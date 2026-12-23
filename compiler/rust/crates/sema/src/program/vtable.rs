@@ -10,7 +10,7 @@ use crate::program::intrinsic::Intrinsic;
 use crate::program::lazy::Lazy;
 use crate::program::signature::Signature;
 use crate::program::trait_ref::TraitRef;
-use crate::program::ty::{Arg, ArgsId, AssocTy, ClosureTy, DynTy, FnTy, TyId, TyKind};
+use crate::program::ty::{Arg, ArgsId, DynTy, TyId, TyKind};
 
 pub type VTableId = Id<VTable>;
 
@@ -48,12 +48,12 @@ impl Program {
 
     /// The trait of `dyn_ty` with `self_ty` for its `Self`.
     pub(crate) fn dyn_trait_ref(&mut self, self_ty: TyId, dyn_ty: DynTy) -> TraitRef {
-        let mut args = Vec::with_capacity(self.args[dyn_ty.args].len() + 1);
+        let mut args = Vec::with_capacity(self.types.args[dyn_ty.args].len() + 1);
         args.push(Arg::Ty(self_ty));
-        args.extend_from_slice(&self.args[dyn_ty.args]);
+        args.extend_from_slice(&self.types.args[dyn_ty.args]);
         TraitRef {
             def: dyn_ty.def,
-            args: self.args.intern(&args),
+            args: self.types.args.intern(&args),
         }
     }
 
@@ -100,7 +100,7 @@ impl Program {
                 let takes_reference = signature.has_receiver
                     && !is_own_generic
                     && matches!(
-                        self.types[self.ty_lists[signature.params][0]],
+                        self.types[self.types.lists[signature.params][0]],
                         TyKind::Ref { .. }
                     );
                 if takes_reference {
@@ -146,7 +146,7 @@ impl Program {
         item: DefId,
         signature: Signature,
     ) -> Option<DynWhy> {
-        let params = &self.ty_lists[signature.params];
+        let params = &self.types.lists[signature.params];
         let written = index::to_usize(self.written_generic_count(item));
         if written != self.generics[owner].len() {
             Some(DynWhy::Generic)
@@ -167,40 +167,7 @@ impl Program {
 
     /// Whether a type of a trait's declaration names its `Self`, the first parameter.
     fn names_self(&self, ty: TyId) -> bool {
-        let names = |args: ArgsId| {
-            self.args[args]
-                .iter()
-                .any(|&arg| matches!(arg, Arg::Ty(ty) if self.names_self(ty)))
-        };
-        match self.types[ty] {
-            TyKind::Param(param) => param.index == 0,
-            TyKind::Adt { args, .. }
-            | TyKind::Assoc(AssocTy { args, .. })
-            | TyKind::Dyn(DynTy { args, .. })
-            | TyKind::Closure(ClosureTy { args, .. }) => names(args),
-            TyKind::Fn(FnTy { params, ret, .. }) => {
-                self.ty_lists[params]
-                    .iter()
-                    .any(|&param| self.names_self(param))
-                    || self.names_self(ret)
-            }
-            TyKind::Ref { pointee, .. }
-            | TyKind::Ptr { pointee, .. }
-            | TyKind::Slice(pointee)
-            | TyKind::Array { elem: pointee, .. } => self.names_self(pointee),
-            TyKind::Tuple(fields) => self.tuples[fields]
-                .iter()
-                .any(|field| self.names_self(field.ty)),
-            TyKind::Bool
-            | TyKind::Char
-            | TyKind::Int(_)
-            | TyKind::Float(_)
-            | TyKind::Unit
-            | TyKind::Never
-            | TyKind::Str
-            | TyKind::Infer(_)
-            | TyKind::Error => false,
-        }
+        self.types.holds_param(Arg::Ty(ty), 0)
     }
 
     /// The position in a table of `dyn_ty` of the function `def` of the trait of `args`.

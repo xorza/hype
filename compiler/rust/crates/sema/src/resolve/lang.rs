@@ -204,7 +204,7 @@ impl Resolver<'_> {
             }
             let signature = self.signature(found)?;
             let program = &*self.program;
-            let params = &program.ty_lists[signature.params];
+            let params = &program.types.lists[signature.params];
             let is_typed = params.len() == shape.params.len()
                 && params
                     .iter()
@@ -236,7 +236,7 @@ impl Resolver<'_> {
         let usize_ty = self.intern(TyKind::Int(IntType::Usize));
         let bytes = self.bytes_ptr();
         let program = &*self.program;
-        let params = &program.ty_lists[signature.params];
+        let params = &program.types.lists[signature.params];
         let Some((&state, rest)) = params.split_first() else {
             return false;
         };
@@ -264,7 +264,7 @@ impl Resolver<'_> {
         let alloc = program.lang.get(LangItem::RuntimeAlloc);
         let is_shared = match alloc.filter(|_| item == LangItem::RuntimeFree) {
             Some(alloc) => match self.signature(alloc) {
-                Ok(alloc) => self.program.ty_lists[alloc.params].first() == Some(&state),
+                Ok(alloc) => self.program.types.lists[alloc.params].first() == Some(&state),
                 Err(Reported(())) => true,
             },
             None => true,
@@ -293,13 +293,13 @@ impl Resolver<'_> {
         };
         let is_param =
             |ty: TyId, nth| matches!(program.types[ty], TyKind::Param(param) if param.index == nth);
-        let &[param] = &program.ty_lists[signature.params] else {
+        let &[param] = &program.types.lists[signature.params] else {
             return false;
         };
         let is_of_box = lent(param).is_some_and(|ty| match program.types[ty] {
             TyKind::Adt { def, args } => {
                 def == boxed
-                    && matches!(program.args[args], [Arg::Ty(value), Arg::Ty(alloc)]
+                    && matches!(program.types.args[args], [Arg::Ty(value), Arg::Ty(alloc)]
                         if is_param(value, 0) && is_param(alloc, 1))
             }
             _ => false,
@@ -318,7 +318,7 @@ impl Resolver<'_> {
         let is = |ty, shape| program.is_lang_ty(LangItem::ParseNumber, ty, shape);
         program.generics[def].len() == 1
             && signature.safety == Safety::Safe
-            && matches!(program.ty_lists[signature.params], [text]
+            && matches!(program.types.lists[signature.params], [text]
                 if is(text, LangTy::Ref(Mutability::Shared, &LangTy::Str)))
             && is(signature.ret, LangTy::Result(&LangTy::Param(0), &ERROR))
     }
@@ -335,7 +335,7 @@ impl Resolver<'_> {
         let program = &*self.program;
         // It has no parameter a shape could name.
         let is = |ty, shape| program.is_lang_ty(LangItem::ShowPiece, ty, shape);
-        let found = &program.ty_lists[signature.params];
+        let found = &program.types.lists[signature.params];
         program.generics[def].is_empty()
             && signature.safety == Safety::Safe
             && found.len() == params.len()

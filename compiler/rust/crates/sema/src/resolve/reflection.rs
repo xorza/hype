@@ -221,7 +221,7 @@ impl Resolver<'_> {
         let ComptimeValue::Value(value) = self.program.comptime(def, at, scope)?.value else {
             unreachable!("a `bool` is a value");
         };
-        match self.program.values[value] {
+        match self.program.types.values[value] {
             Value::Bool(holds) => Ok(holds),
             value => unreachable!("a condition is a `bool`, not {value:?}"),
         }

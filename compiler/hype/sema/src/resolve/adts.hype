@@ -483,14 +483,14 @@ fn names_fmt(resolver: &Resolver, ty: TyId) -> bool {
     match program.types[ty] {
         .Adt(def:, args:) => {
             program.lang.get(LangItem.FmtTy) == Some(def) ||
-                program.args.get(args).iter().any(|arg| match *arg {
+                program.types.args.get(args).iter().any(|arg| match *arg {
                     .Ty(ty) => names_fmt(resolver, ty),
                     _ => false,
                 })
         },
         .Ref(pointee:, ..) | .Ptr(pointee:, ..) => names_fmt(resolver, pointee),
         .Slice(elem) | .ArrayTy(elem:, ..) => names_fmt(resolver, elem),
-        .Tuple(fields) => program.tuples
+        .Tuple(fields) => program.types.tuples
             .get(fields)
             .iter()
             .any(|field| names_fmt(resolver, field.ty)),
@@ -588,8 +588,8 @@ pub(parent) fn held(
         .Adt(def:, args:) => {
             edges.push((field:, def:))
             let start = resolver.program.generics[def].start()
-            for nth in 0..resolver.program.args.get(args).len() {
-                let arg = resolver.program.args.get(args)[nth]
+            for nth in 0..resolver.program.types.args.get(args).len() {
+                let arg = resolver.program.types.args.get(args)[nth]
                 match arg {
                     .Ty(arg) => {
                         if resolver.program.generic_params[start + nth].held.by_value {
@@ -601,7 +601,7 @@ pub(parent) fn held(
             }
         },
         .Tuple(fields) => {
-            for inner in resolver.program.tuples.get(fields) {
+            for inner in resolver.program.types.tuples.get(fields) {
                 held(resolver, field, inner.ty, edges)
             }
         },

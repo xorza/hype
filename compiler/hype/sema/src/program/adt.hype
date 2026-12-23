@@ -51,9 +51,9 @@ pub fn adt_fields(program: &Program, def: DefId) -> Option[Run] {
 /// How many fields a struct whose fields are read, or a tuple, `ty`, has.
 export fn field_count(program: &Program, ty: TyId) -> usize {
     match program.types[ty] {
-        .Tuple(fields) => program.tuples.get(fields).len(),
+        .Tuple(fields) => program.types.tuples.get(fields).len(),
         .Closure(..) => match program.types[captures(program, ty)] {
-            .Tuple(fields) => program.tuples.get(fields).len(),
+            .Tuple(fields) => program.types.tuples.get(fields).len(),
             _ => 0,
         },
         _ => {
@@ -67,7 +67,7 @@ export fn field_count(program: &Program, ty: TyId) -> usize {
 /// a struct's with its arguments put in, for a type a body holds.
 pub fn field_ty(program: &Program, ty: TyId, field: usize) -> TyId {
     match program.types[ty] {
-        .Tuple(fields) => program.tuples.get(fields)[field].ty,
+        .Tuple(fields) => program.types.tuples.get(fields)[field].ty,
         .Closure(..) => field_ty(program, captures(program, ty), field),
         _ => adt_field_ty(program, ty, field),
     }
@@ -170,7 +170,7 @@ pub fn is_option_of(program: &Program, ty: TyId, inner: TyId) -> bool {
     match program.types[ty] {
         .Adt(def:, args:) => {
             program.lang.get(LangItem.OptionTy) == Some(def) &&
-                program.args.get(args) == &[Arg.Ty(inner)]
+                program.types.args.get(args) == &[Arg.Ty(inner)]
         },
         _ => false,
     }
@@ -194,7 +194,7 @@ pub fn field_name(program: &Program, ty: TyId, field: usize) -> &Str {
 /// closure: the name of what it captures there.
 pub fn field_symbol(program: &Program, ty: TyId, field: usize) -> Symbol {
     match program.types[ty] {
-        .Tuple(fields) => program.tuples.get(fields)[field].name,
+        .Tuple(fields) => program.types.tuples.get(fields)[field].name,
         .Closure(..) => field_symbol(program, captures(program, ty), field),
         _ => adt.field(program, ty, field).name,
     }

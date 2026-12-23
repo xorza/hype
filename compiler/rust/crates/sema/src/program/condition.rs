@@ -301,7 +301,7 @@ impl Program {
                 value: ComptimeValue::Value(value),
                 ..
             }) = self.comptime(def, at, &[])
-                && self.values[value] == Value::Bool(false)
+                && self.types.values[value] == Value::Bool(false)
             {
                 self.conditions.absent.push((module, of));
             }

@@ -341,7 +341,7 @@ pub fn compute_conditions(program: &mut Program) {
         // What is wrong with it is reported.
         match program.comptime_value(def, at, &[]) {
             Ok(Comptime(value: .Value(value), ..)) => {
-                if program.values[value] == Value.Bool(false) {
+                if program.types.values[value] == Value.Bool(false) {
                     program.conditions.absent.push(Absent(module:, of:))
                 }
             },

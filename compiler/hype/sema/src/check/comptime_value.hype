@@ -2,7 +2,6 @@ use check.{Checker, Expect, LoopFrame, Marks}
 use check.literal.{constant, settle}
 use check.marker.marker_value
 use check.statement.{ArmValues, match_}
-use collections.id.Run
 use core.alloc.Heap
 use core.cmp.min
 use core.marker.Copy
@@ -17,7 +16,7 @@ use program.{COMPTIME_CALLS_MAX, NO_ARGS, NO_EFFECTS, NO_POSITIONS, Program}
 use program.audience.{Audience, audience_of}
 use program.comptime_value.{Comptime, ComptimeValue}
 use program.condition.ConditionId
-use program.def.{Def, DefId}
+use program.def.DefId
 use program.error.SemaError
 use program.instance.Instance
 use program.instances.{RunBy, reach_instances}
@@ -65,7 +64,7 @@ pub fn evaluate(
         .Returned => {
             match machine.result(program, ty) {
                 Ok(.Value(value)) => {
-                    let value = ComptimeValue.Value(program.values.intern(value))
+                    let value = ComptimeValue.Value(program.types.values.intern(value))
                     return Comptime(ty:, value:)
                 },
                 Ok(.Constant(value:, blocks:)) => {
@@ -196,7 +195,7 @@ fn comptime_body(checker: &mut Checker, def: DefId) -> Result[(mir: Mir, ty: TyI
     let ty = stated else checker.tys[root]
     let program = &mut *checker.names.program
     let signature = Signature(
-        params: program.ty_lists.intern(params.as_slice()),
+        params: program.types.lists.intern(params.as_slice()),
         ret: ty,
         has_receiver: false,
         safety: Safety.Safe,
@@ -288,7 +287,7 @@ fn set_value(checker: &mut Checker, set: SetOption, default: ExprId, node: NodeI
     checker.names.file = own
     match checker.exprs[root] {
         .Literal(value) => {
-            let value = checker.names.program.values[value]
+            let value = checker.names.program.types.values[value]
             constant(checker, value, ty, node)
         },
         // What is wrong with it is reported.
@@ -426,7 +425,7 @@ pub(parent) fn comptime_match(
         return checker.error_expr(node)
     }
     let picked = match picked.value {
-        .Value(value) => checker.names.program.values[value],
+        .Value(value) => checker.names.program.types.values[value],
         _ => panic("a `usize` is a value"),
     }
     let nth = match picked {

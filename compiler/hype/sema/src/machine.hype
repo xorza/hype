@@ -594,7 +594,7 @@ impl Machine {
         let place = match operand {
             .Copy(place) | .Move(place) => place,
             .Const(value) => {
-                let value = program.values[value]
+                let value = program.types.values[value]
                 return Ok((scalar: scalar_of(value), bits: bits_of(value)))
             },
         }
@@ -711,7 +711,7 @@ impl Machine {
     ) -> Result[(), Undefined] {
         let (pointer: bytes, len:) = match operand {
             .Const(value) => {
-                let text = match program.values[value] {
+                let text = match program.types.values[value] {
                     .Text(text) => text,
                     _ => { panic("a `&Str` constant is a text") },
                 }
@@ -766,7 +766,7 @@ impl Machine {
                     self.memory.copy(from, to, Machine.size(program, ty))
                 },
             },
-            .Const(value) => match program.values[value] {
+            .Const(value) => match program.types.values[value] {
                 // A `&Str`: where the text is, then its length.
                 .Text(text) => {
                     let (pointer: bytes, len:) = self.literal(program, text)

@@ -227,7 +227,7 @@ fn dyn_ty(
     if is_effect(resolver.program, def) {
         return effect_dyn(resolver, def, marks, behind, node)
     }
-    let args = resolver.program.args.intern(args.as_slice())
+    let args = resolver.program.types.args.intern(args.as_slice())
     let ty = resolver.intern(TyKind.Dyn(DynTy(def:, args:, threads:)))
     stands(resolver, ty, behind, node)
 }
@@ -402,7 +402,7 @@ pub(parent) fn self_ty(resolver: &mut Resolver, owner: DefId) -> TyId {
     }
     let ty = match result {
         Ok(()) => {
-            let args = resolver.program.args.intern(&resolver.args[mark..])
+            let args = resolver.program.types.args.intern(&resolver.args[mark..])
             TyKind.Adt(def: owner, args:)
         },
         Err(_) => TyKind.Error,
@@ -509,7 +509,7 @@ fn adt_ty(
                     result = Err(resolver.unsupported(node))
                     break
                 }
-                let before = resolver.program.args.intern(&resolver.args[mark..])
+                let before = resolver.program.types.args.intern(&resolver.args[mark..])
                 let ty = subst(resolver.program, default, before)
                 marked_arg(
                     resolver,
@@ -531,7 +531,7 @@ fn adt_ty(
     }
     let ty = match result {
         Ok(()) => {
-            let args = resolver.program.args.intern(&resolver.args[mark..])
+            let args = resolver.program.types.args.intern(&resolver.args[mark..])
             TyKind.Adt(def:, args:)
         },
         Err(_) => TyKind.Error,
@@ -659,7 +659,7 @@ pub(parent) fn value_arg(
         let ty = NumberType.Int(ty)
         fail resolver.error(SemaError.LiteralOutOfRange(ty:, at:))
     }
-    Ok(resolver.program.values.intern(value))
+    Ok(resolver.program.types.values.intern(value))
 }
 
 /// The value of `def`, written at `node` for a value parameter of the type `ty`, where
@@ -794,7 +794,7 @@ fn fn_ty(
         _, _, _ => { return resolver.intern(TyKind.Error) },
     }
     reports_several(resolver, params, returned, result_from).drop()
-    let params = resolver.program.ty_lists.intern(tys.as_slice())
+    let params = resolver.program.types.lists.intern(tys.as_slice())
     resolver.intern(
         TyKind.Fn(
             FnTy(

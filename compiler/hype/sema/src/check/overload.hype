@@ -87,7 +87,7 @@ pub(parent) fn mixed_operator(
     if program.generics[def].len() != 2 {
         return None
     }
-    let args = program.args.intern(&[Arg.Ty(left), Arg.Ty(right)])
+    let args = program.types.args.intern(&[Arg.Ty(left), Arg.Ty(right)])
     let env = checker.names.env()
     let found = solve(checker.names.program, TraitRef(def:, args:), env)
     (found is Ok(_)).then(|| function)
@@ -266,7 +266,7 @@ fn rhs_hint(
         if !fits_impl_self(program, block, ty) {
             continue
         }
-        let own = match program.args.get(header.args).get(1) {
+        let own = match program.types.args.get(header.args).get(1) {
             Some(.Ty(stated)) => if !fits(range_of(checker, *stated)) {
                 continue
             } else if is_concrete(program, *stated) {
@@ -347,10 +347,13 @@ pub(parent) fn lang_call(
 ) -> ExprId {
     let signature = signature(&mut checker.names, def)
     let signature = signature catch _ { panic("a lang trait's functions are read with no error") }
-    let params = Vec.from_slice(checker.heap, checker.names.program.ty_lists.get(signature.params))
+    let params = Vec.from_slice(
+        checker.heap,
+        checker.names.program.types.lists.get(signature.params),
+    )
     assert(checker.names.program.generics[def].len() == args.len())
     assert(params.len() == operands.len())
-    let instance = checker.names.program.args.intern(args)
+    let instance = checker.names.program.types.args.intern(args)
     let mark = checker.stack.len()
     for nth in 0..operands.len() {
         let operand = operands[nth]

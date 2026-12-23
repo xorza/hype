@@ -4,7 +4,7 @@ use core.convert.From
 use core.iter.Iterator
 use core.marker.Copy
 use core.mem.replace
-use core.panic.{assert, panic}
+use core.panic.panic
 use core.string.String
 use core.vec.Vec
 use hir.{Binding, BindingId}
@@ -18,7 +18,7 @@ use program.def.{Def, DefId, DefKind, Parent}
 use program.deprecated.note_use
 use program.error.{ArgOf, EffectBlockWhy, LangUse, SemaError}
 use program.field.Field
-use program.generic_param.{ExactParam, GenericKind, GenericParam, ParamOrigin}
+use program.generic_param.{ExactParam, GenericParam, ParamOrigin}
 use program.impl_block.{ImplBlock, ImplId, ImplMark, ImplOf, Owner}
 use program.instance.Instance
 use program.lazy.Lazy
@@ -481,7 +481,7 @@ impl Resolver {
             ),
             .Value(ty) => {
                 let value = Value.Param(index: nth, name: param.name, ty: ty?)
-                Arg.Value(self.program.values.intern(value))
+                Arg.Value(self.program.types.values.intern(value))
             },
         })
     }

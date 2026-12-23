@@ -1,8 +1,8 @@
 //! aarch64: what its instructions ask of the registers, and the instructions of each step.
 
 use aarch64.inst.{
-    BRANCH_REACH, BinaryOp, COND_REACH, Cond, FloatOp, FloatSize, FloatUnaryOp, FpWidth, IMM_END,
-    ImmOp, Inst, LogicalOp, Mask, MulAddOp, cmp, cmp_imm, extend, is_scaled, mov, sign_of,
+    BRANCH_REACH, BinaryOp, COND_REACH, Cond, FloatUnaryOp, FpWidth, IMM_END, ImmOp, Inst,
+    LogicalOp, Mask, MulAddOp, cmp, cmp_imm, extend, is_scaled, mov, sign_of,
 }
 use aarch64.reg.{FP, LR, SP, X0, X16, X17, X9, ZR}
 use aarch64.runtime.{Runtime, linux}
@@ -16,6 +16,7 @@ use core.marker.Copy
 use core.panic.{assert, panic}
 use core.vec.Vec
 use extension.Extension
+use float.{FloatOp, FloatSize}
 use frame.RECORD_SIZE
 use ir.function.Function
 use ir.inst
@@ -24,7 +25,7 @@ use ir.simplify.{constant, may_panic}
 use link.file.put_u32_at
 use link.object.FUNCTION_ALIGN
 use link.relocation.RelocationKind
-use machine.{BranchStep, Machine, Mem, Place, Places, Start, Step}
+use machine.{BranchStep, Machine, Mem, Place, Places, Start, Step, fp, given, given_fp}
 use names.{Named, Names}
 use reg.{FpReg, Reg}
 use registers.{AnyReg, NO_REGS, Need, Needs, RegSet, Registers}
@@ -171,7 +172,7 @@ impl Machine for A64Assembler {
         if scale is Some(scale) {
             return offset == 0 && (scale == 1 || u64.from(scale) == access.bytes())
         }
-        offset >= 0 && is_scaled(u64.from(offset), access.bytes())
+        is_scaled(i64.from(offset), access.bytes())
     }
 
     fn needs(self: &Self, function: &Function, op: Op) -> Needs {
@@ -300,7 +301,7 @@ impl Machine for A64Assembler {
                     .Div => FloatOp.Div,
                     _ => panic("no other operator takes a float"),
                 }
-                let size = size_of(class)
+                let size = FloatSize.of_class(class)
                 self.push(
                     Inst.Float(
                         op:,
@@ -321,11 +322,13 @@ impl Machine for A64Assembler {
                     _ => panic("no other operator takes a float"),
                 }
                 let rd = given_fp(result)
-                self.push(Inst.FloatUnary(op:, size: size_of(class), rd:, rn: fp(places[0])))
+                self.push(
+                    Inst.FloatUnary(op:, size: FloatSize.of_class(class), rd:, rn: fp(places[0])),
+                )
             },
             .MulAdd(..) => self.push(
                 Inst.Fmadd(
-                    size: size_of(class),
+                    size: FloatSize.of_class(class),
                     rd: given_fp(result),
                     rn: fp(places[0]),
                     rm: fp(places[1]),
@@ -347,22 +350,28 @@ impl Machine for A64Assembler {
                 let extension = Extension.of(ty)
                 let rd = given_fp(result)
                 let rn = word(places[0])
-                self.push(Inst.IntToFloat(extension:, size: size_of(class), rd:, rn:))
+                self.push(Inst.IntToFloat(extension:, size: FloatSize.of_class(class), rd:, rn:))
             },
             .FloatToInt(ty:, value:) => {
                 // The integer is held extended to 64 bits, as these give it.
                 let extension = Extension.of(ty)
-                let size = size_of(function.insts[value].class)
+                let size = FloatSize.of_class(function.insts[value].class)
                 self.push(Inst.FloatToInt(extension:, size:, rd: given(result), rn: fp(places[0])))
             },
             .FloatToFloat(..) => {
-                self.push(Inst.Fcvt(to: size_of(class), rd: given_fp(result), rn: fp(places[0])))
+                self.push(
+                    Inst.Fcvt(
+                        to: FloatSize.of_class(class),
+                        rd: given_fp(result),
+                        rn: fp(places[0]),
+                    ),
+                )
             },
             .Bits(value) => if class == Class.Word {
-                let size = size_of(function.insts[value].class)
+                let size = FloatSize.of_class(function.insts[value].class)
                 self.push(Inst.FmovFromFp(size:, rd: given(result), rn: fp(places[0])))
             } else {
-                let size = size_of(class)
+                let size = FloatSize.of_class(class)
                 self.push(Inst.FmovToFp(size:, rd: given_fp(result), rn: word(places[0])))
             },
             .Load(access:, from:) => self.load_from(access, from, places, result),
@@ -419,21 +428,30 @@ impl Machine for A64Assembler {
     }
 
     fn load_word(self: &mut Self, to: AnyReg, offset: u64) {
-        let mem = Mem(base: SP, offset:)
+        let mem = Mem(base: SP, offset: i64.from(offset))
         if to.is_float() {
             let at = self.reached(mem, 8, TEMP2)
-            self.push(Inst.LoadFp(width: FpWidth.D, rt: to.fp(), base: at.base, offset: at.offset))
+            self.push(
+                Inst.LoadFp(
+                    width: FpWidth.D,
+                    rt: to.fp(),
+                    base: at.base,
+                    offset: u64.from(at.offset),
+                ),
+            )
         } else {
             self.load(Width.X, Extension.Zero, to.reg(), mem)
         }
     }
 
     fn store_low(self: &mut Self, from: AnyReg, offset: u64, bytes: u64) {
-        let mem = Mem(base: SP, offset:)
+        let mem = Mem(base: SP, offset: i64.from(offset))
         if from.is_float() {
             let width = if bytes == 4 { FpWidth.S } else { FpWidth.D }
             let at = self.reached(mem, width.bytes(), TEMP2)
-            self.push(Inst.StoreFp(width:, rt: from.fp(), base: at.base, offset: at.offset))
+            self.push(
+                Inst.StoreFp(width:, rt: from.fp(), base: at.base, offset: u64.from(at.offset)),
+            )
         } else {
             self.store(Width.of(bytes), from.reg(), mem)
         }
@@ -473,7 +491,7 @@ impl Machine for A64Assembler {
     }
 
     fn call_slot(self: &mut Self, table: Reg, offset: u64) {
-        self.load(Width.W, Extension.Sign, TEMP, Mem(base: table, offset:))
+        self.load(Width.W, Extension.Sign, TEMP, Mem(base: table, offset: i64.from(offset)))
         self.arith(BinaryOp.Add, TEMP, table, TEMP)
         self.push(Inst.Blr(TEMP))
     }
@@ -529,37 +547,12 @@ fn is_held(op: BinOp, ty: IntType, rhs: u64) -> bool {
 }
 
 /// The register an instruction gives its word in.
-fn given(result: Option[AnyReg]) -> Reg {
-    let reg = result else { panic("the instruction gives a value") }
-    reg.reg()
-}
-
-fn given_fp(result: Option[AnyReg]) -> FpReg {
-    let reg = result else { panic("the instruction gives a value") }
-    reg.fp()
-}
-
 /// The register a word is read from.
 fn word(place: Place) -> Reg {
     match place {
         .Reg(reg) => reg.reg(),
         .Const(0) => ZR,
         _ => panic("the word is in a register"),
-    }
-}
-
-fn fp(place: Place) -> FpReg {
-    match place {
-        .Reg(reg) => reg.fp(),
-        _ => panic("the float is in a register"),
-    }
-}
-
-fn size_of(class: Class) -> FloatSize {
-    match class {
-        .F32 => FloatSize.S,
-        .F64 => FloatSize.D,
-        .Nothing | .Word => panic("it is a float"),
     }
 }
 
@@ -675,20 +668,35 @@ impl A64Assembler {
         if is_scaled(mem.offset, bytes) {
             return mem
         }
-        self.offset(ImmOp.Add, via, mem.base, mem.offset)
+        self.address(via, mem)
         Mem(base: via, offset: 0)
+    }
+
+    /// `rd = base + offset`. One that two instructions do not make goes through `TEMP2`.
+    pub(parent) fn address(self: &mut Self, rd: Reg, mem: Mem) {
+        let Mem(base:, offset:) = mem
+        let end = i64.from(IMM_END)
+        if offset >= 0 && offset < end {
+            return self.offset(ImmOp.Add, rd, base, u64.from(offset))
+        }
+        if offset < 0 && offset > -end {
+            return self.offset(ImmOp.Sub, rd, base, u64.from(-offset))
+        }
+        assert(base != TEMP2)
+        self.mov_imm(TEMP2, u64.wrapping_from(offset))
+        self.push(Inst.AddToBase(rd:, rn: base, rm: TEMP2))
     }
 
     pub(parent) fn load(self: &mut Self, width: Width, extension: Extension, rt: Reg, mem: Mem) {
         let at = self.reached(mem, width.bytes(), rt)
-        self.push(Inst.Load(width:, extension:, rt:, base: at.base, offset: at.offset))
+        self.push(Inst.Load(width:, extension:, rt:, base: at.base, offset: u64.from(at.offset)))
     }
 
     pub(parent) fn store(self: &mut Self, width: Width, rt: Reg, mem: Mem) {
         // The address would replace the value.
         assert(rt != TEMP2)
         let at = self.reached(mem, width.bytes(), TEMP2)
-        self.push(Inst.Store(width:, rt:, base: at.base, offset: at.offset))
+        self.push(Inst.Store(width:, rt:, base: at.base, offset: u64.from(at.offset)))
     }
 
     fn load_from(
@@ -710,7 +718,7 @@ impl A64Assembler {
             let index = word(places[1])
             self.push(
                 if is_float {
-                    let width = size_of(access.class()).width()
+                    let width = FpWidth.of(FloatSize.of_class(access.class()))
                     Inst.LoadFpAt(width:, rt: given_fp(result), base:, index:, is_scaled:)
                 } else {
                     Inst.LoadAt(width:, extension:, rt: given(result), base:, index:, is_scaled:)
@@ -723,8 +731,10 @@ impl A64Assembler {
             return self.load(width, extension, given(result), mem)
         }
         let at = self.reached(mem, access.bytes(), TEMP2)
-        let width = size_of(access.class()).width()
-        self.push(Inst.LoadFp(width:, rt: given_fp(result), base: at.base, offset: at.offset))
+        let width = FpWidth.of(FloatSize.of_class(access.class()))
+        self.push(
+            Inst.LoadFp(width:, rt: given_fp(result), base: at.base, offset: u64.from(at.offset)),
+        )
     }
 
     fn store_to(self: &mut Self, access: Access, to: inst.Address, places: Places) {
@@ -741,7 +751,7 @@ impl A64Assembler {
             let index = word(places[1])
             self.push(
                 if float is Some(rt) {
-                    let width = size_of(access.class()).width()
+                    let width = FpWidth.of(FloatSize.of_class(access.class()))
                     Inst.StoreFpAt(width:, rt:, base:, index:, is_scaled:)
                 } else {
                     Inst.StoreAt(width:, rt: word(value), base:, index:, is_scaled:)
@@ -752,8 +762,8 @@ impl A64Assembler {
         let mem = place_of(places[0], to.offset)
         if float is Some(rt) {
             let at = self.reached(mem, access.bytes(), TEMP2)
-            let width = size_of(access.class()).width()
-            self.push(Inst.StoreFp(width:, rt:, base: at.base, offset: at.offset))
+            let width = FpWidth.of(FloatSize.of_class(access.class()))
+            self.push(Inst.StoreFp(width:, rt:, base: at.base, offset: u64.from(at.offset)))
         } else {
             self.store(width, word(value), mem)
         }
@@ -1062,7 +1072,7 @@ impl A64Assembler {
             self.sum(ImmOp.Subs, ZR, word(places[0]), places[1])
             return Cond.of(test.cond)
         }
-        self.push(Inst.Fcmp(size: size_of(class), rn: fp(places[0]), rm: fp(places[1])))
+        self.push(Inst.Fcmp(size: FloatSize.of_class(class), rn: fp(places[0]), rm: fp(places[1])))
         // Those that are false of a comparison with a NaN, but `Ne`.
         match test.cond {
             .Eq => Cond.Eq,
@@ -1124,18 +1134,18 @@ impl A64Assembler {
     fn copy_base(self: &mut Self, place: Place, size: u64, is_unrolled: bool, via: Reg) -> Mem {
         let mem = place_of(place, 0)
         // The narrowest chunk reaches 4096 bytes, and the widest a multiple of 16.
-        let is_reached = is_unrolled && mem.offset % 16 == 0 && mem.offset + size <= 4096
+        let is_reached = is_unrolled && mem.offset % 16 == 0 && mem.offset + i64.from(size) <= 4096
         if mem.offset == 0 || is_reached {
             return mem
         }
-        self.offset(ImmOp.Add, via, mem.base, mem.offset)
+        self.address(via, mem)
         Mem(base: via, offset: 0)
     }
 
     fn copy_chunk(self: &mut Self, width: FpWidth, to: Mem, from: Mem, at: u64) {
-        let offset = from.offset + at
+        let offset = u64.from(from.offset) + at
         self.push(Inst.LoadFp(width:, rt: FP_TEMP, base: from.base, offset:))
-        let offset = to.offset + at
+        let offset = u64.from(to.offset) + at
         self.push(Inst.StoreFp(width:, rt: FP_TEMP, base: to.base, offset:))
     }
 
@@ -1152,8 +1162,8 @@ impl A64Assembler {
 /// An address that is of the frame, or in a register.
 fn place_of(place: Place, offset: i32) -> Mem {
     match place {
-        .Reg(reg) => Mem(base: reg.reg(), offset: u64.from(offset)),
-        .Frame(at) => Mem(base: SP, offset: at + u64.from(offset)),
+        .Reg(reg) => Mem(base: reg.reg(), offset: i64.from(offset)),
+        .Frame(at) => Mem(base: SP, offset: i64.from(at) + i64.from(offset)),
         .Const(..) => panic("an address is of the frame or in a register"),
     }
 }
@@ -1213,6 +1223,29 @@ test "an offset takes an instruction for each half" fn(heap: Heap) {
         Inst.Imm(op: ImmOp.Add, rd: X16, rn: X16, imm: 1),
         Inst.Imm(op: ImmOp.Add, rd: X16, rn: SP, imm: 0xff_f000),
         Inst.Imm(op: ImmOp.Add, rd: X16, rn: X16, imm: 0xfff),
+    ]
+    holds(&asm, &expected)
+}
+
+test "an address is any distance from its base" fn(heap: Heap) {
+    mut asm = A64Assembler.new(heap)
+    let past = 1_i64 << 24
+    asm.address(X9, Mem(base: X0, offset: -8))
+    asm.address(X9, Mem(base: X0, offset: 1 - past))
+    asm.address(X9, Mem(base: X0, offset: past))
+    asm.address(X9, Mem(base: X0, offset: -past))
+    asm.address(X9, Mem(base: SP, offset: past))
+    let expected = [
+        Inst.Imm(op: ImmOp.Sub, rd: X9, rn: X0, imm: 8),
+        Inst.Imm(op: ImmOp.Sub, rd: X9, rn: X0, imm: 0xff_f000),
+        Inst.Imm(op: ImmOp.Sub, rd: X9, rn: X9, imm: 0xfff),
+        Inst.MovZ(rd: X17, imm: 0x100, word: 1),
+        Inst.AddToBase(rd: X9, rn: X0, rm: X17),
+        // -2^24, a run of 40 ones.
+        Inst.Logical(op: LogicalOp.Orr, rd: X17, rn: ZR, mask: held(0xffff_ffff_ff00_0000)),
+        Inst.AddToBase(rd: X9, rn: X0, rm: X17),
+        Inst.MovZ(rd: X17, imm: 0x100, word: 1),
+        Inst.AddToBase(rd: X9, rn: SP, rm: X17),
     ]
     holds(&asm, &expected)
 }

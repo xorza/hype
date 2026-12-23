@@ -298,7 +298,7 @@ fn known_field_name(checker: &mut Checker, name: NodeId) -> Result[FieldName, Re
     let at = checker.names.at(name)
     match checker.exprs[value] {
         .Literal(value) => {
-            match checker.names.program.values[value] {
+            match checker.names.program.types.values[value] {
                 .Text(symbol) => { return FieldName(symbol:, at:, is_written: false) },
                 _ => { },
             }

@@ -64,7 +64,7 @@ impl Checker<'_> {
         let mark = self.arg_stack.len();
         let inference = if let Some(args) = first.args {
             let args = self.names.args_in_instance(args);
-            let args = self.names.program.args[args].to_vec();
+            let args = self.names.program.types.args[args].to_vec();
             self.arg_stack.extend(args);
             Ok(Inference::None)
         } else {
@@ -231,7 +231,7 @@ impl Checker<'_> {
                     .assoc_bounds(AssocTy { item, args }, &mut bounds);
                 for bound in bounds {
                     let args = self.names.args_in_instance(bound.args);
-                    let is_of = self.names.program.args[args][0] == Arg::Ty(ty);
+                    let is_of = self.names.program.types.args[args][0] == Arg::Ty(ty);
                     if is_of {
                         let def = bound.def;
                         out.push(TraitRef { def, args });

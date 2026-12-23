@@ -156,7 +156,7 @@ impl Program {
 
     /// The type of the argument `nth` of `args`, which is a type's.
     pub(crate) fn args_ty(&self, args: ArgsId, nth: usize) -> TyId {
-        match self.args[args][nth] {
+        match self.types.args[args][nth] {
             Arg::Ty(ty) => ty,
             Arg::Value(_) => unreachable!("the argument is a type parameter's"),
         }
@@ -185,7 +185,7 @@ impl Program {
     pub(crate) fn args_text(&self, args: ArgsId) -> ArgsText<'_> {
         ArgsText {
             program: self,
-            args: &self.args[args],
+            args: &self.types.args[args],
             naming: Naming::Name,
         }
     }
@@ -193,7 +193,7 @@ impl Program {
     /// A value a body names, as a program writes it.
     pub(crate) fn value_text(&self, value: ValueId) -> ValueText<'_> {
         ValueText {
-            value: self.values[value],
+            value: self.types.values[value],
             texts: &self.symbols,
         }
     }
@@ -376,7 +376,7 @@ impl fmt::Display for ItemName<'_> {
         {
             ArgsText {
                 program,
-                args: &program.args[args],
+                args: &program.types.args[args],
                 naming,
             }
             .fmt(f)?;
@@ -408,7 +408,7 @@ impl fmt::Display for InstancePath<'_> {
         .fmt(f)?;
         ArgsText {
             program,
-            args: &program.args[args],
+            args: &program.types.args[args],
             naming,
         }
         .fmt(f)
@@ -416,7 +416,7 @@ impl fmt::Display for InstancePath<'_> {
 }
 
 /// What a type's text calls the structs, the enums and the traits in it.
-#[derive(Debug, Clone, Copy)]
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
 enum Naming {
     Name,
     /// The module's path before the name.
@@ -457,11 +457,11 @@ impl fmt::Display for ArgsText<'_> {
             match arg {
                 Arg::Ty(ty) => {
                     let (program, naming) = (self.program, self.naming);
-                    TyName {
+                    TyPart(TyName {
                         program,
                         ty,
                         naming,
-                    }
+                    })
                     .fmt(f)?;
                 }
                 Arg::Value(value) => write!(f, "{}", self.program.value_text(value))?,
@@ -487,6 +487,7 @@ impl fmt::Display for ThreadMarks {
 }
 
 /// A type, shown as a program writes it.
+#[derive(Clone, Copy)]
 pub(crate) struct TyName<'p> {
     program: &'p Program,
     ty: TyId,
@@ -495,8 +496,8 @@ pub(crate) struct TyName<'p> {
 
 impl<'p> TyName<'p> {
     /// A type in this one, named as this one is.
-    const fn part(&self, ty: TyId) -> Self {
-        Self { ty, ..*self }
+    const fn part(&self, ty: TyId) -> TyPart<'p> {
+        TyPart(Self { ty, ..*self })
     }
 
     const fn args(&self, args: &'p [Arg]) -> ArgsText<'p> {
@@ -509,6 +510,27 @@ impl<'p> TyName<'p> {
 
     fn def(&self, def: DefId, f: &mut fmt::Formatter<'_>) -> fmt::Result {
         self.naming.def(self.program, def, f)
+    }
+}
+
+/// The most types a part of one is written with where a message says it: a reader needs no more,
+/// and one that doubles each time a function calls itself is megabytes of text.
+const SAID_MAX: u32 = 256;
+
+/// A type in another, and `…` where it is one of more than [`SAID_MAX`] types.
+struct TyPart<'p>(TyName<'p>);
+
+impl fmt::Display for TyPart<'_> {
+    fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
+        let Self(TyName {
+            program,
+            ty,
+            naming,
+        }) = *self;
+        if naming == Naming::Name && program.types.facts(ty).node_count > SAID_MAX {
+            return f.write_str("…");
+        }
+        self.0.fmt(f)
     }
 }
 
@@ -541,7 +563,7 @@ impl fmt::Display for TyName<'_> {
                 let program = self.program;
                 f.write_str("dyn ")?;
                 self.def(def, f)?;
-                self.args(&program.args[args]).fmt(f)?;
+                self.args(&program.types.args[args]).fmt(f)?;
                 // One of an effect is both with no mark.
                 if program.is_effect(def) {
                     return Ok(());
@@ -561,7 +583,7 @@ impl fmt::Display for TyName<'_> {
             }) => {
                 let program = self.program;
                 let written = index::to_usize(program.fn_written_count(params));
-                let (params, passed) = program.ty_lists[params].split_at(written);
+                let (params, passed) = program.types.lists[params].split_at(written);
                 f.write_str("fn(")?;
                 // A type has no names for its parameters: they are told by their positions.
                 let sources = &program.result_sources[result_from];
@@ -621,12 +643,12 @@ impl fmt::Display for TyName<'_> {
                     def,
                     naming,
                 };
-                write!(f, "{path}{}", self.args(&program.args[args]))
+                write!(f, "{path}{}", self.args(&program.types.args[args]))
             }
             TyKind::Adt { def, args } => {
                 let program = self.program;
                 self.def(def, f)?;
-                self.args(&program.args[args]).fmt(f)
+                self.args(&program.types.args[args]).fmt(f)
             }
             TyKind::Param(param) => f.write_str(&self.program.symbols[param.name]),
             TyKind::Assoc(assoc) => {
@@ -636,7 +658,7 @@ impl fmt::Display for TyName<'_> {
             }
             TyKind::Tuple(fields) => {
                 f.write_str("(")?;
-                for (nth, field) in self.program.tuples[fields].iter().enumerate() {
+                for (nth, field) in self.program.types.tuples[fields].iter().enumerate() {
                     if nth > 0 {
                         f.write_str(", ")?;
                     }
@@ -683,7 +705,7 @@ impl fmt::Display for TraitName<'_> {
         naming.def(program, of.def, f)?;
         ArgsText {
             program,
-            args: &program.args[of.args][1..],
+            args: &program.types.args[of.args][1..],
             naming,
         }
         .fmt(f)

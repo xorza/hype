@@ -18,13 +18,12 @@ use program.adt.{adt_field_ty, adt_fields}
 use program.closure.captures
 use program.error.{RingStep, SemaError}
 use program.instance.{Instance, InstanceId}
-use program.intrinsic.Intrinsic
 use program.layouts.{known_layout, lay_out, layout}
 use program.reported.Reported
 use program.subst.is_concrete
-use program.ty.{Arg, ArgsId, ClosureTy, DynTy, TyId, TyKind, TysId}
+use program.ty.{ArgsId, ClosureTy, DynTy, TyId, TysId}
 use program.vtable.{VTableId, vtable_slot}
-use syntax.node.{Asyncness, NodeId}
+use syntax.node.NodeId
 use value.layout.{EMPTY, Layout, POINTER, rounded_up}
 
 /// The number of the wait a run goes on from, which a frame starts with: 0 where it has not run.
@@ -206,7 +205,7 @@ pub fn names_room(program: &Program, ty: TyId) -> bool {
                 None => false,
             },
         .Adt(args:, ..) => of_args(program, args),
-        .Tuple(fields) => program.tuples
+        .Tuple(fields) => program.types.tuples
             .get(fields)
             .iter()
             .any(|field| names_room(program, field.ty)),
@@ -218,7 +217,7 @@ pub fn names_room(program: &Program, ty: TyId) -> bool {
 }
 
 fn of_args(program: &Program, args: ArgsId) -> bool {
-    program.args.get(args).iter().any(|arg| match *arg {
+    program.types.args.get(args).iter().any(|arg| match *arg {
         .Ty(ty) => names_room(program, ty),
         .Value(..) => false,
     })
@@ -342,8 +341,8 @@ impl Framer {
                         fail Reported()
                     }
                 },
-                .Tuple(fields) => for nth in 0..self.program.tuples.get(fields).len() {
-                    self.settle(self.program.tuples.get(fields)[nth].ty)?
+                .Tuple(fields) => for nth in 0..self.program.types.tuples.get(fields).len() {
+                    self.settle(self.program.types.tuples.get(fields)[nth].ty)?
                 },
                 .ArrayTy(elem:, ..) => self.settle(elem)?,
                 .Closure(ClosureTy(def:, args:)) => {
@@ -365,8 +364,8 @@ impl Framer {
 
     /// Finds the layouts of parameters. A closure is lent whatever it holds, and its run is given itself.
     fn settle_params(self: &mut Self, tys: TysId) -> Result[(), Reported] {
-        for nth in 0..self.program.ty_lists.get(tys).len() {
-            let ty = self.program.ty_lists.get(tys)[nth]
+        for nth in 0..self.program.types.lists.get(tys).len() {
+            let ty = self.program.types.lists.get(tys)[nth]
             if !(self.program.types[ty] is .Closure(..)) {
                 self.settle(ty)?
             }
@@ -419,7 +418,7 @@ impl Framer {
                 if has_room.contains(local) || !held.waits[nth].locals.contains(local) {
                     continue
                 }
-                let params = self.program.ty_lists.get(signature.params)
+                let params = self.program.types.lists.get(signature.params)
                 if 0 < local.index() && local.index() <= params.len() {
                     let param = params[local.index() - 1]
                     let is_by_address = is_lent(self.program, param)
@@ -473,7 +472,7 @@ impl Framer {
             }
             let lent_start = lent.len()
             for arg in 0..each.args {
-                let params = self.program.ty_lists.get(each.params)
+                let params = self.program.types.lists.get(each.params)
                 if arg >= params.len() || !is_lent(self.program, params[arg]) {
                     continue
                 }
@@ -519,7 +518,7 @@ impl Framer {
             result_size: result.size,
             taken: Vec.new(heap),
         )
-        let params = self.program.ty_lists.get(signature.params)
+        let params = self.program.types.lists.get(signature.params)
         mut given_whole = STATE
         for param in params {
             given_whole = placed(given_whole, given(self.program, *param)).layout

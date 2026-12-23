@@ -20,12 +20,12 @@ use program.package.Symbol
 use program.reported.Reported
 use program.ty.{Arg, ArgsId, TyId}
 use program.used_effect.{
-    EffectsId, Passing, effect_pair, effect_reference, is_shared_effect, operation_visibility,
+    EffectsId, effect_pair, effect_reference, is_shared_effect, operation_visibility,
 }
 use resolve.effect_uses.effect_named
 use resolve.signatures.signature
 use resolve.types.reference
-use syntax.node.{Mutability, NodeId, NodeList, Visibility}
+use syntax.node.{Mutability, NodeId, NodeList}
 use syntax.token.TokenId
 
 /// An effect the code being checked may use, and the binding that holds what it passes for it:
@@ -237,7 +237,7 @@ pub(parent) fn pass_effects(
             .Direct => match effect_value(checker, used.def, callee, node) {
                 Ok(passed) => Ok({
                     let signature = checker.names.program.signature(def)
-                    let declared = checker.names.program.ty_lists.get(signature.params)[param]
+                    let declared = checker.names.program.types.lists.get(signature.params)[param]
                     let declared = call.declared(checker, declared, instance)
                     let found = checker.ty(passed)
                     // It is inferred here alone, or forgotten for what is told of another.
@@ -315,8 +315,8 @@ fn operation_receiver(
         fail Reported()
     }
     let instance = [Arg.Ty(implementation)]
-    let instance = checker.names.program.args.intern(&instance)
-    let this = checker.names.program.ty_lists.get(signature.params)[0]
+    let instance = checker.names.program.types.args.intern(&instance)
+    let this = checker.names.program.types.lists.get(signature.params)[0]
     let this = declared(checker, this, instance)
     let receiver = match checker.kind(this) {
         .Ref(..) => if checker.ty(passed) == this {
@@ -351,7 +351,7 @@ pub(parent) fn with_(
         Ok(effect_def), true => effect_def,
         _, _ => { return checker.error_expr(node) },
     }
-    let args = checker.names.program.args.intern(&[Arg.Ty(ty)])
+    let args = checker.names.program.types.args.intern(&[Arg.Ty(ty)])
     let bound = checker.names.program.effect_bounds.get(&effect_def)
     checker.obligations.push(
         Obligation(

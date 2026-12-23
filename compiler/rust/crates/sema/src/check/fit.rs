@@ -268,7 +268,10 @@ impl Checker<'_> {
                     return false;
                 };
                 let program = &*self.names.program;
-                let allocs = (program.args[found_args][1], program.args[args][1]);
+                let allocs = (
+                    program.types.args[found_args][1],
+                    program.types.args[args][1],
+                );
                 let (Arg::Ty(found), Arg::Ty(expected)) = allocs else {
                     unreachable!("a `Box`'s allocator is a type");
                 };
@@ -349,7 +352,10 @@ impl Checker<'_> {
                     return false;
                 };
                 let program = &*self.names.program;
-                let allocs = (program.args[found_args][1], program.args[args][1]);
+                let allocs = (
+                    program.types.args[found_args][1],
+                    program.types.args[args][1],
+                );
                 let (Arg::Ty(found), Arg::Ty(expected)) = allocs else {
                     unreachable!("a `Box`'s allocator is a type");
                 };
@@ -424,10 +430,12 @@ impl Checker<'_> {
     /// parameter is given one, would need the regions a `dyn` hides.
     pub(super) fn dyn_made(&mut self, dyn_ty: DynTy, at: Location) {
         let program = &mut *self.names.program;
-        let is_plain = program.args[dyn_ty.args].iter().all(|&arg| match arg {
-            Arg::Ty(ty) => program.is_concrete(ty) && program.region_count(ty) == 0,
-            Arg::Value(_) => true,
-        });
+        let is_plain = program.types.args[dyn_ty.args]
+            .iter()
+            .all(|&arg| match arg {
+                Arg::Ty(ty) => program.is_concrete(ty) && program.region_count(ty) == 0,
+                Arg::Value(_) => true,
+            });
         if !is_plain {
             self.names.error(SemaError::Unsupported { at });
         } else if let Some((function, why)) = program.dyn_refusal(dyn_ty) {
@@ -513,12 +521,12 @@ impl Checker<'_> {
                 },
             ) => found_mutability == expected_mutability && self.is_same(found, expected),
             (TyKind::Tuple(found), TyKind::Tuple(expected)) => {
-                let count = self.names.program.tuples[found].len();
-                count == self.names.program.tuples[expected].len()
+                let count = self.names.program.types.tuples[found].len();
+                count == self.names.program.types.tuples[expected].len()
                     && (0..count).all(|nth| {
                         let (found, expected) = (
-                            self.names.program.tuples[found][nth],
-                            self.names.program.tuples[expected][nth],
+                            self.names.program.types.tuples[found][nth],
+                            self.names.program.types.tuples[expected][nth],
                         );
                         found.name == expected.name && self.is_same(found.ty, expected.ty)
                     })
@@ -563,13 +571,13 @@ impl Checker<'_> {
     /// Whether two `fn` types take the same types and return the same, whatever each says of
     /// their regions.
     pub(super) fn takes_and_returns(&mut self, found: FnTy, expected: FnTy) -> bool {
-        let count = self.names.program.ty_lists[found.params].len();
-        count == self.names.program.ty_lists[expected.params].len()
+        let count = self.names.program.types.lists[found.params].len();
+        count == self.names.program.types.lists[expected.params].len()
             && (0..count).all(|nth| {
                 let program = &self.names.program;
                 let (found, expected) = (
-                    program.ty_lists[found.params][nth],
-                    program.ty_lists[expected.params][nth],
+                    program.types.lists[found.params][nth],
+                    program.types.lists[expected.params][nth],
                 );
                 self.is_same(found, expected)
             })
@@ -585,22 +593,25 @@ impl Checker<'_> {
     /// The regions of a `fn`'s parameters that are given, as far as their types are known now.
     fn settled_given_params(&mut self, fn_ty: FnTy) -> PositionsId {
         let mut resolved = Vec::new();
-        for nth in 0..self.names.program.ty_lists[fn_ty.params].len() {
-            let param = self.names.program.ty_lists[fn_ty.params][nth];
+        for nth in 0..self.names.program.types.lists[fn_ty.params].len() {
+            let param = self.names.program.types.lists[fn_ty.params][nth];
             resolved.push(self.resolved(param));
         }
         let program = &mut *self.names.program;
-        let params = program.ty_lists.intern(&resolved);
+        let params = program.types.lists.intern(&resolved);
         program.given_params_through(fn_ty.params, fn_ty.given_params, params)
     }
 
     /// Whether the arguments of one definition's parameters are one, each binding what it
     /// can as [`is_same`](Self::is_same) does.
     fn is_same_args(&mut self, found: ArgsId, expected: ArgsId) -> bool {
-        let count = self.names.program.args[found].len();
+        let count = self.names.program.types.args[found].len();
         (0..count).all(|nth| {
             let program = &self.names.program;
-            match (program.args[found][nth], program.args[expected][nth]) {
+            match (
+                program.types.args[found][nth],
+                program.types.args[expected][nth],
+            ) {
                 (Arg::Ty(found), Arg::Ty(expected)) => self.is_same(found, expected),
                 (Arg::Value(found), Arg::Value(expected)) => self.is_same_value(found, expected),
                 _ => unreachable!("one parameter takes one kind of argument"),
@@ -623,6 +634,9 @@ impl Checker<'_> {
 
     /// Whether a type holds a variable that `is_sought`, anywhere in it.
     fn holds_var(&mut self, ty: TyId, is_sought: impl Fn(InferVar) -> bool + Copy) -> bool {
+        if !self.names.program.types.facts(ty).holds_infer {
+            return false;
+        }
         let ty = self.infer.resolve(&self.names.program.types, ty);
         match self.kind(ty) {
             TyKind::Infer(var) => is_sought(var),
@@ -630,21 +644,23 @@ impl Checker<'_> {
             | TyKind::Ptr { pointee, .. }
             | TyKind::Array { elem: pointee, .. }
             | TyKind::Slice(pointee) => self.holds_var(pointee, is_sought),
-            TyKind::Tuple(fields) => (0..self.names.program.tuples[fields].len()).any(|nth| {
-                let field = self.names.program.tuples[fields][nth].ty;
-                self.holds_var(field, is_sought)
-            }),
+            TyKind::Tuple(fields) => {
+                (0..self.names.program.types.tuples[fields].len()).any(|nth| {
+                    let field = self.names.program.types.tuples[fields][nth].ty;
+                    self.holds_var(field, is_sought)
+                })
+            }
             TyKind::Adt { args, .. } | TyKind::Dyn(DynTy { args, .. }) => {
-                (0..self.names.program.args[args].len()).any(|nth| {
-                    match self.names.program.args[args][nth] {
+                (0..self.names.program.types.args[args].len()).any(|nth| {
+                    match self.names.program.types.args[args][nth] {
                         Arg::Ty(arg) => self.holds_var(arg, is_sought),
                         Arg::Value(_) => false,
                     }
                 })
             }
             TyKind::Fn(FnTy { params, ret, .. }) => {
-                (0..self.names.program.ty_lists[params].len()).any(|nth| {
-                    let param = self.names.program.ty_lists[params][nth];
+                (0..self.names.program.types.lists[params].len()).any(|nth| {
+                    let param = self.names.program.types.lists[params][nth];
                     self.holds_var(param, is_sought)
                 }) || self.holds_var(ret, is_sought)
             }
@@ -655,7 +671,7 @@ impl Checker<'_> {
     /// Whether two values of generic arguments are one. A value not stated yet becomes the
     /// other.
     fn is_same_value(&mut self, found: ValueId, expected: ValueId) -> bool {
-        let values = &self.names.program.values;
+        let values = &self.names.program.types.values;
         let (Ok(found), Ok(expected)) = (
             self.infer.resolve_value(values, found),
             self.infer.resolve_value(values, expected),

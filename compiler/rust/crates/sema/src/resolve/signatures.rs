@@ -157,7 +157,7 @@ impl Resolver<'_> {
         if linkage == Linkage::Own && !matches!(self_of, Some(SelfOf::Impl(_))) {
             self.reports_several(params, returned, result_from);
         }
-        let params = self.program.ty_lists.intern(&tys);
+        let params = self.program.types.lists.intern(&tys);
         let signature = Signature {
             params,
             ret,
@@ -229,7 +229,7 @@ impl Resolver<'_> {
                 Some(GenericKind::Ty { default: None, .. })
             )
         };
-        let params = &program.ty_lists[signature.params];
+        let params = &program.types.lists[signature.params];
         let Signature {
             ret,
             has_receiver,

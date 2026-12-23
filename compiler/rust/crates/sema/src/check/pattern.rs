@@ -509,7 +509,7 @@ impl Checker<'_> {
             unreachable!("a `&Str` is a literal's here");
         };
         let str_ty = self.names.intern(TyKind::Str);
-        let generics = self.names.program.args.intern(&[Arg::Ty(str_ty)]);
+        let generics = self.names.program.types.args.intern(&[Arg::Ty(str_ty)]);
         self.oblige(callee, generics, node);
         let pat = Pat::Text {
             text,

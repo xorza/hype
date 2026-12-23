@@ -578,7 +578,7 @@ fn a_program_makes_each_instance_its_bodies_reach_once() {
         ([bool_ty, u8_ty], Layout { size: 2, align: 1 }, [0, 1]),
         ([i64_ty, i64_ty], Layout { size: 16, align: 8 }, [0, 8]),
     ] {
-        let args = program.args.intern(&args);
+        let args = program.types.args.intern(&args);
         let ty = program.types.get(&TyKind::Adt { def: pair, args }).unwrap();
         assert_eq!(program.layout(ty), Some(layout));
         let found = [0, 1].map(|field| program.field_slot(ty, field).offset);

@@ -38,6 +38,7 @@ use crate::program::signature::Signature;
 use crate::program::ty::{
     Arg, ArgsId, AssocTy, DynTy, FnTy, ThreadMarks, TupleField, TyId, TyKind,
 };
+use crate::program::types::NODES_MAX;
 use crate::program::used_effect::Passing;
 use crate::resolve::{Local, MarkedArg, Named, Resolver};
 use crate::value::Value;
@@ -608,7 +609,7 @@ impl<'p> Checker<'p> {
             else {
                 unreachable!("a tree with no error holds whole parameters");
             };
-            let ty = self.names.program.ty_lists[signature.params][index::to_usize(nth)];
+            let ty = self.names.program.types.lists[signature.params][index::to_usize(nth)];
             // Parameters are declared together, so none hides another: only they are
             // visible here.
             let symbol = self.names.symbol(name);
@@ -648,13 +649,13 @@ impl<'p> Checker<'p> {
                 .iter()
                 .filter(|used| used.passing != Passing::Nothing);
             for (nth, used) in (first..).zip(passed) {
-                let ty = self.names.program.ty_lists[signature.params][nth];
+                let ty = self.names.program.types.lists[signature.params][nth];
                 self.enter_effect(used.def, ty, token);
             }
             let root = self.expr(body, expect);
             self.in_force.clear();
             self.settle_body();
-            let param_count = self.names.program.ty_lists[signature.params].len();
+            let param_count = self.names.program.types.lists[signature.params].len();
             let param_count = index::from_usize(param_count);
             if let Some(mir) = self.lower_body(def, root, signature, param_count, error_count) {
                 self.keep_mir(def, mir);
@@ -693,7 +694,8 @@ impl<'p> Checker<'p> {
         // Every literal and every argument has its type by now, so no type is a variable
         // past this.
         for expr in self.exprs.ids() {
-            self.tys[expr] = self.resolved(self.tys[expr]);
+            let ty = self.resolved(self.tys[expr]);
+            self.tys[expr] = self.bounded(ty, self.nodes[expr]);
             debug_assert!(!matches!(self.kind(self.tys[expr]), TyKind::Infer(_)));
             if let Expr::Call { generics, .. } = self.exprs[expr] {
                 match self.resolved_args(generics) {
@@ -1022,7 +1024,19 @@ impl<'p> Checker<'p> {
         }
     }
 
+    /// The type `ty` of what is written at `node`: one past [`NODES_MAX`] is reported, and is the
+    /// error, so no walk of a type meets one.
+    fn bounded(&mut self, ty: TyId, node: NodeId) -> TyId {
+        if self.names.program.types.facts(ty).node_count <= NODES_MAX {
+            return ty;
+        }
+        let at = self.names.at(node);
+        self.names.error(SemaError::TypeTooLarge { at });
+        self.error
+    }
+
     fn push(&mut self, expr: Expr, ty: TyId, node: NodeId) -> ExprId {
+        let ty = self.bounded(ty, node);
         let id = self.exprs.push(expr);
         let ty_row = self.tys.push(ty);
         debug_assert_eq!(ty_row, id);
@@ -1056,6 +1070,10 @@ impl<'p> Checker<'p> {
     /// The type `ty` stands for now, what it refers to and the fields of a tuple with it.
     fn resolved(&mut self, ty: TyId) -> TyId {
         let ty = self.infer.resolve(&self.names.program.types, ty);
+        let facts = self.names.program.types.facts(ty);
+        if !(facts.holds_infer || facts.holds_assoc || facts.holds_error) {
+            return ty;
+        }
         match self.kind(ty) {
             TyKind::Ref {
                 mutability,
@@ -1088,8 +1106,8 @@ impl<'p> Checker<'p> {
             TyKind::Tuple(fields) => {
                 let mark = self.tuple_fields.len();
                 let mut is_changed = false;
-                for nth in 0..self.names.program.tuples[fields].len() {
-                    let field = self.names.program.tuples[fields][nth];
+                for nth in 0..self.names.program.types.tuples[fields].len() {
+                    let field = self.names.program.types.tuples[fields][nth];
                     let inner = self.resolved(field.ty);
                     is_changed |= inner != field.ty;
                     self.tuple_fields.push(TupleField {
@@ -1126,10 +1144,10 @@ impl<'p> Checker<'p> {
                 given,
                 given_params,
             }) => {
-                let count = self.names.program.ty_lists[params].len();
+                let count = self.names.program.types.lists[params].len();
                 let mut resolved = Vec::with_capacity(count);
                 for nth in 0..count {
-                    let param = self.names.program.ty_lists[params][nth];
+                    let param = self.names.program.types.lists[params][nth];
                     resolved.push(self.resolved(param));
                 }
                 let given = self.settled_given(ret, given);
@@ -1139,7 +1157,7 @@ impl<'p> Checker<'p> {
                 }
                 let program = &mut *self.names.program;
                 let declared = params;
-                let params = program.ty_lists.intern(&resolved);
+                let params = program.types.lists.intern(&resolved);
                 let given_params = program.given_params_through(declared, given_params, params);
                 self.names.intern(TyKind::Fn(FnTy {
                     head,
@@ -1151,7 +1169,7 @@ impl<'p> Checker<'p> {
             }
             TyKind::Array { elem, len } => {
                 let resolved = self.resolved(elem);
-                let values = &self.names.program.values;
+                let values = &self.names.program.types.values;
                 match self.infer.resolve_value(values, len) {
                     _ if resolved == self.error => self.error,
                     Ok(resolved_len) if resolved == elem && resolved_len == len => ty,
@@ -1190,8 +1208,8 @@ impl<'p> Checker<'p> {
     fn resolved_args(&mut self, args: ArgsId) -> Result<ArgsId, Reported> {
         let mark = self.arg_stack.len();
         let mut result = Ok(());
-        for nth in 0..self.names.program.args[args].len() {
-            let arg = match self.names.program.args[args][nth] {
+        for nth in 0..self.names.program.types.args[args].len() {
+            let arg = match self.names.program.types.args[args][nth] {
                 Arg::Ty(ty) => {
                     let ty = self.resolved(ty);
                     if ty == self.error {
@@ -1200,7 +1218,10 @@ impl<'p> Checker<'p> {
                     Arg::Ty(ty)
                 }
                 Arg::Value(value) => {
-                    match self.infer.resolve_value(&self.names.program.values, value) {
+                    match self
+                        .infer
+                        .resolve_value(&self.names.program.types.values, value)
+                    {
                         Ok(value) => Arg::Value(value),
                         Err(reported) => {
                             result = Err(reported);
@@ -1211,7 +1232,13 @@ impl<'p> Checker<'p> {
             };
             self.arg_stack.push(arg);
         }
-        let resolved = result.map(|()| self.names.program.args.intern(&self.arg_stack[mark..]));
+        let resolved = result.map(|()| {
+            self.names
+                .program
+                .types
+                .args
+                .intern(&self.arg_stack[mark..])
+        });
         self.arg_stack.truncate(mark);
         resolved
     }

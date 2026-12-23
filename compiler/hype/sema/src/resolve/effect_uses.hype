@@ -26,7 +26,7 @@ use program.vtable.dyn_why
 use resolve.{Resolver, Wanted, effect_uses}
 use resolve.traits.{enter_function_scope, trait_written}
 use resolve.types.reference
-use syntax.node.{EffectForm, Mutability, NodeId, NodeList, Visibility}
+use syntax.node.{EffectForm, Mutability, NodeId, NodeList}
 
 /// What a `uses` list is written on, which says how its effects may be passed.
 @derive(Copy, Eq)
@@ -143,7 +143,7 @@ pub(parent) fn read_uses(
 /// Notes that the parameter `nth` of the scope implements `effect`, as `node` states.
 fn push_effect_bound(resolver: &mut Resolver, effect_def: DefId, nth: usize, node: NodeId) {
     let implementation = effect_param(resolver, nth)
-    let args = resolver.program.args.intern(&[Arg.Ty(implementation)])
+    let args = resolver.program.types.args.intern(&[Arg.Ty(implementation)])
     resolver.program.predicates.push(Bound(trait_ref: TraitRef(def: effect_def, args:), node:))
 }
 
@@ -198,7 +198,7 @@ pub(parent) fn operation_form(resolver: &mut Resolver, def: DefId, signature: Si
     let program = &mut *resolver.program
     let at = program.def_location(def)
     let effect_def = operation_of(program, def) else { panic("an effect's operation") }
-    let params = program.ty_lists.get(signature.params)
+    let params = program.types.lists.get(signature.params)
     let why = if program.has_default(def) {
         Some(OperationWhy.Body)
     } else if signature.has_receiver && is_self(program, params[0]) {

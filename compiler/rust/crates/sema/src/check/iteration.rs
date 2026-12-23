@@ -114,10 +114,12 @@ impl Checker<'_> {
             return Expect::None;
         };
         match self.kind(ty) {
-            TyKind::Adt { def, args } if range == Ok(def) => match self.names.program.args[args] {
-                [Arg::Ty(bound)] => Expect::Type(bound),
-                _ => Expect::None,
-            },
+            TyKind::Adt { def, args } if range == Ok(def) => {
+                match self.names.program.types.args[args] {
+                    [Arg::Ty(bound)] => Expect::Type(bound),
+                    _ => Expect::None,
+                }
+            }
             _ => Expect::None,
         }
     }
@@ -133,7 +135,7 @@ impl Checker<'_> {
         let Ok(range) = range else {
             return self.error_expr(node);
         };
-        let args = self.names.program.args.intern(&[Arg::Ty(bound)]);
+        let args = self.names.program.types.args.intern(&[Arg::Ty(bound)]);
         let ty = self.names.intern(TyKind::Adt { def: range, args });
         let mark = self.stack.len();
         for (field, &value) in (0..).zip(bounds) {
@@ -189,7 +191,7 @@ impl Checker<'_> {
             TyKind::Error | TyKind::Never => return None,
             TyKind::Adt { def, args }
                 if let Some(limits) = self.limits_of(def)
-                    && let [Arg::Ty(bound)] = self.names.program.args[args] =>
+                    && let [Arg::Ty(bound)] = self.names.program.types.args[args] =>
             {
                 let bound = self.resolved(bound);
                 match self.kind(bound) {
@@ -217,7 +219,7 @@ impl Checker<'_> {
             let Some(def) = checker.names.program.lang.get(item) else {
                 return false;
             };
-            let args = checker.names.program.args.intern(&[Arg::Ty(ty)]);
+            let args = checker.names.program.types.args.intern(&[Arg::Ty(ty)]);
             let env = checker.names.env();
             checker
                 .names

@@ -154,7 +154,7 @@ fn checked(
         Err(_) => None,
     } {
         Some(def) => {
-            let args = checker.names.program.args.intern(&[Arg.Ty(to)])
+            let args = checker.names.program.types.args.intern(&[Arg.Ty(to)])
             let ty = checker.names.intern(TyKind.Adt(def:, args:))
             fallible(checker, ty)
         },

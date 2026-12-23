@@ -165,7 +165,7 @@ impl Operators {
             None => Operand.Copy(place),
         }
         let width = Value.Int(ty: IntType.Usize, bits: 0)
-        let width = Operand.Const(self.program.values.intern(width))
+        let width = Operand.Const(self.program.types.values.intern(width))
         let fields = self.mir.operands.intern(&[value, width])
         let piece = self.mir.push_local(ty)
         let made = Rvalue.Variant(ty:, variant: kind.variant_index(), fields:)
@@ -388,7 +388,7 @@ pub fn of_async_start(program: &mut Program, closure: TyId, node: NodeId) -> Mir
     mut mir = empty(program.heap, 0)
     let u8_ty = program.types.intern(TyKind.Int(U8))
     let run = program.lang.get(LangItem.RuntimeRun) else { panic("the library has what runs it") }
-    let job_ty = program.ty_lists.get(program.signature(run).params)[0]
+    let job_ty = program.types.lists.get(program.signature(run).params)[0]
     let status = mir.push_local(u8_ty)
     let captured = mir.push_local(mut_ref(program, u8_ty))
     let made = mir.push_local(closure)
@@ -462,7 +462,7 @@ fn mut_ref(program: &mut Program, pointee: TyId) -> TyId {
 /// A status a run ends with.
 fn status_of(program: &mut Program, bits: u64) -> Operand {
     let ty = U8
-    Operand.Const(program.values.intern(Value.Int(ty:, bits:)))
+    Operand.Const(program.types.values.intern(Value.Int(ty:, bits:)))
 }
 
 /// A call of the library's function `item`, which the program has.

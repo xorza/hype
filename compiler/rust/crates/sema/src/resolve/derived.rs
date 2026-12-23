@@ -336,7 +336,7 @@ impl Resolver<'_> {
         let TyKind::Adt { args, .. } = self.program.types[reading.ty] else {
             unreachable!("a derived struct is a struct");
         };
-        let count = match self.program.args[args][index::to_usize(nth)] {
+        let count = match self.program.types.args[args][index::to_usize(nth)] {
             Arg::Ty(arg) => self.program.region_count(arg),
             Arg::Value(_) => 0,
         };

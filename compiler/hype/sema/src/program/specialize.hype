@@ -185,7 +185,7 @@ pub fn sees_as_impl(program: &Program, def: DefId) -> Option[(ty: TyId, module: 
         .Trait(trait_def) => trait_def,
         _ => { return None },
     }
-    let header = &program.args.get(args)[..program.generics[trait_def].len()]
+    let header = &program.types.args.get(args)[..program.generics[trait_def].len()]
     let ty = match header[0] {
         .Ty(ty) => ty,
         _ => { panic("a trait's first parameter is its type, `Self`") },

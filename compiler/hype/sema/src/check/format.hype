@@ -101,7 +101,7 @@ pub(parent) fn fmt(checker: &mut Checker, pieces: NodeList, node: NodeId) -> Exp
     }
     let len = Value.Int(ty: IntType.Usize, bits: u64.from(checker.stack.len() - mark))
     let items = checker.take_list(mark)
-    let len = checker.names.program.values.intern(len)
+    let len = checker.names.program.types.values.intern(len)
     let elem = lang_ty(checker, LangItem.Piece)
     let ty = checker.names.intern(TyKind.ArrayTy(elem:, len:))
     let array = checker.push(Expr.ArrayOf(items), ty, node)

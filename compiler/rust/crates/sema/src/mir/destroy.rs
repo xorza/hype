@@ -93,7 +93,7 @@ impl<'a> Destroyer<'a> {
                 }
             }
             TyKind::Array { elem, len } => {
-                let Value::Int { bits: len, .. } = self.program.values[len] else {
+                let Value::Int { bits: len, .. } = self.program.types.values[len] else {
                     unreachable!("an array of a body that runs has a number of values");
                 };
                 if len > 0 {
@@ -118,7 +118,7 @@ impl<'a> Destroyer<'a> {
             return next;
         }
         // The impl may be for some arguments alone.
-        let generics = self.program.args.intern(&[Arg::Ty(ty)]);
+        let generics = self.program.types.args.intern(&[Arg::Ty(ty)]);
         let goal = TraitRef {
             def: self.trait_def,
             args: generics,
@@ -159,7 +159,7 @@ impl<'a> Destroyer<'a> {
         let pointer = self.mir.holder(place);
         let args = self.mir.operands.intern(&[Operand::Copy(pointer)]);
         let unit = self.program.types.intern(TyKind::Unit);
-        let no_params = self.program.ty_lists.intern(&[]);
+        let no_params = self.program.types.lists.intern(&[]);
         let call = Terminator::Call {
             callee: self
                 .program
@@ -177,7 +177,7 @@ impl<'a> Destroyer<'a> {
             ty: IntType::Usize,
             bits,
         };
-        Operand::Const(self.program.values.intern(value))
+        Operand::Const(self.program.types.values.intern(value))
     }
 
     /// The end of each part of the variant an enum, `ty`, holds in `place`, after a switch on

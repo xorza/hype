@@ -3,9 +3,9 @@ use core.marker.Copy
 use core.panic.assert
 use core.vec.Vec
 use extension.Extension
+use float.{FloatOp, FloatSize}
 use ir.inst
 use reg.{FpReg, Reg}
-use syntax.number_type.FloatType
 use width.Width
 use x86_64.encoding.{Encoding, Prefix, Size, Table, Vex, is_imm32, is_short}
 
@@ -258,18 +258,6 @@ pub(parent) enum Cond {
     G,
 }
 
-@derive(Copy, Eq)
-pub(parent) enum FloatSize {
-    /// An `f32`, with a general register read as its low 32 bits.
-    S,
-    /// An `f64`.
-    D,
-}
-
-/// An operation on two floats.
-@derive(Copy, Eq)
-pub(parent) enum FloatOp { Add, Mul, Sub, Div }
-
 impl BinaryOp {
     /// The number its form with a constant names it by: eight times it is the opcode's part
     /// that tells one from another.
@@ -367,40 +355,29 @@ impl Cond {
     }
 }
 
-impl FloatOp {
-    fn opcode(self: Self) -> u8 {
-        match self {
-            .Add => 0x58,
-            .Mul => 0x59,
-            .Sub => 0x5c,
-            .Div => 0x5e,
-        }
+fn float_opcode(op: FloatOp) -> u8 {
+    match op {
+        .Add => 0x58,
+        .Mul => 0x59,
+        .Sub => 0x5c,
+        .Div => 0x5e,
     }
 }
 
-impl FloatSize {
-    pub(parent) fn of(ty: FloatType) -> Self {
-        match ty {
-            .F32 => FloatSize.S,
-            .F64 => FloatSize.D,
-        }
+/// An instruction on one float of a size.
+fn scalar(size: FloatSize, opcode: u8) -> Vex {
+    let prefix = match size {
+        .S => Prefix.XF3,
+        .D => Prefix.XF2,
     }
+    Vex(table: Table.X0f, prefix:, opcode:)
+}
 
-    /// An instruction on one float of this size.
-    fn scalar(self: Self, opcode: u8) -> Vex {
-        let prefix = match self {
-            .S => Prefix.XF3,
-            .D => Prefix.XF2,
-        }
-        Vex(table: Table.X0f, prefix:, opcode:)
-    }
-
-    /// The bit that tells the size where the prefix does not.
-    fn of_general(self: Self) -> Size {
-        match self {
-            .S => Size.Least,
-            .D => Size.Wide,
-        }
+/// The bit that tells the size where the prefix does not.
+fn size_bit(size: FloatSize) -> Size {
+    match size {
+        .S => Size.Least,
+        .D => Size.Wide,
     }
 }
 
@@ -591,17 +568,17 @@ impl Inst {
             },
             .MovToFp(size:, rd:, rn:) => {
                 let of = Vex(table: Table.X0f, prefix: Prefix.X66, opcode: 0x6e)
-                out.vex(of, size.of_general(), rd.number, 0, rn.number)
+                out.vex(of, size_bit(size), rd.number, 0, rn.number)
             },
             .MovFromFp(size:, rd:, rn:) => {
                 let of = Vex(table: Table.X0f, prefix: Prefix.X66, opcode: 0x7e)
-                out.vex(of, size.of_general(), rn.number, 0, rd.number)
+                out.vex(of, size_bit(size), rn.number, 0, rd.number)
             },
             .Float(op:, size:, rd:, rn:, rm:) => {
-                out.vex(size.scalar(op.opcode()), Size.Least, rd.number, rn.number, rm.number)
+                out.vex(scalar(size, float_opcode(op)), Size.Least, rd.number, rn.number, rm.number)
             },
             .Sqrt(size:, rd:, rn:) => {
-                out.vex(size.scalar(0x51), Size.Least, rd.number, rn.number, rn.number)
+                out.vex(scalar(size, 0x51), Size.Least, rd.number, rn.number, rn.number)
             },
             .Round(mode:, size:, rd:, rn:) => {
                 let opcode: u8 = match size {
@@ -614,11 +591,11 @@ impl Inst {
             },
             .MulAdd(size:, rd:, rn:, rm:) => {
                 let of = Vex(table: Table.X0f38, prefix: Prefix.X66, opcode: 0xa9)
-                out.vex(of, size.of_general(), rd.number, rn.number, rm.number)
+                out.vex(of, size_bit(size), rd.number, rn.number, rm.number)
             },
             .AddMul(size:, rd:, rn:, rm:) => {
                 let of = Vex(table: Table.X0f38, prefix: Prefix.X66, opcode: 0xb9)
-                out.vex(of, size.of_general(), rd.number, rn.number, rm.number)
+                out.vex(of, size_bit(size), rd.number, rn.number, rm.number)
             },
             .Ucomi(size:, rn:, rm:) => {
                 let prefix = match size {
@@ -629,10 +606,10 @@ impl Inst {
                 out.vex(of, Size.Least, rn.number, 0, rm.number)
             },
             .IntToFloat(size:, rd:, rn:) => {
-                out.vex(size.scalar(0x2a), Size.Wide, rd.number, rd.number, rn.number)
+                out.vex(scalar(size, 0x2a), Size.Wide, rd.number, rd.number, rn.number)
             },
             .FloatToInt(size:, rd:, rn:) => {
-                out.vex(size.scalar(0x2c), Size.Wide, rd.number, 0, rn.number)
+                out.vex(scalar(size, 0x2c), Size.Wide, rd.number, 0, rn.number)
             },
             .FloatToFloat(to:, rd:, rn:) => {
                 // The prefix is of the size it is converted from.
@@ -640,7 +617,7 @@ impl Inst {
                     .S => FloatSize.D,
                     .D => FloatSize.S,
                 }
-                out.vex(from.scalar(0x5a), Size.Least, rd.number, rn.number, rn.number)
+                out.vex(scalar(from, 0x5a), Size.Least, rd.number, rn.number, rn.number)
             },
             // As a store, `rn` is where a prefix of two bytes holds its high bit.
             .MovFp(rd:, rn:) => if rn.number >= 8 && rd.number < 8 {
@@ -649,10 +626,10 @@ impl Inst {
                 out.vex(packed(0x28), Size.Least, rd.number, 0, rn.number)
             },
             .LoadFp(size:, rd:, from:) => {
-                out.vex_at(size.scalar(0x10), Size.Least, rd.number, from)
+                out.vex_at(scalar(size, 0x10), Size.Least, rd.number, from)
             },
             .StoreFp(size:, rn:, to:) => {
-                out.vex_at(size.scalar(0x11), Size.Least, rn.number, to)
+                out.vex_at(scalar(size, 0x11), Size.Least, rn.number, to)
             },
             .LoadBlock(block:, rd:, from:) => {
                 out.vex_at(packed(0x10), block.size(), rd.number, from)

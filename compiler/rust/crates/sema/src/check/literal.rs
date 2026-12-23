@@ -14,7 +14,7 @@ use crate::value::Value;
 
 impl Checker<'_> {
     pub(super) fn constant(&mut self, value: Value, ty: TyId, node: NodeId) -> ExprId {
-        let value = self.names.program.values.intern(value);
+        let value = self.names.program.types.values.intern(value);
         self.push(Expr::Literal(value), ty, node)
     }
 
@@ -134,7 +134,7 @@ impl Checker<'_> {
                 other => unreachable!("a literal is no {other:?}"),
             };
             self.exprs[expr] = match value {
-                Ok(value) => Expr::Literal(self.names.program.values.intern(value)),
+                Ok(value) => Expr::Literal(self.names.program.types.values.intern(value)),
                 Err(ty) => {
                     let at = self.names.at(self.node(expr));
                     self.names.error(SemaError::LiteralOutOfRange { ty, at });
@@ -163,8 +163,8 @@ impl Checker<'_> {
         for nth in 0..self.inferred.len() {
             let Inferred { def, args, node } = self.inferred[nth];
             let start = self.names.program.generics[def].start;
-            for position in 0..self.names.program.args[args].len() {
-                let is_free = match self.names.program.args[args][position] {
+            for position in 0..self.names.program.types.args[args].len() {
+                let is_free = match self.names.program.types.args[args][position] {
                     Arg::Ty(ty) => {
                         let ty = self.infer.resolve(&self.names.program.types, ty);
                         match self.kind(ty) {
@@ -176,7 +176,7 @@ impl Checker<'_> {
                         }
                     }
                     Arg::Value(value) => {
-                        let values = &self.names.program.values;
+                        let values = &self.names.program.types.values;
                         match self
                             .infer
                             .resolve_value(values, value)

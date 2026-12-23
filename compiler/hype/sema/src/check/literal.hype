@@ -15,7 +15,7 @@ use syntax.number_type.{NumberType, Signedness}
 use value.{Value, float_value, int_value}
 
 pub(parent) fn constant(checker: &mut Checker, value: Value, ty: TyId, node: NodeId) -> ExprId {
-    let value = checker.names.program.values.intern(value)
+    let value = checker.names.program.types.values.intern(value)
     checker.push(Expr.Literal(value), ty, node)
 }
 
@@ -135,7 +135,7 @@ pub(parent) fn settle(checker: &mut Checker, marks: Marks) {
             _ => panic("a literal is of a number's type"),
         }
         let made = match value {
-            Ok(value) => Expr.Literal(checker.names.program.values.intern(value)),
+            Ok(value) => Expr.Literal(checker.names.program.types.values.intern(value)),
             Err(ty) => {
                 let at = checker.names.at(checker.node(expr))
                 checker.names.error(SemaError.LiteralOutOfRange(ty:, at:)).drop()
@@ -168,8 +168,8 @@ pub(parent) fn settle_inferred(checker: &mut Checker) {
     for nth in 0..checker.inferred.len() {
         let Inferred(def:, args:, node:) = checker.inferred[nth]
         let start = checker.names.program.generics[def].start()
-        for position in 0..checker.names.program.args.get(args).len() {
-            let is_free = match checker.names.program.args.get(args)[position] {
+        for position in 0..checker.names.program.types.args.get(args).len() {
+            let is_free = match checker.names.program.types.args.get(args)[position] {
                 .Ty(ty) => {
                     let ty = checker.infer.resolve(&checker.names.program.types, ty)
                     match checker.kind(ty) {
@@ -181,7 +181,7 @@ pub(parent) fn settle_inferred(checker: &mut Checker) {
                     }
                 },
                 .Value(value) => {
-                    let values = &checker.names.program.values
+                    let values = &checker.names.program.types.values
                     match match checker.infer.resolve_value(values, value) {
                         Ok(value) => Ok(values[value]),
                         Err(reported) => Err(reported),

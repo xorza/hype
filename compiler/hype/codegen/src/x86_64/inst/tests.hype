@@ -8,12 +8,10 @@ use core.panic.{assert, panic}
 use core.string.String
 use core.vec.Vec
 use extension.Extension
+use float.{FloatOp, FloatSize}
 use reg.Reg
 use width.Width
-use x86_64.inst.{
-    Address, BinaryOp, Block, Cond, CountOp, FloatOp, FloatSize, Index, Inst, RoundMode, ShiftOp,
-    UnaryOp,
-}
+use x86_64.inst.{Address, BinaryOp, Block, Cond, CountOp, Index, Inst, RoundMode, ShiftOp, UnaryOp}
 use x86_64.reg.{
     R10, R11, R12, R13, R14, R15, R8, R9, RAX, RBP, RBX, RCX, RDI, RDX, RSI, RSP, XMM0, XMM1, XMM15,
 }

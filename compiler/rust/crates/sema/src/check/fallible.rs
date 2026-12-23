@@ -171,9 +171,12 @@ impl Checker<'_> {
                 }),
             ) => {
                 def == other
-                    && (0..self.names.program.args[args].len()).all(|nth| {
+                    && (0..self.names.program.types.args[args].len()).all(|nth| {
                         let program = &*self.names.program;
-                        match (program.args[args][nth], program.args[other_args][nth]) {
+                        match (
+                            program.types.args[args][nth],
+                            program.types.args[other_args][nth],
+                        ) {
                             (Arg::Ty(a), Arg::Ty(b)) => self.could_be(a, b),
                             (Arg::Value(a), Arg::Value(b)) => {
                                 a == b || self.is_inferred(a) || self.is_inferred(b)
@@ -204,11 +207,14 @@ impl Checker<'_> {
                     && self.could_be(elem, other)
             }
             (TyKind::Tuple(fields), TyKind::Tuple(other)) => {
-                let len = self.names.program.tuples[fields].len();
-                len == self.names.program.tuples[other].len()
+                let len = self.names.program.types.tuples[fields].len();
+                len == self.names.program.types.tuples[other].len()
                     && (0..len).all(|nth| {
                         let program = &*self.names.program;
-                        let (a, b) = (program.tuples[fields][nth], program.tuples[other][nth]);
+                        let (a, b) = (
+                            program.types.tuples[fields][nth],
+                            program.types.tuples[other][nth],
+                        );
                         a.name == b.name && self.could_be(a.ty, b.ty)
                     })
             }
@@ -218,7 +224,7 @@ impl Checker<'_> {
 
     /// Whether a value a type holds is not known yet.
     fn is_inferred(&self, value: ValueId) -> bool {
-        matches!(self.names.program.values[value], Value::Infer { .. })
+        matches!(self.names.program.types.values[value], Value::Infer { .. })
     }
 
     /// A value of the variant at `variant` of `fallible`, holding `value` where the variant

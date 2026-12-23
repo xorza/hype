@@ -105,7 +105,7 @@ impl Checker<'_> {
             bits: index::from_usize(self.stack.len() - mark).into(),
         };
         let items = self.take_list(mark);
-        let len = self.names.program.values.intern(len);
+        let len = self.names.program.types.values.intern(len);
         let elem = self.lang_ty(LangItem::Piece);
         let ty = self.names.intern(TyKind::Array { elem, len });
         let array = self.push(Expr::Array { items }, ty, node);

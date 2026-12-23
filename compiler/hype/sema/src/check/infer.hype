@@ -5,6 +5,7 @@ use core.panic.{assert, panic}
 use core.vec.Vec
 use program.reported.Reported
 use program.ty.{InferVar, TyId, TyKind, VarKind}
+use program.types.Types
 use syntax.number_type.IntType
 use value.{Value, ValueId}
 
@@ -65,7 +66,7 @@ impl InferTable {
     }
 
     /// A new free variable, as a type.
-    pub(parent) fn fresh(self: &mut Self, kind: VarKind, types: &mut Interner[TyKind]) -> TyId {
+    pub(parent) fn fresh(self: &mut Self, kind: VarKind, types: &mut Types) -> TyId {
         let index = self.vars.len()
         self.vars.push(None)
         types.intern(TyKind.Infer(InferVar(kind:, index:)))
@@ -74,7 +75,7 @@ impl InferTable {
     /// The type `ty` stands for now: itself, or what its variable is bound to, followed to
     /// the end. Every variable passed on the way is bound to that end, so the next walk is one
     /// step.
-    pub(parent) fn resolve(self: &mut Self, types: &Interner[TyKind], ty: TyId) -> TyId {
+    pub(parent) fn resolve(self: &mut Self, types: &Types, ty: TyId) -> TyId {
         mut end = ty
         loop {
             match types[end] {

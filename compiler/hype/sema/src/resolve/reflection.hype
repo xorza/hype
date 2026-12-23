@@ -237,7 +237,7 @@ pub fn holds(
         .Value(value) => value,
         _ => { panic("a `bool` is a value") },
     }
-    match resolver.program.values[value] {
+    match resolver.program.types.values[value] {
         .Bool(holds) => Ok(holds),
         _ => panic("a condition is a `bool`"),
     }

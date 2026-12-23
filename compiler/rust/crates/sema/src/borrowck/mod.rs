@@ -636,7 +636,7 @@ impl<'a> Borrowck<'a> {
             Callee::Item {
                 def: callee,
                 args: generics,
-            } if !program.args[generics].is_empty() => {
+            } if !program.types.args[generics].is_empty() => {
                 let signature = program.signature(callee);
                 self.relate_params(callee, generics, args, dest, &mut written, at);
                 sources.extend_from_slice(&program.result_sources[signature.result_from]);
@@ -716,7 +716,7 @@ impl<'a> Borrowck<'a> {
             return;
         }
         // What is called stands before what it is given.
-        let params = program.ty_lists[fn_ty.params].iter();
+        let params = program.types.lists[fn_ty.params].iter();
         let mut next = 0;
         for (&param, &arg) in params.zip(&self.mir.operands(args)[1..]) {
             let own = next..next + program.region_count(param);
@@ -757,7 +757,7 @@ impl<'a> Borrowck<'a> {
         let program = self.program;
         let signature = program.signature(callee);
         self.groups.clear();
-        for &arg in &program.args[generics] {
+        for &arg in &program.types.args[generics] {
             let (count, lent) = match arg {
                 Arg::Ty(ty) => (program.region_count(ty), self.lent_in(ty)),
                 Arg::Value(_) => (0, Vec::new()),
@@ -772,7 +772,7 @@ impl<'a> Borrowck<'a> {
         handed.clear();
         program.handed_params(signature.params, &mut handed);
         self.handed = handed;
-        for (nth, &declared) in program.ty_lists[signature.params].iter().enumerate() {
+        for (nth, &declared) in program.types.lists[signature.params].iter().enumerate() {
             if let Some((ty, regions)) = self.operand(self.mir.operands(args)[nth]) {
                 self.relate_declared(declared, ty, regions, Side::Argument, at, |_| {});
             }
@@ -908,7 +908,7 @@ impl<'a> Borrowck<'a> {
                 callee: Callee::Item { def, args },
                 ..
             } = mir.blocks[block].terminator
-                && !self.program.args[args].is_empty()
+                && !self.program.types.args[args].is_empty()
             {
                 check(self.same.of_call(def, args), mir.blocks[block].node);
             }
@@ -1153,7 +1153,7 @@ impl<'a> Borrowck<'a> {
         let TyKind::Tuple(fields) = program.types[program.captures(env)] else {
             unreachable!("captures are a tuple");
         };
-        &program.tuples[fields]
+        &program.types.tuples[fields]
     }
 
     /// Whether a caller holds the region `short` of the signature to what a value of the type
@@ -1234,7 +1234,7 @@ impl<'a> Borrowck<'a> {
         // The rule goes by the types as they are declared, which an instance has others for.
         let signature = program.signature(self.declared_def());
         let written = index::to_usize(program.written_count(signature));
-        let params = &program.ty_lists[signature.params][..written];
+        let params = &program.types.lists[signature.params][..written];
         let of = program.result_of(self.declared_def(), signature.has_receiver);
         let sources = &program.result_sources[signature.result_from];
         if !program.is_by_rule(sources, params, signature.ret, of) {

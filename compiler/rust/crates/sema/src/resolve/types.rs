@@ -243,7 +243,7 @@ impl Resolver<'_> {
         if self.program.is_effect(def) {
             return self.effect_dyn(def, marks, behind, node);
         }
-        let args = self.program.args.intern(&args);
+        let args = self.program.types.args.intern(&args);
         let ty = self.intern(TyKind::Dyn(DynTy { def, args, threads }));
         self.stands(ty, behind, node)
     }
@@ -406,7 +406,7 @@ impl Resolver<'_> {
         }
         let ty = match result {
             Ok(()) => {
-                let args = self.program.args.intern(&self.args[mark..]);
+                let args = self.program.types.args.intern(&self.args[mark..]);
                 TyKind::Adt { def: owner, args }
             }
             Err(Reported(())) => TyKind::Error,
@@ -509,7 +509,7 @@ impl Resolver<'_> {
                         result = Err(self.unsupported(node));
                         break;
                     }
-                    let before = self.program.args.intern(&self.args[mark..]);
+                    let before = self.program.types.args.intern(&self.args[mark..]);
                     let ty = self.program.subst(default, before);
                     self.marked_arg(MarkedArg {
                         ty,
@@ -534,7 +534,7 @@ impl Resolver<'_> {
         }
         let ty = match result {
             Ok(()) => {
-                let args = self.program.args.intern(&self.args[mark..]);
+                let args = self.program.types.args.intern(&self.args[mark..]);
                 TyKind::Adt { def, args }
             }
             Err(Reported(())) => TyKind::Error,
@@ -662,7 +662,7 @@ impl Resolver<'_> {
             let ty = NumberType::Int(ty);
             return Err(self.error(SemaError::LiteralOutOfRange { ty, at }));
         };
-        Ok(self.program.values.intern(value))
+        Ok(self.program.types.values.intern(value))
     }
 
     /// The value of `def`, written at `node` for a value parameter of the type `ty`, where
@@ -792,7 +792,7 @@ impl Resolver<'_> {
             return self.intern(TyKind::Error);
         };
         self.reports_several(params, returned, result_from);
-        let params = self.program.ty_lists.intern(&tys);
+        let params = self.program.types.lists.intern(&tys);
         self.intern(TyKind::Fn(FnTy {
             head: FnHead {
                 result_from,

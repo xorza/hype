@@ -509,19 +509,24 @@ hype fmt / add / update -> whole_file.replace(path, before, text)               
   `UnmetWhy.MustClose` alone.
 - **`RandomProgram`** holds its text with marks and gives it `plain()` or `waiting()`, as the two are one program.
 
+- **Addresses in the backend**: `Address` and `Imm` of x86-64 keep their numbers in 64 bits, held to 32 as they are written, as the types would
+  fail at the same place; only a copy of 2 GiB was wrong there. `Class` gives a `FloatSize`, in `float.hype`, and what an architecture says of one is a
+  function of its own.
+
+- **Facts of a type**: `Types.any_part` in place of `each_part`, over types and values, which ends at the first found. Walks that
+  read variables, regions or fields stay their own, as the facts hold none of these. The bound is told by three errors and not by `InstanceTooDeep`: `InstanceTooLarge`,
+  `UnmetWhy.TooLarge` in the search for an impl, and `TypeTooLarge` in one body, which hung with no generic function at all. A message says
+  a part of more than 256 types as `…`.
+
 ## Plan
 
 Each batch leaves the gate green, has the case that shows each bug, and is the same in both compilers where both have the code.
 
 ### 3. The compiler crashes, hangs, or refuses what is right
 
-- [ ] `codegen/aarch64/assembler.hype:1153`, `:674`, `frame.hype:84`, `x86_64/assembler.hype:1196`: a load before a pointer (*shown*), one 16 MiB past
-      it (*shown*), a parameter above a frame at its bound, a copy of 2 GiB (*likely*). `address`, and the helpers of both processors in one place.
 - [ ] `sema/program/instances.hype:195`: the second `comptime` that meets a `dyn` table with an error stops the compiler (*shown*). `Tables`.
 - [ ] `sema/program/vtable.hype:221`, `resolve/types.hype:213`: a `dyn` of a trait that has none stops the compiler in a generic (*shown*), and passes
       in a field and a signature. `DynWritten`.
-- [ ] `sema/program/subst.hype:174`: a recursion whose type doubles hangs (*shown*). `Types`, and `solve.hype:929`, where two impls that name their
-      parameters alike are told to overlap (*shown*).
 - [ ] `sema/check/closure.hype:413`: a `move` closure in another takes a value whose type is stated later, and lowering stops (*shown*). `allowed`.
 - [ ] `sema/check/overload.hype:212`, `check/place.hype:300`: a written `r.index(0)` stops the compiler (*shown*), and `index_mut` is lent what is no
       `mut`. `lendings`.

@@ -183,6 +183,15 @@ main.scaled(v: Vec2) -> Vec2
       Literal 2.0: f32
       Move: Vec2
         Binding v: Vec2
+main.<Wrap[T] as Make[T]>.make(value: T) -> Wrap[T]
+  Block: Wrap[T]
+    value: Struct: Wrap[T]
+      value: Binding value: T
+main.<Wrap[T] as Make[Couple[T]]>.make(value: Couple[T]) -> Wrap[T]
+  Block: Wrap[T]
+    value: Struct: Wrap[T]
+      value: Field left: T
+        Binding value: Couple[T]
 vec.<f32 as Mul[Vec2]>.mul(self: f32, rhs: Vec2) -> Vec2
   Block: Vec2
     value: Struct: Vec2

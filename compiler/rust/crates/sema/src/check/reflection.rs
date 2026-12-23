@@ -282,7 +282,7 @@ impl Checker<'_> {
         }
         let at = self.names.at(name);
         if let Expr::Literal(value) = self.exprs[value]
-            && let Value::Str(symbol) = self.names.program.values[value]
+            && let Value::Str(symbol) = self.names.program.types.values[value]
         {
             return Ok(FieldName {
                 symbol,

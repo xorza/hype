@@ -80,7 +80,7 @@ impl Checker<'_> {
         if program.generics[def].len() != 2 {
             return None;
         }
-        let args = program.args.intern(&[Arg::Ty(left), Arg::Ty(right)]);
+        let args = program.types.args.intern(&[Arg::Ty(left), Arg::Ty(right)]);
         let env = self.names.env();
         let found = self.names.program.solve(TraitRef { def, args }, env);
         found.is_ok().then_some(function)
@@ -268,7 +268,7 @@ impl Checker<'_> {
         let mut found = program
             .impls_of(trait_def)
             .filter(|&(block, _)| program.fits_impl_self(block, ty))
-            .map(|(_, header)| program.args[header.args].get(1).copied())
+            .map(|(_, header)| program.types.args[header.args].get(1).copied())
             .filter(|&stated| match stated {
                 Some(Arg::Ty(stated)) => fits(self.range_of(stated)),
                 _ => true,
@@ -343,10 +343,10 @@ impl Checker<'_> {
     ) -> ExprId {
         let signature = self.names.signature(def);
         let signature = signature.expect("a lang trait's functions are read with no error");
-        let params = self.names.program.ty_lists[signature.params].to_vec();
+        let params = self.names.program.types.lists[signature.params].to_vec();
         debug_assert_eq!(self.names.program.generics[def].len(), args.len());
         debug_assert_eq!(params.len(), operands.len());
-        let instance = self.names.program.args.intern(args);
+        let instance = self.names.program.types.args.intern(args);
         let mark = self.stack.len();
         for (&operand, param) in operands.iter().zip(params) {
             let param = self.declared(param, instance);

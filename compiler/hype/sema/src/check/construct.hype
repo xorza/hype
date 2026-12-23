@@ -116,7 +116,7 @@ pub(parent) fn array_value(
     let at = checker.names.at(node)
     checker.held.push(MarkedArg(ty: elem, of: ArgOf.Element, marks: NO_MARKS, at:))
     let len = Value.Int(ty: IntType.Usize, bits: u64.from(items.len()))
-    let len = checker.names.program.values.intern(len)
+    let len = checker.names.program.types.values.intern(len)
     let ty = checker.names.intern(TyKind.ArrayTy(elem:, len:))
     checker.push(Expr.ArrayOf(items_list), ty, node)
 }
@@ -157,7 +157,7 @@ pub(parent) fn tuple_value(
                     .Tuple(fields) => fields,
                     _ => unreachable(),
                 }
-                let fields = checker.names.program.tuples.get(fields)
+                let fields = checker.names.program.types.tuples.get(fields)
                 match {
                     mut found = None
                     for field in fields {
@@ -375,7 +375,7 @@ fn field_found(checker: &mut Checker, of: FieldsOf, name: FieldName) -> Result[u
                 .Tuple(fields) => fields,
                 _ => { panic("a tuple's fields are a tuple's") },
             }
-            let fields = checker.names.program.tuples.get(fields)
+            let fields = checker.names.program.types.tuples.get(fields)
             let found = fields.iter().position(|field| field.name == symbol)
             (found:, owner: FieldsOwner.Ty(ty))
         },

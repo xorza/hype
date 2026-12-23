@@ -108,7 +108,7 @@ impl Checker<'_> {
             ty: IntType::Usize,
             bits: u64::from(items.len()),
         };
-        let len = self.names.program.values.intern(len);
+        let len = self.names.program.types.values.intern(len);
         let ty = self.names.intern(TyKind::Array { elem, len });
         self.push(Expr::Array { items: items_list }, ty, node)
     }
@@ -135,7 +135,7 @@ impl Checker<'_> {
                 let TyKind::Tuple(fields) = self.kind(stated) else {
                     unreachable!("matched above");
                 };
-                let fields = &self.names.program.tuples[fields];
+                let fields = &self.names.program.types.tuples[fields];
                 fields
                     .iter()
                     .find(|field| field.name == symbol)
@@ -332,7 +332,7 @@ impl Checker<'_> {
                 let TyKind::Tuple(fields) = self.kind(ty) else {
                     unreachable!("a tuple's fields are a tuple's");
                 };
-                let fields = &self.names.program.tuples[fields];
+                let fields = &self.names.program.types.tuples[fields];
                 let found = fields.iter().position(|field| field.name == symbol);
                 (found, FieldsOwner::Ty(ty))
             }

@@ -35,7 +35,7 @@ use program.package.Symbol
 use program.reflected.FieldsIn
 use program.reported.Reported
 use program.ty.{Arg, TyId, TyKind}
-use resolve.{Local, Named}
+use resolve.Local
 use resolve.adts.{enum_variants, variant}
 use resolve.lang.is_lang_variant
 use resolve.reflection.field_type
@@ -536,7 +536,7 @@ fn text_pattern(checker: &mut Checker, pieces: NodeList, ty: TyId, node: NodeId)
         _ => { panic("a `&Str` is a literal's here") },
     }
     let str_ty = checker.names.intern(TyKind.StrTy)
-    let generics = checker.names.program.args.intern(&[Arg.Ty(str_ty)])
+    let generics = checker.names.program.types.args.intern(&[Arg.Ty(str_ty)])
     oblige(checker, callee, generics, node)
     let pat = Pat.Text(text:, callee:, generics:)
     let pat = push_pat(checker, pat, str_ty, node)

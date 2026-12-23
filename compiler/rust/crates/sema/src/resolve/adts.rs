@@ -448,13 +448,13 @@ impl Resolver<'_> {
         match program.types[ty] {
             TyKind::Adt { def, args } => {
                 program.lang.get(LangItem::Fmt) == Some(def)
-                    || program.args[args]
+                    || program.types.args[args]
                         .iter()
                         .any(|&arg| matches!(arg, Arg::Ty(ty) if self.names_fmt(ty)))
             }
             TyKind::Ref { pointee, .. } | TyKind::Ptr { pointee, .. } => self.names_fmt(pointee),
             TyKind::Slice(elem) | TyKind::Array { elem, .. } => self.names_fmt(elem),
-            TyKind::Tuple(fields) => program.tuples[fields]
+            TyKind::Tuple(fields) => program.types.tuples[fields]
                 .iter()
                 .any(|field| self.names_fmt(field.ty)),
             _ => false,
@@ -545,7 +545,7 @@ impl Resolver<'_> {
             TyKind::Adt { def, args } => {
                 edges.push((field, def));
                 let start = index::to_usize(self.program.generics[def].start);
-                for (nth, &arg) in self.program.args[args].iter().enumerate() {
+                for (nth, &arg) in self.program.types.args[args].iter().enumerate() {
                     if let Arg::Ty(arg) = arg
                         && self.program.generic_params[start + nth].held.by_value
                     {
@@ -554,7 +554,7 @@ impl Resolver<'_> {
                 }
             }
             TyKind::Tuple(fields) => {
-                for inner in &self.program.tuples[fields] {
+                for inner in &self.program.types.tuples[fields] {
                     self.held(field, inner.ty, edges);
                 }
             }

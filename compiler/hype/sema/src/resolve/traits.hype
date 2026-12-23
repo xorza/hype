@@ -28,17 +28,15 @@ use program.solve.{
 }
 use program.subst.{subst, subst_args}
 use program.trait_ref.{Bound, TraitRef}
-use program.ty.{
-    Arg, ArgsId, AssocTy, Closing, ClosureTy, DynTy, FnTy, Marks, Sizing, ThreadTrait, TyId, TyKind,
-}
-use program.used_effect.{is_effect, is_shared_effect, written_count}
+use program.ty.{Arg, ArgsId, AssocTy, Closing, Marks, Sizing, ThreadTrait, TyId, TyKind}
+use program.used_effect.{is_effect, is_shared_effect}
 use resolve.{Behind, Named, Resolver, Wanted, traits, types}
 use resolve.borrowed_from.{Returned, reports_several}
 use resolve.effect_uses.{effect_bounds, effect_default, read_uses}
 use resolve.signatures.signature
 use resolve.types.{held_to, self_ty, ty, ty_behind, value_arg}
 use source.span.Location
-use syntax.node.{NodeId, NodeList, Visibility}
+use syntax.node.{NodeId, NodeList}
 use syntax.token.TokenId
 
 /// The trait written at `node`, `Eq`, `cmp.Ord` or `Mul[Vec2]`, with `self_ty` for its
@@ -53,7 +51,7 @@ pub(parent) fn trait_ref(
 ) -> Result[TraitRef, Reported] {
     mut args = Vec.from(resolver.program.heap, [Arg.Ty(self_ty)])
     let def = trait_written(resolver, node, audience, wanted, &mut args)?
-    let args = resolver.program.args.intern(args.as_slice())
+    let args = resolver.program.types.args.intern(args.as_slice())
     Ok(TraitRef(def:, args:))
 }
 
@@ -236,7 +234,7 @@ fn block_bounds(resolver: &mut Resolver, block: ImplId) {
             for nth in 0..resolver.generic_scope.len() {
                 match resolver.param_arg(nth) {
                     Ok(.Ty(ty)) => {
-                        let args = resolver.program.args.intern(&[Arg.Ty(ty)])
+                        let args = resolver.program.types.args.intern(&[Arg.Ty(ty)])
                         resolver.program.predicates.push(
                             Bound(trait_ref: TraitRef(def: header.def, args:), node:),
                         )
@@ -262,7 +260,7 @@ fn own_args(resolver: &mut Resolver, owner: DefId) -> Option[ArgsId] {
     for nth in 0..resolver.program.generics[owner].len() {
         args.push(resolver.param_arg(nth) catch _ { return None })
     }
-    Some(resolver.program.args.intern(args.as_slice()))
+    Some(resolver.program.types.args.intern(args.as_slice()))
 }
 
 fn def_bounds(resolver: &mut Resolver, def: DefId) {
@@ -422,7 +420,10 @@ pub fn coherence(resolver: &mut Resolver) {
         let row = resolver.program.impl_generics[block]
         mut is_whole = true
         for nth in 0..row.end() - row.start() {
-            if !args_hold_param(resolver, header.args, nth) {
+            if !resolver.program.types.args
+                .get(header.args)
+                .iter()
+                .any(|arg| resolver.program.types.holds_param(*arg, nth)) {
                 let param = resolver.program.generic_params[row.start() + nth]
                 let at = resolver.at(param.node)
                 resolver.error(SemaError.ImplParamUnused(at)).drop()
@@ -520,7 +521,7 @@ fn is_placed(resolver: &Resolver, header: TraitRef, block: ImplId) -> bool {
     if resolver.program.defs[header.def].module == module {
         return true
     }
-    for arg in resolver.program.args.get(header.args) {
+    for arg in resolver.program.types.args.get(header.args) {
         mut ty = match *arg {
             .Ty(ty) => ty,
             .Value(..) => continue,
@@ -538,52 +539,6 @@ fn is_placed(resolver: &Resolver, header: TraitRef, block: ImplId) -> bool {
         }
     }
     false
-}
-
-/// Whether the arguments `args` name the parameter `nth` of the scope's run.
-fn args_hold_param(resolver: &Resolver, args: ArgsId, nth: usize) -> bool {
-    resolver.program.args.get(args).iter().any(|arg| match *arg {
-        .Ty(ty) => ty_holds_param(resolver, ty, nth),
-        .Value(value) => {
-            match resolver.program.values[value] {
-                .Param(index:, ..) => index == nth,
-                _ => false,
-            }
-        },
-    })
-}
-
-fn ty_holds_param(resolver: &Resolver, ty: TyId, nth: usize) -> bool {
-    match resolver.program.types[ty] {
-        .Param(param) => param.index == nth,
-        .Adt(args:, ..) |
-        .Assoc(AssocTy(args:, ..)) |
-        .Dyn(DynTy(args:, ..)) |
-        .Closure(ClosureTy(args:, ..)) => args_hold_param(resolver, args, nth),
-        .Ref(pointee:, ..) | .Ptr(pointee:, ..) | .Slice(pointee) => {
-            ty_holds_param(resolver, pointee, nth)
-        },
-        .Fn(FnTy(params:, ret:, ..)) => {
-            resolver.program.ty_lists
-                .get(params)
-                .iter()
-                .any(|param| ty_holds_param(resolver, *param, nth)) ||
-                ty_holds_param(resolver, ret, nth)
-        },
-        .ArrayTy(elem:, len:) => {
-            ty_holds_param(resolver, elem, nth) ||
-                (match resolver.program.values[len] {
-                    .Param(index:, ..) => index == nth,
-                    _ => false,
-                })
-        },
-        .Tuple(fields) => resolver.program.tuples
-            .get(fields)
-            .iter()
-            .any(|field| ty_holds_param(resolver, field.ty, nth)),
-        .Bool | .Char | .Int(..) | .Float(..) | .Unit | .NeverTy | .StrTy | .Infer(..) | .Error =>
-            false,
-    }
 }
 
 /// Holds every impl of a trait to its trait, once every struct's fields are read: each
@@ -794,7 +749,7 @@ fn is_fn_of_trait(
             return false
         }
     }
-    mut args = Vec.from_slice(resolver.program.heap, resolver.program.args.get(header.args))
+    mut args = Vec.from_slice(resolver.program.heap, resolver.program.types.args.get(header.args))
     resolver.generic_scope = resolver.program.generics[def]
     for nth in 0..own {
         match resolver.param_arg(block_row + nth) {
@@ -802,19 +757,19 @@ fn is_fn_of_trait(
             Err(_) => return false,
         }
     }
-    let args = resolver.program.args.intern(args.as_slice())
+    let args = resolver.program.types.args.intern(args.as_slice())
     let params = Vec.from_slice(
         resolver.program.heap,
-        resolver.program.ty_lists.get(expected.params),
+        resolver.program.types.lists.get(expected.params),
     )
-    mut is_same = params.len() == resolver.program.ty_lists.get(signature.params).len() &&
+    mut is_same = params.len() == resolver.program.types.lists.get(signature.params).len() &&
         expected.has_receiver == signature.has_receiver
     let count = resolver.program.generics[def].len()
     mut stated = Vec.new(resolver.program.heap)
     for nth in 0..params.len() {
         let param = &params[nth]
         let param = subst(resolver.program, *param, args)
-        let written = resolver.program.ty_lists.get(signature.params).get(nth)
+        let written = resolver.program.types.lists.get(signature.params).get(nth)
         if !(match written {
             Some(ty) => is_written_alike(resolver.program, *ty, param, count),
             None => false,
@@ -829,7 +784,7 @@ fn is_fn_of_trait(
     }
     // What a `fn` gives of a parameter of the trait is so by the trait's own signature, which
     // is what a caller knows: the impl can only write the argument there.
-    let params = resolver.program.ty_lists.intern(stated.as_slice())
+    let params = resolver.program.types.lists.intern(stated.as_slice())
     if is_same {
         resolver.program.trait_fns.insert(def, Instance(def: declared, args:)).drop()
         resolver.program.signatures[def] = Lazy.Done(
@@ -1007,11 +962,11 @@ fn assoc_impl(resolver: &mut Resolver, block: ImplId, header: TraitRef, env: Run
         for nth in own_assoc_bounds(resolver.program, item) {
             let bound = resolver.program.predicates[nth]
             let args = subst_args(resolver.program, bound.trait_ref.args, header.args)
-            let args = resolver.program.args.get(args)
+            let args = resolver.program.types.args.get(args)
             // The first is the associated type, which is `ty` here.
             mut args = Vec.from_slice(resolver.program.heap, args)
             args[0] = Arg.Ty(ty)
-            let args = resolver.program.args.intern(args.as_slice())
+            let args = resolver.program.types.args.intern(args.as_slice())
             match solve(resolver.program, TraitRef(def: bound.trait_ref.def, args:), env) {
                 Err(unmet) => {
                     let bound_at = resolver.program.location(header.def, bound.node)

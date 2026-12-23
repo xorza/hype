@@ -9,14 +9,18 @@ use program.closure.{captures, fill_closure, subst_fn}
 use program.layouts.lay_out
 use program.shape.held_fields
 use program.solve.normalize
-use program.ty.{Arg, ArgsId, AssocTy, ClosureTy, DynTy, FnTy, TupleField, TyId, TyKind}
+use program.ty.{Arg, ArgsId, AssocTy, ClosureTy, DynTy, TupleField, TyId, TyKind}
 use value.{Value, ValueId}
 
 /// `ty` with the argument of each generic parameter in it, from `args`, put in. A
 /// reference to an error, and a tuple that holds one, is the error.
 pub fn subst(program: &mut Program, ty: TyId, args: ArgsId) -> TyId {
+    let facts = program.types.facts(ty)
+    if !(facts.holds_param || facts.holds_assoc) {
+        return ty
+    }
     match program.types[ty] {
-        .Param(param) => match program.args.get(args)[param.index] {
+        .Param(param) => match program.types.args.get(args)[param.index] {
             .Ty(ty) => ty,
             .Value(..) => panic("a type parameter's argument is a type"),
         },
@@ -52,8 +56,8 @@ pub fn subst(program: &mut Program, ty: TyId, args: ArgsId) -> TyId {
         },
         .Tuple(fields) => {
             mut substituted = Vec.new(program.heap)
-            for nth in 0..program.tuples.get(fields).len() {
-                let field = program.tuples.get(fields)[nth]
+            for nth in 0..program.types.tuples.get(fields).len() {
+                let field = program.types.tuples.get(fields)[nth]
                 substituted.push(TupleField(name: field.name, ty: subst(program, field.ty, args)))
             }
             program.tuple(substituted.as_mut_slice())
@@ -84,23 +88,23 @@ pub fn subst(program: &mut Program, ty: TyId, args: ArgsId) -> TyId {
 
 /// Arguments with the argument of each generic parameter in them, from `args`, put in.
 pub fn subst_args(program: &mut Program, inner: ArgsId, args: ArgsId) -> ArgsId {
-    if program.args.get(inner).is_empty() {
+    if program.types.args.get(inner).is_empty() {
         return inner
     }
     mut substituted = Vec.new(program.heap)
-    for nth in 0..program.args.get(inner).len() {
-        substituted.push(match program.args.get(inner)[nth] {
+    for nth in 0..program.types.args.get(inner).len() {
+        substituted.push(match program.types.args.get(inner)[nth] {
             .Ty(ty) => Arg.Ty(subst(program, ty, args)),
             .Value(value) => Arg.Value(subst_value(program, value, args)),
         })
     }
-    program.args.intern(substituted.as_slice())
+    program.types.args.intern(substituted.as_slice())
 }
 
 /// A value with the argument of a value parameter, from `args`, put in where it is one.
 pub fn subst_value(program: &Program, value: ValueId, args: ArgsId) -> ValueId {
-    match program.values[value] {
-        .Param(index:, ..) => match program.args.get(args)[index] {
+    match program.types.values[value] {
+        .Param(index:, ..) => match program.types.args.get(args)[index] {
             .Value(value) => value,
             .Ty(..) => panic("a value parameter's argument is a value"),
         },
@@ -110,30 +114,7 @@ pub fn subst_value(program: &Program, value: ValueId, args: ArgsId) -> ValueId {
 
 /// Whether a type holds no parameter and nothing unknown: a value of it is laid out.
 pub fn is_concrete(program: &Program, ty: TyId) -> bool {
-    match program.types[ty] {
-        .Param(..) | .Assoc(..) | .Infer(..) | .Error => false,
-        .Fn(FnTy(params:, ret:, ..)) => {
-            program.ty_lists.get(params).iter().all(|param| is_concrete(program, *param)) &&
-                is_concrete(program, ret)
-        },
-        .Adt(args:, ..) | .Dyn(DynTy(args:, ..)) | .Closure(ClosureTy(args:, ..)) => {
-            program.args.get(args).iter().all(|arg| match *arg {
-                .Ty(ty) => is_concrete(program, ty),
-                .Value(value) => !(program.values[value] is .Param(..) | .Infer(..)),
-            })
-        },
-        .Ref(pointee:, ..) | .Ptr(pointee:, ..) | .Slice(pointee) => {
-            is_concrete(program, pointee)
-        },
-        .ArrayTy(elem:, len:) => {
-            is_concrete(program, elem) && !(program.values[len] is .Param(..) | .Infer(..))
-        },
-        .Tuple(fields) => program.tuples
-            .get(fields)
-            .iter()
-            .all(|field| is_concrete(program, field.ty)),
-        .Bool | .Char | .Int(..) | .Float(..) | .Unit | .NeverTy | .StrTy => true,
-    }
+    program.types.facts(ty).is_concrete()
 }
 
 /// Finds the types of the fields of a type a body holds, where it is a struct or an
@@ -172,8 +153,8 @@ pub fn fill(program: &mut Program, ty: TyId) {
             }
         },
         .Tuple(fields) => {
-            for nth in 0..program.tuples.get(fields).len() {
-                fill(program, program.tuples.get(fields)[nth].ty)
+            for nth in 0..program.types.tuples.get(fields).len() {
+                fill(program, program.types.tuples.get(fields)[nth].ty)
             }
         },
         .ArrayTy(elem:, ..) | .Slice(elem) => fill(program, elem),
@@ -194,7 +175,7 @@ pub fn is_broken(program: &Program, ty: TyId) -> bool {
     match program.types[ty] {
         .Adt(..) => program.broken_tys.contains(&ty),
         .Tuple(fields) => {
-            program.tuples.get(fields).iter().any(|field| is_broken(program, field.ty))
+            program.types.tuples.get(fields).iter().any(|field| is_broken(program, field.ty))
         },
         .ArrayTy(elem:, ..) | .Slice(elem) => is_broken(program, elem),
         .Closure(..) => is_broken(program, captures(program, ty)),

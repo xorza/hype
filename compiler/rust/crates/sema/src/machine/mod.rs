@@ -820,7 +820,7 @@ impl Machine {
         let place = match operand {
             Operand::Copy(place) | Operand::Move(place) => place,
             Operand::Const(value) => {
-                let value = program.values[value];
+                let value = program.types.values[value];
                 return Ok((value.scalar(), value.bits()));
             }
         };
@@ -927,7 +927,7 @@ impl Machine {
     ) -> Result<(), Undefined> {
         let (bytes, len) = match operand {
             Operand::Const(value) => {
-                let Value::Str(text) = program.values[value] else {
+                let Value::Str(text) = program.types.values[value] else {
                     unreachable!("a `&Str` constant is a text");
                 };
                 self.literal(program, text)
@@ -983,7 +983,7 @@ impl Machine {
                     self.memory.copy(from, to, Self::size(program, ty))
                 }
             },
-            Operand::Const(value) => match program.values[value] {
+            Operand::Const(value) => match program.types.values[value] {
                 // A `&Str`: where the text is, then its length.
                 Value::Str(text) => {
                     let (bytes, len) = self.literal(program, text);

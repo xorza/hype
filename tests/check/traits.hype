@@ -107,6 +107,23 @@ impl Position for Parser {
 }
 
 fn scaled(v: Vec2) -> Vec2 { 2.0_f32.mul(v.move()) }
+
+// No type is a `Couple` of itself, so no `Wrap` is made by both of these, whose parameters are each
+// its own under one name.
+trait Make[T] {
+    fn make(value: T) -> Self
+}
+
+struct Wrap[T] { value: T }
+struct Couple[T] { left: T, right: T }
+
+impl[T: Copy] Make[T] for Wrap[T] {
+    fn make(value: T) -> Self { Wrap(value: value) }
+}
+
+impl[T: Copy] Make[Couple[T]] for Wrap[T] {
+    fn make(value: Couple[T]) -> Self { Wrap(value: value.left) }
+}
 //- ops
 pub trait Mul[Rhs] {
     type Output

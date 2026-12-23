@@ -15,7 +15,8 @@ use crate::program::lazy::Lazy;
 use crate::program::reported::Reported;
 use crate::program::signature::Signature;
 use crate::program::solve::Called;
-use crate::program::ty::{Arg, ClosureTy, FnTy, TyId, TyKind, TysId};
+use crate::program::ty::{Arg, ArgsId, ClosureTy, FnTy, TyId, TyKind, TysId};
+use crate::program::types::NODES_MAX;
 use crate::program::vtable::VTable;
 
 /// Who runs what is reached.
@@ -92,7 +93,7 @@ impl Program {
             for &(block, callee, node) in &calls {
                 match callee {
                     Callee::Item { def, args } => {
-                        let Ok(called) = self.instance_of(def, args) else {
+                        let Ok(called) = self.called_of(def, args, caller, node) else {
                             reached = Err(Reported(()));
                             continue;
                         };
@@ -106,8 +107,8 @@ impl Program {
                                 let signature = self.signature(def);
                                 // What it takes after `self`, which the table's function
                                 // takes as the first word of the reference to the `dyn`.
-                                let params = self.ty_lists[signature.params][1..].to_vec();
-                                let params = self.ty_lists.intern(&params);
+                                let params = self.types.lists[signature.params][1..].to_vec();
+                                let params = self.types.lists.intern(&params);
                                 let (params, ret) = (
                                     self.subst_tys(params, args),
                                     self.subst(signature.ret, args),
@@ -133,7 +134,7 @@ impl Program {
                 }
                 let start = index::from_usize(self.vtable_slots.len());
                 if let Some(def) = self.drop_in_place() {
-                    let args = self.args.intern(&[Arg::Ty(ty)]);
+                    let args = self.types.args.intern(&[Arg::Ty(ty)]);
                     let instance = self.reached_by(Instance { def, args }, caller, node);
                     self.vtable_slots.push(instance);
                     reaches.push((instance, node));
@@ -155,15 +156,15 @@ impl Program {
                     _ => unreachable!("a table is of a `dyn` or a `fn`"),
                 };
                 for (def, trait_args) in self.dyn_slots(dyn_ty) {
-                    let mut args = self.args[trait_args].to_vec();
+                    let mut args = self.types.args[trait_args].to_vec();
                     args[0] = Arg::Ty(ty);
-                    let args = self.args.intern(&args);
-                    let called = match self.instance_of(def, args) {
+                    let args = self.types.args.intern(&args);
+                    let called = match self.called_of(def, args, caller, node) {
                         Ok(Called::Instance(called)) => called,
                         Ok(Called::Virtual { .. }) => {
                             unreachable!("a `dyn` is made of a type with a table of its own")
                         }
-                        // The impl that would give it is reported.
+                        // The impl that would give it is reported, or that its type is too large.
                         Err(reported) => {
                             reached = Err(reported);
                             continue;
@@ -216,7 +217,7 @@ impl Program {
                     continue;
                 }
                 if !self.mirs.contains_key(&instance) {
-                    if self.args[args].is_empty() {
+                    if self.types.args[args].is_empty() {
                         // Its function has an error, which is reported.
                         reached = Err(Reported(()));
                         continue;
@@ -244,7 +245,7 @@ impl Program {
                         continue;
                     }
                 }
-                let depth = if self.args[args].is_empty() {
+                let depth = if self.types.args[args].is_empty() {
                     depth
                 } else {
                     depth + 1
@@ -263,8 +264,8 @@ impl Program {
     pub(crate) fn instantiate(&mut self, instance: InstanceId) -> Result<(), Reported> {
         let called = self.instances[instance];
         let Instance { def, args } = called;
-        for nth in 0..self.args[args].len() {
-            if let Arg::Ty(ty) = self.args[args][nth] {
+        for nth in 0..self.types.args[args].len() {
+            if let Arg::Ty(ty) = self.types.args[args][nth] {
                 self.fill(ty);
                 if self.is_broken(ty) {
                     return Err(Reported(()));
@@ -274,10 +275,10 @@ impl Program {
         let mut signature = self.signature_with(def, args)?;
         let at = self.defs[def].node;
         let supplied = if self.drop_in_place() == Some(def) {
-            let pointer = self.ty_lists[signature.params][0];
+            let pointer = self.types.lists[signature.params][0];
             Some(Mir::of_drop(pointer, signature.ret, at))
         } else if self.builtin_operator(called).is_some() {
-            let params = &self.ty_lists[signature.params];
+            let params = &self.types.lists[signature.params];
             Some(Mir::of_operator(called, params, signature.ret, at))
         } else {
             None
@@ -309,7 +310,7 @@ impl Program {
     /// implementation of an effect that has no bytes, as the function knows all there is of it
     /// by its type.
     fn passed_params(&mut self, signature: Signature) -> TysId {
-        let mut params = self.ty_lists[signature.params].to_vec();
+        let mut params = self.types.lists[signature.params].to_vec();
         let first = index::to_usize(self.written_count(signature));
         for param in &mut params[first..] {
             let pointee = self.pointee(*param);
@@ -318,7 +319,7 @@ impl Program {
                 *param = self.types.intern(TyKind::Unit);
             }
         }
-        self.ty_lists.intern(&params)
+        self.types.lists.intern(&params)
     }
 
     /// Checks each default that reflects for the type of each impl that takes it, called or not:
@@ -332,7 +333,7 @@ impl Program {
                 Checker::check_body(self, item);
             }
             // One with parameters of its own holds for no arguments but a call's.
-            if self.generics[item].len() != self.args[args].len()
+            if self.generics[item].len() != self.types.args[args].len()
                 || self.bodies[item] != Lazy::Done(Ok(()))
                 || !self.reflects(item)
             {
@@ -349,12 +350,30 @@ impl Program {
         }
     }
 
+    /// What [`instance_of`](Self::instance_of) says of a call the body of `caller` makes at `node`.
+    /// One with arguments past [`NODES_MAX`] is reported before a walk of them.
+    fn called_of(
+        &mut self,
+        def: DefId,
+        args: ArgsId,
+        caller: InstanceId,
+        node: NodeId,
+    ) -> Result<Called, Reported> {
+        if self.types.args_facts(args).node_count > NODES_MAX {
+            let at = self.location(self.instances[caller].def, node);
+            self.errors
+                .push(SemaError::InstanceTooLarge { def, caller, at });
+            return Err(Reported(()));
+        }
+        self.instance_of(def, args)
+    }
+
     /// The instance `called` is, which the body of `caller` calls at `node`: the first to call
     /// one of a generic function is kept, to say how it was reached.
     fn reached_by(&mut self, called: Instance, caller: InstanceId, node: NodeId) -> InstanceId {
         let is_new = self.instances.get(&called).is_none();
         let instance = self.instances.intern(called);
-        if is_new && !self.args[called.args].is_empty() {
+        if is_new && !self.types.args[called.args].is_empty() {
             let at = self.location(self.instances[caller].def, node);
             self.callers.insert(
                 instance,
@@ -376,11 +395,11 @@ impl Program {
             mutability: Mutability::Shared,
             pointee: unit,
         });
-        let mut all = Vec::with_capacity(self.ty_lists[params].len() + 1);
+        let mut all = Vec::with_capacity(self.types.lists[params].len() + 1);
         all.push(first);
-        all.extend_from_slice(&self.ty_lists[params]);
+        all.extend_from_slice(&self.types.lists[params]);
         Callee::Virtual {
-            params: self.ty_lists.intern(&all),
+            params: self.types.lists.intern(&all),
             ret,
             slot,
         }

@@ -262,7 +262,7 @@ fn any_held(
         .ArrayTy(elem: inner, ..) |
         .Slice(inner) => any_held(program, inner, is_arg, seen, is_one),
         .Tuple(fields) => {
-            for field in program.tuples.get(fields) {
+            for field in program.types.tuples.get(fields) {
                 if any_held(program, field.ty, is_arg, seen, is_one) {
                     return true
                 }
@@ -276,7 +276,7 @@ fn any_held(
             any_held(program, captures, is_arg, seen, is_one)
         },
         .Adt(def:, args:) => {
-            for arg in program.args.get(args) {
+            for arg in program.types.args.get(args) {
                 match *arg {
                     .Ty(arg) => if any_held(program, arg, is_arg, seen, is_one) { return true },
                     .Value(..) => { },

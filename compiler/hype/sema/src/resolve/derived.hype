@@ -336,7 +336,7 @@ fn regions_of(resolver: &mut Resolver, reading: &Reading, node: NodeId) -> Vec[u
         .Adt(args:, ..) => args,
         _ => { panic("a derived struct is a struct") },
     }
-    let count = match resolver.program.args.get(args)[nth] {
+    let count = match resolver.program.types.args.get(args)[nth] {
         .Ty(arg) => region_count(resolver.program, arg),
         .Value(..) => 0,
     }

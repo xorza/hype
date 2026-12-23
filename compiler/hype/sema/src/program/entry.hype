@@ -187,7 +187,7 @@ fn entry_instance(
     }
     let heap = program.lang.get(LangItem.Heap)
     let written = written_count(program, signature)
-    let params = &program.ty_lists.get(signature.params)[..written]
+    let params = &program.types.lists.get(signature.params)[..written]
     let is_taken = params.len() <= 1 &&
         params.iter().all(|param| match program.types[*param] {
             .Adt(def:, ..) => Some(def) == heap,
@@ -242,7 +242,7 @@ fn default_implementations(
             is_whole = false
         }
     }
-    is_whole.then(|| program.args.intern(args.as_slice()))
+    is_whole.then(|| program.types.args.intern(args.as_slice()))
 }
 
 /// What `ret` is as the type `entry` returns: `None` where no run ends with one.
@@ -277,7 +277,7 @@ fn entry_error(program: &mut Program, entry: Entry, ty: TyId, at: Location) {
         return
     }
     let def = program.lang.get(LangItem.Show) else unreachable()
-    let args = program.args.intern(&[Arg.Ty(ty)])
+    let args = program.types.args.intern(&[Arg.Ty(ty)])
     if solve(program, TraitRef(def:, args:), Run.new(0, 0)) is Err(_) {
         program.errors.push(SemaError.EntryErrorHidden(entry:, ty:, at:))
     }
@@ -345,7 +345,7 @@ fn start_closure(program: &mut Program, called: InstanceId, error: Option[StartE
     program.closure_captures.insert(def, captures).drop()
     let env = program.types.intern(TyKind.Ref(mutability: Mutability.Mutable, pointee: closure))
     let ret = program.types.intern(TyKind.Unit)
-    let params = program.ty_lists.intern(&[env])
+    let params = program.types.lists.intern(&[env])
     let mir = of_start(program, called, error, Some(env), program.defs[at].node)
     settle_own(program, def, params, ret, Asyncness.Async, mir.move()).drop()
     closure
@@ -378,7 +378,7 @@ fn start_tests(program: &mut Program, runs: &[TestRun]) -> Option[Tests] {
         tests.push({
             let name = String.from(program.heap, test_name(program, *def))
             let name = Value.Text(program.symbols.intern(name.as_str()))
-            (name: program.values.intern(name), instance: *start)
+            (name: program.types.values.intern(name), instance: *start)
         })
     }
     let mir = of_tests(program, tests.as_slice(), program.defs[at].node)
@@ -395,7 +395,7 @@ fn start_tests(program: &mut Program, runs: &[TestRun]) -> Option[Tests] {
 /// nothing, returns a status and has the body `mir`.
 fn push_start(program: &mut Program, name: Symbol, at: DefId, mir: Mir) -> InstanceId {
     let def = push_own(program, DefKind.Fn, name, at, Parent.Module)
-    let params = program.ty_lists.intern(&[])
+    let params = program.types.lists.intern(&[])
     let ret = program.types.intern(TyKind.Int(U8))
     settle_own(program, def, params, ret, Asyncness.Plain, mir.move())
 }

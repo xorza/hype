@@ -203,7 +203,7 @@ impl Checker<'_> {
                 Passing::Table => self.pass_pair(used.def, callee, node),
                 Passing::Direct => self.effect_value(used.def, callee, node).map(|passed| {
                     let signature = self.names.program.signature(def);
-                    let declared = self.names.program.ty_lists[signature.params][param];
+                    let declared = self.names.program.types.lists[signature.params][param];
                     let declared = self.declared(declared, instance);
                     let found = self.ty(passed);
                     // It is inferred here alone, or forgotten for what is told of another.
@@ -268,8 +268,8 @@ impl Checker<'_> {
             return Err(Reported(()));
         }
         let instance = [Arg::Ty(implementation)];
-        let instance = self.names.program.args.intern(&instance);
-        let this = self.names.program.ty_lists[signature.params][0];
+        let instance = self.names.program.types.args.intern(&instance);
+        let this = self.names.program.types.lists[signature.params][0];
         let this = self.declared(this, instance);
         let receiver = match self.kind(this) {
             TyKind::Ref { .. } if self.ty(passed) == this => passed,
@@ -300,7 +300,7 @@ impl Checker<'_> {
         let (Ok(effect), true) = (effect, ty != self.error) else {
             return self.error_expr(node);
         };
-        let args = self.names.program.args.intern(&[Arg::Ty(ty)]);
+        let args = self.names.program.types.args.intern(&[Arg::Ty(ty)]);
         let bound = self.names.program.effect_bounds.get(&effect);
         self.obligations.push(Obligation {
             bound: *bound.expect("an effect has its bound"),

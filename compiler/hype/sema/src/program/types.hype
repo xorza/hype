@@ -1,0 +1,198 @@
+use collections.interner.{Interner, SliceInterner}
+use collections.table.SideTable
+use core.alloc.Heap
+use core.cmp.Eq
+use core.marker.Copy
+use core.ops.Index
+use program.ty.{Arg, ArgsId, AssocTy, ClosureTy, DynTy, FnTy, TupleField, TyId, TyKind}
+use value.Value
+
+/// The most nodes a type a program works with has: a function or an impl whose type doubles each
+/// time it asks for itself passes no depth a walk of the type ends at.
+pub comptime NODES_MAX: usize = 65_536
+
+/// What is so of a type anywhere in it.
+@derive(Copy, Eq)
+pub struct TyFacts {
+    pub holds_param: bool,
+    pub holds_assoc: bool,
+    pub holds_infer: bool,
+    pub holds_error: bool,
+    /// How many types it is written with, [`NODES_MAX`] + 1 where they are more.
+    pub node_count: usize,
+}
+
+comptime NO_FACTS: TyFacts = TyFacts(
+    holds_param: false,
+    holds_assoc: false,
+    holds_infer: false,
+    holds_error: false,
+    node_count: 0,
+)
+
+impl TyFacts {
+    fn and(self: Self, other: Self) -> Self {
+        let node_count = self.node_count + other.node_count
+        TyFacts(
+            holds_param: self.holds_param || other.holds_param,
+            holds_assoc: self.holds_assoc || other.holds_assoc,
+            holds_infer: self.holds_infer || other.holds_infer,
+            holds_error: self.holds_error || other.holds_error,
+            node_count: if node_count > NODES_MAX { NODES_MAX + 1 } else { node_count },
+        )
+    }
+
+    /// Whether it holds no parameter and nothing unknown.
+    pub fn is_concrete(self: Self) -> bool {
+        !(self.holds_param || self.holds_assoc || self.holds_infer || self.holds_error)
+    }
+}
+
+/// The types of a program, and the lists they are made of.
+export struct Types {
+    kinds: Interner[TyKind],
+    facts: SideTable[TyKind, TyFacts],
+    pub lists: SliceInterner[TyId],
+    pub tuples: SliceInterner[TupleField],
+    pub args: SliceInterner[Arg],
+    pub values: Interner[Value],
+}
+
+impl Types {
+    pub fn new(heap: Heap) -> Types {
+        Types(
+            kinds: Interner.new(heap),
+            facts: SideTable.new(heap),
+            lists: SliceInterner.new(heap),
+            tuples: SliceInterner.new(heap),
+            args: SliceInterner.new(heap),
+            values: Interner.new(heap),
+        )
+    }
+
+    export fn len(self: &Self) -> usize {
+        self.kinds.len()
+    }
+
+    /// The id of a type interned, or `None` where it is not.
+    export fn get(self: &Self, kind: &TyKind) -> Option[TyId] {
+        self.kinds.get(kind)
+    }
+
+    pub fn intern(self: &mut Self, kind: TyKind) -> TyId {
+        let ty = self.kinds.intern(kind)
+        if ty.index() == self.facts.len() {
+            mut facts = TyFacts(
+                holds_param: kind is .Param(..),
+                holds_assoc: kind is .Assoc(..),
+                holds_infer: kind is .Infer(..),
+                holds_error: kind is .Error,
+                node_count: 1,
+            )
+            self
+                .any_part(ty, |part| {
+                    facts = facts.and(self.arg_facts(part))
+                    false
+                })
+                .drop()
+            self.facts.push(facts).drop()
+        }
+        ty
+    }
+
+    pub fn facts(self: &Self, ty: TyId) -> TyFacts {
+        self.facts[ty]
+    }
+
+    /// What is so of any of some arguments, and of how many types they are.
+    pub fn args_facts(self: &Self, args: ArgsId) -> TyFacts {
+        mut facts = NO_FACTS
+        for arg in self.args.get(args) {
+            facts = facts.and(self.arg_facts(*arg))
+        }
+        facts
+    }
+
+    fn arg_facts(self: &Self, arg: Arg) -> TyFacts {
+        match arg {
+            .Ty(ty) => self.facts[ty],
+            .Value(value) => TyFacts(
+                holds_param: self.values[value] is .Param(..),
+                holds_assoc: false,
+                holds_infer: self.values[value] is .Infer(..),
+                holds_error: false,
+                node_count: 0,
+            ),
+        }
+    }
+
+    /// Whether `is_sought` holds of a type or a value `ty` is written with, one level down.
+    pub fn any_part(self: &Self, ty: TyId, is_sought: &mut fn(Arg) -> bool) -> bool {
+        match self.kinds[ty] {
+            .Adt(args:, ..) |
+            .Assoc(AssocTy(args:, ..)) |
+            .Dyn(DynTy(args:, ..)) |
+            .Closure(ClosureTy(args:, ..)) => {
+                for arg in self.args.get(args) {
+                    if is_sought(*arg) {
+                        return true
+                    }
+                }
+                false
+            },
+            .Ref(pointee:, ..) | .Ptr(pointee:, ..) | .Slice(pointee) => is_sought(Arg.Ty(pointee)),
+            .ArrayTy(elem:, len:) => is_sought(Arg.Ty(elem)) || is_sought(Arg.Value(len)),
+            .Fn(FnTy(params:, ret:, ..)) => {
+                for param in self.lists.get(params) {
+                    if is_sought(Arg.Ty(*param)) {
+                        return true
+                    }
+                }
+                is_sought(Arg.Ty(ret))
+            },
+            .Tuple(fields) => {
+                for field in self.tuples.get(fields) {
+                    if is_sought(Arg.Ty(field.ty)) {
+                        return true
+                    }
+                }
+                false
+            },
+            .Bool |
+            .Char |
+            .Int(..) |
+            .Float(..) |
+            .Unit |
+            .NeverTy |
+            .StrTy |
+            .Param(..) |
+            .Infer(..) |
+            .Error => false,
+        }
+    }
+
+    /// Whether the parameter at the position `nth` is anywhere in `arg`.
+    pub fn holds_param(self: &Self, arg: Arg, nth: usize) -> bool {
+        if !self.arg_facts(arg).holds_param {
+            return false
+        }
+        match arg {
+            .Value(value) => match self.values[value] {
+                .Param(index:, ..) => index == nth,
+                _ => false,
+            },
+            .Ty(ty) => match self.kinds[ty] {
+                .Param(param) => param.index == nth,
+                _ => self.any_part(ty, |part| self.holds_param(part, nth)),
+            },
+        }
+    }
+}
+
+impl Index[TyId] for Types {
+    type Output = TyKind
+
+    fn index(self: &Self, ty: TyId) -> &TyKind {
+        &self.kinds[ty]
+    }
+}

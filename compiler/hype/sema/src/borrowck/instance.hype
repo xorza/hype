@@ -63,7 +63,7 @@ pub(parent) fn param_region(borrowck: &Borrowck, position: usize) -> Option[Decl
 pub(parent) fn known_by_params(borrowck: &Borrowck, heap: Heap, known: &mut [BitSet[Region]]) {
     let program = borrowck.program
     let Instance(def:, args:) = declared(borrowck.body, program) else { return }
-    if program.args.get(args).is_empty() {
+    if program.types.args.get(args).is_empty() {
         return
     }
     let same = borrowck.same.of_call(def, args)
@@ -71,7 +71,7 @@ pub(parent) fn known_by_params(borrowck: &Borrowck, heap: Heap, known: &mut [Bit
     let mir = borrowck.mir
     mut next = 0_usize
     mut groups: Vec[ArgRegions] = Vec.new(heap)
-    for arg in program.args.get(args) {
+    for arg in program.types.args.get(args) {
         groups.push({
             let count = match *arg {
                 .Ty(ty) => region_count(program, ty),
@@ -89,7 +89,7 @@ pub(parent) fn known_by_params(borrowck: &Borrowck, heap: Heap, known: &mut [Bit
     handed_params(program, signature.params, &mut handed)
     mut longs = Vec.new(heap)
     mut shorts = Vec.new(heap)
-    let params = program.ty_lists.get(signature.params)
+    let params = program.types.lists.get(signature.params)
     for nth in 0..=mir.param_count {
         let local = LocalId.new(nth)
         let is_result = local == RESULT

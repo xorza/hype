@@ -132,7 +132,7 @@ fn range_struct(
     node: NodeId,
 ) -> ExprId {
     let range = range catch _ { return checker.error_expr(node) }
-    let args = checker.names.program.args.intern(&[Arg.Ty(bound)])
+    let args = checker.names.program.types.args.intern(&[Arg.Ty(bound)])
     let ty = checker.names.intern(TyKind.Adt(def: range, args:))
     let mark = checker.stack.len()
     for field in 0..bounds.len() {
@@ -465,7 +465,7 @@ fn iterate(
 
 /// The type of the bounds of a `Range` of the arguments `args`.
 fn range_bound(checker: &Checker, args: ArgsId) -> Option[TyId] {
-    let args = checker.names.program.args.get(args)
+    let args = checker.names.program.types.args.get(args)
     if args.len() != 1 {
         return None
     }
@@ -478,7 +478,7 @@ fn range_bound(checker: &Checker, args: ArgsId) -> Option[TyId] {
 /// Whether `ty` implements the trait the library marks as `item`.
 fn implements(checker: &mut Checker, ty: TyId, item: LangItem) -> bool {
     let def = checker.names.program.lang.get(item) else { return false }
-    let args = checker.names.program.args.intern(&[Arg.Ty(ty)])
+    let args = checker.names.program.types.args.intern(&[Arg.Ty(ty)])
     let env = checker.names.env()
     solve(checker.names.program, TraitRef(def:, args:), env) is Ok(_)
 }
