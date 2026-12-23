@@ -518,33 +518,17 @@ hype fmt / add / update -> whole_file.replace(path, before, text)               
   `UnmetWhy.TooLarge` in the search for an impl, and `TypeTooLarge` in one body, which hung with no generic function at all. A message says
   a part of more than 256 types as `…`.
 
+- **Uses of a type not known yet**: `allowed` reports what it refuses, and `Use.Captured` has no `Reach`: a value a closure takes goes through `taken`,
+  as any other given whole does, which asks both. `pattern.hype` asks `is_must_close` twice still: which way a pattern takes a value apart is no use a
+  type refuses.
+
+- **`lendings`**: a call turned to its `&mut` form stays in the table and is told by its type, as the reference's map takes nothing out.
+
+- **`AssocOfTwo`** holds the two bounds, with their arguments, and the type in place of the name: `C: Same[i32] + Same[u8]` is of one trait twice.
+
 ## Plan
 
 Each batch leaves the gate green, has the case that shows each bug, and is the same in both compilers where both have the code.
-
-### 3. The compiler crashes, hangs, or refuses what is right
-
-- [ ] `sema/program/instances.hype:195`: the second `comptime` that meets a `dyn` table with an error stops the compiler (*shown*). `Tables`.
-- [ ] `sema/program/vtable.hype:221`, `resolve/types.hype:213`: a `dyn` of a trait that has none stops the compiler in a generic (*shown*), and passes
-      in a field and a signature. `DynWritten`.
-- [ ] `sema/check/closure.hype:413`: a `move` closure in another takes a value whose type is stated later, and lowering stops (*shown*). `allowed`.
-- [ ] `sema/check/overload.hype:212`, `check/place.hype:300`: a written `r.index(0)` stops the compiler (*shown*), and `index_mut` is lent what is no
-      `mut`. `lendings`.
-- [ ] `sema/resolve/traits.hype:1095`: `I.Item` in `impl[I: Iterator] X for I` is read as the impl's own (*shown*). By the name written.
-- [ ] `sema/resolve/conditions.hype:88`: a `@when` on a method does not know its block's. `sema/program/solve.hype:599`: a bound is counted once for each
-      way to it, and refused past 128. `sema/check/statement.hype:166`: `?` in a deferred call names another thing.
-- [ ] `sema/resolve/traits.hype:192`: an impl of an exported trait may state a private type (*shown*). It is read for whoever sees the trait and the type,
-      and `DESIGN.md` says so with the rule for signatures.
-- [ ] `sema/resolve/traits.hype:1135`: of two bounds that each declare `Item`, the last is taken without a word (*shown*). An error that names both traits,
-      `ResolveError.AssocOfTwo(name: Symbol, first: DefId, second: DefId, at: Location)`, and `DESIGN.md` says so with the rule for methods.
-- [ ] `sema/resolve/traits.hype:515`: a trait is implemented for a tuple with fields, against `DESIGN.md` (*shown*). An error that says to use a struct, also
-      for an `impl` block of a tuple's own, and `DESIGN.md` names `()`.
-- [ ] `fmt/formatter.hype:132`: a comment before a last comma stops the formatter (*shown*). The assert goes.
-- [ ] `syntax/ast.hype:105`, `parser.hype:562`: errors times tokens for a file of another encoding. One walk over both.
-- [ ] `ir/search.hype:80`: a `match` of 4,000 cases takes seconds and gigabytes to build, four times as much for each doubling (*shown*). `are_parts`.
-- [ ] `ir/inline.hype:53`: a slot of no bytes resets the bound of 1 KiB on a frame that is inlined.
-      `memory = min(memory + min(slot.size, MEMORY_MAX + 1), MEMORY_MAX + 1)`.
-- [ ] `link/pe.hype:409`: 10 MB of names make a Windows executable "too large". The sections' names first.
 
 ### 4. Files and packages
 

@@ -141,6 +141,7 @@ fn comptime_body(checker: &mut Checker, def: DefId) -> Result[(mir: Mir, ty: TyI
     checker.function = Some(def)
     checker.names.enter_function(def)
     let error_count = checker.names.program.errors.len()
+    let dyn_count = checker.names.program.dyns_written.len()
     mut params: Vec[TyId] = Vec.new(checker.heap)
     let (value:, stated:) = match checker.names.node(node) {
         .ComptimeLet(ty:, value:, ..) if checker.names.node(value) is
@@ -205,7 +206,7 @@ fn comptime_body(checker: &mut Checker, def: DefId) -> Result[(mir: Mir, ty: TyI
         result_from: NO_SOURCES,
         given: NO_POSITIONS,
     )
-    let mir = checker.lower_body(def, root, signature, params.len(), error_count) else {
+    let mir = checker.lower_body(def, root, signature, params.len(), error_count, dyn_count) else {
         fail Reported()
     }
     Ok((mir: mir.move(), ty:))

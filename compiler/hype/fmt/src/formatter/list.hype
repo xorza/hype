@@ -108,7 +108,7 @@ pub(parent) fn comma_items(
             }
             f.skip_comma()
         } else {
-            f.take(TokenKind.Comma)
+            f.comma()
         }
         if is_last {
             continue

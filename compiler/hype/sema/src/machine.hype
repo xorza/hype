@@ -25,7 +25,7 @@ use program.layouts.{
 use program.ownership.is_unsized
 use program.package.Symbol
 use program.ty.{TyId, TyKind}
-use program.vtable.{VTableId, vtable, vtable_slot, vtable_ty}
+use program.vtable.{VTableId, vtable}
 use source.span.Location
 use syntax.node.NodeId
 use syntax.number_type.IntType
@@ -356,7 +356,7 @@ impl Machine {
                         .Virtual(slot:, ..) => {
                             match self.table_of(program, mir, locals, args[0]) {
                                 Ok(table) => (
-                                    callee: vtable_slot(program, table, slot),
+                                    callee: program.tables.slots(table)[slot],
                                     through: true,
                                 ),
                                 Err(what) => return undefined(program, frame, block, what),
@@ -557,7 +557,7 @@ impl Machine {
                 size: product(elem.size, second) else 0xffff_ffff_ffff_ffff,
                 align: elem.align,
             ),
-            .Table => known_layout(program, vtable_ty(program, Machine.table(second))),
+            .Table => known_layout(program, program.tables[Machine.table(second)].ty),
         }
     }
 

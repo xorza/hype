@@ -247,6 +247,10 @@ pub(crate) enum SemaError {
     ImplOfBuiltin {
         at: Location,
     },
+    /// An impl of a trait, or a block of functions, for a tuple with fields. `at` is the tuple.
+    ImplOfTuple {
+        at: Location,
+    },
     /// An item of an impl of a trait that the trait does not declare. `at` is its name.
     ImplItemNotInTrait {
         at: Location,
@@ -281,6 +285,14 @@ pub(crate) enum SemaError {
         ty: TyId,
         at: Location,
         field_at: Location,
+    },
+    /// A name after a type, `T.Item`, that the traits of two of the type's bounds each declare as
+    /// an associated type. `at` is the name.
+    AssocOfTwo {
+        ty: TyId,
+        first: TraitRef,
+        second: TraitRef,
+        at: Location,
     },
     /// A name after a type, `T.Output`, that no trait of the type's bounds declares as an
     /// associated type. `at` is the name.
@@ -2176,6 +2188,12 @@ impl SemaError {
                 ),
                 at,
             ),
+            Self::ImplOfTuple { at } => (
+                String::from(
+                    "a tuple with fields has no traits and no methods of its own: a struct does",
+                ),
+                at,
+            ),
             Self::ImplItemNotInTrait { at, trait_def } => {
                 let what = trait_word(trait_def);
                 notes = note(
@@ -2229,6 +2247,21 @@ impl SemaError {
                 );
                 (message, at)
             }
+            Self::AssocOfTwo {
+                ty,
+                first,
+                second,
+                at,
+            } => (
+                format!(
+                    "two bounds of {} have an associated type `{}`, {} and {}, and nothing tells which is meant",
+                    program.ty_phrase(ty),
+                    text(at),
+                    program.trait_name(first),
+                    program.trait_name(second),
+                ),
+                at,
+            ),
             Self::NoAssocType { ty, at } => (
                 format!(
                     "{} has no associated type `{}` of its bounds",

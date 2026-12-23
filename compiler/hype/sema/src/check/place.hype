@@ -1,6 +1,6 @@
 //! Expressions that name a place, and what is done with one: read, lent, changed.
 
-use check.{Change, Checker, Expect, FieldName, FieldsOf, Reach, call}
+use check.{Change, Checker, Expect, FieldName, FieldsOf, Lending, Reach, call}
 use check.closure.{capture_changed, captured_reach}
 use check.construct.{field_position, field_visible_ty, struct_fields, variant_without_fields}
 use check.fit.{held_to, known}
@@ -214,7 +214,9 @@ pub(parent) fn box_get(checker: &mut Checker, expr: ExprId) -> Option[ExprId] {
     let args = Vec.from_slice(checker.heap, checker.names.program.types.args.get(args))
     let place = through_references(checker, expr)
     let lent = borrowed(checker, place)
-    Some(lang_call(checker, def, args.as_slice(), &[lent], checker.node(expr)))
+    let call = lang_call(checker, def, args.as_slice(), &[lent], checker.node(expr))
+    checker.lendings.insert(call, Lending.Box).drop()
+    Some(call)
 }
 
 /// [`box_get`](Self::box_get), but in the module of `Box`, whose code names its fields.
@@ -298,10 +300,14 @@ fn changeable_from(
         match checker.exprs[expr] {
             .Field(base:, ..) | .Index(base:, ..) | .Slice(base:, ..) => { expr = base },
             .Deref(reference) => {
-                if lent_mut(checker, reference) is Some(base) {
+                if lent_mut(checker, reference) is Some((place: base, of:)) {
                     // What is indexed, or the `Box`, is lent, and needs to be no place of its own.
                     if change == Change.Assign {
                         change = Change.Borrow
+                    }
+                    // An `index_mut` may change what it is lent, where `box_get_mut` reads it.
+                    if of == Lending.Index {
+                        is_through_mut = false
                     }
                     expr = base
                     continue

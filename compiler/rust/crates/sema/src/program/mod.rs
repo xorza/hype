@@ -52,9 +52,10 @@ use crate::program::ty::{
 use crate::program::types::Types;
 use crate::program::used_effect::{EffectsId, UsedEffect};
 use crate::program::variant::Variant;
-use crate::program::vtable::VTable;
+use crate::program::vtable::Tables;
 use crate::program::warning::Warning;
 use crate::resolve::collect::Collector;
+use crate::resolve::dyn_types::DynWritten;
 use crate::resolve::{Local, Resolver};
 use crate::value::layout::Layout;
 use crate::value::{Value, ValueId};
@@ -238,13 +239,12 @@ pub struct Program {
     pub(crate) specializations: IndexMap<InstanceId, DefId>,
     /// The instance each of those definitions, and each comptime value in one, is of.
     pub(crate) specialized: IndexMap<DefId, InstanceId>,
-    /// The table of each type a body that runs makes a `dyn` of, each one's instances a run
-    /// of `vtable_slots`, in the order of `vtable_runs`.
-    pub(crate) vtables: Interner<VTable>,
-    pub(crate) vtable_runs: Vec<Range<u32>>,
-    pub(crate) vtable_slots: Vec<InstanceId>,
-    /// Whether each trait a `dyn` is made of is one a table holds every function of, and
-    /// where not, the first function it cannot hold and why: asked once a body makes one.
+    /// The table of each type a body that runs makes a `dyn` or a `fn` of.
+    pub(crate) tables: Tables,
+    /// Each `dyn` written whose trait is not asked yet whether it has one.
+    pub(crate) dyns_written: Vec<DynWritten>,
+    /// Whether each trait a `dyn` is written of is one a table holds every function of, and
+    /// where not, the first function it cannot hold and why.
     pub(crate) dyn_refusals: IndexMap<DefId, Option<(DefId, DynWhy)>>,
     /// The trait's function that each function of an impl gives, for what the impl has the trait's
     /// parameters stand for: what a caller knows it by.
@@ -395,9 +395,8 @@ impl Program {
             instance_signatures: IndexMap::default(),
             specializations: IndexMap::default(),
             specialized: IndexMap::default(),
-            vtables: Interner::default(),
-            vtable_runs: Vec::new(),
-            vtable_slots: Vec::new(),
+            tables: Tables::default(),
+            dyns_written: Vec::new(),
             dyn_refusals: IndexMap::default(),
             trait_fns: IndexMap::default(),
             closure_captures: IndexMap::default(),
@@ -729,11 +728,13 @@ impl Program {
             let ty = self.types.intern(TyKind::Adt { def, args });
             self.fill(ty);
         }
+        Resolver::new(self, first).refuse_dyns(0);
         Resolver::new(self, first).type_names();
         self.compute_conditions();
         Checker::new(Resolver::new(self, first)).run();
         self.check_defaults();
         self.entries();
+        Resolver::new(self, first).refuse_dyns(0);
         let roots = self.mirs.keys().map(|&root| (root, 0)).collect();
         // Every body is checked, and one with an error reported, so what is not reached is
         // not asked for.

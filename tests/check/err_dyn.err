@@ -1,27 +1,27 @@
-src/main.hype:53:33: error: `dyn Generic` calls its trait's functions through a table, and `main.Generic.map` has parameters of its own
+src/main.hype:53:19: error: `dyn Generic` calls its trait's functions through a table, and `main.Generic.map` has parameters of its own
     let generic: &dyn Generic = square
-                                ^^^^^^
+                  ^^^^^^^^^^^
 src/main.hype:10:8: note: declared here
     fn map[T](self: &Self, value: T) -> T
        ^^^
-src/main.hype:54:27: error: `dyn Made` calls its trait's functions through a table, and `main.Made.new` takes no `self`
+src/main.hype:54:16: error: `dyn Made` calls its trait's functions through a table, and `main.Made.new` takes no `self`
     let made: &dyn Made = square
-                          ^^^^^^
+               ^^^^^^^^
 src/main.hype:14:8: note: declared here
     fn new() -> i64
        ^^^
-src/main.hype:55:29: error: `dyn Based` calls its trait's functions through a table, and `main.Compared.same` names `Self` past its `self`
+src/main.hype:55:17: error: `dyn Based` calls its trait's functions through a table, and `main.Compared.same` names `Self` past its `self`
     let based: &dyn Based = square
-                            ^^^^^^
+                ^^^^^^^^^
 src/main.hype:18:8: note: declared here
     fn same(self: &Self, other: &Self) -> bool
        ^^^^
 src/main.hype:56:34: error: the compiler does not check this yet
     let held: &dyn Holds[&i64] = square
                                  ^^^^^^
-src/main.hype:60:5: error: `dyn Generic` calls its trait's functions through a table, and `main.Generic.map` has parameters of its own
-    generic.map(1_i64) + (*shape).consume()
-    ^^^^^^^^^^^^^^^^^^
+src/main.hype:59:40: error: `dyn Generic` calls its trait's functions through a table, and `main.Generic.map` has parameters of its own
+fn called(shape: &dyn Shape, generic: &dyn Generic) -> i64 {
+                                       ^^^^^^^^^^^
 src/main.hype:10:8: note: declared here
     fn map[T](self: &Self, value: T) -> T
        ^^^
@@ -52,3 +52,24 @@ fn wide(f: &fn()) { let runs: &dyn Runs = f }
 src/main.hype:91:58: error: expected `&dyn Runs`, found `&T`
 fn unsized_param[@unsized T: Runs](x: &T) -> &dyn Runs { x }
                                                          ^
+src/main.hype:98:24: error: `dyn Made` calls its trait's functions through a table, and `main.Made.new` takes no `self`
+struct Holder { made: &dyn Made }
+                       ^^^^^^^^
+src/main.hype:14:8: note: declared here
+    fn new() -> i64
+       ^^^
+src/main.hype:101:43: error: `dyn Made` calls its trait's functions through a table, and `main.Made.new` takes no `self`
+trait Takes { fn take(self: &Self, made: &dyn Made) }
+                                          ^^^^^^^^
+src/main.hype:14:8: note: declared here
+    fn new() -> i64
+       ^^^
+src/main.hype:102:24: error: `dyn Generic` calls its trait's functions through a table, and `main.Generic.map` has parameters of its own
+comptime NONE: Option[&dyn Generic] = None
+                       ^^^^^^^^^^^
+src/main.hype:10:8: note: declared here
+    fn map[T](self: &Self, value: T) -> T
+       ^^^
+src/main.hype:111:59: error: `Square` has no field `depth`
+impl Deep for Square { fn deep(self: &Self) -> i64 { self.depth } }
+                                                          ^^^^^

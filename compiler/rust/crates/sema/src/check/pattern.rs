@@ -6,7 +6,7 @@ use collections::{IdList, index};
 use source::Location;
 use syntax::{BinaryOp, Mutability, Node, NodeId, NodeList, TokenId, UnaryOp};
 
-use crate::check::{Checker, Expect, FieldName, FieldsOf, Question, Reach, StatedArgs};
+use crate::check::{Checker, Expect, FieldName, FieldsOf, Reach, StatedArgs, Use};
 use crate::hir::{BindingId, Expr, ExprId, Pat, PatId};
 use crate::program::def::{DefId, DefKind};
 use crate::program::error::{Expected, FieldsOwner, LangUse, OrDiffers, SemaError};
@@ -1105,12 +1105,7 @@ impl Checker<'_> {
             let ty = self.resolved(self.bindings[binding].ty);
             let token = self.binding_tokens[index::to_usize(binding.index())];
             let at = self.names.at_token(token);
-            if self.names.program.is_copy(ty, self.names.env()) {
-                self.ask(ty, at, Question::Bound(reach));
-                continue;
-            }
-            let error = self.not_bound(ty, reach, at);
-            self.names.error(error);
+            let _is_allowed = self.allowed(ty, at, Use::Bound(reach));
         }
         scrutinee
     }

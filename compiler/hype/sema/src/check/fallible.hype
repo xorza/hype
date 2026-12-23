@@ -4,9 +4,9 @@
 //! ([`MatchSource::TryDesugar`](https://doc.rust-lang.org/nightly/nightly-rustc/rustc_hir/hir/enum.MatchSource.html)),
 //! so no later stage knows them.
 
-use check.{Checker, Expect, FieldsOf, Question, pattern}
+use check.{Checker, Expect, FieldsOf, Use, pattern}
 use check.construct.{has_fields, positional_field}
-use check.fit.{ask, fits, given, is_same, known}
+use check.fit.{allowed, fits, given, is_same, known}
 use check.overload.{lang_call, lang_method}
 use check.pattern.push_pat
 use check.place.place
@@ -17,7 +17,6 @@ use core.panic.panic
 use hir.{Binding, BindingId, Borrow, Expr, ExprId, Pat, PatId}
 use program.error.{FallibleForm, LangUse, SemaError}
 use program.lang.LangItem
-use program.ownership.is_must_close
 use program.ty.{Arg, ArgsId, DynTy, TyId, TyKind, VarKind}
 use resolve.adts.enum_variants
 use source.span.Location
@@ -236,8 +235,9 @@ pub(parent) fn variant_of(
 
 /// `fail value`: the function returns the `Err` of its `Result` that holds `value`.
 pub(parent) fn fail_(checker: &mut Checker, value: NodeId, node: NodeId) -> ExprId {
-    jump_from_defer(checker, EVERY_LOOP, node)
-    let at = checker.names.at_token(checker.names.first_token(node))
+    let token = checker.names.first_token(node)
+    jump_from_defer(checker, EVERY_LOOP, token)
+    let at = checker.names.at_token(token)
     let ret = exit_result(checker, LangItem.ResultTy, SemaError.FailOutsideResult(at), at) else {
         checker.expr(value, Expect.Ty(checker.error)).drop()
         return checker.error_expr(node)
@@ -258,7 +258,7 @@ pub(parent) fn try_(checker: &mut Checker, value: NodeId, node: NodeId) -> ExprI
     let at = checker.names.at_token(token)
     let other = SemaError.TryReturn(item: held.item, at:)
     let ret = exit_result(checker, held.item, other, at) else { return checker.error_expr(node) }
-    jump_from_defer(checker, EVERY_LOOP, node)
+    jump_from_defer(checker, EVERY_LOOP, token)
     split(checker, scrutinee, held, token, Absent.Returned(ret), node)
 }
 
@@ -315,11 +315,7 @@ pub(parent) fn catch_(
     if name is None {
         let ty = fallible.error else { panic("`catch` takes a `Result`") }
         let at = checker.names.at(node)
-        if is_must_close(checker.names.program, ty) {
-            checker.names.error(SemaError.ErrorDropped(ty:, at:)).drop()
-        } else {
-            ask(checker, ty, at, Question.ErrorDropped)
-        }
+        allowed(checker, ty, at, Use.ErrorDropped).drop()
     }
     split(checker, scrutinee, fallible, token, Absent.Caught(name:, handler:), node)
 }

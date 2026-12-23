@@ -109,3 +109,19 @@ fn no_iterator[I: IntoIterator](from: I) -> I { from.move().into_iter() }
 fn unbound[I: IntoIterator](from: I) {
     let a: Option[I.IntoIter.Missing] = Option.None
 }
+
+trait Walk { type Item }
+
+trait Both: Iterator + Walk { }
+
+trait Same[T] { type Item }
+
+// Two bounds with an `Item` each: of two traits, of what one trait builds on, and of one trait
+// with two arguments. Two ways to one bound are one.
+fn of_two[A: Iterator + Walk, B: Both, C: Same[i32] + Same[u8], D: IntoIterator, E: Walk + Walk](
+    a: A.Item,
+    b: B.Item,
+    c: C.Item,
+    d: D.IntoIter.Item,
+    e: E.Item,
+) { }

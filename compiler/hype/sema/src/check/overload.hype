@@ -1,7 +1,7 @@
 //! Operators on a type of the program: each the call of the function of the library's trait
 //! that the operator stands for, its lang item. A number's, a `char`'s and a `bool`'s stay the compiler's.
 
-use check.{Change, Checker, Expect}
+use check.{Change, Checker, Expect, Lending}
 use check.call.declared
 use check.fit.{given, held_to}
 use check.iteration.{range_index, range_item, range_of}
@@ -182,6 +182,7 @@ pub(parent) fn index_trait(
     let args = [Arg.Ty(ty), Arg.Ty(checker.ty(index))]
     let lent = borrowed(checker, base)
     let call = lang_call(checker, def, &args, &[lent, index], node)
+    checker.lendings.insert(call, Lending.Index).drop()
     let ty = checker.ty(call)
     match checker.kind(ty) {
         .Ref(pointee:, ..) => checker.push(Expr.Deref(call), pointee, node),
@@ -206,17 +207,21 @@ fn index_value(checker: &mut Checker, method: DefId, ty: TyId, arg: NodeId) -> E
     if range_of(checker, found) is Some(_) { index } else { held_to(checker, index, hint) }
 }
 
-/// Turns the call of `Index.index` or `box_get` that `call` is into one of
-/// `IndexMut.index_mut` or `box_get_mut`, which lends what it indexes, or the `Box`, as
-/// `&mut`, and returns that place; `None` where `call` is no such call.
-pub(parent) fn lent_mut(checker: &mut Checker, call: ExprId) -> Option[ExprId] {
-    let (callee:, generics:, args:) = match checker.exprs[call] {
-        .Call(callee:, generics:, args:) => (callee:, generics:, args:),
-        _ => { return None },
-    }
-    let is_box = Some(callee) == checker.names.program.lang.get(LangItem.BoxGet)
-    if !is_box && Some(callee) != lang_function(checker, LangItem.Index, "index") {
+/// Turns the call of `Index.index` or `box_get` that `call` is, one the compiler wrote, into
+/// one of `IndexMut.index_mut` or `box_get_mut`, which lends what it indexes, or the `Box`, as
+/// `&mut`, and returns that place; `None` where `call` is no such call, or lends so already.
+pub(parent) fn lent_mut(
+    checker: &mut Checker,
+    call: ExprId,
+) -> Option[(place: ExprId, of: Lending)] {
+    let of = *checker.lendings.get(&call)?
+    let ty = checker.ty(call)
+    if checker.kind(ty) is .Ref(mutability: .Mutable, ..) {
         return None
+    }
+    let (generics:, args:) = match checker.exprs[call] {
+        .Call(generics:, args:, ..) => (generics:, args:),
+        _ => panic("the compiler wrote a call"),
     }
     let base = match checker.exprs[checker.lists.get(args)[0]] {
         .Ref(place: base, ..) => base,
@@ -224,15 +229,16 @@ pub(parent) fn lent_mut(checker: &mut Checker, call: ExprId) -> Option[ExprId] {
     }
     let lent = checker.lists.get(args)[0]
     let node = checker.node(call)
-    let def = if is_box {
-        let item = LangItem.BoxGetMut
-        let at = checker.names.at(node)
-        lang_def(&mut checker.names, item, LangUse.Box, at)
-    } else {
-        lang_method(checker, LangItem.IndexMut, "index_mut", LangUse.Operator, node)
+    let def = match of {
+        .Box => {
+            let at = checker.names.at(node)
+            lang_def(&mut checker.names, LangItem.BoxGetMut, LangUse.Box, at)
+        },
+        .Index => lang_method(checker, LangItem.IndexMut, "index_mut", LangUse.Operator, node),
     }
-    let def = def catch _ { return Some(base) }
-    let signature = signature(&mut checker.names, def) catch _ { return Some(base) }
+    let lending = (place: base, of:)
+    let def = def catch _ { return Some(lending) }
+    let signature = signature(&mut checker.names, def) catch _ { return Some(lending) }
     let ty = checker.ty(base)
     checker.exprs[lent] = Expr.Ref(borrow: Borrow.TwoPhase, place: base)
     checker.tys[lent] = reference(&mut checker.names, Mutability.Mutable, ty)
@@ -240,7 +246,7 @@ pub(parent) fn lent_mut(checker: &mut Checker, call: ExprId) -> Option[ExprId] {
     let ty = declared(checker, signature.ret, generics)
     checker.tys[call] = ty
     oblige(checker, def, generics, node)
-    Some(base)
+    Some(lending)
 }
 
 /// What the operand after `Self` takes where the program has one impl for `ty` of the

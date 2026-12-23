@@ -24,9 +24,10 @@ use program.ty.{
 use program.used_effect.{effect_pair, effect_reference, is_effect, is_shared_effect}
 use resolve.{Behind, MarkedArg, Named, Resolver, SelfOf, Wanted, effect_uses, types}
 use resolve.borrowed_from.{Returned, fn_from, reports_several}
+use resolve.dyn_types.DynWritten
 use resolve.effect_uses.{UsesOf, used_effects}
 use resolve.reflection.reflected_ty
-use resolve.traits.{assoc_ty, trait_written}
+use resolve.traits.{assoc_ty, own_assoc_ty, trait_written}
 use resolve.type_names.{is_wrong_type_name, named_ty}
 use syntax.node.{Asyncness, Mutability, Node, NodeId, NodeList}
 use syntax.number_literal.NumberLiteral
@@ -131,6 +132,10 @@ pub(parent) fn ty_behind(
                 return not_generic(resolver, node)
             }
             let of = ty_behind(resolver, base, audience, Behind.Mark)
+            // By the name: the type an impl is for is another's to state, as `I` in `impl[I] X for I`.
+            if resolver.self_of is Some(Ok(.Impl(self_ty))) && is_self_written(resolver, base) {
+                return own_assoc_ty(resolver, self_ty, name, node)
+            }
             return assoc_ty(resolver, of, name, node)
         } else {
             match resolver.module_at(base) {
@@ -208,8 +213,9 @@ fn stands(resolver: &mut Resolver, ty: TyId, behind: Behind, node: NodeId) -> Ty
 }
 
 /// `dyn Trait` written at `node`, of the trait written at `trait_node` and the marks
-/// `marks` after it, whose value stands as `behind` says. Whether the trait
-/// and its arguments are ones a `dyn` takes is asked where a body makes one.
+/// `marks` after it, whose value stands as `behind` says. Whether the trait has a `dyn` is asked
+/// once its functions are read, and whether its arguments are ones a `dyn` takes where a body makes
+/// one.
 fn dyn_ty(
     resolver: &mut Resolver,
     trait_node: NodeId,
@@ -228,7 +234,10 @@ fn dyn_ty(
         return effect_dyn(resolver, def, marks, behind, node)
     }
     let args = resolver.program.types.args.intern(args.as_slice())
-    let ty = resolver.intern(TyKind.Dyn(DynTy(def:, args:, threads:)))
+    let dyn_ty = DynTy(def:, args:, threads:)
+    let at = resolver.at(node)
+    resolver.program.dyns_written.push(DynWritten(ty: dyn_ty, at:))
+    let ty = resolver.intern(TyKind.Dyn(dyn_ty))
     stands(resolver, ty, behind, node)
 }
 
@@ -458,6 +467,12 @@ pub fn param_before_dot(resolver: &mut Resolver, node: NodeId) -> Option[TyId] {
     (is_self && resolver.self_of == Some(Ok(SelfOf.Trait))).then(
         || resolver.self_of_ty(SelfOf.Trait),
     )
+}
+
+/// Whether the type written at `node` is `Self`.
+fn is_self_written(resolver: &Resolver, node: NodeId) -> bool {
+    let text = resolver.token_text(resolver.first_token(node))
+    resolver.node(node) is .Name && Builtin.from_name(text) == Some(Builtin.SelfType)
 }
 
 /// Reports arguments written for what takes none, at `node`.

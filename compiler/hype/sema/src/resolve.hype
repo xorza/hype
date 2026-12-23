@@ -1012,7 +1012,7 @@ impl Resolver {
                 } else {
                     Err(self.error(SemaError.Unsupported(at)))
                 },
-                .Lang, .Tuple(..) => { Err(self.error(SemaError.ImplBuiltin(ty:, at:))) },
+                .Lang, .Tuple(..) => { Err(self.error(SemaError.ImplOfTuple(at))) },
                 // A block for some arguments of an array alone is not checked yet, as one of
                 // a struct's; a type reached through a reference takes its functions with
                 // `@intrinsic`, which reads its length.
@@ -1107,10 +1107,10 @@ impl Resolver {
             .NeverTy |
             .Ref(..) |
             .Ptr(..) |
-            .Tuple(..) |
             .ArrayTy(..) |
             .StrTy |
             .Slice(..) => fail self.error(SemaError.ImplBuiltin(ty:, at:)),
+            .Tuple(..) => fail self.error(SemaError.ImplOfTuple(at)),
             .Param(..) | .Assoc(..) | .Fn(..) | .Dyn(..) => {
                 fail self.error(SemaError.Unsupported(at))
             },

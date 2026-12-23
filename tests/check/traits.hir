@@ -203,3 +203,15 @@ vec.<f32 as Mul[Vec2]>.mul(self: f32, rhs: Vec2) -> Vec2
         Binding self: f32
         Field y: f32
           Binding rhs: Vec2
+vec.Goal.reach(self: &Self) -> ()
+  Block: ()
+vec.reached(x: &T) -> ()
+  Block: ()
+    value: Call Goal.reach[T]: ()
+      Binding x: &T
+vec.reaches(x: &T) -> ()
+  Block: ()
+    Call Goal.reach[T]: ()
+      Binding x: &T
+    value: Call reached[T]: ()
+      Binding x: &T

@@ -25,7 +25,7 @@ use program.trait_ref.TraitRef
 use program.ty.{Arg, ArgsId, AssocTy, Closing, ClosureTy, DynTy, Sizing, ThreadTrait, TyId, TyKind}
 use program.types.NODES_MAX
 use program.used_effect.is_shared_effect
-use program.vtable.{dyn_slot, dyn_traits}
+use program.vtable.{dyn_refusal, dyn_slot, dyn_traits}
 use syntax.number_type.IntType
 use value.{Value, ValueId}
 
@@ -142,6 +142,9 @@ impl Holes {
 /// How deep the search of one trait follows the bounds of the impls it finds, and the
 /// traits a bound's own trait is bounded by.
 pub comptime SOLVE_DEPTH_MAX: usize = 128
+
+/// How many traits the bounds of one type lead to.
+pub comptime SUPERTRAITS_MAX: usize = 128
 
 /// The type `Self` of a trait's arguments.
 pub fn self_arg(program: &Program, trait_ref: TraitRef) -> TyId {
@@ -598,21 +601,28 @@ fn env_holds(program: &mut Program, goal: TraitRef, env: &Run) -> bool {
 
 /// Whether one of the bounds `held`, or a trait one of them is bounded by in turn, is `goal`.
 fn bounds_hold(program: &mut Program, held: Vec[TraitRef], goal: TraitRef) -> bool {
+    held.contains(&goal) || with_supertraits(program, held.move()).contains(&goal)
+}
+
+/// The bounds `held` and the traits they are bounded by in turn, each once, whatever ways lead to
+/// it. As many as `SUPERTRAITS_MAX`: one bounded by itself with an argument that grows has no end.
+pub fn with_supertraits(program: &mut Program, held: Vec[TraitRef]) -> Vec[TraitRef] {
+    mut found: Vec[TraitRef] = Vec.new(program.heap)
     mut open = held.move()
-    mut seen = 0_usize
+    mut next = 0_usize
     loop {
-        let held = open.pop() else { break }
-        if held == goal {
-            return true
+        for bound in &open {
+            if !found.contains(bound) {
+                found.push(*bound)
+            }
         }
-        // Traits that bound each other are reported, and this stops where they are.
-        seen += 1
-        if seen > SOLVE_DEPTH_MAX {
-            return false
+        if next == found.len() || found.len() >= SUPERTRAITS_MAX {
+            return found
         }
-        supertraits(program, held, &mut open)
+        open.clear()
+        supertraits(program, found[next], &mut open)
+        next += 1
     }
-    false
 }
 
 /// Pushes to `out` what its trait bounds the associated type `assoc` by, its arguments put in.
@@ -640,7 +650,7 @@ pub fn own_assoc_bounds(program: &Program, item: DefId) -> Run {
 }
 
 /// Pushes to `out` what the trait of `held` bounds its `Self` by, its arguments put in.
-pub fn supertraits(program: &mut Program, held: TraitRef, out: &mut Vec[TraitRef]) {
+fn supertraits(program: &mut Program, held: TraitRef, out: &mut Vec[TraitRef]) {
     let own = program.bounds[held.def]
     for nth in own {
         let bound = program.predicates[nth].trait_ref
@@ -689,6 +699,11 @@ pub(parent) fn instance_of(
     let found = solve(program, goal, Run.new(0, 0))
     match found {
         Ok(.Dyn(dyn_ty)) => {
+            // One that no table is of is reported where it is written.
+            if dyn_refusal(program, dyn_ty) is Some(_) {
+                program.assert_reported()
+                fail Reported()
+            }
             let slot = dyn_slot(program, dyn_ty, def, trait_args)
             return Called.Virtual(slot)
         },

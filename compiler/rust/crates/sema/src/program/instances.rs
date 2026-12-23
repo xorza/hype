@@ -54,6 +54,7 @@ impl Program {
         let mut calls = Vec::new();
         let mut tables = Vec::new();
         let mut reaches = Vec::new();
+        let mut slots = Vec::new();
         let mut cursor = 0;
         while let Some(&(caller, depth)) = queue.get(cursor) {
             cursor += 1;
@@ -129,33 +130,31 @@ impl Program {
             }
             // A table calls each instance it holds wherever it is made.
             for &(ty, of, node) in &tables {
-                if self.vtables.get(&VTable { ty, of }).is_some() {
+                let table = VTable { ty, of };
+                if let Some(made) = self.tables.get(table) {
+                    reaches.extend(self.tables.slots(made).iter().map(|&it| (it, node)));
                     continue;
                 }
-                let start = index::from_usize(self.vtable_slots.len());
+                slots.clear();
+                let mut is_whole = true;
                 if let Some(def) = self.drop_in_place() {
                     let args = self.types.args.intern(&[Arg::Ty(ty)]);
                     let instance = self.reached_by(Instance { def, args }, caller, node);
-                    self.vtable_slots.push(instance);
-                    reaches.push((instance, node));
+                    slots.push(instance);
                 }
-                let dyn_ty = match self.types[of] {
-                    TyKind::Dyn(dyn_ty) => dyn_ty,
+                let trait_slots = match self.types[of] {
+                    TyKind::Dyn(dyn_ty) => self.dyn_slots(dyn_ty),
                     TyKind::Fn(_) => {
                         let TyKind::Closure(ClosureTy { def, args }) = self.types[ty] else {
                             unreachable!("a `fn` is made of a closure");
                         };
                         let instance = self.reached_by(Instance { def, args }, caller, node);
-                        self.vtable_slots.push(instance);
-                        reaches.push((instance, node));
-                        self.vtables.intern(VTable { ty, of });
-                        self.vtable_runs
-                            .push(start..index::from_usize(self.vtable_slots.len()));
-                        continue;
+                        slots.push(instance);
+                        Vec::new()
                     }
                     _ => unreachable!("a table is of a `dyn` or a `fn`"),
                 };
-                for (def, trait_args) in self.dyn_slots(dyn_ty) {
+                for (def, trait_args) in trait_slots {
                     let mut args = self.types.args[trait_args].to_vec();
                     args[0] = Arg::Ty(ty);
                     let args = self.types.args.intern(&args);
@@ -167,16 +166,16 @@ impl Program {
                         // The impl that would give it is reported, or that its type is too large.
                         Err(reported) => {
                             reached = Err(reported);
+                            is_whole = false;
                             continue;
                         }
                     };
-                    let instance = self.reached_by(called, caller, node);
-                    self.vtable_slots.push(instance);
-                    reaches.push((instance, node));
+                    slots.push(self.reached_by(called, caller, node));
                 }
-                self.vtables.intern(VTable { ty, of });
-                self.vtable_runs
-                    .push(start..index::from_usize(self.vtable_slots.len()));
+                reaches.extend(slots.iter().map(|&it| (it, node)));
+                if is_whole {
+                    self.tables.push(table, &slots);
+                }
             }
             for &(instance, node) in &reaches {
                 if queued.contains_key(&instance) {

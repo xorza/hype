@@ -8,7 +8,7 @@ use collections::IdList;
 use source::Location;
 use syntax::{Mutability, NodeId, TokenId, TokenKind};
 
-use crate::check::{Checker, Expect, FieldsOf, Question};
+use crate::check::{Checker, Expect, FieldsOf, Use};
 use crate::hir::{BindingId, Borrow, Expr, ExprId, Pat, PatId};
 use crate::program::error::{FallibleForm, LangUse, SemaError};
 use crate::program::lang::LangItem;
@@ -251,7 +251,7 @@ impl Checker<'_> {
 
     /// `fail value`: the function returns the `Err` of its `Result` that holds `value`.
     pub(super) fn fail(&mut self, value: NodeId, node: NodeId) -> ExprId {
-        self.jump_from_defer(usize::MAX, node);
+        self.jump_from_defer(usize::MAX, self.names.first_token(node));
         let token = self.names.first_token(node);
         let Some(ret) = self.exit_result(LangItem::Result, token, |at| {
             SemaError::FailOutsideResult { at }
@@ -277,7 +277,7 @@ impl Checker<'_> {
         else {
             return self.error_expr(node);
         };
-        self.jump_from_defer(usize::MAX, node);
+        self.jump_from_defer(usize::MAX, token);
         self.split(scrutinee, fallible, token, Absent::Returned(ret), node)
     }
 
@@ -337,11 +337,7 @@ impl Checker<'_> {
         if name.is_none() {
             let ty = fallible.error.expect("`catch` takes a `Result`");
             let at = self.names.at(node);
-            if self.names.program.is_must_close(ty) {
-                self.names.error(SemaError::ErrorDropped { ty, at });
-            } else {
-                self.ask(ty, at, Question::ErrorDropped);
-            }
+            let _is_allowed = self.allowed(ty, at, Use::ErrorDropped);
         }
         self.split(
             scrutinee,

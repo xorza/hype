@@ -225,3 +225,19 @@ main.ranges(row: Row, at: Range[usize]) -> ()
             Struct: Range[usize]
               start: Literal 1: usize
               end: Literal 3: usize
+main.<I as Paired>.is_empty(self: &mut I) -> bool
+  Block: bool
+    Let first: Option[I.Item]
+      Call Iterator.next[I]: Option[I.Item]
+        Ref mut: &mut I
+          Deref: I
+            Binding self: &mut I
+    Let count: i64
+      Literal 0: i64
+    value: And: bool
+      Is: bool
+        Variant None: Option[I.Item]
+        Binding first: Option[I.Item]
+      Eq: bool
+        Binding count: i64
+        Literal 0: i64

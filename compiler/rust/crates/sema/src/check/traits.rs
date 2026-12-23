@@ -100,23 +100,14 @@ impl Checker<'_> {
             _ if is_bound => Some(bounds),
             _ => None,
         };
-        if let Some(mut open) = held {
-            let mut seen = 0;
-            while let Some(next) = open.pop() {
-                seen += 1;
-                if seen > Program::SOLVE_DEPTH_MAX {
-                    break;
+        if let Some(held) = held {
+            for TraitRef { def, args } in program.with_supertraits(&held) {
+                if has_method(program, def) {
+                    found.push(Candidate {
+                        def,
+                        args: Some(args),
+                    });
                 }
-                if has_method(program, next.def) {
-                    let candidate = Candidate {
-                        def: next.def,
-                        args: Some(next.args),
-                    };
-                    if !found.contains(&candidate) {
-                        found.push(candidate);
-                    }
-                }
-                program.supertraits(next, &mut open);
             }
         } else {
             let module = &program.modules[module_id];
@@ -159,20 +150,13 @@ impl Checker<'_> {
         if !self.names.is_in_instance() {
             return false;
         }
-        let mut open = self.bounds_on(ty);
+        let bounds = self.bounds_on(ty);
         let program = &mut *self.names.program;
-        for _ in 0..Program::SOLVE_DEPTH_MAX {
-            let Some(next) = open.pop() else {
-                return false;
-            };
-            if let Some(&item) = program.trait_items.get(&(next.def, name))
-                && program.defs[item].kind == DefKind::Fn
-            {
-                return true;
-            }
-            program.supertraits(next, &mut open);
-        }
-        false
+        let held = program.with_supertraits(&bounds);
+        held.iter().any(|held| {
+            let item = program.trait_items.get(&(held.def, name));
+            item.is_some_and(|&item| program.defs[item].kind == DefKind::Fn)
+        })
     }
 
     /// The bounds the function being checked states of `ty`, as a generic function sees them,
@@ -208,13 +192,14 @@ impl Checker<'_> {
         let env = self.names.env();
         let env = index::to_usize(env.start)..index::to_usize(env.end);
         let stated = &self.names.program.predicates[env];
-        let mut open: Vec<TraitRef> = stated.iter().map(|bound| bound.trait_ref).collect();
-        for _ in 0..Program::SOLVE_DEPTH_MAX {
-            let Some(next) = open.pop() else {
+        let stated: Vec<TraitRef> = stated.iter().map(|bound| bound.trait_ref).collect();
+        let mut held = self.names.program.with_supertraits(&stated);
+        // One in an associated type of itself, with an argument that grows, has no end.
+        for nth in 0..Program::SUPERTRAITS_MAX {
+            let Some(&next) = held.get(nth) else {
                 return;
             };
-            let program = &mut *self.names.program;
-            program.supertraits(next, &mut open);
+            let program = &*self.names.program;
             let items: Vec<DefId> = program
                 .trait_items
                 .iter()
@@ -236,7 +221,11 @@ impl Checker<'_> {
                         let def = bound.def;
                         out.push(TraitRef { def, args });
                     }
-                    open.push(bound);
+                    for each in self.names.program.with_supertraits(&[bound]) {
+                        if !held.contains(&each) {
+                            held.push(each);
+                        }
+                    }
                 }
             }
         }

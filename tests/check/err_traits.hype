@@ -155,6 +155,15 @@ impl Unsized for Str { fn take(self: Self) -> i64 { 1 } }
 
 impl[T] Copy for [T] { }
 
+// A tuple with fields has no trait and no method, behind a `&` too. `()` has none and may.
+impl Named for (a: i32) { }
+
+impl Named for &(a: i32) { }
+
+impl (a: i32) { fn sum(self: &Self) -> i32 { self.a } }
+
+impl Named for () { }
+
 // `ops`'s `Mul[T]` for any `T` in `Vec2`'s module names no type of it first.
 //- ops
 pub trait Mul[Rhs] {

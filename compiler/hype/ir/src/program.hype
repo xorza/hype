@@ -18,7 +18,6 @@ use rewrite.Rewriter
 use search.Searcher
 use sema.program.Program
 use sema.program.instance.InstanceId
-use sema.program.vtable.vtable_instances
 use std.threads.Threads
 use thread.Threader
 use verify.{Stage, Verify, verify}
@@ -337,7 +336,7 @@ fn calls_of(heap: Heap, reached: &Reached, functions: &[Function]) -> Calls {
         for inst in &function.insts {
             match inst.op {
                 .Call(callee: .Function(callee), ..) => calls.push(reached.place(callee)),
-                .Name(.Table(table)) => for callee in vtable_instances(reached.program, table) {
+                .Name(.Table(table)) => for callee in reached.program.tables.slots(table) {
                     calls.push(reached.place(*callee))
                 },
                 _ => { },
@@ -427,7 +426,7 @@ fn each_named(program: &Program, op: Op, then: &mut fn(InstanceId)) {
         .Name(.ThreadEntry(instance)) |
         .Syscall(run: Some(instance), ..) => then(instance),
         // Those of a table are its slots', whichever of them are called.
-        .Name(.Table(table)) => for instance in vtable_instances(program, table) {
+        .Name(.Table(table)) => for instance in program.tables.slots(table) {
             then(*instance)
         },
         _ => { },

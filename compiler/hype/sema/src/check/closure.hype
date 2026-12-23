@@ -1,11 +1,11 @@
 //! Closures, plain functions given where a `fn` is taken, and calls through a `fn`.
 
-use check.{Called, Change, Checker, Expect, LoopFrame, Question, Reach, StatedArgs}
+use check.{Called, Change, Checker, Expect, LoopFrame, Reach, StatedArgs, Use}
 use check.call.{arguments_alone, item_args}
 use check.effects.{capture_name, enter_effect, pass_effects, pass_pair}
 use check.fallible.could_be
-use check.fit.{ask, fits, given, is_same, known, settled_given, taken, takes_and_returns}
-use check.place.{box_get, changeable, reach, taken_in_guard}
+use check.fit.{allowed, fits, given, is_same, known, settled_given, taken, takes_and_returns}
+use check.place.{box_get, changeable}
 use check.traits.crosses
 use collections.id.Run
 use core.cmp.Ord
@@ -21,7 +21,6 @@ use program.audience.Audience
 use program.def.{Def, DefId, DefKind, Parent}
 use program.error.{CaptureWhy, EffectCallee, Expected, SemaError}
 use program.lazy.Lazy
-use program.ownership.{is_copy, is_must_close}
 use program.reported.Reported
 use program.result_source.{ResultSource, past_captures}
 use program.signature.{Arity, Signature}
@@ -397,42 +396,7 @@ fn closure_value(
     for field in 0..frame.captures.len() {
         let capture = &frame.captures[field]
         let Captured(binding:, by:, node:, ..) = capture
-        let ty = checker.resolved(checker.bindings[*binding].ty)
-        let place = checker.push(Expr.Binding(*binding), ty, *node)
-        let value = match *by {
-            .Ref | .Mut => {
-                let (mutability:, borrow:) = match *by {
-                    .Ref => (mutability: Mutability.Shared, borrow: Borrow.Shared),
-                    _ => (mutability: Mutability.Mutable, borrow: Borrow.Mutable),
-                }
-                let ty = reference(&mut checker.names, mutability, ty)
-                checker.push(Expr.Ref(borrow:, place:), ty, *node)
-            },
-            .Value => if is_must_close(checker.names.program, ty) {
-                let at = checker.names.at(*node)
-                checker.names.error(SemaError.CaptureMustClose(ty:, at:)).drop()
-                checker.error_expr(*node)
-            } else {
-                let at = checker.names.at(*node)
-                ask(checker, ty, at, Question.Captured)
-                // The closure or the arm around this one has it, and may not give it away.
-                let refused = match reach(checker, place) {
-                    Some(.Captured(binding:, value: why)) => {
-                        Some(out_of_capture(checker, binding, why, at))
-                    },
-                    Some(.Guarded(binding)) => Some(taken_in_guard(checker, binding, at)),
-                    _ => None,
-                }
-                if is_copy(checker.names.program, ty, checker.names.env()) {
-                    place
-                } else if refused is Some(error) {
-                    checker.names.error(error).drop()
-                    checker.error_expr(*node)
-                } else {
-                    checker.push(Expr.Move(place), ty, *node)
-                }
-            },
-        }
+        let (value:, ty:) = captured_value(checker, *binding, *by, *node)
         let init = checker.push(Expr.Init(field:, value:), ty, *node)
         checker.stack.push(init)
     }
@@ -477,6 +441,34 @@ fn closure_value(
         ),
     )
     value
+}
+
+/// What a closure is made with for a binding it captures `by`, used at `node`, and the binding's type.
+fn captured_value(
+    checker: &mut Checker,
+    binding: BindingId,
+    by: CaptureBy,
+    node: NodeId,
+) -> (value: ExprId, ty: TyId) {
+    let ty = checker.resolved(checker.bindings[binding].ty)
+    let place = checker.push(Expr.Binding(binding), ty, node)
+    let value = match by {
+        .Ref | .Mut => {
+            let (mutability:, borrow:) = match by {
+                .Ref => (mutability: Mutability.Shared, borrow: Borrow.Shared),
+                _ => (mutability: Mutability.Mutable, borrow: Borrow.Mutable),
+            }
+            let ty = reference(&mut checker.names, mutability, ty)
+            checker.push(Expr.Ref(borrow:, place:), ty, node)
+        },
+        // The closure or the arm around this one may have it, and may not give it away.
+        .Value => if allowed(checker, ty, checker.names.at(node), Use.Captured) {
+            taken(checker, place)
+        } else {
+            checker.error_expr(node)
+        },
+    }
+    (value:, ty:)
 }
 
 /// Declares the closure written at `node` of the function `owner`, in the scope of its

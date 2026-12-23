@@ -3,7 +3,7 @@
 
 use syntax::{Mutability, Node, NodeId};
 
-use crate::check::{Change, Checker, Expect};
+use crate::check::{Change, Checker, Expect, Lending};
 use crate::hir::{Borrow, Expr, ExprId};
 use crate::program::def::{DefId, Parent};
 use crate::program::error::{LangUse, SemaError};
@@ -13,6 +13,13 @@ use crate::program::reported::Reported;
 use crate::program::trait_ref::TraitRef;
 use crate::program::ty::{Arg, TyId, TyKind, VarKind};
 use crate::value::bin_op::BinOp;
+
+/// A place that a call the compiler wrote lends as `&mut`, and what of it.
+#[derive(Debug)]
+pub(super) struct Lent {
+    pub(super) place: ExprId,
+    pub(super) of: Lending,
+}
 
 impl Checker<'_> {
     /// Whether an operator on a value of the type is the compiler's: a number's, a `char`'s, a `bool`'s,
@@ -176,6 +183,7 @@ impl Checker<'_> {
         let args = [Arg::Ty(ty), Arg::Ty(self.ty(index))];
         let lent = self.borrowed(base);
         let call = self.lang_call(def, &args, &[lent, index], node);
+        self.lendings.insert(call, Lending::Index);
         let ty = self.ty(call);
         match self.kind(ty) {
             TyKind::Ref { pointee, .. } => self.push(Expr::Deref(call), pointee, node),
@@ -204,43 +212,46 @@ impl Checker<'_> {
         }
     }
 
-    /// Turns the call of `Index.index` or `box_get` that `call` is into one of
-    /// `IndexMut.index_mut` or `box_get_mut`, which lends what it indexes, or the `Box`, as
-    /// `&mut`, and returns that place; `None` where `call` is no such call.
-    pub(super) fn lent_mut(&mut self, call: ExprId) -> Option<ExprId> {
-        let Expr::Call {
-            callee,
-            generics,
-            args,
-        } = self.exprs[call]
-        else {
-            return None;
+    /// Turns the call of `Index.index` or `box_get` that `call` is, one the compiler wrote, into
+    /// one of `IndexMut.index_mut` or `box_get_mut`, which lends what it indexes, or the `Box`, as
+    /// `&mut`, and returns that place; `None` where `call` is no such call, or lends so already.
+    pub(super) fn lent_mut(&mut self, call: ExprId) -> Option<Lent> {
+        let of = *self.lendings.get(&call)?;
+        let Expr::Call { generics, args, .. } = self.exprs[call] else {
+            unreachable!("the compiler wrote a call");
         };
-        let is_box = Some(callee) == self.names.program.lang.get(LangItem::BoxGet);
-        if !is_box && Some(callee) != self.lang_function(LangItem::Index, "index") {
+        let ty = self.ty(call);
+        if let TyKind::Ref {
+            mutability: Mutability::Mutable,
+            ..
+        } = self.kind(ty)
+        {
             return None;
         }
-        let Expr::Ref { place: base, .. } = self.exprs[self.lists[args][0]] else {
+        let Expr::Ref { place, .. } = self.exprs[self.lists[args][0]] else {
             unreachable!("what is indexed, or the `Box`, is lent to the call");
         };
         let lent = self.lists[args][0];
         let node = self.node(call);
-        let def = if is_box {
-            let (item, at) = (LangItem::BoxGetMut, self.names.at(node));
-            self.names.lang_def(item, LangUse::Box, at)
-        } else {
-            self.lang_method(LangItem::IndexMut, "index_mut", LangUse::Operator, node)
+        let def = match of {
+            Lending::Box => {
+                let at = self.names.at(node);
+                self.names.lang_def(LangItem::BoxGetMut, LangUse::Box, at)
+            }
+            Lending::Index => {
+                self.lang_method(LangItem::IndexMut, "index_mut", LangUse::Operator, node)
+            }
         };
         let Ok(def) = def else {
-            return Some(base);
+            return Some(Lent { place, of });
         };
         let Ok(signature) = self.names.signature(def) else {
-            return Some(base);
+            return Some(Lent { place, of });
         };
-        let ty = self.ty(base);
+        let ty = self.ty(place);
         self.exprs[lent] = Expr::Ref {
             borrow: Borrow::TwoPhase,
-            place: base,
+            place,
         };
         self.tys[lent] = self.names.reference(Mutability::Mutable, ty);
         self.exprs[call] = Expr::Call {
@@ -250,7 +261,7 @@ impl Checker<'_> {
         };
         self.tys[call] = self.declared(signature.ret, generics);
         self.oblige(def, generics, node);
-        Some(base)
+        Some(Lent { place, of })
     }
 
     /// What the operand after `Self` takes where the program has one impl for `ty` of the

@@ -121,3 +121,9 @@ src/main.hype:153:5: note: it ends here
 src/main.hype:167:14: error: expected `&fn(&i32)`, found one that reads the same, of another `fn`: a reference that a `fn` type writes is of each call alone, and one that a type parameter stands for is the same at every call
     take_any(g)
              ^
+src/main.hype:183:30: error: the closure captures `player` by reference, and what is not copyable is not moved out of one: `move` captures it by value
+    run(|| run(move || look(&player)))
+                             ^^^^^^
+src/main.hype:189:23: error: `Lease` is must-close, and a closure that takes it may never be called: it is lent to the closure, or given as an argument of its call
+    run(move || look(&lease))
+                      ^^^^^

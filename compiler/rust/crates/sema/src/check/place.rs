@@ -4,7 +4,8 @@ use collections::index;
 use source::Location;
 use syntax::{IntType, Mutability, Node, NodeId, NodeList, TokenId};
 
-use crate::check::{Change, Checker, Expect, FieldName, FieldsOf, Reach};
+use crate::check::overload::Lent;
+use crate::check::{Change, Checker, Expect, FieldName, FieldsOf, Lending, Reach};
 use crate::hir::{Binding, BindingId, Borrow, Expr, ExprId};
 use crate::program::def::DefKind;
 use crate::program::error::{Expected, FieldsOwner, SemaError, Through};
@@ -190,7 +191,9 @@ impl Checker<'_> {
         let args = self.names.program.types.args[args].to_vec();
         let place = self.through_references(expr);
         let lent = self.borrowed(place);
-        Some(self.lang_call(def, &args, &[lent], self.node(expr)))
+        let call = self.lang_call(def, &args, &[lent], self.node(expr));
+        self.lendings.insert(call, Lending::Box);
+        Some(call)
     }
 
     /// [`box_get`](Self::box_get), but in the module of `Box`, whose code names its fields.
@@ -266,9 +269,13 @@ impl Checker<'_> {
                     expr = base;
                 }
                 Expr::Deref(reference) => {
-                    if let Some(base) = self.lent_mut(reference) {
+                    if let Some(Lent { place, of }) = self.lent_mut(reference) {
                         // What is indexed, or the `Box`, is lent, and needs to be no place of its own.
-                        (change, expr) = (Change::Borrow, base);
+                        (change, expr) = (Change::Borrow, place);
+                        // An `index_mut` may change what it is lent, where `box_get_mut` reads it.
+                        if of == Lending::Index {
+                            is_through_mut = false;
+                        }
                         continue;
                     }
                     let ty = self.ty(reference);

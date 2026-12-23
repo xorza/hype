@@ -22,6 +22,7 @@ use program.ty.{TyId, TyKind}
 use resolve.types
 use syntax.node.{Mutability, NodeId, NodeList}
 use syntax.number_type.IntType
+use syntax.token.TokenId
 use value.Value
 
 /// What the arms of a `match` give.
@@ -156,13 +157,13 @@ fn defer_(checker: &mut Checker, value: NodeId, node: NodeId) -> ExprId {
 /// How many loops a `return` leaves.
 pub(parent) comptime EVERY_LOOP = 0xffff_ffff_ffff_ffff_usize
 
-/// Reports a jump that would leave the deferred call it is in.
-pub(parent) fn jump_from_defer(checker: &mut Checker, loops_left: usize, node: NodeId) {
+/// Reports a jump, written as `token`, that would leave the deferred call it is in.
+pub(parent) fn jump_from_defer(checker: &mut Checker, loops_left: usize, token: TokenId) {
     if (match checker.defer_loops {
         Some(loops) => checker.loops.len() - loops < loops_left,
         None => false,
     }) {
-        let at = checker.names.at_token(checker.names.first_token(node))
+        let at = checker.names.at_token(token)
         checker.names.error(SemaError.JumpFromDefer(at)).drop()
     }
 }
@@ -550,7 +551,7 @@ pub(parent) fn loop_body(checker: &mut Checker, body: NodeId) -> (expr: ExprId, 
 
 /// A `break` or a `continue`.
 pub(parent) fn jump(checker: &mut Checker, jump: Expr, node: NodeId) -> ExprId {
-    jump_from_defer(checker, 1, node)
+    jump_from_defer(checker, 1, checker.names.first_token(node))
     let innermost = match checker.loops.last() {
         Some(frame) => Some(*frame),
         None => None,
@@ -573,7 +574,7 @@ pub(parent) fn jump(checker: &mut Checker, jump: Expr, node: NodeId) -> ExprId {
 }
 
 pub(parent) fn return_(checker: &mut Checker, value: Option[NodeId], node: NodeId) -> ExprId {
-    jump_from_defer(checker, EVERY_LOOP, node)
+    jump_from_defer(checker, EVERY_LOOP, checker.names.first_token(node))
     let value = match value {
         Some(value) => Some(checker.expr(value, Expect.Returned(checker.ret))),
         None => None,

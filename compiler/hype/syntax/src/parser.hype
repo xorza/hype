@@ -5,6 +5,7 @@ use core.alloc.Heap
 use core.cmp.{Eq, max, min}
 use core.iter.Iterator
 use core.marker.Copy
+use core.mem.replace
 use core.panic.panic
 use core.vec.Vec
 use error.{DEPTH_MAX, Expected, SyntaxError, SyntaxErrorKind}
@@ -42,6 +43,8 @@ pub struct Parser {
     claimed_count: usize,
     /// The items built, one inside another before it.
     items: Vec[NodeId],
+    /// Those that hold an error themselves, one in several places once for each.
+    broken: Vec[Span],
     unclosed: Unclosed,
     limit: Limit,
     /// Where the last item with a `{` that nothing closes was left.
@@ -120,6 +123,7 @@ impl Parser {
             unreadable:,
             claimed_count: 0,
             items: Vec.new(heap),
+            broken: Vec.new(heap),
             unclosed: Unclosed.new(heap),
             limit:,
             cut_at: None,
@@ -143,7 +147,8 @@ impl Parser {
         }
         let items = self.list_finish(mark)
         self.finish_root(&Node.File(docs:, when:, items:))
-        self.claim_lexed(lexed_count)
+        self.claim_lexed(heap, lexed_count)
+        self.ast.set_broken(replace(&mut self.broken, Vec.new(heap)))
     }
 
     /// `@when(condition) module`, a line above every item: where the whole file is there.
@@ -543,7 +548,7 @@ impl Parser {
             let found_count = self.ast.errors().len() - error_count
             if found_count > self.claimed_count - claimed_count {
                 self.claimed_count = claimed_count + found_count
-                self.ast.push_broken(self.ast.span(self.text, item))
+                self.broken.push(self.ast.span(self.text, item))
             }
             self.items.push(item)
         }
@@ -551,22 +556,30 @@ impl Parser {
 
     /// Has the first `count` errors, which the lexer found, be of the items they are in. Where it is not
     /// known which braces pair up, the whole file is one such item, as what stands in what is not either.
-    fn claim_lexed(self: &mut Self, count: usize) {
+    fn claim_lexed(self: &mut Self, heap: Heap, count: usize) {
         if self.ast.errors().is_empty() {
             return
         }
         if !self.unclosed.is_known {
-            self.ast.push_broken(Span(start: 0, end: self.text.len()))
+            self.broken.push(Span(start: 0, end: self.text.len()))
             return
         }
-        for nth in 0..count {
-            let at = self.ast.errors()[nth].at
-            for item in &self.items {
-                let span = self.ast.span(self.text, *item)
-                if span.start <= at.start && at.end <= span.end {
-                    self.ast.push_broken(span)
-                    break
-                }
+        // Where each error starts that no item so far holds. An item is after those in it, so the
+        // errors are in the order of their items' ends, and those of an item are the last.
+        mut open: Vec[usize] = Vec.new(heap)
+        mut nth = 0_usize
+        for item in &self.items {
+            let span = self.ast.span(self.text, *item)
+            while nth < count && self.ast.errors()[nth].at.start < span.end {
+                open.push(self.ast.errors()[nth].at.start)
+                nth += 1
+            }
+            let before = open.len()
+            while !open.is_empty() && open[open.len() - 1] >= span.start {
+                open.pop().drop()
+            }
+            if open.len() < before {
+                self.broken.push(span)
             }
         }
     }

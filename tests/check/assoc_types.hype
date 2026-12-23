@@ -144,3 +144,18 @@ fn ranges(row: Row, at: Range[usize]) {
     let named = &row[at.move()]
     let changed = &mut row[1..3]
 }
+
+// An impl for a parameter: `I.Item` is of its bound, and `Self.Item` what the impl states.
+trait Paired {
+    type Item
+    fn is_empty(self: &mut Self) -> bool
+}
+
+impl[I: Iterator] Paired for I {
+    type Item = i64
+    fn is_empty(self: &mut Self) -> bool {
+        let first: Option[I.Item] = self.next()
+        let count: Self.Item = 0
+        first is .None && count == 0
+    }
+}

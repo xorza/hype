@@ -3,7 +3,7 @@
 use alloc::vec::Vec;
 
 use collections::index;
-use syntax::{BinaryOp, IntType, Mutability, Node, NodeId, NodeList};
+use syntax::{BinaryOp, IntType, Mutability, Node, NodeId, NodeList, TokenId};
 
 use crate::check::comptime_value::Picked;
 use crate::check::pattern::{Bound, Part};
@@ -122,13 +122,13 @@ impl Checker<'_> {
         self.push(Expr::Defer(call), self.unit, node)
     }
 
-    /// Reports a jump that would leave the deferred call it is in.
-    pub(super) fn jump_from_defer(&mut self, loops_left: usize, node: NodeId) {
+    /// Reports a jump, written as `token`, that would leave the deferred call it is in.
+    pub(super) fn jump_from_defer(&mut self, loops_left: usize, token: TokenId) {
         if self
             .defer_loops
             .is_some_and(|loops| self.loops.len() - loops < loops_left)
         {
-            let at = self.names.at_token(self.names.first_token(node));
+            let at = self.names.at_token(token);
             self.names.error(SemaError::JumpFromDefer { at });
         }
     }
@@ -514,7 +514,7 @@ impl Checker<'_> {
 
     /// A `break` or a `continue`.
     pub(super) fn jump(&mut self, jump: Expr, node: NodeId) -> ExprId {
-        self.jump_from_defer(1, node);
+        self.jump_from_defer(1, self.names.first_token(node));
         match self.loops.last_mut() {
             Some(LoopFrame::Runs { has_break }) => *has_break |= jump == Expr::Break,
             Some(LoopFrame::Unrolled) => {
@@ -530,7 +530,7 @@ impl Checker<'_> {
     }
 
     pub(super) fn return_(&mut self, value: Option<NodeId>, node: NodeId) -> ExprId {
-        self.jump_from_defer(usize::MAX, node);
+        self.jump_from_defer(usize::MAX, self.names.first_token(node));
         let value = value.map(|value| self.expr(value, Expect::Returned(self.ret)));
         if value.is_none() && !self.fits(self.unit, self.ret) {
             let at = self.names.at(node);

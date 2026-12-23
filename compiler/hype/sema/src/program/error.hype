@@ -145,6 +145,8 @@ pub enum SemaError {
     /// An impl of the trait of an operator that fits a number or a `bool`, which has it from
     /// the compiler. `at` is the trait written.
     ImplOfBuiltin(at: Location),
+    /// An impl of a trait, or a block of functions, for a tuple with fields. `at` is the tuple.
+    ImplOfTuple(at: Location),
     /// An item of an impl of a trait that the trait does not declare. `at` is its name.
     ImplItemNotInTrait(at: Location, trait_def: DefId),
     /// An item a trait declares with no default, `declared`, missing from an impl of it,
@@ -164,6 +166,9 @@ pub enum SemaError {
     /// A name after a type, `T.Output`, that no trait of the type's bounds declares as an
     /// associated type. `at` is the name.
     NoAssocType(ty: TyId, at: Location),
+    /// A name after a type, `T.Item`, that the traits of two of the type's bounds each declare as an
+    /// associated type. `at` is the name.
+    AssocOfTwo(ty: TyId, first: TraitRef, second: TraitRef, at: Location),
     /// A trait a type does not have, `goal`, at `at`: what a bound written at `bound_at` asks
     /// for, where one does, through the steps at `unmet_chains[chain_start..chain_end]`, the
     /// outermost first.
@@ -1503,6 +1508,13 @@ impl SemaError {
                 ),
                 location: at,
             ),
+            .ImplOfTuple(at) => (
+                message: String.from(
+                    program.heap,
+                    "a tuple with fields has no traits and no methods of its own: a struct does",
+                ),
+                location: at,
+            ),
             .ImplItemNotInTrait(at:, trait_def:) => {
                 let what = trait_word(program, trait_def)
                 notes = note(
@@ -1569,6 +1581,13 @@ impl SemaError {
                 message: String.from(
                     program.heap,
                     "${ty_phrase(program, ty)} has no associated type `${text_at(program, at)}` of its bounds",
+                ),
+                location: at,
+            ),
+            .AssocOfTwo(ty:, first:, second:, at:) => (
+                message: String.from(
+                    program.heap,
+                    "two bounds of ${ty_phrase(program, ty)} have an associated type `${text_at(program, at)}`, ${trait_name(program, first)} and ${trait_name(program, second)}, and nothing tells which is meant",
                 ),
                 location: at,
             ),

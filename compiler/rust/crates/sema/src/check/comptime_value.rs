@@ -147,6 +147,7 @@ impl Checker<'_> {
         self.function = Some(def);
         self.names.enter_function(def);
         let error_count = self.names.program.errors.len();
+        let dyn_count = self.names.program.dyns_written.len();
         let mut params = Vec::new();
         let (value, stated) = match self.names.node(node) {
             Node::ComptimeLet { ty, value, .. }
@@ -209,7 +210,7 @@ impl Checker<'_> {
             given: Program::NO_POSITIONS,
         };
         let param_count = index::from_usize(params.len());
-        let mir = self.lower_body(def, root, signature, param_count, error_count);
+        let mir = self.lower_body(def, root, signature, param_count, error_count, dyn_count);
         Ok((mir.ok_or(Reported(()))?, ty))
     }
 

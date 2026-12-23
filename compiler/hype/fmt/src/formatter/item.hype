@@ -328,7 +328,7 @@ fn write_params(f: &mut Formatter, params: NodeList, is_variadic: bool) {
         start_list(f, Brackets.Tight)
         for one in f.ast.list(params) {
             param(f, *one).drop()
-            f.take(TokenKind.Comma)
+            f.comma()
             between(f, Brackets.Tight)
         }
         f.take(TokenKind.DotDotDot)
@@ -390,7 +390,7 @@ pub(parent) fn uses_of(f: &mut Formatter, used_effects: NodeList) {
     f.indent()
     for nth in 0..used_effects.len() {
         if nth > 0 {
-            f.take(TokenKind.Comma)
+            f.comma()
             f.line(true)
         }
         if f.kind() == TokenKind.KwImpl || f.kind() == TokenKind.KwDyn {

@@ -20,8 +20,8 @@ use program.module.ModuleId
 use program.package.Symbol
 use program.reported.Reported
 use program.solve.{
-    SOLVE_DEPTH_MAX, assoc_bounds, fits_impl_self, is_builtin, iterator_bound, self_arg, solve,
-    supertraits, thread_goal,
+    SUPERTRAITS_MAX, assoc_bounds, fits_impl_self, is_builtin, iterator_bound, self_arg, solve,
+    thread_goal, with_supertraits,
 }
 use program.subst.subst_args
 use program.trait_ref.TraitRef
@@ -123,21 +123,10 @@ pub(parent) fn traits_of(checker: &mut Checker, ty: TyId, sought: Sought) -> Vec
         _ => if is_bound { Some(bounds.move()) } else { None },
     }
     if held.move() is Some(held) {
-        mut open = held.move()
-        mut seen = 0_usize
-        loop {
-            let next = open.pop() else { break }
-            seen += 1
-            if seen > SOLVE_DEPTH_MAX {
-                break
+        for held in with_supertraits(program, held.move()) {
+            if sought.is_met_by(program, held.def) {
+                found.push(Candidate(def: held.def, args: Some(held.args)))
             }
-            if sought.is_met_by(program, next.def) {
-                let candidate = Candidate(def: next.def, args: Some(next.args))
-                if !found.contains(&candidate) {
-                    found.push(candidate)
-                }
-            }
-            supertraits(program, next, &mut open)
         }
     } else {
         for (def:, block:) in &program.trait_impls {
@@ -171,17 +160,11 @@ pub(parent) fn has_bound_method(checker: &mut Checker, ty: TyId, name: Symbol) -
     if !checker.names.is_in_instance() {
         return false
     }
-    mut open = bounds_on(checker, ty)
+    let bounds = bounds_on(checker, ty)
     let program = &mut *checker.names.program
-    for _ in 0..SOLVE_DEPTH_MAX {
-        let next = open.pop() else { return false }
-        if program.trait_items.get(&MemberKey(def: next.def, name:)) is Some(item) &&
-                program.defs[*item].kind == DefKind.Fn {
-            return true
-        }
-        supertraits(program, next, &mut open)
-    }
-    false
+    with_supertraits(program, bounds.move())
+        .iter()
+        .any(|held| has_function(program, held.def, name))
 }
 
 /// The bounds the function being checked states of `ty`, as a generic function sees them, and those
@@ -215,14 +198,18 @@ fn bounds_on(checker: &mut Checker, ty: TyId) -> Vec[TraitRef] {
 /// instance: those of the traits its function's parameters are bounded by, and of the traits
 /// these associated types are bounded by in turn.
 fn assoc_bounds_on(checker: &mut Checker, ty: TyId, out: &mut Vec[TraitRef]) {
-    mut open = Vec.new(checker.heap)
+    mut stated = Vec.new(checker.heap)
     for nth in checker.names.env() {
-        open.push(checker.names.program.predicates[nth].trait_ref)
+        stated.push(checker.names.program.predicates[nth].trait_ref)
     }
-    for _ in 0..SOLVE_DEPTH_MAX {
-        let next = open.pop() else { return }
-        let program = &mut *checker.names.program
-        supertraits(program, next, &mut open)
+    mut held = with_supertraits(checker.names.program, stated.move())
+    // One in an associated type of itself, with an argument that grows, has no end.
+    for nth in 0..SUPERTRAITS_MAX {
+        if nth == held.len() {
+            return
+        }
+        let next = held[nth]
+        let program = &*checker.names.program
         mut items: Vec[DefId] = Vec.new(checker.heap)
         for (key:, value: item) in &program.trait_items {
             if key.def == next.def && program.defs[*item].kind == DefKind.AssocType {
@@ -238,7 +225,12 @@ fn assoc_bounds_on(checker: &mut Checker, ty: TyId, out: &mut Vec[TraitRef]) {
                 if checker.names.program.types.args.get(args)[0] == Arg.Ty(ty) {
                     out.push(TraitRef(def: bound.def, args:))
                 }
-                open.push(bound)
+                let from = Vec.from(checker.heap, [bound])
+                for each in with_supertraits(checker.names.program, from.move()) {
+                    if !held.contains(&each) {
+                        held.push(each)
+                    }
+                }
             }
         }
     }

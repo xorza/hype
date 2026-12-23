@@ -21,6 +21,7 @@ use crate::program::ty::{
     Arg, DynTy, FnHead, FnTy, Marks, ParamTy, ThreadMarks, ThreadTrait, TupleField, TyId, TyKind,
 };
 use crate::resolve::borrowed_from::Returned;
+use crate::resolve::dyn_types::DynWritten;
 use crate::resolve::effect_uses::UsesOf;
 use crate::resolve::{Behind, Local, MarkedArg, Named, Resolver, SelfOf, Wanted};
 use crate::value::{Value, ValueId};
@@ -141,6 +142,13 @@ impl Resolver<'_> {
                     return self.not_generic(node);
                 }
                 let of = self.ty_behind(inner, audience, Behind::Mark);
+                // By the name: the type an impl is for is another's to state, as `I` in
+                // `impl[I] X for I`.
+                if let Some(Ok(SelfOf::Impl(self_ty))) = self.self_of
+                    && self.is_self_written(inner)
+                {
+                    return self.own_assoc_ty(self_ty, name, node);
+                }
                 return self.assoc_ty(of, name, node);
             }
             Node::Field { base, name } => self.module_at(base).and_then(|module| {
@@ -221,9 +229,9 @@ impl Resolver<'_> {
     }
 
     /// `dyn Trait` written at `node`, of the trait written at `trait_node` and the marks
-    /// `marks` after it, whose value stands as `behind` says. Whether the trait
-    /// and its arguments are ones a `dyn` takes is asked where a body makes one. One of an effect
-    /// is the reference its name gives.
+    /// `marks` after it, whose value stands as `behind` says. Whether the trait has a
+    /// `dyn` is asked once its functions are read, and whether its arguments are ones a `dyn` takes
+    /// where a body makes one. One of an effect is the reference its name gives.
     fn dyn_ty(
         &mut self,
         trait_node: NodeId,
@@ -244,7 +252,12 @@ impl Resolver<'_> {
             return self.effect_dyn(def, marks, behind, node);
         }
         let args = self.program.types.args.intern(&args);
-        let ty = self.intern(TyKind::Dyn(DynTy { def, args, threads }));
+        let dyn_ty = DynTy { def, args, threads };
+        let at = self.at(node);
+        self.program
+            .dyns_written
+            .push(DynWritten { ty: dyn_ty, at });
+        let ty = self.intern(TyKind::Dyn(dyn_ty));
         self.stands(ty, behind, node)
     }
 
@@ -456,6 +469,12 @@ impl Resolver<'_> {
         }
         let is_self = Builtin::from_name(self.token_text(token)) == Some(Builtin::SelfType);
         (is_self && self.self_of == Some(Ok(SelfOf::Trait))).then(|| self.self_of_ty(SelfOf::Trait))
+    }
+
+    /// Whether the type written at `node` is `Self`.
+    fn is_self_written(&self, node: NodeId) -> bool {
+        let text = self.token_text(self.first_token(node));
+        matches!(self.node(node), Node::Name) && Builtin::from_name(text) == Some(Builtin::SelfType)
     }
 
     /// Reports arguments written for what takes none, at `node`.

@@ -31,6 +31,7 @@ use core.alloc.Heap
 use core.cmp.Eq
 use core.fmt.Show
 use core.iter.Iterator
+use core.map.Map
 use core.marker.Copy
 use core.mem.replace
 use core.panic.{assert, panic, unreachable}
@@ -62,6 +63,7 @@ use program.ty.{Arg, ArgsId, AssocTy, DynTy, FnTy, ThreadMarks, TupleField, TyId
 use program.types.NODES_MAX
 use program.used_effect.{Passing, written_count}
 use resolve.{Local, MarkedArg, Named, Resolver}
+use resolve.dyn_types.refuse_dyns
 use resolve.imports.imported_module
 use resolve.lang.is_lang_variant
 use resolve.signatures.signature
@@ -131,6 +133,9 @@ pub struct Checker {
     pub crossings: Vec[Crossing],
     /// The arguments of the types being resolved, the innermost last.
     pub arg_stack: Vec[Arg],
+    /// The calls of the body that the compiler wrote to lend what a place leads to. One the program
+    /// wrote is in none, and stays what it is.
+    pub lendings: Map[ExprId, Lending],
     /// The operands of `-` in the statement being checked whose type is not stated yet.
     pub negations: Vec[ExprId],
     /// The bindings of the arm whose guard is being checked, by position, for each guard around
@@ -318,20 +323,35 @@ pub struct Asked { pub ty: TyId, pub at: Location, pub what: Question }
 /// What a type is asked where a value of it is used.
 @derive(Copy, Eq)
 pub enum Question {
-    /// Whether it is copied out of the place reached so, which gives nothing away.
-    Copied(value: Reach),
+    Allowed(value: Use),
     /// Whether the place this expression moves is copied: the move is the place then.
     Moved(value: ExprId),
-    /// Whether it is copied where a pattern binds a part of the place reached so.
-    Bound(value: Reach),
-    /// Whether `.drop()` may end it, which no must-close value is.
-    Dropped,
     /// Whether it is no value, as a statement's is.
     Discarded,
-    /// Whether an error that `catch _` drops may be.
+}
+
+/// What a value is used for that not every type allows.
+@derive(Copy, Eq)
+pub enum Use {
+    /// Given to another with no `.move()`, out of the place reached so: it is copied.
+    Given(value: Reach),
+    /// Bound by a pattern as a part of the place reached so: it is copied.
+    Bound(value: Reach),
+    /// Ended by `.drop()`, as no must-close value is.
+    Dropped,
+    /// An error that `catch _` drops: as `Dropped`.
     ErrorDropped,
-    /// Whether a closure may hold it.
+    /// Held by a closure, which no must-close value is.
     Captured,
+}
+
+/// What a call the compiler wrote lends, as shared until the place is changed.
+@derive(Copy, Eq)
+pub enum Lending {
+    /// What `Index.index` gives of what is indexed.
+    Index,
+    /// The value of a `Box`.
+    Box,
 }
 
 /// The generic arguments an expression states of what it names.
@@ -438,6 +458,7 @@ impl Checker {
             inferred: Vec.new(heap),
             held: Vec.new(heap),
             asked: Vec.new(heap),
+            lendings: Map.new(heap),
             obligations: Vec.new(heap),
             crossings: Vec.new(heap),
             arg_stack: Vec.new(heap),
@@ -520,12 +541,13 @@ impl Checker {
         }
         self.names.program.bodies[def] = Lazy.Running
         self.function = Some(def)
+        let dyn_count = self.names.program.dyns_written.len()
         let Def(kind:, node:, ..) = self.names.program.defs[def]
         self.names.enter_function(def)
         // What is reported from here on is wrong with this function: a comptime value it
         // names, which fails, fails it too.
         let error_count = self.names.program.errors.len()
-        self.body(def, kind, node, error_count)
+        self.body(def, kind, node, error_count, dyn_count)
         self.end_body()
         let body = if self.names.program.errors.len() == error_count {
             Ok(())
@@ -538,7 +560,16 @@ impl Checker {
         }
     }
 
-    fn body(self: &mut Self, def: DefId, kind: DefKind, node: NodeId, error_count: usize) {
+    /// The body of `def`, before which `error_count` errors were told, and `dyn_count` types of a
+    /// `dyn` written that are not asked for their trait yet.
+    fn body(
+        self: &mut Self,
+        def: DefId,
+        kind: DefKind,
+        node: NodeId,
+        error_count: usize,
+        dyn_count: usize,
+    ) {
         let Function(safety:, name:, params:, variadic:, ret:, body:, ..) = self.names.function(
             node,
         )
@@ -557,6 +588,7 @@ impl Checker {
         let is_required = self.names.program.defs[def].parent is .Trait(..)
         // Read first: it finds whether the compiler supplies the function.
         let signature = signature(&mut self.names, def)
+        refuse_dyns(&mut self.names, dyn_count)
         let is_intrinsic = self.names.program.intrinsics.contains(&def)
         match kind, body {
             // A trait's function with no body is one each impl writes, and the compiler
@@ -650,7 +682,8 @@ impl Checker {
                 self.in_force.clear()
                 self.settle_body()
                 let param_count = self.names.program.types.lists.get(signature.params).len()
-                if self.lower_body(def, root, signature, param_count, error_count) is Some(mir) {
+                if self.lower_body(def, root, signature, param_count, error_count, dyn_count) is
+                        Some(mir) {
                     self.keep_mir(def, mir.move())
                 }
             },
@@ -738,7 +771,9 @@ impl Checker {
         signature: Signature,
         param_count: usize,
         error_count: usize,
+        dyn_count: usize,
     ) -> Option[Mir] {
+        refuse_dyns(&mut self.names, dyn_count)
         let hir = Hir(
             exprs: replace(&mut self.exprs, Table.new(self.heap)),
             tys: replace(&mut self.tys, SideTable.new(self.heap)),
@@ -874,6 +909,7 @@ impl Checker {
         self.matched.clear()
         self.obligations.clear()
         self.crossings.clear()
+        self.lendings.clear()
         self.infer.clear()
         assert(self.literals.is_empty())
         assert(self.inferred.is_empty())

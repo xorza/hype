@@ -7,7 +7,7 @@ use collections::index;
 use syntax::{FloatType, Mutability, Node, NodeId, NodeList, NumberType, Safety, TokenId};
 
 use crate::check::{
-    BeforeDot, Called, Change, Checker, Expect, Inference, Inferred, Question, Reach, StatedArgs,
+    BeforeDot, Called, Change, Checker, Expect, Inference, Inferred, Reach, StatedArgs, Use,
 };
 use crate::hir::{Borrow, Expr, ExprId};
 use crate::program::Program;
@@ -988,12 +988,8 @@ impl Checker<'_> {
         self.no_arguments(args, node);
         let value = self.place(value, Expect::None);
         let ty = self.ty(value);
-        if self.names.program.is_must_close(ty) {
-            let at = self.names.at(node);
-            self.names.error(SemaError::DropMustClose { ty, at });
-        } else {
-            self.ask(ty, self.names.at(node), Question::Dropped);
-        }
+        // One that may not is reported, and ends all the same.
+        let _is_allowed = self.allowed(ty, self.names.at(node), Use::Dropped);
         let value = match self.reach(value) {
             Some(reach) => self.ended(value, reach),
             None => value,

@@ -25,7 +25,7 @@ impl Shape { fn area() { } }
 src/main.hype:30:9: error: the compiler does not check this yet
 impl[T] i64 { fn wide() { } }
         ^^^
-src/main.hype:32:6: error: `(a: i32, b: i32)` takes a method through a trait alone: an `impl` block with no trait is for a struct of its own module
+src/main.hype:32:6: error: a tuple with fields has no traits and no methods of its own: a struct does
 impl (a: i32, b: i32) { fn pair() { } }
      ^^^^^^^^^^^^^^^^
 src/main.hype:34:9: error: the compiler does not check this yet

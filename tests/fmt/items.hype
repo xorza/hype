@@ -152,3 +152,6 @@ pub (parent) comptime NEAR=1
 test   "a row is read"{ }
 test "a  file is moved" async   fn(heap:Heap,)->Result[(), IoError] uses Fs,dyn Net {go()  }
 test "a head longer than a line has room for, which breaks between its parameters" fn(heap: Heap) -> Result[(), IoError] { }
+// The comma after the dots is dropped, and what is said of them stays.
+unsafe extern fn f(a: i32, ... // more
+, )

@@ -106,6 +106,10 @@ impl Resolver<'_> {
             Parent::Impl(block) => matches!(self.program.impls[block].of, ImplOf::Trait { .. }),
             Parent::Module | Parent::Body(_) => false,
         };
+        // What the block's condition brings, the condition of a function in it may name.
+        if let Parent::Impl(block) = parent {
+            self.known = self.program.condition_of_impl(block);
+        }
         let mut condition = self.known;
         if let Some(when) = when {
             if is_part {

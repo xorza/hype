@@ -5,7 +5,7 @@ use alloc::vec::Vec;
 use source::Location;
 use syntax::{Mutability, NodeId};
 
-use crate::check::{Asked, Change, Checker, Expect, Question, Reach};
+use crate::check::{Asked, Change, Checker, Expect, Question, Reach, Use};
 use crate::hir::{Borrow, Expr, ExprId};
 use crate::program::error::SemaError;
 use crate::program::ty::{
@@ -54,13 +54,9 @@ impl Checker<'_> {
         if reach == Reach::Owned && matches!(expect, Expect::Returned(_)) {
             return self.taken(expr);
         }
-        if self.names.program.is_copy(ty, self.names.env()) {
-            self.ask(ty, self.names.at(node), Question::Copied(reach));
-            return expr;
+        if !self.allowed(ty, self.names.at(node), Use::Given(reach)) {
+            self.tys[expr] = self.error;
         }
-        let error = self.not_copied(ty, reach, self.names.at(node));
-        self.names.error(error);
-        self.tys[expr] = self.error;
         expr
     }
 
@@ -82,17 +78,41 @@ impl Checker<'_> {
                 | Reach::Captured(..)
                 | Reach::Guarded(_)),
             ) => {
-                if is_copy {
-                    self.ask(ty, self.names.at(node), Question::Copied(reach));
-                } else {
-                    let error = self.not_copied(ty, reach, self.names.at(node));
-                    self.names.error(error);
+                if !self.allowed(ty, self.names.at(node), Use::Given(reach)) {
                     self.tys[expr] = self.error;
                 }
                 expr
             }
             _ => expr,
         }
+    }
+
+    /// Whether a value of `ty` may be used so, at `at`, which is reported where it may not. A type
+    /// not known yet is taken to allow it, and is asked again at the body's end.
+    pub(super) fn allowed(&mut self, ty: TyId, at: Location, of: Use) -> bool {
+        if let Some(error) = self.refusal(ty, at, of) {
+            self.names.error(error);
+            return false;
+        }
+        self.ask(ty, at, Question::Allowed(of));
+        true
+    }
+
+    /// The error of a value of `ty` used so at `at`, where the type does not allow it.
+    fn refusal(&mut self, ty: TyId, at: Location, of: Use) -> Option<SemaError> {
+        let is_allowed = match of {
+            Use::Given(_) | Use::Bound(_) => self.names.program.is_copy(ty, self.names.env()),
+            Use::Dropped | Use::ErrorDropped | Use::Captured => {
+                !self.names.program.is_must_close(ty)
+            }
+        };
+        (!is_allowed).then(|| match of {
+            Use::Given(reach) => self.not_copied(ty, reach, at),
+            Use::Bound(reach) => self.not_bound(ty, reach, at),
+            Use::Dropped => SemaError::DropMustClose { ty, at },
+            Use::ErrorDropped => SemaError::ErrorDropped { ty, at },
+            Use::Captured => SemaError::CaptureMustClose { ty, at },
+        })
     }
 
     /// The error of a place of the type `ty`, which is not copied, whose value is given to
@@ -111,7 +131,7 @@ impl Checker<'_> {
 
     /// Notes what was asked of `ty` at `at` and taken to be so, to be asked again at the
     /// body's end, where an argument in it is not known yet.
-    pub(super) fn ask(&mut self, ty: TyId, at: Location, what: Question) {
+    fn ask(&mut self, ty: TyId, at: Location, what: Question) {
         if self.is_open(ty) {
             self.asked.push(Asked { ty, at, what });
         }
@@ -146,29 +166,23 @@ impl Checker<'_> {
             if ty == self.error {
                 continue;
             }
-            let is_copy = self.names.program.is_copy(ty, self.names.env());
-            let is_must_close = self.names.program.is_must_close(ty);
             let error = match what {
                 Question::Moved(moved) => {
-                    if is_copy && let Expr::Move(place) = self.exprs[moved] {
+                    if self.names.program.is_copy(ty, self.names.env())
+                        && let Expr::Move(place) = self.exprs[moved]
+                    {
                         self.exprs[moved] = self.exprs[place];
                     }
                     continue;
                 }
-                Question::Copied(reach) if !is_copy => self.not_copied(ty, reach, at),
-                Question::Bound(reach) if !is_copy => self.not_bound(ty, reach, at),
-                Question::Dropped if is_must_close => SemaError::DropMustClose { ty, at },
-                Question::ErrorDropped if is_must_close => SemaError::ErrorDropped { ty, at },
-                Question::Captured if is_must_close => SemaError::Unsupported { at },
+                Question::Allowed(of) => match self.refusal(ty, at, of) {
+                    Some(error) => error,
+                    None => continue,
+                },
                 Question::Discarded if !matches!(self.kind(ty), TyKind::Unit | TyKind::Never) => {
                     self.discarded(ty, at)
                 }
-                Question::Copied(_)
-                | Question::Bound(_)
-                | Question::Dropped
-                | Question::Discarded
-                | Question::ErrorDropped
-                | Question::Captured => continue,
+                Question::Discarded => continue,
             };
             self.names.error(error);
         }
@@ -425,9 +439,8 @@ impl Checker<'_> {
         (from == Mutability::Mutable || to == Mutability::Shared) && self.is_same(found, expected)
     }
 
-    /// Reports a `dyn` made at `at` of a trait whose functions a table cannot all hold, or
-    /// of arguments the check does not take yet: one with a reference in it, now or once a
-    /// parameter is given one, would need the regions a `dyn` hides.
+    /// Reports a `dyn` made at `at` of arguments the check does not take yet: one with a reference
+    /// in it, now or once a parameter is given one, would need the regions a `dyn` hides.
     pub(super) fn dyn_made(&mut self, dyn_ty: DynTy, at: Location) {
         let program = &mut *self.names.program;
         let is_plain = program.types.args[dyn_ty.args]
@@ -438,13 +451,6 @@ impl Checker<'_> {
             });
         if !is_plain {
             self.names.error(SemaError::Unsupported { at });
-        } else if let Some((function, why)) = program.dyn_refusal(dyn_ty) {
-            self.names.error(SemaError::NotDynCompatible {
-                dyn_def: dyn_ty.def,
-                function,
-                why,
-                at,
-            });
         }
     }
 

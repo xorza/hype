@@ -32,6 +32,7 @@ mod borrowed_from;
 pub(crate) mod collect;
 mod conditions;
 mod derived;
+pub(crate) mod dyn_types;
 mod effect_uses;
 mod generics;
 mod imports;
@@ -880,7 +881,7 @@ impl<'p> Resolver<'p> {
                     Ok(Owner::Ptr(mutability))
                 }
                 (ImplMark::Lang, TyKind::Tuple(_)) => {
-                    Err(self.error(SemaError::ImplBuiltin { ty, at }))
+                    Err(self.error(SemaError::ImplOfTuple { at }))
                 }
                 // A block for some arguments of an array alone is not checked yet, as one of
                 // a struct's; a type reached through a reference takes its functions with
@@ -994,10 +995,10 @@ impl<'p> Resolver<'p> {
             | TyKind::Never
             | TyKind::Ref { .. }
             | TyKind::Ptr { .. }
-            | TyKind::Tuple(_)
             | TyKind::Array { .. }
             | TyKind::Str
             | TyKind::Slice(_) => Err(self.error(SemaError::ImplBuiltin { ty, at })),
+            TyKind::Tuple(_) => Err(self.error(SemaError::ImplOfTuple { at })),
             TyKind::Param(_) | TyKind::Assoc(_) | TyKind::Fn(_) | TyKind::Dyn(_) => {
                 Err(self.error(SemaError::Unsupported { at }))
             }

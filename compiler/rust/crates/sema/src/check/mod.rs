@@ -4,7 +4,7 @@ use core::mem;
 use core::ops::Range;
 use core::slice;
 
-use collections::{BitSet, IdList, ListPool, SideTable, Table, index};
+use collections::{BitSet, IdList, IndexMap, ListPool, SideTable, Table, index};
 use source::Location;
 use syntax::{Function, Mutability, Node, NodeId, NodeList, Safety, TokenId, TokenKind};
 
@@ -121,6 +121,9 @@ pub(crate) struct Checker<'p> {
     crossings: Vec<Crossing>,
     /// The arguments of the types being resolved, the innermost last.
     arg_stack: Vec<Arg>,
+    /// The calls of the body that the compiler wrote to lend what a place leads to. One the program
+    /// wrote is in none, and stays what it is.
+    lendings: IndexMap<ExprId, Lending>,
     /// The operands of `-` in the statement being checked whose type is not stated yet.
     negations: Vec<ExprId>,
     /// The bindings of the arm whose guard is being checked, by position, for each guard around
@@ -325,20 +328,35 @@ struct Asked {
 /// What a type is asked where a value of it is used.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 enum Question {
-    /// Whether it is copied out of the place reached so, which gives nothing away.
-    Copied(Reach),
+    Allowed(Use),
     /// Whether the place this expression moves is copied: the move is the place then.
     Moved(ExprId),
-    /// Whether it is copied where a pattern binds a part of the place reached so.
-    Bound(Reach),
-    /// Whether `.drop()` may end it, which no must-close value is.
-    Dropped,
     /// Whether it is no value, as a statement's is.
     Discarded,
-    /// Whether an error that `catch _` drops may be.
+}
+
+/// What a value is used for that not every type allows.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+enum Use {
+    /// Given to another with no `.move()`, out of the place reached so: it is copied.
+    Given(Reach),
+    /// Bound by a pattern as a part of the place reached so: it is copied.
+    Bound(Reach),
+    /// Ended by `.drop()`, as no must-close value is.
+    Dropped,
+    /// An error that `catch _` drops: as `Dropped`.
     ErrorDropped,
-    /// Whether a closure may hold it.
+    /// Held by a closure, which no must-close value is.
     Captured,
+}
+
+/// What a call the compiler wrote lends, as shared until the place is changed.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+enum Lending {
+    /// What `Index.index` gives of what is indexed.
+    Index,
+    /// The value of a `Box`.
+    Box,
 }
 
 /// The generic arguments an expression states of what it names.
@@ -454,6 +472,7 @@ impl<'p> Checker<'p> {
             inferred: Vec::new(),
             held: Vec::new(),
             asked: Vec::new(),
+            lendings: IndexMap::new(),
             obligations: Vec::new(),
             crossings: Vec::new(),
             arg_stack: Vec::new(),
@@ -530,12 +549,13 @@ impl<'p> Checker<'p> {
         }
         self.names.program.bodies[def] = Lazy::Running;
         self.function = Some(def);
+        let dyn_count = self.names.program.dyns_written.len();
         let Def { kind, node, .. } = self.names.program.defs[def];
         self.names.enter_function(def);
         // What is reported from here on is wrong with this function: a comptime value it
         // names, which fails, fails it too.
         let error_count = self.names.program.errors.len();
-        self.body(def, kind, node, error_count);
+        self.body(def, kind, node, error_count, dyn_count);
         self.end_body();
         let body = if self.names.program.errors.len() == error_count {
             Ok(())
@@ -548,7 +568,16 @@ impl<'p> Checker<'p> {
         }
     }
 
-    fn body(&mut self, def: DefId, kind: DefKind, node: NodeId, error_count: usize) {
+    /// The body of `def`, before which `error_count` errors were told, and `dyn_count` types of a
+    /// `dyn` written that are not asked for their trait yet.
+    fn body(
+        &mut self,
+        def: DefId,
+        kind: DefKind,
+        node: NodeId,
+        error_count: usize,
+        dyn_count: usize,
+    ) {
         let Function {
             safety,
             name,
@@ -570,6 +599,7 @@ impl<'p> Checker<'p> {
         let is_required = matches!(self.names.program.defs[def].parent, Parent::Trait(_));
         // Read first: it finds whether the compiler supplies the function.
         let signature = self.names.signature(def);
+        self.names.refuse_dyns(dyn_count);
         let is_intrinsic = self.names.program.intrinsics.contains_key(&def);
         match (kind, body) {
             // A trait's function with no body is one each impl writes, and the compiler
@@ -657,7 +687,9 @@ impl<'p> Checker<'p> {
             self.settle_body();
             let param_count = self.names.program.types.lists[signature.params].len();
             let param_count = index::from_usize(param_count);
-            if let Some(mir) = self.lower_body(def, root, signature, param_count, error_count) {
+            if let Some(mir) =
+                self.lower_body(def, root, signature, param_count, error_count, dyn_count)
+            {
                 self.keep_mir(def, mir);
             }
         }
@@ -737,7 +769,9 @@ impl<'p> Checker<'p> {
         signature: Signature,
         param_count: u32,
         error_count: usize,
+        dyn_count: usize,
     ) -> Option<Mir> {
+        self.names.refuse_dyns(dyn_count);
         let hir = Hir {
             exprs: mem::take(&mut self.exprs),
             tys: mem::take(&mut self.tys),
@@ -877,6 +911,7 @@ impl<'p> Checker<'p> {
         self.matched.clear();
         self.obligations.clear();
         self.crossings.clear();
+        self.lendings = IndexMap::new();
         self.infer.clear();
         debug_assert!(self.literals.is_empty());
         debug_assert!(self.inferred.is_empty());

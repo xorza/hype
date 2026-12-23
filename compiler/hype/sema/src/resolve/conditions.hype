@@ -5,15 +5,15 @@ use core.marker.Copy
 use core.panic.panic
 use core.string.String
 use core.vec.Vec
-use program.condition.{ALWAYS, ConditionId, Fact, Stated, Under, condition_of}
-use program.def.{Def, DefId, DefKind, Parent}
+use program.condition.{ALWAYS, ConditionId, Fact, Stated, Under, condition_of, condition_of_impl}
+use program.def.{Def, DefId, DefKind}
 use program.error.SemaError
-use program.impl_block.{ImplBlock, ImplOf}
+use program.impl_block.ImplBlock
 use program.lang.{LANG_ITEMS, LangItem}
 use program.package.Symbol
 use resolve.Resolver
 use resolve.imports.imported_module
-use syntax.node.{BinaryOp, Node, NodeId, NodeList, UnaryOp}
+use syntax.node.{BinaryOp, NodeId, NodeList}
 use syntax.token.TokenId
 use target.platform.{Arch, Os}
 
@@ -84,6 +84,10 @@ fn def_condition(resolver: &mut Resolver, def: DefId) {
         .Trait(..) => true,
         .Impl(block) => resolver.program.impls[block].of is .Trait(..),
         .Module | .Body(..) => false,
+    }
+    // What the block's condition brings, the condition of a function in it may name.
+    if parent is .Impl(block) {
+        resolver.known = condition_of_impl(resolver.program, block)
     }
     mut condition = resolver.known
     if when is Some(when) {

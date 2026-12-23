@@ -1,12 +1,10 @@
 //! Calls: what is named, its generic arguments, and the arguments it takes.
 
-use check.{
-    BeforeDot, Called, Change, Checker, Expect, Inference, Inferred, Question, Reach, StatedArgs,
-}
+use check.{BeforeDot, Called, Change, Checker, Expect, Inference, Inferred, Reach, StatedArgs, Use}
 use check.closure.{call_fn, out_of_capture}
 use check.construct.{reflected_variant_value, struct_value, variant_value}
 use check.effects.{operation, operation_on_reference, pass_effects}
-use check.fit.{ask, known, taken}
+use check.fit.{allowed, known, taken}
 use check.literal.marks
 use check.marker.marker_read
 use check.number.{conversion, value_call, value_function}
@@ -28,7 +26,7 @@ use program.def.{Def, DefId, DefKind}
 use program.error.{ArgOf, Expected, FieldsOwner, NumberFunction, SemaError}
 use program.impl_block.Owner
 use program.member_key.{MemberKey, OwnedName}
-use program.ownership.{is_destructor, is_must_close, is_unsized}
+use program.ownership.{is_destructor, is_unsized}
 use program.package.Symbol
 use program.reported.Reported
 use program.signature.{Arity, Signature}
@@ -1060,12 +1058,8 @@ pub(parent) fn drop(checker: &mut Checker, value: NodeId, args: NodeList, node: 
     no_arguments(checker, args, node)
     let value = place(checker, value, Expect.Anything)
     let ty = checker.ty(value)
-    if is_must_close(checker.names.program, ty) {
-        let at = checker.names.at(node)
-        checker.names.error(SemaError.DropMustClose(ty:, at:)).drop()
-    } else {
-        ask(checker, ty, checker.names.at(node), Question.Dropped)
-    }
+    // One that may not is reported, and ends all the same.
+    allowed(checker, ty, checker.names.at(node), Use.Dropped).drop()
     let value = match reach(checker, value) {
         Some(reach) => ended(checker, value, reach),
         None => value,

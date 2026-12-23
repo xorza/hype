@@ -41,6 +41,12 @@ main.when() -> bool
       Comptime target.os: Os
     Ref: &Os
       Variant Linux: Os
+main.when() -> bool
+  Call Eq.eq[Os]: bool
+    Ref: &Os
+      Comptime target.os: Os
+    Ref: &Os
+      Variant Linux: Os
 main.IS_UNIX() -> bool
   Call Eq.ne[Os]: bool
     Ref: &Os
@@ -122,6 +128,18 @@ main.when() -> bool
   Literal false: bool
 main.when() -> bool
   Literal false: bool
+main.when() -> bool
+  Call Eq.eq[Os]: bool
+    Ref: &Os
+      Comptime target.os: Os
+    Ref: &Os
+      Variant Linux: Os
+main.LINUX_ROWS() -> i32
+  Literal 4: i32
+main.when() -> bool
+  Gt: bool
+    Literal 4: i32
+    Literal 3: i32
 main.when() -> bool
   Call Eq.eq[Os]: bool
     Ref: &Os
@@ -325,6 +343,9 @@ main.Map.sample() -> Map
   Block: Map
     value: Struct: Map
       row_count: Call of_tests: i32
+main.Map.linux() -> i32
+  Block: i32
+    value: Literal 4: i32
 main."tests see what is there for them"() -> ()
   Block: ()
     Let _map: Map

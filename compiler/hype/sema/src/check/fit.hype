@@ -1,6 +1,6 @@
 //! Whether a value fits the place it is given to, and what makes it fit.
 
-use check.{Asked, Change, Checker, Expect, Question, Reach}
+use check.{Asked, Change, Checker, Expect, Question, Reach, Use}
 use check.call.forget_ty
 use check.closure.{is_closure_of, out_of_capture}
 use check.fallible.{is_err_returned, wrapped}
@@ -22,7 +22,7 @@ use program.ty.{
     ArgsId, ClosureTy, DynTy, FnHead, FnTy, InferVar, PositionsId, TyId, TyKind, VarKind,
 }
 use program.used_effect.is_effect
-use program.vtable.{dyn_refusal, dyn_trait_ref}
+use program.vtable.dyn_trait_ref
 use resolve.traits
 use resolve.types.reference
 use source.span.Location
@@ -73,13 +73,9 @@ pub(parent) fn given(checker: &mut Checker, expr: ExprId, expect: Expect, lend: 
     if reach == Reach.Owned && expect is .Returned(..) {
         return taken(checker, expr)
     }
-    if is_copy(checker.names.program, ty, checker.names.env()) {
-        ask(checker, ty, checker.names.at(node), Question.Copied(reach))
-        return expr
+    if !allowed(checker, ty, checker.names.at(node), Use.Given(reach)) {
+        checker.tys[expr] = checker.error
     }
-    let error = not_copied(checker, ty, reach, checker.names.at(node))
-    checker.names.error(error).drop()
-    checker.tys[expr] = checker.error
     expr
 }
 
@@ -88,10 +84,9 @@ pub(parent) fn given(checker: &mut Checker, expr: ExprId, expect: Expect, lend: 
 pub(parent) fn taken(checker: &mut Checker, expr: ExprId) -> ExprId {
     let ty = checker.ty(expr)
     let node = checker.node(expr)
-    let is_copy = is_copy(checker.names.program, ty, checker.names.env())
     let from = reach(checker, expr) else { return expr }
     if from == Reach.Owned {
-        if !is_copy {
+        if !is_copy(checker.names.program, ty, checker.names.env()) {
             return checker.push(Expr.Move(expr), ty, node)
         }
         if is_open(checker, ty) {
@@ -101,14 +96,39 @@ pub(parent) fn taken(checker: &mut Checker, expr: ExprId) -> ExprId {
         }
         return expr
     }
-    if is_copy {
-        ask(checker, ty, checker.names.at(node), Question.Copied(from))
-    } else {
-        let error = not_copied(checker, ty, from, checker.names.at(node))
-        checker.names.error(error).drop()
+    if !allowed(checker, ty, checker.names.at(node), Use.Given(from)) {
         checker.tys[expr] = checker.error
     }
     expr
+}
+
+/// Whether a value of `ty` may be used so, at `at`, which is reported where it may not. A type not
+/// known yet is taken to allow it, and is asked again at the body's end.
+pub(parent) fn allowed(checker: &mut Checker, ty: TyId, at: Location, of: Use) -> bool {
+    if refusal(checker, ty, at, of) is Some(error) {
+        checker.names.error(error).drop()
+        return false
+    }
+    ask(checker, ty, at, Question.Allowed(of))
+    true
+}
+
+/// The error of a value of `ty` used so at `at`, where the type does not allow it.
+fn refusal(checker: &mut Checker, ty: TyId, at: Location, of: Use) -> Option[SemaError] {
+    let is_allowed = match of {
+        .Given(..) | .Bound(..) => is_copy(checker.names.program, ty, checker.names.env()),
+        .Dropped | .ErrorDropped | .Captured => !is_must_close(checker.names.program, ty),
+    }
+    if is_allowed {
+        return None
+    }
+    Some(match of {
+        .Given(reach) => not_copied(checker, ty, reach, at),
+        .Bound(reach) => not_bound(checker, ty, reach, at),
+        .Dropped => SemaError.DropMustClose(ty:, at:),
+        .ErrorDropped => SemaError.ErrorDropped(ty:, at:),
+        .Captured => SemaError.CaptureMustClose(ty:, at:),
+    })
 }
 
 /// The error of a place of the type `ty`, which is not copied, whose value is given to
@@ -130,7 +150,7 @@ fn not_copied(checker: &Checker, ty: TyId, reach: Reach, at: Location) -> SemaEr
 
 /// Notes what was asked of `ty` at `at` and taken to be so, to be asked again at the
 /// body's end, where an argument in it is not known yet.
-pub(parent) fn ask(checker: &mut Checker, ty: TyId, at: Location, what: Question) {
+fn ask(checker: &mut Checker, ty: TyId, at: Location, what: Question) {
     if is_open(checker, ty) {
         checker.asked.push(Asked(ty:, at:, what:))
     }
@@ -166,11 +186,9 @@ pub(parent) fn settle_asked(checker: &mut Checker) {
         if ty == checker.error {
             continue
         }
-        let is_copy = is_copy(checker.names.program, ty, checker.names.env())
-        let is_must_close = is_must_close(checker.names.program, ty)
         let error = match what {
             .Moved(moved) => {
-                if is_copy {
+                if is_copy(checker.names.program, ty, checker.names.env()) {
                     match checker.exprs[moved] {
                         .Move(place) => {
                             let taken = checker.exprs[place]
@@ -181,15 +199,7 @@ pub(parent) fn settle_asked(checker: &mut Checker) {
                 }
                 continue
             },
-            .Copied(reach) => if !is_copy { not_copied(checker, ty, reach, at) } else { continue },
-            .Bound(reach) => if !is_copy { not_bound(checker, ty, reach, at) } else { continue },
-            .Dropped => if is_must_close { SemaError.DropMustClose(ty:, at:) } else { continue },
-            .ErrorDropped => if is_must_close {
-                SemaError.ErrorDropped(ty:, at:)
-            } else {
-                continue
-            },
-            .Captured => if is_must_close { SemaError.Unsupported(at) } else { continue },
+            .Allowed(of) => { refusal(checker, ty, at, of) else { continue } },
             .Discarded => if !(checker.kind(ty) is .Unit | .NeverTy) {
                 discarded(checker, ty, at)
             } else {
@@ -414,9 +424,8 @@ fn is_pointer_to(checker: &mut Checker, found: TyId, expected: TyId) -> bool {
     (from == Mutability.Mutable || to == Mutability.Shared) && is_same(checker, found, expected)
 }
 
-/// Reports a `dyn` made at `at` of a trait whose functions a table cannot all hold, or
-/// of arguments the check does not take yet: one with a reference in it, now or once a
-/// parameter is given one, would need the regions a `dyn` hides.
+/// Reports a `dyn` made at `at` of arguments the check does not take yet: one with a reference in
+/// it, now or once a parameter is given one, would need the regions a `dyn` hides.
 pub(parent) fn dyn_made(checker: &mut Checker, dyn_ty: DynTy, at: Location) {
     let program = &mut *checker.names.program
     let is_plain = program.types.args.get(dyn_ty.args).iter().all(|arg| match *arg {
@@ -425,10 +434,6 @@ pub(parent) fn dyn_made(checker: &mut Checker, dyn_ty: DynTy, at: Location) {
     })
     if !is_plain {
         checker.names.error(SemaError.Unsupported(at)).drop()
-    } else if dyn_refusal(program, dyn_ty) is Some((def: function, why:)) {
-        checker.names
-            .error(SemaError.NotDynCompatible(dyn_def: dyn_ty.def, function:, why:, at:))
-            .drop()
     }
 }
 

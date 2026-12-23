@@ -1,7 +1,7 @@
 //! The tree of a text.
 
 use core.alloc.Heap
-use core.cmp.Eq
+use core.cmp.{Eq, Ord}
 use core.iter.Iterator
 use core.marker.Copy
 use core.panic.{assert, panic}
@@ -28,7 +28,7 @@ export struct Ast {
     list_nodes: Vec[NodeId],
     errors: Vec[SyntaxError],
     /// The items that hold an error themselves, and not in an item inside: from the first token of each to
-    /// the end of its last.
+    /// the end of its last. In the order of the text, none in another.
     broken: Vec[Span],
 }
 
@@ -96,8 +96,19 @@ impl Ast {
         NodeList.new(start, nodes.len())
     }
 
-    pub fn push_broken(self: &mut Self, item: Span) {
-        self.broken.push(item)
+    /// Takes `items`, which hold an error themselves, in any order.
+    pub fn set_broken(self: &mut Self, items: Vec[Span]) {
+        mut items = items.move()
+        items.as_mut_slice().sort_by(|a, b| match a.start.cmp(&b.start) {
+            .Equal => b.end.cmp(&a.end),
+            order => order,
+        })
+        for item in items.move() {
+            // Items are in one another or apart, so what starts in the last one ends in it.
+            if self.broken.is_empty() || self.broken[self.broken.len() - 1].end <= item.start {
+                self.broken.push(item)
+            }
+        }
     }
 
     /// Each name written in an item that holds an error itself, `text` being the one this tree was parsed
@@ -105,7 +116,8 @@ impl Ast {
     export fn broken_names(self: &Self, heap: Heap, text: &Str) -> Vec[&Str] from text {
         mut names = Vec.new(heap)
         for item in &self.broken {
-            for id in self.tokens.ids() {
+            for nth in self.tokens.at(item.start).index()..self.tokens.count() {
+                let id = TokenId.new(nth)
                 let token = self.tokens.get(id)
                 if token.start >= item.end {
                     break
@@ -139,7 +151,13 @@ impl Ast {
 
     /// Whether `at` is in an item that holds an error itself, so what is wrong there may be so by that.
     export fn is_broken(self: &Self, at: Span) -> bool {
-        self.broken.iter().any(|item| item.start <= at.start && at.end <= item.end)
+        mut low = 0_usize
+        mut high = self.broken.len()
+        while low < high {
+            let middle = low + (high - low) / 2
+            if self.broken[middle].end < at.end { low = middle + 1 } else { high = middle }
+        }
+        low < self.broken.len() && self.broken[low].start <= at.start
     }
 
     pub fn push_error(self: &mut Self, error: SyntaxError) {
@@ -294,11 +312,17 @@ test "an item with an error is told apart from the rest" fn(heap: Heap) {
         ),
         // What is in what is not known.
         (text: "fn a() { } }\nfn b() { }", broken: "fn a() { } }\nfn b() { }", names: "a b "),
+        (
+            text: "@when(\"\\q\") impl A {\nfn a() { § § }\n}\nfn b() { }",
+            broken: "@when(\"\\q\") impl A {\nfn a() { § § }\n}",
+            names: "when A a ",
+        ),
+        (text: "impl A {\nfn a() { § § }\nfn b() { }\n}", broken: "fn a() { § § }", names: "a "),
         (text: "fn a() { }", broken: "", names: ""),
     ]
     for (text:, broken:, names:) in &cases {
         let ast = Ast.parse_as(heap, *text, Unreadable.LeftOut)
-        assert(ast.errors().is_empty() == broken.is_empty())
+        assert(ast.broken.len() == if broken.is_empty() { 0 } else { 1 })
         mut found = String.new(heap)
         for name in ast.broken_names(heap, *text) {
             found.append(name)

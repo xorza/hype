@@ -59,12 +59,13 @@ use program.types.Types
 use program.unsafe_packages.hold_to_unsafe_lists
 use program.used_effect.{EffectsId, UsedEffect}
 use program.variant.Variant
-use program.vtable.VTable
+use program.vtable.Tables
 use program.warning.{Warning, warning_diagnostics}
 use resolve.{Local, Resolver}
 use resolve.adts.structs
 use resolve.collect.Collector
 use resolve.conditions.conditions
+use resolve.dyn_types.{DynWritten, refuse_dyns}
 use resolve.generics.generics
 use resolve.imports.imports
 use resolve.lang.{drop_in_place, lang_shapes}
@@ -222,13 +223,12 @@ export struct Program {
     pub specializations: Map[InstanceId, DefId],
     /// The instance each of those definitions, and each comptime value in one, is of.
     pub specialized: Map[DefId, InstanceId],
-    /// The table of each type a body that runs makes a `dyn` of, each one's instances a run
-    /// of `vtable_slots`, in the order of `vtable_runs`.
-    export vtables: Interner[VTable],
-    pub vtable_runs: Vec[Run],
-    pub vtable_slots: Vec[InstanceId],
-    /// Whether each trait a `dyn` is made of is one a table holds every function of, and
-    /// where not, the first function it cannot hold and why: asked once a body makes one.
+    /// The table of each type a body that runs makes a `dyn` or a `fn` of.
+    export tables: Tables,
+    /// Each `dyn` written whose trait is not asked yet whether it has one.
+    pub dyns_written: Vec[DynWritten],
+    /// Whether each trait a `dyn` is written of is one a table holds every function of, and
+    /// where not, the first function it cannot hold and why.
     pub dyn_refusals: Map[DefId, Option[(def: DefId, why: DynWhy)]],
     /// The trait's function that each function of an impl gives, for what the impl has the trait's
     /// parameters stand for: what a caller knows it by.
@@ -415,9 +415,8 @@ impl Program {
             instance_signatures: Map.new(heap),
             specializations: Map.new(heap),
             specialized: Map.new(heap),
-            vtables: Interner.new(heap),
-            vtable_runs: Vec.new(heap),
-            vtable_slots: Vec.new(heap),
+            tables: Tables.new(heap),
+            dyns_written: Vec.new(heap),
             dyn_refusals: Map.new(heap),
             trait_fns: Map.new(heap),
             closure_captures: Map.new(heap),
@@ -760,6 +759,7 @@ impl Program {
             let ty = self.types.intern(TyKind.Adt(def:, args:))
             fill(self, ty)
         }
+        refuse_dyns(&mut Resolver.new(self, first), 0)
         type_names(&mut Resolver.new(self, first))
         compute_conditions(self)
         self.progress = Progress.Bodies(next: 0, end: self.defs.len())

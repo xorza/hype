@@ -588,7 +588,9 @@ impl Machine {
                         Callee::Instance(callee) => (callee, false),
                         Callee::Virtual { slot, .. } => {
                             match self.table_of(program, mir, locals, args[0]) {
-                                Ok(table) => (program.vtable_slot(table, slot), true),
+                                Ok(table) => {
+                                    (program.tables.slots(table)[index::to_usize(slot)], true)
+                                }
                                 Err(what) => return undefined(what),
                             }
                         }

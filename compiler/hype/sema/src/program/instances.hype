@@ -1,7 +1,6 @@
 //! Every function a program runs, each with the arguments it runs with.
 
 use check.Checker
-use collections.id.Run
 use core.cmp.Eq
 use core.iter.Iterator
 use core.map.Map
@@ -73,6 +72,8 @@ pub struct Reach {
     calls: Vec[(block: BlockId, callee: Callee, node: NodeId)],
     tables: Vec[(ty: TyId, of: TyId, node: NodeId)],
     reaches: Vec[(instance: InstanceId, node: NodeId)],
+    /// What the table being made calls.
+    slots: Vec[InstanceId],
 }
 
 impl Reach {
@@ -94,6 +95,7 @@ impl Reach {
             calls: Vec.new(program.heap),
             tables: Vec.new(program.heap),
             reaches: Vec.new(program.heap),
+            slots: Vec.new(program.heap),
         )
     }
 
@@ -194,35 +196,40 @@ impl Reach {
                     .Virtual(..) => { },
                 }
             }
-            // A table self.calls each instance it holds wherever it is made.
+            // A table calls each instance it holds wherever it is made.
             for (ty:, of:, node:) in &self.tables {
-                if program.vtables.get(&VTable(ty: *ty, of: *of)) is Some(_) {
+                let table = VTable(ty: *ty, of: *of)
+                if program.tables.get(&table) is Some(made) {
+                    for instance in program.tables.slots(made) {
+                        self.reaches.push((instance: *instance, node: *node))
+                    }
                     continue
                 }
-                let start = program.vtable_slots.len()
+                self.slots.clear()
+                mut is_whole = true
                 if drop_in_place(program) is Some(def) {
                     let args = program.types.args.intern(&[Arg.Ty(*ty)])
                     let instance = reached_by(program, Instance(def:, args:), caller, *node)
-                    program.vtable_slots.push(instance)
-                    self.reaches.push((instance:, node: *node))
+                    self.slots.push(instance)
                 }
                 let dyn_ty = match program.types[*of] {
-                    .Dyn(dyn_ty) => dyn_ty,
+                    .Dyn(dyn_ty) => Some(dyn_ty),
                     .Fn(..) => {
                         let (def:, args:) = match program.types[*ty] {
                             .Closure(ClosureTy(def:, args:)) => (def:, args:),
                             _ => { panic("a `fn` is made of a closure") },
                         }
                         let instance = reached_by(program, Instance(def:, args:), caller, *node)
-                        program.vtable_slots.push(instance)
-                        self.reaches.push((instance:, node: *node))
-                        program.vtables.intern(VTable(ty: *ty, of: *of)).drop()
-                        program.vtable_runs.push(Run.new(start, program.vtable_slots.len()))
-                        continue
+                        self.slots.push(instance)
+                        None
                     },
                     _ => panic("a table is of a `dyn` or a `fn`"),
                 }
-                for (def:, args: trait_args) in dyn_slots(program, dyn_ty) {
+                let trait_slots = match dyn_ty {
+                    Some(dyn_ty) => dyn_slots(program, dyn_ty),
+                    None => Vec.new(program.heap),
+                }
+                for (def:, args: trait_args) in trait_slots.move() {
                     mut args = Vec.from_slice(program.heap, program.types.args.get(trait_args))
                     args[0] = Arg.Ty(*ty)
                     let args = program.types.args.intern(args.as_slice())
@@ -234,15 +241,19 @@ impl Reach {
                         // The impl that would give it is reported, or that its type is too large.
                         Err(reported) => {
                             self.reached = Err(reported)
+                            is_whole = false
                             continue
                         },
                     }
                     let instance = reached_by(program, called, caller, *node)
-                    program.vtable_slots.push(instance)
-                    self.reaches.push((instance:, node: *node))
+                    self.slots.push(instance)
                 }
-                program.vtables.intern(VTable(ty: *ty, of: *of)).drop()
-                program.vtable_runs.push(Run.new(start, program.vtable_slots.len()))
+                for instance in &self.slots {
+                    self.reaches.push((instance: *instance, node: *node))
+                }
+                if is_whole {
+                    program.tables.push(table, self.slots.as_slice())
+                }
             }
             for reach in &self.reaches {
                 let (instance:, node:) = *reach

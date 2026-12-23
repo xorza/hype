@@ -125,11 +125,17 @@ impl Formatter {
         }
     }
 
+    /// Writes the next token, a comma, right after what is before it: a comment between them stands
+    /// after it.
+    pub fn comma(self: &mut Self) {
+        assert(self.kind() == TokenKind.Comma)
+        self.layout.push(Op.Token(TokenKind.Comma))
+        self.skip_comma()
+    }
+
     /// Goes past a comma that is not written as it stands.
     pub fn skip_comma(self: &mut Self) {
         if self.kind() == TokenKind.Comma {
-            // A comma starts no line.
-            assert(!self.is_commented())
             self.reach(self.next.index() + 1)
         }
     }

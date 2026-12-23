@@ -22,7 +22,7 @@ use program.layouts.{known_layout, lay_out, layout}
 use program.reported.Reported
 use program.subst.is_concrete
 use program.ty.{ArgsId, ClosureTy, DynTy, TyId, TysId}
-use program.vtable.{VTableId, vtable_slot}
+use program.vtable.VTableId
 use syntax.node.NodeId
 use value.layout.{EMPTY, Layout, POINTER, rounded_up}
 
@@ -613,14 +613,14 @@ impl Framer {
     /// The layout that a frame of each function in the slot `slot` of the tables of `ty` fits in.
     fn largest(self: &mut Self, ty: DynTy, slot: usize) -> Result[Layout, Reported] {
         mut largest = STATE
-        for nth in 0..self.program.vtables.len() {
+        for nth in 0..self.program.tables.len() {
             let table = VTableId.new(nth)
-            let is_of = match self.program.types[self.program.vtables[table].of] {
+            let is_of = match self.program.types[self.program.tables[table].of] {
                 .Dyn(of) => of.def == ty.def && of.args == ty.args,
                 _ => false,
             }
             if is_of {
-                let frame = self.frame(vtable_slot(self.program, table, slot))?
+                let frame = self.frame(self.program.tables.slots(table)[slot])?
                 largest = Layout(
                     size: max(largest.size, frame.size),
                     align: max(largest.align, frame.align),

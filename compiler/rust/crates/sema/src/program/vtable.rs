@@ -1,6 +1,7 @@
 use alloc::vec::Vec;
+use core::ops::{Index, Range};
 
-use collections::{Id, index};
+use collections::{Id, Interner, SideTable, index};
 
 use crate::program::Program;
 use crate::program::def::{DefId, DefKind};
@@ -26,6 +27,46 @@ pub struct VTable {
     /// a closure.
     pub(crate) ty: TyId,
     pub(crate) of: TyId,
+}
+
+/// The tables of a program, each with every instance it calls: one of which some instance could
+/// not be made is none.
+#[derive(Debug, Default)]
+pub(crate) struct Tables {
+    ids: Interner<VTable>,
+    /// Each table's run of `slots`.
+    runs: SideTable<VTable, Range<u32>>,
+    slots: Vec<InstanceId>,
+}
+
+impl Tables {
+    /// Where `table` is, if it is made.
+    pub(crate) fn get(&self, table: VTable) -> Option<VTableId> {
+        self.ids.get(&table)
+    }
+
+    /// Adds `table`, which is not made yet, whose slots call `slots` in their order.
+    pub(crate) fn push(&mut self, table: VTable, slots: &[InstanceId]) {
+        let id = self.ids.intern(table);
+        let start = index::from_usize(self.slots.len());
+        self.slots.extend(slots);
+        let row = self.runs.push(start..index::from_usize(self.slots.len()));
+        assert_eq!(row, id, "a table is made once");
+    }
+
+    /// The instances a table calls, in the order of its slots.
+    pub(crate) fn slots(&self, table: VTableId) -> &[InstanceId] {
+        let run = &self.runs[table];
+        &self.slots[index::to_usize(run.start)..index::to_usize(run.end)]
+    }
+}
+
+impl Index<VTableId> for Tables {
+    type Output = VTable;
+
+    fn index(&self, table: VTableId) -> &VTable {
+        &self.ids[table]
+    }
 }
 
 impl Program {
@@ -62,23 +103,8 @@ impl Program {
     /// circle are reported, and this stops where they are.
     pub(crate) fn dyn_traits(&mut self, dyn_ty: DynTy) -> Vec<TraitRef> {
         let ty = self.types.intern(TyKind::Dyn(dyn_ty));
-        let mut found = Vec::from([self.dyn_trait_ref(ty, dyn_ty)]);
-        let mut open = Vec::new();
-        let mut nth = 0;
-        while let Some(&held) = found.get(nth) {
-            nth += 1;
-            if found.len() > index::to_usize(Self::SOLVE_DEPTH_MAX) {
-                break;
-            }
-            open.clear();
-            self.supertraits(held, &mut open);
-            for &each in &open {
-                if !found.contains(&each) {
-                    found.push(each);
-                }
-            }
-        }
-        found
+        let held = self.dyn_trait_ref(ty, dyn_ty);
+        self.with_supertraits(&[held])
     }
 
     /// The functions a table of `dyn_ty` holds, in its order, each with the arguments of its
@@ -180,24 +206,18 @@ impl Program {
 
     /// The type a table is of.
     pub fn vtable_ty(&self, table: VTableId) -> TyId {
-        self.vtables[table].ty
-    }
-
-    /// The instance a slot of a table calls.
-    pub fn vtable_slot(&self, table: VTableId, slot: u32) -> InstanceId {
-        self.vtable_instances(table)[index::to_usize(slot)]
+        self.tables[table].ty
     }
 
     /// The instances a table calls, in the order of its slots.
     pub fn vtable_instances(&self, table: VTableId) -> &[InstanceId] {
-        let run = &self.vtable_runs[index::to_usize(table.index())];
-        &self.vtable_slots[index::to_usize(run.start)..index::to_usize(run.end)]
+        self.tables.slots(table)
     }
 
     /// The table of `ty` for `of`, a `dyn` of a trait `ty` implements or a `fn` of a closure
     /// `ty` is: one reached by a body that runs.
     pub fn vtable(&self, ty: TyId, of: TyId) -> VTableId {
-        let table = self.vtables.get(&VTable { ty, of });
+        let table = self.tables.get(VTable { ty, of });
         table.expect("a table a body that runs makes is reached with it")
     }
 }

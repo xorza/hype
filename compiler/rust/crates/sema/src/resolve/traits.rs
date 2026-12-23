@@ -9,7 +9,6 @@ use collections::{IndexMap, index};
 use source::Location;
 use syntax::{BinaryOp, Node, NodeId, NodeList, Safety, TokenId};
 
-use crate::program::Program;
 use crate::program::audience::Audience;
 use crate::program::def::{Def, DefId, DefKind, Parent};
 use crate::program::destroys::Destroys;
@@ -25,7 +24,7 @@ use crate::program::solve::{Step, Unmet};
 use crate::program::trait_ref::{Bound, TraitRef};
 use crate::program::ty::{Arg, ArgsId, AssocTy, Closing, Marks, Sizing, ThreadTrait, TyId, TyKind};
 use crate::resolve::borrowed_from::Returned;
-use crate::resolve::{Behind, Named, Resolver, SelfOf, Wanted};
+use crate::resolve::{Behind, Named, Resolver, Wanted};
 
 impl Resolver<'_> {
     /// The trait written at `node`, `Eq`, `cmp.Ord` or `Mul[Vec2]`, with `self_ty` for its
@@ -161,6 +160,9 @@ impl Resolver<'_> {
                 let self_ty = resolver.ty_behind(ty, Audience::Module, Behind::Mark);
                 if resolver.program.types[self_ty] == TyKind::Error {
                     Err(Reported(()))
+                } else if let TyKind::Tuple(_) = resolver.behind_references(self_ty) {
+                    let at = resolver.at(ty);
+                    Err(resolver.error(SemaError::ImplOfTuple { at }))
                 } else {
                     resolver.trait_ref(implemented, self_ty, Audience::Module, Wanted::Either)
                 }
@@ -185,9 +187,10 @@ impl Resolver<'_> {
             else {
                 continue;
             };
-            if self.program.impls[block].header().is_none() {
+            let Some(header) = self.program.impls[block].header() else {
                 continue;
-            }
+            };
+            let audience = self.audience_of_impl(block, header);
             self.enter_function(def);
             let Node::AssocType {
                 attributes,
@@ -204,13 +207,27 @@ impl Resolver<'_> {
                 self.error(SemaError::AssocBoundInImpl { at });
             }
             let value = if let Some(ty) = ty {
-                Ok(self.ty_behind(ty, Audience::Module, Behind::Mark))
+                Ok(self.ty_behind(ty, audience, Behind::Mark))
             } else {
                 let at = self.program.def_location(def);
                 Err(self.error(SemaError::AssocTypeUnset { at }))
             };
             self.program.assoc_values.insert(def, value);
         }
+    }
+
+    /// Who sees what the impl `block` of `header` states: whoever sees its trait and every type of
+    /// it.
+    fn audience_of_impl(&self, block: ImplId, header: TraitRef) -> Audience {
+        let program = &*self.program;
+        let package = program.modules[program.impls[block].module].package;
+        let mut audience = program.with_def(Audience::Everyone, header.def, package);
+        for &arg in &program.types.args[header.args] {
+            if let Arg::Ty(ty) = arg {
+                program.narrow(ty, package, &mut audience);
+            }
+        }
+        audience
     }
 
     /// Reads the bounds of every `impl` block and every definition, in their order: an item of
@@ -554,6 +571,14 @@ impl Resolver<'_> {
         }
         let impls = &mut self.program.trait_impls;
         impls.retain(|(_, block)| !refused.contains(block));
+    }
+
+    /// What `ty` is, a `&T` standing for its `T`.
+    fn behind_references(&self, mut ty: TyId) -> TyKind {
+        while let TyKind::Ref { pointee, .. } = self.program.types[ty] {
+            ty = pointee;
+        }
+        self.program.types[ty]
     }
 
     /// Whether an impl of a trait is written where `DESIGN.md` places it: in the module of
@@ -1059,78 +1084,92 @@ impl Resolver<'_> {
         ast.derive_list(text, attribute).is_some()
     }
 
-    /// The associated type `name` of the type `base`, written at `node`: a parameter's, of
-    /// the trait one of its bounds names, or `Self`'s in an impl of a trait, of that trait.
-    pub(crate) fn assoc_ty(&mut self, base: TyId, name: TokenId, node: NodeId) -> TyId {
+    /// The associated type `name` that the impl being read states: `Self.Item`, written at `node`
+    /// in one for `self_ty`.
+    pub(crate) fn own_assoc_ty(&mut self, self_ty: TyId, name: TokenId, node: NodeId) -> TyId {
+        let Some(Parent::Impl(block)) = self.current_parent() else {
+            unreachable!("`Self` of an impl is read in an item of one");
+        };
         let symbol = self.symbol(name);
-        let candidates: Vec<TraitRef> = match (self.self_of, self.program.types[base]) {
-            // The impl's own, as it states it.
-            (Some(Ok(SelfOf::Impl(self_ty))), _) if self_ty == base => {
-                let Some(Parent::Impl(block)) = self.current_parent() else {
-                    unreachable!("`Self` of an impl is read in an item of one");
-                };
-                let value = self.program.impl_items.get(&(block, symbol)).copied();
-                let value = value.filter(|&def| self.program.defs[def].kind == DefKind::AssocType);
-                return match value.map(|def| self.program.assoc_values.get(&def).copied()) {
-                    Some(Some(Ok(ty))) => ty,
-                    Some(Some(Err(Reported(())))) => self.intern(TyKind::Error),
-                    // One associated type stated through another is not read yet.
-                    Some(None) => {
-                        let at = self.at(node);
-                        self.error(SemaError::Unsupported { at });
-                        self.intern(TyKind::Error)
-                    }
-                    None => {
-                        let at = self.at_token(name);
-                        self.error(SemaError::NoAssocType { ty: base, at });
-                        self.intern(TyKind::Error)
-                    }
-                };
+        let def = self.program.impl_items.get(&(block, symbol)).copied();
+        let Some(def) = def.filter(|&def| self.program.defs[def].kind == DefKind::AssocType) else {
+            return self.no_assoc_ty(self_ty, name);
+        };
+        match self.program.assoc_values.get(&def) {
+            Some(&Ok(ty)) => ty,
+            Some(Err(Reported(()))) => self.intern(TyKind::Error),
+            // One associated type stated through another is not read yet.
+            None => {
+                let at = self.at(node);
+                self.error(SemaError::Unsupported { at });
+                self.intern(TyKind::Error)
             }
-            (_, kind @ (TyKind::Param(_) | TyKind::Assoc(_))) => {
-                let mut open: Vec<TraitRef> = self.program.predicates
-                    [index::to_usize(self.env.start)..index::to_usize(self.env.end)]
-                    .iter()
-                    .map(|bound| bound.trait_ref)
-                    .filter(|trait_ref| self.program.self_arg(*trait_ref) == base)
-                    .collect();
-                if let TyKind::Assoc(assoc) = kind {
-                    self.program.assoc_bounds(assoc, &mut open);
-                }
-                let mut all = Vec::new();
-                while let Some(next) = open.pop() {
-                    if all.len() > index::to_usize(Program::SOLVE_DEPTH_MAX) {
-                        break;
-                    }
-                    all.push(next);
-                    self.program.supertraits(next, &mut open);
-                }
-                all
-            }
-            (_, TyKind::Error) => return base,
+        }
+    }
+
+    /// The associated type `name` of the type `base`, written at `node`: a parameter's, or an
+    /// associated type's, of the trait that one of its bounds leads to.
+    pub(crate) fn assoc_ty(&mut self, base: TyId, name: TokenId, node: NodeId) -> TyId {
+        let bounds = match self.program.types[base] {
+            TyKind::Param(_) | TyKind::Assoc(_) => self.stated_bounds(base),
+            TyKind::Error => return base,
             _ => {
                 let at = self.at(node);
                 self.error(SemaError::Unsupported { at });
                 return self.intern(TyKind::Error);
             }
         };
-        let mut found = None;
-        for trait_ref in candidates {
-            if let Some(&item) = self.program.trait_items.get(&(trait_ref.def, symbol))
-                && self.program.defs[item].kind == DefKind::AssocType
-                && found.is_none()
-            {
-                found = Some(AssocTy {
-                    item,
-                    args: trait_ref.args,
-                });
+        let symbol = self.symbol(name);
+        let mut found: Option<(AssocTy, TraitRef)> = None;
+        for of in self.program.with_supertraits(&bounds) {
+            let Some(&item) = self.program.trait_items.get(&(of.def, symbol)) else {
+                continue;
+            };
+            if self.program.defs[item].kind != DefKind::AssocType {
+                continue;
             }
+            if let Some((_, first)) = found {
+                let at = self.at_token(name);
+                self.error(SemaError::AssocOfTwo {
+                    ty: base,
+                    first,
+                    second: of,
+                    at,
+                });
+                return self.intern(TyKind::Error);
+            }
+            found = Some((
+                AssocTy {
+                    item,
+                    args: of.args,
+                },
+                of,
+            ));
         }
-        if let Some(assoc) = found {
-            return self.program.normalize(assoc);
+        match found {
+            Some((assoc, _)) => self.program.normalize(assoc),
+            None => self.no_assoc_ty(base, name),
         }
+    }
+
+    /// What the item being read bounds `ty`, a parameter or an associated type, by.
+    fn stated_bounds(&mut self, ty: TyId) -> Vec<TraitRef> {
+        let env = index::to_usize(self.env.start)..index::to_usize(self.env.end);
+        let mut bounds: Vec<TraitRef> = self.program.predicates[env]
+            .iter()
+            .map(|bound| bound.trait_ref)
+            .filter(|trait_ref| self.program.self_arg(*trait_ref) == ty)
+            .collect();
+        if let TyKind::Assoc(assoc) = self.program.types[ty] {
+            self.program.assoc_bounds(assoc, &mut bounds);
+        }
+        bounds
+    }
+
+    /// Reports that `ty` has no associated type `name`.
+    fn no_assoc_ty(&mut self, ty: TyId, name: TokenId) -> TyId {
         let at = self.at_token(name);
-        self.error(SemaError::NoAssocType { ty: base, at });
+        self.error(SemaError::NoAssocType { ty, at });
         self.intern(TyKind::Error)
     }
 }

@@ -9,7 +9,7 @@ use collections::index;
 use source::Location;
 use syntax::{Capture as Written, Mutability, Node, NodeId, NodeList, Safety, Visibility};
 
-use crate::check::{Called, Checker, Expect, LoopFrame, Question, Reach, StatedArgs};
+use crate::check::{Called, Checker, Expect, LoopFrame, Reach, StatedArgs, Use};
 use crate::hir::{
     Binding, BindingId, Borrow, Capture, CaptureBy, ClosureBody, Env, Expr, ExprId, Role,
 };
@@ -408,31 +408,11 @@ impl Checker<'_> {
                     let ty = self.names.reference(mutability, ty);
                     self.push(Expr::Ref { borrow, place }, ty, node)
                 }
-                CaptureBy::Value if self.names.program.is_must_close(ty) => {
-                    let at = self.names.at(node);
-                    self.names.error(SemaError::CaptureMustClose { ty, at });
-                    self.error_expr(node)
+                // The closure or the arm around this one may have it, and may not give it away.
+                CaptureBy::Value if self.allowed(ty, self.names.at(node), Use::Captured) => {
+                    self.taken(place)
                 }
-                CaptureBy::Value => {
-                    let at = self.names.at(node);
-                    self.ask(ty, at, Question::Captured);
-                    // The closure or the arm around this one has it, and may not give it away.
-                    let refused = match self.reach(place) {
-                        Some(Reach::Captured(binding, why)) => {
-                            Some(self.out_of_capture(binding, why, at))
-                        }
-                        Some(Reach::Guarded(binding)) => Some(self.taken_in_guard(binding, at)),
-                        _ => None,
-                    };
-                    match refused {
-                        _ if self.names.program.is_copy(ty, self.names.env()) => place,
-                        Some(error) => {
-                            self.names.error(error);
-                            self.error_expr(node)
-                        }
-                        None => self.push(Expr::Move(place), ty, node),
-                    }
-                }
+                CaptureBy::Value => self.error_expr(node),
             };
             let init = self.push(Expr::Init { field, value }, ty, node);
             self.stack.push(init);

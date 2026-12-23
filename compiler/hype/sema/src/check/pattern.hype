@@ -1,13 +1,13 @@
 //! The patterns of `let` and of `match`, checked against the type of the value they match.
 
-use check.{Checker, Expect, FieldName, FieldsOf, Question, Reach, StatedArgs}
+use check.{Checker, Expect, FieldName, FieldsOf, Reach, StatedArgs, Use}
 use check.call.{forget_args, item_args}
 use check.closure.out_of_capture
 use check.construct.{
     field_position, field_symbol, field_visible_ty, fields_len, has_fields, positional_arg,
     positional_field, struct_fields,
 }
-use check.fit.{ask, fits, is_same, known}
+use check.fit.{allowed, fits, is_same, known}
 use check.literal.{character, constant, literal, string}
 use check.offered.among_fields
 use check.overload.lang_method
@@ -30,7 +30,7 @@ use program.def.{Def, DefId, DefKind}
 use program.error.{Expected, FieldsOwner, LangUse, OrDiffers, SemaError}
 use program.lang.LangItem
 use program.member_key.MemberKey
-use program.ownership.{is_copy, is_must_close}
+use program.ownership.is_must_close
 use program.package.Symbol
 use program.reflected.FieldsIn
 use program.reported.Reported
@@ -1120,12 +1120,7 @@ pub(parent) fn scrutinee(checker: &mut Checker, scrutinee: ExprId, pats: &[PatId
         let ty = checker.resolved(checker.bindings[binding].ty)
         let token = checker.binding_tokens[binding.index()]
         let at = checker.names.at_token(token)
-        if is_copy(checker.names.program, ty, checker.names.env()) {
-            ask(checker, ty, at, Question.Bound(reach))
-            continue
-        }
-        let error = not_bound(checker, ty, reach, at)
-        checker.names.error(error).drop()
+        allowed(checker, ty, at, Use.Bound(reach)).drop()
     }
     scrutinee
 }

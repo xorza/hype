@@ -8,12 +8,11 @@ use core.map.Map
 use core.marker.Copy
 use core.panic.{assert, panic}
 use core.vec.Vec
-use function.{Block, BlockId, ENTRY, End, Function, Origin}
+use function.{Block, BlockId, ENTRY, End, Function, Origin, Slot}
 use inst.{Callee, Class, Inst, Op, ValueId}
 use sema.program.Program
 use sema.program.hint.{Hint, hint_of}
 use sema.program.instance.InstanceId
-use sema.program.vtable.vtable_slot
 
 /// The largest function that goes into each of its callers, by its [`size`](Facts.size).
 comptime SIZE_MAX: usize = 30
@@ -50,7 +49,7 @@ impl Facts {
         mut memory = 0_u64
         for slot in &function.slots {
             // Past the bound it says nothing how far.
-            memory = min(memory, MEMORY_MAX) + min(slot.size, MEMORY_MAX + 1)
+            memory = min(memory + min(slot.size, MEMORY_MAX + 1), MEMORY_MAX + 1)
         }
         mut is_returning = false
         for block in &function.blocks {
@@ -362,7 +361,7 @@ fn known_callee(program: &Program, function: &Function, callee: Callee) -> Calle
     match callee {
         .Slot(table:, slot:) => match function.insts[table].op {
             .Name(.Table(table)) => {
-                Callee.Function(vtable_slot(program, table, usize.from(slot)))
+                Callee.Function(program.tables.slots(table)[usize.from(slot)])
             },
             _ => callee,
         },
@@ -400,5 +399,19 @@ fn ended(
         },
         .Return(values) => End.Return(listed(buffer, now, from, values, out)),
         .Stop => End.Stop,
+    }
+}
+
+test "slots past the bound stay past it" fn(heap: Heap) {
+    for (sizes:, memory:) in &[
+        (sizes: [1000_u64, 24, 0], memory: 1024_u64),
+        (sizes: [1024, 1, 0], memory: 1025),
+        (sizes: [1 << 40, 0, 0], memory: 1025),
+    ] {
+        mut function = Function.new(heap)
+        for size in sizes {
+            function.slots.push(Slot(size: *size, align: 1)).drop()
+        }
+        assert(Facts.of(&function).memory == *memory)
     }
 }

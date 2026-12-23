@@ -294,7 +294,7 @@ impl Dump {
             .Text(text) => self.constant(Value.Text(text)),
             .Global(global) => dump_global(program, global, self.out),
             .Table(table) => {
-                let VTable(ty:, of:) = program.vtables[table]
+                let VTable(ty:, of:) = program.tables[table]
                 self.out.append("table ${ty_name(program, ty)} as ${ty_name(program, of)}")
             },
             .HeapState(..) => self.out.append("heap state"),

@@ -87,7 +87,7 @@ impl[T] IntoIterator for &BitSet[T] {
 }
 
 /// The rows of a set from one on.
-pub struct Members[T] { set: &BitSet[T], next: usize }
+export struct Members[T] { set: &BitSet[T], next: usize }
 
 impl[T] Iterator for Members[T] {
     type Item = Id[T]
