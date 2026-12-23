@@ -1,7 +1,7 @@
 //! A thread that runs tasks: those of its own queue, then half of another's, then it waits.
 
 use core.marker.Sync
-use core.sync.Mutex
+use core.sync.{Atomic, Mutex}
 use platform.system
 use runtime
 use tasks.poller.Poller
@@ -9,6 +9,7 @@ use tasks.queue.Queue
 use tasks.run.resume
 use tasks.scheduler.Scheduler
 use tasks.task.{BUDGET, Task, TaskState}
+use tasks.timers.{NEVER, Timers}
 use threads.{ThreadStart, ThreadWork}
 
 /// After how many turns in a row a worker looks whether a timer's time is up.
@@ -26,6 +27,10 @@ pub struct Worker {
     /// Room for what the poller gives.
     events: *mut u64,
     pub queue: Mutex[Queue],
+    /// The timers of the tasks that ran here as they set them.
+    timers: Mutex[Timers],
+    /// The time of the first of them, or `NEVER`, for others to look at without the lock.
+    pub first_ns: Atomic[i64],
     /// The next of those that wait, under the lock of the scheduler's `Idle`, as the four after it are.
     pub next_idle: Option[*mut Worker],
     pub is_idle: bool,
@@ -66,6 +71,8 @@ impl Worker {
             signal: 0,
             events:,
             queue: Mutex.new(Queue.new()),
+            timers: Mutex.new(Timers.new()),
+            first_ns: Atomic.new(NEVER),
             next_idle: None,
             is_idle: false,
             is_settled: false,
@@ -74,6 +81,17 @@ impl Worker {
             has_place: true,
             turns: 0,
         )
+    }
+
+    /// What `f` gives of its timers, which no other thread reaches until `f` returns.
+    pub unsafe fn with_timers[R](worker: *mut Worker, f: fn(&mut Timers) -> R) -> R {
+        unsafe {
+            (*worker).timers.lock(move |timers| unsafe {
+                let result = f(timers)
+                (*worker).first_ns.store(timers.first_ns())
+                result.move()
+            })
+        }
     }
 
     /// Runs tasks until that of `main` ends, which the first worker alone meets.

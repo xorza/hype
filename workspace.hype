@@ -15,6 +15,7 @@ members = [
     "compiler/hype/lsp",
     "compiler/hype/driver",
     "examples/tour",
+    "examples/echo",
 ]
 dependencies = (
     std: (path: "library/std"),

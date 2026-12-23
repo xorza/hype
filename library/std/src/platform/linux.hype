@@ -169,11 +169,7 @@ pub(parent) unsafe fn remove(path: &Str) -> Result[(), IoError] {
 }
 
 pub(parent) unsafe fn remove_folder(path: &Str) -> Result[(), IoError] {
-    match at_path(UNLINKAT, path, AT_REMOVEDIR, 0, 0) {
-        Ok(_) => Ok(()),
-        Err(.Other(39)) => fail IoError.NotEmpty,
-        Err(why) => fail why,
-    }
+    at_path(UNLINKAT, path, AT_REMOVEDIR, 0, 0)?.drop()
 }
 
 pub(parent) unsafe fn rename(from: &Str, to: &Str) -> Result[(), IoError] {

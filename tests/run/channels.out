@@ -15,5 +15,5 @@ each 0 at 1000: 0, 0
 tickets: true, 0 open, 10 closed, 3 first, 9 seventh
 told: true, 0 left
 --- stderr
-hype.std/src/tasks/scheduler.hype:300:13: panic: every task waits, and nothing can wake one
+hype.std/src/tasks/scheduler.hype:304:13: panic: every task waits, and nothing can wake one
 --- status 101

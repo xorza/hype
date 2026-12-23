@@ -118,11 +118,7 @@ pub(parent) unsafe fn remove(path: &Str) -> Result[(), IoError] {
 
 pub(parent) unsafe fn remove_folder(path: &Str) -> Result[(), IoError] {
     let path = posix.zero_ended(path)
-    match unsafe { done(c.rmdir(path.as_slice().as_ptr())) } {
-        Ok(_) => Ok(()),
-        Err(.Other(66)) => fail IoError.NotEmpty,
-        Err(why) => fail why,
-    }
+    unsafe { done(c.rmdir(path.as_slice().as_ptr())) }
 }
 
 pub(parent) unsafe fn rename(from: &Str, to: &Str) -> Result[(), IoError] {

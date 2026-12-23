@@ -4,7 +4,7 @@
 use clock.Duration
 use core.alloc.Heap
 use core.box.Box
-use core.cmp.Eq
+use core.cmp.{Eq, min}
 use core.convert.From
 use core.fmt.{Show, Writer}
 use core.marker.{Copy, Send, Sync}
@@ -19,7 +19,7 @@ use tasks.run.end_turn
 use tasks.scheduler.Scheduler
 use tasks.scope.Scope
 use tasks.task.{Task, this_task}
-use tasks.timers.{Calls, Timer}
+use tasks.timers.{Calls, NEVER, Timer}
 
 /// What runs several closures that wait at once, and has what waits return early.
 export effect Tasks {
@@ -274,18 +274,17 @@ impl Tasks for SystemTasks {
             mut scope = Scope.new(task, Some((*task).scope), after(time))
             let at: *mut Scope = &mut scope
             scope.timer.calls = Calls.Scope(at)
-            scheduler.waits.lock(|timers| unsafe {
+            scheduler.waits.lock(|_| unsafe {
                 let outer = (*task).scope
                 (*at).is_stopped.store((*outer).is_stopped.load())
                 (*task).scope = at
-                scheduler.set(timers, &mut (*at).timer)
             })
+            scheduler.set(&mut (*at).timer, (*task).worker)
             job().await()
-            scheduler.waits.lock(|timers| unsafe {
+            // First, so that nothing stops the scope once it is none of the task's.
+            scheduler.unset(&mut (*at).timer)
+            scheduler.waits.lock(|_| unsafe {
                 (*task).scope = (*at).outer else { panic("a part of a task is in the whole") }
-                if (*at).timer.is_set {
-                    scheduler.unset(timers, &mut (*at).timer)
-                }
                 (*at).is_late
             })
         }
@@ -310,20 +309,13 @@ impl Tasks for SystemTasks {
             let scheduler = &*(*task).scheduler
             mut timer = Timer.new(after(time), Calls.Task(task))
             let at: *mut Timer = &mut timer
-            scheduler.waits.lock(|timers| unsafe { scheduler.set(timers, at) })
+            scheduler.set(at, (*task).worker)
             loop {
-                let (is_over:, is_stopped:) = scheduler.waits.lock(|timers| unsafe {
-                    let is_over = !(*at).is_set
-                    let is_stopped = Task.is_stopped(task)
-                    if is_stopped && !is_over {
-                        scheduler.unset(timers, at)
-                    }
-                    (is_over:, is_stopped:)
-                })
-                if is_stopped {
+                if Task.is_stopped(task) {
+                    scheduler.unset(at)
                     fail Stopped()
                 }
-                if is_over {
+                if !scheduler.is_set(at) {
                     return Ok(())
                 }
                 end_turn().await()
@@ -381,7 +373,7 @@ async unsafe fn ended_of(group: *mut Group, at_most: usize, count: usize) -> Opt
 /// When `time` has passed, by `system.now_ns`.
 fn after(time: Duration) -> i64 {
     let now = unsafe { system.now_ns() }
-    // Past 292 years it is never.
-    comptime NEVER = 0x7fff_ffff_ffff_ffff_i64
-    if time.ns > NEVER - now { NEVER } else { now + time.ns }
+    // The last there is comes after 292 years.
+    let left = NEVER - 1 - now
+    now + min(time.ns, left)
 }

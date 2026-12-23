@@ -125,8 +125,8 @@ unsafe fn at_path(
                 match failure {
                     // Linux says so where more wait to be accepted than may, and the others that it is refused.
                     .NotYet => fail NetError.Refused,
-                    // `ENOENT` and `ENOTDIR`, and of Windows `ERROR_FILE_NOT_FOUND` and `ERROR_PATH_NOT_FOUND`.
-                    .Error(.Other(2 | 3 | 20)) => fail NetError.BadPath,
+                    // `ENOENT` and `ENOTDIR`. Windows says that the network is down.
+                    .Error(.Other(2 | 20) | .Unreachable) => fail NetError.BadPath,
                     _ => fail failure.error(),
                 }
             },

@@ -158,12 +158,13 @@ in [`DESIGN.md`](../docs/DESIGN.md), "Packages".
 ## Tasks
 
 `std.tasks` is what an `async` `main` runs on. A `Scheduler` has a `Worker` for each processor, each with a `Queue` of the
-tasks that are ready, the `Timers`, and a `Pool` of threads for what does not wait. A task lies in the frame of who waits for it,
+tasks that are ready and the `Timers` of those it ran, and there is a `Pool` of threads for what does not wait. A task lies in the frame of who waits for it,
 and all that waits goes on by `Task.call`.
 
 - **`join`, `race`, `timeout` and `blocking` are functions of the effect over its operations**, as `join` and `each` are of
   `Threads`: a generic operation has no place in the effect's table. A closure an implementation did not run, or a result it
-  did not give, is a panic, so none is `unsafe` to write.
+  did not give, is a panic, so none is `unsafe` to write. `join` and `race` are the two ends of one operation for two closures,
+  `both`, which needs no memory. Refused: one for a slice of them, as `each` is for a list whose length the program computes.
 - **`timeout` runs its closure in the task it is called in**, and a timer marks what waits in it as stopped. So the closure is
   not asked to be `Send`, and may use the caller's arena. Refused: a task beside a `sleep`, as a `race`.
 - **`timeout` hands back an `Ok` however late, and an error that comes once the time is up is `TimedOut`**, by the error's
@@ -217,7 +218,10 @@ and all that waits goes on by `Task.call`.
 - **Where every task waits for another, the program panics**, as Go's
   [`checkdead`](https://github.com/golang/go/blob/go1.24.0/src/runtime/proc.go): no timer is set, and no other thread works.
 - **A timer lies in the frame of who waits for it**, in a heap through those frames, as
-  [libuv's](https://github.com/libuv/libuv/blob/v1.49.2/src/heap-inl.h).
+  [libuv's](https://github.com/libuv/libuv/blob/v1.49.2/src/heap-inl.h). Each worker has a heap of its own, as
+  [Go's](https://github.com/golang/go/blob/go1.24.0/src/runtime/time.go) processors have, and shows the time of its first to the
+  others. Refused: one heap for all, by which a `timeout` around each read
+  [cost 40%](../docs/research/2026-12-23-async.md#an-echo-server-measured) of a server's speed, and now 13 to 20%.
 - **A worker waits by a futex on Linux, a semaphore of `libdispatch` on macOS and an event on Windows**, as
   [Rust's `Parker`](https://github.com/rust-lang/rust/tree/1.84.0/library/std/src/sys/sync/thread_parking) does on macOS. Refused:
   a wait on an address there and on Windows, for the reasons a lock is none.
@@ -279,6 +283,13 @@ none of which waits; `net/socket.hype` what is one for all; `net/readiness.hype`
   there. Both files are read for each name, as a network that changed writes them anew.
 - **A lookup that is stopped returns at once, and its thread throws the answer away**, as no system ends the call. So what is asked lies
   in a block of its own, and not in the frame.
+- **A socket takes IPv6 without a scope**, so `Ip.parse` refuses `fe80::1%eth0`, and a link-local address of another machine is not
+  reached. Refused, until a program needs it.
+- **A name nobody answered for is `NetError.NoAnswer`, beside `NameNotFound`**, as trying again helps with the one and not with the other.
+- **What a call of Windows gives is not whether a packet comes for it.** A message with no room is an error of the call and still
+  [comes through the port](https://lenholgate.com/blog/2010/01/file-skip-completion-port-on-success-and-datagram-socket-read-errors.html),
+  which Microsoft's page of [`WSARecvFrom`](https://learn.microsoft.com/en-us/windows/win32/api/winsock2/nf-winsock2-wsarecvfrom) does
+  not tell, so the status the system wrote decides.
 - **`Net.listen_at(path)` and `Net.connect_at(path)` are streams between programs of one machine, on every system**, `UnixListener` and
   `UnixStream`. Refused: messages over a path, which
   [Windows does not have](https://devblogs.microsoft.com/commandline/af_unix-comes-to-windows/), and the names of Linux that are no files.

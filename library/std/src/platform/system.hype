@@ -213,18 +213,28 @@ pub unsafe fn rename(from: &Str, to: &Str) -> Result[(), IoError] {
     check_path(to)?
     unsafe {
         let is_folder_moved = is_folder(from)?
-        match is_folder(to) {
-            Ok(is_folder_there) => if is_folder_there || is_folder_moved {
-                fail IoError.AlreadyExists
-            },
-            Err(.NotFound) => (),
-            Err(why) => fail why,
+        if is_taken(to, is_folder_moved)? {
+            fail IoError.AlreadyExists
         }
-        comptime match target.os {
+        let moved = comptime match target.os {
             .Linux => linux.rename(from, to),
             .Macos => macos.rename(from, to),
             .Windows => windows.rename(from, to),
         }
+        // Another may have put something there since, which each system has an error of its own for.
+        if moved is Err(why) {
+            fail if is_taken(to, is_folder_moved) == Ok(true) { IoError.AlreadyExists } else { why }
+        }
+        Ok(())
+    }
+}
+
+/// Whether what is at a path keeps a file, or a folder, from being moved there.
+unsafe fn is_taken(path: &Str, by_folder: bool) -> Result[bool, IoError] {
+    match unsafe { is_folder(path) } {
+        Ok(is_folder_there) => Ok(is_folder_there || by_folder),
+        Err(.NotFound) => Ok(false),
+        Err(why) => fail why,
     }
 }
 

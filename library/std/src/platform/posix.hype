@@ -8,8 +8,14 @@ use core.target.Os
 use platform.buffer.{Buffer, SIZE, new_buffer}
 use process.{ChildFiles, Command, Ended, Ready}
 
-/// The error an `errno` stands for: the numbers the two share.
+/// `ENOTEMPTY`.
+comptime NOT_EMPTY: i32 = if target.os == Os.Linux { 39 } else { 66 }
+
+/// The error an `errno` stands for.
 pub(parent) fn error(code: i32) -> IoError {
+    if code == NOT_EMPTY {
+        return IoError.NotEmpty
+    }
     match code {
         1 => IoError.NoPermission,
         2 => IoError.NotFound,

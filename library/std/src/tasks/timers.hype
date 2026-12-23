@@ -10,10 +10,13 @@ use core.ptr.from_address
 use core.vec.Vec
 use tasks.scope.Scope
 use tasks.task.{Task, is_at}
+use tasks.worker.Worker
 
 /// It stays where it is while it is set.
 pub struct Timer {
     links: Links,
+    /// Whose timers it is among, from when it is set.
+    pub worker: *mut Worker,
     /// Of `system.now_ns`.
     pub at_ns: i64,
     pub is_set: bool,
@@ -29,12 +32,15 @@ struct Links { left: Option[*mut Timer], right: Option[*mut Timer], parent: Opti
 
 comptime NO_LINKS: Links = Links(left: None, right: None, parent: None)
 
+/// The time of a timer whose time never comes.
+pub comptime NEVER = 0x7fff_ffff_ffff_ffff_i64
+
 /// A binary tree, whole but for the end of its last row, where none is before its parent.
 pub struct Timers { first: Option[*mut Timer], count: usize }
 
 impl Timer {
     pub fn new(at_ns: i64, calls: Calls) -> Timer {
-        Timer(links: NO_LINKS, at_ns:, is_set: false, calls:)
+        Timer(links: NO_LINKS, worker: from_address(0), at_ns:, is_set: false, calls:)
     }
 }
 
@@ -45,6 +51,11 @@ impl Timers {
 
     pub fn first(self: &Self) -> Option[*mut Timer] {
         self.first
+    }
+
+    /// The time of the first, or `NEVER`.
+    pub unsafe fn first_ns(self: &Self) -> i64 {
+        if self.first is Some(first) { unsafe { (*first).at_ns } } else { NEVER }
     }
 
     pub unsafe fn insert(self: &mut Self, timer: *mut Timer) {

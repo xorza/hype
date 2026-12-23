@@ -1,0 +1,76 @@
+// A server that sends back what each connection sends, thousands of them at once:
+//
+//     hype run . -- 7000
+//
+// and from another terminal, with any client that writes what is typed, `ncat 127.0.0.1 7000`.
+//
+// Each connection is a task: `async` functions that wait by `.await()` and read as if they were alone.
+use core.alloc.Heap
+use core.number.Parse
+use core.vec.Vec
+use std.clock.Duration
+use std.env.Env
+use std.net.{Net, TcpListener, TcpStream}
+use std.net.address.Address
+use std.net.net_error.NetError
+use std.out.Out
+use std.tasks.Tasks
+
+// More wait their turn, so a crowd cannot take all the memory there is.
+comptime CONNECTIONS_MAX = 20_000_usize
+
+// One that says nothing for so long is closed.
+comptime QUIET_MAX: Duration = Duration(ns: 60_000_000_000)
+
+comptime FULL_WAIT: Duration = Duration(ns: 10_000_000)
+
+async fn main(heap: Heap)
+        uses Net, Tasks, Env, Out {
+    let port = port()
+    let listener = Net.listen(Address.local(port)) catch e {
+        Out.print("${Address.local(port)}: ${e}")
+        return
+    }
+    Out.print("listening at ${listener.address()}")
+    Tasks.each(heap, CONNECTIONS_MAX, async || next(&listener).await(), async |stream| {
+        // It is over with the connection either way.
+        echo(heap, &stream).await() catch _ { }
+        stream.close()
+    }).await()
+    listener.close()
+}
+
+// The port the command line names, or one the system chooses.
+fn port() -> u16
+        uses Env {
+    let args = Env.args() catch _ { return 0 }
+    if args.len() < 2 { 0 } else { u16.parse(args[1]) catch _ { 0 } }
+}
+
+// The next connection, or `None`, after which the server ends once those it has are done.
+async fn next(listener: &TcpListener) -> Option[TcpStream]
+        uses Net, Tasks {
+    loop {
+        match listener.accept().await() {
+            Ok(stream) => return Some(stream.move()),
+            // Some of those there are will end.
+            Err(.TooManyOpen) => Tasks.sleep(FULL_WAIT).await() catch _ { return None },
+            Err(_) => return None,
+        }
+    }
+}
+
+async fn echo(heap: Heap, stream: &TcpStream) -> Result[(), NetError]
+        uses Net, Tasks {
+    mut room = Vec.filled(heap, 4096, 0_u8)
+    loop {
+        let len = Tasks.timeout(
+            QUIET_MAX,
+            async || stream.read(room.as_mut_slice()).await(),
+        ).await()?
+        if len == 0 {
+            return Ok(())
+        }
+        stream.write(&room.as_slice()[..len]).await()?
+    }
+}

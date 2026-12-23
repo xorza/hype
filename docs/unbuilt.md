@@ -25,6 +25,10 @@ what is never written there.
   [2%](research/2026-12-23-optimizing-backend.md#what-each-optimization-is-worth), so the
   [backend](../compiler/hype/ir/AGENTS.md) does without.
 
+## The network
+
+- **TLS, HTTP, the options of a socket and a signal to wait for, as Ctrl-C, are not in `std`**, until a program needs one.
+
 ## Benches
 
 - **A bench is `bench "name" fn(heap: Heap) { }`, as a test is written**, and `bench` in a condition is whether they are built.
